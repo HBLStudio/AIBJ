@@ -34,15 +34,20 @@ export function getWorkspace(id: WorkspaceId) {
   return workspaceCatalog.find((item) => item.id === id)!
 }
 
+function matchesPath(pathname: string, base: string) {
+  return pathname === base || pathname.startsWith(`${base}/`)
+}
+
+/** Returns the workspace owning the path, or null when no workspace matches. */
+export function matchWorkspacePath(pathname: string): WorkspaceId | null {
+  const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
+  const match = workspaceCatalog.find((item) => matchesPath(normalized, workspacePaths[item.id]))
+  return match?.id ?? null
+}
+
+/** Workspace for the path; unknown paths fall back to the default quotation workspace. */
 export function getWorkspaceFromPath(pathname: string): WorkspaceId {
-  if (pathname === workspacePaths.quotation || pathname.startsWith('/quotes/')) return 'quotation'
-  if (pathname === workspacePaths.labor || pathname.startsWith(`${workspacePaths.labor}/`)) return 'labor'
-  if (pathname === workspacePaths.contract || pathname.startsWith(`${workspacePaths.contract}/`)) return 'contract'
-  if (pathname === workspacePaths.production || pathname.startsWith(`${workspacePaths.production}/`)) return 'production'
-  if (pathname === workspacePaths.data || pathname.startsWith(`${workspacePaths.data}/`)) return 'data'
-  if (pathname === workspacePaths.operations) return 'operations'
-  if (pathname === workspacePaths.overview) return 'overview'
-  return 'quotation'
+  return matchWorkspacePath(pathname) ?? 'quotation'
 }
 
 export function splitWorkspaceNav(items: WorkspaceItem[]) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { splitWorkspaceNav, workspaceCatalog, workspaceNames } from './workspaceCatalog'
+import { getWorkspaceFromPath, matchWorkspacePath, splitWorkspaceNav, workspaceCatalog, workspaceNames } from './workspaceCatalog'
 
 test('business workspaces are jewelry quote, production data, labor, then contract', () => {
   assert.deepEqual(
@@ -24,4 +24,17 @@ test('splitWorkspaceNav keeps catalog order inside each group', () => {
   const { business, admin } = splitWorkspaceNav(workspaceCatalog)
   assert.deepEqual(business.map((item) => item.id), ['quotation', 'production', 'labor', 'contract'])
   assert.deepEqual(admin.map((item) => item.id), ['data', 'operations', 'overview'])
+})
+
+test('workspace paths match exact, nested and trailing-slash paths', () => {
+  assert.equal(getWorkspaceFromPath('/operations/logs'), 'operations')
+  assert.equal(getWorkspaceFromPath('/overview/'), 'overview')
+  assert.equal(getWorkspaceFromPath('/labor-fee/12'), 'labor')
+  assert.equal(getWorkspaceFromPath('/quotes'), 'quotation')
+})
+
+test('prefix lookalikes and unknown paths do not match a workspace', () => {
+  assert.equal(matchWorkspacePath('/database'), null)
+  assert.equal(matchWorkspacePath('/unknown'), null)
+  assert.equal(getWorkspaceFromPath('/unknown'), 'quotation')
 })
