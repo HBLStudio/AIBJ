@@ -40,15 +40,15 @@ test('a single page of results treats page select as all matching rows', () => {
   assert.equal(workspaceHeaderSelectAction(selected, { pageCount: 2, total: 2 }), 'clear')
 })
 
-test('off-page leftovers stay mixed and expose a one-click clear path', () => {
+test('off-page leftovers stay visually empty and expose a one-click clear path', () => {
   const offPage = workspaceHeaderSelectSnapshot({ pageIds: page, selectedIds: ['z'], total: 5 })
-  assert.equal(offPage.state, 'mixed')
+  assert.equal(offPage.state, 'none')
   assert.equal(offPage.offPageCount, 1)
   assert.equal(offPage.pageSelected, false)
   assert.equal(workspaceHeaderSelectAction(offPage, { pageCount: 2, total: 5 }), 'select-page')
   assert.equal(workspaceSelectionCountText(offPage), '已选择 1 条（含其他页）')
-  assert.equal(workspaceHeaderCheckboxName('选择当前页报价', offPage), '选择当前页报价，部分已选')
-  assert.equal(workspaceHeaderSelectLabel('报价', offPage, 5), '全选当前页报价')
+  assert.equal(workspaceHeaderCheckboxName('选择当前页报价', offPage), '选择当前页报价，已选其他页')
+  assert.equal(workspaceHeaderSelectLabel('报价', offPage, 5), '全选当前页报价（已选其他页）')
 
   const pagePlusExtra = workspaceHeaderSelectSnapshot({ pageIds: page, selectedIds: ['a', 'b', 'z'], total: 5 })
   assert.equal(pagePlusExtra.state, 'mixed')

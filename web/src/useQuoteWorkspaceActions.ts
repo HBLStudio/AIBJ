@@ -16,6 +16,7 @@ export function useQuoteWorkspaceActions({
   canReviewQuotes,
   canCreateProductionOrder,
   selectedQuoteIds,
+  selectedQuoteOffPageCount,
   setSelectedQuoteIds,
   reloadQuoteList,
   setBatchSubmitError,
@@ -24,6 +25,7 @@ export function useQuoteWorkspaceActions({
   canReviewQuotes: boolean
   canCreateProductionOrder: boolean
   selectedQuoteIds: Set<string>
+  selectedQuoteOffPageCount: number
   setSelectedQuoteIds: Dispatch<SetStateAction<Set<string>>>
   reloadQuoteList: () => void
   setBatchSubmitError: Dispatch<SetStateAction<string | null>>
@@ -352,7 +354,8 @@ export function useQuoteWorkspaceActions({
   }
   const batchCopy = async () => {
     if (!selectedQuoteIds.size || batchMutationBusy) return
-    setConfirmation({ message: `确认复制已选 ${selectedQuoteIds.size} 条报价吗？`, action: async () => { setBatchMutationBusy(true); setBatchSubmitError(null); try { const result = await requestJsonWithIdempotency<{ copied?: string[]; failed?: string[] }>('/api/quotes/batch-copy', { method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': globalThis.crypto.randomUUID() }, body: JSON.stringify({ recordIds: [...selectedQuoteIds] }) }); setSelectedQuoteIds(new Set()); reloadQuoteList(); if (result.failed?.length) setBatchSubmitError(`已复制 ${result.copied?.length ?? 0} 条，${result.failed.length} 条未复制。`) } catch (cause) { setBatchSubmitError(readableApiError(cause, '批量复制报价失败，请稍后重试。')) } finally { setBatchMutationBusy(false) } } })
+    const pageHint = selectedQuoteOffPageCount > 0 ? `其中 ${selectedQuoteOffPageCount} 条在其他页。` : ''
+    setConfirmation({ message: `确认复制已选 ${selectedQuoteIds.size} 条报价吗？${pageHint}`, action: async () => { setBatchMutationBusy(true); setBatchSubmitError(null); try { const result = await requestJsonWithIdempotency<{ copied?: string[]; failed?: string[] }>('/api/quotes/batch-copy', { method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': globalThis.crypto.randomUUID() }, body: JSON.stringify({ recordIds: [...selectedQuoteIds] }) }); setSelectedQuoteIds(new Set()); reloadQuoteList(); if (result.failed?.length) setBatchSubmitError(`已复制 ${result.copied?.length ?? 0} 条，${result.failed.length} 条未复制。`) } catch (cause) { setBatchSubmitError(readableApiError(cause, '批量复制报价失败，请稍后重试。')) } finally { setBatchMutationBusy(false) } } })
   }
   const batchDelete = async () => {
     if (!selectedQuoteIds.size || batchMutationBusy) return

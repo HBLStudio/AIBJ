@@ -121,9 +121,17 @@ export function QuotationWorkspace({ canCreateQuote = true, canSubmitReview = fa
     quoteRows, setQuoteRows, quoteTotal, quoteSummary, columnFilterFields, quoteListError,
     quoteListLoading, eventStreamStatus, listUrl, reloadQuoteList, resetPageCursors,
   } = listData
+  const pageQuoteIds = useMemo(
+    () => quoteRows.map((quote) => quote.feishuRecordId ?? quote.localId).filter((id): id is string => Boolean(id)),
+    [quoteRows],
+  )
+  const selectedQuoteOffPageCount = useMemo(() => {
+    const pageIds = new Set(pageQuoteIds)
+    return [...selectedQuoteIds].filter((id) => !pageIds.has(id)).length
+  }, [pageQuoteIds, selectedQuoteIds])
   const actions = useQuoteWorkspaceActions({
     canSubmitReview, canReviewQuotes, canCreateProductionOrder, selectedQuoteIds,
-    setSelectedQuoteIds, reloadQuoteList, setBatchSubmitError,
+    selectedQuoteOffPageCount, setSelectedQuoteIds, reloadQuoteList, setBatchSubmitError,
   })
   const {
     batchSubmitPreview, setBatchSubmitPreview, urgentQuota, batchReviewPreview, setBatchReviewPreview,
@@ -136,10 +144,6 @@ export function QuotationWorkspace({ canCreateQuote = true, canSubmitReview = fa
     createProductionOrder, openBatchProductionOrder, batchProductionOrder, runQuoteExport, batchCopy, batchDelete,
   } = actions
   const idsUrl = useMemo(() => workspaceListIdsUrl(listUrl), [listUrl])
-  const pageQuoteIds = useMemo(
-    () => quoteRows.map((quote) => quote.feishuRecordId ?? quote.localId).filter((id): id is string => Boolean(id)),
-    [quoteRows],
-  )
   const headerSelection = useWorkspaceHeaderSelection({
     pageIds: pageQuoteIds,
     selectedIds: selectedQuoteIds,

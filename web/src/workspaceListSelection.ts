@@ -3,6 +3,7 @@ export type WorkspaceHeaderSelectState = 'none' | 'mixed' | 'page' | 'all'
 export type WorkspaceHeaderSelectSnapshot = {
   state: WorkspaceHeaderSelectState
   pageSelected: boolean
+  pageSelectedCount: number
   selectedCount: number
   offPageCount: number
 }
@@ -19,12 +20,17 @@ export function workspaceHeaderSelectSnapshot(input: {
   const pageSelected = input.pageIds.length > 0 && pageSelectedCount === input.pageIds.length
   const offPageCount = Math.max(0, selected.size - pageSelectedCount)
   const selectedCount = selected.size
-  if (selectedCount === 0) return { state: 'none', pageSelected, selectedCount, offPageCount }
+  if (selectedCount === 0) return { state: 'none', pageSelected, pageSelectedCount, selectedCount, offPageCount }
   if (input.total > 0 && selectedCount >= input.total && (input.pageIds.length === 0 || pageSelected)) {
-    return { state: 'all', pageSelected, selectedCount, offPageCount }
+    return { state: 'all', pageSelected, pageSelectedCount, selectedCount, offPageCount }
   }
-  if (pageSelected && offPageCount === 0) return { state: 'page', pageSelected, selectedCount, offPageCount }
-  return { state: 'mixed', pageSelected, selectedCount, offPageCount }
+  if (pageSelected && offPageCount === 0) return { state: 'page', pageSelected, pageSelectedCount, selectedCount, offPageCount }
+  // A selection that only contains records from other pages must look empty
+  // on this page. The selected records are still retained and shown in the
+  // status text, but an indeterminate mark would falsely suggest that a row
+  // on the current page is selected.
+  if (pageSelectedCount === 0) return { state: 'none', pageSelected, pageSelectedCount, selectedCount, offPageCount }
+  return { state: 'mixed', pageSelected, pageSelectedCount, selectedCount, offPageCount }
 }
 
 export function workspaceHeaderSelectAction(
@@ -54,23 +60,24 @@ export function workspaceListIdsUrl(listUrl: string) {
 
 export function workspaceHeaderSelectLabel(
   noun: string,
-  snapshot: Pick<WorkspaceHeaderSelectSnapshot, 'state' | 'pageSelected'>,
+  snapshot: Pick<WorkspaceHeaderSelectSnapshot, 'state' | 'pageSelected' | 'offPageCount'>,
   total: number,
 ) {
   if (snapshot.state === 'all') return '取消全部选择'
   if (snapshot.state === 'page' || (snapshot.state === 'mixed' && snapshot.pageSelected)) {
     return total > 0 ? `选择全部 ${total} 条${noun}` : `选择全部${noun}`
   }
-  return `全选当前页${noun}`
+  return `全选当前页${noun}${snapshot.offPageCount > 0 ? '（已选其他页）' : ''}`
 }
 
 export function workspaceHeaderCheckboxName(
   base: string,
-  snapshot: Pick<WorkspaceHeaderSelectSnapshot, 'state'>,
+  snapshot: Pick<WorkspaceHeaderSelectSnapshot, 'state' | 'offPageCount'>,
 ) {
   if (snapshot.state === 'all') return `${base}，已选全部`
   if (snapshot.state === 'page') return `${base}，已选当前页`
   if (snapshot.state === 'mixed') return `${base}，部分已选`
+  if (snapshot.offPageCount > 0) return `${base}，已选其他页`
   return base
 }
 
@@ -90,6 +97,6 @@ export function workspaceSelectionCountText(
   const base = `已选择 ${snapshot.selectedCount} 条`
   if (snapshot.state === 'all') return `${base}（全部）`
   if (snapshot.state === 'page') return `${base}（当前页）`
-  if (snapshot.state === 'mixed' && snapshot.offPageCount > 0) return `${base}（含其他页）`
+  if (snapshot.offPageCount > 0) return `${base}（含其他页）`
   return base
 }
