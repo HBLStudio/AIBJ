@@ -1149,6 +1149,7 @@ test('does not submit the production order form with Enter', async ({ page }) =>
     summary: { all: 1, businessConfirmation: 0, quoteReview: 0, approved: 1, returned: 0 },
   }
   const createRequests: string[] = []
+  const createContentTypes: string[] = []
   await mockAuthenticatedList(page, async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(approvedPayload) }))
   await page.route('**/api/production-orders/handlers', async (route) => route.fulfill({
     status: 200,
@@ -1162,6 +1163,7 @@ test('does not submit the production order form with Enter', async ({ page }) =>
   }))
   await page.route('**/api/quotes/*/production-orders', async (route) => {
     createRequests.push(route.request().method())
+    createContentTypes.push((await route.request().headerValue('content-type')) ?? '')
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'e2e-order-1' }) })
   })
 
@@ -1189,6 +1191,7 @@ test('does not submit the production order form with Enter', async ({ page }) =>
   await page.getByRole('option', { name: '测试跟单员' }).click()
   await form.getByRole('button', { name: '创建生产单' }).click()
   await expect.poll(() => createRequests).toEqual(['POST'])
+  expect(createContentTypes).toEqual(['application/json'])
 })
 
 test('production order type is exclusive sample or bulk', async ({ page }) => {

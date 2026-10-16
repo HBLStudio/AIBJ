@@ -19,6 +19,11 @@ test('maps production CAD submit without files to a readable message', () => {
   )
 })
 
+test('maps browser transport failures to a readable message', () => {
+  assert.equal(readableApiError(new TypeError('Failed to fetch'), '创建失败，请稍后重试。'), '网络连接中断，请检查网络后重试。')
+  assert.equal(readableApiError(new TypeError('NetworkError when attempting to fetch resource.'), '创建失败，请稍后重试。'), '网络连接中断，请检查网络后重试。')
+})
+
 test('maps image_too_small to a readable product-image message', () => {
   assert.equal(
     readableApiError(new ApiError('image_too_small', 400, 'image_too_small', null), '报价提交失败'),

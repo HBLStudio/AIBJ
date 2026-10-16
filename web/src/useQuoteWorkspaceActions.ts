@@ -272,13 +272,24 @@ export function useQuoteWorkspaceActions({
       return
     }
     const { attachments = [], ...fields } = input
-    const body = new FormData()
-    body.append('payload', JSON.stringify(fields))
-    attachments.forEach(({ slot, file }) => body.append(slot, file, file.name))
+    const hasAttachments = attachments.length > 0
+    const body = hasAttachments ? (() => {
+      const form = new FormData()
+      form.append('payload', JSON.stringify(fields))
+      attachments.forEach(({ slot, file }) => form.append(slot, file, file.name))
+      return form
+    })() : JSON.stringify(fields)
     setProductionOrderQuote(null)
     startOperation({ label: '创建生产单', recordId, recordTitle: target.item, stages: [{ id: 'submit', label: '提交请求' }, { id: 'create', label: '创建生产单' }, { id: 'refresh', label: '刷新报价列表' }], execute: async ({ setStage }) => {
       setStage('create')
-      await requestJsonWithIdempotency(`/api/quotes/${encodeURIComponent(recordId)}/production-orders`, { method: 'POST', headers: { 'Idempotency-Key': globalThis.crypto.randomUUID() }, body })
+      await requestJsonWithIdempotency(`/api/quotes/${encodeURIComponent(recordId)}/production-orders`, {
+        method: 'POST',
+        headers: {
+          'Idempotency-Key': globalThis.crypto.randomUUID(),
+          ...(hasAttachments ? {} : { 'content-type': 'application/json' }),
+        },
+        body,
+      })
       setStage('refresh')
       setSelectedQuoteIds(new Set())
       reloadQuoteList()
