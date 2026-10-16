@@ -121,6 +121,21 @@ function canRetryIdempotentResponse(status: number) {
   return (status >= 200 && status < 300) || [502, 503, 504].includes(status)
 }
 
+// A multipart body may have been consumed when fetch fails. Rebuild it before
+// replaying an idempotent write so file parts (including DXF files) are sent again.
+function cloneRequestInitForRetry(init: RequestInit): RequestInit {
+  if (!(init.body instanceof FormData)) return init
+  const body = new FormData()
+  init.body.forEach((value, key) => {
+    if (typeof value === 'string') {
+      body.append(key, value)
+    } else {
+      body.append(key, value, value.name)
+    }
+  })
+  return { ...init, body }
+}
+
 async function waitForDrainRetry(response: Response, signal?: AbortSignal) {
   const raw = response.headers.get('retry-after')?.trim()
   const seconds = raw && /^\d+(?:\.\d+)?$/.test(raw) ? Number(raw) : 1
@@ -163,7 +178,7 @@ export async function requestJson<T>(input: RequestInfo | URL, init: RequestInit
     const idempotentWrite = allowIdempotentWriteRetry && canRetryIdempotentWrite(init)
     if ((safeRead || idempotentWrite) && !init.signal?.aborted && transportRetries < 2) {
       await waitForTransportRetry(transportRetries, init.signal ?? undefined)
-      return requestJson<T>(input, init, drainRetries, transportRetries + 1, allowIdempotentWriteRetry)
+      return requestJson<T>(input, cloneRequestInitForRetry(init), drainRetries, transportRetries + 1, allowIdempotentWriteRetry)
     }
     throw error
   }
@@ -179,7 +194,7 @@ export async function requestJson<T>(input: RequestInfo | URL, init: RequestInit
         || (allowIdempotentWriteRetry && canRetryIdempotentWrite(init) && canRetryIdempotentResponse(response.status))
       if (retryable && transportRetries < 2) {
         await waitForTransportRetry(transportRetries, init.signal ?? undefined)
-        return requestJson<T>(input, init, drainRetries, transportRetries + 1, allowIdempotentWriteRetry)
+        return requestJson<T>(input, cloneRequestInitForRetry(init), drainRetries, transportRetries + 1, allowIdempotentWriteRetry)
       }
       throw new ResponseBodyTimeoutError(requestId)
     }
@@ -189,7 +204,7 @@ export async function requestJson<T>(input: RequestInfo | URL, init: RequestInit
       const retryable = canRetryAfterTransportFailure(init) || (allowIdempotentWriteRetry && canRetryIdempotentWrite(init))
       if (retryable && [502, 503, 504].includes(response.status) && transportRetries < 2) {
         await waitForTransportRetry(transportRetries, init.signal ?? undefined)
-        return requestJson<T>(input, init, drainRetries, transportRetries + 1, allowIdempotentWriteRetry)
+        return requestJson<T>(input, cloneRequestInitForRetry(init), drainRetries, transportRetries + 1, allowIdempotentWriteRetry)
       }
       throw new ApiError(`请求失败（${response.status}）`, response.status, null, requestId)
     }
@@ -202,7 +217,7 @@ export async function requestJson<T>(input: RequestInfo | URL, init: RequestInit
       const retryable = canRetryAfterTransportFailure(init) || (allowIdempotentWriteRetry && canRetryIdempotentWrite(init))
       if (retryable && [502, 503, 504].includes(response.status) && transportRetries < 2) {
         await waitForTransportRetry(transportRetries, init.signal ?? undefined)
-        return requestJson<T>(input, init, drainRetries, transportRetries + 1, allowIdempotentWriteRetry)
+        return requestJson<T>(input, cloneRequestInitForRetry(init), drainRetries, transportRetries + 1, allowIdempotentWriteRetry)
       }
       throw new ApiError(`请求失败（${response.status}）`, response.status, null, requestId)
     }
@@ -212,21 +227,21 @@ export async function requestJson<T>(input: RequestInfo | URL, init: RequestInit
     // The API emits server_draining from onRequest, before any business handler runs.
     if (response.status === 503 && code === 'server_draining' && drainRetries < 2) {
       await waitForDrainRetry(response, init.signal ?? undefined)
-      return requestJson<T>(input, init, drainRetries + 1, transportRetries, allowIdempotentWriteRetry)
+      return requestJson<T>(input, cloneRequestInitForRetry(init), drainRetries + 1, transportRetries, allowIdempotentWriteRetry)
     }
     // A proxy reload can briefly surface a gateway error before the new backend is reachable.
     // Only replay safe reads; never replay writes after an ambiguous proxy response.
     const retryable = canRetryAfterTransportFailure(init) || (allowIdempotentWriteRetry && canRetryIdempotentWrite(init))
     if (retryable && code !== 'server_draining' && [502, 503, 504].includes(response.status) && transportRetries < 2) {
       await waitForTransportRetry(transportRetries, init.signal ?? undefined)
-      return requestJson<T>(input, init, drainRetries, transportRetries + 1, allowIdempotentWriteRetry)
+      return requestJson<T>(input, cloneRequestInitForRetry(init), drainRetries, transportRetries + 1, allowIdempotentWriteRetry)
     }
     throw new ApiError(code || `请求失败（${response.status}）`, response.status, code, typeof payload?.requestId === 'string' ? payload.requestId : requestId)
   }
   if (payload === null) {
     if (allowIdempotentWriteRetry && canRetryIdempotentWrite(init) && canRetryIdempotentResponse(response.status) && transportRetries < 2) {
       await waitForTransportRetry(transportRetries, init.signal ?? undefined)
-      return requestJson<T>(input, init, drainRetries, transportRetries + 1, allowIdempotentWriteRetry)
+      return requestJson<T>(input, cloneRequestInitForRetry(init), drainRetries, transportRetries + 1, allowIdempotentWriteRetry)
     }
     throw new ApiError('invalid_api_response', response.status, 'invalid_api_response', requestId)
   }

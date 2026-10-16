@@ -106,6 +106,34 @@ test('requestJsonWithIdempotency replays a create after transport loss with the 
   assert.deepEqual(keys, ['quote-request-1', 'quote-request-1'])
 })
 
+test('requestJsonWithIdempotency rebuilds multipart bodies after transport loss', async (t) => {
+  let calls = 0
+  let retryBody: FormData | null = null
+  replaceFetch(t, (async (_input, init) => {
+    calls += 1
+    if (calls === 1) throw new TypeError('connection reset')
+    retryBody = init?.body instanceof FormData ? init.body : null
+    return new Response(JSON.stringify({ ok: true }), { status: 200 })
+  }) as typeof fetch)
+  const body = new FormData()
+  body.append('payload', JSON.stringify({ dxfFiles: [] }))
+  body.append('dxfFiles', new Blob(['0 SECTION\n0 EOF'], { type: 'application/dxf' }), 'cut.dxf')
+
+  assert.deepEqual(await requestJsonWithIdempotency<{ ok: boolean }>('/api/quotes/q1/production-orders', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': 'production-order-request-1' },
+    body,
+  }), { ok: true })
+  assert.equal(calls, 2)
+  const replayedBody = retryBody as FormData | null
+  assert.ok(replayedBody)
+  assert.equal(replayedBody.get('payload'), JSON.stringify({ dxfFiles: [] }))
+  const dxf = replayedBody.get('dxfFiles')
+  assert.ok(dxf instanceof Blob)
+  assert.equal((dxf as Blob).size, 15)
+  assert.equal((dxf as File).name, 'cut.dxf')
+})
+
 test('requestJsonWithIdempotency does not replay a create after a request timeout', async (t) => {
   let calls = 0
   replaceFetch(t, (async () => {
