@@ -8,7 +8,7 @@ import { readSyncDraftCreationIdempotencyKey } from './quote-sync-draft-routes.j
 test('binds sync draft and applied detail rows as jsonb JSON text', () => {
   const source = fs.readFileSync(new URL('./quote-sync-draft-routes.ts', import.meta.url), 'utf8')
   assert.match(source, /jsonbParam\(sourceRows\)/)
-  assert.match(source, /jsonbParam\(rows\)/)
+  assert.match(source, /jsonbParam\(repairedRows\)/)
   assert.doesNotMatch(source, /JSON\.stringify\(sourceRows\)/)
   assert.doesNotMatch(source, /JSON\.stringify\(rows\)/)
 })

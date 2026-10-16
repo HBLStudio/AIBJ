@@ -8,7 +8,6 @@ import {
   isGoldMaterial,
   isSilverMaterial,
   normalizeStoredCalculation,
-  normalizeQuoteCalculationRows,
   parseStoredCalculation,
   validateQuoteCalculationInputs,
   type QuoteCalculationRow,
@@ -24,6 +23,8 @@ import { canEditQuotePricing, canManageSilverPrice, getPricingPermissions, norma
 import { quoteQuantityFromSources } from "../../shared/quote-quantity.js";
 import { enqueueQuoteApprovedUpdatedNotification } from './quote-approved-updated-notifications.js'
 import { insertQuoteSaveRecord } from './quote-save-records.js'
+import { ensureCastingFeeRow, type QuoteDetailRow } from './quote-detail-rows.js'
+import { normalizeStoredDetailRows } from './quote-detail-parsing.js'
 
 export { getPricingPermissions, normalizeLinks, normalizedLinks, numericText, quoteFollowsActiveSilverPrice, readSilverPriceIdempotencyKey } from "./quote-pricing-policy.js";
 
@@ -103,13 +104,15 @@ async function frozenGoldPrice(pool: Queryable, quoteId: string, storedGoldPrice
 }
 
 async function getDetailRows(pool: Queryable, quoteId: string) {
-  const result = await pool.query<{ rows: unknown }>(
-    "SELECT rows FROM quote_detail_sets WHERE quote_id = $1",
+  const result = await pool.query<{ rows: unknown; casting_fee_suppressed: boolean }>(
+    "SELECT rows, casting_fee_suppressed FROM quote_detail_sets WHERE quote_id = $1",
     [quoteId],
   );
+  const rows = normalizeStoredDetailRows(result.rows[0]?.rows);
   return {
     initialized: Boolean(result.rowCount),
-    rows: normalizeQuoteCalculationRows(result.rows[0]?.rows),
+    rows,
+    castingFeeSuppressed: Boolean(result.rows[0]?.casting_fee_suppressed),
   };
 }
 
@@ -120,10 +123,10 @@ export async function resolveQuotePricing(
   useRecognitionFallback?: boolean,
 ) {
   const storedRows = rows === undefined ? await getDetailRows(pool, quote.id) : null;
-  const detailRows = rows ?? storedRows!.rows;
   const { fields } = quoteFields(quote);
   const material = String(fields.材质 ?? "").trim();
   const style = String(fields.款式 ?? "").trim();
+  const detailRows = rows ?? ensureCastingFeeRow(storedRows!.rows as QuoteDetailRow[], fields, material, style, storedRows!.castingFeeSuppressed);
   const showSemiFinishedWeight = supportsSemiFinishedWeight(material, style) && !isKGoldPlainChainCatalogQuote(fields);
   const showSilverPrice = isSilverMaterial(material);
   const showGoldPrice = isGoldMaterial(material);

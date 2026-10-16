@@ -105,6 +105,31 @@ test('unsaved AI chain and accessory details contribute to semi-finished weight'
   assert.equal(savedEmptyPricing.semiFinishedWeight, '0')
 })
 
+test('pricing repairs a missing casting-fee row in an initialized detail set', async () => {
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM quote_detail_sets')) {
+        return {
+          rows: [{
+            rows: [{ groupKey: '执抛费', unitPrice: '1.5', quantity: '1', subtotal: '1.5' }],
+            casting_fee_suppressed: false,
+          }],
+          rowCount: 1,
+        }
+      }
+      return { rows: [], rowCount: 0 }
+    },
+  } as unknown as Pick<Pool, 'query'>
+  const pricing = await resolveQuotePricing(pool, {
+    id: 'quote-id',
+    status: 'approved',
+    version: 1,
+    payload: { fields: { 材质: 'S925', 款式: '耳夹', 倒模重量: '1.5', 银价: '14.5' } },
+  })
+  assert.equal(pricing.calculation.breakdown.倒模费, 0.6)
+  assert.equal(pricing.calculation.inputs.rows.some((item) => item.groupKey === '倒模费'), true)
+})
+
 test('fills empty 报价数量 from recognition without reading 产品描述', async () => {
   const pool = {
     query: async () => ({ rows: [], rowCount: 0 }),

@@ -141,6 +141,8 @@ export function QuoteDetailRows({
     requestJson<{
       initialized?: boolean;
       rows?: DetailRow[];
+      castingFeeSuppressed?: boolean;
+      castingFeeRepaired?: boolean;
       calculation?: QuoteCalculation;
     }>(`${endpointBase}/${encodeURIComponent(quoteId)}/detail-rows${detailParams.toString() ? `?${detailParams}` : ''}`, { signal: controller.signal })
       .then((body) => {
@@ -148,14 +150,18 @@ export function QuoteDetailRows({
         const loadedRows = body.initialized || (body.rows?.length ?? 0) > 0
           ? (body.rows ?? []).map((row) => normalizeLoadedRow(row, material))
           : initialRows(initialRecognitionRef.current.recognitionResult, initialRecognitionRef.current.recognitionDetails, material, style);
+        castingFeeDeletedRef.current = Boolean(body.castingFeeSuppressed);
         const nextRows = withCastingFeeRow(
           loadedRows,
           initialRecognitionRef.current.recognitionResult,
-          !body.initialized && !(body.rows?.length),
+          !body.castingFeeSuppressed,
           material,
           style,
         );
         setRows(nextRows);
+        // The API repairs legacy casting-fee rows inside the detail-load transaction.
+        // The returned rows are already persisted, so opening a quote must not create a fake unsaved state.
+        setDirty(false);
         const visibleRows = matchingDetailRows(nextRows, material, style);
         if (body.calculation) {
           const nextCalculation = calculateQuoteCost(
@@ -273,27 +279,32 @@ export function QuoteDetailRows({
     setSaving(true);
     try {
       const body = await runMutationWithReadReconciliation(
-        () => requestJson<{ rows?: DetailRow[]; calculation?: QuoteCalculation }>(
+        () => requestJson<{ rows?: DetailRow[]; castingFeeSuppressed?: boolean; calculation?: QuoteCalculation }>(
           `${endpointBase}/${encodeURIComponent(quoteId)}/detail-rows`,
           {
             method: "PUT",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ rows: nextRows, ...laborMaterialParams(endpointBase, material, style) }),
+            body: JSON.stringify({
+              rows: nextRows,
+              castingFeeSuppressed: castingFeeDeletedRef.current && !nextRows.some((row) => row.groupKey === CASTING_FEE_GROUP),
+              ...laborMaterialParams(endpointBase, material, style),
+            }),
           },
         ),
         () => {
           const reconcileParams = new URLSearchParams(laborMaterialParams(endpointBase, material, style));
-          return requestJson<{ rows?: DetailRow[]; calculation?: QuoteCalculation }>(
+          return requestJson<{ rows?: DetailRow[]; castingFeeSuppressed?: boolean; calculation?: QuoteCalculation }>(
             `${endpointBase}/${encodeURIComponent(quoteId)}/detail-rows${reconcileParams.toString() ? `?${reconcileParams}` : ""}`,
           );
         },
         (current) => JSON.stringify(current.rows ?? []) === snapshot,
       );
       if (JSON.stringify(matchingRowsRef.current) === snapshot) {
+        castingFeeDeletedRef.current = Boolean(body.castingFeeSuppressed);
         setRows(withCastingFeeRow(
           matchingDetailRows((body.rows ?? nextRows).map((row) => normalizeLoadedRow(row, material)), material, style),
           recognitionResult,
-          false,
+          !body.castingFeeSuppressed,
           material,
           style,
         ));

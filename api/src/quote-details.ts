@@ -1,16 +1,17 @@
 import type { FastifyInstance } from "fastify";
 import { randomUUID } from "node:crypto";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import type { AppConfig } from "../../shared/config.js";
 import { jsonbParam } from "../../shared/json.js";
-import { calculateSemiFinishedWeight, formatCalculationNumber, supportsSemiFinishedWeight, validateQuoteCalculationInputs, type QuoteCalculation } from "../../shared/quote-calculation.js";
+import { calculateCastingWeight, calculateSemiFinishedWeight, formatCalculationNumber, supportsSemiFinishedWeight, validateQuoteCalculationInputs, type QuoteCalculation } from "../../shared/quote-calculation.js";
+import { hasCastingFee } from "../../shared/casting-rules.js";
 import { REFERENCE_COMPONENTS, STONE_TABLE } from "../../shared/reference-config.js";
 import { getSessionUser } from "./feishu-auth.js";
 import { getQuoteScope, quoteBelongsToScope, quoteCanWrite } from "./quote-access.js";
 import { enqueueQuoteApprovedUpdatedNotification } from './quote-approved-updated-notifications.js';
 import { applyReferenceImagesToDetailRows } from "./quote-detail-images.js";
 import { normalizeStoredDetailRows, parseRows } from './quote-detail-parsing.js';
-import { DETAIL_SAVE_VALIDATION_ERRORS, GROUP_ALIASES, SALES_SYNC_GROUPS, allowedRowsForQuote, type QuoteDetailRow } from "./quote-detail-rows.js";
+import { DETAIL_SAVE_VALIDATION_ERRORS, GROUP_ALIASES, SALES_SYNC_GROUPS, allowedRowsForQuote, ensureCastingFeeRow, type QuoteDetailRow } from "./quote-detail-rows.js";
 import { parseQuotePayload } from "./quote-payload.js";
 import { resolveQuotePricing } from "./quote-pricing.js";
 import { insertQuoteSaveRecord } from './quote-save-records.js';
@@ -20,6 +21,10 @@ import { loadStoneShapeCatalogMap } from "./stone-shape-catalog.js";
 export { normalizeStoredDetailRows, parseRows } from './quote-detail-parsing.js';
 
 export type { QuoteDetailRow } from "./quote-detail-rows.js";
+
+type Queryable = Pick<Pool, "query"> | Pick<PoolClient, "query">;
+type DetailLoadActor = { userId: string | null };
+type DetailLoadOptions = { autoRepairCastingFee?: boolean; actor?: DetailLoadActor };
 
 export async function snapshotReferences(
   pool: Pool,
@@ -78,7 +83,7 @@ export async function snapshotReferences(
 }
 
 export async function hydrateStoredRows(
-  pool: Pool,
+  pool: Queryable,
   value: unknown,
 ): Promise<QuoteDetailRow[]> {
   const rows = normalizeStoredDetailRows(value);
@@ -149,19 +154,119 @@ export async function hydrateStoredRows(
 export async function loadQuoteDetailRows(
   pool: Pool,
   quote: { id: string; version: number | string; payload?: unknown; description?: string; status?: string; owner_id?: string | null },
+  options: DetailLoadOptions = {},
 ) {
-  const result = await pool.query<{ rows: unknown }>(
-    "SELECT rows FROM quote_detail_sets WHERE quote_id = $1",
+  const result = await pool.query<{ rows: unknown; version: number; casting_fee_suppressed: boolean }>(
+    "SELECT rows, version, casting_fee_suppressed FROM quote_detail_sets WHERE quote_id = $1",
     [quote.id],
   );
-  const hydratedRows = await hydrateStoredRows(pool, result.rows[0]?.rows ?? []);
-  const allowedRows = allowedRowsForQuote(hydratedRows, quote);
-  const calculation: QuoteCalculation = (await resolveQuotePricing(pool, quote, allowedRows, !result.rowCount)).calculation;
-  return {
-    initialized: Boolean(result.rowCount),
-    rows: hydratedRows,
-    calculation,
-  };
+  const initial = await calculateLoadedDetail(pool, quote, result.rows[0]?.rows ?? [], Boolean(result.rowCount), Boolean(result.rows[0]?.casting_fee_suppressed));
+  if (!options.autoRepairCastingFee || !initial.castingFeeRepaired) return initial;
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const lockedQuoteResult = await client.query<{ payload: unknown; version: number; status: string }>(
+      "SELECT payload, version, status FROM quotes WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
+      [quote.id],
+    );
+    if (!lockedQuoteResult.rowCount) throw new Error("quote_not_found");
+    const lockedQuote = { ...quote, payload: lockedQuoteResult.rows[0]!.payload, version: lockedQuoteResult.rows[0]!.version, status: lockedQuoteResult.rows[0]!.status };
+    const lockedDetails = await client.query<{ rows: unknown; version: number; casting_fee_suppressed: boolean }>(
+      "SELECT rows, version, casting_fee_suppressed FROM quote_detail_sets WHERE quote_id = $1 FOR UPDATE",
+      [quote.id],
+    );
+    const current = await calculateLoadedDetail(
+      client,
+      lockedQuote,
+      lockedDetails.rows[0]?.rows ?? [],
+      Boolean(lockedDetails.rowCount),
+      Boolean(lockedDetails.rows[0]?.casting_fee_suppressed),
+    );
+    if (!current.castingFeeRepaired || !lockedDetails.rowCount) {
+      await client.query("COMMIT");
+      return current;
+    }
+
+    const payload = parseQuotePayload(lockedQuote.payload);
+    const fields = payload.fields;
+    const material = String(fields.材质 ?? "");
+    const version = Number(lockedQuote.version) + 1;
+    const detailVersion = Number(lockedDetails.rows[0]!.version ?? 0) + 1;
+    fields.本地版本 = version;
+    const calculationRows = allowedRowsForQuote(current.rows, lockedQuote);
+    const pricing = await resolveQuotePricing(client, { ...lockedQuote, payload, version }, calculationRows);
+    const validationError = validateQuoteCalculationInputs(material, pricing.calculation.inputs.fields, pricing.calculation.inputs.rows);
+    if (validationError) throw new Error(validationError);
+    fields.半成品重量 = pricing.semiFinishedWeight;
+    payload.fields = fields;
+    await client.query(
+      `INSERT INTO quote_detail_sets (quote_id, version, rows, casting_fee_suppressed, updated_by)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (quote_id) DO UPDATE
+       SET version = EXCLUDED.version, rows = EXCLUDED.rows, casting_fee_suppressed = EXCLUDED.casting_fee_suppressed,
+           updated_by = EXCLUDED.updated_by, updated_at = now()`,
+      [quote.id, detailVersion, jsonbParam(current.rows), current.castingFeeSuppressed, options.actor?.userId ?? null],
+    );
+    await client.query(
+      `UPDATE quotes SET payload = $2, version = $3, final_amount = $4, updated_at = now() WHERE id = $1`,
+      [quote.id, payload, version, pricing.calculation.result.toFixed(2)],
+    );
+    await client.query(
+      `INSERT INTO quote_calculations (quote_id, version, result_amount, inputs, rule_version)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [quote.id, version, pricing.calculation.result.toFixed(2), pricing.calculation, pricing.calculation.ruleVersion],
+    );
+    await client.query("INSERT INTO quote_snapshots (quote_id, version, payload) VALUES ($1, $2, $3)", [quote.id, version, payload]);
+    await insertQuoteSaveRecord(client, {
+      quoteId: quote.id,
+      actorId: options.actor?.userId ?? null,
+      action: "quote.detail.auto_repair",
+      version,
+      beforeValue: { rows: lockedDetails.rows[0]!.rows ?? [], 半成品重量: parseQuotePayload(lockedQuote.payload).fields.半成品重量 ?? "" },
+      afterValue: { rows: current.rows, 半成品重量: fields.半成品重量 },
+    });
+    await client.query("COMMIT");
+    return {
+      initialized: true,
+      rows: current.rows,
+      castingFeeSuppressed: current.castingFeeSuppressed,
+      castingFeeRepaired: true,
+      calculation: pricing.calculation,
+    };
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function calculateLoadedDetail(
+  pool: Queryable,
+  quote: { id: string; version: number | string; payload?: unknown; description?: string; status?: string; owner_id?: string | null },
+  storedRows: unknown,
+  initialized: boolean,
+  suppressed: boolean,
+) {
+  const hydratedRows = await hydrateStoredRows(pool, storedRows);
+  const payload = parseQuotePayload(quote.payload);
+  const fields = payload.fields;
+  const material = String(fields.材质 ?? "");
+  const style = String(fields.款式 ?? "");
+  const repairedRows = ensureCastingFeeRow(hydratedRows, fields, material, style, suppressed);
+  const storedCastingFee = hydratedRows.find((row) => row.groupKey === "倒模费");
+  const repairedCastingFee = repairedRows.find((row) => row.groupKey === "倒模费");
+  const castingFeeRepaired = Boolean(initialized && !suppressed && hasCastingFee(material, style) && calculateCastingWeight(fields) > 0 && (
+    !storedCastingFee
+    || storedCastingFee.unitPrice !== repairedCastingFee?.unitPrice
+    || storedCastingFee.quantity !== repairedCastingFee?.quantity
+    || storedCastingFee.subtotal !== repairedCastingFee?.subtotal
+    || storedCastingFee.auxiliaryInfo !== repairedCastingFee?.auxiliaryInfo
+  ));
+  const calculationRows = allowedRowsForQuote(repairedRows, quote);
+  const calculation: QuoteCalculation = (await resolveQuotePricing(pool, quote, calculationRows, !initialized)).calculation;
+  return { initialized, rows: repairedRows, castingFeeSuppressed: suppressed, castingFeeRepaired, calculation };
 }
 
 export async function registerQuoteDetailRoutes(
@@ -180,11 +285,14 @@ export async function registerQuoteDetailRoutes(
       const quote = await getQuoteByIdOrFeishu(pool, request.params.recordId);
       if (!quote) return reply.code(404).send({ error: "quote_not_found" });
       if (!await quoteBelongsToScope(pool, scope, quote)) return reply.code(404).send({ error: "quote_not_found" });
-      return loadQuoteDetailRows(pool, quote);
+      return loadQuoteDetailRows(pool, quote, {
+        autoRepairCastingFee: true,
+        actor: { userId: session.userId },
+      });
     },
   );
 
-  app.put<{ Params: { recordId: string }; Body: { rows?: unknown } }>(
+  app.put<{ Params: { recordId: string }; Body: { rows?: unknown; castingFeeSuppressed?: boolean } }>(
     "/api/quotes/:recordId/detail-rows",
     async (request, reply) => {
       const session = await getSessionUser(request, config, pool);
@@ -205,8 +313,8 @@ export async function registerQuoteDetailRoutes(
         const saveRecordId = randomUUID();
         try {
           await client.query('BEGIN');
-          const previous = await client.query<{ version: number; rows: unknown }>(
-            'SELECT version, rows FROM quote_detail_sets WHERE quote_id = $1 FOR UPDATE',
+          const previous = await client.query<{ version: number; rows: unknown; casting_fee_suppressed: boolean }>(
+            'SELECT version, rows, casting_fee_suppressed FROM quote_detail_sets WHERE quote_id = $1 FOR UPDATE',
             [quote.id],
           );
           if (scope.hasSalesRole && !scope.hasQuoterRole && !scope.isSuperAdmin) {
@@ -228,6 +336,15 @@ export async function registerQuoteDetailRoutes(
           const previousWeight = fields.半成品重量 ?? '';
           const material = String(fields.材质 ?? '');
           const style = String(fields.款式 ?? '');
+          const requestedCastingFee = rows.some((row) => row.groupKey === "倒模费");
+          const previousRows = normalizeStoredDetailRows(previous.rows[0]?.rows);
+          const feeApplies = hasCastingFee(material, style) && calculateCastingWeight(fields) > 0;
+          const castingFeeSuppressed = feeApplies && !requestedCastingFee && (
+            request.body?.castingFeeSuppressed === true
+            || previous.rows[0]?.casting_fee_suppressed === true
+            || previousRows.some((row) => row.groupKey === "倒模费")
+          );
+          rows = ensureCastingFeeRow(rows, fields, material, style, castingFeeSuppressed);
           fields.半成品重量 = supportsSemiFinishedWeight(material, style)
             ? formatCalculationNumber(calculateSemiFinishedWeight(material, rows, fields))
             : '';
@@ -238,11 +355,11 @@ export async function registerQuoteDetailRoutes(
           const validationError = validateQuoteCalculationInputs(material, calculation.inputs.fields, calculation.inputs.rows);
           if (validationError) throw new Error(validationError);
           await client.query(
-            `INSERT INTO quote_detail_sets (quote_id, version, rows, updated_by)
-             VALUES ($1, $2, $3, $4)
+            `INSERT INTO quote_detail_sets (quote_id, version, rows, casting_fee_suppressed, updated_by)
+             VALUES ($1, $2, $3, $4, $5)
              ON CONFLICT (quote_id) DO UPDATE
-             SET version = EXCLUDED.version, rows = EXCLUDED.rows, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-            [quote.id, detailVersion, jsonbParam(rows), session.userId],
+             SET version = EXCLUDED.version, rows = EXCLUDED.rows, casting_fee_suppressed = EXCLUDED.casting_fee_suppressed, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+            [quote.id, detailVersion, jsonbParam(rows), castingFeeSuppressed, session.userId],
           );
           await client.query(
             `UPDATE quotes SET payload = $2, version = $3, final_amount = $4, updated_at = now()
@@ -275,7 +392,7 @@ export async function registerQuoteDetailRoutes(
           });
           await client.query('SELECT pg_notify($1, $2)', ['aibj_quote_updated', JSON.stringify({ recordId: quote.feishu_record_id ?? quote.id, localId: quote.id, action: 'detail_updated' })]);
           await client.query('COMMIT');
-          return { version, saveRecordId, rows, calculation };
+          return { version, saveRecordId, rows, castingFeeSuppressed, calculation };
       } catch (error) {
           await client.query('ROLLBACK').catch((rollbackError) => request.log.error({ err: rollbackError, quoteId: quote.id }, 'Quote detail rollback failed'));
           throw error;

@@ -43,9 +43,9 @@ test('sync draft snapshots quote fields, version and details using the same tran
       if (source) changed = true
       return { rows: [row] }
     }
-    if (sql.includes('SELECT rows FROM quote_detail_sets')) {
+    if (sql.includes('FROM quote_detail_sets')) {
       const quantity = changed && !(connection && snapshot) ? 2 : 1
-      return { rows: [{ rows: [{ type: 'other', quantity, unitPrice: 10 }] }] }
+      return { rows: [{ rows: [{ type: 'other', quantity, unitPrice: 10 }], casting_fee_suppressed: false }] }
     }
     if (sql.includes('INSERT INTO quote_sync_drafts')) { inserted = values; return { rows: [] } }
     if (sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] }

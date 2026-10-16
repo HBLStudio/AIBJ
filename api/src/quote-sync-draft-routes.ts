@@ -16,6 +16,7 @@ import { quoteSyncDraftPreview } from './quote-sync-preview.js'
 import { jsonbParam, parseJsonArray } from '../../shared/json.js'
 import { enqueueQuoteApprovedUpdatedNotification } from './quote-approved-updated-notifications.js'
 import { enqueueQuoteProductUpdate, insertQuoteSaveRecord } from './quote-save-records.js'
+import { castingFeeSuppressedFromRows, ensureCastingFeeRow } from './quote-detail-rows.js'
 
 function detailSetRows(value: unknown) {
   return Array.isArray(value) ? value : []
@@ -178,7 +179,7 @@ export function registerQuoteSyncDraftRoutes(app: FastifyInstance, config: AppCo
       const pairError = quoteSyncPairError(material, style, quoteFieldText(sourceFields.材质), quoteFieldText(sourceFields.款式))
       if (pairError) return reply.code(409).send({ error: pairError })
       const sourceRowsResult = await client.query<{ rows: unknown }>('SELECT rows FROM quote_detail_sets WHERE quote_id = $1', [source.id])
-      const targetRowsResult = await client.query<{ rows: unknown }>('SELECT rows FROM quote_detail_sets WHERE quote_id = $1', [target.id])
+      const targetRowsResult = await client.query<{ rows: unknown; casting_fee_suppressed: boolean }>('SELECT rows, casting_fee_suppressed FROM quote_detail_sets WHERE quote_id = $1', [target.id])
       const sourceRows = detailSetRows(sourceRowsResult.rows[0]?.rows)
       const targetRows = detailSetRows(targetRowsResult.rows[0]?.rows)
       const draftId = randomUUID()
@@ -299,7 +300,7 @@ export function registerQuoteSyncDraftRoutes(app: FastifyInstance, config: AppCo
       const currentStyle = quoteFieldText(currentFields.款式)
       const pairError = quoteSyncPairError(currentMaterial, currentStyle, quoteFieldText(draft.source_fields.材质), quoteFieldText(draft.source_fields.款式) || draft.style)
       if (pairError) throw new Error(pairError)
-      const targetRowsResult = await client.query<{ rows: unknown }>('SELECT rows FROM quote_detail_sets WHERE quote_id = $1', [target.id])
+      const targetRowsResult = await client.query<{ rows: unknown; casting_fee_suppressed: boolean }>('SELECT rows, casting_fee_suppressed FROM quote_detail_sets WHERE quote_id = $1', [target.id])
       const rows = mergeQuoteSyncStoredRows(
         targetRowsResult.rows[0]?.rows,
         draft.source_rows,
@@ -311,18 +312,20 @@ export function registerQuoteSyncDraftRoutes(app: FastifyInstance, config: AppCo
       const version = Number(locked.rows[0]!.version) + 1
       currentFields.本地版本 = version
       const previousSemiFinishedWeight = String(currentFields.半成品重量 ?? '')
+      const castingFeeSuppressed = Boolean(targetRowsResult.rows[0]?.casting_fee_suppressed) && castingFeeSuppressedFromRows(rows)
+      const repairedRows = ensureCastingFeeRow(rows, currentFields, currentMaterial, currentStyle, castingFeeSuppressed)
       const pricing = await resolveQuotePricing(client, {
         ...target,
         payload: currentPayload,
         version,
         status: locked.rows[0]!.status,
-      }, rows)
+      }, repairedRows)
       const validationError = validateQuoteCalculationInputs(currentMaterial, pricing.calculation.inputs.fields, pricing.calculation.inputs.rows)
       if (validationError) throw new Error(validationError)
       currentFields.半成品重量 = pricing.semiFinishedWeight
       const calculation = pricing.calculation
       await client.query('UPDATE quotes SET payload = $2, version = $3, final_amount = $4, updated_at = now(), sync_status = \'pending\' WHERE id = $1', [target.id, currentPayload, version, calculation.result.toFixed(2)])
-      await client.query('INSERT INTO quote_detail_sets (quote_id, version, rows, updated_by) VALUES ($1, 1, $2, $3) ON CONFLICT (quote_id) DO UPDATE SET version = quote_detail_sets.version + 1, rows = EXCLUDED.rows, updated_by = EXCLUDED.updated_by, updated_at = now()', [target.id, jsonbParam(rows), session.userId])
+      await client.query('INSERT INTO quote_detail_sets (quote_id, version, rows, casting_fee_suppressed, updated_by) VALUES ($1, 1, $2, $3, $4) ON CONFLICT (quote_id) DO UPDATE SET version = quote_detail_sets.version + 1, rows = EXCLUDED.rows, casting_fee_suppressed = EXCLUDED.casting_fee_suppressed, updated_by = EXCLUDED.updated_by, updated_at = now()', [target.id, jsonbParam(repairedRows), castingFeeSuppressed, session.userId])
       await client.query('INSERT INTO quote_calculations (quote_id, version, result_amount, inputs, rule_version) VALUES ($1, $2, $3, $4, $5)', [target.id, version, calculation.result.toFixed(2), calculation, calculation.ruleVersion])
       await client.query('INSERT INTO quote_snapshots (quote_id, version, payload) VALUES ($1, $2, $3)', [target.id, version, currentPayload])
       await insertQuoteSaveRecord(client, {

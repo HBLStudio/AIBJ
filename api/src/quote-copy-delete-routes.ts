@@ -154,7 +154,7 @@ async function copyQuote(pool: Pool, source: QuoteSource, session: { userId: str
     if (idempotencyKey) await client.query('UPDATE quote_copy_requests SET copied_quote_id = $2 WHERE idempotency_key = $1', [idempotencyKey, insertedId])
     await client.query('INSERT INTO quote_snapshots (quote_id, version, payload, created_by) VALUES ($1, 1, $2, $3)', [insertedId, sourcePayload, session.userId])
     await client.query(
-      `INSERT INTO quote_detail_sets (quote_id, rows) SELECT $1, rows FROM quote_detail_sets WHERE quote_id = $2 ON CONFLICT (quote_id) DO NOTHING`,
+      `INSERT INTO quote_detail_sets (quote_id, rows, casting_fee_suppressed) SELECT $1, rows, casting_fee_suppressed FROM quote_detail_sets WHERE quote_id = $2 ON CONFLICT (quote_id) DO NOTHING`,
       [insertedId, source.id],
     )
     await client.query(

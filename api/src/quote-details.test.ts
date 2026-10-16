@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { normalizeStoredDetailRows } from "./quote-details.js";
-import { allowedRowsForQuote, type QuoteDetailRow } from "./quote-detail-rows.js";
+import { loadQuoteDetailRows, normalizeStoredDetailRows } from "./quote-details.js";
+import { allowedRowsForQuote, ensureCastingFeeRow, type QuoteDetailRow } from "./quote-detail-rows.js";
 
 const row = (groupKey: string): QuoteDetailRow => ({
   id: groupKey,
@@ -109,4 +109,110 @@ test("drops oversized or deeply nested stored reference snapshots", () => {
   ]);
   assert.equal(rows[0]?.referenceSnapshot, undefined);
   assert.equal(rows[1]?.referenceSnapshot, undefined);
+});
+
+test("repairs a missing casting-fee row from casting weight", () => {
+  const rows = ensureCastingFeeRow([
+    row("执抛费"),
+  ], { 材质: "S925", 款式: "耳夹", 倒模重量: "1.5", 银价: "14.5" }, "S925", "耳夹");
+  const casting = rows.find((item) => item.groupKey === "倒模费");
+  assert.deepEqual(casting && { quantity: casting.quantity, subtotal: casting.subtotal, unitPrice: casting.unitPrice }, {
+    quantity: "1.5",
+    subtotal: "0.6",
+    unitPrice: "0.4",
+  });
+});
+
+test("keeps an explicitly suppressed casting-fee row deleted", () => {
+  const rows = ensureCastingFeeRow([
+    row("倒模费"),
+  ], { 材质: "S925", 款式: "耳夹", 倒模重量: "1.5" }, "S925", "耳夹", true);
+  assert.equal(rows.some((item) => item.groupKey === "倒模费"), false);
+});
+
+test("opening an initialized detail set persists a repaired casting-fee row and pricing snapshot", async () => {
+  const calls: string[] = [];
+  const storedRows = [row("执抛费")];
+  const client = {
+    query: async <T>(sql: string) => {
+      calls.push(sql);
+      if (sql.includes("SELECT payload, version, status FROM quotes")) {
+        return { rows: [{ payload: { fields: { 材质: "S925", 款式: "耳夹", 倒模重量: "1.5", 银价: "14.5" } }, version: 8, status: "draft" }] as T[], rowCount: 1 };
+      }
+      if (sql.includes("SELECT rows, version, casting_fee_suppressed FROM quote_detail_sets")) {
+        return { rows: [{ rows: storedRows, version: 8, casting_fee_suppressed: false }] as T[], rowCount: 1 };
+      }
+      if (sql.includes("SELECT feishu_record_id FROM quotes")) return { rows: [{ feishu_record_id: "rec-test" }] as T[], rowCount: 1 };
+      if (sql.includes("FROM silver_price_periods")) return { rows: [] as T[], rowCount: 0 };
+      return { rows: [] as T[], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async <T>(sql: string) => {
+      calls.push(sql);
+      if (sql.includes("SELECT rows, version, casting_fee_suppressed FROM quote_detail_sets")) {
+        return { rows: [{ rows: storedRows, version: 8, casting_fee_suppressed: false }] as T[], rowCount: 1 };
+      }
+      if (sql.includes("FROM silver_price_periods")) return { rows: [] as T[], rowCount: 0 };
+      return { rows: [] as T[], rowCount: 0 };
+    },
+    connect: async () => client,
+  } as never;
+  const loaded = await loadQuoteDetailRows(pool, {
+    id: "quote-id",
+    version: 8,
+    status: "draft",
+    payload: { fields: { 材质: "S925", 款式: "耳夹", 倒模重量: "1.5", 银价: "14.5" } },
+  }, { autoRepairCastingFee: true, actor: { userId: "user-id", unionId: "on-user", name: "测试用户" } });
+  assert.equal(loaded.castingFeeRepaired, true);
+  assert.equal(loaded.rows.find((item) => item.groupKey === "倒模费")?.subtotal, "0.6");
+  assert.equal(calls.some((sql) => sql.includes("INSERT INTO quote_detail_sets")), true);
+  assert.equal(calls.some((sql) => sql.includes("INSERT INTO quote_calculations")), true);
+  assert.equal(calls.some((sql) => sql.includes("INSERT INTO quote_snapshots")), true);
+  assert.equal(calls.includes("COMMIT"), true);
+});
+
+test("opening an already repaired detail set is idempotent", async () => {
+  const casting = ensureCastingFeeRow([], { 材质: "S925", 款式: "耳夹", 倒模重量: "1.5" }, "S925", "耳夹")[0]!;
+  let connected = false;
+  const pool = {
+    query: async <T>(sql: string) => sql.includes("quote_detail_sets")
+      ? { rows: [{ rows: [casting], version: 9, casting_fee_suppressed: false }] as T[], rowCount: 1 }
+      : { rows: [] as T[], rowCount: 0 },
+    connect: async () => { connected = true; throw new Error("should_not_repair_again"); },
+  } as never;
+  const loaded = await loadQuoteDetailRows(pool, {
+    id: "quote-id",
+    version: 9,
+    payload: { fields: { 材质: "S925", 款式: "耳夹", 倒模重量: "1.5", 银价: "14.5" } },
+  }, { autoRepairCastingFee: true });
+  assert.equal(loaded.castingFeeRepaired, false);
+  assert.equal(connected, false);
+});
+
+test("automatic casting-fee repair rolls back when persistence fails", async () => {
+  const calls: string[] = [];
+  const client = {
+    query: async <T>(sql: string) => {
+      calls.push(sql);
+      if (sql.includes("SELECT payload, version, status FROM quotes")) return { rows: [{ payload: { fields: { 材质: "S925", 款式: "耳夹", 倒模重量: "1.5", 银价: "14.5" } }, version: 8, status: "draft" }] as T[], rowCount: 1 };
+      if (sql.includes("SELECT rows, version, casting_fee_suppressed FROM quote_detail_sets")) return { rows: [{ rows: [row("执抛费")], version: 8, casting_fee_suppressed: false }] as T[], rowCount: 1 };
+      if (sql.includes("INSERT INTO quote_detail_sets")) throw new Error("write_failed");
+      if (sql.includes("FROM silver_price_periods")) return { rows: [] as T[], rowCount: 0 };
+      return { rows: [] as T[], rowCount: 1 };
+    },
+    release: () => undefined,
+  };
+  const pool = {
+    query: async <T>(sql: string) => sql.includes("quote_detail_sets")
+      ? { rows: [{ rows: [row("执抛费")], version: 8, casting_fee_suppressed: false }] as T[], rowCount: 1 }
+      : { rows: [] as T[], rowCount: 0 },
+    connect: async () => client,
+  } as never;
+  await assert.rejects(
+    loadQuoteDetailRows(pool, { id: "quote-id", version: 8, payload: { fields: { 材质: "S925", 款式: "耳夹", 倒模重量: "1.5", 银价: "14.5" } } }, { autoRepairCastingFee: true }),
+    /write_failed/,
+  );
+  assert.equal(calls.includes("ROLLBACK"), true);
 });

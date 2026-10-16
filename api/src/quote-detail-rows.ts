@@ -1,4 +1,6 @@
 import { matchingDetailRows, detailFieldText } from "../../shared/detail-row-match.js";
+import { calculateCastingWeight, formatCalculationNumber } from "../../shared/quote-calculation.js";
+import { hasCastingFee } from "../../shared/casting-rules.js";
 import { quotePayloadFields } from "./quote-payload.js";
 
 export const EDITABLE_GROUPS = new Set([
@@ -41,4 +43,36 @@ export type QuoteDetailRow = {
 export function allowedRowsForQuote(rows: QuoteDetailRow[], quote: { payload?: unknown }) {
   const fields = quotePayloadFields(quote.payload);
   return matchingDetailRows(rows, detailFieldText(fields.材质), detailFieldText(fields.款式));
+}
+
+export function castingFeeSuppressedFromRows(rows: QuoteDetailRow[]) {
+  return !rows.some((row) => row.groupKey === "倒模费");
+}
+
+/** Repair legacy detail sets while preserving an explicit user deletion. */
+export function ensureCastingFeeRow(
+  rows: QuoteDetailRow[],
+  fields: Record<string, unknown>,
+  material: string,
+  style: string,
+  suppressed = false,
+) {
+  const withoutCastingFee = rows.filter((row) => row.groupKey !== "倒模费");
+  if (suppressed || !hasCastingFee(material, style)) return withoutCastingFee;
+  const weight = calculateCastingWeight(fields);
+  if (!(weight > 0)) return withoutCastingFee;
+  const existing = rows.find((row) => row.groupKey === "倒模费");
+  const fee: QuoteDetailRow = {
+    id: existing?.id ?? "ai:倒模费",
+    groupKey: "倒模费",
+    sourceType: "custom",
+    auxiliaryInfo: "倒模重量 × 0.4",
+    unitPrice: "0.4",
+    quantity: formatCalculationNumber(weight),
+    subtotal: formatCalculationNumber(weight * 0.4),
+    note: existing?.note ?? "",
+  };
+  return existing
+    ? rows.map((row) => row.groupKey === "倒模费" ? fee : row)
+    : [...withoutCastingFee, fee];
 }
