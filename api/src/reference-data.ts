@@ -1,0 +1,294 @@
+import {
+  DATA_WORKSPACE_TABLE_NAMES,
+  isKnownReferenceTable,
+  referenceIdFieldFor,
+  referenceTableCanonicalColumnKeys,
+  referenceWorkspaceImageColumns,
+} from '../../shared/reference-config.js'
+import { DATA_WORKSPACE_DUPLICATE_COLUMN, DATA_WORKSPACE_DUPLICATE_MARK, isDataWorkspaceDuplicateColumn, isReferenceImageField, isReferenceNumericField } from '../../shared/reference-field-types.js'
+import { withDataWorkspaceDuplicateColumn } from '../../shared/data-workspace-duplicate.js'
+import { duplicateColumnFilters, referenceDuplicateJoin } from './reference-data-duplicate.js'
+import {
+  orderedReferenceColumns,
+  referencePayloadFields,
+  withReferenceAuditColumns,
+} from '../../shared/reference-data-fields.js'
+import { referenceColumnFilters, referenceFilterKeys, type ReferenceColumnFilter } from './quote-reference-filters.js'
+import { referenceTableFilterFields } from './quote-reference-filter-fields.js'
+import {
+  loadReferenceUserNames,
+  payloadColumnFilters,
+  referenceAuditColumnFilters,
+  referenceAuditSortExpression,
+} from './reference-data-audit.js'
+import { ReferenceDataError } from './reference-data-error.js'
+import { overlayStoneListImages } from './stone-shape-catalog.js'
+import {
+  REFERENCE_RECORD_COLUMNS,
+  toPublicRecord,
+  toPublicRecordWithNames,
+  type Queryable,
+  type ReferenceRecordRow,
+} from './reference-data-shared.js'
+
+export { enqueueReferenceWrite, toPublicRecord, toPublicRecordWithNames } from './reference-data-shared.js'
+export { createReferenceDataRecord, deleteReferenceDataRecord, updateReferenceDataRecord } from './reference-data-write.js'
+export type { ReferenceActor, ReferenceDataRecord, ReferenceRecordRow } from './reference-data-shared.js'
+
+export { ReferenceDataError } from './reference-data-error.js'
+
+const PAGE_SIZE_MIN = 10
+const PAGE_SIZE_MAX = 500
+const SEARCH_TERM_LIMIT = 8
+const MAX_FILTER_FIELD = 100
+const MAX_FILTER_VALUE = 240
+
+export type ReferenceDataListQuery = {
+  page?: number
+  pageSize?: number
+  search?: string | null
+  filterField?: string | null
+  filterValue?: string | null
+  columnFilters?: ReferenceColumnFilter[]
+  sortField?: string | null
+  sortDirection?: string | null
+  groupField?: string | null
+  syncStatus?: string | null
+  duplicateKeyFields?: string[]
+}
+
+function fail(code: string, statusCode: number): never {
+  throw new ReferenceDataError(code, statusCode)
+}
+
+function requireCategory(category: string) {
+  if (!isKnownReferenceTable(category)) fail('reference_table_unknown', 404)
+  return category
+}
+
+function searchFilter(search: string | null | undefined, startIndex: number) {
+  const terms = (search ?? '').trim().split(/\s+/).filter(Boolean).slice(0, SEARCH_TERM_LIMIT)
+  if (!terms.length) return { sql: '', values: [] as unknown[] }
+  return {
+    sql: terms.map((_, index) => `\n         AND EXISTS (SELECT 1 FROM jsonb_each(COALESCE(payload->'fields', '{}'::jsonb)) AS reference_field(field_key, field_value) WHERE reference_field.field_key NOT IN ('本地版本', '报价ID', '自动编号', '汇总', '分类汇总') AND reference_field.field_key NOT ILIKE '%候选%' AND reference_field.field_key NOT LIKE 'AI%' AND COALESCE(reference_field.field_value, 'null'::jsonb)::text ILIKE $${startIndex + index})`).join(''),
+    values: terms.map((term) => `%${term}%`),
+  }
+}
+
+function fieldContainsFilter(category: string, field: string | null | undefined, value: string | null | undefined, startIndex: number) {
+  const label = field?.trim()
+  const query = value?.trim()
+  if (!label || !query || label.length > MAX_FILTER_FIELD || query.length > MAX_FILTER_VALUE) return { sql: '', values: [] as unknown[] }
+  const keys = referenceFilterKeys(category, null, label)
+  return {
+    sql: `\n         AND EXISTS (SELECT 1 FROM unnest($${startIndex}::text[]) AS reference_field(field_key) WHERE COALESCE(payload->'fields'->reference_field.field_key, 'null'::jsonb)::text ILIKE $${startIndex + 1})`,
+    values: [keys, `%${query}%`] as unknown[],
+  }
+}
+
+function syncStatusSql(status: string | null | undefined) {
+  if (status === 'pending') return `\n         AND sync_status = 'pending' AND last_sync_error IS NULL`
+  if (status === 'failed') return `\n         AND last_sync_error IS NOT NULL`
+  return ''
+}
+
+function fieldOrderExpression(
+  category: string,
+  field: string | null | undefined,
+  sortDirection: string | null | undefined,
+  startIndex: number,
+  duplicateSortSql?: string | null,
+) {
+  const label = field?.trim()
+  if (!label || label.length > MAX_FILTER_FIELD || isReferenceImageField(label)) return null
+  const direction = sortDirection === 'desc' ? 'DESC' : 'ASC'
+  if (isDataWorkspaceDuplicateColumn(label)) {
+    return { sql: `${duplicateSortSql ?? 'FALSE'} ${direction} NULLS LAST`, values: [] as unknown[] }
+  }
+  const auditSort = referenceAuditSortExpression(label, sortDirection)
+  if (auditSort) return { sql: auditSort, values: [] as unknown[] }
+  if (isReferenceNumericField(label)) {
+    return {
+      sql: `CASE WHEN NULLIF(regexp_replace(payload->'fields'->>$${startIndex}, '[^0-9.-]', '', 'g'), '') ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN NULLIF(regexp_replace(payload->'fields'->>$${startIndex}, '[^0-9.-]', '', 'g'), '')::numeric END ${direction} NULLS LAST`,
+      values: [label] as unknown[],
+    }
+  }
+  return {
+    sql: `NULLIF(payload->'fields'->>$${startIndex}, '') ${direction} NULLS LAST`,
+    values: [label] as unknown[],
+  }
+}
+
+function listOrderClause(
+  category: string,
+  query: Pick<ReferenceDataListQuery, 'groupField' | 'sortField' | 'sortDirection' | 'duplicateKeyFields'>,
+  startIndex: number,
+  duplicateSortSql?: string | null,
+) {
+  const parts: string[] = []
+  const values: unknown[] = []
+  const push = (field: string | null | undefined, direction: string | null | undefined) => {
+    const expression = fieldOrderExpression(category, field, direction, startIndex + values.length, duplicateSortSql)
+    if (!expression) return
+    parts.push(expression.sql)
+    values.push(...expression.values)
+  }
+  const sortField = query.sortField?.trim() ?? ''
+  const duplicateFields = [...new Set((query.duplicateKeyFields ?? []).map((field) => field.trim()).filter(Boolean))]
+  if (duplicateFields.length) {
+    for (const field of duplicateFields) {
+      if (field !== sortField) push(field, 'asc')
+    }
+  } else {
+    const groupField = query.groupField?.trim() ?? ''
+    if (groupField && groupField !== sortField) push(groupField, 'asc')
+  }
+  if (sortField) push(sortField, query.sortDirection)
+  parts.push('business_id NULLS LAST, id')
+  return { sql: parts.join(', '), values }
+}
+
+function workspaceColumnNames(category: string, fieldNames: Iterable<string>) {
+  return withDataWorkspaceDuplicateColumn(category, withReferenceAuditColumns(orderedReferenceColumns(category, [
+    referenceIdFieldFor(category),
+    ...referenceTableCanonicalColumnKeys(category),
+    ...referenceWorkspaceImageColumns(category),
+    ...fieldNames,
+  ])))
+}
+
+export async function listReferenceDataTables(pool: Queryable) {
+  const result = await pool.query<{ category: string; total: number; pending: number }>(
+    `SELECT category, count(*)::int AS total, count(*) FILTER (WHERE sync_status = 'pending')::int AS pending
+       FROM reference_records
+      WHERE deleted_at IS NULL AND category = ANY($1::text[])
+      GROUP BY category`,
+    [DATA_WORKSPACE_TABLE_NAMES],
+  )
+  const counts = new Map(result.rows.map((row) => [row.category, row]))
+  return DATA_WORKSPACE_TABLE_NAMES.map((category) => ({
+    category,
+    total: counts.get(category)?.total ?? 0,
+    pending: counts.get(category)?.pending ?? 0,
+    idField: referenceIdFieldFor(category),
+  }))
+}
+
+export async function listReferenceDataRecords(
+  pool: Queryable,
+  category: string,
+  query: ReferenceDataListQuery = {},
+) {
+  requireCategory(category)
+  const pageSize = Math.min(PAGE_SIZE_MAX, Math.max(PAGE_SIZE_MIN, Math.floor(query.pageSize ?? 50) || 50))
+  const search = searchFilter(query.search, 2)
+  const fieldFilter = fieldContainsFilter(category, query.filterField, query.filterValue, 2 + search.values.length)
+  const columnFilter = referenceColumnFilters(category, null, payloadColumnFilters(query.columnFilters), 2 + search.values.length + fieldFilter.values.length)
+  const auditFilter = referenceAuditColumnFilters(query.columnFilters, 2 + search.values.length + fieldFilter.values.length + columnFilter.values.length)
+  const syncSql = syncStatusSql(query.syncStatus)
+  const duplicate = referenceDuplicateJoin(category, query.duplicateKeyFields ?? [])
+  const duplicateFilter = duplicateColumnFilters(query.columnFilters, duplicate.isDuplicateSql)
+  const filterSql = `${search.sql}${fieldFilter.sql}${columnFilter.sql}${auditFilter.sql}${syncSql}${duplicateFilter}`
+  const filterValues = [...search.values, ...fieldFilter.values, ...columnFilter.values, ...auditFilter.values]
+  const sort = listOrderClause(category, query, 2 + filterValues.length, duplicate.cte ? duplicate.isDuplicateSql : null)
+  const fromSql = `FROM reference_records
+      ${duplicate.join}
+      WHERE category = $1 AND deleted_at IS NULL${filterSql}`
+  const totalResult = await pool.query<{ total: number }>(
+    `${duplicate.cte}SELECT count(*)::int AS total
+       ${fromSql}`,
+    [category, ...filterValues],
+  )
+  const total = Number(totalResult.rows[0]?.total ?? 0)
+  const pageCount = Math.max(1, Math.ceil(total / pageSize))
+  const page = Math.min(pageCount, Math.max(1, Math.floor(query.page ?? 1) || 1))
+  const markSql = duplicate.cte
+    ? `, CASE WHEN ${duplicate.isDuplicateSql} THEN '${DATA_WORKSPACE_DUPLICATE_MARK}' ELSE '' END AS duplicate_mark`
+    : `, '' AS duplicate_mark`
+  const result = await pool.query<ReferenceRecordRow & { duplicate_mark?: string | null }>(
+    `${duplicate.cte}SELECT ${REFERENCE_RECORD_COLUMNS}${markSql}
+       ${fromSql}
+      ORDER BY ${sort.sql}
+      LIMIT $${filterValues.length + sort.values.length + 2} OFFSET $${filterValues.length + sort.values.length + 3}`,
+    [category, ...filterValues, ...sort.values, pageSize, (page - 1) * pageSize],
+  )
+  const names = await loadReferenceUserNames(pool, result.rows.flatMap((row) => [row.created_by_union_id, row.updated_by_union_id]))
+  const records = await overlayStoneListImages(
+    pool,
+    category,
+    result.rows.map((row) => {
+      const record = toPublicRecord(row, names)
+      const values: Record<string, string> = { ...record.values }
+      values[DATA_WORKSPACE_DUPLICATE_COLUMN] = row.duplicate_mark === DATA_WORKSPACE_DUPLICATE_MARK ? DATA_WORKSPACE_DUPLICATE_MARK : ''
+      return { ...record, values }
+    }),
+    result.rows.map((row) => row.payload),
+  )
+  const schema = await pool.query<{ payload: unknown }>(
+    `SELECT payload FROM reference_records WHERE category = $1 AND deleted_at IS NULL ORDER BY updated_at DESC NULLS LAST LIMIT 50`,
+    [category],
+  )
+  const columns = workspaceColumnNames(category, [
+    ...records.flatMap((record) => Object.keys(record.values)),
+    ...schema.rows.flatMap((row) => Object.keys(referencePayloadFields(row.payload))),
+  ])
+  const optionSearch = searchFilter(query.search, 3)
+  const optionFieldFilter = fieldContainsFilter(category, query.filterField, query.filterValue, 3 + optionSearch.values.length)
+  const filterFields = page === 1
+    ? await referenceTableFilterFields(
+      pool,
+      category,
+      category,
+      null,
+      columns,
+      `${optionSearch.sql}${optionFieldFilter.sql}${syncSql}`,
+      [...optionSearch.values, ...optionFieldFilter.values],
+      query.columnFilters ?? [],
+    )
+    : []
+  return {
+    category,
+    idField: referenceIdFieldFor(category),
+    records,
+    columns,
+    filterFields,
+    page,
+    pageSize,
+    total,
+    hasMore: page * pageSize < total,
+  }
+}
+
+export async function listReferenceDuplicateIds(pool: Queryable, category: string, fields: string[]) {
+  requireCategory(category)
+  const duplicate = referenceDuplicateJoin(category, fields)
+  if (!duplicate.cte) return { ids: [] as string[] }
+  const result = await pool.query<{ id: string }>(
+    `${duplicate.cte}SELECT id
+       FROM reference_records
+       ${duplicate.join}
+      WHERE category = $1 AND deleted_at IS NULL
+        AND ${duplicate.isDuplicateSql}`,
+    [category],
+  )
+  return { ids: result.rows.map((row) => row.id) }
+}
+
+export async function getReferenceDataRecord(pool: Queryable, category: string, id: string) {
+  requireCategory(category)
+  const result = await pool.query<ReferenceRecordRow>(
+    `SELECT ${REFERENCE_RECORD_COLUMNS}
+       FROM reference_records
+      WHERE id = $1 AND category = $2 AND deleted_at IS NULL`,
+    [id, category],
+  )
+  const row = result.rows[0]
+  if (!row) fail('reference_record_not_found', 404)
+  const [record] = await overlayStoneListImages(pool, category, [await toPublicRecordWithNames(pool, row)], [row.payload])
+  const schemaSource = await pool.query<{ payload: unknown }>(
+    `SELECT payload FROM reference_records WHERE category = $1 AND deleted_at IS NULL ORDER BY updated_at DESC NULLS LAST LIMIT 50`,
+    [category],
+  )
+  const extraNames = schemaSource.rows.flatMap((item) => Object.keys(referencePayloadFields(item.payload)))
+  return { record: record!, columns: workspaceColumnNames(category, [...Object.keys(record!.values), ...extraNames]) }
+}

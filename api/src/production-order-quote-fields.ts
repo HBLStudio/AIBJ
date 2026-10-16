@@ -1,0 +1,118 @@
+import { z } from 'zod'
+import { calculateSemiFinishedWeight, isGoldMaterial, isSilverMaterial, parseStoredCalculation } from '../../shared/quote-calculation.js'
+import { formatVersionFee, resolveVersionFeeAmount } from './quote-export-row.js'
+import { quotePayloadFields } from './quote-payload.js'
+
+export const MAX_ORDER_IMAGE_COUNT = 10
+
+
+export const orderSchema = z.object({
+  handlerId: z.string().trim().max(200).optional().default(''),
+  mabangOrder: z.string().trim().max(200).optional().default(''),
+  sku: z.string().trim().max(200).optional().default(''),
+  productionRequirements: z.string().trim().max(8_000).optional().default(''),
+  orderType: z.array(z.enum(['样品', '大货'])).max(1).optional().default([]),
+  urgency: z.enum(['紧急', '正常交期']).or(z.literal('')).optional().default(''),
+  orderQuantity: z.string().trim().max(40).optional().default(''),
+  expectedQuantity: z.string().trim().max(40).optional().default(''),
+  salePrice: z.string().trim().max(40).optional().default(''),
+  customerVersionFee: z.string().trim().max(40).optional().default(''),
+  quoteDetails: z.string().trim().max(20_000).optional().default(''),
+  remark: z.string().trim().max(8_000).optional().default(''),
+  productImages: z.array(z.record(z.string(), z.unknown())).max(MAX_ORDER_IMAGE_COUNT).optional().default([]),
+  customerLogos: z.array(z.record(z.string(), z.unknown())).max(10).optional().default([]),
+  dxfFiles: z.array(z.record(z.string(), z.unknown())).max(10).optional().default([]),
+})
+
+
+export type OrderInput = z.infer<typeof orderSchema>
+
+
+export type QuoteOrderMetrics = { calculationInputs: unknown; calculationResult: string | null; approvedAt: Date | string | null; quoterName: string | null }
+
+
+export function textValue(value: unknown): string {
+  if (typeof value === 'string') return value.trim()
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+  if (Array.isArray(value)) return value.map(textValue).filter(Boolean).join(', ')
+  if (value && typeof value === 'object') {
+    const item = value as Record<string, unknown>
+    return textValue(item.text) || textValue(item.name) || textValue(item.value)
+  }
+  return ''
+}
+
+
+export function firstMeaningful(...values: unknown[]) {
+  return values.map(textValue).find((value) => value && !/^[-—]+$/.test(value)) ?? ''
+}
+
+
+export function numberFrom(value: unknown) {
+  const match = firstMeaningful(value).replace(/,/g, '').match(/-?\d+(?:\.\d+)?/)
+  const parsed = match ? Number(match[0]) : NaN
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+
+export function formatChinaDate(value: Date | string | null) {
+  if (!value) return '-'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '-'
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date)
+  const byType = Object.fromEntries(parts.map((part) => [part.type, part.value]))
+  return `${byType.year}/${byType.month}/${byType.day}`
+}
+
+
+export function parseRecognitionFields(value: unknown) {
+  const raw = textValue(value)
+  if (!raw) return {}
+  try {
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {}
+  } catch { return {} }
+}
+
+
+export function buildProductionOrderQuoteDetails(quote: { payload: unknown }, metrics: QuoteOrderMetrics = { calculationInputs: null, calculationResult: null, approvedAt: null, quoterName: null }) {
+  const fields = quotePayloadFields(quote.payload)
+  const images = Array.isArray(fields.产品图片) ? fields.产品图片.slice(0, 10) : []
+  const calculation = parseStoredCalculation(metrics.calculationInputs)
+  const calculationFields = calculation?.inputs.fields ?? {}
+  const sourceFields = { ...fields, ...calculationFields }
+  const recognitionFields = parseRecognitionFields(sourceFields.识别结果)
+  const material = firstMeaningful(sourceFields.材质)
+  const semiFinishedWeight = numberFrom(sourceFields.半成品重量) ?? (calculation ? calculateSemiFinishedWeight(material, calculation.inputs.rows, sourceFields) : null)
+  const drawingWeight = numberFrom(sourceFields.倒模重量) ?? numberFrom(recognitionFields.倒模重量)
+  const weights = [drawingWeight, semiFinishedWeight].filter((value): value is number => value !== null)
+  const weight = weights.length ? `${Math.round(weights.reduce((sum, value) => sum + value, 0) * 10000) / 10000}g` : '-'
+  const lines: string[] = []
+  if (isSilverMaterial(material)) lines.push(`银价：${firstMeaningful(sourceFields.银价) || '-'}`, `预估银重：${weight}`)
+  else if (isGoldMaterial(material)) lines.push(`金价：${firstMeaningful(sourceFields.足金金价, sourceFields.金价) || '-'}`, `预估金重：${weight}`)
+  const purchaseCost = firstMeaningful(metrics.calculationResult, calculation?.result)
+  const versionFee = resolveVersionFeeAmount({
+    fieldValue: firstMeaningful(fields.版费, calculationFields.版费),
+    breakdown: calculation?.breakdown.版费,
+    rows: calculation?.inputs.rows,
+  })
+  lines.push(`采购成本：${purchaseCost || '-'}`, `版费：${formatVersionFee(versionFee)}`, `报价人：${firstMeaningful(metrics.quoterName, fields.报价员) || '-'}`, `报价日期：${formatChinaDate(metrics.approvedAt)}`, `报价员备注：${firstMeaningful(sourceFields.报价员备注) || '-'}`)
+  return {
+    sku: firstMeaningful(fields.SKU).slice(0, 200),
+    quoteDetails: lines.join('\n'),
+    productionRequirements: firstMeaningful(fields.产品描述),
+    productImages: images,
+  }
+}
+
+
+export function resolveProductionOrderTextFields(
+  input: Pick<OrderInput, 'productionRequirements' | 'quoteDetails' | 'sku'>,
+  defaults: Pick<ReturnType<typeof buildProductionOrderQuoteDetails>, 'productionRequirements' | 'quoteDetails' | 'sku'>,
+) {
+  return {
+    sku: input.sku || defaults.sku,
+    productionRequirements: input.productionRequirements || defaults.productionRequirements,
+    quoteDetails: input.quoteDetails || defaults.quoteDetails,
+  }
+}

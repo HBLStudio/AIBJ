@@ -1,0 +1,181 @@
+import crypto from 'node:crypto'
+import type { FastifyInstance } from 'fastify'
+import type { Pool } from 'pg'
+import type { AppConfig } from '../../shared/config.js'
+import { laborCanLinkRelatedQuote } from '../../shared/labor-actions.js'
+import { getSessionUser } from './feishu-auth.js'
+import { hasPolicyAction } from './permission-policies.js'
+import { insertLaborFeishuUpdate } from './labor-outbox.js'
+import { insertLaborSaveRecord } from './labor-save-records.js'
+import {
+  getWorkspaceRoles,
+  hasLaborWorkspaceAccess,
+  loadVisibleLaborRow,
+} from './labor-workspace-access.js'
+import { laborRelatedQuoteId } from './labor-workspace-map.js'
+import { payloadFields } from './new-quote-fields.js'
+import { parsePositiveInt, parseQuoteSearchTerms, quoteSearchExpression } from './quote-list-query.js'
+import { getQuoteByIdOrFeishu, quoteStatusLabels } from './quote-store.js'
+import { parseSyncCandidateColumnFilters, type SyncCandidateColumn } from './sync-candidate-query.js'
+import { quoteFieldText, quoteFieldsOf, syncCandidateExpressions, syncCandidateFilterConditions } from './quote-sync-utils.js'
+
+function readQuoteRecordId(value: unknown) {
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > 200) return null
+  return value.trim()
+}
+
+export function registerLaborLinkQuoteRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
+  app.get<{
+    Params: { recordId: string }
+    Querystring: { page?: string; pageSize?: string; query?: string; columnFilters?: string; sortField?: string; sortDirection?: string }
+  }>('/api/labor-fee-confirmations/:recordId/related-quote-candidates', async (request, reply) => {
+    try {
+      if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+      const session = await getSessionUser(request, config, pool)
+      if (!session) return reply.code(401).send({ error: 'unauthenticated' })
+      const roles = await getWorkspaceRoles(pool, session)
+      if (!hasLaborWorkspaceAccess(roles)) return reply.code(403).send({ error: 'labor_workspace_forbidden' })
+      if (!await hasPolicyAction(pool, session, 'labor', 'labor.related_quote.link')) return reply.code(403).send({ error: 'labor_related_quote_forbidden' })
+      const row = await loadVisibleLaborRow(pool, request.params.recordId, roles, session.unionId)
+      if (!row) return reply.code(404).send({ error: 'labor_not_found' })
+      const currentRelatedId = laborRelatedQuoteId(payloadFields(row.fields))
+      if (!laborCanLinkRelatedQuote(roles, row.labor_status)) {
+        return reply.code(403).send({ error: 'labor_related_quote_forbidden' })
+      }
+      const columnFilters = parseSyncCandidateColumnFilters(request.query.columnFilters)
+      if (!columnFilters) return reply.code(400).send({ error: 'invalid_column_filters' })
+      const page = parsePositiveInt(request.query.page, 1, 10_000)
+      const pageSize = parsePositiveInt(request.query.pageSize, 20, 100)
+      const sortField = request.query.sortField && request.query.sortField in syncCandidateExpressions
+        ? request.query.sortField as SyncCandidateColumn
+        : '最后修改'
+      const sortDirection = request.query.sortDirection === 'asc' ? 'ASC' : 'DESC'
+      const values: Array<string | number | string[]> = []
+      const addValue = (value: string) => { values.push(value); return `$${values.length}` }
+      const conditions = [
+        'q.deleted_at IS NULL',
+        "NULLIF(BTRIM(q.feishu_record_id), '') IS NOT NULL",
+        ...syncCandidateFilterConditions(columnFilters, addValue),
+      ]
+      if (currentRelatedId) conditions.push(`q.feishu_record_id <> ${addValue(currentRelatedId)}`)
+      for (const term of parseQuoteSearchTerms(request.query.query)) {
+        conditions.push(`${quoteSearchExpression} LIKE ${addValue(`%${term}%`)}`)
+      }
+      const where = conditions.join(' AND ')
+      const totalResult = await pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM quotes q WHERE ${where}`, values)
+      const listValues = [...values, String(pageSize), String((page - 1) * pageSize)]
+      const result = await pool.query(
+        `SELECT q.id, q.feishu_record_id, q.status, q.created_at, q.updated_at, q.payload
+         FROM quotes q
+         WHERE ${where}
+         ORDER BY ${syncCandidateExpressions[sortField]} ${sortDirection}, q.id DESC
+         LIMIT $${listValues.length - 1} OFFSET $${listValues.length}`,
+        listValues,
+      )
+      return {
+        page,
+        pageSize,
+        total: Number(totalResult.rows[0]?.total ?? 0),
+        candidates: result.rows.map((item) => {
+          const sourceFields = quoteFieldsOf(item).fields
+          return {
+            recordId: item.feishu_record_id,
+            localId: item.id,
+            customer: quoteFieldText(sourceFields.SKU) || quoteFieldText(sourceFields.客户名称) || '未填写',
+            status: quoteStatusLabels[item.status] ?? item.status,
+            description: quoteFieldText(sourceFields.产品描述),
+            updatedAt: item.updated_at,
+          }
+        }),
+      }
+    } catch (error) {
+      request.log.error({ err: error, laborId: request.params.recordId }, 'Labor related quote candidate list failed')
+      return reply.code(503).send({ error: 'labor_related_quote_candidates_failed', requestId: request.id })
+    }
+  })
+
+  app.post<{ Params: { recordId: string }; Body: { quoteRecordId?: unknown } }>('/api/labor-fee-confirmations/:recordId/related-quote', async (request, reply) => {
+    try {
+      if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+      const session = await getSessionUser(request, config, pool)
+      if (!session) return reply.code(401).send({ error: 'unauthenticated' })
+      if (!session.userId) return reply.code(403).send({ error: 'labor_related_quote_forbidden' })
+      const roles = await getWorkspaceRoles(pool, session)
+      if (!hasLaborWorkspaceAccess(roles)) return reply.code(403).send({ error: 'labor_workspace_forbidden' })
+      if (!await hasPolicyAction(pool, session, 'labor', 'labor.related_quote.link')) return reply.code(403).send({ error: 'labor_related_quote_forbidden' })
+      const quoteRecordId = readQuoteRecordId(request.body?.quoteRecordId)
+      if (!quoteRecordId) return reply.code(400).send({ error: 'invalid_related_quote_id' })
+      const row = await loadVisibleLaborRow(pool, request.params.recordId, roles, session.unionId)
+      if (!row) return reply.code(404).send({ error: 'labor_not_found' })
+      if (!laborCanLinkRelatedQuote(roles, row.labor_status)) {
+        return reply.code(403).send({ error: 'labor_related_quote_forbidden' })
+      }
+      const quote = await getQuoteByIdOrFeishu(pool, quoteRecordId)
+      const quoteFeishuId = typeof quote?.feishu_record_id === 'string' ? quote.feishu_record_id.trim() : ''
+      if (!quote) return reply.code(404).send({ error: 'labor_related_quote_not_found' })
+      if (!quoteFeishuId) return reply.code(409).send({ error: 'labor_related_quote_missing_record_id' })
+      const client = await pool.connect()
+      try {
+        await client.query('BEGIN')
+        const current = await client.query<{ payload: Record<string, unknown> }>(
+          'SELECT payload FROM production_quotes WHERE id = $1 FOR UPDATE',
+          [row.production_quote_id],
+        )
+        const payload = current.rows[0]?.payload && typeof current.rows[0].payload === 'object' ? current.rows[0].payload : {}
+        const currentFields = payload.fields && typeof payload.fields === 'object' && !Array.isArray(payload.fields)
+          ? payload.fields as Record<string, unknown>
+          : {}
+        const currentRelatedId = laborRelatedQuoteId(currentFields)
+        if (currentRelatedId === quoteFeishuId) {
+          await client.query('ROLLBACK')
+          return { ok: true, relatedQuoteId: quoteFeishuId }
+        }
+        const nextPayload = { ...payload, fields: { ...currentFields, 关联报价ID: quoteFeishuId } }
+        const writeFeishu = Boolean(row.feishu_record_id)
+        if (writeFeishu) {
+          await client.query(
+            `UPDATE production_quotes SET payload = $2, sync_status = 'pending' WHERE id = $1`,
+            [row.production_quote_id, nextPayload],
+          )
+          await client.query(
+            `UPDATE labor_fee_confirmations SET snapshot = $2, quote_id = $3, sync_status = 'pending' WHERE id = $1`,
+            [row.id, JSON.stringify({ fields: nextPayload.fields }), quote.id],
+          )
+          await insertLaborFeishuUpdate(client, {
+            laborId: row.id,
+            productionQuoteId: row.production_quote_id,
+            recordId: row.feishu_record_id!,
+            fields: { 关联报价ID: quoteFeishuId },
+          })
+        } else {
+          await client.query('UPDATE production_quotes SET payload = $2 WHERE id = $1', [row.production_quote_id, nextPayload])
+          await client.query(
+            'UPDATE labor_fee_confirmations SET snapshot = $2, quote_id = $3 WHERE id = $1',
+            [row.id, JSON.stringify({ fields: nextPayload.fields }), quote.id],
+          )
+        }
+        await client.query(
+          'INSERT INTO audit_logs (id, actor_id, action, entity_type, entity_id, before_value, after_value, source) VALUES ($1, $2, \'labor.related_quote.link\', \'labor_fee_confirmation\', $3, $4, $5, \'web\')',
+          [crypto.randomUUID(), session.userId, row.id, { 关联报价ID: currentRelatedId }, { 关联报价ID: quoteFeishuId, quoteId: quote.id }],
+        )
+        await insertLaborSaveRecord(client, {
+          laborId: row.id,
+          actorId: session.userId,
+          action: 'labor.related_quote.link',
+          beforeValue: { 关联报价ID: laborRelatedQuoteId(currentFields) },
+          afterValue: { 关联报价ID: quoteFeishuId },
+        })
+        await client.query('COMMIT')
+        return { ok: true, relatedQuoteId: quoteFeishuId }
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined)
+        throw error
+      } finally {
+        client.release()
+      }
+    } catch (error) {
+      request.log.error({ err: error, laborId: request.params.recordId }, 'Labor related quote link failed')
+      return reply.code(500).send({ error: 'labor_related_quote_link_failed', requestId: request.id })
+    }
+  })
+}

@@ -1,0 +1,249 @@
+import crypto from 'node:crypto'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import type { FastifyInstance } from 'fastify'
+import type { Pool } from 'pg'
+import { z } from 'zod'
+import type { AppConfig } from '../../shared/config.js'
+import { getSessionUser } from './feishu-auth.js'
+import { enqueueProductionUpdate } from './production-order-actions.js'
+import {
+  getProductionWorkspaceRoles,
+  hasProductionWorkspaceAccess,
+  productionSeesAll,
+} from './production-order-access.js'
+import { productionUpdateFields } from './production-order-fields.js'
+import { hasPolicyAction } from './permission-policies.js'
+
+const MAX_ORDER_ATTACHMENT_TOTAL_BYTES = 16 * 1024 * 1024
+const MAX_ORDER_IMAGE_COUNT = 10
+const FOLLOWER_SLOTS = ['cadImages', 'sampleImages'] as const
+const payloadSchema = z.object({
+  sku: z.string().trim().max(200).optional(),
+  productionRequirements: z.string().trim().max(8_000).optional(),
+  followerSku: z.string().trim().max(200).optional(),
+  followerRequirements: z.string().trim().max(8_000).optional(),
+})
+
+type Actor = { userId: string | null; unionId: string; actingAsRole?: string | null }
+type Slot = (typeof FOLLOWER_SLOTS)[number]
+type UploadedFile = { slot: Slot; filename: string; mimetype: string; buffer: Buffer }
+
+function payloadRecord(value: unknown) {
+  return value && typeof value === 'object' && !Array.isArray(value) ? { ...value as Record<string, unknown> } : {}
+}
+
+function imageCount(value: unknown) {
+  return Array.isArray(value) ? value.length : 0
+}
+
+function statusCode(error: unknown) {
+  return (error as { statusCode?: number }).statusCode ?? 500
+}
+
+export function productionSavePatchFields(input: {
+  canSales: boolean
+  canFollow: boolean
+  sku?: string
+  productionRequirements?: string
+  followerSku?: string
+  followerRequirements?: string
+}) {
+  const payload: Record<string, unknown> = {}
+  const fields: Record<string, unknown> = {}
+  if (input.canSales) {
+    if (input.sku !== undefined) {
+      payload.sku = input.sku
+      Object.assign(fields, productionUpdateFields({ sku: input.sku }))
+    }
+    if (input.productionRequirements !== undefined) {
+      payload.productionRequirements = input.productionRequirements
+      Object.assign(fields, productionUpdateFields({ productionRequirements: input.productionRequirements }))
+    }
+  }
+  if (input.canFollow) {
+    if (input.followerSku !== undefined) {
+      payload.followerSku = input.followerSku
+      Object.assign(fields, productionUpdateFields({ followerSku: input.followerSku }))
+    }
+    if (input.followerRequirements !== undefined) {
+      payload.followerRequirements = input.followerRequirements
+      Object.assign(fields, productionUpdateFields({ followerRequirements: input.followerRequirements }))
+    }
+  }
+  return { payload, fields }
+}
+
+export async function registerProductionOrderSaveRoute(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
+  app.patch<{ Params: { orderId: string } }>('/api/production-workspace/:orderId', async (request, reply) => {
+    const session = await getSessionUser(request, config, pool)
+    if (!session) return reply.code(401).send({ error: 'unauthenticated' })
+    if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+    const roles = await getProductionWorkspaceRoles(pool, session)
+    if (!hasProductionWorkspaceAccess(roles)) return reply.code(403).send({ error: 'production_workspace_forbidden' })
+    const [canSales, canFollow] = await Promise.all([
+      hasPolicyAction(pool, session, 'production', 'production.order.edit_sales'),
+      hasPolicyAction(pool, session, 'production', 'production.order.edit_follower'),
+    ])
+    let rawInput: unknown = request.body ?? {}
+    const uploadedFiles: UploadedFile[] = []
+    if (request.isMultipart()) {
+      let totalBytes = 0
+      try {
+        for await (const part of request.parts()) {
+          if (part.type === 'field' && part.fieldname === 'payload') {
+            try { rawInput = JSON.parse(String(part.value ?? '{}')) } catch { return reply.code(400).send({ error: 'production_order_input_invalid' }) }
+          } else if (part.type === 'file') {
+            const slot = part.fieldname
+            if (slot !== 'cadImages' && slot !== 'sampleImages') return reply.code(400).send({ error: 'production_order_attachment_invalid' })
+            if (!canFollow) return reply.code(403).send({ error: 'production_order_save_forbidden' })
+            if (uploadedFiles.filter((file) => file.slot === slot).length >= MAX_ORDER_IMAGE_COUNT) {
+              return reply.code(413).send({ error: 'too_many_production_order_attachments' })
+            }
+            const okType = part.mimetype.startsWith('image/') || part.mimetype.startsWith('video/') || (slot === 'cadImages' && part.mimetype === 'application/pdf')
+            if (!okType) return reply.code(415).send({ error: 'production_order_attachment_invalid' })
+            let buffer: Buffer
+            try {
+              buffer = await part.toBuffer()
+            } catch (error) {
+              if (error && typeof error === 'object' && 'code' in error && error.code === 'FST_REQ_FILE_TOO_LARGE') {
+                return reply.code(413).send({ error: 'production_order_attachment_too_large' })
+              }
+              throw error
+            }
+            totalBytes += buffer.byteLength
+            if (totalBytes > MAX_ORDER_ATTACHMENT_TOTAL_BYTES) return reply.code(413).send({ error: 'production_order_attachment_total_too_large' })
+            uploadedFiles.push({ slot, filename: part.filename || 'attachment.bin', mimetype: part.mimetype, buffer })
+          }
+        }
+      } catch {
+        return reply.code(400).send({ error: 'production_order_input_invalid' })
+      }
+    }
+    const parsed = payloadSchema.safeParse(rawInput)
+    if (!parsed.success) return reply.code(400).send({ error: 'production_order_input_invalid' })
+    if (!Object.keys(parsed.data).length && uploadedFiles.length === 0) return reply.code(400).send({ error: 'production_order_fields_required' })
+    if (!canSales && (parsed.data.sku !== undefined || parsed.data.productionRequirements !== undefined)) {
+      return reply.code(403).send({ error: 'production_order_save_forbidden' })
+    }
+    if (!canFollow && (parsed.data.followerSku !== undefined || parsed.data.followerRequirements !== undefined || uploadedFiles.length)) {
+      return reply.code(403).send({ error: 'production_order_save_forbidden' })
+    }
+    try {
+      await saveProductionWorkspaceRecord(pool, config, request.params.orderId, session, roles, {
+        canSales,
+        canFollow,
+        ...parsed.data,
+        uploadedFiles,
+      })
+      return { ok: true }
+    } catch (error) {
+      return reply.code(statusCode(error)).send({ error: error instanceof Error ? error.message : 'production_order_save_failed' })
+    }
+  })
+}
+
+async function saveProductionWorkspaceRecord(
+  pool: Pool,
+  config: AppConfig,
+  orderId: string,
+  session: Actor,
+  roles: Set<string>,
+  input: {
+    canSales: boolean
+    canFollow: boolean
+    sku?: string
+    productionRequirements?: string
+    followerSku?: string
+    followerRequirements?: string
+    uploadedFiles: UploadedFile[]
+  },
+) {
+  const client = await pool.connect()
+  const writtenPaths: string[] = []
+  try {
+    await client.query('BEGIN')
+    const locked = await client.query<{
+      id: string
+      feishu_record_id: string | null
+      void_status: string | null
+      remake_result: string | null
+      handler_union_id: string | null
+      salesperson_union_id: string | null
+      payload: unknown
+      sku: string | null
+    }>(
+      `SELECT po.id, po.feishu_record_id, po.void_status, po.remake_result, po.handler_union_id, po.salesperson_union_id, po.payload, po.sku
+         FROM production_orders po
+        WHERE po.id = $1 AND po.deleted_at IS NULL AND po.create_method <> 'excel'
+          AND (NOT $2::boolean OR po.payload->>'origin' = 'test')
+        FOR UPDATE OF po`,
+      [orderId, config.PRODUCTION_WORKSPACE_TEST_ONLY],
+    )
+    const row = locked.rows[0]
+    if (!row) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
+    if (!productionSeesAll(roles)) {
+      const payload = payloadRecord(row.payload)
+      const handlerId = row.handler_union_id || (typeof payload.handlerId === 'string' ? payload.handlerId : '')
+      const isSales = roles.has('sales') && row.salesperson_union_id === session.unionId
+      const isFollower = roles.has('order_follower') && handlerId === session.unionId
+      if (!isSales && !isFollower) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
+    }
+    if (row.void_status === '作废' || row.remake_result === '确认退货') {
+      throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 409 })
+    }
+    const payload = payloadRecord(row.payload)
+    for (const slot of FOLLOWER_SLOTS) {
+      const incoming = input.uploadedFiles.filter((file) => file.slot === slot).length
+      if (imageCount(payload[slot]) + incoming > MAX_ORDER_IMAGE_COUNT) {
+        throw Object.assign(new Error('too_many_production_order_attachments'), { statusCode: 413 })
+      }
+    }
+    const uploadedMeta: Record<Slot, Array<Record<string, unknown>>> = { cadImages: [], sampleImages: [] }
+    for (const file of input.uploadedFiles) {
+      const assetId = crypto.randomUUID()
+      const safeName = file.filename.replace(/[^\w.-]+/g, '_') || 'attachment.bin'
+      const storagePath = path.posix.join('production-order-assets', orderId, `${assetId}-${safeName}`)
+      const absolutePath = path.resolve(config.BUSINESS_DATA_DIR, storagePath)
+      await fs.mkdir(path.dirname(absolutePath), { recursive: true })
+      await fs.writeFile(absolutePath, file.buffer)
+      writtenPaths.push(absolutePath)
+      await client.query(
+        `INSERT INTO file_assets (id, storage_path, original_name, content_type, byte_size, sha256, access_scope)
+         VALUES ($1, $2, $3, $4, $5, $6, 'production_order')`,
+        [assetId, storagePath, file.filename, file.mimetype, file.buffer.byteLength, crypto.createHash('sha256').update(file.buffer).digest('hex')],
+      )
+      uploadedMeta[file.slot].push({ asset_id: assetId, name: file.filename, content_type: file.mimetype })
+    }
+    const patch = productionSavePatchFields(input)
+    const nextPayload = {
+      ...payload,
+      ...patch.payload,
+      cadImages: [...(Array.isArray(payload.cadImages) ? payload.cadImages : []), ...uploadedMeta.cadImages],
+      sampleImages: [...(Array.isArray(payload.sampleImages) ? payload.sampleImages : []), ...uploadedMeta.sampleImages],
+    }
+    const feishuFields = { ...patch.fields }
+    if (uploadedMeta.cadImages.length) feishuFields.CAD图 = nextPayload.cadImages
+    if (uploadedMeta.sampleImages.length) feishuFields.样品实物图 = nextPayload.sampleImages
+    const assignments = ['payload = $2', 'sync_status = CASE WHEN $3 THEN \'pending\' ELSE sync_status END', 'updated_at = now()']
+    const values: unknown[] = [orderId, nextPayload, Boolean(row.feishu_record_id && Object.keys(feishuFields).length)]
+    if (input.canSales && input.sku !== undefined) {
+      values.push(input.sku)
+      assignments.push(`sku = $${values.length}`)
+    }
+    await client.query(`UPDATE production_orders SET ${assignments.join(', ')} WHERE id = $1`, values)
+    await client.query(
+      `INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source)
+       VALUES ($1, $2, 'production_order.fields.save', 'production_order', $3, $4, $5, 'web')`,
+      [session.userId, session.actingAsRole ?? null, orderId, { sku: row.sku }, patch.payload],
+    )
+    await enqueueProductionUpdate(client, orderId, row.feishu_record_id, feishuFields)
+    await client.query('COMMIT')
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined)
+    await Promise.all(writtenPaths.map((filePath) => fs.unlink(filePath).catch(() => undefined)))
+    throw error
+  } finally {
+    client.release()
+  }
+}

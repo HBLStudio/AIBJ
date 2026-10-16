@@ -1,0 +1,264 @@
+import type { FastifyInstance } from 'fastify'
+import type { Pool } from 'pg'
+import type { AppConfig } from '../../shared/config.js'
+import {
+isProductionView,
+productionCreateMethodLabel,
+productionIsComplete,
+productionIsVoid,
+productionViewSql,
+productionWorkspaceVisibleSql
+} from '../../shared/production-order-workflow.js'
+import { getSessionUser } from './feishu-auth.js'
+import { parseListPage, parseSortField, parseWorkspaceSearchTerms } from './labor-list-query.js'
+import { columnFilterSqlConditions, loadSelectColumnFilterFields, parseColumnFilters } from './list-column-filters.js'
+import { loadListSelectionIds, parseIdsOnly } from './list-select-ids.js'
+import { getPolicyActionKeys } from './permission-policies.js'
+import {
+applyProductionVisibility,
+getProductionWorkspaceRoles,
+hasProductionWorkspaceAccess,
+} from './production-order-access.js'
+import {
+firstProductionImage,
+productionListSku,
+productionListStatus
+} from './production-order-fields.js'
+import {
+productionColumnFilterExpressions,
+productionColumnFilterFieldTypes,
+productionListFromSql,
+productionSortExpressions,
+} from './production-order-list-query.js'
+import { listSupplierRoster } from './purchaser-users.js'
+import { productionRelatedOrderStatusSql } from './related-order-status.js'
+
+export async function registerProductionListRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
+
+  app.get('/api/production-workspace/quoters', async (request, reply) => {
+    const session = await getSessionUser(request, config, pool)
+    if (!session) return reply.code(401).send({ error: 'unauthenticated' })
+    if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+    const roles = await getProductionWorkspaceRoles(pool, session)
+    if (!hasProductionWorkspaceAccess(roles)) return reply.code(403).send({ error: 'production_workspace_forbidden' })
+    const users = await pool.query<{ union_id: string; name: string; avatar_url: string | null }>(
+      `SELECT DISTINCT u.feishu_union_id AS union_id, u.name, u.avatar_url
+         FROM users u
+         JOIN role_assignments ra ON ra.user_id = u.id AND ra.is_active = true
+         JOIN roles r ON r.id = ra.role_id AND r.code IN ('quoter', 'super_admin')
+        WHERE u.is_active = true AND u.feishu_union_id IS NOT NULL AND u.feishu_union_id NOT LIKE 'ou_%'
+        ORDER BY u.name`,
+    )
+    return { users: users.rows.map((user) => ({ unionId: user.union_id, name: user.name, avatarUrl: user.avatar_url })) }
+  })
+
+
+  app.get('/api/production-workspace/suppliers', async (request, reply) => {
+    const session = await getSessionUser(request, config, pool)
+    if (!session) return reply.code(401).send({ error: 'unauthenticated' })
+    if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+    const roles = await getProductionWorkspaceRoles(pool, session)
+    if (!hasProductionWorkspaceAccess(roles)) return reply.code(403).send({ error: 'production_workspace_forbidden' })
+    return { suppliers: await listSupplierRoster(pool) }
+  })
+
+
+  app.get('/api/production-workspace', async (request, reply) => {
+    const session = await getSessionUser(request, config, pool)
+    if (!session) return reply.code(401).send({ error: 'unauthenticated' })
+    if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+    const roles = await getProductionWorkspaceRoles(pool, session)
+    if (!hasProductionWorkspaceAccess(roles)) return reply.code(403).send({ error: 'production_workspace_forbidden' })
+    const actionKeys = await getPolicyActionKeys(pool, session, 'production')
+    const query = request.query as {
+      view?: string
+      query?: string
+      page?: string
+      pageSize?: string
+      sortField?: string
+      sortDirection?: string
+      columnFilters?: string
+      idsOnly?: string
+    }
+    const view = query.view?.trim() || 'all'
+    if (!isProductionView(view)) return reply.code(400).send({ error: 'invalid_production_view' })
+    const { page, pageSize } = parseListPage(query)
+    const columnFilters = parseColumnFilters(query.columnFilters, productionColumnFilterFieldTypes)
+    if (!columnFilters) return reply.code(400).send({ error: 'invalid_production_column_filters' })
+    const sortField = parseSortField(query.sortField, productionSortExpressions)
+    if (sortField === null) return reply.code(400).send({ error: 'invalid_production_sort_field' })
+    const sortDirection = query.sortDirection === 'asc' ? 'ASC' : 'DESC'
+    const testOnly = config.PRODUCTION_WORKSPACE_TEST_ONLY
+    const conditions = ['po.deleted_at IS NULL', productionWorkspaceVisibleSql('po', testOnly)]
+    const values: Array<string | number | string[]> = []
+    const addValue = (value: string | number | string[]) => { values.push(value); return `$${values.length}` }
+    applyProductionVisibility(conditions, values, roles, session.unionId)
+    for (const term of parseWorkspaceSearchTerms(query.query)) {
+      conditions.push(`(po.id::text ILIKE ${addValue(`%${term}%`)} OR COALESCE(po.feishu_record_id, '') ILIKE ${addValue(`%${term}%`)} OR COALESCE(po.sku, po.payload->>'sku', '') ILIKE ${addValue(`%${term}%`)} OR COALESCE(po.payload->>'productionRequirements', '') ILIKE ${addValue(`%${term}%`)})`)
+    }
+    const baseConditions = [...conditions]
+    const summaryWhere = baseConditions.join(' AND ')
+    const summaryValues = [...values]
+    conditions.push(...columnFilterSqlConditions(columnFilters, productionColumnFilterExpressions, addValue))
+    const filteredWhere = conditions.join(' AND ')
+    const openWhere = `${conditions.join(' AND ')} AND ${productionViewSql(view, 'po', testOnly)}`
+    if (parseIdsOnly(query.idsOnly)) {
+      const result = await loadListSelectionIds(pool, {
+        idSql: 'po.id::text',
+        fromSql: productionListFromSql,
+        whereSql: openWhere,
+        values,
+      })
+      if (!result.ok) return reply.code(400).send({ error: result.error, max: result.max })
+      return { ids: result.ids, total: result.total }
+    }
+    const orderSql = sortField
+      ? `${productionSortExpressions[sortField]} ${sortDirection} NULLS LAST, po.id ${sortDirection}`
+      : 'po.created_at DESC, po.id DESC'
+    const list = await pool.query<{
+      id: string
+      feishu_record_id: string | null
+      sku: string | null
+      payload_sku: string | null
+      quote_sku: string | null
+      requirements: string | null
+      quote_description: string | null
+      product_images: unknown
+      payload_order_type: unknown
+      create_method: string
+      order_type: string | null
+      cad_result: string | null
+      sample_result: string | null
+      shipped: string | null
+      void_status: string | null
+      remake_result: string | null
+      workflow_status: string | null
+      handler_union_id: string | null
+      handler_name: string | null
+      salesperson_union_id: string | null
+      salesperson_name: string | null
+      created_at: string
+      contract_status: string | null
+    }>(
+      `SELECT po.id, po.feishu_record_id, po.sku, po.payload->>'sku' AS payload_sku,
+              q.payload #>> '{fields,SKU}' AS quote_sku,
+              po.payload->>'productionRequirements' AS requirements,
+              q.payload #>> '{fields,产品描述}' AS quote_description,
+              po.payload->'productImages' AS product_images,
+              po.payload->'orderType' AS payload_order_type,
+              po.create_method, po.order_type, po.cad_result, po.sample_result,
+              po.shipped, po.void_status, po.remake_result, po.workflow_status,
+              COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) AS handler_union_id,
+              follower.name AS handler_name,
+              po.salesperson_union_id, sales.name AS salesperson_name, po.created_at::text,
+              ${productionRelatedOrderStatusSql()} AS contract_status
+         FROM ${productionListFromSql}
+        WHERE ${openWhere}
+        ORDER BY ${orderSql}
+        LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+      [...values, pageSize, (page - 1) * pageSize],
+    )
+    const counts = await pool.query<{ view: string; count: string }>(
+      `SELECT 'all' AS view, COUNT(*)::text AS count FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('all', 'po', testOnly)}
+       UNION ALL
+       SELECT 'cad_submit', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('cad_submit', 'po', testOnly)}
+       UNION ALL
+       SELECT 'cad', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('cad', 'po', testOnly)}
+       UNION ALL
+       SELECT 'supplier', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('supplier', 'po', testOnly)}
+       UNION ALL
+       SELECT 'sample', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('sample', 'po', testOnly)}
+       UNION ALL
+       SELECT 'follow', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('follow', 'po', testOnly)}
+       UNION ALL
+       SELECT 'done', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('done', 'po', testOnly)}
+       UNION ALL
+       SELECT 'void', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('void', 'po', testOnly)}`,
+      summaryValues,
+    )
+    const filteredTotal = await pool.query<{ count: string }>(
+      `SELECT COUNT(*)::text AS count
+         FROM ${productionListFromSql}
+        WHERE ${filteredWhere} AND ${productionViewSql(view, 'po', testOnly)}`,
+      values,
+    )
+    const columnFilterFields = await loadSelectColumnFilterFields(pool, {
+      fromSql: productionListFromSql,
+      expressions: productionColumnFilterExpressions,
+      columnFilters,
+      baseConditions,
+      baseValues: summaryValues,
+      extraConditions: [productionViewSql(view, 'po', testOnly)],
+    })
+    const byView = Object.fromEntries(counts.rows.map((row) => [row.view, Number(row.count)]))
+    return {
+      view,
+      page,
+      pageSize,
+      total: Number(filteredTotal.rows[0]?.count ?? 0),
+      permissions: {
+        createManual: !testOnly && actionKeys.has('production.order.create'),
+        editSalesFields: actionKeys.has('production.order.edit_sales'),
+        editFollowerFields: actionKeys.has('production.order.edit_follower'),
+        actions: [...actionKeys].filter((key) => key.startsWith('production.') && !key.startsWith('production.order.')).map((key) => key.slice('production.'.length)),
+      },
+      columnFilterFields,
+      summary: {
+        all: byView.all ?? 0,
+        cad_submit: byView.cad_submit ?? 0,
+        cad: byView.cad ?? 0,
+        supplier: byView.supplier ?? 0,
+        sample: byView.sample ?? 0,
+        follow: byView.follow ?? 0,
+        done: byView.done ?? 0,
+        void: byView.void ?? 0,
+      },
+      records: list.rows.map((row) => {
+        const orderType = row.order_type
+          || (Array.isArray(row.payload_order_type) && row.payload_order_type.includes('大货') ? '大货' : null)
+          || (Array.isArray(row.payload_order_type) && row.payload_order_type.includes('样品') ? '样品' : null)
+        const state = {
+          createMethod: row.create_method,
+          orderType,
+          voidStatus: row.void_status,
+          cadResult: row.cad_result,
+          sampleResult: row.sample_result,
+          remakeResult: row.remake_result,
+          shipped: row.shipped,
+          contractExportedAt: row.contract_status === '已下发' || row.contract_status === '已变更' ? row.created_at : null,
+          handlerUnionId: row.handler_union_id,
+          orderQuantity: null,
+          workflowStatus: row.workflow_status,
+        }
+        const voided = productionIsVoid(state)
+        const complete = productionIsComplete(state)
+        const sku = productionListSku({
+          sku: row.sku,
+          payloadSku: row.payload_sku,
+          quoteSku: row.quote_sku,
+        })
+        const image = firstProductionImage(row.id, row.product_images)
+        return {
+          id: row.id,
+          feishuRecordId: row.feishu_record_id,
+          sku,
+          image: image?.url ?? null,
+          productionRequirements: row.requirements || row.quote_description || '',
+          createMethod: row.create_method,
+          createMethodLabel: productionCreateMethodLabel(row.create_method),
+          orderType,
+          status: productionListStatus({ workflowStatus: row.workflow_status, voided, complete, cadResult: row.cad_result, orderType, sampleResult: row.sample_result }),
+          cadResult: row.cad_result,
+          sampleResult: row.sample_result,
+          shipped: row.shipped,
+          voided,
+          complete,
+          handler: row.handler_union_id ? { unionId: row.handler_union_id, name: row.handler_name } : null,
+          salesperson: row.salesperson_union_id ? { unionId: row.salesperson_union_id, name: row.salesperson_name } : null,
+          createdAt: row.created_at,
+          orderStatus: row.contract_status?.trim() || null,
+        }
+      }),
+    }
+  })
+}

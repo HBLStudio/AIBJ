@@ -1,0 +1,63 @@
+import { ArrowLeftRight, Save } from 'lucide-react'
+import { UiButton } from './UiButton'
+import type { QuoteCalculation } from '../../shared/quote-calculation'
+import { QuoteProductImagePane } from './QuoteProductImagePane'
+import { hasCastingWeight } from '../../shared/casting-rules'
+import { PersonBadge } from './PersonBadge'
+import { QuotePricingInputs } from './QuotePricingInputs'
+import { QuoteWorkflowActions } from './QuoteWorkflowActions'
+import type { QuoteRow, QuoteSyncPreview } from './quoteTypes'
+import { MATERIAL_OPTIONS, STYLE_OPTIONS } from './quoteImport'
+import { ClampedTextarea } from './ClampedTextarea'
+import { FieldSelect } from './FieldSelect'
+import { QuoteSkuCatalogField } from './QuoteSkuCatalogField'
+import { canPickKGoldPlainChainCatalog } from './quoteSkuCatalog'
+import type { KGoldPlainChainSnapshot } from '../../shared/k-gold-plain-chain'
+
+export type ProductDraft = { material: string; style: string; specification: string; qualityRequirement: string; castingWeight: string; customer: string; sku: string; description: string }
+
+export function QuoteProductInfo({ quote, titleId, workflowRoles, workflowEnabled, canEditQuote, canSyncQuote, canEditProductFields, canEditMaterialStyle, canEditDescription, isSalesView, canConfigureReferenceTables, productImages, productImageIndex, productDraft, qualityOptions, globalCanSave, globalIsSaving, pricingRefreshKey, syncPricing, derivedSemiFinishedWeight, productFieldError, descriptionError, onOpenSyncCandidates, onSaveAll, onSaveRequested, onWorkflowCompleted, onSelectImage, onQuoteUpdated, onMaterialChange, onStyleChange, onProductDraftChange, onCastingWeightChange, onCatalogSelect, onCalculationChange, onCalculationFieldsChange, onPricingSaveStateChange }: { quote: QuoteRow; titleId: string; workflowRoles: string[]; workflowEnabled: boolean; canEditQuote: boolean; canSyncQuote: boolean; canEditProductFields: boolean; canEditMaterialStyle: boolean; canEditDescription: boolean; isSalesView: boolean; canConfigureReferenceTables: boolean; productImages: Array<{ url: string; name?: string; id?: string }>; productImageIndex: number; productDraft: ProductDraft; qualityOptions: readonly string[]; globalCanSave: boolean; globalIsSaving: boolean; pricingRefreshKey: number; syncPricing?: QuoteSyncPreview['pricing']; derivedSemiFinishedWeight?: string; productFieldError: string | null; descriptionError: string | null; onOpenSyncCandidates: () => void; onSaveAll: () => Promise<boolean>; onSaveRequested: () => void; onWorkflowCompleted: () => void; onSelectImage: (index: number) => void; onQuoteUpdated: (quote: QuoteRow) => void; onMaterialChange: (value: string) => void; onStyleChange: (value: string) => void; onProductDraftChange: (field: Exclude<keyof ProductDraft, 'material' | 'style' | 'castingWeight'>, value: string) => void; onCastingWeightChange: (value: string) => void; onCatalogSelect: (snapshot: KGoldPlainChainSnapshot, material: string) => void; onCalculationChange: (calculation: QuoteCalculation) => void; onCalculationFieldsChange: (fields: Record<string, unknown>) => void; onPricingSaveStateChange: (state: { canSave: boolean; saving: boolean; save: () => Promise<boolean> }) => void }) {
+  return <div id="quote-product-info" className="rounded-lg border border-[#dce5e6] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.035)]" style={{ scrollMarginTop: '88px' }}>
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-[#edf1f2] pb-3">
+      <h2 className="shrink-0 text-sm font-semibold text-[#2a3c45]">产品信息</h2>
+      <div data-workspace-action-bar className="flex flex-wrap items-center justify-end gap-2">
+        {canEditQuote && <>{canSyncQuote && <UiButton aria-label="从其他报价同步" title="从其他报价同步" disabled={globalIsSaving} icon={ArrowLeftRight} onClick={onOpenSyncCandidates}>同步报价</UiButton>}<UiButton disabled={!globalCanSave || globalIsSaving} icon={Save} onClick={onSaveRequested}>{globalIsSaving ? '保存中...' : '保存'}</UiButton></>}
+        <QuoteWorkflowActions recordId={titleId} recordTitle={quote.item} status={quote.status} roles={workflowRoles} enabled={workflowEnabled} canEdit={canEditQuote} compact beforeAction={onSaveAll} onCompleted={onWorkflowCompleted} />
+      </div>
+    </div>
+    <div className="grid gap-4 lg:grid-cols-2">
+      <QuoteProductImagePane
+        quoteId={titleId}
+        recordId={quote.feishuRecordId}
+        recordTitle={quote.item}
+        images={productImages}
+        index={productImageIndex}
+        canEdit={Boolean(quote.canEditImages)}
+        onSelect={onSelectImage}
+        onUpdated={onQuoteUpdated}
+      />
+      <div className="space-y-3">
+        <div>
+          <label className="block"><span className="mb-1.5 block text-sm font-medium text-[#40525b]">产品描述</span><ClampedTextarea value={productDraft.description} readOnly={!canEditDescription} placeholder={canEditDescription ? '填写产品描述' : '暂无产品描述'} onChange={(value) => onProductDraftChange('description', value)} /></label>
+          {descriptionError && <p role="alert" className="mt-1 text-xs text-[#a94a36]">{descriptionError}</p>}
+        </div>
+        <div className="grid gap-3 md:grid-cols-2">
+          <label className="block"><span className="mb-1.5 block text-sm font-medium text-[#40525b]">材质</span><FieldSelect ariaLabel="材质" disabled={!canEditMaterialStyle} value={productDraft.material} options={MATERIAL_OPTIONS} onChange={onMaterialChange} /></label>
+          <label className="block"><span className="mb-1.5 block text-sm font-medium text-[#40525b]">款式</span><FieldSelect ariaLabel="款式" disabled={!canEditMaterialStyle} value={productDraft.style} options={STYLE_OPTIONS} onChange={onStyleChange} /></label>
+        </div>
+        <div className="grid gap-3 md:grid-cols-2">
+          <label className="block"><span className="mb-1.5 block text-sm font-medium text-[#40525b]">规格</span><input readOnly={!canEditProductFields} value={productDraft.specification} onChange={(event) => onProductDraftChange('specification', event.target.value)} className={`h-10 w-full rounded-md border border-[#dce5e6] px-3 text-sm text-[#2a3c45] outline-none ${canEditProductFields ? 'bg-white focus:border-[#79b8a7] focus:ring-2 focus:ring-[#d9f1e8]' : 'bg-[#f8fafb]'}`} /></label>
+          <label className="block"><span className="mb-1.5 block text-sm font-medium text-[#40525b]">品质要求</span><FieldSelect ariaLabel="品质要求" disabled={!canEditProductFields} value={productDraft.qualityRequirement} options={qualityOptions} includeEmpty={false} onChange={(value) => onProductDraftChange('qualityRequirement', value)} /></label>
+        </div>
+        <div className="grid gap-3 md:grid-cols-2">
+          {hasCastingWeight(quote.material, quote.style) && <label className="block"><span className="mb-1.5 block text-sm font-medium text-[#40525b]">倒模重量</span><input type="number" min="0" step="any" aria-label="倒模重量" readOnly={!canEditProductFields} value={productDraft.castingWeight} onChange={(event) => onCastingWeightChange(event.target.value)} className={`h-10 w-full rounded-md border border-[#dce5e6] px-3 text-sm text-[#2a3c45] outline-none ${canEditProductFields ? 'bg-white focus:border-[#79b8a7] focus:ring-2 focus:ring-[#d9f1e8]' : 'bg-[#f8fafb]'}`} /></label>}
+          <label className="block"><span className="mb-1.5 block text-sm font-medium text-[#40525b]">客户名称</span><input readOnly={!canEditProductFields} value={productDraft.customer} onChange={(event) => onProductDraftChange('customer', event.target.value)} className={`h-10 w-full rounded-md border border-[#dce5e6] px-3 text-sm text-[#2a3c45] outline-none ${canEditProductFields ? 'bg-white focus:border-[#79b8a7] focus:ring-2 focus:ring-[#d9f1e8]' : 'bg-[#f8fafb]'}`} /></label>
+          <QuoteSkuCatalogField quoteId={titleId} value={productDraft.sku} canEdit={canEditProductFields} canPick={canPickKGoldPlainChainCatalog(canEditQuote, isSalesView, productDraft.material, productDraft.style)} canConfigure={canConfigureReferenceTables} onChange={(value) => onProductDraftChange('sku', value)} onSelectCatalog={onCatalogSelect} />
+        </div>
+        <QuotePricingInputs quoteId={titleId} refreshKey={pricingRefreshKey} isSalesView={isSalesView} syncPricing={syncPricing} derivedSemiFinishedWeight={derivedSemiFinishedWeight} previewMaterial={canEditMaterialStyle ? quote.material : undefined} previewStyle={canEditMaterialStyle ? quote.style : undefined} onCalculationChange={onCalculationChange} onCalculationFieldsChange={onCalculationFieldsChange} onSaveStateChange={onPricingSaveStateChange} />
+        {productFieldError && <p className="text-xs text-[#a94a36]">{productFieldError}</p>}
+        <div className={`grid gap-3 ${quote.quoter ? 'md:grid-cols-2' : ''}`}><label className="block"><span className="mb-1.5 block text-sm font-medium text-[#40525b]">业务员</span>{quote.salesperson ? <PersonBadge person={{ name: quote.salesperson, unionId: quote.salespersonUnionId, avatarUrl: quote.salespersonAvatarUrl }} /> : <span className="text-sm text-[#607078]">未分配</span>}</label>{quote.quoter && <label className="block"><span className="mb-1.5 block text-sm font-medium text-[#40525b]">报价员</span><PersonBadge person={{ name: quote.quoter, unionId: quote.quoterUnionId, avatarUrl: quote.quoterAvatarUrl }} /></label>}</div>
+      </div>
+    </div>
+  </div>
+}

@@ -1,0 +1,49 @@
+{{SITE_ADDRESS}} {
+    encode zstd gzip
+
+    @health path /healthz /readyz
+    handle @health {
+        reverse_proxy 127.0.0.1:{{API_PORT}} {
+            health_uri /readyz
+            health_interval 5s
+            health_timeout 2s
+        }
+    }
+
+    @api path /api /api/*
+    handle @api {
+        reverse_proxy 127.0.0.1:{{API_PORT}} {
+            flush_interval -1
+            health_uri /readyz
+            health_interval 5s
+            health_timeout 2s
+            transport http {
+                read_timeout 1h
+                write_timeout 1h
+            }
+        }
+    }
+
+    @assets path /assets/*
+    handle @assets {
+        root * "{{WEB_ROOT}}"
+        file_server
+    }
+
+    @xlsx path *.xlsx
+    handle @xlsx {
+        root * "{{WEB_ROOT}}"
+        header {
+            defer
+            Content-Disposition attachment
+            Content-Type application/octet-stream
+        }
+        file_server
+    }
+
+    handle {
+        root * "{{WEB_ROOT}}"
+        try_files {path} /index.html
+        file_server
+    }
+}

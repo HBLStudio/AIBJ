@@ -1,0 +1,48 @@
+import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { LucideIcon } from 'lucide-react'
+
+export type UiButtonVariant = 'primary' | 'secondary' | 'danger'
+export type UiButtonSize = 'sm' | 'md' | 'lg'
+
+const sizeClass: Record<UiButtonSize, string> = {
+  sm: 'h-8 px-2.5 text-xs',
+  md: 'h-9 px-3 text-sm',
+  lg: 'h-10 px-4 text-sm',
+}
+
+const baseClass = 'inline-flex items-center justify-center gap-1.5 rounded-md disabled:cursor-not-allowed'
+
+const variantClass: Record<UiButtonVariant, string> = {
+  primary: `${baseClass} bg-brand font-semibold text-white transition-colors hover:bg-brand-hover disabled:opacity-50`,
+  secondary: `${baseClass} border border-[#b9d8cf] bg-surface font-medium text-brand transition-colors disabled:border-border disabled:text-muted disabled:hover:bg-surface hover:bg-brand-surface`,
+  danger: `${baseClass} border border-[#e6c8c1] bg-surface font-medium text-danger transition-colors disabled:border-border disabled:text-muted disabled:hover:bg-surface hover:bg-danger-surface`,
+}
+
+export function uiButtonClass(variant: UiButtonVariant, extra?: string, size: UiButtonSize = 'md') {
+  const classes = `${variantClass[variant]} ${sizeClass[size]}`
+  return extra ? `${classes} ${extra}` : classes
+}
+
+export function UiButton({
+  variant = 'secondary',
+  icon: Icon,
+  iconSize = 14,
+  className,
+  size = 'md',
+  type = 'button',
+  children,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: UiButtonVariant
+  size?: UiButtonSize
+  icon?: LucideIcon
+  iconSize?: number
+  children?: ReactNode
+}) {
+  return (
+    <button type={type} className={uiButtonClass(variant, className, size)} {...props}>
+      {Icon ? <Icon size={iconSize} aria-hidden="true" /> : null}
+      {children}
+    </button>
+  )
+}

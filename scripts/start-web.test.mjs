@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+import test from 'node:test'
+
+const root = path.resolve(import.meta.dirname, '..')
+
+test('local preview launcher detaches Vite and keeps login off blue-green ports', async () => {
+  const startWeb = await readFile(path.join(root, 'scripts/start-web.ps1'), 'utf8')
+  assert.match(startWeb, /Win32_Process/)
+  assert.match(startWeb, /Win32_ProcessStartup/)
+  assert.match(startWeb, /\.Create\(\$CommandLine, \$RepoRoot, \$startup\)/)
+  assert.match(startWeb, /AIBJ_DEV_API_PORT/)
+  assert.match(startWeb, /8793/)
+  assert.match(startWeb, /blue-green production port/)
+  assert.match(startWeb, /127\\\.0\\\.0\\\.1/)
+  assert.match(startWeb, /AIBJ_PROCESS_OWNED_ENV/)
+  assert.match(startWeb, /set WEB_PORT=\$webPort/)
+  assert.match(startWeb, /npm\.cmd run dev:web/)
+  assert.match(startWeb, /npm\.cmd run dev:api/)
+  assert.doesNotMatch(startWeb, /Start-Process/)
+  assert.doesNotMatch(startWeb, /8791\/8792/)
+
+  const e2eLauncher = await readFile(path.join(root, 'scripts/start-e2e-web.mjs'), 'utf8')
+  assert.match(e2eLauncher, /AIBJ_E2E_MODE = '1'/)
+  assert.match(e2eLauncher, /WEB_PORT = '5175'/)
+  assert.match(e2eLauncher, /createServer\(/)
+
+  const playwright = await readFile(path.join(root, 'playwright.config.ts'), 'utf8')
+  assert.match(playwright, /scripts\/start-e2e-web\.mjs/)
+  assert.match(playwright, /reuseExistingServer: false/)
+  assert.doesNotMatch(playwright, /npm\.cmd run dev --workspace web/)
+
+  const viteConfig = await readFile(path.join(root, 'web/vite.config.ts'), 'utf8')
+  assert.match(viteConfig, /AIBJ_DEV_API_PORT \|\| '8793'/)
+  assert.match(viteConfig, /WEB_PORT \|\| '5174'/)
+  assert.doesNotMatch(viteConfig, /AIBJ_DEV_API_PORT \|\| '8791'/)
+})

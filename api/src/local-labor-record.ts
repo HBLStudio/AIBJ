@@ -1,0 +1,147 @@
+import type { PoolClient } from 'pg'
+
+type ProductionOrderInput = {
+  id: string
+  sku: string | null
+  orderType: string | null
+  handlerUnionId: string | null
+  salespersonUnionId: string | null
+  payload: unknown
+}
+
+type LocalLaborInput = {
+  order: ProductionOrderInput
+  supplierName: string
+  quoterUnionId: string
+  purchaserUnionId: string
+  purchaserName: string
+  needLaborConfirmation: boolean
+}
+
+function objectValue(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? { ...value as Record<string, unknown> } : {}
+}
+
+function text(value: unknown) {
+  return typeof value === 'string' && value.trim() ? value.trim() : null
+}
+
+function numberOrText(value: unknown) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  return text(value)
+}
+
+function personField(unionId: string, name: string | null) {
+  return [{ id: unionId, id_type: 'union_id', name: name || unionId }]
+}
+
+function localFields(input: LocalLaborInput, quoterName: string | null) {
+  const payload = objectValue(input.order.payload)
+  const productImages = Array.isArray(payload.productImages) ? payload.productImages : []
+  const cadImages = Array.isArray(payload.cadImages) ? payload.cadImages : []
+  const orderType = input.order.orderType || (Array.isArray(payload.orderType) ? text(payload.orderType[0]) : text(payload.orderType))
+  const laborStatus = input.needLaborConfirmation ? '报价处理' : '审核通过'
+  return {
+    SKU: input.order.sku || text(payload.sku) || '',
+    生产要求: text(payload.productionRequirements) || '',
+    供应商: input.supplierName,
+    修改供应商: input.supplierName,
+    数量: numberOrText(payload.orderQuantity) ?? '',
+    下单数量: numberOrText(payload.orderQuantity) ?? '',
+    订单类型: orderType ? [orderType] : [],
+    产品图: productImages,
+    CAD图: cadImages,
+    跟单员: input.order.handlerUnionId ? personField(input.order.handlerUnionId, null) : [],
+    业务员: input.order.salespersonUnionId ? personField(input.order.salespersonUnionId, null) : [],
+    报价员: personField(input.quoterUnionId, quoterName),
+    采购员: personField(input.purchaserUnionId, input.purchaserName),
+    确认工费状态: laborStatus,
+    合同状态: '未下发',
+  }
+}
+
+export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, input: LocalLaborInput) {
+  const quoter = await client.query<{ id: string; name: string | null }>(
+    'SELECT id, name FROM users WHERE feishu_union_id = $1 AND is_active = true LIMIT 1',
+    [input.quoterUnionId],
+  )
+  const fields = localFields(input, quoter.rows[0]?.name ?? null)
+  const laborStatus = input.needLaborConfirmation ? '报价处理' : '审核通过'
+  const payload = {
+    source: { origin: 'local_production_order', production_order_id: input.order.id },
+    fields,
+  }
+  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [input.order.id])
+  const existing = await client.query<{ id: string; labor_id: string | null; contract_status: string | null }>(
+    `SELECT pq.id, l.id AS labor_id, pq.contract_status
+       FROM production_quotes pq
+       LEFT JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id AND l.deleted_at IS NULL
+      WHERE pq.production_order_id = $1 AND pq.deleted_at IS NULL
+        AND COALESCE(pq.contract_status, '') NOT IN ('已下发', '已变更')
+      ORDER BY pq.updated_at DESC, pq.id DESC
+      LIMIT 1
+      FOR UPDATE OF pq`,
+    [input.order.id],
+  )
+  const existingQuote = existing.rows[0]
+  let productionQuoteId = existingQuote?.id
+  let laborId = existingQuote?.labor_id ?? null
+  if (productionQuoteId) {
+    await client.query(
+      `UPDATE production_quotes
+          SET labor_status = $6,
+              status = $6,
+              effective_quoter_union_id = $2,
+              primary_quoter_union_id = $2,
+              purchaser_union_id = $3,
+              supplier_name = $4,
+              payload = jsonb_set(COALESCE(payload, '{}'::jsonb), '{fields}', $5::jsonb, true)
+        WHERE id = $1`,
+      [productionQuoteId, input.quoterUnionId, input.purchaserUnionId, input.supplierName, JSON.stringify(fields), laborStatus],
+    )
+  } else {
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO production_quotes
+        (source_base_token, source_table_id, feishu_record_id, production_record_id, production_order_id,
+         status, labor_type, labor_status, contract_status, primary_quoter_union_id,
+         effective_quoter_union_id, purchaser_union_id, supplier_name, payload, sync_status)
+       VALUES ('local', 'production_orders', NULL, NULL, $1,
+         $6, '原始工费', $6, '未下发', $2,
+         $2, $3, $4, $5, 'synced')
+       RETURNING id`,
+      [input.order.id, input.quoterUnionId, input.purchaserUnionId, input.supplierName, JSON.stringify(payload), laborStatus],
+    )
+    productionQuoteId = inserted.rows[0]?.id
+  }
+  if (!productionQuoteId) throw new Error('local_labor_record_create_failed')
+
+  if (input.needLaborConfirmation && !laborId) {
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO labor_fee_confirmations
+        (production_quote_id, status, owner_id, snapshot, sync_status)
+       VALUES ($1, '报价处理', $2, $3, 'synced')
+       RETURNING id`,
+      [productionQuoteId, quoter.rows[0]?.id ?? null, JSON.stringify({ fields })],
+    )
+    laborId = inserted.rows[0]?.id ?? null
+  } else if (!input.needLaborConfirmation && laborId) {
+    await client.query(
+      `UPDATE labor_fee_confirmations
+          SET status = '审核通过', sync_status = 'synced'
+        WHERE id = $1 AND deleted_at IS NULL`,
+      [laborId],
+    )
+  }
+  await client.query(
+    `INSERT INTO supplier_contracts
+      (production_quote_id, status, supplier_name, owner_id, payload, sync_status)
+     VALUES ($1, '未下发', $2,
+       (SELECT id FROM users WHERE feishu_union_id = $4 AND is_active = true LIMIT 1),
+       $3, 'synced')
+     ON CONFLICT (production_quote_id) WHERE production_quote_id IS NOT NULL AND deleted_at IS NULL DO UPDATE
+       SET status = EXCLUDED.status, supplier_name = EXCLUDED.supplier_name, owner_id = EXCLUDED.owner_id,
+           payload = EXCLUDED.payload, sync_status = 'synced'`,
+    [productionQuoteId, input.supplierName, JSON.stringify({ ...payload, fields }), input.purchaserUnionId],
+  )
+  return { productionQuoteId, laborId }
+}

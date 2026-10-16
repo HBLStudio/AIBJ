@@ -1,0 +1,13 @@
+{
+  "name": "@aibj/worker",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node ../dist/worker/src/index.js",
+    "typecheck": "tsc --noEmit -p tsconfig.build.json",
+    "test": "node ../scripts/run-tests.mjs src"
+  }
+}

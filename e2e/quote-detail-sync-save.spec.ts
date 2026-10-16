@@ -1,0 +1,100 @@
+import { expect, test, type Page } from '@playwright/test'
+import { calculateQuoteCost } from '../shared/quote-calculation'
+import { mockEmptyQuoteComments } from './mockComments'
+
+async function mockSyncSave(page: Page, failFirst?: 'pricing' | 'sync') {
+  let goldPrice = ''
+  let failed = false
+  const writes: string[] = []
+  const draftIds: string[] = []
+  const calculation = () => calculateQuoteCost('14K', { 材质: '14K', 款式: '耳钉', 倒模重量: '2.8', 足金金价: goldPrice }, [])
+  const quote = () => ({
+    feishuRecordId: 'e2e-sync-target', localId: 'e2e-sync-local', item: '14K 耳钉',
+    material: '14K', style: '耳钉', customer: 'Cha Diamonds', status: '报价审核',
+    amount: '', image: null, images: [], submittedAt: '', description: '14K 白金/实验室培育钻石',
+    salesperson: '测试业务员', salespersonUnionId: 'e2e-sales-union',
+    quoter: '测试报价员', quoterUnionId: 'e2e-quoter-union',
+    recognitionResult: JSON.stringify({ 倒模重量: '2.8', 品质要求: '高品质' }),
+    canEdit: true, calculation: calculation(),
+  })
+  await mockEmptyQuoteComments(page)
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: {
+    user: { unionId: 'e2e-quoter-union', name: '测试报价员', roles: [{ code: 'quoter', name: '报价员' }] },
+  } }))
+  await page.route('**/api/quotes/events', (route) => route.fulfill({ contentType: 'text/event-stream', body: '' }))
+  await page.route('**/api/quotes/e2e-sync-target', (route) => route.fulfill({ json: quote() }))
+  await page.route('**/api/quotes/e2e-sync-target/operation-records**', (route) => route.fulfill({ json: { records: [] } }))
+  await page.route('**/api/quotes/e2e-sync-target/detail-rows', (route) => route.fulfill({ json: { initialized: true, rows: [] } }))
+  await page.route('**/api/quotes/e2e-sync-target/pricing-inputs**', async (route) => {
+    if (route.request().method() === 'PUT') {
+      writes.push('pricing')
+      if (failFirst === 'pricing' && !failed) {
+        failed = true
+        await route.fulfill({ status: 400, json: { error: 'quote_gold_price_required', requestId: 'pricing-failed' } })
+        return
+      }
+      goldPrice = String(route.request().postDataJSON().goldPrice)
+    }
+    await route.fulfill({ json: {
+      semiFinishedWeight: '0', silverPrice: '', silverPriceSource: 'auto', goldPrice, quoteQuantity: '', links: [], activeSilverPrice: null,
+      calculation: calculation(), canEdit: true, canEditGoldPrice: true, canEditLinks: true,
+      showLinks: true, showSemiFinishedWeight: true, showSilverPrice: false, showGoldPrice: true, canManageSilverPrice: false,
+    } })
+  })
+  await page.route('**/api/quotes/e2e-sync-target/sync-candidates**', (route) => route.fulfill({ json: {
+    candidates: [{ recordId: 'e2e-sync-source', customer: '来源客户', status: '业务确认', description: '来源明细', updatedAt: '2026-10-15T00:00:00Z' }],
+    page: 1, pageSize: 20, total: 1,
+  } }))
+  await page.route('**/api/quotes/e2e-sync-target/sync-drafts', (route) => route.fulfill({ json: {
+    draftId: 'e2e-sync-draft', source: { recordId: 'e2e-sync-source', customer: '来源客户', updatedAt: '2026-10-15T00:00:00Z' },
+    product: { customer: 'Cha Diamonds', specification: '', qualityRequirement: '高品质', castingWeight: '2.8' },
+    rows: [], pricing: { silverPrice: '', silverPriceSource: 'auto', goldPrice: '', quoteQuantity: '', links: [] },
+  } }))
+  await page.route('**/api/quotes/e2e-sync-target/sync-drafts/apply', async (route) => {
+    writes.push('sync')
+    draftIds.push(route.request().headers()['idempotency-key'])
+    if (!goldPrice || (failFirst === 'sync' && !failed)) {
+      failed = true
+      await route.fulfill({ status: 400, json: { error: !goldPrice ? 'quote_gold_price_required' : 'sync_draft_apply_failed' } })
+      return
+    }
+    await route.fulfill({ json: { applied: true, draftId: 'e2e-sync-draft', version: 2 } })
+  })
+  await page.goto('/quotes/e2e-sync-target')
+  await expect(page.getByLabel('足金金价')).toHaveValue('')
+  await page.getByLabel('足金金价').fill('898.56')
+  await page.getByRole('button', { name: '从其他报价同步' }).click()
+  await page.getByRole('dialog', { name: '从其他报价同步' }).getByRole('button', { name: '选择e2e-sync-source' }).click()
+  await expect(page.getByText('已载入同步明细，请点击保存后写入报价')).toBeVisible()
+  await expect(page.getByLabel('足金金价')).toHaveValue('898.56')
+  return { writes, draftIds, savedGoldPrice: () => goldPrice }
+}
+
+test('saves an entered gold price before applying a sync draft to a quote with no saved gold price', async ({ page }) => {
+  const state = await mockSyncSave(page)
+  await page.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: '报价保存成功' })).toBeVisible()
+  expect(state.writes).toEqual(['pricing', 'sync'])
+  expect(state.savedGoldPrice()).toBe('898.56')
+  await expect(page.getByLabel('足金金价')).toHaveValue('898.56')
+  await expect(page.getByRole('button', { name: '保存', exact: true })).toBeDisabled()
+})
+
+for (const failure of ['pricing', 'sync'] as const) {
+  test(`retains the entered price and sync draft after ${failure} failure and saves on retry`, async ({ page }) => {
+    const state = await mockSyncSave(page, failure)
+    const save = page.getByRole('button', { name: '保存', exact: true })
+    await save.click()
+    await expect(page.getByRole('alert').filter({ hasText: '保存报价失败' })).toBeVisible()
+    expect(state.writes).toEqual(failure === 'pricing' ? ['pricing'] : ['pricing', 'sync'])
+    if (failure === 'sync') await expect(page.getByRole('alert').filter({ hasText: '保存报价失败' })).toContainText('部分内容保存失败')
+    await expect(page.getByLabel('足金金价')).toHaveValue('898.56')
+    await expect(save).toBeEnabled()
+    await save.click()
+    await expect(page.getByRole('status').filter({ hasText: '报价保存成功' })).toBeVisible()
+    expect(state.writes).toEqual(failure === 'pricing' ? ['pricing', 'pricing', 'sync'] : ['pricing', 'sync', 'sync'])
+    expect(state.draftIds).toEqual(failure === 'pricing' ? ['e2e-sync-draft'] : ['e2e-sync-draft', 'e2e-sync-draft'])
+    expect(state.savedGoldPrice()).toBe('898.56')
+    await expect(save).toBeDisabled()
+  })
+}

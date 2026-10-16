@@ -1,0 +1,338 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import test from 'node:test'
+import {
+  contractExportUsesProductPackagingImages,
+  parseContractExportBody,
+  sameContractExportSnapshot,
+  toContractExportRecord,
+  MAX_CONTRACT_EXPORT_RECORDS,
+  missingContractSuppliers,
+} from './contract-export.js'
+import type { LaborQueryRow } from './labor-workspace-access.js'
+
+test('export skips oversized attachments instead of failing the workbook', () => {
+  const source = fs.readFileSync(new URL('./contract-export.ts', import.meta.url), 'utf8')
+  assert.match(source, /MAX_FEISHU_MEDIA_DOWNLOAD_BYTES/)
+  assert.match(source, /exportableImageBuffer/)
+  assert.match(source, /buffer\.byteLength > MAX_FEISHU_MEDIA_DOWNLOAD_BYTES/)
+  const workbook = fs.readFileSync(new URL('./contract-export-workbook.ts', import.meta.url), 'utf8')
+  assert.match(workbook, /A stale Feishu attachment must not block the whole export/)
+})
+
+test('export body rejects empty and oversized selections', () => {
+  assert.deepEqual(parseContractExportBody({ recordIds: [' a ', 'a', 'b'] }), ['a', 'b'])
+  assert.throws(() => parseContractExportBody({ recordIds: [] }), /contract_export_empty/)
+  assert.throws(() => parseContractExportBody({}), /contract_export_empty/)
+  assert.throws(
+    () => parseContractExportBody({ recordIds: Array.from({ length: MAX_CONTRACT_EXPORT_RECORDS + 1 }, (_, index) => `id-${index}`) }),
+    /contract_export_too_many/,
+  )
+})
+
+test('contract issue requires supplier names present in the active roster', () => {
+  assert.deepEqual(missingContractSuppliers(['甲厂', '甲厂', '  '], ['甲厂', '乙厂']), [])
+  assert.deepEqual(missingContractSuppliers(['甲厂', '停用供应商'], ['甲厂']), ['停用供应商'])
+})
+
+test('export snapshot uses confirmed labor fee and supplier plate fee', () => {
+  const row = {
+    id: 'c-1',
+    production_quote_id: 'pq-1',
+    feishu_record_id: 'rec-1',
+    supplier_name: '测试供应商',
+    purchaser_name: '采购员',
+    final_price: '12.5',
+    final_plate_fee: null,
+    fields: {
+      材质: 'S925',
+      SKU: 'GZR-1',
+      生产要求: '抛光',
+      数量: '8',
+      工费: '9',
+      给供应商的版费: '3',
+      订单类型: '大货',
+      跟单员: '跟单甲',
+      报价备注: '加急',
+    },
+  } as unknown as LaborQueryRow
+  const record = toContractExportRecord(row, null, '电镀加急')
+  assert.equal(record.laborFee, 12.5)
+  assert.equal(record.versionFee, 3)
+  assert.equal(record.handler, '跟单甲')
+  assert.equal(record.quantity, 8)
+  assert.equal(record.quoteNotes, '电镀加急')
+  assert.equal(record.orderType, '大货')
+  assert.equal(toContractExportRecord(row).quoteNotes, '')
+  assert.deepEqual(toContractExportRecord(row).supplierRemarkImages, [])
+  assert.deepEqual(
+    toContractExportRecord(
+      {
+        ...row,
+        fields: { ...row.fields as Record<string, unknown>, 报价员备注图片: [{ file_token: 'quoter-img' }] },
+      } as unknown as LaborQueryRow,
+      null,
+      '电镀加急',
+      [{ fileToken: 'supplier-img', name: 'shot.png' }],
+    ).supplierRemarkImages,
+    [{ fileToken: 'supplier-img', name: 'shot.png' }],
+  )
+})
+
+test('export 规格 concatenates Feishu 生产要求 text segments without extra commas', () => {
+  const row = {
+    id: 'c-req',
+    production_quote_id: 'pq-req',
+    feishu_record_id: 'rec-req',
+    supplier_name: '测试供应商',
+    fields: {
+      材质: 'S925',
+      SKU: 'APE165-P',
+      生产要求: [
+        { text: '耳饰\n', type: 'text' },
+        { text: '材质：925纯银\n', type: 'text' },
+        { text: '电镀：厚银+白金\n', type: 'text' },
+        { text: '倒模件：分左右两个版\n', type: 'text' },
+        { text: '锆石：5A圆形白锆1.8mm/2颗\n', type: 'text' },
+        { text: '5A圆形白锆1.4mm/6颗\n', type: 'text' },
+        { text: '配件：5mm花束耳堵，耳堵需有S925字印', type: 'text' },
+      ],
+      数量: '1',
+    },
+  } as unknown as LaborQueryRow
+  const requirements = toContractExportRecord(row).productionRequirements
+  assert.equal(
+    requirements,
+    '耳饰\n材质：925纯银\n电镀：厚银+白金\n倒模件：分左右两个版\n锆石：5A圆形白锆1.8mm/2颗\n5A圆形白锆1.4mm/6颗\n配件：5mm花束耳堵，耳堵需有S925字印',
+  )
+  assert.doesNotMatch(requirements, /^,/m)
+  assert.doesNotMatch(requirements, /\n,/)
+})
+
+test('export 规格 falls back like labor detail when 生产要求 is empty', () => {
+  const row = {
+    id: 'c-empty-req',
+    production_quote_id: 'pq-empty-req',
+    feishu_record_id: 'rec-empty-req',
+    supplier_name: '军盛纯银',
+    fields: {
+      材质: 'S925',
+      SKU: 'MOR52-P-9',
+      生产要求: null,
+      数量: '15',
+    },
+  } as unknown as LaborQueryRow
+  assert.equal(toContractExportRecord(row).productionRequirements, '')
+  assert.equal(toContractExportRecord(row, {
+    payload: { fields: { 产品描述: '闭口戒指\n材质：S925银' } },
+    final_amount: null,
+  }).productionRequirements, '闭口戒指\n材质：S925银')
+  assert.equal(toContractExportRecord(row, {
+    payload: { fields: { 生产要求: '关联报价生产要求', 产品描述: '珠宝报价产品描述' } },
+    final_amount: null,
+  }).productionRequirements, '关联报价生产要求')
+  assert.equal(toContractExportRecord({
+    ...row,
+    fields: { 材质: 'S925', SKU: 'MOR52-P-9', 生产要求: '新报价单生产要求', 数量: '15' },
+  } as unknown as LaborQueryRow, {
+    payload: { fields: { 产品描述: '珠宝报价产品描述' } },
+    final_amount: null,
+  }).productionRequirements, '新报价单生产要求')
+})
+
+test('export material follows labor detail fallback to related quote and calculation', () => {
+  const row = {
+    id: 'c-yujinfu',
+    production_quote_id: 'pq-yujinfu',
+    feishu_record_id: 'rec-yujinfu',
+    supplier_name: '广州番禺玉锦福',
+    fields: { 修改供应商: '广州番禺玉锦福', SKU: 'GSR1550-P-8' },
+  } as unknown as LaborQueryRow
+  assert.equal(toContractExportRecord(row).material, '')
+  assert.equal(toContractExportRecord(row, {
+    payload: { fields: { 材质: 'S925' } },
+    final_amount: null,
+  }).material, 'S925')
+  assert.equal(toContractExportRecord(row, {
+    payload: { fields: {} },
+    final_amount: null,
+    calculation_inputs: { inputs: { fields: { 材质: 'S925' } } },
+  }).material, 'S925')
+  assert.equal(toContractExportRecord({
+    ...row,
+    fields: { ...row.fields as Record<string, unknown>, 材质: '铜' },
+  } as LaborQueryRow, {
+    payload: { fields: { 材质: 'S925' } },
+    final_amount: null,
+  }).material, '铜')
+})
+
+test('export leaves 银价 blank and fills weights from labor detail', () => {
+  const row = {
+    id: 'c-silver',
+    production_quote_id: 'pq-silver',
+    feishu_record_id: 'rec-silver',
+    supplier_name: '广州番禺玉锦福',
+    fields: { 修改供应商: '广州番禺玉锦福', SKU: 'GSE2586-P-0.1U', 数量: '2' },
+  } as unknown as LaborQueryRow
+  const record = toContractExportRecord(row, {
+    payload: { fields: { 材质: 'S925', 银价: '16', 倒模重量: '1.2', 半成品重量: '0.8' } },
+    final_amount: null,
+    calculation_inputs: {
+      inputs: {
+        fields: { 材质: 'S925', 银价: '16', 倒模重量: '1.2', 半成品重量: '0.8' },
+        rows: [{ groupKey: '石头明细', fieldValues: { stoneWeight: '0.3', quantity: '2' } }],
+      },
+    },
+  })
+  assert.equal(record.silverPrice, '')
+  assert.equal(record.stoneWeight, 0.6)
+  assert.equal(record.singleSilverWeight, 2)
+  assert.equal(record.totalSilverWeight, 4)
+})
+
+test('export 图片 uses 产品图 and 包装图 only for 设计开发不锈钢', () => {
+  assert.equal(contractExportUsesProductPackagingImages('不锈钢', true), true)
+  assert.equal(contractExportUsesProductPackagingImages(' 不锈钢 ', true), true)
+  assert.equal(contractExportUsesProductPackagingImages('不锈钢', false), false)
+  assert.equal(contractExportUsesProductPackagingImages('S925', true), false)
+  assert.equal(contractExportUsesProductPackagingImages('18K', true), false)
+  const images = {
+    产品图: [
+      { attachmentToken: 'prod-1', name: 'image3.jpeg', extra: '{"bitablePerm":{}}' },
+      { file_token: 'prod-2', name: 'image6.png' },
+    ],
+    包装图: [{ asset_id: 'pkg-1', name: 'pack.png' }],
+    LOGO图: [{ file_token: 'logo-1', name: 'logo.png' }],
+    CAD图: [{ attachmentToken: 'prod-1', name: 'dup.jpeg' }, { file_token: 'cad-1', name: 'cad.png' }],
+  }
+  const designDevStainless = {
+    id: 'c-img',
+    production_quote_id: 'pq-img',
+    feishu_record_id: 'rec-img',
+    supplier_name: '骏娅不锈钢',
+    fields: { 材质: '不锈钢', SKU: 'STKR31-P-9', 设计开发上传: true, ...images },
+  } as unknown as LaborQueryRow
+  assert.deepEqual(toContractExportRecord(designDevStainless).cadImages, [
+    { fileToken: 'prod-1', name: 'image3.jpeg', extra: '{"bitablePerm":{}}', kind: 'product' },
+    { fileToken: 'prod-2', name: 'image6.png', kind: 'product' },
+    { fileToken: 'pkg-1', name: 'pack.png', kind: 'packaging' },
+  ])
+  assert.deepEqual(toContractExportRecord(designDevStainless, {
+    payload: { fields: { 材质: 'S925' } },
+    final_amount: null,
+  }).cadImages.map((item) => item.fileToken), ['prod-1', 'prod-2', 'pkg-1'])
+  assert.deepEqual(toContractExportRecord({
+    ...designDevStainless,
+    fields: { SKU: 'STKR31-P-9', 设计开发上传: true, ...images },
+  } as unknown as LaborQueryRow, {
+    payload: { fields: { 材质: '不锈钢' } },
+    final_amount: null,
+  }).cadImages.map((item) => item.fileToken), ['prod-1', 'prod-2', 'pkg-1'])
+  assert.deepEqual(toContractExportRecord({
+    ...designDevStainless,
+    fields: { 材质: '不锈钢', SKU: 'STKR31-P-9', 设计开发上传: true, 产品图: images.产品图 },
+  } as unknown as LaborQueryRow).cadImages.map((item) => item.kind), ['product', 'product'])
+  assert.deepEqual(toContractExportRecord({
+    ...designDevStainless,
+    fields: { 材质: '不锈钢', SKU: 'GGR41-18K-6', ...images },
+  } as unknown as LaborQueryRow).cadImages, [
+    { fileToken: 'logo-1', name: 'logo.png', kind: 'logo' },
+    { fileToken: 'prod-1', name: 'dup.jpeg', kind: 'cad' },
+    { fileToken: 'cad-1', name: 'cad.png', kind: 'cad' },
+  ])
+  assert.deepEqual(toContractExportRecord({
+    ...designDevStainless,
+    fields: { 材质: '18K', SKU: 'STKR31-18K-9', 设计开发上传: true, ...images },
+  } as unknown as LaborQueryRow).cadImages.map((item) => item.kind), ['logo', 'cad', 'cad'])
+})
+
+test('export 图片 for non-stainless stays LOGO then CAD', () => {
+  const images = {
+    产品图: [{ attachmentToken: 'prod-1', name: 'image3.jpeg' }],
+    包装图: [{ asset_id: 'pkg-1', name: 'pack.png' }],
+    LOGO图: [{ file_token: 'logo-1', name: 'logo.png' }],
+    CAD图: [{ file_token: 'cad-1', name: 'cad.png' }, { file_token: 'logo-1', name: 'dup.png' }],
+  }
+  const row = {
+    id: 'c-silver-img',
+    production_quote_id: 'pq-silver-img',
+    feishu_record_id: 'rec-silver-img',
+    supplier_name: '自营纯银',
+    fields: { 材质: 'S925', ...images },
+  } as unknown as LaborQueryRow
+  assert.deepEqual(toContractExportRecord(row).cadImages, [
+    { fileToken: 'logo-1', name: 'logo.png', kind: 'logo' },
+    { fileToken: 'cad-1', name: 'cad.png', kind: 'cad' },
+  ])
+  assert.deepEqual(toContractExportRecord({
+    ...row,
+    fields: { 材质: '铜', ...images },
+  } as unknown as LaborQueryRow).cadImages.map((item) => item.fileToken), ['logo-1', 'cad-1'])
+})
+
+test('export 图片 stays empty when the material-specific attachments are missing', () => {
+  const row = {
+    id: 'c-no-img',
+    production_quote_id: 'pq-no-img',
+    feishu_record_id: 'rec-no-img',
+    supplier_name: '骏娅不锈钢',
+    fields: { 材质: '不锈钢', SKU: 'STKR31-P-9' },
+  } as unknown as LaborQueryRow
+  assert.deepEqual(toContractExportRecord(row).cadImages, [])
+  assert.deepEqual(toContractExportRecord({
+    ...row,
+    fields: { 材质: 'S925', SKU: 'GZR-1' },
+  } as unknown as LaborQueryRow).cadImages, [])
+})
+
+test('export 类型 maps Feishu 订单类型 option ids instead of writing opt ids', () => {
+  const row = {
+    id: 'c-2',
+    production_quote_id: 'pq-2',
+    feishu_record_id: 'rec-2',
+    supplier_name: '测试供应商',
+    fields: { 订单类型: ['opt8j6VRYm'] },
+  } as unknown as LaborQueryRow
+  assert.equal(toContractExportRecord(row).orderType, '大货')
+  assert.equal(toContractExportRecord({ ...row, fields: { 订单类型: ['opt6hDLCw1'] } } as unknown as LaborQueryRow).orderType, '样品')
+})
+
+test('same snapshot fails closed when contract status changes under lock', () => {
+  const row = { id: 'c-1', labor_status: '审核通过', contract_status: '未下发' } as LaborQueryRow
+  const previous = [row]
+  assert.equal(sameContractExportSnapshot(previous, [{ ...row }]), true)
+  assert.equal(sameContractExportSnapshot(previous, [{ ...row, contract_status: null }]), true)
+  assert.equal(sameContractExportSnapshot(previous, [{ ...row, contract_status: '已下发' }]), false)
+  assert.equal(sameContractExportSnapshot(previous, [{ ...row, labor_status: '老板审核' }]), false)
+  assert.equal(sameContractExportSnapshot(previous, [{ ...row, contract_status: '已撤回' }]), false)
+  assert.equal(sameContractExportSnapshot(previous, []), false)
+})
+
+test('export writes Excel before the database transaction and registers /export first', () => {
+  const source = fs.readFileSync(new URL('./contract-export.ts', import.meta.url), 'utf8')
+  const relatedLoad = source.indexOf('await loadRelatedQuotes(')
+  const notesLoad = source.indexOf('await loadContractExportSupplierNotes(')
+  const workbookCall = source.indexOf('await createWorkbook(')
+  const begin = source.indexOf("await client.query('BEGIN')")
+  assert.ok(relatedLoad >= 0 && relatedLoad < notesLoad && notesLoad < workbookCall && workbookCall < begin)
+  assert.match(source, /contractExportWeightFields\(/)
+  const route = fs.readFileSync(new URL('./contract-export-route.ts', import.meta.url), 'utf8')
+  assert.match(route, /filename\*=UTF-8''/)
+  assert.match(source, /合同导出时间: exportedAt\.getTime\(\)/)
+  assert.match(source, /insertNewQuoteFieldUpdate\(/)
+  assert.match(source, /enqueueProductionOrderFieldUpdate\(/)
+  assert.match(source, /productionProcurementOrderedAtFields\(exportedAt\)/)
+  const laborOutbox = fs.readFileSync(new URL('./labor-outbox.ts', import.meta.url), 'utf8')
+  assert.match(laborOutbox, /pickFeishuNewQuoteUpdateFields\(input\.fields\)/)
+  assert.match(source, /'contract\.export', 'supplier_contract'/)
+  assert.match(source, /action: 'contract\.export\.save'/)
+  assert.match(source, /persistContractExportFile/)
+  assert.match(source, /effectiveContractStatus\(row\.contract_status\)/)
+  assert.match(source, /insertContractExportArchive/)
+  assert.match(source, /fs\.unlink/)
+  assert.match(source, /notes\?\.images \?\? \[\]/)
+  assert.doesNotMatch(source, /报价员备注图片/)
+  const routes = fs.readFileSync(new URL('./contract-routes.ts', import.meta.url), 'utf8')
+  assert.ok(routes.indexOf('registerContractExportRoute') < routes.indexOf('registerContractReadRoutes'))
+})

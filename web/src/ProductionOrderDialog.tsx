@@ -1,0 +1,190 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { FileCode2, Image, Paperclip, Send, Trash2, UploadCloud, X } from 'lucide-react'
+import type { QuoteRow } from './quoteTypes'
+import { requestJson } from './apiClient'
+import { compressImageForUpload } from './compressImageForUpload'
+import { MAX_IMAGE_UPLOAD_BYTES, MAX_IMAGE_UPLOAD_LABEL } from './uploadLimits'
+import { PersonPicker } from './PersonBadge'
+import { bindImageHover, useImagePreview } from './ImagePreview'
+import { UiButton } from './UiButton'
+
+export type ProductionOrderFile = { slot: 'productImages' | 'customerLogos' | 'dxfFiles'; file: File }
+
+export type ProductionOrderInput = {
+  handlerId: string
+  mabangOrder: string
+  sku: string
+  productionRequirements: string
+  orderType: string[]
+  urgency: string
+  orderQuantity: string
+  expectedQuantity: string
+  salePrice: string
+  customerVersionFee: string
+  quoteDetails: string
+  remark: string
+  productImages?: Array<Record<string, unknown>>
+  customerLogos?: Array<Record<string, unknown>>
+  dxfFiles?: Array<Record<string, unknown>>
+  attachments?: ProductionOrderFile[]
+}
+
+type Handler = { unionId: string; name: string; avatarUrl?: string | null }
+type Props = { quote: QuoteRow | null; handlers: Handler[]; onClose: () => void; onSubmit: (input: ProductionOrderInput) => Promise<void> }
+const emptyForm = (): ProductionOrderInput => ({ handlerId: '', mabangOrder: '', sku: '', productionRequirements: '', orderType: [], urgency: '', orderQuantity: '', expectedQuantity: '', salePrice: '', customerVersionFee: '', quoteDetails: '', remark: '', attachments: [] })
+const initial = (quote: QuoteRow | null): ProductionOrderInput => quote
+  ? { ...emptyForm(), sku: quote.sku?.trim() ?? '', productionRequirements: quote.description || '' }
+  : emptyForm()
+const isEditablePasteTarget = (target: EventTarget | null) => target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type !== 'file') || (target instanceof HTMLElement && target.isContentEditable)
+
+export async function compressProductionOrderAttachments(
+  attachments: ProductionOrderFile[],
+  compress: (file: File) => Promise<File> = compressImageForUpload,
+): Promise<ProductionOrderFile[]> {
+  return Promise.all(attachments.map(async (item) => (
+    item.slot === 'dxfFiles' ? item : { ...item, file: await compress(item.file) }
+  )))
+}
+
+export function exclusiveOrderTypeChoice(next: string): string[] {
+  return next === '样品' || next === '大货' ? [next] : []
+}
+
+export function shouldBlockFormEnterSubmit(event: {
+  key: string
+  isComposing?: boolean
+  keyCode?: number
+  nativeEvent?: { isComposing?: boolean; keyCode?: number }
+  target: { tagName?: string; type?: string } | EventTarget | null
+}) {
+  if (event.key !== 'Enter') return false
+  if (event.isComposing || event.nativeEvent?.isComposing || event.keyCode === 229 || event.nativeEvent?.keyCode === 229) return false
+  const target = event.target as { tagName?: string; type?: string } | null
+  const tag = String(target?.tagName ?? '').toUpperCase()
+  if (tag === 'INPUT') {
+    const type = String(target?.type ?? 'text').toLowerCase()
+    return type !== 'button' && type !== 'submit' && type !== 'reset' && type !== 'file'
+  }
+  return tag === 'SELECT'
+}
+
+export function ProductionOrderDialog({ quote, handlers, onClose, onSubmit }: Props) {
+  const preview = useImagePreview()
+  const [form, setForm] = useState(() => initial(quote))
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [fileError, setFileError] = useState('')
+  const [activeUploadSlot, setActiveUploadSlot] = useState<ProductionOrderFile['slot']>('productImages')
+  const blobUrlRef = useRef<string | null>(null)
+  const activeUploadSlotRef = useRef<ProductionOrderFile['slot']>('productImages')
+  useEffect(() => {
+    let active = true
+    setForm(initial(quote)); setFileError('')
+    const recordId = quote?.localId ?? quote?.feishuRecordId
+    if (recordId) void requestJson<{ quoteDetails?: string; productionRequirements?: string; sku?: string }>(`/api/production-orders/defaults?recordId=${encodeURIComponent(recordId)}`).then((defaults) => {
+      if (!active) return
+      setForm((current) => ({
+        ...current,
+        quoteDetails: defaults.quoteDetails ?? '',
+        productionRequirements: defaults.productionRequirements || current.productionRequirements,
+        sku: defaults.sku || current.sku,
+      }))
+    }).catch(() => undefined)
+    return () => { active = false }
+  }, [quote])
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      if (isEditablePasteTarget(event.target)) return
+      const files = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'))
+      if (!files.length) return
+      event.preventDefault()
+      const slot = activeUploadSlotRef.current === 'dxfFiles' ? 'productImages' : activeUploadSlotRef.current
+      addFiles(slot, files)
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  })
+  useEffect(() => {
+    return () => { if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current) }
+  }, [])
+  const previewFile = (file: File) => {
+    if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current)
+    blobUrlRef.current = URL.createObjectURL(file)
+    preview.open({ url: blobUrlRef.current, name: file.name })
+  }
+  const update = (key: keyof ProductionOrderInput, value: string) => setForm((current) => ({ ...current, [key]: value }))
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (saving) return
+    if (!quote && !form.handlerId.trim()) { setError('请选择跟单员。'); return }
+    if (!quote) {
+      if (!form.sku.trim() || !form.productionRequirements.trim()) { setError('请填写 SKU 和生产要求。'); return }
+      if (!form.orderType.length) { setError('请选择订单类型。'); return }
+      if (!(form.attachments ?? []).some((item) => item.slot === 'productImages')) { setError('请上传产品图片。'); return }
+    }
+    setError('')
+    setSaving(true)
+    try {
+      const attachments = await compressProductionOrderAttachments(form.attachments ?? [])
+      await onSubmit({ ...form, attachments })
+    } catch (reason) { setError(reason instanceof Error ? reason.message : '生产单创建失败，请重试。') } finally { setSaving(false) }
+  }
+  const addFiles = (slot: ProductionOrderFile['slot'], files: FileList | File[] | null) => {
+    const selected = Array.from(files ?? [])
+    if (!selected.length) return
+    const current = form.attachments ?? []
+    const total = [...current.map((item) => item.file), ...selected].reduce((sum, file) => sum + file.size, 0)
+    if (selected.some((file) => file.size > MAX_IMAGE_UPLOAD_BYTES)) { setFileError(`附件不能超过${MAX_IMAGE_UPLOAD_LABEL}。`); return }
+    if (total > MAX_IMAGE_UPLOAD_BYTES) { setFileError('所有新上传附件合计不能超过 16MB。'); return }
+    if (current.filter((item) => item.slot === slot).length + selected.length > 10) { setFileError('每类附件最多 10 个。'); return }
+    if (slot !== 'dxfFiles' && selected.some((file) => !file.type.startsWith('image/'))) { setFileError('产品图片和客户 Logo 仅支持图片文件。'); return }
+    if (slot === 'dxfFiles' && selected.some((file) => !/\.dxf$/i.test(file.name))) { setFileError('镭射 DXF 文件仅支持 .dxf 文件。'); return }
+    setFileError('')
+    setForm((currentForm) => ({ ...currentForm, attachments: [...(currentForm.attachments ?? []), ...selected.map((file) => ({ slot, file }))] }))
+  }
+  const removeFile = (index: number) => setForm((current) => ({ ...current, attachments: (current.attachments ?? []).filter((_, itemIndex) => itemIndex !== index) }))
+  const renderAttachmentCard = (slot: ProductionOrderFile['slot'], title: string, hint: string, accept: string, icon: typeof Image, sourceImages: Array<{ url: string; name?: string }> = []) => {
+    const Icon = icon
+    const items = (form.attachments ?? []).map((item, index) => ({ ...item, index })).filter((item) => item.slot === slot)
+    return <div onMouseEnter={() => { activeUploadSlotRef.current = slot; setActiveUploadSlot(slot) }} onFocus={() => { activeUploadSlotRef.current = slot; setActiveUploadSlot(slot) }} className={`rounded-lg border bg-[#fbfdfc] p-3 transition-colors ${activeUploadSlot === slot ? 'border-[#8fc9b8] shadow-sm shadow-[#087f68]/10' : 'border-[#e5eceb]'} hover:border-[#a9d4c8]`}>
+      <div className="flex items-start gap-2.5"><span className="grid size-9 shrink-0 place-items-center rounded-md bg-[#eaf7f2] text-[#087f68]"><Icon size={18} /></span><div className="min-w-0"><p className="text-sm font-semibold text-[#30434a]">{title}</p><p className="mt-0.5 text-xs text-[#839197]">{hint}</p></div></div>
+      <label className="relative mt-3 flex h-16 cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-[#b9d8cf] bg-white text-center hover:bg-[#f3faf7]"><UploadCloud size={17} className="text-[#087f68]" /><span className="mt-1 text-xs font-medium text-[#087f68]">点击选择文件</span><input type="file" accept={accept} multiple onChange={(event) => { addFiles(slot, event.target.files); event.currentTarget.value = '' }} className="absolute inset-0 cursor-pointer opacity-0" /></label>
+      {sourceImages.length > 0 && <div className="mt-2"><p className="mb-1.5 text-[11px] font-medium text-[#607078]">原报价图片 · 只读</p><div className="grid grid-cols-5 gap-1.5">{sourceImages.map((image, index) => <button type="button" key={`${image.url}-${index}`} aria-label={`放大查看${image.name || `原报价图片 ${index + 1}`}`} onClick={() => preview.open(sourceImages, index)} {...bindImageHover(preview, image)} title={`预览${image.name || `原报价图片 ${index + 1}`}`} className="aspect-square cursor-zoom-in overflow-hidden rounded border border-[#e4ece9] bg-white hover:border-[#087f68]"><img src={image.url} alt={image.name || `原报价图片 ${index + 1}`} className="size-full object-cover" /></button>)}</div></div>}
+      {items.length > 0 && <div className="mt-2 space-y-1.5">{items.map((item) => <div key={`${item.file.name}-${item.index}`} className="flex items-center gap-2 rounded-md bg-white px-2 py-1.5 text-xs text-[#52645c]"><button type="button" onClick={() => { if (item.file.type.startsWith('image/')) previewFile(item.file) }} className="flex min-w-0 flex-1 items-center gap-2 text-left"><Paperclip size={13} className="shrink-0 text-[#8aa49a]" /><span className="min-w-0 flex-1 truncate" title={item.file.name}>{item.file.name}</span></button><button type="button" aria-label={`删除${item.file.name}`} title="删除附件" onClick={() => removeFile(item.index)} className="grid size-6 shrink-0 place-items-center rounded text-[#607078] hover:bg-[#fff7f5] hover:text-[#b34c3c]"><Trash2 size={13} /></button></div>)}</div>}
+    </div>
+  }
+  return <div className="ui-overlay fixed inset-0 z-50 grid place-items-center p-4"><form onSubmit={submit} onKeyDown={(event) => { if (shouldBlockFormEnterSubmit(event)) event.preventDefault() }} className="ui-dialog max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-xl border border-[#dce5e6] bg-white shadow-xl"><header className="flex items-center justify-between border-b border-[#edf1f2] px-5 py-4"><h2 className="text-lg font-semibold text-[#1f3038]">{quote ? '创建生产单' : '新建生产单'}</h2><button type="button" aria-label="关闭" onClick={onClose} disabled={saving} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f6]"><X size={18} /></button></header><div className="grid gap-4 p-5 md:grid-cols-2">
+    {!quote && <p className="md:col-span-2 rounded-md border border-[#dce5e6] bg-[#f8fafb] px-3 py-2 text-sm text-[#52645c]">跳过报价直接下单。后续可由报价员在工费确认里关联报价。</p>}
+    {quote && <p className="md:col-span-2 text-sm text-[#52645c]">关联报价 <span className="font-mono text-[#2a3c45]">{quote.feishuRecordId || quote.localId}</span></p>}
+    <label className="text-sm text-[#52645c]">跟单员{quote && <span className="ml-1 text-xs text-[#8a989c]">（可暂不选择）</span>}<div className="mt-1"><PersonPicker value={form.handlerId} options={handlers} onChange={(value) => update('handlerId', value)} ariaLabel="跟单员" emptyLabel="请选择跟单员" /></div></label>
+    <label className="text-sm text-[#52645c]">马帮订单<input value={form.mabangOrder} onChange={(e) => update('mabangOrder', e.target.value)} className="mt-1 h-10 w-full rounded-md border border-[#dce5e6] px-3" /></label>
+    <label className="text-sm text-[#52645c]">SKU（业务提供）<input value={form.sku} onChange={(e) => update('sku', e.target.value)} className="mt-1 h-10 w-full rounded-md border border-[#dce5e6] px-3" /></label>
+    <fieldset className="text-sm text-[#52645c]"><legend>订单类型</legend><div role="radiogroup" aria-label="订单类型" className="mt-1 flex gap-2">{['样品', '大货'].map((type) => <button type="button" key={type} role="radio" aria-checked={form.orderType[0] === type} onClick={() => setForm((current) => ({ ...current, orderType: exclusiveOrderTypeChoice(type) }))} className={`h-10 rounded-md border px-4 ${form.orderType[0] === type ? 'border-[#087f68] bg-[#eef8f5] text-[#087f68]' : 'border-[#dce5e6]'}`}>{type}</button>)}</div></fieldset>
+    <label className="text-sm text-[#52645c]">紧急程度<select value={form.urgency} onChange={(e) => update('urgency', e.target.value)} className="mt-1 h-10 w-full rounded-md border border-[#dce5e6] px-3"><option value="">请选择</option><option>紧急</option><option>正常交期</option></select></label>
+    {(['orderQuantity', 'expectedQuantity', 'salePrice', 'customerVersionFee'] as const).map((key) => <label key={key} className="text-sm text-[#52645c]">{{ orderQuantity: '下单数量', expectedQuantity: '预计大货数量', salePrice: '售价（RMB）', customerVersionFee: '收取客户的版费（RMB）' }[key]}<input type="number" min="0" step="any" value={form[key]} onChange={(e) => update(key, e.target.value)} className="mt-1 h-10 w-full rounded-md border border-[#dce5e6] px-3" /></label>)}
+    <label className="text-sm text-[#52645c] md:col-span-2">生产要求（业务填写）<textarea rows={3} value={form.productionRequirements} onChange={(e) => update('productionRequirements', e.target.value)} className="mt-1 w-full rounded-md border border-[#dce5e6] px-3 py-2" /></label>
+    <label className="text-sm text-[#52645c] md:col-span-2">报价明细<textarea rows={3} value={form.quoteDetails} onChange={(e) => update('quoteDetails', e.target.value)} className="mt-1 w-full rounded-md border border-[#dce5e6] px-3 py-2" /></label>
+    <label className="text-sm text-[#52645c] md:col-span-2">备注<textarea rows={2} value={form.remark} onChange={(e) => update('remark', e.target.value)} className="mt-1 w-full rounded-md border border-[#dce5e6] px-3 py-2" /></label>
+    <section className="md:col-span-2"><div className="mb-2 flex items-center justify-between"><h3 className="text-sm font-semibold text-[#30434a]">附件</h3><span className="text-xs text-[#8a989c]">{quote ? '产品图可继续上传' : '至少 1 张产品图'} · 可粘贴图片 · 合计不超过 16MB</span></div><div className="grid gap-3 md:grid-cols-3">{renderAttachmentCard('productImages', '产品图片', quote ? '原报价图片只读，可继续上传' : '至少上传 1 张', 'image/*', Image, quote?.images?.slice(0, 10) ?? [])}{renderAttachmentCard('customerLogos', '客户 Logo', '最多 10 个图片文件', 'image/*', Image)}{renderAttachmentCard('dxfFiles', '镭射 DXF 文件', '最多 10 个 .dxf 文件', '.dxf', FileCode2)}</div></section>
+    {(fileError || error) && <p role="alert" className="md:col-span-2 rounded-md bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]">{fileError || error}</p>}
+  </div><footer className="flex justify-end gap-2 border-t border-[#edf1f2] px-5 py-4"><button type="button" onClick={onClose} disabled={saving} className="h-10 rounded-md border border-[#dce5e6] px-4 text-sm">取消</button><UiButton type="submit" disabled={saving} variant="primary" size="lg"><Send size={15} />{saving ? '提交中' : '创建生产单'}</UiButton></footer></form></div>
+}
+
+export async function loadProductionOrderHandlers() {
+  const payload = await requestJson<{ users?: Handler[] }>('/api/production-orders/handlers')
+  return payload.users ?? []
+}
+
+export function BatchProductionOrderDialog({ selectedCount, eligibleCount, excludedCount, handlers, onClose, onSubmit }: { selectedCount: number; eligibleCount: number; excludedCount: number; handlers: Handler[]; onClose: () => void; onSubmit: (handlerId: string) => Promise<void> }) {
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [handlerId, setHandlerId] = useState('')
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (saving) return
+    setError('')
+    setSaving(true)
+    try { await onSubmit(handlerId) } catch (reason) { setError(reason instanceof Error ? reason.message : '批量创建生产单失败，请稍后重试。') } finally { setSaving(false) }
+  }
+  return <div className="ui-overlay fixed inset-0 z-50 grid place-items-center p-4"><form onSubmit={submit} className="ui-dialog w-full max-w-md rounded-xl border border-[#dce5e6] bg-white shadow-xl"><header className="flex items-center justify-between border-b border-[#edf1f2] px-5 py-4"><h2 className="text-lg font-semibold text-[#1f3038]">确认批量创建生产单</h2><button type="button" aria-label="关闭" onClick={onClose} disabled={saving} className="grid size-8 place-items-center rounded-md text-[#607078]"><X size={18} /></button></header><div className="space-y-3 p-5"><p className="text-sm leading-6 text-[#52645c]">已选 {selectedCount} 条报价，其中 <strong className="font-semibold text-[#087f68]">{eligibleCount} 条</strong> 符合创建生产单条件。</p>{excludedCount > 0 && <p className="rounded-md border border-[#f1d8a8] bg-[#fffaf0] px-3 py-2 text-sm leading-5 text-[#8a5b13]">已排除 {excludedCount} 条：仅审核通过且当前账号有权限的报价可以创建生产单。</p>}<div><span className="mb-1 block text-sm text-[#52645c]">跟单员 <span className="text-xs text-[#8a989c]">（可暂不选择）</span></span><PersonPicker options={handlers} value={handlerId} onChange={setHandlerId} ariaLabel="跟单员" emptyLabel="请选择跟单员" /></div><p className="text-sm text-[#607078]">暂不选择时可先创建，后续再补充分配跟单员。</p>{error && <p role="alert" className="rounded-md bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]">{error}</p>}</div><footer className="flex justify-end gap-2 border-t border-[#edf1f2] px-5 py-4"><button type="button" onClick={onClose} disabled={saving} className="h-10 rounded-md border border-[#dce5e6] px-4 text-sm">取消</button><UiButton type="submit" disabled={saving} variant="primary" size="lg">{saving ? '创建中' : `确认创建 ${eligibleCount} 条`}</UiButton></footer></form></div>
+}

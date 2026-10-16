@@ -1,0 +1,49 @@
+:8780 {
+    encode zstd gzip
+
+    @health path /healthz /readyz
+    handle @health {
+        reverse_proxy 127.0.0.1:8792 {
+            health_uri /readyz
+            health_interval 5s
+            health_timeout 2s
+        }
+    }
+
+    @api path /api /api/*
+    handle @api {
+        reverse_proxy 127.0.0.1:8792 {
+            flush_interval -1
+            health_uri /readyz
+            health_interval 5s
+            health_timeout 2s
+            transport http {
+                read_timeout 1h
+                write_timeout 1h
+            }
+        }
+    }
+
+    @assets path /assets/*
+    handle @assets {
+        root * "C:/Users/28400/Documents/ChatGPT/AIBJ/releases/20261016-135518335/web"
+        file_server
+    }
+
+    @xlsx path *.xlsx
+    handle @xlsx {
+        root * "C:/Users/28400/Documents/ChatGPT/AIBJ/releases/20261016-135518335/web"
+        header {
+            defer
+            Content-Disposition attachment
+            Content-Type application/octet-stream
+        }
+        file_server
+    }
+
+    handle {
+        root * "C:/Users/28400/Documents/ChatGPT/AIBJ/releases/20261016-135518335/web"
+        try_files {path} /index.html
+        file_server
+    }
+}

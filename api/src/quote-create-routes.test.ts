@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import test from 'node:test'
+import { parseProductsInput } from './quote-create-routes.js'
+import { multipartLimitError } from '../../shared/upload-limits.js'
+
+test('parses bounded multipart product JSON', () => {
+  assert.deepEqual(parseProductsInput(JSON.stringify([{ description: '戒指', material: 'S925', style: '素圈', customer: '客户A', imageFields: ['image-1'] }])), [
+    { description: '戒指', material: 'S925', style: '素圈', customer: '客户A', sku: '', imageFields: ['image-1'] },
+  ])
+  assert.deepEqual(parseProductsInput(JSON.stringify([{ description: '戒指', material: 'S925', style: '素圈', customer: '客户A', sku: '  SKU-1  ', imageFields: ['image-1'] }])), [
+    { description: '戒指', material: 'S925', style: '素圈', customer: '客户A', sku: 'SKU-1', imageFields: ['image-1'] },
+  ])
+  assert.equal(parseProductsInput('{bad json'), null)
+  assert.equal(parseProductsInput(JSON.stringify([{ description: 'x'.repeat(2_001) }])), null)
+  assert.equal(parseProductsInput('x'.repeat(500_001)), null)
+  assert.equal(parseProductsInput(['not', 'a', 'string']), null)
+  const fiveImages = ['image-1', 'image-2', 'image-3', 'image-4', 'image-5']
+  assert.deepEqual(parseProductsInput(JSON.stringify([{ description: '戒指', material: 'S925', style: '素圈', customer: '客户A', imageFields: fiveImages }])), [
+    { description: '戒指', material: 'S925', style: '素圈', customer: '客户A', sku: '', imageFields: fiveImages },
+  ])
+  assert.equal(parseProductsInput(JSON.stringify([{ description: '戒指', material: 'S925', style: '素圈', customer: '客户A', imageFields: Array.from({ length: 401 }, (_, index) => `image-${index}`) }])), null)
+})
+
+test('maps multipart file-count limit to image_too_many', () => {
+  assert.equal(multipartLimitError({ code: 'FST_FILES_LIMIT' }), 'image_too_many')
+  assert.equal(multipartLimitError({ code: 'FST_REQ_FILE_TOO_LARGE' }), 'image_too_large')
+  assert.equal(multipartLimitError({ code: 'ERR_STREAM_PREMATURE_CLOSE' }), null)
+  const source = fs.readFileSync(new URL('./quote-create-routes.ts', import.meta.url), 'utf8')
+  assert.match(source, /multipartLimitError/)
+  assert.match(source, /image_too_many/)
+})

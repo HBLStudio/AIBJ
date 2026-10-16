@@ -1,0 +1,73 @@
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { createPortal } from 'react-dom'
+import { AlertTriangle, X } from 'lucide-react'
+import { uiButtonClass } from './UiButton'
+
+function stopPortalBubble(event: { stopPropagation: () => void }) {
+  event.stopPropagation()
+}
+
+export function ConfirmDialog({
+  title = '请确认操作',
+  message,
+  confirmLabel = '确定',
+  busy = false,
+  reasonRequired = false,
+  reasonLabel = '原因',
+  variant = 'primary',
+  onConfirm,
+  onCancel,
+}: {
+  title?: string
+  message: string
+  confirmLabel?: string
+  busy?: boolean
+  reasonRequired?: boolean
+  reasonLabel?: string
+  variant?: 'primary' | 'danger'
+  onConfirm: (reason?: string) => void
+  onCancel: () => void
+}) {
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  const [reason, setReason] = useState('')
+  useEffect(() => {
+    cancelRef.current?.focus()
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape' && !busy) onCancel() }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [busy, onCancel])
+  const confirmDisabled = busy || (reasonRequired && !reason.trim())
+  const confirmClass = uiButtonClass(variant)
+  const dismiss = (event: MouseEvent) => {
+    event.stopPropagation()
+    if (!busy) onCancel()
+  }
+  const accept = (event: MouseEvent) => {
+    event.stopPropagation()
+    onConfirm(reasonRequired ? reason.trim() : undefined)
+  }
+  return createPortal(
+    <div
+      className="ui-overlay fixed inset-0 z-[120] grid place-items-center p-4"
+      role="presentation"
+      onMouseDown={stopPortalBubble}
+      onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget && !busy) onCancel() }}
+    >
+      <section role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" className="ui-dialog w-full max-w-md overflow-hidden rounded-xl border border-[#dce5e6] bg-white shadow-2xl shadow-[#17352b]/20" onMouseDown={stopPortalBubble} onClick={stopPortalBubble}>
+        <header className="flex items-center justify-between border-b border-[#edf1f2] px-5 py-4">
+          <h2 id="confirm-dialog-title" className="flex items-center gap-2 text-base font-semibold text-[#2a3c45]"><AlertTriangle size={18} className="text-[#b7791f]" />{title}</h2>
+          <button type="button" aria-label="关闭确认弹窗" title="关闭" disabled={busy} onClick={dismiss} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f5] disabled:opacity-50"><X size={17} /></button>
+        </header>
+        <div className="space-y-3 px-5 py-5 text-sm leading-6 text-[#52645c]">
+          <p>{message}</p>
+          {reasonRequired && <label className="block"><span className="mb-1.5 block text-sm font-medium text-[#40525b]">{reasonLabel}</span><textarea aria-label={reasonLabel} value={reason} onChange={(event) => setReason(event.target.value)} rows={4} className="w-full resize-y rounded-md border border-[#dce5e6] bg-white px-3 py-2 text-sm text-[#2a3c45] outline-none focus:border-[#6fb9aa]" /></label>}
+        </div>
+        <footer className="flex justify-end gap-2 border-t border-[#edf1f2] bg-[#fbfcfc] px-5 py-3">
+          <button ref={cancelRef} type="button" disabled={busy} onClick={dismiss} className={uiButtonClass('secondary')}>取消</button>
+          <button type="button" disabled={confirmDisabled} onClick={accept} className={confirmClass}>{busy ? '处理中...' : confirmLabel}</button>
+        </footer>
+      </section>
+    </div>,
+    document.body,
+  )
+}

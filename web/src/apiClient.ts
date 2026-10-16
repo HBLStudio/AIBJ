@@ -1,0 +1,306 @@
+export class ApiError extends Error {
+  readonly status: number
+  readonly code: string | null
+  readonly requestId: string | null
+
+  constructor(message: string, status: number, code: string | null, requestId: string | null) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+    this.requestId = requestId
+  }
+}
+
+export class RequestTimeoutError extends Error {
+  readonly requestId: string | null
+
+  constructor(requestId: string | null = null) {
+    super('请求超时，请检查网络后重试。')
+    this.name = 'RequestTimeoutError'
+    this.requestId = requestId
+  }
+}
+
+export class ResponseBodyTooLargeError extends Error {
+  readonly maxBytes: number
+  readonly requestId: string | null
+
+  constructor(maxBytes: number, requestId: string | null = null) {
+    super(`响应内容超过 ${(maxBytes / 1024 / 1024).toFixed(0)}MB 上限。`)
+    this.name = 'ResponseBodyTooLargeError'
+    this.maxBytes = maxBytes
+    this.requestId = requestId
+  }
+}
+
+export class ResponseBodyTimeoutError extends RequestTimeoutError {
+  constructor(requestId: string | null = null) {
+    super(requestId)
+    this.name = 'ResponseBodyTimeoutError'
+  }
+}
+
+export const MAX_API_RESPONSE_BYTES = 8 * 1024 * 1024
+export const MAX_API_BLOB_BYTES = 128 * 1024 * 1024
+export const JSON_REQUEST_TIMEOUT_MS = 15_000
+export const MULTIPART_REQUEST_TIMEOUT_MS = 60_000
+const RESPONSE_BODY_TIMEOUT_MS = 15_000
+export const BLOB_REQUEST_TIMEOUT_MS = 300_000
+
+export function requestTimeoutMs(init: RequestInit = {}) {
+  return init.body instanceof FormData ? MULTIPART_REQUEST_TIMEOUT_MS : JSON_REQUEST_TIMEOUT_MS
+}
+
+type ErrorPayload = { error?: unknown; requestId?: unknown }
+
+function declaredContentLength(response: Response) {
+  const value = response.headers.get('content-length')?.trim()
+  if (!value || !/^\d+$/.test(value)) return null
+  const size = Number(value)
+  return Number.isSafeInteger(size) ? size : null
+}
+
+export async function readResponseBytesWithLimit(response: Response, maxBytes: number, timeoutMs = RESPONSE_BODY_TIMEOUT_MS) {
+  const contentLength = declaredContentLength(response)
+  if (contentLength !== null && contentLength > maxBytes) throw new ResponseBodyTooLargeError(maxBytes)
+  if (!response.body) return new Uint8Array()
+
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let totalBytes = 0
+  let timedOut = false
+  const timer = globalThis.setTimeout(() => {
+    timedOut = true
+    void reader.cancel()
+  }, timeoutMs)
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (timedOut) throw new ResponseBodyTimeoutError()
+      if (done) break
+      totalBytes += value.byteLength
+      if (totalBytes > maxBytes) {
+        void reader.cancel()
+        throw new ResponseBodyTooLargeError(maxBytes)
+      }
+      chunks.push(value)
+    }
+  } catch (error) {
+    if (timedOut) throw new ResponseBodyTimeoutError()
+    throw error
+  } finally {
+    globalThis.clearTimeout(timer)
+  }
+
+  const bytes = new Uint8Array(totalBytes)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return bytes
+}
+
+export async function readResponseBlobWithLimit(response: Response, maxBytes: number, timeoutMs = RESPONSE_BODY_TIMEOUT_MS) {
+  const bytes = await readResponseBytesWithLimit(response, maxBytes, timeoutMs)
+  return new Blob([bytes], { type: response.headers.get('content-type') ?? '' })
+}
+
+function canRetryAfterTransportFailure(init: RequestInit) {
+  const method = (init.method ?? 'GET').toString().toUpperCase()
+  return method === 'GET' || method === 'HEAD' || method === 'OPTIONS'
+}
+
+function canRetryIdempotentWrite(init: RequestInit) {
+  const method = (init.method ?? 'GET').toString().toUpperCase()
+  return (method === 'POST' || method === 'PUT') && new Headers(init.headers).has('Idempotency-Key')
+}
+
+function canRetryIdempotentResponse(status: number) {
+  return (status >= 200 && status < 300) || [502, 503, 504].includes(status)
+}
+
+async function waitForDrainRetry(response: Response, signal?: AbortSignal) {
+  const raw = response.headers.get('retry-after')?.trim()
+  const seconds = raw && /^\d+(?:\.\d+)?$/.test(raw) ? Number(raw) : 1
+  const delayMs = Math.min(5_000, Math.max(100, Math.round(seconds * 1_000)))
+  await new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason)
+      return
+    }
+    const timer = globalThis.setTimeout(resolve, delayMs)
+    signal?.addEventListener('abort', () => {
+      globalThis.clearTimeout(timer)
+      reject(signal.reason)
+    }, { once: true })
+  })
+}
+
+async function waitForTransportRetry(attempt: number, signal?: AbortSignal) {
+  const delayMs = Math.min(1_000, 100 * (2 ** Math.max(0, attempt)))
+  await new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason)
+      return
+    }
+    const timer = globalThis.setTimeout(resolve, delayMs)
+    signal?.addEventListener('abort', () => {
+      globalThis.clearTimeout(timer)
+      reject(signal.reason)
+    }, { once: true })
+  })
+}
+
+export async function requestJson<T>(input: RequestInfo | URL, init: RequestInit = {}, drainRetries = 0, transportRetries = 0, allowIdempotentWriteRetry = false): Promise<T> {
+  let response: Response
+  try {
+    response = await fetchWithTimeout(input, init, requestTimeoutMs(init))
+  } catch (error) {
+    if (error instanceof RequestTimeoutError) throw error
+    const safeRead = canRetryAfterTransportFailure(init)
+    const idempotentWrite = allowIdempotentWriteRetry && canRetryIdempotentWrite(init)
+    if ((safeRead || idempotentWrite) && !init.signal?.aborted && transportRetries < 2) {
+      await waitForTransportRetry(transportRetries, init.signal ?? undefined)
+      return requestJson<T>(input, init, drainRetries, transportRetries + 1, allowIdempotentWriteRetry)
+    }
+    throw error
+  }
+  const requestId = response.headers.get('x-request-id')
+  if (response.status === 204) return undefined as T
+  let payload: (T & ErrorPayload) | null = null
+  let responseBytes: Uint8Array
+  try {
+    responseBytes = await readResponseBytesWithLimit(response, MAX_API_RESPONSE_BYTES)
+  } catch (error) {
+    if (error instanceof ResponseBodyTimeoutError) {
+      const retryable = (canRetryAfterTransportFailure(init) && [502, 503, 504].includes(response.status))
+        || (allowIdempotentWriteRetry && canRetryIdempotentWrite(init) && canRetryIdempotentResponse(response.status))
+      if (retryable && transportRetries < 2) {
+        await waitForTransportRetry(transportRetries, init.signal ?? undefined)
+        return requestJson<T>(input, init, drainRetries, transportRetries + 1, allowIdempotentWriteRetry)
+      }
+      throw new ResponseBodyTimeoutError(requestId)
+    }
+    if (error instanceof ResponseBodyTooLargeError) throw new ResponseBodyTooLargeError(error.maxBytes, requestId)
+    if (error instanceof RequestTimeoutError) throw error
+    if (!response.ok) {
+      const retryable = canRetryAfterTransportFailure(init) || (allowIdempotentWriteRetry && canRetryIdempotentWrite(init))
+      if (retryable && [502, 503, 504].includes(response.status) && transportRetries < 2) {
+        await waitForTransportRetry(transportRetries, init.signal ?? undefined)
+        return requestJson<T>(input, init, drainRetries, transportRetries + 1, allowIdempotentWriteRetry)
+      }
+      throw new ApiError(`请求失败（${response.status}）`, response.status, null, requestId)
+    }
+    throw error
+  }
+  try {
+    payload = JSON.parse(new TextDecoder().decode(responseBytes)) as T & ErrorPayload
+  } catch {
+    if (!response.ok) {
+      const retryable = canRetryAfterTransportFailure(init) || (allowIdempotentWriteRetry && canRetryIdempotentWrite(init))
+      if (retryable && [502, 503, 504].includes(response.status) && transportRetries < 2) {
+        await waitForTransportRetry(transportRetries, init.signal ?? undefined)
+        return requestJson<T>(input, init, drainRetries, transportRetries + 1, allowIdempotentWriteRetry)
+      }
+      throw new ApiError(`请求失败（${response.status}）`, response.status, null, requestId)
+    }
+  }
+  if (!response.ok) {
+    const code = typeof payload?.error === 'string' ? payload.error : null
+    // The API emits server_draining from onRequest, before any business handler runs.
+    if (response.status === 503 && code === 'server_draining' && drainRetries < 2) {
+      await waitForDrainRetry(response, init.signal ?? undefined)
+      return requestJson<T>(input, init, drainRetries + 1, transportRetries, allowIdempotentWriteRetry)
+    }
+    // A proxy reload can briefly surface a gateway error before the new backend is reachable.
+    // Only replay safe reads; never replay writes after an ambiguous proxy response.
+    const retryable = canRetryAfterTransportFailure(init) || (allowIdempotentWriteRetry && canRetryIdempotentWrite(init))
+    if (retryable && code !== 'server_draining' && [502, 503, 504].includes(response.status) && transportRetries < 2) {
+      await waitForTransportRetry(transportRetries, init.signal ?? undefined)
+      return requestJson<T>(input, init, drainRetries, transportRetries + 1, allowIdempotentWriteRetry)
+    }
+    throw new ApiError(code || `请求失败（${response.status}）`, response.status, code, typeof payload?.requestId === 'string' ? payload.requestId : requestId)
+  }
+  if (payload === null) {
+    if (allowIdempotentWriteRetry && canRetryIdempotentWrite(init) && canRetryIdempotentResponse(response.status) && transportRetries < 2) {
+      await waitForTransportRetry(transportRetries, init.signal ?? undefined)
+      return requestJson<T>(input, init, drainRetries, transportRetries + 1, allowIdempotentWriteRetry)
+    }
+    throw new ApiError('invalid_api_response', response.status, 'invalid_api_response', requestId)
+  }
+  return payload as T
+}
+
+export function requestJsonWithIdempotency<T>(input: RequestInfo | URL, init: RequestInit = {}) {
+  return requestJson<T>(input, init, 0, 0, true)
+}
+
+export function parseContentDispositionFileName(header: string | null) {
+  if (!header) return null
+  const utf8 = /filename\*=(?:UTF-8''|utf-8'')([^;]+)/i.exec(header)
+  if (utf8?.[1]) {
+    try {
+      return decodeURIComponent(utf8[1].replace(/^["']|["']$/g, '').trim())
+    } catch {
+      return utf8[1].trim()
+    }
+  }
+  const quoted = /filename="([^"]+)"/i.exec(header)
+  if (quoted?.[1]) return quoted[1]
+  const plain = /filename=([^;]+)/i.exec(header)
+  return plain?.[1]?.trim().replace(/^["']|["']$/g, '') ?? null
+}
+
+export async function requestBlob(input: RequestInfo | URL, init: RequestInit = {}): Promise<{ blob: Blob; fileName: string | null; contentType: string | null }> {
+  const response = await fetchWithTimeout(input, init, BLOB_REQUEST_TIMEOUT_MS)
+  const requestId = response.headers.get('x-request-id')
+  if (!response.ok) {
+    let payload: ErrorPayload | null = null
+    try {
+      const responseBytes = await readResponseBytesWithLimit(response, MAX_API_RESPONSE_BYTES, BLOB_REQUEST_TIMEOUT_MS)
+      payload = JSON.parse(new TextDecoder().decode(responseBytes)) as ErrorPayload
+    } catch (error) {
+      if (error instanceof ResponseBodyTimeoutError) throw new ResponseBodyTimeoutError(requestId)
+      if (error instanceof ResponseBodyTooLargeError) throw new ResponseBodyTooLargeError(error.maxBytes, requestId)
+      if (error instanceof RequestTimeoutError) throw error
+    }
+    const code = typeof payload?.error === 'string' ? payload.error : null
+    throw new ApiError(code || `请求失败（${response.status}）`, response.status, code, typeof payload?.requestId === 'string' ? payload.requestId : requestId)
+  }
+  try {
+    const blob = await readResponseBlobWithLimit(response, MAX_API_BLOB_BYTES, BLOB_REQUEST_TIMEOUT_MS)
+    return {
+      blob,
+      fileName: parseContentDispositionFileName(response.headers.get('content-disposition')),
+      contentType: response.headers.get('content-type'),
+    }
+  } catch (error) {
+    if (error instanceof ResponseBodyTimeoutError) throw new ResponseBodyTimeoutError(requestId)
+    if (error instanceof ResponseBodyTooLargeError) throw new ResponseBodyTooLargeError(error.maxBytes, requestId)
+    throw error
+  }
+}
+
+export async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit = {}, timeoutMs = 15_000): Promise<Response> {
+  const controller = new AbortController()
+  const externalSignal = init.signal
+  let timedOut = false
+  const abortFromCaller = () => controller.abort(externalSignal?.reason)
+  if (externalSignal?.aborted) abortFromCaller()
+  else externalSignal?.addEventListener('abort', abortFromCaller, { once: true })
+  const timer = globalThis.setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, timeoutMs)
+  try {
+    return await fetch(input, { ...init, signal: controller.signal })
+  } catch (reason) {
+    if (timedOut) throw new RequestTimeoutError()
+    throw reason
+  } finally {
+    globalThis.clearTimeout(timer)
+    externalSignal?.removeEventListener('abort', abortFromCaller)
+  }
+}

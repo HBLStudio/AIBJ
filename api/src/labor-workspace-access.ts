@@ -1,0 +1,157 @@
+import type { Pool } from 'pg'
+import { hasLaborQuoterRole } from '../../shared/labor-actions.js'
+import { getSessionUser } from './feishu-auth.js'
+import { getPolicyRoles } from './permission-policies.js'
+
+export type WorkspaceRole = 'super_admin' | 'boss' | 'quoter' | 'design_dev' | 'purchaser' | 'labor_fee_reader'
+export type QueueRow = {
+  id: string
+  production_quote_id: string
+  feishu_record_id: string | null
+  production_record_id: string | null
+  sku: unknown
+  quantity: unknown
+  supplier_name: string | null
+  labor_type: string | null
+  labor_status: string | null
+  contract_status: string | null
+  quoter_union_id: string | null
+  quoter_name: string | null
+  purchaser_union_id: string | null
+  purchaser_name: string | null
+  final_amount: number | string | null
+  final_price?: number | string | null
+  final_plate_fee?: number | string | null
+  purchase_cost?: number | string | null
+  sync_status: string
+  updated_at: string
+  urgent_at?: string | null
+}
+export type LaborQueryRow = Omit<QueueRow, 'sku' | 'quantity'> & {
+  fields: unknown
+  created_at: string
+  labor_id?: string | null
+  list_material?: string | null
+  list_style?: string | null
+  list_production_requirements?: string | null
+  owner_confirmed_at?: Date | string | null
+}
+
+export const MAX_ROWS = 200
+export const MAX_RECORD_ID_LENGTH = 200
+export const MAX_IMAGE_TOKEN_LENGTH = 500
+export const laborStatuses = new Set(['报价处理', '老板审核', '审核通过', '退回报价', '退回跟单'])
+export const contractStatuses = new Set(['未下发', '已下发', '已变更', '已撤回'])
+export const effectiveContractStatusSql = `COALESCE(NULLIF(BTRIM(pq.contract_status), ''), '未下发')`
+export const CONTRACT_WORKSPACE_VISIBLE_SQL = `(pq.labor_status = '审核通过' OR (pq.labor_status = '老板审核' AND pq.contract_status = '已撤回'))`
+export const effectiveLaborTypeSql = `COALESCE(NULLIF(BTRIM(pq.labor_type), ''), '原始工费')`
+const workspaceRoleCodes: WorkspaceRole[] = ['super_admin', 'boss', 'quoter', 'design_dev', 'purchaser', 'labor_fee_reader']
+
+export const laborSelect = `l.id, pq.id AS production_quote_id, pq.feishu_record_id,
+              COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
+              pq.payload -> 'fields' AS fields,
+              NULLIF(pq.supplier_name, '') AS supplier_name, pq.labor_type, pq.labor_status, pq.contract_status,
+              pq.effective_quoter_union_id AS quoter_union_id, quoter.name AS quoter_name,
+              pq.purchaser_union_id, purchaser.name AS purchaser_name, l.final_amount,
+              l.final_price, l.final_plate_fee, l.urgent_at::text AS urgent_at,
+              COALESCE(l.sync_status, pq.sync_status) AS sync_status, l.updated_at::text, l.created_at::text`
+
+export const contractSelect = `c.id, pq.id AS production_quote_id, pq.feishu_record_id,
+              COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
+              pq.payload -> 'fields' AS fields,
+              NULLIF(pq.supplier_name, '') AS supplier_name, ${effectiveLaborTypeSql} AS labor_type, pq.labor_status, ${effectiveContractStatusSql} AS contract_status,
+              pq.effective_quoter_union_id AS quoter_union_id, quoter.name AS quoter_name,
+              pq.purchaser_union_id, purchaser.name AS purchaser_name,
+              COALESCE(l.final_amount, c.final_amount) AS final_amount,
+              l.final_price, l.final_plate_fee,
+              COALESCE(c.sync_status, pq.sync_status) AS sync_status, c.updated_at::text, c.created_at::text,
+              l.id AS labor_id`
+
+export async function getWorkspaceRoles(pool: Pool, session: Awaited<ReturnType<typeof getSessionUser>>) {
+  const roles = await getPolicyRoles(pool, session, ['labor'], 'workspace.access', workspaceRoleCodes)
+  return new Set([...roles].filter((role): role is WorkspaceRole => workspaceRoleCodes.includes(role as WorkspaceRole)))
+}
+
+export async function getContractWorkspaceRoles(pool: Pool, session: Awaited<ReturnType<typeof getSessionUser>>) {
+  const roles = await getPolicyRoles(pool, session, ['contract'], 'workspace.access', ['super_admin', 'purchaser'])
+  return new Set([...roles].filter((role): role is WorkspaceRole => workspaceRoleCodes.includes(role as WorkspaceRole)))
+}
+
+export function hasLaborWorkspaceAccess(roles: Set<string>) {
+  return ['super_admin', 'boss', 'quoter', 'design_dev', 'labor_fee_reader'].some((role) => roles.has(role))
+}
+
+export function hasContractWorkspaceAccess(roles: Set<string>) {
+  return roles.has('super_admin') || roles.has('purchaser')
+}
+
+export function laborCanWriteComments(roles: Set<string>) {
+  return roles.has('super_admin') || hasLaborQuoterRole(roles) || roles.has('boss')
+}
+
+export function laborCanReaderExport(roles: Set<string>) {
+  return roles.has('labor_fee_reader')
+}
+
+export function applyLaborVisibility(conditions: string[], values: Array<string | number | string[]>, roles: Set<WorkspaceRole>, unionId: string) {
+  if (roles.has('labor_fee_reader') || roles.has('super_admin')) return
+  if (hasLaborQuoterRole(roles) && !roles.has('boss')) {
+    values.push(unionId)
+    conditions.push(`pq.effective_quoter_union_id = $${values.length}`)
+  }
+  if (roles.has('boss') && !hasLaborQuoterRole(roles)) conditions.push(`pq.labor_status <> '报价处理'`)
+}
+
+export async function loadVisibleLaborRow(pool: Pool, recordId: string, roles: Set<WorkspaceRole>, unionId: string) {
+  const conditions = ['pq.deleted_at IS NULL', 'l.deleted_at IS NULL', '(pq.feishu_record_id = $1 OR l.id::text = $1 OR pq.id::text = $1)']
+  const values: Array<string | number | string[]> = [recordId]
+  applyLaborVisibility(conditions, values, roles, unionId)
+  const result = await pool.query<LaborQueryRow>(
+    `SELECT ${laborSelect}
+       FROM labor_fee_confirmations l
+       JOIN production_quotes pq ON pq.id = l.production_quote_id
+       LEFT JOIN users quoter ON quoter.feishu_union_id = pq.effective_quoter_union_id
+       LEFT JOIN users purchaser ON purchaser.feishu_union_id = pq.purchaser_union_id
+      WHERE ${conditions.join(' AND ')}
+      LIMIT 1`,
+    values,
+  )
+  return result.rows[0] ?? null
+}
+
+export async function loadVisibleLaborRows(pool: Pool, recordIds: string[], roles: Set<WorkspaceRole>, unionId: string) {
+  const ids = [...new Set(recordIds.map((id) => id.trim()).filter((id) => id && id.length <= MAX_RECORD_ID_LENGTH))]
+  if (!ids.length) return []
+  const conditions = [
+    'pq.deleted_at IS NULL',
+    'l.deleted_at IS NULL',
+    "pq.labor_status = '审核通过'",
+    '(l.id::text = ANY($1::text[]) OR pq.id::text = ANY($1::text[]) OR pq.feishu_record_id = ANY($1::text[]))',
+  ]
+  const values: Array<string | number | string[]> = [ids]
+  applyLaborVisibility(conditions, values, roles, unionId)
+  const result = await pool.query<LaborQueryRow>(
+    `SELECT ${laborSelect}
+       FROM labor_fee_confirmations l
+       JOIN production_quotes pq ON pq.id = l.production_quote_id
+       LEFT JOIN users quoter ON quoter.feishu_union_id = pq.effective_quoter_union_id
+       LEFT JOIN users purchaser ON purchaser.feishu_union_id = pq.purchaser_union_id
+      WHERE ${conditions.join(' AND ')}`,
+    values,
+  )
+  return result.rows
+}
+
+export function resolveLaborRowsByRequestIds(rows: LaborQueryRow[], recordIds: string[]) {
+  const uniqueIds = [...new Set(recordIds.map((id) => id.trim()).filter(Boolean))]
+  const resolved: LaborQueryRow[] = []
+  const seen = new Set<string>()
+  for (const id of uniqueIds) {
+    const row = rows.find((item) => item.id === id || item.production_quote_id === id || item.feishu_record_id === id)
+    if (!row) return null
+    if (seen.has(row.id)) continue
+    seen.add(row.id)
+    resolved.push(row)
+  }
+  return resolved
+}

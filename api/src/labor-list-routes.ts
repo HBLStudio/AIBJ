@@ -1,0 +1,266 @@
+import type { FastifyInstance } from 'fastify'
+import type { Pool } from 'pg'
+import type { AppConfig } from '../../shared/config.js'
+import { getSessionUser } from './feishu-auth.js'
+import { applyContractVisibility } from './contract-access.js'
+import {
+  applyLaborVisibility,
+  contractSelect,
+  CONTRACT_WORKSPACE_VISIBLE_SQL,
+  contractStatuses,
+  effectiveContractStatusSql,
+  getContractWorkspaceRoles,
+  getWorkspaceRoles,
+  hasContractWorkspaceAccess,
+  hasLaborWorkspaceAccess,
+  laborSelect,
+  laborStatuses,
+  type LaborQueryRow,
+} from './labor-workspace-access.js'
+import { mapContractList, mapLaborList, summaryFromContractCounts, summaryFromCounts } from './labor-workspace-map.js'
+import { buildStatusWheres, columnFilterSqlConditions, loadSelectColumnFilterFields } from './list-column-filters.js'
+import { loadListSelectionIds, parseIdsOnly } from './list-select-ids.js'
+import { nextListTimeCursor, parseListTimeCursor, withListKeyset } from './list-keyset.js'
+import {
+  contractColumnFilterExpressions,
+  contractFromSql,
+  contractSearchExpression,
+  contractSortExpressions,
+  laborColumnFilterExpressions,
+  laborFromSql,
+  laborListMaterialSql,
+  laborListRequirementsSql,
+  laborListStyleSql,
+  laborPurchaseCostSql,
+  laborSearchExpression,
+  laborSortExpressions,
+  ownerConfirmedAtSql,
+  parseContractColumnFilters,
+  parseLaborColumnFilters,
+  parseListPage,
+  parseSortField,
+  parseWorkspaceSearchTerms,
+  type ContractColumnFilterField,
+  type LaborColumnFilterField,
+  type WorkspaceListQuery,
+} from './labor-list-query.js'
+
+export async function registerLaborListRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
+  app.get<{ Querystring: WorkspaceListQuery }>('/api/labor-fee-confirmations', async (request, reply) => {
+    try {
+      const session = await getSessionUser(request, config, pool)
+      if (!session) return reply.code(401).send({ error: 'unauthenticated' })
+      if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+      const roles = await getWorkspaceRoles(pool, session)
+      if (!hasLaborWorkspaceAccess(roles)) return reply.code(403).send({ error: 'labor_workspace_forbidden' })
+      const status = request.query.status?.trim() ?? ''
+      if (status && !laborStatuses.has(status)) return reply.code(400).send({ error: 'invalid_labor_status' })
+      const columnFilters = parseLaborColumnFilters(request.query.columnFilters)
+      if (!columnFilters) return reply.code(400).send({ error: 'invalid_labor_column_filters' })
+      const sortField = parseSortField<LaborColumnFilterField>(request.query.sortField, laborSortExpressions)
+      if (sortField === null) return reply.code(400).send({ error: 'invalid_labor_sort_field' })
+      const { page, pageSize } = parseListPage(request.query)
+      const conditions = ['pq.deleted_at IS NULL', 'l.deleted_at IS NULL']
+      const values: Array<string | number | string[]> = []
+      const addValue = (value: string | number | string[]) => { values.push(value); return `$${values.length}` }
+      applyLaborVisibility(conditions, values, roles, session.unionId)
+      for (const term of parseWorkspaceSearchTerms(request.query.query)) conditions.push(`${laborSearchExpression} LIKE ${addValue(`%${term}%`)}`)
+      const facetConditions = [...conditions]
+      const facetValues: Array<string | number | string[]> = [...values]
+      conditions.push(...columnFilterSqlConditions(columnFilters, laborColumnFilterExpressions, addValue))
+      const summaryValues = [...values]
+      const { listWhere, summaryWhere } = buildStatusWheres(conditions, 'pq.labor_status', status || null, (value) => addValue(value))
+      if (parseIdsOnly(request.query.idsOnly)) {
+        const result = await loadListSelectionIds(pool, {
+          idSql: 'l.id::text',
+          fromSql: laborFromSql,
+          whereSql: listWhere,
+          values,
+        })
+        if (!result.ok) return reply.code(400).send({ error: result.error, max: result.max })
+        return { ids: result.ids, total: result.total }
+      }
+      const urgentFirst = !sortField && (status === '老板审核' || !status)
+      const orderBy = sortField
+        ? `${laborSortExpressions[sortField]} ${request.query.sortDirection === 'asc' ? 'ASC' : 'DESC'} NULLS LAST`
+        : urgentFirst
+          ? `(l.urgent_at IS NULL) ASC, l.urgent_at DESC, ${laborSortExpressions.updatedAt} DESC NULLS LAST`
+          : `${laborSortExpressions.updatedAt} DESC NULLS LAST`
+      const cursor = parseListTimeCursor(request.query.afterCreatedAt, request.query.afterId)
+      const useKeyset = Boolean(cursor) && !sortField && !urgentFirst
+      const { listWhere: keyedWhere, listValues } = withListKeyset({
+        whereSql: listWhere,
+        values,
+        cursor: useKeyset ? cursor : null,
+        timeSql: 'l.updated_at',
+        idSql: 'l.id',
+      })
+      const offset = useKeyset ? 0 : (page - 1) * pageSize
+      listValues.push(pageSize, offset)
+      if (status) {
+        facetValues.push(status)
+        facetConditions.push(`pq.labor_status = $${facetValues.length}`)
+      }
+      const [rows, totalResult, summaryResult, columnFilterFields] = await Promise.all([
+        pool.query(
+          `SELECT ${laborSelect},
+                  ${laborPurchaseCostSql} AS purchase_cost,
+                  ${laborListMaterialSql} AS list_material,
+                  ${laborListStyleSql} AS list_style,
+                  ${laborListRequirementsSql} AS list_production_requirements
+             FROM ${laborFromSql}
+            WHERE ${keyedWhere}
+            ORDER BY ${orderBy}, l.id DESC
+            LIMIT $${listValues.length - 1} OFFSET $${listValues.length}`,
+          listValues,
+        ),
+        pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM ${laborFromSql} WHERE ${listWhere}`, values),
+        pool.query<{ status: string | null; total: string | number }>(
+          `SELECT pq.labor_status AS status, COUNT(*)::int AS total
+             FROM ${laborFromSql}
+            WHERE ${summaryWhere}
+            GROUP BY pq.labor_status`,
+          summaryValues,
+        ),
+        loadSelectColumnFilterFields(pool, {
+          fromSql: laborFromSql,
+          expressions: laborColumnFilterExpressions,
+          columnFilters,
+          baseConditions: facetConditions,
+          baseValues: facetValues,
+        }),
+      ])
+      const total = Number(totalResult.rows[0]?.total ?? 0)
+      const lastRow = rows.rows[0] && rows.rows[rows.rows.length - 1]
+      return {
+        records: rows.rows.map((row) => mapLaborList(row)),
+        total,
+        page,
+        pageSize,
+        nextCursor: !sortField && !urgentFirst
+          ? nextListTimeCursor({
+            lastTime: lastRow?.updated_at,
+            lastId: lastRow?.id,
+            page,
+            pageSize,
+            total,
+            rowCount: rows.rows.length,
+          })
+          : null,
+        summary: summaryFromCounts(summaryResult.rows),
+        columnFilterFields,
+      }
+    } catch (error) {
+      request.log.error({ err: error }, 'Labor list request failed')
+      return reply.code(503).send({ error: 'labor_list_unavailable', requestId: request.id })
+    }
+  })
+
+  app.get<{ Querystring: WorkspaceListQuery }>('/api/supplier-contracts', async (request, reply) => {
+    try {
+      const session = await getSessionUser(request, config, pool)
+      if (!session) return reply.code(401).send({ error: 'unauthenticated' })
+      if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+      const roles = await getContractWorkspaceRoles(pool, session)
+      if (!hasContractWorkspaceAccess(roles)) return reply.code(403).send({ error: 'contract_workspace_forbidden' })
+      const status = request.query.status?.trim() ?? ''
+      if (status && !contractStatuses.has(status)) return reply.code(400).send({ error: 'invalid_contract_status' })
+      const columnFilters = parseContractColumnFilters(request.query.columnFilters)
+      if (!columnFilters) return reply.code(400).send({ error: 'invalid_contract_column_filters' })
+      const sortField = parseSortField<ContractColumnFilterField>(request.query.sortField, contractSortExpressions)
+      if (sortField === null) return reply.code(400).send({ error: 'invalid_contract_sort_field' })
+      const { page, pageSize } = parseListPage(request.query)
+      const conditions = ['pq.deleted_at IS NULL', 'c.deleted_at IS NULL', CONTRACT_WORKSPACE_VISIBLE_SQL]
+      const values: Array<string | number | string[]> = []
+      const addValue = (value: string | number | string[]) => { values.push(value); return `$${values.length}` }
+      applyContractVisibility(conditions, values, roles, session.unionId)
+      for (const term of parseWorkspaceSearchTerms(request.query.query)) conditions.push(`${contractSearchExpression} LIKE ${addValue(`%${term}%`)}`)
+      const facetConditions = [...conditions]
+      const facetValues: Array<string | number | string[]> = [...values]
+      conditions.push(...columnFilterSqlConditions(columnFilters, contractColumnFilterExpressions, addValue))
+      const summaryValues = [...values]
+      const { listWhere, summaryWhere } = buildStatusWheres(conditions, effectiveContractStatusSql, status || null, (value) => addValue(value))
+      if (parseIdsOnly(request.query.idsOnly)) {
+        const result = await loadListSelectionIds(pool, {
+          idSql: 'c.id::text',
+          fromSql: contractFromSql,
+          whereSql: listWhere,
+          values,
+        })
+        if (!result.ok) return reply.code(400).send({ error: result.error, max: result.max })
+        return { ids: result.ids, total: result.total }
+      }
+      const orderBy = sortField
+        ? `${contractSortExpressions[sortField]} ${request.query.sortDirection === 'asc' ? 'ASC' : 'DESC'} NULLS LAST`
+        : `${contractSortExpressions.ownerConfirmedAt} DESC NULLS LAST`
+      const cursor = parseListTimeCursor(request.query.afterCreatedAt, request.query.afterId)
+      const useKeyset = Boolean(cursor) && !sortField
+      const { listWhere: keyedWhere, listValues } = withListKeyset({
+        whereSql: listWhere,
+        values,
+        cursor: useKeyset ? cursor : null,
+        timeSql: ownerConfirmedAtSql,
+        idSql: 'c.id',
+        nullsLast: true,
+      })
+      const offset = useKeyset ? 0 : (page - 1) * pageSize
+      listValues.push(pageSize, offset)
+      if (status) {
+        facetValues.push(status)
+        facetConditions.push(`${effectiveContractStatusSql} = $${facetValues.length}`)
+      }
+      const [rows, totalResult, summaryResult, columnFilterFields] = await Promise.all([
+        pool.query<LaborQueryRow>(
+          `SELECT ${contractSelect},
+                  ${laborListMaterialSql} AS list_material,
+                  ${laborListStyleSql} AS list_style,
+                  ${laborListRequirementsSql} AS list_production_requirements,
+                  ${ownerConfirmedAtSql} AS owner_confirmed_at
+             FROM ${contractFromSql}
+            WHERE ${keyedWhere}
+            ORDER BY ${orderBy}, c.id DESC
+            LIMIT $${listValues.length - 1} OFFSET $${listValues.length}`,
+          listValues,
+        ),
+        pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM ${contractFromSql} WHERE ${listWhere}`, values),
+        pool.query<{ status: string | null; total: string | number }>(
+          `SELECT ${effectiveContractStatusSql} AS status, COUNT(*)::int AS total
+             FROM ${contractFromSql}
+            WHERE ${summaryWhere}
+            GROUP BY ${effectiveContractStatusSql}`,
+          summaryValues,
+        ),
+        loadSelectColumnFilterFields(pool, {
+          fromSql: contractFromSql,
+          expressions: contractColumnFilterExpressions,
+          columnFilters,
+          baseConditions: facetConditions,
+          baseValues: facetValues,
+        }),
+      ])
+      const total = Number(totalResult.rows[0]?.total ?? 0)
+      const lastRow = rows.rows[0] && rows.rows[rows.rows.length - 1]
+      return {
+        records: rows.rows.map(mapContractList),
+        total,
+        page,
+        pageSize,
+        nextCursor: !sortField
+          ? nextListTimeCursor({
+            lastTime: lastRow?.owner_confirmed_at,
+            lastId: lastRow?.id,
+            page,
+            pageSize,
+            total,
+            rowCount: rows.rows.length,
+          })
+          : null,
+        summary: summaryFromContractCounts(summaryResult.rows),
+        columnFilterFields,
+      }
+    } catch (error) {
+      request.log.error({ err: error }, 'Contract list request failed')
+      return reply.code(503).send({ error: 'contract_list_unavailable', requestId: request.id })
+    }
+  })
+}

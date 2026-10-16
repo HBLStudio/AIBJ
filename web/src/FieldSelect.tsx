@@ -1,0 +1,316 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { Check, ChevronDown } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { filterFieldSelectItems, useFieldSelectClipboard } from './fieldSelectClipboard'
+import { popupMenuPosition } from './popupMenuPosition'
+
+export type FieldSelectOption = { value: string; label: string }
+
+function toOptions(options: readonly string[] | readonly FieldSelectOption[]): FieldSelectOption[] {
+  return options.map((option) => typeof option === 'string' ? { value: option, label: option } : option)
+}
+
+function buildItems(
+  options: readonly string[] | readonly FieldSelectOption[],
+  value: string,
+  includeEmpty: boolean,
+  emptyLabel: string,
+): FieldSelectOption[] {
+  const mapped = toOptions(options)
+  const items = includeEmpty ? [{ value: '', label: emptyLabel }, ...mapped] : [...mapped]
+  if (value && !items.some((item) => item.value === value)) {
+    items.splice(includeEmpty ? 1 : 0, 0, { value, label: value })
+  }
+  return items
+}
+
+export function FieldSelect({
+  ariaLabel,
+  value,
+  options,
+  disabled = false,
+  includeEmpty = true,
+  emptyLabel = '—',
+  searchable = false,
+  clipboard = false,
+  invalid = false,
+  size = 'md',
+  onChange,
+}: {
+  ariaLabel: string
+  value: string
+  options: readonly string[] | readonly FieldSelectOption[]
+  disabled?: boolean
+  includeEmpty?: boolean
+  emptyLabel?: string
+  searchable?: boolean
+  clipboard?: boolean
+  invalid?: boolean
+  size?: 'sm' | 'md'
+  onChange: (value: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [menuStyle, setMenuStyle] = useState<CSSProperties>({})
+  const [highlighted, setHighlighted] = useState(0)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  const typeaheadRef = useRef({ query: '', at: 0 })
+  const listId = useId()
+  const items = buildItems(options, value, includeEmpty, emptyLabel)
+  const displayed = searchable ? filterFieldSelectItems(items, query) : items
+  const selected = items.find((item) => item.value === value) ?? items[0]
+  const clipboardOptions = items.map((item) => item.value).filter(Boolean)
+  useFieldSelectClipboard({
+    enabled: clipboard,
+    disabled,
+    value,
+    options: clipboardOptions,
+    rootRef,
+    menuRef,
+    ignoreTargetRef: searchInputRef,
+    onChange,
+  })
+
+  useEffect(() => {
+    if (!open) return
+    const close = (event: MouseEvent) => {
+      const target = event.target as Node
+      if (!rootRef.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false)
+    }
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      event.preventDefault()
+      event.stopPropagation()
+      setOpen(false)
+    }
+    window.addEventListener('mousedown', close)
+    window.addEventListener('keydown', escape, true)
+    return () => {
+      window.removeEventListener('mousedown', close)
+      window.removeEventListener('keydown', escape, true)
+    }
+  }, [open])
+
+  useLayoutEffect(() => {
+    if (!open || !rootRef.current) return
+    const updatePosition = () => {
+      const rect = rootRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const width = rect.width
+      const position = popupMenuPosition(rect, { width: window.innerWidth, height: window.innerHeight }, { menuWidth: width, preferredHeight: 320, gap: 4 })
+      setMenuStyle({
+        position: 'fixed',
+        left: position.left,
+        width,
+        maxHeight: position.maxHeight,
+        zIndex: 80,
+        ...(position.placement === 'below' ? { top: position.top } : { bottom: position.bottom }),
+      })
+    }
+    updatePosition()
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', updatePosition, true)
+    return () => {
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', updatePosition, true)
+    }
+  }, [open])
+
+  useLayoutEffect(() => {
+    if (!open) return
+    const option = menuRef.current?.querySelector('[data-highlighted="true"]')
+    if (option instanceof HTMLElement) option.scrollIntoView({ block: 'nearest' })
+  }, [highlighted, open])
+
+  useEffect(() => {
+    if (!open) setQuery('')
+  }, [open])
+
+  useLayoutEffect(() => {
+    if (open && searchable) searchInputRef.current?.focus()
+  }, [open, searchable])
+
+  const openMenu = (initialQuery = '') => {
+    if (disabled) return
+    setQuery(initialQuery)
+    const nextItems = searchable && initialQuery ? filterFieldSelectItems(items, initialQuery) : items
+    const nextIndex = Math.max(0, nextItems.findIndex((item) => item.value === selected.value))
+    setHighlighted(nextIndex)
+    setOpen(true)
+  }
+
+  const choose = (next: string) => {
+    onChange(next)
+    setOpen(false)
+  }
+
+  const moveHighlight = (delta: number) => {
+    setHighlighted((current) => {
+      if (!displayed.length) return 0
+      const next = current + delta
+      if (next < 0) return displayed.length - 1
+      if (next >= displayed.length) return 0
+      return next
+    })
+  }
+
+  const onListKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (disabled) return
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      if (!open) openMenu()
+      else moveHighlight(1)
+      return
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      if (!open) openMenu()
+      else moveHighlight(-1)
+      return
+    }
+    if (event.key === 'Home' && open) {
+      event.preventDefault()
+      setHighlighted(0)
+      return
+    }
+    if (event.key === 'End' && open) {
+      event.preventDefault()
+      if (displayed.length) setHighlighted(displayed.length - 1)
+      return
+    }
+    if ((event.key === 'Enter' || (event.key === ' ' && event.currentTarget instanceof HTMLButtonElement)) && open) {
+      event.preventDefault()
+      const next = displayed[highlighted]?.value
+      if (next !== undefined) choose(next)
+      return
+    }
+    if (event.key === 'Enter' || event.key === ' ') {
+      if (event.currentTarget instanceof HTMLInputElement) return
+      event.preventDefault()
+      openMenu()
+    }
+  }
+
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (disabled) return
+    if (searchable && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault()
+      openMenu(event.key)
+      return
+    }
+    onListKeyDown(event)
+    if (event.defaultPrevented || event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return
+    const now = Date.now()
+    const nextQuery = now - typeaheadRef.current.at < 700 ? `${typeaheadRef.current.query}${event.key}` : event.key
+    typeaheadRef.current = { query: nextQuery, at: now }
+    const match = items.findIndex((item) => item.label.toLowerCase().startsWith(nextQuery.toLowerCase()))
+    if (match < 0) return
+    event.preventDefault()
+    if (!open) {
+      setHighlighted(match)
+      setOpen(true)
+      return
+    }
+    setHighlighted(match)
+  }
+
+  const optionsList = (
+    <>
+      {displayed.map((item, index) => {
+        const checked = item.value === selected.value
+        const active = index === highlighted
+        return (
+          <button
+            key={`${item.value}:${item.label}`}
+            type="button"
+            role="option"
+            aria-selected={checked}
+            data-highlighted={active ? 'true' : undefined}
+            onMouseEnter={() => setHighlighted(index)}
+            onClick={() => choose(item.value)}
+            className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm leading-5 ${
+              active ? 'bg-[#eef8f5] text-[#1f5f46]' : checked ? 'text-[#1f5f46]' : 'text-[#40525b] hover:bg-[#f2f8f5]'
+            }`}
+          >
+            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            {checked && <Check size={14} className="shrink-0 text-[#087f68]" />}
+          </button>
+        )
+      })}
+      {searchable && displayed.length === 0 && <div className="px-2.5 py-2 text-sm text-[#607078]">无匹配项</div>}
+    </>
+  )
+
+  const menu = open ? createPortal(
+    <div
+      ref={menuRef}
+      style={menuStyle}
+      className={`ui-menu rounded-md border border-[#d7e0df] bg-white shadow-xl shadow-[#17352b]/10 ${searchable ? 'flex flex-col p-1' : 'overflow-y-auto p-1'}`}
+    >
+      {searchable ? (
+        <>
+          <div className="shrink-0 p-1">
+            <input
+              ref={searchInputRef}
+              aria-label={`搜索${ariaLabel}`}
+              placeholder="搜索"
+              value={query}
+              autoComplete="off"
+              onChange={(event) => {
+                setQuery(event.target.value)
+                setHighlighted(0)
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  setOpen(false)
+                  return
+                }
+                onListKeyDown(event)
+              }}
+              className="h-8 w-full rounded-md border border-[#dce5e6] px-2 text-sm text-[#2a3c45] outline-none placeholder:text-[#607078] focus:border-[#79b8a7] focus:ring-2 focus:ring-[#d9f1e8]"
+            />
+          </div>
+          <div id={listId} role="listbox" aria-label={ariaLabel} className="min-h-0 flex-1 overflow-y-auto">
+            {optionsList}
+          </div>
+        </>
+      ) : (
+        <div id={listId} role="listbox" aria-label={ariaLabel}>
+          {optionsList}
+        </div>
+      )}
+    </div>,
+    document.body,
+  ) : null
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        role="combobox"
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-invalid={invalid || undefined}
+        data-value={selected.value}
+        disabled={disabled}
+        onClick={() => { if (open) setOpen(false); else openMenu() }}
+        onKeyDown={onKeyDown}
+        className={`flex ${size === 'sm' ? 'h-9' : 'h-10'} w-full items-center gap-2 rounded-md border px-3 text-left text-sm text-[#2a3c45] outline-none transition disabled:cursor-default disabled:opacity-100 ${
+          invalid
+            ? 'border-[#d96953] bg-[#fffaf8] hover:border-[#d96953] focus-visible:border-[#d96953] focus-visible:ring-2 focus-visible:ring-[#f8d4cc] disabled:bg-[#fffaf8] disabled:hover:border-[#d96953]'
+            : 'border-[#dce5e6] bg-white hover:border-[#8bc7b7] focus-visible:border-[#79b8a7] focus-visible:ring-2 focus-visible:ring-[#d9f1e8] disabled:bg-[#f8fafb] disabled:hover:border-[#dce5e6]'
+        }`}
+      >
+        <span className={`min-w-0 flex-1 truncate ${selected.value ? 'text-[#2a3c45]' : 'text-[#607078]'}`}>{selected.label}</span>
+        <ChevronDown size={14} className={`shrink-0 text-[#607078] transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </button>
+      {menu}
+    </div>
+  )
+}

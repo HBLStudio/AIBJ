@@ -1,0 +1,60 @@
+export const WORKSPACE_CHECKBOX_COL_WIDTH = 44
+export const WORKSPACE_INDEX_COL_WIDTH = 52
+export const WORKSPACE_FROZEN_DATA_COLUMN_IDS = ['image', 'materialStyle'] as const
+
+export type WorkspaceStickyTone = 'header' | 'default' | 'selected' | 'recognizing' | 'unread' | 'withdrawn' | 'urgent' | 'urgentSelected'
+
+export function isWorkspaceFrozenDataColumn(id: string) {
+  return (WORKSPACE_FROZEN_DATA_COLUMN_IDS as readonly string[]).includes(id)
+}
+
+export function pinWorkspaceFrozenColumns<T extends string>(visibleIds: T[]): T[] {
+  const frozen = visibleIds.filter((id) => isWorkspaceFrozenDataColumn(id))
+  const rest = visibleIds.filter((id) => !isWorkspaceFrozenDataColumn(id))
+  return [...frozen, ...rest]
+}
+
+export function workspaceFrozenColumnLefts(visibleIds: string[], widthOf: (id: string) => number) {
+  const lefts = new Map<string, number>([
+    ['__checkbox', 0],
+    ['__index', WORKSPACE_CHECKBOX_COL_WIDTH],
+  ])
+  let left = WORKSPACE_CHECKBOX_COL_WIDTH + WORKSPACE_INDEX_COL_WIDTH
+  for (const id of visibleIds) {
+    if (!isWorkspaceFrozenDataColumn(id)) continue
+    lefts.set(id, left)
+    left += widthOf(id)
+  }
+  return { lefts, lastFrozenId: [...lefts.keys()].at(-1) ?? '__index' }
+}
+
+export function workspaceStickyFill(tone: WorkspaceStickyTone = 'default') {
+  if (tone === 'header') return 'bg-[#f8fafb]'
+  if (tone === 'recognizing') return 'bg-[#fff8e8] group-hover:bg-[#fff1d6] group-focus-visible:bg-[#eef8f5]'
+  if (tone === 'urgent') return 'bg-[#fff7f5] group-hover:bg-[#ffeee8] group-focus-visible:bg-[#ffeee8]'
+  if (tone === 'urgentSelected') return 'bg-[#fde8e1] group-hover:bg-[#fce0d7] group-focus-visible:bg-[#fce0d7]'
+  if (tone === 'unread') return 'bg-[#ecf8f2] group-hover:bg-[#e2f5eb] group-focus-visible:bg-[#eef8f5]'
+  if (tone === 'withdrawn') return 'bg-[#fffaf3] group-hover:bg-[#fff4e3] group-focus-visible:bg-[#eef8f5]'
+  if (tone === 'selected') return 'bg-[#f0faf6] group-hover:bg-[#e8f6f0] group-focus-visible:bg-[#eef8f5]'
+  return 'bg-white group-hover:bg-[#f8fbfa] group-focus-visible:bg-[#eef8f5]'
+}
+
+export function workspaceStickyClass(input: { header?: boolean; last?: boolean; tone?: WorkspaceStickyTone } = {}) {
+  const tone = input.header ? 'header' : (input.tone ?? 'default')
+  const z = input.header ? 'z-[5]' : 'z-[2]'
+  const edge = input.last ? 'shadow-[1px_0_0_#dce5e6]' : ''
+  return `sticky ${input.header ? 'top-0 ' : ''}${z} ${workspaceStickyFill(tone)} ${edge}`.trim()
+}
+
+export function workspaceStickyStyle(left: number | undefined) {
+  return left == null ? undefined : { left }
+}
+
+export function workspaceStickyTone(input: { recognizing?: boolean; unreadRecognition?: boolean; selected?: boolean; withdrawn?: boolean; urgent?: boolean }): WorkspaceStickyTone {
+  if (input.recognizing) return 'recognizing'
+  if (input.urgent) return input.selected ? 'urgentSelected' : 'urgent'
+  if (input.unreadRecognition) return 'unread'
+  if (input.selected) return 'selected'
+  if (input.withdrawn) return 'withdrawn'
+  return 'default'
+}

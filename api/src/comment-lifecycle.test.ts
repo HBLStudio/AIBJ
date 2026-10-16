@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  commentArchiveContent,
+  commentArchiveRevision,
+  commentContentMutationError,
+  commentEditFingerprint,
+  commentListVisibleSql,
+  isWithdrawnCommentVisible,
+  parseKeepAttachmentIds,
+  updateOwnedCommentContent,
+  withdrawOwnedComment,
+  withdrawnCommentVisibleSql,
+} from './comment-lifecycle.js'
+
+test('withdrawn comments are visible only to the author or an actual super admin', () => {
+  assert.equal(isWithdrawnCommentVisible(null, 'on-a', 'on-b', false), true)
+  assert.equal(isWithdrawnCommentVisible('2026-09-17T01:00:00.000Z', 'on-a', 'on-a', false), true)
+  assert.equal(isWithdrawnCommentVisible('2026-09-17T01:00:00.000Z', 'on-a', 'on-b', false), false)
+  assert.equal(isWithdrawnCommentVisible('2026-09-17T01:00:00.000Z', 'on-a', 'on-b', true), true)
+  assert.equal(isWithdrawnCommentVisible('2026-09-17T01:00:00.000Z', 'on-a', null, false), false)
+})
+
+test('list visibility SQL requires private and withdrawn checks', () => {
+  assert.match(withdrawnCommentVisibleSql('c', '$2', '$3'), /c\.withdrawn_at IS NULL/)
+  assert.match(commentListVisibleSql('c', '$2', '$3'), /comment_type <> 'private'/)
+  assert.match(commentListVisibleSql('c', '$2', '$3'), /source_key = 'legacy_quote_details'/)
+  assert.match(commentListVisibleSql('c', '$2', '$3'), /withdrawn_at IS NULL/)
+})
+
+test('only own non-approval non-synced comments can change content', () => {
+  assert.equal(commentContentMutationError({ isAuthor: true }), null)
+  assert.equal(commentContentMutationError({ isAuthor: false }), 'comment_update_forbidden')
+  assert.equal(commentContentMutationError({ isAuthor: true, approvalAction: 'return' }), 'comment_not_editable')
+  assert.equal(commentContentMutationError({ isAuthor: true, commentType: 'business_note' }), 'comment_not_editable')
+  assert.equal(commentContentMutationError({ isAuthor: true, commentType: 'follower_note' }), 'comment_not_editable')
+  assert.equal(commentContentMutationError({ isAuthor: true, sourceKey: 'business_note' }), 'comment_not_editable')
+})
+
+test('archive payload uses a unique revision and withdrawn placeholder', () => {
+  assert.equal(commentArchiveContent('原文', null), '原文')
+  assert.equal(commentArchiveContent('原文', '2026-09-17T02:00:00.000Z'), '【已撤回】')
+  assert.equal(commentArchiveRevision('edit', new Date('2026-09-17T02:00:00.000Z')), 'edit:2026-09-17T02:00:00.000Z')
+  assert.notEqual(
+    commentArchiveRevision('edit', '2026-09-17T02:00:00.000Z'),
+    commentArchiveRevision('withdraw', '2026-09-17T02:00:00.000Z'),
+  )
+})
+
+test('parses keepAttachmentIds and fingerprints comment edits', () => {
+  assert.equal(parseKeepAttachmentIds(undefined), undefined)
+  assert.deepEqual(parseKeepAttachmentIds('["11111111-1111-4111-8111-111111111111"]'), ['11111111-1111-4111-8111-111111111111'])
+  assert.equal(parseKeepAttachmentIds('["bad"]'), null)
+  const files = [{ filename: 'a.png', mimetype: 'image/png', buffer: Buffer.from('a') }]
+  const first = commentEditFingerprint('c1', 'hello', [], ['11111111-1111-4111-8111-111111111111'], files)
+  assert.equal(first, commentEditFingerprint('c1', 'hello', [], ['11111111-1111-4111-8111-111111111111'], files))
+  assert.notEqual(first, commentEditFingerprint('c2', 'hello', [], ['11111111-1111-4111-8111-111111111111'], files))
+})
+
+test('withdrawOwnedComment rejects other authors and is idempotent', async () => {
+  const queries: string[] = []
+  const pool = {
+    query: async (sql: string) => {
+      queries.push(sql)
+      if (sql.includes('SELECT author_union_id')) {
+        return { rows: [{ author_union_id: 'on-author', approval_action: null, comment_type: 'general', withdrawn_at: null }] }
+      }
+      return { rows: [{ withdrawn_at: new Date('2026-09-17T03:00:00.000Z'), comment_type: 'general' }] }
+    },
+  }
+  const forbidden = await withdrawOwnedComment(pool as never, {
+    table: 'quote_comments',
+    recordColumn: 'quote_id',
+    commentId: 'c1',
+    recordId: 'q1',
+    authorUnionId: 'on-other',
+  })
+  assert.equal(forbidden.status, 403)
+  assert.equal(forbidden.error, 'comment_update_forbidden')
+  assert.equal(queries.some((sql) => sql.includes('UPDATE')), false)
+
+  const withdrawn = await withdrawOwnedComment(pool as never, {
+    table: 'quote_comments',
+    recordColumn: 'quote_id',
+    commentId: 'c1',
+    recordId: 'q1',
+    authorUnionId: 'on-author',
+  })
+  assert.equal(withdrawn.status, 200)
+  assert.equal(queries.some((sql) => sql.includes('SET withdrawn_at = now()')), true)
+})
+
+test('updateOwnedCommentContent restores withdrawn comments and rejects approval records', async () => {
+  const queries: string[] = []
+  const client = {
+    query: async (sql: string) => {
+      queries.push(sql)
+      if (sql.includes('SELECT author_union_id')) {
+        return { rows: [{ author_union_id: 'on-author', approval_action: 'approve', comment_type: 'general' }] }
+      }
+      return { rows: [] }
+    },
+  }
+  const locked = await updateOwnedCommentContent(client, {
+    table: 'quote_comments',
+    recordColumn: 'quote_id',
+    attachmentTable: 'quote_comment_attachments',
+    mentionTable: 'quote_comment_mentions',
+    commentId: 'c1',
+    recordId: 'q1',
+    authorUnionId: 'on-author',
+    body: '改',
+    mentions: [],
+    keepAttachmentIds: [],
+    files: [],
+    storageDirId: 'q1',
+    businessDataDir: '.',
+    writtenPaths: [],
+  })
+  assert.equal(locked.status, 400)
+  assert.equal(locked.error, 'comment_not_editable')
+
+  const writable = {
+    query: async (sql: string) => {
+      if (sql.includes('SELECT author_union_id')) {
+        return { rows: [{ author_union_id: 'on-author', approval_action: null, comment_type: 'general' }] }
+      }
+      if (sql.includes('SELECT asset_id')) return { rows: [] }
+      if (sql.includes('UPDATE')) return { rows: [{ edited_at: new Date('2026-09-17T04:00:00.000Z'), comment_type: 'general' }] }
+      return { rows: [] }
+    },
+  }
+  const updated = await updateOwnedCommentContent(writable, {
+    table: 'quote_comments',
+    recordColumn: 'quote_id',
+    attachmentTable: 'quote_comment_attachments',
+    mentionTable: 'quote_comment_mentions',
+    commentId: 'c1',
+    recordId: 'q1',
+    authorUnionId: 'on-author',
+    body: '改过',
+    mentions: [],
+    keepAttachmentIds: [],
+    files: [],
+    storageDirId: 'q1',
+    businessDataDir: '.',
+    writtenPaths: [],
+  })
+  assert.equal(updated.status, 200)
+  assert.equal(updated.commentType, 'general')
+})

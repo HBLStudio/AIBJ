@@ -1,0 +1,118 @@
+name: Quality
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Lint, tests, typecheck and build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm.cmd ci
+      - name: Verify production OAuth configuration fails closed
+        shell: pwsh
+        run: |
+          Remove-Item Env:PUBLIC_BASE_URL -ErrorAction SilentlyContinue
+          Remove-Item Env:FEISHU_OAUTH_REDIRECT_URI -ErrorAction SilentlyContinue
+          $env:NODE_ENV = 'production'
+          npm.cmd run check:config -- --production
+          if ($LASTEXITCODE -ne 2) { throw "Expected production configuration check to fail with exit code 2." }
+      - name: Run quality gate
+        run: npm.cmd run check
+      - name: Run isolated publish and recovery drills
+        run: |
+          npm.cmd run drill:deployment:powershell
+          npm.cmd run drill:recovery
+
+  database:
+    name: PostgreSQL migration and schema verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: aibj_app
+          POSTGRES_PASSWORD: aibj_app
+          POSTGRES_DB: aibj
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aibj_app -d aibj"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://aibj_app:aibj_app@localhost:5432/aibj
+      VERIFY_DB_STRICT_SYNC: '1'
+      VERIFY_DB_REPORT_PATH: db-verify-report.json
+      VERIFY_DB_COMMIT_SHA: ${{ github.sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Apply migrations
+        run: npm run db:migrate
+      - name: Verify schema and rollback isolation
+        run: |
+          npm run db:verify
+          npm run db:verify-migrations
+      - name: Upload database verification report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: database-verification-report
+          path: db-verify-report.json
+          if-no-files-found: ignore
+
+  e2e:
+    name: Chromium desktop and narrow desktop E2E
+    needs: quality
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      E2E_USE_BUNDLED_BROWSER: '1'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm.cmd ci
+      - name: Install Playwright Chromium
+        run: npx.cmd playwright install chromium
+      - name: Run browser regression
+        run: npm.cmd run test:e2e
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore

@@ -1,0 +1,276 @@
+import { randomBytes } from 'node:crypto'
+import { fetchWithTimeout } from '../../shared/http.js'
+import { readResponseBufferWithLimit } from './response-body.js'
+import { MAX_IMAGE_UPLOAD_BYTES } from '../../shared/upload-limits.js'
+import '@fastify/cookie'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { Pool } from 'pg'
+import type { AppConfig } from '../../shared/config.js'
+import { z } from 'zod'
+import { parseFeishuJson } from './feishu-json.js'
+
+export { getTenantAccessToken, invalidateTenantAccessToken } from './feishu-tenant-token.js'
+
+const FEISHU_API = 'https://open.feishu.cn/open-apis'
+const STATE_TTL_MS = 10 * 60 * 1000
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000
+
+export type FeishuUser = {
+  unionId: string
+  name: string
+  enName?: string
+  email?: string
+  avatarUrl?: string
+}
+
+const SWITCHABLE_ROLE_CODES = new Set(['sales', 'quoter', 'design_dev', 'boss', 'purchaser', 'order_follower', 'labor_fee_reader'])
+const oauthQuerySchema = z.object({ code: z.string().max(2_000).optional(), state: z.string().max(200).optional(), error: z.string().max(200).optional() })
+const actingRoleSchema = z.object({ roleCode: z.string().max(80).nullable().optional() })
+
+function isConfigured(config: AppConfig) {
+  return Boolean(config.FEISHU_APP_ID && config.FEISHU_APP_SECRET)
+}
+
+export function getOAuthRedirectUri(config: AppConfig, request?: FastifyRequest) {
+  if (config.FEISHU_OAUTH_REDIRECT_URI) return config.FEISHU_OAUTH_REDIRECT_URI
+  if (config.PUBLIC_BASE_URL && !config.PUBLIC_BASE_URL.includes('replace-with-your-frp-domain')) {
+    return `${config.PUBLIC_BASE_URL.replace(/\/$/, '')}/api/auth/feishu/callback`
+  }
+  if (config.NODE_ENV === 'production') throw new Error('feishu_oauth_redirect_not_configured')
+  if (request) {
+    const proto = String(request.headers['x-forwarded-proto'] ?? request.protocol).split(',')[0]
+    const host = String(request.headers['x-forwarded-host'] ?? request.headers.host ?? `127.0.0.1:${config.API_PORT}`).split(',')[0]
+    return `${proto}://${host}/api/auth/feishu/callback`
+  }
+  return `http://127.0.0.1:${config.API_PORT}/api/auth/feishu/callback`
+}
+
+async function feishuJson<T>(config: AppConfig, url: string, init: RequestInit, topLevel = false): Promise<T> {
+  const response = await fetchWithTimeout(url, init, config.EXTERNAL_REQUEST_TIMEOUT_MS)
+  return parseFeishuJson<T>(response, { topLevel, dataObject: true, missingDataCode: 'Feishu response did not include expected data' })
+}
+
+export async function getSessionUnionId(request: FastifyRequest, config: AppConfig, pool: Pool | null) {
+  const user = await getSessionUser(request, config, pool)
+  return user?.unionId ?? null
+}
+
+export async function getSessionUser(request: FastifyRequest, config: AppConfig, pool: Pool | null) {
+  if (!pool) return null
+  const sessionId = request.cookies?.[config.AUTH_SESSION_COOKIE]
+  if (!sessionId) return null
+  const result = await pool.query<{
+    union_id: string
+    name: string
+    user_id: string | null
+    avatar_url: string | null
+    acting_as_role: string | null
+  }>(
+    `SELECT s.union_id, s.name, s.avatar_url, s.acting_as_role, u.id AS user_id
+     FROM auth_sessions s
+     JOIN users u ON u.feishu_union_id = s.union_id AND u.is_active = true
+     WHERE s.id = $1 AND s.expires_at > now()`,
+    [sessionId],
+  )
+  const row = result.rows[0]
+  if (!row) return null
+  return {
+    unionId: row.union_id,
+    name: row.name,
+    userId: row.user_id,
+    avatarUrl: row.avatar_url,
+    actingAsRole: row.acting_as_role,
+  }
+}
+
+async function exchangeCode(config: AppConfig, code: string) {
+  const appAccess = await feishuJson<{ app_access_token: string }>(config, `${FEISHU_API}/auth/v3/app_access_token/internal`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ app_id: config.FEISHU_APP_ID, app_secret: config.FEISHU_APP_SECRET }),
+  }, true)
+  return feishuJson<{ access_token: string }>(config, `${FEISHU_API}/authen/v1/access_token`, {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${appAccess.app_access_token}` },
+    body: JSON.stringify({ grant_type: 'authorization_code', code }),
+  })
+}
+
+async function fetchUser(config: AppConfig, accessToken: string) {
+  const raw = await feishuJson<{ union_id?: string; name: string; en_name?: string; email?: string; avatar_url?: string }>(config, `${FEISHU_API}/authen/v1/user_info`, {
+    headers: { authorization: `Bearer ${accessToken}` },
+  })
+  if (!raw.union_id) throw new Error('Feishu user_info did not include union_id')
+  return { unionId: raw.union_id, name: raw.name, enName: raw.en_name, email: raw.email, avatarUrl: raw.avatar_url } satisfies FeishuUser
+}
+
+async function upsertLocalUser(pool: Pool, user: FeishuUser) {
+  const result = await pool.query<{ is_active: boolean }>(
+    `INSERT INTO users (feishu_union_id, name, email, avatar_url)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (feishu_union_id) DO UPDATE
+       SET name = EXCLUDED.name, email = EXCLUDED.email, avatar_url = EXCLUDED.avatar_url, updated_at = now()
+     RETURNING is_active`,
+    [user.unionId, user.name, user.email ?? null, user.avatarUrl ?? null],
+  )
+  return result.rows[0]?.is_active ?? false
+}
+
+export async function registerFeishuAuth(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
+  app.get('/api/auth/config', async (request, reply) => {
+    try {
+      return { configured: isConfigured(config), redirectUri: getOAuthRedirectUri(config, request) }
+    } catch (error) {
+      request.log.error({ err: error }, 'Feishu OAuth redirect is not configured')
+      return reply.code(503).send({ error: 'feishu_oauth_redirect_not_configured', requestId: request.id })
+    }
+  })
+
+  app.get<{ Params: { unionId: string } }>('/api/users/:unionId/avatar', async (request, reply) => {
+    if (!await getSessionUser(request, config, pool)) return reply.code(401).send({ error: 'unauthenticated' })
+    if (!pool) return reply.code(503).send({ error: 'auth_not_ready' })
+    const result = await pool.query<{ avatar_url: string | null }>(
+      'SELECT avatar_url FROM users WHERE feishu_union_id = $1',
+      [request.params.unionId],
+    )
+    const avatarUrl = result.rows[0]?.avatar_url
+    if (!avatarUrl) return reply.code(404).send({ error: 'avatar_not_found' })
+    try {
+      const parsed = new URL(avatarUrl)
+      if (parsed.protocol !== 'https:' || !parsed.hostname.endsWith('.feishucdn.com')) {
+        return reply.code(404).send({ error: 'avatar_not_found' })
+      }
+      const response = await fetchWithTimeout(parsed, {}, config.EXTERNAL_REQUEST_TIMEOUT_MS)
+      if (!response.ok) return reply.code(404).send({ error: 'avatar_not_found' })
+      reply.header('cache-control', 'private, max-age=3600').type(response.headers.get('content-type') ?? 'image/*')
+      return reply.send(await readResponseBufferWithLimit(response, MAX_IMAGE_UPLOAD_BYTES))
+    } catch (error) {
+      request.log.warn({ err: error, unionId: request.params.unionId }, 'Feishu avatar proxy failed')
+      return reply.code(404).send({ error: 'avatar_not_found' })
+    }
+  })
+
+  app.get('/api/auth/feishu/start', async (request, reply) => {
+    if (!isConfigured(config) || !pool) return reply.code(503).send({ error: 'feishu_auth_not_configured' })
+    let redirectUri: string
+    try {
+      redirectUri = getOAuthRedirectUri(config, request)
+    } catch (error) {
+      request.log.error({ err: error }, 'Feishu OAuth start rejected without a fixed redirect URI')
+      return reply.code(503).send({ error: 'feishu_oauth_redirect_not_configured', requestId: request.id })
+    }
+    const state = randomBytes(24).toString('base64url')
+    await pool.query('INSERT INTO oauth_states (state, expires_at) VALUES ($1, now() + ($2 * interval \'1 millisecond\'))', [state, STATE_TTL_MS])
+    const params = new URLSearchParams({ app_id: config.FEISHU_APP_ID!, redirect_uri: redirectUri, state })
+    return reply.redirect(`https://open.feishu.cn/open-apis/authen/v1/authorize?${params}`)
+  })
+
+  app.get('/api/auth/feishu/callback', async (request, reply) => {
+    const parsedQuery = oauthQuerySchema.safeParse(request.query)
+    if (!parsedQuery.success) return reply.code(400).send({ error: 'invalid_oauth_state' })
+    const query = parsedQuery.data
+    if (query.error) return reply.code(400).send({ error: 'feishu_authorization_denied' })
+    if (!query.code || !query.state || !pool) return reply.code(400).send({ error: 'invalid_oauth_state' })
+    const state = await pool.query('DELETE FROM oauth_states WHERE state = $1 AND expires_at > now() RETURNING state', [query.state])
+    if (!state.rowCount) return reply.code(400).send({ error: 'invalid_oauth_state' })
+    try {
+      const token = await exchangeCode(config, query.code)
+       const user = await fetchUser(config, token.access_token)
+       if (!await upsertLocalUser(pool, user)) return reply.code(403).send({ error: 'user_inactive' })
+      const sessionId = randomBytes(32).toString('base64url')
+      await pool.query(
+        'INSERT INTO auth_sessions (id, union_id, name, en_name, email, avatar_url, expires_at, acting_as_role) VALUES ($1, $2, $3, $4, $5, $6, now() + ($7 * interval \'1 millisecond\'), NULL)',
+        [sessionId, user.unionId, user.name, user.enName ?? null, user.email ?? null, user.avatarUrl ?? null, SESSION_TTL_MS],
+      )
+      reply.setCookie(config.AUTH_SESSION_COOKIE, sessionId, { httpOnly: true, sameSite: 'lax', secure: config.NODE_ENV === 'production', path: '/', maxAge: SESSION_TTL_MS / 1000 })
+      return reply.redirect(config.WEB_BASE_URL)
+    } catch (error) {
+      request.log.error({ err: error }, 'Feishu OAuth callback failed')
+      return reply.code(502).send({ error: 'feishu_oauth_failed' })
+    }
+  })
+
+  app.get('/api/auth/me', async (request, reply) => {
+    if (!pool) return reply.code(503).send({ error: 'auth_not_ready' })
+    const sessionId = request.cookies?.[config.AUTH_SESSION_COOKIE]
+    const user = sessionId
+      ? (await pool.query<{ union_id: string; name: string; en_name: string | null; email: string | null; avatar_url: string | null; acting_as_role: string | null }>(
+        `SELECT s.union_id, s.name, s.en_name, s.email, s.avatar_url, s.acting_as_role
+         FROM auth_sessions s
+         JOIN users u ON u.feishu_union_id = s.union_id AND u.is_active = true
+         WHERE s.id = $1 AND s.expires_at > now()`, [sessionId],
+      )).rows[0]
+      : undefined
+    if (!user) return reply.code(401).send({ error: 'unauthenticated' })
+    const roles = await pool.query<{ code: string; name: string; workspace: string | null; action_key: string | null; field_key: string | null; effect: 'allow' | 'deny' | null }>(
+      `SELECT DISTINCT r.code, r.name, p.workspace, p.action_key, p.field_key, p.effect
+       FROM role_assignments ra
+       JOIN users u ON u.id = ra.user_id AND u.feishu_union_id = $1 AND u.is_active = true
+       JOIN roles r ON r.id = ra.role_id
+       LEFT JOIN permission_policies p
+         ON p.role_code = COALESCE($2::text, r.code)
+        AND p.is_published = true
+        AND p.effect = 'allow'
+        AND NOT EXISTS (
+          SELECT 1 FROM permission_policies deny
+           WHERE deny.workspace = p.workspace
+             AND deny.role_code = p.role_code
+             AND deny.action_key IS NOT DISTINCT FROM p.action_key
+             AND deny.field_key IS NOT DISTINCT FROM p.field_key
+             AND deny.work_identity IS NOT DISTINCT FROM p.work_identity
+             AND deny.record_status IS NOT DISTINCT FROM p.record_status
+             AND deny.effect = 'deny'
+             AND deny.is_published = true
+        )
+       WHERE ra.is_active = true
+       ORDER BY r.code, p.workspace, p.action_key, p.field_key`,
+      [user.union_id, user.acting_as_role],
+    )
+    const roleItems: Array<{ code: string; name: string }> = []
+    const permissions: Array<{ workspace: string; actionKey: string | null; fieldKey: string | null; effect: 'allow' }> = []
+    for (const row of roles.rows) {
+      if (row.code && row.name && !roleItems.some((item) => item.code === row.code)) roleItems.push({ code: row.code, name: row.name })
+      if (row.workspace && !permissions.some((item) => item.workspace === row.workspace && item.actionKey === row.action_key && item.fieldKey === row.field_key)) {
+        permissions.push({ workspace: row.workspace, actionKey: row.action_key, fieldKey: row.field_key, effect: 'allow' })
+      }
+    }
+    return { user: { unionId: user.union_id, name: user.name, enName: user.en_name, email: user.email, avatarUrl: user.avatar_url, roles: roleItems, permissions, actingRoleCode: user.acting_as_role } }
+  })
+
+  app.post<{ Body: { roleCode?: string | null } }>('/api/auth/acting-role', async (request, reply) => {
+    const session = await getSessionUser(request, config, pool)
+    if (!session) return reply.code(401).send({ error: 'unauthenticated' })
+    if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+    const parsedBody = actingRoleSchema.safeParse(request.body ?? {})
+    if (!parsedBody.success) return reply.code(400).send({ error: 'invalid_acting_role' })
+    const roleCode = parsedBody.data.roleCode ?? null
+    if (roleCode !== null && (typeof roleCode !== 'string' || !SWITCHABLE_ROLE_CODES.has(roleCode))) {
+      return reply.code(400).send({ error: 'invalid_acting_role' })
+    }
+    const actualSuperAdmin = await pool.query(
+      `SELECT 1
+       FROM role_assignments ra
+       JOIN roles r ON r.id = ra.role_id AND r.code = 'super_admin'
+       WHERE ra.user_id = $1 AND ra.is_active = true
+       LIMIT 1`,
+      [session.userId],
+    )
+    if (!actualSuperAdmin.rows[0]) return reply.code(403).send({ error: 'super_admin_required' })
+    await pool.query('UPDATE auth_sessions SET acting_as_role = $2 WHERE id = $1', [request.cookies?.[config.AUTH_SESSION_COOKIE], roleCode])
+    if (session.userId) {
+      await pool.query(
+        `INSERT INTO audit_logs (id, actor_id, action, entity_type, entity_id, before_value, after_value, source)
+         VALUES (gen_random_uuid(), $1, 'auth.acting_role', 'user', $2, $3, $4, 'web')`,
+        [session.userId, session.userId, { actingAsRole: session.actingAsRole ?? null }, { actingAsRole: roleCode }],
+      )
+    }
+    return { actingRoleCode: roleCode }
+  })
+
+  app.post('/api/auth/logout', async (request, reply) => {
+    const sessionId = request.cookies?.[config.AUTH_SESSION_COOKIE]
+    if (sessionId && pool) await pool.query('DELETE FROM auth_sessions WHERE id = $1', [sessionId])
+    reply.clearCookie(config.AUTH_SESSION_COOKIE, { path: '/' })
+    return { ok: true }
+  })
+}
+
+

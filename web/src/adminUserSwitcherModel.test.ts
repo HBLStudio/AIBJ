@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  filterOtherPreviewUsers,
+  filterOwnRolePreviews,
+  ownRolePreviewsFor,
+  permissionLabel,
+  permissionSummaryLabels,
+  selectedPermissionItems,
+  showActualIdentityRow,
+  type AdminPreviewUser,
+} from './adminUserSwitcherModel'
+
+const currentUser = { unionId: 'on_huang', name: '黄彬琳', avatarUrl: null }
+
+function previewUser(overrides: Partial<AdminPreviewUser> = {}): AdminPreviewUser {
+  return {
+    unionId: 'on_chen',
+    name: '陈灿雪',
+    avatarUrl: null,
+    isActive: true,
+    roles: [{ code: 'sales', name: '业务员' }],
+    permissions: [
+      { workspace: 'quotation', actionKey: 'quote.reidentify', fieldKey: null, effect: 'allow' },
+      { workspace: 'quotation', actionKey: 'quote.submit_review', fieldKey: null, effect: 'allow' },
+      { workspace: 'quotation', actionKey: 'workspace.access', fieldKey: null, effect: 'allow' },
+    ],
+    ...overrides,
+  }
+}
+
+test('permission labels use Chinese workspace and action names', () => {
+  assert.equal(permissionLabel({ workspace: 'quotation', actionKey: 'workspace.access', fieldKey: null, effect: 'allow' }), '珠宝报价工作台')
+  assert.equal(permissionLabel({ workspace: 'quotation', actionKey: 'quote.reidentify', fieldKey: null, effect: 'allow' }), '重新识别')
+  assert.equal(permissionLabel({ workspace: 'quotation', actionKey: 'quote.submit_review', fieldKey: null, effect: 'allow' }), '提交审核')
+  assert.equal(permissionLabel({ workspace: 'quotation', actionKey: 'quote.edit', fieldKey: '产品描述', effect: 'allow' }), '产品描述可编辑')
+  assert.equal(permissionLabel({ workspace: 'quotation', actionKey: 'unknown.action', fieldKey: null, effect: 'allow' }), null)
+})
+
+test('permission summary puts workspaces first and hides raw action keys', () => {
+  assert.deepEqual(permissionSummaryLabels(previewUser().permissions), ['珠宝报价工作台', '重新识别', '提交审核'])
+})
+
+test('order follower preview lists the production workspace', () => {
+  const follower = ownRolePreviewsFor(currentUser).find((user) => user.previewRoleCode === 'order_follower')
+  assert.ok(follower)
+  assert.deepEqual(permissionSummaryLabels(selectedPermissionItems(follower)), ['生产数据工作台'])
+})
+
+test('boss preview lists labor confirmation and the business overview', () => {
+  const boss = ownRolePreviewsFor(currentUser).find((user) => user.previewRoleCode === 'boss')
+  assert.ok(boss)
+  assert.deepEqual(permissionSummaryLabels(selectedPermissionItems(boss)), ['工费确认工作台', '仪表盘工作台'])
+})
+
+test('own-role fallback summary lists the role workspaces in Chinese', () => {
+  const ownQuoter = ownRolePreviewsFor(currentUser).find((user) => user.previewRoleCode === 'quoter')
+  assert.ok(ownQuoter)
+  assert.deepEqual(permissionSummaryLabels(selectedPermissionItems(ownQuoter)), ['珠宝报价工作台', '工费确认工作台', '数据管理工作台'])
+})
+
+test('searching a person name hides unmatched own roles and the actual-identity row', () => {
+  const ownRoles = ownRolePreviewsFor(currentUser)
+  assert.equal(filterOwnRolePreviews(ownRoles, '陈灿', currentUser.name).length, 0)
+  assert.equal(showActualIdentityRow('陈灿', currentUser.name), false)
+  assert.deepEqual(filterOtherPreviewUsers([previewUser(), { ...previewUser(), unionId: 'on_other', name: '王沈翔' }], '陈灿', currentUser.unionId).map((user) => user.name), ['陈灿雪'])
+})
+
+test('searching a role name keeps matching own-role chips and people', () => {
+  const ownRoles = filterOwnRolePreviews(ownRolePreviewsFor(currentUser), '业务员', currentUser.name)
+  assert.deepEqual(ownRoles.map((user) => user.roles[0]?.name), ['业务员'])
+  assert.equal(showActualIdentityRow('业务员', currentUser.name), false)
+  assert.equal(filterOtherPreviewUsers([previewUser()], '业务员', currentUser.unionId).length, 1)
+})
+
+test('empty search keeps actual identity, all own roles, and other users except self', () => {
+  const ownRoles = ownRolePreviewsFor(currentUser)
+  assert.equal(filterOwnRolePreviews(ownRoles, '', currentUser.name).length, 7)
+  assert.equal(showActualIdentityRow('', currentUser.name), true)
+  assert.equal(filterOtherPreviewUsers([previewUser(), { ...previewUser(), unionId: currentUser.unionId, name: currentUser.name }], '', currentUser.unionId).length, 1)
+})

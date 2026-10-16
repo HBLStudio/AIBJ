@@ -1,0 +1,258 @@
+import crypto from 'node:crypto'
+import type { FastifyInstance } from 'fastify'
+import type { Pool } from 'pg'
+import type { AppConfig } from '../../shared/config.js'
+import { contractStatusAfterFinalAmountChange, laborActionAllowed } from '../../shared/labor-actions.js'
+import { laborBatchResult, type LaborBatchResultItem } from './labor-batch-result.js'
+import { getSessionUser } from './feishu-auth.js'
+import { moneyText, parseLaborConfirmationAmounts, parseLaborMoney } from './labor-money.js'
+import { insertLaborSaveRecord } from './labor-save-records.js'
+import { insertLaborFeishuUpdate } from './labor-outbox.js'
+import {
+  getWorkspaceRoles,
+  hasLaborWorkspaceAccess,
+  loadVisibleLaborRow,
+  type LaborQueryRow,
+} from './labor-workspace-access.js'
+
+export const LABOR_BATCH_FINAL_RESULTS_MAX = 100
+export const LABOR_BATCH_FINAL_OPERATIONS = ['set', 'add', 'sub'] as const
+
+export type LaborBatchFinalOperation = (typeof LABOR_BATCH_FINAL_OPERATIONS)[number]
+type BatchFinalAmounts = { finalPrice?: number | null; finalPlateFee?: number | null }
+
+function isEmptyAmount(value: unknown) {
+  if (value === null || value === undefined) return true
+  return typeof value === 'string' && value.trim() === ''
+}
+
+function parseLaborBatchFinalOperation(value: unknown): LaborBatchFinalOperation | null {
+  if (value === undefined || value === null || value === '') return 'set'
+  if (value === 'set' || value === 'add' || value === 'sub') return value
+  return null
+}
+
+function isPositiveAmount(value: number | null | undefined): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+}
+
+function applyAmountDelta(current: string | number | null | undefined, delta: number): { ok: true; value: number } | { ok: false } {
+  const parsed = parseLaborMoney(current ?? null)
+  if (!parsed.ok) return { ok: false }
+  const next = Number(((parsed.value ?? 0) + delta).toFixed(2))
+  const checked = parseLaborMoney(next)
+  if (!checked.ok || checked.value == null) return { ok: false }
+  return { ok: true, value: checked.value }
+}
+
+export function resolveLaborBatchFinalAmounts(
+  current: { final_price: string | number | null; final_plate_fee: string | number | null },
+  requested: BatchFinalAmounts,
+  operation: LaborBatchFinalOperation,
+): { ok: true; amounts: BatchFinalAmounts } | { ok: false; error: string } {
+  if (operation === 'set') return { ok: true, amounts: requested }
+  const sign = operation === 'add' ? 1 : -1
+  const amounts: BatchFinalAmounts = {}
+  if (requested.finalPrice !== undefined) {
+    if (!isPositiveAmount(requested.finalPrice)) return { ok: false, error: 'labor_batch_delta_invalid' }
+    const next = applyAmountDelta(current.final_price, sign * requested.finalPrice)
+    if (!next.ok) return { ok: false, error: 'labor_final_price_invalid' }
+    amounts.finalPrice = next.value
+  }
+  if (requested.finalPlateFee !== undefined) {
+    if (!isPositiveAmount(requested.finalPlateFee)) return { ok: false, error: 'labor_batch_delta_invalid' }
+    const next = applyAmountDelta(current.final_plate_fee, sign * requested.finalPlateFee)
+    if (!next.ok) return { ok: false, error: 'labor_final_plate_fee_invalid' }
+    amounts.finalPlateFee = next.value
+  }
+  return { ok: true, amounts }
+}
+
+export function parseLaborBatchFinalResultsBody(body: unknown):
+  | { ok: true; recordIds: string[]; amounts: BatchFinalAmounts; operation: LaborBatchFinalOperation }
+  | { ok: false; error: string } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, error: 'invalid_labor_fields' }
+  const input = body as Record<string, unknown>
+  const recordIds = Array.isArray(input.recordIds)
+    ? [...new Set(input.recordIds.filter((id): id is string => typeof id === 'string').map((id) => id.trim()).filter(Boolean))]
+    : []
+  if (!recordIds.length) return { ok: false, error: 'record_ids_required' }
+  if (recordIds.length > LABOR_BATCH_FINAL_RESULTS_MAX) return { ok: false, error: 'labor_batch_too_many' }
+  const operation = parseLaborBatchFinalOperation(input.operation)
+  if (!operation) return { ok: false, error: 'invalid_labor_fields' }
+  const hasFinalPrice = Object.prototype.hasOwnProperty.call(input, 'finalPrice') && !isEmptyAmount(input.finalPrice)
+  const hasFinalPlateFee = Object.prototype.hasOwnProperty.call(input, 'finalPlateFee') && !isEmptyAmount(input.finalPlateFee)
+  if (!hasFinalPrice && !hasFinalPlateFee) return { ok: false, error: 'labor_batch_final_results_empty' }
+  const fields: Record<string, string | number | null> = {}
+  if (hasFinalPrice) fields.最终价格 = input.finalPrice as string | number
+  if (hasFinalPlateFee) fields.最终版费 = input.finalPlateFee as string | number
+  const amounts = parseLaborConfirmationAmounts(fields)
+  if (!amounts.ok) return { ok: false, error: amounts.error }
+  const parsedAmounts = {
+    ...(hasFinalPrice ? { finalPrice: amounts.finalPrice ?? null } : {}),
+    ...(hasFinalPlateFee ? { finalPlateFee: amounts.finalPlateFee ?? null } : {}),
+  }
+  if (operation !== 'set') {
+    if (hasFinalPrice && !isPositiveAmount(parsedAmounts.finalPrice)) return { ok: false, error: 'labor_batch_delta_invalid' }
+    if (hasFinalPlateFee && !isPositiveAmount(parsedAmounts.finalPlateFee)) return { ok: false, error: 'labor_batch_delta_invalid' }
+  }
+  return {
+    ok: true,
+    recordIds,
+    amounts: parsedAmounts,
+    operation,
+  }
+}
+
+export function canBatchUpdateLaborFinalResults(roles: Iterable<string>) {
+  return laborActionAllowed(roles, 'save', '老板审核')
+}
+
+export async function applyLaborBatchFinalResult(
+  pool: Pool,
+  row: LaborQueryRow,
+  session: { userId: string },
+  amounts: BatchFinalAmounts,
+  operation: LaborBatchFinalOperation = 'set',
+) {
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    const locked = await client.query<{
+      labor_status: string | null
+      contract_status: string | null
+      feishu_record_id: string | null
+      production_quote_id: string
+      final_price: string | number | null
+      final_plate_fee: string | number | null
+    }>(
+      `SELECT pq.labor_status, pq.contract_status, pq.feishu_record_id, pq.id AS production_quote_id,
+              l.final_price, l.final_plate_fee
+         FROM labor_fee_confirmations l
+         JOIN production_quotes pq ON pq.id = l.production_quote_id
+        WHERE l.id = $1 AND l.deleted_at IS NULL AND pq.deleted_at IS NULL
+        FOR UPDATE OF pq, l`,
+      [row.id],
+    )
+    const current = locked.rows[0]
+    if (!current) throw new Error('labor_not_found')
+    if (current.labor_status !== '老板审核') throw new Error('labor_edit_forbidden')
+    const resolved = resolveLaborBatchFinalAmounts(current, amounts, operation)
+    if (!resolved.ok) throw new Error(resolved.error)
+    const nextAmounts = resolved.amounts
+    const confirmationBefore = { 最终价格: moneyText(current.final_price), 最终版费: moneyText(current.final_plate_fee) }
+    const confirmationAfter = {
+      最终价格: nextAmounts.finalPrice === undefined ? confirmationBefore.最终价格 : nextAmounts.finalPrice === null ? null : String(nextAmounts.finalPrice),
+      最终版费: nextAmounts.finalPlateFee === undefined ? confirmationBefore.最终版费 : nextAmounts.finalPlateFee === null ? null : String(nextAmounts.finalPlateFee),
+    }
+    const nextContractStatus = contractStatusAfterFinalAmountChange(
+      current.contract_status,
+      { finalPrice: confirmationBefore.最终价格, finalPlateFee: confirmationBefore.最终版费 },
+      { finalPrice: confirmationAfter.最终价格, finalPlateFee: confirmationAfter.最终版费 },
+    )
+    const contractWasChanged = nextContractStatus === '已变更' && current.contract_status?.trim() === '已下发'
+    await client.query(
+      `UPDATE labor_fee_confirmations
+          SET final_price = CASE WHEN $2 THEN $3 ELSE final_price END,
+              final_plate_fee = CASE WHEN $4 THEN $5 ELSE final_plate_fee END
+        WHERE id = $1`,
+      [
+        row.id,
+        nextAmounts.finalPrice !== undefined,
+        nextAmounts.finalPrice ?? null,
+        nextAmounts.finalPlateFee !== undefined,
+        nextAmounts.finalPlateFee ?? null,
+      ],
+    )
+    if (contractWasChanged) {
+      const fields = { 合同状态: '已变更' }
+      await client.query(
+        `UPDATE production_quotes
+            SET contract_status = '已变更',
+                payload = jsonb_set(COALESCE(payload, '{}'::jsonb), '{fields}',
+                  COALESCE(payload->'fields', '{}'::jsonb) || $2::jsonb, true),
+                sync_status = 'pending'
+          WHERE id = $1`,
+        [current.production_quote_id, JSON.stringify(fields)],
+      )
+      await client.query(
+        `UPDATE supplier_contracts SET status = '已变更', sync_status = 'pending'
+          WHERE production_quote_id = $1 AND deleted_at IS NULL`,
+        [current.production_quote_id],
+      )
+      await insertLaborFeishuUpdate(client, {
+        laborId: row.id,
+        productionQuoteId: current.production_quote_id,
+        recordId: current.feishu_record_id ?? '',
+        fields,
+        idempotencyKey: `feishu.new_quote.labor-final-change:${row.id}:${crypto.randomUUID()}`,
+      })
+    }
+    await client.query(
+      'INSERT INTO audit_logs (id, actor_id, action, entity_type, entity_id, before_value, after_value, source) VALUES ($1, $2, \'labor.fields.batch_save\', \'labor_fee_confirmation\', $3, $4, $5, \'web\')',
+      [crypto.randomUUID(), session.userId, row.id, { confirmation: confirmationBefore }, { confirmation: confirmationAfter }],
+    )
+    await insertLaborSaveRecord(client, {
+      laborId: row.id,
+      actorId: session.userId,
+      action: 'labor.fields.save',
+      beforeValue: { confirmation: confirmationBefore },
+      afterValue: { confirmation: confirmationAfter },
+    })
+    await client.query('COMMIT')
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined)
+    throw error
+  } finally {
+    client.release()
+  }
+}
+
+export async function registerLaborBatchFinalResultsRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
+  app.post<{ Body: { recordIds?: string[]; finalPrice?: number | string | null; finalPlateFee?: number | string | null; operation?: string } }>(
+    '/api/labor-fee-confirmations/batch/final-results',
+    async (request, reply) => {
+      const session = await getSessionUser(request, config, pool)
+      if (!session) return reply.code(401).send({ error: 'unauthenticated' })
+      if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+      const parsed = parseLaborBatchFinalResultsBody(request.body ?? {})
+      if (!parsed.ok) return reply.code(400).send({ error: parsed.error })
+      const roles = await getWorkspaceRoles(pool, session)
+      if (!hasLaborWorkspaceAccess(roles)) return reply.code(403).send({ error: 'labor_workspace_forbidden' })
+      if (!canBatchUpdateLaborFinalResults(roles) || !session.userId) {
+        return reply.code(403).send({ error: 'labor_batch_final_results_forbidden' })
+      }
+      const results: LaborBatchResultItem[] = []
+      for (const id of parsed.recordIds) {
+        let row: LaborQueryRow | null = null
+        try {
+          row = await loadVisibleLaborRow(pool, id, roles, session.unionId)
+          if (!row) {
+            results.push(laborBatchResult(null, id, { ok: false, error: 'labor_not_found' }))
+            continue
+          }
+          await applyLaborBatchFinalResult(pool, row, { userId: session.userId }, parsed.amounts, parsed.operation)
+          results.push(laborBatchResult(row, id, { ok: true }))
+        } catch (error) {
+          const code = error instanceof Error ? error.message : ''
+          if (code === 'labor_edit_forbidden') {
+            results.push(laborBatchResult(row, id, { ok: false, error: 'labor_status_mismatch' }))
+            continue
+          }
+          if (
+            code === 'labor_not_found'
+            || code === 'labor_final_price_invalid'
+            || code === 'labor_final_plate_fee_invalid'
+            || code === 'labor_batch_delta_invalid'
+          ) {
+            results.push(laborBatchResult(row, id, { ok: false, error: code }))
+            continue
+          }
+          request.log.error({ err: error, recordId: id }, 'Labor batch final results update failed')
+          results.push(laborBatchResult(row, id, { ok: false, error: 'labor_save_failed' }))
+        }
+      }
+      return { ok: results.every((item) => item.ok), results }
+    },
+  )
+}

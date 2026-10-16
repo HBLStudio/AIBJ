@@ -1,0 +1,72 @@
+import type { QuoteCalculation } from '../../shared/quote-calculation'
+
+export const MAX_QUOTE_EXPORT_RECORDS = 100
+
+export type QuoteRow = {
+  feishuRecordId: string | null
+  localId: string | null
+  item: string
+  style: string
+  customer: string
+  sku?: string
+  material: string
+  amount: string
+  status: string
+  orderStatus?: string | null
+  image: string | null
+  images?: Array<{ url: string; name?: string; id?: string }>
+  submittedAt: string
+  reviewSubmittedAt?: string | null
+  urgentAt?: string | null
+  approvedAt?: string | null
+  returnedAt?: string | null
+  submittedByName?: string | null
+  submittedByUnionId?: string | null
+  submittedByAvatarUrl?: string | null
+  approvedByName?: string | null
+  approvedByUnionId?: string | null
+  approvedByAvatarUrl?: string | null
+  returnedByName?: string | null
+  returnedByUnionId?: string | null
+  returnedByAvatarUrl?: string | null
+  totalWeight?: string | null
+  metalPrice?: { silverPrice: string | null; goldPrice: string | null } | null
+  purchaseCost?: string | null
+  designFees?: { plateFee: string | null; drawingFee: string | null } | null
+  description: string
+  salesperson?: string | null
+  salespersonUnionId?: string | null
+  salespersonAvatarUrl?: string | null
+  quoter?: string | null
+  quoterUnionId?: string | null
+  quoterAvatarUrl?: string | null
+  recognitionStatus?: string | null
+  recognitionStartedAt?: string | null
+  recognitionCompletedAt?: string | null
+  recognitionViewedAt?: string | null
+  recognitionResult?: string | null
+  legacySystemId?: string | null
+  legacyQuoteUrl?: string | null
+  recognitionDetails?: Array<{
+    key: string
+    label: string
+    value: string
+    itemIndex?: number
+    itemCount?: number
+    imageUrl?: string
+  }>
+  canEdit?: boolean
+  canEditImages?: boolean
+  canCopy?: boolean
+  canDelete?: boolean
+  calculation?: QuoteCalculation
+}
+
+export type QuoteSyncPreview = {
+  draftId: string
+  source: { recordId: string; customer: string; updatedAt: string | Date }
+  product: { customer: string; specification: string; qualityRequirement: string; castingWeight: string }
+  rows: Array<Record<string, unknown>>
+  pricing: { silverPrice: string; silverPriceSource: 'auto' | 'manual'; goldPrice: string; quoteQuantity: string; links: string[] }
+  recognitionResult?: string
+}

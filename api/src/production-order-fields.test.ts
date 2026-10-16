@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  firstProductionImage,
+  mapFeishuProductionFields,
+  preservePendingProductionClockFields,
+  productionListSku,
+  productionListStatus,
+  productionProcurementOrderedAtFields,
+  productionUpdateFields,
+  PRODUCTION_PROCUREMENT_ORDERED_AT_FIELD,
+} from './production-order-fields.js'
+
+test('maps Feishu production fields into local workflow columns', () => {
+  const mapped = mapFeishuProductionFields({
+    'SKU(业务提供)': 'ABC-1',
+    订单类型: [{ name: '样品' }],
+    业务确认CAD结果: '可生产',
+    生产单是否作废: '作废',
+    '业务填写（是否发货）': '未发货',
+    跟单员: [{ id: 'on_follower', id_type: 'union_id' }],
+    业务员: [{ id: 'on_sales', id_type: 'union_id' }],
+    报价ID: 'recQuote',
+  })
+  assert.equal(mapped.sku, 'ABC-1')
+  assert.equal(mapped.orderType, '样品')
+  assert.equal(mapped.cadResult, '可生产')
+  assert.equal(mapped.voidStatus, '作废')
+  assert.equal(mapped.handlerUnionId, 'on_follower')
+  assert.equal(mapped.salespersonUnionId, 'on_sales')
+  assert.equal(mapped.origin, 'quote_system')
+})
+
+test('list SKU only uses SKU fields, not 生产要求 text', () => {
+  assert.equal(productionListSku({}), '')
+  assert.equal(productionListSku({ sku: 'MOE57-14K' }), 'MOE57-14K')
+  assert.equal(productionListSku({ payloadSku: 'ABC-1' }), 'ABC-1')
+  assert.equal(productionListSku({ quoteSku: 'Q-1' }), 'Q-1')
+  assert.equal(productionListStatus({ voided: false, complete: false, cadResult: null, orderType: '样品', sampleResult: null }), '待提交CAD')
+  assert.equal(productionListStatus({ workflowStatus: '待确认CAD', voided: false, complete: false, cadResult: null, orderType: '样品', sampleResult: null }), '待确认CAD')
+  assert.equal(
+    firstProductionImage('po-1', [{ asset_id: 'accce8dc-3606-4592-a144-a6de95520ffc', file_token: 'tok', name: 'image.png' }])?.url,
+    '/api/production-workspace/po-1/images/accce8dc-3606-4592-a144-a6de95520ffc',
+  )
+})
+
+test('procurement ordered-at fields write milliseconds or null', () => {
+  assert.deepEqual(productionProcurementOrderedAtFields(null), { [PRODUCTION_PROCUREMENT_ORDERED_AT_FIELD]: null })
+  assert.deepEqual(productionProcurementOrderedAtFields(1_726_000_000_000), { [PRODUCTION_PROCUREMENT_ORDERED_AT_FIELD]: 1_726_000_000_000 })
+  assert.equal(productionProcurementOrderedAtFields(new Date('2026-09-21T02:48:00.000Z'))[PRODUCTION_PROCUREMENT_ORDERED_AT_FIELD], Date.parse('2026-09-21T02:48:00.000Z'))
+})
+
+test('pending inbound keeps local 采购下单完成的时间 when Feishu is still empty', () => {
+  const previous = { fields: { 采购下单完成的时间: 1_726_000_000_000, SKU: 'A' } }
+  const inbound = { fields: { SKU: 'B' }, sku: 'B' }
+  const kept = preservePendingProductionClockFields(previous, inbound, true)
+  assert.deepEqual(kept.fields, { SKU: 'B', 采购下单完成的时间: 1_726_000_000_000 })
+  assert.equal(preservePendingProductionClockFields(previous, inbound, false).fields, inbound.fields)
+  const inboundTime = preservePendingProductionClockFields(previous, { fields: { 采购下单完成的时间: 1_726_000_001_000 } }, true)
+  assert.equal((inboundTime.fields as { 采购下单完成的时间: number }).采购下单完成的时间, 1_726_000_001_000)
+})
+
+test('update whitelist only includes AIBJ-owned production fields', () => {
+  const fields = productionUpdateFields({
+    cadResult: '重画',
+    orderType: '大货',
+    handlerUnionId: 'on_follower',
+    bossUnionId: 'on_boss',
+  })
+  assert.equal(fields.业务确认CAD结果, '重画')
+  assert.deepEqual(fields.订单类型, ['大货'])
+  assert.deepEqual(fields.跟单员, [{ id: 'on_follower' }])
+  assert.deepEqual(fields.老板, [{ id: 'on_boss' }])
+  assert.equal('SKU(业务提供)' in fields, false)
+  const supplier = productionUpdateFields({
+    supplier: '军盛纯银',
+    quoterUnionId: 'on_quoter',
+    sampleReturnedAt: new Date('2026-10-09T08:00:00.000Z'),
+  })
+  assert.equal(supplier.供应商, '军盛纯银')
+  assert.deepEqual(supplier.报价员, [{ id: 'on_quoter' }])
+  assert.equal(supplier.样品寄回时间, Date.parse('2026-10-09T08:00:00.000Z'))
+  const follower = productionUpdateFields({ followerSku: 'FOL-1', followerRequirements: '跟单要求', sku: 'BIZ', productionRequirements: '业务要求' })
+  assert.equal(follower['SKU(跟单提供)'], 'FOL-1')
+  assert.equal(follower['生产要求（跟单填写）'], '跟单要求')
+  assert.equal(follower['SKU(业务提供)'], 'BIZ')
+  assert.equal(follower['生产要求(业务填写)'], '业务要求')
+})

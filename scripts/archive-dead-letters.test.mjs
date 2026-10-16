@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+test('dead-letter archive is dry-run by default and only archives archive_or_ignore after exact confirmation', async () => {
+  const source = await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), 'archive-dead-letters.ts'), 'utf8')
+  assert.match(source, /\[--recommendation archive_or_ignore\|remaining\] \[--apply --confirm <selected-count>\]/)
+  assert.match(source, /ALLOWED_RECOMMENDATIONS = \['archive_or_ignore', 'remaining'\]/)
+  assert.match(source, /ALLOWED_RECOMMENDATION = 'archive_or_ignore'/)
+  assert.match(source, /recommendation_not_supported/)
+  assert.match(source, /confirm_requires_apply/)
+  assert.match(source, /confirmation_must_match_selected_count/)
+  assert.match(source, /apply_repeated/)
+  assert.match(source, /mode: apply \? 'apply' : 'dry_run'/)
+  assert.match(source, /feishu\.quote\.sync/)
+  assert.match(source, /feishu\.production_order\.sync/)
+  assert.match(source, /RecordIdNotFound/)
+  assert.match(source, /q\.id IS NULL/)
+  assert.match(source, /po\.deleted_at IS NOT NULL/)
+  assert.match(source, /WHERE j\.status = 'dead_letter'/)
+  assert.match(source, /recommendation === 'remaining' \? remainingSql : archiveOrIgnoreSql/)
+  assert.match(source, /lockedOutboxIds.length > 0 && recommendation !== 'remaining'/)
+  assert.match(source, /recommendation !== 'remaining' && outbox.rowCount !== lockedOutboxIds.length/)
+  assert.match(source, /No matching remaining dead letters/)
+  assert.match(source, /FOR UPDATE OF j/)
+  assert.match(source, /SET status = 'archived'/)
+  assert.match(source, /outbox_messages[\s\S]*status = 'archived'/)
+  assert.match(source, /inbound_events AS e[\s\S]*status = 'ignored'/)
+  assert.match(source, /ignoredInbound/)
+  assert.match(source, /if \(!apply\) \{\s+console\.info/)
+  assert.match(source, /No matching archive_or_ignore dead letters/)
+  assert.match(source, /Lower deploy\/sync-health-baseline\.json/)
+  assert.doesNotMatch(source, /\bDELETE\b/)
+  assert.doesNotMatch(source, /method:\s*'DELETE'/)
+  assert.doesNotMatch(source, /open\.feishu\.cn/)
+  assert.doesNotMatch(source, /quote_feishu_record_missing/)
+  assert.doesNotMatch(source, /status = 'completed'/)
+})

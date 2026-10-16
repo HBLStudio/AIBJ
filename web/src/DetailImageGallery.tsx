@@ -1,0 +1,126 @@
+import type { KeyboardEvent } from 'react'
+import { ChevronLeft, ChevronRight, Eye, Gem } from 'lucide-react'
+import { imageCountLabel, wrapImageIndex, type DetailImage } from './detailImageSet'
+import { bindImageHover, useImagePreview } from './ImagePreview'
+
+export function DetailImageGallery({
+  images,
+  index,
+  active = true,
+  emptyLabel = '',
+  listLabel,
+  onSelect,
+}: {
+  images: DetailImage[]
+  index: number
+  active?: boolean
+  emptyLabel?: string
+  listLabel: string
+  onSelect: (index: number) => void
+}) {
+  const preview = useImagePreview()
+  const count = images.length
+  const currentIndex = wrapImageIndex(index, count)
+  const hasMany = count > 1
+
+  const step = (delta: number) => {
+    if (!hasMany) return
+    onSelect(wrapImageIndex(currentIndex + delta, count))
+  }
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!active || !hasMany) return
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault()
+      step(-1)
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault()
+      step(1)
+    }
+  }
+
+  return (
+    <div
+      role="region"
+      aria-label={`${listLabel}预览`}
+      tabIndex={active && count ? 0 : -1}
+      onKeyDown={handleKeyDown}
+      className="group relative h-full min-h-[280px] w-full overflow-hidden rounded-md border border-[#edf1f2] bg-[#eaf8f3] text-[#087f68] outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]"
+    >
+      {images.map((image, imageIndex) => {
+        const selected = imageIndex === currentIndex
+        return (
+          <div
+            key={`${image.id ?? image.url}:${imageIndex}`}
+            aria-hidden={!selected}
+            className={`absolute inset-0 ${selected ? '' : 'invisible pointer-events-none'}`}
+          >
+            <button
+              type="button"
+              tabIndex={active && selected ? 0 : -1}
+              aria-label={`放大查看${image.name ?? listLabel}`}
+              onClick={() => preview.open(images, imageIndex, { onIndexChange: onSelect })}
+              {...bindImageHover(preview, image)}
+              className="absolute inset-0 z-[1] cursor-zoom-in"
+            >
+              <img
+                src={image.url}
+                alt={active && selected ? (image.name ?? listLabel) : ''}
+                fetchPriority={active && selected ? 'high' : 'low'}
+                className="size-full object-contain"
+              />
+              {active && selected && (
+                <span className="absolute inset-0 grid place-items-center bg-[#1f3038]/0 text-white opacity-0 transition group-hover:bg-[#1f3038]/25 group-hover:opacity-100">
+                  <Eye size={28} />
+                </span>
+              )}
+            </button>
+          </div>
+        )
+      })}
+      {!count && (
+        <div className="grid size-full min-h-[280px] place-items-center gap-2 px-3 text-center">
+          <Gem size={36} />
+          {emptyLabel ? <span className="text-sm font-medium">{emptyLabel}</span> : null}
+        </div>
+      )}
+      {hasMany && active && (
+        <>
+          <button
+            type="button"
+            tabIndex={active ? 0 : -1}
+            aria-label={`上一张${listLabel}`}
+            onClick={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              step(-1)
+            }}
+            className="absolute left-2 top-1/2 z-[2] grid size-9 -translate-y-1/2 place-items-center rounded-md bg-[#1f3038]/70 text-white hover:bg-[#1f3038]"
+          >
+            <ChevronLeft size={20} />
+          </button>
+          <button
+            type="button"
+            tabIndex={active ? 0 : -1}
+            aria-label={`下一张${listLabel}`}
+            onClick={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              step(1)
+            }}
+            className="absolute right-2 top-1/2 z-[2] grid size-9 -translate-y-1/2 place-items-center rounded-md bg-[#1f3038]/70 text-white hover:bg-[#1f3038]"
+          >
+            <ChevronRight size={20} />
+          </button>
+          <span
+            aria-live="polite"
+            aria-label={`${listLabel} ${imageCountLabel(currentIndex, count)}`}
+            className="pointer-events-none absolute right-2 top-2 z-[2] rounded-md bg-[#1f3038]/70 px-2 py-0.5 text-xs font-medium tabular-nums text-white"
+          >
+            {imageCountLabel(currentIndex, count)}
+          </span>
+        </>
+      )}
+    </div>
+  )
+}

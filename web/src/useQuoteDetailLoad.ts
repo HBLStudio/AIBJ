@@ -1,0 +1,92 @@
+import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router'
+import { quoteIsUrgent } from '../../shared/quote-urgent'
+import { requestJson } from './apiClient'
+import { detailPublicRecordId, quoteDetailPath, shouldCanonicalizeDetailId } from './detailRecordId'
+import { readableApiError } from './errorMessages'
+import { useOperationNotify } from './OperationCenter'
+import { isQuoteRecognizing, QUOTE_RECOGNITION_BLOCKED_MESSAGE, quoteListReturnPath } from './quoteRecognitionUi'
+import type { QuoteRow } from './quoteTypes'
+import { DETAIL_UNAVAILABLE_MESSAGE, isDetailUnavailableError } from './workspaceReturnPath'
+
+export function useQuoteDetailLoad({ quoteId, markRecognitionViewed, resetDraft, onRecordIdChange, onLegacyQuoteChange, onUrgentChange }: {
+  quoteId: string | null
+  markRecognitionViewed: boolean
+  resetDraft: () => void
+  onRecordIdChange?: (id: string | null) => void
+  onLegacyQuoteChange?: (legacy: { id: string; url: string } | null) => void
+  onUrgentChange?: (urgent: boolean) => void
+}) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const notify = useOperationNotify()
+  const notifyRef = useRef(notify)
+  const resetDraftRef = useRef(resetDraft)
+  notifyRef.current = notify
+  resetDraftRef.current = resetDraft
+  const [quote, setQuote] = useState<QuoteRow | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [persistedMaterialStyle, setPersistedMaterialStyle] = useState({ material: '', style: '' })
+
+  useEffect(() => {
+    if (!quoteId) {
+      notifyRef.current('info', DETAIL_UNAVAILABLE_MESSAGE)
+      navigate(quoteListReturnPath(location.state), { replace: true })
+      return
+    }
+    let cancelled = false
+    const controller = new AbortController()
+    setLoading(true)
+    setQuote(null)
+    resetDraftRef.current()
+    onRecordIdChange?.(null)
+    onLegacyQuoteChange?.(null)
+    onUrgentChange?.(false)
+    requestJson<QuoteRow>(`/api/quotes/${encodeURIComponent(quoteId)}`, { signal: controller.signal })
+      .then((nextQuote) => {
+        if (cancelled) return
+        if (isQuoteRecognizing(nextQuote)) {
+          notifyRef.current('info', QUOTE_RECOGNITION_BLOCKED_MESSAGE)
+          navigate(quoteListReturnPath(location.state), { replace: true })
+          return
+        }
+        setQuote(nextQuote)
+        setPersistedMaterialStyle({ material: nextQuote.material ?? '', style: nextQuote.style ?? '' })
+        onRecordIdChange?.(detailPublicRecordId(nextQuote.feishuRecordId, nextQuote.localId))
+        onUrgentChange?.(quoteIsUrgent(nextQuote.status, nextQuote.urgentAt))
+        const legacyId = nextQuote.legacySystemId?.trim() ?? ''
+        const legacyUrl = nextQuote.legacyQuoteUrl?.trim() ?? ''
+        onLegacyQuoteChange?.(legacyId && legacyUrl ? { id: legacyId, url: legacyUrl } : null)
+        if (shouldCanonicalizeDetailId(quoteId, nextQuote.feishuRecordId)) {
+          navigate(quoteDetailPath(nextQuote.feishuRecordId!), { replace: true, state: location.state })
+          return
+        }
+        if (markRecognitionViewed && nextQuote.recognitionStatus === '识别成功') {
+          void requestJson(`/api/quotes/${encodeURIComponent(quoteId)}/recognition-view`, { method: 'POST' }).catch(() => undefined)
+        }
+        setError(null)
+        setLoading(false)
+      })
+      .catch((reason) => {
+        if (cancelled) return
+        if (isDetailUnavailableError(reason)) {
+          notifyRef.current('info', DETAIL_UNAVAILABLE_MESSAGE)
+          navigate(quoteListReturnPath(location.state), { replace: true })
+          return
+        }
+        setError(readableApiError(reason, '无法连接报价服务'))
+        setQuote(null)
+        setLoading(false)
+      })
+    return () => {
+      cancelled = true
+      controller.abort()
+      onRecordIdChange?.(null)
+      onLegacyQuoteChange?.(null)
+      onUrgentChange?.(false)
+    }
+  }, [quoteId, onRecordIdChange, onLegacyQuoteChange, onUrgentChange, markRecognitionViewed, location.state, navigate])
+
+  return { quote, setQuote, loading, error, persistedMaterialStyle, setPersistedMaterialStyle }
+}

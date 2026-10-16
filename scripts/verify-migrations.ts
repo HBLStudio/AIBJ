@@ -1,0 +1,60 @@
+import '../shared/load-env.js'
+import { randomUUID } from 'node:crypto'
+import { readdir, readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { Client } from 'pg'
+
+if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required.')
+
+const client = new Client({ connectionString: process.env.DATABASE_URL })
+const schema = `aibj_migration_probe_${randomUUID().replaceAll('-', '')}`
+const migrationDirectory = path.resolve('db/migrations')
+const migrationNames = (await readdir(migrationDirectory)).filter((name) => name.endsWith('.sql')).sort()
+
+try {
+  await client.connect()
+  await client.query(`CREATE SCHEMA "${schema}"`)
+  await client.query(`SET search_path TO "${schema}", public`)
+  for (const name of migrationNames) {
+    const sql = await readFile(path.join(migrationDirectory, name), 'utf8')
+    await client.query('BEGIN')
+    try {
+      await client.query(sql)
+      await client.query('COMMIT')
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined)
+      throw new Error(`migration ${name} failed in isolated schema`, { cause: error })
+    }
+  }
+
+  const requiredIndexes = ['audit_logs_entity_idx', 'quote_save_records_quote_created_idx', 'labor_save_records_labor_created_idx', 'contract_save_records_contract_created_idx', 'jobs_dead_letter_review_idx']
+  const indexResult = await client.query<{ indexname: string; indexdef: string }>(
+    `SELECT indexname, indexdef
+       FROM pg_indexes
+      WHERE schemaname = $1 AND indexname = ANY($2::text[])`,
+    [schema, requiredIndexes],
+  )
+  const indexes = new Map(indexResult.rows.map((row) => [row.indexname, row.indexdef]))
+  const missingIndexes = requiredIndexes.filter((name) => !indexes.has(name))
+  if (missingIndexes.length) throw new Error(`required pagination indexes missing: ${missingIndexes.join(', ')}`)
+  if (!indexes.get('audit_logs_entity_idx')?.includes('created_at DESC')) throw new Error('audit_logs_entity_idx must order by created_at DESC')
+  if (!indexes.get('quote_save_records_quote_created_idx')?.includes('created_at DESC')) throw new Error('quote_save_records_quote_created_idx must order by created_at DESC')
+  if (!indexes.get('labor_save_records_labor_created_idx')?.includes('created_at DESC')) throw new Error('labor_save_records_labor_created_idx must order by created_at DESC')
+  if (!indexes.get('contract_save_records_contract_created_idx')?.includes('created_at DESC')) throw new Error('contract_save_records_contract_created_idx must order by created_at DESC')
+  if (!indexes.get('jobs_dead_letter_review_idx')?.includes('dead_lettered_at DESC NULLS LAST, created_at DESC, id DESC')) throw new Error('jobs_dead_letter_review_idx must match dead-letter review ordering')
+  if (!indexes.get('jobs_dead_letter_review_idx')?.includes("status = 'dead_letter'")) throw new Error('jobs_dead_letter_review_idx must be partial for dead letters')
+
+  await client.query('BEGIN')
+  await client.query('CREATE TABLE migration_rollback_probe (id integer PRIMARY KEY)')
+  await client.query('INSERT INTO migration_rollback_probe VALUES (1)')
+  await client.query('ROLLBACK')
+  const rollbackCheck = await client.query<{ exists: boolean }>(
+    `SELECT to_regclass($1) IS NOT NULL AS exists`,
+    [`${schema}.migration_rollback_probe`],
+  )
+  if (rollbackCheck.rows[0]?.exists) throw new Error('rollback sentinel table remained after rollback')
+  console.info(JSON.stringify({ ok: true, migrationCount: migrationNames.length, schema }))
+} finally {
+  await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`).catch(() => undefined)
+  await client.end().catch(() => undefined)
+}

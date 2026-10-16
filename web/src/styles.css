@@ -1,0 +1,191 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-serif: "Iowan Old Style", "Songti SC", "STSong", serif;
+  --color-brand: #087f68;
+  --color-brand-hover: #066b58;
+  --color-brand-surface: #eef8f5;
+  --color-ink: #2a3c45;
+  --color-text: #40525b;
+  --color-muted: #607078;
+  --color-subtle: #607078;
+  --color-danger: #a94a36;
+  --color-danger-hover: #8e3828;
+  --color-danger-surface: #fff7f5;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f8fafb;
+  --color-border: #dce5e6;
+  --spacing-workspace: 12px;
+  --spacing-panel: 16px;
+  --radius-control: 6px;
+  --radius-panel: 12px;
+  --shadow-panel: 0 10px 30px rgb(23 53 43 / 0.12);
+}
+
+* { box-sizing: border-box; }
+
+html { background: #f5f7f8; }
+
+body { margin: 0; min-width: 320px; }
+
+@layer base {
+  button, select { font: inherit; }
+}
+
+button { cursor: pointer; }
+
+@media (prefers-reduced-motion: no-preference) {
+  button,
+  [role="menuitem"],
+  tr {
+    transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+  }
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+
+img { display: block; }
+
+.workspace-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: 12px;
+}
+
+.workspace-table-h-scroll,
+.workspace-table-top-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  height: 12px;
+  background: #e8eef1;
+  overscroll-behavior-x: contain;
+}
+
+.workspace-table-h-scroll::-webkit-scrollbar,
+.workspace-table-top-scroll::-webkit-scrollbar {
+  height: 12px;
+}
+
+.workspace-table-h-scroll::-webkit-scrollbar-track,
+.workspace-table-top-scroll::-webkit-scrollbar-track {
+  background: #e8eef1;
+}
+
+.workspace-table-h-scroll::-webkit-scrollbar-thumb,
+.workspace-table-top-scroll::-webkit-scrollbar-thumb {
+  background: #9aa8ad;
+  border-radius: 6px;
+}
+
+.workspace-table-body-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.workspace-table-body-scroll::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+.workspace-table-body-scroll-y {
+  overflow-x: auto;
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1 1 0%;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+
+.workspace-table-body-scroll-y::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+.workspace-table-body-scroll-y::-webkit-scrollbar-track {
+  background: #e8eef1;
+}
+
+.workspace-table-body-scroll-y::-webkit-scrollbar-thumb {
+  background: #9aa8ad;
+  border-radius: 6px;
+}
+
+.ui-overlay {
+  background: rgb(31 48 56 / 0.45);
+  animation: ui-fade-in 160ms ease-out;
+}
+
+.ui-dialog {
+  animation: ui-dialog-in 180ms ease-out;
+}
+
+.ui-drawer {
+  animation: ui-drawer-in 200ms ease-out;
+}
+
+.ui-page {
+  animation: ui-page-in 180ms ease-out;
+}
+
+.ui-menu {
+  animation: ui-menu-in 140ms ease-out;
+}
+
+@keyframes ui-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ui-dialog-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes ui-drawer-in {
+  from { opacity: 0; transform: translateX(16px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes ui-page-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes ui-menu-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes formula-chip-in {
+  from { opacity: 0; transform: translateY(3px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+.formula-chip-in {
+  animation: formula-chip-in 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-overlay,
+  .ui-dialog,
+  .ui-drawer,
+  .ui-page,
+  .ui-menu,
+  .formula-chip-in {
+    animation: none;
+  }
+}

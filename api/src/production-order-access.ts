@@ -1,0 +1,55 @@
+import type { Pool } from 'pg'
+import { getPolicyRoles } from './permission-policies.js'
+
+export type ProductionWorkspaceRole = 'super_admin' | 'sales' | 'order_follower'
+
+const productionRoleCodes: ProductionWorkspaceRole[] = ['super_admin', 'sales', 'order_follower']
+
+export async function getProductionWorkspaceRoles(
+  pool: Pool,
+  session: { userId: string | null; unionId?: string; actingAsRole?: string | null } | null,
+): Promise<Set<ProductionWorkspaceRole>> {
+  const roles = await getPolicyRoles(pool, session, ['production'], 'workspace.access', productionRoleCodes)
+  return new Set([...roles].filter((role): role is ProductionWorkspaceRole => productionRoleCodes.includes(role as ProductionWorkspaceRole)))
+}
+
+export function hasProductionWorkspaceAccess(roles: Iterable<string>) {
+  const assigned = roles instanceof Set ? roles : new Set(roles)
+  return assigned.has('super_admin') || assigned.has('sales') || assigned.has('order_follower')
+}
+
+export function canFollowProductionOrder(roles: Iterable<string>) {
+  const assigned = roles instanceof Set ? roles : new Set(roles)
+  return assigned.has('super_admin') || assigned.has('order_follower')
+}
+
+export function canCreateProductionOrder(roles: Iterable<string>) {
+  const assigned = roles instanceof Set ? roles : new Set(roles)
+  return assigned.has('super_admin') || assigned.has('sales')
+}
+
+export function canActOnProductionOrder(roles: Iterable<string>) {
+  return hasProductionWorkspaceAccess(roles)
+}
+
+export function productionSeesAll(roles: Iterable<string>) {
+  return (roles instanceof Set ? roles : new Set(roles)).has('super_admin')
+}
+
+export function applyProductionVisibility(
+  conditions: string[],
+  values: Array<string | number | string[]>,
+  roles: Iterable<string>,
+  unionId: string,
+) {
+  if (productionSeesAll(roles)) return
+  const assigned = roles instanceof Set ? roles : new Set(roles)
+  values.push(unionId)
+  const me = `$${values.length}`
+  const parts: string[] = []
+  if (assigned.has('sales')) parts.push(`po.salesperson_union_id = ${me}`)
+  if (assigned.has('order_follower')) {
+    parts.push(`(COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) = ${me})`)
+  }
+  conditions.push(parts.length ? `(${parts.join(' OR ')})` : 'FALSE')
+}

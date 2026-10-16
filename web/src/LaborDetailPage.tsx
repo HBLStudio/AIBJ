@@ -1,0 +1,397 @@
+import { LoadingStatus } from './LoadingStatus'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router'
+import { ArrowLeftRight } from 'lucide-react'
+import { UiButton } from './UiButton'
+import { hasLaborQuoterPowers, laborActionAllowed, laborCanLinkRelatedQuote, laborCanMarkQuoterNotes, laborIsUrgent } from '../../shared/labor-actions'
+import type { QuoteCalculation } from '../../shared/quote-calculation'
+import { requestJson } from './apiClient'
+import { readableApiError } from './errorMessages'
+import { LaborDetailProductInfo } from './LaborDetailProductInfo'
+import { LaborFeeConfirmationSection } from './LaborFeeConfirmationSection'
+import { getLaborDetailId } from './laborDetailRoute'
+import { LaborWorkflowActions } from './LaborWorkflowActions'
+import { useOperationCenter, useOperationNotify } from './OperationCenter'
+import { numericCastingWeight } from './quote-detail-format'
+import { LABOR_CLIENT_SAVE_FIELDS, laborActionLabels, laborDraftChanges, laborDraftFromDetail } from './laborDetailDraft'
+import type { DetailRow } from './quote-detail-model'
+import { firstLaborImageTab, laborImagesFor } from './laborImageTabs'
+import type { LaborDetail, LaborImageTab } from './laborTypes'
+import { laborRecordKey } from './laborTypes'
+import { QuoteCommentPanel } from './QuoteCommentPanel'
+import { ConfirmDialog } from './ConfirmDialog'
+import { QuoteDetailRows } from './QuoteDetailRows'
+import { QuoteOperationRecords } from './QuoteOperationRecords'
+import { laborLinkQuoteModalProps, laborSyncCandidatesModalProps, QuoteSyncCandidatesModal } from './QuoteSyncCandidatesModal'
+import { DETAIL_UNAVAILABLE_MESSAGE, isDetailUnavailableError, workspaceListReturnPath } from './workspaceReturnPath'
+import { advanceToNextWorkflowRecord } from './workflowNext'
+import { detailPublicRecordId, laborDetailPath, shouldCanonicalizeDetailId, useResolveFeishuRecordId } from './detailRecordId'
+import { looksLikeLocalUuid } from '../../shared/job-labels'
+import { useDetailSaveShortcut } from './detailSaveShortcut'
+import { useUnsavedChangesWarning } from './useUnsavedChangesWarning'
+import { useFocusFirstError } from './focusFirstError'
+import { useAutoSaveDetailEdits } from './operationSettings'
+import { laborAutoSaveFieldsDirty, useDetailAutoSave } from './quoteAutoSave'
+
+export function LaborDetailPage({ onRecordIdChange, onSkuChange, onRelatedQuoteChange, onRelatedQuoteLinkChange, onUrgentChange, canEdit = false, roleCodes = [], currentUnionId = null }: { onRecordIdChange?: (recordId: string | null) => void; onSkuChange?: (sku: string | null) => void; onRelatedQuoteChange?: (quoteId: string | null) => void; onRelatedQuoteLinkChange?: (canLink: boolean, open?: () => void) => void; onUrgentChange?: (urgent: boolean) => void; canEdit?: boolean; roleCodes?: string[]; currentUnionId?: string | null }) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const startOperation = useOperationCenter()
+  const notify = useOperationNotify()
+  const notifyRef = useRef(notify)
+  notifyRef.current = notify
+  const autoSaveDetailEdits = useAutoSaveDetailEdits()
+  const laborId = getLaborDetailId(location.pathname)
+  const [detail, setDetail] = useState<LaborDetail | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [imageTab, setImageTab] = useState<LaborImageTab>('product')
+  const [selectedImageIndex, setSelectedImageIndex] = useState(0)
+  const [draft, setDraft] = useState<Record<string, string>>({})
+  const originalDraft = useRef<Record<string, string>>({})
+  const [detailSave, setDetailSave] = useState<{ canSave: boolean; saving: boolean; save: () => Promise<boolean>; changeSeq?: number } | null>(null)
+  const [laborSaving, setLaborSaving] = useState(false)
+  const [operationRecordsRefreshKey, setOperationRecordsRefreshKey] = useState(0)
+  const [calculation, setCalculation] = useState<QuoteCalculation | null>(null)
+  const [syncCandidatesOpen, setSyncCandidatesOpen] = useState(false)
+  const [linkQuoteOpen, setLinkQuoteOpen] = useState(false)
+  const [syncRows, setSyncRows] = useState<DetailRow[] | undefined>(undefined)
+
+  useEffect(() => {
+    if (!laborId) {
+      notifyRef.current('info', DETAIL_UNAVAILABLE_MESSAGE)
+      navigate(workspaceListReturnPath(location.state, '/labor-fee'), { replace: true })
+      return
+    }
+    let cancelled = false
+    let leavePage = false
+    const controller = new AbortController()
+    setLoading(true)
+    setDetail(null)
+    onRecordIdChange?.(null)
+    onSkuChange?.(null)
+    onRelatedQuoteChange?.(null)
+    onUrgentChange?.(false)
+    requestJson<LaborDetail>(`/api/labor-fee-confirmations/${encodeURIComponent(laborId)}`, { signal: controller.signal })
+      .then((next) => {
+        if (cancelled) return
+        setDetail({
+          ...next,
+          productImages: next.productImages ?? [],
+          packagingImages: next.packagingImages ?? [],
+          logoImages: next.logoImages ?? [],
+          cadImages: next.cadImages ?? [],
+        })
+        setImageTab(firstLaborImageTab(next))
+        const nextDraft = laborDraftFromDetail(next)
+        setDraft(nextDraft)
+        originalDraft.current = nextDraft
+        setSyncRows(undefined)
+        setSyncCandidatesOpen(false)
+        setLinkQuoteOpen(false)
+        setSelectedImageIndex(0)
+        onRecordIdChange?.(detailPublicRecordId(next.feishuRecordId, next.id))
+        onUrgentChange?.(laborIsUrgent(next.laborStatus, next.urgentAt))
+        if (next.feishuRecordId && shouldCanonicalizeDetailId(laborId, next.feishuRecordId)) {
+          navigate(laborDetailPath(next.feishuRecordId), { replace: true, state: location.state })
+          return
+        }
+        onSkuChange?.(next.sku || null)
+        onRelatedQuoteChange?.(next.relatedQuoteId || null)
+        setError(null)
+      })
+      .catch((reason) => {
+        if (cancelled) return
+        if (isDetailUnavailableError(reason)) {
+          leavePage = true
+          notifyRef.current('info', DETAIL_UNAVAILABLE_MESSAGE)
+          navigate(workspaceListReturnPath(location.state, '/labor-fee'), { replace: true })
+          return
+        }
+        setError(readableApiError(reason, '无法连接工费确认服务'))
+        setDetail(null)
+      })
+      .finally(() => {
+        if (!cancelled && !leavePage) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+      controller.abort()
+      onRecordIdChange?.(null)
+      onSkuChange?.(null)
+      onRelatedQuoteChange?.(null)
+      onUrgentChange?.(false)
+    }
+  }, [laborId, location.state, navigate, onRecordIdChange, onRelatedQuoteChange, onSkuChange, onUrgentChange])
+
+  useResolveFeishuRecordId({
+    enabled: Boolean(laborId && looksLikeLocalUuid(laborId) && detail && !detail.feishuRecordId),
+    routeId: laborId,
+    fetcher: async (id) => detailPublicRecordId((await requestJson<LaborDetail>(`/api/labor-fee-confirmations/${encodeURIComponent(id)}`)).feishuRecordId),
+    onResolved: (id) => navigate(laborDetailPath(id), { replace: true, state: location.state }),
+  })
+
+  const applyDraftToDetail = (currentDraft: Record<string, string>) => {
+    setDetail((current) => current ? { ...current, sku: currentDraft.SKU || current.sku, quantity: currentDraft.下单数量 || current.quantity, productionRequirements: currentDraft.生产要求 ?? current.productionRequirements, specification: currentDraft.规格 || current.specification, qualityRequirement: currentDraft.品质要求 || current.qualityRequirement, customerName: currentDraft.客户名称 || current.customerName, quoteQuantity: currentDraft.下单数量 || current.quoteQuantity, castingWeight: currentDraft.倒模重量 || current.castingWeight, gramWeight: currentDraft.克重 ?? current.gramWeight, semiFinishedWeight: currentDraft.半成品重量 || current.semiFinishedWeight, silverPrice: currentDraft.银价 || current.silverPrice, goldPrice: currentDraft.金价 || current.goldPrice, quoteLink: currentDraft.链接 || current.quoteLink, quoteInfo: currentDraft.报价信息 || current.quoteInfo, finalPrice: currentDraft.最终价格, finalPlateFee: currentDraft.最终版费, expectedWarehouseTime: currentDraft.预计到仓库时间 || current.expectedWarehouseTime, followerNote: currentDraft.跟单备注 || current.followerNote, businessNote: currentDraft.业务备注 || current.businessNote, supplierName: (current.laborType === '涨价工费' ? (currentDraft.修改供应商 || currentDraft.供应商) : currentDraft.供应商) || current.supplierName, modifiedSupplier: currentDraft.修改供应商 ?? current.modifiedSupplier, orderType: currentDraft.订单类型 || current.orderType, laborFee: currentDraft.工费 || current.laborFee, supplierPlateFee: currentDraft.给供应商的版费 || current.supplierPlateFee, material: currentDraft.材质 || current.material, style: currentDraft.款式 || current.style } : current)
+  }
+  const persistDraft = async (currentDetail: LaborDetail, currentDraft: Record<string, string>, currentDetailSave: typeof detailSave, canSaveFields: boolean) => {
+    const recordId = laborRecordKey(currentDetail)
+    setLaborSaving(true)
+    try {
+      const fields = laborDraftChanges(currentDraft, originalDraft.current)
+      if (Object.keys(fields).length && canSaveFields) {
+        await requestJson(`/api/labor-fee-confirmations/${encodeURIComponent(recordId)}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fields }) })
+      }
+      if (currentDetailSave?.canSave && !(await currentDetailSave.save())) throw new Error('工费明细保存失败，请检查页面提示后重试')
+      originalDraft.current = { ...currentDraft }
+      applyDraftToDetail(currentDraft)
+      setOperationRecordsRefreshKey((current) => current + 1)
+      return recordId
+    } finally {
+      setLaborSaving(false)
+    }
+  }
+  const save = () => {
+    const currentDetail = detail
+    const currentDraft = draft
+    const currentDetailSave = detailSave
+    if (!currentDetail) return
+    const recordId = laborRecordKey(currentDetail)
+    startOperation({
+      label: '保存工费',
+      recordId,
+      recordTitle: currentDetail.sku,
+      entityPath: 'labor-fee',
+      execute: async ({ setStage }) => {
+        setStage('process')
+        await persistDraft(currentDetail, currentDraft, currentDetailSave, true)
+        setStage('finish')
+        return recordId
+      },
+    })
+  }
+  const runAction = (name: string, reason?: string, options?: { urgent?: boolean }) => {
+    const currentDetail = detail
+    const currentDraft = draft
+    const currentDetailSave = detailSave
+    const canSaveFields = Boolean(currentDetail && laborActionAllowed(roleCodes, 'save', currentDetail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: currentDetail.quoter?.unionId }))
+    if (!currentDetail) return
+    const recordId = laborRecordKey(currentDetail)
+    const urgentSubmit = name === 'submit_review' && options?.urgent === true
+    startOperation({
+      label: urgentSubmit ? '加急提交' : (laborActionLabels[name] ?? name),
+      recordId,
+      recordTitle: currentDetail.sku,
+      entityPath: 'labor-fee',
+      execute: async ({ setStage }) => {
+        setStage('process')
+        if (name !== 'withdraw_review' && name !== 'withdraw_approval' && name !== 'urgent') {
+          await persistDraft(currentDetail, currentDraft, currentDetailSave, canSaveFields)
+        }
+        const result = await requestJson<{ ok?: boolean; status?: string; laborType?: string | null; contractStatus?: string | null; laborId?: string; urgentAt?: string | null }>(`/api/labor-fee-confirmations/${encodeURIComponent(recordId)}/actions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: name, reason: reason ?? '', ...(urgentSubmit ? { urgent: true } : {}) }) })
+        setStage('finish')
+        if (name === 'increase_labor' && result.laborId) {
+          navigate(`/labor-fee/${encodeURIComponent(result.laborId)}`)
+          return result.laborId
+        }
+        const advanced = await advanceToNextWorkflowRecord({
+          recordType: 'laborFee',
+          currentRecordId: recordId,
+          afterAction: name,
+          locationState: location.state,
+          navigate,
+          notify,
+        })
+        if (advanced === 'opened') return recordId
+        const nextStatus = result.status ?? currentDetail.laborStatus
+        const nextUrgentAt = 'urgentAt' in result ? result.urgentAt ?? null : currentDetail.urgentAt
+        setDetail((current) => current ? {
+          ...current,
+          laborStatus: nextStatus,
+          laborType: result.laborType ?? current.laborType,
+          contractStatus: result.contractStatus ?? current.contractStatus,
+          urgentAt: nextUrgentAt,
+        } : current)
+        onUrgentChange?.(laborIsUrgent(nextStatus, nextUrgentAt))
+        setOperationRecordsRefreshKey((current) => current + 1)
+        return recordId
+      },
+    })
+  }
+
+  const fieldsEditable = Boolean(detail && laborActionAllowed(roleCodes, 'save', detail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: detail.quoter?.unionId }))
+  const laborSavingAny = laborSaving || Boolean(detailSave?.saving)
+  const laborFieldDirty = fieldsEditable && laborAutoSaveFieldsDirty(draft, originalDraft.current, LABOR_CLIENT_SAVE_FIELDS)
+  const laborCanSave = fieldsEditable && (laborFieldDirty || Boolean(detailSave?.canSave))
+  useDetailSaveShortcut({
+    canInvoke: fieldsEditable && !laborSavingAny,
+    onSave: save,
+  })
+  const leaveWarning = useUnsavedChangesWarning(laborCanSave && !laborSavingAny)
+  useFocusFirstError(error)
+  useDetailAutoSave({
+    enabled: autoSaveDetailEdits,
+    canSave: laborCanSave,
+    saving: laborSavingAny,
+    hasSyncDraft: syncRows !== undefined,
+    saveKey: [
+      JSON.stringify(draft),
+      detailSave?.canSave ? String(detailSave.changeSeq ?? 0) : '0',
+    ].join('\0'),
+    save: async () => {
+      if (!detail) return false
+      await persistDraft(detail, draft, detailSave, true)
+    },
+    onError: (reason) => {
+      notifyRef.current('failure', readableApiError(reason, '自动保存失败'))
+    },
+  })
+  const canSyncQuote = Boolean(
+    detail
+    && fieldsEditable
+    && hasLaborQuoterPowers(roleCodes)
+    && (detail.laborStatus === '报价处理' || detail.laborStatus === '退回报价')
+    && (draft.材质 ?? detail.material ?? '').trim()
+    && (draft.款式 ?? detail.style ?? '').trim(),
+  )
+  const canLinkRelatedQuote = Boolean(detail && laborCanLinkRelatedQuote(roleCodes, detail.laborStatus))
+  const openLinkQuote = useCallback(() => setLinkQuoteOpen(true), [])
+  useEffect(() => {
+    onRelatedQuoteLinkChange?.(canLinkRelatedQuote, openLinkQuote)
+    return () => onRelatedQuoteLinkChange?.(false)
+  }, [canLinkRelatedQuote, onRelatedQuoteLinkChange, openLinkQuote])
+  const canEditGramWeight = Boolean(
+    detail?.designDevUpload
+    && fieldsEditable
+    && (roleCodes.includes('design_dev') || roleCodes.includes('super_admin')),
+  )
+  const applySyncPreview = async (sourceRecordId: string) => {
+    if (!detail || !canSyncQuote) return
+    const preview = await requestJson<{ castingWeight?: string | null; rows?: DetailRow[] }>(
+      `/api/labor-fee-confirmations/${encodeURIComponent(laborRecordKey(detail))}/sync-preview`,
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sourceRecordId }) },
+    )
+    const nextWeight = numericCastingWeight(preview.castingWeight)
+    if (nextWeight) setDraft((current) => current.倒模重量 === nextWeight ? current : { ...current, 倒模重量: nextWeight })
+    setSyncRows(preview.rows ?? [])
+    notify('success', '已载入同步明细，请点击保存')
+  }
+  const applyLinkQuote = async (quoteRecordId: string) => {
+    if (!detail || !canLinkRelatedQuote) return
+    const recordId = laborRecordKey(detail)
+    if (laborCanSave) await persistDraft(detail, draft, detailSave, true)
+    await requestJson(`/api/labor-fee-confirmations/${encodeURIComponent(recordId)}/related-quote`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ quoteRecordId }),
+    })
+    const next = await requestJson<LaborDetail>(`/api/labor-fee-confirmations/${encodeURIComponent(recordId)}`)
+    setDetail({
+      ...next,
+      productImages: next.productImages ?? [],
+      packagingImages: next.packagingImages ?? [],
+      logoImages: next.logoImages ?? [],
+      cadImages: next.cadImages ?? [],
+    })
+    const nextDraft = laborDraftFromDetail(next)
+    setDraft(nextDraft)
+    originalDraft.current = nextDraft
+    setSyncRows(undefined)
+    onRelatedQuoteChange?.(next.relatedQuoteId || null)
+    setOperationRecordsRefreshKey((current) => current + 1)
+    notify('success', detail.relatedQuoteId ? '已更换关联报价' : '已关联报价')
+  }
+  const calculationFieldOverrides = useMemo(() => ({
+    ...(draft.银价?.trim() ? { 银价: draft.银价 } : {}),
+    ...(draft.倒模重量?.trim() ? { 倒模重量: draft.倒模重量 } : {}),
+    ...(draft.金价?.trim() ? { 足金金价: draft.金价 } : {}),
+    ...(draft.规格?.trim() ? { 规格: draft.规格 } : {}),
+  }), [draft.银价, draft.倒模重量, draft.金价, draft.规格])
+  const handleCalculationChange = useCallback((calc: QuoteCalculation) => {
+    setCalculation(calc)
+    const weight = String(calc.inputs.fields.半成品重量 ?? '')
+    setDraft((current) => current.半成品重量 === weight ? current : { ...current, 半成品重量: weight })
+  }, [])
+  const showLaborFeeTotal = hasLaborQuoterPowers(roleCodes) || roleCodes.includes('boss')
+  const images = useMemo(() => detail ? laborImagesFor(detail, imageTab) : [], [detail, imageTab])
+  const imageIndex = Math.min(selectedImageIndex, Math.max(images.length - 1, 0))
+  const handleSelectTab = useCallback((tab: LaborImageTab) => {
+    if (!detail || !laborImagesFor(detail, tab).length) return
+    setImageTab(tab)
+    setSelectedImageIndex(0)
+  }, [detail])
+
+  return (
+    <section className="flex h-full min-h-0 flex-1 flex-col items-stretch gap-4 overflow-hidden xl:flex-row">
+      <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto">
+        {loading && <div className="rounded-lg border border-[#dce5e6] bg-white px-4 py-10 text-center text-sm text-[#607078]"><LoadingStatus>正在加载工费详情...</LoadingStatus></div>}
+        {!loading && error && <div role="alert" tabIndex={-1} className="rounded-lg border border-[#f4c8be] bg-[#fff7f5] px-4 py-3 text-sm text-[#a94a36]">{error}</div>}
+        {!loading && detail && (
+          <LaborDetailProductInfo
+            detail={detail}
+            imageTab={imageTab}
+            imageIndex={imageIndex}
+            onSelectTab={handleSelectTab}
+            onSelectImage={setSelectedImageIndex}
+            actions={<LaborWorkflowActions
+              roleCodes={roleCodes}
+              laborStatus={detail.laborStatus}
+              assignedQuoterUnionId={detail.quoter?.unionId}
+              currentUnionId={currentUnionId}
+              saving={laborSavingAny}
+              withdrawDisabledReason={detail.laborStatus === '老板审核' && detail.bossSavedAfterSubmit ? '老板已保存过该工费，不能撤回审核' : null}
+              leading={canSyncQuote ? <UiButton aria-label="从其他报价同步" title="从其他报价同步" disabled={laborSavingAny} icon={ArrowLeftRight} onClick={() => setSyncCandidatesOpen(true)}>同步报价</UiButton> : null}
+              onSave={() => save()}
+              onAction={runAction}
+            />}
+            canEdit={fieldsEditable}
+            canEditGramWeight={canEditGramWeight}
+            canManageSilverPrice={hasLaborQuoterPowers(roleCodes)}
+            draft={draft}
+            onDraftChange={(key, value) => setDraft((current) => ({ ...current, [key]: value }))}
+          />
+        )}
+        {!loading && detail && <QuoteDetailRows
+          key={`${laborRecordKey(detail)}:${detail.relatedQuoteId ?? ''}`}
+          quoteId={laborRecordKey(detail)}
+          endpointBase="/api/labor-fee-confirmations"
+          material={draft.材质 ?? detail.material ?? ''}
+          style={draft.款式 ?? detail.style ?? ''}
+          recognitionResult={detail.recognitionResult ?? null}
+          recognitionDetails={detail.recognitionDetails ?? []}
+          onSaveStateChange={setDetailSave}
+          syncRows={syncRows}
+          syncMarksDirty
+          canConfigureReferenceTables={false}
+          canEdit={fieldsEditable}
+          isSalesView={false}
+          showQuoterFormula
+          showDetailSection={false}
+          calculationFieldOverrides={calculationFieldOverrides}
+          onCalculationChange={handleCalculationChange}
+        />}
+        {!loading && detail && <LaborFeeConfirmationSection detail={detail} canEdit={fieldsEditable} draft={draft} onDraftChange={(key, value) => setDraft((current) => ({ ...current, [key]: value }))} calculation={calculation} showLaborFeeTotal={showLaborFeeTotal} />}
+        {!loading && detail && <QuoteOperationRecords recordId={laborRecordKey(detail)} endpointBase="/api/labor-fee-confirmations" refreshKey={operationRecordsRefreshKey} />}
+      </div>
+      {!loading && detail && <QuoteCommentPanel key={`${laborRecordKey(detail)}:${detail.relatedQuoteId ?? ''}`} recordId={laborRecordKey(detail)} canEdit={canEdit} canMarkQuoterComment={laborCanMarkQuoterNotes(roleCodes)} endpointPrefix="/api/labor-fee-confirmations" />}
+      {syncCandidatesOpen && detail && canSyncQuote && <QuoteSyncCandidatesModal
+        quoteId={laborRecordKey(detail)}
+        candidatesPath={`/api/labor-fee-confirmations/${encodeURIComponent(laborRecordKey(detail))}/sync-candidates`}
+        {...laborSyncCandidatesModalProps}
+        onSelect={applySyncPreview}
+        onClose={() => setSyncCandidatesOpen(false)}
+      />}
+      {linkQuoteOpen && detail && canLinkRelatedQuote && <QuoteSyncCandidatesModal
+        quoteId={laborRecordKey(detail)}
+        candidatesPath={`/api/labor-fee-confirmations/${encodeURIComponent(laborRecordKey(detail))}/related-quote-candidates`}
+        excludedRecordIds={detail.relatedQuoteId ? [detail.relatedQuoteId] : []}
+        {...laborLinkQuoteModalProps}
+        onSelect={applyLinkQuote}
+        onClose={() => setLinkQuoteOpen(false)}
+      />}
+      {leaveWarning && <ConfirmDialog title="有未保存的修改" message={leaveWarning.message} confirmLabel="离开页面" variant="danger" onCancel={leaveWarning.reset} onConfirm={leaveWarning.proceed} />}
+    </section>
+  )
+}
+
+export default LaborDetailPage

@@ -1,0 +1,59 @@
+export const PERSONNEL_ROLES = [
+  { code: 'super_admin', name: '超级管理员' },
+  { code: 'quoter', name: '报价员' },
+  { code: 'design_dev', name: '设计开发' },
+  { code: 'sales', name: '业务员' },
+  { code: 'boss', name: '老板' },
+  { code: 'purchaser', name: '采购员' },
+  { code: 'order_follower', name: '跟单员' },
+  { code: 'labor_fee_reader', name: '确认工费只读' },
+] as const
+
+export type PersonnelRoleCode = (typeof PERSONNEL_ROLES)[number]['code']
+export type PersonnelRoleName = (typeof PERSONNEL_ROLES)[number]['name']
+
+export const PERSONNEL_ROLE_CODES: Record<string, PersonnelRoleCode> = Object.fromEntries(
+  PERSONNEL_ROLES.map((role) => [role.name, role.code]),
+)
+
+export function personnelRoleByCode(code: string) {
+  return PERSONNEL_ROLES.find((role) => role.code === code) ?? null
+}
+
+export function personnelRoleByName(name: string) {
+  const code = PERSONNEL_ROLE_CODES[name]
+  return code ? personnelRoleByCode(code) : null
+}
+
+export function isPersonnelRoleCode(code: string): code is PersonnelRoleCode {
+  return PERSONNEL_ROLES.some((role) => role.code === code)
+}
+
+export function normalizePersonnelRoleCodes(codes: readonly string[]): PersonnelRoleCode[] {
+  const seen = new Set<PersonnelRoleCode>()
+  for (const code of codes) {
+    if (isPersonnelRoleCode(code) && !seen.has(code)) seen.add(code)
+  }
+  return PERSONNEL_ROLES.filter((role) => seen.has(role.code)).map((role) => role.code)
+}
+
+export function parsePersonnelRoleCodes(codes: unknown): PersonnelRoleCode[] | null {
+  if (!Array.isArray(codes)) return null
+  const unique: string[] = []
+  const seen = new Set<string>()
+  for (const item of codes) {
+    if (typeof item !== 'string') return null
+    const code = item.trim()
+    if (!code) continue
+    if (!isPersonnelRoleCode(code)) return null
+    if (!seen.has(code)) {
+      seen.add(code)
+      unique.push(code)
+    }
+  }
+  return normalizePersonnelRoleCodes(unique)
+}
+
+export function personnelRoleNames(codes: readonly string[]) {
+  return normalizePersonnelRoleCodes(codes).map((code) => personnelRoleByCode(code)!.name)
+}

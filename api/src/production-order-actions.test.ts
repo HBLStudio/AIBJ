@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { applyProductionAction, enqueueProductionOrderFieldUpdate } from './production-order-actions.js'
+import { productionProcurementOrderedAtFields } from './production-order-fields.js'
+
+test('production workflow action requires an enabled action policy before locking the record', async () => {
+  let connectCalls = 0
+  const pool = {
+    query: async (_sql: string, values?: unknown[]) => values?.[2] === 'workspace.access' ? { rows: [{ code: 'sales' }] } : { rows: [] },
+    connect: async () => { connectCalls += 1; throw new Error('must_not_lock_without_policy') },
+  } as never
+  await assert.rejects(
+    applyProductionAction(pool, 'order-1', { userId: 'user-1', unionId: 'on_sales' }, 'void', { reason: '测试原因' }),
+    (error: unknown) => (error as { statusCode?: number }).statusCode === 403,
+  )
+  assert.equal(connectCalls, 0)
+})
+
+test('persists a required action reason as a production comment in the same transaction', async () => {
+  const queries: Array<{ sql: string; params?: unknown[] }> = []
+  const orderId = '11111111-1111-4111-8111-111111111111'
+  const client = {
+    query: async (sql: string, params?: unknown[]) => {
+      queries.push({ sql, params })
+      if (sql.includes('SELECT po.id, po.feishu_record_id')) {
+        return {
+          rows: [{
+            id: orderId,
+            feishu_record_id: null,
+            create_method: 'manual',
+            order_type: '样品',
+            void_status: null,
+            cad_result: null,
+            sample_result: null,
+            remake_result: null,
+            shipped: null,
+            handler_union_id: null,
+            salesperson_union_id: 'on-sales',
+            payload: { origin: 'test' },
+            contract_exported_at: null,
+            workflow_status: '待确认CAD',
+          }],
+        }
+      }
+      return { rows: [] }
+    },
+    release: () => undefined,
+  }
+  const pool = {
+    query: async (sql: string) => sql.includes('SELECT DISTINCT r.code') ? { rows: [{ code: 'super_admin' }] } : { rows: [] },
+    connect: async () => client,
+  } as never
+
+  await applyProductionAction(
+    pool,
+    orderId,
+    { userId: 'user-1', unionId: 'on-sales', name: '测试业务员' },
+    'confirm_cad',
+    { cadResult: '重画', reason: '尺寸不对' },
+    true,
+  )
+
+  const comment = queries.find((item) => item.sql.includes('INSERT INTO production_order_comments'))
+  assert.deepEqual(comment?.params, [orderId, 'on-sales', '测试业务员', '尺寸不对', 'confirm_cad'])
+  const beginIndex = queries.findIndex((item) => item.sql === 'BEGIN')
+  const commentIndex = queries.findIndex((item) => item.sql.includes('INSERT INTO production_order_comments'))
+  const commitIndex = queries.findIndex((item) => item.sql === 'COMMIT')
+  assert.ok(beginIndex >= 0 && beginIndex < commentIndex && commentIndex < commitIndex)
+})
+
+test('skips production order clock update without a Feishu record id', async () => {
+  const queries: Array<{ sql: string }> = []
+  await enqueueProductionOrderFieldUpdate(
+    {
+      query: async (sql) => {
+        queries.push({ sql })
+        return { rows: [] }
+      },
+    },
+    { recordId: null, fields: productionProcurementOrderedAtFields(1_726_000_000_000) },
+  )
+  assert.equal(queries.length, 0)
+})
+
+test('writes 采购下单完成的时间 onto the local production order and enqueues Feishu PUT', async () => {
+  const queries: Array<{ sql: string; params?: unknown[] }> = []
+  await enqueueProductionOrderFieldUpdate(
+    {
+      query: async (sql, params) => {
+        queries.push({ sql, params })
+        if (sql.includes('FROM production_orders')) return { rows: [{ id: 'po-1', feishu_record_id: 'rec-prod' }] }
+        if (sql.includes('INSERT INTO outbox_messages')) return { rows: [{ id: 'outbox-1' }] }
+        return { rows: [] }
+      },
+    },
+    { recordId: 'rec-prod', fields: productionProcurementOrderedAtFields(1_726_000_000_000) },
+  )
+  const local = queries.find((item) => item.sql.includes('UPDATE production_orders'))
+  assert.equal(JSON.parse(String(local?.params?.[1] ?? '{}'))['采购下单完成的时间'], 1_726_000_000_000)
+  assert.equal(
+    queries.some((item) => item.sql.includes('INSERT INTO jobs') && item.params?.[1] === 'feishu.production_order.update'),
+    true,
+  )
+  const job = queries.find((item) => item.sql.includes('INSERT INTO jobs') && item.params?.[1] === 'feishu.production_order.update')
+  assert.equal((job?.params?.[0] as { fields?: Record<string, unknown> } | undefined)?.fields?.['采购下单完成的时间'], 1_726_000_000_000)
+})
+
+test('enqueues Feishu PUT with a UUID aggregate when local production order is missing', async () => {
+  const queries: Array<{ sql: string; params?: unknown[] }> = []
+  await enqueueProductionOrderFieldUpdate(
+    {
+      query: async (sql, params) => {
+        queries.push({ sql, params })
+        if (sql.includes('FROM production_orders')) return { rows: [] }
+        if (sql.includes('INSERT INTO outbox_messages')) return { rows: [{ id: 'outbox-2' }] }
+        return { rows: [] }
+      },
+    },
+    { recordId: 'rec-only-feishu', fields: productionProcurementOrderedAtFields(1_726_000_000_000) },
+  )
+  assert.equal(queries.some((item) => item.sql.includes('UPDATE production_orders')), false)
+  const outbox = queries.find((item) => item.sql.includes('INSERT INTO outbox_messages'))
+  assert.match(String(outbox?.params?.[0] ?? ''), /^[0-9a-f-]{36}$/)
+  assert.equal(String(outbox?.params?.[0] ?? '').startsWith('rec'), false)
+  const job = queries.find((item) => item.sql.includes('INSERT INTO jobs') && item.params?.[1] === 'feishu.production_order.update')
+  assert.equal((job?.params?.[0] as { recordId?: string } | undefined)?.recordId, 'rec-only-feishu')
+})

@@ -1,0 +1,73 @@
+import type { FastifyInstance } from 'fastify'
+import type { Pool } from 'pg'
+import type { AppConfig } from '../../shared/config.js'
+import { getSessionUser } from './feishu-auth.js'
+import { getQuoteScope } from './quote-access.js'
+import { getPreRecognitionJob } from './pre-recognition.js'
+import { subscribePreRecognitionEvents, type PreRecognitionEvent } from './pre-recognition-events.js'
+import { subscribeQuoteEvents, type QuoteEvent } from './quote-events.js'
+import { loadQuoteSsePayload } from './quote-sse.js'
+
+export async function registerQuoteEventRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
+  app.get('/api/quotes/events', async (request, reply) => {
+    const session = await getSessionUser(request, config, pool)
+    if (!session) return reply.code(401).send({ error: 'unauthenticated' })
+    if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+    const scope = await getQuoteScope(pool, session)
+    reply.hijack()
+    reply.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
+    reply.raw.write('event: ready\ndata: {"ok":true}\n\n')
+    const sseConnection = { end: () => reply.raw.end() }
+    const lifecycle = app as FastifyInstance & {
+      __aibjSseConnections?: Set<{ end: () => void }>
+      __aibjIsDraining?: () => boolean
+    }
+    const connectionRegistry = lifecycle.__aibjSseConnections
+    let closed = false
+    let unsubscribeQuote: () => void = () => undefined
+    let unsubscribePreRecognition: () => void = () => undefined
+    let heartbeat: NodeJS.Timeout | null = null
+    const cleanup = () => {
+      if (closed) return
+      closed = true
+      if (heartbeat) clearInterval(heartbeat)
+      unsubscribeQuote()
+      unsubscribePreRecognition()
+      connectionRegistry?.delete(sseConnection)
+      if (!reply.raw.writableEnded) reply.raw.end()
+    }
+    connectionRegistry?.add(sseConnection)
+    request.raw.once('close', cleanup)
+    const send = async (event: QuoteEvent) => {
+      if (closed || reply.raw.writableEnded || reply.raw.destroyed) return
+      try {
+        const payload = await loadQuoteSsePayload(pool, scope, event)
+        if (!closed && !reply.raw.writableEnded && !reply.raw.destroyed && payload) {
+          reply.raw.write(`event: quote.updated\ndata: ${JSON.stringify(payload)}\n\n`)
+        }
+      } catch (error) {
+        request.log.warn({ err: error, recordId: event.recordId, localId: event.localId }, 'Quote event scope check failed')
+      }
+    }
+    const sendPreRecognition = async (event: PreRecognitionEvent) => {
+      if (closed || reply.raw.writableEnded || reply.raw.destroyed) return
+      if (event.salespersonUnionId !== session.unionId) return
+      try {
+        const payload = await getPreRecognitionJob(pool, event.jobId, session.unionId)
+        if (!closed && !reply.raw.writableEnded && !reply.raw.destroyed && payload) {
+          reply.raw.write(`event: pre_recognition.updated\ndata: ${JSON.stringify(payload)}\n\n`)
+        }
+      } catch (error) {
+        request.log.warn({ err: error, jobId: event.jobId }, 'Pre-recognition event scope check failed')
+      }
+    }
+    if (!closed && !lifecycle.__aibjIsDraining?.()) {
+      unsubscribeQuote = subscribeQuoteEvents(send)
+      unsubscribePreRecognition = subscribePreRecognitionEvents(sendPreRecognition)
+    }
+    if (!closed && !lifecycle.__aibjIsDraining?.()) heartbeat = setInterval(() => {
+      if (!closed && !reply.raw.writableEnded && !reply.raw.destroyed) reply.raw.write(': heartbeat\n\n')
+    }, 25_000)
+    if (lifecycle.__aibjIsDraining?.()) cleanup()
+  })
+}

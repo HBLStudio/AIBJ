@@ -1,0 +1,283 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { ApiError, BLOB_REQUEST_TIMEOUT_MS, fetchWithTimeout, JSON_REQUEST_TIMEOUT_MS, MAX_API_BLOB_BYTES, MAX_API_RESPONSE_BYTES, MULTIPART_REQUEST_TIMEOUT_MS, parseContentDispositionFileName, readResponseBytesWithLimit, requestBlob, requestJson, requestJsonWithIdempotency, requestTimeoutMs, RequestTimeoutError, ResponseBodyTimeoutError, ResponseBodyTooLargeError } from './apiClient'
+
+function replaceFetch(t: test.TestContext, implementation: typeof fetch) {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = implementation
+  t.after(() => { globalThis.fetch = originalFetch })
+}
+
+test('requestJson returns JSON payloads and preserves API error metadata', async (t) => {
+  replaceFetch(t, (async () => new Response(JSON.stringify({ value: 'ok' }), { status: 200 })) as typeof fetch)
+  assert.deepEqual(await requestJson<{ value: string }>('/api/example'), { value: 'ok' })
+
+  globalThis.fetch = (async () => new Response(JSON.stringify({ error: 'example_failed', requestId: 'request-1' }), { status: 503 })) as typeof fetch
+  await assert.rejects(
+    requestJson('/api/example'),
+    (reason: unknown) => reason instanceof ApiError && reason.code === 'example_failed' && reason.requestId === 'request-1',
+  )
+})
+
+test('requestJson retries safe reads once the server reports a drain', async (t) => {
+  let calls = 0
+  replaceFetch(t, (async () => {
+    calls += 1
+    if (calls === 1) return new Response(JSON.stringify({ error: 'server_draining', requestId: 'drain-1' }), { status: 503, headers: { 'retry-after': '0.1' } })
+    return new Response(JSON.stringify({ value: 'recovered' }), { status: 200 })
+  }) as typeof fetch)
+  assert.deepEqual(await requestJson<{ value: string }>('/api/example'), { value: 'recovered' })
+  assert.equal(calls, 2)
+})
+
+test('requestJson retries safe reads after a transient proxy gateway error', async (t) => {
+  let calls = 0
+  replaceFetch(t, (async () => {
+    calls += 1
+    if (calls === 1) return new Response('<html>bad gateway</html>', { status: 502 })
+    return new Response(JSON.stringify({ value: 'recovered' }), { status: 200 })
+  }) as typeof fetch)
+  assert.deepEqual(await requestJson<{ value: string }>('/api/example'), { value: 'recovered' })
+  assert.equal(calls, 2)
+})
+
+test('requestJson retries safe reads when a transient gateway body times out', async (t) => {
+  let calls = 0
+  replaceFetch(t, (async () => {
+    calls += 1
+    if (calls === 1) {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.error(new ResponseBodyTimeoutError())
+        },
+      })
+      return new Response(body, { status: 502 })
+    }
+    return new Response(JSON.stringify({ value: 'recovered' }), { status: 200 })
+  }) as typeof fetch)
+  assert.deepEqual(await requestJson<{ value: string }>('/api/example'), { value: 'recovered' })
+  assert.equal(calls, 2)
+})
+
+test('requestJson never replays a write after a transient proxy gateway error', async (t) => {
+  let calls = 0
+  replaceFetch(t, (async () => {
+    calls += 1
+    return new Response('<html>bad gateway</html>', { status: 502 })
+  }) as typeof fetch)
+  await assert.rejects(requestJson('/api/example', { method: 'POST' }), (reason: unknown) => reason instanceof ApiError && reason.status === 502)
+  assert.equal(calls, 1)
+})
+
+test('requestJson retries safe reads after a transport failure', async (t) => {
+  let calls = 0
+  replaceFetch(t, (async () => {
+    calls += 1
+    if (calls === 1) throw new TypeError('connection reset')
+    return new Response(JSON.stringify({ value: 'recovered' }), { status: 200 })
+  }) as typeof fetch)
+  assert.deepEqual(await requestJson<{ value: string }>('/api/example'), { value: 'recovered' })
+  assert.equal(calls, 2)
+})
+
+test('requestJson never replays a write after a transport failure', async (t) => {
+  let calls = 0
+  replaceFetch(t, (async () => {
+    calls += 1
+    throw new TypeError('connection reset')
+  }) as typeof fetch)
+  await assert.rejects(requestJson('/api/example', { method: 'POST' }), /connection reset/)
+  assert.equal(calls, 1)
+})
+
+test('requestJsonWithIdempotency replays a create after transport loss with the same key', async (t) => {
+  let calls = 0
+  const keys: string[] = []
+  replaceFetch(t, (async (_input, init) => {
+    calls += 1
+    keys.push(new Headers(init?.headers).get('Idempotency-Key') ?? '')
+    if (calls === 1) throw new TypeError('connection reset')
+    return new Response(JSON.stringify({ records: [] }), { status: 200 })
+  }) as typeof fetch)
+  assert.deepEqual(await requestJsonWithIdempotency<{ records: unknown[] }>('/api/quotes', {
+    method: 'POST', headers: { 'Idempotency-Key': 'quote-request-1' }, body: new FormData(),
+  }), { records: [] })
+  assert.equal(calls, 2)
+  assert.deepEqual(keys, ['quote-request-1', 'quote-request-1'])
+})
+
+test('requestJsonWithIdempotency does not replay a create after a request timeout', async (t) => {
+  let calls = 0
+  replaceFetch(t, (async () => {
+    calls += 1
+    throw new RequestTimeoutError()
+  }) as typeof fetch)
+  await assert.rejects(
+    requestJsonWithIdempotency('/api/quotes', { method: 'POST', headers: { 'Idempotency-Key': 'quote-timeout-1' }, body: new FormData() }),
+    RequestTimeoutError,
+  )
+  assert.equal(calls, 1)
+})
+
+test('multipart JSON requests wait longer than ordinary JSON requests', () => {
+  assert.equal(requestTimeoutMs({}), JSON_REQUEST_TIMEOUT_MS)
+  assert.equal(requestTimeoutMs({ method: 'POST' }), JSON_REQUEST_TIMEOUT_MS)
+  assert.equal(requestTimeoutMs({ method: 'POST', body: new FormData() }), MULTIPART_REQUEST_TIMEOUT_MS)
+})
+
+test('blob downloads wait five minutes and allow 128MB workbooks', () => {
+  assert.equal(BLOB_REQUEST_TIMEOUT_MS, 300_000)
+  assert.equal(MAX_API_BLOB_BYTES, 128 * 1024 * 1024)
+})
+
+test('requestJsonWithIdempotency replays a PUT after a gateway response', async (t) => {
+  let calls = 0
+  replaceFetch(t, (async () => {
+    calls += 1
+    if (calls === 1) return new Response('<html>bad gateway</html>', { status: 502 })
+    return new Response(JSON.stringify({ comment: { id: 'c1' } }), { status: 200 })
+  }) as typeof fetch)
+  assert.deepEqual(await requestJsonWithIdempotency<{ comment: { id: string } }>('/api/quotes/q1/comments/c1', {
+    method: 'PUT', headers: { 'Idempotency-Key': 'comment-edit-1' }, body: new FormData(),
+  }), { comment: { id: 'c1' } })
+  assert.equal(calls, 2)
+})
+
+test('requestJsonWithIdempotency replays a create after a gateway response', async (t) => {
+  let calls = 0
+  replaceFetch(t, (async () => {
+    calls += 1
+    if (calls === 1) return new Response('<html>bad gateway</html>', { status: 502 })
+    return new Response(JSON.stringify({ records: [] }), { status: 200 })
+  }) as typeof fetch)
+  assert.deepEqual(await requestJsonWithIdempotency<{ records: unknown[] }>('/api/quotes', {
+    method: 'POST', headers: { 'Idempotency-Key': 'quote-request-2' }, body: new FormData(),
+  }), { records: [] })
+  assert.equal(calls, 2)
+})
+
+test('requestJson retries a write only after the API explicitly rejects it during a drain', async (t) => {
+  let calls = 0
+  replaceFetch(t, (async () => {
+    calls += 1
+    if (calls === 1) return new Response(JSON.stringify({ error: 'server_draining', requestId: 'drain-write-1' }), { status: 503, headers: { 'retry-after': '0.1' } })
+    return new Response(JSON.stringify({ value: 'committed' }), { status: 200 })
+  }) as typeof fetch)
+  assert.deepEqual(await requestJson<{ value: string }>('/api/example', { method: 'POST' }), { value: 'committed' })
+  assert.equal(calls, 2)
+})
+
+test('requestJson does not retry a non-503 server drain error', async (t) => {
+  let calls = 0
+  replaceFetch(t, (async () => {
+    calls += 1
+    return new Response(JSON.stringify({ error: 'server_draining', requestId: 'drain-invalid-status' }), { status: 409 })
+  }) as typeof fetch)
+  await assert.rejects(requestJson('/api/example', { method: 'POST' }), (reason: unknown) => reason instanceof ApiError && reason.code === 'server_draining')
+  assert.equal(calls, 1)
+})
+
+test('requestJson accepts 204 responses but rejects malformed successful responses', async (t) => {
+  replaceFetch(t, (async () => new Response(null, { status: 204 })) as typeof fetch)
+  assert.equal(await requestJson<void>('/api/example'), undefined)
+
+  globalThis.fetch = (async () => new Response('<!doctype html>', { status: 200, headers: { 'x-request-id': 'request-html-1' } })) as typeof fetch
+  await assert.rejects(
+    requestJson('/api/example'),
+    (reason: unknown) => reason instanceof ApiError && reason.code === 'invalid_api_response' && reason.requestId === 'request-html-1',
+  )
+})
+
+test('response readers enforce declared and streamed byte limits', async () => {
+  await assert.rejects(
+    readResponseBytesWithLimit(new Response(null, { headers: { 'content-length': '9' } }), 8),
+    ResponseBodyTooLargeError,
+  )
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array(5))
+      controller.enqueue(new Uint8Array(4))
+      controller.close()
+    },
+  })
+  await assert.rejects(readResponseBytesWithLimit(new Response(body), 8), ResponseBodyTooLargeError)
+})
+
+test('requestJson preserves the response-size error for oversized successful responses', async (t) => {
+  replaceFetch(t, (async () => new Response(null, { status: 200, headers: { 'content-length': String(MAX_API_RESPONSE_BYTES + 1), 'x-request-id': 'oversized-response-1' } })) as typeof fetch)
+  await assert.rejects(
+    requestJson('/api/example'),
+    (reason: unknown) => reason instanceof ResponseBodyTooLargeError && reason.requestId === 'oversized-response-1',
+  )
+})
+
+test('fetchWithTimeout rejects slow requests with a readable timeout error', async (t) => {
+  replaceFetch(t, ((_: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+  })) as typeof fetch)
+
+  await assert.rejects(fetchWithTimeout('/api/slow', {}, 1), RequestTimeoutError)
+})
+
+test('parseContentDispositionFileName prefers RFC 5987 UTF-8 names', () => {
+  assert.equal(
+    parseContentDispositionFileName("attachment; filename=\"supplier-contract.xlsx\"; filename*=UTF-8''%E4%BE%9B%E5%BA%94%E5%95%86%E5%90%88%E5%90%8C.xlsx"),
+    '供应商合同.xlsx',
+  )
+  assert.equal(parseContentDispositionFileName('attachment; filename="plain.xlsx"'), 'plain.xlsx')
+  assert.equal(parseContentDispositionFileName(null), null)
+})
+
+test('requestBlob returns the file without retrying drain or gateway errors', async (t) => {
+  let calls = 0
+  replaceFetch(t, (async () => {
+    calls += 1
+    return new Response(JSON.stringify({ error: 'server_draining' }), { status: 503, headers: { 'retry-after': '0.1' } })
+  }) as typeof fetch)
+  await assert.rejects(
+    requestBlob('/api/supplier-contracts/export', { method: 'POST' }),
+    (reason: unknown) => reason instanceof ApiError && reason.code === 'server_draining',
+  )
+  assert.equal(calls, 1)
+
+  calls = 0
+  globalThis.fetch = (async () => {
+    calls += 1
+    return new Response('<html>bad gateway</html>', { status: 502 })
+  }) as typeof fetch
+  await assert.rejects(requestBlob('/api/example'), (reason: unknown) => reason instanceof ApiError && reason.status === 502)
+  assert.equal(calls, 1)
+
+  globalThis.fetch = (async () => new Response(new Uint8Array([1, 2, 3]), {
+    status: 200,
+    headers: {
+      'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'content-disposition': "attachment; filename*=UTF-8''%E4%BE%9B%E5%BA%94%E5%95%86%E5%90%88%E5%90%8C.xlsx",
+    },
+  })) as typeof fetch
+  const result = await requestBlob('/api/supplier-contracts/export', { method: 'POST' })
+  assert.equal(result.fileName, '供应商合同.xlsx')
+  assert.equal(result.blob.size, 3)
+})
+
+test('requestBlob enforces the 128MB blob limit', async (t) => {
+  replaceFetch(t, (async () => new Response(null, {
+    status: 200,
+    headers: { 'content-length': String(MAX_API_BLOB_BYTES + 1), 'x-request-id': 'blob-oversize-1' },
+  })) as typeof fetch)
+  await assert.rejects(
+    requestBlob('/api/supplier-contracts/export'),
+    (reason: unknown) => reason instanceof ResponseBodyTooLargeError && reason.requestId === 'blob-oversize-1',
+  )
+})
+
+test('fetchWithTimeout preserves a caller cancellation reason', async (t) => {
+  replaceFetch(t, ((_: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+  })) as typeof fetch)
+  const controller = new AbortController()
+  const cancelled = fetchWithTimeout('/api/cancelled', { signal: controller.signal }, 1_000)
+  controller.abort(new Error('caller_cancelled'))
+
+  await assert.rejects(cancelled, /caller_cancelled/)
+})

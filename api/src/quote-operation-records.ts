@@ -1,0 +1,330 @@
+import type { FastifyInstance } from 'fastify'
+import type { Pool } from 'pg'
+import type { AppConfig } from '../../shared/config.js'
+import { LEGACY_QUOTE_IMPORT_ACTION } from '../../shared/legacy-quote.js'
+import { getSessionUser } from './feishu-auth.js'
+import { getQuoteScope, quoteBelongsToScope } from './quote-access.js'
+import { getQuoteByIdOrFeishu } from './quote-store.js'
+
+type OperationRow = {
+  id: string
+  kind: 'create' | 'approval' | 'save'
+  action: string
+  actor_name: string | null
+  actor_union_id: string | null
+  before_value: Record<string, unknown> | null
+  after_value: Record<string, unknown> | null
+  created_at: Date
+  total_count?: number | string
+}
+
+export const OPERATION_RECORD_PAGE_SIZE = 20
+const MAX_OPERATION_RECORD_PAGE_SIZE = 50
+
+export function parseOperationRecordView(value?: string) {
+  return value === 'summary' ? 'summary' : 'page'
+}
+
+export function parseOperationRecordPagination(pageValue?: string, pageSizeValue?: string) {
+  const page = parseBoundedPositiveInt(pageValue, 1, 10000)
+  const pageSize = parseBoundedPositiveInt(pageSizeValue, OPERATION_RECORD_PAGE_SIZE, MAX_OPERATION_RECORD_PAGE_SIZE)
+  return { page, pageSize, offset: (page - 1) * pageSize }
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+export function parseOperationRecordCursor(afterCreatedAt?: string, afterId?: string) {
+  if (!afterCreatedAt && !afterId) return null
+  if (!afterCreatedAt || !afterId) return null
+  const parsed = Date.parse(afterCreatedAt)
+  if (!Number.isFinite(parsed) || !UUID_RE.test(afterId)) return null
+  return { afterCreatedAt: new Date(parsed).toISOString(), afterId }
+}
+
+export function sliceOperationRecordPage<T extends { id: string; created_at: Date | string }>(
+  rows: T[],
+  pageSize: number,
+  summary: boolean,
+) {
+  if (summary) return { rows, nextCursor: null as { afterCreatedAt: string; afterId: string } | null }
+  const hasMore = rows.length > pageSize
+  const pageRows = hasMore ? rows.slice(0, pageSize) : rows
+  const last = pageRows[pageRows.length - 1]
+  return {
+    rows: pageRows,
+    nextCursor: hasMore && last
+      ? { afterCreatedAt: new Date(last.created_at).toISOString(), afterId: last.id }
+      : null,
+  }
+}
+
+function parseBoundedPositiveInt(value: string | undefined, fallback: number, maximum: number) {
+  if (!value) return fallback
+  const parsed = Number(value)
+  return Number.isSafeInteger(parsed) && parsed > 0 ? Math.min(parsed, maximum) : fallback
+}
+
+export const QUOTE_OPERATION_AUDIT_ACTIONS = [
+  'quote.create',
+  LEGACY_QUOTE_IMPORT_ACTION,
+  'quote.submit_review',
+  'quote.urgent',
+  'quote.approve',
+  'quote.return',
+  'quote.transfer',
+] as const
+
+const CREATE_OPERATION_ACTIONS = new Set([
+  'quote.create',
+  'quote.create.save',
+  'quote.copy',
+  'quote.copy.save',
+  LEGACY_QUOTE_IMPORT_ACTION,
+])
+
+const actionLabels: Record<string, string> = {
+  'quote.submit_review': '提交审核',
+  'quote.urgent': '报价加急',
+  'quote.approve': '审核通过',
+  'quote.return': '退回业务',
+  'quote.transfer': '转交报价员',
+  'quote.create': '创建报价',
+  'quote.create.save': '创建报价',
+  [LEGACY_QUOTE_IMPORT_ACTION]: '历史记录导入',
+  'quote.copy': '复制报价',
+  'quote.copy.save': '复制报价',
+  'quote.description.save': '保存产品描述',
+  'quote.product.save': '保存产品信息',
+  'quote.images.update': '更新产品图片',
+  'quote.images.save': '保存产品图片',
+  'quote.pricing.save': '保存报价计价信息',
+  'quote.detail.save': '保存报价明细',
+  'quote.sync.apply': '同步报价',
+  'quote.cost.reconcile': '按明细重算采购成本',
+  'quote.submit_review.save': '提交审核并留档',
+  'quote.approve.save': '审核通过并留档',
+  'quote.return.save': '退回业务并留档',
+  'quote.transfer.save': '转交报价员并留档',
+  'quote.export': '导出报价',
+  'labor.fields.save': '保存工费确认',
+  'labor.detail.save': '保存工费明细',
+  'labor.submit_review': '提交老板审核',
+  'labor.urgent': '工费加急',
+  'labor.withdraw_review': '撤回老板审核',
+  'labor.withdraw_approval': '撤回审核通过',
+  'labor.approve': '工费审核通过',
+  'labor.return': '工费退回报价',
+  'labor.return_to_follower': '退回跟单',
+  'labor.update_labor': '更新工费',
+  'labor.increase_labor': '涨价工费',
+  'labor.submit_review.save': '提交老板审核并留档',
+  'labor.withdraw_review.save': '撤回老板审核并留档',
+  'labor.withdraw_approval.save': '撤回审核通过并留档',
+  'labor.approve.save': '工费审核通过并留档',
+  'labor.return.save': '工费退回报价并留档',
+  'labor.return_to_follower.save': '退回跟单并留档',
+  'labor.update_labor.save': '更新工费并留档',
+  'labor.reader_export': '导出确认工费',
+  'production_order.create': '创建合同下单',
+  'supplier_contract.create': '创建供应商合同',
+  'supplier_contract.update': '更新供应商合同',
+  'contract.export': '导出合同',
+  'contract.export.save': '导出合同并留档',
+}
+
+export const WORKFLOW_SAVE_ACTIONS = ['quote.submit_review.save', 'quote.approve.save', 'quote.return.save', 'quote.transfer.save'] as const
+export const LABOR_WORKFLOW_SAVE_ACTIONS = [
+  'labor.submit_review.save',
+  'labor.withdraw_review.save',
+  'labor.withdraw_approval.save',
+  'labor.approve.save',
+  'labor.return.save',
+  'labor.return_to_follower.save',
+  'labor.update_labor.save',
+] as const
+export const MERGED_SAVE_ACTIONS = [...WORKFLOW_SAVE_ACTIONS, 'quote.create.save', ...LABOR_WORKFLOW_SAVE_ACTIONS, 'labor.fields.save', 'contract.export.save'] as const
+
+export function isWorkflowSaveAction(action: string) {
+  return (WORKFLOW_SAVE_ACTIONS as readonly string[]).includes(action)
+}
+
+export function isMergedSaveAction(action: string) {
+  return (MERGED_SAVE_ACTIONS as readonly string[]).includes(action)
+}
+
+const statusLabels: Record<string, string> = {
+  business_confirmation: '业务确认',
+  quote_review: '报价审核',
+  approved: '审核通过',
+  returned: '退回业务',
+  '业务确认': '业务确认',
+  '报价审核': '报价审核',
+  '审核通过': '审核通过',
+  '退回业务': '退回业务',
+  报价处理: '报价处理',
+  老板审核: '老板审核',
+  退回报价: '退回报价',
+  退回跟单: '退回跟单',
+}
+
+function text(value: unknown) {
+  return typeof value === 'string' ? value : null
+}
+
+export function operationStatusLabel(value: unknown) {
+  const raw = text(value)
+  return raw ? statusLabels[raw] ?? raw : null
+}
+
+export function operationLabel(action: string) {
+  return actionLabels[action] ?? '保存报价'
+}
+
+export function operationKind(action: string): OperationRow['kind'] {
+  if (CREATE_OPERATION_ACTIONS.has(action)) return 'create'
+  if (action === 'contract.export' || action === 'quote.export' || action === 'labor.reader_export' || action.endsWith('.save')) return 'save'
+  return 'approval'
+}
+
+export function operationStatusChange(before: unknown, after: unknown) {
+  const beforeStatus = operationStatusLabel(before)
+  const afterStatus = operationStatusLabel(after)
+  if (!beforeStatus || !afterStatus || beforeStatus === afterStatus) return { beforeStatus: null, afterStatus: null }
+  return { beforeStatus, afterStatus }
+}
+
+export function publicOperationRecordId(value: unknown) {
+  const raw = text(value)?.trim()
+  if (!raw || UUID_RE.test(raw)) return null
+  return raw
+}
+
+export function operationSourceQuoteId(afterValue: Record<string, unknown> | null | undefined) {
+  const raw = text(afterValue?.sourceQuoteId)?.trim()
+  return raw && UUID_RE.test(raw) ? raw : null
+}
+
+export function operationSourceRecordId(afterValue: Record<string, unknown> | null | undefined) {
+  return publicOperationRecordId(afterValue?.sourceFeishuRecordId)
+    ?? publicOperationRecordId(afterValue?.sourceRecordId)
+    ?? publicOperationRecordId(afterValue?.sourceQuoteId)
+}
+
+export function mapOperationRecord(row: {
+  id: string
+  kind?: OperationRow['kind']
+  action: string
+  actor_name: string | null
+  actor_union_id: string | null
+  before_value: Record<string, unknown> | null
+  after_value: Record<string, unknown> | null
+  created_at: Date | string
+}) {
+  return {
+    id: row.id,
+    kind: row.kind ?? operationKind(row.action),
+    action: row.action,
+    label: operationLabel(row.action),
+    actorName: row.actor_name ?? '系统',
+    actorUnionId: row.actor_union_id,
+    ...operationStatusChange(row.before_value?.status, row.after_value?.status),
+    reason: text(row.after_value?.reason),
+    sourceRecordId: operationSourceRecordId(row.after_value),
+    createdAt: row.created_at,
+  }
+}
+
+export async function mapOperationRecords(
+  pool: Pool,
+  rows: Array<Parameters<typeof mapOperationRecord>[0]>,
+) {
+  const mapped = rows.map(mapOperationRecord)
+  const missingIds = [...new Set(rows.flatMap((row, index) => {
+    if (mapped[index]?.sourceRecordId) return []
+    const quoteId = operationSourceQuoteId(row.after_value)
+    return quoteId ? [quoteId] : []
+  }))]
+  if (!missingIds.length) return mapped
+  const result = await pool.query<{ id: string; feishu_record_id: string | null }>(
+    'SELECT id::text AS id, feishu_record_id FROM quotes WHERE id = ANY($1::uuid[]) AND feishu_record_id IS NOT NULL',
+    [missingIds],
+  )
+  const byId = new Map(result.rows.map((row) => [row.id, row.feishu_record_id]))
+  return mapped.map((record, index) => {
+    if (record.sourceRecordId) return record
+    const quoteId = operationSourceQuoteId(rows[index]?.after_value)
+    const sourceRecordId = quoteId ? byId.get(quoteId) ?? null : null
+    return sourceRecordId ? { ...record, sourceRecordId } : record
+  })
+}
+
+export async function registerQuoteOperationRecordRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
+  app.get<{ Params: { recordId: string }; Querystring: { page?: string; pageSize?: string; view?: string; afterCreatedAt?: string; afterId?: string } }>('/api/quotes/:recordId/operation-records', async (request, reply) => {
+    const session = await getSessionUser(request, config, pool)
+    if (!session) return reply.code(401).send({ error: 'unauthenticated' })
+    if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+    const quote = await getQuoteByIdOrFeishu(pool, request.params.recordId)
+    if (!quote) return reply.code(404).send({ error: 'quote_not_found' })
+    const scope = await getQuoteScope(pool, session)
+    if (!await quoteBelongsToScope(pool, scope, quote)) return reply.code(404).send({ error: 'quote_not_found' })
+    const pagination = parseOperationRecordPagination(request.query.page, request.query.pageSize)
+    const view = parseOperationRecordView(request.query.view)
+    const cursor = view === 'summary' ? null : parseOperationRecordCursor(request.query.afterCreatedAt, request.query.afterId)
+    const result = await pool.query<OperationRow>(
+      `WITH operation_records AS (
+         SELECT a.id, CASE WHEN a.action IN ('quote.create', 'quote.legacy_import') THEN 'create'::text ELSE 'approval'::text END AS kind, a.action, u.name AS actor_name, u.feishu_union_id AS actor_union_id,
+              a.before_value, a.after_value, a.created_at
+         FROM audit_logs a
+         LEFT JOIN users u ON u.id = a.actor_id
+         WHERE a.entity_type = 'quote' AND a.entity_id = $1
+           AND a.action = ANY($2::text[])
+         UNION ALL
+         SELECT s.id, 'save'::text AS kind, s.action, u.name AS actor_name, u.feishu_union_id AS actor_union_id,
+              s.before_value, s.after_value, s.created_at
+         FROM quote_save_records s
+         LEFT JOIN users u ON u.id = s.actor_id
+       WHERE s.quote_id = $1
+           AND NOT (s.action = ANY($3::text[]))
+       ), ranked_records AS (
+         SELECT operation_records.*, COUNT(*) OVER()::int AS total_count,
+                ROW_NUMBER() OVER (ORDER BY created_at ASC, id ASC) AS ascending_position,
+                ROW_NUMBER() OVER (ORDER BY created_at DESC, id DESC) AS descending_position
+         FROM operation_records
+       )
+       SELECT ranked_records.*
+       FROM ranked_records
+       WHERE ($4::text <> 'summary' OR ascending_position <= 2 OR descending_position <= 2)
+         AND ($6::timestamptz IS NULL OR (created_at, id) > ($6::timestamptz, $7::uuid))
+       ORDER BY created_at ASC, id ASC
+       LIMIT $5`,
+      [quote.id, [...QUOTE_OPERATION_AUDIT_ACTIONS], [...MERGED_SAVE_ACTIONS], view, view === 'summary' ? 4 : pagination.pageSize + 1, cursor?.afterCreatedAt ?? null, cursor?.afterId ?? null],
+    )
+    let total = Number(result.rows[0]?.total_count ?? 0)
+    if (result.rows.length === 0) {
+      const count = await pool.query<{ total_count: number | string }>(
+        `WITH operation_records AS (
+           SELECT a.id
+           FROM audit_logs a
+           WHERE a.entity_type = 'quote' AND a.entity_id = $1
+             AND a.action = ANY($2::text[])
+           UNION ALL
+           SELECT s.id
+           FROM quote_save_records s
+           WHERE s.quote_id = $1
+             AND NOT (s.action = ANY($3::text[]))
+         )
+         SELECT COUNT(*)::int AS total_count FROM operation_records`,
+        [quote.id, [...QUOTE_OPERATION_AUDIT_ACTIONS], [...MERGED_SAVE_ACTIONS]],
+      )
+      total = Number(count.rows[0]?.total_count ?? 0)
+    }
+    const page = sliceOperationRecordPage(result.rows, view === 'summary' ? 4 : pagination.pageSize, view === 'summary')
+    return {
+      records: await mapOperationRecords(pool, page.rows),
+      total,
+      page: view === 'summary' || !cursor ? 1 : pagination.page,
+      pageSize: view === 'summary' ? 4 : pagination.pageSize,
+      nextCursor: page.nextCursor,
+    }
+  })
+}

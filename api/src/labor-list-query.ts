@@ -1,0 +1,252 @@
+import {
+  fieldTypesFromExpressions,
+  parseColumnFilters,
+  parsePositiveInt,
+  parseSearchTerms,
+  type ColumnFilterType,
+  type ParsedColumnFilter,
+} from './list-column-filters.js'
+import { effectiveContractStatusSql, effectiveLaborTypeSql } from './labor-workspace-access.js'
+import { relatedOrderStatusOptions } from './related-order-status.js'
+
+export type WorkspaceListQuery = {
+  page?: string
+  pageSize?: string
+  afterCreatedAt?: string
+  afterId?: string
+  query?: string
+  status?: string
+  sortField?: string
+  sortDirection?: string
+  columnFilters?: string
+  idsOnly?: string
+}
+
+export function payloadFieldTextSql(payloadExpr: string, fieldName: string) {
+  return `COALESCE(
+    NULLIF(${payloadExpr} #>> '{fields,${fieldName},0,text}', ''),
+    NULLIF(${payloadExpr} #>> '{fields,${fieldName},0}', ''),
+    CASE WHEN jsonb_typeof(${payloadExpr}->'fields'->'${fieldName}') IN ('string', 'number') THEN ${payloadExpr} #>> '{fields,${fieldName}}' ELSE NULL END
+  )`
+}
+
+export function payloadNumericSql(payloadExpr: string, fieldName: string) {
+  return `NULLIF(regexp_replace(COALESCE(${payloadFieldTextSql(payloadExpr, fieldName)}, ''), '[^0-9.-]', '', 'g'), '')::numeric`
+}
+
+export function payloadImagePresenceSql(payloadExpr: string, fieldName: string) {
+  return `CASE WHEN jsonb_typeof(${payloadExpr}->'fields'->'${fieldName}') = 'array' AND jsonb_array_length(COALESCE(${payloadExpr}->'fields'->'${fieldName}', '[]'::jsonb)) > 0 THEN '1' ELSE '' END`
+}
+
+export function payloadTimestampSql(payloadExpr: string, fieldName: string) {
+  const textSql = payloadFieldTextSql(payloadExpr, fieldName)
+  const raw = `${payloadExpr}->'fields'->'${fieldName}'`
+  return `CASE
+    WHEN jsonb_typeof(${raw}) = 'number' THEN to_timestamp((${raw})::float8 / CASE WHEN (${raw})::float8 > 1e12 THEN 1000 ELSE 1 END)
+    WHEN (${textSql}) ~ '^[0-9]{13}$' THEN to_timestamp((${textSql})::float8 / 1000)
+    WHEN (${textSql}) ~ '^[0-9]{10}$' THEN to_timestamp((${textSql})::float8)
+    WHEN (${textSql}) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}' THEN (${textSql})::timestamptz
+    WHEN (${textSql}) ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN to_timestamp(substring(${textSql} from 1 for 10), 'YYYY-MM-DD')
+    ELSE NULL
+  END`
+}
+
+const skuText = `COALESCE(${payloadFieldTextSql('pq.payload', 'SKU')}, '')`
+const supplierText = `COALESCE(${payloadFieldTextSql('pq.payload', '修改供应商')}, NULLIF(pq.supplier_name, ''), '')`
+export const laborListRequirementsSql = `COALESCE(
+    NULLIF(BTRIM(${payloadFieldTextSql('pq.payload', '生产要求')}), ''),
+    NULLIF(BTRIM(${payloadFieldTextSql('related_quote.payload', '生产要求')}), ''),
+    NULLIF(BTRIM(${payloadFieldTextSql('related_quote.payload', '产品描述')}), ''),
+    NULLIF(BTRIM(${payloadFieldTextSql('pq.payload', '产品描述')}), ''),
+    ''
+  )`
+const requirementsText = laborListRequirementsSql
+const relatedQuoteText = `COALESCE(${payloadFieldTextSql('pq.payload', '关联报价ID')}, '')`
+const relatedQuoteIdSql = `NULLIF(BTRIM(${payloadFieldTextSql('pq.payload', '关联报价ID')}), '')`
+export const laborRelatedQuoteJoins = `LEFT JOIN LATERAL (
+             SELECT q.payload, calc.inputs AS calculation_inputs
+               FROM quotes q
+               LEFT JOIN LATERAL (
+                 SELECT c.inputs
+                   FROM quote_calculations c
+                  WHERE c.quote_id = q.id
+                  ORDER BY c.version DESC, c.created_at DESC, c.id DESC
+                  LIMIT 1
+               ) calc ON true
+              WHERE q.deleted_at IS NULL
+                AND q.feishu_record_id = ${relatedQuoteIdSql}
+              ORDER BY q.updated_at DESC, q.id DESC
+              LIMIT 1
+           ) related_quote ON true`
+export const laborListMaterialSql = `COALESCE(
+    NULLIF(BTRIM(${payloadFieldTextSql('pq.payload', '材质')}), ''),
+    NULLIF(BTRIM(related_quote.payload #>> '{fields,材质}'), ''),
+    NULLIF(BTRIM(related_quote.calculation_inputs #>> '{inputs,fields,材质}'), ''),
+    ''
+  )`
+export const laborListStyleSql = `COALESCE(
+    NULLIF(BTRIM(${payloadFieldTextSql('pq.payload', '款式')}), ''),
+    NULLIF(BTRIM(related_quote.payload #>> '{fields,款式}'), ''),
+    NULLIF(BTRIM(related_quote.calculation_inputs #>> '{inputs,fields,款式}'), ''),
+    ''
+  )`
+const materialText = laborListMaterialSql
+const styleText = laborListStyleSql
+const materialStyleText = `CONCAT_WS('·', NULLIF(BTRIM(${materialText}), ''), NULLIF(BTRIM(${styleText}), ''))`
+const laborImagePresence = payloadImagePresenceSql('pq.payload', '产品图')
+const laborQuantityNumeric = payloadNumericSql('pq.payload', '数量')
+export const laborConfirmedAmountSql = `COALESCE(l.final_price, ${payloadNumericSql('pq.payload', '工费')})`
+export const laborPlateFeeSql = payloadNumericSql('pq.payload', '业务报给客户的版费')
+export const laborFinalPlateFeeSql = `COALESCE(l.final_plate_fee, ${payloadNumericSql('pq.payload', '给供应商的版费')})`
+export const laborQuoteInfoPurchaseCostSql = `NULLIF(substring(COALESCE(${payloadFieldTextSql('pq.payload', '报价信息')}, '') from '采购成本[:：][[:space:]]*([0-9]+(?:\\.[0-9]+)?)'), '')::numeric`
+export const laborPurchaseCostSql = `COALESCE(
+  (
+    SELECT COALESCE(q.final_amount, ${payloadNumericSql('q.payload', '采购成本')})
+      FROM quotes q
+     WHERE q.deleted_at IS NULL
+       AND q.feishu_record_id = NULLIF(BTRIM(${payloadFieldTextSql('pq.payload', '关联报价ID')}), '')
+     LIMIT 1
+  ),
+  ${laborQuoteInfoPurchaseCostSql}
+)`
+
+export const laborFromSql = `labor_fee_confirmations l
+           JOIN production_quotes pq ON pq.id = l.production_quote_id
+           LEFT JOIN users quoter ON quoter.feishu_union_id = pq.effective_quoter_union_id
+           LEFT JOIN users purchaser ON purchaser.feishu_union_id = pq.purchaser_union_id
+           ${laborRelatedQuoteJoins}`
+
+export const contractFromSql = `supplier_contracts c
+           JOIN production_quotes pq ON pq.id = c.production_quote_id
+           LEFT JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id AND l.deleted_at IS NULL
+           LEFT JOIN users quoter ON quoter.feishu_union_id = pq.effective_quoter_union_id
+           LEFT JOIN users purchaser ON purchaser.feishu_union_id = pq.purchaser_union_id
+           ${laborRelatedQuoteJoins}`
+
+export const laborColumnFilterExpressions = {
+  image: { expression: laborImagePresence, type: 'image' },
+  material: { expression: materialText, type: 'select' },
+  style: { expression: styleText, type: 'select' },
+  materialStyle: { expression: materialText, secondaryExpression: styleText, type: 'dualSelect' },
+  sku: { expression: skuText, type: 'text' },
+  productionRequirements: { expression: requirementsText, type: 'text' },
+  relatedQuoteId: { expression: relatedQuoteText, type: 'text' },
+  supplier: { expression: supplierText, type: 'text' },
+  quantity: { expression: laborQuantityNumeric, type: 'number' },
+  laborType: { expression: `COALESCE(pq.labor_type, '')`, type: 'select' },
+  laborStatus: { expression: `COALESCE(pq.labor_status, '')`, type: 'select' },
+  orderStatus: { expression: effectiveContractStatusSql, type: 'select', options: relatedOrderStatusOptions },
+  quoter: { expression: `COALESCE(quoter.name, '')`, type: 'select' },
+  finalAmount: { expression: laborConfirmedAmountSql, type: 'number' },
+  purchaseCost: { expression: laborPurchaseCostSql, type: 'number' },
+  plateFee: { expression: laborPlateFeeSql, type: 'number' },
+  finalPlateFee: { expression: laborFinalPlateFeeSql, type: 'number' },
+  updatedAt: { expression: `(l.updated_at AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
+  recordId: { expression: `COALESCE(pq.feishu_record_id, l.id::text)`, type: 'text' },
+  syncStatus: { expression: `COALESCE(l.sync_status, pq.sync_status, '')`, type: 'select' },
+} as const
+
+export const laborSortExpressions: Record<keyof typeof laborColumnFilterExpressions, string> = {
+  image: `CASE WHEN jsonb_typeof(pq.payload->'fields'->'产品图') = 'array' AND jsonb_array_length(COALESCE(pq.payload->'fields'->'产品图', '[]'::jsonb)) > 0 THEN 1 ELSE 0 END`,
+  material: materialText,
+  style: styleText,
+  materialStyle: materialStyleText,
+  sku: skuText,
+  productionRequirements: requirementsText,
+  relatedQuoteId: relatedQuoteText,
+  supplier: supplierText,
+  quantity: laborQuantityNumeric,
+  laborType: `COALESCE(pq.labor_type, '')`,
+  laborStatus: `COALESCE(pq.labor_status, '')`,
+  orderStatus: effectiveContractStatusSql,
+  quoter: `COALESCE(quoter.name, '')`,
+  finalAmount: laborConfirmedAmountSql,
+  purchaseCost: laborPurchaseCostSql,
+  plateFee: laborPlateFeeSql,
+  finalPlateFee: laborFinalPlateFeeSql,
+  updatedAt: 'l.updated_at',
+  recordId: `COALESCE(pq.feishu_record_id, l.id::text)`,
+  syncStatus: `COALESCE(l.sync_status, pq.sync_status, '')`,
+}
+
+export const ownerConfirmedAtSql = payloadTimestampSql('pq.payload', '老板已确认的时间')
+const exportedAtSql = payloadTimestampSql('pq.payload', '合同导出时间')
+
+export const contractColumnFilterExpressions = {
+  image: { expression: laborImagePresence, type: 'image' },
+  material: { expression: materialText, type: 'select' },
+  style: { expression: styleText, type: 'select' },
+  materialStyle: { expression: materialText, secondaryExpression: styleText, type: 'dualSelect' },
+  sku: { expression: skuText, type: 'text' },
+  productionRequirements: { expression: requirementsText, type: 'text' },
+  supplier: { expression: supplierText, type: 'text' },
+  quoter: { expression: `COALESCE(quoter.name, '')`, type: 'select' },
+  purchaser: { expression: `COALESCE(purchaser.name, '')`, type: 'select' },
+  laborType: { expression: effectiveLaborTypeSql, type: 'select' },
+  quantity: { expression: laborQuantityNumeric, type: 'number' },
+  finalPrice: { expression: laborConfirmedAmountSql, type: 'number' },
+  finalPlateFee: { expression: laborFinalPlateFeeSql, type: 'number' },
+  contractStatus: { expression: effectiveContractStatusSql, type: 'select', options: relatedOrderStatusOptions },
+  ownerConfirmedAt: { expression: `(${ownerConfirmedAtSql} AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
+  exportedAt: { expression: `(${exportedAtSql} AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
+  recordId: { expression: `COALESCE(pq.feishu_record_id, c.id::text)`, type: 'text' },
+  syncStatus: { expression: `COALESCE(c.sync_status, pq.sync_status, '')`, type: 'select' },
+  updatedAt: { expression: `(c.updated_at AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
+} as const
+
+export const contractSortExpressions: Record<keyof typeof contractColumnFilterExpressions, string> = {
+  image: `CASE WHEN jsonb_typeof(pq.payload->'fields'->'产品图') = 'array' AND jsonb_array_length(COALESCE(pq.payload->'fields'->'产品图', '[]'::jsonb)) > 0 THEN 1 ELSE 0 END`,
+  material: materialText,
+  style: styleText,
+  materialStyle: materialStyleText,
+  sku: skuText,
+  productionRequirements: requirementsText,
+  supplier: supplierText,
+  quoter: `COALESCE(quoter.name, '')`,
+  purchaser: `COALESCE(purchaser.name, '')`,
+  laborType: effectiveLaborTypeSql,
+  quantity: laborQuantityNumeric,
+  finalPrice: laborConfirmedAmountSql,
+  finalPlateFee: laborFinalPlateFeeSql,
+  contractStatus: effectiveContractStatusSql,
+  ownerConfirmedAt: ownerConfirmedAtSql,
+  exportedAt: exportedAtSql,
+  recordId: `COALESCE(pq.feishu_record_id, c.id::text)`,
+  syncStatus: `COALESCE(c.sync_status, pq.sync_status, '')`,
+  updatedAt: 'c.updated_at',
+}
+
+export type LaborColumnFilterField = keyof typeof laborColumnFilterExpressions
+export type ContractColumnFilterField = keyof typeof contractColumnFilterExpressions
+export type LaborColumnFilter = ParsedColumnFilter<LaborColumnFilterField>
+export type ContractColumnFilter = ParsedColumnFilter<ContractColumnFilterField>
+
+const laborColumnFilterFieldTypes = fieldTypesFromExpressions(laborColumnFilterExpressions) as Record<LaborColumnFilterField, ColumnFilterType>
+const contractColumnFilterFieldTypes = fieldTypesFromExpressions(contractColumnFilterExpressions) as Record<ContractColumnFilterField, ColumnFilterType>
+
+export const laborSearchExpression = `LOWER(CONCAT_WS(' ', ${skuText}, ${supplierText}, pq.feishu_record_id, pq.production_record_id, quoter.name, purchaser.name, ${requirementsText}, ${materialText}, ${styleText}))`
+export const contractSearchExpression = `LOWER(CONCAT_WS(' ', ${skuText}, ${supplierText}, pq.feishu_record_id, pq.production_record_id, quoter.name, purchaser.name, ${requirementsText}, ${materialText}, ${styleText}))`
+
+export function parseLaborColumnFilters(value: string | undefined) {
+  return parseColumnFilters(value, laborColumnFilterFieldTypes)
+}
+
+export function parseContractColumnFilters(value: string | undefined) {
+  return parseColumnFilters(value, contractColumnFilterFieldTypes)
+}
+
+export function parseWorkspaceSearchTerms(value: string | undefined) {
+  return parseSearchTerms((value ?? '').trim().slice(0, 100))
+}
+
+export function parseListPage(query: Pick<WorkspaceListQuery, 'page' | 'pageSize'>) {
+  return {
+    page: parsePositiveInt(query.page, 1, 100000),
+    pageSize: parsePositiveInt(query.pageSize, 10, 100),
+  }
+}
+
+export function parseSortField<Field extends string>(sortField: string | undefined, expressions: Record<Field, string>): Field | null | undefined {
+  if (!sortField) return undefined
+  return sortField in expressions ? sortField as Field : null
+}
