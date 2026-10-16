@@ -46,6 +46,17 @@
 
 有多种合理解释（例如只验本机、还是切公网）时先问用户，不要静默选择。
 
+## 2.1 每次更新的 GitHub 与通知闭环
+
+凡是本轮需要保留或交付的代码、脚本、配置、迁移或文档变更，完成验证后必须同时完成 GitHub 更新和通知，缺一不可：
+
+1. **更新 GitHub**：在当前协作分支提交变更，并推送到对应的 `origin` 分支。会话记录必须写明提交短 SHA、分支和推送结果。`git push` 失败时，不得把本轮更新标记为完成。
+2. **发送通知**：向飞书群「报价组流程梳理」发送简明更新通知，至少包含用户可见改动、GitHub 提交短 SHA 或提交链接、验证结果，以及是否已经发布公网。通知失败时记录失败原因并重试，直到有明确的成功回执或明确记录为待处理。
+3. **区分发布状态**：GitHub 已推送不代表公网已发布。未要求或未完成公网发布的改动，通知中必须明确写「未发布公网」，不得使用「已更新发布」措辞或伪造 `releaseId`；这类通知不得调用 `notify:release`。
+4. **公网发布合并通知**：本轮同时完成公网发布时，`Publish-AIBJ.ps1` 发出的版本卡片可作为本轮通知，但 `-ReleaseNotes` 或 `-ReleaseNotesFile` 必须带本轮 GitHub 提交短 SHA 或提交链接。输出 `Notified` 或 `Already notified` 后不得再发送重复通知。
+
+只有明确属于隔离演练、回滚或用户明确要求不发通知的操作，才可以按本文对应例外处理；用户明确要求不发通知时，必须在会话记录中写明原因。
+
 ## 3. 发布前（约 2 分钟，只读）
 
 工作目录必须是仓库根。下面命令可一次跑完。
@@ -109,7 +120,7 @@ Active API: 127.0.0.1:<targetPort> (PID ...)
 New Worker PID: ...
 ```
 
-`-ReleaseNotes`（或 `-ReleaseNotesFile`）必填，写本轮用户可见改动，不要写端口、PID、排空或令牌。含单引号时改用 `-ReleaseNotesFile`。脚本在切流成功后把说明写入 `releases\<id>\RELEASE_NOTES.txt`，再向飞书群「报价组流程梳理」发一张卡片（版本、硬刷新、更新内容、打开系统）。不再按角色私聊超级管理员、报价员或老板。发信失败只告警，不回滚已切流；只有输出里没有 `Notified` 也没有 `Already notified` 时，才按打印的 `npm.cmd run notify:release -- ...` 重试。同一 release 已有回执时命令不会再向飞书发卡片。**仅当用户明确说不要发通知时**才加 `-SkipNotify`；输出 `Skipped notify of release <id>` 后禁止再跑 `notify:release`。隔离演练不发、不要求说明。回滚不发。AIBJ2.0 机器人必须仍在该群。
+`-ReleaseNotes`（或 `-ReleaseNotesFile`）必填，写本轮用户可见改动，并带 GitHub 提交短 SHA 或提交链接；不要写端口、PID、排空或令牌。含单引号时改用 `-ReleaseNotesFile`。脚本在切流成功后把说明写入 `releases\<id>\RELEASE_NOTES.txt`，再向飞书群「报价组流程梳理」发一张卡片（版本、硬刷新、更新内容、GitHub 提交、打开系统）。不再按角色私聊超级管理员、报价员或老板。发信失败只告警，不回滚已切流；只有输出里没有 `Notified` 也没有 `Already notified` 时，才按打印的 `npm.cmd run notify:release -- ...` 重试。同一 release 已有回执时命令不会再向飞书发卡片。**仅当用户明确说不要发通知时**才加 `-SkipNotify`；输出 `Skipped notify of release <id>` 后禁止再跑 `notify:release`。隔离演练不发、不要求说明。回滚不发。AIBJ2.0 机器人必须仍在该群。
 
 脚本会：生产配置检查 → 构建 → 向后兼容迁移 → 严格 `db:verify` → 复制 `releases\<id>` → 在空闲蓝/绿端口起候选 API/Worker → Caddy reload → 连续 3 轮 `/readyz` + `/api/auth/config` + `/` → 提交 `state.json` → 排空旧实例 → 飞书群「报价组流程梳理」提醒。不要手工 `npm run build` 再拷目录，不要改 Caddyfile，不要重启樱花。
 
@@ -158,7 +169,7 @@ pwsh.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\Test-AIBJRun
 
 告诉用户：**公网页要硬刷新**（或清缓存），否则可能仍跑旧 HTML/chunk。
 
-发布脚本应打印 `Notified N/N recipients of release <NEW>`，或在该版本已经发过时打印 `Already notified 1/1 recipients of release <NEW>`。这两句都算通知已经完成。用户明确要求不发通知并传了 `-SkipNotify` 时，应打印 `Skipped notify of release <NEW>`，这也算通知步骤已结束，禁止再跑 `notify:release`。没有这三句之一、或 `N/N` 不完整时，才按脚本警告里的命令重试 `notify:release`。已经打印过 `Notified`、`Already notified` 或 `Skipped notify` 时，禁止再执行 `notify:release`，包括为了验收或补文案。回执在 `deploy/release-notices/<id>.json`（不入库）。不要为了补通知再发一次公网。
+发布脚本应打印 `Notified N/N recipients of release <NEW>`，或在该版本已经发过时打印 `Already notified 1/1 recipients of release <NEW>`。这两句都算通知已经完成，同时要确认卡片正文含 GitHub 提交短 SHA 或提交链接。用户明确要求不发通知并传了 `-SkipNotify` 时，应打印 `Skipped notify of release <NEW>`，这也算通知步骤已结束，禁止再跑 `notify:release`，但必须在会话记录写明例外原因。没有这三句之一、或 `N/N` 不完整时，才按脚本警告里的命令重试 `notify:release`。已经打印过 `Notified`、`Already notified` 或 `Skipped notify` 时，禁止再执行 `notify:release`，包括为了验收或补文案。回执在 `deploy/release-notices/<id>.json`（不入库）。不要为了补通知再发一次公网。
 
 ### 严格生产验收（有 Cookie 才跑）
 
@@ -226,6 +237,7 @@ pwsh.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\Recover-AIBJ
 
 同一轮写入 `docs/会话与决策记录.md`：
 
+- GitHub 提交短 SHA、目标分支、推送结果；飞书通知内容、回执或失败重试结果
 - 状态、新 `releaseId`、活动端口、是否改 FRP（应为否）
 - 验证：本机/公网 `/readyz`、首页是否生产包、运行验收是否通过、是否跑了 `-RequireProductionChecks`、飞书发布提醒是否 `Notified N/N`
 - 后续动作：用户需硬刷新；下次目标端口（另一侧蓝/绿）
