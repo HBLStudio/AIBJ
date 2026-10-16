@@ -3,34 +3,70 @@
 @theme {
   --font-sans: "Inter", "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-serif: "Iowan Old Style", "Songti SC", "STSong", serif;
+
+  /* Brand */
   --color-brand: #087f68;
   --color-brand-hover: #066b58;
   --color-brand-surface: #eef8f5;
+  --color-brand-surface-hover: #d5eadc;
+  --color-brand-ink: #123f34;
+  --color-brand-deep: #163128;
+  --color-brand-deep-hover: #214d3d;
+  --color-brand-accent: #d6fa72;
+
+  /* Text */
+  --color-ink-strong: #1f3038;
   --color-ink: #2a3c45;
   --color-text: #40525b;
   --color-muted: #607078;
-  --color-subtle: #607078;
+  --color-subtle: #7a857e;
+
+  /* Status */
   --color-danger: #a94a36;
   --color-danger-hover: #8e3828;
   --color-danger-surface: #fff7f5;
+  --color-warning: #825e2d;
+  --color-warning-border: #f0d6ad;
+  --color-warning-surface: #fffaf2;
+
+  /* Surfaces & borders */
+  --color-canvas: #f5f7f8;
   --color-surface: #ffffff;
   --color-surface-muted: #f8fafb;
   --color-border: #dce5e6;
+  --color-border-strong: #b9d8cf;
+  --color-focus: #8fbcb0;
+
+  /* Spacing */
   --spacing-workspace: 12px;
   --spacing-panel: 16px;
+  --spacing-section: 24px;
+
+  /* Radius */
   --radius-control: 6px;
+  --radius-card: 8px;
   --radius-panel: 12px;
+
+  /* Shadows */
+  --shadow-card: 0 1px 2px rgb(23 53 43 / 0.06);
+  --shadow-popover: 0 8px 24px rgb(23 53 43 / 0.14);
   --shadow-panel: 0 10px 30px rgb(23 53 43 / 0.12);
 }
 
 * { box-sizing: border-box; }
 
-html { background: #f5f7f8; }
+html { background: var(--color-canvas); }
 
 body { margin: 0; min-width: 320px; }
 
 @layer base {
   button, select { font: inherit; }
+
+  /* Default focus ring for elements without an explicit focus style */
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
 }
 
 button { cursor: pointer; }
