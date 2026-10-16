@@ -402,7 +402,7 @@ export async function registerQuoteDetailRoutes(
       } catch (error) {
         const code = error instanceof Error ? error.message : "";
         if (code === "quote_not_found") return reply.code(404).send({ error: code });
-        if (DETAIL_SAVE_VALIDATION_ERRORS.has(code) || code === "quote_gold_price_required" || code === "quote_stone_weight_required") return reply.code(400).send({ error: code });
+        if (DETAIL_SAVE_VALIDATION_ERRORS.has(code) || code === "quote_stone_weight_required") return reply.code(400).send({ error: code });
         request.log.error({ err: error, quoteId: quote.id }, "Quote detail save failed");
         return reply.code(500).send({ error: "quote_detail_save_failed", requestId: request.id });
       }

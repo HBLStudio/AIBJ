@@ -204,7 +204,7 @@ export async function registerQuoteRoutes(app: FastifyInstance, config: AppConfi
       if (code === 'k_gold_plain_chain_not_found') return reply.code(404).send({ error: code })
       if (code === 'k_gold_plain_chain_not_eligible') return reply.code(409).send({ error: code })
       if (code === 'recognition_result_invalid') return reply.code(409).send({ error: code })
-      if (code === 'quote_gold_price_required' || code === 'quote_stone_weight_required') return reply.code(400).send({ error: code })
+      if (code === 'quote_stone_weight_required') return reply.code(400).send({ error: code })
       return reply.code(500).send({ error: 'quote_product_update_failed' })
     } finally {
       client.release()

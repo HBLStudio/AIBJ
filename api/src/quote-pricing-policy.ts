@@ -25,7 +25,6 @@ export const QUOTE_PRICING_VALIDATION_ERRORS = new Set([
   "quote_links_duplicate",
   "silver_price_not_supported",
   "gold_price_not_supported",
-  "quote_gold_price_required",
   "quote_stone_weight_required",
 ]);
 

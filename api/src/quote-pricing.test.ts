@@ -486,7 +486,7 @@ test('pricing save writes a local archive without Feishu save-record projection'
   await app.close()
 })
 
-test('pricing save rejects an empty gold price before writing calculated amounts', async () => {
+test('pricing save accepts an empty gold price and writes calculated amounts', async () => {
   const queries: string[] = []
   const quote = {
     id: 'quote-id',
@@ -497,11 +497,13 @@ test('pricing save rejects an empty gold price before writing calculated amounts
   }
   const query = async (sql: string) => {
     queries.push(sql)
-    if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_admin', name: '管理员', avatar_url: null, acting_as_role: null, user_id: 'admin-id' }] }
-    if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'super_admin' }] }
-    if (sql.includes('SELECT payload, version, status FROM quotes')) return { rows: [{ payload: quote.payload, version: quote.version, status: quote.status }], rowCount: 1 }
+    if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_admin', name: '管理员', avatar_url: null, acting_as_role: null, user_id: 'admin-id' }], rowCount: 1 }
+    if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'super_admin' }], rowCount: 1 }
     if (sql.includes('FROM quotes q')) return { rows: [quote], rowCount: 1 }
-    return { rows: [] }
+    if (sql.includes('SELECT payload, version, status FROM quotes')) return { rows: [{ payload: quote.payload, version: quote.version, status: quote.status }], rowCount: 1 }
+    if (sql.includes('SELECT feishu_record_id FROM quotes')) return { rows: [{ feishu_record_id: 'rec_quote' }], rowCount: 1 }
+    if (sql.includes('INSERT INTO outbox_messages')) return { rows: [{ id: 'outbox-id' }], rowCount: 1 }
+    return { rows: [], rowCount: 0 }
   }
   const pool = { query, connect: async () => ({ query, release() {} }) } as unknown as Pool
   const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool)
@@ -511,9 +513,9 @@ test('pricing save rejects an empty gold price before writing calculated amounts
     headers: { cookie: 'test_session=session-test' },
     payload: { quoteQuantity: '2' },
   })
-  assert.equal(response.statusCode, 400, response.body)
-  assert.equal(response.json().error, 'quote_gold_price_required')
-  assert.equal(queries.some((sql) => sql.startsWith('UPDATE quotes SET payload')), false)
+  assert.equal(response.statusCode, 200, response.body)
+  assert.equal(response.json().calculation.breakdown.金值, 0)
+  assert.equal(queries.some((sql) => sql.startsWith('UPDATE quotes SET payload')), true)
   await app.close()
 })
 

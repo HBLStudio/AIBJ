@@ -37,9 +37,8 @@ function fixture(overrides: Partial<SaveContext> = {}) {
 
 test('persists pending gold price before applying sync and saving product/detail changes', async (t) => {
   const writes: string[] = []
-  let goldPrice = ''
   const { context, state } = fixture({
-    pricingSave: { canSave: true, saving: false, save: async () => { writes.push('pricing'); goldPrice = '898.56'; return true } },
+    pricingSave: { canSave: true, saving: false, save: async () => { writes.push('pricing'); return true } },
     saveProductFields: async () => { writes.push('product') },
     detailSave: { canSave: true, saving: false, save: async () => { writes.push('detail'); return true } },
   })
@@ -49,7 +48,6 @@ test('persists pending gold price before applying sync and saving product/detail
       writes.push('sync')
       assert.equal(new Headers(init.headers).get('Idempotency-Key'), 'sync-draft')
       assert.deepEqual(JSON.parse(String(init.body)), { draftId: 'sync-draft' })
-      if (!goldPrice) return Response.json({ error: 'quote_gold_price_required' }, { status: 400 })
       return Response.json({ applied: true })
     }
     return Response.json(quote)

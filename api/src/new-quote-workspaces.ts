@@ -98,7 +98,7 @@ export async function registerNewQuoteWorkspaceRoutes(app: FastifyInstance, conf
       return { initialized: true, rows, calculation }
     } catch (error) {
       const code = error instanceof Error ? error.message : ''
-      if (code.startsWith('detail_') || code === 'quote_gold_price_required' || code === 'quote_stone_weight_required') return reply.code(400).send({ error: code })
+      if (code.startsWith('detail_') || code === 'quote_stone_weight_required') return reply.code(400).send({ error: code })
       request.log.error({ err: error, recordId: request.params.recordId }, 'Labor detail rows save failed')
       return reply.code(500).send({ error: 'labor_detail_save_failed', requestId: request.id })
     }

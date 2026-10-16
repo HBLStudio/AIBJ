@@ -211,8 +211,8 @@ test("preserves an explicit zero quantity instead of defaulting it to one", () =
   assert.equal(result.breakdown.其他费, 0);
 });
 
-test("rejects missing gold price and weight-priced stone weight before saving", () => {
-  assert.equal(validateQuoteCalculationInputs("18K", { 足金金价: "" }, []), "quote_gold_price_required");
+test("allows an empty gold price but still requires weight-priced stone weight", () => {
+  assert.equal(validateQuoteCalculationInputs("18K", { 足金金价: "" }, []), null);
   assert.equal(validateQuoteCalculationInputs("S925", {}, [
     { groupKey: "石头明细", auxiliaryInfo: "石头材质：天然钻", fieldValues: { unit: "ct", unitPrice: "10" } },
   ]), "quote_stone_weight_required");

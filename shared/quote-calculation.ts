@@ -395,11 +395,6 @@ function liveRowAmount(row: QuoteCalculationRow, fields: Record<string, unknown>
 
 /** Validate inputs that must be present before a quote calculation is saved. */
 export function validateQuoteCalculationInputs(material: string, fields: Record<string, unknown>, rows: QuoteCalculationRow[]) {
-  const materialText = String(material ?? "").trim();
-  if (getGoldValueRule(materialText) && !isKGoldPlainChainCatalogQuote(fields)) {
-    const goldPrice = String(fields.足金金价 ?? "").trim();
-    if (!goldPrice || !Number.isFinite(Number(goldPrice))) return "quote_gold_price_required" as const;
-  }
   for (const row of rows) {
     if (row.groupKey !== "石头明细") continue;
     const stone = `${stoneMaterialText(row)} ${row.auxiliaryInfo ?? ""}`;

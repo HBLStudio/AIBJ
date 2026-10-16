@@ -30,7 +30,7 @@ async function mockSyncSave(page: Page, failFirst?: 'pricing' | 'sync') {
       writes.push('pricing')
       if (failFirst === 'pricing' && !failed) {
         failed = true
-        await route.fulfill({ status: 400, json: { error: 'quote_gold_price_required', requestId: 'pricing-failed' } })
+        await route.fulfill({ status: 400, json: { error: 'quote_pricing_save_failed', requestId: 'pricing-failed' } })
         return
       }
       goldPrice = String(route.request().postDataJSON().goldPrice)
@@ -53,9 +53,9 @@ async function mockSyncSave(page: Page, failFirst?: 'pricing' | 'sync') {
   await page.route('**/api/quotes/e2e-sync-target/sync-drafts/apply', async (route) => {
     writes.push('sync')
     draftIds.push(route.request().headers()['idempotency-key'])
-    if (!goldPrice || (failFirst === 'sync' && !failed)) {
+    if (failFirst === 'sync' && !failed) {
       failed = true
-      await route.fulfill({ status: 400, json: { error: !goldPrice ? 'quote_gold_price_required' : 'sync_draft_apply_failed' } })
+      await route.fulfill({ status: 400, json: { error: 'sync_draft_apply_failed' } })
       return
     }
     await route.fulfill({ json: { applied: true, draftId: 'e2e-sync-draft', version: 2 } })

@@ -38,7 +38,7 @@ test('pricing without initialized details keeps the current gold price in fallba
 })
 
 for (const goldPrice of ['898.56', '60', '']) {
-  test(`pricing save validates the submitted gold price ${goldPrice || '(empty)'} when an old snapshot has no price`, async () => {
+  test(`pricing save accepts the submitted gold price ${goldPrice || '(empty)'} when an old snapshot has no price`, async () => {
     const queries: Array<{ sql: string; values?: unknown[] }> = []
     const quote = {
       id: 'quote-id', status: 'quote_review', version: 3, owner_id: null,
@@ -62,13 +62,8 @@ for (const goldPrice of ['898.56', '60', '']) {
         headers: { cookie: 'test_session=session-test' }, payload: { goldPrice },
       })
 
-      assert.equal(response.statusCode, goldPrice ? 200 : 400, response.body)
+      assert.equal(response.statusCode, 200, response.body)
       const writes = queries.filter(({ sql }) => sql.startsWith('UPDATE quotes SET payload'))
-      if (!goldPrice) {
-        assert.equal(response.json().error, 'quote_gold_price_required')
-        assert.equal(writes.length, 0)
-        return
-      }
       assert.equal(response.json().calculation.inputs.fields.足金金价, goldPrice)
       assert.equal(writes.length, 1)
       const payload = writes[0]!.values![1] as { fields: Record<string, unknown> }
