@@ -10,6 +10,12 @@ export type SupplierRosterRow = { name: string; purchaserUnionId: string; purcha
 
 type Queryable = { query: (sql: string, params?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }> }
 
+function referenceFields(payload: unknown): Record<string, unknown> {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return {}
+  const fields = (payload as { fields?: unknown }).fields
+  return fields && typeof fields === 'object' && !Array.isArray(fields) ? fields as Record<string, unknown> : {}
+}
+
 export async function listPurchaserUsers(pool: Queryable): Promise<PurchaserUser[]> {
   const result = await pool.query(
     `SELECT DISTINCT u.feishu_union_id AS union_id, u.name, u.avatar_url
@@ -37,9 +43,7 @@ export async function listSupplierRoster(pool: Queryable): Promise<SupplierRoste
   )
   const rows: SupplierRosterRow[] = []
   for (const row of result.rows) {
-    const fields = row.payload && typeof row.payload === 'object' && !Array.isArray(row.payload)
-      ? (row.payload as { fields?: Record<string, unknown> }).fields ?? {}
-      : {}
+    const fields = referenceFields(row.payload)
     const name = scalarReferenceValue(fields[SUPPLIER_ROSTER_NAME_FIELD])
     const purchaserUnionId = typeof row.purchaser_union_id === 'string' ? row.purchaser_union_id : scalarReferenceValue(fields[SUPPLIER_ROSTER_PURCHASER_FIELD])
     if (!name || !purchaserUnionId) continue
@@ -51,6 +55,19 @@ export async function listSupplierRoster(pool: Queryable): Promise<SupplierRoste
     })
   }
   return rows
+}
+
+export async function listSupplierRosterNames(pool: Queryable): Promise<string[]> {
+  const result = await pool.query(
+    `SELECT payload
+       FROM reference_records
+      WHERE category = $1 AND deleted_at IS NULL
+      ORDER BY business_id`,
+    [SUPPLIER_ROSTER_TABLE],
+  )
+  return [...new Set(result.rows
+    .map((row) => scalarReferenceValue(referenceFields(row.payload)[SUPPLIER_ROSTER_NAME_FIELD]))
+    .filter(Boolean))]
 }
 
 export async function findSupplierRoster(pool: Queryable, supplierName: string): Promise<SupplierRosterRow | null> {

@@ -17,6 +17,7 @@ import { hasPolicyAction } from './permission-policies.js'
 import { enqueueJob } from './job-enqueue.js'
 import { getWorkspaceRoles, hasLaborWorkspaceAccess } from './labor-workspace-access.js'
 import type { BaseImage } from './feishu-base.js'
+import { listSupplierRosterNames } from './purchaser-users.js'
 
 const MAX_ORDERS = 100
 const MAX_IMAGES_PER_ORDER = 10
@@ -48,6 +49,25 @@ const ordersInputSchema = z.array(orderInputSchema).min(1).max(MAX_ORDERS)
 type OrderInput = z.infer<typeof orderInputSchema>
 type SessionUser = NonNullable<Awaited<ReturnType<typeof getSessionUser>>>
 type PreparedOrder = OrderInput & { images: BaseImage[]; packagingImages: BaseImage[]; cadImages: BaseImage[] }
+
+export async function assertDesignDevSuppliersInRoster(
+  pool: Pick<Pool, 'query'>,
+  orders: Array<Pick<OrderInput, 'origin' | 'supplier'>>,
+) {
+  const suppliers = [...new Set(orders
+    .filter((order) => order.origin === 'design_dev' || order.origin === 'quoter')
+    .map((order) => order.supplier.trim())
+    .filter(Boolean))]
+  if (!suppliers.length) return
+  const roster = new Set(await listSupplierRosterNames(pool))
+  const missing = suppliers.find((supplier) => !roster.has(supplier))
+  if (missing) {
+    throw Object.assign(new Error('design_dev_supplier_not_in_roster'), {
+      statusCode: 400,
+      supplierName: missing,
+    })
+  }
+}
 
 export function canCreateDesignDevOrders(roles: Iterable<string>) {
   return canCreateExcelProductionOrders(roles)
@@ -196,6 +216,8 @@ async function createDesignDevOrders(
       if (!inserted) throw Object.assign(new Error('design_dev_order_idempotency_in_progress'), { statusCode: 409 })
     }
 
+    await assertDesignDevSuppliersInRoster(client, orders)
+
     const records: Array<{ orderId: string; status: string; syncStatus: string }> = []
     for (const order of orders) {
       const orderId = crypto.randomUUID()
@@ -340,13 +362,18 @@ export async function registerDesignDevOrderRoutes(app: FastifyInstance, config:
       if (code === 'design_dev_order_idempotency_key_reused' || code === 'design_dev_order_idempotency_in_progress') {
         return reply.code(409).send({ error: code })
       }
+      const supplierName = typeof (error as { supplierName?: unknown }).supplierName === 'string'
+        ? (error as { supplierName: string }).supplierName
+        : undefined
       request.log.error({ err: error }, 'Design-dev production order creation failed')
       return reply.code(status).send({
         error: code === 'design_dev_order_quantity_invalid'
           || code === 'design_dev_order_unit_price_invalid'
           || code === 'design_dev_order_casting_weight_invalid'
+          || code === 'design_dev_supplier_not_in_roster'
           ? code
           : 'design_dev_order_create_failed',
+        ...(supplierName ? { supplier: supplierName } : {}),
         requestId: request.id,
       })
     }

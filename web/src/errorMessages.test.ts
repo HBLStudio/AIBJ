@@ -81,6 +81,10 @@ test('maps design-dev production order errors to readable messages', () => {
     readableApiError(new ApiError('design_dev_order_images_required', 400, 'design_dev_order_images_required', 'dd-4'), '生产单提交失败'),
     '每条生产单至少需要一张产品图或包装图。 请求 ID：dd-4',
   )
+  assert.equal(
+    readableApiError(new ApiError('design_dev_supplier_not_in_roster', 400, 'design_dev_supplier_not_in_roster', 'dd-5'), '生产单提交失败'),
+    '供应商不在供应商花名册中，请先维护花名册后再提交。 请求 ID：dd-5',
+  )
 })
 
 test('maps quote urgent quota and admin setting errors to readable messages', () => {

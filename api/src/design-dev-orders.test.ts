@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
-import { allowedExcelProductionOrderOrigins, canCreateDesignDevOrders, designDevOrderFingerprint, parseDesignDevOrdersInput } from './design-dev-orders.js'
+import { allowedExcelProductionOrderOrigins, assertDesignDevSuppliersInRoster, canCreateDesignDevOrders, designDevOrderFingerprint, parseDesignDevOrdersInput } from './design-dev-orders.js'
 
 test('design_dev, quoter and super_admin can create excel production orders', () => {
   assert.equal(canCreateDesignDevOrders(['design_dev']), true)
@@ -51,6 +51,25 @@ test('parses design-dev Excel metadata and rejects invalid payloads', () => {
 test('design-dev order route checks the labor action policy', () => {
   const source = fs.readFileSync(new URL('./design-dev-orders.ts', import.meta.url), 'utf8')
   assert.match(source, /labor\.design_dev_order\.create/)
+})
+
+test('rejects an Excel order whose supplier is absent from the local roster', async () => {
+  const pool = {
+    query: async () => ({ rows: [{ payload: { fields: { 供应商名称: '供应商甲' } } }] }),
+  }
+  await assert.rejects(
+    () => assertDesignDevSuppliersInRoster(pool, [{ origin: 'design_dev', supplier: '供应商乙' }]),
+    (error: unknown) => error instanceof Error
+      && error.message === 'design_dev_supplier_not_in_roster'
+      && (error as { supplierName?: string }).supplierName === '供应商乙',
+  )
+})
+
+test('accepts a supplier present in the local roster', async () => {
+  const pool = {
+    query: async () => ({ rows: [{ payload: { fields: { 供应商名称: '供应商甲' } } }] }),
+  }
+  await assertDesignDevSuppliersInRoster(pool, [{ origin: 'quoter', supplier: '供应商甲' }])
 })
 
 test('parses quoter excel metadata without requiring product images', () => {

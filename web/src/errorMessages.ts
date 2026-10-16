@@ -41,6 +41,7 @@ const apiErrorMessages: Record<string, string> = {
   design_dev_order_quantity_invalid: '数量必须是有效的非负数字。',
   design_dev_order_unit_price_invalid: '单价或确认工费必须是有效的非负数字。',
   design_dev_order_casting_weight_invalid: '倒模重量必须是有效的非负数字。',
+  design_dev_supplier_not_in_roster: '供应商不在供应商花名册中，请先维护花名册后再提交。',
   design_dev_order_create_failed: '生产单创建失败，请稍后重试。',
   design_dev_order_idempotency_key_invalid: '提交请求无效，请刷新后重试。',
   design_dev_order_idempotency_key_reused: '相同提交编号已被其他内容使用，请刷新后重试。',
