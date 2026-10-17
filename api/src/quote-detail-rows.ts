@@ -59,9 +59,16 @@ export function ensureCastingFeeRow(
 ) {
   const withoutCastingFee = rows.filter((row) => row.groupKey !== "倒模费");
   if (suppressed || !hasCastingFee(material, style)) return withoutCastingFee;
-  const weight = calculateCastingWeight(fields);
-  if (!(weight > 0)) return withoutCastingFee;
   const existing = rows.find((row) => row.groupKey === "倒模费");
+  const weight = calculateCastingWeight(fields);
+  // Keep an existing row when the product weight is blank/zero. Saved subtotals
+  // can be intentional manual values, and dropping the row would reset the fee.
+  if (!(weight > 0)) return existing ? rows : withoutCastingFee;
+  const automaticSubtotal = existing
+    ? formatCalculationNumber(Number(existing.unitPrice || "0") * Number(existing.quantity || "0"))
+    : "";
+  const hasManualSubtotal = Boolean(existing?.subtotal.trim())
+    && formatCalculationNumber(Number(existing!.subtotal)) !== automaticSubtotal;
   const fee: QuoteDetailRow = {
     id: existing?.id ?? "ai:倒模费",
     groupKey: "倒模费",
@@ -69,7 +76,7 @@ export function ensureCastingFeeRow(
     auxiliaryInfo: "倒模重量 × 0.4",
     unitPrice: "0.4",
     quantity: formatCalculationNumber(weight),
-    subtotal: formatCalculationNumber(weight * 0.4),
+    subtotal: hasManualSubtotal ? existing!.subtotal : formatCalculationNumber(weight * 0.4),
     note: existing?.note ?? "",
   };
   return existing

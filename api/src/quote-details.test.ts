@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
+import { calculateQuoteCost } from "../../shared/quote-calculation.js";
 import { loadQuoteDetailRows, normalizeStoredDetailRows } from "./quote-details.js";
 import { allowedRowsForQuote, ensureCastingFeeRow, type QuoteDetailRow } from "./quote-detail-rows.js";
 
@@ -123,6 +124,64 @@ test("repairs a missing casting-fee row from casting weight", () => {
   });
 });
 
+test("preserves a saved manual casting-fee subtotal when quote weight is zero", () => {
+  const existing = {
+    ...row("倒模费"),
+    auxiliaryInfo: "倒模重量 × 0.4",
+    unitPrice: "0.4",
+    quantity: "0",
+    subtotal: "2.52",
+  };
+  const rows = ensureCastingFeeRow(
+    [existing],
+    { 材质: "S925", 款式: "耳钉", 倒模重量: "0" },
+    "S925",
+    "耳钉",
+  );
+
+  assert.deepEqual(rows, [existing]);
+  assert.equal(calculateQuoteCost("S925", { 款式: "耳钉" }, rows).breakdown.倒模费, 2.52);
+});
+
+test("updates casting quantity while retaining a manually edited subtotal", () => {
+  const rows = ensureCastingFeeRow([
+    {
+      ...row("倒模费"),
+      auxiliaryInfo: "倒模重量 × 0.4",
+      unitPrice: "0.4",
+      quantity: "0",
+      subtotal: "2.52",
+    },
+  ], { 材质: "S925", 款式: "耳钉", 倒模重量: "6.3" }, "S925", "耳钉");
+
+  assert.deepEqual(
+    rows.find((item) => item.groupKey === "倒模费") && {
+      quantity: rows.find((item) => item.groupKey === "倒模费")!.quantity,
+      subtotal: rows.find((item) => item.groupKey === "倒模费")!.subtotal,
+    },
+    { quantity: "6.3", subtotal: "2.52" },
+  );
+});
+
+test("recalculates an automatic casting-fee subtotal when weight changes", () => {
+  const rows = ensureCastingFeeRow([
+    {
+      ...row("倒模费"),
+      unitPrice: "0.4",
+      quantity: "2",
+      subtotal: "0.8",
+    },
+  ], { 材质: "S925", 款式: "耳钉", 倒模重量: "1.5" }, "S925", "耳钉");
+
+  assert.deepEqual(
+    rows.find((item) => item.groupKey === "倒模费") && {
+      quantity: rows.find((item) => item.groupKey === "倒模费")!.quantity,
+      subtotal: rows.find((item) => item.groupKey === "倒模费")!.subtotal,
+    },
+    { quantity: "1.5", subtotal: "0.6" },
+  );
+});
+
 test("keeps an explicitly suppressed casting-fee row deleted", () => {
   const rows = ensureCastingFeeRow([
     row("倒模费"),
@@ -188,6 +247,34 @@ test("opening an already repaired detail set is idempotent", async () => {
     payload: { fields: { 材质: "S925", 款式: "耳夹", 倒模重量: "1.5", 银价: "14.5" } },
   }, { autoRepairCastingFee: true });
   assert.equal(loaded.castingFeeRepaired, false);
+  assert.equal(connected, false);
+});
+
+test("reloading a manual casting-fee subtotal without product weight keeps it in pricing", async () => {
+  const savedCastingFee = {
+    ...row("倒模费"),
+    auxiliaryInfo: "倒模重量 × 0.4",
+    unitPrice: "0.4",
+    quantity: "0",
+    subtotal: "2.52",
+  };
+  let connected = false;
+  const pool = {
+    query: async <T>(sql: string) => sql.includes("quote_detail_sets")
+      ? { rows: [{ rows: [savedCastingFee], version: 7, casting_fee_suppressed: false }] as T[], rowCount: 1 }
+      : { rows: [] as T[], rowCount: 0 },
+    connect: async () => { connected = true; throw new Error("should_not_repair_existing_row"); },
+  } as never;
+
+  const loaded = await loadQuoteDetailRows(pool, {
+    id: "quote-id",
+    version: 7,
+    status: "draft",
+    payload: { fields: { 材质: "S925", 款式: "耳钉", 倒模重量: "0", 银价: "14.5", 银价来源: "manual" } },
+  }, { autoRepairCastingFee: true });
+
+  assert.equal(loaded.rows.find((item) => item.groupKey === "倒模费")?.subtotal, "2.52");
+  assert.equal(loaded.calculation?.breakdown.倒模费, 2.52);
   assert.equal(connected, false);
 });
 
