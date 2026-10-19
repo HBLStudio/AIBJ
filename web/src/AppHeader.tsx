@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { ArrowLeft, Sparkles } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Sparkles } from 'lucide-react'
 import { PersonAvatar } from './PersonBadge'
 import type { AdminPreviewUser } from './AdminUserSwitcher'
 import { QuoteLegacySystemIdLink } from './QuoteLegacySystemIdLink'
@@ -50,18 +50,24 @@ export function AppHeader(props: AppHeaderProps) {
       <div data-app-header-bar className={`flex h-[68px] items-center justify-between ${PAGE_SHELL_X}`}>
         <div className="flex shrink-0 items-center gap-3 sm:gap-4">
           {isDetailPage ? (
-            <div className="flex shrink-0 items-center gap-1" aria-label="页面导航">
+            <nav className="flex min-w-0 shrink-0 items-center gap-1.5 text-sm" aria-label="页面导航">
               <button
                 type="button"
                 aria-label="返回列表"
                 title="返回列表"
                 onClick={onReturnToList}
-                className="inline-flex h-9 items-center gap-1.5 rounded-control bg-brand-surface px-2.5 text-sm font-semibold text-brand-ink transition hover:bg-brand-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-control bg-brand-surface px-2.5 text-sm font-semibold text-brand-ink transition hover:bg-brand-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
               >
                 <ArrowLeft size={15} strokeWidth={2.4} />
                 <span>列表</span>
               </button>
-            </div>
+              {activeWorkspace && <>
+                <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-subtle" />
+                <span className="max-w-28 truncate text-muted sm:max-w-none">{visibleWorkspaces.find((item) => item.id === activeWorkspace)?.name ?? '工作台'}</span>
+                <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-subtle" />
+                <span className="shrink-0 font-medium text-text">流程详情</span>
+              </>}
+            </nav>
           ) : (
             <>
               <div className="flex shrink-0 items-center gap-2.5 px-1 py-1">

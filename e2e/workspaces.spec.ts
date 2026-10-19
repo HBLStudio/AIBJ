@@ -658,6 +658,8 @@ test('opens a production order detail page from the list and toggles inline prod
   await page.getByText('GSR-DRAWER-1').click()
   await expect(page).toHaveURL(/\/production-orders\/po-drawer-1$/)
   await expect(page).toHaveTitle('AIBJ2.0 | 生产数据详情')
+  await expect(page.getByRole('navigation', { name: '页面导航' })).toContainText('生产数据')
+  await expect(page.getByRole('navigation', { name: '页面导航' })).toContainText('流程详情')
   await expect(page.getByRole('button', { name: /全部生产单/ })).toHaveCount(0)
   await expect(page.getByRole('main', { name: '生产流程工作区' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '确认 CAD' })).toBeVisible()
