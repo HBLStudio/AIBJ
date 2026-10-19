@@ -43,10 +43,10 @@ export function ProductionSampleCapture({
 
   if (!isMobile) {
     return (
-      <div className="mx-auto flex min-h-64 w-full max-w-2xl flex-col items-center justify-center border-y border-[#dce5e6] px-6 text-center">
-        <Smartphone size={30} className="text-[#087f68]" aria-hidden="true" />
-        <h3 className="mt-3 text-sm font-semibold text-[#263b43]">请在手机上完成样品拍摄</h3>
-        <p className="mt-1 max-w-md text-sm leading-6 text-[#607078]">样品图步骤需要现场拍摄照片和视频。请在手机浏览器打开这条生产单，拍摄后再提交。</p>
+      <div className="mx-auto flex min-h-64 w-full max-w-2xl flex-col items-center justify-center border-y border-border px-6 text-center">
+        <Smartphone size={30} className="text-brand" aria-hidden="true" />
+        <h3 className="mt-3 text-sm font-semibold text-ink">请在手机端拍摄并提交样品影像</h3>
+        <p className="mt-1 max-w-md text-sm leading-6 text-muted">样品影像需要同时包含照片和视频，请在手机浏览器打开这条生产单完成拍摄。</p>
       </div>
     )
   }
@@ -55,11 +55,11 @@ export function ProductionSampleCapture({
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col">
       <div>
         <div className="grid grid-cols-2 gap-3">
-          <button type="button" disabled={disabled} onClick={() => photoInput.current?.click()} className="inline-flex h-24 flex-col items-center justify-center gap-2 rounded-md border border-brand bg-brand-surface px-3 text-base font-semibold text-brand transition-colors hover:bg-[#e0f2eb] disabled:opacity-50" aria-label="拍照打开相机">
+          <button type="button" disabled={disabled} onClick={() => photoInput.current?.click()} className="inline-flex h-24 flex-col items-center justify-center gap-2 rounded-control border border-brand bg-brand-surface px-3 text-base font-semibold text-brand transition-colors hover:bg-brand-surface-hover disabled:opacity-50" aria-label="拍照打开相机">
             <Camera size={24} aria-hidden="true" />
             <span>拍照</span>
           </button>
-          <button type="button" disabled={disabled} onClick={() => videoInput.current?.click()} className="inline-flex h-24 flex-col items-center justify-center gap-2 rounded-md border border-brand bg-brand-surface px-3 text-base font-semibold text-brand transition-colors hover:bg-[#e0f2eb] disabled:opacity-50" aria-label="拍视频打开摄像机">
+          <button type="button" disabled={disabled} onClick={() => videoInput.current?.click()} className="inline-flex h-24 flex-col items-center justify-center gap-2 rounded-control border border-brand bg-brand-surface px-3 text-base font-semibold text-brand transition-colors hover:bg-brand-surface-hover disabled:opacity-50" aria-label="拍视频打开摄像机">
             <Video size={24} aria-hidden="true" />
             <span>拍视频</span>
           </button>
@@ -70,11 +70,11 @@ export function ProductionSampleCapture({
       </div>
 
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 py-2 text-xs font-medium" aria-live="polite">
-        <span className={photoReady ? 'text-[#087f68]' : 'text-[#9a6528]'}><Camera size={13} className="mr-1 inline" aria-hidden="true" />{photoReady ? '照片已添加' : '还需要照片'}</span>
-        <span className={videoReady ? 'text-[#087f68]' : 'text-[#9a6528]'}><Video size={13} className="mr-1 inline" aria-hidden="true" />{videoReady ? '视频已添加' : '还需要视频'}</span>
-        <span className="text-[#607078]">已添加 {attachments.length + files.length} 个文件</span>
+        <span className={photoReady ? 'text-brand' : 'text-warning'}><Camera size={13} className="mr-1 inline" aria-hidden="true" />{photoReady ? '照片已添加' : '还需要照片'}</span>
+        <span className={videoReady ? 'text-brand' : 'text-warning'}><Video size={13} className="mr-1 inline" aria-hidden="true" />{videoReady ? '视频已添加' : '还需要视频'}</span>
+        <span className="text-muted">已添加 {attachments.length + files.length} 个文件</span>
       </div>
-      {inputError && <p role="alert" className="mt-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-xs text-[#a94a36]">{inputError}</p>}
+      {inputError && <p role="alert" className="mt-3 rounded-control border border-danger bg-danger-surface px-3 py-2 text-xs text-danger">{inputError}</p>}
       <input ref={photoInput} type="file" accept="image/*" capture="environment" className="sr-only" aria-label="拍摄样品照片" disabled={disabled} onChange={(event) => take(event.currentTarget)} />
       <input ref={videoInput} type="file" accept="video/*" capture="environment" className="sr-only" aria-label="拍摄样品视频" disabled={disabled} onChange={(event) => take(event.currentTarget)} />
       <input ref={libraryInput} type="file" accept="image/*,video/*" multiple className="sr-only" aria-label="从相册选择样品照片或视频" disabled={disabled} onChange={(event) => take(event.currentTarget)} />
@@ -83,15 +83,15 @@ export function ProductionSampleCapture({
         <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {attachments.map((item, index) => (
             <li key={`${item.fileToken}-${index}`} className="min-w-0">
-              {isProductionVideoAttachment(item) ? <video src={item.url} controls playsInline preload="metadata" aria-label={item.name} className="aspect-video w-full rounded-md border border-[#dce5e6] bg-black" /> : <img src={item.url} alt={item.name} className="aspect-video w-full rounded-md border border-[#dce5e6] bg-[#f8fafb] object-contain" />}
-              <p className="mt-1 truncate text-xs text-[#62747a]">{item.name || `样品文件 ${index + 1}`}</p>
+              {isProductionVideoAttachment(item) ? <video src={item.url} controls playsInline preload="metadata" aria-label={item.name} className="aspect-video w-full rounded-control border border-border bg-black" /> : <img src={item.url} alt={item.name} className="aspect-video w-full rounded-control border border-border bg-surface-muted object-contain" />}
+              <p className="mt-1 truncate text-xs text-muted">{item.name || `样品文件 ${index + 1}`}</p>
             </li>
           ))}
           {pending.map((item, index) => (
             <li key={`${item.file.name}-${index}`} className="relative min-w-0">
-              {item.file.type.startsWith('video/') ? <video src={item.url} controls playsInline preload="metadata" aria-label={`待上传 ${item.file.name}`} className="aspect-video w-full rounded-md border border-[#8fc9b8] bg-black" /> : <img src={item.url} alt={item.file.name} className="aspect-video w-full rounded-md border border-[#8fc9b8] bg-[#f8fafb] object-contain" />}
-              <p className="mt-1 truncate pr-6 text-xs text-[#62747a]">{item.file.name}</p>
-              <button type="button" disabled={disabled} aria-label={`移除 ${item.file.name}`} onClick={() => onRemove(index)} className="absolute right-1 top-1 grid size-7 place-items-center rounded-full bg-white text-[#a94a36] shadow-sm disabled:opacity-50"><Trash2 size={14} /></button>
+              {item.file.type.startsWith('video/') ? <video src={item.url} controls playsInline preload="metadata" aria-label={`待上传 ${item.file.name}`} className="aspect-video w-full rounded-control border border-border-strong bg-black" /> : <img src={item.url} alt={item.file.name} className="aspect-video w-full rounded-control border border-border-strong bg-surface-muted object-contain" />}
+              <p className="mt-1 truncate pr-6 text-xs text-muted">{item.file.name}</p>
+              <button type="button" disabled={disabled} aria-label={`移除 ${item.file.name}`} onClick={() => onRemove(index)} className="absolute right-1 top-1 grid size-7 place-items-center rounded-full bg-surface text-danger shadow-sm disabled:opacity-50"><Trash2 size={14} /></button>
             </li>
           ))}
         </ul>

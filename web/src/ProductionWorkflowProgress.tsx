@@ -13,8 +13,8 @@ function StepIcon({ step }: { step: ProductionWorkflowStep }) {
 
 function stepLabelClass(step: ProductionWorkflowStep) {
   if (step.state === 'current') return 'font-semibold text-[#0a6a58]'
-  if (step.state === 'done') return 'text-[#40525b]'
-  return 'text-[#607078]'
+  if (step.state === 'done') return 'text-text'
+  return 'text-muted'
 }
 
 const stepActions: Record<string, string[]> = {
@@ -52,7 +52,7 @@ function StepList({ steps, events }: { steps: ProductionWorkflowStep[]; events: 
       {steps.map((step, index) => (
         <li key={step.key} aria-current={step.state === 'current' ? 'step' : undefined} className="flex min-w-[96px] flex-1 items-start">
           <div className="flex min-w-0 flex-col items-center text-center">
-            <span className={`grid size-7 place-items-center rounded-full border ${step.state === 'done' ? 'border-[#087f68] bg-[#087f68] text-white' : step.state === 'current' ? 'border-[#087f68] bg-[#eaf8f3] text-[#0a6a58]' : 'border-[#cbd7d9] bg-white text-[#607078]'}`}>
+            <span className={`grid size-7 place-items-center rounded-full border ${step.state === 'done' ? 'border-brand bg-brand text-white' : step.state === 'current' ? 'border-brand bg-brand-surface text-brand-deep' : 'border-border bg-surface text-muted'}`}>
               <StepIcon step={step} />
             </span>
             <span className={`mt-1.5 max-w-[96px] text-xs leading-4 ${stepLabelClass(step)}`}>{step.label}</span>
@@ -69,7 +69,7 @@ function StepList({ steps, events }: { steps: ProductionWorkflowStep[]; events: 
               ) : null
             })()}
           </div>
-          {index < steps.length - 1 && <span aria-hidden="true" className={`mt-3.5 h-px min-w-3 flex-1 ${step.state === 'done' ? 'bg-[#087f68]' : 'bg-[#dce5e6]'}`} />}
+          {index < steps.length - 1 && <span aria-hidden="true" className={`mt-3.5 h-px min-w-3 flex-1 ${step.state === 'done' ? 'bg-brand' : 'bg-border'}`} />}
         </li>
       ))}
     </ol>

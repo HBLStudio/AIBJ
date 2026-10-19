@@ -438,7 +438,7 @@ test('sample media step is mobile-only and requires a photo plus video before su
     localStorage.setItem('e2e-touch-points', '0')
   })
   await page.reload()
-  await expect(page.getByRole('heading', { name: '请在手机上完成样品拍摄' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '请在手机端拍摄并提交样品影像' })).toBeVisible()
   await expect(page.getByLabel('拍摄样品照片')).toHaveCount(0)
   await expect(page.getByLabel('拍摄样品视频')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '提交样品影像' })).toHaveCount(0)
@@ -634,6 +634,7 @@ test('opens a production order detail page from the list and toggles inline prod
     if (url.includes('/po-drawer-1')) {
       if (route.request().method() === 'PATCH') {
         saved = true
+        detail.sku = 'GSR-DRAWER-1A'
         return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) })
       }
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(detail) })

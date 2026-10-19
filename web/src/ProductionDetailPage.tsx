@@ -1,6 +1,7 @@
 import { LoadingStatus } from './LoadingStatus'
-import { useEffect, useMemo, useState } from 'react'
-import { Save } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, RefreshCw, Save } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router'
 import { requestJson } from './apiClient'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -21,6 +22,7 @@ import { productionCurrentTask } from '../../shared/production-current-task'
 import { isMobileProductionClient, isProductionImageAttachment, isProductionVideoAttachment } from '../../shared/production-media'
 import { readableApiError } from './errorMessages'
 import { UiButton } from './UiButton'
+import { useOperationNotify } from './OperationCenter'
 import { getProductionDetailId } from './productionDetailRoute'
 import { DETAIL_UNAVAILABLE_MESSAGE, isDetailUnavailableError, workspaceListReturnPath } from './workspaceReturnPath'
 import {
@@ -40,11 +42,12 @@ export function ProductionDetailPage({
 }) {
   const navigate = useNavigate()
   const location = useLocation()
+  const queryClient = useQueryClient()
+  const notify = useOperationNotify()
   const orderId = getProductionDetailId(location.pathname)
-  const [detail, setDetail] = useState<ProductionDetail | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [busy, setBusy] = useState(false)
+  const draftOrderId = useRef<string | null>(null)
+  const [actionRefreshing, setActionRefreshing] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
   const [voidOpen, setVoidOpen] = useState(false)
   const [orderOpen, setOrderOpen] = useState(false)
   const [remakeOpen, setRemakeOpen] = useState(false)
@@ -57,46 +60,68 @@ export function ProductionDetailPage({
   const [cadFiles, setCadFiles] = useState<File[]>([])
   const [sampleFiles, setSampleFiles] = useState<File[]>([])
   const [sampleBulkOpen, setSampleBulkOpen] = useState(false)
+  const [sampleConfirm, setSampleConfirm] = useState<'入库发货' | '重新做' | null>(null)
+  const [returnedConfirmOpen, setReturnedConfirmOpen] = useState(false)
+  const [voidConfirmOpen, setVoidConfirmOpen] = useState(false)
   const [commentsRefreshKey, setCommentsRefreshKey] = useState(0)
   const [imageTab, setImageTab] = useState<ProductionImageTab>('product')
   const [imageIndex, setImageIndex] = useState(0)
   const [cadIndex, setCadIndex] = useState(0)
   const [sampleIndex, setSampleIndex] = useState(0)
   const [reasonOpen, setReasonOpen] = useState<{ action: 'confirm_cad'; result: string } | null>(null)
+  const detailQuery = useQuery<ProductionDetail, unknown>({
+    queryKey: ['production-order-detail', orderId],
+    enabled: Boolean(orderId),
+    queryFn: () => requestJson<ProductionDetail>(`/api/production-workspace/${encodeURIComponent(orderId!)}`),
+  })
+  const saveMutation = useMutation({
+    mutationFn: (body: FormData) => requestJson(`/api/production-workspace/${encodeURIComponent(orderId!)}`, { method: 'PATCH', body }),
+  })
+  const actionMutation = useMutation({
+    mutationFn: ({ body, extraHeaders }: { body: Record<string, unknown>; extraHeaders?: HeadersInit }) => requestJson(`/api/production-workspace/${encodeURIComponent(orderId!)}/actions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...extraHeaders },
+      body: JSON.stringify(body),
+    }),
+  })
+  const detail = detailQuery.data ?? null
+  const pageError = detailQuery.error && !isDetailUnavailableError(detailQuery.error)
+    ? readableApiError(detailQuery.error, DETAIL_UNAVAILABLE_MESSAGE)
+    : null
   const canEditSalesFields = detail?.canEditSalesFields ?? canSalesAct
   const canEditFollowerFields = detail?.canEditFollowerFields ?? canFollowAct
   const hideRestricted = productionFollowerHidesRestrictedFields(canEditSalesFields, canEditFollowerFields)
-  const mobileClient = typeof navigator !== 'undefined' && isMobileProductionClient(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)
+  const mobileClient = useMemo(() => typeof navigator !== 'undefined' && isMobileProductionClient(navigator.userAgent, navigator.platform, navigator.maxTouchPoints), [])
 
   useEffect(() => {
-    if (!orderId) {
-      setLoading(false)
-      return
+    if (detailQuery.error && isDetailUnavailableError(detailQuery.error)) {
+      navigate(workspaceListReturnPath(location.state, '/production-orders'), { replace: true })
     }
-    let active = true
-    setDetailsVisible(false)
-    setDetail(null)
-    setError(null)
-    setLoading(true)
-    void requestJson<ProductionDetail>(`/api/production-workspace/${encodeURIComponent(orderId)}`).then((result) => {
-      if (!active) return
-      setDetail(result)
-      onRecordIdChange(result.feishuRecordId ?? result.id)
-      setLoading(false)
-    }).catch((cause) => {
-      if (!active) return
-      if (isDetailUnavailableError(cause)) {
-        navigate(workspaceListReturnPath(location.state, '/production-orders'), { replace: true })
-        return
-      }
-      setError(readableApiError(cause, DETAIL_UNAVAILABLE_MESSAGE))
-      setLoading(false)
-    })
-    return () => { active = false }
-  }, [location.state, navigate, onRecordIdChange, orderId])
+  }, [detailQuery.error, location.state, navigate])
 
   useEffect(() => {
-    if (!detail) return
+    draftOrderId.current = null
+    setDetailsVisible(false)
+    setActionError(null)
+    setSku('')
+    setProductionRequirements('')
+    setFollowerSku('')
+    setFollowerRequirements('')
+    setCadFiles([])
+    setSampleFiles([])
+    setImageIndex(0)
+    setCadIndex(0)
+    setSampleIndex(0)
+    setReasonOpen(null)
+    setSampleBulkOpen(false)
+    setSampleConfirm(null)
+    setReturnedConfirmOpen(false)
+    setVoidConfirmOpen(false)
+  }, [orderId])
+
+  useEffect(() => {
+    if (!detail || !orderId || draftOrderId.current === orderId) return
+    draftOrderId.current = orderId
     setSku(detail.sku || '')
     setProductionRequirements(detail.productionRequirements || '')
     setFollowerSku(productionPayloadText(detail.payload, 'followerSku'))
@@ -107,7 +132,12 @@ export function ProductionDetailPage({
     setCadIndex(0)
     setSampleIndex(0)
     setReasonOpen(null)
-  }, [detail])
+  }, [detail, orderId])
+
+  useEffect(() => {
+    if (!detail) return
+    onRecordIdChange(detail.feishuRecordId ?? detail.id)
+  }, [detail, onRecordIdChange])
 
   const task = useMemo(
     () => productionCurrentTask({ status: detail?.status, canSales: canEditSalesFields, canFollow: canEditFollowerFields }),
@@ -122,6 +152,7 @@ export function ProductionDetailPage({
     || cadFiles.length > 0
     || sampleFiles.length > 0
   ))
+  const busy = actionRefreshing || saveMutation.isPending || actionMutation.isPending
   const leaveWarning = useUnsavedChangesWarning(dirty && !busy)
 
   useEffect(() => {
@@ -129,30 +160,19 @@ export function ProductionDetailPage({
     setImageTab(productionPreferredImageTab({ needsFiles: task.needsFiles, primaryAction: task.primaryAction }))
   }, [detail, task.needsFiles, task.primaryAction])
 
-  const runAction = async (body: Record<string, unknown>, extraHeaders?: HeadersInit) => {
-    if (!orderId) return
-    setBusy(true)
+  const refreshDetail = async () => {
+    setActionRefreshing(true)
     try {
-      await requestJson(`/api/production-workspace/${encodeURIComponent(orderId)}/actions`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', ...extraHeaders },
-        body: JSON.stringify(body),
-      })
-      setCommentsRefreshKey((value) => value + 1)
-      const next = await requestJson<ProductionDetail>(`/api/production-workspace/${encodeURIComponent(orderId)}`)
-      setDetail(next)
-      setError(null)
-      onRecordIdChange(next.feishuRecordId ?? next.id)
-    } catch (cause) {
-      setError(readableApiError(cause, '操作失败，请稍后重试。'))
+      const result = await detailQuery.refetch()
+      if (result.error) throw result.error
+      return result.data ?? null
     } finally {
-      setBusy(false)
+      setActionRefreshing(false)
     }
   }
 
-  const saveFields = async () => {
+  const saveFields = async (showToast = true) => {
     if (!orderId || !detail || detail.voided || !dirty) return false
-    setBusy(true)
     try {
       const body = new FormData()
       body.append('payload', JSON.stringify({
@@ -161,23 +181,51 @@ export function ProductionDetailPage({
       }))
       for (const file of cadFiles) body.append('cadImages', file)
       for (const file of sampleFiles) body.append('sampleImages', file)
-      await requestJson(`/api/production-workspace/${encodeURIComponent(orderId)}`, { method: 'PATCH', body })
-      const next = await requestJson<ProductionDetail>(`/api/production-workspace/${encodeURIComponent(orderId)}`)
-      setDetail(next)
+      await saveMutation.mutateAsync(body)
+      queryClient.setQueryData<ProductionDetail>(['production-order-detail', orderId], (current) => current ? {
+        ...current,
+        ...(canEditSalesFields ? { sku, productionRequirements } : {}),
+        ...(canEditFollowerFields ? { payload: { ...(current.payload && typeof current.payload === 'object' && !Array.isArray(current.payload) ? current.payload as Record<string, unknown> : {}), followerSku, followerRequirements } } : {}),
+      } : current)
       setCadFiles([])
       setSampleFiles([])
-      setError(null)
-      onRecordIdChange(next.feishuRecordId ?? next.id)
+      setActionError(null)
+      try {
+        await refreshDetail()
+      } catch {
+        setActionError('资料已保存，但刷新详情失败，请点击重试。')
+      }
+      if (showToast) notify('success', '资料已保存', '生产单资料已保存。')
       return true
     } catch (cause) {
-      setError(readableApiError(cause, '保存失败，请稍后重试。'))
+      setActionError(readableApiError(cause, '保存失败，请稍后重试。'))
       return false
-    } finally {
-      setBusy(false)
     }
   }
 
-  if (!orderId) return <p className="text-sm text-[#607078]">生产单不存在。</p>
+  const runAction = async (body: Record<string, unknown>, extraHeaders?: HeadersInit) => {
+    if (!orderId) return false
+    if (dirty && !(await saveFields(false))) return false
+    setActionError(null)
+    try {
+      await actionMutation.mutateAsync({ body, extraHeaders })
+      setCommentsRefreshKey((value) => value + 1)
+      try {
+        await refreshDetail()
+      } catch {
+        setActionError('操作已提交，但刷新详情失败，请点击重试。')
+      }
+      notify('success', '操作已提交', '生产单状态已更新。')
+      return true
+    } catch (cause) {
+      const message = readableApiError(cause, '操作失败，请稍后重试。')
+      setActionError(message)
+      notify('failure', '操作失败', message)
+      return false
+    }
+  }
+
+  if (!orderId) return <div className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-panel border border-border bg-surface p-6 text-center text-sm text-muted"><p>找不到生产单。</p><UiButton icon={ArrowLeft} onClick={() => navigate(workspaceListReturnPath(location.state, '/production-orders'))}>返回列表</UiButton></div>
   const locked = busy || Boolean(detail?.voided)
   const allowed = new Set(detail?.actions ?? [])
   const cadReady = (detail?.cadImages?.length ?? 0) + cadFiles.length > 0
@@ -186,15 +234,14 @@ export function ProductionDetailPage({
   const sampleReady = samplePhotoReady && sampleVideoReady
   const submitCad = async () => {
     if (!cadReady) return
-    if (cadFiles.length && !(await saveFields())) return
     await runAction({ action: 'submit_cad' })
   }
   const submitSamplePhotos = async () => {
     if (!sampleReady) return
-    if (sampleFiles.length && !(await saveFields())) return
     await runAction({ action: 'submit_sample_photos' }, { 'x-aibj-mobile-production': '1' })
   }
   const pickCad = (result: string) => {
+    setActionError(null)
     if (result === '可生产') {
       void runAction({ action: 'confirm_cad', cadResult: result })
       return
@@ -223,18 +270,19 @@ export function ProductionDetailPage({
       )}
       {action === 'confirm_sample' && (
         <>
-          <UiButton variant="primary" disabled={locked} onClick={() => { void runAction({ action: 'confirm_sample', sampleResult: '入库发货' }) }}>入库发货</UiButton>
-          <UiButton disabled={locked} onClick={() => setSampleBulkOpen(true)}>确认做大货</UiButton>
-          <UiButton disabled={locked} onClick={() => { void runAction({ action: 'confirm_sample', sampleResult: '重新做' }) }}>重新做</UiButton>
+          <UiButton variant="primary" disabled={locked} onClick={() => { setActionError(null); setSampleConfirm('入库发货') }}>入库发货</UiButton>
+          <UiButton disabled={locked} onClick={() => { setActionError(null); setSampleBulkOpen(true) }}>确认做大货</UiButton>
+          <UiButton disabled={locked} onClick={() => { setActionError(null); setSampleConfirm('重新做') }}>重新做</UiButton>
         </>
       )}
-      {action === 'submit_cad' && <UiButton variant="primary" disabled={locked || !cadReady} onClick={() => { void submitCad() }}>提交</UiButton>}
-      {action === 'submit_sample_photos' && mobileClient && <UiButton variant="primary" disabled={locked || !sampleReady} onClick={() => { void submitSamplePhotos() }}>提交样品影像</UiButton>}
-      {action === 'confirm_supplier' && <UiButton variant="primary" disabled={locked} onClick={() => setSupplierOpen(true)}>确认供应商</UiButton>}
-      {action === 'confirm_order' && <UiButton variant="primary" disabled={locked} onClick={() => setOrderOpen(true)}>指派跟单员</UiButton>}
-      {action === 'mark_sample_returned' && <UiButton variant="primary" disabled={locked} onClick={() => { void runAction({ action: 'mark_sample_returned' }) }}>样品已寄回</UiButton>}
-      {action === 'confirm_remake' && <UiButton variant="primary" disabled={locked} onClick={() => setRemakeOpen(true)}>重新做判断</UiButton>}
-      {action === 'confirm_void' && <UiButton variant="danger" disabled={locked} onClick={() => { void runAction({ action: 'confirm_void' }) }}>确认作废</UiButton>}
+      {action === 'submit_cad' && <UiButton variant="primary" title={cadReady ? '提交已上传的 CAD 文件' : '还需上传 CAD 文件'} disabled={locked || !cadReady} onClick={() => { void submitCad() }}>提交</UiButton>}
+      {action === 'submit_sample_photos' && mobileClient && <UiButton variant="primary" title={sampleReady ? '提交样品照片和视频' : `还需${!samplePhotoReady ? '照片' : ''}${!samplePhotoReady && !sampleVideoReady ? '和' : ''}${!sampleVideoReady ? '视频' : ''}`} disabled={locked || !sampleReady} onClick={() => { void submitSamplePhotos() }}>提交样品影像</UiButton>}
+      {action === 'submit_sample_photos' && !mobileClient && <span role="status" className="text-sm text-muted">请在手机端拍摄并提交样品影像</span>}
+      {action === 'confirm_supplier' && <UiButton variant="primary" disabled={locked} onClick={() => { setActionError(null); setSupplierOpen(true) }}>确认供应商</UiButton>}
+      {action === 'confirm_order' && <UiButton variant="primary" disabled={locked} onClick={() => { setActionError(null); setOrderOpen(true) }}>指派跟单员</UiButton>}
+      {action === 'mark_sample_returned' && <UiButton variant="primary" disabled={locked} onClick={() => { setActionError(null); setReturnedConfirmOpen(true) }}>样品已寄回</UiButton>}
+      {action === 'confirm_remake' && <UiButton variant="primary" disabled={locked} onClick={() => { setActionError(null); setRemakeOpen(true) }}>重新做判断</UiButton>}
+      {action === 'confirm_void' && <UiButton variant="danger" disabled={locked} onClick={() => { setActionError(null); setVoidConfirmOpen(true) }}>确认作废</UiButton>}
     </>
   ) : null
   const canRequestVoid = Boolean(detail && allowed.has('void') && action !== 'confirm_void' && (action || detail.status === '已完成'))
@@ -252,11 +300,16 @@ export function ProductionDetailPage({
   ) : null
   const stickySaveAction = !detailsVisible && dirty ? saveAction : null
   const workflowActionsWithVoid = canRequestVoid || workflowActions || stickySaveAction ? <>
-    {canRequestVoid && <UiButton variant="danger" onClick={() => setVoidOpen(true)} disabled={locked}>申请作废</UiButton>}
+    {canRequestVoid && <UiButton variant="danger" onClick={() => { setActionError(null); setVoidOpen(true) }} disabled={locked}>申请作废</UiButton>}
     {!action && !canRequestVoid && detail && <span className="mr-auto text-sm text-muted">等待当前负责角色处理后再继续。</span>}
     {stickySaveAction}
     {workflowActions}
   </> : null
+  const selectImage = (index: number) => {
+    if (imageTab === 'cad') setCadIndex(index)
+    else if (imageTab === 'sample') setSampleIndex(index)
+    else setImageIndex(index)
+  }
   const currentIndex = imageTab === 'cad' ? cadIndex : imageTab === 'sample' ? sampleIndex : imageIndex
   const currentImages = detail ? productionImagesFor(detail, imageTab) : []
   const taskContent = detail && action === 'submit_cad'
@@ -264,7 +317,7 @@ export function ProductionDetailPage({
     : detail && action === 'submit_sample_photos'
       ? <ProductionSampleCapture attachments={detail.sampleImages ?? []} files={sampleFiles} disabled={locked} onAdd={addSample} onRemove={(index) => setSampleFiles((current) => current.filter((_, item) => item !== index))} />
       : detail && (action === 'confirm_cad' || action === 'confirm_sample')
-        ? <ProductionDetailImagePane detail={detail} imageTab={imageTab} imageIndex={Math.min(currentIndex, Math.max(currentImages.length - 1, 0))} enableCad={action === 'confirm_cad'} enableSample={action === 'confirm_sample'} onSelectTab={selectTab} onSelectImage={imageTab === 'cad' ? setCadIndex : imageTab === 'sample' ? setSampleIndex : setImageIndex} />
+        ? <ProductionDetailImagePane detail={detail} imageTab={imageTab} imageIndex={Math.min(currentIndex, Math.max(currentImages.length - 1, 0))} enableCad={action === 'confirm_cad'} enableSample={action === 'confirm_sample'} onSelectTab={selectTab} onSelectImage={selectImage} />
         : null
   const WorkflowWorkspace = mobileClient && action === 'submit_sample_photos' ? ProductionMobileSampleWorkspace : ProductionWorkflowWorkspace
   const productInfo = detail ? (
@@ -284,7 +337,7 @@ export function ProductionDetailPage({
       busy={busy}
       actions={detailsVisible ? saveAction : null}
       onSelectTab={selectTab}
-      onSelectImage={(index) => { if (imageTab === 'cad') setCadIndex(index); else if (imageTab === 'sample') setSampleIndex(index); else setImageIndex(index) }}
+      onSelectImage={selectImage}
       onSkuChange={setSku}
       onProductionRequirementsChange={setProductionRequirements}
       onFollowerSkuChange={setFollowerSku}
@@ -294,10 +347,20 @@ export function ProductionDetailPage({
 
   return (
     <section className="flex h-full min-h-0 flex-1 flex-col items-stretch gap-4 overflow-y-auto xl:flex-row xl:overflow-hidden">
-      {loading && <div className="grid min-h-0 min-w-0 flex-1 place-items-center rounded-lg border border-[#dce5e6] bg-white text-sm text-[#607078]"><LoadingStatus>正在加载生产单详情...</LoadingStatus></div>}
-      {!loading && error && !detail && <div role="alert" className="min-w-0 flex-1 self-start rounded-lg border border-[#f4c8be] bg-[#fff7f5] px-4 py-3 text-sm text-[#a94a36]">{error}</div>}
-      {!loading && detail && <WorkflowWorkspace detail={detail} task={task} content={taskContent} actions={workflowActionsWithVoid} error={error} details={productInfo} detailsVisible={detailsVisible} onToggleDetails={() => setDetailsVisible((visible) => !visible)} />}
-      {!loading && detail && (
+      {detailQuery.isPending && <>
+        <main aria-label="生产流程工作区" className="flex min-h-[32rem] min-w-0 flex-1 flex-col rounded-panel border border-border bg-surface p-5 shadow-panel">
+          <LoadingStatus>正在加载生产单详情...</LoadingStatus>
+          <div aria-hidden="true" className="mt-5 space-y-4 motion-safe:animate-pulse">
+            <div className="h-10 w-2/3 rounded bg-surface-muted" />
+            <div className="h-20 rounded border border-border bg-surface-muted" />
+            <div className="h-56 rounded border border-border bg-surface-muted" />
+          </div>
+        </main>
+        <aside aria-label="评论区" className="hidden min-h-[18rem] w-full rounded-panel border border-border bg-surface p-4 shadow-panel xl:block xl:h-full xl:w-[min(22.5rem,32vw)]"><LoadingStatus>正在加载评论...</LoadingStatus><div aria-hidden="true" className="mt-5 space-y-3 motion-safe:animate-pulse"><div className="h-9 rounded bg-surface-muted" /><div className="h-16 rounded bg-surface-muted" /><div className="h-16 rounded bg-surface-muted" /></div></aside>
+      </>}
+      {!detailQuery.isPending && pageError && !detail && <div role="alert" className="min-w-0 flex-1 self-start rounded-panel border border-danger bg-danger-surface p-5 text-sm text-danger"><p>{pageError}</p><div className="mt-4 flex flex-wrap gap-2"><UiButton icon={RefreshCw} onClick={() => { void detailQuery.refetch() }}>重试</UiButton><UiButton icon={ArrowLeft} onClick={() => navigate(workspaceListReturnPath(location.state, '/production-orders'))}>返回列表</UiButton></div></div>}
+      {!detailQuery.isPending && detail && <WorkflowWorkspace detail={detail} task={task} content={taskContent} actions={workflowActionsWithVoid} error={actionError} details={productInfo} detailsVisible={detailsVisible} onToggleDetails={() => setDetailsVisible((visible) => !visible)} />}
+      {!detailQuery.isPending && detail && (
         <QuoteCommentPanel
           recordId={detail.id}
           canEdit={!detail.voided}
@@ -309,25 +372,30 @@ export function ProductionDetailPage({
       {leaveWarning && <ConfirmDialog title="有未保存的修改" message={leaveWarning.message} confirmLabel="离开页面" variant="danger" onCancel={leaveWarning.reset} onConfirm={leaveWarning.proceed} />}
       {reasonOpen?.action === 'confirm_cad' && (
         <ConfirmDialog
-          title={reasonOpen.result}
-          message="填写原因"
+          title={reasonOpen.result === '重画' ? '标记为重画' : '确认 CAD 作废'}
+          message={reasonOpen.result === '重画' ? '请说明需要重画的原因，将通知 CAD 负责人。' : '请说明作废原因，确认后该 CAD 结果不可继续生产。'}
           confirmLabel="确定"
           reasonRequired
           variant={reasonOpen.result === '作废' ? 'danger' : 'primary'}
           busy={busy}
+          error={actionError}
           onCancel={() => setReasonOpen(null)}
           onConfirm={async (text) => {
             const result = reasonOpen.result
-            setReasonOpen(null)
-            await runAction({ action: 'confirm_cad', cadResult: result, reason: text })
+            if (await runAction({ action: 'confirm_cad', cadResult: result, reason: text })) setReasonOpen(null)
           }}
         />
       )}
       {voidOpen && (
-        <ConfirmDialog title="作废" message="填写原因" confirmLabel="确定" variant="danger" reasonRequired busy={busy} onCancel={() => setVoidOpen(false)} onConfirm={async (text) => { setVoidOpen(false); await runAction({ action: 'void', reason: text }) }} />
+        <ConfirmDialog title="申请作废" message="请填写作废原因。提交后将进入作废确认流程。" confirmLabel="申请作废" variant="danger" reasonRequired busy={busy} error={actionError} onCancel={() => setVoidOpen(false)} onConfirm={async (text) => { if (await runAction({ action: 'void', reason: text })) setVoidOpen(false) }} />
       )}
+      {sampleConfirm && (
+        <ConfirmDialog title={`确认${sampleConfirm}`} message={sampleConfirm === '入库发货' ? '确认样品已入库并发货，提交后将推进生产流程。' : '确认重新制作样品，提交后将进入重新做判断流程。'} confirmLabel="确认提交" variant={sampleConfirm === '入库发货' ? 'primary' : 'danger'} busy={busy} error={actionError} onCancel={() => setSampleConfirm(null)} onConfirm={async () => { if (await runAction({ action: 'confirm_sample', sampleResult: sampleConfirm })) setSampleConfirm(null) }} />
+      )}
+      {returnedConfirmOpen && <ConfirmDialog title="确认样品已寄回" message="确认样品已经寄回并推进到样品影像提交环节。" confirmLabel="确认寄回" variant="primary" busy={busy} error={actionError} onCancel={() => setReturnedConfirmOpen(false)} onConfirm={async () => { if (await runAction({ action: 'mark_sample_returned' })) setReturnedConfirmOpen(false) }} />}
+      {voidConfirmOpen && <ConfirmDialog title="确认作废" message="确认将该生产单标记为作废？此操作不可逆。" confirmLabel="确认作废" variant="danger" busy={busy} error={actionError} onCancel={() => setVoidConfirmOpen(false)} onConfirm={async () => { if (await runAction({ action: 'confirm_void' })) setVoidConfirmOpen(false) }} />}
       {remakeOpen && (
-        <ProductionChoiceDialog title="重新做样品" options={['可以重新提供样品', '确认退货']} busy={busy} onCancel={() => setRemakeOpen(false)} onConfirm={async (result) => { setRemakeOpen(false); await runAction({ action: 'confirm_remake', remakeResult: result }) }} />
+        <ProductionChoiceDialog title="重新做样品" options={['可以重新提供样品', '确认退货']} busy={busy} error={actionError} onCancel={() => setRemakeOpen(false)} onConfirm={async (result) => { if (await runAction({ action: 'confirm_remake', remakeResult: result })) setRemakeOpen(false) }} />
       )}
       {sampleBulkOpen && (
         <ProductionChoiceDialog
@@ -335,18 +403,18 @@ export function ProductionDetailPage({
           options={['确认做大货']}
           quantityFor={['确认做大货']}
           busy={busy}
+          error={actionError}
           onCancel={() => setSampleBulkOpen(false)}
           onConfirm={async (_result, _reason, quantity) => {
-            setSampleBulkOpen(false)
-            await runAction({ action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: quantity })
+            if (await runAction({ action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: quantity })) setSampleBulkOpen(false)
           }}
         />
       )}
       {orderOpen && (
-        <ProductionConfirmOrderDialog count={1} busy={busy} onCancel={() => setOrderOpen(false)} onConfirm={async (input) => { setOrderOpen(false); await runAction({ action: 'confirm_order', ...input }) }} />
+        <ProductionConfirmOrderDialog count={1} busy={busy} actionError={actionError} onCancel={() => setOrderOpen(false)} onConfirm={async (input) => { if (await runAction({ action: 'confirm_order', ...input })) setOrderOpen(false) }} />
       )}
       {supplierOpen && (
-        <ProductionConfirmSupplierDialog count={1} busy={busy} allowQuantity={detail?.sampleResult === '确认做大货'} onCancel={() => setSupplierOpen(false)} onConfirm={async (input) => { setSupplierOpen(false); await runAction({ action: 'confirm_supplier', ...input }) }} />
+        <ProductionConfirmSupplierDialog count={1} busy={busy} actionError={actionError} allowQuantity={detail?.sampleResult === '确认做大货'} onCancel={() => setSupplierOpen(false)} onConfirm={async (input) => { if (await runAction({ action: 'confirm_supplier', ...input })) setSupplierOpen(false) }} />
       )}
     </section>
   )

@@ -11,12 +11,14 @@ type SupplierOption = { name: string; purchaserUnionId: string; purchaserName: s
 export function ProductionConfirmSupplierDialog({
   count,
   busy,
+  actionError,
   allowQuantity = false,
   onCancel,
   onConfirm,
 }: {
   count: number
   busy: boolean
+  actionError?: string | null
   allowQuantity?: boolean
   onCancel: () => void
   onConfirm: (input: { supplier: string; quoterUnionId: string; orderQuantity?: number; needLaborConfirmation: boolean }) => void | Promise<void>
@@ -46,8 +48,8 @@ export function ProductionConfirmSupplierDialog({
 
   return (
     <div className="ui-overlay fixed inset-0 z-[120] grid place-items-center p-4" role="presentation" onClick={(event) => { if (event.target === event.currentTarget && !busy) onCancel() }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="production-confirm-supplier-title" className="w-full max-w-md rounded-xl border border-[#dce5e6] bg-white p-5 shadow-2xl">
-        <h2 id="production-confirm-supplier-title" className="text-base font-semibold text-[#1f3038]">确认供应商{count > 1 ? `（${count} 条）` : ''}</h2>
+      <section role="dialog" aria-modal="true" aria-labelledby="production-confirm-supplier-title" className="w-full max-w-md rounded-panel border border-border bg-surface p-5 shadow-panel">
+        <h2 id="production-confirm-supplier-title" className="text-base font-semibold text-ink">确认供应商{count > 1 ? `（${count} 条）` : ''}</h2>
         <div className="mt-3 space-y-3 text-sm">
           <div>
             <span className="block">供应商</span>
@@ -57,7 +59,7 @@ export function ProductionConfirmSupplierDialog({
             <span className="mb-1 block">采购员</span>
             {purchaser
               ? <PersonBadge person={purchaser} />
-              : <span className="text-[#607078]">选择供应商后带出</span>}
+              : <span className="text-muted">选择供应商后带出</span>}
           </div>
           <div>
             <span className="mb-1 block">报价员</span>
@@ -77,7 +79,7 @@ export function ProductionConfirmSupplierDialog({
                   aria-checked={needLaborConfirmation === option.value}
                   disabled={busy}
                   onClick={() => setNeedLaborConfirmation(option.value)}
-                  className={`h-9 rounded-md border px-3 ${needLaborConfirmation === option.value ? 'border-[#087f68] bg-[#eef8f5] text-[#087f68]' : 'border-[#dce5e6]'}`}
+                  className={`h-9 rounded-control border px-3 ${needLaborConfirmation === option.value ? 'border-brand bg-brand-surface text-brand' : 'border-border'}`}
                 >
                   {option.label}
                 </button>
@@ -86,10 +88,11 @@ export function ProductionConfirmSupplierDialog({
           </fieldset>
           {allowQuantity && (
             <label className="block">下单数量
-              <input value={orderQuantity} onChange={(event) => setOrderQuantity(event.target.value)} className="mt-1 h-9 w-full rounded-md border border-[#dce5e6] px-3" />
+            <input value={orderQuantity} onChange={(event) => setOrderQuantity(event.target.value)} className="mt-1 h-9 w-full rounded-control border border-border px-3" />
             </label>
           )}
-          {error && <p role="alert" className="text-[#a94a36]">{error}</p>}
+          {error && <p role="alert" className="text-danger">{error}</p>}
+          {actionError && <p role="alert" className="rounded-control border border-danger bg-danger-surface px-3 py-2 text-danger">{actionError}</p>}
         </div>
         <footer className="mt-4 flex justify-end gap-2">
           <UiButton type="button" disabled={busy} onClick={onCancel}>取消</UiButton>

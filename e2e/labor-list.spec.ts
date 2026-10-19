@@ -186,6 +186,31 @@ test('keeps labor column filters next to the header like the quote list', async 
   expect(Math.abs(dialogBox!.x - triggerBox!.x)).toBeLessThan(160)
 })
 
+test('opens the old-system labor record in the shared large dialog by default', async ({ page }) => {
+  const legacyLaborPayload = {
+    ...laborPayload,
+    records: [{
+      ...laborPayload.records[0],
+      legacyLaborId: 'recLegacyLaborE2E01',
+      legacyLaborUrl: 'https://www.u622068.nyat.app:43428/?laborFeeRecordId=recLegacyLaborE2E01',
+    }],
+  }
+  await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(userPayload) }))
+  await page.route('**/api/labor-fee-confirmations**', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(legacyLaborPayload) }))
+  await page.route('https://www.u622068.nyat.app:43428/**', async (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Legacy labor</title>' }))
+
+  await page.goto('/labor-fee')
+  const legacyLink = page.getByRole('link', { name: 'recLegacyLaborE2E01' })
+  await expect(legacyLink).toBeVisible()
+  await legacyLink.click()
+
+  const dialog = page.getByRole('dialog', { name: '旧系统工费 · recLegacyLaborE2E01' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.locator('iframe')).toHaveAttribute('src', 'https://www.u622068.nyat.app:43428/?laborFeeRecordId=recLegacyLaborE2E01')
+  await expect(dialog.getByText('旧系统若显示拒绝连接')).toBeVisible()
+  await expect(dialog.getByRole('link', { name: '在新标签页打开旧系统记录' })).toHaveAttribute('href', 'https://www.u622068.nyat.app:43428/?laborFeeRecordId=recLegacyLaborE2E01')
+})
+
 test('filters labor images by empty or not empty and amounts by number', async ({ page }) => {
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(userPayload) }))
   await page.route('**/api/labor-fee-confirmations**', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(laborPayload) }))

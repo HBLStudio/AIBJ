@@ -84,7 +84,7 @@ export function OperationSettingsButton({
               />
               <SettingToggle
                 label="弹窗内打开旧系统记录"
-                description="开启后，点击报价列表中的旧报价 ID 会在当前页面的大弹窗中查看旧系统报价。关闭后在新标签页打开。"
+                description="开启后，点击报价或工费列表中的旧系统 ID 会在当前页面的大弹窗中查看。关闭后在新标签页打开。"
                 checked={settings.openLegacyRecordsInDialog}
                 onChange={setOpenLegacyRecordsInDialog}
               />

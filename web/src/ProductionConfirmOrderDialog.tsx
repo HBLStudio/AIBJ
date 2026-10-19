@@ -9,11 +9,13 @@ type Handler = { unionId: string; name: string; avatarUrl?: string | null }
 export function ProductionConfirmOrderDialog({
   count,
   busy,
+  actionError,
   onCancel,
   onConfirm,
 }: {
   count: number
   busy: boolean
+  actionError?: string | null
   onCancel: () => void
   onConfirm: (input: { orderType: '样品' | '大货'; orderQuantity: number; handlerId: string; urgency: '紧急' | '正常交期' }) => void | Promise<void>
 }) {
@@ -32,28 +34,29 @@ export function ProductionConfirmOrderDialog({
 
   return (
     <div className="ui-overlay fixed inset-0 z-[120] grid place-items-center p-4" role="presentation" onClick={(event) => { if (event.target === event.currentTarget && !busy) onCancel() }}>
-      <section role="dialog" aria-modal="true" className="w-full max-w-md rounded-xl border border-[#dce5e6] bg-white p-5 shadow-2xl">
-        <h2 className="text-base font-semibold text-[#1f3038]">确认下单{count > 1 ? `（${count} 条）` : ''}</h2>
-        <p className="mt-1 text-sm text-[#607078]">填写订单类型、数量和跟单员。</p>
+      <section role="dialog" aria-modal="true" className="w-full max-w-md rounded-panel border border-border bg-surface p-5 shadow-panel">
+        <h2 className="text-base font-semibold text-ink">确认下单{count > 1 ? `（${count} 条）` : ''}</h2>
+        <p className="mt-1 text-sm text-muted">填写订单类型、数量和跟单员。</p>
         <div className="mt-3 space-y-3 text-sm">
           <label className="block">订单类型
-            <select value={orderType} onChange={(event) => setOrderType(event.target.value as '样品' | '大货')} className="mt-1 h-9 w-full rounded-md border border-[#dce5e6] px-2">
+            <select value={orderType} onChange={(event) => setOrderType(event.target.value as '样品' | '大货')} className="mt-1 h-9 w-full rounded-control border border-border px-2">
               <option value="样品">样品</option>
               <option value="大货">大货</option>
             </select>
           </label>
           <label className="block">紧急程度
-            <select value={urgency} onChange={(event) => setUrgency(event.target.value as '紧急' | '正常交期')} className="mt-1 h-9 w-full rounded-md border border-[#dce5e6] px-2">
+            <select value={urgency} onChange={(event) => setUrgency(event.target.value as '紧急' | '正常交期')} className="mt-1 h-9 w-full rounded-control border border-border px-2">
               <option value="正常交期">正常交期</option>
               <option value="紧急">紧急</option>
             </select>
           </label>
-          <label className="block">下单数量<input value={orderQuantity} onChange={(event) => setOrderQuantity(event.target.value)} className="mt-1 h-9 w-full rounded-md border border-[#dce5e6] px-3" /></label>
+          <label className="block">下单数量<input value={orderQuantity} onChange={(event) => setOrderQuantity(event.target.value)} className="mt-1 h-9 w-full rounded-control border border-border px-3" /></label>
           <div>
             <span className="mb-1 block">跟单员</span>
             <PersonPicker options={handlers} value={handlerId} onChange={setHandlerId} ariaLabel="跟单员" emptyLabel="请选择跟单员" />
           </div>
-          {error && <p role="alert" className="text-[#a94a36]">{error}</p>}
+          {error && <p role="alert" className="text-danger">{error}</p>}
+          {actionError && <p role="alert" className="rounded-control border border-danger bg-danger-surface px-3 py-2 text-danger">{actionError}</p>}
         </div>
         <footer className="mt-4 flex justify-end gap-2">
           <UiButton type="button" disabled={busy} onClick={onCancel}>取消</UiButton>

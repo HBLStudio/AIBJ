@@ -69,11 +69,11 @@ export function ProductionTaskUpload({
         onDragOver={(event) => { event.preventDefault(); if (!disabled) setDragging(true) }}
         onDragLeave={(event) => { if (event.currentTarget.contains(event.relatedTarget as Node)) return; setDragging(false) }}
         onDrop={onDrop}
-        className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed px-4 py-4 text-center ${fill ? 'min-h-[280px] flex-1' : 'min-h-24'} ${disabled ? 'cursor-not-allowed border-[#dce5e6] bg-[#f8fafb] text-[#607078]' : dragging ? 'border-[#087f68] bg-[#eaf8f3] text-[#087f68]' : 'border-[#8fc9b8] bg-white text-[#087f68] hover:bg-[#f3faf7]'}`}
+        className={`flex cursor-pointer flex-col items-center justify-center rounded-panel border-2 border-dashed px-4 py-4 text-center ${fill ? 'min-h-[280px] flex-1' : 'min-h-24'} ${disabled ? 'cursor-not-allowed border-border bg-surface-muted text-muted' : dragging ? 'border-brand bg-brand-surface text-brand' : 'border-border-strong bg-surface text-brand hover:bg-brand-surface'}`}
       >
         <UploadCloud size={24} />
         <span className="mt-2 text-sm font-semibold">{label}</span>
-        {!disabled && <span className="mt-1 text-xs font-normal text-[#5f7f76]">点击选择或粘贴</span>}
+        {!disabled && <span className="mt-1 text-xs font-normal text-muted">点击选择或粘贴</span>}
         <input
           type="file"
           accept={accept}
@@ -92,14 +92,14 @@ export function ProductionTaskUpload({
                 <button
                   type="button"
                   aria-label={`查看待上传 ${item.file.name}`}
-                  className="block aspect-square w-full overflow-hidden rounded-md border border-[#8fc9b8] bg-white"
+                  className="block aspect-square w-full overflow-hidden rounded-control border border-border-strong bg-surface"
                   onClick={() => preview.open({ url: item.url, name: item.file.name })}
                   {...bindImageHover(preview, { url: item.url, name: item.file.name })}
                 >
                   <img src={item.url} alt={item.file.name} className="size-full object-cover" />
                 </button>
               ) : (
-                <div className="flex aspect-square items-center justify-center rounded-md border border-[#8fc9b8] bg-white px-1 text-center text-[11px] text-[#52645c]">
+                <div className="flex aspect-square items-center justify-center rounded-control border border-border-strong bg-surface px-1 text-center text-[11px] text-text">
                   <FileUp size={16} className="mr-1 shrink-0" />
                   <span className="truncate">{item.file.name}</span>
                 </div>
@@ -109,7 +109,7 @@ export function ProductionTaskUpload({
                 aria-label={`移除 ${item.file.name}`}
                 disabled={disabled}
                 onClick={() => onRemove(index)}
-                className="absolute -right-1 -top-1 grid size-6 place-items-center rounded-full border border-[#e6c8c1] bg-white text-[#a94a36] hover:bg-[#fff7f5]"
+                className="absolute -right-1 -top-1 grid size-6 place-items-center rounded-full border border-danger bg-surface text-danger hover:bg-danger-surface"
               >
                 <Trash2 size={12} />
               </button>
@@ -135,8 +135,8 @@ export function ProductionMediaSection({
   onSelectImage: (index: number) => void
 }) {
   return (
-    <section aria-label={title} className="rounded-lg border border-[#dce5e6] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.035)]">
-      <h2 className="mb-3 text-sm font-semibold text-[#2a3c45]">{title}</h2>
+    <section aria-label={title} className="rounded-panel border border-border bg-surface p-4 shadow-card">
+      <h2 className="mb-3 text-sm font-semibold text-ink">{title}</h2>
       {images.length > 0 && (
         <div className="mb-3 min-h-[240px]">
           <DetailImageGallery

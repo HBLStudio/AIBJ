@@ -59,7 +59,7 @@ export function ProductionDetailImagePane({
               aria-selected={selected}
               disabled={!enabled}
               onClick={() => { if (enabled) onSelectTab(tab.id) }}
-              className={`h-8 rounded-md px-2.5 text-sm font-medium ${selected ? 'bg-[#eaf8f3] text-[#087f68]' : enabled ? 'text-[#607078] hover:bg-[#f4f7f6]' : 'cursor-not-allowed text-[#b7c3c7]'}`}
+              className={`h-8 rounded-control px-2.5 text-sm font-medium ${selected ? 'bg-brand-surface text-brand' : enabled ? 'text-muted hover:bg-surface-muted' : 'cursor-not-allowed text-subtle'}`}
             >
               {productionImageTabLabel(tab.label, tabImages)}
             </button>

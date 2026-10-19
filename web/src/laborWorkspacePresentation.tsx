@@ -7,6 +7,7 @@ import { PersonBadge } from './PersonBadge'
 import { StatusBadge } from './StatusBadge'
 import { displayContractStatus } from './contractTypes'
 import { QuoteMaterialStyleCell } from './QuoteListControls'
+import { LegacyRecordLink } from './LegacyRecordLink'
 import { laborIsUrgent } from '../../shared/labor-actions'
 import { formatLaborAmount, laborRecordKey, type LaborListRecord } from './laborTypes'
 
@@ -61,9 +62,7 @@ export function displayValue(field: string, record: LaborListRecord) {
     return <p className="line-clamp-3 whitespace-normal leading-5" title={record.productionRequirements ?? undefined}>{record.productionRequirements || '未填写'}</p>
   }
   if (field === 'relatedQuoteId') return record.relatedQuoteId ? <AppRecordLink to={`/quotes/${encodeURIComponent(record.relatedQuoteId)}`} className="max-w-full truncate font-mono text-xs text-[#087f68] underline decoration-[#b9d8cf] underline-offset-2 hover:text-[#066b58]" title={`打开报价 ${record.relatedQuoteId}`}>{record.relatedQuoteId}</AppRecordLink> : <span className="text-[#607078]">—</span>
-  if (field === 'legacyLaborId') return record.legacyLaborId && record.legacyLaborUrl
-    ? <a href={record.legacyLaborUrl} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} className="font-mono text-xs text-[#087f68] underline decoration-[#b9d8cf] underline-offset-2 hover:text-[#066b58]" title="打开旧系统工费记录">{record.legacyLaborId}</a>
-    : <span className="text-[#607078]">—</span>
+  if (field === 'legacyLaborId') return <LegacyRecordLink id={record.legacyLaborId} url={record.legacyLaborUrl} recordType="工费" className="font-mono text-xs text-[#087f68] underline decoration-[#b9d8cf] underline-offset-2 hover:text-[#066b58]" />
   if (field === 'supplier') return record.supplierName || '未填写'
   if (field === 'quantity') return record.quantity || '未填写'
   if (field === 'laborType') return record.laborType || '未填写'
