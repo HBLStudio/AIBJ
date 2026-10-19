@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { ChevronDown, ChevronUp, ExternalLink } from 'lucide-react'
-import { productionStepDescription, productionWorkflowSteps } from '../../shared/production-workflow-steps'
+import { productionWorkflowSteps } from '../../shared/production-workflow-steps'
 import { StatusBadge } from './StatusBadge'
 import { UiButton } from './UiButton'
 import type { ProductionDetail } from './productionWorkspaceTypes'
@@ -38,7 +38,6 @@ export function ProductionWorkflowWorkspace({
             <span className="rounded-control border border-border bg-surface-muted px-2 py-0.5 text-xs text-text">{detail.orderType || '未设置类型'}</span>
             <StatusBadge>{detail.status}</StatusBadge>
           </div>
-          <p className="mt-1 text-sm text-[#62747a]">当前步骤：{activeTask}</p>
         </div>
         <UiButton onClick={onToggleDetails} icon={detailsVisible ? ChevronUp : ChevronDown} aria-expanded={detailsVisible} aria-controls="production-details" className="shrink-0">
           {detailsVisible ? '收起生产资料' : '显示生产资料'}
@@ -56,14 +55,8 @@ export function ProductionWorkflowWorkspace({
           <div className="sticky top-0 z-20 flex flex-wrap items-start justify-between gap-3 border-b border-border bg-surface px-5 py-4">
             <div className="min-w-0">
               <h2 id="production-current-step" className="text-sm font-semibold text-[#263b43]">{activeTask}</h2>
-              <p className="mt-1 text-sm text-muted">{productionStepDescription(detail.status)}</p>
             </div>
           </div>
-          {detail.productionRequirements?.trim() && (
-            <div className="border-b border-border bg-surface-muted px-5 py-3 text-sm text-text">
-              <span className="mr-2 text-xs font-medium text-muted">生产要求</span>{detail.productionRequirements}
-            </div>
-          )}
           <div className="flex flex-col px-5 py-5">
             {content ?? <ProductionWorkflowSummary detail={detail} />}
           </div>

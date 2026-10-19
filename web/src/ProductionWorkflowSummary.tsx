@@ -1,6 +1,4 @@
-import { ArrowRight, CheckCircle2, Users } from 'lucide-react'
 import { PersonBadge } from './PersonBadge'
-import { productionStepDescription } from '../../shared/production-workflow-steps'
 import type { ProductionDetail } from './productionWorkspaceTypes'
 
 function nextStepText(status: string) {
@@ -13,14 +11,10 @@ function nextStepText(status: string) {
 
 export function ProductionWorkflowSummary({ detail }: { detail: ProductionDetail }) {
   return (
-    <div className="space-y-5" aria-label="生产流程摘要">
-      <div className="rounded-control border border-[#d6e8e1] bg-[#f4fbf8] px-4 py-3">
-        <p className="text-sm font-semibold text-ink">{productionStepDescription(detail.status)}</p>
-        <p className="mt-1 flex items-center gap-1.5 text-sm text-text"><ArrowRight size={14} aria-hidden="true" />{nextStepText(detail.status)}</p>
-      </div>
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-3" aria-label="生产流程摘要">
+      <p className="text-sm text-muted">{nextStepText(detail.status)}</p>
       <div>
-        <h3 className="flex items-center gap-1.5 text-xs font-semibold text-text"><Users size={14} aria-hidden="true" />相关人员</h3>
-        <dl className="mt-3 flex flex-wrap gap-5">
+        <dl className="flex flex-wrap gap-x-5 gap-y-2">
           {[
             { label: '业务员', person: detail.salesperson },
             { label: '跟单员', person: detail.handler },
@@ -34,7 +28,6 @@ export function ProductionWorkflowSummary({ detail }: { detail: ProductionDetail
           ))}
         </dl>
       </div>
-      <p className="flex items-center gap-1.5 text-xs text-muted"><CheckCircle2 size={14} className="text-brand" aria-hidden="true" />当前页面没有待处理动作。</p>
     </div>
   )
 }

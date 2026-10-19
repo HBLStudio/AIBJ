@@ -51,7 +51,6 @@ export function ProductionDetailPage({
   const [voidOpen, setVoidOpen] = useState(false)
   const [orderOpen, setOrderOpen] = useState(false)
   const [remakeOpen, setRemakeOpen] = useState(false)
-  const [supplierOpen, setSupplierOpen] = useState(false)
   const [detailsVisible, setDetailsVisible] = useState(false)
   const [sku, setSku] = useState('')
   const [productionRequirements, setProductionRequirements] = useState('')
@@ -278,7 +277,6 @@ export function ProductionDetailPage({
       {action === 'submit_cad' && <UiButton variant="primary" title={cadReady ? '提交已上传的 CAD 文件' : '还需上传 CAD 文件'} disabled={locked || !cadReady} onClick={() => { void submitCad() }}>提交</UiButton>}
       {action === 'submit_sample_photos' && mobileClient && <UiButton variant="primary" title={sampleReady ? '提交样品照片和视频' : `还需${!samplePhotoReady ? '照片' : ''}${!samplePhotoReady && !sampleVideoReady ? '和' : ''}${!sampleVideoReady ? '视频' : ''}`} disabled={locked || !sampleReady} onClick={() => { void submitSamplePhotos() }}>提交样品影像</UiButton>}
       {action === 'submit_sample_photos' && !mobileClient && <span role="status" className="text-sm text-muted">请在手机端拍摄并提交样品影像</span>}
-      {action === 'confirm_supplier' && <UiButton variant="primary" disabled={locked} onClick={() => { setActionError(null); setSupplierOpen(true) }}>确认供应商</UiButton>}
       {action === 'confirm_order' && <UiButton variant="primary" disabled={locked} onClick={() => { setActionError(null); setOrderOpen(true) }}>指派跟单员</UiButton>}
       {action === 'mark_sample_returned' && <UiButton variant="primary" disabled={locked} onClick={() => { setActionError(null); setReturnedConfirmOpen(true) }}>样品已寄回</UiButton>}
       {action === 'confirm_remake' && <UiButton variant="primary" disabled={locked} onClick={() => { setActionError(null); setRemakeOpen(true) }}>重新做判断</UiButton>}
@@ -299,8 +297,9 @@ export function ProductionDetailPage({
     </UiButton>
   ) : null
   const stickySaveAction = !detailsVisible && dirty ? saveAction : null
-  const workflowActionsWithVoid = canRequestVoid || workflowActions || stickySaveAction ? <>
-    {canRequestVoid && <UiButton variant="danger" onClick={() => { setActionError(null); setVoidOpen(true) }} disabled={locked}>申请作废</UiButton>}
+  const inlineSupplierVoid = canRequestVoid && action === 'confirm_supplier' ? <UiButton variant="danger" onClick={() => { setActionError(null); setVoidOpen(true) }} disabled={locked}>申请作废</UiButton> : null
+  const workflowActionsWithVoid = (canRequestVoid && action !== 'confirm_supplier') || workflowActions || stickySaveAction ? <>
+    {canRequestVoid && action !== 'confirm_supplier' && <UiButton variant="danger" onClick={() => { setActionError(null); setVoidOpen(true) }} disabled={locked}>申请作废</UiButton>}
     {!action && !canRequestVoid && detail && <span className="mr-auto text-sm text-muted">等待当前负责角色处理后再继续。</span>}
     {stickySaveAction}
     {workflowActions}
@@ -312,7 +311,9 @@ export function ProductionDetailPage({
   }
   const currentIndex = imageTab === 'cad' ? cadIndex : imageTab === 'sample' ? sampleIndex : imageIndex
   const currentImages = detail ? productionImagesFor(detail, imageTab) : []
-  const taskContent = detail && action === 'submit_cad'
+  const taskContent = detail && action === 'confirm_supplier'
+    ? <ProductionConfirmSupplierDialog busy={locked} actionError={actionError} allowQuantity={detail.sampleResult === '确认做大货'} footerActions={inlineSupplierVoid} onConfirm={async (input) => { await runAction({ action: 'confirm_supplier', ...input }) }} />
+    : detail && action === 'submit_cad'
     ? <ProductionTaskUpload label="上传 CAD 文件" accept="image/*,video/*,.pdf,application/pdf" files={cadFiles} disabled={locked} fill={!detail.cadImages?.length} onAdd={addCad} onRemove={(index) => setCadFiles((current) => current.filter((_, item) => item !== index))} />
     : detail && action === 'submit_sample_photos'
       ? <ProductionSampleCapture attachments={detail.sampleImages ?? []} files={sampleFiles} disabled={locked} onAdd={addSample} onRemove={(index) => setSampleFiles((current) => current.filter((_, item) => item !== index))} />
@@ -412,9 +413,6 @@ export function ProductionDetailPage({
       )}
       {orderOpen && (
         <ProductionConfirmOrderDialog count={1} busy={busy} actionError={actionError} onCancel={() => setOrderOpen(false)} onConfirm={async (input) => { if (await runAction({ action: 'confirm_order', ...input })) setOrderOpen(false) }} />
-      )}
-      {supplierOpen && (
-        <ProductionConfirmSupplierDialog count={1} busy={busy} actionError={actionError} allowQuantity={detail?.sampleResult === '确认做大货'} onCancel={() => setSupplierOpen(false)} onConfirm={async (input) => { if (await runAction({ action: 'confirm_supplier', ...input })) setSupplierOpen(false) }} />
       )}
     </section>
   )
