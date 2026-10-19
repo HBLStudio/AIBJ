@@ -65,7 +65,7 @@ export function AppHeader(props: AppHeaderProps) {
                 <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-subtle" />
                 <span className="max-w-28 truncate text-muted sm:max-w-none">{visibleWorkspaces.find((item) => item.id === activeWorkspace)?.name ?? '工作台'}</span>
                 <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-subtle" />
-                <span className="shrink-0 font-medium text-text">流程详情</span>
+                <span className="shrink-0 font-medium text-text">详情</span>
               </>}
             </nav>
           ) : (
