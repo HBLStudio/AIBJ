@@ -79,6 +79,15 @@ export function laborCanLinkRelatedQuote(
   return hasLaborQuoterPowers(roles) && quoterEditStatuses.has(status ?? '')
 }
 
+export function laborEditAllowed(
+  roles: Iterable<string>,
+  status: string | null | undefined,
+  options?: { actorUnionId?: string | null; assignedQuoterUnionId?: string | null; legacyLaborId?: string | null },
+) {
+  if (laborActionAllowed(roles, 'save', status ?? null, options)) return true
+  return Boolean(options?.legacyLaborId && hasLaborQuoterPowers(roles))
+}
+
 export function laborReasonRequired(action: string) {
   return action === 'return' || action === 'return_to_follower'
 }

@@ -47,6 +47,13 @@ test('labor field save locks production_quotes payload without a quotes version 
   assert.match(source, /error: 'labor_save_failed', requestId: request\.id/)
 })
 
+test('legacy labor edit override is guarded again after locking the record', () => {
+  const source = laborWorkspaceSource()
+  assert.match(source, /legacyLaborId: row\.legacy_labor_id/)
+  assert.match(source, /legacyLaborId: lockedRow\.legacy_labor_id/)
+  assert.equal((source.match(/laborEditAllowed\(roles/g) ?? []).length >= 3, true)
+})
+
 test('labor field, detail and operation-record queries archive saves for Feishu 保存记录', () => {
   const source = laborWorkspaceSource()
   assert.match(source, /insertLaborSaveRecord/)

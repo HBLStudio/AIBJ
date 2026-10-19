@@ -4,6 +4,7 @@ import type { Pool } from 'pg'
 import {
   isLaborBatchAction,
   laborActionAllowed,
+  laborEditAllowed,
   contractStatusAfterFinalAmountChange,
   laborFeishuFields,
   laborReasonRequired,
@@ -76,6 +77,14 @@ test('acting as quoter is not treated as super admin for update_labor', () => {
     }),
     true,
   )
+})
+
+test('legacy labor can be edited by quoter after approval without changing normal rules', () => {
+  assert.equal(laborEditAllowed(['quoter'], '审核通过', { legacyLaborId: 'legacy-1' }), true)
+  assert.equal(laborEditAllowed(['quoter'], '退回跟单', { legacyLaborId: 'legacy-1' }), true)
+  assert.equal(laborEditAllowed(['quoter'], '审核通过'), false)
+  assert.equal(laborEditAllowed(['boss'], '审核通过', { legacyLaborId: 'legacy-1' }), false)
+  assert.equal(laborEditAllowed(['labor_fee_reader'], '审核通过', { legacyLaborId: 'legacy-1' }), false)
 })
 
 test('labor transitions and Feishu fields never include final prices', () => {

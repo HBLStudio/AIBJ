@@ -181,6 +181,21 @@ img { display: block; }
   animation: ui-menu-in 140ms ease-out;
 }
 
+.production-step-actions {
+  position: sticky;
+  bottom: 0;
+}
+
+@media (max-width: 639px) {
+  .production-step-actions {
+    justify-content: stretch;
+  }
+
+  .production-step-actions > * {
+    flex: 1 1 auto;
+  }
+}
+
 @keyframes ui-fade-in {
   from { opacity: 0; }
   to { opacity: 1; }

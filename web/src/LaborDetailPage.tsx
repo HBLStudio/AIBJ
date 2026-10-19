@@ -1,7 +1,7 @@
 import { LoadingStatus } from './LoadingStatus'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { ArrowLeftRight } from 'lucide-react'
+import { ArrowLeftRight, Pencil } from 'lucide-react'
 import { UiButton } from './UiButton'
 import { hasLaborQuoterPowers, laborActionAllowed, laborCanLinkRelatedQuote, laborCanMarkQuoterNotes, laborIsUrgent } from '../../shared/labor-actions'
 import type { QuoteCalculation } from '../../shared/quote-calculation'
@@ -56,6 +56,7 @@ export function LaborDetailPage({ onRecordIdChange, onSkuChange, onRelatedQuoteC
   const [syncCandidatesOpen, setSyncCandidatesOpen] = useState(false)
   const [linkQuoteOpen, setLinkQuoteOpen] = useState(false)
   const [syncRows, setSyncRows] = useState<DetailRow[] | undefined>(undefined)
+  const [legacyEditMode, setLegacyEditMode] = useState(false)
 
   useEffect(() => {
     if (!laborId) {
@@ -87,6 +88,7 @@ export function LaborDetailPage({ onRecordIdChange, onSkuChange, onRelatedQuoteC
         setDraft(nextDraft)
         originalDraft.current = nextDraft
         setSyncRows(undefined)
+        setLegacyEditMode(false)
         setSyncCandidatesOpen(false)
         setLinkQuoteOpen(false)
         setSelectedImageIndex(0)
@@ -219,7 +221,9 @@ export function LaborDetailPage({ onRecordIdChange, onSkuChange, onRelatedQuoteC
     })
   }
 
-  const fieldsEditable = Boolean(detail && laborActionAllowed(roleCodes, 'save', detail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: detail.quoter?.unionId }))
+  const standardFieldsEditable = Boolean(detail && laborActionAllowed(roleCodes, 'save', detail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: detail.quoter?.unionId }))
+  const legacyEditAllowed = Boolean(detail?.legacyLaborId && hasLaborQuoterPowers(roleCodes))
+  const fieldsEditable = standardFieldsEditable || (legacyEditMode && legacyEditAllowed)
   const laborSavingAny = laborSaving || Boolean(detailSave?.saving)
   const laborFieldDirty = fieldsEditable && laborAutoSaveFieldsDirty(draft, originalDraft.current, LABOR_CLIENT_SAVE_FIELDS)
   const laborCanSave = fieldsEditable && (laborFieldDirty || Boolean(detailSave?.canSave))
@@ -333,17 +337,21 @@ export function LaborDetailPage({ onRecordIdChange, onSkuChange, onRelatedQuoteC
             imageIndex={imageIndex}
             onSelectTab={handleSelectTab}
             onSelectImage={setSelectedImageIndex}
-            actions={<LaborWorkflowActions
+            actions={<>
+              {legacyEditAllowed && !legacyEditMode && <UiButton icon={Pencil} variant="secondary" onClick={() => setLegacyEditMode(true)}>编辑</UiButton>}
+              <LaborWorkflowActions
               roleCodes={roleCodes}
               laborStatus={detail.laborStatus}
               assignedQuoterUnionId={detail.quoter?.unionId}
               currentUnionId={currentUnionId}
               saving={laborSavingAny}
+              allowSaveOverride={legacyEditMode && legacyEditAllowed}
               withdrawDisabledReason={detail.laborStatus === '老板审核' && detail.bossSavedAfterSubmit ? '老板已保存过该工费，不能撤回审核' : null}
               leading={canSyncQuote ? <UiButton aria-label="从其他报价同步" title="从其他报价同步" disabled={laborSavingAny} icon={ArrowLeftRight} onClick={() => setSyncCandidatesOpen(true)}>同步报价</UiButton> : null}
               onSave={() => save()}
               onAction={runAction}
-            />}
+              />
+            </>}
             canEdit={fieldsEditable}
             canEditGramWeight={canEditGramWeight}
             canManageSilverPrice={hasLaborQuoterPowers(roleCodes)}

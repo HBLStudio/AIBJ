@@ -68,6 +68,25 @@ export const FEISHU_MEDIA_FREQUENCY_LIMIT_CODE = 99991400
 
 export const FEISHU_MEDIA_FREQUENCY_LIMIT_ATTEMPTS = 3
 
+// A workspace page can request many thumbnails at once. Keep media downloads
+// below Feishu's frequency limit so one burst does not turn into broken images.
+const MAX_CONCURRENT_MEDIA_DOWNLOADS = 4
+let activeMediaDownloads = 0
+const queuedMediaDownloads: Array<() => void> = []
+
+async function withMediaDownloadSlot<T>(task: () => Promise<T>): Promise<T> {
+  if (activeMediaDownloads >= MAX_CONCURRENT_MEDIA_DOWNLOADS) {
+    await new Promise<void>((resolve) => queuedMediaDownloads.push(resolve))
+  }
+  activeMediaDownloads += 1
+  try {
+    return await task()
+  } finally {
+    activeMediaDownloads -= 1
+    queuedMediaDownloads.shift()?.()
+  }
+}
+
 
 export function isFeishuMediaFrequencyLimit(status: number, body: unknown) {
   return status === 400 && isObject(body) && body.code === FEISHU_MEDIA_FREQUENCY_LIMIT_CODE
@@ -91,21 +110,23 @@ export function frequencyLimitRetryDelayMs(attempt: number, config: AppConfig) {
 
 
 export async function downloadQuoteImage(config: AppConfig, fileToken: string, extra?: string) {
-  const { tenant_access_token } = await getTenantAccessToken(config)
-  const paths = feishuMediaDownloadPaths(fileToken, extra)
-  for (let attempt = 0; attempt < FEISHU_MEDIA_FREQUENCY_LIMIT_ATTEMPTS; attempt += 1) {
-    let frequencyLimited = false
-    for (const path of paths) {
-      const response = await fetchWithTimeout(`${FEISHU_API}${path}`, { headers: { authorization: `Bearer ${tenant_access_token}` } }, config.EXTERNAL_REQUEST_TIMEOUT_MS)
-      if (response.ok) return response
-      if (isFeishuMediaFrequencyLimit(response.status, await readFeishuErrorBody(response))) {
-        frequencyLimited = true
-        break
+  return withMediaDownloadSlot(async () => {
+    const { tenant_access_token } = await getTenantAccessToken(config)
+    const paths = feishuMediaDownloadPaths(fileToken, extra)
+    for (let attempt = 0; attempt < FEISHU_MEDIA_FREQUENCY_LIMIT_ATTEMPTS; attempt += 1) {
+      let frequencyLimited = false
+      for (const path of paths) {
+        const response = await fetchWithTimeout(`${FEISHU_API}${path}`, { headers: { authorization: `Bearer ${tenant_access_token}` } }, config.EXTERNAL_REQUEST_TIMEOUT_MS)
+        if (response.ok) return response
+        if (isFeishuMediaFrequencyLimit(response.status, await readFeishuErrorBody(response))) {
+          frequencyLimited = true
+          break
+        }
       }
+      if (!frequencyLimited || attempt === FEISHU_MEDIA_FREQUENCY_LIMIT_ATTEMPTS - 1) break
+      const delayMs = frequencyLimitRetryDelayMs(attempt, config)
+      if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs))
     }
-    if (!frequencyLimited || attempt === FEISHU_MEDIA_FREQUENCY_LIMIT_ATTEMPTS - 1) break
-    const delayMs = frequencyLimitRetryDelayMs(attempt, config)
-    if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs))
-  }
-  throw new Error('feishu_attachment_download_failed')
+    throw new Error('feishu_attachment_download_failed')
+  })
 }

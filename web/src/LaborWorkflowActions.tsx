@@ -55,6 +55,7 @@ export function LaborWorkflowActions({
   leading,
   withdrawDisabledReason = null,
   onSave,
+  allowSaveOverride = false,
   onAction,
 }: {
   roleCodes: Iterable<string>
@@ -68,6 +69,7 @@ export function LaborWorkflowActions({
   leading?: ReactNode
   withdrawDisabledReason?: string | null
   onSave?: () => void | Promise<void>
+  allowSaveOverride?: boolean
   onAction: (action: Exclude<LaborWorkspaceAction, 'save'>, reason?: string, options?: { urgent?: boolean }) => void | Promise<void>
 }) {
   const [pending, setPending] = useState<Exclude<LaborWorkspaceAction, 'save'> | null>(null)
@@ -77,7 +79,7 @@ export function LaborWorkflowActions({
   const withdrawBlocked = Boolean(withdrawDisabledReason)
   const toolbarActions = LABOR_DETAIL_TOOLBAR_ORDER.filter((action) => {
     if (variant !== 'toolbar') return false
-    if (action === 'save') return allowed('save') && Boolean(onSave)
+    if (action === 'save') return (allowed('save') || allowSaveOverride) && Boolean(onSave)
     return allowed(action)
   })
   const rowActions = (['update_labor', 'increase_labor'] as const).filter((action) => variant === 'row' && allowed(action))

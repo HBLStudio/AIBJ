@@ -58,7 +58,6 @@ export function ProductionWorkflowWorkspace({
               <h2 id="production-current-step" className="text-sm font-semibold text-[#263b43]">{activeTask}</h2>
               <p className="mt-1 text-sm text-muted">{productionStepDescription(detail.status)}</p>
             </div>
-            {actions && <div aria-label="当前步骤操作" className="flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>}
           </div>
           {detail.productionRequirements?.trim() && (
             <div className="border-b border-border bg-surface-muted px-5 py-3 text-sm text-text">
@@ -68,6 +67,11 @@ export function ProductionWorkflowWorkspace({
           <div className="flex flex-col px-5 py-5">
             {content ?? <ProductionWorkflowSummary detail={detail} />}
           </div>
+          {actions && (
+            <div aria-label="当前步骤操作" className="production-step-actions sticky bottom-0 z-20 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-surface px-5 py-3 shadow-[0_-6px_16px_rgb(23_53_43_/_0.08)]">
+              {actions}
+            </div>
+          )}
         </div>
         {detail.syncStatus === 'pending' || detail.syncStatus === 'failed' ? (
           <p className="mx-auto mt-3 flex w-full max-w-5xl items-center gap-1 text-xs text-[#8b6b22]">本地生产数据已保存，外部同步仍在处理中。<ExternalLink size={12} aria-hidden="true" /></p>
