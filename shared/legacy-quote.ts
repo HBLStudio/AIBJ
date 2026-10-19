@@ -1,4 +1,5 @@
 export const DEFAULT_LEGACY_QUOTE_PUBLIC_BASE_URL = 'https://www.u622068.nyat.app:43428'
+export const DEFAULT_LEGACY_LABOR_PUBLIC_BASE_URL = DEFAULT_LEGACY_QUOTE_PUBLIC_BASE_URL
 export const LEGACY_QUOTE_SYSTEM_ID_FIELD = '旧系统ID'
 export const LEGACY_QUOTE_DETAILS_FIELD = '旧报价明细'
 export const LEGACY_QUOTE_FIELDS = [LEGACY_QUOTE_SYSTEM_ID_FIELD, LEGACY_QUOTE_DETAILS_FIELD] as const
@@ -79,4 +80,17 @@ export function legacyQuoteDetailUrl(baseUrl: string | undefined | null, legacyI
     return null
   }
   return `${raw}/?recordId=${encodeURIComponent(id)}`
+}
+
+export function legacyLaborDetailUrl(baseUrl: string | undefined | null, legacyId: string | null | undefined): string | null {
+  const id = typeof legacyId === 'string' ? legacyId.trim() : ''
+  if (!id) return null
+  const raw = (typeof baseUrl === 'string' && baseUrl.trim() ? baseUrl : DEFAULT_LEGACY_LABOR_PUBLIC_BASE_URL).replace(/\/$/, '')
+  try {
+    const parsed = new URL(raw)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+  } catch {
+    return null
+  }
+  return `${raw}/?laborFeeRecordId=${encodeURIComponent(id)}`
 }

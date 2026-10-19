@@ -8,6 +8,7 @@ export type QueueRow = {
   id: string
   production_quote_id: string
   feishu_record_id: string | null
+  legacy_labor_id?: string | null
   production_record_id: string | null
   sku: unknown
   quantity: unknown
@@ -50,7 +51,7 @@ export const CONTRACT_WORKSPACE_VISIBLE_SQL = `(pq.labor_status = '审核通过'
 export const effectiveLaborTypeSql = `COALESCE(NULLIF(BTRIM(pq.labor_type), ''), '原始工费')`
 const workspaceRoleCodes: WorkspaceRole[] = ['super_admin', 'boss', 'quoter', 'design_dev', 'purchaser', 'labor_fee_reader']
 
-export const laborSelect = `l.id, pq.id AS production_quote_id, pq.feishu_record_id,
+export const laborSelect = `l.id, pq.id AS production_quote_id, pq.feishu_record_id, l.legacy_labor_id,
               COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
               pq.payload -> 'fields' AS fields,
               NULLIF(pq.supplier_name, '') AS supplier_name, pq.labor_type, pq.labor_status, pq.contract_status,

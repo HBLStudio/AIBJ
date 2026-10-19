@@ -18,6 +18,8 @@ export type LaborListRecord = {
   id: string
   productionQuoteId: string
   feishuRecordId: string | null
+  legacyLaborId?: string | null
+  legacyLaborUrl?: string | null
   productionRecordId: string | null
   relatedQuoteId: string | null
   sku: string | null
@@ -96,6 +98,7 @@ export const laborFields: WorkspaceField[] = [
   laborField('sku', 'SKU', 'text', 160),
   laborField('productionRequirements', '生产要求', 'text', 300),
   laborField('relatedQuoteId', '关联报价', 'text', 168),
+  laborField('legacyLaborId', '旧工费ID', 'text', 168),
   laborField('supplier', '供应商', 'text', 140),
   laborField('quantity', '下单数量', 'number', 96),
   laborField('laborType', '工费类型', 'text', 128, { options: laborTypeOptions }),
@@ -112,7 +115,7 @@ export const laborFields: WorkspaceField[] = [
 ]
 
 export const defaultLaborColumnOrder = laborFields.map((field) => field.id)
-export const defaultLaborVisibleFields = ['image', 'materialStyle', 'sku', 'relatedQuoteId', 'productionRequirements', 'supplier', 'laborType', 'laborStatus', 'orderStatus', 'quoter', 'finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee', 'updatedAt']
+export const defaultLaborVisibleFields = ['image', 'materialStyle', 'sku', 'relatedQuoteId', 'legacyLaborId', 'productionRequirements', 'supplier', 'laborType', 'laborStatus', 'orderStatus', 'quoter', 'finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee', 'updatedAt']
 export const laborColumnStorageKey = 'aibj.labor-table-columns.v2'
 export const laborFieldById = new Map(laborFields.map((field) => [field.id, field]))
 
@@ -126,6 +129,7 @@ export function laborFieldValue(field: string, record: LaborListRecord): string 
   if (field === 'sku') return record.sku ?? ''
   if (field === 'productionRequirements') return record.productionRequirements ?? ''
   if (field === 'relatedQuoteId') return record.relatedQuoteId ?? ''
+  if (field === 'legacyLaborId') return record.legacyLaborId ?? ''
   if (field === 'supplier') return record.supplierName ?? ''
   if (field === 'quantity') return record.quantity ?? ''
   if (field === 'laborType') return record.laborType ?? ''

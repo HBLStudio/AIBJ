@@ -11,6 +11,7 @@ import { laborWorkingMaterialStyle } from './labor-material.js'
 import { moneyText } from './labor-money.js'
 import { parseRecognitionResult } from '../../shared/recognition.js'
 import type { QuoteDetailRow } from './quote-detail-rows.js'
+import { legacyLaborDetailUrl } from '../../shared/legacy-quote.js'
 import { buildQuoteExportRow } from './quote-export-row.js'
 import type { LaborQueryRow, QueueRow } from './labor-workspace-access.js'
 
@@ -126,6 +127,8 @@ export function mapLaborList(row: LaborQueryRow, imageBase = '/api/labor-fee-con
     id: row.id,
     productionQuoteId: row.production_quote_id,
     feishuRecordId: row.feishu_record_id,
+    legacyLaborId: row.legacy_labor_id ?? null,
+    legacyLaborUrl: legacyLaborDetailUrl(process.env.LEGACY_QUOTE_PUBLIC_BASE_URL, row.legacy_labor_id),
     productionRecordId: row.production_record_id,
     relatedQuoteId: laborRelatedQuoteId(fields),
     sku: payloadFieldText(fields.SKU),
@@ -206,7 +209,9 @@ export function mapLaborDetail(row: LaborQueryRow, related?: RelatedQuoteSnapsho
     orderType: value('订单类型'),
     followerNote: value('跟单备注'),
     businessNote: value('业务备注'),
-    quoteInfo: laborQuotePriceDetails(related, quoteValue('报价信息'), row.quoter_name),
+    quoteInfo: row.legacy_labor_id
+      ? laborQuotePriceDetails(null, payloadFieldText(fields.报价信息), row.quoter_name)
+      : laborQuotePriceDetails(related, quoteValue('报价信息'), row.quoter_name),
     relatedQuoteId: laborRelatedQuoteId(fields),
     material: value('材质') ?? payloadFieldText(calculationFields.材质),
     style: value('款式') ?? payloadFieldText(calculationFields.款式),

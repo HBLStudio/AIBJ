@@ -59,6 +59,7 @@
     "db:rotate-credentials": "tsx scripts/rotate-local-db-credentials.ts",
     "db:import-quotes": "tsx scripts/import-base-quotes.ts",
     "db:import-legacy-quotes": "tsx scripts/import-legacy-quotes.ts",
+    "db:import-legacy-labor": "tsx scripts/import-legacy-labor.ts",
     "db:backfill-legacy-import-audit": "tsx scripts/backfill-legacy-import-audit.ts",
     "db:import-new-quote-workspace": "tsx scripts/import-new-quote-workspace.ts",
     "db:sync-quote-status": "tsx scripts/sync-base-quote-status.ts",
