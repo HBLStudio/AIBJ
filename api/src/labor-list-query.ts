@@ -6,7 +6,7 @@ import {
   type ColumnFilterType,
   type ParsedColumnFilter,
 } from './list-column-filters.js'
-import { effectiveContractStatusSql, effectiveLaborTypeSql } from './labor-workspace-access.js'
+import { contractProductionOrderJoin, effectiveContractStatusSql, effectiveLaborTypeSql } from './labor-workspace-access.js'
 import { relatedOrderStatusOptions } from './related-order-status.js'
 
 export type WorkspaceListQuery = {
@@ -121,6 +121,7 @@ export const contractFromSql = `supplier_contracts c
            LEFT JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id AND l.deleted_at IS NULL
            LEFT JOIN users quoter ON quoter.feishu_union_id = pq.effective_quoter_union_id
            LEFT JOIN users purchaser ON purchaser.feishu_union_id = pq.purchaser_union_id
+           ${contractProductionOrderJoin}
            ${laborRelatedQuoteJoins}`
 
 export const laborColumnFilterExpressions = {

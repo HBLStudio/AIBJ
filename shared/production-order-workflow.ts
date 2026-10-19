@@ -1,4 +1,4 @@
-export const PRODUCTION_CREATE_METHODS = ['quote_system', 'manual', 'excel', 'price_increase'] as const
+export const PRODUCTION_CREATE_METHODS = ['quote_system', 'manual', 'excel', 'price_increase', 'sample_to_bulk'] as const
 export const PRODUCTION_VIEWS = ['all', 'cad_submit', 'cad', 'supplier', 'sample', 'follow', 'done', 'void'] as const
 export const PRODUCTION_WORKFLOW_STATUSES = [
   '待提交CAD',
@@ -123,10 +123,12 @@ export function productionCreateMethodLabel(value: string | null | undefined) {
   if (value === 'manual') return '手工新建'
   if (value === 'excel') return 'Excel 直建'
   if (value === 'price_increase') return '涨价'
+  if (value === 'sample_to_bulk') return '样品转大货'
   return '报价系统'
 }
 
 export function inferProductionCreateMethod(input: { quoteId?: string | null; origin?: string | null; sourceProductionOrderId?: string | null }) {
+  if (input.origin === 'sample_to_bulk') return 'sample_to_bulk' as const
   if (input.sourceProductionOrderId) return 'price_increase' as const
   if (input.origin === 'design_dev' || input.origin === 'quoter') return 'excel' as const
   if (input.quoteId) return 'quote_system' as const
@@ -152,6 +154,7 @@ export function exclusiveOrderType(value: unknown): ProductionOrderType | null {
 }
 
 export function productionInitialWorkflowStatus(createMethod: string | null | undefined): ProductionWorkflowStatus {
+  if (createMethod === 'sample_to_bulk') return '待确认供应商'
   if (createMethod === 'excel' || createMethod === 'price_increase') return '工费确认中'
   return '待提交CAD'
 }
@@ -310,7 +313,7 @@ export function productionNextStatus(action: ProductionAction, extra?: string, o
   if (action === 'submit_sample_photos') return '待确认样品'
   if (action === 'confirm_sample') {
     if (extra === '入库发货') return '已完成'
-    if (extra === '确认做大货') return '待确认供应商'
+    if (extra === '确认做大货') return '已完成'
     if (extra === '重新做') return '待重新做判断'
   }
   if (action === 'confirm_remake') {

@@ -68,6 +68,56 @@ test('persists a required action reason as a production comment in the same tran
   assert.ok(beginIndex >= 0 && beginIndex < commentIndex && commentIndex < commitIndex)
 })
 
+test('confirming sample as bulk completes the sample and creates a bulk order at supplier confirmation', async () => {
+  const queries: Array<{ sql: string; params?: unknown[] }> = []
+  const sourceId = '11111111-1111-4111-8111-111111111111'
+  const client = {
+    query: async (sql: string, params?: unknown[]) => {
+      queries.push({ sql, params })
+      if (sql.includes('SELECT po.id, po.feishu_record_id')) {
+        return { rows: [{
+          id: sourceId,
+          quote_id: 'quote-1',
+          quote_version: 3,
+          created_by: 'user-1',
+          feishu_record_id: null,
+          create_method: 'manual',
+          order_type: '样品',
+          void_status: null,
+          cad_result: '可生产',
+          sample_result: null,
+          remake_result: null,
+          shipped: null,
+          handler_union_id: 'on-follow',
+          salesperson_union_id: 'on-sales',
+          payload: { origin: 'test', sku: 'SKU-1', productImages: [{ file_token: 'file-1' }], cadImages: [{ file_token: 'cad-1' }], sampleImages: [{ file_token: 'sample-1' }], supplier: '旧供应商', quoterUnionId: 'on-quoter' },
+          contract_exported_at: null,
+          workflow_status: '待确认样品',
+        }] }
+      }
+      if (sql.includes('INSERT INTO outbox_messages')) return { rows: [{ id: 'outbox-1' }] }
+      return { rows: [] }
+    },
+    release: () => undefined,
+  }
+  const pool = {
+    query: async (sql: string) => sql.includes('SELECT DISTINCT r.code') ? { rows: [{ code: 'super_admin' }] } : { rows: [] },
+    connect: async () => client,
+  } as never
+
+  const result = await applyProductionAction(pool, sourceId, { userId: 'user-1', unionId: 'on-sales' }, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20 }, true)
+  assert.match(String(result.copiedOrderId), /^[0-9a-f-]{36}$/)
+  const copy = queries.find((item) => item.sql.includes("'sample_to_bulk'"))
+  assert.ok(copy)
+  const copiedPayload = copy?.params?.[5] as Record<string, unknown>
+  assert.deepEqual(copiedPayload.orderType, ['大货'])
+  assert.equal(copiedPayload.orderQuantity, 20)
+  assert.equal(copiedPayload.supplier, undefined)
+  assert.equal(copiedPayload.sampleImages, undefined)
+  const originalUpdate = queries.find((item) => item.sql.startsWith('UPDATE production_orders SET'))
+  assert.equal(originalUpdate?.params?.some((value) => value === '已完成'), true)
+})
+
 test('skips production order clock update without a Feishu record id', async () => {
   const queries: Array<{ sql: string }> = []
   await enqueueProductionOrderFieldUpdate(

@@ -29,6 +29,9 @@ export type QueueRow = {
 }
 export type LaborQueryRow = Omit<QueueRow, 'sku' | 'quantity'> & {
   fields: unknown
+  production_order_payload?: unknown
+  production_order_quote_record_id?: string | null
+  skip_labor_confirmation?: boolean | null
   created_at: string
   labor_id?: string | null
   list_material?: string | null
@@ -59,6 +62,9 @@ export const laborSelect = `l.id, pq.id AS production_quote_id, pq.feishu_record
 export const contractSelect = `c.id, pq.id AS production_quote_id, pq.feishu_record_id,
               COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
               pq.payload -> 'fields' AS fields,
+              production_order.production_order_payload,
+              production_order.production_order_quote_record_id,
+              COALESCE((production_order.production_order_payload->>'skipLaborConfirmation')::boolean, false) AS skip_labor_confirmation,
               NULLIF(pq.supplier_name, '') AS supplier_name, ${effectiveLaborTypeSql} AS labor_type, pq.labor_status, ${effectiveContractStatusSql} AS contract_status,
               pq.effective_quoter_union_id AS quoter_union_id, quoter.name AS quoter_name,
               pq.purchaser_union_id, purchaser.name AS purchaser_name,
@@ -66,6 +72,19 @@ export const contractSelect = `c.id, pq.id AS production_quote_id, pq.feishu_rec
               l.final_price, l.final_plate_fee,
               COALESCE(c.sync_status, pq.sync_status) AS sync_status, c.updated_at::text, c.created_at::text,
               l.id AS labor_id`
+
+export const contractProductionOrderJoin = `LEFT JOIN LATERAL (
+             SELECT po.payload AS production_order_payload,
+                    source_quote.feishu_record_id AS production_order_quote_record_id
+               FROM production_orders po
+               LEFT JOIN quotes source_quote ON source_quote.id = po.quote_id AND source_quote.deleted_at IS NULL
+              WHERE po.deleted_at IS NULL
+                AND (pq.production_order_id = po.id
+                  OR (pq.production_record_id IS NOT NULL AND pq.production_record_id = po.feishu_record_id))
+              ORDER BY CASE WHEN pq.production_order_id = po.id THEN 0 ELSE 1 END,
+                       po.updated_at DESC, po.id DESC
+              LIMIT 1
+           ) production_order ON true`
 
 export async function getWorkspaceRoles(pool: Pool, session: Awaited<ReturnType<typeof getSessionUser>>) {
   const roles = await getPolicyRoles(pool, session, ['labor'], 'workspace.access', workspaceRoleCodes)

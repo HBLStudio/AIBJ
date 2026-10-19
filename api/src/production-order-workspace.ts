@@ -243,7 +243,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     try {
       const result = await applyProductionAction(pool, request.params.orderId, session, parsed.data.action, parsed.data, config.PRODUCTION_WORKSPACE_TEST_ONLY)
       await notifyProductionAction(pool, config, {
-        orderId: request.params.orderId,
+        orderId: result.copiedOrderId ?? request.params.orderId,
         action: parsed.data.action,
         extra: parsed.data.cadResult || parsed.data.sampleResult || parsed.data.remakeResult,
         reason: parsed.data.reason,
@@ -284,9 +284,9 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     const results: Array<{ id: string; ok: boolean; error?: string }> = []
     for (const id of parsed.data.ids) {
       try {
-        await applyProductionAction(pool, id, session, parsed.data.action, parsed.data, config.PRODUCTION_WORKSPACE_TEST_ONLY)
+        const result = await applyProductionAction(pool, id, session, parsed.data.action, parsed.data, config.PRODUCTION_WORKSPACE_TEST_ONLY)
         await notifyProductionAction(pool, config, {
-          orderId: id,
+          orderId: result.copiedOrderId ?? id,
           action: parsed.data.action,
           extra: parsed.data.cadResult || parsed.data.sampleResult || parsed.data.remakeResult,
           reason: parsed.data.reason,

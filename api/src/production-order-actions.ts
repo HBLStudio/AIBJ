@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import type { Pool } from 'pg'
 import { missingProductionSampleMedia } from '../../shared/production-media.js'
 import {
@@ -19,12 +20,16 @@ import { productionHasAttachment, productionUpdateFields } from './production-or
 import { applySkipLaborConfirmationToQuotes, SKIP_LABOR_CONFIRMATION_KEY } from './production-order-skip-labor.js'
 import { enqueueProductionUpdate, resolveBossUnionId } from './production-order-updates.js'
 import { findSupplierRoster } from './purchaser-users.js'
+import { enqueueJob } from './job-enqueue.js'
 export { applyProductionContractExportStatus, enqueueProductionOrderFieldUpdate, enqueueProductionUpdate, resolveBossUnionId, revertProductionContractExportStatus, revertProductionContractIssueStatus, setProductionWorkflowStatusByRecordId } from './production-order-updates.js'
 
 type Actor = { userId: string | null; unionId: string; name?: string; actingAsRole?: string | null }
 
 type OrderRow = {
   id: string
+  quote_id: string | null
+  quote_version: string | number | null
+  created_by: string | null
   feishu_record_id: string | null
   create_method: string
   order_type: string | null
@@ -71,10 +76,11 @@ export async function applyProductionAction(
     throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
   }
   const client = await pool.connect()
+  let copiedOrderId: string | null = null
   try {
     await client.query('BEGIN')
     const locked = await client.query<OrderRow>(
-      `SELECT po.id, po.feishu_record_id, po.create_method, po.order_type, po.void_status, po.cad_result,
+      `SELECT po.id, po.feishu_record_id, po.quote_id, po.quote_version, po.created_by, po.create_method, po.order_type, po.void_status, po.cad_result,
               po.sample_result, po.remake_result, po.shipped, po.handler_union_id, po.salesperson_union_id, po.payload,
               po.workflow_status,
               (
@@ -151,9 +157,37 @@ export async function applyProductionAction(
         Object.assign(patch, productionUpdateFields({ shipped: '已发货' }))
       }
       if (input.sampleResult === '确认做大货') {
-        column.order_type = '大货'
-        payload.orderType = ['大货']
-        Object.assign(patch, productionUpdateFields({ orderType: '大货' }))
+        if (typeof input.orderQuantity !== 'number' || !Number.isFinite(input.orderQuantity) || input.orderQuantity <= 0) {
+          throw Object.assign(new Error('production_order_bulk_quantity_invalid'), { statusCode: 400 })
+        }
+        const bulkPayload: Record<string, unknown> = { ...payload, origin: 'sample_to_bulk', orderType: ['大货'], orderQuantity: input.orderQuantity }
+        delete bulkPayload.supplier
+        delete bulkPayload.quoterUnionId
+        delete bulkPayload.purchaserUnionId
+        delete bulkPayload.purchaserName
+        delete bulkPayload[SKIP_LABOR_CONFIRMATION_KEY]
+        delete bulkPayload.sampleImages
+        delete bulkPayload.samplePhotosSubmittedAt
+        copiedOrderId = crypto.randomUUID()
+        await client.query(
+          `INSERT INTO production_orders
+             (id, quote_id, quote_version, created_by, handler_union_id, payload, create_method,
+              salesperson_union_id, sku, order_type, cad_result, cad_confirmed_at,
+              source_production_order_id, sync_status, workflow_status)
+           VALUES ($1, $2, $3, $4, $5, $6, 'sample_to_bulk', $7, $8, '大货', '可生产', $9, $10, 'pending', '待确认供应商')`,
+          [copiedOrderId, row.quote_id, row.quote_version, row.created_by, row.handler_union_id, bulkPayload, row.salesperson_union_id, typeof payload.sku === 'string' ? payload.sku : null, now, row.id],
+        )
+        await client.query(
+          `INSERT INTO audit_logs (id, actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source)
+           VALUES ($1, $2, $3, 'production_order.create', 'production_order', $4, '{}'::jsonb, $5, 'web')`,
+          [crypto.randomUUID(), session.userId, session.actingAsRole ?? null, copiedOrderId, { sourceProductionOrderId: row.id, createMethod: 'sample_to_bulk', orderQuantity: input.orderQuantity }],
+        )
+        const outbox = await client.query<{ id: string }>(
+          `INSERT INTO outbox_messages (topic, aggregate_type, aggregate_id, payload, idempotency_key)
+           VALUES ('feishu.production_order.create', 'production_order', $1, $2, $3) RETURNING id`,
+          [copiedOrderId, { orderId: copiedOrderId, quoteId: row.quote_id }, `feishu.production_order.create:${copiedOrderId}`],
+        )
+        await enqueueJob(client, 'feishu.production_order.create', { orderId: copiedOrderId, outboxId: outbox.rows[0]?.id })
       }
     } else if (action === 'void') {
       column.void_status = '作废'
@@ -321,7 +355,7 @@ export async function applyProductionAction(
     )
     await enqueueProductionUpdate(client, orderId, row.feishu_record_id, patch)
     await client.query('COMMIT')
-    return { id: orderId, ...column }
+    return { id: orderId, ...column, ...(copiedOrderId ? { copiedOrderId } : {}) }
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined)
     throw error

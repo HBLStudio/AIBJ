@@ -3,9 +3,11 @@ import fs from 'node:fs'
 import test from 'node:test'
 import {
   contractExportUsesProductPackagingImages,
+  contractExportMode,
   parseContractExportBody,
   sameContractExportSnapshot,
   toContractExportRecord,
+  toPurchaseExportRecord,
   MAX_CONTRACT_EXPORT_RECORDS,
   missingContractSuppliers,
 } from './contract-export.js'
@@ -27,6 +29,15 @@ test('export body rejects empty and oversized selections', () => {
   assert.throws(
     () => parseContractExportBody({ recordIds: Array.from({ length: MAX_CONTRACT_EXPORT_RECORDS + 1 }, (_, index) => `id-${index}`) }),
     /contract_export_too_many/,
+  )
+})
+
+test('purchase and supplier-contract exports reject mixed selections', () => {
+  assert.equal(contractExportMode([{ skip_labor_confirmation: true }, { skip_labor_confirmation: true }]), 'purchase')
+  assert.equal(contractExportMode([{ skip_labor_confirmation: false }, { skip_labor_confirmation: null }]), 'supplier-contract')
+  assert.throws(
+    () => contractExportMode([{ skip_labor_confirmation: true }, { skip_labor_confirmation: false }]),
+    /contract_export_mixed_selection/,
   )
 })
 
@@ -189,6 +200,44 @@ test('export leaves 银价 blank and fills weights from labor detail', () => {
   assert.equal(record.stoneWeight, 0.6)
   assert.equal(record.singleSilverWeight, 2)
   assert.equal(record.totalSilverWeight, 4)
+})
+
+test('purchase export uses production-order follower fields and gold calculation snapshot', () => {
+  const row = {
+    id: 'c-purchase-gold',
+    production_quote_id: 'pq-purchase-gold',
+    feishu_record_id: 'rec-purchase-gold',
+    production_record_id: 'prod-purchase-gold',
+    supplier_name: '金供应商',
+    final_price: '12',
+    final_plate_fee: null,
+    skip_labor_confirmation: true,
+    production_order_payload: {
+      followerSku: 'FOLLOW-SKU',
+      followerRequirements: '跟单生产要求',
+      cadImages: [{ file_token: 'cad-1' }],
+    },
+    fields: { 修改供应商: '金供应商', 材质: '18K', SKU: 'OLD-SKU', 生产要求: '旧生产要求', 数量: '2' },
+  } as unknown as LaborQueryRow
+  const record = toPurchaseExportRecord(row, {
+    payload: { fields: { 材质: '18K' } },
+    final_amount: '1234',
+    calculation_inputs: {
+      inputs: { fields: { 材质: '18K', 足金金价: '800', 倒模重量: '1.2', 半成品重量: '0.3' }, rows: [] },
+      breakdown: { 补口费: 3.2 },
+      result: 1234,
+    },
+  })
+  assert.equal(record.followerSku, 'FOLLOW-SKU')
+  assert.equal(record.followerRequirements, '跟单生产要求')
+  assert.equal(record.goldWeight, 1.5)
+  assert.equal(record.totalGoldWeight, 3)
+  assert.equal(record.fineness, '18K')
+  assert.equal(record.goldPrice, 800)
+  assert.equal(record.chainLossToGold, 0.755 * 1.11)
+  assert.equal(record.supplementFee, 3.2)
+  assert.equal(record.singleTotalPrice, 1234)
+  assert.deepEqual(record.cadImages.map((item) => item.fileToken), ['cad-1'])
 })
 
 test('export 图片 uses 产品图 and 包装图 only for 设计开发不锈钢', () => {

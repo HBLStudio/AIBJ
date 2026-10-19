@@ -339,7 +339,7 @@ test('renders quote records and refetches when a status card is selected', async
   await expect(page.getByRole('columnheader', { name: '材质', exact: true })).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: '款式', exact: true })).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: /SKU/ })).toBeVisible()
-  await expect(page.getByRole('columnheader', { name: '旧系统ID' })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: '旧报价ID' })).toBeVisible()
   await expect(page.getByRole('columnheader', { name: '业务员' })).toBeVisible()
   await expect(page.getByRole('columnheader', { name: '报价员' })).toBeVisible()
   await expect(page.getByText('GZR-E2E-1', { exact: true })).toBeVisible()
@@ -764,7 +764,7 @@ test('shows full quote list headers and rounds purchase cost to two decimals', a
   await expect(page.getByText('¥16.00')).toBeVisible()
   await expect(page.getByText('¥0.00').first()).toBeVisible()
 
-  for (const name of ['流程进度', '创建时间', '业务提交时间', '审核通过时间', '采购成本', '材质·款式', 'SKU', '旧系统ID', '业务状态', '下单状态', '业务员', '报价员', '总重', '版费/画图费']) {
+  for (const name of ['流程进度', '创建时间', '业务提交时间', '审核通过时间', '采购成本', '材质·款式', 'SKU', '旧报价ID', '业务状态', '下单状态', '业务员', '报价员', '总重', '版费/画图费']) {
     const header = page.getByRole('columnheader', { name })
     await header.scrollIntoViewIfNeeded()
     await expect(header.getByText(name, { exact: true })).toBeVisible()
@@ -1095,7 +1095,7 @@ test('filters and sorts jewelry quote quoter like salesperson', async ({ page })
   await expect.poll(() => new URL(quoteRequests.at(-1)!).searchParams.get('sortField')).toBe('quoter')
 })
 
-test('opens the old-system quote from the 旧系统ID column in a new tab', async ({ page }) => {
+test('opens the old-system quote from the 旧报价ID column in a new tab', async ({ page }) => {
   const legacyPayload = {
     ...quotePayload,
     quotes: [{

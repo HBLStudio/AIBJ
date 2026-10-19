@@ -39,7 +39,7 @@ export function productionNotifyCopy(action: ProductionAction, extra?: string, r
   if (action === 'void') return { title: '请确认作废', body: `业务申请作废生产单。${reasonText}`, recipient: 'follower' }
   if (action === 'confirm_void') return { title: '生产单已作废', body: '跟单已确认作废，流程终止。', recipient: 'salesperson' }
   if (action === 'confirm_sample' && extra === '入库发货') return { title: '请处理发货', body: '业务确认样品入库发货。', recipient: 'follower' }
-  if (action === 'confirm_sample' && extra === '确认做大货') return { title: '请下大货', body: '业务确认做大货，请填供应商、报价员（数量可改）。', recipient: 'follower' }
+  if (action === 'confirm_sample' && extra === '确认做大货') return { title: '请下大货', body: '业务确认做大货，请填写大货数量、供应商和报价员。', recipient: 'follower' }
   if (action === 'confirm_sample' && extra === '重新做') return { title: '确认能否重新提供样品', body: '业务要求重新做样品。', recipient: 'follower' }
   if (action === 'confirm_remake' && extra === '可以重新提供样品') return { title: '跟单将重新提供样品', body: '跟单将重新提供样品，待寄回后再确认。', recipient: 'salesperson' }
   if (action === 'confirm_remake' && extra === '确认退货') return { title: '该单已退货', body: '本流程结束，请重新下单。', recipient: 'salesperson' }

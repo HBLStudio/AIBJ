@@ -33,6 +33,8 @@ import { productionProcurementOrderedAtFields } from './production-order-fields.
 import { contractFromSql } from './labor-list-query.js'
 import { contractExportWeightFields } from './contract-export-weights.js'
 import { laborRelatedCalculationFields } from './labor-material.js'
+import { getGoldValueRule, isGoldMaterial } from '../../shared/quote-calculation.js'
+import { getKGoldPlainChainFineness, parseKGoldPlainChainSnapshot } from '../../shared/k-gold-plain-chain.js'
 import {
   laborRelatedQuoteId,
   loadRelatedQuotes,
@@ -45,6 +47,7 @@ import { displayProductionOrderType, parseMaybeJson, payloadFieldText, payloadFi
 import { normalizeQuoteImageMetadata } from './quote-store-formatters.js'
 import { contractSelect, type LaborQueryRow } from './labor-workspace-access.js'
 import { listSupplierRoster } from './purchaser-users.js'
+import { createPurchaseWorkbook, type PurchaseExportRecord } from './purchase-export-workbook.js'
 
 export const MAX_CONTRACT_EXPORT_RECORDS = 100
 
@@ -60,6 +63,14 @@ export class ContractExportError extends Error {
     this.name = 'ContractExportError'
     this.status = status
   }
+}
+
+export type ContractExportMode = 'supplier-contract' | 'purchase'
+
+export function contractExportMode(rows: Pick<LaborQueryRow, 'skip_labor_confirmation'>[]): ContractExportMode {
+  const modes = new Set(rows.map((row) => row.skip_labor_confirmation === true))
+  if (modes.size > 1) throw new ContractExportError('contract_export_mixed_selection', 400)
+  return modes.has(true) ? 'purchase' : 'supplier-contract'
 }
 
 export function parseContractExportBody(body: unknown) {
@@ -171,13 +182,104 @@ export function toContractExportRecord(
   }
 }
 
+function productionOrderFields(value: unknown) {
+  return payloadFields(value)
+}
+
+function numberOrEmpty(...values: unknown[]): number | '' {
+  for (const value of values) {
+    const parsed = numericOrNull(value)
+    if (parsed !== null) return parsed
+  }
+  return ''
+}
+
+function calculationRecord(related: RelatedQuoteSnapshot | null | undefined) {
+  return related?.calculation_inputs && typeof related.calculation_inputs === 'object' && !Array.isArray(related.calculation_inputs)
+    ? related.calculation_inputs as Record<string, unknown>
+    : {}
+}
+
+function calculationBreakdownNumber(related: RelatedQuoteSnapshot | null | undefined, key: string) {
+  const breakdown = calculationRecord(related).breakdown
+  return breakdown && typeof breakdown === 'object' && !Array.isArray(breakdown)
+    ? numericOrNull((breakdown as Record<string, unknown>)[key])
+    : null
+}
+
+function purchaseFollowerSku(fields: Record<string, unknown>, productionFields: Record<string, unknown>) {
+  return payloadFieldText(productionFields['SKU(跟单提供)'])
+    || payloadFieldText(productionFields['SKU（跟单提供）'])
+    || payloadFieldText(productionFields['SKU(跟单填写)'])
+    || payloadFieldText(productionFields['SKU（跟单填写）'])
+    || payloadFieldText(productionFields.followerSku)
+    || payloadFieldText(fields['SKU(跟单提供)'])
+    || payloadFieldText(fields['SKU（跟单提供）'])
+    || ''
+}
+
+function purchaseFollowerRequirements(fields: Record<string, unknown>, productionFields: Record<string, unknown>) {
+  return payloadFieldText(productionFields['生产要求（跟单填写）'])
+    || payloadFieldText(productionFields['生产要求(跟单填写)'])
+    || payloadFieldText(productionFields.followerRequirements)
+    || payloadFieldText(fields['生产要求（跟单填写）'])
+    || payloadFieldText(fields['生产要求(跟单填写)'])
+    || ''
+}
+
+export function toPurchaseExportRecord(
+  row: LaborQueryRow,
+  related?: RelatedQuoteSnapshot | null,
+  supplierNotes = '',
+  supplierNoteImages: ContractExportImageRef[] = [],
+): PurchaseExportRecord {
+  const base = toContractExportRecord(row, related, supplierNotes, supplierNoteImages)
+  const fields = payloadFields(row.fields)
+  const productionFields = productionOrderFields(row.production_order_payload)
+  const detail = mapLaborDetail(row, related)
+  const calculationFields = laborRelatedCalculationFields(related)
+  const material = detail.material || payloadFieldText(productionFields.材质) || payloadFieldText(fields.材质) || ''
+  const castingWeight = numericOrNull(detail.castingWeight) ?? numericOrNull(calculationFields.倒模重量)
+  const semiFinishedWeight = numericOrNull(detail.semiFinishedWeight) ?? numericOrNull(calculationFields.半成品重量)
+  const totalWeight = castingWeight == null && semiFinishedWeight == null
+    ? ''
+    : (castingWeight ?? 0) + (semiFinishedWeight ?? 0)
+  const goldRule = getGoldValueRule(material)
+  const snapshot = parseKGoldPlainChainSnapshot(calculationFields.上架款K金素链)
+  const fineness = getKGoldPlainChainFineness(material) ?? goldRule?.fineness ?? null
+  const loss = numericOrNull(calculationFields.损耗) ?? snapshot?.损耗 ?? goldRule?.loss ?? null
+  const cadValue = productionFields.CAD图 ?? productionFields.cadImages ?? fields.CAD图
+  const cadImages = uniqueAttachmentRefs([{ value: cadValue, kind: 'cad' }])
+  const purchaseRecord = {
+    material,
+    supplier: base.supplier,
+    followerSku: purchaseFollowerSku(fields, productionFields),
+    followerRequirements: purchaseFollowerRequirements(fields, productionFields),
+    quantity: base.quantity,
+    silverPrice: numberOrEmpty(detail.silverPrice, calculationFields.银价),
+    laborFee: base.laborFee,
+    handler: payloadFieldText(productionFields.跟单员) || payloadFieldText(fields.跟单员) || base.handler,
+    quoteNotes: base.quoteNotes,
+    cadImages,
+    goldWeight: isGoldMaterial(material) ? totalWeight : '',
+    totalGoldWeight: isGoldMaterial(material) && typeof totalWeight === 'number' ? totalWeight * base.quantity : '',
+    fineness: isGoldMaterial(material) ? material : '',
+    goldPrice: isGoldMaterial(material) ? numberOrEmpty(detail.goldPrice, calculationFields.足金金价, calculationFields.金价) : '',
+    chainLossToGold: isGoldMaterial(material) && fineness != null && loss != null ? fineness * loss : '',
+    supplementFee: isGoldMaterial(material) ? (calculationBreakdownNumber(related, '补口费') ?? numberOrEmpty(calculationFields.补口费)) : '',
+    singleTotalPrice: isGoldMaterial(material) ? (numericOrNull(calculationRecord(related).result) ?? numericOrNull(related?.final_amount) ?? '') : '',
+  } satisfies PurchaseExportRecord
+  return purchaseRecord
+}
+
 export function sameContractExportSnapshot(previous: LaborQueryRow[], locked: LaborQueryRow[]) {
   if (previous.length !== locked.length) return false
   const lockedById = new Map(locked.map((row) => [row.id, row]))
   return previous.every((row) => {
     const next = lockedById.get(row.id)
     return Boolean(next && !contractExportDenial(next.labor_status, next.contract_status)
-      && effectiveContractStatus(next.contract_status) === effectiveContractStatus(row.contract_status))
+      && effectiveContractStatus(next.contract_status) === effectiveContractStatus(row.contract_status)
+      && (next.skip_labor_confirmation === true) === (row.skip_labor_confirmation === true))
   })
 }
 
@@ -218,6 +320,7 @@ export async function exportSupplierContracts(
     userId: string
     actingAsRole?: string | null
     createWorkbook?: typeof createSupplierContractWorkbook
+    createPurchaseWorkbook?: typeof createPurchaseWorkbook
     loadImage?: (attachment: ContractExportImageRef) => Promise<ContractExportImage | null>
   },
 ) {
@@ -239,23 +342,38 @@ export async function exportSupplierContracts(
   if (missingContractSuppliers(supplierNames, supplierRoster.map((supplier) => supplier.name)).length) {
     throw new ContractExportError('contract_supplier_invalid', 400)
   }
+  const mode = contractExportMode(resolved)
   const exportedAt = new Date()
   const createWorkbook = input.createWorkbook ?? createSupplierContractWorkbook
   const relatedById = await loadRelatedQuotes(
     pool,
-    resolved.map((row) => laborRelatedQuoteId(payloadFields(row.fields))),
+    resolved.flatMap((row) => [laborRelatedQuoteId(payloadFields(row.fields)), row.production_order_quote_record_id]),
   )
   const supplierNotesByRowId = await loadContractExportSupplierNotes(pool, resolved)
-  const workbook = await createWorkbook(resolved.map((row) => {
-    const relatedId = laborRelatedQuoteId(payloadFields(row.fields))
+  const records = resolved.map((row) => {
+    const relatedId = laborRelatedQuoteId(payloadFields(row.fields)) || row.production_order_quote_record_id
     const notes = supplierNotesByRowId.get(row.id)
-    return toContractExportRecord(
+    const related = relatedId ? relatedById.get(relatedId) ?? null : null
+    return mode === 'purchase'
+      ? toPurchaseExportRecord(
+        row,
+        related,
+        notes?.text ?? '',
+        notes?.images ?? [],
+      )
+      : toContractExportRecord(
       row,
-      relatedId ? relatedById.get(relatedId) ?? null : null,
+      related,
       notes?.text ?? '',
       notes?.images ?? [],
     )
-  }), {
+  })
+  const workbook = mode === 'purchase'
+    ? await (input.createPurchaseWorkbook ?? createPurchaseWorkbook)(records as PurchaseExportRecord[], {
+      exportedAt,
+      loadImage: input.loadImage ?? ((attachment) => loadExportImage(pool, config, attachment)),
+    })
+    : await createWorkbook(records as ContractExportRecord[], {
     exportedAt,
     loadImage: input.loadImage ?? ((attachment) => loadExportImage(pool, config, attachment)),
   })

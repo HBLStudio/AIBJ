@@ -112,6 +112,7 @@ test('CAD submit/review and supplier actions follow the linear status', () => {
   assert.equal(productionNextStatus('confirm_supplier'), '工费确认中')
   assert.equal(productionNextStatus('confirm_supplier', 'confirm_labor'), '工费确认中')
   assert.equal(productionNextStatus('confirm_supplier', 'skip_labor'), '待合同下单')
+  assert.equal(productionNextStatus('confirm_sample', '确认做大货'), '已完成')
   assert.equal(productionStatusAfterContractExport('样品'), '待寄回样品')
   assert.equal(productionStatusAfterContractExport('大货'), '已完成')
 })

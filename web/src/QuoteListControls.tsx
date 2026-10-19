@@ -44,7 +44,7 @@ export const quoteTableColumns: QuoteColumn[] = [
   { id: 'image', label: '产品图', type: 'image', width: 132 },
   { id: 'materialStyle', label: '材质·款式', type: 'text', width: 176 },
   { id: 'sku', label: 'SKU', type: 'text', width: 160 },
-  { id: 'legacySystemId', label: '旧系统ID', type: 'text', width: 168 },
+  { id: 'legacySystemId', label: '旧报价ID', type: 'text', width: 168 },
   { id: 'description', label: '产品描述', type: 'text', width: 300 },
   { id: 'customer', label: '客户名称', type: 'text', width: 140 },
   { id: 'status', label: '业务状态', type: 'status', width: 128 },

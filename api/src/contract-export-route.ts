@@ -38,10 +38,18 @@ export async function registerContractExportRoute(app: FastifyInstance, config: 
       const failure = error instanceof ContractExportError
         ? error
         : new ContractExportError(
-          error instanceof Error && (error.message === 'contract_template_missing' || error.message === 'contract_export_empty')
+          error instanceof Error && [
+            'contract_template_missing',
+            'purchase_template_missing',
+            'contract_export_empty',
+            'contract_export_mixed_selection',
+            'purchase_template_unsupported',
+          ].includes(error.message)
             ? error.message
             : 'contract_export_failed',
-          error instanceof Error && error.message === 'contract_export_empty' ? 400 : 500,
+          error instanceof Error && (error.message === 'contract_export_empty'
+            || error.message === 'contract_export_mixed_selection'
+            || error.message === 'purchase_template_unsupported') ? 400 : 500,
         )
       request.log.error({ err: error }, 'Contract export failed')
       return reply.code(failure.status).send({ error: failure.message, requestId: request.id })

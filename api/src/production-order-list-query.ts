@@ -33,6 +33,7 @@ export const productionCreateMethodLabelSql = `CASE po.create_method
     WHEN 'manual' THEN '手工新建'
     WHEN 'excel' THEN 'Excel 直建'
     WHEN 'price_increase' THEN '涨价'
+    WHEN 'sample_to_bulk' THEN '样品转大货'
     ELSE '报价系统'
   END`
 

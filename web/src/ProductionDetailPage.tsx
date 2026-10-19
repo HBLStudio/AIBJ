@@ -56,6 +56,7 @@ export function ProductionDetailPage({
   const [followerRequirements, setFollowerRequirements] = useState('')
   const [cadFiles, setCadFiles] = useState<File[]>([])
   const [sampleFiles, setSampleFiles] = useState<File[]>([])
+  const [sampleBulkOpen, setSampleBulkOpen] = useState(false)
   const [commentsRefreshKey, setCommentsRefreshKey] = useState(0)
   const [imageTab, setImageTab] = useState<ProductionImageTab>('product')
   const [imageIndex, setImageIndex] = useState(0)
@@ -223,7 +224,7 @@ export function ProductionDetailPage({
       {action === 'confirm_sample' && (
         <>
           <UiButton variant="primary" disabled={locked} onClick={() => { void runAction({ action: 'confirm_sample', sampleResult: '入库发货' }) }}>入库发货</UiButton>
-          <UiButton disabled={locked} onClick={() => { void runAction({ action: 'confirm_sample', sampleResult: '确认做大货' }) }}>确认做大货</UiButton>
+          <UiButton disabled={locked} onClick={() => setSampleBulkOpen(true)}>确认做大货</UiButton>
           <UiButton disabled={locked} onClick={() => { void runAction({ action: 'confirm_sample', sampleResult: '重新做' }) }}>重新做</UiButton>
         </>
       )}
@@ -327,6 +328,19 @@ export function ProductionDetailPage({
       )}
       {remakeOpen && (
         <ProductionChoiceDialog title="重新做样品" options={['可以重新提供样品', '确认退货']} busy={busy} onCancel={() => setRemakeOpen(false)} onConfirm={async (result) => { setRemakeOpen(false); await runAction({ action: 'confirm_remake', remakeResult: result }) }} />
+      )}
+      {sampleBulkOpen && (
+        <ProductionChoiceDialog
+          title="确认做大货"
+          options={['确认做大货']}
+          quantityFor={['确认做大货']}
+          busy={busy}
+          onCancel={() => setSampleBulkOpen(false)}
+          onConfirm={async (_result, _reason, quantity) => {
+            setSampleBulkOpen(false)
+            await runAction({ action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: quantity })
+          }}
+        />
       )}
       {orderOpen && (
         <ProductionConfirmOrderDialog count={1} busy={busy} onCancel={() => setOrderOpen(false)} onConfirm={async (input) => { setOrderOpen(false); await runAction({ action: 'confirm_order', ...input }) }} />
