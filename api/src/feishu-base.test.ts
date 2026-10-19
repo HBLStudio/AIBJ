@@ -34,7 +34,7 @@ function recordResponse(recordId: string, fields: Record<string, unknown> = {}) 
 }
 
 async function withFeishuFetch(
-  handler: (url: string, init?: RequestInit) => Response,
+  handler: (url: string, init?: RequestInit) => Response | Promise<Response>,
   run: (urls: string[]) => Promise<void>,
 ) {
   const originalFetch = globalThis.fetch
@@ -45,7 +45,7 @@ async function withFeishuFetch(
     if (url.includes('/auth/v3/tenant_access_token/internal')) {
       return new Response(JSON.stringify({ tenant_access_token: 'tenant-token' }), { status: 200 })
     }
-    return handler(url, init)
+    return await handler(url, init)
   }) as typeof fetch
   try {
     await run(urls)
@@ -113,6 +113,22 @@ test('retries media download after Feishu frequency limit and does not hit files
     assert.equal(mediaCalls, 2)
     assert.equal(urls.some((url) => url.includes('/drive/v1/files/')), false)
   })
+})
+
+test('limits concurrent media downloads during thumbnail bursts', async () => {
+  let active = 0
+  let peak = 0
+  await withFeishuFetch(async (url) => {
+    if (!url.includes('/drive/v1/medias/')) throw new Error(`unexpected_feishu_request:${url}`)
+    active += 1
+    peak = Math.max(peak, active)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    active -= 1
+    return new Response(Buffer.from('png'), { status: 200, headers: { 'content-type': 'image/png' } })
+  }, async () => {
+    await Promise.all(Array.from({ length: 8 }, (_, index) => downloadQuoteImage(testConfig(), `tok-${index}`)))
+  })
+  assert.equal(peak, 4)
 })
 
 test('createQuoteRecord writes 触发识别 true by default and false when copying', async () => {
