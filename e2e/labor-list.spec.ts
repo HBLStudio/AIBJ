@@ -207,7 +207,7 @@ test('opens the old-system labor record in the shared large dialog by default', 
   const dialog = page.getByRole('dialog', { name: '旧系统工费 · recLegacyLaborE2E01' })
   await expect(dialog).toBeVisible()
   await expect(dialog.locator('iframe')).toHaveAttribute('src', 'https://www.u622068.nyat.app:43428/?laborFeeRecordId=recLegacyLaborE2E01')
-  await expect(dialog.getByText('旧系统若显示拒绝连接')).toBeVisible()
+  await expect(dialog.getByText('旧系统若显示拒绝连接')).toHaveCount(0)
   await expect(dialog.getByRole('link', { name: '在新标签页打开旧系统记录' })).toHaveAttribute('href', 'https://www.u622068.nyat.app:43428/?laborFeeRecordId=recLegacyLaborE2E01')
 })
 

@@ -3,6 +3,7 @@ import { ArrowLeft, ChevronRight, Sparkles } from 'lucide-react'
 import { PersonAvatar } from './PersonBadge'
 import type { AdminPreviewUser } from './AdminUserSwitcher'
 import { QuoteLegacySystemIdLink } from './QuoteLegacySystemIdLink'
+import { LegacyRecordLink } from './LegacyRecordLink'
 import { LaborUrgentChip } from './LaborUrgentChip'
 import { LaborRelatedQuoteIdChip } from './LaborRelatedQuoteIdChip'
 import { WorkspaceNav } from './WorkspaceNav'
@@ -26,6 +27,7 @@ type AppHeaderProps = {
   currentRecordId: string | null
   currentSku: string | null
   currentLegacyQuote: { id: string; url: string } | null
+  currentLegacyLabor: { id: string; url: string } | null
   currentLaborUrgent: boolean
   currentRelatedQuoteId: string | null
   canLinkRelatedQuote: boolean
@@ -33,7 +35,7 @@ type AppHeaderProps = {
 }
 
 export function AppHeader(props: AppHeaderProps) {
-  const { fillViewport, isDetailPage, onReturnToList, activeWorkspace, visibleWorkspaces, currentUser, previewUser, currentRecordId, currentSku, currentLegacyQuote } = props
+  const { fillViewport, isDetailPage, onReturnToList, activeWorkspace, visibleWorkspaces, currentUser, previewUser, currentRecordId, currentSku, currentLegacyQuote, currentLegacyLabor } = props
   const [headerPopover, setHeaderPopover] = useState<'inbox' | 'settings' | null>(null)
   useEffect(() => {
     const closeHeaderPopover = (event: PointerEvent) => {
@@ -82,14 +84,13 @@ export function AppHeader(props: AppHeaderProps) {
           )}
         </div>
         <div className="flex min-w-0 flex-1 items-center justify-center px-4">
-          {currentRecordId && (
-            <div className="hidden min-w-0 items-center gap-3 rounded-control border border-border-strong bg-surface px-3 py-1.5 md:flex" aria-label="当前飞书记录信息">
-              <span className="shrink-0 text-xs font-semibold text-muted">记录 ID</span>
-              <code className="select-text whitespace-nowrap text-sm font-bold text-brand-ink">{currentRecordId}</code>
-              {props.currentLaborUrgent ? <LaborUrgentChip /> : null}
-              {currentSku && <><span className="h-4 w-px bg-border" aria-hidden="true" /><span className="shrink-0 text-xs font-semibold text-muted">SKU</span><code className="max-w-64 truncate text-sm font-bold text-brand-ink" title={currentSku}>{currentSku}</code></>}
-              {currentLegacyQuote && <><span className="h-4 w-px bg-border" aria-hidden="true" /><span className="shrink-0 text-xs font-semibold text-muted">旧系统ID</span><QuoteLegacySystemIdLink id={currentLegacyQuote.id} url={currentLegacyQuote.url} /></>}
-              {activeWorkspace === 'labor' && <LaborRelatedQuoteIdChip relatedQuoteId={props.currentRelatedQuoteId} canLink={props.canLinkRelatedQuote} onLink={props.onLinkRelatedQuote} />}
+          {(currentRecordId || currentLegacyLabor) && (
+            <div className="hidden min-w-0 items-center gap-3 rounded-control border border-border-strong bg-surface px-3 py-1.5 md:flex" aria-label="当前记录信息">
+              {currentRecordId ? <><span className="shrink-0 text-xs font-semibold text-muted">记录 ID</span><code className="select-text whitespace-nowrap text-sm font-bold text-brand-ink">{currentRecordId}</code></> : currentLegacyLabor ? <><span className="shrink-0 text-xs font-semibold text-muted">旧工费 ID</span><LegacyRecordLink id={currentLegacyLabor.id} url={currentLegacyLabor.url} recordType="工费" className="max-w-64 truncate text-sm font-bold text-brand-ink hover:underline" /></> : null}
+              {currentRecordId && props.currentLaborUrgent ? <LaborUrgentChip /> : null}
+              {currentRecordId && currentSku && <><span className="h-4 w-px bg-border" aria-hidden="true" /><span className="shrink-0 text-xs font-semibold text-muted">SKU</span><code className="max-w-64 truncate text-sm font-bold text-brand-ink" title={currentSku}>{currentSku}</code></>}
+              {currentRecordId && currentLegacyQuote && <><span className="h-4 w-px bg-border" aria-hidden="true" /><span className="shrink-0 text-xs font-semibold text-muted">旧系统ID</span><QuoteLegacySystemIdLink id={currentLegacyQuote.id} url={currentLegacyQuote.url} /></>}
+              {currentRecordId && activeWorkspace === 'labor' && <LaborRelatedQuoteIdChip relatedQuoteId={props.currentRelatedQuoteId} canLink={props.canLinkRelatedQuote} onLink={props.onLinkRelatedQuote} />}
             </div>
           )}
         </div>

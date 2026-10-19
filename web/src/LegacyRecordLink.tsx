@@ -58,9 +58,6 @@ export function LegacyRecordLink({ id, url, recordType, className, emptyClassNam
                 <button ref={closeRef} type="button" aria-label="关闭旧系统记录" title="关闭" onClick={() => setDialogOpen(false)} className="grid size-9 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f5]"><X size={18} /></button>
               </div>
             </header>
-            <div className="shrink-0 border-b border-[#e8eeee] bg-[#f7f9f8] px-4 py-2 text-xs leading-5 text-[#607078]">
-              旧系统若显示拒绝连接，请用右上角按钮在新标签页打开；内嵌查看需旧系统允许 AIBJ 页面嵌入。
-            </div>
             <div className="min-h-0 flex-1 overflow-auto bg-[#f7f9f8]">
               <iframe title={`旧系统${recordType} ${text}`} src={href} className="block h-full min-h-[620px] w-full min-w-[1100px] border-0" />
             </div>
