@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  canBatchUpdateLaborFinalResults,
   canCreateExcelProductionOrders,
   excelProductionOrderOriginsForRoles,
   hasLaborQuoterPowers,
@@ -12,6 +13,17 @@ import {
   laborIsUrgent,
   laborUrgentTooSoon,
 } from './labor-actions.js'
+
+test('batch final results follow role-specific labor statuses', () => {
+  assert.equal(canBatchUpdateLaborFinalResults(['boss'], '老板审核'), true)
+  assert.equal(canBatchUpdateLaborFinalResults(['boss'], '报价处理'), false)
+  assert.equal(canBatchUpdateLaborFinalResults(['quoter'], '报价处理'), true)
+  assert.equal(canBatchUpdateLaborFinalResults(['quoter'], '老板审核'), false)
+  assert.equal(canBatchUpdateLaborFinalResults(['design_dev'], '报价处理'), false)
+  assert.equal(canBatchUpdateLaborFinalResults(['labor_fee_reader'], '老板审核'), false)
+  assert.equal(canBatchUpdateLaborFinalResults(['super_admin'], '报价处理'), true)
+  assert.equal(canBatchUpdateLaborFinalResults(['quoter']), true)
+})
 
 test('labor action expected statuses cover batch and increase actions', () => {
   assert.deepEqual(laborActionExpectedStatuses('submit_review'), ['报价处理', '退回报价'])

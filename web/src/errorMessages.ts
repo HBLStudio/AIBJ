@@ -93,7 +93,7 @@ const apiErrorMessages: Record<string, string> = {
   labor_fields_empty: '请至少修改一项工费确认字段。',
   labor_batch_final_results_empty: '请至少填写最终价格或最终版费。',
   labor_batch_delta_invalid: '增减金额必须大于 0。',
-  labor_batch_final_results_forbidden: '批量修改最终价格和最终版费仅限老板。',
+  labor_batch_final_results_forbidden: '批量修改最终价格和最终版费仅限老板或报价员。',
   labor_batch_too_many: '一次最多修改 100 条确认工费记录。',
   record_ids_required: '请先选择确认工费记录。',
   invalid_labor_fields: '工费字段格式不正确，请检查后重试。',

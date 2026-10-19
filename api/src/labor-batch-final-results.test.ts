@@ -4,11 +4,11 @@ import test from 'node:test'
 import type { Pool } from 'pg'
 import {
   applyLaborBatchFinalResult,
-  canBatchUpdateLaborFinalResults,
   LABOR_BATCH_FINAL_RESULTS_MAX,
   parseLaborBatchFinalResultsBody,
   resolveLaborBatchFinalAmounts,
 } from './labor-batch-final-results.js'
+import { canBatchUpdateLaborFinalResults } from '../../shared/labor-actions.js'
 import type { LaborQueryRow } from './labor-workspace-access.js'
 
 test('batch final results body requires ids and at least one amount', () => {
@@ -95,10 +95,15 @@ test('batch final results add/sub adjusts each current amount', () => {
   )
 })
 
-test('batch final results is a boss save on 老板审核, not a quoter action', () => {
+test('batch final results follows role-specific statuses', () => {
   assert.equal(canBatchUpdateLaborFinalResults(['boss']), true)
   assert.equal(canBatchUpdateLaborFinalResults(['super_admin']), true)
-  assert.equal(canBatchUpdateLaborFinalResults(['quoter']), false)
+  assert.equal(canBatchUpdateLaborFinalResults(['quoter']), true)
+  assert.equal(canBatchUpdateLaborFinalResults(['boss'], '老板审核'), true)
+  assert.equal(canBatchUpdateLaborFinalResults(['boss'], '报价处理'), false)
+  assert.equal(canBatchUpdateLaborFinalResults(['quoter'], '报价处理'), true)
+  assert.equal(canBatchUpdateLaborFinalResults(['quoter'], '老板审核'), false)
+  assert.equal(canBatchUpdateLaborFinalResults(['design_dev']), false)
   assert.equal(canBatchUpdateLaborFinalResults(['labor_fee_reader']), false)
   assert.equal(canBatchUpdateLaborFinalResults(['purchaser']), false)
 })
@@ -215,6 +220,22 @@ test('batch final results rejects records that are not 老板审核', async () =
   )
   assert.equal(queries.some(({ sql }) => sql.includes('UPDATE labor_fee_confirmations')), false)
   assert.equal(queries.some(({ sql }) => sql.includes('INSERT INTO audit_logs')), false)
+})
+
+test('quoter batch final results updates 报价处理 records', async () => {
+  const { pool, queries } = mockPool({ labor_status: '报价处理', final_price: '10', final_plate_fee: '2' })
+  await applyLaborBatchFinalResult(pool, laborRow({ labor_status: '报价处理' }), { userId: 'user-quoter' }, { finalPrice: 88 }, 'set', ['quoter'])
+  const update = queries.find(({ sql }) => sql.includes('UPDATE labor_fee_confirmations'))
+  assert.deepEqual(update?.params, ['labor-1', true, 88, false, null])
+})
+
+test('quoter batch final results cannot update 老板审核 records', async () => {
+  const { pool, queries } = mockPool({ labor_status: '老板审核', final_price: '10', final_plate_fee: '2' })
+  await assert.rejects(
+    () => applyLaborBatchFinalResult(pool, laborRow(), { userId: 'user-quoter' }, { finalPrice: 88 }, 'set', ['quoter']),
+    /labor_edit_forbidden/,
+  )
+  assert.equal(queries.some(({ sql }) => sql.includes('UPDATE labor_fee_confirmations')), false)
 })
 
 test('batch final results does not write Feishu confirmation amounts', () => {

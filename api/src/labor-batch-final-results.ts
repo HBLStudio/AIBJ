@@ -2,7 +2,7 @@ import crypto from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
-import { contractStatusAfterFinalAmountChange, laborActionAllowed } from '../../shared/labor-actions.js'
+import { canBatchUpdateLaborFinalResults, contractStatusAfterFinalAmountChange } from '../../shared/labor-actions.js'
 import { laborBatchResult, type LaborBatchResultItem } from './labor-batch-result.js'
 import { getSessionUser } from './feishu-auth.js'
 import { moneyText, parseLaborConfirmationAmounts, parseLaborMoney } from './labor-money.js'
@@ -104,16 +104,13 @@ export function parseLaborBatchFinalResultsBody(body: unknown):
   }
 }
 
-export function canBatchUpdateLaborFinalResults(roles: Iterable<string>) {
-  return laborActionAllowed(roles, 'save', '老板审核')
-}
-
 export async function applyLaborBatchFinalResult(
   pool: Pool,
   row: LaborQueryRow,
   session: { userId: string },
   amounts: BatchFinalAmounts,
   operation: LaborBatchFinalOperation = 'set',
+  roles: Iterable<string> = ['boss'],
 ) {
   const client = await pool.connect()
   try {
@@ -136,7 +133,7 @@ export async function applyLaborBatchFinalResult(
     )
     const current = locked.rows[0]
     if (!current) throw new Error('labor_not_found')
-    if (current.labor_status !== '老板审核') throw new Error('labor_edit_forbidden')
+    if (!canBatchUpdateLaborFinalResults(roles, current.labor_status)) throw new Error('labor_edit_forbidden')
     const resolved = resolveLaborBatchFinalAmounts(current, amounts, operation)
     if (!resolved.ok) throw new Error(resolved.error)
     const nextAmounts = resolved.amounts
@@ -231,7 +228,7 @@ export async function registerLaborBatchFinalResultsRoutes(app: FastifyInstance,
             results.push(laborBatchResult(null, id, { ok: false, error: 'labor_not_found' }))
             continue
           }
-          await applyLaborBatchFinalResult(pool, row, { userId: session.userId }, parsed.amounts, parsed.operation)
+          await applyLaborBatchFinalResult(pool, row, { userId: session.userId }, parsed.amounts, parsed.operation, roles)
           results.push(laborBatchResult(row, id, { ok: true }))
         } catch (error) {
           const code = error instanceof Error ? error.message : ''

@@ -23,7 +23,7 @@ import { LaborBatchSync } from './LaborBatchSync'
 import { requestBlob, requestJson } from './apiClient'
 import { downloadBlob } from './downloadFile'
 import { LaborWorkflowActions } from './LaborWorkflowActions'
-import { canCreateExcelProductionOrders, excelProductionOrderOriginsForRoles, hasLaborQuoterPowers, laborActionAllowed, laborIsUrgent, type LaborBatchAction } from '../../shared/labor-actions'
+import { canBatchUpdateLaborFinalResults, canCreateExcelProductionOrders, excelProductionOrderOriginsForRoles, hasLaborQuoterPowers, laborIsUrgent, type LaborBatchAction } from '../../shared/labor-actions'
 import { DesignDevProductionOrderModal } from './DesignDevProductionOrderModal'
 import {
   failedLaborBatchIds,
@@ -212,7 +212,12 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
   const canCreateExcelOrder = canCreateExcelProductionOrders(roleCodes)
   const canBossBatch = roleCodes.includes('super_admin') || roleCodes.includes('boss')
   const canReaderExport = roleCodes.includes('labor_fee_reader')
-  const canBatchFinalResults = laborActionAllowed(roleCodes, 'save', '老板审核')
+  const canBatchFinalResults = canBatchUpdateLaborFinalResults(roleCodes)
+  const batchFinalResultsStatusHint = roleCodes.includes('quoter') && !roleCodes.includes('boss') && !roleCodes.includes('super_admin')
+    ? '报价处理'
+    : roleCodes.includes('boss') && !roleCodes.includes('quoter') && !roleCodes.includes('super_admin')
+      ? '老板审核'
+      : '报价处理或老板审核'
   const exportTooMany = selectedIds.size > MAX_LABOR_READER_EXPORT_RECORDS
   const returnTo = workspaceListViewReturnTo(location.pathname, { page, pageSize, query, status, filters, sort })
   const openDetail = (recordId: string) => {
@@ -348,7 +353,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
       {(filters.length > 0 || sort) ? <div className="mt-2"><WorkspaceAppliedFilters filters={filters} sort={sort} fieldLabel={(field) => laborFieldById.get(field)?.label ?? field} valueLabel={(filter) => columnFilterValueLabel(filter, filterMetaById.get(filter.field)?.type)} onRemoveFilter={(field) => setFilters((current) => current.filter((item) => item.field !== field))} onClearSort={() => setSort(null)} onClearAll={() => { setFilters([]); setSort(null) }} /></div> : null}
       <WorkspaceBatchBar label="批量工费操作" end={canCreateExcelOrder ? <UiButton variant="primary" icon={Plus} className="shrink-0 self-end md:self-auto" onClick={() => setDesignDevOpen(true)}>新建生产单</UiButton> : undefined}>
         {canReaderExport && <UiButton disabled={!selectedIds.size || exportTooMany} title={exportTooMany ? `一次最多导出 ${MAX_LABOR_READER_EXPORT_RECORDS} 条确认工费` : selectedIds.size ? '按确认工费模板导出 Excel' : '请先选择审核通过的确认工费'} icon={FileOutput} onClick={() => runReaderExport()}>批量导出</UiButton>}
-        {canBatchFinalResults && <UiButton disabled={!selectedIds.size} icon={Pencil} onClick={() => setBatchFinalOpen(true)}>批量修改</UiButton>}
+        {canBatchFinalResults && <UiButton disabled={!selectedIds.size} title={`批量修改${batchFinalResultsStatusHint}状态记录`} icon={Pencil} onClick={() => setBatchFinalOpen(true)}>批量修改</UiButton>}
         {canQuoterBatch && (
           <UiSplitButton
             disabled={!selectedIds.size}
@@ -393,7 +398,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
     {openMenu && menuStyle && createPortal(<WorkspaceColumnFilterMenu field={openMenu.field} meta={filterMetaById.get(openMenu.field)} selectedFilter={filters.find((filter) => filter.field === openMenu.field)} sortField={sort?.field === openMenu.field ? openMenu.field : ''} style={menuStyle} onFilter={(next) => setFilters((current) => applyWorkspaceColumnFilter(current, openMenu.field, next))} onSort={(direction) => { setSort(direction ? { field: openMenu.field, direction } : null); setOpenMenu(null) }} onClose={() => setOpenMenu(null)} />, document.body)}
     {batchStatusWarning && <ConfirmDialog title="部分记录状态不允许此操作" message={formatLaborStatusMismatchWarning(batchStatusWarning.urgent && batchStatusWarning.action === 'submit_review' ? '加急提交' : laborActionLabels[batchStatusWarning.action], selectedLaborStatusMismatches(records, selectedIds, batchStatusWarning.action), selectedIds.size)} confirmLabel="仍要继续" variant="danger" busy={false} onCancel={() => setBatchStatusWarning(null)} onConfirm={confirmBatchStatusWarning} />}
     {batchReasonAction && <ConfirmDialog title={batchReasonCopy[batchReasonAction].title} message={batchReasonCopy[batchReasonAction].message} confirmLabel={batchReasonCopy[batchReasonAction].confirmLabel} variant="danger" reasonRequired busy={false} onCancel={() => setBatchReasonAction(null)} onConfirm={(reason) => { const action = batchReasonAction; setBatchReasonAction(null); runBatch(action, reason ?? '') }} />}
-    {batchFinalOpen && <LaborBatchFinalResultsDialog count={selectedIds.size} onCancel={() => setBatchFinalOpen(false)} onConfirm={(values) => { setBatchFinalOpen(false); runBatchFinalResults(values) }} />}
+    {batchFinalOpen && <LaborBatchFinalResultsDialog count={selectedIds.size} statusHint={batchFinalResultsStatusHint} onCancel={() => setBatchFinalOpen(false)} onConfirm={(values) => { setBatchFinalOpen(false); runBatchFinalResults(values) }} />}
     {designDevOpen && <DesignDevProductionOrderModal allowedOrigins={allowedExcelOrigins} onClose={() => setDesignDevOpen(false)} onCreated={() => setListReloadKey((value) => value + 1)} />}
   </>
 }

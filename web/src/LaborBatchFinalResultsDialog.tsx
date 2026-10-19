@@ -76,10 +76,12 @@ function AmountField({
 
 export function LaborBatchFinalResultsDialog({
   count,
+  statusHint,
   onConfirm,
   onCancel,
 }: {
   count: number
+  statusHint: string
   onConfirm: (values: LaborBatchFinalResultsValues) => void
   onCancel: () => void
 }) {
@@ -110,7 +112,7 @@ export function LaborBatchFinalResultsDialog({
           <button type="button" aria-label="关闭批量修改" title="关闭" onClick={onCancel} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f5]"><X size={17} /></button>
         </header>
         <div className="space-y-3 px-5 py-5 text-sm leading-6 text-[#52645c]">
-          <p>将修改已选的 {count} 条记录。未填写的字段保持原值。右侧 +/- 只选择增加或减少（可先点再填，或先填再点），点「确认修改」后才提交。不选 +/- 时，已填字段写成同一数值。增减时空值按 0，结果不能小于 0。仅「老板审核」状态可以修改。</p>
+          <p>将修改已选的 {count} 条记录。未填写的字段保持原值。右侧 +/- 只选择增加或减少（可先点再填，或先填再点），点「确认修改」后才提交。不选 +/- 时，已填字段写成同一数值。增减时空值按 0，结果不能小于 0。仅 {statusHint} 状态可以修改。</p>
           <AmountField
             label="最终价格"
             value={finalPrice}

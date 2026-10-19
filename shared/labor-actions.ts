@@ -53,6 +53,13 @@ export function hasLaborQuoterPowers(roles: Iterable<string>) {
   return roleSet(roles).has('super_admin') || hasLaborQuoterRole(roles)
 }
 
+export function canBatchUpdateLaborFinalResults(roles: Iterable<string>, status?: string | null) {
+  const assigned = roleSet(roles)
+  if (assigned.has('super_admin')) return status == null || status === '老板审核' || status === '报价处理'
+  if (status == null) return assigned.has('boss') || assigned.has('quoter')
+  return (assigned.has('boss') && status === '老板审核') || (assigned.has('quoter') && status === '报价处理')
+}
+
 export type ExcelProductionOrderOrigin = 'design_dev' | 'quoter'
 
 export function excelProductionOrderOriginsForRoles(roles: Iterable<string>): ExcelProductionOrderOrigin[] {

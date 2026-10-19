@@ -128,7 +128,7 @@ test('maps labor batch final results errors to readable messages', () => {
   )
   assert.equal(
     readableApiError(new ApiError('labor_batch_final_results_forbidden', 403, 'labor_batch_final_results_forbidden', 'labor-batch-2'), '批量修改失败'),
-    '批量修改最终价格和最终版费仅限老板。 请求 ID：labor-batch-2',
+    '批量修改最终价格和最终版费仅限老板或报价员。 请求 ID：labor-batch-2',
   )
   assert.equal(
     readableApiError(new ApiError('labor_batch_too_many', 400, 'labor_batch_too_many', 'labor-batch-3'), '批量修改失败'),
