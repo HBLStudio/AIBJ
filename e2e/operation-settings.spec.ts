@@ -109,7 +109,7 @@ async function mockAuth(page: Page) {
   })
 }
 
-async function setOperationSetting(page: Page, name: '新标签页打开记录' | '仅勾选列切换选中' | '列表页面竖向滚动' | '详情自动保存', checked: boolean) {
+async function setOperationSetting(page: Page, name: '新标签页打开记录' | '弹窗内打开旧系统记录' | '仅勾选列切换选中' | '列表页面竖向滚动' | '详情自动保存', checked: boolean) {
   await page.getByRole('button', { name: '操作设置' }).click()
   const dialog = page.getByRole('dialog', { name: '操作设置' })
   await expect(dialog).toBeVisible()
@@ -152,6 +152,7 @@ test('operation settings default to opening records in a new tab, checkbox-only 
   await expect(dialog.getByRole('checkbox', { name: '仅勾选列切换选中' })).toBeChecked()
   await expect(dialog.getByRole('checkbox', { name: '列表页面竖向滚动' })).toBeChecked()
   await expect(dialog.getByRole('checkbox', { name: '详情自动保存' })).not.toBeChecked()
+  await expect(dialog.getByRole('checkbox', { name: '弹窗内打开旧系统记录' })).toBeChecked()
   await expect(dialog.getByRole('radio', { name: '顶部' })).toBeChecked()
   await expect(dialog.getByRole('radio', { name: '底部' })).not.toBeChecked()
   await page.getByRole('button', { name: '关闭操作设置' }).click()

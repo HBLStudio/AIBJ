@@ -1,21 +1,59 @@
-import type { MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { createPortal } from 'react-dom'
+import { ExternalLink, X } from 'lucide-react'
+import { useOpenLegacyRecordsInDialog } from './operationSettings'
 
 export function QuoteLegacySystemIdLink({ id, url }: { id?: string | null; url?: string | null }) {
+  const openInDialog = useOpenLegacyRecordsInDialog()
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const closeRef = useRef<HTMLButtonElement>(null)
   const text = id?.trim() ?? ''
   const href = url?.trim() ?? ''
+  useEffect(() => {
+    if (!dialogOpen) return
+    closeRef.current?.focus()
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setDialogOpen(false) }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [dialogOpen])
   if (!text) return <span className="block truncate text-center text-[#607078]">—</span>
   if (!href) return <span className="block truncate text-center" title={text}>{text}</span>
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      title={`打开旧系统报价 ${text}`}
-      onClick={(event: MouseEvent<HTMLAnchorElement>) => event.stopPropagation()}
-      onDoubleClick={(event: MouseEvent<HTMLAnchorElement>) => event.stopPropagation()}
-      className="inline-block max-w-full truncate font-medium text-[#087f68] hover:underline"
-    >
-      {text}
-    </a>
+    <>
+      <a
+        href={href}
+        target={openInDialog ? undefined : '_blank'}
+        rel={openInDialog ? undefined : 'noopener noreferrer'}
+        title={`打开旧系统报价 ${text}`}
+        onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+          event.stopPropagation()
+          if (openInDialog) {
+            event.preventDefault()
+            setDialogOpen(true)
+          }
+        }}
+        onDoubleClick={(event: MouseEvent<HTMLAnchorElement>) => event.stopPropagation()}
+        className="inline-block max-w-full truncate font-medium text-[#087f68] hover:underline"
+      >
+        {text}
+      </a>
+      {dialogOpen && createPortal(
+        <div className="ui-overlay fixed inset-0 z-[130] grid place-items-center p-2 sm:p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialogOpen(false) }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="legacy-record-title" className="ui-dialog flex h-[94vh] w-[96vw] max-w-[1500px] flex-col overflow-hidden rounded-lg border border-[#dce5e6] bg-white shadow-2xl shadow-[#17352b]/20">
+            <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#edf1f2] px-4 py-3 sm:px-5">
+              <h2 id="legacy-record-title" className="min-w-0 truncate text-sm font-semibold text-[#2a3c45]">旧系统报价 · {text}</h2>
+              <div className="flex shrink-0 items-center gap-1">
+                <a href={href} target="_blank" rel="noopener noreferrer" aria-label="在新标签页打开旧系统记录" title="在新标签页打开" className="grid size-9 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f5] hover:text-[#087f68]"><ExternalLink size={17} /></a>
+                <button ref={closeRef} type="button" aria-label="关闭旧系统记录" title="关闭" onClick={() => setDialogOpen(false)} className="grid size-9 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f5]"><X size={18} /></button>
+              </div>
+            </header>
+            <div className="min-h-0 flex-1 overflow-auto bg-[#f7f9f8]">
+              <iframe title={`旧系统报价 ${text}`} src={href} className="block h-full min-h-[620px] w-full min-w-[1100px] border-0" />
+            </div>
+          </section>
+        </div>,
+        document.body,
+      )}
+    </>
   )
 }

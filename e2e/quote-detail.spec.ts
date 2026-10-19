@@ -68,7 +68,7 @@ const quotePayload = {
   calculation,
 }
 
-test('shows a clickable 旧系统ID next to the record ID', async ({ page }) => {
+test('shows a clickable 旧系统ID and opens the legacy quote dialog', async ({ page }) => {
   const legacyQuote = {
     ...quotePayload,
     legacySystemId: 'recLegacyE2E01',
@@ -84,6 +84,7 @@ test('shows a clickable 旧系统ID next to the record ID', async ({ page }) => 
     showGoldPrice: false, canManageSilverPrice: false,
   }) }))
   await page.route('**/api/quotes/e2e-quote-001/operation-records', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ records: [] }) }))
+  await page.route('https://www.u622068.nyat.app:43428/**', async (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Legacy quote</title>' }))
 
   await page.goto('/quotes/e2e-quote-001')
   await expect(page.getByRole('heading', { name: '产品信息' })).toBeVisible()
@@ -91,8 +92,9 @@ test('shows a clickable 旧系统ID next to the record ID', async ({ page }) => 
   await expect(header.getByText('旧系统ID')).toBeVisible()
   const link = header.getByRole('link', { name: 'recLegacyE2E01' })
   await expect(link).toHaveAttribute('href', 'https://www.u622068.nyat.app:43428/?recordId=recLegacyE2E01')
-  await expect(link).toHaveAttribute('target', '_blank')
-  await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  await link.click()
+  await expect(page.getByRole('dialog', { name: '旧系统报价 · recLegacyE2E01' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '关闭旧系统记录' })).toBeVisible()
 })
 
 test('saves the product description from the quote detail page', async ({ page }) => {

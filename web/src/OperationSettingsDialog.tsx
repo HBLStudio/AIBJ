@@ -6,6 +6,7 @@ import {
   setListHorizontalScrollbarPosition,
   setListPageVerticalScroll,
   setOpenRecordsInNewTab,
+  setOpenLegacyRecordsInDialog,
   setSelectOnlyFromCheckboxColumn,
   useOperationSettings,
   type ListHorizontalScrollbarPosition,
@@ -80,6 +81,12 @@ export function OperationSettingsButton({
                 description="列表点行、记录 ID 和工费关联报价按此打开。关闭后在当前页打开。"
                 checked={settings.openRecordsInNewTab}
                 onChange={setOpenRecordsInNewTab}
+              />
+              <SettingToggle
+                label="弹窗内打开旧系统记录"
+                description="开启后，点击报价列表中的旧报价 ID 会在当前页面的大弹窗中查看旧系统报价。关闭后在新标签页打开。"
+                checked={settings.openLegacyRecordsInDialog}
+                onChange={setOpenLegacyRecordsInDialog}
               />
               <SettingToggle
                 label="仅勾选列切换选中"

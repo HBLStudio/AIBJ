@@ -1095,7 +1095,7 @@ test('filters and sorts jewelry quote quoter like salesperson', async ({ page })
   await expect.poll(() => new URL(quoteRequests.at(-1)!).searchParams.get('sortField')).toBe('quoter')
 })
 
-test('opens the old-system quote from the 旧报价ID column in a new tab', async ({ page }) => {
+test('opens the old-system quote in a large scrollable dialog by default', async ({ page }) => {
   const legacyPayload = {
     ...quotePayload,
     quotes: [{
@@ -1107,13 +1107,20 @@ test('opens the old-system quote from the 旧报价ID column in a new tab', asyn
   await mockAuthenticatedList(page, async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(legacyPayload) })
   })
+  await page.route('https://www.u622068.nyat.app:43428/**', async (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Legacy quote</title>' }))
 
   await page.goto('/quotes')
   const legacyLink = page.getByRole('link', { name: 'recLegacyE2E01' })
   await expect(legacyLink).toBeVisible()
   await expect(legacyLink).toHaveAttribute('href', 'https://www.u622068.nyat.app:43428/?recordId=recLegacyE2E01')
-  await expect(legacyLink).toHaveAttribute('target', '_blank')
-  await expect(legacyLink).toHaveAttribute('rel', 'noopener noreferrer')
+  await legacyLink.click()
+  const dialog = page.getByRole('dialog', { name: '旧系统报价 · recLegacyE2E01' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toHaveClass(/max-w-\[1500px\]/)
+  await expect(dialog.locator('iframe')).toHaveAttribute('src', 'https://www.u622068.nyat.app:43428/?recordId=recLegacyE2E01')
+  await expect(dialog.locator('iframe')).toHaveCSS('min-width', '1100px')
+  await page.getByRole('button', { name: '关闭旧系统记录' }).click()
+  await expect(dialog).toHaveCount(0)
 })
 
 test('copies jewelry quote SKU into the production order form', async ({ page }) => {

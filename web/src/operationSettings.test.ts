@@ -14,11 +14,12 @@ import {
   setListHorizontalScrollbarPosition,
   setListPageVerticalScroll,
   setOpenRecordsInNewTab,
+  setOpenLegacyRecordsInDialog,
   setSelectOnlyFromCheckboxColumn,
   writeOperationSettings,
 } from './operationSettings'
 
-test('parseOperationSettings defaults missing or invalid values to new-tab, checkbox-only, page-scroll on, top scrollbar and auto-save off', () => {
+test('parseOperationSettings defaults missing or invalid values to new-tab, checkbox-only, page-scroll on, legacy dialog on, top scrollbar and auto-save off', () => {
   assert.deepEqual(parseOperationSettings(null), defaultOperationSettings)
   assert.deepEqual(parseOperationSettings('nope'), defaultOperationSettings)
   assert.deepEqual(parseOperationSettings([]), defaultOperationSettings)
@@ -30,6 +31,7 @@ test('parseOperationSettings defaults missing or invalid values to new-tab, chec
     listPageVerticalScroll: true,
     listHorizontalScrollbarPosition: 'top',
     autoSaveDetailEdits: false,
+    openLegacyRecordsInDialog: true,
   })
   assert.deepEqual(parseOperationSettings({ selectOnlyFromCheckboxColumn: false }), {
     openRecordsInNewTab: true,
@@ -37,6 +39,7 @@ test('parseOperationSettings defaults missing or invalid values to new-tab, chec
     listPageVerticalScroll: true,
     listHorizontalScrollbarPosition: 'top',
     autoSaveDetailEdits: false,
+    openLegacyRecordsInDialog: true,
   })
   assert.deepEqual(parseOperationSettings({ listPageVerticalScroll: false }), {
     openRecordsInNewTab: true,
@@ -44,6 +47,7 @@ test('parseOperationSettings defaults missing or invalid values to new-tab, chec
     listPageVerticalScroll: false,
     listHorizontalScrollbarPosition: 'top',
     autoSaveDetailEdits: false,
+    openLegacyRecordsInDialog: true,
   })
   assert.deepEqual(parseOperationSettings({ listHorizontalScrollbarPosition: 'bottom' }), {
     openRecordsInNewTab: true,
@@ -51,6 +55,7 @@ test('parseOperationSettings defaults missing or invalid values to new-tab, chec
     listPageVerticalScroll: true,
     listHorizontalScrollbarPosition: 'bottom',
     autoSaveDetailEdits: false,
+    openLegacyRecordsInDialog: true,
   })
   assert.deepEqual(parseOperationSettings({ autoSaveDetailEdits: true }), {
     openRecordsInNewTab: true,
@@ -58,6 +63,7 @@ test('parseOperationSettings defaults missing or invalid values to new-tab, chec
     listPageVerticalScroll: true,
     listHorizontalScrollbarPosition: 'top',
     autoSaveDetailEdits: true,
+    openLegacyRecordsInDialog: true,
   })
   assert.deepEqual(parseOperationSettings({ autoSaveQuoteEdits: true }), {
     openRecordsInNewTab: true,
@@ -65,6 +71,7 @@ test('parseOperationSettings defaults missing or invalid values to new-tab, chec
     listPageVerticalScroll: true,
     listHorizontalScrollbarPosition: 'top',
     autoSaveDetailEdits: true,
+    openLegacyRecordsInDialog: true,
   })
   assert.deepEqual(parseOperationSettings({ listHorizontalScrollbarPosition: 'side' }), defaultOperationSettings)
   assert.deepEqual(parseOperationSettings({ openRecordsInNewTab: true, extra: 1 }), defaultOperationSettings)
@@ -89,12 +96,14 @@ test('operation settings persist all switches and keep unspecified fields at the
       listPageVerticalScroll: true,
       listHorizontalScrollbarPosition: 'top',
       autoSaveDetailEdits: false,
+      openLegacyRecordsInDialog: true,
     })
     assert.equal(readOpenRecordsInNewTab(), true)
     assert.equal(readSelectOnlyFromCheckboxColumn(), true)
     assert.equal(readListPageVerticalScroll(), true)
     assert.equal(readListHorizontalScrollbarPosition(), 'top')
     assert.equal(readAutoSaveDetailEdits(), false)
+    assert.equal(readOperationSettings().openLegacyRecordsInDialog, true)
     setOpenRecordsInNewTab(false)
     assert.equal(readOpenRecordsInNewTab(), false)
     assert.equal(readSelectOnlyFromCheckboxColumn(), true)
@@ -112,12 +121,16 @@ test('operation settings persist all switches and keep unspecified fields at the
     setAutoSaveDetailEdits(true)
     assert.equal(readAutoSaveDetailEdits(), true)
     assert.equal(JSON.parse(memory.get(OPERATION_SETTINGS_STORAGE_KEY) ?? '{}').autoSaveDetailEdits, true)
+    setOpenLegacyRecordsInDialog(false)
+    assert.equal(readOperationSettings().openLegacyRecordsInDialog, false)
+    assert.equal(JSON.parse(memory.get(OPERATION_SETTINGS_STORAGE_KEY) ?? '{}').openLegacyRecordsInDialog, false)
     writeOperationSettings({
       openRecordsInNewTab: true,
       selectOnlyFromCheckboxColumn: true,
       listPageVerticalScroll: true,
       listHorizontalScrollbarPosition: 'top',
       autoSaveDetailEdits: false,
+      openLegacyRecordsInDialog: true,
     })
     assert.deepEqual(readOperationSettings(), defaultOperationSettings)
   } finally {

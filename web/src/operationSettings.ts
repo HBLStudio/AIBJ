@@ -10,6 +10,7 @@ export type OperationSettings = {
   listPageVerticalScroll: boolean
   listHorizontalScrollbarPosition: ListHorizontalScrollbarPosition
   autoSaveDetailEdits: boolean
+  openLegacyRecordsInDialog: boolean
 }
 
 export const defaultOperationSettings: OperationSettings = {
@@ -18,6 +19,7 @@ export const defaultOperationSettings: OperationSettings = {
   listPageVerticalScroll: true,
   listHorizontalScrollbarPosition: 'top',
   autoSaveDetailEdits: false,
+  openLegacyRecordsInDialog: true,
 }
 
 const listeners = new Set<() => void>()
@@ -41,6 +43,7 @@ export function parseOperationSettings(raw: unknown): OperationSettings {
     listHorizontalScrollbarPosition?: unknown
     autoSaveDetailEdits?: unknown
     autoSaveQuoteEdits?: unknown
+    openLegacyRecordsInDialog?: unknown
   }
   return {
     openRecordsInNewTab: parseBooleanSetting(record.openRecordsInNewTab, defaultOperationSettings.openRecordsInNewTab),
@@ -51,6 +54,7 @@ export function parseOperationSettings(raw: unknown): OperationSettings {
       typeof record.autoSaveDetailEdits === 'boolean' ? record.autoSaveDetailEdits : record.autoSaveQuoteEdits,
       defaultOperationSettings.autoSaveDetailEdits,
     ),
+    openLegacyRecordsInDialog: parseBooleanSetting(record.openLegacyRecordsInDialog, defaultOperationSettings.openLegacyRecordsInDialog),
   }
 }
 
@@ -136,6 +140,10 @@ export function setAutoSaveDetailEdits(autoSaveDetailEdits: boolean) {
   writeOperationSettings({ ...readOperationSettings(), autoSaveDetailEdits })
 }
 
+export function setOpenLegacyRecordsInDialog(openLegacyRecordsInDialog: boolean) {
+  writeOperationSettings({ ...readOperationSettings(), openLegacyRecordsInDialog })
+}
+
 function subscribe(onStoreChange: () => void) {
   listeners.add(onStoreChange)
   if (typeof window === 'undefined') return () => { listeners.delete(onStoreChange) }
@@ -173,4 +181,8 @@ export function useListHorizontalScrollbarPosition() {
 
 export function useAutoSaveDetailEdits() {
   return useOperationSettings().autoSaveDetailEdits
+}
+
+export function useOpenLegacyRecordsInDialog() {
+  return useOperationSettings().openLegacyRecordsInDialog
 }
