@@ -254,7 +254,7 @@ export async function resolveInitialWeightRows(
           unitPrice: initialPriceField(fields),
           fieldValues: {
             ...(unitWeight ? { unitWeight } : {}),
-            quantity: item.extra || '1',
+            quantity: initialWeightField(item.extra) || '1',
           },
           referenceSnapshot: { fields },
         })

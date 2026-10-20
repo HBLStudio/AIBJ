@@ -132,7 +132,7 @@ export async function resolveQuotePricing(
   const showGoldPrice = isGoldMaterial(material);
   const activeSilverPrice = showSilverPrice ? await getActiveSilverPrice(pool) : null;
   const shouldUseRecognitionFallback = useRecognitionFallback ?? Boolean(storedRows && !storedRows.initialized);
-  const calculationRows = !isKGoldPlainChainCatalogQuote(fields) && !detailRows.length && shouldUseRecognitionFallback
+  const calculationRows = !isKGoldPlainChainCatalogQuote(fields) && shouldUseRecognitionFallback
     ? await resolveInitialPricingRows(pool, String(fields.识别结果 ?? ""), material, String(fields.款式 ?? ""))
     : detailRows;
   const silverPriceSource = fields.银价来源 === "manual" ? "manual" : "auto";

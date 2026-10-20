@@ -62,6 +62,7 @@ export function QuoteDetailRows({
   const [reloadKey, setReloadKey] = useState(0);
   const [picker, setPicker] = useState<PickerState | null>(null);
   const [calculation, setCalculation] = useState<QuoteCalculation | null>(null);
+  const [recognitionFallback, setRecognitionFallback] = useState(false);
   const castingFeeDeletedRef = useRef(false);
   const loadedCastingWeightRef = useRef<string | null>(null);
   const detailRequestRef = useRef(0);
@@ -85,9 +86,11 @@ export function QuoteDetailRows({
   }, [recognitionDetails, recognitionResult]);
 
   const formulaCalculation = useMemo(() => calculation
-    ? calculateQuoteCost(material, quoteCostFieldsWithDerivedWeight(calculation.inputs.fields, material, style, matchingRows, calculationFieldOverrides), matchingRows)
+    ? recognitionFallback && !dirty
+      ? calculation
+      : calculateQuoteCost(material, quoteCostFieldsWithDerivedWeight(calculation.inputs.fields, material, style, matchingRows, calculationFieldOverrides), matchingRows)
     : null,
-  [calculation, calculationFieldOverrides, matchingRows, material, style]);
+  [calculation, calculationFieldOverrides, dirty, matchingRows, material, recognitionFallback, style]);
   const createCastingRow = () => {
     const weight = calculateCastingWeight(
       formulaCalculation?.inputs.fields ?? { ...calculationFieldOverrides, 识别结果: recognitionResult },
@@ -163,12 +166,15 @@ export function QuoteDetailRows({
         // The returned rows are already persisted, so opening a quote must not create a fake unsaved state.
         setDirty(false);
         const visibleRows = matchingDetailRows(nextRows, material, style);
+        setRecognitionFallback(!body.initialized);
         if (body.calculation) {
-          const nextCalculation = calculateQuoteCost(
-            material,
-            quoteCostFieldsWithDerivedWeight(body.calculation.inputs.fields, material, style, visibleRows),
-            visibleRows,
-          );
+          const nextCalculation = body.initialized
+            ? calculateQuoteCost(
+              material,
+              quoteCostFieldsWithDerivedWeight(body.calculation.inputs.fields, material, style, visibleRows),
+              visibleRows,
+            )
+            : body.calculation;
           setCalculation(nextCalculation);
           onCalculationChange?.(nextCalculation);
         }
@@ -308,6 +314,7 @@ export function QuoteDetailRows({
           material,
           style,
         ));
+        setRecognitionFallback(false);
         setDirty(false);
         if (body.calculation) {
           setCalculation(body.calculation);

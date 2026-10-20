@@ -936,6 +936,60 @@ test('shows the purchase-cost formula to the salesperson as view-only', async ({
   await expect(stoneGroup.locator('tbody tr').first().locator('input')).toHaveValue('1')
 })
 
+test('keeps server recognition fallback pricing for an uninitialized copper quote', async ({ page }) => {
+  const recognitionResult = JSON.stringify({ 倒模重量: '2.8g', 报价数量: '60' })
+  const copperCalculation = {
+    ...calculation,
+    breakdown: {
+      ...calculation.breakdown,
+      倒模费: 1.12,
+      石头成本: 1.4,
+      执抛费: 2,
+      镶工费: 0.2,
+      其他费: 0.2,
+      半成品工费: 0.27,
+    },
+    subtotal: 5.19,
+    multiplier: 1.04,
+    result: 5.4,
+    inputs: { material: '铜', fields: { 材质: '铜', 款式: '套链（链条+吊坠）', 识别结果: recognitionResult }, rows: [] },
+  }
+  await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(quoterPayload) }))
+  await page.route('**/api/quotes/events', async (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' }))
+  await page.route('**/api/quotes/e2e-local-001', async (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      ...quotePayload,
+      material: '铜',
+      style: '套链（链条+吊坠）',
+      recognitionResult,
+      calculation: { ...calculation, result: 1.16 },
+    }),
+  }))
+  await page.route('**/api/quotes/e2e-quote-001/detail-rows', async (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ initialized: false, rows: [], calculation: copperCalculation }),
+  }))
+  await page.route('**/api/quotes/e2e-quote-001/pricing-inputs**', async (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      semiFinishedWeight: '', silverPrice: '', silverPriceSource: 'auto', goldPrice: '', quoteQuantity: '60', links: [], activeSilverPrice: null,
+      calculation: copperCalculation, canEdit: true, canEditLinks: false, canEditGoldPrice: false, showLinks: true, showSemiFinishedWeight: false,
+      showSilverPrice: false, showGoldPrice: false, canManageSilverPrice: false,
+    }),
+  }))
+  await page.route('**/api/quotes/e2e-quote-001/operation-records', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ records: [] }) }))
+
+  await page.goto('/quotes/e2e-local-001')
+  await expect(page.getByRole('heading', { name: '产品信息' })).toBeVisible()
+  const formula = page.locator('[data-quote-cost-formula]')
+  await expect(formula.getByText('采购成本', { exact: true }).locator('..')).toContainText('5.40')
+  await expect(formula.locator('[data-quote-cost-item="石头成本"]')).toContainText('1.40')
+})
+
 test('replaces the submitting toast when quote save partially fails', async ({ page }) => {
   const salesQuote = {
     ...quotePayload,
