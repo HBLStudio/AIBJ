@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, Images, Smartphone, Trash2, Video } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { Camera, Images, QrCode, Smartphone, Trash2, Video, X } from 'lucide-react'
+import QRCode from 'qrcode'
 import { isMobileProductionClient, isProductionImageAttachment, isProductionVideoAttachment } from '../../shared/production-media'
 import type { ProductionAttachment } from './productionWorkspaceTypes'
 
@@ -23,7 +25,22 @@ export function ProductionSampleCapture({
   const libraryInput = useRef<HTMLInputElement>(null)
   const [pending, setPending] = useState<PendingMedia[]>([])
   const [inputError, setInputError] = useState<string | null>(null)
+  const [qrOpen, setQrOpen] = useState(false)
+  const [qrImage, setQrImage] = useState<string | null>(null)
+  const [qrError, setQrError] = useState(false)
   const isMobile = useMemo(() => typeof navigator !== 'undefined' && isMobileProductionClient(navigator.userAgent, navigator.platform, navigator.maxTouchPoints), [])
+  const mobileUrl = typeof window === 'undefined' ? '' : window.location.href
+
+  useEffect(() => {
+    if (!qrOpen || !mobileUrl) return
+    let active = true
+    setQrImage(null)
+    setQrError(false)
+    void QRCode.toDataURL(mobileUrl, { errorCorrectionLevel: 'M', margin: 2, width: 320 })
+      .then((url) => { if (active) setQrImage(url) })
+      .catch(() => { if (active) setQrError(true) })
+    return () => { active = false }
+  }, [mobileUrl, qrOpen])
 
   useEffect(() => {
     const next = files.map((file) => ({ file, url: URL.createObjectURL(file) }))
@@ -46,7 +63,21 @@ export function ProductionSampleCapture({
       <div className="mx-auto flex min-h-64 w-full max-w-2xl flex-col items-center justify-center border-y border-border px-6 text-center">
         <Smartphone size={30} className="text-brand" aria-hidden="true" />
         <h3 className="mt-3 text-sm font-semibold text-ink">请在手机端拍摄并提交样品影像</h3>
-        <p className="mt-1 max-w-md text-sm leading-6 text-muted">样品影像需要同时包含照片和视频，请在手机浏览器打开这条生产单完成拍摄。</p>
+        <p className="mt-1 max-w-md text-sm leading-6 text-muted">样品影像需要同时包含照片和视频，请用手机扫描二维码打开这条生产单。</p>
+        <button type="button" onClick={() => setQrOpen(true)} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-control border border-border px-3 text-sm font-medium text-brand transition-colors hover:bg-brand-surface"><QrCode size={18} aria-hidden="true" />显示二维码</button>
+        {qrOpen && createPortal(
+          <div className="ui-overlay fixed inset-0 z-[120] grid place-items-center p-4" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setQrOpen(false) }}>
+            <section role="dialog" aria-modal="true" aria-labelledby="sample-qr-title" className="ui-dialog w-full max-w-sm rounded-panel border border-border bg-surface p-5 text-center shadow-panel">
+              <header className="flex items-center justify-between text-left">
+                <h4 id="sample-qr-title" className="flex items-center gap-2 text-base font-semibold text-ink"><QrCode size={18} aria-hidden="true" />手机扫码打开生产单</h4>
+                <button type="button" aria-label="关闭二维码" title="关闭" onClick={() => setQrOpen(false)} className="grid size-8 place-items-center rounded-md text-muted hover:bg-surface-muted"><X size={17} aria-hidden="true" /></button>
+              </header>
+              {qrImage ? <img src={qrImage} alt="当前生产单链接二维码" className="mx-auto mt-4 size-64 max-w-full" /> : qrError ? <p role="alert" className="mt-6 text-sm text-danger">二维码生成失败，请关闭后重试。</p> : <p role="status" className="mt-6 text-sm text-muted">正在生成二维码...</p>}
+              <p className="mt-3 break-all text-xs leading-5 text-muted">扫描后使用飞书账号登录并按现有权限访问。</p>
+            </section>
+          </div>,
+          document.body,
+        )}
       </div>
     )
   }
