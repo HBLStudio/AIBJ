@@ -604,6 +604,11 @@ test('opens a production order detail page from the list and toggles inline prod
     contentType: 'application/json',
     body: JSON.stringify({ users: [] }),
   }))
+  await page.route('**/api/users/e2e-sales-union/avatar', async (route) => route.fulfill({
+    status: 200,
+    contentType: 'image/gif',
+    body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
+  }))
   const detail = {
     ...record,
     actions: ['confirm_cad', 'void', 'submit_cad', 'confirm_supplier'],
@@ -753,6 +758,14 @@ test('opens a production order detail page from the list and toggles inline prod
   await page.getByText('GSR-DRAWER-1').click()
   await expect(showDetails).toHaveAttribute('aria-expanded', 'false')
   await expect(details).toHaveCount(0)
+  detail.status = '待确认样品'
+  detail.actions = []
+  await page.reload()
+  const workflowSummary = page.getByLabel('生产流程摘要')
+  await expect(workflowSummary).toContainText('等待业务员处理')
+  await expect(workflowSummary.getByRole('img', { name: '测试业务员头像' })).toBeVisible()
+  await expect(workflowSummary).toContainText('测试业务员')
+  await expect(workflowSummary).not.toContainText('跟单员：')
 })
 
 test('shows the data workspace for a quoter and lets them edit a record in the table', async ({ page }) => {

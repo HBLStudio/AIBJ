@@ -19,6 +19,8 @@ export type ProductionListRecord = {
   complete: boolean
   handler: ProductionPerson | null
   salesperson: ProductionPerson | null
+  quoter?: ProductionPerson | null
+  purchaser?: ProductionPerson | null
   createdAt: string
   orderStatus?: string | null
 }

@@ -74,6 +74,8 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
               po.payload->>'quoteDetails' AS quote_details,
               po.payload->>'urgency' AS urgency,
               po.payload->>'remark' AS remark,
+              quoter.feishu_union_id AS quoter_union_id, quoter.name AS quoter_name,
+              purchaser.feishu_union_id AS purchaser_union_id, purchaser.name AS purchaser_name,
               COALESCE((
                 SELECT json_agg(json_build_object(
                   'action', event.action,
@@ -119,6 +121,16 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
          FROM production_orders po
          LEFT JOIN users follower ON follower.feishu_union_id = po.handler_union_id
          LEFT JOIN users sales ON sales.feishu_union_id = po.salesperson_union_id
+         LEFT JOIN LATERAL (
+           SELECT effective_quoter_union_id, purchaser_union_id
+             FROM production_quotes
+            WHERE deleted_at IS NULL
+              AND (production_order_id = po.id OR (po.feishu_record_id IS NOT NULL AND production_record_id = po.feishu_record_id))
+            ORDER BY created_at DESC
+            LIMIT 1
+         ) assigned_quote ON true
+         LEFT JOIN users quoter ON quoter.feishu_union_id = COALESCE(assigned_quote.effective_quoter_union_id, NULLIF(BTRIM(po.payload->>'quoterUnionId'), ''))
+         LEFT JOIN users purchaser ON purchaser.feishu_union_id = COALESCE(assigned_quote.purchaser_union_id, NULLIF(BTRIM(po.payload->>'purchaserUnionId'), ''))
         WHERE ${conditions.join(' AND ')}
         LIMIT 1`,
       values,
@@ -189,6 +201,8 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       }) : [],
       handler: row.handler_union_id ? { unionId: row.handler_union_id, name: row.handler_name } : null,
       salesperson: row.salesperson_union_id ? { unionId: row.salesperson_union_id, name: row.salesperson_name } : null,
+      quoter: row.quoter_union_id ? { unionId: row.quoter_union_id, name: row.quoter_name } : null,
+      purchaser: row.purchaser_union_id ? { unionId: row.purchaser_union_id, name: row.purchaser_name } : null,
     }
   })
 
