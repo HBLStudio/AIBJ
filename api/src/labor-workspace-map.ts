@@ -248,7 +248,7 @@ export async function loadRelatedQuotes(pool: Pick<Pool, 'query'>, relatedIds: A
   return related
 }
 
-export async function loadRelatedQuote(pool: Pool, relatedId: string | null) {
+export async function loadRelatedQuote(pool: Pick<Pool, 'query'>, relatedId: string | null) {
   if (!relatedId?.trim()) return null
   return (await loadRelatedQuotes(pool, [relatedId])).get(relatedId.trim()) ?? null
 }

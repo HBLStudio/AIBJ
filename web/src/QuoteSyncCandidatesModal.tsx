@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { LoadingStatus } from './LoadingStatus'
 import { createPortal } from 'react-dom'
 import { Check, ChevronLeft, ChevronRight, Filter, RotateCcw, Search, X } from 'lucide-react'
@@ -72,7 +72,7 @@ export const laborLinkQuoteModalProps = {
   closeAriaLabel: '关闭选择关联报价',
 }
 
-export function QuoteSyncCandidatesModal({ quoteId, onSelect, onClose, excludedRecordIds = [], title = '从其他报价同步', description = quoteSyncCandidatesDescription(), candidatesPath, filterFields = defaultFilterFields, columnLabels = {}, emptyText = '没有匹配的可同步报价', loadingText = '正在加载可同步报价...', selectErrorFallback = '创建同步草稿失败', closeAriaLabel = '关闭同步报价' }: {
+export function QuoteSyncCandidatesModal({ quoteId, onSelect, onClose, excludedRecordIds = [], title = '从其他报价同步', description = quoteSyncCandidatesDescription(), candidatesPath, filterFields = defaultFilterFields, columnLabels = {}, emptyText = '没有匹配的可同步报价', loadingText = '正在加载可同步报价...', selectErrorFallback = '创建同步草稿失败', closeAriaLabel = '关闭同步报价', sourceControls }: {
   quoteId: string
   onSelect: (sourceRecordId: string) => Promise<void>
   onClose: () => void
@@ -80,6 +80,7 @@ export function QuoteSyncCandidatesModal({ quoteId, onSelect, onClose, excludedR
   title?: string
   description?: string
   candidatesPath?: string
+  sourceControls?: (busy: boolean) => ReactNode
   filterFields?: typeof defaultFilterFields
   columnLabels?: Partial<Record<(typeof columns)[number], string>>
   emptyText?: string
@@ -161,7 +162,8 @@ export function QuoteSyncCandidatesModal({ quoteId, onSelect, onClose, excludedR
     if (excludedRecordIdsJson) params.set('excludedRecordIds', excludedRecordIdsJson)
     setLoading(true)
     setError(null)
-    void requestJson<CandidateResponse>(`${candidatesPath ?? `/api/quotes/${encodeURIComponent(quoteId)}/sync-candidates`}?${params.toString()}`, { signal: controller.signal })
+    const path = candidatesPath ?? `/api/quotes/${encodeURIComponent(quoteId)}/sync-candidates`
+    void requestJson<CandidateResponse>(`${path}${path.includes('?') ? '&' : '?'}${params.toString()}`, { signal: controller.signal })
       .then((body) => {
         setCandidates(body?.candidates ?? [])
         setTotal(body?.total ?? 0)
@@ -209,6 +211,7 @@ export function QuoteSyncCandidatesModal({ quoteId, onSelect, onClose, excludedR
           <button type="button" aria-label={closeAriaLabel} title="关闭" disabled={Boolean(selectingId)} onClick={onClose} className="grid size-9 place-items-center rounded-md border border-[#dce5e6] text-[#607078] hover:bg-[#f4f7f6] disabled:opacity-50"><X size={17} /></button>
         </header>
         <div className="border-b border-[#edf1f2] px-5 py-3">
+          {sourceControls?.(Boolean(selectingId))}
           <label className="relative block max-w-xl">
             <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#607078]" />
             <input ref={searchRef} value={search} onChange={(event) => { setPage(1); setSearch(event.target.value) }} placeholder="输入关键词，空格分隔" aria-label="搜索候选报价" className="h-10 w-full rounded-md border border-[#dce5e6] bg-[#f8fafb] pl-9 pr-3 text-sm text-[#2a3c45] outline-none focus:border-[#8fbcb0] focus:ring-2 focus:ring-[#d8eee7]" />

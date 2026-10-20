@@ -25,7 +25,7 @@ import { saveQuoteDetailChanges, type QuoteDetailSaveState } from './quoteDetail
 import { QuoteDetailSections } from './QuoteDetailSections'
 import { QuoteProductInfo, type ProductDraft } from './QuoteProductInfo'
 import { isKGoldPlainChainPickerEligible } from './quoteSkuCatalog'
-import { QuoteSyncCandidatesModal } from './QuoteSyncCandidatesModal'
+import { QuoteSyncSourceModal, type QuoteSyncSourceType } from './QuoteSyncSourceModal'
 import type { QuoteRow, QuoteSyncPreview } from './quoteTypes'
 import { isQuoterQuoteView, isSalesQuoteView } from './sales-quote-view'
 import { useQuoteDetailLoad } from './useQuoteDetailLoad'
@@ -179,9 +179,9 @@ export function QuoteDetailPage({ onRecordIdChange, onLegacyQuoteChange, onUrgen
     setSyncCandidatesOpen(true)
   }
 
-  const createSyncDraft = async (sourceRecordId: string) => {
+  const createSyncDraft = async (sourceRecordId: string, sourceType: QuoteSyncSourceType) => {
     const preview = await requestJsonWithIdempotency<QuoteSyncPreview>(`/api/quotes/${encodeURIComponent(titleId)}/sync-drafts`, {
-      method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': globalThis.crypto.randomUUID() }, body: JSON.stringify({ sourceRecordId }),
+      method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': globalThis.crypto.randomUUID() }, body: JSON.stringify({ sourceRecordId, sourceType }),
     })
     setSyncPreview(preview)
     setSyncDraftId(preview.draftId)
@@ -373,7 +373,7 @@ export function QuoteDetailPage({ onRecordIdChange, onLegacyQuoteChange, onUrgen
               onCalculationChange={handleCalculationChange}
             />
 
-            {syncCandidatesOpen && titleId && canSyncQuote && <QuoteSyncCandidatesModal quoteId={titleId} description={quoteSyncCandidatesDescription(quote?.material)} onSelect={createSyncDraft} onClose={() => setSyncCandidatesOpen(false)} />}
+            {syncCandidatesOpen && titleId && canSyncQuote && <QuoteSyncSourceModal quoteId={titleId} description={quoteSyncCandidatesDescription(quote?.material)} onSelect={createSyncDraft} onClose={() => setSyncCandidatesOpen(false)} />}
           </>
         )}
       </div>

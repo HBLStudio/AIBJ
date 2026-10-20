@@ -13,6 +13,7 @@ function mergedSyncPreviewRows(
 
 export function quoteSyncDraftPreview(input: {
   draftId: string
+  sourceType?: 'quote' | 'labor'
   source: { feishu_record_id?: string | null; id: string; updated_at: Date | string }
   sourceFields: Record<string, unknown>
   targetFields: Record<string, unknown>
@@ -26,8 +27,9 @@ export function quoteSyncDraftPreview(input: {
   return {
     draftId: input.draftId,
     source: {
+      type: input.sourceType ?? 'quote',
       recordId: input.source.feishu_record_id ?? input.source.id,
-      customer: quoteFieldText(input.sourceFields.客户名称) || '未填写',
+      customer: quoteFieldText(input.sourceType === 'labor' ? input.sourceFields.SKU : input.sourceFields.客户名称) || '未填写',
       updatedAt: input.source.updated_at,
     },
     product: syncProductPreview(input.targetFields),

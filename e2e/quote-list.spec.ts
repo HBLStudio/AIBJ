@@ -1303,7 +1303,8 @@ test('batch submit previews only eligible quotes and confirms each original acti
   expect(actionRequests).toHaveLength(1)
 })
 
-test('batch sync selects one matching source and applies the existing draft flow to every target', async ({ page }) => {
+for (const sourceType of ['quote', 'labor'] as const) {
+test(`batch sync selects one matching ${sourceType} source and applies the existing draft flow to every target`, async ({ page }) => {
   const batchPayload = {
     ...quotePayload,
     quotes: [
@@ -1334,7 +1335,7 @@ test('batch sync selects one matching source and applies the existing draft flow
   for (const recordId of ['e2e-quote-001', 'e2e-quote-002']) {
     await page.route(`**/api/quotes/${recordId}/sync-drafts`, async (route) => {
       draftRequests.push(recordId)
-      expect(route.request().postDataJSON()).toEqual({ sourceRecordId: 'e2e-source-001' })
+      expect(route.request().postDataJSON()).toEqual({ sourceRecordId: 'e2e-source-001', sourceType })
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ draftId: `draft-${recordId}` }) })
     })
     await page.route(`**/api/quotes/${recordId}/sync-drafts/apply`, async (route) => {
@@ -1351,9 +1352,16 @@ test('batch sync selects one matching source and applies the existing draft flow
   const sourceDialog = page.getByRole('dialog', { name: '选择批量同步来源' })
   await expect(sourceDialog).toBeVisible()
   await expect(sourceDialog).toContainText('仅显示同一款式且材质为 S925、合金或铜的报价')
+  if (sourceType === 'labor') {
+    const fetched = page.waitForRequest((request) => request.url().includes('/sync-candidates?sourceType=labor&'))
+    await sourceDialog.getByRole('button', { name: '确认工费', exact: true }).click()
+    await fetched
+    await expect(sourceDialog).toContainText('全部报价员、所有状态')
+  }
   await sourceDialog.getByRole('button', { name: '选择e2e-source-001' }).click()
   const confirmDialog = page.getByRole('dialog', { name: '确认批量同步报价' })
   await expect(confirmDialog).toContainText('e2e-source-001')
+  if (sourceType === 'labor') await expect(confirmDialog).toContainText('来源确认工费')
   await expect(confirmDialog).toContainText('按材质和款式匹配后的明细')
   await expect(confirmDialog).toContainText('E2E 测试戒指二号')
   await confirmDialog.getByRole('button', { name: '确认同步 2 条' }).click()
@@ -1362,6 +1370,7 @@ test('batch sync selects one matching source and applies the existing draft flow
   expect(draftRequests).toEqual(['e2e-quote-001', 'e2e-quote-002'])
   expect(applyRequests).toEqual(['e2e-quote-001', 'e2e-quote-002'])
 })
+}
 
 test('shows SSE reconnect status and clears it after the connection recovers', async ({ page }) => {
   await mockAuthenticatedList(page, async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(quotePayload) }))

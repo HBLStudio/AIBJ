@@ -17,6 +17,7 @@ export type BatchSyncResult = {
 
 export function QuoteBatchSyncConfirmDialog({
   sourceRecordId,
+  sourceLabel = '来源报价',
   targets,
   onClose,
   onSubmit,
@@ -26,6 +27,7 @@ export function QuoteBatchSyncConfirmDialog({
   description,
 }: {
   sourceRecordId: string
+  sourceLabel?: string
   targets: BatchSyncTarget[]
   onClose: () => void
   onSubmit: (targets: BatchSyncTarget[], sourceRecordId: string) => Promise<BatchSyncResult>
@@ -76,7 +78,7 @@ export function QuoteBatchSyncConfirmDialog({
         <button ref={closeButtonRef} type="button" aria-label="关闭弹窗" disabled={busy} onClick={close} className="grid size-8 shrink-0 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f5] disabled:opacity-50"><X size={17} /></button>
       </header>
       <div className="px-5 py-4">
-        <div className="mb-3 rounded-md border border-[#b9d8cf] bg-[#eef8f5] px-3 py-2 text-sm text-[#40525b]"><span className="mr-2 text-[#607078]">来源报价</span><span className="font-mono text-xs">{sourceRecordId}</span></div>
+        <div className="mb-3 rounded-md border border-[#b9d8cf] bg-[#eef8f5] px-3 py-2 text-sm text-[#40525b]"><span className="mr-2 text-[#607078]">{sourceLabel}</span><span className="font-mono text-xs">{sourceRecordId}</span></div>
         {complete && failed > 0 && <div role="alert" className="mb-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><p>未同步的记录可刷新列表后重新操作。</p>{result?.failures.map((failure) => <p key={failure.recordId} className="mt-1 truncate">{failure.recordId}：{failure.message}</p>)}</div>}
         <div className="overflow-hidden rounded-md border border-[#e5ebec]"><div className="grid grid-cols-[minmax(0,1.6fr)_minmax(100px,.7fr)_minmax(100px,.7fr)] gap-3 bg-[#f8fafb] px-3 py-2 text-xs font-medium text-[#607078]"><span>{targetHeading}</span><span>材质</span><span>款式</span></div><div className="max-h-72 divide-y divide-[#edf1f2] overflow-y-auto">{targets.map((target) => <div key={target.recordId} className="grid grid-cols-[minmax(0,1.6fr)_minmax(100px,.7fr)_minmax(100px,.7fr)] items-center gap-3 px-3 py-3 text-sm"><div className="min-w-0"><p className="truncate font-medium text-[#2a3c45]" title={target.item}>{target.item}</p><p className="mt-0.5 truncate font-mono text-xs text-[#607078]" title={`${target.customer} · ${target.recordId}`}>{target.customer} · {target.recordId}</p></div><span className="text-[#52645c]">{target.material}</span><span className="text-[#52645c]">{target.style}</span></div>)}</div></div>
       </div>

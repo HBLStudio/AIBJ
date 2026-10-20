@@ -3,7 +3,8 @@ import { calculateQuoteCost, normalizeQuoteCalculationRows, quoteCostFieldsWithD
 import { parseRecognitionResult } from '../../shared/recognition.js'
 import { laborWorkingMaterialStyle } from './labor-material.js'
 import { payloadFieldText, payloadFields } from './new-quote-fields.js'
-import { hydrateStoredRows, loadQuoteDetailRows } from './quote-details.js'
+import { hydrateStoredRows } from './quote-details.js'
+import { calculateLoadedDetail } from './quote-detail-load.js'
 import { allowedRowsForQuote } from './quote-detail-rows.js'
 import { getQuoteByIdOrFeishu } from './quote-store.js'
 
@@ -42,7 +43,7 @@ export function withSemiFinishedWeightPayload(
 }
 
 export async function loadLaborFeeDetailRows(
-  pool: Pool,
+  pool: Pick<Pool, 'query'>,
   input: {
     relatedQuoteId: string | null
     laborFields: Record<string, unknown>
@@ -54,7 +55,10 @@ export async function loadLaborFeeDetailRows(
   if (shouldReadRelatedQuoteDetails(input.storedRows) && input.relatedQuoteId) {
     const quote = await getQuoteByIdOrFeishu(pool, input.relatedQuoteId)
     if (quote) {
-      const loaded = await loadQuoteDetailRows(pool, quote)
+      const details = await pool.query<{ rows: unknown; casting_fee_suppressed: boolean }>(
+        'SELECT rows, casting_fee_suppressed FROM quote_detail_sets WHERE quote_id = $1', [quote.id],
+      )
+      const loaded = await calculateLoadedDetail(pool, quote, details.rows[0]?.rows ?? [], Boolean(details.rowCount), Boolean(details.rows[0]?.casting_fee_suppressed))
       const { material, style } = laborWorkingMaterialStyle({
         previewMaterial: input.material,
         previewStyle: input.style,

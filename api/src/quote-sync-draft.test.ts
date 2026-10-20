@@ -6,7 +6,7 @@ import { buildApp } from './app.js'
 import { readSyncDraftCreationIdempotencyKey } from './quote-sync-draft-routes.js'
 
 test('binds sync draft and applied detail rows as jsonb JSON text', () => {
-  const source = fs.readFileSync(new URL('./quote-sync-draft-routes.ts', import.meta.url), 'utf8')
+  const source = ['quote-sync-create-routes.ts', 'quote-sync-apply-routes.ts'].map((name) => fs.readFileSync(new URL(name, import.meta.url), 'utf8')).join('\n')
   assert.match(source, /jsonbParam\(sourceRows\)/)
   assert.match(source, /jsonbParam\(repairedRows\)/)
   assert.doesNotMatch(source, /JSON\.stringify\(sourceRows\)/)
@@ -14,7 +14,7 @@ test('binds sync draft and applied detail rows as jsonb JSON text', () => {
 })
 
 test('sync draft apply persists stored detail rows instead of calculation-only rows', () => {
-  const source = fs.readFileSync(new URL('./quote-sync-draft-routes.ts', import.meta.url), 'utf8')
+  const source = ['quote-sync-create-routes.ts', 'quote-sync-apply-routes.ts'].map((name) => fs.readFileSync(new URL(name, import.meta.url), 'utf8')).join('\n')
   const applyStart = source.indexOf("'/api/quotes/:recordId/sync-drafts/apply'")
   assert.ok(applyStart >= 0)
   const applySource = source.slice(applyStart)
@@ -25,7 +25,7 @@ test('sync draft apply persists stored detail rows instead of calculation-only r
 })
 
 test('sync draft apply costs with resolved silver/gold pricing, not payload-only calculateQuoteCost', () => {
-  const source = fs.readFileSync(new URL('./quote-sync-draft-routes.ts', import.meta.url), 'utf8')
+  const source = ['quote-sync-create-routes.ts', 'quote-sync-apply-routes.ts'].map((name) => fs.readFileSync(new URL(name, import.meta.url), 'utf8')).join('\n')
   const applyStart = source.indexOf("'/api/quotes/:recordId/sync-drafts/apply'")
   const applySource = source.slice(applyStart)
   assert.match(applySource, /resolveQuotePricing\(/)

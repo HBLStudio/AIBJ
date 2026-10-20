@@ -25,7 +25,7 @@ export function laborCanSync(
   return laborActionAllowed(assigned, 'save', laborStatus, options)
 }
 
-export async function laborSyncWorkingPair(pool: Pool, fields: Record<string, unknown>) {
+export async function laborSyncWorkingPair(pool: Pick<Pool, 'query'>, fields: Record<string, unknown>) {
   let relatedFields: Record<string, unknown> = {}
   let calculationFields: Record<string, unknown> = {}
   if (!quoteFieldText(fields.材质) || !quoteFieldText(fields.款式)) {
@@ -96,7 +96,7 @@ export const laborSyncCandidateExpressions: Record<SyncCandidateColumn, string> 
 export const laborSyncCandidateSearchSql = `LOWER(CONCAT_WS(' ', l.id::text, pq.id::text, pq.feishu_record_id, pq.production_record_id, ${skuText}, ${customerText}, ${laborSyncCandidateExpressions['记录 ID']}, ${laborSyncCandidateExpressions.业务状态}, ${laborListRequirementsSql}))`
 
 export async function loadLaborSyncSourceRows(
-  pool: Pool,
+  pool: Pick<Pool, 'query'>,
   source: LaborQueryRow,
   material: string,
   style: string,

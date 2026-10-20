@@ -1,0 +1,40 @@
+import type { Pool } from 'pg'
+import { quoteSyncMaterialsFor } from '../../shared/quote-sync.js'
+import { laborSyncCandidateExpressions as expressions, laborSyncCandidateFromSql, laborSyncCandidateMaterialSql, laborSyncCandidateSearchSql, laborSyncCandidateStyleSql } from './labor-sync-utils.js'
+import { parsePositiveInt, parseQuoteSearchTerms } from './quote-list-query.js'
+import { syncCandidateFilterConditions } from './quote-sync-utils.js'
+import type { parseSyncCandidateColumnFilters, SyncCandidateColumn } from './sync-candidate-query.js'
+
+export async function quoteSyncLaborCandidates(pool: Pool, input: {
+  material: string
+  style: string
+  query: { page?: string; pageSize?: string; sortField?: string; sortDirection?: string; query?: string }
+  filters: NonNullable<ReturnType<typeof parseSyncCandidateColumnFilters>>
+}) {
+  const { query } = input
+  const page = parsePositiveInt(query.page, 1, 10_000)
+  const pageSize = parsePositiveInt(query.pageSize, 20, 100)
+  const sortField = query.sortField && Object.hasOwn(expressions, query.sortField) ? query.sortField as SyncCandidateColumn : '最后修改'
+  const direction = query.sortDirection === 'asc' ? 'ASC' : 'DESC'
+  const values: string[] = [input.style]
+  const addValue = (value: string) => { values.push(value); return `$${values.length}` }
+  const conditions = [
+    'l.deleted_at IS NULL', 'pq.deleted_at IS NULL',
+    `${laborSyncCandidateStyleSql} = $1`,
+    `${laborSyncCandidateMaterialSql} IN (${quoteSyncMaterialsFor(input.material).map(addValue).join(', ')})`,
+    ...syncCandidateFilterConditions(input.filters, addValue, expressions),
+  ]
+  for (const term of parseQuoteSearchTerms(query.query)) conditions.push(`${laborSyncCandidateSearchSql} LIKE ${addValue(`%${term}%`)}`)
+  const from = `FROM ${laborSyncCandidateFromSql} WHERE ${conditions.join(' AND ')}`
+  const count = await pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total ${from}`, values)
+  const list = await pool.query(
+    `SELECT l.id, pq.feishu_record_id, ${expressions.客户} AS customer, pq.labor_status AS status,
+            ${expressions.产品描述} AS description, l.updated_at
+       ${from} ORDER BY ${expressions[sortField]} ${direction}, l.id DESC
+       LIMIT $${values.length + 1} OFFSET $${values.length + 2}`, [...values, String(pageSize), String((page - 1) * pageSize)],
+  )
+  return { page, pageSize, total: Number(count.rows[0]?.total ?? 0), candidates: list.rows.map((row) => ({
+    recordId: row.feishu_record_id ?? row.id, localId: row.id, customer: row.customer || '未填写',
+    status: row.status, description: row.description, updatedAt: row.updated_at,
+  })) }
+}

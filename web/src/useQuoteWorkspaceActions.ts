@@ -10,6 +10,7 @@ import { loadProductionOrderHandlers, type ProductionOrderInput } from './Produc
 import type { BatchSubmitReviewAssignee, BatchSubmitReviewItem, BatchSubmitReviewResult } from './QuoteBatchSubmitReviewDialog'
 import type { BatchQuoteReviewAction, BatchQuoteReviewAssignee, BatchQuoteReviewItem, BatchQuoteReviewResult } from './QuoteBatchReviewDialog'
 import type { BatchSyncResult, BatchSyncTarget } from './QuoteBatchSyncConfirmDialog'
+import type { QuoteSyncSourceType } from './QuoteSyncSourceModal'
 
 export function useQuoteWorkspaceActions({
   canSubmitReview,
@@ -37,6 +38,7 @@ export function useQuoteWorkspaceActions({
   const [batchSubmitPreviewing, setBatchSubmitPreviewing] = useState(false)
   const [batchSyncPreview, setBatchSyncPreview] = useState<{ candidateQuoteId: string; material: string; style: string; targets: BatchSyncTarget[] } | null>(null)
   const [batchSyncCandidatesOpen, setBatchSyncCandidatesOpen] = useState(false)
+  const [batchSyncSourceType, setBatchSyncSourceType] = useState<QuoteSyncSourceType>('quote')
   const [batchSyncSourceRecordId, setBatchSyncSourceRecordId] = useState<string | null>(null)
   const [batchSyncPreviewing, setBatchSyncPreviewing] = useState(false)
   const [batchMutationBusy, setBatchMutationBusy] = useState(false)
@@ -213,7 +215,7 @@ export function useQuoteWorkspaceActions({
     for (const target of targets) {
       try {
         const draft = await requestJsonWithIdempotency<{ draftId?: string }>(`/api/quotes/${encodeURIComponent(target.recordId)}/sync-drafts`, {
-          method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': globalThis.crypto.randomUUID() }, body: JSON.stringify({ sourceRecordId }),
+          method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': globalThis.crypto.randomUUID() }, body: JSON.stringify({ sourceRecordId, sourceType: batchSyncSourceType }),
         })
         if (!draft.draftId) throw new Error('同步草稿创建失败，请刷新后重试。')
         await requestJsonWithIdempotency(`/api/quotes/${encodeURIComponent(target.recordId)}/sync-drafts/apply`, {
@@ -372,7 +374,7 @@ export function useQuoteWorkspaceActions({
   return {
     batchSubmitPreview, setBatchSubmitPreview, urgentQuota, batchReviewPreview, setBatchReviewPreview,
     batchSubmitPreviewing, batchSyncPreview, setBatchSyncPreview, batchSyncCandidatesOpen,
-    setBatchSyncCandidatesOpen, batchSyncSourceRecordId, setBatchSyncSourceRecordId, batchSyncPreviewing,
+    setBatchSyncCandidatesOpen, batchSyncSourceRecordId, setBatchSyncSourceRecordId, batchSyncSourceType, setBatchSyncSourceType, batchSyncPreviewing,
     batchMutationBusy, productionOrderQuote, setProductionOrderQuote, productionOrderHandlers,
     batchProductionOrderPreview, setBatchProductionOrderPreview, confirmation, setConfirmation,
     confirmationBusy, setConfirmationBusy, openBatchSubmitReview, submitBatchReview, runBatchUrgent,

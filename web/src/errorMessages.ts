@@ -222,6 +222,8 @@ const apiErrorMessages: Record<string, string> = {
   description_required: '请填写产品描述后再保存。',
   recognition_result_invalid: '识别结果格式异常，请先重新识别后再修改。',
   sync_source_required: '请选择要同步的报价。',
+  sync_source_type_invalid: '请选择有效的同步来源类型。',
+  sync_source_details_empty: '来源没有可复制的报价明细，请重新选择。',
   sync_candidates_load_failed: '加载可同步报价失败，请稍后重试。',
   sync_draft_create_failed: '创建同步草稿失败，请稍后重试。',
   sync_draft_creation_idempotency_key_invalid: '同步请求标识无效，请重新提交。',
