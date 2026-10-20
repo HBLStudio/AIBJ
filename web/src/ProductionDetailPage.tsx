@@ -347,7 +347,7 @@ export function ProductionDetailPage({
   ) : null
 
   return (
-    <section className="flex h-full min-h-0 flex-1 flex-col items-stretch gap-4 overflow-y-auto xl:flex-row xl:overflow-hidden">
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col items-stretch gap-4 overflow-y-auto xl:h-auto xl:flex-row xl:overflow-hidden">
       {detailQuery.isPending && <>
         <main aria-label="生产流程工作区" className="flex min-h-[32rem] min-w-0 flex-1 flex-col rounded-panel border border-border bg-surface p-5 shadow-panel">
           <LoadingStatus>正在加载生产单详情...</LoadingStatus>

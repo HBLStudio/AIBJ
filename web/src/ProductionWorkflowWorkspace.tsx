@@ -30,7 +30,7 @@ export function ProductionWorkflowWorkspace({
   const steps = productionWorkflowSteps(detail.status, detail.orderType)
   const activeTask = task.primaryLabel ?? (detail.status === '待合同下单' ? '等待合同下单' : detail.status === '工费确认中' ? '等待确认工费' : '流程状态')
   return (
-    <main aria-label="生产流程工作区" className="flex h-full min-w-0 flex-none flex-col overflow-x-hidden overflow-y-auto rounded-panel border border-border bg-surface shadow-panel xl:min-h-0 xl:flex-1">
+    <main aria-label="生产流程工作区" className="flex h-full min-w-0 flex-none flex-col overflow-x-hidden overflow-y-auto rounded-panel border border-border bg-surface shadow-panel xl:h-auto xl:min-h-0 xl:flex-1">
       <header className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-border bg-surface px-5 py-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">

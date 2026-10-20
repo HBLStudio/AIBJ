@@ -658,7 +658,7 @@ test('opens a production order detail page from the list and toggles inline prod
   await expect(page).toHaveURL(/\/production-orders\/po-drawer-1$/)
   await expect(page).toHaveTitle('AIBJ2.0 | 生产数据详情')
   await expect(page.getByRole('navigation', { name: '页面导航' })).toContainText('生产数据')
-  await expect(page.getByRole('navigation', { name: '页面导航' })).toContainText('流程详情')
+  await expect(page.getByRole('navigation', { name: '页面导航' })).toContainText('详情')
   await expect(page.getByRole('button', { name: /全部生产单/ })).toHaveCount(0)
   await expect(page.getByRole('main', { name: '生产流程工作区' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '确认 CAD' })).toBeVisible()
@@ -682,6 +682,25 @@ test('opens a production order detail page from the list and toggles inline prod
   await expect(page.getByRole('dialog')).toHaveCount(0)
   const details = page.getByRole('main', { name: '生产流程工作区' }).locator('#production-product-info')
   await expect(details.getByRole('heading', { name: '产品信息' })).toBeVisible()
+  if (testInfo.project.name === 'desktop') {
+    const before = await page.evaluate(() => {
+      const workspace = document.querySelector<HTMLElement>('[aria-label="生产流程工作区"]')!
+      const comments = document.querySelector<HTMLElement>('[aria-label="评论区"]')!
+      return {
+        pageOverflows: document.documentElement.scrollHeight > document.documentElement.clientHeight + 1,
+        workspaceHeight: workspace.clientHeight,
+        workspaceScrollHeight: workspace.scrollHeight,
+        commentsTop: comments.getBoundingClientRect().top,
+        commentsHeight: comments.clientHeight,
+      }
+    })
+    expect(before.pageOverflows).toBe(false)
+    expect(before.workspaceScrollHeight).toBeGreaterThan(before.workspaceHeight)
+    await page.getByRole('main', { name: '生产流程工作区' }).evaluate((element) => { element.scrollTop = element.scrollHeight })
+    const commentsTopAfterScroll = await page.getByLabel('评论区').evaluate((element) => element.getBoundingClientRect().top)
+    expect(commentsTopAfterScroll).toBeCloseTo(before.commentsTop, 0)
+    expect(await page.getByLabel('评论区').evaluate((element) => element.clientHeight)).toBe(before.commentsHeight)
+  }
   await expect(details.getByText('军盛纯银')).toBeVisible()
   await expect(details.getByText('创建时间')).toHaveCount(0)
   const detailsBox = await details.boundingBox()
