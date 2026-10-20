@@ -68,7 +68,12 @@ test('persists a required action reason as a production comment in the same tran
   assert.ok(beginIndex >= 0 && beginIndex < commentIndex && commentIndex < commitIndex)
 })
 
-test('confirming sample as bulk completes the sample and creates a bulk order at supplier confirmation', async () => {
+for (const source of [
+  { name: 'local gray rollout', recordId: null, payload: { origin: 'test', productionFlow: 'local' }, testOnly: true, syncStatus: 'synced' },
+  { name: 'local historical test', recordId: null, payload: { origin: 'test' }, testOnly: true, syncStatus: 'synced' },
+  { name: 'Feishu', recordId: 'rec-sample', payload: { origin: 'feishu', productionFlow: 'feishu' }, testOnly: false, syncStatus: 'pending' },
+]) {
+test(`confirming ${source.name} sample as bulk preserves its flow and completes the sample`, async () => {
   const queries: Array<{ sql: string; params?: unknown[] }> = []
   const sourceId = '11111111-1111-4111-8111-111111111111'
   const client = {
@@ -80,7 +85,7 @@ test('confirming sample as bulk completes the sample and creates a bulk order at
           quote_id: 'quote-1',
           quote_version: 3,
           created_by: 'user-1',
-          feishu_record_id: null,
+          feishu_record_id: source.recordId,
           create_method: 'manual',
           order_type: '样品',
           void_status: null,
@@ -90,7 +95,7 @@ test('confirming sample as bulk completes the sample and creates a bulk order at
           shipped: null,
           handler_union_id: 'on-follow',
           salesperson_union_id: 'on-sales',
-          payload: { origin: 'test', sku: 'SKU-1', productImages: [{ file_token: 'file-1' }], cadImages: [{ file_token: 'cad-1' }], sampleImages: [{ file_token: 'sample-1' }], supplier: '旧供应商', quoterUnionId: 'on-quoter' },
+          payload: { ...source.payload, sku: 'SKU-1', productImages: [{ file_token: 'file-1' }], cadImages: [{ file_token: 'cad-1' }], sampleImages: [{ file_token: 'sample-1' }], samplePhotosSubmittedAt: '2026-10-20', supplier: '旧供应商', quoterUnionId: 'on-quoter', purchaserUnionId: 'on-purchaser', purchaserName: '旧采购员', skipLaborConfirmation: true },
           contract_exported_at: null,
           workflow_status: '待确认样品',
         }] }
@@ -105,7 +110,7 @@ test('confirming sample as bulk completes the sample and creates a bulk order at
     connect: async () => client,
   } as never
 
-  const result = await applyProductionAction(pool, sourceId, { userId: 'user-1', unionId: 'on-sales' }, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20 }, true)
+  const result = await applyProductionAction(pool, sourceId, { userId: 'user-1', unionId: 'on-sales' }, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20 }, source.testOnly)
   assert.match(String(result.copiedOrderId), /^[0-9a-f-]{36}$/)
   const copy = queries.find((item) => item.sql.includes("'sample_to_bulk'"))
   assert.ok(copy)
@@ -114,9 +119,30 @@ test('confirming sample as bulk completes the sample and creates a bulk order at
   assert.equal(copiedPayload.orderQuantity, 20)
   assert.equal(copiedPayload.supplier, undefined)
   assert.equal(copiedPayload.sampleImages, undefined)
+  assert.equal(copiedPayload.samplePhotosSubmittedAt, undefined)
+  assert.equal(copiedPayload.quoterUnionId, undefined)
+  assert.equal(copiedPayload.purchaserUnionId, undefined)
+  assert.equal(copiedPayload.purchaserName, undefined)
+  assert.equal(copiedPayload.skipLaborConfirmation, undefined)
+  assert.deepEqual(copiedPayload.productImages, [{ file_token: 'file-1' }])
+  assert.deepEqual(copiedPayload.cadImages, [{ file_token: 'cad-1' }])
+  assert.equal(copiedPayload.origin, source.recordId ? 'sample_to_bulk' : 'test')
+  assert.equal(copiedPayload.productionFlow, source.recordId ? 'feishu' : 'local')
+  assert.equal(copy.params?.[4], 'on-follow')
+  assert.equal(copy.params?.[6], 'on-sales')
+  assert.equal(copy.params?.[9], sourceId)
+  assert.equal(copy.params?.[10], source.syncStatus)
+  const creates = queries.filter((item) => item.sql.includes("VALUES ('feishu.production_order.create'"))
+  assert.equal(creates.length, source.recordId ? 1 : 0)
+  if (source.recordId) assert.equal(creates[0].params?.[0], result.copiedOrderId)
+  const jobs = queries.filter((item) => item.sql.includes('INSERT INTO jobs'))
+  assert.equal(jobs.length, source.recordId ? 2 : 0)
+  assert.equal(jobs.filter((item) => item.params?.[1] === 'feishu.production_order.create').length, source.recordId ? 1 : 0)
   const originalUpdate = queries.find((item) => item.sql.startsWith('UPDATE production_orders SET'))
   assert.equal(originalUpdate?.params?.some((value) => value === '已完成'), true)
+  assert.ok(queries.findIndex((item) => item.sql === 'COMMIT') > queries.indexOf(originalUpdate!))
 })
+}
 
 test('skips production order clock update without a Feishu record id', async () => {
   const queries: Array<{ sql: string }> = []

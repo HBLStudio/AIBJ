@@ -160,7 +160,14 @@ export async function applyProductionAction(
         if (typeof input.orderQuantity !== 'number' || !Number.isFinite(input.orderQuantity) || input.orderQuantity <= 0) {
           throw Object.assign(new Error('production_order_bulk_quantity_invalid'), { statusCode: 400 })
         }
-        const bulkPayload: Record<string, unknown> = { ...payload, origin: 'sample_to_bulk', orderType: ['大货'], orderQuantity: input.orderQuantity }
+        const syncBulkToFeishu = Boolean(row.feishu_record_id)
+        const bulkPayload: Record<string, unknown> = {
+          ...payload,
+          origin: syncBulkToFeishu ? 'sample_to_bulk' : payload.origin,
+          productionFlow: syncBulkToFeishu ? 'feishu' : 'local',
+          orderType: ['大货'],
+          orderQuantity: input.orderQuantity,
+        }
         delete bulkPayload.supplier
         delete bulkPayload.quoterUnionId
         delete bulkPayload.purchaserUnionId
@@ -174,20 +181,20 @@ export async function applyProductionAction(
              (id, quote_id, quote_version, created_by, handler_union_id, payload, create_method,
               salesperson_union_id, sku, order_type, cad_result, cad_confirmed_at,
               source_production_order_id, sync_status, workflow_status)
-           VALUES ($1, $2, $3, $4, $5, $6, 'sample_to_bulk', $7, $8, '大货', '可生产', $9, $10, 'pending', '待确认供应商')`,
-          [copiedOrderId, row.quote_id, row.quote_version, row.created_by, row.handler_union_id, bulkPayload, row.salesperson_union_id, typeof payload.sku === 'string' ? payload.sku : null, now, row.id],
+           VALUES ($1, $2, $3, $4, $5, $6, 'sample_to_bulk', $7, $8, '大货', '可生产', $9, $10, $11, '待确认供应商')`,
+          [copiedOrderId, row.quote_id, row.quote_version, row.created_by, row.handler_union_id, bulkPayload, row.salesperson_union_id, typeof payload.sku === 'string' ? payload.sku : null, now, row.id, syncBulkToFeishu ? 'pending' : 'synced'],
         )
         await client.query(
           `INSERT INTO audit_logs (id, actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source)
            VALUES ($1, $2, $3, 'production_order.create', 'production_order', $4, '{}'::jsonb, $5, 'web')`,
           [crypto.randomUUID(), session.userId, session.actingAsRole ?? null, copiedOrderId, { sourceProductionOrderId: row.id, createMethod: 'sample_to_bulk', orderQuantity: input.orderQuantity }],
         )
-        const outbox = await client.query<{ id: string }>(
+        const outbox = syncBulkToFeishu ? await client.query<{ id: string }>(
           `INSERT INTO outbox_messages (topic, aggregate_type, aggregate_id, payload, idempotency_key)
            VALUES ('feishu.production_order.create', 'production_order', $1, $2, $3) RETURNING id`,
           [copiedOrderId, { orderId: copiedOrderId, quoteId: row.quote_id }, `feishu.production_order.create:${copiedOrderId}`],
-        )
-        await enqueueJob(client, 'feishu.production_order.create', { orderId: copiedOrderId, outboxId: outbox.rows[0]?.id })
+        ) : null
+        if (outbox) await enqueueJob(client, 'feishu.production_order.create', { orderId: copiedOrderId, outboxId: outbox.rows[0]?.id })
       }
     } else if (action === 'void') {
       column.void_status = '作废'

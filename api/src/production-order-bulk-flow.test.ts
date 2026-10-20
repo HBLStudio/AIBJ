@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import cookie from '@fastify/cookie'
+import Fastify from 'fastify'
+import { loadConfig } from '../../shared/config.js'
+import { applyProductionAction } from './production-order-actions.js'
+import { registerProductionWorkspaceRoutes } from './production-order-workspace.js'
+
+const sourceId = '11111111-1111-4111-8111-111111111111'
+const actor = { userId: 'user-1', unionId: 'on-sales' }
+
+function localSampleFixture() {
+  const queries: Array<{ sql: string; params: unknown[] }> = []
+  const orders = new Map<string, Record<string, unknown>>([[sourceId, {
+    id: sourceId, quote_id: 'quote-1', quote_version: 1, created_by: 'user-1',
+    feishu_record_id: null, create_method: 'quote_system', order_type: '样品',
+    workflow_status: '待确认样品', cad_result: '可生产', sample_result: null,
+    handler_union_id: 'on-follow', salesperson_union_id: 'on-sales',
+    payload: { origin: 'test', productionFlow: 'local', sku: 'SKU-1', handlerId: 'on-follow' },
+  }]])
+  let failCopy = false
+  const query = async (sql: string, params: unknown[] = []): Promise<{ rows: Record<string, unknown>[] }> => {
+    queries.push({ sql, params })
+    if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: actor.unionId, user_id: actor.userId, gray_enabled: false }] }
+    if (sql.includes('SELECT DISTINCT r.code')) return { rows: [{ code: 'super_admin' }] }
+    if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: [{ action_key: 'production.confirm_supplier' }] }
+    if (sql.includes('INSERT INTO production_orders')) {
+      if (failCopy) throw new Error('copy_insert_failed')
+      const row = {
+        id: params[0], quote_id: params[1], quote_version: params[2], created_by: params[3],
+        handler_union_id: params[4], payload: params[5], create_method: 'sample_to_bulk',
+        salesperson_union_id: params[6], sku: params[7], order_type: '大货', cad_result: '可生产',
+        source_production_order_id: params[9], sync_status: params[10],
+        workflow_status: '待确认供应商', feishu_record_id: null,
+      }
+      orders.set(String(row.id), row)
+    }
+    if (sql.includes('FROM production_orders po')) {
+      let rows = [...orders.values()]
+      if (sql.includes('po.id = $1')) rows = rows.filter((row) => row.id === params[0])
+      if (sql.includes("po.payload->>'origin' = 'test'") && (!sql.includes('NOT $2::boolean') || params[1])) rows = rows.filter((row) => (row.payload as Record<string, unknown>).origin === 'test')
+      if (sql.includes("po.payload->>'productionFlow' IS DISTINCT FROM 'feishu'")) rows = rows.filter((row) => (row.payload as Record<string, unknown>).productionFlow !== 'feishu')
+      if (sql.includes('SELECT COUNT(*)::text AS count')) return { rows: [{ count: String(rows.length) }] }
+      if (sql.includes("SELECT 'all' AS view")) return { rows: [{ view: 'all', count: String(rows.length) }] }
+      return { rows }
+    }
+    if (sql.startsWith('UPDATE production_orders SET')) {
+      const row = orders.get(String(params[0]))!
+      row.payload = params[1]
+      for (const match of sql.matchAll(/(workflow_status|sample_result) = \$(\d+)/g)) row[match[1]] = params[Number(match[2]) - 1]
+    }
+    if (sql.includes('FROM reference_records r')) return { rows: [{ payload: { fields: { 供应商名称: '新供应商' } }, purchaser_union_id: 'on-purchaser', purchaser_name: '采购员' }] }
+    if (sql.includes('SELECT 1 FROM users')) return { rows: [{}] }
+    if (sql.startsWith('SELECT id, name FROM users')) return { rows: [{ id: 'quoter-1', name: '报价员' }] }
+    if (sql.includes('INSERT INTO production_quotes')) return { rows: [{ id: 'local-quote' }] }
+    if (sql.includes('INSERT INTO labor_fee_confirmations')) return { rows: [{ id: 'local-labor' }] }
+    if (sql.includes('INSERT INTO outbox_messages')) return { rows: [{ id: 'outbox-1' }] }
+    return { rows: [] }
+  }
+  const pool = { query, connect: async () => ({ query, release: () => undefined }) } as never
+  return { pool, queries, orders, failCopy: () => { failCopy = true } }
+}
+
+for (const needLaborConfirmation of [true, false]) {
+  test(`local bulk order stays visible and continues locally with labor confirmation=${needLaborConfirmation}`, async () => {
+    const fixture = localSampleFixture()
+    const result = await applyProductionAction(fixture.pool, sourceId, actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20 }, true)
+    const bulkId = result.copiedOrderId!
+    const app = Fastify()
+    await app.register(cookie)
+    await registerProductionWorkspaceRoutes(app, loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', PRODUCTION_WORKSPACE_TEST_ONLY: 'true' }), fixture.pool)
+    try {
+      const headers = { cookie: 'test_session=test' }
+      const list = await app.inject({ method: 'GET', url: '/api/production-workspace?view=all', headers })
+      assert.equal(list.statusCode, 200)
+      assert.ok(list.json().records.some((row: { id: string }) => row.id === bulkId))
+      const detail = await app.inject({ method: 'GET', url: `/api/production-workspace/${bulkId}`, headers })
+      assert.equal(detail.statusCode, 200)
+      assert.equal(detail.json().status, '待确认供应商')
+      assert.equal(detail.json().createMethodLabel, '样品转大货')
+      assert.ok(detail.json().actions.includes('confirm_supplier'))
+    } finally {
+      await app.close()
+    }
+    await applyProductionAction(fixture.pool, bulkId, actor, 'confirm_supplier', { supplier: '新供应商', quoterUnionId: 'on-quoter', needLaborConfirmation }, true)
+    assert.equal(fixture.orders.get(bulkId)?.workflow_status, needLaborConfirmation ? '工费确认中' : '待合同下单')
+    const quote = fixture.queries.find((item) => item.sql.includes('INSERT INTO production_quotes'))!
+    assert.match(quote.sql, /VALUES \('local', 'production_orders', NULL, NULL/)
+    assert.equal(quote.params[0], bulkId)
+    const fields = JSON.parse(String(quote.params[4])).fields
+    assert.deepEqual(fields.订单类型, ['大货'])
+    assert.equal(fields.下单数量, 20)
+    assert.equal(fixture.queries.filter((item) => item.sql.includes('INSERT INTO labor_fee_confirmations')).length, needLaborConfirmation ? 1 : 0)
+    assert.ok(fixture.queries.some((item) => item.sql.includes('INSERT INTO supplier_contracts')))
+    assert.equal(fixture.queries.some((item) => item.sql.includes('INSERT INTO outbox_messages') || item.sql.includes('INSERT INTO jobs')), false)
+  })
+}
+
+test('invalid bulk quantities do not create a copy or complete the sample', async () => {
+  for (const orderQuantity of [undefined, null, 0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    const fixture = localSampleFixture()
+    await assert.rejects(applyProductionAction(fixture.pool, sourceId, actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity }, true), /production_order_bulk_quantity_invalid/)
+    assert.equal(fixture.orders.size, 1)
+    assert.equal(fixture.orders.get(sourceId)?.workflow_status, '待确认样品')
+  }
+})
+
+test('a bulk copy failure rolls back before completing the sample', async () => {
+  const fixture = localSampleFixture()
+  fixture.failCopy()
+  await assert.rejects(applyProductionAction(fixture.pool, sourceId, actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20 }, true), /copy_insert_failed/)
+  assert.equal(fixture.orders.size, 1)
+  assert.equal(fixture.orders.get(sourceId)?.workflow_status, '待确认样品')
+  assert.equal(fixture.queries.some((item) => item.sql === 'COMMIT'), false)
+})
