@@ -243,6 +243,7 @@ export function QuoterCostFormula({
             data-quote-cost-item={item.label}
             aria-describedby={describedBy}
             aria-disabled={!editable}
+            disabled={!editable}
             onMouseEnter={(event) => showPreview(item.key, event.currentTarget)}
             onFocus={(event) => showPreview(item.key, event.currentTarget)}
             onMouseLeave={scheduleHidePreview}

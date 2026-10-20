@@ -68,11 +68,10 @@ export function QuoteDetailRows({
   const requestRef = useRef(0);
   const rowsRef = useRef(rows);
   const initialRecognitionRef = useRef({ recognitionResult, recognitionDetails });
-  const canEditRows = canEdit && !loadError;
+  const canEditRows = canEdit && loaded && !loadError;
   const matchingRows = useMemo(() => matchingDetailRows(rows, material, style), [material, rows, style]);
   const matchingRowsRef = useRef(matchingRows);
   const changeSeqRef = useRef(0);
-  const laborQuery = new URLSearchParams(laborMaterialParams(endpointBase, material, style)).toString();
 
   useEffect(() => {
     rowsRef.current = rows;
@@ -186,7 +185,7 @@ export function QuoteDetailRows({
     };
   // Overlay material/style must not refetch stored rows or drop unmatched drafts before save.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- material/style are unsaved overlays
-  }, [quoteId, endpointBase, laborQuery, onCalculationChange, reloadKey]);
+  }, [quoteId, endpointBase, onCalculationChange, reloadKey]);
   useEffect(() => {
     if (!loaded || !syncRows) return;
     const nextRows = withCastingFeeRow(
