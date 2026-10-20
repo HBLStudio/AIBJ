@@ -1,20 +1,8 @@
-import { Check, Circle, Clock3 } from 'lucide-react'
+import { Check } from 'lucide-react'
 import type { ProductionWorkflowStep } from '../../shared/production-workflow-steps'
 import { formatBeijingDateTime } from './dateTime'
 import { PersonAvatar } from './PersonBadge'
 import type { ProductionWorkflowEvent } from './productionWorkspaceTypes'
-
-function StepIcon({ step }: { step: ProductionWorkflowStep }) {
-  if (step.state === 'done') return <Check size={15} aria-hidden="true" />
-  if (step.state === 'current') return <Clock3 size={15} aria-hidden="true" />
-  return <Circle size={11} aria-hidden="true" />
-}
-
-function stepLabelClass(step: ProductionWorkflowStep) {
-  if (step.state === 'current') return 'font-semibold text-[#0a6a58]'
-  if (step.state === 'done') return 'text-text'
-  return 'text-muted'
-}
 
 const stepActions: Record<string, string[]> = {
   'cad-submit': ['submit_cad', 'create', 'create_manual'],
@@ -39,35 +27,68 @@ function eventForStep(step: ProductionWorkflowStep, events: ProductionWorkflowEv
   })
 }
 
-function StepList({ steps, events }: { steps: ProductionWorkflowStep[]; events: ProductionWorkflowEvent[] }) {
+function labelClass(state: ProductionWorkflowStep['state']) {
+  if (state === 'current') return 'font-semibold text-brand-ink'
+  if (state === 'done') return 'text-text'
+  return 'text-subtle'
+}
+
+function StepMarker({ state }: { state: ProductionWorkflowStep['state'] }) {
+  if (state === 'done') {
+    return (
+      <span className="relative z-[1] grid size-6 place-items-center rounded-full bg-brand text-white ring-4 ring-surface" aria-hidden="true">
+        <Check size={13} strokeWidth={3} />
+      </span>
+    )
+  }
+  if (state === 'current') {
+    return (
+      <span className="relative z-[1] grid size-6 place-items-center rounded-full border-2 border-brand bg-surface ring-4 ring-brand-surface" aria-hidden="true">
+        <span className="size-2 rounded-full bg-brand" />
+      </span>
+    )
+  }
   return (
-    <ol className="flex min-w-max items-start gap-0 pb-1 xl:min-w-0 xl:flex-col xl:items-stretch xl:gap-2 xl:pb-0">
-      {steps.map((step, index) => (
-        <li key={step.key} aria-current={step.state === 'current' ? 'step' : undefined} className="flex min-w-[132px] flex-1 items-start xl:min-w-0 xl:flex-none">
-          <div className={`flex min-w-0 flex-col items-center text-center xl:w-full xl:items-stretch xl:rounded-md xl:border xl:p-2.5 xl:text-left ${step.state === 'current' ? 'xl:border-brand xl:bg-brand-surface/60' : 'xl:border-border xl:bg-surface'}`}>
-            <div className="flex min-w-0 flex-col items-center xl:flex-row xl:gap-2.5">
-            <span className={`grid size-7 shrink-0 place-items-center rounded-full border ${step.state === 'done' ? 'border-brand bg-brand text-white' : step.state === 'current' ? 'border-brand bg-brand-surface text-brand-deep' : 'border-border bg-surface text-muted'}`}>
-              <StepIcon step={step} />
+    <span className="relative z-[1] grid size-6 place-items-center rounded-full border border-border bg-surface ring-4 ring-surface" aria-hidden="true">
+      <span className="size-1.5 rounded-full bg-border-strong" />
+    </span>
+  )
+}
+
+function Connector({ reached }: { reached: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`absolute top-6 -bottom-0.5 left-[11px] ${reached ? 'w-0.5 rounded-full bg-brand/30' : 'w-0 border-l-2 border-dashed border-border'}`}
+    />
+  )
+}
+
+function StepRow({ step, event, last }: { step: ProductionWorkflowStep; event?: ProductionWorkflowEvent; last: boolean }) {
+  const current = step.state === 'current'
+  const actorName = event?.actorName ?? '系统'
+  return (
+    <li
+      aria-current={current ? 'step' : undefined}
+      className="relative grid min-h-12 flex-1 grid-cols-[24px_minmax(0,1fr)] content-start gap-x-3 pb-2.5 last:min-h-6 last:flex-none last:pb-0"
+    >
+      {!last && <Connector reached={step.state === 'done'} />}
+      <StepMarker state={step.state} />
+      <div className="min-w-0">
+        <span className={`block text-[13px] leading-[18px] ${labelClass(step.state)}`}>{step.label}</span>
+        {event ? (
+          <div className={`mt-0.5 flex flex-col text-[11px] leading-[15px] ${current ? 'text-muted' : 'text-subtle'}`}>
+            <span className="inline-flex min-w-0 items-center gap-1.5 [&>span:first-child]:size-4">
+              <PersonAvatar person={{ unionId: event.actorUnionId, name: actorName, avatarUrl: event.actorAvatarUrl }} size="xs" />
+              <span className="truncate font-medium text-text" title={actorName}>{actorName}</span>
             </span>
-            <span className={`mt-1.5 max-w-[120px] text-xs leading-4 xl:mt-0 xl:max-w-none ${stepLabelClass(step)}`}>{step.label}</span>
-            </div>
-            {(() => {
-              const event = eventForStep(step, events)
-              return event ? (
-                <span className="mt-1.5 flex max-w-[132px] flex-col items-center text-[11px] leading-4 text-muted xl:ml-9 xl:max-w-none xl:items-start">
-                  <time className="whitespace-nowrap tabular-nums xl:whitespace-normal" dateTime={event.createdAt}>{formatBeijingDateTime(event.createdAt)}</time>
-                  <span className="mt-1 inline-flex max-w-full items-center gap-1.5 xl:mt-0.5">
-                    <PersonAvatar person={{ unionId: event.actorUnionId, name: event.actorName ?? '系统', avatarUrl: event.actorAvatarUrl }} size="xs" />
-                    <span className="truncate font-medium text-text" title={event.actorName ?? '系统'}>{event.actorName ?? '系统'}</span>
-                  </span>
-                </span>
-              ) : null
-            })()}
+            <time className="whitespace-nowrap tabular-nums" dateTime={event.createdAt}>{formatBeijingDateTime(event.createdAt)}</time>
           </div>
-          {index < steps.length - 1 && <span aria-hidden="true" className={`mt-3.5 h-px min-w-3 flex-1 xl:hidden ${step.state === 'done' ? 'bg-brand' : 'bg-border'}`} />}
-        </li>
-      ))}
-    </ol>
+        ) : current ? (
+          <span className="mt-0.5 block text-[11px] leading-[15px] text-brand">等待处理</span>
+        ) : null}
+      </div>
+    </li>
   )
 }
 
@@ -77,28 +98,55 @@ export function ProductionWorkflowProgress({ steps, events = [] }: { steps: Prod
   const currentIndex = currentStepIndex >= 0 ? currentStepIndex : Math.max(lastDoneIndex, 0)
   const doneCount = steps.filter((step) => step.state === 'done').length
   const active = steps[currentIndex]
-  const remaining = Math.max(steps.length - doneCount - (active?.state === 'current' ? 1 : 0), 0)
   const activeEvent = active ? eventForStep(active, events) : null
 
   return (
-    <section className="shrink-0 border-b border-border bg-surface px-5 py-4 xl:h-full xl:w-56 xl:overflow-y-auto xl:rounded-panel xl:border xl:p-3 xl:shadow-panel" aria-label="生产流程进度">
-      <div className="hidden xl:block">
-        <StepList steps={steps} events={events} />
+    <section
+      className="shrink-0 border-b border-border bg-surface px-5 py-4 xl:flex xl:h-full xl:min-h-0 xl:w-56 xl:flex-col xl:overflow-hidden xl:rounded-panel xl:border xl:p-0 xl:shadow-panel"
+      aria-label="生产流程进度"
+    >
+      <header className="hidden min-h-12 shrink-0 items-center justify-between gap-2 border-b border-border bg-surface px-4 py-3 xl:flex">
+        <h2 className="text-sm font-semibold text-ink">流程状态</h2>
+        <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted">{doneCount} / {steps.length}</span>
+      </header>
+
+      <div className="hidden xl:flex xl:min-h-0 xl:flex-1 xl:flex-col xl:overflow-y-auto xl:px-4 xl:py-4">
+        <ol aria-label="生产流程时间线" className="flex flex-1 flex-col">
+          {steps.map((step, index) => (
+            <StepRow key={step.key} step={step} event={eventForStep(step, events)} last={index === steps.length - 1} />
+          ))}
+        </ol>
       </div>
-      <div className="relative xl:hidden">
-        <div className="flex items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center justify-between gap-3 text-xs text-muted">
-              <span>已完成 {doneCount} / {steps.length}</span>
-              <span>剩余 {remaining}</span>
-            </div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#e7eeec]" role="progressbar" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={doneCount} aria-label="生产流程完成进度">
-              <span className="block h-full rounded-full bg-brand transition-[width]" style={{ width: `${Math.min((doneCount / Math.max(steps.length, 1)) * 100, 100)}%` }} />
-            </div>
-            <p className="mt-2 truncate text-sm font-semibold text-ink">当前：{active?.label ?? '流程状态'}</p>
-            {activeEvent && <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted"><span className="inline-flex items-center gap-1.5 font-medium text-text"><PersonAvatar person={{ unionId: activeEvent.actorUnionId, name: activeEvent.actorName ?? '系统', avatarUrl: activeEvent.actorAvatarUrl }} size="xs" />{activeEvent.actorName ?? '系统'}</span><time className="tabular-nums" dateTime={activeEvent.createdAt}>{formatBeijingDateTime(activeEvent.createdAt)}</time></p>}
-          </div>
+
+      <div className="xl:hidden">
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="min-w-0 truncate text-sm font-semibold text-ink">当前：{active?.label ?? '流程状态'}</p>
+          <span className="shrink-0 text-[11px] tabular-nums text-muted">{doneCount} / {steps.length}</span>
         </div>
+        <div
+          className="mt-2 flex gap-1"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={steps.length}
+          aria-valuenow={doneCount}
+          aria-label="生产流程完成进度"
+        >
+          {steps.map((step) => (
+            <span
+              key={step.key}
+              className={`h-1.5 flex-1 rounded-full ${step.state === 'done' ? 'bg-brand' : step.state === 'current' ? 'bg-brand/35' : 'bg-border'}`}
+            />
+          ))}
+        </div>
+        {activeEvent && (
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 text-[11px] text-muted">
+            <span className="inline-flex items-center gap-1.5 font-medium text-text">
+              <PersonAvatar person={{ unionId: activeEvent.actorUnionId, name: activeEvent.actorName ?? '系统', avatarUrl: activeEvent.actorAvatarUrl }} size="xs" />
+              {activeEvent.actorName ?? '系统'}
+            </span>
+            <time className="tabular-nums" dateTime={activeEvent.createdAt}>{formatBeijingDateTime(activeEvent.createdAt)}</time>
+          </p>
+        )}
       </div>
     </section>
   )
