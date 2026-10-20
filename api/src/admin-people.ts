@@ -6,7 +6,7 @@ import { isPersonnelRoleCode, type PersonnelRoleCode } from '../../shared/roles.
 import { applyAccessRequestDecision } from './access-requests.js'
 import { loadAccessRequest, type AccessRequestRow } from './access-request-store.js'
 import { escapeLike, JOB_ID_RE, parseLimit, parsePage, requireSuperAdmin, sendAdminAccessError } from './admin-access.js'
-import { assignPersonnelRole, listAssignableDefaultQuoters, PersonnelRoleError, setPersonnelDefaultQuoter, setPersonnelEmployment } from './personnel-role.js'
+import { assignPersonnelRole, listAssignableDefaultQuoters, PersonnelRoleError, setPersonnelDefaultQuoter, setPersonnelEmployment, setPersonnelGrayEnabled } from './personnel-role.js'
 
 type AdminUserRow = {
   union_id: string
@@ -22,6 +22,7 @@ type AdminUserRow = {
   action_key: string | null
   field_key: string | null
   effect: 'allow' | 'deny' | null
+  gray_enabled: boolean
 }
 
 const reviewBodySchema = z.object({
@@ -41,6 +42,7 @@ const employmentBodySchema = z.object({
 const defaultQuoterBodySchema = z.object({
   defaultQuoterUnionId: z.string().max(128).nullable(),
 })
+const grayEnabledBodySchema = z.object({ enabled: z.boolean() })
 
 const NAME_QUERY_MAX = 80
 const PEOPLE_PAGE_SIZE = 20
@@ -50,7 +52,7 @@ function personnelRoleHttpError(error: unknown) {
     if (error.code === 'admin_user_not_found') return { status: 404 as const, error: error.code }
     if (error.code === 'admin_role_invalid' || error.code === 'admin_default_quoter_invalid') return { status: 400 as const, error: error.code }
     if (error.code === 'last_super_admin') return { status: 409 as const, error: error.code }
-    if (error.code === 'admin_role_save_failed' || error.code === 'admin_employment_save_failed' || error.code === 'admin_default_quoter_save_failed') {
+    if (error.code === 'admin_role_save_failed' || error.code === 'admin_employment_save_failed' || error.code === 'admin_default_quoter_save_failed' || error.code === 'admin_gray_enabled_save_failed') {
       return { status: 503 as const, error: error.code }
     }
   }
@@ -121,10 +123,11 @@ export async function registerAdminPeopleRoutes(app: FastifyInstance, config: Ap
       const rows = await pool!.query<AdminUserRow>(
         `SELECT u.feishu_union_id AS union_id, u.name, u.avatar_url, u.is_active,
                 u.default_quoter_union_id, dq.name AS default_quoter_name, dq.avatar_url AS default_quoter_avatar_url,
+                u.gray_enabled,
                 r.code AS role_code, r.name AS role_name,
                 p.workspace, p.action_key, p.field_key, p.effect
          FROM (
-           SELECT id, feishu_union_id, name, avatar_url, is_active, default_quoter_union_id
+           SELECT id, feishu_union_id, name, avatar_url, is_active, default_quoter_union_id, gray_enabled
            FROM users
            WHERE ($1::text IS NULL OR name ILIKE $1 ESCAPE '\\')
              AND ($2::boolean IS NULL OR is_active = $2)
@@ -150,6 +153,7 @@ export async function registerAdminPeopleRoutes(app: FastifyInstance, config: Ap
         avatarUrl: string | null
         isActive: boolean
         defaultQuoter: { unionId: string; name: string; avatarUrl: string | null } | null
+        grayEnabled: boolean
         roles: Array<{ code: string; name: string }>
         permissions: Array<{ workspace: string; actionKey: string | null; fieldKey: string | null; effect: 'allow' | 'deny' }>
       }>()
@@ -162,6 +166,7 @@ export async function registerAdminPeopleRoutes(app: FastifyInstance, config: Ap
           defaultQuoter: row.default_quoter_union_id
             ? { unionId: row.default_quoter_union_id, name: row.default_quoter_name || '未知报价员', avatarUrl: row.default_quoter_avatar_url ?? null }
             : null,
+          grayEnabled: row.gray_enabled,
           roles: [],
           permissions: [],
         }
@@ -250,6 +255,23 @@ export async function registerAdminPeopleRoutes(app: FastifyInstance, config: Ap
       const statusError = mapped.error === 'admin_role_save_failed' ? 'admin_default_quoter_save_failed' : mapped.error
       if (mapped.status === 503) request.log.error({ err: error, unionId: request.params.unionId }, 'Admin personnel default quoter save failed')
       return reply.code(mapped.status).send({ error: statusError, requestId: request.id })
+    }
+  })
+
+  app.put<{ Params: { unionId: string } }>('/api/admin/users/:unionId/gray-enabled', async (request, reply) => {
+    const access = await requireSuperAdmin(request, config, pool)
+    if (access.status !== 200 || !access.session) return sendAdminAccessError(request, reply, access.status)
+    if (!access.session.userId) return reply.code(503).send({ error: 'admin_gray_enabled_save_failed', requestId: request.id })
+    if (!UNION_ID_RE.test(request.params.unionId)) return reply.code(400).send({ error: 'union_id_invalid', requestId: request.id })
+    const parsed = grayEnabledBodySchema.safeParse(request.body)
+    if (!parsed.success) return reply.code(400).send({ error: 'admin_gray_enabled_invalid', requestId: request.id })
+    try {
+      const user = await setPersonnelGrayEnabled(pool!, { unionId: request.params.unionId, enabled: parsed.data.enabled, actorUserId: access.session.userId })
+      return { user }
+    } catch (error) {
+      const mapped = personnelRoleHttpError(error)
+      if (mapped.status === 503) request.log.error({ err: error, unionId: request.params.unionId }, 'Admin gray-enabled save failed')
+      return reply.code(mapped.status).send({ error: mapped.error, requestId: request.id })
     }
   })
 

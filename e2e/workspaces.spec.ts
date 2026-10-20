@@ -660,11 +660,15 @@ test('opens a production order detail page from the list and toggles inline prod
   await expect(page.getByRole('navigation', { name: '页面导航' })).toContainText('生产数据')
   await expect(page.getByRole('navigation', { name: '页面导航' })).toContainText('详情')
   await expect(page.getByRole('button', { name: /全部生产单/ })).toHaveCount(0)
-  await expect(page.getByRole('main', { name: '生产流程工作区' })).toBeVisible()
+  const workspace = page.getByRole('main', { name: '生产流程工作区' })
+  await expect(workspace).toBeVisible()
+  await expect(workspace.getByRole('heading', { name: 'GSR-DRAWER-1' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '确认 CAD' })).toBeVisible()
   const progress = page.getByRole('region', { name: '生产流程进度' })
   await expect(progress.locator('time:visible').filter({ hasText: '2026-10-10 17:45:00' })).toBeVisible()
-  await expect(progress.locator('span:visible').filter({ hasText: '测试业务员' })).toBeVisible()
+  if (testInfo.project.name === 'desktop') {
+    await expect(progress.locator('span.truncate[title="测试业务员"]:visible')).toBeVisible()
+  }
   await expect(page.getByText('关键节点', { exact: true })).toHaveCount(0)
   await expect(page.getByLabel('评论区')).toBeVisible()
   const stepHeading = page.getByRole('heading', { name: '确认 CAD' })
@@ -682,23 +686,37 @@ test('opens a production order detail page from the list and toggles inline prod
   await expect(page.getByRole('dialog')).toHaveCount(0)
   const details = page.getByRole('main', { name: '生产流程工作区' }).locator('#production-product-info')
   await expect(details.getByRole('heading', { name: '产品信息' })).toBeVisible()
+  await expect(details.getByText('订单类型', { exact: true })).toBeVisible()
+  await expect(details.getByText('样品', { exact: true })).toBeVisible()
   if (testInfo.project.name === 'desktop') {
     const before = await page.evaluate(() => {
       const workspace = document.querySelector<HTMLElement>('[aria-label="生产流程工作区"]')!
       const comments = document.querySelector<HTMLElement>('[aria-label="评论区"]')!
+      const progress = document.querySelector<HTMLElement>('[aria-label="生产流程进度"]')!
       return {
         pageOverflows: document.documentElement.scrollHeight > document.documentElement.clientHeight + 1,
         workspaceHeight: workspace.clientHeight,
         workspaceScrollHeight: workspace.scrollHeight,
+        progressLeft: progress.getBoundingClientRect().left,
+        progressTop: progress.getBoundingClientRect().top,
+        progressHeight: progress.clientHeight,
+        workspaceLeft: workspace.getBoundingClientRect().left,
+        workspaceTop: workspace.getBoundingClientRect().top,
+        commentsLeft: comments.getBoundingClientRect().left,
         commentsTop: comments.getBoundingClientRect().top,
         commentsHeight: comments.clientHeight,
       }
     })
     expect(before.pageOverflows).toBe(false)
     expect(before.workspaceScrollHeight).toBeGreaterThan(before.workspaceHeight)
+    expect(before.progressLeft).toBeLessThan(before.workspaceLeft)
+    expect(before.workspaceLeft).toBeLessThan(before.commentsLeft)
+    expect(before.progressHeight).toBe(before.workspaceHeight)
     await page.getByRole('main', { name: '生产流程工作区' }).evaluate((element) => { element.scrollTop = element.scrollHeight })
     const commentsTopAfterScroll = await page.getByLabel('评论区').evaluate((element) => element.getBoundingClientRect().top)
+    const progressTopAfterScroll = await progress.evaluate((element) => element.getBoundingClientRect().top)
     expect(commentsTopAfterScroll).toBeCloseTo(before.commentsTop, 0)
+    expect(progressTopAfterScroll).toBeCloseTo(before.progressTop, 0)
     expect(await page.getByLabel('评论区').evaluate((element) => element.clientHeight)).toBe(before.commentsHeight)
   }
   await expect(details.getByText('军盛纯银')).toBeVisible()
@@ -710,8 +728,10 @@ test('opens a production order detail page from the list and toggles inline prod
   expect(stepBox!.y).toBeGreaterThanOrEqual(detailsBox!.y + detailsBox!.height)
   expect(stepBox!.height).toBeGreaterThan(300)
   await stepHeading.scrollIntoViewIfNeeded()
-  await expect(page.getByLabel('当前步骤操作')).toBeInViewport()
-  await expect(stepHeader).toHaveClass(/sticky/)
+  if (testInfo.project.name === 'desktop') {
+    await expect(page.getByLabel('当前步骤操作')).toBeInViewport()
+    await expect(stepHeader).toHaveClass(/sticky/)
+  }
   await page.screenshot({ path: testInfo.outputPath('production-details-expanded.png'), fullPage: true })
   const quoteDetailsTop = await details.getByText('报价格明细').evaluate((el) => el.getBoundingClientRect().top)
   const salespersonTop = await details.getByText('业务员', { exact: true }).evaluate((el) => el.getBoundingClientRect().top)

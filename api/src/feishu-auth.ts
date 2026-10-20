@@ -65,8 +65,9 @@ export async function getSessionUser(request: FastifyRequest, config: AppConfig,
     user_id: string | null
     avatar_url: string | null
     acting_as_role: string | null
+    gray_enabled: boolean
   }>(
-    `SELECT s.union_id, s.name, s.avatar_url, s.acting_as_role, u.id AS user_id
+    `SELECT s.union_id, s.name, s.avatar_url, s.acting_as_role, u.id AS user_id, u.gray_enabled
      FROM auth_sessions s
      JOIN users u ON u.feishu_union_id = s.union_id AND u.is_active = true
      WHERE s.id = $1 AND s.expires_at > now()`,
@@ -80,6 +81,7 @@ export async function getSessionUser(request: FastifyRequest, config: AppConfig,
     userId: row.user_id,
     avatarUrl: row.avatar_url,
     actingAsRole: row.acting_as_role,
+    grayEnabled: row.gray_enabled,
   }
 }
 
@@ -192,8 +194,8 @@ export async function registerFeishuAuth(app: FastifyInstance, config: AppConfig
     if (!pool) return reply.code(503).send({ error: 'auth_not_ready' })
     const sessionId = request.cookies?.[config.AUTH_SESSION_COOKIE]
     const user = sessionId
-      ? (await pool.query<{ union_id: string; name: string; en_name: string | null; email: string | null; avatar_url: string | null; acting_as_role: string | null }>(
-        `SELECT s.union_id, s.name, s.en_name, s.email, s.avatar_url, s.acting_as_role
+      ? (await pool.query<{ union_id: string; name: string; en_name: string | null; email: string | null; avatar_url: string | null; acting_as_role: string | null; gray_enabled: boolean }>(
+        `SELECT s.union_id, s.name, s.en_name, s.email, s.avatar_url, s.acting_as_role, u.gray_enabled
          FROM auth_sessions s
          JOIN users u ON u.feishu_union_id = s.union_id AND u.is_active = true
          WHERE s.id = $1 AND s.expires_at > now()`, [sessionId],
@@ -232,7 +234,7 @@ export async function registerFeishuAuth(app: FastifyInstance, config: AppConfig
         permissions.push({ workspace: row.workspace, actionKey: row.action_key, fieldKey: row.field_key, effect: 'allow' })
       }
     }
-    return { user: { unionId: user.union_id, name: user.name, enName: user.en_name, email: user.email, avatarUrl: user.avatar_url, roles: roleItems, permissions, actingRoleCode: user.acting_as_role } }
+    return { user: { unionId: user.union_id, name: user.name, enName: user.en_name, email: user.email, avatarUrl: user.avatar_url, grayEnabled: user.gray_enabled, roles: roleItems, permissions, actingRoleCode: user.acting_as_role } }
   })
 
   app.post<{ Body: { roleCode?: string | null } }>('/api/auth/acting-role', async (request, reply) => {

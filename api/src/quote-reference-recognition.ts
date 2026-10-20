@@ -235,7 +235,6 @@ export async function resolveInitialWeightRows(
       const fields = records.get(item.id)
       if (!fields) continue
       const unitWeight = initialWeightField(fields.单位重量 ?? fields['单位重量(g)'] ?? fields.每米重量)
-      if (!unitWeight) continue
       if (key === '链条明细') {
         const unit = recognizedUnit(item.extra, text(fields.单位))
         const factor = unit === 'inch' ? 0.0254 : 1
@@ -243,7 +242,7 @@ export async function resolveInitialWeightRows(
           groupKey: key,
           unitPrice: initialPriceField(fields),
           fieldValues: {
-            unitWeight: String(Number(unitWeight) * factor),
+            ...(unitWeight ? { unitWeight: String(Number(unitWeight) * factor) } : {}),
             length: recognizedMeasure(item.extra, text(fields.单位)),
             unitFee: initialPriceField(fields),
           },
@@ -254,7 +253,7 @@ export async function resolveInitialWeightRows(
           groupKey: key,
           unitPrice: initialPriceField(fields),
           fieldValues: {
-            unitWeight,
+            ...(unitWeight ? { unitWeight } : {}),
             quantity: item.extra || '1',
           },
           referenceSnapshot: { fields },

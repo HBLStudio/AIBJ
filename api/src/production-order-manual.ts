@@ -43,6 +43,7 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
     const session = await getSessionUser(request, config, pool)
     if (!session) return reply.code(401).send({ error: 'unauthenticated' })
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+    if (!session.grayEnabled) return reply.code(423).send({ error: 'production_gray_required' })
     const roles = await getProductionWorkspaceRoles(pool, session)
     if (!roles.size || !await hasPolicyAction(pool, session, 'production', 'production.order.create')) {
       return reply.code(403).send({ error: 'production_order_manual_sales_only' })

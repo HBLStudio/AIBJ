@@ -1,11 +1,8 @@
 import type { ReactNode } from 'react'
 import { ChevronDown, ChevronUp, ExternalLink } from 'lucide-react'
-import { productionWorkflowSteps } from '../../shared/production-workflow-steps'
-import { StatusBadge } from './StatusBadge'
 import { UiButton } from './UiButton'
 import type { ProductionDetail } from './productionWorkspaceTypes'
 import type { ProductionCurrentTask } from '../../shared/production-current-task'
-import { ProductionWorkflowProgress } from './ProductionWorkflowProgress'
 import { ProductionWorkflowSummary } from './ProductionWorkflowSummary'
 
 export function ProductionWorkflowWorkspace({
@@ -27,24 +24,14 @@ export function ProductionWorkflowWorkspace({
   detailsVisible: boolean
   onToggleDetails: () => void
 }) {
-  const steps = productionWorkflowSteps(detail.status, detail.orderType)
   const activeTask = task.primaryLabel ?? (detail.status === '待合同下单' ? '等待合同下单' : detail.status === '工费确认中' ? '等待确认工费' : '流程状态')
   return (
     <main aria-label="生产流程工作区" className="flex h-full min-w-0 flex-none flex-col overflow-x-hidden overflow-y-auto rounded-panel border border-border bg-surface shadow-panel xl:h-auto xl:min-h-0 xl:flex-1">
-      <header className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-border bg-surface px-5 py-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-base font-semibold text-[#20343c]">{detail.sku || '生产单'}</h1>
-            <span className="rounded-control border border-border bg-surface-muted px-2 py-0.5 text-xs text-text">{detail.orderType || '未设置类型'}</span>
-            <StatusBadge>{detail.status}</StatusBadge>
-          </div>
-        </div>
+      <header className="flex shrink-0 justify-end border-b border-border bg-surface px-5 py-3">
         <UiButton onClick={onToggleDetails} icon={detailsVisible ? ChevronUp : ChevronDown} aria-expanded={detailsVisible} aria-controls="production-details" className="shrink-0">
           {detailsVisible ? '收起生产资料' : '显示生产资料'}
         </UiButton>
       </header>
-
-      <ProductionWorkflowProgress steps={steps} events={detail.workflowEvents} />
 
       <div id="production-details" hidden={!detailsVisible} className="shrink-0 px-5 pt-5">
         {detailsVisible && details}

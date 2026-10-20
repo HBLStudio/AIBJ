@@ -265,6 +265,23 @@ export function OperationsWorkspace() {
     }
   }
 
+  const toggleGrayEnabled = async (user: OperationsUser, enabled: boolean) => {
+    setSavingUnionId(user.unionId)
+    setError(null)
+    try {
+      const payload = await requestJson<{ user: OperationsUser }>(`/api/admin/users/${encodeURIComponent(user.unionId)}/gray-enabled`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ enabled }),
+      })
+      if (mountedRef.current) setUsers((current) => current.map((item) => item.unionId === user.unionId ? { ...item, grayEnabled: payload.user.grayEnabled } : item))
+    } catch (reason) {
+      if (mountedRef.current) setError(readableError(reason))
+    } finally {
+      if (mountedRef.current) setSavingUnionId(null)
+    }
+  }
+
   const runContactSync = async () => {
     setSyncingContact(true)
     setError(null)
@@ -329,6 +346,7 @@ export function OperationsWorkspace() {
       loading={loading}
       reviewingId={reviewingId}
       savingUnionId={savingUnionId}
+      onToggleGrayEnabled={(user, enabled) => void toggleGrayEnabled(user, enabled)}
       contactSync={contactSync}
       syncingContact={syncingContact}
       pendingDecision={pendingDecision}

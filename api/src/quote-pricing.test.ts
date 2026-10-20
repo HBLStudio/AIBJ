@@ -105,6 +105,65 @@ test('unsaved AI chain and accessory details contribute to semi-finished weight'
   assert.equal(savedEmptyPricing.semiFinishedWeight, '0')
 })
 
+test('recognition fallback prices copper details even when semi-finished weight is hidden', async () => {
+  const references: Record<string, Record<string, unknown>> = {
+    'LT-铜-0741': { 链条ID: 'LT-铜-0741', 单位: ['米'], '单位重量(g)': 0.5, 一米单价: 0.5, '单位工费(CNY)': '0.555555556' },
+    'PJ-铜-0490': { 配件ID: 'PJ-铜-0490', '单位工费(CNY)': '0.15' },
+    'ST-00067': { 石头ID: 'ST-00067', '单价(CNY)': 1.4, 石头材质: ['锆石'] },
+    'XGF-0049': { 镶工费ID: 'XGF-0049', '单价(CNY)': 0.2 },
+    'ZPF-0038': { 执抛费ID: 'ZPF-0038', '单价(CNY)': 2 },
+    'LTDDF-1713': { 链条电镀费ID: 'LTDDF-1713', '单价(CNY)': null },
+    'QTF-0001': { 其他费ID: 'QTF-0001', '单价(CNY)': 0.2 },
+  }
+  const pool = {
+    query: async <T>(sql: string, params: unknown[] = []) => {
+      if (sql.includes('FROM quote_detail_sets')) return { rows: [], rowCount: 0 }
+      if (sql.includes('FROM reference_records')) {
+        const ids = params[1] as string[]
+        return {
+          rows: ids.filter((id) => references[id]).map((business_id) => ({ business_id, payload: { fields: references[business_id] } })) as T[],
+          rowCount: ids.length,
+        }
+      }
+      return { rows: [], rowCount: 0 }
+    },
+  } as unknown as Pick<Pool, 'query'>
+  const quote = {
+    id: 'quote-id',
+    version: 1,
+    status: 'quote_review',
+    payload: {
+      fields: {
+        材质: '铜',
+        款式: '套链（链条+吊坠）',
+        识别结果: JSON.stringify({
+          链条明细: ['LT-铜-0741,21cm'],
+          配件明细: ['PJ-铜-0490,1pcs'],
+          石头明细: ['ST-00067,1pcs'],
+          镶工费: ['XGF-0049,1pcs'],
+          执抛费: ['ZPF-0038'],
+          链条电镀费: ['LTDDF-1713'],
+          其他费: ['QTF-0001'],
+          倒模重量: '2.8g',
+        }),
+      },
+    },
+  }
+
+  const pricing = await resolveQuotePricing(pool, quote, undefined, true)
+
+  assert.equal(pricing.showSemiFinishedWeight, false)
+  assert.equal(pricing.semiFinishedWeight, '')
+  assert.equal(pricing.calculation.breakdown.倒模费, 1.12)
+  assert.equal(pricing.calculation.breakdown.石头成本, 1.4)
+  assert.equal(pricing.calculation.breakdown.镶工费, 0.2)
+  assert.equal(pricing.calculation.breakdown.执抛费, 2)
+  assert.equal(pricing.calculation.breakdown.其他费, 0.2)
+  assert.equal(pricing.calculation.breakdown.半成品工费, 0.27)
+  assert.equal(pricing.calculation.breakdown.链条电镀费, 0)
+  assert.equal(pricing.calculation.result, 5.4)
+})
+
 test('pricing repairs a missing casting-fee row in an initialized detail set', async () => {
   const pool = {
     query: async (sql: string) => {

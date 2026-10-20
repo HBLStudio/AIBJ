@@ -142,6 +142,7 @@ test('sales and follower only see actions for the current node', () => {
 
 test('list view SQL uses workflow_status and hides excel rows', () => {
   assert.match(productionWorkspaceVisibleSql(), /create_method <> 'excel'/)
+  assert.match(productionWorkspaceVisibleSql(), /payload->>'productionFlow' IS DISTINCT FROM 'feishu'/)
   assert.match(productionWorkspaceVisibleSql('po', true), /payload->>'origin' = 'test'/)
   assert.doesNotMatch(productionWorkspaceVisibleSql('po', false), /payload->>'origin'/)
   assert.match(productionViewSql('cad_submit'), /待提交CAD/)

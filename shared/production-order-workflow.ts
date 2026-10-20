@@ -381,6 +381,7 @@ export function productionViewActions(view: ProductionView, input: { canSales: b
 
 export function productionWorkspaceVisibleSql(alias = 'po', testOnly = false) {
   const conditions = [`${alias}.create_method <> 'excel'`]
+  conditions.push(`${alias}.payload->>'productionFlow' IS DISTINCT FROM 'feishu'`)
   if (testOnly) conditions.push(`${alias}.payload->>'origin' = 'test'`)
   return conditions.join(' AND ')
 }

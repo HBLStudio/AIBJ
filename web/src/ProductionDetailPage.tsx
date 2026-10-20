@@ -13,12 +13,14 @@ import { ProductionDetailImagePane } from './ProductionDetailImagePane'
 import { ProductionDetailProductInfo } from './ProductionDetailProductInfo'
 import { ProductionSampleCapture } from './ProductionSampleCapture'
 import { ProductionWorkflowWorkspace } from './ProductionWorkflowWorkspace'
+import { ProductionWorkflowProgress } from './ProductionWorkflowProgress'
 import { ProductionMobileSampleWorkspace } from './ProductionMobileSampleWorkspace'
 import { QuoteCommentPanel } from './QuoteCommentPanel'
 import { UiSplitButton } from './UiSplitButton'
 import { useUnsavedChangesWarning } from './useUnsavedChangesWarning'
 import { productionImagesFor, productionPreferredImageTab, type ProductionImageTab } from './productionImageTabs'
 import { productionCurrentTask } from '../../shared/production-current-task'
+import { productionWorkflowSteps } from '../../shared/production-workflow-steps'
 import { isMobileProductionClient, isProductionImageAttachment, isProductionVideoAttachment } from '../../shared/production-media'
 import { readableApiError } from './errorMessages'
 import { UiButton } from './UiButton'
@@ -320,7 +322,8 @@ export function ProductionDetailPage({
       : detail && (action === 'confirm_cad' || action === 'confirm_sample')
         ? <ProductionDetailImagePane detail={detail} imageTab={imageTab} imageIndex={Math.min(currentIndex, Math.max(currentImages.length - 1, 0))} enableCad={action === 'confirm_cad'} enableSample={action === 'confirm_sample'} onSelectTab={selectTab} onSelectImage={selectImage} />
         : null
-  const WorkflowWorkspace = mobileClient && action === 'submit_sample_photos' ? ProductionMobileSampleWorkspace : ProductionWorkflowWorkspace
+  const isMobileSampleWorkspace = mobileClient && action === 'submit_sample_photos'
+  const WorkflowWorkspace = isMobileSampleWorkspace ? ProductionMobileSampleWorkspace : ProductionWorkflowWorkspace
   const productInfo = detail ? (
     <ProductionDetailProductInfo
       detail={detail}
@@ -360,7 +363,10 @@ export function ProductionDetailPage({
         <aside aria-label="评论区" className="hidden min-h-[18rem] w-full rounded-panel border border-border bg-surface p-4 shadow-panel xl:block xl:h-full xl:w-[min(22.5rem,32vw)]"><LoadingStatus>正在加载评论...</LoadingStatus><div aria-hidden="true" className="mt-5 space-y-3 motion-safe:animate-pulse"><div className="h-9 rounded bg-surface-muted" /><div className="h-16 rounded bg-surface-muted" /><div className="h-16 rounded bg-surface-muted" /></div></aside>
       </>}
       {!detailQuery.isPending && pageError && !detail && <div role="alert" className="min-w-0 flex-1 self-start rounded-panel border border-danger bg-danger-surface p-5 text-sm text-danger"><p>{pageError}</p><div className="mt-4 flex flex-wrap gap-2"><UiButton icon={RefreshCw} onClick={() => { void detailQuery.refetch() }}>重试</UiButton><UiButton icon={ArrowLeft} onClick={() => navigate(workspaceListReturnPath(location.state, '/production-orders'))}>返回列表</UiButton></div></div>}
-      {!detailQuery.isPending && detail && <WorkflowWorkspace detail={detail} task={task} content={taskContent} actions={workflowActionsWithVoid} error={actionError} details={productInfo} detailsVisible={detailsVisible} onToggleDetails={() => setDetailsVisible((visible) => !visible)} />}
+      {!detailQuery.isPending && detail && <>
+        {!isMobileSampleWorkspace && <ProductionWorkflowProgress steps={productionWorkflowSteps(detail.status, detail.orderType)} events={detail.workflowEvents} />}
+        <WorkflowWorkspace detail={detail} task={task} content={taskContent} actions={workflowActionsWithVoid} error={actionError} details={productInfo} detailsVisible={detailsVisible} onToggleDetails={() => setDetailsVisible((visible) => !visible)} />
+      </>}
       {!detailQuery.isPending && detail && (
         <QuoteCommentPanel
           recordId={detail.id}

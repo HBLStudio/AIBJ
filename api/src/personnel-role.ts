@@ -43,11 +43,12 @@ type UserRow = {
   name: string
   is_active: boolean
   default_quoter_union_id: string | null
+  gray_enabled: boolean
 }
 
 async function loadUserByUnionId(client: Queryable, unionId: string) {
   const result = await client.query<UserRow>(
-    `SELECT id, name, is_active, default_quoter_union_id FROM users WHERE feishu_union_id = $1`,
+    `SELECT id, name, is_active, default_quoter_union_id, gray_enabled FROM users WHERE feishu_union_id = $1`,
     [unionId],
   )
   return result.rows[0] ?? null
@@ -241,6 +242,35 @@ export async function setPersonnelDefaultQuoter(
     await client.query('ROLLBACK').catch(() => undefined)
     if (error instanceof PersonnelRoleError) throw error
     throw new PersonnelRoleError('admin_default_quoter_save_failed')
+  } finally {
+    client.release()
+  }
+}
+
+export async function setPersonnelGrayEnabled(
+  pool: Pool,
+  input: { unionId: string; enabled: boolean; actorUserId: string },
+) {
+  const user = await loadUserByUnionId(pool, input.unionId)
+  if (!user) throw new PersonnelRoleError('admin_user_not_found')
+  if (user.gray_enabled === input.enabled) {
+    return { unionId: input.unionId, name: user.name, isActive: user.is_active, grayEnabled: user.gray_enabled }
+  }
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    await client.query('UPDATE users SET gray_enabled = $1, updated_at = now() WHERE id = $2', [input.enabled, user.id])
+    await client.query(
+      `INSERT INTO audit_logs (actor_id, action, entity_type, entity_id, before_value, after_value, source)
+       VALUES ($1, 'admin.user.gray_enabled', 'user', $2, $3::jsonb, $4::jsonb, 'web')`,
+      [input.actorUserId, user.id, JSON.stringify({ grayEnabled: user.gray_enabled }), JSON.stringify({ grayEnabled: input.enabled })],
+    )
+    await client.query('COMMIT')
+    return { unionId: input.unionId, name: user.name, isActive: user.is_active, grayEnabled: input.enabled }
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined)
+    if (error instanceof PersonnelRoleError) throw error
+    throw new PersonnelRoleError('admin_gray_enabled_save_failed')
   } finally {
     client.release()
   }

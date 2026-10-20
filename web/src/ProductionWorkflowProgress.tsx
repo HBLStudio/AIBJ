@@ -41,20 +41,22 @@ function eventForStep(step: ProductionWorkflowStep, events: ProductionWorkflowEv
 
 function StepList({ steps, events }: { steps: ProductionWorkflowStep[]; events: ProductionWorkflowEvent[] }) {
   return (
-    <ol className="flex min-w-max items-start gap-0 pb-1">
+    <ol className="flex min-w-max items-start gap-0 pb-1 xl:min-w-0 xl:flex-col xl:items-stretch xl:gap-2 xl:pb-0">
       {steps.map((step, index) => (
-        <li key={step.key} aria-current={step.state === 'current' ? 'step' : undefined} className="flex min-w-[132px] flex-1 items-start">
-          <div className="flex min-w-0 flex-col items-center text-center">
-            <span className={`grid size-7 place-items-center rounded-full border ${step.state === 'done' ? 'border-brand bg-brand text-white' : step.state === 'current' ? 'border-brand bg-brand-surface text-brand-deep' : 'border-border bg-surface text-muted'}`}>
+        <li key={step.key} aria-current={step.state === 'current' ? 'step' : undefined} className="flex min-w-[132px] flex-1 items-start xl:min-w-0 xl:flex-none">
+          <div className={`flex min-w-0 flex-col items-center text-center xl:w-full xl:items-stretch xl:rounded-md xl:border xl:p-2.5 xl:text-left ${step.state === 'current' ? 'xl:border-brand xl:bg-brand-surface/60' : 'xl:border-border xl:bg-surface'}`}>
+            <div className="flex min-w-0 flex-col items-center xl:flex-row xl:gap-2.5">
+            <span className={`grid size-7 shrink-0 place-items-center rounded-full border ${step.state === 'done' ? 'border-brand bg-brand text-white' : step.state === 'current' ? 'border-brand bg-brand-surface text-brand-deep' : 'border-border bg-surface text-muted'}`}>
               <StepIcon step={step} />
             </span>
-            <span className={`mt-1.5 max-w-[120px] text-xs leading-4 ${stepLabelClass(step)}`}>{step.label}</span>
+            <span className={`mt-1.5 max-w-[120px] text-xs leading-4 xl:mt-0 xl:max-w-none ${stepLabelClass(step)}`}>{step.label}</span>
+            </div>
             {(() => {
               const event = eventForStep(step, events)
               return event ? (
-                <span className="mt-1.5 flex max-w-[132px] flex-col items-center text-[11px] leading-4 text-muted">
-                  <time className="whitespace-nowrap tabular-nums" dateTime={event.createdAt}>{formatBeijingDateTime(event.createdAt)}</time>
-                  <span className="mt-1 inline-flex max-w-full items-center gap-1.5">
+                <span className="mt-1.5 flex max-w-[132px] flex-col items-center text-[11px] leading-4 text-muted xl:ml-9 xl:max-w-none xl:items-start">
+                  <time className="whitespace-nowrap tabular-nums xl:whitespace-normal" dateTime={event.createdAt}>{formatBeijingDateTime(event.createdAt)}</time>
+                  <span className="mt-1 inline-flex max-w-full items-center gap-1.5 xl:mt-0.5">
                     <PersonAvatar person={{ unionId: event.actorUnionId, name: event.actorName ?? '系统', avatarUrl: event.actorAvatarUrl }} size="xs" />
                     <span className="truncate font-medium text-text" title={event.actorName ?? '系统'}>{event.actorName ?? '系统'}</span>
                   </span>
@@ -62,7 +64,7 @@ function StepList({ steps, events }: { steps: ProductionWorkflowStep[]; events: 
               ) : null
             })()}
           </div>
-          {index < steps.length - 1 && <span aria-hidden="true" className={`mt-3.5 h-px min-w-3 flex-1 ${step.state === 'done' ? 'bg-brand' : 'bg-border'}`} />}
+          {index < steps.length - 1 && <span aria-hidden="true" className={`mt-3.5 h-px min-w-3 flex-1 xl:hidden ${step.state === 'done' ? 'bg-brand' : 'bg-border'}`} />}
         </li>
       ))}
     </ol>
@@ -79,11 +81,11 @@ export function ProductionWorkflowProgress({ steps, events = [] }: { steps: Prod
   const activeEvent = active ? eventForStep(active, events) : null
 
   return (
-    <section className="shrink-0 border-b border-border bg-surface px-5 py-4" aria-label="生产流程进度">
-      <div className="hidden overflow-x-auto min-[1400px]:block">
+    <section className="shrink-0 border-b border-border bg-surface px-5 py-4 xl:h-full xl:w-56 xl:overflow-y-auto xl:rounded-panel xl:border xl:p-3 xl:shadow-panel" aria-label="生产流程进度">
+      <div className="hidden xl:block">
         <StepList steps={steps} events={events} />
       </div>
-      <div className="relative min-[1400px]:hidden">
+      <div className="relative xl:hidden">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-3 text-xs text-muted">

@@ -27,6 +27,8 @@ const apiErrorMessages: Record<string, string> = {
   production_order_labor_confirmation_required: '请选择是否需要确认工费。',
   production_order_quote_not_approved: '只有审核通过的报价可以下生产单。',
   production_order_handler_invalid: '所选跟单员不可用，请刷新后重试。',
+  production_gray_required: '当前账号未启用灰度功能。',
+  admin_gray_enabled_save_failed: '灰度配置保存失败，请稍后重试。',
   production_order_handler_required: '请选择跟单员。',
   production_order_cad_required: '请先上传 CAD 图再提交。',
   production_order_sample_photo_required: '请先上传样品图再提交。',

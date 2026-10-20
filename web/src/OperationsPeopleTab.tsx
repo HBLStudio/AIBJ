@@ -31,6 +31,7 @@ export type OperationsUser = {
   avatarUrl: string | null
   isActive: boolean
   defaultQuoter: { unionId: string; name: string; avatarUrl?: string | null } | null
+  grayEnabled: boolean
   roles: Array<{ code: string; name: string }>
 }
 
@@ -130,6 +131,7 @@ export function OperationsPeopleTab({
   loading,
   reviewingId,
   savingUnionId,
+  onToggleGrayEnabled,
   contactSync,
   syncingContact,
   pendingDecision,
@@ -156,6 +158,7 @@ export function OperationsPeopleTab({
   loading: boolean
   reviewingId: string | null
   savingUnionId: string | null
+  onToggleGrayEnabled: (user: OperationsUser, enabled: boolean) => void
   contactSync: ContactSyncStatus | null
   syncingContact: boolean
   pendingDecision: { request: OperationsAccessRequest; decision: 'approve' | 'reject' } | null
@@ -257,8 +260,8 @@ export function OperationsPeopleTab({
           </label>
         </div>
       </div>
-      {loading && users.length === 0 ? <div className="px-4 py-8 text-sm text-[#607078]"><LoadingStatus>正在加载人员...</LoadingStatus></div> : users.length === 0 ? <div className="px-4 py-8 text-sm text-[#607078]">{userQuery || userRole || userStatus !== 'active' ? '没有符合条件的人员' : '暂无在职人员'}</div> : <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-sm"><thead className="bg-[#f8fafb] text-xs text-[#607078]"><tr>
-        <th className="px-4 py-3 font-medium">姓名</th><th className="px-4 py-3 font-medium">角色</th><th className="px-4 py-3 font-medium">默认报价员</th><th className="px-4 py-3 font-medium">状态</th>
+      {loading && users.length === 0 ? <div className="px-4 py-8 text-sm text-[#607078]"><LoadingStatus>正在加载人员...</LoadingStatus></div> : users.length === 0 ? <div className="px-4 py-8 text-sm text-[#607078]">{userQuery || userRole || userStatus !== 'active' ? '没有符合条件的人员' : '暂无在职人员'}</div> : <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-[#f8fafb] text-xs text-[#607078]"><tr>
+        <th className="px-4 py-3 font-medium">姓名</th><th className="px-4 py-3 font-medium">角色</th><th className="px-4 py-3 font-medium">默认报价员</th><th className="px-4 py-3 font-medium">灰度启用</th><th className="px-4 py-3 font-medium">状态</th>
       </tr></thead><tbody>{users.map((user) => {
         const currentRoles = currentRoleCodes(user)
         const draftRoles = roleDrafts[user.unionId] ?? currentRoles
@@ -285,6 +288,9 @@ export function OperationsPeopleTab({
               compact
               onChange={(next) => setQuoterDrafts((currentDrafts) => ({ ...currentDrafts, [user.unionId]: next }))}
             />
+          </td>
+          <td className="px-4 py-3">
+            <label className="inline-flex items-center gap-2 text-xs text-[#607078]"><input type="checkbox" aria-label={`${user.name}灰度启用`} checked={user.grayEnabled} disabled={saving} onChange={(event) => onToggleGrayEnabled(user, event.target.checked)} className="size-4 accent-[#087f68]" /><span>{user.grayEnabled ? '已启用' : '未启用'}</span></label>
           </td>
           <td className="px-4 py-3 text-xs text-[#607078]">{user.isActive ? '在职' : '已离职'}</td>
         </tr>

@@ -84,8 +84,11 @@ async function resolveQuote(pool: Pool, scope: Awaited<ReturnType<typeof getQuot
 }
 
 async function createOne(pool: Pool, config: AppConfig, session: { userId: string | null; unionId: string; actingAsRole?: string | null }, recordId: string, input: OrderInput, uploadedFiles: UploadedOrderFile[] = [], idempotency?: ProductionOrderIdempotency) {
+  const currentUser = await pool.query<{ gray_enabled: boolean }>('SELECT gray_enabled FROM users WHERE feishu_union_id = $1 AND is_active = true', [session.unionId])
+  const localFlow = currentUser.rows[0]?.gray_enabled === true
   const scope = await getQuoteScope(pool, session)
   const quote = await resolveQuote(pool, scope, recordId)
+  if (localFlow && !input.handlerId) throw Object.assign(new Error('production_order_handler_required'), { statusCode: 400 })
   if (input.handlerId) {
     const handler = await pool.query(
       `SELECT 1 FROM users u JOIN role_assignments ra ON ra.user_id = u.id AND ra.is_active = true
@@ -104,6 +107,8 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
   const uploadedMeta: Record<'productImages' | 'customerLogos' | 'dxfFiles', Array<Record<string, unknown>>> = { productImages: [], customerLogos: [], dxfFiles: [] }
   const textFields = resolveProductionOrderTextFields(input, defaults)
   const payload = {
+    origin: localFlow ? 'test' : 'feishu',
+    productionFlow: localFlow ? 'local' : 'feishu',
     handlerId: input.handlerId || null,
     mabangOrder: input.mabangOrder,
     sku: textFields.sku,
@@ -178,11 +183,11 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
     await client.query(
       `INSERT INTO production_orders (
           id, quote_id, quote_version, created_by, handler_union_id, payload,
-          create_method, salesperson_union_id, sku, order_type, workflow_status
-        ) VALUES ($1, $2, $3, $4, $5, $6, 'quote_system', $7, $8, $9, '待提交CAD')`,
+          create_method, salesperson_union_id, sku, order_type, workflow_status, sync_status
+        ) VALUES ($1, $2, $3, $4, $5, $6, 'quote_system', $7, $8, $9, '待提交CAD', $10)`,
       [
         orderId, quote.id, locked.rows[0].version, session.userId, input.handlerId || null, payloadWithFiles,
-        session.unionId, textFields.sku || null, orderType,
+        session.unionId, textFields.sku || null, orderType, localFlow ? 'synced' : 'pending',
       ],
     )
     await client.query(
@@ -190,15 +195,15 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
        VALUES ($1, $2, $3, 'production_order.create', 'production_order', $4, '{}'::jsonb, $5, 'web')`,
       [crypto.randomUUID(), session.userId, session.actingAsRole ?? null, orderId, { quoteId: quote.id, quoteVersion: locked.rows[0].version, payload: payloadWithFiles }],
     )
-    const outbox = await client.query<{ id: string }>(
+    const outbox = localFlow ? null : await client.query<{ id: string }>(
       `INSERT INTO outbox_messages (topic, aggregate_type, aggregate_id, payload, idempotency_key)
        VALUES ('feishu.production_order.create', 'production_order', $1, $2, $3) RETURNING id`,
     [orderId, { orderId, quoteId: quote.id }, `feishu.production_order.create:${orderId}`],
     )
-    await enqueueJob(client, 'feishu.production_order.create', { orderId, outboxId: outbox.rows[0]?.id })
+    if (outbox) await enqueueJob(client, 'feishu.production_order.create', { orderId, outboxId: outbox.rows[0]?.id })
     if (idempotency) await client.query('UPDATE production_order_requests SET order_id = $2 WHERE idempotency_key = $1', [idempotency.key, orderId])
     await client.query('COMMIT')
-    createdResult = { orderId, quoteId: quote.id, status: 'created', syncStatus: 'pending' }
+    createdResult = { orderId, quoteId: quote.id, status: 'created', syncStatus: localFlow ? 'synced' : 'pending' }
   } catch (error) {
     await client.query('ROLLBACK')
     await Promise.all(writtenPaths.map(async (filePath) => fs.unlink(filePath).catch(() => undefined)))
