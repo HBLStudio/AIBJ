@@ -2,12 +2,13 @@ import type { Pool } from 'pg'
 import { REFERENCE_COMPONENTS, STONE_TABLE, referenceDisplayFieldsFor, type ReferenceComponentConfig, type ReferenceDisplayField } from '../../shared/reference-config.js'
 import { formatReferenceFieldValue } from '../../shared/reference-field-types.js'
 import { isDetailGroupAllowed } from '../../shared/detail-rules.js'
-import { calculateCastingWeight, type QuoteCalculationRow } from '../../shared/quote-calculation.js'
+import { calculateCastingWeight } from '../../shared/quote-calculation.js'
 import { hasCastingFee } from '../../shared/casting-rules.js'
 import { parseRecognitionResult } from '../../shared/recognition.js'
 import { MAX_REFERENCE_CHILDREN, MAX_REFERENCE_PAYLOAD_DEPTH } from './quote-reference-images.js'
 import { referenceMaterialFilter } from './quote-reference-filters.js'
 import { currentReferenceImageUrl, loadStoneShapeCatalogMap } from './stone-shape-catalog.js'
+import type { QuoteDetailRow } from './quote-detail-rows.js'
 
 export type ResolvedRecognitionDetail = {
   key: string
@@ -202,6 +203,22 @@ function recognizedUnit(extra: string, fallbackUnit = '') {
   return unit === 'inch' || unit === 'in' || unit === '英寸' ? 'inch' : unit === 'cm' || unit === '厘米' ? 'cm' : 'm'
 }
 
+function initialReferenceRow(key: string, item: RecognitionItem, index: number, fields?: Record<string, unknown>): QuoteDetailRow {
+  return {
+    id: `ai:${key}:${index}`,
+    groupKey: key,
+    sourceType: 'reference',
+    referenceBusinessId: item.id,
+    referenceCategory: REFERENCE_COMPONENTS[key]!.category,
+    ...(fields ? { referenceSnapshot: { sourceVersion: 1, fields } } : {}),
+    auxiliaryInfo: fields ? item.extra : `本地参考资料未同步${item.extra ? `；识别补充：${item.extra}` : ''}`,
+    unitPrice: fields ? initialPriceField(fields) : '',
+    quantity: initialWeightField(item.extra) || '1',
+    subtotal: '',
+    note: '',
+  }
+}
+
 /**
  * Before detail rows are saved, the client renders AI matches locally. Derive
  * their material weights here so pricing does not briefly treat that list as empty.
@@ -211,9 +228,9 @@ export async function resolveInitialWeightRows(
   raw: string | null | undefined,
   material?: string | null,
   style?: string | null,
-): Promise<QuoteCalculationRow[]> {
+): Promise<QuoteDetailRow[]> {
   const recognition = parseRecognition(raw)
-  const rows: QuoteCalculationRow[] = []
+  const rows: QuoteDetailRow[] = []
 
   for (const key of ['链条明细', '配件明细'] as const) {
     if (style && !isDetailGroupAllowed(style, material, key)) continue
@@ -231,32 +248,34 @@ export async function resolveInitialWeightRows(
     )
     const records = new Map(result.rows.map((row) => [row.business_id, referenceFields(row.payload)]))
 
-    for (const item of items) {
+    for (const [index, item] of items.entries()) {
       const fields = records.get(item.id)
-      if (!fields) continue
+      const base = initialReferenceRow(key, item, index, fields)
+      if (!fields) { rows.push(base); continue }
       const unitWeight = initialWeightField(fields.单位重量 ?? fields['单位重量(g)'] ?? fields.每米重量)
       if (key === '链条明细') {
         const unit = recognizedUnit(item.extra, text(fields.单位))
         const factor = unit === 'inch' ? 0.0254 : 1
         rows.push({
+          ...base,
           groupKey: key,
           unitPrice: initialPriceField(fields),
           fieldValues: {
+            unit: unit === 'cm' ? 'm' : unit,
             ...(unitWeight ? { unitWeight: String(Number(unitWeight) * factor) } : {}),
             length: recognizedMeasure(item.extra, text(fields.单位)),
             unitFee: initialPriceField(fields),
           },
-          referenceSnapshot: { fields },
         })
       } else {
         rows.push({
+          ...base,
           groupKey: key,
           unitPrice: initialPriceField(fields),
           fieldValues: {
             ...(unitWeight ? { unitWeight } : {}),
             quantity: initialWeightField(item.extra) || '1',
           },
-          referenceSnapshot: { fields },
         })
       }
     }
@@ -270,7 +289,7 @@ export async function resolveInitialPricingRows(
   raw: string | null | undefined,
   material?: string | null,
   style?: string | null,
-): Promise<QuoteCalculationRow[]> {
+): Promise<QuoteDetailRow[]> {
   const rows = await resolveInitialWeightRows(pool, raw, material, style)
   const recognition = parseRecognition(raw)
   for (const [key, value] of Object.entries(recognition)) {
@@ -290,23 +309,18 @@ export async function resolveInitialPricingRows(
       [config.category, items.map((item) => item.id), ...materialFilter.values],
     )
     const records = new Map(result.rows.map((row) => [row.business_id, referenceFields(row.payload)]))
-    for (const item of items) {
+    for (const [index, item] of items.entries()) {
       const fields = records.get(item.id)
-      if (!fields) continue
-      const unitPrice = initialPriceField(fields)
-      const quantity = initialWeightField(item.extra) || '1'
+      const base = initialReferenceRow(key, item, index, fields)
       rows.push({
-        groupKey: key,
-        unitPrice,
-        quantity,
-        auxiliaryInfo: item.extra,
-        referenceSnapshot: { fields },
+        ...base,
+        fieldValues: { unitPrice: base.unitPrice, quantity: base.quantity },
       })
     }
   }
   const castingWeight = calculateCastingWeight({ 识别结果: raw })
   if (hasCastingFee(material, style) && castingWeight > 0) {
-    rows.push({ groupKey: '倒模费', unitPrice: '0.4', quantity: String(castingWeight), subtotal: String(castingWeight * 0.4), auxiliaryInfo: `${castingWeight}g` })
+    rows.push({ id: 'ai:倒模费', groupKey: '倒模费', sourceType: 'custom', unitPrice: '0.4', quantity: String(castingWeight), subtotal: String(castingWeight * 0.4), auxiliaryInfo: `${castingWeight}g`, note: '' })
   }
   return rows
 }

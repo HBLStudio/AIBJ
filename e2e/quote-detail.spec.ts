@@ -938,6 +938,12 @@ test('shows the purchase-cost formula to the salesperson as view-only', async ({
 
 test('keeps server recognition fallback pricing for an uninitialized copper quote', async ({ page }) => {
   const recognitionResult = JSON.stringify({ 倒模重量: '2.8g', 报价数量: '60' })
+  const rows = [
+    ['倒模费', 1.12], ['石头明细', 1.4], ['执抛费', 2], ['镶工费', 0.2], ['其他费', 0.2], ['链条明细', 0.27],
+  ].map(([groupKey, subtotal], index) => ({
+    id: `recognition:${index}`, groupKey, sourceType: 'custom', quantity: '1', unitPrice: String(subtotal),
+    subtotal: String(subtotal), auxiliaryInfo: '', note: '',
+  }))
   const copperCalculation = {
     ...calculation,
     breakdown: {
@@ -952,7 +958,7 @@ test('keeps server recognition fallback pricing for an uninitialized copper quot
     subtotal: 5.19,
     multiplier: 1.04,
     result: 5.4,
-    inputs: { material: '铜', fields: { 材质: '铜', 款式: '套链（链条+吊坠）', 识别结果: recognitionResult }, rows: [] },
+    inputs: { material: '铜', fields: { 材质: '铜', 款式: '套链（链条+吊坠）', 识别结果: recognitionResult }, rows },
   }
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(quoterPayload) }))
   await page.route('**/api/quotes/events', async (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' }))
@@ -970,7 +976,7 @@ test('keeps server recognition fallback pricing for an uninitialized copper quot
   await page.route('**/api/quotes/e2e-quote-001/detail-rows', async (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    body: JSON.stringify({ initialized: false, rows: [], calculation: copperCalculation }),
+    body: JSON.stringify({ initialized: false, rows, calculation: copperCalculation }),
   }))
   await page.route('**/api/quotes/e2e-quote-001/pricing-inputs**', async (route) => route.fulfill({
     status: 200,

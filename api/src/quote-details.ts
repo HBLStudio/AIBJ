@@ -1,15 +1,14 @@
 import type { FastifyInstance } from "fastify";
 import { randomUUID } from "node:crypto";
-import type { Pool, PoolClient } from "pg";
+import type { Pool } from "pg";
 import type { AppConfig } from "../../shared/config.js";
 import { jsonbParam } from "../../shared/json.js";
-import { calculateCastingWeight, calculateSemiFinishedWeight, formatCalculationNumber, supportsSemiFinishedWeight, validateQuoteCalculationInputs, type QuoteCalculation } from "../../shared/quote-calculation.js";
+import { calculateCastingWeight, calculateSemiFinishedWeight, formatCalculationNumber, supportsSemiFinishedWeight, validateQuoteCalculationInputs } from "../../shared/quote-calculation.js";
 import { hasCastingFee } from "../../shared/casting-rules.js";
-import { REFERENCE_COMPONENTS, STONE_TABLE } from "../../shared/reference-config.js";
+import { REFERENCE_COMPONENTS } from "../../shared/reference-config.js";
 import { getSessionUser } from "./feishu-auth.js";
 import { getQuoteScope, quoteBelongsToScope, quoteCanWrite } from "./quote-access.js";
 import { enqueueQuoteApprovedUpdatedNotification } from './quote-approved-updated-notifications.js';
-import { applyReferenceImagesToDetailRows } from "./quote-detail-images.js";
 import { normalizeStoredDetailRows, parseRows } from './quote-detail-parsing.js';
 import { DETAIL_SAVE_VALIDATION_ERRORS, GROUP_ALIASES, SALES_SYNC_GROUPS, allowedRowsForQuote, ensureCastingFeeRow, type QuoteDetailRow } from "./quote-detail-rows.js";
 import { parseQuotePayload } from "./quote-payload.js";
@@ -17,12 +16,12 @@ import { resolveQuotePricing } from "./quote-pricing.js";
 import { insertQuoteSaveRecord } from './quote-save-records.js';
 import { getQuoteByIdOrFeishu } from "./quote-store.js";
 import { normalizeReferenceSnapshotFields, referenceFieldsFromPayload } from "./reference-snapshot.js";
-import { loadStoneShapeCatalogMap } from "./stone-shape-catalog.js";
+import { calculateLoadedDetail } from "./quote-detail-load.js";
+export { hydrateStoredRows } from "./quote-detail-load.js";
 export { normalizeStoredDetailRows, parseRows } from './quote-detail-parsing.js';
 
 export type { QuoteDetailRow } from "./quote-detail-rows.js";
 
-type Queryable = Pick<Pool, "query"> | Pick<PoolClient, "query">;
 type DetailLoadActor = { userId: string | null };
 type DetailLoadOptions = { autoRepairCastingFee?: boolean; actor?: DetailLoadActor };
 
@@ -80,75 +79,6 @@ export async function snapshotReferences(
       ? { ...row, referenceCategory: category, referenceSnapshot: snapshot }
       : { ...row, referenceCategory: category };
   });
-}
-
-export async function hydrateStoredRows(
-  pool: Queryable,
-  value: unknown,
-): Promise<QuoteDetailRow[]> {
-  const rows = normalizeStoredDetailRows(value);
-  const lookups = new Map<string, string[]>();
-  for (const row of rows) {
-    if (
-      row.sourceType !== "reference" ||
-      typeof row.referenceBusinessId !== "string"
-    )
-      continue;
-    const category =
-      typeof row.referenceCategory === "string"
-        ? row.referenceCategory
-        : REFERENCE_COMPONENTS[String(row.groupKey)]?.category;
-    if (!category) continue;
-    const ids = lookups.get(category) ?? [];
-    ids.push(row.referenceBusinessId);
-    lookups.set(category, ids);
-  }
-  const snapshots = new Map<
-    string,
-    { sourceVersion: number; fields: Record<string, unknown> }
-  >();
-  const imageRecords = new Map<string, { businessId: string; payload: unknown }>();
-  for (const [category, ids] of lookups) {
-    const result = await pool.query<{
-      feishu_record_id: string;
-      business_id: string;
-      source_version: number;
-      payload: unknown;
-    }>(
-      `SELECT feishu_record_id, business_id, source_version, payload
-       FROM reference_records
-       WHERE category = $1 AND (feishu_record_id = ANY($2::text[]) OR business_id = ANY($2::text[])) AND deleted_at IS NULL`,
-      [category, [...new Set(ids)]],
-    );
-    for (const record of result.rows) {
-      const imageRecord = { businessId: record.business_id, payload: record.payload };
-      imageRecords.set(`${category}:${record.feishu_record_id}`, imageRecord);
-      if (record.business_id) imageRecords.set(`${category}:${record.business_id}`, imageRecord);
-      const fields = normalizeReferenceSnapshotFields(referenceFieldsFromPayload(record.payload));
-      if (!fields) continue;
-      const snapshot = {
-        sourceVersion: Number(record.source_version) || 1,
-        fields,
-      };
-      snapshots.set(`${category}:${record.feishu_record_id}`, snapshot);
-      if (record.business_id)
-        snapshots.set(`${category}:${record.business_id}`, snapshot);
-    }
-  }
-  const catalogs = lookups.has(STONE_TABLE) ? await loadStoneShapeCatalogMap(pool) : new Map();
-  return applyReferenceImagesToDetailRows(rows.map((row) => {
-    if (row.sourceType !== "reference") return row;
-    const category =
-      typeof row.referenceCategory === "string"
-        ? row.referenceCategory
-        : REFERENCE_COMPONENTS[String(row.groupKey)]?.category;
-    const snapshot = category
-      ? snapshots.get(`${category}:${String(row.referenceBusinessId)}`)
-      : undefined;
-    return snapshot
-      ? { ...row, referenceCategory: category, referenceSnapshot: snapshot }
-      : row;
-  }), imageRecords, catalogs);
 }
 
 export async function loadQuoteDetailRows(
@@ -240,33 +170,6 @@ export async function loadQuoteDetailRows(
   } finally {
     client.release();
   }
-}
-
-async function calculateLoadedDetail(
-  pool: Queryable,
-  quote: { id: string; version: number | string; payload?: unknown; description?: string; status?: string; owner_id?: string | null },
-  storedRows: unknown,
-  initialized: boolean,
-  suppressed: boolean,
-) {
-  const hydratedRows = await hydrateStoredRows(pool, storedRows);
-  const payload = parseQuotePayload(quote.payload);
-  const fields = payload.fields;
-  const material = String(fields.材质 ?? "");
-  const style = String(fields.款式 ?? "");
-  const repairedRows = ensureCastingFeeRow(hydratedRows, fields, material, style, suppressed);
-  const storedCastingFee = hydratedRows.find((row) => row.groupKey === "倒模费");
-  const repairedCastingFee = repairedRows.find((row) => row.groupKey === "倒模费");
-  const castingFeeRepaired = Boolean(initialized && !suppressed && hasCastingFee(material, style) && calculateCastingWeight(fields) > 0 && (
-    !storedCastingFee
-    || storedCastingFee.unitPrice !== repairedCastingFee?.unitPrice
-    || storedCastingFee.quantity !== repairedCastingFee?.quantity
-    || storedCastingFee.subtotal !== repairedCastingFee?.subtotal
-    || storedCastingFee.auxiliaryInfo !== repairedCastingFee?.auxiliaryInfo
-  ));
-  const calculationRows = allowedRowsForQuote(repairedRows, quote);
-  const calculation: QuoteCalculation = (await resolveQuotePricing(pool, quote, calculationRows, !initialized)).calculation;
-  return { initialized, rows: repairedRows, castingFeeSuppressed: suppressed, castingFeeRepaired, calculation };
 }
 
 export async function registerQuoteDetailRoutes(

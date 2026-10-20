@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { calculateQuoteCost } from '../../shared/quote-calculation.js'
+import { loadQuoteDetailRows } from './quote-details.js'
+import { normalizeLoadedRow } from '../../web/src/quote-detail-reference.js'
+
+const references = [
+  ['ZPF-1', { '工费(CNY)': '3.5' }],
+  ['XGF-1', { '工费(CNY)': '0.2' }],
+  ['ST-1', { 石头材质: '锆石', '单价(CNY)': '2.06' }],
+  ['HJF-1', { '工费(CNY)': '0.2' }],
+  ['BF-1', { '版费(CNY)': '250' }],
+] as const
+const recognition = JSON.stringify({ 倒模重量: '3.5', 执抛费: ['ZPF-1'], 镶工费: ['XGF-1,4'], 石头明细: ['ST-1,4'], 焊接费: ['HJF-1'], 版费: ['BF-1'] })
+
+function fakePool(storedRows?: unknown[]) {
+  return {
+    query: async (sql: string, params: unknown[] = []) => {
+      if (sql.includes('quote_detail_sets')) return { rows: storedRows ? [{ rows: storedRows }] : [], rowCount: storedRows ? 1 : 0 }
+      if (sql.includes('reference_records') && Array.isArray(params[1])) return { rows: references.filter(([id]) => (params[1] as string[]).includes(id)).map(([id, fields]) => ({ business_id: id, feishu_record_id: id, source_version: 1, payload: { fields } })), rowCount: 1 }
+      return { rows: [], rowCount: 0 }
+    },
+    connect: async () => { throw new Error('reading recognition rows must not write') },
+  } as never
+}
+
+test('uninitialized detail response contains every priced recognition row before editing', async () => {
+  const loaded = await loadQuoteDetailRows(fakePool(), { id: 'test', version: 1, payload: { fields: { 材质: '铜', 款式: '耳钉', 识别结果: recognition } } }, { autoRepairCastingFee: true })
+  assert.equal(loaded.initialized, false)
+  assert.equal(loaded.calculation.breakdown.石头成本, 8.24)
+  assert.equal(loaded.rows.filter(row => row.groupKey === '石头明细').length, 1)
+  assert.equal(loaded.rows.find(row => row.groupKey === '石头明细')?.referenceBusinessId, 'ST-1')
+  const editable = loaded.rows.map(row => normalizeLoadedRow(row, '铜'))
+  const before = calculateQuoteCost('铜', loaded.calculation.inputs.fields, editable)
+  assert.deepEqual(before.breakdown, loaded.calculation.breakdown)
+  for (const groupKey of ['倒模电镀费', '链条电镀费', '执抛费', '镶工费', '焊接费', '其他费', '利润', '石头明细', '版费']) {
+    const edited = editable.filter(row => row.groupKey !== groupKey)
+    edited.push({ id: 'edit', groupKey, sourceType: 'custom', auxiliaryInfo: '', unitPrice: '15', quantity: '1', subtotal: '', note: '' })
+    const after = calculateQuoteCost('铜', loaded.calculation.inputs.fields, edited)
+    const changedKey = groupKey === '石头明细' ? '石头成本' : groupKey
+    for (const [key, amount] of Object.entries(before.breakdown)) {
+      if (key !== changedKey) assert.equal(after.breakdown[key as keyof typeof after.breakdown], amount, `${groupKey} must retain ${key}`)
+    }
+  }
+})
+
+test('an explicitly saved empty detail set must never repopulate recognition fees', async () => {
+  const loaded = await loadQuoteDetailRows(fakePool([]), { id: 'test', version: 1, payload: { fields: { 材质: '铜', 款式: '耳钉', 识别结果: recognition } } })
+  assert.equal(loaded.initialized, true)
+  assert.equal(loaded.rows.some(row => row.groupKey === '石头明细'), false)
+  assert.equal(loaded.calculation.breakdown.石头成本, 0)
+})
