@@ -240,6 +240,18 @@ test('purchase export uses production-order follower fields and gold calculation
   assert.deepEqual(record.cadImages.map((item) => item.fileToken), ['cad-1'])
 })
 
+test('approved contract and purchase exports use frozen requirements, including empty values', () => {
+  for (const value of ['报价员已编辑要求', '']) {
+    const row = {
+      id: 'approved', production_quote_id: 'approved-pq', labor_status: '审核通过',
+      fields: { 生产要求: value, 数量: '1' }, production_order_payload: { followerRequirements: '跟单后来修改' },
+    } as unknown as LaborQueryRow
+    const related = { payload: { fields: { 生产要求: '关联报价后来修改' } } }
+    assert.equal(toContractExportRecord(row, related).productionRequirements, value)
+    assert.equal(toPurchaseExportRecord(row, related).followerRequirements, value)
+  }
+})
+
 test('export 图片 uses 产品图 and 包装图 only for 设计开发不锈钢', () => {
   assert.equal(contractExportUsesProductPackagingImages('不锈钢', true), true)
   assert.equal(contractExportUsesProductPackagingImages(' 不锈钢 ', true), true)

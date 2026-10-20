@@ -7,6 +7,8 @@ import {
   payloadFields,
 } from './new-quote-fields.js'
 import { LABOR_EDITABLE_FIELDS } from './labor-fields.js'
+import { laborProductionRequirements } from './labor-requirements.js'
+export { laborProductionRequirements } from './labor-requirements.js'
 import { laborWorkingMaterialStyle } from './labor-material.js'
 import { moneyText } from './labor-money.js'
 import { parseRecognitionResult } from '../../shared/recognition.js'
@@ -70,16 +72,6 @@ export function laborImageRecordId(row: { feishu_record_id: string | null; id: s
   return row.feishu_record_id || row.id
 }
 
-export function laborProductionRequirements(
-  fields: Record<string, unknown>,
-  relatedFields: Record<string, unknown> = {},
-) {
-  return payloadFieldText(fields.生产要求)
-    ?? payloadFieldText(relatedFields.生产要求)
-    ?? payloadFieldText(relatedFields.产品描述)
-    ?? payloadFieldText(fields.产品描述)
-}
-
 export function numericOrNull(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null
   const parsed = Number(value)
@@ -135,7 +127,7 @@ export function mapLaborList(row: LaborQueryRow, imageBase = '/api/labor-fee-con
     quantity: laborOrderQuantity(fields),
     productionRequirements: laborProductionRequirements(fields, {
       生产要求: row.list_production_requirements,
-    }),
+    }, row.labor_status),
     image: productImages[0]?.url ?? packagingImages[0]?.url ?? null,
     material: listMaterialStyle.material || payloadFieldText(fields.材质),
     style: listMaterialStyle.style || payloadFieldText(fields.款式),
@@ -191,7 +183,7 @@ export function mapLaborDetail(row: LaborQueryRow, related?: RelatedQuoteSnapsho
     salesperson: firstAssignedPerson(relatedFields.业务员, fields.业务员),
     follower: firstAssignedPerson(fields.跟单员, relatedFields.跟单员),
     purchaser: personDto(row.purchaser_union_id, row.purchaser_name) ?? firstAssignedPerson(fields.采购员, relatedFields.采购员),
-    productionRequirements: laborProductionRequirements(fields, relatedFields),
+    productionRequirements: laborProductionRequirements(fields, relatedFields, row.labor_status),
     specification: quoteValue('规格') ?? recognitionValue('规格'),
     qualityRequirement: quoteValue('品质要求') ?? recognitionValue('品质要求'),
     customerName: quoteValue('客户名称'),

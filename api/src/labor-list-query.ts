@@ -53,13 +53,15 @@ export function payloadTimestampSql(payloadExpr: string, fieldName: string) {
 
 const skuText = `COALESCE(${payloadFieldTextSql('pq.payload', 'SKU')}, '')`
 const supplierText = `COALESCE(${payloadFieldTextSql('pq.payload', '修改供应商')}, NULLIF(pq.supplier_name, ''), '')`
-export const laborListRequirementsSql = `COALESCE(
+export const laborListRequirementsSql = `CASE WHEN pq.labor_status = '审核通过'
+  THEN COALESCE(NULLIF(BTRIM(${payloadFieldTextSql('pq.payload', '生产要求')}), ''), '')
+  ELSE COALESCE(
     NULLIF(BTRIM(${payloadFieldTextSql('pq.payload', '生产要求')}), ''),
     NULLIF(BTRIM(${payloadFieldTextSql('related_quote.payload', '生产要求')}), ''),
     NULLIF(BTRIM(${payloadFieldTextSql('related_quote.payload', '产品描述')}), ''),
     NULLIF(BTRIM(${payloadFieldTextSql('pq.payload', '产品描述')}), ''),
     ''
-  )`
+  ) END`
 const requirementsText = laborListRequirementsSql
 const relatedQuoteText = `COALESCE(${payloadFieldTextSql('pq.payload', '关联报价ID')}, '')`
 const relatedQuoteIdSql = `NULLIF(BTRIM(${payloadFieldTextSql('pq.payload', '关联报价ID')}), '')`

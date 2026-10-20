@@ -99,6 +99,27 @@ export function laborReasonRequired(action: string) {
   return action === 'return' || action === 'return_to_follower'
 }
 
+export function laborRequirementsEditAllowed(
+  roles: Iterable<string>,
+  status: string | null | undefined,
+  options?: Parameters<typeof laborEditAllowed>[2],
+) {
+  return hasLaborQuoterPowers(roles) && (status === '审核通过' || laborEditAllowed(roles, status, options))
+}
+
+export function laborFieldsSaveAllowed(
+  roles: Iterable<string>,
+  status: string | null | undefined,
+  fields: readonly string[],
+  options?: Parameters<typeof laborEditAllowed>[2],
+) {
+  const assigned = roleSet(roles)
+  const normalAllowed = laborEditAllowed(assigned, status, options)
+  return fields.every((key) => key === '生产要求'
+    ? laborRequirementsEditAllowed(assigned, status, options)
+    : normalAllowed)
+}
+
 export function laborActionExpectedStatuses(action: string) {
   if (action === 'submit_review' || action === 'return_to_follower') return ['报价处理', '退回报价']
   if (action === 'withdraw_review' || action === 'approve' || action === 'return' || action === 'urgent') return ['老板审核']

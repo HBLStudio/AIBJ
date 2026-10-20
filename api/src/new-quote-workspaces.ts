@@ -4,7 +4,7 @@ import type { Pool } from 'pg'
 import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
 import { jsonbParam } from '../../shared/json.js'
-import { contractStatusAfterFinalAmountChange, laborEditAllowed } from '../../shared/labor-actions.js'
+import { contractStatusAfterFinalAmountChange, laborEditAllowed, laborFieldsSaveAllowed } from '../../shared/labor-actions.js'
 import { calculateQuoteCost, normalizeQuoteCalculationRows, quoteCostFieldsWithDerivedWeight, validateQuoteCalculationInputs } from '../../shared/quote-calculation.js'
 import { getSessionUser } from './feishu-auth.js'
 import { LABOR_EDITABLE_FIELDS } from './labor-fields.js'
@@ -116,7 +116,8 @@ export async function registerNewQuoteWorkspaceRoutes(app: FastifyInstance, conf
     if (Object.keys(parsed.data.fields).some((key) => !(LABOR_EDITABLE_FIELDS as readonly string[]).includes(key))) return reply.code(400).send({ error: 'labor_field_not_editable' })
     const row = await loadVisibleLaborRow(pool, request.params.recordId, roles, session.unionId)
     if (!row) return reply.code(404).send({ error: 'labor_not_found' })
-    if (!laborEditAllowed(roles, row.labor_status, { actorUnionId: session.unionId, assignedQuoterUnionId: row.quoter_union_id, legacyLaborId: row.legacy_labor_id })) {
+    const saveFieldNames = Object.keys(parsed.data.fields)
+    if (!laborFieldsSaveAllowed(roles, row.labor_status, saveFieldNames, { actorUnionId: session.unionId, assignedQuoterUnionId: row.quoter_union_id, legacyLaborId: row.legacy_labor_id })) {
       return reply.code(403).send({ error: 'labor_edit_forbidden' })
     }
     const { feishuFields, localPayloadFields, localConfirmationFields } = splitLaborSaveFields(parsed.data.fields)
@@ -138,7 +139,7 @@ export async function registerNewQuoteWorkspaceRoutes(app: FastifyInstance, conf
         [row.production_quote_id, row.id],
       )
       const lockedRow = current.rows[0]
-      if (!lockedRow || !laborEditAllowed(roles, lockedRow.labor_status, { actorUnionId: session.unionId, assignedQuoterUnionId: lockedRow.quoter_union_id, legacyLaborId: lockedRow.legacy_labor_id })) {
+      if (!lockedRow || !laborFieldsSaveAllowed(roles, lockedRow.labor_status, saveFieldNames, { actorUnionId: session.unionId, assignedQuoterUnionId: lockedRow.quoter_union_id, legacyLaborId: lockedRow.legacy_labor_id })) {
         await client.query('ROLLBACK')
         return reply.code(409).send({ error: 'labor_status_changed' })
       }

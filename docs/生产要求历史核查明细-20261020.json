@@ -1,0 +1,1684 @@
+{
+  "summary": {
+    "checkedAt": "2026-10-20T08:21:13.330Z",
+    "historyCheckedAt": "2026-10-20T08:31:08.345Z",
+    "timezone": "Asia/Shanghai",
+    "approved": 1588,
+    "withLocalApproval": 1078,
+    "comparable": 937,
+    "notComparable": 651,
+    "differences": 51,
+    "approvedSourceChange": 37,
+    "approvedLinkCleared": 2,
+    "sourceChangedBeforeApproval": 12,
+    "sourceChangesFromOct15Afternoon": 26,
+    "postApprovalManualRequirementAudits": 0
+  },
+  "tables": {
+    "newQuote": "tblhRLjazkOvhKpW",
+    "production": "tblu7PmuNezJPl3W"
+  },
+  "comparison": "payloadFieldText（文本首尾空白归一化）；空字符串和 null 视为无文本。基线为最后一次审批前保存，不等同审批时快照。",
+  "rows": [
+    {
+      "labor_id": "e4798fe5-2fde-45d0-9c7c-913b2c99129f",
+      "record_id": "recvvPZ1FpkXcD",
+      "production_record_id": "recvvIYjKBPkxB",
+      "sku": "GHB305-24K-VA-0.5U",
+      "current_value": "已做样品\n材质：铜，光面多，抛光要好。高品质要求\n电镀：0.5微米24K金电镀（18K金打底）+真空镀膜\n外径： 83mm，管厚度5mm\n圆珠：9mm\n产品规格不变， 务必按样品去生产大货\n10月17号先按排出货20件\n10月31号按排出货80件\n我们提供CAD文件，供应商改缩水和做版，高品质要求",
+      "approved_at": "2026-09-21T09:26:23.028Z",
+      "baseline_at": "2026-09-21T08:00:25.353Z",
+      "baseline_value": "已做样品\n材质：铜，光面多，抛光要好。高品质要求\n电镀：0.03微米24K金电镀（18K金打底）+真空镀膜\n外径： 83mm，管厚度5mm\n圆珠：9mm\n产品规格不变， 务必按样品去生产大货\n10月17号先按排出货20件\n10月31号按排出货80件\n我们提供CAD文件，供应商改缩水和做版，高品质要求",
+      "baseline_save_id": "4015fa7e-8d7b-4b79-b5f9-37ff5c307cf2",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792467887,
+          "time": "2026-10-20 11:44:47",
+          "revision": 93732,
+          "operator": "苏高品",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "已做样品\n材质：铜，光面多，抛光要好。高品质要求\n电镀：0.5微米24K金电镀（18K金打底）+真空镀膜\n外径： 83mm，管厚度5mm\n圆珠：9mm\n产品规格不变， 务必按样品去生产大货\n10月17号先按排出货20件\n10月31号按排出货80件\n我们提供CAD文件，供应商改缩水和做版，高品质要求"
+        },
+        {
+          "timestamp": 1792467876,
+          "time": "2026-10-20 11:44:36",
+          "revision": 93731,
+          "operator": "苏高品",
+          "field": "生产要求（跟单填写）",
+          "before": "已做样品\n材质：铜，光面多，抛光要好。高品质要求\n电镀：0.03微米24K金电镀（18K金打底）+真空镀膜\n外径： 83mm，管厚度5mm\n圆珠：9mm\n产品规格不变， 务必按样品去生产大货\n10月17号先按排出货20件\n10月31号按排出货80件\n我们提供CAD文件，供应商改缩水和做版，高品质要求",
+          "after": ""
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1789954095,
+        "time": "2026-09-21 09:28:15",
+        "revision": 72137,
+        "operator": "苏高品",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "已做样品\n材质：铜，光面多，抛光要好。高品质要求\n电镀：0.03微米24K金电镀（18K金打底）+真空镀膜\n外径： 83mm，管厚度5mm\n圆珠：9mm\n产品规格不变， 务必按样品去生产大货\n10月17号先按排出货20件\n10月31号按排出货80件\n我们提供CAD文件，供应商改缩水和做版，高品质要求"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "b94c4eb4-147f-4ea5-a3d2-12b837b4bd20",
+      "record_id": "recvvVQzTU8f1N",
+      "production_record_id": "recvvVEwhhJD36",
+      "sku": "GSE2462-P-5-5A",
+      "current_value": "GSE2462-P-5换5A锆石\n材质：S925银,\n电镀：厚银+白金；\n主石：圆形白锆 5mm 2粒（5A），\n尺寸：如CAD图，\n耳堵：配5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有S925字印，耳针焊接牢固一点并且抛光圆滑，高品质要求，确保石位要把石头能卡稳，不能掉石头。\n备注：入库前用GBS936 自封袋 包装好再入库",
+      "approved_at": "2026-09-22T12:06:59.901Z",
+      "baseline_at": "2026-09-22T10:12:47.794Z",
+      "baseline_value": "GSE2462-P-5换5A锆石\n材质：S925银,\n电镀：厚银+白金；\n主石：圆形白锆 6.5mm 2粒（5A），\n尺寸：如CAD图，\n耳堵：配5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有S925字印，耳针焊接牢固一点并且抛光圆滑，高品质要求，确保石位要把石头能卡稳，不能掉石头。\n备注：入库前用GBS936 自封袋 包装好再入库",
+      "baseline_save_id": "56fcedd9-e3ec-44ea-b20c-fa730caae461",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792378071,
+          "time": "2026-10-19 10:47:51",
+          "revision": 92704,
+          "operator": "莫熳静",
+          "field": "生产要求（跟单填写）",
+          "before": "GSE2462-P-5换5A锆石\n材质：S925银,\n电镀：厚银+白金；\n主石：圆形白锆 6.5mm 2粒（5A），\n尺寸：如CAD图，\n耳堵：配5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有S925字印，耳针焊接牢固一点并且抛光圆滑，高品质要求，确保石位要把石头能卡稳，不能掉石头。\n备注：入库前用GBS936 自封袋 包装好再入库",
+          "after": "GSE2462-P-5换5A锆石\n材质：S925银,\n电镀：厚银+白金；\n主石：圆形白锆 5mm 2粒（5A），\n尺寸：如CAD图，\n耳堵：配5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有S925字印，耳针焊接牢固一点并且抛光圆滑，高品质要求，确保石位要把石头能卡稳，不能掉石头。\n备注：入库前用GBS936 自封袋 包装好再入库"
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1790062124,
+        "time": "2026-09-22 15:28:44",
+        "revision": 73349,
+        "operator": "莫熳静",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "GSE2462-P-5换5A锆石\n材质：S925银,\n电镀：厚银+白金；\n主石：圆形白锆 6.5mm 2粒（5A），\n尺寸：如CAD图，\n耳堵：配5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有S925字印，耳针焊接牢固一点并且抛光圆滑，高品质要求，确保石位要把石头能卡稳，不能掉石头。\n备注：入库前用GBS936 自封袋 包装好再入库"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "764aa6fc-eeae-4349-8026-16c14b5fe478",
+      "record_id": "recvvVQzTWEBNG",
+      "production_record_id": "recvvVEwhhIt9p",
+      "sku": "GSE2462-14K-5-5A",
+      "current_value": "GSE2462-14K-5换5A锆石\n材质：S925银,\n电镀：厚银+14K+永漆 ，\n主石：圆形白锆 5mm 2粒（5A），\n尺寸：如CAD图，\n耳堵：配5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有S925字印，耳针焊接牢固一点并且抛光圆滑，高品质要求，确保石位要把石头能卡稳，不能掉石头。\n备注：入库前用GBS936 自封袋 包装好再入库",
+      "approved_at": "2026-09-22T12:06:59.906Z",
+      "baseline_at": "2026-09-22T10:11:34.465Z",
+      "baseline_value": "GSE2462-14K-5换5A锆石\n材质：S925银,\n电镀：厚银+14K+永漆 ，\n主石：圆形白锆 6.5mm 2粒（5A），\n尺寸：如CAD图，\n耳堵：配5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有S925字印，耳针焊接牢固一点并且抛光圆滑，高品质要求，确保石位要把石头能卡稳，不能掉石头。\n备注：入库前用GBS936 自封袋 包装好再入库",
+      "baseline_save_id": "106f5eb0-2e8d-4447-a06a-847611d675dd",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792378077,
+          "time": "2026-10-19 10:47:57",
+          "revision": 92705,
+          "operator": "莫熳静",
+          "field": "生产要求（跟单填写）",
+          "before": "GSE2462-14K-5换5A锆石\n材质：S925银,\n电镀：厚银+14K+永漆 ，\n主石：圆形白锆 6.5mm 2粒（5A），\n尺寸：如CAD图，\n耳堵：配5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有S925字印，耳针焊接牢固一点并且抛光圆滑，高品质要求，确保石位要把石头能卡稳，不能掉石头。\n备注：入库前用GBS936 自封袋 包装好再入库",
+          "after": "GSE2462-14K-5换5A锆石\n材质：S925银,\n电镀：厚银+14K+永漆 ，\n主石：圆形白锆 5mm 2粒（5A），\n尺寸：如CAD图，\n耳堵：配5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有S925字印，耳针焊接牢固一点并且抛光圆滑，高品质要求，确保石位要把石头能卡稳，不能掉石头。\n备注：入库前用GBS936 自封袋 包装好再入库"
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1790062124,
+        "time": "2026-09-22 15:28:44",
+        "revision": 73349,
+        "operator": "莫熳静",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "GSE2462-14K-5换5A锆石\n材质：S925银,\n电镀：厚银+14K+永漆 ，\n主石：圆形白锆 6.5mm 2粒（5A），\n尺寸：如CAD图，\n耳堵：配5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有S925字印，耳针焊接牢固一点并且抛光圆滑，高品质要求，确保石位要把石头能卡稳，不能掉石头。\n备注：入库前用GBS936 自封袋 包装好再入库"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "f7e77cb8-d61c-40f1-ba90-4c2001f7f612",
+      "record_id": "recvvgvCg6syPj",
+      "production_record_id": "recvuNxnWsQtiM",
+      "sku": "GSE2676-14K",
+      "current_value": "材质：925银\n石头：约7mm天然淡水珍珠（单独采购）（我们提供），珍珠质量要好，\n5A白锆：圆形3mm，\n电镀：14K黄金+泳\n尺寸：如CAD图，\n成品重约2克一对\n耳针：8x11mm银耳针，\n耳堵：配5mm花束耳堵，耳堵需有S925字印 \n耳环背面刻有客人LOGO:NP(有文件），\n我们提供版种",
+      "approved_at": "2026-09-16T10:30:16.193Z",
+      "baseline_at": "2026-09-15T12:31:00.300Z",
+      "baseline_value": "材质：925银\n石头：约7mm天然淡水珍珠PP13-4A-7-7.5（我们提供），珍珠质量要好，\n5A白锆：圆形3mm，\n电镀：14K黄金+泳\n尺寸：如CAD图，\n成品重约2克一对\n耳针：8x11mm银耳针，\n耳堵：配5mm花束耳堵，耳堵需有S925字印 \n耳环背面刻有客人LOGO:NP(有文件），\n我们提供版种",
+      "baseline_save_id": "2c5c05d2-fbfd-4ad8-974a-81598c4da3dc",
+      "category": "source_change_before_approval",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [],
+      "latest_source_change_before_approval": {
+        "timestamp": 1789553865,
+        "time": "2026-09-16 18:17:45",
+        "revision": 67942,
+        "operator": "莫熳静",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "材质：925银\n石头：约7mm天然淡水珍珠（单独采购）（我们提供），珍珠质量要好，\n5A白锆：圆形3mm，\n电镀：14K黄金+泳\n尺寸：如CAD图，\n成品重约2克一对\n耳针：8x11mm银耳针，\n耳堵：配5mm花束耳堵，耳堵需有S925字印 \n耳环背面刻有客人LOGO:NP(有文件），\n我们提供版种"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "bf13f0b6-c0d2-481a-913c-c41f4af50b4f",
+      "record_id": "recvvgvDuxfwHK",
+      "production_record_id": "recvuNxooft7MW",
+      "sku": "GSE2676-P",
+      "current_value": "材质：925银\n石头：约7mm天然淡水珍珠（单独采购）（我们提供），珍珠质量要好，\n5A白锆：圆形3mm，\n电镀：厚银+白金，\n尺寸：如CAD图，\n成品重约2克一对\n耳针：8x11mm银耳针，\n耳堵：配5mm花束耳堵，耳堵需有S925字印 \n耳环背面刻有客人LOGO:NP(有文件）\n与GSE2676-14K共用版种",
+      "approved_at": "2026-09-16T10:30:16.204Z",
+      "baseline_at": "2026-09-15T12:28:17.211Z",
+      "baseline_value": "材质：925银\n石头：约7mm天然淡水珍珠PP13-4A-7-7.5（我们提供），珍珠质量要好，\n5A白锆：圆形3mm，\n电镀：厚银+白金，\n尺寸：如CAD图，\n成品重约2克一对\n耳针：8x11mm银耳针，\n耳堵：配5mm花束耳堵，耳堵需有S925字印 \n耳环背面刻有客人LOGO:NP(有文件）\n与GSE2676-14K共用版种",
+      "baseline_save_id": "699ddf63-1c15-4400-94ef-249902fef9d5",
+      "category": "source_change_before_approval",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [],
+      "latest_source_change_before_approval": {
+        "timestamp": 1789553877,
+        "time": "2026-09-16 18:17:57",
+        "revision": 67945,
+        "operator": "莫熳静",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "材质：925银\n石头：约7mm天然淡水珍珠（单独采购）（我们提供），珍珠质量要好，\n5A白锆：圆形3mm，\n电镀：厚银+白金，\n尺寸：如CAD图，\n成品重约2克一对\n耳针：8x11mm银耳针，\n耳堵：配5mm花束耳堵，耳堵需有S925字印 \n耳环背面刻有客人LOGO:NP(有文件）\n与GSE2676-14K共用版种"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "14a2b6e6-7d22-482c-871c-57c51bc384e2",
+      "record_id": "recvvsAkS25Qly",
+      "production_record_id": "recvvhsIVQGSvo",
+      "sku": "GZE103-P-11MM",
+      "current_value": "【参考APE35结构】\n材质：925纯银+11mm锆石\n电镀颜色：厚银+白金+纳米保护\n锆石：特级石，圆形11mm白锆(我们提供石头）\n字印：耳针有“925”字印\n耳堵：配8mm花束耳堵，耳堵需有S925字印 \n【高品质要求】\n我们提供版种，先出一件产前样，确认后再做大货，已下单50件",
+      "approved_at": "2026-09-18T01:35:16.055Z",
+      "baseline_at": "2026-09-18T01:27:30.841Z",
+      "baseline_value": "【参考APE35结构】\n材质：925纯银+11mm锆石\n电镀颜色：厚银+白金+纳米保护\n锆石：特级石，圆形11mm白锆(我们提供石头）\n字印：耳针有“925”字印\n耳堵：配8mm花束耳堵，耳堵需有S925字印 \n【高品质要求】\n我们提供版种，先出一件产前样（先镶好石给我们试戴，先不要电镀），确认后再做大货，已下单50件",
+      "baseline_save_id": "206643ed-9888-49e7-a8b4-f3e8c82e3ca9",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1790660616,
+          "time": "2026-09-29 13:43:36",
+          "revision": 78436,
+          "operator": "苏高品",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "【参考APE35结构】\n材质：925纯银+11mm锆石\n电镀颜色：厚银+白金+纳米保护\n锆石：特级石，圆形11mm白锆(我们提供石头）\n字印：耳针有“925”字印\n耳堵：配8mm花束耳堵，耳堵需有S925字印 \n【高品质要求】\n我们提供版种，先出一件产前样，确认后再做大货，已下单50件"
+        },
+        {
+          "timestamp": 1790660597,
+          "time": "2026-09-29 13:43:17",
+          "revision": 78435,
+          "operator": "苏高品",
+          "field": "生产要求（跟单填写）",
+          "before": "【参考APE35结构】\n材质：925纯银+11mm锆石\n电镀颜色：厚银+白金+纳米保护\n锆石：特级石，圆形11mm白锆(我们提供石头）\n字印：耳针有“925”字印\n耳堵：配8mm花束耳堵，耳堵需有S925字印 \n【高品质要求】\n我们提供版种，先出一件产前样（先镶好石给我们试戴，先不要电镀），确认后再做大货，已下单50件",
+          "after": ""
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1789629658,
+        "time": "2026-09-17 15:20:58",
+        "revision": 68865,
+        "operator": "苏高品",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "【参考APE35结构】\n材质：925纯银+11mm锆石\n电镀颜色：厚银+白金+纳米保护\n锆石：特级石，圆形11mm白锆(我们提供石头）\n字印：耳针有“925”字印\n耳堵：配8mm花束耳堵，耳堵需有S925字印 \n【高品质要求】\n我们提供版种，先出一件产前样（先镶好石给我们试戴，先不要电镀），确认后再做大货，已下单50件"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "1bff9af3-4a9a-4989-8705-95b8af423f45",
+      "record_id": "recvvsPksdq29Q",
+      "production_record_id": "recvvsAF0fRul4",
+      "sku": "APE157-P-15MM",
+      "current_value": "耳饰\n材质：925纯银\n电镀：厚银+白金\n倒模件尺寸外径15*15\n内壁激光S925字印\n配件：5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有925字印",
+      "approved_at": "2026-09-24T07:33:33.080Z",
+      "baseline_at": "2026-09-18T03:22:41.790Z",
+      "baseline_value": "耳饰\n材质：925纯银\n电镀：厚银+14k金+永漆\n倒模件尺寸外径15*15\n内壁激光S925字印\n配件：5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有925字印",
+      "baseline_save_id": "745d1655-04b5-470d-801a-4323183286f4",
+      "category": "source_change_before_approval",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [],
+      "latest_source_change_before_approval": {
+        "timestamp": 1789975747,
+        "time": "2026-09-21 15:29:07",
+        "revision": 72547,
+        "operator": "杨智凯",
+        "field": "生产要求（跟单填写）",
+        "before": "耳饰\n材质：925纯银\n电镀：厚银+14k金+永漆\n倒模件尺寸外径15*15\n内壁激光S925字印\n配件：5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有925字印",
+        "after": "耳饰\n材质：925纯银\n电镀：厚银+白金\n倒模件尺寸外径15*15\n内壁激光S925字印\n配件：5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有925字印"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "198b8aab-dfc2-4910-8fdc-5adffa4528d0",
+      "record_id": "recvvsPkshfEe8",
+      "production_record_id": "recvvsAtmSmkkl",
+      "sku": "APE157-14K-15MM",
+      "current_value": "耳饰\n材质：925纯银\n电镀：厚银+14k金+永漆\n倒模件尺寸外径15*15\n内壁激光S925字印\n配件：5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有925字印",
+      "approved_at": "2026-09-24T07:33:33.067Z",
+      "baseline_at": "2026-09-18T03:21:20.817Z",
+      "baseline_value": "耳饰\n材质：925纯银\n电镀：厚银+白金\n倒模件尺寸外径10*10\n内壁激光S925字印\n配件：5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有925字印",
+      "baseline_save_id": "fdf6494c-10cc-4af5-848d-01a2e54a2da9",
+      "category": "source_change_before_approval",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [],
+      "latest_source_change_before_approval": {
+        "timestamp": 1789975738,
+        "time": "2026-09-21 15:28:58",
+        "revision": 72546,
+        "operator": "杨智凯",
+        "field": "生产要求（跟单填写）",
+        "before": "耳饰\n材质：925纯银\n电镀：厚银+白金\n倒模件尺寸外径15*15\n内壁激光S925字印\n配件：5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有925字印",
+        "after": "耳饰\n材质：925纯银\n电镀：厚银+14k金+永漆\n倒模件尺寸外径15*15\n内壁激光S925字印\n配件：5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有925字印"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "0a88b7d1-ddb7-488a-8882-d271bec1bb3a",
+      "record_id": "recvvsPqS2pdA1",
+      "production_record_id": "recvvsClWGM2iV",
+      "sku": "APE165-P",
+      "current_value": "耳饰\n材质：925纯银\n电镀：厚银+白金\n倒模件：分左右两个版\n内壁激光S925字印",
+      "approved_at": "2026-09-24T07:33:33.147Z",
+      "baseline_at": "2026-09-20T12:38:37.296Z",
+      "baseline_value": "耳饰\n材质：925纯银\n电镀：厚银+白金\n倒模件：分左右两个版\n内壁激光S925字印\n配件：5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有925字印",
+      "baseline_save_id": "6e71ba0b-e597-4a0e-91e0-354bd0efc320",
+      "category": "source_change_before_approval",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [],
+      "latest_source_change_before_approval": {
+        "timestamp": 1789974166,
+        "time": "2026-09-21 15:02:46",
+        "revision": 72539,
+        "operator": "杨智凯",
+        "field": "生产要求（跟单填写）",
+        "before": "耳饰\n材质：925纯银\n电镀：厚银+白金\n倒模件：分左右两个版\n内壁激光S925字印\n配件：5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有925字印",
+        "after": "耳饰\n材质：925纯银\n电镀：厚银+白金\n倒模件：分左右两个版\n内壁激光S925字印"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "0661a0f8-be24-47ed-9f1c-c659531df59c",
+      "record_id": "recvvsPsZp7sDJ",
+      "production_record_id": "recvvsCl0w33RD",
+      "sku": "APE165-14K",
+      "current_value": "耳饰\n材质：925纯银\n电镀：厚银+14k金+永漆\n倒模件：分左右两个版\n内壁激光S925字印",
+      "approved_at": "2026-09-24T07:33:33.143Z",
+      "baseline_at": "2026-09-20T12:38:07.161Z",
+      "baseline_value": "耳饰\n材质：925纯银\n电镀：厚银+14k金+永漆\n倒模件：分左右两个版\n内壁激光S925字印\n配件：5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有925字印",
+      "baseline_save_id": "0f132ef1-0dd2-4c9e-8bb5-20ffbc409827",
+      "category": "source_change_before_approval",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [],
+      "latest_source_change_before_approval": {
+        "timestamp": 1789974161,
+        "time": "2026-09-21 15:02:41",
+        "revision": 72538,
+        "operator": "杨智凯",
+        "field": "生产要求（跟单填写）",
+        "before": "耳饰\n材质：925纯银\n电镀：厚银+14k金+永漆\n倒模件：分左右两个版\n内壁激光S925字印\n配件：5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有925字印",
+        "after": "耳饰\n材质：925纯银\n电镀：厚银+14k金+永漆\n倒模件：分左右两个版\n内壁激光S925字印"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "4aa179ab-a97c-4fc1-b9d0-89e2ca1e1d9c",
+      "record_id": "recvvzj6TRq2Kj",
+      "production_record_id": "recvvmxnp1RlEM",
+      "sku": "GHN347-14K-1-16+1+1-1U",
+      "current_value": "GSN926-S-1-16+1+1材质为铜，其他不变,项链（1）材质：黄铜，电镀改为1咪14K金电镀+泳漆，（供应商出电镀费，提供检测报告）（请匹配客供色板大手厄的颜色）1.5mm白色锆石吊坠尺寸：10*5mm,重：0.5g长度：16+1+1英寸 1.0mm车花十字链,尾链跟链身一样，在16,17,18英寸处加调节圈,8mm龙虾扣，加一个4*6mm旦形字印片，和客户logo“ZEPPLIN”",
+      "approved_at": "2026-09-20T14:24:34.214Z",
+      "baseline_at": "2026-09-20T10:40:10.194Z",
+      "baseline_value": "GSN926-S-8-16+1+1材质为铜，其他不变,项链（888）材质：黄铜，电镀改为1咪14K金电镀+泳漆，（供应商出电镀费，提供检测报告）（请匹配客供色板大手厄的颜色）1.5mm白色锆石吊坠尺寸：10*5mm,重：0.5g长度：16+1+1英寸 1.0mm车花十字链,尾链跟链身一样，在16,17,18英寸处加调节圈,8mm龙虾扣，加一个4*6mm旦形字印片，和客户logo“ZEPPLIN”",
+      "baseline_save_id": "5b2db133-9a41-48bc-bc6a-17a92dc7e570",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1791600980,
+          "time": "2026-10-10 10:56:20",
+          "revision": 84384,
+          "operator": "卢雪萍",
+          "field": "生产要求（跟单填写）",
+          "before": "GSN926-S-8-16+1+1材质为铜，其他不变,项链（888）材质：黄铜，电镀改为1咪14K金电镀+泳漆，（供应商出电镀费，提供检测报告）（请匹配客供色板大手厄的颜色）1.5mm白色锆石吊坠尺寸：10*5mm,重：0.5g长度：16+1+1英寸 1.0mm车花十字链,尾链跟链身一样，在16,17,18英寸处加调节圈,8mm龙虾扣，加一个4*6mm旦形字印片，和客户logo“ZEPPLIN”",
+          "after": "GSN926-S-1-16+1+1材质为铜，其他不变,项链（1）材质：黄铜，电镀改为1咪14K金电镀+泳漆，（供应商出电镀费，提供检测报告）（请匹配客供色板大手厄的颜色）1.5mm白色锆石吊坠尺寸：10*5mm,重：0.5g长度：16+1+1英寸 1.0mm车花十字链,尾链跟链身一样，在16,17,18英寸处加调节圈,8mm龙虾扣，加一个4*6mm旦形字印片，和客户logo“ZEPPLIN”"
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1789729082,
+        "time": "2026-09-18 18:58:02",
+        "revision": 70749,
+        "operator": "卢雪萍",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "GSN926-S-8-16+1+1材质为铜，其他不变,项链（888）材质：黄铜，电镀改为1咪14K金电镀+泳漆，（供应商出电镀费，提供检测报告）（请匹配客供色板大手厄的颜色）1.5mm白色锆石吊坠尺寸：10*5mm,重：0.5g长度：16+1+1英寸 1.0mm车花十字链,尾链跟链身一样，在16,17,18英寸处加调节圈,8mm龙虾扣，加一个4*6mm旦形字印片，和客户logo“ZEPPLIN”"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "08b300c9-400d-490d-901c-536d74931980",
+      "record_id": "recvw2gBsz43Sv",
+      "production_record_id": "recvvG0KscvODH",
+      "sku": "GSE2544-14K-9-VA",
+      "current_value": "SMOE10改石头尺寸为3ct\n\n耳钉 材质：S925银 \n电镀颜色：厚银+14K金+真空镀膜\n主石：圆白莫桑9MM(3CT)*2粒（D色 VVS-6A） 副石：圆白莫桑1.2mm*36粒（D色 VVS） 前后十字架上镶石头，侧面两边画红线做成光面 \n耳堵：新款花束耳堵8MM, 如图, 耳堵需有S925字印和镭射客户logo（具体位置业务提供）\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n**出货含证书和盒子（莫桑默认包装）\n高质量制作",
+      "approved_at": "2026-09-24T01:24:31.319Z",
+      "baseline_at": "2026-09-23T12:36:58.308Z",
+      "baseline_value": "SMOE10改石头尺寸为3ct\n\n耳钉 材质：S925银 \n电镀颜色：厚银+14K金+真空镀膜\n主石：圆白莫桑9MM(3CT)*2粒（D色 VVS-6A） 副石：圆白莫桑1.0mm（D色 VVS） 前后十字架上镶石头，侧面两边画红线做成光面 \n耳堵：新款花束耳堵8MM, 如图, 耳堵需有S925字印和镭射客户logo（具体位置业务提供）\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n**出货含证书和盒子（莫桑默认包装）\n\n高质量制作",
+      "baseline_save_id": "4ad7e149-3680-4f16-8c72-eba7b34d5339",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1790590432,
+          "time": "2026-09-28 18:13:52",
+          "revision": 77412,
+          "operator": "苏高品",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "SMOE10改石头尺寸为3ct\n\n耳钉 材质：S925银 \n电镀颜色：厚银+14K金+真空镀膜\n主石：圆白莫桑9MM(3CT)*2粒（D色 VVS-6A） 副石：圆白莫桑1.2mm*36粒（D色 VVS） 前后十字架上镶石头，侧面两边画红线做成光面 \n耳堵：新款花束耳堵8MM, 如图, 耳堵需有S925字印和镭射客户logo（具体位置业务提供）\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n**出货含证书和盒子（莫桑默认包装）\n高质量制作"
+        },
+        {
+          "timestamp": 1790590417,
+          "time": "2026-09-28 18:13:37",
+          "revision": 77411,
+          "operator": "苏高品",
+          "field": "生产要求（跟单填写）",
+          "before": "SMOE10改石头尺寸为3ct\n\n耳钉 材质：S925银 \n电镀颜色：厚银+14K金+真空镀膜\n主石：圆白莫桑9MM(3CT)*2粒（D色 VVS-6A） 副石：圆白莫桑1.0mm（D色 VVS） 前后十字架上镶石头，侧面两边画红线做成光面 \n耳堵：新款花束耳堵8MM, 如图, 耳堵需有S925字印和镭射客户logo（具体位置业务提供）\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n**出货含证书和盒子（莫桑默认包装）\n\n高质量制作",
+          "after": ""
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1790155798,
+        "time": "2026-09-23 17:29:58",
+        "revision": 74668,
+        "operator": "苏高品",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "SMOE10改石头尺寸为3ct\n\n耳钉 材质：S925银 \n电镀颜色：厚银+14K金+真空镀膜\n主石：圆白莫桑9MM(3CT)*2粒（D色 VVS-6A） 副石：圆白莫桑1.0mm（D色 VVS） 前后十字架上镶石头，侧面两边画红线做成光面 \n耳堵：新款花束耳堵8MM, 如图, 耳堵需有S925字印和镭射客户logo（具体位置业务提供）\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n**出货含证书和盒子（莫桑默认包装）\n\n高质量制作"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "5d6a33cd-a932-4b86-8d63-490b962bdb5f",
+      "record_id": "recvw2guxz0uyO",
+      "production_record_id": "recvvG0KSMA5ec",
+      "sku": "GSE2544-P-10",
+      "current_value": "SMOE10改石头尺寸为4ct\n耳钉 材质：S925银 \n电镀颜色：厚银+白金 +纳米保护\n主石：圆白莫桑10MM(4CT)/2粒（D色 VVS-6A） 副石：圆白莫桑1.2mm*36粒（D色 VVS） 前后十字架上镶石头，侧面两边画红线做成光面 \n耳堵：新款花束耳堵8MM, 如图, 耳堵需有S925字印和镭射客户logo（具体位置业务提供）\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n出货含证书和盒子（莫桑默认包装）\n供应商画图做版，高质量制作",
+      "approved_at": "2026-09-24T01:21:14.751Z",
+      "baseline_at": "2026-09-23T12:39:32.373Z",
+      "baseline_value": "SMOE10改石头尺寸为4ct\n耳钉 材质：S925银 \n电镀颜色：厚银+白金 +纳米保护\n主石：圆白莫桑10MM(4CT)/2粒（D色 VVS-6A） 副石：圆白莫桑1.0mm（D色 VVS） 前后十字架上镶石头，侧面两边画红线做成光面 \n耳堵：新款花束耳堵8MM, 如图, 耳堵需有S925字印和镭射客户logo（具体位置业务提供）\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n出货含证书和盒子（莫桑默认包装）\n供应商画图做版，高质量制作",
+      "baseline_save_id": "0fe994f1-26fd-4945-85c3-82b364d4e88c",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1790590459,
+          "time": "2026-09-28 18:14:19",
+          "revision": 77414,
+          "operator": "苏高品",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "SMOE10改石头尺寸为4ct\n耳钉 材质：S925银 \n电镀颜色：厚银+白金 +纳米保护\n主石：圆白莫桑10MM(4CT)/2粒（D色 VVS-6A） 副石：圆白莫桑1.2mm*36粒（D色 VVS） 前后十字架上镶石头，侧面两边画红线做成光面 \n耳堵：新款花束耳堵8MM, 如图, 耳堵需有S925字印和镭射客户logo（具体位置业务提供）\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n出货含证书和盒子（莫桑默认包装）\n供应商画图做版，高质量制作"
+        },
+        {
+          "timestamp": 1790590445,
+          "time": "2026-09-28 18:14:05",
+          "revision": 77413,
+          "operator": "苏高品",
+          "field": "生产要求（跟单填写）",
+          "before": "SMOE10改石头尺寸为4ct\n耳钉 材质：S925银 \n电镀颜色：厚银+白金 +纳米保护\n主石：圆白莫桑10MM(4CT)/2粒（D色 VVS-6A） 副石：圆白莫桑1.0mm（D色 VVS） 前后十字架上镶石头，侧面两边画红线做成光面 \n耳堵：新款花束耳堵8MM, 如图, 耳堵需有S925字印和镭射客户logo（具体位置业务提供）\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n出货含证书和盒子（莫桑默认包装）\n供应商画图做版，高质量制作",
+          "after": ""
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1790156767,
+        "time": "2026-09-23 17:46:07",
+        "revision": 74728,
+        "operator": "苏高品",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "SMOE10改石头尺寸为4ct\n耳钉 材质：S925银 \n电镀颜色：厚银+白金 +纳米保护\n主石：圆白莫桑10MM(4CT)/2粒（D色 VVS-6A） 副石：圆白莫桑1.0mm（D色 VVS） 前后十字架上镶石头，侧面两边画红线做成光面 \n耳堵：新款花束耳堵8MM, 如图, 耳堵需有S925字印和镭射客户logo（具体位置业务提供）\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n出货含证书和盒子（莫桑默认包装）\n供应商画图做版，高质量制作"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "cfdd4bbd-f4b2-4e2e-93cc-48f3e6c81c2b",
+      "record_id": "recvw2gxjzCNQx",
+      "production_record_id": "recvvG0M6MLtrr",
+      "sku": "GSE2544-14K-10-VA",
+      "current_value": "SMOE10改石头尺寸为4ct\n耳钉 材质：S925银 \n电镀颜色：厚银+14K金+真空镀膜\n主石：圆白莫桑10MM(4CT)/2粒（D色 VVS-6A） 副石：圆白莫桑1.2mm*36粒（D色 VVS） 前后十字架上镶石头，侧面两边画红线做成光面 \n耳堵：新款花束耳堵8MM, 如图, 耳堵需有S925字印和镭射客户logo（具体位置业务提供）\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n出货含证书和盒子（莫桑默认包装）\n供应商画图做版，高质量制作",
+      "approved_at": "2026-09-24T01:24:31.315Z",
+      "baseline_at": "2026-09-23T12:37:33.197Z",
+      "baseline_value": "SMOE10改石头尺寸为4ct\n耳钉 材质：S925银 \n电镀颜色：厚银+14K金+真空镀膜\n主石：圆白莫桑10MM(4CT)/2粒（D色 VVS-6A） 副石：圆白莫桑1.0mm（D色 VVS） 前后十字架上镶石头，侧面两边画红线做成光面 \n耳堵：新款花束耳堵8MM, 如图, 耳堵需有S925字印和镭射客户logo（具体位置业务提供）\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n出货含证书和盒子（莫桑默认包装）\n供应商画图做版，高质量制作",
+      "baseline_save_id": "7a79521e-0ba5-48d4-82c2-edaffdf3d991",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1790590482,
+          "time": "2026-09-28 18:14:42",
+          "revision": 77416,
+          "operator": "苏高品",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "SMOE10改石头尺寸为4ct\n耳钉 材质：S925银 \n电镀颜色：厚银+14K金+真空镀膜\n主石：圆白莫桑10MM(4CT)/2粒（D色 VVS-6A） 副石：圆白莫桑1.2mm*36粒（D色 VVS） 前后十字架上镶石头，侧面两边画红线做成光面 \n耳堵：新款花束耳堵8MM, 如图, 耳堵需有S925字印和镭射客户logo（具体位置业务提供）\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n出货含证书和盒子（莫桑默认包装）\n供应商画图做版，高质量制作"
+        },
+        {
+          "timestamp": 1790590470,
+          "time": "2026-09-28 18:14:30",
+          "revision": 77415,
+          "operator": "苏高品",
+          "field": "生产要求（跟单填写）",
+          "before": "SMOE10改石头尺寸为4ct\n耳钉 材质：S925银 \n电镀颜色：厚银+14K金+真空镀膜\n主石：圆白莫桑10MM(4CT)/2粒（D色 VVS-6A） 副石：圆白莫桑1.0mm（D色 VVS） 前后十字架上镶石头，侧面两边画红线做成光面 \n耳堵：新款花束耳堵8MM, 如图, 耳堵需有S925字印和镭射客户logo（具体位置业务提供）\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n出货含证书和盒子（莫桑默认包装）\n供应商画图做版，高质量制作",
+          "after": ""
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1790156767,
+        "time": "2026-09-23 17:46:07",
+        "revision": 74728,
+        "operator": "苏高品",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "SMOE10改石头尺寸为4ct\n耳钉 材质：S925银 \n电镀颜色：厚银+14K金+真空镀膜\n主石：圆白莫桑10MM(4CT)/2粒（D色 VVS-6A） 副石：圆白莫桑1.0mm（D色 VVS） 前后十字架上镶石头，侧面两边画红线做成光面 \n耳堵：新款花束耳堵8MM, 如图, 耳堵需有S925字印和镭射客户logo（具体位置业务提供）\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n出货含证书和盒子（莫桑默认包装）\n供应商画图做版，高质量制作"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "bc12439e-ebef-4313-8234-69e94b7720d4",
+      "record_id": "recvw2gzoSHulZ",
+      "production_record_id": "recvvG0K1uIMA6",
+      "sku": "GSE2544-P-9",
+      "current_value": "SMOE10改石头尺寸为3ct\n耳钉 材质：S925银 \n电镀颜色：厚银+白金 +纳米保护\n主石：圆白莫桑9MM(3CT)/2粒（D色 VVS-6A） 副石：圆白莫桑1.2mm*36粒（D色 VVS） 前后十字架上镶石头，侧面两边画红线做成光面 \n耳堵：新款花束耳堵8MM, 如图, 耳堵需有S925字印和镭射客户logo（具体位置业务提供）\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n**出货含证书和盒子（莫桑默认包装）\n高质量制作",
+      "approved_at": "2026-09-24T01:24:31.324Z",
+      "baseline_at": "2026-09-23T12:36:16.878Z",
+      "baseline_value": "SMOE10改石头尺寸为3ct\n耳钉 材质：S925银 \n电镀颜色：厚银+白金 +纳米保护\n主石：圆白莫桑9MM(3CT)/2粒（D色 VVS-6A） 副石：圆白莫桑1.0mm（D色 VVS） 前后十字架上镶石头，侧面两边画红线做成光面 \n耳堵：新款花束耳堵8MM, 如图, 耳堵需有S925字印和镭射客户logo（具体位置业务提供）\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n**出货含证书和盒子（莫桑默认包装）\n高质量制作",
+      "baseline_save_id": "df650e05-43dc-4f3d-9348-9366b362f8d9",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1790590415,
+          "time": "2026-09-28 18:13:35",
+          "revision": 77410,
+          "operator": "苏高品",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "SMOE10改石头尺寸为3ct\n耳钉 材质：S925银 \n电镀颜色：厚银+白金 +纳米保护\n主石：圆白莫桑9MM(3CT)/2粒（D色 VVS-6A） 副石：圆白莫桑1.2mm*36粒（D色 VVS） 前后十字架上镶石头，侧面两边画红线做成光面 \n耳堵：新款花束耳堵8MM, 如图, 耳堵需有S925字印和镭射客户logo（具体位置业务提供）\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n**出货含证书和盒子（莫桑默认包装）\n高质量制作"
+        },
+        {
+          "timestamp": 1790590401,
+          "time": "2026-09-28 18:13:21",
+          "revision": 77409,
+          "operator": "苏高品",
+          "field": "生产要求（跟单填写）",
+          "before": "SMOE10改石头尺寸为3ct\n耳钉 材质：S925银 \n电镀颜色：厚银+白金 +纳米保护\n主石：圆白莫桑9MM(3CT)/2粒（D色 VVS-6A） 副石：圆白莫桑1.0mm（D色 VVS） 前后十字架上镶石头，侧面两边画红线做成光面 \n耳堵：新款花束耳堵8MM, 如图, 耳堵需有S925字印和镭射客户logo（具体位置业务提供）\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n**出货含证书和盒子（莫桑默认包装）\n高质量制作",
+          "after": ""
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1790155798,
+        "time": "2026-09-23 17:29:58",
+        "revision": 74668,
+        "operator": "苏高品",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "SMOE10改石头尺寸为3ct\n耳钉 材质：S925银 \n电镀颜色：厚银+白金 +纳米保护\n主石：圆白莫桑9MM(3CT)/2粒（D色 VVS-6A） 副石：圆白莫桑1.0mm（D色 VVS） 前后十字架上镶石头，侧面两边画红线做成光面 \n耳堵：新款花束耳堵8MM, 如图, 耳堵需有S925字印和镭射客户logo（具体位置业务提供）\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n**出货含证书和盒子（莫桑默认包装）\n高质量制作"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "c9e28c6b-da7f-4cb5-96cc-42d52df38253",
+      "record_id": "recvw7dLvjw02c",
+      "production_record_id": null,
+      "sku": null,
+      "current_value": null,
+      "approved_at": "2026-09-24T06:31:13.286Z",
+      "baseline_at": "2026-09-24T06:24:45.805Z",
+      "baseline_value": "一对耳钉\n材质：925银\n电镀：厚银+白金+纳米保护\n石头：DVVS莫桑（6A）（石头我们提供）\n尺寸：旦形4*6mm/2粒+5*7mm/4粒+6*8mm/4粒\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n耳堵：平底耳堵8mm如图（要有S925字印）\n高质量制作\n出货含证书和盒子（莫桑默认包装）\n先做一只耳环，镶好石，扣好耳堵就行，先不用拋光和电镀，用来测试耳针位置是否可行\n这一只耳环，我们提供银胚\n我们提供版种",
+      "baseline_save_id": "4ed24556-666a-46ed-8a3a-fc3f0871e494",
+      "category": "approved_link_cleared",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [],
+      "latest_source_change_before_approval": null,
+      "link_changes_after_approval": [
+        {
+          "timestamp": 1790666319,
+          "time": "2026-09-29 15:18:39",
+          "revision": 3235,
+          "operator": "李兰",
+          "field": "关联生产单",
+          "before": [
+            {
+              "id": "recvvG1oehwFbf"
+            }
+          ],
+          "after": []
+        }
+      ],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "303b95a9-8966-4d0c-ac38-719d98128a98",
+      "record_id": "recvw7dQ3jkSV0",
+      "production_record_id": null,
+      "sku": null,
+      "current_value": null,
+      "approved_at": "2026-09-24T06:31:13.303Z",
+      "baseline_at": "2026-09-24T06:24:08.039Z",
+      "baseline_value": "一对耳钉\n材质：925银\n电镀：厚银+14K金+真空镀膜\n石头：DVVS莫桑（6A）（石头我们提供）\n尺寸：旦形4*6mm/2粒+5*7mm/4粒+6*8mm/4粒\n耳针：0.8x11mm银耳针，耳针上需要有S925字印\n耳堵：平底耳堵8mm如图（要有S925字印）\n高质量制作\n出货含证书和盒子（莫桑默认包装）\n我们提供版种",
+      "baseline_save_id": "cf0858f3-a949-4583-9ff5-10e74fc57df4",
+      "category": "approved_link_cleared",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [],
+      "latest_source_change_before_approval": null,
+      "link_changes_after_approval": [
+        {
+          "timestamp": 1790666323,
+          "time": "2026-09-29 15:18:43",
+          "revision": 3236,
+          "operator": "李兰",
+          "field": "关联生产单",
+          "before": [
+            {
+              "id": "recvvG1ow8KWaX"
+            }
+          ],
+          "after": []
+        }
+      ],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "08437afa-3e4d-417e-bd0c-adcd2d6b13a1",
+      "record_id": "recvw8CkmBKo9c",
+      "production_record_id": "recvw7HwervoGy",
+      "sku": "GSE2514-P-7X11-M",
+      "current_value": "GSE2514-P-7X11改为莫桑石，其他不变\n材质：S925银\n电镀颜色：厚银+白金\n主石：梨形白莫桑7*11mm*2粒  D色 VVS（石头我们提供）\n耳堵：配5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有S925字印",
+      "approved_at": "2026-09-28T06:18:41.377Z",
+      "baseline_at": "2026-09-24T12:03:49.308Z",
+      "baseline_value": "GSE2514-P-7X11改为客户供石头，其他不变\n材质：S925银\n电镀颜色：厚银+白金\n主石：梨形白莫桑7*11mm*2粒  D色 VVS\n耳堵：配5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有S925字印",
+      "baseline_save_id": "b5be33d8-3e99-4c73-8b2b-43a4e87b3037",
+      "category": "source_change_before_approval",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [],
+      "latest_source_change_before_approval": {
+        "timestamp": 1790481989,
+        "time": "2026-09-27 12:06:29",
+        "revision": 76436,
+        "operator": "梁志娟",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "GSE2514-P-7X11改为莫桑石，其他不变\n材质：S925银\n电镀颜色：厚银+白金\n主石：梨形白莫桑7*11mm*2粒  D色 VVS（石头我们提供）\n耳堵：配5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有S925字印"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "62104bbe-0536-4644-9a3b-fd0423f18b42",
+      "record_id": "recvw8ClSfiE9S",
+      "production_record_id": "recvw7HK32xVbn",
+      "sku": "GSE2514-14K-7X11-M",
+      "current_value": "GSE2514-14K-7X11改莫桑石，其他不变\n材质：S925银\n电镀颜色：厚银+14K金+泳\n主石：梨形白莫桑7*11mm*2粒  D色 VVS（石头我们提供）\n耳堵：配5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有S925字印",
+      "approved_at": "2026-09-28T06:18:41.361Z",
+      "baseline_at": "2026-09-24T12:03:11.490Z",
+      "baseline_value": "GSE2514-14K-7X11改为客供石头，其他不变\n材质：S925银\n电镀颜色：厚银+14K金+泳\n主石：梨形白莫桑7*11mm*2粒  D色 VVS\n耳堵：配5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有S925字印",
+      "baseline_save_id": "76822c1d-d1b7-4d3d-a4bc-a2c533a848a1",
+      "category": "source_change_before_approval",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [],
+      "latest_source_change_before_approval": {
+        "timestamp": 1790481989,
+        "time": "2026-09-27 12:06:29",
+        "revision": 76436,
+        "operator": "梁志娟",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "GSE2514-14K-7X11改莫桑石，其他不变\n材质：S925银\n电镀颜色：厚银+14K金+泳\n主石：梨形白莫桑7*11mm*2粒  D色 VVS（石头我们提供）\n耳堵：配5mm花束耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有S925字印"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "b76a72bc-324a-4c40-bf3a-21e24022d00c",
+      "record_id": "recvwtAAinxNBX",
+      "production_record_id": "recvuHnISuBwmS",
+      "sku": "GZN2606-P-14K-2.5U-18-VA",
+      "current_value": "LZN04-14K-7X10改电镀厚度+真空镀膜\n链子：SC06-14K（宽度：1.2mm(25压光链1.2x1.6)\n 总长：（含扣）18英寸 \n电镀：厚银+2.5咪14K金+真空镀膜（我们自己电镀） \n扣子：5mm有925字印圆扣 \n字印片：有S925 和 ITALY 字印\n\n吊坠 材质：S925银 \n电镀：厚银+2.5咪14K金电镀+真空镀膜\n主石：梨形白莫桑7*10mm1粒（D色 VVS） \n字印：扣头背面激光打S925字印\n要提供电镀报告",
+      "approved_at": "2026-09-28T06:19:40.166Z",
+      "baseline_at": "2026-09-28T02:12:36.676Z",
+      "baseline_value": "SMON02-14K-7X10改电镀厚度+真空镀膜\n链子：SC06-14K（宽度：1.2mm(25压光链1.2x1.6)\n 总长：（含扣）18英寸 \n电镀：厚银+2.5咪14K金+真空镀膜（我们自己电镀） \n扣子：5mm有925字印圆扣 \n字印片：有S925 和 ITALY 字印\n\n吊坠 材质：S925银 \n电镀：厚银+2.5咪14K金电镀+真空镀膜\n主石：梨形白莫桑7*10mm1粒（D色 VVS） \n字印：扣头背面激光打S925字印\n要提供电镀报告",
+      "baseline_save_id": "a1dae603-18b9-4c7d-8edc-5fd56889864a",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1790587999,
+          "time": "2026-09-28 17:33:19",
+          "revision": 77408,
+          "operator": "苏高品",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "LZN04-14K-7X10改电镀厚度+真空镀膜\n链子：SC06-14K（宽度：1.2mm(25压光链1.2x1.6)\n 总长：（含扣）18英寸 \n电镀：厚银+2.5咪14K金+真空镀膜（我们自己电镀） \n扣子：5mm有925字印圆扣 \n字印片：有S925 和 ITALY 字印\n\n吊坠 材质：S925银 \n电镀：厚银+2.5咪14K金电镀+真空镀膜\n主石：梨形白莫桑7*10mm1粒（D色 VVS） \n字印：扣头背面激光打S925字印\n要提供电镀报告"
+        },
+        {
+          "timestamp": 1790587975,
+          "time": "2026-09-28 17:32:55",
+          "revision": 77406,
+          "operator": "苏高品",
+          "field": "生产要求（跟单填写）",
+          "before": "SMON02-14K-7X10改电镀厚度+真空镀膜\n链子：SC06-14K（宽度：1.2mm(25压光链1.2x1.6)\n 总长：（含扣）18英寸 \n电镀：厚银+2.5咪14K金+真空镀膜（我们自己电镀） \n扣子：5mm有925字印圆扣 \n字印片：有S925 和 ITALY 字印\n\n吊坠 材质：S925银 \n电镀：厚银+2.5咪14K金电镀+真空镀膜\n主石：梨形白莫桑7*10mm1粒（D色 VVS） \n字印：扣头背面激光打S925字印\n要提供电镀报告",
+          "after": ""
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1790560738,
+        "time": "2026-09-28 09:58:58",
+        "revision": 76698,
+        "operator": "苏高品",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "SMON02-14K-7X10改电镀厚度+真空镀膜\n链子：SC06-14K（宽度：1.2mm(25压光链1.2x1.6)\n 总长：（含扣）18英寸 \n电镀：厚银+2.5咪14K金+真空镀膜（我们自己电镀） \n扣子：5mm有925字印圆扣 \n字印片：有S925 和 ITALY 字印\n\n吊坠 材质：S925银 \n电镀：厚银+2.5咪14K金电镀+真空镀膜\n主石：梨形白莫桑7*10mm1粒（D色 VVS） \n字印：扣头背面激光打S925字印\n要提供电镀报告"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "d203b076-f8fe-4911-990a-9463440e7925",
+      "record_id": "recvwtAxVeGsef",
+      "production_record_id": "recvuHnIwmVHh2",
+      "sku": "GZN2606-P-18-0.1U",
+      "current_value": "LZN04-P-7X10改电镀厚度\n链子：SC06-P（宽度：1.2mm(25压光链1.2x1.6) 总长：（含扣）18英寸 \n电镀：厚银+0.1咪白金 +纳米保护（我们自己电镀）\n扣子：5mm有925字印圆扣 \n字印片：有S925 和 ITALY 字印\n\n吊坠 材质：S925银 \n电镀：厚银+0.1咪白金+纳米保护 \n主石：梨形白莫桑7*10mm1粒（D色 VVS）\n 字印：扣头背面激光打S925字印\n要提供电镀报告",
+      "approved_at": "2026-09-28T06:19:40.191Z",
+      "baseline_at": "2026-09-28T02:13:37.426Z",
+      "baseline_value": "SMON02-P-7X10改电镀厚度\n链子：SC06-P（宽度：1.2mm(25压光链1.2x1.6) 总长：（含扣）18英寸 \n电镀：厚银+0.1咪白金 +纳米保护（我们自己电镀）\n扣子：5mm有925字印圆扣 \n字印片：有S925 和 ITALY 字印\n\n吊坠 材质：S925银 \n电镀：厚银+0.1咪白金+纳米保护 \n主石：梨形白莫桑7*10mm1粒（D色 VVS）\n 字印：扣头背面激光打S925字印\n要提供电镀报告",
+      "baseline_save_id": "9db11cc0-dbf6-4a69-81bf-0eb56b2b031e",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1790587966,
+          "time": "2026-09-28 17:32:46",
+          "revision": 77404,
+          "operator": "苏高品",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "LZN04-P-7X10改电镀厚度\n链子：SC06-P（宽度：1.2mm(25压光链1.2x1.6) 总长：（含扣）18英寸 \n电镀：厚银+0.1咪白金 +纳米保护（我们自己电镀）\n扣子：5mm有925字印圆扣 \n字印片：有S925 和 ITALY 字印\n\n吊坠 材质：S925银 \n电镀：厚银+0.1咪白金+纳米保护 \n主石：梨形白莫桑7*10mm1粒（D色 VVS）\n 字印：扣头背面激光打S925字印\n要提供电镀报告\n\n\n"
+        },
+        {
+          "timestamp": 1790587953,
+          "time": "2026-09-28 17:32:33",
+          "revision": 77403,
+          "operator": "苏高品",
+          "field": "生产要求（跟单填写）",
+          "before": "SMON02-P-7X10改电镀厚度\n链子：SC06-P（宽度：1.2mm(25压光链1.2x1.6) 总长：（含扣）18英寸 \n电镀：厚银+0.1咪白金 +纳米保护（我们自己电镀）\n扣子：5mm有925字印圆扣 \n字印片：有S925 和 ITALY 字印\n\n吊坠 材质：S925银 \n电镀：厚银+0.1咪白金+纳米保护 \n主石：梨形白莫桑7*10mm1粒（D色 VVS）\n 字印：扣头背面激光打S925字印\n要提供电镀报告\n\n",
+          "after": ""
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1790560706,
+        "time": "2026-09-28 09:58:26",
+        "revision": 76695,
+        "operator": "苏高品",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "SMON02-P-7X10改电镀厚度\n链子：SC06-P（宽度：1.2mm(25压光链1.2x1.6) 总长：（含扣）18英寸 \n电镀：厚银+0.1咪白金 +纳米保护（我们自己电镀）\n扣子：5mm有925字印圆扣 \n字印片：有S925 和 ITALY 字印\n\n吊坠 材质：S925银 \n电镀：厚银+0.1咪白金+纳米保护 \n主石：梨形白莫桑7*10mm1粒（D色 VVS）\n 字印：扣头背面激光打S925字印\n要提供电镀报告\n\n"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "9f175996-ff34-43df-ba09-fa9db8b490e4",
+      "record_id": "reczz28Hi5n7fT66",
+      "production_record_id": "reczz28HgpGiEnBV",
+      "sku": "GSE97-14K-0.5U-40CM-VA",
+      "current_value": "SE146-40CM\n改厚金电镀，需拋光\n尺寸：1.5x40mm\n电镀：厚银+0.5咪14K金+钯+真空镀膜\n耳针不能有S925字印，不要任何字印",
+      "approved_at": "2026-10-08T04:49:25.717Z",
+      "baseline_at": "2026-10-08T01:17:40.046Z",
+      "baseline_value": "SE146-40CM\n改厚金电镀，需拋光\n电镀：厚银+0.5咪14K金+钯+真空镀膜\n耳针不能有S925字印，不要任何字印",
+      "baseline_save_id": "5dee38b7-c077-4216-93d9-0c3e50202fec",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1791440575,
+          "time": "2026-10-08 14:22:55",
+          "revision": 81576,
+          "operator": "苏高品",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "SE146-40CM\n改厚金电镀，需拋光\n尺寸：1.5x40mm\n电镀：厚银+0.5咪14K金+钯+真空镀膜\n耳针不能有S925字印，不要任何字印"
+        },
+        {
+          "timestamp": 1791440555,
+          "time": "2026-10-08 14:22:35",
+          "revision": 81574,
+          "operator": "苏高品",
+          "field": "生产要求（跟单填写）",
+          "before": "SE146-40CM\n改厚金电镀，需拋光\n电镀：厚银+0.5咪14K金+钯+真空镀膜\n耳针不能有S925字印，不要任何字印",
+          "after": ""
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1790762371,
+        "time": "2026-09-30 17:59:31",
+        "revision": 80211,
+        "operator": "苏高品",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "SE146-40CM\n改厚金电镀，需拋光\n电镀：厚银+0.5咪14K金+钯+真空镀膜\n耳针不能有S925字印，不要任何字印"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "c6927b07-c91b-4751-b85b-ee83d2fb9906",
+      "record_id": "reczz28Hi64PFXXb",
+      "production_record_id": "reczz28HgpU1qUw1",
+      "sku": "GSE97-14K-0.5U-50CM-VA",
+      "current_value": "SE146-50CM\n改厚金电镀，需拋光\n尺寸：1.5x50mm\n电镀：厚银+0.5咪14K金+钯+真空镀膜\n耳针不能有S925字印，不要任何字印",
+      "approved_at": "2026-10-08T04:49:25.712Z",
+      "baseline_at": "2026-10-08T01:20:30.975Z",
+      "baseline_value": "SE146-50CM\n改厚金电镀，需拋光\n电镀：厚银+0.5咪14K金+钯+真空镀膜\n耳针不能有S925字印，不要任何字印",
+      "baseline_save_id": "320b6ed1-0e67-467b-8837-24b24cdcc201",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1791440575,
+          "time": "2026-10-08 14:22:55",
+          "revision": 81576,
+          "operator": "苏高品",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "SE146-50CM\n改厚金电镀，需拋光\n尺寸：1.5x50mm\n电镀：厚银+0.5咪14K金+钯+真空镀膜\n耳针不能有S925字印，不要任何字印"
+        },
+        {
+          "timestamp": 1791440555,
+          "time": "2026-10-08 14:22:35",
+          "revision": 81575,
+          "operator": "苏高品",
+          "field": "生产要求（跟单填写）",
+          "before": "SE146-50CM\n改厚金电镀，需拋光\n电镀：厚银+0.5咪14K金+钯+真空镀膜\n耳针不能有S925字印，不要任何字印",
+          "after": ""
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1790762371,
+        "time": "2026-09-30 17:59:31",
+        "revision": 80211,
+        "operator": "苏高品",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "SE146-50CM\n改厚金电镀，需拋光\n电镀：厚银+0.5咪14K金+钯+真空镀膜\n耳针不能有S925字印，不要任何字印"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "e5851172-b8aa-4906-b935-4a5ba8a71d7f",
+      "record_id": "reczz28K4IasAS6A",
+      "production_record_id": "reczz28Hdy23Dxqb",
+      "sku": "GZB1937-P-0.1U",
+      "current_value": "MOB14-P改电镀，增加字印\n材质：925纯银\n电镀：0.1微米白金（我们电镀，需要电镀报告）\n6A莫桑石VVS：石头如小参考图左右半包边；圆白莫桑6mm（0.8CT/粒）*1粒5.5mm（0.6CT/粒）*2粒5mm（0.5CT/粒）*2粒4.5mm（0.4CT/粒）*2粒4mm（0.3CT/粒）*2粒3.5mm（0.2CT/粒）*2粒3mm（0.1CT/粒）*6粒\n石位链总长约9CM；石头后面镂空，\n方盒子链：1.0mm宽，盒子链两边各长8.5CM；（接受±0.5cm误差)；尾端两个圆球2.5mm大小，中间扁伸缩珠宽6.5\n字印：S925和LOGO:LINVELA(提供文件）\n包装：装吊牌和首饰盒\n配证书",
+      "approved_at": "2026-10-10T01:15:14.863Z",
+      "baseline_at": "2026-10-09T02:54:06.080Z",
+      "baseline_value": "MOB14-P改电镀，增加字印\n材质：925纯银\n电镀：0.1微米白金（供应商出电镀费，提供电镀报告）\n6A莫桑石VVS：石头如小参考图左右半包边；圆白莫桑6mm（0.8CT/粒）*1粒5.5mm（0.6CT/粒）*2粒5mm（0.5CT/粒）*2粒4.5mm（0.4CT/粒）*2粒4mm（0.3CT/粒）*2粒3.5mm（0.2CT/粒）*2粒3mm（0.1CT/粒）*6粒\n石位链总长约9CM；石头后面镂空，\n方盒子链：1.0mm宽，盒子链两边各长8.5CM；（接受±0.5cm误差)；尾端两个圆球2.5mm大小，中间扁伸缩珠宽6.5\n字印：S925和LOGO:LINVELA(提供文件）",
+      "baseline_save_id": "f2a93289-2b70-4d8b-8c2e-11cd0baded4c",
+      "category": "source_change_before_approval",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [],
+      "latest_source_change_before_approval": {
+        "timestamp": 1791514657,
+        "time": "2026-10-09 10:57:37",
+        "revision": 82469,
+        "operator": "梁志娟",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "MOB14-P改电镀，增加字印\n材质：925纯银\n电镀：0.1微米白金（我们电镀，需要电镀报告）\n6A莫桑石VVS：石头如小参考图左右半包边；圆白莫桑6mm（0.8CT/粒）*1粒5.5mm（0.6CT/粒）*2粒5mm（0.5CT/粒）*2粒4.5mm（0.4CT/粒）*2粒4mm（0.3CT/粒）*2粒3.5mm（0.2CT/粒）*2粒3mm（0.1CT/粒）*6粒\n石位链总长约9CM；石头后面镂空，\n方盒子链：1.0mm宽，盒子链两边各长8.5CM；（接受±0.5cm误差)；尾端两个圆球2.5mm大小，中间扁伸缩珠宽6.5\n字印：S925和LOGO:LINVELA(提供文件）\n包装：装吊牌和首饰盒\n配证书"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "df38071c-0759-4539-b84c-9c4388880b93",
+      "record_id": "reczz28LfRYmBOAj",
+      "production_record_id": "reczz28LJLCn0OBJ",
+      "sku": "GSR1480-P-8",
+      "current_value": "GSR1480-P-7 定制 US# 8码\n材质：925银\n电镀：厚银+白金\n莫桑：DVVS 白色莫桑2mm*13P（要有GRA证书）戒指宽度：2.2mm， 厚度1.5mm\n码数：美码#8  戒指内壁电镀前镭射客户logo\n如图包装:GRA 证书+首饰+OPP袋子包装即可！供应商改图做版",
+      "approved_at": "2026-10-12T00:57:41.129Z",
+      "baseline_at": "2026-10-10T11:59:23.387Z",
+      "baseline_value": "GSR1480-P-7 定制 US# 8码\n材质：925银\n电镀：厚银+白金\n莫桑：DVVS 白色莫桑2mm*20P（要有GRA证书）戒指宽度：2.2mm， 厚度1.5mm\n码数：美码#8  戒指内壁电镀前镭射客户logo\n如图包装:GRA 证书+首饰+OPP袋子包装即可！供应商改图做版",
+      "baseline_save_id": "6f37eb5f-156d-4d2e-b3b4-cf08450ddc46",
+      "category": "source_change_before_approval",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [],
+      "latest_source_change_before_approval": {
+        "timestamp": 1791634414,
+        "time": "2026-10-10 20:13:34",
+        "revision": 85226,
+        "operator": "卢雪萍",
+        "field": "生产要求（跟单填写）",
+        "before": "GSR1480-P-7 定制 US# 8码\n材质：925银\n电镀：厚银+白金\n莫桑：DVVS 白色莫桑2mm*20P（要有GRA证书）戒指宽度：2.2mm， 厚度1.5mm\n码数：美码#8  戒指内壁电镀前镭射客户logo\n如图包装:GRA 证书+首饰+OPP袋子包装即可！供应商改图做版",
+        "after": "GSR1480-P-7 定制 US# 8码\n材质：925银\n电镀：厚银+白金\n莫桑：DVVS 白色莫桑2mm*13P（要有GRA证书）戒指宽度：2.2mm， 厚度1.5mm\n码数：美码#8  戒指内壁电镀前镭射客户logo\n如图包装:GRA 证书+首饰+OPP袋子包装即可！供应商改图做版"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "a5277d8a-5ff3-443b-97a1-a575a9e0b18d",
+      "record_id": "reczz28LfRYmHh83",
+      "production_record_id": "reczz28LJJs4aRy8",
+      "sku": "GSR1480-P-9",
+      "current_value": "GSR1480-P-7 US#9码\n材质：925银\n电镀：厚银+白金\n莫桑：DVVS 白色莫桑2mm*13P（要有GRA证书）戒指宽度：2.2mm， 厚度1.5mm\n码数：美码#9  戒指内壁电镀前镭射客户logo\n如图包装:GRA 证书+首饰+OPP袋子包装即可！供应商改图做版",
+      "approved_at": "2026-10-12T00:58:24.963Z",
+      "baseline_at": "2026-10-10T11:59:04.187Z",
+      "baseline_value": "GSR1480-P-7 US#9码\n材质：925银\n电镀：厚银+白金\n莫桑：DVVS 白色莫桑2mm*20P（要有GRA证书）戒指宽度：2.2mm， 厚度1.5mm\n码数：美码#9  戒指内壁电镀前镭射客户logo\n如图包装:GRA 证书+首饰+OPP袋子包装即可！供应商改图做版",
+      "baseline_save_id": "4cbc8492-52e0-4485-b190-bb9eb1bd1cfd",
+      "category": "source_change_before_approval",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [],
+      "latest_source_change_before_approval": {
+        "timestamp": 1791634407,
+        "time": "2026-10-10 20:13:27",
+        "revision": 85225,
+        "operator": "卢雪萍",
+        "field": "生产要求（跟单填写）",
+        "before": "GSR1480-P-7 US#9码\n材质：925银\n电镀：厚银+白金\n莫桑：DVVS 白色莫桑2mm*20P（要有GRA证书）戒指宽度：2.2mm， 厚度1.5mm\n码数：美码#9  戒指内壁电镀前镭射客户logo\n如图包装:GRA 证书+首饰+OPP袋子包装即可！供应商改图做版",
+        "after": "GSR1480-P-7 US#9码\n材质：925银\n电镀：厚银+白金\n莫桑：DVVS 白色莫桑2mm*13P（要有GRA证书）戒指宽度：2.2mm， 厚度1.5mm\n码数：美码#9  戒指内壁电镀前镭射客户logo\n如图包装:GRA 证书+首饰+OPP袋子包装即可！供应商改图做版"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "b6abed26-8ff7-43db-bbff-7d2b7dfdecdd",
+      "record_id": "reczz28MrTuSITAe",
+      "production_record_id": "reczz28KLiLoqfLD",
+      "sku": "GSB2933-W-16.5+3CM",
+      "current_value": "款式：手链\n材质：S925银\n电镀：厚银+保护\n主石：圆白莫桑6.5mm*1粒（D色 VVS）\n副石：圆白莫桑1.0mm*9粒（D色 VVS）\n链子：16.5cm 25闪O链+9mm龙虾扣+3cm 40尾链+4*6蛋形字印牌有S925字印，字牌的另一面激光客户LOGO（提文件）\n供商应画图，做版种",
+      "approved_at": "2026-10-14T12:40:48.875Z",
+      "baseline_at": "2026-10-14T10:50:04.572Z",
+      "baseline_value": "款式：手链\n材质：S925银\n电镀：厚银+保护\n主石：圆白莫桑6.5mm*1粒（D色 VVS）\n副石：圆白莫桑1.0mm*9粒（D色 VVS）\n链子：17cm25闪O链+9mm龙虾扣+3cm40尾链+4*6蛋形字印牌有S925字印，字牌的另一面激光客户LOGO（提文件）\n供商应画图，做版种",
+      "baseline_save_id": "1c31dbf0-2da5-49b4-9ccd-3d3cc747670e",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792034897,
+          "time": "2026-10-15 11:28:17",
+          "revision": 89081,
+          "operator": "梁志娟",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "款式：手链\n材质：S925银\n电镀：厚银+保护\n主石：圆白莫桑6.5mm*1粒（D色 VVS）\n副石：圆白莫桑1.0mm*9粒（D色 VVS）\n链子：16.5cm 25闪O链+9mm龙虾扣+3cm 40尾链+4*6蛋形字印牌有S925字印，字牌的另一面激光客户LOGO（提文件）\n供商应画图，做版种"
+        },
+        {
+          "timestamp": 1792034886,
+          "time": "2026-10-15 11:28:06",
+          "revision": 89080,
+          "operator": "梁志娟",
+          "field": "生产要求（跟单填写）",
+          "before": "款式：手链\n材质：S925银\n电镀：厚银+保护\n主石：圆白莫桑6.5mm*1粒（D色 VVS）\n副石：圆白莫桑1.0mm*9粒（D色 VVS）\n链子：17cm25闪O链+9mm龙虾扣+3cm40尾链+4*6蛋形字印牌有S925字印，字牌的另一面激光客户LOGO（提文件）\n供商应画图，做版种",
+          "after": ""
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1791887165,
+        "time": "2026-10-13 18:26:05",
+        "revision": 86871,
+        "operator": "梁志娟",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "款式：手链\n材质：S925银\n电镀：厚银+保护\n主石：圆白莫桑6.5mm*1粒（D色 VVS）\n副石：圆白莫桑1.0mm*9粒（D色 VVS）\n链子：17cm25闪O链+9mm龙虾扣+3cm40尾链+4*6蛋形字印牌有S925字印，字牌的另一面激光客户LOGO（提文件）\n供商应画图，做版种"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "d4c7cf57-294b-4cc1-9b62-c1836b7e0274",
+      "record_id": "reczz28NH3D8cdnI",
+      "production_record_id": "reczz28LfzoS44Y6",
+      "sku": "GSR1348-P-4",
+      "current_value": "GSR1348-P-6.5-TR 改logo跟14K金色, 8*10蛋形莫桑戒指\n材质：925银\n电镀： 14K+泳\n莫桑石头：8*10mm DVVS 级别蛋形莫桑石头，客户想要少火彩的，要闪跟透的，石头手镶（莫桑石我们提供），要提供GRA证书(创建库存SKU)，石头要镶正不能歪，爪子要尖细，不能突出，边框贴合石头，客户要求高度必须是5.8mm戒指壁：2mm，\n尺码：美码#4，电镀前镭射客户logo在内圈：S925（logo 晚点提供）\n包装：戒指盒+GRA 证书+OPP 袋子\n客户对质量要求高，请做好品质, 必须足数出货，不能少数，15-17天内出货！改蜡出",
+      "approved_at": "2026-10-16T02:46:39.545Z",
+      "baseline_at": "2026-10-15T11:57:13.609Z",
+      "baseline_value": "GSR1348-P-6.5-TR 改logo跟14K金色, 8*10蛋形莫桑戒指\n材质：925银\n电镀： 14K+泳\n莫桑石头：8*10mm DVVS 级别蛋形莫桑石头，客户想要少火彩的，要闪跟透的，石头手镶（莫桑石我们提供），要提供GRA证书(创建库存SKU)，石头要镶正不能歪，爪子要尖细，不能突出，边框贴合石头，客户要求高度必须是5.8mm戒指壁：2mm，\n尺码：美码#4，电镀前镭射客户logo在内圈：S925（logo 晚点提供）\n包装：戒指盒+GRA 证书+OPP 袋子\n客户对质量要求高，请做好品质, 必须足数出货，不能少数，15-17天内出货！之前出货喷蜡出，这次做版需要给版费",
+      "baseline_save_id": "a829c467-a3d8-4966-8508-74a75ea482cd",
+      "category": "source_change_before_approval",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [],
+      "latest_source_change_before_approval": {
+        "timestamp": 1792066294,
+        "time": "2026-10-15 20:11:34",
+        "revision": 90621,
+        "operator": "卢雪萍",
+        "field": "生产要求（跟单填写）",
+        "before": "GSR1348-P-6.5-TR 改logo跟14K金色, 8*10蛋形莫桑戒指\n材质：925银\n电镀： 14K+泳\n莫桑石头：8*10mm DVVS 级别蛋形莫桑石头，客户想要少火彩的，要闪跟透的，石头手镶（莫桑石我们提供），要提供GRA证书(创建库存SKU)，石头要镶正不能歪，爪子要尖细，不能突出，边框贴合石头，客户要求高度必须是5.8mm戒指壁：2mm，\n尺码：美码#4，电镀前镭射客户logo在内圈：S925（logo 晚点提供）\n包装：戒指盒+GRA 证书+OPP 袋子\n客户对质量要求高，请做好品质, 必须足数出货，不能少数，15-17天内出货！之前出货喷蜡出，这次做版需要给版费",
+        "after": "GSR1348-P-6.5-TR 改logo跟14K金色, 8*10蛋形莫桑戒指\n材质：925银\n电镀： 14K+泳\n莫桑石头：8*10mm DVVS 级别蛋形莫桑石头，客户想要少火彩的，要闪跟透的，石头手镶（莫桑石我们提供），要提供GRA证书(创建库存SKU)，石头要镶正不能歪，爪子要尖细，不能突出，边框贴合石头，客户要求高度必须是5.8mm戒指壁：2mm，\n尺码：美码#4，电镀前镭射客户logo在内圈：S925（logo 晚点提供）\n包装：戒指盒+GRA 证书+OPP 袋子\n客户对质量要求高，请做好品质, 必须足数出货，不能少数，15-17天内出货！改蜡出"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "1dac11f8-3343-461a-8baa-a4918393e6fa",
+      "record_id": "reczz28NZfo9BtCV",
+      "production_record_id": "reczz28NZdcu36Nb",
+      "sku": "MOB20-14K",
+      "current_value": "手链\n材质：925纯银\n电镀：厚银+14k金+永漆\n链子：30车花十字链\n6A莫桑石VVS：白色五角星5*5mm/5颗*0.42ct\n（手镶）\n排列：中间一个星星开始，左右两边间隔20mm链接一个星星， 共5个。最后左右两边链23mm\n链子：30车花十字链\n总长:6.5英寸含8mm龙虾扣+2英寸40尾链(不含字印牌总长)5.5mm爱心字字牌（有S925字印）\n证书:白色五角星5*5mm莫桑证书*1",
+      "approved_at": "2026-10-15T07:59:30.056Z",
+      "baseline_at": "2026-10-15T06:57:26.848Z",
+      "baseline_value": null,
+      "baseline_save_id": "36d8780f-9f05-442f-a394-31c39eca5815",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792051409,
+          "time": "2026-10-15 16:03:29",
+          "revision": 89542,
+          "operator": "黄彬琳",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "手链\n材质：925纯银\n电镀：厚银+14k金+永漆\n链子：30车花十字链\n6A莫桑石VVS：白色五角星5*5mm/5颗*0.42ct\n（手镶）\n排列：中间一个星星开始，左右两边间隔20mm链接一个星星， 共5个。最后左右两边链23mm\n链子：30车花十字链\n总长:6.5英寸含8mm龙虾扣+2英寸40尾链(不含字印牌总长)5.5mm爱心字字牌（有S925字印）\n证书:白色五角星5*5mm莫桑证书*1"
+        }
+      ],
+      "latest_source_change_before_approval": null,
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "484c5894-b9ae-4a24-94a9-5be2fbf861b4",
+      "record_id": "reczz28NZfp75wfo",
+      "production_record_id": "reczz28NZdgJtXF4",
+      "sku": "MON47-14K",
+      "current_value": "吊坠\n材质：925纯银\n电镀：厚银+14k金+永漆\n6A莫桑石VVS：白色五角星莫桑5*5mm/1颗*0.42ct（手镶）\n6A莫桑石VVS：白色圆形1mm/16颗*0.005ct\n链子：25闪O链\n倒模件：挂在链子中间总链长：16英寸含8mm龙虾扣+2英寸40尾链(不含字印牌总长)5.5mm爱心字字牌（有S925字印）\n证书：白色五角星5mm莫桑证书*1",
+      "approved_at": "2026-10-15T07:59:33.909Z",
+      "baseline_at": "2026-10-15T07:01:23.171Z",
+      "baseline_value": null,
+      "baseline_save_id": "99271d1a-63a4-4f37-9fd0-6875ba59f764",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792051409,
+          "time": "2026-10-15 16:03:29",
+          "revision": 89542,
+          "operator": "黄彬琳",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "吊坠\n材质：925纯银\n电镀：厚银+14k金+永漆\n6A莫桑石VVS：白色五角星莫桑5*5mm/1颗*0.42ct（手镶）\n6A莫桑石VVS：白色圆形1mm/16颗*0.005ct\n链子：25闪O链\n倒模件：挂在链子中间总链长：16英寸含8mm龙虾扣+2英寸40尾链(不含字印牌总长)5.5mm爱心字字牌（有S925字印）\n证书：白色五角星5mm莫桑证书*1"
+        }
+      ],
+      "latest_source_change_before_approval": null,
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "27c6d1c1-b8ef-47bf-9c38-3fcb626c85c0",
+      "record_id": "reczz28NZfp7F5pH",
+      "production_record_id": "reczz28NZdZ1StCk",
+      "sku": "MOE93-14K",
+      "current_value": "耳饰\n材质：925纯银\n电镀：厚银+14k金+永漆\n6A莫桑石VVS：白色五角星5*5mm/8颗*0.42ct\n（手镶）\n排列：每6mm间隔开\n链子：30车花十字链\n配6mm新款大花耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有925字印\n证书:白色五角星5*5mm莫桑证书*1",
+      "approved_at": "2026-10-15T07:59:30.085Z",
+      "baseline_at": "2026-10-15T07:02:59.280Z",
+      "baseline_value": null,
+      "baseline_save_id": "eee100aa-3015-4241-8d94-0a9f104c6211",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792051409,
+          "time": "2026-10-15 16:03:29",
+          "revision": 89542,
+          "operator": "黄彬琳",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "耳饰\n材质：925纯银\n电镀：厚银+14k金+永漆\n6A莫桑石VVS：白色五角星5*5mm/8颗*0.42ct\n（手镶）\n排列：每6mm间隔开\n链子：30车花十字链\n配6mm新款大花耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有925字印\n证书:白色五角星5*5mm莫桑证书*1"
+        }
+      ],
+      "latest_source_change_before_approval": null,
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "35250274-5de5-4bdb-9e2f-37dfc49c3bb9",
+      "record_id": "reczz28NZfp7Hist",
+      "production_record_id": "reczz28NZdZ2NKFS",
+      "sku": "MOE93-P",
+      "current_value": "耳饰\n材质：925纯银\n电镀：厚银+白金\n6A莫桑石VVS：白色五角星5*5mm/8颗*0.42ct\n（手镶）\n排列：每6mm间隔开\n链子：30车花十字链\n配6mm新款大花耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有925字印\n证书:白色五角星5*5mm莫桑证书*1",
+      "approved_at": "2026-10-15T07:59:30.092Z",
+      "baseline_at": "2026-10-15T07:01:57.719Z",
+      "baseline_value": null,
+      "baseline_save_id": "5607d651-ae5b-40eb-927a-2bba70f870ee",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792051409,
+          "time": "2026-10-15 16:03:29",
+          "revision": 89542,
+          "operator": "黄彬琳",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "耳饰\n材质：925纯银\n电镀：厚银+白金\n6A莫桑石VVS：白色五角星5*5mm/8颗*0.42ct\n（手镶）\n排列：每6mm间隔开\n链子：30车花十字链\n配6mm新款大花耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有925字印\n证书:白色五角星5*5mm莫桑证书*1"
+        }
+      ],
+      "latest_source_change_before_approval": null,
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "6253d640-ec2c-4554-a0d9-91e9bd3d27f2",
+      "record_id": "reczz28NZfp7PAtC",
+      "production_record_id": "reczz28NZdgBaIxm",
+      "sku": "MON47-P",
+      "current_value": "吊坠\n材质：925纯银\n电镀：厚银+白金\n6A莫桑石VVS：白色五角星莫桑5*5mm/1颗*0.42ct（手镶）\n6A莫桑石VVS：白色圆形1mm/16颗*0.005ct\n链子：25闪O链\n倒模件：挂在链子中间总链长：16英寸含8mm龙虾扣+2英寸40尾链(不含字印牌总长)5.5mm爱心字字牌（有S925字印）\n证书：白色五角星5mm莫桑证书*1",
+      "approved_at": "2026-10-15T07:59:33.919Z",
+      "baseline_at": "2026-10-15T07:08:36.983Z",
+      "baseline_value": null,
+      "baseline_save_id": "6c150e51-c6b8-4bd1-9914-84126fb6519b",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792051409,
+          "time": "2026-10-15 16:03:29",
+          "revision": 89542,
+          "operator": "黄彬琳",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "吊坠\n材质：925纯银\n电镀：厚银+白金\n6A莫桑石VVS：白色五角星莫桑5*5mm/1颗*0.42ct（手镶）\n6A莫桑石VVS：白色圆形1mm/16颗*0.005ct\n链子：25闪O链\n倒模件：挂在链子中间总链长：16英寸含8mm龙虾扣+2英寸40尾链(不含字印牌总长)5.5mm爱心字字牌（有S925字印）\n证书：白色五角星5mm莫桑证书*1"
+        }
+      ],
+      "latest_source_change_before_approval": null,
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "76067fca-cc7c-41e7-a38d-17ed1e648cf9",
+      "record_id": "reczz28NZfp7StkJ",
+      "production_record_id": "reczz28NZdgH0gA7",
+      "sku": "MON48-14K",
+      "current_value": "项链（灵动）\n材质：925纯银\n电镀：厚银+14k金+永漆\n6A莫桑石VVS：白色圆形5mm/1颗*0.5ct\n白色圆形2mm/7颗*0.03ct\n白色圆形1.5mm/6颗*0.015ct\n白色圆形1.25mm/1颗*0.009ct\n链子：25闪O\n总链长：16英寸含8mm龙虾扣+2英寸40尾链(不含字印牌总长)5.5mm爱心字字牌（有S925字印）\n证书:白色圆形5mm莫桑证书*1",
+      "approved_at": "2026-10-15T07:59:33.925Z",
+      "baseline_at": "2026-10-15T07:09:44.033Z",
+      "baseline_value": null,
+      "baseline_save_id": "b07ffdb0-07f5-4c17-bf48-f93cdedcfd3a",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792051409,
+          "time": "2026-10-15 16:03:29",
+          "revision": 89542,
+          "operator": "黄彬琳",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "项链（灵动）\n材质：925纯银\n电镀：厚银+14k金+永漆\n6A莫桑石VVS：白色圆形5mm/1颗*0.5ct\n白色圆形2mm/7颗*0.03ct\n白色圆形1.5mm/6颗*0.015ct\n白色圆形1.25mm/1颗*0.009ct\n链子：25闪O\n总链长：16英寸含8mm龙虾扣+2英寸40尾链(不含字印牌总长)5.5mm爱心字字牌（有S925字印）\n证书:白色圆形5mm莫桑证书*1"
+        }
+      ],
+      "latest_source_change_before_approval": null,
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "b70d4114-f68e-44f1-9ad3-6d05a99d6593",
+      "record_id": "reczz28NZfp7YUIl",
+      "production_record_id": "reczz28NZdZ23VT8",
+      "sku": "MOE91-14K",
+      "current_value": "耳饰\n材质：925纯银\n电镀：厚银+14k金+永漆\n6A莫桑石VVS：白色五角星5*5mm/4颗*0.42ct\n（手镶）\n6A莫桑石VVS：白色圆形1.2mm/4颗*0.008ct\n内壁激光S925字印和（D1.71CT）字印\n证书:白色五角星5*5mm莫桑证书*1",
+      "approved_at": "2026-10-15T07:59:30.075Z",
+      "baseline_at": "2026-10-15T07:02:16.585Z",
+      "baseline_value": null,
+      "baseline_save_id": "22e73bd1-5db5-4d89-9964-f7007039c004",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792051409,
+          "time": "2026-10-15 16:03:29",
+          "revision": 89542,
+          "operator": "黄彬琳",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "耳饰\n材质：925纯银\n电镀：厚银+14k金+永漆\n6A莫桑石VVS：白色五角星5*5mm/4颗*0.42ct\n（手镶）\n6A莫桑石VVS：白色圆形1.2mm/4颗*0.008ct\n内壁激光S925字印和（D1.71CT）字印\n证书:白色五角星5*5mm莫桑证书*1"
+        }
+      ],
+      "latest_source_change_before_approval": null,
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "63eff664-f96d-4d91-b437-0430eb447487",
+      "record_id": "reczz28NZfp7gFd1",
+      "production_record_id": "reczz28NZdZ44bDb",
+      "sku": "MOE96-P",
+      "current_value": "耳饰\n材质：925纯银\n电镀：厚银+白金\n倒模件：分左右\n6A莫桑石VVS：白色五角星莫桑5*5mm/2颗*0.42ct（手镶）\n6A莫桑石VVS：白色圆形1mm/32颗*0.005ct\n配6mm新款大花耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有925字印\n证书：白色五角星5mm莫桑证书*1",
+      "approved_at": "2026-10-15T07:59:30.103Z",
+      "baseline_at": "2026-10-15T07:13:45.574Z",
+      "baseline_value": null,
+      "baseline_save_id": "e8b9ca7b-81b1-464f-b8b6-3ef573b3f774",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792051409,
+          "time": "2026-10-15 16:03:29",
+          "revision": 89542,
+          "operator": "黄彬琳",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "耳饰\n材质：925纯银\n电镀：厚银+白金\n倒模件：分左右\n6A莫桑石VVS：白色五角星莫桑5*5mm/2颗*0.42ct（手镶）\n6A莫桑石VVS：白色圆形1mm/32颗*0.005ct\n配6mm新款大花耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有925字印\n证书：白色五角星5mm莫桑证书*1"
+        }
+      ],
+      "latest_source_change_before_approval": null,
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "9c28d670-8ad6-4627-a3fb-8740e429702e",
+      "record_id": "reczz28NZfqfarim",
+      "production_record_id": "reczz28NZdabmxyS",
+      "sku": "MOE96-14K",
+      "current_value": "耳饰\n材质：925纯银\n电镀：厚银+14k金+永漆\n倒模件：分左右\n6A莫桑石VVS：白色五角星莫桑5*5mm/2颗*0.42ct（手镶）\n6A莫桑石VVS：白色圆形1mm/32颗*0.005ct\n配6mm新款大花耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有925字印\n证书：白色五角星5mm莫桑证书*1",
+      "approved_at": "2026-10-15T07:59:30.097Z",
+      "baseline_at": "2026-10-15T07:13:29.200Z",
+      "baseline_value": null,
+      "baseline_save_id": "64dc1066-4c36-4270-8a12-1b254dfbeb7b",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792051409,
+          "time": "2026-10-15 16:03:29",
+          "revision": 89542,
+          "operator": "黄彬琳",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "耳饰\n材质：925纯银\n电镀：厚银+14k金+永漆\n倒模件：分左右\n6A莫桑石VVS：白色五角星莫桑5*5mm/2颗*0.42ct（手镶）\n6A莫桑石VVS：白色圆形1mm/32颗*0.005ct\n配6mm新款大花耳堵，耳堵需有S925字印\n耳针：8x11mm银耳针，耳针上需要有925字印\n证书：白色五角星5mm莫桑证书*1"
+        }
+      ],
+      "latest_source_change_before_approval": null,
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "6b4689f9-6bf1-4b77-aadc-c7226edfeedd",
+      "record_id": "reczz28NZfqfkbC1",
+      "production_record_id": "reczz28NZdgH12Px",
+      "sku": "MON48-P",
+      "current_value": "项链（灵动）\n材质：925纯银\n电镀：厚银+白金\n倒模件尺寸：12.3*11.5mm\n6A莫桑石VVS：白色圆形5mm/1颗*0.5ct\n白色圆形2mm/7颗*0.03ct\n白色圆形1.5mm/6颗*0.015ct\n白色圆形1.25mm/1颗\n链子：25闪O\n总链长：16英寸含8mm龙虾扣+2英寸40尾链(不含字印牌总长)5.5mm爱心字字牌（有S925字印）\n证书:白色圆形5mm莫桑证书*1",
+      "approved_at": "2026-10-15T07:59:33.931Z",
+      "baseline_at": "2026-10-15T07:02:36.565Z",
+      "baseline_value": null,
+      "baseline_save_id": "da280d2f-5083-4f22-bb24-287e37f41660",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792051409,
+          "time": "2026-10-15 16:03:29",
+          "revision": 89542,
+          "operator": "黄彬琳",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "项链（灵动）\n材质：925纯银\n电镀：厚银+白金\n倒模件尺寸：12.3*11.5mm\n6A莫桑石VVS：白色圆形5mm/1颗*0.5ct\n白色圆形2mm/7颗*0.03ct\n白色圆形1.5mm/6颗*0.015ct\n白色圆形1.25mm/1颗\n链子：25闪O\n总链长：16英寸含8mm龙虾扣+2英寸40尾链(不含字印牌总长)5.5mm爱心字字牌（有S925字印）\n证书:白色圆形5mm莫桑证书*1"
+        }
+      ],
+      "latest_source_change_before_approval": null,
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "425942e6-eb46-4c30-b613-4b10768cf53b",
+      "record_id": "reczz28NZfqfl3Fn",
+      "production_record_id": "reczz28NZdZ1t5PE",
+      "sku": "MOE91-P",
+      "current_value": "耳饰\n材质：925纯银\n电镀：厚银+白金\n6A莫桑石VVS：白色五角星5*5mm/4颗*0.42ct\n（手镶）\n6A莫桑石VVS：白色圆形1.2mm/4颗*0.008ct\n内壁激光S925字印和（D1.71CT）字印\n证书:白色五角星5*5mm莫桑证书*1",
+      "approved_at": "2026-10-15T07:59:30.081Z",
+      "baseline_at": "2026-10-15T07:14:54.224Z",
+      "baseline_value": null,
+      "baseline_save_id": "dc1629c8-d0a4-49c7-8897-2b349fe625f7",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792051409,
+          "time": "2026-10-15 16:03:29",
+          "revision": 89542,
+          "operator": "黄彬琳",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "耳饰\n材质：925纯银\n电镀：厚银+白金\n6A莫桑石VVS：白色五角星5*5mm/4颗*0.42ct\n（手镶）\n6A莫桑石VVS：白色圆形1.2mm/4颗*0.008ct\n内壁激光S925字印和（D1.71CT）字印\n证书:白色五角星5*5mm莫桑证书*1"
+        }
+      ],
+      "latest_source_change_before_approval": null,
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "79df0b72-1c29-44d8-8269-899303c78c64",
+      "record_id": "reczz28NZfqfsKen",
+      "production_record_id": "reczz28NZddwUIQz",
+      "sku": "MOB20-P",
+      "current_value": "手链\n材质：925纯银\n电镀：厚银+白金\n链子：30车花十字链\n6A莫桑石VVS：白色五角星5*5mm/5颗*0.42ct\n（手镶）\n排列：中间一个星星开始，左右两边间隔20mm链接一个星星， 共5个。最后左右两边链23mm\n链子：30车花十字链\n总长:6.5英寸含8mm龙虾扣+2英寸40尾链(不含字印牌总长)5.5mm爱心字字牌（有S925字印）\n证书:白色五角星5*5mm莫桑证书*1",
+      "approved_at": "2026-10-15T07:59:30.068Z",
+      "baseline_at": "2026-10-15T07:10:15.261Z",
+      "baseline_value": null,
+      "baseline_save_id": "0f422305-5009-483c-a9fe-1b242ca7dbc3",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792051409,
+          "time": "2026-10-15 16:03:29",
+          "revision": 89542,
+          "operator": "黄彬琳",
+          "field": "生产要求（跟单填写）",
+          "before": "",
+          "after": "手链\n材质：925纯银\n电镀：厚银+白金\n链子：30车花十字链\n6A莫桑石VVS：白色五角星5*5mm/5颗*0.42ct\n（手镶）\n排列：中间一个星星开始，左右两边间隔20mm链接一个星星， 共5个。最后左右两边链23mm\n链子：30车花十字链\n总长:6.5英寸含8mm龙虾扣+2英寸40尾链(不含字印牌总长)5.5mm爱心字字牌（有S925字印）\n证书:白色五角星5*5mm莫桑证书*1"
+        }
+      ],
+      "latest_source_change_before_approval": null,
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "1089af0f-6e69-4aa6-81e1-1c7ec164c3bd",
+      "record_id": "reczz28NyYq3crK8",
+      "production_record_id": "reczz28Ncq6gpXcv",
+      "sku": "GZR1136-P-5",
+      "current_value": "MOR26-P-5戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金\n8A特级石白色：水滴3*5mm/22颗/0.35CT/1颗 (手镶)（我们提供），\n闭口美码5#\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n注意：爪的造型",
+      "approved_at": "2026-10-17T08:18:49.640Z",
+      "baseline_at": "2026-10-16T10:04:05.083Z",
+      "baseline_value": "MOR26-P-5戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金\n8A特级石白色：水滴3*5mm/23颗/0.35CT/1颗 (手镶)（我们提供），\n闭口美码5#\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n注意：爪的造型",
+      "baseline_save_id": "27741649-bc55-494f-8eab-caad876187b3",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792405254,
+          "time": "2026-10-19 18:20:54",
+          "revision": 93316,
+          "operator": "莫熳静",
+          "field": "生产要求（跟单填写）",
+          "before": "MOR26-P-5戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金\n8A特级石白色：水滴3*5mm/23颗/0.35CT/1颗 (手镶)（我们提供），\n闭口美码5#\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n注意：爪的造型",
+          "after": "MOR26-P-5戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金\n8A特级石白色：水滴3*5mm/22颗/0.35CT/1颗 (手镶)（我们提供），\n闭口美码5#\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n注意：爪的造型"
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1792144119,
+        "time": "2026-10-16 17:48:39",
+        "revision": 91862,
+        "operator": "莫熳静",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "MOR26-P-5戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金\n8A特级石白色：水滴3*5mm/23颗/0.35CT/1颗 (手镶)（我们提供），\n闭口美码5#\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n注意：爪的造型"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "6e272b20-1559-4ccf-8f91-e16f14e7d24f",
+      "record_id": "reczz28NyYq3iWg3",
+      "production_record_id": "reczz28Ncr2WDqXQ",
+      "sku": "GZR1136-P-6",
+      "current_value": "MOR26-P-6戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金\n8A特级石白色：水滴3*5mm/22颗 /0.35CT/1颗(手镶)（我们提供），\n闭口美码6#\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n注意：爪的造型",
+      "approved_at": "2026-10-17T08:18:49.647Z",
+      "baseline_at": "2026-10-16T10:07:35.214Z",
+      "baseline_value": "MOR26-P-6戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金\n8A特级石白色：水滴3*5mm/24颗 /0.35CT/1颗(手镶)（我们提供），\n闭口美码6#\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n注意：爪的造型",
+      "baseline_save_id": "1e536a6e-f3ce-486f-b5b5-7eaae952790d",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792405260,
+          "time": "2026-10-19 18:21:00",
+          "revision": 93317,
+          "operator": "莫熳静",
+          "field": "生产要求（跟单填写）",
+          "before": "MOR26-P-6戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金\n8A特级石白色：水滴3*5mm/24颗 /0.35CT/1颗(手镶)（我们提供），\n闭口美码6#\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n注意：爪的造型",
+          "after": "MOR26-P-6戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金\n8A特级石白色：水滴3*5mm/22颗 /0.35CT/1颗(手镶)（我们提供），\n闭口美码6#\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n注意：爪的造型"
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1792144125,
+        "time": "2026-10-16 17:48:45",
+        "revision": 91863,
+        "operator": "莫熳静",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "MOR26-P-6戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金\n8A特级石白色：水滴3*5mm/24颗 /0.35CT/1颗(手镶)（我们提供），\n闭口美码6#\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n注意：爪的造型"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "d274e1fb-a1b7-4ac2-9ec2-166052ba65ee",
+      "record_id": "reczz28NyYq3lGdy",
+      "production_record_id": "reczz28NcrJArL8Y",
+      "sku": "GZR1136-P-7",
+      "current_value": "MOR26-P-7戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金，\n8A特级石白色：水滴形3*5mm/22颗 (手镶)（我们提供），，\n闭口美码7#，\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n字印注意：爪的效果",
+      "approved_at": "2026-10-17T08:18:49.653Z",
+      "baseline_at": "2026-10-16T10:05:21.887Z",
+      "baseline_value": "MOR26-P-7戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金，\n8A特级石白色：水滴形3*5mm/25颗 (手镶)（我们提供），，\n闭口美码7#，\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n字印注意：爪的效果",
+      "baseline_save_id": "ac912783-25e9-47a3-ab13-bc3539754689",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792405267,
+          "time": "2026-10-19 18:21:07",
+          "revision": 93318,
+          "operator": "莫熳静",
+          "field": "生产要求（跟单填写）",
+          "before": "MOR26-P-7戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金，\n8A特级石白色：水滴形3*5mm/25颗 (手镶)（我们提供），，\n闭口美码7#，\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n字印注意：爪的效果",
+          "after": "MOR26-P-7戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金，\n8A特级石白色：水滴形3*5mm/22颗 (手镶)（我们提供），，\n闭口美码7#，\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n字印注意：爪的效果"
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1792144210,
+        "time": "2026-10-16 17:50:10",
+        "revision": 91867,
+        "operator": "莫熳静",
+        "field": "生产要求（跟单填写）",
+        "before": "MOR26-P-7戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金，\n8A特级石白色：水滴形3*5mm/16颗 (手镶)（我们提供），，\n闭口美码7#，\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n字印注意：爪的效果",
+        "after": "MOR26-P-7戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金，\n8A特级石白色：水滴形3*5mm/25颗 (手镶)（我们提供），，\n闭口美码7#，\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n字印注意：爪的效果"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "d8f155ba-f974-416d-bf7e-139aa08a161e",
+      "record_id": "reczz28NyYq3qwap",
+      "production_record_id": "reczz28NcrNmn2jt",
+      "sku": "GZR1136-P-9",
+      "current_value": "MOR26-P-9戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金\n8A特级石白色：水滴3*5mm/26颗/0.35CT/1颗 (手镶)（我们提供），\n闭口美码9#\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n注意：爪的造型",
+      "approved_at": "2026-10-17T08:18:49.670Z",
+      "baseline_at": "2026-10-16T10:07:02.782Z",
+      "baseline_value": "MOR26-P-9戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金\n8A特级石白色：水滴3*5mm/25颗/0.35CT/1颗 (手镶)（我们提供），\n闭口美码9#\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n注意：爪的造型",
+      "baseline_save_id": "7d9cbe67-a920-4f5b-bbb8-2cc9fd5dc9f9",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792405280,
+          "time": "2026-10-19 18:21:20",
+          "revision": 93320,
+          "operator": "莫熳静",
+          "field": "生产要求（跟单填写）",
+          "before": "MOR26-P-9戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金\n8A特级石白色：水滴3*5mm/25颗/0.35CT/1颗 (手镶)（我们提供），\n闭口美码9#\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n注意：爪的造型",
+          "after": "MOR26-P-9戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金\n8A特级石白色：水滴3*5mm/26颗/0.35CT/1颗 (手镶)（我们提供），\n闭口美码9#\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n注意：爪的造型"
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1792144151,
+        "time": "2026-10-16 17:49:11",
+        "revision": 91866,
+        "operator": "莫熳静",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "MOR26-P-9戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金\n8A特级石白色：水滴3*5mm/25颗/0.35CT/1颗 (手镶)（我们提供），\n闭口美码9#\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n注意：爪的造型"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "8a4cdc56-21ae-4d92-8f40-0777a24b797d",
+      "record_id": "reczz28NyYwdTJou",
+      "production_record_id": "reczz28NcrLHZpsw",
+      "sku": "GZR1136-P-8",
+      "current_value": "MOR26-P-8戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金\n8A特级石白色：水滴3*5mm/24颗/0.35CT/1颗 (手镶)（我们提供），\n闭口美码8#\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n注意：爪的造型",
+      "approved_at": "2026-10-17T08:18:49.662Z",
+      "baseline_at": "2026-10-16T10:08:42.686Z",
+      "baseline_value": "MOR26-P-8戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金\n8A特级石白色：水滴3*5mm/25颗/0.35CT/1颗 (手镶)（我们提供），\n闭口美码8#\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n注意：爪的造型",
+      "baseline_save_id": "14874dad-bb4e-46b2-843e-d984d46a0b55",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792405273,
+          "time": "2026-10-19 18:21:13",
+          "revision": 93319,
+          "operator": "莫熳静",
+          "field": "生产要求（跟单填写）",
+          "before": "MOR26-P-8戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金\n8A特级石白色：水滴3*5mm/25颗/0.35CT/1颗 (手镶)（我们提供），\n闭口美码8#\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n注意：爪的造型",
+          "after": "MOR26-P-8戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金\n8A特级石白色：水滴3*5mm/24颗/0.35CT/1颗 (手镶)（我们提供），\n闭口美码8#\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n注意：爪的造型"
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1792144144,
+        "time": "2026-10-16 17:49:04",
+        "revision": 91865,
+        "operator": "莫熳静",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "MOR26-P-8戒指换8A特级石白色，加客人LOGO图案，其余不变，\n材质：925纯银\n电镀：厚银+白金\n8A特级石白色：水滴3*5mm/25颗/0.35CT/1颗 (手镶)（我们提供），\n闭口美码8#\n戒指内壁镭射S925字印+加客人LOGO图案（有文件），\n注意：爪的造型"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "481b4285-bc1c-4784-9fd5-700f659e817e",
+      "record_id": "reczz28NyZGZkmNM",
+      "production_record_id": "reczz28Nd7eaQ8XS",
+      "sku": "GZR1142-P-R-7",
+      "current_value": "SR204-R-7戒指加客人LOGO图案，\n材质：925纯银，\n电镀：白金，\n5A石头：5#红刚玉1.5mm*15粒 ，\n码数：7码，\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）,",
+      "approved_at": "2026-10-17T08:19:19.576Z",
+      "baseline_at": "2026-10-16T08:58:41.267Z",
+      "baseline_value": "SR188-R-7戒指加客人LOGO图案，\n材质：925纯银，\n电镀：白金，\n5A石头：5#红刚玉1.5mm*15粒 ，\n码数：7码，\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）,",
+      "baseline_save_id": "9f2591f0-bba8-41da-9472-7241768deb0f",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792407032,
+          "time": "2026-10-19 18:50:32",
+          "revision": 93378,
+          "operator": "莫熳静",
+          "field": "生产要求（跟单填写）",
+          "before": "SR188-R-7戒指加客人LOGO图案，\n材质：925纯银，\n电镀：白金，\n5A石头：5#红刚玉1.5mm*15粒 ，\n码数：7码，\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）,",
+          "after": "SR204-R-7戒指加客人LOGO图案，\n材质：925纯银，\n电镀：白金，\n5A石头：5#红刚玉1.5mm*15粒 ，\n码数：7码，\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）,"
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1792130387,
+        "time": "2026-10-16 13:59:47",
+        "revision": 91290,
+        "operator": "莫熳静",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "SR188-R-7戒指加客人LOGO图案，\n材质：925纯银，\n电镀：白金，\n5A石头：5#红刚玉1.5mm*15粒 ，\n码数：7码，\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）,"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "a06a70b6-0c3d-4d4c-8fb7-4a474c8b1cc1",
+      "record_id": "reczz28NyZGZzLit",
+      "production_record_id": "reczz28Nd9mHV1EN",
+      "sku": "GZR1142-P-L-5",
+      "current_value": "SR204-L-7戒指改5码，改蜡板做货，加客人LOGO图案，\n材质：925纯银，\n电镀：白金，\n5A石头：深蓝色1.5mm*15粒 ，\n码数：5码，\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）,",
+      "approved_at": "2026-10-17T08:19:04.606Z",
+      "baseline_at": "2026-10-16T09:03:05.224Z",
+      "baseline_value": "SR188-L-6戒指改5码，改蜡板做货，加客人LOGO图案，\n材质：925纯银，\n电镀：白金，\n5A石头：深蓝色1.5mm*15粒 ，\n码数：5码，\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）,",
+      "baseline_save_id": "b5b41709-8a94-4906-9dbe-30dcf5e544e3",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792406875,
+          "time": "2026-10-19 18:47:55",
+          "revision": 93368,
+          "operator": "莫熳静",
+          "field": "生产要求（跟单填写）",
+          "before": "SR188-L-6戒指改5码，改蜡板做货，加客人LOGO图案，\n材质：925纯银，\n电镀：白金，\n5A石头：深蓝色1.5mm*15粒 ，\n码数：5码，\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）,",
+          "after": "SR204-L-7戒指改5码，改蜡板做货，加客人LOGO图案，\n材质：925纯银，\n电镀：白金，\n5A石头：深蓝色1.5mm*15粒 ，\n码数：5码，\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）,"
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1792130387,
+        "time": "2026-10-16 13:59:47",
+        "revision": 91290,
+        "operator": "莫熳静",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "SR188-L-6戒指改5码，改蜡板做货，加客人LOGO图案，\n材质：925纯银，\n电镀：白金，\n5A石头：深蓝色1.5mm*15粒 ，\n码数：5码，\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）,"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "0f703ddf-6c57-4a50-ab7f-9e257e6f98e2",
+      "record_id": "reczz28NyZNrsJSc",
+      "production_record_id": "reczz28NdBwqoS4m",
+      "sku": "GZR88-P-5",
+      "current_value": "SR196-W-7戒指改5码，改蜡板做货，换8A特级石白色,加客人LOGO图案，\n按样品做\n材质：S925纯银，\n电镀：白金，\n石头：8A特级石白色\n码数：5码\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）, \n女款有石头！",
+      "approved_at": "2026-10-17T08:19:19.645Z",
+      "baseline_at": "2026-10-16T09:49:21.697Z",
+      "baseline_value": "SR196-W-6戒指改5码，改蜡板做货，换8A特级石白色,加客人LOGO图案，\n按样品做\n材质：S925纯银，\n电镀：白金，\n石头：8A特级石白色\n码数：5码\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）, \n女款有石头！",
+      "baseline_save_id": "b6416a13-cba8-4f71-973a-691269985344",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792405822,
+          "time": "2026-10-19 18:30:22",
+          "revision": 93332,
+          "operator": "莫熳静",
+          "field": "生产要求（跟单填写）",
+          "before": "SR196-W-6戒指改5码，改蜡板做货，换8A特级石白色,加客人LOGO图案，\n按样品做\n材质：S925纯银，\n电镀：白金，\n石头：8A特级石白色\n码数：5码\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）, \n女款有石头！",
+          "after": "SR196-W-7戒指改5码，改蜡板做货，换8A特级石白色,加客人LOGO图案，\n按样品做\n材质：S925纯银，\n电镀：白金，\n石头：8A特级石白色\n码数：5码\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）, \n女款有石头！"
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1792130387,
+        "time": "2026-10-16 13:59:47",
+        "revision": 91290,
+        "operator": "莫熳静",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "SR196-W-6戒指改5码，改蜡板做货，换8A特级石白色,加客人LOGO图案，\n按样品做\n材质：S925纯银，\n电镀：白金，\n石头：8A特级石白色\n码数：5码\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）, \n女款有石头！"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "272a7704-5b10-43de-96c1-e7756e1eb385",
+      "record_id": "reczz28NyZNs3cHk",
+      "production_record_id": "reczz28NdGPT0TIh",
+      "sku": "GZR1143-P-5",
+      "current_value": "SR217-8戒指改5码，改蜡板做货，加客人LOGO图案，\n材质：S925银，\n电镀：白金，\n码数: 5，\n锆石：5A海蓝锆（石头颜色按图片做货）,\n戒指内圈激光S925+加客人LOGO图案（有文件）,",
+      "approved_at": "2026-10-17T08:19:19.598Z",
+      "baseline_at": "2026-10-16T08:20:31.326Z",
+      "baseline_value": "SR217-6戒指改5码，改蜡板做货，加客人LOGO图案，\n材质：S925银，\n电镀：白金，\n码数: 5，\n锆石：5A海蓝锆（石头颜色按图片做货）,\n戒指内圈激光S925+加客人LOGO图案（有文件）,",
+      "baseline_save_id": "73bcf14c-e1ff-4821-8abd-6feba773a1e3",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792406427,
+          "time": "2026-10-19 18:40:27",
+          "revision": 93343,
+          "operator": "莫熳静",
+          "field": "生产要求（跟单填写）",
+          "before": "SR217-6戒指改5码，改蜡板做货，加客人LOGO图案，\n材质：S925银，\n电镀：白金，\n码数: 5，\n锆石：5A海蓝锆（石头颜色按图片做货）,\n戒指内圈激光S925+加客人LOGO图案（有文件）,",
+          "after": "SR217-8戒指改5码，改蜡板做货，加客人LOGO图案，\n材质：S925银，\n电镀：白金，\n码数: 5，\n锆石：5A海蓝锆（石头颜色按图片做货）,\n戒指内圈激光S925+加客人LOGO图案（有文件）,"
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1792130387,
+        "time": "2026-10-16 13:59:47",
+        "revision": 91290,
+        "operator": "莫熳静",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "SR217-6戒指改5码，改蜡板做货，加客人LOGO图案，\n材质：S925银，\n电镀：白金，\n码数: 5，\n锆石：5A海蓝锆（石头颜色按图片做货）,\n戒指内圈激光S925+加客人LOGO图案（有文件）,"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "ea06de96-05bd-464f-aa8f-1aad4fa44e53",
+      "record_id": "reczz28NyZNsLTHA",
+      "production_record_id": "reczz28NdAo5tGva",
+      "sku": "GZR1142-P-L-7",
+      "current_value": "SR204-L-7戒指加客人LOGO图案，\n材质：925纯银，\n电镀：白金，\n5A石头：深蓝色1.5mm*15粒 ，\n码数：7码，\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）,",
+      "approved_at": "2026-10-17T08:19:04.616Z",
+      "baseline_at": "2026-10-16T09:04:15.130Z",
+      "baseline_value": "SR188-L-7戒指加客人LOGO图案，\n材质：925纯银，\n电镀：白金，\n5A石头：深蓝色1.5mm*15粒 ，\n码数：7码，\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）,",
+      "baseline_save_id": "4d9043f8-bfd4-4736-88e8-327d6bf81ca0",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792406900,
+          "time": "2026-10-19 18:48:20",
+          "revision": 93370,
+          "operator": "莫熳静",
+          "field": "生产要求（跟单填写）",
+          "before": "SR188-L-7戒指加客人LOGO图案，\n材质：925纯银，\n电镀：白金，\n5A石头：深蓝色1.5mm*15粒 ，\n码数：7码，\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）,",
+          "after": "SR204-L-7戒指加客人LOGO图案，\n材质：925纯银，\n电镀：白金，\n5A石头：深蓝色1.5mm*15粒 ，\n码数：7码，\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）,"
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1792130387,
+        "time": "2026-10-16 13:59:47",
+        "revision": 91290,
+        "operator": "莫熳静",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "SR188-L-7戒指加客人LOGO图案，\n材质：925纯银，\n电镀：白金，\n5A石头：深蓝色1.5mm*15粒 ，\n码数：7码，\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）,"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    },
+    {
+      "labor_id": "bc880e3a-7f2b-4827-b327-c5a87c7ced76",
+      "record_id": "reczz28NyZVnwv1o",
+      "production_record_id": "reczz28Nd6pTVCI2",
+      "sku": "GZR1142-P-R-5",
+      "current_value": "SR204-R-7戒指改5码，改蜡板做货，加客人LOGO图案，\n材质：925纯银，\n电镀：白金，\n5A石头：5#红刚玉1.5mm*15粒 ，\n码数：5码，\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）,",
+      "approved_at": "2026-10-17T08:19:19.553Z",
+      "baseline_at": "2026-10-16T08:57:30.981Z",
+      "baseline_value": "SR188-R-6戒指改5码，改蜡板做货，加客人LOGO图案，\n材质：925纯银，\n电镀：白金，\n5A石头：5#红刚玉1.5mm*15粒 ，\n码数：5码，\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）,",
+      "baseline_save_id": "842520f4-1256-41be-9862-ffe29dc9aa6b",
+      "category": "approved_source_change",
+      "history_covered_through_approval": true,
+      "source_changes_after_approval": [
+        {
+          "timestamp": 1792407008,
+          "time": "2026-10-19 18:50:08",
+          "revision": 93376,
+          "operator": "莫熳静",
+          "field": "生产要求（跟单填写）",
+          "before": "SR188-R-6戒指改5码，改蜡板做货，加客人LOGO图案，\n材质：925纯银，\n电镀：白金，\n5A石头：5#红刚玉1.5mm*15粒 ，\n码数：5码，\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）,",
+          "after": "SR204-R-7戒指改5码，改蜡板做货，加客人LOGO图案，\n材质：925纯银，\n电镀：白金，\n5A石头：5#红刚玉1.5mm*15粒 ，\n码数：5码，\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）,"
+        }
+      ],
+      "latest_source_change_before_approval": {
+        "timestamp": 1792130387,
+        "time": "2026-10-16 13:59:47",
+        "revision": 91290,
+        "operator": "莫熳静",
+        "field": "生产要求（跟单填写）",
+        "before": "",
+        "after": "SR188-R-6戒指改5码，改蜡板做货，加客人LOGO图案，\n材质：925纯银，\n电镀：白金，\n5A石头：5#红刚玉1.5mm*15粒 ，\n码数：5码，\n戒指内圈激光打S925字印+加客人LOGO图案（有文件）,"
+      },
+      "link_changes_after_approval": [],
+      "post_approval_manual_requirement_audits": []
+    }
+  ]
+}

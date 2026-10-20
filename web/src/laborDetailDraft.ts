@@ -5,7 +5,7 @@ export const LABOR_CLIENT_SAVE_FIELDS = [
   '工费', '给供应商的版费', '修改供应商',
   '银价', '链接', '半成品重量',
   '材质', '款式', '规格', '品质要求', '客户名称', '下单数量', '倒模重量', '克重', '金价',
-  '最终价格', '最终版费',
+  '最终价格', '最终版费', '生产要求',
 ] as const
 
 export function laborDraftFromDetail(next: LaborDetail): Record<string, string> {
@@ -16,14 +16,14 @@ export function laborDraftFromDetail(next: LaborDetail): Record<string, string> 
   }
 }
 
-export function laborDraftChanges(draft: Record<string, string>, original: Record<string, string>) {
+export function laborDraftChanges(draft: Record<string, string>, original: Record<string, string>, requirementsOnly = false) {
   const fields: Record<string, string> = {}
-  for (const key of LABOR_CLIENT_SAVE_FIELDS) {
+  for (const key of requirementsOnly ? ['生产要求'] : LABOR_CLIENT_SAVE_FIELDS) {
     const next = draft[key] ?? ''
     if (next !== (original[key] ?? '')) fields[key] = next
   }
   const goldPrice = (draft.金价 ?? '').trim()
-  if (goldPrice) fields.金价 = goldPrice
+  if (goldPrice && !requirementsOnly) fields.金价 = goldPrice
   return fields
 }
 

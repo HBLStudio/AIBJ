@@ -254,7 +254,9 @@ export function toPurchaseExportRecord(
     material,
     supplier: base.supplier,
     followerSku: purchaseFollowerSku(fields, productionFields),
-    followerRequirements: purchaseFollowerRequirements(fields, productionFields),
+    followerRequirements: row.labor_status === '审核通过'
+      ? detail.productionRequirements ?? ''
+      : purchaseFollowerRequirements(fields, productionFields),
     quantity: base.quantity,
     silverPrice: numberOrEmpty(detail.silverPrice, calculationFields.银价),
     laborFee: base.laborFee,

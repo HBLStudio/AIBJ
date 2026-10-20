@@ -4,6 +4,7 @@ import {
   LABOR_FEISHU_PROJECTED_FIELDS,
   LABOR_FEISHU_PUT_FIELDS,
   LABOR_LOCAL_PAYLOAD_FIELDS,
+  LABOR_REQUIREMENTS_FIELDS,
   LABOR_OWNER_CONFIRMED_AT_FIELD,
 } from './labor-fields.js'
 
@@ -12,7 +13,7 @@ const feishuPutKeys = new Set<string>([
   ...LABOR_FEISHU_PUT_FIELDS,
   ...LABOR_FEISHU_PROJECTED_FIELDS.filter((name) => name !== LABOR_OWNER_CONFIRMED_AT_FIELD),
 ])
-const localPayloadKeys = new Set<string>(LABOR_LOCAL_PAYLOAD_FIELDS)
+const localPayloadKeys = new Set<string>([...LABOR_LOCAL_PAYLOAD_FIELDS, ...LABOR_REQUIREMENTS_FIELDS])
 const confirmationKeys = new Set<string>(LABOR_CONFIRMATION_AMOUNT_FIELDS)
 
 export function parseLaborMoney(value: unknown): { ok: true; value: number | null } | { ok: false } {

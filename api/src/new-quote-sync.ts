@@ -10,6 +10,7 @@ import { laborNoteDisplayPerson, payloadFields } from './new-quote-fields.js'
 import { insertNewQuoteFieldUpdate } from './labor-outbox.js'
 import { productionPayloadSkipsLabor, resolveSkipLaborInbound, skipLaborFeishuFields } from './production-order-skip-labor.js'
 import { personUnionId } from './quote-store-records.js'
+import { laborRequirementsSnapshot } from './labor-requirements.js'
 
 export const NEW_QUOTE_FORMULA_REFRESH_DELAY_MS = 120_000
 
@@ -95,7 +96,9 @@ export async function syncNewQuoteFromFeishu(
     const inboundPending = localPending && !followerResubmit
     const increaseLabor = Boolean(existingRow?.source_production_quote_id)
     const designDevSeed = existingRow ? null : await loadDesignDevOrderSeed(client, productionRecordId)
-    const mergedPayload = mergeInboundNewQuotePayload(existingRow?.payload, payload, { localPending: inboundPending, increaseLabor })
+    const mergedPayload = mergeInboundNewQuotePayload(existingRow?.payload, payload, {
+      localPending: inboundPending, increaseLabor, localLaborStatus: existingRow?.labor_status,
+    })
     if (designDevSeed) {
       const mergedRecord = mergedPayload as { fields?: Record<string, unknown> }
       mergedRecord.fields = applyDesignDevInboundSeed(mergedRecord.fields ?? {}, designDevSeed)
@@ -159,6 +162,9 @@ export async function syncNewQuoteFromFeishu(
         const mergedRecord = mergedPayload as { fields?: Record<string, unknown> }
         mergedRecord.fields = { ...(mergedRecord.fields ?? {}), ...skipLaborFeishuFields(skipResolved.contractStatus) }
       }
+    }
+    if (nextLaborStatus === '审核通过' && existingRow?.labor_status !== '审核通过') {
+      mergedPayload.fields.生产要求 = await laborRequirementsSnapshot(client, mergedPayload.fields)
     }
     await client.query(
       `INSERT INTO production_quotes

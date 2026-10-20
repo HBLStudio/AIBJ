@@ -92,12 +92,14 @@ export const LABOR_LOCAL_PAYLOAD_FIELDS = [
 ] as const
 
 export const LABOR_CONFIRMATION_AMOUNT_FIELDS = ['最终价格', '最终版费'] as const
+export const LABOR_REQUIREMENTS_FIELDS = ['生产要求'] as const
 
 export const LABOR_CLIENT_SAVE_FIELDS = [
   '工费',
   '给供应商的版费',
   '修改供应商',
   ...LABOR_LOCAL_PAYLOAD_FIELDS,
+  ...LABOR_REQUIREMENTS_FIELDS,
   ...LABOR_CONFIRMATION_AMOUNT_FIELDS,
 ] as const
 
@@ -155,7 +157,7 @@ function payloadFieldsRecord(value: unknown) {
 export function mergeInboundNewQuotePayload(
   localPayload: unknown,
   inboundPayload: { source?: unknown; fields?: Record<string, unknown> },
-  options: { localPending: boolean; increaseLabor: boolean },
+  options: { localPending: boolean; increaseLabor: boolean; localLaborStatus?: string | null },
 ) {
   const localRecord = payloadObject(localPayload)
   const localFields = payloadFieldsRecord(localPayload)
@@ -163,6 +165,9 @@ export function mergeInboundNewQuotePayload(
     ? inboundPayload.fields
     : {}
   const merged = { ...inboundFields }
+  if (options.localLaborStatus === '审核通过') {
+    merged.生产要求 = localFields.生产要求 ?? null
+  }
   for (const key of [...LABOR_LOCAL_PAYLOAD_FIELDS, ...LABOR_LOCAL_SYSTEM_FIELDS, ...LABOR_LOCAL_IMAGE_FIELDS]) {
     if (Object.prototype.hasOwnProperty.call(localFields, key)) merged[key] = localFields[key]
   }

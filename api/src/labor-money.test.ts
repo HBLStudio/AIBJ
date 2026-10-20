@@ -30,7 +30,7 @@ test('splits confirmation amounts from Feishu write fields', () => {
     未知字段: 'x',
   })
   assert.deepEqual(split.feishuFields, { 工费: '10', 银价: '16', 链接: 'https://example.com', 半成品重量: '1.2' })
-  assert.deepEqual(split.localPayloadFields, { 材质: 'S925' })
+  assert.deepEqual(split.localPayloadFields, { 材质: 'S925', 生产要求: '抛光后过蜡' })
   assert.deepEqual(split.localConfirmationFields, { 最终价格: '3200', 最终版费: '' })
 })
 

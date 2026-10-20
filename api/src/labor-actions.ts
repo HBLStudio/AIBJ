@@ -6,6 +6,8 @@ import { insertLaborSaveRecord } from './labor-save-records.js'
 import { enqueueProductionOrderFieldUpdate, revertProductionContractExportStatus, setProductionWorkflowStatusByRecordId } from './production-order-actions.js'
 import { productionProcurementOrderedAtFields } from './production-order-fields.js'
 import type { LaborQueryRow } from './labor-workspace-access.js'
+import { payloadFields } from './new-quote-fields.js'
+import { laborRequirementsSnapshot } from './labor-requirements.js'
 
 type LaborActor = {
   userId: string
@@ -74,10 +76,11 @@ export async function applyLaborAction(
       production_quote_id: string
       urgent_at: Date | string | null
       version: string | number
+      payload: unknown
     }>(
       `SELECT pq.labor_status, pq.labor_type, pq.contract_status, pq.feishu_record_id,
               COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
-              pq.id AS production_quote_id, l.urgent_at, l.version
+              pq.id AS production_quote_id, l.urgent_at, l.version, pq.payload
          FROM labor_fee_confirmations l
          JOIN production_quotes pq ON pq.id = l.production_quote_id
         WHERE l.id = $1 AND l.deleted_at IS NULL
@@ -139,6 +142,10 @@ export async function applyLaborAction(
     const localFields: Record<string, string | number | null> = action === 'approve'
       ? { ...feishuFields, [LABOR_OWNER_CONFIRMED_AT_FIELD]: Date.now() }
       : feishuFields
+    const outboundFields = { ...localFields }
+    if (action === 'approve') {
+      localFields.生产要求 = await laborRequirementsSnapshot(client, payloadFields(current.payload))
+    }
     const nextLaborType = transition.laborType ?? current.labor_type ?? null
     const nextContractStatus = transition.contractStatus ?? current.contract_status ?? null
     await client.query(
@@ -195,7 +202,7 @@ export async function applyLaborAction(
       recordId: current.feishu_record_id ?? '',
       action,
       fromStatus: current.labor_status ?? '',
-      fields: localFields,
+      fields: outboundFields,
       occurrenceId: laborStatusOccurrenceId(row.id, action, current.labor_status ?? '', Number(current.version) + 1),
     })
     if (transition.clearExportedAt) {
@@ -207,7 +214,9 @@ export async function applyLaborAction(
       await revertProductionContractExportStatus(client, current.production_record_id)
     }
     const beforeValue = { status: current.labor_status, laborType: current.labor_type, contractStatus: current.contract_status }
-    const afterValue = { status: transition.laborStatus, laborType: nextLaborType, contractStatus: nextContractStatus, reason: reason || null }
+    const afterValue = { status: transition.laborStatus, laborType: nextLaborType, contractStatus: nextContractStatus, reason: reason || null,
+      ...(action === 'approve' ? { productionRequirements: localFields.生产要求 } : {}),
+    }
     await client.query(
       `INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source)
        VALUES ($1, $2, $3, 'labor_fee_confirmation', $4, $5, $6, 'web')`,

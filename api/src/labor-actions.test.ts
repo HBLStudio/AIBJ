@@ -194,6 +194,7 @@ function mockPool(row: LaborQueryRow, options?: { bossSaved?: boolean; withdrawn
         return {
           rows: [{
             labor_status: row.labor_status,
+            payload: { fields: row.fields },
             labor_type: row.labor_type,
             contract_status: row.contract_status,
             feishu_record_id: row.feishu_record_id,
@@ -248,10 +249,12 @@ test('approve succeeds when final price and plate fee are null', async () => {
   assert.ok(Math.abs(Number(fields['老板已确认的时间']) - Date.now()) < 5_000)
   assert.equal('最终价格' in fields, false)
   assert.equal('最终版费' in fields, false)
+  assert.equal(fields.生产要求, '')
   const outbox = queries.find(({ sql }) => sql.includes('INSERT INTO outbox_messages'))
   assert.match(String(outbox?.params?.[3]), /^feishu\.new_quote\.status:labor-1:approve:老板审核:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
   const outboxFields = (outbox?.params?.[2] as { fields?: Record<string, unknown> } | undefined)?.fields ?? {}
   assert.equal(outboxFields.确认工费状态, '审核通过')
+  assert.equal('生产要求' in outboxFields, false)
   assert.equal(outboxFields['老板已确认的时间'], fields['老板已确认的时间'])
   assert.equal(queries.some(({ sql }) => sql.includes("'feishu.labor.save-record'")), false)
   assert.equal(queries.some(({ sql, params }) => sql.includes('INSERT INTO jobs') && params?.[1] === 'feishu.labor.save-record'), false)

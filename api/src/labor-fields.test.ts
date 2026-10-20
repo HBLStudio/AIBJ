@@ -1,5 +1,22 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+
+test('approved requirements survive formula updates, clears and pending echoes', () => {
+  for (const incoming of ['0.5微米', '', null, undefined]) {
+    for (const localPending of [false, true]) {
+      const result = mergeInboundNewQuotePayload(
+        { fields: { 生产要求: '0.03微米' } },
+        { fields: { 生产要求: incoming, 确认工费状态: '报价处理' } },
+        { localPending, increaseLabor: false, localLaborStatus: '审核通过' },
+      )
+      assert.equal(result.fields.生产要求, '0.03微米')
+    }
+  }
+  const empty = mergeInboundNewQuotePayload({ fields: {} }, { fields: { 生产要求: '自动补写' } }, {
+    localPending: false, increaseLabor: false, localLaborStatus: '审核通过',
+  })
+  assert.equal(empty.fields.生产要求, null)
+})
 import {
   LABOR_FEISHU_NUMBER_FIELDS,
   LABOR_FEISHU_OWNED_FIELDS,

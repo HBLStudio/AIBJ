@@ -47,6 +47,7 @@ export function LaborDetailProductInfo({
   actions,
   canEdit,
   canEditGramWeight,
+  canEditProductionRequirements,
   canManageSilverPrice,
   draft,
   onDraftChange,
@@ -59,6 +60,7 @@ export function LaborDetailProductInfo({
   actions?: ReactNode
   canEdit?: boolean
   canEditGramWeight?: boolean
+  canEditProductionRequirements?: boolean
   canManageSilverPrice?: boolean
   draft?: Record<string, string>
   onDraftChange?: (key: string, value: string) => void
@@ -83,7 +85,7 @@ export function LaborDetailProductInfo({
     <div className="grid gap-4 lg:grid-cols-2">
       <LaborDetailImagePane detail={detail} imageTab={imageTab} imageIndex={imageIndex} onSelectTab={onSelectTab} onSelectImage={onSelectImage} />
       <div className="space-y-3">
-        <label className="block"><span className="mb-1.5 block text-sm font-medium text-[#40525b]">生产要求</span><ClampedTextarea value={draft?.生产要求 ?? detail.productionRequirements ?? ''} readOnly placeholder="暂无生产要求" /></label>
+        <label className="block"><span className="mb-1.5 block text-sm font-medium text-[#40525b]">生产要求</span><ClampedTextarea value={draft?.生产要求 ?? detail.productionRequirements ?? ''} readOnly={!canEditProductionRequirements} onChange={(value) => onDraftChange?.('生产要求', value)} placeholder="暂无生产要求" /></label>
         <QuoteDrivenSummary detail={detail} canEdit={editable} draft={draft} onDraftChange={onDraftChange} />
         <div className="grid gap-3 md:grid-cols-2">
           <Field label="供应商">{canEdit && detail.laborType === '涨价工费'
