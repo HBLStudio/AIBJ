@@ -190,7 +190,10 @@ test('confirms before leaving quote detail with unsaved changes', async ({ page 
 
   const warning = page.getByRole('dialog', { name: '有未保存的修改' })
   await expect(warning).toBeVisible()
-  const leaveButton = warning.getByRole('button', { name: '离开页面' })
+  await expect(warning.getByText('离开后以下内容不会保存')).toBeVisible()
+  await expect(warning.getByText('客户名称', { exact: true })).toBeVisible()
+  await expect(warning.getByText('1 项')).toBeVisible()
+  const leaveButton = warning.getByRole('button', { name: '仍要离开' })
   await expect(leaveButton).toHaveCSS('color', 'rgb(169, 74, 54)')
   await expect(leaveButton).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await page.screenshot({ path: `outputs/quote-unsaved-dialog-${test.info().project.name}.png` })
@@ -199,7 +202,7 @@ test('confirms before leaving quote detail with unsaved changes', async ({ page 
   await expect(warning).toHaveCount(0)
 
   await page.getByRole('button', { name: '返回列表' }).click()
-  await page.getByRole('dialog', { name: '有未保存的修改' }).getByRole('button', { name: '离开页面' }).click()
+  await page.getByRole('dialog', { name: '有未保存的修改' }).getByRole('button', { name: '仍要离开' }).click()
   await expect(page).toHaveURL(/\/quotes$/)
 })
 

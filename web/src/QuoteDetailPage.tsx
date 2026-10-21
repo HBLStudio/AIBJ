@@ -30,6 +30,7 @@ import type { QuoteRow, QuoteSyncPreview } from './quoteTypes'
 import { isQuoterQuoteView, isSalesQuoteView } from './sales-quote-view'
 import { useQuoteDetailLoad } from './useQuoteDetailLoad'
 import { useUnsavedChangesWarning } from './useUnsavedChangesWarning'
+import { quoteUnsavedLabels } from './quoteUnsavedLabels'
 
 export { getQuoteDetailId }
 
@@ -239,6 +240,13 @@ export function QuoteDetailPage({ onRecordIdChange, onLegacyQuoteChange, onUrgen
   const catalogDirty = canEditProductFields && Boolean(catalogPick)
   const globalCanSave = canEditQuote && (Boolean(syncDraftId) || productDirty || catalogDirty || Boolean(detailSave?.canSave) || Boolean(pricingSave?.canSave))
   const globalIsSaving = globalSaving || Boolean(detailSave?.saving) || Boolean(pricingSave?.saving)
+  const unsavedDetails = quoteUnsavedLabels({
+    productFields: productDirty ? Object.keys(changedProductFields) : [],
+    catalogSelection: catalogDirty,
+    pricingFields: pricingSave?.canSave ? pricingSave.dirtyLabels : [],
+    detailGroups: detailSave?.canSave ? detailSave.dirtyLabels : [],
+    syncDraft: Boolean(syncDraftId),
+  })
   const saveAll = () => saveQuoteDetailChanges({
     globalSaving,
     globalCanSave,
@@ -379,7 +387,7 @@ export function QuoteDetailPage({ onRecordIdChange, onLegacyQuoteChange, onUrgen
       </div>
 
       {quote && quoteId ? <QuoteCommentPanel recordId={quoteId} canEdit={Boolean(quote)} canMarkQuoterComment={canMarkQuoterComment} /> : null}
-      {leaveWarning && <ConfirmDialog title="有未保存的修改" message={leaveWarning.message} confirmLabel="离开页面" variant="danger" onCancel={leaveWarning.reset} onConfirm={leaveWarning.proceed} />}
+      {leaveWarning && <ConfirmDialog title="有未保存的修改" message="离开此页面后，尚未保存的内容将丢失。" details={unsavedDetails} confirmLabel="仍要离开" variant="danger" onCancel={leaveWarning.reset} onConfirm={leaveWarning.proceed} />}
     </section>
   )
 }

@@ -7,7 +7,7 @@ import { parseRecognition } from './quote-detail-format'
 import { quoteProductSaveReloadsPricing } from './quoteAutoSave'
 import type { QuoteRow, QuoteSyncPreview } from './quoteTypes'
 
-export type QuoteDetailSaveState = { canSave: boolean; saving: boolean; save: () => Promise<boolean>; changeSeq?: number }
+export type QuoteDetailSaveState = { canSave: boolean; saving: boolean; save: () => Promise<boolean>; changeSeq?: number; dirtyLabels?: string[] }
 type Setter<T> = Dispatch<SetStateAction<T>>
 type SaveContext = {
   globalSaving: boolean

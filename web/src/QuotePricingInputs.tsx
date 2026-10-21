@@ -1,5 +1,5 @@
 import { LoadingStatus } from './LoadingStatus'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Info, RotateCcw } from 'lucide-react'
 import type { QuoteCalculation } from '../../shared/quote-calculation'
 import { requestJson } from './apiClient'
@@ -35,7 +35,7 @@ function displayError(error: unknown, fallback: string) {
   return readableApiError(error, fallback)
 }
 
-type SaveState = { canSave: boolean; saving: boolean; save: () => Promise<boolean>; changeSeq?: number }
+type SaveState = { canSave: boolean; saving: boolean; save: () => Promise<boolean>; changeSeq?: number; dirtyLabels?: string[] }
 type SyncPricing = { silverPrice: string; silverPriceSource: 'auto' | 'manual'; goldPrice: string; quoteQuantity: string; links: string[] }
 
 export function QuotePricingInputs({ quoteId, refreshKey = 0, isSalesView, previewMaterial, previewStyle, syncPricing, derivedSemiFinishedWeight, onCalculationChange, onCalculationFieldsChange, onSaveStateChange }: { quoteId: string; refreshKey?: number; isSalesView: boolean; previewMaterial?: string; previewStyle?: string; syncPricing?: SyncPricing; derivedSemiFinishedWeight?: string; onCalculationChange: (calculation: QuoteCalculation) => void; onCalculationFieldsChange?: (fields: Record<string, unknown>) => void; onSaveStateChange?: (state: SaveState) => void }) {
@@ -148,6 +148,9 @@ export function QuotePricingInputs({ quoteId, refreshKey = 0, isSalesView, previ
   }, [pendingPatch, save])
 
   const pricingDirty = Boolean(data?.canEdit && Object.keys(pendingPatch()).length)
+  const pricingDirtyLabels = useMemo(() => Object.keys(pendingPatch()).map((key) => ({
+    silverPrice: '银价', useActiveSilverPrice: '银价', goldPrice: '足金金价', quoteQuantity: '报价数量', links: '报价链接',
+  }[key] ?? key)), [pendingPatch])
   const changeSeqRef = useRef(0)
 
   useEffect(() => {
@@ -156,8 +159,8 @@ export function QuotePricingInputs({ quoteId, refreshKey = 0, isSalesView, previ
   }, [data, pricingDirty])
 
   useEffect(() => {
-    onSaveStateChange?.({ canSave: pricingDirty, saving, save: savePending, changeSeq: changeSeqRef.current })
-  }, [onSaveStateChange, pricingDirty, saving, savePending])
+    onSaveStateChange?.({ canSave: pricingDirty, saving, save: savePending, changeSeq: changeSeqRef.current, dirtyLabels: pricingDirtyLabels })
+  }, [onSaveStateChange, pricingDirty, pricingDirtyLabels, saving, savePending])
 
   useEffect(() => {
     if (!data) return

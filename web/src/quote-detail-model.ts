@@ -79,7 +79,7 @@ export type QuoteDetailProps = {
   style: string;
   recognitionResult?: string | null;
   recognitionDetails: NonNullable<QuoteRow["recognitionDetails"]>;
-  onSaveStateChange?: (state: { canSave: boolean; saving: boolean; save: () => Promise<boolean>; changeSeq?: number }) => void;
+  onSaveStateChange?: (state: { canSave: boolean; saving: boolean; save: () => Promise<boolean>; changeSeq?: number; dirtyLabels?: string[] }) => void;
   canConfigureReferenceTables: boolean;
   canEdit: boolean;
   isSalesView: boolean;

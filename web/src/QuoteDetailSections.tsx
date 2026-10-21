@@ -4,7 +4,7 @@ import { QuoteDetailRows } from './QuoteDetailRows'
 import { QuoteOperationRecords } from './QuoteOperationRecords'
 import type { QuoteRow } from './quoteTypes'
 
-export function QuoteDetailSections({ quote, quoteId, isSalesView, canEdit, canConfigureReferenceTables, calculationFieldOverrides, syncRows, operationRecordsRefreshKey, onSaveStateChange, onCalculationChange }: { quote: QuoteRow; quoteId: string; isSalesView: boolean; canEdit: boolean; canConfigureReferenceTables: boolean; calculationFieldOverrides: Record<string, unknown>; syncRows?: DetailRow[]; operationRecordsRefreshKey: number; onSaveStateChange: (state: { canSave: boolean; saving: boolean; save: () => Promise<boolean>; changeSeq?: number }) => void; onCalculationChange: (calculation: QuoteCalculation) => void }) {
+export function QuoteDetailSections({ quote, quoteId, isSalesView, canEdit, canConfigureReferenceTables, calculationFieldOverrides, syncRows, operationRecordsRefreshKey, onSaveStateChange, onCalculationChange }: { quote: QuoteRow; quoteId: string; isSalesView: boolean; canEdit: boolean; canConfigureReferenceTables: boolean; calculationFieldOverrides: Record<string, unknown>; syncRows?: DetailRow[]; operationRecordsRefreshKey: number; onSaveStateChange: (state: { canSave: boolean; saving: boolean; save: () => Promise<boolean>; changeSeq?: number; dirtyLabels?: string[] }) => void; onCalculationChange: (calculation: QuoteCalculation) => void }) {
   return <>
     <QuoteDetailRows
       quoteId={quoteId}

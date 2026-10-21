@@ -10,6 +10,7 @@ function stopPortalBubble(event: { stopPropagation: () => void }) {
 export function ConfirmDialog({
   title = '请确认操作',
   message,
+  details,
   confirmLabel = '确定',
   busy = false,
   reasonRequired = false,
@@ -21,6 +22,7 @@ export function ConfirmDialog({
 }: {
   title?: string
   message: string
+  details?: string[]
   confirmLabel?: string
   busy?: boolean
   reasonRequired?: boolean
@@ -60,8 +62,17 @@ export function ConfirmDialog({
           <h2 id="confirm-dialog-title" className="flex items-center gap-2 text-base font-semibold text-ink"><AlertTriangle size={18} className="text-warning" />{title}</h2>
           <button type="button" aria-label="关闭确认弹窗" title="关闭" disabled={busy} onClick={dismiss} className="grid size-8 place-items-center rounded-md text-muted hover:bg-surface-muted disabled:opacity-50"><X size={17} /></button>
         </header>
-        <div className="space-y-3 px-5 py-5 text-sm leading-6 text-text">
+        <div className="space-y-4 px-5 py-5 text-sm leading-6 text-text">
           <p>{message}</p>
+          {details && details.length > 0 && <div className="rounded-lg border border-warning-border bg-warning-surface p-3.5" aria-label="未保存内容">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <span className="text-xs font-semibold text-warning">离开后以下内容不会保存</span>
+              <span className="rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-warning">{details.length} 项</span>
+            </div>
+            <ul className="grid gap-1.5 sm:grid-cols-2">
+              {details.map((item) => <li key={item} className="flex min-w-0 items-start gap-2 rounded-md bg-white/75 px-2.5 py-1.5 text-xs leading-5 text-text"><span className="mt-2 size-1.5 shrink-0 rounded-full bg-warning" aria-hidden="true" /><span className="break-words">{item}</span></li>)}
+            </ul>
+          </div>}
           {error && <p role="alert" className="rounded-md border border-danger bg-danger-surface px-3 py-2 text-sm text-danger">{error}</p>}
           {reasonRequired && <label className="block"><span className="mb-1.5 block text-sm font-medium text-text">{reasonLabel}</span><textarea aria-label={reasonLabel} value={reason} onChange={(event) => setReason(event.target.value)} rows={4} className="w-full resize-y rounded-control border border-border bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-focus" /></label>}
         </div>

@@ -5,6 +5,7 @@ import type { ReferenceTableRecord } from "./ReferenceTableModal";
 import { QuoteDetailContent } from "./QuoteDetailContent";
 import {
   CASTING_FEE_GROUP,
+  groupLabel,
   type DetailRow,
   type PickerState,
   type QuoteDetailProps,
@@ -329,13 +330,15 @@ export function QuoteDetailRows({
     changeSeqRef.current += 1;
   }, [dirty, loaded, rows]);
   useEffect(() => {
+    const canSave = canEditRows && loaded && (dirty || matchingRows.length !== rows.length)
     onSaveStateChange?.({
-      canSave: canEditRows && loaded && (dirty || matchingRows.length !== rows.length),
+      canSave,
       saving,
       save: () => saveRowsRef.current(),
       changeSeq: changeSeqRef.current,
+      dirtyLabels: canSave ? [...new Set(matchingRows.map((row) => groupLabel(row.groupKey)))].sort((a, b) => a.localeCompare(b, 'zh-CN')) : [],
     });
-  }, [canEditRows, dirty, loaded, matchingRows.length, onSaveStateChange, rows, saving]);
+  }, [canEditRows, dirty, loaded, matchingRows, onSaveStateChange, rows, saving]);
 
   return (
     <QuoteDetailContent
