@@ -10,6 +10,7 @@ import { exclusiveOrderType, isProductionUrgency } from '../../shared/production
 import { canCreateProductionOrder, getProductionWorkspaceRoles } from './production-order-access.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { notifyProductionCreated } from './production-order-notifications.js'
+import { productionHasAttachment } from './production-order-fields.js'
 
 
 const MAX_ORDER_ATTACHMENT_TOTAL_BYTES = 16 * 1024 * 1024
@@ -125,11 +126,14 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
         customerLogos: uploadedMeta.customerLogos,
         dxfFiles: uploadedMeta.dxfFiles,
       }
+      const workflowStatus = parsed.data.handlerId
+        ? productionHasAttachment(payload, 'cadImages', 'CAD图') ? '待提交CAD' : '待确认供应商'
+        : '待指派跟单员'
       await client.query(
         `INSERT INTO production_orders (
             id, quote_id, created_by, handler_union_id, payload, create_method, salesperson_union_id, sku, order_type, workflow_status, sync_status
         ) VALUES ($1, NULL, $2, $3, $4, 'manual', $5, $6, $7, $8, 'synced')`,
-        [orderId, session.userId, parsed.data.handlerId || null, payload, session.unionId, parsed.data.sku, parsed.data.orderType, parsed.data.handlerId ? '待提交CAD' : '待指派跟单员'],
+        [orderId, session.userId, parsed.data.handlerId || null, payload, session.unionId, parsed.data.sku, parsed.data.orderType, workflowStatus],
       )
       await client.query(
         `INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source)

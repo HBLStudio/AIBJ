@@ -10,6 +10,13 @@ test('follower on 待提交CAD submits CAD files', () => {
   assert.equal(task.waiting, false)
 })
 
+test('sales on 待指派跟单员 assigns the follower', () => {
+  const task = productionCurrentTask({ status: '待指派跟单员', canSales: true, canFollow: false })
+  assert.equal(task.primaryAction, 'confirm_order')
+  assert.equal(task.primaryLabel, '指派跟单员')
+  assert.equal(task.waiting, false)
+})
+
 test('follower on 待提交样品图 submits sample media', () => {
   const task = productionCurrentTask({ status: '待提交样品图', canSales: false, canFollow: true })
   assert.equal(task.primaryAction, 'submit_sample_photos')
