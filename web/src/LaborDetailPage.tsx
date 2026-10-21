@@ -110,7 +110,7 @@ export function LaborDetailPage({ onRecordIdChange, onLegacyLaborChange, onSkuCh
           navigate(workspaceListReturnPath(location.state, '/labor-fee'), { replace: true })
           return
         }
-        setError(readableApiError(reason, '无法连接工费确认服务'))
+        setError(readableApiError(reason, '无法连接工费审核服务'))
         setDetail(null)
       })
       .finally(() => {

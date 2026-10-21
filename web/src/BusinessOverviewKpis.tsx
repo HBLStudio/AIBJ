@@ -120,7 +120,7 @@ export function BusinessOverviewKpis({
       <DailyTrend key={`${grain}:${daily[0]?.date}:${daily.at(-1)?.date}`} title="珠宝报价每天数量" points={daily} toDate={toDate} series={QUOTE_TREND_SERIES} grain={grain} />
     </DomainCard>
     <DomainCard
-      title="工费确认"
+      title="工费审核"
       accent="#2563eb"
       range={range}
       cells={[
@@ -138,7 +138,7 @@ export function BusinessOverviewKpis({
         { label: '下单', value: String(summary.productionOrders), kind: 'created', current: summary.productionOrders, previous: previous.productionOrders },
       ]}
     >
-      <DailyTrend key={`${grain}:${daily[0]?.date}:${daily.at(-1)?.date}:labor`} title="工费确认每天数量" points={daily} toDate={toDate} series={LABOR_TREND_SERIES} grain={grain} />
+      <DailyTrend key={`${grain}:${daily[0]?.date}:${daily.at(-1)?.date}:labor`} title="工费审核每天数量" points={daily} toDate={toDate} series={LABOR_TREND_SERIES} grain={grain} />
     </DomainCard>
   </div>
 }

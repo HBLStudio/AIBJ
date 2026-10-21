@@ -153,6 +153,7 @@ export function productionHasAttachment(payload: unknown, localKey: string, feis
 
 export function productionListStatus(input: {
   workflowStatus?: string | null
+  handlerUnionId?: string | null
   voided: boolean
   complete: boolean
   cadResult: string | null
@@ -162,6 +163,7 @@ export function productionListStatus(input: {
   if (input.workflowStatus?.trim()) return input.workflowStatus
   if (input.voided) return '已作废'
   if (input.complete) return '已完成'
+  if (!input.handlerUnionId?.trim()) return '待指派跟单员'
   if (input.cadResult === '重画') return '待提交CAD'
   if (!input.cadResult) return '待提交CAD'
   if (input.orderType === '样品' && !input.sampleResult) return '待确认样品'

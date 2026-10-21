@@ -136,7 +136,7 @@ test('maps labor batch final results errors to readable messages', () => {
   )
   assert.equal(
     readableApiError(new ApiError('labor_batch_too_many', 400, 'labor_batch_too_many', 'labor-batch-3'), '批量修改失败'),
-    '一次最多修改 100 条确认工费记录。 请求 ID：labor-batch-3',
+    '一次最多修改 100 条工费审核记录。 请求 ID：labor-batch-3',
   )
   assert.equal(
     readableApiError(new ApiError('labor_batch_delta_invalid', 400, 'labor_batch_delta_invalid', 'labor-batch-4'), '批量修改失败'),
@@ -158,7 +158,7 @@ test('maps comment edit and withdraw errors to readable messages', () => {
 test('maps labor field save failures to readable messages', () => {
   assert.equal(
     readableApiError(new ApiError('labor_save_failed', 500, 'labor_save_failed', '0b149bf7-2546-48cb-ac34-db0da3c61585'), '保存失败'),
-    '工费确认保存失败，请稍后重试。 请求 ID：0b149bf7-2546-48cb-ac34-db0da3c61585',
+    '工费审核保存失败，请稍后重试。 请求 ID：0b149bf7-2546-48cb-ac34-db0da3c61585',
   )
   assert.equal(
     readableApiError(new ApiError('labor_detail_save_failed', 500, 'labor_detail_save_failed', 'labor-detail-save-1'), '保存失败'),
@@ -227,7 +227,7 @@ test('maps labor action and comment permission errors', () => {
   )
   assert.equal(
     readableApiError(new ApiError('labor_comment_forbidden', 403, 'labor_comment_forbidden', 'labor-comment-1'), '评论发送失败'),
-    '当前账号无权在工费确认中发表评论。 请求 ID：labor-comment-1',
+    '当前账号无权在工费审核中发表评论。 请求 ID：labor-comment-1',
   )
 })
 
@@ -279,27 +279,27 @@ test('maps list select-all errors', () => {
 test('maps labor reader export errors', () => {
   assert.equal(
     readableApiError(new ApiError('labor_reader_export_forbidden', 403, 'labor_reader_export_forbidden', 'labor-export-1'), '导出失败'),
-    '当前账号无权导出确认工费。 请求 ID：labor-export-1',
+    '当前账号无权导出工费审核记录。 请求 ID：labor-export-1',
   )
   assert.equal(
     readableApiError(new ApiError('labor_reader_export_empty', 400, 'labor_reader_export_empty', 'labor-export-2'), '导出失败'),
-    '请先选择要导出的确认工费记录。 请求 ID：labor-export-2',
+    '请先选择要导出的工费审核记录。 请求 ID：labor-export-2',
   )
   assert.equal(
     readableApiError(new ApiError('labor_reader_export_too_many', 400, 'labor_reader_export_too_many', 'labor-export-3'), '导出失败'),
-    '一次最多导出 100 条确认工费。 请求 ID：labor-export-3',
+    '一次最多导出 100 条工费审核记录。 请求 ID：labor-export-3',
   )
   assert.equal(
     readableApiError(new ApiError('labor_reader_export_record_forbidden', 403, 'labor_reader_export_record_forbidden', 'labor-export-4'), '导出失败'),
-    '只能导出审核通过的确认工费，请刷新后重试。 请求 ID：labor-export-4',
+    '只能导出工费审核通过的记录，请刷新后重试。 请求 ID：labor-export-4',
   )
   assert.equal(
     readableApiError(new ApiError('labor_reader_template_missing', 500, 'labor_reader_template_missing', 'labor-export-5'), '导出失败'),
-    '确认工费模板缺失，无法导出。 请求 ID：labor-export-5',
+    '工费审核导出模板缺失，无法导出。 请求 ID：labor-export-5',
   )
   assert.equal(
     readableApiError(new ApiError('labor_reader_export_failed', 500, 'labor_reader_export_failed', 'labor-export-6'), '导出失败'),
-    '确认工费导出失败，请稍后重试。 请求 ID：labor-export-6',
+    '工费审核导出失败，请稍后重试。 请求 ID：labor-export-6',
   )
 })
 
@@ -336,8 +336,8 @@ test('maps labor and contract list filter errors', () => {
     '工费排序字段无效，请重新选择。 请求 ID：labor-list-2',
   )
   assert.equal(
-    readableApiError(new ApiError('labor_list_unavailable', 503, 'labor_list_unavailable', 'labor-list-3'), '工费确认队列暂时不可用，请稍后重试。'),
-    '工费确认队列暂时不可用，请稍后重试。 请求 ID：labor-list-3',
+    readableApiError(new ApiError('labor_list_unavailable', 503, 'labor_list_unavailable', 'labor-list-3'), '工费审核队列暂时不可用，请稍后重试。'),
+    '工费审核队列暂时不可用，请稍后重试。 请求 ID：labor-list-3',
   )
   assert.equal(
     readableApiError(new ApiError('invalid_contract_column_filters', 400, 'invalid_contract_column_filters', 'contract-list-1'), '合同下单队列暂时不可用，请稍后重试。'),
@@ -594,7 +594,7 @@ test('maps sync candidate load failures to a retryable message', () => {
   )
   assert.equal(
     readableApiError(new ApiError('labor_sync_forbidden', 403, 'labor_sync_forbidden', 'labor-sync-forbidden-1'), '无权同步报价'),
-    '当前账号无权在工费确认中同步报价。 请求 ID：labor-sync-forbidden-1',
+    '当前账号无权在工费审核中同步报价。 请求 ID：labor-sync-forbidden-1',
   )
   assert.equal(
     readableApiError(new ApiError('labor_related_quote_already_set', 409, 'labor_related_quote_already_set', 'labor-link-1'), '无法关联'),
@@ -602,7 +602,7 @@ test('maps sync candidate load failures to a retryable message', () => {
   )
   assert.equal(
     readableApiError(new ApiError('labor_sync_material_style_mismatch', 409, 'labor_sync_material_style_mismatch', 'labor-sync-style-1'), '无法同步'),
-    '工费确认只能同步相同材质和款式的工费记录。 请求 ID：labor-sync-style-1',
+    '工费审核只能同步相同材质和款式的工费记录。 请求 ID：labor-sync-style-1',
   )
   assert.equal(
     readableApiError(new ApiError('labor_sync_preview_failed', 503, 'labor_sync_preview_failed', 'labor-sync-preview-1'), '载入同步明细失败'),

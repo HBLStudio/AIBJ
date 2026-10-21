@@ -5,10 +5,10 @@ export const WEB_WORKSPACE_ROLE_CODES = ['super_admin', 'sales', 'quoter', 'desi
 
 export const REQUESTABLE_ROLES = [
   { code: 'sales', name: '业务员', description: '珠宝报价工作台，提交并跟进自己的报价' },
-  { code: 'quoter', name: '报价员', description: '珠宝报价、工费确认和数据管理，审核报价并维护参考表' },
-  { code: 'boss', name: '老板', description: '工费确认和仪表盘，审核工费并查看报价数量' },
+  { code: 'quoter', name: '报价员', description: '珠宝报价、工费审核和数据管理，审核报价并维护参考表' },
+  { code: 'boss', name: '老板', description: '工费审核和仪表盘，审核工费并查看报价数量' },
   { code: 'purchaser', name: '采购员', description: '合同下单工作台，导出供应商合同' },
-  { code: 'labor_fee_reader', name: '确认工费只读', description: '工费确认工作台，只能查看不能修改' },
+  { code: 'labor_fee_reader', name: '工费审核只读', description: '工费审核工作台，只能查看不能修改' },
 ] as const
 
 export type RequestableRoleCode = (typeof REQUESTABLE_ROLES)[number]['code']

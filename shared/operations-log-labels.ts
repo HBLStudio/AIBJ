@@ -18,7 +18,7 @@ export const NOTIFICATION_TYPE_LABELS: Record<string, string> = {
   'labor.comment': '工费评论提醒',
   'labor.submit_review': '工费提交审核',
   'labor.urgent': '工费加急',
-  'labor.order_created': '确认工费下单',
+  'labor.order_created': '工费审核下单',
   'labor.approve': '工费审核通过',
   'labor.return': '工费退回报价',
   'labor.return_to_follower': '工费退回跟单',
@@ -47,16 +47,16 @@ export const COMMENT_TYPE_LABELS: Record<string, string> = {
 export const APPROVAL_TYPE_LABELS: Record<string, string> = {
   'quote.submit_review': '提交审核',
   'quote.urgent': '报价加急',
-  'quote.approve': '审核通过',
+  'quote.approve': '报价审核通过',
   'quote.return': '退回业务',
   'quote.transfer': '转交报价员',
-  'labor.submit_review': '提交老板审核',
+  'labor.submit_review': '提交工费审核',
   'labor.urgent': '工费加急',
-  'labor.withdraw_review': '撤回老板审核',
-  'labor.withdraw_approval': '撤回审核通过',
+  'labor.withdraw_review': '撤回工费审核',
+  'labor.withdraw_approval': '撤回工费审核通过',
   'labor.approve': '工费审核通过',
   'labor.return': '工费退回报价',
-  'labor.return_to_follower': '退回跟单',
+  'labor.return_to_follower': '工费退回跟单',
   'labor.update_labor': '更新工费',
   'labor.increase_labor': '涨价工费',
 }
@@ -66,9 +66,9 @@ export const EXPORT_TYPE_LABELS: Record<string, string> = {
 }
 
 export const SYNC_TYPE_LABELS: Record<string, string> = {
-  'labor.record.created': '确认工费记录新增同步',
-  'labor.record.updated': '确认工费记录修改同步',
-  'labor.record.deleted': '确认工费记录删除同步',
+  'labor.record.created': '工费审核记录新增同步',
+  'labor.record.updated': '工费审核记录修改同步',
+  'labor.record.deleted': '工费审核记录删除同步',
   'quote.record.created': '珠宝报价记录新增同步',
   'quote.record.updated': '珠宝报价记录修改同步',
   'quote.record.deleted': '珠宝报价记录删除同步',
@@ -88,16 +88,16 @@ export const SYNC_STATUS_LABELS: Record<string, string> = {
 }
 
 export const QUOTE_STATUS_LABELS: Record<string, string> = {
-  business_confirmation: '业务确认',
+  business_confirmation: '报价待业务确认',
   quote_review: '报价审核',
-  approved: '审核通过',
+  approved: '报价审核通过',
   returned: '退回业务',
   draft: '草稿',
 }
 
 export const RECORD_KIND_LABELS: Record<string, string> = {
   quote: '珠宝报价',
-  labor: '工费确认',
+  labor: '工费审核',
   contract: '供应商合同',
 }
 

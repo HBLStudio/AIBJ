@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+﻿import { expect, test, type Page } from '@playwright/test'
 import { expectMaterialStyleCell, expectWorkspaceIdentityColumnsFrozen, scrollWorkspaceFilterTriggerIntoView } from './workspaceFreeze'
 
 const adminPayload = {
@@ -162,8 +162,8 @@ test('shows the labor confirmation workspace for a permitted role', async ({ pag
   await page.goto('/labor-fee')
 
   await expect(page).toHaveURL(/\/labor-fee$/)
-  await expect(page).toHaveTitle('AIBJ2.0 | 工费确认')
-  await expect(page.getByRole('heading', { name: '工费确认工作台暂未开放' })).toHaveCount(0)
+  await expect(page).toHaveTitle('AIBJ2.0 | 工费审核')
+  await expect(page.getByRole('heading', { name: '工费审核工作台暂未开放' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /全部工费/ })).toBeVisible()
   await expect(page.getByPlaceholder('搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔')).toBeVisible()
   await expect(page.getByRole('button', { name: '重置筛选' })).toBeVisible()
@@ -208,11 +208,11 @@ test('shows the production workspace for an order follower and hides create', as
   await page.goto('/quotes')
   await expect(page).toHaveURL(/\/production-orders$/)
   await expect(page).toHaveTitle('AIBJ2.0 | 生产数据')
-  await expect(page.getByRole('button', { name: /全部生产单/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: '待提交CAD' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /全部/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /跟单提交CAD/ }).filter({ has: page.locator('strong') })).toBeVisible()
   await expect(page.getByRole('button', { name: '新建生产单' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '提交CAD', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '确认供应商', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '跟单提交CAD', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '跟单确认供应商', exact: true })).toBeVisible()
   await expect(page.getByText('当前没有符合条件的生产单。')).toBeVisible()
 })
 
@@ -417,7 +417,7 @@ test('sample media step is mobile-only and requires a photo plus video before su
   })
   await page.goto('/production-orders/po-sample-media-1')
   await expect(page.getByRole('heading', { name: '当前步骤' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '提交样品影像' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '跟单提交样品影像' })).toBeDisabled()
   await expect(page.getByRole('button', { name: '拍照打开相机' })).toBeVisible()
   await expect(page.getByRole('button', { name: '拍视频打开摄像机' })).toBeVisible()
   await expect(page.getByRole('button', { name: '从相册选择照片或视频' })).toBeVisible()
@@ -426,7 +426,7 @@ test('sample media step is mobile-only and requires a photo plus video before su
   await expect(page.getByRole('dialog')).toHaveCount(0)
   for (const width of [390, 375, 430]) {
     await page.setViewportSize({ width, height: 667 })
-    for (const name of ['拍照打开相机', '拍视频打开摄像机', '从相册选择照片或视频', '提交样品影像']) {
+    for (const name of ['拍照打开相机', '拍视频打开摄像机', '从相册选择照片或视频', '跟单提交样品影像']) {
       const control = page.getByRole('button', { name })
       await control.scrollIntoViewIfNeeded()
       await expect(control).toBeInViewport({ ratio: 1 })
@@ -446,7 +446,7 @@ test('sample media step is mobile-only and requires a photo plus video before su
   await expect(page.getByRole('button', { name: '身份切换', exact: true })).toBeVisible()
   for (const width of [375, 390, 430]) {
     await page.setViewportSize({ width, height: 667 })
-    for (const name of ['拍照打开相机', '拍视频打开摄像机', '从相册选择照片或视频', '提交样品影像']) {
+    for (const name of ['拍照打开相机', '拍视频打开摄像机', '从相册选择照片或视频', '跟单提交样品影像']) {
       const control = page.getByRole('button', { name })
       await control.scrollIntoViewIfNeeded()
       await expect(control).toBeInViewport({ ratio: 1 })
@@ -463,10 +463,10 @@ test('sample media step is mobile-only and requires a photo plus video before su
     await (await chooser).setFiles([])
   }
   await page.getByLabel('拍摄样品照片').setInputFiles({ name: 'sample.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('photo') })
-  await expect(page.getByRole('button', { name: '提交样品影像' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '跟单提交样品影像' })).toBeDisabled()
   await page.getByLabel('拍摄样品视频').setInputFiles({ name: 'sample.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video') })
-  await expect(page.getByRole('button', { name: '提交样品影像' })).toBeEnabled()
-  await page.getByRole('button', { name: '提交样品影像' }).click()
+  await expect(page.getByRole('button', { name: '跟单提交样品影像' })).toBeEnabled()
+  await page.getByRole('button', { name: '跟单提交样品影像' }).click()
   await expect.poll(() => submitted).toEqual({ body: { action: 'submit_sample_photos' }, mobileMarker: '1' })
   await page.evaluate(() => {
     localStorage.setItem('e2e-user-agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)')
@@ -483,7 +483,7 @@ test('sample media step is mobile-only and requires a photo plus video before su
   await expect(page.getByRole('dialog', { name: '手机扫码打开生产单' })).toHaveCount(0)
   await expect(page.getByLabel('拍摄样品照片')).toHaveCount(0)
   await expect(page.getByLabel('拍摄样品视频')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '提交样品影像' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '跟单提交样品影像' })).toHaveCount(0)
 })
 
 test('follower confirm supplier requires choosing whether labor confirmation is needed', async ({ page }) => {
@@ -585,7 +585,7 @@ test('follower confirm supplier requires choosing whether labor confirmation is 
   })
   await page.goto('/production-orders/po-supplier-1')
   const form = page.getByLabel('确认供应商')
-  await expect(form.getByRole('radiogroup', { name: '是否需要确认工费' })).toBeVisible()
+  await expect(form.getByRole('radiogroup', { name: '是否需要工费审核' })).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   const supplierSearch = form.getByRole('combobox', { name: '供应商' })
   await supplierSearch.fill('测试')
@@ -654,6 +654,8 @@ test('opens a production order detail page with inline production details visibl
   const detail = {
     ...record,
     actions: ['confirm_cad', 'void', 'submit_cad', 'confirm_supplier'],
+    canSeeSupplier: true,
+    canEditSalesFields: true,
     cadConfirmedAt: null,
     sampleConfirmedAt: null,
     sampleReturnedAt: null,
@@ -710,7 +712,7 @@ test('opens a production order detail page with inline production details visibl
   await expect(page).toHaveTitle('AIBJ2.0 | 生产数据详情')
   await expect(page.getByRole('navigation', { name: '页面导航' })).toContainText('生产数据')
   await expect(page.getByRole('navigation', { name: '页面导航' })).toContainText('详情')
-  await expect(page.getByRole('button', { name: /全部生产单/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /全部/ })).toHaveCount(0)
   const workspace = page.getByRole('main', { name: '生产流程工作区' })
   await expect(workspace).toBeVisible()
   await expect(workspace.getByRole('heading', { name: 'GSR-DRAWER-1' })).toHaveCount(0)
@@ -723,18 +725,20 @@ test('opens a production order detail page with inline production details visibl
     await expect(steps.first().locator('svg.lucide-check')).toHaveCount(1)
     await expect(steps.first().locator('.border-solid')).toHaveCSS('border-left-style', 'solid')
     await expect(steps.first().locator('.border-solid')).toHaveCSS('border-left-color', 'rgb(8, 127, 104)')
-    await expect(steps.nth(1)).toHaveAttribute('aria-current', 'step')
-    await expect(steps.nth(1).locator('.border-dashed')).toHaveCSS('border-left-style', 'dashed')
-    await expect(steps.nth(2).locator('svg.lucide-check')).toHaveCount(0)
+    await expect(steps.nth(2)).toHaveAttribute('aria-current', 'step')
+    await expect(steps.nth(2).locator('.border-dashed')).toHaveCSS('border-left-style', 'dashed')
+    await expect(steps.nth(3).locator('svg.lucide-check')).toHaveCount(0)
   }
   await expect(page.getByText('关键节点', { exact: true })).toHaveCount(0)
   await expect(page.getByLabel('评论区')).toBeVisible()
   const stepHeading = page.getByRole('heading', { name: '当前步骤' })
   const stepHeader = stepHeading.locator('xpath=../..')
   const stepActions = page.getByLabel('当前步骤操作')
-  await expect(stepActions.getByRole('button', { name: '可生产' })).toBeVisible()
-  await expect(page.locator('[aria-label="当前步骤操作"][class*="sticky"]')).toHaveCount(1)
   const details = page.getByRole('main', { name: '生产流程工作区' }).locator('#production-product-info')
+  await expect(stepActions.getByRole('button', { name: '可生产' })).toBeVisible()
+  await expect(stepActions.getByRole('button', { name: '保存资料' })).toHaveCount(0)
+  await expect(page.locator('[aria-label="当前步骤操作"].production-sticky-actions')).toBeVisible()
+  await expect(details.locator('.rounded-panel.border')).toHaveCount(0)
   await expect(details).toBeVisible()
   await expect(page.getByRole('button', { name: /显示生产资料|收起生产资料/ })).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('production-details-always-visible.png'), fullPage: true })
@@ -808,16 +812,20 @@ test('opens a production order detail page with inline production details visibl
     expect(before.workspaceLeft).toBeLessThan(before.commentsLeft)
     expect(before.progressHeight).toBe(before.workspaceHeight)
     await page.getByRole('main', { name: '生产流程工作区' }).evaluate((element) => { element.scrollTop = element.scrollHeight })
+    await expect(page.locator('#production-current-step')).toHaveText('产品信息')
+    await expect(page.getByLabel('当前步骤操作').getByRole('button', { name: '可生产' })).toBeVisible()
     const commentsTopAfterScroll = await page.getByLabel('评论区').evaluate((element) => element.getBoundingClientRect().top)
     const progressTopAfterScroll = await progress.evaluate((element) => element.getBoundingClientRect().top)
     expect(commentsTopAfterScroll).toBeCloseTo(before.commentsTop, 0)
     expect(progressTopAfterScroll).toBeCloseTo(before.progressTop, 0)
     expect(await page.getByLabel('评论区').evaluate((element) => element.clientHeight)).toBe(before.commentsHeight)
+    await page.getByRole('main', { name: '生产流程工作区' }).evaluate((element) => { element.scrollTop = 0 })
+    await expect(page.locator('#production-current-step')).toHaveText('当前步骤')
   }
   await expect(details.getByText('军盛纯银')).toBeVisible()
   await expect(details.getByText('创建时间')).toHaveCount(0)
   const detailsBox = await details.boundingBox()
-  const stepBox = await workspace.locator('section[aria-labelledby="production-current-step"]').boundingBox()
+  const stepBox = await workspace.locator('section').first().boundingBox()
   expect(detailsBox).not.toBeNull()
   expect(stepBox).not.toBeNull()
   expect(stepBox!.y).toBeLessThan(detailsBox!.y)
@@ -825,18 +833,18 @@ test('opens a production order detail page with inline production details visibl
   await stepHeading.scrollIntoViewIfNeeded()
   if (testInfo.project.name === 'desktop') {
     await expect(page.getByLabel('当前步骤操作')).toBeInViewport()
-    await expect(stepHeader).toHaveClass(/sticky/)
+    await expect(stepHeader).not.toHaveClass(/sticky/)
   }
   await page.screenshot({ path: testInfo.outputPath('production-details-expanded.png'), fullPage: true })
   const quoteDetailsTop = await details.getByText('报价格明细').evaluate((el) => el.getBoundingClientRect().top)
   const salespersonTop = await details.getByText('业务员', { exact: true }).evaluate((el) => el.getBoundingClientRect().top)
   expect(salespersonTop).toBeGreaterThan(quoteDetailsTop)
-  await details.getByRole('textbox', { name: 'SKU（业务提供）' }).fill('GSR-DRAWER-1A')
-  await expect(details.getByRole('button', { name: '保存资料' })).toBeVisible()
+  await details.getByRole('textbox', { name: '跟单 SKU' }).fill('GSR-DRAWER-1A')
+  await expect(page.getByLabel('当前步骤操作').getByRole('button', { name: '保存资料' })).toBeVisible()
   await expect(page.getByLabel('当前步骤操作').getByRole('button', { name: '可生产' })).toBeVisible()
-  await details.getByRole('button', { name: '保存资料' }).click()
+  await page.getByLabel('当前步骤操作').getByRole('button', { name: '保存资料' }).click()
   await expect.poll(() => saved).toBe(true)
-  await page.getByRole('button', { name: '返回列表' }).click()
+  await page.goto('/production-orders')
   await expect(page).toHaveURL(/\/production-orders$/)
   await expect(page.getByText('GSR-DRAWER-1')).toBeVisible()
   await page.getByText('GSR-DRAWER-1').click()
@@ -844,11 +852,17 @@ test('opens a production order detail page with inline production details visibl
   detail.status = '待确认样品'
   detail.actions = []
   await page.reload()
-  const workflowSummary = page.getByLabel('生产流程摘要')
-  await expect(workflowSummary).toContainText('等待业务员处理')
-  await expect(workflowSummary.getByRole('img', { name: '测试业务员头像' })).toBeVisible()
-  await expect(workflowSummary).toContainText('测试业务员')
-  await expect(workflowSummary).not.toContainText('跟单员：')
+  const waitingState = page.getByLabel('生产流程摘要')
+  await expect(waitingState).toBeVisible()
+  await expect(waitingState.getByRole('heading', { name: '等待业务员处理' })).toBeVisible()
+  await expect(waitingState.getByLabel('等待业务员')).toHaveCount(0)
+  await expect(waitingState.getByText('当前负责人')).toHaveCount(0)
+  await expect(waitingState.getByText('测试业务员')).toHaveCount(0)
+  await expect(waitingState.locator('span.grid[title="测试业务员"]')).toHaveCount(0)
+  await expect(waitingState.locator('svg')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('production-waiting-empty-state.png'), fullPage: true })
+  await expect(details.getByText('业务员', { exact: true })).toBeVisible()
+  await expect(details.getByText('测试业务员')).toBeVisible()
   if (testInfo.project.name === 'desktop') {
     detail.status = '已完成'
     detail.workflowEvents = [
@@ -869,27 +883,28 @@ test('opens a production order detail page with inline production details visibl
     }))
     await page.setViewportSize({ width: 1280, height: 956 })
     await page.reload()
-    await expect(progress.locator('header')).toContainText('9 / 9')
+    await expect(progress.locator('header')).toContainText('10 / 10')
     await expect(progress.locator('ol > li[aria-current="step"]')).toHaveCount(0)
-    await expect(progress.locator('ol > li .bg-brand.text-white')).toHaveCount(9)
-    await expect(progress.locator('ol > li svg.lucide-check')).toHaveCount(9)
-    await expect(progress.locator('ol > li .border-solid')).toHaveCount(8)
+    await expect(progress.locator('ol > li .bg-brand.text-white')).toHaveCount(10)
+    await expect(progress.locator('ol > li svg.lucide-check')).toHaveCount(10)
+    await expect(progress.locator('ol > li .border-solid')).toHaveCount(9)
     await expect(progress.locator('ol > li .border-dashed')).toHaveCount(0)
     await expect(progress.getByText('进行中', { exact: true })).toHaveCount(0)
     await expect(progress.getByText('生产准备', { exact: true })).toHaveCount(0)
     await expect(progress.getByText('样品确认', { exact: true })).toHaveCount(0)
     await expect(progress.locator('[role="progressbar"]:visible')).toHaveCount(0)
     await page.screenshot({ path: testInfo.outputPath('production-workflow-complete-reference.png'), fullPage: true })
-    await expect(page.getByRole('heading', { name: '当前步骤' })).toBeVisible()
+    await expect(page.locator('#production-product-info').getByRole('heading', { name: '产品信息' })).toBeVisible()
+    await expect(page.locator('#production-current-step')).toHaveCount(0)
     await expect(page.getByLabel('当前步骤操作')).toHaveCount(0)
     detail.status = '待提交CAD'
     detail.workflowEvents = []
     await page.reload()
-    await expect(progress.locator('header')).toContainText('0 / 9')
+    await expect(progress.locator('header')).toContainText('1 / 10')
     const initialSteps = progress.getByRole('list', { name: '生产流程时间线' }).getByRole('listitem')
-    await expect(initialSteps.first()).toHaveAttribute('aria-current', 'step')
-    await expect(initialSteps.locator('svg.lucide-check')).toHaveCount(0)
-    await expect(initialSteps.locator('.border-solid')).toHaveCount(0)
+    await expect(initialSteps.first().locator('svg.lucide-check')).toHaveCount(1)
+    await expect(initialSteps.nth(1)).toHaveAttribute('aria-current', 'step')
+    await expect(initialSteps.locator('.border-solid')).toHaveCount(1)
     await expect(initialSteps.locator('.border-dashed')).toHaveCount(8)
     await expect(progress.locator('time:visible')).toHaveCount(0)
     await page.screenshot({ path: testInfo.outputPath('production-workflow-initial-reference.png'), fullPage: true })

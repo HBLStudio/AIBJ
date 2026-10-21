@@ -50,13 +50,13 @@ test('order follower preview lists the production workspace', () => {
 test('boss preview lists labor confirmation and the business overview', () => {
   const boss = ownRolePreviewsFor(currentUser).find((user) => user.previewRoleCode === 'boss')
   assert.ok(boss)
-  assert.deepEqual(permissionSummaryLabels(selectedPermissionItems(boss)), ['工费确认工作台', '仪表盘工作台'])
+  assert.deepEqual(permissionSummaryLabels(selectedPermissionItems(boss)), ['工费审核工作台', '仪表盘工作台'])
 })
 
 test('own-role fallback summary lists the role workspaces in Chinese', () => {
   const ownQuoter = ownRolePreviewsFor(currentUser).find((user) => user.previewRoleCode === 'quoter')
   assert.ok(ownQuoter)
-  assert.deepEqual(permissionSummaryLabels(selectedPermissionItems(ownQuoter)), ['珠宝报价工作台', '工费确认工作台', '数据管理工作台'])
+  assert.deepEqual(permissionSummaryLabels(selectedPermissionItems(ownQuoter)), ['珠宝报价工作台', '工费审核工作台', '数据管理工作台'])
 })
 
 test('searching a person name hides unmatched own roles and the actual-identity row', () => {

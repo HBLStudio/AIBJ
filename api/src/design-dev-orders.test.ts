@@ -19,6 +19,7 @@ test('design_dev, quoter and super_admin can create excel production orders', ()
 test('parses design-dev Excel metadata and rejects invalid payloads', () => {
   const parsed = parseDesignDevOrdersInput(JSON.stringify([{
     sku: ' SKU-1 ',
+    style: '戒指',
     productionRequirements: '抛光',
     supplier: '供应商甲',
     orderQuantity: '12',
@@ -30,6 +31,7 @@ test('parses design-dev Excel metadata and rejects invalid payloads', () => {
   assert.deepEqual(parsed, [{
     origin: 'design_dev',
     sku: 'SKU-1',
+    style: '戒指',
     productionRequirements: '抛光',
     supplier: '供应商甲',
     orderQuantity: '12',
@@ -76,6 +78,7 @@ test('parses quoter excel metadata without requiring product images', () => {
   const parsed = parseDesignDevOrdersInput(JSON.stringify([{
     origin: 'quoter',
     sku: 'GSE2690-P-7X11',
+    style: '',
     productionRequirements: '耳钉\n材质：925纯银',
     supplier: '骏娅不锈钢饰品',
     orderQuantity: '40',
@@ -87,6 +90,7 @@ test('parses quoter excel metadata without requiring product images', () => {
   assert.deepEqual(parsed, [{
     origin: 'quoter',
     sku: 'GSE2690-P-7X11',
+    style: '',
     productionRequirements: '耳钉\n材质：925纯银',
     supplier: '骏娅不锈钢饰品',
     orderQuantity: '40',

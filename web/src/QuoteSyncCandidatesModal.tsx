@@ -54,7 +54,7 @@ export const laborSyncCandidateColumnLabels: Partial<Record<(typeof columns)[num
 
 export const laborSyncCandidatesModalProps = {
   title: '从其他工费同步',
-  description: '仅显示相同材质和款式的确认工费记录。可按记录 ID、SKU 搜索。将复制来源的倒模重量（如有）和全部报价明细。同步后请点击保存。',
+  description: '仅显示相同材质和款式的工费审核记录。可按记录 ID、SKU 搜索。将复制来源的倒模重量（如有）和全部报价明细。同步后请点击保存。',
   filterFields: laborSyncCandidateFilterFields,
   columnLabels: laborSyncCandidateColumnLabels,
   emptyText: '没有匹配的可同步工费',

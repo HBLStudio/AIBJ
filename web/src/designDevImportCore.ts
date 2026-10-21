@@ -3,6 +3,7 @@ import type { ExcelProductionOrderOrigin } from '../../shared/labor-actions'
 import { MAX_EXCEL_IMPORT_BYTES, excelImportFileTooLargeMessage } from '../../shared/upload-limits'
 import { excelDraftImageAt, loadExcelSheetImages } from './quoteImportCore'
 import type { DraftImage } from './quoteImport'
+import { STYLE_OPTIONS } from '../../shared/quote-product-options'
 
 export type { ExcelProductionOrderOrigin }
 
@@ -17,6 +18,7 @@ export type ImportedDesignDevOrder = {
   id: string
   origin: ExcelProductionOrderOrigin
   sku: string
+  style: string
   productionRequirements: string
   supplier: string
   orderQuantity: string
@@ -106,6 +108,7 @@ export async function parseDesignDevOrdersBuffer(
   const packagingIndex = headerIndex(headers, '包装')
   const cadIndex = headerIndex(headers, 'CAD图纸')
   const requirementsIndex = headerIndex(headers, '生产要求')
+  const styleIndex = headerIndex(headers, '款式')
   const supplierIndex = headerIndex(headers, '供应商')
   const quantityIndex = origin === 'quoter' ? headerIndex(headers, '下单数量') : headerIndex(headers, '数量')
   const unitPriceIndex = origin === 'quoter'
@@ -144,6 +147,7 @@ export async function parseDesignDevOrdersBuffer(
       id: `${origin}-${rowNumber}-${Date.now()}`,
       origin,
       sku,
+      style: styleIndex >= 0 ? STYLE_OPTIONS.includes(cellText(values[styleIndex]) as (typeof STYLE_OPTIONS)[number]) ? cellText(values[styleIndex]) : '' : '',
       productionRequirements: requirementsIndex >= 0 ? cellText(values[requirementsIndex]) : '',
       supplier: supplierIndex >= 0 ? cellText(values[supplierIndex]) : '',
       orderQuantity: quantityIndex >= 0 ? cellText(values[quantityIndex]) : '',

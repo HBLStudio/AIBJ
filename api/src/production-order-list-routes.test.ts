@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadConfig } from '../../shared/config.js'
 import { buildApp } from './app.js'
+import { productionViewSql } from '../../shared/production-order-workflow.js'
 
 function assertSqlBindCount(sql: string, params: unknown[] = []) {
   const indexes = [...sql.matchAll(/\$(\d+)/g)].map((match) => Number(match[1]))
@@ -24,11 +25,15 @@ test('production list total applies column filters while summary keeps overall c
         return {
           rows: [
             { view: 'all', count: '105' },
+            { view: 'assign', count: '4' },
             { view: 'cad_submit', count: '69' },
             { view: 'cad', count: '1' },
             { view: 'supplier', count: '0' },
             { view: 'sample', count: '0' },
-            { view: 'follow', count: '8' },
+            { view: 'follow', count: '2' },
+            { view: 'product_return', count: '3' },
+            { view: 'product_media', count: '2' },
+            { view: 'remake', count: '1' },
             { view: 'done', count: '27' },
             { view: 'void', count: '0' },
           ],
@@ -81,12 +86,82 @@ test('production list total applies column filters while summary keeps overall c
   await app.close()
 
   assert.equal(response.statusCode, 200)
-  const body = response.json() as { total: number; summary: { all: number }; records: unknown[] }
+  const body = response.json() as { total: number; summary: Record<string, number>; records: unknown[] }
   assert.equal(body.total, 1)
   assert.equal(body.summary.all, 105)
+  assert.equal(body.summary.assign, 4)
+  assert.equal(body.summary.follow, 2)
+  assert.equal(body.summary.product_return, 3)
+  assert.equal(body.summary.product_media, 2)
+  assert.equal(body.summary.remake, 1)
   assert.equal(body.records.length, 1)
 
   const filteredTotal = captured.find((item) => item.sql.includes('SELECT COUNT(*)::text AS count'))
   assert.ok(filteredTotal)
   assert.match(filteredTotal.sql, /productionListOrderTypeSql|po\.order_type|po\.payload->'orderType'/)
+
+  const listSql = captured.find((item) => item.sql.includes('SELECT po.id, po.feishu_record_id'))?.sql
+  assert.ok(listSql)
+  assert.match(listSql, /related_quote_ambiguous/)
+  assert.match(listSql, /AS sku_source/)
+  assert.match(listSql, /AS sync_status/)
+  assert.doesNotMatch(listSql, /ORDER BY pq\.(?:created_at|updated_at) DESC/)
+})
+
+test('split cards apply the same predicate to list, total and select-all IDs', async () => {
+  const captured: string[] = []
+  const pool = {
+    query: async (sql: string, params: unknown[] = []) => {
+      captured.push(sql)
+      assertSqlBindCount(sql, params)
+      if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_admin', name: '管理员', avatar_url: null, user_id: 'admin-id', acting_as_role: null }] }
+      if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'super_admin' }] }
+      if (sql.includes('SELECT COUNT(*)')) return { rows: [{ count: '0' }] }
+      return { rows: [] }
+    },
+  } as never
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool)
+  try {
+    for (const view of ['assign', 'follow', 'product_return', 'product_media', 'remake'] as const) {
+      captured.length = 0
+      for (const suffix of ['', '&idsOnly=true']) {
+        const response = await app.inject({ method: 'GET', url: `/api/production-workspace?view=${view}${suffix}`, headers: { cookie: 'test_session=session-test' } })
+        assert.equal(response.statusCode, 200, response.body)
+      }
+
+test('production SKU search uses the same SQL source as the displayed SKU', async () => {
+  const captured: string[] = []
+  const pool = {
+    query: async (sql: string, params: unknown[] = []) => {
+      captured.push(sql)
+      assertSqlBindCount(sql, params)
+      if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_admin', name: '管理员', avatar_url: null, user_id: 'admin-id', acting_as_role: null }] }
+      if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'super_admin' }] }
+      if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: [] }
+      return { rows: [] }
+    },
+  } as never
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool)
+  try {
+    const response = await app.inject({ method: 'GET', url: '/api/production-workspace?query=QUOTE-SKU', headers: { cookie: 'test_session=session-test' } })
+    assert.equal(response.statusCode, 200)
+    const searchSql = captured.find((sql) => sql.includes('FROM production_orders po') && sql.includes('po.id::text ILIKE'))
+    const listSql = captured.find((sql) => sql.includes('SELECT po.id, po.feishu_record_id'))
+    assert.ok(searchSql)
+    assert.ok(listSql)
+    const skuSql = "COALESCE(NULLIF(BTRIM(po.sku), ''), NULLIF(BTRIM(po.payload->>'sku'), ''), NULLIF(BTRIM(q.payload #>> '{fields,SKU}'), ''), '')"
+    assert.ok(searchSql.includes(skuSql))
+    assert.ok(listSql.includes('po.sku, po.payload->>\'sku\' AS payload_sku'))
+    assert.ok(listSql.includes('q.payload #>> \'{fields,SKU}\' AS quote_sku'))
+  } finally {
+    await app.close()
+  }
+})
+      const queries = captured.filter((sql) => sql.includes('FROM production_orders po') && !sql.includes("SELECT 'all' AS view"))
+      assert.ok(queries.length >= 3)
+      for (const sql of queries) assert.ok(sql.includes(productionViewSql(view, 'po', true)), `${view}: ${sql}`)
+    }
+  } finally {
+    await app.close()
+  }
 })

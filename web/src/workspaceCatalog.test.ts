@@ -5,7 +5,7 @@ import { getWorkspaceFromPath, matchWorkspacePath, splitWorkspaceNav, workspaceC
 test('business workspaces are jewelry quote, production data, labor, then contract', () => {
   assert.deepEqual(
     workspaceCatalog.filter((item) => item.group === 'business').map((item) => item.name),
-    ['珠宝报价', '生产数据', '工费确认', '合同下单'],
+    ['珠宝报价', '生产数据', '工费审核', '合同下单'],
   )
 })
 

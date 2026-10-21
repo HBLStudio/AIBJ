@@ -29,10 +29,13 @@ import {
 productionColumnFilterExpressions,
 productionColumnFilterFieldTypes,
 productionListFromSql,
+productionListSkuSql,
+productionListSkuSourceSql,
+productionListRequirementsSql,
+productionSyncStatusSql,
 productionSortExpressions,
 } from './production-order-list-query.js'
 import { listSupplierRoster } from './purchaser-users.js'
-import { productionRelatedOrderStatusSql } from './related-order-status.js'
 
 export async function registerProductionListRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
 
@@ -60,6 +63,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     const roles = await getProductionWorkspaceRoles(pool, session)
     if (!hasProductionWorkspaceAccess(roles)) return reply.code(403).send({ error: 'production_workspace_forbidden' })
+    if (roles.has('sales') && !roles.has('super_admin')) return reply.code(403).send({ error: 'production_supplier_roster_forbidden' })
     return { suppliers: await listSupplierRoster(pool) }
   })
 
@@ -95,7 +99,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const addValue = (value: string | number | string[]) => { values.push(value); return `$${values.length}` }
     applyProductionVisibility(conditions, values, roles, session.unionId)
     for (const term of parseWorkspaceSearchTerms(query.query)) {
-      conditions.push(`(po.id::text ILIKE ${addValue(`%${term}%`)} OR COALESCE(po.feishu_record_id, '') ILIKE ${addValue(`%${term}%`)} OR COALESCE(po.sku, po.payload->>'sku', '') ILIKE ${addValue(`%${term}%`)} OR COALESCE(po.payload->>'productionRequirements', '') ILIKE ${addValue(`%${term}%`)})`)
+      conditions.push(`(po.id::text ILIKE ${addValue(`%${term}%`)} OR COALESCE(po.feishu_record_id, '') ILIKE ${addValue(`%${term}%`)} OR ${productionListSkuSql} ILIKE ${addValue(`%${term}%`)} OR ${productionListRequirementsSql} ILIKE ${addValue(`%${term}%`)})`)
     }
     const baseConditions = [...conditions]
     const summaryWhere = baseConditions.join(' AND ')
@@ -141,10 +145,14 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       salesperson_name: string | null
       created_at: string
       contract_status: string | null
+      related_quote_ambiguous: boolean
+      sync_status: string | null
+      sku_source: string
     }>(
       `SELECT po.id, po.feishu_record_id, ${productionColumnFilterExpressions.mabangOrder.expression} AS mabang_order,
               po.sku, po.payload->>'sku' AS payload_sku,
               q.payload #>> '{fields,SKU}' AS quote_sku,
+              ${productionListSkuSourceSql} AS sku_source,
               po.payload->>'productionRequirements' AS requirements,
               q.payload #>> '{fields,产品描述}' AS quote_description,
               po.payload->'productImages' AS product_images,
@@ -154,7 +162,9 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
               COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) AS handler_union_id,
               follower.name AS handler_name,
               po.salesperson_union_id, sales.name AS salesperson_name, po.created_at::text,
-              ${productionRelatedOrderStatusSql()} AS contract_status
+              CASE WHEN COALESCE(current_pq.ambiguous, false) THEN '关联工费记录不唯一' ELSE current_pq.contract_status END AS contract_status,
+              COALESCE(current_pq.ambiguous, false) AS related_quote_ambiguous,
+              ${productionSyncStatusSql} AS sync_status
          FROM ${productionListFromSql}
         WHERE ${openWhere}
         ORDER BY ${orderSql}
@@ -163,6 +173,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     )
     const counts = await pool.query<{ view: string; count: string }>(
       `SELECT 'all' AS view, COUNT(*)::text AS count FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('all', 'po', testOnly)}
+       UNION ALL
+       SELECT 'assign', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('assign', 'po', testOnly)}
        UNION ALL
        SELECT 'cad_submit', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('cad_submit', 'po', testOnly)}
        UNION ALL
@@ -173,6 +185,12 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
        SELECT 'sample', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('sample', 'po', testOnly)}
        UNION ALL
        SELECT 'follow', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('follow', 'po', testOnly)}
+       UNION ALL
+       SELECT 'product_return', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('product_return', 'po', testOnly)}
+       UNION ALL
+       SELECT 'product_media', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('product_media', 'po', testOnly)}
+       UNION ALL
+       SELECT 'remake', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('remake', 'po', testOnly)}
        UNION ALL
        SELECT 'done', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('done', 'po', testOnly)}
        UNION ALL
@@ -208,11 +226,15 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       columnFilterFields,
       summary: {
         all: byView.all ?? 0,
+        assign: byView.assign ?? 0,
         cad_submit: byView.cad_submit ?? 0,
         cad: byView.cad ?? 0,
         supplier: byView.supplier ?? 0,
         sample: byView.sample ?? 0,
         follow: byView.follow ?? 0,
+        product_return: byView.product_return ?? 0,
+        product_media: byView.product_media ?? 0,
+        remake: byView.remake ?? 0,
         done: byView.done ?? 0,
         void: byView.void ?? 0,
       },
@@ -246,12 +268,13 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
           feishuRecordId: row.feishu_record_id,
           mabangOrder: row.mabang_order,
           sku,
+          skuSource: row.sku_source,
           image: image?.url ?? null,
           productionRequirements: row.requirements || row.quote_description || '',
           createMethod: row.create_method,
           createMethodLabel: productionCreateMethodLabel(row.create_method),
           orderType,
-          status: productionListStatus({ workflowStatus: row.workflow_status, voided, complete, cadResult: row.cad_result, orderType, sampleResult: row.sample_result }),
+          status: productionListStatus({ workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, voided, complete, cadResult: row.cad_result, orderType, sampleResult: row.sample_result }),
           cadResult: row.cad_result,
           sampleResult: row.sample_result,
           shipped: row.shipped,
@@ -261,6 +284,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
           salesperson: row.salesperson_union_id ? { unionId: row.salesperson_union_id, name: row.salesperson_name } : null,
           createdAt: row.created_at,
           orderStatus: row.contract_status?.trim() || null,
+          relatedQuoteAmbiguous: row.related_quote_ambiguous,
+          syncStatus: row.sync_status,
         }
       }),
     }

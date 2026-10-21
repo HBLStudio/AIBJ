@@ -16,7 +16,7 @@ export function ProductionConfirmOrderDialog({
   count: number
   busy: boolean
   actionError?: string | null
-  onCancel: () => void
+  onCancel?: () => void
   onConfirm: (input: { orderType: '样品' | '大货'; orderQuantity: number; handlerId: string; urgency: '紧急' | '正常交期' }) => void | Promise<void>
 }) {
   const [handlers, setHandlers] = useState<Handler[]>([])
@@ -32,12 +32,13 @@ export function ProductionConfirmOrderDialog({
     }).catch((cause) => setError(readableApiError(cause, '跟单员列表加载失败。')))
   }, [])
 
-  return (
-    <div className="ui-overlay fixed inset-0 z-[120] grid place-items-center p-4" role="presentation" onClick={(event) => { if (event.target === event.currentTarget && !busy) onCancel() }}>
-      <section role="dialog" aria-modal="true" className="w-full max-w-md rounded-panel border border-border bg-surface p-5 shadow-panel">
-        <h2 className="text-base font-semibold text-ink">确认下单{count > 1 ? `（${count} 条）` : ''}</h2>
-        <p className="mt-1 text-sm text-muted">填写订单类型、数量和跟单员。</p>
-        <div className="mt-3 space-y-3 text-sm">
+  const form = (
+      <section aria-label="指派跟单员" className="w-full space-y-4">
+        <div>
+          <h3 className="text-sm font-semibold text-ink">指派跟单员{count > 1 ? `（${count} 条）` : ''}</h3>
+          <p className="mt-1 text-sm text-muted">提交后生产单才会进入跟单处理。</p>
+        </div>
+        <div className="grid gap-3 text-sm md:grid-cols-2 xl:grid-cols-4">
           <label className="block">订单类型
             <select value={orderType} onChange={(event) => setOrderType(event.target.value as '样品' | '大货')} className="mt-1 h-9 w-full rounded-control border border-border px-2">
               <option value="样品">样品</option>
@@ -58,8 +59,7 @@ export function ProductionConfirmOrderDialog({
           {error && <p role="alert" className="text-danger">{error}</p>}
           {actionError && <p role="alert" className="rounded-control border border-danger bg-danger-surface px-3 py-2 text-danger">{actionError}</p>}
         </div>
-        <footer className="mt-4 flex justify-end gap-2">
-          <UiButton type="button" disabled={busy} onClick={onCancel}>取消</UiButton>
+        <footer className="flex justify-end">
           <UiButton
             type="button"
             variant="primary"
@@ -70,6 +70,7 @@ export function ProductionConfirmOrderDialog({
           </UiButton>
         </footer>
       </section>
-    </div>
   )
+  if (!onCancel) return form
+  return <div className="ui-overlay fixed inset-0 z-[120] grid place-items-center p-4" role="presentation" onClick={(event) => { if (event.target === event.currentTarget && !busy) onCancel() }}><section role="dialog" aria-modal="true" aria-label="指派跟单员" className="w-full max-w-2xl rounded-panel border border-border bg-surface p-5 shadow-panel">{form}<footer className="mt-3 flex justify-end"><UiButton type="button" disabled={busy} onClick={onCancel}>取消</UiButton></footer></section></div>
 }

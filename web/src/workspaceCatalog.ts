@@ -11,7 +11,7 @@ export type WorkspaceItem = {
 export const workspaceCatalog: WorkspaceItem[] = [
   { id: 'quotation', name: '珠宝报价', group: 'business' },
   { id: 'production', name: '生产数据', group: 'business' },
-  { id: 'labor', name: '工费确认', group: 'business' },
+  { id: 'labor', name: '工费审核', group: 'business' },
   { id: 'contract', name: '合同下单', group: 'business' },
   { id: 'data', name: '数据管理', group: 'admin' },
   { id: 'operations', name: '运维管理', group: 'admin' },

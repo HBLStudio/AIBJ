@@ -6,7 +6,7 @@ export const PERSONNEL_ROLES = [
   { code: 'boss', name: '老板' },
   { code: 'purchaser', name: '采购员' },
   { code: 'order_follower', name: '跟单员' },
-  { code: 'labor_fee_reader', name: '确认工费只读' },
+  { code: 'labor_fee_reader', name: '工费审核只读' },
 ] as const
 
 export type PersonnelRoleCode = (typeof PERSONNEL_ROLES)[number]['code']
@@ -15,6 +15,9 @@ export type PersonnelRoleName = (typeof PERSONNEL_ROLES)[number]['name']
 export const PERSONNEL_ROLE_CODES: Record<string, PersonnelRoleCode> = Object.fromEntries(
   PERSONNEL_ROLES.map((role) => [role.name, role.code]),
 )
+
+// Feishu's personnel table may retain the pre-rename display label for existing users.
+PERSONNEL_ROLE_CODES['确认工费只读'] = 'labor_fee_reader'
 
 export function personnelRoleByCode(code: string) {
   return PERSONNEL_ROLES.find((role) => role.code === code) ?? null

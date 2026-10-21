@@ -145,6 +145,7 @@ export function DesignDevProductionOrderModal({
         const metadata = await Promise.all(items.map(async (order, orderIndex) => ({
           origin: order.origin,
           sku: order.sku,
+          style: order.style,
           productionRequirements: order.productionRequirements,
           supplier: order.supplier,
           orderQuantity: order.orderQuantity,
@@ -181,7 +182,7 @@ export function DesignDevProductionOrderModal({
         } catch (reason) {
           if (reason instanceof RequestTimeoutError) throw new Error('生产单提交超时，请检查网络后重试。')
           if (reason instanceof ApiError) throw new Error(readableApiError(reason, '生产单提交失败，请稍后重试。'))
-          throw new Error('无法连接工费确认服务，请确认 API 已启动。')
+          throw new Error('无法连接工费审核服务，请确认 API 已启动。')
         }
         setStage('finish')
         onCreated()
@@ -275,6 +276,7 @@ export function DesignDevProductionOrderModal({
                         : `${order.supplier || '未填供应商'} · 数量 ${order.orderQuantity || '—'} · 单价 ${order.unitPrice || '—'} · 克重 ${order.gramWeight || '—'}`}
                     </p>
                     <p className="mt-1 line-clamp-2 text-xs leading-5 text-[#607078]">{order.productionRequirements || '无生产要求'}</p>
+                    {order.style && <p className="mt-1 text-xs text-[#607078]">款式：{order.style}</p>}
                     {order.origin === 'design_dev' && order.remark ? (
                       <p className="mt-1 line-clamp-2 text-xs leading-5 text-[#1f6f5a]">供应商备注 {order.remark}</p>
                     ) : null}

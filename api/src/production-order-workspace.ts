@@ -30,6 +30,8 @@ productionListStatus,
 import { registerProductionListRoutes } from './production-order-list-routes.js'
 import { notifyProductionAction } from './production-order-notifications.js'
 import { readStoredFileAsset } from './stored-file-asset.js'
+import { productionDetailFieldPermissions, productionDetailPayloadForRole } from './production-order-detail.js'
+import { productionCurrentQuoteLateralSql, productionSyncStatusSql } from './production-order-list-query.js'
 
 
 const actionSchema = z.object({
@@ -67,15 +69,17 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     applyProductionVisibility(conditions, values, roles, session.unionId)
     const result = await pool.query(
       `SELECT po.id, po.feishu_record_id, po.sku, po.create_method, po.order_type, po.cad_result, po.cad_confirmed_at::text,
+              sku_quote.payload #>> '{fields,SKU}' AS quote_sku,
               po.sample_result, po.sample_confirmed_at::text, po.sample_returned_at::text, po.remake_result, po.shipped,
               po.void_status, po.workflow_status, po.handler_union_id, follower.name AS handler_name, po.salesperson_union_id,
-              sales.name AS salesperson_name, po.payload, po.sync_status, po.created_at::text,
+              sales.name AS salesperson_name, po.payload, ${productionSyncStatusSql} AS sync_status, po.created_at::text,
               po.payload->>'productionRequirements' AS production_requirements,
               po.payload->>'quoteDetails' AS quote_details,
               po.payload->>'urgency' AS urgency,
               po.payload->>'remark' AS remark,
               quoter.feishu_union_id AS quoter_union_id, quoter.name AS quoter_name,
               purchaser.feishu_union_id AS purchaser_union_id, purchaser.name AS purchaser_name,
+              COALESCE(current_pq.ambiguous, false) AS related_quote_ambiguous,
               COALESCE((
                 SELECT json_agg(json_build_object(
                   'action', event.action,
@@ -115,32 +119,27 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
                 SELECT MAX(c.payload #>> '{fields,合同导出时间}')
                   FROM production_quotes pq
                   JOIN supplier_contracts c ON c.production_quote_id = pq.id AND c.deleted_at IS NULL
-                 WHERE (pq.production_record_id = po.feishu_record_id OR pq.production_order_id = po.id) AND pq.deleted_at IS NULL
-                   AND pq.contract_status IN ('已下发', '已变更')
+                 WHERE pq.id = current_pq.id AND pq.contract_status IN ('已下发', '已变更')
               ) AS contract_exported_at
          FROM production_orders po
+         LEFT JOIN quotes sku_quote ON sku_quote.id = po.quote_id
          LEFT JOIN users follower ON follower.feishu_union_id = po.handler_union_id
          LEFT JOIN users sales ON sales.feishu_union_id = po.salesperson_union_id
-         LEFT JOIN LATERAL (
-           SELECT effective_quoter_union_id, purchaser_union_id
-             FROM production_quotes
-            WHERE deleted_at IS NULL
-              AND (production_order_id = po.id OR (po.feishu_record_id IS NOT NULL AND production_record_id = po.feishu_record_id))
-            ORDER BY created_at DESC
-            LIMIT 1
-         ) assigned_quote ON true
-         LEFT JOIN users quoter ON quoter.feishu_union_id = COALESCE(assigned_quote.effective_quoter_union_id, NULLIF(BTRIM(po.payload->>'quoterUnionId'), ''))
-         LEFT JOIN users purchaser ON purchaser.feishu_union_id = COALESCE(assigned_quote.purchaser_union_id, NULLIF(BTRIM(po.payload->>'purchaserUnionId'), ''))
+         ${productionCurrentQuoteLateralSql('po')}
+         LEFT JOIN users quoter ON quoter.feishu_union_id = CASE WHEN current_pq.id IS NULL THEN NULLIF(BTRIM(po.payload->>'quoterUnionId'), '') ELSE current_pq.effective_quoter_union_id END
+         LEFT JOIN users purchaser ON purchaser.feishu_union_id = CASE WHEN current_pq.id IS NULL THEN NULLIF(BTRIM(po.payload->>'purchaserUnionId'), '') ELSE current_pq.purchaser_union_id END
         WHERE ${conditions.join(' AND ')}
         LIMIT 1`,
       values,
     )
     const row = result.rows[0]
     if (!row) return reply.code(404).send({ error: 'production_order_not_found' })
-    const payload = row.payload && typeof row.payload === 'object' && !Array.isArray(row.payload) ? row.payload as Record<string, unknown> : {}
+    const canSeeSupplier = roles.has('super_admin') || !roles.has('sales')
+    const payload = productionDetailPayloadForRole(row.payload, canSeeSupplier)
     const sku = productionListSku({
       sku: row.sku,
       payloadSku: typeof payload.sku === 'string' ? payload.sku : null,
+      quoteSku: row.quote_sku,
     })
     const state = {
       createMethod: row.create_method,
@@ -158,6 +157,14 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     const voided = productionIsVoid(state)
     const complete = productionIsComplete(state)
     const actionKeys = await getPolicyActionKeys(pool, session, 'production')
+    const fieldPermissions = productionDetailFieldPermissions({
+      salesPolicy: actionKeys.has('production.order.edit_sales'),
+      followerPolicy: actionKeys.has('production.order.edit_follower'),
+      isSuperAdmin: roles.has('super_admin'),
+      isSalesOwner: roles.has('sales') && row.salesperson_union_id === session.unionId,
+      isAssignedFollower: roles.has('order_follower') && (row.handler_union_id === session.unionId || payload.handlerId === session.unionId),
+      workflowStatus: row.workflow_status,
+    })
     const allowedActions = productionActionsFor(state, {
       canSales: roles.has('sales') || roles.has('super_admin'),
       canFollow: roles.has('order_follower') || roles.has('super_admin'),
@@ -170,10 +177,10 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       createMethod: row.create_method,
       createMethodLabel: productionCreateMethodLabel(row.create_method),
       orderType: row.order_type,
-      status: productionListStatus({ workflowStatus: row.workflow_status, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result }),
+      status: productionListStatus({ workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result }),
       actions: allowedActions,
-      canEditSalesFields: actionKeys.has('production.order.edit_sales'),
-      canEditFollowerFields: actionKeys.has('production.order.edit_follower'),
+      canSeeSupplier,
+      ...fieldPermissions,
       cadResult: row.cad_result,
       cadConfirmedAt: row.cad_confirmed_at,
       sampleResult: row.sample_result,
@@ -189,6 +196,8 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       productionRequirements: row.production_requirements,
       quoteDetails: row.quote_details,
       syncStatus: row.sync_status,
+      skuSource: row.sku ? 'production_order' : (typeof payload.sku === 'string' && payload.sku.trim() ? 'production_payload' : row.quote_sku ? 'related_quote' : 'none'),
+      relatedQuoteAmbiguous: row.related_quote_ambiguous,
       createdAt: row.created_at,
       payload: row.payload,
       productImages: productionAttachmentImages(row.id, payload, 'productImages', '产品图片', '产品图'),

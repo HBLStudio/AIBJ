@@ -30,7 +30,6 @@ const manualSchema = z.object({
   quoteDetails: z.string().trim().max(20_000).optional().default(''),
   remark: z.string().trim().max(8_000).optional().default(''),
 })
-
 function optionalNumber(value: string) {
   if (!value) return null
   const number = Number(value)
@@ -79,6 +78,9 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
     }
     const orderQuantity = optionalNumber(parsed.data.orderQuantity)
     if (orderQuantity == null) return reply.code(400).send({ error: 'production_order_number_invalid' })
+    const idempotencyKey = request.headers['idempotency-key']
+    if (idempotencyKey !== undefined && (Array.isArray(idempotencyKey) || !/^[-A-Za-z0-9._:]{1,200}$/.test(idempotencyKey.trim()))) return reply.code(400).send({ error: 'production_order_idempotency_key_invalid' })
+    const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ input: parsed.data, files: uploadedFiles.map((file) => ({ slot: file.slot, filename: file.filename, sha256: crypto.createHash('sha256').update(file.buffer).digest('hex') })) })).digest('hex')
     const handler = parsed.data.handlerId ? await pool.query(
       `SELECT 1 FROM users u JOIN role_assignments ra ON ra.user_id = u.id AND ra.is_active = true
        JOIN roles r ON r.id = ra.role_id AND r.code = 'order_follower'
@@ -92,6 +94,26 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
+      if (idempotencyKey) {
+        const key = idempotencyKey.trim()
+        const claimed = await client.query<{ order_ids: string[]; request_fingerprint: string; owner_union_id: string }>(
+          `INSERT INTO manual_production_order_import_requests (idempotency_key, owner_union_id, request_fingerprint)
+           VALUES ($1, $2, $3) ON CONFLICT (idempotency_key) DO NOTHING RETURNING order_ids, request_fingerprint, owner_union_id`,
+          [key, session.unionId, fingerprint],
+        )
+        if (!claimed.rows[0]) {
+          const existing = await client.query<{ order_ids: string[]; request_fingerprint: string; owner_union_id: string }>(
+            'SELECT order_ids, request_fingerprint, owner_union_id FROM manual_production_order_import_requests WHERE idempotency_key = $1 FOR UPDATE', [key],
+          )
+          const prior = existing.rows[0]
+          if (!prior || prior.owner_union_id !== session.unionId || prior.request_fingerprint !== fingerprint) throw Object.assign(new Error('production_order_idempotency_key_reused'), { statusCode: 409 })
+          if (prior.order_ids?.[0]) {
+            await client.query('COMMIT')
+            return reply.code(201).send({ orderId: prior.order_ids[0], status: 'created', syncStatus: 'synced', replayed: true })
+          }
+          throw Object.assign(new Error('production_order_idempotency_in_progress'), { statusCode: 409 })
+        }
+      }
       for (const file of uploadedFiles) {
         const assetId = crypto.randomUUID()
         const safeName = file.filename.replace(/[^\w.-]+/g, '_') || 'attachment.bin'
@@ -140,11 +162,14 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
          VALUES ($1, $2, 'production_order.create_manual', 'production_order', $3, '{}'::jsonb, $4, 'web')`,
         [session.userId, session.actingAsRole ?? null, orderId, { createMethod: 'manual', sku: parsed.data.sku }],
       )
+      if (idempotencyKey) await client.query('UPDATE manual_production_order_import_requests SET order_ids = $2 WHERE idempotency_key = $1', [idempotencyKey.trim(), [orderId]])
       await client.query('COMMIT')
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined)
       await Promise.all(writtenPaths.map(async (filePath) => fs.unlink(filePath).catch(() => undefined)))
       request.log.error({ err: error }, 'Manual production order creation failed')
+      const statusCode = error && typeof error === 'object' && 'statusCode' in error ? Number((error as { statusCode: unknown }).statusCode) : 500
+      if (statusCode === 409) return reply.code(409).send({ error: (error as Error).message })
       return reply.code(500).send({ error: 'production_order_create_failed' })
     } finally {
       client.release()

@@ -32,11 +32,11 @@ test('operation records use user-facing labels', () => {
   assert.equal(operationLabel('quote.pricing.save'), '保存报价计价信息')
   assert.equal(operationLabel('quote.sync.apply'), '同步报价')
   assert.equal(operationLabel('quote.cost.reconcile'), '按明细重算采购成本')
-  assert.equal(operationLabel('labor.submit_review'), '提交老板审核')
+  assert.equal(operationLabel('labor.submit_review'), '提交工费审核')
   assert.equal(operationLabel('labor.urgent'), '工费加急')
-  assert.equal(operationLabel('labor.withdraw_review'), '撤回老板审核')
+  assert.equal(operationLabel('labor.withdraw_review'), '撤回工费审核')
   assert.equal(isMergedSaveAction('labor.withdraw_review.save'), true)
-  assert.equal(operationLabel('labor.withdraw_approval'), '撤回审核通过')
+  assert.equal(operationLabel('labor.withdraw_approval'), '撤回工费审核通过')
   assert.equal(isMergedSaveAction('labor.withdraw_approval.save'), true)
   assert.equal(operationLabel('labor.detail.save'), '保存工费明细')
   assert.equal(operationLabel('labor.update_labor'), '更新工费')
@@ -47,15 +47,15 @@ test('operation records use user-facing labels', () => {
   assert.equal(operationLabel('contract.export'), '导出合同')
   assert.equal(operationLabel('contract.export.save'), '导出合同并留档')
   assert.equal(operationKind('contract.export'), 'save')
-  assert.equal(operationLabel('labor.reader_export'), '导出确认工费')
+  assert.equal(operationLabel('labor.reader_export'), '导出工费审核记录')
   assert.equal(operationKind('labor.reader_export'), 'save')
 })
 
 test('operation records map internal status keys to Chinese labels', () => {
-  assert.equal(operationStatusLabel('business_confirmation'), '业务确认')
+  assert.equal(operationStatusLabel('business_confirmation'), '报价待业务确认')
   assert.equal(operationStatusLabel('quote_review'), '报价审核')
-  assert.equal(operationStatusLabel('approved'), '审核通过')
-  assert.equal(operationStatusLabel('returned'), '退回业务')
+  assert.equal(operationStatusLabel('approved'), '报价审核通过')
+  assert.equal(operationStatusLabel('returned'), '报价退回业务')
   assert.equal(operationStatusLabel('报价处理'), '报价处理')
   assert.equal(operationStatusLabel(null), null)
 })
@@ -71,8 +71,8 @@ test('operation record mapping never returns internal quote status keys', () => 
     created_at: '2026-08-26T07:07:44.000Z',
   })
   assert.equal(submitted.kind, 'approval')
-  assert.equal(submitted.label, '提交审核')
-  assert.equal(submitted.beforeStatus, '业务确认')
+  assert.equal(submitted.label, '提交报价审核')
+  assert.equal(submitted.beforeStatus, '报价待业务确认')
   assert.equal(submitted.afterStatus, '报价审核')
 
   const approved = mapOperationRecord({
@@ -84,9 +84,9 @@ test('operation record mapping never returns internal quote status keys', () => 
     after_value: { status: 'approved' },
     created_at: '2026-08-26T07:07:54.000Z',
   })
-  assert.equal(approved.label, '审核通过')
+  assert.equal(approved.label, '报价审核通过')
   assert.equal(approved.beforeStatus, '报价审核')
-  assert.equal(approved.afterStatus, '审核通过')
+  assert.equal(approved.afterStatus, '报价审核通过')
   assert.equal(operationKind('quote.create'), 'create')
   assert.equal(operationKind('quote.legacy_import'), 'create')
   assert.equal(operationKind('quote.approve'), 'approval')
@@ -102,7 +102,7 @@ test('operation record mapping never returns internal quote status keys', () => 
     created_at: '2026-09-21T08:06:52.000Z',
   })
   assert.equal(exported.kind, 'save')
-  assert.equal(exported.label, '导出确认工费')
+  assert.equal(exported.label, '导出工费审核记录')
   assert.equal(exported.actorName, '邝春丽')
   assert.equal(exported.beforeStatus, null)
   assert.equal(exported.afterStatus, null)

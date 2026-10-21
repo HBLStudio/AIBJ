@@ -48,8 +48,8 @@ export function statusBadgeTone(status: string) {
   return statusBadgeTones[status] ?? reviewTone
 }
 
-export function StatusBadge({ children }: { children: string }) {
-  const tone = statusBadgeTone(children)
+export function StatusBadge({ children, status }: { children: string; status?: string }) {
+  const tone = statusBadgeTone(status ?? children)
   return (
     <span data-status={children} className={`inline-flex items-center gap-1.5 rounded-md px-2 py-[3px] text-[12px] font-medium leading-4 ${tone.wrap}`}>
       <span className={`size-2 shrink-0 rounded-full ${tone.dot}`} aria-hidden="true" />

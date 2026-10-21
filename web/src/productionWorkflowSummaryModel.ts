@@ -24,7 +24,7 @@ export function productionWorkflowSummaryState(status: string): ProductionWorkfl
   if (status === '已作废') return { message: '该生产单已作废，流程不再继续。', role: null, assignee: null }
 
   const step = waitingSteps[status]
-  if (status === '工费确认中') return { message: '工费确认完成后进入合同下单。', role: step.role, assignee: step.assignee }
-  if (status === '待合同下单') return { message: '工费已确认。', role: step.role, assignee: step.assignee }
+  if (status === '工费确认中') return { message: '工费审核完成后进入合同下单。', role: step.role, assignee: step.assignee }
+  if (status === '待合同下单') return { message: '工费审核已完成。', role: step.role, assignee: step.assignee }
   return { message: '等待处理。', role: step?.role ?? '当前负责角色', assignee: step?.assignee ?? null }
 }

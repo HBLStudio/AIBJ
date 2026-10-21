@@ -87,7 +87,7 @@ export function LaborBatchSync({
       candidatesPath={`/api/labor-fee-confirmations/${encodeURIComponent(preview.candidateRecordId)}/sync-candidates`}
       {...laborSyncCandidatesModalProps}
       title="选择批量同步来源"
-      description="仅显示相同材质和款式的确认工费记录。可按记录 ID、SKU 搜索。将复制来源的倒模重量（如有）和全部报价明细，并立即保存到所选工费。"
+      description="仅显示相同材质和款式的工费审核记录。可按记录 ID、SKU 搜索。将复制来源的倒模重量（如有）和全部报价明细，并立即保存到所选工费。"
       onSelect={async (id) => { setSourceRecordId(id) }}
       onClose={() => setCandidatesOpen(false)}
     />}

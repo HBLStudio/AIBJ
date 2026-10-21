@@ -154,7 +154,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
   const listUrl = `/api/labor-fee-confirmations?${workspaceListSearchParams({ page, pageSize, query, status, filters, sort, cursor: listCursor })}`
   const load = useWorkspaceListRequest<QueueResponse>({
     url: listUrl, reloadKey: listReloadKey, setLoading, setError,
-    errorMessage: '工费确认队列暂时不可用，请稍后重试。',
+    errorMessage: '工费审核队列暂时不可用，请稍后重试。',
     onData(next) {
       setRecords(next.records)
       setSummary(next.summary)
@@ -302,7 +302,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
     }
     const ids = [...selectedIds]
     startOperation({
-      label: `批量导出确认工费（${ids.length} 条）`,
+      label: `批量导出工费审核（${ids.length} 条）`,
       recordIds: ids,
       entityPath: 'labor-fee',
       execute: async ({ setStage }) => {
@@ -344,7 +344,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
     })
   }
 
-  const cards = [['', '全部工费', summary.total, FileText], ['报价处理', '报价处理', summary.byStatus.报价处理 ?? 0, Clock3], ['老板审核', '老板审核', summary.byStatus.老板审核 ?? 0, Clock3], ['审核通过', '审核通过', summary.byStatus.审核通过 ?? 0, CheckCircle2], ['退回报价', '退回报价', summary.byStatus.退回报价 ?? 0, Clock3], ['退回跟单', '退回跟单', summary.byStatus.退回跟单 ?? 0, Clock3]] as const
+  const cards = [['', '全部工费', summary.total, FileText], ['报价处理', '工费报价处理中', summary.byStatus.报价处理 ?? 0, Clock3], ['老板审核', '工费待老板审核', summary.byStatus.老板审核 ?? 0, Clock3], ['审核通过', '工费审核通过', summary.byStatus.审核通过 ?? 0, CheckCircle2], ['退回报价', '工费退回报价', summary.byStatus.退回报价 ?? 0, Clock3], ['退回跟单', '工费退回跟单', summary.byStatus.退回跟单 ?? 0, Clock3]] as const
   return <>
     <div className={listLayout.root}>
     <section className={listLayout.stats}>{cards.map(([value, label, count, Icon]) => <StatCard key={value || label} label={label} value={count} icon={Icon} selected={status === value} onClick={() => setStatus(value)} />)}</section>
@@ -366,7 +366,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
           />
         )}
         {canQuoterBatch && <UiButton disabled={!selectedIds.size} icon={Zap} onClick={() => requestBatch('urgent')}>加急</UiButton>}
-        {canBossBatch && <UiButton disabled={!selectedIds.size} icon={Check} onClick={() => requestBatch('approve')}>审核通过</UiButton>}
+        {canBossBatch && <UiButton disabled={!selectedIds.size} icon={Check} onClick={() => requestBatch('approve')}>工费审核通过</UiButton>}
         <LaborBatchSync
           enabled={canQuoterBatch}
           selectedIds={selectedIds}
@@ -377,10 +377,10 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
             setListReloadKey((value) => value + 1)
           }}
         />
-        {canQuoterBatch && <UiButton variant="danger" disabled={!selectedIds.size} icon={RotateCcw} onClick={() => requestBatch('return_to_follower')}>退回跟单</UiButton>}
-        {canBossBatch && <UiButton variant="danger" disabled={!selectedIds.size} icon={RotateCcw} onClick={() => requestBatch('return')}>退回报价</UiButton>}
+        {canQuoterBatch && <UiButton variant="danger" disabled={!selectedIds.size} icon={RotateCcw} onClick={() => requestBatch('return_to_follower')}>工费退回跟单</UiButton>}
+        {canBossBatch && <UiButton variant="danger" disabled={!selectedIds.size} icon={RotateCcw} onClick={() => requestBatch('return')}>工费退回报价</UiButton>}
         {canQuoterBatch && <UiButton variant="danger" disabled={!selectedIds.size} icon={Undo2} onClick={() => requestBatch('withdraw_review')}>撤回审核</UiButton>}
-        {canBossBatch && <UiButton variant="danger" disabled={!selectedIds.size} icon={Undo2} onClick={() => requestBatch('withdraw_approval')}>{canQuoterBatch ? '撤回审核通过' : '撤回审核'}</UiButton>}
+        {canBossBatch && <UiButton variant="danger" disabled={!selectedIds.size} icon={Undo2} onClick={() => requestBatch('withdraw_approval')}>{canQuoterBatch ? '撤回工费审核通过' : '撤回工费审核'}</UiButton>}
         <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} extra={canReaderExport && exportTooMany ? `，一次最多 ${MAX_LABOR_READER_EXPORT_RECORDS} 条` : undefined} onClear={headerSelection.clear} />
       </WorkspaceBatchBar>
       {error && <div role="alert" className="mt-4 flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span className="inline-flex min-w-0 items-center gap-2"><CircleAlert size={15} />{error}</span><button type="button" onClick={() => { setError(null); setListReloadKey((value) => value + 1) }} className="shrink-0 rounded-md border border-[#e6aa9c] bg-white px-3 py-1 text-xs font-semibold hover:bg-[#fff7f5]">重试</button></div>}

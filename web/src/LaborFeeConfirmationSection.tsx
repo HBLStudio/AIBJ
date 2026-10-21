@@ -48,7 +48,7 @@ export function LaborFeeConfirmationSection({
   return (
     <section className="rounded-lg border border-[#dce5e6] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.035)]" aria-labelledby="labor-fee-confirmation-title">
       <div className="mb-3 flex items-center justify-between gap-3 border-b border-[#edf1f2] pb-3">
-        <h2 id="labor-fee-confirmation-title" className="text-sm font-semibold text-[#2a3c45]">工费确认</h2>
+        <h2 id="labor-fee-confirmation-title" className="text-sm font-semibold text-[#2a3c45]">工费审核</h2>
         {showLaborFeeTotal ? <LaborFeeTotalTrigger calculation={calculation} /> : null}
       </div>
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">

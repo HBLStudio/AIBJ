@@ -37,7 +37,7 @@ export const previewRoleCatalog = [
   { code: 'boss', name: '老板' },
   { code: 'purchaser', name: '采购员' },
   { code: 'order_follower', name: '跟单员' },
-  { code: 'labor_fee_reader', name: '确认工费只读' },
+  { code: 'labor_fee_reader', name: '工费审核只读' },
 ] as const
 
 const actionLabels: Record<string, string> = {

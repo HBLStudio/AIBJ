@@ -14,6 +14,7 @@ import {
 } from './production-order-access.js'
 import { productionUpdateFields } from './production-order-fields.js'
 import { hasPolicyAction } from './permission-policies.js'
+import { assertProductionFieldsEditable, productionDetailFieldPermissions } from './production-order-detail.js'
 
 const MAX_ORDER_ATTACHMENT_TOTAL_BYTES = 16 * 1024 * 1024
 const MAX_ORDER_IMAGE_COUNT = 10
@@ -170,10 +171,11 @@ async function saveProductionWorkspaceRecord(
       remake_result: string | null
       handler_union_id: string | null
       salesperson_union_id: string | null
+      workflow_status: string | null
       payload: unknown
       sku: string | null
     }>(
-      `SELECT po.id, po.feishu_record_id, po.void_status, po.remake_result, po.handler_union_id, po.salesperson_union_id, po.payload, po.sku
+      `SELECT po.id, po.feishu_record_id, po.void_status, po.remake_result, po.handler_union_id, po.salesperson_union_id, po.workflow_status, po.payload, po.sku
          FROM production_orders po
         WHERE po.id = $1 AND po.deleted_at IS NULL AND po.create_method <> 'excel'
           AND (NOT $2::boolean OR po.payload->>'origin' = 'test')
@@ -193,6 +195,20 @@ async function saveProductionWorkspaceRecord(
       throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 409 })
     }
     const payload = payloadRecord(row.payload)
+    const isSalesOwner = roles.has('sales') && row.salesperson_union_id === session.unionId
+    const handlerId = row.handler_union_id || (typeof payload.handlerId === 'string' ? payload.handlerId : '')
+    const isAssignedFollower = roles.has('order_follower') && handlerId === session.unionId
+    const fieldPermissions = productionDetailFieldPermissions({
+      salesPolicy: input.canSales,
+      followerPolicy: input.canFollow,
+      isSuperAdmin: roles.has('super_admin'),
+      isSalesOwner,
+      isAssignedFollower,
+      workflowStatus: row.workflow_status,
+    })
+    const hasSalesFields = input.sku !== undefined || input.productionRequirements !== undefined
+    const hasFollowerFields = input.followerSku !== undefined || input.followerRequirements !== undefined || input.uploadedFiles.length > 0
+    assertProductionFieldsEditable(fieldPermissions, hasSalesFields, hasFollowerFields)
     for (const slot of FOLLOWER_SLOTS) {
       const incoming = input.uploadedFiles.filter((file) => file.slot === slot).length
       if (imageCount(payload[slot]) + incoming > MAX_ORDER_IMAGE_COUNT) {

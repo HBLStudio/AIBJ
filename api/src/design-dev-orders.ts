@@ -18,6 +18,7 @@ import { enqueueJob } from './job-enqueue.js'
 import { getWorkspaceRoles, hasLaborWorkspaceAccess } from './labor-workspace-access.js'
 import type { BaseImage } from './feishu-base.js'
 import { listSupplierRosterNames } from './purchaser-users.js'
+import { STYLE_OPTIONS } from '../../shared/quote-product-options.js'
 
 const MAX_ORDERS = 100
 const MAX_IMAGES_PER_ORDER = 10
@@ -28,6 +29,7 @@ const imageFieldList = z.array(z.string().trim().min(1).max(120)).max(MAX_IMAGES
 const orderInputSchema = z.object({
   origin: z.enum(['design_dev', 'quoter']).default('design_dev'),
   sku: z.string().trim().min(1).max(200),
+  style: z.union([z.enum(STYLE_OPTIONS), z.literal('')]).optional().default(''),
   productionRequirements: z.string().trim().max(8_000).optional().default(''),
   supplier: z.string().trim().max(200).optional().default(''),
   orderQuantity: z.string().trim().max(40).optional().default(''),
@@ -112,6 +114,7 @@ export function designDevOrderFingerprint(
   orders: Array<{
     origin?: ExcelProductionOrderOrigin
     sku: string
+    style?: string
     productionRequirements: string
     supplier: string
     orderQuantity: string
@@ -127,6 +130,7 @@ export function designDevOrderFingerprint(
   const normalized = orders.map((order) => ({
     origin: order.origin ?? 'design_dev',
     sku: order.sku,
+    style: order.style ?? '',
     productionRequirements: order.productionRequirements,
     supplier: order.supplier,
     orderQuantity: order.orderQuantity,
@@ -239,7 +243,7 @@ async function createDesignDevOrders(
         gramWeight: order.gramWeight,
         castingWeight: castingWeight == null ? '' : String(castingWeight),
         material: parsedRequirements.material || undefined,
-        style: parsedRequirements.style || undefined,
+        style: order.style || parsedRequirements.style || undefined,
         productImages: productImages.length ? productImages : cadImages,
         packagingImages,
         cadImages,

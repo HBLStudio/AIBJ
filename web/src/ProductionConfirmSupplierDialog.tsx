@@ -66,9 +66,9 @@ export function ProductionConfirmSupplierDialog({
         </div>
         <fieldset>
           <legend className="mb-2 text-sm font-medium">工费流程</legend>
-          <div role="radiogroup" aria-label="是否需要确认工费" className="flex flex-wrap gap-2">
+          <div role="radiogroup" aria-label="是否需要工费审核" className="flex flex-wrap gap-2">
             {([
-              { value: true, label: '需要确认工费' },
+              { value: true, label: '需要工费审核' },
               { value: false, label: '跳过，直接合同下单' },
             ] as const).map((option) => (
               <button
@@ -95,7 +95,7 @@ export function ProductionConfirmSupplierDialog({
             disabled={busy || !supplier.trim() || !quoterUnionId || needLaborConfirmation == null}
             onClick={() => {
               if (needLaborConfirmation == null) {
-                setError('请选择是否需要确认工费。')
+                setError('请选择是否需要工费审核。')
                 return
               }
               const quantity = orderQuantity.trim() ? Number(orderQuantity) : undefined

@@ -18,7 +18,7 @@ test('production workflow summary names the responsible role for each active sta
 
   for (const [status, role, assignee] of cases) {
     assert.deepEqual(productionWorkflowSummaryState(status), {
-      message: status === '工费确认中' ? '工费确认完成后进入合同下单。' : status === '待合同下单' ? '工费已确认。' : '等待处理。',
+      message: status === '工费确认中' ? '工费审核完成后进入合同下单。' : status === '待合同下单' ? '工费审核已完成。' : '等待处理。',
       role,
       assignee,
     })

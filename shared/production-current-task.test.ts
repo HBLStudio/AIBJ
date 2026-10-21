@@ -5,7 +5,7 @@ import { productionCurrentTask } from './production-current-task.js'
 test('follower on 待提交CAD submits CAD files', () => {
   const task = productionCurrentTask({ status: '待提交CAD', canSales: false, canFollow: true })
   assert.equal(task.primaryAction, 'submit_cad')
-  assert.equal(task.primaryLabel, '提交 CAD')
+  assert.equal(task.primaryLabel, '跟单提交CAD')
   assert.equal(task.needsFiles, 'cad')
   assert.equal(task.waiting, false)
 })
@@ -13,21 +13,21 @@ test('follower on 待提交CAD submits CAD files', () => {
 test('sales on 待指派跟单员 assigns the follower', () => {
   const task = productionCurrentTask({ status: '待指派跟单员', canSales: true, canFollow: false })
   assert.equal(task.primaryAction, 'confirm_order')
-  assert.equal(task.primaryLabel, '指派跟单员')
+  assert.equal(task.primaryLabel, '业务指派跟单')
   assert.equal(task.waiting, false)
 })
 
 test('follower on 待提交样品图 submits sample media', () => {
   const task = productionCurrentTask({ status: '待提交样品图', canSales: false, canFollow: true })
   assert.equal(task.primaryAction, 'submit_sample_photos')
-  assert.equal(task.primaryLabel, '提交样品影像')
+  assert.equal(task.primaryLabel, '跟单提交样品影像')
   assert.equal(task.needsFiles, 'sample')
 })
 
 test('bulk follow-up tasks use bulk labels', () => {
-  assert.equal(productionCurrentTask({ status: '待寄回样品', orderType: '大货', canSales: false, canFollow: true }).primaryLabel, '大货已寄回')
-  assert.equal(productionCurrentTask({ status: '待提交样品图', orderType: '大货', canSales: false, canFollow: true }).primaryLabel, '提交大货影像')
-  assert.equal(productionCurrentTask({ status: '待确认样品', orderType: '大货', canSales: true, canFollow: false }).primaryLabel, '确认大货')
+  assert.equal(productionCurrentTask({ status: '待寄回样品', orderType: '大货', canSales: false, canFollow: true }).primaryLabel, '跟单寄回大货')
+  assert.equal(productionCurrentTask({ status: '待提交样品图', orderType: '大货', canSales: false, canFollow: true }).primaryLabel, '跟单提交大货影像')
+  assert.equal(productionCurrentTask({ status: '待确认样品', orderType: '大货', canSales: true, canFollow: false }).primaryLabel, '业务确认大货')
 })
 
 test('sales on 待提交CAD waits for the follower', () => {

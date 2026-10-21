@@ -54,12 +54,12 @@ export type AuthenticatedUser = {
 const previewRoles: PreviewRole[] = [
   { id: 'super_admin', name: '超级管理员', title: '全部系统工作台', workspaces: ['quotation', 'production', 'labor', 'contract', 'data', 'operations', 'overview'] },
   { id: 'sales', name: '业务员', title: '珠宝报价、生产数据', workspaces: ['quotation', 'production'] },
-  { id: 'quoter', name: '报价员', title: '珠宝报价、工费确认、数据管理', workspaces: ['quotation', 'labor', 'data'] },
-  { id: 'design_dev', name: '设计开发', title: '工费确认', workspaces: ['labor'] },
-  { id: 'boss', name: '老板', title: '工费确认、仪表盘', workspaces: ['labor', 'overview'] },
+  { id: 'quoter', name: '报价员', title: '珠宝报价、工费审核、数据管理', workspaces: ['quotation', 'labor', 'data'] },
+  { id: 'design_dev', name: '设计开发', title: '工费审核', workspaces: ['labor'] },
+  { id: 'boss', name: '老板', title: '工费审核、仪表盘', workspaces: ['labor', 'overview'] },
   { id: 'purchaser', name: '采购员', title: '合同下单', workspaces: ['contract'] },
   { id: 'order_follower', name: '跟单员', title: '生产数据', workspaces: ['production'] },
-  { id: 'labor_fee_reader', name: '确认工费只读', title: '工费确认', workspaces: ['labor'] },
+  { id: 'labor_fee_reader', name: '工费审核只读', title: '工费审核', workspaces: ['labor'] },
 ]
 
 function readRequestId(reason: unknown): string | null {
@@ -147,7 +147,7 @@ function App() {
     const detail = Boolean(getQuoteDetailId(location.pathname) || getLaborDetailId(location.pathname) || getContractDetailId(location.pathname) || getProductionDetailId(location.pathname))
     const titles: Record<WorkspaceId, [string, string]> = {
       quotation: ['珠宝报价', '报价详情'],
-      labor: ['工费确认', '工费详情'],
+      labor: ['工费审核', '工费审核详情'],
       contract: ['合同下单', '合同详情'],
       production: ['生产数据', '生产数据详情'],
       data: ['数据管理', '数据管理'],

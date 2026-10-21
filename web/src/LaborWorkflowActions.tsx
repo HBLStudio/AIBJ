@@ -8,13 +8,13 @@ import { LABOR_DETAIL_TOOLBAR_ORDER, laborToolbarActionVariant } from './workspa
 
 const actionLabels: Record<LaborWorkspaceAction, string> = {
   save: '保存',
-  withdraw_review: '撤回审核',
-  withdraw_approval: '撤回审核',
+  withdraw_review: '撤回工费审核',
+  withdraw_approval: '撤回工费审核',
   submit_review: '提交审核',
   urgent: '加急',
-  approve: '通过',
-  return: '退回报价',
-  return_to_follower: '退回跟单',
+  approve: '工费审核通过',
+  return: '工费退回报价',
+  return_to_follower: '工费退回跟单',
   update_labor: '更新工费',
   increase_labor: '涨价工费',
 }
@@ -33,12 +33,12 @@ const actionIcons: Partial<Record<LaborWorkspaceAction, LucideIcon>> = {
 }
 
 const confirmCopy: Partial<Record<LaborWorkspaceAction, { title: string; message: string; confirmLabel: string }>> = {
-  withdraw_review: { title: '撤回审核', message: '撤回后该工费将回到报价处理，可再次编辑后提交。', confirmLabel: '撤回审核' },
-  withdraw_approval: { title: '撤回审核', message: '撤回后该工费将回到老板审核，合同下单状态改为已撤回；只有老板再次审核通过后才能导出下发合同。', confirmLabel: '撤回审核' },
-  return: { title: '退回报价', message: '请填写退回原因后再继续。', confirmLabel: '退回报价' },
-  return_to_follower: { title: '退回跟单', message: '请填写退回跟单原因后再继续。', confirmLabel: '退回跟单' },
+  withdraw_review: { title: '撤回工费审核', message: '撤回后该工费将回到工费报价处理，可再次编辑后提交。', confirmLabel: '撤回工费审核' },
+  withdraw_approval: { title: '撤回工费审核', message: '撤回后该工费将回到老板审核，合同下单状态改为已撤回；只有老板再次完成工费审核后才能导出下发合同。', confirmLabel: '撤回工费审核' },
+  return: { title: '工费退回报价', message: '请填写工费退回报价的原因后再继续。', confirmLabel: '工费退回报价' },
+  return_to_follower: { title: '工费退回跟单', message: '请填写工费退回跟单的原因后再继续。', confirmLabel: '工费退回跟单' },
   update_labor: { title: '更新工费', message: '更新工费后，本记录将回到报价处理，需再次提交老板审核。', confirmLabel: '更新工费' },
-  increase_labor: { title: '涨价工费', message: '将复制当前工费确认并新建涨价工费，原记录和合同状态不变。', confirmLabel: '涨价工费' },
+  increase_labor: { title: '涨价工费', message: '将复制当前工费审核记录并新建涨价工费，原记录和合同状态不变。', confirmLabel: '涨价工费' },
 }
 
 const iconButtonClass = 'grid size-8 place-items-center rounded-md text-[#087f68] hover:bg-[#eaf8f3] disabled:cursor-not-allowed disabled:opacity-50'

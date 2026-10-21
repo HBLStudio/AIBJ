@@ -21,6 +21,7 @@ import {
   productionStatusAfterContractExport,
   productionStatusDisplayLabel,
   productionViewSql,
+  productionViewActions,
   productionWorkspaceVisibleSql,
 } from '../../shared/production-order-workflow.js'
 
@@ -119,8 +120,8 @@ test('CAD submit/review and supplier actions follow the linear status', () => {
   assert.equal(productionNextStatus('confirm_sample', '确认做大货'), '已完成')
   assert.equal(productionStatusAfterContractExport('样品'), '待寄回样品')
   assert.equal(productionStatusAfterContractExport('大货'), '待寄回样品')
-  assert.equal(productionStatusDisplayLabel('待寄回样品', '大货'), '待寄回大货')
-  assert.equal(productionStatusDisplayLabel('待寄回样品', '样品'), '待寄回样品')
+  assert.equal(productionStatusDisplayLabel('待寄回样品', '大货'), '跟单寄回大货')
+  assert.equal(productionStatusDisplayLabel('待寄回样品', '样品'), '跟单寄回样品')
 })
 
 test('handler confirmation skips CAD when a new order already has CAD images', () => {
@@ -157,9 +158,50 @@ test('list view SQL uses workflow_status and hides excel rows', () => {
   assert.match(productionWorkspaceVisibleSql('po', true), /payload->>'origin' = 'test'/)
   assert.doesNotMatch(productionWorkspaceVisibleSql('po', false), /payload->>'origin'/)
   assert.match(productionViewSql('cad_submit'), /待提交CAD/)
+  assert.match(productionViewSql('assign'), /待指派跟单员/)
   assert.match(productionViewSql('cad'), /待确认CAD/)
   assert.match(productionViewSql('supplier'), /待确认供应商/)
   assert.match(productionViewSql('all'), /create_method <> 'excel'/)
   assert.match(productionViewSql('all', 'po', true), /payload->>'origin' = 'test'/)
   assert.match(productionViewSql('follow'), /工费确认中/)
+})
+
+test('split follow-up cards partition statuses consistently with SQL and role actions', () => {
+  const groups = {
+    follow: ['工费确认中', '待合同下单'],
+    product_return: ['待寄回样品'],
+    product_media: ['待提交样品图'],
+    remake: ['待重新做判断'],
+  } as const
+  for (const [view, statuses] of Object.entries(groups)) {
+    const key = view as keyof typeof groups
+    const sql = productionViewSql(key, 'orders', true)
+    assert.match(sql, /orders\.payload->>'origin' = 'test'/)
+    for (const status of Object.values(groups).flat()) {
+      const included = (statuses as readonly string[]).includes(status)
+      assert.equal(productionMatchesView(key, { ...openCad, workflowStatus: status }), included, `${view}: ${status}`)
+      assert.equal(sql.includes(`'${status}'`), included, `${view} SQL: ${status}`)
+    }
+  }
+  const follower = { canSales: false, canFollow: true }
+  assert.ok(productionViewActions('assign', { canSales: true, canFollow: false }).includes('confirm_order'))
+  assert.equal(productionMatchesView('assign', { ...openCad, workflowStatus: '待指派跟单员' }), true)
+  assert.deepEqual(productionViewActions('follow', follower), [])
+  assert.deepEqual(productionViewActions('product_return', follower), ['mark_sample_returned'])
+  assert.deepEqual(productionViewActions('product_media', follower), []) // Media submission remains mobile-only.
+  assert.deepEqual(productionViewActions('remake', follower), ['confirm_remake'])
+  assert.deepEqual(productionViewActions('remake', { canSales: true, canFollow: false }), ['void'])
+})
+
+test('production display labels name the responsible role without changing stored values', () => {
+  const labels = {
+    待指派跟单员: '业务指派跟单', 待提交CAD: '跟单提交CAD', 待确认CAD: '业务确认CAD',
+    待确认供应商: '跟单确认供应商', 工费确认中: '待工费审核', 待合同下单: '等待合同下单',
+    待重新做判断: '跟单重做判断', 待确认作废: '跟单确认作废',
+  }
+  for (const [status, label] of Object.entries(labels)) assert.equal(productionStatusDisplayLabel(status, null), label)
+  assert.equal(productionStatusDisplayLabel('待提交样品图', '大货'), '跟单提交大货影像')
+  assert.equal(productionStatusDisplayLabel('待确认样品', '样品'), '业务确认样品')
+  assert.equal(productionStatusDisplayLabel('待确认样品'), '业务确认产品')
+  assert.equal(productionStatusDisplayLabel('未知状态'), '未知状态')
 })

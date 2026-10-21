@@ -26,7 +26,7 @@ const QUOTER_METRICS: MetricColumn[] = [
 ]
 const SALES_METRICS: MetricColumn[] = [
   { key: 'submitted', label: '业务提交', hint: '业务员提交给报价员审核' },
-  { key: 'ordered', label: '业务下单', hint: '有确认工费记录' },
+  { key: 'ordered', label: '业务下单', hint: '有工费审核记录' },
   { key: 'produced', label: '确认生产', hint: '老板审核通过' },
 ]
 

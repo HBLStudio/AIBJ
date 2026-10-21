@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react'
 import type { ProductionWorkflowWorkspace } from './ProductionWorkflowWorkspace'
 import { StatusBadge } from './StatusBadge'
 import { productionStatusDisplayLabel } from '../../shared/production-order-workflow'
+import { productionSyncStatusLabel, productionSyncStatusTone } from './productionSyncStatusLabel'
 
 export function ProductionMobileSampleWorkspace({ detail, content, actions, error, details }: ComponentProps<typeof ProductionWorkflowWorkspace>) {
   return (
@@ -9,7 +10,7 @@ export function ProductionMobileSampleWorkspace({ detail, content, actions, erro
       <header className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
         <div className="min-w-0">
           <h1 className="break-all text-base font-semibold text-ink">{detail.sku || '生产单'}</h1>
-          <div className="mt-1.5"><StatusBadge>{productionStatusDisplayLabel(detail.status, detail.orderType)}</StatusBadge></div>
+          <div className="mt-1.5"><StatusBadge status={detail.status}>{productionStatusDisplayLabel(detail.status, detail.orderType)}</StatusBadge></div>
         </div>
       </header>
       <section aria-labelledby="production-current-step" className="px-4 pt-4 pb-3">
@@ -22,7 +23,7 @@ export function ProductionMobileSampleWorkspace({ detail, content, actions, erro
       </div>
       {actions && <footer aria-label="当前步骤操作" className="sticky bottom-0 z-10 flex flex-wrap justify-end gap-2 border-t border-border bg-surface px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] [&_button]:min-h-11 [&_button]:flex-1">{actions}</footer>}
       {detail.productionRequirements?.trim() && <details className="border-t border-border px-4 py-3 text-sm text-text"><summary className="cursor-pointer font-medium">生产要求</summary><p className="mt-2 whitespace-pre-wrap break-words leading-6">{detail.productionRequirements}</p></details>}
-      {(detail.syncStatus === 'pending' || detail.syncStatus === 'failed') && <p role="status" className="px-4 py-2 text-xs text-muted">已保存在本地，等待同步</p>}
+      <p role="status" className={`px-4 py-2 text-xs ${productionSyncStatusTone(detail.syncStatus)}`}>{productionSyncStatusLabel(detail.syncStatus)}</p>
     </main>
   )
 }

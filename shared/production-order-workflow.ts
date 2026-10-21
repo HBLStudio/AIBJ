@@ -1,5 +1,7 @@
+import { PRODUCTION_VIEWS, productionViewStatuses, type ProductionView } from './production-workspace-views.js'
+export { PRODUCTION_VIEWS, productionStatusDisplayLabel, productionViewSql, productionWorkspaceVisibleSql, productionVoidSql, productionDoneSql, productionOpenSql, productionCadPendingSql, productionSamplePendingSql, type ProductionView } from './production-workspace-views.js'
+
 export const PRODUCTION_CREATE_METHODS = ['quote_system', 'manual', 'excel', 'price_increase', 'sample_to_bulk'] as const
-export const PRODUCTION_VIEWS = ['all', 'cad_submit', 'cad', 'supplier', 'sample', 'follow', 'done', 'void'] as const
 export const PRODUCTION_WORKFLOW_STATUSES = [
   '待指派跟单员',
   '待提交CAD',
@@ -36,7 +38,6 @@ export const PRODUCTION_ACTIONS = [
 ] as const
 
 export type ProductionCreateMethod = (typeof PRODUCTION_CREATE_METHODS)[number]
-export type ProductionView = (typeof PRODUCTION_VIEWS)[number]
 export type ProductionWorkflowStatus = (typeof PRODUCTION_WORKFLOW_STATUSES)[number]
 export type ProductionCadResult = (typeof PRODUCTION_CAD_RESULTS)[number]
 export type ProductionSampleResult = (typeof PRODUCTION_SAMPLE_RESULTS)[number]
@@ -77,7 +78,6 @@ const shippedSet = new Set<string>(PRODUCTION_SHIPPED)
 const actionSet = new Set<string>(PRODUCTION_ACTIONS)
 
 const followStatuses = new Set<string>(['工费确认中', '待合同下单', '待寄回样品', '待提交样品图', '待重新做判断'])
-const voidStatuses = new Set<string>(['待确认作废', '已作废'])
 const terminalStatuses = new Set<string>(['已完成', '已作废'])
 
 export function isProductionCreateMethod(value: string): value is ProductionCreateMethod {
@@ -219,16 +219,6 @@ export function productionStatusAfterContractExport(orderType: string | null | u
   return orderType === '样品' || orderType === '大货' ? '待寄回样品' : '已完成'
 }
 
-export function productionStatusDisplayLabel(status: string, orderType: string | null | undefined) {
-  if (orderType !== '大货') return status
-  const labels: Record<string, string> = {
-    待寄回样品: '待寄回大货',
-    待提交样品图: '待提交大货影像',
-    待确认样品: '待确认大货',
-  }
-  return labels[status] ?? status
-}
-
 export function productionSamplePending(state: ProductionWorkflowState) {
   const status = state.workflowStatus || inferProductionWorkflowStatus(state)
   return status === '待确认样品' || status === '待寄回样品' || status === '待提交样品图'
@@ -240,13 +230,7 @@ export function productionMatchesView(view: ProductionView, state: ProductionWor
   const status = state.workflowStatus && isProductionWorkflowStatus(state.workflowStatus)
     ? state.workflowStatus
     : inferProductionWorkflowStatus(state)
-  if (view === 'void') return voidStatuses.has(status)
-  if (view === 'done') return status === '已完成'
-  if (view === 'cad_submit') return status === '待提交CAD'
-  if (view === 'cad') return status === '待确认CAD'
-  if (view === 'supplier') return status === '待确认供应商'
-  if (view === 'sample') return status === '待确认样品'
-  return followStatuses.has(status)
+  return productionViewStatuses[view].includes(status)
 }
 
 export const SALES_PRODUCTION_ACTIONS = new Set<ProductionAction>(['confirm_order', 'confirm_cad', 'confirm_sample', 'void', 'mark_shipped'])
@@ -372,67 +356,20 @@ export function productionActionsFor(state: ProductionWorkflowState, input: { ca
   allow('confirm_void', 'follower')
   return actions
 }
-
 export function productionViewActions(view: ProductionView, input: { canSales: boolean; canFollow: boolean }) {
   const actions: ProductionAction[] = []
   if (input.canSales && view !== 'done' && view !== 'void') actions.push('void')
+  if (view === 'assign' && input.canSales) actions.push('confirm_order')
   if (view === 'cad_submit' && input.canFollow) actions.push('submit_cad')
   if (view === 'cad' && input.canSales) actions.push('confirm_cad')
   if (view === 'supplier' && input.canFollow) actions.push('confirm_supplier')
   if (view === 'sample' && input.canSales) actions.push('confirm_sample')
-  if (view === 'follow' && input.canFollow) {
-    actions.push('mark_sample_returned', 'confirm_remake')
-  }
+  if (view === 'product_return' && input.canFollow) actions.push('mark_sample_returned')
+  if (view === 'remake' && input.canFollow) actions.push('confirm_remake')
   if (view === 'void' && input.canFollow) actions.push('confirm_void')
   if (view === 'all' && input.canSales) actions.push('confirm_order', 'confirm_cad', 'confirm_sample')
   if (view === 'all' && input.canFollow) {
     actions.push('submit_cad', 'confirm_supplier', 'mark_sample_returned', 'confirm_remake', 'confirm_void')
   }
   return actions
-}
-
-export function productionWorkspaceVisibleSql(alias = 'po', testOnly = false) {
-  const conditions = [`${alias}.create_method <> 'excel'`]
-  conditions.push(`${alias}.payload->>'productionFlow' IS DISTINCT FROM 'feishu'`)
-  if (testOnly) conditions.push(`${alias}.payload->>'origin' = 'test'`)
-  return conditions.join(' AND ')
-}
-
-export function productionVoidSql(alias = 'po') {
-  return `(COALESCE(${alias}.workflow_status, '') IN ('待确认作废', '已作废') OR COALESCE(${alias}.void_status, '') = '作废' OR COALESCE(${alias}.remake_result, '') = '确认退货')`
-}
-
-export function productionDoneSql(alias = 'po') {
-  return `(COALESCE(${alias}.workflow_status, '') = '已完成' OR (NOT ${productionVoidSql(alias)} AND (
-  (${alias}.order_type = '大货' AND EXISTS (
-     SELECT 1 FROM production_quotes pq
-      WHERE pq.production_record_id = ${alias}.feishu_record_id AND pq.deleted_at IS NULL
-        AND pq.contract_status IN ('已下发', '已变更')
-  ))
-  OR (${alias}.order_type = '样品' AND (COALESCE(${alias}.shipped, '') = '已发货' OR COALESCE(${alias}.sample_result, '') = '入库发货'))
-)))`
-}
-
-export function productionOpenSql(alias = 'po') {
-  return `(NOT ${productionVoidSql(alias)} AND NOT ${productionDoneSql(alias)})`
-}
-
-export function productionCadPendingSql(alias = 'po') {
-  return `${productionWorkspaceVisibleSql(alias)} AND COALESCE(${alias}.workflow_status, '') = '待确认CAD'`
-}
-
-export function productionSamplePendingSql(alias = 'po') {
-  return `${productionWorkspaceVisibleSql(alias)} AND COALESCE(${alias}.workflow_status, '') = '待确认样品'`
-}
-
-export function productionViewSql(view: ProductionView, alias = 'po', testOnly = false) {
-  const visible = productionWorkspaceVisibleSql(alias, testOnly)
-  if (view === 'all') return visible
-  if (view === 'void') return `${visible} AND COALESCE(${alias}.workflow_status, '') IN ('待确认作废', '已作废')`
-  if (view === 'done') return `${visible} AND COALESCE(${alias}.workflow_status, '') = '已完成'`
-  if (view === 'cad_submit') return `${visible} AND COALESCE(${alias}.workflow_status, '') = '待提交CAD'`
-  if (view === 'cad') return `${visible} AND COALESCE(${alias}.workflow_status, '') = '待确认CAD'`
-  if (view === 'supplier') return `${visible} AND COALESCE(${alias}.workflow_status, '') = '待确认供应商'`
-  if (view === 'sample') return `${visible} AND COALESCE(${alias}.workflow_status, '') = '待确认样品'`
-  return `${visible} AND COALESCE(${alias}.workflow_status, '') IN ('工费确认中', '待合同下单', '待寄回样品', '待提交样品图', '待重新做判断')`
 }

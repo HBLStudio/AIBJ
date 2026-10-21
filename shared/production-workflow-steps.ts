@@ -5,27 +5,28 @@ export type ProductionWorkflowStep = {
 }
 
 const stepDefinitions = [
-  { key: 'handler-assign', label: '指派跟单员', statuses: ['待指派跟单员'] },
-  { key: 'cad-submit', label: '提交 CAD', statuses: ['待提交CAD'] },
-  { key: 'cad-review', label: '确认 CAD', statuses: ['待确认CAD'] },
-  { key: 'supplier', label: '确认供应商', statuses: ['待确认供应商'] },
-  { key: 'labor', label: '确认工费', statuses: ['工费确认中'] },
-  { key: 'contract', label: '合同下单', statuses: ['待合同下单'] },
-  { key: 'sample-return', label: '寄回样品', statuses: ['待寄回样品'] },
-  { key: 'sample-media', label: '提交样品影像', statuses: ['待提交样品图'] },
-  { key: 'sample-review', label: '确认样品', statuses: ['待确认样品', '待重新做判断'] },
+  { key: 'handler-assign', label: '业务指派跟单', statuses: ['待指派跟单员'] },
+  { key: 'cad-submit', label: '跟单提交CAD', statuses: ['待提交CAD'] },
+  { key: 'cad-review', label: '业务确认CAD', statuses: ['待确认CAD'] },
+  { key: 'supplier', label: '跟单确认供应商', statuses: ['待确认供应商'] },
+  { key: 'labor', label: '等待工费确认', statuses: ['工费确认中'] },
+  { key: 'contract', label: '等待合同下单', statuses: ['待合同下单'] },
+  { key: 'sample-return', label: '跟单寄回样品', statuses: ['待寄回样品'] },
+  { key: 'sample-media', label: '跟单提交样品影像', statuses: ['待提交样品图'] },
+  { key: 'sample-review', label: '业务确认样品', statuses: ['待确认样品', '待重新做判断'] },
   { key: 'complete', label: '完成', statuses: ['已完成'] },
 ] as const
 
 export function productionWorkflowSteps(status: string, orderType: string | null): ProductionWorkflowStep[] {
   const applicableDefinitions = orderType === '样品' || orderType === '大货'
     ? stepDefinitions.map((step) => orderType === '大货' && step.key.startsWith('sample-')
-      ? { ...step, label: step.key === 'sample-return' ? '寄回大货' : step.key === 'sample-media' ? '提交大货影像' : '确认大货' }
+      ? { ...step, label: step.key === 'sample-return' ? '跟单寄回大货' : step.key === 'sample-media' ? '跟单提交大货影像' : '业务确认大货' }
       : step)
     : stepDefinitions.filter((step) => !step.key.startsWith('sample-'))
   const currentIndex = applicableDefinitions.findIndex((step) => step.statuses.includes(status as never))
   const voided = status === '已作废' || status === '待确认作废'
   const steps = applicableDefinitions.map((step, index) => {
+    const label = status === '待重新做判断' && step.key === 'sample-review' ? '跟单重做判断' : step.label
     const state: ProductionWorkflowStep['state'] = voided
       ? 'upcoming'
       : status === '已完成'
@@ -35,12 +36,12 @@ export function productionWorkflowSteps(status: string, orderType: string | null
           : currentIndex >= 0 && index < currentIndex
             ? 'done'
             : 'upcoming'
-    return { key: step.key, label: step.label, state }
+    return { key: step.key, label, state }
   })
   if (voided) {
     return [
       ...steps.map((step) => ({ ...step, state: 'upcoming' as const })),
-      { key: 'void', label: status === '待确认作废' ? '确认作废' : '已作废', state: status === '已作废' ? 'done' as const : 'current' as const },
+      { key: 'void', label: status === '待确认作废' ? '跟单确认作废' : '已作废', state: status === '已作废' ? 'done' as const : 'current' as const },
     ]
   }
   return steps
@@ -67,7 +68,7 @@ export function productionStepDescription(status: string, orderType?: string | n
     待提交样品图: '使用手机拍摄样品照片和视频，并提交给业务员确认。',
     待确认样品: '查看样品影像，并选择后续处理结果。',
     待重新做判断: '确认样品是否重新制作或退货。',
-    待确认作废: '跟单发起了作废，请确认作废结果。',
+    待确认作废: '业务员申请了作废，请跟单员确认作废结果。',
     已完成: '生产流程已完成。',
     已作废: '此生产单已作废。',
   }

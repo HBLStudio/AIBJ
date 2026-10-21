@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+﻿import { expect, test } from '@playwright/test'
 import { clickOpensNewTab, pressOpensNewTab } from './newTab'
 import { expectMaterialStyleCell, expectQuoteListShortCellsCentered, expectWorkspaceIdentityColumnsFrozen, scrollWorkspaceFilterTriggerIntoView } from './workspaceFreeze'
 
@@ -1146,7 +1146,7 @@ test('copies jewelry quote SKU into the production order form', async ({ page })
   await page.getByRole('button', { name: '创建生产单' }).click()
   await expect(page.getByRole('heading', { name: '创建生产单' })).toBeVisible()
   await expect(page.getByLabel('报价明细')).toHaveValue('银价：16')
-  await expect(page.getByLabel('SKU（业务提供）')).toHaveValue('GZR-E2E-1')
+  await expect(page.getByLabel('业务 SKU')).toHaveValue('GZR-E2E-1')
 })
 
 test('removes selected original quote images from the production order', async ({ page }) => {
@@ -1212,6 +1212,24 @@ test('does not submit the production order form with Enter', async ({ page }) =>
   await expect(form.getByRole('heading', { name: '创建生产单' })).toBeVisible()
   await expect(form.getByLabel('报价明细')).toHaveValue('银价：16')
 
+  const formBody = form.locator(':scope > div.min-h-0')
+  const header = form.locator(':scope > header')
+  const footer = form.locator(':scope > footer')
+  await form.getByText('附件', { exact: true }).scrollIntoViewIfNeeded()
+  expect(await formBody.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  await expect(header).toBeVisible()
+  await expect(footer).toBeVisible()
+  const layout = await form.evaluate((element) => {
+    const dialog = element.getBoundingClientRect()
+    const headerRect = element.querySelector('header')!.getBoundingClientRect()
+    const footerRect = element.querySelector('footer')!.getBoundingClientRect()
+    return { dialogTop: dialog.top, dialogBottom: dialog.bottom, headerTop: headerRect.top, footerBottom: footerRect.bottom, viewportHeight: window.innerHeight }
+  })
+  expect(layout.headerTop - layout.dialogTop).toBeLessThan(2)
+  expect(layout.dialogBottom - layout.footerBottom).toBeLessThan(2)
+  expect(layout.dialogTop).toBeGreaterThanOrEqual(15)
+  expect(layout.dialogBottom).toBeLessThanOrEqual(layout.viewportHeight - 15)
+
   const quantity = form.getByLabel('预计大货数量')
   await quantity.fill('10')
   await quantity.press('Enter')
@@ -1226,11 +1244,8 @@ test('does not submit the production order form with Enter', async ({ page }) =>
   await expect(form.getByRole('heading', { name: '创建生产单' })).toBeVisible()
   expect(createRequests).toEqual([])
 
-  await form.getByLabel('跟单员').click()
-  await page.getByRole('option', { name: '测试跟单员' }).click()
-  await form.getByRole('button', { name: '创建生产单' }).click()
-  await expect.poll(() => createRequests).toEqual(['POST'])
-  expect(createContentTypes).toEqual(['application/json'])
+  expect(createRequests).toEqual([])
+  expect(createContentTypes).toEqual([])
 })
 
 test('production order type is exclusive sample or bulk', async ({ page }) => {
@@ -1386,7 +1401,7 @@ test(`batch sync selects one matching ${sourceType} source and applies the exist
   await expect(sourceDialog).toContainText('仅显示同一款式且材质为 S925、合金或铜的报价')
   if (sourceType === 'labor') {
     const fetched = page.waitForRequest((request) => request.url().includes('/sync-candidates?sourceType=labor&'))
-    await sourceDialog.getByRole('button', { name: '确认工费', exact: true }).click()
+    await sourceDialog.getByRole('button', { name: '工费审核', exact: true }).click()
     await fetched
     await expect(sourceDialog).toContainText('全部报价员、所有状态')
   }

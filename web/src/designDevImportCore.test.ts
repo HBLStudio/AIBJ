@@ -8,7 +8,7 @@ import { makePng } from '../../shared/test-image-bytes'
 import { detectExcelProductionOrderOrigin, parseDesignDevOrdersBuffer } from './designDevImportCore'
 
 const PNG = makePng(32, 32)
-const HEADERS = ['序号', 'SKU', '图片', '生产要求', '供应商', '数量', '单价', '合计', '供应商备注', '包装', '克重'] as const
+const HEADERS = ['序号', 'SKU', '图片', '款式', '生产要求', '供应商', '数量', '单价', '合计', '供应商备注', '包装', '克重'] as const
 const LEGACY_DESIGN_DEV_HEADERS = ['序号', 'SKU', '图片', '生产要求', '供应商', '数量', '单价', '合计', '备注', '包装', '克重'] as const
 const QUOTER_HEADERS = ['序号', 'SKU', '生产要求', 'CAD图纸', '确认工费', '下单数量', '备注', '倒模重量', '供应商'] as const
 const LEGACY_QUOTER_HEADERS = ['序号', 'SKU', '生产要求', 'CAD图纸', '确认工费', '下单数量', '备注'] as const
@@ -51,15 +51,26 @@ async function workbookWithDispimg(options?: {
   headers?: readonly string[]
 }) {
   const headers = options?.headers ?? HEADERS
-  const strings = [...headers, '1', options?.skipSku ? '' : 'SKU-1', '抛光', '供应商甲', '12', '3.5', '加急', '1.68']
-  const skuCell = options?.skipSku ? '' : sharedCell('B2', 12)
-  const imageCell = options?.skipImage
-    ? ''
-    : '<c r="C2" t="str"><f>_xlfn.DISPIMG("ID_CELL_1",1)</f><v>=DISPIMG("ID_CELL_1",1)</v></c>'
-  const packCell = options?.skipPackaging
-    ? ''
-    : '<c r="J2" t="str"><f>_xlfn.DISPIMG("ID_CELL_2",1)</f><v>=DISPIMG("ID_CELL_2",1)</v></c>'
-  const dataRow = sheetRow(2, `${sharedCell('A2', 11)}${skuCell}${imageCell}${sharedCell('D2', 13)}${sharedCell('E2', 14)}${sharedCell('F2', 15)}${sharedCell('G2', 16)}${sharedCell('I2', 17)}${packCell}${sharedCell('K2', 18)}`)
+  const rowValues: Record<string, string> = {
+    序号: '1', SKU: options?.skipSku ? '' : 'SKU-1', 款式: '戒指', 生产要求: '抛光', 供应商: '供应商甲',
+    数量: '12', 单价: '3.5', 合计: '加急', 供应商备注: '加急', 备注: '加急', 克重: '1.68',
+  }
+  const strings = [...headers, ...headers.map((header) => rowValues[header]).filter((value): value is string => value !== undefined)]
+  let stringIndex = headers.length
+  const cells = headers.map((header, index) => {
+    const ref = `${String.fromCharCode(65 + index)}2`
+    if (header === '图片') {
+      return options?.skipImage ? '' : '<c r="C2" t="str"><f>_xlfn.DISPIMG("ID_CELL_1",1)</f><v>=DISPIMG("ID_CELL_1",1)</v></c>'
+    }
+    if (header === '包装') {
+      return options?.skipPackaging ? '' : `<c r="${ref}" t="str"><f>_xlfn.DISPIMG("ID_CELL_2",1)</f><v>=DISPIMG("ID_CELL_2",1)</v></c>`
+    }
+    const value = rowValues[header]
+    if (value === undefined) return ''
+    const valueIndex = stringIndex++
+    return sharedCell(ref, valueIndex)
+  }).join('')
+  const dataRow = sheetRow(2, cells)
   const extra = options?.extraRow ? sheetRow(3, `${sharedCell('A2', 11)}`) : ''
   const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${headerRow(headers)}${dataRow}${extra}</sheetData></worksheet>`
   const cellImages = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><etc:cellImages xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:etc="http://www.wps.cn/officeDocument/2017/etCustomData"><etc:cellImage><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="3" name="ID_CELL_1"/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/></xdr:blipFill></xdr:pic></etc:cellImage><etc:cellImage><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="4" name="ID_CELL_2"/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId2"/></xdr:blipFill></xdr:pic></etc:cellImage></etc:cellImages>`
@@ -92,6 +103,7 @@ test('reads design-dev columns including unit price prefix, packaging image and 
   assert.equal(result.warnings.length, 0)
   assert.equal(result.orders[0]?.origin, 'design_dev')
   assert.equal(result.orders[0]?.sku, 'SKU-1')
+  assert.equal(result.orders[0]?.style, '戒指')
   assert.equal(result.orders[0]?.productionRequirements, '抛光')
   assert.equal(result.orders[0]?.supplier, '供应商甲')
   assert.equal(result.orders[0]?.orderQuantity, '12')
@@ -102,6 +114,15 @@ test('reads design-dev columns including unit price prefix, packaging image and 
   assert.equal(result.orders[0]?.images.length, 1)
   assert.equal(result.orders[0]?.packagingImages.length, 1)
   assert.equal(result.orders[0]?.cadImages.length, 0)
+})
+
+test('keeps legacy design-dev templates without a style column compatible', async () => {
+  const result = await parseDesignDevOrdersBuffer('旧设计开发生产单模板.xlsx', await workbookWithDispimg({ headers: LEGACY_DESIGN_DEV_HEADERS }))
+  assert.equal(result.orders[0]?.sku, 'SKU-1')
+  assert.equal(result.orders[0]?.style, '')
+  assert.equal(result.orders[0]?.productionRequirements, '抛光')
+  assert.equal(result.orders[0]?.supplier, '供应商甲')
+  assert.equal(result.orders[0]?.packagingImages.length, 1)
 })
 
 test('keeps a design-dev row that only has a packaging image', async () => {
@@ -260,7 +281,13 @@ test('public templates ship required headers without sample rows', async () => {
   const sharedStrings = await zip.file('xl/sharedStrings.xml')?.async('string')
   assert.ok(sharedStrings)
   const headers = [...sharedStrings.matchAll(/<t>([^<]*)<\/t>/g)].map((match) => match[1])
-  assert.deepEqual(headers, [...HEADERS])
+  assert.deepEqual(headers.slice(0, HEADERS.length), [...HEADERS])
+  assert.ok(headers.includes('戒指'))
+  const workbookXml = await zip.file('xl/workbook.xml')?.async('string')
+  const sheetXml = await zip.file('xl/worksheets/sheet1.xml')?.async('string')
+  assert.ok(workbookXml?.includes('<definedName name="款式选项">_选项!$A$1:$A$14</definedName>'))
+  assert.ok(sheetXml?.includes('<formula1>款式选项</formula1>'))
+  assert.equal([...((sheetXml ?? '').matchAll(/<dataValidation\b/g))].length, 1)
   await assert.rejects(
     () => parseDesignDevOrdersBuffer('设计开发生产单模板.xlsx', buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength)),
     /没有可导入的生产单/,

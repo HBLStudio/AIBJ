@@ -1,0 +1,76 @@
+export const PRODUCTION_VIEWS = ['all', 'assign', 'cad_submit', 'cad', 'supplier', 'sample', 'follow', 'product_return', 'product_media', 'remake', 'done', 'void'] as const
+export type ProductionView = (typeof PRODUCTION_VIEWS)[number]
+
+export const productionViewStatuses: Record<Exclude<ProductionView, 'all'>, readonly string[]> = {
+  assign: ['待指派跟单员'],
+  cad_submit: ['待提交CAD'],
+  cad: ['待确认CAD'],
+  supplier: ['待确认供应商'],
+  sample: ['待确认样品'],
+  follow: ['工费确认中', '待合同下单'],
+  product_return: ['待寄回样品'],
+  product_media: ['待提交样品图'],
+  remake: ['待重新做判断'],
+  done: ['已完成'],
+  void: ['待确认作废', '已作废'],
+}
+
+export function productionStatusDisplayLabel(status: string, orderType?: string | null) {
+  const labels: Record<string, string> = {
+    待指派跟单员: '业务指派跟单',
+    待提交CAD: '跟单提交CAD',
+    待确认CAD: '业务确认CAD',
+    待确认供应商: '跟单确认供应商',
+    工费确认中: '待工费审核',
+    待合同下单: '等待合同下单',
+    待重新做判断: '跟单重做判断',
+    待确认作废: '跟单确认作废',
+  }
+  const product = orderType === '大货' ? '大货' : orderType === '样品' ? '样品' : '产品'
+  if (status === '待寄回样品') return `跟单寄回${product}`
+  if (status === '待提交样品图') return `跟单提交${product}影像`
+  if (status === '待确认样品') return `业务确认${product}`
+  return labels[status] ?? status
+}
+
+export function productionWorkspaceVisibleSql(alias = 'po', testOnly = false) {
+  const conditions = [`${alias}.create_method <> 'excel'`]
+  conditions.push(`${alias}.payload->>'productionFlow' IS DISTINCT FROM 'feishu'`)
+  if (testOnly) conditions.push(`${alias}.payload->>'origin' = 'test'`)
+  return conditions.join(' AND ')
+}
+
+export function productionVoidSql(alias = 'po') {
+  return `(COALESCE(${alias}.workflow_status, '') IN ('待确认作废', '已作废') OR COALESCE(${alias}.void_status, '') = '作废' OR COALESCE(${alias}.remake_result, '') = '确认退货')`
+}
+
+export function productionDoneSql(alias = 'po') {
+  return `(COALESCE(${alias}.workflow_status, '') = '已完成' OR (NOT ${productionVoidSql(alias)} AND (
+  (${alias}.order_type = '大货' AND EXISTS (
+     SELECT 1 FROM production_quotes pq
+      WHERE pq.production_record_id = ${alias}.feishu_record_id AND pq.deleted_at IS NULL
+        AND pq.contract_status IN ('已下发', '已变更')
+  ))
+  OR (${alias}.order_type = '样品' AND (COALESCE(${alias}.shipped, '') = '已发货' OR COALESCE(${alias}.sample_result, '') = '入库发货'))
+)))`
+}
+
+export function productionOpenSql(alias = 'po') {
+  return `(NOT ${productionVoidSql(alias)} AND NOT ${productionDoneSql(alias)})`
+}
+
+export function productionViewSql(view: ProductionView, alias = 'po', testOnly = false) {
+  const visible = productionWorkspaceVisibleSql(alias, testOnly)
+  if (view === 'all') return visible
+  const statuses = productionViewStatuses[view]
+  const predicate = statuses.length === 1 ? `= '${statuses[0]}'` : `IN (${statuses.map((status) => `'${status}'`).join(', ')})`
+  return `${visible} AND COALESCE(${alias}.workflow_status, '') ${predicate}`
+}
+
+export function productionCadPendingSql(alias = 'po') {
+  return productionViewSql('cad', alias)
+}
+
+export function productionSamplePendingSql(alias = 'po') {
+  return productionViewSql('sample', alias)
+}

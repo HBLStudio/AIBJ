@@ -5,11 +5,11 @@ import { useWorkspaceColumnPersistence } from './useWorkspaceColumnPersistence'
 import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { CheckCircle2, ClipboardList, Clock3, Gem, Plus, RotateCcw, Send, Truck } from 'lucide-react'
+import { CheckCircle2, FileSpreadsheet, Gem, Plus, RotateCcw, Send, Truck } from 'lucide-react'
 import { requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
 import { useListPageVerticalScroll, useSelectOnlyFromCheckboxColumn } from './operationSettings'
-import { StatCard } from './quoteWorkspaceUi'
+import { ProductionStatusFilters } from './ProductionStatusFilters'
 import { UiButton } from './UiButton'
 import { formatBeijingDateTime } from './dateTime'
 import { PersonBadge } from './PersonBadge'
@@ -20,15 +20,17 @@ import { ProductionChoiceDialog } from './ProductionChoiceDialog'
 import { ProductionConfirmOrderDialog } from './ProductionConfirmOrderDialog'
 import { ProductionConfirmSupplierDialog } from './ProductionConfirmSupplierDialog'
 import { ProductionManualDialog } from './ProductionManualDialog'
+import { ManualProductionOrderImport } from './ManualProductionOrderImport'
+import { ProductionColumnFilterMenu } from './ProductionColumnFilterMenu'
 import { columnFilterValueLabel } from './QuoteListColumnFilter'
 import { productionStatusDisplayLabel } from '../../shared/production-order-workflow'
+import { productionSyncStatusLabel } from './productionSyncStatusLabel'
 import {
   applyWorkspaceColumnFilter,
   columnFilterMenuStyle,
   mergeWorkspaceFilterMeta,
   WorkspaceAppliedFilters,
   WorkspaceBatchBar,
-  WorkspaceColumnFilterMenu,
   WorkspaceFieldControls,
   WorkspacePagination,
   WorkspaceToolbar,
@@ -58,17 +60,6 @@ import {
 } from './productionWorkspaceTypes'
 import { productionViewActions, type ProductionView } from '../../shared/production-order-workflow'
 
-const views = [
-  ['all', '全部生产单', ClipboardList],
-  ['cad_submit', '待提交CAD', Clock3],
-  ['cad', '待确认CAD', Clock3],
-  ['supplier', '待确认供应商', Clock3],
-  ['sample', '待确认产品', Clock3],
-  ['follow', '跟进中', Clock3],
-  ['done', '已完成', CheckCircle2],
-  ['void', '作废', RotateCcw],
-] as const
-
 function ProductionListThumb({ record }: { record: ProductionListRecord }) {
   const preview = useImagePreview()
   const name = `${record.sku || '生产单'} 产品图`
@@ -94,11 +85,14 @@ function personCell(person: ProductionListRecord['handler']) {
 function productionCell(field: string, record: ProductionListRecord) {
   if (field === 'image') return <ProductionListThumb record={record} />
   if (field === 'mabangOrder') return <span className="block truncate" title={record.mabangOrder || undefined}>{record.mabangOrder || '—'}</span>
-  if (field === 'sku') return <span className="block truncate font-medium text-[#40525b]" title={record.sku || undefined}>{record.sku || '未填写'}</span>
+  if (field === 'sku') {
+    const source = record.skuSource === 'production_order' ? '生产单业务 SKU' : record.skuSource === 'production_payload' ? '生产单业务 SKU（兼容字段）' : record.skuSource === 'related_quote' ? '关联报价的业务 SKU' : '未填写'
+    return <span className="block truncate font-medium text-[#40525b]" title={`${record.sku || '未填写'} · 来源：${source}`}>{record.sku || '未填写'}</span>
+  }
   if (field === 'productionRequirements') return <p className="line-clamp-3 whitespace-normal leading-5" title={record.productionRequirements}>{record.productionRequirements || '未填写'}</p>
   if (field === 'orderType') return record.orderType || '—'
-  if (field === 'status') return <StatusBadge>{productionStatusDisplayLabel(record.status, record.orderType)}</StatusBadge>
-  if (field === 'orderStatus') return record.orderStatus ? <StatusBadge>{record.orderStatus}</StatusBadge> : '—'
+  if (field === 'status') return <StatusBadge status={record.status}>{productionStatusDisplayLabel(record.status, record.orderType)}</StatusBadge>
+  if (field === 'orderStatus') return record.relatedQuoteAmbiguous ? <StatusBadge>关联工费记录不唯一</StatusBadge> : record.orderStatus ? <StatusBadge>{record.orderStatus}</StatusBadge> : '—'
   if (field === 'cadResult') return record.cadResult || '—'
   if (field === 'sampleResult') return record.sampleResult || '—'
   if (field === 'handler') return personCell(record.handler)
@@ -130,6 +124,7 @@ export function ProductionWorkspace({
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const [columnOrder, setColumnOrder] = useState(defaultProductionColumnOrder)
   const [visibleFieldIds, setVisibleFieldIds] = useState(defaultProductionVisibleFields)
   const [filters, setFilters] = useState<WorkspaceColumnFilter[]>([])
@@ -168,7 +163,7 @@ export function ProductionWorkspace({
   })
 
   const records = useMemo(() => data?.records ?? [], [data])
-  const summary = data?.summary ?? { all: 0, cad_submit: 0, cad: 0, supplier: 0, sample: 0, follow: 0, done: 0, void: 0 }
+  const summary = data?.summary ?? { all: 0, assign: 0, cad_submit: 0, cad: 0, supplier: 0, sample: 0, follow: 0, done: 0, void: 0 }
   const viewActions = productionViewActions(view, { canSales: canSalesAct, canFollow: canFollowAct })
     .filter((action) => data?.permissions ? data.permissions.actions.includes(action) : true)
   const showManualCreate = data?.permissions?.createManual ?? (data ? canCreateManual : false)
@@ -246,11 +241,7 @@ export function ProductionWorkspace({
 
   return (
     <div className={listLayout.root}>
-      <section className={listLayout.stats}>
-        {views.map(([value, label, Icon]) => (
-          <StatCard key={value} label={label} value={summary[value]} icon={Icon} selected={view === value} onClick={() => { setView(value); setPage(1) }} />
-        ))}
-      </section>
+      <ProductionStatusFilters summary={summary} view={view} onChange={(value) => { setView(value); setPage(1) }} />
       <section className={listLayout.section}>
         <div className="shrink-0">
           <WorkspaceToolbar
@@ -268,7 +259,7 @@ export function ProductionWorkspace({
                 filters={filters}
                 sort={sort}
                 fieldLabel={(field) => productionFieldById.get(field)?.label ?? field}
-                valueLabel={(filter) => columnFilterValueLabel(filter, filterMetaById.get(filter.field)?.type)}
+                valueLabel={(filter) => columnFilterValueLabel(filter.field === 'status' ? { ...filter, values: filter.values.map((value) => productionStatusDisplayLabel(value)) } : filter, filterMetaById.get(filter.field)?.type)}
                 onRemoveFilter={(field) => setFilters((current) => current.filter((item) => item.field !== field))}
                 onClearSort={() => setSort(null)}
                 onClearAll={() => { setFilters([]); setSort(null) }}
@@ -277,18 +268,18 @@ export function ProductionWorkspace({
           ) : null}
           <WorkspaceBatchBar
             label="生产单操作"
-            end={showManualCreate ? <UiButton variant="primary" icon={Plus} className="shrink-0 self-end md:self-auto" onClick={() => setCreateOpen(true)}>新建生产单</UiButton> : undefined}
+            end={showManualCreate ? <div className="flex gap-2"><UiButton icon={FileSpreadsheet} className="shrink-0 self-end md:self-auto" onClick={() => setImportOpen(true)}>Excel 导入</UiButton><UiButton variant="primary" icon={Plus} className="shrink-0 self-end md:self-auto" onClick={() => setCreateOpen(true)}>新建生产单</UiButton></div> : undefined}
           >
-            {viewActions.includes('confirm_order') && <UiButton disabled={!selectedCount || busy} icon={Send} onClick={() => setOrderOpen(true)}>指派跟单员</UiButton>}
-            {viewActions.includes('confirm_cad') && <UiButton disabled={!selectedCount || busy} icon={CheckCircle2} onClick={() => setCadOpen(true)}>确认CAD</UiButton>}
-            {viewActions.includes('confirm_sample') && <UiButton disabled={!selectedCount || busy} icon={CheckCircle2} onClick={() => setSampleOpen(true)}>确认产品</UiButton>}
+            {viewActions.includes('confirm_order') && <UiButton disabled={!selectedCount || busy} icon={Send} onClick={() => setOrderOpen(true)}>业务指派跟单</UiButton>}
+            {viewActions.includes('confirm_cad') && <UiButton disabled={!selectedCount || busy} icon={CheckCircle2} onClick={() => setCadOpen(true)}>业务确认CAD</UiButton>}
+            {viewActions.includes('confirm_sample') && <UiButton disabled={!selectedCount || busy} icon={CheckCircle2} onClick={() => setSampleOpen(true)}>业务确认产品</UiButton>}
             {viewActions.includes('void') && <UiButton variant="danger" disabled={!selectedCount || busy} icon={RotateCcw} onClick={() => setVoidOpen(true)}>作废</UiButton>}
-            {viewActions.includes('submit_cad') && <UiButton disabled={!selectedCount || busy} icon={Send} onClick={() => void runBatch({ action: 'submit_cad' })}>提交CAD</UiButton>}
-            {viewActions.includes('confirm_supplier') && <UiButton disabled={!selectedCount || busy} onClick={() => setSupplierOpen(true)}>确认供应商</UiButton>}
-            {viewActions.includes('mark_sample_returned') && <UiButton disabled={!selectedCount || busy} icon={Truck} onClick={() => void runBatch({ action: 'mark_sample_returned' })}>产品已寄回</UiButton>}
-            {viewActions.includes('submit_sample_photos') && <UiButton disabled={!selectedCount || busy} onClick={() => void runBatch({ action: 'submit_sample_photos' })}>提交产品影像</UiButton>}
-            {viewActions.includes('confirm_remake') && <UiButton disabled={!selectedCount || busy} onClick={() => setRemakeOpen(true)}>重新做判断</UiButton>}
-            {viewActions.includes('confirm_void') && <UiButton variant="danger" disabled={!selectedCount || busy} onClick={() => void runBatch({ action: 'confirm_void' })}>确认作废</UiButton>}
+            {viewActions.includes('submit_cad') && <UiButton disabled={!selectedCount || busy} icon={Send} onClick={() => void runBatch({ action: 'submit_cad' })}>跟单提交CAD</UiButton>}
+            {viewActions.includes('confirm_supplier') && <UiButton disabled={!selectedCount || busy} onClick={() => setSupplierOpen(true)}>跟单确认供应商</UiButton>}
+            {viewActions.includes('mark_sample_returned') && <UiButton disabled={!selectedCount || busy} icon={Truck} onClick={() => void runBatch({ action: 'mark_sample_returned' })}>跟单寄回产品</UiButton>}
+            {viewActions.includes('submit_sample_photos') && <UiButton disabled={!selectedCount || busy} onClick={() => void runBatch({ action: 'submit_sample_photos' })}>跟单提交产品影像</UiButton>}
+            {viewActions.includes('confirm_remake') && <UiButton disabled={!selectedCount || busy} onClick={() => setRemakeOpen(true)}>跟单重做判断</UiButton>}
+            {viewActions.includes('confirm_void') && <UiButton variant="danger" disabled={!selectedCount || busy} onClick={() => void runBatch({ action: 'confirm_void' })}>跟单确认作废</UiButton>}
             <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} onClear={headerSelection.clear} />
           </WorkspaceBatchBar>
           {error && <div role="alert" className="mt-3 flex items-center justify-between gap-3 text-sm text-danger"><span>{error}</span><UiButton size="sm" onClick={() => void reload()}>重试</UiButton></div>}
@@ -331,14 +322,15 @@ export function ProductionWorkspace({
         </div>
       </section>
       {createOpen && <ProductionManualDialog onClose={() => setCreateOpen(false)} onCreated={(id) => { setCreateOpen(false); navigate(`/production-orders/${id}`) }} />}
-      {cadOpen && <ProductionChoiceDialog title="确认 CAD" options={['可生产', '重画', '作废']} reasonFor={['重画', '作废']} busy={busy} onCancel={() => setCadOpen(false)} onConfirm={async (cadResult, reason) => { setCadOpen(false); await runBatch({ action: 'confirm_cad', cadResult, reason }) }} />}
-      {sampleOpen && <ProductionChoiceDialog title="确认产品" options={['入库发货', '重新做']} busy={busy} onCancel={() => setSampleOpen(false)} onConfirm={async (sampleResult) => { setSampleOpen(false); await runBatch({ action: 'confirm_sample', sampleResult }) }} />}
+      {importOpen && <ManualProductionOrderImport onClose={() => setImportOpen(false)} onCreated={() => { void reload() }} />}
+      {cadOpen && <ProductionChoiceDialog title="业务确认CAD" options={['可生产', '重画', '作废']} reasonFor={['重画', '作废']} busy={busy} onCancel={() => setCadOpen(false)} onConfirm={async (cadResult, reason) => { setCadOpen(false); await runBatch({ action: 'confirm_cad', cadResult, reason }) }} />}
+      {sampleOpen && <ProductionChoiceDialog title="业务确认产品" options={['入库发货', '重新做']} busy={busy} onCancel={() => setSampleOpen(false)} onConfirm={async (sampleResult) => { setSampleOpen(false); await runBatch({ action: 'confirm_sample', sampleResult }) }} />}
       {voidOpen && <ConfirmDialog title="作废生产单" message="请填写作废原因。" confirmLabel="申请作废" variant="danger" reasonRequired busy={busy} onCancel={() => setVoidOpen(false)} onConfirm={async (reason) => { setVoidOpen(false); await runBatch({ action: 'void', reason }) }} />}
       {orderOpen && <ProductionConfirmOrderDialog count={selectedCount} busy={busy} onCancel={() => setOrderOpen(false)} onConfirm={async (input) => { setOrderOpen(false); await runBatch({ action: 'confirm_order', ...input }) }} />}
-      {remakeOpen && <ProductionChoiceDialog title="重新做样品" options={['可以重新提供样品', '确认退货']} busy={busy} onCancel={() => setRemakeOpen(false)} onConfirm={async (remakeResult) => { setRemakeOpen(false); await runBatch({ action: 'confirm_remake', remakeResult }) }} />}
+      {remakeOpen && <ProductionChoiceDialog title="跟单重做判断" options={['可以重新提供样品', '确认退货']} busy={busy} onCancel={() => setRemakeOpen(false)} onConfirm={async (remakeResult) => { setRemakeOpen(false); await runBatch({ action: 'confirm_remake', remakeResult }) }} />}
       {supplierOpen && <ProductionConfirmSupplierDialog count={selectedCount} busy={busy} allowQuantity onCancel={() => setSupplierOpen(false)} onConfirm={async (input) => { setSupplierOpen(false); await runBatch({ action: 'confirm_supplier', ...input }) }} />}
       {openMenu && menuStyle && createPortal(
-        <WorkspaceColumnFilterMenu
+        <ProductionColumnFilterMenu
           field={openMenu.field}
           meta={filterMetaById.get(openMenu.field)}
           selectedFilter={filters.find((filter) => filter.field === openMenu.field)}
