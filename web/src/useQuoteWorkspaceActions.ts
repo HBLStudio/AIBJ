@@ -6,7 +6,7 @@ import { runMutationWithReadReconciliation } from './mutationReconcile'
 import { downloadBlob } from './downloadFile'
 import { type QuoteRow, MAX_QUOTE_EXPORT_RECORDS } from './quoteTypes'
 import { useOperationCenter } from './OperationCenter'
-import { loadProductionOrderHandlers, type ProductionOrderInput } from './ProductionOrderDialog'
+import type { ProductionOrderInput } from './ProductionOrderDialog'
 import type { BatchSubmitReviewAssignee, BatchSubmitReviewItem, BatchSubmitReviewResult } from './QuoteBatchSubmitReviewDialog'
 import type { BatchQuoteReviewAction, BatchQuoteReviewAssignee, BatchQuoteReviewItem, BatchQuoteReviewResult } from './QuoteBatchReviewDialog'
 import type { BatchSyncResult, BatchSyncTarget } from './QuoteBatchSyncConfirmDialog'
@@ -43,7 +43,6 @@ export function useQuoteWorkspaceActions({
   const [batchSyncPreviewing, setBatchSyncPreviewing] = useState(false)
   const [batchMutationBusy, setBatchMutationBusy] = useState(false)
   const [productionOrderQuote, setProductionOrderQuote] = useState<QuoteRow | null>(null)
-  const [productionOrderHandlers, setProductionOrderHandlers] = useState<Array<{ unionId: string; name: string }>>([])
   const [batchProductionOrderPreview, setBatchProductionOrderPreview] = useState<{ eligible: string[]; excludedCount: number; selectedCount: number } | null>(null)
   const [confirmation, setConfirmation] = useState<{ message: string; confirmLabel?: string; variant?: 'primary' | 'danger'; action: () => Promise<void> | void } | null>(null)
   const [confirmationBusy, setConfirmationBusy] = useState(false)
@@ -260,11 +259,7 @@ export function useQuoteWorkspaceActions({
   }
   const openProductionOrder = async (quote: QuoteRow) => {
     if (quote.status !== '审核通过' || !canCreateProductionOrder) return
-    try {
-      const handlers = await loadProductionOrderHandlers()
-      setProductionOrderHandlers(handlers)
-      setProductionOrderQuote(quote)
-    } catch (cause) { setBatchSubmitError(readableApiError(cause, '跟单员列表加载失败，请稍后重试。')) }
+    setProductionOrderQuote(quote)
   }
   const createProductionOrder = async (input: ProductionOrderInput) => {
     if (!productionOrderQuote) return
@@ -307,12 +302,10 @@ export function useQuoteWorkspaceActions({
       const preview = await requestJson<{ eligible?: string[]; excludedCount?: number }>('/api/production-orders/batch/preview', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ recordIds: [...selectedQuoteIds] }) })
       const eligible = preview.eligible ?? []
       if (!eligible.length) { setBatchSubmitError('已选报价中没有符合创建生产单条件的记录。'); return }
-      const handlers = await loadProductionOrderHandlers()
-      setProductionOrderHandlers(handlers)
       setBatchProductionOrderPreview({ eligible, excludedCount: preview.excludedCount ?? 0, selectedCount: selectedQuoteIds.size })
     } catch (cause) { setBatchSubmitError(readableApiError(cause, '批量下单失败，请稍后重试。')) } finally { setBatchMutationBusy(false) }
   }
-  const batchProductionOrder = async (handlerId: string) => {
+  const batchProductionOrder = async () => {
     if (!batchProductionOrderPreview) return
     const preview = batchProductionOrderPreview
     const recordIds = preview.eligible
@@ -320,7 +313,7 @@ export function useQuoteWorkspaceActions({
     setBatchMutationBusy(false)
     startOperation({ label: `批量创建生产单（${recordIds.length} 条）`, recordIds, stages: [{ id: 'submit', label: '提交请求' }, { id: 'create', label: '批量创建生产单' }, { id: 'refresh', label: '刷新报价列表' }], execute: async ({ setStage }) => {
       setStage('create')
-      const result = await requestJsonWithIdempotency<{ created: number; failed: number; results?: Array<{ recordId: string; ok: boolean; error?: string }> }>('/api/production-orders/batch', { method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': globalThis.crypto.randomUUID() }, body: JSON.stringify({ recordIds, order: { handlerId } }) })
+      const result = await requestJsonWithIdempotency<{ created: number; failed: number; results?: Array<{ recordId: string; ok: boolean; error?: string }> }>('/api/production-orders/batch', { method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': globalThis.crypto.randomUUID() }, body: JSON.stringify({ recordIds, order: {} }) })
       const created = new Set((result.results ?? []).filter((item) => item.ok).map((item) => item.recordId))
       setSelectedQuoteIds((current) => new Set([...current].filter((recordId) => !created.has(recordId))))
       setStage('refresh')
@@ -375,7 +368,7 @@ export function useQuoteWorkspaceActions({
     batchSubmitPreview, setBatchSubmitPreview, urgentQuota, batchReviewPreview, setBatchReviewPreview,
     batchSubmitPreviewing, batchSyncPreview, setBatchSyncPreview, batchSyncCandidatesOpen,
     setBatchSyncCandidatesOpen, batchSyncSourceRecordId, setBatchSyncSourceRecordId, batchSyncSourceType, setBatchSyncSourceType, batchSyncPreviewing,
-    batchMutationBusy, productionOrderQuote, setProductionOrderQuote, productionOrderHandlers,
+    batchMutationBusy, productionOrderQuote, setProductionOrderQuote,
     batchProductionOrderPreview, setBatchProductionOrderPreview, confirmation, setConfirmation,
     confirmationBusy, setConfirmationBusy, openBatchSubmitReview, submitBatchReview, runBatchUrgent,
     openBatchQuoteReview, submitBatchQuoteReview, openBatchSync, submitBatchSync, closeBatchSync,

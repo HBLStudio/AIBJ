@@ -247,6 +247,10 @@ test('shows manual local production creation to a gray-enabled salesperson', asy
   await page.goto('/production-orders')
 
   await expect(page.getByRole('button', { name: '新建生产单' })).toBeVisible()
+  await page.getByRole('button', { name: '新建生产单' }).click()
+  await expect(page.getByText('创建后由业务员在生产数据工作台选择跟单员并提交。', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('跟单员', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '创建生产单', exact: true })).toBeVisible()
 })
 
 test('follower production detail shows a CAD upload control in the current task', async ({ page }) => {

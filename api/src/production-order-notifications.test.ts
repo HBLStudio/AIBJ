@@ -3,6 +3,7 @@ import test from 'node:test'
 import { productionNotifyCopy, productionProcurementNotifyCopy, shouldSendProductionNotification } from './production-order-notifications.js'
 
 test('production notifications cover CAD void sample remake and supplier branches', () => {
+  assert.doesNotMatch(productionNotifyCopy('confirm_order')?.body ?? '', /CAD/)
   assert.equal(productionNotifyCopy('submit_cad')?.title, 'CAD 图待确认')
   assert.equal(productionNotifyCopy('confirm_cad', '重画', '尺寸不对')?.recipient, 'follower')
   assert.match(productionNotifyCopy('confirm_cad', '重画', '尺寸不对')?.body ?? '', /尺寸不对/)

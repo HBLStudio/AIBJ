@@ -4,14 +4,12 @@ import type { QuoteRow } from './quoteTypes'
 import { requestJson } from './apiClient'
 import { compressImageForUpload } from './compressImageForUpload'
 import { MAX_IMAGE_UPLOAD_BYTES, MAX_IMAGE_UPLOAD_LABEL } from './uploadLimits'
-import { PersonPicker } from './PersonBadge'
 import { bindImageHover, useImagePreview } from './ImagePreview'
 import { UiButton } from './UiButton'
 
 export type ProductionOrderFile = { slot: 'productImages' | 'customerLogos' | 'dxfFiles'; file: File }
 
 export type ProductionOrderInput = {
-  handlerId: string
   mabangOrder: string
   sku: string
   productionRequirements: string
@@ -30,9 +28,8 @@ export type ProductionOrderInput = {
   attachments?: ProductionOrderFile[]
 }
 
-type Handler = { unionId: string; name: string; avatarUrl?: string | null }
-type Props = { quote: QuoteRow | null; handlers: Handler[]; handlerRequired?: boolean; onClose: () => void; onSubmit: (input: ProductionOrderInput) => Promise<void> }
-const emptyForm = (): ProductionOrderInput => ({ handlerId: '', mabangOrder: '', sku: '', productionRequirements: '', orderType: [], urgency: '', orderQuantity: '', expectedQuantity: '', salePrice: '', customerVersionFee: '', quoteDetails: '', remark: '', attachments: [] })
+type Props = { quote: QuoteRow | null; onClose: () => void; onSubmit: (input: ProductionOrderInput) => Promise<void> }
+const emptyForm = (): ProductionOrderInput => ({ mabangOrder: '', sku: '', productionRequirements: '', orderType: [], urgency: '', orderQuantity: '', expectedQuantity: '', salePrice: '', customerVersionFee: '', quoteDetails: '', remark: '', attachments: [] })
 const initial = (quote: QuoteRow | null): ProductionOrderInput => quote
   ? { ...emptyForm(), sku: quote.sku?.trim() ?? '', productionRequirements: quote.description || '', productImageKeepIds: quote.images?.slice(0, 10).flatMap((image) => image.id ? [image.id] : []) ?? [] }
   : emptyForm()
@@ -69,7 +66,7 @@ export function shouldBlockFormEnterSubmit(event: {
   return tag === 'SELECT'
 }
 
-export function ProductionOrderDialog({ quote, handlers, handlerRequired = false, onClose, onSubmit }: Props) {
+export function ProductionOrderDialog({ quote, onClose, onSubmit }: Props) {
   const preview = useImagePreview()
   const [form, setForm] = useState(() => initial(quote))
   const [error, setError] = useState('')
@@ -117,7 +114,6 @@ export function ProductionOrderDialog({ quote, handlers, handlerRequired = false
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (saving) return
-    if (handlerRequired && !form.handlerId.trim()) { setError('请选择跟单员。'); return }
     if (!quote) {
       if (!form.sku.trim() || !form.productionRequirements.trim()) { setError('请填写 SKU 和生产要求。'); return }
       if (!form.orderType.length) { setError('请选择订单类型。'); return }
@@ -167,7 +163,7 @@ export function ProductionOrderDialog({ quote, handlers, handlerRequired = false
   return <div className="ui-overlay fixed inset-0 z-50 grid place-items-center p-4"><form onSubmit={submit} onKeyDown={(event) => { if (shouldBlockFormEnterSubmit(event)) event.preventDefault() }} className="ui-dialog max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-xl border border-[#dce5e6] bg-white shadow-xl"><header className="flex items-center justify-between border-b border-[#edf1f2] px-5 py-4"><h2 className="text-lg font-semibold text-[#1f3038]">{quote ? '创建生产单' : '新建生产单'}</h2><button type="button" aria-label="关闭" onClick={onClose} disabled={saving} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f6]"><X size={18} /></button></header><div className="grid gap-4 p-5 md:grid-cols-2">
     {!quote && <p className="md:col-span-2 rounded-md border border-[#dce5e6] bg-[#f8fafb] px-3 py-2 text-sm text-[#52645c]">跳过报价直接下单。后续可由报价员在工费确认里关联报价。</p>}
     {quote && <p className="md:col-span-2 text-sm text-[#52645c]">关联报价 <span className="font-mono text-[#2a3c45]">{quote.feishuRecordId || quote.localId}</span></p>}
-    <label className="text-sm text-[#52645c]">跟单员{!handlerRequired && <span className="ml-1 text-xs text-[#8a989c]">（可暂不选择）</span>}<div className="mt-1"><PersonPicker value={form.handlerId} options={handlers} onChange={(value) => update('handlerId', value)} ariaLabel="跟单员" emptyLabel="请选择跟单员" /></div></label>
+    <p className="md:col-span-2 rounded-md border border-[#dce5e6] bg-[#f8fafb] px-3 py-2 text-sm text-[#52645c]">创建后由业务员在生产数据工作台选择跟单员并提交。</p>
     <label className="text-sm text-[#52645c]">马帮订单<input value={form.mabangOrder} onChange={(e) => update('mabangOrder', e.target.value)} className="mt-1 h-10 w-full rounded-md border border-[#dce5e6] px-3" /></label>
     <label className="text-sm text-[#52645c]">SKU（业务提供）<input value={form.sku} onChange={(e) => update('sku', e.target.value)} className="mt-1 h-10 w-full rounded-md border border-[#dce5e6] px-3" /></label>
     <fieldset className="text-sm text-[#52645c]"><legend>订单类型</legend><div role="radiogroup" aria-label="订单类型" className="mt-1 flex gap-2">{['样品', '大货'].map((type) => <button type="button" key={type} role="radio" aria-checked={form.orderType[0] === type} onClick={() => setForm((current) => ({ ...current, orderType: exclusiveOrderTypeChoice(type) }))} className={`h-10 rounded-md border px-4 ${form.orderType[0] === type ? 'border-[#087f68] bg-[#eef8f5] text-[#087f68]' : 'border-[#dce5e6]'}`}>{type}</button>)}</div></fieldset>
@@ -181,22 +177,15 @@ export function ProductionOrderDialog({ quote, handlers, handlerRequired = false
   </div><footer className="flex justify-end gap-2 border-t border-[#edf1f2] px-5 py-4"><button type="button" onClick={onClose} disabled={saving} className="h-10 rounded-md border border-[#dce5e6] px-4 text-sm">取消</button><UiButton type="submit" disabled={saving} variant="primary" size="lg"><Send size={15} />{saving ? '提交中' : '创建生产单'}</UiButton></footer></form></div>
 }
 
-export async function loadProductionOrderHandlers() {
-  const payload = await requestJson<{ users?: Handler[] }>('/api/production-orders/handlers')
-  return payload.users ?? []
-}
-
-export function BatchProductionOrderDialog({ selectedCount, eligibleCount, excludedCount, handlers, handlerRequired = false, onClose, onSubmit }: { selectedCount: number; eligibleCount: number; excludedCount: number; handlers: Handler[]; handlerRequired?: boolean; onClose: () => void; onSubmit: (handlerId: string) => Promise<void> }) {
+export function BatchProductionOrderDialog({ selectedCount, eligibleCount, excludedCount, onClose, onSubmit }: { selectedCount: number; eligibleCount: number; excludedCount: number; onClose: () => void; onSubmit: () => Promise<void> }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const [handlerId, setHandlerId] = useState('')
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (saving) return
     setError('')
-    if (handlerRequired && !handlerId.trim()) { setError('请选择跟单员。'); return }
     setSaving(true)
-    try { await onSubmit(handlerId) } catch (reason) { setError(reason instanceof Error ? reason.message : '批量创建生产单失败，请稍后重试。') } finally { setSaving(false) }
+    try { await onSubmit() } catch (reason) { setError(reason instanceof Error ? reason.message : '批量创建生产单失败，请稍后重试。') } finally { setSaving(false) }
   }
-  return <div className="ui-overlay fixed inset-0 z-50 grid place-items-center p-4"><form onSubmit={submit} className="ui-dialog w-full max-w-md rounded-xl border border-[#dce5e6] bg-white shadow-xl"><header className="flex items-center justify-between border-b border-[#edf1f2] px-5 py-4"><h2 className="text-lg font-semibold text-[#1f3038]">确认批量创建生产单</h2><button type="button" aria-label="关闭" onClick={onClose} disabled={saving} className="grid size-8 place-items-center rounded-md text-[#607078]"><X size={18} /></button></header><div className="space-y-3 p-5"><p className="text-sm leading-6 text-[#52645c]">已选 {selectedCount} 条报价，其中 <strong className="font-semibold text-[#087f68]">{eligibleCount} 条</strong> 符合创建生产单条件。</p>{excludedCount > 0 && <p className="rounded-md border border-[#f1d8a8] bg-[#fffaf0] px-3 py-2 text-sm leading-5 text-[#8a5b13]">已排除 {excludedCount} 条：仅审核通过且当前账号有权限的报价可以创建生产单。</p>}<div><span className="mb-1 block text-sm text-[#52645c]">跟单员 {!handlerRequired && <span className="text-xs text-[#8a989c]">（可暂不选择）</span>}</span><PersonPicker options={handlers} value={handlerId} onChange={setHandlerId} ariaLabel="跟单员" emptyLabel="请选择跟单员" /></div>{!handlerRequired && <p className="text-sm text-[#607078]">暂不选择时可先创建，后续再补充分配跟单员。</p>}{error && <p role="alert" className="rounded-md bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]">{error}</p>}</div><footer className="flex justify-end gap-2 border-t border-[#edf1f2] px-5 py-4"><button type="button" onClick={onClose} disabled={saving} className="h-10 rounded-md border border-[#dce5e6] px-4 text-sm">取消</button><UiButton type="submit" disabled={saving} variant="primary" size="lg">{saving ? '创建中' : `确认创建 ${eligibleCount} 条`}</UiButton></footer></form></div>
+  return <div className="ui-overlay fixed inset-0 z-50 grid place-items-center p-4"><form onSubmit={submit} className="ui-dialog w-full max-w-md rounded-xl border border-[#dce5e6] bg-white shadow-xl"><header className="flex items-center justify-between border-b border-[#edf1f2] px-5 py-4"><h2 className="text-lg font-semibold text-[#1f3038]">确认批量创建生产单</h2><button type="button" aria-label="关闭" onClick={onClose} disabled={saving} className="grid size-8 place-items-center rounded-md text-[#607078]"><X size={18} /></button></header><div className="space-y-3 p-5"><p className="text-sm leading-6 text-[#52645c]">已选 {selectedCount} 条报价，其中 <strong className="font-semibold text-[#087f68]">{eligibleCount} 条</strong> 符合创建生产单条件。</p>{excludedCount > 0 && <p className="rounded-md border border-[#f1d8a8] bg-[#fffaf0] px-3 py-2 text-sm leading-5 text-[#8a5b13]">已排除 {excludedCount} 条：仅审核通过且当前账号有权限的报价可以创建生产单。</p>}<p className="rounded-md border border-[#dce5e6] bg-[#f8fafb] px-3 py-2 text-sm text-[#52645c]">创建后由业务员在生产数据工作台选择跟单员并提交。</p>{error && <p role="alert" className="rounded-md bg-[#fff7f5] px-3 py-2 text-sm leading-5 text-[#a94a36]">{error}</p>}</div><footer className="flex justify-end gap-2 border-t border-[#edf1f2] px-5 py-4"><button type="button" onClick={onClose} disabled={saving} className="h-10 rounded-md border border-[#dce5e6] px-4 text-sm">取消</button><UiButton type="submit" disabled={saving} variant="primary" size="lg">{saving ? '创建中' : `确认创建 ${eligibleCount} 条`}</UiButton></footer></form></div>
 }

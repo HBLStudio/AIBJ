@@ -31,7 +31,7 @@ export function shouldSendProductionNotification(
 
 export function productionNotifyCopy(action: ProductionAction, extra?: string, reason?: string, orderType?: string | null): NotifyCopy | null {
   const reasonText = reason?.trim() ? `\n原因：${reason.trim()}` : ''
-  if (action === 'confirm_order') return { title: '有新生产单待处理', body: '已下单并分配给你，请及时做 CAD。', recipient: 'follower' }
+  if (action === 'confirm_order') return { title: '有新生产单待处理', body: '已下单并分配给你，请按生产单当前流程处理。', recipient: 'follower' }
   if (action === 'submit_cad') return { title: 'CAD 图待确认', body: '跟单已提交或修改 CAD，请确认。', recipient: 'salesperson' }
   if (action === 'confirm_cad' && extra === '重画') return { title: '请重画 CAD', body: `业务要求重画 CAD。${reasonText}`, recipient: 'follower' }
   if (action === 'confirm_cad' && extra === '可生产') return { title: '待确认供应商', body: '业务已确认 CAD 可生产，请确认供应商和报价员。', recipient: 'follower' }

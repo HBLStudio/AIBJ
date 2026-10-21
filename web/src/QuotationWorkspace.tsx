@@ -137,7 +137,7 @@ export function QuotationWorkspace({ canCreateQuote = true, canSubmitReview = fa
     batchSubmitPreview, setBatchSubmitPreview, urgentQuota, batchReviewPreview, setBatchReviewPreview,
     batchSubmitPreviewing, batchSyncPreview, batchSyncCandidatesOpen,
     setBatchSyncCandidatesOpen, batchSyncSourceRecordId, setBatchSyncSourceRecordId, batchSyncSourceType, setBatchSyncSourceType, batchSyncPreviewing,
-    batchMutationBusy, productionOrderQuote, setProductionOrderQuote, productionOrderHandlers,
+    batchMutationBusy, productionOrderQuote, setProductionOrderQuote,
     batchProductionOrderPreview, setBatchProductionOrderPreview, confirmation, setConfirmation, confirmationBusy, setConfirmationBusy,
     openBatchSubmitReview, submitBatchReview, runBatchUrgent, openBatchQuoteReview, submitBatchQuoteReview,
     openBatchSync, submitBatchSync, closeBatchSync, copyQuote, deleteQuote, openProductionOrder,
@@ -382,8 +382,8 @@ export function QuotationWorkspace({ canCreateQuote = true, canSubmitReview = fa
     {batchSyncCandidatesOpen && batchSyncPreview && <QuoteSyncSourceModal quoteId={batchSyncPreview.candidateQuoteId} excludedRecordIds={batchSyncPreview.targets.map((target) => target.recordId)} title="选择批量同步来源" description={quoteSyncCandidatesDescription(batchSyncPreview.material, batchSyncPreview.targets.length)} onSelect={async (sourceRecordId, sourceType) => { setBatchSyncSourceRecordId(sourceRecordId); setBatchSyncSourceType(sourceType) }} onClose={() => setBatchSyncCandidatesOpen(false)} />}
     {batchSyncPreview && batchSyncSourceRecordId && !batchSyncCandidatesOpen && <QuoteBatchSyncConfirmDialog sourceRecordId={batchSyncSourceRecordId} sourceLabel={batchSyncSourceType === 'labor' ? '来源确认工费' : undefined} targets={batchSyncPreview.targets} onClose={closeBatchSync} onSubmit={submitBatchSync} />}
     {confirmation && <ConfirmDialog message={confirmation.message} confirmLabel={confirmation.confirmLabel} variant={confirmation.variant} busy={confirmationBusy} onCancel={() => { if (!confirmationBusy) setConfirmation(null) }} onConfirm={() => { setConfirmationBusy(true); void Promise.resolve(confirmation.action()).finally(() => { setConfirmationBusy(false); setConfirmation(null) }) }} />}
-    {productionOrderQuote && <ProductionOrderDialog quote={productionOrderQuote} handlers={productionOrderHandlers} handlerRequired={grayEnabled} onClose={() => setProductionOrderQuote(null)} onSubmit={createProductionOrder} />}
-    {batchProductionOrderPreview && <BatchProductionOrderDialog selectedCount={batchProductionOrderPreview.selectedCount} eligibleCount={batchProductionOrderPreview.eligible.length} excludedCount={batchProductionOrderPreview.excludedCount} handlers={productionOrderHandlers} handlerRequired={grayEnabled} onClose={() => setBatchProductionOrderPreview(null)} onSubmit={batchProductionOrder} />}
+    {productionOrderQuote && <ProductionOrderDialog quote={productionOrderQuote} onClose={() => setProductionOrderQuote(null)} onSubmit={createProductionOrder} />}
+    {batchProductionOrderPreview && <BatchProductionOrderDialog selectedCount={batchProductionOrderPreview.selectedCount} eligibleCount={batchProductionOrderPreview.eligible.length} excludedCount={batchProductionOrderPreview.excludedCount} onClose={() => setBatchProductionOrderPreview(null)} onSubmit={batchProductionOrder} />}
     {canCreateQuote && newQuoteOpen && <AsyncLoadBoundary title="新建报价加载失败" description="报价弹窗资源未能加载，请重新加载页面后再试。"><Suspense fallback={<WorkspaceLoading />}><NewQuoteModal onClose={() => setNewQuoteOpen(false)} onSubmit={addDraftQuotes} /></Suspense></AsyncLoadBoundary>}
   </>
 }
