@@ -54,9 +54,9 @@ test('order type is exclusive 样品 or 大货', () => {
   assert.equal(exclusiveOrderType(null), null)
 })
 
-test('new quote/manual orders start at 待提交CAD; excel and price increase skip CAD', () => {
-  assert.equal(productionInitialWorkflowStatus('manual'), '待提交CAD')
-  assert.equal(productionInitialWorkflowStatus('quote_system'), '待提交CAD')
+test('new quote/manual orders wait for handler assignment; excel and price increase skip CAD', () => {
+  assert.equal(productionInitialWorkflowStatus('manual'), '待指派跟单员')
+  assert.equal(productionInitialWorkflowStatus('quote_system'), '待指派跟单员')
   assert.equal(productionInitialWorkflowStatus('excel'), '工费确认中')
   assert.equal(productionInitialWorkflowStatus('price_increase'), '工费确认中')
 })
@@ -121,6 +121,11 @@ test('CAD submit/review and supplier actions follow the linear status', () => {
   assert.equal(productionStatusAfterContractExport('大货'), '待寄回样品')
   assert.equal(productionStatusDisplayLabel('待寄回样品', '大货'), '待寄回大货')
   assert.equal(productionStatusDisplayLabel('待寄回样品', '样品'), '待寄回样品')
+})
+
+test('handler confirmation skips CAD when a new order already has CAD images', () => {
+  assert.equal(productionNextStatus('confirm_order', undefined, '样品', false), '待确认供应商')
+  assert.equal(productionNextStatus('confirm_order', undefined, '样品', true), '待提交CAD')
 })
 
 test('inbound empty CAD result does not send 待确认CAD back to 待提交CAD', () => {

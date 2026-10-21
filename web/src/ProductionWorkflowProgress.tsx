@@ -5,6 +5,7 @@ import { PersonAvatar } from './PersonBadge'
 import type { ProductionWorkflowEvent } from './productionWorkspaceTypes'
 
 const stepActions: Record<string, string[]> = {
+  'handler-assign': ['confirm_order'],
   'cad-submit': ['submit_cad', 'create', 'create_manual'],
   'cad-review': ['confirm_cad'],
   supplier: ['confirm_supplier'],

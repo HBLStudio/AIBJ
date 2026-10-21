@@ -17,7 +17,7 @@ test('bulk orders continue through the product return, media, and confirmation s
   assert.equal(bulk.find((step) => step.key === 'sample-return')?.label, '寄回大货')
   assert.equal(bulk.find((step) => step.key === 'sample-media')?.label, '提交大货影像')
   assert.equal(bulk.find((step) => step.key === 'sample-review')?.label, '确认大货')
-  assert.deepEqual(bulk.map((step) => step.key), ['cad-submit', 'cad-review', 'supplier', 'labor', 'contract', 'sample-return', 'sample-media', 'sample-review', 'complete'])
+  assert.deepEqual(bulk.map((step) => step.key), ['handler-assign', 'cad-submit', 'cad-review', 'supplier', 'labor', 'contract', 'sample-return', 'sample-media', 'sample-review', 'complete'])
   assert.match(productionStepDescription('待提交样品图', '大货'), /大货照片和视频/)
 })
 

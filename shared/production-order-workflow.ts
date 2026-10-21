@@ -186,6 +186,7 @@ export function inferProductionWorkflowStatus(state: ProductionWorkflowState): P
   if (state.voidStatus === '作废' || state.remakeResult === '确认退货') return '已作废'
   if (productionIsComplete({ ...state, workflowStatus: null })) return '已完成'
   if (state.createMethod === 'excel' || state.createMethod === 'price_increase') return '工费确认中'
+  if (!hasText(state.handlerUnionId)) return '待指派跟单员'
   if (state.cadResult === '重画') return '待提交CAD'
   if (!state.cadResult) {
     return state.hasCadImages || hasStamp(state.cadSubmittedAt) ? '待确认CAD' : '待提交CAD'

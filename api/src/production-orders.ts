@@ -198,10 +198,10 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
       `INSERT INTO production_orders (
           id, quote_id, quote_version, created_by, handler_union_id, payload,
           create_method, salesperson_union_id, sku, order_type, workflow_status, sync_status
-        ) VALUES ($1, $2, $3, $4, $5, $6, 'quote_system', $7, $8, $9, '待提交CAD', $10)`,
+        ) VALUES ($1, $2, $3, $4, $5, $6, 'quote_system', $7, $8, $9, $10, $11)`,
       [
         orderId, quote.id, locked.rows[0].version, session.userId, input.handlerId || null, payloadWithFiles,
-        session.unionId, textFields.sku || null, orderType, localFlow ? 'synced' : 'pending',
+        session.unionId, textFields.sku || null, orderType, localFlow ? '待指派跟单员' : '待提交CAD', localFlow ? 'synced' : 'pending',
       ],
     )
     await client.query(

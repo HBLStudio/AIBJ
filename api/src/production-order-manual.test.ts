@@ -91,14 +91,16 @@ for (const testOnly of [true, false]) {
   })
 }
 
-test('manual create rejects expired login and missing follower before writing', async () => {
+test('manual create rejects expired login and starts unassigned orders at handler assignment', async () => {
   const f = await fixture()
   try {
     const unauthenticated = await f.app.inject({ method: 'POST', url: '/api/production-workspace', payload: input })
     assert.equal(unauthenticated.statusCode, 401)
     const missingFollower = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...formPayload({ ...input, handlerId: '' }) })
-    assert.equal(missingFollower.statusCode, 400)
-    assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO production_orders')), false)
+    assert.equal(missingFollower.statusCode, 201)
+    const insert = f.queries.find(({ sql }) => sql.includes('INSERT INTO production_orders'))
+    assert.equal(insert?.params[2], null)
+    assert.equal(insert?.params[7], '待指派跟单员')
   } finally { await f.cleanup() }
 })
 

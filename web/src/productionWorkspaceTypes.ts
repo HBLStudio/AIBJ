@@ -78,7 +78,7 @@ export const productionFields: WorkspaceField[] = [
   productionField('sku', 'SKU', 'text', 160),
   productionField('productionRequirements', '生产要求', 'text', 300),
   productionField('orderType', '类型', 'status', 88, { options: ['样品', '大货'] }),
-  productionField('status', '状态', 'status', 128, { options: ['待提交CAD', '待确认CAD', '待确认供应商', '工费确认中', '待合同下单', '待寄回样品', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废', '已完成', '已作废'] }),
+  productionField('status', '状态', 'status', 128, { options: ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '工费确认中', '待合同下单', '待寄回样品', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废', '已完成', '已作废'] }),
   productionField('orderStatus', '下单状态', 'status', 128, { options: ['未下发', '已下发', '已变更', '已撤回'] }),
   productionField('cadResult', 'CAD', 'status', 96, { options: ['可生产', '重画', '作废'] }),
   productionField('sampleResult', '样品', 'status', 112, { options: ['入库发货', '确认做大货', '重新做'] }),

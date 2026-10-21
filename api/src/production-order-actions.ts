@@ -322,7 +322,7 @@ export async function applyProductionAction(
     } else {
       throw Object.assign(new Error('production_order_action_invalid'), { statusCode: 400 })
     }
-    const nextStatus = productionNextStatus(action, extra, typeof column.order_type === 'string' ? column.order_type : row.order_type)
+    const nextStatus = productionNextStatus(action, extra, typeof column.order_type === 'string' ? column.order_type : row.order_type, productionHasAttachment(payload, 'cadImages', 'CAD图'))
     if (nextStatus) column.workflow_status = nextStatus
     const assignments: string[] = ['payload = $2', 'sync_status = CASE WHEN $3 THEN \'pending\' ELSE sync_status END']
     const values: unknown[] = [orderId, { ...payload }, Boolean(row.feishu_record_id && Object.keys(patch).length)]
