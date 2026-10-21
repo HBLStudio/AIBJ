@@ -15,7 +15,7 @@ type NotifyCopy = { title: string; body: string; recipient: 'follower' | 'salesp
 
 export function productionProcurementNotifyCopy(orderType: string | null | undefined): { title: string; body: string; roles: Array<'follower' | 'salesperson'> } | null {
   if (orderType === '样品') return { title: '样品待生产寄回', body: '采购已下单，请跟进样品生产寄回。', roles: ['follower'] }
-  if (orderType === '大货') return { title: '大货已下单，流程完成', body: '大货已下单，流程完成。', roles: ['salesperson', 'follower'] }
+  if (orderType === '大货') return { title: '大货待生产寄回', body: '采购已下单，请跟进大货生产寄回。', roles: ['follower'] }
   return null
 }
 
@@ -29,7 +29,7 @@ export function shouldSendProductionNotification(
   return allowSelf || recipient !== actorUnionId?.trim()
 }
 
-export function productionNotifyCopy(action: ProductionAction, extra?: string, reason?: string): NotifyCopy | null {
+export function productionNotifyCopy(action: ProductionAction, extra?: string, reason?: string, orderType?: string | null): NotifyCopy | null {
   const reasonText = reason?.trim() ? `\n原因：${reason.trim()}` : ''
   if (action === 'confirm_order') return { title: '有新生产单待处理', body: '已下单并分配给你，请及时做 CAD。', recipient: 'follower' }
   if (action === 'submit_cad') return { title: 'CAD 图待确认', body: '跟单已提交或修改 CAD，请确认。', recipient: 'salesperson' }
@@ -38,6 +38,7 @@ export function productionNotifyCopy(action: ProductionAction, extra?: string, r
   if (action === 'confirm_cad' && extra === '作废') return { title: '请确认作废', body: `业务确认 CAD 作废。${reasonText}`, recipient: 'follower' }
   if (action === 'void') return { title: '请确认作废', body: `业务申请作废生产单。${reasonText}`, recipient: 'follower' }
   if (action === 'confirm_void') return { title: '生产单已作废', body: '跟单已确认作废，流程终止。', recipient: 'salesperson' }
+  if (action === 'confirm_sample' && extra === '入库发货' && orderType === '大货') return { title: '大货流程已完成', body: '业务已确认大货入库发货，生产流程完成。', recipient: 'follower' }
   if (action === 'confirm_sample' && extra === '入库发货') return { title: '请处理发货', body: '业务确认样品入库发货。', recipient: 'follower' }
   if (action === 'confirm_sample' && extra === '确认做大货') return { title: '请下大货', body: '业务确认做大货，请填写大货数量、供应商和报价员。', recipient: 'follower' }
   if (action === 'confirm_sample' && extra === '重新做') return { title: '确认能否重新提供样品', body: '业务要求重新做样品。', recipient: 'follower' }
@@ -47,7 +48,7 @@ export function productionNotifyCopy(action: ProductionAction, extra?: string, r
     return { title: '待合同下单', body: '跟单已确认供应商，无需确认工费，请合同下单。', recipient: 'purchaser' }
   }
   if (action === 'confirm_supplier') return { title: '待确认工费', body: '跟单已确认供应商，请确认工费。', recipient: 'quoter' }
-  if (action === 'submit_sample_photos') return { title: '待确认样品', body: '样品实物图已上传，请确认样品。', recipient: 'salesperson' }
+  if (action === 'submit_sample_photos') return { title: '待确认产品', body: '产品影像已上传，请确认入库发货或重新制作。', recipient: 'salesperson' }
   return null
 }
 
@@ -65,13 +66,14 @@ export async function notifyProductionAction(
   try {
     const row = await pool.query<{
       salesperson_union_id: string | null
+      order_type: string | null
       handler_union_id: string | null
       payload_handler: string | null
       quoter_union_id: string | null
       purchaser_union_id: string | null
       skip_labor: string | null
     }>(
-      `SELECT salesperson_union_id, handler_union_id,
+      `SELECT salesperson_union_id, handler_union_id, order_type,
               NULLIF(payload->>'handlerId', '') AS payload_handler,
               NULLIF(payload->>'quoterUnionId', '') AS quoter_union_id,
               NULLIF(payload->>'purchaserUnionId', '') AS purchaser_union_id,
@@ -82,7 +84,7 @@ export async function notifyProductionAction(
     const order = row.rows[0]
     if (!order) return
     const extra = input.action === 'confirm_supplier' && order.skip_labor === 'true' ? 'skip_labor' : input.extra
-    const copy = productionNotifyCopy(input.action, extra, input.reason)
+    const copy = productionNotifyCopy(input.action, extra, input.reason, order.order_type)
     if (!copy) return
     const follower = order.handler_union_id || order.payload_handler
     const recipient = copy.recipient === 'follower'

@@ -67,7 +67,7 @@ test('enqueueQuoteApprovedUpdatedNotification skips non-approved quotes, missing
 })
 
 test('product, detail, pricing and sync-draft saves enqueue approved-updated notifications', () => {
-  for (const file of ['quotes.ts', 'quote-details.ts', 'quote-pricing.ts', 'quote-sync-draft-routes.ts']) {
+  for (const file of ['quotes.ts', 'quote-details.ts', 'quote-pricing.ts', 'quote-sync-apply-routes.ts']) {
     const source = fs.readFileSync(new URL(`./${file}`, import.meta.url), 'utf8')
     assert.match(source, /enqueueQuoteApprovedUpdatedNotification/)
     assert.ok(source.indexOf('enqueueQuoteApprovedUpdatedNotification') < source.lastIndexOf('COMMIT'))

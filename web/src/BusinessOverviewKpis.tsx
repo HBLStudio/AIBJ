@@ -72,8 +72,8 @@ function DomainCard({
   }>
   children: ReactNode
 }) {
-  return <section aria-label={title} className="rounded-lg border border-[#dce5e6] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.035)]" style={{ borderTopColor: accent, borderTopWidth: 3 }}>
-    <h2 className="text-sm font-semibold text-[#263c43]">{title}</h2>
+  return <section aria-label={title} className="rounded-card border border-border bg-surface p-4 shadow-card" style={{ borderTopColor: accent, borderTopWidth: 3 }}>
+    <h2 className="text-sm font-semibold text-ink">{title}</h2>
     <div className={`mt-4 grid gap-x-4 gap-y-4 ${cells.length >= 5 ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'}`}>
       {cells.map((cell) => <KpiCell key={cell.label} {...cell} range={range} />)}
     </div>

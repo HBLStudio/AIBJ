@@ -17,7 +17,7 @@ test('sync draft concurrency probe asserts single-create and single-apply side e
   assert.match(source, /applied_at/)
   assert.match(source, /row\.silver_price !== '0\.8'/)
   assert.match(source, /chainPrice !== '1'/)
-  const route = await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'api', 'src', 'quote-sync-draft-routes.ts'), 'utf8')
+  const route = await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'api', 'src', 'quote-sync-apply-routes.ts'), 'utf8')
   assert.match(route, /mergeQuoteSyncStoredRows/)
   const merge = await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'shared', 'quote-sync.ts'), 'utf8')
   assert.match(merge, /mergeQuoteSyncDetailRows/)

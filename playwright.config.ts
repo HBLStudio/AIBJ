@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const baseURL = 'http://127.0.0.1:5175'
+const e2eWebPort = process.env.E2E_WEB_PORT || '5175'
+const baseURL = `http://127.0.0.1:${e2eWebPort}`
 const browserChannel = process.env.E2E_USE_BUNDLED_BROWSER === '1' ? undefined : 'chrome'
 
 export default defineConfig({

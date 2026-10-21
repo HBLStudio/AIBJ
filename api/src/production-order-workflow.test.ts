@@ -19,6 +19,7 @@ import {
   productionMatchesView,
   productionNextStatus,
   productionStatusAfterContractExport,
+  productionStatusDisplayLabel,
   productionViewSql,
   productionWorkspaceVisibleSql,
 } from '../../shared/production-order-workflow.js'
@@ -81,7 +82,8 @@ test('complete and void views use workflow status first', () => {
   assert.equal(productionMatchesView('cad_submit', openCad), true)
   assert.equal(productionMatchesView('cad', { ...openCad, hasCadImages: true }), true)
   assert.equal(productionMatchesView('supplier', cadOk), true)
-  assert.equal(productionIsComplete({ ...cadOk, orderType: '大货', contractExportedAt: '2026-10-09' }), true)
+  assert.equal(productionIsComplete({ ...cadOk, orderType: '大货', contractExportedAt: '2026-10-09' }), false)
+  assert.equal(productionIsComplete({ ...cadOk, orderType: '大货', contractExportedAt: '2026-10-09', shipped: '已发货' }), true)
   assert.equal(productionMatchesView('done', { ...cadOk, orderType: '大货', workflowStatus: '已完成', contractExportedAt: '2026-10-09' }), true)
   assert.equal(productionIsVoid({ voidStatus: '作废', remakeResult: null }), true)
   assert.equal(productionMatchesView('void', { ...openCad, workflowStatus: '已作废' }), true)
@@ -106,6 +108,8 @@ test('CAD submit/review and supplier actions follow the linear status', () => {
     workflowStatus: '待确认样品',
   }), true)
   assert.equal(productionCanSubmitSamplePhotos({ ...openCad, workflowStatus: '待提交样品图' }), true)
+  assert.equal(inferProductionWorkflowStatus({ ...openCad, orderType: '大货', cadResult: '可生产', contractExportedAt: '2026-10-09' }), '待寄回样品')
+  assert.equal(inferProductionWorkflowStatus({ ...openCad, orderType: '大货', cadResult: '可生产', contractExportedAt: '2026-10-09', sampleReturnedAt: '2026-10-10' }), '待提交样品图')
   assert.equal(productionNextStatus('submit_cad'), '待确认CAD')
   assert.equal(productionNextStatus('confirm_cad', '可生产'), '待确认供应商')
   assert.equal(productionNextStatus('confirm_cad', '重画'), '待提交CAD')
@@ -114,7 +118,9 @@ test('CAD submit/review and supplier actions follow the linear status', () => {
   assert.equal(productionNextStatus('confirm_supplier', 'skip_labor'), '待合同下单')
   assert.equal(productionNextStatus('confirm_sample', '确认做大货'), '已完成')
   assert.equal(productionStatusAfterContractExport('样品'), '待寄回样品')
-  assert.equal(productionStatusAfterContractExport('大货'), '已完成')
+  assert.equal(productionStatusAfterContractExport('大货'), '待寄回样品')
+  assert.equal(productionStatusDisplayLabel('待寄回样品', '大货'), '待寄回大货')
+  assert.equal(productionStatusDisplayLabel('待寄回样品', '样品'), '待寄回样品')
 })
 
 test('inbound empty CAD result does not send 待确认CAD back to 待提交CAD', () => {

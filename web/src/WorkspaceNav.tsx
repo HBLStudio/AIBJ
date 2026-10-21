@@ -9,11 +9,11 @@ const adminIcons: Partial<Record<WorkspaceId, typeof Database>> = {
   overview: BarChart3,
 }
 
-const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8fbcb0] focus-visible:ring-offset-2'
+const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2'
 
 function navLinkClass(active: boolean) {
   return `inline-flex h-9 shrink-0 items-center rounded-md px-2.5 text-sm font-semibold transition ${
-    active ? 'bg-[#edf6ef] text-[#1f5f46]' : 'text-[#405049] hover:bg-white/70 hover:text-[#1f5f46]'
+    active ? 'bg-brand-surface text-brand-ink' : 'text-text hover:bg-surface hover:text-brand-ink'
   } ${focusRing}`
 }
 
@@ -66,7 +66,7 @@ export function WorkspaceNav({
 
   return (
     <div className="flex shrink-0 items-center gap-1">
-      <span className="mr-1 hidden h-7 w-px bg-[#d7ddd5] sm:block" aria-hidden="true" />
+      <span className="mr-1 hidden h-7 w-px bg-border sm:block" aria-hidden="true" />
       {business.length > 0 && (
         <nav aria-label="业务工作台" className="flex items-center gap-0.5">
           {business.map((item) => {
@@ -79,7 +79,7 @@ export function WorkspaceNav({
           })}
         </nav>
       )}
-      {business.length > 0 && admin.length > 0 && <span className="mx-1 hidden h-7 w-px bg-[#d7ddd5] sm:block" aria-hidden="true" />}
+      {business.length > 0 && admin.length > 0 && <span className="mx-1 hidden h-7 w-px bg-border sm:block" aria-hidden="true" />}
       {admin.length === 1 && (
         <nav aria-label="管理工作台">
           <Link
@@ -102,7 +102,7 @@ export function WorkspaceNav({
             aria-controls={open ? menuId : undefined}
             onClick={() => setOpen((value) => !value)}
             className={`group inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-sm font-semibold transition ${
-              activeAdmin ? 'bg-[#edf6ef] text-[#1f5f46]' : 'text-[#405049] hover:bg-white/70 hover:text-[#1f5f46]'
+              activeAdmin ? 'bg-brand-surface text-brand-ink' : 'text-text hover:bg-surface hover:text-brand-ink'
             } ${focusRing}`}
           >
             <span className="max-w-[120px] truncate">{activeAdmin?.name ?? '管理'}</span>
@@ -113,9 +113,9 @@ export function WorkspaceNav({
               id={menuId}
               role="menu"
               aria-label="管理工作台"
-              className="ui-menu absolute left-0 top-[calc(100%+8px)] z-40 w-72 rounded-xl border border-[#d7ddd5] bg-white p-1.5 shadow-xl shadow-[#15241e]/10"
+              className="ui-menu absolute left-0 top-[calc(100%+8px)] z-40 w-72 rounded-card border border-border bg-surface p-1.5 shadow-popover"
             >
-              <p className="px-2.5 pb-1.5 pt-1 text-[10px] font-semibold tracking-[0.12em] text-[#849087]" aria-hidden="true">
+              <p className="px-2.5 pb-1.5 pt-1 text-[10px] font-semibold tracking-[0.12em] text-subtle" aria-hidden="true">
                 管理工作台
               </p>
               {admin.map((item) => {
@@ -128,11 +128,11 @@ export function WorkspaceNav({
                     to={workspacePaths[item.id]}
                     aria-current={active ? 'page' : undefined}
                     onClick={() => setOpen(false)}
-                    className={`flex w-full items-center gap-3 rounded-lg px-2.5 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8fbcb0] ${
-                      active ? 'bg-[#edf6ef] text-[#1f5f46]' : 'text-[#405049] hover:bg-[#f4f6f2] focus-visible:bg-[#f4f6f2]'
+                    className={`flex w-full items-center gap-3 rounded-control px-2.5 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+                      active ? 'bg-brand-surface text-brand-ink' : 'text-text hover:bg-surface-muted focus-visible:bg-surface-muted'
                     }`}
                   >
-                    <div className={`grid size-8 place-items-center rounded-md ${active ? 'bg-white text-[#276b50]' : 'bg-[#eef1ec] text-[#69766e]'}`} aria-hidden="true">
+                    <div className={`grid size-8 place-items-center rounded-control ${active ? 'bg-surface text-brand' : 'bg-surface-muted text-muted'}`} aria-hidden="true">
                       <Icon size={16} />
                     </div>
                     <span className="min-w-0 flex-1 text-sm font-semibold">{item.name}</span>

@@ -19,6 +19,7 @@ export const orderSchema = z.object({
   customerVersionFee: z.string().trim().max(40).optional().default(''),
   quoteDetails: z.string().trim().max(20_000).optional().default(''),
   remark: z.string().trim().max(8_000).optional().default(''),
+  productImageKeepIds: z.array(z.string().trim().min(1).max(200)).max(MAX_ORDER_IMAGE_COUNT).optional(),
   productImages: z.array(z.record(z.string(), z.unknown())).max(MAX_ORDER_IMAGE_COUNT).optional().default([]),
   customerLogos: z.array(z.record(z.string(), z.unknown())).max(10).optional().default([]),
   dxfFiles: z.array(z.record(z.string(), z.unknown())).max(10).optional().default([]),

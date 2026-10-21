@@ -23,7 +23,7 @@ function localSampleFixture() {
     queries.push({ sql, params })
     if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: actor.unionId, user_id: actor.userId, gray_enabled: false }] }
     if (sql.includes('SELECT DISTINCT r.code')) return { rows: [{ code: 'super_admin' }] }
-    if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: [{ action_key: 'production.confirm_supplier' }] }
+    if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: [{ action_key: 'production.confirm_supplier' }, { action_key: 'production.confirm_sample' }] }
     if (sql.includes('INSERT INTO production_orders')) {
       if (failCopy) throw new Error('copy_insert_failed')
       const row = {
@@ -103,6 +103,18 @@ test('invalid bulk quantities do not create a copy or complete the sample', asyn
     assert.equal(fixture.orders.size, 1)
     assert.equal(fixture.orders.get(sourceId)?.workflow_status, '待确认样品')
   }
+})
+
+test('bulk orders cannot be converted into another bulk order during product confirmation', async () => {
+  const fixture = localSampleFixture()
+  const result = await applyProductionAction(fixture.pool, sourceId, actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20 }, true)
+  const bulkId = result.copiedOrderId!
+  fixture.orders.get(bulkId)!.workflow_status = '待确认样品'
+  await assert.rejects(
+    applyProductionAction(fixture.pool, bulkId, actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20 }, true),
+    /production_order_bulk_conversion_sample_only/,
+  )
+  assert.equal(fixture.orders.size, 2)
 })
 
 test('a bulk copy failure rolls back before completing the sample', async () => {

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildProductionOrderQuoteDetails, parseProductionOrderBatchInput, parseProductionOrderInput, productionOrderFingerprint, readProductionOrderIdempotencyKey, resolveProductionOrderTextFields, uniqueProductionOrderRecordIds } from './production-orders.js'
+import { buildProductionOrderQuoteDetails, parseProductionOrderBatchInput, parseProductionOrderInput, productionOrderFingerprint, readProductionOrderIdempotencyKey, resolveProductionOrderTextFields, selectProductionOrderQuoteImages, uniqueProductionOrderRecordIds } from './production-orders.js'
 
 test('quote production order may omit a follower and keeps optional quantity fields', () => {
   const withoutFollower = parseProductionOrderInput({})
@@ -25,6 +25,18 @@ test('production order rejects unsupported enum values and oversized attachments
   assert.equal(single.success, true)
   if (single.success) assert.deepEqual(single.data.orderType, ['大货'])
   assert.equal(parseProductionOrderInput({ productImages: Array.from({ length: 11 }, () => ({})) }).success, false)
+})
+
+test('production order quote images can be removed by identity and invalid identities are rejected', () => {
+  const images = [
+    { asset_id: 'asset-1', name: 'one.png' },
+    { file_token: 'token-2', name: 'two.png' },
+  ]
+  assert.deepEqual(selectProductionOrderQuoteImages(images), { images, error: null })
+  assert.deepEqual(selectProductionOrderQuoteImages(images, ['asset:asset-1']), { images: [images[0]], error: null })
+  assert.deepEqual(selectProductionOrderQuoteImages(images, []), { images: [], error: null })
+  assert.equal(selectProductionOrderQuoteImages(images, ['asset:asset-1', 'asset:asset-1']).error, 'production_order_product_images_invalid')
+  assert.equal(selectProductionOrderQuoteImages(images, ['asset:other']).error, 'production_order_product_images_invalid')
 })
 
 test('batch production order preview allows missing order and optional follower', () => {

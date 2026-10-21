@@ -26,12 +26,12 @@ export function StatCard({
 }) {
   const content = (
     <>
-      <span className="grid size-8 place-items-center rounded-md bg-[#ecfdf5] text-[#087f68]"><Icon size={17} /></span>
-      <strong className="mt-3 block text-[26px] font-semibold leading-none tabular-nums text-[#1f3038]">{value}</strong>
-      <span className="mt-1.5 block text-[13px] text-[#607078]">{label}</span>
+      <span className="grid size-8 place-items-center rounded-control bg-brand-surface text-brand"><Icon size={17} /></span>
+      <strong className="mt-3 block text-[26px] font-semibold leading-none tabular-nums text-ink-strong">{value}</strong>
+      <span className="mt-1.5 block text-[13px] text-muted">{label}</span>
     </>
   )
-  const className = `min-h-[112px] rounded-lg border p-4 text-left transition ${selected ? 'border-[#6fb9aa] bg-[#ecfdf5] shadow-[inset_0_0_0_1px_rgba(16,185,129,0.16)]' : 'border-[#e5e7eb] bg-white hover:border-[#8fbcb0] hover:shadow-sm'}`
+  const className = `min-h-[104px] rounded-card border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${selected ? 'border-brand bg-brand-surface shadow-card' : 'border-border bg-surface hover:border-border-strong hover:bg-surface-muted'}`
   return onClick ? <button type="button" aria-pressed={selected} onClick={onClick} className={className}>{content}</button> : <div className={className}>{content}</div>
 }
 

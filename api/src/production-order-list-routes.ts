@@ -16,6 +16,7 @@ import { loadListSelectionIds, parseIdsOnly } from './list-select-ids.js'
 import { getPolicyActionKeys } from './permission-policies.js'
 import {
 applyProductionVisibility,
+  canCreateProductionOrder,
 getProductionWorkspaceRoles,
 hasProductionWorkspaceAccess,
 } from './production-order-access.js'
@@ -118,6 +119,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const list = await pool.query<{
       id: string
       feishu_record_id: string | null
+      mabang_order: string | null
       sku: string | null
       payload_sku: string | null
       quote_sku: string | null
@@ -140,7 +142,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       created_at: string
       contract_status: string | null
     }>(
-      `SELECT po.id, po.feishu_record_id, po.sku, po.payload->>'sku' AS payload_sku,
+      `SELECT po.id, po.feishu_record_id, ${productionColumnFilterExpressions.mabangOrder.expression} AS mabang_order,
+              po.sku, po.payload->>'sku' AS payload_sku,
               q.payload #>> '{fields,SKU}' AS quote_sku,
               po.payload->>'productionRequirements' AS requirements,
               q.payload #>> '{fields,产品描述}' AS quote_description,
@@ -197,7 +200,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       pageSize,
       total: Number(filteredTotal.rows[0]?.count ?? 0),
       permissions: {
-        createManual: !testOnly && actionKeys.has('production.order.create'),
+        createManual: session.grayEnabled === true && canCreateProductionOrder(roles) && actionKeys.has('production.order.create'),
         editSalesFields: actionKeys.has('production.order.edit_sales'),
         editFollowerFields: actionKeys.has('production.order.edit_follower'),
         actions: [...actionKeys].filter((key) => key.startsWith('production.') && !key.startsWith('production.order.')).map((key) => key.slice('production.'.length)),
@@ -241,6 +244,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         return {
           id: row.id,
           feishuRecordId: row.feishu_record_id,
+          mabangOrder: row.mabang_order,
           sku,
           image: image?.url ?? null,
           productionRequirements: row.requirements || row.quote_description || '',

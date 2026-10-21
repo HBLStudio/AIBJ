@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { FileCode2, Image, Paperclip, Send, Trash2, UploadCloud, X } from 'lucide-react'
+import { FileCode2, Image, Paperclip, RotateCcw, Send, Trash2, UploadCloud, X } from 'lucide-react'
 import type { QuoteRow } from './quoteTypes'
 import { requestJson } from './apiClient'
 import { compressImageForUpload } from './compressImageForUpload'
@@ -23,6 +23,7 @@ export type ProductionOrderInput = {
   customerVersionFee: string
   quoteDetails: string
   remark: string
+  productImageKeepIds?: string[]
   productImages?: Array<Record<string, unknown>>
   customerLogos?: Array<Record<string, unknown>>
   dxfFiles?: Array<Record<string, unknown>>
@@ -33,7 +34,7 @@ type Handler = { unionId: string; name: string; avatarUrl?: string | null }
 type Props = { quote: QuoteRow | null; handlers: Handler[]; handlerRequired?: boolean; onClose: () => void; onSubmit: (input: ProductionOrderInput) => Promise<void> }
 const emptyForm = (): ProductionOrderInput => ({ handlerId: '', mabangOrder: '', sku: '', productionRequirements: '', orderType: [], urgency: '', orderQuantity: '', expectedQuantity: '', salePrice: '', customerVersionFee: '', quoteDetails: '', remark: '', attachments: [] })
 const initial = (quote: QuoteRow | null): ProductionOrderInput => quote
-  ? { ...emptyForm(), sku: quote.sku?.trim() ?? '', productionRequirements: quote.description || '' }
+  ? { ...emptyForm(), sku: quote.sku?.trim() ?? '', productionRequirements: quote.description || '', productImageKeepIds: quote.images?.slice(0, 10).flatMap((image) => image.id ? [image.id] : []) ?? [] }
   : emptyForm()
 const isEditablePasteTarget = (target: EventTarget | null) => target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type !== 'file') || (target instanceof HTMLElement && target.isContentEditable)
 
@@ -143,13 +144,23 @@ export function ProductionOrderDialog({ quote, handlers, handlerRequired = false
     setForm((currentForm) => ({ ...currentForm, attachments: [...(currentForm.attachments ?? []), ...selected.map((file) => ({ slot, file }))] }))
   }
   const removeFile = (index: number) => setForm((current) => ({ ...current, attachments: (current.attachments ?? []).filter((_, itemIndex) => itemIndex !== index) }))
-  const renderAttachmentCard = (slot: ProductionOrderFile['slot'], title: string, hint: string, accept: string, icon: typeof Image, sourceImages: Array<{ url: string; name?: string }> = []) => {
+  const removeSourceImage = (id: string) => setForm((current) => ({
+    ...current,
+    productImageKeepIds: (current.productImageKeepIds ?? []).filter((imageId) => imageId !== id),
+  }))
+  const renderAttachmentCard = (slot: ProductionOrderFile['slot'], title: string, hint: string, accept: string, icon: typeof Image, sourceImages: Array<{ url: string; name?: string; id?: string }> = []) => {
     const Icon = icon
     const items = (form.attachments ?? []).map((item, index) => ({ ...item, index })).filter((item) => item.slot === slot)
     return <div onMouseEnter={() => { activeUploadSlotRef.current = slot; setActiveUploadSlot(slot) }} onFocus={() => { activeUploadSlotRef.current = slot; setActiveUploadSlot(slot) }} className={`rounded-lg border bg-[#fbfdfc] p-3 transition-colors ${activeUploadSlot === slot ? 'border-[#8fc9b8] shadow-sm shadow-[#087f68]/10' : 'border-[#e5eceb]'} hover:border-[#a9d4c8]`}>
       <div className="flex items-start gap-2.5"><span className="grid size-9 shrink-0 place-items-center rounded-md bg-[#eaf7f2] text-[#087f68]"><Icon size={18} /></span><div className="min-w-0"><p className="text-sm font-semibold text-[#30434a]">{title}</p><p className="mt-0.5 text-xs text-[#839197]">{hint}</p></div></div>
       <label className="relative mt-3 flex h-16 cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-[#b9d8cf] bg-white text-center hover:bg-[#f3faf7]"><UploadCloud size={17} className="text-[#087f68]" /><span className="mt-1 text-xs font-medium text-[#087f68]">点击选择文件</span><input type="file" accept={accept} multiple onChange={(event) => { addFiles(slot, event.target.files); event.currentTarget.value = '' }} className="absolute inset-0 cursor-pointer opacity-0" /></label>
-      {sourceImages.length > 0 && <div className="mt-2"><p className="mb-1.5 text-[11px] font-medium text-[#607078]">原报价图片 · 只读</p><div className="grid grid-cols-5 gap-1.5">{sourceImages.map((image, index) => <button type="button" key={`${image.url}-${index}`} aria-label={`放大查看${image.name || `原报价图片 ${index + 1}`}`} onClick={() => preview.open(sourceImages, index)} {...bindImageHover(preview, image)} title={`预览${image.name || `原报价图片 ${index + 1}`}`} className="aspect-square cursor-zoom-in overflow-hidden rounded border border-[#e4ece9] bg-white hover:border-[#087f68]"><img src={image.url} alt={image.name || `原报价图片 ${index + 1}`} className="size-full object-cover" /></button>)}</div></div>}
+      {sourceImages.length > 0 && <div className="mt-2"><p className="mb-1.5 text-[11px] font-medium text-[#607078]">原报价图片 · 可删除</p><div className="grid grid-cols-5 gap-1.5">{sourceImages.map((image, index) => {
+        const kept = !image.id || (form.productImageKeepIds ?? []).includes(image.id)
+        return <div key={`${image.id ?? image.url}-${index}`} className={`group relative aspect-square overflow-hidden rounded border bg-white ${kept ? 'border-[#e4ece9]' : 'border-dashed border-[#cdd7d8] opacity-50'}`}>
+          <button type="button" aria-label={`放大查看${image.name || `原报价图片 ${index + 1}`}`} onClick={() => preview.open(sourceImages, index)} {...bindImageHover(preview, image)} title={`预览${image.name || `原报价图片 ${index + 1}`}`} className="size-full cursor-zoom-in"><img src={image.url} alt={image.name || `原报价图片 ${index + 1}`} className="size-full object-cover" /></button>
+          {image.id && <button type="button" aria-label={`${kept ? '删除' : '恢复'}${image.name || `原报价图片 ${index + 1}`}`} title={kept ? '从生产单中移除' : '恢复此图片'} onClick={() => kept ? removeSourceImage(image.id!) : setForm((current) => ({ ...current, productImageKeepIds: [...(current.productImageKeepIds ?? []), image.id!] }))} className="absolute right-1 top-1 grid size-6 place-items-center rounded bg-white/95 text-[#607078] shadow-sm hover:bg-[#fff7f5] hover:text-[#a94a36]">{kept ? <Trash2 size={13} /> : <RotateCcw size={13} />}</button>}
+        </div>
+      })}</div></div>}
       {items.length > 0 && <div className="mt-2 space-y-1.5">{items.map((item) => <div key={`${item.file.name}-${item.index}`} className="flex items-center gap-2 rounded-md bg-white px-2 py-1.5 text-xs text-[#52645c]"><button type="button" onClick={() => { if (item.file.type.startsWith('image/')) previewFile(item.file) }} className="flex min-w-0 flex-1 items-center gap-2 text-left"><Paperclip size={13} className="shrink-0 text-[#8aa49a]" /><span className="min-w-0 flex-1 truncate" title={item.file.name}>{item.file.name}</span></button><button type="button" aria-label={`删除${item.file.name}`} title="删除附件" onClick={() => removeFile(item.index)} className="grid size-6 shrink-0 place-items-center rounded text-[#607078] hover:bg-[#fff7f5] hover:text-[#b34c3c]"><Trash2 size={13} /></button></div>)}</div>}
     </div>
   }

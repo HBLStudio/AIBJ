@@ -315,7 +315,7 @@ test('reference table view saves can reconcile through an admin-only readback', 
 })
 
 test('sync draft creation keeps response-loss idempotency across create and apply', async () => {
-  const apiSource = await readFile(path.join(root, 'api/src/quote-sync-draft-routes.ts'), 'utf8')
+  const apiSource = await readFile(path.join(root, 'api/src/quote-sync-create-routes.ts'), 'utf8')
   const webSource = await readFile(path.join(root, 'web/src/useQuoteWorkspaceActions.ts'), 'utf8')
   const detailSource = await readFile(path.join(root, 'web/src/quoteDetailSave.ts'), 'utf8')
   const migration = await readFile(path.join(root, 'db/migrations/044_quote_sync_draft_creation_idempotency.sql'), 'utf8')

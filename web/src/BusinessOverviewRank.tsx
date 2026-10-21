@@ -172,7 +172,7 @@ export function RankList({
   const peak = Math.max(1, ...items.map((item) => item.total))
   const canOpen = items.length > 0
 
-  return <section aria-label={title} className={`relative isolate rounded-lg border border-[#dce5e6] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.035)] ${canOpen ? 'hover:border-[#b7c9c6] hover:shadow-sm' : ''}`}>
+  return <section aria-label={title} className={`relative isolate rounded-card border border-border bg-surface p-4 shadow-card ${canOpen ? 'hover:border-border-strong hover:shadow-card' : ''}`}>
     {canOpen ? <button
       type="button"
       className="absolute inset-0 z-0 cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]"

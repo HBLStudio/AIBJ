@@ -1,4 +1,5 @@
 import { LoadingStatus } from './LoadingStatus'
+import { StatCard } from './quoteWorkspaceUi'
 import { WorkspaceRecordTableHead } from './WorkspaceRecordTableHead'
 import { useWorkspaceListRequest } from './useWorkspaceListRequest'
 import { useWorkspaceColumnPersistence } from './useWorkspaceColumnPersistence'
@@ -86,10 +87,6 @@ type QueueResponse = {
   columnFilterFields?: Array<{ field: string; type?: string; options?: string[] }>
 }
 type ColumnMenuState = { field: string; rect: DOMRect } | null
-
-function StatCard({ label, value, icon: Icon, selected, onClick }: { label: string; value: number; icon: typeof FileText; selected: boolean; onClick: () => void }) {
-  return <button type="button" aria-pressed={selected} onClick={onClick} className={`min-h-[112px] rounded-lg border p-4 text-left transition ${selected ? 'border-[#6fb9aa] bg-[#ecfdf5] shadow-[inset_0_0_0_1px_rgba(16,185,129,0.16)]' : 'border-[#e5e7eb] bg-white hover:border-[#8fbcb0] hover:shadow-sm'}`}><span className="grid size-8 place-items-center rounded-md bg-[#ecfdf5] text-[#087f68]"><Icon size={17} /></span><strong className="mt-3 block text-[26px] font-semibold leading-none tabular-nums text-[#1f3038]">{value}</strong><span className="mt-1.5 block truncate whitespace-nowrap text-[13px] text-[#607078]">{label}</span></button>
-}
 
 function ContractListThumb({ record }: { record: ContractListRecord }) {
   const preview = useImagePreview()

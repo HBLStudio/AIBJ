@@ -1149,6 +1149,38 @@ test('copies jewelry quote SKU into the production order form', async ({ page })
   await expect(page.getByLabel('SKU（业务提供）')).toHaveValue('GZR-E2E-1')
 })
 
+test('removes selected original quote images from the production order', async ({ page }) => {
+  const approvedPayload = {
+    ...quotePayload,
+    quotes: [{ ...quotePayload.quotes[0], status: '审核通过', images: [
+      { id: 'asset:quote-image-1', url: '/quote-image-1.png', name: 'one.png' },
+      { id: 'asset:quote-image-2', url: '/quote-image-2.png', name: 'two.png' },
+    ] }],
+    summary: { all: 1, businessConfirmation: 0, quoteReview: 0, approved: 1, returned: 0 },
+  }
+  let submittedPayload: Record<string, unknown> | null = null
+  await mockAuthenticatedList(page, async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(approvedPayload) }))
+  await page.route('**/api/production-orders/handlers', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ users: [] }) }))
+  await page.route('**/api/production-orders/defaults**', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ productImages: [
+    { asset_id: 'quote-image-1', name: 'one.png' },
+    { asset_id: 'quote-image-2', name: 'two.png' },
+  ] }) }))
+  await page.route('**/api/quotes/*/production-orders', async (route) => {
+    submittedPayload = route.request().postDataJSON() as Record<string, unknown>
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ orderId: 'e2e-order-1' }) })
+  })
+
+  await page.goto('/quotes')
+  await page.getByRole('button', { name: '创建生产单' }).click()
+  const form = page.locator('form.ui-dialog')
+  await expect(form.getByRole('button', { name: '删除one.png' })).toBeVisible()
+  await form.getByRole('button', { name: '删除one.png' }).click()
+  await expect(form.getByRole('button', { name: '恢复one.png' })).toBeVisible()
+  await form.getByRole('button', { name: '创建生产单' }).click()
+  await expect.poll(() => submittedPayload).not.toBeNull()
+  expect(submittedPayload?.productImageKeepIds).toEqual(['asset:quote-image-2'])
+})
+
 test('does not submit the production order form with Enter', async ({ page }) => {
   const approvedPayload = {
     ...quotePayload,

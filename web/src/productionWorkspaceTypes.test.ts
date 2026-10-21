@@ -13,6 +13,7 @@ import {
 const record: ProductionListRecord = {
   id: 'po-1',
   feishuRecordId: 'rec-1',
+  mabangOrder: 'MB-20261021-001',
   sku: 'MOE57-14K',
   image: '/img.png',
   productionRequirements: '耳钉',
@@ -33,8 +34,11 @@ const record: ProductionListRecord = {
 test('production field config includes 产品图 through 记录 ID and default visible columns', () => {
   assert.equal(productionFields[0]?.label, '产品图')
   assert.equal(productionFieldById.get('createdAt')?.label, '创建时间')
-  assert.deepEqual(defaultProductionVisibleFields, ['image', 'sku', 'productionRequirements', 'orderType', 'status', 'orderStatus', 'handler', 'createdAt'])
+  assert.deepEqual(defaultProductionVisibleFields, ['image', 'mabangOrder', 'sku', 'productionRequirements', 'orderType', 'status', 'orderStatus', 'handler', 'createdAt'])
   assert.equal(productionFieldById.get('orderStatus')?.label, '下单状态')
+  assert.equal(productionFieldById.get('mabangOrder')?.label, '马帮单号')
+  assert.equal(defaultProductionVisibleFields.includes('mabangOrder'), true)
+  assert.equal(productionFieldValue('mabangOrder', record), 'MB-20261021-001')
   assert.equal(productionFieldValue('sku', record), 'MOE57-14K')
   assert.equal(productionFieldValue('handler', record), '跟单甲')
   assert.equal(productionFieldValue('createMethod', record), '报价系统')

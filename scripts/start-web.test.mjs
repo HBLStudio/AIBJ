@@ -23,12 +23,13 @@ test('local preview launcher detaches Vite and keeps login off blue-green ports'
 
   const e2eLauncher = await readFile(path.join(root, 'scripts/start-e2e-web.mjs'), 'utf8')
   assert.match(e2eLauncher, /AIBJ_E2E_MODE = '1'/)
-  assert.match(e2eLauncher, /WEB_PORT = '5175'/)
+  assert.match(e2eLauncher, /WEB_PORT = process\.env\.E2E_WEB_PORT \|\| '5175'/)
   assert.match(e2eLauncher, /createServer\(/)
 
   const playwright = await readFile(path.join(root, 'playwright.config.ts'), 'utf8')
   assert.match(playwright, /scripts\/start-e2e-web\.mjs/)
   assert.match(playwright, /reuseExistingServer: false/)
+  assert.match(playwright, /process\.env\.E2E_WEB_PORT \|\| '5175'/)
   assert.doesNotMatch(playwright, /npm\.cmd run dev --workspace web/)
 
   const viteConfig = await readFile(path.join(root, 'web/vite.config.ts'), 'utf8')

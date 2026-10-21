@@ -78,7 +78,7 @@ export async function applyProductionContractExportStatus(client: QueryClient, r
   if (!id) return
   await client.query(
     `UPDATE production_orders
-        SET workflow_status = CASE WHEN order_type = '样品' THEN '待寄回样品' ELSE '已完成' END
+        SET workflow_status = CASE WHEN order_type IN ('样品', '大货') THEN '待寄回样品' ELSE '已完成' END
       WHERE (feishu_record_id = $1 OR id::text = $1) AND deleted_at IS NULL
         AND workflow_status IN ('工费确认中', '待合同下单', '待确认供应商')`,
     [id],

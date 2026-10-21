@@ -17,6 +17,8 @@ export const productionRelatedQuoteStatusSql = `(
 
 export const productionListSkuSql = `COALESCE(NULLIF(BTRIM(po.sku), ''), NULLIF(BTRIM(po.payload->>'sku'), ''), NULLIF(BTRIM(q.payload #>> '{fields,SKU}'), ''), '')`
 
+export const productionListMabangOrderSql = `COALESCE(NULLIF(BTRIM(po.payload->>'mabangOrder'), ''), NULLIF(BTRIM(po.payload #>> '{fields,马帮订单}'), ''), '')`
+
 export const productionListRequirementsSql = `COALESCE(NULLIF(BTRIM(po.payload->>'productionRequirements'), ''), NULLIF(BTRIM(q.payload #>> '{fields,产品描述}'), ''), '')`
 
 export const productionListOrderTypeSql = `COALESCE(po.order_type,
@@ -38,6 +40,7 @@ export const productionCreateMethodLabelSql = `CASE po.create_method
   END`
 
 export const productionColumnFilterExpressions = {
+  mabangOrder: { expression: productionListMabangOrderSql, type: 'text' },
   sku: { expression: productionListSkuSql, type: 'text' },
   productionRequirements: { expression: productionListRequirementsSql, type: 'text' },
   orderType: { expression: productionListOrderTypeSql, type: 'select' },
@@ -59,6 +62,7 @@ export const productionColumnFilterExpressions = {
 export const productionColumnFilterFieldTypes = fieldTypesFromExpressions(productionColumnFilterExpressions)
 
 export const productionSortExpressions: Record<string, string> = {
+  mabangOrder: productionListMabangOrderSql,
   sku: productionListSkuSql,
   productionRequirements: productionListRequirementsSql,
   orderType: productionListOrderTypeSql,

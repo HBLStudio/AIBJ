@@ -151,9 +151,9 @@ function MonthlySkuCard({
   const [query, setQuery] = useState('')
   const filteredPeople = useMemo(() => filterPeople(visiblePeople, query), [query, visiblePeople])
   const showSearch = visiblePeople.length > FILTER_AFTER
-  return <section aria-label={title} className="min-w-0 overflow-hidden rounded-lg border border-[#dce5e6] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.035)]">
+  return <section aria-label={title} className="min-w-0 overflow-hidden rounded-card border border-border bg-surface p-4 shadow-card">
     <div className="mb-2 flex flex-wrap items-center gap-2">
-      <h2 className="text-sm font-semibold text-[#263c43]">{title}</h2>
+      <h2 className="text-sm font-semibold text-ink">{title}</h2>
       {visiblePeople.length > 0 ? <span className="text-xs tabular-nums text-[#607078]">{visiblePeople.length}</span> : null}
       {showSearch ? <label className="flex h-8 min-w-[12rem] max-w-[20rem] flex-1 items-center gap-2 rounded-md border border-[#dce5e6] bg-[#fbfcfc] px-2.5 focus-within:border-[#6fb9aa]">
         <Search size={14} className="shrink-0 text-[#607078]" />

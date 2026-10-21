@@ -5,7 +5,7 @@ import { createServer } from 'vite'
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 process.env.AIBJ_E2E_MODE = '1'
-process.env.WEB_PORT = '5175'
+process.env.WEB_PORT = process.env.E2E_WEB_PORT || '5175'
 
 const server = await createServer({
   configFile: resolve(repositoryRoot, 'web/vite.config.ts'),

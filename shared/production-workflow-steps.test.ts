@@ -11,11 +11,17 @@ test('production step progress distinguishes a current sample upload from comple
   assert.match(productionStepDescription('待提交样品图'), /手机.*照片和视频/)
 })
 
-test('bulk orders skip sample-only steps and voids expose a confirmation step', () => {
+test('bulk orders continue through the product return, media, and confirmation steps', () => {
   const bulk = productionWorkflowSteps('待合同下单', '大货')
   assert.equal(bulk.find((step) => step.key === 'contract')?.state, 'current')
-  assert.equal(bulk.some((step) => step.key.startsWith('sample-')), false)
-  assert.deepEqual(bulk.map((step) => step.key), ['cad-submit', 'cad-review', 'supplier', 'labor', 'contract', 'complete'])
+  assert.equal(bulk.find((step) => step.key === 'sample-return')?.label, '寄回大货')
+  assert.equal(bulk.find((step) => step.key === 'sample-media')?.label, '提交大货影像')
+  assert.equal(bulk.find((step) => step.key === 'sample-review')?.label, '确认大货')
+  assert.deepEqual(bulk.map((step) => step.key), ['cad-submit', 'cad-review', 'supplier', 'labor', 'contract', 'sample-return', 'sample-media', 'sample-review', 'complete'])
+  assert.match(productionStepDescription('待提交样品图', '大货'), /大货照片和视频/)
+})
+
+test('voids expose a confirmation step', () => {
   const voided = productionWorkflowSteps('待确认作废', '样品')
   assert.deepEqual(voided.at(-1), { key: 'void', label: '确认作废', state: 'current' })
 })

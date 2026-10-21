@@ -1,5 +1,6 @@
 import { LoadingStatus } from './LoadingStatus'
-import { StatCard, displayValue, laborActionLabels, batchReasonCopy, type LaborBatchReasonAction } from './laborWorkspacePresentation'
+import { displayValue, laborActionLabels, batchReasonCopy, type LaborBatchReasonAction } from './laborWorkspacePresentation'
+import { StatCard } from './quoteWorkspaceUi'
 import { WorkspaceRecordTableHead } from './WorkspaceRecordTableHead'
 import { useWorkspaceListRequest } from './useWorkspaceListRequest'
 import { useWorkspaceColumnPersistence } from './useWorkspaceColumnPersistence'

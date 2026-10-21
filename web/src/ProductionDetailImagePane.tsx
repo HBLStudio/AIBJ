@@ -14,6 +14,7 @@ export function ProductionDetailImagePane({
   imageIndex,
   enableCad = false,
   enableSample = false,
+  sampleLabel,
   onSelectTab,
   onSelectImage,
 }: {
@@ -22,10 +23,12 @@ export function ProductionDetailImagePane({
   imageIndex: number
   enableCad?: boolean
   enableSample?: boolean
+  sampleLabel?: string
   onSelectTab: (tab: ProductionImageTab) => void
   onSelectImage: (index: number) => void
 }) {
   const images = productionImagesFor(detail, imageTab)
+  const imageLabel = imageTab === 'sample' ? sampleLabel ?? '样品图' : PRODUCTION_IMAGE_TABS.find((tab) => tab.id === imageTab)?.label ?? '产品图'
   return (
     <div className="flex min-h-[320px] flex-col">
       <div className="flex min-h-[280px] flex-1 flex-col">
@@ -33,14 +36,14 @@ export function ProductionDetailImagePane({
           <ProductionAttachmentGallery
             images={images}
             index={Math.min(imageIndex, Math.max(images.length - 1, 0))}
-            label={PRODUCTION_IMAGE_TABS.find((tab) => tab.id === imageTab)?.label ?? '产品图'}
+            label={imageLabel}
             onSelect={onSelectImage}
           />
         ) : (
           <ProductionAttachmentGallery
             images={[]}
             index={0}
-            label={productionImageTabLabel(PRODUCTION_IMAGE_TABS.find((tab) => tab.id === imageTab)?.label ?? '产品图', images)}
+            label={productionImageTabLabel(imageLabel, images)}
             onSelect={onSelectImage}
           />
         )}
@@ -61,7 +64,7 @@ export function ProductionDetailImagePane({
               onClick={() => { if (enabled) onSelectTab(tab.id) }}
               className={`h-8 rounded-control px-2.5 text-sm font-medium ${selected ? 'bg-brand-surface text-brand' : enabled ? 'text-muted hover:bg-surface-muted' : 'cursor-not-allowed text-subtle'}`}
             >
-              {productionImageTabLabel(tab.label, tabImages)}
+              {productionImageTabLabel(tab.id === 'sample' ? sampleLabel ?? tab.label : tab.label, tabImages)}
             </button>
           )
         })}

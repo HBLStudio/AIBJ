@@ -1,6 +1,7 @@
 export const PRODUCTION_CREATE_METHODS = ['quote_system', 'manual', 'excel', 'price_increase', 'sample_to_bulk'] as const
 export const PRODUCTION_VIEWS = ['all', 'cad_submit', 'cad', 'supplier', 'sample', 'follow', 'done', 'void'] as const
 export const PRODUCTION_WORKFLOW_STATUSES = [
+  '待指派跟单员',
   '待提交CAD',
   '待确认CAD',
   '待确认供应商',
@@ -156,7 +157,7 @@ export function exclusiveOrderType(value: unknown): ProductionOrderType | null {
 export function productionInitialWorkflowStatus(createMethod: string | null | undefined): ProductionWorkflowStatus {
   if (createMethod === 'sample_to_bulk') return '待确认供应商'
   if (createMethod === 'excel' || createMethod === 'price_increase') return '工费确认中'
-  return '待提交CAD'
+  return '待指派跟单员'
 }
 
 export function productionIsVoid(state: Pick<ProductionWorkflowState, 'voidStatus' | 'remakeResult' | 'workflowStatus'>) {
@@ -167,7 +168,7 @@ export function productionIsVoid(state: Pick<ProductionWorkflowState, 'voidStatu
 export function productionIsComplete(state: ProductionWorkflowState) {
   if (state.workflowStatus === '已完成') return true
   if (productionIsVoid(state)) return false
-  if (state.orderType === '大货') return Boolean(state.contractExportedAt)
+  if (state.orderType === '大货') return Boolean(state.contractExportedAt && state.shipped === '已发货')
   if (state.orderType === '样品') return state.shipped === '已发货' || state.sampleResult === '入库发货'
   return false
 }
@@ -191,7 +192,7 @@ export function inferProductionWorkflowStatus(state: ProductionWorkflowState): P
   }
   if (state.cadResult === '可生产') {
     if (state.sampleResult === '重新做') return '待重新做判断'
-    if (state.orderType === '样品' && hasStamp(state.contractExportedAt) && !state.sampleResult) {
+    if ((state.orderType === '样品' || state.orderType === '大货') && hasStamp(state.contractExportedAt) && !state.sampleResult) {
       if (hasStamp(state.sampleReturnedAt) && state.hasSampleImages) return '待确认样品'
       if (hasStamp(state.sampleReturnedAt)) return '待提交样品图'
       return '待寄回样品'
@@ -214,7 +215,17 @@ export function mergeInboundWorkflowStatus(previous: string | null | undefined, 
 }
 
 export function productionStatusAfterContractExport(orderType: string | null | undefined): ProductionWorkflowStatus {
-  return orderType === '样品' ? '待寄回样品' : '已完成'
+  return orderType === '样品' || orderType === '大货' ? '待寄回样品' : '已完成'
+}
+
+export function productionStatusDisplayLabel(status: string, orderType: string | null | undefined) {
+  if (orderType !== '大货') return status
+  const labels: Record<string, string> = {
+    待寄回样品: '待寄回大货',
+    待提交样品图: '待提交大货影像',
+    待确认样品: '待确认大货',
+  }
+  return labels[status] ?? status
 }
 
 export function productionSamplePending(state: ProductionWorkflowState) {
@@ -296,10 +307,10 @@ export function productionCanConfirmRemake(state: ProductionWorkflowState) {
 }
 
 export function productionCanAssignHandler(state: ProductionWorkflowState) {
-  return productionCanVoid(state) && !hasText(state.handlerUnionId)
+  return resolvedStatus(state) === '待指派跟单员' && !hasText(state.handlerUnionId)
 }
 
-export function productionNextStatus(action: ProductionAction, extra?: string, orderType?: string | null): ProductionWorkflowStatus | null {
+export function productionNextStatus(action: ProductionAction, extra?: string, orderType?: string | null, hasCadImages?: boolean): ProductionWorkflowStatus | null {
   if (action === 'submit_cad') return '待确认CAD'
   if (action === 'confirm_cad') {
     if (extra === '可生产') return '待确认供应商'
@@ -321,7 +332,7 @@ export function productionNextStatus(action: ProductionAction, extra?: string, o
     if (extra === '确认退货') return '已作废'
   }
   if (action === 'mark_shipped') return '已完成'
-  if (action === 'confirm_order') return orderType ? '待提交CAD' : null
+  if (action === 'confirm_order') return orderType ? hasCadImages === false ? '待确认供应商' : '待提交CAD' : null
   return null
 }
 

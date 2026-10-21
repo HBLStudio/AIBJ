@@ -149,6 +149,9 @@ export async function applyProductionAction(
       if (input.cadResult === '作废') column.void_status = '作废'
     } else if (action === 'confirm_sample') {
       if (!input.sampleResult || !isProductionSampleResult(input.sampleResult)) throw Object.assign(new Error('production_order_sample_result_invalid'), { statusCode: 400 })
+      if (input.sampleResult === '确认做大货' && row.order_type !== '样品') {
+        throw Object.assign(new Error('production_order_bulk_conversion_sample_only'), { statusCode: 409 })
+      }
       column.sample_result = input.sampleResult
       column.sample_confirmed_at = now
       Object.assign(patch, productionUpdateFields({ sampleResult: input.sampleResult }))

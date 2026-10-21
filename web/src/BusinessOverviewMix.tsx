@@ -50,9 +50,9 @@ export function MaterialMix({
     toggleFocus(key)
   }
 
-  return <section aria-label="报价结构" className="relative isolate rounded-lg border border-[#dce5e6] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.035)]">
+  return <section aria-label="报价结构" className="relative isolate rounded-card border border-border bg-surface p-4 shadow-card">
     <div className="flex flex-wrap items-center gap-2">
-      <h2 className="text-sm font-semibold text-[#263c43]">报价结构</h2>
+      <h2 className="text-sm font-semibold text-ink">报价结构</h2>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1" role="tablist" aria-label="报价结构切面">
         {MIX_TABS.map((tab) => <button
           key={tab.id}

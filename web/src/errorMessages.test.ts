@@ -17,6 +17,10 @@ test('maps production CAD submit without files to a readable message', () => {
     readableApiError(new ApiError('production_order_labor_confirmation_required', 400, 'production_order_labor_confirmation_required', null), '操作失败'),
     '请选择是否需要确认工费。',
   )
+  assert.equal(
+    readableApiError(new ApiError('production_order_bulk_conversion_sample_only', 409, 'production_order_bulk_conversion_sample_only', null), '操作失败'),
+    '只有样品确认流程可以转为大货。',
+  )
 })
 
 test('maps browser transport failures to a readable message', () => {

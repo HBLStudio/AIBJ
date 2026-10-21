@@ -8,12 +8,14 @@ import type { ProductionAttachment } from './productionWorkspaceTypes'
 type PendingMedia = { file: File; url: string }
 
 export function ProductionSampleCapture({
+  productLabel = '样品',
   attachments,
   files,
   disabled,
   onAdd,
   onRemove,
 }: {
+  productLabel?: string
   attachments: ProductionAttachment[]
   files: File[]
   disabled: boolean
@@ -51,7 +53,7 @@ export function ProductionSampleCapture({
   const take = (input: HTMLInputElement) => {
     const selected = Array.from(input.files ?? [])
     const valid = selected.filter((file) => isProductionImageAttachment(file) || isProductionVideoAttachment(file))
-    setInputError(valid.length === selected.length ? null : '样品影像只支持图片或视频文件。')
+    setInputError(valid.length === selected.length ? null : `${productLabel}影像只支持图片或视频文件。`)
     if (valid.length) onAdd(valid)
     input.value = ''
   }
@@ -62,8 +64,8 @@ export function ProductionSampleCapture({
     return (
       <div className="mx-auto flex min-h-64 w-full max-w-2xl flex-col items-center justify-center border-y border-border px-6 text-center">
         <Smartphone size={30} className="text-brand" aria-hidden="true" />
-        <h3 className="mt-3 text-sm font-semibold text-ink">请在手机端拍摄并提交样品影像</h3>
-        <p className="mt-1 max-w-md text-sm leading-6 text-muted">样品影像需要同时包含照片和视频，请用手机扫描二维码打开这条生产单。</p>
+        <h3 className="mt-3 text-sm font-semibold text-ink">请在手机端拍摄并提交{productLabel}影像</h3>
+        <p className="mt-1 max-w-md text-sm leading-6 text-muted">{productLabel}影像需要同时包含照片和视频，请用手机扫描二维码打开这条生产单。</p>
         <button type="button" onClick={() => setQrOpen(true)} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-control border border-border px-3 text-sm font-medium text-brand transition-colors hover:bg-brand-surface"><QrCode size={18} aria-hidden="true" />显示二维码</button>
         {qrOpen && createPortal(
           <div className="ui-overlay fixed inset-0 z-[120] grid place-items-center p-4" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setQrOpen(false) }}>
@@ -106,16 +108,16 @@ export function ProductionSampleCapture({
         <span className="text-muted">已添加 {attachments.length + files.length} 个文件</span>
       </div>
       {inputError && <p role="alert" className="mt-3 rounded-control border border-danger bg-danger-surface px-3 py-2 text-xs text-danger">{inputError}</p>}
-      <input ref={photoInput} type="file" accept="image/*" capture="environment" className="sr-only" aria-label="拍摄样品照片" disabled={disabled} onChange={(event) => take(event.currentTarget)} />
-      <input ref={videoInput} type="file" accept="video/*" capture="environment" className="sr-only" aria-label="拍摄样品视频" disabled={disabled} onChange={(event) => take(event.currentTarget)} />
-      <input ref={libraryInput} type="file" accept="image/*,video/*" multiple className="sr-only" aria-label="从相册选择样品照片或视频" disabled={disabled} onChange={(event) => take(event.currentTarget)} />
+      <input ref={photoInput} type="file" accept="image/*" capture="environment" className="sr-only" aria-label={`拍摄${productLabel}照片`} disabled={disabled} onChange={(event) => take(event.currentTarget)} />
+      <input ref={videoInput} type="file" accept="video/*" capture="environment" className="sr-only" aria-label={`拍摄${productLabel}视频`} disabled={disabled} onChange={(event) => take(event.currentTarget)} />
+      <input ref={libraryInput} type="file" accept="image/*,video/*" multiple className="sr-only" aria-label={`从相册选择${productLabel}照片或视频`} disabled={disabled} onChange={(event) => take(event.currentTarget)} />
 
       {(attachments.length > 0 || pending.length > 0) && (
         <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {attachments.map((item, index) => (
             <li key={`${item.fileToken}-${index}`} className="min-w-0">
               {isProductionVideoAttachment(item) ? <video src={item.url} controls playsInline preload="metadata" aria-label={item.name} className="aspect-video w-full rounded-control border border-border bg-black" /> : <img src={item.url} alt={item.name} className="aspect-video w-full rounded-control border border-border bg-surface-muted object-contain" />}
-              <p className="mt-1 truncate text-xs text-muted">{item.name || `样品文件 ${index + 1}`}</p>
+              <p className="mt-1 truncate text-xs text-muted">{item.name || `${productLabel}文件 ${index + 1}`}</p>
             </li>
           ))}
           {pending.map((item, index) => (

@@ -5,6 +5,7 @@ export type ProductionPerson = { unionId: string; name: string | null }
 export type ProductionListRecord = {
   id: string
   feishuRecordId: string | null
+  mabangOrder?: string | null
   sku: string | null
   image: string | null
   productionRequirements: string
@@ -73,6 +74,7 @@ function productionField(id: string, label: string, type: WorkspaceField['type']
 
 export const productionFields: WorkspaceField[] = [
   productionField('image', '产品图', 'image', 88),
+  productionField('mabangOrder', '马帮单号', 'text', 160),
   productionField('sku', 'SKU', 'text', 160),
   productionField('productionRequirements', '生产要求', 'text', 300),
   productionField('orderType', '类型', 'status', 88, { options: ['样品', '大货'] }),
@@ -88,10 +90,10 @@ export const productionFields: WorkspaceField[] = [
 ]
 
 export const defaultProductionColumnOrder = productionFields.map((field) => field.id)
-export const defaultProductionVisibleFields = ['image', 'sku', 'productionRequirements', 'orderType', 'status', 'orderStatus', 'handler', 'createdAt']
+export const defaultProductionVisibleFields = ['image', 'mabangOrder', 'sku', 'productionRequirements', 'orderType', 'status', 'orderStatus', 'handler', 'createdAt']
 export const productionColumnStorageKey = 'aibj.production-table-columns.v1'
 export const productionFieldById = new Map(productionFields.map((field) => [field.id, field]))
-export const productionLeftAlignedFields = new Set(['sku', 'productionRequirements', 'createdAt', 'recordId'])
+export const productionLeftAlignedFields = new Set(['mabangOrder', 'sku', 'productionRequirements', 'createdAt', 'recordId'])
 
 export function productionPayloadText(payload: unknown, key: string) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return ''
@@ -107,6 +109,7 @@ export function productionFollowerHidesRestrictedFields(canSalesAct: boolean, ca
 
 export function productionFieldValue(field: string, record: ProductionListRecord): string {
   if (field === 'image') return record.image ?? ''
+  if (field === 'mabangOrder') return record.mabangOrder ?? ''
   if (field === 'sku') return record.sku ?? ''
   if (field === 'productionRequirements') return record.productionRequirements ?? ''
   if (field === 'orderType') return record.orderType ?? ''

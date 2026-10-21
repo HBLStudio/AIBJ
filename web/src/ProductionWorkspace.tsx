@@ -21,6 +21,7 @@ import { ProductionConfirmOrderDialog } from './ProductionConfirmOrderDialog'
 import { ProductionConfirmSupplierDialog } from './ProductionConfirmSupplierDialog'
 import { ProductionManualDialog } from './ProductionManualDialog'
 import { columnFilterValueLabel } from './QuoteListColumnFilter'
+import { productionStatusDisplayLabel } from '../../shared/production-order-workflow'
 import {
   applyWorkspaceColumnFilter,
   columnFilterMenuStyle,
@@ -62,7 +63,7 @@ const views = [
   ['cad_submit', '待提交CAD', Clock3],
   ['cad', '待确认CAD', Clock3],
   ['supplier', '待确认供应商', Clock3],
-  ['sample', '待确认样品', Clock3],
+  ['sample', '待确认产品', Clock3],
   ['follow', '跟进中', Clock3],
   ['done', '已完成', CheckCircle2],
   ['void', '作废', RotateCcw],
@@ -92,10 +93,11 @@ function personCell(person: ProductionListRecord['handler']) {
 
 function productionCell(field: string, record: ProductionListRecord) {
   if (field === 'image') return <ProductionListThumb record={record} />
+  if (field === 'mabangOrder') return <span className="block truncate" title={record.mabangOrder || undefined}>{record.mabangOrder || '—'}</span>
   if (field === 'sku') return <span className="block truncate font-medium text-[#40525b]" title={record.sku || undefined}>{record.sku || '未填写'}</span>
   if (field === 'productionRequirements') return <p className="line-clamp-3 whitespace-normal leading-5" title={record.productionRequirements}>{record.productionRequirements || '未填写'}</p>
   if (field === 'orderType') return record.orderType || '—'
-  if (field === 'status') return <StatusBadge>{record.status}</StatusBadge>
+  if (field === 'status') return <StatusBadge>{productionStatusDisplayLabel(record.status, record.orderType)}</StatusBadge>
   if (field === 'orderStatus') return record.orderStatus ? <StatusBadge>{record.orderStatus}</StatusBadge> : '—'
   if (field === 'cadResult') return record.cadResult || '—'
   if (field === 'sampleResult') return record.sampleResult || '—'
@@ -169,7 +171,7 @@ export function ProductionWorkspace({
   const summary = data?.summary ?? { all: 0, cad_submit: 0, cad: 0, supplier: 0, sample: 0, follow: 0, done: 0, void: 0 }
   const viewActions = productionViewActions(view, { canSales: canSalesAct, canFollow: canFollowAct })
     .filter((action) => data?.permissions ? data.permissions.actions.includes(action) : true)
-  const showManualCreate = data?.permissions?.createManual ?? canCreateManual
+  const showManualCreate = data?.permissions?.createManual ?? (data ? canCreateManual : false)
   const total = data?.total ?? 0
   const visibleColumns = columnOrder.filter((id) => visibleFieldIds.includes(id)).map((id) => productionFieldById.get(id)!).filter(Boolean)
   const tableMinWidth = 96 + visibleColumns.reduce((sum, field) => sum + (field.width ?? 128), 0)
@@ -279,12 +281,12 @@ export function ProductionWorkspace({
           >
             {viewActions.includes('confirm_order') && <UiButton disabled={!selectedCount || busy} icon={Send} onClick={() => setOrderOpen(true)}>指派跟单员</UiButton>}
             {viewActions.includes('confirm_cad') && <UiButton disabled={!selectedCount || busy} icon={CheckCircle2} onClick={() => setCadOpen(true)}>确认CAD</UiButton>}
-            {viewActions.includes('confirm_sample') && <UiButton disabled={!selectedCount || busy} icon={CheckCircle2} onClick={() => setSampleOpen(true)}>确认样品</UiButton>}
+            {viewActions.includes('confirm_sample') && <UiButton disabled={!selectedCount || busy} icon={CheckCircle2} onClick={() => setSampleOpen(true)}>确认产品</UiButton>}
             {viewActions.includes('void') && <UiButton variant="danger" disabled={!selectedCount || busy} icon={RotateCcw} onClick={() => setVoidOpen(true)}>作废</UiButton>}
             {viewActions.includes('submit_cad') && <UiButton disabled={!selectedCount || busy} icon={Send} onClick={() => void runBatch({ action: 'submit_cad' })}>提交CAD</UiButton>}
             {viewActions.includes('confirm_supplier') && <UiButton disabled={!selectedCount || busy} onClick={() => setSupplierOpen(true)}>确认供应商</UiButton>}
-            {viewActions.includes('mark_sample_returned') && <UiButton disabled={!selectedCount || busy} icon={Truck} onClick={() => void runBatch({ action: 'mark_sample_returned' })}>样品已寄回</UiButton>}
-            {viewActions.includes('submit_sample_photos') && <UiButton disabled={!selectedCount || busy} onClick={() => void runBatch({ action: 'submit_sample_photos' })}>提交样品图</UiButton>}
+            {viewActions.includes('mark_sample_returned') && <UiButton disabled={!selectedCount || busy} icon={Truck} onClick={() => void runBatch({ action: 'mark_sample_returned' })}>产品已寄回</UiButton>}
+            {viewActions.includes('submit_sample_photos') && <UiButton disabled={!selectedCount || busy} onClick={() => void runBatch({ action: 'submit_sample_photos' })}>提交产品影像</UiButton>}
             {viewActions.includes('confirm_remake') && <UiButton disabled={!selectedCount || busy} onClick={() => setRemakeOpen(true)}>重新做判断</UiButton>}
             {viewActions.includes('confirm_void') && <UiButton variant="danger" disabled={!selectedCount || busy} onClick={() => void runBatch({ action: 'confirm_void' })}>确认作废</UiButton>}
             <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} onClear={headerSelection.clear} />
@@ -330,7 +332,7 @@ export function ProductionWorkspace({
       </section>
       {createOpen && <ProductionManualDialog onClose={() => setCreateOpen(false)} onCreated={(id) => { setCreateOpen(false); navigate(`/production-orders/${id}`) }} />}
       {cadOpen && <ProductionChoiceDialog title="确认 CAD" options={['可生产', '重画', '作废']} reasonFor={['重画', '作废']} busy={busy} onCancel={() => setCadOpen(false)} onConfirm={async (cadResult, reason) => { setCadOpen(false); await runBatch({ action: 'confirm_cad', cadResult, reason }) }} />}
-      {sampleOpen && <ProductionChoiceDialog title="确认样品" options={['入库发货', '确认做大货', '重新做']} quantityFor={['确认做大货']} busy={busy} onCancel={() => setSampleOpen(false)} onConfirm={async (sampleResult, _reason, orderQuantity) => { setSampleOpen(false); await runBatch({ action: 'confirm_sample', sampleResult, ...(orderQuantity == null ? {} : { orderQuantity }) }) }} />}
+      {sampleOpen && <ProductionChoiceDialog title="确认产品" options={['入库发货', '重新做']} busy={busy} onCancel={() => setSampleOpen(false)} onConfirm={async (sampleResult) => { setSampleOpen(false); await runBatch({ action: 'confirm_sample', sampleResult }) }} />}
       {voidOpen && <ConfirmDialog title="作废生产单" message="请填写作废原因。" confirmLabel="申请作废" variant="danger" reasonRequired busy={busy} onCancel={() => setVoidOpen(false)} onConfirm={async (reason) => { setVoidOpen(false); await runBatch({ action: 'void', reason }) }} />}
       {orderOpen && <ProductionConfirmOrderDialog count={selectedCount} busy={busy} onCancel={() => setOrderOpen(false)} onConfirm={async (input) => { setOrderOpen(false); await runBatch({ action: 'confirm_order', ...input }) }} />}
       {remakeOpen && <ProductionChoiceDialog title="重新做样品" options={['可以重新提供样品', '确认退货']} busy={busy} onCancel={() => setRemakeOpen(false)} onConfirm={async (remakeResult) => { setRemakeOpen(false); await runBatch({ action: 'confirm_remake', remakeResult }) }} />}

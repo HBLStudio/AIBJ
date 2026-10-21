@@ -55,12 +55,12 @@ export function WorkspaceToolbar({
   }
   return (
     <div className="flex flex-col gap-3 py-2 md:flex-row md:items-center">
-      <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-md border border-[#dce5e6] bg-white px-3 text-[#607078] focus-within:border-[#6fb9aa] focus-within:ring-2 focus-within:ring-[#d9f3eb]">
+      <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-control border border-border bg-surface px-3 text-muted transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand-surface-hover">
         <Search size={16} />
-        <input ref={searchRef} value={draftQuery} autoComplete="off" aria-label="搜索" onChange={(event) => setDraftQuery(event.target.value)} onKeyDown={(event) => handleSearchInputEscape(event, draftQuery, { onClear: () => { setDraftQuery(''); onQueryChange('') }, onBlur: () => event.currentTarget.blur() })} placeholder={placeholder} className="min-w-0 flex-1 bg-transparent text-sm text-[#2a3c45] outline-none placeholder:text-[#607078]" />
+        <input ref={searchRef} value={draftQuery} autoComplete="off" aria-label="搜索" onChange={(event) => setDraftQuery(event.target.value)} onKeyDown={(event) => handleSearchInputEscape(event, draftQuery, { onClear: () => { setDraftQuery(''); onQueryChange('') }, onBlur: () => event.currentTarget.blur() })} placeholder={placeholder} className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted" />
       </label>
       {action}
-      <button type="button" aria-label="重置筛选" title="重置筛选" onClick={resetFilters} className="grid size-10 place-items-center rounded-md border border-[#dce5e6] bg-white text-[#61727b] hover:border-[#8fbcb0] hover:text-[#087f68]">
+      <button type="button" aria-label="重置筛选" title="重置筛选" onClick={resetFilters} className="grid size-10 place-items-center rounded-control border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:bg-brand-surface hover:text-brand">
         <RotateCcw size={16} />
       </button>
     </div>

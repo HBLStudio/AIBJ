@@ -11,6 +11,7 @@ test('production notifications cover CAD void sample remake and supplier branche
   assert.equal(productionNotifyCopy('void', undefined, '停单')?.recipient, 'follower')
   assert.equal(productionNotifyCopy('confirm_void')?.recipient, 'salesperson')
   assert.equal(productionNotifyCopy('confirm_sample', '入库发货')?.title, '请处理发货')
+  assert.equal(productionNotifyCopy('confirm_sample', '入库发货', undefined, '大货')?.title, '大货流程已完成')
   assert.equal(productionNotifyCopy('confirm_sample', '确认做大货')?.title, '请下大货')
   assert.equal(productionNotifyCopy('confirm_sample', '重新做')?.title, '确认能否重新提供样品')
   assert.equal(productionNotifyCopy('confirm_remake', '可以重新提供样品')?.recipient, 'salesperson')
@@ -35,7 +36,11 @@ test('procurement ordered notifications split sample and bulk recipients', () =>
     body: '采购已下单，请跟进样品生产寄回。',
     roles: ['follower'],
   })
-  assert.deepEqual(productionProcurementNotifyCopy('大货')?.roles, ['salesperson', 'follower'])
+  assert.deepEqual(productionProcurementNotifyCopy('大货'), {
+    title: '大货待生产寄回',
+    body: '采购已下单，请跟进大货生产寄回。',
+    roles: ['follower'],
+  })
   assert.equal(productionProcurementNotifyCopy(null), null)
 })
 

@@ -13,6 +13,7 @@ import type { OrderInput, QuoteOrderMetrics } from './production-order-quote-fie
 import { buildProductionOrderQuoteDetails, MAX_ORDER_IMAGE_COUNT, orderSchema, resolveProductionOrderTextFields } from './production-order-quote-fields.js'
 import { getQuoteScope, quoteBelongsToSalesScope } from './quote-access.js'
 import { getQuoteByIdOrFeishu } from './quote-store.js'
+import { quoteImageIdentity } from './quote-store-formatters.js'
 export { buildProductionOrderQuoteDetails, resolveProductionOrderTextFields } from './production-order-quote-fields.js'
 
 const MAX_ORDER_ATTACHMENT_TOTAL_BYTES = 16 * 1024 * 1024
@@ -56,6 +57,18 @@ export function uniqueProductionOrderRecordIds(recordIds: string[]) {
   return [...new Set(recordIds)]
 }
 
+export function selectProductionOrderQuoteImages(images: Array<Record<string, unknown>>, keepIds?: string[]) {
+  if (keepIds === undefined) return { images, error: null }
+  const uniqueIds = new Set(keepIds)
+  if (uniqueIds.size !== keepIds.length) return { images: [], error: 'production_order_product_images_invalid' }
+  const byId = new Map(images.flatMap((image) => {
+    const id = quoteImageIdentity(image)
+    return id ? [[id, image] as const] : []
+  }))
+  if (keepIds.some((id) => !byId.has(id))) return { images: [], error: 'production_order_product_images_invalid' }
+  return { images: keepIds.map((id) => byId.get(id)!), error: null }
+}
+
 function optionalNumber(value: string) {
   if (!value) return null
   const number = Number(value)
@@ -88,7 +101,6 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
   const localFlow = currentUser.rows[0]?.gray_enabled === true
   const scope = await getQuoteScope(pool, session)
   const quote = await resolveQuote(pool, scope, recordId)
-  if (localFlow && !input.handlerId) throw Object.assign(new Error('production_order_handler_required'), { statusCode: 400 })
   if (input.handlerId) {
     const handler = await pool.query(
       `SELECT 1 FROM users u JOIN role_assignments ra ON ra.user_id = u.id AND ra.is_active = true
@@ -99,7 +111,9 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
     if (!handler.rows[0]) throw Object.assign(new Error('production_order_handler_invalid'), { statusCode: 400 })
   }
   const defaults = buildProductionOrderQuoteDetails(quote, await loadQuoteOrderMetrics(pool, quote.id))
-  if (defaults.productImages.length + input.productImages.length + uploadedFiles.filter((file) => file.slot === 'productImages').length > MAX_ORDER_IMAGE_COUNT) {
+  const selectedQuoteImages = selectProductionOrderQuoteImages(defaults.productImages, input.productImageKeepIds)
+  if (selectedQuoteImages.error) throw Object.assign(new Error(selectedQuoteImages.error), { statusCode: 400 })
+  if (selectedQuoteImages.images.length + input.productImages.length + uploadedFiles.filter((file) => file.slot === 'productImages').length > MAX_ORDER_IMAGE_COUNT) {
     throw Object.assign(new Error('production_order_too_many_product_images'), { statusCode: 400 })
   }
   const orderId = crypto.randomUUID()
@@ -121,7 +135,7 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
     customerVersionFee: optionalNumber(input.customerVersionFee),
     quoteDetails: textFields.quoteDetails,
     remark: input.remark,
-    productImages: [...defaults.productImages, ...input.productImages].slice(0, 10),
+    productImages: [...selectedQuoteImages.images, ...input.productImages].slice(0, 10),
     customerLogos: input.customerLogos,
     dxfFiles: input.dxfFiles,
     quoteId: quote.id,

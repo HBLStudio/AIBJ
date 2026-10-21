@@ -149,8 +149,8 @@ export function workspaceListFillClasses(pageVerticalScroll: boolean) {
     stats: pageVerticalScroll ? 'workspace-stats' : 'workspace-stats shrink-0',
     section: pageVerticalScroll ? 'mt-4 min-w-0' : 'mt-4 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
     tableCard: pageVerticalScroll
-      ? 'flex min-w-0 flex-col overflow-hidden rounded-lg border border-[#e5e7eb] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.035)]'
-      : 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-[#e5e7eb] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.035)]',
+      ? 'flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface shadow-card'
+      : 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-border bg-surface shadow-card',
   }
 }
 
