@@ -39,6 +39,9 @@ export function classifyDeadLetter(input: {
   if (input.jobType === 'feishu.quote.sync' && error.includes('recordidnotfound') && input.quoteExists === false && recordId) {
     return 'archive_or_ignore'
   }
+  if (input.jobType === 'feishu.reference.sync' && error.includes('recordidnotfound') && recordId) {
+    return 'archive_or_ignore'
+  }
   if (input.jobType === 'feishu.production_order.sync' && error.includes('recordidnotfound') && recordId) {
     return 'archive_or_ignore'
   }

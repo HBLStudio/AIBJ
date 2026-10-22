@@ -13,6 +13,11 @@ test('classifies known dead letters and only marks repair-complete cases retryab
   }), 'archive_or_ignore')
   assert.equal(isDeadLetterRetryable('archive_or_ignore'), false)
   assert.equal(classifyDeadLetter({
+    jobType: 'feishu.reference.sync',
+    errorSummary: 'RecordIdNotFound',
+    recordId: 'recReferenceDeleted',
+  }), 'archive_or_ignore')
+  assert.equal(classifyDeadLetter({
     jobType: 'feishu.production_order.sync',
     errorSummary: 'RecordIdNotFound',
     recordId: 'recProdDeleted',

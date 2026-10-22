@@ -62,6 +62,7 @@ const archiveOrIgnoreSql = `
     AND NULLIF(j.payload->>'recordId', '') IS NOT NULL
     AND (
       (j.job_type = 'feishu.quote.sync' AND q.id IS NULL)
+      OR (j.job_type = 'feishu.reference.sync')
       OR (j.job_type = 'feishu.production_order.sync' AND (po.id IS NULL OR po.deleted_at IS NOT NULL))
     )
   ORDER BY j.dead_lettered_at DESC NULLS LAST, j.created_at DESC, j.id DESC
