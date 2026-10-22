@@ -96,8 +96,8 @@ test('supplier roster normalizes and writes purchaser union IDs without inventin
     供应商名称: '供应商甲', 采购员: [{ id: 'ou_open_id' }],
   }), /reference_person_union_id_invalid/)
   assert.deepEqual(
-    normalizeReferenceInboundFields('供应商花名册', { 供应商名称: '供应商甲', 采购员: null }, 'on_existing'),
-    { 供应商名称: '供应商甲', 采购员: 'on_existing' },
+    normalizeReferenceInboundFields('供应商花名册', { 供应商名称: '供应商甲', 采购员: null }),
+    { 供应商名称: '供应商甲', 采购员: '' },
   )
   assert.deepEqual(
     normalizeReferenceInboundFields('供应商花名册', { 供应商名称: '供应商甲', 采购员: [] }),
@@ -105,6 +105,17 @@ test('supplier roster normalizes and writes purchaser union IDs without inventin
   )
   assert.equal(isReferenceWritableField('供应商类型', '供应商花名册', 'update'), false)
   assert.equal(isReferenceWritableField('ID', '供应商花名册', 'update'), false)
+})
+
+test('supplier roster full records treat every empty purchaser representation as unassigned', () => {
+  for (const value of [undefined, null, '', '  ', []]) {
+    assert.deepEqual(normalizeReferenceInboundFields('供应商花名册', { 供应商名称: '测试', 采购员: value }), {
+      供应商名称: '测试', 采购员: '',
+    })
+  }
+  assert.deepEqual(normalizeReferenceInboundFields('供应商花名册', { 供应商名称: '测试' }), {
+    供应商名称: '测试', 采购员: '',
+  })
 })
 
 test('writable fields skip formulas, images and identity on update', () => {

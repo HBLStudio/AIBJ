@@ -1,0 +1,56 @@
+import type { ComponentType, SVGProps } from 'react'
+
+export type WorkspaceStatusTab = {
+  value: string
+  label: string
+  count: number
+  icon?: ComponentType<SVGProps<SVGSVGElement> & { size?: number }>
+}
+
+export function WorkspaceStatusBar({
+  primary,
+  secondaryLabel,
+  secondary = [],
+  selected,
+  onChange,
+  label,
+}: {
+  primary: WorkspaceStatusTab[]
+  secondaryLabel: string
+  secondary?: WorkspaceStatusTab[]
+  selected: string
+  onChange: (value: string) => void
+  label: string
+}) {
+  const buttonClass = 'inline-flex h-9 items-center gap-2 rounded-control px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2'
+  return <section aria-label={label} className="shrink-0 rounded-card border border-border bg-surface">
+    <div className="flex flex-wrap items-center gap-1 border-b border-border px-3 py-2">
+      {primary.map(({ value, label: tabLabel, count, icon: Icon }) => <button
+        key={value}
+        type="button"
+        aria-pressed={selected === value}
+        onClick={() => onChange(value)}
+        className={`${buttonClass} ${selected === value ? 'bg-brand-surface font-medium text-brand' : 'text-muted hover:bg-surface-muted hover:text-ink-strong'}`}
+      >
+        {Icon ? <Icon size={15} aria-hidden={true} /> : null}
+        <span>{tabLabel}</span>
+        <strong className="ml-1 text-base font-semibold tabular-nums">{count}</strong>
+      </button>)}
+    </div>
+    {secondary.length > 0 ? <div className="flex items-start gap-3 px-4 py-3">
+      <span className="shrink-0 py-2 text-xs text-muted">{secondaryLabel}</span>
+      <div className="flex min-w-0 flex-wrap gap-2">
+        {secondary.map(({ value, label: tabLabel, count }) => <button
+          key={value}
+          type="button"
+          aria-pressed={selected === value}
+          onClick={() => onChange(value)}
+          className={`inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-control border px-2.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${selected === value ? 'border-brand bg-brand-surface font-medium text-brand' : 'border-transparent bg-surface-muted text-text hover:border-border-strong hover:bg-brand-surface'}`}
+        >
+          <span>{tabLabel}</span>
+          <strong className={`inline-flex min-w-5 items-center justify-center rounded px-1 text-xs font-semibold tabular-nums ${count > 0 ? 'bg-brand-surface text-brand' : 'text-subtle'}`}>{count}</strong>
+        </button>)}
+      </div>
+    </div> : null}
+  </section>
+}

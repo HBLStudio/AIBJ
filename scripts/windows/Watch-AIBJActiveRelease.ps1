@@ -7,6 +7,10 @@ param(
   [string]$CaddyConfigPath = '',
   [string]$LogDirectory = '',
   [string]$ProxyHealthUrl = 'http://127.0.0.1:8780/readyz',
+  [string]$DatabaseHost = '127.0.0.1',
+  [ValidateRange(1, 65535)]
+  [int]$DatabasePort = 55432,
+  [string]$DatabaseStartScript = '',
   [int]$BluePort = 8791,
   [int]$GreenPort = 8792,
   [ValidateRange(5, 3600)]
@@ -53,6 +57,11 @@ $lastFailureAt = $null
 $lastDiskCleanupAt = $null
 $diskCleanupIntervalSeconds = 900
 $cleanupScript = Join-Path $PSScriptRoot 'Cleanup-AIBJDisk.ps1'
+if ([string]::IsNullOrWhiteSpace($DatabaseStartScript)) { $DatabaseStartScript = Join-Path $ProjectRoot 'scripts\start-local-db.ps1' }
+$DatabaseStartScript = [IO.Path]::GetFullPath($DatabaseStartScript)
+$databaseReady = $null
+$databaseAutoStarted = $false
+$databaseLastCheckedAt = $null
 
 function Write-WatchStatus([string]$Status, [string]$ErrorMessage = '') {
   try {
@@ -76,6 +85,11 @@ function Write-WatchStatus([string]$Status, [string]$ErrorMessage = '') {
       lastSuccessAt = $lastSuccessAt
       lastFailureAt = $lastFailureAt
       lastError = $boundedError
+      databaseHost = $DatabaseHost
+      databasePort = $DatabasePort
+      databaseReady = $databaseReady
+      databaseAutoStarted = $databaseAutoStarted
+      databaseLastCheckedAt = $databaseLastCheckedAt
     }
     $candidateStatusPath = "$watchStatusPath.$PID.tmp"
     Write-AibjDurableText $candidateStatusPath ($statusPayload | ConvertTo-Json -Depth 5)
@@ -130,6 +144,47 @@ function Get-FirstPublishProxyState {
   }
 }
 
+function Test-AibjDatabaseReady {
+  $client = [Net.Sockets.TcpClient]::new()
+  try {
+    $connectTask = $client.ConnectAsync($DatabaseHost, $DatabasePort)
+    if (-not $connectTask.Wait(1500)) { return $false }
+    return $client.Connected
+  } catch {
+    return $false
+  } finally {
+    $client.Dispose()
+  }
+}
+
+function Ensure-AibjDatabase {
+  $script:databaseLastCheckedAt = (Get-Date).ToUniversalTime().ToString('o')
+  if (Test-AibjDatabaseReady) {
+    $script:databaseReady = $true
+    return
+  }
+  if (-not (Test-Path -LiteralPath $DatabaseStartScript -PathType Leaf)) {
+    throw "Local database is unreachable at ${DatabaseHost}:${DatabasePort}, and the start script was not found: $DatabaseStartScript"
+  }
+  Write-Warning "Local database is unreachable at ${DatabaseHost}:${DatabasePort}; starting it with $DatabaseStartScript"
+  Push-Location $ProjectRoot
+  try {
+    & $DatabaseStartScript
+    if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "Database start script exited with code $LASTEXITCODE" }
+  } finally {
+    Pop-Location
+  }
+  for ($attempt = 0; $attempt -lt 10; $attempt++) {
+    if (Test-AibjDatabaseReady) {
+      $script:databaseReady = $true
+      $script:databaseAutoStarted = $true
+      return
+    }
+    Start-Sleep -Milliseconds 500
+  }
+  throw "Local database did not become reachable at ${DatabaseHost}:${DatabasePort} after running $DatabaseStartScript"
+}
+
 do {
   $attemptStartedAt = Get-Date
   $maintenancePath = Join-Path $ProjectRoot 'deploy\maintenance.json'
@@ -156,6 +211,7 @@ do {
     }
   } else {
     try {
+      Ensure-AibjDatabase
       Write-WatchStatus 'recovering'
       $recoveryParameters = [ordered]@{
         ProjectRoot = $ProjectRoot

@@ -1,4 +1,5 @@
 import { LoadingStatus } from './LoadingStatus'
+import { useSupplierRosterChanges } from './useSupplierRosterChanges'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { requestJson } from './apiClient'
@@ -64,6 +65,8 @@ export function ContractDetailPage({
   const [detail, setDetail] = useState<LaborDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [rosterRevision, setRosterRevision] = useState(0)
+  useSupplierRosterChanges(() => setRosterRevision((value) => value + 1), Boolean(contractId))
   const [imageTab, setImageTab] = useState<LaborImageTab>('product')
   const [selectedImageIndex, setSelectedImageIndex] = useState(0)
   const [draft, setDraft] = useState<Record<string, string>>({})
@@ -126,7 +129,7 @@ export function ContractDetailPage({
       onRecordIdChange?.(null)
       onSkuChange?.(null)
     }
-  }, [contractId, location.state, navigate, onRecordIdChange, onSkuChange])
+  }, [contractId, location.state, navigate, onRecordIdChange, onSkuChange, rosterRevision])
 
   useResolveFeishuRecordId({
     enabled: Boolean(contractId && looksLikeLocalUuid(contractId) && detail && !detail.feishuRecordId),

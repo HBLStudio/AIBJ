@@ -620,6 +620,11 @@ test('labor detail maps salesperson, follower, purchaser and quoter separately',
   assert.equal(noPurchaser.purchaser, null)
   assert.equal(noPurchaser.follower?.name, '卢雪萍')
 
+  const cleared = mapLaborDetail({ ...row, purchaser_union_id: null, purchaser_name: null, fields: { 采购员: [] } }, {
+    payload: { fields: { 采购员: [{ id: 'on-old', id_type: 'union_id', name: '旧采购员' }] } }, final_amount: null,
+  })
+  assert.equal(cleared.purchaser, null, 'cleared roster assignment must not fall back to a related quote')
+
   const purchaserFromField = mapLaborDetail({ ...row, purchaser_union_id: null, purchaser_name: null }, related)
   assert.equal(purchaserFromField.purchaser?.name, '耿春兰')
   assert.equal(purchaserFromField.purchaser?.unionId, 'on-buy')

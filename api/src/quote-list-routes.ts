@@ -23,7 +23,7 @@ import {
   type QuoteColumnFilter,
   type QuoteListQuery,
 } from './quote-list-query.js'
-import { quoteOrderStatusSql } from './related-order-status.js'
+import { quoteCategorySummarySql, quoteOrderStatusSql } from './related-order-status.js'
 
 function quoteColumnFilterConditions(filters: QuoteColumnFilter[], addValue: (value: string | string[]) => string) {
   return columnFilterSqlConditions(filters, quoteColumnFilterExpressions, addValue)
@@ -75,7 +75,7 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
     const { listWhere: where, summaryWhere } = buildQuoteStatusWheres(conditions, status, (value) => addValue(value))
     const facetConditions = [...candidateBaseConditions]
     const facetValues: Array<string | number | string[]> = [...candidateBaseValues]
-    if (status) {
+    if (status && !status.startsWith('__')) {
       facetValues.push(status)
       facetConditions.push(`q.status = $${facetValues.length}`)
     }
@@ -174,6 +174,7 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
     )
     const count = pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM quotes q WHERE ${where}`, values)
     const summary = pool.query<{ status: string; total: string }>(`SELECT q.status, COUNT(*)::text AS total FROM quotes q WHERE ${summaryWhere} GROUP BY q.status`, summaryValues)
+    const categorySummary = pool.query<Record<string, string>>(quoteCategorySummarySql(summaryWhere), summaryValues)
     const columnFilterFields = loadSelectColumnFilterFields(pool, {
       fromSql: 'quotes q',
       expressions: quoteColumnFilterExpressions,
@@ -181,8 +182,9 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
       baseConditions: facetConditions,
       baseValues: facetValues,
     })
-    const [rows, totalResult, summaryResult, filterFields] = await Promise.all([list, count, summary, columnFilterFields])
+    const [rows, totalResult, summaryResult, categorySummaryResult, filterFields] = await Promise.all([list, count, summary, categorySummary, columnFilterFields])
     const summaryByStatus = Object.fromEntries(summaryResult.rows.map((row) => [row.status, Number(row.total)]))
+    const summaryByCategory = categorySummaryResult.rows[0] ?? {}
       // Pricing inputs are read-only for sales users, but must remain visible
       // in the list just as they are on the quote detail page.
       const canViewSensitive = true
@@ -211,7 +213,11 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
           })
           : null,
         summary: {
-          all: Object.values(summaryByStatus).reduce((sum, value) => sum + value, 0),
+          all: Number(summaryByCategory.all ?? Object.values(summaryByStatus).reduce((sum, value) => sum + value, 0)),
+          recognizing: Number(summaryByCategory.recognizing ?? 0),
+          sent: Number(summaryByCategory.sent ?? 0),
+          legacyImport: Number(summaryByCategory.legacy_import ?? 0),
+          productionOrdered: Number(summaryByCategory.production_ordered ?? 0),
           businessConfirmation: summaryByStatus.business_confirmation ?? 0,
           quoteReview: summaryByStatus.quote_review ?? 0,
           approved: summaryByStatus.approved ?? 0,

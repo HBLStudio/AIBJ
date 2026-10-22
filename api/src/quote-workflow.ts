@@ -70,6 +70,10 @@ export async function registerQuoteWorkflowRoutes(app: FastifyInstance, config: 
         await client.query('ROLLBACK')
         return reply.code(409).send({ error: 'quote_status_transition_invalid' })
       }
+      if (action === 'submit_review' && parseQuotePayload(current.payload).fields.识别状态 === '识别中') {
+        await client.query('ROLLBACK')
+        return reply.code(409).send({ error: 'quote_recognition_in_progress' })
+      }
       const urgentMode = quoteUrgentMode(action, urgent)
       if (urgentMode === 'set') {
         const limit = await getSalesQuoteUrgentDailyLimit(client)

@@ -75,7 +75,7 @@ export function DataWorkspaceCreateDialog({
   const [extraOptions, setExtraOptions] = useState<Record<string, string[]>>({})
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const purchasers = usePurchaserPeople(category)
+  const { users: purchasers } = usePurchaserPeople(category)
   const fields = useMemo(() => dataWorkspaceCreateColumns(category, columns, idField), [category, columns, idField])
   const imageColumns = useMemo(
     () => fields.filter((column) => dataWorkspaceCellKind(category, column, idField, 'create', filterFields) === 'image'),

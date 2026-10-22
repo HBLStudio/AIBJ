@@ -111,7 +111,9 @@ export function ProductionDetailProductInfo({
             <Field label="跟单 SKU">
               {canFollowAct
                 ? <EditValue label="跟单 SKU" value={followerSku} disabled={locked} onChange={onFollowerSkuChange} />
-                : <ReadValue value={followerSku} />}
+                : detail.followerSkuVisible === false
+                  ? <ReadValue value="待采购下单后显示" />
+                  : <ReadValue value={followerSku} />}
             </Field>
           </div>
         </section>

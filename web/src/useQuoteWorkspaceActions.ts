@@ -77,7 +77,7 @@ export function useQuoteWorkspaceActions({
       ])
       const items = preview.eligible ?? []
       if (!items.length) {
-        setBatchSubmitError('已选记录中没有可提交审核的报价，请检查状态、权限和报价员配置。')
+        setBatchSubmitError('已选记录中没有可提交审核的报价；识别未完成、状态不符、权限不足或没有可用报价员的记录不能提交。')
         return
       }
       const assignees = assigneeResult.users ?? []

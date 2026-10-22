@@ -11,6 +11,12 @@ test('production step progress distinguishes a current sample upload from comple
   assert.match(productionStepDescription('待提交样品图'), /手机.*照片和视频/)
 })
 
+test('labor workflow uses review terminology', () => {
+  assert.equal(productionWorkflowSteps('工费确认中', '样品').find((step) => step.key === 'labor')?.label, '等待工费审核')
+  assert.match(productionStepDescription('工费确认中'), /工费审核工作台/)
+  assert.match(productionStepDescription('待合同下单'), /工费审核已通过/)
+})
+
 test('bulk orders continue through the product return, media, and confirmation steps', () => {
   const bulk = productionWorkflowSteps('待合同下单', '大货')
   assert.equal(bulk.find((step) => step.key === 'contract')?.state, 'current')

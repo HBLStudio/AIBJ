@@ -57,6 +57,7 @@ import {
   type ProductionListResponse,
 } from './productionWorkspaceTypes'
 import { productionViewActions, type ProductionView } from '../../shared/production-order-workflow'
+import type { ProductionCategory } from '../../shared/production-workspace-views'
 
 function ProductionListThumb({ record }: { record: ProductionListRecord }) {
   const preview = useImagePreview()
@@ -115,6 +116,7 @@ export function ProductionWorkspace({
   const selectOnlyFromCheckboxColumn = useSelectOnlyFromCheckboxColumn()
   const listLayout = workspaceListFillClasses(listPageVerticalScroll)
   const [view, setView] = useState<ProductionView>('all')
+  const [category, setCategory] = useState<ProductionCategory | ''>('')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
@@ -150,11 +152,13 @@ export function ProductionWorkspace({
   useWorkspaceColumnPersistence(productionColumnStorageKey, columnOrder, visibleFieldIds)
 
   const resetListPage = useMemo(() => () => { setPage(1); setSelectedIds(new Set()) }, [])
-  useResetPageWhenFiltersChange({ query, status: view, filters, sort, pageSize }, resetListPage)
+  useResetPageWhenFiltersChange({ query, status: `${view}:${category}`, filters, sort, pageSize }, resetListPage)
 
   const listParams = workspaceListSearchParams({ page, pageSize, query, status: view, filters, sort })
   listParams.set('view', view)
+  if (category) listParams.set('category', category)
   const reload = useWorkspaceListRequest<ProductionListResponse>({
+    supplierRosterUpdates: true,
     url: `/api/production-workspace?${listParams}`, onData: setData, setLoading, setError,
     errorMessage: '生产单列表加载失败，请稍后重试。',
   })
@@ -171,8 +175,9 @@ export function ProductionWorkspace({
   const idsUrl = useMemo(() => {
     const params = workspaceListSearchParams({ page, pageSize, query, status: view, filters, sort })
     params.set('view', view)
+    if (category) params.set('category', category)
     return workspaceListIdsUrl(`/api/production-workspace?${params}`)
-  }, [filters, page, pageSize, query, sort, view])
+  }, [category, filters, page, pageSize, query, sort, view])
   const headerSelection = useWorkspaceHeaderSelection({
     pageIds,
     selectedIds,
@@ -215,6 +220,7 @@ export function ProductionWorkspace({
       setSelectedIds(new Set(failed.map((item) => item.id)))
       const params = workspaceListSearchParams({ page, pageSize, query, status: view, filters, sort })
       params.set('view', view)
+      if (category) params.set('category', category)
       setData(await requestJson<ProductionListResponse>(`/api/production-workspace?${params}`))
     } catch (cause) {
       setError(readableApiError(cause, '批量操作失败，请稍后重试。'))
@@ -238,7 +244,7 @@ export function ProductionWorkspace({
 
   return (
     <div className={listLayout.root}>
-      <ProductionStatusFilters summary={summary} view={view} onChange={(value) => { setView(value); setPage(1) }} />
+      <ProductionStatusFilters summary={summary} categories={data?.categories} view={view} category={category} onChange={(value) => { setView(value); setPage(1); setSelectedIds(new Set()) }} onCategoryChange={(value) => { setCategory(value); setPage(1); setSelectedIds(new Set()) }} />
       <section className={listLayout.section}>
         <div className="shrink-0">
           <WorkspaceToolbar
@@ -318,7 +324,7 @@ export function ProductionWorkspace({
           <WorkspacePagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} onPageSizeChange={(next) => { setPageSize(next); setPage(1) }} />
         </div>
       </section>
-      {createOpen && <ProductionManualDialog onClose={() => setCreateOpen(false)} onCreated={(id) => { setCreateOpen(false); navigate(`/production-orders/${id}`) }} onImported={() => { void reload() }} />}
+      {createOpen && <ProductionManualDialog onClose={() => setCreateOpen(false)} onCreated={(id) => { setCreateOpen(false); navigate(`/production-orders/${id}`) }} />}
       {cadOpen && <ProductionChoiceDialog title="业务确认CAD" options={['可生产', '重画', '作废']} reasonFor={['重画', '作废']} busy={busy} onCancel={() => setCadOpen(false)} onConfirm={async (cadResult, reason) => { setCadOpen(false); await runBatch({ action: 'confirm_cad', cadResult, reason }) }} />}
       {sampleOpen && <ProductionChoiceDialog title="业务确认产品" options={['入库发货', '重新做']} busy={busy} onCancel={() => setSampleOpen(false)} onConfirm={async (sampleResult) => { setSampleOpen(false); await runBatch({ action: 'confirm_sample', sampleResult }) }} />}
       {voidOpen && <ConfirmDialog title="作废生产单" message="请填写作废原因。" confirmLabel="申请作废" variant="danger" reasonRequired busy={busy} onCancel={() => setVoidOpen(false)} onConfirm={async (reason) => { setVoidOpen(false); await runBatch({ action: 'void', reason }) }} />}

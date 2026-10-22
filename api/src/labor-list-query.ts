@@ -6,8 +6,12 @@ import {
   type ColumnFilterType,
   type ParsedColumnFilter,
 } from './list-column-filters.js'
-import { contractProductionOrderJoin, effectiveContractStatusSql, effectiveLaborTypeSql } from './labor-workspace-access.js'
-import { relatedOrderStatusOptions } from './related-order-status.js'
+import { contractProductionOrderJoin, effectiveLaborTypeSql, laborStatuses } from './labor-workspace-access.js'
+import { relatedContractStatusOptions, relatedContractStatusSql } from './related-order-status.js'
+import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options.js'
+
+const laborTypeOptions = ['原始工费', '更新工费', '涨价工费'] as const
+const syncStatusOptions = ['synced', 'pending', 'failed'] as const
 
 export type WorkspaceListQuery = {
   page?: string
@@ -16,10 +20,34 @@ export type WorkspaceListQuery = {
   afterId?: string
   query?: string
   status?: string
+  category?: string
   sortField?: string
   sortDirection?: string
   columnFilters?: string
   idsOnly?: string
+}
+
+export const laborCategories = ['bulk', 'sample', 'legacy'] as const
+export type LaborCategory = typeof laborCategories[number]
+
+const laborOrderTypeSql = `COALESCE(
+  CASE
+    WHEN pq.payload->'fields'->'订单类型' @> '"大货"'::jsonb OR pq.payload->'fields'->'订单类型' @> '["大货"]'::jsonb THEN '大货'
+    WHEN pq.payload->'fields'->'订单类型' @> '"样品"'::jsonb OR pq.payload->'fields'->'订单类型' @> '["样品"]'::jsonb THEN '样品'
+    WHEN pq.payload->'fields'->'订单类型' @> '"opt8j6VRYm"'::jsonb OR pq.payload->'fields'->'订单类型' @> '["opt8j6VRYm"]'::jsonb THEN '大货'
+    WHEN pq.payload->'fields'->'订单类型' @> '"opt6hDLCw1"'::jsonb OR pq.payload->'fields'->'订单类型' @> '["opt6hDLCw1"]'::jsonb THEN '样品'
+    WHEN production_order.production_order_payload->'orderType' @> '"大货"'::jsonb OR production_order.production_order_payload->'orderType' @> '["大货"]'::jsonb THEN '大货'
+    WHEN production_order.production_order_payload->'orderType' @> '"样品"'::jsonb OR production_order.production_order_payload->'orderType' @> '["样品"]'::jsonb THEN '样品'
+  END,
+  NULLIF(BTRIM(${payloadFieldTextSql('pq.payload', '订单类型')}), ''),
+  NULLIF(BTRIM(production_order.production_order_payload->>'orderType'), ''),
+  ''
+)`
+
+export const laborCategorySql: Record<LaborCategory, string> = {
+  bulk: `(NULLIF(BTRIM(l.legacy_labor_id), '') IS NULL AND (${laborOrderTypeSql}) = '大货')`,
+  sample: `(NULLIF(BTRIM(l.legacy_labor_id), '') IS NULL AND (${laborOrderTypeSql}) = '样品')`,
+  legacy: `NULLIF(BTRIM(l.legacy_labor_id), '') IS NOT NULL`,
 }
 
 export function payloadFieldTextSql(payloadExpr: string, fieldName: string) {
@@ -116,6 +144,7 @@ export const laborFromSql = `labor_fee_confirmations l
            JOIN production_quotes pq ON pq.id = l.production_quote_id
            LEFT JOIN users quoter ON quoter.feishu_union_id = pq.effective_quoter_union_id
            LEFT JOIN users purchaser ON purchaser.feishu_union_id = pq.purchaser_union_id
+           ${contractProductionOrderJoin}
            ${laborRelatedQuoteJoins}`
 
 export const contractFromSql = `supplier_contracts c
@@ -128,8 +157,8 @@ export const contractFromSql = `supplier_contracts c
 
 export const laborColumnFilterExpressions = {
   image: { expression: laborImagePresence, type: 'image' },
-  material: { expression: materialText, type: 'select' },
-  style: { expression: styleText, type: 'select' },
+  material: { expression: materialText, type: 'select', options: MATERIAL_OPTIONS },
+  style: { expression: styleText, type: 'select', options: STYLE_OPTIONS },
   materialStyle: { expression: materialText, secondaryExpression: styleText, type: 'dualSelect' },
   sku: { expression: skuText, type: 'text' },
   productionRequirements: { expression: requirementsText, type: 'text' },
@@ -137,17 +166,17 @@ export const laborColumnFilterExpressions = {
   legacyLaborId: { expression: `COALESCE(l.legacy_labor_id, '')`, type: 'text' },
   supplier: { expression: supplierText, type: 'text' },
   quantity: { expression: laborQuantityNumeric, type: 'number' },
-  laborType: { expression: `COALESCE(pq.labor_type, '')`, type: 'select' },
-  laborStatus: { expression: `COALESCE(pq.labor_status, '')`, type: 'select' },
-  orderStatus: { expression: effectiveContractStatusSql, type: 'select', options: relatedOrderStatusOptions },
-  quoter: { expression: `COALESCE(quoter.name, '')`, type: 'select' },
+  laborType: { expression: `COALESCE(pq.labor_type, '')`, type: 'select', options: laborTypeOptions },
+  laborStatus: { expression: `COALESCE(pq.labor_status, '')`, type: 'select', options: [...laborStatuses] },
+  orderStatus: { expression: relatedContractStatusSql, type: 'select', options: relatedContractStatusOptions },
+  quoter: { expression: `COALESCE(quoter.name, '')`, type: 'select', optionRoles: ['quoter', 'design_dev', 'super_admin'] },
   finalAmount: { expression: laborConfirmedAmountSql, type: 'number' },
   purchaseCost: { expression: laborPurchaseCostSql, type: 'number' },
   plateFee: { expression: laborPlateFeeSql, type: 'number' },
   finalPlateFee: { expression: laborFinalPlateFeeSql, type: 'number' },
   updatedAt: { expression: `(l.updated_at AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
   recordId: { expression: `COALESCE(pq.feishu_record_id, l.id::text)`, type: 'text' },
-  syncStatus: { expression: `COALESCE(l.sync_status, pq.sync_status, '')`, type: 'select' },
+  syncStatus: { expression: `COALESCE(l.sync_status, pq.sync_status, '')`, type: 'select', options: syncStatusOptions },
 } as const
 
 export const laborSortExpressions: Record<keyof typeof laborColumnFilterExpressions, string> = {
@@ -163,7 +192,7 @@ export const laborSortExpressions: Record<keyof typeof laborColumnFilterExpressi
   quantity: laborQuantityNumeric,
   laborType: `COALESCE(pq.labor_type, '')`,
   laborStatus: `COALESCE(pq.labor_status, '')`,
-  orderStatus: effectiveContractStatusSql,
+  orderStatus: relatedContractStatusSql,
   quoter: `COALESCE(quoter.name, '')`,
   finalAmount: laborConfirmedAmountSql,
   purchaseCost: laborPurchaseCostSql,
@@ -179,23 +208,23 @@ const exportedAtSql = payloadTimestampSql('pq.payload', '合同导出时间')
 
 export const contractColumnFilterExpressions = {
   image: { expression: laborImagePresence, type: 'image' },
-  material: { expression: materialText, type: 'select' },
-  style: { expression: styleText, type: 'select' },
+  material: { expression: materialText, type: 'select', options: MATERIAL_OPTIONS },
+  style: { expression: styleText, type: 'select', options: STYLE_OPTIONS },
   materialStyle: { expression: materialText, secondaryExpression: styleText, type: 'dualSelect' },
   sku: { expression: skuText, type: 'text' },
   productionRequirements: { expression: requirementsText, type: 'text' },
   supplier: { expression: supplierText, type: 'text' },
-  quoter: { expression: `COALESCE(quoter.name, '')`, type: 'select' },
-  purchaser: { expression: `COALESCE(purchaser.name, '')`, type: 'select' },
-  laborType: { expression: effectiveLaborTypeSql, type: 'select' },
+  quoter: { expression: `COALESCE(quoter.name, '')`, type: 'select', optionRoles: ['quoter', 'design_dev', 'super_admin'] },
+  purchaser: { expression: `COALESCE(purchaser.name, '')`, type: 'select', optionRoles: ['purchaser', 'super_admin'] },
+  laborType: { expression: effectiveLaborTypeSql, type: 'select', options: laborTypeOptions },
   quantity: { expression: laborQuantityNumeric, type: 'number' },
   finalPrice: { expression: laborConfirmedAmountSql, type: 'number' },
   finalPlateFee: { expression: laborFinalPlateFeeSql, type: 'number' },
-  contractStatus: { expression: effectiveContractStatusSql, type: 'select', options: relatedOrderStatusOptions },
+  contractStatus: { expression: relatedContractStatusSql, type: 'select', options: relatedContractStatusOptions },
   ownerConfirmedAt: { expression: `(${ownerConfirmedAtSql} AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
   exportedAt: { expression: `(${exportedAtSql} AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
   recordId: { expression: `COALESCE(pq.feishu_record_id, c.id::text)`, type: 'text' },
-  syncStatus: { expression: `COALESCE(c.sync_status, pq.sync_status, '')`, type: 'select' },
+  syncStatus: { expression: `COALESCE(c.sync_status, pq.sync_status, '')`, type: 'select', options: syncStatusOptions },
   updatedAt: { expression: `(c.updated_at AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
 } as const
 
@@ -213,7 +242,7 @@ export const contractSortExpressions: Record<keyof typeof contractColumnFilterEx
   quantity: laborQuantityNumeric,
   finalPrice: laborConfirmedAmountSql,
   finalPlateFee: laborFinalPlateFeeSql,
-  contractStatus: effectiveContractStatusSql,
+  contractStatus: relatedContractStatusSql,
   ownerConfirmedAt: ownerConfirmedAtSql,
   exportedAt: exportedAtSql,
   recordId: `COALESCE(pq.feishu_record_id, c.id::text)`,

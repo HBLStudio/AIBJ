@@ -35,7 +35,10 @@ test('quote list search, sort and select filter include quoter like salesperson'
   assert.match(quoteSortExpressions.quoter, /报价员/)
   assert.equal(quoteColumnFilterExpressions.salesperson.type, 'select')
   assert.equal(quoteColumnFilterExpressions.quoter.type, 'select')
-  assert.deepEqual(quoteColumnFilterExpressions.orderStatus.options, ['未下发', '已下发', '已变更', '已撤回'])
+  assert.deepEqual(quoteColumnFilterExpressions.orderStatus.options, [
+    '未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核',
+    '工费报价处理中', '工费待审核', '工费审核通过', '工费退回报价', '工费退回跟单', '已下生产单',
+  ])
   assert.deepEqual(quoteColumnFilterExpressions.status.options, ['业务确认', '报价审核', '审核通过', '退回业务'])
   assert.deepEqual(quoteColumnFilterExpressions.totalWeight.options, ['已计算'])
   assert.match(quoteColumnFilterExpressions.quoter.expression, /报价员/)

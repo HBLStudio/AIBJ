@@ -146,7 +146,6 @@ export async function applyProductionAction(
       column.cad_result = input.cadResult
       column.cad_confirmed_at = now
       Object.assign(patch, productionUpdateFields({ cadResult: input.cadResult, cadConfirmedAt: now }))
-      if (input.cadResult === '作废') column.void_status = '作废'
     } else if (action === 'confirm_sample') {
       if (!input.sampleResult || !isProductionSampleResult(input.sampleResult)) throw Object.assign(new Error('production_order_sample_result_invalid'), { statusCode: 400 })
       if (input.sampleResult === '确认做大货' && row.order_type !== '样品') {
@@ -233,6 +232,7 @@ export async function applyProductionAction(
         bossUnionId,
       }))
     } else if (action === 'confirm_void') {
+      column.void_status = '作废'
       column.void_confirmed_at = now
     } else if (action === 'confirm_remake') {
       if (!input.remakeResult || !isProductionRemakeResult(input.remakeResult)) throw Object.assign(new Error('production_order_sample_result_invalid'), { statusCode: 400 })

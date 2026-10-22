@@ -1,10 +1,23 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { assertProductionFieldsEditable, productionDetailFieldPermissions, productionDetailPayloadForRole } from './production-order-detail.js'
+import { assertProductionAttachmentsEditable, assertProductionFieldsEditable, productionDetailActionCapabilities, productionDetailFieldPermissions, productionDetailPayloadForRole } from './production-order-detail.js'
+
+test('workflow action capability requires record assignment unless the actor is a super admin', () => {
+  assert.deepEqual(productionDetailActionCapabilities({ isSuperAdmin: false, isSalesOwner: false, isAssignedFollower: false }), { canSales: false, canFollow: false })
+  assert.deepEqual(productionDetailActionCapabilities({ isSuperAdmin: false, isSalesOwner: true, isAssignedFollower: false }), { canSales: true, canFollow: false })
+  assert.deepEqual(productionDetailActionCapabilities({ isSuperAdmin: false, isSalesOwner: false, isAssignedFollower: true }), { canSales: false, canFollow: true })
+  assert.deepEqual(productionDetailActionCapabilities({ isSuperAdmin: true, isSalesOwner: false, isAssignedFollower: false }), { canSales: true, canFollow: true })
+})
 
 test('sales detail payload never exposes supplier and purchaser fields', () => {
   const payload = productionDetailPayloadForRole({ supplier: '供应商甲', purchaserUnionId: 'user-1', purchaserName: '采购员', sku: 'A-1' }, false)
   assert.deepEqual(payload, { sku: 'A-1' })
+})
+
+test('sales detail payload hides follower SKU until procurement is complete', () => {
+  const hidden = productionDetailPayloadForRole({ followerSku: 'FOLLOW-1', followerRequirements: '跟单要求' }, false, false)
+  assert.deepEqual(hidden, { followerRequirements: '跟单要求' })
+  assert.equal(productionDetailPayloadForRole({ followerSku: 'FOLLOW-1' }, false, true).followerSku, 'FOLLOW-1')
 })
 
 test('follower and super admin detail payload can retain supplier information', () => {
@@ -28,4 +41,11 @@ test('save service rejects either role field set after its editable stage', () =
   const permissions = productionDetailFieldPermissions({ salesPolicy: true, followerPolicy: true, isSuperAdmin: false, isSalesOwner: true, isAssignedFollower: false, workflowStatus: '待提交CAD' })
   assert.throws(() => assertProductionFieldsEditable(permissions, true, false), { message: 'production_order_sales_fields_locked', statusCode: 409 })
   assert.throws(() => assertProductionFieldsEditable(permissions, false, true), { message: 'production_order_follower_fields_locked', statusCode: 409 })
+})
+
+test('assigned follower can upload CAD only at the CAD submission step', () => {
+  const input = { followerPolicy: true, isSuperAdmin: false, isAssignedFollower: true, workflowStatus: '待提交CAD' }
+  assert.doesNotThrow(() => assertProductionAttachmentsEditable(input, ['cadImages']))
+  assert.throws(() => assertProductionAttachmentsEditable(input, ['sampleImages']), { message: 'production_order_attachment_locked', statusCode: 409 })
+  assert.throws(() => assertProductionAttachmentsEditable({ ...input, workflowStatus: '待确认供应商' }, ['cadImages']), { message: 'production_order_attachment_locked', statusCode: 409 })
 })

@@ -103,6 +103,10 @@ test('production list total applies column filters while summary keeps overall c
   const listSql = captured.find((item) => item.sql.includes('SELECT po.id, po.feishu_record_id'))?.sql
   assert.ok(listSql)
   assert.match(listSql, /related_quote_ambiguous/)
+  assert.match(listSql, /UNION ALL/)
+  assert.match(listSql, /production_order_id = po\.id/)
+  assert.match(listSql, /production_record_id = po\.feishu_record_id/)
+  assert.doesNotMatch(listSql, /pq\.production_order_id = po\.id\s+OR/)
   assert.match(listSql, /AS sku_source/)
   assert.match(listSql, /AS sync_status/)
   assert.doesNotMatch(listSql, /ORDER BY pq\.(?:created_at|updated_at) DESC/)
@@ -128,6 +132,14 @@ test('split cards apply the same predicate to list, total and select-all IDs', a
         const response = await app.inject({ method: 'GET', url: `/api/production-workspace?view=${view}${suffix}`, headers: { cookie: 'test_session=session-test' } })
         assert.equal(response.statusCode, 200, response.body)
       }
+      const queries = captured.filter((sql) => sql.includes('FROM production_orders po') && !sql.includes("SELECT 'all' AS view"))
+      assert.ok(queries.length >= 3)
+      for (const sql of queries) assert.ok(sql.includes(productionViewSql(view, 'po', true)), `${view}: ${sql}`)
+    }
+  } finally {
+    await app.close()
+  }
+})
 
 test('production SKU search uses the same SQL source as the displayed SKU', async () => {
   const captured: string[] = []
@@ -157,10 +169,39 @@ test('production SKU search uses the same SQL source as the displayed SKU', asyn
     await app.close()
   }
 })
-      const queries = captured.filter((sql) => sql.includes('FROM production_orders po') && !sql.includes("SELECT 'all' AS view"))
-      assert.ok(queries.length >= 3)
-      for (const sql of queries) assert.ok(sql.includes(productionViewSql(view, 'po', true)), `${view}: ${sql}`)
+
+test('production categories filter list and select-all while counts stay available', async () => {
+  const captured: string[] = []
+  const pool = {
+    query: async (sql: string, params: unknown[] = []) => {
+      captured.push(sql)
+      assertSqlBindCount(sql, params)
+      if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_admin', name: '管理员', avatar_url: null, user_id: 'admin-id', acting_as_role: null }] }
+      if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'super_admin' }] }
+      if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: [] }
+      if (sql.includes("SELECT 'all' AS view")) return { rows: [] }
+      if (sql.includes('SELECT COUNT(*)::text AS count')) return { rows: [{ count: '0' }] }
+      return { rows: [] }
+    },
+  } as never
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool)
+  try {
+    for (const [index, suffix] of ['', '&idsOnly=true'].entries()) {
+      captured.length = 0
+      const response = await app.inject({ method: 'GET', url: `/api/production-workspace?view=assign&category=manual${suffix}`, headers: { cookie: 'test_session=session-test' } })
+      assert.equal(response.statusCode, 200, response.body)
+      const productionQueries = captured.filter((sql) => sql.includes('FROM production_orders po'))
+      assert.ok(productionQueries.length >= 1, captured.join('\n---\n'))
+      for (const sql of productionQueries) assert.match(sql, /po\.create_method = 'manual'/)
+      if (index === 0) {
+        const summary = captured.find((sql) => sql.includes("SELECT 'all' AS view"))
+        assert.ok(summary)
+        assert.doesNotMatch(summary.split('UNION ALL')[0], /po\.create_method = 'manual'/)
+        assert.ok(summary.includes("SELECT 'category:bulk'"))
+      }
     }
+    const invalid = await app.inject({ method: 'GET', url: '/api/production-workspace?category=unknown', headers: { cookie: 'test_session=session-test' } })
+    assert.equal(invalid.statusCode, 400)
   } finally {
     await app.close()
   }

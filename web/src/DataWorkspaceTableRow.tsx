@@ -35,6 +35,7 @@ export function DataWorkspaceTableRow({
   filterFields,
   extraOptions,
   people = [],
+  purchaserLabels = {},
   editing,
   rowIndex,
   selection,
@@ -62,6 +63,7 @@ export function DataWorkspaceTableRow({
   filterFields: Array<Pick<ReferenceTableFilterField, 'label' | 'type' | 'options'>>
   extraOptions: Record<string, string[]>
   people?: PurchaserPerson[]
+  purchaserLabels?: Record<string, string>
   editing: { recordId: string; column: string; value: string } | null
   rowIndex: number
   selection: SelectionBounds | null
@@ -221,7 +223,7 @@ export function DataWorkspaceTableRow({
                 className={`flex min-h-10 min-w-0 items-center px-2.5 py-1 ${column === idField && isDraftDataRecord(record) ? 'font-normal text-[#607078]' : ''} ${kind === 'number' ? 'justify-end text-right' : ''} ${isDataWorkspaceDuplicateColumn(column) ? 'justify-center' : ''} ${writable ? 'outline-none hover:bg-[#eef8f5] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087f68]' : ''} ${isOrigin ? 'ring-2 ring-inset ring-[#087f68]' : ''}`}
               >
                 {kind === 'person' && selectValue
-                  ? <PersonBadge person={{ unionId: selectValue, name: purchaserLabel(people, selectValue) || selectValue }} size="xs" />
+                  ? <PersonBadge person={{ unionId: selectValue, name: purchaserLabel(people, purchaserLabels, selectValue) || selectValue }} size="xs" />
                   : kind === 'select' && selectValue
                   ? <DataWorkspaceSelectTag value={selectValue} />
                   : kind === 'select' && placeholder

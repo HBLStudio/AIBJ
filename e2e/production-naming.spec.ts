@@ -14,7 +14,7 @@ test('production role labels and split cards preserve canonical status filters',
   const statuses = Object.values(groups).flat()
   const rows = statuses.map((status, index) => ({
     id: `po-naming-${index}`, feishuRecordId: null, mabangOrder: null, sku: `NAMING-${index}`, image: null,
-    productionRequirements: '状态命名验证', createMethod: 'manual', createMethodLabel: '手工新建', orderType: '样品',
+    productionRequirements: '状态命名验证', createMethod: 'manual', createMethodLabel: '人工创建', orderType: '样品',
     status, cadResult: '可生产', sampleResult: null, shipped: null, voided: false, complete: false,
     handler: { unionId: 'naming-follower', name: '测试跟单员' }, salesperson: null, createdAt: '2026-10-21T00:00:00Z',
   }))
@@ -43,7 +43,7 @@ test('production role labels and split cards preserve canonical status filters',
   await expect(page.getByRole('cell', { name: '业务指派跟单', exact: true })).toBeVisible()
   await expect(page.getByLabel('生产单操作').getByRole('button', { name: '业务指派跟单', exact: true })).toBeVisible()
   await stats.getByRole('button', { name: /全部/ }).click()
-  await expect(stats.getByText('流程待办', { exact: true })).toBeVisible()
+  await expect(stats.getByText('流程状态', { exact: true })).toBeVisible()
   const bounds = await stats.boundingBox()
   expect(bounds!.height).toBeLessThanOrEqual(160)
   for (const button of await stats.getByRole('button').all()) {
@@ -69,7 +69,7 @@ test('production role labels and split cards preserve canonical status filters',
   await expect(page.getByLabel('生产单操作').getByRole('button', { name: '跟单重做判断', exact: true })).toBeVisible()
   await expect(page.getByLabel('生产单操作').getByRole('button', { name: '跟单寄回产品', exact: true })).toHaveCount(0)
   await stats.getByRole('button', { name: /全部/ }).click()
-  const trigger = page.getByRole('button', { name: /筛选状态/ })
+  const trigger = page.getByRole('button', { name: /筛选流程状态/ })
   await trigger.scrollIntoViewIfNeeded()
   await trigger.click()
   const menu = page.getByRole('dialog', { name: '列筛选' })

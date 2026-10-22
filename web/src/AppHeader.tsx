@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
-import { ArrowLeft, ChevronRight, Sparkles } from 'lucide-react'
+import { lazy, Suspense } from 'react'
+import { ArrowLeft, ChevronRight, Settings, Sparkles } from 'lucide-react'
+import { Link } from 'react-router'
 import { PersonAvatar } from './PersonBadge'
 import type { AdminPreviewUser } from './AdminUserSwitcher'
 import { QuoteLegacySystemIdLink } from './QuoteLegacySystemIdLink'
@@ -8,7 +9,6 @@ import { LaborUrgentChip } from './LaborUrgentChip'
 import { LaborRelatedQuoteIdChip } from './LaborRelatedQuoteIdChip'
 import { WorkspaceNav } from './WorkspaceNav'
 import { HeaderInbox } from './HeaderInbox'
-import { OperationSettingsButton } from './OperationSettingsDialog'
 import { PAGE_SHELL_X } from './AppShell'
 import type { WorkspaceId, workspaceCatalog } from './workspaceCatalog'
 import type { AuthenticatedUser } from './App'
@@ -36,17 +36,6 @@ type AppHeaderProps = {
 
 export function AppHeader(props: AppHeaderProps) {
   const { fillViewport, isDetailPage, onReturnToList, activeWorkspace, visibleWorkspaces, currentUser, previewUser, currentRecordId, currentSku, currentLegacyQuote, currentLegacyLabor } = props
-  const [headerPopover, setHeaderPopover] = useState<'inbox' | 'settings' | null>(null)
-  useEffect(() => {
-    const closeHeaderPopover = (event: PointerEvent) => {
-      const target = event.target instanceof Element ? event.target : null
-      if (target?.closest('[data-header-popover], [data-floating-window], [data-operation-toast]')) return
-      setHeaderPopover(null)
-    }
-    document.addEventListener('pointerdown', closeHeaderPopover)
-    return () => document.removeEventListener('pointerdown', closeHeaderPopover)
-  }, [])
-
   return (
     <header className={`${fillViewport ? 'shrink-0 ' : ''}sticky top-0 z-30 border-b border-border bg-canvas/90 backdrop-blur`}>
       <div data-app-header-bar className={`flex h-[68px] items-center justify-between ${PAGE_SHELL_X}`}>
@@ -96,9 +85,9 @@ export function AppHeader(props: AppHeaderProps) {
         </div>
         <div className="flex shrink-0 items-center gap-3">
           {currentUser?.roles.some((role) => role.code === 'super_admin') && <Suspense fallback={null}><AdminUserSwitcher currentUser={currentUser} previewUser={previewUser} onSelect={props.onActingRoleSelect} /></Suspense>}
-          <HeaderInbox open={headerPopover === 'inbox'} onOpenChange={(open) => setHeaderPopover(open ? 'inbox' : null)} />
+          <HeaderInbox />
           <div className="hidden h-8 w-px bg-border sm:block" />
-          <OperationSettingsButton open={headerPopover === 'settings'} onOpenChange={(open) => setHeaderPopover(open ? 'settings' : null)} />
+          <Link to="/settings" aria-label="操作设置" title="操作设置" className="grid size-10 place-items-center rounded-control border border-border-strong bg-surface text-muted transition hover:border-brand/50 hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><Settings size={18} /></Link>
           <div className="flex items-center gap-2">
             <PersonAvatar person={{ name: currentUser?.name ?? '未登录', avatarUrl: currentUser?.avatarUrl }} size="md" />
             <div className="hidden max-w-44 sm:block">

@@ -1,11 +1,14 @@
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
+import type { ProductionCategory } from '../../shared/production-workspace-views.js'
 import {
 isProductionView,
 productionCreateMethodLabel,
 productionIsComplete,
 productionIsVoid,
+  isProductionCategory,
+  productionCategorySql,
 productionViewSql,
 productionWorkspaceVisibleSql
 } from '../../shared/production-order-workflow.js'
@@ -77,6 +80,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const actionKeys = await getPolicyActionKeys(pool, session, 'production')
     const query = request.query as {
       view?: string
+      category?: string
       query?: string
       page?: string
       pageSize?: string
@@ -87,6 +91,9 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     }
     const view = query.view?.trim() || 'all'
     if (!isProductionView(view)) return reply.code(400).send({ error: 'invalid_production_view' })
+    const rawCategory = query.category?.trim() || ''
+    if (rawCategory && !isProductionCategory(rawCategory)) return reply.code(400).send({ error: 'invalid_production_category' })
+    const category: ProductionCategory | '' = rawCategory as ProductionCategory | ''
     const { page, pageSize } = parseListPage(query)
     const columnFilters = parseColumnFilters(query.columnFilters, productionColumnFilterFieldTypes)
     if (!columnFilters) return reply.code(400).send({ error: 'invalid_production_column_filters' })
@@ -101,8 +108,10 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     for (const term of parseWorkspaceSearchTerms(query.query)) {
       conditions.push(`(po.id::text ILIKE ${addValue(`%${term}%`)} OR COALESCE(po.feishu_record_id, '') ILIKE ${addValue(`%${term}%`)} OR ${productionListSkuSql} ILIKE ${addValue(`%${term}%`)} OR ${productionListRequirementsSql} ILIKE ${addValue(`%${term}%`)})`)
     }
+    const categorySummaryWhere = conditions.join(' AND ')
+    const summaryWhere = categorySummaryWhere
+    if (category) conditions.push(productionCategorySql(category, 'po'))
     const baseConditions = [...conditions]
-    const summaryWhere = baseConditions.join(' AND ')
     const summaryValues = [...values]
     conditions.push(...columnFilterSqlConditions(columnFilters, productionColumnFilterExpressions, addValue))
     const filteredWhere = conditions.join(' AND ')
@@ -194,7 +203,15 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
        UNION ALL
        SELECT 'done', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('done', 'po', testOnly)}
        UNION ALL
-       SELECT 'void', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('void', 'po', testOnly)}`,
+       SELECT 'void', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('void', 'po', testOnly)}
+       UNION ALL
+       SELECT 'category:bulk', COUNT(*)::text FROM production_orders po WHERE ${categorySummaryWhere} AND ${productionCategorySql('bulk', 'po')}
+       UNION ALL
+       SELECT 'category:sample_order', COUNT(*)::text FROM production_orders po WHERE ${categorySummaryWhere} AND ${productionCategorySql('sample_order', 'po')}
+       UNION ALL
+       SELECT 'category:manual', COUNT(*)::text FROM production_orders po WHERE ${categorySummaryWhere} AND ${productionCategorySql('manual', 'po')}
+       UNION ALL
+       SELECT 'category:system', COUNT(*)::text FROM production_orders po WHERE ${categorySummaryWhere} AND ${productionCategorySql('system', 'po')}`,
       summaryValues,
     )
     const filteredTotal = await pool.query<{ count: string }>(
@@ -214,6 +231,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const byView = Object.fromEntries(counts.rows.map((row) => [row.view, Number(row.count)]))
     return {
       view,
+      category: category || null,
       page,
       pageSize,
       total: Number(filteredTotal.rows[0]?.count ?? 0),
@@ -237,6 +255,12 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         remake: byView.remake ?? 0,
         done: byView.done ?? 0,
         void: byView.void ?? 0,
+      },
+      categories: {
+        bulk: byView['category:bulk'] ?? 0,
+        sample_order: byView['category:sample_order'] ?? 0,
+        manual: byView['category:manual'] ?? 0,
+        system: byView['category:system'] ?? 0,
       },
       records: list.rows.map((row) => {
         const orderType = row.order_type

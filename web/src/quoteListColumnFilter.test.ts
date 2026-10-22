@@ -39,7 +39,7 @@ test('formats applied column filter chips for number, date and image modes', () 
   assert.equal(columnFilterValueLabel({ values: [], secondaryValues: ['戒指'] }, 'dualSelect'), '戒指')
 })
 
-test('merges static material and style options with API extras for the combined filter', () => {
+test('keeps material and style candidates fixed to the shared option lists', () => {
   assert.deepEqual(mergeFilterOptions(['S925', '9K'], ['S925', '定制金', '']), ['S925', '9K', '定制金'])
   const meta = materialStyleFilterMeta([
     { field: 'material', options: ['定制金'] },
@@ -48,9 +48,9 @@ test('merges static material and style options with API extras for the combined 
   assert.equal(meta.field, 'materialStyle')
   assert.equal(meta.type, 'materialStyle')
   assert.ok(meta.options.includes('S925'))
-  assert.ok(meta.options.includes('定制金'))
+  assert.equal(meta.options.includes('定制金'), false)
   assert.ok(meta.secondaryOptions?.includes('戒指'))
-  assert.ok(meta.secondaryOptions?.includes('胸针'))
+  assert.equal(meta.secondaryOptions?.includes('胸针'), false)
 })
 
 test('keeps number operators and date operators on matching reference columns', () => {

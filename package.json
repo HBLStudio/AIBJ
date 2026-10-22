@@ -53,6 +53,7 @@
     "db:archive-inbound-residuals": "tsx scripts/archive-inbound-residuals.ts",
     "db:verify-worker-restart": "tsx scripts/verify-worker-restart-recovery.ts",
     "db:verify-migrations": "tsx scripts/verify-migrations.ts",
+    "db:verify-supplier-purchasers": "tsx scripts/verify-supplier-purchasers.ts",
     "db:verify-migration-concurrency": "tsx scripts/verify-migration-concurrency.ts",
     "db:verify-migration-safety": "tsx scripts/verify-migration-safety.ts",
     "db:start": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/start-local-db.ps1",

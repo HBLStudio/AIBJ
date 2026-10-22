@@ -186,6 +186,9 @@ export async function applyLaborAction(
     }
     if (transition.laborStatus === '审核通过') {
       await setProductionWorkflowStatusByRecordId(client, current.production_record_id, '待合同下单')
+    } else if (action === 'return_to_follower' && !current.feishu_record_id) {
+      // Local production orders must reopen the supplier step so the follower can resubmit.
+      await setProductionWorkflowStatusByRecordId(client, current.production_record_id, '待确认供应商')
     } else if (transition.laborStatus === '退回报价' || transition.laborStatus === '退回跟单' || transition.laborStatus === '老板审核') {
       await setProductionWorkflowStatusByRecordId(client, current.production_record_id, '工费确认中')
     }

@@ -8,7 +8,7 @@ test('shows a CAD remake reason in the production comments after the action succ
     image: null,
     productionRequirements: '生产要求',
     createMethod: 'manual',
-    createMethodLabel: '手工新建',
+    createMethodLabel: '人工创建',
     orderType: '样品',
     status: '待确认CAD',
     cadResult: null,

@@ -761,10 +761,11 @@ test('shows full quote list headers and rounds purchase cost to two decimals', a
 
   await expect(page.getByText('¥105.21')).toBeVisible()
   await expect(page.getByText('105.211616')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '报价工作台分类筛选' }).getByText('流程状态', { exact: true })).toBeVisible()
   await expect(page.getByText('¥16.00')).toBeVisible()
   await expect(page.getByText('¥0.00').first()).toBeVisible()
 
-  for (const name of ['流程进度', '创建时间', '业务提交时间', '审核通过时间', '采购成本', '材质·款式', 'SKU', '旧报价ID', '业务状态', '下单状态', '业务员', '报价员', '总重', '版费/画图费']) {
+  for (const name of ['流程进度', '创建时间', '业务提交时间', '审核通过时间', '采购成本', '材质·款式', 'SKU', '旧报价ID', '流程状态', '下单状态', '业务员', '报价员', '总重', '版费/画图费']) {
     const header = page.getByRole('columnheader', { name })
     await header.scrollIntoViewIfNeeded()
     await expect(header.getByText(name, { exact: true })).toBeVisible()
@@ -938,12 +939,12 @@ test('filters and sorts fused progress fields from the workflow column', async (
   await expect(filter).toBeVisible()
   await expect(filter.getByRole('button', { name: '业务员', exact: true })).toBeVisible()
   await expect(filter.getByRole('button', { name: '报价员', exact: true })).toBeVisible()
-  await expect(filter.getByRole('button', { name: '业务状态', exact: true })).toBeVisible()
+  await expect(filter.getByRole('button', { name: '流程状态', exact: true })).toBeVisible()
   await expect(filter.getByRole('button', { name: '创建时间', exact: true })).toBeVisible()
   await expect(filter.getByRole('button', { name: '业务提交时间', exact: true })).toBeVisible()
   await expect(filter.getByRole('button', { name: '审核通过时间', exact: true })).toBeVisible()
 
-  await filter.getByRole('button', { name: '业务状态', exact: true }).click()
+  await filter.getByRole('button', { name: '流程状态', exact: true }).click()
   await expect(filter).toBeVisible()
   for (const status of ['业务确认', '报价审核', '审核通过', '退回业务']) {
     await expect(filter.getByRole('checkbox', { name: status, exact: true })).toBeVisible()
@@ -1485,7 +1486,13 @@ test('removes a visible quote row when SSE status no longer matches the selected
 
   await page.goto('/quotes')
   await expect(page.getByText('测试客户')).toBeVisible()
-  await page.locator('section.workspace-stats').getByRole('button', { name: /业务确认/ }).click()
+  const statusBar = page.getByRole('region', { name: '报价工作台分类筛选' })
+  await expect(statusBar.getByRole('button', { name: /全部/ })).toBeVisible()
+  await expect(statusBar.getByRole('button', { name: /识别中/ })).toBeVisible()
+  await expect(statusBar.getByRole('button', { name: /已下发/ })).toBeVisible()
+  await expect(statusBar.getByRole('button', { name: /旧系统导入/ })).toBeVisible()
+  await expect(statusBar.getByRole('button', { name: /已下生产单/ })).toBeVisible()
+  await statusBar.getByRole('button', { name: /业务确认/ }).click()
   await expect.poll(() => quoteRequests.at(-1) ?? '').toContain('status=')
   const before = quoteRequests.length
 

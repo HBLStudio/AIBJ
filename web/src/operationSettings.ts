@@ -11,6 +11,7 @@ export type OperationSettings = {
   listHorizontalScrollbarPosition: ListHorizontalScrollbarPosition
   autoSaveDetailEdits: boolean
   openLegacyRecordsInDialog: boolean
+  useGridCreateForms: boolean
 }
 
 export const defaultOperationSettings: OperationSettings = {
@@ -20,6 +21,7 @@ export const defaultOperationSettings: OperationSettings = {
   listHorizontalScrollbarPosition: 'top',
   autoSaveDetailEdits: false,
   openLegacyRecordsInDialog: true,
+  useGridCreateForms: false,
 }
 
 const listeners = new Set<() => void>()
@@ -44,6 +46,7 @@ export function parseOperationSettings(raw: unknown): OperationSettings {
     autoSaveDetailEdits?: unknown
     autoSaveQuoteEdits?: unknown
     openLegacyRecordsInDialog?: unknown
+    useGridCreateForms?: unknown
   }
   return {
     openRecordsInNewTab: parseBooleanSetting(record.openRecordsInNewTab, defaultOperationSettings.openRecordsInNewTab),
@@ -55,6 +58,7 @@ export function parseOperationSettings(raw: unknown): OperationSettings {
       defaultOperationSettings.autoSaveDetailEdits,
     ),
     openLegacyRecordsInDialog: parseBooleanSetting(record.openLegacyRecordsInDialog, defaultOperationSettings.openLegacyRecordsInDialog),
+    useGridCreateForms: parseBooleanSetting(record.useGridCreateForms, defaultOperationSettings.useGridCreateForms),
   }
 }
 
@@ -142,6 +146,10 @@ export function setAutoSaveDetailEdits(autoSaveDetailEdits: boolean) {
 
 export function setOpenLegacyRecordsInDialog(openLegacyRecordsInDialog: boolean) {
   writeOperationSettings({ ...readOperationSettings(), openLegacyRecordsInDialog })
+}
+
+export function setUseGridCreateForms(useGridCreateForms: boolean) {
+  writeOperationSettings({ ...readOperationSettings(), useGridCreateForms })
 }
 
 function subscribe(onStoreChange: () => void) {

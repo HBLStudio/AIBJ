@@ -11,7 +11,7 @@ import {
 export const QUOTE_PROGRESS_FILTER_FIELDS = [
   { field: 'salesperson', label: '业务员' },
   { field: 'quoter', label: '报价员' },
-  { field: 'status', label: '业务状态' },
+  { field: 'status', label: '流程状态' },
   { field: 'submittedAt', label: '创建时间' },
   { field: 'reviewSubmittedAt', label: '业务提交时间' },
   { field: 'approvedAt', label: '审核通过时间' },

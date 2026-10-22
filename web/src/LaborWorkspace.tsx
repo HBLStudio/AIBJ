@@ -1,6 +1,6 @@
 import { LoadingStatus } from './LoadingStatus'
 import { displayValue, laborActionLabels, batchReasonCopy, type LaborBatchReasonAction } from './laborWorkspacePresentation'
-import { StatCard } from './quoteWorkspaceUi'
+import { WorkspaceStatusBar } from './WorkspaceStatusBar'
 import { WorkspaceRecordTableHead } from './WorkspaceRecordTableHead'
 import { useWorkspaceListRequest } from './useWorkspaceListRequest'
 import { useWorkspaceColumnPersistence } from './useWorkspaceColumnPersistence'
@@ -106,6 +106,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
   const [page, setPage] = useState(initialListView.page)
   const [columnFilterFields, setColumnFilterFields] = useState<QueueResponse['columnFilterFields']>([])
   const [status, setStatus] = useState(initialListView.status)
+  const [category, setCategory] = useState(initialListView.category ?? '')
   const [query, setQuery] = useState(initialListView.query)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -124,7 +125,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
   const [pageCursors, setPageCursors] = useState<Record<number, WorkspaceListTimeCursor>>({})
   const { tableRef, onTableScroll, persistNow } = useWorkspaceListViewPersistence(
     'labor',
-    { page, pageSize, query, status, filters, sort, selectedIds: [...selectedIds] },
+    { page, pageSize, query, status, category, filters, sort, selectedIds: [...selectedIds] },
     { scrollLeft: initialListView.scrollLeft, scrollTop: initialListView.scrollTop },
     !loading,
     listPageVerticalScroll,
@@ -149,9 +150,11 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
   useWorkspaceColumnPersistence(laborColumnStorageKey, columnOrder, visibleFieldIds)
 
   useResetPageWhenFiltersChange({ query, status, filters, sort, pageSize }, resetListPage)
+  useEffect(() => { resetListPage() }, [category, resetListPage])
 
   const listCursor = !sort && page > 1 ? pageCursors[page] ?? null : null
-  const listUrl = `/api/labor-fee-confirmations?${workspaceListSearchParams({ page, pageSize, query, status, filters, sort, cursor: listCursor })}`
+  const listParams = workspaceListSearchParams({ page, pageSize, query, status, category, filters, sort, cursor: listCursor })
+  const listUrl = `/api/labor-fee-confirmations?${listParams}`
   const load = useWorkspaceListRequest<QueueResponse>({
     url: listUrl, reloadKey: listReloadKey, setLoading, setError,
     errorMessage: '工费审核队列暂时不可用，请稍后重试。',
@@ -220,7 +223,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
       ? '老板审核'
       : '报价处理或老板审核'
   const exportTooMany = selectedIds.size > MAX_LABOR_READER_EXPORT_RECORDS
-  const returnTo = workspaceListViewReturnTo(location.pathname, { page, pageSize, query, status, filters, sort })
+  const returnTo = workspaceListViewReturnTo(location.pathname, { page, pageSize, query, status, category, filters, sort })
   const openDetail = (recordId: string) => {
     persistNow()
     openAppRecord(`/labor-fee/${encodeURIComponent(recordId)}`, navigate, openInNewTab)
@@ -344,13 +347,39 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
     })
   }
 
-  const cards = [['', '全部工费', summary.total, FileText], ['报价处理', '工费报价处理中', summary.byStatus.报价处理 ?? 0, Clock3], ['老板审核', '工费待老板审核', summary.byStatus.老板审核 ?? 0, Clock3], ['审核通过', '工费审核通过', summary.byStatus.审核通过 ?? 0, CheckCircle2], ['退回报价', '工费退回报价', summary.byStatus.退回报价 ?? 0, Clock3], ['退回跟单', '工费退回跟单', summary.byStatus.退回跟单 ?? 0, Clock3]] as const
   return <>
     <div className={listLayout.root}>
-    <section className={listLayout.stats}>{cards.map(([value, label, count, Icon]) => <StatCard key={value || label} label={label} value={count} icon={Icon} selected={status === value} onClick={() => setStatus(value)} />)}</section>
+    <WorkspaceStatusBar
+      label="工费审核工作台分类筛选"
+      selected={category ? `category:${category}` : status}
+      onChange={(value) => {
+        if (value.startsWith('category:')) {
+          const nextCategory = value.slice('category:'.length)
+          setCategory(nextCategory)
+          setStatus('')
+        } else {
+          setCategory('')
+          setStatus(value)
+        }
+      }}
+      secondaryLabel="流程状态"
+      primary={[
+        { value: '', label: '全部工费', count: summary.total, icon: FileText },
+        { value: 'category:bulk', label: '大货', count: summary.byCategory?.bulk ?? 0 },
+        { value: 'category:sample', label: '样品', count: summary.byCategory?.sample ?? 0 },
+        { value: 'category:legacy', label: '旧系统导入', count: summary.byCategory?.legacy ?? 0 },
+      ]}
+      secondary={[
+        { value: '报价处理', label: '报价处理', count: summary.byStatus.报价处理 ?? 0, icon: Clock3 },
+        { value: '老板审核', label: '老板审核', count: summary.byStatus.老板审核 ?? 0, icon: Clock3 },
+        { value: '审核通过', label: '审核通过', count: summary.byStatus.审核通过 ?? 0, icon: CheckCircle2 },
+        { value: '退回报价', label: '退回报价', count: summary.byStatus.退回报价 ?? 0, icon: Clock3 },
+        { value: '退回跟单', label: '退回跟单', count: summary.byStatus.退回跟单 ?? 0, icon: Undo2 },
+      ]}
+    />
     <section className={listLayout.section}>
       <div className="shrink-0">
-      <WorkspaceToolbar placeholder="搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔" query={query} onQueryChange={setQuery} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setStatus(''); setFilters([]); setSort(null); setListReloadKey((value) => value + 1) }} action={<WorkspaceFieldControls fields={laborFields} columnOrder={columnOrder} visibleFieldIds={visibleFieldIds} onToggle={toggleColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultLaborColumnOrder); setVisibleFieldIds(defaultLaborVisibleFields) }} />} />
+      <WorkspaceToolbar placeholder="搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔" query={query} onQueryChange={setQuery} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setStatus(''); setCategory(''); setFilters([]); setSort(null); setListReloadKey((value) => value + 1) }} action={<WorkspaceFieldControls fields={laborFields} columnOrder={columnOrder} visibleFieldIds={visibleFieldIds} onToggle={toggleColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultLaborColumnOrder); setVisibleFieldIds(defaultLaborVisibleFields) }} />} />
       {(filters.length > 0 || sort) ? <div className="mt-2"><WorkspaceAppliedFilters filters={filters} sort={sort} fieldLabel={(field) => laborFieldById.get(field)?.label ?? field} valueLabel={(filter) => columnFilterValueLabel(filter, filterMetaById.get(filter.field)?.type)} onRemoveFilter={(field) => setFilters((current) => current.filter((item) => item.field !== field))} onClearSort={() => setSort(null)} onClearAll={() => { setFilters([]); setSort(null) }} /></div> : null}
       <WorkspaceBatchBar label="批量工费操作" end={canCreateExcelOrder ? <UiButton variant="primary" icon={Plus} className="shrink-0 self-end md:self-auto" onClick={() => setDesignDevOpen(true)}>新建生产单</UiButton> : undefined}>
         {canReaderExport && <UiButton disabled={!selectedIds.size || exportTooMany} title={exportTooMany ? `一次最多导出 ${MAX_LABOR_READER_EXPORT_RECORDS} 条确认工费` : selectedIds.size ? '按确认工费模板导出 Excel' : '请先选择审核通过的确认工费'} icon={FileOutput} onClick={() => runReaderExport()}>批量导出</UiButton>}
@@ -400,7 +429,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
     {batchStatusWarning && <ConfirmDialog title="部分记录状态不允许此操作" message={formatLaborStatusMismatchWarning(batchStatusWarning.urgent && batchStatusWarning.action === 'submit_review' ? '加急提交' : laborActionLabels[batchStatusWarning.action], selectedLaborStatusMismatches(records, selectedIds, batchStatusWarning.action), selectedIds.size)} confirmLabel="仍要继续" variant="danger" busy={false} onCancel={() => setBatchStatusWarning(null)} onConfirm={confirmBatchStatusWarning} />}
     {batchReasonAction && <ConfirmDialog title={batchReasonCopy[batchReasonAction].title} message={batchReasonCopy[batchReasonAction].message} confirmLabel={batchReasonCopy[batchReasonAction].confirmLabel} variant="danger" reasonRequired busy={false} onCancel={() => setBatchReasonAction(null)} onConfirm={(reason) => { const action = batchReasonAction; setBatchReasonAction(null); runBatch(action, reason ?? '') }} />}
     {batchFinalOpen && <LaborBatchFinalResultsDialog count={selectedIds.size} statusHint={batchFinalResultsStatusHint} onCancel={() => setBatchFinalOpen(false)} onConfirm={(values) => { setBatchFinalOpen(false); runBatchFinalResults(values) }} />}
-    {designDevOpen && <DesignDevProductionOrderModal allowedOrigins={allowedExcelOrigins} onClose={() => setDesignDevOpen(false)} onCreated={() => setListReloadKey((value) => value + 1)} />}
+    {designDevOpen && <DesignDevProductionOrderModal allowedOrigins={allowedExcelOrigins} roleCodes={roleCodes} onClose={() => setDesignDevOpen(false)} onCreated={() => setListReloadKey((value) => value + 1)} />}
   </>
 }
 

@@ -13,10 +13,26 @@ import {
 
 export type QuoteWorkspaceSummary = {
   all: number
+  recognizing?: number
+  sent?: number
+  legacyImport?: number
+  productionOrdered?: number
   businessConfirmation: number
   quoteReview: number
   approved: number
   returned: number
+}
+
+const emptyQuoteWorkspaceSummary: QuoteWorkspaceSummary = {
+  all: 0,
+  recognizing: 0,
+  sent: 0,
+  legacyImport: 0,
+  productionOrdered: 0,
+  businessConfirmation: 0,
+  quoteReview: 0,
+  approved: 0,
+  returned: 0,
 }
 
 export function useQuoteWorkspaceListData({
@@ -44,7 +60,7 @@ export function useQuoteWorkspaceListData({
 }) {
   const [quoteRows, setQuoteRows] = useState<QuoteRow[]>([])
   const [quoteTotal, setQuoteTotal] = useState(0)
-  const [quoteSummary, setQuoteSummary] = useState<QuoteWorkspaceSummary>({ all: 0, businessConfirmation: 0, quoteReview: 0, approved: 0, returned: 0 })
+  const [quoteSummary, setQuoteSummary] = useState<QuoteWorkspaceSummary>(emptyQuoteWorkspaceSummary)
   const [columnFilterFields, setColumnFilterFields] = useState<QuoteListColumnFilterMeta[]>([])
   const [quoteListError, setQuoteListError] = useState<string | null>(null)
   const [quoteListLoading, setQuoteListLoading] = useState(true)
@@ -85,7 +101,7 @@ export function useQuoteWorkspaceListData({
         if (version !== requestVersion) return
         setQuoteRows(payload.quotes)
         setQuoteTotal(payload.total ?? payload.quotes.length)
-        if (payload.summary) setQuoteSummary(payload.summary)
+        if (payload.summary) setQuoteSummary({ ...emptyQuoteWorkspaceSummary, ...payload.summary })
         if (payload.columnFilterFields) setColumnFilterFields(payload.columnFilterFields)
         setPageCursors((current) => rememberWorkspaceListPageCursor(current, page, parseWorkspaceListTimeCursor(payload.nextCursor)))
         setQuoteListError(null)

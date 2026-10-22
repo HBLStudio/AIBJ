@@ -28,6 +28,7 @@ const sample = {
   pageSize: 20,
   query: 'S925',
   status: '报价审核',
+  category: '',
   filters: [{ field: 'materialStyle', values: ['S925'], secondaryValues: ['戒指'] }],
   sort: { field: 'submittedAt', direction: 'desc' as const },
   scrollLeft: 180,

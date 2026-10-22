@@ -231,7 +231,7 @@ test('rejects a revisionless deletion rather than applying a potentially stale e
   )
 })
 
-test('syncs supplier roster purchaser union IDs without enqueueing a writeback', async () => {
+test('syncs supplier roster union IDs and refreshes dependent quotes without writing back', async () => {
   const originalFetch = globalThis.fetch
   const requests: string[] = []
   globalThis.fetch = (async (input) => {
@@ -269,6 +269,7 @@ test('syncs supplier roster purchaser union IDs without enqueueing a writeback',
       NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791',
       FEISHU_APP_ID: 'app-id', FEISHU_APP_SECRET: 'app-secret',
       FEISHU_SUPPLIER_ROSTER_BASE_TOKEN: 'supplier-base', FEISHU_SUPPLIER_ROSTER_TABLE_ID: 'supplier-table',
+      FEISHU_LABOR_CONTRACT_BASE_TOKEN: 'supplier-base', FEISHU_NEW_QUOTE_TABLE_ID: 'new-quote-table',
     }), { tableId: 'supplier-table', recordId: 'rec-supplier', revision: '208', action: 'changed' })
     assert.deepEqual(result, { category: '供应商花名册', businessId: '15', deleted: false })
     assert.match(requests[1]!, /\/bitable\/v1\/apps\/supplier-base\/tables\/supplier-table\/records\/rec-supplier/)
@@ -279,7 +280,10 @@ test('syncs supplier roster purchaser union IDs without enqueueing a writeback',
       fields: { 供应商名称: '供应商甲', 采购员: 'on_purchaser', 序号: '15' },
     })
     assert.equal(poolQueries[0]?.params?.[0], 'supplier-base')
-    assert.equal(clientQueries.some((query) => /INSERT INTO (jobs|outbox_messages)/.test(query.sql)), false)
+    const refreshes = clientQueries.filter((query) => query.sql.includes('INSERT INTO jobs'))
+    assert.equal(refreshes.length, 2, 'roster changes must refresh dependent formulas after recomputation')
+    assert.ok(refreshes.every((query) => query.sql.includes('production_quotes')))
+    assert.equal(clientQueries.some((query) => query.sql.includes('outbox_messages')), false)
   } finally {
     globalThis.fetch = originalFetch
   }
@@ -291,12 +295,19 @@ test('a Feishu supplier deletion removes a pending local row as requested', asyn
     query: async (sql: string, params?: unknown[]) => {
       queries.push({ sql, params })
       if (sql.includes('SELECT table_name')) return { rows: [{ table_name: '供应商花名册' }] }
-      return { rows: [], rowCount: 1 }
+      return { rows: [{ payload: { fields: { 供应商名称: '供应商甲' } } }], rowCount: 1 }
     },
+    connect: async () => ({
+      query: async (sql: string, params?: unknown[]) => {
+        queries.push({ sql, params })
+        return { rows: [{ payload: { fields: { 供应商名称: '供应商甲' } } }], rowCount: 1 }
+      }, release: () => undefined,
+    }),
   } as never
   const config = loadConfig({
     NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791',
     FEISHU_SUPPLIER_ROSTER_BASE_TOKEN: 'supplier-base', FEISHU_SUPPLIER_ROSTER_TABLE_ID: 'supplier-table',
+    FEISHU_LABOR_CONTRACT_BASE_TOKEN: 'supplier-base', FEISHU_NEW_QUOTE_TABLE_ID: 'new-quote-table',
   })
   const result = await syncReferenceFromEvent(pool, config, {
     tableId: 'supplier-table', recordId: 'rec-deleted', revision: '209', action: 'deleted',
@@ -305,4 +316,55 @@ test('a Feishu supplier deletion removes a pending local row as requested', asyn
   const deletion = queries.find((query) => /UPDATE reference_records\s+SET deleted_at/.test(query.sql))
   assert.ok(deletion)
   assert.doesNotMatch(deletion.sql, /sync_status IS DISTINCT FROM 'pending'/)
+  assert.equal(queries.filter((query) => query.sql.includes('INSERT INTO jobs')).length, 2)
+  assert.equal(queries.at(-1)?.sql, 'COMMIT')
+})
+
+test('full roster reads clear old purchasers while preserving a pending local assignment', async () => {
+  const originalFetch = globalThis.fetch
+  let remoteFields: Record<string, unknown> = {}
+  let pending = false
+  let stored: unknown
+  globalThis.fetch = (async (input) => {
+    if (String(input).includes('/auth/v3/tenant_access_token/')) {
+      return new Response(JSON.stringify({ tenant_access_token: 'tenant-token' }))
+    }
+    return new Response(JSON.stringify({ code: 0, data: { record: { record_id: 'rec-supplier', fields: remoteFields } } }))
+  }) as typeof fetch
+  const client = {
+    query: async (sql: string, params?: unknown[]) => {
+      if (sql.includes('SELECT business_id, payload, sync_status, deleted_at')) {
+        return { rows: [{ business_id: '15', payload: { fields: {
+          序号: '15', 供应商名称: '测试', 采购员: 'on_old',
+        } }, sync_status: pending ? 'pending' : 'synced', deleted_at: null, source_version: 1 }] }
+      }
+      if (sql.includes('INSERT INTO reference_records')) stored = params?.[4]
+      return { rows: [], rowCount: 1 }
+    },
+    release: () => undefined,
+  }
+  const pool = {
+    query: async () => ({ rows: [{ table_name: '供应商花名册' }] }),
+    connect: async () => client,
+  } as never
+  const supplierConfig = loadConfig({
+    NODE_ENV: 'test', FEISHU_APP_ID: 'app-id', FEISHU_APP_SECRET: 'app-secret',
+    FEISHU_SUPPLIER_ROSTER_BASE_TOKEN: 'supplier-base', FEISHU_SUPPLIER_ROSTER_TABLE_ID: 'supplier-table',
+  })
+  try {
+    for (pending of [false, true]) {
+      for (const value of [undefined, null, '', []]) {
+        remoteFields = { 供应商名称: '测试', ...(value === undefined ? {} : { 采购员: value }) }
+        await syncReferenceFromEvent(pool, supplierConfig, {
+          tableId: 'supplier-table', recordId: 'rec-supplier', revision: '2', action: 'changed',
+        })
+        assert.deepEqual(stored, {
+          source: { table_id: 'supplier-table', revision: 2 },
+          fields: { 序号: '15', 供应商名称: '测试', 采购员: pending ? 'on_old' : '' },
+        })
+      }
+    }
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })

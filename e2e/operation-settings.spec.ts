@@ -59,7 +59,7 @@ const laborRecord = {
   updatedAt: '2026-09-08T06:54:00.000Z',
 }
 
-async function mockAuth(page: Page) {
+async function mockAuth(page: Page, roles = userPayload.user.roles) {
   await page.addInitScript(() => {
     class MockEventSource extends EventTarget {
       constructor(url) {
@@ -75,7 +75,7 @@ async function mockAuth(page: Page) {
   await context.route('**/api/auth/me', async (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    body: JSON.stringify(userPayload),
+    body: JSON.stringify({ ...userPayload, user: { ...userPayload.user, roles } }),
   }))
   await context.route('**/api/quotes/events', async (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' }))
   await context.route('**/api/quotes?*', async (route) => route.fulfill({
@@ -109,16 +109,14 @@ async function mockAuth(page: Page) {
   })
 }
 
-async function setOperationSetting(page: Page, name: '新标签页打开记录' | '弹窗内打开旧系统记录' | '仅勾选列切换选中' | '列表页面竖向滚动' | '详情自动保存', checked: boolean) {
-  await page.getByRole('button', { name: '操作设置' }).click()
-  const dialog = page.getByRole('dialog', { name: '操作设置' })
-  await expect(dialog).toBeVisible()
-  const checkbox = dialog.getByRole('checkbox', { name })
+async function setOperationSetting(page: Page, name: '新标签页打开记录' | '弹窗内打开旧系统记录' | '仅勾选列切换选中' | '列表页面竖向滚动' | '详情自动保存' | '使用新版表格创建报价和生产单', checked: boolean) {
+  const returnPath = new URL(page.url()).pathname
+  await page.goto('/settings')
+  const checkbox = page.getByRole('checkbox', { name })
   if (checked) await checkbox.check()
   else await checkbox.uncheck()
   await expect(checkbox).toHaveJSProperty('checked', checked)
-  await page.getByRole('button', { name: '关闭操作设置' }).click()
-  await expect(dialog).toHaveCount(0)
+  await page.goto(returnPath)
 }
 
 async function setOpenRecordsInNewTab(page: Page, checked: boolean) {
@@ -145,8 +143,8 @@ test('operation settings default to opening records in a new tab, checkbox-only 
   await mockAuth(page)
   await page.goto('/quotes')
   await waitForQuoteList(page)
-  await page.getByRole('button', { name: '操作设置' }).click()
-  const dialog = page.getByRole('dialog', { name: '操作设置' })
+  await page.goto('/settings')
+  const dialog = page.getByRole('main')
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('checkbox', { name: '新标签页打开记录' })).toBeChecked()
   await expect(dialog.getByRole('checkbox', { name: '仅勾选列切换选中' })).toBeChecked()
@@ -155,8 +153,7 @@ test('operation settings default to opening records in a new tab, checkbox-only 
   await expect(dialog.getByRole('checkbox', { name: '弹窗内打开旧系统记录' })).toBeChecked()
   await expect(dialog.getByRole('radio', { name: '顶部' })).toBeChecked()
   await expect(dialog.getByRole('radio', { name: '底部' })).not.toBeChecked()
-  await page.getByRole('button', { name: '关闭操作设置' }).click()
-  await expect(dialog).toHaveCount(0)
+  await page.goto('/quotes')
   await expect(tableScroller(page)).toHaveAttribute('data-page-vertical-scroll', 'true')
   await expect(tableScroller(page)).toHaveAttribute('data-h-scroll-position', 'top')
   await expect(page.locator('[data-workspace-table-top-scroll]')).toHaveCount(1)
@@ -164,6 +161,73 @@ test('operation settings default to opening records in a new tab, checkbox-only 
   const popup = await clickOpensNewTab(page, page.locator('tbody tr').first())
   await expect(popup).toHaveURL(/\/quotes\/e2e-quote-001$/)
   await expect(page).toHaveURL(/\/quotes$/)
+})
+
+test('quote creation switches to the pasteable grid only after enabling the setting', async ({ page }) => {
+  await mockAuth(page, [...userPayload.user.roles, { code: 'sales', name: '业务员' }])
+  await page.goto('/quotes')
+  await waitForQuoteList(page)
+  await expect(page.getByRole('link', { name: '操作设置' })).toHaveAttribute('href', '/settings')
+  await expect(page.getByRole('button', { name: '新建报价' })).toBeVisible()
+
+  await page.goto('/settings')
+  const gridToggle = page.getByRole('checkbox', { name: '使用新版表格创建报价和生产单' })
+  await expect(gridToggle).not.toBeChecked()
+  await gridToggle.check()
+  await page.goto('/quotes')
+  await expect(page.getByRole('button', { name: '新建报价' })).toBeVisible()
+  await page.getByRole('button', { name: '新建报价' }).click()
+  await expect(page.getByRole('dialog', { name: '新建报价' })).toBeVisible()
+  await expect(page.getByText('每行一款产品，单款与批量统一填写。')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: '第1行 SKU' })).toBeVisible()
+  await expect(page.getByLabel('自定义行高')).toHaveAttribute('max', '200')
+  await page.getByLabel('第1行 SKU', { exact: true }).evaluate((target) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', 'MAT-PASTE-01\t描述一\tS925\t戒指\t客户一\nMAT-PASTE-02\t描述二\t14K\t耳钉\t客户二')
+    target.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+  })
+  await expect(page.getByLabel('第2行 SKU', { exact: true })).toHaveValue('MAT-PASTE-02')
+  await expect(page.getByLabel('第1行 材质', { exact: true })).toHaveValue('S925')
+  await page.getByLabel('第1行 材质', { exact: true }).selectOption('14K')
+  await expect(page.getByLabel('第1行 材质', { exact: true })).toHaveValue('14K')
+  await page.getByLabel('第1行产品图片，点击后可粘贴图片').evaluate((target) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.items.add(new File(['test image'], 'clipboard.png', { type: 'image/png' }))
+    target.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+  })
+  await expect(page.getByRole('img', { name: 'clipboard.png' })).toHaveCount(1)
+})
+
+test('quote grid images scale with row height and support hover preview, modal view, and single-image deletion', async ({ page }) => {
+  await mockAuth(page, [...userPayload.user.roles, { code: 'sales', name: '业务员' }])
+  await page.goto('/settings')
+  await page.getByRole('checkbox', { name: '使用新版表格创建报价和生产单' }).check()
+  await page.goto('/quotes')
+  await waitForQuoteList(page)
+  await page.getByRole('button', { name: '新建报价' }).click()
+  const dialog = page.getByRole('dialog', { name: '新建报价' })
+  const imageCell = page.getByLabel('第1行产品图片，点击后可粘贴图片')
+  await imageCell.evaluate((target) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.items.add(new File(['first'], 'first.png', { type: 'image/png' }))
+    clipboardData.items.add(new File(['second'], 'second.png', { type: 'image/png' }))
+    target.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+  })
+  await expect(dialog.getByRole('img', { name: 'first.png' })).toHaveCount(1)
+  await expect(dialog.getByRole('img', { name: 'second.png' })).toHaveCount(1)
+  const first = dialog.getByRole('button', { name: '查看第1行图片 first.png' })
+  await first.hover()
+  await expect(page.locator('[data-image-hover-preview]')).toBeVisible()
+  await first.click()
+  await expect(page.getByRole('dialog', { name: '图片预览' })).toBeVisible()
+  await page.getByRole('button', { name: '关闭图片预览' }).click()
+  await expect(page.getByRole('dialog', { name: '图片预览' })).toHaveCount(0)
+  const row = dialog.getByRole('img', { name: 'first.png' }).locator('..').locator('..')
+  await row.getByRole('button', { name: '删除第1行图片 first.png' }).click()
+  await expect(dialog.getByRole('img', { name: 'first.png' })).toHaveCount(0)
+  await expect(dialog.getByRole('img', { name: 'second.png' })).toHaveCount(1)
+  await dialog.getByLabel('自定义行高').fill('121')
+  await expect(dialog.getByRole('img', { name: 'second.png' })).toHaveCSS('width', '107px')
 })
 
 test('unchecking new-tab setting opens quote, labor record ID and related quote in the current tab', async ({ page }) => {
@@ -202,11 +266,10 @@ test('keeps the new-tab setting after reload', async ({ page }) => {
   await setOpenRecordsInNewTab(page, false)
   await page.reload()
   await waitForQuoteList(page)
-  await page.getByRole('button', { name: '操作设置' }).click()
-  const dialog = page.getByRole('dialog', { name: '操作设置' })
-  await expect(dialog.getByRole('checkbox', { name: '新标签页打开记录' })).not.toBeChecked()
-  await expect(dialog.getByRole('checkbox', { name: '仅勾选列切换选中' })).toBeChecked()
-  await expect(dialog.getByRole('checkbox', { name: '详情自动保存' })).not.toBeChecked()
+  await page.goto('/settings')
+  await expect(page.getByRole('checkbox', { name: '新标签页打开记录' })).not.toBeChecked()
+  await expect(page.getByRole('checkbox', { name: '仅勾选列切换选中' })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: '详情自动保存' })).not.toBeChecked()
 })
 
 test('keeps quote auto-save after reload', async ({ page }) => {
@@ -216,8 +279,8 @@ test('keeps quote auto-save after reload', async ({ page }) => {
   await setOperationSetting(page, '详情自动保存', true)
   await page.reload()
   await waitForQuoteList(page)
-  await page.getByRole('button', { name: '操作设置' }).click()
-  await expect(page.getByRole('dialog', { name: '操作设置' }).getByRole('checkbox', { name: '详情自动保存' })).toBeChecked()
+  await page.goto('/settings')
+  await expect(page.getByRole('checkbox', { name: '详情自动保存' })).toBeChecked()
 })
 
 test('unchecking checkbox-only selection lets a row click toggle instead of opening', async ({ page }) => {
@@ -258,9 +321,8 @@ test('keeps the checkbox-only selection setting after reload and lets a labor ro
   await setOperationSetting(page, '仅勾选列切换选中', false)
   await page.reload()
   await waitForQuoteList(page)
-  await page.getByRole('button', { name: '操作设置' }).click()
-  await expect(page.getByRole('dialog', { name: '操作设置' }).getByRole('checkbox', { name: '仅勾选列切换选中' })).not.toBeChecked()
-  await page.getByRole('button', { name: '关闭操作设置' }).click()
+  await page.goto('/settings')
+  await expect(page.getByRole('checkbox', { name: '仅勾选列切换选中' })).not.toBeChecked()
 
   await page.goto('/labor-fee')
   await waitForLaborList(page)
@@ -294,16 +356,12 @@ test('unchecking list page vertical scroll keeps the table scrolling inside the 
   await expect.poll(() => table.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto')
   await expect.poll(() => table.evaluate((el) => getComputedStyle(el).overflowX)).toBe('auto')
   await expect(page.locator('[data-app-page-shell]')).toHaveClass(/overflow-hidden/)
-  await page.getByRole('button', { name: '操作设置' }).click()
-  const dialog = page.getByRole('dialog', { name: '操作设置' })
-  await expect(dialog.getByRole('checkbox', { name: '列表页面竖向滚动' })).not.toBeChecked()
-  await expect(dialog.getByRole('radio', { name: '顶部' })).toHaveCount(0)
-  await page.getByRole('button', { name: '关闭操作设置' }).click()
+  await page.goto('/settings')
+  await expect(page.getByRole('checkbox', { name: '列表页面竖向滚动' })).not.toBeChecked()
+  await expect(page.getByRole('radio', { name: '顶部' })).toHaveCount(0)
+  await page.goto('/quotes')
   await page.reload()
   await waitForQuoteList(page)
-  await page.getByRole('button', { name: '操作设置' }).click()
-  await expect(page.getByRole('dialog', { name: '操作设置' }).getByRole('checkbox', { name: '列表页面竖向滚动' })).not.toBeChecked()
-  await page.getByRole('button', { name: '关闭操作设置' }).click()
   await expect(tableScroller(page)).toHaveAttribute('data-page-vertical-scroll', 'false')
   await expect(page.locator('[data-workspace-table-top-scroll]')).toHaveCount(0)
 })
@@ -317,11 +375,11 @@ test('horizontal scrollbar can move from the table top to the bottom while page 
   const topBar = page.locator('[data-workspace-table-top-scroll]')
   await expect(topBar).toHaveCount(1)
 
-  await page.getByRole('button', { name: '操作设置' }).click()
-  const dialog = page.getByRole('dialog', { name: '操作设置' })
-  await dialog.getByRole('radio', { name: '底部' }).check()
-  await expect(dialog.getByRole('radio', { name: '底部' })).toBeChecked()
-  await page.getByRole('button', { name: '关闭操作设置' }).click()
+  await page.goto('/settings')
+  await page.getByRole('radio', { name: '底部' }).check()
+  await expect(page.getByRole('radio', { name: '底部' })).toBeChecked()
+  await page.goto('/quotes')
+  await waitForQuoteList(page)
 
   await expect(table).toHaveAttribute('data-h-scroll-position', 'bottom')
   await expect(page.locator('[data-workspace-table-top-scroll]')).toHaveCount(0)
@@ -336,6 +394,6 @@ test('horizontal scrollbar can move from the table top to the bottom while page 
   await page.reload()
   await waitForQuoteList(page)
   await expect(tableScroller(page)).toHaveAttribute('data-h-scroll-position', 'bottom')
-  await page.getByRole('button', { name: '操作设置' }).click()
-  await expect(page.getByRole('dialog', { name: '操作设置' }).getByRole('radio', { name: '底部' })).toBeChecked()
+  await page.goto('/settings')
+  await expect(page.getByRole('radio', { name: '底部' })).toBeChecked()
 })

@@ -20,6 +20,8 @@ import { draftImageToUploadFile } from './quoteSubmissionImages'
 import { assertImageUploadFileCount, BULK_QUOTE_CREATE_WARN_COUNT, MAX_EXCEL_IMPORT_BYTES, excelImportFileTooLargeMessage } from '../../shared/upload-limits'
 import { UiButton } from './UiButton'
 import { ExcelPasteArea } from './ExcelPasteArea'
+import { useOperationSettings } from './operationSettings'
+import { DesignDevProductionOrderGrid } from './DesignDevProductionOrderGrid'
 
 function bulkCreateConfirmMessage(count: number) {
   if (count < BULK_QUOTE_CREATE_WARN_COUNT) return null
@@ -37,10 +39,12 @@ function originNotAllowedMessage(origin: ExcelProductionOrderOrigin) {
 
 export function DesignDevProductionOrderModal({
   allowedOrigins,
+  roleCodes,
   onClose,
   onCreated,
 }: {
   allowedOrigins: ExcelProductionOrderOrigin[]
+  roleCodes: string[]
   onClose: () => void
   onCreated: () => void
 }) {
@@ -50,6 +54,8 @@ export function DesignDevProductionOrderModal({
   const [parsing, setParsing] = useState(false)
   const [downloading, setDownloading] = useState(false)
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false)
+  const [pendingItems, setPendingItems] = useState<ImportedDesignDevOrder[] | null>(null)
+  const useGridCreateForms = useOperationSettings().useGridCreateForms
   const startOperation = useOperationCenter()
   const ordersRef = useRef<ImportedDesignDevOrder[]>([])
   const dialogRef = useRef<HTMLElement>(null)
@@ -190,18 +196,20 @@ export function DesignDevProductionOrderModal({
     })
   }
 
-  const submit = (confirmed = false) => {
-    if (!orders.length || busy) return
-    if (orders.length > MAX_DESIGN_DEV_IMPORT_ORDERS) {
+  const submitItems = (items: ImportedDesignDevOrder[], confirmed = false) => {
+    if (!items.length || busy) return
+    if (items.length > MAX_DESIGN_DEV_IMPORT_ORDERS) {
       setError(`一次最多提交 ${MAX_DESIGN_DEV_IMPORT_ORDERS} 条生产单。`)
       return
     }
-    if (!confirmed && bulkCreateConfirmMessage(orders.length)) {
+    if (!confirmed && bulkCreateConfirmMessage(items.length)) {
+      setPendingItems(items)
       setBulkConfirmOpen(true)
       return
     }
-    commitSubmit(orders)
+    commitSubmit(items)
   }
+  const submit = (confirmed = false) => submitItems(orders, confirmed)
 
   return (
     <div className="ui-overlay fixed inset-0 z-30 flex items-center justify-center p-4">
@@ -218,7 +226,7 @@ export function DesignDevProductionOrderModal({
             <X size={17} />
           </button>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        {useGridCreateForms ? <DesignDevProductionOrderGrid allowedOrigins={allowedOrigins} roleCodes={roleCodes} disabled={busy} onCancel={onClose} onSubmit={(items) => submitItems(items)} /> : <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[#dbe8e2] bg-[#f7fcf9] p-4">
             <div>
               <h3 className="font-semibold text-[#1f5f46]">导入生产单</h3>
@@ -280,23 +288,23 @@ export function DesignDevProductionOrderModal({
               ))}
             </ul>
           )}
-        </div>
-        <footer className="flex items-center justify-end gap-2 border-t border-[#e5ebec] bg-[#fbfdfc] px-6 py-4">
+        </div>}
+        {!useGridCreateForms && <footer className="flex items-center justify-end gap-2 border-t border-[#e5ebec] bg-[#fbfdfc] px-6 py-4">
           <button type="button" onClick={onClose} disabled={busy} className="h-9 rounded-md border border-[#dce5e6] bg-white px-4 text-sm font-semibold text-[#607078] hover:bg-[#f4f7f6] disabled:opacity-50">取消</button>
-          <UiButton type="button" onClick={() => submit()} disabled={!orders.length || busy} className="gap-2 px-4" variant="primary" size="md">
+          {!useGridCreateForms && <UiButton type="button" onClick={() => submit()} disabled={!orders.length || busy} className="gap-2 px-4" variant="primary" size="md">
             <Send size={16} />
             提交生产单
-          </UiButton>
-        </footer>
+          </UiButton>}
+        </footer>}
       </section>
       {bulkConfirmOpen && (
         <ConfirmDialog
           title="确认批量新建生产单"
-          message={bulkCreateConfirmMessage(orders.length) ?? ''}
+          message={bulkCreateConfirmMessage((pendingItems ?? orders).length) ?? ''}
           confirmLabel="继续提交"
           busy={false}
           onCancel={() => setBulkConfirmOpen(false)}
-          onConfirm={() => submit(true)}
+          onConfirm={() => { const items = pendingItems ?? orders; setPendingItems(null); submitItems(items, true) }}
         />
       )}
     </div>

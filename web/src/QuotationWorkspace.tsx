@@ -4,12 +4,14 @@ import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router'
 import {
   ArrowLeftRight,
+  ClipboardList,
   Check,
-  Clock3,
   Copy,
+  Factory,
   FileOutput,
-  FileText,
+  History,
   Plus,
+  ScanSearch,
   Send,
   RefreshCw,
   Trash2,
@@ -42,13 +44,15 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { BatchProductionOrderDialog, ProductionOrderDialog } from './ProductionOrderDialog'
 import { useOperationNotify } from './OperationCenter'
 import { openAppRecord } from './openAppTab'
-import { StatCard } from './quoteWorkspaceUi'
+import { WorkspaceStatusBar } from './WorkspaceStatusBar'
 import { QuoteWorkspaceTable } from './QuoteWorkspaceTable'
 import { useListPageVerticalScroll, useOpenRecordsInNewTab, useSelectOnlyFromCheckboxColumn } from './operationSettings'
 import { isQuoteRecognizing, QUOTE_RECOGNITION_BLOCKED_MESSAGE } from './quoteRecognitionUi'
 import { emptyWorkspaceListView, resolveWorkspaceListView, shouldToggleWorkspaceRowOnActivate, useResetPageWhenFiltersChange, useWorkspaceListViewPersistence, workspaceListFillClasses } from './workspaceListViewState'
 import { useQuoteWorkspaceListData } from './useQuoteWorkspaceListData'
 import { useQuoteWorkspaceActions } from './useQuoteWorkspaceActions'
+import { useOperationSettings } from './operationSettings'
+import { QuoteOrderGridDialog } from './QuoteOrderGridDialog'
 
 const NewQuoteModal = lazy(() => import('./NewQuoteModal').then(({ NewQuoteModal: modal }) => ({ default: modal })))
 
@@ -61,6 +65,7 @@ export function QuotationWorkspace({ canCreateQuote = true, canSubmitReview = fa
   const openInNewTab = useOpenRecordsInNewTab()
   const selectOnlyFromCheckboxColumn = useSelectOnlyFromCheckboxColumn()
   const listPageVerticalScroll = useListPageVerticalScroll()
+  const useGridCreateForms = useOperationSettings().useGridCreateForms
   const listLayout = workspaceListFillClasses(listPageVerticalScroll)
   const notify = useOperationNotify()
   const [nowMs, setNowMs] = useState(() => Date.now())
@@ -260,7 +265,7 @@ export function QuotationWorkspace({ canCreateQuote = true, canSubmitReview = fa
             : column.type === 'number'
               ? 'number'
               : 'text'
-      map.set(column.id, { field: column.id, type, options: column.id === 'status' ? quoteStatusOptions : column.id === 'orderStatus' ? ['未下发', '已下发', '已变更', '已撤回'] : [] })
+      map.set(column.id, { field: column.id, type, options: column.id === 'status' ? quoteStatusOptions : column.id === 'orderStatus' ? ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核', '工费报价处理中', '工费待审核', '工费审核通过', '工费退回报价', '工费退回跟单', '已下生产单'] : [] })
     }
     const statusMeta = map.get('status')
     map.set('status', {
@@ -317,10 +322,24 @@ export function QuotationWorkspace({ canCreateQuote = true, canSubmitReview = fa
   const resetColumns = () => { setColumnOrder(defaultQuoteColumnOrder); setVisibleColumnIds(availableColumnIds) }
   return <>
     <div className={listLayout.root}>
-    <section className={listLayout.stats}>
-      <StatCard label="全部报价" value={quoteSummary.all} icon={FileText} selected={status === 'all'} onClick={() => { setStatus('all'); setPage(1) }} />
-      {quoteStatusOptions.map((option) => { const summaryKey = ({ '业务确认': 'businessConfirmation', '报价审核': 'quoteReview', '审核通过': 'approved', '退回业务': 'returned' } as Record<string, keyof typeof quoteSummary>)[option] ?? 'businessConfirmation'; return <StatCard key={option} label={option} value={quoteSummary[summaryKey]} icon={Clock3} selected={status === option} onClick={() => { setStatus(option); setPage(1) }} /> })}
-    </section>
+      <WorkspaceStatusBar
+        label="报价工作台分类筛选"
+        selected={status}
+        onChange={(value) => { setStatus(value); setPage(1) }}
+        secondaryLabel="流程状态"
+        primary={[
+          { value: 'all', label: '全部', count: quoteSummary.all, icon: ClipboardList },
+          { value: 'recognizing', label: '识别中', count: quoteSummary.recognizing ?? 0, icon: ScanSearch },
+          { value: 'sent', label: '已下发', count: quoteSummary.sent ?? 0, icon: Send },
+          { value: 'legacy_import', label: '旧系统导入', count: quoteSummary.legacyImport ?? 0, icon: History },
+          { value: 'production_ordered', label: '已下生产单', count: quoteSummary.productionOrdered ?? 0, icon: Factory },
+        ]}
+        secondary={quoteStatusOptions.map((value) => ({
+          value,
+          label: value,
+          count: quoteSummary[({ '业务确认': 'businessConfirmation', '报价审核': 'quoteReview', '审核通过': 'approved', '退回业务': 'returned' } as Record<string, keyof typeof quoteSummary>)[value] ?? 'businessConfirmation'] ?? 0,
+        }))}
+      />
     <section className={listLayout.section}>
       <div className="shrink-0">
       <WorkspaceToolbar placeholder="搜索记录 ID、旧系统ID、SKU、客户名称、产品描述、款式或材质；多个关键词用空格分隔" query={query} onQueryChange={setQuery} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setStatus('all'); setColumnFilters([]); setSortField(''); setSortDirection('asc') }} action={<QuoteListControls compact columnOrder={columnOrder.filter((id) => availableColumnIds.includes(id))} visibleColumnIds={visibleColumnIds.filter((id) => availableColumnIds.includes(id))} onToggleColumn={toggleColumn} onReorderColumns={reorderColumns} onResetColumns={resetColumns} />} />
@@ -384,7 +403,9 @@ export function QuotationWorkspace({ canCreateQuote = true, canSubmitReview = fa
     {confirmation && <ConfirmDialog message={confirmation.message} confirmLabel={confirmation.confirmLabel} variant={confirmation.variant} busy={confirmationBusy} onCancel={() => { if (!confirmationBusy) setConfirmation(null) }} onConfirm={() => { setConfirmationBusy(true); void Promise.resolve(confirmation.action()).finally(() => { setConfirmationBusy(false); setConfirmation(null) }) }} />}
     {productionOrderQuote && <ProductionOrderDialog quote={productionOrderQuote} onClose={() => setProductionOrderQuote(null)} onSubmit={createProductionOrder} />}
     {batchProductionOrderPreview && <BatchProductionOrderDialog selectedCount={batchProductionOrderPreview.selectedCount} eligibleCount={batchProductionOrderPreview.eligible.length} excludedCount={batchProductionOrderPreview.excludedCount} onClose={() => setBatchProductionOrderPreview(null)} onSubmit={batchProductionOrder} />}
-    {canCreateQuote && newQuoteOpen && <AsyncLoadBoundary title="新建报价加载失败" description="报价弹窗资源未能加载，请重新加载页面后再试。"><Suspense fallback={<WorkspaceLoading />}><NewQuoteModal onClose={() => setNewQuoteOpen(false)} onSubmit={addDraftQuotes} /></Suspense></AsyncLoadBoundary>}
+    {canCreateQuote && newQuoteOpen && (useGridCreateForms
+      ? <QuoteOrderGridDialog onClose={() => setNewQuoteOpen(false)} onSubmit={addDraftQuotes} />
+      : <AsyncLoadBoundary title="新建报价加载失败" description="报价弹窗资源未能加载，请重新加载页面后再试。"><Suspense fallback={<WorkspaceLoading />}><NewQuoteModal onClose={() => setNewQuoteOpen(false)} onSubmit={addDraftQuotes} /></Suspense></AsyncLoadBoundary>)}
   </>
 }
 

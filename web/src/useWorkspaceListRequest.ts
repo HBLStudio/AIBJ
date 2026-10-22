@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
+import { useSupplierRosterChanges } from './useSupplierRosterChanges'
 
 export function useWorkspaceListRequest<T>(options: {
   url: string
   reloadKey?: number
+  supplierRosterUpdates?: boolean
   onData: (data: T) => void
   setLoading: (loading: boolean) => void
   setError: (error: string | null) => void
@@ -33,5 +35,6 @@ export function useWorkspaceListRequest<T>(options: {
     void load()
     return () => controller.current?.abort()
   }, [options.url, options.reloadKey, load])
+  useSupplierRosterChanges(() => { void load() }, options.supplierRosterUpdates ?? false)
   return load
 }

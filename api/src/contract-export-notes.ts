@@ -38,6 +38,13 @@ export function formatContractExportSupplierNotes(notes: Array<{ body: string; c
     .join('\n')
 }
 
+export function withSilverInventoryRemark(productionRequirements: string | null | undefined, supplierNotes: string) {
+  if (!productionRequirements?.includes('我们提供银胚')) return supplierNotes
+  const remark = '不消耗银库存'
+  if (supplierNotes.split(/\r?\n/).some((line) => line.trim() === remark)) return supplierNotes
+  return [supplierNotes.trimEnd(), remark].filter(Boolean).join('\n')
+}
+
 export function parseContractExportSupplierNoteAttachments(value: unknown): ContractExportSupplierNoteImage[] {
   const list = Array.isArray(value)
     ? value

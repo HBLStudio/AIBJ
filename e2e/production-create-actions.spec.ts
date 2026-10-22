@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test'
-import ExcelJS from 'exceljs'
 
 test('assignment confirmation and void share the fixed top action bar', async ({ page }, testInfo) => {
   const detail = {
     id: 'po-assignment', feishuRecordId: null, sku: 'ASSIGN-TEST', image: null,
-    productionRequirements: '业务指派跟单测试', createMethod: 'manual', createMethodLabel: '手工新建',
+    productionRequirements: '业务指派跟单测试', createMethod: 'manual', createMethodLabel: '人工创建',
     orderType: '样品', status: '待指派跟单员', cadResult: null, sampleResult: null,
     shipped: null, voided: false, complete: false, handler: null,
     salesperson: { unionId: 'sales-test', name: '测试业务员' },
@@ -67,7 +66,7 @@ test('assignment confirmation and void share the fixed top action bar', async ({
   })
 })
 
-test('pasted Excel file keeps embedded images and partial results across bulk switching and retries only failed rows', async ({ page }) => {
+test('pasted cell rows keep attachments and partial results and retry only failed rows', async ({ page }) => {
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: {
     unionId: 'sales-test', name: '测试业务员', roles: [{ code: 'sales', name: '业务员' }],
   } } }))
@@ -89,38 +88,33 @@ test('pasted Excel file keeps embedded images and partial results across bulk sw
   })
   await page.goto('/production-orders')
   await page.getByRole('button', { name: '新建生产单', exact: true }).click()
-  await page.getByRole('button', { name: '批量', exact: true }).click()
+  await page.getByLabel('第1行 SKU', { exact: true }).evaluate((target) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', ['IMPORT-FIRST', 'IMPORT-SECOND'].map((sku) =>
+      [sku, '样品', '正常交期', '1', '', '', '', '', '粘贴测试'].join('\t')).join('\n'))
+    target.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+  })
   const base64 = await page.evaluate(() => {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 500
     canvas.getContext('2d')!.fillRect(0, 0, 500, 500)
     return canvas.toDataURL('image/png').split(',')[1]
   })
-  const workbook = new ExcelJS.Workbook()
-  await workbook.xlsx.readFile('web/public/手工生产单导入模板.xlsx')
-  const sheet = workbook.worksheets[0]
-  sheet.spliceRows(2, sheet.rowCount - 1)
-  const imageId = workbook.addImage({ base64, extension: 'png' })
-  for (const [index, sku] of ['IMPORT-FIRST', 'IMPORT-SECOND'].entries()) {
-    sheet.addRow(['', sku, '样品', '正常交期', 1, '', '', '', '导入测试', '', '', ''])
-    sheet.addImage(imageId, { tl: { col: 11, row: index + 1 }, ext: { width: 100, height: 100 } })
+  for (const row of [1, 2]) {
+    await page.getByLabel(`第${row}行添加产品图`, { exact: true }).setInputFiles({
+      name: 'product.png', mimeType: 'image/png', buffer: Buffer.from(base64, 'base64'),
+    })
   }
-  await page.getByRole('group', { name: 'Excel 文件上传' }).evaluate((element, base64) => {
-    const data = new DataTransfer()
-    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
-    data.items.add(new File([bytes], 'orders.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
-    element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, clipboardData: data }))
-  }, Buffer.from(await workbook.xlsx.writeBuffer()).toString('base64'))
-  await expect(page.getByText('已解析 2 行', { exact: false })).toBeVisible()
-  await page.getByRole('button', { name: '批量创建', exact: true }).click()
-  await expect(page.getByRole('button', { name: '重试失败行', exact: true })).toBeEnabled()
-  await expect(page.getByRole('row').filter({ hasText: 'IMPORT-FIRST' })).toContainText('已创建')
-  await expect(page.getByRole('row').filter({ hasText: 'IMPORT-SECOND' })).toContainText('暂时不可用')
-  await page.getByRole('button', { name: '批量', exact: true }).click()
-  await page.getByRole('button', { name: '批量', exact: true }).click()
-  await expect(page.getByRole('row').filter({ hasText: 'IMPORT-FIRST' })).toContainText('已创建')
-  await page.getByRole('button', { name: '重试失败行', exact: true }).click()
-  await expect(page.getByRole('cell', { name: '已创建', exact: true })).toHaveCount(2)
+  await expect(page.getByText('共 2 行 / 最多 100 行', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '提交生产单', exact: true }).click()
+  await expect(page.getByRole('button', { name: '提交生产单', exact: true })).toBeEnabled()
+  await expect(page.getByRole('textbox', { name: '第1行 SKU' })).toHaveValue('IMPORT-FIRST')
+  await expect(page.getByRole('textbox', { name: '第2行 SKU' })).toHaveValue('IMPORT-SECOND')
+  await expect(page.getByText('已创建', { exact: true })).toHaveCount(1)
+  await expect(page.getByText('创建失败，请修改后重试。', { exact: true })).toHaveCount(1)
+  await expect(page.getByRole('textbox', { name: '第1行 SKU' })).toHaveValue('IMPORT-FIRST')
+  await page.getByRole('button', { name: '提交生产单', exact: true }).click()
+  await expect.poll(() => attempts.length).toBe(3)
   expect(attempts.map((item) => item.sku)).toEqual(['IMPORT-FIRST', 'IMPORT-SECOND', 'IMPORT-SECOND'])
   expect(attempts[1].key).toBeTruthy()
   expect(attempts[2].key).toBe(attempts[1].key)

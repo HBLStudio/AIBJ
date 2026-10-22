@@ -53,7 +53,7 @@ test('listLaborWorkspaceComments tags related quote comments as source quote', a
         return {
           rows: [{
             id: 'lc-1', authorUnionId: 'on-quoter', authorName: '报价员', body: '工费评论', commentType: 'general',
-            approvalAction: 'return', sourceKey: null, createdAt: '2026-09-02T00:00:00.000Z', source: 'labor',
+            approvalAction: 'return', sourceKey: null, createdAt: new Date('2026-09-02T00:00:00.000Z'), source: 'labor',
             attachments: [], mentions: [],
           }],
         }
@@ -63,7 +63,7 @@ test('listLaborWorkspaceComments tags related quote comments as source quote', a
         return {
           rows: [{
             id: 'qc-1', authorUnionId: 'on-sales', authorName: '业务员', body: '历史报价评论', commentType: 'general',
-            approvalAction: 'return', sourceKey: null, createdAt: '2026-08-01T00:00:00.000Z', source: 'quote',
+            approvalAction: 'return', sourceKey: null, createdAt: new Date('2026-08-01T00:00:00.000Z'), source: 'quote',
             attachments: [], mentions: [],
           }],
         }

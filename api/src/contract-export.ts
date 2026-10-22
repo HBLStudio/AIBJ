@@ -14,7 +14,7 @@ import {
   loadVisibleContractRows,
   resolveContractRowsByRequestIds,
 } from './contract-access.js'
-import { loadContractExportSupplierNotes } from './contract-export-notes.js'
+import { loadContractExportSupplierNotes, withSilverInventoryRemark } from './contract-export-notes.js'
 import {
   createSupplierContractWorkbook,
   type ContractExportImage,
@@ -166,7 +166,7 @@ export function toContractExportRecord(
     versionFee,
     orderType: displayProductionOrderType(fields.订单类型),
     handler: payloadFieldText(fields.跟单员) || row.purchaser_name || '',
-    quoteNotes: supplierNotes,
+    quoteNotes: withSilverInventoryRemark(detail.productionRequirements, supplierNotes),
     cadImages: uniqueAttachmentRefs(
       contractExportImageGroups(fields, detail.material ?? '', Boolean(detail.designDevUpload)),
     ),
@@ -183,7 +183,8 @@ export function toContractExportRecord(
 }
 
 function productionOrderFields(value: unknown) {
-  return payloadFields(value)
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  return { ...(value as Record<string, unknown>), ...payloadFields(value) }
 }
 
 function numberOrEmpty(...values: unknown[]): number | '' {
@@ -253,7 +254,9 @@ export function toPurchaseExportRecord(
   const purchaseRecord = {
     material,
     supplier: base.supplier,
-    followerSku: purchaseFollowerSku(fields, productionFields),
+    followerSku: row.labor_status === '审核通过'
+      ? payloadFieldText(fields.SKU) ?? ''
+      : purchaseFollowerSku(fields, productionFields),
     followerRequirements: row.labor_status === '审核通过'
       ? detail.productionRequirements ?? ''
       : purchaseFollowerRequirements(fields, productionFields),
@@ -261,7 +264,10 @@ export function toPurchaseExportRecord(
     silverPrice: numberOrEmpty(detail.silverPrice, calculationFields.银价),
     laborFee: base.laborFee,
     handler: payloadFieldText(productionFields.跟单员) || payloadFieldText(fields.跟单员) || base.handler,
-    quoteNotes: base.quoteNotes,
+    quoteNotes: withSilverInventoryRemark(
+      row.labor_status === '审核通过' ? detail.productionRequirements : purchaseFollowerRequirements(fields, productionFields),
+      supplierNotes,
+    ),
     cadImages,
     goldWeight: isGoldMaterial(material) ? totalWeight : '',
     totalGoldWeight: isGoldMaterial(material) && typeof totalWeight === 'number' ? totalWeight * base.quantity : '',

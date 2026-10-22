@@ -14,7 +14,7 @@
 | 蓝/绿 API | `127.0.0.1:8791` / `127.0.0.1:8792` |
 | Vite | `127.0.0.1:5174`，仅本机调试，**不是**公网入口 |
 | FRP | 樱花 AIBJ2 → `8780`。**发布不改 FRP** |
-| 常驻服务 | WinSW `AIBJ-Caddy`、`AIBJ-Watcher`（`delayedAutoStart=true`）。不要另起 API/Worker 服务。掉电/重启后 Caddy+Watcher 延迟自启，Watcher Recover 拉起活动 API/Worker |
+| 常驻服务 | WinSW `AIBJ-Caddy`、`AIBJ-Watcher`（`delayedAutoStart=true`）。不要另起 API/Worker 服务。掉电/重启后 Caddy+Watcher 延迟自启，Watcher 先确保本地 PostgreSQL `127.0.0.1:55432` 可达，再 Recover 拉起活动 API/Worker |
 | 互斥锁 | `Global\AIBJ-Publish`（发布/回滚/恢复/维护/Watcher 共用） |
 | 维护窗口 | `deploy/maintenance.json`（gitignore）。存在时禁止 Publish/Rollback/Recover 拉起 API/Worker；进出见第 9 节 |
 | Caddy | `C:\ProgramData\AIBJ\caddy\caddy.exe` |
@@ -51,7 +51,7 @@
 凡是本轮需要保留或交付的代码、脚本、配置、迁移或文档变更，完成验证后必须同时完成 GitHub 更新和通知，缺一不可：
 
 1. **更新 GitHub**：在当前协作分支提交变更，并推送到对应的 `origin` 分支。会话记录必须写明提交短 SHA、分支和推送结果。`git push` 失败时，不得把本轮更新标记为完成。
-2. **发送通知**：向飞书群「报价组流程梳理」发送简明更新通知，至少包含用户可见改动、GitHub 提交短 SHA 或提交链接、验证结果，以及是否已经发布公网。通知失败时记录失败原因并重试，直到有明确的成功回执或明确记录为待处理。
+2. **发送通知**：向飞书群「报价组流程梳理」发送简明更新通知，至少包含用户可见改动、GitHub 提交短 SHA 或提交链接、验证结果，以及是否已经发布公网。更新内容必须清晰列出，并使用 `1、2、3、4` 的编号逐项说明；有超过四项时继续顺序编号，不得合并成含糊的概括句。通知失败时记录失败原因并重试，直到有明确的成功回执或明确记录为待处理。
 3. **区分发布状态**：GitHub 已推送不代表公网已发布。未要求或未完成公网发布的改动，通知中必须明确写「未发布公网」，不得使用「已更新发布」措辞或伪造 `releaseId`；这类通知不得调用 `notify:release`。
 4. **公网发布合并通知**：本轮同时完成公网发布时，`Publish-AIBJ.ps1` 发出的版本卡片可作为本轮通知，但 `-ReleaseNotes` 或 `-ReleaseNotesFile` 必须带本轮 GitHub 提交短 SHA 或提交链接。输出 `Notified` 或 `Already notified` 后不得再发送重复通知。
 
@@ -120,7 +120,7 @@ Active API: 127.0.0.1:<targetPort> (PID ...)
 New Worker PID: ...
 ```
 
-`-ReleaseNotes`（或 `-ReleaseNotesFile`）必填，写本轮用户可见改动，并带 GitHub 提交短 SHA 或提交链接；不要写端口、PID、排空或令牌。含单引号时改用 `-ReleaseNotesFile`。脚本在切流成功后把说明写入 `releases\<id>\RELEASE_NOTES.txt`，再向飞书群「报价组流程梳理」发一张卡片（版本、硬刷新、更新内容、GitHub 提交、打开系统）。不再按角色私聊超级管理员、报价员或老板。发信失败只告警，不回滚已切流；只有输出里没有 `Notified` 也没有 `Already notified` 时，才按打印的 `npm.cmd run notify:release -- ...` 重试。同一 release 已有回执时命令不会再向飞书发卡片。**仅当用户明确说不要发通知时**才加 `-SkipNotify`；输出 `Skipped notify of release <id>` 后禁止再跑 `notify:release`。隔离演练不发、不要求说明。回滚不发。AIBJ2.0 机器人必须仍在该群。
+`-ReleaseNotes`（或 `-ReleaseNotesFile`）必填，写本轮用户可见改动，并带 GitHub 提交短 SHA 或提交链接；更新内容必须按 `1、2、3、4` 清晰逐项列出，有超过四项时继续顺序编号。不要写端口、PID、排空或令牌。含单引号时改用 `-ReleaseNotesFile`。脚本在切流成功后把说明写入 `releases\<id>\RELEASE_NOTES.txt`，再向飞书群「报价组流程梳理」发一张卡片（版本、硬刷新、按编号列出的更新内容、GitHub 提交、打开系统）。不再按角色私聊超级管理员、报价员或老板。发信失败只告警，不回滚已切流；只有输出里没有 `Notified` 也没有 `Already notified` 时，才按打印的 `npm.cmd run notify:release -- ...` 重试。同一 release 已有回执时命令不会再向飞书发卡片。**仅当用户明确说不要发通知时**才加 `-SkipNotify`；输出 `Skipped notify of release <id>` 后禁止再跑 `notify:release`。隔离演练不发、不要求说明。回滚不发。AIBJ2.0 机器人必须仍在该群。
 
 脚本会：生产配置检查 → 构建 → 向后兼容迁移 → 严格 `db:verify` → 复制 `releases\<id>` → 在空闲蓝/绿端口起候选 API/Worker → Caddy reload → 连续 3 轮 `/readyz` + `/api/auth/config` + `/` → 提交 `state.json` → 排空旧实例 → 飞书群「报价组流程梳理」提醒。不要手工 `npm run build` 再拷目录，不要改 Caddyfile，不要重启樱花。
 

@@ -401,6 +401,9 @@ export async function handleJob(pool: Pool, config: AppConfig, job: Job, log: Jo
       quoteId: requiredPayloadString(payload, 'quoteId', 'quote_recognition_timeout_id_missing'),
       recordId: optionalPayloadString(payload, 'recordId'),
       startedAt: optionalPayloadString(payload, 'startedAt'),
+      checkNumber: typeof payload.checkNumber === 'number' && Number.isFinite(payload.checkNumber)
+        ? Math.max(0, Math.trunc(payload.checkNumber))
+        : 0,
     })
     return
   }

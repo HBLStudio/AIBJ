@@ -3,6 +3,10 @@ import type { QuoteRow } from './quoteTypes'
 
 export type QuoteListSummary = {
   all: number
+  recognizing?: number
+  sent?: number
+  legacyImport?: number
+  productionOrdered?: number
   businessConfirmation: number
   quoteReview: number
   approved: number
@@ -62,7 +66,7 @@ function rowMatchesEvent(row: QuoteRow, event: QuoteListSseEvent) {
   return ids.some((id) => row.localId === id || row.feishuRecordId === id)
 }
 
-function summaryKey(status: string): keyof Omit<QuoteListSummary, 'all'> | null {
+function summaryKey(status: string): 'businessConfirmation' | 'quoteReview' | 'approved' | 'returned' | null {
   if (status === '业务确认') return 'businessConfirmation'
   if (status === '报价审核') return 'quoteReview'
   if (status === '审核通过') return 'approved'
@@ -76,6 +80,26 @@ function bumpStatusCount(summary: QuoteListSummary, status: string, delta: numbe
   return { ...summary, [key]: Math.max(0, summary[key] + delta) }
 }
 
+function quoteCategoryCounts(row: QuoteRow) {
+  return {
+    recognizing: row.recognitionStatus === '识别中',
+    sent: row.orderStatus === '已下发供应商',
+    legacyImport: Boolean(row.legacySystemId?.trim()),
+    productionOrdered: row.orderStatus === '已下生产单',
+  }
+}
+
+function adjustQuoteCategories(summary: QuoteListSummary, row: QuoteRow, delta: number): QuoteListSummary {
+  const counts = quoteCategoryCounts(row)
+  return {
+    ...summary,
+    recognizing: Math.max(0, (summary.recognizing ?? 0) + (counts.recognizing ? delta : 0)),
+    sent: Math.max(0, (summary.sent ?? 0) + (counts.sent ? delta : 0)),
+    legacyImport: Math.max(0, (summary.legacyImport ?? 0) + (counts.legacyImport ? delta : 0)),
+    productionOrdered: Math.max(0, (summary.productionOrdered ?? 0) + (counts.productionOrdered ? delta : 0)),
+  }
+}
+
 function deselectRow(selectedIds: Set<string>, row: QuoteRow) {
   const next = new Set(selectedIds)
   if (row.feishuRecordId) next.delete(row.feishuRecordId)
@@ -83,17 +107,20 @@ function deselectRow(selectedIds: Set<string>, row: QuoteRow) {
   return next
 }
 
-function removeVisibleRow(state: QuoteListViewState, index: number, existing: QuoteRow, nextStatus?: string): QuoteListSseApplyResult {
+function removeVisibleRow(state: QuoteListViewState, index: number, existing: QuoteRow, nextRow?: QuoteRow): QuoteListSseApplyResult {
   const rows = state.rows.filter((_, rowIndex) => rowIndex !== index)
-  let summary = state.summary
-  if (nextStatus && nextStatus !== existing.status) {
-    summary = bumpStatusCount(bumpStatusCount(summary, existing.status, -1), nextStatus, 1)
+  let summary = adjustQuoteCategories(state.summary, existing, -1)
+  if (nextRow) {
+    if (nextRow.status !== existing.status) {
+      summary = bumpStatusCount(bumpStatusCount(summary, existing.status, -1), nextRow.status, 1)
+    }
   } else {
     summary = {
       ...bumpStatusCount(summary, existing.status, -1),
       all: Math.max(0, summary.all - 1),
     }
   }
+  if (nextRow) summary = adjustQuoteCategories(summary, nextRow, 1)
   return {
     type: 'apply',
     rows,
@@ -122,11 +149,16 @@ export function applyQuoteListSseEvent(state: QuoteListViewState, event: QuoteLi
   if (!nextRow) return { type: 'reload' }
   if (!existing || index < 0) return { type: 'ignore' }
 
-  const matchesStatusCard = !state.status || state.status === 'all' || nextRow.status === state.status
-  if (!matchesStatusCard) return removeVisibleRow(state, index, existing, nextRow.status)
+  const matchesStatusCard = !state.status || state.status === 'all'
+    || nextRow.status === state.status
+    || (state.status === 'recognizing' && quoteCategoryCounts(nextRow).recognizing)
+    || (state.status === 'sent' && quoteCategoryCounts(nextRow).sent)
+    || (state.status === 'legacy_import' && quoteCategoryCounts(nextRow).legacyImport)
+    || (state.status === 'production_ordered' && quoteCategoryCounts(nextRow).productionOrdered)
+  if (!matchesStatusCard) return removeVisibleRow(state, index, existing, nextRow)
 
   const rows = state.rows.map((row, rowIndex) => rowIndex === index ? nextRow : row)
-  let summary = state.summary
+  let summary = adjustQuoteCategories(adjustQuoteCategories(state.summary, existing, -1), nextRow, 1)
   if (existing.status !== nextRow.status) {
     summary = bumpStatusCount(bumpStatusCount(summary, existing.status, -1), nextRow.status, 1)
   }

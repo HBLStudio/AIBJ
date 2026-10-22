@@ -1,14 +1,15 @@
 import { useRef, useState, type DragEvent, type ClipboardEvent } from 'react'
-import { FileSpreadsheet, UploadCloud } from 'lucide-react'
+import { ClipboardPaste, FileSpreadsheet, UploadCloud } from 'lucide-react'
 import { excelFileFromClipboard } from './excelClipboard'
 
 type Props = {
   onFile: (file: File) => void | Promise<void>
   disabled?: boolean
   accept?: string
+  variant?: 'default' | 'prominent'
 }
 
-export function ExcelPasteArea({ onFile, disabled = false, accept = '.xlsx,.xls' }: Props) {
+export function ExcelPasteArea({ onFile, disabled = false, accept = '.xlsx,.xls', variant = 'default' }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const [error, setError] = useState('')
   const [reading, setReading] = useState(false)
@@ -36,6 +37,28 @@ export function ExcelPasteArea({ onFile, disabled = false, accept = '.xlsx,.xls'
     catch (reason) { setError(reason instanceof Error ? reason.message : '读取拖放文件失败。') }
   }
   const busy = disabled || reading
+  if (variant === 'prominent') return <div
+    role="group"
+    aria-label="Excel 文件上传"
+    tabIndex={busy ? -1 : 0}
+    onPaste={(event) => { void handlePaste(event) }}
+    onDragOver={(event) => event.preventDefault()}
+    onDrop={(event) => { void handleDrop(event) }}
+    className={`flex min-h-44 w-full items-center justify-center rounded-lg border border-dashed px-4 py-5 text-center transition-colors ${busy ? 'border-[#c9e5da] bg-[#f1faf6] opacity-70' : 'border-[#8fc9b4] bg-[#eaf8f1] hover:bg-[#e3f5ec] focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20'}`}
+  >
+    <div className="w-full">
+      <div className="flex items-center justify-center gap-2 text-[#4aa183]"><FileSpreadsheet size={23} /><ClipboardPaste size={23} /></div>
+      <p className="mt-2 font-semibold text-[#1f5f46]">选择或粘贴 Excel 文件</p>
+      <p className="mt-1 text-xs text-muted">每行一张生产单，产品图片请嵌入“产品图片”列，最多 100 行</p>
+      <button type="button" disabled={busy} onClick={() => input.current?.click()} className="mt-3 inline-flex h-9 items-center gap-2 rounded-md bg-brand px-3 text-sm font-semibold text-white transition-colors hover:bg-brand/90 disabled:cursor-not-allowed disabled:opacity-60">
+        <FileSpreadsheet size={16} />
+        {reading ? '正在读取 Excel 文件…' : '选择 Excel 文件'}
+      </button>
+      <input ref={input} aria-label="选择 Excel 文件" type="file" accept={accept} className="hidden" disabled={busy} onChange={(event) => { void loadFile(event.target.files?.[0]); event.currentTarget.value = '' }} />
+      <p className="mt-2 text-xs text-[#8a979d]">鼠标移入框内后可直接按 Ctrl+V，也可拖放文件</p>
+      {error && <p role="alert" className="mt-2 text-xs text-danger">{error}</p>}
+    </div>
+  </div>
   return <div
     role="group"
     aria-label="Excel 文件上传"

@@ -9,7 +9,7 @@ import { registerProductionWorkspaceRoutes } from './production-order-workspace.
 const sourceId = '11111111-1111-4111-8111-111111111111'
 const actor = { userId: 'user-1', unionId: 'on-sales' }
 
-function localSampleFixture() {
+function localSampleFixture(role = 'super_admin') {
   const queries: Array<{ sql: string; params: unknown[] }> = []
   const orders = new Map<string, Record<string, unknown>>([[sourceId, {
     id: sourceId, quote_id: 'quote-1', quote_version: 1, created_by: 'user-1',
@@ -22,7 +22,7 @@ function localSampleFixture() {
   const query = async (sql: string, params: unknown[] = []): Promise<{ rows: Record<string, unknown>[] }> => {
     queries.push({ sql, params })
     if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: actor.unionId, user_id: actor.userId, gray_enabled: false }] }
-    if (sql.includes('SELECT DISTINCT r.code')) return { rows: [{ code: 'super_admin' }] }
+    if (sql.includes('SELECT DISTINCT r.code')) return { rows: [{ code: role }] }
     if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: [{ action_key: 'production.confirm_supplier' }, { action_key: 'production.confirm_sample' }] }
     if (sql.includes('INSERT INTO production_orders')) {
       if (failCopy) throw new Error('copy_insert_failed')
@@ -60,6 +60,30 @@ function localSampleFixture() {
   const pool = { query, connect: async () => ({ query, release: () => undefined }) } as never
   return { pool, queries, orders, failCopy: () => { failCopy = true } }
 }
+
+test('sales detail response removes supplier, purchaser, and follower SKU fields from the payload', async () => {
+  const fixture = localSampleFixture('sales')
+  const order = fixture.orders.get(sourceId)!
+  order.payload = {
+    ...(order.payload as Record<string, unknown>),
+    supplier: '受限供应商',
+    purchaserUnionId: 'on-purchaser',
+    purchaserName: '受限采购员',
+    followerSku: 'FOLLOWER-PRIVATE',
+  }
+  const app = Fastify()
+  await app.register(cookie)
+  await registerProductionWorkspaceRoutes(app, loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', PRODUCTION_WORKSPACE_TEST_ONLY: 'true' }), fixture.pool)
+  try {
+    const response = await app.inject({ method: 'GET', url: `/api/production-workspace/${sourceId}`, headers: { cookie: 'test_session=test' } })
+    assert.equal(response.statusCode, 200)
+    assert.deepEqual(response.json().payload, {
+      origin: 'test', productionFlow: 'local', sku: 'SKU-1', handlerId: 'on-follow',
+    })
+  } finally {
+    await app.close()
+  }
+})
 
 for (const needLaborConfirmation of [true, false]) {
   test(`local bulk order stays visible and continues locally with labor confirmation=${needLaborConfirmation}`, async () => {

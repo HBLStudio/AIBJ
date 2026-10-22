@@ -1,0 +1,247 @@
+import { useCallback, useEffect, useRef, useState, type ClipboardEvent } from 'react'
+import { Plus, Send, Trash2, X } from 'lucide-react'
+import { bindImageHover, useImagePreview } from './ImagePreview'
+import { MATERIAL_OPTIONS, STYLE_OPTIONS, type ImportedProduct } from './quoteImport'
+import { UiButton } from './UiButton'
+import { FieldSelect } from './FieldSelect'
+import { fillQuoteGridDown, parseQuoteGridClipboard, pasteQuoteGridCells, quoteGridColumns, type QuoteGridField, type QuoteGridRow } from './quoteGridModel'
+import { clipboardImageFiles } from './quoteProductImages'
+
+const blank = (): QuoteGridRow => ({ id: crypto.randomUUID(), images: [], productionRequirement: '', material: '', style: '', customer: '', sku: '', source: 'image', files: [] })
+const columnWidths: Record<QuoteGridField, number> = { sku: 200, productionRequirement: 310, material: 170, style: 170, customer: 210 }
+const columns = quoteGridColumns.map((column) => ({ ...column, width: columnWidths[column.key] }))
+type Position = { row: number; column: number }
+type FillRange = Position & { endRow: number }
+
+export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => void; onSubmit: (products: ImportedProduct[]) => Promise<string | null | void> }) {
+  const imagePreview = useImagePreview()
+  const [rows, setRows] = useState<QuoteGridRow[]>([blank()])
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [rowCount, setRowCount] = useState('1')
+  const [rowHeight, setRowHeight] = useState(41)
+  const [rowHeightInput, setRowHeightInput] = useState('41')
+  const [selected, setSelected] = useState<Position>({ row: 0, column: 0 })
+  const [fillPreview, setFillPreview] = useState<FillRange | null>(null)
+  const dragging = useRef<FillRange | null>(null)
+  const table = useRef<HTMLTableElement>(null)
+  const filesRef = useRef<HTMLInputElement>(null)
+
+  const applyRowHeight = (height: number) => {
+    setRowHeight(height)
+    setRowHeightInput(String(height))
+  }
+  const updateRowHeightInput = (value: string) => {
+    setRowHeightInput(value)
+    const parsed = Number(value)
+    if (/^\d+$/.test(value) && Number.isInteger(parsed) && parsed >= 41 && parsed <= 200) setRowHeight(parsed)
+  }
+  const normalizeRowHeightInput = () => {
+    const parsed = Number(rowHeightInput)
+    if (!/^\d+$/.test(rowHeightInput) || !Number.isInteger(parsed) || parsed < 41 || parsed > 200) setRowHeightInput(String(rowHeight))
+  }
+
+  const fill = useCallback((sourceRow: number, endRow: number, column: number) => {
+    setRows((current) => fillQuoteGridDown(current, sourceRow, endRow, column))
+  }, [])
+
+  useEffect(() => {
+    const move = (event: PointerEvent) => {
+      const range = dragging.current
+      if (!range) return
+      const cell = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-grid-row]')
+      if (!cell || !table.current?.contains(cell) || Number(cell.dataset.gridColumn) !== range.column) return
+      range.endRow = Math.max(range.row, Number(cell.dataset.gridRow))
+      setFillPreview({ ...range })
+      cell.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+    const finish = () => {
+      const range = dragging.current
+      dragging.current = null
+      setFillPreview(null)
+      if (range && !busy) fill(range.row, range.endRow, range.column)
+    }
+    const cancel = () => { dragging.current = null; setFillPreview(null) }
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') cancel() }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', finish)
+    window.addEventListener('pointercancel', cancel)
+    window.addEventListener('keydown', key)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', finish)
+      window.removeEventListener('pointercancel', cancel)
+      window.removeEventListener('keydown', key)
+    }
+  }, [busy, fill])
+
+  const cellProps = (row: number, column: number) => ({
+    'data-grid-row': row, 'data-grid-column': column, tabIndex: 0,
+    onFocus: () => setSelected({ row, column }),
+    onPointerDown: () => setSelected({ row, column }),
+    onKeyDown: (event: React.KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'd' && row > 0 && !busy) {
+        event.preventDefault(); fill(row - 1, row, column)
+      }
+    },
+    className: `relative border-b border-r border-[#e6ecec] p-0 align-middle outline-none ${
+      fillPreview && fillPreview.column === column && row >= fillPreview.row && row <= fillPreview.endRow ? 'bg-[#e8f8f1] ring-1 ring-inset ring-brand' :
+      selected.row === row && selected.column === column ? 'ring-1 ring-inset ring-brand' : ''}`,
+  })
+  const handle = (row: number, column: number, label: string) => selected.row === row && selected.column === column && !busy && (
+    <button type="button" aria-label={`向下填充第${row + 1}行 ${label}`} title="拖住小方块向下填充；双击填充到最后一行"
+      className="absolute -bottom-0.5 -right-0.5 z-10 h-3 w-3 cursor-crosshair border-2 border-white bg-brand"
+      onPointerDown={(event) => {
+        event.preventDefault(); event.stopPropagation()
+        dragging.current = { row, column, endRow: row }; setFillPreview({ ...dragging.current })
+      }}
+      onDoubleClick={() => fill(row, rows.length - 1, column)} />
+  )
+
+  const addFiles = (index: number, files: File[]) => {
+    const images = files.filter((file) => file.type.startsWith('image/'))
+    if (images.length !== files.length) setError('产品图片仅支持图片文件。')
+    if (!images.length) return
+    setRows((current) => {
+      const row = current[index]
+      if (!row) return current
+      const accepted = images.slice(0, Math.max(0, 10 - row.files.length))
+      const files = [...row.files, ...accepted]
+      const newImages = accepted.map((file, imageIndex) => ({ id: `${row.id}-${Date.now()}-${row.files.length + imageIndex}`, name: file.name, url: URL.createObjectURL(file), file }))
+      const updated = { ...row, files, images: [...row.images, ...newImages] }
+      return current.map((item, rowIndex) => rowIndex === index ? updated : item)
+    })
+    setError('')
+  }
+  const removeImage = (rowIndex: number, imageId: string) => {
+    setRows((current) => current.map((row, index) => {
+      if (index !== rowIndex) return row
+      const imageIndex = row.images.findIndex((image) => image.id === imageId)
+      if (imageIndex < 0) return row
+      const image = row.images[imageIndex]
+      const shared = current.some((candidate, candidateIndex) => candidateIndex !== rowIndex && candidate.images.some((candidateImage) => candidateImage.url === image.url))
+      if (!shared && image.url.startsWith('blob:')) URL.revokeObjectURL(image.url)
+      return {
+        ...row,
+        files: row.files.filter((_, fileIndex) => fileIndex !== imageIndex),
+        images: row.images.filter((_, currentImageIndex) => currentImageIndex !== imageIndex),
+      }
+    }))
+    setError('')
+  }
+  const appendFiles = (current: QuoteGridRow[], index: number, files: File[]) => {
+    const row = current[index]
+    if (!row || !files.length) return current
+    const accepted = files.slice(0, Math.max(0, 10 - row.files.length))
+    if (!accepted.length) return current
+    const newImages = accepted.map((file, imageIndex) => ({ id: `${row.id}-${Date.now()}-${row.files.length + imageIndex}`, name: file.name, url: URL.createObjectURL(file), file }))
+    return current.map((item, rowIndex) => rowIndex === index
+      ? { ...item, files: [...item.files, ...accepted], images: [...item.images, ...newImages] }
+      : item)
+  }
+  const update = (index: number, key: keyof ImportedProduct, value: string) => setRows((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, [key]: value } : row))
+  const paste = (event: ClipboardEvent<HTMLDivElement>) => {
+    const imageCell = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('[data-image-row]') : null
+    const images = clipboardImageFiles(event.clipboardData)
+    const text = event.clipboardData.getData('text/plain')
+    const html = event.clipboardData.getData('text/html')
+    const targetCell = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('[data-cell]') : null
+    const start = targetCell ? Number(targetCell.dataset.cell ?? '0') : 0
+    const startRow = imageCell ? Number(imageCell.dataset.imageRow ?? 0) : Math.floor(start / columns.length)
+    const startColumn = imageCell ? columns.length : start % columns.length
+    const table = html ? new DOMParser().parseFromString(html, 'text/html').querySelector('table') : null
+    // Excel's text flavor preserves the selected cell range more reliably than its
+    // HTML flavor when the range also contains floating images.
+    const cells = /\t|\r?\n/.test(text)
+      ? parseQuoteGridClipboard(text)
+      : table
+        ? Array.from(table.rows, (row) => Array.from(row.cells, (cell) => cell.textContent ?? ''))
+        : text ? parseQuoteGridClipboard(text) : []
+    if (!cells.length && !images.length) return
+    const singleSelectPaste = cells.length === 1 && cells[0].length === 1 && (columns[startColumn]?.key === 'material' || columns[startColumn]?.key === 'style')
+    if (cells.length === 1 && cells[0].length === 1 && !singleSelectPaste && !images.length) return
+    event.preventDefault()
+    const remainingImages = Math.max(0, 10 - (rows[startRow]?.files.length ?? 0))
+    if (images.length > remainingImages) setError('产品图片每行最多 10 张，已忽略多余图片。')
+    try {
+      const pasted = cells.length ? pasteQuoteGridCells(rows, startRow, startColumn, cells, blank) : rows
+      setRows(images.length ? appendFiles(pasted, startRow, images) : pasted)
+      if (images.length <= remainingImages) setError('')
+    }
+    catch (reason) { setError(reason instanceof Error ? reason.message : '粘贴失败，请检查单元格范围。') }
+  }
+  const submit = async () => {
+    if (busy) return
+    const invalid = rows.findIndex((row) => !row.files.length || !row.productionRequirement.trim() || !row.material || !row.style || !row.customer.trim())
+    if (invalid >= 0) { setError(`第 ${invalid + 1} 行请补齐产品图片、补充描述、材质、款式和客户名称。`); return }
+    setBusy(true); setError('')
+    try { await onSubmit(rows.map(({ files: _files, ...product }) => product)) }
+    catch (reason) { setError(reason instanceof Error ? reason.message : '报价提交失败，请检查后重试。'); setBusy(false) }
+  }
+
+  return <div className="ui-overlay fixed inset-0 z-40 grid place-items-center p-4">
+    <section role="dialog" aria-modal="true" aria-labelledby="quote-grid-title" onPaste={paste}
+      className="ui-dialog flex max-h-[calc(100vh-32px)] w-full max-w-[min(96vw,1600px)] flex-col overflow-hidden rounded-xl border border-border bg-white shadow-xl">
+      <header className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
+        <div><h2 id="quote-grid-title" className="text-lg font-semibold text-[#1f3038]">新建报价</h2><p className="mt-1 text-xs text-muted">每行一款产品，单款与批量统一填写。</p></div>
+        <button type="button" aria-label="关闭" disabled={busy} onClick={onClose}><X size={18} /></button>
+      </header>
+      <div className="min-h-0 flex-1 space-y-3 overflow-auto p-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-sm text-[#42645a]">添加行数
+            <input aria-label="添加行数" type="number" min={1} max={100 - rows.length} step={1} inputMode="numeric" disabled={busy || rows.length >= 100}
+              value={rowCount} onChange={(event) => setRowCount(event.target.value)} onPaste={(event) => event.stopPropagation()}
+              onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); const count = Number(rowCount); if (Number.isInteger(count) && count > 0 && count <= 100 - rows.length) { setRows((current) => [...current, ...Array.from({ length: count }, blank)]); setError('') } else setError(`请输入 1 到 ${100 - rows.length} 之间的行数。`) } }}
+              className="h-9 w-20 rounded-md border border-border bg-white px-2 text-sm outline-none focus:border-primary disabled:bg-slate-50 disabled:text-muted" />
+            行
+          </label>
+          <UiButton icon={Plus} disabled={busy || rows.length >= 100} onClick={() => { const count = Number(rowCount); if (!Number.isInteger(count) || count < 1 || count > 100 - rows.length) { setError(`请输入 1 到 ${100 - rows.length} 之间的行数。`); return } setRows((current) => [...current, ...Array.from({ length: count }, blank)]); setError('') }}>添加</UiButton>
+          <span className="text-xs text-muted">共 {rows.length} 行 / 最多 100 行</span>
+          <div className="ml-auto flex items-center gap-2 text-sm text-[#42645a]">
+            <span>行高</span>
+            <div role="group" aria-label="行高" className="flex overflow-hidden rounded-md border border-border">
+              {([{ label: '低', height: 41 }, { label: '中', height: 81 }, { label: '高', height: 121 }]).map((option) => <button key={option.label} type="button" aria-pressed={rowHeight === option.height} disabled={busy}
+                onClick={() => applyRowHeight(option.height)} className={`h-9 w-11 border-r border-border last:border-r-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand disabled:opacity-50 ${rowHeight === option.height ? 'bg-[#e5f4ef] font-semibold text-brand' : 'bg-white hover:bg-[#f5f8f8]'}`}>{option.label}</button>)}
+            </div>
+            <label className="flex items-center gap-1 text-xs text-muted">自定义
+              <input aria-label="自定义行高" type="number" min={41} max={200} step={1} value={rowHeightInput} disabled={busy}
+                onChange={(event) => updateRowHeightInput(event.target.value)} onBlur={normalizeRowHeightInput}
+                className="h-9 w-[68px] rounded-md border border-border bg-white px-2 text-sm text-[#2a3c45] outline-none focus:border-primary disabled:bg-slate-50" /> px
+            </label>
+          </div>
+        </div>
+        <p className="rounded-lg border border-[#cce9df] bg-[#f1faf6] px-3 py-2 text-xs leading-6 text-[#42645a]">
+          选中起始单元格后按 Ctrl+V，可粘贴 Excel 单元格区域；按当前列顺序匹配。选中单元格后可拖动右下角填充柄向下复制，双击可填充到最后一行。产品图片单元格支持粘贴剪贴板图片，也可选择图片文件。右上角可切换低、中、高行高，或输入 41–200 px 的自定义行高。
+        </p>
+        {error && <p role="alert" className="whitespace-pre-line rounded bg-danger-surface p-2 text-sm text-danger">{error}</p>}
+        <div className="workspace-table-body-scroll-y max-h-[50vh] overflow-auto rounded-lg border border-border" aria-label="报价编辑表格">
+          <table ref={table} className="w-full min-w-[1450px] table-fixed border-separate border-spacing-0 text-left text-[12px] text-[#40525b]">
+            <colgroup><col style={{ width: 44 }} />{columns.map(({ key, width }) => <col key={key} style={{ width }} />)}<col style={{ width: 270 }} /><col style={{ width: 64 }} /></colgroup>
+            <thead className="sticky top-0 z-20 bg-[#f5f8f8] text-[#52645c]"><tr>
+              {['行号', ...columns.map(({ label }) => label), '产品图片 *', '操作'].map((label) => <th key={label} scope="col" className={`border-b border-r border-[#dce5e5] bg-[#f4f7f7] px-2 py-2 font-semibold ${label === '产品图片 *' ? 'text-danger' : ''}`}>{label}</th>)}
+            </tr></thead>
+            <tbody>{rows.map((row, index) => <tr key={row.id} style={{ height: rowHeight }}>
+              <td className="border-b border-r border-[#e6ecec] px-3 text-[#607078]">{index + 1}</td>
+              {columns.map(({ key, label }, column) => { const props = cellProps(index, column); return <td key={key} {...props}>
+                <div data-cell={index * columns.length + column} className="relative">
+                  {key === 'material' || key === 'style' ? <div className="px-1">
+                    <FieldSelect ariaLabel={`第${index + 1}行 ${label}`} value={row[key]} options={key === 'material' ? MATERIAL_OPTIONS : STYLE_OPTIONS}
+                      includeEmpty emptyLabel="请选择" searchable clipboard disabled={busy} size="sm" onChange={(value) => update(index, key, value)} />
+                  </div> : <input aria-label={`第${index + 1}行 ${label}`} value={row[key]} onChange={(event) => update(index, key, event.target.value)}
+                    className="block h-10 w-full bg-transparent px-2.5 text-[13px] text-[#2a3c45] outline-none focus:bg-[#f7fbf8]" />}
+                </div>
+                {handle(index, column, label)}
+              </td> })}
+              {(() => { const column = columns.length; const props = cellProps(index, column); return <td {...props} data-image-row={index} aria-label={`第${index + 1}行产品图片，点击后可粘贴图片`} title="点击此单元格后按 Ctrl+V 粘贴图片，也可点击＋选择文件" className={`${props.className} px-2 focus-within:bg-[#f7fbf8]`}><div className="flex items-center gap-1 overflow-x-auto py-1">{row.images.map((image, imageIndex) => <div key={image.id} className="group relative shrink-0 overflow-visible rounded border border-border bg-[#f8fafb]" style={{ width: Math.max(28, Math.min(120, rowHeight - 12)), height: Math.max(28, Math.min(120, rowHeight - 12)) }}><button type="button" aria-label={`查看第${index + 1}行图片 ${image.name}`} onClick={(event) => { event.stopPropagation(); imagePreview.open(row.images, imageIndex) }} {...bindImageHover(imagePreview, image)} className="size-full cursor-zoom-in"><img src={image.url} alt={image.name} title={image.name} className="size-full object-contain" /></button><button type="button" aria-label={`删除第${index + 1}行图片 ${image.name}`} title="删除这张图片" onClick={(event) => { event.stopPropagation(); removeImage(index, image.id) }} className="absolute -right-1.5 -top-1.5 z-[2] grid size-4 place-items-center rounded bg-[#1f3038]/90 text-white"><X size={10} /></button></div>)}<button type="button" aria-label={`第${index + 1}行添加产品图片`} onClick={() => { filesRef.current?.setAttribute('data-row', String(index)); filesRef.current?.click() }} className="grid shrink-0 place-items-center rounded-sm border border-dashed border-border-strong text-brand" style={{ width: Math.max(28, Math.min(120, rowHeight - 12)), height: Math.max(28, Math.min(120, rowHeight - 12)) }}><Plus size={14} /></button></div>{handle(index, column, '产品图片')}</td> })()}
+              <td className="border-b border-[#e6ecec] text-center"><button type="button" aria-label={`删除第${index + 1}行`} disabled={busy || rows.length === 1} onClick={() => setRows((current) => current.filter((_, rowIndex) => rowIndex !== index))} className="grid size-8 place-items-center text-danger disabled:opacity-40"><Trash2 size={14} /></button></td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+        <input ref={filesRef} type="file" accept="image/*" multiple className="hidden" onChange={(event) => { const index = Number(event.currentTarget.getAttribute('data-row') ?? 0); addFiles(index, Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = '' }} />
+      </div>
+      <footer className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-border px-5 py-4">
+        <div className="flex gap-2"><UiButton disabled={busy} onClick={onClose}>取消</UiButton><UiButton variant="primary" icon={Send} disabled={busy} onClick={() => void submit()}>{busy ? '提交中…' : '提交报价'}</UiButton></div>
+      </footer>
+    </section>
+  </div>
+}

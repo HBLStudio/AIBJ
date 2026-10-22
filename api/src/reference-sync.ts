@@ -4,6 +4,7 @@ import { supplierRosterBaseToken, supplierRosterTableId } from '../../shared/con
 import { SUPPLIER_ROSTER_PURCHASER_FIELD, SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config.js'
 import { businessIdFromReferenceFields, mergeInboundReferenceFields, normalizeReferenceInboundFields, preserveLocalReferenceImageFields, referencePayloadFields, scalarReferenceValue } from '../../shared/reference-data-fields.js'
 import { getBitableRecord } from './feishu-base.js'
+import { enqueueSupplierRosterQuoteRefresh } from './supplier-roster-refresh.js'
 
 function revisionValue(revision: string | undefined): number | null {
   if (revision === undefined) return null
@@ -54,6 +55,35 @@ export async function syncReferenceFromEvent(
 
   if (input.action === 'deleted') {
     if (suppliedRevision === null) throw new Error('reference_sync_revision_missing_for_delete')
+    if (category === SUPPLIER_ROSTER_TABLE) {
+      const client = await pool.connect()
+      try {
+        await client.query('BEGIN')
+        const removed = await client.query<{ payload: unknown }>(
+          `UPDATE reference_records SET deleted_at = now(), synced_at = now(),
+                  source_version = GREATEST(source_version, $3)
+            WHERE category = $1 AND feishu_record_id = $2 AND deleted_at IS NULL
+            RETURNING payload`,
+          [category, input.recordId, suppliedRevision],
+        )
+        await enqueueSupplierRosterQuoteRefresh(client, config, {
+          recordId: input.recordId, revision: suppliedRevision,
+          supplierNames: removed.rows.map((row) => scalarReferenceValue(referencePayloadFields(row.payload).供应商名称)),
+        })
+        await client.query(
+          `UPDATE feishu_tables SET source_revision = GREATEST(COALESCE(source_revision, 0), $2), last_synced_at = now()
+            WHERE app_token = $1 AND table_id = $3`,
+          [referenceBaseToken(config, input.tableId), suppliedRevision, input.tableId],
+        )
+        await client.query('COMMIT')
+        return { category, deleted: removed.rowCount === 1 }
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined)
+        throw error
+      } finally {
+        client.release()
+      }
+    }
     const pendingFilter = category === SUPPLIER_ROSTER_TABLE ? '' : "AND sync_status IS DISTINCT FROM 'pending'"
     const result = await pool.query(
       `UPDATE reference_records
@@ -118,7 +148,6 @@ export async function syncReferenceFromEvent(
     const fields = normalizeReferenceInboundFields(
       category,
       rawFields,
-      current ? scalarReferenceValue(referencePayloadFields(current.payload)['采购员']) : undefined,
     )
     if (category === SUPPLIER_ROSTER_TABLE && !current && !scalarReferenceValue(fields[SUPPLIER_ROSTER_PURCHASER_FIELD])) {
       throw new Error('reference_purchaser_required')
@@ -165,6 +194,15 @@ export async function syncReferenceFromEvent(
        WHERE app_token = $1 AND table_id = $3`,
       [baseToken, revision, input.tableId],
     )
+    if (category === SUPPLIER_ROSTER_TABLE) {
+      await enqueueSupplierRosterQuoteRefresh(client, config, {
+        recordId: input.recordId, revision,
+        supplierNames: [
+          scalarReferenceValue(referencePayloadFields(current?.payload).供应商名称),
+          scalarReferenceValue(fields.供应商名称),
+        ],
+      })
+    }
     await client.query('COMMIT')
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined)

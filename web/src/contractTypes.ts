@@ -1,11 +1,13 @@
 import { WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH, workspaceColumnHeaderMinWidth, type WorkspaceField } from './WorkspaceListControls'
 import { formatLaborAmount, laborRecordKey, laborTypeOptions, type LaborListRecord, type LaborPerson } from './laborTypes'
+import { contractStatusOptions, displayContractStatus } from './contractStatus'
+
+export { contractStatusOptions, displayContractStatus } from './contractStatus'
 
 export { formatLaborAmount, laborRecordKey, laborTypeOptions }
 export type { LaborPerson }
 
 export const MAX_CONTRACT_EXPORT_RECORDS = 100
-export const contractStatusOptions = ['未下发', '已下发', '已变更', '已撤回']
 export const WITHDRAWN_CONTRACT_STATUS = '已撤回'
 export const withdrawnContractRowClass = 'bg-[#fffaf3] hover:bg-[#fff4e3]'
 export const withdrawnContractAccentClass = 'border-l-[3px] border-l-[#c9a84c]'
@@ -59,7 +61,7 @@ export const contractFields: WorkspaceField[] = [
   contractField('quantity', '下单数量', 'number', 96),
   contractField('finalPrice', '工费', 'number', 128),
   contractField('finalPlateFee', '给供应商的版费', 'number', 160),
-  contractField('contractStatus', '合同状态', 'status', 128, { options: contractStatusOptions }),
+  contractField('contractStatus', '流程状态', 'status', 128, { options: contractStatusOptions }),
   contractField('ownerConfirmedAt', '老板已确认时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   contractField('exportedAt', '导出时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   contractField('updatedAt', '更新时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
@@ -116,8 +118,4 @@ export function contractFieldValue(field: string, record: ContractListRecord): s
 
 export function displayContractLaborType(value: string | null | undefined) {
   return value?.trim() || '原始工费'
-}
-
-export function displayContractStatus(value: string | null | undefined) {
-  return value?.trim() || '未下发'
 }

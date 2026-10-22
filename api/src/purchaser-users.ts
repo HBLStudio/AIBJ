@@ -6,6 +6,7 @@ import {
 import { scalarReferenceValue } from '../../shared/reference-data-fields.js'
 
 export type PurchaserUser = { unionId: string; name: string; avatarUrl: string | null }
+export type PurchaserDirectory = { users: PurchaserUser[]; labels: Record<string, string> }
 export type SupplierRosterRow = { name: string; purchaserUnionId: string; purchaserName: string; purchaserAvatarUrl: string | null }
 
 type Queryable = { query: (sql: string, params?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }> }
@@ -16,7 +17,7 @@ function referenceFields(payload: unknown): Record<string, unknown> {
   return fields && typeof fields === 'object' && !Array.isArray(fields) ? fields as Record<string, unknown> : {}
 }
 
-export async function listPurchaserUsers(pool: Queryable): Promise<PurchaserUser[]> {
+export async function listPurchaserUsers(pool: Queryable): Promise<PurchaserDirectory> {
   const result = await pool.query(
     `SELECT DISTINCT u.feishu_union_id AS union_id, u.name, u.avatar_url
        FROM users u
@@ -25,11 +26,21 @@ export async function listPurchaserUsers(pool: Queryable): Promise<PurchaserUser
       WHERE u.is_active = true AND u.feishu_union_id IS NOT NULL AND u.feishu_union_id NOT LIKE 'ou_%'
       ORDER BY u.name`,
   )
-  return result.rows.map((row) => ({
+  const users = result.rows.map((row) => ({
     unionId: String(row.union_id),
     name: String(row.name ?? ''),
     avatarUrl: typeof row.avatar_url === 'string' ? row.avatar_url : null,
   }))
+  const assigned = await pool.query(
+    `SELECT DISTINCT u.feishu_union_id AS union_id, u.name
+       FROM reference_records rr
+       JOIN users u ON u.feishu_union_id = NULLIF(BTRIM(rr.payload #>> '{fields,${SUPPLIER_ROSTER_PURCHASER_FIELD}}'), '')
+      WHERE rr.category = $1 AND rr.deleted_at IS NULL
+        AND u.name IS NOT NULL AND BTRIM(u.name) <> ''`,
+    [SUPPLIER_ROSTER_TABLE],
+  )
+  const labels = Object.fromEntries(assigned.rows.map((row) => [String(row.union_id), String(row.name)]))
+  return { users, labels }
 }
 
 export async function listSupplierRoster(pool: Queryable): Promise<SupplierRosterRow[]> {

@@ -75,8 +75,10 @@ export function ProductionConfirmSupplierDialog({
           <label className="block text-sm">供应商
             <SupplierPicker options={suppliers} value={supplier} onChange={setSupplier} disabled={busy || !suppliers.length} />
           </label>
-          <div className="text-sm"><span className="mb-1 block">采购员</span>
-            {purchaser ? <PersonBadge person={purchaser} /> : <span className="text-muted">选择供应商后自动带出</span>}
+          <div className="min-w-0 text-sm"><span className="mb-1 block">采购员</span>
+            <div className="mt-1 flex h-9 min-w-0 items-center rounded-control border border-border bg-surface-muted px-3">
+              {purchaser ? <PersonBadge person={purchaser} /> : <span className="truncate text-muted">选择供应商后自动带出</span>}
+            </div>
           </div>
           <label className="block text-sm">报价员
             <PersonPicker options={quoters} value={quoterUnionId} onChange={setQuoterUnionId} ariaLabel="报价员" emptyLabel="请选择报价员" zIndex={200} />
@@ -85,7 +87,7 @@ export function ProductionConfirmSupplierDialog({
             <input inputMode="numeric" value={orderQuantity} onChange={(event) => setOrderQuantity(event.target.value)} className="mt-1 h-9 w-full rounded-control border border-border px-3" />
           </label>}
         </div>
-        <fieldset>
+        <fieldset className="min-w-0 border-0 p-0">
           <legend className="mb-2 text-sm font-medium">工费流程</legend>
           <div role="radiogroup" aria-label="是否需要工费审核" className="flex flex-wrap gap-2">
             {([

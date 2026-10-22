@@ -243,19 +243,17 @@ function supplierPurchaserUserValue(value: unknown): Array<{ id: string }> {
   return [{ id }];
 }
 
-export function normalizeReferenceInboundFields(category: string, fields: Record<string, unknown>, fallbackPurchaser?: string): Record<string, unknown> {
+export function normalizeReferenceInboundFields(category: string, fields: Record<string, unknown>): Record<string, unknown> {
   if (category !== SUPPLIER_ROSTER_TABLE) return fields;
   if (!scalarReferenceValue(fields[SUPPLIER_ROSTER_NAME_FIELD])) throw new Error("reference_supplier_name_required");
   const raw = fields[SUPPLIER_ROSTER_PURCHASER_FIELD];
-  const emptyPerson = Array.isArray(raw) && raw.length === 0;
-  const rawId = isObject(raw) && typeof raw.id === "string"
+  const id = isObject(raw) && typeof raw.id === "string"
     ? raw.id.trim()
     : Array.isArray(raw) && isObject(raw[0]) && typeof raw[0].id === "string"
       ? raw[0].id.trim()
       : typeof raw === "string"
         ? raw.trim()
         : "";
-  const id = emptyPerson ? "" : raw == null || raw === "" ? (fallbackPurchaser ?? "").trim() : rawId;
   if (id && !id.startsWith("on_")) throw new Error("reference_person_union_id_invalid");
   return {
     [SUPPLIER_ROSTER_NAME_FIELD]: scalarReferenceValue(fields[SUPPLIER_ROSTER_NAME_FIELD]),

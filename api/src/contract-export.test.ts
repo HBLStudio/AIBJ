@@ -244,12 +244,33 @@ test('approved contract and purchase exports use frozen requirements, including 
   for (const value of ['报价员已编辑要求', '']) {
     const row = {
       id: 'approved', production_quote_id: 'approved-pq', labor_status: '审核通过',
-      fields: { 生产要求: value, 数量: '1' }, production_order_payload: { followerRequirements: '跟单后来修改' },
+    fields: { SKU: '报价员确认 SKU', 生产要求: value, 数量: '1' },
+    production_order_payload: { followerSku: '跟单后来修改 SKU', followerRequirements: '跟单后来修改要求' },
     } as unknown as LaborQueryRow
     const related = { payload: { fields: { 生产要求: '关联报价后来修改' } } }
     assert.equal(toContractExportRecord(row, related).productionRequirements, value)
+    assert.equal(toContractExportRecord(row, related).sku, '报价员确认 SKU')
     assert.equal(toPurchaseExportRecord(row, related).followerRequirements, value)
+    assert.equal(toPurchaseExportRecord(row, related).followerSku, '报价员确认 SKU')
   }
+})
+
+test('silver blank remark follows the production requirements exported by each contract type', () => {
+  const approved = {
+    id: 'silver-contract', production_quote_id: 'silver-pq', labor_status: '审核通过',
+    fields: { 生产要求: '请使用我们提供银胚制作', 数量: '1' },
+    production_order_payload: { followerRequirements: '跟单初始要求' },
+  } as unknown as LaborQueryRow
+  assert.equal(toContractExportRecord(approved, null, '正常备注').quoteNotes, '正常备注\n不消耗银库存')
+  assert.equal(toPurchaseExportRecord(approved, null, '正常备注').quoteNotes, '正常备注\n不消耗银库存')
+
+  const purchase = {
+    ...approved,
+    labor_status: '报价处理',
+    fields: { 生产要求: '', 数量: '1' },
+    production_order_payload: { followerRequirements: '我们提供银胚' },
+  } as unknown as LaborQueryRow
+  assert.equal(toPurchaseExportRecord(purchase, null).quoteNotes, '不消耗银库存')
 })
 
 test('export 图片 uses 产品图 and 包装图 only for 设计开发不锈钢', () => {

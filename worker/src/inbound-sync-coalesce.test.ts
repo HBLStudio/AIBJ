@@ -36,6 +36,7 @@ test('completes pending quote sync jobs for the same record and marks their even
   assert.match(calls[0]?.sql ?? '', /status IN \('pending', 'retrying'\)/)
   assert.match(calls[0]?.sql ?? '', /leased_until IS NULL OR leased_until < now\(\)/)
   assert.match(calls[0]?.sql ?? '', /created_at <= \$3/)
+  assert.match(calls[0]?.sql ?? '', /available_at <= \$3/, 'delayed formula refreshes must remain queued until due')
   assert.match(calls[0]?.sql ?? '', /COALESCE\(payload->>'action', ''\) <> 'deleted'/)
   assert.deepEqual(calls[0]?.params, ['job-1', 'rec-1', createdBefore, 'feishu.quote.sync', false])
   assert.match(calls[1]?.sql ?? '', /UPDATE inbound_events/)

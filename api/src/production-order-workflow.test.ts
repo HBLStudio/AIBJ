@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { productionColumnFilterExpressions, productionCreateMethodLabelSql } from './production-order-list-query.js'
 import {
   exclusiveOrderType,
   inferProductionCreateMethod,
@@ -10,6 +11,7 @@ import {
   productionCanConfirmCad,
   productionCanConfirmSample,
   productionCanConfirmSupplier,
+  productionCanVoid,
   productionCanSubmitCad,
   productionCanSubmitSamplePhotos,
   productionCreateMethodLabel,
@@ -74,7 +76,12 @@ test('infers linear CAD statuses from files and results', () => {
     supplier: '军盛纯银',
     skipLaborConfirmation: true,
   }), '待合同下单')
-  assert.equal(productionCreateMethodLabel('manual'), '手工新建')
+  assert.equal(productionCreateMethodLabel('manual'), '人工创建')
+})
+
+test('uses 人工创建 consistently in production source labels and filter options', () => {
+  assert.match(productionCreateMethodLabelSql, /WHEN 'manual' THEN '人工创建'/)
+  assert.deepEqual(productionColumnFilterExpressions.createMethod.options, ['报价系统', '人工创建', 'Excel 直建', '涨价', '样品转大货'])
 })
 
 test('complete and void views use workflow status first', () => {
@@ -87,6 +94,8 @@ test('complete and void views use workflow status first', () => {
   assert.equal(productionIsComplete({ ...cadOk, orderType: '大货', contractExportedAt: '2026-10-09', shipped: '已发货' }), true)
   assert.equal(productionMatchesView('done', { ...cadOk, orderType: '大货', workflowStatus: '已完成', contractExportedAt: '2026-10-09' }), true)
   assert.equal(productionIsVoid({ voidStatus: '作废', remakeResult: null }), true)
+  assert.equal(productionIsVoid({ voidStatus: null, remakeResult: null, workflowStatus: '待确认作废' }), false)
+  assert.equal(productionIsVoid({ voidStatus: null, remakeResult: null, workflowStatus: '已作废' }), true)
   assert.equal(productionMatchesView('void', { ...openCad, workflowStatus: '已作废' }), true)
   assert.equal(productionMatchesView('all', openCad), true)
   assert.equal(productionMatchesView('all', { ...openCad, createMethod: 'excel' }), false)
@@ -100,6 +109,11 @@ test('CAD submit/review and supplier actions follow the linear status', () => {
   assert.equal(productionCanSubmitCad(openCad), true)
   assert.equal(productionCanConfirmCad(openCad), false)
   assert.equal(productionCanConfirmCad({ ...openCad, workflowStatus: '待确认CAD' }), true)
+  assert.equal(productionCanVoid(openCad), false)
+  assert.equal(productionCanVoid({ ...openCad, workflowStatus: '待确认CAD' }), false)
+  assert.equal(productionCanVoid({ ...openCad, cadResult: '可生产', workflowStatus: '待确认供应商' }), true)
+  assert.equal(productionCanVoid({ ...openCad, cadResult: '可生产', workflowStatus: '待确认作废' }), false)
+  assert.equal(productionCanVoid({ ...openCad, cadResult: '可生产', workflowStatus: '已作废' }), false)
   assert.equal(productionCanConfirmSupplier({ ...openCad, workflowStatus: '待确认供应商' }), true)
   assert.equal(productionCanConfirmSupplier({ ...openCad, cadResult: '可生产' }), true)
   assert.equal(productionCanConfirmSample({
@@ -114,6 +128,7 @@ test('CAD submit/review and supplier actions follow the linear status', () => {
   assert.equal(productionNextStatus('submit_cad'), '待确认CAD')
   assert.equal(productionNextStatus('confirm_cad', '可生产'), '待确认供应商')
   assert.equal(productionNextStatus('confirm_cad', '重画'), '待提交CAD')
+  assert.equal(productionNextStatus('confirm_cad', '作废'), '待确认作废')
   assert.equal(productionNextStatus('confirm_supplier'), '工费确认中')
   assert.equal(productionNextStatus('confirm_supplier', 'confirm_labor'), '工费确认中')
   assert.equal(productionNextStatus('confirm_supplier', 'skip_labor'), '待合同下单')
@@ -140,7 +155,7 @@ test('inbound empty CAD result does not send 待确认CAD back to 待提交CAD',
 test('sales and follower only see actions for the current node', () => {
   assert.deepEqual(
     productionActionsFor(openCad, { canSales: true, canFollow: false }),
-    ['void'],
+    [],
   )
   assert.deepEqual(
     productionActionsFor(openCad, { canSales: false, canFollow: true }),
@@ -148,7 +163,11 @@ test('sales and follower only see actions for the current node', () => {
   )
   assert.deepEqual(
     productionActionsFor({ ...openCad, workflowStatus: '待确认CAD' }, { canSales: true, canFollow: true }),
-    ['confirm_cad', 'void'],
+    ['confirm_cad'],
+  )
+  assert.deepEqual(
+    productionActionsFor({ ...openCad, cadResult: '可生产', workflowStatus: '待确认供应商' }, { canSales: true, canFollow: false }),
+    ['void'],
   )
 })
 

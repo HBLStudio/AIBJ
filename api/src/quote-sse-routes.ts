@@ -40,6 +40,10 @@ export async function registerQuoteEventRoutes(app: FastifyInstance, config: App
     request.raw.once('close', cleanup)
     const send = async (event: QuoteEvent) => {
       if (closed || reply.raw.writableEnded || reply.raw.destroyed) return
+      if (event.action === 'supplier_roster_changed') {
+        reply.raw.write('event: supplier_roster.updated\ndata: {}\n\n')
+        return
+      }
       try {
         const payload = await loadQuoteSsePayload(pool, scope, event)
         if (!closed && !reply.raw.writableEnded && !reply.raw.destroyed && payload) {

@@ -182,7 +182,7 @@ export function mapLaborDetail(row: LaborQueryRow, related?: RelatedQuoteSnapsho
     ...mapLaborList(row, imageBase),
     salesperson: firstAssignedPerson(relatedFields.业务员, fields.业务员),
     follower: firstAssignedPerson(fields.跟单员, relatedFields.跟单员),
-    purchaser: personDto(row.purchaser_union_id, row.purchaser_name) ?? firstAssignedPerson(fields.采购员, relatedFields.采购员),
+    purchaser: personDto(row.purchaser_union_id, row.purchaser_name) ?? firstAssignedPerson(fields.采购员),
     productionRequirements: laborProductionRequirements(fields, relatedFields, row.labor_status),
     specification: quoteValue('规格') ?? recognitionValue('规格'),
     qualityRequirement: quoteValue('品质要求') ?? recognitionValue('品质要求'),

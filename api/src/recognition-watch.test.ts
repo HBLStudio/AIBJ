@@ -80,6 +80,22 @@ test('scheduleRecognitionTimeout uses startedAt plus five minutes', async () => 
   assert.equal((insert?.params?.[3] as Date).getTime(), Date.parse(startedAt) + RECOGNITION_TIMEOUT_MS)
 })
 
+test('scheduleRecognitionTimeout schedules later checks five minutes from now with distinct keys', async () => {
+  const { client, queries } = mockClient()
+  const now = new Date('2026-09-10T01:10:00.000Z')
+  await scheduleRecognitionTimeout(client, {
+    quoteId: 'quote-1',
+    recordId: 'rec-1',
+    startedAt: '2026-09-10T01:00:00.000Z',
+    checkNumber: 2,
+    now,
+  })
+  const insert = queries.find(({ sql }) => sql.includes('INSERT INTO jobs'))
+  assert.equal(insert?.params?.[2], 'quote.recognition.timeout:quote-1:2026-09-10T01:00:00.000Z:2')
+  assert.equal((insert?.params?.[3] as Date).getTime(), now.getTime() + RECOGNITION_TIMEOUT_MS)
+  assert.equal((insert?.params?.[0] as { checkNumber?: number }).checkNumber, 2)
+})
+
 test('syncRecognitionWatch only clocks 识别中 records that have 识别开始时间', async () => {
   const { client, queries } = mockClient()
   await syncRecognitionWatch(client, { quoteId: 'quote-1', recordId: 'rec-1', fields: { 识别状态: '识别中' } })
@@ -189,6 +205,19 @@ test('timeout handler alerts from local 识别中 without waiting on Feishu', as
   const notification = queries.find(({ sql }) => sql.includes('INSERT INTO notifications'))
   assert.equal(notification?.params?.[1], 'quote.recognition_timeout')
   assert.equal(notification?.params?.[8], 'feishu')
+  assert.equal(queries.some(({ sql, params }) => sql.includes('INSERT INTO jobs') && String(params?.[2]).endsWith(':1')), true)
+})
+
+test('later recognition checks keep polling without repeating the timeout alert', async () => {
+  const { pool, queries } = timeoutPool(recognizing)
+  await handleRecognitionTimeout(pool, loadConfig({ NODE_ENV: 'test', WEB_BASE_URL: 'http://127.0.0.1:5174' }), {
+    quoteId: 'quote-1',
+    recordId: 'rec-1',
+    startedAt: '2026-09-10T01:00:00.000Z',
+    checkNumber: 1,
+  })
+  assert.equal(queries.some(({ sql }) => sql.includes('INSERT INTO alert_aggregates')), false)
+  assert.equal(queries.some(({ sql, params }) => sql.includes('INSERT INTO jobs') && String(params?.[2]).endsWith(':2')), true)
 })
 
 test('timeout handler syncs the quote when Feishu already left 识别中', async () => {
@@ -246,6 +275,7 @@ test('a failed Feishu GET still alerts from local 识别中', async () => {
       WEB_BASE_URL: 'http://127.0.0.1:5174',
     }), { quoteId: 'quote-1', recordId: 'rec-1', startedAt: '2026-09-10T01:00:00.000Z' })
     assert.equal(queries.some(({ sql }) => sql.includes('INSERT INTO alert_aggregates')), true)
+    assert.equal(queries.some(({ sql, params }) => sql.includes('INSERT INTO jobs') && String(params?.[2]).endsWith(':1')), true)
   } finally {
     globalThis.fetch = originalFetch
   }

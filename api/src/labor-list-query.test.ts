@@ -24,7 +24,16 @@ import {
   contractFromSql,
   contractSortExpressions,
   contractColumnFilterExpressions,
+  laborCategories,
+  laborCategorySql,
 } from './labor-list-query.js'
+
+test('labor categories classify order type and legacy imports', () => {
+  assert.deepEqual(laborCategories, ['bulk', 'sample', 'legacy'])
+  assert.match(laborCategorySql.bulk, /订单类型/)
+  assert.match(laborCategorySql.sample, /订单类型/)
+  assert.match(laborCategorySql.legacy, /legacy_labor_id/)
+})
 
 test('payload field SQL unwraps Feishu text arrays, numeric arrays and scalars', () => {
   const sql = payloadFieldTextSql('pq.payload', 'SKU')
@@ -46,10 +55,10 @@ test('parseLaborColumnFilters accepts known fields and rejects unknown or invali
   assert.deepEqual(parseLaborColumnFilters(JSON.stringify([{ field: 'laborType', values: ['原始工费'] }])), [
     { field: 'laborType', values: ['原始工费'] },
   ])
-  assert.deepEqual(parseLaborColumnFilters(JSON.stringify([{ field: 'orderStatus', values: ['已下发'] }])), [
-    { field: 'orderStatus', values: ['已下发'] },
+  assert.deepEqual(parseLaborColumnFilters(JSON.stringify([{ field: 'orderStatus', values: ['已下发供应商'] }])), [
+    { field: 'orderStatus', values: ['已下发供应商'] },
   ])
-  assert.deepEqual(laborColumnFilterExpressions.orderStatus.options, ['未下发', '已下发', '已变更', '已撤回'])
+  assert.deepEqual(laborColumnFilterExpressions.orderStatus.options, ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核'])
   assert.deepEqual(parseLaborColumnFilters(JSON.stringify([{ field: 'quantity', values: ['10'], operator: 'greaterThan' }])), [
     { field: 'quantity', values: ['10'], operator: 'greaterThan' },
   ])
@@ -62,10 +71,10 @@ test('parseLaborColumnFilters accepts known fields and rejects unknown or invali
 })
 
 test('parseContractColumnFilters accepts contract fields and rejects quote-only fields', () => {
-  assert.deepEqual(parseContractColumnFilters(JSON.stringify([{ field: 'contractStatus', values: ['未下发'] }])), [
-    { field: 'contractStatus', values: ['未下发'] },
+  assert.deepEqual(parseContractColumnFilters(JSON.stringify([{ field: 'contractStatus', values: ['未下发供应商'] }])), [
+    { field: 'contractStatus', values: ['未下发供应商'] },
   ])
-  assert.deepEqual(contractColumnFilterExpressions.contractStatus.options, ['未下发', '已下发', '已变更', '已撤回'])
+  assert.deepEqual(contractColumnFilterExpressions.contractStatus.options, ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核'])
   assert.deepEqual(parseContractColumnFilters(JSON.stringify([{ field: 'sku', values: ['GZR'] }])), [
     { field: 'sku', values: ['GZR'] },
   ])

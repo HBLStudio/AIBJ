@@ -1,9 +1,10 @@
 import { WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH, workspaceColumnHeaderMinWidth, type WorkspaceField } from './WorkspaceListControls'
 import type { WorkspaceListTimeCursor } from './workspaceListModel'
+import { contractStatusOptions, displayContractStatus } from './contractStatus'
 
 export type LaborQueueResponse = {
   records: LaborListRecord[]
-  summary: { total: number; byStatus: Record<string, number> }
+  summary: { total: number; byStatus: Record<string, number>; byCategory?: Record<string, number> }
   total?: number
   page?: number
   pageSize?: number
@@ -86,7 +87,7 @@ export type LaborImageTab = 'product' | 'packaging' | 'logo' | 'cad'
 
 export const laborStatusOptions = ['报价处理', '老板审核', '审核通过', '退回报价', '退回跟单']
 export const laborTypeOptions = ['原始工费', '更新工费', '涨价工费']
-export const orderStatusOptions = ['未下发', '已下发', '已变更', '已撤回']
+export const orderStatusOptions = contractStatusOptions
 
 function laborField(id: string, label: string, type: WorkspaceField['type'], width: number, extra?: Partial<WorkspaceField>): WorkspaceField {
   return { id, label, type, width: Math.max(width, workspaceColumnHeaderMinWidth(label)), ...extra }
@@ -102,7 +103,7 @@ export const laborFields: WorkspaceField[] = [
   laborField('supplier', '供应商', 'text', 140),
   laborField('quantity', '下单数量', 'number', 96),
   laborField('laborType', '工费类型', 'text', 128, { options: laborTypeOptions }),
-  laborField('laborStatus', '工费状态', 'status', 128, { options: laborStatusOptions }),
+  laborField('laborStatus', '流程状态', 'status', 128, { options: laborStatusOptions }),
   laborField('orderStatus', '下单状态', 'status', 128, { options: orderStatusOptions }),
   laborField('quoter', '报价员', 'person', 128),
   laborField('finalAmount', '最终价格', 'number', 128),
@@ -134,7 +135,7 @@ export function laborFieldValue(field: string, record: LaborListRecord): string 
   if (field === 'quantity') return record.quantity ?? ''
   if (field === 'laborType') return record.laborType ?? ''
   if (field === 'laborStatus') return record.laborStatus ?? ''
-  if (field === 'orderStatus') return record.contractStatus?.trim() || '未下发'
+  if (field === 'orderStatus') return displayContractStatus(record.contractStatus)
   if (field === 'quoter') return record.quoter?.name ?? ''
   if (field === 'finalAmount') return record.finalAmount === null ? '' : String(record.finalAmount)
   if (field === 'purchaseCost') return record.purchaseCost === null ? '' : String(record.purchaseCost)

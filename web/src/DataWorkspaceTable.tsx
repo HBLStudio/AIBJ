@@ -92,7 +92,7 @@ export function DataWorkspaceTable({
   const displayRowsRef = useRef(displayRows)
   displayRowsRef.current = displayRows
   const busy = Boolean(filling) || savingRecordIds.size > 0
-  const people = usePurchaserPeople(category)
+  const { users: people, labels: purchaserLabels } = usePurchaserPeople(category)
   const colSpan = columns.length + 2
   const tableMinWidth = dataWorkspaceTableMinWidth(columns)
   const { start, end, topPad, bottomPad } = tableWindowRange({
@@ -360,6 +360,7 @@ export function DataWorkspaceTable({
                       filterFields={filterFields}
                       extraOptions={extraOptions}
                       people={people}
+                      purchaserLabels={purchaserLabels}
                       editing={editing}
                       rowIndex={index}
                       selection={selection}

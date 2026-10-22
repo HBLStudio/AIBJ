@@ -1,0 +1,340 @@
+import { expect, test, type Page } from '@playwright/test'
+
+async function openGrid(page: Page) {
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: {
+    unionId: 'grid-sales', name: '测试业务员', grayEnabled: true, roles: [{ code: 'sales', name: '业务员' }],
+  } } }))
+  await page.route('**/api/production-workspace**', (route) => route.fulfill({ json: {
+    view: 'all', page: 1, pageSize: 10, total: 0, records: [],
+    permissions: { createManual: true, editSalesFields: true, editFollowerFields: false, actions: [] },
+    summary: { all: 0, done: 0, void: 0 },
+  } }))
+  await page.goto('/production-orders')
+  await page.getByRole('link', { name: '生产数据', exact: true }).click()
+  await page.getByRole('button', { name: '新建生产单', exact: true }).click()
+}
+
+async function pasteText(page: Page, label: string, text: string, html = '') {
+  await page.getByLabel(label, { exact: true }).evaluate((target, data) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', data.text)
+    if (data.html) clipboardData.setData('text/html', data.html)
+    target.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+  }, { text, html })
+}
+
+async function dragDown(page: Page, from: number, to: number, label: string) {
+  const source = page.getByLabel(`第${from}行${label}`, { exact: true })
+  await source.focus()
+  const handle = page.getByRole('button', { name: `向下填充第${from}行${label}`, exact: true })
+  await handle.scrollIntoViewIfNeeded()
+  const origin = await handle.boundingBox()
+  const target = await page.getByLabel(`第${to}行${label}`, { exact: true }).boundingBox()
+  await page.mouse.move(origin!.x + origin!.width / 2, origin!.y + origin!.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(target!.x + target!.width / 2, target!.y + target!.height / 2, { steps: 12 })
+  await page.mouse.up()
+}
+
+test('adds a specified number of rows and validates limits without changing existing drafts', async ({ page }, testInfo) => {
+  await openGrid(page)
+  const count = page.getByRole('spinbutton', { name: '添加行数', exact: true })
+  const add = page.getByRole('button', { name: '添加', exact: true })
+  const tableRows = page.getByLabel('生产单编辑表格').locator('tbody tr')
+  await expect(count).toHaveValue('1')
+  await page.getByLabel('第1行 SKU', { exact: true }).fill('KEEP-DRAFT')
+  await count.fill('3')
+  await add.click()
+  await expect(tableRows).toHaveCount(4)
+  await expect(page.getByLabel('第1行 SKU', { exact: true })).toHaveValue('KEEP-DRAFT')
+  await page.getByLabel('第4行 SKU', { exact: true }).fill('NEW-ROW')
+  await expect(page.getByLabel('第2行 SKU', { exact: true })).toHaveValue('')
+  await page.screenshot({ path: testInfo.outputPath('production-grid-row-count.png'), fullPage: true })
+  for (const invalid of ['', '0', '-1', '1.5']) {
+    await count.fill(invalid)
+    await add.click()
+    await expect(page.getByRole('alert')).toContainText('请输入大于 0 的整数行数')
+    await expect(tableRows).toHaveCount(4)
+  }
+  await count.fill('97')
+  await add.click()
+  await expect(page.getByRole('alert')).toContainText('最多还能添加 96 行')
+  await expect(tableRows).toHaveCount(4)
+  await count.fill('96')
+  await count.press('Enter')
+  await expect(tableRows).toHaveCount(100)
+  await expect(count).toBeDisabled()
+  await expect(add).toBeDisabled()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByLabel('第1行 SKU', { exact: true })).toHaveValue('KEEP-DRAFT')
+  await expect(page.getByLabel('第4行 SKU', { exact: true })).toHaveValue('NEW-ROW')
+  await page.getByRole('button', { name: '删除第1行', exact: true }).click()
+  await expect(tableRows).toHaveCount(99)
+  await expect(count).toBeEnabled()
+  await expect(add).toBeEnabled()
+  await count.fill('1')
+  await add.click()
+  await expect(tableRows).toHaveCount(100)
+})
+
+test('switches all row heights from the toolbar and retains drafts and attachments', async ({ page }, testInfo) => {
+  if (testInfo.project.name === 'desktop') await page.setViewportSize({ width: 1697, height: 956 })
+  await openGrid(page)
+  const controls = page.getByRole('group', { name: '行高', exact: true })
+  await expect(controls).toBeInViewport()
+  const low = controls.getByRole('button', { name: '低', exact: true })
+  const medium = controls.getByRole('button', { name: '中', exact: true })
+  const high = controls.getByRole('button', { name: '高', exact: true })
+  await expect(low).toHaveAttribute('aria-pressed', 'true')
+  await pasteText(page, '第1行 SKU', 'HEIGHT-1\nHEIGHT-2')
+  const grid = page.getByLabel('生产单编辑表格', { exact: true })
+  const heights = () => grid.locator('tbody tr').evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height))
+  const requirements = page.getByLabel('第1行生产要求', { exact: true })
+  const text = '第一行生产要求\n第二行客户 LOGO\n第三行按图制作\n第四行完成后核对'
+  await requirements.fill(text)
+  await page.getByLabel('第1行添加DXF', { exact: true }).setInputFiles({ name: '客户LOGO.dxf', mimeType: 'application/dxf', buffer: Buffer.from('0\nEOF') })
+  await medium.click()
+  await expect(medium).toHaveAttribute('aria-pressed', 'true')
+  await expect(low).toHaveAttribute('aria-pressed', 'false')
+  await expect.poll(heights).toEqual([81, 81])
+  await requirements.focus()
+  await expect.poll(heights).toEqual([81, 81])
+  await high.click()
+  await expect(high).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(heights).toEqual([121, 121])
+  await expect.poll(() => requirements.evaluate((element) => element.getBoundingClientRect().height)).toBe(120)
+  expect(await requirements.evaluate((element) => element.scrollHeight <= element.clientHeight)).toBe(true)
+  await page.getByRole('button', { name: '添加', exact: true }).click()
+  await expect.poll(heights).toEqual([121, 121, 121])
+  await page.getByLabel('自定义行高', { exact: true }).fill('160')
+  await expect.poll(heights).toEqual([160, 160, 160])
+  await expect(page.getByRole('button', { name: '调整第1行行高', exact: true })).toHaveCount(0)
+  await high.click()
+  await expect.poll(heights).toEqual([121, 121, 121])
+  await requirements.focus()
+  await high.focus()
+  await expect.poll(heights).toEqual([121, 121, 121])
+  await page.screenshot({ path: testInfo.outputPath('production-grid-row-height-presets.png'), fullPage: true })
+  await low.click()
+  await expect.poll(heights).toEqual([41, 41, 41])
+  await expect(requirements).toHaveValue(text)
+  await expect(page.getByLabel('第1行 SKU', { exact: true })).toHaveValue('HEIGHT-1')
+  await expect(page.getByLabel('第2行 SKU', { exact: true })).toHaveValue('HEIGHT-2')
+  await expect(page.getByLabel('第1行DXF附件单元格', { exact: true })).toContainText('客户LOGO.dxf')
+})
+
+test('custom row height applies to every row and presets remain available', async ({ page }, testInfo) => {
+  await openGrid(page)
+  await expect(page.getByLabel('自定义行高')).toHaveAttribute('max', '200')
+  await pasteText(page, '第1行 SKU', 'HEIGHT-1\nHEIGHT-2')
+  const grid = page.getByLabel('生产单编辑表格', { exact: true })
+  const first = grid.locator('tbody tr').nth(0)
+  const second = grid.locator('tbody tr').nth(1)
+  const height = (row: typeof first) => row.evaluate((element) => element.getBoundingClientRect().height)
+  const requirements = page.getByLabel('第1行生产要求', { exact: true })
+  const text = '第一行生产要求\n第二行客户 LOGO\n第三行按图制作\n第四行完成后核对'
+  await requirements.fill(text)
+  await expect.poll(() => height(first)).toBe(41)
+  const customRowHeight = page.getByLabel('自定义行高', { exact: true })
+  await customRowHeight.click()
+  await page.keyboard.press('Control+A')
+  await page.keyboard.type('180')
+  await expect(customRowHeight).toHaveValue('180')
+  await expect.poll(() => height(first)).toBe(180)
+  await expect.poll(() => height(second)).toBe(180)
+  await expect(page.getByRole('button', { name: '调整第1行行高', exact: true })).toHaveCount(0)
+  await expect(requirements).toHaveValue(text)
+  await expect.poll(() => requirements.evaluate((element) => element.getBoundingClientRect().height)).toBe(179)
+  await expect.poll(() => page.getByLabel('第1行 SKU', { exact: true }).evaluate((element) => element.getBoundingClientRect().height)).toBe(179)
+  await page.screenshot({ path: testInfo.outputPath('production-grid-custom-row-height.png'), fullPage: true })
+  await page.getByRole('button', { name: '低', exact: true }).click()
+  await expect.poll(() => height(first)).toBe(41)
+  await expect.poll(() => height(second)).toBe(41)
+})
+test('order type retains the full selected value', async ({ page }) => {
+  await openGrid(page)
+  const choice = page.getByLabel('第1行订单类型', { exact: true })
+  await choice.selectOption('样品')
+  await expect(choice).toHaveValue('样品')
+  await choice.selectOption('大货')
+  await expect(choice).toHaveValue('大货')
+})
+
+test('reorders fields with the keyboard, uses the visible order for paste, and remembers the preference', async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openGrid(page)
+  await page.getByRole('button', { name: '字段顺序', exact: true }).click()
+  const orderControl = page.getByRole('region', { name: '字段顺序配置', exact: true })
+  await expect(orderControl.getByRole('listitem')).toHaveCount(10)
+  await page.screenshot({ path: testInfo.outputPath('production-grid-field-order.png'), fullPage: true })
+  const orderTypeHandle = orderControl.getByRole('button', { name: '调整订单类型顺序', exact: true })
+  await orderTypeHandle.focus()
+  await orderTypeHandle.press('ArrowDown')
+  await orderControl.getByRole('button', { name: '完成', exact: true }).click()
+  const grid = page.getByLabel('生产单编辑表格', { exact: true })
+  await expect(grid.getByRole('columnheader').nth(2)).toContainText('紧急程度')
+  await expect(grid.getByRole('columnheader').nth(3)).toContainText('订单类型')
+  await pasteText(page, '第1行紧急程度', '紧急\t样品')
+  await expect(page.getByLabel('第1行紧急程度', { exact: true })).toHaveValue('紧急')
+  await expect(page.getByLabel('第1行订单类型', { exact: true })).toHaveValue('样品')
+  await page.getByRole('button', { name: '取消', exact: true }).click()
+  await page.getByRole('button', { name: '新建生产单', exact: true }).click()
+  await expect(page.getByLabel('生产单编辑表格').getByRole('columnheader').nth(2)).toContainText('紧急程度')
+})
+
+test('pastes quantities from rich clipboard cells even when Excel includes an image', async ({ page }, testInfo) => {
+  await openGrid(page)
+  await page.getByLabel('第1行 SKU', { exact: true }).fill('KEEP-SKU')
+  const pasteMixed = async (label: string, text: string, html = '') => {
+    await page.getByLabel(label, { exact: true }).evaluate((target, data) => {
+      const clipboardData = new DataTransfer()
+      clipboardData.setData('text/plain', data.text)
+      if (data.html) clipboardData.setData('text/html', data.html)
+      clipboardData.items.add(new File(['clipboard-image'], 'image.png', { type: 'image/png' }))
+      target.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+    }, { text, html })
+  }
+  await pasteMixed('第1行下单数量', '2\n3\n4', '<table><tr><td>2</td></tr><tr><td>3</td></tr><tr><td>4</td></tr></table>')
+  for (const [index, quantity] of ['2', '3', '4'].entries()) {
+    await expect(page.getByLabel(`第${index + 1}行下单数量`, { exact: true })).toHaveValue(quantity)
+  }
+  await page.getByLabel('第1行下单数量', { exact: true }).focus()
+  await page.screenshot({ path: testInfo.outputPath('production-grid-quantities-pasted.png'), fullPage: true })
+  await pasteMixed('第2行下单数量', '5\n6')
+  await expect(page.getByLabel('第1行下单数量', { exact: true })).toHaveValue('2')
+  await expect(page.getByLabel('第2行下单数量', { exact: true })).toHaveValue('5')
+  await expect(page.getByLabel('第3行下单数量', { exact: true })).toHaveValue('6')
+  await expect(page.getByLabel('第1行 SKU', { exact: true })).toHaveValue('KEEP-SKU')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await pasteMixed('第1行产品图附件单元格', 'image.png')
+  await expect(page.getByLabel('第1行产品图附件单元格', { exact: true }).locator('img[alt="image.png"]')).toBeVisible()
+  for (const [name, type, message] of [
+    ['photo.png', 'image/png', '请先选中产品图、客户 Logo 或 DXF 附件单元格'],
+    ['orders.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '请在 Excel 中复制单元格'],
+  ]) {
+    await page.getByLabel('第1行下单数量', { exact: true }).evaluate((target, file) => {
+      const clipboardData = new DataTransfer()
+      clipboardData.items.add(new File(['file-only'], file.name, { type: file.type }))
+      target.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+    }, { name, type })
+    await expect(page.getByRole('alert')).toContainText(message)
+    await expect(page.getByLabel('第1行下单数量', { exact: true })).toHaveValue('2')
+    await expect(page.getByLabel('第1行 SKU', { exact: true })).toHaveValue('KEEP-SKU')
+  }
+})
+
+test('keeps compact row identity visible while scrolling to individual attachment columns', async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  if (testInfo.project.name === 'desktop') await page.setViewportSize({ width: 1697, height: 956 })
+  await openGrid(page)
+  const dialog = page.getByRole('dialog', { name: '新建生产单' })
+  await expect(dialog.locator('footer')).toHaveText('取消提交生产单')
+  for (const label of ['SKU', '订单类型', '紧急程度', '下单数量', '生产要求', '产品图']) {
+    await expect(dialog.getByRole('columnheader', { name: `${label} *`, exact: true })).toHaveCSS('color', 'rgb(169, 74, 54)')
+  }
+  for (const label of ['预计大货数量', '客户 Logo', 'DXF']) {
+    await expect(dialog.getByRole('columnheader', { name: label, exact: true })).not.toHaveCSS('color', 'rgb(169, 74, 54)')
+  }
+  await pasteText(page, '第1行 SKU', 'SKU\t订单类型\t紧急程度\t下单数量\t预计大货数量\t生产要求\nSJ-20261022-01\t样品\t正常交期\t2\t300\t按确认图制作，背面镭射客户 LOGO\nSJ-20261022-02\t大货\t紧急\t300\t300\t吊坠正面抛光\nSJ-20261022-03\t样品\t正常交期\t3\t500\t电镀浅金，配链 40cm\nSJ-20261022-04\t样品\t紧急\t4\t200\t客户 Logo 按附件\nSJ-20261022-05\t大货\t正常交期\t200\t200\t镭射图案按 DXF 文件')
+  await page.getByLabel('第1行添加产品图', { exact: true }).setInputFiles({ name: '产品图.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><path d="M12 24L22 12H42L52 24L32 54Z M12 24H52 M22 12L32 54L42 12" fill="none" stroke="#00816b" stroke-width="3"/></svg>') })
+  const preview = page.getByLabel('第1行产品图附件单元格', { exact: true }).locator('img')
+  await expect.poll(() => preview.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0)
+  await page.getByLabel('第1行添加DXF', { exact: true }).setInputFiles({ name: '客户镭射LOGO-确认版本-20261022.dxf', mimeType: 'application/dxf', buffer: Buffer.from('0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF') })
+  const firstRow = page.getByLabel('生产单编辑表格').locator('tbody tr').first()
+  await expect.poll(() => firstRow.evaluate((row) => row.getBoundingClientRect().height)).toBeLessThanOrEqual(44)
+  await expect.poll(() => page.getByLabel('第1行 SKU', { exact: true }).evaluate((input) => getComputedStyle(input).borderWidth)).toBe('0px')
+  const sku = page.getByLabel('第1行 SKU', { exact: true })
+  const initial = await sku.boundingBox()
+  const columnPositions = () => page.getByLabel('生产单编辑表格').evaluate((element) =>
+    ['thead tr', 'tbody tr'].map((selector) => Array.from(element.querySelector(selector)!.children).slice(0, 4).map((cell) => cell.getBoundingClientRect().x)))
+  const initialColumns = await columnPositions()
+  await page.screenshot({ path: testInfo.outputPath('production-grid-compact-table.png'), fullPage: true })
+  await page.getByLabel('生产单编辑表格', { exact: true }).evaluate((element) => { element.scrollLeft = element.scrollWidth })
+  const scrolled = await sku.boundingBox()
+  expect(Math.abs(scrolled!.x - initial!.x)).toBeLessThan(2)
+  const scrolledColumns = await columnPositions()
+  for (let section = 0; section < 2; section++) {
+    for (let column = 0; column < 4; column++) {
+      const movement = initialColumns[section][column] - scrolledColumns[section][column]
+      if (column <= 1) expect(Math.abs(movement)).toBeLessThan(2)
+      else expect(movement).toBeGreaterThan(50)
+    }
+  }
+  await expect(page.getByRole('columnheader', { name: '产品图 *', exact: true })).toBeVisible()
+  for (const label of ['产品图', '客户 Logo', 'DXF']) {
+    const cell = page.getByLabel(`第1行${label}附件单元格`, { exact: true })
+    await expect(cell).toBeInViewport()
+    const bounds = await cell.boundingBox()
+    const pinned = await sku.locator('..').boundingBox()
+    expect(bounds!.x).toBeGreaterThanOrEqual(pinned!.x + pinned!.width - 1)
+  }
+  await page.screenshot({ path: testInfo.outputPath('production-grid-compact-attachments.png'), fullPage: true })
+  await page.getByLabel('第5行生产要求', { exact: true }).fill('第一行\n第二行\n第三行')
+  await expect(page.getByLabel('第5行生产要求', { exact: true })).toBeInViewport()
+  await page.getByRole('button', { name: '添加', exact: true }).focus()
+  await expect.poll(() => page.getByLabel('第5行生产要求', { exact: true }).locator('..').evaluate((cell) => cell.getBoundingClientRect().height)).toBeLessThanOrEqual(44)
+})
+
+test('pastes Excel cell ranges, fills down by dragging, and rejects overflow without losing the draft', async ({ page }, testInfo) => {
+  await openGrid(page)
+  await pasteText(page, '第1行 SKU', 'GRID-1\t样品\t正常交期\t2\nGRID-2\t大货\t紧急\t3\nGRID-3\t大货\t紧急\t4\n')
+  await expect(page.getByText('共 3 行 / 最多 100 行', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('第2行 SKU', { exact: true })).toHaveValue('GRID-2')
+  await expect(page.getByLabel('第1行订单类型', { exact: true })).toHaveValue('样品')
+  await dragDown(page, 1, 3, '订单类型')
+  for (const row of [1, 2, 3]) await expect(page.getByLabel(`第${row}行订单类型`, { exact: true })).toHaveValue('样品')
+  await dragDown(page, 1, 3, '下单数量')
+  await expect(page.getByLabel('第3行下单数量', { exact: true })).toHaveValue('2')
+  await expect(page.getByLabel('第3行 SKU', { exact: true })).toHaveValue('GRID-3')
+  await pasteText(page, '第2行下单数量', '业务 SKU\t生产要求\t售价（RMB）\nHEADER-2\t"第一行\n第二行"\t12.50')
+  await expect(page.getByLabel('第2行 SKU', { exact: true })).toHaveValue('HEADER-2')
+  await expect(page.getByLabel('第2行生产要求', { exact: true })).toHaveValue('第一行\n第二行')
+  await pasteText(page, '第3行 SKU', Array.from({ length: 101 }, () => 'TOO-MANY').join('\n'))
+  await expect(page.getByRole('alert')).toContainText('超过 100 行')
+  await expect(page.getByLabel('第3行 SKU', { exact: true })).toHaveValue('GRID-3')
+  await page.getByLabel('第1行订单类型', { exact: true }).focus()
+  await page.screenshot({ path: testInfo.outputPath('production-grid-paste-fill.png'), fullPage: true })
+})
+
+test('uses HTML clipboard tables and pastes file attachments into the selected row and slot', async ({ page }, testInfo) => {
+  await openGrid(page)
+  await pasteText(page, '第1行 SKU', 'plain fallback', '<table><tr><td>SKU</td><td>订单类型</td><td>紧急程度</td><td>下单数量</td><td>生产要求</td></tr><tr><td>HTML-1</td><td>样品</td><td>正常交期</td><td>1</td><td>镭射客户 LOGO</td></tr><tr><td>HTML-2</td><td>大货</td><td>紧急</td><td>2</td><td>量产</td></tr></table>')
+  await expect(page.getByLabel('第2行 SKU', { exact: true })).toHaveValue('HTML-2')
+  for (const [label, name, type, content] of [
+    ['产品图', 'product.png', 'image/png', 'product-binary'],
+    ['客户 Logo', 'logo.png', 'image/png', 'logo-binary'],
+    ['DXF', 'laser.dxf', 'application/dxf', '0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF'],
+  ]) {
+    const cell = page.getByLabel(`第1行${label}附件单元格`, { exact: true })
+    await cell.scrollIntoViewIfNeeded()
+    await cell.focus()
+    await cell.evaluate((target, file) => {
+      const clipboardData = new DataTransfer()
+      clipboardData.items.add(new File([file.content], file.name, { type: file.type }))
+      target.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+    }, { name, type, content })
+    if (label === 'DXF') await expect(cell.getByText(name, { exact: true })).toBeVisible()
+    else await expect(cell.locator(`img[alt="${name}"]`)).toBeVisible()
+    const handle = page.getByRole('button', { name: `向下填充第1行${label}`, exact: true })
+    await handle.dblclick()
+    if (label === 'DXF') await expect(page.getByLabel(`第2行${label}附件单元格`, { exact: true }).getByText(name, { exact: true })).toBeVisible()
+    else await expect(page.getByLabel(`第2行${label}附件单元格`, { exact: true }).locator(`img[alt="${name}"]`)).toBeVisible()
+  }
+  const attempts: string[] = []
+  await page.route('**/api/production-workspace', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    attempts.push(route.request().postData() ?? '')
+    return route.fulfill({ status: 400, json: { error: 'production_order_upload_invalid' } })
+  })
+  await page.getByRole('button', { name: '提交生产单', exact: true }).click()
+  await expect.poll(() => attempts.length).toBe(2)
+  expect(attempts[0]).toContain('"orderType":"样品"')
+  expect(attempts[1]).toContain('"orderType":"大货"')
+  for (const body of attempts) {
+    expect(body).toContain('name="customerLogos"; filename="logo.png"')
+    expect(body).toContain('name="dxfFiles"; filename="laser.dxf"')
+    expect(body).toContain('ENTITIES')
+  }
+  await expect(page.getByLabel('第2行 SKU', { exact: true })).toHaveValue('HTML-2')
+  await page.screenshot({ path: testInfo.outputPath('production-grid-attachments.png'), fullPage: true })
+})

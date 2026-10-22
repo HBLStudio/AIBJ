@@ -32,6 +32,7 @@ test('parseOperationSettings defaults missing or invalid values to new-tab, chec
     listHorizontalScrollbarPosition: 'top',
     autoSaveDetailEdits: false,
     openLegacyRecordsInDialog: true,
+    useGridCreateForms: false,
   })
   assert.deepEqual(parseOperationSettings({ selectOnlyFromCheckboxColumn: false }), {
     openRecordsInNewTab: true,
@@ -40,6 +41,7 @@ test('parseOperationSettings defaults missing or invalid values to new-tab, chec
     listHorizontalScrollbarPosition: 'top',
     autoSaveDetailEdits: false,
     openLegacyRecordsInDialog: true,
+    useGridCreateForms: false,
   })
   assert.deepEqual(parseOperationSettings({ listPageVerticalScroll: false }), {
     openRecordsInNewTab: true,
@@ -48,6 +50,7 @@ test('parseOperationSettings defaults missing or invalid values to new-tab, chec
     listHorizontalScrollbarPosition: 'top',
     autoSaveDetailEdits: false,
     openLegacyRecordsInDialog: true,
+    useGridCreateForms: false,
   })
   assert.deepEqual(parseOperationSettings({ listHorizontalScrollbarPosition: 'bottom' }), {
     openRecordsInNewTab: true,
@@ -56,6 +59,7 @@ test('parseOperationSettings defaults missing or invalid values to new-tab, chec
     listHorizontalScrollbarPosition: 'bottom',
     autoSaveDetailEdits: false,
     openLegacyRecordsInDialog: true,
+    useGridCreateForms: false,
   })
   assert.deepEqual(parseOperationSettings({ autoSaveDetailEdits: true }), {
     openRecordsInNewTab: true,
@@ -64,6 +68,7 @@ test('parseOperationSettings defaults missing or invalid values to new-tab, chec
     listHorizontalScrollbarPosition: 'top',
     autoSaveDetailEdits: true,
     openLegacyRecordsInDialog: true,
+    useGridCreateForms: false,
   })
   assert.deepEqual(parseOperationSettings({ autoSaveQuoteEdits: true }), {
     openRecordsInNewTab: true,
@@ -72,6 +77,7 @@ test('parseOperationSettings defaults missing or invalid values to new-tab, chec
     listHorizontalScrollbarPosition: 'top',
     autoSaveDetailEdits: true,
     openLegacyRecordsInDialog: true,
+    useGridCreateForms: false,
   })
   assert.deepEqual(parseOperationSettings({ listHorizontalScrollbarPosition: 'side' }), defaultOperationSettings)
   assert.deepEqual(parseOperationSettings({ openRecordsInNewTab: true, extra: 1 }), defaultOperationSettings)
@@ -97,6 +103,7 @@ test('operation settings persist all switches and keep unspecified fields at the
       listHorizontalScrollbarPosition: 'top',
       autoSaveDetailEdits: false,
       openLegacyRecordsInDialog: true,
+      useGridCreateForms: false,
     })
     assert.equal(readOpenRecordsInNewTab(), true)
     assert.equal(readSelectOnlyFromCheckboxColumn(), true)
@@ -131,6 +138,7 @@ test('operation settings persist all switches and keep unspecified fields at the
       listHorizontalScrollbarPosition: 'top',
       autoSaveDetailEdits: false,
       openLegacyRecordsInDialog: true,
+      useGridCreateForms: false,
     })
     assert.deepEqual(readOperationSettings(), defaultOperationSettings)
   } finally {

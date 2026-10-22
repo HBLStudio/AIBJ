@@ -7,6 +7,9 @@ import { MAX_IMAGE_UPLOAD_BYTES, MAX_IMAGE_UPLOAD_LABEL } from './uploadLimits'
 import { bindImageHover, useImagePreview } from './ImagePreview'
 import { UiButton } from './UiButton'
 import { ProductionCreateModeSwitch } from './ProductionCreateModeSwitch'
+import { manualProductionOrderSchema } from '../../shared/manual-production-order-input'
+import { manualProductionErrorMessages } from '../../shared/manual-production-order-errors'
+import { readableProductionOrderError } from './productionOrderErrors'
 
 export type ProductionOrderFile = { slot: 'productImages' | 'customerLogos' | 'dxfFiles'; file: File }
 
@@ -76,6 +79,10 @@ export function ProductionOrderDialog({ quote, onClose, onSubmit, onSwitchToBulk
   const [activeUploadSlot, setActiveUploadSlot] = useState<ProductionOrderFile['slot']>('productImages')
   const blobUrlRef = useRef<string | null>(null)
   const activeUploadSlotRef = useRef<ProductionOrderFile['slot']>('productImages')
+  const errorRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (active && (error || fileError)) errorRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [active, error, fileError])
   useEffect(() => {
     let active = true
     setForm(initial(quote)); setFileError('')
@@ -116,9 +123,13 @@ export function ProductionOrderDialog({ quote, onClose, onSubmit, onSwitchToBulk
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (saving) return
+    setFileError('')
     if (!quote) {
-      if (!form.sku.trim() || !form.productionRequirements.trim()) { setError('请填写 SKU 和生产要求。'); return }
-      if (!form.orderType.length) { setError('请选择订单类型。'); return }
+      const parsed = manualProductionOrderSchema.safeParse({ ...form, orderType: form.orderType[0] })
+      if (!parsed.success) {
+        setError([...new Set(parsed.error.issues.map((issue) => manualProductionErrorMessages[issue.message] ?? '生产单表单格式不正确，请检查后重试。'))].join(' '))
+        return
+      }
       if (!(form.attachments ?? []).some((item) => item.slot === 'productImages')) { setError('请上传产品图片。'); return }
     }
     setError('')
@@ -126,7 +137,7 @@ export function ProductionOrderDialog({ quote, onClose, onSubmit, onSwitchToBulk
     try {
       const attachments = await compressProductionOrderAttachments(form.attachments ?? [])
       await onSubmit({ ...form, attachments })
-    } catch (reason) { setError(reason instanceof Error ? reason.message : '生产单创建失败，请重试。') } finally { setSaving(false) }
+    } catch (reason) { setError(readableProductionOrderError(reason, '生产单创建失败，请重试。')) } finally { setSaving(false) }
   }
   const addFiles = (slot: ProductionOrderFile['slot'], files: FileList | File[] | null) => {
     const selected = Array.from(files ?? [])
@@ -163,9 +174,8 @@ export function ProductionOrderDialog({ quote, onClose, onSubmit, onSwitchToBulk
     </div>
   }
   return <div className="ui-overlay fixed inset-0 z-50 grid place-items-center p-4"><form role="dialog" aria-modal="true" aria-label={quote ? '创建生产单' : '新建生产单'} onSubmit={submit} onKeyDown={(event) => { if (shouldBlockFormEnterSubmit(event)) event.preventDefault() }} className="ui-dialog flex max-h-[min(900px,calc(100vh-32px))] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-[#dce5e6] bg-white shadow-xl"><header className="flex shrink-0 items-center justify-between border-b border-[#edf1f2] px-5 py-4"><div className="flex flex-wrap items-center gap-4"><h2 className="text-lg font-semibold text-[#1f3038]">{quote ? '创建生产单' : '新建生产单'}</h2>{!quote && onSwitchToBulk && <ProductionCreateModeSwitch bulk={false} onSwitch={onSwitchToBulk} disabled={saving} />}</div><button type="button" aria-label="关闭" onClick={onClose} disabled={saving} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f6]"><X size={18} /></button></header><div className="min-h-0 flex-1 overflow-y-auto overscroll-contain"><div className="grid gap-4 p-5 md:grid-cols-2">
-    {!quote && <p className="md:col-span-2 rounded-md border border-[#dce5e6] bg-[#f8fafb] px-3 py-2 text-sm text-[#52645c]">跳过报价直接下单。后续可由报价员在工费审核工作台关联报价。</p>}
     {quote && <p className="md:col-span-2 text-sm text-[#52645c]">关联报价 <span className="font-mono text-[#2a3c45]">{quote.feishuRecordId || quote.localId}</span></p>}
-    <p className="md:col-span-2 rounded-md border border-[#dce5e6] bg-[#f8fafb] px-3 py-2 text-sm text-[#52645c]">创建后由业务员在生产数据工作台选择跟单员并提交。</p>
+    {quote && <p className="md:col-span-2 rounded-md border border-[#dce5e6] bg-[#f8fafb] px-3 py-2 text-sm text-[#52645c]">创建后由业务员在生产数据工作台选择跟单员并提交。</p>}
     <label className="text-sm text-[#52645c]">马帮订单<input value={form.mabangOrder} onChange={(e) => update('mabangOrder', e.target.value)} className="mt-1 h-10 w-full rounded-md border border-[#dce5e6] px-3" /></label>
     <label className="text-sm text-[#52645c]">业务 SKU<input value={form.sku} onChange={(e) => update('sku', e.target.value)} className="mt-1 h-10 w-full rounded-md border border-[#dce5e6] px-3" /></label>
     <fieldset className="text-sm text-[#52645c]"><legend>订单类型</legend><div role="radiogroup" aria-label="订单类型" className="mt-1 flex gap-2">{['样品', '大货'].map((type) => <button type="button" key={type} role="radio" aria-checked={form.orderType[0] === type} onClick={() => setForm((current) => ({ ...current, orderType: exclusiveOrderTypeChoice(type) }))} className={`h-10 rounded-md border px-4 ${form.orderType[0] === type ? 'border-[#087f68] bg-[#eef8f5] text-[#087f68]' : 'border-[#dce5e6]'}`}>{type}</button>)}</div></fieldset>
@@ -175,7 +185,7 @@ export function ProductionOrderDialog({ quote, onClose, onSubmit, onSwitchToBulk
     <label className="text-sm text-[#52645c] md:col-span-2">报价明细<textarea rows={3} value={form.quoteDetails} onChange={(e) => update('quoteDetails', e.target.value)} className="mt-1 w-full rounded-md border border-[#dce5e6] px-3 py-2" /></label>
     <label className="text-sm text-[#52645c] md:col-span-2">备注<textarea rows={2} value={form.remark} onChange={(e) => update('remark', e.target.value)} className="mt-1 w-full rounded-md border border-[#dce5e6] px-3 py-2" /></label>
     <section className="md:col-span-2"><div className="mb-2 flex items-center justify-between"><h3 className="text-sm font-semibold text-[#30434a]">附件</h3><span className="text-xs text-[#8a989c]">{quote ? '产品图可继续上传' : '至少 1 张产品图'} · 可粘贴图片 · 合计不超过 16MB</span></div><div className="grid gap-3 md:grid-cols-3">{renderAttachmentCard('productImages', '产品图片', quote ? '原报价图片只读，可继续上传' : '至少上传 1 张', 'image/*', Image, quote?.images?.slice(0, 10) ?? [])}{renderAttachmentCard('customerLogos', '客户 Logo', '最多 10 个图片文件', 'image/*', Image)}{renderAttachmentCard('dxfFiles', '镭射 DXF 文件', '最多 10 个 .dxf 文件', '.dxf', FileCode2)}</div></section>
-    {(fileError || error) && <p role="alert" className="md:col-span-2 rounded-md bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]">{fileError || error}</p>}
+    {(fileError || error) && <p ref={errorRef} role="alert" className="md:col-span-2 rounded-md bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]">{fileError || error}</p>}
   </div></div><footer className="flex shrink-0 justify-end gap-2 border-t border-[#edf1f2] px-5 py-4"><button type="button" onClick={onClose} disabled={saving} className="h-10 rounded-md border border-[#dce5e6] px-4 text-sm">取消</button><UiButton type="submit" disabled={saving} variant="primary" size="lg"><Send size={15} />{saving ? '提交中' : '创建生产单'}</UiButton></footer></form></div>
 }
 

@@ -31,13 +31,6 @@ const recordsByName = new Map<string, typeof normalizedRecords>()
 for (const record of normalizedRecords) recordsByName.set(record.name, [...(recordsByName.get(record.name) ?? []), record])
 const remoteRecordIds = new Set(normalizedRecords.map((record) => record.recordId))
 
-function personUnionId(value: unknown) {
-  const candidate = Array.isArray(value) ? value[0] : value
-  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return ''
-  const id = (candidate as Record<string, unknown>).id
-  return typeof id === 'string' && id.startsWith('on_') ? id : ''
-}
-
 const client = new Client({ connectionString: process.env.DATABASE_URL })
 await client.connect()
 let inserted = 0
@@ -89,11 +82,9 @@ try {
     const current = orderedGroup.map((record) => byRecordId.get(record.recordId)).find((row) => row && !row.deleted_at) ?? sameName
     if (current && matchedLocalIds.has(current.id)) throw new Error('reference_supplier_name_duplicate')
     if (current) matchedLocalIds.add(current.id)
-    const localPurchaser = current ? scalarReferenceValue(referencePayloadFields(current.payload)['采购员']) : ''
-    const fallbackPurchaser = localPurchaser || orderedGroup.map((record) => personUnionId(record.fields['采购员'])).find(Boolean) || ''
     const checkedGroup = orderedGroup.map((record) => ({
       ...record,
-      normalizedFields: normalizeReferenceInboundFields(SUPPLIER_ROSTER_TABLE, record.fields, fallbackPurchaser),
+      normalizedFields: normalizeReferenceInboundFields(SUPPLIER_ROSTER_TABLE, record.fields),
     }))
     if (!current && !scalarReferenceValue(checkedGroup[0]?.normalizedFields['采购员'])) {
       throw new Error('reference_purchaser_required')

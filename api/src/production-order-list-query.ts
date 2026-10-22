@@ -1,26 +1,28 @@
 import { fieldTypesFromExpressions, type ColumnFilterExpression } from './list-column-filters.js'
-import { relatedOrderStatusOptions } from './related-order-status.js'
+import { PRODUCTION_CAD_RESULTS, PRODUCTION_SAMPLE_RESULTS, PRODUCTION_ORDER_TYPES, PRODUCTION_WORKFLOW_STATUSES } from '../../shared/production-order-workflow.js'
 
 export function productionCurrentQuoteLateralSql(orderAlias = 'po') {
   return `LEFT JOIN LATERAL (
            SELECT COUNT(*) > 1 AS ambiguous,
-                  CASE WHEN COUNT(*) = 1 THEN (array_agg(pq.id))[1] END AS id,
-                  CASE WHEN COUNT(*) = 1 THEN (array_agg(pq.contract_status))[1] END AS contract_status,
-                  CASE WHEN COUNT(*) = 1 THEN (array_agg(pq.effective_quoter_union_id))[1] END AS effective_quoter_union_id,
-                  CASE WHEN COUNT(*) = 1 THEN (array_agg(pq.purchaser_union_id))[1] END AS purchaser_union_id
-             FROM production_quotes pq
-            WHERE pq.deleted_at IS NULL
-              AND (
-                pq.production_order_id = ${orderAlias}.id
-                OR (
-                  NOT EXISTS (
+                  CASE WHEN COUNT(*) = 1 THEN (array_agg(candidates.id))[1] END AS id,
+                  CASE WHEN COUNT(*) = 1 THEN (array_agg(candidates.contract_status))[1] END AS contract_status,
+                  CASE WHEN COUNT(*) = 1 THEN (array_agg(candidates.effective_quoter_union_id))[1] END AS effective_quoter_union_id,
+                  CASE WHEN COUNT(*) = 1 THEN (array_agg(candidates.purchaser_union_id))[1] END AS purchaser_union_id
+             FROM (
+               SELECT pq.id, pq.contract_status, pq.effective_quoter_union_id, pq.purchaser_union_id
+                 FROM production_quotes pq
+                WHERE pq.deleted_at IS NULL AND pq.production_order_id = ${orderAlias}.id
+               UNION ALL
+               SELECT pq.id, pq.contract_status, pq.effective_quoter_union_id, pq.purchaser_union_id
+                 FROM production_quotes pq
+                WHERE pq.deleted_at IS NULL
+                  AND pq.production_record_id = ${orderAlias}.feishu_record_id
+                  AND ${orderAlias}.feishu_record_id IS NOT NULL
+                  AND NOT EXISTS (
                     SELECT 1 FROM production_quotes direct_pq
                      WHERE direct_pq.production_order_id = ${orderAlias}.id AND direct_pq.deleted_at IS NULL
                   )
-                  AND ${orderAlias}.feishu_record_id IS NOT NULL
-                  AND pq.production_record_id = ${orderAlias}.feishu_record_id
-                )
-              )
+             ) candidates
          ) current_pq ON true`
 }
 
@@ -53,7 +55,7 @@ export function productionStatusSql(alias = 'po') {
 }
 
 export const productionCreateMethodLabelSql = `CASE po.create_method
-    WHEN 'manual' THEN '手工新建'
+    WHEN 'manual' THEN '人工创建'
     WHEN 'excel' THEN 'Excel 直建'
     WHEN 'price_increase' THEN '涨价'
     WHEN 'sample_to_bulk' THEN '样品转大货'
@@ -64,14 +66,14 @@ export const productionColumnFilterExpressions = {
   mabangOrder: { expression: productionListMabangOrderSql, type: 'text' },
   sku: { expression: productionListSkuSql, type: 'text' },
   productionRequirements: { expression: productionListRequirementsSql, type: 'text' },
-  orderType: { expression: productionListOrderTypeSql, type: 'select' },
-  status: { expression: productionStatusSql(), type: 'select' },
-  orderStatus: { expression: `CASE WHEN ${productionRelatedQuoteAmbiguousSql} THEN '关联工费记录不唯一' ELSE COALESCE(${productionRelatedQuoteStatusSql}, '') END`, type: 'select', options: [...relatedOrderStatusOptions, '关联工费记录不唯一'] },
-  cadResult: { expression: `COALESCE(po.cad_result, '')`, type: 'select' },
-  sampleResult: { expression: `COALESCE(po.sample_result, '')`, type: 'select' },
-  handler: { expression: `COALESCE(follower.name, '')`, type: 'select' },
-  salesperson: { expression: `COALESCE(sales.name, '')`, type: 'select' },
-  createMethod: { expression: productionCreateMethodLabelSql, type: 'select' },
+  orderType: { expression: productionListOrderTypeSql, type: 'select', options: PRODUCTION_ORDER_TYPES },
+  status: { expression: productionStatusSql(), type: 'select', options: PRODUCTION_WORKFLOW_STATUSES },
+  orderStatus: { expression: `CASE WHEN ${productionRelatedQuoteAmbiguousSql} THEN '关联工费记录不唯一' ELSE COALESCE(${productionRelatedQuoteStatusSql}, '') END`, type: 'select', options: ['未下发', '已下发', '已变更', '已撤回', '关联工费记录不唯一'] },
+  cadResult: { expression: `COALESCE(po.cad_result, '')`, type: 'select', options: PRODUCTION_CAD_RESULTS },
+  sampleResult: { expression: `COALESCE(po.sample_result, '')`, type: 'select', options: PRODUCTION_SAMPLE_RESULTS },
+  handler: { expression: `COALESCE(follower.name, '')`, type: 'select', optionRoles: ['order_follower', 'super_admin'] },
+  salesperson: { expression: `COALESCE(sales.name, '')`, type: 'select', optionRoles: ['sales', 'super_admin'] },
+  createMethod: { expression: productionCreateMethodLabelSql, type: 'select', options: ['报价系统', '人工创建', 'Excel 直建', '涨价', '样品转大货'] },
   createdAt: { expression: 'po.created_at', type: 'date' },
   recordId: { expression: `COALESCE(po.feishu_record_id, po.id::text)`, type: 'text' },
   image: {

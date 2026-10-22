@@ -27,6 +27,8 @@ import {
   contractSearchExpression,
   contractSortExpressions,
   laborColumnFilterExpressions,
+  laborCategories,
+  laborCategorySql,
   laborFromSql,
   laborListMaterialSql,
   laborListRequirementsSql,
@@ -55,6 +57,8 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       if (!hasLaborWorkspaceAccess(roles)) return reply.code(403).send({ error: 'labor_workspace_forbidden' })
       const status = request.query.status?.trim() ?? ''
       if (status && !laborStatuses.has(status)) return reply.code(400).send({ error: 'invalid_labor_status' })
+      const category = request.query.category?.trim() ?? ''
+      if (category && !laborCategories.includes(category as typeof laborCategories[number])) return reply.code(400).send({ error: 'invalid_labor_category' })
       const columnFilters = parseLaborColumnFilters(request.query.columnFilters)
       if (!columnFilters) return reply.code(400).send({ error: 'invalid_labor_column_filters' })
       const sortField = parseSortField<LaborColumnFilterField>(request.query.sortField, laborSortExpressions)
@@ -65,9 +69,17 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       const addValue = (value: string | number | string[]) => { values.push(value); return `$${values.length}` }
       applyLaborVisibility(conditions, values, roles, session.unionId)
       for (const term of parseWorkspaceSearchTerms(request.query.query)) conditions.push(`${laborSearchExpression} LIKE ${addValue(`%${term}%`)}`)
+      const categoryConditions = [...conditions]
+      const categoryValues: Array<string | number | string[]> = [...values]
+      if (category) conditions.push(laborCategorySql[category as typeof laborCategories[number]])
       const facetConditions = [...conditions]
       const facetValues: Array<string | number | string[]> = [...values]
       conditions.push(...columnFilterSqlConditions(columnFilters, laborColumnFilterExpressions, addValue))
+      categoryConditions.push(...columnFilterSqlConditions(columnFilters, laborColumnFilterExpressions, (value) => {
+        categoryValues.push(value)
+        return `$${categoryValues.length}`
+      }))
+      const categoryWhere = categoryConditions.join(' AND ')
       const summaryValues = [...values]
       const { listWhere, summaryWhere } = buildStatusWheres(conditions, 'pq.labor_status', status || null, (value) => addValue(value))
       if (parseIdsOnly(request.query.idsOnly)) {
@@ -101,7 +113,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         facetValues.push(status)
         facetConditions.push(`pq.labor_status = $${facetValues.length}`)
       }
-      const [rows, totalResult, summaryResult, columnFilterFields] = await Promise.all([
+      const [rows, totalResult, summaryResult, categoryResult, columnFilterFields] = await Promise.all([
         pool.query(
           `SELECT ${laborSelect},
                   ${laborPurchaseCostSql} AS purchase_cost,
@@ -121,6 +133,14 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
             WHERE ${summaryWhere}
             GROUP BY pq.labor_status`,
           summaryValues,
+        ),
+        pool.query<{ bulk: number; sample: number; legacy: number }>(
+          `SELECT COUNT(*) FILTER (WHERE ${laborCategorySql.bulk})::int AS bulk,
+                  COUNT(*) FILTER (WHERE ${laborCategorySql.sample})::int AS sample,
+                  COUNT(*) FILTER (WHERE ${laborCategorySql.legacy})::int AS legacy
+             FROM ${laborFromSql}
+            WHERE ${categoryWhere}`,
+          categoryValues,
         ),
         loadSelectColumnFilterFields(pool, {
           fromSql: laborFromSql,
@@ -147,7 +167,11 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
             rowCount: rows.rows.length,
           })
           : null,
-        summary: summaryFromCounts(summaryResult.rows),
+        summary: { ...summaryFromCounts(summaryResult.rows), byCategory: {
+          bulk: Number(categoryResult.rows[0]?.bulk ?? 0),
+          sample: Number(categoryResult.rows[0]?.sample ?? 0),
+          legacy: Number(categoryResult.rows[0]?.legacy ?? 0),
+        } },
         columnFilterFields,
       }
     } catch (error) {

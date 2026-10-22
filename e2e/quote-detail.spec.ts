@@ -228,12 +228,10 @@ test('auto-saves quote edits after the operation setting is enabled', async ({ p
 
   await page.goto('/quotes/e2e-local-001')
   await expect(page.getByRole('heading', { name: '产品信息' })).toBeVisible()
-  await page.getByRole('button', { name: '操作设置' }).click()
-  const dialog = page.getByRole('dialog', { name: '操作设置' })
-  await expect(dialog.getByRole('checkbox', { name: '详情自动保存' })).not.toBeChecked()
-  await dialog.getByRole('checkbox', { name: '详情自动保存' }).check()
-  await page.getByRole('button', { name: '关闭操作设置' }).click()
-  await expect(dialog).toHaveCount(0)
+  await page.goto('/settings')
+  await expect(page.getByRole('checkbox', { name: '详情自动保存' })).not.toBeChecked()
+  await page.getByRole('checkbox', { name: '详情自动保存' }).check()
+  await page.goto('/quotes/e2e-local-001')
 
   await page.getByLabel('客户名称').fill('自动保存客户')
   await expect.poll(() => patches.at(-1) ?? null).toEqual({ customer: '自动保存客户' })
@@ -293,9 +291,10 @@ test('auto-saving casting weight keeps the product image and pricing fields on s
   await expect(productInfo.getByLabel('银价')).toBeVisible()
   await expect(page.getByText('正在加载报价输入...')).toHaveCount(0)
 
-  await page.getByRole('button', { name: '操作设置' }).click()
-  await page.getByRole('dialog', { name: '操作设置' }).getByRole('checkbox', { name: '详情自动保存' }).check()
-  await page.getByRole('button', { name: '关闭操作设置' }).click()
+  await page.goto('/settings')
+  await page.getByRole('checkbox', { name: '详情自动保存' }).check()
+  await page.goto('/quotes/e2e-local-001')
+  await expect(page.getByRole('heading', { name: '产品信息' })).toBeVisible()
 
   await productInfo.getByLabel('倒模重量').fill('2.5')
   await expect.poll(() => patches.at(-1) ?? null).toEqual({ castingWeight: '2.5' })

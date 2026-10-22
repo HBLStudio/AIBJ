@@ -156,13 +156,13 @@ export function QuoteWorkspaceTable({
                   tabIndex={detailId ? 0 : undefined}
                   data-urgent={urgent ? 'true' : undefined}
                   title={recognizing ? QUOTE_RECOGNITION_BLOCKED_MESSAGE : undefined}
-                  onClick={(event) => { if (!detailId) return; handleWorkspaceRowClick(event, { onOpen: () => onOpenQuote(quote), onToggle: () => onToggleSelection(detailId) }, selectOnlyFromCheckboxColumn) }}
-                  onDoubleClick={() => { if (!detailId) return; handleWorkspaceRowDoubleClick(selectOnlyFromCheckboxColumn, () => onOpenQuote(quote)) }}
-                  onKeyDown={(event) => { if (!detailId) return; handleWorkspaceRowKeyDown(event, { onOpen: () => onOpenQuote(quote), onActivate: () => onActivateQuote(quote), onMove: (direction) => focusAdjacentWorkspaceRow(event.currentTarget, direction) }) }}
+                  onClick={(event) => { if (!detailId || recognizing) return; handleWorkspaceRowClick(event, { onOpen: () => onOpenQuote(quote), onToggle: () => onToggleSelection(detailId) }, selectOnlyFromCheckboxColumn) }}
+                  onDoubleClick={() => { if (!detailId || recognizing) return; handleWorkspaceRowDoubleClick(selectOnlyFromCheckboxColumn, () => onOpenQuote(quote)) }}
+                  onKeyDown={(event) => { if (!detailId || recognizing) return; handleWorkspaceRowKeyDown(event, { onOpen: () => onOpenQuote(quote), onActivate: () => onActivateQuote(quote), onMove: (direction) => focusAdjacentWorkspaceRow(event.currentTarget, direction) }) }}
                   className={`group text-[#40525b] outline-none focus-visible:bg-[#eef8f5] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087f68] ${recognizing ? 'cursor-not-allowed' : 'cursor-pointer'} ${rowTone}`}
                 >
-                  <td style={workspaceStickyStyle(frozenColumns.lefts.get('__checkbox'))} className={`${workspaceStickyClass({ last: frozenColumns.lastFrozenId === '__checkbox', tone: stickyTone })} ${urgent ? urgentListAccentClass : ''} h-[80px] px-2 py-2 text-center align-middle`} onClick={(event) => handleWorkspaceSelectCellClick(event, () => { if (detailId) onToggleSelection(detailId) })}>
-                    <input type="checkbox" aria-label={`选择报价 ${detailId ?? quote.item}`} checked={selected} disabled={!detailId} onChange={() => { if (detailId) onToggleSelection(detailId) }} onClick={(event) => event.stopPropagation()} className="size-4 accent-[#087f68]" />
+                  <td style={workspaceStickyStyle(frozenColumns.lefts.get('__checkbox'))} className={`${workspaceStickyClass({ last: frozenColumns.lastFrozenId === '__checkbox', tone: stickyTone })} ${urgent ? urgentListAccentClass : ''} h-[80px] px-2 py-2 text-center align-middle`} onClick={(event) => handleWorkspaceSelectCellClick(event, () => { if (detailId && (!recognizing || selected)) onToggleSelection(detailId) })}>
+                    <input type="checkbox" aria-label={`选择报价 ${detailId ?? quote.item}`} checked={selected} disabled={!detailId || (recognizing && !selected)} title={recognizing ? '识别未完成，不能提交审核' : undefined} onChange={() => { if (detailId && (!recognizing || selected)) onToggleSelection(detailId) }} onClick={(event) => event.stopPropagation()} className="size-4 accent-[#087f68]" />
                   </td>
                   <td style={workspaceStickyStyle(frozenColumns.lefts.get('__index'))} className={`${workspaceStickyClass({ last: frozenColumns.lastFrozenId === '__index', tone: stickyTone })} h-[80px] px-2 py-2 text-center align-middle tabular-nums text-[#607078]`}>{(currentPage - 1) * pageSize + index + 1}</td>
                   {visibleColumns.map((columnId) => {

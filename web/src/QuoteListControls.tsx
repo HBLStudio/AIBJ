@@ -47,7 +47,7 @@ export const quoteTableColumns: QuoteColumn[] = [
   { id: 'legacySystemId', label: '旧报价ID', type: 'text', width: 168 },
   { id: 'description', label: '产品描述', type: 'text', width: 300 },
   { id: 'customer', label: '客户名称', type: 'text', width: 140 },
-  { id: 'status', label: '业务状态', type: 'status', width: 128 },
+  { id: 'status', label: '流程状态', type: 'status', width: 128 },
   { id: 'orderStatus', label: '下单状态', type: 'status', width: 128 },
   { id: 'salesperson', label: '业务员', type: 'person', width: 128 },
   { id: 'quoter', label: '报价员', type: 'person', width: 128 },

@@ -10,7 +10,7 @@ import { loadConfig } from '../../shared/config.js'
 import { registerProductionManualCreateRoute } from './production-order-manual.js'
 import { registerProductionListRoutes } from './production-order-list-routes.js'
 
-async function fixture(options: { gray?: boolean; policy?: boolean; testOnly?: boolean; notificationFailure?: boolean } = {}) {
+async function fixture(options: { gray?: boolean; policy?: boolean; testOnly?: boolean; notificationFailure?: boolean; followerOnly?: boolean; fileSize?: number } = {}) {
   const queries: Array<{ sql: string; params: unknown[] }> = []
   let released = false
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-manual-test-'))
@@ -33,7 +33,7 @@ async function fixture(options: { gray?: boolean; policy?: boolean; testOnly?: b
   const config = loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', BUSINESS_DATA_DIR: directory, PRODUCTION_WORKSPACE_TEST_ONLY: String(options.testOnly ?? true) })
   const app = Fastify()
   await app.register(cookie)
-  await app.register(multipart)
+  await app.register(multipart, { limits: { files: 100, fileSize: options.fileSize ?? 16 * 1024 * 1024, fields: 20 } })
   await registerProductionManualCreateRoute(app, config, pool)
   await registerProductionListRoutes(app, config, pool)
   return { app, queries, directory, cleanup: async () => { await app.close(); await fs.rm(directory, { recursive: true, force: true }) } }
@@ -110,5 +110,78 @@ test('manual create is denied to a follower even when a create policy is present
     const response = await f.app.inject({ method: 'POST', url: '/api/production-workspace', headers, payload: input })
     assert.equal(response.statusCode, 403)
     assert.equal(response.json().error, 'production_order_manual_sales_only')
+  } finally { await f.cleanup() }
+})
+
+for (const [field, value, code] of [
+  ['sku', '', 'production_order_sku_required'],
+  ['sku', 'S'.repeat(201), 'production_order_sku_too_long'],
+  ['productionRequirements', ' ', 'production_order_requirements_required'],
+  ['orderType', '', 'production_order_type_required'],
+  ['urgency', '', 'production_order_urgency_required'],
+  ['urgency', '普通', 'production_order_urgency_required'],
+  ['orderQuantity', '', 'production_order_quantity_required'],
+  ['orderQuantity', 'NaN', 'production_order_quantity_invalid'],
+  ['expectedQuantity', '-1', 'production_order_expected_quantity_invalid'],
+  ['salePrice', 'Infinity', 'production_order_sale_price_invalid'],
+  ['customerVersionFee', 'abc', 'production_order_customer_fee_invalid'],
+  ['remark', 'R'.repeat(8001), 'production_order_remark_too_long'],
+] as const) {
+  test(`manual create identifies invalid ${field}: ${code} before writing`, async () => {
+    const f = await fixture()
+    try {
+      const response = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...formPayload({ ...input, [field]: value }) })
+      assert.equal(response.statusCode, 400)
+      assert.equal(response.json().error, code)
+      assert.equal(response.json().field, field)
+      assert.ok(response.json().requestId)
+      assert.equal(f.queries.some(({ sql }) => sql === 'BEGIN' || sql.includes('INSERT INTO production_orders')), false)
+      assert.deepEqual(await fs.readdir(f.directory), [])
+    } finally { await f.cleanup() }
+  })
+}
+
+test('manual create distinguishes corrupt payload and upload size errors from field validation', async () => {
+  const f = await fixture({ fileSize: 2 })
+  try {
+    const form = formPayload()
+    const malformed = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...form, payload: form.payload.toString().replace(JSON.stringify(input), '{bad-json') })
+    assert.equal(malformed.statusCode, 400)
+    assert.equal(malformed.json().error, 'production_order_payload_invalid')
+    assert.ok(malformed.json().requestId)
+    const oversized = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...form })
+    assert.equal(oversized.statusCode, 413)
+    assert.equal(oversized.json().error, 'production_order_attachment_too_large')
+    assert.equal(f.queries.some(({ sql }) => sql === 'BEGIN'), false)
+  } finally { await f.cleanup() }
+})
+
+test('manual create reports an incomplete multipart upload without writing an order', async () => {
+  const f = await fixture()
+  try {
+    const form = formPayload()
+    const response = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...form, payload: form.payload.subarray(0, form.payload.length - 35) })
+    assert.equal(response.statusCode, 400)
+    assert.equal(response.json().error, 'production_order_upload_invalid')
+    assert.ok(response.json().requestId)
+    assert.equal(f.queries.some(({ sql }) => sql === 'BEGIN'), false)
+  } finally { await f.cleanup() }
+})
+
+test('manual create still accepts four small images, blank optional numbers and zero quantity', async () => {
+  const f = await fixture()
+  try {
+    const form = formPayload({ ...input, orderQuantity: '0' })
+    const extra = ['productImages', 'productImages', 'customerLogos'].map((slot) => `--aibj-manual-boundary\r\nContent-Disposition: form-data; name="${slot}"; filename="image.png"\r\nContent-Type: image/png\r\n\r\nimage-bytes\r\n`).join('')
+    const payload = form.payload.toString().replace('--aibj-manual-boundary--', `${extra}--aibj-manual-boundary--`)
+    const response = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...form, payload })
+    assert.equal(response.statusCode, 201)
+    const insert = f.queries.find(({ sql }) => sql.includes('INSERT INTO production_orders'))!
+    const saved = insert.params[3] as Record<string, unknown>
+    assert.equal(saved.orderQuantity, 0)
+    assert.equal(saved.expectedQuantity, null)
+    assert.equal(saved.salePrice, null)
+    assert.equal(saved.customerVersionFee, null)
+    assert.equal((await fs.readdir(path.join(f.directory, 'production-order-assets', response.json().orderId))).length, 4)
   } finally { await f.cleanup() }
 })

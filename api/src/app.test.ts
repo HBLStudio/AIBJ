@@ -1296,6 +1296,33 @@ test('batch submit preview keeps the single-action permission and status rules',
   await app.close()
 })
 
+test('batch submit preview excludes quotes whose recognition is still in progress', async () => {
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_sales', name: '业务员', avatar_url: null, acting_as_role: null, user_id: 'sales-id' }] }
+      if (sql.includes('SELECT u.feishu_union_id AS union_id, u.name')) return { rows: [{ union_id: 'on_quoter', name: '报价员甲' }] }
+      if (sql.includes('SELECT DISTINCT r.code')) return { rows: [{ code: 'sales' }] }
+      if (sql.includes('FROM permission_policies')) return { rows: [{ '?column?': 1 }] }
+      if (sql.includes('FROM role_assignments ra')) return { rows: [{ code: 'sales' }] }
+      if (sql.includes('SELECT q.id, q.owner_id')) return { rows: [{
+        id: 'quote-id', owner_id: 'sales-id', feishu_record_id: 'rec_quote', status: 'business_confirmation',
+        payload: { fields: { 识别状态: '识别中', 款式: '戒指', 材质: 'S925', 客户名称: '测试客户' } },
+        updated_at: new Date(), created_at: new Date(), final_amount: '0', version: 1,
+        salesperson_union_id: 'on_sales', salesperson_user_name: '业务员', salesperson_avatar_url: null,
+      }] }
+      throw new Error(`Unexpected query: ${sql}`)
+    },
+  } as never
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool)
+  const response = await app.inject({
+    method: 'POST', url: '/api/quotes/batch-submit-review/preview',
+    headers: { cookie: 'test_session=session-test' }, payload: { recordIds: ['rec_quote'] },
+  })
+  assert.equal(response.statusCode, 200)
+  assert.deepEqual(response.json(), { eligible: [], excludedCount: 1 })
+  await app.close()
+})
+
 test('batch submit preview excludes quotes that are readable but not writable', async () => {
   let quoteLookupCount = 0
   const pool = {
@@ -1566,6 +1593,42 @@ test('quote workflow submits a sales quote and enqueues the reviewer notificatio
   assert.equal(clientQueries.some((sql) => sql.includes('feishu.notification.quote.submit_review')), true)
   assert.equal(clientQueries.filter((sql) => sql.includes('INSERT INTO jobs')).length, 2)
   assert.equal(clientQueries.at(-1), 'COMMIT')
+  await app.close()
+})
+
+test('quote workflow rejects submit_review when the locked quote is still recognizing', async () => {
+  const clientQueries: string[] = []
+  const quote = {
+    id: 'quote-id', owner_id: 'sales-id', feishu_record_id: 'rec_quote', status: 'business_confirmation',
+    payload: { fields: { 业务员: [{ id: 'on_sales', name: '业务员' }] } },
+    updated_at: new Date(), created_at: new Date(), final_amount: '100', version: 3,
+  }
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_sales', name: '业务员', avatar_url: null, acting_as_role: null, user_id: 'sales-id' }] }
+      if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'sales' }] }
+      if (sql.includes('FROM permission_policies')) return { rows: [{ '?column?': 1 }] }
+      if (sql.includes('SELECT q.id, q.owner_id')) return { rows: [quote] }
+      throw new Error(`Unexpected query: ${sql}`)
+    },
+    connect: async () => ({
+      query: async (sql: string) => {
+        clientQueries.push(sql)
+        if (sql.includes('SELECT status, payload, version')) return { rows: [{ status: quote.status, payload: { fields: { 识别状态: '识别中' } }, version: quote.version }] }
+        return { rows: [], rowCount: 1 }
+      },
+      release: () => undefined,
+    }),
+  } as never
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool)
+  const response = await app.inject({
+    method: 'POST', url: '/api/quotes/quote-id/actions', headers: { cookie: 'test_session=session-test' },
+    payload: { action: 'submit_review', targetUnionId: 'on_quoter' },
+  })
+  assert.equal(response.statusCode, 409)
+  assert.deepEqual(response.json(), { error: 'quote_recognition_in_progress' })
+  assert.equal(clientQueries.at(-1), 'ROLLBACK')
+  assert.equal(clientQueries.some((sql) => sql.includes('UPDATE quotes SET status = $2')), false)
   await app.close()
 })
 

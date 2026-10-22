@@ -7,6 +7,7 @@ import { hasPolicyAction } from './permission-policies.js'
 import { listAssignableDefaultQuoters } from './personnel-role.js'
 import { getQuoteScope, quoteBelongsToScope, quoteCanWrite } from './quote-access.js'
 import { personUnionIdSql } from './quote-store-records.js'
+import { parseQuotePayload } from './quote-payload.js'
 import { getQuoteByIdOrFeishu, quoteRowFromDb } from './quote-store.js'
 import {
 readQuoteUrgentQuota
@@ -28,6 +29,10 @@ export const transitions: Record<WorkflowAction, { from: string[]; to: string; p
   return: { from: ['quote_review'], to: 'returned', policy: 'quote.return' },
   transfer: { from: ['quote_review'], to: 'quote_review', policy: 'quote.transfer' },
   urgent: { from: ['quote_review'], to: 'quote_review', policy: 'quote.urgent' },
+}
+
+function quotePayloadRecognitionInProgress(payload: unknown) {
+  return parseQuotePayload(payload).fields.识别状态 === '识别中'
 }
 
 
@@ -97,6 +102,7 @@ export async function registerQuoteWorkflowPreviewRoutes(app: FastifyInstance, c
     for (const recordId of recordIds) {
       const quote = await getQuoteByIdOrFeishu(pool, recordId)
       if (!quote || !await quoteBelongsToScope(pool, quoteScope, quote) || !transition.from.includes(quote.status)) continue
+      if (quotePayloadRecognitionInProgress(quote.payload)) continue
       if (!await quoteCanWrite(pool, quoteScope, quote)) continue
 
       let targetUnionId: string | null = null

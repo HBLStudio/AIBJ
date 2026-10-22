@@ -27,7 +27,7 @@ try {
     }
   }
 
-  const requiredIndexes = ['audit_logs_entity_idx', 'quote_save_records_quote_created_idx', 'labor_save_records_labor_created_idx', 'contract_save_records_contract_created_idx', 'jobs_dead_letter_review_idx']
+  const requiredIndexes = ['audit_logs_entity_idx', 'quote_save_records_quote_created_idx', 'labor_save_records_labor_created_idx', 'contract_save_records_contract_created_idx', 'jobs_dead_letter_review_idx', 'production_quotes_related_quote_status_idx', 'production_quotes_production_order_status_idx', 'production_quotes_production_record_status_idx', 'quote_calculations_latest_by_quote_idx']
   const indexResult = await client.query<{ indexname: string; indexdef: string }>(
     `SELECT indexname, indexdef
        FROM pg_indexes
@@ -43,6 +43,10 @@ try {
   if (!indexes.get('contract_save_records_contract_created_idx')?.includes('created_at DESC')) throw new Error('contract_save_records_contract_created_idx must order by created_at DESC')
   if (!indexes.get('jobs_dead_letter_review_idx')?.includes('dead_lettered_at DESC NULLS LAST, created_at DESC, id DESC')) throw new Error('jobs_dead_letter_review_idx must match dead-letter review ordering')
   if (!indexes.get('jobs_dead_letter_review_idx')?.includes("status = 'dead_letter'")) throw new Error('jobs_dead_letter_review_idx must be partial for dead letters')
+  if (!indexes.get('production_quotes_related_quote_status_idx')?.includes("NULLIF(btrim((payload #>> '{fields,关联报价ID}'::text[])), ''::text)")) throw new Error('production_quotes_related_quote_status_idx must index normalized related quote IDs')
+  if (!indexes.get('production_quotes_production_order_status_idx')?.includes('production_order_id, updated_at DESC, id DESC')) throw new Error('production_quotes_production_order_status_idx must support latest status lookup by local order')
+  if (!indexes.get('production_quotes_production_record_status_idx')?.includes('production_record_id, updated_at DESC, id DESC')) throw new Error('production_quotes_production_record_status_idx must support latest status lookup by Feishu record')
+  if (!indexes.get('quote_calculations_latest_by_quote_idx')?.includes('quote_id, version DESC, created_at DESC, id DESC')) throw new Error('quote_calculations_latest_by_quote_idx must support latest calculation lookup by quote')
 
   await client.query('BEGIN')
   await client.query('CREATE TABLE migration_rollback_probe (id integer PRIMARY KEY)')

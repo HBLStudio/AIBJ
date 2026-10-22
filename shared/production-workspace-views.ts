@@ -1,6 +1,9 @@
 export const PRODUCTION_VIEWS = ['all', 'assign', 'cad_submit', 'cad', 'supplier', 'sample', 'follow', 'product_return', 'product_media', 'remake', 'done', 'void'] as const
 export type ProductionView = (typeof PRODUCTION_VIEWS)[number]
 
+export const PRODUCTION_CATEGORIES = ['bulk', 'sample_order', 'manual', 'system'] as const
+export type ProductionCategory = (typeof PRODUCTION_CATEGORIES)[number]
+
 export const productionViewStatuses: Record<Exclude<ProductionView, 'all'>, readonly string[]> = {
   assign: ['待指派跟单员'],
   cad_submit: ['待提交CAD'],
@@ -65,6 +68,28 @@ export function productionViewSql(view: ProductionView, alias = 'po', testOnly =
   const statuses = productionViewStatuses[view]
   const predicate = statuses.length === 1 ? `= '${statuses[0]}'` : `IN (${statuses.map((status) => `'${status}'`).join(', ')})`
   return `${visible} AND COALESCE(${alias}.workflow_status, '') ${predicate}`
+}
+
+export function isProductionCategory(value: string): value is ProductionCategory {
+  return (PRODUCTION_CATEGORIES as readonly string[]).includes(value)
+}
+
+/** Category filters used by the production workspace; Excel-created rows are already hidden from this workspace. */
+export function productionCategorySql(category: ProductionCategory, alias = 'po') {
+  if (category === 'bulk') {
+    return `(COALESCE(${alias}.order_type, CASE
+      WHEN ${alias}.payload->'orderType' @> '"大货"'::jsonb OR ${alias}.payload->'orderType' @> '["大货"]'::jsonb THEN '大货'
+      WHEN ${alias}.payload->'orderType' @> '"样品"'::jsonb OR ${alias}.payload->'orderType' @> '["样品"]'::jsonb THEN '样品'
+    END, '') = '大货')`
+  }
+  if (category === 'sample_order') {
+    return `(COALESCE(${alias}.order_type, CASE
+      WHEN ${alias}.payload->'orderType' @> '"大货"'::jsonb OR ${alias}.payload->'orderType' @> '["大货"]'::jsonb THEN '大货'
+      WHEN ${alias}.payload->'orderType' @> '"样品"'::jsonb OR ${alias}.payload->'orderType' @> '["样品"]'::jsonb THEN '样品'
+    END, '') = '样品')`
+  }
+  if (category === 'manual') return `${alias}.create_method = 'manual'`
+  return `${alias}.create_method IN ('quote_system', 'price_increase', 'sample_to_bulk')`
 }
 
 export function productionCadPendingSql(alias = 'po') {

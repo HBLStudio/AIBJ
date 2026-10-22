@@ -30,7 +30,7 @@ productionListStatus,
 import { registerProductionListRoutes } from './production-order-list-routes.js'
 import { notifyProductionAction } from './production-order-notifications.js'
 import { readStoredFileAsset } from './stored-file-asset.js'
-import { productionDetailFieldPermissions, productionDetailPayloadForRole } from './production-order-detail.js'
+import { productionDetailActionCapabilities, productionDetailFieldPermissions, productionDetailPayloadForRole } from './production-order-detail.js'
 import { productionCurrentQuoteLateralSql, productionSyncStatusSql } from './production-order-list-query.js'
 
 
@@ -135,7 +135,9 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     const row = result.rows[0]
     if (!row) return reply.code(404).send({ error: 'production_order_not_found' })
     const canSeeSupplier = roles.has('super_admin') || !roles.has('sales')
-    const payload = productionDetailPayloadForRole(row.payload, canSeeSupplier)
+    // Business users only receive the follower SKU after procurement has issued the order.
+    const canSeeFollowerSku = roles.has('super_admin') || !roles.has('sales') || Boolean(row.contract_exported_at)
+    const payload = productionDetailPayloadForRole(row.payload, canSeeSupplier, canSeeFollowerSku)
     const sku = productionListSku({
       sku: row.sku,
       payloadSku: typeof payload.sku === 'string' ? payload.sku : null,
@@ -157,17 +159,20 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     const voided = productionIsVoid(state)
     const complete = productionIsComplete(state)
     const actionKeys = await getPolicyActionKeys(pool, session, 'production')
+    const isSuperAdmin = roles.has('super_admin')
+    const isSalesOwner = roles.has('sales') && row.salesperson_union_id === session.unionId
+    const isAssignedFollower = roles.has('order_follower') && (row.handler_union_id === session.unionId || payload.handlerId === session.unionId)
     const fieldPermissions = productionDetailFieldPermissions({
       salesPolicy: actionKeys.has('production.order.edit_sales'),
       followerPolicy: actionKeys.has('production.order.edit_follower'),
-      isSuperAdmin: roles.has('super_admin'),
-      isSalesOwner: roles.has('sales') && row.salesperson_union_id === session.unionId,
-      isAssignedFollower: roles.has('order_follower') && (row.handler_union_id === session.unionId || payload.handlerId === session.unionId),
+      isSuperAdmin,
+      isSalesOwner,
+      isAssignedFollower,
       workflowStatus: row.workflow_status,
     })
+    const actionCapabilities = productionDetailActionCapabilities({ isSuperAdmin, isSalesOwner, isAssignedFollower })
     const allowedActions = productionActionsFor(state, {
-      canSales: roles.has('sales') || roles.has('super_admin'),
-      canFollow: roles.has('order_follower') || roles.has('super_admin'),
+      ...actionCapabilities,
     }).filter((action) => actionKeys.has(`production.${action}`))
     return {
       id: row.id,
@@ -180,6 +185,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       status: productionListStatus({ workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result }),
       actions: allowedActions,
       canSeeSupplier,
+      followerSkuVisible: canSeeFollowerSku,
       ...fieldPermissions,
       cadResult: row.cad_result,
       cadConfirmedAt: row.cad_confirmed_at,
@@ -199,7 +205,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       skuSource: row.sku ? 'production_order' : (typeof payload.sku === 'string' && payload.sku.trim() ? 'production_payload' : row.quote_sku ? 'related_quote' : 'none'),
       relatedQuoteAmbiguous: row.related_quote_ambiguous,
       createdAt: row.created_at,
-      payload: row.payload,
+      payload,
       productImages: productionAttachmentImages(row.id, payload, 'productImages', '产品图片', '产品图'),
       cadImages: productionAttachmentImages(row.id, payload, 'cadImages', 'CAD图', 'CAD图'),
       sampleImages: productionAttachmentImages(row.id, payload, 'sampleImages', '样品实物图', '样品实物图'),

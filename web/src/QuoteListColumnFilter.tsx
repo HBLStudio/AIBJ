@@ -35,13 +35,12 @@ export function mergeFilterOptions(preferred: readonly string[], extra: string[]
   return result
 }
 
-export function materialStyleFilterMeta(fields: Array<{ field: string; options?: string[] }>): QuoteListColumnFilterMeta {
-  const byField = new Map(fields.map((field) => [field.field, field]))
+export function materialStyleFilterMeta(_fields: Array<{ field: string; options?: string[] }>): QuoteListColumnFilterMeta {
   return {
     field: 'materialStyle',
     type: 'materialStyle',
-    options: mergeFilterOptions(MATERIAL_OPTIONS, byField.get('material')?.options ?? []),
-    secondaryOptions: mergeFilterOptions(STYLE_OPTIONS, byField.get('style')?.options ?? []),
+    options: [...MATERIAL_OPTIONS],
+    secondaryOptions: [...STYLE_OPTIONS],
   }
 }
 

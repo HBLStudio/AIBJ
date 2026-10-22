@@ -12,7 +12,10 @@ import {
   type ColumnNumberOperator,
   type ParsedColumnFilter,
 } from './list-column-filters.js'
-import { quoteOrderStatusSql, relatedOrderStatusOptions } from './related-order-status.js'
+import { quoteOrderStatusFilterSql, quoteOrderStatusSql, quoteSentFilterSql, relatedOrderStatusOptions } from './related-order-status.js'
+import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options.js'
+
+const quoteRecognitionStatusOptions = ['识别中', '识别成功', '识别失败'] as const
 
 export type QuoteListQuery = {
   page?: string
@@ -42,6 +45,10 @@ export const quoteStatusValues: Record<string, string | null> = {
   报价审核: 'quote_review',
   审核通过: 'approved',
   退回业务: 'returned',
+  recognizing: '__recognizing__',
+  sent: '__sent__',
+  legacy_import: '__legacy_import__',
+  production_ordered: '__production_ordered__',
 }
 
 const quoteImagePresenceExpression = `CASE WHEN jsonb_typeof(q.payload->'fields'->'产品图片') = 'array' AND jsonb_array_length(COALESCE(q.payload->'fields'->'产品图片', '[]'::jsonb)) > 0 THEN '1' ELSE '' END`
@@ -121,8 +128,8 @@ export type QuoteSortRule = { field: keyof typeof quoteSortExpressions; directio
 
 export const quoteColumnFilterExpressions = {
   image: { expression: quoteImagePresenceExpression, type: 'image' },
-  style: { expression: quoteFilterExpressions.style.expression, type: 'select' },
-  material: { expression: quoteFilterExpressions.material.expression, type: 'select' },
+  style: { expression: quoteFilterExpressions.style.expression, type: 'select', options: STYLE_OPTIONS },
+  material: { expression: quoteFilterExpressions.material.expression, type: 'select', options: MATERIAL_OPTIONS },
   materialStyle: {
     expression: quoteFilterExpressions.material.expression,
     secondaryExpression: quoteFilterExpressions.style.expression,
@@ -134,9 +141,9 @@ export const quoteColumnFilterExpressions = {
   legacySystemId: { expression: quoteFilterExpressions.legacySystemId.expression, type: 'text' },
   amount: { expression: `COALESCE(q.final_amount::text, '')`, type: 'text' },
   status: { expression: quoteFilterExpressions.status.expression, type: 'select', options: ['业务确认', '报价审核', '审核通过', '退回业务'] },
-  orderStatus: { expression: `COALESCE(${quoteOrderStatusSql()}, '')`, type: 'select', options: relatedOrderStatusOptions },
-  salesperson: { expression: quoteFilterExpressions.salesperson.expression, type: 'select' },
-  quoter: { expression: quoteFilterExpressions.quoter.expression, type: 'select' },
+  orderStatus: { expression: `COALESCE(${quoteOrderStatusSql()}, '')`, type: 'select', options: relatedOrderStatusOptions, selectFilterSql: quoteOrderStatusFilterSql, alwaysNonEmpty: true },
+  salesperson: { expression: quoteFilterExpressions.salesperson.expression, type: 'select', optionRoles: ['sales', 'super_admin'] },
+  quoter: { expression: quoteFilterExpressions.quoter.expression, type: 'select', optionRoles: ['quoter', 'super_admin'] },
   submittedAt: { expression: `(q.created_at AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
   reviewSubmittedAt: { expression: `(q.review_submitted_at AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
   approvedAt: { expression: `(SELECT MAX(a.created_at) AT TIME ZONE 'Asia/Shanghai' FROM audit_logs a WHERE a.entity_type = 'quote' AND a.entity_id = q.id AND a.action = 'quote.approve')`, type: 'date' },
@@ -144,7 +151,7 @@ export const quoteColumnFilterExpressions = {
   metalPrice: { expression: quoteMetalPriceSql, type: 'number' },
   purchaseCost: { expression: quotePurchaseCostSql, type: 'number' },
   designFees: { expression: quoteDesignFeesSql, type: 'number' },
-  recognitionStatus: { expression: quoteFilterExpressions.recognitionStatus.expression, type: 'select' },
+  recognitionStatus: { expression: quoteFilterExpressions.recognitionStatus.expression, type: 'select', options: quoteRecognitionStatusOptions },
 } as const
 
 export type QuoteColumnFilterField = keyof typeof quoteColumnFilterExpressions
@@ -164,7 +171,17 @@ export function parseQuoteSearchTerms(value: string | undefined) {
 }
 
 export function buildQuoteStatusWheres(baseConditions: string[], status: string | null, addValue: (value: string) => string) {
-  return buildStatusWheres(baseConditions, 'q.status', status, addValue)
+  if (!status) return buildStatusWheres(baseConditions, 'q.status', null, addValue)
+  const viewConditions: Record<string, string> = {
+    __recognizing__: `q.payload #>> '{fields,识别状态}' = '识别中'`,
+    __sent__: quoteSentFilterSql(),
+    __legacy_import__: `NULLIF(BTRIM(q.payload #>> '{fields,旧系统ID}'), '') IS NOT NULL`,
+    __production_ordered__: `EXISTS (SELECT 1 FROM production_orders po WHERE po.deleted_at IS NULL AND po.quote_id = q.id)`,
+  }
+  const condition = viewConditions[status]
+  return condition
+    ? { listWhere: [...baseConditions, condition].join(' AND '), summaryWhere: baseConditions.join(' AND ') }
+    : buildStatusWheres(baseConditions, 'q.status', status, addValue)
 }
 
 export { parsePositiveInt }

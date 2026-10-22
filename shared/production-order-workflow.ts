@@ -1,5 +1,5 @@
 import { PRODUCTION_VIEWS, productionViewStatuses, type ProductionView } from './production-workspace-views.js'
-export { PRODUCTION_VIEWS, productionStatusDisplayLabel, productionViewSql, productionWorkspaceVisibleSql, productionVoidSql, productionDoneSql, productionOpenSql, productionCadPendingSql, productionSamplePendingSql, type ProductionView } from './production-workspace-views.js'
+export { PRODUCTION_VIEWS, PRODUCTION_CATEGORIES, isProductionCategory, productionCategorySql, productionStatusDisplayLabel, productionViewSql, productionWorkspaceVisibleSql, productionVoidSql, productionDoneSql, productionOpenSql, productionCadPendingSql, productionSamplePendingSql, type ProductionView, type ProductionCategory } from './production-workspace-views.js'
 
 export const PRODUCTION_CREATE_METHODS = ['quote_system', 'manual', 'excel', 'price_increase', 'sample_to_bulk'] as const
 export const PRODUCTION_WORKFLOW_STATUSES = [
@@ -121,7 +121,7 @@ export function isProductionAction(value: string): value is ProductionAction {
 }
 
 export function productionCreateMethodLabel(value: string | null | undefined) {
-  if (value === 'manual') return '手工新建'
+  if (value === 'manual') return '人工创建'
   if (value === 'excel') return 'Excel 直建'
   if (value === 'price_increase') return '涨价'
   if (value === 'sample_to_bulk') return '样品转大货'
@@ -161,7 +161,7 @@ export function productionInitialWorkflowStatus(createMethod: string | null | un
 }
 
 export function productionIsVoid(state: Pick<ProductionWorkflowState, 'voidStatus' | 'remakeResult' | 'workflowStatus'>) {
-  if (state.workflowStatus === '已作废' || state.workflowStatus === '待确认作废') return true
+  if (state.workflowStatus === '已作废') return true
   return state.voidStatus === '作废' || state.remakeResult === '确认退货'
 }
 
@@ -272,7 +272,7 @@ export function productionCanConfirmSample(state: ProductionWorkflowState) {
 
 export function productionCanVoid(state: ProductionWorkflowState) {
   const status = resolvedStatus(state)
-  return !terminalStatuses.has(status) && status !== '待确认作废'
+  return state.cadResult === '可生产' && !terminalStatuses.has(status) && status !== '待确认作废'
 }
 
 export function productionCanConfirmVoid(state: ProductionWorkflowState) {

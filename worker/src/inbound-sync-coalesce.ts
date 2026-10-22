@@ -28,6 +28,7 @@ export async function completeSiblingInboundSyncJobs(
         AND id <> $1
         AND payload->>'recordId' = $2
         AND created_at <= $3
+        AND available_at <= $3
         AND ($5::boolean IS NOT TRUE OR COALESCE(payload->>'action', '') <> 'deleted')
       RETURNING id, payload`,
     [input.jobId, input.recordId, input.createdBefore, input.jobType, input.skipDeleted === true],

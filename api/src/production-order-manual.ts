@@ -3,10 +3,10 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
-import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
 import { getSessionUser } from './feishu-auth.js'
-import { exclusiveOrderType, isProductionUrgency } from '../../shared/production-order-workflow.js'
+import { manualProductionOrderSchema } from '../../shared/manual-production-order-input.js'
+import { multipartLimitError } from '../../shared/upload-limits.js'
 import { canCreateProductionOrder, getProductionWorkspaceRoles } from './production-order-access.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { notifyProductionCreated } from './production-order-notifications.js'
@@ -16,25 +16,8 @@ import { productionHasAttachment } from './production-order-fields.js'
 const MAX_ORDER_ATTACHMENT_TOTAL_BYTES = 16 * 1024 * 1024
 const MAX_ORDER_IMAGE_COUNT = 10
 
-const manualSchema = z.object({
-  handlerId: z.string().trim().max(200).optional().default(''),
-  sku: z.string().trim().min(1).max(200),
-  productionRequirements: z.string().trim().min(1).max(8_000),
-  orderType: z.enum(['样品', '大货']),
-  urgency: z.enum(['紧急', '正常交期']),
-  orderQuantity: z.string().trim().min(1).max(40),
-  expectedQuantity: z.string().trim().max(40).optional().default(''),
-  mabangOrder: z.string().trim().max(200).optional().default(''),
-  salePrice: z.string().trim().max(40).optional().default(''),
-  customerVersionFee: z.string().trim().max(40).optional().default(''),
-  quoteDetails: z.string().trim().max(20_000).optional().default(''),
-  remark: z.string().trim().max(8_000).optional().default(''),
-})
 function optionalNumber(value: string) {
-  if (!value) return null
-  const number = Number(value)
-  if (!Number.isFinite(number) || number < 0) throw Object.assign(new Error('production_order_number_invalid'), { statusCode: 400 })
-  return number
+  return value ? Number(value) : null
 }
 
 export async function registerProductionManualCreateRoute(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
@@ -48,13 +31,20 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
       return reply.code(403).send({ error: 'production_order_manual_sales_only' })
     }
     let rawInput: unknown = request.body ?? {}
+    const inputError = (error: string, status = 400, field?: string) => {
+      request.log.warn({ error, field }, 'Manual production order input rejected')
+      return reply.code(status).send({ error, field, requestId: request.id })
+    }
     const uploadedFiles: Array<{ slot: 'productImages' | 'customerLogos' | 'dxfFiles'; filename: string; mimetype: string; buffer: Buffer }> = []
     if (request.isMultipart()) {
       let totalBytes = 0
+      let payloadSeen = false
       try {
         for await (const part of request.parts()) {
           if (part.type === 'field' && part.fieldname === 'payload') {
-            try { rawInput = JSON.parse(String(part.value ?? '{}')) } catch { return reply.code(400).send({ error: 'production_order_input_invalid' }) }
+            if (payloadSeen || part.valueTruncated) return inputError('production_order_payload_invalid')
+            payloadSeen = true
+            try { rawInput = JSON.parse(String(part.value ?? '{}')) } catch { return inputError('production_order_payload_invalid') }
           } else if (part.type === 'file') {
             const slot = part.fieldname
             if (slot !== 'productImages' && slot !== 'customerLogos' && slot !== 'dxfFiles') return reply.code(400).send({ error: 'production_order_attachment_invalid' })
@@ -66,18 +56,22 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
             uploadedFiles.push({ slot, filename: part.filename || 'attachment.bin', mimetype: part.mimetype, buffer })
           }
         }
-      } catch {
-        return reply.code(400).send({ error: 'production_order_input_invalid' })
+        if (!payloadSeen) return inputError('production_order_payload_invalid')
+      } catch (error) {
+        const limit = multipartLimitError(error)
+        if (limit === 'image_too_large') return inputError('production_order_attachment_too_large', 413)
+        if (limit === 'image_too_many') return inputError('too_many_production_order_attachments', 413)
+        request.log.warn({ err: error }, 'Manual production order multipart read failed')
+        return inputError('production_order_upload_invalid')
       }
     }
-    const parsed = manualSchema.safeParse(rawInput)
-    if (!parsed.success) return reply.code(400).send({ error: 'production_order_input_invalid' })
-    if (!uploadedFiles.some((file) => file.slot === 'productImages')) return reply.code(400).send({ error: 'production_order_product_image_required' })
-    if (!isProductionUrgency(parsed.data.urgency) || !exclusiveOrderType(parsed.data.orderType)) {
-      return reply.code(400).send({ error: 'production_order_input_invalid' })
+    const parsed = manualProductionOrderSchema.safeParse(rawInput)
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0]
+      return inputError(issue.path.length ? issue.message : 'production_order_payload_invalid', 400, issue.path[0]?.toString())
     }
-    const orderQuantity = optionalNumber(parsed.data.orderQuantity)
-    if (orderQuantity == null) return reply.code(400).send({ error: 'production_order_number_invalid' })
+    if (!uploadedFiles.some((file) => file.slot === 'productImages')) return reply.code(400).send({ error: 'production_order_product_image_required' })
+    const orderQuantity = Number(parsed.data.orderQuantity)
     const idempotencyKey = request.headers['idempotency-key']
     if (idempotencyKey !== undefined && (Array.isArray(idempotencyKey) || !/^[-A-Za-z0-9._:]{1,200}$/.test(idempotencyKey.trim()))) return reply.code(400).send({ error: 'production_order_idempotency_key_invalid' })
     const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ input: parsed.data, files: uploadedFiles.map((file) => ({ slot: file.slot, filename: file.filename, sha256: crypto.createHash('sha256').update(file.buffer).digest('hex') })) })).digest('hex')

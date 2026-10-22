@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { columnFilterSqlConditions, loadSelectColumnFilterFields } from './list-column-filters.js'
 import { quoteColumnFilterExpressions } from './quote-list-query.js'
+import { laborColumnFilterExpressions, contractColumnFilterExpressions } from './labor-list-query.js'
+import { productionColumnFilterExpressions } from './production-order-list-query.js'
 
 test('builds dual-select SQL as AND of material and style lists', () => {
   const values: Array<string | string[]> = []
@@ -71,9 +73,10 @@ test('skips DISTINCT when a select column already has static options', async () 
   assert.equal(queries.some((sql) => sql.includes('style_col')), true)
 })
 
-test('treats a static select filter containing every option as no filter', () => {
+test('treats an exhaustive nonempty status filter containing every option as no filter', () => {
+  const options = quoteColumnFilterExpressions.orderStatus.options ?? []
   const sql = columnFilterSqlConditions(
-    [{ field: 'orderStatus', values: ['未下发', '已下发', '已变更', '已撤回'] }],
+    [{ field: 'orderStatus', values: [...options] }],
     quoteColumnFilterExpressions,
     () => { throw new Error('all-options filter should not bind a value') },
   )
@@ -81,16 +84,61 @@ test('treats a static select filter containing every option as no filter', () =>
   assert.deepEqual(sql, ['TRUE'])
 })
 
+test('quote material, style, recognition, and order status filters expose fixed options', async () => {
+  const queries: string[] = []
+  const fields = await loadSelectColumnFilterFields({
+    query: async (sql: string) => { queries.push(sql); return { rows: [] } },
+  }, {
+    fromSql: 'quotes q',
+    expressions: quoteColumnFilterExpressions,
+    columnFilters: [],
+    baseConditions: ['q.deleted_at IS NULL'],
+    baseValues: [],
+  })
+  for (const field of ['material', 'style', 'recognitionStatus', 'orderStatus']) {
+    assert.ok((fields.find((entry) => entry.field === field)?.options.length ?? 0) > 0, `${field} should have fixed options`)
+  }
+  assert.equal(queries.some((sql) => /材质|款式|识别状态|expensive_order_status/.test(sql)), false)
+})
+
+test('all business workspace select filters use fixed enums or role-based user master data', () => {
+  for (const expressions of [quoteColumnFilterExpressions, laborColumnFilterExpressions, contractColumnFilterExpressions, productionColumnFilterExpressions]) {
+    for (const [name, field] of Object.entries(expressions)) {
+      if (field.type !== 'select') continue
+      assert.ok(('options' in field && field.options.length > 0) || ('optionRoles' in field && field.optionRoles.length > 0), `${name} must have a defined candidate source`)
+    }
+  }
+})
+
+test('people candidates come from active user roles independently of current list filters', async () => {
+  const queries: Array<{ sql: string; values: unknown[] }> = []
+  const fields = await loadSelectColumnFilterFields({
+    query: async (sql: string, values: unknown[]) => { queries.push({ sql, values }); return { rows: [] } },
+  }, {
+    fromSql: 'quotes q',
+    expressions: { salesperson: quoteColumnFilterExpressions.salesperson },
+    columnFilters: [],
+    baseConditions: ['q.status = $1'],
+    baseValues: ['approved'],
+  })
+  assert.deepEqual(fields, [{ field: 'salesperson', type: 'select', options: [] }])
+  assert.equal(queries.length, 1)
+  assert.match(queries[0]!.sql, /FROM users u/)
+  assert.match(queries[0]!.sql, /u.is_active = true/)
+  assert.doesNotMatch(queries[0]!.sql, /FROM quotes|q.status|LIMIT 200/)
+  assert.deepEqual(queries[0]!.values, [['sales', 'super_admin']])
+})
+
 test('keeps static select filters active when only some options are selected', () => {
   const values: string[][] = []
   const sql = columnFilterSqlConditions(
-    [{ field: 'orderStatus', values: ['未下发', '已下发'] }],
+    [{ field: 'orderStatus', values: ['未下发供应商', '已下发供应商'] }],
     quoteColumnFilterExpressions,
     (value) => { values.push(value as string[]); return '$1' },
   )
 
-  assert.equal(sql[0], `${quoteColumnFilterExpressions.orderStatus.expression} = ANY($1::text[])`)
-  assert.deepEqual(values, [['未下发', '已下发']])
+  assert.equal(sql[0], quoteColumnFilterExpressions.orderStatus.selectFilterSql('$1'))
+  assert.deepEqual(values, [['未下发供应商', '已下发供应商']])
 })
 
 test('limits concurrent select option queries', async () => {
@@ -120,4 +168,22 @@ test('limits concurrent select option queries', async () => {
 
   assert.equal(fields.length, 8)
   assert.equal(maxActiveQueries, 3)
+})
+
+test('order status empty filters use the known nonempty default without related lookups', () => {
+  assert.deepEqual(columnFilterSqlConditions([{ field: 'orderStatus', values: [], empty: 'empty' }], quoteColumnFilterExpressions, () => '$1'), ['NOT (TRUE)'])
+  assert.deepEqual(columnFilterSqlConditions([{ field: 'orderStatus', values: [], empty: 'not_empty' }], quoteColumnFilterExpressions, () => '$1'), ['TRUE'])
+})
+
+test('selecting all fixed candidates still excludes blank or noncanonical stored values', () => {
+  for (const name of ['material', 'style', 'recognitionStatus'] as const) {
+    const field = quoteColumnFilterExpressions[name]
+    const values: Array<string | string[]> = []
+    const sql = columnFilterSqlConditions([{ field: name, values: [...field.options] }], quoteColumnFilterExpressions, (value) => {
+      values.push(value)
+      return '$1'
+    })
+    assert.deepEqual(sql, [`${field.expression} = ANY($1::text[])`])
+    assert.deepEqual(values, [[...field.options]])
+  }
 })

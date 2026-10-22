@@ -209,12 +209,26 @@ test('sales 业务确认 default keeps created_at keyset and does not pin urgent
 test('quote list uses fixed order-status filter options instead of DISTINCT', async () => {
   const { response, captured } = await captureQuoteList('/api/quotes?page=1&pageSize=10&status=all')
   assert.equal(response.statusCode, 200)
-  assert.equal(captured.some((item) => item.sql.includes('SELECT DISTINCT') && item.sql.includes('关联报价ID')), false)
+  assert.equal(captured.some((item) => item.sql.includes('SELECT DISTINCT COALESCE') && item.sql.includes('关联报价ID')), false)
   const body = response.json() as { columnFilterFields?: Array<{ field: string; options?: string[] }> }
   assert.deepEqual(
     body.columnFilterFields?.find((field) => field.field === 'orderStatus')?.options,
-    ['未下发', '已下发', '已变更', '已撤回'],
+    ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核', '工费报价处理中', '工费待审核', '工费审核通过', '工费退回报价', '工费退回跟单', '已下生产单'],
   )
+})
+
+test('quote status views filter recognition, legacy imports, supplier dispatch, and production orders', async () => {
+  const cases = [
+    ['recognizing', /识别状态.*识别中/],
+    ['legacy_import', /旧系统ID/],
+    ['sent', /pq\.contract_status/],
+    ['production_ordered', /production_orders po/],
+  ] as const
+  for (const [view, expected] of cases) {
+    const { response, list } = await captureQuoteList(`/api/quotes?page=1&pageSize=10&status=${view}`)
+    assert.equal(response.statusCode, 200, `${view} view should be accepted`)
+    assert.match(list?.sql ?? '', expected)
+  }
 })
 
 test('quote list does not resolve pricing from detail sets when calculation is missing', async () => {

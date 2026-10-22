@@ -1,5 +1,5 @@
 import { LoadingStatus } from './LoadingStatus'
-import { StatCard } from './quoteWorkspaceUi'
+import { WorkspaceStatusBar } from './WorkspaceStatusBar'
 import { WorkspaceRecordTableHead } from './WorkspaceRecordTableHead'
 import { useWorkspaceListRequest } from './useWorkspaceListRequest'
 import { useWorkspaceColumnPersistence } from './useWorkspaceColumnPersistence'
@@ -182,6 +182,7 @@ export function ContractWorkspace() {
   const listCursor = !sort && page > 1 ? pageCursors[page] ?? null : null
   const listUrl = `/api/supplier-contracts?${workspaceListSearchParams({ page, pageSize, query, status, filters, sort, cursor: listCursor })}`
   const load = useWorkspaceListRequest<QueueResponse>({
+    supplierRosterUpdates: true,
     url: listUrl, reloadKey: listReloadKey, setLoading, setError,
     errorMessage: '合同下单队列暂时不可用，请稍后重试。',
     onData(next) {
@@ -284,10 +285,21 @@ export function ContractWorkspace() {
     })
   }
 
-  const cards = [['', '全部合同', summary.total, FileText], ['未下发', '未下发', summary.byStatus.未下发 ?? 0, Clock3], ['已下发', '已下发', summary.byStatus.已下发 ?? 0, CheckCircle2], ['已变更', '已变更', summary.byStatus.已变更 ?? 0, Clock3], ['已撤回', '已撤回', summary.byStatus.已撤回 ?? 0, Undo2]] as const
   return <>
     <div className={listLayout.root}>
-    <section className={listLayout.stats}>{cards.map(([value, label, count, Icon]) => <StatCard key={value || label} label={label} value={count} icon={Icon} selected={status === value} onClick={() => setStatus(value)} />)}</section>
+    <WorkspaceStatusBar
+      label="合同工作台分类筛选"
+      selected={status}
+      onChange={(value) => setStatus(value)}
+      secondaryLabel="流程状态"
+      primary={[{ value: '', label: '全部合同', count: summary.total, icon: FileText }]}
+      secondary={[
+        { value: '未下发', label: '未下发', count: summary.byStatus.未下发 ?? 0, icon: Clock3 },
+        { value: '已下发', label: '已下发', count: summary.byStatus.已下发 ?? 0, icon: CheckCircle2 },
+        { value: '已变更', label: '已变更', count: summary.byStatus.已变更 ?? 0, icon: Clock3 },
+        { value: '已撤回', label: '已撤回', count: summary.byStatus.已撤回 ?? 0, icon: Undo2 },
+      ]}
+    />
     <section className={listLayout.section}>
       <div className="shrink-0">
       <WorkspaceToolbar placeholder="搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔" query={query} onQueryChange={setQuery} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setStatus(''); setFilters([]); setSort(null); setListReloadKey((value) => value + 1) }} action={<WorkspaceFieldControls fields={contractFields} columnOrder={columnOrder} visibleFieldIds={visibleFieldIds} onToggle={toggleColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultContractColumnOrder); setVisibleFieldIds(defaultContractVisibleFields) }} />} />

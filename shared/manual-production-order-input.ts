@@ -1,0 +1,34 @@
+import { z } from 'zod'
+import { manualProductionTextFields as textFields, manualProductionNumberFields as numberFields } from './manual-production-order-errors.js'
+
+function textField(field: keyof typeof textFields, required = false) {
+  const { code, max } = textFields[field]
+  const value = z.string({ error: (issue) => `production_order_${code}_${required && issue.input === undefined ? 'required' : 'invalid'}` }).trim().max(max, { error: `production_order_${code}_too_long` })
+  return required
+    ? value.min(1, { error: `production_order_${code}_required` })
+    : value.optional().default('')
+}
+
+function numberField(field: keyof typeof numberFields, required = false) {
+  const { code } = numberFields[field]
+  const value = z.string({ error: (issue) => `production_order_${code}_${required && issue.input === undefined ? 'required' : 'invalid'}` }).trim().max(40, { error: `production_order_${code}_too_long` })
+    .refine((input) => !input || (Number.isFinite(Number(input)) && Number(input) >= 0), { error: `production_order_${code}_invalid` })
+  return required
+    ? value.min(1, { error: `production_order_${code}_required` })
+    : value.optional().default('')
+}
+
+export const manualProductionOrderSchema = z.object({
+  handlerId: textField('handlerId'),
+  sku: textField('sku', true),
+  productionRequirements: textField('productionRequirements', true),
+  orderType: z.enum(['样品', '大货'], { error: 'production_order_type_required' }),
+  urgency: z.enum(['紧急', '正常交期'], { error: 'production_order_urgency_required' }),
+  orderQuantity: numberField('orderQuantity', true),
+  expectedQuantity: numberField('expectedQuantity'),
+  mabangOrder: textField('mabangOrder'),
+  salePrice: numberField('salePrice'),
+  customerVersionFee: numberField('customerVersionFee'),
+  quoteDetails: textField('quoteDetails'),
+  remark: textField('remark'),
+})

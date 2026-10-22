@@ -6,6 +6,7 @@ import {
   formatContractExportSupplierNotes,
   loadContractExportSupplierNotes,
   parseContractExportSupplierNoteAttachments,
+  withSilverInventoryRemark,
 } from './contract-export-notes.js'
 
 test('supplier note texts are trimmed, ordered and joined without empty bodies', () => {
@@ -16,6 +17,14 @@ test('supplier note texts are trimmed, ordered and joined without empty bodies',
     { body: '先写', createdAt: '2026-09-20T01:00:00.000Z' },
     { body: '', createdAt: '2026-09-20T01:30:00.000Z' },
   ]), '先写\n后写')
+})
+
+test('silver-blank note is appended when follower requirements provide silver blanks', () => {
+  assert.equal(withSilverInventoryRemark('我们提供银胚', ''), '不消耗银库存')
+  assert.equal(withSilverInventoryRemark('生产要求：我们提供银胚制作', '正常备注'), '正常备注\n不消耗银库存')
+  assert.equal(withSilverInventoryRemark('我们提供银胚', '先写\n不消耗银库存'), '先写\n不消耗银库存')
+  assert.equal(withSilverInventoryRemark('客户提供银料', '正常备注'), '正常备注')
+  assert.equal(withSilverInventoryRemark(null, '  正常备注  '), '  正常备注  ')
 })
 
 test('supplier note images follow comment time then attachment order and skip duplicates', () => {

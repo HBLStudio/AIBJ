@@ -24,6 +24,11 @@ type LaborCommentRow = {
   mentions?: MentionRow[] | string
 }
 
+function commentTimestamp(value: Date | string) {
+  const timestamp = value instanceof Date ? value.getTime() : Date.parse(value)
+  return Number.isFinite(timestamp) ? timestamp : 0
+}
+
 function asArray<T>(value: unknown): T[] {
   if (Array.isArray(value)) return value as T[]
   if (typeof value === 'string') {
@@ -188,7 +193,7 @@ export async function listLaborWorkspaceComments(
         mentions: mapLaborCommentMentions(comment.mentions),
       }
     })
-    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+    .sort((a, b) => commentTimestamp(a.createdAt) - commentTimestamp(b.createdAt) || a.id.localeCompare(b.id))
   const people = comments.map((comment) => ({ unionId: comment.authorUnionId, name: comment.authorName, avatarUrl: comment.authorAvatarUrl }))
   await resolveLocalPeople(pool, people)
   comments.forEach((comment, index) => {

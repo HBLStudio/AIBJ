@@ -10,7 +10,7 @@ export type ParsedColumnFilter<Field extends string = string> = {
   empty?: 'empty' | 'not_empty'
   operator?: ColumnDateOperator | ColumnNumberOperator
 }
-export type ColumnFilterExpression = { expression: string; type: ColumnFilterType; secondaryExpression?: string; options?: readonly string[] }
+export type ColumnFilterExpression = { expression: string; type: ColumnFilterType; secondaryExpression?: string; options?: readonly string[]; optionRoles?: readonly string[]; selectFilterSql?: (valuesSql: string) => string; alwaysNonEmpty?: boolean }
 
 export const MAX_LIST_FILTER_CHARS = 8_000
 export const MAX_LIST_FILTER_VALUE_LENGTH = 240
@@ -126,7 +126,7 @@ export function columnFilterSqlConditions(
 ) {
   return filters.map((filter) => {
     const field = expressions[filter.field]
-    const nonEmpty = field.type === 'date' || field.type === 'number' ? `${field.expression} IS NOT NULL` : `NULLIF(BTRIM(${field.expression}), '') IS NOT NULL`
+    const nonEmpty = field.alwaysNonEmpty ? 'TRUE' : field.type === 'date' || field.type === 'number' ? `${field.expression} IS NOT NULL` : `NULLIF(BTRIM(${field.expression}), '') IS NOT NULL`
     if (field.type === 'dualSelect') {
       const secondaryNonEmpty = field.secondaryExpression ? `NULLIF(BTRIM(${field.secondaryExpression}), '') IS NOT NULL` : 'FALSE'
       if (filter.empty === 'empty') return `NOT (${nonEmpty} OR ${secondaryNonEmpty})`
@@ -139,7 +139,8 @@ export function columnFilterSqlConditions(
     if (filter.empty === 'empty') return `NOT (${nonEmpty})`
     if (filter.empty === 'not_empty') return nonEmpty
     if (field.type === 'select') {
-      if (field.options?.length && filter.values.length === field.options.length && field.options.every((option) => filter.values.includes(option))) return 'TRUE'
+      if (field.alwaysNonEmpty && field.options?.length && filter.values.length === field.options.length && field.options.every((option) => filter.values.includes(option))) return 'TRUE'
+      if (field.selectFilterSql) return field.selectFilterSql(addValue(filter.values))
       return `${field.expression} = ANY(${addValue(filter.values)}::text[])`
     }
     if (field.type === 'date') {
@@ -203,6 +204,19 @@ async function loadColumnFilterFieldOptions(
 ) {
     if (field.type !== 'select') return { field: fieldName, type: field.type, options: [] as string[] }
     if (field.options?.length) return { field: fieldName, type: field.type, options: [...field.options] }
+    if (field.optionRoles) {
+      const result = await pool.query<{ value: string }>(
+        `SELECT DISTINCT BTRIM(u.name) AS value
+           FROM users u
+           JOIN role_assignments ra ON ra.user_id = u.id AND ra.is_active = true
+           JOIN roles r ON r.id = ra.role_id AND r.code = ANY($1::text[])
+          WHERE u.is_active = true AND u.feishu_union_id IS NOT NULL
+            AND NULLIF(BTRIM(u.name), '') IS NOT NULL
+          ORDER BY value`,
+        [field.optionRoles],
+      )
+      return { field: fieldName, type: field.type, options: result.rows.map((row) => row.value) }
+    }
     const filterIndex = input.columnFilters.findIndex((filter) => filter.field === fieldName)
     const priorFilters = filterIndex < 0 ? input.columnFilters : input.columnFilters.slice(0, filterIndex)
     const candidateConditions = [...input.baseConditions, ...(input.extraConditions ?? [])]

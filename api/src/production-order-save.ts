@@ -14,7 +14,7 @@ import {
 } from './production-order-access.js'
 import { productionUpdateFields } from './production-order-fields.js'
 import { hasPolicyAction } from './permission-policies.js'
-import { assertProductionFieldsEditable, productionDetailFieldPermissions } from './production-order-detail.js'
+import { assertProductionAttachmentsEditable, assertProductionFieldsEditable, productionDetailFieldPermissions } from './production-order-detail.js'
 
 const MAX_ORDER_ATTACHMENT_TOTAL_BYTES = 16 * 1024 * 1024
 const MAX_ORDER_IMAGE_COUNT = 10
@@ -207,8 +207,14 @@ async function saveProductionWorkspaceRecord(
       workflowStatus: row.workflow_status,
     })
     const hasSalesFields = input.sku !== undefined || input.productionRequirements !== undefined
-    const hasFollowerFields = input.followerSku !== undefined || input.followerRequirements !== undefined || input.uploadedFiles.length > 0
+    const hasFollowerFields = input.followerSku !== undefined || input.followerRequirements !== undefined
     assertProductionFieldsEditable(fieldPermissions, hasSalesFields, hasFollowerFields)
+    assertProductionAttachmentsEditable({
+      followerPolicy: input.canFollow,
+      isSuperAdmin: roles.has('super_admin'),
+      isAssignedFollower,
+      workflowStatus: row.workflow_status,
+    }, input.uploadedFiles.map((file) => file.slot))
     for (const slot of FOLLOWER_SLOTS) {
       const incoming = input.uploadedFiles.filter((file) => file.slot === slot).length
       if (imageCount(payload[slot]) + incoming > MAX_ORDER_IMAGE_COUNT) {

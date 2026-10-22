@@ -1,4 +1,5 @@
 import { LoadingStatus } from './LoadingStatus'
+import { useProductionPurchaserRefresh } from './useSupplierRosterChanges'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, RefreshCw, Save } from 'lucide-react'
@@ -46,6 +47,7 @@ export function ProductionDetailPage({
   const [actionHost, setActionHost] = useState<HTMLDivElement | null>(null)
   const notify = useOperationNotify()
   const orderId = getProductionDetailId(location.pathname)
+  useProductionPurchaserRefresh(orderId)
   const draftOrderId = useRef<string | null>(null)
   const [actionRefreshing, setActionRefreshing] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -116,7 +118,7 @@ export function ProductionDetailPage({
     draftOrderId.current = orderId
     setSku(detail.sku || '')
     setProductionRequirements(detail.productionRequirements || '')
-    setFollowerSku(productionPayloadText(detail.payload, 'followerSku'))
+    setFollowerSku(detail.followerSkuVisible === false ? '' : productionPayloadText(detail.payload, 'followerSku'))
     setFollowerRequirements(productionPayloadText(detail.payload, 'followerRequirements'))
     setCadFiles([])
     setSampleFiles([])
@@ -132,8 +134,8 @@ export function ProductionDetailPage({
   }, [detail, onRecordIdChange])
 
   const task = useMemo(
-    () => productionCurrentTask({ status: detail?.status, orderType: detail?.orderType, canSales: canEditSalesFields, canFollow: canEditFollowerFields }),
-    [canEditFollowerFields, canEditSalesFields, detail?.orderType, detail?.status],
+    () => productionCurrentTask({ status: detail?.status, orderType: detail?.orderType, canSales: canSalesAct, canFollow: canFollowAct }),
+    [canFollowAct, canSalesAct, detail?.orderType, detail?.status],
   )
 
   const dirty = Boolean(detail && !detail.voided && (

@@ -55,19 +55,22 @@ export async function cancelRecognitionTimeout(client: JobWriter, quoteId: strin
 
 export async function scheduleRecognitionTimeout(
   client: JobWriter,
-  input: { quoteId: string; recordId: string | null; startedAt: string; now?: Date },
+  input: { quoteId: string; recordId: string | null; startedAt: string; checkNumber?: number; now?: Date },
 ) {
   const start = Date.parse(input.startedAt)
   if (!Number.isFinite(start)) return
   const now = input.now ?? new Date()
-  const availableAt = new Date(start + RECOGNITION_TIMEOUT_MS)
+  const checkNumber = Math.max(0, Math.trunc(input.checkNumber ?? 0))
+  const availableAt = new Date(checkNumber === 0 ? start + RECOGNITION_TIMEOUT_MS : now.getTime() + RECOGNITION_TIMEOUT_MS)
   await enqueueJob(
     client,
     'quote.recognition.timeout',
-    { quoteId: input.quoteId, recordId: input.recordId, startedAt: input.startedAt },
+    { quoteId: input.quoteId, recordId: input.recordId, startedAt: input.startedAt, checkNumber },
     {
       availableAt: availableAt > now ? availableAt : now,
-      idempotencyKey: recognitionTimeoutIdempotencyKey(input.quoteId, input.startedAt),
+      idempotencyKey: checkNumber === 0
+        ? recognitionTimeoutIdempotencyKey(input.quoteId, input.startedAt)
+        : `${recognitionTimeoutIdempotencyKey(input.quoteId, input.startedAt)}:${checkNumber}`,
     },
   )
 }
@@ -93,11 +96,12 @@ export async function syncRecognitionWatch(
 export async function handleRecognitionTimeout(
   pool: Pool,
   config: AppConfig,
-  payload: { quoteId: string; recordId?: string; startedAt?: string },
+  payload: { quoteId: string; recordId?: string; startedAt?: string; checkNumber?: number },
 ) {
   const quoteId = payload.quoteId
   const startedAt = payload.startedAt ?? ''
   const recordId = payload.recordId ?? null
+  const checkNumber = Math.max(0, Math.trunc(payload.checkNumber ?? 0))
   if (!quoteId || !startedAt) return
   const result = await pool.query<{ id: string; deleted_at: Date | string | null; payload: unknown; feishu_record_id: string | null }>(
     `SELECT id, deleted_at, payload, feishu_record_id FROM quotes WHERE id = $1 LIMIT 1`,
@@ -117,11 +121,12 @@ export async function handleRecognitionTimeout(
       const remoteStatus = text(remoteFields.识别状态)
       const remoteStarted = recognitionStartedAtKey(remoteFields.识别开始时间)
       if (remoteStatus !== '识别中' || (remoteStarted && remoteStarted !== startedAt)) {
-        await applyQuoteRecordFromFeishu(pool, config, remote)
+        const applied = await applyQuoteRecordFromFeishu(pool, config, remote)
+        if (applied.applied) await completeTransientQuoteSyncFailures(pool, config, recordId ?? quote.feishu_record_id ?? '')
         return
       }
     } catch {
-      // Local status is enough to alert; a failed Feishu GET must not retry for 5 more minutes.
+      // Keep the local status and schedule the next idempotent probe below.
     }
   }
 
@@ -143,18 +148,68 @@ export async function handleRecognitionTimeout(
       await client.query('COMMIT')
       return
     }
-    await recordSimilarAlert(client, {
-      operationType: 'quote.recognition.timeout',
-      feishuTable: config.FEISHU_QUOTE_TABLE_ID ?? 'quote',
-      errorCode: 'recognition_timeout',
-      message: `报价 ${displayId} 自识别开始已超过 5 分钟仍为识别中。`,
-      entityType: 'quote',
-      entityId: quoteId,
-      actionUrl: `${config.PUBLIC_BASE_URL ?? config.WEB_BASE_URL}/quotes/${encodeURIComponent(displayId)}`,
-      notificationType: 'quote.recognition_timeout',
-      title: '报价识别超时',
-      deliveryChannel: 'feishu',
+    if (checkNumber === 0) {
+      await recordSimilarAlert(client, {
+        operationType: 'quote.recognition.timeout',
+        feishuTable: config.FEISHU_QUOTE_TABLE_ID ?? 'quote',
+        errorCode: 'recognition_timeout',
+        message: `报价 ${displayId} 自识别开始已超过 5 分钟仍为识别中。`,
+        entityType: 'quote',
+        entityId: quoteId,
+        actionUrl: `${config.PUBLIC_BASE_URL ?? config.WEB_BASE_URL}/quotes/${encodeURIComponent(displayId)}`,
+        notificationType: 'quote.recognition_timeout',
+        title: '报价识别超时',
+        deliveryChannel: 'feishu',
+      })
+    }
+    await scheduleRecognitionTimeout(client, {
+      quoteId,
+      recordId: remoteId,
+      startedAt,
+      checkNumber: checkNumber + 1,
     })
+    await client.query('COMMIT')
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined)
+    throw error
+  } finally {
+    client.release()
+  }
+}
+
+export async function completeTransientQuoteSyncFailures(pool: Pool, config: AppConfig, recordId: string) {
+  if (!recordId) return
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    const failed = await client.query<{ event_id: string }>(
+      `UPDATE jobs
+          SET status = 'completed', completed_at = now(), leased_until = NULL,
+              lease_owner = NULL, last_error = NULL
+        WHERE job_type = 'feishu.quote.sync'
+          AND status = 'dead_letter'
+          AND payload->>'recordId' = $1
+          AND last_error IN ('external_request_timeout', 'Data not ready, please try again later')
+        RETURNING payload->>'eventId' AS event_id`,
+      [recordId],
+    )
+    const eventIds = failed.rows.map((row) => row.event_id).filter((eventId): eventId is string => Boolean(eventId))
+    if (eventIds.length && config.FEISHU_QUOTE_TABLE_ID) {
+      await client.query(
+        `UPDATE inbound_events
+            SET status = 'processed', processed_at = now(), attempts = attempts + 1
+          WHERE table_id = $1 AND record_id = $2 AND event_id = ANY($3::text[])
+            AND status = 'failed'`,
+        [config.FEISHU_QUOTE_TABLE_ID, recordId, eventIds],
+      )
+      await client.query(
+        `UPDATE feishu_sync_records
+            SET status = 'succeeded', last_error = NULL, completed_at = now(), updated_at = now()
+          WHERE table_id = $1 AND record_id = $2 AND event_id = ANY($3::text[])
+            AND status = 'failed'`,
+        [config.FEISHU_QUOTE_TABLE_ID, recordId, eventIds],
+      )
+    }
     await client.query('COMMIT')
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined)

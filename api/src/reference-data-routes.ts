@@ -107,7 +107,7 @@ export async function registerReferenceDataRoutes(app: FastifyInstance, config: 
   app.get('/api/data/purchasers', async (request, reply) => {
     const access = await requireAccess(request, reply)
     if (!access) return
-    return { users: await listPurchaserUsers(access.pool) }
+    return listPurchaserUsers(access.pool)
   })
 
   app.get('/api/data/tables', async (request, reply) => {

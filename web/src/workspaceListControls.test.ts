@@ -47,7 +47,7 @@ test('maps status, option and person columns to select filters', () => {
   const meta = workspaceColumnFilterMeta(fields, (field) => field === 'quoter' ? ['黄彬琳', ''] : [])
   assert.equal(meta.get('laborType')?.type, 'select')
   assert.equal(meta.get('laborStatus')?.type, 'select')
-  assert.deepEqual(meta.get('quoter'), { field: 'quoter', type: 'select', options: ['黄彬琳'] })
+  assert.deepEqual(meta.get('quoter'), { field: 'quoter', type: 'select', options: [] })
   assert.equal(meta.get('productSupplier')?.type, 'text')
 })
 
@@ -87,6 +87,14 @@ test('mergeWorkspaceFilterMeta keeps static options when the server returns none
   )
   assert.deepEqual(merged.get('laborType')?.options, ['原始工费', '更新工费'])
   assert.deepEqual(merged.get('quoter'), { field: 'quoter', type: 'select', options: ['黄彬琳'] })
+})
+
+test('empty personnel master data never falls back to people on the current page', () => {
+  const fields: WorkspaceField[] = [{ id: 'quoter', label: '报价员', type: 'person' }]
+  for (const serverFields of [undefined, [{ field: 'quoter', type: 'select', options: [] }]]) {
+    const meta = mergeWorkspaceFilterMeta(fields, serverFields, () => ['停用的历史报价员'])
+    assert.deepEqual(meta.get('quoter'), { field: 'quoter', type: 'select', options: [] })
+  }
 })
 
 test('sizes workspace column headers for icon, label and filter button', () => {

@@ -337,6 +337,22 @@ test('pending labor without a Feishu record id still transitions locally and ski
   assert.equal(queries.some(({ sql, params }) => sql.includes('INSERT INTO jobs') && params?.[1] === 'feishu.new_quote.update'), false)
 })
 
+test('local return_to_follower reopens the production supplier step without Feishu writeback', async () => {
+  const row = laborRow({ feishu_record_id: null, production_record_id: 'po-local-1', labor_status: '报价处理' })
+  const { pool, queries } = mockPool(row)
+  const result = await applyLaborAction(
+    pool,
+    row,
+    { userId: 'user-quoter', unionId: 'on-quoter', name: '报价员' },
+    'return_to_follower',
+    '跟单资料不全',
+  )
+  assert.equal(result.status, '退回跟单')
+  const workflowUpdate = queries.find(({ sql }) => sql.includes('UPDATE production_orders') && sql.includes('SET workflow_status = $2'))
+  assert.equal(workflowUpdate?.params?.[1], '待确认供应商')
+  assert.equal(queries.some(({ sql }) => sql.includes("'feishu.new_quote.update'")), false)
+})
+
 test('return_to_follower writes the required reason into comments', async () => {
   const row = laborRow({ labor_status: '报价处理' })
   const { pool, queries } = mockPool(row)
@@ -351,6 +367,11 @@ test('return_to_follower writes the required reason into comments', async () => 
   const comment = queries.find(({ sql }) => sql.includes('INSERT INTO labor_comments'))
   assert.equal(comment?.params?.[3], '跟单资料不全')
   assert.equal(comment?.params?.[4], 'return_to_follower')
+  const workflowUpdate = queries.find(({ sql }) => sql.includes('UPDATE production_orders') && sql.includes('SET workflow_status = $2'))
+  assert.equal(workflowUpdate?.params?.[1], '工费确认中')
+  const outbox = queries.find(({ sql }) => sql.includes('INSERT INTO outbox_messages'))
+  assert.equal((outbox?.params?.[2] as { recordId?: string } | undefined)?.recordId, 'rec-labor-1')
+  assert.equal((outbox?.params?.[2] as { fields?: Record<string, unknown> } | undefined)?.fields?.确认工费状态, '退回跟单')
 })
 
 test('withdraw_review returns 老板审核 to 报价处理 when the boss has not saved', async () => {

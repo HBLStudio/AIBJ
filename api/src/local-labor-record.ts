@@ -37,13 +37,14 @@ function personField(unionId: string, name: string | null) {
 
 function localFields(input: LocalLaborInput, quoterName: string | null) {
   const payload = objectValue(input.order.payload)
+  const payloadFields = objectValue(payload.fields)
   const productImages = Array.isArray(payload.productImages) ? payload.productImages : []
   const cadImages = Array.isArray(payload.cadImages) ? payload.cadImages : []
   const orderType = input.order.orderType || (Array.isArray(payload.orderType) ? text(payload.orderType[0]) : text(payload.orderType))
   const laborStatus = input.needLaborConfirmation ? '报价处理' : '审核通过'
   return {
-    SKU: input.order.sku || text(payload.sku) || '',
-    生产要求: text(payload.productionRequirements) || '',
+    SKU: text(payload.followerSku) || text(payloadFields['SKU(跟单提供)']) || input.order.sku || text(payload.sku) || '',
+    生产要求: text(payload.followerRequirements) || text(payloadFields['生产要求（跟单填写）']) || text(payload.productionRequirements) || '',
     供应商: input.supplierName,
     修改供应商: input.supplierName,
     数量: numberOrText(payload.orderQuantity) ?? '',
@@ -124,6 +125,14 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
       [productionQuoteId, quoter.rows[0]?.id ?? null, JSON.stringify({ fields })],
     )
     laborId = inserted.rows[0]?.id ?? null
+  } else if (input.needLaborConfirmation && laborId) {
+    await client.query(
+      `UPDATE labor_fee_confirmations
+          SET status = '报价处理', snapshot = $2, version = version + 1,
+              urgent_at = NULL, sync_status = 'synced'
+        WHERE id = $1 AND deleted_at IS NULL`,
+      [laborId, JSON.stringify({ fields })],
+    )
   } else if (!input.needLaborConfirmation && laborId) {
     await client.query(
       `UPDATE labor_fee_confirmations

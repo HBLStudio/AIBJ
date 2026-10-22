@@ -165,6 +165,14 @@ test('shows the labor confirmation workspace for a permitted role', async ({ pag
   await expect(page).toHaveTitle('AIBJ2.0 | 工费审核')
   await expect(page.getByRole('heading', { name: '工费审核工作台暂未开放' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /全部工费/ })).toBeVisible()
+  const statusBar = page.getByRole('region', { name: '工费审核工作台分类筛选' })
+  await expect(statusBar.getByText('流程状态', { exact: true })).toBeVisible()
+  for (const name of ['报价处理', '老板审核', '审核通过', '退回报价', '退回跟单']) {
+    await expect(statusBar.getByRole('button', { name: new RegExp(`^${name}\\s*0$`) })).toBeVisible()
+  }
+  const statusHeader = page.getByRole('columnheader', { name: '流程状态 筛选流程状态', exact: true })
+  await statusHeader.scrollIntoViewIfNeeded()
+  await expect(statusHeader).toBeVisible()
   await expect(page.getByPlaceholder('搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔')).toBeVisible()
   await expect(page.getByRole('button', { name: '重置筛选' })).toBeVisible()
   await expect(page.getByText('当前没有符合条件的工费记录。')).toBeVisible()
@@ -208,6 +216,8 @@ test('shows the production workspace for an order follower and hides create', as
   await page.goto('/quotes')
   await expect(page).toHaveURL(/\/production-orders$/)
   await expect(page).toHaveTitle('AIBJ2.0 | 生产数据')
+  await expect(page.getByRole('region', { name: '生产状态筛选' }).getByText('流程状态', { exact: true })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: '流程状态 筛选流程状态', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /全部/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /跟单提交CAD/ }).filter({ has: page.locator('strong') })).toBeVisible()
   await expect(page.getByRole('button', { name: '新建生产单' })).toHaveCount(0)
@@ -248,26 +258,26 @@ test('shows manual local production creation to a gray-enabled salesperson', asy
 
   await expect(page.getByRole('button', { name: '新建生产单' })).toBeVisible()
   await page.getByRole('button', { name: '新建生产单' }).click()
-  await expect(page.getByText('创建后由业务员在生产数据工作台选择跟单员并提交。', { exact: true })).toBeVisible()
+  await expect(page.getByText('跳过报价直接下单。后续可由报价员在工费审核工作台关联报价。', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('创建后由业务员在生产数据工作台选择跟单员并提交。', { exact: true })).toHaveCount(0)
   await expect(page.getByLabel('跟单员', { exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '创建生产单', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Excel 导入', exact: true })).toHaveCount(0)
-  await page.getByRole('textbox', { name: '业务 SKU', exact: true }).fill('DRAFT-KEEP')
-  await page.getByRole('button', { name: '批量', exact: true }).click()
-  await expect(page.getByRole('button', { name: '批量', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  const selectExcel = page.getByRole('button', { name: '选择 Excel 文件', exact: true })
-  await expect(selectExcel).toHaveCSS('background-color', 'rgb(8, 127, 104)')
-  const chooser = page.waitForEvent('filechooser')
-  await selectExcel.click()
-  await (await chooser).setFiles({ name: 'invalid.csv', mimeType: 'text/csv', buffer: Buffer.from('sku') })
-  await expect(page.getByRole('alert')).toContainText('仅支持 .xlsx 文件')
-  await page.getByRole('button', { name: '批量', exact: true }).click()
-  await expect(page.getByRole('textbox', { name: '业务 SKU', exact: true })).toHaveValue('DRAFT-KEEP')
-  await page.getByRole('button', { name: '批量', exact: true }).click()
-  await expect(page.getByRole('alert')).toContainText('仅支持 .xlsx 文件')
+  await expect(page.getByRole('button', { name: '提交生产单', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '批量', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: '第1行 SKU', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '添加', exact: true })).toBeVisible()
+  await expect(page.getByLabel('第1行添加产品图', { exact: true })).toBeAttached()
+  await expect(page.getByLabel('第1行添加客户 Logo', { exact: true })).toBeAttached()
+  await expect(page.getByLabel('第1行添加DXF', { exact: true })).toBeAttached()
+  await page.getByRole('textbox', { name: '第1行 SKU', exact: true }).fill('DRAFT-KEEP')
+  await page.getByRole('button', { name: '添加', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: '第2行 SKU', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '删除第2行', exact: true }).click()
+  await expect(page.getByRole('button', { name: '导入 Excel 填充表格', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '下载模板', exact: true })).toHaveCount(0)
+  await expect(page.locator('input[type="file"][accept=".xlsx"]')).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: '第1行 SKU', exact: true })).toHaveValue('DRAFT-KEEP')
   await page.screenshot({ path: testInfo.outputPath('production-unified-create.png'), fullPage: true })
-  await page.getByRole('button', { name: '批量', exact: true }).click()
-  await expect(page.getByRole('button', { name: '创建生产单', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '提交生产单', exact: true })).toBeVisible()
 })
 
 test('follower production detail shows a CAD upload control in the current task', async ({ page }) => {
@@ -309,6 +319,7 @@ test('follower production detail shows a CAD upload control in the current task'
   const detail = {
     ...record,
     actions: ['submit_cad'],
+    canEditFollowerFields: false,
     cadConfirmedAt: null,
     sampleConfirmedAt: null,
     sampleReturnedAt: null,
@@ -322,10 +333,23 @@ test('follower production detail shows a CAD upload control in the current task'
     cadImages: [],
     sampleImages: [],
   }
+  let savedCadFileName = ''
+  let submittedAction: unknown = null
   await page.route(/\/api\/production-workspace/, async (route) => {
     const url = route.request().url()
     if (url.includes('/comments')) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ comments: [] }) })
+    }
+    if (url.endsWith('/actions')) {
+      submittedAction = route.request().postDataJSON()
+      detail.status = '待确认CAD'
+      detail.actions = []
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: detail.id }) })
+    }
+    if (route.request().method() === 'PATCH') {
+      const body = route.request().postDataBuffer()?.toString('latin1') ?? ''
+      savedCadFileName = body.includes('pasted-cad.png') ? 'pasted-cad.png' : ''
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) })
     }
     if (url.includes('/po-cad-1')) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(detail) })
@@ -357,6 +381,10 @@ test('follower production detail shows a CAD upload control in the current task'
   })
   await expect(page.getByRole('button', { name: '查看待上传 pasted-cad.png' })).toBeVisible()
   await expect(page.getByLabel('当前步骤操作').getByRole('button', { name: '提交' })).toBeEnabled()
+  await page.getByLabel('当前步骤操作').getByRole('button', { name: '提交' }).click()
+  await expect.poll(() => savedCadFileName).toBe('pasted-cad.png')
+  await expect.poll(() => submittedAction).toEqual({ action: 'submit_cad' })
+  await expect(page.getByRole('heading', { name: '等待业务员处理' })).toBeVisible()
 })
 
 test('sample media step is mobile-only and requires a photo plus video before submit', async ({ page }) => {
@@ -1999,7 +2027,7 @@ test('contract list sends page, pageSize, sort and columnFilters to the server',
   await expect(page.getByRole('button', { name: '清除', exact: true })).toBeVisible()
   await expect(page.getByPlaceholder('搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔')).toBeVisible()
   await expect(page.getByRole('button', { name: '重置筛选' })).toBeVisible()
-  for (const name of ['材质·款式', '工费', '给供应商的版费', '合同状态', '老板已确认时间', '导出时间']) {
+  for (const name of ['材质·款式', '工费', '给供应商的版费', '流程状态', '老板已确认时间', '导出时间']) {
     const header = page.getByRole('columnheader', { name: `${name} 筛选${name}`, exact: true })
     await header.scrollIntoViewIfNeeded()
     await expect(header.getByText(name, { exact: true })).toBeVisible()

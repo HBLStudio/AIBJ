@@ -45,7 +45,7 @@ export function columnFilterMenuPosition(
   }
 }
 
-export function workspaceColumnFilterMeta(fields: WorkspaceField[], valuesFor: (fieldId: string) => string[]): Map<string, WorkspaceColumnFilterMeta> {
+export function workspaceColumnFilterMeta(fields: WorkspaceField[], _valuesFor: (fieldId: string) => string[]): Map<string, WorkspaceColumnFilterMeta> {
   return new Map(fields.map((field) => {
     const meta = (type: WorkspaceColumnFilterMeta['type'], options: string[] = []): WorkspaceColumnFilterMeta => ({ field: field.id, type, options })
     if (field.id === 'materialStyle') return [field.id, meta('materialStyle')]
@@ -53,10 +53,7 @@ export function workspaceColumnFilterMeta(fields: WorkspaceField[], valuesFor: (
     if (field.type === 'number') return [field.id, meta('number')]
     if (field.type === 'image') return [field.id, meta('image')]
     if (field.type === 'status' || (field.options && field.options.length > 0)) return [field.id, meta('select', field.options ?? [])]
-    if (field.type === 'person') {
-      const options = [...new Set(valuesFor(field.id).filter(Boolean))].sort((left, right) => left.localeCompare(right, 'zh-CN'))
-      return [field.id, meta(options.length ? 'select' : 'text', options)]
-    }
+    if (field.type === 'person') return [field.id, meta('select')]
     return [field.id, meta('text')]
   }))
 }
@@ -101,12 +98,14 @@ export function workspaceListSearchParams(input: {
   pageSize: number
   query?: string
   status?: string
+  category?: string
   filters?: WorkspaceColumnFilter[]
   sort?: WorkspaceSort | null
   cursor?: WorkspaceListTimeCursor | null
 }) {
   const params = new URLSearchParams({ page: String(input.page), pageSize: String(input.pageSize) })
   if (input.status) params.set('status', input.status)
+  if (input.category) params.set('category', input.category)
   if (input.query?.trim()) params.set('query', input.query.trim())
   if (input.filters?.length) params.set('columnFilters', JSON.stringify(input.filters))
   if (input.sort) {
