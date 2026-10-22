@@ -6,6 +6,7 @@ import { compressImageForUpload } from './compressImageForUpload'
 import { MAX_IMAGE_UPLOAD_BYTES, MAX_IMAGE_UPLOAD_LABEL } from './uploadLimits'
 import { bindImageHover, useImagePreview } from './ImagePreview'
 import { UiButton } from './UiButton'
+import { ProductionCreateModeSwitch } from './ProductionCreateModeSwitch'
 
 export type ProductionOrderFile = { slot: 'productImages' | 'customerLogos' | 'dxfFiles'; file: File }
 
@@ -28,7 +29,7 @@ export type ProductionOrderInput = {
   attachments?: ProductionOrderFile[]
 }
 
-type Props = { quote: QuoteRow | null; onClose: () => void; onSubmit: (input: ProductionOrderInput) => Promise<void> }
+type Props = { quote: QuoteRow | null; onClose: () => void; onSubmit: (input: ProductionOrderInput) => Promise<void>; onSwitchToBulk?: () => void; active?: boolean }
 const emptyForm = (): ProductionOrderInput => ({ mabangOrder: '', sku: '', productionRequirements: '', orderType: [], urgency: '', orderQuantity: '', expectedQuantity: '', salePrice: '', customerVersionFee: '', quoteDetails: '', remark: '', attachments: [] })
 const initial = (quote: QuoteRow | null): ProductionOrderInput => quote
   ? { ...emptyForm(), sku: quote.sku?.trim() ?? '', productionRequirements: quote.description || '', productImageKeepIds: quote.images?.slice(0, 10).flatMap((image) => image.id ? [image.id] : []) ?? [] }
@@ -66,7 +67,7 @@ export function shouldBlockFormEnterSubmit(event: {
   return tag === 'SELECT'
 }
 
-export function ProductionOrderDialog({ quote, onClose, onSubmit }: Props) {
+export function ProductionOrderDialog({ quote, onClose, onSubmit, onSwitchToBulk, active = true }: Props) {
   const preview = useImagePreview()
   const [form, setForm] = useState(() => initial(quote))
   const [error, setError] = useState('')
@@ -91,6 +92,7 @@ export function ProductionOrderDialog({ quote, onClose, onSubmit }: Props) {
     return () => { active = false }
   }, [quote])
   useEffect(() => {
+    if (!active) return
     const onPaste = (event: ClipboardEvent) => {
       if (isEditablePasteTarget(event.target)) return
       const files = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'))
@@ -160,7 +162,7 @@ export function ProductionOrderDialog({ quote, onClose, onSubmit }: Props) {
       {items.length > 0 && <div className="mt-2 space-y-1.5">{items.map((item) => <div key={`${item.file.name}-${item.index}`} className="flex items-center gap-2 rounded-md bg-white px-2 py-1.5 text-xs text-[#52645c]"><button type="button" onClick={() => { if (item.file.type.startsWith('image/')) previewFile(item.file) }} className="flex min-w-0 flex-1 items-center gap-2 text-left"><Paperclip size={13} className="shrink-0 text-[#8aa49a]" /><span className="min-w-0 flex-1 truncate" title={item.file.name}>{item.file.name}</span></button><button type="button" aria-label={`删除${item.file.name}`} title="删除附件" onClick={() => removeFile(item.index)} className="grid size-6 shrink-0 place-items-center rounded text-[#607078] hover:bg-[#fff7f5] hover:text-[#b34c3c]"><Trash2 size={13} /></button></div>)}</div>}
     </div>
   }
-  return <div className="ui-overlay fixed inset-0 z-50 grid place-items-center p-4"><form onSubmit={submit} onKeyDown={(event) => { if (shouldBlockFormEnterSubmit(event)) event.preventDefault() }} className="ui-dialog flex max-h-[min(900px,calc(100vh-32px))] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-[#dce5e6] bg-white shadow-xl"><header className="flex shrink-0 items-center justify-between border-b border-[#edf1f2] px-5 py-4"><h2 className="text-lg font-semibold text-[#1f3038]">{quote ? '创建生产单' : '新建生产单'}</h2><button type="button" aria-label="关闭" onClick={onClose} disabled={saving} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f6]"><X size={18} /></button></header><div className="min-h-0 flex-1 overflow-y-auto overscroll-contain"><div className="grid gap-4 p-5 md:grid-cols-2">
+  return <div className="ui-overlay fixed inset-0 z-50 grid place-items-center p-4"><form role="dialog" aria-modal="true" aria-label={quote ? '创建生产单' : '新建生产单'} onSubmit={submit} onKeyDown={(event) => { if (shouldBlockFormEnterSubmit(event)) event.preventDefault() }} className="ui-dialog flex max-h-[min(900px,calc(100vh-32px))] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-[#dce5e6] bg-white shadow-xl"><header className="flex shrink-0 items-center justify-between border-b border-[#edf1f2] px-5 py-4"><div className="flex flex-wrap items-center gap-4"><h2 className="text-lg font-semibold text-[#1f3038]">{quote ? '创建生产单' : '新建生产单'}</h2>{!quote && onSwitchToBulk && <ProductionCreateModeSwitch bulk={false} onSwitch={onSwitchToBulk} disabled={saving} />}</div><button type="button" aria-label="关闭" onClick={onClose} disabled={saving} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f6]"><X size={18} /></button></header><div className="min-h-0 flex-1 overflow-y-auto overscroll-contain"><div className="grid gap-4 p-5 md:grid-cols-2">
     {!quote && <p className="md:col-span-2 rounded-md border border-[#dce5e6] bg-[#f8fafb] px-3 py-2 text-sm text-[#52645c]">跳过报价直接下单。后续可由报价员在工费审核工作台关联报价。</p>}
     {quote && <p className="md:col-span-2 text-sm text-[#52645c]">关联报价 <span className="font-mono text-[#2a3c45]">{quote.feishuRecordId || quote.localId}</span></p>}
     <p className="md:col-span-2 rounded-md border border-[#dce5e6] bg-[#f8fafb] px-3 py-2 text-sm text-[#52645c]">创建后由业务员在生产数据工作台选择跟单员并提交。</p>

@@ -32,6 +32,15 @@ function text(value: unknown): string {
   return ''
 }
 
+export function legacyLaborProductPatch(current: Record<string, unknown>, source: Record<string, unknown>) {
+  const patch: Record<string, string> = {}
+  for (const key of ['SKU', '材质', '款式']) {
+    const value = text(source[key])
+    if (!text(current[key]) && value) patch[key] = value
+  }
+  return patch
+}
+
 export function numberOrNull(value: unknown): number | null {
   const raw = text(value).replace(/,/g, '').replace(/[^\d.-]/g, '')
   if (!raw) return null
@@ -74,6 +83,7 @@ export function mapLegacyLabor(record: LegacyLaborRecord): LegacyLaborMapped {
   const finalPlateFee = numberOrNull(snapshot['最终版费']) ?? numberOrNull(source['给供应商的版费'])
   const fields: Record<string, unknown> = {
     ...source,
+    ...legacyLaborProductPatch(source, { SKU: source['SKU（跟单填写）'], 材质: snapshot['金属材质'], 款式: snapshot['款式'] }),
     ...(oldQuoteId ? { 关联报价ID: oldQuoteId } : {}),
     报价信息: quoteInfo,
     工费: null,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { formatLegacyLaborComment, mapLegacyLabor, mapLegacyLaborStatus, parseLegacyLaborRecord } from './legacy-labor-import.js'
+import { formatLegacyLaborComment, legacyLaborProductPatch, mapLegacyLabor, mapLegacyLaborStatus, parseLegacyLaborRecord } from './legacy-labor-import.js'
 
 test('maps non-archived legacy labor into editable local fields and final values', () => {
   const record = parseLegacyLaborRecord({
@@ -28,4 +28,41 @@ test('maps legacy statuses and ignores malformed records', () => {
   assert.equal(mapLegacyLaborStatus('退回跟单'), '退回跟单')
   assert.equal(mapLegacyLaborStatus('未知'), '报价处理')
   assert.equal(parseLegacyLaborRecord({ record_id: 'x', fields: null }), null)
+})
+
+test('imports product SKU and historical material/style without importing pricing rows', () => {
+  const mapped = mapLegacyLabor({ recordId: 'rec-product', fields: {
+    'SKU（跟单填写）': [{ text: 'SKU-' }, { text: '123' }],
+    确认工费报价快照: JSON.stringify({ 金属材质: 'S925银', 款式: '耳钉', 最终价格: 12, 配件明细: [{ 配件SKU: 'WRONG-SKU' }] }),
+  } })
+  assert.equal(mapped.fields.SKU, 'SKU-123')
+  assert.equal(mapped.fields.材质, 'S925银')
+  assert.equal(mapped.fields.款式, '耳钉')
+  assert.equal(mapped.finalPrice, 12)
+  assert.equal(mapped.fields.确认工费报价快照, undefined)
+  assert.equal(mapped.fields.工费, null)
+})
+
+test('keeps explicit product fields and leaves unavailable or malformed snapshot fields empty', () => {
+  const mapped = mapLegacyLabor({ recordId: 'rec-product', fields: {
+    SKU: 'MANUAL', 材质: '14K', 款式: '戒指', 'SKU（跟单填写）': [{ text: 'OTHER' }],
+    确认工费报价快照: JSON.stringify({ 金属材质: '铜', 款式: '耳钉' }),
+  } })
+  assert.equal(mapped.fields.SKU, 'MANUAL')
+  assert.equal(mapped.fields.材质, '14K')
+  assert.equal(mapped.fields.款式, '戒指')
+  for (const snapshot of ['invalid-json', '[]', 'null', '{"配件明细":[{"配件SKU":"WRONG"}],"主体材质":"铜"}']) {
+    const missing = mapLegacyLabor({ recordId: 'rec-missing', fields: { 确认工费报价快照: snapshot } })
+    assert.deepEqual(legacyLaborProductPatch({}, missing.fields), {})
+  }
+})
+
+test('product backfill only fills empty fields and is idempotent', () => {
+  const source = { SKU: 'SKU-1', 材质: 'S925', 款式: '耳钉', 工费: 999 }
+  const current = { SKU: ' MANUAL ', 材质: null, 款式: [{ text: '' }], 工费: 12 }
+  const patch = legacyLaborProductPatch(current, source)
+  assert.deepEqual(patch, { 材质: 'S925', 款式: '耳钉' })
+  assert.deepEqual(legacyLaborProductPatch({ ...current, ...patch }, source), {})
+  assert.equal(current.SKU, ' MANUAL ')
+  assert.equal(current.工费, 12)
 })

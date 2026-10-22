@@ -1,9 +1,10 @@
 import { ClipboardPaste, FileSpreadsheet, ImagePlus } from 'lucide-react'
-import { useState, type ChangeEvent, RefObject } from 'react'
+import { useState, RefObject } from 'react'
 import { downloadStaticFile } from './downloadFile'
 import type { ImportTab } from './NewQuoteModalChrome'
 import { QUOTE_IMPORT_TEMPLATE_FILE_NAME, QUOTE_IMPORT_TEMPLATE_PATH } from './quoteImport'
 import { UiButton } from './UiButton'
+import { ExcelPasteArea } from './ExcelPasteArea'
 
 export function NewQuoteImportPanel({
   tab,
@@ -11,18 +12,16 @@ export function NewQuoteImportPanel({
   pasteHover,
   onPasteHoverChange,
   fileInput,
-  excelInput,
   onImagesSelected,
-  onExcelChange,
+  onExcelPaste,
 }: {
   tab: ImportTab
   busy: boolean
   pasteHover: boolean
   onPasteHoverChange: (hover: boolean) => void
   fileInput: RefObject<HTMLInputElement | null>
-  excelInput: RefObject<HTMLInputElement | null>
   onImagesSelected: (files: File[]) => void
-  onExcelChange: (event: ChangeEvent<HTMLInputElement>) => void
+  onExcelPaste: (file: File) => void | Promise<void>
 }) {
   const [downloading, setDownloading] = useState(false)
   const [downloadError, setDownloadError] = useState('')
@@ -89,7 +88,8 @@ export function NewQuoteImportPanel({
             <h3 className="font-semibold text-[#1f5f46]">导入产品数据</h3>
             <p className="mt-1 text-xs leading-5 text-[#607078]">每一行识别为一款产品，同一行的多张图片归为一款。</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2">
+            <ExcelPasteArea disabled={busy} accept=".xlsx" onFile={onExcelPaste} />
             <button
               type="button"
               disabled={busy || downloading}
@@ -99,16 +99,6 @@ export function NewQuoteImportPanel({
               <FileSpreadsheet size={16} />
               下载模板
             </button>
-            <UiButton
-              type="button"
-              disabled={busy}
-              onClick={() => excelInput.current?.click()}
-              className="gap-2"
-             variant="primary" size="md">
-              <FileSpreadsheet size={16} />
-              选择 Excel
-            </UiButton>
-            <input ref={excelInput} type="file" accept=".xlsx,.xls" className="hidden" onChange={onExcelChange} />
           </div>
           {downloadError && (
             <p role="alert" className="mt-3 w-full text-sm text-[#a94a36]">{downloadError}</p>

@@ -26,9 +26,10 @@ type Props = {
   canMarkQuoterComment: boolean
   endpointPrefix?: string
   refreshKey?: number
+  remark?: string | null
 }
 
-export function QuoteComments({ recordId, canEdit, canMarkQuoterComment, endpointPrefix = '/api/quotes', refreshKey = 0 }: Props) {
+export function QuoteComments({ recordId, canEdit, canMarkQuoterComment, endpointPrefix = '/api/quotes', refreshKey = 0, remark }: Props) {
   const preview = useImagePreview()
   const [comments, setComments] = useState<QuoteComment[]>([])
   const [body, setBody] = useState('')
@@ -323,8 +324,12 @@ export function QuoteComments({ recordId, canEdit, canMarkQuoterComment, endpoin
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-white">
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-[#fbfcfc] p-4">
         <div className="flex flex-col gap-3">
+        {remark?.trim() && <section aria-label="生产单备注" className="rounded-md border border-[#ead9a0] bg-[#fffaf0] px-3 py-3">
+          <h3 className="text-xs font-semibold text-[#80651f]">生产单备注</h3>
+          <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-[#5d5130]">{remark.trim()}</p>
+        </section>}
         {loading && <p className="py-8 text-center text-sm text-[#607078]"><LoadingStatus>正在加载评论...</LoadingStatus></p>}
-        {!loading && !comments.length && errorKind !== 'load' && <div className="rounded-md border border-dashed border-[#dce5e6] bg-[#f8fafb] px-4 py-8 text-center text-sm text-[#607078]">暂无评论</div>}
+        {!loading && !comments.length && !remark?.trim() && errorKind !== 'load' && <div className="rounded-md border border-dashed border-[#dce5e6] bg-[#f8fafb] px-4 py-8 text-center text-sm text-[#607078]">暂无评论</div>}
         {comments.map((comment) => (
           <CommentMessage
             key={comment.id}

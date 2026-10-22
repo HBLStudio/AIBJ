@@ -1,4 +1,4 @@
-import { ChangeEvent, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FileSpreadsheet, Send, X } from 'lucide-react'
 import { ApiError, RequestTimeoutError, requestJsonWithIdempotency } from './apiClient'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -19,6 +19,7 @@ import { useOperationCenter } from './OperationCenter'
 import { draftImageToUploadFile } from './quoteSubmissionImages'
 import { assertImageUploadFileCount, BULK_QUOTE_CREATE_WARN_COUNT, MAX_EXCEL_IMPORT_BYTES, excelImportFileTooLargeMessage } from '../../shared/upload-limits'
 import { UiButton } from './UiButton'
+import { ExcelPasteArea } from './ExcelPasteArea'
 
 function bulkCreateConfirmMessage(count: number) {
   if (count < BULK_QUOTE_CREATE_WARN_COUNT) return null
@@ -51,7 +52,6 @@ export function DesignDevProductionOrderModal({
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false)
   const startOperation = useOperationCenter()
   const ordersRef = useRef<ImportedDesignDevOrder[]>([])
-  const excelInput = useRef<HTMLInputElement>(null)
   const dialogRef = useRef<HTMLElement>(null)
   const onCloseRef = useRef(onClose)
   const busy = parsing
@@ -67,9 +67,7 @@ export function DesignDevProductionOrderModal({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [busy])
 
-  const handleExcel = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
+  const importExcel = async (file?: File) => {
     if (!file) return
     if (!file.name.toLowerCase().endsWith('.xlsx')) {
       setError('仅支持 .xlsx 文件。请先将旧 .xls 文件另存为 .xlsx。')
@@ -226,7 +224,8 @@ export function DesignDevProductionOrderModal({
               <h3 className="font-semibold text-[#1f5f46]">导入生产单</h3>
               <p className="mt-1 text-xs leading-5 text-[#607078]">{importHint(allowedOrigins, orders[0]?.origin)}</p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex w-full flex-wrap items-center gap-2">
+              <ExcelPasteArea disabled={busy || downloading} onFile={importExcel} />
               {allowedOrigins.includes('design_dev') && (
                 <button type="button" disabled={parsing || downloading} onClick={() => { void downloadTemplate('design_dev') }} className="inline-flex h-9 items-center gap-2 rounded-md border border-[#9bcfc0] bg-white px-3 text-sm font-semibold text-[#087f68] hover:bg-[#ecfaf4] disabled:opacity-50">
                   <FileSpreadsheet size={16} />
@@ -239,11 +238,6 @@ export function DesignDevProductionOrderModal({
                   {allowedOrigins.length > 1 ? '下载报价员模板' : '下载模板'}
                 </button>
               )}
-              <UiButton type="button" disabled={busy} onClick={() => excelInput.current?.click()} className="gap-2" variant="primary" size="md">
-                <FileSpreadsheet size={16} />
-                选择 Excel
-              </UiButton>
-              <input ref={excelInput} type="file" accept=".xlsx,.xls" className="hidden" onChange={(event) => { void handleExcel(event) }} />
             </div>
           </div>
           {error && (
@@ -260,7 +254,7 @@ export function DesignDevProductionOrderModal({
             </div>
           )}
           {parsing && <p className="mb-4 text-sm text-[#607078]">正在解析 Excel...</p>}
-          {!orders.length && !parsing && <p className="rounded-md border border-dashed border-[#dce5e6] px-4 py-10 text-center text-sm text-[#607078]">请先下载模板并选择 Excel。</p>}
+          {!orders.length && !parsing && <p className="rounded-md border border-dashed border-[#dce5e6] px-4 py-10 text-center text-sm text-[#607078]">请上传包含生产单信息的 Excel 文件。</p>}
           {orders.length > 0 && (
             <ul className="space-y-3">
               {orders.map((order) => (

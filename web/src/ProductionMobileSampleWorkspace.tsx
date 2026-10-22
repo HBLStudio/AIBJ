@@ -23,7 +23,7 @@ export function ProductionMobileSampleWorkspace({ detail, content, actions, erro
       </div>
       {actions && <footer aria-label="当前步骤操作" className="sticky bottom-0 z-10 flex flex-wrap justify-end gap-2 border-t border-border bg-surface px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] [&_button]:min-h-11 [&_button]:flex-1">{actions}</footer>}
       {detail.productionRequirements?.trim() && <details className="border-t border-border px-4 py-3 text-sm text-text"><summary className="cursor-pointer font-medium">生产要求</summary><p className="mt-2 whitespace-pre-wrap break-words leading-6">{detail.productionRequirements}</p></details>}
-      <p role="status" className={`px-4 py-2 text-xs ${productionSyncStatusTone(detail.syncStatus)}`}>{productionSyncStatusLabel(detail.syncStatus)}</p>
+      {detail.syncStatus !== 'local_only' && <p role="status" className={`px-4 py-2 text-xs ${productionSyncStatusTone(detail.syncStatus)}`}>{productionSyncStatusLabel(detail.syncStatus)}</p>}
     </main>
   )
 }

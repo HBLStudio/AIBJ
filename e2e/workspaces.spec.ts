@@ -216,7 +216,7 @@ test('shows the production workspace for an order follower and hides create', as
   await expect(page.getByText('当前没有符合条件的生产单。')).toBeVisible()
 })
 
-test('shows manual local production creation to a gray-enabled salesperson', async ({ page }) => {
+test('shows manual local production creation to a gray-enabled salesperson', async ({ page }, testInfo) => {
   await page.route('**/api/auth/me', async (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -250,6 +250,23 @@ test('shows manual local production creation to a gray-enabled salesperson', asy
   await page.getByRole('button', { name: '新建生产单' }).click()
   await expect(page.getByText('创建后由业务员在生产数据工作台选择跟单员并提交。', { exact: true })).toBeVisible()
   await expect(page.getByLabel('跟单员', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '创建生产单', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Excel 导入', exact: true })).toHaveCount(0)
+  await page.getByRole('textbox', { name: '业务 SKU', exact: true }).fill('DRAFT-KEEP')
+  await page.getByRole('button', { name: '批量', exact: true }).click()
+  await expect(page.getByRole('button', { name: '批量', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  const selectExcel = page.getByRole('button', { name: '选择 Excel 文件', exact: true })
+  await expect(selectExcel).toHaveCSS('background-color', 'rgb(8, 127, 104)')
+  const chooser = page.waitForEvent('filechooser')
+  await selectExcel.click()
+  await (await chooser).setFiles({ name: 'invalid.csv', mimeType: 'text/csv', buffer: Buffer.from('sku') })
+  await expect(page.getByRole('alert')).toContainText('仅支持 .xlsx 文件')
+  await page.getByRole('button', { name: '批量', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: '业务 SKU', exact: true })).toHaveValue('DRAFT-KEEP')
+  await page.getByRole('button', { name: '批量', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('仅支持 .xlsx 文件')
+  await page.screenshot({ path: testInfo.outputPath('production-unified-create.png'), fullPage: true })
+  await page.getByRole('button', { name: '批量', exact: true }).click()
   await expect(page.getByRole('button', { name: '创建生产单', exact: true })).toBeVisible()
 })
 
@@ -594,9 +611,12 @@ test('follower confirm supplier requires choosing whether labor confirmation is 
   await expect(supplierSearch).toHaveValue('测试供应商')
   await form.getByRole('button', { name: '报价员' }).click()
   await page.getByRole('option', { name: '测试报价员' }).click()
-  await expect(form.getByRole('button', { name: '确认并继续', exact: true })).toBeDisabled()
+  const confirmAction = page.getByLabel('当前步骤操作').getByRole('button', { name: '确认并继续', exact: true })
+  await expect(confirmAction).toBeVisible()
+  await expect(confirmAction).toBeDisabled()
+  await expect(form.getByRole('button', { name: '确认并继续', exact: true })).toHaveCount(0)
   await form.getByRole('radio', { name: '跳过，直接合同下单' }).click()
-  await form.getByRole('button', { name: '确认并继续', exact: true }).click()
+  await confirmAction.click()
   await expect.poll(() => posted).toEqual({
     action: 'confirm_supplier',
     supplier: '测试供应商',
@@ -662,10 +682,10 @@ test('opens a production order detail page with inline production details visibl
     remakeResult: null,
     voidStatus: null,
     urgency: '正常交期',
-    remark: null,
+    remark: '生产单创建备注',
     quoteDetails: '银价：16',
     syncStatus: 'synced',
-    payload: { supplier: '军盛纯银', followerSku: '' },
+    payload: { supplier: '军盛纯银', followerSku: 'GSR-DRAWER-FOLLOWER-1', followerRequirements: '跟单补充要求' },
     productImages: [{ url: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', name: '产品参考.gif', fileToken: 'product-1' }],
     cadImages: [{ url: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', name: 'CAD参考.gif', fileToken: 'cad-1' }],
     sampleImages: [
@@ -735,6 +755,32 @@ test('opens a production order detail page with inline production details visibl
   const stepHeader = stepHeading.locator('xpath=../..')
   const stepActions = page.getByLabel('当前步骤操作')
   const details = page.getByRole('main', { name: '生产流程工作区' }).locator('#production-product-info')
+  const businessRequirements = details.getByText('生产要求（业务填写）', { exact: true })
+  const followerRequirements = details.getByText('生产要求（跟单填写）', { exact: true })
+  const businessSku = details.getByRole('textbox', { name: '业务 SKU' })
+  const followerSku = details.getByRole('textbox', { name: '跟单 SKU' })
+  await expect(businessRequirements).toBeVisible()
+  await expect(followerRequirements).toBeVisible()
+  const [businessRequirementsBox, followerRequirementsBox, businessSkuBox, followerSkuBox] = await Promise.all([
+    businessRequirements.boundingBox(), followerRequirements.boundingBox(), businessSku.boundingBox(), followerSku.boundingBox(),
+  ])
+  expect(businessRequirementsBox!.x).toBeLessThan(followerRequirementsBox!.x)
+  expect(businessRequirementsBox!.y).toBeCloseTo(followerRequirementsBox!.y, 0)
+  expect(businessSkuBox!.x).toBeLessThan(followerSkuBox!.x)
+  expect(businessSkuBox!.y).toBeCloseTo(followerSkuBox!.y, 0)
+  await expect(businessSku).toHaveValue('GSR-DRAWER-1')
+  await expect(followerSku).toHaveValue('GSR-DRAWER-FOLLOWER-1')
+  await expect(details.getByRole('textbox', { name: '生产要求（业务填写）', exact: true })).toHaveValue('抽屉生产要求')
+  await expect(details.getByRole('textbox', { name: '生产要求（跟单填写）', exact: true })).toHaveValue('跟单补充要求')
+  await expect(details.getByText('备注', { exact: true })).toHaveCount(0)
+  await expect(details.getByText('生产单创建备注', { exact: true })).toHaveCount(0)
+  await expect(page.getByLabel('评论区').getByRole('region', { name: '生产单备注', exact: true })).toContainText('生产单创建备注')
+  await expect(page.getByLabel('评论区').getByText('暂无评论', { exact: true })).toHaveCount(0)
+  await details.getByRole('region', { name: '生产资料对比', exact: true }).scrollIntoViewIfNeeded()
+  await page.mouse.move(0, 0)
+  await page.screenshot({ path: testInfo.outputPath('production-comparison.png'), fullPage: true })
+  await workspace.evaluate((element) => { element.scrollTop = 0 })
+  await expect(stepHeading).toBeVisible()
   await expect(stepActions.getByRole('button', { name: '可生产' })).toBeVisible()
   await expect(stepActions.getByRole('button', { name: '保存资料' })).toHaveCount(0)
   await expect(page.locator('[aria-label="当前步骤操作"].production-sticky-actions')).toBeVisible()
@@ -761,8 +807,11 @@ test('opens a production order detail page with inline production details visibl
   await expect(videoPreview.locator('video')).toHaveAttribute('src', '/e2e/sample-video.mp4')
   await page.keyboard.press('Escape')
   await expect(videoPreview).toHaveCount(0)
-  await expect(details.getByText('订单类型', { exact: true })).toBeVisible()
-  await expect(details.getByText('样品', { exact: true })).toBeVisible()
+  await expect(details.getByText('订单类型', { exact: true })).toHaveCount(0)
+  await expect(details.getByText('创建方式', { exact: true })).toHaveCount(0)
+  const productTags = details.getByRole('group', { name: '生产单信息标签', exact: true })
+  await expect(productTags.getByLabel('订单类型', { exact: true })).toHaveText('样品')
+  await expect(productTags.getByLabel('创建方式', { exact: true })).toHaveText(record.createMethodLabel)
   for (const removedField of ['状态', 'CAD 结果', '样品结果', '样品寄回', '发货']) {
     await expect(details.getByText(removedField, { exact: true })).toHaveCount(0)
   }
@@ -863,6 +912,20 @@ test('opens a production order detail page with inline production details visibl
   await page.screenshot({ path: testInfo.outputPath('production-waiting-empty-state.png'), fullPage: true })
   await expect(details.getByText('业务员', { exact: true })).toBeVisible()
   await expect(details.getByText('测试业务员')).toBeVisible()
+  const assignedPeople = { syncStatus: detail.syncStatus, salesperson: detail.salesperson, handler: detail.handler }
+  detail.syncStatus = 'local_only'
+  detail.salesperson = null
+  detail.handler = null
+  await page.reload()
+  await expect(details.getByText('业务员', { exact: true })).toHaveCount(0)
+  await expect(details.getByText('跟单员', { exact: true })).toHaveCount(0)
+  await expect(details.getByText('未分配', { exact: true })).toHaveCount(0)
+  await expect(workspace.getByText('仅本地流程', { exact: true })).toHaveCount(0)
+  detail.remark = '   '
+  await page.reload()
+  await expect(page.getByLabel('评论区').getByRole('region', { name: '生产单备注', exact: true })).toHaveCount(0)
+  await expect(page.getByLabel('评论区').getByText('暂无评论', { exact: true })).toBeVisible()
+  Object.assign(detail, assignedPeople)
   if (testInfo.project.name === 'desktop') {
     detail.status = '已完成'
     detail.workflowEvents = [

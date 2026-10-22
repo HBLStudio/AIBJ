@@ -5,7 +5,7 @@ import { useWorkspaceColumnPersistence } from './useWorkspaceColumnPersistence'
 import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { CheckCircle2, FileSpreadsheet, Gem, Plus, RotateCcw, Send, Truck } from 'lucide-react'
+import { CheckCircle2, Gem, Plus, RotateCcw, Send, Truck } from 'lucide-react'
 import { requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
 import { useListPageVerticalScroll, useSelectOnlyFromCheckboxColumn } from './operationSettings'
@@ -20,11 +20,9 @@ import { ProductionChoiceDialog } from './ProductionChoiceDialog'
 import { ProductionConfirmOrderDialog } from './ProductionConfirmOrderDialog'
 import { ProductionConfirmSupplierDialog } from './ProductionConfirmSupplierDialog'
 import { ProductionManualDialog } from './ProductionManualDialog'
-import { ManualProductionOrderImport } from './ManualProductionOrderImport'
 import { ProductionColumnFilterMenu } from './ProductionColumnFilterMenu'
 import { columnFilterValueLabel } from './QuoteListColumnFilter'
 import { productionStatusDisplayLabel } from '../../shared/production-order-workflow'
-import { productionSyncStatusLabel } from './productionSyncStatusLabel'
 import {
   applyWorkspaceColumnFilter,
   columnFilterMenuStyle,
@@ -124,7 +122,6 @@ export function ProductionWorkspace({
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
-  const [importOpen, setImportOpen] = useState(false)
   const [columnOrder, setColumnOrder] = useState(defaultProductionColumnOrder)
   const [visibleFieldIds, setVisibleFieldIds] = useState(defaultProductionVisibleFields)
   const [filters, setFilters] = useState<WorkspaceColumnFilter[]>([])
@@ -268,7 +265,7 @@ export function ProductionWorkspace({
           ) : null}
           <WorkspaceBatchBar
             label="生产单操作"
-            end={showManualCreate ? <div className="flex gap-2"><UiButton icon={FileSpreadsheet} className="shrink-0 self-end md:self-auto" onClick={() => setImportOpen(true)}>Excel 导入</UiButton><UiButton variant="primary" icon={Plus} className="shrink-0 self-end md:self-auto" onClick={() => setCreateOpen(true)}>新建生产单</UiButton></div> : undefined}
+            end={showManualCreate ? <UiButton variant="primary" icon={Plus} className="shrink-0 self-end md:self-auto" onClick={() => setCreateOpen(true)}>新建生产单</UiButton> : undefined}
           >
             {viewActions.includes('confirm_order') && <UiButton disabled={!selectedCount || busy} icon={Send} onClick={() => setOrderOpen(true)}>业务指派跟单</UiButton>}
             {viewActions.includes('confirm_cad') && <UiButton disabled={!selectedCount || busy} icon={CheckCircle2} onClick={() => setCadOpen(true)}>业务确认CAD</UiButton>}
@@ -321,8 +318,7 @@ export function ProductionWorkspace({
           <WorkspacePagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} onPageSizeChange={(next) => { setPageSize(next); setPage(1) }} />
         </div>
       </section>
-      {createOpen && <ProductionManualDialog onClose={() => setCreateOpen(false)} onCreated={(id) => { setCreateOpen(false); navigate(`/production-orders/${id}`) }} />}
-      {importOpen && <ManualProductionOrderImport onClose={() => setImportOpen(false)} onCreated={() => { void reload() }} />}
+      {createOpen && <ProductionManualDialog onClose={() => setCreateOpen(false)} onCreated={(id) => { setCreateOpen(false); navigate(`/production-orders/${id}`) }} onImported={() => { void reload() }} />}
       {cadOpen && <ProductionChoiceDialog title="业务确认CAD" options={['可生产', '重画', '作废']} reasonFor={['重画', '作废']} busy={busy} onCancel={() => setCadOpen(false)} onConfirm={async (cadResult, reason) => { setCadOpen(false); await runBatch({ action: 'confirm_cad', cadResult, reason }) }} />}
       {sampleOpen && <ProductionChoiceDialog title="业务确认产品" options={['入库发货', '重新做']} busy={busy} onCancel={() => setSampleOpen(false)} onConfirm={async (sampleResult) => { setSampleOpen(false); await runBatch({ action: 'confirm_sample', sampleResult }) }} />}
       {voidOpen && <ConfirmDialog title="作废生产单" message="请填写作废原因。" confirmLabel="申请作废" variant="danger" reasonRequired busy={busy} onCancel={() => setVoidOpen(false)} onConfirm={async (reason) => { setVoidOpen(false); await runBatch({ action: 'void', reason }) }} />}

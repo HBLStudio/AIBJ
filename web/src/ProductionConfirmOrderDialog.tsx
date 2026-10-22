@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
 import { PersonPicker } from './PersonBadge'
@@ -12,12 +13,14 @@ export function ProductionConfirmOrderDialog({
   actionError,
   onCancel,
   onConfirm,
+  actionHost,
 }: {
   count: number
   busy: boolean
   actionError?: string | null
   onCancel?: () => void
   onConfirm: (input: { orderType: '样品' | '大货'; orderQuantity: number; handlerId: string; urgency: '紧急' | '正常交期' }) => void | Promise<void>
+  actionHost?: HTMLElement | null
 }) {
   const [handlers, setHandlers] = useState<Handler[]>([])
   const [handlerId, setHandlerId] = useState('')
@@ -31,6 +34,15 @@ export function ProductionConfirmOrderDialog({
       setHandlers(result.users ?? [])
     }).catch((cause) => setError(readableApiError(cause, '跟单员列表加载失败。')))
   }, [])
+
+  const confirmButton = (<UiButton
+            type="button"
+            variant="primary"
+            disabled={busy || !handlerId || !Number.isFinite(Number(orderQuantity)) || Number(orderQuantity) < 0}
+            onClick={() => void onConfirm({ orderType, orderQuantity: Number(orderQuantity), handlerId, urgency })}
+          >
+            确认
+          </UiButton>)
 
   const form = (
       <section aria-label="指派跟单员" className="w-full space-y-4">
@@ -59,18 +71,9 @@ export function ProductionConfirmOrderDialog({
           {error && <p role="alert" className="text-danger">{error}</p>}
           {actionError && <p role="alert" className="rounded-control border border-danger bg-danger-surface px-3 py-2 text-danger">{actionError}</p>}
         </div>
-        <footer className="flex justify-end">
-          <UiButton
-            type="button"
-            variant="primary"
-            disabled={busy || !handlerId || !Number.isFinite(Number(orderQuantity)) || Number(orderQuantity) < 0}
-            onClick={() => void onConfirm({ orderType, orderQuantity: Number(orderQuantity), handlerId, urgency })}
-          >
-            确认
-          </UiButton>
-        </footer>
+        {actionHost !== undefined ? (actionHost ? createPortal(confirmButton, actionHost) : null) : <footer className="flex justify-end gap-2 border-t border-border pt-4">{onCancel && <UiButton disabled={busy} onClick={onCancel}>取消</UiButton>}{confirmButton}</footer>}
       </section>
   )
   if (!onCancel) return form
-  return <div className="ui-overlay fixed inset-0 z-[120] grid place-items-center p-4" role="presentation" onClick={(event) => { if (event.target === event.currentTarget && !busy) onCancel() }}><section role="dialog" aria-modal="true" aria-label="指派跟单员" className="w-full max-w-2xl rounded-panel border border-border bg-surface p-5 shadow-panel">{form}<footer className="mt-3 flex justify-end"><UiButton type="button" disabled={busy} onClick={onCancel}>取消</UiButton></footer></section></div>
+  return <div className="ui-overlay fixed inset-0 z-[120] grid place-items-center p-4" role="presentation" onClick={(event) => { if (event.target === event.currentTarget && !busy) onCancel() }}><section role="dialog" aria-modal="true" aria-label="指派跟单员" className="w-full max-w-2xl rounded-panel border border-border bg-surface p-5 shadow-panel">{form}</section></div>
 }

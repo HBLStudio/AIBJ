@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
 import { PersonBadge, PersonPicker } from './PersonBadge'
@@ -14,7 +15,7 @@ export function ProductionConfirmSupplierDialog({
   actionError,
   allowQuantity = false,
   onCancel,
-  footerActions,
+  actionHost,
   onConfirm,
 }: {
   count?: number
@@ -22,7 +23,7 @@ export function ProductionConfirmSupplierDialog({
   actionError?: string | null
   allowQuantity?: boolean
   onCancel?: () => void
-  footerActions?: ReactNode
+  actionHost?: HTMLElement | null
   onConfirm: (input: { supplier: string; quoterUnionId: string; orderQuantity?: number; needLaborConfirmation: boolean }) => void | Promise<void>
 }) {
   const [quoters, setQuoters] = useState<Person[]>([])
@@ -47,6 +48,26 @@ export function ProductionConfirmSupplierDialog({
   const purchaser = selected
     ? { unionId: selected.purchaserUnionId, name: selected.purchaserName, avatarUrl: selected.purchaserAvatarUrl }
     : null
+
+  const confirmButton = (<UiButton
+            type="button"
+            variant="primary"
+            disabled={busy || !supplier.trim() || !quoterUnionId || needLaborConfirmation == null}
+            onClick={() => {
+              if (needLaborConfirmation == null) {
+                setError('请选择是否需要工费审核。')
+                return
+              }
+              const quantity = orderQuantity.trim() ? Number(orderQuantity) : undefined
+              if (quantity != null && (!Number.isFinite(quantity) || quantity < 0)) {
+                setError('数量必须是有效的非负数字。')
+                return
+              }
+              void onConfirm({ supplier: supplier.trim(), quoterUnionId, orderQuantity: quantity, needLaborConfirmation })
+            }}
+          >
+            确认并继续
+          </UiButton>)
 
   const form = (
     <section aria-label="确认供应商" className="w-full max-w-4xl space-y-4">
@@ -87,28 +108,7 @@ export function ProductionConfirmSupplierDialog({
         </fieldset>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         {actionError && <p role="alert" className="rounded-control border border-danger bg-danger-surface px-3 py-2 text-sm text-danger">{actionError}</p>}
-        <footer className="flex items-center justify-end gap-2 border-t border-border pt-4">
-          {footerActions}
-          <UiButton
-            type="button"
-            variant="primary"
-            disabled={busy || !supplier.trim() || !quoterUnionId || needLaborConfirmation == null}
-            onClick={() => {
-              if (needLaborConfirmation == null) {
-                setError('请选择是否需要工费审核。')
-                return
-              }
-              const quantity = orderQuantity.trim() ? Number(orderQuantity) : undefined
-              if (quantity != null && (!Number.isFinite(quantity) || quantity < 0)) {
-                setError('数量必须是有效的非负数字。')
-                return
-              }
-              void onConfirm({ supplier: supplier.trim(), quoterUnionId, orderQuantity: quantity, needLaborConfirmation })
-            }}
-          >
-            确认并继续
-          </UiButton>
-        </footer>
+        {actionHost !== undefined ? (actionHost ? createPortal(confirmButton, actionHost) : null) : <footer className="flex justify-end gap-2 border-t border-border pt-4">{onCancel && <UiButton disabled={busy} onClick={onCancel}>取消</UiButton>}{confirmButton}</footer>}
     </section>
   )
   if (!onCancel) return form

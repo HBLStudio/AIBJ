@@ -76,8 +76,8 @@ function StepRow({ step, event, last }: { step: ProductionWorkflowStep; event?: 
           <span className={`min-w-0 truncate text-sm leading-5 ${labelClass(step.state)}`}>{step.label}</span>
         </div>
         {event ? (
-          <span className="mt-px flex min-w-0 items-center gap-1 text-[11px] leading-[15px] [&>span:first-child]:size-4 [&>span:first-child]:text-[8px]">
-            <PersonAvatar person={{ unionId: event.actorUnionId, name: actorName, avatarUrl: event.actorAvatarUrl }} size="xs" />
+          <span className="mt-px flex min-w-0 items-center gap-1.5 text-[13px] leading-5">
+            <PersonAvatar person={{ unionId: event.actorUnionId, name: actorName, avatarUrl: event.actorAvatarUrl }} size="sm" />
             <span className="min-w-0 truncate font-medium text-muted" title={actorName}>{actorName}</span>
             <span aria-hidden="true" className="shrink-0 text-border-strong">·</span>
             <time className="shrink-0 tabular-nums text-subtle" dateTime={event.createdAt}>
@@ -101,7 +101,7 @@ export function ProductionWorkflowProgress({ steps, events = [] }: { steps: Prod
 
   return (
     <section
-      className="shrink-0 border-b border-border bg-surface px-5 py-4 xl:flex xl:h-full xl:min-h-0 xl:w-56 xl:flex-col xl:overflow-hidden xl:rounded-panel xl:border xl:p-0 xl:shadow-panel"
+      className="shrink-0 border-b border-border bg-surface px-5 py-4 xl:flex xl:h-full xl:min-h-0 xl:w-64 xl:flex-col xl:overflow-hidden xl:rounded-panel xl:border xl:p-0 xl:shadow-panel"
       aria-label="生产流程进度"
     >
       <header className="hidden shrink-0 border-b border-border bg-surface px-4 py-3 xl:block">
@@ -132,8 +132,8 @@ export function ProductionWorkflowProgress({ steps, events = [] }: { steps: Prod
             <p className="text-[11px] leading-4 text-muted">当前步骤</p>
             <p className="mt-0.5 truncate text-sm font-semibold text-ink">{active?.label ?? '流程状态'}</p>
             {activeEvent && (
-              <p className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] text-muted">
-                <PersonAvatar person={{ unionId: activeEvent.actorUnionId, name: activeEvent.actorName ?? '系统', avatarUrl: activeEvent.actorAvatarUrl }} size="xs" />
+              <p className="mt-1 flex min-w-0 items-center gap-1.5 text-[13px] text-muted">
+                <PersonAvatar person={{ unionId: activeEvent.actorUnionId, name: activeEvent.actorName ?? '系统', avatarUrl: activeEvent.actorAvatarUrl }} size="sm" />
                 <span className="truncate font-medium text-text">{activeEvent.actorName ?? '系统'}</span>
                 <time className="shrink-0 tabular-nums" dateTime={activeEvent.createdAt}>{formatBeijingDateTime(activeEvent.createdAt)}</time>
               </p>

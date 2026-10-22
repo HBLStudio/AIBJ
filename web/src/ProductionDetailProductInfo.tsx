@@ -2,6 +2,8 @@ import type { ReactNode } from 'react'
 import { ClampedTextarea } from './ClampedTextarea'
 import { PersonBadge } from './PersonBadge'
 import { ProductionAttachmentStrip } from './ProductionAttachmentStrip'
+import { ProductionProductInfoHeading } from './ProductionProductInfoHeading'
+import { shouldShowProductionDetailPerson } from './productionDetailPeople'
 import { productionPayloadText, type ProductionDetail, type ProductionPerson } from './productionWorkspaceTypes'
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -77,62 +79,56 @@ export function ProductionDetailProductInfo({
   return (
     <section id="production-product-info" aria-label="生产资料" className="border-t border-border pt-5" style={{ scrollMarginTop: '88px' }}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="shrink-0 text-sm font-semibold text-ink">产品信息</h2>
+        <ProductionProductInfoHeading detail={detail} />
       </div>
       <ProductionAttachmentStrip detail={detail} />
       <div className="mt-4 space-y-5">
-        <section aria-label="业务提供信息" className="space-y-3">
-          <Field label="生产要求（业务填写）">
-            <ClampedTextarea
-              value={productionRequirements}
-              readOnly={!canSalesAct || locked}
-              placeholder={canSalesAct ? '填写生产要求' : '暂无生产要求'}
-              onChange={canSalesAct ? onProductionRequirementsChange : undefined}
-            />
-          </Field>
-          <Field label="业务 SKU">
-            {canSalesAct
-              ? <EditValue label="业务 SKU" value={sku} disabled={locked} onChange={onSkuChange} />
-              : <ReadValue value={detail.sku} />}
-          </Field>
-        </section>
-        <section aria-label="跟单提供信息" className="space-y-3 border-t border-border pt-4">
-          <Field label="跟单 SKU">
-            {canFollowAct
-              ? <EditValue label="跟单 SKU" value={followerSku} disabled={locked} onChange={onFollowerSkuChange} />
-              : <ReadValue value={followerSku} />}
-          </Field>
-          <Field label="生产要求（跟单填写）">
-            <ClampedTextarea
-              value={followerRequirements}
-              readOnly={!canFollowAct || locked}
-              placeholder={canFollowAct ? '填写跟单生产要求' : '暂无跟单生产要求'}
-              onChange={canFollowAct ? onFollowerRequirementsChange : undefined}
-            />
-          </Field>
-        </section>
-        <div className="space-y-3 border-t border-border pt-4">
+        <section aria-label="生产资料对比" className="space-y-4">
           <div className="grid gap-3 md:grid-cols-2">
-            <Field label="订单类型"><ReadValue value={detail.orderType} /></Field>
-            {detail.canSeeSupplier && supplier && <Field label="供应商"><ReadValue value={supplier} /></Field>}
-            <Field label="创建方式"><ReadValue value={detail.createMethodLabel} /></Field>
+            <Field label="生产要求（业务填写）">
+              <ClampedTextarea
+                value={productionRequirements}
+                readOnly={!canSalesAct || locked}
+                placeholder={canSalesAct ? '填写生产要求' : '暂无生产要求'}
+                onChange={canSalesAct ? onProductionRequirementsChange : undefined}
+              />
+            </Field>
+            <Field label="生产要求（跟单填写）">
+              <ClampedTextarea
+                value={followerRequirements}
+                readOnly={!canFollowAct || locked}
+                placeholder={canFollowAct ? '填写跟单生产要求' : '暂无跟单生产要求'}
+                onChange={canFollowAct ? onFollowerRequirementsChange : undefined}
+              />
+            </Field>
           </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            <Field label="业务 SKU">
+              {canSalesAct
+                ? <EditValue label="业务 SKU" value={sku} disabled={locked} onChange={onSkuChange} />
+                : <ReadValue value={detail.sku} />}
+            </Field>
+            <Field label="跟单 SKU">
+              {canFollowAct
+                ? <EditValue label="跟单 SKU" value={followerSku} disabled={locked} onChange={onFollowerSkuChange} />
+                : <ReadValue value={followerSku} />}
+            </Field>
+          </div>
+        </section>
+        <div className="space-y-3">
+          {detail.canSeeSupplier && supplier && <div className="grid gap-3 md:grid-cols-2"><Field label="供应商"><ReadValue value={supplier} /></Field></div>}
           {detail.quoteDetails ? (
             <label className="block">
               <span className="mb-1.5 block text-sm font-medium text-text">报价格明细</span>
               <ClampedTextarea value={detail.quoteDetails} readOnly placeholder="暂无报价格明细" />
             </label>
           ) : null}
-          {detail.remark ? (
-            <label className="block">
-              <span className="mb-1.5 block text-sm font-medium text-text">备注</span>
-              <ClampedTextarea value={detail.remark} readOnly placeholder="暂无备注" />
-            </label>
-          ) : null}
-          <div className="grid gap-3 md:grid-cols-2">
-            <PersonField label="业务员" person={detail.salesperson} />
-            <PersonField label="跟单员" person={detail.handler} />
-          </div>
+          {(shouldShowProductionDetailPerson(detail.syncStatus, detail.salesperson) || shouldShowProductionDetailPerson(detail.syncStatus, detail.handler)) && (
+            <div className="grid gap-3 md:grid-cols-2">
+              {shouldShowProductionDetailPerson(detail.syncStatus, detail.salesperson) && <PersonField label="业务员" person={detail.salesperson} />}
+              {shouldShowProductionDetailPerson(detail.syncStatus, detail.handler) && <PersonField label="跟单员" person={detail.handler} />}
+            </div>
+          )}
         </div>
       </div>
     </section>

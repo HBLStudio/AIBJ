@@ -49,7 +49,6 @@ export function NewQuoteModal({
     updateProductRef.current(clientProductId, { productionRequirement: description });
   });
   const fileInput = useRef<HTMLInputElement>(null);
-  const excelInput = useRef<HTMLInputElement>(null);
   const pasteTargetProductIdRef = useRef<string | null>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const grouping = tab === "multiple" ? "grouped" : "single";
@@ -191,9 +190,7 @@ export function NewQuoteModal({
     return () => window.removeEventListener("paste", listener);
   }, [addFilesToProduct, appendFiles, tab]);
 
-  const handleExcel = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
+  const importExcel = async (file?: File) => {
     if (!file) return;
     if (!file.name.toLowerCase().endsWith(".xlsx")) {
       setError("仅支持 .xlsx 文件。请先将旧 .xls 文件另存为 .xlsx。");
@@ -316,9 +313,8 @@ export function NewQuoteModal({
             pasteHover={pasteHover}
             onPasteHoverChange={setPasteHover}
             fileInput={fileInput}
-            excelInput={excelInput}
             onImagesSelected={appendFiles}
-            onExcelChange={handleExcel}
+            onExcelPaste={importExcel}
           />
           {error && (
             <div

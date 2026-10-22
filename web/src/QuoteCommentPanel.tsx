@@ -1,7 +1,7 @@
 import { MessageSquareText } from 'lucide-react'
 import { QuoteComments } from './QuoteComments'
 
-export function QuoteCommentPanel({ recordId, canEdit, canMarkQuoterComment, endpointPrefix = '/api/quotes', refreshKey = 0 }: { recordId: string; canEdit: boolean; canMarkQuoterComment: boolean; endpointPrefix?: string; refreshKey?: number }) {
+export function QuoteCommentPanel({ recordId, canEdit, canMarkQuoterComment, endpointPrefix = '/api/quotes', refreshKey = 0, remark }: { recordId: string; canEdit: boolean; canMarkQuoterComment: boolean; endpointPrefix?: string; refreshKey?: number; remark?: string | null }) {
   return (
     <aside
       aria-label="评论区"
@@ -11,7 +11,7 @@ export function QuoteCommentPanel({ recordId, canEdit, canMarkQuoterComment, end
         <MessageSquareText size={17} className="text-[#087f68]" />评论区
       </div>
       <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-        <QuoteComments key={recordId} recordId={recordId} canEdit={canEdit} canMarkQuoterComment={canMarkQuoterComment} endpointPrefix={endpointPrefix} refreshKey={refreshKey} />
+        <QuoteComments key={recordId} recordId={recordId} canEdit={canEdit} canMarkQuoterComment={canMarkQuoterComment} endpointPrefix={endpointPrefix} refreshKey={refreshKey} remark={remark} />
       </div>
     </aside>
   )
