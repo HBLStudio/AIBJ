@@ -347,7 +347,7 @@ export async function applyProductionAction(
       await client.query(
         `INSERT INTO production_order_comments (production_order_id, author_union_id, author_name, body, comment_type, approval_action)
          VALUES ($1, $2, $3, $4, 'general', $5)`,
-        [orderId, session.unionId, session.name?.trim() || session.unionId, reason, action],
+        [orderId, session.unionId, session.name?.trim() || session.unionId, reason, action === 'confirm_cad' && input.cadResult === '重画' ? 'return' : action],
       )
     }
     await client.query(

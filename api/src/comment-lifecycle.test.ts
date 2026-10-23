@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  commentApprovalLabel,
   commentArchiveContent,
   commentArchiveRevision,
   commentContentMutationError,
@@ -12,6 +13,11 @@ import {
   withdrawOwnedComment,
   withdrawnCommentVisibleSql,
 } from './comment-lifecycle.js'
+
+test('production redraw approval comments are labeled as returned', () => {
+  assert.equal(commentApprovalLabel('return', 'production'), '退回')
+  assert.equal(commentApprovalLabel('confirm_cad', 'production'), '确认 CAD')
+})
 
 test('withdrawn comments are visible only to the author or an actual super admin', () => {
   assert.equal(isWithdrawnCommentVisible(null, 'on-a', 'on-b', false), true)

@@ -1,6 +1,31 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { productionSavePatchFields } from './production-order-save.js'
+import { mergeProductionWorkspaceAttachments, productionSavePatchFields } from './production-order-save.js'
+
+test('new CAD uploads replace the previous CAD version', () => {
+  const next = mergeProductionWorkspaceAttachments(
+    { cadImages: [{ asset_id: 'old-cad' }], sampleImages: [{ asset_id: 'sample-1' }] },
+    { cadImages: [{ asset_id: 'new-cad' }], sampleImages: [] },
+  )
+  assert.deepEqual(next.cadImages, [{ asset_id: 'new-cad' }])
+  assert.deepEqual(next.sampleImages, [{ asset_id: 'sample-1' }])
+})
+
+test('saving without CAD uploads preserves the current CAD version', () => {
+  const next = mergeProductionWorkspaceAttachments(
+    { cadImages: [{ file_token: 'cad-1' }] },
+    { cadImages: [], sampleImages: [] },
+  )
+  assert.deepEqual(next.cadImages, [{ file_token: 'cad-1' }])
+})
+
+test('sample uploads continue to append to existing sample media', () => {
+  const next = mergeProductionWorkspaceAttachments(
+    { sampleImages: [{ asset_id: 'sample-1' }] },
+    { cadImages: [], sampleImages: [{ asset_id: 'sample-2' }] },
+  )
+  assert.deepEqual(next.sampleImages, [{ asset_id: 'sample-1' }, { asset_id: 'sample-2' }])
+})
 
 test('follower save only writes 跟单 SKU and requirements', () => {
   const patch = productionSavePatchFields({

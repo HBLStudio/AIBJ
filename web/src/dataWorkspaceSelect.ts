@@ -14,6 +14,8 @@ export const DATA_WORKSPACE_SELECT_TONES = [
 ] as const
 
 export function dataWorkspaceSelectToneIndex(value: string) {
+  if (value === '紧急') return 3
+  if (value === '正常交期') return 1
   let hash = 0
   for (const char of value) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
   return hash % DATA_WORKSPACE_SELECT_TONES.length

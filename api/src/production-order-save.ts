@@ -38,6 +38,21 @@ function imageCount(value: unknown) {
   return Array.isArray(value) ? value.length : 0
 }
 
+export function mergeProductionWorkspaceAttachments(
+  payload: Record<string, unknown>,
+  uploadedMeta: Record<Slot, Array<Record<string, unknown>>>,
+) {
+  const existingCadImages = Array.isArray(payload.cadImages) ? payload.cadImages : []
+  const existingSampleImages = Array.isArray(payload.sampleImages) ? payload.sampleImages : []
+  return {
+    ...payload,
+    // A CAD rework is a new version. Once new CAD is uploaded, the current
+    // workspace and the Feishu field must point only to that version.
+    cadImages: uploadedMeta.cadImages.length ? uploadedMeta.cadImages : existingCadImages,
+    sampleImages: [...existingSampleImages, ...uploadedMeta.sampleImages],
+  }
+}
+
 function statusCode(error: unknown) {
   return (error as { statusCode?: number }).statusCode ?? 500
 }
@@ -222,7 +237,8 @@ async function saveProductionWorkspaceRecord(
     }, input.uploadedFiles.map((file) => file.slot))
     for (const slot of FOLLOWER_SLOTS) {
       const incoming = input.uploadedFiles.filter((file) => file.slot === slot).length
-      if (imageCount(payload[slot]) + incoming > MAX_ORDER_IMAGE_COUNT) {
+      const total = slot === 'cadImages' && incoming > 0 ? incoming : imageCount(payload[slot]) + incoming
+      if (total > MAX_ORDER_IMAGE_COUNT) {
         throw Object.assign(new Error('too_many_production_order_attachments'), { statusCode: 413 })
       }
     }
@@ -243,12 +259,7 @@ async function saveProductionWorkspaceRecord(
       uploadedMeta[file.slot].push({ asset_id: assetId, name: file.filename, content_type: file.mimetype })
     }
     const patch = productionSavePatchFields(input)
-    const nextPayload = {
-      ...payload,
-      ...patch.payload,
-      cadImages: [...(Array.isArray(payload.cadImages) ? payload.cadImages : []), ...uploadedMeta.cadImages],
-      sampleImages: [...(Array.isArray(payload.sampleImages) ? payload.sampleImages : []), ...uploadedMeta.sampleImages],
-    }
+    const nextPayload = mergeProductionWorkspaceAttachments({ ...payload, ...patch.payload }, uploadedMeta)
     const feishuFields = { ...patch.fields }
     if (uploadedMeta.cadImages.length) feishuFields.CAD图 = nextPayload.cadImages
     if (uploadedMeta.sampleImages.length) feishuFields.样品实物图 = nextPayload.sampleImages

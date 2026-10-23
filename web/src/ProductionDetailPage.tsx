@@ -51,21 +51,19 @@ export function ProductionDetailPage({
   const draftOrderId = useRef<string | null>(null)
   const [actionRefreshing, setActionRefreshing] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
-  const [voidOpen, setVoidOpen] = useState(false)
   const [sku, setSku] = useState('')
   const [productionRequirements, setProductionRequirements] = useState('')
   const [followerSku, setFollowerSku] = useState('')
   const [followerRequirements, setFollowerRequirements] = useState('')
   const [cadFiles, setCadFiles] = useState<File[]>([])
   const [sampleFiles, setSampleFiles] = useState<File[]>([])
-  const [inlineReason, setInlineReason] = useState('')
   const [bulkQuantity, setBulkQuantity] = useState('')
   const [commentsRefreshKey, setCommentsRefreshKey] = useState(0)
   const [imageTab, setImageTab] = useState<ProductionImageTab>('product')
   const [imageIndex, setImageIndex] = useState(0)
   const [cadIndex, setCadIndex] = useState(0)
   const [sampleIndex, setSampleIndex] = useState(0)
-  const [reasonOpen, setReasonOpen] = useState<{ action: 'confirm_cad'; result: string } | null>(null)
+  const [reasonOpen, setReasonOpen] = useState<{ result: string } | null>(null)
   const detailQuery = useQuery<ProductionDetail, unknown>({
     queryKey: ['production-order-detail', orderId],
     enabled: Boolean(orderId),
@@ -104,8 +102,6 @@ export function ProductionDetailPage({
     setFollowerRequirements('')
     setCadFiles([])
     setSampleFiles([])
-    setVoidOpen(false)
-    setInlineReason('')
     setImageIndex(0)
     setCadIndex(0)
     setSampleIndex(0)
@@ -240,7 +236,7 @@ export function ProductionDetailPage({
       void runAction({ action: 'confirm_cad', cadResult: result })
       return
     }
-    setReasonOpen({ action: 'confirm_cad', result })
+    setReasonOpen({ result })
   }
   const addCad = (files: File[]) => setCadFiles((current) => [...current, ...files])
   const addSample = (files: File[]) => setSampleFiles((current) => [...current, ...files])
@@ -274,7 +270,6 @@ export function ProductionDetailPage({
       {action === 'confirm_void' && <UiButton variant="danger" disabled={locked} onClick={() => { void runAction({ action: 'confirm_void' }) }}>确认作废</UiButton>}
     </>
   ) : null
-  const canRequestVoid = Boolean(detail && allowed.has('void') && action !== 'confirm_void' && (action || detail.status === '已完成'))
   const saveAction = (canEditSalesFields || canEditFollowerFields) && !detail?.voided && dirty ? (
     <UiButton
       icon={Save}
@@ -287,16 +282,6 @@ export function ProductionDetailPage({
       保存资料{dirty && <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />}
     </UiButton>
   ) : null
-  const editingReason = Boolean(reasonOpen || voidOpen)
-  const reasonActions = editingReason ? <>
-    <UiButton disabled={locked} onClick={() => { setVoidOpen(false); setReasonOpen(null); setInlineReason('') }}>取消</UiButton>
-    <UiButton variant={voidOpen || reasonOpen?.result === '作废' ? 'danger' : 'primary'} disabled={locked || !inlineReason.trim()} onClick={async () => { const ok = await runAction(voidOpen ? { action: 'void', reason: inlineReason } : { action: 'confirm_cad', cadResult: reasonOpen?.result, reason: inlineReason }); if (ok) { setVoidOpen(false); setReasonOpen(null); setInlineReason('') } }}>{voidOpen ? '申请作废' : '提交处理'}</UiButton>
-  </> : null
-  const workflowActionsWithVoid = reasonActions ?? (canRequestVoid || workflowActions ? <>
-    {canRequestVoid && <UiButton variant="danger" onClick={() => { setActionError(null); setVoidOpen(true) }} disabled={locked}>申请作废</UiButton>}
-    {!action && !canRequestVoid && detail && <span className="mr-auto text-sm text-muted">等待当前负责角色处理后再继续。</span>}
-    {workflowActions}
-  </> : null)
   const selectImage = (index: number) => {
     if (imageTab === 'cad') setCadIndex(index)
     else if (imageTab === 'sample') setSampleIndex(index)
@@ -305,9 +290,9 @@ export function ProductionDetailPage({
   const currentIndex = imageTab === 'cad' ? cadIndex : imageTab === 'sample' ? sampleIndex : imageIndex
   const currentImages = detail ? productionImagesFor(detail, imageTab) : []
   const taskContent = detail && action === 'confirm_supplier'
-    ? <ProductionConfirmSupplierDialog busy={locked} actionError={actionError} allowQuantity={detail.sampleResult === '确认做大货'} actionHost={editingReason ? null : actionHost} onConfirm={async (input) => { await runAction({ action: 'confirm_supplier', ...input }) }} />
+    ? <ProductionConfirmSupplierDialog busy={locked} actionError={actionError} allowQuantity={detail.sampleResult === '确认做大货'} actionHost={actionHost} onConfirm={async (input) => { await runAction({ action: 'confirm_supplier', ...input }) }} />
     : detail && action === 'confirm_order'
-    ? <ProductionConfirmOrderDialog count={1} busy={locked} actionError={actionError} actionHost={editingReason ? null : actionHost} onConfirm={async (input) => { await runAction({ action: 'confirm_order', ...input }) }} />
+    ? <ProductionConfirmOrderDialog count={1} busy={locked} actionError={actionError} actionHost={actionHost} onConfirm={async (input) => { await runAction({ action: 'confirm_order', ...input }) }} />
     : detail && action === 'submit_cad'
     ? <ProductionTaskUpload label="上传 CAD 文件" accept="image/*,video/*,.pdf,application/pdf" files={cadFiles} disabled={locked} fill={!detail.cadImages?.length} onAdd={addCad} onRemove={(index) => setCadFiles((current) => current.filter((_, item) => item !== index))} />
     : detail && action === 'submit_sample_photos'
@@ -315,10 +300,6 @@ export function ProductionDetailPage({
       : detail && (action === 'confirm_cad' || action === 'confirm_sample')
         ? <ProductionDetailImagePane detail={detail} imageTab={imageTab} imageIndex={Math.min(currentIndex, Math.max(currentImages.length - 1, 0))} enableCad={action === 'confirm_cad'} enableSample={action === 'confirm_sample'} sampleLabel={detail.orderType === '大货' ? '大货影像' : '样品图'} onSelectTab={selectTab} onSelectImage={selectImage} />
         : null
-  const reasonForm = reasonOpen || voidOpen ? <div className="space-y-2 rounded-control bg-surface-muted p-3">
-    <label className="block text-sm">{voidOpen ? '作废原因' : reasonOpen?.result === '重画' ? '重画原因' : 'CAD 作废原因'}<textarea aria-label={voidOpen ? '作废原因' : '处理原因'} value={inlineReason} onChange={(event) => setInlineReason(event.target.value)} rows={3} className="mt-1 w-full rounded-control border border-border bg-surface px-3 py-2" /></label>
-  </div> : null
-  const taskContentWithForms = taskContent || reasonForm ? <>{taskContent}{reasonForm}</> : null
   const isMobileSampleWorkspace = mobileClient && action === 'submit_sample_photos'
   const WorkflowWorkspace = isMobileSampleWorkspace ? ProductionMobileSampleWorkspace : ProductionWorkflowWorkspace
   const productInfo = detail ? (
@@ -359,7 +340,7 @@ export function ProductionDetailPage({
           cadResult: detail.cadResult,
           workflowEvents: detail.workflowEvents,
         })} events={detail.workflowEvents} />}
-        <WorkflowWorkspace detail={detail} content={taskContentWithForms} actions={workflowActionsWithVoid || saveAction ? <>{workflowActionsWithVoid}{saveAction}</> : null} onActionHostReady={setActionHost} error={actionError} details={productInfo} />
+        <WorkflowWorkspace detail={detail} content={taskContent} actions={workflowActions || saveAction ? <>{workflowActions}{saveAction}</> : null} onActionHostReady={setActionHost} error={actionError} details={productInfo} />
       </>}
       {!detailQuery.isPending && detail && (
         <QuoteCommentPanel
@@ -369,6 +350,22 @@ export function ProductionDetailPage({
           endpointPrefix="/api/production-workspace"
           refreshKey={commentsRefreshKey}
           remark={detail.remark}
+        />
+      )}
+      {reasonOpen && (
+        <ConfirmDialog
+          title={reasonOpen.result === '重画' ? '重画' : '作废'}
+          message={reasonOpen.result === '重画' ? '请填写重画原因后继续。' : '请填写 CAD 作废原因后继续。'}
+          reasonRequired
+          reasonLabel="原因"
+          busy={locked}
+          error={actionError}
+          variant={reasonOpen.result === '作废' ? 'danger' : 'primary'}
+          onCancel={() => { if (!locked) setReasonOpen(null) }}
+          onConfirm={async (reason) => {
+            const ok = await runAction({ action: 'confirm_cad', cadResult: reasonOpen.result, reason })
+            if (ok) setReasonOpen(null)
+          }}
         />
       )}
       {leaveWarning && <ConfirmDialog title="有未保存的修改" message={leaveWarning.message} confirmLabel="离开页面" variant="danger" onCancel={leaveWarning.reset} onConfirm={leaveWarning.proceed} />}

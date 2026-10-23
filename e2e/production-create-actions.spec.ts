@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-test('CAD confirmation and void share the fixed top action bar', async ({ page }, testInfo) => {
+for (const cadResult of ['可生产', '重画', '作废']) {
+test(`CAD confirmation keeps dropdown actions without a standalone void button: ${cadResult}`, async ({ page }, testInfo) => {
   const detail = {
     id: 'po-assignment', feishuRecordId: null, sku: 'ASSIGN-TEST', image: null,
     productionRequirements: '业务确认 CAD 测试', createMethod: 'manual', createMethodLabel: '人工创建',
@@ -35,26 +36,42 @@ test('CAD confirmation and void share the fixed top action bar', async ({ page }
   const confirm = actions.getByRole('button', { name: '可生产', exact: true })
   const voidAction = actions.getByRole('button', { name: '申请作废', exact: true })
   await expect(confirm).toBeVisible()
-  await expect(voidAction).toBeVisible()
-  const [confirmBox, voidBox] = await Promise.all([confirm.boundingBox(), voidAction.boundingBox()])
-  expect(confirmBox!.y).toBeCloseTo(voidBox!.y, 0)
-  await voidAction.click()
-  await expect(confirm).toHaveCount(0)
-  await expect(voidAction).toBeDisabled()
-  await page.getByRole('textbox', { name: '作废原因', exact: true }).fill('测试作废原因')
-  await expect(voidAction).toBeEnabled()
-  await actions.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(voidAction).toHaveCount(0)
+  await actions.getByRole('button', { name: '确认 CAD 的其他处理', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: '作废', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem')).toHaveCount(2)
+  await page.screenshot({ path: testInfo.outputPath('cad-actions-no-duplicate-void.png'), fullPage: true })
+  await page.getByRole('menuitem', { name: cadResult === '重画' ? '重画' : '作废', exact: true }).click()
+  const reasonDialog = page.getByRole('dialog', { name: cadResult === '重画' ? '重画' : '作废', exact: true })
+  await expect(reasonDialog.getByRole('textbox', { name: '原因', exact: true })).toBeVisible()
+  await expect(reasonDialog.getByRole('button', { name: '确定', exact: true })).toBeDisabled()
+  expect(posted).toBeNull()
+  await reasonDialog.getByRole('textbox', { name: '原因', exact: true }).fill('取消时清空的原因')
+  await reasonDialog.getByRole('button', { name: '取消', exact: true }).click()
   await expect(confirm).toBeVisible()
   const workspace = page.getByRole('main', { name: '生产流程工作区' })
   await workspace.evaluate((element) => { element.scrollTop = element.scrollHeight })
   await expect(confirm).toBeInViewport()
-  await expect(voidAction).toBeInViewport()
+  await expect(voidAction).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('assignment-fixed-actions.png'), fullPage: true })
-  await confirm.click()
+  if (cadResult === '可生产') {
+    await confirm.click()
+  } else {
+    await actions.getByRole('button', { name: '确认 CAD 的其他处理', exact: true }).click()
+    await page.getByRole('menuitem', { name: cadResult, exact: true }).click()
+    const reasonDialog = page.getByRole('dialog', { name: cadResult, exact: true })
+    const reason = reasonDialog.getByRole('textbox', { name: '原因', exact: true })
+    await expect(reason).toHaveValue('')
+    await reason.fill('   ')
+    await expect(reasonDialog.getByRole('button', { name: '确定', exact: true })).toBeDisabled()
+    await reason.fill(`测试${cadResult}原因`)
+    await reasonDialog.getByRole('button', { name: '确定', exact: true }).click()
+  }
   await expect.poll(() => posted).toEqual({
-    action: 'confirm_cad', cadResult: '可生产',
+    action: 'confirm_cad', cadResult, ...(cadResult === '可生产' ? {} : { reason: `测试${cadResult}原因` }),
   })
 })
+}
 
 test('pasted cell rows keep attachments and partial results and retry only failed rows', async ({ page }) => {
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: {

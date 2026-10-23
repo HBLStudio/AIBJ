@@ -20,6 +20,13 @@ test('colors the same option the same way and spreads different names', () => {
   assert.notEqual(dataWorkspaceSelectToneIndex('S925'), dataWorkspaceSelectToneIndex('9K'))
 })
 
+test('distinguishes urgent and normal delivery with semantic colors', () => {
+  assert.equal(dataWorkspaceSelectToneIndex('紧急'), 3)
+  assert.equal(dataWorkspaceSelectToneIndex('正常交期'), 1)
+  assert.equal(dataWorkspaceSelectTone('紧急'), 'bg-[#fde2e2] text-[#c02a26]')
+  assert.equal(dataWorkspaceSelectTone('正常交期'), 'bg-[#d9f5d6] text-[#237b18]')
+})
+
 test('filters options and offers adding a new name', () => {
   const options = ['测试珍珠', '淡水珠']
   assert.deepEqual(dataWorkspaceSelectItems(options, '').filtered, options)

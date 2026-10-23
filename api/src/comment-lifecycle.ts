@@ -57,6 +57,7 @@ export function commentApprovalLabel(action: string | null | undefined, source: 
   if (source === 'production') {
     return ({
       confirm_cad: '确认 CAD',
+      return: '退回',
       void: '申请作废',
       confirm_void: '确认作废',
       confirm_sample: '确认样品',

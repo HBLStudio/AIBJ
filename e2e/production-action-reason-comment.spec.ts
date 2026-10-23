@@ -57,8 +57,8 @@ test('shows a CAD remake reason in the production comments after the action succ
         body: String(actionBody.reason ?? ''),
         commentType: 'general',
         sourceKey: null,
-        approvalAction: 'confirm_cad',
-        approvalLabel: '确认 CAD',
+        approvalAction: 'return',
+        approvalLabel: '退回',
         createdAt: '2026-10-16T03:00:00.000Z',
         withdrawnAt: null,
         editedAt: null,
@@ -73,7 +73,7 @@ test('shows a CAD remake reason in the production comments after the action succ
 
   await page.goto('/production-orders/po-reason-comment-1')
   const panel = page.getByRole('complementary', { name: '评论区' })
-  await expect(page.getByRole('heading', { name: '确认 CAD' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '当前步骤' })).toBeVisible()
   await panel.getByRole('textbox', { name: '' }).fill('待发送草稿')
   await page.getByRole('button', { name: '确认 CAD 的其他处理' }).click()
   await page.getByRole('menuitem', { name: '重画' }).click()
@@ -83,6 +83,6 @@ test('shows a CAD remake reason in the production comments after the action succ
 
   await expect.poll(() => actionBody).toMatchObject({ action: 'confirm_cad', cadResult: '重画', reason: '尺寸不对，请重新绘制' })
   await expect(panel.getByText('尺寸不对，请重新绘制')).toBeVisible()
-  await expect(panel.getByText('审批 · 确认 CAD')).toBeVisible()
+  await expect(panel.getByText('审批 · 退回')).toBeVisible()
   await expect(panel.getByRole('textbox', { name: '' })).toContainText('待发送草稿')
 })
