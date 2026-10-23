@@ -1,4 +1,4 @@
-export const PRODUCTION_VIEWS = ['all', 'assign', 'cad_submit', 'cad', 'supplier', 'sample', 'follow', 'product_return', 'product_media', 'remake', 'done', 'void'] as const
+export const PRODUCTION_VIEWS = ['all', 'assign', 'cad_submit', 'cad', 'supplier', 'sample', 'follow', 'product_media', 'remake', 'done', 'void'] as const
 export type ProductionView = (typeof PRODUCTION_VIEWS)[number]
 
 export const PRODUCTION_CATEGORIES = ['bulk', 'sample_order', 'manual', 'system'] as const
@@ -11,11 +11,14 @@ export const productionViewStatuses: Record<Exclude<ProductionView, 'all'>, read
   supplier: ['待确认供应商'],
   sample: ['待确认样品'],
   follow: ['工费确认中', '待合同下单'],
-  product_return: ['待寄回样品'],
-  product_media: ['待提交样品图'],
+  product_media: ['待提交样品图', '待寄回样品'], // Compatibility for stored orders before the return step was removed.
   remake: ['待重新做判断'],
   done: ['已完成'],
   void: ['待确认作废', '已作废'],
+}
+
+export function normalizeProductionStatus(status: string) {
+  return status.trim() === '待寄回样品' ? '待提交样品图' : status
 }
 
 export function productionStatusDisplayLabel(status: string, orderType?: string | null) {
@@ -30,8 +33,7 @@ export function productionStatusDisplayLabel(status: string, orderType?: string 
     待确认作废: '跟单确认作废',
   }
   const product = orderType === '大货' ? '大货' : orderType === '样品' ? '样品' : '产品'
-  if (status === '待寄回样品') return `跟单寄回${product}`
-  if (status === '待提交样品图') return `跟单提交${product}影像`
+  if (normalizeProductionStatus(status) === '待提交样品图') return `跟单提交${product}影像`
   if (status === '待确认样品') return `业务确认${product}`
   return labels[status] ?? status
 }

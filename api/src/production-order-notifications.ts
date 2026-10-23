@@ -14,8 +14,8 @@ const PRODUCTION_NOTIFY_JOB = 'feishu.notification.production.text'
 type NotifyCopy = { title: string; body: string; recipient: 'follower' | 'salesperson' | 'quoter' | 'purchaser' }
 
 export function productionProcurementNotifyCopy(orderType: string | null | undefined): { title: string; body: string; roles: Array<'follower' | 'salesperson'> } | null {
-  if (orderType === '样品') return { title: '样品待生产寄回', body: '采购已下单，请跟进样品生产寄回。', roles: ['follower'] }
-  if (orderType === '大货') return { title: '大货待生产寄回', body: '采购已下单，请跟进大货生产寄回。', roles: ['follower'] }
+  if (orderType === '样品') return { title: '样品待提交影像', body: '采购已下单，请跟进样品生产，并使用手机提交照片和视频。', roles: ['follower'] }
+  if (orderType === '大货') return { title: '大货待提交影像', body: '采购已下单，请跟进大货生产，并使用手机提交照片和视频。', roles: ['follower'] }
   return null
 }
 
@@ -42,7 +42,7 @@ export function productionNotifyCopy(action: ProductionAction, extra?: string, r
   if (action === 'confirm_sample' && extra === '入库发货') return { title: '请处理发货', body: '业务确认样品入库发货。', recipient: 'follower' }
   if (action === 'confirm_sample' && extra === '确认做大货') return { title: '请下大货', body: '业务确认做大货，请填写大货数量、供应商和报价员。', recipient: 'follower' }
   if (action === 'confirm_sample' && extra === '重新做') return { title: '确认能否重新提供样品', body: '业务要求重新做样品。', recipient: 'follower' }
-  if (action === 'confirm_remake' && extra === '可以重新提供样品') return { title: '跟单将重新提供样品', body: '跟单将重新提供样品，待寄回后再确认。', recipient: 'salesperson' }
+  if (action === 'confirm_remake' && extra === '可以重新提供样品') return { title: '跟单将重新提供样品', body: '跟单将重新提供样品，提交影像后再确认。', recipient: 'salesperson' }
   if (action === 'confirm_remake' && extra === '确认退货') return { title: '该单已退货', body: '本流程结束，请重新下单。', recipient: 'salesperson' }
   if (action === 'confirm_supplier' && extra === 'skip_labor') {
     return { title: '待合同下单', body: '跟单已确认供应商，无需确认工费，请合同下单。', recipient: 'purchaser' }

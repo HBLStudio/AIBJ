@@ -9,14 +9,17 @@ import { registerProductionWorkspaceRoutes } from './production-order-workspace.
 const sourceId = '11111111-1111-4111-8111-111111111111'
 const actor = { userId: 'user-1', unionId: 'on-sales' }
 
-function localSampleFixture(role = 'super_admin') {
+function localSampleFixture(role = 'super_admin', includeFollowerFields = false) {
   const queries: Array<{ sql: string; params: unknown[] }> = []
   const orders = new Map<string, Record<string, unknown>>([[sourceId, {
     id: sourceId, quote_id: 'quote-1', quote_version: 1, created_by: 'user-1',
     feishu_record_id: null, create_method: 'quote_system', order_type: '样品',
     workflow_status: '待确认样品', cad_result: '可生产', sample_result: null,
     handler_union_id: 'on-follow', salesperson_union_id: 'on-sales',
-    payload: { origin: 'test', productionFlow: 'local', sku: 'SKU-1', handlerId: 'on-follow' },
+    payload: {
+      origin: 'test', productionFlow: 'local', sku: 'SKU-1', handlerId: 'on-follow',
+      ...(includeFollowerFields ? { followerSku: 'FOLLOWER-SKU-1', followerRequirements: '跟单生产要求' } : {}),
+    },
   }]])
   let failCopy = false
   const query = async (sql: string, params: unknown[] = []): Promise<{ rows: Record<string, unknown>[] }> => {
@@ -87,7 +90,7 @@ test('sales detail response removes supplier, purchaser, and follower SKU fields
 
 for (const needLaborConfirmation of [true, false]) {
   test(`local bulk order stays visible and continues locally with labor confirmation=${needLaborConfirmation}`, async () => {
-    const fixture = localSampleFixture()
+    const fixture = localSampleFixture('super_admin', true)
     const result = await applyProductionAction(fixture.pool, sourceId, actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20 }, true)
     const bulkId = result.copiedOrderId!
     const app = Fastify()
@@ -119,6 +122,19 @@ for (const needLaborConfirmation of [true, false]) {
     assert.equal(fixture.queries.some((item) => item.sql.includes('INSERT INTO outbox_messages') || item.sql.includes('INSERT INTO jobs')), false)
   })
 }
+
+test('supplier confirmation requires follower SKU and production requirements', async () => {
+  const fixture = localSampleFixture('super_admin', true)
+  const order = fixture.orders.get(sourceId)!
+  order.workflow_status = '待确认供应商'
+  order.cad_result = '可生产'
+  order.payload = { ...(order.payload as Record<string, unknown>), followerSku: '', followerRequirements: '' }
+  await assert.rejects(
+    applyProductionAction(fixture.pool, sourceId, actor, 'confirm_supplier', { supplier: '新供应商', quoterUnionId: 'on-quoter', needLaborConfirmation: true }, true),
+    /production_order_follower_sku_required/,
+  )
+  assert.equal(order.workflow_status, '待确认供应商')
+})
 
 test('invalid bulk quantities do not create a copy or complete the sample', async () => {
   for (const orderQuantity of [undefined, null, 0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {

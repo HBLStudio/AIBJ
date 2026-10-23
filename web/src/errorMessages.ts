@@ -21,6 +21,8 @@ const apiErrorMessages: Record<string, string> = {
   invalid_production_category: '生产单分类无效，请重新选择。',
   production_order_save_forbidden: '当前身份不能改这些字段。',
   production_order_supplier_invalid: '请选择供应商花名册中的供应商。',
+  production_order_follower_sku_required: '请填写跟单 SKU。',
+  production_order_follower_requirements_required: '请填写跟单生产要求。',
   production_order_purchaser_missing: '该供应商未配置采购员。',
   reference_supplier_name_required: '请填写供应商名称。',
   reference_purchaser_required: '请选择采购员。',

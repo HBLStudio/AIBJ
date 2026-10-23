@@ -11,7 +11,6 @@ const stepActions: Record<string, string[]> = {
   supplier: ['confirm_supplier'],
   labor: ['labor.approve'],
   contract: ['contract.export'],
-  'sample-return': ['mark_sample_returned'],
   'sample-media': ['submit_sample_photos'],
   'sample-review': ['confirm_sample', 'confirm_remake'],
   void: ['void', 'confirm_void'],

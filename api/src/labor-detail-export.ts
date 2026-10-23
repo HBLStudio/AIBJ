@@ -29,20 +29,34 @@ function imageRefs(fields: Record<string, unknown>, key: string): ExportAttachme
   return attachmentRefs(parseMaybeJson(fields[key]))
 }
 
-function fileNames(attachments: ExportAttachment[]) {
-  return attachments.map((item) => item.name).filter(Boolean).join('\n')
-}
-
 async function putImages(workbook: ExcelJS.Workbook, sheet: ExcelJS.Worksheet, attachments: ExportAttachment[], row: number, col: number, load: (ref: ExportAttachment) => Promise<ExportImage | null>) {
+  const images: Array<{ buffer: Buffer; extension: NonNullable<ExcelJS.Image['extension']> }> = []
   for (const ref of attachments.slice(0, 4)) {
     const file = await load(ref)
     if (!file?.buffer?.length) continue
     const extension = detectLaborReaderImageExtension(file.contentType, ref.name ?? file.name, file.buffer)
     const embeddable = await toExcelEmbeddableImage(file.buffer, extension)
     if (!embeddable) continue
-    const id = workbook.addImage({ buffer: Buffer.from(embeddable.buffer) as unknown as NonNullable<ExcelJS.Image['buffer']>, extension: embeddable.extension })
-    sheet.addImage(id, { tl: { col: col - 1, row: row - 1 }, ext: { width: 72, height: 60 }, editAs: 'oneCell' })
+    images.push(embeddable)
   }
+  if (!images.length) return
+  const gridColumns = images.length === 1 ? 1 : 2
+  const gridRows = Math.ceil(images.length / gridColumns)
+  const cellWidth = 24 * 7 + 5
+  const cellHeight = 54 * 4 / 3
+  const tileWidth = cellWidth / gridColumns
+  const tileHeight = cellHeight / gridRows
+  const padding = 2
+  images.forEach((image, index) => {
+    const gridColumn = index % gridColumns
+    const gridRow = Math.floor(index / gridColumns)
+    const id = workbook.addImage({ buffer: Buffer.from(image.buffer) as unknown as NonNullable<ExcelJS.Image['buffer']>, extension: image.extension })
+    sheet.addImage(id, {
+      tl: { col: col - 1 + (gridColumn * tileWidth + padding) / cellWidth, row: row - 1 + (gridRow * tileHeight + padding) / cellHeight },
+      ext: { width: Math.max(1, Math.round(tileWidth - padding * 2)), height: Math.max(1, Math.round(tileHeight - padding * 2)) },
+      editAs: 'oneCell',
+    })
+  })
 }
 
 export async function buildLaborDetailExportWorkbook(rows: Array<{ values: unknown[]; images: ExportAttachment[][] }>, load: (ref: ExportAttachment) => Promise<ExportImage | null>) {
@@ -60,7 +74,7 @@ export async function buildLaborDetailExportWorkbook(rows: Array<{ values: unkno
         for (let col = 1; col <= headers.length; col += 1) row.getCell(col).alignment = { vertical: 'middle', wrapText: true }
         for (let imageIndex = 0; imageIndex < 3; imageIndex += 1) {
           const refs = item.images[imageIndex] ?? []
-          row.getCell(imageIndex + 3).value = fileNames(refs)
+          row.getCell(imageIndex + 3).value = null
           await putImages(workbook, sheet, refs, rowNumber, imageIndex + 3, load)
         }
       }

@@ -15,11 +15,13 @@ export function ClampedTextarea({
   onChange,
   readOnly = false,
   placeholder,
+  required = false,
 }: {
   value: string
   onChange?: (value: string) => void
   readOnly?: boolean
   placeholder?: string
+  required?: boolean
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const [height, setHeight] = useState(CLAMPED_TEXTAREA_MIN_HEIGHT)
@@ -62,6 +64,7 @@ export function ClampedTextarea({
       ref={ref}
       value={value}
       readOnly={readOnly}
+      aria-required={required || undefined}
       placeholder={placeholder}
       rows={4}
       onChange={readOnly || !onChange ? undefined : (event) => onChange(event.target.value)}

@@ -125,7 +125,7 @@ test('CAD submit/review and supplier actions follow the linear status', () => {
     workflowStatus: '待确认样品',
   }), true)
   assert.equal(productionCanSubmitSamplePhotos({ ...openCad, workflowStatus: '待提交样品图' }), true)
-  assert.equal(inferProductionWorkflowStatus({ ...openCad, orderType: '大货', cadResult: '可生产', contractExportedAt: '2026-10-09' }), '待寄回样品')
+  assert.equal(inferProductionWorkflowStatus({ ...openCad, orderType: '大货', cadResult: '可生产', contractExportedAt: '2026-10-09' }), '待提交样品图')
   assert.equal(inferProductionWorkflowStatus({ ...openCad, orderType: '大货', cadResult: '可生产', contractExportedAt: '2026-10-09', sampleReturnedAt: '2026-10-10' }), '待提交样品图')
   assert.equal(productionNextStatus('submit_cad'), '待确认CAD')
   assert.equal(productionNextStatus('confirm_cad', '可生产'), '待确认供应商')
@@ -135,10 +135,10 @@ test('CAD submit/review and supplier actions follow the linear status', () => {
   assert.equal(productionNextStatus('confirm_supplier', 'confirm_labor'), '工费确认中')
   assert.equal(productionNextStatus('confirm_supplier', 'skip_labor'), '待合同下单')
   assert.equal(productionNextStatus('confirm_sample', '确认做大货'), '已完成')
-  assert.equal(productionStatusAfterContractExport('样品'), '待寄回样品')
-  assert.equal(productionStatusAfterContractExport('大货'), '待寄回样品')
-  assert.equal(productionStatusDisplayLabel('待寄回样品', '大货'), '跟单寄回大货')
-  assert.equal(productionStatusDisplayLabel('待寄回样品', '样品'), '跟单寄回样品')
+  assert.equal(productionStatusAfterContractExport('样品'), '待提交样品图')
+  assert.equal(productionStatusAfterContractExport('大货'), '待提交样品图')
+  assert.equal(productionStatusDisplayLabel('待寄回样品', '大货'), '跟单提交大货影像')
+  assert.equal(productionStatusDisplayLabel('待寄回样品', '样品'), '跟单提交样品影像')
 })
 
 test('handler assignment always starts the CAD submission and review path', () => {
@@ -190,8 +190,7 @@ test('list view SQL uses workflow_status and hides excel rows', () => {
 test('split follow-up cards partition statuses consistently with SQL and role actions', () => {
   const groups = {
     follow: ['工费确认中', '待合同下单'],
-    product_return: ['待寄回样品'],
-    product_media: ['待提交样品图'],
+    product_media: ['待提交样品图', '待寄回样品'],
     remake: ['待重新做判断'],
   } as const
   for (const [view, statuses] of Object.entries(groups)) {
@@ -208,7 +207,6 @@ test('split follow-up cards partition statuses consistently with SQL and role ac
   assert.ok(productionViewActions('assign', { canSales: true, canFollow: false }).includes('confirm_order'))
   assert.equal(productionMatchesView('assign', { ...openCad, workflowStatus: '待指派跟单员' }), true)
   assert.deepEqual(productionViewActions('follow', follower), [])
-  assert.deepEqual(productionViewActions('product_return', follower), ['mark_sample_returned'])
   assert.deepEqual(productionViewActions('product_media', follower), []) // Media submission remains mobile-only.
   assert.deepEqual(productionViewActions('remake', follower), ['confirm_remake'])
   assert.deepEqual(productionViewActions('remake', { canSales: true, canFollow: false }), [])

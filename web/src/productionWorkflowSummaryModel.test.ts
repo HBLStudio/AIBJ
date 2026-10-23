@@ -9,7 +9,6 @@ test('production workflow summary names the responsible role for each active sta
     ['待确认供应商', '跟单员', 'handler'],
     ['工费确认中', '报价员', 'quoter'],
     ['待合同下单', '采购员', 'purchaser'],
-    ['待寄回样品', '跟单员', 'handler'],
     ['待提交样品图', '跟单员', 'handler'],
     ['待确认样品', '业务员', 'salesperson'],
     ['待重新做判断', '跟单员', 'handler'],

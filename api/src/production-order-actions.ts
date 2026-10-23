@@ -17,6 +17,7 @@ import { ensureLocalLaborRecord } from './local-labor-record.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { getProductionWorkspaceRoles, hasProductionWorkspaceAccess, productionSeesAll } from './production-order-access.js'
 import { productionHasAttachment, productionUpdateFields } from './production-order-fields.js'
+import { assertProductionFollowerFieldsRequired } from './production-order-detail.js'
 import { applySkipLaborConfirmationToQuotes, SKIP_LABOR_CONFIRMATION_KEY } from './production-order-skip-labor.js'
 import { enqueueProductionUpdate, resolveBossUnionId } from './production-order-updates.js'
 import { findSupplierRoster } from './purchaser-users.js'
@@ -244,9 +245,6 @@ export async function applyProductionAction(
         column.sample_returned_at = null
         Object.assign(patch, productionUpdateFields({ sampleResult: null }))
       }
-    } else if (action === 'mark_sample_returned') {
-      column.sample_returned_at = now
-      Object.assign(patch, productionUpdateFields({ sampleReturnedAt: now }))
     } else if (action === 'submit_cad') {
       if (!productionHasAttachment(payload, 'cadImages', 'CAD图')) {
         throw Object.assign(new Error('production_order_cad_required'), { statusCode: 400 })
@@ -262,6 +260,7 @@ export async function applyProductionAction(
       }
       payload.samplePhotosSubmittedAt = now.toISOString()
     } else if (action === 'confirm_supplier') {
+      assertProductionFollowerFieldsRequired(payload)
       const supplier = input.supplier?.trim() ?? ''
       const quoterUnionId = input.quoterUnionId?.trim() ?? ''
       if (!supplier) throw Object.assign(new Error('production_order_supplier_invalid'), { statusCode: 400 })

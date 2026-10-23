@@ -13,6 +13,6 @@ test('contract export keeps both sample and bulk orders active through product f
 
   assert.equal(queries.length, 1)
   assert.match(queries[0].sql, /order_type IN \('样品', '大货'\)/)
-  assert.match(queries[0].sql, /THEN '待寄回样品'/)
+  assert.match(queries[0].sql, /THEN '待提交样品图'/)
   assert.equal(queries[0].params?.[0], 'rec-production')
 })

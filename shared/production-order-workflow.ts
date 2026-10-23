@@ -1,4 +1,4 @@
-import { PRODUCTION_VIEWS, productionViewStatuses, type ProductionView } from './production-workspace-views.js'
+import { normalizeProductionStatus, PRODUCTION_VIEWS, productionViewStatuses, type ProductionView } from './production-workspace-views.js'
 export { PRODUCTION_VIEWS, PRODUCTION_CATEGORIES, isProductionCategory, productionCategorySql, productionStatusDisplayLabel, productionViewSql, productionWorkspaceVisibleSql, productionVoidSql, productionDoneSql, productionOpenSql, productionCadPendingSql, productionSamplePendingSql, type ProductionView, type ProductionCategory } from './production-workspace-views.js'
 
 export const PRODUCTION_CREATE_METHODS = ['quote_system', 'manual', 'excel', 'price_increase', 'sample_to_bulk'] as const
@@ -9,7 +9,6 @@ export const PRODUCTION_WORKFLOW_STATUSES = [
   '待确认供应商',
   '工费确认中',
   '待合同下单',
-  '待寄回样品',
   '待提交样品图',
   '待确认样品',
   '待重新做判断',
@@ -32,7 +31,6 @@ export const PRODUCTION_ACTIONS = [
   'confirm_void',
   'mark_shipped',
   'submit_cad',
-  'mark_sample_returned',
   'confirm_supplier',
   'submit_sample_photos',
 ] as const
@@ -200,8 +198,7 @@ export function inferProductionWorkflowStatus(state: ProductionWorkflowState): P
     if (state.sampleResult === '重新做') return '待重新做判断'
     if ((state.orderType === '样品' || state.orderType === '大货') && hasStamp(state.contractExportedAt) && !state.sampleResult) {
       if (hasStamp(state.sampleReturnedAt) && state.hasSampleImages) return '待确认样品'
-      if (hasStamp(state.sampleReturnedAt)) return '待提交样品图'
-      return '待寄回样品'
+      return '待提交样品图'
     }
     if (!hasText(state.supplier) && !hasText(state.quoterUnionId)) return '待确认供应商'
     if (state.skipLaborConfirmation) return '待合同下单'
@@ -211,7 +208,8 @@ export function inferProductionWorkflowStatus(state: ProductionWorkflowState): P
 }
 
 export function mergeInboundWorkflowStatus(previous: string | null | undefined, inferred: ProductionWorkflowStatus, inboundCadResult: string | null) {
-  const current = previous && isProductionWorkflowStatus(previous) ? previous : inferred
+  const normalized = normalizeProductionStatus(previous ?? '')
+  const current = isProductionWorkflowStatus(normalized) ? normalized : inferred
   if (inferred === '已作废' || inferred === '已完成') return inferred
   if (inboundCadResult === '重画') return '待提交CAD'
   if (current === '待确认CAD' && inferred === '待提交CAD' && !inboundCadResult) return current
@@ -221,7 +219,7 @@ export function mergeInboundWorkflowStatus(previous: string | null | undefined, 
 }
 
 export function productionStatusAfterContractExport(orderType: string | null | undefined): ProductionWorkflowStatus {
-  return orderType === '样品' || orderType === '大货' ? '待寄回样品' : '已完成'
+  return orderType === '样品' || orderType === '大货' ? '待提交样品图' : '已完成'
 }
 
 export function productionSamplePending(state: ProductionWorkflowState) {
@@ -232,8 +230,9 @@ export function productionSamplePending(state: ProductionWorkflowState) {
 export function productionMatchesView(view: ProductionView, state: ProductionWorkflowState) {
   if (state.createMethod === 'excel') return false
   if (view === 'all') return true
-  const status = state.workflowStatus && isProductionWorkflowStatus(state.workflowStatus)
-    ? state.workflowStatus
+  const normalized = normalizeProductionStatus(state.workflowStatus ?? '')
+  const status = isProductionWorkflowStatus(normalized)
+    ? normalized
     : inferProductionWorkflowStatus(state)
   return productionViewStatuses[view].includes(status)
 }
@@ -243,7 +242,6 @@ export const FOLLOWER_PRODUCTION_ACTIONS = new Set<ProductionAction>([
   'submit_cad',
   'confirm_void',
   'confirm_remake',
-  'mark_sample_returned',
   'confirm_supplier',
   'submit_sample_photos',
 ])
@@ -256,7 +254,8 @@ export function productionActionReasonRequired(action: ProductionAction, extra?:
 
 function resolvedStatus(state: ProductionWorkflowState): ProductionWorkflowStatus {
   if (supplierStepNeedsCad(state)) return '待提交CAD'
-  if (state.workflowStatus && isProductionWorkflowStatus(state.workflowStatus)) return state.workflowStatus
+  const normalized = normalizeProductionStatus(state.workflowStatus ?? '')
+  if (isProductionWorkflowStatus(normalized)) return normalized
   return inferProductionWorkflowStatus(state)
 }
 
@@ -290,10 +289,6 @@ export function productionCanSubmitSamplePhotos(state: ProductionWorkflowState) 
   return resolvedStatus(state) === '待提交样品图'
 }
 
-export function productionCanMarkSampleReturned(state: ProductionWorkflowState) {
-  return resolvedStatus(state) === '待寄回样品'
-}
-
 export function productionCanConfirmRemake(state: ProductionWorkflowState) {
   return resolvedStatus(state) === '待重新做判断'
 }
@@ -312,7 +307,6 @@ export function productionNextStatus(action: ProductionAction, extra?: string, o
   if (action === 'confirm_supplier') return extra === 'skip_labor' ? '待合同下单' : '工费确认中'
   if (action === 'void') return '待确认作废'
   if (action === 'confirm_void') return '已作废'
-  if (action === 'mark_sample_returned') return '待提交样品图'
   if (action === 'submit_sample_photos') return '待确认样品'
   if (action === 'confirm_sample') {
     if (extra === '入库发货') return '已完成'
@@ -320,7 +314,7 @@ export function productionNextStatus(action: ProductionAction, extra?: string, o
     if (extra === '重新做') return '待重新做判断'
   }
   if (action === 'confirm_remake') {
-    if (extra === '可以重新提供样品') return '待寄回样品'
+    if (extra === '可以重新提供样品') return '待提交样品图'
     if (extra === '确认退货') return '已作废'
   }
   if (action === 'mark_shipped') return '已完成'
@@ -338,7 +332,6 @@ export function productionActionAllowed(state: ProductionWorkflowState, action: 
   if (action === 'void') return productionCanVoid(state)
   if (action === 'confirm_void') return productionCanConfirmVoid(state)
   if (action === 'submit_sample_photos') return productionCanSubmitSamplePhotos(state)
-  if (action === 'mark_sample_returned') return productionCanMarkSampleReturned(state)
   if (action === 'confirm_remake') return productionCanConfirmRemake(state)
   if (action === 'confirm_order') return productionCanAssignHandler(state)
   if (action === 'mark_shipped') return resolvedStatus(state) === '待确认样品' || state.orderType === '样品'
@@ -357,7 +350,6 @@ export function productionActionsFor(state: ProductionWorkflowState, input: { ca
   allow('submit_cad', 'follower')
   allow('confirm_cad', 'sales')
   allow('confirm_supplier', 'follower')
-  allow('mark_sample_returned', 'follower')
   allow('submit_sample_photos', 'follower')
   allow('confirm_sample', 'sales')
   allow('confirm_remake', 'follower')
@@ -373,12 +365,11 @@ export function productionViewActions(view: ProductionView, input: { canSales: b
   if (view === 'cad' && input.canSales) actions.push('confirm_cad')
   if (view === 'supplier' && input.canFollow) actions.push('confirm_supplier')
   if (view === 'sample' && input.canSales) actions.push('confirm_sample')
-  if (view === 'product_return' && input.canFollow) actions.push('mark_sample_returned')
   if (view === 'remake' && input.canFollow) actions.push('confirm_remake')
   if (view === 'void' && input.canFollow) actions.push('confirm_void')
   if (view === 'all' && input.canSales) actions.push('confirm_order', 'confirm_cad', 'confirm_sample')
   if (view === 'all' && input.canFollow) {
-    actions.push('submit_cad', 'confirm_supplier', 'mark_sample_returned', 'confirm_remake', 'confirm_void')
+    actions.push('submit_cad', 'confirm_supplier', 'confirm_remake', 'confirm_void')
   }
   return actions
 }

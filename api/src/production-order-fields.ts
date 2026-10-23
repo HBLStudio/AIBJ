@@ -1,3 +1,4 @@
+import { normalizeProductionStatus } from '../../shared/production-workspace-views.js'
 import { exclusiveOrderType, inferProductionCreateMethod } from '../../shared/production-order-workflow.js'
 import { personUnionId } from './quote-store-records.js'
 
@@ -162,7 +163,7 @@ export function productionListStatus(input: {
   sampleResult: string | null
 }) {
   if (!input.voided && !input.complete && input.createMethod !== 'sample_to_bulk' && input.workflowStatus?.trim() === '待确认供应商' && !input.cadResult?.trim()) return '待提交CAD'
-  if (input.workflowStatus?.trim()) return input.workflowStatus
+  if (input.workflowStatus?.trim()) return normalizeProductionStatus(input.workflowStatus)
   if (input.voided) return '已作废'
   if (input.complete) return '已完成'
   if (!input.handlerUnionId?.trim()) return '待指派跟单员'

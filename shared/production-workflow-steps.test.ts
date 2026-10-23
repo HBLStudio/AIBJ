@@ -5,7 +5,7 @@ import { productionStepDescription, productionWorkflowSteps } from './production
 test('production step progress distinguishes a current sample upload from completed steps', () => {
   const steps = productionWorkflowSteps('待提交样品图', '样品')
   assert.equal(steps.find((step) => step.key === 'cad-submit')?.state, 'done')
-  assert.equal(steps.find((step) => step.key === 'sample-return')?.state, 'done')
+  assert.equal(steps.some((step) => step.key === 'sample-return'), false)
   assert.equal(steps.find((step) => step.key === 'sample-media')?.state, 'current')
   assert.equal(steps.find((step) => step.key === 'sample-review')?.state, 'upcoming')
   assert.match(productionStepDescription('待提交样品图'), /手机.*照片和视频/)
@@ -13,13 +13,13 @@ test('production step progress distinguishes a current sample upload from comple
 
 test('assigned orders without CAD still show the required CAD steps', () => {
   const direct = productionWorkflowSteps('待确认供应商', '样品', { hasCadImages: false })
-  assert.deepEqual(direct.map((step) => step.key), ['handler-assign', 'cad-submit', 'cad-review', 'supplier', 'labor', 'contract', 'sample-return', 'sample-media', 'sample-review', 'complete'])
+  assert.deepEqual(direct.map((step) => step.key), ['handler-assign', 'cad-submit', 'cad-review', 'supplier', 'labor', 'contract', 'sample-media', 'sample-review', 'complete'])
   assert.equal(direct.find((step) => step.key === 'supplier')?.state, 'current')
 })
 
 test('sample-to-bulk copies keep the CAD path skipped', () => {
   const bulk = productionWorkflowSteps('待确认供应商', '大货', { createMethod: 'sample_to_bulk', hasCadImages: false, cadResult: '可生产' })
-  assert.deepEqual(bulk.map((step) => step.key), ['handler-assign', 'supplier', 'labor', 'contract', 'sample-return', 'sample-media', 'sample-review', 'complete'])
+  assert.deepEqual(bulk.map((step) => step.key), ['handler-assign', 'supplier', 'labor', 'contract', 'sample-media', 'sample-review', 'complete'])
 })
 
 test('saved CAD result keeps the completed CAD path visible', () => {
@@ -43,13 +43,13 @@ test('labor workflow uses review terminology', () => {
   assert.match(productionStepDescription('待合同下单'), /工费审核已通过/)
 })
 
-test('bulk orders continue through the product return, media, and confirmation steps', () => {
+test('bulk orders continue directly through media and confirmation', () => {
   const bulk = productionWorkflowSteps('待合同下单', '大货')
   assert.equal(bulk.find((step) => step.key === 'contract')?.state, 'current')
-  assert.equal(bulk.find((step) => step.key === 'sample-return')?.label, '跟单寄回大货')
+  assert.equal(bulk.some((step) => step.key === 'sample-return'), false)
   assert.equal(bulk.find((step) => step.key === 'sample-media')?.label, '跟单提交大货影像')
   assert.equal(bulk.find((step) => step.key === 'sample-review')?.label, '业务确认大货')
-  assert.deepEqual(bulk.map((step) => step.key), ['handler-assign', 'cad-submit', 'cad-review', 'supplier', 'labor', 'contract', 'sample-return', 'sample-media', 'sample-review', 'complete'])
+  assert.deepEqual(bulk.map((step) => step.key), ['handler-assign', 'cad-submit', 'cad-review', 'supplier', 'labor', 'contract', 'sample-media', 'sample-review', 'complete'])
   assert.match(productionStepDescription('待提交样品图', '大货'), /大货照片和视频/)
 })
 

@@ -33,13 +33,13 @@ test('assigning yourself as follower still sends the production assignment notic
 
 test('procurement ordered notifications split sample and bulk recipients', () => {
   assert.deepEqual(productionProcurementNotifyCopy('样品'), {
-    title: '样品待生产寄回',
-    body: '采购已下单，请跟进样品生产寄回。',
+    title: '样品待提交影像',
+    body: '采购已下单，请跟进样品生产，并使用手机提交照片和视频。',
     roles: ['follower'],
   })
   assert.deepEqual(productionProcurementNotifyCopy('大货'), {
-    title: '大货待生产寄回',
-    body: '采购已下单，请跟进大货生产寄回。',
+    title: '大货待提交影像',
+    body: '采购已下单，请跟进大货生产，并使用手机提交照片和视频。',
     roles: ['follower'],
   })
   assert.equal(productionProcurementNotifyCopy(null), null)

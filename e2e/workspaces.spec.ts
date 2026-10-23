@@ -463,7 +463,7 @@ test('sample media step is mobile-only and requires a photo plus video before su
   })
   await page.goto('/production-orders/po-sample-media-1')
   await expect(page.getByRole('heading', { name: '当前步骤' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '跟单提交样品影像' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '提交', exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: '拍照打开相机' })).toBeVisible()
   await expect(page.getByRole('button', { name: '拍视频打开摄像机' })).toBeVisible()
   await expect(page.getByRole('button', { name: '从相册选择照片或视频' })).toBeVisible()
@@ -472,7 +472,7 @@ test('sample media step is mobile-only and requires a photo plus video before su
   await expect(page.getByRole('dialog')).toHaveCount(0)
   for (const width of [390, 375, 430]) {
     await page.setViewportSize({ width, height: 667 })
-    for (const name of ['拍照打开相机', '拍视频打开摄像机', '从相册选择照片或视频', '跟单提交样品影像']) {
+    for (const name of ['拍照打开相机', '拍视频打开摄像机', '从相册选择照片或视频', '提交']) {
       const control = page.getByRole('button', { name })
       await control.scrollIntoViewIfNeeded()
       await expect(control).toBeInViewport({ ratio: 1 })
@@ -492,7 +492,7 @@ test('sample media step is mobile-only and requires a photo plus video before su
   await expect(page.getByRole('button', { name: '身份切换', exact: true })).toBeVisible()
   for (const width of [375, 390, 430]) {
     await page.setViewportSize({ width, height: 667 })
-    for (const name of ['拍照打开相机', '拍视频打开摄像机', '从相册选择照片或视频', '跟单提交样品影像']) {
+    for (const name of ['拍照打开相机', '拍视频打开摄像机', '从相册选择照片或视频', '提交']) {
       const control = page.getByRole('button', { name })
       await control.scrollIntoViewIfNeeded()
       await expect(control).toBeInViewport({ ratio: 1 })
@@ -509,10 +509,10 @@ test('sample media step is mobile-only and requires a photo plus video before su
     await (await chooser).setFiles([])
   }
   await page.getByLabel('拍摄样品照片').setInputFiles({ name: 'sample.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('photo') })
-  await expect(page.getByRole('button', { name: '跟单提交样品影像' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '提交', exact: true })).toBeDisabled()
   await page.getByLabel('拍摄样品视频').setInputFiles({ name: 'sample.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video') })
-  await expect(page.getByRole('button', { name: '跟单提交样品影像' })).toBeEnabled()
-  await page.getByRole('button', { name: '跟单提交样品影像' }).click()
+  await expect(page.getByRole('button', { name: '提交', exact: true })).toBeEnabled()
+  await page.getByRole('button', { name: '提交', exact: true }).click()
   await expect.poll(() => submitted).toEqual({ body: { action: 'submit_sample_photos' }, mobileMarker: '1' })
   await page.evaluate(() => {
     localStorage.setItem('e2e-user-agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)')
@@ -525,7 +525,7 @@ test('sample media step is mobile-only and requires a photo plus video before su
   await expect(page.getByRole('button', { name: '显示二维码' })).toHaveCount(0)
   await expect(page.getByLabel('拍摄样品照片')).toHaveCount(0)
   await expect(page.getByLabel('拍摄样品视频')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '跟单提交样品影像' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '提交', exact: true })).toHaveCount(0)
 })
 
 test('follower confirm supplier requires choosing whether labor confirmation is needed', async ({ page }) => {
@@ -976,11 +976,12 @@ test('opens a production order detail page with inline production details visibl
     }))
     await page.setViewportSize({ width: 1280, height: 956 })
     await page.reload()
-    await expect(progress.locator('header')).toContainText('10 / 10')
+    await expect(progress.getByText('跟单寄回样品', { exact: true })).toHaveCount(0)
+    await expect(progress.locator('header')).toContainText('9 / 9')
     await expect(progress.locator('ol > li[aria-current="step"]')).toHaveCount(0)
-    await expect(progress.locator('ol > li .bg-brand.text-white')).toHaveCount(10)
-    await expect(progress.locator('ol > li svg.lucide-check')).toHaveCount(10)
-    await expect(progress.locator('ol > li .border-solid')).toHaveCount(9)
+    await expect(progress.locator('ol > li .bg-brand.text-white')).toHaveCount(9)
+    await expect(progress.locator('ol > li svg.lucide-check')).toHaveCount(9)
+    await expect(progress.locator('ol > li .border-solid')).toHaveCount(8)
     await expect(progress.locator('ol > li .border-dashed')).toHaveCount(0)
     await expect(progress.getByText('进行中', { exact: true })).toHaveCount(0)
     await expect(progress.getByText('生产准备', { exact: true })).toHaveCount(0)
@@ -993,12 +994,12 @@ test('opens a production order detail page with inline production details visibl
     detail.status = '待提交CAD'
     detail.workflowEvents = []
     await page.reload()
-    await expect(progress.locator('header')).toContainText('1 / 10')
+    await expect(progress.locator('header')).toContainText('1 / 9')
     const initialSteps = progress.getByRole('list', { name: '生产流程时间线' }).getByRole('listitem')
     await expect(initialSteps.first().locator('svg.lucide-check')).toHaveCount(1)
     await expect(initialSteps.nth(1)).toHaveAttribute('aria-current', 'step')
     await expect(initialSteps.locator('.border-solid')).toHaveCount(1)
-    await expect(initialSteps.locator('.border-dashed')).toHaveCount(8)
+    await expect(initialSteps.locator('.border-dashed')).toHaveCount(7)
     await expect(progress.locator('time:visible')).toHaveCount(0)
     await page.screenshot({ path: testInfo.outputPath('production-workflow-initial-reference.png'), fullPage: true })
   }

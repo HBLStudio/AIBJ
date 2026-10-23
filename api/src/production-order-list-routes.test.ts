@@ -31,7 +31,6 @@ test('production list total applies column filters while summary keeps overall c
             { view: 'supplier', count: '0' },
             { view: 'sample', count: '0' },
             { view: 'follow', count: '2' },
-            { view: 'product_return', count: '3' },
             { view: 'product_media', count: '2' },
             { view: 'remake', count: '1' },
             { view: 'done', count: '27' },
@@ -91,7 +90,7 @@ test('production list total applies column filters while summary keeps overall c
   assert.equal(body.summary.all, 105)
   assert.equal(body.summary.assign, 4)
   assert.equal(body.summary.follow, 2)
-  assert.equal(body.summary.product_return, 3)
+  assert.equal(body.summary.product_return, undefined)
   assert.equal(body.summary.product_media, 2)
   assert.equal(body.summary.remake, 1)
   assert.equal(body.records.length, 1)
@@ -126,7 +125,7 @@ test('split cards apply the same predicate to list, total and select-all IDs', a
   } as never
   const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool)
   try {
-    for (const view of ['assign', 'follow', 'product_return', 'product_media', 'remake'] as const) {
+    for (const view of ['assign', 'follow', 'product_media', 'remake'] as const) {
       captured.length = 0
       for (const suffix of ['', '&idsOnly=true']) {
         const response = await app.inject({ method: 'GET', url: `/api/production-workspace?view=${view}${suffix}`, headers: { cookie: 'test_session=session-test' } })

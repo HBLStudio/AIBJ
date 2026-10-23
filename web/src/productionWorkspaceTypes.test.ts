@@ -4,6 +4,7 @@ import {
   defaultProductionVisibleFields,
   productionFieldById,
   productionFieldValue,
+  productionAvailableFields,
   productionFields,
   productionFollowerHidesRestrictedFields,
   productionPayloadText,
@@ -34,7 +35,7 @@ const record: ProductionListRecord = {
 test('production field config includes 产品图 through 记录 ID and default visible columns', () => {
   assert.equal(productionFields[0]?.label, '产品图')
   assert.equal(productionFieldById.get('createdAt')?.label, '创建时间')
-  assert.deepEqual(defaultProductionVisibleFields, ['image', 'mabangOrder', 'sku', 'productionRequirements', 'orderType', 'status', 'orderStatus', 'handler', 'createdAt'])
+  assert.deepEqual(defaultProductionVisibleFields, ['image', 'mabangOrder', 'sku', 'productionRequirements', 'orderType', 'status', 'orderStatus', 'handler', 'quoter', 'purchaser', 'supplier', 'createdAt'])
   assert.equal(productionFieldById.get('orderStatus')?.label, '下单状态')
   assert.equal(productionFieldById.get('mabangOrder')?.label, '马帮单号')
   assert.equal(defaultProductionVisibleFields.includes('mabangOrder'), true)
@@ -51,4 +52,19 @@ test('followers hide sample result and shipment fields; payload text reads suppl
   assert.equal(productionFollowerHidesRestrictedFields(true, false), false)
   assert.equal(productionPayloadText({ supplier: '军盛纯银' }, 'supplier'), '军盛纯银')
   assert.equal(productionPayloadText(null, 'supplier'), '')
+})
+
+test('production people and supplier fields preserve values and empty placeholders', () => {
+  const populated = { ...record, quoter: { unionId: 'on_q', name: '报价甲' }, purchaser: { unionId: 'on_p', name: '采购甲' }, supplier: '供应商甲' }
+  for (const [field, label] of [['quoter', '报价员'], ['purchaser', '采购员'], ['supplier', '供应商']]) {
+    assert.equal(productionFieldById.get(field!)?.label, label)
+    assert.equal(defaultProductionVisibleFields.includes(field!), true)
+    assert.equal(productionFieldValue(field!, record), '')
+  }
+  assert.equal(productionFieldValue('quoter', populated), '报价甲')
+  assert.equal(productionFieldValue('purchaser', populated), '采购甲')
+  assert.equal(productionFieldValue('supplier', populated), '供应商甲')
+  assert.equal(productionAvailableFields(false).some((field) => field.id === 'supplier'), false)
+  assert.equal(productionAvailableFields(true).some((field) => field.id === 'supplier'), true)
+  assert.equal(productionAvailableFields(false).some((field) => field.id === 'purchaser'), true)
 })

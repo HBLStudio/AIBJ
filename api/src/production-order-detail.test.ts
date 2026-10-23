@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { assertProductionAttachmentsEditable, assertProductionFieldsEditable, productionDetailActionCapabilities, productionDetailFieldPermissions, productionDetailPayloadForRole } from './production-order-detail.js'
+import { assertProductionAttachmentsEditable, assertProductionFieldsEditable, assertProductionFollowerFieldsRequired, productionDetailActionCapabilities, productionDetailFieldPermissions, productionDetailPayloadForRole } from './production-order-detail.js'
 
 test('workflow action capability requires record assignment unless the actor is a super admin', () => {
   assert.deepEqual(productionDetailActionCapabilities({ isSuperAdmin: false, isSalesOwner: false, isAssignedFollower: false }), { canSales: false, canFollow: false })
@@ -35,6 +35,16 @@ test('follower fields are editable only while confirming supplier', () => {
   const input = { salesPolicy: true, followerPolicy: true, isSuperAdmin: false, isSalesOwner: false, isAssignedFollower: true, workflowStatus: '待确认供应商' }
   assert.deepEqual(productionDetailFieldPermissions(input), { canEditSalesFields: false, canEditFollowerFields: true })
   assert.equal(productionDetailFieldPermissions({ ...input, workflowStatus: '工费确认中' }).canEditFollowerFields, false)
+})
+
+test('follower fields become required when confirming supplier', () => {
+  assert.throws(() => assertProductionFollowerFieldsRequired({}), { message: 'production_order_follower_sku_required', statusCode: 400 })
+  assert.throws(() => assertProductionFollowerFieldsRequired({ followerSku: 'FOLLOW-1' }), { message: 'production_order_follower_requirements_required', statusCode: 400 })
+  assert.doesNotThrow(() => assertProductionFollowerFieldsRequired({ followerSku: 'FOLLOW-1', followerRequirements: '跟单要求' }))
+})
+
+test('follower field validation accepts legacy Feishu payload keys', () => {
+  assert.doesNotThrow(() => assertProductionFollowerFieldsRequired({ fields: { 'SKU(跟单提供)': 'FOLLOW-1', '生产要求（跟单填写）': '跟单要求' } }))
 })
 
 test('save service rejects either role field set after its editable stage', () => {

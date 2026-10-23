@@ -1,3 +1,6 @@
+import { normalizeProductionStatus } from '../../shared/production-workspace-views.js'
+import { productionPayloadObject, textField } from './production-order-fields.js'
+
 export function productionDetailPayloadForRole(value: unknown, canSeeSupplier: boolean, canSeeFollowerSku = canSeeSupplier) {
   const payload = value && typeof value === 'object' && !Array.isArray(value)
     ? { ...value as Record<string, unknown> }
@@ -9,6 +12,25 @@ export function productionDetailPayloadForRole(value: unknown, canSeeSupplier: b
   }
   if (!canSeeFollowerSku) delete payload.followerSku
   return payload
+}
+
+function followerFieldText(payload: Record<string, unknown>, key: 'followerSku' | 'followerRequirements', legacyKey: string) {
+  const direct = textField(payload[key])
+  if (direct) return direct
+  const fields = payload.fields && typeof payload.fields === 'object' && !Array.isArray(payload.fields)
+    ? payload.fields as Record<string, unknown>
+    : {}
+  return textField(fields[legacyKey])
+}
+
+export function assertProductionFollowerFieldsRequired(payload: unknown) {
+  const record = productionPayloadObject(payload)
+  if (!followerFieldText(record, 'followerSku', 'SKU(跟单提供)')) {
+    throw Object.assign(new Error('production_order_follower_sku_required'), { statusCode: 400 })
+  }
+  if (!followerFieldText(record, 'followerRequirements', '生产要求（跟单填写）')) {
+    throw Object.assign(new Error('production_order_follower_requirements_required'), { statusCode: 400 })
+  }
 }
 
 export function productionDetailFieldPermissions(input: {
@@ -57,10 +79,11 @@ export function assertProductionAttachmentsEditable(input: {
   isAssignedFollower: boolean
   workflowStatus: string | null
 }, slots: Iterable<ProductionAttachmentSlot>) {
+  const status = normalizeProductionStatus(input.workflowStatus ?? '')
   const allowed = input.followerPolicy && (input.isSuperAdmin || input.isAssignedFollower)
-    ? input.workflowStatus === '待提交CAD'
+    ? status === '待提交CAD'
       ? new Set<ProductionAttachmentSlot>(['cadImages'])
-      : input.workflowStatus === '待提交样品图'
+      : status === '待提交样品图'
         ? new Set<ProductionAttachmentSlot>(['sampleImages'])
         : new Set<ProductionAttachmentSlot>()
     : new Set<ProductionAttachmentSlot>()

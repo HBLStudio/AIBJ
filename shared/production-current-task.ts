@@ -1,3 +1,4 @@
+import { normalizeProductionStatus } from './production-workspace-views.js'
 import type { ProductionAction } from './production-order-workflow.js'
 
 export type ProductionCurrentTask = {
@@ -13,7 +14,7 @@ export function productionCurrentTask(input: {
   canSales: boolean
   canFollow: boolean
 }): ProductionCurrentTask {
-  const status = input.status?.trim() || ''
+  const status = normalizeProductionStatus(input.status?.trim() || '')
   const product = input.orderType === '大货' ? '大货' : '样品'
   const wait = (): ProductionCurrentTask => ({ waiting: true, primaryAction: null, primaryLabel: null, needsFiles: null })
   const act = (primaryAction: ProductionAction, primaryLabel: string, needsFiles: 'cad' | 'sample' | null = null): ProductionCurrentTask => ({
@@ -34,10 +35,6 @@ export function productionCurrentTask(input: {
   }
   if (status === '待确认供应商') {
     if (input.canFollow) return act('confirm_supplier', '跟单确认供应商')
-    return wait()
-  }
-  if (status === '待寄回样品') {
-    if (input.canFollow) return act('mark_sample_returned', `跟单寄回${product}`)
     return wait()
   }
   if (status === '待提交样品图') {

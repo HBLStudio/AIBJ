@@ -30,7 +30,9 @@ export const productionListFromSql = `production_orders po
          LEFT JOIN quotes q ON q.id = po.quote_id
          ${productionCurrentQuoteLateralSql('po')}
          LEFT JOIN users follower ON follower.feishu_union_id = COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', ''))
-         LEFT JOIN users sales ON sales.feishu_union_id = po.salesperson_union_id`
+         LEFT JOIN users sales ON sales.feishu_union_id = po.salesperson_union_id
+         LEFT JOIN users quoter ON quoter.feishu_union_id = CASE WHEN current_pq.id IS NULL THEN NULLIF(BTRIM(po.payload->>'quoterUnionId'), '') ELSE current_pq.effective_quoter_union_id END
+         LEFT JOIN users purchaser ON purchaser.feishu_union_id = CASE WHEN current_pq.id IS NULL THEN NULLIF(BTRIM(po.payload->>'purchaserUnionId'), '') ELSE current_pq.purchaser_union_id END`
 
 export const productionRelatedQuoteStatusSql = 'current_pq.contract_status'
 export const productionRelatedQuoteAmbiguousSql = 'COALESCE(current_pq.ambiguous, false)'
@@ -52,6 +54,7 @@ export const productionListOrderTypeSql = `COALESCE(po.order_type,
 
 export function productionStatusSql(alias = 'po') {
   return `CASE
+    WHEN BTRIM(${alias}.workflow_status) = '待寄回样品' THEN '待提交样品图'
     WHEN ${alias}.create_method <> 'sample_to_bulk'
       AND NULLIF(BTRIM(${alias}.workflow_status), '') = '待确认供应商'
       AND NULLIF(BTRIM(${alias}.cad_result), '') IS NULL THEN '待提交CAD'
@@ -78,6 +81,9 @@ export const productionColumnFilterExpressions = {
   sampleResult: { expression: `COALESCE(po.sample_result, '')`, type: 'select', options: PRODUCTION_SAMPLE_RESULTS },
   handler: { expression: `COALESCE(follower.name, '')`, type: 'select', optionRoles: ['order_follower', 'super_admin'] },
   salesperson: { expression: `COALESCE(sales.name, '')`, type: 'select', optionRoles: ['sales', 'super_admin'] },
+  quoter: { expression: `COALESCE(quoter.name, '')`, type: 'select', optionRoles: ['quoter', 'super_admin'] },
+  purchaser: { expression: `COALESCE(purchaser.name, '')`, type: 'select', optionRoles: ['purchaser', 'super_admin'] },
+  supplier: { expression: `COALESCE(NULLIF(BTRIM(po.payload->>'supplier'), ''), '')`, type: 'select' },
   createMethod: { expression: productionCreateMethodLabelSql, type: 'select', options: ['报价系统', '人工创建', 'Excel 直建', '涨价', '样品转大货'] },
   createdAt: { expression: 'po.created_at', type: 'date' },
   recordId: { expression: `COALESCE(po.feishu_record_id, po.id::text)`, type: 'text' },
@@ -100,6 +106,9 @@ export const productionSortExpressions: Record<string, string> = {
   sampleResult: 'po.sample_result',
   handler: 'follower.name',
   salesperson: 'sales.name',
+  quoter: 'quoter.name',
+  purchaser: 'purchaser.name',
+  supplier: productionColumnFilterExpressions.supplier.expression,
   createMethod: productionCreateMethodLabelSql,
   createdAt: 'po.created_at',
   recordId: 'COALESCE(po.feishu_record_id, po.id::text)',

@@ -25,7 +25,7 @@ test('follower on 待提交样品图 submits sample media', () => {
 })
 
 test('bulk follow-up tasks use bulk labels', () => {
-  assert.equal(productionCurrentTask({ status: '待寄回样品', orderType: '大货', canSales: false, canFollow: true }).primaryLabel, '跟单寄回大货')
+  assert.equal(productionCurrentTask({ status: '待寄回样品', orderType: '大货', canSales: false, canFollow: true }).primaryLabel, '跟单提交大货影像')
   assert.equal(productionCurrentTask({ status: '待提交样品图', orderType: '大货', canSales: false, canFollow: true }).primaryLabel, '跟单提交大货影像')
   assert.equal(productionCurrentTask({ status: '待确认样品', orderType: '大货', canSales: true, canFollow: false }).primaryLabel, '业务确认大货')
 })

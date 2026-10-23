@@ -195,6 +195,20 @@ export function ProductionDetailPage({
 
   const runAction = async (body: Record<string, unknown>, extraHeaders?: HeadersInit) => {
     if (!orderId) return false
+    if (body.action === 'confirm_supplier') {
+      if (!followerSku.trim()) {
+        const message = '请填写跟单 SKU。'
+        setActionError(message)
+        notify('failure', '操作失败', message)
+        return false
+      }
+      if (!followerRequirements.trim()) {
+        const message = '请填写跟单生产要求。'
+        setActionError(message)
+        notify('failure', '操作失败', message)
+        return false
+      }
+    }
     if (dirty && !(await saveFields(false))) return false
     setActionError(null)
     try {
@@ -264,8 +278,7 @@ export function ProductionDetailPage({
         <UiButton disabled={locked} onClick={() => { void runAction({ action: 'confirm_sample', sampleResult: '重新做' }) }}>重新做</UiButton>
       </>}
       {action === 'submit_cad' && <UiButton variant="primary" title={cadReady ? '提交已上传的 CAD 文件' : '还需上传 CAD 文件'} disabled={locked || !cadReady} onClick={() => { void submitCad() }}>提交</UiButton>}
-      {action === 'submit_sample_photos' && mobileClient && <UiButton variant="primary" title={sampleReady ? `提交${detail?.orderType === '大货' ? '大货' : '样品'}照片和视频` : `还需${!samplePhotoReady ? '照片' : ''}${!samplePhotoReady && !sampleVideoReady ? '和' : ''}${!sampleVideoReady ? '视频' : ''}`} disabled={locked || !sampleReady} onClick={() => { void submitSamplePhotos() }}>{task.primaryLabel}</UiButton>}
-      {action === 'mark_sample_returned' && <UiButton variant="primary" disabled={locked} onClick={() => { void runAction({ action: 'mark_sample_returned' }) }}>{task.primaryLabel}</UiButton>}
+      {action === 'submit_sample_photos' && mobileClient && <UiButton variant="primary" title={sampleReady ? `提交${detail?.orderType === '大货' ? '大货' : '样品'}照片和视频` : `还需${!samplePhotoReady ? '照片' : ''}${!samplePhotoReady && !sampleVideoReady ? '和' : ''}${!sampleVideoReady ? '视频' : ''}`} disabled={locked || !sampleReady} onClick={() => { void submitSamplePhotos() }}>提交</UiButton>}
       {action === 'confirm_remake' && <><UiButton variant="primary" disabled={locked} onClick={() => { void runAction({ action: 'confirm_remake', remakeResult: '可以重新提供样品' }) }}>可以重新提供样品</UiButton><UiButton variant="danger" disabled={locked} onClick={() => { void runAction({ action: 'confirm_remake', remakeResult: '确认退货' }) }}>确认退货</UiButton></>}
       {action === 'confirm_void' && <UiButton variant="danger" disabled={locked} onClick={() => { void runAction({ action: 'confirm_void' }) }}>确认作废</UiButton>}
     </>

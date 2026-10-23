@@ -26,6 +26,7 @@ export type ProductionListRecord = {
   salesperson: ProductionPerson | null
   quoter?: ProductionPerson | null
   purchaser?: ProductionPerson | null
+  supplier?: string | null
   createdAt: string
   orderStatus?: string | null
 }
@@ -69,9 +70,9 @@ export type ProductionListResponse = {
   page: number
   pageSize: number
   total: number
-  summary: { all: number; assign?: number; cad_submit: number; cad: number; supplier: number; sample: number; follow: number; product_return?: number; product_media?: number; remake?: number; done: number; void: number }
+  summary: { all: number; assign?: number; cad_submit: number; cad: number; supplier: number; sample: number; follow: number; product_media?: number; remake?: number; done: number; void: number }
   categories?: Record<ProductionCategory, number>
-  permissions?: { createManual: boolean; editSalesFields: boolean; editFollowerFields: boolean; actions: string[] }
+  permissions?: { createManual: boolean; editSalesFields: boolean; editFollowerFields: boolean; canSeeSupplier?: boolean; actions: string[] }
   records: ProductionListRecord[]
   columnFilterFields?: Array<{ field: string; type?: string; options?: string[] }>
 }
@@ -86,22 +87,29 @@ export const productionFields: WorkspaceField[] = [
   productionField('sku', '业务 SKU', 'text', 160),
   productionField('productionRequirements', '生产要求', 'text', 300),
   productionField('orderType', '类型', 'status', 88, { options: ['样品', '大货'] }),
-  productionField('status', '流程状态', 'status', 164, { options: ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '待工费审核', '待合同下单', '待寄回样品', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废', '已完成', '已作废'] }),
+  productionField('status', '流程状态', 'status', 164, { options: ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '待工费审核', '待合同下单', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废', '已完成', '已作废'] }),
   productionField('orderStatus', '下单状态', 'status', 128, { options: ['未下发', '已下发', '已变更', '已撤回'] }),
   productionField('cadResult', 'CAD', 'status', 96, { options: ['可生产', '重画', '作废'] }),
   productionField('sampleResult', '样品', 'status', 112, { options: ['入库发货', '确认做大货', '重新做'] }),
   productionField('handler', '跟单员', 'person', 120),
   productionField('salesperson', '业务员', 'person', 120),
+  productionField('quoter', '报价员', 'person', 120),
+  productionField('purchaser', '采购员', 'person', 120),
+  productionField('supplier', '供应商', 'text', 160),
   productionField('createMethod', '创建方式', 'text', 112),
   productionField('createdAt', '创建时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   productionField('recordId', '记录 ID', 'text', 168),
 ]
 
 export const defaultProductionColumnOrder = productionFields.map((field) => field.id)
-export const defaultProductionVisibleFields = ['image', 'mabangOrder', 'sku', 'productionRequirements', 'orderType', 'status', 'orderStatus', 'handler', 'createdAt']
+export const defaultProductionVisibleFields = ['image', 'mabangOrder', 'sku', 'productionRequirements', 'orderType', 'status', 'orderStatus', 'handler', 'quoter', 'purchaser', 'supplier', 'createdAt']
 export const productionColumnStorageKey = 'aibj.production-table-columns.v1'
 export const productionFieldById = new Map(productionFields.map((field) => [field.id, field]))
-export const productionLeftAlignedFields = new Set(['mabangOrder', 'sku', 'productionRequirements', 'createdAt', 'recordId'])
+export const productionLeftAlignedFields = new Set(['mabangOrder', 'sku', 'productionRequirements', 'supplier', 'createdAt', 'recordId'])
+
+export function productionAvailableFields(canSeeSupplier: boolean) {
+  return productionFields.filter((field) => canSeeSupplier || field.id !== 'supplier')
+}
 
 export function productionPayloadText(payload: unknown, key: string) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return ''
@@ -127,6 +135,9 @@ export function productionFieldValue(field: string, record: ProductionListRecord
   if (field === 'sampleResult') return record.sampleResult ?? ''
   if (field === 'handler') return record.handler?.name ?? ''
   if (field === 'salesperson') return record.salesperson?.name ?? ''
+  if (field === 'quoter') return record.quoter?.name ?? ''
+  if (field === 'purchaser') return record.purchaser?.name ?? ''
+  if (field === 'supplier') return record.supplier ?? ''
   if (field === 'createMethod') return record.createMethodLabel
   if (field === 'createdAt') return record.createdAt
   if (field === 'recordId') return record.feishuRecordId ?? record.id

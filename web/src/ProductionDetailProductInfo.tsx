@@ -6,8 +6,8 @@ import { ProductionProductInfoHeading } from './ProductionProductInfoHeading'
 import { shouldShowProductionDetailPerson } from './productionDetailPeople'
 import { productionPayloadText, type ProductionDetail, type ProductionPerson } from './productionWorkspaceTypes'
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="block min-w-0"><span className="mb-1.5 block text-sm font-medium text-text">{label}</span>{children}</label>
+function Field({ label, required = false, children }: { label: string; required?: boolean; children: ReactNode }) {
+  return <label className="block min-w-0"><span className="mb-1.5 block text-sm font-medium text-text">{label}{required && <span aria-hidden="true" className="ml-1 text-danger">*</span>}</span>{children}</label>
 }
 
 function ReadValue({ value }: { value: string | null | undefined }) {
@@ -18,11 +18,13 @@ function EditValue({
   label,
   value,
   disabled,
+  required = false,
   onChange,
 }: {
   label: string
   value: string
   disabled: boolean
+  required?: boolean
   onChange: (value: string) => void
 }) {
   return (
@@ -30,6 +32,7 @@ function EditValue({
       aria-label={label}
       value={value}
       disabled={disabled}
+      aria-required={required || undefined}
       onChange={(event) => onChange(event.target.value)}
       className={`h-10 w-full rounded-control border border-border px-3 text-sm text-ink outline-none ${disabled ? 'bg-surface-muted' : 'bg-surface focus:border-focus focus:ring-2 focus:ring-brand-surface'}`}
     />
@@ -75,6 +78,7 @@ export function ProductionDetailProductInfo({
 }) {
   const locked = busy || detail.voided
   const supplier = productionPayloadText(detail.payload, 'supplier')
+  const followerFieldsRequired = detail.status === '待确认供应商' && canFollowAct
 
   return (
     <section id="production-product-info" aria-label="生产资料" className="border-t border-border pt-5" style={{ scrollMarginTop: '88px' }}>
@@ -93,10 +97,11 @@ export function ProductionDetailProductInfo({
                 onChange={canSalesAct ? onProductionRequirementsChange : undefined}
               />
             </Field>
-            <Field label="生产要求（跟单填写）">
+            <Field label="生产要求（跟单填写）" required={followerFieldsRequired}>
               <ClampedTextarea
                 value={followerRequirements}
                 readOnly={!canFollowAct || locked}
+                required={followerFieldsRequired}
                 placeholder={canFollowAct ? '填写跟单生产要求' : '暂无跟单生产要求'}
                 onChange={canFollowAct ? onFollowerRequirementsChange : undefined}
               />
@@ -108,9 +113,9 @@ export function ProductionDetailProductInfo({
                 ? <EditValue label="业务 SKU" value={sku} disabled={locked} onChange={onSkuChange} />
                 : <ReadValue value={detail.sku} />}
             </Field>
-            <Field label="跟单 SKU">
+            <Field label="跟单 SKU" required={followerFieldsRequired}>
               {canFollowAct
-                ? <EditValue label="跟单 SKU" value={followerSku} disabled={locked} onChange={onFollowerSkuChange} />
+                ? <EditValue label="跟单 SKU" value={followerSku} required={followerFieldsRequired} disabled={locked} onChange={onFollowerSkuChange} />
                 : detail.followerSkuVisible === false
                   ? <ReadValue value="待采购下单后显示" />
                   : <ReadValue value={followerSku} />}

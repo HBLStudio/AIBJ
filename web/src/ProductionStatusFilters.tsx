@@ -17,7 +17,6 @@ const workflowViews = [
   ['supplier', '跟单确认供应商'],
   ['sample', '业务确认产品'],
   ['follow', '工费审核/合同下单'],
-  ['product_return', '跟单寄回产品'],
   ['product_media', '跟单提交产品影像'],
   ['remake', '跟单重做判断'],
 ] as const

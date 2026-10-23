@@ -8,7 +8,7 @@ test('production role labels and split cards preserve canonical status filters',
   } } }))
   const groups = {
     assign: ['待指派跟单员'],
-    follow: ['工费确认中', '待合同下单'], product_return: ['待寄回样品'],
+    follow: ['工费确认中', '待合同下单'],
     product_media: ['待提交样品图'], remake: ['待重新做判断'],
   }
   const statuses = Object.values(groups).flat()
@@ -28,13 +28,14 @@ test('production role labels and split cards preserve canonical status filters',
     const selected = rows.filter((row) => allowed.includes(row.status) && filters.every((filter) => filter.field !== 'status' || filter.values.includes(row.status)))
     return route.fulfill({ json: {
       view, page: 1, pageSize: 10, total: selected.length, records: selected,
-      summary: { all: 6, assign: 1, cad_submit: 0, cad: 0, supplier: 0, sample: 0, follow: 2, product_return: 1, product_media: 1, remake: 1, done: 0, void: 0 },
+      summary: { all: 5, assign: 1, cad_submit: 0, cad: 0, supplier: 0, sample: 0, follow: 2, product_media: 1, remake: 1, done: 0, void: 0 },
       columnFilterFields: [{ field: 'status', type: 'select', options: statuses }],
     } })
   })
   await page.goto('/production-orders')
   const stats = page.getByRole('region', { name: '生产状态筛选' })
-  await expect(stats.getByRole('button')).toHaveCount(16)
+  await expect(stats.getByRole('button')).toHaveCount(15)
+  await expect(stats.getByRole('button', { name: /跟单寄回/ })).toHaveCount(0)
   const assignCard = stats.getByRole('button', { name: /业务指派跟单/ })
   await expect(assignCard).toContainText('1')
   await assignCard.click()
@@ -55,7 +56,6 @@ test('production role labels and split cards preserve canonical status filters',
   await expect(page.locator('[data-status="跟单重做判断"]')).toHaveClass(/text-\[#a94a36\]/)
   for (const [view, label, expected] of [
     ['follow', '工费审核/合同下单', ['待工费审核', '等待合同下单']],
-    ['product_return', '跟单寄回产品', ['跟单寄回样品']],
     ['product_media', '跟单提交产品影像', ['跟单提交样品影像']],
     ['remake', '跟单重做判断', ['跟单重做判断']],
   ] as const) {

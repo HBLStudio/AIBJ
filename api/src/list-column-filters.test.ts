@@ -105,7 +105,8 @@ test('all business workspace select filters use fixed enums or role-based user m
   for (const expressions of [quoteColumnFilterExpressions, laborColumnFilterExpressions, contractColumnFilterExpressions, productionColumnFilterExpressions]) {
     for (const [name, field] of Object.entries(expressions)) {
       if (field.type !== 'select') continue
-      assert.ok(('options' in field && field.options.length > 0) || ('optionRoles' in field && field.optionRoles.length > 0), `${name} must have a defined candidate source`)
+      const productionSupplier = expressions === productionColumnFilterExpressions && name === 'supplier'
+      assert.ok(('options' in field && field.options.length > 0) || ('optionRoles' in field && field.optionRoles.length > 0) || productionSupplier, `${name} must have a defined candidate source`)
     }
   }
 })

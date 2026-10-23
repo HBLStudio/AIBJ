@@ -47,7 +47,7 @@ import {
   productionColumnStorageKey,
   productionFieldById,
   productionFieldValue,
-  productionFields,
+  productionAvailableFields,
   productionLeftAlignedFields,
   type ProductionListRecord,
   type ProductionListResponse,
@@ -92,6 +92,9 @@ function productionCell(field: string, record: ProductionListRecord) {
   if (field === 'sampleResult') return record.sampleResult ? <DataWorkspaceSelectTag value={record.sampleResult} /> : '—'
   if (field === 'handler') return personCell(record.handler)
   if (field === 'salesperson') return personCell(record.salesperson)
+  if (field === 'quoter') return personCell(record.quoter ?? null)
+  if (field === 'purchaser') return personCell(record.purchaser ?? null)
+  if (field === 'supplier') return <span className="block truncate" title={record.supplier || undefined}>{record.supplier || '—'}</span>
   if (field === 'createMethod') return record.createMethodLabel ? <DataWorkspaceSelectTag value={record.createMethodLabel} /> : '—'
   if (field === 'createdAt') return formatBeijingDateTime(record.createdAt)
   if (field === 'recordId') return <span className="block truncate font-mono text-xs" title={record.feishuRecordId || record.id}>{record.feishuRecordId || record.id}</span>
@@ -121,9 +124,15 @@ export function ProductionWorkspace({
   const [createOpen, setCreateOpen] = useState(false)
   const [columnOrder, setColumnOrder] = useState(defaultProductionColumnOrder)
   const [visibleFieldIds, setVisibleFieldIds] = useState(defaultProductionVisibleFields)
-  const [filters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
-  const [sort, setSort] = useState<WorkspaceSort | null>(initialListView.sort)
+  const [storedFilters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
+  const [storedSort, setSort] = useState<WorkspaceSort | null>(initialListView.sort)
   const [openMenu, setOpenMenu] = useState<{ field: string; rect: DOMRect } | null>(null)
+  const canSeeSupplier = data?.permissions?.canSeeSupplier === true
+  const availableFields = useMemo(() => productionAvailableFields(canSeeSupplier), [canSeeSupplier])
+  const availableFieldIds = new Set(availableFields.map((field) => field.id))
+  const availableColumnOrder = columnOrder.filter((id) => availableFieldIds.has(id))
+  const filters = useMemo(() => storedFilters.filter((filter) => canSeeSupplier || filter.field !== 'supplier'), [storedFilters, canSeeSupplier])
+  const sort = storedSort?.field === 'supplier' && !canSeeSupplier ? null : storedSort
 
   const { tableRef, onTableScroll, persistNow } = useWorkspaceListViewPersistence(
     'production',
@@ -162,11 +171,11 @@ export function ProductionWorkspace({
   const summary = data?.summary ?? { all: 0, assign: 0, cad_submit: 0, cad: 0, supplier: 0, sample: 0, follow: 0, done: 0, void: 0 }
   const showManualCreate = data?.permissions?.createManual ?? (data ? canCreateManual : false)
   const total = data?.total ?? 0
-  const visibleColumns = columnOrder.filter((id) => visibleFieldIds.includes(id)).map((id) => productionFieldById.get(id)!).filter(Boolean)
+  const visibleColumns = availableColumnOrder.filter((id) => visibleFieldIds.includes(id)).map((id) => productionFieldById.get(id)!).filter(Boolean)
   const tableMinWidth = 96 + visibleColumns.reduce((sum, field) => sum + (field.width ?? 128), 0)
   const filterMetaById = useMemo(
-    () => mergeWorkspaceFilterMeta(productionFields, data?.columnFilterFields ?? [], (field) => records.map((record) => productionFieldValue(field, record))),
-    [data?.columnFilterFields, records],
+    () => mergeWorkspaceFilterMeta(availableFields, data?.columnFilterFields ?? [], (field) => records.map((record) => productionFieldValue(field, record))),
+    [availableFields, data?.columnFilterFields, records],
   )
   const reorder = (source: string, target: string, after: boolean) => setColumnOrder((current) => {
     const next = current.filter((id) => id !== source)
@@ -205,7 +214,7 @@ export function ProductionWorkspace({
             status={view}
             onStatusChange={() => undefined}
             onReset={() => { setQuery(''); setFilters([]); setSort(null); setPage(1) }}
-            action={<WorkspaceFieldControls fields={productionFields} columnOrder={columnOrder} visibleFieldIds={visibleFieldIds} onToggle={toggleColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultProductionColumnOrder); setVisibleFieldIds(defaultProductionVisibleFields) }} />}
+            action={<WorkspaceFieldControls fields={availableFields} columnOrder={availableColumnOrder} visibleFieldIds={visibleFieldIds} onToggle={toggleColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultProductionColumnOrder); setVisibleFieldIds(defaultProductionVisibleFields) }} />}
           />
           {(filters.length > 0 || sort) ? (
             <div className="mt-2">
@@ -258,7 +267,7 @@ export function ProductionWorkspace({
         </div>
       </section>
       {createOpen && <ProductionManualDialog onClose={() => setCreateOpen(false)} onCreated={(id) => { setCreateOpen(false); persistNow(); navigate(`/production-orders/${encodeURIComponent(id)}`, { state: { returnTo } }) }} />}
-      {openMenu && menuStyle && createPortal(
+      {openMenu && menuStyle && availableFieldIds.has(openMenu.field) && createPortal(
         <ProductionColumnFilterMenu
           field={openMenu.field}
           meta={filterMetaById.get(openMenu.field)}

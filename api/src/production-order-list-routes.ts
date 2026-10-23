@@ -78,6 +78,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const roles = await getProductionWorkspaceRoles(pool, session)
     if (!hasProductionWorkspaceAccess(roles)) return reply.code(403).send({ error: 'production_workspace_forbidden' })
     const actionKeys = await getPolicyActionKeys(pool, session, 'production')
+    const canSeeSupplier = roles.has('super_admin') || !roles.has('sales')
     const query = request.query as {
       view?: string
       category?: string
@@ -99,6 +100,9 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     if (!columnFilters) return reply.code(400).send({ error: 'invalid_production_column_filters' })
     const sortField = parseSortField(query.sortField, productionSortExpressions)
     if (sortField === null) return reply.code(400).send({ error: 'invalid_production_sort_field' })
+    if (!canSeeSupplier && (sortField === 'supplier' || columnFilters.some((filter) => filter.field === 'supplier'))) {
+      return reply.code(403).send({ error: 'production_supplier_forbidden' })
+    }
     const sortDirection = query.sortDirection === 'asc' ? 'ASC' : 'DESC'
     const testOnly = config.PRODUCTION_WORKSPACE_TEST_ONLY
     const conditions = ['po.deleted_at IS NULL', productionWorkspaceVisibleSql('po', testOnly)]
@@ -152,6 +156,11 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       handler_name: string | null
       salesperson_union_id: string | null
       salesperson_name: string | null
+      quoter_union_id: string | null
+      quoter_name: string | null
+      purchaser_union_id: string | null
+      purchaser_name: string | null
+      supplier: string | null
       created_at: string
       contract_status: string | null
       related_quote_ambiguous: boolean
@@ -171,6 +180,9 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
               COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) AS handler_union_id,
               follower.name AS handler_name,
               po.salesperson_union_id, sales.name AS salesperson_name, po.created_at::text,
+              quoter.feishu_union_id AS quoter_union_id, quoter.name AS quoter_name,
+              purchaser.feishu_union_id AS purchaser_union_id, purchaser.name AS purchaser_name,
+              ${canSeeSupplier ? productionColumnFilterExpressions.supplier.expression : 'NULL::text'} AS supplier,
               CASE WHEN COALESCE(current_pq.ambiguous, false) THEN '关联工费记录不唯一' ELSE current_pq.contract_status END AS contract_status,
               COALESCE(current_pq.ambiguous, false) AS related_quote_ambiguous,
               ${productionSyncStatusSql} AS sync_status
@@ -194,8 +206,6 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
        SELECT 'sample', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('sample', 'po', testOnly)}
        UNION ALL
        SELECT 'follow', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('follow', 'po', testOnly)}
-       UNION ALL
-       SELECT 'product_return', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('product_return', 'po', testOnly)}
        UNION ALL
        SELECT 'product_media', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('product_media', 'po', testOnly)}
        UNION ALL
@@ -222,7 +232,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     )
     const columnFilterFields = await loadSelectColumnFilterFields(pool, {
       fromSql: productionListFromSql,
-      expressions: productionColumnFilterExpressions,
+      expressions: Object.fromEntries(Object.entries(productionColumnFilterExpressions).filter(([field]) => canSeeSupplier || field !== 'supplier')),
       columnFilters,
       baseConditions,
       baseValues: summaryValues,
@@ -236,6 +246,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       pageSize,
       total: Number(filteredTotal.rows[0]?.count ?? 0),
       permissions: {
+        canSeeSupplier,
         createManual: session.grayEnabled === true && canCreateProductionOrder(roles) && actionKeys.has('production.order.create'),
         editSalesFields: actionKeys.has('production.order.edit_sales'),
         editFollowerFields: actionKeys.has('production.order.edit_follower'),
@@ -250,7 +261,6 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         supplier: byView.supplier ?? 0,
         sample: byView.sample ?? 0,
         follow: byView.follow ?? 0,
-        product_return: byView.product_return ?? 0,
         product_media: byView.product_media ?? 0,
         remake: byView.remake ?? 0,
         done: byView.done ?? 0,
@@ -306,6 +316,9 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
           complete,
           handler: row.handler_union_id ? { unionId: row.handler_union_id, name: row.handler_name } : null,
           salesperson: row.salesperson_union_id ? { unionId: row.salesperson_union_id, name: row.salesperson_name } : null,
+          quoter: row.quoter_union_id ? { unionId: row.quoter_union_id, name: row.quoter_name } : null,
+          purchaser: row.purchaser_union_id ? { unionId: row.purchaser_union_id, name: row.purchaser_name } : null,
+          ...(canSeeSupplier ? { supplier: row.supplier || null } : {}),
           createdAt: row.created_at,
           orderStatus: row.contract_status?.trim() || null,
           relatedQuoteAmbiguous: row.related_quote_ambiguous,

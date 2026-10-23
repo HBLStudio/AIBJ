@@ -18,6 +18,14 @@ test('maps production CAD submit without files to a readable message', () => {
     '请选择是否需要确认工费。',
   )
   assert.equal(
+    readableApiError(new ApiError('production_order_follower_sku_required', 400, 'production_order_follower_sku_required', null), '操作失败'),
+    '请填写跟单 SKU。',
+  )
+  assert.equal(
+    readableApiError(new ApiError('production_order_follower_requirements_required', 400, 'production_order_follower_requirements_required', null), '操作失败'),
+    '请填写跟单生产要求。',
+  )
+  assert.equal(
     readableApiError(new ApiError('production_order_bulk_conversion_sample_only', 409, 'production_order_bulk_conversion_sample_only', null), '操作失败'),
     '只有样品确认流程可以转为大货。',
   )

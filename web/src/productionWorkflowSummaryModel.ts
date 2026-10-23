@@ -12,7 +12,6 @@ const waitingSteps: Record<string, { role: string; assignee: ProductionWorkflowA
   待确认供应商: { role: '跟单员', assignee: 'handler' },
   工费确认中: { role: '报价员', assignee: 'quoter' },
   待合同下单: { role: '采购员', assignee: 'purchaser' },
-  待寄回样品: { role: '跟单员', assignee: 'handler' },
   待提交样品图: { role: '跟单员', assignee: 'handler' },
   待确认样品: { role: '业务员', assignee: 'salesperson' },
   待重新做判断: { role: '跟单员', assignee: 'handler' },
