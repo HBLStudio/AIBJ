@@ -205,7 +205,7 @@ test('purchaser opens a read-only contract detail from the list', async ({ page 
   await expect(formula.getByRole('button', { name: /2\.50\s*执抛费/ })).toBeVisible()
 
   const confirmation = detail.locator('section[aria-labelledby="labor-fee-confirmation-title"]')
-  await expect(confirmation.getByRole('heading', { name: '工费确认' })).toBeVisible()
+  await expect(confirmation.getByRole('heading', { name: '工费审核' })).toBeVisible()
   await expect(confirmation.getByRole('heading', { name: '报价格明细' })).toBeVisible()
   await expect(confirmation.getByRole('region', { name: '报价格明细' })).toContainText('银价：15.5')
   await expect(productInfo.getByRole('heading', { name: '报价格明细' })).toHaveCount(0)

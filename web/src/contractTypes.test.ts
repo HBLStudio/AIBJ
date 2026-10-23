@@ -27,7 +27,8 @@ test('sizes contract list columns so headers stay on one line', () => {
       `${field.label} width ${field.width} is below header minimum ${workspaceColumnHeaderMinWidth(field.label)}`,
     )
   }
-  assert.equal(contractFields.find((field) => field.id === 'ownerConfirmedAt')?.width, WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH)
+  assert.equal(contractFields.find((field) => field.id === 'ownerConfirmedAt')?.width, Math.max(WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH, workspaceColumnHeaderMinWidth('工费审核通过时间')))
+  assert.equal(contractFields.find((field) => field.id === 'ownerConfirmedAt')?.label, '工费审核通过时间')
   assert.equal(contractFields.find((field) => field.id === 'exportedAt')?.width, WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH)
   assert.equal(contractFields.find((field) => field.id === 'updatedAt')?.width, WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH)
   assert.equal(contractFields.find((field) => field.id === 'exportedAt')?.label, '导出时间')

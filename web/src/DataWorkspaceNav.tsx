@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { ChevronLeft, ChevronRight, GripVertical, Search } from 'lucide-react'
+import { dataWorkspaceNavGroup, groupDataWorkspaceTables } from '../../shared/data-workspace-nav-order'
 
 type DataTable = { category: string; total: number; pending: number }
 
@@ -30,10 +31,11 @@ export function DataWorkspaceNav({
   const moveWithKeyboard = (event: ReactKeyboardEvent<HTMLButtonElement>, id: string) => {
     if (!canReorder || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
     const index = tables.findIndex((item) => item.category === id)
-    const target = tables[index + (event.key === 'ArrowUp' ? -1 : 1)]
-    if (!target) return
+    const direction = event.key === 'ArrowUp' ? -1 : 1
+    const target = tables[index + direction]
+    if (!target || dataWorkspaceNavGroup(target.category) !== dataWorkspaceNavGroup(id)) return
     event.preventDefault()
-    onReorder(id, target.category, event.key === 'ArrowDown')
+    onReorder(id, target.category, direction > 0)
   }
 
   if (collapsed) {
@@ -69,14 +71,17 @@ export function DataWorkspaceNav({
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {tables.length === 0 && <p className="px-2 py-6 text-center text-xs text-[#607078]">没有匹配的参考表</p>}
-        {tables.map((item) => {
+        {groupDataWorkspaceTables(tables).map((group) => group.tables.length > 0 && (
+          <section key={group.name} aria-label={group.name} className="mb-3 last:mb-0">
+            <h2 className="px-2 pb-1 pt-2 text-[11px] font-semibold text-[#849087]">{group.name}</h2>
+            {group.tables.map((item) => {
           const active = item.category === category
           const target = dropTarget?.id === item.category
           return (
             <div
               key={item.category}
               onDragOver={(event) => {
-                if (!canReorder || !dragged || dragged === item.category) return
+                if (!canReorder || !dragged || dragged === item.category || dataWorkspaceNavGroup(dragged) !== group.name) return
                 event.preventDefault()
                 event.dataTransfer.dropEffect = 'move'
                 const box = event.currentTarget.getBoundingClientRect()
@@ -84,7 +89,7 @@ export function DataWorkspaceNav({
               }}
               onDrop={(event) => {
                 event.preventDefault()
-                if (canReorder && dragged && dragged !== item.category) onReorder(dragged, item.category, dropTarget?.after ?? false)
+                if (canReorder && dragged && dragged !== item.category && dataWorkspaceNavGroup(dragged) === group.name) onReorder(dragged, item.category, dropTarget?.after ?? false)
                 setDragged(null)
                 setDropTarget(null)
               }}
@@ -128,7 +133,9 @@ export function DataWorkspaceNav({
               </button>
             </div>
           )
-        })}
+            })}
+          </section>
+        ))}
       </div>
     </nav>
   )

@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 import { contractFromSql } from './labor-list-query.js'
+import { contractUnassignedPurchaserSql } from './contract-list-category.js'
 import {
   CONTRACT_WORKSPACE_VISIBLE_SQL,
   contractSelect,
@@ -26,6 +27,7 @@ export function applyContractVisibility(
   unionId: string,
 ) {
   if (roles.has('super_admin')) return
+  conditions.push(`NOT (${contractUnassignedPurchaserSql})`)
   values.push(unionId)
   applyExtraContractNotifyVisibility(conditions, values, `$${values.length}`)
 }

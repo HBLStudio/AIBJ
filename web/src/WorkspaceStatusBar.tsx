@@ -4,6 +4,8 @@ export type WorkspaceStatusTab = {
   value: string
   label: string
   count: number
+  disabled?: boolean
+  title?: string
   icon?: ComponentType<SVGProps<SVGSVGElement> & { size?: number }>
 }
 
@@ -25,12 +27,14 @@ export function WorkspaceStatusBar({
   const buttonClass = 'inline-flex h-9 items-center gap-2 rounded-control px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2'
   return <section aria-label={label} className="shrink-0 rounded-card border border-border bg-surface">
     <div className="flex flex-wrap items-center gap-1 border-b border-border px-3 py-2">
-      {primary.map(({ value, label: tabLabel, count, icon: Icon }) => <button
+      {primary.map(({ value, label: tabLabel, count, icon: Icon, disabled, title }) => <button
         key={value}
         type="button"
-        aria-pressed={selected === value}
+        aria-pressed={!disabled && selected === value}
+        disabled={disabled}
+        title={title}
         onClick={() => onChange(value)}
-        className={`${buttonClass} ${selected === value ? 'bg-brand-surface font-medium text-brand' : 'text-muted hover:bg-surface-muted hover:text-ink-strong'}`}
+        className={`${buttonClass} ${disabled ? 'cursor-default text-muted' : selected === value ? 'bg-brand-surface font-medium text-brand' : 'text-muted hover:bg-surface-muted hover:text-ink-strong'}`}
       >
         {Icon ? <Icon size={15} aria-hidden={true} /> : null}
         <span>{tabLabel}</span>

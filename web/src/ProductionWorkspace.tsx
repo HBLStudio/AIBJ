@@ -14,6 +14,7 @@ import { UiButton } from './UiButton'
 import { formatBeijingDateTime } from './dateTime'
 import { PersonBadge } from './PersonBadge'
 import { StatusBadge } from './StatusBadge'
+import { DataWorkspaceSelectTag } from './DataWorkspaceSelectTag'
 import { bindImageHover, useImagePreview } from './ImagePreview'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ProductionChoiceDialog } from './ProductionChoiceDialog'
@@ -89,14 +90,14 @@ function productionCell(field: string, record: ProductionListRecord) {
     return <span className="block truncate font-medium text-[#40525b]" title={`${record.sku || '未填写'} · 来源：${source}`}>{record.sku || '未填写'}</span>
   }
   if (field === 'productionRequirements') return <p className="line-clamp-3 whitespace-normal leading-5" title={record.productionRequirements}>{record.productionRequirements || '未填写'}</p>
-  if (field === 'orderType') return record.orderType || '—'
+  if (field === 'orderType') return record.orderType ? <DataWorkspaceSelectTag value={record.orderType} /> : '—'
   if (field === 'status') return <StatusBadge status={record.status}>{productionStatusDisplayLabel(record.status, record.orderType)}</StatusBadge>
   if (field === 'orderStatus') return record.relatedQuoteAmbiguous ? <StatusBadge>关联工费记录不唯一</StatusBadge> : record.orderStatus ? <StatusBadge>{record.orderStatus}</StatusBadge> : '—'
-  if (field === 'cadResult') return record.cadResult || '—'
-  if (field === 'sampleResult') return record.sampleResult || '—'
+  if (field === 'cadResult') return record.cadResult ? <DataWorkspaceSelectTag value={record.cadResult} /> : '—'
+  if (field === 'sampleResult') return record.sampleResult ? <DataWorkspaceSelectTag value={record.sampleResult} /> : '—'
   if (field === 'handler') return personCell(record.handler)
   if (field === 'salesperson') return personCell(record.salesperson)
-  if (field === 'createMethod') return record.createMethodLabel
+  if (field === 'createMethod') return record.createMethodLabel ? <DataWorkspaceSelectTag value={record.createMethodLabel} /> : '—'
   if (field === 'createdAt') return formatBeijingDateTime(record.createdAt)
   if (field === 'recordId') return <span className="block truncate font-mono text-xs" title={record.feishuRecordId || record.id}>{record.feishuRecordId || record.id}</span>
   return '—'

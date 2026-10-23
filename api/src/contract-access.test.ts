@@ -6,6 +6,8 @@ import {
   CONTRACT_ISSUE_STATUSES,
   contractCanExport,
   effectiveContractStatus,
+  loadVisibleContractRow,
+  loadVisibleContractRows,
   resolveContractRowsByRequestIds,
 } from './contract-access.js'
 import type { LaborQueryRow } from './labor-workspace-access.js'
@@ -26,6 +28,8 @@ test('purchaser visibility is scoped to purchaser_union_id; super admin is not',
   assert.deepEqual(purchaser, ['on-buy', ['广州番禺玉锦福', '向先生'], '黄亚晓'])
   assert.match(purchaserConditions.join(' '), /purchaser_union_id/)
   assert.match(purchaserConditions.join(' '), /supplier_name/)
+  // Supplier-specific access must never expose unassigned contracts.
+  assert.match(purchaserConditions.join(' '), /NOT \(NULLIF\(BTRIM\(pq.purchaser_union_id\), ''\) IS NULL\)/)
 
   const adminConditions: string[] = []
   const adminValues: Array<string | number | string[]> = []
@@ -39,6 +43,20 @@ test('unresolved selected ids fail closed without leaking existence', () => {
   assert.equal(resolveContractRowsByRequestIds(rows, ['a', 'missing']), null)
   assert.deepEqual(resolveContractRowsByRequestIds(rows, ['rec-b', 'a'])?.map((item) => item.id), ['b', 'a'])
   assert.deepEqual(resolveContractRowsByRequestIds(rows, ['a', 'a'])?.map((item) => item.id), ['a'])
+})
+
+test('detail, history, file download and export loaders exclude unassigned contracts for purchasers', async () => {
+  for (const role of ['purchaser', 'super_admin'] as const) {
+    const queries: string[] = []
+    const pool = { query: async (sql: string) => { queries.push(sql); return { rows: [] } } } as never
+    assert.equal(await loadVisibleContractRow(pool, 'unassigned', new Set([role]), 'on-buy'), null)
+    assert.deepEqual(await loadVisibleContractRows(pool, ['unassigned'], new Set([role]), 'on-buy'), [])
+    assert.equal(queries.length, 2)
+    for (const sql of queries) {
+      if (role === 'purchaser') assert.match(sql, /NOT \(NULLIF\(BTRIM\(pq.purchaser_union_id\), ''\) IS NULL\)/)
+      else assert.doesNotMatch(sql, /NULLIF\(BTRIM\(pq.purchaser_union_id/)
+    }
+  }
 })
 
 test('exportable statuses include already issued contracts; issue statuses do not', () => {

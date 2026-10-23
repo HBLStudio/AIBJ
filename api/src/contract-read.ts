@@ -26,7 +26,7 @@ import { laborRelatedCalculationFields, laborWorkingMaterialStyle } from './labo
 import { MERGED_SAVE_ACTIONS, mapOperationRecords, parseOperationRecordCursor, parseOperationRecordPagination, parseOperationRecordView, sliceOperationRecordPage } from './quote-operation-records.js'
 import { resolveRecognitionDetails } from './quote-reference-recognition.js'
 import { resolveLocalPeople } from './user-profiles.js'
-import { CONTRACT_APPROVAL_HISTORY_ACTIONS, mapContractHistory } from './contract-history.js'
+import { CONTRACT_APPROVAL_HISTORY_ACTIONS, contractFinalAmountChangedSql, mapContractHistory } from './contract-history.js'
 
 const IMAGE_BASE = '/api/supplier-contracts'
 
@@ -201,10 +201,7 @@ export async function registerContractReadRoutes(app: FastifyInstance, config: A
                   s.created_at::text AS changed_at
              FROM labor_save_records s LEFT JOIN users u ON u.id = s.actor_id
             WHERE s.labor_fee_confirmation_id = $1
-              AND (
-                COALESCE(s.before_value #>> '{confirmation,最终价格}', '') IS DISTINCT FROM COALESCE(s.after_value #>> '{confirmation,最终价格}', '')
-                OR COALESCE(s.before_value #>> '{confirmation,最终版费}', '') IS DISTINCT FROM COALESCE(s.after_value #>> '{confirmation,最终版费}', '')
-              )
+              AND ${contractFinalAmountChangedSql('s')}
             ORDER BY s.created_at ASC, s.id ASC`,
           [loaded.row.labor_id ?? null],
         ),

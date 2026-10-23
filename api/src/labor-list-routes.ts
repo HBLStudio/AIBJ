@@ -3,6 +3,7 @@ import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { getSessionUser } from './feishu-auth.js'
 import { applyContractVisibility } from './contract-access.js'
+import { contractChangedSql, contractUnassignedPurchaserSql } from './contract-list-category.js'
 import {
   applyLaborVisibility,
   contractSelect,
@@ -189,6 +190,10 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       if (!hasContractWorkspaceAccess(roles)) return reply.code(403).send({ error: 'contract_workspace_forbidden' })
       const status = request.query.status?.trim() ?? ''
       if (status && !contractStatuses.has(status)) return reply.code(400).send({ error: 'invalid_contract_status' })
+      const category = request.query.category?.trim() ?? ''
+      if (category && !['changed', 'unassigned-purchaser'].includes(category)) return reply.code(400).send({ error: 'invalid_contract_category' })
+      const canViewUnassignedPurchaser = roles.has('super_admin')
+      if (category === 'unassigned-purchaser' && !canViewUnassignedPurchaser) return reply.code(403).send({ error: 'contract_unassigned_purchaser_forbidden' })
       const columnFilters = parseContractColumnFilters(request.query.columnFilters)
       if (!columnFilters) return reply.code(400).send({ error: 'invalid_contract_column_filters' })
       const sortField = parseSortField<ContractColumnFilterField>(request.query.sortField, contractSortExpressions)
@@ -203,7 +208,16 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       const facetValues: Array<string | number | string[]> = [...values]
       conditions.push(...columnFilterSqlConditions(columnFilters, contractColumnFilterExpressions, addValue))
       const summaryValues = [...values]
-      const { listWhere, summaryWhere } = buildStatusWheres(conditions, effectiveContractStatusSql, status || null, (value) => addValue(value))
+      const summaryWhere = conditions.join(' AND ')
+      if (category === 'changed') {
+        conditions.push(contractChangedSql)
+        facetConditions.push(contractChangedSql)
+      }
+      if (category === 'unassigned-purchaser') {
+        conditions.push(contractUnassignedPurchaserSql)
+        facetConditions.push(contractUnassignedPurchaserSql)
+      }
+      const { listWhere } = buildStatusWheres(conditions, effectiveContractStatusSql, status || null, (value) => addValue(value))
       if (parseIdsOnly(request.query.idsOnly)) {
         const result = await loadListSelectionIds(pool, {
           idSql: 'c.id::text',
@@ -233,7 +247,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         facetValues.push(status)
         facetConditions.push(`${effectiveContractStatusSql} = $${facetValues.length}`)
       }
-      const [rows, totalResult, summaryResult, columnFilterFields] = await Promise.all([
+      const [rows, totalResult, summaryResult, unassignedResult, columnFilterFields] = await Promise.all([
         pool.query<LaborQueryRow>(
           `SELECT ${contractSelect},
                   ${laborListMaterialSql} AS list_material,
@@ -247,12 +261,23 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
           listValues,
         ),
         pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM ${contractFromSql} WHERE ${listWhere}`, values),
-        pool.query<{ status: string | null; total: string | number }>(
-          `SELECT ${effectiveContractStatusSql} AS status, COUNT(*)::int AS total
+        pool.query<{ status: string | null; total: string | number; changed_total: string | number; unassigned_total: string | number }>(
+          `SELECT ${effectiveContractStatusSql} AS status, COUNT(*)::int AS total,
+                  COUNT(*) FILTER (WHERE ${contractChangedSql})::int AS changed_total,
+                  COUNT(*) FILTER (WHERE ${contractUnassignedPurchaserSql})::int AS unassigned_total
              FROM ${contractFromSql}
             WHERE ${summaryWhere}
             GROUP BY ${effectiveContractStatusSql}`,
           summaryValues,
+        ),
+        // Purchasers receive only a fixed global total: never apply their search
+        // or column filters to inaccessible records, which would reveal metadata.
+        canViewUnassignedPurchaser ? null : pool.query<{ unassigned_total: string | number }>(
+          `SELECT COUNT(*)::int AS unassigned_total
+             FROM supplier_contracts c
+             JOIN production_quotes pq ON pq.id = c.production_quote_id
+            WHERE pq.deleted_at IS NULL AND c.deleted_at IS NULL
+              AND ${CONTRACT_WORKSPACE_VISIBLE_SQL} AND ${contractUnassignedPurchaserSql}`,
         ),
         loadSelectColumnFilterFields(pool, {
           fromSql: contractFromSql,
@@ -279,7 +304,12 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
             rowCount: rows.rows.length,
           })
           : null,
-        summary: summaryFromContractCounts(summaryResult.rows),
+        summary: { ...summaryFromContractCounts(summaryResult.rows), byCategory: {
+          changed: summaryResult.rows.reduce((sum, row) => sum + Number(row.changed_total ?? 0), 0),
+          unassignedPurchaser: canViewUnassignedPurchaser
+            ? summaryResult.rows.reduce((sum, row) => sum + Number(row.unassigned_total ?? 0), 0)
+            : Number(unassignedResult?.rows[0]?.unassigned_total ?? 0),
+        } },
         columnFilterFields,
       }
     } catch (error) {

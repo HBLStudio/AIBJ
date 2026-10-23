@@ -9,7 +9,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { AppRecordLink } from './AppRecordLink'
 import { openAppRecord } from './openAppTab'
 import { useListPageVerticalScroll, useOpenRecordsInNewTab, useSelectOnlyFromCheckboxColumn } from './operationSettings'
-import { CheckCircle2, CircleAlert, Clock3, FileOutput, FileText, Gem, History, Undo2 } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Clock3, FileOutput, FileText, Gem, History, Undo2, UserRoundX } from 'lucide-react'
 import { UiButton } from './UiButton'
 import { contractExportDenial } from '../../shared/contract-export-access'
 import { ApiError, requestBlob } from './apiClient'
@@ -41,6 +41,7 @@ import { bindImageHover, useImagePreview } from './ImagePreview'
 import { useOperationCenter } from './OperationCenter'
 import { PersonBadge } from './PersonBadge'
 import { StatusBadge } from './StatusBadge'
+import { DataWorkspaceSelectTag } from './DataWorkspaceSelectTag'
 import { columnFilterValueLabel, materialStyleFilterMeta } from './QuoteListColumnFilter'
 import { QuoteMaterialStyleCell } from './QuoteListControls'
 import {
@@ -79,7 +80,7 @@ import {
 
 type QueueResponse = {
   records: ContractListRecord[]
-  summary: { total: number; byStatus: Record<string, number> }
+  summary: { total: number; byStatus: Record<string, number>; byCategory?: { changed: number; unassignedPurchaser?: number } }
   total?: number
   page?: number
   pageSize?: number
@@ -107,7 +108,10 @@ function displayValue(field: string, record: ContractListRecord) {
   if (field === 'supplier') return record.supplierName || '未填写'
   if (field === 'quoter') return record.quoter ? <PersonBadge person={{ name: record.quoter.name, unionId: record.quoter.unionId }} /> : <span className="text-[#607078]">未分配</span>
   if (field === 'purchaser') return record.purchaser ? <PersonBadge person={{ name: record.purchaser.name, unionId: record.purchaser.unionId }} /> : <span className="text-[#607078]">未分配</span>
-  if (field === 'laborType') return displayContractLaborType(record.laborType)
+  if (field === 'laborType') {
+    const laborType = displayContractLaborType(record.laborType)
+    return laborType ? <DataWorkspaceSelectTag value={laborType} /> : '—'
+  }
   if (field === 'quantity') return record.quantity || '未填写'
   if (field === 'finalPrice') return formatLaborAmount(record.finalPrice)
   if (field === 'finalPlateFee') return formatLaborAmount(record.finalPlateFee)
@@ -122,7 +126,7 @@ function displayValue(field: string, record: ContractListRecord) {
 const leftAligned = new Set(['productionRequirements', 'supplier', 'quoter', 'purchaser', 'recordId'])
 const rightAligned = new Set(['finalPrice', 'finalPlateFee'])
 
-export function ContractWorkspace() {
+export function ContractWorkspace({ canViewUnassignedPurchaser = false }: { canViewUnassignedPurchaser?: boolean }) {
   const location = useLocation()
   const navigate = useNavigate()
   const openInNewTab = useOpenRecordsInNewTab()
@@ -136,7 +140,8 @@ export function ContractWorkspace() {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(initialListView.page)
   const [columnFilterFields, setColumnFilterFields] = useState<QueueResponse['columnFilterFields']>([])
-  const [status, setStatus] = useState(initialListView.status)
+  const [category, setCategory] = useState(initialListView.category === 'changed' || (initialListView.category === 'unassigned-purchaser' && canViewUnassignedPurchaser) ? initialListView.category : '')
+  const [status, setStatus] = useState(category ? '' : initialListView.status)
   const [query, setQuery] = useState(initialListView.query)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -152,7 +157,7 @@ export function ContractWorkspace() {
   const [pageCursors, setPageCursors] = useState<Record<number, WorkspaceListTimeCursor>>({})
   const { tableRef, onTableScroll, persistNow } = useWorkspaceListViewPersistence(
     'contract',
-    { page, pageSize, query, status, filters, sort, selectedIds: [...selectedIds] },
+    { page, pageSize, query, status, category, filters, sort, selectedIds: [...selectedIds] },
     { scrollLeft: initialListView.scrollLeft, scrollTop: initialListView.scrollTop },
     !loading,
     listPageVerticalScroll,
@@ -177,10 +182,10 @@ export function ContractWorkspace() {
 
   useWorkspaceColumnPersistence(contractColumnStorageKey, columnOrder, visibleFieldIds)
 
-  useResetPageWhenFiltersChange({ query, status, filters, sort, pageSize }, resetListPage)
+  useResetPageWhenFiltersChange({ query, status, category, filters, sort, pageSize }, resetListPage)
 
   const listCursor = !sort && page > 1 ? pageCursors[page] ?? null : null
-  const listUrl = `/api/supplier-contracts?${workspaceListSearchParams({ page, pageSize, query, status, filters, sort, cursor: listCursor })}`
+  const listUrl = `/api/supplier-contracts?${workspaceListSearchParams({ page, pageSize, query, status, category, filters, sort, cursor: listCursor })}`
   const load = useWorkspaceListRequest<QueueResponse>({
     supplierRosterUpdates: true,
     url: listUrl, reloadKey: listReloadKey, setLoading, setError,
@@ -220,8 +225,8 @@ export function ContractWorkspace() {
   const listColSpan = 3 + visibleColumns.length
   const pageIds = useMemo(() => records.map((record) => record.id), [records])
   const idsUrl = useMemo(
-    () => workspaceListIdsUrl(`/api/supplier-contracts?${workspaceListSearchParams({ page, pageSize, query, status, filters, sort }).toString()}`),
-    [filters, page, pageSize, query, sort, status],
+    () => workspaceListIdsUrl(`/api/supplier-contracts?${workspaceListSearchParams({ page, pageSize, query, status, category, filters, sort }).toString()}`),
+    [category, filters, page, pageSize, query, sort, status],
   )
   const headerSelection = useWorkspaceHeaderSelection({
     pageIds,
@@ -289,20 +294,32 @@ export function ContractWorkspace() {
     <div className={listLayout.root}>
     <WorkspaceStatusBar
       label="合同工作台分类筛选"
-      selected={status}
-      onChange={(value) => setStatus(value)}
+      selected={category ? `category:${category}` : status}
+      onChange={(value) => {
+        if (value === 'category:changed' || (value === 'category:unassigned-purchaser' && canViewUnassignedPurchaser)) {
+          setCategory(value.slice('category:'.length))
+          setStatus('')
+        } else {
+          setCategory('')
+          setStatus(value)
+        }
+      }}
       secondaryLabel="流程状态"
-      primary={[{ value: '', label: '全部合同', count: summary.total, icon: FileText }]}
+      primary={[
+        { value: '', label: '全部合同', count: summary.total, icon: FileText },
+        { value: 'category:changed', label: '变更', count: summary.byCategory?.changed ?? 0, icon: History },
+        { value: 'category:unassigned-purchaser', label: '未分配采购员', count: summary.byCategory?.unassignedPurchaser ?? 0, icon: UserRoundX, disabled: !canViewUnassignedPurchaser, title: canViewUnassignedPurchaser ? undefined : '仅管理员可查看列表，采购员仅显示计数' },
+      ]}
       secondary={[
         { value: '未下发', label: '未下发', count: summary.byStatus.未下发 ?? 0, icon: Clock3 },
         { value: '已下发', label: '已下发', count: summary.byStatus.已下发 ?? 0, icon: CheckCircle2 },
-        { value: '已变更', label: '已变更', count: summary.byStatus.已变更 ?? 0, icon: Clock3 },
+        { value: '已变更', label: '已变更未下发', count: summary.byStatus.已变更 ?? 0, icon: Clock3 },
         { value: '已撤回', label: '已撤回', count: summary.byStatus.已撤回 ?? 0, icon: Undo2 },
       ]}
     />
     <section className={listLayout.section}>
       <div className="shrink-0">
-      <WorkspaceToolbar placeholder="搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔" query={query} onQueryChange={setQuery} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setStatus(''); setFilters([]); setSort(null); setListReloadKey((value) => value + 1) }} action={<WorkspaceFieldControls fields={contractFields} columnOrder={columnOrder} visibleFieldIds={visibleFieldIds} onToggle={toggleColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultContractColumnOrder); setVisibleFieldIds(defaultContractVisibleFields) }} />} />
+      <WorkspaceToolbar placeholder="搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔" query={query} onQueryChange={setQuery} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setStatus(''); setCategory(''); setFilters([]); setSort(null); setListReloadKey((value) => value + 1) }} action={<WorkspaceFieldControls fields={contractFields} columnOrder={columnOrder} visibleFieldIds={visibleFieldIds} onToggle={toggleColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultContractColumnOrder); setVisibleFieldIds(defaultContractVisibleFields) }} />} />
       {(filters.length > 0 || sort) ? <div className="mt-2"><WorkspaceAppliedFilters filters={filters} sort={sort} fieldLabel={(field) => contractFieldById.get(field)?.label ?? field} valueLabel={(filter) => columnFilterValueLabel(filter, filterMetaById.get(filter.field)?.type)} onRemoveFilter={(field) => setFilters((current) => current.filter((item) => item.field !== field))} onClearSort={() => setSort(null)} onClearAll={() => { setFilters([]); setSort(null) }} /></div> : null}
       <WorkspaceBatchBar label="批量合同操作">
         <UiButton disabled={!canExport} title={exportDisabledReason} icon={FileOutput} onClick={() => void runExport()}>导出合同</UiButton>

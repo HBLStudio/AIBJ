@@ -62,7 +62,7 @@ export const contractFields: WorkspaceField[] = [
   contractField('finalPrice', '工费', 'number', 128),
   contractField('finalPlateFee', '给供应商的版费', 'number', 160),
   contractField('contractStatus', '流程状态', 'status', 128, { options: contractStatusOptions }),
-  contractField('ownerConfirmedAt', '老板已确认时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
+  contractField('ownerConfirmedAt', '工费审核通过时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   contractField('exportedAt', '导出时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   contractField('updatedAt', '更新时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   contractField('recordId', '记录 ID', 'text', 168),

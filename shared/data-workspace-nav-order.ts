@@ -2,6 +2,18 @@ import { DATA_WORKSPACE_TABLE_NAMES } from "./reference-config.js";
 
 export const DATA_WORKSPACE_NAV_ORDER_INVALID = "data_workspace_nav_order_invalid";
 const NAV_ORDER_MAX = 50;
+export const DATA_WORKSPACE_NAV_GROUPS = ["基础数据组", "其他组"] as const;
+
+export function groupDataWorkspaceTables<T extends { category: string }>(tables: T[]) {
+  return DATA_WORKSPACE_NAV_GROUPS.map((name) => ({
+    name,
+    tables: tables.filter((table) => (table.category === "供应商花名册" ? "其他组" : "基础数据组") === name),
+  }));
+}
+
+export function dataWorkspaceNavGroup(category: string) {
+  return category === "供应商花名册" ? "其他组" : "基础数据组";
+}
 
 export function mergeDataWorkspaceNavOrder(saved: unknown): string[] {
   const known = DATA_WORKSPACE_TABLE_NAMES as readonly string[];
