@@ -236,6 +236,18 @@ test('workspaceListViewReturnTo encodes page, status, filters and sort', () => {
   assert.equal(params.get('columnFilters'), JSON.stringify(sample.filters))
 })
 
+test('production list view snapshots preserve the active category and workflow view', () => {
+  clearWorkspaceListViewStore()
+  const productionView = { ...sample, status: 'cad', category: 'sample_order' }
+  writeWorkspaceListView('production', productionView)
+  assert.deepEqual(readWorkspaceListView('production', emptyWorkspaceListView({ status: 'all' })), productionView)
+
+  const returnTo = workspaceListViewReturnTo('/production-orders', productionView)
+  const params = new URL(returnTo, 'http://localhost').searchParams
+  assert.equal(params.get('status'), 'cad')
+  assert.equal(params.get('category'), 'sample_order')
+})
+
 test('workspaceListFilterKey ignores page and scroll so remount does not reset pagination', () => {
   const sameFiltersDifferentPage = { ...sample, page: 1, scrollLeft: 0, scrollTop: 0 }
   const differentStatus = { ...sample, status: 'all' }

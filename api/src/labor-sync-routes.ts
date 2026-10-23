@@ -22,6 +22,7 @@ import { payloadFields } from './new-quote-fields.js'
 import { parsePositiveInt, parseQuoteSearchTerms } from './quote-list-query.js'
 import { parseSyncCandidateColumnFilters, type SyncCandidateColumn } from './sync-candidate-query.js'
 import { quoteFieldText, quoteFieldsOf, syncCandidateFilterConditions } from './quote-sync-utils.js'
+import { syncNoteViewer } from './quote-sync-notes.js'
 
 function normalizeRecordIds(value: unknown) {
   if (!Array.isArray(value) || !value.length || value.length > 100 || !value.every((item) => typeof item === 'string' && Boolean(item.trim()) && item.trim().length <= 200)) return null
@@ -230,6 +231,8 @@ export function registerLaborSyncRoutes(app: FastifyInstance, config: AppConfig,
         style: loaded.style,
         sourceFields: loadedSource.sourceFields,
         sourceRows: loadedSource.rows,
+        sourceId: source.id,
+        noteViewer: await syncNoteViewer(pool, loaded.session, 'labor'),
       })
       return { ok: true }
     } catch (error) {

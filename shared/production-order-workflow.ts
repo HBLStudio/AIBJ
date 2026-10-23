@@ -78,7 +78,6 @@ const shippedSet = new Set<string>(PRODUCTION_SHIPPED)
 const actionSet = new Set<string>(PRODUCTION_ACTIONS)
 
 const followStatuses = new Set<string>(['工费确认中', '待合同下单', '待寄回样品', '待提交样品图', '待重新做判断'])
-const terminalStatuses = new Set<string>(['已完成', '已作废'])
 
 export function isProductionCreateMethod(value: string): value is ProductionCreateMethod {
   return createMethodSet.has(value)
@@ -272,7 +271,8 @@ export function productionCanConfirmSample(state: ProductionWorkflowState) {
 
 export function productionCanVoid(state: ProductionWorkflowState) {
   const status = resolvedStatus(state)
-  return state.cadResult === '可生产' && !terminalStatuses.has(status) && status !== '待确认作废'
+  // 作废申请只属于业务确认 CAD 这一节点；后续节点只能由跟单确认已提交的申请。
+  return status === '待确认CAD'
 }
 
 export function productionCanConfirmVoid(state: ProductionWorkflowState) {
@@ -358,7 +358,7 @@ export function productionActionsFor(state: ProductionWorkflowState, input: { ca
 }
 export function productionViewActions(view: ProductionView, input: { canSales: boolean; canFollow: boolean }) {
   const actions: ProductionAction[] = []
-  if (input.canSales && view !== 'done' && view !== 'void') actions.push('void')
+  if (view === 'cad' && input.canSales) actions.push('void')
   if (view === 'assign' && input.canSales) actions.push('confirm_order')
   if (view === 'cad_submit' && input.canFollow) actions.push('submit_cad')
   if (view === 'cad' && input.canSales) actions.push('confirm_cad')

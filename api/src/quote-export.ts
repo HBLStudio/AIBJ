@@ -5,7 +5,7 @@ import type { AppConfig } from '../../shared/config.js'
 import { getSessionUser } from './feishu-auth.js'
 import { downloadCachedFeishuMedia } from './feishu-media-cache.js'
 import { getQuoteScope, quoteBelongsToScope, type QuoteScope } from './quote-access.js'
-import { normalizeStoredDetailRows } from './quote-details.js'
+import { resolveQuotePricing } from './quote-pricing.js'
 import { buildQuoteExportRow, type QuoteExportImageRef, type QuoteExportRow } from './quote-export-row.js'
 import { createQuoteExportWorkbook, QUOTE_EXPORT_XLSX_TYPE } from './quote-export-workbook.js'
 import { getQuoteByIdOrFeishu, readLocalQuoteAsset } from './quote-store.js'
@@ -47,28 +47,15 @@ function contentDisposition(fileName: string) {
 type QuoteExportRecord = NonNullable<Awaited<ReturnType<typeof getQuoteByIdOrFeishu>>>
 
 type ExportSupport = {
-  detailRows: Map<string, ReturnType<typeof normalizeStoredDetailRows>>
-  calculations: Map<string, { inputs: unknown; resultAmount: string | null }>
   approvedAt: Map<string, Date>
   quoterNotes: Map<string, string>
 }
 
-async function loadExportSupport(pool: Pool, quoteIds: string[]): Promise<ExportSupport> {
+async function loadExportSupport(pool: Pick<Pool, 'query'>, quoteIds: string[]): Promise<ExportSupport> {
   if (!quoteIds.length) {
-    return { detailRows: new Map(), calculations: new Map(), approvedAt: new Map(), quoterNotes: new Map() }
+    return { approvedAt: new Map(), quoterNotes: new Map() }
   }
-  const [details, calculations, approved, notes] = await Promise.all([
-    pool.query<{ quote_id: string; rows: unknown }>(
-      'SELECT quote_id, rows FROM quote_detail_sets WHERE quote_id = ANY($1::uuid[])',
-      [quoteIds],
-    ),
-    pool.query<{ quote_id: string; inputs: unknown; result_amount: string | null }>(
-      `SELECT DISTINCT ON (quote_id) quote_id, inputs, result_amount
-         FROM quote_calculations
-        WHERE quote_id = ANY($1::uuid[])
-        ORDER BY quote_id, version DESC, created_at DESC, id DESC`,
-      [quoteIds],
-    ),
+  const [approved, notes] = await Promise.all([
     pool.query<{ entity_id: string; created_at: Date }>(
       `SELECT DISTINCT ON (entity_id) entity_id, created_at
          FROM audit_logs
@@ -85,15 +72,12 @@ async function loadExportSupport(pool: Pool, quoteIds: string[]): Promise<Export
     ),
   ])
   return {
-    detailRows: new Map(details.rows.map((row) => [row.quote_id, normalizeStoredDetailRows(row.rows)])),
-    calculations: new Map(calculations.rows.map((row) => [row.quote_id, { inputs: row.inputs, resultAmount: row.result_amount }])),
     approvedAt: new Map(approved.rows.map((row) => [row.entity_id, row.created_at])),
     quoterNotes: new Map(notes.rows.map((row) => [row.quote_id, row.body])),
   }
 }
 
-function toExportRow(quote: QuoteExportRecord, support: ExportSupport): QuoteExportRow {
-  const calculation = support.calculations.get(quote.id)
+function toExportRow(quote: QuoteExportRecord, support: ExportSupport, pricing: Awaited<ReturnType<typeof resolveQuotePricing>>): QuoteExportRow {
   return buildQuoteExportRow({
     quoteId: quote.id,
     createdAt: quote.created_at,
@@ -102,11 +86,20 @@ function toExportRow(quote: QuoteExportRecord, support: ExportSupport): QuoteExp
     salespersonName: quote.salesperson_user_name,
     quoterName: quote.quoter_user_name,
     payload: quote.payload,
-    detailRows: support.detailRows.get(quote.id) ?? [],
-    calculationInputs: calculation?.inputs,
-    calculationResult: calculation?.resultAmount ?? null,
+    calculationInputs: pricing.calculation,
+    calculationResult: pricing.calculation.result.toFixed(2),
     quoterNote: support.quoterNotes.get(quote.id) ?? null,
   })
+}
+
+export async function loadQuoteExportRows(pool: Pick<Pool, 'query'>, quotes: QuoteExportRecord[]) {
+  const support = await loadExportSupport(pool, quotes.map((quote) => quote.id))
+  const rows: QuoteExportRow[] = []
+  for (const quote of quotes) {
+    // Share the detail page's active/manual/frozen prices and unsaved AI rows.
+    rows.push(toExportRow(quote, support, await resolveQuotePricing(pool, quote)))
+  }
+  return rows
 }
 
 async function loadQuoteExportImage(
@@ -153,8 +146,7 @@ export async function exportQuotes(
     quotes.push(quote)
   }
 
-  const support = await loadExportSupport(pool, quotes.map((quote) => quote.id))
-  const rows = quotes.map((quote) => toExportRow(quote, support))
+  const rows = await loadQuoteExportRows(pool, quotes)
   const quoteIds = new Set(quotes.map((quote) => quote.id))
   const exportedAt = new Date()
   const createWorkbook = input.createWorkbook ?? createQuoteExportWorkbook

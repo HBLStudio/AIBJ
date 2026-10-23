@@ -155,7 +155,7 @@ export function buildQuoteExportRow(source: QuoteExportSource): QuoteExportRow {
   delete recognitionFields.版费规则
   const calculation = parseStoredCalculation(source.calculationInputs)
   const calculationFields = calculation?.inputs.fields ?? {}
-  const sourceFields = { ...fields, ...calculationFields, ...recognitionFields }
+  const sourceFields = { ...recognitionFields, ...fields, ...calculationFields }
   const material = firstMeaningful(sourceFields.材质, sourceFields.金属材质)
   const drawingWeight = firstMeaningful(sourceFields.倒模重量, recognition.倒模重量)
   const catalogQuote = isKGoldPlainChainCatalogQuote(sourceFields) || isKGoldPlainChainCatalogQuote(fields)

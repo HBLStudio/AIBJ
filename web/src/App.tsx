@@ -32,6 +32,7 @@ const ProductionDetailPage = lazy(() => import('./ProductionDetailPage').then(({
 const DataWorkspace = lazy(() => import('./DataWorkspace').then(({ DataWorkspace: workspace }) => ({ default: workspace })))
 const BusinessOverviewWorkspace = lazy(() => import('./BusinessOverviewWorkspace').then(({ BusinessOverviewWorkspace: workspace }) => ({ default: workspace })))
 const OperationSettingsPage = lazy(() => import('./OperationSettingsPage').then(({ OperationSettingsPage: page }) => ({ default: page })))
+const WorkflowWorkspace = lazy(() => import('./WorkflowWorkspace').then(({ WorkflowWorkspace: workspace }) => ({ default: workspace })))
 
 type PreviewRole = {
   id: string
@@ -53,14 +54,14 @@ export type AuthenticatedUser = {
 }
 
 const previewRoles: PreviewRole[] = [
-  { id: 'super_admin', name: '超级管理员', title: '全部系统工作台', workspaces: ['quotation', 'production', 'labor', 'contract', 'data', 'operations', 'overview', 'settings'] },
-  { id: 'sales', name: '业务员', title: '珠宝报价、生产数据', workspaces: ['quotation', 'production', 'settings'] },
-  { id: 'quoter', name: '报价员', title: '珠宝报价、工费审核、数据管理', workspaces: ['quotation', 'labor', 'data', 'settings'] },
-  { id: 'design_dev', name: '设计开发', title: '工费审核', workspaces: ['labor', 'settings'] },
-  { id: 'boss', name: '老板', title: '工费审核、仪表盘', workspaces: ['labor', 'overview', 'settings'] },
-  { id: 'purchaser', name: '采购员', title: '合同下单', workspaces: ['contract', 'settings'] },
-  { id: 'order_follower', name: '跟单员', title: '生产数据', workspaces: ['production', 'settings'] },
-  { id: 'labor_fee_reader', name: '工费审核只读', title: '工费审核', workspaces: ['labor', 'settings'] },
+  { id: 'super_admin', name: '超级管理员', title: '全部系统工作台', workspaces: ['quotation', 'production', 'labor', 'contract', 'data', 'operations', 'overview', 'workflow', 'settings'] },
+  { id: 'sales', name: '业务员', title: '珠宝报价、生产数据', workspaces: ['quotation', 'production', 'workflow', 'settings'] },
+  { id: 'quoter', name: '报价员', title: '珠宝报价、工费审核、数据管理', workspaces: ['quotation', 'labor', 'data', 'workflow', 'settings'] },
+  { id: 'design_dev', name: '设计开发', title: '工费审核', workspaces: ['labor', 'workflow', 'settings'] },
+  { id: 'boss', name: '老板', title: '工费审核、仪表盘', workspaces: ['labor', 'overview', 'workflow', 'settings'] },
+  { id: 'purchaser', name: '采购员', title: '合同下单', workspaces: ['contract', 'workflow', 'settings'] },
+  { id: 'order_follower', name: '跟单员', title: '生产数据', workspaces: ['production', 'workflow', 'settings'] },
+  { id: 'labor_fee_reader', name: '工费审核只读', title: '工费审核', workspaces: ['labor', 'workflow', 'settings'] },
 ]
 
 function readRequestId(reason: unknown): string | null {
@@ -98,7 +99,7 @@ function App() {
         .filter((item) => item.actionKey === 'workspace.access' && item.effect === 'allow')
         .filter((item) => !policyPermissions.some((deny) => deny.workspace === item.workspace && deny.actionKey === 'workspace.access' && deny.effect === 'deny'))
         .map((item) => item.workspace))
-    return workspaceCatalog.filter((item) => item.id === 'settings' || workspaceIds.has(item.id))
+    return workspaceCatalog.filter((item) => item.id === 'settings' || item.id === 'workflow' || workspaceIds.has(item.id))
   }, [currentUser, previewUser])
   const activeWorkspace = visibleWorkspaces.some((item) => item.id === routeWorkspace) ? routeWorkspace : visibleWorkspaces[0]?.id
   const workspaceViewKey = previewUser
@@ -154,6 +155,7 @@ function App() {
       data: ['数据管理', '数据管理'],
       operations: ['运维管理', '运维管理'],
       overview: ['仪表盘', '仪表盘'],
+      workflow: ['流程', '流程'],
       settings: ['操作设置', '操作设置'],
     }
     const pair = titles[workspaceId]
@@ -286,7 +288,7 @@ function App() {
     <AppShell fillViewport={fillViewport} header={header}>
       <VersionUpdateBanner />
       {previewUser && <div className={`${fillViewport ? 'mb-2 shrink-0' : 'mb-4'} flex items-center gap-2 rounded-control border border-warning-border bg-warning-surface px-3 py-2 text-xs text-warning`}><Eye size={14} /><span>{previewUser.previewRoleCode ? `当前身份为“${previewUser.name} · ${previewUser.roles[0]?.name ?? '未分配角色'}”，请求按该角色权限执行；实际操作者仍为 ${currentUser?.name}。` : `正在以“${previewUser.name}”预览权限；请求仍按实际登录身份 ${currentUser?.name} 处理。`}</span></div>}
-      {workspace ? <div key={location.pathname} className={fillViewport ? 'flex h-full min-h-0 flex-1 flex-col overflow-hidden' : 'ui-page'}><AsyncLoadBoundary><Suspense fallback={<WorkspaceLoading />}>{activeWorkspace === 'quotation' && (getQuoteDetailId(location.pathname) ? <QuoteDetailPage key={workspaceViewKey} onRecordIdChange={handleQuoteRecordIdChange} onLegacyQuoteChange={setCurrentLegacyQuote} onUrgentChange={setCurrentLaborUrgent} canConfigureReferenceTables={!previewUser && (currentUser?.roles.some((role) => role.code === 'super_admin') ?? false)} workflowRoles={actingRoles} workflowEnabled={!previewUser || Boolean(previewUser.previewRoleCode)} canEditDescription={hasActingRole('super_admin', 'sales', 'quoter')} /> : <QuotationWorkspace key={workspaceViewKey} canCreateQuote={hasActingRole('sales')} canSubmitReview={hasActingRole('sales', 'super_admin')} canReviewQuotes={hasActingRole('quoter', 'super_admin')} canCreateProductionOrder={hasActingRole('sales', 'super_admin')} grayEnabled={Boolean(currentUser?.grayEnabled)} />)}{activeWorkspace === 'labor' && (getLaborDetailId(location.pathname) ? <LaborDetailPage key={workspaceViewKey} onRecordIdChange={handleRecordIdChange} onLegacyLaborChange={setCurrentLegacyLabor} onSkuChange={setCurrentSku} onRelatedQuoteChange={setCurrentRelatedQuoteId} onRelatedQuoteLinkChange={(canLink, open) => { relatedQuoteLinkRef.current = canLink && open ? open : null; setCanLinkRelatedQuote(canLink) }} onUrgentChange={setCurrentLaborUrgent} canEdit={hasActingRole('super_admin', 'quoter', 'design_dev', 'boss')} roleCodes={actingRoles} currentUnionId={actingUnionId} /> : <LaborWorkspace key={workspaceViewKey} roleCodes={actingRoles} currentUnionId={actingUnionId} />)}{activeWorkspace === 'contract' && (getContractDetailId(location.pathname) ? <ContractDetailPage key={workspaceViewKey} onRecordIdChange={handleRecordIdChange} onSkuChange={setCurrentSku} /> : <ContractWorkspace key={workspaceViewKey} canViewUnassignedPurchaser={hasActingRole('super_admin')} />)}{activeWorkspace === 'production' && (getProductionDetailId(location.pathname) ? <ProductionDetailPage key={workspaceViewKey} onRecordIdChange={handleRecordIdChange} canSalesAct={hasActingRole('sales', 'super_admin')} canFollowAct={hasActingRole('order_follower', 'super_admin')} /> : <ProductionWorkspace key={workspaceViewKey} canCreateManual={hasActingRole('sales', 'super_admin')} canSalesAct={hasActingRole('sales', 'super_admin')} canFollowAct={hasActingRole('order_follower', 'super_admin')} />)}{activeWorkspace === 'data' && <DataWorkspace key={workspaceViewKey} />}{activeWorkspace === 'operations' && <OperationsWorkspace key={workspaceViewKey} />}{activeWorkspace === 'overview' && <BusinessOverviewWorkspace key={workspaceViewKey} />}{activeWorkspace === 'settings' && <OperationSettingsPage />}</Suspense></AsyncLoadBoundary></div> : <AccessDeniedPage userName={currentUser?.name ?? ''} previewing={Boolean(previewUser)} onAccessGranted={refreshCurrentUser} />}
+      {workspace ? <div key={location.pathname} className={fillViewport ? 'flex h-full min-h-0 flex-1 flex-col overflow-hidden' : 'ui-page'}><AsyncLoadBoundary><Suspense fallback={<WorkspaceLoading />}>{activeWorkspace === 'quotation' && (getQuoteDetailId(location.pathname) ? <QuoteDetailPage key={workspaceViewKey} onRecordIdChange={handleQuoteRecordIdChange} onLegacyQuoteChange={setCurrentLegacyQuote} onUrgentChange={setCurrentLaborUrgent} canConfigureReferenceTables={!previewUser && (currentUser?.roles.some((role) => role.code === 'super_admin') ?? false)} workflowRoles={actingRoles} workflowEnabled={!previewUser || Boolean(previewUser.previewRoleCode)} canEditDescription={hasActingRole('super_admin', 'sales', 'quoter')} /> : <QuotationWorkspace key={workspaceViewKey} canCreateQuote={hasActingRole('sales')} canSubmitReview={hasActingRole('sales', 'super_admin')} canReviewQuotes={hasActingRole('quoter', 'super_admin')} canCreateProductionOrder={hasActingRole('sales', 'super_admin')} grayEnabled={Boolean(currentUser?.grayEnabled)} />)}{activeWorkspace === 'labor' && (getLaborDetailId(location.pathname) ? <LaborDetailPage key={workspaceViewKey} onRecordIdChange={handleRecordIdChange} onLegacyLaborChange={setCurrentLegacyLabor} onSkuChange={setCurrentSku} onRelatedQuoteChange={setCurrentRelatedQuoteId} onRelatedQuoteLinkChange={(canLink, open) => { relatedQuoteLinkRef.current = canLink && open ? open : null; setCanLinkRelatedQuote(canLink) }} onUrgentChange={setCurrentLaborUrgent} canEdit={hasActingRole('super_admin', 'quoter', 'design_dev', 'boss')} roleCodes={actingRoles} currentUnionId={actingUnionId} /> : <LaborWorkspace key={workspaceViewKey} roleCodes={actingRoles} currentUnionId={actingUnionId} />)}{activeWorkspace === 'contract' && (getContractDetailId(location.pathname) ? <ContractDetailPage key={workspaceViewKey} onRecordIdChange={handleRecordIdChange} onSkuChange={setCurrentSku} /> : <ContractWorkspace key={workspaceViewKey} canViewUnassignedPurchaser={hasActingRole('super_admin')} />)}{activeWorkspace === 'production' && (getProductionDetailId(location.pathname) ? <ProductionDetailPage key={workspaceViewKey} onRecordIdChange={handleRecordIdChange} canSalesAct={hasActingRole('sales', 'super_admin')} canFollowAct={hasActingRole('order_follower', 'super_admin')} /> : <ProductionWorkspace key={workspaceViewKey} canCreateManual={hasActingRole('sales', 'super_admin')} canSalesAct={hasActingRole('sales', 'super_admin')} canFollowAct={hasActingRole('order_follower', 'super_admin')} />)}{activeWorkspace === 'data' && <DataWorkspace key={workspaceViewKey} />}{activeWorkspace === 'operations' && <OperationsWorkspace key={workspaceViewKey} />}{activeWorkspace === 'overview' && <BusinessOverviewWorkspace key={workspaceViewKey} />}{activeWorkspace === 'workflow' && <WorkflowWorkspace />}{activeWorkspace === 'settings' && <OperationSettingsPage />}</Suspense></AsyncLoadBoundary></div> : <AccessDeniedPage userName={currentUser?.name ?? ''} previewing={Boolean(previewUser)} onAccessGranted={refreshCurrentUser} />}
     </AppShell>
   )
 }

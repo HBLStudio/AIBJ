@@ -110,8 +110,8 @@ test('CAD submit/review and supplier actions follow the linear status', () => {
   assert.equal(productionCanConfirmCad(openCad), false)
   assert.equal(productionCanConfirmCad({ ...openCad, workflowStatus: '待确认CAD' }), true)
   assert.equal(productionCanVoid(openCad), false)
-  assert.equal(productionCanVoid({ ...openCad, workflowStatus: '待确认CAD' }), false)
-  assert.equal(productionCanVoid({ ...openCad, cadResult: '可生产', workflowStatus: '待确认供应商' }), true)
+  assert.equal(productionCanVoid({ ...openCad, workflowStatus: '待确认CAD' }), true)
+  assert.equal(productionCanVoid({ ...openCad, cadResult: '可生产', workflowStatus: '待确认供应商' }), false)
   assert.equal(productionCanVoid({ ...openCad, cadResult: '可生产', workflowStatus: '待确认作废' }), false)
   assert.equal(productionCanVoid({ ...openCad, cadResult: '可生产', workflowStatus: '已作废' }), false)
   assert.equal(productionCanConfirmSupplier({ ...openCad, workflowStatus: '待确认供应商' }), true)
@@ -163,11 +163,11 @@ test('sales and follower only see actions for the current node', () => {
   )
   assert.deepEqual(
     productionActionsFor({ ...openCad, workflowStatus: '待确认CAD' }, { canSales: true, canFollow: true }),
-    ['confirm_cad'],
+    ['confirm_cad', 'void'],
   )
   assert.deepEqual(
     productionActionsFor({ ...openCad, cadResult: '可生产', workflowStatus: '待确认供应商' }, { canSales: true, canFollow: false }),
-    ['void'],
+    [],
   )
 })
 
@@ -209,7 +209,8 @@ test('split follow-up cards partition statuses consistently with SQL and role ac
   assert.deepEqual(productionViewActions('product_return', follower), ['mark_sample_returned'])
   assert.deepEqual(productionViewActions('product_media', follower), []) // Media submission remains mobile-only.
   assert.deepEqual(productionViewActions('remake', follower), ['confirm_remake'])
-  assert.deepEqual(productionViewActions('remake', { canSales: true, canFollow: false }), ['void'])
+  assert.deepEqual(productionViewActions('remake', { canSales: true, canFollow: false }), [])
+  assert.deepEqual(productionViewActions('cad', { canSales: true, canFollow: false }), ['void', 'confirm_cad'])
 })
 
 test('production display labels name the responsible role without changing stored values', () => {

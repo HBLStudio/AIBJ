@@ -12,6 +12,8 @@ import { quoteFieldText, quoteSyncPairError, mergeQuoteSyncStoredRows } from './
 import { enqueueQuoteApprovedUpdatedNotification } from './quote-approved-updated-notifications.js'
 import { enqueueQuoteProductUpdate, insertQuoteSaveRecord } from './quote-save-records.js'
 import { castingFeeSuppressedFromRows, ensureCastingFeeRow } from './quote-detail-rows.js'
+import { quoteSyncFields } from './quote-sync-fields.js'
+import { copySyncNotes, loadSyncNotes, syncNoteViewer } from './quote-sync-notes.js'
 
 export function registerQuoteSyncApplyRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
   app.post<{ Params: { recordId: string }; Body: unknown }>('/api/quotes/:recordId/sync-drafts/apply', async (request, reply) => {
@@ -25,6 +27,7 @@ export function registerQuoteSyncApplyRoutes(app: FastifyInstance, config: AppCo
     if (!quoteCanSync(scope)) return reply.code(403).send({ error: 'quote_sync_forbidden' })
     const target = await getQuoteByIdOrFeishu(pool, request.params.recordId)
     if (!target || !await quoteBelongsToScope(pool, scope, target)) return reply.code(404).send({ error: 'quote_not_found' })
+    const noteViewers = { quote: await syncNoteViewer(pool, session, 'quote'), labor: await syncNoteViewer(pool, session, 'labor') }
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
@@ -48,7 +51,8 @@ export function registerQuoteSyncApplyRoutes(app: FastifyInstance, config: AppCo
       const currentTarget = { ...target, ...locked.rows[0]! }
       if (!await quoteBelongsToScope(client, scope, currentTarget) || !await quoteCanWrite(client, scope, currentTarget)) throw new Error('quote_read_only')
       const currentPayload = parseQuotePayload(locked.rows[0]!.payload)
-      const currentFields = { ...currentPayload.fields }
+      const previousFields = { ...currentPayload.fields }
+      const currentFields = quoteSyncFields(currentPayload.fields, draft.source_fields)
       const currentMaterial = quoteFieldText(currentFields.材质)
       const currentStyle = quoteFieldText(currentFields.款式)
       const pairError = quoteSyncPairError(currentMaterial, currentStyle, quoteFieldText(draft.source_fields.材质), quoteFieldText(draft.source_fields.款式) || draft.style)
@@ -64,9 +68,10 @@ export function registerQuoteSyncApplyRoutes(app: FastifyInstance, config: AppCo
       currentPayload.fields = currentFields
       const version = Number(locked.rows[0]!.version) + 1
       currentFields.本地版本 = version
-      const previousSemiFinishedWeight = String(currentFields.半成品重量 ?? '')
-      const castingFeeSuppressed = Boolean(targetRowsResult.rows[0]?.casting_fee_suppressed) && castingFeeSuppressedFromRows(rows)
-      const repairedRows = ensureCastingFeeRow(rows, currentFields, currentMaterial, currentStyle, castingFeeSuppressed)
+      const castingFeeSuppressed = castingFeeSuppressedFromRows(rows)
+      const repairedRows = rows.some((row) => row.groupKey === '倒模费')
+        ? rows
+        : ensureCastingFeeRow(rows, currentFields, currentMaterial, currentStyle, castingFeeSuppressed)
       const pricing = await resolveQuotePricing(client, {
         ...target,
         payload: currentPayload,
@@ -81,13 +86,21 @@ export function registerQuoteSyncApplyRoutes(app: FastifyInstance, config: AppCo
       await client.query('INSERT INTO quote_detail_sets (quote_id, version, rows, casting_fee_suppressed, updated_by) VALUES ($1, 1, $2, $3, $4) ON CONFLICT (quote_id) DO UPDATE SET version = quote_detail_sets.version + 1, rows = EXCLUDED.rows, casting_fee_suppressed = EXCLUDED.casting_fee_suppressed, updated_by = EXCLUDED.updated_by, updated_at = now()', [target.id, jsonbParam(repairedRows), castingFeeSuppressed, session.userId])
       await client.query('INSERT INTO quote_calculations (quote_id, version, result_amount, inputs, rule_version) VALUES ($1, $2, $3, $4, $5)', [target.id, version, calculation.result.toFixed(2), calculation, calculation.ruleVersion])
       await client.query('INSERT INTO quote_snapshots (quote_id, version, payload) VALUES ($1, $2, $3)', [target.id, version, currentPayload])
+      const noteSource = draft.source_labor_id
+        ? { type: 'labor' as const, id: draft.source_labor_id }
+        : { type: 'quote' as const, id: draft.source_quote_id! }
+      if (noteSource.type === 'quote') {
+        const currentSource = await getQuoteByIdOrFeishu(client, noteSource.id)
+        if (!currentSource || !await quoteBelongsToScope(client, scope, currentSource)) throw new Error('quote_not_found')
+      }
+      const copiedNotes = await copySyncNotes(client, { type: 'quote', id: target.id }, await loadSyncNotes(client, noteSource, noteViewers[noteSource.type]))
       await insertQuoteSaveRecord(client, {
         quoteId: target.id,
         actorId: session.userId,
         action: 'quote.sync.apply',
         version,
-        beforeValue: { fields: { ...currentFields, 半成品重量: previousSemiFinishedWeight } },
-        afterValue: { sourceType: draft.source_labor_id ? 'labor' : 'quote', sourceQuoteId: draft.source_quote_id, sourceLaborId: draft.source_labor_id, sourceVersion: draft.source_version, version, 半成品重量: currentFields.半成品重量 },
+        beforeValue: { fields: previousFields },
+        afterValue: { sourceType: draft.source_labor_id ? 'labor' : 'quote', sourceQuoteId: draft.source_quote_id, sourceLaborId: draft.source_labor_id, sourceVersion: draft.source_version, version, 半成品重量: currentFields.半成品重量, 倒模重量: currentFields.倒模重量, copiedNotes },
       })
       await enqueueQuoteProductUpdate(client, {
         quoteId: target.id,

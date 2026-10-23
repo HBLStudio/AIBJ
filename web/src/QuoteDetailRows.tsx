@@ -50,6 +50,8 @@ export function QuoteDetailRows({
   showDetailSection = true,
   syncRows,
   syncMarksDirty = false,
+  syncSourceRecordId,
+  onSyncSaved,
   endpointBase = '/api/quotes',
 }: Props) {
   const [rows, setRows] = useState<DetailRow[]>(() =>
@@ -278,8 +280,7 @@ export function QuoteDetailRows({
     const snapshot = JSON.stringify(nextRows);
     setSaving(true);
     try {
-      const body = await runMutationWithReadReconciliation(
-        () => requestJson<{ rows?: DetailRow[]; castingFeeSuppressed?: boolean; calculation?: QuoteCalculation }>(
+      const mutate = () => requestJson<{ rows?: DetailRow[]; castingFeeSuppressed?: boolean; calculation?: QuoteCalculation }>(
           `${endpointBase}/${encodeURIComponent(quoteId)}/detail-rows`,
           {
             method: "PUT",
@@ -288,9 +289,13 @@ export function QuoteDetailRows({
               rows: nextRows,
               castingFeeSuppressed: castingFeeDeletedRef.current && !nextRows.some((row) => row.groupKey === CASTING_FEE_GROUP),
               ...laborMaterialParams(endpointBase, material, style),
+              ...(syncSourceRecordId ? { syncSourceRecordId } : {}),
             }),
           },
-        ),
+        );
+      // Rows alone cannot prove a notes transaction succeeded. A retry is safe.
+      const body = syncSourceRecordId ? await mutate() : await runMutationWithReadReconciliation(
+        mutate,
         () => {
           const reconcileParams = new URLSearchParams(laborMaterialParams(endpointBase, material, style));
           return requestJson<{ rows?: DetailRow[]; castingFeeSuppressed?: boolean; calculation?: QuoteCalculation }>(
@@ -309,6 +314,7 @@ export function QuoteDetailRows({
           style,
         ));
         setDirty(false);
+        if (syncSourceRecordId) onSyncSaved?.();
         if (body.calculation) {
           setCalculation(body.calculation);
           onCalculationChange?.(body.calculation);
@@ -330,7 +336,7 @@ export function QuoteDetailRows({
     changeSeqRef.current += 1;
   }, [dirty, loaded, rows]);
   useEffect(() => {
-    const canSave = canEditRows && loaded && (dirty || matchingRows.length !== rows.length)
+    const canSave = canEditRows && loaded && (dirty || matchingRows.length !== rows.length || Boolean(syncSourceRecordId))
     onSaveStateChange?.({
       canSave,
       saving,
@@ -338,7 +344,7 @@ export function QuoteDetailRows({
       changeSeq: changeSeqRef.current,
       dirtyLabels: canSave ? [...new Set(matchingRows.map((row) => groupLabel(row.groupKey)))].sort((a, b) => a.localeCompare(b, 'zh-CN')) : [],
     });
-  }, [canEditRows, dirty, loaded, matchingRows, onSaveStateChange, rows, saving]);
+  }, [canEditRows, dirty, loaded, matchingRows, onSaveStateChange, rows, saving, syncSourceRecordId]);
 
   return (
     <QuoteDetailContent

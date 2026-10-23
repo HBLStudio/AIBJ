@@ -10,9 +10,8 @@ import { LaborFeeConfirmationSection } from './LaborFeeConfirmationSection'
 import { getLaborDetailId } from './laborDetailRoute'
 import { LaborDetailToolbar } from './LaborDetailToolbar'
 import { useOperationCenter, useOperationNotify } from './OperationCenter'
-import { numericCastingWeight } from './quote-detail-format'
 import { LABOR_CLIENT_SAVE_FIELDS, laborActionLabels, laborDraftChanges, laborDraftFromDetail } from './laborDetailDraft'
-import type { DetailRow } from './quote-detail-model'
+import { useLaborDetailSync } from './useLaborDetailSync'
 import { firstLaborImageTab, laborImagesFor } from './laborImageTabs'
 import type { LaborDetail, LaborImageTab } from './laborTypes'
 import { laborRecordKey } from './laborTypes'
@@ -53,7 +52,7 @@ export function LaborDetailPage({ onRecordIdChange, onLegacyLaborChange, onSkuCh
   const [calculation, setCalculation] = useState<QuoteCalculation | null>(null)
   const [syncCandidatesOpen, setSyncCandidatesOpen] = useState(false)
   const [linkQuoteOpen, setLinkQuoteOpen] = useState(false)
-  const [syncRows, setSyncRows] = useState<DetailRow[] | undefined>(undefined)
+  const { rows: syncRows, sourceRecordId: syncSourceRecordId, loadPreview: loadSyncPreview, reset: resetSync } = useLaborDetailSync(setDraft)
   const [explicitEditMode, setExplicitEditMode] = useState(false)
 
   useEffect(() => {
@@ -86,7 +85,7 @@ export function LaborDetailPage({ onRecordIdChange, onLegacyLaborChange, onSkuCh
         const nextDraft = laborDraftFromDetail(next)
         setDraft(nextDraft)
         originalDraft.current = nextDraft
-        setSyncRows(undefined)
+        resetSync()
         setExplicitEditMode(false)
         setSyncCandidatesOpen(false)
         setLinkQuoteOpen(false)
@@ -125,7 +124,7 @@ export function LaborDetailPage({ onRecordIdChange, onLegacyLaborChange, onSkuCh
       onRelatedQuoteChange?.(null)
       onUrgentChange?.(false)
     }
-  }, [laborId, location.state, navigate, onLegacyLaborChange, onRecordIdChange, onRelatedQuoteChange, onSkuChange, onUrgentChange])
+  }, [laborId, location.state, navigate, onLegacyLaborChange, onRecordIdChange, onRelatedQuoteChange, onSkuChange, onUrgentChange, resetSync])
 
   useResolveFeishuRecordId({
     enabled: Boolean(laborId && looksLikeLocalUuid(laborId) && detail && !detail.feishuRecordId),
@@ -232,7 +231,7 @@ export function LaborDetailPage({ onRecordIdChange, onLegacyLaborChange, onSkuCh
   const anyFieldsEditable = fieldsEditable || requirementsEditable
   const laborSavingAny = laborSaving || Boolean(detailSave?.saving)
   const laborFieldDirty = anyFieldsEditable && laborAutoSaveFieldsDirty(draft, originalDraft.current, fieldsEditable ? LABOR_CLIENT_SAVE_FIELDS : ['生产要求'])
-  const laborCanSave = anyFieldsEditable && (laborFieldDirty || Boolean(detailSave?.canSave))
+  const laborCanSave = anyFieldsEditable && (laborFieldDirty || Boolean(detailSave?.canSave) || Boolean(syncSourceRecordId))
   useDetailSaveShortcut({
     canInvoke: anyFieldsEditable && !laborSavingAny,
     onSave: save,
@@ -275,17 +274,6 @@ export function LaborDetailPage({ onRecordIdChange, onLegacyLaborChange, onSkuCh
     && fieldsEditable
     && (roleCodes.includes('design_dev') || roleCodes.includes('super_admin')),
   )
-  const applySyncPreview = async (sourceRecordId: string) => {
-    if (!detail || !canSyncQuote) return
-    const preview = await requestJson<{ castingWeight?: string | null; rows?: DetailRow[] }>(
-      `/api/labor-fee-confirmations/${encodeURIComponent(laborRecordKey(detail))}/sync-preview`,
-      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sourceRecordId }) },
-    )
-    const nextWeight = numericCastingWeight(preview.castingWeight)
-    if (nextWeight) setDraft((current) => current.倒模重量 === nextWeight ? current : { ...current, 倒模重量: nextWeight })
-    setSyncRows(preview.rows ?? [])
-    notify('success', '已载入同步明细，请点击保存')
-  }
   const applyLinkQuote = async (quoteRecordId: string) => {
     if (!detail || !canLinkRelatedQuote) return
     const recordId = laborRecordKey(detail)
@@ -306,7 +294,7 @@ export function LaborDetailPage({ onRecordIdChange, onLegacyLaborChange, onSkuCh
     const nextDraft = laborDraftFromDetail(next)
     setDraft(nextDraft)
     originalDraft.current = nextDraft
-    setSyncRows(undefined)
+    resetSync()
     onRelatedQuoteChange?.(next.relatedQuoteId || null)
     setOperationRecordsRefreshKey((current) => current + 1)
     notify('success', detail.relatedQuoteId ? '已更换关联报价' : '已关联报价')
@@ -365,6 +353,8 @@ export function LaborDetailPage({ onRecordIdChange, onLegacyLaborChange, onSkuCh
           recognitionDetails={detail.recognitionDetails ?? []}
           onSaveStateChange={setDetailSave}
           syncRows={syncRows}
+          syncSourceRecordId={syncSourceRecordId}
+          onSyncSaved={resetSync}
           syncMarksDirty
           canConfigureReferenceTables={false}
           canEdit={fieldsEditable}
@@ -377,12 +367,12 @@ export function LaborDetailPage({ onRecordIdChange, onLegacyLaborChange, onSkuCh
         {!loading && detail && <LaborFeeConfirmationSection detail={detail} canEdit={fieldsEditable} draft={draft} onDraftChange={(key, value) => setDraft((current) => ({ ...current, [key]: value }))} calculation={calculation} showLaborFeeTotal={showLaborFeeTotal} />}
         {!loading && detail && <QuoteOperationRecords recordId={laborRecordKey(detail)} endpointBase="/api/labor-fee-confirmations" refreshKey={operationRecordsRefreshKey} />}
       </div>
-      {!loading && detail && <QuoteCommentPanel key={`${laborRecordKey(detail)}:${detail.relatedQuoteId ?? ''}`} recordId={laborRecordKey(detail)} canEdit={canEdit} canMarkQuoterComment={laborCanMarkQuoterNotes(roleCodes)} endpointPrefix="/api/labor-fee-confirmations" />}
+      {!loading && detail && <QuoteCommentPanel key={`${laborRecordKey(detail)}:${detail.relatedQuoteId ?? ''}`} recordId={laborRecordKey(detail)} canEdit={canEdit} canMarkQuoterComment={laborCanMarkQuoterNotes(roleCodes)} endpointPrefix="/api/labor-fee-confirmations" refreshKey={operationRecordsRefreshKey} />}
       {syncCandidatesOpen && detail && canSyncQuote && <QuoteSyncCandidatesModal
         quoteId={laborRecordKey(detail)}
         candidatesPath={`/api/labor-fee-confirmations/${encodeURIComponent(laborRecordKey(detail))}/sync-candidates`}
         {...laborSyncCandidatesModalProps}
-        onSelect={applySyncPreview}
+        onSelect={(sourceRecordId) => loadSyncPreview(laborRecordKey(detail), sourceRecordId)}
         onClose={() => setSyncCandidatesOpen(false)}
       />}
       {linkQuoteOpen && detail && canLinkRelatedQuote && <QuoteSyncCandidatesModal

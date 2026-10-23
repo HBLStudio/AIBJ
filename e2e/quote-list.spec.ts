@@ -1410,7 +1410,8 @@ test(`batch sync selects one matching ${sourceType} source and applies the exist
   const confirmDialog = page.getByRole('dialog', { name: '确认批量同步报价' })
   await expect(confirmDialog).toContainText('e2e-source-001')
   if (sourceType === 'labor') await expect(confirmDialog).toContainText('来源确认工费')
-  await expect(confirmDialog).toContainText('按材质和款式匹配后的明细')
+  await expect(confirmDialog).toContainText('倒模重量、适用明细（含倒模费）')
+  await expect(confirmDialog).toContainText('报价员备注和有权查看的私密备注')
   await expect(confirmDialog).toContainText('E2E 测试戒指二号')
   await confirmDialog.getByRole('button', { name: '确认同步 2 条' }).click()
 

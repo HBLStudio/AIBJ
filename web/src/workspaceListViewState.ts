@@ -6,7 +6,7 @@ import {
   type WorkspaceSort,
 } from './workspaceListModel'
 
-export type WorkspaceListViewKey = 'quotation' | 'labor' | 'contract'
+export type WorkspaceListViewKey = 'quotation' | 'labor' | 'contract' | 'production'
 
 export type WorkspaceListViewState = {
   page: number

@@ -97,7 +97,7 @@ export function ProductionOrderGridTable({ rows, busy, rowHeight: defaultRowHeig
           {col.label}{requiredGridFields.has(col.key) ? ' *' : ''}
         </th>)}
         {gridAttachmentColumns.map((col) => <th scope="col" key={col.slot} className={`${col.slot === 'productImages' ? 'text-danger' : ''} border-b border-r border-[#dce5e5] bg-[#f4f7f7] px-2 py-2 font-semibold`}>{col.label}{col.slot === 'productImages' ? ' *' : ''}</th>)}
-        <th scope="col" className="border-b border-[#dce5e5] bg-[#f4f7f7] px-2 py-2">操作</th>
+        <th scope="col" className="sticky right-0 z-30 border-b border-[#dce5e5] bg-[#f4f7f7] px-2 py-2 shadow-[-1px_0_0_#dce5e6]">操作</th>
       </tr></thead>
       <tbody>{rows.map((row, index) => {
         const rowHeight = defaultRowHeight
@@ -136,7 +136,7 @@ export function ProductionOrderGridTable({ rows, busy, rowHeight: defaultRowHeig
             {handle(index, column, col.label)}
           </td>
         })}
-        <td className="relative h-10 border-b border-[#e6ecec] text-center">
+        <td className={`sticky right-0 z-[1] h-10 border-b border-[#e6ecec] text-center shadow-[-1px_0_0_#dce5e6] ${row.ok ? 'bg-[#f1faf6]' : 'bg-white'}`}>
           <button type="button" aria-label={`删除第${index + 1}行`} disabled={busy || row.ok || rows.length <= 1} onClick={() => onDelete(row.rowId)} className="grid size-8 place-items-center text-danger hover:bg-danger-surface disabled:opacity-40"><Trash2 size={14} /></button>
           {row.result && <p title={row.result} className={`absolute right-0 z-20 max-w-48 truncate rounded bg-white px-1 text-left text-[11px] shadow ${row.ok ? 'text-brand' : 'text-danger'}`}>{row.result}</p>}
         </td>

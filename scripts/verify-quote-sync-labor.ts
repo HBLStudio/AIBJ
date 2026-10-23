@@ -3,9 +3,11 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { Client, Pool } from 'pg'
+import type { LightMyRequestResponse } from 'fastify'
 import { buildApp } from '../api/src/app.js'
 import { loadConfig } from '../shared/config.js'
 import { calculateQuoteCost } from '../shared/quote-calculation.js'
+import { verifySyncQuoteNotes } from './verify-sync-quote-notes.js'
 
 // All fixtures, migrations and queued jobs stay in a disposable schema.
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required')
@@ -21,7 +23,10 @@ const config = loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'sync_probe' 
 let app: Awaited<ReturnType<typeof buildApp>> | undefined
 const targetFields = { 材质: 'S925', 款式: '戒指', 客户名称: '目标客户', 银价来源: 'manual', 银价: '14.5', 倒模重量: '2', 识别结果: JSON.stringify({ 倒模重量: '2' }), 报价数量: '3', 报价员: [{ union_id: unionId }] }
 const sourceFields = { 材质: 'S925', 款式: '戒指', SKU: 'OTHER-QUOTER-SKU', 银价: '999', 倒模重量: '999' }
-const sourceRows = [{ id: 'source-polish', sourceType: 'manual', groupKey: '执抛费', unitPrice: '7', quantity: '1' }]
+const sourceRows = [
+  { id: 'source-polish', sourceType: 'custom', groupKey: '执抛费', unitPrice: '7', quantity: '1' },
+  { id: 'source-casting', sourceType: 'custom', groupKey: '倒模费', unitPrice: '0.4', quantity: '999', subtotal: '450', note: '手工倒模费' },
+]
 const headers = { cookie: 'sync_probe=sync-labor-session', 'idempotency-key': 'labor-snapshot-key' }
 
 try {
@@ -42,7 +47,7 @@ try {
 
   for (const status of ['报价处理', '老板审核', '审核通过', '退回报价', '退回跟单']) {
     await pool.query('UPDATE production_quotes SET labor_status = $2 WHERE id = $1', [productionId, status])
-    const response = await app.inject({ method: 'GET', url: `/api/quotes/${targetId}/sync-candidates?sourceType=labor&query=OTHER-QUOTER`, headers })
+    const response: LightMyRequestResponse = await app.inject({ method: 'GET', url: `/api/quotes/${targetId}/sync-candidates?sourceType=labor&query=OTHER-QUOTER`, headers })
     assert.equal(response.statusCode, 200, response.body)
     assert.equal(response.json().candidates[0]?.recordId, 'rec-labor-source')
     assert.equal(response.json().candidates[0]?.status, status)
@@ -53,7 +58,8 @@ try {
   assert.equal(preview.source.type, 'labor')
   assert.equal(preview.source.customer, sourceFields.SKU)
   assert.equal(preview.product.customer, targetFields.客户名称)
-  assert.equal(preview.product.castingWeight, '2')
+  assert.equal(preview.product.castingWeight, '999')
+  assert.equal(preview.rows.find((row: { groupKey: string }) => row.groupKey === '倒模费')?.subtotal, '450')
   assert.equal(preview.pricing.silverPrice, '14.5')
   assert.equal(preview.rows.find((row: { groupKey: string }) => row.groupKey === '执抛费')?.unitPrice, '7')
   assert.equal((await pool.query('SELECT version FROM quotes WHERE id = $1', [targetId])).rows[0].version, '1')
@@ -89,7 +95,8 @@ try {
   const saved = (await pool.query('SELECT payload, final_amount, version FROM quotes WHERE id = $1', [targetId])).rows[0]
   const details = (await pool.query('SELECT rows FROM quote_detail_sets WHERE quote_id = $1', [targetId])).rows[0].rows
   assert.equal(saved.payload.fields.银价, '20')
-  assert.equal(saved.payload.fields.倒模重量, '2')
+  assert.equal(saved.payload.fields.倒模重量, '999')
+  assert.equal(details.find((row: { groupKey: string }) => row.groupKey === '倒模费')?.subtotal, '450')
   assert.equal(saved.payload.fields.客户名称, '目标客户')
   assert.equal(details.find((row: { groupKey: string }) => row.groupKey === '执抛费')?.unitPrice, '7')
   assert.equal(saved.final_amount, calculateQuoteCost('S925', saved.payload.fields, details).result.toFixed(2))
@@ -109,10 +116,10 @@ try {
   const emptyReplay = await create(payload)
   assert.equal(emptyReplay.statusCode, 200, emptyReplay.body)
   assert.equal(emptyReplay.json().draftId, preview.draftId)
-  await pool.query('UPDATE labor_detail_sets SET rows = $2 WHERE labor_fee_confirmation_id = $1', [laborId, JSON.stringify([{ id: 'casting-only', sourceType: 'manual', groupKey: '倒模费', unitPrice: '8', quantity: '1' }])])
+  await pool.query('UPDATE labor_detail_sets SET rows = $2 WHERE labor_fee_confirmation_id = $1', [laborId, JSON.stringify([{ id: 'casting-only', sourceType: 'custom', groupKey: '倒模费', unitPrice: '0.4', quantity: '999', subtotal: '450' }])])
   const castingOnly = await create(payload, { ...headers, 'idempotency-key': 'casting-only' })
-  assert.equal(castingOnly.statusCode, 409, castingOnly.body)
-  assert.equal(castingOnly.json().error, 'sync_source_details_empty')
+  assert.equal(castingOnly.statusCode, 200, castingOnly.body)
+  assert.equal(castingOnly.json().rows.find((row: { groupKey: string }) => row.groupKey === '倒模费')?.subtotal, '450')
   await pool.query('UPDATE labor_detail_sets SET rows = $2 WHERE labor_fee_confirmation_id = $1', [laborId, JSON.stringify(sourceRows)])
   await pool.query('UPDATE production_quotes SET payload = $2 WHERE id = $1', [productionId, { fields: { ...sourceFields, 款式: '耳钉' } }])
   const mismatch = await create(payload, { ...headers, 'idempotency-key': 'mismatched-source' })
@@ -129,6 +136,8 @@ try {
   const fallback = await create(payload, { ...headers, 'idempotency-key': 'displayed-related-details' })
   assert.equal(fallback.statusCode, 200, fallback.body)
   assert.equal(fallback.json().rows.find((row: { groupKey: string }) => row.groupKey === '执抛费')?.unitPrice, '7')
+
+  await verifySyncQuoteNotes(pool, app, actorId, unionId)
 
   // Broad source visibility does not broaden target writes or sales permissions.
   await pool.query('INSERT INTO quote_quoter_access (quote_id, quoter_union_id, can_write) VALUES ($1, $2, false)', [targetId, unionId])

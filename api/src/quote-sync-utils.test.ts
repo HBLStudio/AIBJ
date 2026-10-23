@@ -28,9 +28,9 @@ test('quote sync allows S925, alloy, copper and k-gold, not platinum or stainles
   assert.match(quoteSyncCandidatesDescription('S925'), /S925、合金或铜/)
 })
 
-test('quote sync keeps casting fee on the target; chain groups only when catalogs differ', () => {
-  assert.equal(isQuoteSyncKeptGroup('倒模费', 'S925', 'S925'), true)
-  assert.equal(isQuoteSyncKeptGroup('倒模费', 'S925', '铜'), true)
+test('quote sync copies source casting fee; keeps chain groups only when catalogs differ', () => {
+  assert.equal(isQuoteSyncKeptGroup('倒模费', 'S925', 'S925'), false)
+  assert.equal(isQuoteSyncKeptGroup('倒模费', 'S925', '铜'), false)
   assert.equal(isQuoteSyncKeptGroup('链条明细', 'S925', 'S925'), false)
   assert.equal(isQuoteSyncKeptGroup('配件明细', 'S925', '合金'), false)
   assert.equal(isQuoteSyncKeptGroup('链条明细', 'S925', '铜'), true)
@@ -57,13 +57,13 @@ test('same-material sync copies semi-finished labor and drops groups the target 
     { id: 's-blank', groupKey: '胚底费', unitPrice: '11', referenceSnapshot: { fields: { 金属材质: '18K' } } },
   ]
   const sameSilver = mergeQuoteSyncDetailRows(targetRows, sourceRows, 'S925', '套链（链条+吊坠）', 'S925')
-  assert.deepEqual(sameSilver.map((row) => row.id), ['t-cast', 's-chain', 's-part', 's-stone', 's-polish'])
+  assert.deepEqual(sameSilver.map((row) => row.id), ['s-chain', 's-part', 's-cast', 's-stone', 's-polish'])
 
   const alloyTarget = mergeQuoteSyncDetailRows(targetRows, sourceRows, '合金', '套链（链条+吊坠）', 'S925')
-  assert.deepEqual(alloyTarget.map((row) => row.id), ['t-cast', 's-chain', 's-part', 's-stone', 's-polish'])
+  assert.deepEqual(alloyTarget.map((row) => row.id), ['s-chain', 's-part', 's-cast', 's-stone', 's-polish'])
 
   const copperTarget = mergeQuoteSyncDetailRows(targetRows, sourceRows, '铜', '套链（链条+吊坠）', 'S925')
-  assert.deepEqual(copperTarget.map((row) => row.id), ['t-chain', 't-part', 't-cast', 's-stone', 's-polish'])
+  assert.deepEqual(copperTarget.map((row) => row.id), ['t-chain', 't-part', 's-cast', 's-stone', 's-polish'])
 })
 
 test('sync candidate record ID expression casts uuid so COALESCE matches text', () => {
@@ -171,7 +171,7 @@ test('k-gold sync copies gold catalog chains between different karats', () => {
     { id: 's-blank', groupKey: '胚底费', unitPrice: '11', referenceSnapshot: { fields: { 金属材质: '14K' } } },
   ]
   const merged = mergeQuoteSyncDetailRows(targetRows, sourceRows, '10K', '套链（链条+吊坠）', '14K')
-  assert.deepEqual(merged.map((row) => row.id), ['t-cast', 's-chain', 's-stone'])
+  assert.deepEqual(merged.map((row) => row.id), ['s-chain', 's-stone'])
 })
 
 test('candidate material SQL is scoped to the target group', () => {

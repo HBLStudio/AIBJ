@@ -90,6 +90,8 @@ export type QuoteDetailProps = {
   showDetailSection?: boolean;
   syncRows?: DetailRow[];
   syncMarksDirty?: boolean;
+  syncSourceRecordId?: string;
+  onSyncSaved?: () => void;
   endpointBase?: string;
 };
 

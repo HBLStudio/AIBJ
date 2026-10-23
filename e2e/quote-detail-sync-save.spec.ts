@@ -2,22 +2,27 @@ import { expect, test, type Page } from '@playwright/test'
 import { calculateQuoteCost } from '../shared/quote-calculation'
 import { mockEmptyQuoteComments } from './mockComments'
 
-async function mockSyncSave(page: Page, failFirst?: 'pricing' | 'sync', sourceType: 'quote' | 'labor' = 'quote') {
+async function mockSyncSave(page: Page, failFirst?: 'pricing' | 'sync', sourceType: 'quote' | 'labor' = 'quote', sourceWeight = '2.8') {
   let goldPrice = ''
+  let castingWeight = '2.8'
+  let applied = false
   let failed = false
   const writes: string[] = []
   const draftIds: string[] = []
-  const calculation = () => calculateQuoteCost('14K', { 材质: '14K', 款式: '耳钉', 倒模重量: '2.8', 足金金价: goldPrice }, [])
+  const calculation = () => calculateQuoteCost('14K', { 材质: '14K', 款式: '耳钉', 倒模重量: castingWeight, 足金金价: goldPrice }, [])
   const quote = () => ({
     feishuRecordId: 'e2e-sync-target', localId: 'e2e-sync-local', item: '14K 耳钉',
     material: '14K', style: '耳钉', customer: 'Cha Diamonds', status: '报价审核',
     amount: '', image: null, images: [], submittedAt: '', description: '14K 白金/实验室培育钻石',
     salesperson: '测试业务员', salespersonUnionId: 'e2e-sales-union',
     quoter: '测试报价员', quoterUnionId: 'e2e-quoter-union',
-    recognitionResult: JSON.stringify({ 倒模重量: '2.8', 品质要求: '高品质' }),
+    recognitionResult: JSON.stringify({ 倒模重量: castingWeight, 品质要求: '高品质' }),
     canEdit: true, calculation: calculation(),
   })
   await mockEmptyQuoteComments(page)
+  await page.route('**/api/quotes/e2e-sync-target/comments', (route) => route.fulfill({ json: { comments: applied ? [
+    { id: 'synced-note', body: '同步报价员备注', authorName: '原报价员', authorUnionId: 'e2e-quoter-union', commentType: 'quoter_note', createdAt: '2026-10-23T00:00:00Z', attachments: [], mentions: [] },
+  ] : [] } }))
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: {
     user: { unionId: 'e2e-quoter-union', name: '测试报价员', roles: [{ code: 'quoter', name: '报价员' }] },
   } }))
@@ -49,7 +54,7 @@ async function mockSyncSave(page: Page, failFirst?: 'pricing' | 'sync', sourceTy
     expect(route.request().postDataJSON()).toEqual({ sourceRecordId: 'e2e-sync-source', sourceType })
     return route.fulfill({ json: {
     draftId: 'e2e-sync-draft', source: { recordId: 'e2e-sync-source', customer: '来源客户', updatedAt: '2026-10-15T00:00:00Z' },
-    product: { customer: 'Cha Diamonds', specification: '', qualityRequirement: '高品质', castingWeight: '2.8' },
+    product: { customer: 'Cha Diamonds', specification: '', qualityRequirement: '高品质', castingWeight: sourceWeight },
     rows: [], pricing: { silverPrice: '', silverPriceSource: 'auto', goldPrice: '', quoteQuantity: '', links: [] },
     } })
   })
@@ -61,6 +66,8 @@ async function mockSyncSave(page: Page, failFirst?: 'pricing' | 'sync', sourceTy
       await route.fulfill({ status: 400, json: { error: 'sync_draft_apply_failed' } })
       return
     }
+    castingWeight = sourceWeight
+    applied = true
     await route.fulfill({ json: { applied: true, draftId: 'e2e-sync-draft', version: 2 } })
   })
   await page.goto('/quotes/e2e-sync-target')
@@ -69,13 +76,13 @@ async function mockSyncSave(page: Page, failFirst?: 'pricing' | 'sync', sourceTy
   await page.getByRole('button', { name: '从其他报价同步' }).click()
   if (sourceType === 'labor') {
     const candidatesRequest = page.waitForRequest((request) => request.url().includes('/sync-candidates?sourceType=labor&'))
-    await page.getByRole('dialog').getByRole('button', { name: '确认工费', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: '工费审核', exact: true }).click()
     await candidatesRequest
     await expect(page.getByRole('dialog')).toContainText('全部报价员、所有状态')
-    await expect(page.getByRole('dialog').getByRole('button', { name: '确认工费', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('dialog').getByRole('button', { name: '工费审核', exact: true })).toHaveAttribute('aria-pressed', 'true')
   }
   await page.getByRole('dialog', { name: '从其他报价同步' }).getByRole('button', { name: '选择e2e-sync-source' }).click()
-  await expect(page.getByText('已载入同步明细，请点击保存后写入报价')).toBeVisible()
+  await expect(page.getByText('已载入倒模重量、报价明细和备注，请点击保存后写入报价')).toBeVisible()
   await expect(page.getByLabel('足金金价')).toHaveValue('898.56')
   return { writes, draftIds, savedGoldPrice: () => goldPrice }
 }
@@ -88,6 +95,18 @@ test('saves an entered gold price before applying a sync draft to a quote with n
   expect(state.savedGoldPrice()).toBe('898.56')
   await expect(page.getByLabel('足金金价')).toHaveValue('898.56')
   await expect(page.getByRole('button', { name: '保存', exact: true })).toBeDisabled()
+})
+
+test('keeps source casting weight after save and refreshes synced notes immediately', async ({ page }) => {
+  const state = await mockSyncSave(page, undefined, 'quote', '8.6')
+  await expect(page.getByLabel('倒模重量', { exact: true })).toHaveValue('8.6')
+  await page.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: '报价保存成功' })).toBeVisible()
+  await expect(page.getByLabel('倒模重量', { exact: true })).toHaveValue('8.6')
+  await expect(page.getByRole('complementary', { name: '评论区' })).toContainText('同步报价员备注')
+  expect(state.writes).toEqual(['pricing', 'sync'])
+  await page.reload()
+  await expect(page.getByLabel('倒模重量', { exact: true })).toHaveValue('8.6')
 })
 
 test('selects labor details across quoters and retains current pricing when a save needs retry', async ({ page }) => {

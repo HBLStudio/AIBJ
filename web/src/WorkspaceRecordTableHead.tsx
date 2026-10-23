@@ -7,7 +7,7 @@ import { workspaceStickyClass, workspaceStickyStyle, type workspaceFrozenColumnL
 
 export function WorkspaceRecordTableHead({ fields, checkbox, filters, sort, onOpenFilter, frozenColumns, showActions = false }: {
   fields: WorkspaceField[]
-  checkbox: ReactNode
+  checkbox?: ReactNode
   filters: WorkspaceColumnFilter[]
   sort: WorkspaceSort | null
   onOpenFilter: (event: MouseEvent<HTMLButtonElement>, field: string) => void
@@ -18,7 +18,7 @@ export function WorkspaceRecordTableHead({ fields, checkbox, filters, sort, onOp
     ? workspaceStickyClass({ header: true, last: frozenColumns.lastFrozenId === id }) : undefined
   return (
     <WorkspaceTableHead>
-      <WorkspaceHeaderCell style={workspaceStickyStyle(frozenColumns?.lefts.get('__checkbox'))} className={stickyClass('__checkbox')}>{checkbox}</WorkspaceHeaderCell>
+      {checkbox !== undefined && <WorkspaceHeaderCell style={workspaceStickyStyle(frozenColumns?.lefts.get('__checkbox'))} className={stickyClass('__checkbox')}>{checkbox}</WorkspaceHeaderCell>}
       <WorkspaceHeaderCell style={workspaceStickyStyle(frozenColumns?.lefts.get('__index'))} className={stickyClass('__index')}>#</WorkspaceHeaderCell>
       {fields.map((field) => <WorkspaceColumnHeader key={field.id} field={field} active={filters.some((filter) => filter.field === field.id) || sort?.field === field.id} onOpenFilter={onOpenFilter} style={workspaceStickyStyle(frozenColumns?.lefts.get(field.id))} className={stickyClass(field.id)} />)}
       {showActions && <WorkspaceHeaderCell className="sticky top-0 right-0 z-[5] bg-surface-muted shadow-[-1px_0_0_#dce5e6]"><span className="inline-flex items-center gap-1.5"><Eye size={14} aria-hidden="true" />操作</span></WorkspaceHeaderCell>}

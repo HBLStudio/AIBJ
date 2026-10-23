@@ -236,7 +236,7 @@ test('shows quoter stone columns to the salesperson as read-only except quantity
   const stone = page.locator('[data-detail-group="石头明细"]')
   await expect(stone).toBeVisible()
   await stone.scrollIntoViewIfNeeded()
-  for (const name of ['单价', '数量', '小计', '备注']) {
+  for (const name of ['单价（元）', '数量（PCS）', '小计（元）', '备注']) {
     await expect(stone.locator('thead th').filter({ hasText: new RegExp(`^${name}$`) })).toBeVisible()
   }
   await expect(stone.getByText('合计', { exact: true })).toBeVisible()
@@ -255,7 +255,7 @@ async function expectDetailActionLayout(group: Locator, title: string, itemCount
   const firstRow = group.locator('tbody tr').first()
   const replaceButton = firstRow.getByRole('button', { name: '修改第1行明细' })
   const deleteButton = firstRow.getByRole('button', { name: '删除第1行' })
-  const auxiliary = group.locator('thead th').filter({ hasText: /^辅助信息$/ })
+  const auxiliary = group.locator('thead th').filter({ hasText: /^(辅助信息|石头规格)$/ })
   const image = group.locator('thead th').filter({ hasText: /^图片$/ })
   const note = group.locator('thead th').filter({ hasText: /^备注$/ })
 

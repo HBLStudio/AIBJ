@@ -25,6 +25,8 @@ import { payloadFields } from './new-quote-fields.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { allowedRowsForQuote } from './quote-detail-rows.js'
 import { parseRows, snapshotReferences } from './quote-details.js'
+import { laborSyncNotesSource } from './labor-sync-notes.js'
+import { copySyncNotes, loadSyncNotes } from './quote-sync-notes.js'
 
 export { laborRelatedQuoteId } from './labor-workspace-map.js'
 export { payloadFieldText } from './new-quote-fields.js'
@@ -39,7 +41,7 @@ export async function registerNewQuoteWorkspaceRoutes(app: FastifyInstance, conf
   await registerLaborWorkspaceReadRoutes(app, config, pool)
 
 
-  app.put<{ Params: { recordId: string }; Body: { rows?: unknown; material?: string; style?: string } }>('/api/labor-fee-confirmations/:recordId/detail-rows', async (request, reply) => {
+  app.put<{ Params: { recordId: string }; Body: { rows?: unknown; material?: string; style?: string; syncSourceRecordId?: unknown } }>('/api/labor-fee-confirmations/:recordId/detail-rows', async (request, reply) => {
     const session = await getSessionUser(request, config, pool)
     if (!session) return reply.code(401).send({ error: 'unauthenticated' })
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
@@ -64,10 +66,11 @@ export async function registerNewQuoteWorkspaceRoutes(app: FastifyInstance, conf
         payloadFields: fields,
       })
       const rows = allowedRowsForQuote(await snapshotReferences(pool, parseRows(request.body?.rows)), { payload: { fields: { 材质: material, 款式: style } } })
+      const noteSource = await laborSyncNotesSource(pool, { sourceRecordId: request.body?.syncSourceRecordId, session, roles, target: row, material, style })
       const normalizedRows = normalizeQuoteCalculationRows(rows)
       const calculation = calculateQuoteCost(
         material,
-        quoteCostFieldsWithDerivedWeight(laborSpecFields({ ...fields, ...calculationFields, ...relatedFields }, related?.payload), material, style, normalizedRows),
+        quoteCostFieldsWithDerivedWeight(laborSpecFields({ ...calculationFields, ...relatedFields, ...fields }, related?.payload), material, style, normalizedRows),
         normalizedRows,
       )
       const validationError = validateQuoteCalculationInputs(material, calculation.inputs.fields, calculation.inputs.rows)
@@ -83,12 +86,14 @@ export async function registerNewQuoteWorkspaceRoutes(app: FastifyInstance, conf
         const nextWeight = String(calculation.inputs.fields.半成品重量 ?? '')
         const nextPayload = withSemiFinishedWeightPayload(currentPayload.rows[0]?.payload, nextWeight)
         await client.query('UPDATE production_quotes SET payload = $2 WHERE id = $1', [row.production_quote_id, nextPayload])
+        const copiedNotes = noteSource ? await copySyncNotes(client, { type: 'labor', id: row.id },
+          await loadSyncNotes(client, { type: 'labor', id: noteSource.id }, noteSource.viewer)) : 0
         await insertLaborSaveRecord(client, {
           laborId: row.id,
           actorId: session.userId,
           action: 'labor.detail.save',
           beforeValue: { rows: previous.rows[0]?.rows ?? [], 半成品重量: previousWeight },
-          afterValue: { rows, 半成品重量: calculation.inputs.fields.半成品重量 ?? '' },
+          afterValue: { rows, 半成品重量: calculation.inputs.fields.半成品重量 ?? '', ...(noteSource ? { syncSourceId: noteSource.id, copiedNotes } : {}) },
         })
         await client.query('COMMIT')
       } catch (error) {
@@ -98,6 +103,10 @@ export async function registerNewQuoteWorkspaceRoutes(app: FastifyInstance, conf
       return { initialized: true, rows, calculation }
     } catch (error) {
       const code = error instanceof Error ? error.message : ''
+      if (code === 'sync_source_required') return reply.code(400).send({ error: code })
+      if (code === 'labor_sync_forbidden') return reply.code(403).send({ error: code })
+      if (code === 'labor_not_found') return reply.code(404).send({ error: code })
+      if (code === 'labor_sync_material_style_mismatch') return reply.code(409).send({ error: code })
       if (code.startsWith('detail_') || code === 'quote_stone_weight_required') return reply.code(400).send({ error: code })
       request.log.error({ err: error, recordId: request.params.recordId }, 'Labor detail rows save failed')
       return reply.code(500).send({ error: 'labor_detail_save_failed', requestId: request.id })

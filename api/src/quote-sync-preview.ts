@@ -1,4 +1,5 @@
 import { quoteFieldText, mergeQuoteSyncStoredRows, syncProductPreview, syncRowsForScope } from './quote-sync-utils.js'
+import { quoteSyncFields } from './quote-sync-fields.js'
 
 function mergedSyncPreviewRows(
   targetRows: unknown,
@@ -32,7 +33,7 @@ export function quoteSyncDraftPreview(input: {
       customer: quoteFieldText(input.sourceType === 'labor' ? input.sourceFields.SKU : input.sourceFields.客户名称) || '未填写',
       updatedAt: input.source.updated_at,
     },
-    product: syncProductPreview(input.targetFields),
+    product: syncProductPreview(quoteSyncFields(input.targetFields, input.sourceFields)),
     rows: mergedSyncPreviewRows(input.targetRows, input.sourceRows, input.material, input.style, quoteFieldText(input.sourceFields.材质), input.scope),
     pricing: {
       silverPrice: quoteFieldText(input.targetFields.银价),

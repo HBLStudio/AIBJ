@@ -1,7 +1,6 @@
 import { LoadingStatus } from './LoadingStatus'
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { createPortal } from "react-dom";
-import { Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import { allowedDetailGroups, costItemsFromRequiredRecognitionFields, isDetailGroupAllowed, requiredRecognitionFields } from "../../shared/detail-rules";
 import { hasCastingFee } from "../../shared/casting-rules";
 import { formatMoneyNumber } from "../../shared/decimal";
@@ -21,7 +20,7 @@ import {
   type PickerState,
 } from "./quote-detail-model";
 import { salesDetailGroups } from "./sales-quote-view";
-import { UiButton } from './UiButton'
+import { QuoteDetailEditorDialog } from './QuoteDetailEditorDialog'
 
 type Props = {
   material: string;
@@ -77,14 +76,28 @@ export function QuoteDetailContent({
   const [detailMenuOpen, setDetailMenuOpen] = useState(false);
   const detailMenuButtonRef = useRef<HTMLButtonElement>(null);
   const [activeQuoterGroup, setActiveQuoterGroup] = useState<string | null>(null);
-  const [formulaEditorGroup, setFormulaEditorGroup] = useState<string | null>(null);
-  const formulaDialogRef = useRef<HTMLElement>(null);
-  const formulaCloseButtonRef = useRef<HTMLButtonElement>(null);
-  const formulaTriggerRef = useRef<HTMLElement | null>(null);
-  const savingRef = useRef(saving);
-  const calculationRef = useRef(calculation);
-  const seededCatalogGroupRef = useRef<string | null>(null);
-  calculationRef.current = calculation;
+  const [editor, setEditor] = useState<{ group: string; groupKeys: string[]; initialRows: DetailRow[]; rows: DetailRow[] } | null>(null);
+  const editorChanged = Boolean(editor && JSON.stringify(editor.initialRows) !== JSON.stringify(editor.rows));
+  const setEditorRows: Dispatch<SetStateAction<DetailRow[]>> = (updater) => setEditor((current) => current ? { ...current, rows: typeof updater === "function" ? updater(current.rows) : updater } : current);
+  const closeEditor = () => { setPicker(null); setEditor(null); };
+  const openEditor = (group: string) => {
+    const groupKeys = group === "半成品工费"
+      ? ["链条明细", "配件明细"].filter((key) => isDetailGroupAllowed(style, material, key))
+      : [group];
+    const initialRows = rows.filter((row) => groupKeys.includes(row.groupKey));
+    const draft = [...initialRows];
+    if (isKGoldPlainChainEditableGroup(group) && !draft.length) {
+      draft.push({ id: crypto.randomUUID(), groupKey: group, sourceType: "custom", auxiliaryInfo: "", unitPrice: "", quantity: "1", subtotal: formatMoneyNumber(calculation?.breakdown[group] ?? 0), note: "" });
+    }
+    setEditor({ group, groupKeys, initialRows, rows: draft });
+  };
+  const applyEditor = () => {
+    if (!editor || !editorChanged || !canEditRows || saving) return;
+    setRows((current) => [...current.filter((row) => !editor.groupKeys.includes(row.groupKey)), ...editor.rows]);
+    if (editor.initialRows.some((row) => row.groupKey === CASTING_FEE_GROUP) && !editor.rows.some((row) => row.groupKey === CASTING_FEE_GROUP)) onCastingFeeDeleted();
+    setDirty(true);
+    closeEditor();
+  };
   const groups = useMemo(() => {
     const map = new Map<string, DetailRow[]>();
     for (const row of rows)
@@ -107,52 +120,12 @@ export function QuoteDetailContent({
     if (isSalesView) return;
     setActiveQuoterGroup((current) => current && shown.includes(current) ? current : shown[0] ?? null);
   }, [isSalesView, shown]);
-  useEffect(() => { savingRef.current = saving; }, [saving]);
-  useEffect(() => {
-    if (!formulaEditorGroup) return;
-    formulaCloseButtonRef.current?.focus();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      const target = event.target instanceof HTMLElement ? event.target : null;
-      if (target?.closest('[data-reference-picker-dialog], [role="dialog"][aria-label="图片预览"]')) return;
-      if (event.key === "Escape") {
-        if (!savingRef.current) {
-          event.preventDefault();
-          setFormulaEditorGroup(null);
-        }
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const focusable = Array.from(formulaDialogRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? []);
-      if (!focusable.length) {
-        event.preventDefault();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
-        event.preventDefault();
-        (event.shiftKey ? last : first).focus();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      const trigger = formulaTriggerRef.current;
-      if (trigger?.isConnected) trigger.focus();
-      formulaTriggerRef.current = null;
-    };
-  }, [formulaEditorGroup]);
   const renderedGroups = isSalesView || !activeQuoterGroup
     ? shown
     : shown.filter((groupKey) => groupKey === activeQuoterGroup);
   const sectionTitle = groupFilter?.length === 1
     ? groupLabel(groupFilter[0]!)
     : "报价明细";
-  const formulaEditorGroups = formulaEditorGroup === "半成品工费"
-    ? ["链条明细", "配件明细"].filter((groupKey) => isDetailGroupAllowed(style, material, groupKey))
-    : formulaEditorGroup
-      ? [formulaEditorGroup]
-      : [];
   const formulaCostItems = useMemo(
     () => [...costItemsFromRequiredRecognitionFields(requiredRecognitionFields(style, material), isGoldMaterial(material))],
     [material, style],
@@ -167,28 +140,6 @@ export function QuoteDetailContent({
       : [...allowedDetailGroups(style, material), ...(hasCastingFee(material, style) ? [CASTING_FEE_GROUP] : [])],
     [catalogQuote, material, style],
   );
-  useEffect(() => {
-    if (!formulaEditorGroup || !isKGoldPlainChainEditableGroup(formulaEditorGroup)) {
-      seededCatalogGroupRef.current = null;
-      return;
-    }
-    if (seededCatalogGroupRef.current === formulaEditorGroup) return;
-    seededCatalogGroupRef.current = formulaEditorGroup;
-    setRows((current) => {
-      if (current.some((row) => row.groupKey === formulaEditorGroup)) return current;
-      const amount = calculationRef.current?.breakdown[formulaEditorGroup] ?? 0;
-      return [...current, {
-        id: crypto.randomUUID(),
-        groupKey: formulaEditorGroup,
-        sourceType: "custom",
-        auxiliaryInfo: "",
-        unitPrice: "",
-        quantity: "1",
-        subtotal: formatMoneyNumber(amount),
-        note: "",
-      }];
-    });
-  }, [formulaEditorGroup, setRows]);
   const addCustomRow = (groupKey: GroupKey) => {
     setRows((current) => [
       ...current,
@@ -248,7 +199,7 @@ export function QuoteDetailContent({
   );
   return (
     <>
-      {showQuoterFormula && <QuoterCostFormula calculation={calculation} rows={rows} material={material} canEdit={canEditRows} editableGroups={formulaEditableGroups} requiredCostItems={formulaCostItems} onEditGroup={(group, trigger) => { formulaTriggerRef.current = trigger; setFormulaEditorGroup(group); }} />}
+      {showQuoterFormula && <QuoterCostFormula calculation={calculation} rows={rows} material={material} canEdit={canEditRows} editableGroups={formulaEditableGroups} requiredCostItems={formulaCostItems} onEditGroup={(group) => openEditor(group)} />}
       <div className={showDetailSection && (!catalogQuote || isSalesView) ? "min-w-0 overflow-hidden rounded-lg border border-[#dce5e6] bg-white" : "hidden"}>
         <div className="flex items-center justify-between border-b border-[#edf1f2] px-4 py-3">
           <h3 className="text-sm font-semibold text-[#2a3c45]">{sectionTitle}</h3>
@@ -332,8 +283,11 @@ export function QuoteDetailContent({
           onReload={() => setPicker((current) => current ? { ...current, refreshKey: current.refreshKey + 1, loading: true, error: null } : current)}
           onCascadeFiltersChange={(cascadeFilters) => setPicker((current) => current ? { ...current, cascadeFilters, page: 1 } : current)}
           onSelect={(records) => {
-            setRows((current) => applyReferencePickerSelection(current, records, picker.groupKey, material, picker.rowId));
-            setDirty(true);
+            if (editor) setEditorRows((current) => applyReferencePickerSelection(current, records, picker.groupKey, material, picker.rowId));
+            else {
+              setRows((current) => applyReferencePickerSelection(current, records, picker.groupKey, material, picker.rowId));
+              setDirty(true);
+            }
             setPicker(null);
           }}
           onViewSaved={(view) => setPicker((current) => current ? {
@@ -345,13 +299,9 @@ export function QuoteDetailContent({
           onClose={() => setPicker(null)}
         />
       )}
-      {formulaEditorGroup && createPortal(<div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setFormulaEditorGroup(null) }}>
-        <section ref={formulaDialogRef} role="dialog" aria-modal="true" aria-labelledby="quoter-formula-editor-title" className="ui-dialog flex max-h-[min(820px,calc(100vh-32px))] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-[#dce5e6] bg-white shadow-2xl">
-          <header className="flex items-center justify-between border-b border-[#e5ebec] px-5 py-4"><h2 id="quoter-formula-editor-title" className="text-base font-semibold text-[#1f3038]">{formulaEditorGroup === "半成品工费" ? "半成品工费明细" : groupLabel(formulaEditorGroup)}</h2><button ref={formulaCloseButtonRef} type="button" aria-label="关闭费用明细编辑" onClick={() => setFormulaEditorGroup(null)} disabled={saving} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f5]"><X size={17} /></button></header>
-          <div className="min-h-0 flex-1 overflow-auto">{formulaEditorGroups.map((groupKey) => <QuoteDetailGroup key={groupKey} groupKey={groupKey} groupRows={groups.get(groupKey) ?? []} material={material} setRows={setRows} setDirty={setDirty} setPicker={setPicker} canEdit={canEditRows} isSalesView={false} createCastingRow={createCastingRow} onDeleteRow={(row) => { if (row.groupKey === CASTING_FEE_GROUP) onCastingFeeDeleted(); }} hideTitle />)}</div>
-          <footer className="flex justify-end gap-2 border-t border-[#e5ebec] bg-[#fbfdfc] px-5 py-3"><button type="button" onClick={() => setFormulaEditorGroup(null)} disabled={saving} className="h-9 rounded-md border border-[#dce5e6] bg-white px-4 text-sm font-semibold text-[#607078] hover:bg-[#f4f7f6]">关闭</button><UiButton type="button" disabled={!canEditRows || !dirty || saving} onClick={() => setFormulaEditorGroup(null)} className="px-4" variant="primary" size="md">确认</UiButton></footer>
-        </section>
-      </div>, document.body)}
+      {editor && <QuoteDetailEditorDialog title={editor.group === "半成品工费" ? "半成品工费明细" : groupLabel(editor.group)} changed={editorChanged} canApply={canEditRows} saving={saving} onCancel={closeEditor} onApply={applyEditor}>
+        {editor.groupKeys.map((groupKey) => <QuoteDetailGroup key={groupKey} groupKey={groupKey} groupRows={editor.rows.filter((row) => row.groupKey === groupKey)} material={material} setRows={setEditorRows} setDirty={() => {}} setPicker={setPicker} canEdit={canEditRows} isSalesView={false} createCastingRow={createCastingRow} hideTitle />)}
+      </QuoteDetailEditorDialog>}
     </>
   );
 }

@@ -1396,6 +1396,12 @@ test('quoter can sync same material and style labor records onto labor detail th
   await mockLaborAuth(page)
   let savedFields: Record<string, unknown> | null = null
   let savedRows: unknown[] | null = null
+  let savedSource: string | undefined
+  let commentsReadAfterSync = false
+  await page.route('**/api/labor-fee-confirmations/e2e-labor-001/comments', async (route) => {
+    if (savedSource) commentsReadAfterSync = true
+    return route.fulfill({ json: { comments: [] } })
+  })
   await page.route('**/api/labor-fee-confirmations/e2e-labor-001/sync-candidates**', async (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -1423,6 +1429,7 @@ test('quoter can sync same material and style labor records onto labor detail th
   await page.route('**/api/labor-fee-confirmations/e2e-labor-001/detail-rows**', async (route) => {
     if (route.request().method() === 'PUT') {
       savedRows = (route.request().postDataJSON() as { rows?: unknown[] } | null)?.rows ?? []
+      savedSource = route.request().postDataJSON().syncSourceRecordId
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ initialized: true, rows: savedRows }) })
     }
     return route.fallback()
@@ -1433,17 +1440,20 @@ test('quoter can sync same material and style labor records onto labor detail th
   await expect(productInfo.getByRole('button', { name: '从其他报价同步' })).toBeVisible()
   await productInfo.getByRole('button', { name: '从其他报价同步' }).click()
   const modal = page.getByRole('dialog', { name: '从其他工费同步' })
-  await expect(modal).toContainText('仅显示相同材质和款式的确认工费记录')
-  await expect(modal).toContainText('倒模重量（如有）和全部报价明细')
+  await expect(modal).toContainText('仅显示相同材质和款式的工费审核记录')
+  await expect(modal).toContainText('倒模重量（如有）、全部报价明细（含倒模费）')
+  await expect(modal).toContainText('报价员备注和有权查看的私密备注')
   await expect(modal).toContainText('SKU')
   await expect(modal).not.toContainText('S925、合金或铜')
   await expect(modal).not.toContainText('珠宝报价')
   await modal.getByRole('button', { name: '选择e2e-source-001' }).click()
-  await expect(page.getByText('已载入同步明细，请点击保存')).toBeVisible()
+  await expect(page.getByText('已载入倒模重量、报价明细和备注，请点击保存')).toBeVisible()
   await expect(productInfo.getByLabel('倒模重量', { exact: true })).toHaveValue('11.5')
   await page.getByRole('button', { name: '保存' }).click()
   await expect(page.getByRole('status').filter({ hasText: '保存工费已完成' })).toBeVisible()
   expect(savedFields?.倒模重量).toBe('11.5')
+  expect(savedSource).toBe('e2e-source-001')
+  await expect.poll(() => commentsReadAfterSync).toBe(true)
   expect(savedRows?.some((row) => row && typeof row === 'object' && (row as { id?: string }).id === 's-stone')).toBe(true)
 })
 

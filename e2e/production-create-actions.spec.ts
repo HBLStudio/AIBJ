@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test'
 
-test('assignment confirmation and void share the fixed top action bar', async ({ page }, testInfo) => {
+test('CAD confirmation and void share the fixed top action bar', async ({ page }, testInfo) => {
   const detail = {
     id: 'po-assignment', feishuRecordId: null, sku: 'ASSIGN-TEST', image: null,
-    productionRequirements: '业务指派跟单测试', createMethod: 'manual', createMethodLabel: '人工创建',
-    orderType: '样品', status: '待指派跟单员', cadResult: null, sampleResult: null,
-    shipped: null, voided: false, complete: false, handler: null,
+    productionRequirements: '业务确认 CAD 测试', createMethod: 'manual', createMethodLabel: '人工创建',
+    orderType: '样品', status: '待确认CAD', cadResult: null, sampleResult: null,
+    shipped: null, voided: false, complete: false, handler: { unionId: 'follower-test', name: '测试跟单员' },
     salesperson: { unionId: 'sales-test', name: '测试业务员' },
-    createdAt: '2026-10-21T08:00:00Z', actions: ['confirm_order', 'void'],
+    createdAt: '2026-10-21T08:00:00Z', actions: ['confirm_cad', 'void'],
     canEditSalesFields: true, canEditFollowerFields: false, cadConfirmedAt: null, sampleConfirmedAt: null,
     sampleReturnedAt: null, remakeResult: null, voidStatus: null, urgency: '正常交期',
     remark: null, quoteDetails: '测试报价明细', syncStatus: 'local_only', payload: {},
@@ -31,30 +31,20 @@ test('assignment confirmation and void share the fixed top action bar', async ({
     return route.fulfill({ json: detail })
   })
   await page.goto('/production-orders/po-assignment')
-  const form = page.getByRole('region', { name: '指派跟单员', exact: true })
   const actions = page.getByLabel('当前步骤操作')
-  const confirm = actions.getByRole('button', { name: '确认', exact: true })
+  const confirm = actions.getByRole('button', { name: '可生产', exact: true })
   const voidAction = actions.getByRole('button', { name: '申请作废', exact: true })
   await expect(confirm).toBeVisible()
-  await expect(confirm).toBeDisabled()
   await expect(voidAction).toBeVisible()
-  await expect(form.getByRole('button', { name: '确认', exact: true })).toHaveCount(0)
   const [confirmBox, voidBox] = await Promise.all([confirm.boundingBox(), voidAction.boundingBox()])
   expect(confirmBox!.y).toBeCloseTo(voidBox!.y, 0)
-  await form.getByLabel('订单类型').selectOption('大货')
-  await form.getByLabel('紧急程度').selectOption('紧急')
-  await form.getByLabel('下单数量').fill('12')
-  await form.getByRole('button', { name: '跟单员', exact: true }).click()
-  await page.getByRole('option', { name: '测试跟单员' }).click()
-  await expect(confirm).toBeEnabled()
   await voidAction.click()
   await expect(confirm).toHaveCount(0)
   await expect(voidAction).toBeDisabled()
   await page.getByRole('textbox', { name: '作废原因', exact: true }).fill('测试作废原因')
   await expect(voidAction).toBeEnabled()
   await actions.getByRole('button', { name: '取消', exact: true }).click()
-  await expect(confirm).toBeEnabled()
-  await expect(form.getByLabel('下单数量')).toHaveValue('12')
+  await expect(confirm).toBeVisible()
   const workspace = page.getByRole('main', { name: '生产流程工作区' })
   await workspace.evaluate((element) => { element.scrollTop = element.scrollHeight })
   await expect(confirm).toBeInViewport()
@@ -62,7 +52,7 @@ test('assignment confirmation and void share the fixed top action bar', async ({
   await page.screenshot({ path: testInfo.outputPath('assignment-fixed-actions.png'), fullPage: true })
   await confirm.click()
   await expect.poll(() => posted).toEqual({
-    action: 'confirm_order', orderType: '大货', urgency: '紧急', orderQuantity: 12, handlerId: 'follower-test',
+    action: 'confirm_cad', cadResult: '可生产',
   })
 })
 

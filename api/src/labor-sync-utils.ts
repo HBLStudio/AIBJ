@@ -1,7 +1,7 @@
 import type { Pool } from 'pg'
 import { matchingDetailRows } from '../../shared/detail-row-match.js'
 import { hasLaborQuoterPowers, laborActionAllowed } from '../../shared/labor-actions.js'
-import { parseRecognitionResult } from '../../shared/recognition.js'
+import { quoteSyncCastingWeight } from './quote-sync-fields.js'
 import { laborFromSql, laborListMaterialSql, laborListRequirementsSql, laborListStyleSql, payloadFieldTextSql } from './labor-list-query.js'
 import { laborRelatedCalculationFields, laborWorkingMaterialStyle } from './labor-material.js'
 import { loadLaborFeeDetailRows } from './labor-quote-details.js'
@@ -51,15 +51,8 @@ export function laborSyncPairError(
   return null
 }
 
-function numericWeight(value: string) {
-  const match = value.match(/\d+(?:\.\d+)?/)
-  return match?.[0] ?? null
-}
-
 export function laborSyncCastingWeight(fields: Record<string, unknown>) {
-  const recognition = parseRecognitionResult(fields.识别结果) ?? {}
-  const raw = quoteFieldText(fields.倒模重量) || quoteFieldText(recognition.倒模重量)
-  return raw ? numericWeight(raw) : null
+  return quoteSyncCastingWeight(fields)
 }
 
 export function laborSyncDetailRows(sourceRows: unknown, material: string, style: string) {
@@ -100,7 +93,7 @@ export async function loadLaborSyncSourceRows(
   source: LaborQueryRow,
   material: string,
   style: string,
-) {
+): Promise<{ sourceFields: Record<string, unknown>; rows: ReturnType<typeof laborSyncDetailRows> }> {
   const sourceFields = payloadFields(source.fields)
   const stored = await pool.query<{ rows: unknown }>(
     'SELECT rows FROM labor_detail_sets WHERE labor_fee_confirmation_id = $1',
@@ -114,5 +107,7 @@ export async function loadLaborSyncSourceRows(
     material,
     style,
   })
-  return { sourceFields, rows: laborSyncSourceRows(loaded, material, style) }
+  const displayedWeight = laborSyncCastingWeight(sourceFields) ?? laborSyncCastingWeight(loaded.calculation.inputs.fields)
+  const effectiveSourceFields: Record<string, unknown> = { ...sourceFields, ...(displayedWeight !== null ? { 倒模重量: displayedWeight } : {}) }
+  return { sourceFields: effectiveSourceFields, rows: laborSyncSourceRows(loaded, material, style) }
 }

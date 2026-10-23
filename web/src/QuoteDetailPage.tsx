@@ -186,7 +186,9 @@ export function QuoteDetailPage({ onRecordIdChange, onLegacyQuoteChange, onUrgen
     })
     setSyncPreview(preview)
     setSyncDraftId(preview.draftId)
-    notify('success', '已载入同步明细，请点击保存后写入报价')
+    setProductDraft((current) => ({ ...current, castingWeight: preview.product.castingWeight }))
+    setCalculationFieldOverrides((current) => ({ ...current, 倒模重量: preview.product.castingWeight }))
+    notify('success', '已载入倒模重量、报价明细和备注，请点击保存后写入报价')
   }
 
   useEffect(() => {
@@ -386,7 +388,7 @@ export function QuoteDetailPage({ onRecordIdChange, onLegacyQuoteChange, onUrgen
         )}
       </div>
 
-      {quote && quoteId ? <QuoteCommentPanel recordId={quoteId} canEdit={Boolean(quote)} canMarkQuoterComment={canMarkQuoterComment} /> : null}
+      {quote && quoteId ? <QuoteCommentPanel recordId={quoteId} canEdit={Boolean(quote)} canMarkQuoterComment={canMarkQuoterComment} refreshKey={operationRecordsRefreshKey} /> : null}
       {leaveWarning && <ConfirmDialog title="有未保存的修改" message="离开此页面后，尚未保存的内容将丢失。" details={unsavedDetails} confirmLabel="仍要离开" variant="danger" onCancel={leaveWarning.reset} onConfirm={leaveWarning.proceed} />}
     </section>
   )

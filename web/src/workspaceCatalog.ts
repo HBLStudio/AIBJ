@@ -1,4 +1,4 @@
-export type WorkspaceId = 'quotation' | 'production' | 'labor' | 'contract' | 'data' | 'operations' | 'overview' | 'settings'
+export type WorkspaceId = 'quotation' | 'production' | 'labor' | 'contract' | 'data' | 'operations' | 'overview' | 'workflow' | 'settings'
 
 export type WorkspaceGroup = 'business' | 'admin'
 
@@ -17,6 +17,7 @@ export const workspaceCatalog: WorkspaceItem[] = [
   { id: 'operations', name: '运维管理', group: 'admin' },
   { id: 'overview', name: '仪表盘', group: 'admin' },
   { id: 'settings', name: '操作设置', group: 'admin' },
+  { id: 'workflow', name: '流程', group: 'admin' },
 ]
 
 export const workspaceNames: Record<string, string> = Object.fromEntries(workspaceCatalog.map((item) => [item.id, item.name]))
@@ -29,6 +30,7 @@ export const workspacePaths: Record<WorkspaceId, string> = {
   data: '/data',
   operations: '/operations',
   overview: '/overview',
+  workflow: '/workflow',
   settings: '/settings',
 }
 

@@ -74,7 +74,7 @@ export function QuoteBatchSyncConfirmDialog({
   return <div className="ui-overlay fixed inset-0 z-[61] flex items-center justify-center p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) close() }}>
     <section role="dialog" aria-modal="true" aria-labelledby="batch-sync-title" className="ui-dialog w-full max-w-2xl overflow-hidden rounded-xl border border-[#dce5e6] bg-white shadow-2xl">
       <header className="flex items-start justify-between gap-4 border-b border-[#e5ebec] px-5 py-4">
-        <div><h2 id="batch-sync-title" className="text-base font-semibold text-[#2a3c45]">{complete ? completeTitle : title}</h2><p className="mt-1 text-sm text-[#607078]">{complete ? `已成功同步 ${result?.syncedIds.length ?? 0} 条${failed ? `，${failed} 条未同步` : ''}。` : description ?? `将来源报价按材质和款式匹配后的明细同步并保存到以下 ${targets.length} 条报价；失效的半成品工费等保留各报价自己的。客户、规格、银价金价和银值金值不会覆盖。`}</p></div>
+        <div><h2 id="batch-sync-title" className="text-base font-semibold text-[#2a3c45]">{complete ? completeTitle : title}</h2><p className="mt-1 text-sm text-[#607078]">{complete ? `已成功同步 ${result?.syncedIds.length ?? 0} 条${failed ? `，${failed} 条未同步` : ''}。` : description ?? `将来源倒模重量、适用明细（含倒模费）同步到以下 ${targets.length} 条报价，并追加报价员备注和有权查看的私密备注，保留原有备注；失效的半成品工费等保留各报价自己的。客户、规格、银价金价和银值金值不会覆盖。`}</p></div>
         <button ref={closeButtonRef} type="button" aria-label="关闭弹窗" disabled={busy} onClick={close} className="grid size-8 shrink-0 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f5] disabled:opacity-50"><X size={17} /></button>
       </header>
       <div className="px-5 py-4">

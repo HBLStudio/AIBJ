@@ -87,7 +87,7 @@ export function LaborBatchSync({
       candidatesPath={`/api/labor-fee-confirmations/${encodeURIComponent(preview.candidateRecordId)}/sync-candidates`}
       {...laborSyncCandidatesModalProps}
       title="选择批量同步来源"
-      description="仅显示相同材质和款式的工费审核记录。可按记录 ID、SKU 搜索。将复制来源的倒模重量（如有）和全部报价明细，并立即保存到所选工费。"
+      description="仅显示相同材质和款式的工费审核记录。可按记录 ID、SKU 搜索。将复制来源倒模重量（如有）、全部报价明细（含倒模费），追加报价员备注和有权查看的私密备注，并立即保存到所选工费。"
       onSelect={async (id) => { setSourceRecordId(id) }}
       onClose={() => setCandidatesOpen(false)}
     />}
@@ -97,7 +97,7 @@ export function LaborBatchSync({
       title="确认批量同步工费"
       completeTitle="批量同步结果"
       targetHeading="目标工费"
-      description={`将来源工费的倒模重量（如有）和全部报价明细同步并保存到以下 ${preview.targets.length} 条工费。客户、规格、银价金价不会覆盖。`}
+      description={`将来源倒模重量（如有）和全部报价明细（含倒模费）同步到以下 ${preview.targets.length} 条工费，并追加报价员备注和有权查看的私密备注，保留原有备注。客户、规格、银价金价不会覆盖。`}
       onClose={close}
       onSubmit={submit}
     />}

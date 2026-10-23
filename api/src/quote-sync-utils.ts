@@ -91,6 +91,6 @@ export function syncProductPreview(fields: Record<string, unknown>) {
     customer: quoteFieldText(fields.客户名称),
     specification: quoteFieldText(recognition.规格),
     qualityRequirement: quoteFieldText(recognition.品质要求),
-    castingWeight: quoteFieldText(recognition.倒模重量),
+    castingWeight: quoteFieldText(fields.倒模重量) || quoteFieldText(recognition.倒模重量),
   }
 }

@@ -221,8 +221,9 @@ test('shows the production workspace for an order follower and hides create', as
   await expect(page.getByRole('button', { name: /全部/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /跟单提交CAD/ }).filter({ has: page.locator('strong') })).toBeVisible()
   await expect(page.getByRole('button', { name: '新建生产单' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '跟单提交CAD', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '跟单确认供应商', exact: true })).toBeVisible()
+  await expect(page.getByLabel('生产单操作')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '跟单提交CAD', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '跟单确认供应商', exact: true })).toHaveCount(0)
   await expect(page.getByText('当前没有符合条件的生产单。')).toBeVisible()
 })
 
@@ -519,13 +520,9 @@ test('sample media step is mobile-only and requires a photo plus video before su
     localStorage.setItem('e2e-touch-points', '0')
   })
   await page.reload()
-  await expect(page.getByRole('heading', { name: '请在手机端拍摄并提交样品影像' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '显示二维码' })).toBeVisible()
-  await page.getByRole('button', { name: '显示二维码' }).click()
-  await expect(page.getByRole('dialog', { name: '手机扫码打开生产单' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '用手机提交样品影像' })).toBeVisible()
   await expect(page.getByRole('img', { name: '当前生产单链接二维码' })).toHaveAttribute('src', /^data:image\/png;base64,/)
-  await page.getByRole('button', { name: '关闭二维码' }).click()
-  await expect(page.getByRole('dialog', { name: '手机扫码打开生产单' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '显示二维码' })).toHaveCount(0)
   await expect(page.getByLabel('拍摄样品照片')).toHaveCount(0)
   await expect(page.getByLabel('拍摄样品视频')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '跟单提交样品影像' })).toHaveCount(0)
@@ -654,6 +651,7 @@ test('follower confirm supplier requires choosing whether labor confirmation is 
 })
 
 test('opens a production order detail page with inline production details visible', async ({ page }, testInfo) => {
+  const sourceListParams = new URLSearchParams({ page: '2', pageSize: '20', query: 'DRAWER', status: 'all', category: 'sample_order', sortField: 'createdAt', sortDirection: 'desc' })
   const record = {
     id: 'po-drawer-1',
     feishuRecordId: 'recDrawer1',
@@ -746,14 +744,14 @@ test('opens a production order detail page with inline production details visibl
         view: 'all',
         page: 1,
         pageSize: 10,
-        total: 1,
+        total: 25,
         summary: { all: 1, cad_submit: 0, cad: 1, supplier: 0, sample: 0, follow: 0, done: 0, void: 0 },
         records: [record],
       }),
     })
   })
 
-  await page.goto('/production-orders')
+  await page.goto(`/production-orders?${sourceListParams}`)
   await expect(page.getByText('GSR-DRAWER-1')).toBeVisible()
   await page.getByText('GSR-DRAWER-1').click()
   await expect(page).toHaveURL(/\/production-orders\/po-drawer-1$/)
@@ -916,16 +914,20 @@ test('opens a production order detail page with inline production details visibl
   const quoteDetailsTop = await details.getByText('报价格明细').evaluate((el) => el.getBoundingClientRect().top)
   const salespersonTop = await details.getByText('业务员', { exact: true }).evaluate((el) => el.getBoundingClientRect().top)
   expect(salespersonTop).toBeGreaterThan(quoteDetailsTop)
+  await page.getByRole('button', { name: '返回列表' }).click()
+  await expect(page).toHaveURL(/\/production-orders\?/)
+  await expect(page).toHaveURL(/page=2/)
+  await expect(page).toHaveURL(/pageSize=20/)
+  await expect(page).toHaveURL(/query=DRAWER/)
+  await expect(page).toHaveURL(/category=sample_order/)
+  await expect(page.getByText('GSR-DRAWER-1')).toBeVisible()
+  await page.getByText('GSR-DRAWER-1').click()
+  await expect(details).toBeVisible()
   await details.getByRole('textbox', { name: '跟单 SKU' }).fill('GSR-DRAWER-1A')
   await expect(page.getByLabel('当前步骤操作').getByRole('button', { name: '保存资料' })).toBeVisible()
   await expect(page.getByLabel('当前步骤操作').getByRole('button', { name: '可生产' })).toBeVisible()
   await page.getByLabel('当前步骤操作').getByRole('button', { name: '保存资料' }).click()
   await expect.poll(() => saved).toBe(true)
-  await page.goto('/production-orders')
-  await expect(page).toHaveURL(/\/production-orders$/)
-  await expect(page.getByText('GSR-DRAWER-1')).toBeVisible()
-  await page.getByText('GSR-DRAWER-1').click()
-  await expect(details).toBeVisible()
   detail.status = '待确认样品'
   detail.actions = []
   await page.reload()

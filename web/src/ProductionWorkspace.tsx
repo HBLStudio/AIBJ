@@ -4,11 +4,9 @@ import { useWorkspaceListRequest } from './useWorkspaceListRequest'
 import { useWorkspaceColumnPersistence } from './useWorkspaceColumnPersistence'
 import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router'
-import { CheckCircle2, Gem, Plus, RotateCcw, Send, Truck } from 'lucide-react'
-import { requestJson } from './apiClient'
-import { readableApiError } from './errorMessages'
-import { useListPageVerticalScroll, useSelectOnlyFromCheckboxColumn } from './operationSettings'
+import { useLocation, useNavigate } from 'react-router'
+import { Gem, Plus } from 'lucide-react'
+import { useListPageVerticalScroll } from './operationSettings'
 import { ProductionStatusFilters } from './ProductionStatusFilters'
 import { UiButton } from './UiButton'
 import { formatBeijingDateTime } from './dateTime'
@@ -16,20 +14,16 @@ import { PersonBadge } from './PersonBadge'
 import { StatusBadge } from './StatusBadge'
 import { DataWorkspaceSelectTag } from './DataWorkspaceSelectTag'
 import { bindImageHover, useImagePreview } from './ImagePreview'
-import { ConfirmDialog } from './ConfirmDialog'
-import { ProductionChoiceDialog } from './ProductionChoiceDialog'
-import { ProductionConfirmOrderDialog } from './ProductionConfirmOrderDialog'
-import { ProductionConfirmSupplierDialog } from './ProductionConfirmSupplierDialog'
 import { ProductionManualDialog } from './ProductionManualDialog'
 import { ProductionColumnFilterMenu } from './ProductionColumnFilterMenu'
 import { columnFilterValueLabel } from './QuoteListColumnFilter'
-import { productionStatusDisplayLabel } from '../../shared/production-order-workflow'
+import { isProductionView, productionStatusDisplayLabel } from '../../shared/production-order-workflow'
+import { isProductionCategory } from '../../shared/production-workspace-views'
 import {
   applyWorkspaceColumnFilter,
   columnFilterMenuStyle,
   mergeWorkspaceFilterMeta,
   WorkspaceAppliedFilters,
-  WorkspaceBatchBar,
   WorkspaceFieldControls,
   WorkspacePagination,
   WorkspaceToolbar,
@@ -37,13 +31,14 @@ import {
   type WorkspaceColumnFilter,
   type WorkspaceSort,
 } from './WorkspaceListControls'
-import { WorkspaceSelectAllCheckbox, WorkspaceSelectionStatus, useWorkspaceHeaderSelection } from './WorkspaceSelectAllCheckbox'
-import { workspaceListIdsUrl } from './workspaceListSelection'
 import {
+  emptyWorkspaceListView,
   handleWorkspaceRowClick,
   handleWorkspaceRowKeyDown,
-  handleWorkspaceSelectCellClick,
+  resolveWorkspaceListView,
   useResetPageWhenFiltersChange,
+  useWorkspaceListViewPersistence,
+  workspaceListViewReturnTo,
   workspaceListFillClasses,
 } from './workspaceListViewState'
 import {
@@ -57,7 +52,7 @@ import {
   type ProductionListRecord,
   type ProductionListResponse,
 } from './productionWorkspaceTypes'
-import { productionViewActions, type ProductionView } from '../../shared/production-order-workflow'
+import type { ProductionView } from '../../shared/production-order-workflow'
 import type { ProductionCategory } from '../../shared/production-workspace-views'
 
 function ProductionListThumb({ record }: { record: ProductionListRecord }) {
@@ -105,39 +100,38 @@ function productionCell(field: string, record: ProductionListRecord) {
 
 export function ProductionWorkspace({
   canCreateManual,
-  canSalesAct = false,
-  canFollowAct = false,
 }: {
   canCreateManual: boolean
   canSalesAct?: boolean
   canFollowAct?: boolean
 }) {
+  const location = useLocation()
   const navigate = useNavigate()
   const listPageVerticalScroll = useListPageVerticalScroll()
-  const selectOnlyFromCheckboxColumn = useSelectOnlyFromCheckboxColumn()
   const listLayout = workspaceListFillClasses(listPageVerticalScroll)
-  const [view, setView] = useState<ProductionView>('all')
-  const [category, setCategory] = useState<ProductionCategory | ''>('')
-  const [query, setQuery] = useState('')
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [initialListView] = useState(() => resolveWorkspaceListView('production', location.search, emptyWorkspaceListView({ status: 'all' })))
+  const [view, setView] = useState<ProductionView>(() => isProductionView(initialListView.status) ? initialListView.status : 'all')
+  const [category, setCategory] = useState<ProductionCategory | ''>(() => isProductionCategory(initialListView.category ?? '') ? initialListView.category as ProductionCategory : '')
+  const [query, setQuery] = useState(initialListView.query)
+  const [page, setPage] = useState(initialListView.page)
+  const [pageSize, setPageSize] = useState(initialListView.pageSize)
   const [data, setData] = useState<ProductionListResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [createOpen, setCreateOpen] = useState(false)
   const [columnOrder, setColumnOrder] = useState(defaultProductionColumnOrder)
   const [visibleFieldIds, setVisibleFieldIds] = useState(defaultProductionVisibleFields)
-  const [filters, setFilters] = useState<WorkspaceColumnFilter[]>([])
-  const [sort, setSort] = useState<WorkspaceSort | null>(null)
+  const [filters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
+  const [sort, setSort] = useState<WorkspaceSort | null>(initialListView.sort)
   const [openMenu, setOpenMenu] = useState<{ field: string; rect: DOMRect } | null>(null)
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
-  const [cadOpen, setCadOpen] = useState(false)
-  const [sampleOpen, setSampleOpen] = useState(false)
-  const [voidOpen, setVoidOpen] = useState(false)
-  const [orderOpen, setOrderOpen] = useState(false)
-  const [remakeOpen, setRemakeOpen] = useState(false)
-  const [supplierOpen, setSupplierOpen] = useState(false)
-  const [busy, setBusy] = useState(false)
+
+  const { tableRef, onTableScroll, persistNow } = useWorkspaceListViewPersistence(
+    'production',
+    { page, pageSize, query, status: view, category, filters, sort, selectedIds: [] },
+    { scrollLeft: initialListView.scrollLeft, scrollTop: initialListView.scrollTop },
+    !loading,
+    listPageVerticalScroll,
+  )
 
   useEffect(() => {
     try {
@@ -152,7 +146,7 @@ export function ProductionWorkspace({
 
   useWorkspaceColumnPersistence(productionColumnStorageKey, columnOrder, visibleFieldIds)
 
-  const resetListPage = useMemo(() => () => { setPage(1); setSelectedIds(new Set()) }, [])
+  const resetListPage = useMemo(() => () => { setPage(1) }, [])
   useResetPageWhenFiltersChange({ query, status: `${view}:${category}`, filters, sort, pageSize }, resetListPage)
 
   const listParams = workspaceListSearchParams({ page, pageSize, query, status: view, filters, sort })
@@ -166,27 +160,10 @@ export function ProductionWorkspace({
 
   const records = useMemo(() => data?.records ?? [], [data])
   const summary = data?.summary ?? { all: 0, assign: 0, cad_submit: 0, cad: 0, supplier: 0, sample: 0, follow: 0, done: 0, void: 0 }
-  const viewActions = productionViewActions(view, { canSales: canSalesAct, canFollow: canFollowAct })
-    .filter((action) => data?.permissions ? data.permissions.actions.includes(action) : true)
   const showManualCreate = data?.permissions?.createManual ?? (data ? canCreateManual : false)
   const total = data?.total ?? 0
   const visibleColumns = columnOrder.filter((id) => visibleFieldIds.includes(id)).map((id) => productionFieldById.get(id)!).filter(Boolean)
   const tableMinWidth = 96 + visibleColumns.reduce((sum, field) => sum + (field.width ?? 128), 0)
-  const pageIds = useMemo(() => records.map((record) => record.id), [records])
-  const idsUrl = useMemo(() => {
-    const params = workspaceListSearchParams({ page, pageSize, query, status: view, filters, sort })
-    params.set('view', view)
-    if (category) params.set('category', category)
-    return workspaceListIdsUrl(`/api/production-workspace?${params}`)
-  }, [category, filters, page, pageSize, query, sort, view])
-  const headerSelection = useWorkspaceHeaderSelection({
-    pageIds,
-    selectedIds,
-    total,
-    idsUrl,
-    setSelectedIds,
-    onError: (message) => setError(message),
-  })
   const filterMetaById = useMemo(
     () => mergeWorkspaceFilterMeta(productionFields, data?.columnFilterFields ?? [], (field) => records.map((record) => productionFieldValue(field, record))),
     [data?.columnFilterFields, records],
@@ -197,39 +174,9 @@ export function ProductionWorkspace({
     return next
   })
   const toggleColumn = (id: string) => setVisibleFieldIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
-  const toggleOne = (id: string) => setSelectedIds((current) => {
-    const next = new Set(current)
-    if (next.has(id)) next.delete(id)
-    else next.add(id)
-    return next
-  })
   const openFilter = (event: React.MouseEvent<HTMLButtonElement>, field: string) => {
     setOpenMenu({ field, rect: event.currentTarget.getBoundingClientRect() })
   }
-  const runBatch = async (body: Record<string, unknown>) => {
-    if (!selectedIds.size) return
-    setBusy(true)
-    try {
-      const result = await requestJson<{ results?: Array<{ id: string; ok: boolean; error?: string }> }>('/api/production-workspace/batch', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ids: [...selectedIds], ...body }),
-      })
-      const failed = (result.results ?? []).filter((item) => !item.ok)
-      if (failed.length) setError(`成功 ${(result.results?.length ?? 0) - failed.length} 条，失败 ${failed.length} 条。${failed[0]?.error ? readableApiError({ error: failed[0].error }, failed[0].error) : ''}`)
-      else setError(null)
-      setSelectedIds(new Set(failed.map((item) => item.id)))
-      const params = workspaceListSearchParams({ page, pageSize, query, status: view, filters, sort })
-      params.set('view', view)
-      if (category) params.set('category', category)
-      setData(await requestJson<ProductionListResponse>(`/api/production-workspace?${params}`))
-    } catch (cause) {
-      setError(readableApiError(cause, '批量操作失败，请稍后重试。'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   useEffect(() => {
     if (!openMenu) return
     const close = (event: PointerEvent) => {
@@ -241,11 +188,14 @@ export function ProductionWorkspace({
   }, [openMenu])
 
   const menuStyle = openMenu ? columnFilterMenuStyle(openMenu.rect) : null
-  const selectedCount = selectedIds.size
-
+  const returnTo = workspaceListViewReturnTo(location.pathname, { page, pageSize, query, status: view, category, filters, sort })
+  const openDetail = (id: string) => {
+    persistNow()
+    navigate(`/production-orders/${encodeURIComponent(id)}`, { state: { returnTo } })
+  }
   return (
     <div className={listLayout.root}>
-      <ProductionStatusFilters summary={summary} categories={data?.categories} view={view} category={category} onChange={(value) => { setView(value); setPage(1); setSelectedIds(new Set()) }} onCategoryChange={(value) => { setCategory(value); setPage(1); setSelectedIds(new Set()) }} />
+      <ProductionStatusFilters summary={summary} categories={data?.categories} view={view} category={category} onChange={(value) => { setView(value); setPage(1) }} onCategoryChange={(value) => { setCategory(value); setPage(1) }} />
       <section className={listLayout.section}>
         <div className="shrink-0">
           <WorkspaceToolbar
@@ -270,47 +220,29 @@ export function ProductionWorkspace({
               />
             </div>
           ) : null}
-          <WorkspaceBatchBar
-            label="生产单操作"
-            end={showManualCreate ? <UiButton variant="primary" icon={Plus} className="shrink-0 self-end md:self-auto" onClick={() => setCreateOpen(true)}>新建生产单</UiButton> : undefined}
-          >
-            {viewActions.includes('confirm_order') && <UiButton disabled={!selectedCount || busy} icon={Send} onClick={() => setOrderOpen(true)}>业务指派跟单</UiButton>}
-            {viewActions.includes('confirm_cad') && <UiButton disabled={!selectedCount || busy} icon={CheckCircle2} onClick={() => setCadOpen(true)}>业务确认CAD</UiButton>}
-            {viewActions.includes('confirm_sample') && <UiButton disabled={!selectedCount || busy} icon={CheckCircle2} onClick={() => setSampleOpen(true)}>业务确认产品</UiButton>}
-            {viewActions.includes('void') && <UiButton variant="danger" disabled={!selectedCount || busy} icon={RotateCcw} onClick={() => setVoidOpen(true)}>作废</UiButton>}
-            {viewActions.includes('submit_cad') && <UiButton disabled={!selectedCount || busy} icon={Send} onClick={() => void runBatch({ action: 'submit_cad' })}>跟单提交CAD</UiButton>}
-            {viewActions.includes('confirm_supplier') && <UiButton disabled={!selectedCount || busy} onClick={() => setSupplierOpen(true)}>跟单确认供应商</UiButton>}
-            {viewActions.includes('mark_sample_returned') && <UiButton disabled={!selectedCount || busy} icon={Truck} onClick={() => void runBatch({ action: 'mark_sample_returned' })}>跟单寄回产品</UiButton>}
-            {viewActions.includes('submit_sample_photos') && <UiButton disabled={!selectedCount || busy} onClick={() => void runBatch({ action: 'submit_sample_photos' })}>跟单提交产品影像</UiButton>}
-            {viewActions.includes('confirm_remake') && <UiButton disabled={!selectedCount || busy} onClick={() => setRemakeOpen(true)}>跟单重做判断</UiButton>}
-            {viewActions.includes('confirm_void') && <UiButton variant="danger" disabled={!selectedCount || busy} onClick={() => void runBatch({ action: 'confirm_void' })}>跟单确认作废</UiButton>}
-            <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} onClear={headerSelection.clear} />
-          </WorkspaceBatchBar>
+          <div className="flex shrink-0 justify-end">
+            {showManualCreate && <UiButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</UiButton>}
+          </div>
           {error && <div role="alert" className="mt-3 flex items-center justify-between gap-3 text-sm text-danger"><span>{error}</span><UiButton size="sm" onClick={() => void reload()}>重试</UiButton></div>}
         </div>
         <div className={`mt-2 ${listLayout.tableCard}`}>
-          <div className="min-h-0 flex-1 overflow-auto">
+          <div ref={tableRef} onScroll={onTableScroll} className="min-h-0 flex-1 overflow-auto">
             <table className="w-full table-fixed text-[13px]" style={{ minWidth: tableMinWidth }}>
               <colgroup>
-                <col style={{ width: 44 }} />
                 <col style={{ width: 52 }} />
                 {visibleColumns.map((field) => <col key={field.id} style={{ width: field.width ?? 128 }} />)}
               </colgroup>
-              <WorkspaceRecordTableHead fields={visibleColumns} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="生产单" total={total} busy={headerSelection.busy} disabled={!records.length} workspace="production" checkboxName="选择当前生产单" onToggle={() => { void headerSelection.cycle() }} />} filters={filters} sort={sort} onOpenFilter={openFilter} />
+              <WorkspaceRecordTableHead fields={visibleColumns} filters={filters} sort={sort} onOpenFilter={openFilter} />
               <tbody>
                 {records.map((record, index) => {
-                  const selected = selectedIds.has(record.id)
                   return (
                     <tr
                       key={record.id}
                       tabIndex={0}
-                      className={`cursor-pointer text-[#40525b] outline-none hover:bg-[#f8fafb] focus-visible:bg-[#eef8f5] ${selected ? 'bg-[#eef8f5]' : ''}`}
-                      onClick={(event) => handleWorkspaceRowClick(event, { onOpen: () => navigate(`/production-orders/${record.id}`), onToggle: () => toggleOne(record.id) }, selectOnlyFromCheckboxColumn)}
-                      onKeyDown={(event) => handleWorkspaceRowKeyDown(event, { onOpen: () => navigate(`/production-orders/${record.id}`), onActivate: () => toggleOne(record.id), onMove: () => undefined })}
+                      className="cursor-pointer text-[#40525b] outline-none hover:bg-[#f8fafb] focus-visible:bg-[#eef8f5]"
+                      onClick={(event) => handleWorkspaceRowClick(event, { onOpen: () => openDetail(record.id), onToggle: () => openDetail(record.id) }, false)}
+                      onKeyDown={(event) => handleWorkspaceRowKeyDown(event, { onOpen: () => openDetail(record.id), onActivate: () => openDetail(record.id), onMove: () => undefined })}
                     >
-                      <td className="h-[80px] px-2 text-center" onClick={(event) => handleWorkspaceSelectCellClick(event, () => toggleOne(record.id))}>
-                        <input type="checkbox" aria-label={`选择生产单 ${record.sku || record.feishuRecordId || record.id}`} checked={selected} onChange={() => toggleOne(record.id)} onClick={(event) => event.stopPropagation()} className="size-4 accent-[#087f68]" />
-                      </td>
                       <td className="h-[80px] px-2 text-center tabular-nums text-[#607078]">{(page - 1) * pageSize + index + 1}</td>
                       {visibleColumns.map((field) => (
                         <td key={field.id} className={`h-[80px] max-w-0 px-2 align-middle ${productionLeftAlignedFields.has(field.id) ? 'text-left' : 'text-center'} text-sm text-[#607078]`}>{productionCell(field.id, record)}</td>
@@ -325,13 +257,7 @@ export function ProductionWorkspace({
           <WorkspacePagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} onPageSizeChange={(next) => { setPageSize(next); setPage(1) }} />
         </div>
       </section>
-      {createOpen && <ProductionManualDialog onClose={() => setCreateOpen(false)} onCreated={(id) => { setCreateOpen(false); navigate(`/production-orders/${id}`) }} />}
-      {cadOpen && <ProductionChoiceDialog title="业务确认CAD" options={['可生产', '重画', '作废']} reasonFor={['重画', '作废']} busy={busy} onCancel={() => setCadOpen(false)} onConfirm={async (cadResult, reason) => { setCadOpen(false); await runBatch({ action: 'confirm_cad', cadResult, reason }) }} />}
-      {sampleOpen && <ProductionChoiceDialog title="业务确认产品" options={['入库发货', '重新做']} busy={busy} onCancel={() => setSampleOpen(false)} onConfirm={async (sampleResult) => { setSampleOpen(false); await runBatch({ action: 'confirm_sample', sampleResult }) }} />}
-      {voidOpen && <ConfirmDialog title="作废生产单" message="请填写作废原因。" confirmLabel="申请作废" variant="danger" reasonRequired busy={busy} onCancel={() => setVoidOpen(false)} onConfirm={async (reason) => { setVoidOpen(false); await runBatch({ action: 'void', reason }) }} />}
-      {orderOpen && <ProductionConfirmOrderDialog count={selectedCount} busy={busy} onCancel={() => setOrderOpen(false)} onConfirm={async (input) => { setOrderOpen(false); await runBatch({ action: 'confirm_order', ...input }) }} />}
-      {remakeOpen && <ProductionChoiceDialog title="跟单重做判断" options={['可以重新提供样品', '确认退货']} busy={busy} onCancel={() => setRemakeOpen(false)} onConfirm={async (remakeResult) => { setRemakeOpen(false); await runBatch({ action: 'confirm_remake', remakeResult }) }} />}
-      {supplierOpen && <ProductionConfirmSupplierDialog count={selectedCount} busy={busy} allowQuantity onCancel={() => setSupplierOpen(false)} onConfirm={async (input) => { setSupplierOpen(false); await runBatch({ action: 'confirm_supplier', ...input }) }} />}
+      {createOpen && <ProductionManualDialog onClose={() => setCreateOpen(false)} onCreated={(id) => { setCreateOpen(false); persistNow(); navigate(`/production-orders/${encodeURIComponent(id)}`, { state: { returnTo } }) }} />}
       {openMenu && menuStyle && createPortal(
         <ProductionColumnFilterMenu
           field={openMenu.field}

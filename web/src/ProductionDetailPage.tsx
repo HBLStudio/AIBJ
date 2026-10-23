@@ -248,7 +248,7 @@ export function ProductionDetailPage({
     setImageTab(tab)
   }
   const action = task.primaryAction && allowed.has(task.primaryAction) ? task.primaryAction : null
-  const workflowActions = action ? (
+  const workflowActions = action && !(action === 'submit_sample_photos' && !mobileClient) ? (
     <>
       {action === 'confirm_cad' && (
         <>
@@ -269,7 +269,6 @@ export function ProductionDetailPage({
       </>}
       {action === 'submit_cad' && <UiButton variant="primary" title={cadReady ? '提交已上传的 CAD 文件' : '还需上传 CAD 文件'} disabled={locked || !cadReady} onClick={() => { void submitCad() }}>提交</UiButton>}
       {action === 'submit_sample_photos' && mobileClient && <UiButton variant="primary" title={sampleReady ? `提交${detail?.orderType === '大货' ? '大货' : '样品'}照片和视频` : `还需${!samplePhotoReady ? '照片' : ''}${!samplePhotoReady && !sampleVideoReady ? '和' : ''}${!sampleVideoReady ? '视频' : ''}`} disabled={locked || !sampleReady} onClick={() => { void submitSamplePhotos() }}>{task.primaryLabel}</UiButton>}
-      {action === 'submit_sample_photos' && !mobileClient && <span role="status" className="text-sm text-muted">请在手机端拍摄并提交{detail?.orderType === '大货' ? '大货' : '样品'}影像</span>}
       {action === 'mark_sample_returned' && <UiButton variant="primary" disabled={locked} onClick={() => { void runAction({ action: 'mark_sample_returned' }) }}>{task.primaryLabel}</UiButton>}
       {action === 'confirm_remake' && <><UiButton variant="primary" disabled={locked} onClick={() => { void runAction({ action: 'confirm_remake', remakeResult: '可以重新提供样品' }) }}>可以重新提供样品</UiButton><UiButton variant="danger" disabled={locked} onClick={() => { void runAction({ action: 'confirm_remake', remakeResult: '确认退货' }) }}>确认退货</UiButton></>}
       {action === 'confirm_void' && <UiButton variant="danger" disabled={locked} onClick={() => { void runAction({ action: 'confirm_void' }) }}>确认作废</UiButton>}

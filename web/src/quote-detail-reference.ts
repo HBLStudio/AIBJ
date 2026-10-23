@@ -1,6 +1,6 @@
 import { formatDecimal } from "../../shared/decimal";
 import { isDetailGroupAllowed } from "../../shared/detail-rules";
-import { pearlCatalogUnitPrice } from "../../shared/pearl-pricing";
+import { normalizePearlUnit, pearlCatalogUnitPrice } from "../../shared/pearl-pricing";
 import type { ReferenceTableRecord } from "./ReferenceTableModal";
 import type { QuoteRow } from "./quoteTypes";
 import {
@@ -23,6 +23,7 @@ import {
 import { hasCastingFee } from "../../shared/casting-rules";
 import { parseRecognitionResult } from "../../shared/recognition";
 import { cleanInfo } from "./quote-detail-info";
+import { cellValue } from "./quote-detail-calculations";
 import {
   displayReference,
   referenceFieldValues,
@@ -76,16 +77,19 @@ export function withCastingFeeRow(rows: DetailRow[], raw: string | null | undefi
   return fee ? [...withoutCastingFee, fee] : withoutCastingFee;
 }
 
-/** Build a row from the selected reference; replacement only retains its note. */
+/** Build a reference row; replacement retains its note and entered measures. */
 export function referenceRowFromRecord(record: ReferenceTableRecord, groupKey: GroupKey, material: string, existing?: DetailRow): DetailRow {
   const image = record.images[0];
   const fieldValues = referenceFieldValues(record);
+  const quantity = existing ? cellValue(existing, "quantity") : groupKey === "链条明细" || groupKey === "镶工费" ? "" : "1";
   const catalogUnit = catalogChainRateUnit(fieldValues.unit || "m");
-  const wearingUnit = wearingChainUnit(fieldValues.unit || "");
+  const wearingUnit = wearingChainUnit(existing && groupKey === "链条明细" ? cellValue(existing, "unit") : fieldValues.unit || "");
   const snapshotFields = Object.fromEntries(record.fields.map((field) => [field.label, field.value]));
   const pearlPiecePrice = groupKey === "珍珠费" ? pearlCatalogUnitPrice(snapshotFields, "颗") : null;
   const pearlCmPrice = groupKey === "珍珠费" ? pearlCatalogUnitPrice(snapshotFields, "厘米") : null;
-  const pearlPriceText = pearlPiecePrice == null ? "" : formatDecimal(pearlPiecePrice);
+  const pearlUnit = normalizePearlUnit(existing ? cellValue(existing, "unit") : "颗");
+  const pearlPrice = pearlUnit === "厘米" ? pearlCmPrice : pearlPiecePrice;
+  const pearlPriceText = pearlPrice == null ? "" : formatDecimal(pearlPrice);
   return {
     id: existing?.id ?? crypto.randomUUID(),
     groupKey,
@@ -100,17 +104,19 @@ export function referenceRowFromRecord(record: ReferenceTableRecord, groupKey: G
         : {}),
       ...(groupKey === "石头明细" && /天然钻|培育钻/.test(displayReference(record)) ? { unit: "ct" } : {}),
       ...(groupKey === "珍珠费" ? {
-        unit: "颗",
-        quantity: "1",
+        unit: pearlUnit,
+        quantity,
         unitPrice: pearlPriceText,
         ...(pearlPiecePrice != null ? { 每颗单价: formatDecimal(pearlPiecePrice) } : {}),
         ...(pearlCmPrice != null ? { 每厘米单价: formatDecimal(pearlCmPrice) } : {}),
       } : {}),
+      ...(existing ? { quantity } : {}),
+      ...(existing && (groupKey === "链条明细" || groupKey === "珍珠费") ? { length: cellValue(existing, "length") } : {}),
     },
-    ...(groupKey === "珍珠费" || groupKey === "石头明细" ? { referenceSnapshot: { fields: snapshotFields } } : {}),
+    ...(groupKey === "珍珠费" || groupKey === "石头明细" || groupKey === "链条明细" ? { referenceSnapshot: { fields: snapshotFields } } : {}),
     ...(image ? { imageUrl: image.url } : {}),
     unitPrice: groupKey === "珍珠费" ? pearlPriceText : fieldValues.unitPrice || "",
-    quantity: groupKey === "链条明细" || groupKey === "镶工费" ? "" : "1",
+    quantity,
     subtotal: "",
     note: existing?.note || existing?.fieldValues?.note || "",
   };

@@ -1,12 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { BarChart3, ChevronDown, Database, ServerCog, Settings, ShieldCheck } from 'lucide-react'
+import { BarChart3, ChevronDown, Database, GitBranch, ServerCog, Settings, ShieldCheck } from 'lucide-react'
 import { splitWorkspaceNav, workspacePaths, type WorkspaceId, type WorkspaceItem } from './workspaceCatalog'
 
 const adminIcons: Partial<Record<WorkspaceId, typeof Database>> = {
   data: Database,
   operations: ServerCog,
   overview: BarChart3,
+  workflow: GitBranch,
   settings: Settings,
 }
 

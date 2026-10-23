@@ -15,7 +15,7 @@ export function QuoteSyncSourceModal(props: {
   const labor = sourceType === 'labor'
   return <QuoteSyncCandidatesModal {...props} key={sourceType}
     candidatesPath={labor ? `/api/quotes/${encodeURIComponent(props.quoteId)}/sync-candidates?sourceType=labor` : undefined}
-    description={labor ? '可选择全部报价员、所有状态的工费审核记录。复制工费页面显示的明细（未独立保存时来自关联报价），按现有材质组和款式匹配，按当前报价重新计算。同步后请点击保存。' : props.description}
+    description={labor ? '可选择全部报价员、所有状态的工费审核记录。同步倒模重量、适用明细（含倒模费）、报价员备注和有权查看的私密备注；明细未独立保存时来自关联报价，目标按当前价格重新计算。同步后请点击保存。' : props.description}
     filterFields={labor ? laborSyncCandidateFilterFields : undefined}
     columnLabels={labor ? laborSyncCandidateColumnLabels : undefined}
     emptyText={labor ? '没有匹配的工费审核记录' : undefined}

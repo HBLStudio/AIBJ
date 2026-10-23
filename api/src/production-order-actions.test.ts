@@ -68,6 +68,89 @@ test('persists a required action reason as a production comment in the same tran
   assert.ok(beginIndex >= 0 && beginIndex < commentIndex && commentIndex < commitIndex)
 })
 
+test('void request is limited to CAD confirmation and waits for follower confirmation', async () => {
+  const queries: Array<{ sql: string; params?: unknown[] }> = []
+  const orderId = '22222222-2222-4222-8222-222222222222'
+  const client = {
+    query: async (sql: string, params?: unknown[]) => {
+      queries.push({ sql, params })
+      if (sql.includes('SELECT po.id, po.feishu_record_id')) {
+        return { rows: [{
+          id: orderId,
+          feishu_record_id: null,
+          create_method: 'manual',
+          order_type: '样品',
+          void_status: null,
+          cad_result: null,
+          sample_result: null,
+          remake_result: null,
+          shipped: null,
+          handler_union_id: 'on-follow',
+          salesperson_union_id: 'on-sales',
+          payload: { origin: 'test' },
+          contract_exported_at: null,
+          workflow_status: '待确认CAD',
+        }] }
+      }
+      return { rows: [] }
+    },
+    release: () => undefined,
+  }
+  const pool = {
+    query: async (sql: string) => sql.includes('SELECT DISTINCT r.code') ? { rows: [{ code: 'super_admin' }] } : { rows: [] },
+    connect: async () => client,
+  } as never
+
+  await applyProductionAction(pool, orderId, { userId: 'user-1', unionId: 'on-sales', name: '测试业务员' }, 'void', { reason: '客户取消' }, true)
+
+  const update = queries.find((item) => item.sql.startsWith('UPDATE production_orders SET'))
+  assert.ok(update)
+  assert.doesNotMatch(update?.sql ?? '', /void_status/)
+  assert.match(update?.sql ?? '', /workflow_status/)
+  assert.equal(update?.params?.includes('待确认作废'), true)
+  assert.equal(update?.params?.includes('作废'), false)
+  assert.equal(queries.some((item) => item.sql === 'COMMIT'), true)
+})
+
+test('void request is rejected after CAD confirmation', async () => {
+  const queries: string[] = []
+  const client = {
+    query: async (sql: string) => {
+      queries.push(sql)
+      if (sql.includes('SELECT po.id, po.feishu_record_id')) {
+        return { rows: [{
+          id: '33333333-3333-4333-8333-333333333333',
+          feishu_record_id: null,
+          create_method: 'manual',
+          order_type: '样品',
+          void_status: null,
+          cad_result: '可生产',
+          sample_result: null,
+          remake_result: null,
+          shipped: null,
+          handler_union_id: 'on-follow',
+          salesperson_union_id: 'on-sales',
+          payload: { origin: 'test' },
+          contract_exported_at: null,
+          workflow_status: '待确认供应商',
+        }] }
+      }
+      return { rows: [] }
+    },
+    release: () => undefined,
+  }
+  const pool = {
+    query: async (sql: string) => sql.includes('SELECT DISTINCT r.code') ? { rows: [{ code: 'super_admin' }] } : { rows: [] },
+    connect: async () => client,
+  } as never
+
+  await assert.rejects(
+    applyProductionAction(pool, '33333333-3333-4333-8333-333333333333', { userId: 'user-1', unionId: 'on-sales' }, 'void', { reason: '客户取消' }, true),
+    (error: unknown) => (error as { statusCode?: number }).statusCode === 409,
+  )
+  assert.equal(queries.includes('COMMIT'), false)
+})
+
 for (const source of [
   { name: 'local gray rollout', recordId: null, payload: { origin: 'test', productionFlow: 'local' }, testOnly: true, syncStatus: 'synced' },
   { name: 'local historical test', recordId: null, payload: { origin: 'test' }, testOnly: true, syncStatus: 'synced' },

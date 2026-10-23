@@ -36,7 +36,7 @@ type Props = {
 };
 
 export function QuoteDetailGroupTable({ groupKey, groupRows, material, columns, title, editable, isSalesView, showAuxiliary, hasImage, hasActions, canReplace, auxiliaryClass, imageClass, columnWidths, tableWidth, subtotalIndex, subtotalBefore, subtotalAfter, total, setRows, setDirty, setPicker, onDeleteRow }: Props) {
-  const auxiliaryHeader = groupKey === "倒模费" ? "倒模重量" : groupKey === "焊接费" ? "焊接类型" : groupKey === "其他费" ? "类型" : groupKey === "版费" ? "规格" : "辅助信息";
+  const auxiliaryHeader = groupKey === "石头明细" ? "石头规格" : groupKey === "倒模费" ? "倒模重量" : groupKey === "焊接费" ? "焊接类型" : groupKey === "其他费" ? "类型" : groupKey === "版费" ? "规格" : "辅助信息";
   return <div className="overflow-x-auto"><table className="w-full min-w-full table-fixed text-left text-[13px]" style={{ minWidth: `${tableWidth}px` }}>
     <colgroup>
       <col style={{ width: DETAIL_INDEX_COLUMN_WIDTH }} />
@@ -52,7 +52,7 @@ export function QuoteDetailGroupTable({ groupKey, groupRows, material, columns, 
       {showAuxiliary && <th className={`${auxiliaryClass} whitespace-nowrap px-4 py-3`}>{auxiliaryHeader}</th>}
       {canReplace && <th className="px-1 py-3" aria-label="修改明细" />}
       {hasImage && <th className={`${imageClass} whitespace-nowrap px-4 py-3`}>图片</th>}
-      {columns.map((column) => <th key={column.key} className={`whitespace-nowrap py-3 ${["unit", "length", "quantity"].includes(column.key) ? "px-2.5" : "px-4"}`}>{column.label}</th>)}
+      {columns.map((column) => <th key={column.key} className={`whitespace-nowrap py-3 ${["unit", "length", "quantity"].includes(column.key) ? "px-2.5" : "px-4"}`}>{groupKey === "石头明细" && column.key === "quantity" ? "数量（PCS）" : groupKey === "石头明细" && column.key === "stoneWeight" ? "单颗重量（CT）" : groupKey === "石头明细" && ["subtotal", "unitPrice"].includes(column.key) ? `${column.label}（元）` : column.label}</th>)}
       {hasActions && <th className="px-1 py-3" aria-label="删除明细" />}
       <th aria-hidden="true" />
     </tr></thead>

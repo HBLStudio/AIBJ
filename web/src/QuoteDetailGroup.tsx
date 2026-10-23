@@ -74,8 +74,8 @@ export function QuoteDetailGroup({ groupKey, groupRows, material, setRows, setDi
       <div className="flex min-w-0 items-center gap-2">
         <span className={hideTitle ? "sr-only" : "min-w-0 truncate text-sm font-semibold text-[#40525b]"}>{title}</span>
         {hasActions && <>
-          {(viewable || canAddCasting) && <button type="button" aria-label={canAddCasting ? `添加${title}` : `从参考表添加${title}`} title={canAddCasting ? `添加${title}` : "从参考表添加"} onClick={addReferenceRow} className="grid size-8 shrink-0 place-items-center rounded-md border border-[#b9d8cf] text-[#087f68]"><Plus size={16} /></button>}
-          {canAddCustom && <button type="button" aria-label={`添加${title}其他项`} title="添加其他明细" onClick={addCustomRow} className="grid size-8 shrink-0 place-items-center rounded-md border border-[#dce5e6] text-[#607078]"><PenLine size={15} /></button>}
+          {(viewable || canAddCasting) && <button type="button" aria-label={canAddCasting ? `添加${title}` : `从参考表添加${title}`} title={canAddCasting ? `添加${title}` : "从参考表添加"} onClick={addReferenceRow} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[#b9d8cf] px-2.5 text-xs font-medium text-[#087f68] hover:bg-[#eef8f5]"><Plus size={16} />{groupKey === "石头明细" ? "选石头" : canAddCasting ? `添加${title}` : "从参考表添加"}</button>}
+          {canAddCustom && <button type="button" aria-label={`添加${title}其他项`} title="添加其他明细" onClick={addCustomRow} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[#dce5e6] px-2.5 text-xs text-[#607078] hover:bg-white"><PenLine size={15} />添加自定义</button>}
         </>}
       </div>
       <span className="shrink-0 text-xs text-[#607078]">{groupRows.length} 项</span>

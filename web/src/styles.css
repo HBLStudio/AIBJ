@@ -179,6 +179,27 @@ img { display: block; }
   animation: ui-menu-in 140ms ease-out;
 }
 
+.workflow-svg-title {
+  fill: #1f3038;
+  font-size: 14px;
+  font-weight: 700;
+  font-family: var(--font-sans);
+}
+
+.workflow-svg-subtitle,
+.workflow-svg-edge-label {
+  fill: #607078;
+  font-size: 11px;
+  font-family: var(--font-sans);
+}
+
+.workflow-svg-lane {
+  fill: #087f68;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: var(--font-sans);
+}
+
 .production-step-actions {
   position: sticky;
   bottom: 0;

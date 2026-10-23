@@ -5,7 +5,7 @@ import { family, isCtSwitchableStone, isStoneCtUnit, stoneType } from "./quote-d
 export const DETAIL_INDEX_COLUMN_WIDTH = 48;
 export const DETAIL_AUXILIARY_COLUMN_WIDTH = 240;
 export const DETAIL_IMAGE_COLUMN_WIDTH = 128;
-export const DETAIL_REPLACE_COLUMN_WIDTH = 40;
+export const DETAIL_REPLACE_COLUMN_WIDTH = 88;
 export const DETAIL_DELETE_COLUMN_WIDTH = 40;
 const DETAIL_MEASURE_COLUMN_WIDTH = 120;
 
@@ -19,7 +19,7 @@ const DETAIL_COLUMN_WIDTHS: Record<string, number> = {
   unitPrice: 96,
   stoneWeight: 96,
   loss: 88,
-  subtotal: 96,
+  subtotal: 144,
   note: 144,
 };
 

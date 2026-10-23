@@ -199,8 +199,7 @@ export async function applyProductionAction(
         if (outbox) await enqueueJob(client, 'feishu.production_order.create', { orderId: copiedOrderId, outboxId: outbox.rows[0]?.id })
       }
     } else if (action === 'void') {
-      column.void_status = '作废'
-      Object.assign(patch, productionUpdateFields({ voidStatus: '作废' }))
+      // 申请作废只推进到待确认作废，最终作废由跟单确认动作写入。
     } else if (action === 'mark_shipped') {
       const shipped = input.shipped || '已发货'
       if (!isProductionShipped(shipped)) throw Object.assign(new Error('production_order_shipped_invalid'), { statusCode: 400 })

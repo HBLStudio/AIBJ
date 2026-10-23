@@ -7,7 +7,6 @@ export const QUOTE_SYNC_MATERIALS = [...QUOTE_SYNC_BASE_MATERIALS, ...QUOTE_SYNC
 export type QuoteSyncMaterial = (typeof QUOTE_SYNC_MATERIALS)[number];
 export type QuoteSyncMaterialGroup = "base" | "k-gold";
 
-const ALWAYS_KEEP_TARGET_GROUPS = new Set(["倒模费"]);
 const SEMI_FINISHED_GROUPS = new Set(["链条明细", "配件明细"]);
 const BASE_MATERIAL_SET = new Set<string>(QUOTE_SYNC_BASE_MATERIALS);
 const K_GOLD_MATERIAL_SET = new Set<string>(QUOTE_SYNC_K_GOLD_MATERIALS);
@@ -44,7 +43,7 @@ export function quoteSyncCandidatesDescription(material?: string | null, batchTa
   if (batchTargetCount != null) {
     return `仅显示同一款式且材质为 ${groupLabel}的报价；已选的 ${batchTargetCount} 条目标报价不会显示。`;
   }
-  return `仅显示同一款式且材质为 ${groupLabel}的报价。按材质和款式匹配明细：适用的从来源同步（含半成品工费），失效的保留当前报价。同步后请点击保存。`;
+  return `仅显示同一款式且材质为 ${groupLabel}的报价。同步来源倒模重量、适用的报价明细（含倒模费、半成品工费）、报价员备注和有权查看的私密备注。同步后请点击保存。`;
 }
 
 export function quoteSyncCopiesSemiFinishedLabor(sourceMaterial: string | null | undefined, targetMaterial: string | null | undefined) {
@@ -57,7 +56,6 @@ export function isQuoteSyncKeptGroup(
   targetMaterial?: string | null,
 ) {
   const group = String(groupKey ?? "").trim();
-  if (ALWAYS_KEEP_TARGET_GROUPS.has(group)) return true;
   if (!SEMI_FINISHED_GROUPS.has(group)) return false;
   return !quoteSyncCopiesSemiFinishedLabor(sourceMaterial, targetMaterial);
 }

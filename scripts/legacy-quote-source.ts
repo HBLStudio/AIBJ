@@ -80,7 +80,7 @@ export async function loadSourceRecords(input: {
   return records
 }
 
-async function resolveLegacyReviewDatabaseUrl() {
+export async function resolveLegacyReviewDatabaseUrl() {
   const fromEnv = process.env.LEGACY_QUOTE_READ_MODEL_DATABASE_URL?.trim()
   if (fromEnv) return fromEnv
   try {
