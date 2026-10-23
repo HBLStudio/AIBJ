@@ -216,6 +216,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
   const canCreateExcelOrder = canCreateExcelProductionOrders(roleCodes)
   const canBossBatch = roleCodes.includes('super_admin') || roleCodes.includes('boss')
   const canReaderExport = roleCodes.includes('labor_fee_reader')
+  const canQuoterDetailExport = roleCodes.includes('quoter')
   const canBatchFinalResults = canBatchUpdateLaborFinalResults(roleCodes)
   const batchFinalResultsStatusHint = roleCodes.includes('quoter') && !roleCodes.includes('boss') && !roleCodes.includes('super_admin')
     ? '报价处理'
@@ -321,6 +322,28 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
       },
     })
   }
+  const runQuoterDetailExport = () => {
+    if (!selectedIds.size || !canQuoterDetailExport) return
+    if (selectedIds.size > MAX_LABOR_READER_EXPORT_RECORDS) {
+      setError(`一次最多导出 ${MAX_LABOR_READER_EXPORT_RECORDS} 条工费明细。`)
+      return
+    }
+    const ids = [...selectedIds]
+    startOperation({
+      label: `导出工费明细（${ids.length} 条）`,
+      recordIds: ids,
+      entityPath: 'labor-fee',
+      execute: async ({ setStage }) => {
+        setStage('process')
+        const result = await requestBlob('/api/labor-fee-confirmations/detail-export', {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ recordIds: ids }),
+        })
+        downloadBlob(result.blob, result.fileName || '工费审核明细.xlsx')
+        setStage('finish')
+        return ids[0]
+      },
+    })
+  }
   const runBatchFinalResults = (values: LaborBatchFinalResultsValues) => {
     if (!selectedIds.size) return
     const ids = [...selectedIds]
@@ -382,6 +405,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
       <WorkspaceToolbar placeholder="搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔" query={query} onQueryChange={setQuery} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setStatus(''); setCategory(''); setFilters([]); setSort(null); setListReloadKey((value) => value + 1) }} action={<WorkspaceFieldControls fields={laborFields} columnOrder={columnOrder} visibleFieldIds={visibleFieldIds} onToggle={toggleColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultLaborColumnOrder); setVisibleFieldIds(defaultLaborVisibleFields) }} />} />
       {(filters.length > 0 || sort) ? <div className="mt-2"><WorkspaceAppliedFilters filters={filters} sort={sort} fieldLabel={(field) => laborFieldById.get(field)?.label ?? field} valueLabel={(filter) => columnFilterValueLabel(filter, filterMetaById.get(filter.field)?.type)} onRemoveFilter={(field) => setFilters((current) => current.filter((item) => item.field !== field))} onClearSort={() => setSort(null)} onClearAll={() => { setFilters([]); setSort(null) }} /></div> : null}
       <WorkspaceBatchBar label="批量工费操作" end={canCreateExcelOrder ? <UiButton variant="primary" icon={Plus} className="shrink-0 self-end md:self-auto" onClick={() => setDesignDevOpen(true)}>新建生产单</UiButton> : undefined}>
+        {canQuoterDetailExport && <UiButton disabled={!selectedIds.size || exportTooMany} title={exportTooMany ? `一次最多导出 ${MAX_LABOR_READER_EXPORT_RECORDS} 条工费明细` : selectedIds.size ? '导出当前选中工费记录的费用明细及图片' : '请先选择工费记录'} icon={FileOutput} onClick={runQuoterDetailExport}>导出明细</UiButton>}
         {canReaderExport && <UiButton disabled={!selectedIds.size || exportTooMany} title={exportTooMany ? `一次最多导出 ${MAX_LABOR_READER_EXPORT_RECORDS} 条确认工费` : selectedIds.size ? '按确认工费模板导出 Excel' : '请先选择审核通过的确认工费'} icon={FileOutput} onClick={() => runReaderExport()}>批量导出</UiButton>}
         {canBatchFinalResults && <UiButton disabled={!selectedIds.size} title={`批量修改${batchFinalResultsStatusHint}状态记录`} icon={Pencil} onClick={() => setBatchFinalOpen(true)}>批量修改</UiButton>}
         {canQuoterBatch && (

@@ -55,6 +55,7 @@ export type LaborReaderExportSource = {
   supplierName?: string | null
   finalPrice?: number | string | null
   finalPlateFee?: number | string | null
+  legacyLaborId?: string | null
   quoterName?: string | null
   fields: Record<string, unknown>
   related?: RelatedQuoteSnapshot | null
@@ -179,7 +180,7 @@ export function buildLaborReaderExportRow(source: LaborReaderExportSource): Labo
     productionRequirements: payloadFieldText(fields.生产要求) || '',
     quantity: parseQuantity(laborOrderQuantity(fields)),
     laborFee: numericOrNull(source.finalPrice) ?? payloadNumber(fields.工费),
-    supplierPlateFee: numericOrNull(source.finalPlateFee) ?? payloadNumber(fields.给供应商的版费),
+    supplierPlateFee: source.legacyLaborId ? numericOrNull(source.finalPlateFee) : numericOrNull(source.finalPlateFee) ?? payloadNumber(fields.给供应商的版费),
     note: joinedNotes(fields),
     estimatedLaborFee: laborReaderEstimatedLaborFee(calculation),
     businessCost: laborReaderBusinessCost(totalCost),

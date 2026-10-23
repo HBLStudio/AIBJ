@@ -154,7 +154,7 @@ export function toContractExportRecord(
   const fields = payloadFields(row.fields)
   const detail = mapLaborDetail(row, related)
   const laborFee = numberOrZero(row.final_price, payloadNumber(fields.工费))
-  const versionFee = numberOrZero(row.final_plate_fee, payloadNumber(fields.给供应商的版费))
+  const versionFee = numberOrZero(row.final_plate_fee, row.legacy_labor_id ? null : payloadNumber(fields.给供应商的版费))
   const quantity = numberOrZero(payloadNumber(fields.数量), payloadFieldText(fields.数量))
   return {
     material: detail.material ?? '',

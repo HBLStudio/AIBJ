@@ -30,6 +30,15 @@ test('maps legacy statuses and ignores malformed records', () => {
   assert.equal(parseLegacyLaborRecord({ record_id: 'x', fields: null }), null)
 })
 
+test('does not substitute supplier plate fee when legacy final plate fee is missing', () => {
+  const mapped = mapLegacyLabor({ recordId: 'rec-missing-final-plate', fields: {
+    版费: 250,
+    给供应商的版费: 180,
+    确认工费报价快照: JSON.stringify({ 最终价格: 18 }),
+  } })
+  assert.equal(mapped.finalPlateFee, null)
+})
+
 test('imports product SKU and historical material/style without importing pricing rows', () => {
   const mapped = mapLegacyLabor({ recordId: 'rec-product', fields: {
     'SKU（跟单填写）': [{ text: 'SKU-' }, { text: '123' }],

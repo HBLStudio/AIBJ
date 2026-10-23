@@ -60,7 +60,7 @@ export const laborSelect = `l.id, pq.id AS production_quote_id, pq.feishu_record
               l.final_price, l.final_plate_fee, l.urgent_at::text AS urgent_at,
               COALESCE(l.sync_status, pq.sync_status) AS sync_status, l.updated_at::text, l.created_at::text`
 
-export const contractSelect = `c.id, pq.id AS production_quote_id, pq.feishu_record_id,
+export const contractSelect = `c.id, pq.id AS production_quote_id, pq.feishu_record_id, l.legacy_labor_id,
               COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
               pq.payload -> 'fields' AS fields,
               production_order.production_order_payload,

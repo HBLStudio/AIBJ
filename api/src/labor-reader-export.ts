@@ -58,7 +58,7 @@ function contentDisposition(fileName: string) {
   return `attachment; filename="labor-reader-export.xlsx"; filename*=UTF-8''${encodeURIComponent(fileName)}`
 }
 
-function attachmentRefs(value: unknown): LaborReaderExportImageRef[] {
+export function attachmentRefs(value: unknown): LaborReaderExportImageRef[] {
   return normalizeQuoteImageMetadata(parseMaybeJson(value)).flatMap((attachment) => {
     const assetId = String(attachment.asset_id ?? '').trim()
     const fileToken = String(attachment.file_token ?? attachment.attachmentToken ?? attachment.id ?? '').trim() || assetId
@@ -72,7 +72,7 @@ function attachmentRefs(value: unknown): LaborReaderExportImageRef[] {
   })
 }
 
-async function loadExportImage(pool: Pool, config: AppConfig, attachment: LaborReaderExportImageRef): Promise<LaborReaderExportImage | null> {
+export async function loadExportImage(pool: Pool, config: AppConfig, attachment: LaborReaderExportImageRef): Promise<LaborReaderExportImage | null> {
   try {
     if (attachment.assetId) {
       const local = await readStoredFileAsset(pool, config, attachment.assetId)
@@ -94,6 +94,7 @@ export function toLaborReaderExportSource(row: LaborQueryRow, sequence: number, 
     supplierName: payloadFieldText(fields.修改供应商) || row.supplier_name,
     finalPrice: row.final_price,
     finalPlateFee: row.final_plate_fee,
+    legacyLaborId: row.legacy_labor_id,
     quoterName: row.quoter_name,
     fields,
     related,

@@ -97,7 +97,7 @@ test('contract list mapping uses supplier-contracts image base and owner confirm
   assert.match(source, /exportedAt: fieldDisplayTime\(fields\.合同导出时间\)/)
   assert.match(source, /finalPrice: numericOrNull\(row\.final_price\)/)
   assert.match(source, /finalAmount: numericOrNull\(row\.final_price\)/)
-  assert.match(source, /finalPlateFee: numericOrNull\(row\.final_plate_fee\)/)
+  assert.match(source, /finalPlateFee: row\.legacy_labor_id \? numericOrNull\(row\.final_plate_fee\)/)
 })
 
 test('labor detail order quantity uses production 数量, not jewelry 报价数量 or 产品描述', () => {
@@ -516,7 +516,7 @@ test('labor list 采购成本 uses related quote amount or 报价信息, not lab
   assert.equal(mapLaborList({ ...row, fields: { 报价信息: '采购成本：-' } }).purchaseCost, null)
 })
 
-test('labor list 版费 uses 业务报给客户的版费 and 最终版费 falls back to 给供应商的版费', () => {
+test('labor list 版费 uses 业务报给客户的版费; only non-legacy 最终版费 falls back to supplier plate fee', () => {
   const row = {
     id: 'l-plate',
     production_quote_id: 'pq-plate',
@@ -541,6 +541,7 @@ test('labor list 版费 uses 业务报给客户的版费 and 最终版费 falls 
   assert.equal(mapLaborList(row).plateFee, 80)
   assert.equal(mapLaborList(row).finalPlateFee, 70)
   assert.equal(mapLaborList({ ...row, final_plate_fee: null }).finalPlateFee, 50)
+  assert.equal(mapLaborList({ ...row, legacy_labor_id: 'old-labor-1', final_plate_fee: null }).finalPlateFee, null)
   assert.equal(mapLaborList({ ...row, final_plate_fee: null, fields: {} }).plateFee, null)
   assert.equal(mapLaborList({ ...row, final_plate_fee: null, fields: {} }).finalPlateFee, null)
 })

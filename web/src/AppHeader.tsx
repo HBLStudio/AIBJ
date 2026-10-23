@@ -25,6 +25,7 @@ type AppHeaderProps = {
   previewUser: AdminPreviewUser | null
   onActingRoleSelect: (user: AdminPreviewUser | null) => Promise<void>
   currentRecordId: string | null
+  currentLaborLocalId: string | null
   currentSku: string | null
   currentLegacyQuote: { id: string; url: string } | null
   currentLegacyLabor: { id: string; url: string } | null
@@ -35,7 +36,7 @@ type AppHeaderProps = {
 }
 
 export function AppHeader(props: AppHeaderProps) {
-  const { fillViewport, isDetailPage, onReturnToList, activeWorkspace, visibleWorkspaces, currentUser, previewUser, currentRecordId, currentSku, currentLegacyQuote, currentLegacyLabor } = props
+  const { fillViewport, isDetailPage, onReturnToList, activeWorkspace, visibleWorkspaces, currentUser, previewUser, currentRecordId, currentLaborLocalId, currentSku, currentLegacyQuote, currentLegacyLabor } = props
   return (
     <header className={`${fillViewport ? 'shrink-0 ' : ''}sticky top-0 z-30 border-b border-border bg-canvas/90 backdrop-blur`}>
       <div data-app-header-bar className={`flex h-[68px] items-center justify-between ${PAGE_SHELL_X}`}>
@@ -73,9 +74,10 @@ export function AppHeader(props: AppHeaderProps) {
           )}
         </div>
         <div className="flex min-w-0 flex-1 items-center justify-center px-4">
-          {(currentRecordId || currentLegacyLabor) && (
+          {(currentRecordId || currentLegacyLabor || currentLaborLocalId) && (
             <div className="hidden min-w-0 items-center gap-3 rounded-control border border-border-strong bg-surface px-3 py-1.5 md:flex" aria-label="当前记录信息">
-              {currentRecordId ? <><span className="shrink-0 text-xs font-semibold text-muted">记录 ID</span><code className="select-text whitespace-nowrap text-sm font-bold text-brand-ink">{currentRecordId}</code></> : currentLegacyLabor ? <><span className="shrink-0 text-xs font-semibold text-muted">旧工费 ID</span><LegacyRecordLink id={currentLegacyLabor.id} url={currentLegacyLabor.url} recordType="工费" className="max-w-64 truncate text-sm font-bold text-brand-ink hover:underline" /></> : null}
+              {activeWorkspace === 'labor' && currentLaborLocalId && currentLegacyLabor ? <><span className="shrink-0 text-xs font-semibold text-muted">新系统工费 ID</span><code className="select-text whitespace-nowrap text-sm font-bold text-brand-ink">{currentLaborLocalId}</code></> : currentRecordId ? <><span className="shrink-0 text-xs font-semibold text-muted">记录 ID</span><code className="select-text whitespace-nowrap text-sm font-bold text-brand-ink">{currentRecordId}</code></> : activeWorkspace === 'labor' && currentLaborLocalId ? <><span className="shrink-0 text-xs font-semibold text-muted">工费 ID</span><code className="select-text whitespace-nowrap text-sm font-bold text-brand-ink">{currentLaborLocalId}</code></> : null}
+              {currentLegacyLabor && <><span className="h-4 w-px bg-border" aria-hidden="true" /><span className="shrink-0 text-xs font-semibold text-muted">旧工费 ID</span><LegacyRecordLink id={currentLegacyLabor.id} url={currentLegacyLabor.url} recordType="工费" className="max-w-64 truncate text-sm font-bold text-brand-ink hover:underline" /></>}
               {currentRecordId && props.currentLaborUrgent ? <LaborUrgentChip /> : null}
               {currentRecordId && currentSku && <><span className="h-4 w-px bg-border" aria-hidden="true" /><span className="shrink-0 text-xs font-semibold text-muted">SKU</span><code className="max-w-64 truncate text-sm font-bold text-brand-ink" title={currentSku}>{currentSku}</code></>}
               {currentRecordId && currentLegacyQuote && <><span className="h-4 w-px bg-border" aria-hidden="true" /><span className="shrink-0 text-xs font-semibold text-muted">旧系统ID</span><QuoteLegacySystemIdLink id={currentLegacyQuote.id} url={currentLegacyQuote.url} /></>}

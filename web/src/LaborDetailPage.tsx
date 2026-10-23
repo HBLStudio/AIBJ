@@ -30,7 +30,7 @@ import { useFocusFirstError } from './focusFirstError'
 import { useAutoSaveDetailEdits } from './operationSettings'
 import { laborAutoSaveFieldsDirty, useDetailAutoSave } from './quoteAutoSave'
 
-export function LaborDetailPage({ onRecordIdChange, onLegacyLaborChange, onSkuChange, onRelatedQuoteChange, onRelatedQuoteLinkChange, onUrgentChange, canEdit = false, roleCodes = [], currentUnionId = null }: { onRecordIdChange?: (recordId: string | null) => void; onLegacyLaborChange?: (legacy: { id: string; url: string } | null) => void; onSkuChange?: (sku: string | null) => void; onRelatedQuoteChange?: (quoteId: string | null) => void; onRelatedQuoteLinkChange?: (canLink: boolean, open?: () => void) => void; onUrgentChange?: (urgent: boolean) => void; canEdit?: boolean; roleCodes?: string[]; currentUnionId?: string | null }) {
+export function LaborDetailPage({ onRecordIdChange, onLocalLaborIdChange, onLegacyLaborChange, onSkuChange, onRelatedQuoteChange, onRelatedQuoteLinkChange, onUrgentChange, canEdit = false, roleCodes = [], currentUnionId = null }: { onRecordIdChange?: (recordId: string | null) => void; onLocalLaborIdChange?: (recordId: string | null) => void; onLegacyLaborChange?: (legacy: { id: string; url: string } | null) => void; onSkuChange?: (sku: string | null) => void; onRelatedQuoteChange?: (quoteId: string | null) => void; onRelatedQuoteLinkChange?: (canLink: boolean, open?: () => void) => void; onUrgentChange?: (urgent: boolean) => void; canEdit?: boolean; roleCodes?: string[]; currentUnionId?: string | null }) {
   const location = useLocation()
   const navigate = useNavigate()
   const startOperation = useOperationCenter()
@@ -67,6 +67,7 @@ export function LaborDetailPage({ onRecordIdChange, onLegacyLaborChange, onSkuCh
     setLoading(true)
     setDetail(null)
     onRecordIdChange?.(null)
+    onLocalLaborIdChange?.(null)
     onLegacyLaborChange?.(null)
     onSkuChange?.(null)
     onRelatedQuoteChange?.(null)
@@ -91,6 +92,7 @@ export function LaborDetailPage({ onRecordIdChange, onLegacyLaborChange, onSkuCh
         setLinkQuoteOpen(false)
         setSelectedImageIndex(0)
         onRecordIdChange?.(detailPublicRecordId(next.feishuRecordId, next.id))
+        onLocalLaborIdChange?.(next.id)
         onLegacyLaborChange?.(next.legacyLaborId ? { id: next.legacyLaborId, url: next.legacyLaborUrl ?? '' } : null)
         onUrgentChange?.(laborIsUrgent(next.laborStatus, next.urgentAt))
         if (next.feishuRecordId && shouldCanonicalizeDetailId(laborId, next.feishuRecordId)) {
@@ -119,12 +121,13 @@ export function LaborDetailPage({ onRecordIdChange, onLegacyLaborChange, onSkuCh
       cancelled = true
       controller.abort()
       onRecordIdChange?.(null)
+      onLocalLaborIdChange?.(null)
       onLegacyLaborChange?.(null)
       onSkuChange?.(null)
       onRelatedQuoteChange?.(null)
       onUrgentChange?.(false)
     }
-  }, [laborId, location.state, navigate, onLegacyLaborChange, onRecordIdChange, onRelatedQuoteChange, onSkuChange, onUrgentChange, resetSync])
+  }, [laborId, location.state, navigate, onLegacyLaborChange, onLocalLaborIdChange, onRecordIdChange, onRelatedQuoteChange, onSkuChange, onUrgentChange, resetSync])
 
   useResolveFeishuRecordId({
     enabled: Boolean(laborId && looksLikeLocalUuid(laborId) && detail && !detail.feishuRecordId),
