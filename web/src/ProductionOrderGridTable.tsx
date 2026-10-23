@@ -10,6 +10,7 @@ type FillRange = Position & { endRow: number }
 const pinnedColumns = [{ left: 44 }]
 const fieldWidths: Record<string, number> = {
   sku: 156, orderType: 108, urgency: 124, orderQuantity: 96, expectedQuantity: 112,
+  style: 180, material: 112,
   mabangOrder: 132, salePrice: 96, customerVersionFee: 108, productionRequirements: 200, quoteDetails: 180, remark: 180,
 }
 type Props = {

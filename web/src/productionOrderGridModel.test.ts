@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fillGridDown, newGridRow, orderedGridColumns, parseGridClipboard, pasteGridCells, reorderGridColumn } from './productionOrderGridModel'
+import { fillGridDown, gridColumns, newGridRow, orderedGridColumns, parseGridClipboard, pasteGridCells, reorderGridColumn } from './productionOrderGridModel'
 
 test('parses Excel TSV cells with quoted tabs and newlines', () => {
   assert.deepEqual(parseGridClipboard('SKU-1\t"样品"\t"需要\n激光"\nSKU-2\t大货\t正常'), [
@@ -24,6 +24,21 @@ test('fills a selected column down without changing other fields', () => {
   const filled = fillGridDown(rows, 0, 2, 0)
   assert.deepEqual(filled.map((row) => row.sku), ['SKU-1', 'SKU-1', 'SKU-1'])
   assert.deepEqual(filled.map((row) => row.orderType), [[], [], []])
+})
+
+test('pastes and fills fixed material and style choices, rejecting unknown options', () => {
+  const rows = pasteGridCells([newGridRow(), newGridRow()], 0, 0, [
+    ['SKU', '款式', '材质'], ['A-1', '戒指', 'S925'],
+  ])
+  assert.equal(rows[0].style, '戒指')
+  assert.equal(rows[0].material, 'S925')
+  for (const key of ['style', 'material'] as const) {
+    const column = gridColumns.findIndex((item) => item.key === key)
+    assert.ok(column > 0)
+    assert.equal(fillGridDown(rows, 0, 1, column)[1][key], rows[0][key])
+  }
+  assert.throws(() => pasteGridCells(rows, 0, 0, [['SKU', '材质'], ['A-1', '未知材质']]), /材质须为/)
+  assert.throws(() => pasteGridCells(rows, 0, 0, [['SKU', '款式'], ['A-1', '未知款式']]), /款式须为/)
 })
 
 test('reorders editable columns while keeping SKU pinned, and pastes by the visible order', () => {

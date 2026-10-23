@@ -36,6 +36,49 @@ async function dragDown(page: Page, from: number, to: number, label: string) {
   await page.mouse.up()
 }
 
+test('material and style use fixed dropdown tags and are submitted with the order', async ({ page }, testInfo) => {
+  await openGrid(page)
+  const material = page.getByLabel('第1行材质', { exact: true })
+  const style = page.getByLabel('第1行款式', { exact: true })
+  await expect(material).toHaveValue('')
+  await expect(style).toHaveValue('')
+  await material.selectOption('S925')
+  await style.selectOption('戒指')
+  await expect(material.locator('..')).toContainText('S925')
+  await expect(style.locator('..')).toContainText('戒指')
+  await expect(material).toHaveClass(/opacity-0/)
+  await expect(style).toHaveClass(/opacity-0/)
+  await expect(material.locator('option')).toHaveCount(12)
+  await expect(style.locator('option')).toHaveCount(15)
+  await page.getByLabel('第1行 SKU', { exact: true }).fill('STYLE-MATERIAL-1')
+  await page.getByLabel('第1行订单类型', { exact: true }).selectOption('样品')
+  await page.getByLabel('第1行紧急程度', { exact: true }).selectOption('正常交期')
+  await page.getByLabel('第1行下单数量', { exact: true }).fill('2')
+  await page.getByLabel('第1行生产要求', { exact: true }).fill('按图制作')
+  const imageBase64 = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 20
+    canvas.getContext('2d')!.fillRect(0, 0, 20, 20)
+    return canvas.toDataURL('image/png').split(',')[1]
+  })
+  await page.getByLabel('第1行添加产品图', { exact: true }).setInputFiles({ name: 'product.png', mimeType: 'image/png', buffer: Buffer.from(imageBase64, 'base64') })
+  await page.getByLabel('生产单编辑表格', { exact: true }).evaluate((element) => { element.scrollLeft = 0 })
+  await expect(material).toBeInViewport()
+  await expect(style).toBeInViewport()
+  await page.screenshot({ path: testInfo.outputPath('production-material-style.png'), fullPage: true })
+  let submitted: Record<string, unknown> | undefined
+  await page.route('**/api/production-workspace', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    const body = route.request().postDataBuffer()!.toString('utf8')
+    const json = body.match(/name="payload"\r\n\r\n([^\r\n]+)/)?.[1]
+    submitted = json ? JSON.parse(json) : undefined
+    await route.fulfill({ status: 201, json: { orderId: 'po-material-style', status: 'created', syncStatus: 'synced' } })
+  })
+  await page.getByRole('button', { name: '提交生产单', exact: true }).click()
+  await expect.poll(() => submitted?.material).toBe('S925')
+  expect(submitted?.style).toBe('戒指')
+})
+
 test('adds a specified number of rows and validates limits without changing existing drafts', async ({ page }, testInfo) => {
   await openGrid(page)
   const count = page.getByRole('spinbutton', { name: '添加行数', exact: true })
@@ -183,7 +226,9 @@ test('reorders fields with the keyboard, uses the visible order for paste, and r
   await openGrid(page)
   await page.getByRole('button', { name: '字段顺序', exact: true }).click()
   const orderControl = page.getByRole('region', { name: '字段顺序配置', exact: true })
-  await expect(orderControl.getByRole('listitem')).toHaveCount(10)
+  await expect(orderControl.getByRole('listitem')).toHaveCount(12)
+  await expect(orderControl.getByRole('button', { name: '调整款式顺序', exact: true })).toHaveCount(1)
+  await expect(orderControl.getByRole('button', { name: '调整材质顺序', exact: true })).toHaveCount(1)
   await page.screenshot({ path: testInfo.outputPath('production-grid-field-order.png'), fullPage: true })
   const orderTypeHandle = orderControl.getByRole('button', { name: '调整订单类型顺序', exact: true })
   await orderTypeHandle.focus()

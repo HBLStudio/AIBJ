@@ -44,6 +44,8 @@ function localFields(input: LocalLaborInput, quoterName: string | null) {
   const laborStatus = input.needLaborConfirmation ? '报价处理' : '审核通过'
   return {
     SKU: text(payload.followerSku) || text(payloadFields['SKU(跟单提供)']) || input.order.sku || text(payload.sku) || '',
+    材质: text(payload.material) || '',
+    款式: text(payload.style) || '',
     生产要求: text(payload.followerRequirements) || text(payloadFields['生产要求（跟单填写）']) || text(payload.productionRequirements) || '',
     供应商: input.supplierName,
     修改供应商: input.supplierName,

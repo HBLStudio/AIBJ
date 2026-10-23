@@ -1,7 +1,8 @@
 import type { ProductionOrderFile, ProductionOrderInput } from './ProductionOrderDialog'
+import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options'
 
 export type GridRow = ProductionOrderInput & { rowId: string; idempotencyKey: string; result?: string; ok?: boolean }
-export type GridField = 'sku' | 'orderType' | 'urgency' | 'orderQuantity' | 'expectedQuantity' | 'mabangOrder' | 'salePrice' | 'customerVersionFee' | 'productionRequirements' | 'quoteDetails' | 'remark'
+export type GridField = 'sku' | 'style' | 'material' | 'orderType' | 'urgency' | 'orderQuantity' | 'expectedQuantity' | 'mabangOrder' | 'salePrice' | 'customerVersionFee' | 'productionRequirements' | 'quoteDetails' | 'remark'
 export type GridColumn = { key: GridField; label: string; width: string; multiline?: boolean; options?: string[] }
 export const GRID_MAX_ROWS = 100
 export const gridColumns: GridColumn[] = [
@@ -9,6 +10,8 @@ export const gridColumns: GridColumn[] = [
   { key: 'orderType', label: '订单类型', width: 'w-24', options: ['样品', '大货'] },
   { key: 'urgency', label: '紧急程度', width: 'w-28', options: ['紧急', '正常交期'] },
   { key: 'orderQuantity', label: '下单数量', width: 'w-24' },
+  { key: 'style', label: '款式', width: 'w-40', options: [...STYLE_OPTIONS] },
+  { key: 'material', label: '材质', width: 'w-28', options: [...MATERIAL_OPTIONS] },
   { key: 'expectedQuantity', label: '预计大货数量', width: 'w-28' },
   { key: 'mabangOrder', label: '马帮订单', width: 'w-32' },
   { key: 'salePrice', label: '售价', width: 'w-24' },
@@ -26,12 +29,12 @@ export const requiredGridFields = new Set<GridField>(['sku', 'orderType', 'urgen
 
 export const newGridRow = (): GridRow => ({
   rowId: globalThis.crypto.randomUUID(), idempotencyKey: globalThis.crypto.randomUUID(),
-  mabangOrder: '', sku: '', productionRequirements: '', orderType: [], urgency: '', orderQuantity: '',
+  mabangOrder: '', sku: '', style: '', material: '', productionRequirements: '', orderType: [], urgency: '', orderQuantity: '',
   expectedQuantity: '', salePrice: '', customerVersionFee: '', quoteDetails: '', remark: '', attachments: [],
 })
 
 export function gridCellValue(row: GridRow, key: GridField): string {
-  return key === 'orderType' ? row.orderType[0] ?? '' : row[key]
+  return key === 'orderType' ? row.orderType[0] ?? '' : row[key] ?? ''
 }
 
 export function updateGridCell(row: GridRow, key: GridField, value: string): GridRow {

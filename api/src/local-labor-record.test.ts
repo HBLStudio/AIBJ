@@ -11,6 +11,8 @@ const input = {
     salespersonUnionId: 'on-sales',
     payload: {
       followerSku: 'FOLLOWER-TEST-04',
+      material: 'S925',
+      style: '戒指',
       productionRequirements: '测试生产要求',
       followerRequirements: '跟单填写的生产要求',
       orderQuantity: 4,
@@ -52,6 +54,8 @@ test('creates an idempotent local labor and contract chain without Feishu ids', 
   assert.equal(payload.source?.origin, 'local_production_order')
   assert.equal(payload.fields?.SKU, 'FOLLOWER-TEST-04')
   assert.equal(payload.fields?.生产要求, '跟单填写的生产要求')
+  assert.equal(payload.fields?.材质, 'S925')
+  assert.equal(payload.fields?.款式, '戒指')
   assert.equal(payload.fields?.确认工费状态, '报价处理')
   const laborInsert = queries.find((item) => item.sql.includes('INSERT INTO labor_fee_confirmations'))
   assert.deepEqual(JSON.parse(String(laborInsert?.params?.[2])), { fields: payload.fields })
@@ -78,6 +82,10 @@ test('creates an approved contract path without a labor queue row when confirmat
   assert.equal(queries.some((item) => item.sql.includes('INSERT INTO labor_fee_confirmations')), false)
   assert.equal(queries.some((item) => item.sql.includes('INSERT INTO supplier_contracts')), true)
   assert.equal(queries.find((item) => item.sql.includes('INSERT INTO production_quotes'))?.params?.[5], '审核通过')
+  const contract = queries.find((item) => item.sql.includes('INSERT INTO supplier_contracts'))
+  const fields = JSON.parse(String(contract?.params?.[2])).fields
+  assert.equal(fields.材质, 'S925')
+  assert.equal(fields.款式, '戒指')
 })
 
 test('reuses an existing local quote and confirmation instead of duplicating records', async () => {

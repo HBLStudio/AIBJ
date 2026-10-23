@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { manualProductionTextFields as textFields, manualProductionNumberFields as numberFields } from './manual-production-order-errors.js'
+import { MATERIAL_OPTIONS, STYLE_OPTIONS } from './quote-product-options.js'
 
 function textField(field: keyof typeof textFields, required = false) {
   const { code, max } = textFields[field]
@@ -21,6 +22,8 @@ function numberField(field: keyof typeof numberFields, required = false) {
 export const manualProductionOrderSchema = z.object({
   handlerId: textField('handlerId'),
   sku: textField('sku', true),
+  material: z.enum([...MATERIAL_OPTIONS, ''], { error: 'production_order_material_invalid' }).optional().default(''),
+  style: z.enum([...STYLE_OPTIONS, ''], { error: 'production_order_style_invalid' }).optional().default(''),
   productionRequirements: textField('productionRequirements', true),
   orderType: z.enum(['样品', '大货'], { error: 'production_order_type_required' }),
   urgency: z.enum(['紧急', '正常交期'], { error: 'production_order_urgency_required' }),

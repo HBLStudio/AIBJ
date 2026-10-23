@@ -2,13 +2,15 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadConfig } from '../../shared/config.js'
 import { buildApp } from './app.js'
+import { mapContractList, mapLaborDetail } from './labor-workspace-map.js'
+import type { LaborQueryRow } from './labor-workspace-access.js'
 
-async function save(options: { role?: string; status?: string; lockedStatus?: string; fields: Record<string, string>; failWrite?: boolean }) {
+async function save(options: { role?: string; status?: string; lockedStatus?: string; fields: Record<string, string>; failWrite?: boolean; local?: boolean; initialFields?: Record<string, string> }) {
   const queries: Array<{ sql: string; params?: unknown[] }> = []
   const row = {
     id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', production_quote_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-    feishu_record_id: 'recLabor', labor_status: options.status ?? '审核通过', contract_status: '已下发',
-    quoter_union_id: 'on_test', labor_type: '原始工费', fields: { 生产要求: '原要求', 工费: '10' },
+    feishu_record_id: options.local ? null : 'recLabor', labor_status: options.status ?? '审核通过', contract_status: '已下发',
+    quoter_union_id: 'on_test', labor_type: '原始工费', fields: { 生产要求: '原要求', 工费: '10', ...options.initialFields },
   }
   const query = async (sql: string, params?: unknown[]) => {
     queries.push({ sql, params })
@@ -23,8 +25,8 @@ async function save(options: { role?: string; status?: string; lockedStatus?: st
   const pool = { query, connect: async () => ({ query, release() {} }) } as never
   const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool)
   try {
-    const response = await app.inject({ method: 'PUT', url: '/api/labor-fee-confirmations/recLabor', headers: { cookie: 'test_session=test' }, payload: { fields: options.fields } })
-    return { response, queries }
+    const response = await app.inject({ method: 'PUT', url: `/api/labor-fee-confirmations/${row.feishu_record_id || row.id}`, headers: { cookie: 'test_session=test' }, payload: { fields: options.fields } })
+    return { response, queries, row }
   } finally { await app.close() }
 }
 
@@ -51,6 +53,28 @@ test('approved field save denies non-quoter and mixed edits without writing data
     assert.equal(response.statusCode, 403, response.body)
     assert.equal(queries.some(({ sql }) => sql.startsWith('UPDATE')), false)
   }
+})
+
+test('local labor material and style edits become the contract values after review', async () => {
+  const { response, queries, row } = await save({
+    local: true, status: '报价处理', initialFields: { 材质: 'S925', 款式: '戒指' },
+    fields: { 材质: '18K', 款式: '吊坠' },
+  })
+  assert.equal(response.statusCode, 200, response.body)
+  const update = queries.find(({ sql }) => sql.includes('UPDATE production_quotes'))
+  const payload = update?.params?.[1] as { fields: Record<string, string> }
+  assert.equal(payload.fields.材质, '18K')
+  assert.equal(payload.fields.款式, '吊坠')
+  const snapshot = queries.find(({ sql }) => sql.includes('UPDATE labor_fee_confirmations SET snapshot'))
+  assert.deepEqual(JSON.parse(String(snapshot?.params?.[1])).fields, payload.fields)
+  const reviewedRow = { ...row, labor_status: '审核通过', fields: payload.fields } as LaborQueryRow
+  const detail = mapLaborDetail(reviewedRow)
+  const contract = mapContractList(reviewedRow)
+  assert.equal(detail.material, '18K')
+  assert.equal(detail.style, '吊坠')
+  assert.equal(contract.material, '18K')
+  assert.equal(contract.style, '吊坠')
+  assert.equal(queries.some(({ sql }) => sql.includes('INSERT INTO outbox_messages')), false)
 })
 
 test('rechecks approval status under row lock for concurrent saves', async () => {

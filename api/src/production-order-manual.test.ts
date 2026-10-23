@@ -40,7 +40,7 @@ async function fixture(options: { gray?: boolean; policy?: boolean; testOnly?: b
 }
 
 const headers = { cookie: 'test_session=test' }
-const input = { handlerId: 'on-follow', sku: 'MANUAL-1', productionRequirements: '本地生产要求', orderType: '样品', urgency: '正常交期', orderQuantity: '1' }
+const input = { handlerId: 'on-follow', sku: 'MANUAL-1', material: 'S925', style: '戒指', productionRequirements: '本地生产要求', orderType: '样品', urgency: '正常交期', orderQuantity: '1' }
 
 function formPayload(fields = input) {
   const boundary = 'aibj-manual-boundary'
@@ -80,6 +80,8 @@ for (const testOnly of [true, false]) {
       const payload = insert.params[3] as Record<string, unknown>
       assert.equal(payload.origin, 'test')
       assert.equal(payload.productionFlow, 'local')
+      assert.equal(payload.material, 'S925')
+      assert.equal(payload.style, '戒指')
       assert.equal(insert.params[4], 'on-sales')
       assert.match(insert.sql, /sync_status/)
       assert.match(insert.sql, /'synced'/)
@@ -120,6 +122,8 @@ for (const [field, value, code] of [
   ['orderType', '', 'production_order_type_required'],
   ['urgency', '', 'production_order_urgency_required'],
   ['urgency', '普通', 'production_order_urgency_required'],
+  ['material', '未知材质', 'production_order_material_invalid'],
+  ['style', '未知款式', 'production_order_style_invalid'],
   ['orderQuantity', '', 'production_order_quantity_required'],
   ['orderQuantity', 'NaN', 'production_order_quantity_invalid'],
   ['expectedQuantity', '-1', 'production_order_expected_quantity_invalid'],
