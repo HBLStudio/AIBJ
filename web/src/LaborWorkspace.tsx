@@ -387,7 +387,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
       }}
       secondaryLabel="流程状态"
       primary={[
-        { value: '', label: '全部工费', count: summary.total, icon: FileText },
+        { value: '', label: '全部', count: summary.total, icon: FileText },
         { value: 'category:bulk', label: '大货', count: summary.byCategory?.bulk ?? 0 },
         { value: 'category:sample', label: '样品', count: summary.byCategory?.sample ?? 0 },
         { value: 'category:legacy', label: '旧系统导入', count: summary.byCategory?.legacy ?? 0 },

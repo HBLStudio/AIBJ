@@ -306,7 +306,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser = false }: { canV
       }}
       secondaryLabel="流程状态"
       primary={[
-        { value: '', label: '全部合同', count: summary.total, icon: FileText },
+        { value: '', label: '全部', count: summary.total, icon: FileText },
         { value: 'category:changed', label: '变更', count: summary.byCategory?.changed ?? 0, icon: History },
         { value: 'category:unassigned-purchaser', label: '未分配采购员', count: summary.byCategory?.unassignedPurchaser ?? 0, icon: UserRoundX, disabled: !canViewUnassignedPurchaser, title: canViewUnassignedPurchaser ? undefined : '仅管理员可查看列表，采购员仅显示计数' },
       ]}
