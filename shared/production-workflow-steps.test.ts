@@ -11,6 +11,27 @@ test('production step progress distinguishes a current sample upload from comple
   assert.match(productionStepDescription('待提交样品图'), /手机.*照片和视频/)
 })
 
+test('orders without CAD skip CAD steps instead of showing them as completed', () => {
+  const direct = productionWorkflowSteps('待确认供应商', '样品', { hasCadImages: false })
+  assert.deepEqual(direct.map((step) => step.key), ['handler-assign', 'supplier', 'labor', 'contract', 'sample-return', 'sample-media', 'sample-review', 'complete'])
+  assert.equal(direct.find((step) => step.key === 'supplier')?.state, 'current')
+})
+
+test('saved CAD result keeps the completed CAD path visible', () => {
+  const withCad = productionWorkflowSteps('待确认供应商', '样品', { cadResult: '可生产' })
+  assert.equal(withCad.find((step) => step.key === 'cad-submit')?.state, 'done')
+  assert.equal(withCad.find((step) => step.key === 'cad-review')?.state, 'done')
+})
+
+test('CAD audit events keep CAD steps visible even when attachments are unavailable', () => {
+  const withHistory = productionWorkflowSteps('待确认供应商', '样品', {
+    hasCadImages: false,
+    workflowEvents: [{ action: 'production_order.confirm_cad' }],
+  })
+  assert.equal(withHistory.find((step) => step.key === 'cad-submit')?.state, 'done')
+  assert.equal(withHistory.find((step) => step.key === 'cad-review')?.state, 'done')
+})
+
 test('labor workflow uses review terminology', () => {
   assert.equal(productionWorkflowSteps('工费确认中', '样品').find((step) => step.key === 'labor')?.label, '等待工费审核')
   assert.match(productionStepDescription('工费确认中'), /工费审核工作台/)
