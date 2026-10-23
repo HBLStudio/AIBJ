@@ -10,7 +10,6 @@ import { multipartLimitError } from '../../shared/upload-limits.js'
 import { canCreateProductionOrder, getProductionWorkspaceRoles } from './production-order-access.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { notifyProductionCreated } from './production-order-notifications.js'
-import { productionHasAttachment } from './production-order-fields.js'
 
 
 const MAX_ORDER_ATTACHMENT_TOTAL_BYTES = 16 * 1024 * 1024
@@ -143,7 +142,7 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
         dxfFiles: uploadedMeta.dxfFiles,
       }
       const workflowStatus = parsed.data.handlerId
-        ? productionHasAttachment(payload, 'cadImages', 'CAD图') ? '待提交CAD' : '待确认供应商'
+        ? '待提交CAD'
         : '待指派跟单员'
       await client.query(
         `INSERT INTO production_orders (

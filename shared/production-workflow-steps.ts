@@ -5,6 +5,7 @@ export type ProductionWorkflowStep = {
 }
 
 type ProductionWorkflowStepOptions = {
+  createMethod?: string | null
   hasCadImages?: boolean
   cadResult?: string | null
   workflowEvents?: ReadonlyArray<{ action: string }>
@@ -26,11 +27,11 @@ const stepDefinitions = [
 export function productionWorkflowSteps(status: string, orderType: string | null, options: ProductionWorkflowStepOptions = {}): ProductionWorkflowStep[] {
   const cadEventNames = new Set(['production_order.submit_cad', 'production_order.confirm_cad', 'submit_cad', 'confirm_cad'])
   const hasCadEvent = options.workflowEvents?.some((event) => cadEventNames.has(event.action)) ?? false
-  const cadPathIncluded = options.hasCadImages !== false
-    || status === '待提交CAD'
-    || status === '待确认CAD'
-    || Boolean(options.cadResult?.trim())
-    || hasCadEvent
+  const cadPathSkipped = options.createMethod === 'sample_to_bulk'
+    && status !== '待提交CAD'
+    && status !== '待确认CAD'
+    && !hasCadEvent
+  const cadPathIncluded = !cadPathSkipped
   const applicableDefinitions = (orderType === '样品' || orderType === '大货'
     ? stepDefinitions.map((step) => orderType === '大货' && step.key.startsWith('sample-')
       ? { ...step, label: step.key === 'sample-return' ? '跟单寄回大货' : step.key === 'sample-media' ? '跟单提交大货影像' : '业务确认大货' }

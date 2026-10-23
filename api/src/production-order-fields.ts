@@ -152,6 +152,7 @@ export function productionHasAttachment(payload: unknown, localKey: string, feis
 }
 
 export function productionListStatus(input: {
+  createMethod?: string | null
   workflowStatus?: string | null
   handlerUnionId?: string | null
   voided: boolean
@@ -160,6 +161,7 @@ export function productionListStatus(input: {
   orderType: string | null
   sampleResult: string | null
 }) {
+  if (!input.voided && !input.complete && input.createMethod !== 'sample_to_bulk' && input.workflowStatus?.trim() === '待确认供应商' && !input.cadResult?.trim()) return '待提交CAD'
   if (input.workflowStatus?.trim()) return input.workflowStatus
   if (input.voided) return '已作废'
   if (input.complete) return '已完成'

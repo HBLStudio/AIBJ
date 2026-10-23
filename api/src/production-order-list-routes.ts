@@ -298,7 +298,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
           createMethod: row.create_method,
           createMethodLabel: productionCreateMethodLabel(row.create_method),
           orderType,
-          status: productionListStatus({ workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, voided, complete, cadResult: row.cad_result, orderType, sampleResult: row.sample_result }),
+          status: productionListStatus({ createMethod: row.create_method, workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, voided, complete, cadResult: row.cad_result, orderType, sampleResult: row.sample_result }),
           cadResult: row.cad_result,
           sampleResult: row.sample_result,
           shipped: row.shipped,

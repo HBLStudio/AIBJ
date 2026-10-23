@@ -167,6 +167,8 @@ async function saveProductionWorkspaceRecord(
     const locked = await client.query<{
       id: string
       feishu_record_id: string | null
+      create_method: string
+      cad_result: string | null
       void_status: string | null
       remake_result: string | null
       handler_union_id: string | null
@@ -175,7 +177,7 @@ async function saveProductionWorkspaceRecord(
       payload: unknown
       sku: string | null
     }>(
-      `SELECT po.id, po.feishu_record_id, po.void_status, po.remake_result, po.handler_union_id, po.salesperson_union_id, po.workflow_status, po.payload, po.sku
+      `SELECT po.id, po.feishu_record_id, po.create_method, po.cad_result, po.void_status, po.remake_result, po.handler_union_id, po.salesperson_union_id, po.workflow_status, po.payload, po.sku
          FROM production_orders po
         WHERE po.id = $1 AND po.deleted_at IS NULL AND po.create_method <> 'excel'
           AND (NOT $2::boolean OR po.payload->>'origin' = 'test')
@@ -198,13 +200,16 @@ async function saveProductionWorkspaceRecord(
     const isSalesOwner = roles.has('sales') && row.salesperson_union_id === session.unionId
     const handlerId = row.handler_union_id || (typeof payload.handlerId === 'string' ? payload.handlerId : '')
     const isAssignedFollower = roles.has('order_follower') && handlerId === session.unionId
+    const workflowStatus = row.create_method !== 'sample_to_bulk' && row.workflow_status === '待确认供应商' && !row.cad_result?.trim()
+      ? '待提交CAD'
+      : row.workflow_status
     const fieldPermissions = productionDetailFieldPermissions({
       salesPolicy: input.canSales,
       followerPolicy: input.canFollow,
       isSuperAdmin: roles.has('super_admin'),
       isSalesOwner,
       isAssignedFollower,
-      workflowStatus: row.workflow_status,
+      workflowStatus,
     })
     const hasSalesFields = input.sku !== undefined || input.productionRequirements !== undefined
     const hasFollowerFields = input.followerSku !== undefined || input.followerRequirements !== undefined
@@ -213,7 +218,7 @@ async function saveProductionWorkspaceRecord(
       followerPolicy: input.canFollow,
       isSuperAdmin: roles.has('super_admin'),
       isAssignedFollower,
-      workflowStatus: row.workflow_status,
+      workflowStatus,
     }, input.uploadedFiles.map((file) => file.slot))
     for (const slot of FOLLOWER_SLOTS) {
       const incoming = input.uploadedFiles.filter((file) => file.slot === slot).length

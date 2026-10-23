@@ -168,7 +168,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       isSuperAdmin,
       isSalesOwner,
       isAssignedFollower,
-      workflowStatus: row.workflow_status,
+      workflowStatus: productionListStatus({ createMethod: row.create_method, workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result }),
     })
     const actionCapabilities = productionDetailActionCapabilities({ isSuperAdmin, isSalesOwner, isAssignedFollower })
     const allowedActions = productionActionsFor(state, {
@@ -182,7 +182,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       createMethod: row.create_method,
       createMethodLabel: productionCreateMethodLabel(row.create_method),
       orderType: row.order_type,
-      status: productionListStatus({ workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result }),
+      status: productionListStatus({ createMethod: row.create_method, workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result }),
       actions: allowedActions,
       canSeeSupplier,
       followerSkuVisible: canSeeFollowerSku,

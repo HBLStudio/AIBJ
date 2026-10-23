@@ -14,7 +14,6 @@ import { buildProductionOrderQuoteDetails, MAX_ORDER_IMAGE_COUNT, orderSchema, r
 import { getQuoteScope, quoteBelongsToSalesScope } from './quote-access.js'
 import { getQuoteByIdOrFeishu } from './quote-store.js'
 import { quoteImageIdentity } from './quote-store-formatters.js'
-import { productionHasAttachment } from './production-order-fields.js'
 export { buildProductionOrderQuoteDetails, resolveProductionOrderTextFields } from './production-order-quote-fields.js'
 
 const MAX_ORDER_ATTACHMENT_TOTAL_BYTES = 16 * 1024 * 1024
@@ -197,7 +196,7 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
     const orderType = [...new Set(input.orderType)][0] === '大货' ? '大货' : input.orderType.includes('样品') ? '样品' : null
     const workflowStatus = localFlow
       ? input.handlerId
-        ? productionHasAttachment(payloadWithFiles, 'cadImages', 'CAD图') ? '待提交CAD' : '待确认供应商'
+        ? '待提交CAD'
         : '待指派跟单员'
       : '待提交CAD'
     await client.query(

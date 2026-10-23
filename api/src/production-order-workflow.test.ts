@@ -107,6 +107,7 @@ test('CAD submit/review and supplier actions follow the linear status', () => {
   assert.equal(productionActionReasonRequired('confirm_cad', '可生产'), false)
   assert.equal(productionActionReasonRequired('void'), true)
   assert.equal(productionCanSubmitCad(openCad), true)
+  assert.equal(productionCanSubmitCad({ ...openCad, workflowStatus: '待确认供应商' }), true)
   assert.equal(productionCanConfirmCad(openCad), false)
   assert.equal(productionCanConfirmCad({ ...openCad, workflowStatus: '待确认CAD' }), true)
   assert.equal(productionCanVoid(openCad), false)
@@ -114,7 +115,8 @@ test('CAD submit/review and supplier actions follow the linear status', () => {
   assert.equal(productionCanVoid({ ...openCad, cadResult: '可生产', workflowStatus: '待确认供应商' }), false)
   assert.equal(productionCanVoid({ ...openCad, cadResult: '可生产', workflowStatus: '待确认作废' }), false)
   assert.equal(productionCanVoid({ ...openCad, cadResult: '可生产', workflowStatus: '已作废' }), false)
-  assert.equal(productionCanConfirmSupplier({ ...openCad, workflowStatus: '待确认供应商' }), true)
+  assert.equal(productionCanConfirmSupplier({ ...openCad, workflowStatus: '待确认供应商' }), false)
+  assert.equal(productionCanConfirmSupplier({ ...openCad, createMethod: 'sample_to_bulk', workflowStatus: '待确认供应商' }), true)
   assert.equal(productionCanConfirmSupplier({ ...openCad, cadResult: '可生产' }), true)
   assert.equal(productionCanConfirmSample({
     ...openCad,
@@ -139,8 +141,8 @@ test('CAD submit/review and supplier actions follow the linear status', () => {
   assert.equal(productionStatusDisplayLabel('待寄回样品', '样品'), '跟单寄回样品')
 })
 
-test('handler confirmation skips CAD when a new order already has CAD images', () => {
-  assert.equal(productionNextStatus('confirm_order', undefined, '样品', false), '待确认供应商')
+test('handler assignment always starts the CAD submission and review path', () => {
+  assert.equal(productionNextStatus('confirm_order', undefined, '样品', false), '待提交CAD')
   assert.equal(productionNextStatus('confirm_order', undefined, '样品', true), '待提交CAD')
 })
 

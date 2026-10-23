@@ -51,7 +51,12 @@ export const productionListOrderTypeSql = `COALESCE(po.order_type,
     END, '')`
 
 export function productionStatusSql(alias = 'po') {
-  return `COALESCE(NULLIF(BTRIM(${alias}.workflow_status), ''), CASE WHEN ${alias}.handler_union_id IS NULL THEN '待指派跟单员' ELSE '待提交CAD' END)`
+  return `CASE
+    WHEN ${alias}.create_method <> 'sample_to_bulk'
+      AND NULLIF(BTRIM(${alias}.workflow_status), '') = '待确认供应商'
+      AND NULLIF(BTRIM(${alias}.cad_result), '') IS NULL THEN '待提交CAD'
+    ELSE COALESCE(NULLIF(BTRIM(${alias}.workflow_status), ''), CASE WHEN ${alias}.handler_union_id IS NULL THEN '待指派跟单员' ELSE '待提交CAD' END)
+  END`
 }
 
 export const productionCreateMethodLabelSql = `CASE po.create_method

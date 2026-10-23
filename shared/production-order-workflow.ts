@@ -181,6 +181,12 @@ function hasStamp(value: Date | string | null | undefined) {
   return Boolean(value && String(value).trim())
 }
 
+function supplierStepNeedsCad(state: Pick<ProductionWorkflowState, 'createMethod' | 'workflowStatus' | 'cadResult'>) {
+  return state.createMethod !== 'sample_to_bulk'
+    && state.workflowStatus === '待确认供应商'
+    && !hasText(state.cadResult)
+}
+
 export function inferProductionWorkflowStatus(state: ProductionWorkflowState): ProductionWorkflowStatus {
   if (state.voidStatus === '作废' || state.remakeResult === '确认退货') return '已作废'
   if (productionIsComplete({ ...state, workflowStatus: null })) return '已完成'
@@ -249,6 +255,7 @@ export function productionActionReasonRequired(action: ProductionAction, extra?:
 }
 
 function resolvedStatus(state: ProductionWorkflowState): ProductionWorkflowStatus {
+  if (supplierStepNeedsCad(state)) return '待提交CAD'
   if (state.workflowStatus && isProductionWorkflowStatus(state.workflowStatus)) return state.workflowStatus
   return inferProductionWorkflowStatus(state)
 }
@@ -295,7 +302,7 @@ export function productionCanAssignHandler(state: ProductionWorkflowState) {
   return resolvedStatus(state) === '待指派跟单员' && !hasText(state.handlerUnionId)
 }
 
-export function productionNextStatus(action: ProductionAction, extra?: string, orderType?: string | null, hasCadImages?: boolean): ProductionWorkflowStatus | null {
+export function productionNextStatus(action: ProductionAction, extra?: string, orderType?: string | null, _hasCadImages?: boolean): ProductionWorkflowStatus | null {
   if (action === 'submit_cad') return '待确认CAD'
   if (action === 'confirm_cad') {
     if (extra === '可生产') return '待确认供应商'
@@ -317,7 +324,9 @@ export function productionNextStatus(action: ProductionAction, extra?: string, o
     if (extra === '确认退货') return '已作废'
   }
   if (action === 'mark_shipped') return '已完成'
-  if (action === 'confirm_order') return orderType ? hasCadImages === false ? '待确认供应商' : '待提交CAD' : null
+  // 指派跟单后必须先经过 CAD 提交和业务确认；是否已有附件不改变流程节点。
+  // `sample_to_bulk` 复制单不经过此动作，它在创建时已沿用已确认的 CAD 结果。
+  if (action === 'confirm_order') return orderType ? '待提交CAD' : null
   return null
 }
 

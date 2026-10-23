@@ -354,6 +354,7 @@ export function ProductionDetailPage({
       {!detailQuery.isPending && pageError && !detail && <div role="alert" className="min-w-0 flex-1 self-start rounded-panel border border-danger bg-danger-surface p-5 text-sm text-danger"><p>{pageError}</p><div className="mt-4 flex flex-wrap gap-2"><UiButton icon={RefreshCw} onClick={() => { void detailQuery.refetch() }}>重试</UiButton><UiButton icon={ArrowLeft} onClick={() => navigate(workspaceListReturnPath(location.state, '/production-orders'))}>返回列表</UiButton></div></div>}
       {!detailQuery.isPending && detail && <>
         {!isMobileSampleWorkspace && <ProductionWorkflowProgress steps={productionWorkflowSteps(detail.status, detail.orderType, {
+          createMethod: detail.createMethod,
           hasCadImages: Boolean(detail.cadImages?.length),
           cadResult: detail.cadResult,
           workflowEvents: detail.workflowEvents,
