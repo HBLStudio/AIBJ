@@ -60,6 +60,8 @@ test('list SKU only uses SKU fields, not 生产要求 text', () => {
   assert.equal(productionListStatus({ createMethod: 'quote_system', workflowStatus: '待确认供应商', handlerUnionId: 'follower', voided: false, complete: false, cadResult: null, orderType: '样品', sampleResult: null }), '待提交CAD')
   assert.equal(productionListStatus({ createMethod: 'sample_to_bulk', workflowStatus: '待确认供应商', handlerUnionId: 'follower', voided: false, complete: false, cadResult: '可生产', orderType: '大货', sampleResult: null }), '待确认供应商')
   assert.equal(productionListStatus({ workflowStatus: '待确认CAD', voided: false, complete: false, cadResult: null, orderType: '样品', sampleResult: null }), '待确认CAD')
+  assert.equal(productionListStatus({ workflowStatus: '待确认CAD', needsCadConfirmation: false, handlerUnionId: 'follower', voided: false, complete: false, cadResult: null, orderType: '样品', sampleResult: null }), '待确认供应商')
+  assert.equal(productionListStatus({ needsCadConfirmation: false, handlerUnionId: 'follower', voided: false, complete: false, cadResult: null, orderType: '样品', sampleResult: null }), '待确认供应商')
   assert.equal(
     firstProductionImage('po-1', [{ asset_id: 'accce8dc-3606-4592-a144-a6de95520ffc', file_token: 'tok', name: 'image.png' }])?.url,
     '/api/production-workspace/po-1/images/accce8dc-3606-4592-a144-a6de95520ffc',

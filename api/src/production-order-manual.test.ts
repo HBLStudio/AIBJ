@@ -41,7 +41,7 @@ async function fixture(options: { gray?: boolean; policy?: boolean; testOnly?: b
 }
 
 const headers = { cookie: 'test_session=test' }
-const input = { handlerId: 'on-follow', sku: 'MANUAL-1', material: 'S925', style: '戒指', productionRequirements: '本地生产要求', orderType: '样品', needsMold: true, urgency: '正常交期', orderQuantity: '1' }
+const input = { handlerId: 'on-follow', sku: 'MANUAL-1', material: 'S925', style: '戒指', productionRequirements: '本地生产要求', orderType: '样品', needsCadConfirmation: true, needsMold: true, urgency: '正常交期', orderQuantity: '1' }
 
 function formPayload(fields: Record<string, unknown> = input) {
   const boundary = 'aibj-manual-boundary'
@@ -143,6 +143,31 @@ test('manual bulk create requires an explicit mold confirmation choice', async (
     assert.equal(response.json().error, 'production_order_needs_mold_required')
     assert.equal(response.json().field, 'needsMold')
     assert.equal(f.queries.some(({ sql }) => sql === 'BEGIN' || sql.includes('INSERT INTO production_orders')), false)
+  } finally { await f.cleanup() }
+})
+
+test('manual sample and bulk create require an explicit CAD confirmation choice', async () => {
+  for (const orderType of ['样品', '大货']) {
+    const f = await fixture()
+    try {
+      const response = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...formPayload({ ...input, orderType, needsCadConfirmation: undefined, needsMold: orderType === '大货' ? true : undefined }) })
+      assert.equal(response.statusCode, 400)
+      assert.equal(response.json().error, 'production_order_needs_cad_confirmation_required')
+      assert.equal(response.json().field, 'needsCadConfirmation')
+      assert.equal(f.queries.some(({ sql }) => sql === 'BEGIN' || sql.includes('INSERT INTO production_orders')), false)
+    } finally { await f.cleanup() }
+  }
+})
+
+test('manual orders that do not need CAD start at supplier confirmation after handler assignment', async () => {
+  const f = await fixture()
+  try {
+    const response = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...formPayload({ ...input, needsCadConfirmation: false }) })
+    assert.equal(response.statusCode, 201)
+    const insert = f.queries.find(({ sql }) => sql.includes('INSERT INTO production_orders'))!
+    const payload = insert.params[3] as Record<string, unknown>
+    assert.equal(payload.needsCadConfirmation, false)
+    assert.equal(insert.params[7], '待确认供应商')
   } finally { await f.cleanup() }
 })
 

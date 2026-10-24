@@ -13,8 +13,8 @@ type LocalLaborInput = {
   order: ProductionOrderInput
   supplierName: string
   quoterUnionId: string
-  purchaserUnionId: string
-  purchaserName: string
+  purchaserUnionId: string | null
+  purchaserName: string | null
   needLaborConfirmation: boolean
 }
 
@@ -57,7 +57,7 @@ function localFields(input: LocalLaborInput, quoterName: string | null) {
     跟单员: input.order.handlerUnionId ? personField(input.order.handlerUnionId, null) : [],
     业务员: input.order.salespersonUnionId ? personField(input.order.salespersonUnionId, null) : [],
     报价员: personField(input.quoterUnionId, quoterName),
-    采购员: personField(input.purchaserUnionId, input.purchaserName),
+    采购员: input.purchaserUnionId ? personField(input.purchaserUnionId, input.purchaserName) : [],
     确认工费状态: laborStatus,
     合同状态: '未下发',
   }
@@ -71,7 +71,7 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
   const fields = localFields(input, quoter.rows[0]?.name ?? null)
   const laborStatus = input.needLaborConfirmation ? '报价处理' : '审核通过'
   const payload = {
-    source: { origin: 'local_production_order', production_order_id: input.order.id },
+    source: { origin: 'local_production_order', production_order_id: input.order.id, ...(objectValue(input.order.payload).workflowEntry === 'labor' ? { workflow_entry: 'labor' } : {}) },
     fields,
   }
   await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [input.order.id])

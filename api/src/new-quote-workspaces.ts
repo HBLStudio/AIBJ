@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import crypto from 'node:crypto'
 import type { Pool } from 'pg'
+import { lockProductionLaborOrder, syncProductionLaborSupplier } from './production-labor-entry.js'
 import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
 import { jsonbParam } from '../../shared/json.js'
@@ -138,6 +139,7 @@ export async function registerNewQuoteWorkspaceRoutes(app: FastifyInstance, conf
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
+      await lockProductionLaborOrder(client, row.production_quote_id)
       const current = await client.query<{ payload: Record<string, unknown>; labor_status: string | null; contract_status: string | null; quoter_union_id: string | null; legacy_labor_id: string | null; final_price: number | string | null; final_plate_fee: number | string | null; version: number | string }>(
         `SELECT pq.payload, pq.labor_status, pq.contract_status, pq.effective_quoter_union_id AS quoter_union_id,
                 l.legacy_labor_id,
@@ -198,6 +200,7 @@ export async function registerNewQuoteWorkspaceRoutes(app: FastifyInstance, conf
         await client.query('UPDATE labor_fee_confirmations SET final_plate_fee = $2 WHERE id = $1', [row.id, amounts.finalPlateFee])
       }
       await client.query('UPDATE labor_fee_confirmations SET version = version + 1 WHERE id = $1', [row.id])
+      await syncProductionLaborSupplier(client, row.production_quote_id, feishuFields)
       await client.query('INSERT INTO audit_logs (id, actor_id, action, entity_type, entity_id, before_value, after_value, source) VALUES ($1, $2, \'labor.fields.save\', \'labor_fee_confirmation\', $3, $4, $5, \'web\')', [crypto.randomUUID(), session.userId, row.id, { fields: currentFields, confirmation: confirmationBefore }, { fields: payloadUpdates, confirmation: confirmationAfter }])
       await insertLaborSaveRecord(client, {
         laborId: row.id,
@@ -219,6 +222,7 @@ export async function registerNewQuoteWorkspaceRoutes(app: FastifyInstance, conf
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined)
       request.log.error({ err: error }, 'Labor fields save failed')
+      if (error instanceof Error && ['production_order_supplier_invalid', 'production_order_purchaser_missing'].includes(error.message)) return reply.code(400).send({ error: error.message })
       await notifyLaborResult(pool, {
         operatorUnionId: session.unionId,
         action: 'save',

@@ -51,6 +51,7 @@ export type LaborListRecord = {
 }
 
 export type LaborDetail = Omit<LaborListRecord, 'purchaseCost' | 'plateFee' | 'finalPlateFee'> & {
+  canCompleteProductionSupplier?: boolean
   recognitionResult?: string | null
   recognitionDetails?: Array<{ key: string; label: string; value: string; itemIndex?: number; itemCount?: number; imageUrl?: string }>
   salesperson: LaborPerson | null

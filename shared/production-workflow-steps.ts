@@ -21,12 +21,14 @@ type WorkflowDefinition = {
 }
 
 type ProductionWorkflowStepOptions = {
+  workflowEntry?: string | null
   createMethod?: string | null
   hasCadImages?: boolean
   cadResult?: string | null
   sampleResult?: string | null
   remakeResult?: string | null
   needsMold?: boolean | null
+  needsCadConfirmation?: boolean | null
   skipLaborConfirmation?: boolean
   sourceSkipLaborConfirmation?: boolean | null
   workflowEvents?: readonly ProductionWorkflowEventFacts[]
@@ -167,8 +169,11 @@ export function productionWorkflowSteps(status: string, orderType: string | null
       ? { ...step, label: step.key === 'sample-media' ? '跟单提交产品影像' : '业务确认大货' }
       : step)
     : stepDefinitions.filter((step) => !step.key.startsWith('sample-'))
-  ).filter((step) => ((orderType === '大货' && options.needsMold === true) || step.key !== 'mold-media')
+  ).filter((step) => (options.workflowEntry !== 'labor' || !['handler-assign', 'cad-submit', 'cad-review', 'supplier'].includes(step.key)
+      || (step.key === 'supplier' && (status === '待确认供应商' || options.workflowEvents?.some((event) => event.action === 'production_order.confirm_supplier'))))
+    && ((orderType === '大货' && options.needsMold === true) || step.key !== 'mold-media')
     && (!options.skipLaborConfirmation || step.key !== 'labor')
+    && (options.needsCadConfirmation !== false || !['cad-submit', 'cad-review'].includes(step.key))
     && (cadPathIncluded || !['cad-submit', 'cad-review'].includes(step.key)))
   const voided = status === '已作废' || status === '待确认作废'
   const sampleToBulk = options.createMethod === 'sample_to_bulk'

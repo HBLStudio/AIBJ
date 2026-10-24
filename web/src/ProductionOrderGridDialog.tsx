@@ -7,8 +7,9 @@ import { manualProductionErrorMessages } from '../../shared/manual-production-or
 import { readableProductionOrderError } from './productionOrderErrors'
 import { UiButton } from './UiButton'
 import { ProductionOrderGridTable } from './ProductionOrderGridTable'
-import { GRID_MAX_ROWS, fillGridDown, gridAttachmentColumns, gridColumns, newGridRow, parseGridClipboard, pasteGridCells, updateGridCell, validateGridAttachments, type GridField, type GridRow } from './productionOrderGridModel'
+import { GRID_MAX_ROWS, appendImportedProductionRows, fillGridDown, gridAttachmentColumns, gridColumns, newGridRow, parseGridClipboard, pasteGridCells, updateGridCell, validateGridAttachments, type GridField, type GridRow } from './productionOrderGridModel'
 import { clipboardImageFilesByCell, parseClipboardHtmlTable } from './clipboardImageGrid'
+import { ProductionGridExcelActions } from './ProductionGridExcelActions'
 
 function clipboardCells(event: ClipboardEvent) {
   const html = event.clipboardData.getData('text/html')
@@ -143,7 +144,7 @@ export function ProductionOrderGridDialog({ onClose, onCreated }: { onClose: () 
       if (rawFiles.length) {
         event.preventDefault()
         setMessage(rawFiles.some((file) => /\.xlsx?$/i.test(file.name))
-          ? '请在 Excel 中复制单元格，再选中表格中的起始单元格粘贴。'
+          ? '如需导入工作簿，请使用上方「导入 Excel」；也可在 Excel 中复制单元格后粘贴。'
           : '请先选中产品图、客户 Logo 或 DXF 附件单元格，再粘贴文件。')
       }
       return
@@ -216,6 +217,10 @@ export function ProductionOrderGridDialog({ onClose, onCreated }: { onClose: () 
           </label>
           <UiButton icon={Plus} disabled={busy || rows.length >= GRID_MAX_ROWS} onClick={addRows}>添加</UiButton>
           <span className="text-xs text-muted">共 {rows.length} 行 / 最多 {GRID_MAX_ROWS} 行</span>
+          <ProductionGridExcelActions disabled={busy} onBusy={(value) => { busyRef.current = value; setBusy(value) }} onError={setMessage}
+            onImported={(imported) => {
+              setRows(appendImportedProductionRows(rows, imported))
+            }} />
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2 text-sm text-[#42645a]">
             <span>行高</span>
             <div role="group" aria-label="行高" className="flex overflow-hidden rounded-md border border-border">
@@ -236,6 +241,7 @@ export function ProductionOrderGridDialog({ onClose, onCreated }: { onClose: () 
         </div>
         <p className="rounded-lg border border-[#cce9df] bg-[#f1faf6] px-3 py-2 text-xs leading-6 text-[#42645a]">
           选中起始单元格后按 Ctrl+V，可粘贴 Excel 单元格区域；带表头时按列名匹配。拖动单元格右下角的小方块向下填充，双击可填充到最后一行。右上角可切换低、中、高行高，或输入 41–200 px 的自定义行高。附件列支持粘贴、拖入或选择实际文件。
+          也可下载模板后导入 .xlsx，产品图与客户 Logo 请嵌入对应单元格；DXF 不从 Excel 提取，请导入后逐行添加。导入会保留已有草稿并追加，检查后再提交。
         </p>
         {message && <p role="alert" className="whitespace-pre-line rounded bg-danger-surface p-2 text-sm text-danger">{message}</p>}
         <ProductionOrderGridTable rows={rows} busy={busy} onUpdate={update} onFiles={addFiles} onRemoveFile={removeFile}

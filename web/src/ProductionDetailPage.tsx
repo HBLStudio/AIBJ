@@ -8,6 +8,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { requestJson } from './apiClient'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ProductionConfirmOrderDialog } from './ProductionConfirmOrderDialog'
+import { ProductionSupplementaryAssignment } from './ProductionSupplementaryAssignment'
 import { ProductionConfirmSupplierDialog } from './ProductionConfirmSupplierDialog'
 import { ProductionBulkQuantityDialog } from './ProductionBulkQuantityDialog'
 import { ProductionTaskUpload } from './ProductionCurrentTask'
@@ -407,6 +408,7 @@ export function ProductionDetailPage({
       {!detailQuery.isPending && detail && <>
         {!isMobileSampleWorkspace && <ProductionWorkflowProgress steps={productionWorkflowSteps(detail.status, detail.orderType, {
           createMethod: detail.createMethod,
+          workflowEntry: productionPayloadText(detail.payload, 'workflowEntry'),
           hasCadImages: Boolean(detail.cadImages?.length),
           cadResult: detail.cadResult,
           sampleResult: detail.sampleResult,
@@ -414,9 +416,10 @@ export function ProductionDetailPage({
           workflowEvents: detail.workflowEvents,
           sourceSkipLaborConfirmation: detail.sourceSkipLaborConfirmation,
           needsMold: Boolean(detail.payload && typeof detail.payload === 'object' && !Array.isArray(detail.payload) && (detail.payload as Record<string, unknown>).needsMold === true),
+          needsCadConfirmation: !(detail.payload && typeof detail.payload === 'object' && !Array.isArray(detail.payload) && (detail.payload as Record<string, unknown>).needsCadConfirmation === false),
           skipLaborConfirmation: Boolean(detail.payload && typeof detail.payload === 'object' && !Array.isArray(detail.payload) && (detail.payload as Record<string, unknown>).skipLaborConfirmation === true),
         })} events={detail.workflowEvents} />}
-        <WorkflowWorkspace detail={detail} content={taskContent} actions={workflowActions || saveAction ? <>{workflowActions}{saveAction}</> : null} onActionHostReady={setActionHost} error={actionError} details={productInfo} />
+        <WorkflowWorkspace detail={detail} content={taskContent} actions={workflowActions || saveAction || (allowed.has('confirm_order') && action !== 'confirm_order') ? <>{workflowActions}{saveAction}{allowed.has('confirm_order') && action !== 'confirm_order' && <ProductionSupplementaryAssignment busy={locked} error={actionError} onAssign={(handlerId) => runAction({ action: 'confirm_order', handlerId })} />}</> : null} onActionHostReady={setActionHost} error={actionError} details={productInfo} />
       </>}
       {!detailQuery.isPending && detail && (
         <QuoteCommentPanel

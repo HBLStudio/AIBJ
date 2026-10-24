@@ -1,21 +1,24 @@
 import type { Pool } from 'pg'
 import { getPolicyRoles } from './permission-policies.js'
+import { hasProductionOwnerRole } from '../../shared/production-entry.js'
 
-export type ProductionWorkspaceRole = 'super_admin' | 'sales' | 'order_follower'
+export type ProductionWorkspaceRole = 'super_admin' | 'sales' | 'order_follower' | 'design_dev' | 'quoter'
 
-const productionRoleCodes: ProductionWorkspaceRole[] = ['super_admin', 'sales', 'order_follower']
+const productionRoleCodes: ProductionWorkspaceRole[] = ['super_admin', 'sales', 'order_follower', 'design_dev', 'quoter']
 
 export async function getProductionWorkspaceRoles(
   pool: Pool,
-  session: { userId: string | null; unionId?: string; actingAsRole?: string | null } | null,
+  session: { userId: string | null; unionId?: string; actingAsRole?: string | null; grayEnabled?: boolean } | null,
 ): Promise<Set<ProductionWorkspaceRole>> {
   const roles = await getPolicyRoles(pool, session, ['production'], 'workspace.access', productionRoleCodes)
-  return new Set([...roles].filter((role): role is ProductionWorkspaceRole => productionRoleCodes.includes(role as ProductionWorkspaceRole)))
+  return new Set([...roles].filter((role): role is ProductionWorkspaceRole =>
+    productionRoleCodes.includes(role as ProductionWorkspaceRole)
+      && (session?.grayEnabled === true || (role !== 'design_dev' && role !== 'quoter'))))
 }
 
 export function hasProductionWorkspaceAccess(roles: Iterable<string>) {
   const assigned = roles instanceof Set ? roles : new Set(roles)
-  return assigned.has('super_admin') || assigned.has('sales') || assigned.has('order_follower')
+  return hasProductionOwnerRole(assigned) || assigned.has('order_follower')
 }
 
 export function canFollowProductionOrder(roles: Iterable<string>) {
@@ -24,8 +27,7 @@ export function canFollowProductionOrder(roles: Iterable<string>) {
 }
 
 export function canCreateProductionOrder(roles: Iterable<string>) {
-  const assigned = roles instanceof Set ? roles : new Set(roles)
-  return assigned.has('super_admin') || assigned.has('sales')
+  return hasProductionOwnerRole(roles)
 }
 
 export function canActOnProductionOrder(roles: Iterable<string>) {
@@ -47,7 +49,7 @@ export function applyProductionVisibility(
   values.push(unionId)
   const me = `$${values.length}`
   const parts: string[] = []
-  if (assigned.has('sales')) parts.push(`po.salesperson_union_id = ${me}`)
+  if (hasProductionOwnerRole(assigned)) parts.push(`po.salesperson_union_id = ${me}`)
   if (assigned.has('order_follower')) {
     parts.push(`(COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) = ${me})`)
   }

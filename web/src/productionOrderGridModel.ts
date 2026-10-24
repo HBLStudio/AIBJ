@@ -2,13 +2,15 @@ import type { ProductionOrderFile, ProductionOrderInput } from './ProductionOrde
 import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options'
 import { DEFAULT_SALE_CURRENCY, SALE_CURRENCIES } from '../../shared/currencies'
 
-export type GridRow = Omit<ProductionOrderInput, 'needsMold'> & { needsMold: boolean | null; rowId: string; idempotencyKey: string; result?: string; ok?: boolean }
-export type GridField = 'sku' | 'style' | 'material' | 'orderType' | 'needsMold' | 'urgency' | 'orderQuantity' | 'expectedQuantity' | 'mabangOrder' | 'salePrice' | 'saleCurrency' | 'customerVersionFee' | 'productionRequirements' | 'quoteDetails' | 'remark'
+export type GridRow = Omit<ProductionOrderInput, 'needsCadConfirmation' | 'needsMold'> & { needsCadConfirmation: boolean | null; needsMold: boolean | null; rowId: string; idempotencyKey: string; result?: string; ok?: boolean }
+export type GridField = 'sku' | 'style' | 'material' | 'orderType' | 'needsCadConfirmation' | 'needsMold' | 'urgency' | 'orderQuantity' | 'expectedQuantity' | 'mabangOrder' | 'salePrice' | 'saleCurrency' | 'customerVersionFee' | 'productionRequirements' | 'quoteDetails' | 'remark'
 export type GridColumn = { key: GridField; label: string; width: string; multiline?: boolean; options?: string[] }
 export const GRID_MAX_ROWS = 100
+export const PRODUCTION_GRID_TEMPLATE = '生产单表格导入模板.xlsx'
 export const gridColumns: GridColumn[] = [
   { key: 'sku', label: '业务SKU', width: 'w-36' },
   { key: 'orderType', label: '订单类型', width: 'w-24', options: ['样品', '大货'] },
+  { key: 'needsCadConfirmation', label: '是否需要确认CAD', width: 'w-36', options: ['是', '否'] },
   { key: 'needsMold', label: '是否需要确认模具', width: 'w-32', options: ['是', '否'] },
   { key: 'urgency', label: '紧急程度', width: 'w-28', options: ['紧急', '正常交期'] },
   { key: 'orderQuantity', label: '下单数量', width: 'w-24' },
@@ -28,23 +30,33 @@ export const gridAttachmentColumns = [
   { slot: 'customerLogos', label: '客户 Logo', accept: 'image/*' },
   { slot: 'dxfFiles', label: 'DXF', accept: '.dxf' },
 ] as const
-export const requiredGridFields = new Set<GridField>(['orderType', 'needsMold', 'urgency', 'orderQuantity', 'style', 'material', 'productionRequirements'])
+export const requiredGridFields = new Set<GridField>(['orderType', 'needsCadConfirmation', 'needsMold', 'urgency', 'orderQuantity', 'style', 'material', 'productionRequirements'])
 
 export const newGridRow = (): GridRow => ({
   rowId: globalThis.crypto.randomUUID(), idempotencyKey: globalThis.crypto.randomUUID(),
-  mabangOrder: '', sku: '', style: '', material: '', productionRequirements: '', orderType: [], needsMold: null, urgency: '', orderQuantity: '',
+  mabangOrder: '', sku: '', style: '', material: '', productionRequirements: '', orderType: [], needsCadConfirmation: null, needsMold: null, urgency: '', orderQuantity: '',
   expectedQuantity: '', salePrice: '', saleCurrency: DEFAULT_SALE_CURRENCY, customerVersionFee: '', quoteDetails: '', remark: '', attachments: [],
 })
 
 export function gridCellValue(row: GridRow, key: GridField): string {
   if (key === 'orderType') return row.orderType[0] ?? ''
+  if (key === 'needsCadConfirmation') return row.needsCadConfirmation === null ? '' : row.needsCadConfirmation ? '是' : '否'
   if (key === 'needsMold') return row.needsMold === null ? '' : row.needsMold ? '是' : '否'
   return row[key] ?? ''
+}
+
+export function appendImportedProductionRows(current: GridRow[], imported: GridRow[]) {
+  const isBlank = current.length === 1 && !current[0]!.ok && !current[0]!.attachments?.length
+    && gridColumns.every(({ key }) => !gridCellValue(current[0]!, key) || (key === 'saleCurrency' && current[0]!.saleCurrency === DEFAULT_SALE_CURRENCY))
+  const retained = isBlank ? [] : current
+  if (retained.length + imported.length > GRID_MAX_ROWS) throw new Error(`导入后超过 ${GRID_MAX_ROWS} 行，请减少导入行数或删除空行后重试。`)
+  return [...retained, ...imported]
 }
 
 export function updateGridCell(row: GridRow, key: GridField, value: string): GridRow {
   if (row.ok) return row
   if (key === 'orderType') return { ...row, orderType: value ? [value] : [], needsMold: null, result: undefined }
+  if (key === 'needsCadConfirmation') return { ...row, needsCadConfirmation: value !== '' ? value === '是' : null, result: undefined }
   if (key === 'needsMold') return { ...row, needsMold: row.orderType[0] === '大货' && value !== '' ? value === '是' : null, result: undefined }
   return { ...row, [key]: value, result: undefined }
 }
@@ -72,6 +84,8 @@ export function parseGridClipboard(text: string): string[][] {
 const headerAliases: Record<string, string> = {
   'SKU': 'sku', '业务SKU': 'sku', '马帮单号': 'mabangOrder', '售价（RMB）': 'salePrice', '售价': 'salePrice', '售价单位': 'saleCurrency', '售价币种': 'saleCurrency',
   '是否需要模具': 'needsMold',
+  '是否需要确认CAD': 'needsCadConfirmation',
+  '是否需要确认 CAD': 'needsCadConfirmation',
   '收取客户的版费（RMB）': 'customerVersionFee', '客户Logo': 'customerLogos',
   '产品图片': 'productImages', '镭射DXF': 'dxfFiles',
 }

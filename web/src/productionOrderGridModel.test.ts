@@ -78,9 +78,9 @@ test('changing order type clears the mold choice so bulk must be confirmed expli
 })
 
 test('keeps the canonical field order for paste and fill operations', () => {
-  assert.deepEqual(gridColumns.slice(0, 5).map((column) => column.key), ['sku', 'orderType', 'needsMold', 'urgency', 'orderQuantity'])
+  assert.deepEqual(gridColumns.slice(0, 6).map((column) => column.key), ['sku', 'orderType', 'needsCadConfirmation', 'needsMold', 'urgency', 'orderQuantity'])
   const rows = pasteGridCells([newGridRow()], 0, 0, [['SKU-1']])
-  const pasted = pasteGridCells(rows, 0, 1, [['样品', '', '紧急']])
+  const pasted = pasteGridCells(rows, 0, 1, [['样品', '是', '否', '紧急']])
   assert.deepEqual(pasted[0]!.orderType, ['样品'])
   assert.equal(pasted[0]!.urgency, '紧急')
 })

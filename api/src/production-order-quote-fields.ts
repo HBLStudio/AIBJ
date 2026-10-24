@@ -13,6 +13,7 @@ export const orderSchema = z.object({
   sku: z.string().trim().max(200).optional().default(''),
   productionRequirements: z.string().trim().max(8_000).optional().default(''),
   orderType: z.array(z.enum(['样品', '大货'])).max(1).optional().default([]),
+  needsCadConfirmation: z.boolean().optional(),
   needsMold: z.boolean().optional(),
   urgency: z.enum(['紧急', '正常交期']).or(z.literal('')).optional().default(''),
   orderQuantity: z.string().trim().max(40).optional().default(''),
@@ -27,11 +28,15 @@ export const orderSchema = z.object({
   customerLogos: z.array(z.record(z.string(), z.unknown())).max(10).optional().default([]),
   dxfFiles: z.array(z.record(z.string(), z.unknown())).max(10).optional().default([]),
 }).superRefine((input, context) => {
+  if (input.orderType[0] && input.needsCadConfirmation === undefined) {
+    context.addIssue({ code: 'custom', path: ['needsCadConfirmation'], message: 'production_order_needs_cad_confirmation_required' })
+  }
   if (input.orderType[0] === '大货' && input.needsMold === undefined) {
     context.addIssue({ code: 'custom', path: ['needsMold'], message: 'production_order_needs_mold_required' })
   }
 }).transform((input) => ({
   ...input,
+  needsCadConfirmation: input.needsCadConfirmation ?? true,
   needsMold: input.orderType[0] === '样品' ? false : input.needsMold ?? false,
 }))
 

@@ -12,6 +12,8 @@ import { hasPolicyAction } from './permission-policies.js'
 import { notifyProductionCreated } from './production-order-notifications.js'
 import { convertSalePriceToRmb } from '../../shared/currencies.js'
 import { getSaleExchangeRate } from './exchange-rates.js'
+import { productionLaborEntryRole } from '../../shared/production-entry.js'
+import { ensureLocalLaborRecord } from './local-labor-record.js'
 
 
 const MAX_ORDER_ATTACHMENT_TOTAL_BYTES = 16 * 1024 * 1024
@@ -28,6 +30,7 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     if (!session.grayEnabled) return reply.code(423).send({ error: 'production_gray_required' })
     const roles = await getProductionWorkspaceRoles(pool, session)
+    const laborEntryRole = productionLaborEntryRole(roles)
     if (!canCreateProductionOrder(roles) || !await hasPolicyAction(pool, session, 'production', 'production.order.create')) {
       return reply.code(403).send({ error: 'production_order_manual_sales_only' })
     }
@@ -136,6 +139,7 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
       const payload = {
         origin: 'test',
         productionFlow: 'local',
+        ...(laborEntryRole ? { workflowEntry: 'labor', creationRole: laborEntryRole, quoterUnionId: session.unionId } : {}),
         handlerId: parsed.data.handlerId || null,
         mabangOrder: parsed.data.mabangOrder,
         sku: parsed.data.sku,
@@ -143,6 +147,7 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
         style: parsed.data.style,
         productionRequirements: parsed.data.productionRequirements,
         orderType: [parsed.data.orderType],
+        needsCadConfirmation: parsed.data.needsCadConfirmation,
         needsMold: parsed.data.needsMold,
         urgency: parsed.data.urgency,
         orderQuantity,
@@ -159,8 +164,8 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
         customerLogos: uploadedMeta.customerLogos,
         dxfFiles: uploadedMeta.dxfFiles,
       }
-      const workflowStatus = parsed.data.handlerId
-        ? '待提交CAD'
+      const workflowStatus = laborEntryRole ? '工费确认中' : parsed.data.handlerId
+        ? parsed.data.needsCadConfirmation ? '待提交CAD' : '待确认供应商'
         : '待指派跟单员'
       await client.query(
         `INSERT INTO production_orders (
@@ -168,10 +173,20 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
         ) VALUES ($1, NULL, $2, $3, $4, 'manual', $5, $6, $7, $8, 'synced')`,
         [orderId, session.userId, parsed.data.handlerId || null, payload, session.unionId, parsed.data.sku, parsed.data.orderType, workflowStatus],
       )
+      if (laborEntryRole) {
+        await ensureLocalLaborRecord(client, {
+          order: { id: orderId, sku: parsed.data.sku, orderType: parsed.data.orderType, handlerUnionId: parsed.data.handlerId || null, salespersonUnionId: session.unionId, payload },
+          supplierName: '',
+          quoterUnionId: session.unionId,
+          purchaserUnionId: null,
+          purchaserName: null,
+          needLaborConfirmation: true,
+        })
+      }
       await client.query(
         `INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source)
          VALUES ($1, $2, 'production_order.create_manual', 'production_order', $3, '{}'::jsonb, $4, 'web')`,
-        [session.userId, session.actingAsRole ?? null, orderId, { createMethod: 'manual', sku: parsed.data.sku }],
+        [session.userId, session.actingAsRole ?? null, orderId, { createMethod: 'manual', sku: parsed.data.sku, ...(laborEntryRole ? { workflowEntry: 'labor', creationRole: laborEntryRole } : {}) }],
       )
       if (idempotencyKey) await client.query('UPDATE manual_production_order_import_requests SET order_ids = $2 WHERE idempotency_key = $1', [idempotencyKey.trim(), [orderId]])
       await client.query('COMMIT')

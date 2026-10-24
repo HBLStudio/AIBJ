@@ -64,6 +64,7 @@ export type ProductionWorkflowState = {
   hasSampleImages?: boolean
   hasMoldImages?: boolean
   needsMold?: boolean | null
+  needsCadConfirmation?: boolean | null
   sampleReturnedAt?: Date | string | null
   cadSubmittedAt?: Date | string | null
 }
@@ -180,9 +181,10 @@ function hasStamp(value: Date | string | null | undefined) {
   return Boolean(value && String(value).trim())
 }
 
-function supplierStepNeedsCad(state: Pick<ProductionWorkflowState, 'createMethod' | 'workflowStatus' | 'cadResult'>) {
+function supplierStepNeedsCad(state: Pick<ProductionWorkflowState, 'createMethod' | 'workflowStatus' | 'cadResult' | 'needsCadConfirmation'>) {
   return state.createMethod !== 'sample_to_bulk'
     && state.workflowStatus === '待确认供应商'
+    && state.needsCadConfirmation !== false
     && !hasText(state.cadResult)
 }
 
@@ -191,6 +193,7 @@ export function inferProductionWorkflowStatus(state: ProductionWorkflowState): P
   if (productionIsComplete({ ...state, workflowStatus: null })) return '已完成'
   if (state.createMethod === 'excel' || state.createMethod === 'price_increase') return '工费确认中'
   if (!hasText(state.handlerUnionId)) return '待指派跟单员'
+  if (state.needsCadConfirmation === false && state.cadResult !== '可生产') return '待确认供应商'
   if (state.cadResult === '重画') return '待提交CAD'
   if (!state.cadResult) {
     return state.hasCadImages || hasStamp(state.cadSubmittedAt) ? '待确认CAD' : '待提交CAD'
@@ -232,10 +235,13 @@ export function productionSamplePending(state: ProductionWorkflowState) {
   return status === '待确认样品' || status === '待寄回样品' || status === '待提交模具影像' || status === '待提交样品图'
 }
 
-export function productionMatchesView(view: ProductionView, state: ProductionWorkflowState) {
+export function productionMatchesView(view: ProductionView, state: ProductionWorkflowState): boolean {
   if (state.createMethod === 'excel') return false
   if (view === 'all') return true
-  const normalized = normalizeProductionStatus(state.workflowStatus ?? '')
+  const storedStatus = normalizeProductionStatus(state.workflowStatus ?? '')
+  const normalized = state.needsCadConfirmation === false && (storedStatus === '待提交CAD' || storedStatus === '待确认CAD')
+    ? inferProductionWorkflowStatus(state)
+    : storedStatus
   const status = isProductionWorkflowStatus(normalized)
     ? normalized
     : inferProductionWorkflowStatus(state)
@@ -265,11 +271,11 @@ function resolvedStatus(state: ProductionWorkflowState): ProductionWorkflowStatu
 }
 
 export function productionCanSubmitCad(state: ProductionWorkflowState) {
-  return resolvedStatus(state) === '待提交CAD'
+  return state.needsCadConfirmation !== false && resolvedStatus(state) === '待提交CAD'
 }
 
 export function productionCanConfirmCad(state: ProductionWorkflowState) {
-  return resolvedStatus(state) === '待确认CAD'
+  return state.needsCadConfirmation !== false && resolvedStatus(state) === '待确认CAD'
 }
 
 export function productionCanConfirmSupplier(state: ProductionWorkflowState) {
@@ -303,10 +309,10 @@ export function productionCanConfirmRemake(state: ProductionWorkflowState) {
 }
 
 export function productionCanAssignHandler(state: ProductionWorkflowState) {
-  return resolvedStatus(state) === '待指派跟单员' && !hasText(state.handlerUnionId)
+  return !['已完成', '已作废', '待确认作废'].includes(resolvedStatus(state)) && !hasText(state.handlerUnionId)
 }
 
-export function productionNextStatus(action: ProductionAction, extra?: string, orderType?: string | null, _hasCadImages?: boolean): ProductionWorkflowStatus | null {
+export function productionNextStatus(action: ProductionAction, extra?: string, orderType?: string | null, _hasCadImages?: boolean, needsCadConfirmation = true): ProductionWorkflowStatus | null {
   if (action === 'submit_cad') return '待确认CAD'
   if (action === 'confirm_cad') {
     if (extra === '可生产') return '待确认供应商'
@@ -329,7 +335,7 @@ export function productionNextStatus(action: ProductionAction, extra?: string, o
   if (action === 'mark_shipped') return '已完成'
   // 指派跟单后必须先经过 CAD 提交和业务确认；是否已有附件不改变流程节点。
   // `sample_to_bulk` 复制单不经过此动作，它在创建时已沿用已确认的 CAD 结果。
-  if (action === 'confirm_order') return orderType ? '待提交CAD' : null
+  if (action === 'confirm_order') return orderType ? needsCadConfirmation ? '待提交CAD' : '待确认供应商' : null
   return null
 }
 

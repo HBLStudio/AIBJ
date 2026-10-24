@@ -31,6 +31,7 @@ export const manualProductionOrderSchema = z.object({
   }),
   productionRequirements: textField('productionRequirements', true),
   orderType: z.enum(['样品', '大货'], { error: 'production_order_type_required' }),
+  needsCadConfirmation: z.boolean({ error: 'production_order_needs_cad_confirmation_invalid' }).optional(),
   needsMold: z.boolean({ error: 'production_order_needs_mold_invalid' }).optional(),
   urgency: z.enum(['紧急', '正常交期'], { error: 'production_order_urgency_required' }),
   orderQuantity: numberField('orderQuantity', true),
@@ -42,10 +43,14 @@ export const manualProductionOrderSchema = z.object({
   quoteDetails: textField('quoteDetails'),
   remark: textField('remark'),
 }).superRefine((input, context) => {
+  if (input.needsCadConfirmation === undefined) {
+    context.addIssue({ code: 'custom', path: ['needsCadConfirmation'], message: 'production_order_needs_cad_confirmation_required' })
+  }
   if (input.orderType === '大货' && input.needsMold === undefined) {
     context.addIssue({ code: 'custom', path: ['needsMold'], message: 'production_order_needs_mold_required' })
   }
 }).transform((input) => ({
   ...input,
+  needsCadConfirmation: input.needsCadConfirmation!,
   needsMold: input.orderType === '大货' ? input.needsMold! : false,
 }))

@@ -1,3 +1,4 @@
+import { productionNeedsCadConfirmation } from '../../shared/production-entry.js'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
@@ -16,6 +17,7 @@ import { FEISHU_MEDIA_CACHE_CONTROL, downloadCachedFeishuMedia } from './feishu-
 import { getPolicyActionKeys } from './permission-policies.js'
 import {
 applyProductionVisibility,
+canCreateProductionOrder,
 getProductionWorkspaceRoles,
 hasProductionWorkspaceAccess,
 } from './production-order-access.js'
@@ -127,12 +129,13 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       handlerUnionId: row.handler_union_id,
       orderQuantity: null,
       workflowStatus: row.workflow_status,
+      needsCadConfirmation: productionNeedsCadConfirmation(payload),
     }
     const voided = productionIsVoid(state)
     const complete = productionIsComplete(state)
     const actionKeys = await getPolicyActionKeys(pool, session, 'production')
     const isSuperAdmin = roles.has('super_admin')
-    const isSalesOwner = roles.has('sales') && row.salesperson_union_id === session.unionId
+    const isSalesOwner = canCreateProductionOrder(roles) && row.salesperson_union_id === session.unionId
     const isAssignedFollower = roles.has('order_follower') && (row.handler_union_id === session.unionId || payload.handlerId === session.unionId)
     const fieldPermissions = productionDetailFieldPermissions({
       salesPolicy: actionKeys.has('production.order.edit_sales'),
@@ -140,7 +143,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       isSuperAdmin,
       isSalesOwner,
       isAssignedFollower,
-      workflowStatus: productionListStatus({ createMethod: row.create_method, workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result }),
+      workflowStatus: productionListStatus({ createMethod: row.create_method, workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result, needsCadConfirmation: productionNeedsCadConfirmation(payload) }),
     })
     const actionCapabilities = productionDetailActionCapabilities({ isSuperAdmin, isSalesOwner, isAssignedFollower })
     const allowedActions = productionActionsFor(state, {
@@ -154,7 +157,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       createMethod: row.create_method,
       createMethodLabel: productionCreateMethodLabel(row.create_method),
       orderType: row.order_type,
-      status: productionListStatus({ createMethod: row.create_method, workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result }),
+      status: productionListStatus({ createMethod: row.create_method, workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result, needsCadConfirmation: productionNeedsCadConfirmation(payload) }),
       actions: allowedActions,
       canSeeSupplier,
       followerSkuVisible: canSeeFollowerSku,

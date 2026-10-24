@@ -29,6 +29,7 @@ export type QueueRow = {
   urgent_at?: string | null
 }
 export type LaborQueryRow = Omit<QueueRow, 'sku' | 'quantity'> & {
+  production_workflow_entry?: string | null
   fields: unknown
   production_order_payload?: unknown
   production_order_quote_record_id?: string | null
@@ -53,7 +54,7 @@ const workspaceRoleCodes: WorkspaceRole[] = ['super_admin', 'boss', 'quoter', 'd
 
 export const laborSelect = `l.id, pq.id AS production_quote_id, pq.feishu_record_id, l.legacy_labor_id,
               COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
-              pq.payload -> 'fields' AS fields,
+              pq.payload -> 'fields' AS fields, pq.payload #>> '{source,workflow_entry}' AS production_workflow_entry,
               NULLIF(pq.supplier_name, '') AS supplier_name, pq.labor_type, pq.labor_status, pq.contract_status,
               pq.effective_quoter_union_id AS quoter_union_id, quoter.name AS quoter_name,
               pq.purchaser_union_id, purchaser.name AS purchaser_name, l.final_amount,

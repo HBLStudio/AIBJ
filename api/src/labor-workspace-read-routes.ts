@@ -75,6 +75,7 @@ export async function registerLaborWorkspaceReadRoutes(app: FastifyInstance, con
     const related = await loadRelatedQuote(pool, relatedId)
     const detail = {
       ...mapLaborDetail(row, related),
+      canCompleteProductionSupplier: row.production_workflow_entry === 'labor',
       recognitionResult: null as string | null,
       recognitionDetails: [] as Awaited<ReturnType<typeof resolveRecognitionDetails>>,
     }

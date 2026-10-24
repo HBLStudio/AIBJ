@@ -1,0 +1,90 @@
+import { expect, test, type Page } from '@playwright/test'
+import ExcelJS from 'exceljs'
+import { gridColumns, gridAttachmentColumns } from '../web/src/productionOrderGridModel'
+
+async function fixture(page: Page, role: string, grayEnabled: boolean) {
+  let handler: { unionId: string; name: string } | null = null
+  const posts: string[] = []
+  await page.route('**/api/**', async (route) => {
+    const request = route.request()
+    const pathname = new URL(request.url()).pathname
+    let json: unknown = {}
+    if (pathname === '/api/auth/me') json = { user: { unionId: 'on-creator', name: '建单测试', grayEnabled, roles: [{ code: role, name: role === 'design_dev' ? '设计开发' : '报价员' }] } }
+    else if (pathname === '/api/labor-fee-confirmations') json = { records: [], summary: { total: 0, byStatus: {} }, total: 0, page: 1, pageSize: 10 }
+    else if (pathname === '/api/production-workspace' && request.method() === 'POST') { posts.push(request.postDataBuffer()!.toString('utf8')); json = { orderId: 'created-labor', status: 'created', syncStatus: 'synced' } }
+    else if (pathname === '/api/production-workspace') json = { records: [], summary: { all: 0 }, total: 0, page: 1, pageSize: 10, permissions: { createManual: grayEnabled, editSalesFields: true, editFollowerFields: false, canSeeSupplier: true, actions: [] } }
+    else if (pathname === '/api/production-orders/handlers') json = { users: [{ unionId: 'on-follower', name: '后续跟单员' }] }
+    else if (pathname.endsWith('/actions')) {
+      const input = request.postDataJSON() as { handlerId: string }
+      expect(input.handlerId).toBe('on-follower')
+      handler = { unionId: input.handlerId, name: '后续跟单员' }
+      json = { id: 'created-labor', workflow_status: '工费确认中' }
+    }
+    else if (pathname === '/api/production-workspace/created-labor') json = {
+      id: 'created-labor', feishuRecordId: null, quoteId: null, quoteRecordId: null, sku: 'NORMAL-ORDER', skuSource: 'production_order', image: null, mabangOrder: '',
+      orderType: '大货', createMethod: 'manual', createMethodLabel: '人工创建', status: '工费确认中', orderStatus: '未下发',
+      urgency: '正常交期', productionRequirements: '正常生产要求', remark: '', quoteDetails: '', syncStatus: 'local_only',
+      cadResult: null, sampleResult: null, remakeResult: null, shipped: null, voidStatus: null, voided: false, complete: false,
+      cadConfirmedAt: null, sampleConfirmedAt: null, sampleReturnedAt: null, createdAt: '2026-10-24T00:00:00Z',
+      handler, salesperson: { unionId: 'on-creator', name: '建单测试' }, quoter: { unionId: 'on-creator', name: '建单测试' }, purchaser: null,
+      payload: { workflowEntry: 'labor', needsCadConfirmation: true, needsMold: true, material: 'S925', style: '戒指', orderQuantity: 100 },
+      actions: handler ? [] : ['confirm_order'], canEditSalesFields: false, canEditFollowerFields: false, canSeeSupplier: true,
+      productImages: [], cadImages: [], sampleImages: [], moldImages: [], workflowEvents: [],
+    }
+    else if (pathname.endsWith('/comments')) json = { comments: [], records: [], total: 0 }
+    return route.fulfill({ json })
+  })
+  return { posts }
+}
+
+async function orderFile(page: Page) {
+  const headers = [...gridColumns.map(({ label }) => label), ...gridAttachmentColumns.filter(({ slot }) => slot !== 'dxfFiles').map(({ label }) => label)]
+  const values: Record<string, string> = { 业务SKU: 'NORMAL-ORDER', 订单类型: '大货', 是否需要确认CAD: '是', 是否需要确认模具: '是', 紧急程度: '正常交期', 下单数量: '100', 款式: '戒指', 材质: 'S925', 生产要求: '正常生产要求' }
+  const workbook = new ExcelJS.Workbook()
+  const sheet = workbook.addWorksheet('生产单')
+  sheet.addRow(headers)
+  sheet.addRow(headers.map((name) => values[name] || ''))
+  const base64 = await page.evaluate(() => { const canvas = document.createElement('canvas'); canvas.width = canvas.height = 32; canvas.getContext('2d')!.fillRect(0, 0, 32, 32); return canvas.toDataURL('image/png') })
+  const id = workbook.addImage({ base64, extension: 'png' })
+  sheet.addImage(id, { tl: { col: headers.indexOf('产品图'), row: 1 }, ext: { width: 32, height: 32 } })
+  return { name: 'normal-order.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(await workbook.xlsx.writeBuffer()) }
+}
+
+for (const role of ['design_dev', 'quoter']) {
+  test(role + ' uses shared production form and stays in labor after follower assignment', async ({ page }, testInfo) => {
+    const { posts } = await fixture(page, role, true)
+    await page.goto('/labor-fee')
+    await expect(page.getByRole('button', { name: '新建生产单', exact: true })).toHaveCount(0)
+    await page.getByRole('link', { name: '生产数据', exact: true }).click()
+    await page.getByRole('button', { name: '新建生产单', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '新建生产单', exact: true })
+    await expect(dialog.getByRole('button', { name: '下载 Excel 模板', exact: true })).toBeVisible()
+    await dialog.getByLabel('导入生产单 Excel', { exact: true }).setInputFiles(await orderFile(page))
+    await expect(dialog.getByLabel('第1行 业务SKU', { exact: true })).toHaveValue('NORMAL-ORDER')
+    await page.screenshot({ path: testInfo.outputPath('shared-production-form.png') })
+    await dialog.getByRole('button', { name: '提交生产单', exact: true }).click()
+    await expect(page).toHaveURL(new RegExp('production-orders/created-labor'))
+    expect(posts).toHaveLength(1)
+    expect(posts[0]).toContain('name="productImages"')
+    const progress = page.getByLabel('生产流程进度')
+    await expect(progress).toContainText('等待工费审核')
+    await expect(progress).not.toContainText('业务确认CAD')
+    await page.getByRole('button', { name: '指派跟单员', exact: true }).click()
+    const assignment = page.getByRole('dialog', { name: '指派跟单员' })
+    await expect(assignment.getByText('订单类型', { exact: true })).toHaveCount(0)
+    await assignment.getByRole('button', { name: '跟单员', exact: true }).click()
+    await page.getByText('后续跟单员', { exact: true }).click()
+    await assignment.getByRole('button', { name: '确认', exact: true }).click()
+    await expect(assignment).not.toBeVisible()
+    await expect(page.getByLabel('生产流程工作区')).toContainText('工费审核')
+    await expect(page.getByRole('button', { name: '指派跟单员', exact: true })).toHaveCount(0)
+    await page.screenshot({ path: testInfo.outputPath('labor-entry-detail.png') })
+  })
+
+  test(role + ' without gray retains the labor creation entry', async ({ page }) => {
+    await fixture(page, role, false)
+    await page.goto('/labor-fee')
+    await expect(page.getByRole('button', { name: '新建生产单', exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: '生产数据', exact: true })).toHaveCount(0)
+  })
+}

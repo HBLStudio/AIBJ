@@ -228,7 +228,7 @@ test('production todo view applies the current role task predicate to list and i
       const productionQueries = captured.filter((sql) => sql.includes('FROM production_orders po'))
       assert.ok(productionQueries.length > 0)
       for (const sql of productionQueries) {
-        assert.match(sql, /END IN \('待指派跟单员', '待确认CAD', '待确认样品'\)/)
+        assert.match(sql, /END IN \('待指派跟单员', '待确认CAD', '待提交模具影像', '待确认样品'\)/)
         assert.doesNotMatch(sql, /END IN \('待提交CAD'/)
       }
     }

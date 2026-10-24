@@ -67,8 +67,8 @@ async function insertOne(client: PoolClient, item: LegacyLaborMapped, quote: Loc
     `INSERT INTO production_quotes
       (id, source_base_token, source_table_id, feishu_record_id, production_record_id, status, labor_type, labor_status,
        contract_status, effective_quoter_union_id, supplier_name, final_amount, payload, sync_status, created_at, updated_at)
-     VALUES ($1, $2, $3, '', NULL, $4, $5, $4, '未下发', $6, $7, $8, $9, 'synced', COALESCE($10::timestamptz, now()), COALESCE($10::timestamptz, now()))`,
-    [productionQuoteId, sourceToken, LEGACY_LABOR_SOURCE_TABLE_ID, item.status, item.laborType, user?.feishu_union_id ?? null, item.supplierName, item.finalPrice, JSON.stringify(payload), createdAt],
+     VALUES ($1, $2, $3, '', NULL, $4, $5, $4, $6, $7, $8, $9, $10, 'synced', COALESCE($11::timestamptz, now()), COALESCE($11::timestamptz, now()))`,
+    [productionQuoteId, sourceToken, LEGACY_LABOR_SOURCE_TABLE_ID, item.status, item.laborType, item.contractStatus, user?.feishu_union_id ?? null, item.supplierName, item.finalPrice, JSON.stringify(payload), createdAt],
   )
   const labor = await client.query<{ id: string }>(
     `INSERT INTO labor_fee_confirmations
@@ -78,6 +78,15 @@ async function insertOne(client: PoolClient, item: LegacyLaborMapped, quote: Loc
     [productionQuoteId, quote?.id ?? null, item.status, user?.id ?? null, item.finalPrice, item.finalPlateFee, JSON.stringify({ fields }), item.recordId, createdAt],
   )
   await client.query('INSERT INTO labor_detail_sets (labor_fee_confirmation_id, rows) VALUES ($1, $2)', [labor.rows[0]!.id, JSON.stringify([])])
+  if (item.status === '审核通过') {
+    await client.query(
+      `INSERT INTO supplier_contracts
+        (production_quote_id, status, supplier_name, final_amount, payload, sync_status)
+       VALUES ($1, $2, $3, $4, $5, 'synced')
+       ON CONFLICT (production_quote_id) WHERE production_quote_id IS NOT NULL AND deleted_at IS NULL DO NOTHING`,
+      [productionQuoteId, item.contractStatus, item.supplierName ?? '', item.finalPrice, JSON.stringify({ ...payload, fields })],
+    )
+  }
   const body = formatLegacyLaborComment(item.quoteInfo)
   if (body) {
     await client.query(

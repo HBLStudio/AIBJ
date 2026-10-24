@@ -167,12 +167,15 @@ export function productionListStatus(input: {
   cadResult: string | null
   orderType: string | null
   sampleResult: string | null
+  needsCadConfirmation?: boolean | null
 }) {
-  if (!input.voided && !input.complete && input.createMethod !== 'sample_to_bulk' && input.workflowStatus?.trim() === '待确认供应商' && !input.cadResult?.trim()) return '待提交CAD'
+  if (!input.voided && !input.complete && input.needsCadConfirmation === false && input.workflowStatus?.trim() && ['待提交CAD', '待确认CAD'].includes(input.workflowStatus.trim())) return '待确认供应商'
+  if (!input.voided && !input.complete && input.createMethod !== 'sample_to_bulk' && input.needsCadConfirmation !== false && input.workflowStatus?.trim() === '待确认供应商' && !input.cadResult?.trim()) return '待提交CAD'
   if (input.workflowStatus?.trim()) return normalizeProductionStatus(input.workflowStatus)
   if (input.voided) return '已作废'
   if (input.complete) return '已完成'
   if (!input.handlerUnionId?.trim()) return '待指派跟单员'
+  if (input.needsCadConfirmation === false) return '待确认供应商'
   if (input.cadResult === '重画') return '待提交CAD'
   if (!input.cadResult) return '待提交CAD'
   if (input.orderType === '样品' && !input.sampleResult) return '待确认样品'

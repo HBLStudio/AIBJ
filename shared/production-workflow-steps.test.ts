@@ -36,6 +36,12 @@ test('assigned orders without CAD still show the required CAD steps', () => {
   assert.equal(direct.find((step) => step.key === 'supplier')?.state, 'current')
 })
 
+test('orders that do not need CAD hide both CAD workflow steps', () => {
+  const steps = productionWorkflowSteps('待确认供应商', '样品', { needsCadConfirmation: false })
+  assert.equal(steps.some((step) => step.key === 'cad-submit' || step.key === 'cad-review'), false)
+  assert.equal(steps.find((step) => step.key === 'supplier')?.state, 'current')
+})
+
 test('sample-to-bulk copies keep the CAD path skipped', () => {
   const bulk = productionWorkflowSteps('待确认供应商', '大货', { createMethod: 'sample_to_bulk', hasCadImages: false, cadResult: '可生产' })
   assert.deepEqual(bulk.map((step) => step.key), ['handler-assign', 'cad-submit', 'cad-review', 'supplier', 'labor', 'contract', 'sample-media', 'sample-review', 'bulk-supplier', 'bulk-labor', 'bulk-contract', 'bulk-sample-media', 'bulk-sample-review', 'bulk-complete'])

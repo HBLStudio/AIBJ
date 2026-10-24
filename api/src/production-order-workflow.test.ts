@@ -77,6 +77,7 @@ test('infers linear CAD statuses from files and results', () => {
     supplier: '军盛纯银',
     skipLaborConfirmation: true,
   }), '待合同下单')
+  assert.equal(inferProductionWorkflowStatus({ ...openCad, needsCadConfirmation: false }), '待确认供应商')
   assert.equal(productionCreateMethodLabel('manual'), '人工创建')
 })
 
@@ -111,15 +112,27 @@ test('complete and void views use workflow status first', () => {
   assert.equal(productionMatchesView('all', { ...openCad, createMethod: 'excel' }), false)
 })
 
+test('orders skipping CAD match only the effective supplier view, never every view', () => {
+  for (const workflowStatus of ['待提交CAD', '待确认CAD']) {
+    const state = { ...openCad, needsCadConfirmation: false, workflowStatus }
+    assert.equal(productionMatchesView('supplier', state), true)
+    for (const view of ['cad_submit', 'cad', 'done', 'void'] as const) {
+      assert.equal(productionMatchesView(view, state), false, workflowStatus + ': ' + view)
+    }
+  }
+})
+
 test('CAD submit/review and supplier actions follow the linear status', () => {
   assert.equal(productionActionReasonRequired('confirm_cad', '重画'), true)
   assert.equal(productionActionReasonRequired('confirm_cad', '作废'), true)
   assert.equal(productionActionReasonRequired('confirm_cad', '可生产'), false)
   assert.equal(productionActionReasonRequired('void'), true)
   assert.equal(productionCanSubmitCad(openCad), true)
+  assert.equal(productionCanSubmitCad({ ...openCad, needsCadConfirmation: false, workflowStatus: '待提交CAD' }), false)
   assert.equal(productionCanSubmitCad({ ...openCad, workflowStatus: '待确认供应商' }), true)
   assert.equal(productionCanConfirmCad(openCad), false)
   assert.equal(productionCanConfirmCad({ ...openCad, workflowStatus: '待确认CAD' }), true)
+  assert.equal(productionCanConfirmCad({ ...openCad, needsCadConfirmation: false, workflowStatus: '待确认CAD' }), false)
   assert.equal(productionCanVoid(openCad), false)
   assert.equal(productionCanVoid({ ...openCad, workflowStatus: '待确认CAD' }), true)
   assert.equal(productionCanVoid({ ...openCad, cadResult: '可生产', workflowStatus: '待确认供应商' }), false)
@@ -155,9 +168,10 @@ test('CAD submit/review and supplier actions follow the linear status', () => {
   assert.equal(productionStatusDisplayLabel('待寄回样品', '样品'), '跟单提交产品影像')
 })
 
-test('handler assignment always starts the CAD submission and review path', () => {
+test('handler assignment starts the CAD path only when CAD confirmation is required', () => {
   assert.equal(productionNextStatus('confirm_order', undefined, '样品', false), '待提交CAD')
   assert.equal(productionNextStatus('confirm_order', undefined, '样品', true), '待提交CAD')
+  assert.equal(productionNextStatus('confirm_order', undefined, '样品', false, false), '待确认供应商')
 })
 
 test('inbound empty CAD result does not send 待确认CAD back to 待提交CAD', () => {

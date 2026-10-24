@@ -290,6 +290,7 @@ export async function registerDesignDevOrderRoutes(app: FastifyInstance, config:
   app.post('/api/labor-fee-confirmations/design-dev-orders', async (request, reply) => {
     const session = await getSessionUser(request, config, pool)
     if (!session) return reply.code(401).send({ error: 'unauthenticated' })
+    if (session.grayEnabled) return reply.code(409).send({ error: 'production_order_use_workspace' })
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     const roles = await getWorkspaceRoles(pool, session)
     if (!hasLaborWorkspaceAccess(roles) || !canCreateDesignDevOrders(roles)

@@ -1,0 +1,63 @@
+import type { PoolClient } from 'pg'
+import { findSupplierRoster } from './purchaser-users.js'
+
+type Client = Pick<PoolClient, 'query'>
+
+export async function lockProductionLaborOrder(client: Client, quoteId: string) {
+  await client.query(
+    `SELECT po.id FROM production_orders po JOIN production_quotes pq ON pq.production_order_id = po.id
+      WHERE pq.id = $1 AND pq.deleted_at IS NULL AND po.deleted_at IS NULL
+        AND po.payload->>'workflowEntry' = 'labor' FOR UPDATE OF po`, [quoteId],
+  )
+}
+
+export async function syncProductionLaborSupplier(client: Client, quoteId: string, fields: Record<string, unknown>) {
+  if (typeof fields.修改供应商 !== 'string') return
+  const order = await client.query<{ id: string }>(
+    `SELECT po.id FROM production_orders po JOIN production_quotes pq ON pq.production_order_id = po.id
+      WHERE pq.id = $1 AND pq.deleted_at IS NULL AND po.deleted_at IS NULL
+        AND po.payload->>'workflowEntry' = 'labor'`, [quoteId],
+  )
+  if (!order.rows[0]) return
+  const name = fields.修改供应商.trim()
+  const supplier = name ? await findSupplierRoster(client, name) : null
+  if (name && !supplier) throw new Error('production_order_supplier_invalid')
+  if (supplier && !supplier.purchaserUnionId) throw new Error('production_order_purchaser_missing')
+  const people = supplier ? [{ id: supplier.purchaserUnionId, id_type: 'union_id', name: supplier.purchaserName }] : []
+  const updates = JSON.stringify({ 供应商: name, 修改供应商: name, 采购员: people })
+  await client.query(
+    `UPDATE production_quotes SET supplier_name = $2, purchaser_union_id = $3,
+       payload = jsonb_set(payload, '{fields}', COALESCE(payload->'fields', '{}'::jsonb) || $4::jsonb, true) WHERE id = $1`,
+    [quoteId, name, supplier?.purchaserUnionId ?? null, updates],
+  )
+  await client.query(
+    `UPDATE production_orders SET payload = payload || $2::jsonb WHERE id = $1`,
+    [order.rows[0].id, JSON.stringify({ supplier: name, purchaserUnionId: supplier?.purchaserUnionId ?? null, purchaserName: supplier?.purchaserName ?? null })],
+  )
+  await client.query(
+    `UPDATE labor_fee_confirmations SET snapshot = jsonb_set(COALESCE(snapshot, '{}'::jsonb), '{fields}',
+       COALESCE(snapshot->'fields', '{}'::jsonb) || $2::jsonb, true) WHERE production_quote_id = $1 AND deleted_at IS NULL`,
+    [quoteId, updates],
+  )
+  await client.query(
+    `UPDATE supplier_contracts SET supplier_name = $2,
+       owner_id = (SELECT id FROM users WHERE feishu_union_id = $3 AND is_active = true LIMIT 1),
+       payload = jsonb_set(COALESCE(payload, '{}'::jsonb), '{fields}', COALESCE(payload->'fields', '{}'::jsonb) || $4::jsonb, true)
+     WHERE production_quote_id = $1 AND deleted_at IS NULL`,
+    [quoteId, name, supplier?.purchaserUnionId ?? null, updates],
+  )
+}
+
+export async function assertProductionLaborReady(client: Client, quoteId: string, requireSupplier: boolean) {
+  const result = await client.query<{ handler_union_id: string | null; supplier: string | null; purchaser: string | null }>(
+    `SELECT po.handler_union_id, pq.supplier_name AS supplier, pq.purchaser_union_id AS purchaser
+       FROM production_orders po JOIN production_quotes pq ON pq.production_order_id = po.id
+      WHERE pq.id = $1 AND pq.deleted_at IS NULL AND po.deleted_at IS NULL
+        AND po.payload->>'workflowEntry' = 'labor'`, [quoteId],
+  )
+  const order = result.rows[0]
+  if (!order) return
+  if (!order.handler_union_id?.trim()) throw new Error('production_order_labor_handler_required')
+  if (requireSupplier && !order.supplier?.trim()) throw new Error('production_order_labor_supplier_required')
+  if (requireSupplier && !order.purchaser?.trim()) throw new Error('production_order_purchaser_missing')
+}

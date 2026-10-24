@@ -1,3 +1,4 @@
+import { productionNeedsCadConfirmation } from '../../shared/production-entry.js'
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -13,6 +14,7 @@ import {
   productionSeesAll,
 } from './production-order-access.js'
 import { productionUpdateFields } from './production-order-fields.js'
+import { hasProductionOwnerRole } from '../../shared/production-entry.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { assertProductionAttachmentsEditable, assertProductionFieldsEditable, productionDetailFieldPermissions } from './production-order-detail.js'
 
@@ -209,7 +211,7 @@ async function saveProductionWorkspaceRecord(
     if (!productionSeesAll(roles)) {
       const payload = payloadRecord(row.payload)
       const handlerId = row.handler_union_id || (typeof payload.handlerId === 'string' ? payload.handlerId : '')
-      const isSales = roles.has('sales') && row.salesperson_union_id === session.unionId
+      const isSales = hasProductionOwnerRole(roles) && row.salesperson_union_id === session.unionId
       const isFollower = roles.has('order_follower') && handlerId === session.unionId
       if (!isSales && !isFollower) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
     }
@@ -217,10 +219,10 @@ async function saveProductionWorkspaceRecord(
       throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 409 })
     }
     const payload = payloadRecord(row.payload)
-    const isSalesOwner = roles.has('sales') && row.salesperson_union_id === session.unionId
+    const isSalesOwner = hasProductionOwnerRole(roles) && row.salesperson_union_id === session.unionId
     const handlerId = row.handler_union_id || (typeof payload.handlerId === 'string' ? payload.handlerId : '')
     const isAssignedFollower = roles.has('order_follower') && handlerId === session.unionId
-    const workflowStatus = row.create_method !== 'sample_to_bulk' && row.workflow_status === '待确认供应商' && !row.cad_result?.trim()
+    const workflowStatus = row.create_method !== 'sample_to_bulk' && row.workflow_status === '待确认供应商' && productionNeedsCadConfirmation(payload) && !row.cad_result?.trim()
       ? '待提交CAD'
       : row.workflow_status
     const fieldPermissions = productionDetailFieldPermissions({

@@ -11,6 +11,7 @@ export type LegacyLaborMapped = {
   recordId: string
   fields: Record<string, unknown>
   status: string
+  contractStatus: string
   laborType: string
   oldQuoteId: string | null
   supplierName: string | null
@@ -58,6 +59,11 @@ export function mapLegacyLaborStatus(value: unknown): string {
   }
 }
 
+export function mapLegacyContractStatus(value: unknown): string {
+  const status = text(value)
+  return ['未下发', '已下发', '已变更', '已撤回'].includes(status) ? status : '未下发'
+}
+
 export function parseLegacyLaborRecord(value: unknown): LegacyLaborRecord | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const record = value as Record<string, unknown>
@@ -96,6 +102,7 @@ export function mapLegacyLabor(record: LegacyLaborRecord): LegacyLaborMapped {
     recordId: record.recordId,
     fields,
     status: mapLegacyLaborStatus(source['状态']),
+    contractStatus: mapLegacyContractStatus(source['供应商合同状态']),
     laborType: text(source['工费类型']) || '原始工费',
     oldQuoteId,
     supplierName: text(source['修改供应商']) || text(source['供应商']) || null,

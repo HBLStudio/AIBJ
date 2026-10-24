@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import crypto from 'node:crypto'
+import { getProductionWorkspaceRoles, hasProductionWorkspaceAccess } from './production-order-access.js'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Pool } from 'pg'
@@ -133,6 +134,7 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
     sku: textFields.sku,
     productionRequirements: textFields.productionRequirements,
     orderType: [...new Set(input.orderType)],
+    needsCadConfirmation: input.needsCadConfirmation,
     needsMold: input.needsMold,
     urgency: input.urgency,
     orderQuantity: optionalNumber(input.orderQuantity),
@@ -206,9 +208,9 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
     const orderType = [...new Set(input.orderType)][0] === '大货' ? '大货' : input.orderType.includes('样品') ? '样品' : null
     const workflowStatus = localFlow
       ? input.handlerId
-        ? '待提交CAD'
+        ? input.needsCadConfirmation ? '待提交CAD' : '待确认供应商'
         : '待指派跟单员'
-      : '待提交CAD'
+      : input.needsCadConfirmation ? '待提交CAD' : '待确认供应商'
     await client.query(
       `INSERT INTO production_orders (
           id, quote_id, quote_version, created_by, handler_union_id, payload,
@@ -251,7 +253,7 @@ export async function registerProductionOrderRoutes(app: FastifyInstance, config
     if (!session) return reply.code(401).send({ error: 'unauthenticated' })
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     const scope = await getQuoteScope(pool, session)
-    if (!scope.hasSalesRole && !scope.isSuperAdmin) return reply.code(403).send({ error: 'production_order_forbidden' })
+    if (!scope.hasSalesRole && !scope.isSuperAdmin && !hasProductionWorkspaceAccess(await getProductionWorkspaceRoles(pool, session))) return reply.code(403).send({ error: 'production_order_forbidden' })
     const users = await pool.query<{ union_id: string; name: string; avatar_url: string | null }>(
       `SELECT DISTINCT u.feishu_union_id AS union_id, u.name
               ,u.avatar_url

@@ -91,7 +91,7 @@ const MAX_LABOR_READER_EXPORT_RECORDS = 100
 const moneyColumns = new Set(['finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee'])
 const leftAligned = new Set(['productionRequirements', 'supplier', 'quoter', 'relatedQuoteId'])
 
-export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { roleCodes?: string[]; currentUnionId?: string | null }) {
+export function LaborWorkspace({ roleCodes = [], currentUnionId = null, grayEnabled = false }: { roleCodes?: string[]; currentUnionId?: string | null; grayEnabled?: boolean }) {
   const navigate = useNavigate()
   const location = useLocation()
   const openInNewTab = useOpenRecordsInNewTab()
@@ -213,7 +213,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
   const openFilter = (event: React.MouseEvent<HTMLButtonElement>, field: string) => { const rect = event.currentTarget.getBoundingClientRect(); setOpenMenu((current) => current?.field === field ? null : { field, rect }) }
   const canQuoterBatch = hasLaborQuoterPowers(roleCodes)
   const allowedExcelOrigins = excelProductionOrderOriginsForRoles(roleCodes)
-  const canCreateExcelOrder = canCreateExcelProductionOrders(roleCodes)
+  const canCreateExcelOrder = !grayEnabled && canCreateExcelProductionOrders(roleCodes)
   const canBossBatch = roleCodes.includes('super_admin') || roleCodes.includes('boss')
   const canReaderExport = roleCodes.includes('labor_fee_reader')
   const canQuoterDetailExport = roleCodes.includes('quoter')

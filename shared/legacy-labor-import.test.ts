@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { formatLegacyLaborComment, legacyLaborProductPatch, mapLegacyLabor, mapLegacyLaborStatus, parseLegacyLaborRecord } from './legacy-labor-import.js'
+import { formatLegacyLaborComment, legacyLaborProductPatch, mapLegacyContractStatus, mapLegacyLabor, mapLegacyLaborStatus, parseLegacyLaborRecord } from './legacy-labor-import.js'
 
 test('maps non-archived legacy labor into editable local fields and final values', () => {
   const record = parseLegacyLaborRecord({
@@ -8,12 +8,14 @@ test('maps non-archived legacy labor into editable local fields and final values
     fields: {
       状态: '已确认', 报价ID: 'rec-quote-1', 报价员: [{ name: '报价员甲' }], 供应商: '供应商', 工费类型: '原始工费',
       工费: 12, 给供应商的版费: 30, 报价信息: '银价：15\n预估成本：12', 创建日期: 1760000000000,
+      供应商合同状态: '已下发',
       确认工费报价快照: JSON.stringify({ 最终价格: '13.5', 最终版费: '40' }),
     },
   })
   assert.ok(record)
   const mapped = mapLegacyLabor(record!)
   assert.equal(mapped.status, '审核通过')
+  assert.equal(mapped.contractStatus, '已下发')
   assert.equal(mapped.oldQuoteId, 'rec-quote-1')
   assert.equal(mapped.finalPrice, 13.5)
   assert.equal(mapped.finalPlateFee, 40)
@@ -28,6 +30,13 @@ test('maps legacy statuses and ignores malformed records', () => {
   assert.equal(mapLegacyLaborStatus('退回跟单'), '退回跟单')
   assert.equal(mapLegacyLaborStatus('未知'), '报价处理')
   assert.equal(parseLegacyLaborRecord({ record_id: 'x', fields: null }), null)
+})
+
+test('maps only recognized legacy contract statuses and defaults missing values safely', () => {
+  assert.equal(mapLegacyContractStatus('已变更'), '已变更')
+  assert.equal(mapLegacyContractStatus('已撤回'), '已撤回')
+  assert.equal(mapLegacyContractStatus('未知状态'), '未下发')
+  assert.equal(mapLegacyContractStatus(null), '未下发')
 })
 
 test('does not substitute supplier plate fee when legacy final plate fee is missing', () => {

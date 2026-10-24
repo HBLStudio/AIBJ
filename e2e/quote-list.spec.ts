@@ -1151,6 +1151,37 @@ test('copies jewelry quote SKU into the production order form', async ({ page })
   await expect(page.getByLabel('业务 SKU')).toHaveValue('GZR-E2E-1')
 })
 
+test('gray-enabled quote production order uses the production grid fields and required rules', async ({ page }) => {
+  const approvedPayload = {
+    ...quotePayload,
+    quotes: [{ ...quotePayload.quotes[0], status: '审核通过' }],
+    summary: { all: 1, businessConfirmation: 0, quoteReview: 0, approved: 1, returned: 0 },
+  }
+  let creates = 0
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: { ...userPayload.user, grayEnabled: true } } }))
+  await mockAuthenticatedList(page, async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(approvedPayload) }))
+  await page.route('**/api/production-orders/defaults**', (route) => route.fulfill({ json: { quoteDetails: '银价：16', productionRequirements: '报价列表交互测试记录', sku: 'GZR-E2E-1' } }))
+  await page.route('**/api/quotes/*/production-orders', async (route) => {
+    creates++
+    await route.fulfill({ status: 201, json: { orderId: 'gray-quote-order' } })
+  })
+
+  await page.goto('/quotes')
+  await page.getByRole('button', { name: '创建生产单' }).click()
+  const form = page.getByRole('dialog', { name: '创建生产单' })
+  await expect(form.getByLabel('款式')).toHaveValue('戒指')
+  await expect(form.getByLabel('材质')).toHaveValue('S925')
+  await expect(form.getByLabel('业务 SKU')).toHaveValue('GZR-E2E-1')
+  await form.getByRole('button', { name: '创建生产单', exact: true }).click()
+  await expect(form.getByRole('alert')).toContainText('请选择是否需要确认 CAD')
+  await form.getByRole('radiogroup', { name: '是否需要确认 CAD', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
+  await form.getByRole('button', { name: '创建生产单', exact: true }).click()
+  await expect(form.getByRole('alert')).toContainText('请选择订单类型')
+  await expect(form.getByRole('alert')).toContainText('请选择紧急程度')
+  await expect(form.getByRole('alert')).toContainText('请填写下单数量')
+  expect(creates).toBe(0)
+})
+
 test('removes selected original quote images from the production order', async ({ page }) => {
   const approvedPayload = {
     ...quotePayload,
@@ -1178,6 +1209,7 @@ test('removes selected original quote images from the production order', async (
   await expect(form.getByRole('button', { name: '删除one.png' })).toBeVisible()
   await form.getByRole('button', { name: '删除one.png' }).click()
   await expect(form.getByRole('button', { name: '恢复one.png' })).toBeVisible()
+  await form.getByRole('radiogroup', { name: '是否需要确认 CAD', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
   await form.getByRole('button', { name: '创建生产单' }).click()
   await expect.poll(() => submittedPayload).not.toBeNull()
   expect(submittedPayload?.productImageKeepIds).toEqual(['asset:quote-image-2'])
@@ -1282,6 +1314,11 @@ test('sample hides mold confirmation while bulk requires an explicit choice', as
   await expect(sample).toHaveAttribute('aria-checked', 'true')
   await expect(bulk).toHaveAttribute('aria-checked', 'false')
   await expect(form.getByRole('radiogroup', { name: '是否需要确认模具', exact: true })).toHaveCount(0)
+  const cadChoice = form.getByRole('radiogroup', { name: '是否需要确认 CAD', exact: true })
+  const needsCad = cadChoice.getByRole('radio', { name: '需要', exact: true })
+  const doesNotNeedCad = cadChoice.getByRole('radio', { name: '不需要', exact: true })
+  await expect(needsCad).toHaveAttribute('aria-checked', 'false')
+  await expect(doesNotNeedCad).toHaveAttribute('aria-checked', 'false')
   await bulk.click()
   await expect(bulk).toHaveAttribute('aria-checked', 'true')
   await expect(sample).toHaveAttribute('aria-checked', 'false')
@@ -1290,6 +1327,10 @@ test('sample hides mold confirmation while bulk requires an explicit choice', as
   const doesNotNeedMold = moldChoice.getByRole('radio', { name: '不需要', exact: true })
   await expect(needsMold).toHaveAttribute('aria-checked', 'false')
   await expect(doesNotNeedMold).toHaveAttribute('aria-checked', 'false')
+  await form.getByRole('button', { name: '创建生产单', exact: true }).click()
+  await expect(form.getByRole('alert')).toContainText('请选择是否需要确认 CAD')
+  await needsCad.click()
+  await expect(needsCad).toHaveAttribute('aria-checked', 'true')
   await form.getByRole('button', { name: '创建生产单', exact: true }).click()
   await expect(form.getByRole('alert')).toContainText('请选择是否需要确认模具')
   expect(createRequests).toEqual([])
@@ -1316,6 +1357,7 @@ test('sample hides mold confirmation while bulk requires an explicit choice', as
   await expect(doesNotNeedMold).toHaveAttribute('aria-checked', 'true')
   await sample.click()
   await expect(form.getByRole('radiogroup', { name: '是否需要确认模具', exact: true })).toHaveCount(0)
+  await expect(form.getByRole('radiogroup', { name: '是否需要确认 CAD', exact: true })).toBeVisible()
 })
 
 test('filters purchase cost with numeric compare instead of text contains', async ({ page }) => {

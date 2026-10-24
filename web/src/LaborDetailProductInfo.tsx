@@ -88,7 +88,7 @@ export function LaborDetailProductInfo({
         <label className="block"><span className="mb-1.5 block text-sm font-medium text-[#40525b]">生产要求</span><ClampedTextarea value={draft?.生产要求 ?? detail.productionRequirements ?? ''} readOnly={!canEditProductionRequirements} onChange={(value) => onDraftChange?.('生产要求', value)} placeholder="暂无生产要求" /></label>
         <QuoteDrivenSummary detail={detail} canEdit={editable} draft={draft} onDraftChange={onDraftChange} />
         <div className="grid gap-3 md:grid-cols-2">
-          <Field label="供应商">{canEdit && detail.laborType === '涨价工费'
+          <Field label="供应商">{canEdit && (detail.laborType === '涨价工费' || detail.canCompleteProductionSupplier)
             ? <EditValue
                 value={draft?.修改供应商 ?? detail.modifiedSupplier ?? detail.supplierName ?? ''}
                 onChange={(value) => onDraftChange?.('修改供应商', value)}

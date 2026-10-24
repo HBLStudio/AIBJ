@@ -91,6 +91,7 @@ export async function registerLaborWorkspaceActionRoutes(app: FastifyInstance, c
       if (code === 'labor_boss_already_saved') return reply.code(409).send({ error: 'labor_boss_already_saved' })
       if (code === 'labor_urgent_too_soon') return reply.code(409).send({ error: 'labor_urgent_too_soon' })
       if (code === 'invalid_labor_action') return reply.code(400).send({ error: 'invalid_labor_action' })
+      if (code.startsWith('production_order_')) return reply.code(409).send({ error: code })
       request.log.error({ err: error }, 'Labor action failed')
       await notifyLaborResult(pool, {
         operatorUnionId: session.unionId,
@@ -153,6 +154,10 @@ export async function registerLaborWorkspaceActionRoutes(app: FastifyInstance, c
         }
         if (code === 'labor_urgent_too_soon' && row) {
           results.push(laborBatchResult(row, id, { ok: false, error: 'labor_urgent_too_soon' }))
+          continue
+        }
+        if (code.startsWith('production_order_') && row) {
+          results.push(laborBatchResult(row, id, { ok: false, error: code }))
           continue
         }
         request.log.error({ err: error, recordId: id }, 'Labor batch action failed')

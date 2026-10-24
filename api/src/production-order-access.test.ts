@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   applyProductionVisibility,
   canCreateProductionOrder,
+  getProductionWorkspaceRoles,
   hasProductionWorkspaceAccess,
 } from './production-order-access.js'
 
@@ -12,6 +13,21 @@ test('followers can enter the production workspace but cannot create orders', ()
   assert.equal(canCreateProductionOrder(['sales']), true)
   assert.equal(canCreateProductionOrder(['super_admin']), true)
   assert.equal(canCreateProductionOrder(['sales', 'order_follower']), true)
+})
+
+test('gray design developers and quoters have owner scope, never all records', async () => {
+  for (const role of ['design_dev', 'quoter']) {
+    const pool = { query: async () => ({ rows: [{ code: role }] }) } as never
+    assert.equal((await getProductionWorkspaceRoles(pool, { userId: 'user', grayEnabled: false })).size, 0)
+    const roles = await getProductionWorkspaceRoles(pool, { userId: 'user', grayEnabled: true })
+    assert.equal(hasProductionWorkspaceAccess(roles), true)
+    assert.equal(canCreateProductionOrder(roles), true)
+    const conditions: string[] = []
+    const values: Array<string | number | string[]> = []
+    applyProductionVisibility(conditions, values, roles, 'on_me')
+    assert.match(conditions[0], /salesperson_union_id = \$1/)
+    assert.deepEqual(values, ['on_me'])
+  }
 })
 
 test('visibility keeps sales to own records and followers to assigned records', () => {

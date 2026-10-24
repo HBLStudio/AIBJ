@@ -25,6 +25,8 @@ const apiErrorMessages: Record<string, string> = {
   production_order_follower_sku_required: '请填写跟单 SKU。',
   production_order_follower_requirements_required: '请填写跟单生产要求。',
   production_order_purchaser_missing: '该供应商未配置采购员。',
+  production_order_labor_handler_required: '请先在生产数据详情指派跟单员，再继续工费流程。',
+  production_order_labor_supplier_required: '请先选择供应商并保存，再提交工费审核。',
   reference_supplier_name_required: '请填写供应商名称。',
   reference_purchaser_required: '请选择采购员。',
   reference_supplier_name_duplicate: '供应商名称已存在。',

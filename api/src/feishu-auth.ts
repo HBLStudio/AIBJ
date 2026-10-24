@@ -230,6 +230,7 @@ export async function registerFeishuAuth(app: FastifyInstance, config: AppConfig
     const permissions: Array<{ workspace: string; actionKey: string | null; fieldKey: string | null; effect: 'allow' }> = []
     for (const row of roles.rows) {
       if (row.code && row.name && !roleItems.some((item) => item.code === row.code)) roleItems.push({ code: row.code, name: row.name })
+      if (!user.gray_enabled && row.workspace === 'production' && ['design_dev', 'quoter'].includes(user.acting_as_role || row.code)) continue
       if (row.workspace && !permissions.some((item) => item.workspace === row.workspace && item.actionKey === row.action_key && item.fieldKey === row.field_key)) {
         permissions.push({ workspace: row.workspace, actionKey: row.action_key, fieldKey: row.field_key, effect: 'allow' })
       }

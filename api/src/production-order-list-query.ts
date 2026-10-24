@@ -80,8 +80,12 @@ export const productionListOrderTypeSql = `COALESCE(po.order_type,
 export function productionStatusSql(alias = 'po') {
   return `CASE
     WHEN BTRIM(${alias}.workflow_status) = '待寄回样品' THEN '待提交样品图'
+    WHEN ${alias}.payload->>'needsCadConfirmation' = 'false'
+      AND NULLIF(BTRIM(${alias}.workflow_status), '') IN ('待提交CAD', '待确认CAD') THEN '待确认供应商'
     WHEN ${alias}.create_method <> 'sample_to_bulk'
       AND NULLIF(BTRIM(${alias}.workflow_status), '') = '待确认供应商'
+      AND COALESCE(${alias}.payload->>'workflowEntry', '') <> 'labor'
+      AND COALESCE(${alias}.payload->>'needsCadConfirmation', 'true') <> 'false'
       AND NULLIF(BTRIM(${alias}.cad_result), '') IS NULL THEN '待提交CAD'
     ELSE COALESCE(NULLIF(BTRIM(${alias}.workflow_status), ''), CASE WHEN ${alias}.handler_union_id IS NULL THEN '待指派跟单员' ELSE '待提交CAD' END)
   END`
@@ -104,7 +108,7 @@ export const productionColumnFilterExpressions = {
   sampleResult: { expression: `COALESCE(po.sample_result, '')`, type: 'select', options: PRODUCTION_SAMPLE_RESULTS },
   handler: { expression: `COALESCE(follower.name, '')`, type: 'select', optionRoles: ['order_follower', 'super_admin'] },
   salesperson: { expression: `COALESCE(sales.name, '')`, type: 'select', optionRoles: ['sales', 'super_admin'] },
-  quoter: { expression: `COALESCE(quoter.name, '')`, type: 'select', optionRoles: ['quoter', 'super_admin'] },
+  quoter: { expression: `COALESCE(quoter.name, '')`, type: 'select', optionRoles: ['quoter', 'design_dev', 'super_admin'] },
   purchaser: { expression: `COALESCE(purchaser.name, '')`, type: 'select', optionRoles: ['purchaser', 'super_admin'] },
   supplier: { expression: `COALESCE(NULLIF(BTRIM(po.payload->>'supplier'), ''), '')`, type: 'select' },
   createMethod: { expression: productionCreateMethodLabelSql, type: 'select', options: ['人工创建', '系统创建'] },

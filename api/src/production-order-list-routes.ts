@@ -58,7 +58,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       `SELECT DISTINCT u.feishu_union_id AS union_id, u.name, u.avatar_url
          FROM users u
          JOIN role_assignments ra ON ra.user_id = u.id AND ra.is_active = true
-         JOIN roles r ON r.id = ra.role_id AND r.code IN ('quoter', 'super_admin')
+         JOIN roles r ON r.id = ra.role_id AND r.code IN ('quoter', 'design_dev', 'super_admin')
         WHERE u.is_active = true AND u.feishu_union_id IS NOT NULL AND u.feishu_union_id NOT LIKE 'ou_%'
         ORDER BY u.name`,
     )
@@ -125,7 +125,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const summaryValues = [...values]
     conditions.push(...columnFilterSqlConditions(columnFilters, productionColumnFilterExpressions, addValue))
     const filteredWhere = conditions.join(' AND ')
-    const canSalesAct = roles.has('super_admin') || roles.has('sales')
+    const canSalesAct = canCreateProductionOrder(roles)
     const canFollowAct = roles.has('super_admin') || roles.has('order_follower')
     const selectedViewSql = view === 'todo'
       ? `${productionWorkspaceVisibleSql('po', testOnly)} AND ${productionTodoSql(canSalesAct, canFollowAct, 'po')}`
@@ -155,6 +155,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       quote_description: string | null
       product_images: unknown
       payload_order_type: unknown
+      payload_needs_cad_confirmation: string | null
       create_method: string
       order_type: string | null
       cad_result: string | null
@@ -191,6 +192,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
               q.payload #>> '{fields,产品描述}' AS quote_description,
               po.payload->'productImages' AS product_images,
               po.payload->'orderType' AS payload_order_type,
+              CASE WHEN po.payload->>'workflowEntry' = 'labor' THEN 'false' ELSE po.payload->>'needsCadConfirmation' END AS payload_needs_cad_confirmation,
               ${productionSalePriceSql} AS sale_price,
               ${productionSaleCurrencySql} AS sale_currency,
               ${productionSaleExchangeRateSql} AS sale_exchange_rate,
@@ -335,7 +337,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
           createMethod: row.create_method,
           createMethodLabel: productionCreateMethodLabel(row.create_method),
           orderType,
-          status: productionListStatus({ createMethod: row.create_method, workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, voided, complete, cadResult: row.cad_result, orderType, sampleResult: row.sample_result }),
+          status: productionListStatus({ createMethod: row.create_method, workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, voided, complete, cadResult: row.cad_result, orderType, sampleResult: row.sample_result, needsCadConfirmation: row.payload_needs_cad_confirmation !== 'false' }),
           cadResult: row.cad_result,
           sampleResult: row.sample_result,
           shipped: row.shipped,

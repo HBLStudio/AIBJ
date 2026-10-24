@@ -14,6 +14,7 @@ export function ProductionConfirmOrderDialog({
   onCancel,
   onConfirm,
   actionHost,
+  assignmentOnly = false,
 }: {
   count: number
   busy: boolean
@@ -21,6 +22,7 @@ export function ProductionConfirmOrderDialog({
   onCancel?: () => void
   onConfirm: (input: { orderType: '样品' | '大货'; orderQuantity: number; handlerId: string; urgency: '紧急' | '正常交期' }) => void | Promise<void>
   actionHost?: HTMLElement | null
+  assignmentOnly?: boolean
 }) {
   const [handlers, setHandlers] = useState<Handler[]>([])
   const [handlerId, setHandlerId] = useState('')
@@ -48,10 +50,10 @@ export function ProductionConfirmOrderDialog({
       <section aria-label="指派跟单员" className="w-full space-y-4">
         <div>
           <h3 className="text-sm font-semibold text-ink">指派跟单员{count > 1 ? `（${count} 条）` : ''}</h3>
-          <p className="mt-1 text-sm text-muted">提交后生产单才会进入跟单处理。</p>
+          <p className="mt-1 text-sm text-muted">{assignmentOnly ? '指定后续负责的跟单员，当前流程状态保持不变。' : '提交后生产单才会进入跟单处理。'}</p>
         </div>
         <div className="grid gap-3 text-sm md:grid-cols-2 xl:grid-cols-4">
-          <label className="block">订单类型
+          {!assignmentOnly && <><label className="block">订单类型
             <select value={orderType} onChange={(event) => setOrderType(event.target.value as '样品' | '大货')} className="mt-1 h-9 w-full rounded-control border border-border px-2">
               <option value="样品">样品</option>
               <option value="大货">大货</option>
@@ -63,10 +65,10 @@ export function ProductionConfirmOrderDialog({
               <option value="紧急">紧急</option>
             </select>
           </label>
-          <label className="block">下单数量<input value={orderQuantity} onChange={(event) => setOrderQuantity(event.target.value)} className="mt-1 h-9 w-full rounded-control border border-border px-3" /></label>
+          <label className="block">下单数量<input value={orderQuantity} onChange={(event) => setOrderQuantity(event.target.value)} className="mt-1 h-9 w-full rounded-control border border-border px-3" /></label></>}
           <div>
             <span className="mb-1 block">跟单员</span>
-            <PersonPicker options={handlers} value={handlerId} onChange={setHandlerId} ariaLabel="跟单员" emptyLabel="请选择跟单员" />
+            <PersonPicker options={handlers} value={handlerId} onChange={setHandlerId} ariaLabel="跟单员" emptyLabel="请选择跟单员" zIndex={onCancel ? 140 : 80} />
           </div>
           {error && <p role="alert" className="text-danger">{error}</p>}
           {actionError && <p role="alert" className="rounded-control border border-danger bg-danger-surface px-3 py-2 text-danger">{actionError}</p>}

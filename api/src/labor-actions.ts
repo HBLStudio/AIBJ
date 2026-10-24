@@ -1,4 +1,5 @@
 import type { Pool } from 'pg'
+import { assertProductionLaborReady, lockProductionLaborOrder } from './production-labor-entry.js'
 import { laborActionExpectedStatuses, laborFeishuFields, laborTransition, laborUrgentTooSoon } from '../../shared/labor-actions.js'
 import { LABOR_OWNER_CONFIRMED_AT_FIELD, laborStatusOccurrenceId } from './labor-fields.js'
 import { insertLaborFeishuStatus } from './labor-outbox.js'
@@ -67,6 +68,7 @@ export async function applyLaborAction(
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
+    await lockProductionLaborOrder(client, row.production_quote_id)
     const locked = await client.query<{
       labor_status: string | null
       labor_type: string | null
@@ -90,6 +92,9 @@ export async function applyLaborAction(
     const current = locked.rows[0]
     if (!current) throw new Error('invalid_labor_action')
     if (!laborActionExpectedStatuses(action).includes(current.labor_status ?? '')) throw new Error('invalid_labor_action')
+    if (action === 'submit_review' || action === 'approve' || action === 'return_to_follower') {
+      await assertProductionLaborReady(client, current.production_quote_id, action !== 'return_to_follower')
+    }
     if (action === 'withdraw_review' && await laborBossSavedAfterSubmit(client, row.id)) {
       throw new Error('labor_boss_already_saved')
     }

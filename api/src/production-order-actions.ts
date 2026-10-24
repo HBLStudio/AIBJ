@@ -3,11 +3,9 @@ import type { Pool } from 'pg'
 import { missingProductionMedia, missingProductionSampleMedia } from '../../shared/production-media.js'
 import {
 isProductionCadResult,
-isProductionOrderType,
 isProductionRemakeResult,
 isProductionSampleResult,
 isProductionShipped,
-isProductionUrgency,
 productionActionAllowed,
 productionActionReasonRequired,
 productionNextStatus,
@@ -19,12 +17,14 @@ import { getProductionWorkspaceRoles, hasProductionWorkspaceAccess, productionSe
 import { productionHasAttachment, productionUpdateFields } from './production-order-fields.js'
 import { assertProductionFollowerFieldsRequired } from './production-order-detail.js'
 import { applySkipLaborConfirmationToQuotes, assertSkipLaborConfirmationAllowed, SKIP_LABOR_CONFIRMATION_KEY } from './production-order-skip-labor.js'
-import { enqueueProductionUpdate, resolveBossUnionId } from './production-order-updates.js'
+import { enqueueProductionUpdate } from './production-order-updates.js'
 import { findSupplierRoster } from './purchaser-users.js'
 import { enqueueJob } from './job-enqueue.js'
+import { assignProductionHandler } from './production-order-assignment.js'
+import { hasProductionOwnerRole, productionNeedsCadConfirmation } from '../../shared/production-entry.js'
 export { applyProductionContractExportStatus, enqueueProductionOrderFieldUpdate, enqueueProductionUpdate, resolveBossUnionId, revertProductionContractExportStatus, revertProductionContractIssueStatus, setProductionWorkflowStatusByRecordId } from './production-order-updates.js'
 
-type Actor = { userId: string | null; unionId: string; name?: string; actingAsRole?: string | null }
+type Actor = { userId: string | null; unionId: string; name?: string; actingAsRole?: string | null; grayEnabled?: boolean }
 
 function productionCommentApprovalAction(action: ProductionAction, extra?: string) {
   if (action === 'confirm_cad' && extra) return `${action}:${extra}`
@@ -135,7 +135,7 @@ export async function applyProductionAction(
     if (!row) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
     if (!productionSeesAll(roles)) {
       const handlerId = row.handler_union_id || (payloadRecord(row.payload).handlerId as string | undefined)
-      const isSales = roles.has('sales') && row.salesperson_union_id === session.unionId
+      const isSales = hasProductionOwnerRole(roles) && row.salesperson_union_id === session.unionId
       const isFollower = roles.has('order_follower') && handlerId === session.unionId
       if (!isSales && !isFollower) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
     }
@@ -159,6 +159,7 @@ export async function applyProductionAction(
       hasSampleImages: productionHasAttachment(payload, 'sampleImages', '样品实物图'),
       hasMoldImages: productionHasAttachment(payload, 'moldImages', '模具影像'),
       needsMold: payload.needsMold === true,
+      needsCadConfirmation: productionNeedsCadConfirmation(payload),
       sampleReturnedAt: null as Date | string | null,
       cadSubmittedAt: typeof payload.cadSubmittedAt === 'string' ? payload.cadSubmittedAt : null,
     }
@@ -209,6 +210,7 @@ export async function applyProductionAction(
         }
         delete bulkPayload.supplier
         delete bulkPayload.quoterUnionId
+        delete bulkPayload.workflowEntry
         delete bulkPayload.purchaserUnionId
         delete bulkPayload.purchaserName
         delete bulkPayload[SKIP_LABOR_CONFIRMATION_KEY]
@@ -217,6 +219,7 @@ export async function applyProductionAction(
         // A sample converted to bulk has already passed the mold decision;
         // the copied bulk order must continue from supplier confirmation.
         delete bulkPayload.needsMold
+        delete bulkPayload.needsCadConfirmation
         delete bulkPayload.moldImages
         delete bulkPayload.moldPhotosSubmittedAt
         copiedOrderId = crypto.randomUUID()
@@ -249,30 +252,9 @@ export async function applyProductionAction(
       column.shipped = shipped
       Object.assign(patch, productionUpdateFields({ shipped }))
     } else if (action === 'confirm_order') {
-      if (!input.orderType || !isProductionOrderType(input.orderType)) throw Object.assign(new Error('production_order_type_invalid'), { statusCode: 400 })
-      if (!input.handlerId) throw Object.assign(new Error('production_order_handler_invalid'), { statusCode: 400 })
-      if (input.urgency && !isProductionUrgency(input.urgency)) throw Object.assign(new Error('production_order_urgency_invalid'), { statusCode: 400 })
-      const handler = await client.query(
-        `SELECT 1 FROM users u JOIN role_assignments ra ON ra.user_id = u.id AND ra.is_active = true
-         JOIN roles r ON r.id = ra.role_id AND r.code = 'order_follower'
-         WHERE u.feishu_union_id = $1 AND u.is_active = true LIMIT 1`,
-        [input.handlerId],
-      )
-      if (!handler.rows[0]) throw Object.assign(new Error('production_order_handler_invalid'), { statusCode: 400 })
-      column.order_type = input.orderType
-      column.handler_union_id = input.handlerId
-      payload.orderType = [input.orderType]
-      payload.handlerId = input.handlerId
-      payload.urgency = input.urgency || payload.urgency
-      if (input.orderQuantity != null) payload.orderQuantity = input.orderQuantity
-      const bossUnionId = await resolveBossUnionId(client)
-      Object.assign(patch, productionUpdateFields({
-        orderType: input.orderType,
-        handlerUnionId: input.handlerId,
-        orderQuantity: input.orderQuantity ?? null,
-        urgency: typeof payload.urgency === 'string' ? payload.urgency : null,
-        bossUnionId,
-      }))
+      const assignment = await assignProductionHandler(client, row.id, payload, input, row.workflow_status !== '待指派跟单员')
+      Object.assign(column, assignment.column)
+      Object.assign(patch, assignment.patch)
     } else if (action === 'confirm_void') {
       column.void_status = '作废'
       column.void_confirmed_at = now
@@ -316,7 +298,7 @@ export async function applyProductionAction(
       if (!roster.purchaserUnionId) throw Object.assign(new Error('production_order_purchaser_missing'), { statusCode: 400 })
       const quoter = await client.query(
         `SELECT 1 FROM users u JOIN role_assignments ra ON ra.user_id = u.id AND ra.is_active = true
-         JOIN roles r ON r.id = ra.role_id AND r.code IN ('quoter', 'super_admin')
+         JOIN roles r ON r.id = ra.role_id AND r.code IN ('quoter', 'design_dev', 'super_admin')
          WHERE u.feishu_union_id = $1 AND u.is_active = true LIMIT 1`,
         [quoterUnionId],
       )
@@ -369,7 +351,7 @@ export async function applyProductionAction(
     } else {
       throw Object.assign(new Error('production_order_action_invalid'), { statusCode: 400 })
     }
-    const nextStatus = productionNextStatus(action, extra, typeof column.order_type === 'string' ? column.order_type : row.order_type, productionHasAttachment(payload, 'cadImages', 'CAD图'))
+    const nextStatus = action === 'confirm_order' && row.workflow_status !== '待指派跟单员' ? row.workflow_status : productionNextStatus(action, extra, typeof column.order_type === 'string' ? column.order_type : row.order_type, productionHasAttachment(payload, 'cadImages', 'CAD图'), productionNeedsCadConfirmation(payload))
     if (nextStatus) column.workflow_status = nextStatus
     const assignments: string[] = ['payload = $2', 'sync_status = CASE WHEN $3 THEN \'pending\' ELSE sync_status END']
     const values: unknown[] = [orderId, { ...payload }, Boolean(row.feishu_record_id && Object.keys(patch).length)]
