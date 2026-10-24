@@ -17,7 +17,7 @@ function detail(overrides: Partial<ProductionDetail> = {}): ProductionDetail {
     image: null,
     productionRequirements: '',
     createMethod: 'quote_system',
-    createMethodLabel: '报价系统',
+    createMethodLabel: '系统创建',
     orderType: '大货',
     status: '待确认CAD',
     cadResult: null,

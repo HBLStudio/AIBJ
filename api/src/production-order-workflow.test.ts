@@ -79,9 +79,14 @@ test('infers linear CAD statuses from files and results', () => {
   assert.equal(productionCreateMethodLabel('manual'), '人工创建')
 })
 
-test('uses 人工创建 consistently in production source labels and filter options', () => {
+test('uses 人工创建 and 系统创建 consistently in production source labels and filter options', () => {
   assert.match(productionCreateMethodLabelSql, /WHEN 'manual' THEN '人工创建'/)
-  assert.deepEqual(productionColumnFilterExpressions.createMethod.options, ['报价系统', '人工创建', 'Excel 直建', '涨价', '样品转大货'])
+  assert.match(productionCreateMethodLabelSql, /ELSE '系统创建'/)
+  assert.equal(productionCreateMethodLabel('manual'), '人工创建')
+  for (const value of ['quote_system', 'excel', 'price_increase', 'sample_to_bulk', null, 'unknown']) {
+    assert.equal(productionCreateMethodLabel(value), '系统创建')
+  }
+  assert.deepEqual(productionColumnFilterExpressions.createMethod.options, ['人工创建', '系统创建'])
 })
 
 test('complete and void views use workflow status first', () => {
@@ -216,7 +221,7 @@ test('split follow-up cards partition statuses consistently with SQL and role ac
 test('production display labels name the responsible role without changing stored values', () => {
   const labels = {
     待指派跟单员: '业务指派跟单', 待提交CAD: '跟单提交CAD', 待确认CAD: '业务确认CAD',
-    待确认供应商: '跟单确认供应商', 工费确认中: '待工费审核', 待合同下单: '等待合同下单',
+    待确认供应商: '跟单确认供应商', 工费确认中: '等待工费审核', 待合同下单: '等待合同下单',
     待重新做判断: '跟单重做判断', 待确认作废: '跟单确认作废',
   }
   for (const [status, label] of Object.entries(labels)) assert.equal(productionStatusDisplayLabel(status, null), label)

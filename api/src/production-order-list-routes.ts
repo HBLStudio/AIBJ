@@ -36,6 +36,7 @@ productionListSkuSql,
 productionListSkuSourceSql,
 productionListRequirementsSql,
 productionSyncStatusSql,
+  productionTodoSql,
 productionSortExpressions,
 } from './production-order-list-query.js'
 import { listSupplierRoster } from './purchaser-users.js'
@@ -119,7 +120,12 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const summaryValues = [...values]
     conditions.push(...columnFilterSqlConditions(columnFilters, productionColumnFilterExpressions, addValue))
     const filteredWhere = conditions.join(' AND ')
-    const openWhere = `${conditions.join(' AND ')} AND ${productionViewSql(view, 'po', testOnly)}`
+    const canSalesAct = roles.has('super_admin') || roles.has('sales')
+    const canFollowAct = roles.has('super_admin') || roles.has('order_follower')
+    const selectedViewSql = view === 'todo'
+      ? `${productionWorkspaceVisibleSql('po', testOnly)} AND ${productionTodoSql(canSalesAct, canFollowAct, 'po')}`
+      : productionViewSql(view, 'po', testOnly)
+    const openWhere = `${conditions.join(' AND ')} AND ${selectedViewSql}`
     if (parseIdsOnly(query.idsOnly)) {
       const result = await loadListSelectionIds(pool, {
         idSql: 'po.id::text',
@@ -195,6 +201,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const counts = await pool.query<{ view: string; count: string }>(
       `SELECT 'all' AS view, COUNT(*)::text AS count FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('all', 'po', testOnly)}
        UNION ALL
+       SELECT 'todo', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionWorkspaceVisibleSql('po', testOnly)} AND ${productionTodoSql(canSalesAct, canFollowAct, 'po')}
+       UNION ALL
        SELECT 'assign', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('assign', 'po', testOnly)}
        UNION ALL
        SELECT 'cad_submit', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('cad_submit', 'po', testOnly)}
@@ -227,7 +235,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const filteredTotal = await pool.query<{ count: string }>(
       `SELECT COUNT(*)::text AS count
          FROM ${productionListFromSql}
-        WHERE ${filteredWhere} AND ${productionViewSql(view, 'po', testOnly)}`,
+        WHERE ${filteredWhere} AND ${selectedViewSql}`,
       values,
     )
     const columnFilterFields = await loadSelectColumnFilterFields(pool, {
@@ -236,7 +244,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       columnFilters,
       baseConditions,
       baseValues: summaryValues,
-      extraConditions: [productionViewSql(view, 'po', testOnly)],
+      extraConditions: [selectedViewSql],
     })
     const byView = Object.fromEntries(counts.rows.map((row) => [row.view, Number(row.count)]))
     return {
@@ -255,6 +263,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       columnFilterFields,
       summary: {
         all: byView.all ?? 0,
+        todo: byView.todo ?? 0,
         assign: byView.assign ?? 0,
         cad_submit: byView.cad_submit ?? 0,
         cad: byView.cad ?? 0,

@@ -14,9 +14,11 @@ import {
   withdrawnCommentVisibleSql,
 } from './comment-lifecycle.js'
 
-test('production redraw approval comments are labeled as returned', () => {
-  assert.equal(commentApprovalLabel('return', 'production'), '退回')
-  assert.equal(commentApprovalLabel('confirm_cad', 'production'), '确认 CAD')
+test('approval comments include the workflow node and concrete operation', () => {
+  assert.equal(commentApprovalLabel('return', 'production'), '业务确认CAD · 申请重画')
+  assert.equal(commentApprovalLabel('confirm_cad:作废', 'production'), '业务确认CAD · 申请作废')
+  assert.equal(commentApprovalLabel('confirm_void', 'production'), '跟单确认作废 · 确认作废')
+  assert.equal(commentApprovalLabel('return', 'labor'), '工费审核 · 退回报价')
 })
 
 test('withdrawn comments are visible only to the author or an actual super admin', () => {

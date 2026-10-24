@@ -5,6 +5,8 @@ import { loadQuoteDetailRows } from './quote-details.js'
 import { normalizeLoadedRow } from '../../web/src/quote-detail-reference.js'
 
 const references = [
+  ['LT-1', { '单位重量(g)': '1.2', 单位: 'cm', 链条名称: '测试链' }],
+  ['PJ-1', { '单位重量(g)': '0.35', 配件SKU: '测试配件' }],
   ['ZPF-1', { '工费(CNY)': '3.5' }],
   ['XGF-1', { '工费(CNY)': '0.2' }],
   ['ST-1', { 石头材质: '锆石', '单价(CNY)': '2.06' }],
@@ -42,6 +44,20 @@ test('uninitialized detail response contains every priced recognition row before
       if (key !== changedKey) assert.equal(after.breakdown[key as keyof typeof after.breakdown], amount, `${groupKey} must retain ${key}`)
     }
   }
+})
+
+test('earclip recognition keeps chain and accessory rows when detail set is uninitialized', async () => {
+  const earclipRecognition = JSON.stringify({ 链条明细: ['LT-1,3cm'], 配件明细: ['PJ-1,2pcs'], 石头明细: ['ST-1,1pcs'] })
+  const loaded = await loadQuoteDetailRows(fakePool(), {
+    id: 'earclip-test',
+    version: 1,
+    payload: { fields: { 材质: 'S925', 款式: '耳夹', 识别结果: earclipRecognition } },
+  })
+  assert.equal(loaded.initialized, false)
+  assert.equal(loaded.rows.find(row => row.groupKey === '链条明细')?.referenceBusinessId, 'LT-1')
+  assert.equal(loaded.rows.find(row => row.groupKey === '配件明细')?.referenceBusinessId, 'PJ-1')
+  assert.equal(loaded.rows.filter(row => row.groupKey === '链条明细').length, 1)
+  assert.equal(loaded.rows.filter(row => row.groupKey === '配件明细').length, 1)
 })
 
 test('an explicitly saved empty detail set must never repopulate recognition fees', async () => {

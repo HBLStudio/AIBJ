@@ -91,12 +91,16 @@ test("cost fields replace stored semi-finished weight with chain and accessory t
 
 test("hides semi-finished weight when the style has neither chains nor accessories", () => {
   assert.equal(supportsSemiFinishedWeight("S925", "戒指"), false);
-  assert.equal(supportsSemiFinishedWeight("S925", "耳夹"), false);
+  assert.equal(supportsSemiFinishedWeight("S925", "耳夹"), true);
   assert.equal(supportsSemiFinishedWeight("S925", "定制配件"), false);
   assert.equal(supportsSemiFinishedWeight("S925", "石位链-手链"), true);
   assert.equal(supportsSemiFinishedWeight("18K", "戒指"), false);
   assert.equal(supportsSemiFinishedWeight("S925", "耳圈"), true);
   assert.equal(supportsSemiFinishedWeight("S925", "耳钉"), true);
+  assert.equal(calculateSemiFinishedWeight("S925", [
+    { groupKey: "链条明细", fieldValues: { unitWeight: "1.2", length: "3" } },
+    { groupKey: "配件明细", fieldValues: { unitWeight: "0.35", quantity: "2" } },
+  ], { 款式: "耳夹" }), 4.3);
   assert.equal(supportsSemiFinishedWeight("S925", "套链（链条+吊坠）"), true);
   assert.equal(supportsSemiFinishedWeight("18K", "套链（链条+吊坠）"), true);
   assert.equal(supportsSemiFinishedWeight("铜", "套链（链条+吊坠）"), false);

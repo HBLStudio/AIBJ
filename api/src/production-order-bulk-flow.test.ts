@@ -104,7 +104,7 @@ for (const needLaborConfirmation of [true, false]) {
       const detail = await app.inject({ method: 'GET', url: `/api/production-workspace/${bulkId}`, headers })
       assert.equal(detail.statusCode, 200)
       assert.equal(detail.json().status, '待确认供应商')
-      assert.equal(detail.json().createMethodLabel, '样品转大货')
+      assert.equal(detail.json().createMethodLabel, '系统创建')
       assert.ok(detail.json().actions.includes('confirm_supplier'))
     } finally {
       await app.close()

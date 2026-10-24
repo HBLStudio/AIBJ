@@ -119,10 +119,7 @@ export function isProductionAction(value: string): value is ProductionAction {
 
 export function productionCreateMethodLabel(value: string | null | undefined) {
   if (value === 'manual') return '人工创建'
-  if (value === 'excel') return 'Excel 直建'
-  if (value === 'price_increase') return '涨价'
-  if (value === 'sample_to_bulk') return '样品转大货'
-  return '报价系统'
+  return '系统创建'
 }
 
 export function inferProductionCreateMethod(input: { quoteId?: string | null; origin?: string | null; sourceProductionOrderId?: string | null }) {

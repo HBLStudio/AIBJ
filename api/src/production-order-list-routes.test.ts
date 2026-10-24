@@ -205,3 +205,34 @@ test('production categories filter list and select-all while counts stay availab
     await app.close()
   }
 })
+
+test('production todo view applies the current role task predicate to list and idsOnly', async () => {
+  const captured: string[] = []
+  const pool = {
+    query: async (sql: string, params: unknown[] = []) => {
+      captured.push(sql)
+      assertSqlBindCount(sql, params)
+      if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_sales', name: '业务员', avatar_url: null, user_id: 'sales-id', acting_as_role: null }] }
+      if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'sales' }] }
+      if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: [] }
+      if (sql.includes('SELECT COUNT(*)')) return { rows: [{ count: '0' }] }
+      return { rows: [] }
+    },
+  } as never
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool)
+  try {
+    for (const suffix of ['', '&idsOnly=true']) {
+      captured.length = 0
+      const response = await app.inject({ method: 'GET', url: `/api/production-workspace?view=todo${suffix}`, headers: { cookie: 'test_session=session-test' } })
+      assert.equal(response.statusCode, 200, response.body)
+      const productionQueries = captured.filter((sql) => sql.includes('FROM production_orders po'))
+      assert.ok(productionQueries.length > 0)
+      for (const sql of productionQueries) {
+        assert.match(sql, /END IN \('待指派跟单员', '待确认CAD', '待确认样品'\)/)
+        assert.doesNotMatch(sql, /END IN \('待提交CAD'/)
+      }
+    }
+  } finally {
+    await app.close()
+  }
+})

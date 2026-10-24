@@ -26,6 +26,20 @@ export function productionCurrentQuoteLateralSql(orderAlias = 'po') {
          ) current_pq ON true`
 }
 
+/**
+ * Predicate for the production records that the current workspace identity can
+ * act on. Ownership is applied separately by applyProductionVisibility; this
+ * only maps workflow steps to the roles that can perform them.
+ */
+export function productionTodoSql(canSales: boolean, canFollow: boolean, alias = 'po') {
+  const statuses: string[] = []
+  if (canSales) statuses.push('待指派跟单员', '待确认CAD', '待确认样品')
+  if (canFollow) statuses.push('待提交CAD', '待确认供应商', '待提交样品图', '待重新做判断', '待确认作废')
+  if (!statuses.length) return 'FALSE'
+  const values = [...new Set(statuses)].map((status) => `'${status}'`).join(', ')
+  return `${productionStatusSql(alias)} IN (${values})`
+}
+
 export const productionListFromSql = `production_orders po
          LEFT JOIN quotes q ON q.id = po.quote_id
          ${productionCurrentQuoteLateralSql('po')}
@@ -62,13 +76,7 @@ export function productionStatusSql(alias = 'po') {
   END`
 }
 
-export const productionCreateMethodLabelSql = `CASE po.create_method
-    WHEN 'manual' THEN '人工创建'
-    WHEN 'excel' THEN 'Excel 直建'
-    WHEN 'price_increase' THEN '涨价'
-    WHEN 'sample_to_bulk' THEN '样品转大货'
-    ELSE '报价系统'
-  END`
+export const productionCreateMethodLabelSql = `CASE po.create_method WHEN 'manual' THEN '人工创建' ELSE '系统创建' END`
 
 export const productionColumnFilterExpressions = {
   mabangOrder: { expression: productionListMabangOrderSql, type: 'text' },
@@ -84,7 +92,7 @@ export const productionColumnFilterExpressions = {
   quoter: { expression: `COALESCE(quoter.name, '')`, type: 'select', optionRoles: ['quoter', 'super_admin'] },
   purchaser: { expression: `COALESCE(purchaser.name, '')`, type: 'select', optionRoles: ['purchaser', 'super_admin'] },
   supplier: { expression: `COALESCE(NULLIF(BTRIM(po.payload->>'supplier'), ''), '')`, type: 'select' },
-  createMethod: { expression: productionCreateMethodLabelSql, type: 'select', options: ['报价系统', '人工创建', 'Excel 直建', '涨价', '样品转大货'] },
+  createMethod: { expression: productionCreateMethodLabelSql, type: 'select', options: ['人工创建', '系统创建'] },
   createdAt: { expression: 'po.created_at', type: 'date' },
   recordId: { expression: `COALESCE(po.feishu_record_id, po.id::text)`, type: 'text' },
   image: {

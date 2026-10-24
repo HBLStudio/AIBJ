@@ -107,8 +107,8 @@ test("stone-chain styles keep the same S925 fee groups as a necklace set plus st
   }
 });
 
-test("hoop and stud earrings optionally allow chain details", () => {
-  for (const style of ["耳圈", "耳钉"]) {
+test("earring styles optionally allow chain and accessory details", () => {
+  for (const style of ["耳圈", "耳钉", "耳夹"]) {
     assert.equal(isDetailGroupAllowed(style, "S925", "链条明细"), true);
     assert.equal(isDetailGroupAllowed(style, "S925", "配件明细"), true);
     assert.equal(isDetailGroupAllowed(style, "S925", "链条电镀费"), false);
@@ -123,5 +123,8 @@ test("hoop and stud earrings optionally allow chain details", () => {
     assert.equal(goldItems.has("半成品工费"), false);
   }
   assert.equal(isDetailGroupAllowed("戒指", "S925", "链条明细"), false);
-  assert.equal(isDetailGroupAllowed("耳夹", "S925", "链条明细"), false);
+  assert.equal(isDetailGroupAllowed("耳夹", "S925", "链条明细"), true);
+  assert.equal(isDetailGroupAllowed("耳夹", "S925", "配件明细"), true);
+  assert.equal(isDetailGroupAllowed("耳夹", "不锈钢", "链条明细"), false);
+  assert.equal(isDetailGroupAllowed("耳夹", "不锈钢", "配件明细"), false);
 });

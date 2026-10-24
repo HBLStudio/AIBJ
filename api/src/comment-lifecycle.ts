@@ -56,26 +56,37 @@ export function commentApprovalLabel(action: string | null | undefined, source: 
   if (!action) return null
   if (source === 'production') {
     return ({
-      confirm_cad: '确认 CAD',
-      return: '退回',
-      void: '申请作废',
-      confirm_void: '确认作废',
-      confirm_sample: '确认样品',
-      confirm_remake: '重新做判断',
+      submit_cad: '跟单提交CAD · 提交CAD',
+      confirm_cad: '业务确认CAD · 确认CAD',
+      'confirm_cad:可生产': '业务确认CAD · 确认可生产',
+      'confirm_cad:重画': '业务确认CAD · 申请重画',
+      'confirm_cad:作废': '业务确认CAD · 申请作废',
+      return: '业务确认CAD · 申请重画',
+      void: '业务确认CAD · 申请作废',
+      confirm_void: '跟单确认作废 · 确认作废',
+      confirm_supplier: '跟单确认供应商 · 确认供应商',
+      confirm_sample: '业务确认样品 · 确认样品',
+      confirm_remake: '跟单重做判断 · 重新做判断',
+      submit_sample_photos: '跟单提交样品/大货影像 · 提交影像',
     } as Record<string, string>)[action] ?? null
   }
   if (source === 'labor') {
     return ({
-      submit_review: '提交审核',
-      withdraw_review: '撤回审核',
-      withdraw_approval: '撤回审核',
-      approve: '审核通过',
-      return: '退回报价',
-      return_to_follower: '退回跟单',
-      update_labor: '更新工费',
+      submit_review: '工费审核 · 提交审核',
+      withdraw_review: '工费审核 · 撤回审核',
+      withdraw_approval: '工费审核 · 撤回审核通过',
+      approve: '工费审核 · 审核通过',
+      return: '工费审核 · 退回报价',
+      return_to_follower: '工费审核 · 退回跟单',
+      update_labor: '工费审核 · 更新工费',
     } as Record<string, string>)[action] ?? null
   }
-  return ({ submit_review: '提交审核', approve: '审核通过', return: '退回业务', transfer: '转交报价员' } as Record<string, string>)[action] ?? null
+  return ({
+    submit_review: '报价审核 · 提交审核',
+    approve: '报价审核 · 审核通过',
+    return: '报价审核 · 退回业务',
+    transfer: '报价审核 · 转交报价员',
+  } as Record<string, string>)[action] ?? null
 }
 
 export function parseMentionInputs(value: unknown): MentionInput[] | null {

@@ -1,4 +1,4 @@
-import { CheckCircle2, ClipboardList, RotateCcw } from 'lucide-react'
+import { CheckCircle2, ClipboardCheck, ClipboardList, RotateCcw } from 'lucide-react'
 import { WorkspaceStatusBar } from './WorkspaceStatusBar'
 import type { ProductionCategory } from '../../shared/production-workspace-views'
 import type { ProductionView } from '../../shared/production-order-workflow'
@@ -6,6 +6,7 @@ import type { ProductionListResponse } from './productionWorkspaceTypes'
 
 const overviewViews = [
   ['all', '全部', ClipboardList],
+  ['todo', '待办', ClipboardCheck],
   ['done', '已完成', CheckCircle2],
   ['void', '作废', RotateCcw],
 ] as const

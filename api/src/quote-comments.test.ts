@@ -33,13 +33,13 @@ test('validates and fingerprints comment idempotency requests', () => {
 })
 
 test('labels approval comments with the workflow action', () => {
-  assert.equal(commentApprovalLabel('return'), '退回业务')
-  assert.equal(commentApprovalLabel('approve'), '审核通过')
+  assert.equal(commentApprovalLabel('return'), '报价审核 · 退回业务')
+  assert.equal(commentApprovalLabel('approve'), '报价审核 · 审核通过')
   assert.equal(commentApprovalLabel(null), null)
-  assert.equal(commentApprovalLabel('return', 'labor'), '退回报价')
-  assert.equal(commentApprovalLabel('return_to_follower', 'labor'), '退回跟单')
-  assert.equal(commentApprovalLabel('update_labor', 'labor'), '更新工费')
-  assert.equal(commentApprovalLabel('return', 'quote'), '退回业务')
+  assert.equal(commentApprovalLabel('return', 'labor'), '工费审核 · 退回报价')
+  assert.equal(commentApprovalLabel('return_to_follower', 'labor'), '工费审核 · 退回跟单')
+  assert.equal(commentApprovalLabel('update_labor', 'labor'), '工费审核 · 更新工费')
+  assert.equal(commentApprovalLabel('return', 'quote'), '报价审核 · 退回业务')
 })
 
 test('comment submission checks quote visibility rather than quote field write access', async () => {

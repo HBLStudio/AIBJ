@@ -26,6 +26,11 @@ export { applyProductionContractExportStatus, enqueueProductionOrderFieldUpdate,
 
 type Actor = { userId: string | null; unionId: string; name?: string; actingAsRole?: string | null }
 
+function productionCommentApprovalAction(action: ProductionAction, extra?: string) {
+  if (action === 'confirm_cad' && extra) return `${action}:${extra}`
+  return action
+}
+
 type OrderRow = {
   id: string
   quote_id: string | null
@@ -364,7 +369,7 @@ export async function applyProductionAction(
       await client.query(
         `INSERT INTO production_order_comments (production_order_id, author_union_id, author_name, body, comment_type, approval_action)
          VALUES ($1, $2, $3, $4, 'general', $5)`,
-        [orderId, session.unionId, session.name?.trim() || session.unionId, reason, action === 'confirm_cad' && input.cadResult === '重画' ? 'return' : action],
+        [orderId, session.unionId, session.name?.trim() || session.unionId, reason, productionCommentApprovalAction(action, extra)],
       )
     }
     await client.query(

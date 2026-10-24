@@ -47,6 +47,7 @@ import {
   productionColumnStorageKey,
   productionFieldById,
   productionFieldValue,
+  normalizeProductionColumnFilters,
   productionAvailableFields,
   productionLeftAlignedFields,
   type ProductionListRecord,
@@ -131,7 +132,7 @@ export function ProductionWorkspace({
   const availableFields = useMemo(() => productionAvailableFields(canSeeSupplier), [canSeeSupplier])
   const availableFieldIds = new Set(availableFields.map((field) => field.id))
   const availableColumnOrder = columnOrder.filter((id) => availableFieldIds.has(id))
-  const filters = useMemo(() => storedFilters.filter((filter) => canSeeSupplier || filter.field !== 'supplier'), [storedFilters, canSeeSupplier])
+  const filters = useMemo(() => normalizeProductionColumnFilters(storedFilters.filter((filter) => canSeeSupplier || filter.field !== 'supplier')), [storedFilters, canSeeSupplier])
   const sort = storedSort?.field === 'supplier' && !canSeeSupplier ? null : storedSort
 
   const { tableRef, onTableScroll, persistNow } = useWorkspaceListViewPersistence(
@@ -168,7 +169,7 @@ export function ProductionWorkspace({
   })
 
   const records = useMemo(() => data?.records ?? [], [data])
-  const summary = data?.summary ?? { all: 0, assign: 0, cad_submit: 0, cad: 0, supplier: 0, sample: 0, follow: 0, done: 0, void: 0 }
+  const summary = data?.summary ?? { all: 0, todo: 0, assign: 0, cad_submit: 0, cad: 0, supplier: 0, sample: 0, follow: 0, done: 0, void: 0 }
   const showManualCreate = data?.permissions?.createManual ?? (data ? canCreateManual : false)
   const total = data?.total ?? 0
   const visibleColumns = availableColumnOrder.filter((id) => visibleFieldIds.includes(id)).map((id) => productionFieldById.get(id)!).filter(Boolean)

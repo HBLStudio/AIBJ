@@ -1,4 +1,4 @@
-import { WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH, workspaceColumnHeaderMinWidth, type WorkspaceField } from './WorkspaceListControls'
+import { WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH, workspaceColumnHeaderMinWidth, type WorkspaceColumnFilter, type WorkspaceField } from './WorkspaceListControls'
 import type { ProductionCategory } from '../../shared/production-workspace-views'
 
 export type ProductionPerson = { unionId: string; name: string | null }
@@ -29,6 +29,16 @@ export type ProductionListRecord = {
   supplier?: string | null
   createdAt: string
   orderStatus?: string | null
+}
+
+const legacyCreateMethodLabels = new Set(['报价系统', 'Excel 直建', '涨价', '样品转大货'])
+
+export function normalizeProductionColumnFilters(filters: WorkspaceColumnFilter[]) {
+  return filters.map((filter) => {
+    if (filter.field !== 'createMethod') return filter
+    const values = [...new Set(filter.values.map((value) => legacyCreateMethodLabels.has(value) ? '系统创建' : value))]
+    return { ...filter, values }
+  })
 }
 
 export type ProductionAttachment = { url: string; name: string; fileToken: string; contentType?: string }
@@ -70,7 +80,7 @@ export type ProductionListResponse = {
   page: number
   pageSize: number
   total: number
-  summary: { all: number; assign?: number; cad_submit: number; cad: number; supplier: number; sample: number; follow: number; product_media?: number; remake?: number; done: number; void: number }
+  summary: { all: number; todo?: number; assign?: number; cad_submit: number; cad: number; supplier: number; sample: number; follow: number; product_media?: number; remake?: number; done: number; void: number }
   categories?: Record<ProductionCategory, number>
   permissions?: { createManual: boolean; editSalesFields: boolean; editFollowerFields: boolean; canSeeSupplier?: boolean; actions: string[] }
   records: ProductionListRecord[]
@@ -87,7 +97,7 @@ export const productionFields: WorkspaceField[] = [
   productionField('sku', '业务 SKU', 'text', 160),
   productionField('productionRequirements', '生产要求', 'text', 300),
   productionField('orderType', '类型', 'status', 88, { options: ['样品', '大货'] }),
-  productionField('status', '流程状态', 'status', 164, { options: ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '待工费审核', '待合同下单', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废', '已完成', '已作废'] }),
+  productionField('status', '流程状态', 'status', 164, { options: ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '工费确认中', '待合同下单', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废', '已完成', '已作废'] }),
   productionField('orderStatus', '下单状态', 'status', 128, { options: ['未下发', '已下发', '已变更', '已撤回'] }),
   productionField('cadResult', 'CAD', 'status', 96, { options: ['可生产', '重画', '作废'] }),
   productionField('sampleResult', '样品', 'status', 112, { options: ['入库发货', '确认做大货', '重新做'] }),

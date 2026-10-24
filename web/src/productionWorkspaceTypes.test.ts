@@ -4,6 +4,7 @@ import {
   defaultProductionVisibleFields,
   productionFieldById,
   productionFieldValue,
+  normalizeProductionColumnFilters,
   productionAvailableFields,
   productionFields,
   productionFollowerHidesRestrictedFields,
@@ -19,7 +20,7 @@ const record: ProductionListRecord = {
   image: '/img.png',
   productionRequirements: '耳钉',
   createMethod: 'quote_system',
-  createMethodLabel: '报价系统',
+  createMethodLabel: '系统创建',
   orderType: '样品',
   status: '待确认CAD',
   cadResult: null,
@@ -42,7 +43,7 @@ test('production field config includes 产品图 through 记录 ID and default v
   assert.equal(productionFieldValue('mabangOrder', record), 'MB-20261021-001')
   assert.equal(productionFieldValue('sku', record), 'MOE57-14K')
   assert.equal(productionFieldValue('handler', record), '跟单甲')
-  assert.equal(productionFieldValue('createMethod', record), '报价系统')
+  assert.equal(productionFieldValue('createMethod', record), '系统创建')
   assert.equal(productionFieldValue('recordId', record), 'rec-1')
 })
 
@@ -67,4 +68,14 @@ test('production people and supplier fields preserve values and empty placeholde
   assert.equal(productionAvailableFields(false).some((field) => field.id === 'supplier'), false)
   assert.equal(productionAvailableFields(true).some((field) => field.id === 'supplier'), true)
   assert.equal(productionAvailableFields(false).some((field) => field.id === 'purchaser'), true)
+})
+
+test('normalizes legacy production creation labels to 系统创建', () => {
+  assert.deepEqual(normalizeProductionColumnFilters([
+    { field: 'createMethod', values: ['报价系统', '样品转大货'] },
+    { field: 'orderType', values: ['样品'] },
+  ]), [
+    { field: 'createMethod', values: ['系统创建'] },
+    { field: 'orderType', values: ['样品'] },
+  ])
 })
