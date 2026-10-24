@@ -109,6 +109,9 @@ for (const needLaborConfirmation of [true, false]) {
     } finally {
       await app.close()
     }
+    if (!needLaborConfirmation) {
+      fixture.orders.get(bulkId)!.payload = { ...(fixture.orders.get(bulkId)!.payload as Record<string, unknown>), material: '18K' }
+    }
     await applyProductionAction(fixture.pool, bulkId, actor, 'confirm_supplier', { supplier: '新供应商', quoterUnionId: 'on-quoter', needLaborConfirmation }, true)
     assert.equal(fixture.orders.get(bulkId)?.workflow_status, needLaborConfirmation ? '工费确认中' : '待合同下单')
     const quote = fixture.queries.find((item) => item.sql.includes('INSERT INTO production_quotes'))!
@@ -134,6 +137,20 @@ test('supplier confirmation requires follower SKU and production requirements', 
     /production_order_follower_sku_required/,
   )
   assert.equal(order.workflow_status, '待确认供应商')
+})
+
+test('supplier confirmation rejects skipping labor for non-gold non-accessory orders', async () => {
+  const fixture = localSampleFixture('super_admin', true)
+  const order = fixture.orders.get(sourceId)!
+  order.workflow_status = '待确认供应商'
+  order.cad_result = '可生产'
+  order.payload = { ...(order.payload as Record<string, unknown>), material: 'S925' }
+  await assert.rejects(
+    applyProductionAction(fixture.pool, sourceId, actor, 'confirm_supplier', { supplier: '新供应商', quoterUnionId: 'on-quoter', needLaborConfirmation: false }, true),
+    /production_order_labor_skip_unsupported/,
+  )
+  assert.equal(order.workflow_status, '待确认供应商')
+  assert.equal((order.payload as Record<string, unknown>).skipLaborConfirmation, undefined)
 })
 
 test('invalid bulk quantities do not create a copy or complete the sample', async () => {

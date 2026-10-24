@@ -3,11 +3,23 @@ import fs from 'node:fs'
 import test from 'node:test'
 import {
   applySkipLaborConfirmationToQuotes,
+  assertSkipLaborConfirmationAllowed,
   productionPayloadSkipsLabor,
   resolveSkipLaborContractStatus,
   resolveSkipLaborInbound,
   skipLaborFeishuFields,
+  skipLaborConfirmationAllowed,
 } from './production-order-skip-labor.js'
+
+test('skipping labor is limited to gold materials or 易发配件', () => {
+  assert.equal(skipLaborConfirmationAllowed({ material: '18K', supplier: '其他供应商' }), true)
+  assert.equal(skipLaborConfirmationAllowed({ material: 'S925', supplier: '易发配件' }), true)
+  assert.equal(skipLaborConfirmationAllowed({ material: 'S925', supplier: '其他供应商' }), false)
+  assert.throws(
+    () => assertSkipLaborConfirmationAllowed({ material: '铜', supplier: '其他供应商' }),
+    /production_order_labor_skip_unsupported/,
+  )
+})
 
 test('payload skipLaborConfirmation is only true when explicitly set', () => {
   assert.equal(productionPayloadSkipsLabor({ skipLaborConfirmation: true }), true)

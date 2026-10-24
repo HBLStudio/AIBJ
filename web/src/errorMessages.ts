@@ -29,6 +29,7 @@ const apiErrorMessages: Record<string, string> = {
   reference_supplier_name_duplicate: '供应商名称已存在。',
   production_order_quoter_invalid: '所选报价员不可用，请刷新后重试。',
   production_order_labor_confirmation_required: '请选择是否需要确认工费。',
+  production_order_labor_skip_unsupported: '无需工费审核时，供应商必须为易发配件或材质为 K 金，请修改供应商或选择需要工费审核。',
   production_order_quote_not_approved: '只有审核通过的报价可以下生产单。',
   production_order_handler_invalid: '所选跟单员不可用，请刷新后重试。',
   production_gray_required: '当前账号未启用灰度功能。',

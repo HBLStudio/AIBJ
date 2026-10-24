@@ -18,7 +18,7 @@ import { hasPolicyAction } from './permission-policies.js'
 import { getProductionWorkspaceRoles, hasProductionWorkspaceAccess, productionSeesAll } from './production-order-access.js'
 import { productionHasAttachment, productionUpdateFields } from './production-order-fields.js'
 import { assertProductionFollowerFieldsRequired } from './production-order-detail.js'
-import { applySkipLaborConfirmationToQuotes, SKIP_LABOR_CONFIRMATION_KEY } from './production-order-skip-labor.js'
+import { applySkipLaborConfirmationToQuotes, assertSkipLaborConfirmationAllowed, SKIP_LABOR_CONFIRMATION_KEY } from './production-order-skip-labor.js'
 import { enqueueProductionUpdate, resolveBossUnionId } from './production-order-updates.js'
 import { findSupplierRoster } from './purchaser-users.js'
 import { enqueueJob } from './job-enqueue.js'
@@ -44,6 +44,7 @@ type OrderRow = {
   payload: unknown
   contract_exported_at: Date | string | null
   workflow_status: string | null
+  material: string | null
 }
 
 function payloadRecord(value: unknown) {
@@ -84,6 +85,19 @@ export async function applyProductionAction(
       `SELECT po.id, po.feishu_record_id, po.quote_id, po.quote_version, po.created_by, po.create_method, po.order_type, po.void_status, po.cad_result,
               po.sample_result, po.remake_result, po.shipped, po.handler_union_id, po.salesperson_union_id, po.payload,
               po.workflow_status,
+              COALESCE(
+                NULLIF(BTRIM(po.payload->>'material'), ''),
+                NULLIF(BTRIM(po.payload #>> '{fields,材质}'), ''),
+                NULLIF(BTRIM(q.payload #>> '{fields,材质}'), ''),
+                (
+                  SELECT NULLIF(BTRIM(pq.payload #>> '{fields,材质}'), '')
+                    FROM production_quotes pq
+                   WHERE pq.deleted_at IS NULL
+                     AND (pq.production_order_id = po.id OR pq.production_record_id = po.feishu_record_id)
+                   ORDER BY pq.updated_at DESC, pq.id DESC
+                   LIMIT 1
+                )
+              ) AS material,
               (
                 SELECT MAX(c.payload #>> '{fields,合同导出时间}')
                   FROM production_quotes pq
@@ -92,6 +106,7 @@ export async function applyProductionAction(
                    AND pq.contract_status IN ('已下发', '已变更')
               ) AS contract_exported_at
          FROM production_orders po
+         LEFT JOIN quotes q ON q.id = po.quote_id
         WHERE po.id = $1 AND po.deleted_at IS NULL AND po.create_method <> 'excel'
           AND (NOT $2::boolean OR po.payload->>'origin' = 'test')
         FOR UPDATE OF po`,
@@ -277,6 +292,9 @@ export async function applyProductionAction(
       if (!quoter.rows[0]) throw Object.assign(new Error('production_order_quoter_invalid'), { statusCode: 400 })
       if (typeof input.needLaborConfirmation !== 'boolean') {
         throw Object.assign(new Error('production_order_labor_confirmation_required'), { statusCode: 400 })
+      }
+      if (!input.needLaborConfirmation) {
+        assertSkipLaborConfirmationAllowed({ material: row.material || (typeof payload.material === 'string' ? payload.material : null), supplier: roster.name })
       }
       payload.supplier = roster.name
       payload.quoterUnionId = quoterUnionId

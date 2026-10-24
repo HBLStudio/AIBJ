@@ -1,6 +1,18 @@
 import { insertNewQuoteFieldUpdate } from './labor-outbox.js'
+import { isGoldMaterial } from '../../shared/quote-calculation.js'
 
 export const SKIP_LABOR_CONFIRMATION_KEY = 'skipLaborConfirmation'
+
+export function skipLaborConfirmationAllowed(input: { material?: string | null; supplier?: string | null }) {
+  const material = input.material?.trim() || ''
+  const supplier = input.supplier?.trim() || ''
+  return supplier === '易发配件' || isGoldMaterial(material)
+}
+
+export function assertSkipLaborConfirmationAllowed(input: { material?: string | null; supplier?: string | null }) {
+  if (skipLaborConfirmationAllowed(input)) return
+  throw Object.assign(new Error('production_order_labor_skip_unsupported'), { statusCode: 400 })
+}
 
 const issuedContractStatuses = new Set(['已下发', '已变更', '已撤回'])
 

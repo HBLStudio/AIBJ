@@ -334,6 +334,13 @@ test('maps contract export errors', () => {
   )
 })
 
+test('maps unsupported labor skip during supplier confirmation', () => {
+  assert.equal(
+    readableApiError(new ApiError('production_order_labor_skip_unsupported', 400, 'production_order_labor_skip_unsupported', 'supplier-1'), '确认失败'),
+    '无需工费审核时，供应商必须为易发配件或材质为 K 金，请修改供应商或选择需要工费审核。 请求 ID：supplier-1',
+  )
+})
+
 test('maps labor and contract list filter errors', () => {
   assert.equal(
     readableApiError(new ApiError('invalid_labor_column_filters', 400, 'invalid_labor_column_filters', 'labor-list-1'), '工费确认队列暂时不可用，请稍后重试。'),
