@@ -5,7 +5,8 @@ const nodeStyle = {
   normal: { fill: '#ffffff', stroke: '#b9d8cf' },
   decision: { fill: '#fffaf2', stroke: '#d0a34a' },
   done: { fill: '#f1fbf4', stroke: '#39a865' },
-  exception: { fill: '#fff7f5', stroke: '#c96d5b' },
+  exception: { fill: '#fffaf2', stroke: '#d0a34a' },
+  danger: { fill: '#fff7f5', stroke: '#c96d5b' },
 } as const
 
 type NodeKind = keyof typeof nodeStyle
@@ -59,14 +60,14 @@ export function WorkflowWorkspace() {
         <Edge d="M974 133 V180 H728 V216" label="是" labelX={805} labelY={172} /><Edge d="M806 245 H870" /><Edge d="M1026 245 H1090" /><Edge d="M948 216 V180 H520 V120" label="退回报价 / 跟单" labelX={720} labelY={172} dashed />
 
         <text x="40" y="358" className="workflow-svg-lane">样品 / 大货后续</text>
-        <Box x={530} y={390} width={160} title="提交产品影像" subtitle="照片 + 视频" /><Box x={750} y={390} width={160} title="业务确认产品" subtitle="入库 / 做大货 / 重做" /><Box x={970} y={390} width={150} title="流程完成" subtitle="已完成" kind="done" />
+        <Box x={530} y={390} width={160} title="跟单提交产品影像" subtitle="照片 + 视频" /><Box x={750} y={390} width={160} title="业务确认产品" subtitle="入库 / 做大货 / 重做" /><Box x={970} y={390} width={150} title="流程完成" subtitle="已完成" kind="done" />
         <Edge d="M1150 120 V330 H610 V390" label="样品 / 大货" labelX={1070} labelY={320} /><Edge d="M690 419 H750" /><Edge d="M910 419 H970" /><Edge d="M830 390 V340 H610 V390" label="重新制作" labelX={615} labelY={333} dashed /><Edge d="M830 474 V530 H690 V590" label="确认做大货" labelX={755} labelY={522} dashed />
 
         <text x="40" y="564" className="workflow-svg-lane">异常回路</text>
-        <Box x={240} y={590} width={160} title="CAD 重画" subtitle="回到提交 CAD" kind="exception" /><Box x={470} y={590} width={160} title="申请作废" subtitle="待跟单确认" kind="exception" /><Box x={700} y={590} width={160} title="退货 / 重新做" subtitle="业务确认" kind="exception" /><Box x={930} y={590} width={160} title="已作废 / 已退货" subtitle="流程终止" kind="exception" />
+        <Box x={240} y={590} width={160} title="CAD 重画" subtitle="回到提交 CAD" kind="exception" /><Box x={470} y={590} width={160} title="申请作废" subtitle="待跟单确认" kind="exception" /><Box x={700} y={590} width={160} title="退货 / 重新做" subtitle="业务确认" kind="exception" /><Box x={930} y={590} width={160} title="已作废 / 已退货" subtitle="流程终止" kind="danger" />
         <Edge d="M511 120 V530 H320 V590" label="重画" labelX={480} labelY={522} dashed /><Edge d="M511 120 V550 H550 V590" label="作废" labelX={555} labelY={542} dashed /><Edge d="M830 474 V550 H780 V590" label="退货" labelX={805} labelY={542} dashed /><Edge d="M860 619 H930" /><Edge d="M630 619 H700" /><Edge d="M400 619 H470" />
       </svg>
     </section>
-    <div className="flex flex-wrap gap-x-5 gap-y-1 px-1 text-xs text-muted"><span><i className="mr-1 inline-block size-2 rounded-full bg-brand" />业务节点</span><span><i className="mr-1 inline-block size-2 rounded-full bg-[#d0a34a]" />审核节点</span><span><i className="mr-1 inline-block size-2 rounded-full bg-[#c96d5b]" />异常 / 回路</span><span>实线：主路径&nbsp;&nbsp;虚线：分支或回退</span></div>
+    <div className="flex flex-wrap gap-x-5 gap-y-1 px-1 text-xs text-muted"><span><i className="mr-1 inline-block size-2 rounded-full bg-brand" />业务节点</span><span><i className="mr-1 inline-block size-2 rounded-full bg-[#d0a34a]" />审核节点</span><span><i className="mr-1 inline-block size-2 rounded-full bg-[#d0a34a]" />退回 / 申请</span><span><i className="mr-1 inline-block size-2 rounded-full bg-[#c96d5b]" />作废终态</span><span>实线：主路径&nbsp;&nbsp;虚线：分支或回退</span></div>
   </div>
 }

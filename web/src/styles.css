@@ -179,6 +179,22 @@ img { display: block; }
   animation: ui-menu-in 140ms ease-out;
 }
 
+.production-sticky-actions {
+  min-width: 0;
+}
+
+@media (max-width: 1279px) {
+  .production-sticky-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .production-sticky-actions > [role='group'] {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
 .workflow-svg-title {
   fill: #1f3038;
   font-size: 14px;

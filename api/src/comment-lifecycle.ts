@@ -59,15 +59,16 @@ export function commentApprovalLabel(action: string | null | undefined, source: 
       submit_cad: '跟单提交CAD · 提交CAD',
       confirm_cad: '业务确认CAD · 确认CAD',
       'confirm_cad:可生产': '业务确认CAD · 确认可生产',
-      'confirm_cad:重画': '业务确认CAD · 申请重画',
+      'confirm_cad:重画': '业务确认CAD · 退回重画',
       'confirm_cad:作废': '业务确认CAD · 申请作废',
-      return: '业务确认CAD · 申请重画',
+      return: '业务确认CAD · 退回重画',
       void: '业务确认CAD · 申请作废',
-      confirm_void: '跟单确认作废 · 确认作废',
+      confirm_void: '跟单确认是否作废 · 确认作废',
       confirm_supplier: '跟单确认供应商 · 确认供应商',
       confirm_sample: '业务确认样品 · 确认样品',
-      confirm_remake: '跟单重做判断 · 重新做判断',
-      submit_sample_photos: '跟单提交样品/大货影像 · 提交影像',
+      confirm_remake: '跟单确认是否重做 · 重新做判断',
+      submit_sample_photos: '跟单提交产品影像 · 提交影像',
+      submit_mold_photos: '业务提交模具影像 · 提交影像',
     } as Record<string, string>)[action] ?? null
   }
   if (source === 'labor') {
@@ -147,7 +148,9 @@ export function commentContentMutationError(input: {
   sourceKey?: string | null
 }) {
   if (!input.isAuthor) return 'comment_update_forbidden'
-  if (input.approvalAction || LOCKED_CONTENT_TYPES.has(input.commentType ?? '') || input.sourceKey) return 'comment_not_editable'
+  const copiedSyncNote = input.sourceKey?.startsWith('quote_sync:')
+    && (input.commentType === 'quoter_note' || input.commentType === 'private')
+  if (input.approvalAction || LOCKED_CONTENT_TYPES.has(input.commentType ?? '') || (input.sourceKey && !copiedSyncNote)) return 'comment_not_editable'
   return null
 }
 

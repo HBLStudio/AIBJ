@@ -5,6 +5,7 @@ import { buildDataWorkspaceImageForm, type DataWorkspaceImagePlanOk } from './da
 import { type DataWorkspaceRow } from './dataWorkspaceRecords'
 import { readableApiError } from './errorMessages'
 import { createRecordSaveTracker, type RecordSaveState } from './recordSaveTracker'
+import { EXCHANGE_RATE_CATEGORY } from '../../shared/exchange-rate-workspace'
 
 type ListLike = {
   category: string
@@ -73,7 +74,8 @@ export function useDataWorkspaceCellSave<TList extends ListLike, TTable extends 
       `/api/data/tables/${encodeURIComponent(category)}/records`,
       { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fields }) },
     )
-    prependRecord(payload.record)
+    if (category === EXCHANGE_RATE_CATEGORY) reload()
+    else prependRecord(payload.record)
     let record = payload.record
     try {
       for (const [column, files] of Object.entries(imagesByColumn)) {

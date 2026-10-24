@@ -183,6 +183,50 @@ test('own comments can be withdrawn and stay marked for the author', async ({ pa
   await expect(ownCard.getByText('已撤回')).toBeVisible()
 })
 
+test('copied sync notes can be edited and withdrawn by their author', async ({ page }) => {
+  await mockQuoteDetail(page)
+  const copiedNote = {
+    ...ownComment,
+    id: 'e2e-comment-synced',
+    body: '同步来的报价员备注',
+    commentType: 'quoter_note',
+    sourceKey: 'quote_sync:quote:original',
+    attachments: [],
+  }
+  await page.route(/\/api\/quotes\/[^/]+\/comments\/e2e-comment-synced(?:\/withdraw)?$/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ comment: {
+        ...copiedNote,
+        body: '目标记录上改过的备注',
+        ...(route.request().url().endsWith('/withdraw')
+          ? { withdrawnAt: '2026-09-17T02:20:00.000Z' }
+          : { editedAt: '2026-09-17T02:10:00.000Z' }),
+      } }),
+    })
+  })
+  await page.route(/\/api\/quotes\/[^/]+\/comments(?:\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ comments: [copiedNote] }) })
+  })
+  await page.goto('/quotes/e2e-local-001')
+  const panel = await expectDockedCommentPanel(page)
+  const card = panel.locator('article[data-comment-id="e2e-comment-synced"]')
+  await expect(card.getByRole('button', { name: '设为仅自己可见' })).toHaveCount(0)
+  await card.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '编辑' }).click()
+  const editor = panel.locator('[contenteditable="true"]')
+  await expect(editor).toContainText('同步来的报价员备注')
+  await editor.fill('目标记录上改过的备注')
+  await panel.getByRole('button', { name: '提交修改' }).click()
+  await expect(card).toHaveAttribute('data-comment-state', 'edited')
+  await expect(card.getByText('目标记录上改过的备注')).toBeVisible()
+  await card.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '撤回' }).click()
+  await expect(card).toHaveAttribute('data-comment-state', 'withdrawn')
+})
+
 test('approval and other authors comments do not open the edit menu', async ({ page }) => {
   await mockQuoteDetail(page)
   await page.route(/\/api\/quotes\/[^/]+\/comments(?:\?.*)?$/, async (route) => {

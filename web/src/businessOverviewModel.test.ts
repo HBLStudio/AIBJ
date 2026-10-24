@@ -10,6 +10,7 @@ import {
   RANK_LIMIT,
   RETURN_COLOR,
   RETURNED_SERIES_COLOR,
+  WARNING_COLOR,
   WEEKDAY_WAIT_MS,
   backlogStageOrder,
   backlogTotal,
@@ -152,7 +153,7 @@ test('delta tone, boss order and backlog totals', () => {
   assert.equal(backlogTotal({ businessConfirmation: 4, quoteReview: 2, laborBossReview: 1, contractNotIssued: 3 }), 10)
   assert.equal(periodDeltaTone('created', 12, 8), POSITIVE_COLOR)
   assert.equal(periodDeltaTone('approved', 4, 4), NEUTRAL_DELTA_COLOR)
-  assert.equal(periodDeltaTone('returned', 2, 1), RETURN_COLOR)
+  assert.equal(periodDeltaTone('returned', 2, 1), WARNING_COLOR)
   assert.equal(periodDeltaTone('returned', 1, 3), POSITIVE_COLOR)
   assert.equal(periodDeltaTone('created', 1, 3), RETURN_COLOR)
   assert.equal(periodDeltaTone('hours', 5.5, 6.1), POSITIVE_COLOR)

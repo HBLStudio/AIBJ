@@ -23,7 +23,7 @@ test('legacy pending-return orders can submit media without an extra action', ()
   const task = productionCurrentTask({ status: '待寄回样品', orderType: '大货', canFollow: true, canSales: false })
   assert.equal(task.primaryAction, 'submit_sample_photos')
   assert.equal(task.needsFiles, 'sample')
-  assert.equal(productionStatusDisplayLabel('待寄回样品', '大货'), '跟单提交大货影像')
+  assert.equal(productionStatusDisplayLabel('待寄回样品', '大货'), '跟单提交产品影像')
   assert.equal(productionWorkflowSteps('待寄回样品', '大货').find((step) => step.state === 'current')?.key, 'sample-media')
   assert.deepEqual(productionActionsFor({
     createMethod: 'manual', orderType: '大货', workflowStatus: '待寄回样品',

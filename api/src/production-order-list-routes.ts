@@ -35,6 +35,11 @@ productionListFromSql,
 productionListSkuSql,
 productionListSkuSourceSql,
 productionListRequirementsSql,
+  productionSalePriceSql,
+  productionSaleCurrencySql,
+  productionSaleExchangeRateSql,
+  productionSaleExchangeRateMonthSql,
+  productionSalePriceRmbSql,
 productionSyncStatusSql,
   productionTodoSql,
 productionSortExpressions,
@@ -172,6 +177,11 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       related_quote_ambiguous: boolean
       sync_status: string | null
       sku_source: string
+      sale_price: string | null
+      sale_currency: string | null
+      sale_exchange_rate: string | null
+      sale_exchange_rate_month: string | null
+      sale_price_rmb: string | null
     }>(
       `SELECT po.id, po.feishu_record_id, ${productionColumnFilterExpressions.mabangOrder.expression} AS mabang_order,
               po.sku, po.payload->>'sku' AS payload_sku,
@@ -181,6 +191,11 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
               q.payload #>> '{fields,产品描述}' AS quote_description,
               po.payload->'productImages' AS product_images,
               po.payload->'orderType' AS payload_order_type,
+              ${productionSalePriceSql} AS sale_price,
+              ${productionSaleCurrencySql} AS sale_currency,
+              ${productionSaleExchangeRateSql} AS sale_exchange_rate,
+              ${productionSaleExchangeRateMonthSql} AS sale_exchange_rate_month,
+              ${productionSalePriceRmbSql} AS sale_price_rmb,
               po.create_method, po.order_type, po.cad_result, po.sample_result,
               po.shipped, po.void_status, po.remake_result, po.workflow_status,
               COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) AS handler_union_id,
@@ -216,6 +231,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
        SELECT 'follow', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('follow', 'po', testOnly)}
        UNION ALL
        SELECT 'product_media', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('product_media', 'po', testOnly)}
+       UNION ALL
+       SELECT 'mold_media', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('mold_media', 'po', testOnly)}
        UNION ALL
        SELECT 'remake', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('remake', 'po', testOnly)}
        UNION ALL
@@ -271,6 +288,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         sample: byView.sample ?? 0,
         follow: byView.follow ?? 0,
         product_media: byView.product_media ?? 0,
+        mold_media: byView.mold_media ?? 0,
         remake: byView.remake ?? 0,
         done: byView.done ?? 0,
         void: byView.void ?? 0,
@@ -332,6 +350,13 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
           orderStatus: row.contract_status?.trim() || null,
           relatedQuoteAmbiguous: row.related_quote_ambiguous,
           syncStatus: row.sync_status,
+          salePrice: row.sale_price == null ? null : {
+            amount: Number(row.sale_price),
+            currency: row.sale_currency || 'CNY',
+            rmb: Number(row.sale_price_rmb),
+            exchangeRate: Number(row.sale_exchange_rate || (row.sale_currency === 'CNY' ? 1 : 0)),
+            exchangeRateMonth: row.sale_exchange_rate_month,
+          },
         }
       }),
     }

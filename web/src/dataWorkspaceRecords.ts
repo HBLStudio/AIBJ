@@ -1,4 +1,5 @@
 import { withDataWorkspaceDuplicateColumn } from '../../shared/data-workspace-duplicate'
+import { EXCHANGE_RATE_CATEGORY, EXCHANGE_RATE_FIELDS } from '../../shared/exchange-rate-workspace'
 import { canonicalReferenceColumnFor, keepReferenceWorkspaceImageColumn, referencePersonFieldNames, referenceSelectFieldNames } from '../../shared/reference-config'
 import { isReferenceInternalField, isReferenceWritableField } from '../../shared/reference-data-fields'
 import { isReferenceImageField, isReferenceNumericField, referenceColumnFilterType } from '../../shared/reference-field-types'
@@ -46,6 +47,7 @@ export function createDraftDataRecord(): DataWorkspaceRow {
 }
 
 export function syncStatusLabel(record: { syncStatus: string; lastSyncError?: string | null }) {
+  if (record.syncStatus === 'local') return '已固定'
   if (record.lastSyncError) return '同步失败'
   if (record.syncStatus === 'pending') return '同步中'
   return ''
@@ -57,6 +59,7 @@ export function isDataWorkspaceCellWritable(
   idField: string,
   mode: 'create' | 'update',
 ) {
+  if (category === EXCHANGE_RATE_CATEGORY) return isReferenceWritableField(column, category, mode)
   if (!column || column === idField) return false
   if (isReferenceImageField(column)) return true
   return isReferenceWritableField(column, category, mode)
@@ -146,6 +149,7 @@ export function isCreateReadyToPersist(
   hasImages = false,
 ) {
   if (draftMissingRequiredFields(category, values).length) return false
+  if (category === EXCHANGE_RATE_CATEGORY) return EXCHANGE_RATE_FIELDS.some((field) => Boolean(values[field]?.trim()))
   if (hasImages) return true
   return Object.values(values).some((item) => item.trim())
 }

@@ -10,6 +10,8 @@ import { multipartLimitError } from '../../shared/upload-limits.js'
 import { canCreateProductionOrder, getProductionWorkspaceRoles } from './production-order-access.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { notifyProductionCreated } from './production-order-notifications.js'
+import { convertSalePriceToRmb } from '../../shared/currencies.js'
+import { getSaleExchangeRate } from './exchange-rates.js'
 
 
 const MAX_ORDER_ATTACHMENT_TOTAL_BYTES = 16 * 1024 * 1024
@@ -71,6 +73,15 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
     }
     if (!uploadedFiles.some((file) => file.slot === 'productImages')) return reply.code(400).send({ error: 'production_order_product_image_required' })
     const orderQuantity = Number(parsed.data.orderQuantity)
+    const salePrice = optionalNumber(parsed.data.salePrice)
+    const createdAt = new Date()
+    let saleRate: Awaited<ReturnType<typeof getSaleExchangeRate>> | null = null
+    try { if (salePrice !== null) saleRate = await getSaleExchangeRate(pool, parsed.data.saleCurrency, createdAt) }
+    catch (error) {
+      if (error instanceof Error && error.message === 'production_order_exchange_rate_missing') return inputError(error.message)
+      request.log.error({ err: error }, 'Manual production order exchange rate lookup failed')
+      return reply.code(503).send({ error: 'production_order_exchange_rate_unavailable', requestId: request.id })
+    }
     const idempotencyKey = request.headers['idempotency-key']
     if (idempotencyKey !== undefined && (Array.isArray(idempotencyKey) || !/^[-A-Za-z0-9._:]{1,200}$/.test(idempotencyKey.trim()))) return reply.code(400).send({ error: 'production_order_idempotency_key_invalid' })
     const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ input: parsed.data, files: uploadedFiles.map((file) => ({ slot: file.slot, filename: file.filename, sha256: crypto.createHash('sha256').update(file.buffer).digest('hex') })) })).digest('hex')
@@ -132,10 +143,15 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
         style: parsed.data.style,
         productionRequirements: parsed.data.productionRequirements,
         orderType: [parsed.data.orderType],
+        needsMold: parsed.data.needsMold,
         urgency: parsed.data.urgency,
         orderQuantity,
         expectedQuantity: optionalNumber(parsed.data.expectedQuantity),
-        salePrice: optionalNumber(parsed.data.salePrice),
+        salePrice,
+        saleCurrency: parsed.data.saleCurrency,
+        saleExchangeRate: saleRate?.rateToRmb ?? null,
+        saleExchangeRateMonth: saleRate?.month ?? null,
+        salePriceRmb: saleRate ? convertSalePriceToRmb(salePrice!, saleRate.rateToRmb) : null,
         customerVersionFee: optionalNumber(parsed.data.customerVersionFee),
         quoteDetails: parsed.data.quoteDetails,
         remark: parsed.data.remark,

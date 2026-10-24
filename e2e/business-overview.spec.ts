@@ -359,10 +359,10 @@ test('opens the business overview from the workspace menu and switches the range
   await page.keyboard.press('Escape')
 
   const returnedDelta = quotes.getByRole('group', { name: '退回' }).getByText('↑1')
-  await expect(returnedDelta).toHaveCSS('color', 'rgb(225, 29, 72)')
+  await expect(returnedDelta).toHaveCSS('color', 'rgb(130, 94, 45)')
   await expect(quotes.locator('[data-series="created"]')).toHaveAttribute('stroke', '#0d9f75')
   await expect(quotes.locator('[data-series="approved"]')).toHaveAttribute('stroke', '#2563eb')
-  await expect(quotes.locator('[data-series="returned"]')).toHaveAttribute('stroke', '#e11d48')
+  await expect(quotes.locator('[data-series="returned"]')).toHaveAttribute('stroke', '#825e2d')
 
   await expect(mix.getByRole('tab', { name: '材质', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(mix.locator('[data-mix-slice="S925"]')).toContainText('12')

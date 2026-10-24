@@ -5,6 +5,7 @@ import { DataWorkspaceFillHandle } from './DataWorkspaceFillHandle'
 import { DataWorkspaceImageCell } from './DataWorkspaceImageCell'
 import { DataWorkspaceSelectEditor } from './DataWorkspaceSelectEditor'
 import { DataWorkspaceSelectTag } from './DataWorkspaceSelectTag'
+import { EXCHANGE_RATE_CATEGORY } from '../../shared/exchange-rate-workspace'
 import {
   adjacentWritableDataColumn,
   dataWorkspaceCellKind,
@@ -261,9 +262,9 @@ export function DataWorkspaceTableRow({
               <History size={14} />
             </button>
           )}
-          <button type="button" aria-label={`删除 ${record.values[idField] || record.businessId || '参考记录'}`} className="grid size-7 place-items-center text-[#a94a36] hover:text-[#8b3d29]" onClick={() => onDelete(record)}>
+          {category !== EXCHANGE_RATE_CATEGORY && <button type="button" aria-label={`删除 ${record.values[idField] || record.businessId || '参考记录'}`} className="grid size-7 place-items-center text-[#a94a36] hover:text-[#8b3d29]" onClick={() => onDelete(record)}>
             <Trash2 size={14} />
-          </button>
+          </button>}
         </div>
       </td>
     </tr>

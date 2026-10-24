@@ -31,6 +31,10 @@ export function productionPreferredImageTab(input: {
   return 'product'
 }
 
+export function nextProductionImageTab(applied: ProductionImageTab | null, preferred: ProductionImageTab): ProductionImageTab | null {
+  return applied === preferred ? null : preferred
+}
+
 export function productionImageTabEnabled(
   tab: ProductionImageTab,
   images: ProductionAttachment[] | undefined,

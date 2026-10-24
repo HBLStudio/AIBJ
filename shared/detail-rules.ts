@@ -17,6 +17,7 @@ export const DETAIL_GROUPS = [
 
 export type DetailGroupKey = (typeof DETAIL_GROUPS)[number];
 const UNIVERSAL_STYLE_GROUPS = DETAIL_GROUPS.filter((group) => group !== "石位链工费");
+const UNRESTRICTED_DETAIL_GROUPS = new Set<DetailGroupKey>(["链条明细", "配件明细"]);
 
 const STYLE_GROUPS: Record<string, readonly DetailGroupKey[]> = {
   "套链（链条+吊坠）": UNIVERSAL_STYLE_GROUPS,
@@ -63,8 +64,7 @@ export function allowedDetailGroups(style: string | null | undefined, material: 
   const materialSet = new Set(materialGroups);
   return DETAIL_GROUPS.filter(
     (group) =>
-      styleGroups.includes(group) &&
-      materialSet.has(group) &&
+      (UNRESTRICTED_DETAIL_GROUPS.has(group) || (styleGroups.includes(group) && materialSet.has(group))) &&
       (group !== "石位链工费" || styleValue === "石位链-手链" || styleValue === "石位链-项链"),
   );
 }

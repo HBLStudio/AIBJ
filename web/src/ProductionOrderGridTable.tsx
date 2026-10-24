@@ -1,22 +1,24 @@
 import { useEffect, useRef, useState, type ClipboardEvent } from 'react'
-import { ChevronDown, Trash2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import type { ProductionOrderFile } from './ProductionOrderDialog'
 import { DataWorkspaceSelectTag } from './DataWorkspaceSelectTag'
+import { FieldSelect } from './FieldSelect'
 import { ProductionGridAttachmentSlot } from './ProductionGridAttachmentSlot'
-import { gridAttachmentColumns, gridCellValue, orderedGridColumns, requiredGridFields, type GridField, type GridRow } from './productionOrderGridModel'
+import { gridAttachmentColumns, gridCellValue, gridColumns, requiredGridFields, type GridField, type GridRow } from './productionOrderGridModel'
 
 type Position = { row: number; column: number }
 type FillRange = Position & { endRow: number }
 const pinnedColumns = [{ left: 44 }]
 const fieldWidths: Record<string, number> = {
-  sku: 156, orderType: 108, urgency: 124, orderQuantity: 96, expectedQuantity: 112,
+  sku: 156, orderType: 108, needsMold: 144, urgency: 124, orderQuantity: 96, expectedQuantity: 112,
   style: 180, material: 112,
-  mabangOrder: 132, salePrice: 96, customerVersionFee: 108, productionRequirements: 200, quoteDetails: 180, remark: 180,
+  mabangOrder: 132, salePrice: 96, saleCurrency: 96, customerVersionFee: 108, productionRequirements: 200, quoteDetails: 180, remark: 180,
 }
+const numericGridFields = new Set<GridField>(['orderQuantity', 'expectedQuantity', 'salePrice', 'customerVersionFee'])
+const numericDraftPattern = /^(?:\d+(?:\.\d*)?|\.\d*)?$/
 type Props = {
   rows: GridRow[]; busy: boolean
   rowHeight: number
-  columnOrder: string[]
   onUpdate: (rowId: string, key: GridField, value: string) => void
   onFiles: (rowId: string, slot: ProductionOrderFile['slot'], files: File[]) => void
   onRemoveFile: (rowId: string, index: number) => void
@@ -25,7 +27,7 @@ type Props = {
   onFill: (sourceRow: number, endRow: number, column: number) => void
 }
 
-export function ProductionOrderGridTable({ rows, busy, rowHeight: defaultRowHeight, columnOrder, onUpdate, onFiles, onRemoveFile, onDelete, onPaste, onFill }: Props) {
+export function ProductionOrderGridTable({ rows, busy, rowHeight: defaultRowHeight, onUpdate, onFiles, onRemoveFile, onDelete, onPaste, onFill }: Props) {
   const [selected, setSelected] = useState<Position>({ row: 0, column: 0 })
   const [preview, setPreview] = useState<FillRange | null>(null)
   const dragging = useRef<FillRange | null>(null)
@@ -60,13 +62,35 @@ export function ProductionOrderGridTable({ rows, busy, rowHeight: defaultRowHeig
     }
   }, [busy, onFill])
 
-  const columns = orderedGridColumns(columnOrder)
+  const columns = gridColumns
+  const gridColumnCount = columns.length + gridAttachmentColumns.length
+  const focusCell = (row: number, column: number) => {
+    const cell = table.current?.querySelector<HTMLElement>(`[data-grid-row="${row}"][data-grid-column="${column}"]`)
+    if (!cell) return false
+    const target = cell.querySelector<HTMLElement>('input:not([type="hidden"]), textarea, button[role="combobox"]') ?? cell
+    target.focus()
+    cell.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    setSelected({ row, column })
+    return true
+  }
   const cellProps = (row: number, column: number, pinned = false) => ({
     'data-grid-row': row, 'data-grid-column': column, tabIndex: 0,
     onFocus: () => setSelected({ row, column }),
     onPointerDown: () => setSelected({ row, column }),
     onPaste: (event: ClipboardEvent) => { event.stopPropagation(); onPaste(event, row, column) },
     onKeyDown: (event: React.KeyboardEvent) => {
+      if (!event.defaultPrevented && (event.key === 'Enter' || event.key === 'Tab')) {
+        let nextRow = row
+        let nextColumn = column
+        if (event.key === 'Enter') nextRow += 1
+        else if (event.shiftKey) nextColumn -= 1
+        else nextColumn += 1
+        if (event.key === 'Tab' && nextColumn >= gridColumnCount) {
+          nextRow += 1
+          nextColumn = 0
+        }
+        if (nextRow < rows.length && nextColumn >= 0 && nextColumn < gridColumnCount && focusCell(nextRow, nextColumn)) event.preventDefault()
+      }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'd' && row > 0 && !busy) {
         event.preventDefault(); onFill(row - 1, row, column)
       }
@@ -87,7 +111,7 @@ export function ProductionOrderGridTable({ rows, busy, rowHeight: defaultRowHeig
   )
 
   return <div className="workspace-table-body-scroll-y max-h-[50vh] overflow-auto rounded-lg border border-border" aria-label="生产单编辑表格">
-    <table ref={table} className="w-full min-w-[1770px] table-fixed border-separate border-spacing-0 text-left text-[12px] text-[#40525b]">
+    <table ref={table} className="w-full min-w-[1790px] table-fixed border-separate border-spacing-0 text-left text-[12px] text-[#40525b]">
       <colgroup><col style={{ width: 44 }} />{columns.map((col) => <col key={col.key} style={{ width: fieldWidths[col.key] }} />)}
         <col style={{ width: 80 }} /><col style={{ width: 80 }} /><col style={{ width: 160 }} /><col style={{ width: 48 }} /></colgroup>
       <thead className="sticky top-0 z-20 bg-[#f5f8f8] text-[#52645c]"><tr>
@@ -109,19 +133,26 @@ export function ProductionOrderGridTable({ rows, busy, rowHeight: defaultRowHeig
         {columns.map((col, column) => {
           const props = cellProps(index, column, col.key === 'sku')
           const value = gridCellValue(row, col.key)
+          const numeric = numericGridFields.has(col.key)
           const inputProps = {
             'aria-label': `第${index + 1}行${col.key === 'sku' ? ' ' : ''}${col.label}`,
             value, disabled: busy || Boolean(row.ok),
-            onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => onUpdate(row.rowId, col.key, event.target.value),
+            onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+              const next = event.target.value
+              if (numeric && !numericDraftPattern.test(next)) return
+              onUpdate(row.rowId, col.key, next)
+            },
             className: `block w-full min-w-0 bg-transparent px-2.5 text-[13px] text-[#2a3c45] outline-none placeholder:text-[#9aa7a8] disabled:text-[#607078] ${col.multiline ? 'resize-none overflow-auto py-2 leading-6 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#087f68]' : 'focus:bg-[#f7fbf8]'} ${['orderQuantity', 'expectedQuantity', 'salePrice', 'customerVersionFee'].includes(col.key) ? 'text-right' : ''}`,
           }
           return <td key={col.key} {...props} style={{ ...props.style, width: fieldWidths[col.key] }}>
-            {col.options ? <div className="relative flex h-full items-center px-2.5">
-              {value ? <DataWorkspaceSelectTag value={value} /> : <span className="text-[#829095]">请选择</span>}
-              <select {...inputProps} className="absolute inset-0 h-full w-full cursor-pointer opacity-0"><option value="">请选择</option>{col.options.map((option) => <option key={option}>{option}</option>)}</select>
-              <ChevronDown size={13} className="pointer-events-none absolute right-2 text-[#607078]" />
+            {col.key === 'needsMold' && row.orderType[0] !== '大货' ? <div aria-label={`第${index + 1}行是否需要确认模具`} aria-disabled="true" className="flex h-full items-center px-2.5 text-[#9aa7a8]">—</div> : col.options ? <div className="flex h-full items-center px-1">
+              <FieldSelect ariaLabel={`第${index + 1}行${col.key === 'sku' ? ' ' : ''}${col.label}`} value={value} options={col.options}
+                includeEmpty emptyLabel="请选择" searchable={col.key === 'style' || col.key === 'material'} clipboard
+                disabled={busy || Boolean(row.ok)} size="sm" renderValue={(option) => option.value ? <DataWorkspaceSelectTag value={option.value} /> : option.label}
+                onChange={(next) => onUpdate(row.rowId, col.key, next)} />
             </div> : col.multiline ? <textarea {...inputProps} rows={1} wrap="soft" title={value}
-              style={{ height: rowHeight - 1 }} /> : <input {...inputProps} style={{ height: rowHeight - 1 }} />}
+              style={{ height: rowHeight - 1 }} /> : <input {...inputProps} type={numeric ? 'number' : 'text'} min={numeric ? 0 : undefined} step={numeric ? 'any' : undefined}
+              inputMode={numeric ? 'decimal' : undefined} style={{ height: rowHeight - 1 }} />}
             {handle(index, column, col.label)}
           </td>
         })}

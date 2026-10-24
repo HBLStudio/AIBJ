@@ -188,11 +188,11 @@ test('resolves reference IDs when recognition items include quantity or length',
   assert.equal(details[2]?.value, '镶石方式：微镶；石头形状：圆形；石头规格：0.8mm；识别补充：20pcs')
 })
 
-test('filters chain references by the quote material group', async () => {
-  let queriedMaterials: unknown
+test('does not filter chain references by the quote material group', async () => {
+  let queriedSql = ''
   const pool = {
-    query: async (_sql: string, params: unknown[]) => {
-      queriedMaterials = params[2]
+    query: async (sql: string) => {
+      queriedSql = sql
       return {
         rows: [{
           business_id: 'LT-18K-0001',
@@ -204,7 +204,7 @@ test('filters chain references by the quote material group', async () => {
 
   const details = await resolveRecognitionDetails(pool, JSON.stringify({ 链条明细: ['LT-18K-0001,16inch'] }), '18K')
 
-  assert.deepEqual(queriedMaterials, ['18K', '14K', '10K', '9K', '24K', 'PT950', 'PT900'])
+  assert.doesNotMatch(queriedSql, /金属材质/)
   assert.equal(details[0]?.value, '金属材质：18K；链条名称：金链；链条规格：1.0mm；识别补充：16inch')
 })
 
@@ -224,7 +224,7 @@ test('does not create details for empty recognition component arrays', async () 
   assert.equal(details.some((detail) => detail.key === '石头明细'), true)
 })
 
-test('filters recognition details by the style and material intersection', async () => {
+test('keeps chain recognition details regardless of style and material', async () => {
   const pool = {
     query: async () => ({ rows: [] }),
   } as never
@@ -233,7 +233,7 @@ test('filters recognition details by the style and material intersection', async
     石头明细: ['ST-08413,1pcs'],
   }), '不锈钢', '戒指')
 
-  assert.deepEqual(details.map((detail) => detail.key), ['石头明细'])
+  assert.deepEqual(details.map((detail) => detail.key), ['链条明细', '石头明细'])
 })
 
 test('only stone-chain styles allow stone-chain labor details', async () => {
@@ -259,11 +259,11 @@ test('uses 工费(CNY) as the stone-chain labor unit price', async () => {
   assert.equal(rows[0]?.unitPrice, '30.45')
 })
 
-test('treats stainless steel and alloy chains as silver references', async () => {
-  const queriedMaterials: unknown[] = []
+test('does not filter stainless steel or alloy chains by material', async () => {
+  const queriedSql: string[] = []
   const pool = {
-    query: async (_sql: string, params: unknown[]) => {
-      queriedMaterials.push(params[2])
+    query: async (sql: string) => {
+      queriedSql.push(sql)
       return { rows: [] }
     },
   } as never
@@ -271,7 +271,7 @@ test('treats stainless steel and alloy chains as silver references', async () =>
   await resolveRecognitionDetails(pool, JSON.stringify({ 链条明细: ['LT-S925-0001,16inch'] }), '不锈钢')
   await resolveRecognitionDetails(pool, JSON.stringify({ 链条明细: ['LT-S925-0001,16inch'] }), '合金')
 
-  assert.deepEqual(queriedMaterials, [['S925'], ['S925']])
+  assert.equal(queriedSql.every((sql) => !/金属材质/.test(sql)), true)
 })
 
 test('keeps quantities separate for multiple stones and setting fees', async () => {
@@ -788,16 +788,16 @@ test('lists pearl fee references from the 珍珠费表 category', async () => {
   ])
 })
 
-test('filters the chain reference table page by quote material', async () => {
+test('does not restrict the chain reference table page by quote material', async () => {
   const pool = {
     query: async (sql: string, params: unknown[]) => {
       if (sql.includes('count(*)')) {
-        assert.match(sql, /金属材质/)
-        assert.deepEqual(params, ['链条表', ['S925']])
+        assert.doesNotMatch(sql, /金属材质/)
+        assert.deepEqual(params, ['链条表'])
         return { rows: [{ total: 735 }] }
       }
-      assert.match(sql, /金属材质/)
-      assert.deepEqual(params, ['链条表', ['S925'], 10, 0])
+      assert.doesNotMatch(sql, /金属材质/)
+      assert.deepEqual(params, ['链条表', 10, 0])
       return { rows: [] }
     },
   } as never
@@ -806,15 +806,15 @@ test('filters the chain reference table page by quote material', async () => {
   assert.equal(table?.total, 735)
 })
 
-test('filters accessory reference table pages by quote material', async () => {
+test('does not restrict accessory reference table pages by quote material', async () => {
   const pool = {
     query: async (sql: string, params: unknown[]) => {
-      assert.match(sql, /金属材质/)
+      assert.doesNotMatch(sql, /金属材质/)
       if (sql.includes('count(*)')) {
-        assert.deepEqual(params, ['配件表', ['S925']])
+        assert.deepEqual(params, ['配件表'])
         return { rows: [{ total: 4 }] }
       }
-      assert.deepEqual(params, ['配件表', ['S925'], 10, 0])
+      assert.deepEqual(params, ['配件表', 10, 0])
       return { rows: [] }
     },
   } as never

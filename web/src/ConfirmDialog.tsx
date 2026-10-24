@@ -28,7 +28,7 @@ export function ConfirmDialog({
   reasonRequired?: boolean
   reasonLabel?: string
   error?: string | null
-  variant?: 'primary' | 'danger'
+  variant?: 'primary' | 'warning' | 'danger'
   onConfirm: (reason?: string) => void
   onCancel: () => void
 }) {

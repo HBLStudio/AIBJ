@@ -9,7 +9,7 @@ export const manualProductionTextFields = {
 export const manualProductionNumberFields = {
   orderQuantity: { code: 'quantity', label: '下单数量' },
   expectedQuantity: { code: 'expected_quantity', label: '预计大货数量' },
-  salePrice: { code: 'sale_price', label: '售价（RMB）' },
+  salePrice: { code: 'sale_price', label: '售价' },
   customerVersionFee: { code: 'customer_fee', label: '收取客户的版费（RMB）' },
 } as const
 
@@ -27,6 +27,8 @@ export const manualProductionErrorMessages: Record<string, string> = {
   production_order_handler_required: '请选择跟单员。',
   production_order_handler_invalid: '所选跟单员不可用，请刷新后重试。',
   production_order_type_required: '请选择订单类型（样品或大货）。',
+  production_order_needs_mold_required: '请选择是否需要确认模具。',
+  production_order_needs_mold_invalid: '是否需要确认模具格式不正确，请重新选择。',
   production_order_material_required: '请选择材质。',
   production_order_material_invalid: '材质须从固定选项中选择，请重新选择。',
   production_order_style_required: '请选择款式。',
@@ -36,4 +38,5 @@ export const manualProductionErrorMessages: Record<string, string> = {
   production_order_upload_invalid: '生产单附件上传未完成或文件无法读取，请重新选择附件后提交。',
   production_order_attachments_too_large: '生产单附件合计不能超过 16MB，请减少附件或压缩后重试。',
   production_order_create_failed: '生产单保存失败，请稍后重试。',
+  production_order_exchange_rate_missing: '当前售价单位缺少本月汇率，请先在操作设置中维护汇率。',
 }

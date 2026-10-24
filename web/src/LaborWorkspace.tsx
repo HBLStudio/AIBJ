@@ -430,10 +430,10 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
             setListReloadKey((value) => value + 1)
           }}
         />
-        {canQuoterBatch && <UiButton variant="danger" disabled={!selectedIds.size} icon={RotateCcw} onClick={() => requestBatch('return_to_follower')}>工费退回跟单</UiButton>}
-        {canBossBatch && <UiButton variant="danger" disabled={!selectedIds.size} icon={RotateCcw} onClick={() => requestBatch('return')}>工费退回报价</UiButton>}
-        {canQuoterBatch && <UiButton variant="danger" disabled={!selectedIds.size} icon={Undo2} onClick={() => requestBatch('withdraw_review')}>撤回审核</UiButton>}
-        {canBossBatch && <UiButton variant="danger" disabled={!selectedIds.size} icon={Undo2} onClick={() => requestBatch('withdraw_approval')}>{canQuoterBatch ? '撤回工费审核通过' : '撤回工费审核'}</UiButton>}
+        {canQuoterBatch && <UiButton variant="warning" disabled={!selectedIds.size} icon={RotateCcw} onClick={() => requestBatch('return_to_follower')}>工费退回跟单</UiButton>}
+        {canBossBatch && <UiButton variant="warning" disabled={!selectedIds.size} icon={RotateCcw} onClick={() => requestBatch('return')}>工费退回报价</UiButton>}
+        {canQuoterBatch && <UiButton variant="warning" disabled={!selectedIds.size} icon={Undo2} onClick={() => requestBatch('withdraw_review')}>撤回审核</UiButton>}
+        {canBossBatch && <UiButton variant="warning" disabled={!selectedIds.size} icon={Undo2} onClick={() => requestBatch('withdraw_approval')}>{canQuoterBatch ? '撤回工费审核通过' : '撤回工费审核'}</UiButton>}
         <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} extra={canReaderExport && exportTooMany ? `，一次最多 ${MAX_LABOR_READER_EXPORT_RECORDS} 条` : undefined} onClear={headerSelection.clear} />
       </WorkspaceBatchBar>
       {error && <div role="alert" className="mt-4 flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span className="inline-flex min-w-0 items-center gap-2"><CircleAlert size={15} />{error}</span><button type="button" onClick={() => { setError(null); setListReloadKey((value) => value + 1) }} className="shrink-0 rounded-md border border-[#e6aa9c] bg-white px-3 py-1 text-xs font-semibold hover:bg-[#fff7f5]">重试</button></div>}
@@ -451,7 +451,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
     </div>
     {openMenu && menuStyle && createPortal(<WorkspaceColumnFilterMenu field={openMenu.field} meta={filterMetaById.get(openMenu.field)} selectedFilter={filters.find((filter) => filter.field === openMenu.field)} sortField={sort?.field === openMenu.field ? openMenu.field : ''} style={menuStyle} onFilter={(next) => setFilters((current) => applyWorkspaceColumnFilter(current, openMenu.field, next))} onSort={(direction) => { setSort(direction ? { field: openMenu.field, direction } : null); setOpenMenu(null) }} onClose={() => setOpenMenu(null)} />, document.body)}
     {batchStatusWarning && <ConfirmDialog title="部分记录状态不允许此操作" message={formatLaborStatusMismatchWarning(batchStatusWarning.urgent && batchStatusWarning.action === 'submit_review' ? '加急提交' : laborActionLabels[batchStatusWarning.action], selectedLaborStatusMismatches(records, selectedIds, batchStatusWarning.action), selectedIds.size)} confirmLabel="仍要继续" variant="danger" busy={false} onCancel={() => setBatchStatusWarning(null)} onConfirm={confirmBatchStatusWarning} />}
-    {batchReasonAction && <ConfirmDialog title={batchReasonCopy[batchReasonAction].title} message={batchReasonCopy[batchReasonAction].message} confirmLabel={batchReasonCopy[batchReasonAction].confirmLabel} variant="danger" reasonRequired busy={false} onCancel={() => setBatchReasonAction(null)} onConfirm={(reason) => { const action = batchReasonAction; setBatchReasonAction(null); runBatch(action, reason ?? '') }} />}
+    {batchReasonAction && <ConfirmDialog title={batchReasonCopy[batchReasonAction].title} message={batchReasonCopy[batchReasonAction].message} confirmLabel={batchReasonCopy[batchReasonAction].confirmLabel} variant="warning" reasonRequired busy={false} onCancel={() => setBatchReasonAction(null)} onConfirm={(reason) => { const action = batchReasonAction; setBatchReasonAction(null); runBatch(action, reason ?? '') }} />}
     {batchFinalOpen && <LaborBatchFinalResultsDialog count={selectedIds.size} statusHint={batchFinalResultsStatusHint} onCancel={() => setBatchFinalOpen(false)} onConfirm={(values) => { setBatchFinalOpen(false); runBatchFinalResults(values) }} />}
     {designDevOpen && <DesignDevProductionOrderModal allowedOrigins={allowedExcelOrigins} roleCodes={roleCodes} onClose={() => setDesignDevOpen(false)} onCreated={() => setListReloadKey((value) => value + 1)} />}
   </>

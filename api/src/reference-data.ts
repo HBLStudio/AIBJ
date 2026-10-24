@@ -1,3 +1,5 @@
+import { EXCHANGE_RATE_CATEGORY } from '../../shared/exchange-rate-workspace.js'
+import { exchangeRateWorkspaceReader } from './exchange-rate-workspace.js'
 import {
   DATA_WORKSPACE_TABLE_NAMES,
   isKnownReferenceTable,
@@ -144,7 +146,7 @@ function listOrderClause(
     if (groupField && groupField !== sortField) push(groupField, 'asc')
   }
   if (sortField) push(sortField, query.sortDirection)
-  parts.push('business_id NULLS LAST, id')
+  parts.push(category === EXCHANGE_RATE_CATEGORY ? 'business_id DESC NULLS LAST, id' : 'business_id NULLS LAST, id')
   return { sql: parts.join(', '), values }
 }
 
@@ -162,7 +164,9 @@ export async function listReferenceDataTables(pool: Queryable) {
     `SELECT category, count(*)::int AS total, count(*) FILTER (WHERE sync_status = 'pending')::int AS pending
        FROM reference_records
       WHERE deleted_at IS NULL AND category = ANY($1::text[])
-      GROUP BY category`,
+      GROUP BY category
+      UNION ALL
+      SELECT '汇率维护', count(DISTINCT effective_month)::int, 0 FROM currency_exchange_rates`,
     [DATA_WORKSPACE_TABLE_NAMES],
   )
   const counts = new Map(result.rows.map((row) => [row.category, row]))
@@ -181,6 +185,7 @@ export async function listReferenceDataRecords(
 ) {
   requireCategory(category)
   const pageSize = Math.min(PAGE_SIZE_MAX, Math.max(PAGE_SIZE_MIN, Math.floor(query.pageSize ?? 50) || 50))
+  if (category === EXCHANGE_RATE_CATEGORY) pool = exchangeRateWorkspaceReader(pool)
   const search = searchFilter(query.search, 2)
   const fieldFilter = fieldContainsFilter(category, query.filterField, query.filterValue, 2 + search.values.length)
   const columnFilter = referenceColumnFilters(category, null, payloadColumnFilters(query.columnFilters), 2 + search.values.length + fieldFilter.values.length)
@@ -261,6 +266,7 @@ export async function listReferenceDataRecords(
 
 export async function listReferenceDuplicateIds(pool: Queryable, category: string, fields: string[]) {
   requireCategory(category)
+  if (category === EXCHANGE_RATE_CATEGORY) pool = exchangeRateWorkspaceReader(pool)
   const duplicate = referenceDuplicateJoin(category, fields)
   if (!duplicate.cte) return { ids: [] as string[] }
   const result = await pool.query<{ id: string }>(
@@ -276,6 +282,7 @@ export async function listReferenceDuplicateIds(pool: Queryable, category: strin
 
 export async function getReferenceDataRecord(pool: Queryable, category: string, id: string) {
   requireCategory(category)
+  if (category === EXCHANGE_RATE_CATEGORY) pool = exchangeRateWorkspaceReader(pool)
   const result = await pool.query<ReferenceRecordRow>(
     `SELECT ${REFERENCE_RECORD_COLUMNS}
        FROM reference_records

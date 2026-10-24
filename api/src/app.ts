@@ -45,6 +45,7 @@ import { registerReferenceDataRoutes } from './reference-data-routes.js'
 import { registerDataWorkspaceViewRoutes } from './data-workspace-views.js'
 import { registerDataWorkspaceNavOrderRoutes } from './data-workspace-nav-order.js'
 import { registerBusinessOverviewRoutes } from './business-overview-routes.js'
+import { registerExchangeRateRoutes } from './exchange-rates.js'
 import { MAX_IMAGE_UPLOAD_BYTES, MAX_IMAGE_UPLOAD_FILES, multipartLimitError } from '../../shared/upload-limits.js'
 import { randomUUID } from 'node:crypto'
 
@@ -220,6 +221,7 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
   await registerDataWorkspaceViewRoutes(app, config, pool)
   await registerDataWorkspaceNavOrderRoutes(app, config, pool)
   await registerBusinessOverviewRoutes(app, config, pool)
+  await registerExchangeRateRoutes(app, config, pool)
   await registerReferenceDataRoutes(app, config, pool)
   await registerFeishuEventRoutes(app, config, pool)
 

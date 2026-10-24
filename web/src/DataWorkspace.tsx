@@ -36,6 +36,8 @@ import type { ReferenceTableFilterField } from './ReferenceTableFilters'
 import { WorkspaceAppliedFilters } from './WorkspaceListControls'
 import { handleSearchInputEscape, useFocusSearchOnFind } from './focusSearchShortcut'
 import { referenceColumnFilterType } from '../../shared/reference-field-types'
+import { EXCHANGE_RATE_CATEGORY } from '../../shared/exchange-rate-workspace'
+import { ExchangeRateManagerControl, useExchangeRateWorkspaceAccess } from './ExchangeRateWorkspaceAccess'
 
 const SEARCH_DEBOUNCE_MS = 280
 
@@ -76,6 +78,7 @@ export function DataWorkspace() {
     return tables[0]?.category ?? null
   }, [requestedTable, tables])
   const currentTable = tables.find((item) => item.category === category) ?? null
+  const exchange = useExchangeRateWorkspaceAccess(category)
   const visibleTables = tables.filter((item) => !tableQuery.trim() || item.category.includes(tableQuery.trim()))
   const pinTable = useCallback((next: string) => { setParams({ table: next }) }, [setParams])
   const { applyIncomingTables, reorder: reorderNav } = useDataWorkspaceNavOrder({
@@ -234,7 +237,8 @@ export function DataWorkspace() {
             onKindChange={(viewId, kind) => { void setViewKind(viewId, kind) }}
           />
           <div className="flex items-center gap-2">
-            <DataWorkspaceControls allColumns={allColumns} viewState={viewState} setViewState={setViewState} changeLogCollapsed={changeLogCollapsed} changeLog={changeLog} setChangeLog={setChangeLog} toggleChangeLog={toggleChangeLog} fieldControls={fieldControls} orderedColumns={orderedColumns} visibleFieldIds={visibleFieldIds} onCreate={() => { setSaveError(null); setCreating(true) }} />
+            {category === EXCHANGE_RATE_CATEGORY && <ExchangeRateManagerControl access={exchange.access} error={exchange.error} onReload={exchange.reload} />}
+            <DataWorkspaceControls canCreate={category !== EXCHANGE_RATE_CATEGORY || Boolean(exchange.access?.canManage)} allColumns={allColumns} viewState={viewState} setViewState={setViewState} changeLogCollapsed={changeLogCollapsed} changeLog={changeLog} setChangeLog={setChangeLog} toggleChangeLog={toggleChangeLog} fieldControls={fieldControls} orderedColumns={orderedColumns} visibleFieldIds={visibleFieldIds} onCreate={() => { setSaveError(null); setCreating(true) }} />
           </div>
         </div>
         <div className="mb-2 flex shrink-0 flex-wrap items-center gap-2">

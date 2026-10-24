@@ -1,4 +1,6 @@
 import type { Pool, PoolClient } from 'pg'
+import { EXCHANGE_RATE_CATEGORY } from '../../shared/exchange-rate-workspace.js'
+import { createExchangeRateWorkspaceRecord } from './exchange-rate-workspace.js'
 import {
   STONE_SHAPE_CATALOG_TABLE,
   STONE_TABLE,
@@ -40,6 +42,7 @@ function fail(code: string, statusCode: number): never {
 }
 
 function requireCategory(category: string) {
+  if (category === EXCHANGE_RATE_CATEGORY) fail('exchange_rate_readonly', 403)
   if (!isKnownReferenceTable(category)) fail('reference_table_unknown', 404)
   return category
 }
@@ -203,6 +206,7 @@ export async function createReferenceDataRecord(
   pool: Pool,
   input: { category: string; fields: unknown; actor: ReferenceActor },
 ) {
+  if (input.category === EXCHANGE_RATE_CATEGORY) return createExchangeRateWorkspaceRecord(pool, input)
   const category = requireCategory(input.category)
   const idField = referenceIdFieldFor(category)
   const incoming = unfoldReferenceDisplayFields(category, parseIncomingFields(input.fields))

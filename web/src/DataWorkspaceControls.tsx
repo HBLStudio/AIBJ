@@ -8,7 +8,8 @@ import { orderedDataWorkspaceColumns, reorderDataWorkspaceColumn, type DataWorks
 import { WorkspaceFieldControls, type WorkspaceField } from './WorkspaceListControls'
 import { UiButton } from './UiButton'
 
-export function DataWorkspaceControls({ allColumns, viewState, setViewState, changeLogCollapsed, changeLog, setChangeLog, toggleChangeLog, fieldControls, orderedColumns, visibleFieldIds, onCreate }: {
+export function DataWorkspaceControls({ allColumns, viewState, setViewState, changeLogCollapsed, changeLog, setChangeLog, toggleChangeLog, fieldControls, orderedColumns, visibleFieldIds, onCreate, canCreate = true }: {
+  canCreate?: boolean
   allColumns: string[]
   viewState: DataWorkspaceViewState
   setViewState: Dispatch<SetStateAction<DataWorkspaceViewState>>
@@ -78,7 +79,7 @@ export function DataWorkspaceControls({ allColumns, viewState, setViewState, cha
               }}
               onReset={() => setViewState((current) => ({ ...current, hiddenColumns: [], columnOrder: allColumns }))}
             />
-            <UiButton type="button" onClick={onCreate} variant="primary" size="md">
+            <UiButton type="button" onClick={onCreate} disabled={!canCreate} variant="primary" size="md">
               <Plus size={15} />新增
             </UiButton>
 

@@ -8,7 +8,7 @@ const overviewViews = [
   ['all', '全部', ClipboardList],
   ['todo', '待办', ClipboardCheck],
   ['done', '已完成', CheckCircle2],
-  ['void', '作废', RotateCcw],
+  ['void', '作废', RotateCcw, 'danger'],
 ] as const
 
 const workflowViews = [
@@ -19,7 +19,8 @@ const workflowViews = [
   ['sample', '业务确认产品'],
   ['follow', '工费审核/合同下单'],
   ['product_media', '跟单提交产品影像'],
-  ['remake', '跟单重做判断'],
+  ['mold_media', '业务提交模具影像'],
+  ['remake', '跟单确认是否重做', 'warning'],
 ] as const
 
 const categoryViews = [
@@ -51,9 +52,9 @@ export function ProductionStatusFilters({ summary, categories, view, category, o
     }}
     secondaryLabel="流程状态"
     primary={[
-      ...overviewViews.map(([value, label, icon]) => ({ value, label, count: summary[value] ?? 0, icon })),
+      ...overviewViews.map(([value, label, icon, tone]) => ({ value, label, count: summary[value] ?? 0, icon, tone })),
       ...categoryViews.map(([value, label]) => ({ value: `category:${value}`, label, count: categories?.[value] ?? 0 })),
     ]}
-    secondary={workflowViews.map(([value, label]) => ({ value, label, count: summary[value] ?? 0 }))}
+    secondary={workflowViews.map(([value, label, tone]) => ({ value, label, count: summary[value] ?? 0, tone }))}
   />
 }

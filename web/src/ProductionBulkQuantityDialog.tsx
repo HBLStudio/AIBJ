@@ -1,0 +1,55 @@
+import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
+import { X } from 'lucide-react'
+import { uiButtonClass } from './UiButton'
+
+export function ProductionBulkQuantityDialog({
+  value,
+  busy,
+  error,
+  onChange,
+  onCancel,
+  onConfirm,
+}: {
+  value: string
+  busy: boolean
+  error?: string | null
+  onChange: (value: string) => void
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const valid = Number.isSafeInteger(Number(value)) && Number(value) > 0
+  useEffect(() => {
+    inputRef.current?.focus()
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !busy) onCancel()
+      if (event.key === 'Enter' && valid && !busy) onConfirm()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [busy, onCancel, onConfirm, valid])
+
+  return createPortal(
+    <div className="ui-overlay fixed inset-0 z-[120] grid place-items-center p-4" role="presentation" onMouseDown={(event) => event.stopPropagation()} onClick={(event) => { if (event.target === event.currentTarget && !busy) onCancel() }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="bulk-quantity-title" className="ui-dialog w-full max-w-md overflow-hidden rounded-panel border border-border bg-surface shadow-panel" onMouseDown={(event) => event.stopPropagation()}>
+        <header className="flex items-center justify-between border-b border-border px-5 py-4">
+          <h2 id="bulk-quantity-title" className="text-base font-semibold text-ink">确认做大货</h2>
+          <button type="button" aria-label="关闭数量弹窗" disabled={busy} onClick={onCancel} className="grid size-8 place-items-center rounded-md text-muted hover:bg-surface-muted disabled:opacity-50"><X size={17} /></button>
+        </header>
+        <div className="space-y-4 px-5 py-5">
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-medium text-text">转大货数量</span>
+            <input ref={inputRef} aria-label="转大货数量" type="number" min="1" step="1" inputMode="numeric" value={value} onChange={(event) => onChange(event.target.value)} className="h-10 w-full rounded-control border border-border bg-surface px-3 text-sm text-ink outline-none focus:border-focus" />
+          </label>
+          {error && <p role="alert" className="rounded-md border border-danger bg-danger-surface px-3 py-2 text-sm text-danger">{error}</p>}
+        </div>
+        <footer className="flex justify-end gap-2 border-t border-border bg-surface-muted px-5 py-3">
+          <button type="button" disabled={busy} onClick={onCancel} className={uiButtonClass('secondary')}>取消</button>
+          <button type="button" disabled={busy || !valid} onClick={onConfirm} className={uiButtonClass('primary')}>{busy ? '处理中...' : '确认做大货'}</button>
+        </footer>
+      </section>
+    </div>,
+    document.body,
+  )
+}

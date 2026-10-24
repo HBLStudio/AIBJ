@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { filterFieldSelectItems, useFieldSelectClipboard } from './fieldSelectClipboard'
@@ -35,6 +35,7 @@ export function FieldSelect({
   clipboard = false,
   invalid = false,
   size = 'md',
+  renderValue,
   onChange,
 }: {
   ariaLabel: string
@@ -47,6 +48,7 @@ export function FieldSelect({
   clipboard?: boolean
   invalid?: boolean
   size?: 'sm' | 'md'
+  renderValue?: (option: FieldSelectOption) => ReactNode
   onChange: (value: string) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -98,7 +100,8 @@ export function FieldSelect({
     const updatePosition = () => {
       const rect = rootRef.current?.getBoundingClientRect()
       if (!rect) return
-      const width = rect.width
+      // Keep long candidates readable while staying inside the viewport.
+      const width = Math.min(Math.max(rect.width, 220), Math.max(0, window.innerWidth - 16))
       const position = popupMenuPosition(rect, { width: window.innerWidth, height: window.innerHeight }, { menuWidth: width, preferredHeight: 320, gap: 4 })
       setMenuStyle({
         position: 'fixed',
@@ -234,7 +237,7 @@ export function FieldSelect({
               active ? 'bg-[#eef8f5] text-[#1f5f46]' : checked ? 'text-[#1f5f46]' : 'text-[#40525b] hover:bg-[#f2f8f5]'
             }`}
           >
-            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            <span className="min-w-0 flex-1 whitespace-nowrap">{item.label}</span>
             {checked && <Check size={14} className="shrink-0 text-[#087f68]" />}
           </button>
         )
@@ -307,7 +310,7 @@ export function FieldSelect({
             : 'border-[#dce5e6] bg-white hover:border-[#8bc7b7] focus-visible:border-[#79b8a7] focus-visible:ring-2 focus-visible:ring-[#d9f1e8] disabled:bg-[#f8fafb] disabled:hover:border-[#dce5e6]'
         }`}
       >
-        <span className={`min-w-0 flex-1 truncate ${selected.value ? 'text-[#2a3c45]' : 'text-[#607078]'}`}>{selected.label}</span>
+        <span className={`min-w-0 flex-1 truncate ${selected.value ? 'text-[#2a3c45]' : 'text-[#607078]'}`}>{renderValue ? renderValue(selected) : selected.label}</span>
         <ChevronDown size={14} className={`shrink-0 text-[#607078] transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
       {menu}

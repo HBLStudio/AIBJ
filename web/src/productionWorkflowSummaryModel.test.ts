@@ -2,6 +2,14 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { productionWorkflowSummaryState } from './productionWorkflowSummaryModel.js'
 
+test('contract waiting copy distinguishes skipped labor from approved labor', () => {
+  const skipped = productionWorkflowSummaryState('待合同下单', { skipLaborConfirmation: true })
+  assert.doesNotMatch(skipped.message, /审核已完成|已通过/)
+  assert.match(skipped.message, /跳过/)
+  assert.equal(skipped.role, '采购员')
+  assert.equal(productionWorkflowSummaryState('待合同下单').message, '工费审核已完成。')
+})
+
 test('production workflow summary names the responsible role for each active status', () => {
   const cases = [
     ['待提交CAD', '跟单员', 'handler'],

@@ -1,0 +1,82 @@
+import { CONTRACT_ISSUE_STATUSES } from './contract-export-access.js'
+import type { ProductionWorkflowStep } from './production-workflow-steps.js'
+
+export type ProductionWorkflowEventFacts = {
+  action: string
+  phase?: 'sample' | 'bulk'
+  cadResult?: string | null
+  sampleResult?: string | null
+  remakeResult?: string | null
+  beforeStatus?: string | null
+  afterStatus?: string | null
+}
+
+const stepActions: Record<string, readonly string[]> = {
+  'handler-assign': ['confirm_order'],
+  'cad-submit': ['submit_cad'],
+  'cad-review': ['confirm_cad', 'void'],
+  supplier: ['confirm_supplier'],
+  labor: ['labor.approve'],
+  contract: ['contract.export'],
+  'mold-media': ['submit_mold_photos'],
+  'sample-media': ['submit_sample_photos'],
+  'sample-review': ['confirm_sample', 'confirm_remake'],
+  'sample-remake': ['confirm_remake'],
+  void: ['confirm_void', 'confirm_remake'],
+}
+
+export function productionEventAction(event: ProductionWorkflowEventFacts) {
+  return event.action.replace(/^production_order\./, '').split(':')[0]
+}
+
+function eventMatchesStep(step: ProductionWorkflowStep, event: ProductionWorkflowEventFacts) {
+  if (step.phase === 'sample' ? event.phase !== 'sample' : event.phase === 'sample') return false
+  const action = productionEventAction(event)
+  if (!(stepActions[baseStepKey(step.key)] ?? []).includes(action)) return false
+  if (action === 'contract.export' && (event.beforeStatus != null || event.afterStatus != null)) {
+    return CONTRACT_ISSUE_STATUSES.has(event.beforeStatus ?? '') && event.afterStatus === '已下发'
+  }
+  return true
+}
+
+function baseStepKey(key: string) {
+  return key.replace(/^bulk-/, '').replace(/-\d+$/, '')
+}
+
+export function productionWorkflowStepReached(step: ProductionWorkflowStep, events: readonly ProductionWorkflowEventFacts[]) {
+  return events.some((event) => eventMatchesStep(step, event))
+}
+
+export function productionWorkflowStepEvent<T extends ProductionWorkflowEventFacts>(step: ProductionWorkflowStep, events: readonly T[]): T | undefined {
+  const key = baseStepKey(step.key)
+  const cycle = step.cycle ?? 1
+  if (key === 'cad-review') {
+    const confirmation = events.slice().reverse().find((event) => eventMatchesStep(step, event) && productionEventAction(event) === 'confirm_cad')
+    if (confirmation) return confirmation
+  }
+  const matches = events.filter((event) => {
+    if (!eventMatchesStep(step, event)) return false
+    const action = productionEventAction(event)
+    if (key === 'void' && action === 'confirm_remake') {
+      return event.remakeResult === '确认退货' || event.afterStatus === '已作废' || event.action.endsWith(':确认退货')
+    }
+    if (key === 'sample-review') return action === 'confirm_sample'
+    if (key === 'sample-remake') return action === 'confirm_remake'
+    return true
+  })
+  return key === 'contract' ? matches.at(-1) : matches[cycle - 1]
+}
+
+export function productionCadWasVoided(event: ProductionWorkflowEventFacts | undefined, fallbackResult?: string | null) {
+  if (!event) return false
+  if (productionEventAction(event) === 'void') return true
+  const result = event.cadResult ?? event.action.split(':')[1] ?? fallbackResult
+  return result === '作废'
+}
+
+export function productionSampleWasReturned(event: ProductionWorkflowEventFacts | undefined, fallbackResult?: string | null) {
+  return event?.sampleResult === '重新做'
+    || event?.remakeResult === '可以重新提供样品'
+    || fallbackResult === '重新做'
+    || fallbackResult === '可以重新提供样品'
+}

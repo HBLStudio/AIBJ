@@ -4,8 +4,8 @@ import { bindImageHover, useImagePreview } from './ImagePreview'
 import { MATERIAL_OPTIONS, STYLE_OPTIONS, type ImportedProduct } from './quoteImport'
 import { UiButton } from './UiButton'
 import { FieldSelect } from './FieldSelect'
-import { fillQuoteGridDown, parseQuoteGridClipboard, pasteQuoteGridCells, quoteGridColumns, type QuoteGridField, type QuoteGridRow } from './quoteGridModel'
-import { clipboardImageFiles } from './quoteProductImages'
+import { fillQuoteGridDown, parseQuoteGridClipboard, pasteQuoteGridCells, quoteGridClipboardHasHeaders, quoteGridColumns, type QuoteGridField, type QuoteGridRow } from './quoteGridModel'
+import { clipboardImageFilesByCell, parseClipboardHtmlTable } from './clipboardImageGrid'
 
 const blank = (): QuoteGridRow => ({ id: crypto.randomUUID(), images: [], productionRequirement: '', material: '', style: '', customer: '', sku: '', source: 'image', files: [] })
 const columnWidths: Record<QuoteGridField, number> = { sku: 200, productionRequirement: 310, material: 170, style: 170, customer: 210 }
@@ -142,31 +142,39 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
   const update = (index: number, key: keyof ImportedProduct, value: string) => setRows((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, [key]: value } : row))
   const paste = (event: ClipboardEvent<HTMLDivElement>) => {
     const imageCell = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('[data-image-row]') : null
-    const images = clipboardImageFiles(event.clipboardData)
     const text = event.clipboardData.getData('text/plain')
     const html = event.clipboardData.getData('text/html')
     const targetCell = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('[data-cell]') : null
     const start = targetCell ? Number(targetCell.dataset.cell ?? '0') : 0
     const startRow = imageCell ? Number(imageCell.dataset.imageRow ?? 0) : Math.floor(start / columns.length)
     const startColumn = imageCell ? columns.length : start % columns.length
-    const table = html ? new DOMParser().parseFromString(html, 'text/html').querySelector('table') : null
+    const htmlTable = parseClipboardHtmlTable(html)
     // Excel's text flavor preserves the selected cell range more reliably than its
     // HTML flavor when the range also contains floating images.
     const cells = /\t|\r?\n/.test(text)
       ? parseQuoteGridClipboard(text)
-      : table
-        ? Array.from(table.rows, (row) => Array.from(row.cells, (cell) => cell.textContent ?? ''))
+      : htmlTable
+        ? htmlTable.cells
         : text ? parseQuoteGridClipboard(text) : []
-    if (!cells.length && !images.length) return
+    const sourceRows = cells.length || 1
+    const sourceColumns = cells.reduce((max, row) => Math.max(max, row.length), 0) || 1
+    const rawImageGrid = clipboardImageFilesByCell(event.clipboardData, htmlTable, sourceRows, sourceColumns)
+    const hasHeaders = quoteGridClipboardHasHeaders(cells)
+    const imageGrid = hasHeaders ? rawImageGrid.slice(1) : rawImageGrid
+    const sourceImageColumn = Math.max(0, columns.length - startColumn)
+    const imageRows = imageGrid.map((row) => row[sourceImageColumn] ?? [])
+    const hasImages = imageRows.some((row) => row.length > 0)
+    if (!cells.length && !hasImages) return
     const singleSelectPaste = cells.length === 1 && cells[0].length === 1 && (columns[startColumn]?.key === 'material' || columns[startColumn]?.key === 'style')
-    if (cells.length === 1 && cells[0].length === 1 && !singleSelectPaste && !images.length) return
+    if (cells.length === 1 && cells[0].length === 1 && !singleSelectPaste && !hasImages) return
     event.preventDefault()
-    const remainingImages = Math.max(0, 10 - (rows[startRow]?.files.length ?? 0))
-    if (images.length > remainingImages) setError('产品图片每行最多 10 张，已忽略多余图片。')
+    if (imageRows.some((files, offset) => files.length > Math.max(0, 10 - (rows[startRow + offset]?.files.length ?? 0)))) setError('产品图片每行最多 10 张，已忽略多余图片。')
     try {
-      const pasted = cells.length ? pasteQuoteGridCells(rows, startRow, startColumn, cells, blank) : rows
-      setRows(images.length ? appendFiles(pasted, startRow, images) : pasted)
-      if (images.length <= remainingImages) setError('')
+      const pasted = cells.length ? pasteQuoteGridCells(rows, startRow, startColumn, cells, blank) : [...rows]
+      while (pasted.length < startRow + imageRows.length) pasted.push(blank())
+      const withImages = imageRows.reduce((current, files, offset) => appendFiles(current, startRow + offset, files), pasted)
+      setRows(withImages)
+      if (!imageRows.some((files, offset) => files.length > Math.max(0, 10 - (rows[startRow + offset]?.files.length ?? 0)))) setError('')
     }
     catch (reason) { setError(reason instanceof Error ? reason.message : '粘贴失败，请检查单元格范围。') }
   }

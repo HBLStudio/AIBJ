@@ -35,6 +35,7 @@ export function isReferenceImageField(key: string): boolean {
 }
 
 export function isReferenceNumericField(key: string): boolean {
+  if (/^(USD|EUR|AUD|GBP|JPY)汇率$/.test(key)) return true;
   if (!key || isReferenceImageField(key)) return false;
   if (/规格|形状|材质|名称|颜色|等级|标识|SKU|商品|单位$/.test(key)) return false;
   return /单价|价格|工费|重量|金重|折足重|补口费|电镀费|损耗|数量|粒数|件数|金额|克重|利润|版费|胚底费|CNY|\(g\)|\(ct\)|\(cm\)|\(inch\)|\/CM|一米|不足米/.test(key);

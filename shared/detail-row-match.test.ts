@@ -37,15 +37,16 @@ test("keeps custom rows that still belong to an allowed group after style change
   assert.equal(detailRowMatchesMaterialStyle(row, "S925", "素链-手链"), false);
 });
 
-test("drops chain rows whose 金属材质 no longer maps to the quote material", () => {
+test("keeps chain and accessory rows regardless of snapshot material or style", () => {
   const row = {
     groupKey: "链条明细",
     referenceCategory: "链条表",
-    referenceSnapshot: { fields: { 金属材质: "S925" } },
+    referenceSnapshot: { fields: { 款式: "耳圈", 金属材质: "S925" } },
   };
   assert.equal(detailRowMatchesMaterialStyle(row, "S925", "素链-手链"), true);
   assert.equal(detailRowMatchesMaterialStyle(row, "银", "素链-手链"), true);
-  assert.equal(detailRowMatchesMaterialStyle(row, "18K", "素链-手链"), false);
+  assert.equal(detailRowMatchesMaterialStyle(row, "18K", "戒指"), true);
+  assert.equal(detailRowMatchesMaterialStyle({ ...row, groupKey: "配件明细", referenceCategory: "配件表" }, "不锈钢", "定制配件"), true);
 });
 
 test("keeps catalog 基础工费 and 补口费 custom rows", () => {

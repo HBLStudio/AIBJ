@@ -60,7 +60,7 @@ export function assertProductionFieldsEditable(
   }
 }
 
-export type ProductionAttachmentSlot = 'cadImages' | 'sampleImages'
+export type ProductionAttachmentSlot = 'cadImages' | 'sampleImages' | 'moldImages'
 
 export function productionDetailActionCapabilities(input: {
   isSuperAdmin: boolean
@@ -74,18 +74,24 @@ export function productionDetailActionCapabilities(input: {
 }
 
 export function assertProductionAttachmentsEditable(input: {
+  salesPolicy?: boolean
   followerPolicy: boolean
   isSuperAdmin: boolean
+  isSalesOwner?: boolean
   isAssignedFollower: boolean
   workflowStatus: string | null
 }, slots: Iterable<ProductionAttachmentSlot>) {
   const status = normalizeProductionStatus(input.workflowStatus ?? '')
-  const allowed = input.followerPolicy && (input.isSuperAdmin || input.isAssignedFollower)
+  const canFollowerUpload = input.followerPolicy && (input.isSuperAdmin || input.isAssignedFollower)
+  const canSalesUpload = input.salesPolicy && (input.isSuperAdmin || input.isSalesOwner)
+  const allowed = canFollowerUpload || canSalesUpload
     ? status === '待提交CAD'
-      ? new Set<ProductionAttachmentSlot>(['cadImages'])
+      ? canFollowerUpload ? new Set<ProductionAttachmentSlot>(['cadImages']) : new Set<ProductionAttachmentSlot>()
       : status === '待提交样品图'
-        ? new Set<ProductionAttachmentSlot>(['sampleImages'])
-        : new Set<ProductionAttachmentSlot>()
+        ? canFollowerUpload ? new Set<ProductionAttachmentSlot>(['sampleImages']) : new Set<ProductionAttachmentSlot>()
+        : status === '待提交模具影像'
+          ? canSalesUpload ? new Set<ProductionAttachmentSlot>(['moldImages']) : new Set<ProductionAttachmentSlot>()
+          : new Set<ProductionAttachmentSlot>()
     : new Set<ProductionAttachmentSlot>()
   for (const slot of slots) {
     if (!allowed.has(slot)) throw Object.assign(new Error('production_order_attachment_locked'), { statusCode: 409 })

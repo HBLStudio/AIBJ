@@ -24,6 +24,8 @@ import type { ReferenceTableFilterField } from './ReferenceTableFilters'
 import { PersonPicker } from './PersonBadge'
 import { usePurchaserPeople } from './usePurchaserPeople'
 import { UiButton } from './UiButton'
+import { EXCHANGE_RATE_CATEGORY, EXCHANGE_RATE_MONTH_FIELD } from '../../shared/exchange-rate-workspace'
+import { MonthField } from './MonthField'
 
 export type DataWorkspaceCreatePayload = {
   values: Record<string, string>
@@ -164,7 +166,7 @@ export function DataWorkspaceCreateDialog({
     if (!isCreateReadyToPersist(category, values, hasImages)) {
       const missing = draftMissingRequiredFields(category, values)
       setError(
-        needsMaterial
+        category === EXCHANGE_RATE_CATEGORY ? '请选择月份并至少填写一个币种的汇率。' : needsMaterial
           ? '请先填写金属材质，ID 会按材质自动生成。'
           : missing.includes('石头材质') || missing.includes('石头形状')
             ? '请填写石头材质和石头形状。'
@@ -202,10 +204,10 @@ export function DataWorkspaceCreateDialog({
         </header>
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void submit(event)}>
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
-            <label className="block">
+            {category === EXCHANGE_RATE_CATEGORY ? <p className="text-xs text-muted">1 单位外币兑换的人民币金额；人民币固定为 1。已保存的月份与币种不可覆盖，填写空缺币种可补充该月汇率。</p> : <label className="block">
               <span className="mb-1.5 block text-sm font-medium text-[#40525b]">{idField}</span>
               <div className="flex h-9 items-center rounded-md border border-[#edf1f2] bg-[#f8fafb] px-2.5 text-sm text-[#607078]">保存后自动生成</div>
-            </label>
+            </label>}
             {fields.map((column) => {
               const kind = dataWorkspaceCellKind(category, column, idField, 'create', filterFields)
               const numeric = kind === 'number' || isReferenceNumericField(column)
@@ -216,7 +218,9 @@ export function DataWorkspaceCreateDialog({
                     {column}
                     {column === '金属材质' && needsMaterial ? <span className="ml-1 text-[#a94a36]">*</span> : null}
                   </div>
-                  {kind === 'image' ? (
+                  {category === EXCHANGE_RATE_CATEGORY && column === EXCHANGE_RATE_MONTH_FIELD ? (
+                    <MonthField label={column} value={values[column] ?? ''} autoFocus disabled={saving} onChange={(value) => setValue(column, value)} />
+                  ) : kind === 'image' ? (
                     <DataWorkspaceImageField
                       column={column}
                       images={images[column] ?? []}

@@ -1,39 +1,31 @@
-import type { ProductionWorkflowStep } from '../../shared/production-workflow-steps'
+import { productionWorkflowStepEvent as eventForStep, type ProductionWorkflowStep } from '../../shared/production-workflow-steps'
 import { formatBeijingDateTime, formatBeijingMonthDayTime } from './dateTime'
-import { Check } from 'lucide-react'
+import { Check, X } from 'lucide-react'
 import { PersonAvatar } from './PersonBadge'
 import type { ProductionWorkflowEvent } from './productionWorkspaceTypes'
 
-const stepActions: Record<string, string[]> = {
-  'handler-assign': ['confirm_order'],
-  'cad-submit': ['submit_cad', 'create', 'create_manual'],
-  'cad-review': ['confirm_cad'],
-  supplier: ['confirm_supplier'],
-  labor: ['labor.approve'],
-  contract: ['contract.export'],
-  'sample-media': ['submit_sample_photos'],
-  'sample-review': ['confirm_sample', 'confirm_remake'],
-  void: ['void', 'confirm_void'],
-}
-
-function normalizedAction(event: ProductionWorkflowEvent) {
-  return event.action.replace(/^production_order\./, '')
-}
-
-function eventForStep(step: ProductionWorkflowStep, events: ProductionWorkflowEvent[]) {
-  const actions = stepActions[step.key] ?? []
-  return events.slice().reverse().find((event) => {
-    return actions.includes(normalizedAction(event)) || actions.includes(event.action)
-  })
-}
-
-function labelClass(state: ProductionWorkflowStep['state']) {
+function labelClass(step: ProductionWorkflowStep) {
+  if (step.tone === 'danger') return 'font-semibold text-danger'
+  if (step.tone === 'warning') return 'font-semibold text-warning'
+  const { state } = step
   if (state === 'current') return 'font-semibold text-brand-ink'
   if (state === 'done') return 'text-text'
   return 'text-subtle'
 }
 
 function StepMarker({ step }: { step: ProductionWorkflowStep }) {
+  if (step.tone === 'danger') {
+    if (step.state === 'done') {
+      return <span className="relative z-[1] mt-[-1px] grid size-5 place-items-center rounded-full bg-danger text-white" aria-hidden="true">{step.marker === 'x' ? <X size={12} strokeWidth={3} /> : <Check size={12} strokeWidth={3} />}</span>
+    }
+    return <span className="relative z-[1] mt-[-1px] grid size-5 place-items-center rounded-full border-2 border-danger bg-danger-surface ring-4 ring-danger/10" aria-hidden="true"><span className="size-[5px] rounded-full bg-danger" /></span>
+  }
+  if (step.tone === 'warning') {
+    if (step.state === 'done') {
+      return <span className="relative z-[1] mt-[-1px] grid size-5 place-items-center rounded-full bg-warning text-white" aria-hidden="true">{step.marker === 'x' ? <X size={12} strokeWidth={3} /> : <Check size={12} strokeWidth={3} />}</span>
+    }
+    return <span className="relative z-[1] mt-[-1px] grid size-5 place-items-center rounded-full border-2 border-warning bg-warning-surface ring-4 ring-warning/10" aria-hidden="true"><span className="size-[5px] rounded-full bg-warning" /></span>
+  }
   if (step.state === 'done') {
     return <span className="relative z-[1] mt-[-1px] grid size-5 place-items-center rounded-full bg-brand text-white" aria-hidden="true"><Check size={12} strokeWidth={3} /></span>
   }
@@ -51,11 +43,11 @@ function StepMarker({ step }: { step: ProductionWorkflowStep }) {
   )
 }
 
-function Connector({ completed }: { completed: boolean }) {
+function Connector({ step }: { step: ProductionWorkflowStep }) {
   return (
     <span
       aria-hidden="true"
-      className={`absolute top-5 -bottom-1 left-[11px] w-0 border-l-2 ${completed ? 'border-solid border-brand' : 'border-dashed border-[#d3e8e4]'}`}
+      className={`absolute top-5 -bottom-1 left-[9px] w-0 border-l-2 ${step.tone === 'danger' ? 'border-solid border-danger' : step.tone === 'warning' ? 'border-solid border-warning' : step.state === 'done' ? 'border-solid border-brand' : 'border-dashed border-border'}`}
     />
   )
 }
@@ -63,25 +55,25 @@ function Connector({ completed }: { completed: boolean }) {
 function StepRow({ step, event, last }: { step: ProductionWorkflowStep; event?: ProductionWorkflowEvent; last: boolean }) {
   const current = step.state === 'current'
   const actorName = event?.actorName ?? '系统'
+  const fullTime = event ? formatBeijingDateTime(event.createdAt) : ''
   return (
     <li
       aria-current={current ? 'step' : undefined}
-      className="relative grid flex-1 grid-cols-[24px_minmax(0,1fr)] content-start gap-x-3 pb-2"
+      className={`relative grid min-h-14 grid-cols-[20px_minmax(0,1fr)] content-start gap-x-3 ${last ? '' : 'pb-2'}`}
     >
-      {!last && <Connector completed={step.state === 'done'} />}
+      {!last && <Connector step={step} />}
       <StepMarker step={step} />
       <div className="min-w-0">
         <div className="flex items-baseline">
-          <span className={`min-w-0 truncate text-sm leading-5 ${labelClass(step.state)}`}>{step.label}</span>
+          <span className={`min-w-0 truncate text-sm leading-5 ${labelClass(step)}`}>{step.label}</span>
         </div>
         {event ? (
-          <span className="mt-px flex min-w-0 items-center gap-1.5 text-[13px] leading-5">
+          <span className="mt-1 flex min-w-0 items-center gap-1.5 text-[13px] leading-5">
             <PersonAvatar person={{ unionId: event.actorUnionId, name: actorName, avatarUrl: event.actorAvatarUrl }} size="sm" />
             <span className="min-w-0 truncate font-medium text-muted" title={actorName}>{actorName}</span>
-            <span aria-hidden="true" className="shrink-0 text-border-strong">·</span>
-            <time className="shrink-0 tabular-nums text-subtle" dateTime={event.createdAt}>
+            <time className="ml-auto shrink-0 tabular-nums text-subtle" dateTime={event.createdAt} title={fullTime}>
               <span aria-hidden="true">{formatBeijingMonthDayTime(event.createdAt)}</span>
-              <span className="sr-only">{formatBeijingDateTime(event.createdAt)}</span>
+              <span className="sr-only">{fullTime}</span>
             </time>
           </span>
         ) : null}
@@ -100,7 +92,7 @@ export function ProductionWorkflowProgress({ steps, events = [] }: { steps: Prod
 
   return (
     <section
-      className="shrink-0 border-b border-border bg-surface px-5 py-4 xl:flex xl:h-full xl:min-h-0 xl:w-64 xl:flex-col xl:overflow-hidden xl:rounded-panel xl:border xl:p-0 xl:shadow-panel"
+      className="shrink-0 border-b border-border bg-surface px-5 py-4 xl:flex xl:h-full xl:min-h-0 xl:w-72 xl:flex-col xl:overflow-hidden xl:rounded-panel xl:border xl:p-0 xl:shadow-panel"
       aria-label="生产流程进度"
     >
       <header className="hidden shrink-0 border-b border-border bg-surface px-4 py-3 xl:block">
@@ -113,7 +105,7 @@ export function ProductionWorkflowProgress({ steps, events = [] }: { steps: Prod
       </header>
 
       <div className="hidden xl:flex xl:min-h-0 xl:flex-1 xl:flex-col xl:overflow-y-auto xl:px-4 xl:py-4">
-        <ol aria-label="生产流程时间线" className="flex min-h-full flex-1 flex-col">
+        <ol aria-label="生产流程时间线" className="flex flex-col">
           {steps.map((step, index) => (
             <StepRow
               key={step.key}
@@ -151,7 +143,7 @@ export function ProductionWorkflowProgress({ steps, events = [] }: { steps: Prod
           {steps.map((step) => (
             <span
               key={step.key}
-              className={`h-1.5 flex-1 rounded-full ${step.state === 'done' ? 'bg-brand' : step.state === 'current' ? 'bg-brand/35' : 'bg-border'}`}
+              className={`h-1.5 flex-1 rounded-full ${step.tone === 'danger' ? 'bg-danger' : step.tone === 'warning' ? 'bg-warning' : step.state === 'done' ? 'bg-brand' : step.state === 'current' ? 'bg-brand/35' : 'bg-border'}`}
             />
           ))}
         </div>

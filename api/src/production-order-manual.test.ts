@@ -10,7 +10,7 @@ import { loadConfig } from '../../shared/config.js'
 import { registerProductionManualCreateRoute } from './production-order-manual.js'
 import { registerProductionListRoutes } from './production-order-list-routes.js'
 
-async function fixture(options: { gray?: boolean; policy?: boolean; testOnly?: boolean; notificationFailure?: boolean; followerOnly?: boolean; fileSize?: number } = {}) {
+async function fixture(options: { gray?: boolean; policy?: boolean; testOnly?: boolean; notificationFailure?: boolean; followerOnly?: boolean; fileSize?: number; missingExchangeRate?: boolean } = {}) {
   const queries: Array<{ sql: string; params: unknown[] }> = []
   let released = false
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-manual-test-'))
@@ -18,6 +18,7 @@ async function fixture(options: { gray?: boolean; policy?: boolean; testOnly?: b
     queries.push({ sql, params })
     if (sql.includes('FROM auth_sessions')) return { rows: [{ user_id: 'sales-id', union_id: 'on-sales', gray_enabled: options.gray ?? true }] }
     if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: options.policy === false ? [] : [{ action_key: 'production.order.create' }] }
+    if (sql.includes('SELECT rate_to_rmb::text')) return { rows: options.missingExchangeRate ? [] : [{ rate_to_rmb: '8.00000000' }] }
     if (sql.includes('SELECT DISTINCT r.code')) {
       const code = options.followerOnly ? 'order_follower' : options.policy === false ? 'sales' : 'super_admin'
       return { rows: params[2] === 'production.order.create' && options.policy === false ? [] : [{ code }] }
@@ -40,9 +41,9 @@ async function fixture(options: { gray?: boolean; policy?: boolean; testOnly?: b
 }
 
 const headers = { cookie: 'test_session=test' }
-const input = { handlerId: 'on-follow', sku: 'MANUAL-1', material: 'S925', style: '戒指', productionRequirements: '本地生产要求', orderType: '样品', urgency: '正常交期', orderQuantity: '1' }
+const input = { handlerId: 'on-follow', sku: 'MANUAL-1', material: 'S925', style: '戒指', productionRequirements: '本地生产要求', orderType: '样品', needsMold: true, urgency: '正常交期', orderQuantity: '1' }
 
-function formPayload(fields = input) {
+function formPayload(fields: Record<string, unknown> = input) {
   const boundary = 'aibj-manual-boundary'
   return {
     headers: { ...headers, 'content-type': `multipart/form-data; boundary=${boundary}` },
@@ -82,6 +83,10 @@ for (const testOnly of [true, false]) {
       assert.equal(payload.productionFlow, 'local')
       assert.equal(payload.material, 'S925')
       assert.equal(payload.style, '戒指')
+      assert.equal(payload.needsMold, false)
+      assert.equal(payload.saleCurrency, 'USD')
+      assert.equal(payload.salePrice, null)
+      assert.equal(payload.salePriceRmb, null)
       assert.equal(insert.params[4], 'on-sales')
       assert.match(insert.sql, /sync_status/)
       assert.match(insert.sql, /'synced'/)
@@ -92,6 +97,54 @@ for (const testOnly of [true, false]) {
     } finally { await f.cleanup() }
   })
 }
+
+test('manual create accepts an empty business SKU', async () => {
+  const f = await fixture()
+  try {
+    const response = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...formPayload({ ...input, sku: '' }) })
+    assert.equal(response.statusCode, 201)
+    const insert = f.queries.find(({ sql }) => sql.includes('INSERT INTO production_orders'))!
+    const payload = insert.params[3] as Record<string, unknown>
+    assert.equal(payload.sku, '')
+    assert.equal(insert.params[5], '')
+  } finally { await f.cleanup() }
+})
+
+test('manual create snapshots selected currency, monthly rate and converted RMB price', async () => {
+  const f = await fixture()
+  try {
+    const response = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...formPayload({ ...input, salePrice: '10', saleCurrency: 'EUR' }) })
+    assert.equal(response.statusCode, 201)
+    const insert = f.queries.find(({ sql }) => sql.includes('INSERT INTO production_orders'))!
+    const payload = insert.params[3] as Record<string, unknown>
+    assert.equal(payload.salePrice, 10)
+    assert.equal(payload.saleCurrency, 'EUR')
+    assert.equal(payload.saleExchangeRate, 8)
+    assert.equal(typeof payload.saleExchangeRateMonth, 'string')
+    assert.equal(payload.salePriceRmb, 80)
+  } finally { await f.cleanup() }
+})
+
+test('manual create rejects a missing monthly exchange rate before creating local data', async () => {
+  const f = await fixture({ missingExchangeRate: true })
+  try {
+    const response = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...formPayload({ ...input, salePrice: '10', saleCurrency: 'EUR' }) })
+    assert.equal(response.statusCode, 400)
+    assert.equal(response.json().error, 'production_order_exchange_rate_missing')
+    assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO production_orders')), false)
+  } finally { await f.cleanup() }
+})
+
+test('manual bulk create requires an explicit mold confirmation choice', async () => {
+  const f = await fixture()
+  try {
+    const response = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...formPayload({ ...input, orderType: '大货', needsMold: undefined }) })
+    assert.equal(response.statusCode, 400)
+    assert.equal(response.json().error, 'production_order_needs_mold_required')
+    assert.equal(response.json().field, 'needsMold')
+    assert.equal(f.queries.some(({ sql }) => sql === 'BEGIN' || sql.includes('INSERT INTO production_orders')), false)
+  } finally { await f.cleanup() }
+})
 
 test('manual create rejects expired login and starts unassigned orders at handler assignment', async () => {
   const f = await fixture()
@@ -116,7 +169,6 @@ test('manual create is denied to a follower even when a create policy is present
 })
 
 for (const [field, value, code] of [
-  ['sku', '', 'production_order_sku_required'],
   ['sku', 'S'.repeat(201), 'production_order_sku_too_long'],
   ['productionRequirements', ' ', 'production_order_requirements_required'],
   ['orderType', '', 'production_order_type_required'],

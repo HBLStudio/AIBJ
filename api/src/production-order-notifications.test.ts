@@ -42,12 +42,18 @@ test('procurement ordered notifications split sample and bulk recipients', () =>
     body: '采购已下单，请跟进大货生产，并使用手机提交照片和视频。',
     roles: ['follower'],
   })
+  assert.deepEqual(productionProcurementNotifyCopy('大货', true), {
+    title: '大货待提交模具影像',
+    body: '采购已下单，请使用手机提交模具照片和视频。',
+    roles: ['salesperson'],
+  })
   assert.equal(productionProcurementNotifyCopy(null), null)
 })
 
 test('follower production actions are distinct from salesperson actions', async () => {
   const { FOLLOWER_PRODUCTION_ACTIONS, SALES_PRODUCTION_ACTIONS } = await import('../../shared/production-order-workflow.js')
   assert.equal(SALES_PRODUCTION_ACTIONS.has('confirm_cad'), true)
+  assert.equal(SALES_PRODUCTION_ACTIONS.has('submit_mold_photos'), true)
   assert.equal(FOLLOWER_PRODUCTION_ACTIONS.has('confirm_void'), true)
   assert.equal(FOLLOWER_PRODUCTION_ACTIONS.has('confirm_supplier'), true)
   assert.equal(FOLLOWER_PRODUCTION_ACTIONS.has('submit_sample_photos'), true)

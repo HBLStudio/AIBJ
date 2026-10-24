@@ -11,6 +11,7 @@ import { manualProductionOrderSchema } from '../../shared/manual-production-orde
 import { manualProductionErrorMessages } from '../../shared/manual-production-order-errors'
 import { readableProductionOrderError } from './productionOrderErrors'
 import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options'
+import { DEFAULT_SALE_CURRENCY, SALE_CURRENCIES } from '../../shared/currencies'
 
 export type ProductionOrderFile = { slot: 'productImages' | 'customerLogos' | 'dxfFiles'; file: File }
 
@@ -21,10 +22,12 @@ export type ProductionOrderInput = {
   style?: string
   productionRequirements: string
   orderType: string[]
+  needsMold: boolean
   urgency: string
   orderQuantity: string
   expectedQuantity: string
   salePrice: string
+  saleCurrency: string
   customerVersionFee: string
   quoteDetails: string
   remark: string
@@ -35,9 +38,11 @@ export type ProductionOrderInput = {
   attachments?: ProductionOrderFile[]
 }
 
+type ProductionOrderDraft = Omit<ProductionOrderInput, 'needsMold'> & { needsMold: boolean | null }
+
 type Props = { quote: QuoteRow | null; onClose: () => void; onSubmit: (input: ProductionOrderInput) => Promise<void>; onSwitchToBulk?: () => void; active?: boolean }
-const emptyForm = (): ProductionOrderInput => ({ mabangOrder: '', sku: '', material: '', style: '', productionRequirements: '', orderType: [], urgency: '', orderQuantity: '', expectedQuantity: '', salePrice: '', customerVersionFee: '', quoteDetails: '', remark: '', attachments: [] })
-const initial = (quote: QuoteRow | null): ProductionOrderInput => quote
+const emptyForm = (): ProductionOrderDraft => ({ mabangOrder: '', sku: '', material: '', style: '', productionRequirements: '', orderType: [], needsMold: null, urgency: '', orderQuantity: '', expectedQuantity: '', salePrice: '', saleCurrency: DEFAULT_SALE_CURRENCY, customerVersionFee: '', quoteDetails: '', remark: '', attachments: [] })
+const initial = (quote: QuoteRow | null): ProductionOrderDraft => quote
   ? { ...emptyForm(), sku: quote.sku?.trim() ?? '', productionRequirements: quote.description || '', productImageKeepIds: quote.images?.slice(0, 10).flatMap((image) => image.id ? [image.id] : []) ?? [] }
   : emptyForm()
 const isEditablePasteTarget = (target: EventTarget | null) => target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type !== 'file') || (target instanceof HTMLElement && target.isContentEditable)
@@ -122,13 +127,19 @@ export function ProductionOrderDialog({ quote, onClose, onSubmit, onSwitchToBulk
     blobUrlRef.current = URL.createObjectURL(file)
     preview.open({ url: blobUrlRef.current, name: file.name })
   }
-  const update = (key: keyof ProductionOrderInput, value: string) => setForm((current) => ({ ...current, [key]: value }))
+  const update = (key: keyof ProductionOrderDraft, value: string | boolean | null) => setForm((current) => ({ ...current, [key]: value }))
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (saving) return
     setFileError('')
+    const needsMold = form.orderType[0] === '大货' ? form.needsMold : false
+    if (form.orderType[0] === '大货' && needsMold === null) {
+      setError(manualProductionErrorMessages.production_order_needs_mold_required)
+      return
+    }
+    const normalizedForm: ProductionOrderInput = { ...form, needsMold: needsMold ?? false }
     if (!quote) {
-      const parsed = manualProductionOrderSchema.safeParse({ ...form, orderType: form.orderType[0] })
+      const parsed = manualProductionOrderSchema.safeParse({ ...normalizedForm, orderType: normalizedForm.orderType[0] })
       if (!parsed.success) {
         setError([...new Set(parsed.error.issues.map((issue) => manualProductionErrorMessages[issue.message] ?? '生产单表单格式不正确，请检查后重试。'))].join(' '))
         return
@@ -139,7 +150,7 @@ export function ProductionOrderDialog({ quote, onClose, onSubmit, onSwitchToBulk
     setSaving(true)
     try {
       const attachments = await compressProductionOrderAttachments(form.attachments ?? [])
-      await onSubmit({ ...form, attachments })
+      await onSubmit({ ...normalizedForm, attachments })
     } catch (reason) { setError(readableProductionOrderError(reason, '生产单创建失败，请重试。')) } finally { setSaving(false) }
   }
   const addFiles = (slot: ProductionOrderFile['slot'], files: FileList | File[] | null) => {
@@ -182,9 +193,11 @@ export function ProductionOrderDialog({ quote, onClose, onSubmit, onSwitchToBulk
     <label className="text-sm text-[#52645c]">马帮订单<input value={form.mabangOrder} onChange={(e) => update('mabangOrder', e.target.value)} className="mt-1 h-10 w-full rounded-md border border-[#dce5e6] px-3" /></label>
     <label className="text-sm text-[#52645c]">业务 SKU<input value={form.sku} onChange={(e) => update('sku', e.target.value)} className="mt-1 h-10 w-full rounded-md border border-[#dce5e6] px-3" /></label>
     {!quote && ([['style', '款式', STYLE_OPTIONS], ['material', '材质', MATERIAL_OPTIONS]] as const).map(([key, label, options]) => <label key={key} className="text-sm text-[#52645c]">{label} <span className="text-danger">*</span><select required value={form[key] ?? ''} onChange={(e) => update(key, e.target.value)} className="mt-1 h-10 w-full rounded-md border border-[#dce5e6] px-3"><option value="">请选择</option>{options.map((option) => <option key={option}>{option}</option>)}</select></label>)}
-    <fieldset className="text-sm text-[#52645c]"><legend>订单类型</legend><div role="radiogroup" aria-label="订单类型" className="mt-1 flex gap-2">{['样品', '大货'].map((type) => <button type="button" key={type} role="radio" aria-checked={form.orderType[0] === type} onClick={() => setForm((current) => ({ ...current, orderType: exclusiveOrderTypeChoice(type) }))} className={`h-10 rounded-md border px-4 ${form.orderType[0] === type ? 'border-[#087f68] bg-[#eef8f5] text-[#087f68]' : 'border-[#dce5e6]'}`}>{type}</button>)}</div></fieldset>
-    <label className="text-sm text-[#52645c]">紧急程度<select value={form.urgency} onChange={(e) => update('urgency', e.target.value)} className="mt-1 h-10 w-full rounded-md border border-[#dce5e6] px-3"><option value="">请选择</option><option>紧急</option><option>正常交期</option></select></label>
-    {(['orderQuantity', 'expectedQuantity', 'salePrice', 'customerVersionFee'] as const).map((key) => <label key={key} className="text-sm text-[#52645c]">{{ orderQuantity: '下单数量', expectedQuantity: '预计大货数量', salePrice: '售价（RMB）', customerVersionFee: '收取客户的版费（RMB）' }[key]}<input type="number" min="0" step="any" value={form[key]} onChange={(e) => update(key, e.target.value)} className="mt-1 h-10 w-full rounded-md border border-[#dce5e6] px-3" /></label>)}
+    <fieldset className="text-sm text-[#52645c]"><legend>订单类型</legend><div role="radiogroup" aria-label="订单类型" className="mt-1 flex gap-2">{['样品', '大货'].map((type) => <button type="button" key={type} role="radio" aria-checked={form.orderType[0] === type} onClick={() => { setForm((current) => ({ ...current, orderType: exclusiveOrderTypeChoice(type), needsMold: null })); setError('') }} className={`h-10 rounded-md border px-4 ${form.orderType[0] === type ? 'border-[#087f68] bg-[#eef8f5] text-[#087f68]' : 'border-[#dce5e6]'}`}>{type}</button>)}</div></fieldset>
+    <fieldset className="text-sm text-[#52645c]"><legend>紧急程度</legend><div role="radiogroup" aria-label="紧急程度" className="mt-1 flex flex-wrap gap-2">{['紧急', '正常交期'].map((option) => <button type="button" key={option} role="radio" aria-checked={form.urgency === option} onClick={() => update('urgency', option)} className={`h-10 rounded-md border px-4 transition-colors ${form.urgency === option ? 'border-[#087f68] bg-[#eef8f5] text-[#087f68]' : 'border-[#dce5e6] bg-white hover:border-[#9fb8b1]'}`}>{option}</button>)}</div></fieldset>
+    {form.orderType[0] === '大货' && <fieldset className="text-sm text-[#52645c]"><legend>是否需要确认模具 <span className="text-danger">*</span></legend><div role="radiogroup" aria-label="是否需要确认模具" className="mt-1 inline-flex h-10 overflow-hidden rounded-md border border-[#dce5e6] bg-white">{([{ label: '需要', value: true }, { label: '不需要', value: false }] as const).map((option) => <button type="button" key={option.label} role="radio" aria-checked={form.needsMold === option.value} onClick={() => { update('needsMold', option.value); setError('') }} className={`min-w-20 border-r border-[#dce5e6] px-4 font-medium transition-colors last:border-r-0 ${form.needsMold === option.value ? 'bg-[#087f68] text-white' : 'bg-white text-[#52645c] hover:bg-[#f3f8f6]'}`}>{option.label}</button>)}</div></fieldset>}
+    {(['orderQuantity', 'expectedQuantity', 'customerVersionFee'] as const).map((key) => <label key={key} className="text-sm text-[#52645c]">{{ orderQuantity: '下单数量', expectedQuantity: '预计大货数量', customerVersionFee: '收取客户的版费（RMB）' }[key]}<input type="number" min="0" step="any" value={form[key]} onChange={(e) => update(key, e.target.value)} className="mt-1 h-10 w-full rounded-md border border-[#dce5e6] px-3" /></label>)}
+    <label className="text-sm text-[#52645c]">售价（默认 USD）<div className="mt-1 flex gap-2"><input type="number" min="0" step="any" value={form.salePrice} onChange={(e) => update('salePrice', e.target.value)} className="h-10 min-w-0 flex-1 rounded-md border border-[#dce5e6] px-3" /><select aria-label="售价单位" value={form.saleCurrency} onChange={(e) => update('saleCurrency', e.target.value)} className="h-10 w-24 rounded-md border border-[#dce5e6] px-2">{SALE_CURRENCIES.map((currency) => <option key={currency}>{currency}</option>)}</select></div></label>
     <label className="text-sm text-[#52645c] md:col-span-2">生产要求（业务填写）<textarea rows={3} value={form.productionRequirements} onChange={(e) => update('productionRequirements', e.target.value)} className="mt-1 w-full rounded-md border border-[#dce5e6] px-3 py-2" /></label>
     <label className="text-sm text-[#52645c] md:col-span-2">报价明细<textarea rows={3} value={form.quoteDetails} onChange={(e) => update('quoteDetails', e.target.value)} className="mt-1 w-full rounded-md border border-[#dce5e6] px-3 py-2" /></label>
     <label className="text-sm text-[#52645c] md:col-span-2">备注<textarea rows={2} value={form.remark} onChange={(e) => update('remark', e.target.value)} className="mt-1 w-full rounded-md border border-[#dce5e6] px-3 py-2" /></label>

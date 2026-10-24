@@ -49,12 +49,12 @@ test("keeps copper and alloy fields aligned with S925 without metal value items"
 
 test("uses only stainless steel recognition-backed cost fields", () => {
   const fields = requiredRecognitionFields("套链（链条+吊坠）", "不锈钢");
-  assert.deepEqual(fields, ["石头明细", "其他费", "版费"]);
+  assert.deepEqual(fields, ["链条明细", "配件明细", "石头明细", "其他费", "版费"]);
   const items = costItemsFromRequiredRecognitionFields(fields);
   assert.equal(items.has("石头成本"), true);
   assert.equal(items.has("焊接费"), false);
   assert.equal(items.has("其他费"), true);
-  assert.equal(items.has("半成品工费"), false);
+  assert.equal(items.has("半成品工费"), true);
   assert.equal(items.has("执抛费"), false);
   assert.equal(items.has("链条电镀费"), false);
   assert.equal(items.has("倒模电镀费"), false);
@@ -62,15 +62,15 @@ test("uses only stainless steel recognition-backed cost fields", () => {
 });
 
 test("stainless accessory style keeps other fees from Base recognition fields", () => {
-  assert.deepEqual(requiredRecognitionFields("配件", "不锈钢"), ["石头明细", "其他费"]);
+  assert.deepEqual(requiredRecognitionFields("配件", "不锈钢"), ["链条明细", "配件明细", "石头明细", "其他费"]);
   assert.equal(isDetailGroupAllowed("配件", "不锈钢", "其他费"), true);
   assert.equal(isDetailGroupAllowed("配件", "不锈钢", "珍珠费"), true);
   assert.equal(isDetailGroupAllowed("配件", "不锈钢", "版费"), false);
-  assert.equal(isDetailGroupAllowed("配件", "不锈钢", "配件明细"), false);
+  assert.equal(isDetailGroupAllowed("配件", "不锈钢", "配件明细"), true);
   const items = costItemsFromRequiredRecognitionFields(requiredRecognitionFields("配件", "不锈钢"));
   assert.equal(items.has("石头成本"), true);
   assert.equal(items.has("其他费"), true);
-  assert.equal(items.has("半成品工费"), false);
+  assert.equal(items.has("半成品工费"), true);
 });
 
 test("does not display costs omitted by required recognition fields", () => {
@@ -107,14 +107,14 @@ test("stone-chain styles keep the same S925 fee groups as a necklace set plus st
   }
 });
 
-test("earring styles optionally allow chain and accessory details", () => {
-  for (const style of ["耳圈", "耳钉", "耳夹"]) {
+test("all styles and materials allow chain and accessory details", () => {
+  for (const style of ["耳圈", "耳钉", "耳夹", "戒指", "定制配件", "发夹"]) {
     assert.equal(isDetailGroupAllowed(style, "S925", "链条明细"), true);
     assert.equal(isDetailGroupAllowed(style, "S925", "配件明细"), true);
     assert.equal(isDetailGroupAllowed(style, "S925", "链条电镀费"), false);
     assert.equal(isDetailGroupAllowed(style, "18K", "链条明细"), true);
     assert.equal(isDetailGroupAllowed(style, "铜", "链条明细"), true);
-    assert.equal(isDetailGroupAllowed(style, "不锈钢", "链条明细"), false);
+    assert.equal(isDetailGroupAllowed(style, "不锈钢", "链条明细"), true);
     const items = costItemsFromRequiredRecognitionFields(requiredRecognitionFields(style, "S925"));
     assert.equal(items.has("半成品工费"), true);
     assert.equal(items.has("链条电镀费"), false);
@@ -122,9 +122,9 @@ test("earring styles optionally allow chain and accessory details", () => {
     assert.equal(goldItems.has("链条"), true);
     assert.equal(goldItems.has("半成品工费"), false);
   }
-  assert.equal(isDetailGroupAllowed("戒指", "S925", "链条明细"), false);
+  assert.equal(isDetailGroupAllowed("戒指", "S925", "链条明细"), true);
   assert.equal(isDetailGroupAllowed("耳夹", "S925", "链条明细"), true);
   assert.equal(isDetailGroupAllowed("耳夹", "S925", "配件明细"), true);
-  assert.equal(isDetailGroupAllowed("耳夹", "不锈钢", "链条明细"), false);
-  assert.equal(isDetailGroupAllowed("耳夹", "不锈钢", "配件明细"), false);
+  assert.equal(isDetailGroupAllowed("耳夹", "不锈钢", "链条明细"), true);
+  assert.equal(isDetailGroupAllowed("耳夹", "不锈钢", "配件明细"), true);
 });

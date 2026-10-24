@@ -1,9 +1,13 @@
 import { productionWorkflowSummaryState } from './productionWorkflowSummaryModel'
+import { productionStepDescription } from '../../shared/production-workflow-steps'
 import type { ProductionDetail } from './productionWorkspaceTypes'
 
 export function ProductionWorkflowSummary({ detail }: { detail: ProductionDetail }) {
-  const summary = productionWorkflowSummaryState(detail.status)
+  const options = { skipLaborConfirmation: Boolean(detail.payload && typeof detail.payload === 'object' && !Array.isArray(detail.payload) && (detail.payload as Record<string, unknown>).skipLaborConfirmation === true) }
+  const summary = productionWorkflowSummaryState(detail.status, options)
   const waitingTitle = summary.role ? `等待${summary.role}处理` : summary.message
+  const nextStep = productionStepDescription(detail.status, detail.orderType, options)
+  const extraMessage = summary.message === '等待处理。' || (options.skipLaborConfirmation && detail.status === '待合同下单') ? '' : ' ' + summary.message
 
   return (
     <section aria-label="生产流程摘要" className="flex min-h-[300px] flex-col items-center justify-center px-4 py-9 text-center">
@@ -28,7 +32,7 @@ export function ProductionWorkflowSummary({ detail }: { detail: ProductionDetail
       </div>
       <h3 className="text-lg font-semibold tracking-tight text-ink sm:text-xl">{waitingTitle}</h3>
       <p className="mt-2 max-w-md text-sm leading-6 text-muted">
-        {summary.role ? (summary.message === '等待处理。' ? '当前环节已提交，待负责人完成后将继续推进。' : summary.message) : '该生产单当前没有待处理步骤。'}
+        {summary.role ? nextStep + extraMessage : '该生产单当前没有待处理步骤。'}
       </p>
     </section>
   )

@@ -264,19 +264,19 @@ test('shows manual local production creation to a gray-enabled salesperson', asy
   await expect(page.getByLabel('跟单员', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '提交生产单', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '批量', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('textbox', { name: '第1行 SKU', exact: true })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: '第1行 业务SKU', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '添加', exact: true })).toBeVisible()
   await expect(page.getByLabel('第1行添加产品图', { exact: true })).toBeAttached()
   await expect(page.getByLabel('第1行添加客户 Logo', { exact: true })).toBeAttached()
   await expect(page.getByLabel('第1行添加DXF', { exact: true })).toBeAttached()
-  await page.getByRole('textbox', { name: '第1行 SKU', exact: true }).fill('DRAFT-KEEP')
+  await page.getByRole('textbox', { name: '第1行 业务SKU', exact: true }).fill('DRAFT-KEEP')
   await page.getByRole('button', { name: '添加', exact: true }).click()
-  await expect(page.getByRole('textbox', { name: '第2行 SKU', exact: true })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: '第2行 业务SKU', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '删除第2行', exact: true }).click()
   await expect(page.getByRole('button', { name: '导入 Excel 填充表格', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '下载模板', exact: true })).toHaveCount(0)
   await expect(page.locator('input[type="file"][accept=".xlsx"]')).toHaveCount(0)
-  await expect(page.getByRole('textbox', { name: '第1行 SKU', exact: true })).toHaveValue('DRAFT-KEEP')
+  await expect(page.getByRole('textbox', { name: '第1行 业务SKU', exact: true })).toHaveValue('DRAFT-KEEP')
   await page.screenshot({ path: testInfo.outputPath('production-unified-create.png'), fullPage: true })
   await expect(page.getByRole('button', { name: '提交生产单', exact: true })).toBeVisible()
 })
@@ -576,7 +576,7 @@ test('follower confirm supplier requires choosing whether labor confirmation is 
     remark: null,
     quoteDetails: null,
     syncStatus: 'synced',
-    payload: {},
+    payload: { followerSku: 'FOLLOWER-SUP-1', followerRequirements: '跟单确认供应商' },
     cadImages: [],
     sampleImages: [],
   }
@@ -626,8 +626,17 @@ test('follower confirm supplier requires choosing whether labor confirmation is 
     })
   })
   await page.goto('/production-orders/po-supplier-1')
-  const form = page.getByLabel('确认供应商')
-  await expect(form.getByRole('radiogroup', { name: '是否需要工费审核' })).toBeVisible()
+  const form = page.getByRole('region', { name: '确认供应商', exact: true })
+  const laborFlow = form.getByRole('radiogroup', { name: '是否需要工费审核' })
+  const reviewCard = laborFlow.getByRole('radio', { name: '需要工费审核', exact: true })
+  const directCard = laborFlow.getByRole('radio', { name: '直接合同下单', exact: true })
+  await expect(laborFlow).toBeVisible()
+  await expect(reviewCard).not.toBeChecked()
+  await expect(directCard).not.toBeChecked()
+  await expect(form.getByText('请选择后续处理方式', { exact: true })).toBeVisible()
+  await expect(form.getByText('审核通过后进入合同下单', { exact: true })).toBeVisible()
+  await expect(form.getByText('跳过本次工费审核', { exact: true })).toBeVisible()
+  await expect(form.getByText('仅 K 金或供应商名称包含「易发配件」时，可跳过工费审核。', { exact: true })).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   const supplierSearch = form.getByRole('combobox', { name: '供应商' })
   await supplierSearch.fill('测试')
@@ -640,7 +649,31 @@ test('follower confirm supplier requires choosing whether labor confirmation is 
   await expect(confirmAction).toBeVisible()
   await expect(confirmAction).toBeDisabled()
   await expect(form.getByRole('button', { name: '确认并继续', exact: true })).toHaveCount(0)
-  await form.getByRole('radio', { name: '跳过，直接合同下单' }).click()
+  await form.getByText('审核通过后进入合同下单', { exact: true }).click()
+  await expect(reviewCard).toBeChecked()
+  await expect(directCard).not.toBeChecked()
+  await expect(confirmAction).toBeEnabled()
+  await expect(form.getByText('下一步：工费审核 → 合同下单', { exact: true })).toBeVisible()
+  await form.getByText('跳过本次工费审核', { exact: true }).click()
+  await expect(directCard).toBeChecked()
+  await expect(reviewCard).not.toBeChecked()
+  await directCard.focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(reviewCard).toBeChecked()
+  await page.keyboard.press('ArrowRight')
+  await expect(directCard).toBeChecked()
+  await expect(form.getByText('下一步：合同下单（跳过工费审核）', { exact: true })).toBeVisible()
+  await form.screenshot({ path: test.info().outputPath('supplier-labor-cards.png') })
+  const viewport = page.viewportSize()!
+  await page.setViewportSize({ width: 390, height: 844 })
+  const reviewBox = await reviewCard.locator('..').boundingBox()
+  const directBox = await directCard.locator('..').boundingBox()
+  expect(reviewBox).toBeTruthy()
+  expect(directBox).toBeTruthy()
+  expect(directBox!.y).toBeGreaterThanOrEqual(reviewBox!.y + reviewBox!.height)
+  expect(await form.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await form.screenshot({ path: test.info().outputPath('supplier-labor-cards-mobile.png') })
+  await page.setViewportSize(viewport)
   await confirmAction.click()
   await expect.poll(() => posted).toEqual({
     action: 'confirm_supplier',
@@ -648,6 +681,90 @@ test('follower confirm supplier requires choosing whether labor confirmation is 
     quoterUnionId: 'on_quoter',
     needLaborConfirmation: false,
   })
+})
+
+test('sample confirmation offers bulk and remake in a menu and asks quantity in a dialog', async ({ page }) => {
+  await page.route('**/api/auth/me', async (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      user: {
+        unionId: 'e2e-sales-union',
+        name: '测试业务员',
+        enName: null,
+        email: 'sales@example.com',
+        avatarUrl: null,
+        roles: [{ code: 'sales', name: '业务员' }],
+      },
+    }),
+  }))
+  const detail = {
+    id: 'po-sample-confirm-1',
+    feishuRecordId: 'recSampleConfirm1',
+    sku: 'SAMPLE-CONFIRM-1',
+    image: null,
+    productionRequirements: '确认样品',
+    createMethod: 'quote_system',
+    createMethodLabel: '报价系统',
+    orderType: '样品',
+    status: '待确认样品',
+    cadResult: '可生产',
+    sampleResult: null,
+    shipped: null,
+    voided: false,
+    complete: false,
+    handler: { unionId: 'e2e-follower-union', name: '测试跟单员' },
+    salesperson: { unionId: 'e2e-sales-union', name: '测试业务员' },
+    createdAt: '2026-10-12T08:00:00.000Z',
+    actions: ['confirm_sample'],
+    canEditSalesFields: false,
+    canEditFollowerFields: false,
+    cadConfirmedAt: '2026-10-12T09:00:00.000Z',
+    sampleConfirmedAt: null,
+    sampleReturnedAt: null,
+    remakeResult: null,
+    voidStatus: null,
+    urgency: '正常交期',
+    remark: null,
+    quoteDetails: null,
+    syncStatus: 'synced',
+    payload: {},
+    cadImages: [],
+    sampleImages: [{ url: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', name: '样品照片.gif', fileToken: 'sample-confirm-1' }],
+    workflowEvents: [],
+  }
+  let posted: unknown = null
+  await page.route(/\/api\/production-workspace\//, async (route) => {
+    const url = route.request().url()
+    if (url.includes('/comments')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ comments: [] }) })
+    if (url.endsWith('/actions')) {
+      posted = route.request().postDataJSON()
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) })
+    }
+    if (url.endsWith('/po-sample-confirm-1')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(detail) })
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ view: 'all', page: 1, pageSize: 10, total: 0, summary: { all: 0, cad_submit: 0, cad: 0, supplier: 0, sample: 0, follow: 0, done: 0, void: 0 }, records: [] }) })
+  })
+
+  await page.goto('/production-orders/po-sample-confirm-1')
+  const actions = page.getByRole('group', { name: '样品确认操作' })
+  await expect(actions).toBeVisible()
+  await expect(actions.getByRole('button', { name: '入库发货', exact: true })).toBeVisible()
+  await expect(actions.getByRole('button', { name: '确认做大货', exact: true })).toHaveCount(0)
+  await actions.getByRole('button', { name: '样品确认其他操作' }).click()
+  const menu = page.getByRole('menu', { name: '样品确认其他操作' })
+  await expect(menu.getByRole('menuitem', { name: '确认做大货' })).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: '重新做' })).toBeVisible()
+  await menu.getByRole('menuitem', { name: '确认做大货' }).click()
+  const dialog = page.getByRole('dialog', { name: '确认做大货' })
+  const quantity = dialog.getByLabel('转大货数量')
+  const confirm = dialog.getByRole('button', { name: '确认做大货', exact: true })
+  await expect(confirm).toBeDisabled()
+  await quantity.fill('2.5')
+  await expect(confirm).toBeDisabled()
+  await quantity.fill('20')
+  await expect(confirm).toBeEnabled()
+  await confirm.click()
+  await expect.poll(() => posted).toEqual({ action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: 20 })
 })
 
 test('opens a production order detail page with inline production details visible', async ({ page }, testInfo) => {
@@ -887,7 +1004,7 @@ test('opens a production order detail page with inline production details visibl
     expect(before.workspaceLeft).toBeLessThan(before.commentsLeft)
     expect(before.progressHeight).toBe(before.workspaceHeight)
     await page.getByRole('main', { name: '生产流程工作区' }).evaluate((element) => { element.scrollTop = element.scrollHeight })
-    await expect(page.locator('#production-current-step')).toHaveText('产品信息')
+    await expect(page.locator('#production-current-step')).toHaveText('当前步骤')
     await expect(page.getByLabel('当前步骤操作').getByRole('button', { name: '可生产' })).toBeVisible()
     const commentsTopAfterScroll = await page.getByLabel('评论区').evaluate((element) => element.getBoundingClientRect().top)
     const progressTopAfterScroll = await progress.evaluate((element) => element.getBoundingClientRect().top)
@@ -911,9 +1028,9 @@ test('opens a production order detail page with inline production details visibl
     await expect(stepHeader).not.toHaveClass(/sticky/)
   }
   await page.screenshot({ path: testInfo.outputPath('production-details-expanded.png'), fullPage: true })
-  const quoteDetailsTop = await details.getByText('报价格明细').evaluate((el) => el.getBoundingClientRect().top)
-  const salespersonTop = await details.getByText('业务员', { exact: true }).evaluate((el) => el.getBoundingClientRect().top)
-  expect(salespersonTop).toBeGreaterThan(quoteDetailsTop)
+  await expect(details.getByText('报价格明细')).toBeVisible()
+  await expect(details.getByText('业务员', { exact: true })).toHaveCount(0)
+  await expect(details.getByText('跟单员', { exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: '返回列表' }).click()
   await expect(page).toHaveURL(/\/production-orders\?/)
   await expect(page).toHaveURL(/page=2/)
@@ -940,8 +1057,8 @@ test('opens a production order detail page with inline production details visibl
   await expect(waitingState.locator('span.grid[title="测试业务员"]')).toHaveCount(0)
   await expect(waitingState.locator('svg')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('production-waiting-empty-state.png'), fullPage: true })
-  await expect(details.getByText('业务员', { exact: true })).toBeVisible()
-  await expect(details.getByText('测试业务员')).toBeVisible()
+  await expect(details.getByText('业务员', { exact: true })).toHaveCount(0)
+  await expect(details.getByText('测试业务员')).toHaveCount(0)
   const assignedPeople = { syncStatus: detail.syncStatus, salesperson: detail.salesperson, handler: detail.handler }
   detail.syncStatus = 'local_only'
   detail.salesperson = null
@@ -956,6 +1073,17 @@ test('opens a production order detail page with inline production details visibl
   await expect(page.getByLabel('评论区').getByRole('region', { name: '生产单备注', exact: true })).toHaveCount(0)
   await expect(page.getByLabel('评论区').getByText('暂无评论', { exact: true })).toBeVisible()
   Object.assign(detail, assignedPeople)
+  for (const action of ['production_order.create', 'production_order.create_manual']) {
+    detail.status = '待指派跟单员'
+    detail.workflowEvents = [{
+      action, actorUnionId: null, actorName: '仅创建生产单的人员', actorAvatarUrl: null, createdAt: '2026-10-24T08:02:00.000Z',
+    }]
+    await page.reload()
+    await expect(progress).toContainText('业务指派跟单')
+    await expect(progress.locator('time')).toHaveCount(0)
+    await expect(progress.getByText('仅创建生产单的人员', { exact: true })).toHaveCount(0)
+  }
+  await page.screenshot({ path: testInfo.outputPath('production-workflow-created-without-cad.png'), fullPage: true })
   if (testInfo.project.name === 'desktop') {
     detail.status = '已完成'
     detail.workflowEvents = [
@@ -1002,6 +1130,40 @@ test('opens a production order detail page with inline production details visibl
     await expect(initialSteps.locator('.border-dashed')).toHaveCount(7)
     await expect(progress.locator('time:visible')).toHaveCount(0)
     await page.screenshot({ path: testInfo.outputPath('production-workflow-initial-reference.png'), fullPage: true })
+    detail.status = '已作废'
+    detail.workflowEvents = ['confirm_order', 'submit_cad', 'confirm_cad'].map((action) => ({
+      action: `production_order.${action}`,
+      actorUnionId: null,
+      actorName: '黄彬琳',
+      actorAvatarUrl: null,
+      createdAt: '2026-10-20T05:53:00.000Z',
+    }))
+    await page.reload()
+    await expect(progress.locator('header')).toContainText('4 / 4')
+    const voidedSteps = progress.getByRole('list', { name: '生产流程时间线' }).getByRole('listitem')
+    await expect(voidedSteps).toHaveCount(4)
+    await expect(voidedSteps.locator('svg.lucide-check')).toHaveCount(3)
+    await expect(voidedSteps.locator('.bg-brand.text-white')).toHaveCount(3)
+    await expect(voidedSteps.last()).toContainText('已作废')
+    await expect(voidedSteps.last().locator('.bg-danger.text-white svg.lucide-x')).toHaveCount(1)
+    await expect(voidedSteps.last().getByText('已作废', { exact: true })).toHaveClass(/text-danger/)
+    await page.screenshot({ path: testInfo.outputPath('production-workflow-voided-reference.png'), fullPage: true })
+    detail.createMethod = 'sample_to_bulk'
+    detail.createMethodLabel = '系统创建'
+    detail.orderType = '大货'
+    detail.status = '待确认供应商'
+    detail.actions = []
+    detail.workflowEvents = []
+    await page.reload()
+    await expect(progress.locator('header')).toContainText('8 / 14')
+    const sampleToBulkSteps = progress.getByRole('list', { name: '生产流程时间线' }).getByRole('listitem')
+    await expect(sampleToBulkSteps).toHaveCount(14)
+    await expect(sampleToBulkSteps.nth(0).locator('svg.lucide-check')).toHaveCount(1)
+    await expect(sampleToBulkSteps.nth(7).locator('svg.lucide-check')).toHaveCount(1)
+    await expect(sampleToBulkSteps.nth(8)).toHaveAttribute('aria-current', 'step')
+    await expect(sampleToBulkSteps.nth(8)).toContainText('跟单确认供应商')
+    await expect(sampleToBulkSteps.nth(9).locator('svg.lucide-check')).toHaveCount(0)
+    await page.screenshot({ path: testInfo.outputPath('production-workflow-sample-to-bulk-reference.png'), fullPage: true })
   }
 })
 

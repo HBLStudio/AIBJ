@@ -56,7 +56,7 @@ export function productionOrderCreateFields(input: {
     紧急程度: input.payload.urgency,
     '下单\n数量': input.payload.orderQuantity,
     预计大货数量: input.payload.expectedQuantity,
-    '售价（RMB）': input.payload.salePrice,
+    '售价（RMB）': input.payload.salePriceRmb ?? input.payload.salePrice,
     '收取客户的版费（RMB）': input.payload.customerVersionFee,
     报价格明细: input.payload.quoteDetails || input.quoteDetails,
     备注: input.payload.remark,

@@ -18,13 +18,13 @@ type QuoteWorkflowProgressBarProps = {
 
 function nameClass(state: QuoteWorkflowStepState, stepId: QuoteWorkflowStepId) {
   if (state === 'pending') return 'text-[#b7c4c8]'
-  if (stepId === 'returned') return 'text-[#a94a36]'
+  if (stepId === 'returned') return 'text-warning'
   return 'text-[#2a3c45]'
 }
 
 function metaClass(state: QuoteWorkflowStepState, stepId: QuoteWorkflowStepId) {
   if (state === 'pending') return 'text-[#d5dddc]'
-  if (stepId === 'returned') return 'text-[#c45c48]'
+  if (stepId === 'returned') return 'text-warning'
   return 'text-[#8a9aa0]'
 }
 
@@ -39,7 +39,7 @@ function stepTime(value: string | number | Date | null | undefined) {
 }
 
 function emptyTone(state: QuoteWorkflowStepState, stepId: QuoteWorkflowStepId) {
-  if (stepId === 'returned') return 'bg-[#fdecea] text-[#c45c48]'
+  if (stepId === 'returned') return 'bg-warning-surface text-warning'
   if (state === 'current') return 'bg-[#fff6e5] text-[#d39a2a]'
   return 'bg-[#f4f7f7] text-[#c5d3d0]'
 }
@@ -68,7 +68,7 @@ function StepNode({
         </span>
       ) : null}
       {stepId === 'returned' ? (
-        <span className="absolute -right-0.5 -bottom-0.5 grid size-3.5 place-items-center rounded-full bg-[#c45c48] text-white shadow-[0_0_0_1.5px_white]">
+        <span className="absolute -right-0.5 -bottom-0.5 grid size-3.5 place-items-center rounded-full bg-warning text-white shadow-[0_0_0_1.5px_white]">
           <X size={9} strokeWidth={3} />
         </span>
       ) : null}

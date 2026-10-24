@@ -1,10 +1,8 @@
 import type { ReactNode } from 'react'
 import { ClampedTextarea } from './ClampedTextarea'
-import { PersonBadge } from './PersonBadge'
 import { ProductionAttachmentStrip } from './ProductionAttachmentStrip'
 import { ProductionProductInfoHeading } from './ProductionProductInfoHeading'
-import { shouldShowProductionDetailPerson } from './productionDetailPeople'
-import { productionPayloadText, type ProductionDetail, type ProductionPerson } from './productionWorkspaceTypes'
+import { productionPayloadText, type ProductionDetail } from './productionWorkspaceTypes'
 
 function Field({ label, required = false, children }: { label: string; required?: boolean; children: ReactNode }) {
   return <label className="block min-w-0"><span className="mb-1.5 block text-sm font-medium text-text">{label}{required && <span aria-hidden="true" className="ml-1 text-danger">*</span>}</span>{children}</label>
@@ -36,16 +34,6 @@ function EditValue({
       onChange={(event) => onChange(event.target.value)}
       className={`h-10 w-full rounded-control border border-border px-3 text-sm text-ink outline-none ${disabled ? 'bg-surface-muted' : 'bg-surface focus:border-focus focus:ring-2 focus:ring-brand-surface'}`}
     />
-  )
-}
-
-function PersonField({ label, person }: { label: string; person?: ProductionPerson | null }) {
-  return (
-    <Field label={label}>
-      {person?.name || person?.unionId
-        ? <PersonBadge person={{ unionId: person.unionId, name: person.name || person.unionId }} />
-        : <span className="text-sm text-muted">未分配</span>}
-    </Field>
   )
 }
 
@@ -81,7 +69,7 @@ export function ProductionDetailProductInfo({
   const followerFieldsRequired = detail.status === '待确认供应商' && canFollowAct
 
   return (
-    <section id="production-product-info" aria-label="生产资料" className="border-t border-border pt-5" style={{ scrollMarginTop: '88px' }}>
+    <section id="production-product-info" aria-label="生产资料" className="pt-2" style={{ scrollMarginTop: '88px' }}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <ProductionProductInfoHeading detail={detail} />
       </div>
@@ -130,12 +118,6 @@ export function ProductionDetailProductInfo({
               <ClampedTextarea value={detail.quoteDetails} readOnly placeholder="暂无报价格明细" />
             </label>
           ) : null}
-          {(shouldShowProductionDetailPerson(detail.syncStatus, detail.salesperson) || shouldShowProductionDetailPerson(detail.syncStatus, detail.handler)) && (
-            <div className="grid gap-3 md:grid-cols-2">
-              {shouldShowProductionDetailPerson(detail.syncStatus, detail.salesperson) && <PersonField label="业务员" person={detail.salesperson} />}
-              {shouldShowProductionDetailPerson(detail.syncStatus, detail.handler) && <PersonField label="跟单员" person={detail.handler} />}
-            </div>
-          )}
         </div>
       </div>
     </section>

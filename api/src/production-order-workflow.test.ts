@@ -14,6 +14,7 @@ import {
   productionCanVoid,
   productionCanSubmitCad,
   productionCanSubmitSamplePhotos,
+  productionCanSubmitMoldPhotos,
   productionCreateMethodLabel,
   productionInitialWorkflowStatus,
   productionIsComplete,
@@ -89,6 +90,10 @@ test('uses 人工创建 and 系统创建 consistently in production source label
   assert.deepEqual(productionColumnFilterExpressions.createMethod.options, ['人工创建', '系统创建'])
 })
 
+test('does not expose the ambiguous labor association as a selectable order status', () => {
+  assert.deepEqual(productionColumnFilterExpressions.orderStatus.options, ['未下发', '已下发', '已变更', '已撤回'])
+})
+
 test('complete and void views use workflow status first', () => {
   const cadOk = { ...openCad, cadResult: '可生产' as const, workflowStatus: '待确认供应商' }
   assert.equal(productionIsComplete(cadOk), false)
@@ -130,6 +135,10 @@ test('CAD submit/review and supplier actions follow the linear status', () => {
     workflowStatus: '待确认样品',
   }), true)
   assert.equal(productionCanSubmitSamplePhotos({ ...openCad, workflowStatus: '待提交样品图' }), true)
+  assert.equal(productionCanSubmitMoldPhotos({ ...openCad, orderType: '大货', needsMold: true, workflowStatus: '待提交模具影像' }), true)
+  assert.equal(productionStatusAfterContractExport('大货', true), '待提交模具影像')
+  assert.equal(productionStatusAfterContractExport('大货', false), '待提交样品图')
+  assert.equal(inferProductionWorkflowStatus({ ...openCad, orderType: '大货', needsMold: true, cadResult: '可生产', contractExportedAt: '2026-10-09' }), '待提交模具影像')
   assert.equal(inferProductionWorkflowStatus({ ...openCad, orderType: '大货', cadResult: '可生产', contractExportedAt: '2026-10-09' }), '待提交样品图')
   assert.equal(inferProductionWorkflowStatus({ ...openCad, orderType: '大货', cadResult: '可生产', contractExportedAt: '2026-10-09', sampleReturnedAt: '2026-10-10' }), '待提交样品图')
   assert.equal(productionNextStatus('submit_cad'), '待确认CAD')
@@ -142,8 +151,8 @@ test('CAD submit/review and supplier actions follow the linear status', () => {
   assert.equal(productionNextStatus('confirm_sample', '确认做大货'), '已完成')
   assert.equal(productionStatusAfterContractExport('样品'), '待提交样品图')
   assert.equal(productionStatusAfterContractExport('大货'), '待提交样品图')
-  assert.equal(productionStatusDisplayLabel('待寄回样品', '大货'), '跟单提交大货影像')
-  assert.equal(productionStatusDisplayLabel('待寄回样品', '样品'), '跟单提交样品影像')
+  assert.equal(productionStatusDisplayLabel('待寄回样品', '大货'), '跟单提交产品影像')
+  assert.equal(productionStatusDisplayLabel('待寄回样品', '样品'), '跟单提交产品影像')
 })
 
 test('handler assignment always starts the CAD submission and review path', () => {
@@ -222,10 +231,10 @@ test('production display labels name the responsible role without changing store
   const labels = {
     待指派跟单员: '业务指派跟单', 待提交CAD: '跟单提交CAD', 待确认CAD: '业务确认CAD',
     待确认供应商: '跟单确认供应商', 工费确认中: '等待工费审核', 待合同下单: '等待合同下单',
-    待重新做判断: '跟单重做判断', 待确认作废: '跟单确认作废',
+    待重新做判断: '跟单确认是否重做', 待确认作废: '跟单确认是否作废',
   }
   for (const [status, label] of Object.entries(labels)) assert.equal(productionStatusDisplayLabel(status, null), label)
-  assert.equal(productionStatusDisplayLabel('待提交样品图', '大货'), '跟单提交大货影像')
+  assert.equal(productionStatusDisplayLabel('待提交样品图', '大货'), '跟单提交产品影像')
   assert.equal(productionStatusDisplayLabel('待确认样品', '样品'), '业务确认样品')
   assert.equal(productionStatusDisplayLabel('待确认样品'), '业务确认产品')
   assert.equal(productionStatusDisplayLabel('未知状态'), '未知状态')

@@ -27,10 +27,10 @@ test('new tables not in a saved order still appear', () => {
   assert.equal(mergeDataWorkspaceNavOrder(withoutRoster).includes('供应商花名册'), true)
 })
 
-test('data tables are grouped with only the supplier roster in other group', () => {
+test('data tables group supplier roster and exchange rates in the Other group', () => {
   const tables = DATA_WORKSPACE_TABLE_NAMES.map((category) => ({ category, total: 1 }))
   const groups = groupDataWorkspaceTables(tables)
   assert.deepEqual(groups.map((group) => group.name), ['基础数据组', '其他组'])
-  assert.deepEqual(groups[0]?.tables.map((table) => table.category), DATA_WORKSPACE_TABLE_NAMES.filter((name) => name !== '供应商花名册'))
-  assert.deepEqual(groups[1]?.tables.map((table) => table.category), ['供应商花名册'])
+  assert.deepEqual(groups[0]?.tables.map((table) => table.category), DATA_WORKSPACE_TABLE_NAMES.filter((name) => name !== '供应商花名册' && name !== '汇率维护'))
+  assert.deepEqual(groups[1]?.tables.map((table) => table.category), ['供应商花名册', '汇率维护'])
 })

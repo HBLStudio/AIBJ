@@ -31,18 +31,31 @@ const record: ProductionListRecord = {
   handler: { unionId: 'on_h', name: '跟单甲' },
   salesperson: { unionId: 'on_s', name: '业务甲' },
   createdAt: '2026-09-24T03:04:09.000Z',
+  salePrice: { amount: 111, currency: 'USD', rmb: 732.6, exchangeRate: 6.6 },
 }
 
 test('production field config includes 产品图 through 记录 ID and default visible columns', () => {
   assert.equal(productionFields[0]?.label, '产品图')
   assert.equal(productionFieldById.get('createdAt')?.label, '创建时间')
-  assert.deepEqual(defaultProductionVisibleFields, ['image', 'mabangOrder', 'sku', 'productionRequirements', 'orderType', 'status', 'orderStatus', 'handler', 'quoter', 'purchaser', 'supplier', 'createdAt'])
+  assert.deepEqual(defaultProductionVisibleFields, ['image', 'mabangOrder', 'sku', 'productionRequirements', 'orderType', 'status', 'orderStatus', 'salePrice', 'saleCurrency', 'saleExchangeRate', 'salePriceRmb', 'handler', 'quoter', 'purchaser', 'supplier', 'createdAt'])
   assert.equal(productionFieldById.get('orderStatus')?.label, '下单状态')
   assert.equal(productionFieldById.get('mabangOrder')?.label, '马帮单号')
   assert.equal(defaultProductionVisibleFields.includes('mabangOrder'), true)
   assert.equal(productionFieldValue('mabangOrder', record), 'MB-20261021-001')
   assert.equal(productionFieldValue('sku', record), 'MOE57-14K')
   assert.equal(productionFieldValue('handler', record), '跟单甲')
+  assert.equal(productionFieldById.get('salePrice')?.label, '售价（原币）')
+  assert.equal(productionFieldById.get('saleCurrency')?.label, '售价单位')
+  assert.equal(productionFieldById.get('salePrice')?.type, 'number')
+  assert.equal(productionFieldById.get('saleCurrency')?.type, 'status')
+  assert.equal(productionFieldById.get('saleExchangeRate')?.type, 'number')
+  assert.equal(productionFieldById.get('salePriceRmb')?.type, 'number')
+  assert.equal(productionFieldById.get('saleExchangeRate')?.label, '汇率')
+  assert.equal(productionFieldById.get('salePriceRmb')?.label, '售价（人民币）')
+  assert.equal(productionFieldValue('salePrice', record), '111')
+  assert.equal(productionFieldValue('saleCurrency', record), 'USD')
+  assert.equal(productionFieldValue('saleExchangeRate', record), '6.6')
+  assert.equal(productionFieldValue('salePriceRmb', record), '732.6')
   assert.equal(productionFieldValue('createMethod', record), '系统创建')
   assert.equal(productionFieldValue('recordId', record), 'rec-1')
 })

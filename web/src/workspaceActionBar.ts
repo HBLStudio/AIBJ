@@ -23,6 +23,6 @@ export function listBatchActionVariant(kind: 'create' | 'forward' | 'utility' | 
 
 export function laborToolbarActionVariant(action: LaborWorkspaceAction): UiButtonVariant {
   if (action === 'submit_review' || action === 'approve') return 'primary'
-  if (action === 'return' || action === 'return_to_follower' || action === 'withdraw_review' || action === 'withdraw_approval') return 'danger'
+  if (action === 'return' || action === 'return_to_follower' || action === 'withdraw_review' || action === 'withdraw_approval') return 'warning'
   return 'secondary'
 }

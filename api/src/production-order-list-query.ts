@@ -1,5 +1,6 @@
 import { fieldTypesFromExpressions, type ColumnFilterExpression } from './list-column-filters.js'
 import { PRODUCTION_CAD_RESULTS, PRODUCTION_SAMPLE_RESULTS, PRODUCTION_ORDER_TYPES, PRODUCTION_WORKFLOW_STATUSES } from '../../shared/production-order-workflow.js'
+import { SALE_CURRENCIES } from '../../shared/currencies.js'
 
 export function productionCurrentQuoteLateralSql(orderAlias = 'po') {
   return `LEFT JOIN LATERAL (
@@ -33,7 +34,7 @@ export function productionCurrentQuoteLateralSql(orderAlias = 'po') {
  */
 export function productionTodoSql(canSales: boolean, canFollow: boolean, alias = 'po') {
   const statuses: string[] = []
-  if (canSales) statuses.push('待指派跟单员', '待确认CAD', '待确认样品')
+  if (canSales) statuses.push('待指派跟单员', '待确认CAD', '待提交模具影像', '待确认样品')
   if (canFollow) statuses.push('待提交CAD', '待确认供应商', '待提交样品图', '待重新做判断', '待确认作废')
   if (!statuses.length) return 'FALSE'
   const values = [...new Set(statuses)].map((status) => `'${status}'`).join(', ')
@@ -60,6 +61,16 @@ export const productionListMabangOrderSql = `COALESCE(NULLIF(BTRIM(po.payload->>
 
 export const productionListRequirementsSql = `COALESCE(NULLIF(BTRIM(po.payload->>'productionRequirements'), ''), NULLIF(BTRIM(q.payload #>> '{fields,产品描述}'), ''), '')`
 
+export const productionSalePriceSql = `NULLIF(BTRIM(po.payload->>'salePrice'), '')`
+export const productionSaleCurrencySql = `COALESCE(NULLIF(BTRIM(po.payload->>'saleCurrency'), ''), 'CNY')`
+export const productionSaleExchangeRateSql = `NULLIF(BTRIM(po.payload->>'saleExchangeRate'), '')`
+export const productionSaleExchangeRateMonthSql = `NULLIF(BTRIM(po.payload->>'saleExchangeRateMonth'), '')`
+export const productionSalePriceRmbSql = `COALESCE(NULLIF(BTRIM(po.payload->>'salePriceRmb'), ''), ${productionSalePriceSql})`
+const productionNumericSql = (valueSql: string) => `CASE WHEN ${valueSql} ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN ${valueSql}::numeric END`
+export const productionSalePriceNumberSql = productionNumericSql(productionSalePriceSql)
+export const productionSaleExchangeRateNumberSql = productionNumericSql(productionSaleExchangeRateSql)
+export const productionSalePriceRmbNumberSql = productionNumericSql(productionSalePriceRmbSql)
+
 export const productionListOrderTypeSql = `COALESCE(po.order_type,
     CASE
       WHEN po.payload->'orderType' @> '"大货"'::jsonb OR po.payload->'orderType' @> '["大货"]'::jsonb THEN '大货'
@@ -84,7 +95,11 @@ export const productionColumnFilterExpressions = {
   productionRequirements: { expression: productionListRequirementsSql, type: 'text' },
   orderType: { expression: productionListOrderTypeSql, type: 'select', options: PRODUCTION_ORDER_TYPES },
   status: { expression: productionStatusSql(), type: 'select', options: PRODUCTION_WORKFLOW_STATUSES },
-  orderStatus: { expression: `CASE WHEN ${productionRelatedQuoteAmbiguousSql} THEN '关联工费记录不唯一' ELSE COALESCE(${productionRelatedQuoteStatusSql}, '') END`, type: 'select', options: ['未下发', '已下发', '已变更', '已撤回', '关联工费记录不唯一'] },
+  orderStatus: { expression: `CASE WHEN ${productionRelatedQuoteAmbiguousSql} THEN '关联工费记录不唯一' ELSE COALESCE(${productionRelatedQuoteStatusSql}, '') END`, type: 'select', options: ['未下发', '已下发', '已变更', '已撤回'] },
+  salePrice: { expression: productionSalePriceNumberSql, type: 'number' },
+  saleCurrency: { expression: productionSaleCurrencySql, type: 'select', options: [...SALE_CURRENCIES] },
+  saleExchangeRate: { expression: productionSaleExchangeRateNumberSql, type: 'number' },
+  salePriceRmb: { expression: productionSalePriceRmbNumberSql, type: 'number' },
   cadResult: { expression: `COALESCE(po.cad_result, '')`, type: 'select', options: PRODUCTION_CAD_RESULTS },
   sampleResult: { expression: `COALESCE(po.sample_result, '')`, type: 'select', options: PRODUCTION_SAMPLE_RESULTS },
   handler: { expression: `COALESCE(follower.name, '')`, type: 'select', optionRoles: ['order_follower', 'super_admin'] },
@@ -110,6 +125,10 @@ export const productionSortExpressions: Record<string, string> = {
   orderType: productionListOrderTypeSql,
   status: productionStatusSql(),
   orderStatus: `CASE WHEN ${productionRelatedQuoteAmbiguousSql} THEN '关联工费记录不唯一' ELSE COALESCE(${productionRelatedQuoteStatusSql}, '') END`,
+  salePrice: productionSalePriceNumberSql,
+  saleCurrency: productionSaleCurrencySql,
+  saleExchangeRate: productionSaleExchangeRateNumberSql,
+  salePriceRmb: productionSalePriceRmbNumberSql,
   cadResult: 'po.cad_result',
   sampleResult: 'po.sample_result',
   handler: 'follower.name',

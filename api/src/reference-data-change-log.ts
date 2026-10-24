@@ -1,5 +1,7 @@
 import type { Pool } from 'pg'
 import { isKnownReferenceTable } from '../../shared/reference-config.js'
+import { EXCHANGE_RATE_CATEGORY } from '../../shared/exchange-rate-workspace.js'
+import { exchangeRateWorkspaceReader } from './exchange-rate-workspace.js'
 import {
   diffReferenceChangeFields,
   isReferenceChangeAction,
@@ -102,6 +104,7 @@ export async function listReferenceChangeLogs(
   },
 ) {
   const category = requireCategory(input.category)
+  if (category === EXCHANGE_RATE_CATEGORY) pool = exchangeRateWorkspaceReader(pool)
   const pageSize = Math.min(
     REFERENCE_CHANGE_LOG_PAGE_SIZE_MAX,
     Math.max(1, Math.floor(input.pageSize ?? REFERENCE_CHANGE_LOG_PAGE_SIZE) || REFERENCE_CHANGE_LOG_PAGE_SIZE),

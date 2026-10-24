@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { calculateSemiFinishedWeight, isGoldMaterial, isSilverMaterial, parseStoredCalculation } from '../../shared/quote-calculation.js'
 import { formatVersionFee, resolveVersionFeeAmount } from './quote-export-row.js'
 import { quotePayloadFields } from './quote-payload.js'
+import { DEFAULT_SALE_CURRENCY, SALE_CURRENCIES } from '../../shared/currencies.js'
 
 export const MAX_ORDER_IMAGE_COUNT = 10
 
@@ -12,10 +13,12 @@ export const orderSchema = z.object({
   sku: z.string().trim().max(200).optional().default(''),
   productionRequirements: z.string().trim().max(8_000).optional().default(''),
   orderType: z.array(z.enum(['样品', '大货'])).max(1).optional().default([]),
+  needsMold: z.boolean().optional(),
   urgency: z.enum(['紧急', '正常交期']).or(z.literal('')).optional().default(''),
   orderQuantity: z.string().trim().max(40).optional().default(''),
   expectedQuantity: z.string().trim().max(40).optional().default(''),
   salePrice: z.string().trim().max(40).optional().default(''),
+  saleCurrency: z.enum(SALE_CURRENCIES).optional().default(DEFAULT_SALE_CURRENCY),
   customerVersionFee: z.string().trim().max(40).optional().default(''),
   quoteDetails: z.string().trim().max(20_000).optional().default(''),
   remark: z.string().trim().max(8_000).optional().default(''),
@@ -23,7 +26,14 @@ export const orderSchema = z.object({
   productImages: z.array(z.record(z.string(), z.unknown())).max(MAX_ORDER_IMAGE_COUNT).optional().default([]),
   customerLogos: z.array(z.record(z.string(), z.unknown())).max(10).optional().default([]),
   dxfFiles: z.array(z.record(z.string(), z.unknown())).max(10).optional().default([]),
-})
+}).superRefine((input, context) => {
+  if (input.orderType[0] === '大货' && input.needsMold === undefined) {
+    context.addIssue({ code: 'custom', path: ['needsMold'], message: 'production_order_needs_mold_required' })
+  }
+}).transform((input) => ({
+  ...input,
+  needsMold: input.orderType[0] === '样品' ? false : input.needsMold ?? false,
+}))
 
 
 export type OrderInput = z.infer<typeof orderSchema>

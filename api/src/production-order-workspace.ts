@@ -32,6 +32,7 @@ import { notifyProductionAction } from './production-order-notifications.js'
 import { readStoredFileAsset } from './stored-file-asset.js'
 import { productionDetailActionCapabilities, productionDetailFieldPermissions, productionDetailPayloadForRole } from './production-order-detail.js'
 import { productionCurrentQuoteLateralSql, productionSyncStatusSql } from './production-order-list-query.js'
+import { productionWorkflowEventsSql, productionSourceSkipLaborSql, productionWorkflowEvents } from './production-workflow-events.js'
 
 
 const actionSchema = z.object({
@@ -77,44 +78,15 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
               po.payload->>'quoteDetails' AS quote_details,
               po.payload->>'urgency' AS urgency,
               po.payload->>'remark' AS remark,
+              NULLIF(BTRIM(po.payload->>'salePrice'), '') AS sale_price,
+              COALESCE(NULLIF(BTRIM(po.payload->>'saleCurrency'), ''), 'CNY') AS sale_currency,
+              NULLIF(BTRIM(po.payload->>'saleExchangeRate'), '') AS sale_exchange_rate,
+              COALESCE(NULLIF(BTRIM(po.payload->>'salePriceRmb'), ''), NULLIF(BTRIM(po.payload->>'salePrice'), '')) AS sale_price_rmb,
               quoter.feishu_union_id AS quoter_union_id, quoter.name AS quoter_name,
               purchaser.feishu_union_id AS purchaser_union_id, purchaser.name AS purchaser_name,
               COALESCE(current_pq.ambiguous, false) AS related_quote_ambiguous,
-              COALESCE((
-                SELECT json_agg(json_build_object(
-                  'action', event.action,
-                  'actorUnionId', event.actor_union_id,
-                  'actorName', event.actor_name,
-                  'actorAvatarUrl', event.actor_avatar_url,
-                  'createdAt', event.created_at
-                ) ORDER BY event.created_at ASC, event.event_id ASC)
-                  FROM (
-                    SELECT a.id AS event_id, a.action, u.feishu_union_id AS actor_union_id, COALESCE(u.name, a.acting_as_role, '系统') AS actor_name, u.avatar_url AS actor_avatar_url, a.created_at
-                      FROM audit_logs a
-                      LEFT JOIN users u ON u.id = a.actor_id
-                     WHERE a.entity_type = 'production_order'
-                       AND a.entity_id = po.id
-                       AND a.action LIKE 'production_order.%'
-                    UNION ALL
-                    SELECT a.id AS event_id, a.action, u.feishu_union_id AS actor_union_id, COALESCE(u.name, a.acting_as_role, '系统') AS actor_name, u.avatar_url AS actor_avatar_url, a.created_at
-                      FROM audit_logs a
-                      JOIN labor_fee_confirmations l ON l.id = a.entity_id
-                      JOIN production_quotes pq ON pq.id = l.production_quote_id
-                      LEFT JOIN users u ON u.id = a.actor_id
-                     WHERE a.entity_type = 'labor_fee_confirmation'
-                       AND a.action IN ('labor.approve')
-                       AND (pq.production_order_id = po.id OR (po.feishu_record_id IS NOT NULL AND pq.production_record_id = po.feishu_record_id))
-                    UNION ALL
-                    SELECT a.id AS event_id, a.action, u.feishu_union_id AS actor_union_id, COALESCE(u.name, a.acting_as_role, '系统') AS actor_name, u.avatar_url AS actor_avatar_url, a.created_at
-                      FROM audit_logs a
-                      JOIN supplier_contracts c ON c.id = a.entity_id
-                      JOIN production_quotes pq ON pq.id = c.production_quote_id
-                      LEFT JOIN users u ON u.id = a.actor_id
-                     WHERE a.entity_type = 'supplier_contract'
-                       AND a.action = 'contract.export'
-                       AND (pq.production_order_id = po.id OR (po.feishu_record_id IS NOT NULL AND pq.production_record_id = po.feishu_record_id))
-                  ) event
-              ), '[]'::json) AS workflow_events,
+              ${productionWorkflowEventsSql('po')} AS workflow_events,
+              ${productionSourceSkipLaborSql('po')} AS source_skip_labor_confirmation,
               (
                 SELECT MAX(c.payload #>> '{fields,合同导出时间}')
                   FROM production_quotes pq
@@ -201,6 +173,13 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       remark: row.remark,
       productionRequirements: row.production_requirements,
       quoteDetails: row.quote_details,
+      salePrice: row.sale_price == null ? null : {
+        amount: Number(row.sale_price),
+        currency: row.sale_currency || 'CNY',
+        rmb: Number(row.sale_price_rmb),
+        exchangeRate: Number(row.sale_exchange_rate || (row.sale_currency === 'CNY' ? 1 : 0)),
+        exchangeRateMonth: typeof payload.saleExchangeRateMonth === 'string' ? payload.saleExchangeRateMonth : null,
+      },
       syncStatus: row.sync_status,
       skuSource: row.sku ? 'production_order' : (typeof payload.sku === 'string' && payload.sku.trim() ? 'production_payload' : row.quote_sku ? 'related_quote' : 'none'),
       relatedQuoteAmbiguous: row.related_quote_ambiguous,
@@ -209,11 +188,9 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       productImages: productionAttachmentImages(row.id, payload, 'productImages', '产品图片', '产品图'),
       cadImages: productionAttachmentImages(row.id, payload, 'cadImages', 'CAD图', 'CAD图'),
       sampleImages: productionAttachmentImages(row.id, payload, 'sampleImages', '样品实物图', '样品实物图'),
-      workflowEvents: Array.isArray(row.workflow_events) ? row.workflow_events.filter((event: unknown): event is { action: string; actorUnionId: string | null; actorName: string | null; actorAvatarUrl: string | null; createdAt: string } => {
-        if (!event || typeof event !== 'object' || Array.isArray(event)) return false
-        const item = event as Record<string, unknown>
-        return typeof item.action === 'string' && typeof item.createdAt === 'string'
-      }) : [],
+      moldImages: productionAttachmentImages(row.id, payload, 'moldImages', '模具影像', '模具影像'),
+      workflowEvents: productionWorkflowEvents(row.workflow_events),
+      sourceSkipLaborConfirmation: typeof row.source_skip_labor_confirmation === 'boolean' ? row.source_skip_labor_confirmation : null,
       handler: row.handler_union_id ? { unionId: row.handler_union_id, name: row.handler_name } : null,
       salesperson: row.salesperson_union_id ? { unionId: row.salesperson_union_id, name: row.salesperson_name } : null,
       quoter: row.quoter_union_id ? { unionId: row.quoter_union_id, name: row.quoter_name } : null,
@@ -261,7 +238,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     if (!hasProductionWorkspaceAccess(roles)) return reply.code(403).send({ error: 'production_workspace_forbidden' })
     const parsed = actionSchema.safeParse(request.body ?? {})
     if (!parsed.success || !isProductionAction(parsed.data.action)) return reply.code(400).send({ error: 'production_order_action_invalid' })
-    if (parsed.data.action === 'submit_sample_photos') {
+    if (parsed.data.action === 'submit_sample_photos' || parsed.data.action === 'submit_mold_photos') {
       const userAgent = request.headers['user-agent'] ?? ''
       const mobileMarker = request.headers['x-aibj-mobile-production'] ?? ''
       const mobileMarkerValue = Array.isArray(mobileMarker) ? mobileMarker[0] ?? '' : mobileMarker
@@ -307,7 +284,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       needLaborConfirmation: z.boolean().optional(),
     }).safeParse(request.body ?? {})
     if (!parsed.success || !isProductionAction(parsed.data.action)) return reply.code(400).send({ error: 'production_order_action_invalid' })
-    if (parsed.data.action === 'submit_sample_photos') {
+    if (parsed.data.action === 'submit_sample_photos' || parsed.data.action === 'submit_mold_photos') {
       return reply.code(403).send({ error: 'production_order_mobile_required' })
     }
     const results: Array<{ id: string; ok: boolean; error?: string }> = []

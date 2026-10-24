@@ -18,6 +18,15 @@ export type QuoteComment = {
   mentions: Mention[]
 }
 
+export type CommentApprovalTone = 'success' | 'warning' | 'danger'
+
+export function commentApprovalTone(comment: Pick<QuoteComment, 'approvalAction' | 'approvalLabel'>): CommentApprovalTone {
+  const label = comment.approvalLabel ?? ''
+  if (/确认作废|确认退货|拒绝/.test(label)) return 'danger'
+  if (/退回|重新做|重画|申请作废/.test(label)) return 'warning'
+  return 'success'
+}
+
 export function canPrivatizeComment(comment: QuoteComment, viewerUnionId: string | null, canEdit: boolean) {
   return Boolean(
     canEdit
@@ -25,7 +34,8 @@ export function canPrivatizeComment(comment: QuoteComment, viewerUnionId: string
     && comment.authorUnionId === viewerUnionId
     && comment.commentType !== 'private'
     && comment.commentType !== 'business_note'
-    && comment.commentType !== 'follower_note',
+    && comment.commentType !== 'follower_note'
+    && !comment.sourceKey,
   )
 }
 
@@ -37,7 +47,8 @@ export function canMutateCommentContent(comment: QuoteComment, viewerUnionId: st
     && !comment.approvalAction
     && comment.commentType !== 'business_note'
     && comment.commentType !== 'follower_note'
-    && !comment.sourceKey,
+    && (!comment.sourceKey || (comment.sourceKey.startsWith('quote_sync:')
+      && (comment.commentType === 'quoter_note' || comment.commentType === 'private'))),
   )
 }
 

@@ -455,7 +455,7 @@ test('moves keyboard focus between quote rows with arrow keys', async ({ page })
 
 test('distinguishes quote business statuses with different badge colors', async ({ page }) => {
   const statuses = ['业务确认', '报价审核', '审核通过', '退回业务'] as const
-  const colorByStatus = { 业务确认: /#2d6a7e/, 报价审核: /#8a5b13/, 审核通过: /#087f68/, 退回业务: /#a94a36/ }
+  const colorByStatus = { 业务确认: /#2d6a7e/, 报价审核: /#8a5b13/, 审核通过: /#087f68/, 退回业务: /text-warning/ }
   await mockAuthenticatedList(page, async (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -893,6 +893,7 @@ test('shows a quote workflow progress column without replacing datetime columns'
   await expect(returned.locator('[data-quote-workflow-step="returned"]')).toHaveAttribute('data-quote-workflow-step-time', '09-04 11:00')
   await expect(returned.locator('[data-quote-workflow-step="returned"]')).toHaveAttribute('data-quote-workflow-step-actor', '测试报价员')
   await expect(returned.locator('[data-quote-workflow-step="returned"]')).toHaveAttribute('data-quote-workflow-avatar', 'true')
+  await expect(returned.locator('[data-quote-workflow-step="returned"] .text-warning').first()).toBeVisible()
   await expect(returned.locator('[data-quote-workflow-step="returned"]').getByRole('img', { name: '测试报价员头像' })).toBeVisible()
   await expect(returned.locator('[data-quote-workflow-step="returned"]')).toContainText('测试报价员')
   await expect(returned.locator('[data-quote-workflow-step="returned"]')).toContainText('退回 09-04 11:00')
@@ -1249,7 +1250,8 @@ test('does not submit the production order form with Enter', async ({ page }) =>
   expect(createContentTypes).toEqual([])
 })
 
-test('production order type is exclusive sample or bulk', async ({ page }) => {
+test('sample hides mold confirmation while bulk requires an explicit choice', async ({ page }, testInfo) => {
+  const createRequests: string[] = []
   const approvedPayload = {
     ...quotePayload,
     quotes: [{ ...quotePayload.quotes[0], status: '审核通过' }],
@@ -1266,6 +1268,10 @@ test('production order type is exclusive sample or bulk', async ({ page }) => {
     contentType: 'application/json',
     body: JSON.stringify({ quoteDetails: '银价：16', productionRequirements: '报价列表交互测试记录' }),
   }))
+  await page.route('**/api/quotes/*/production-orders', async (route) => {
+    createRequests.push(route.request().url())
+    await route.fulfill({ status: 201, json: { orderId: 'po-mold-choice' } })
+  })
 
   await page.goto('/quotes')
   await page.getByRole('button', { name: '创建生产单' }).click()
@@ -1275,9 +1281,41 @@ test('production order type is exclusive sample or bulk', async ({ page }) => {
   await sample.click()
   await expect(sample).toHaveAttribute('aria-checked', 'true')
   await expect(bulk).toHaveAttribute('aria-checked', 'false')
+  await expect(form.getByRole('radiogroup', { name: '是否需要确认模具', exact: true })).toHaveCount(0)
   await bulk.click()
   await expect(bulk).toHaveAttribute('aria-checked', 'true')
   await expect(sample).toHaveAttribute('aria-checked', 'false')
+  const moldChoice = form.getByRole('radiogroup', { name: '是否需要确认模具', exact: true })
+  const needsMold = moldChoice.getByRole('radio', { name: '需要', exact: true })
+  const doesNotNeedMold = moldChoice.getByRole('radio', { name: '不需要', exact: true })
+  await expect(needsMold).toHaveAttribute('aria-checked', 'false')
+  await expect(doesNotNeedMold).toHaveAttribute('aria-checked', 'false')
+  await form.getByRole('button', { name: '创建生产单', exact: true }).click()
+  await expect(form.getByRole('alert')).toContainText('请选择是否需要确认模具')
+  expect(createRequests).toEqual([])
+
+  const urgent = form.getByRole('radio', { name: '紧急', exact: true })
+  const normalDelivery = form.getByRole('radio', { name: '正常交期', exact: true })
+  await expect(urgent).toHaveAttribute('aria-checked', 'false')
+  await expect(normalDelivery).toHaveAttribute('aria-checked', 'false')
+  await urgent.click()
+  await expect(urgent).toHaveAttribute('aria-checked', 'true')
+  await expect(urgent).toHaveClass(/bg-\[#eef8f5\]/)
+  await normalDelivery.click()
+  await expect(urgent).toHaveAttribute('aria-checked', 'false')
+  await expect(normalDelivery).toHaveAttribute('aria-checked', 'true')
+  await expect(normalDelivery).toHaveClass(/bg-\[#eef8f5\]/)
+
+  await page.screenshot({ path: testInfo.outputPath('mold-confirmation-unselected.png'), fullPage: true })
+  await needsMold.click()
+  await expect(needsMold).toHaveAttribute('aria-checked', 'true')
+  await expect(doesNotNeedMold).toHaveAttribute('aria-checked', 'false')
+  await page.screenshot({ path: testInfo.outputPath('mold-confirmation-on.png'), fullPage: true })
+  await doesNotNeedMold.click()
+  await expect(needsMold).toHaveAttribute('aria-checked', 'false')
+  await expect(doesNotNeedMold).toHaveAttribute('aria-checked', 'true')
+  await sample.click()
+  await expect(form.getByRole('radiogroup', { name: '是否需要确认模具', exact: true })).toHaveCount(0)
 })
 
 test('filters purchase cost with numeric compare instead of text contains', async ({ page }) => {

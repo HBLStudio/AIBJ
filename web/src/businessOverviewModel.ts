@@ -92,11 +92,12 @@ export const STAGE_LABELS: Record<OverviewStageId, string> = {
 
 export const LABOR_BOSS_REVIEW_HREF = `/labor-fee?status=${encodeURIComponent('老板审核')}`
 export const RETURN_COLOR = '#e11d48'
+export const WARNING_COLOR = '#825e2d'
 export const POSITIVE_COLOR = '#087f68'
 export const NEUTRAL_DELTA_COLOR = '#607078'
 export const CREATED_SERIES_COLOR = '#0d9f75'
 export const APPROVED_SERIES_COLOR = '#2563eb'
-export const RETURNED_SERIES_COLOR = '#e11d48'
+export const RETURNED_SERIES_COLOR = WARNING_COLOR
 export const RANK_COLORS = {
   material: '#0d9f75',
   style: '#7c3aed',
@@ -239,7 +240,8 @@ export type OverviewDeltaKind = 'created' | 'approved' | 'returned' | 'hours'
 export function periodDeltaTone(kind: OverviewDeltaKind, current: number, previous: number) {
   const diff = current - previous
   if (diff === 0) return NEUTRAL_DELTA_COLOR
-  if (kind === 'returned' || kind === 'hours') return diff > 0 ? RETURN_COLOR : POSITIVE_COLOR
+  if (kind === 'returned') return diff > 0 ? WARNING_COLOR : POSITIVE_COLOR
+  if (kind === 'hours') return diff > 0 ? RETURN_COLOR : POSITIVE_COLOR
   return diff > 0 ? POSITIVE_COLOR : RETURN_COLOR
 }
 

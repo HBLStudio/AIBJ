@@ -152,7 +152,7 @@ export function LaborWorkflowActions({
           title={confirm.title}
           message={confirm.message}
           confirmLabel={confirm.confirmLabel}
-          variant={pending === 'return' || pending === 'return_to_follower' || pending === 'withdraw_review' || pending === 'withdraw_approval' ? 'danger' : 'primary'}
+          variant={pending === 'return' || pending === 'return_to_follower' || pending === 'withdraw_review' || pending === 'withdraw_approval' ? 'warning' : 'primary'}
           reasonRequired={laborReasonRequired(pending)}
           busy={false}
           onCancel={() => setPending(null)}

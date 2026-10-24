@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   firstProductionImageTab,
+  nextProductionImageTab,
   productionImageTabEnabled,
   productionImageTabLabel,
   productionImagesFor,
@@ -70,4 +71,11 @@ test('prefers the CAD or sample tab for the current production task', () => {
   assert.equal(productionImageTabEnabled('cad', [], true), true)
   assert.equal(productionImageTabEnabled('cad', []), false)
   assert.equal(productionImageTabEnabled('product', []), true)
+})
+
+test('a manually picked image tab is kept until the workflow step changes it', () => {
+  assert.equal(nextProductionImageTab(null, 'cad'), 'cad')
+  assert.equal(nextProductionImageTab('cad', 'cad'), null)
+  assert.equal(nextProductionImageTab('cad', 'sample'), 'sample')
+  assert.equal(nextProductionImageTab('sample', 'product'), 'product')
 })

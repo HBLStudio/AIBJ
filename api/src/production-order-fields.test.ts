@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   firstProductionImage,
   mapFeishuProductionFields,
+  localProductionPayloadFromFeishu,
   preservePendingProductionClockFields,
   productionListSku,
   productionListStatus,
@@ -29,6 +30,24 @@ test('maps Feishu production fields into local workflow columns', () => {
   assert.equal(mapped.handlerUnionId, 'on_follower')
   assert.equal(mapped.salespersonUnionId, 'on_sales')
   assert.equal(mapped.origin, 'quote_system')
+})
+
+test('Feishu inbound updates preserve an immutable local foreign-currency sale snapshot', () => {
+  const previous = { salePrice: 25, saleCurrency: 'USD', saleExchangeRate: 7.2, saleExchangeRateMonth: '2026-10', salePriceRmb: 180 }
+  const next = localProductionPayloadFromFeishu({ '售价（RMB）': 185 }, previous)
+  assert.equal(next.salePrice, 25)
+  assert.equal(next.saleCurrency, 'USD')
+  assert.equal(next.saleExchangeRate, 7.2)
+  assert.equal(next.saleExchangeRateMonth, '2026-10')
+  assert.equal(next.salePriceRmb, 180)
+})
+
+test('legacy Feishu sale prices remain CNY when no local exchange snapshot exists', () => {
+  const next = localProductionPayloadFromFeishu({ '售价（RMB）': 185 }, {})
+  assert.equal(next.salePrice, 185)
+  assert.equal(next.saleCurrency, 'CNY')
+  assert.equal(next.saleExchangeRate, 1)
+  assert.equal(next.salePriceRmb, 185)
 })
 
 test('list SKU only uses SKU fields, not 生产要求 text', () => {

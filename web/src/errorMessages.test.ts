@@ -155,7 +155,7 @@ test('maps labor batch final results errors to readable messages', () => {
 test('maps comment edit and withdraw errors to readable messages', () => {
   assert.equal(
     readableApiError(new ApiError('comment_not_editable', 400, 'comment_not_editable', 'comment-edit-1'), '评论修改失败'),
-    '审批记录、同步备注和旧报价明细不能撤回或编辑。 请求 ID：comment-edit-1',
+    '审批记录、系统备注和旧报价明细不能撤回或编辑。 请求 ID：comment-edit-1',
   )
   assert.equal(
     readableApiError(new ApiError('comment_update_failed', 500, 'comment_update_failed', 'comment-edit-2'), '评论修改失败'),

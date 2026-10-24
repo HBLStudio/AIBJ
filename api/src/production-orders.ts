@@ -14,6 +14,8 @@ import { buildProductionOrderQuoteDetails, MAX_ORDER_IMAGE_COUNT, orderSchema, r
 import { getQuoteScope, quoteBelongsToSalesScope } from './quote-access.js'
 import { getQuoteByIdOrFeishu } from './quote-store.js'
 import { quoteImageIdentity } from './quote-store-formatters.js'
+import { convertSalePriceToRmb } from '../../shared/currencies.js'
+import { getSaleExchangeRate } from './exchange-rates.js'
 export { buildProductionOrderQuoteDetails, resolveProductionOrderTextFields } from './production-order-quote-fields.js'
 
 const MAX_ORDER_ATTACHMENT_TOTAL_BYTES = 16 * 1024 * 1024
@@ -120,6 +122,9 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
   const writtenPaths: string[] = []
   const uploadedMeta: Record<'productImages' | 'customerLogos' | 'dxfFiles', Array<Record<string, unknown>>> = { productImages: [], customerLogos: [], dxfFiles: [] }
   const textFields = resolveProductionOrderTextFields(input, defaults)
+  const salePrice = optionalNumber(input.salePrice)
+  const createdAt = new Date()
+  const saleRate = salePrice === null ? null : await getSaleExchangeRate(pool, input.saleCurrency, createdAt)
   const payload = {
     origin: localFlow ? 'test' : 'feishu',
     productionFlow: localFlow ? 'local' : 'feishu',
@@ -128,10 +133,15 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
     sku: textFields.sku,
     productionRequirements: textFields.productionRequirements,
     orderType: [...new Set(input.orderType)],
+    needsMold: input.needsMold,
     urgency: input.urgency,
     orderQuantity: optionalNumber(input.orderQuantity),
     expectedQuantity: optionalNumber(input.expectedQuantity),
-    salePrice: optionalNumber(input.salePrice),
+    salePrice,
+    saleCurrency: input.saleCurrency,
+    saleExchangeRate: saleRate?.rateToRmb ?? null,
+    saleExchangeRateMonth: saleRate?.month ?? null,
+    salePriceRmb: saleRate ? convertSalePriceToRmb(salePrice!, saleRate.rateToRmb) : null,
     customerVersionFee: optionalNumber(input.customerVersionFee),
     quoteDetails: textFields.quoteDetails,
     remark: input.remark,
@@ -206,7 +216,7 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
         ) VALUES ($1, $2, $3, $4, $5, $6, 'quote_system', $7, $8, $9, $10, $11)`,
       [
         orderId, quote.id, locked.rows[0].version, session.userId, input.handlerId || null, payloadWithFiles,
-        session.unionId, textFields.sku || null, orderType, workflowStatus, localFlow ? 'synced' : 'pending',
+          session.unionId, textFields.sku || null, orderType, workflowStatus, localFlow ? 'synced' : 'pending',
       ],
     )
     await client.query(

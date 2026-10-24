@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { manualProductionTextFields as textFields, manualProductionNumberFields as numberFields } from './manual-production-order-errors.js'
 import { MATERIAL_OPTIONS, STYLE_OPTIONS } from './quote-product-options.js'
+import { DEFAULT_SALE_CURRENCY, SALE_CURRENCIES } from './currencies.js'
 
 function textField(field: keyof typeof textFields, required = false) {
   const { code, max } = textFields[field]
@@ -21,7 +22,7 @@ function numberField(field: keyof typeof numberFields, required = false) {
 
 export const manualProductionOrderSchema = z.object({
   handlerId: textField('handlerId'),
-  sku: textField('sku', true),
+  sku: textField('sku'),
   material: z.enum(MATERIAL_OPTIONS, {
     error: (issue) => issue.input === undefined || issue.input === '' ? 'production_order_material_required' : 'production_order_material_invalid',
   }),
@@ -30,12 +31,21 @@ export const manualProductionOrderSchema = z.object({
   }),
   productionRequirements: textField('productionRequirements', true),
   orderType: z.enum(['样品', '大货'], { error: 'production_order_type_required' }),
+  needsMold: z.boolean({ error: 'production_order_needs_mold_invalid' }).optional(),
   urgency: z.enum(['紧急', '正常交期'], { error: 'production_order_urgency_required' }),
   orderQuantity: numberField('orderQuantity', true),
   expectedQuantity: numberField('expectedQuantity'),
   mabangOrder: textField('mabangOrder'),
   salePrice: numberField('salePrice'),
+  saleCurrency: z.enum(SALE_CURRENCIES).optional().default(DEFAULT_SALE_CURRENCY),
   customerVersionFee: numberField('customerVersionFee'),
   quoteDetails: textField('quoteDetails'),
   remark: textField('remark'),
-})
+}).superRefine((input, context) => {
+  if (input.orderType === '大货' && input.needsMold === undefined) {
+    context.addIssue({ code: 'custom', path: ['needsMold'], message: 'production_order_needs_mold_required' })
+  }
+}).transform((input) => ({
+  ...input,
+  needsMold: input.orderType === '大货' ? input.needsMold! : false,
+}))

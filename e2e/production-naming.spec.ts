@@ -53,10 +53,10 @@ test('production role labels and split cards preserve canonical status filters',
   }
   await page.screenshot({ path: testInfo.outputPath('production-status-filters.png'), fullPage: true })
   await expect(page.getByRole('cell', { name: '跟单重做判断', exact: true })).toBeVisible()
-  await expect(page.locator('[data-status="跟单重做判断"]')).toHaveClass(/text-\[#a94a36\]/)
+  await expect(page.locator('[data-status="跟单重做判断"]')).toHaveClass(/text-warning/)
   for (const [view, label, expected] of [
     ['follow', '工费审核/合同下单', ['待工费审核', '等待合同下单']],
-    ['product_media', '跟单提交产品影像', ['跟单提交样品影像']],
+    ['product_media', '跟单提交产品影像', ['跟单提交产品影像']],
     ['remake', '跟单重做判断', ['跟单重做判断']],
   ] as const) {
     const card = stats.getByRole('button', { name: new RegExp(label) })

@@ -31,11 +31,11 @@ function record(overrides: Partial<PurchaseExportRecord> = {}): PurchaseExportRe
   }
 }
 
-test('易发配件 takes priority over the K 金 sheet', () => {
+test('K 金 uses the gold sheet and all other materials use the accessory sheet', () => {
   assert.equal(purchaseTemplateKindForRecord(record({ material: '18K', supplier: '易发配件' })), '易发配件')
   assert.equal(purchaseTemplateKindForRecord(record({ material: '18K', supplier: '易发配件（含包装）' })), '易发配件')
   assert.equal(purchaseTemplateKindForRecord(record({ material: '18K', supplier: '其他供应商' })), '金货')
-  assert.equal(purchaseTemplateKindForRecord(record({ material: 'S925', supplier: '其他供应商' })), null)
+  assert.equal(purchaseTemplateKindForRecord(record({ material: 'S925', supplier: '其他供应商' })), '易发配件')
 })
 
 test('purchase workbook keeps only used sheets and fills the yellow input columns', async () => {
@@ -78,9 +78,12 @@ test('purchase workbook keeps only used sheets and fills the yellow input column
   assert.match(result.fileName, /^采购导出_\d{14}\.xlsx$/)
 })
 
-test('purchase workbook rejects unsupported supplier and material', async () => {
-  await assert.rejects(
-    createPurchaseWorkbook([record({ supplier: '其他供应商', material: 'S925' })], { loadImage: async () => null }),
-    /purchase_template_unsupported/,
+test('purchase workbook exports non-standard suppliers and materials', async () => {
+  const result = await createPurchaseWorkbook(
+    [record({ supplier: '其他供应商', material: 'S925' })],
+    { loadImage: async () => null },
   )
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(result.buffer as never)
+  assert.deepEqual(workbook.worksheets.map((sheet) => sheet.name), ['易发配件'])
 })

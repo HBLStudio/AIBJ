@@ -36,10 +36,9 @@ export type PurchaseExportRecord = {
 
 export type PurchaseTemplateKind = '易发配件' | '金货'
 
-export function purchaseTemplateKindForRecord(record: Pick<PurchaseExportRecord, 'supplier' | 'material'>): PurchaseTemplateKind | null {
+export function purchaseTemplateKindForRecord(record: Pick<PurchaseExportRecord, 'supplier' | 'material'>): PurchaseTemplateKind {
   if (record.supplier.trim().includes('易发配件')) return '易发配件'
-  if (isGoldMaterial(record.material)) return '金货'
-  return null
+  return isGoldMaterial(record.material) ? '金货' : '易发配件'
 }
 
 export function resolvePurchaseTemplatePath() {
@@ -107,7 +106,6 @@ function groupsByTemplate(records: PurchaseExportRecord[]) {
   const groups = new Map<PurchaseTemplateKind, PurchaseExportRecord[]>()
   for (const record of records) {
     const kind = purchaseTemplateKindForRecord(record)
-    if (!kind) throw new Error('purchase_template_unsupported')
     const group = groups.get(kind) ?? []
     group.push(record)
     groups.set(kind, group)

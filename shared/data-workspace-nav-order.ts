@@ -1,4 +1,5 @@
 import { DATA_WORKSPACE_TABLE_NAMES } from "./reference-config.js";
+import { EXCHANGE_RATE_CATEGORY } from './exchange-rate-workspace.js';
 
 export const DATA_WORKSPACE_NAV_ORDER_INVALID = "data_workspace_nav_order_invalid";
 const NAV_ORDER_MAX = 50;
@@ -7,12 +8,12 @@ export const DATA_WORKSPACE_NAV_GROUPS = ["基础数据组", "其他组"] as con
 export function groupDataWorkspaceTables<T extends { category: string }>(tables: T[]) {
   return DATA_WORKSPACE_NAV_GROUPS.map((name) => ({
     name,
-    tables: tables.filter((table) => (table.category === "供应商花名册" ? "其他组" : "基础数据组") === name),
+    tables: tables.filter((table) => dataWorkspaceNavGroup(table.category) === name),
   }));
 }
 
 export function dataWorkspaceNavGroup(category: string) {
-  return category === "供应商花名册" ? "其他组" : "基础数据组";
+  return category === "供应商花名册" || category === EXCHANGE_RATE_CATEGORY ? "其他组" : "基础数据组";
 }
 
 export function mergeDataWorkspaceNavOrder(saved: unknown): string[] {

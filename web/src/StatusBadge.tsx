@@ -2,9 +2,9 @@ type StatusTone = { wrap: string; dot: string }
 
 const startTone: StatusTone = { wrap: 'bg-[#eef6f8] text-[#2d6a7e]', dot: 'bg-[#4f90a8]' }
 const reviewTone: StatusTone = { wrap: 'bg-[#fff7eb] text-[#8a5b13]', dot: 'bg-[#d39a2a]' }
+const warningTone: StatusTone = { wrap: 'bg-warning-surface text-warning', dot: 'bg-warning' }
 const successTone: StatusTone = { wrap: 'bg-[#eaf8f3] text-[#087f68]', dot: 'bg-[#087f68]' }
-const returnTone: StatusTone = { wrap: 'bg-[#fff7f5] text-[#a94a36]', dot: 'bg-[#c45c48]' }
-const followerReturnTone: StatusTone = { wrap: 'bg-[#f6f1ff] text-[#6844a3]', dot: 'bg-[#7b63b0]' }
+const dangerTone: StatusTone = { wrap: 'bg-danger-surface text-danger', dot: 'bg-danger' }
 const mutedTone: StatusTone = { wrap: 'bg-[#f4f6f6] text-[#607078]', dot: 'bg-[#9aa8ad]' }
 
 const statusBadgeTones: Record<string, StatusTone> = {
@@ -17,9 +17,9 @@ const statusBadgeTones: Record<string, StatusTone> = {
   已导出: successTone,
   已识别: successTone,
   识别成功: successTone,
-  退回业务: returnTone,
-  退回报价: returnTone,
-  退回跟单: followerReturnTone,
+  退回业务: warningTone,
+  退回报价: warningTone,
+  退回跟单: warningTone,
   草稿: mutedTone,
   待补充: mutedTone,
   未设置: mutedTone,
@@ -27,20 +27,21 @@ const statusBadgeTones: Record<string, StatusTone> = {
   未下发: reviewTone,
   已下发: successTone,
   已变更: startTone,
-  已撤回: reviewTone,
+  已撤回: warningTone,
   待提交CAD: reviewTone,
   待确认CAD: reviewTone,
   待确认供应商: startTone,
   工费确认中: startTone,
   待合同下单: startTone,
+  待提交模具影像: reviewTone,
   待提交样品图: reviewTone,
   待确认样品: startTone,
-  待重新做判断: returnTone,
-  待确认作废: returnTone,
+  待重新做判断: warningTone,
+  待确认作废: warningTone,
   跟进中: startTone,
   已完成: successTone,
-  已作废: mutedTone,
-  作废: mutedTone,
+  已作废: dangerTone,
+  作废: dangerTone,
 }
 
 export function statusBadgeTone(status: string) {

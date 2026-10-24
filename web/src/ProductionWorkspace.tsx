@@ -89,6 +89,14 @@ function productionCell(field: string, record: ProductionListRecord) {
   if (field === 'orderType') return record.orderType ? <DataWorkspaceSelectTag value={record.orderType} /> : '—'
   if (field === 'status') return <StatusBadge status={record.status}>{productionStatusDisplayLabel(record.status, record.orderType)}</StatusBadge>
   if (field === 'orderStatus') return record.relatedQuoteAmbiguous ? <StatusBadge>关联工费记录不唯一</StatusBadge> : record.orderStatus ? <StatusBadge>{record.orderStatus}</StatusBadge> : '—'
+  if (field === 'salePrice') return record.salePrice ? <span className="font-medium">{record.salePrice.amount}</span> : '—'
+  if (field === 'saleCurrency') return record.salePrice ? <DataWorkspaceSelectTag value={record.salePrice.currency} /> : '—'
+  if (field === 'saleExchangeRate') {
+    if (!record.salePrice) return '—'
+    const price = record.salePrice
+    return <span title={`1 ${price.currency} = ${price.exchangeRate} CNY`}>{price.exchangeRate}</span>
+  }
+  if (field === 'salePriceRmb') return record.salePrice ? <span className="font-medium">{record.salePrice.rmb}</span> : '—'
   if (field === 'cadResult') return record.cadResult ? <DataWorkspaceSelectTag value={record.cadResult} /> : '—'
   if (field === 'sampleResult') return record.sampleResult ? <DataWorkspaceSelectTag value={record.sampleResult} /> : '—'
   if (field === 'handler') return personCell(record.handler)

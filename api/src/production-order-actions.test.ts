@@ -1,7 +1,22 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { applyProductionAction, enqueueProductionOrderFieldUpdate } from './production-order-actions.js'
+import { applyProductionAction, clearProductionSampleMedia, enqueueProductionOrderFieldUpdate } from './production-order-actions.js'
 import { productionProcurementOrderedAtFields } from './production-order-fields.js'
+
+test('clearing a sample rework starts a fresh media round and clears the Feishu mirror', () => {
+  const payload: Record<string, unknown> = {
+    sampleImages: [{ asset_id: 'old-photo' }, { asset_id: 'old-video' }],
+    samplePhotosSubmittedAt: '2026-10-24T01:00:00.000Z',
+    fields: { 样品实物图: [{ file_token: 'old-feishu-image' }], SKU: 'SKU-1' },
+  }
+  const patch: Record<string, unknown> = {}
+  clearProductionSampleMedia(payload, patch)
+  assert.equal('sampleImages' in payload, false)
+  assert.equal('samplePhotosSubmittedAt' in payload, false)
+  assert.deepEqual((payload.fields as Record<string, unknown>).样品实物图, [])
+  assert.equal((payload.fields as Record<string, unknown>).SKU, 'SKU-1')
+  assert.deepEqual(patch, { 样品实物图: [] })
+})
 
 test('production workflow action requires an enabled action policy before locking the record', async () => {
   let connectCalls = 0
@@ -178,7 +193,7 @@ test(`confirming ${source.name} sample as bulk preserves its flow and completes 
           shipped: null,
           handler_union_id: 'on-follow',
           salesperson_union_id: 'on-sales',
-          payload: { ...source.payload, sku: 'SKU-1', productImages: [{ file_token: 'file-1' }], cadImages: [{ file_token: 'cad-1' }], sampleImages: [{ file_token: 'sample-1' }], samplePhotosSubmittedAt: '2026-10-20', supplier: '旧供应商', quoterUnionId: 'on-quoter', purchaserUnionId: 'on-purchaser', purchaserName: '旧采购员', skipLaborConfirmation: true },
+          payload: { ...source.payload, sku: 'SKU-1', needsMold: true, productImages: [{ file_token: 'file-1' }], cadImages: [{ file_token: 'cad-1' }], sampleImages: [{ file_token: 'sample-1' }], samplePhotosSubmittedAt: '2026-10-20', supplier: '旧供应商', quoterUnionId: 'on-quoter', purchaserUnionId: 'on-purchaser', purchaserName: '旧采购员', skipLaborConfirmation: true },
           contract_exported_at: null,
           workflow_status: '待确认样品',
         }] }
@@ -203,6 +218,8 @@ test(`confirming ${source.name} sample as bulk preserves its flow and completes 
   assert.equal(copiedPayload.supplier, undefined)
   assert.equal(copiedPayload.sampleImages, undefined)
   assert.equal(copiedPayload.samplePhotosSubmittedAt, undefined)
+  assert.equal(copiedPayload.needsMold, undefined)
+  assert.equal(copiedPayload.moldImages, undefined)
   assert.equal(copiedPayload.quoterUnionId, undefined)
   assert.equal(copiedPayload.purchaserUnionId, undefined)
   assert.equal(copiedPayload.purchaserName, undefined)

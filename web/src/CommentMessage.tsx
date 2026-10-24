@@ -5,7 +5,7 @@ import { PersonBadge } from './PersonBadge'
 import { formatBeijingDateTime } from './dateTime'
 import { bindImageHover, useImagePreview } from './ImagePreview'
 import { commentTypeTag } from './commentTypeTags'
-import { canMutateCommentContent, commentCardClassName, type QuoteComment } from './commentModel'
+import { canMutateCommentContent, commentApprovalTone, commentCardClassName, type QuoteComment } from './commentModel'
 
 function CommentTypeTag({ commentType, sourceKey }: { commentType?: QuoteComment['commentType']; sourceKey?: string | null }) {
   const tag = commentTypeTag(commentType, sourceKey)
@@ -85,9 +85,9 @@ export function CommentMessage({
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <PersonBadge person={{ name: comment.authorName, unionId: comment.authorUnionId, avatarUrl: comment.authorAvatarUrl }} size="xs" />
           {comment.source === 'quote' && <span className="inline-flex shrink-0 items-center rounded border border-[#d7e0df] bg-[#f4f7f8] px-1.5 py-0.5 text-[11px] font-semibold text-[#5b6f78]">关联报价</span>}
-          {comment.approvalLabel && <span className="inline-flex shrink-0 items-center gap-1 rounded border border-[#9bd1c1] bg-[#edf8f3] px-1.5 py-0.5 text-[11px] font-semibold text-[#087f68]"><BadgeCheck size={12} aria-hidden="true" />{comment.approvalLabel}</span>}
+          {comment.approvalLabel && <span className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-semibold ${commentApprovalTone(comment) === 'danger' ? 'border-danger/30 bg-danger-surface text-danger' : commentApprovalTone(comment) === 'warning' ? 'border-warning-border bg-warning-surface text-warning' : 'border-[#9bd1c1] bg-[#edf8f3] text-[#087f68]'}`}><BadgeCheck size={12} aria-hidden="true" />{comment.approvalLabel}</span>}
           <CommentTypeTag commentType={comment.commentType} sourceKey={comment.sourceKey} />
-          {comment.withdrawnAt && <span className="inline-flex shrink-0 items-center rounded border border-[#f0c5bb] bg-[#fff1ee] px-1.5 py-0.5 text-[11px] font-semibold text-[#a94a36]">已撤回</span>}
+          {comment.withdrawnAt && <span className="inline-flex shrink-0 items-center rounded border border-warning-border bg-warning-surface px-1.5 py-0.5 text-[11px] font-semibold text-warning">已撤回</span>}
           {!comment.withdrawnAt && comment.editedAt && <span className="inline-flex shrink-0 items-center rounded border border-[#ead9a0] bg-[#fff8e8] px-1.5 py-0.5 text-[11px] font-semibold text-[#8a6a1f]">修改于 {formatBeijingDateTime(comment.editedAt)}</span>}
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -124,7 +124,7 @@ export function CommentMessage({
           <button type="button" role="menuitem" disabled={updating} onClick={() => { setMenu(null); onEdit(comment) }} className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-[#40525b] hover:bg-[#f2f8f5] disabled:opacity-50">
             <Pencil size={13} aria-hidden="true" />编辑
           </button>
-          <button type="button" role="menuitem" disabled={updating} onClick={() => { setMenu(null); onWithdraw(comment) }} className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-[#a94a36] hover:bg-[#fff7f5] disabled:opacity-50">
+          <button type="button" role="menuitem" disabled={updating} onClick={() => { setMenu(null); onWithdraw(comment) }} className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-warning hover:bg-warning-surface disabled:opacity-50">
             <RotateCcw size={13} aria-hidden="true" />撤回
           </button>
         </div>,

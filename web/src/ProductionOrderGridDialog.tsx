@@ -1,4 +1,4 @@
-import { useRef, useState, type ClipboardEvent } from 'react'
+import { useEffect, useRef, useState, type ClipboardEvent } from 'react'
 import { Plus, X } from 'lucide-react'
 import type { ProductionOrderFile } from './ProductionOrderDialog'
 import { requestJsonWithIdempotency } from './apiClient'
@@ -6,14 +6,14 @@ import { manualProductionOrderSchema } from '../../shared/manual-production-orde
 import { manualProductionErrorMessages } from '../../shared/manual-production-order-errors'
 import { readableProductionOrderError } from './productionOrderErrors'
 import { UiButton } from './UiButton'
-import { ProductionGridFieldOrderControl, ProductionGridFieldOrderPanel } from './ProductionGridFieldOrderControl'
 import { ProductionOrderGridTable } from './ProductionOrderGridTable'
-import { GRID_MAX_ROWS, fillGridDown, gridAttachmentColumns, gridColumns, newGridRow, orderedGridColumns, parseGridClipboard, pasteGridCells, readGridColumnOrder, reorderGridColumn, updateGridCell, validateGridAttachments, writeGridColumnOrder, type GridField, type GridRow } from './productionOrderGridModel'
+import { GRID_MAX_ROWS, fillGridDown, gridAttachmentColumns, gridColumns, newGridRow, parseGridClipboard, pasteGridCells, updateGridCell, validateGridAttachments, type GridField, type GridRow } from './productionOrderGridModel'
+import { clipboardImageFilesByCell, parseClipboardHtmlTable } from './clipboardImageGrid'
 
 function clipboardCells(event: ClipboardEvent) {
   const html = event.clipboardData.getData('text/html')
-  const table = html ? new DOMParser().parseFromString(html, 'text/html').querySelector('table') : null
-  if (table) return Array.from(table.rows, (row) => Array.from(row.cells, (cell) => cell.textContent ?? ''))
+  const table = parseClipboardHtmlTable(html)
+  if (table) return table.cells
   const text = event.clipboardData.getData('text/plain')
   return text ? parseGridClipboard(text) : null
 }
@@ -23,11 +23,16 @@ export function ProductionOrderGridDialog({ onClose, onCreated }: { onClose: () 
   const [rowsToAdd, setRowsToAdd] = useState('1')
   const [rowHeight, setRowHeight] = useState(41)
   const [rowHeightInput, setRowHeightInput] = useState('41')
-  const [columnOrder, setColumnOrder] = useState(readGridColumnOrder)
-  const [fieldOrderOpen, setFieldOrderOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const busyRef = useRef(false)
+  const remainingRows = Math.max(0, GRID_MAX_ROWS - rows.length)
+
+  useEffect(() => {
+    if (!/^\d+$/.test(rowsToAdd)) return
+    const count = Number(rowsToAdd)
+    if (Number.isFinite(count) && count > remainingRows) setRowsToAdd(String(remainingRows))
+  }, [remainingRows, rowsToAdd])
 
   const applyRowHeight = (height: number) => {
     if (busyRef.current) return
@@ -50,9 +55,8 @@ export function ProductionOrderGridDialog({ onClose, onCreated }: { onClose: () 
     if (!/^\d+$/.test(rowsToAdd.trim()) || !Number.isSafeInteger(count) || count < 1) {
       setMessage('请输入大于 0 的整数行数。'); return
     }
-    const remaining = GRID_MAX_ROWS - rows.length
-    if (count > remaining) {
-      setMessage(`最多还能添加 ${remaining} 行（总行数最多 ${GRID_MAX_ROWS} 行）。`); return
+    if (count > remainingRows) {
+      setMessage(`最多还能添加 ${remainingRows} 行（总行数最多 ${GRID_MAX_ROWS} 行）。`); return
     }
     setRows((current) => [...current, ...Array.from({ length: count }, () => newGridRow())])
     setMessage('')
@@ -78,21 +82,67 @@ export function ProductionOrderGridDialog({ onClose, onCreated }: { onClose: () 
   }
   const paste = (event: ClipboardEvent, rowIndex = 0, column = 0) => {
     if (busyRef.current || rows[rowIndex]?.ok) { event.preventDefault(); return }
-    const files = Array.from(event.clipboardData.files)
     const attachment = gridAttachmentColumns[column - gridColumns.length]
+    const html = event.clipboardData.getData('text/html')
+    const htmlTable = parseClipboardHtmlTable(html)
+    const text = event.clipboardData.getData('text/plain')
+    const cells = clipboardCells(event)
+    const sourceRows = cells?.length || 1
+    const sourceColumns = cells?.reduce((max, row) => Math.max(max, row.length), 0) || 1
+    const rawFiles = Array.from(event.clipboardData.files ?? [])
+    const imageGrid = clipboardImageFilesByCell(event.clipboardData, htmlTable, sourceRows, sourceColumns)
+    const imageFilesByRow = imageGrid.map((row) => row.flat())
+    const filesByRow = attachment?.slot === 'dxfFiles' && rawFiles.length && !imageFilesByRow.flat().length
+      ? rawFiles.reduce<File[][]>((mapped, file, index) => {
+        mapped[Math.min(mapped.length - 1, index)]!.push(file)
+        return mapped
+      }, Array.from({ length: Math.max(1, sourceRows) }, () => []))
+      : imageFilesByRow
+    const files = filesByRow.flat()
     if (files.length && attachment) {
       event.preventDefault()
-      addFiles(rows[rowIndex].rowId, attachment.slot, files)
+      const nextRows = [...rows]
+      while (nextRows.length < rowIndex + filesByRow.length) nextRows.push(newGridRow())
+      const targetAttachmentOffset = column - gridColumns.length
+      const targetFilesByRow = imageGrid.map((row) => {
+        const slots = gridAttachmentColumns.map(() => [] as File[])
+        row.forEach((rowFiles, sourceColumn) => {
+          const targetSlot = targetAttachmentOffset + sourceColumn
+          if (targetSlot >= 0 && targetSlot < slots.length) slots[targetSlot]!.push(...rowFiles)
+        })
+        if (attachment.slot === 'dxfFiles' && rawFiles.length && !imageFilesByRow.flat().length) {
+          slots[targetAttachmentOffset]?.push(...(filesByRow[imageGrid.indexOf(row)] ?? []))
+        }
+        return slots
+      })
+      const invalid = targetFilesByRow.some((rowSlots, offset) => {
+        const target = nextRows[rowIndex + offset]
+        if (!target || target.ok) return true
+        try {
+          validateGridAttachments([...(target.attachments ?? []), ...rowSlots.flatMap((rowFiles, slotIndex) => rowFiles.map((file) => ({ slot: gridAttachmentColumns[slotIndex]!.slot, file })))])
+          return false
+        } catch (reason) {
+          setMessage(reason instanceof Error ? reason.message : '添加附件失败，请重试。')
+          return true
+        }
+      })
+      if (!invalid) setRows((current) => {
+        const expanded = [...current]
+        while (expanded.length < rowIndex + targetFilesByRow.length) expanded.push(newGridRow())
+        return expanded.map((row, offset) => {
+        const rowSlots = targetFilesByRow[offset - rowIndex] ?? []
+        const additions = rowSlots.flatMap((rowFiles, slotIndex) => rowFiles.map((file) => ({ slot: gridAttachmentColumns[slotIndex]!.slot, file })))
+        if (!additions.length || offset < rowIndex || row.ok) return row
+        return { ...row, attachments: [...(row.attachments ?? []), ...additions], result: undefined }
+        })
+      })
       return
     }
-    const text = event.clipboardData.getData('text/plain')
-    const html = event.clipboardData.getData('text/html')
     // Excel may include a rendered image alongside the copied cell values.
-    const cells = clipboardCells(event)
     if (!cells) {
-      if (files.length) {
+      if (rawFiles.length) {
         event.preventDefault()
-        setMessage(files.some((file) => /\.xlsx?$/i.test(file.name))
+        setMessage(rawFiles.some((file) => /\.xlsx?$/i.test(file.name))
           ? '请在 Excel 中复制单元格，再选中表格中的起始单元格粘贴。'
           : '请先选中产品图、客户 Logo 或 DXF 附件单元格，再粘贴文件。')
       }
@@ -101,12 +151,12 @@ export function ProductionOrderGridDialog({ onClose, onCreated }: { onClose: () 
     // Plain prose in a textarea keeps its normal editing behavior, including line breaks.
     if (event.target instanceof HTMLTextAreaElement && !text.includes('\t') && !/<table[\s>]/i.test(html)) return
     event.preventDefault()
-    try { setRows(pasteGridCells(rows, rowIndex, column, cells, columnOrder)); setMessage('') }
+    try { setRows(pasteGridCells(rows, rowIndex, column, cells)); setMessage('') }
     catch (reason) { setMessage(reason instanceof Error ? reason.message : '粘贴失败，请检查单元格范围。') }
   }
   const fill = (sourceRow: number, endRow: number, column: number) => {
     if (busyRef.current) return
-    try { setRows(fillGridDown(rows, sourceRow, endRow, column, columnOrder)); setMessage('') }
+    try { setRows(fillGridDown(rows, sourceRow, endRow, column)); setMessage('') }
     catch (reason) { setMessage(reason instanceof Error ? reason.message : '向下填充失败，请重试。') }
   }
   const submit = async () => {
@@ -118,7 +168,7 @@ export function ProductionOrderGridDialog({ onClose, onCreated }: { onClose: () 
       for (let index = 0; index < next.length; index++) {
         const row = next[index]
         if (row.ok) continue
-        const parsed = manualProductionOrderSchema.safeParse({ ...row, orderType: row.orderType[0] })
+        const parsed = manualProductionOrderSchema.safeParse({ ...row, orderType: row.orderType[0], needsMold: row.needsMold ?? undefined })
         const errors = parsed.success ? [] : parsed.error.issues.map((issue) => manualProductionErrorMessages[issue.message] ?? '请检查本行字段。')
         if (!(row.attachments ?? []).some((item) => item.slot === 'productImages')) errors.push('请上传产品图片。')
         try { validateGridAttachments(row.attachments ?? []) }
@@ -141,13 +191,6 @@ export function ProductionOrderGridDialog({ onClose, onCreated }: { onClose: () 
     } finally { busyRef.current = false; setBusy(false) }
   }
   const failedRows = rows.map((row, index) => ({ row, number: index + 1 })).filter(({ row }) => row.result && !row.ok)
-  const reorder = (source: GridField, target: GridField, after: boolean) => {
-    if (busyRef.current) return
-    const next = reorderGridColumn(columnOrder, source, target, after)
-    setColumnOrder(next)
-    writeGridColumnOrder(next)
-  }
-
   return <div className="ui-overlay fixed inset-0 z-40 grid place-items-center p-4">
     <section role="dialog" aria-modal="true" aria-labelledby="production-grid-title" onPaste={(event) => paste(event)}
       className="ui-dialog flex max-h-[calc(100vh-32px)] w-full max-w-[min(96vw,1600px)] flex-col overflow-hidden rounded-xl border border-border bg-white shadow-xl">
@@ -159,8 +202,13 @@ export function ProductionOrderGridDialog({ onClose, onCreated }: { onClose: () 
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-sm text-[#42645a]">
             添加行数
-            <input aria-label="添加行数" type="number" min={1} max={GRID_MAX_ROWS - rows.length} step={1} inputMode="numeric"
-              disabled={busy || rows.length >= GRID_MAX_ROWS} value={rowsToAdd} onChange={(event) => setRowsToAdd(event.target.value)}
+            <input aria-label="添加行数" type="number" min={1} max={remainingRows} step={1} inputMode="numeric"
+              disabled={busy || rows.length >= GRID_MAX_ROWS} value={rowsToAdd} onChange={(event) => {
+                const value = event.target.value
+                if (!/^\d+$/.test(value)) { setRowsToAdd(value); return }
+                const count = Number(value)
+                setRowsToAdd(Number.isFinite(count) && count > remainingRows ? String(remainingRows) : value)
+              }}
               onPaste={(event) => event.stopPropagation()}
               onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addRows() } }}
               className="h-9 w-20 rounded-md border border-border bg-white px-2 text-sm outline-none focus:border-primary disabled:bg-slate-50 disabled:text-muted" />
@@ -169,7 +217,6 @@ export function ProductionOrderGridDialog({ onClose, onCreated }: { onClose: () 
           <UiButton icon={Plus} disabled={busy || rows.length >= GRID_MAX_ROWS} onClick={addRows}>添加</UiButton>
           <span className="text-xs text-muted">共 {rows.length} 行 / 最多 {GRID_MAX_ROWS} 行</span>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2 text-sm text-[#42645a]">
-            <ProductionGridFieldOrderControl open={fieldOrderOpen} disabled={busy} onOpenChange={setFieldOrderOpen} />
             <span>行高</span>
             <div role="group" aria-label="行高" className="flex overflow-hidden rounded-md border border-border">
               {([{ label: '低', height: 41 }, { label: '中', height: 81 }, { label: '高', height: 121 }]).map((option) => (
@@ -187,21 +234,14 @@ export function ProductionOrderGridDialog({ onClose, onCreated }: { onClose: () 
             </label>
           </div>
         </div>
-        {fieldOrderOpen ? <ProductionGridFieldOrderPanel columns={orderedGridColumns(columnOrder)} disabled={busy} onMove={reorder}
-          onReset={() => {
-            const defaults = gridColumns.map((column) => column.key)
-            setColumnOrder(defaults)
-            writeGridColumnOrder(defaults)
-          }} onClose={() => setFieldOrderOpen(false)} /> : <>
-          <p className="rounded-lg border border-[#cce9df] bg-[#f1faf6] px-3 py-2 text-xs leading-6 text-[#42645a]">
-            选中起始单元格后按 Ctrl+V，可粘贴 Excel 单元格区域；带表头时按列名匹配。拖动单元格右下角的小方块向下填充，双击可填充到最后一行。右上角可切换低、中、高行高，或输入 41–200 px 的自定义行高。附件列支持粘贴、拖入或选择实际文件。
-          </p>
-          {message && <p role="alert" className="whitespace-pre-line rounded bg-danger-surface p-2 text-sm text-danger">{message}</p>}
-          <ProductionOrderGridTable rows={rows} busy={busy} columnOrder={columnOrder} onUpdate={update} onFiles={addFiles} onRemoveFile={removeFile}
-            rowHeight={rowHeight}
-            onDelete={(rowId) => { if (!busyRef.current) setRows((current) => current.filter((row) => row.rowId !== rowId || row.ok)) }}
-            onPaste={paste} onFill={fill} />
-        </>}
+        <p className="rounded-lg border border-[#cce9df] bg-[#f1faf6] px-3 py-2 text-xs leading-6 text-[#42645a]">
+          选中起始单元格后按 Ctrl+V，可粘贴 Excel 单元格区域；带表头时按列名匹配。拖动单元格右下角的小方块向下填充，双击可填充到最后一行。右上角可切换低、中、高行高，或输入 41–200 px 的自定义行高。附件列支持粘贴、拖入或选择实际文件。
+        </p>
+        {message && <p role="alert" className="whitespace-pre-line rounded bg-danger-surface p-2 text-sm text-danger">{message}</p>}
+        <ProductionOrderGridTable rows={rows} busy={busy} onUpdate={update} onFiles={addFiles} onRemoveFile={removeFile}
+          rowHeight={rowHeight}
+          onDelete={(rowId) => { if (!busyRef.current) setRows((current) => current.filter((row) => row.rowId !== rowId || row.ok)) }}
+          onPaste={paste} onFill={fill} />
         {!!failedRows.length && <div role="alert" className="space-y-1 rounded bg-danger-surface p-3 text-sm text-danger">
           {failedRows.map(({ row, number }) => <p key={row.rowId}>第 {number} 行：{row.result}</p>)}
         </div>}

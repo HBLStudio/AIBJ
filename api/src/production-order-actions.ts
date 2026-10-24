@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import type { Pool } from 'pg'
-import { missingProductionSampleMedia } from '../../shared/production-media.js'
+import { missingProductionMedia, missingProductionSampleMedia } from '../../shared/production-media.js'
 import {
 isProductionCadResult,
 isProductionOrderType,
@@ -54,6 +54,20 @@ type OrderRow = {
 
 function payloadRecord(value: unknown) {
   return value && typeof value === 'object' && !Array.isArray(value) ? { ...value as Record<string, unknown> } : {}
+}
+
+export function clearProductionSampleMedia(payload: Record<string, unknown>, patch: Record<string, unknown>) {
+  delete payload.sampleImages
+  delete payload.samplePhotosSubmittedAt
+  const fields = payload.fields && typeof payload.fields === 'object' && !Array.isArray(payload.fields)
+    ? { ...payload.fields as Record<string, unknown> }
+    : null
+  if (fields) {
+    fields.样品实物图 = []
+    payload.fields = fields
+  }
+  // Keep the Feishu mirror aligned with the new sample-media round.
+  patch.样品实物图 = []
 }
 
 export async function applyProductionAction(
@@ -143,6 +157,8 @@ export async function applyProductionAction(
       skipLaborConfirmation: payload[SKIP_LABOR_CONFIRMATION_KEY] === true,
       hasCadImages: productionHasAttachment(payload, 'cadImages', 'CAD图'),
       hasSampleImages: productionHasAttachment(payload, 'sampleImages', '样品实物图'),
+      hasMoldImages: productionHasAttachment(payload, 'moldImages', '模具影像'),
+      needsMold: payload.needsMold === true,
       sampleReturnedAt: null as Date | string | null,
       cadSubmittedAt: typeof payload.cadSubmittedAt === 'string' ? payload.cadSubmittedAt : null,
     }
@@ -198,6 +214,11 @@ export async function applyProductionAction(
         delete bulkPayload[SKIP_LABOR_CONFIRMATION_KEY]
         delete bulkPayload.sampleImages
         delete bulkPayload.samplePhotosSubmittedAt
+        // A sample converted to bulk has already passed the mold decision;
+        // the copied bulk order must continue from supplier confirmation.
+        delete bulkPayload.needsMold
+        delete bulkPayload.moldImages
+        delete bulkPayload.moldPhotosSubmittedAt
         copiedOrderId = crypto.randomUUID()
         await client.query(
           `INSERT INTO production_orders
@@ -219,6 +240,7 @@ export async function applyProductionAction(
         ) : null
         if (outbox) await enqueueJob(client, 'feishu.production_order.create', { orderId: copiedOrderId, outboxId: outbox.rows[0]?.id })
       }
+      if (input.sampleResult === '重新做') clearProductionSampleMedia(payload, patch)
     } else if (action === 'void') {
       // 申请作废只推进到待确认作废，最终作废由跟单确认动作写入。
     } else if (action === 'mark_shipped') {
@@ -261,6 +283,7 @@ export async function applyProductionAction(
         column.void_status = '作废'
         Object.assign(patch, productionUpdateFields({ voidStatus: '作废' }))
       } else {
+        clearProductionSampleMedia(payload, patch)
         column.sample_result = null
         column.sample_returned_at = null
         Object.assign(patch, productionUpdateFields({ sampleResult: null }))
@@ -270,15 +293,18 @@ export async function applyProductionAction(
         throw Object.assign(new Error('production_order_cad_required'), { statusCode: 400 })
       }
       payload.cadSubmittedAt = now.toISOString()
-    } else if (action === 'submit_sample_photos') {
-      const missingMedia = missingProductionSampleMedia(payload)
+    } else if (action === 'submit_sample_photos' || action === 'submit_mold_photos') {
+      const missingMedia = action === 'submit_sample_photos'
+        ? missingProductionSampleMedia(payload)
+        : missingProductionMedia(payload, 'moldImages')
       if (missingMedia === 'photo') {
         throw Object.assign(new Error('production_order_sample_photo_required'), { statusCode: 400 })
       }
       if (missingMedia === 'video') {
         throw Object.assign(new Error('production_order_sample_video_required'), { statusCode: 400 })
       }
-      payload.samplePhotosSubmittedAt = now.toISOString()
+      if (action === 'submit_sample_photos') payload.samplePhotosSubmittedAt = now.toISOString()
+      else payload.moldPhotosSubmittedAt = now.toISOString()
     } else if (action === 'confirm_supplier') {
       assertProductionFollowerFieldsRequired(payload)
       const supplier = input.supplier?.trim() ?? ''

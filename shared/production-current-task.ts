@@ -37,8 +37,12 @@ export function productionCurrentTask(input: {
     if (input.canFollow) return act('confirm_supplier', '跟单确认供应商')
     return wait()
   }
+  if (status === '待提交模具影像') {
+    if (input.canSales) return act('submit_mold_photos', '业务提交模具影像', 'sample')
+    return wait()
+  }
   if (status === '待提交样品图') {
-    if (input.canFollow) return act('submit_sample_photos', `跟单提交${product}影像`, 'sample')
+    if (input.canFollow) return act('submit_sample_photos', '跟单提交产品影像', 'sample')
     return wait()
   }
   if (status === '待确认样品') {
@@ -46,11 +50,11 @@ export function productionCurrentTask(input: {
     return wait()
   }
   if (status === '待重新做判断') {
-    if (input.canFollow) return act('confirm_remake', '跟单重做判断')
+    if (input.canFollow) return act('confirm_remake', '跟单确认是否重做')
     return wait()
   }
   if (status === '待确认作废') {
-    if (input.canFollow) return act('confirm_void', '跟单确认作废')
+    if (input.canFollow) return act('confirm_void', '跟单确认是否作废')
     return wait()
   }
   if (status === '工费确认中' || status === '待合同下单' || status === '已完成' || status === '已作废') return wait()

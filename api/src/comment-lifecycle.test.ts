@@ -15,9 +15,10 @@ import {
 } from './comment-lifecycle.js'
 
 test('approval comments include the workflow node and concrete operation', () => {
-  assert.equal(commentApprovalLabel('return', 'production'), '业务确认CAD · 申请重画')
+  assert.equal(commentApprovalLabel('return', 'production'), '业务确认CAD · 退回重画')
+  assert.equal(commentApprovalLabel('confirm_cad:重画', 'production'), '业务确认CAD · 退回重画')
   assert.equal(commentApprovalLabel('confirm_cad:作废', 'production'), '业务确认CAD · 申请作废')
-  assert.equal(commentApprovalLabel('confirm_void', 'production'), '跟单确认作废 · 确认作废')
+  assert.equal(commentApprovalLabel('confirm_void', 'production'), '跟单确认是否作废 · 确认作废')
   assert.equal(commentApprovalLabel('return', 'labor'), '工费审核 · 退回报价')
 })
 
@@ -36,12 +37,17 @@ test('list visibility SQL requires private and withdrawn checks', () => {
   assert.match(commentListVisibleSql('c', '$2', '$3'), /withdrawn_at IS NULL/)
 })
 
-test('only own non-approval non-synced comments can change content', () => {
+test('only authors can change ordinary and copied sync comments', () => {
   assert.equal(commentContentMutationError({ isAuthor: true }), null)
   assert.equal(commentContentMutationError({ isAuthor: false }), 'comment_update_forbidden')
   assert.equal(commentContentMutationError({ isAuthor: true, approvalAction: 'return' }), 'comment_not_editable')
   assert.equal(commentContentMutationError({ isAuthor: true, commentType: 'business_note' }), 'comment_not_editable')
   assert.equal(commentContentMutationError({ isAuthor: true, commentType: 'follower_note' }), 'comment_not_editable')
+  assert.equal(commentContentMutationError({ isAuthor: true, commentType: 'quoter_note', sourceKey: 'quote_sync:quote:original' }), null)
+  assert.equal(commentContentMutationError({ isAuthor: true, commentType: 'private', sourceKey: 'quote_sync:quote:original' }), null)
+  assert.equal(commentContentMutationError({ isAuthor: false, commentType: 'quoter_note', sourceKey: 'quote_sync:quote:original' }), 'comment_update_forbidden')
+  assert.equal(commentContentMutationError({ isAuthor: true, commentType: 'general', sourceKey: 'quote_sync:quote:original' }), 'comment_not_editable')
+  assert.equal(commentContentMutationError({ isAuthor: true, sourceKey: 'legacy_quote_details' }), 'comment_not_editable')
   assert.equal(commentContentMutationError({ isAuthor: true, sourceKey: 'business_note' }), 'comment_not_editable')
 })
 
@@ -98,6 +104,22 @@ test('withdrawOwnedComment rejects other authors and is idempotent', async () =>
   assert.equal(queries.some((sql) => sql.includes('SET withdrawn_at = now()')), true)
 })
 
+test('author can withdraw a copied sync note', async () => {
+  const queries: string[] = []
+  const pool = {
+    query: async (sql: string) => {
+      queries.push(sql)
+      if (sql.includes('SELECT author_union_id')) return { rows: [{ author_union_id: 'on-author', approval_action: null, comment_type: 'quoter_note', source_key: 'quote_sync:quote:original', withdrawn_at: null }] }
+      return { rows: [{ withdrawn_at: new Date('2026-09-17T03:00:00.000Z'), comment_type: 'quoter_note' }] }
+    },
+  }
+  const result = await withdrawOwnedComment(pool as never, {
+    table: 'quote_comments', recordColumn: 'quote_id', commentId: 'copy', recordId: 'target', authorUnionId: 'on-author',
+  })
+  assert.equal(result.status, 200)
+  assert.equal(queries.some((sql) => sql.includes('SET withdrawn_at = now()')), true)
+})
+
 test('updateOwnedCommentContent restores withdrawn comments and rejects approval records', async () => {
   const queries: string[] = []
   const client = {
@@ -131,10 +153,10 @@ test('updateOwnedCommentContent restores withdrawn comments and rejects approval
   const writable = {
     query: async (sql: string) => {
       if (sql.includes('SELECT author_union_id')) {
-        return { rows: [{ author_union_id: 'on-author', approval_action: null, comment_type: 'general' }] }
+        return { rows: [{ author_union_id: 'on-author', approval_action: null, comment_type: 'quoter_note', source_key: 'quote_sync:quote:original' }] }
       }
       if (sql.includes('SELECT asset_id')) return { rows: [] }
-      if (sql.includes('UPDATE')) return { rows: [{ edited_at: new Date('2026-09-17T04:00:00.000Z'), comment_type: 'general' }] }
+      if (sql.includes('UPDATE')) return { rows: [{ edited_at: new Date('2026-09-17T04:00:00.000Z'), comment_type: 'quoter_note' }] }
       return { rows: [] }
     },
   }
@@ -155,5 +177,5 @@ test('updateOwnedCommentContent restores withdrawn comments and rejects approval
     writtenPaths: [],
   })
   assert.equal(updated.status, 200)
-  assert.equal(updated.commentType, 'general')
+  assert.equal(updated.commentType, 'quoter_note')
 })

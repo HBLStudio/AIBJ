@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fillGridDown, gridColumns, newGridRow, orderedGridColumns, parseGridClipboard, pasteGridCells, reorderGridColumn, requiredGridFields } from './productionOrderGridModel'
+import { fillGridDown, gridColumns, newGridRow, parseGridClipboard, pasteGridCells, requiredGridFields, updateGridCell } from './productionOrderGridModel'
 
-test('marks material and style as required production order fields', () => {
+test('shows business SKU as optional while keeping material and style required', () => {
+  assert.equal(gridColumns.find((column) => column.key === 'sku')?.label, '业务SKU')
+  assert.equal(gridColumns.find((column) => column.key === 'needsMold')?.label, '是否需要确认模具')
+  assert.equal(requiredGridFields.has('sku'), false)
+  assert.equal(requiredGridFields.has('needsMold'), true)
   assert.equal(requiredGridFields.has('style'), true)
   assert.equal(requiredGridFields.has('material'), true)
 })
@@ -15,13 +19,21 @@ test('parses Excel TSV cells with quoted tabs and newlines', () => {
 
 test('pastes a grid into rows and preserves the full order type value', () => {
   const rows = pasteGridCells([newGridRow()], 0, 0, [
-    ['SKU', '订单类型', '紧急程度', '下单数量', '生产要求'],
-    ['A-1', '样品', '正常交期', '2', '打样'],
-    ['A-2', '大货', '紧急', '10', '量产'],
+    ['SKU', '订单类型', '是否需要确认模具', '紧急程度', '下单数量', '生产要求'],
+    ['A-1', '样品', '是', '正常交期', '2', '打样'],
+    ['A-2', '大货', '否', '紧急', '10', '量产'],
   ])
   assert.equal(rows.length, 2)
   assert.deepEqual(rows.map((row) => row.orderType[0]), ['样品', '大货'])
+  assert.deepEqual(rows.map((row) => row.needsMold), [null, false])
   assert.equal(rows[1].productionRequirements, '量产')
+})
+
+test('accepts both legacy SKU and business SKU clipboard headers', () => {
+  const legacy = pasteGridCells([newGridRow()], 0, 0, [['SKU', '订单类型'], ['OLD-1', '样品']])
+  const current = pasteGridCells([newGridRow()], 0, 0, [['业务SKU', '订单类型'], ['NEW-1', '大货']])
+  assert.equal(legacy[0]!.sku, 'OLD-1')
+  assert.equal(current[0]!.sku, 'NEW-1')
 })
 
 test('fills a selected column down without changing other fields', () => {
@@ -46,13 +58,29 @@ test('pastes and fills fixed material and style choices, rejecting unknown optio
   assert.throws(() => pasteGridCells(rows, 0, 0, [['SKU', '款式'], ['A-1', '未知款式']]), /款式须为/)
 })
 
-test('reorders editable columns while keeping SKU pinned, and pastes by the visible order', () => {
-  const order = reorderGridColumn([], 'orderType', 'urgency', true)
-  assert.deepEqual(orderedGridColumns(order).slice(0, 4).map((column) => column.key), ['sku', 'urgency', 'orderType', 'orderQuantity'])
-  const normalized = orderedGridColumns(['urgency', 'urgency', 'invalid']).map((column) => column.key)
-  assert.equal(new Set(normalized).size, normalized.length)
-  const rows = pasteGridCells([newGridRow()], 0, 0, [['SKU-1']], order)
-  const pasted = pasteGridCells(rows, 0, 1, [['紧急', '样品']], order)
-  assert.equal(pasted[0]!.urgency, '紧急')
+test('keeps the mold requirement only for bulk orders and accepts the old clipboard header', () => {
+  const rows = pasteGridCells([newGridRow()], 0, 0, [['SKU', '订单类型', '是否需要确认模具', '紧急程度'], ['A-1', '大货', '是', '正常交期']])
+  assert.equal(rows[0]!.needsMold, true)
+  assert.equal(rows[0]!.urgency, '正常交期')
+  const reversed = pasteGridCells([newGridRow()], 0, 0, [['是否需要确认模具', '订单类型'], ['否', '大货']])
+  assert.equal(reversed[0]!.needsMold, false)
+  const sample = pasteGridCells(rows, 0, 0, [['SKU', '订单类型', '是否需要模具'], ['A-1', '样品', '否']])
+  assert.equal(sample[0]!.needsMold, null)
+})
+
+test('changing order type clears the mold choice so bulk must be confirmed explicitly', () => {
+  const bulk = updateGridCell(newGridRow(), 'orderType', '大货')
+  assert.equal(bulk.needsMold, null)
+  const confirmed = updateGridCell(bulk, 'needsMold', '否')
+  assert.equal(confirmed.needsMold, false)
+  assert.equal(updateGridCell(confirmed, 'orderType', '样品').needsMold, null)
+  assert.equal(updateGridCell(confirmed, 'orderType', '大货').needsMold, null)
+})
+
+test('keeps the canonical field order for paste and fill operations', () => {
+  assert.deepEqual(gridColumns.slice(0, 5).map((column) => column.key), ['sku', 'orderType', 'needsMold', 'urgency', 'orderQuantity'])
+  const rows = pasteGridCells([newGridRow()], 0, 0, [['SKU-1']])
+  const pasted = pasteGridCells(rows, 0, 1, [['样品', '', '紧急']])
   assert.deepEqual(pasted[0]!.orderType, ['样品'])
+  assert.equal(pasted[0]!.urgency, '紧急')
 })

@@ -1,4 +1,5 @@
 import { referenceIdFieldFor, SUPPLIER_ROSTER_TABLE } from "./reference-config.js";
+import { EXCHANGE_RATE_CATEGORY, EXCHANGE_RATE_MONTH_FIELD } from './exchange-rate-workspace.js';
 import { businessIdFromReferenceFields, scalarReferenceValue } from "./reference-data-fields.js";
 
 type IdRule = { prefix: string; width: number; withMaterial?: boolean; requiredFields?: readonly string[] };
@@ -32,6 +33,7 @@ export function referenceIdRuleFor(category: string): IdRule {
 }
 
 export function referenceCreateRequiredFields(category: string): readonly string[] {
+  if (category === EXCHANGE_RATE_CATEGORY) return [EXCHANGE_RATE_MONTH_FIELD];
   const rule = referenceIdRuleFor(category);
   if (rule.withMaterial) return ["金属材质"];
   return rule.requiredFields ?? [];

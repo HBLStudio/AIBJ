@@ -15,7 +15,7 @@ export function UiSplitButton({
   icon?: LucideIcon
   label: ReactNode
   menuAriaLabel: string
-  items: Array<{ label: string; onSelect: () => void; disabled?: boolean }>
+  items: Array<{ label: string; onSelect: () => void; disabled?: boolean; variant?: UiButtonVariant }>
   disabled?: boolean
   onClick: () => void
 }) {
@@ -72,7 +72,7 @@ export function UiSplitButton({
               type="button"
               role="menuitem"
               disabled={item.disabled}
-              className="flex w-full px-3 py-2 text-left text-sm text-[#1f3038] hover:bg-[#eef8f5] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white"
+              className={`flex w-full px-3 py-2 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white ${item.variant === 'danger' ? 'text-danger hover:bg-danger-surface' : item.variant === 'warning' ? 'text-warning hover:bg-warning-surface' : 'text-[#1f3038] hover:bg-[#eef8f5]'}`}
               onClick={() => {
                 if (item.disabled) return
                 setOpen(false)

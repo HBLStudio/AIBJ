@@ -36,6 +36,11 @@ function resolveHeader(value: string): QuoteGridPasteField | undefined {
   return pasteHeaderAliases[value.trim().replace(/[\s*_：:]/g, '').toLowerCase()]
 }
 
+export function quoteGridClipboardHasHeaders(cells: string[][]): boolean {
+  const headers = cells[0]?.map(resolveHeader) ?? []
+  return headers.length > 1 && headers.every(Boolean) && new Set(headers).size === headers.length
+}
+
 export function parseQuoteGridClipboard(text: string): string[][] {
   const rows: string[][] = []
   let cells: string[] = [], value = '', quoted = false
@@ -57,7 +62,7 @@ export function parseQuoteGridClipboard(text: string): string[][] {
 
 export function pasteQuoteGridCells(rows: QuoteGridRow[], startRow: number, startColumn: number, cells: string[][], makeRow: () => QuoteGridRow): QuoteGridRow[] {
   const headers = cells[0]?.map(resolveHeader) ?? []
-  const hasHeaders = headers.length > 1 && headers.every(Boolean) && new Set(headers).size === headers.length
+  const hasHeaders = quoteGridClipboardHasHeaders(cells)
   const data = hasHeaders ? cells.slice(1) : cells
   if (!data.length) return rows
   if (startRow < 0 || startColumn < 0 || startRow + data.length > 100) throw new Error('粘贴后超过 100 行，请减少粘贴范围。')

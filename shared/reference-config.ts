@@ -1,3 +1,5 @@
+import { EXCHANGE_RATE_CATEGORY, EXCHANGE_RATE_COLUMNS, EXCHANGE_RATE_MONTH_FIELD } from './exchange-rate-workspace.js'
+
 export type ReferenceDisplayField = {
   label: string;
   keys: readonly string[];
@@ -145,6 +147,7 @@ export const REFERENCE_COMPONENTS: Record<string, ReferenceComponentConfig> = {
   珍珠费明细: { category: "珍珠费表", idField: "珍珠费ID", displayFields: pearlDisplayFields },
 };
 
+
 export const REFERENCE_TABLE_NAMES = [
   ...new Set(Object.values(REFERENCE_COMPONENTS).map((item) => item.category)),
 ];
@@ -169,7 +172,7 @@ export function isPearlUnitPriceField(name: string) {
 export function isPearlUnitPriceReadOnly(category: string, name: string) {
   return category === PEARL_TABLE && isPearlUnitPriceField(name);
 }
-export const LOCAL_ONLY_REFERENCE_TABLES = [STONE_SHAPE_CATALOG_TABLE, K_GOLD_PLAIN_CHAIN_TABLE] as const;
+export const LOCAL_ONLY_REFERENCE_TABLES = [STONE_SHAPE_CATALOG_TABLE, K_GOLD_PLAIN_CHAIN_TABLE, EXCHANGE_RATE_CATEGORY] as const;
 export const NO_FEISHU_WRITEBACK_REFERENCE_TABLES = [PEARL_TABLE] as const;
 
 export const DATA_WORKSPACE_TABLE_NAMES = [
@@ -177,6 +180,7 @@ export const DATA_WORKSPACE_TABLE_NAMES = [
   STONE_SHAPE_CATALOG_TABLE,
   K_GOLD_PLAIN_CHAIN_TABLE,
   SUPPLIER_ROSTER_TABLE,
+  EXCHANGE_RATE_CATEGORY,
   ...REFERENCE_TABLE_NAMES.filter((name) => name !== STONE_TABLE),
 ];
 
@@ -224,6 +228,7 @@ export function keepReferenceWorkspaceImageColumn(category: string, name: string
 }
 
 export function referenceIdFieldFor(category: string): string {
+  if (category === EXCHANGE_RATE_CATEGORY) return EXCHANGE_RATE_MONTH_FIELD;
   if (category === STONE_SHAPE_CATALOG_TABLE) return STONE_SHAPE_CATALOG_ID_FIELD;
   if (category === K_GOLD_PLAIN_CHAIN_TABLE) return K_GOLD_PLAIN_CHAIN_ID_FIELD;
   if (category === SUPPLIER_ROSTER_TABLE) return SUPPLIER_ROSTER_ID_FIELD;
@@ -247,6 +252,7 @@ export function referenceStorageColumnFor(category: string, name: string): strin
 }
 
 export function referenceDisplayFieldsForTable(category: string): readonly ReferenceDisplayField[] {
+  if (category === EXCHANGE_RATE_CATEGORY) return EXCHANGE_RATE_COLUMNS.map((label) => ({ label, keys: [label] }));
   if (category === STONE_SHAPE_CATALOG_TABLE) {
     return [
       { label: "石头材质", keys: ["石头材质"] },

@@ -1,0 +1,127 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const timestamp = '2026-10-24T08:00:00Z'
+const workflowEvent = (action: string, actorName: string, extra: Record<string, unknown> = {}) => ({
+  action, actorName, actorUnionId: null, actorAvatarUrl: null, createdAt: timestamp, ...extra,
+})
+
+async function openDetail(page: Page, status: string, extra: Record<string, unknown> = {}) {
+  const detail = {
+    id: 'po-timeline', feishuRecordId: null, sku: 'TIMELINE-REGRESSION', image: null,
+    createMethod: 'manual', createMethodLabel: '人工创建', orderType: '样品', status,
+    cadResult: '可生产', sampleResult: null, remakeResult: null, shipped: null, voidStatus: null,
+    cadConfirmedAt: null, sampleConfirmedAt: null, sampleReturnedAt: null,
+    voided: status === '已作废', complete: status === '已完成',
+    handler: null, salesperson: null, urgency: null, remark: null,
+    productionRequirements: null, quoteDetails: null, createdAt: timestamp, syncStatus: 'local_only',
+    actions: [], canSeeSupplier: true, canEditSalesFields: false, canEditFollowerFields: false,
+    payload: {}, productImages: [], cadImages: [], sampleImages: [], moldImages: [], workflowEvents: [],
+    ...extra,
+  }
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/auth/me') return route.fulfill({ json: { user: {
+      unionId: 'timeline-admin', name: '时间线测试', enName: null, email: null, avatarUrl: null,
+      roles: [{ code: 'super_admin', name: '超级管理员' }],
+    } } })
+    if (path === '/api/production-workspace/po-timeline') return route.fulfill({ json: detail })
+    if (path === '/api/production-workspace/po-timeline/comments') return route.fulfill({ json: { comments: [] } })
+    return route.fulfill({ json: { users: [], records: [], fields: [], policies: [], comments: [] } })
+  })
+  await page.goto('/production-orders/po-timeline')
+  await expect(page.getByLabel('生产流程进度')).toBeVisible()
+  return page.getByLabel('生产流程进度').locator('ol > li')
+}
+
+test('repeat downloads cannot replace the actual contract issuer and time', async ({ page }, testInfo) => {
+  const items = await openDetail(page, '待提交样品图', { workflowEvents: [
+    workflowEvent('contract.export', '真实下单人', { beforeStatus: '未下发', afterStatus: '已下发' }),
+    workflowEvent('contract.export', '再次下载人', { beforeStatus: '已下发', afterStatus: '已下发', createdAt: '2026-10-24T10:00:00Z' }),
+  ] })
+  const contract = items.filter({ hasText: '等待合同下单' })
+  await expect(contract).toContainText('真实下单人')
+  await expect(contract).not.toContainText('再次下载人')
+  await expect(contract.locator('time')).toHaveAttribute('datetime', timestamp)
+  await page.screenshot({ path: testInfo.outputPath('actual-contract-issue.png'), fullPage: true })
+})
+
+test('sample and bulk retain their own actors, timestamps and labor decisions', async ({ page }, testInfo) => {
+  const items = await openDetail(page, '待提交样品图', {
+    createMethod: 'sample_to_bulk', orderType: '大货', payload: { skipLaborConfirmation: true },
+    sourceSkipLaborConfirmation: false,
+    workflowEvents: [
+      workflowEvent('production_order.confirm_supplier', '样品跟单人', { phase: 'sample' }),
+      workflowEvent('production_order.confirm_supplier', '大货跟单人', { phase: 'bulk', createdAt: '2026-10-24T10:00:00Z' }),
+    ],
+  })
+  const suppliers = items.filter({ hasText: '跟单确认供应商' })
+  await expect(suppliers).toHaveCount(2)
+  await expect(suppliers.nth(0)).toContainText('样品跟单人')
+  await expect(suppliers.nth(0)).not.toContainText('大货跟单人')
+  await expect(suppliers.nth(1)).toContainText('大货跟单人')
+  await expect(suppliers.nth(1).locator('time')).toHaveAttribute('datetime', '2026-10-24T10:00:00Z')
+  await expect(items.filter({ hasText: '等待工费审核' })).toHaveCount(1)
+  await page.screenshot({ path: testInfo.outputPath('separate-sample-bulk.png'), fullPage: true })
+})
+
+test('a pending void confirmation has no applicant actor or time', async ({ page }) => {
+  const items = await openDetail(page, '待确认作废', { cadResult: '作废', workflowEvents: [
+    workflowEvent('production_order.confirm_cad', '作废申请人', { cadResult: '作废', afterStatus: '待确认作废' }),
+  ] })
+  const cad = items.filter({ hasText: '业务确认CAD' })
+  await expect(cad).toContainText('作废申请人')
+  await expect(cad.locator('svg.lucide-x')).toHaveCount(1)
+  const pending = items.last()
+  await expect(pending).toContainText('跟单确认是否作废')
+  await expect(pending.locator('time')).toHaveCount(0)
+  await expect(pending).not.toContainText('作废申请人')
+  await expect(page.getByLabel('生产流程进度').locator('.xl\\:hidden')).not.toContainText('作废申请人')
+})
+
+test('a follower return appears under the terminal node instead of business review', async ({ page }) => {
+  const items = await openDetail(page, '已作废', { remakeResult: '确认退货', workflowEvents: [
+    workflowEvent('production_order.confirm_sample', '原业务确认人'),
+    workflowEvent('production_order.confirm_remake', '跟单退货人', { remakeResult: '确认退货', afterStatus: '已作废' }),
+  ] })
+  await expect(items.filter({ hasText: '业务确认样品' })).toContainText('原业务确认人')
+  await expect(items.filter({ hasText: '业务确认样品' })).not.toContainText('跟单退货人')
+  await expect(items.last()).toContainText('已作废')
+  await expect(items.last()).toContainText('跟单退货人')
+  await expect(items.last().locator('time')).toHaveAttribute('datetime', timestamp)
+})
+
+test('sample remake loops appear as separate rounds in the workflow status', async ({ page }) => {
+  const items = await openDetail(page, '待重新做判断', { workflowEvents: [
+    workflowEvent('production_order.submit_sample_photos', '第一轮跟单'),
+    workflowEvent('production_order.confirm_sample', '第一轮业务', { sampleResult: '重新做', afterStatus: '待重新做判断' }),
+  ] })
+  await expect(items.filter({ hasText: '业务确认样品（第1轮）' })).toContainText('第一轮业务')
+  await expect(items.filter({ hasText: '跟单确认是否重做' })).toHaveCount(1)
+  await expect(items.filter({ hasText: '跟单确认是否重做' })).toHaveAttribute('aria-current', 'step')
+  await expect(items.filter({ hasText: '跟单提交产品影像（第2轮）' })).toHaveCount(0)
+})
+
+test('approved sample remake appends the next media and business review round', async ({ page }) => {
+  const items = await openDetail(page, '待确认样品', { workflowEvents: [
+    workflowEvent('production_order.submit_sample_photos', '第一轮跟单'),
+    workflowEvent('production_order.confirm_sample', '第一轮业务', { sampleResult: '重新做', afterStatus: '待重新做判断' }),
+    workflowEvent('production_order.confirm_remake', '重做确认跟单', { remakeResult: '可以重新提供样品', afterStatus: '待提交样品图' }),
+    workflowEvent('production_order.submit_sample_photos', '第二轮跟单', { createdAt: '2026-10-24T09:00:00Z', afterStatus: '待确认样品' }),
+  ] })
+  await expect(items.filter({ hasText: '业务确认样品（第1轮）' })).toContainText('第一轮业务')
+  await expect(items.filter({ hasText: '跟单确认是否重做' })).toContainText('重做确认跟单')
+  await expect(items.filter({ hasText: '跟单提交产品影像（第2轮）' })).toContainText('第二轮跟单')
+  const current = items.filter({ hasText: '业务确认样品（第2轮）' })
+  await expect(current).toHaveAttribute('aria-current', 'step')
+  await expect(current).toHaveCount(1)
+})
+
+test('skipped labor is described as skipped while waiting for the contract', async ({ page }) => {
+  const items = await openDetail(page, '待合同下单', { payload: { skipLaborConfirmation: true } })
+  await expect(items.filter({ hasText: '等待工费审核' })).toHaveCount(0)
+  const summary = page.getByLabel('生产流程摘要')
+  await expect(summary).toBeVisible()
+  await expect(summary).toContainText('已跳过工费审核')
+  await expect(summary).not.toContainText('审核已通过')
+  await expect(summary).not.toContainText('审核已完成')
+})

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
@@ -33,6 +33,7 @@ export function ProductionConfirmSupplierDialog({
   const [needLaborConfirmation, setNeedLaborConfirmation] = useState<boolean | null>(null)
   const [orderQuantity, setOrderQuantity] = useState('')
   const [error, setError] = useState('')
+  const laborFlowId = useId()
 
   useEffect(() => {
     void Promise.all([
@@ -71,7 +72,7 @@ export function ProductionConfirmSupplierDialog({
 
   const form = (
     <section aria-label="确认供应商" className="w-full max-w-4xl space-y-4">
-        <div className="grid gap-x-4 gap-y-3 md:grid-cols-2 xl:grid-cols-[244px_220px_244px]">
+      <div className="grid gap-x-4 gap-y-3 md:grid-cols-2 xl:grid-cols-[repeat(3,minmax(0,1fr))]">
           <label className="block text-sm">供应商
             <SupplierPicker options={suppliers} value={supplier} onChange={setSupplier} disabled={busy || !suppliers.length} />
           </label>
@@ -87,26 +88,39 @@ export function ProductionConfirmSupplierDialog({
             <input inputMode="numeric" value={orderQuantity} onChange={(event) => setOrderQuantity(event.target.value)} className="mt-1 h-9 w-full rounded-control border border-border px-3" />
           </label>}
         </div>
-        <fieldset className="min-w-0 border-0 p-0">
-          <legend className="mb-2 text-sm font-medium">工费流程</legend>
-          <div role="radiogroup" aria-label="是否需要工费审核" className="flex flex-wrap gap-2">
+        <fieldset disabled={busy} className="m-0 min-w-0 border-0 p-0 pb-5">
+          <legend className="mb-2 text-sm font-medium">工费流程 <span aria-hidden="true" className="text-danger">*</span></legend>
+          <div role="radiogroup" aria-label="是否需要工费审核" aria-required="true" aria-describedby={`${laborFlowId}-hint ${laborFlowId}-rule`} className="grid max-w-2xl grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3">
             {([
-              { value: true, label: '需要工费审核' },
-              { value: false, label: '跳过，直接合同下单' },
+              { value: true, label: '需要工费审核', description: '审核通过后进入合同下单' },
+              { value: false, label: '直接合同下单', description: '跳过本次工费审核' },
             ] as const).map((option) => (
-              <button
-                type="button"
+              <label
                 key={String(option.value)}
-                role="radio"
-                aria-checked={needLaborConfirmation === option.value}
-                disabled={busy}
-                onClick={() => setNeedLaborConfirmation(option.value)}
-                className={`h-9 rounded-control border px-3 ${needLaborConfirmation === option.value ? 'border-brand bg-brand-surface text-brand' : 'border-border'}`}
+                className={`flex min-w-0 items-start gap-3 rounded-control border p-3.5 text-sm transition-colors focus-within:ring-2 focus-within:ring-brand-surface-hover ${busy ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${needLaborConfirmation === option.value ? 'border-brand bg-brand-surface' : 'border-border bg-surface hover:border-brand/50'}`}
               >
-                {option.label}
-              </button>
+                <input
+                  type="radio"
+                  name={`${laborFlowId}-choice`}
+                  value={String(option.value)}
+                  aria-label={option.label}
+                  aria-describedby={`${laborFlowId}-${option.value}-description`}
+                  checked={needLaborConfirmation === option.value}
+                  onChange={() => setNeedLaborConfirmation(option.value)}
+                  required
+                  className="mt-0.5 size-4 shrink-0 accent-brand"
+                />
+                <span className="min-w-0 space-y-1">
+                  <span className="block font-medium text-ink">{option.label}</span>
+                  <span id={`${laborFlowId}-${option.value}-description`} className="block text-xs leading-5 text-muted">{option.description}</span>
+                </span>
+              </label>
             ))}
           </div>
+          <p id={`${laborFlowId}-hint`} aria-live="polite" className={`mt-2 text-xs leading-5 ${needLaborConfirmation == null ? 'text-muted' : 'text-brand'}`}>
+            {needLaborConfirmation == null ? '请选择后续处理方式' : needLaborConfirmation ? '下一步：工费审核 → 合同下单' : '下一步：合同下单（跳过工费审核）'}
+          </p>
+          <p id={`${laborFlowId}-rule`} className="mt-2 text-xs leading-5 text-muted">仅 K 金或供应商名称包含「易发配件」时，可跳过工费审核。</p>
         </fieldset>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         {actionError && <p role="alert" className="rounded-control border border-danger bg-danger-surface px-3 py-2 text-sm text-danger">{actionError}</p>}

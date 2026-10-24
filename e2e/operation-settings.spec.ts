@@ -179,14 +179,14 @@ test('quote creation switches to the pasteable grid only after enabling the sett
   await page.getByRole('button', { name: '新建报价' }).click()
   await expect(page.getByRole('dialog', { name: '新建报价' })).toBeVisible()
   await expect(page.getByText('每行一款产品，单款与批量统一填写。')).toBeVisible()
-  await expect(page.getByRole('textbox', { name: '第1行 SKU' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: '第1行 业务SKU' })).toBeVisible()
   await expect(page.getByLabel('自定义行高')).toHaveAttribute('max', '200')
-  await page.getByLabel('第1行 SKU', { exact: true }).evaluate((target) => {
+  await page.getByLabel('第1行 业务SKU', { exact: true }).evaluate((target) => {
     const clipboardData = new DataTransfer()
     clipboardData.setData('text/plain', 'MAT-PASTE-01\t描述一\tS925\t戒指\t客户一\nMAT-PASTE-02\t描述二\t14K\t耳钉\t客户二')
     target.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
   })
-  await expect(page.getByLabel('第2行 SKU', { exact: true })).toHaveValue('MAT-PASTE-02')
+  await expect(page.getByLabel('第2行 业务SKU', { exact: true })).toHaveValue('MAT-PASTE-02')
   await expect(page.getByLabel('第1行 材质', { exact: true })).toHaveValue('S925')
   await page.getByLabel('第1行 材质', { exact: true }).selectOption('14K')
   await expect(page.getByLabel('第1行 材质', { exact: true })).toHaveValue('14K')

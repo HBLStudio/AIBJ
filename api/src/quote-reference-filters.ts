@@ -13,15 +13,6 @@ const STYLE_FILTER_CATEGORIES = new Set([
   '胚底费表',
 ])
 
-function chainMaterialsForQuote(material: string | null | undefined): string[] | null {
-  const value = material?.trim()
-  if (!value) return null
-  if (value === 'S925' || value === '银' || value === '不锈钢' || value === '合金') return ['S925']
-  if (value === '铜') return ['铜']
-  if (value === '金' || (GOLD_CHAIN_MATERIALS as readonly string[]).includes(value)) return [...GOLD_CHAIN_MATERIALS]
-  return [value]
-}
-
 function materialCategoryForQuote(material: string | null | undefined): string[] | null {
   const value = material?.trim()
   if (!value) return null
@@ -35,7 +26,7 @@ export function referenceMaterialFilter(config: ReferenceComponentConfig, materi
   const categoryMaterial = ['镶工费表', '其他费表'].includes(config.category)
   const exactMaterial = config.category === '胚底费表'
   const materials = chainOrAccessory
-    ? chainMaterialsForQuote(material)
+    ? null
     : categoryMaterial
       ? materialCategoryForQuote(material)
       : exactMaterial && material?.trim()

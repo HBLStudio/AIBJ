@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('manual create explains missing fields before posting and preserves the draft after an upload failure', async ({ page }, testInfo) => {
+test('manual create accepts an empty business SKU, explains missing required fields, and preserves the draft after an upload failure', async ({ page }, testInfo) => {
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: {
     unionId: 'sales-test', name: '测试业务员', roles: [{ code: 'sales', name: '业务员' }],
   } } }))
@@ -22,7 +22,7 @@ test('manual create explains missing fields before posting and preserves the dra
   const submit = form.getByRole('button', { name: '创建生产单', exact: true })
   await submit.click()
   const alert = form.getByRole('alert')
-  await expect(alert).toContainText('请填写业务 SKU。')
+  await expect(alert).not.toContainText('业务 SKU')
   await expect(alert).toContainText('请选择订单类型')
   await expect(alert).toContainText('请选择紧急程度')
   await expect(alert).toContainText('请填写下单数量。')

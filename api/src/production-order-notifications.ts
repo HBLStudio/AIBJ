@@ -13,8 +13,9 @@ const PRODUCTION_NOTIFY_JOB = 'feishu.notification.production.text'
 
 type NotifyCopy = { title: string; body: string; recipient: 'follower' | 'salesperson' | 'quoter' | 'purchaser' }
 
-export function productionProcurementNotifyCopy(orderType: string | null | undefined): { title: string; body: string; roles: Array<'follower' | 'salesperson'> } | null {
+export function productionProcurementNotifyCopy(orderType: string | null | undefined, needsMold = false): { title: string; body: string; roles: Array<'follower' | 'salesperson'> } | null {
   if (orderType === '样品') return { title: '样品待提交影像', body: '采购已下单，请跟进样品生产，并使用手机提交照片和视频。', roles: ['follower'] }
+  if (orderType === '大货' && needsMold) return { title: '大货待提交模具影像', body: '采购已下单，请使用手机提交模具照片和视频。', roles: ['salesperson'] }
   if (orderType === '大货') return { title: '大货待提交影像', body: '采购已下单，请跟进大货生产，并使用手机提交照片和视频。', roles: ['follower'] }
   return null
 }
@@ -183,9 +184,11 @@ export async function notifyProductionProcurementOrdered(
       salesperson_union_id: string | null
       handler_union_id: string | null
       payload_handler: string | null
+      needs_mold: string | null
     }>(
       `SELECT id, order_type, salesperson_union_id, handler_union_id,
-              NULLIF(payload->>'handlerId', '') AS payload_handler
+              NULLIF(payload->>'handlerId', '') AS payload_handler,
+              payload->>'needsMold' AS needs_mold
          FROM production_orders
         WHERE deleted_at IS NULL AND (id::text = $1 OR feishu_record_id = $1)
         LIMIT 1`,
@@ -193,7 +196,7 @@ export async function notifyProductionProcurementOrdered(
     )
     const order = row.rows[0]
     if (!order) return
-    const copy = productionProcurementNotifyCopy(order.order_type)
+    const copy = productionProcurementNotifyCopy(order.order_type, order.needs_mold === 'true')
     if (!copy) return
     const follower = order.handler_union_id || order.payload_handler
     for (const role of copy.roles) {

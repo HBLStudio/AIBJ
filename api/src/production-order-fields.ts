@@ -117,6 +117,8 @@ export function mapFeishuProductionFields(fields: Record<string, unknown>) {
 export function localProductionPayloadFromFeishu(fields: Record<string, unknown>, previous: unknown) {
   const mapped = mapFeishuProductionFields(fields)
   const prev = asRecord(previous)
+  const hasSaleSnapshot = typeof prev.saleCurrency === 'string' && prev.saleCurrency !== 'CNY' && typeof prev.saleExchangeRate === 'number' && typeof prev.salePriceRmb === 'number'
+  const legacySalePrice = hasSaleSnapshot ? prev.salePrice : mapped.salePrice ?? prev.salePrice ?? null
   return {
     ...prev,
     handlerId: mapped.handlerUnionId || prev.handlerId || '',
@@ -128,7 +130,11 @@ export function localProductionPayloadFromFeishu(fields: Record<string, unknown>
     orderType: mapped.orderType ? [mapped.orderType] : prev.orderType ?? [],
     urgency: mapped.urgency || prev.urgency || '',
     orderQuantity: mapped.orderQuantity ?? prev.orderQuantity ?? null,
-    salePrice: mapped.salePrice ?? prev.salePrice ?? null,
+    salePrice: legacySalePrice,
+    saleCurrency: hasSaleSnapshot ? prev.saleCurrency : 'CNY',
+    saleExchangeRate: hasSaleSnapshot ? prev.saleExchangeRate : 1,
+    saleExchangeRateMonth: hasSaleSnapshot ? prev.saleExchangeRateMonth ?? null : null,
+    salePriceRmb: hasSaleSnapshot ? prev.salePriceRmb : mapped.salePrice ?? prev.salePriceRmb ?? prev.salePrice ?? null,
     customerVersionFee: mapped.customerVersionFee ?? prev.customerVersionFee ?? null,
     quoteDetails: mapped.quoteDetails || prev.quoteDetails || '',
     remark: mapped.remark || prev.remark || '',
@@ -235,7 +241,7 @@ export function productionAttachmentImages(
 
 export function productionImageKeys(payload: unknown) {
   const record = productionPayloadObject(payload)
-  const buckets = [record.productImages, record.customerLogos, record.cadImages, record.dxfFiles, record.sampleImages]
+  const buckets = [record.productImages, record.customerLogos, record.cadImages, record.dxfFiles, record.sampleImages, record.moldImages]
   const keys = new Set<string>()
   for (const bucket of buckets) {
     if (!Array.isArray(bucket)) continue

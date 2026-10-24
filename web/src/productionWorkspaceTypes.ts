@@ -1,7 +1,10 @@
 import { WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH, workspaceColumnHeaderMinWidth, type WorkspaceColumnFilter, type WorkspaceField } from './WorkspaceListControls'
 import type { ProductionCategory } from '../../shared/production-workspace-views'
+import type { ProductionWorkflowEventFacts } from '../../shared/production-workflow-events'
+import { SALE_CURRENCIES } from '../../shared/currencies'
 
 export type ProductionPerson = { unionId: string; name: string | null }
+export type ProductionSalePrice = { amount: number; currency: string; rmb: number; exchangeRate: number; exchangeRateMonth?: string | null }
 
 export type ProductionListRecord = {
   id: string
@@ -29,6 +32,7 @@ export type ProductionListRecord = {
   supplier?: string | null
   createdAt: string
   orderStatus?: string | null
+  salePrice?: ProductionSalePrice | null
 }
 
 const legacyCreateMethodLabels = new Set(['报价系统', 'Excel 直建', '涨价', '样品转大货'])
@@ -43,7 +47,7 @@ export function normalizeProductionColumnFilters(filters: WorkspaceColumnFilter[
 
 export type ProductionAttachment = { url: string; name: string; fileToken: string; contentType?: string }
 
-export type ProductionWorkflowEvent = {
+export type ProductionWorkflowEvent = ProductionWorkflowEventFacts & {
   action: string
   actorUnionId: string | null
   actorName: string | null
@@ -71,7 +75,9 @@ export type ProductionDetail = ProductionListRecord & {
   productImages?: ProductionAttachment[]
   cadImages?: ProductionAttachment[]
   sampleImages?: ProductionAttachment[]
+  moldImages?: ProductionAttachment[]
   workflowEvents?: ProductionWorkflowEvent[]
+  sourceSkipLaborConfirmation?: boolean | null
 }
 
 export type ProductionListResponse = {
@@ -80,7 +86,7 @@ export type ProductionListResponse = {
   page: number
   pageSize: number
   total: number
-  summary: { all: number; todo?: number; assign?: number; cad_submit: number; cad: number; supplier: number; sample: number; follow: number; product_media?: number; remake?: number; done: number; void: number }
+  summary: { all: number; todo?: number; assign?: number; cad_submit: number; cad: number; supplier: number; sample: number; follow: number; product_media?: number; mold_media?: number; remake?: number; done: number; void: number }
   categories?: Record<ProductionCategory, number>
   permissions?: { createManual: boolean; editSalesFields: boolean; editFollowerFields: boolean; canSeeSupplier?: boolean; actions: string[] }
   records: ProductionListRecord[]
@@ -97,8 +103,12 @@ export const productionFields: WorkspaceField[] = [
   productionField('sku', '业务 SKU', 'text', 160),
   productionField('productionRequirements', '生产要求', 'text', 300),
   productionField('orderType', '类型', 'status', 88, { options: ['样品', '大货'] }),
-  productionField('status', '流程状态', 'status', 164, { options: ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '工费确认中', '待合同下单', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废', '已完成', '已作废'] }),
+  productionField('status', '流程状态', 'status', 164, { options: ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '工费确认中', '待合同下单', '待提交模具影像', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废', '已完成', '已作废'] }),
   productionField('orderStatus', '下单状态', 'status', 128, { options: ['未下发', '已下发', '已变更', '已撤回'] }),
+  productionField('salePrice', '售价（原币）', 'number', 116),
+  productionField('saleCurrency', '售价单位', 'status', 100, { options: [...SALE_CURRENCIES] }),
+  productionField('saleExchangeRate', '汇率', 'number', 100),
+  productionField('salePriceRmb', '售价（人民币）', 'number', 132),
   productionField('cadResult', 'CAD', 'status', 96, { options: ['可生产', '重画', '作废'] }),
   productionField('sampleResult', '样品', 'status', 112, { options: ['入库发货', '确认做大货', '重新做'] }),
   productionField('handler', '跟单员', 'person', 120),
@@ -112,7 +122,7 @@ export const productionFields: WorkspaceField[] = [
 ]
 
 export const defaultProductionColumnOrder = productionFields.map((field) => field.id)
-export const defaultProductionVisibleFields = ['image', 'mabangOrder', 'sku', 'productionRequirements', 'orderType', 'status', 'orderStatus', 'handler', 'quoter', 'purchaser', 'supplier', 'createdAt']
+export const defaultProductionVisibleFields = ['image', 'mabangOrder', 'sku', 'productionRequirements', 'orderType', 'status', 'orderStatus', 'salePrice', 'saleCurrency', 'saleExchangeRate', 'salePriceRmb', 'handler', 'quoter', 'purchaser', 'supplier', 'createdAt']
 export const productionColumnStorageKey = 'aibj.production-table-columns.v1'
 export const productionFieldById = new Map(productionFields.map((field) => [field.id, field]))
 export const productionLeftAlignedFields = new Set(['mabangOrder', 'sku', 'productionRequirements', 'supplier', 'createdAt', 'recordId'])
@@ -141,6 +151,10 @@ export function productionFieldValue(field: string, record: ProductionListRecord
   if (field === 'orderType') return record.orderType ?? ''
   if (field === 'status') return record.status
   if (field === 'orderStatus') return record.orderStatus ?? ''
+  if (field === 'salePrice') return record.salePrice ? String(record.salePrice.amount) : ''
+  if (field === 'saleCurrency') return record.salePrice?.currency ?? ''
+  if (field === 'saleExchangeRate') return record.salePrice ? String(record.salePrice.exchangeRate) : ''
+  if (field === 'salePriceRmb') return record.salePrice ? String(record.salePrice.rmb) : ''
   if (field === 'cadResult') return record.cadResult ?? ''
   if (field === 'sampleResult') return record.sampleResult ?? ''
   if (field === 'handler') return record.handler?.name ?? ''

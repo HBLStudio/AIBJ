@@ -7,7 +7,7 @@ test('manual production validation and upload errors identify the field or uploa
   for (const [code, message] of [
     ['production_order_urgency_required', '请选择紧急程度（紧急或正常交期）。'],
     ['production_order_quantity_required', '请填写下单数量。'],
-    ['production_order_sale_price_invalid', '售价（RMB）必须是不小于 0 的有效数字。'],
+    ['production_order_sale_price_invalid', '售价必须是不小于 0 的有效数字。'],
     ['production_order_sku_too_long', '业务 SKU不能超过 200 个字符。'],
     ['production_order_upload_invalid', '生产单附件上传未完成或文件无法读取，请重新选择附件后提交。'],
   ]) {

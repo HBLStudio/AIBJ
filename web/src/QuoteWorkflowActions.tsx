@@ -216,7 +216,7 @@ export function QuoteWorkflowActions({ recordId, recordTitle, status, roles, ena
         <div className="px-5 py-5">
           {visibleReview && <div className="grid grid-cols-3 gap-2" role="group" aria-label="报价处理方式">
             <button type="button" aria-pressed={selectedAction === 'approve'} onClick={() => { setSelectedAction('approve'); setReason(''); setTargetUnionId('') }} className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-md border text-sm font-semibold ${selectedAction === 'approve' ? 'border-[#087f68] bg-[#e9f8f2] text-[#087f68]' : 'border-[#dce5e6] bg-white text-[#61727b] hover:border-[#9bcfc0]'}`}><Check size={15} />通过</button>
-            <button type="button" aria-pressed={selectedAction === 'return'} onClick={() => { setSelectedAction('return'); setTargetUnionId('') }} className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-md border text-sm font-semibold ${selectedAction === 'return' ? 'border-[#d88b79] bg-[#fff7f5] text-[#a94a36]' : 'border-[#dce5e6] bg-white text-[#61727b] hover:border-[#d9aaa0]'}`}><RotateCcw size={15} />退回</button>
+            <button type="button" aria-pressed={selectedAction === 'return'} onClick={() => { setSelectedAction('return'); setTargetUnionId('') }} className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-md border text-sm font-semibold ${selectedAction === 'return' ? 'border-warning-border bg-warning-surface text-warning' : 'border-[#dce5e6] bg-white text-[#61727b] hover:border-warning-border'}`}><RotateCcw size={15} />退回</button>
             <button type="button" aria-pressed={selectedAction === 'transfer'} onClick={() => { setSelectedAction('transfer'); setTargetUnionId(''); setReason(''); void loadAssignees('transfer') }} className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-md border text-sm font-semibold ${selectedAction === 'transfer' ? 'border-[#8fbcb0] bg-[#f1faf7] text-[#40525b]' : 'border-[#dce5e6] bg-white text-[#61727b] hover:border-[#9bcfc0]'}`}><ArrowRightLeft size={15} />转交</button>
           </div>}
           {selectedAction === 'submit_review' && <label className="block text-sm text-[#40525b]"><span>接收报价员</span><QuoteAssigneePicker value={targetUnionId} options={quoters} defaultUnionId={defaultUnionId} onChange={setTargetUnionId} triggerAriaLabel="接收报价员" /></label>}
@@ -229,7 +229,7 @@ export function QuoteWorkflowActions({ recordId, recordTitle, status, roles, ena
         </div>
         <footer className="flex justify-end gap-2 border-t border-[#e5ebec] bg-[#fbfdfc] px-5 py-4">
           <button type="button" onClick={closeDialog} className="h-9 rounded-md border border-[#dce5e6] bg-white px-4 text-sm font-semibold text-[#607078] hover:bg-[#f4f7f6]">取消</button>
-          <UiButton type="button" disabled={!enabled || confirmDisabled} onClick={() => void run()} className="px-4" variant={selectedAction === 'return' ? 'danger' : 'primary'} size="md" icon={Check} iconSize={15}>{confirmLabel}</UiButton>
+          <UiButton type="button" disabled={!enabled || confirmDisabled} onClick={() => void run()} className="px-4" variant={selectedAction === 'return' ? 'warning' : 'primary'} size="md" icon={Check} iconSize={15}>{confirmLabel}</UiButton>
         </footer>
       </section>
     </div>}

@@ -104,6 +104,7 @@ export function detailRowMatchesMaterialStyle(
   if (group === "倒模费") return hasCastingFee(material, style);
   if (isKGoldPlainChainEditableGroup(group)) return true;
   if (!isDetailGroupAllowed(style, material, group)) return false;
+  if (group === "链条明细" || group === "配件明细") return true;
   const fields = snapshotFields(row);
   if (!fields) return true;
   const rowStyle = detailFieldText(fields.款式);

@@ -8,6 +8,7 @@ import { UiButton } from './UiButton'
 import { DataWorkspaceSelectTag } from './DataWorkspaceSelectTag'
 import { STYLE_OPTIONS } from './quoteImport'
 import { designDevProductionOrderOrigin } from './designDevProductionOrderOrigin'
+import { clipboardImageFilesByCell, parseClipboardHtmlTable } from './clipboardImageGrid'
 
 type ImageSlot = 'images' | 'packagingImages' | 'cadImages'
 const blankOrder = (origin: ExcelProductionOrderOrigin): ImportedDesignDevOrder => ({
@@ -51,14 +52,49 @@ export function DesignDevProductionOrderGrid({ allowedOrigins, roleCodes, onSubm
   }
   const paste = (event: ClipboardEvent<HTMLDivElement>) => {
     const imageCell = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('[data-image-cell]') : null
-    if (imageCell) {
-      const files = Array.from(event.clipboardData.items).filter((item) => item.kind === 'file' && item.type.startsWith('image/')).map((item) => item.getAsFile()).filter((file): file is File => Boolean(file))
-      if (files.length) { event.preventDefault(); addImages(Number(imageCell.dataset.row), imageCell.dataset.slot as ImageSlot, files); return }
-    }
-    const text = event.clipboardData.getData('text/plain')
     const html = event.clipboardData.getData('text/html')
-    const table = html ? new DOMParser().parseFromString(html, 'text/html').querySelector('table') : null
-    const cells = table ? Array.from(table.rows, (row) => Array.from(row.cells, (cell) => cell.textContent ?? '')) : text ? parseClipboard(text) : []
+    const htmlTable = parseClipboardHtmlTable(html)
+    const text = event.clipboardData.getData('text/plain')
+    const htmlCells = htmlTable?.cells ?? []
+    const sourceRows = htmlCells.length || (text ? parseClipboard(text).length : 1)
+    const sourceColumns = htmlCells.reduce((max, row) => Math.max(max, row.length), 0) || (text ? parseClipboard(text)[0]?.length ?? 1 : 1)
+    const imageGrid = clipboardImageFilesByCell(event.clipboardData, htmlTable, sourceRows, sourceColumns)
+    if (imageCell) {
+      const slots = imageColumns.filter((column) => origin === 'design_dev' || column.key !== 'packagingImages')
+      const targetSlotOffset = Math.max(0, slots.findIndex((column) => column.key === imageCell.dataset.slot))
+      const filesByRow = imageGrid.map((row) => {
+        const mapped = slots.map(() => [] as File[])
+        row.forEach((rowFiles, sourceColumn) => {
+          const targetSlot = targetSlotOffset + sourceColumn
+          if (targetSlot >= 0 && targetSlot < mapped.length) mapped[targetSlot]!.push(...rowFiles)
+        })
+        return mapped
+      })
+      const files = filesByRow.flat(2)
+      if (files.length) {
+        event.preventDefault()
+        const startRow = Number(imageCell.dataset.row)
+        setOrders((current) => {
+          const expanded = [...current]
+          while (expanded.length < startRow + filesByRow.length) expanded.push(blankOrder(origin))
+          return expanded.map((order, rowIndex) => {
+          const rowSlots = filesByRow[rowIndex - startRow] ?? []
+          if (rowIndex < startRow) return order
+          let next = order
+          rowSlots.forEach((rowFiles, slotIndex) => {
+            const targetSlot = slots[slotIndex]?.key
+            if (!targetSlot || !rowFiles.length) return
+            const existing = next[targetSlot].length
+            const drafts: DraftImage[] = rowFiles.slice(0, Math.max(0, MAX_DESIGN_DEV_ORDER_IMAGES - existing)).map((file) => ({ id: crypto.randomUUID(), name: file.name, url: URL.createObjectURL(file), file }))
+            if (drafts.length) next = { ...next, [targetSlot]: [...next[targetSlot], ...drafts] }
+          })
+          return next
+          })
+        })
+        return
+      }
+    }
+    const cells = htmlTable?.cells ?? (text ? parseClipboard(text) : [])
     if (!cells.length || (cells.length === 1 && cells[0].length === 1)) return
     event.preventDefault()
     const cell = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('[data-grid-cell]') : null
