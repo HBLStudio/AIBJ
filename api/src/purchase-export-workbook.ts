@@ -37,7 +37,7 @@ export type PurchaseExportRecord = {
 export type PurchaseTemplateKind = '易发配件' | '金货'
 
 export function purchaseTemplateKindForRecord(record: Pick<PurchaseExportRecord, 'supplier' | 'material'>): PurchaseTemplateKind | null {
-  if (record.supplier.trim() === '易发配件') return '易发配件'
+  if (record.supplier.trim().includes('易发配件')) return '易发配件'
   if (isGoldMaterial(record.material)) return '金货'
   return null
 }

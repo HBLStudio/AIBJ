@@ -6,7 +6,7 @@ export const SKIP_LABOR_CONFIRMATION_KEY = 'skipLaborConfirmation'
 export function skipLaborConfirmationAllowed(input: { material?: string | null; supplier?: string | null }) {
   const material = input.material?.trim() || ''
   const supplier = input.supplier?.trim() || ''
-  return supplier === '易发配件' || isGoldMaterial(material)
+  return supplier.includes('易发配件') || isGoldMaterial(material)
 }
 
 export function assertSkipLaborConfirmationAllowed(input: { material?: string | null; supplier?: string | null }) {

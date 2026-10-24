@@ -14,6 +14,7 @@ import {
 test('skipping labor is limited to gold materials or 易发配件', () => {
   assert.equal(skipLaborConfirmationAllowed({ material: '18K', supplier: '其他供应商' }), true)
   assert.equal(skipLaborConfirmationAllowed({ material: 'S925', supplier: '易发配件' }), true)
+  assert.equal(skipLaborConfirmationAllowed({ material: 'S925', supplier: '易发配件（含包装）' }), true)
   assert.equal(skipLaborConfirmationAllowed({ material: 'S925', supplier: '其他供应商' }), false)
   assert.throws(
     () => assertSkipLaborConfirmationAllowed({ material: '铜', supplier: '其他供应商' }),

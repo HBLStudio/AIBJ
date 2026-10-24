@@ -25,7 +25,7 @@ export const gridAttachmentColumns = [
   { slot: 'customerLogos', label: '客户 Logo', accept: 'image/*' },
   { slot: 'dxfFiles', label: 'DXF', accept: '.dxf' },
 ] as const
-export const requiredGridFields = new Set<GridField>(['sku', 'orderType', 'urgency', 'orderQuantity', 'productionRequirements'])
+export const requiredGridFields = new Set<GridField>(['sku', 'orderType', 'urgency', 'orderQuantity', 'style', 'material', 'productionRequirements'])
 
 export const newGridRow = (): GridRow => ({
   rowId: globalThis.crypto.randomUUID(), idempotencyKey: globalThis.crypto.randomUUID(),

@@ -38,10 +38,23 @@ async function dragDown(page: Page, from: number, to: number, label: string) {
 
 test('material and style use fixed dropdown tags and are submitted with the order', async ({ page }, testInfo) => {
   await openGrid(page)
+  const dialog = page.getByRole('dialog', { name: '新建生产单' })
   const material = page.getByLabel('第1行材质', { exact: true })
   const style = page.getByLabel('第1行款式', { exact: true })
   await expect(material).toHaveValue('')
   await expect(style).toHaveValue('')
+  await expect(dialog.getByRole('columnheader', { name: '款式 *', exact: true })).toHaveCSS('color', 'rgb(169, 74, 54)')
+  await expect(dialog.getByRole('columnheader', { name: '材质 *', exact: true })).toHaveCSS('color', 'rgb(169, 74, 54)')
+  let posts = 0
+  await page.route('**/api/production-workspace', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    posts++
+    return route.fulfill({ status: 201, json: { orderId: 'unexpected', status: 'created', syncStatus: 'synced' } })
+  })
+  await page.getByRole('button', { name: '提交生产单', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toContainText('请选择款式。')
+  await expect(dialog.getByRole('alert')).toContainText('请选择材质。')
+  expect(posts).toBe(0)
   await material.selectOption('S925')
   await style.selectOption('戒指')
   await expect(material.locator('..')).toContainText('S925')
@@ -67,6 +80,7 @@ test('material and style use fixed dropdown tags and are submitted with the orde
   await expect(style).toBeInViewport()
   await page.screenshot({ path: testInfo.outputPath('production-material-style.png'), fullPage: true })
   let submitted: Record<string, unknown> | undefined
+  await page.unroute('**/api/production-workspace')
   await page.route('**/api/production-workspace', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback()
     const body = route.request().postDataBuffer()!.toString('utf8')
@@ -292,7 +306,7 @@ test('keeps compact row identity visible while scrolling to individual attachmen
   await openGrid(page)
   const dialog = page.getByRole('dialog', { name: '新建生产单' })
   await expect(dialog.locator('footer')).toHaveText('取消提交生产单')
-  for (const label of ['SKU', '订单类型', '紧急程度', '下单数量', '生产要求', '产品图']) {
+  for (const label of ['SKU', '订单类型', '紧急程度', '下单数量', '款式', '材质', '生产要求', '产品图']) {
     await expect(dialog.getByRole('columnheader', { name: `${label} *`, exact: true })).toHaveCSS('color', 'rgb(169, 74, 54)')
   }
   for (const label of ['预计大货数量', '客户 Logo', 'DXF']) {

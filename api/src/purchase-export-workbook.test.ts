@@ -33,6 +33,7 @@ function record(overrides: Partial<PurchaseExportRecord> = {}): PurchaseExportRe
 
 test('易发配件 takes priority over the K 金 sheet', () => {
   assert.equal(purchaseTemplateKindForRecord(record({ material: '18K', supplier: '易发配件' })), '易发配件')
+  assert.equal(purchaseTemplateKindForRecord(record({ material: '18K', supplier: '易发配件（含包装）' })), '易发配件')
   assert.equal(purchaseTemplateKindForRecord(record({ material: '18K', supplier: '其他供应商' })), '金货')
   assert.equal(purchaseTemplateKindForRecord(record({ material: 'S925', supplier: '其他供应商' })), null)
 })

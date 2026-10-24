@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fillGridDown, gridColumns, newGridRow, orderedGridColumns, parseGridClipboard, pasteGridCells, reorderGridColumn } from './productionOrderGridModel'
+import { fillGridDown, gridColumns, newGridRow, orderedGridColumns, parseGridClipboard, pasteGridCells, reorderGridColumn, requiredGridFields } from './productionOrderGridModel'
+
+test('marks material and style as required production order fields', () => {
+  assert.equal(requiredGridFields.has('style'), true)
+  assert.equal(requiredGridFields.has('material'), true)
+})
 
 test('parses Excel TSV cells with quoted tabs and newlines', () => {
   assert.deepEqual(parseGridClipboard('SKU-1\t"样品"\t"需要\n激光"\nSKU-2\t大货\t正常'), [
