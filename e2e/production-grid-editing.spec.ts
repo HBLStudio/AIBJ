@@ -283,9 +283,9 @@ test('order type retains the full selected value', async ({ page }) => {
   await expect(choice).toHaveAttribute('data-value', '大货')
 })
 
-test('keeps a fixed field order without a custom order control', async ({ page }) => {
+test('starts with the default field order before custom ordering', async ({ page }) => {
   await openGrid(page)
-  await expect(page.getByRole('button', { name: '字段顺序', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '字段顺序', exact: true })).toBeVisible()
   const grid = page.getByLabel('生产单编辑表格', { exact: true })
   await expect(grid.getByRole('columnheader').nth(2)).toContainText('订单类型')
   await expect(grid.getByRole('columnheader').nth(3)).toContainText('是否需要确认CAD')

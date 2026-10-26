@@ -73,7 +73,7 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
       }
     }
     const rawObject = rawInput && typeof rawInput === 'object' ? rawInput as Record<string, unknown> : {}
-    const creationRole = resolveProductionCreationRole(createRoles, rawObject.creationRole)
+    const creationRole = resolveProductionCreationRole(roles, rawObject.creationRole, createRoles)
     if (!creationRole) return inputError('production_order_creation_role_invalid', 403, 'creationRole')
     const laborEntryRole = creationRole === 'sales' ? null : creationRole
     if (uploadedFiles.some(({ slot }) => !(productionCreationAttachmentSlots[creationRole] as readonly string[]).includes(slot))) return inputError('production_order_identity_attachment_invalid')

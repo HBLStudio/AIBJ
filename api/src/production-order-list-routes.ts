@@ -85,7 +85,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const roles = await getProductionWorkspaceRoles(pool, session)
     if (!hasProductionWorkspaceAccess(roles)) return reply.code(403).send({ error: 'production_workspace_forbidden' })
     const actionKeys = await getPolicyActionKeys(pool, session, 'production')
-    const creationRoles = session.grayEnabled === true ? productionCreationRoles(await getPolicyRoles(pool, session, ['production'], 'production.order.create', [...roles])) : []
+    const creationRoles = session.grayEnabled === true ? productionCreationRoles(roles, await getPolicyRoles(pool, session, ['production'], 'production.order.create', [...roles])) : []
     const canSeeSupplier = roles.has('super_admin') || !roles.has('sales')
     const query = request.query as {
       view?: string

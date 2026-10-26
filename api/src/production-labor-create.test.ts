@@ -122,8 +122,8 @@ test('labor failure rolls back the production order and files; same request can 
   } finally { await f.cleanup() }
 })
 
-for (const creationRole of ['sales', 'design_dev', 'quoter']) test('multi-role explicitly creates as ' + creationRole, async () => {
-  const f = await fixture(['sales', 'design_dev', 'quoter'])
+for (const creationRole of ['sales', 'design_dev', 'quoter']) test('super admin explicitly creates as ' + creationRole, async () => {
+  const f = await fixture(['super_admin', 'sales', 'design_dev', 'quoter'])
   try {
     const result = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...orderForm('样品', { creationRole }) })
     assert.equal(result.statusCode, 201, result.body)
@@ -131,6 +131,35 @@ for (const creationRole of ['sales', 'design_dev', 'quoter']) test('multi-role e
     assert.equal((order.params[3] as Record<string, unknown>).creationRole, creationRole)
     assert.equal(order.params[7], creationRole === 'sales' ? '待指派跟单员' : '工费确认中')
     assert.equal(f.queries.filter(({ sql }) => sql.includes('INSERT INTO labor_fee_confirmations')).length, creationRole === 'sales' ? 0 : 1)
+  } finally { await f.cleanup() }
+})
+for (const requested of [undefined, 'design_dev', 'sales', 'quoter']) test('design developer with multiple roles is locked for request ' + String(requested), async () => {
+  const f = await fixture(['sales', 'design_dev', 'quoter'])
+  try {
+    const list = await f.app.inject({ method: 'GET', url: '/api/production-workspace', headers: { cookie: 'session=test' } })
+    assert.deepEqual(list.json().permissions.creationRoles, ['design_dev'])
+    const result = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...orderForm('样品', requested ? { creationRole: requested } : {}) })
+    const allowed = requested === undefined || requested === 'design_dev'
+    assert.equal(result.statusCode, allowed ? 201 : 403, result.body)
+    const order = f.queries.find(({ sql }) => sql.includes('INSERT INTO production_orders'))
+    if (allowed) {
+      assert.equal((order!.params[3] as Record<string, unknown>).creationRole, 'design_dev')
+      assert.equal(order!.params[7], '工费确认中')
+    } else {
+      assert.equal(result.json().error, 'production_order_creation_role_invalid')
+      assert.equal(order, undefined)
+    }
+  } finally { await f.cleanup() }
+})
+test('design identity cannot fall back to sales when design creation policy is denied', async () => {
+  const f = await fixture(['sales', 'design_dev', 'quoter'], true, true, ['sales', 'quoter'])
+  try {
+    const list = await f.app.inject({ method: 'GET', url: '/api/production-workspace', headers: { cookie: 'session=test' } })
+    assert.deepEqual(list.json().permissions.creationRoles, [])
+    assert.equal(list.json().permissions.createManual, false)
+    const result = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...orderForm('样品', { creationRole: 'sales' }) })
+    assert.equal(result.statusCode, 403)
+    assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO production_orders')), false)
   } finally { await f.cleanup() }
 })
 for (const [roles, requested] of [[['sales'], 'quoter'], [['quoter'], 'sales'], [['sales', 'quoter'], undefined]] as const) test('reject unauthorized or omitted ambiguous identity ' + String(requested), async () => {

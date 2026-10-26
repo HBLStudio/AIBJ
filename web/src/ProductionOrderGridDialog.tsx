@@ -8,9 +8,12 @@ import { manualProductionErrorMessages } from '../../shared/manual-production-or
 import { readableProductionOrderError } from './productionOrderErrors'
 import { UiButton } from './UiButton'
 import { ProductionOrderGridTable } from './ProductionOrderGridTable'
-import { GRID_MAX_ROWS, appendImportedProductionRows, fillGridDown, creationGridAttachmentColumns, creationGridColumns, newGridRow, parseGridClipboard, pasteGridCells, updateGridCell, validateGridAttachments, type GridField, type GridRow } from './productionOrderGridModel'
+import { GRID_MAX_ROWS, appendImportedProductionRows, fillGridDown, creationGridDisplayColumns, newGridRow, parseGridClipboard, updateGridCell, validateGridAttachments, type GridField, type GridRow } from './productionOrderGridModel'
 import { clipboardImageFilesByCell, parseClipboardHtmlTable } from './clipboardImageGrid'
 import { ProductionGridExcelActions } from './ProductionGridExcelActions'
+import { ProductionGridColumnSettings } from './ProductionGridColumnSettings'
+import { readProductionGridColumnOrder, saveProductionGridColumnOrder } from './productionGridColumnOrder'
+import { pasteProductionGridClipboard } from './productionGridClipboard'
 
 function clipboardCells(event: ClipboardEvent) {
   const html = event.clipboardData.getData('text/html')
@@ -26,8 +29,9 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
   onClose: () => void; onCreated: (orderId: string) => void
 }) {
   const role = creationRole ?? 'sales'
-  const gridColumns = creationGridColumns(role)
-  const gridAttachmentColumns = creationGridAttachmentColumns(role)
+  const [columnOrder, setColumnOrder] = useState<string[]>(() => readProductionGridColumnOrder(role))
+  const [orderWarning, setOrderWarning] = useState('')
+  const displayColumns = creationGridDisplayColumns(role, columnOrder)
   const [rows, setRows] = useState<GridRow[]>(() => initialRows ?? [newGridRow()])
   const [rowsToAdd, setRowsToAdd] = useState('1')
   const [rowHeight, setRowHeight] = useState(41)
@@ -93,7 +97,8 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
   }
   const paste = (event: ClipboardEvent, rowIndex = 0, column = 0) => {
     if (busyRef.current || rows[rowIndex]?.ok) { event.preventDefault(); return }
-    const attachment = gridAttachmentColumns[column - gridColumns.length]
+    const selected = displayColumns[column]
+    const attachment = selected && 'slot' in selected ? selected : undefined
     const html = event.clipboardData.getData('text/html')
     const htmlTable = parseClipboardHtmlTable(html)
     const text = event.clipboardData.getData('text/plain')
@@ -102,55 +107,9 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
     const sourceColumns = cells?.reduce((max, row) => Math.max(max, row.length), 0) || 1
     const rawFiles = Array.from(event.clipboardData.files ?? [])
     const imageGrid = clipboardImageFilesByCell(event.clipboardData, htmlTable, sourceRows, sourceColumns)
-    const imageFilesByRow = imageGrid.map((row) => row.flat())
-    const filesByRow = attachment?.slot === 'dxfFiles' && rawFiles.length && !imageFilesByRow.flat().length
-      ? rawFiles.reduce<File[][]>((mapped, file, index) => {
-        mapped[Math.min(mapped.length - 1, index)]!.push(file)
-        return mapped
-      }, Array.from({ length: Math.max(1, sourceRows) }, () => []))
-      : imageFilesByRow
-    const files = filesByRow.flat()
-    if (files.length && attachment) {
-      event.preventDefault()
-      const nextRows = [...rows]
-      while (nextRows.length < rowIndex + filesByRow.length) nextRows.push(newGridRow())
-      const targetAttachmentOffset = column - gridColumns.length
-      const targetFilesByRow = imageGrid.map((row) => {
-        const slots = gridAttachmentColumns.map(() => [] as File[])
-        row.forEach((rowFiles, sourceColumn) => {
-          const targetSlot = targetAttachmentOffset + sourceColumn
-          if (targetSlot >= 0 && targetSlot < slots.length) slots[targetSlot]!.push(...rowFiles)
-        })
-        if (attachment.slot === 'dxfFiles' && rawFiles.length && !imageFilesByRow.flat().length) {
-          slots[targetAttachmentOffset]?.push(...(filesByRow[imageGrid.indexOf(row)] ?? []))
-        }
-        return slots
-      })
-      const invalid = targetFilesByRow.some((rowSlots, offset) => {
-        const target = nextRows[rowIndex + offset]
-        if (!target || target.ok) return true
-        try {
-          validateGridAttachments([...(target.attachments ?? []), ...rowSlots.flatMap((rowFiles, slotIndex) => rowFiles.map((file) => ({ slot: gridAttachmentColumns[slotIndex]!.slot, file })))])
-          return false
-        } catch (reason) {
-          setMessage(reason instanceof Error ? reason.message : '添加附件失败，请重试。')
-          return true
-        }
-      })
-      if (!invalid) setRows((current) => {
-        const expanded = [...current]
-        while (expanded.length < rowIndex + targetFilesByRow.length) expanded.push(newGridRow())
-        return expanded.map((row, offset) => {
-        const rowSlots = targetFilesByRow[offset - rowIndex] ?? []
-        const additions = rowSlots.flatMap((rowFiles, slotIndex) => rowFiles.map((file) => ({ slot: gridAttachmentColumns[slotIndex]!.slot, file })))
-        if (!additions.length || offset < rowIndex || row.ok) return row
-        return { ...row, attachments: [...(row.attachments ?? []), ...additions], result: undefined }
-        })
-      })
-      return
-    }
+    const hasImages = imageGrid.some((row) => row.some((files) => files.length))
     // Excel may include a rendered image alongside the copied cell values.
-    if (!cells) {
+    if (!cells && (!attachment || (!hasImages && attachment.slot !== 'dxfFiles'))) {
       if (rawFiles.length) {
         event.preventDefault()
         setMessage(rawFiles.some((file) => /\.xlsx?$/i.test(file.name))
@@ -162,12 +121,12 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
     // Plain prose in a textarea keeps its normal editing behavior, including line breaks.
     if (event.target instanceof HTMLTextAreaElement && !text.includes('\t') && !/<table[\s>]/i.test(html)) return
     event.preventDefault()
-    try { setRows(pasteGridCells(rows, rowIndex, column, cells, role)); setMessage('') }
+    try { setRows(pasteProductionGridClipboard(rows, rowIndex, column, cells, imageGrid, rawFiles, role, columnOrder)); setMessage('') }
     catch (reason) { setMessage(reason instanceof Error ? reason.message : '粘贴失败，请检查单元格范围。') }
   }
   const fill = (sourceRow: number, endRow: number, column: number) => {
     if (busyRef.current) return
-    try { setRows(fillGridDown(rows, sourceRow, endRow, column, role)); setMessage('') }
+    try { setRows(fillGridDown(rows, sourceRow, endRow, column, role, columnOrder)); setMessage('') }
     catch (reason) { setMessage(reason instanceof Error ? reason.message : '向下填充失败，请重试。') }
   }
   const submit = async () => {
@@ -231,6 +190,11 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
             onImported={(imported) => {
               setRows(appendImportedProductionRows(rows, imported))
             }} />
+          <ProductionGridColumnSettings role={role} order={columnOrder} disabled={busy} onChange={(next) => {
+            if (busyRef.current) return
+            setColumnOrder(next)
+            setOrderWarning(saveProductionGridColumnOrder(role, next) ? '' : '字段顺序已在本次弹窗生效，但浏览器未能保存；下次打开可能恢复默认。')
+          }} />
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2 text-sm text-[#42645a]">
             <span>行高</span>
             <div role="group" aria-label="行高" className="flex overflow-hidden rounded-md border border-border">
@@ -250,11 +214,12 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
           </div>
         </div>
         <p className="rounded-lg border border-[#cce9df] bg-[#f1faf6] px-3 py-2 text-xs leading-6 text-[#42645a]">
-          选中起始单元格后按 Ctrl+V，可粘贴 Excel 单元格区域；带表头时按列名匹配。拖动单元格右下角的小方块向下填充，双击可填充到最后一行。右上角可切换低、中、高行高，或输入 41–200 px 的自定义行高。附件列支持粘贴、拖入或选择实际文件。
+          选中起始单元格后按 Ctrl+V，可粘贴 Excel 单元格区域；无表头按当前字段顺序填写，带表头时按列名匹配。通过「字段顺序」调整字段及附件列位置。拖动单元格右下角的小方块向下填充，双击可填充到最后一行。右上角可切换低、中、高行高，或输入 41–200 px 的自定义行高。附件列支持粘贴、拖入或选择实际文件。
           也可下载模板后导入 .xlsx，请把图片嵌入所选身份模板的对应单元格；业务员 DXF 不从 Excel 提取，请导入后逐行添加。导入会保留已有草稿并追加，检查后再提交。
         </p>
         {message && <p role="alert" className="whitespace-pre-line rounded bg-danger-surface p-2 text-sm text-danger">{message}</p>}
-        <ProductionOrderGridTable key={role} creationRole={role} rows={rows} busy={busy} onUpdate={update} onFiles={addFiles} onRemoveFile={removeFile}
+        {orderWarning && <p role="status" className="rounded bg-warning-surface p-2 text-sm text-warning">{orderWarning}</p>}
+        <ProductionOrderGridTable key={`${role}:${columnOrder.join(',')}`} creationRole={role} columnOrder={columnOrder} rows={rows} busy={busy} onUpdate={update} onFiles={addFiles} onRemoveFile={removeFile}
           rowHeight={rowHeight}
           onDelete={(rowId) => { if (!busyRef.current) setRows((current) => current.filter((row) => row.rowId !== rowId || row.ok)) }}
           onPaste={paste} onFill={fill} />

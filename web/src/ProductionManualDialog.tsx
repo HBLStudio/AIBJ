@@ -4,7 +4,7 @@ import { PRODUCTION_CREATION_ROLES, productionCreationRoles, type ProductionCrea
 import type { GridRow } from './productionOrderGridModel'
 
 export function ProductionManualDialog({ roleCodes = ['sales'], authorizedRoles, onClose, onCreated }: { roleCodes?: string[]; authorizedRoles?: ProductionCreationRole[]; onClose: () => void; onCreated: (orderId: string) => void }) {
-  const available = productionCreationRoles(roleCodes).filter((role) => !authorizedRoles || authorizedRoles.includes(role))
+  const available = productionCreationRoles(roleCodes, authorizedRoles)
   const [selectedRole, setRole] = useState<ProductionCreationRole | null>(available.length === 1 ? available[0]! : null)
   const role = selectedRole && available.includes(selectedRole) ? selectedRole : available.length === 1 ? available[0]! : null
   const [busy, setBusy] = useState(false)
@@ -18,7 +18,7 @@ export function ProductionManualDialog({ roleCodes = ['sales'], authorizedRoles,
         {PRODUCTION_CREATION_ROLES.filter(({ code }) => available.includes(code)).map(({ code, label }) => <option key={code} value={code}>{label}</option>)}
       </select>}
     </label>
-    <span className="text-xs text-muted">{!available.length ? '当前身份没有新建生产单权限。' : !role ? '请先选择本次建单身份。' : role === 'sales' ? '按正常生产流程创建；切换身份分别保留草稿。' : '创建后进入工费报价处理，仍需提交审核；切换身份分别保留草稿。'}</span>
+    <span className="text-xs text-muted">{!available.length ? '当前身份没有新建生产单权限。' : !role ? '请先选择本次建单身份。' : <>{role === 'sales' ? '按正常生产流程创建。' : '创建后进入工费报价处理，仍需提交审核。'}{available.length > 1 && '切换身份分别保留草稿。'}</>}</span>
   </div>
   return <ProductionOrderGridDialog key={role ?? 'choose'} creationRole={role} identityControls={selector}
     initialRows={role ? drafts.current[role] : undefined}

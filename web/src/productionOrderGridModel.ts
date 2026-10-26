@@ -57,6 +57,20 @@ export function creationGridAttachmentColumns(role: ProductionCreationRole = 'sa
   const slots = role === 'sales' ? ['productImages', 'customerLogos', 'dxfFiles'] : role === 'design_dev' ? ['productImages', 'packagingImages'] : ['productImages', 'cadImages']
   return allGridAttachmentColumns.filter(({ slot }) => slots.includes(slot))
 }
+export type GridDisplayColumn = GridColumn | (typeof allGridAttachmentColumns)[number]
+export const gridColumnId = (column: GridDisplayColumn) => 'key' in column ? column.key : column.slot
+
+export function creationGridDisplayColumns(role: ProductionCreationRole = 'sales', order?: unknown): GridDisplayColumn[] {
+  const defaults: GridDisplayColumn[] = [...creationGridColumns(role), ...creationGridAttachmentColumns(role)]
+  if (!Array.isArray(order)) return defaults
+  const byId = new Map(defaults.map((column) => [gridColumnId(column) as string, column]))
+  const result: GridDisplayColumn[] = []
+  for (const id of order) {
+    const column = typeof id === 'string' ? byId.get(id) : undefined
+    if (column) { result.push(column); byId.delete(id) }
+  }
+  return [...result, ...byId.values()]
+}
 export const requiredGridFields = new Set<GridField>(['orderType', 'needsCadConfirmation', 'needsMold', 'urgency', 'orderQuantity', 'style', 'material', 'productionRequirements'])
 
 export const newGridRow = (): GridRow => ({
@@ -121,17 +135,21 @@ function headerKey(value: string) {
   return headerAliases[label] ?? allGridColumns.find((col) => col.label === label)?.key
     ?? allGridAttachmentColumns.find((col) => col.label.replace(/\s/g, '') === label)?.slot
 }
+export function productionGridClipboardHeaders(cells: string[][]) {
+  const headers = cells[0]?.map(headerKey) ?? []
+  return headers.length > 1 && headers.every(Boolean) && new Set(headers).size === headers.length ? headers : null
+}
 
-export function pasteGridCells(rows: GridRow[], startRow: number, startColumn: number, cells: string[][], role: ProductionCreationRole = 'sales'): GridRow[] {
+export function pasteGridCells(rows: GridRow[], startRow: number, startColumn: number, cells: string[][], role: ProductionCreationRole = 'sales', columnOrder?: readonly string[]): GridRow[] {
   const columns = creationGridColumns(role)
   const attachments = creationGridAttachmentColumns(role)
-  const headers = cells[0]?.map(headerKey) ?? []
-  const hasHeaders = headers.length > 1 && headers.every(Boolean) && new Set(headers).size === headers.length
+  const headers = productionGridClipboardHeaders(cells)
+  const hasHeaders = headers !== null
   if (hasHeaders && headers.some((key) => ![...columns.map((col) => col.key), ...attachments.map((col) => col.slot)].includes(key as never))) throw new Error('粘贴内容包含其他建单身份的字段，请先切换建单身份。')
   const data = hasHeaders ? cells.slice(1) : cells
   if (!data.length) return rows
   if (startRow + data.length > GRID_MAX_ROWS) throw new Error('粘贴后超过 100 行，请减少粘贴范围。')
-  const visibleKeys = [...columns.map((column) => column.key), ...attachments.map((column) => column.slot)]
+  const visibleKeys = creationGridDisplayColumns(role, columnOrder).map(gridColumnId)
   if (data.some((line) => !hasHeaders && startColumn + line.length > visibleKeys.length)) throw new Error('粘贴列数超出表格，请从正确的起始单元格粘贴。')
   const next = [...rows]
   while (next.length < startRow + data.length) next.push(newGridRow())
@@ -169,13 +187,13 @@ export function validateGridAttachments(attachments: ProductionOrderFile[]) {
   if (attachments.reduce((size, item) => size + item.file.size, 0) > 16 * 1024 * 1024) throw new Error('每行附件总大小不能超过 16MB。')
 }
 
-export function fillGridDown(rows: GridRow[], sourceRow: number, endRow: number, column: number, role: ProductionCreationRole = 'sales'): GridRow[] {
+export function fillGridDown(rows: GridRow[], sourceRow: number, endRow: number, column: number, role: ProductionCreationRole = 'sales', columnOrder?: readonly string[]): GridRow[] {
   if (endRow <= sourceRow) return rows
   const source = rows[sourceRow]
   if (source.ok) return rows
-  const fields = creationGridColumns(role)
-  const field = fields[column]
-  const attachment = creationGridAttachmentColumns(role)[column - fields.length]
+  const selected = creationGridDisplayColumns(role, columnOrder)[column]
+  const field = selected && 'key' in selected ? selected : undefined
+  const attachment = selected && 'slot' in selected ? selected : undefined
   return rows.map((row, index) => {
     if (index <= sourceRow || index > endRow) return row
     if (row.ok) throw new Error('填充范围包含已创建的行，请缩小范围。')

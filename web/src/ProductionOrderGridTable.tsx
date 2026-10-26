@@ -5,7 +5,7 @@ import { DataWorkspaceSelectTag } from './DataWorkspaceSelectTag'
 import { FieldSelect } from './FieldSelect'
 import { ProductionGridAttachmentSlot } from './ProductionGridAttachmentSlot'
 import type { ProductionCreationRole } from '../../shared/production-creation-role'
-import { creationGridAttachmentColumns, creationGridColumns, gridCellValue, requiredGridFields, type GridField, type GridRow } from './productionOrderGridModel'
+import { creationGridDisplayColumns, gridColumnId, gridCellValue, requiredGridFields, type GridField, type GridRow } from './productionOrderGridModel'
 
 type Position = { row: number; column: number }
 type FillRange = Position & { endRow: number }
@@ -19,6 +19,7 @@ const numericGridFields = new Set<GridField>(['orderQuantity', 'expectedQuantity
 const numericDraftPattern = /^(?:\d+(?:\.\d*)?|\.\d*)?$/
 type Props = {
   creationRole?: ProductionCreationRole; rows: GridRow[]; busy: boolean
+  columnOrder?: readonly string[]
   rowHeight: number
   onUpdate: (rowId: string, key: GridField, value: string) => void
   onFiles: (rowId: string, slot: ProductionOrderFile['slot'], files: File[]) => void
@@ -28,7 +29,7 @@ type Props = {
   onFill: (sourceRow: number, endRow: number, column: number) => void
 }
 
-export function ProductionOrderGridTable({ creationRole = 'sales', rows, busy, rowHeight: defaultRowHeight, onUpdate, onFiles, onRemoveFile, onDelete, onPaste, onFill }: Props) {
+export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, rows, busy, rowHeight: defaultRowHeight, onUpdate, onFiles, onRemoveFile, onDelete, onPaste, onFill }: Props) {
   const [selected, setSelected] = useState<Position>({ row: 0, column: 0 })
   const [preview, setPreview] = useState<FillRange | null>(null)
   const dragging = useRef<FillRange | null>(null)
@@ -63,13 +64,12 @@ export function ProductionOrderGridTable({ creationRole = 'sales', rows, busy, r
     }
   }, [busy, onFill])
 
-  const columns = creationGridColumns(creationRole)
-  const gridAttachmentColumns = creationGridAttachmentColumns(creationRole)
-  const gridColumnCount = columns.length + gridAttachmentColumns.length
+  const columns = creationGridDisplayColumns(creationRole, columnOrder)
+  const gridColumnCount = columns.length
   const focusCell = (row: number, column: number) => {
     const cell = table.current?.querySelector<HTMLElement>(`[data-grid-row="${row}"][data-grid-column="${column}"]`)
     if (!cell) return false
-    const target = cell.querySelector<HTMLElement>('input:not([type="hidden"]), textarea, button[role="combobox"]') ?? cell
+    const target = cell.querySelector<HTMLElement>('input:not([type="hidden"]):not([type="file"]), textarea, button[role="combobox"]') ?? cell
     target.focus()
     cell.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     setSelected({ row, column })
@@ -114,16 +114,18 @@ export function ProductionOrderGridTable({ creationRole = 'sales', rows, busy, r
 
   return <div className="workspace-table-body-scroll-y max-h-[50vh] overflow-auto rounded-lg border border-border" aria-label="生产单编辑表格">
     <table ref={table} className="w-full min-w-[1790px] table-fixed border-separate border-spacing-0 text-left text-[12px] text-[#40525b]">
-      <colgroup><col style={{ width: 44 }} />{columns.map((col) => <col key={col.key} style={{ width: fieldWidths[col.key] }} />)}
-        <>{gridAttachmentColumns.map(({ slot }) => <col key={slot} style={{ width: 160 }} />)}</><col style={{ width: 48 }} /></colgroup>
+      <colgroup><col style={{ width: 44 }} />{columns.map((col) => <col key={gridColumnId(col)} style={{ width: 'key' in col ? fieldWidths[col.key] : 160 }} />)}<col style={{ width: 48 }} /></colgroup>
       <thead className="sticky top-0 z-20 bg-[#f5f8f8] text-[#52645c]"><tr>
         <th scope="col" className="sticky left-0 z-20 border-b border-r border-[#dce5e5] bg-[#f4f7f7] px-2 py-2">行号</th>
-        {columns.map((col) => <th scope="col" key={col.key} aria-label={`${col.label}${requiredGridFields.has(col.key) ? ' *' : ''}`}
-          style={col.key === 'sku' ? { position: 'sticky', left: pinnedColumns[0]!.left } : undefined}
-          className={`${col.key === 'sku' ? 'z-20' : 'z-10'} ${requiredGridFields.has(col.key) ? 'text-danger' : ''} border-b border-r border-[#dce5e5] bg-[#f4f7f7] px-2 py-2 font-semibold`}>
-          {col.label}{requiredGridFields.has(col.key) ? ' *' : ''}
-        </th>)}
-        {gridAttachmentColumns.map((col) => <th scope="col" key={col.slot} className={`${col.slot === 'productImages' ? 'text-danger' : ''} border-b border-r border-[#dce5e5] bg-[#f4f7f7] px-2 py-2 font-semibold`}>{col.label}{col.slot === 'productImages' ? ' *' : ''}</th>)}
+        {columns.map((col, index) => {
+          const required = 'key' in col ? requiredGridFields.has(col.key) : col.slot === 'productImages'
+          const pinned = index === 0 && 'key' in col && col.key === 'sku'
+          return <th scope="col" key={gridColumnId(col)} aria-label={`${col.label}${required ? ' *' : ''}`}
+            style={pinned ? { position: 'sticky', left: pinnedColumns[0]!.left } : undefined}
+            className={`${pinned ? 'z-20' : 'z-10'} ${required ? 'text-danger' : ''} border-b border-r border-[#dce5e5] bg-[#f4f7f7] px-2 py-2 font-semibold`}>
+            {col.label}{required ? ' *' : ''}
+          </th>
+        })}
         <th scope="col" className="sticky right-0 z-30 border-b border-[#dce5e5] bg-[#f4f7f7] px-2 py-2 shadow-[-1px_0_0_#dce5e6]">操作</th>
       </tr></thead>
       <tbody>{rows.map((row, index) => {
@@ -133,7 +135,18 @@ export function ProductionOrderGridTable({ creationRole = 'sales', rows, busy, r
           {index + 1}
         </td>
         {columns.map((col, column) => {
-          const props = cellProps(index, column, col.key === 'sku')
+          if ('slot' in col) {
+            const items = (row.attachments ?? []).map((item, fileIndex) => ({ ...item, fileIndex })).filter((item) => item.slot === col.slot)
+            const props = cellProps(index, column)
+            return <td key={col.slot} {...props} aria-label={`第${index + 1}行${col.label}附件单元格`} className={`${props.className} h-10`}
+              onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = busy || row.ok ? 'none' : 'copy' }}
+              onDrop={(event) => { event.preventDefault(); if (!busy && !row.ok) onFiles(row.rowId, col.slot, Array.from(event.dataTransfer.files)) }}>
+              <ProductionGridAttachmentSlot row={index + 1} label={col.label} accept={col.accept} disabled={busy || Boolean(row.ok)} items={items}
+                onFiles={(files) => onFiles(row.rowId, col.slot, files)} onRemove={(fileIndex) => onRemoveFile(row.rowId, fileIndex)} />
+              {handle(index, column, col.label)}
+            </td>
+          }
+          const props = cellProps(index, column, column === 0 && col.key === 'sku')
           const value = gridCellValue(row, col.key)
           const numeric = numericGridFields.has(col.key)
           const inputProps = {
@@ -155,18 +168,6 @@ export function ProductionOrderGridTable({ creationRole = 'sales', rows, busy, r
             </div> : col.multiline ? <textarea {...inputProps} rows={1} wrap="soft" title={value}
               style={{ height: rowHeight - 1 }} /> : <input {...inputProps} type={numeric ? 'number' : 'text'} min={numeric ? 0 : undefined} step={numeric ? 'any' : undefined}
               inputMode={numeric ? 'decimal' : undefined} style={{ height: rowHeight - 1 }} />}
-            {handle(index, column, col.label)}
-          </td>
-        })}
-        {gridAttachmentColumns.map((col, attachmentIndex) => {
-          const column = columns.length + attachmentIndex
-          const items = (row.attachments ?? []).map((item, fileIndex) => ({ ...item, fileIndex })).filter((item) => item.slot === col.slot)
-          const props = cellProps(index, column)
-          return <td key={col.slot} {...props} aria-label={`第${index + 1}行${col.label}附件单元格`} className={`${props.className} h-10`}
-            onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = busy || row.ok ? 'none' : 'copy' }}
-            onDrop={(event) => { event.preventDefault(); if (!busy && !row.ok) onFiles(row.rowId, col.slot, Array.from(event.dataTransfer.files)) }}>
-            <ProductionGridAttachmentSlot row={index + 1} label={col.label} accept={col.accept} disabled={busy || Boolean(row.ok)} items={items}
-              onFiles={(files) => onFiles(row.rowId, col.slot, files)} onRemove={(fileIndex) => onRemoveFile(row.rowId, fileIndex)} />
             {handle(index, column, col.label)}
           </td>
         })}

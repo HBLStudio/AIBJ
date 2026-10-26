@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fillGridDown, gridColumns, newGridRow, parseGridClipboard, pasteGridCells, requiredGridFields, updateGridCell } from './productionOrderGridModel'
+import { creationGridDisplayColumns, fillGridDown, gridColumns, newGridRow, parseGridClipboard, pasteGridCells, requiredGridFields, updateGridCell } from './productionOrderGridModel'
 
 test('shows business SKU as optional while keeping material and style required', () => {
   assert.equal(gridColumns.find((column) => column.key === 'sku')?.label, '业务SKU')
@@ -83,4 +83,41 @@ test('keeps the canonical field order for paste and fill operations', () => {
   const pasted = pasteGridCells(rows, 0, 1, [['样品', '是', '否', '紧急']])
   assert.deepEqual(pasted[0]!.orderType, ['样品'])
   assert.equal(pasted[0]!.urgency, '紧急')
+})
+
+test('custom order includes attachments and normalizes stale or invalid preferences', () => {
+  const columns = creationGridDisplayColumns('design_dev', ['productImages', 'supplierUnitPrice', 'productImages', 'salePrice', null, 'sku'])
+  const ids = columns.map((column) => 'key' in column ? column.key : column.slot)
+  assert.deepEqual(ids.slice(0, 3), ['productImages', 'supplierUnitPrice', 'sku'])
+  assert.equal(ids.includes('salePrice' as never), false)
+  assert.equal(new Set(ids).size, ids.length)
+  assert.equal(ids.length, creationGridDisplayColumns('design_dev').length)
+  assert.deepEqual(creationGridDisplayColumns('sales', { bad: true }), creationGridDisplayColumns('sales'))
+})
+
+test('headerless paste and fill follow the displayed order without moving existing values', () => {
+  const order = ['supplierUnitPrice', 'sku', 'productImages', 'gramWeight']
+  const rows = pasteGridCells([newGridRow(), newGridRow()], 0, 0, [['3.5', 'DESIGN-1', '', '2.1']], 'design_dev', order)
+  assert.equal(rows[0]!.supplierUnitPrice, '3.5')
+  assert.equal(rows[0]!.sku, 'DESIGN-1')
+  assert.equal(rows[0]!.gramWeight, '2.1')
+  const filled = fillGridDown(rows, 0, 1, 0, 'design_dev', order)
+  assert.equal(filled[1]!.supplierUnitPrice, '3.5')
+  assert.equal(filled[1]!.sku, '')
+  assert.equal(rows[0]!.sku, 'DESIGN-1')
+})
+
+test('headers still map by field name after display order changes', () => {
+  const rows = pasteGridCells([newGridRow()], 0, 1, [['SKU', '单价'], ['HEADER-1', '0']], 'design_dev', ['productImages', 'supplierUnitPrice', 'sku'])
+  assert.equal(rows[0]!.sku, 'HEADER-1')
+  assert.equal(rows[0]!.supplierUnitPrice, '0')
+})
+
+test('attachment fill follows its displayed column and preserves unrelated files', () => {
+  const image = { slot: 'productImages' as const, file: new File(['product'], 'product.png', { type: 'image/png' }) }
+  const packaging = { slot: 'packagingImages' as const, file: new File(['packaging'], 'packaging.png', { type: 'image/png' }) }
+  const source = { ...newGridRow(), attachments: [image] }
+  const target = { ...newGridRow(), attachments: [packaging] }
+  const rows = fillGridDown([source, target], 0, 1, 0, 'design_dev', ['productImages', 'sku'])
+  assert.deepEqual(rows[1]!.attachments, [packaging, image])
 })

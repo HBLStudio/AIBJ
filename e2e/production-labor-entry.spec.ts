@@ -92,8 +92,8 @@ for (const role of ['design_dev', 'quoter']) {
   })
 }
 
-test('multiple identities switch fields and keep separate drafts', async ({ page }, testInfo) => {
-  const { posts } = await fixture(page, ['sales', 'design_dev', 'quoter'], true)
+test('super admin switches identities and keeps separate drafts', async ({ page }, testInfo) => {
+  const { posts } = await fixture(page, ['super_admin', 'sales', 'design_dev', 'quoter'], true)
   await page.goto('/production-orders')
   await page.getByRole('button', { name: '新建生产单', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '新建生产单', exact: true })
@@ -121,6 +121,26 @@ test('multiple identities switch fields and keep separate drafts', async ({ page
   await dialog.getByLabel('建单身份', { exact: true }).selectOption('quoter')
   await expect(dialog.getByLabel('第1行确认工费', { exact: true })).toHaveValue('6')
   expect(posts).toHaveLength(0)
+})
+test('design developer with multiple roles has fixed identity and submits design fields', async ({ page }, testInfo) => {
+  const { posts } = await fixture(page, ['sales', 'design_dev', 'quoter'], true, ['sales', 'design_dev', 'quoter'])
+  await page.goto('/production-orders')
+  await page.getByRole('button', { name: '新建生产单', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '新建生产单', exact: true })
+  await expect(dialog.getByLabel('建单身份', { exact: true })).toHaveText('设计开发')
+  await expect(dialog.getByRole('combobox', { name: '建单身份', exact: true })).toHaveCount(0)
+  await expect(dialog).not.toContainText('切换身份分别保留草稿')
+  await expect(dialog.getByLabel('第1行单价', { exact: true })).toBeAttached()
+  await expect(dialog.getByLabel('第1行售价', { exact: true })).toHaveCount(0)
+  await expect(dialog.getByLabel('第1行确认工费', { exact: true })).toHaveCount(0)
+  await dialog.getByLabel('导入生产单 Excel', { exact: true }).setInputFiles(await orderFile(page, 'design_dev'))
+  await dialog.getByLabel('第1行单价', { exact: true }).fill('3.5')
+  await page.screenshot({ path: testInfo.outputPath('fixed-design-identity.png'), animations: 'disabled' })
+  await dialog.getByRole('button', { name: '提交生产单', exact: true }).click()
+  await expect(page).toHaveURL(/production-orders\/created-labor/)
+  expect(posts).toHaveLength(1)
+  expect(posts[0]).toContain('"creationRole":"design_dev"')
+  expect(posts[0]).toContain('"supplierUnitPrice":"3.5"')
 })
 
 test('only server-authorized creation identities appear', async ({ page }) => {
