@@ -111,9 +111,10 @@ function productionCell(field: string, record: ProductionListRecord) {
 }
 
 export function ProductionWorkspace({
-  canCreateManual,
+  roleCodes = ['sales'], canCreateManual,
 }: {
   canCreateManual: boolean
+  roleCodes?: string[]
   canSalesAct?: boolean
   canFollowAct?: boolean
 }) {
@@ -275,7 +276,7 @@ export function ProductionWorkspace({
           <WorkspacePagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} onPageSizeChange={(next) => { setPageSize(next); setPage(1) }} />
         </div>
       </section>
-      {createOpen && <ProductionManualDialog onClose={() => setCreateOpen(false)} onCreated={(id) => { setCreateOpen(false); persistNow(); navigate(`/production-orders/${encodeURIComponent(id)}`, { state: { returnTo } }) }} />}
+      {createOpen && <ProductionManualDialog roleCodes={roleCodes} authorizedRoles={data?.permissions?.creationRoles} onClose={() => setCreateOpen(false)} onCreated={(id) => { setCreateOpen(false); persistNow(); navigate(`/production-orders/${encodeURIComponent(id)}`, { state: { returnTo } }) }} />}
       {openMenu && menuStyle && availableFieldIds.has(openMenu.field) && createPortal(
         <ProductionColumnFilterMenu
           field={openMenu.field}

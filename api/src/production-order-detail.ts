@@ -9,6 +9,10 @@ export function productionDetailPayloadForRole(value: unknown, canSeeSupplier: b
     delete payload.supplier
     delete payload.purchaserUnionId
     delete payload.purchaserName
+    delete payload.supplierUnitPrice
+    delete payload.confirmedLaborFee
+    delete payload.supplierNote
+    delete payload.importedTotal
   }
   if (!canSeeFollowerSku) delete payload.followerSku
   return payload

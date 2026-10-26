@@ -88,7 +88,7 @@ export type ProductionListResponse = {
   total: number
   summary: { all: number; todo?: number; assign?: number; cad_submit: number; cad: number; supplier: number; sample: number; follow: number; product_media?: number; mold_media?: number; remake?: number; done: number; void: number }
   categories?: Record<ProductionCategory, number>
-  permissions?: { createManual: boolean; editSalesFields: boolean; editFollowerFields: boolean; canSeeSupplier?: boolean; actions: string[] }
+  permissions?: { createManual: boolean; creationRoles?: Array<'sales' | 'design_dev' | 'quoter'>; editSalesFields: boolean; editFollowerFields: boolean; canSeeSupplier?: boolean; actions: string[] }
   records: ProductionListRecord[]
   columnFilterFields?: Array<{ field: string; type?: string; options?: string[] }>
 }

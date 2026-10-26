@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState, type ClipboardEvent } from 'react'
+import { useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from 'react'
 import { Plus, X } from 'lucide-react'
 import type { ProductionOrderFile } from './ProductionOrderDialog'
 import { requestJsonWithIdempotency } from './apiClient'
-import { manualProductionOrderSchema } from '../../shared/manual-production-order-input'
+import { productionCreationInputSchema } from '../../shared/production-creation-input'
+import type { ProductionCreationRole } from '../../shared/production-creation-role'
 import { manualProductionErrorMessages } from '../../shared/manual-production-order-errors'
 import { readableProductionOrderError } from './productionOrderErrors'
 import { UiButton } from './UiButton'
 import { ProductionOrderGridTable } from './ProductionOrderGridTable'
-import { GRID_MAX_ROWS, appendImportedProductionRows, fillGridDown, gridAttachmentColumns, gridColumns, newGridRow, parseGridClipboard, pasteGridCells, updateGridCell, validateGridAttachments, type GridField, type GridRow } from './productionOrderGridModel'
+import { GRID_MAX_ROWS, appendImportedProductionRows, fillGridDown, creationGridAttachmentColumns, creationGridColumns, newGridRow, parseGridClipboard, pasteGridCells, updateGridCell, validateGridAttachments, type GridField, type GridRow } from './productionOrderGridModel'
 import { clipboardImageFilesByCell, parseClipboardHtmlTable } from './clipboardImageGrid'
 import { ProductionGridExcelActions } from './ProductionGridExcelActions'
 
@@ -19,14 +20,23 @@ function clipboardCells(event: ClipboardEvent) {
   return text ? parseGridClipboard(text) : null
 }
 
-export function ProductionOrderGridDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (orderId: string) => void }) {
-  const [rows, setRows] = useState<GridRow[]>([newGridRow()])
+export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows, identityControls, onRowsChange, onBusyChange, onClose, onCreated }: {
+  creationRole?: ProductionCreationRole | null; initialRows?: GridRow[]; identityControls?: ReactNode
+  onRowsChange?: (rows: GridRow[]) => void; onBusyChange?: (busy: boolean) => void
+  onClose: () => void; onCreated: (orderId: string) => void
+}) {
+  const role = creationRole ?? 'sales'
+  const gridColumns = creationGridColumns(role)
+  const gridAttachmentColumns = creationGridAttachmentColumns(role)
+  const [rows, setRows] = useState<GridRow[]>(() => initialRows ?? [newGridRow()])
   const [rowsToAdd, setRowsToAdd] = useState('1')
   const [rowHeight, setRowHeight] = useState(41)
   const [rowHeightInput, setRowHeightInput] = useState('41')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const busyRef = useRef(false)
+  useEffect(() => { onRowsChange?.(rows) }, [rows, onRowsChange])
+  useEffect(() => { onBusyChange?.(busy) }, [busy, onBusyChange])
   const remainingRows = Math.max(0, GRID_MAX_ROWS - rows.length)
 
   useEffect(() => {
@@ -152,16 +162,16 @@ export function ProductionOrderGridDialog({ onClose, onCreated }: { onClose: () 
     // Plain prose in a textarea keeps its normal editing behavior, including line breaks.
     if (event.target instanceof HTMLTextAreaElement && !text.includes('\t') && !/<table[\s>]/i.test(html)) return
     event.preventDefault()
-    try { setRows(pasteGridCells(rows, rowIndex, column, cells)); setMessage('') }
+    try { setRows(pasteGridCells(rows, rowIndex, column, cells, role)); setMessage('') }
     catch (reason) { setMessage(reason instanceof Error ? reason.message : '粘贴失败，请检查单元格范围。') }
   }
   const fill = (sourceRow: number, endRow: number, column: number) => {
     if (busyRef.current) return
-    try { setRows(fillGridDown(rows, sourceRow, endRow, column)); setMessage('') }
+    try { setRows(fillGridDown(rows, sourceRow, endRow, column, role)); setMessage('') }
     catch (reason) { setMessage(reason instanceof Error ? reason.message : '向下填充失败，请重试。') }
   }
   const submit = async () => {
-    if (busyRef.current) return
+    if (busyRef.current || !creationRole) return
     busyRef.current = true; setBusy(true); setMessage('')
     let firstCreated = ''
     const next = [...rows]
@@ -169,7 +179,7 @@ export function ProductionOrderGridDialog({ onClose, onCreated }: { onClose: () 
       for (let index = 0; index < next.length; index++) {
         const row = next[index]
         if (row.ok) continue
-        const parsed = manualProductionOrderSchema.safeParse({ ...row, orderType: row.orderType[0], needsMold: row.needsMold ?? undefined })
+        const parsed = productionCreationInputSchema.safeParse({ ...row, creationRole: role, orderType: row.orderType[0], needsMold: row.needsMold ?? undefined })
         const errors = parsed.success ? [] : parsed.error.issues.map((issue) => manualProductionErrorMessages[issue.message] ?? '请检查本行字段。')
         if (!(row.attachments ?? []).some((item) => item.slot === 'productImages')) errors.push('请上传产品图片。')
         try { validateGridAttachments(row.attachments ?? []) }
@@ -196,10 +206,10 @@ export function ProductionOrderGridDialog({ onClose, onCreated }: { onClose: () 
     <section role="dialog" aria-modal="true" aria-labelledby="production-grid-title" onPaste={(event) => paste(event)}
       className="ui-dialog flex max-h-[calc(100vh-32px)] w-full max-w-[min(96vw,1600px)] flex-col overflow-hidden rounded-xl border border-border bg-white shadow-xl">
       <header className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
-        <div><h2 id="production-grid-title" className="text-lg font-semibold text-[#1f3038]">新建生产单</h2><p className="mt-1 text-xs text-muted">每行一张生产单，单条与批量统一填写。</p></div>
+        <div><h2 id="production-grid-title" className="text-lg font-semibold text-[#1f3038]">新建生产单</h2><p className="mt-1 text-xs text-muted">每行一张生产单，单条与批量统一填写。</p>{identityControls}</div>
         <button type="button" aria-label="关闭" disabled={busy} onClick={onClose}><X size={18} /></button>
       </header>
-      <div className="min-h-0 flex-1 space-y-3 overflow-auto p-5">
+      <div hidden={!creationRole} className="min-h-0 flex-1 space-y-3 overflow-auto p-5">
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-sm text-[#42645a]">
             添加行数
@@ -217,7 +227,7 @@ export function ProductionOrderGridDialog({ onClose, onCreated }: { onClose: () 
           </label>
           <UiButton icon={Plus} disabled={busy || rows.length >= GRID_MAX_ROWS} onClick={addRows}>添加</UiButton>
           <span className="text-xs text-muted">共 {rows.length} 行 / 最多 {GRID_MAX_ROWS} 行</span>
-          <ProductionGridExcelActions disabled={busy} onBusy={(value) => { busyRef.current = value; setBusy(value) }} onError={setMessage}
+          <ProductionGridExcelActions creationRole={role} disabled={busy} onBusy={(value) => { busyRef.current = value; setBusy(value) }} onError={setMessage}
             onImported={(imported) => {
               setRows(appendImportedProductionRows(rows, imported))
             }} />
@@ -241,10 +251,10 @@ export function ProductionOrderGridDialog({ onClose, onCreated }: { onClose: () 
         </div>
         <p className="rounded-lg border border-[#cce9df] bg-[#f1faf6] px-3 py-2 text-xs leading-6 text-[#42645a]">
           选中起始单元格后按 Ctrl+V，可粘贴 Excel 单元格区域；带表头时按列名匹配。拖动单元格右下角的小方块向下填充，双击可填充到最后一行。右上角可切换低、中、高行高，或输入 41–200 px 的自定义行高。附件列支持粘贴、拖入或选择实际文件。
-          也可下载模板后导入 .xlsx，产品图与客户 Logo 请嵌入对应单元格；DXF 不从 Excel 提取，请导入后逐行添加。导入会保留已有草稿并追加，检查后再提交。
+          也可下载模板后导入 .xlsx，请把图片嵌入所选身份模板的对应单元格；业务员 DXF 不从 Excel 提取，请导入后逐行添加。导入会保留已有草稿并追加，检查后再提交。
         </p>
         {message && <p role="alert" className="whitespace-pre-line rounded bg-danger-surface p-2 text-sm text-danger">{message}</p>}
-        <ProductionOrderGridTable rows={rows} busy={busy} onUpdate={update} onFiles={addFiles} onRemoveFile={removeFile}
+        <ProductionOrderGridTable key={role} creationRole={role} rows={rows} busy={busy} onUpdate={update} onFiles={addFiles} onRemoveFile={removeFile}
           rowHeight={rowHeight}
           onDelete={(rowId) => { if (!busyRef.current) setRows((current) => current.filter((row) => row.rowId !== rowId || row.ok)) }}
           onPaste={paste} onFill={fill} />
@@ -253,7 +263,7 @@ export function ProductionOrderGridDialog({ onClose, onCreated }: { onClose: () 
         </div>}
       </div>
       <footer className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-border px-5 py-4">
-        <div className="flex gap-2"><UiButton disabled={busy} onClick={onClose}>取消</UiButton><UiButton variant="primary" disabled={busy} onClick={() => void submit()}>{busy ? '提交中…' : '提交生产单'}</UiButton></div>
+        <div className="flex gap-2"><UiButton disabled={busy} onClick={onClose}>取消</UiButton><UiButton variant="primary" disabled={busy || !creationRole} onClick={() => void submit()}>{busy ? '提交中…' : '提交生产单'}</UiButton></div>
       </footer>
     </section>
   </div>

@@ -14,6 +14,11 @@ export const manualProductionNumberFields = {
 } as const
 
 export const manualProductionErrorMessages: Record<string, string> = {
+  production_order_creation_role_invalid: '请选择当前身份有权使用的建单身份。',
+  production_order_identity_field_invalid: '包含不属于当前建单身份的字段，请切换身份后重试。',
+  production_order_identity_attachment_invalid: '该附件不属于当前建单身份，请检查后重试。',
+  production_order_labor_number_invalid: '单价、工费及重量须为不小于 0 的有效数字。',
+  production_order_supplier_lookup_failed: '供应商资料暂时无法读取，请稍后重试；本行尚未创建。',
   ...Object.fromEntries(Object.values(manualProductionTextFields).flatMap(({ code, label, max }) => [
     [`production_order_${code}_required`, `请填写${label}。`],
     [`production_order_${code}_invalid`, `${label}格式不正确，请重新填写。`],

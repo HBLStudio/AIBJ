@@ -4,20 +4,21 @@ import type { ProductionOrderFile } from './ProductionOrderDialog'
 import { DataWorkspaceSelectTag } from './DataWorkspaceSelectTag'
 import { FieldSelect } from './FieldSelect'
 import { ProductionGridAttachmentSlot } from './ProductionGridAttachmentSlot'
-import { gridAttachmentColumns, gridCellValue, gridColumns, requiredGridFields, type GridField, type GridRow } from './productionOrderGridModel'
+import type { ProductionCreationRole } from '../../shared/production-creation-role'
+import { creationGridAttachmentColumns, creationGridColumns, gridCellValue, requiredGridFields, type GridField, type GridRow } from './productionOrderGridModel'
 
 type Position = { row: number; column: number }
 type FillRange = Position & { endRow: number }
 const pinnedColumns = [{ left: 44 }]
 const fieldWidths: Record<string, number> = {
   sku: 156, orderType: 108, needsCadConfirmation: 160, needsMold: 144, urgency: 124, orderQuantity: 96, expectedQuantity: 112,
-  style: 180, material: 112,
+  style: 180, material: 112, importedTotal: 140, supplier: 156, supplierUnitPrice: 112, confirmedLaborFee: 112, supplierNote: 200, gramWeight: 112, castingWeight: 112,
   mabangOrder: 132, salePrice: 96, saleCurrency: 96, customerVersionFee: 108, productionRequirements: 200, quoteDetails: 180, remark: 180,
 }
-const numericGridFields = new Set<GridField>(['orderQuantity', 'expectedQuantity', 'salePrice', 'customerVersionFee'])
+const numericGridFields = new Set<GridField>(['orderQuantity', 'expectedQuantity', 'salePrice', 'customerVersionFee', 'supplierUnitPrice', 'confirmedLaborFee', 'gramWeight', 'castingWeight'])
 const numericDraftPattern = /^(?:\d+(?:\.\d*)?|\.\d*)?$/
 type Props = {
-  rows: GridRow[]; busy: boolean
+  creationRole?: ProductionCreationRole; rows: GridRow[]; busy: boolean
   rowHeight: number
   onUpdate: (rowId: string, key: GridField, value: string) => void
   onFiles: (rowId: string, slot: ProductionOrderFile['slot'], files: File[]) => void
@@ -27,7 +28,7 @@ type Props = {
   onFill: (sourceRow: number, endRow: number, column: number) => void
 }
 
-export function ProductionOrderGridTable({ rows, busy, rowHeight: defaultRowHeight, onUpdate, onFiles, onRemoveFile, onDelete, onPaste, onFill }: Props) {
+export function ProductionOrderGridTable({ creationRole = 'sales', rows, busy, rowHeight: defaultRowHeight, onUpdate, onFiles, onRemoveFile, onDelete, onPaste, onFill }: Props) {
   const [selected, setSelected] = useState<Position>({ row: 0, column: 0 })
   const [preview, setPreview] = useState<FillRange | null>(null)
   const dragging = useRef<FillRange | null>(null)
@@ -62,7 +63,8 @@ export function ProductionOrderGridTable({ rows, busy, rowHeight: defaultRowHeig
     }
   }, [busy, onFill])
 
-  const columns = gridColumns
+  const columns = creationGridColumns(creationRole)
+  const gridAttachmentColumns = creationGridAttachmentColumns(creationRole)
   const gridColumnCount = columns.length + gridAttachmentColumns.length
   const focusCell = (row: number, column: number) => {
     const cell = table.current?.querySelector<HTMLElement>(`[data-grid-row="${row}"][data-grid-column="${column}"]`)
@@ -113,7 +115,7 @@ export function ProductionOrderGridTable({ rows, busy, rowHeight: defaultRowHeig
   return <div className="workspace-table-body-scroll-y max-h-[50vh] overflow-auto rounded-lg border border-border" aria-label="生产单编辑表格">
     <table ref={table} className="w-full min-w-[1790px] table-fixed border-separate border-spacing-0 text-left text-[12px] text-[#40525b]">
       <colgroup><col style={{ width: 44 }} />{columns.map((col) => <col key={col.key} style={{ width: fieldWidths[col.key] }} />)}
-        <col style={{ width: 80 }} /><col style={{ width: 80 }} /><col style={{ width: 160 }} /><col style={{ width: 48 }} /></colgroup>
+        <>{gridAttachmentColumns.map(({ slot }) => <col key={slot} style={{ width: 160 }} />)}</><col style={{ width: 48 }} /></colgroup>
       <thead className="sticky top-0 z-20 bg-[#f5f8f8] text-[#52645c]"><tr>
         <th scope="col" className="sticky left-0 z-20 border-b border-r border-[#dce5e5] bg-[#f4f7f7] px-2 py-2">行号</th>
         {columns.map((col) => <th scope="col" key={col.key} aria-label={`${col.label}${requiredGridFields.has(col.key) ? ' *' : ''}`}
@@ -142,7 +144,7 @@ export function ProductionOrderGridTable({ rows, busy, rowHeight: defaultRowHeig
               if (numeric && !numericDraftPattern.test(next)) return
               onUpdate(row.rowId, col.key, next)
             },
-            className: `block w-full min-w-0 bg-transparent px-2.5 text-[13px] text-[#2a3c45] outline-none placeholder:text-[#9aa7a8] disabled:text-[#607078] ${col.multiline ? 'resize-none overflow-auto py-2 leading-6 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#087f68]' : 'focus:bg-[#f7fbf8]'} ${['orderQuantity', 'expectedQuantity', 'salePrice', 'customerVersionFee'].includes(col.key) ? 'text-right' : ''}`,
+            className: `block w-full min-w-0 bg-transparent px-2.5 text-[13px] text-[#2a3c45] outline-none placeholder:text-[#9aa7a8] disabled:text-[#607078] ${col.multiline ? 'resize-none overflow-auto py-2 leading-6 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#087f68]' : 'focus:bg-[#f7fbf8]'} ${['orderQuantity', 'expectedQuantity', 'salePrice', 'customerVersionFee', 'supplierUnitPrice', 'confirmedLaborFee', 'gramWeight', 'castingWeight'].includes(col.key) ? 'text-right' : ''}`,
           }
           return <td key={col.key} {...props} style={{ ...props.style, width: fieldWidths[col.key] }}>
             {col.key === 'needsMold' && row.orderType[0] !== '大货' ? <div aria-label={`第${index + 1}行是否需要确认模具`} aria-disabled="true" className="flex h-full items-center px-2.5 text-[#9aa7a8]">—</div> : col.options ? <div className="flex h-full items-center px-1">

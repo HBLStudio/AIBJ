@@ -5,15 +5,17 @@ import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { getSessionUser } from './feishu-auth.js'
-import { manualProductionOrderSchema } from '../../shared/manual-production-order-input.js'
+import { productionCreationInputSchema } from '../../shared/production-creation-input.js'
 import { multipartLimitError } from '../../shared/upload-limits.js'
 import { canCreateProductionOrder, getProductionWorkspaceRoles } from './production-order-access.js'
-import { hasPolicyAction } from './permission-policies.js'
+import { getPolicyRoles } from './permission-policies.js'
 import { notifyProductionCreated } from './production-order-notifications.js'
 import { convertSalePriceToRmb } from '../../shared/currencies.js'
 import { getSaleExchangeRate } from './exchange-rates.js'
-import { productionLaborEntryRole } from '../../shared/production-entry.js'
+import { productionCreationAttachmentSlots, resolveProductionCreationRole } from '../../shared/production-creation-role.js'
 import { ensureLocalLaborRecord } from './local-labor-record.js'
+import { findSupplierRoster } from './purchaser-users.js'
+import { initializeCreationLaborData } from './production-creation-labor.js'
 
 
 const MAX_ORDER_ATTACHMENT_TOTAL_BYTES = 16 * 1024 * 1024
@@ -30,8 +32,8 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     if (!session.grayEnabled) return reply.code(423).send({ error: 'production_gray_required' })
     const roles = await getProductionWorkspaceRoles(pool, session)
-    const laborEntryRole = productionLaborEntryRole(roles)
-    if (!canCreateProductionOrder(roles) || !await hasPolicyAction(pool, session, 'production', 'production.order.create')) {
+    const createRoles = await getPolicyRoles(pool, session, ['production'], 'production.order.create', [...roles])
+    if (!canCreateProductionOrder(roles) || !createRoles.size) {
       return reply.code(403).send({ error: 'production_order_manual_sales_only' })
     }
     let rawInput: unknown = request.body ?? {}
@@ -39,7 +41,8 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
       request.log.warn({ error, field }, 'Manual production order input rejected')
       return reply.code(status).send({ error, field, requestId: request.id })
     }
-    const uploadedFiles: Array<{ slot: 'productImages' | 'customerLogos' | 'dxfFiles'; filename: string; mimetype: string; buffer: Buffer }> = []
+    type Slot = 'productImages' | 'customerLogos' | 'dxfFiles' | 'packagingImages' | 'cadImages'
+    const uploadedFiles: Array<{ slot: Slot; filename: string; mimetype: string; buffer: Buffer }> = []
     if (request.isMultipart()) {
       let totalBytes = 0
       let payloadSeen = false
@@ -51,13 +54,13 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
             try { rawInput = JSON.parse(String(part.value ?? '{}')) } catch { return inputError('production_order_payload_invalid') }
           } else if (part.type === 'file') {
             const slot = part.fieldname
-            if (slot !== 'productImages' && slot !== 'customerLogos' && slot !== 'dxfFiles') return reply.code(400).send({ error: 'production_order_attachment_invalid' })
+            if (!['productImages', 'customerLogos', 'dxfFiles', 'packagingImages', 'cadImages'].includes(slot)) return reply.code(400).send({ error: 'production_order_attachment_invalid' })
             if (uploadedFiles.filter((file) => file.slot === slot).length >= MAX_ORDER_IMAGE_COUNT) return reply.code(413).send({ error: 'too_many_production_order_attachments' })
             if (slot !== 'dxfFiles' && !part.mimetype.startsWith('image/')) return reply.code(415).send({ error: 'production_order_image_type_invalid' })
             const buffer = await part.toBuffer()
             totalBytes += buffer.byteLength
             if (totalBytes > MAX_ORDER_ATTACHMENT_TOTAL_BYTES) return reply.code(413).send({ error: 'production_order_attachments_too_large' })
-            uploadedFiles.push({ slot, filename: part.filename || 'attachment.bin', mimetype: part.mimetype, buffer })
+            uploadedFiles.push({ slot: slot as Slot, filename: part.filename || 'attachment.bin', mimetype: part.mimetype, buffer })
           }
         }
         if (!payloadSeen) return inputError('production_order_payload_invalid')
@@ -69,12 +72,28 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
         return inputError('production_order_upload_invalid')
       }
     }
-    const parsed = manualProductionOrderSchema.safeParse(rawInput)
+    const rawObject = rawInput && typeof rawInput === 'object' ? rawInput as Record<string, unknown> : {}
+    const creationRole = resolveProductionCreationRole(createRoles, rawObject.creationRole)
+    if (!creationRole) return inputError('production_order_creation_role_invalid', 403, 'creationRole')
+    const laborEntryRole = creationRole === 'sales' ? null : creationRole
+    if (uploadedFiles.some(({ slot }) => !(productionCreationAttachmentSlots[creationRole] as readonly string[]).includes(slot))) return inputError('production_order_identity_attachment_invalid')
+    const parsed = productionCreationInputSchema.safeParse({ ...rawObject, creationRole })
     if (!parsed.success) {
       const issue = parsed.error.issues[0]
       return inputError(issue.path.length ? issue.message : 'production_order_payload_invalid', 400, issue.path[0]?.toString())
     }
     if (!uploadedFiles.some((file) => file.slot === 'productImages')) return reply.code(400).send({ error: 'production_order_product_image_required' })
+    let supplier: Awaited<ReturnType<typeof findSupplierRoster>> = null
+    try {
+      if (parsed.data.supplier) {
+        supplier = await findSupplierRoster(pool, parsed.data.supplier)
+        if (!supplier) return inputError('production_order_supplier_invalid')
+        if (!supplier.purchaserUnionId) return inputError('production_order_purchaser_missing')
+      }
+    } catch (error) {
+      request.log.error({ err: error }, 'Production creation supplier lookup failed')
+      return reply.code(503).send({ error: 'production_order_supplier_lookup_failed', requestId: request.id })
+    }
     const orderQuantity = Number(parsed.data.orderQuantity)
     const salePrice = optionalNumber(parsed.data.salePrice)
     const createdAt = new Date()
@@ -97,7 +116,7 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
     if (parsed.data.handlerId && !handler?.rows[0]) return reply.code(400).send({ error: 'production_order_handler_invalid' })
     const orderId = crypto.randomUUID()
     const writtenPaths: string[] = []
-    const uploadedMeta: Record<'productImages' | 'customerLogos' | 'dxfFiles', Array<Record<string, unknown>>> = { productImages: [], customerLogos: [], dxfFiles: [] }
+    const uploadedMeta: Record<Slot, Array<Record<string, unknown>>> = { productImages: [], customerLogos: [], dxfFiles: [], packagingImages: [], cadImages: [] }
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
@@ -139,6 +158,16 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
       const payload = {
         origin: 'test',
         productionFlow: 'local',
+        creationRole,
+        supplier: parsed.data.supplier,
+        supplierUnitPrice: optionalNumber(parsed.data.supplierUnitPrice),
+        confirmedLaborFee: optionalNumber(parsed.data.confirmedLaborFee),
+        supplierNote: parsed.data.supplierNote,
+        importedTotal: parsed.data.importedTotal,
+        gramWeight: parsed.data.gramWeight,
+        castingWeight: parsed.data.castingWeight,
+        purchaserUnionId: supplier?.purchaserUnionId ?? null,
+        purchaserName: supplier?.purchaserName ?? null,
         ...(laborEntryRole ? { workflowEntry: 'labor', creationRole: laborEntryRole, quoterUnionId: session.unionId } : {}),
         handlerId: parsed.data.handlerId || null,
         mabangOrder: parsed.data.mabangOrder,
@@ -163,6 +192,8 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
         productImages: uploadedMeta.productImages,
         customerLogos: uploadedMeta.customerLogos,
         dxfFiles: uploadedMeta.dxfFiles,
+        packagingImages: uploadedMeta.packagingImages,
+        cadImages: uploadedMeta.cadImages,
       }
       const workflowStatus = laborEntryRole ? '工费确认中' : parsed.data.handlerId
         ? parsed.data.needsCadConfirmation ? '待提交CAD' : '待确认供应商'
@@ -174,14 +205,15 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
         [orderId, session.userId, parsed.data.handlerId || null, payload, session.unionId, parsed.data.sku, parsed.data.orderType, workflowStatus],
       )
       if (laborEntryRole) {
-        await ensureLocalLaborRecord(client, {
+        const labor = await ensureLocalLaborRecord(client, {
           order: { id: orderId, sku: parsed.data.sku, orderType: parsed.data.orderType, handlerUnionId: parsed.data.handlerId || null, salespersonUnionId: session.unionId, payload },
-          supplierName: '',
+          supplierName: parsed.data.supplier,
           quoterUnionId: session.unionId,
-          purchaserUnionId: null,
-          purchaserName: null,
+          purchaserUnionId: supplier?.purchaserUnionId ?? null,
+          purchaserName: supplier?.purchaserName ?? null,
           needLaborConfirmation: true,
         })
+        await initializeCreationLaborData(client, labor.laborId, { ...parsed.data, creatorUnionId: session.unionId })
       }
       await client.query(
         `INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source)

@@ -1,3 +1,5 @@
+import { contractExportImageGroups } from './contract-export-creation-images.js'
+export { contractExportUsesProductPackagingImages } from './contract-export-creation-images.js'
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import type { Pool } from 'pg'
@@ -115,26 +117,6 @@ function uniqueAttachmentRefs(
     }
   }
   return refs
-}
-
-export function contractExportUsesProductPackagingImages(material: string, designDevUpload: boolean) {
-  return designDevUpload && material.trim() === '不锈钢'
-}
-
-function contractExportImageGroups(
-  fields: Record<string, unknown>,
-  material: string,
-  designDevUpload: boolean,
-) {
-  return contractExportUsesProductPackagingImages(material, designDevUpload)
-    ? [
-        { value: fields.产品图, kind: 'product' as const },
-        { value: fields.包装图, kind: 'packaging' as const },
-      ]
-    : [
-        { value: fields.LOGO图, kind: 'logo' as const },
-        { value: fields.CAD图, kind: 'cad' as const },
-      ]
 }
 
 function numberOrZero(...values: Array<number | string | null | undefined>): number {

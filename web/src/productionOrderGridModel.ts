@@ -1,9 +1,10 @@
 import type { ProductionOrderFile, ProductionOrderInput } from './ProductionOrderDialog'
 import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options'
 import { DEFAULT_SALE_CURRENCY, SALE_CURRENCIES } from '../../shared/currencies'
+import type { ProductionCreationRole } from '../../shared/production-creation-role'
 
-export type GridRow = Omit<ProductionOrderInput, 'needsCadConfirmation' | 'needsMold'> & { needsCadConfirmation: boolean | null; needsMold: boolean | null; rowId: string; idempotencyKey: string; result?: string; ok?: boolean }
-export type GridField = 'sku' | 'style' | 'material' | 'orderType' | 'needsCadConfirmation' | 'needsMold' | 'urgency' | 'orderQuantity' | 'expectedQuantity' | 'mabangOrder' | 'salePrice' | 'saleCurrency' | 'customerVersionFee' | 'productionRequirements' | 'quoteDetails' | 'remark'
+export type GridRow = Omit<ProductionOrderInput, 'needsCadConfirmation' | 'needsMold'> & { needsCadConfirmation: boolean | null; needsMold: boolean | null; importedTotal: string; supplier: string; supplierUnitPrice: string; confirmedLaborFee: string; supplierNote: string; gramWeight: string; castingWeight: string; rowId: string; idempotencyKey: string; result?: string; ok?: boolean }
+export type GridField = 'importedTotal' | 'supplier' | 'supplierUnitPrice' | 'confirmedLaborFee' | 'supplierNote' | 'gramWeight' | 'castingWeight' | 'sku' | 'style' | 'material' | 'orderType' | 'needsCadConfirmation' | 'needsMold' | 'urgency' | 'orderQuantity' | 'expectedQuantity' | 'mabangOrder' | 'salePrice' | 'saleCurrency' | 'customerVersionFee' | 'productionRequirements' | 'quoteDetails' | 'remark'
 export type GridColumn = { key: GridField; label: string; width: string; multiline?: boolean; options?: string[] }
 export const GRID_MAX_ROWS = 100
 export const PRODUCTION_GRID_TEMPLATE = '生产单表格导入模板.xlsx'
@@ -30,11 +31,37 @@ export const gridAttachmentColumns = [
   { slot: 'customerLogos', label: '客户 Logo', accept: 'image/*' },
   { slot: 'dxfFiles', label: 'DXF', accept: '.dxf' },
 ] as const
+export const laborGridColumns: GridColumn[] = [
+  { key: 'importedTotal', label: '原表合计（参考）', width: 'w-28' },
+  { key: 'supplier', label: '供应商', width: 'w-36' },
+  { key: 'supplierUnitPrice', label: '单价', width: 'w-24' },
+  { key: 'confirmedLaborFee', label: '确认工费', width: 'w-24' },
+  { key: 'supplierNote', label: '供应商备注', width: 'w-40', multiline: true },
+  { key: 'gramWeight', label: '克重', width: 'w-24' },
+  { key: 'castingWeight', label: '倒模重量', width: 'w-24' },
+]
+export const allGridColumns = [...gridColumns, ...laborGridColumns]
+export const allGridAttachmentColumns = [
+  ...gridAttachmentColumns,
+  { slot: 'packagingImages', label: '包装图', accept: 'image/*' },
+  { slot: 'cadImages', label: 'CAD图纸', accept: 'image/*' },
+] as const
+export function creationGridColumns(role: ProductionCreationRole = 'sales'): GridColumn[] {
+  if (role === 'sales') return gridColumns
+  const common = gridColumns.filter(({ key }) => ['sku', 'orderType', 'needsMold', 'urgency', 'orderQuantity', 'style', 'material', 'productionRequirements'].includes(key))
+    .map((column) => column.key === 'sku' ? { ...column, label: 'SKU' } : column)
+  const extras = role === 'design_dev' ? ['supplier', 'supplierUnitPrice', 'gramWeight', 'supplierNote', 'importedTotal'] : ['supplier', 'confirmedLaborFee', 'castingWeight']
+  return [...common, ...laborGridColumns.filter(({ key }) => extras.includes(key)), ...(role === 'quoter' ? gridColumns.filter(({ key }) => key === 'remark') : [])]
+}
+export function creationGridAttachmentColumns(role: ProductionCreationRole = 'sales') {
+  const slots = role === 'sales' ? ['productImages', 'customerLogos', 'dxfFiles'] : role === 'design_dev' ? ['productImages', 'packagingImages'] : ['productImages', 'cadImages']
+  return allGridAttachmentColumns.filter(({ slot }) => slots.includes(slot))
+}
 export const requiredGridFields = new Set<GridField>(['orderType', 'needsCadConfirmation', 'needsMold', 'urgency', 'orderQuantity', 'style', 'material', 'productionRequirements'])
 
 export const newGridRow = (): GridRow => ({
   rowId: globalThis.crypto.randomUUID(), idempotencyKey: globalThis.crypto.randomUUID(),
-  mabangOrder: '', sku: '', style: '', material: '', productionRequirements: '', orderType: [], needsCadConfirmation: null, needsMold: null, urgency: '', orderQuantity: '',
+  importedTotal: '', supplier: '', supplierUnitPrice: '', confirmedLaborFee: '', supplierNote: '', gramWeight: '', castingWeight: '', mabangOrder: '', sku: '', style: '', material: '', productionRequirements: '', orderType: [], needsCadConfirmation: null, needsMold: null, urgency: '', orderQuantity: '',
   expectedQuantity: '', salePrice: '', saleCurrency: DEFAULT_SALE_CURRENCY, customerVersionFee: '', quoteDetails: '', remark: '', attachments: [],
 })
 
@@ -47,7 +74,7 @@ export function gridCellValue(row: GridRow, key: GridField): string {
 
 export function appendImportedProductionRows(current: GridRow[], imported: GridRow[]) {
   const isBlank = current.length === 1 && !current[0]!.ok && !current[0]!.attachments?.length
-    && gridColumns.every(({ key }) => !gridCellValue(current[0]!, key) || (key === 'saleCurrency' && current[0]!.saleCurrency === DEFAULT_SALE_CURRENCY))
+    && allGridColumns.every(({ key }) => !gridCellValue(current[0]!, key) || (key === 'saleCurrency' && current[0]!.saleCurrency === DEFAULT_SALE_CURRENCY))
   const retained = isBlank ? [] : current
   if (retained.length + imported.length > GRID_MAX_ROWS) throw new Error(`导入后超过 ${GRID_MAX_ROWS} 行，请减少导入行数或删除空行后重试。`)
   return [...retained, ...imported]
@@ -87,21 +114,24 @@ const headerAliases: Record<string, string> = {
   '是否需要确认CAD': 'needsCadConfirmation',
   '是否需要确认 CAD': 'needsCadConfirmation',
   '收取客户的版费（RMB）': 'customerVersionFee', '客户Logo': 'customerLogos',
-  '产品图片': 'productImages', '镭射DXF': 'dxfFiles',
+  '产品图片': 'productImages', '镭射DXF': 'dxfFiles', '图片': 'productImages', '包装': 'packagingImages', '数量': 'orderQuantity',
 }
 function headerKey(value: string) {
   const label = value.replace(/[\s*]/g, '')
-  return headerAliases[label] ?? gridColumns.find((col) => col.label === label)?.key
-    ?? gridAttachmentColumns.find((col) => col.label.replace(/\s/g, '') === label)?.slot
+  return headerAliases[label] ?? allGridColumns.find((col) => col.label === label)?.key
+    ?? allGridAttachmentColumns.find((col) => col.label.replace(/\s/g, '') === label)?.slot
 }
 
-export function pasteGridCells(rows: GridRow[], startRow: number, startColumn: number, cells: string[][]): GridRow[] {
+export function pasteGridCells(rows: GridRow[], startRow: number, startColumn: number, cells: string[][], role: ProductionCreationRole = 'sales'): GridRow[] {
+  const columns = creationGridColumns(role)
+  const attachments = creationGridAttachmentColumns(role)
   const headers = cells[0]?.map(headerKey) ?? []
   const hasHeaders = headers.length > 1 && headers.every(Boolean) && new Set(headers).size === headers.length
+  if (hasHeaders && headers.some((key) => ![...columns.map((col) => col.key), ...attachments.map((col) => col.slot)].includes(key as never))) throw new Error('粘贴内容包含其他建单身份的字段，请先切换建单身份。')
   const data = hasHeaders ? cells.slice(1) : cells
   if (!data.length) return rows
   if (startRow + data.length > GRID_MAX_ROWS) throw new Error('粘贴后超过 100 行，请减少粘贴范围。')
-  const visibleKeys = [...gridColumns.map((column) => column.key), ...gridAttachmentColumns.map((column) => column.slot)]
+  const visibleKeys = [...columns.map((column) => column.key), ...attachments.map((column) => column.slot)]
   if (data.some((line) => !hasHeaders && startColumn + line.length > visibleKeys.length)) throw new Error('粘贴列数超出表格，请从正确的起始单元格粘贴。')
   const next = [...rows]
   while (next.length < startRow + data.length) next.push(newGridRow())
@@ -115,7 +145,7 @@ export function pasteGridCells(rows: GridRow[], startRow: number, startColumn: n
     cellsForRow.sort((left, right) => Number(right.key === 'orderType') - Number(left.key === 'orderType'))
     cellsForRow.forEach(({ key, value }) => {
       if (!key) throw new Error('粘贴数据列数与表头不一致。')
-      const field = gridColumns.find((col) => col.key === key)
+      const field = columns.find((col) => col.key === key)
       if (!field) {
         if (value.trim()) throw new Error('附件名称不能代替文件，请在附件单元格粘贴或拖入实际图片 / DXF 文件。')
         return
@@ -135,17 +165,17 @@ export function validateGridAttachments(attachments: ProductionOrderFile[]) {
     if (slot !== 'dxfFiles' && !file.type.startsWith('image/')) throw new Error('产品图片和客户 Logo 仅支持图片文件。')
     if (!file.size) throw new Error(`文件“${file.name}”为空，请重新选择。`)
   }
-  if (gridAttachmentColumns.some(({ slot }) => attachments.filter((item) => item.slot === slot).length > 10)) throw new Error('每行每类附件最多 10 个。')
+  if (allGridAttachmentColumns.some(({ slot }) => attachments.filter((item) => item.slot === slot).length > 10)) throw new Error('每行每类附件最多 10 个。')
   if (attachments.reduce((size, item) => size + item.file.size, 0) > 16 * 1024 * 1024) throw new Error('每行附件总大小不能超过 16MB。')
 }
 
-export function fillGridDown(rows: GridRow[], sourceRow: number, endRow: number, column: number): GridRow[] {
+export function fillGridDown(rows: GridRow[], sourceRow: number, endRow: number, column: number, role: ProductionCreationRole = 'sales'): GridRow[] {
   if (endRow <= sourceRow) return rows
   const source = rows[sourceRow]
   if (source.ok) return rows
-  const fields = gridColumns
+  const fields = creationGridColumns(role)
   const field = fields[column]
-  const attachment = gridAttachmentColumns[column - fields.length]
+  const attachment = creationGridAttachmentColumns(role)[column - fields.length]
   return rows.map((row, index) => {
     if (index <= sourceRow || index > endRow) return row
     if (row.ok) throw new Error('填充范围包含已创建的行，请缩小范围。')

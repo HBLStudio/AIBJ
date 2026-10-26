@@ -5,12 +5,13 @@ import { PRODUCTION_GRID_TEMPLATE, type GridRow } from './productionOrderGridMod
 import { downloadStaticFile } from './downloadFile'
 import { UiButton } from './UiButton'
 
-const templateName = PRODUCTION_GRID_TEMPLATE
+import type { ProductionCreationRole } from '../../shared/production-creation-role'
 
-export function ProductionGridExcelActions({ disabled, onBusy, onImported, onError }: {
-  disabled: boolean; onBusy: (busy: boolean) => void
+export function ProductionGridExcelActions({ creationRole = 'sales', disabled, onBusy, onImported, onError }: {
+  creationRole?: ProductionCreationRole; disabled: boolean; onBusy: (busy: boolean) => void
   onImported: (rows: GridRow[]) => void; onError: (message: string) => void
 }) {
+  const templateName = creationRole === 'sales' ? PRODUCTION_GRID_TEMPLATE : creationRole === 'design_dev' ? '生产单表格导入模板-设计开发.xlsx' : '生产单表格导入模板-报价员.xlsx'
   const input = useRef<HTMLInputElement>(null)
   const pending = useRef(false)
   const run = async (action: () => Promise<void>, fallback: string) => {
@@ -32,7 +33,7 @@ export function ProductionGridExcelActions({ disabled, onBusy, onImported, onErr
         if (file) void run(async () => {
           if (file.size > MAX_EXCEL_IMPORT_BYTES) throw new Error(excelImportFileTooLargeMessage())
           const { parseProductionOrderGridBuffer } = await import('./productionOrderGridImport')
-          onImported(await parseProductionOrderGridBuffer(file.name, await file.arrayBuffer()))
+          onImported(await parseProductionOrderGridBuffer(file.name, await file.arrayBuffer(), creationRole))
         }, 'Excel 解析失败，请检查文件是否损坏并重新导入。')
       }} />
   </>

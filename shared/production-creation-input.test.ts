@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { productionCreationInputSchema } from './production-creation-input.js'
+import { productionDetailPayloadForRole } from '../api/src/production-order-detail.js'
+
+const common = { sku: '', material: 'S925', style: '戒指', orderType: '样品', urgency: '正常交期', orderQuantity: '0', productionRequirements: '按图制作' }
+test('labor identities skip the CAD choice and retain independent zero amounts', () => {
+  const design = productionCreationInputSchema.parse({ ...common, creationRole: 'design_dev', supplierUnitPrice: '0', gramWeight: '1', importedTotal: '参考金额' })
+  assert.equal(design.needsCadConfirmation, false)
+  assert.equal(design.supplierUnitPrice, '0')
+  assert.equal(design.confirmedLaborFee, '')
+  assert.equal(design.salePrice, '')
+  assert.equal(design.importedTotal, '参考金额')
+  const quoter = productionCreationInputSchema.parse({ ...common, creationRole: 'quoter', confirmedLaborFee: '0', castingWeight: '2' })
+  assert.equal(quoter.confirmedLaborFee, '0')
+  assert.equal(quoter.supplierUnitPrice, '')
+})
+test('business CAD choice and common required data remain mandatory', () => {
+  assert.equal(productionCreationInputSchema.safeParse({ ...common, creationRole: 'sales' }).success, false)
+  assert.equal(productionCreationInputSchema.safeParse({ ...common, creationRole: 'quoter', material: '' }).success, false)
+  assert.equal(productionCreationInputSchema.safeParse({ ...common, creationRole: 'design_dev', supplierUnitPrice: '-1' }).success, false)
+})
+test('hidden fields cannot cross identities or disclose procurement information', () => {
+  assert.equal(productionCreationInputSchema.safeParse({ ...common, creationRole: 'sales', needsCadConfirmation: true, supplierUnitPrice: '1' }).success, false)
+  assert.equal(productionCreationInputSchema.safeParse({ ...common, creationRole: 'design_dev', confirmedLaborFee: '1' }).success, false)
+  assert.equal(productionCreationInputSchema.safeParse({ ...common, creationRole: 'quoter', salePrice: '1' }).success, false)
+  const payload = { supplier: '供应商', supplierUnitPrice: 1, confirmedLaborFee: 2, supplierNote: '供应商备注', importedTotal: '4', gramWeight: '1' }
+  assert.deepEqual(productionDetailPayloadForRole(payload, false), { gramWeight: '1' })
+  assert.deepEqual(productionDetailPayloadForRole(payload, true), payload)
+})

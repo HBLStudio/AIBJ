@@ -2,11 +2,12 @@ import { readSheet } from 'read-excel-file/browser'
 import { MAX_EXCEL_IMPORT_BYTES, excelImportFileTooLargeMessage } from '../../shared/upload-limits'
 import { excelDraftImageAt, loadExcelSheetImages } from './quoteImportCore'
 import { DEFAULT_SALE_CURRENCY } from '../../shared/currencies'
-import { GRID_MAX_ROWS, gridAttachmentColumns, gridColumns, newGridRow, pasteGridCells, validateGridAttachments, type GridRow } from './productionOrderGridModel'
+import type { ProductionCreationRole } from '../../shared/production-creation-role'
+import { GRID_MAX_ROWS, creationGridAttachmentColumns, creationGridColumns, newGridRow, pasteGridCells, validateGridAttachments, type GridRow } from './productionOrderGridModel'
 
 export const productionGridImportColumns = [
-  ...gridColumns.map(({ label }) => label),
-  ...gridAttachmentColumns.filter(({ slot }) => slot !== 'dxfFiles').map(({ label }) => label),
+  ...creationGridColumns().map(({ label }) => label),
+  ...creationGridAttachmentColumns().filter(({ slot }) => slot !== 'dxfFiles').map(({ label }) => label),
 ]
 
 function imageFile(url: string, name: string) {
@@ -16,7 +17,10 @@ function imageFile(url: string, name: string) {
   return new File([bytes], name, { type: match[1] })
 }
 
-export async function parseProductionOrderGridBuffer(fileName: string, buffer: ArrayBuffer): Promise<GridRow[]> {
+export async function parseProductionOrderGridBuffer(fileName: string, buffer: ArrayBuffer, role: ProductionCreationRole = 'sales'): Promise<GridRow[]> {
+  const gridColumns = creationGridColumns(role)
+  const gridAttachmentColumns = creationGridAttachmentColumns(role)
+  const productionGridImportColumns = [...gridColumns.map(({ label }) => label), ...gridAttachmentColumns.filter(({ slot }) => slot !== 'dxfFiles').map(({ label }) => label)]
   if (!/\.xlsx$/i.test(fileName)) throw new Error('仅支持 .xlsx 文件，请将旧 .xls 文件另存为 .xlsx。')
   if (buffer.byteLength > MAX_EXCEL_IMPORT_BYTES) throw new Error(excelImportFileTooLargeMessage())
   let images: Awaited<ReturnType<typeof loadExcelSheetImages>>
@@ -29,6 +33,12 @@ export async function parseProductionOrderGridBuffer(fileName: string, buffer: A
     throw new Error('Excel 文件无法读取，请确认文件未损坏或加密，并另存为 .xlsx 后重试。')
   }
   const headers = (cells[0] ?? []).map((cell) => String(cell ?? '').trim())
+  const detectedRole = headers.includes('确认工费') ? 'quoter' : headers.includes('单价') || headers.includes('供应商备注') ? 'design_dev' : headers.includes('业务SKU') ? 'sales' : null
+  if (detectedRole && detectedRole !== role) throw new Error('模板与当前建单身份不一致，请先切换建单身份或下载对应模板。')
+  if (!headers.includes('订单类型') && headers.includes('SKU') && headers.includes('序号')) {
+    const { parseLegacyProductionRoleRows } = await import('./productionRoleLegacyImport')
+    return parseLegacyProductionRoleRows(fileName, buffer, role, cells)
+  }
   const missing = productionGridImportColumns.filter((label) => !headers.includes(label))
   if (missing.length) throw new Error(`模板缺少列：${missing.join('、')}。请下载新版模板。`)
   if (new Set(headers.filter(Boolean)).size !== headers.filter(Boolean).length) throw new Error('模板存在重复列名，请检查首行表头。')
@@ -53,8 +63,8 @@ export async function parseProductionOrderGridBuffer(fileName: string, buffer: A
     try {
       const textValues = values.slice(0, gridColumns.length)
       const currencyIndex = gridColumns.findIndex(({ key }) => key === 'saleCurrency')
-      if (!textValues[currencyIndex]) textValues[currencyIndex] = DEFAULT_SALE_CURRENCY
-      const row = pasteGridCells([newGridRow()], 0, 0, [gridColumns.map(({ label }) => label), textValues])[0]!
+      if (currencyIndex >= 0 && !textValues[currencyIndex]) textValues[currencyIndex] = DEFAULT_SALE_CURRENCY
+      const row = pasteGridCells([newGridRow()], 0, 0, [gridColumns.map(({ label }) => label), textValues], role)[0]!
       row.attachments = attachments.flatMap(({ slot, label, value, image }) => {
         if (!image && value) throw new Error(`${label}列请嵌入实际图片，不能填写文件名或路径。`)
         return image ? [{ slot, file: imageFile(image.url, image.name || `${label}-${offset + 1}.png`) }] : []

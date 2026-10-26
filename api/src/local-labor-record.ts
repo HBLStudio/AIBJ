@@ -54,6 +54,16 @@ function localFields(input: LocalLaborInput, quoterName: string | null) {
     订单类型: orderType ? [orderType] : [],
     产品图: productImages,
     CAD图: cadImages,
+    ...(typeof payload.creationRole === 'string' ? { 建单身份: payload.creationRole } : {}),
+    ...(payload.creationRole === 'design_dev' ? {
+      设计开发上传: true, 克重: payload.gramWeight ?? '',
+      包装图: Array.isArray(payload.packagingImages) ? payload.packagingImages : [],
+    } : {}),
+    ...(payload.creationRole === 'quoter' ? {
+      倒模重量: payload.castingWeight ?? '',
+      ...(payload.workflowEntry === 'labor' && payload.confirmedLaborFee !== null && payload.confirmedLaborFee !== undefined ? { 工费: payload.confirmedLaborFee } : {}),
+    } : {}),
+    业务备注: text(payload.remark) || '',
     跟单员: input.order.handlerUnionId ? personField(input.order.handlerUnionId, null) : [],
     业务员: input.order.salespersonUnionId ? personField(input.order.salespersonUnionId, null) : [],
     报价员: personField(input.quoterUnionId, quoterName),
@@ -75,8 +85,8 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
     fields,
   }
   await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [input.order.id])
-  const existing = await client.query<{ id: string; labor_id: string | null; contract_status: string | null }>(
-    `SELECT pq.id, l.id AS labor_id, pq.contract_status
+  const existing = await client.query<{ id: string; labor_id: string | null; contract_status: string | null; quote_payload?: unknown; labor_snapshot?: unknown }>(
+    `SELECT pq.id, l.id AS labor_id, pq.contract_status, pq.payload AS quote_payload, l.snapshot AS labor_snapshot
        FROM production_quotes pq
        LEFT JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id AND l.deleted_at IS NULL
       WHERE pq.production_order_id = $1 AND pq.deleted_at IS NULL
@@ -87,6 +97,16 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
     [input.order.id],
   )
   const existingQuote = existing.rows[0]
+  const creationRole = objectValue(input.order.payload).creationRole
+  if (existingQuote && (creationRole === 'design_dev' || creationRole === 'quoter')) {
+    const savedFields = {
+      ...objectValue(objectValue(existingQuote.quote_payload).fields),
+      ...objectValue(objectValue(existingQuote.labor_snapshot).fields),
+    }
+    for (const key of ['建单身份', '工费', '克重', '倒模重量', '包装图', '设计开发上传', '业务备注']) {
+      if (Object.hasOwn(savedFields, key)) (fields as Record<string, unknown>)[key] = savedFields[key]
+    }
+  }
   let productionQuoteId = existingQuote?.id
   let laborId = existingQuote?.labor_id ?? null
   if (productionQuoteId) {

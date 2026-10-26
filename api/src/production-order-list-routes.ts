@@ -16,7 +16,8 @@ import { getSessionUser } from './feishu-auth.js'
 import { parseListPage, parseSortField, parseWorkspaceSearchTerms } from './labor-list-query.js'
 import { columnFilterSqlConditions, loadSelectColumnFilterFields, parseColumnFilters } from './list-column-filters.js'
 import { loadListSelectionIds, parseIdsOnly } from './list-select-ids.js'
-import { getPolicyActionKeys } from './permission-policies.js'
+import { getPolicyActionKeys, getPolicyRoles } from './permission-policies.js'
+import { productionCreationRoles } from '../../shared/production-creation-role.js'
 import {
 applyProductionVisibility,
   canCreateProductionOrder,
@@ -84,6 +85,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const roles = await getProductionWorkspaceRoles(pool, session)
     if (!hasProductionWorkspaceAccess(roles)) return reply.code(403).send({ error: 'production_workspace_forbidden' })
     const actionKeys = await getPolicyActionKeys(pool, session, 'production')
+    const creationRoles = session.grayEnabled === true ? productionCreationRoles(await getPolicyRoles(pool, session, ['production'], 'production.order.create', [...roles])) : []
     const canSeeSupplier = roles.has('super_admin') || !roles.has('sales')
     const query = request.query as {
       view?: string
@@ -274,7 +276,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       total: Number(filteredTotal.rows[0]?.count ?? 0),
       permissions: {
         canSeeSupplier,
-        createManual: session.grayEnabled === true && canCreateProductionOrder(roles) && actionKeys.has('production.order.create'),
+        createManual: session.grayEnabled === true && canCreateProductionOrder(roles) && creationRoles.length > 0,
+        creationRoles,
         editSalesFields: actionKeys.has('production.order.edit_sales'),
         editFollowerFields: actionKeys.has('production.order.edit_follower'),
         actions: [...actionKeys].filter((key) => key.startsWith('production.') && !key.startsWith('production.order.')).map((key) => key.slice('production.'.length)),

@@ -13,7 +13,7 @@ import { readableProductionOrderError } from './productionOrderErrors'
 import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options'
 import { DEFAULT_SALE_CURRENCY, SALE_CURRENCIES } from '../../shared/currencies'
 
-export type ProductionOrderFile = { slot: 'productImages' | 'customerLogos' | 'dxfFiles'; file: File }
+export type ProductionOrderFile = { slot: 'productImages' | 'customerLogos' | 'dxfFiles' | 'packagingImages' | 'cadImages'; file: File }
 
 export type ProductionOrderInput = {
   mabangOrder: string
