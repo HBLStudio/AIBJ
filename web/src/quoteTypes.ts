@@ -3,6 +3,7 @@ import type { QuoteCalculation } from '../../shared/quote-calculation'
 export const MAX_QUOTE_EXPORT_RECORDS = 100
 
 export type QuoteRow = {
+  businessId?: string | null
   feishuRecordId: string | null
   localId: string | null
   item: string

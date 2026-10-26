@@ -118,11 +118,13 @@ export function mapLaborList(row: LaborQueryRow, imageBase = '/api/labor-fee-con
   return {
     id: row.id,
     productionQuoteId: row.production_quote_id,
+    businessId: row.business_id ?? null,
     feishuRecordId: row.feishu_record_id,
     legacyLaborId: row.legacy_labor_id ?? null,
     legacyLaborUrl: legacyLaborDetailUrl(process.env.LEGACY_QUOTE_PUBLIC_BASE_URL, row.legacy_labor_id),
     productionRecordId: row.production_record_id,
     relatedQuoteId: laborRelatedQuoteId(fields),
+    relatedQuoteBusinessId: row.related_quote_business_id ?? null,
     sku: payloadFieldText(fields.SKU),
     quantity: laborOrderQuantity(fields),
     productionRequirements: laborProductionRequirements(fields, {
@@ -205,6 +207,7 @@ export function mapLaborDetail(row: LaborQueryRow, related?: RelatedQuoteSnapsho
       ? laborQuotePriceDetails(null, payloadFieldText(fields.报价信息), row.quoter_name)
       : laborQuotePriceDetails(related, quoteValue('报价信息'), row.quoter_name),
     relatedQuoteId: laborRelatedQuoteId(fields),
+    relatedQuoteBusinessId: row.related_quote_business_id ?? null,
     material: value('材质') ?? payloadFieldText(calculationFields.材质),
     style: value('款式') ?? payloadFieldText(calculationFields.款式),
     silverPrice: payloadFieldText(calculationFields.银价) ?? quoteValue('银价'),
@@ -257,6 +260,7 @@ export function rowDto(row: QueueRow) {
   return {
     id: row.id,
     productionQuoteId: row.production_quote_id,
+    businessId: row.business_id ?? null,
     feishuRecordId: row.feishu_record_id,
     productionRecordId: row.production_record_id,
     sku: payloadFieldText(row.sku),

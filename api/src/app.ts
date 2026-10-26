@@ -1,3 +1,4 @@
+import { registerBusinessRecordIdRoutes } from './business-record-id-routes.js'
 import cors from '@fastify/cors'
 import cookie from '@fastify/cookie'
 import multipart from '@fastify/multipart'
@@ -176,6 +177,7 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
 
   await app.register(cors, { origin: false })
   await app.register(cookie)
+  registerBusinessRecordIdRoutes(app, config, pool)
   await app.register(multipart, { limits: { files: MAX_IMAGE_UPLOAD_FILES, fileSize: MAX_IMAGE_UPLOAD_BYTES, fields: 20 } })
   if (config.NODE_ENV !== 'production') {
     await app.register(swagger, {

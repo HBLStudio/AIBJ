@@ -144,6 +144,7 @@ export function QuoteWorkspaceTable({
             {pageQuotes.slice(listWindow.start, listWindow.end).map((quote, offset) => {
               const index = listWindow.start + offset
               const detailId = quote.feishuRecordId ?? quote.localId
+              const displayId = quote.businessId ?? detailId
               const selected = detailId ? selectedQuoteIds.has(detailId) : false
               const recognizing = isQuoteRecognizing(quote)
               const unreadRecognition = quote.recognitionStatus === '识别成功' && !quote.recognitionViewedAt
@@ -162,7 +163,7 @@ export function QuoteWorkspaceTable({
                   className={`group text-[#40525b] outline-none focus-visible:bg-[#eef8f5] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087f68] ${recognizing ? 'cursor-not-allowed' : 'cursor-pointer'} ${rowTone}`}
                 >
                   <td style={workspaceStickyStyle(frozenColumns.lefts.get('__checkbox'))} className={`${workspaceStickyClass({ last: frozenColumns.lastFrozenId === '__checkbox', tone: stickyTone })} ${urgent ? urgentListAccentClass : ''} h-[80px] px-2 py-2 text-center align-middle`} onClick={(event) => handleWorkspaceSelectCellClick(event, () => { if (detailId && (!recognizing || selected)) onToggleSelection(detailId) })}>
-                    <input type="checkbox" aria-label={`选择报价 ${detailId ?? quote.item}`} checked={selected} disabled={!detailId || (recognizing && !selected)} title={recognizing ? '识别未完成，不能提交审核' : undefined} onChange={() => { if (detailId && (!recognizing || selected)) onToggleSelection(detailId) }} onClick={(event) => event.stopPropagation()} className="size-4 accent-[#087f68]" />
+                    <input type="checkbox" aria-label={`选择报价 ${displayId ?? quote.item}`} checked={selected} disabled={!detailId || (recognizing && !selected)} title={recognizing ? '识别未完成，不能提交审核' : undefined} onChange={() => { if (detailId && (!recognizing || selected)) onToggleSelection(detailId) }} onClick={(event) => event.stopPropagation()} className="size-4 accent-[#087f68]" />
                   </td>
                   <td style={workspaceStickyStyle(frozenColumns.lefts.get('__index'))} className={`${workspaceStickyClass({ last: frozenColumns.lastFrozenId === '__index', tone: stickyTone })} h-[80px] px-2 py-2 text-center align-middle tabular-nums text-[#607078]`}>{(currentPage - 1) * pageSize + index + 1}</td>
                   {visibleColumns.map((columnId) => {
@@ -177,8 +178,8 @@ export function QuoteWorkspaceTable({
                     <td className={`sticky right-0 z-[1] h-[80px] px-2 py-2 text-right align-middle shadow-[-1px_0_0_#dce5e6] ${actionTone}`}>
                       <div className="inline-flex items-center gap-1">
                         {canCreateProductionOrder && quote.status === '审核通过' && <button type="button" aria-label="创建生产单" title="创建生产单" onClick={(event) => { event.stopPropagation(); void onOpenProductionOrder(quote) }} className="grid size-8 place-items-center rounded-md text-[#087f68] hover:bg-[#eaf8f3]"><Send size={15} /></button>}
-                        {quote.canCopy && <button type="button" aria-label={`复制 ${detailId ?? ''}`} title="复制报价" onClick={(event) => { event.stopPropagation(); if (detailId) void onCopyQuote(detailId) }} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#eaf8f3] hover:text-[#087f68]"><Copy size={15} /></button>}
-                        {quote.canDelete && <button type="button" aria-label={`删除 ${detailId ?? ''}`} title="删除报价" onClick={(event) => { event.stopPropagation(); if (detailId) void onDeleteQuote(detailId) }} className="grid size-8 place-items-center rounded-md text-[#a94a36] hover:bg-[#fff7f5]"><Trash2 size={15} /></button>}
+                        {quote.canCopy && <button type="button" aria-label={`复制 ${displayId ?? ''}`} title="复制报价" onClick={(event) => { event.stopPropagation(); if (detailId) void onCopyQuote(detailId) }} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#eaf8f3] hover:text-[#087f68]"><Copy size={15} /></button>}
+                        {quote.canDelete && <button type="button" aria-label={`删除 ${displayId ?? ''}`} title="删除报价" onClick={(event) => { event.stopPropagation(); if (detailId) void onDeleteQuote(detailId) }} className="grid size-8 place-items-center rounded-md text-[#a94a36] hover:bg-[#fff7f5]"><Trash2 size={15} /></button>}
                       </div>
                     </td>
                   )}

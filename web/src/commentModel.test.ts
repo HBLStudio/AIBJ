@@ -46,5 +46,6 @@ test('approval tone follows the semantic outcome', () => {
   assert.equal(commentApprovalTone({ approvalAction: 'confirm_cad:重画', approvalLabel: '业务确认CAD · 退回重画' }), 'warning')
   assert.equal(commentApprovalTone({ approvalAction: 'confirm_cad:作废', approvalLabel: '业务确认CAD · 申请作废' }), 'warning')
   assert.equal(commentApprovalTone({ approvalAction: 'confirm_void', approvalLabel: '跟单确认是否作废 · 确认作废' }), 'danger')
+  assert.equal(commentApprovalTone({ approvalAction: 'void:direct', approvalLabel: '生产单作废 · 直接作废' }), 'danger')
   assert.equal(commentApprovalTone({ approvalAction: 'confirm_cad:可生产', approvalLabel: '业务确认CAD · 确认可生产' }), 'success')
 })

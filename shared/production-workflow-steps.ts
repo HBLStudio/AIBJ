@@ -1,5 +1,5 @@
 import { normalizeProductionStatus } from './production-workspace-views.js'
-import { productionCadWasVoided, productionSampleWasReturned, productionWorkflowStepEvent, productionWorkflowStepReached, type ProductionWorkflowEventFacts } from './production-workflow-events.js'
+import { productionCadWasVoided, productionEventAction, productionSampleWasReturned, productionWorkflowStepEvent, productionWorkflowStepReached, type ProductionWorkflowEventFacts } from './production-workflow-events.js'
 export { productionWorkflowStepEvent } from './production-workflow-events.js'
 
 export type ProductionWorkflowStep = {
@@ -243,6 +243,9 @@ export function productionWorkflowSteps(status: string, orderType: string | null
     })
     return [
       ...completedSteps,
+      ...(events.some((event) => event.phase !== 'sample' && productionEventAction(event) === 'void' && event.afterStatus === '待确认作废')
+        ? [{ key: 'void-request', label: '业务申请作废', state: 'done' as const, tone: 'warning' as const, marker: 'x' as const }]
+        : []),
       {
         key: 'void',
         label: status === '待确认作废' ? '跟单确认是否作废' : '已作废',
@@ -270,7 +273,7 @@ export function productionStepDescription(status: string, orderType?: string | n
   const descriptions: Record<string, string> = {
     待指派跟单员: '业务员选择跟单员并提交后，跟单员即可开始处理生产单。',
     待提交CAD: '上传 CAD 文件后提交，业务员会在下一步确认。',
-    待确认CAD: '查看跟单提交的 CAD，并确认可生产、重画或作废。',
+    待确认CAD: '查看跟单提交的 CAD，确认可生产或退回重画；如需取消生产，可单独申请作废。',
     待确认供应商: '确认供应商、报价员，以及是否需要进行工费审核。',
     工费确认中: '此单正在工费审核工作台处理。',
     待合同下单: '工费审核已通过，请在合同下单工作台完成下单。',

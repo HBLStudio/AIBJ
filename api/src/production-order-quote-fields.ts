@@ -28,6 +28,9 @@ export const orderSchema = z.object({
   customerLogos: z.array(z.record(z.string(), z.unknown())).max(10).optional().default([]),
   dxfFiles: z.array(z.record(z.string(), z.unknown())).max(10).optional().default([]),
 }).superRefine((input, context) => {
+  if (!input.orderType.length) {
+    context.addIssue({ code: 'custom', path: ['orderType'], message: 'production_order_type_required' })
+  }
   if (input.orderType[0] && input.needsCadConfirmation === undefined) {
     context.addIssue({ code: 'custom', path: ['needsCadConfirmation'], message: 'production_order_needs_cad_confirmation_required' })
   }

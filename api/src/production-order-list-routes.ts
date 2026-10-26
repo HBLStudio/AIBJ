@@ -1,3 +1,6 @@
+import { businessRecordIdSql } from './business-record-ids.js'
+import { productionListRestrictedFields } from '../../shared/production-list-fields.js'
+import { productionListExtraPayloadSql, productionListExtraValues } from './production-order-list-extra-fields.js'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
@@ -108,7 +111,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     if (!columnFilters) return reply.code(400).send({ error: 'invalid_production_column_filters' })
     const sortField = parseSortField(query.sortField, productionSortExpressions)
     if (sortField === null) return reply.code(400).send({ error: 'invalid_production_sort_field' })
-    if (!canSeeSupplier && (sortField === 'supplier' || columnFilters.some((filter) => filter.field === 'supplier'))) {
+    if (!canSeeSupplier && (productionListRestrictedFields.has(sortField ?? '') || columnFilters.some((filter) => productionListRestrictedFields.has(filter.field)))) {
       return reply.code(403).send({ error: 'production_supplier_forbidden' })
     }
     const sortDirection = query.sortDirection === 'asc' ? 'ASC' : 'DESC'
@@ -118,7 +121,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const addValue = (value: string | number | string[]) => { values.push(value); return `$${values.length}` }
     applyProductionVisibility(conditions, values, roles, session.unionId)
     for (const term of parseWorkspaceSearchTerms(query.query)) {
-      conditions.push(`(po.id::text ILIKE ${addValue(`%${term}%`)} OR COALESCE(po.feishu_record_id, '') ILIKE ${addValue(`%${term}%`)} OR ${productionListSkuSql} ILIKE ${addValue(`%${term}%`)} OR ${productionListRequirementsSql} ILIKE ${addValue(`%${term}%`)})`)
+      conditions.push(`(${businessRecordIdSql('production', 'po.id')} ILIKE ${addValue(`%${term}%`)} OR po.id::text ILIKE ${addValue(`%${term}%`)} OR COALESCE(po.feishu_record_id, '') ILIKE ${addValue(`%${term}%`)} OR ${productionListSkuSql} ILIKE ${addValue(`%${term}%`)} OR ${productionListRequirementsSql} ILIKE ${addValue(`%${term}%`)})`)
     }
     const categorySummaryWhere = conditions.join(' AND ')
     const summaryWhere = categorySummaryWhere
@@ -148,6 +151,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       : 'po.created_at DESC, po.id DESC'
     const list = await pool.query<{
       id: string
+      business_id?: string | null
       feishu_record_id: string | null
       mabang_order: string | null
       sku: string | null
@@ -185,8 +189,10 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       sale_exchange_rate: string | null
       sale_exchange_rate_month: string | null
       sale_price_rmb: string | null
+      list_payload: unknown
     }>(
-      `SELECT po.id, po.feishu_record_id, ${productionColumnFilterExpressions.mabangOrder.expression} AS mabang_order,
+      `SELECT po.id, po.feishu_record_id, ${businessRecordIdSql('production', 'po.id')} AS business_id, ${productionColumnFilterExpressions.mabangOrder.expression} AS mabang_order,
+              ${productionListExtraPayloadSql(canSeeSupplier)} AS list_payload,
               po.sku, po.payload->>'sku' AS payload_sku,
               q.payload #>> '{fields,SKU}' AS quote_sku,
               ${productionListSkuSourceSql} AS sku_source,
@@ -218,39 +224,39 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       [...values, pageSize, (page - 1) * pageSize],
     )
     const counts = await pool.query<{ view: string; count: string }>(
-      `SELECT 'all' AS view, COUNT(*)::text AS count FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('all', 'po', testOnly)}
+      `SELECT 'all' AS view, COUNT(*)::text AS count FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${summaryWhere} AND ${productionViewSql('all', 'po', testOnly)}
        UNION ALL
-       SELECT 'todo', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionWorkspaceVisibleSql('po', testOnly)} AND ${productionTodoSql(canSalesAct, canFollowAct, 'po')}
+       SELECT 'todo', COUNT(*)::text FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${summaryWhere} AND ${productionWorkspaceVisibleSql('po', testOnly)} AND ${productionTodoSql(canSalesAct, canFollowAct, 'po')}
        UNION ALL
-       SELECT 'assign', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('assign', 'po', testOnly)}
+       SELECT 'assign', COUNT(*)::text FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${summaryWhere} AND ${productionViewSql('assign', 'po', testOnly)}
        UNION ALL
-       SELECT 'cad_submit', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('cad_submit', 'po', testOnly)}
+       SELECT 'cad_submit', COUNT(*)::text FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${summaryWhere} AND ${productionViewSql('cad_submit', 'po', testOnly)}
        UNION ALL
-       SELECT 'cad', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('cad', 'po', testOnly)}
+       SELECT 'cad', COUNT(*)::text FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${summaryWhere} AND ${productionViewSql('cad', 'po', testOnly)}
        UNION ALL
-       SELECT 'supplier', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('supplier', 'po', testOnly)}
+       SELECT 'supplier', COUNT(*)::text FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${summaryWhere} AND ${productionViewSql('supplier', 'po', testOnly)}
        UNION ALL
-       SELECT 'sample', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('sample', 'po', testOnly)}
+       SELECT 'sample', COUNT(*)::text FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${summaryWhere} AND ${productionViewSql('sample', 'po', testOnly)}
        UNION ALL
-       SELECT 'follow', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('follow', 'po', testOnly)}
+       SELECT 'follow', COUNT(*)::text FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${summaryWhere} AND ${productionViewSql('follow', 'po', testOnly)}
        UNION ALL
-       SELECT 'product_media', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('product_media', 'po', testOnly)}
+       SELECT 'product_media', COUNT(*)::text FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${summaryWhere} AND ${productionViewSql('product_media', 'po', testOnly)}
        UNION ALL
-       SELECT 'mold_media', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('mold_media', 'po', testOnly)}
+       SELECT 'mold_media', COUNT(*)::text FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${summaryWhere} AND ${productionViewSql('mold_media', 'po', testOnly)}
        UNION ALL
-       SELECT 'remake', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('remake', 'po', testOnly)}
+       SELECT 'remake', COUNT(*)::text FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${summaryWhere} AND ${productionViewSql('remake', 'po', testOnly)}
        UNION ALL
-       SELECT 'done', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('done', 'po', testOnly)}
+       SELECT 'done', COUNT(*)::text FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${summaryWhere} AND ${productionViewSql('done', 'po', testOnly)}
        UNION ALL
-       SELECT 'void', COUNT(*)::text FROM production_orders po WHERE ${summaryWhere} AND ${productionViewSql('void', 'po', testOnly)}
+       SELECT 'void', COUNT(*)::text FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${summaryWhere} AND ${productionViewSql('void', 'po', testOnly)}
        UNION ALL
-       SELECT 'category:bulk', COUNT(*)::text FROM production_orders po WHERE ${categorySummaryWhere} AND ${productionCategorySql('bulk', 'po')}
+       SELECT 'category:bulk', COUNT(*)::text FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${categorySummaryWhere} AND ${productionCategorySql('bulk', 'po')}
        UNION ALL
-       SELECT 'category:sample_order', COUNT(*)::text FROM production_orders po WHERE ${categorySummaryWhere} AND ${productionCategorySql('sample_order', 'po')}
+       SELECT 'category:sample_order', COUNT(*)::text FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${categorySummaryWhere} AND ${productionCategorySql('sample_order', 'po')}
        UNION ALL
-       SELECT 'category:manual', COUNT(*)::text FROM production_orders po WHERE ${categorySummaryWhere} AND ${productionCategorySql('manual', 'po')}
+       SELECT 'category:manual', COUNT(*)::text FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${categorySummaryWhere} AND ${productionCategorySql('manual', 'po')}
        UNION ALL
-       SELECT 'category:system', COUNT(*)::text FROM production_orders po WHERE ${categorySummaryWhere} AND ${productionCategorySql('system', 'po')}`,
+       SELECT 'category:system', COUNT(*)::text FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${categorySummaryWhere} AND ${productionCategorySql('system', 'po')}`,
       summaryValues,
     )
     const filteredTotal = await pool.query<{ count: string }>(
@@ -261,7 +267,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     )
     const columnFilterFields = await loadSelectColumnFilterFields(pool, {
       fromSql: productionListFromSql,
-      expressions: Object.fromEntries(Object.entries(productionColumnFilterExpressions).filter(([field]) => canSeeSupplier || field !== 'supplier')),
+      expressions: Object.fromEntries(Object.entries(productionColumnFilterExpressions).filter(([field]) => canSeeSupplier || !productionListRestrictedFields.has(field))),
       columnFilters,
       baseConditions,
       baseValues: summaryValues,
@@ -330,8 +336,10 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         })
         const image = firstProductionImage(row.id, row.product_images)
         return {
+          ...productionListExtraValues(row.id, row.list_payload, canSeeSupplier),
           id: row.id,
-          feishuRecordId: row.feishu_record_id,
+          businessId: row.business_id ?? null,
+      feishuRecordId: row.feishu_record_id,
           mabangOrder: row.mabang_order,
           sku,
           skuSource: row.sku_source,

@@ -1,4 +1,5 @@
 import { referenceDisplayFieldsFor, referenceDisplayFieldsForTable, type ReferenceComponentConfig } from '../../shared/reference-config.js'
+import { chainMaterialsForQuote } from '../../shared/detail-row-match.js'
 import { isDataWorkspaceDuplicateColumn, isReferenceDateField, isReferenceDateOperator, isReferenceImageField, isReferenceNumericField, storedSpecificationFilterValue, type ReferenceColumnOperator } from '../../shared/reference-field-types.js'
 
 export type ReferenceColumnFilter = { field: string; values: string[]; empty?: 'empty' | 'not_empty'; operator?: ReferenceColumnOperator }
@@ -26,7 +27,7 @@ export function referenceMaterialFilter(config: ReferenceComponentConfig, materi
   const categoryMaterial = ['镶工费表', '其他费表'].includes(config.category)
   const exactMaterial = config.category === '胚底费表'
   const materials = chainOrAccessory
-    ? null
+    ? chainMaterialsForQuote(material)
     : categoryMaterial
       ? materialCategoryForQuote(material)
       : exactMaterial && material?.trim()

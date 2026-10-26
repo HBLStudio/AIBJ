@@ -72,9 +72,9 @@ export function QuoteDetailPage({ onRecordIdChange, onLegacyQuoteChange, onUrgen
   })
 
   useResolveFeishuRecordId({
-    enabled: Boolean(quoteId && looksLikeLocalUuid(quoteId) && quote && !quote.feishuRecordId),
+    enabled: Boolean(quoteId && looksLikeLocalUuid(quoteId) && quote && !quote.businessId && !quote.feishuRecordId),
     routeId: quoteId,
-    fetcher: async (id) => detailPublicRecordId((await requestJson<QuoteRow>(`/api/quotes/${encodeURIComponent(id)}`)).feishuRecordId),
+    fetcher: async (id) => { const record = await requestJson<QuoteRow>(`/api/quotes/${encodeURIComponent(id)}`); return detailPublicRecordId(record.businessId, record.feishuRecordId) },
     onResolved: (id) => navigate(quoteDetailPath(id), { replace: true, state: location.state }),
   })
 
@@ -83,7 +83,7 @@ export function QuoteDetailPage({ onRecordIdChange, onLegacyQuoteChange, onUrgen
   }, [quote?.localId, quote?.feishuRecordId])
 
   const recognition = useMemo(() => parseRecognition(quote?.recognitionResult), [quote?.recognitionResult])
-  const titleId = quote?.feishuRecordId ?? quote?.localId ?? quoteId ?? '—'
+  const titleId = quote?.businessId ?? quote?.feishuRecordId ?? quote?.localId ?? quoteId ?? '—'
   const productImages = imagesForPreview(quote?.images, quote?.image, '产品图片')
   const productImageIndex = Math.min(selectedProductImageIndex, Math.max(productImages.length - 1, 0))
   const canEditQuote = Boolean(quote?.canEdit)

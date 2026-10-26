@@ -1,4 +1,7 @@
 import { LoadingStatus } from './LoadingStatus'
+import { ProductionListExtraCell } from './ProductionListExtraCell'
+import { loadProductionListColumnPreferences } from './productionListColumnPreferences'
+import { productionListRestrictedFields } from '../../shared/production-list-fields'
 import { WorkspaceRecordTableHead } from './WorkspaceRecordTableHead'
 import { useWorkspaceListRequest } from './useWorkspaceListRequest'
 import { useWorkspaceColumnPersistence } from './useWorkspaceColumnPersistence'
@@ -106,8 +109,8 @@ function productionCell(field: string, record: ProductionListRecord) {
   if (field === 'supplier') return <span className="block truncate" title={record.supplier || undefined}>{record.supplier || '—'}</span>
   if (field === 'createMethod') return record.createMethodLabel ? <DataWorkspaceSelectTag value={record.createMethodLabel} /> : '—'
   if (field === 'createdAt') return formatBeijingDateTime(record.createdAt)
-  if (field === 'recordId') return <span className="block truncate font-mono text-xs" title={record.feishuRecordId || record.id}>{record.feishuRecordId || record.id}</span>
-  return '—'
+  if (field === 'recordId') return <span className="block truncate font-mono text-xs" title={record.businessId || record.feishuRecordId || record.id}>{record.businessId || record.feishuRecordId || record.id}</span>
+  return <ProductionListExtraCell field={field} record={record} />
 }
 
 export function ProductionWorkspace({
@@ -132,8 +135,8 @@ export function ProductionWorkspace({
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [createOpen, setCreateOpen] = useState(false)
-  const [columnOrder, setColumnOrder] = useState(defaultProductionColumnOrder)
-  const [visibleFieldIds, setVisibleFieldIds] = useState(defaultProductionVisibleFields)
+  const [columnOrder, setColumnOrder] = useState(() => loadProductionListColumnPreferences().order)
+  const [visibleFieldIds, setVisibleFieldIds] = useState(() => loadProductionListColumnPreferences().visible)
   const [storedFilters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
   const [storedSort, setSort] = useState<WorkspaceSort | null>(initialListView.sort)
   const [openMenu, setOpenMenu] = useState<{ field: string; rect: DOMRect } | null>(null)
@@ -141,8 +144,8 @@ export function ProductionWorkspace({
   const availableFields = useMemo(() => productionAvailableFields(canSeeSupplier), [canSeeSupplier])
   const availableFieldIds = new Set(availableFields.map((field) => field.id))
   const availableColumnOrder = columnOrder.filter((id) => availableFieldIds.has(id))
-  const filters = useMemo(() => normalizeProductionColumnFilters(storedFilters.filter((filter) => canSeeSupplier || filter.field !== 'supplier')), [storedFilters, canSeeSupplier])
-  const sort = storedSort?.field === 'supplier' && !canSeeSupplier ? null : storedSort
+  const filters = useMemo(() => normalizeProductionColumnFilters(storedFilters.filter((filter) => canSeeSupplier || !productionListRestrictedFields.has(filter.field))), [storedFilters, canSeeSupplier])
+  const sort = storedSort && productionListRestrictedFields.has(storedSort.field) && !canSeeSupplier ? null : storedSort
 
   const { tableRef, onTableScroll, persistNow } = useWorkspaceListViewPersistence(
     'production',
@@ -151,17 +154,6 @@ export function ProductionWorkspace({
     !loading,
     listPageVerticalScroll,
   )
-
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(productionColumnStorageKey) ?? '{}') as { order?: unknown; hidden?: unknown }
-      const order = Array.isArray(saved.order) ? saved.order.filter((id): id is string => typeof id === 'string' && productionFieldById.has(id)) : []
-      const merged = [...order, ...defaultProductionColumnOrder.filter((id) => !order.includes(id))]
-      const hidden = new Set(Array.isArray(saved.hidden) ? saved.hidden.filter((id): id is string => typeof id === 'string') : [])
-      setColumnOrder(merged)
-      setVisibleFieldIds(merged.filter((id) => !hidden.has(id)))
-    } catch { /* invalid local preferences use defaults */ }
-  }, [])
 
   useWorkspaceColumnPersistence(productionColumnStorageKey, columnOrder, visibleFieldIds)
 
@@ -259,8 +251,8 @@ export function ProductionWorkspace({
                       key={record.id}
                       tabIndex={0}
                       className="cursor-pointer text-[#40525b] outline-none hover:bg-[#f8fafb] focus-visible:bg-[#eef8f5]"
-                      onClick={(event) => handleWorkspaceRowClick(event, { onOpen: () => openDetail(record.id), onToggle: () => openDetail(record.id) }, false)}
-                      onKeyDown={(event) => handleWorkspaceRowKeyDown(event, { onOpen: () => openDetail(record.id), onActivate: () => openDetail(record.id), onMove: () => undefined })}
+                      onClick={(event) => handleWorkspaceRowClick(event, { onOpen: () => openDetail(record.businessId ?? record.id), onToggle: () => openDetail(record.businessId ?? record.id) }, false)}
+                      onKeyDown={(event) => handleWorkspaceRowKeyDown(event, { onOpen: () => openDetail(record.businessId ?? record.id), onActivate: () => openDetail(record.businessId ?? record.id), onMove: () => undefined })}
                     >
                       <td className="h-[80px] px-2 text-center tabular-nums text-[#607078]">{(page - 1) * pageSize + index + 1}</td>
                       {visibleColumns.map((field) => (

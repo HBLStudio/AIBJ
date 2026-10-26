@@ -133,9 +133,9 @@ test('CAD submit/review and supplier actions follow the linear status', () => {
   assert.equal(productionCanConfirmCad(openCad), false)
   assert.equal(productionCanConfirmCad({ ...openCad, workflowStatus: '待确认CAD' }), true)
   assert.equal(productionCanConfirmCad({ ...openCad, needsCadConfirmation: false, workflowStatus: '待确认CAD' }), false)
-  assert.equal(productionCanVoid(openCad), false)
+  assert.equal(productionCanVoid(openCad), true)
   assert.equal(productionCanVoid({ ...openCad, workflowStatus: '待确认CAD' }), true)
-  assert.equal(productionCanVoid({ ...openCad, cadResult: '可生产', workflowStatus: '待确认供应商' }), false)
+  assert.equal(productionCanVoid({ ...openCad, cadResult: '可生产', workflowStatus: '待确认供应商' }), true)
   assert.equal(productionCanVoid({ ...openCad, cadResult: '可生产', workflowStatus: '待确认作废' }), false)
   assert.equal(productionCanVoid({ ...openCad, cadResult: '可生产', workflowStatus: '已作废' }), false)
   assert.equal(productionCanConfirmSupplier({ ...openCad, workflowStatus: '待确认供应商' }), false)
@@ -180,12 +180,15 @@ test('inbound empty CAD result does not send 待确认CAD back to 待提交CAD',
   assert.equal(mergeInboundWorkflowStatus('工费确认中', '待确认供应商', null), '工费确认中')
   assert.equal(mergeInboundWorkflowStatus('待合同下单', '工费确认中', null), '待合同下单')
   assert.equal(mergeInboundWorkflowStatus('待确认供应商', '已作废', '作废'), '已作废')
+  assert.equal(mergeInboundWorkflowStatus('待确认作废', '待合同下单', '可生产'), '待确认作废')
+  assert.equal(mergeInboundWorkflowStatus('待确认作废', '已完成', '可生产'), '待确认作废')
+  assert.equal(mergeInboundWorkflowStatus('已作废', '已完成', '可生产'), '已作废')
 })
 
 test('sales and follower only see actions for the current node', () => {
   assert.deepEqual(
     productionActionsFor(openCad, { canSales: true, canFollow: false }),
-    [],
+    ['void'],
   )
   assert.deepEqual(
     productionActionsFor(openCad, { canSales: false, canFollow: true }),
@@ -197,7 +200,7 @@ test('sales and follower only see actions for the current node', () => {
   )
   assert.deepEqual(
     productionActionsFor({ ...openCad, cadResult: '可生产', workflowStatus: '待确认供应商' }, { canSales: true, canFollow: false }),
-    [],
+    ['void'],
   )
 })
 
@@ -237,7 +240,7 @@ test('split follow-up cards partition statuses consistently with SQL and role ac
   assert.deepEqual(productionViewActions('follow', follower), [])
   assert.deepEqual(productionViewActions('product_media', follower), []) // Media submission remains mobile-only.
   assert.deepEqual(productionViewActions('remake', follower), ['confirm_remake'])
-  assert.deepEqual(productionViewActions('remake', { canSales: true, canFollow: false }), [])
+  assert.deepEqual(productionViewActions('remake', { canSales: true, canFollow: false }), ['void'])
   assert.deepEqual(productionViewActions('cad', { canSales: true, canFollow: false }), ['void', 'confirm_cad'])
 })
 

@@ -1,3 +1,4 @@
+import { businessRecordIdSql } from './business-record-ids.js'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { publicRecordLabel } from '../../shared/job-labels.js'
@@ -23,6 +24,7 @@ type LaborReviewNotification = {
   feishu_message_id: string | null
   feishu_image_key: string | null
   created_at: Date | string
+  business_id?: string | null
   labor_id: string
   feishu_record_id: string | null
   quote_payload: { fields?: Record<string, unknown> } | null
@@ -53,7 +55,7 @@ async function sendLaborReviewCard(
   }
   const publicId = publicRecordLabel(notification.feishu_record_id)
   const sku = notificationText(fields.SKU)
-  const recordId = notification.labor_id
+  const recordId = notification.business_id ?? notification.labor_id
   const actionUrl = notification.action_url || `${config.PUBLIC_BASE_URL ?? config.WEB_BASE_URL}/labor-fee/${encodeURIComponent(publicId ?? notification.labor_id)}`
   return sendInteractiveMessage(config, notification.recipient_union_id, buildLaborReviewCard({
     imageKey,
@@ -80,7 +82,7 @@ export async function sendLaborSubmitReviewNotification(
 ) {
   const result = await pool.query<LaborReviewNotification>(
     `SELECT n.id, n.title, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key, n.created_at,
-            l.id AS labor_id, pq.feishu_record_id, pq.payload AS quote_payload, quoter.name AS quoter_name
+            l.id AS labor_id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, pq.feishu_record_id, pq.payload AS quote_payload, quoter.name AS quoter_name
        FROM notifications n
        JOIN labor_fee_confirmations l ON l.id = n.entity_id
        JOIN production_quotes pq ON pq.id = l.production_quote_id
@@ -104,7 +106,7 @@ export async function sendLaborSubmitReviewNotification(
 export async function sendLaborUrgentNotification(pool: Pool, config: AppConfig, notificationId: string) {
   const result = await pool.query<LaborReviewNotification>(
     `SELECT n.id, n.title, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key, n.created_at,
-            l.id AS labor_id, pq.feishu_record_id, pq.payload AS quote_payload, quoter.name AS quoter_name
+            l.id AS labor_id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, pq.feishu_record_id, pq.payload AS quote_payload, quoter.name AS quoter_name
        FROM notifications n
        JOIN labor_fee_confirmations l ON l.id = n.entity_id
        JOIN production_quotes pq ON pq.id = l.production_quote_id
@@ -142,7 +144,7 @@ export async function sendLaborUrgentNotification(pool: Pool, config: AppConfig,
 export async function sendLaborOrderCreatedNotification(pool: Pool, config: AppConfig, notificationId: string) {
   const result = await pool.query<LaborReviewNotification>(
     `SELECT n.id, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key, n.created_at,
-            l.id AS labor_id, pq.feishu_record_id, pq.payload AS quote_payload,
+            l.id AS labor_id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, pq.feishu_record_id, pq.payload AS quote_payload,
             pq.labor_status, l.status AS labor_confirmation_status,
             COALESCE(po.payload->>'skipLaborConfirmation' = 'true', false) AS skip_labor_confirmation,
             quoter.name AS quoter_name
@@ -202,7 +204,7 @@ export async function sendLaborOrderCreatedNotification(pool: Pool, config: AppC
   }
   const publicId = publicRecordLabel(notification.feishu_record_id)
   const sku = notificationText(fields.SKU) || notificationText(relatedFields.SKU)
-  const recordId = notification.labor_id
+  const recordId = notification.business_id ?? notification.labor_id
   const actionUrl = notification.action_url || `${config.PUBLIC_BASE_URL ?? config.WEB_BASE_URL}/labor-fee/${encodeURIComponent(publicId ?? notification.labor_id)}`
   const messageId = await sendInteractiveMessage(config, notification.recipient_union_id, buildLaborOrderCreatedCard({
     imageKey,
@@ -234,7 +236,7 @@ export async function sendLaborOutcomeNotification(pool: Pool, config: AppConfig
   const result = await pool.query<LaborReviewNotification & { notification_type: string; body: string; actor_name: string | null }>(
     `SELECT n.id, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key, n.created_at,
             n.notification_type, n.body,
-            l.id AS labor_id, pq.feishu_record_id, pq.payload AS quote_payload, quoter.name AS quoter_name,
+            l.id AS labor_id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, pq.feishu_record_id, pq.payload AS quote_payload, quoter.name AS quoter_name,
             actor.name AS actor_name
        FROM notifications n
        JOIN labor_fee_confirmations l ON l.id = n.entity_id
@@ -270,7 +272,7 @@ export async function sendLaborOutcomeNotification(pool: Pool, config: AppConfig
   }
   const publicId = publicRecordLabel(notification.feishu_record_id)
   const sku = notificationText(fields.SKU)
-  const recordId = notification.labor_id
+  const recordId = notification.business_id ?? notification.labor_id
   const fallbackPath = notification.notification_type === 'labor.supplier_contract' ? 'supplier-contracts' : 'labor-fee'
   const actionUrl = notification.action_url || `${config.PUBLIC_BASE_URL ?? config.WEB_BASE_URL}/${fallbackPath}/${encodeURIComponent(publicId ?? notification.labor_id)}`
   const messageId = await sendInteractiveMessage(config, notification.recipient_union_id, buildLaborOutcomeCard({

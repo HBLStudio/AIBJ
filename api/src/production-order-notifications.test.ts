@@ -85,3 +85,10 @@ test('assignment points to the current step and bulk notices do not offer sample
   assert.match(productionNotifyCopy('submit_sample_photos', undefined, undefined, '样品')!.body, /确认做大货/)
   assert.match(productionNotifyCopy('submit_mold_photos', undefined, undefined, '大货')!.body, /模具照片和视频/)
 })
+
+test('direct void does not ask a follower to approve an already voided order', () => {
+  const direct = productionNotifyCopy('void', undefined, '客户取消', '样品', '已作废')!
+  assert.equal(direct.title, '生产单已作废')
+  assert.doesNotMatch(direct.body, /等待跟单|请.*确认是否作废/)
+  assert.match(direct.body, /工费和合同记录保留/)
+})

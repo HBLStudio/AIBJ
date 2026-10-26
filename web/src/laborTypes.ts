@@ -18,10 +18,12 @@ export type LaborImage = { url: string; name: string; fileToken?: string }
 export type LaborListRecord = {
   id: string
   productionQuoteId: string
+  businessId?: string | null
   feishuRecordId: string | null
   legacyLaborId?: string | null
   legacyLaborUrl?: string | null
   productionRecordId: string | null
+  relatedQuoteBusinessId?: string | null
   relatedQuoteId: string | null
   sku: string | null
   quantity: string | null
@@ -130,7 +132,7 @@ export function laborFieldValue(field: string, record: LaborListRecord): string 
   if (field === 'materialStyle') return [record.material, record.style].map((part) => part?.trim()).filter(Boolean).join('·')
   if (field === 'sku') return record.sku ?? ''
   if (field === 'productionRequirements') return record.productionRequirements ?? ''
-  if (field === 'relatedQuoteId') return record.relatedQuoteId ?? ''
+  if (field === 'relatedQuoteId') return record.relatedQuoteBusinessId ?? record.relatedQuoteId ?? ''
   if (field === 'legacyLaborId') return record.legacyLaborId ?? ''
   if (field === 'supplier') return record.supplierName ?? ''
   if (field === 'quantity') return record.quantity ?? ''
@@ -143,10 +145,10 @@ export function laborFieldValue(field: string, record: LaborListRecord): string 
   if (field === 'plateFee') return record.plateFee === null ? '' : String(record.plateFee)
   if (field === 'finalPlateFee') return record.finalPlateFee === null ? '' : String(record.finalPlateFee)
   if (field === 'updatedAt') return record.updatedAt
-  if (field === 'recordId') return record.feishuRecordId || record.id
+  if (field === 'recordId') return record.businessId || record.feishuRecordId || record.id
   return record.syncStatus
 }
 
-export function laborRecordKey(record: { feishuRecordId?: string | null; id: string }) {
-  return record.feishuRecordId || record.id
+export function laborRecordKey(record: { businessId?: string | null; feishuRecordId?: string | null; id: string }) {
+  return record.businessId || record.feishuRecordId || record.id
 }

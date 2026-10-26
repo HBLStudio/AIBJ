@@ -1,3 +1,4 @@
+import { businessRecordIdSql } from './business-record-ids.js'
 import type { Pool } from 'pg'
 import { hasLaborQuoterRole } from '../../shared/labor-actions.js'
 import { getSessionUser } from './feishu-auth.js'
@@ -7,8 +8,10 @@ export type WorkspaceRole = 'super_admin' | 'boss' | 'quoter' | 'design_dev' | '
 export type QueueRow = {
   id: string
   production_quote_id: string
+  business_id?: string | null
   feishu_record_id: string | null
   legacy_labor_id?: string | null
+  related_quote_business_id?: string | null
   production_record_id: string | null
   sku: unknown
   quantity: unknown
@@ -52,18 +55,18 @@ export const CONTRACT_WORKSPACE_VISIBLE_SQL = `(pq.labor_status = '审核通过'
 export const effectiveLaborTypeSql = `COALESCE(NULLIF(BTRIM(pq.labor_type), ''), '原始工费')`
 const workspaceRoleCodes: WorkspaceRole[] = ['super_admin', 'boss', 'quoter', 'design_dev', 'purchaser', 'labor_fee_reader']
 
-export const laborSelect = `l.id, pq.id AS production_quote_id, pq.feishu_record_id, l.legacy_labor_id,
+export const laborSelect = `l.id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, pq.id AS production_quote_id, pq.feishu_record_id, l.legacy_labor_id,
               COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
-              pq.payload -> 'fields' AS fields, pq.payload #>> '{source,workflow_entry}' AS production_workflow_entry,
+              (SELECT ${businessRecordIdSql('quotation', 'bq.id')} FROM quotes bq WHERE bq.deleted_at IS NULL AND bq.feishu_record_id = COALESCE(pq.payload #>> '{fields,关联报价ID,0,text}', pq.payload #>> '{fields,关联报价ID,0}', pq.payload #>> '{fields,关联报价ID}') LIMIT 1) AS related_quote_business_id, pq.payload -> 'fields' AS fields, pq.payload #>> '{source,workflow_entry}' AS production_workflow_entry,
               NULLIF(pq.supplier_name, '') AS supplier_name, pq.labor_type, pq.labor_status, pq.contract_status,
               pq.effective_quoter_union_id AS quoter_union_id, quoter.name AS quoter_name,
               pq.purchaser_union_id, purchaser.name AS purchaser_name, l.final_amount,
               l.final_price, l.final_plate_fee, l.urgent_at::text AS urgent_at,
               COALESCE(l.sync_status, pq.sync_status) AS sync_status, l.updated_at::text, l.created_at::text`
 
-export const contractSelect = `c.id, pq.id AS production_quote_id, pq.feishu_record_id, l.legacy_labor_id,
+export const contractSelect = `c.id, ${businessRecordIdSql('contract', 'c.id')} AS business_id, pq.id AS production_quote_id, pq.feishu_record_id, l.legacy_labor_id,
               COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
-              pq.payload -> 'fields' AS fields,
+              (SELECT ${businessRecordIdSql('quotation', 'bq.id')} FROM quotes bq WHERE bq.deleted_at IS NULL AND bq.feishu_record_id = COALESCE(pq.payload #>> '{fields,关联报价ID,0,text}', pq.payload #>> '{fields,关联报价ID,0}', pq.payload #>> '{fields,关联报价ID}') LIMIT 1) AS related_quote_business_id, pq.payload -> 'fields' AS fields,
               production_order.production_order_payload,
               production_order.production_order_quote_record_id,
               COALESCE((production_order.production_order_payload->>'skipLaborConfirmation')::boolean, false) AS skip_labor_confirmation,
@@ -124,7 +127,7 @@ export function applyLaborVisibility(conditions: string[], values: Array<string 
 }
 
 export async function loadVisibleLaborRow(pool: Pool, recordId: string, roles: Set<WorkspaceRole>, unionId: string) {
-  const conditions = ['pq.deleted_at IS NULL', 'l.deleted_at IS NULL', '(pq.feishu_record_id = $1 OR l.id::text = $1 OR pq.id::text = $1)']
+  const conditions = ['pq.deleted_at IS NULL', 'l.deleted_at IS NULL', `(pq.feishu_record_id = $1 OR l.id::text = $1 OR pq.id::text = $1 OR ${businessRecordIdSql('labor', 'l.id')} = $1)`]
   const values: Array<string | number | string[]> = [recordId]
   applyLaborVisibility(conditions, values, roles, unionId)
   const result = await pool.query<LaborQueryRow>(
@@ -147,7 +150,7 @@ export async function loadVisibleLaborRows(pool: Pool, recordIds: string[], role
     'pq.deleted_at IS NULL',
     'l.deleted_at IS NULL',
     "pq.labor_status = '审核通过'",
-    '(l.id::text = ANY($1::text[]) OR pq.id::text = ANY($1::text[]) OR pq.feishu_record_id = ANY($1::text[]))',
+    `(l.id::text = ANY($1::text[]) OR pq.id::text = ANY($1::text[]) OR pq.feishu_record_id = ANY($1::text[]) OR ${businessRecordIdSql('labor', 'l.id')} = ANY($1::text[]))`,
   ]
   const values: Array<string | number | string[]> = [ids]
   applyLaborVisibility(conditions, values, roles, unionId)
@@ -168,7 +171,7 @@ export function resolveLaborRowsByRequestIds(rows: LaborQueryRow[], recordIds: s
   const resolved: LaborQueryRow[] = []
   const seen = new Set<string>()
   for (const id of uniqueIds) {
-    const row = rows.find((item) => item.id === id || item.production_quote_id === id || item.feishu_record_id === id)
+    const row = rows.find((item) => item.id === id || item.production_quote_id === id || item.feishu_record_id === id || item.business_id === id)
     if (!row) return null
     if (seen.has(row.id)) continue
     seen.add(row.id)

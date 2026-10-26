@@ -5,7 +5,7 @@ import { loadConfig } from '../../shared/config.js'
 import { sendQuoteReviewNotification } from './feishu-notifications.js'
 import { sendLaborOutcomeNotification, sendLaborSubmitReviewNotification } from './labor-feishu-notifications.js'
 
-test('quote, labor review and contract senders keep real IDs, original times and sent-message receipts', async (t) => {
+test('quote, labor review and contract senders prefer business IDs and keep legacy fallback, times and receipts', async (t) => {
   const messages: Array<Record<string, unknown>> = []
   t.mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
     if (String(input).includes('/auth/')) return Response.json({ code: 0, tenant_access_token: 'test-token', expire: 7200 })
@@ -13,10 +13,12 @@ test('quote, labor review and contract senders keep real IDs, original times and
     return Response.json({ code: 0, data: { message_id: 'om-sent' } })
   })
   const config = loadConfig({ NODE_ENV: 'test', FEISHU_APP_ID: 'test-app', FEISHU_APP_SECRET: 'test-secret' })
-  for (const kind of ['quote', 'labor', 'contract'] as const) {
+  for (const businessIds of [false, true]) for (const kind of ['quote', 'labor', 'contract'] as const) {
     let storedMessageId: string | null = null
     const queries: string[] = []
+    const businessId = kind === 'quote' ? 'BJ202610260001' : 'GF202610260001'
     const row = {
+      business_id: businessIds ? businessId : null,
       id: '11111111-1111-4111-8111-111111111111', recipient_union_id: 'on-recipient',
       action_url: 'https://aibj.example/' + (kind === 'contract' ? 'supplier-contracts/contract-1' : 'detail/1'),
       feishu_image_key: null, quote_id: 'quote-local-id', labor_id: 'labor-local-id',
@@ -39,7 +41,7 @@ test('quote, labor review and contract senders keep real IDs, original times and
     const card = JSON.parse(String(messages.at(-1)!.content))
     const metadata = card.body.elements.find((item: { element_id?: string }) => item.element_id === 'notification_metadata')
     const recordField = metadata.fields[0].text.content
-    assert.ok(recordField.endsWith(kind === 'quote' ? 'quote-local-id' : 'labor-local-id'))
+    assert.ok(recordField.endsWith(businessIds ? businessId : kind === 'quote' ? 'quote-local-id' : 'labor-local-id'))
     assert.ok(!recordField.includes('NOT-A-RECORD-ID'))
     assert.ok(!recordField.includes('rec-external-reference'))
     assert.match(metadata.fields[1].text.content, /通知时间（北京时间）\n2026-10-26 10:05:09/)

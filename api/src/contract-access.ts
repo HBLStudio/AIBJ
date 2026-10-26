@@ -1,3 +1,4 @@
+import { businessRecordIdSql } from './business-record-ids.js'
 import type { Pool } from 'pg'
 import { contractFromSql } from './labor-list-query.js'
 import { contractUnassignedPurchaserSql } from './contract-list-category.js'
@@ -38,7 +39,7 @@ export async function loadVisibleContractRow(pool: Pool, recordId: string, roles
     'pq.deleted_at IS NULL',
     'c.deleted_at IS NULL',
     CONTRACT_WORKSPACE_VISIBLE_SQL,
-    '(pq.feishu_record_id = $1 OR c.id::text = $1 OR pq.id::text = $1)',
+    `(pq.feishu_record_id = $1 OR c.id::text = $1 OR pq.id::text = $1 OR ${businessRecordIdSql('contract', 'c.id')} = $1)`,
   ]
   const values: Array<string | number | string[]> = [recordId]
   applyContractVisibility(conditions, values, roles, unionId)
@@ -59,7 +60,7 @@ export async function loadVisibleContractRows(pool: Pool, recordIds: string[], r
     'pq.deleted_at IS NULL',
     'c.deleted_at IS NULL',
     CONTRACT_WORKSPACE_VISIBLE_SQL,
-    '(c.id::text = ANY($1::text[]) OR pq.id::text = ANY($1::text[]) OR pq.feishu_record_id = ANY($1::text[]))',
+    `(c.id::text = ANY($1::text[]) OR pq.id::text = ANY($1::text[]) OR pq.feishu_record_id = ANY($1::text[]) OR ${businessRecordIdSql('contract', 'c.id')} = ANY($1::text[]))`,
   ]
   const values: Array<string | number | string[]> = [ids]
   applyContractVisibility(conditions, values, roles, unionId)
@@ -77,7 +78,7 @@ export function resolveContractRowsByRequestIds(rows: LaborQueryRow[], recordIds
   const resolved: LaborQueryRow[] = []
   const seen = new Set<string>()
   for (const id of uniqueIds) {
-    const row = rows.find((item) => item.id === id || item.production_quote_id === id || item.feishu_record_id === id)
+    const row = rows.find((item) => item.id === id || item.production_quote_id === id || item.feishu_record_id === id || item.business_id === id)
     if (!row) return null
     if (seen.has(row.id)) continue
     seen.add(row.id)

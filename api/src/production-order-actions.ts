@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { payloadRecord, type Actor, type OrderRow } from './production-order-action-context.js'
 import type { Pool } from 'pg'
 import { missingProductionMedia, missingProductionSampleMedia } from '../../shared/production-media.js'
 import {
@@ -7,6 +8,7 @@ isProductionRemakeResult,
 isProductionSampleResult,
 isProductionShipped,
 productionActionAllowed,
+productionCanDirectVoid,
 productionActionReasonRequired,
 productionNextStatus,
 type ProductionAction,
@@ -24,36 +26,9 @@ import { assignProductionHandler } from './production-order-assignment.js'
 import { hasProductionOwnerRole, productionNeedsCadConfirmation } from '../../shared/production-entry.js'
 export { applyProductionContractExportStatus, enqueueProductionOrderFieldUpdate, enqueueProductionUpdate, resolveBossUnionId, revertProductionContractExportStatus, revertProductionContractIssueStatus, setProductionWorkflowStatusByRecordId } from './production-order-updates.js'
 
-type Actor = { userId: string | null; unionId: string; name?: string; actingAsRole?: string | null; grayEnabled?: boolean }
-
 function productionCommentApprovalAction(action: ProductionAction, extra?: string) {
   if (action === 'confirm_cad' && extra) return `${action}:${extra}`
   return action
-}
-
-type OrderRow = {
-  id: string
-  quote_id: string | null
-  quote_version: string | number | null
-  created_by: string | null
-  feishu_record_id: string | null
-  create_method: string
-  order_type: string | null
-  void_status: string | null
-  cad_result: string | null
-  sample_result: string | null
-  remake_result: string | null
-  shipped: string | null
-  handler_union_id: string | null
-  salesperson_union_id: string | null
-  payload: unknown
-  contract_exported_at: Date | string | null
-  workflow_status: string | null
-  material: string | null
-}
-
-function payloadRecord(value: unknown) {
-  return value && typeof value === 'object' && !Array.isArray(value) ? { ...value as Record<string, unknown> } : {}
 }
 
 export function clearProductionSampleMedia(payload: Record<string, unknown>, patch: Record<string, unknown>) {
@@ -138,6 +113,9 @@ export async function applyProductionAction(
       const isSales = hasProductionOwnerRole(roles) && row.salesperson_union_id === session.unionId
       const isFollower = roles.has('order_follower') && handlerId === session.unionId
       if (!isSales && !isFollower) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
+      if (((action === 'void' || (action === 'confirm_cad' && input.cadResult === '作废')) && !isSales) || (action === 'confirm_void' && !isFollower)) {
+        throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
+      }
     }
     const payload = payloadRecord(row.payload)
     const state = {
@@ -173,6 +151,10 @@ export async function applyProductionAction(
             ? (input.needLaborConfirmation === false ? 'skip_labor' : 'confirm_labor')
             : undefined
     if (!productionActionAllowed(state, action)) throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 409 })
+    if ((action === 'void' || (action === 'confirm_cad' && extra === '作废')) && !productionCanDirectVoid(state)
+      && !row.handler_union_id?.trim() && !(typeof payload.handlerId === 'string' && payload.handlerId.trim())) {
+      throw Object.assign(new Error('production_order_void_handler_required'), { statusCode: 409 })
+    }
     if (productionActionReasonRequired(action, extra) && !input.reason?.trim()) {
       throw Object.assign(new Error('production_order_reason_required'), { statusCode: 400 })
     }
@@ -245,7 +227,11 @@ export async function applyProductionAction(
       }
       if (input.sampleResult === '重新做') clearProductionSampleMedia(payload, patch)
     } else if (action === 'void') {
-      // 申请作废只推进到待确认作废，最终作废由跟单确认动作写入。
+      if (productionCanDirectVoid(state)) {
+        column.void_status = '作废'
+        column.void_confirmed_at = now
+        Object.assign(patch, productionUpdateFields({ voidStatus: '作废' }))
+      }
     } else if (action === 'mark_shipped') {
       const shipped = input.shipped || '已发货'
       if (!isProductionShipped(shipped)) throw Object.assign(new Error('production_order_shipped_invalid'), { statusCode: 400 })
@@ -258,6 +244,7 @@ export async function applyProductionAction(
     } else if (action === 'confirm_void') {
       column.void_status = '作废'
       column.void_confirmed_at = now
+      Object.assign(patch, productionUpdateFields({ voidStatus: '作废' }))
     } else if (action === 'confirm_remake') {
       if (!input.remakeResult || !isProductionRemakeResult(input.remakeResult)) throw Object.assign(new Error('production_order_sample_result_invalid'), { statusCode: 400 })
       column.remake_result = input.remakeResult
@@ -352,7 +339,7 @@ export async function applyProductionAction(
       throw Object.assign(new Error('production_order_action_invalid'), { statusCode: 400 })
     }
     const nextStatus = action === 'confirm_order' && row.workflow_status !== '待指派跟单员' ? row.workflow_status : productionNextStatus(action, extra, typeof column.order_type === 'string' ? column.order_type : row.order_type, productionHasAttachment(payload, 'cadImages', 'CAD图'), productionNeedsCadConfirmation(payload))
-    if (nextStatus) column.workflow_status = nextStatus
+    if (nextStatus) column.workflow_status = action === 'void' && productionCanDirectVoid(state) ? '已作废' : nextStatus
     const assignments: string[] = ['payload = $2', 'sync_status = CASE WHEN $3 THEN \'pending\' ELSE sync_status END']
     const values: unknown[] = [orderId, { ...payload }, Boolean(row.feishu_record_id && Object.keys(patch).length)]
     const add = (sql: string, value: unknown) => {
@@ -377,7 +364,7 @@ export async function applyProductionAction(
       await client.query(
         `INSERT INTO production_order_comments (production_order_id, author_union_id, author_name, body, comment_type, approval_action)
          VALUES ($1, $2, $3, $4, 'general', $5)`,
-        [orderId, session.unionId, session.name?.trim() || session.unionId, reason, productionCommentApprovalAction(action, extra)],
+        [orderId, session.unionId, session.name?.trim() || session.unionId, reason, action === 'void' && productionCanDirectVoid(state) ? 'void:direct' : productionCommentApprovalAction(action, extra)],
       )
     }
     await client.query(
@@ -388,7 +375,7 @@ export async function applyProductionAction(
         session.actingAsRole ?? null,
         `production_order.${action}`,
         orderId,
-        { cadResult: row.cad_result, sampleResult: row.sample_result, voidStatus: row.void_status, orderType: row.order_type },
+        { cadResult: row.cad_result, sampleResult: row.sample_result, voidStatus: row.void_status, orderType: row.order_type, status: row.workflow_status },
         { ...column, reason, skipLaborConfirmation: payload[SKIP_LABOR_CONFIRMATION_KEY] === true },
       ],
     )

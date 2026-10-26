@@ -13,16 +13,8 @@ import { readableProductionOrderError } from './productionOrderErrors'
 import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options'
 import { DEFAULT_SALE_CURRENCY, SALE_CURRENCIES } from '../../shared/currencies'
 
-type ChoiceValue = string | boolean
-
-function ChoiceGroup<T extends ChoiceValue>({ ariaLabel, value, options, onChange }: { ariaLabel: string; value: T | null; options: readonly { label: string; value: T }[]; onChange: (value: T) => void }) {
-  return <div role="radiogroup" aria-label={ariaLabel} className="mt-2 grid grid-cols-2 gap-1 rounded-lg border border-[#cbdad5] bg-[#f6faf8] p-1">
-    {options.map((option) => {
-      const selected = value === option.value
-      return <button type="button" key={option.label} role="radio" aria-checked={selected} onClick={() => onChange(option.value)} className={`h-9 rounded-md border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]/25 ${selected ? 'border-[#087f68] bg-[#eef8f5] text-[#087f68] shadow-sm' : 'border-transparent text-[#52645c] hover:border-[#d8e8e1] hover:bg-white hover:text-[#087f68]'}`}>{option.label}</button>
-    })}
-  </div>
-}
+import { ChoiceGroup } from './ProductionOrderChoiceGroup'
+export { BatchProductionOrderDialog } from './BatchProductionOrderDialog'
 
 export type ProductionOrderFile = { slot: 'productImages' | 'customerLogos' | 'dxfFiles' | 'packagingImages' | 'cadImages'; file: File }
 
@@ -172,7 +164,8 @@ export function ProductionOrderDialog({ quote, onClose, onSubmit, onSwitchToBulk
   const hasProductImage = hasKeptProductImage || (form.attachments ?? []).some((item) => item.slot === 'productImages')
   const requiresFullValidation = !quote || grayEnabled
   const requiredFieldKeys = [
-    ...(requiresFullValidation ? ['style', 'material', 'orderType', 'urgency', 'orderQuantity', 'productionRequirements'] : []),
+    ...(requiresFullValidation ? ['style', 'material', 'urgency', 'orderQuantity', 'productionRequirements'] : []),
+    'orderType',
     'needsCadConfirmation',
     ...(form.orderType[0] === '大货' ? ['needsMold'] : []),
     ...(requiresFullValidation && !hasKeptProductImage ? ['productImages'] : []),
@@ -215,6 +208,13 @@ export function ProductionOrderDialog({ quote, onClose, onSubmit, onSwitchToBulk
       return
     }
     const normalizedForm: ProductionOrderInput = { ...form, needsCadConfirmation: form.needsCadConfirmation, needsMold: needsMold ?? false }
+    if (!requiresFullValidation && !form.orderType[0]) {
+      const message = manualProductionErrorMessages.production_order_type_required
+      setFieldError('orderType', message)
+      setError(message)
+      revealField('orderType')
+      return
+    }
     if (!quote || grayEnabled) {
       const parsed = manualProductionOrderSchema.safeParse({ ...normalizedForm, orderType: normalizedForm.orderType[0] })
       if (!parsed.success) {
@@ -284,12 +284,12 @@ export function ProductionOrderDialog({ quote, onClose, onSubmit, onSwitchToBulk
   const fieldClass = (key: string, withMargin = true) => `${withMargin ? 'mt-2 ' : ''}h-11 w-full rounded-lg border bg-white px-3 text-sm text-[#30434a] outline-none transition-colors placeholder:text-[#9aa7a8] focus:border-[#087f68] focus:ring-2 focus:ring-[#087f68]/10 ${validationErrors[key] ? 'border-danger bg-[#fffafa]' : 'border-[#cbdad5]'}`
   const textareaClass = (key?: string) => `mt-2 w-full rounded-lg border bg-white px-3 py-2.5 text-sm leading-6 text-[#30434a] outline-none transition-colors placeholder:text-[#9aa7a8] focus:border-[#087f68] focus:ring-2 focus:ring-[#087f68]/10 ${key && validationErrors[key] ? 'border-danger bg-[#fffafa]' : 'border-[#cbdad5]'}`
   return <div className="ui-overlay fixed inset-0 z-50 grid place-items-center p-3 sm:p-4"><form noValidate role="dialog" aria-modal="true" aria-label={quote ? '创建生产单' : '新建生产单'} onSubmit={submit} onKeyDown={(event) => { if (shouldBlockFormEnterSubmit(event)) event.preventDefault() }} className="ui-dialog flex max-h-[min(920px,calc(100vh-24px))] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#dce5e6] bg-white shadow-xl sm:max-h-[min(900px,calc(100vh-32px))]"><header className="flex shrink-0 items-center justify-between border-b border-[#edf1f2] px-4 py-3.5 sm:px-5"><div className="min-w-0"><div className="flex flex-wrap items-center gap-3"><h2 className="text-lg font-semibold text-[#1f3038]">{quote ? '创建生产单' : '新建生产单'}</h2>{!quote && onSwitchToBulk && <ProductionCreateModeSwitch bulk={false} onSwitch={onSwitchToBulk} disabled={saving} />}</div><p className="mt-1 text-xs text-[#839197]">填写基础信息、流程选项和生产资料后提交</p></div><button type="button" aria-label="关闭" onClick={onClose} disabled={saving} className="grid size-8 shrink-0 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f6]"><X size={18} /></button></header><div className="min-h-0 flex-1 overflow-y-auto overscroll-contain"><div className="space-y-4 p-4 sm:p-5">
-    {quote && <section className="flex flex-wrap items-center gap-3 rounded-lg border border-[#cce9df] bg-[#f1faf6] px-3 py-2.5"><div className="flex min-w-0 flex-1 items-center gap-3">{(quote.image || quote.images?.[0]?.url) && <img src={quote.image || quote.images?.[0]?.url} alt="关联报价产品图" className="size-11 shrink-0 rounded-md border border-white object-cover shadow-sm" />}<div className="min-w-0"><p className="text-xs text-[#607078]">关联报价</p><p className="truncate font-mono text-sm font-semibold text-[#1f5f46]">{quote.feishuRecordId || quote.localId}</p><p className="truncate text-xs text-[#52645c]">{quote.sku || '未填写 SKU'} · {quote.item || '未填写款式'}</p></div></div><span className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-[#087f68]">{quote.status || '审核通过'}</span><p className="basis-full border-t border-[#d8eee6] pt-2 text-xs leading-5 text-[#52645c]">创建后由业务员在生产数据工作台选择跟单员并提交。</p></section>}
+    {quote && <section className="flex flex-wrap items-center gap-3 rounded-lg border border-[#cce9df] bg-[#f1faf6] px-3 py-2.5"><div className="flex min-w-0 flex-1 items-center gap-3">{(quote.image || quote.images?.[0]?.url) && <img src={quote.image || quote.images?.[0]?.url} alt="关联报价产品图" className="size-11 shrink-0 rounded-md border border-white object-cover shadow-sm" />}<div className="min-w-0"><p className="text-xs text-[#607078]">关联报价</p><p className="truncate font-mono text-sm font-semibold text-[#1f5f46]">{quote.businessId || quote.feishuRecordId || quote.localId}</p><p className="truncate text-xs text-[#52645c]">{quote.sku || '未填写 SKU'} · {quote.item || '未填写款式'}</p></div></div><span className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-[#087f68]">{quote.status || '审核通过'}</span><p className="basis-full border-t border-[#d8eee6] pt-2 text-xs leading-5 text-[#52645c]">创建后由业务员在生产数据工作台选择跟单员并提交。</p></section>}
     <section className="rounded-lg border border-[#e5eceb] bg-white"><div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#edf1f2] px-3.5 py-2.5"><div><h3 className="text-sm font-semibold text-[#30434a]">订单信息</h3><p className="mt-0.5 text-xs text-[#839197]">先确定生产类型和交期，再填写数量</p></div><span className={`flex items-center gap-1 text-xs ${completedRequiredCount === requiredFieldKeys.length ? 'text-[#087f68]' : 'text-[#8a5b13]'}`}>{completedRequiredCount === requiredFieldKeys.length ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}必填 {completedRequiredCount}/{requiredFieldKeys.length}</span></div><div className="grid gap-3 p-3.5 md:grid-cols-2">
       <label className="text-sm text-[#52645c]">业务 SKU<input value={form.sku} onChange={(e) => update('sku', e.target.value)} className={fieldClass('sku')} placeholder="可留空，后续可在生产单中补充" /></label>
       <label className="text-sm text-[#52645c]">马帮订单<input value={form.mabangOrder} onChange={(e) => update('mabangOrder', e.target.value)} className={fieldClass('mabangOrder')} placeholder="选填" /></label>
       {orderTypeRequired && ([['style', '款式', STYLE_OPTIONS], ['material', '材质', MATERIAL_OPTIONS]] as const).map(([key, label, options]) => <label key={key} data-production-field={key} className="text-sm text-[#52645c]">{label} <span className="text-danger">*</span><select required aria-invalid={Boolean(validationErrors[key])} value={form[key] ?? ''} onChange={(e) => update(key, e.target.value)} className={fieldClass(key)}><option value="">请选择</option>{options.map((option) => <option key={option}>{option}</option>)}</select>{fieldError(key)}</label>)}
-      <fieldset data-production-field="orderType" className="text-sm text-[#52645c]"><legend>订单类型{orderTypeRequired && <span className="text-danger"> *</span>}</legend><ChoiceGroup ariaLabel="订单类型" value={form.orderType[0] ?? null} options={[{ label: '样品', value: '样品' }, { label: '大货', value: '大货' }]} onChange={(type) => { setForm((current) => ({ ...current, orderType: exclusiveOrderTypeChoice(type), needsMold: null })); setValidationErrors((current) => { const next = { ...current }; delete next.orderType; delete next.needsMold; return next }); setError('') }} />{fieldError('orderType')}</fieldset>
+      <fieldset data-production-field="orderType" className="text-sm text-[#52645c]"><legend>订单类型 <span className="text-danger">*</span></legend><ChoiceGroup ariaLabel="订单类型" value={form.orderType[0] ?? null} options={[{ label: '样品', value: '样品' }, { label: '大货', value: '大货' }]} onChange={(type) => { setForm((current) => ({ ...current, orderType: exclusiveOrderTypeChoice(type), needsMold: null })); setValidationErrors((current) => { const next = { ...current }; delete next.orderType; delete next.needsMold; return next }); setError('') }} />{fieldError('orderType')}</fieldset>
       <fieldset data-production-field="urgency" className="text-sm text-[#52645c]"><legend>紧急程度{orderTypeRequired && <span className="text-danger"> *</span>}</legend><ChoiceGroup ariaLabel="紧急程度" value={form.urgency || null} options={[{ label: '紧急', value: '紧急' }, { label: '正常交期', value: '正常交期' }]} onChange={(option) => update('urgency', option)} />{fieldError('urgency')}</fieldset>
       <label data-production-field="orderQuantity" className="text-sm text-[#52645c]">下单数量{orderTypeRequired && <span className="text-danger"> *</span>}<input required={orderTypeRequired} type="number" min="0" step="any" value={form.orderQuantity} onChange={(e) => update('orderQuantity', e.target.value)} className={fieldClass('orderQuantity')} placeholder="请输入数量" />{fieldError('orderQuantity')}</label>
       <label className="text-sm text-[#52645c]">预计大货数量<input type="number" min="0" step="any" value={form.expectedQuantity} onChange={(e) => update('expectedQuantity', e.target.value)} className={fieldClass('expectedQuantity')} placeholder="选填" /></label>
@@ -302,17 +302,4 @@ export function ProductionOrderDialog({ quote, onClose, onSubmit, onSwitchToBulk
     <section data-production-field="productImages" className="rounded-lg border border-[#e5eceb] bg-white"><div className="mb-0 flex flex-wrap items-center justify-between gap-2 border-b border-[#edf1f2] px-3.5 py-2.5"><div><h3 className="text-sm font-semibold text-[#30434a]">附件</h3><p className="mt-0.5 text-xs text-[#839197]">产品图片为必需资料；Logo 和 DXF 按需上传，支持拖入或粘贴</p></div><span className={`text-xs ${validationErrors.productImages ? 'text-danger' : 'text-[#607078]'}`}>产品图 {hasProductImage ? '已满足' : requiresFullValidation ? '至少 1 张' : '选填'}</span></div><div className="grid gap-3 p-3.5 md:grid-cols-2"><div className="md:col-span-2">{renderAttachmentCard('productImages', '产品图片', quote ? '原报价图片可保留或删除' : '至少上传 1 张', 'image/*', Image, quote?.images?.slice(0, 10) ?? [], true)}</div><div>{renderAttachmentCard('customerLogos', '客户 Logo', '最多 10 个图片文件', 'image/*', Image)}</div><div>{renderAttachmentCard('dxfFiles', '镭射 DXF 文件', '最多 10 个 .dxf 文件', '.dxf', FileCode2)}</div></div>{fieldError('productImages')}</section>
     {(fileError || error) && <p ref={errorRef} role="alert" className="flex items-start gap-2 rounded-md border border-[#f1d8d1] bg-[#fff7f5] px-3 py-2.5 text-sm leading-5 text-[#a94a36]"><AlertCircle size={16} className="mt-0.5 shrink-0" />{fileError || error}</p>}
   </div></div><footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#edf1f2] px-4 py-3.5 sm:px-5"><span className="text-xs text-[#607078]">{completedRequiredCount === requiredFieldKeys.length ? '必填项已完成，可以提交' : `还需完成 ${requiredFieldKeys.length - completedRequiredCount} 项必填项`}</span><div className="flex gap-2"><button type="button" onClick={onClose} disabled={saving} className="h-10 rounded-md border border-[#dce5e6] px-4 text-sm text-[#52645c]">取消</button><UiButton type="submit" disabled={saving} variant="primary" size="lg"><Send size={15} />{saving ? '正在创建…' : '创建生产单'}</UiButton></div></footer></form></div>
-}
-
-export function BatchProductionOrderDialog({ selectedCount, eligibleCount, excludedCount, onClose, onSubmit }: { selectedCount: number; eligibleCount: number; excludedCount: number; onClose: () => void; onSubmit: () => Promise<void> }) {
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    if (saving) return
-    setError('')
-    setSaving(true)
-    try { await onSubmit() } catch (reason) { setError(reason instanceof Error ? reason.message : '批量创建生产单失败，请稍后重试。') } finally { setSaving(false) }
-  }
-  return <div className="ui-overlay fixed inset-0 z-50 grid place-items-center p-4"><form onSubmit={submit} className="ui-dialog w-full max-w-md rounded-xl border border-[#dce5e6] bg-white shadow-xl"><header className="flex items-center justify-between border-b border-[#edf1f2] px-5 py-4"><h2 className="text-lg font-semibold text-[#1f3038]">确认批量创建生产单</h2><button type="button" aria-label="关闭" onClick={onClose} disabled={saving} className="grid size-8 place-items-center rounded-md text-[#607078]"><X size={18} /></button></header><div className="space-y-3 p-5"><p className="text-sm leading-6 text-[#52645c]">已选 {selectedCount} 条报价，其中 <strong className="font-semibold text-[#087f68]">{eligibleCount} 条</strong> 符合创建生产单条件。</p>{excludedCount > 0 && <p className="rounded-md border border-[#f1d8a8] bg-[#fffaf0] px-3 py-2 text-sm leading-5 text-[#8a5b13]">已排除 {excludedCount} 条：仅审核通过且当前账号有权限的报价可以创建生产单。</p>}<p className="rounded-md border border-[#dce5e6] bg-[#f8fafb] px-3 py-2 text-sm text-[#52645c]">创建后由业务员在生产数据工作台选择跟单员并提交。</p>{error && <p role="alert" className="rounded-md bg-[#fff7f5] px-3 py-2 text-sm leading-5 text-[#a94a36]">{error}</p>}</div><footer className="flex justify-end gap-2 border-t border-[#edf1f2] px-5 py-4"><button type="button" onClick={onClose} disabled={saving} className="h-10 rounded-md border border-[#dce5e6] px-4 text-sm">取消</button><UiButton type="submit" disabled={saving} variant="primary" size="lg">{saving ? '创建中' : `确认创建 ${eligibleCount} 条`}</UiButton></footer></form></div>
 }

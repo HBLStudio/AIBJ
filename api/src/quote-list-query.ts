@@ -1,3 +1,4 @@
+import { businessRecordIdSql } from './business-record-ids.js'
 import {
   buildStatusWheres,
   fieldTypesFromExpressions,
@@ -164,7 +165,7 @@ const filterOperators = new Set<QuoteFilterOperator>(['equals', 'notEquals', 'co
 const dateOperators = new Set<QuoteFilterOperator>(['equals', 'notEquals', 'isEmpty', 'isNotEmpty', 'before', 'after', 'onOrBefore', 'onOrAfter'])
 const textOperators = new Set<QuoteFilterOperator>(['equals', 'notEquals', 'contains', 'notContains', 'isEmpty', 'isNotEmpty'])
 
-export const quoteSearchExpression = `LOWER(CONCAT_WS(' ', q.id::text, q.feishu_record_id, q.payload #>> '{fields,SKU}', q.payload #>> '{fields,旧系统ID}', q.payload #>> '{fields,客户名称}', q.payload #>> '{fields,产品描述}', q.payload #>> '{fields,款式}', q.payload #>> '{fields,材质}', COALESCE(q.payload #>> '{fields,业务员,0,name}', q.payload #>> '{fields,业务员}'), COALESCE(q.payload #>> '{fields,报价员,0,name}', q.payload #>> '{fields,报价员}')))`
+export const quoteSearchExpression = `LOWER(CONCAT_WS(' ', ${businessRecordIdSql('quotation', 'q.id')}, q.id::text, q.feishu_record_id, q.payload #>> '{fields,SKU}', q.payload #>> '{fields,旧系统ID}', q.payload #>> '{fields,客户名称}', q.payload #>> '{fields,产品描述}', q.payload #>> '{fields,款式}', q.payload #>> '{fields,材质}', COALESCE(q.payload #>> '{fields,业务员,0,name}', q.payload #>> '{fields,业务员}'), COALESCE(q.payload #>> '{fields,报价员,0,name}', q.payload #>> '{fields,报价员}')))`
 
 export function parseQuoteSearchTerms(value: string | undefined) {
   return parseSearchTerms(value)

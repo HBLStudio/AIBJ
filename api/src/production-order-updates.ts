@@ -67,7 +67,9 @@ export async function setProductionWorkflowStatusByRecordId(
   await client.query(
     `UPDATE production_orders
         SET workflow_status = $2
-      WHERE (feishu_record_id = $1 OR id::text = $1) AND deleted_at IS NULL AND workflow_status IS DISTINCT FROM $2`,
+      WHERE (feishu_record_id = $1 OR id::text = $1) AND deleted_at IS NULL AND workflow_status IS DISTINCT FROM $2
+        AND COALESCE(workflow_status, '') NOT IN ('待确认作废', '已作废')
+        AND COALESCE(void_status, '') <> '作废'`,
     [id, status],
   )
 }

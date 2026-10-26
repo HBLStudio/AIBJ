@@ -35,6 +35,7 @@ export function businessNotificationCopy(type: string, title: string, body: stri
   if (type === 'production.confirm_sample' && /重做|重新/.test(title)) tone = 'warning'
   if (type === 'production.confirm_remake') tone = /退货/.test(title) ? 'danger' : 'info'
   if (type === 'production.confirm_void') tone = 'danger'
+  if (type === 'production.void' && /已作废/.test(title)) tone = 'danger'
   return {
     title, scope, tone,
     body: next && !content.includes('下一步：') ? `${content}\n下一步：${next}` : content,

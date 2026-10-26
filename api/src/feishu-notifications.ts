@@ -1,3 +1,4 @@
+import { businessRecordIdSql } from './business-record-ids.js'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Pool } from 'pg'
@@ -25,6 +26,7 @@ type QuoteReviewNotification = {
   action_url: string | null
   feishu_message_id: string | null
   feishu_image_key: string | null
+  business_id?: string | null
   quote_id: string
   feishu_record_id: string | null
   created_at: Date | string
@@ -141,7 +143,7 @@ async function sendQuoteReviewCard(
   const actionUrl = notification.action_url || `${config.PUBLIC_BASE_URL ?? config.WEB_BASE_URL}/quotes/${encodeURIComponent(notification.feishu_record_id ?? notification.quote_id)}`
   return sendInteractiveMessage(config, notification.recipient_union_id, buildQuoteReviewCard({
     imageKey,
-    recordId: notification.quote_id,
+    recordId: notification.business_id ?? notification.quote_id,
     style: notificationText(fields.款式),
     material: notificationText(fields.材质),
     salesperson: notification.salesperson_name || notificationText(fields.业务员),
@@ -163,7 +165,7 @@ export async function sendQuoteReviewNotification(
 ) {
   const result = await pool.query<QuoteReviewNotification>(
     `SELECT n.id, n.title, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key,
-            q.id AS quote_id, q.feishu_record_id, n.created_at, q.payload AS quote_payload,
+            q.id AS quote_id, q.feishu_record_id, n.created_at, ${businessRecordIdSql('quotation', 'q.id')} AS business_id, q.payload AS quote_payload,
             salesperson.name AS salesperson_name
      FROM notifications n
      JOIN quotes q ON q.id = n.entity_id
@@ -186,7 +188,7 @@ export async function sendQuoteReviewNotification(
 export async function sendQuoteUrgentNotification(pool: Pool, config: AppConfig, notificationId: string) {
   const result = await pool.query<QuoteReviewNotification>(
     `SELECT n.id, n.title, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key,
-            q.id AS quote_id, q.feishu_record_id, n.created_at, q.payload AS quote_payload,
+            q.id AS quote_id, q.feishu_record_id, n.created_at, ${businessRecordIdSql('quotation', 'q.id')} AS business_id, q.payload AS quote_payload,
             salesperson.name AS salesperson_name
      FROM notifications n
      JOIN quotes q ON q.id = n.entity_id

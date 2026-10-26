@@ -1,3 +1,4 @@
+import { businessRecordIdSql } from './business-record-ids.js'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Pool } from 'pg'
@@ -186,7 +187,7 @@ export async function pushLocalQuoteToFeishu(pool: Pool, config: AppConfig, quot
 export async function getQuoteByIdOrFeishu(pool: Pick<Pool, 'query'>, id: string, options?: { includeDeleted?: boolean }) {
   const deletedClause = options?.includeDeleted ? '' : 'q.deleted_at IS NULL AND '
   const result = await pool.query(
-    `SELECT q.id, q.owner_id, q.feishu_record_id, q.status, q.payload, q.updated_at, q.created_at, q.review_submitted_at, q.urgent_at, q.final_amount, q.version, q.deleted_at,
+    `SELECT q.id, q.owner_id, q.feishu_record_id, q.status, q.payload, q.updated_at, q.created_at, q.review_submitted_at, q.urgent_at, q.final_amount, q.version, q.deleted_at, ${businessRecordIdSql('quotation', 'q.id')} AS business_id,
             u.feishu_union_id AS salesperson_union_id, u.name AS salesperson_user_name, u.avatar_url AS salesperson_avatar_url,
             quoter_user.feishu_union_id AS quoter_union_id, quoter_user.name AS quoter_user_name, quoter_user.avatar_url AS quoter_avatar_url
      FROM quotes q
@@ -206,7 +207,7 @@ export async function getQuoteByIdOrFeishu(pool: Pick<Pool, 'query'>, id: string
        ORDER BY (u.feishu_union_id = q.payload #>> '{fields,报价员,0,union_id}') DESC
        LIMIT 1
      ) quoter_user ON true
-     WHERE ${deletedClause}(q.id::text = $1 OR q.feishu_record_id = $1)
+     WHERE ${deletedClause}(q.id::text = $1 OR q.feishu_record_id = $1 OR ${businessRecordIdSql('quotation', 'q.id')} = $1)
      ORDER BY (q.deleted_at IS NULL) DESC
      LIMIT 1`,
     [id],

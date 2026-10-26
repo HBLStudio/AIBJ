@@ -1,3 +1,4 @@
+import { businessRecordIdSql } from './business-record-ids.js'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { buildBusinessNotificationCard } from './business-notification-card.js'
@@ -11,6 +12,7 @@ type BusinessNotification = {
   title: string
   body: string | null
   entity_id: string | null
+  business_id?: string | null
   created_at: Date | string
   action_url: string | null
   feishu_message_id: string | null
@@ -18,7 +20,12 @@ type BusinessNotification = {
 
 export async function sendBusinessNotification(pool: Pool, config: AppConfig, notificationId: string, allowedTypes?: string[]) {
   const result = await pool.query<BusinessNotification>(
-    `SELECT recipient_union_id, title, body, entity_id, created_at, action_url, feishu_message_id, notification_type
+    `SELECT recipient_union_id, title, body, entity_id, created_at, CASE entity_type
+         WHEN 'quote' THEN ${businessRecordIdSql('quotation', 'notifications.entity_id')}
+         WHEN 'production_order' THEN ${businessRecordIdSql('production', 'notifications.entity_id')}
+         WHEN 'labor_fee_confirmation' THEN ${businessRecordIdSql('labor', 'notifications.entity_id')}
+         WHEN 'supplier_contract' THEN ${businessRecordIdSql('contract', 'notifications.entity_id')}
+       END AS business_id, action_url, feishu_message_id, notification_type
        FROM notifications
       WHERE id = $1 AND delivery_channel = 'feishu'
         AND ($2::text[] IS NULL OR notification_type = ANY($2::text[]))`,
@@ -31,7 +38,7 @@ export async function sendBusinessNotification(pool: Pool, config: AppConfig, no
     const copy = businessNotificationCopy(notification.notification_type, notification.title, notification.body)
     const card = buildBusinessNotificationCard({
       ...copy,
-      recordId: notification.entity_id || notificationId,
+      recordId: notification.business_id || notification.entity_id || notificationId,
       recordLabel: notification.entity_id ? copy.recordLabel : '通知 ID',
       createdAt: notification.created_at,
       actionUrl: notification.action_url,

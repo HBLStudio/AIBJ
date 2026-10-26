@@ -87,6 +87,7 @@ test('content supplies specific next steps, avoids duplicate instructions and ke
   assert.equal(businessNotificationCopy('production.confirm_sample', '样品已转大货，待确认供应商', '').tone, 'info')
   assert.equal(businessNotificationCopy('quote.return', '报价已退回', '原因：作废').tone, 'warning')
   assert.equal(businessNotificationCopy('production.void', '待确认作废', '').tone, 'warning')
+  assert.equal(businessNotificationCopy('production.void', '生产单已作废', '').tone, 'danger')
   assert.equal(businessNotificationCopy('production.confirm_void', '已作废', '').tone, 'danger')
   assert.equal(businessNotificationCopy('production.confirm_remake', '已确认退货', '').tone, 'danger')
 })

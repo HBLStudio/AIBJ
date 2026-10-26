@@ -1,3 +1,4 @@
+import { businessRecordIdSql } from './business-record-ids.js'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
@@ -115,7 +116,7 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
       : quoteListDefaultOrderSql
     const list = pool.query(
       `SELECT q.id, q.owner_id, q.feishu_record_id, q.status, q.payload, q.updated_at, q.created_at, q.upload_batch_id, q.upload_seq, q.final_amount,
-              q.created_at_cursor, q.review_submitted_at, submitted.submitted_at AS submit_review_at, q.urgent_at,
+              q.created_at_cursor, q.review_submitted_at, ${businessRecordIdSql('quotation', 'q.id')} AS business_id, submitted.submitted_at AS submit_review_at, q.urgent_at,
               approved.approved_at, approved.approved_by_name, approved.approved_by_union_id, approved.approved_by_avatar_url,
               submitted.submitted_by_name, submitted.submitted_by_union_id, submitted.submitted_by_avatar_url,
               returned.returned_at, returned.returned_by_name, returned.returned_by_union_id, returned.returned_by_avatar_url,

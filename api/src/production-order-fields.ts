@@ -244,7 +244,7 @@ export function productionAttachmentImages(
 
 export function productionImageKeys(payload: unknown) {
   const record = productionPayloadObject(payload)
-  const buckets = [record.productImages, record.customerLogos, record.cadImages, record.dxfFiles, record.sampleImages, record.moldImages]
+  const buckets = [record.productImages, record.customerLogos, record.cadImages, record.dxfFiles, record.packagingImages, record.sampleImages, record.moldImages]
   const keys = new Set<string>()
   for (const bucket of buckets) {
     if (!Array.isArray(bucket)) continue

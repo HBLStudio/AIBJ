@@ -301,3 +301,13 @@ pwsh.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\Exit-AIBJMai
 | API / Worker | **不是** Windows 服务。Watcher 按 `deploy/state.json` 跑 Recover 拉起活动 release |
 
 不要为了自启动把 API/Worker 注册成服务。维护窗口未退出时 Watcher 不会拉起它们。
+
+### 本地开发预览登录自启
+
+公网服务保持上表机制。开发预览另由当前用户登录后的启动文件夹快捷方式 `AIBJ Local Preview.lnk` 启动，不在未登录时运行。
+
+- 安装或更新：在仓库根执行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/windows/Install-AIBJLocalPreviewStartup.ps1`；仓库或 Node 路径变化后重跑同一命令。
+- 入口：隐藏窗口调用 `scripts/start-web-on-login.ps1`，再调用原 `scripts/start-web.ps1`；Web 固定 `127.0.0.1:5174`，调试 API 固定 `127.0.0.1:8793`。
+- 失败恢复：最多 5 次、间隔 15 秒；日志 `.tmp/local-preview-startup.log`；已经就绪的服务复用，启动包装脚本通过互斥锁防止并发执行。
+- 验收：首页 HTTP 200、`http://127.0.0.1:8793/readyz` 为 ready，`http://127.0.0.1:5174/api/auth/config` 的回调为本地 `5174`。
+- 停用：从 Windows 启动文件夹删除 `AIBJ Local Preview.lnk`；不停止当前已运行服务，不影响公网 Caddy/Watcher。

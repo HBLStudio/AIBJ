@@ -40,7 +40,7 @@ function LaborListThumb({ record }: { record: LaborListRecord }) {
     <div className="mx-auto w-14">
       <div data-labor-list-thumb className="relative grid size-14 place-items-center overflow-hidden rounded-md bg-[#eaf8f3] text-[#087f68]">
         {image ? (
-          <button type="button" aria-label={`放大查看 ${record.sku || record.feishuRecordId} 产品图`} onClick={(event) => { event.stopPropagation(); preview.open(image) }} {...bindImageHover(preview, image)} className="size-full cursor-zoom-in">
+          <button type="button" aria-label={`放大查看 ${record.sku || record.businessId || record.feishuRecordId} 产品图`} onClick={(event) => { event.stopPropagation(); preview.open(image) }} {...bindImageHover(preview, image)} className="size-full cursor-zoom-in">
             <img src={image.url} alt={name} loading="lazy" decoding="async" className="size-full object-cover" />
           </button>
         ) : <Gem size={24} />}
@@ -58,7 +58,7 @@ export function displayValue(field: string, record: LaborListRecord) {
   if (field === 'productionRequirements') {
     return <p className="line-clamp-3 whitespace-normal leading-5" title={record.productionRequirements ?? undefined}>{record.productionRequirements || '未填写'}</p>
   }
-  if (field === 'relatedQuoteId') return record.relatedQuoteId ? <AppRecordLink to={`/quotes/${encodeURIComponent(record.relatedQuoteId)}`} className="max-w-full truncate font-mono text-xs text-[#087f68] underline decoration-[#b9d8cf] underline-offset-2 hover:text-[#066b58]" title={`打开报价 ${record.relatedQuoteId}`}>{record.relatedQuoteId}</AppRecordLink> : <span className="text-[#607078]">—</span>
+  if (field === 'relatedQuoteId') return record.relatedQuoteId ? <AppRecordLink to={`/quotes/${encodeURIComponent(record.relatedQuoteBusinessId ?? record.relatedQuoteId)}`} className="max-w-full truncate font-mono text-xs text-[#087f68] underline decoration-[#b9d8cf] underline-offset-2 hover:text-[#066b58]" title={`打开报价 ${record.relatedQuoteId}`}>{record.relatedQuoteBusinessId ?? record.relatedQuoteId}</AppRecordLink> : <span className="text-[#607078]">—</span>
   if (field === 'legacyLaborId') return <LegacyRecordLink id={record.legacyLaborId} url={record.legacyLaborUrl} recordType="工费" className="font-mono text-xs text-[#087f68] underline decoration-[#b9d8cf] underline-offset-2 hover:text-[#066b58]" />
   if (field === 'supplier') return record.supplierName || '未填写'
   if (field === 'quantity') return record.quantity || '未填写'
@@ -71,7 +71,7 @@ export function displayValue(field: string, record: LaborListRecord) {
   if (field === 'plateFee') return formatLaborAmount(record.plateFee)
   if (field === 'finalPlateFee') return formatLaborAmount(record.finalPlateFee)
   if (field === 'updatedAt') return formatBeijingDateTime(record.updatedAt) || '—'
-  if (field === 'recordId') return <AppRecordLink to={detailHref}>{record.feishuRecordId || record.id}</AppRecordLink>
+  if (field === 'recordId') return <AppRecordLink to={detailHref}>{record.businessId || record.feishuRecordId || record.id}</AppRecordLink>
   return record.syncStatus
 }
 

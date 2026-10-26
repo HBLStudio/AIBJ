@@ -291,7 +291,7 @@ export function QuotationWorkspace({ canCreateQuote = true, canSubmitReview = fa
     openAppRecord(`/quotes/${encodeURIComponent(detailId)}`, navigate, openInNewTab)
   }
   const openQuoteRow = (quote: QuoteRow) => {
-    const detailId = quote.feishuRecordId ?? quote.localId
+    const detailId = quote.businessId ?? quote.feishuRecordId ?? quote.localId
     if (!detailId) return
     if (isQuoteRecognizing(quote)) {
       notify('info', QUOTE_RECOGNITION_BLOCKED_MESSAGE)

@@ -18,6 +18,8 @@ test('approval comments include the workflow node and concrete operation', () =>
   assert.equal(commentApprovalLabel('return', 'production'), '业务确认CAD · 退回重画')
   assert.equal(commentApprovalLabel('confirm_cad:重画', 'production'), '业务确认CAD · 退回重画')
   assert.equal(commentApprovalLabel('confirm_cad:作废', 'production'), '业务确认CAD · 申请作废')
+  assert.equal(commentApprovalLabel('void', 'production'), '生产单作废 · 申请作废')
+  assert.equal(commentApprovalLabel('void:direct', 'production'), '生产单作废 · 直接作废')
   assert.equal(commentApprovalLabel('confirm_void', 'production'), '跟单确认是否作废 · 确认作废')
   assert.equal(commentApprovalLabel('return', 'labor'), '工费审核 · 退回报价')
 })

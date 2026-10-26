@@ -1,3 +1,4 @@
+import { businessRecordIdSql } from './business-record-ids.js'
 import {
   fieldTypesFromExpressions,
   parseColumnFilters,
@@ -175,7 +176,7 @@ export const laborColumnFilterExpressions = {
   plateFee: { expression: laborPlateFeeSql, type: 'number' },
   finalPlateFee: { expression: laborFinalPlateFeeSql, type: 'number' },
   updatedAt: { expression: `(l.updated_at AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
-  recordId: { expression: `COALESCE(pq.feishu_record_id, l.id::text)`, type: 'text' },
+  recordId: { expression: `${businessRecordIdSql('labor', 'l.id')}`, type: 'text' },
   syncStatus: { expression: `COALESCE(l.sync_status, pq.sync_status, '')`, type: 'select', options: syncStatusOptions },
 } as const
 
@@ -199,7 +200,7 @@ export const laborSortExpressions: Record<keyof typeof laborColumnFilterExpressi
   plateFee: laborPlateFeeSql,
   finalPlateFee: laborFinalPlateFeeSql,
   updatedAt: 'l.updated_at',
-  recordId: `COALESCE(pq.feishu_record_id, l.id::text)`,
+  recordId: `${businessRecordIdSql('labor', 'l.id')}`,
   syncStatus: `COALESCE(l.sync_status, pq.sync_status, '')`,
 }
 
@@ -223,7 +224,7 @@ export const contractColumnFilterExpressions = {
   contractStatus: { expression: relatedContractStatusSql, type: 'select', options: relatedContractStatusOptions },
   ownerConfirmedAt: { expression: `(${ownerConfirmedAtSql} AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
   exportedAt: { expression: `(${exportedAtSql} AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
-  recordId: { expression: `COALESCE(pq.feishu_record_id, c.id::text)`, type: 'text' },
+  recordId: { expression: `${businessRecordIdSql('contract', 'c.id')}`, type: 'text' },
   syncStatus: { expression: `COALESCE(c.sync_status, pq.sync_status, '')`, type: 'select', options: syncStatusOptions },
   updatedAt: { expression: `(c.updated_at AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
 } as const
@@ -245,7 +246,7 @@ export const contractSortExpressions: Record<keyof typeof contractColumnFilterEx
   contractStatus: relatedContractStatusSql,
   ownerConfirmedAt: ownerConfirmedAtSql,
   exportedAt: exportedAtSql,
-  recordId: `COALESCE(pq.feishu_record_id, c.id::text)`,
+  recordId: `${businessRecordIdSql('contract', 'c.id')}`,
   syncStatus: `COALESCE(c.sync_status, pq.sync_status, '')`,
   updatedAt: 'c.updated_at',
 }
@@ -258,8 +259,8 @@ export type ContractColumnFilter = ParsedColumnFilter<ContractColumnFilterField>
 const laborColumnFilterFieldTypes = fieldTypesFromExpressions(laborColumnFilterExpressions) as Record<LaborColumnFilterField, ColumnFilterType>
 const contractColumnFilterFieldTypes = fieldTypesFromExpressions(contractColumnFilterExpressions) as Record<ContractColumnFilterField, ColumnFilterType>
 
-export const laborSearchExpression = `LOWER(CONCAT_WS(' ', ${skuText}, ${supplierText}, pq.feishu_record_id, pq.production_record_id, quoter.name, purchaser.name, ${requirementsText}, ${materialText}, ${styleText}))`
-export const contractSearchExpression = `LOWER(CONCAT_WS(' ', ${skuText}, ${supplierText}, pq.feishu_record_id, pq.production_record_id, quoter.name, purchaser.name, ${requirementsText}, ${materialText}, ${styleText}))`
+export const laborSearchExpression = `LOWER(CONCAT_WS(' ', ${businessRecordIdSql('labor', 'l.id')}, ${skuText}, ${supplierText}, pq.feishu_record_id, pq.production_record_id, quoter.name, purchaser.name, ${requirementsText}, ${materialText}, ${styleText}))`
+export const contractSearchExpression = `LOWER(CONCAT_WS(' ', ${businessRecordIdSql('contract', 'c.id')}, ${skuText}, ${supplierText}, pq.feishu_record_id, pq.production_record_id, quoter.name, purchaser.name, ${requirementsText}, ${materialText}, ${styleText}))`
 
 export function parseLaborColumnFilters(value: string | undefined) {
   return parseColumnFilters(value, laborColumnFilterFieldTypes)

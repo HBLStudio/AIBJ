@@ -73,7 +73,7 @@ export function ProductionConfirmSupplierDialog({
   const form = (
     <section aria-label="确认供应商" className="w-full max-w-4xl space-y-4">
       <div className="grid gap-x-4 gap-y-3 md:grid-cols-2 xl:grid-cols-[repeat(3,minmax(0,1fr))]">
-          <label className="block text-sm">供应商
+          <label className="block min-w-0 text-sm">供应商
             <SupplierPicker options={suppliers} value={supplier} onChange={setSupplier} disabled={busy || !suppliers.length} />
           </label>
           <div className="min-w-0 text-sm"><span className="mb-1 block">采购员</span>
@@ -81,8 +81,10 @@ export function ProductionConfirmSupplierDialog({
               {purchaser ? <PersonBadge person={purchaser} /> : <span className="truncate text-muted">选择供应商后自动带出</span>}
             </div>
           </div>
-          <label className="block text-sm">报价员
-            <PersonPicker options={quoters} value={quoterUnionId} onChange={setQuoterUnionId} ariaLabel="报价员" emptyLabel="请选择报价员" zIndex={200} />
+          <label className="block min-w-0 text-sm">报价员
+            <div className="mt-1">
+              <PersonPicker options={quoters} value={quoterUnionId} onChange={setQuoterUnionId} ariaLabel="报价员" emptyLabel="请选择报价员" zIndex={200} />
+            </div>
           </label>
           {allowQuantity && <label className="block text-sm">下单数量
             <input inputMode="numeric" value={orderQuantity} onChange={(event) => setOrderQuantity(event.target.value)} className="mt-1 h-9 w-full rounded-control border border-border px-3" />

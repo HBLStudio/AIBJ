@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { allGridColumns, allGridAttachmentColumns } from './productionOrderGridModel'
+import { productionAvailableFields, productionFields, defaultProductionVisibleFields, productionFieldValue, productionColumnStorageKey, type ProductionListRecord } from './productionWorkspaceTypes'
+
+test('every creation field and attachment has a configurable list column visible by default', () => {
+  const ids = productionFields.map(({ id }) => id)
+  for (const { key } of allGridColumns) assert.ok(ids.includes(key), `missing creation field: ${key}`)
+  for (const { slot } of allGridAttachmentColumns) assert.ok(ids.includes(slot === 'productImages' ? 'image' : slot), `missing attachment: ${slot}`)
+  assert.equal(new Set(ids).size, ids.length)
+  assert.deepEqual(defaultProductionVisibleFields, ids)
+})
+
+test('all-columns display still excludes procurement-sensitive columns for sales', () => {
+  const hidden = productionAvailableFields(false).map(({ id }) => id)
+  const allowed = productionAvailableFields(true).map(({ id }) => id)
+  for (const id of ['supplier', 'supplierUnitPrice', 'confirmedLaborFee', 'supplierNote', 'importedTotal']) {
+    assert.equal(hidden.includes(id), false, `${id} must not be configurable by sales`)
+    assert.equal(allowed.includes(id), true, `${id} must be configurable when authorized`)
+  }
+})
+
+test('new list values preserve zero, false, long text and missing history without synthetic defaults', () => {
+  const record = { orderQuantity: '0', customerVersionFee: '0', needsCadConfirmation: false, needsMold: true, remark: '第一行\n第二行', dxfFiles: [{ url: '/drawing.dxf', name: 'drawing.dxf', fileToken: '' }] } as ProductionListRecord
+  assert.equal(productionFieldValue('orderQuantity', record), '0')
+  assert.equal(productionFieldValue('customerVersionFee', record), '0')
+  assert.equal(productionFieldValue('needsCadConfirmation', record), '否')
+  assert.equal(productionFieldValue('needsMold', record), '是')
+  assert.equal(productionFieldValue('remark', record), '第一行\n第二行')
+  assert.equal(productionFieldValue('dxfFiles', record), '1')
+  for (const field of ['style', 'material', 'supplierUnitPrice', 'packagingImages']) assert.equal(productionFieldValue(field, record), '')
+  assert.equal(productionFieldValue('needsMold', { ...record, needsMold: null }), '')
+  assert.equal(productionColumnStorageKey, 'aibj.production-table-columns.v2')
+})

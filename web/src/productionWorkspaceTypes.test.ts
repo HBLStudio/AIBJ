@@ -37,7 +37,7 @@ const record: ProductionListRecord = {
 test('production field config includes 产品图 through 记录 ID and default visible columns', () => {
   assert.equal(productionFields[0]?.label, '产品图')
   assert.equal(productionFieldById.get('createdAt')?.label, '创建时间')
-  assert.deepEqual(defaultProductionVisibleFields, ['image', 'mabangOrder', 'sku', 'productionRequirements', 'orderType', 'status', 'orderStatus', 'salePrice', 'saleCurrency', 'saleExchangeRate', 'salePriceRmb', 'handler', 'quoter', 'purchaser', 'supplier', 'createdAt'])
+  assert.deepEqual(defaultProductionVisibleFields, productionFields.map((field) => field.id))
   assert.equal(productionFieldById.get('orderStatus')?.label, '下单状态')
   assert.equal(productionFieldById.get('mabangOrder')?.label, '马帮单号')
   assert.equal(defaultProductionVisibleFields.includes('mabangOrder'), true)

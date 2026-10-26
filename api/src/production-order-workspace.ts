@@ -1,3 +1,4 @@
+import { businessRecordIdSql } from './business-record-ids.js'
 import { productionNeedsCadConfirmation } from '../../shared/production-entry.js'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
@@ -71,7 +72,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     const values: Array<string | number | string[]> = [request.params.orderId]
     applyProductionVisibility(conditions, values, roles, session.unionId)
     const result = await pool.query(
-      `SELECT po.id, po.feishu_record_id, po.sku, po.create_method, po.order_type, po.cad_result, po.cad_confirmed_at::text,
+      `SELECT po.id, po.feishu_record_id, ${businessRecordIdSql('production', 'po.id')} AS business_id, po.sku, po.create_method, po.order_type, po.cad_result, po.cad_confirmed_at::text,
               sku_quote.payload #>> '{fields,SKU}' AS quote_sku,
               po.sample_result, po.sample_confirmed_at::text, po.sample_returned_at::text, po.remake_result, po.shipped,
               po.void_status, po.workflow_status, po.handler_union_id, follower.name AS handler_name, po.salesperson_union_id,
@@ -151,6 +152,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     }).filter((action) => actionKeys.has(`production.${action}`))
     return {
       id: row.id,
+      businessId: row.business_id ?? null,
       feishuRecordId: row.feishu_record_id,
       sku,
       image: firstProductionImage(row.id, payload.productImages)?.url ?? null,

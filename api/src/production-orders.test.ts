@@ -2,14 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildProductionOrderQuoteDetails, parseProductionOrderBatchInput, parseProductionOrderInput, productionOrderFingerprint, readProductionOrderIdempotencyKey, resolveProductionOrderTextFields, selectProductionOrderQuoteImages, uniqueProductionOrderRecordIds } from './production-orders.js'
 
+const sampleOrder = { orderType: ['样品'], needsCadConfirmation: true }
+
 test('quote production order may omit a follower and keeps optional quantity fields', () => {
-  const withoutFollower = parseProductionOrderInput({})
+  const withoutFollower = parseProductionOrderInput({ ...sampleOrder })
   assert.equal(withoutFollower.success, true)
   if (withoutFollower.success) assert.equal(withoutFollower.data.handlerId, '')
-  const parsed = parseProductionOrderInput({ handlerId: 'on_follower' })
+  const parsed = parseProductionOrderInput({ ...sampleOrder, handlerId: 'on_follower' })
   assert.equal(parsed.success, true)
   if (!parsed.success) return
-  assert.deepEqual(parsed.data.orderType, [])
+  assert.deepEqual(parsed.data.orderType, ['样品'])
   assert.equal(parsed.data.needsMold, false)
   assert.equal(parsed.data.handlerId, 'on_follower')
   assert.equal(parsed.data.orderQuantity, '')
@@ -20,35 +22,35 @@ test('quote production order may omit a follower and keeps optional quantity fie
 })
 
 test('quote production order accepts supported sale currencies and rejects unknown ones', () => {
-  const parsed = parseProductionOrderInput({ salePrice: '12.5', saleCurrency: 'EUR' })
+  const parsed = parseProductionOrderInput({ ...sampleOrder, salePrice: '12.5', saleCurrency: 'EUR' })
   assert.equal(parsed.success, true)
   if (parsed.success) assert.equal(parsed.data.saleCurrency, 'EUR')
-  assert.equal(parseProductionOrderInput({ saleCurrency: 'HKD' }).success, false)
+  assert.equal(parseProductionOrderInput({ ...sampleOrder, saleCurrency: 'HKD' }).success, false)
 })
 
 test('production order rejects unsupported enum values and oversized attachments', () => {
-  assert.equal(parseProductionOrderInput({ urgency: '立即发货' }).success, false)
-  assert.equal(parseProductionOrderInput({ orderType: ['样品', '其它'] }).success, false)
-  assert.equal(parseProductionOrderInput({ handlerId: 'on_follower', orderType: ['样品', '大货'] }).success, false)
-  const moldRequired = parseProductionOrderInput({ orderType: ['大货'], needsCadConfirmation: true, needsMold: true })
+  assert.equal(parseProductionOrderInput({ ...sampleOrder, urgency: '立即发货' }).success, false)
+  assert.equal(parseProductionOrderInput({ ...sampleOrder, orderType: ['样品', '其它'] }).success, false)
+  assert.equal(parseProductionOrderInput({ ...sampleOrder, handlerId: 'on_follower', orderType: ['样品', '大货'] }).success, false)
+  const moldRequired = parseProductionOrderInput({ ...sampleOrder, orderType: ['大货'], needsCadConfirmation: true, needsMold: true })
   assert.equal(moldRequired.success, true)
   if (moldRequired.success) assert.equal(moldRequired.data.needsMold, true)
-  const sample = parseProductionOrderInput({ orderType: ['样品'], needsCadConfirmation: true, needsMold: true })
+  const sample = parseProductionOrderInput({ ...sampleOrder, orderType: ['样品'], needsCadConfirmation: true, needsMold: true })
   assert.equal(sample.success, true)
   if (sample.success) assert.equal(sample.data.needsMold, false)
   for (const orderType of ['样品', '大货']) {
-    const cadRequired = parseProductionOrderInput({ orderType: [orderType] })
+    const cadRequired = parseProductionOrderInput({ ...sampleOrder, orderType: [orderType], needsCadConfirmation: undefined })
     assert.equal(cadRequired.success, false)
     if (!cadRequired.success) assert.ok(cadRequired.error.issues.some((issue) => issue.message === 'production_order_needs_cad_confirmation_required'))
   }
-  assert.equal(parseProductionOrderInput({ needsMold: '是' }).success, false)
-  const single = parseProductionOrderInput({ handlerId: 'on_follower', orderType: ['大货'], needsCadConfirmation: true })
+  assert.equal(parseProductionOrderInput({ ...sampleOrder, needsMold: '是' }).success, false)
+  const single = parseProductionOrderInput({ ...sampleOrder, handlerId: 'on_follower', orderType: ['大货'], needsCadConfirmation: true })
   assert.equal(single.success, false)
   if (!single.success) assert.equal(single.error.issues[0]?.message, 'production_order_needs_mold_required')
-  const bulkWithoutMold = parseProductionOrderInput({ handlerId: 'on_follower', orderType: ['大货'], needsCadConfirmation: true, needsMold: false })
+  const bulkWithoutMold = parseProductionOrderInput({ ...sampleOrder, handlerId: 'on_follower', orderType: ['大货'], needsCadConfirmation: true, needsMold: false })
   assert.equal(bulkWithoutMold.success, true)
   if (bulkWithoutMold.success) assert.deepEqual(bulkWithoutMold.data.orderType, ['大货'])
-  assert.equal(parseProductionOrderInput({ productImages: Array.from({ length: 11 }, () => ({})) }).success, false)
+  assert.equal(parseProductionOrderInput({ ...sampleOrder, productImages: Array.from({ length: 11 }, () => ({})) }).success, false)
 })
 
 test('production order quote images can be removed by identity and invalid identities are rejected', () => {
@@ -69,11 +71,11 @@ test('batch production order preview allows missing order and optional follower'
   if (!preview.success) return
   assert.equal(preview.data.order, undefined)
   assert.deepEqual(uniqueProductionOrderRecordIds(preview.data.recordIds), ['quote-1', 'quote-2'])
-  const create = parseProductionOrderBatchInput({ recordIds: ['quote-1'], order: { handlerId: 'on_follower' } })
+  const create = parseProductionOrderBatchInput({ recordIds: ['quote-1'], order: { ...sampleOrder, handlerId: 'on_follower' } })
   assert.equal(create.success, true)
   if (!create.success) return
   assert.equal(create.data.order?.handlerId, 'on_follower')
-  const withoutFollower = parseProductionOrderBatchInput({ recordIds: ['quote-1'], order: {} })
+  const withoutFollower = parseProductionOrderBatchInput({ recordIds: ['quote-1'], order: { ...sampleOrder,} })
   assert.equal(withoutFollower.success, true)
   if (withoutFollower.success) assert.equal(withoutFollower.data.order?.handlerId, '')
 })
@@ -82,7 +84,7 @@ test('production order idempotency keys are bounded and fingerprints include att
   assert.equal(readProductionOrderIdempotencyKey(' order-1 '), 'order-1')
   assert.equal(readProductionOrderIdempotencyKey(undefined), null)
   assert.throws(() => readProductionOrderIdempotencyKey('bad key'), /production_order_idempotency_key_invalid/)
-  const input = parseProductionOrderInput({ sku: 'SKU-1', handlerId: 'on_follower' })
+  const input = parseProductionOrderInput({ ...sampleOrder, sku: 'SKU-1', handlerId: 'on_follower' })
   assert.equal(input.success, true)
   if (!input.success) return
   const first = productionOrderFingerprint(input.data, [{ slot: 'dxfFiles', filename: 'part.dxf', mimetype: 'application/dxf', buffer: Buffer.from('a') }])
@@ -115,7 +117,7 @@ test('production order defaults unpack Feishu 产品描述 into 生产要求(业
 })
 
 test('batch production order fills empty 生产要求 and SKU from each quote default', () => {
-  const parsed = parseProductionOrderBatchInput({ recordIds: ['quote-1'], order: { handlerId: 'on_follower' } })
+  const parsed = parseProductionOrderBatchInput({ recordIds: ['quote-1'], order: { ...sampleOrder, handlerId: 'on_follower' } })
   assert.equal(parsed.success, true)
   if (!parsed.success) return
   const order = parsed.data.order

@@ -101,9 +101,9 @@ export function ContractDetailPage({
         setImageTab(firstLaborImageTab(record))
         setDraft(contractDraft(record))
         setSelectedImageIndex(0)
-        onRecordIdChange?.(detailPublicRecordId(record.feishuRecordId, record.id))
-        if (record.feishuRecordId && shouldCanonicalizeDetailId(contractId, record.feishuRecordId)) {
-          navigate(contractDetailPath(record.feishuRecordId), { replace: true, state: location.state })
+        onRecordIdChange?.(detailPublicRecordId(record.businessId, record.feishuRecordId, record.id))
+        if (shouldCanonicalizeDetailId(contractId, record.businessId ?? record.feishuRecordId)) {
+          navigate(contractDetailPath((record.businessId ?? record.feishuRecordId)!), { replace: true, state: location.state })
           return
         }
         onSkuChange?.(record.sku || null)
@@ -132,9 +132,9 @@ export function ContractDetailPage({
   }, [contractId, location.state, navigate, onRecordIdChange, onSkuChange, rosterRevision])
 
   useResolveFeishuRecordId({
-    enabled: Boolean(contractId && looksLikeLocalUuid(contractId) && detail && !detail.feishuRecordId),
+    enabled: Boolean(contractId && looksLikeLocalUuid(contractId) && detail && !detail.businessId && !detail.feishuRecordId),
     routeId: contractId,
-    fetcher: async (id) => detailPublicRecordId((await requestJson<LaborDetail>(`/api/supplier-contracts/${encodeURIComponent(id)}`)).feishuRecordId),
+    fetcher: async (id) => { const record = await requestJson<LaborDetail>(`/api/supplier-contracts/${encodeURIComponent(id)}`); return detailPublicRecordId(record.businessId, record.feishuRecordId) },
     onResolved: (id) => navigate(contractDetailPath(id), { replace: true, state: location.state }),
   })
 

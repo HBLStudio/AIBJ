@@ -91,16 +91,16 @@ export function LaborDetailPage({ onRecordIdChange, onLocalLaborIdChange, onLega
         setSyncCandidatesOpen(false)
         setLinkQuoteOpen(false)
         setSelectedImageIndex(0)
-        onRecordIdChange?.(detailPublicRecordId(next.feishuRecordId, next.id))
+        onRecordIdChange?.(detailPublicRecordId(next.businessId, next.feishuRecordId, next.id))
         onLocalLaborIdChange?.(next.id)
         onLegacyLaborChange?.(next.legacyLaborId ? { id: next.legacyLaborId, url: next.legacyLaborUrl ?? '' } : null)
         onUrgentChange?.(laborIsUrgent(next.laborStatus, next.urgentAt))
-        if (next.feishuRecordId && shouldCanonicalizeDetailId(laborId, next.feishuRecordId)) {
-          navigate(laborDetailPath(next.feishuRecordId), { replace: true, state: location.state })
+        if (shouldCanonicalizeDetailId(laborId, next.businessId ?? next.feishuRecordId)) {
+          navigate(laborDetailPath((next.businessId ?? next.feishuRecordId)!), { replace: true, state: location.state })
           return
         }
         onSkuChange?.(next.sku || null)
-        onRelatedQuoteChange?.(next.relatedQuoteId || null)
+        onRelatedQuoteChange?.(next.relatedQuoteBusinessId || next.relatedQuoteId || null)
         setError(null)
       })
       .catch((reason) => {
@@ -130,9 +130,9 @@ export function LaborDetailPage({ onRecordIdChange, onLocalLaborIdChange, onLega
   }, [laborId, location.state, navigate, onLegacyLaborChange, onLocalLaborIdChange, onRecordIdChange, onRelatedQuoteChange, onSkuChange, onUrgentChange, resetSync])
 
   useResolveFeishuRecordId({
-    enabled: Boolean(laborId && looksLikeLocalUuid(laborId) && detail && !detail.feishuRecordId),
+    enabled: Boolean(laborId && looksLikeLocalUuid(laborId) && detail && !detail.businessId && !detail.feishuRecordId),
     routeId: laborId,
-    fetcher: async (id) => detailPublicRecordId((await requestJson<LaborDetail>(`/api/labor-fee-confirmations/${encodeURIComponent(id)}`)).feishuRecordId),
+    fetcher: async (id) => { const record = await requestJson<LaborDetail>(`/api/labor-fee-confirmations/${encodeURIComponent(id)}`); return detailPublicRecordId(record.businessId, record.feishuRecordId) },
     onResolved: (id) => navigate(laborDetailPath(id), { replace: true, state: location.state }),
   })
 
@@ -298,7 +298,7 @@ export function LaborDetailPage({ onRecordIdChange, onLocalLaborIdChange, onLega
     setDraft(nextDraft)
     originalDraft.current = nextDraft
     resetSync()
-    onRelatedQuoteChange?.(next.relatedQuoteId || null)
+    onRelatedQuoteChange?.(next.relatedQuoteBusinessId || next.relatedQuoteId || null)
     setOperationRecordsRefreshKey((current) => current + 1)
     notify('success', detail.relatedQuoteId ? '已更换关联报价' : '已关联报价')
   }

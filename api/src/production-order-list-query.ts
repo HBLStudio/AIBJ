@@ -1,6 +1,8 @@
+import { businessRecordIdSql } from './business-record-ids.js'
 import { fieldTypesFromExpressions, type ColumnFilterExpression } from './list-column-filters.js'
 import { PRODUCTION_CAD_RESULTS, PRODUCTION_SAMPLE_RESULTS, PRODUCTION_ORDER_TYPES, PRODUCTION_WORKFLOW_STATUSES } from '../../shared/production-order-workflow.js'
 import { SALE_CURRENCIES } from '../../shared/currencies.js'
+import { productionExtraColumnExpressions } from './production-order-list-extra-fields.js'
 
 export function productionCurrentQuoteLateralSql(orderAlias = 'po') {
   return `LEFT JOIN LATERAL (
@@ -94,6 +96,7 @@ export function productionStatusSql(alias = 'po') {
 export const productionCreateMethodLabelSql = `CASE po.create_method WHEN 'manual' THEN '人工创建' ELSE '系统创建' END`
 
 export const productionColumnFilterExpressions = {
+  ...productionExtraColumnExpressions,
   mabangOrder: { expression: productionListMabangOrderSql, type: 'text' },
   sku: { expression: productionListSkuSql, type: 'text' },
   productionRequirements: { expression: productionListRequirementsSql, type: 'text' },
@@ -113,7 +116,7 @@ export const productionColumnFilterExpressions = {
   supplier: { expression: `COALESCE(NULLIF(BTRIM(po.payload->>'supplier'), ''), '')`, type: 'select' },
   createMethod: { expression: productionCreateMethodLabelSql, type: 'select', options: ['人工创建', '系统创建'] },
   createdAt: { expression: 'po.created_at', type: 'date' },
-  recordId: { expression: `COALESCE(po.feishu_record_id, po.id::text)`, type: 'text' },
+  recordId: { expression: `${businessRecordIdSql('production', 'po.id')}`, type: 'text' },
   image: {
     expression: `CASE WHEN jsonb_typeof(po.payload->'productImages') = 'array' AND jsonb_array_length(COALESCE(po.payload->'productImages', '[]'::jsonb)) > 0 THEN '1' ELSE '' END`,
     type: 'image',
@@ -123,6 +126,7 @@ export const productionColumnFilterExpressions = {
 export const productionColumnFilterFieldTypes = fieldTypesFromExpressions(productionColumnFilterExpressions)
 
 export const productionSortExpressions: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(productionExtraColumnExpressions).map(([field, spec]) => [field, spec.expression])),
   mabangOrder: productionListMabangOrderSql,
   sku: productionListSkuSql,
   productionRequirements: productionListRequirementsSql,
@@ -142,5 +146,5 @@ export const productionSortExpressions: Record<string, string> = {
   supplier: productionColumnFilterExpressions.supplier.expression,
   createMethod: productionCreateMethodLabelSql,
   createdAt: 'po.created_at',
-  recordId: 'COALESCE(po.feishu_record_id, po.id::text)',
+  recordId: `${businessRecordIdSql('production', 'po.id')}`,
 }

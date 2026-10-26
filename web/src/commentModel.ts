@@ -9,7 +9,7 @@ export type QuoteComment = {
   commentType?: 'general' | 'quoter_note' | 'supplier_note' | 'private' | 'business_note' | 'follower_note'
   sourceKey?: string | null
   source?: 'labor' | 'quote'
-  approvalAction?: 'submit_review' | 'withdraw_review' | 'withdraw_approval' | 'approve' | 'return' | 'transfer' | 'return_to_follower' | 'update_labor' | 'increase_labor' | 'confirm_cad' | `confirm_cad:${string}` | 'void' | 'confirm_void' | 'confirm_sample' | 'confirm_remake' | null
+  approvalAction?: 'submit_review' | 'withdraw_review' | 'withdraw_approval' | 'approve' | 'return' | 'transfer' | 'return_to_follower' | 'update_labor' | 'increase_labor' | 'confirm_cad' | `confirm_cad:${string}` | 'void' | 'void:direct' | 'confirm_void' | 'confirm_sample' | 'confirm_remake' | null
   approvalLabel?: string | null
   createdAt: string
   withdrawnAt?: string | null
@@ -22,7 +22,7 @@ export type CommentApprovalTone = 'success' | 'warning' | 'danger'
 
 export function commentApprovalTone(comment: Pick<QuoteComment, 'approvalAction' | 'approvalLabel'>): CommentApprovalTone {
   const label = comment.approvalLabel ?? ''
-  if (/确认作废|确认退货|拒绝/.test(label)) return 'danger'
+  if (/确认作废|直接作废|确认退货|拒绝/.test(label)) return 'danger'
   if (/退回|重新做|重画|申请作废/.test(label)) return 'warning'
   return 'success'
 }

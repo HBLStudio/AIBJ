@@ -38,6 +38,7 @@ const apiErrorMessages: Record<string, string> = {
   production_gray_required: '当前账号未启用灰度功能。',
   admin_gray_enabled_save_failed: '灰度配置保存失败，请稍后重试。',
   production_order_handler_required: '请选择跟单员。',
+  production_order_void_handler_required: '请先指派跟单员，再提交作废申请。',
   production_order_cad_required: '请先上传 CAD 图再提交。',
   production_order_sample_photo_required: '请先上传产品照片再提交。',
   production_order_sample_video_required: '请至少拍摄或上传一段产品视频后再提交。',

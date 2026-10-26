@@ -53,13 +53,13 @@ export function useQuoteDetailLoad({ quoteId, markRecognitionViewed, resetDraft,
         }
         setQuote(nextQuote)
         setPersistedMaterialStyle({ material: nextQuote.material ?? '', style: nextQuote.style ?? '' })
-        onRecordIdChange?.(detailPublicRecordId(nextQuote.feishuRecordId, nextQuote.localId))
+        onRecordIdChange?.(detailPublicRecordId(nextQuote.businessId, nextQuote.feishuRecordId, nextQuote.localId))
         onUrgentChange?.(quoteIsUrgent(nextQuote.status, nextQuote.urgentAt))
         const legacyId = nextQuote.legacySystemId?.trim() ?? ''
         const legacyUrl = nextQuote.legacyQuoteUrl?.trim() ?? ''
         onLegacyQuoteChange?.(legacyId && legacyUrl ? { id: legacyId, url: legacyUrl } : null)
-        if (shouldCanonicalizeDetailId(quoteId, nextQuote.feishuRecordId)) {
-          navigate(quoteDetailPath(nextQuote.feishuRecordId!), { replace: true, state: location.state })
+        if (shouldCanonicalizeDetailId(quoteId, nextQuote.businessId ?? nextQuote.feishuRecordId)) {
+          navigate(quoteDetailPath((nextQuote.businessId ?? nextQuote.feishuRecordId)!), { replace: true, state: location.state })
           return
         }
         if (markRecognitionViewed && nextQuote.recognitionStatus === '识别成功') {

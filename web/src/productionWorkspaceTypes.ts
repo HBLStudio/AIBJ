@@ -2,12 +2,15 @@ import { WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH, workspaceColumnHeaderMinWidth
 import type { ProductionCategory } from '../../shared/production-workspace-views'
 import type { ProductionWorkflowEventFacts } from '../../shared/production-workflow-events'
 import { SALE_CURRENCIES } from '../../shared/currencies'
+import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options'
+import { productionListAttachmentFields, productionListBooleanFields, productionListNumberFields, productionListRestrictedFields, productionListTextFields, type ProductionListExtraValues } from '../../shared/production-list-fields'
 
 export type ProductionPerson = { unionId: string; name: string | null }
 export type ProductionSalePrice = { amount: number; currency: string; rmb: number; exchangeRate: number; exchangeRateMonth?: string | null }
 
-export type ProductionListRecord = {
+export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(typeof productionListAttachmentFields)[number], ProductionAttachment[]>> & {
   id: string
+  businessId?: string | null
   feishuRecordId: string | null
   mabangOrder?: string | null
   sku: string | null
@@ -103,12 +106,22 @@ export const productionFields: WorkspaceField[] = [
   productionField('sku', '业务 SKU', 'text', 160),
   productionField('productionRequirements', '生产要求', 'text', 300),
   productionField('orderType', '类型', 'status', 88, { options: ['样品', '大货'] }),
+  productionField('urgency', '紧急程度', 'status', 116, { options: ['紧急', '正常交期'] }),
+  productionField('orderQuantity', '下单数量', 'number', 112),
+  productionField('style', '款式', 'status', 128, { options: [...STYLE_OPTIONS] }),
+  productionField('material', '材质', 'status', 112, { options: [...MATERIAL_OPTIONS] }),
+  productionField('expectedQuantity', '预计大货数量', 'number', 132),
+  productionField('needsCadConfirmation', '是否需要确认CAD', 'status', 164, { options: ['是', '否'] }),
+  productionField('needsMold', '是否需要确认模具', 'status', 164, { options: ['是', '否'] }),
   productionField('status', '流程状态', 'status', 164, { options: ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '工费确认中', '待合同下单', '待提交模具影像', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废', '已完成', '已作废'] }),
   productionField('orderStatus', '下单状态', 'status', 128, { options: ['未下发', '已下发', '已变更', '已撤回'] }),
   productionField('salePrice', '售价（原币）', 'number', 116),
   productionField('saleCurrency', '售价单位', 'status', 100, { options: [...SALE_CURRENCIES] }),
   productionField('saleExchangeRate', '汇率', 'number', 100),
   productionField('salePriceRmb', '售价（人民币）', 'number', 132),
+  productionField('customerVersionFee', '客户版费', 'number', 112),
+  productionField('quoteDetails', '报价明细', 'text', 240),
+  productionField('remark', '备注', 'text', 240),
   productionField('cadResult', 'CAD', 'status', 96, { options: ['可生产', '重画', '作废'] }),
   productionField('sampleResult', '样品', 'status', 112, { options: ['入库发货', '确认做大货', '重新做'] }),
   productionField('handler', '跟单员', 'person', 120),
@@ -116,19 +129,29 @@ export const productionFields: WorkspaceField[] = [
   productionField('quoter', '报价员', 'person', 120),
   productionField('purchaser', '采购员', 'person', 120),
   productionField('supplier', '供应商', 'text', 160),
+  productionField('supplierUnitPrice', '单价', 'number', 112),
+  productionField('confirmedLaborFee', '确认工费', 'number', 112),
+  productionField('supplierNote', '供应商备注', 'text', 240),
+  productionField('gramWeight', '克重', 'number', 100),
+  productionField('castingWeight', '倒模重量', 'number', 112),
+  productionField('importedTotal', '原表合计（参考）', 'text', 164),
+  productionField('customerLogos', '客户 Logo', 'image', 160),
+  productionField('dxfFiles', 'DXF', 'image', 180),
+  productionField('packagingImages', '包装图', 'image', 160),
+  productionField('cadImages', 'CAD 图', 'image', 160),
   productionField('createMethod', '创建方式', 'text', 112),
   productionField('createdAt', '创建时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   productionField('recordId', '记录 ID', 'text', 168),
 ]
 
 export const defaultProductionColumnOrder = productionFields.map((field) => field.id)
-export const defaultProductionVisibleFields = ['image', 'mabangOrder', 'sku', 'productionRequirements', 'orderType', 'status', 'orderStatus', 'salePrice', 'saleCurrency', 'saleExchangeRate', 'salePriceRmb', 'handler', 'quoter', 'purchaser', 'supplier', 'createdAt']
-export const productionColumnStorageKey = 'aibj.production-table-columns.v1'
+export const defaultProductionVisibleFields = [...defaultProductionColumnOrder]
+export const productionColumnStorageKey = 'aibj.production-table-columns.v2'
 export const productionFieldById = new Map(productionFields.map((field) => [field.id, field]))
-export const productionLeftAlignedFields = new Set(['mabangOrder', 'sku', 'productionRequirements', 'supplier', 'createdAt', 'recordId'])
+export const productionLeftAlignedFields = new Set(['mabangOrder', 'sku', 'productionRequirements', 'supplier', 'createdAt', 'recordId', ...productionListTextFields, ...productionListAttachmentFields])
 
 export function productionAvailableFields(canSeeSupplier: boolean) {
-  return productionFields.filter((field) => canSeeSupplier || field.id !== 'supplier')
+  return productionFields.filter((field) => canSeeSupplier || !productionListRestrictedFields.has(field.id))
 }
 
 export function productionPayloadText(payload: unknown, key: string) {
@@ -144,6 +167,12 @@ export function productionFollowerHidesRestrictedFields(canSalesAct: boolean, ca
 }
 
 export function productionFieldValue(field: string, record: ProductionListRecord): string {
+  if (productionListTextFields.some((id) => id === field) || productionListNumberFields.some((id) => id === field)) return record[field as (typeof productionListTextFields)[number] | (typeof productionListNumberFields)[number]] ?? ''
+  if (productionListBooleanFields.some((id) => id === field)) {
+    const value = record[field as (typeof productionListBooleanFields)[number]]
+    return value === true ? '是' : value === false ? '否' : ''
+  }
+  if (productionListAttachmentFields.some((id) => id === field)) return record[field as (typeof productionListAttachmentFields)[number]]?.length ? '1' : ''
   if (field === 'image') return record.image ?? ''
   if (field === 'mabangOrder') return record.mabangOrder ?? ''
   if (field === 'sku') return record.sku ?? ''
@@ -164,6 +193,6 @@ export function productionFieldValue(field: string, record: ProductionListRecord
   if (field === 'supplier') return record.supplier ?? ''
   if (field === 'createMethod') return record.createMethodLabel
   if (field === 'createdAt') return record.createdAt
-  if (field === 'recordId') return record.feishuRecordId ?? record.id
+  if (field === 'recordId') return record.businessId ?? record.feishuRecordId ?? record.id
   return ''
 }

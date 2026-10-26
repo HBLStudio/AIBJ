@@ -22,7 +22,8 @@ const stepActions: Record<string, readonly string[]> = {
   'sample-media': ['submit_sample_photos'],
   'sample-review': ['confirm_sample', 'confirm_remake'],
   'sample-remake': ['confirm_remake'],
-  void: ['confirm_void', 'confirm_remake'],
+  'void-request': ['void'],
+  void: ['void', 'confirm_void', 'confirm_remake'],
 }
 
 export function productionEventAction(event: ProductionWorkflowEventFacts) {
@@ -33,6 +34,12 @@ function eventMatchesStep(step: ProductionWorkflowStep, event: ProductionWorkflo
   if (step.phase === 'sample' ? event.phase !== 'sample' : event.phase === 'sample') return false
   const action = productionEventAction(event)
   if (!(stepActions[baseStepKey(step.key)] ?? []).includes(action)) return false
+  if (action === 'void') {
+    const key = baseStepKey(step.key)
+    if (key === 'cad-review') return event.beforeStatus == null && event.afterStatus == null
+    if (key === 'void-request') return event.afterStatus === '待确认作废'
+    if (key === 'void') return event.afterStatus === '已作废'
+  }
   if (action === 'contract.export' && (event.beforeStatus != null || event.afterStatus != null)) {
     return CONTRACT_ISSUE_STATUSES.has(event.beforeStatus ?? '') && event.afterStatus === '已下发'
   }

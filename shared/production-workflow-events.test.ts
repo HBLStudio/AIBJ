@@ -29,16 +29,34 @@ test('sample and bulk nodes only use their own phase events', () => {
 })
 
 test('a void applicant cannot be shown as the pending follower confirmer', () => {
-  const request = event('production_order.void', '申请业务员')
+  const request = event('production_order.void', '申请业务员', { beforeStatus: '待确认CAD', afterStatus: '待确认作废' })
   const steps = productionWorkflowSteps('待确认作废', '样品', { workflowEvents: [request] })
   assert.equal(productionWorkflowStepEvent(steps.at(-1)!, [request]), undefined)
-  const review = steps.find((step) => step.key === 'cad-review')!
-  assert.ok(review)
-  assert.equal(productionWorkflowStepEvent(review, [request]), request)
-  assert.equal(review.tone, 'warning')
+  assert.equal(steps.some((step) => step.key === 'cad-review'), false)
+  const application = steps.find((step) => step.key === 'void-request')!
+  assert.ok(application)
+  assert.equal(productionWorkflowStepEvent(application, [request]), request)
+  assert.equal(application.tone, 'warning')
   const confirmed = event('production_order.confirm_void', '确认跟单员')
   const terminal = productionWorkflowSteps('已作废', '样品', { workflowEvents: [request, confirmed] }).at(-1)!
   assert.equal(productionWorkflowStepEvent(terminal, [request, confirmed]), confirmed)
+})
+
+test('direct void at assignment has no imaginary CAD or follower approval', () => {
+  const direct = event('production_order.void', '直接作废业务员', { beforeStatus: '待指派跟单员', afterStatus: '已作废' })
+  const steps = productionWorkflowSteps('已作废', '样品', { workflowEvents: [direct] })
+  assert.deepEqual(steps.map((step) => step.key), ['void'])
+  assert.equal(productionWorkflowStepEvent(steps[0], [direct]), direct)
+})
+
+test('independent void at later stages keeps CAD confirmation unchanged', () => {
+  const cad = event('production_order.confirm_cad', 'CAD业务员', { cadResult: '可生产' })
+  const request = event('production_order.void', '申请业务员', { beforeStatus: '待合同下单', afterStatus: '待确认作废' })
+  const steps = productionWorkflowSteps('待确认作废', '样品', { cadResult: '可生产', workflowEvents: [cad, request] })
+  const review = steps.find((step) => step.key === 'cad-review')!
+  assert.equal(productionWorkflowStepEvent(review, [cad, request]), cad)
+  assert.equal(review.tone, undefined)
+  assert.equal(productionWorkflowStepEvent(steps.find((step) => step.key === 'void-request')!, [cad, request]), request)
 })
 
 test('media and review events are also isolated across sample and bulk phases', () => {

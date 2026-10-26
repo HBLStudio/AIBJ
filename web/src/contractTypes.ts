@@ -112,7 +112,7 @@ export function contractFieldValue(field: string, record: ContractListRecord): s
   if (field === 'ownerConfirmedAt') return record.ownerConfirmedAt ?? ''
   if (field === 'exportedAt') return record.exportedAt ?? ''
   if (field === 'updatedAt') return record.updatedAt
-  if (field === 'recordId') return record.feishuRecordId || record.id
+  if (field === 'recordId') return record.businessId || record.feishuRecordId || record.id
   return record.syncStatus
 }
 
