@@ -15,6 +15,8 @@ import { handleJob, type Job } from './job-handlers.js'
 import { finalizeInboundJobSyncRecord } from '../../api/src/feishu-sync-events.js'
 import { ensureContactSyncSchedule } from '../../api/src/contact-sync.js'
 import { ensureDiskRetentionSchedule } from '../../api/src/disk-retention.js'
+import { TRANSIENT_INBOUND_COOLDOWN_SQL } from './inbound-transient-retry.js'
+import { recoverTransientInboundReads } from './inbound-transient-recovery.js'
 
 if (process.env.AIBJ_TEST_MODE === '1' || process.env.NODE_ENV === 'test' || process.env.NODE_TEST_CONTEXT) {
   throw new Error('Worker entrypoint cannot start in a test process.')
@@ -95,6 +97,7 @@ async function leaseJob(): Promise<Job | null> {
            OR (status = 'running' AND leased_until IS NOT NULL AND leased_until < now())
          )
          AND (leased_until IS NULL OR leased_until < now())
+         AND ${TRANSIENT_INBOUND_COOLDOWN_SQL}
          -- One Feishu record must have at most one active read/apply cycle.
          -- The handler keeps the record advisory lock while waiting for Feishu;
          -- withholding duplicate leases here prevents lock-wait statement
@@ -272,6 +275,12 @@ process.once('SIGINT', () => void shutdown('SIGINT'))
 process.once('SIGTERM', () => void shutdown('SIGTERM'))
 
 await pool.query('SELECT 1')
+try {
+  const recovered = await recoverTransientInboundReads(pool)
+  if (recovered.length) log.info('Temporary inbound read failures requeued with audit', { recovered: recovered.length })
+} catch (error) {
+  log.warn('Temporary inbound read recovery failed', { err: error })
+}
 try {
   await ensureContactSyncSchedule(pool)
 } catch (error) {

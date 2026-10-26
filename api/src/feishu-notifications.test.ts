@@ -53,41 +53,37 @@ test('accepts only explicit or typed union ids from dynamic person fields', () =
   assert.equal(notificationPersonUnionId('on-sales'), null)
 })
 
-test('builds a review card with product image, quote fields and link', () => {
+test('quote review cards show product fields, full ID, Beijing time and detail button', () => {
   const card = buildQuoteReviewCard({
-    imageKey: 'img_v3_product',
-    recordId: 'rec-1',
-    style: '戒指',
-    material: 'S925',
-    salesperson: '业务员甲',
-    submittedAt: '2026-09-01T01:00:00.000Z',
-    actionUrl: 'https://aibj.example/quotes/rec-1',
-  }) as { schema: string; header: { title: { content: string }; subtitle: { content: string } }; body: { elements: Array<Record<string, unknown>> } }
+    imageKey: 'img_v3_product', recordId: 'rec-1', style: '戒指', material: 'S925',
+    salesperson: '业务员甲', submittedAt: '2026-09-01T01:00:00.000Z', actionUrl: 'https://aibj.example/quotes/rec-1',
+  })
   assert.equal(card.schema, '2.0')
-  assert.match(card.header.title.content, /报价待审核.*09-01 09:00.*rec-1/)
-  assert.equal(card.header.subtitle.content, '业务员已提交报价，请及时处理')
-  assert.equal(card.body.elements[0]?.tag, 'img')
+  assert.equal(card.header.title.content, '报价待审核')
+  assert.equal(card.header.subtitle.content, 'AIBJ · 珠宝报价')
   assert.equal(card.body.elements[0]?.img_key, 'img_v3_product')
-  assert.equal(card.body.elements[1]?.tag, 'div')
-  assert.equal(card.body.elements[1]?.text_size, 'heading')
-  assert.equal((card.body.elements[1]?.fields as Array<{ text: { content: string } }>)[0]?.text.content, "材质\n<text_tag color='blue'>S925</text_tag>")
-  assert.deepEqual(card.body.elements[2]?.behaviors, [{ type: 'open_url', default_url: 'https://aibj.example/quotes/rec-1' }])
+  const fields = card.body.elements.find((item) => item.element_id === 'business_fields')?.fields as Array<{ text: { tag: string; content: string } }>
+  assert.equal(fields[0]?.text.content, '材质\nS925')
+  assert.equal(fields[1]?.text.content, '款式\n戒指')
+  assert.equal(fields[2]?.text.content, '业务员\n业务员甲')
+  const text = JSON.stringify(card)
+  assert.match(text, /2026-09-01 09:00:00/)
+  assert.match(text, /报价 ID/)
+  assert.match(text, /rec-1/)
+  assert.match(text, /下一步：/)
+  assert.deepEqual(card.body.elements.at(-1)?.behaviors, [{ type: 'open_url', default_url: 'https://aibj.example/quotes/rec-1' }])
+  assert.doesNotMatch(text, /<at[\s/>]|"tag":"person"/)
 })
 
-test('builds a review card without an image when no image is available', () => {
-  const card = buildQuoteReviewCard({ imageKey: null, recordId: 'rec-1', style: '', material: '', salesperson: '', submittedAt: '2026-09-01T01:00:00.000Z', actionUrl: 'https://aibj.example/quotes/1' }) as { body: { elements: Array<Record<string, unknown>> } }
-  assert.equal(card.body.elements[0]?.tag, 'div')
-  assert.equal(card.body.elements.length, 2)
-})
-
-test('shows salesperson name and never uses card at or person ids', async () => {
-  const card = buildQuoteReviewCard({ imageKey: null, recordId: 'rec-1', style: '套链', material: '10K', salesperson: '黄彬琳', submittedAt: '2026-09-01T01:00:00.000Z', actionUrl: 'https://aibj.example/quotes/1' }) as { body: { elements: Array<Record<string, unknown>> } }
-  const fields = card.body.elements[0]?.fields as Array<{ text: { tag: string; content: string } }>
-  assert.equal(fields[2]?.text.tag, 'plain_text')
-  assert.equal(fields[2]?.text.content, '业务员\n黄彬琳')
-  assert.doesNotMatch(JSON.stringify(card), /<at[\s/>]|"tag":"person"/)
-  const source = await notificationSource()
-  assert.doesNotMatch(source, /<at id/)
+test('quote review cards tolerate missing optional data and mark urgent requests', () => {
+  const input = { imageKey: null, recordId: 'rec-1', style: '', material: '', salesperson: '', submittedAt: '2026-09-01T01:00:00.000Z', actionUrl: 'https://aibj.example/quotes/1' }
+  const card = buildQuoteReviewCard(input)
+  assert.equal(card.body.elements.some((item) => item.tag === 'img'), false)
+  assert.match(JSON.stringify(card), /未填写/)
+  assert.equal(card.header.template, 'blue')
+  const urgent = buildQuoteReviewCard({ ...input, urgent: true })
+  assert.equal(urgent.header.title.content, '报价待审核（加急）')
+  assert.equal(urgent.header.template, 'red')
 })
 
 test('notification query reads quote payload rather than a non-existent notification payload', async () => {
@@ -114,7 +110,7 @@ test('notification projection writes a sender only when it is a local union-id u
 
 test('Feishu senders enforce the Feishu delivery channel', async () => {
   const source = await notificationSource()
-  assert.equal((source.match(/delivery_channel = 'feishu'/g) ?? []).length >= 5, true)
+  assert.match(source, /WHERE id = \$1 AND delivery_channel = 'feishu'/)
 })
 
 test('notification projection uses the comment id rather than the recipient union id', async () => {
@@ -127,7 +123,7 @@ test('recognition success notifications target the salesperson and use the async
   const source = await notificationSource()
   assert.match(source, /quote\.recognition_success/)
   assert.match(source, /sendQuoteRecognitionSuccessNotification/)
-  assert.match(source, /feishuTextNotificationUuid\('quote\.recognition_success'/)
+  assert.match(source, /sendBusinessNotification\(pool, config, notificationId, \['quote\.recognition_success'\]\)/)
 })
 
 test('notification type sync writes every supported type, including recognition success', async () => {
@@ -138,7 +134,7 @@ test('notification type sync writes every supported type, including recognition 
   assert.match(source, /'quote.urgent'/)
   assert.match(source, /'labor.urgent'/)
   assert.match(source, /报价待审核（加急）/)
-  assert.match(source, /template: input\.urgent \? 'red' : 'blue'/)
+  assert.match(source, /tone: input\.urgent \? 'danger' : 'info'/)
   assert.match(source, /sendMessageUrgentApp/)
   assert.match(source, /searchParams\.set\('user_id_type', 'union_id'\)/)
   assert.match(source, /\/urgent_app/)
@@ -171,5 +167,12 @@ test('comment archiving uploads local attachments and updates existing records',
 
 async function notificationSource() {
   const { readFile } = await import('node:fs/promises')
-  return (await Promise.all(['feishu-notifications.ts', 'feishu-notification-delivery.ts', 'feishu-notification-projection.ts', 'feishu-comment-archive.ts'].map((name) => readFile(new URL(name, import.meta.url), 'utf8')))).join('\n')
+  return (await Promise.all(['feishu-notifications.ts', 'feishu-business-notifications.ts', 'feishu-notification-delivery.ts', 'feishu-notification-projection.ts', 'feishu-comment-archive.ts'].map((name) => readFile(new URL(name, import.meta.url), 'utf8')))).join('\n')
 }
+
+
+test('review times use notification submission rather than quote creation', async () => {
+  const source = await notificationSource()
+  assert.doesNotMatch(source, /q\.feishu_record_id, q\.created_at/)
+  assert.match(source, /q\.feishu_record_id, n\.created_at/)
+})

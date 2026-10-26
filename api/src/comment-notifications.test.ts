@@ -13,10 +13,17 @@ test('uniqueUnionIds drops blanks, duplicates and the author', () => {
   assert.deepEqual(uniqueUnionIds([undefined, '  '], 'on-a'), [])
 })
 
-test('commentNotificationBody keeps a short preview and still notifies image-only comments', () => {
-  assert.equal(commentNotificationBody('业务员', '报价', '  请确认明细  '), '业务员 评论了报价：请确认明细')
-  assert.equal(commentNotificationBody('报价员', '工费确认', '   '), '报价员 评论了工费确认')
-  assert.equal(commentNotificationBody('业务员', '报价', 'x'.repeat(200)).endsWith('x'.repeat(160)), true)
+test('comment previews identify the author, flag truncation and handle attachment-only comments', () => {
+  const normal = commentNotificationBody('业务员', '报价', '  请确认明细  ')
+  assert.match(normal, /业务员 在报价中新增了评论/)
+  assert.match(normal, /评论内容：请确认明细/)
+  assert.match(normal, /下一步：/)
+  assert.match(commentNotificationBody('报价员', '工费审核', '   '), /未填写文字.*附件/)
+  const long = commentNotificationBody('业务员', '报价', 'x'.repeat(200))
+  assert.ok(long.includes('x'.repeat(160)))
+  assert.ok(!long.includes('x'.repeat(161)))
+  assert.match(long, /…（完整内容见详情）/)
+  assert.match(commentNotificationBody(' ', '生产单', '备注'), /^同事 /)
 })
 
 test('quote comments notify the counterpart on the record, not the author', () => {
@@ -85,7 +92,7 @@ test('enqueueCommentFeishuNotifications writes system and Feishu jobs without re
   assert.equal(notifications.length, 1)
   assert.equal(notifications[0]?.params?.[0], 'on-quoter')
   assert.equal(notifications[0]?.params?.[1], 'quote.comment')
-  assert.equal(notifications[0]?.params?.[3], '业务员 评论了报价：请确认报价明细')
+  assert.equal(notifications[0]?.params?.[3], commentNotificationBody('业务员', '报价', '请确认报价明细'))
   assert.equal(notifications[0]?.params?.[7], 'quote.comment:comment-1:on-quoter')
   assert.equal(calls.some((item) => item.sql.includes('INSERT INTO jobs') && item.params?.[1] === 'feishu.notification.quote.comment'), true)
 })

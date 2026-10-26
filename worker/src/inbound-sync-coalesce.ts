@@ -23,12 +23,19 @@ export async function completeSiblingInboundSyncJobs(
             lease_owner = NULL,
             last_error = NULL
       WHERE job_type = $4
-        AND status IN ('pending', 'retrying')
+        AND (status IN ('pending', 'retrying')
+          OR (job_type IN ('feishu.quote.sync', 'feishu.new_quote.sync') AND status = 'dead_letter'
+            AND last_error IN ('Data not ready, please try again later', 'external_request_timeout')
+            AND COALESCE(payload->>'action', 'changed') IN ('added', 'changed')))
         AND (leased_until IS NULL OR leased_until < now())
         AND id <> $1
         AND payload->>'recordId' = $2
         AND created_at <= $3
-        AND available_at <= $3
+        AND (available_at <= $3
+          OR (job_type IN ('feishu.quote.sync', 'feishu.new_quote.sync')
+            AND last_error IN ('Data not ready, please try again later', 'external_request_timeout')
+            AND COALESCE(payload->>'reason', '') <> 'formula_refresh'))
+        AND COALESCE(payload->>'outboxId', '') = ''
         AND ($5::boolean IS NOT TRUE OR COALESCE(payload->>'action', '') <> 'deleted')
       RETURNING id, payload`,
     [input.jobId, input.recordId, input.createdBefore, input.jobType, input.skipDeleted === true],
@@ -50,7 +57,7 @@ export async function completeSiblingInboundSyncJobs(
               attempts = attempts + 1
         WHERE record_id = $1
           AND event_id = ANY($2::text[])
-          AND status = 'pending'`,
+          AND status IN ('pending', 'failed')`,
       [input.recordId, eventIds],
     )
   }

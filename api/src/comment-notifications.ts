@@ -19,7 +19,7 @@ const commentNotificationConfig = {
     title: '工费评论提醒',
     entityType: 'labor_fee_confirmation',
     jobType: 'feishu.notification.labor.comment',
-    scopeLabel: '工费确认',
+    scopeLabel: '工费审核',
   },
   production: {
     notificationType: 'production.comment',
@@ -42,9 +42,12 @@ export function uniqueUnionIds(ids: Array<string | null | undefined>, exclude?: 
 }
 
 export function commentNotificationBody(authorName: string, scopeLabel: string, body: string) {
-  const preview = body.trim().slice(0, 160)
-  return preview ? `${authorName} 评论了${scopeLabel}：${preview}` : `${authorName} 评论了${scopeLabel}`
+  const content = body.trim()
+  const preview = content.length > 160 ? content.slice(0, 160) + '…（完整内容见详情）' : content
+  const author = authorName.trim() || '同事'
+  return author + ' 在' + scopeLabel + '中新增了评论。\n评论内容：' + (preview || '未填写文字，请查看详情中的附件。') + '\n下一步：请查看完整评论及附件，按需回复或处理。'
 }
+
 
 export function quoteCommentRelatedRecipients(input: {
   authorUnionId: string

@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg'
 import { persistDeadLetterNotifications, persistRetryingNotification } from './retry-lifecycle.js'
 import { shouldDeadLetter } from './retry-policy.js'
+import { deferSiblingInboundReads, isTransientInboundReadFailure, transientInboundRetryDelayMs } from './inbound-transient-retry.js'
 
 type FailedJob = {
   id: string
@@ -59,8 +60,11 @@ function readPayloadString(payload: unknown, key: string) {
 export async function persistJobFailure(client: Pick<PoolClient, 'query'>, job: FailedJob, error: unknown, workerId: string): Promise<FailurePersistenceResult> {
   const message = error instanceof Error ? error.message : (typeof error === 'string' ? error : 'job_failed')
   const permanent = isPermanentJobError(error)
-  const deadLetter = shouldDeadLetter(job.attempts, permanent, job.max_attempts)
-  const delayMs = Math.min(15 * 60_000, 1_000 * 2 ** Math.max(0, job.attempts - 1))
+  const transientRead = isTransientInboundReadFailure(job, message)
+  const deadLetter = !transientRead && shouldDeadLetter(job.attempts, permanent, job.max_attempts)
+  const delayMs = transientRead
+    ? transientInboundRetryDelayMs(job.attempts)
+    : Math.min(15 * 60_000, 1_000 * 2 ** Math.max(0, job.attempts - 1))
   const outboxId = readPayloadString(job.payload, 'outboxId')
   const notificationId = readPayloadString(job.payload, 'notificationId')
   await client.query('BEGIN')
@@ -80,6 +84,7 @@ export async function persistJobFailure(client: Pick<PoolClient, 'query'>, job: 
       await client.query('ROLLBACK')
       return { updated: false, permanent, deadLetter, outboxUpdated: false, notificationUpdated: false }
     }
+    if (transientRead) await deferSiblingInboundReads(client, job, delayMs, message)
 
     let outboxUpdated = true
     if (outboxId) {

@@ -4,8 +4,9 @@ import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { MAX_IMAGE_UPLOAD_BYTES } from '../../shared/upload-limits.js'
 import { downloadQuoteImage } from './feishu-base.js'
-import { feishuTextNotificationUuid } from './feishu-im-message.js'
-import { sendInteractiveMessage, sendMessageUrgentApp, sendTextMessage, uploadMessageImage } from './feishu-notification-delivery.js'
+import { buildBusinessNotificationCard } from './business-notification-card.js'
+import { sendBusinessNotification } from './feishu-business-notifications.js'
+import { sendInteractiveMessage, sendMessageUrgentApp, uploadMessageImage } from './feishu-notification-delivery.js'
 import { quotePayloadFields } from './quote-payload.js'
 import { personUnionIdSql } from './quote-store-records.js'
 import { readResponseBufferWithLimit } from './response-body.js'
@@ -54,16 +55,6 @@ export function notificationPersonUnionId(value: unknown): string | null {
   return typeof id === 'string' && id.trim() ? id.trim() : null
 }
 
-function formatDate(value: Date | string) {
-  return new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
-  }).format(new Date(value))
-}
-
-function formatTitleDate(value: Date | string) {
-  return formatDate(value).replace('/', '-').replace(',', '')
-}
-
 export function buildQuoteReviewCard(input: {
   imageKey?: string | null
   recordId: string
@@ -74,96 +65,38 @@ export function buildQuoteReviewCard(input: {
   actionUrl: string
   urgent?: boolean
 }) {
-  const elements: Array<Record<string, unknown>> = []
-  if (input.imageKey) {
-    elements.push({
-      tag: 'img', element_id: 'product_image', img_key: input.imageKey,
-      alt: { tag: 'plain_text', content: '产品图片' }, scale_type: 'fit_horizontal', preview: true,
-    })
-  }
-  elements.push({
-    tag: 'div', element_id: 'quote_info', text_size: 'heading', fields: [
-      { is_short: true, text: { tag: 'lark_md', content: `材质\n<text_tag color='blue'>${input.material || '未填写'}</text_tag>` } },
-      { is_short: true, text: { tag: 'lark_md', content: `款式\n<text_tag color='green'>${input.style || '未填写'}</text_tag>` } },
-      // Bot-sent cards only accept open_id in at/person; identity here is union_id, so show the name.
-      { is_short: true, text: { tag: 'plain_text', content: `业务员\n${input.salesperson || '未填写'}` } },
-      { is_short: true, text: { tag: 'plain_text', content: `提交日期\n${formatDate(input.submittedAt)}` } },
+  return buildBusinessNotificationCard({
+    title: input.urgent ? '报价待审核（加急）' : '报价待审核',
+    scope: '珠宝报价',
+    body: `${input.urgent ? '业务员已加急提交报价。' : '业务员已提交报价，等待审核。'}
+下一步：请核对产品资料和报价明细，审核通过或填写原因退回。`,
+    tone: input.urgent ? 'danger' : 'info',
+    imageKey: input.imageKey,
+    fields: [
+      { label: '材质', value: input.material },
+      { label: '款式', value: input.style },
+      { label: '业务员', value: input.salesperson },
     ],
+    recordLabel: '报价 ID', recordId: input.recordId, createdAt: input.submittedAt,
+    actionUrl: input.actionUrl, buttonLabel: '查看报价',
   })
-  elements.push({
-    tag: 'button', element_id: 'open_quote', text: { tag: 'plain_text', content: '查看报价' }, type: 'primary_filled', width: 'fill',
-    behaviors: [{ type: 'open_url', default_url: input.actionUrl }],
-  })
-  return {
-    schema: '2.0',
-    config: { update_multi: true, width_mode: 'default' },
-    header: {
-      title: { tag: 'plain_text', content: `${input.urgent ? '报价待审核（加急）' : '报价待审核'} · ${formatTitleDate(input.submittedAt)} · ${input.recordId}` },
-      subtitle: { tag: 'plain_text', content: input.urgent ? '业务员已加急提交报价，请尽快处理' : '业务员已提交报价，请及时处理' },
-      template: input.urgent ? 'red' : 'blue',
-    },
-    body: { direction: 'vertical', padding: '12px 12px 20px 12px', vertical_spacing: 'medium', elements },
-  }
 }
 
 export async function sendQuoteCommentNotification(pool: Pool, config: AppConfig, notificationId: string) {
-  const result = await pool.query<{ recipient_union_id: string; body: string; action_url: string | null; feishu_message_id: string | null }>(
-    `SELECT recipient_union_id, body, action_url, feishu_message_id FROM notifications
-     WHERE id = $1 AND notification_type = 'quote.comment' AND delivery_channel = 'feishu'`, [notificationId],
-  )
-  const notification = result.rows[0]
-  if (!notification) throw new Error('notification_not_found')
-  let messageId = notification.feishu_message_id
-  if (!messageId) {
-    messageId = await sendTextMessage(config, notification.recipient_union_id, `${notification.body}${notification.action_url ? `\n${notification.action_url}` : ''}`, feishuTextNotificationUuid('quote.comment', notificationId))
-    await pool.query("UPDATE notifications SET feishu_status = 'sent', feishu_message_id = $2 WHERE id = $1", [notificationId, messageId])
-  }
-  return messageId
+  return sendBusinessNotification(pool, config, notificationId, ['quote.comment'])
 }
 
 export async function sendQuoteRecognitionSuccessNotification(pool: Pool, config: AppConfig, notificationId: string) {
-  const result = await pool.query<{ recipient_union_id: string; body: string; action_url: string | null; feishu_message_id: string | null }>(
-    `SELECT recipient_union_id, body, action_url, feishu_message_id FROM notifications
-     WHERE id = $1 AND notification_type = 'quote.recognition_success' AND delivery_channel = 'feishu'`, [notificationId],
-  )
-  const notification = result.rows[0]
-  if (!notification) throw new Error('notification_not_found')
-  let messageId = notification.feishu_message_id
-  if (!messageId) {
-    messageId = await sendTextMessage(config, notification.recipient_union_id, `${notification.body}${notification.action_url ? `\n${notification.action_url}` : ''}`, feishuTextNotificationUuid('quote.recognition_success', notificationId))
-    await pool.query("UPDATE notifications SET feishu_status = 'sent', feishu_message_id = $2 WHERE id = $1", [notificationId, messageId])
-  }
-  return messageId
+  return sendBusinessNotification(pool, config, notificationId, ['quote.recognition_success'])
 }
 
+// Preserve the worker entry point for existing queued jobs; delivery now uses cards.
 export async function sendPendingFeishuTextNotification(pool: Pool, config: AppConfig, notificationId: string) {
-  const result = await pool.query<{ recipient_union_id: string; body: string; action_url: string | null; feishu_message_id: string | null; notification_type: string }>(
-    `SELECT recipient_union_id, body, action_url, feishu_message_id, notification_type FROM notifications
-     WHERE id = $1 AND delivery_channel = 'feishu'`, [notificationId],
-  )
-  const notification = result.rows[0]
-  if (!notification) throw new Error('notification_not_found')
-  let messageId = notification.feishu_message_id
-  if (!messageId) {
-    messageId = await sendTextMessage(config, notification.recipient_union_id, `${notification.body}${notification.action_url ? `\n${notification.action_url}` : ''}`, feishuTextNotificationUuid(notification.notification_type, notificationId))
-    await pool.query("UPDATE notifications SET feishu_status = 'sent', feishu_message_id = $2 WHERE id = $1", [notificationId, messageId])
-  }
-  return messageId
+  return sendBusinessNotification(pool, config, notificationId)
 }
 
 export async function sendQuoteStatusNotification(pool: Pool, config: AppConfig, notificationId: string) {
-  const result = await pool.query<{ recipient_union_id: string; body: string; action_url: string | null; feishu_message_id: string | null; notification_type: string }>(
-    `SELECT recipient_union_id, body, action_url, feishu_message_id, notification_type FROM notifications
-     WHERE id = $1 AND notification_type IN ('quote.approve', 'quote.return', 'quote.transfer', 'quote.approved_updated') AND delivery_channel = 'feishu'`, [notificationId],
-  )
-  const notification = result.rows[0]
-  if (!notification) throw new Error('notification_not_found')
-  let messageId = notification.feishu_message_id
-  if (!messageId) {
-    messageId = await sendTextMessage(config, notification.recipient_union_id, `${notification.body}${notification.action_url ? `\n${notification.action_url}` : ''}`, feishuTextNotificationUuid(notification.notification_type, notificationId))
-    await pool.query("UPDATE notifications SET feishu_status = 'sent', feishu_message_id = $2 WHERE id = $1", [notificationId, messageId])
-  }
-  return messageId
+  return sendBusinessNotification(pool, config, notificationId, ['quote.approve', 'quote.return', 'quote.transfer', 'quote.approved_updated'])
 }
 
 export async function loadNotificationProductImage(pool: Pool, config: AppConfig, fields: Record<string, unknown>) {
@@ -208,7 +141,7 @@ async function sendQuoteReviewCard(
   const actionUrl = notification.action_url || `${config.PUBLIC_BASE_URL ?? config.WEB_BASE_URL}/quotes/${encodeURIComponent(notification.feishu_record_id ?? notification.quote_id)}`
   return sendInteractiveMessage(config, notification.recipient_union_id, buildQuoteReviewCard({
     imageKey,
-    recordId: notification.feishu_record_id ?? notification.quote_id,
+    recordId: notification.quote_id,
     style: notificationText(fields.款式),
     material: notificationText(fields.材质),
     salesperson: notification.salesperson_name || notificationText(fields.业务员),
@@ -230,7 +163,7 @@ export async function sendQuoteReviewNotification(
 ) {
   const result = await pool.query<QuoteReviewNotification>(
     `SELECT n.id, n.title, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key,
-            q.id AS quote_id, q.feishu_record_id, q.created_at, q.payload AS quote_payload,
+            q.id AS quote_id, q.feishu_record_id, n.created_at, q.payload AS quote_payload,
             salesperson.name AS salesperson_name
      FROM notifications n
      JOIN quotes q ON q.id = n.entity_id
@@ -253,7 +186,7 @@ export async function sendQuoteReviewNotification(
 export async function sendQuoteUrgentNotification(pool: Pool, config: AppConfig, notificationId: string) {
   const result = await pool.query<QuoteReviewNotification>(
     `SELECT n.id, n.title, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key,
-            q.id AS quote_id, q.feishu_record_id, q.created_at, q.payload AS quote_payload,
+            q.id AS quote_id, q.feishu_record_id, n.created_at, q.payload AS quote_payload,
             salesperson.name AS salesperson_name
      FROM notifications n
      JOIN quotes q ON q.id = n.entity_id

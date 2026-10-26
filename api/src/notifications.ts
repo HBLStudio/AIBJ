@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { getSessionUnionId } from './feishu-auth.js'
+import { businessNotificationCopy } from './business-notification-copy.js'
 
 function mapNotification(row: {
   id: string
@@ -15,11 +16,14 @@ function mapNotification(row: {
   read_at: Date | string | null
   created_at: Date | string
 }) {
+  const copy = /^(quote|labor|production)\./.test(row.notification_type)
+    ? businessNotificationCopy(row.notification_type, row.title, row.body ?? '')
+    : null
   return {
     id: row.id,
     type: row.notification_type,
-    title: row.title,
-    body: row.body,
+    title: copy?.title ?? row.title,
+    body: copy?.body ?? row.body,
     entityType: row.entity_type,
     entityId: row.entity_id,
     actionUrl: row.action_url,

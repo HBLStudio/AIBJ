@@ -1,0 +1,44 @@
+import type { NotificationTone } from './business-notification-card.js'
+
+const nextSteps: Record<string, string> = {
+  'quote.approve': '请查看已通过的报价；需要生产时，可在报价详情下单。',
+  'quote.return': '请查看退回原因，补充或修改资料后重新提交审核。',
+  'quote.transfer': '请查看转交的报价资料，按当前审核状态接续处理。',
+  'quote.approved_updated': '请核对本次更新后的产品资料和报价明细，后续以最新报价为准。',
+  'quote.recognition_success': '请核对识别结果，补充或修正资料后提交审核。',
+  'quote.recognition_timeout': '请检查源记录和同步任务；等待时间过长不代表识别已失败。',
+  'quote.pre_recognition': '请返回新建报价页面查看识别状态与结果，核对后按页面提示继续处理。',
+  'quote.submit_review': '请核对产品资料和报价明细，审核通过或填写原因退回。',
+  'quote.urgent': '请优先查看待审核报价，核对资料后处理。',
+  'labor.order_created': '请核对产品资料，完善工费后提交老板审核。',
+  'labor.submit_review': '请核对工费与版费，审核通过或填写原因退回。',
+  'labor.urgent': '请优先查看待审核工费，核对资料后处理。',
+  'labor.approve': '请查看审核结果，后续由采购员在合同下单工作台下发合同。',
+  'labor.return': '请查看退回原因，完善工费资料后重新提交审核；抄送跟单可查看原因并协助补充资料。',
+  'labor.return_to_follower': '请查看退回原因，补充跟单资料并按当前流程重新提交。',
+  'labor.supplier_contract': '请核对合同资料并下发供应商合同。',
+  'alert.aggregate.summary': '请打开运维同步页面，检查失败任务与错误原因后按需重试。',
+}
+
+export function businessNotificationCopy(type: string, title: string, body: string | null | undefined) {
+  const isProduction = type.startsWith('production.')
+  const isLabor = type.startsWith('labor.')
+  const isComment = type.endsWith('.comment')
+  const scope = isProduction ? '生产流程' : isLabor ? '工费审核' : type.startsWith('quote.') ? '珠宝报价' : '系统提醒'
+  const next = isComment ? '请查看完整评论及附件，按需回复或处理。' : nextSteps[type]
+  const content = body?.trim() || '有一项业务更新，请查看详情。'
+  let tone: NotificationTone = 'info'
+  if (['quote.approve', 'quote.recognition_success', 'labor.approve'].includes(type)) tone = 'success'
+  if (type === 'production.confirm_sample' && /已完成/.test(title)) tone = 'success'
+  if (['quote.return', 'quote.recognition_timeout', 'alert.aggregate.summary', 'labor.return', 'labor.return_to_follower', 'production.void'].includes(type)) tone = 'warning'
+  if (type === 'production.confirm_cad' && /重画|作废/.test(title)) tone = 'warning'
+  if (type === 'production.confirm_sample' && /重做|重新/.test(title)) tone = 'warning'
+  if (type === 'production.confirm_remake') tone = /退货/.test(title) ? 'danger' : 'info'
+  if (type === 'production.confirm_void') tone = 'danger'
+  return {
+    title, scope, tone,
+    body: next && !content.includes('下一步：') ? `${content}\n下一步：${next}` : content,
+    recordLabel: isProduction ? '生产单 ID' : isLabor ? '工费 ID' : type === 'quote.pre_recognition' ? '预识别任务 ID' : type.startsWith('quote.') ? '报价 ID' : '记录 ID',
+    buttonLabel: isProduction ? '查看生产单' : isLabor ? '查看工费' : type === 'quote.pre_recognition' ? '查看识别任务' : type === 'alert.aggregate.summary' ? '查看运维同步' : type.startsWith('quote.') ? '查看报价' : '查看详情',
+  }
+}

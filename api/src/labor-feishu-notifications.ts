@@ -53,7 +53,7 @@ async function sendLaborReviewCard(
   }
   const publicId = publicRecordLabel(notification.feishu_record_id)
   const sku = notificationText(fields.SKU)
-  const recordId = sku || publicId || '工费'
+  const recordId = notification.labor_id
   const actionUrl = notification.action_url || `${config.PUBLIC_BASE_URL ?? config.WEB_BASE_URL}/labor-fee/${encodeURIComponent(publicId ?? notification.labor_id)}`
   return sendInteractiveMessage(config, notification.recipient_union_id, buildLaborReviewCard({
     imageKey,
@@ -202,7 +202,7 @@ export async function sendLaborOrderCreatedNotification(pool: Pool, config: AppC
   }
   const publicId = publicRecordLabel(notification.feishu_record_id)
   const sku = notificationText(fields.SKU) || notificationText(relatedFields.SKU)
-  const recordId = sku || publicId || '工费'
+  const recordId = notification.labor_id
   const actionUrl = notification.action_url || `${config.PUBLIC_BASE_URL ?? config.WEB_BASE_URL}/labor-fee/${encodeURIComponent(publicId ?? notification.labor_id)}`
   const messageId = await sendInteractiveMessage(config, notification.recipient_union_id, buildLaborOrderCreatedCard({
     imageKey,
@@ -270,7 +270,7 @@ export async function sendLaborOutcomeNotification(pool: Pool, config: AppConfig
   }
   const publicId = publicRecordLabel(notification.feishu_record_id)
   const sku = notificationText(fields.SKU)
-  const recordId = sku || publicId || '工费'
+  const recordId = notification.labor_id
   const fallbackPath = notification.notification_type === 'labor.supplier_contract' ? 'supplier-contracts' : 'labor-fee'
   const actionUrl = notification.action_url || `${config.PUBLIC_BASE_URL ?? config.WEB_BASE_URL}/${fallbackPath}/${encodeURIComponent(publicId ?? notification.labor_id)}`
   const messageId = await sendInteractiveMessage(config, notification.recipient_union_id, buildLaborOutcomeCard({

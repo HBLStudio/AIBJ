@@ -3,6 +3,8 @@ import { classifyAlertErrorCode, feishuTableFromJobType, recordSimilarAlert } fr
 import { writeNotification } from '../../api/src/notification-writer.js'
 import { publicRecordLabel, syncDeadLetterBody, syncRetrySucceededBody, syncRetryingBody } from '../../shared/job-labels.js'
 import { automaticRetryLimit, retryNumberForAttempt, shouldNotifyRetrySucceeded } from './retry-policy.js'
+import { isInboundReadJob, isTransientInboundReadFailure } from './inbound-transient-retry.js'
+import { jobErrorLabel, jobTypeLabel } from '../../shared/job-labels.js'
 
 type Queryable = Pick<PoolClient, 'query'>
 
@@ -91,14 +93,17 @@ function lifecycleInput(job: JobIdentity, recipient: Recipient, type: string, ti
 export async function persistRetryingNotification(client: Queryable, job: JobIdentity, errorMessage: string) {
   const retryNumber = retryNumberForAttempt(job.attempts) + 1
   const maxRetries = automaticRetryLimit(job.max_attempts)
-  if (retryNumber > maxRetries) return
+  const transientRead = isTransientInboundReadFailure(job, errorMessage)
+  if (transientRead ? job.attempts !== 1 && job.attempts !== (job.max_attempts ?? 6) : retryNumber > maxRetries) return
   try {
     const recipients = await resolveRecipients(client, job)
     for (const recipient of recipients) {
       await writeNotification(client, lifecycleInput(
         job, recipient, 'sync.retrying', '自动重试中',
-        syncRetryingBody(job.job_type, retryNumber, maxRetries, errorMessage.slice(0, 300)),
-        `retrying:${retryNumber}`,
+        transientRead
+          ? `${jobTypeLabel(job.job_type)}暂未完成，${job.attempts === 1 ? '系统将自动延后重试' : '已转为低频自动重试，恢复后自动同步'}，无需重复提交。原因：${jobErrorLabel(errorMessage)}`
+          : syncRetryingBody(job.job_type, retryNumber, maxRetries, errorMessage.slice(0, 300)),
+        transientRead ? `read-waiting:${job.attempts === 1 ? 'initial' : 'slow'}` : `retrying:${retryNumber}`,
       ))
     }
   } catch { /* lifecycle notification must not block the retry transaction */ }
@@ -126,13 +131,13 @@ export async function persistDeadLetterNotifications(client: Queryable, job: Job
 }
 
 export async function notifyRetrySucceeded(pool: Pool, job: JobIdentity) {
-  if (!shouldNotifyRetrySucceeded(job.attempts)) return
+  if (!shouldNotifyRetrySucceeded(job.attempts) && !(job.attempts >= 2 && isInboundReadJob(job))) return
   try {
     const recipients = await resolveRecipients(pool, job)
     for (const recipient of recipients) {
       await writeNotification(pool, lifecycleInput(
         job, recipient, 'sync.retry_succeeded', '重试成功',
-        syncRetrySucceededBody(job.job_type, job.attempts), `succeeded:${job.attempts}`,
+        syncRetrySucceededBody(job.job_type, job.attempts), isInboundReadJob(job) ? 'read-succeeded' : `succeeded:${job.attempts}`,
       ))
     }
   } catch { /* delivery of a lifecycle notification is best effort */ }

@@ -52,6 +52,7 @@ const JOB_TYPE_LABELS: Record<string, string> = {
 }
 
 const JOB_ERROR_LABELS: Record<string, string> = {
+  'Data not ready, please try again later': '飞书数据暂未就绪',
   external_request_timeout: '飞书请求超时',
   quote_feishu_record_missing: '飞书记录尚未就绪',
   feishu_quote_create_failed: '飞书报价创建失败',

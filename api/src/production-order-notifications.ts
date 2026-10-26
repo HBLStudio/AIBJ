@@ -14,9 +14,9 @@ const PRODUCTION_NOTIFY_JOB = 'feishu.notification.production.text'
 type NotifyCopy = { title: string; body: string; recipient: 'follower' | 'salesperson' | 'quoter' | 'purchaser' }
 
 export function productionProcurementNotifyCopy(orderType: string | null | undefined, needsMold = false): { title: string; body: string; roles: Array<'follower' | 'salesperson'> } | null {
-  if (orderType === '样品') return { title: '样品待提交影像', body: '采购已下单，请跟进样品生产，并使用手机提交照片和视频。', roles: ['follower'] }
-  if (orderType === '大货' && needsMold) return { title: '大货待提交模具影像', body: '采购已下单，请使用手机提交模具照片和视频。', roles: ['salesperson'] }
-  if (orderType === '大货') return { title: '大货待提交影像', body: '采购已下单，请跟进大货生产，并使用手机提交照片和视频。', roles: ['follower'] }
+  if (orderType === '样品') return { title: '样品待提交影像', body: '供应商合同已下发，流程进入样品影像提交。\n下一步：请跟进样品生产，产品就绪后使用手机提交照片和视频。', roles: ['follower'] }
+  if (orderType === '大货' && needsMold) return { title: '大货待提交模具影像', body: '供应商合同已下发，本次大货需要确认模具。\n下一步：请使用手机提交模具照片和视频，再确认大货结果。', roles: ['salesperson'] }
+  if (orderType === '大货') return { title: '大货待提交影像', body: '供应商合同已下发，流程进入大货影像提交。\n下一步：请跟进大货生产，产品就绪后使用手机提交照片和视频。', roles: ['follower'] }
   return null
 }
 
@@ -30,26 +30,34 @@ export function shouldSendProductionNotification(
   return allowSelf || recipient !== actorUnionId?.trim()
 }
 
-export function productionNotifyCopy(action: ProductionAction, extra?: string, reason?: string, orderType?: string | null): NotifyCopy | null {
-  const reasonText = reason?.trim() ? `\n原因：${reason.trim()}` : ''
-  if (action === 'confirm_order') return { title: '有新生产单待处理', body: '已下单并分配给你，请按生产单当前流程处理。', recipient: 'follower' }
-  if (action === 'submit_cad') return { title: 'CAD 图待确认', body: '跟单已提交或修改 CAD，请确认。', recipient: 'salesperson' }
-  if (action === 'confirm_cad' && extra === '重画') return { title: '请重画 CAD', body: `业务要求重画 CAD。${reasonText}`, recipient: 'follower' }
-  if (action === 'confirm_cad' && extra === '可生产') return { title: '待确认供应商', body: '业务已确认 CAD 可生产，请确认供应商和报价员。', recipient: 'follower' }
-  if (action === 'confirm_cad' && extra === '作废') return { title: '请确认作废', body: `业务确认 CAD 作废。${reasonText}`, recipient: 'follower' }
-  if (action === 'void') return { title: '请确认作废', body: `业务申请作废生产单。${reasonText}`, recipient: 'follower' }
-  if (action === 'confirm_void') return { title: '生产单已作废', body: '跟单已确认作废，流程终止。', recipient: 'salesperson' }
-  if (action === 'confirm_sample' && extra === '入库发货' && orderType === '大货') return { title: '大货流程已完成', body: '业务已确认大货入库发货，生产流程完成。', recipient: 'follower' }
-  if (action === 'confirm_sample' && extra === '入库发货') return { title: '请处理发货', body: '业务确认样品入库发货。', recipient: 'follower' }
-  if (action === 'confirm_sample' && extra === '确认做大货') return { title: '请下大货', body: '业务确认做大货，请填写大货数量、供应商和报价员。', recipient: 'follower' }
-  if (action === 'confirm_sample' && extra === '重新做') return { title: '确认能否重新提供样品', body: '业务要求重新做样品。', recipient: 'follower' }
-  if (action === 'confirm_remake' && extra === '可以重新提供样品') return { title: '跟单将重新提供样品', body: '跟单将重新提供样品，提交影像后再确认。', recipient: 'salesperson' }
-  if (action === 'confirm_remake' && extra === '确认退货') return { title: '该单已退货', body: '本流程结束，请重新下单。', recipient: 'salesperson' }
-  if (action === 'confirm_supplier' && extra === 'skip_labor') {
-    return { title: '待合同下单', body: '跟单已确认供应商，无需确认工费，请合同下单。', recipient: 'purchaser' }
+export function productionNotifyCopy(action: ProductionAction, extra?: string, reason?: string, orderType?: string | null, workflowStatus?: string | null): NotifyCopy | null {
+  const product = orderType === '大货' ? '大货' : orderType === '样品' ? '样品' : '产品'
+  const copy = (title: string, summary: string, next: string, recipient: NotifyCopy['recipient']): NotifyCopy => ({
+    title, recipient, body: `${summary}\n下一步：${next}${reason?.trim() ? `\n原因：${reason.trim()}` : ''}`,
+  })
+  if (action === 'confirm_order') {
+    const next = workflowStatus === '待提交CAD' ? '请上传 CAD 图并提交业务确认。'
+      : workflowStatus === '待确认供应商' ? '请完善跟单 SKU 和生产要求，确认供应商、报价员及工费审核路径。'
+        : '请打开生产单，按当前步骤处理。'
+    return copy('生产单已分配给你', '你已被指派为该生产单的跟单员。', next, 'follower')
   }
-  if (action === 'confirm_supplier') return { title: '待确认工费', body: '跟单已确认供应商，请确认工费。', recipient: 'quoter' }
-  if (action === 'submit_sample_photos') return { title: '待确认产品', body: '产品影像已上传，请确认入库发货或重新制作。', recipient: 'salesperson' }
+  if (action === 'submit_cad') return copy('CAD 图待确认', '跟单已提交 CAD 图，等待业务确认。', '请查看图纸并选择可生产、退回重画或申请作废；退回或作废需填写原因。', 'salesperson')
+  if (action === 'confirm_cad' && extra === '重画') return copy('CAD 已退回重画', '业务已退回 CAD 图，当前需重新提交。', '请根据原因修改图纸，重新上传并提交业务确认。', 'follower')
+  if (action === 'confirm_cad' && extra === '可生产') return copy('待确认供应商', '业务已确认 CAD 可生产，流程进入供应商确认。', '请完善跟单 SKU 和生产要求，确认供应商、报价员及工费审核路径。', 'follower')
+  if ((action === 'confirm_cad' && extra === '作废') || action === 'void') return copy('生产单待确认作废', '业务已申请作废生产单，等待跟单确认。', '请查看申请原因并确认是否作废；申请阶段尚未终止流程。', 'follower')
+  if (action === 'confirm_void') return copy('生产单已作废', '跟单已确认作废，该生产流程已终止。', '可查看详情核对作废结果；本单无需继续处理。', 'salesperson')
+  if (action === 'confirm_sample' && extra === '入库发货') return copy(`${product}流程已完成`, `业务已确认${product}入库发货，该生产流程已完成。`, '可查看详情核对处理结果；本单无需继续审批。', 'follower')
+  if (action === 'confirm_sample' && extra === '确认做大货') return copy('样品已转大货，待确认供应商', '业务已确认做大货，系统已生成对应的大货生产单并带入下单数量。', '请打开大货生产单，完善跟单资料并确认供应商、报价员及工费审核路径。', 'follower')
+  if (action === 'confirm_sample' && extra === '重新做') return copy(`待确认${product}能否重做`, `业务已要求重新制作${product}，等待跟单判断。`, '请确认能否重新提供产品；如无法提供，请填写原因并确认退货。', 'follower')
+  if (action === 'confirm_remake' && extra === '可以重新提供样品') return copy(`${product}已安排重做`, '跟单已确认可以重新提供产品，流程进入新一轮影像提交。', '请等待跟单提交本轮照片和视频后，再确认产品结果。', 'salesperson')
+  if (action === 'confirm_remake' && extra === '确认退货') return copy('生产单已确认退货', '跟单已确认退货，该生产流程已终止。', '如仍需生产，请另行新建生产单。', 'salesperson')
+  if (action === 'confirm_supplier' && extra === 'skip_labor') return copy('待合同下单', '跟单已确认供应商，并选择直接合同下单；本次已跳过工费审核。', '请进入合同下单工作台，核对合同资料并下发供应商合同。', 'purchaser')
+  if (action === 'confirm_supplier') return copy('工费待报价处理', '跟单已确认供应商，工费已进入报价处理。', '请进入工费审核工作台，完善工费后提交老板审核。', 'quoter')
+  if (action === 'submit_sample_photos' || action === 'submit_mold_photos') {
+    const media = action === 'submit_mold_photos' ? '模具' : product
+    const options = orderType === '大货' ? '入库发货或重新制作' : '入库发货、确认做大货或重新制作'
+    return copy(`${product}待业务确认`, `${media}照片和视频已提交，等待业务确认${product}。`, `请查看影像资料并选择${options}。`, 'salesperson')
+  }
   return null
 }
 
@@ -73,8 +81,9 @@ export async function notifyProductionAction(
       quoter_union_id: string | null
       purchaser_union_id: string | null
       skip_labor: string | null
+      workflow_status: string | null
     }>(
-      `SELECT salesperson_union_id, handler_union_id, order_type,
+      `SELECT salesperson_union_id, handler_union_id, order_type, workflow_status,
               NULLIF(payload->>'handlerId', '') AS payload_handler,
               NULLIF(payload->>'quoterUnionId', '') AS quoter_union_id,
               NULLIF(payload->>'purchaserUnionId', '') AS purchaser_union_id,
@@ -85,7 +94,7 @@ export async function notifyProductionAction(
     const order = row.rows[0]
     if (!order) return
     const extra = input.action === 'confirm_supplier' && order.skip_labor === 'true' ? 'skip_labor' : input.extra
-    const copy = productionNotifyCopy(input.action, extra, input.reason, order.order_type)
+    const copy = productionNotifyCopy(input.action, extra, input.reason, order.order_type, order.workflow_status)
     if (!copy) return
     const follower = order.handler_union_id || order.payload_handler
     const recipient = copy.recipient === 'follower'
@@ -146,14 +155,14 @@ export async function notifyProductionCreated(
   config: Pick<AppConfig, 'PUBLIC_BASE_URL' | 'WEB_BASE_URL'>,
   input: { orderId: string; actorUnionId?: string | null },
 ) {
-  const copy = productionNotifyCopy('confirm_order')
-  if (!copy) return
   try {
-    const row = await pool.query<{ handler_union_id: string | null; payload_handler: string | null }>(
-      `SELECT handler_union_id, NULLIF(payload->>'handlerId', '') AS payload_handler
+    const row = await pool.query<{ handler_union_id: string | null; payload_handler: string | null; workflow_status: string | null }>(
+      `SELECT handler_union_id, workflow_status, NULLIF(payload->>'handlerId', '') AS payload_handler
          FROM production_orders WHERE id = $1 AND deleted_at IS NULL`,
       [input.orderId],
     )
+    const copy = productionNotifyCopy('confirm_order', undefined, undefined, undefined, row.rows[0]?.workflow_status)
+    if (!copy) return
     const follower = row.rows[0]?.handler_union_id || row.rows[0]?.payload_handler
     await sendProductionTextNotification(pool, config, {
       orderId: input.orderId,
