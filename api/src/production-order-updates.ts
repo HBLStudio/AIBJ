@@ -125,13 +125,17 @@ export async function enqueueProductionOrderFieldUpdate(
   const recordId = input.recordId?.trim() || null
   if (!recordId || !Object.keys(input.fields).length) return
   const found = await client.query(
-    `SELECT id, feishu_record_id FROM production_orders
-      WHERE (feishu_record_id = $1 OR id::text = $1) AND deleted_at IS NULL
+    `SELECT id, feishu_record_id, deleted_at FROM production_orders
+      WHERE (feishu_record_id = $1 OR id::text = $1)
       ORDER BY CASE WHEN feishu_record_id = $1 THEN 0 ELSE 1 END
       LIMIT 1`,
     [recordId],
-  ) as { rows: Array<{ id: string; feishu_record_id: string | null }> }
-  const orderId = found.rows[0]?.id ?? crypto.randomUUID()
+  ) as { rows: Array<{ id: string; feishu_record_id: string | null; deleted_at: Date | string | null }> }
+  const order = found.rows[0]
+  if (order?.deleted_at) return
+  // A missing local UUID is never a valid remote record target.
+  if (!order && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(recordId)) return
+  const orderId = order?.id ?? crypto.randomUUID()
   if (found.rows[0]?.id) {
     await client.query(
       `UPDATE production_orders
@@ -146,6 +150,6 @@ export async function enqueueProductionOrderFieldUpdate(
       [found.rows[0].id, JSON.stringify(input.fields)],
     )
   }
-  if (found.rows[0] && !('feishu_record_id' in found.rows[0] && found.rows[0].feishu_record_id)) return
-  await enqueueProductionUpdate(client, orderId, recordId, input.fields, input.idempotencyKey)
+  if (order && !order.feishu_record_id) return
+  await enqueueProductionUpdate(client, orderId, order?.feishu_record_id ?? recordId, input.fields, input.idempotencyKey)
 }
