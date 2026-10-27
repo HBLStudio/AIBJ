@@ -7,7 +7,7 @@ import { productionWorkspaceVisibleSql } from '../../shared/production-workspace
 import { getSessionUser } from './feishu-auth.js'
 import { businessRecordIdSql } from './business-record-ids.js'
 import { applyProductionVisibility, getProductionWorkspaceRoles } from './production-order-access.js'
-import { productionColumnFilterExpressions, productionFollowerSkuSql, productionListFromSql, productionListRequirementsSql } from './production-order-list-query.js'
+import { productionColumnFilterExpressions, productionListFromSql, productionListRequirementsSql, productionListSkuSql } from './production-order-list-query.js'
 import { createProductionInventoryWorkbook, type ProductionInventoryExportRow } from './production-inventory-export-workbook.js'
 
 const exportSchema = z.object({
@@ -29,7 +29,7 @@ export function parseProductionInventoryExportBody(body: unknown) {
 type ExportQueryRow = {
   id: string
   business_id: string | null
-  follower_sku: string | null
+  sku: string | null
   requirements: string | null
   supplier: string | null
   salesperson: string | null
@@ -48,7 +48,7 @@ export async function loadProductionInventoryExportRows(pool: Pool, config: AppC
   applyProductionVisibility(conditions, values, input.roles, input.unionId)
   const result = await pool.query<ExportQueryRow>(
     `SELECT po.id, ${businessRecordIdSql('production', 'po.id')} AS business_id,
-            ${productionFollowerSkuSql} AS follower_sku,
+            ${productionListSkuSql} AS sku,
             ${productionListRequirementsSql} AS requirements,
             ${productionColumnFilterExpressions.supplier.expression} AS supplier,
             sales.name AS salesperson, purchaser.name AS purchaser
@@ -60,13 +60,13 @@ export async function loadProductionInventoryExportRows(pool: Pool, config: AppC
   // Reject the whole batch if a selected record was deleted or is no longer visible.
   if (ids.some((id) => !byId.has(id))) throw new ProductionInventoryExportError('production_inventory_export_record_forbidden', 403)
   const resolved = ids.map((id) => byId.get(id)!)
-  const missing = resolved.filter((row) => !row.follower_sku?.trim() || !row.requirements?.trim())
+  const missing = resolved.filter((row) => !row.sku?.trim() || !row.requirements?.trim())
   if (missing.length) {
-    const details = missing.slice(0, 20).map((row) => `${row.business_id || row.id}：${[!row.follower_sku?.trim() && '跟单 SKU', !row.requirements?.trim() && '生产要求'].filter(Boolean).join('、')}`).join('；')
+    const details = missing.slice(0, 20).map((row) => `${row.business_id || row.id}：${[!row.sku?.trim() && 'SKU', !row.requirements?.trim() && '生产要求'].filter(Boolean).join('、')}`).join('；')
     throw new ProductionInventoryExportError('production_inventory_export_required', 400, `${details}${missing.length > 20 ? `；共 ${missing.length} 条缺失` : ''}`)
   }
   return resolved.map((row) => ({
-    sku: row.follower_sku!.trim(), requirements: row.requirements!.trim(),
+    sku: row.sku!.trim(), requirements: row.requirements!.trim(),
     supplier: row.supplier || '', salesperson: row.salesperson || '', purchaser: row.purchaser || '',
   }))
 }

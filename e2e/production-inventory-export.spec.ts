@@ -33,7 +33,7 @@ async function mockWorkspace(page: Page, role = 'order_follower', exportFailure 
   })
   await page.route('**/api/production-workspace/inventory-export', async (route) => {
     exports.push(route.request().postDataJSON().recordIds)
-    if (fail) return route.fulfill({ status: 400, json: { error: 'production_inventory_export_required', details: 'SC202610270001：跟单 SKU', requestId: 'inventory-request' } })
+    if (fail) return route.fulfill({ status: 400, json: { error: 'production_inventory_export_required', details: 'SC202610270001：SKU', requestId: 'inventory-request' } })
     return route.fulfill({ contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers: { 'content-disposition': 'attachment; filename="inventory-sku.xlsx"' }, body: Buffer.from('mock-download') })
   })
   return { exports, selections, recover: () => { fail = false } }
@@ -118,7 +118,7 @@ test('inventory export failure lists missing fields and allows retry without los
   await page.getByRole('checkbox', { name: '选择生产单 SC202610270001', exact: true }).check()
   const button = page.getByRole('button', { name: '批量导出', exact: true })
   await button.click()
-  await expect(page.getByText(/导出失败，请补齐必填字段：SC202610270001：跟单 SKU/).first()).toBeVisible()
+  await expect(page.getByText(/导出失败，请补齐必填字段：SC202610270001：SKU/).first()).toBeVisible()
   await expect(button).toBeEnabled()
   await expect(page.getByRole('checkbox', { name: '选择生产单 SC202610270001', exact: true })).toBeChecked()
   fixture.recover()

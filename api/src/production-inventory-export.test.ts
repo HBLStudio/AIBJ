@@ -9,7 +9,7 @@ import { MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS, canExportProductionInventory }
 import { loadProductionInventoryExportRows, parseProductionInventoryExportBody, registerProductionInventoryExportRoute } from './production-inventory-export.js'
 
 const config = loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', PRODUCTION_WORKSPACE_TEST_ONLY: 'true' })
-const row = (id = 'order-1') => ({ id, business_id: 'SC202610270001', follower_sku: '00123', requirements: '生产要求', supplier: '供应商', salesperson: '业务员甲', purchaser: '采购员甲' })
+const row = (id = 'order-1') => ({ id, business_id: 'SC202610270001', sku: '00123', requirements: '生产要求', supplier: '供应商', salesperson: '业务员甲', purchaser: '采购员甲' })
 const input = { recordIds: ['order-1'], roles: new Set(['order_follower']), unionId: 'on_follower' }
 
 test('inventory export is restricted to follower or administrator and respects supplier visibility', () => {
@@ -24,10 +24,10 @@ test('inventory export validates bounds and whitespace before deduplicating reco
   }
 })
 
-test('inventory export reuses list visibility, follower SKU and requirements, preserves selection order and uses union ID name joins', async () => {
+test('inventory export reuses the list SKU and requirements, preserves selection order and uses union ID name joins', async () => {
   let sql = ''
   let params: unknown[] = []
-  const pool = { query: async (text: string, values: unknown[]) => { sql = text; params = values; return { rows: [row('order-1'), { ...row('order-2'), follower_sku: 'SECOND', salesperson: null, purchaser: null }] } } } as unknown as Pool
+  const pool = { query: async (text: string, values: unknown[]) => { sql = text; params = values; return { rows: [row('order-1'), { ...row('order-2'), sku: 'SECOND', salesperson: null, purchaser: null }] } } } as unknown as Pool
   const result = await loadProductionInventoryExportRows(pool, config, { ...input, recordIds: ['order-2', 'order-1', 'order-2'] })
   assert.deepEqual(result.map((item) => item.sku), ['SECOND', '00123'])
   assert.equal(result[0]!.salesperson, '')
@@ -41,6 +41,7 @@ test('inventory export reuses list visibility, follower SKU and requirements, pr
   assert.ok(sql.includes('handler_union_id') && sql.includes('= $2'))
   assert.match(sql, /followerSku/)
   assert.match(sql, /SKU（跟单填写）/)
+  assert.match(sql, /po\.sku/)
   assert.match(sql, /q.payload #>> '{fields,产品描述}'/)
   assert.match(sql, /purchaser.feishu_union_id/)
   assert.match(sql, /sales.feishu_union_id/)
@@ -53,13 +54,15 @@ test('inventory export rejects missing or newly invisible records atomically', a
   await assert.rejects(loadProductionInventoryExportRows(pool, config, { ...input, recordIds: ['order-1', 'other'] }), /production_inventory_export_record_forbidden/)
 })
 
-test('inventory export never substitutes business SKU for missing follower SKU and reports required fields', async () => {
-  for (const missing of [{ follower_sku: ' ', requirements: '生产要求' }, { follower_sku: 'FOLLOW', requirements: null }]) {
-    const pool = { query: async () => ({ rows: [{ ...row(), ...missing, sku: 'BUSINESS' }] }) } as unknown as Pool
+test('inventory export accepts the list SKU fallback and reports only missing list SKU or requirements', async () => {
+  const fallbackPool = { query: async () => ({ rows: [{ ...row(), sku: 'BUSINESS' }] }) } as unknown as Pool
+  assert.equal((await loadProductionInventoryExportRows(fallbackPool, config, input))[0]!.sku, 'BUSINESS')
+  for (const missing of [{ sku: ' ', requirements: '生产要求' }, { sku: 'FOLLOW', requirements: null }]) {
+    const pool = { query: async () => ({ rows: [{ ...row(), ...missing }] }) } as unknown as Pool
     await assert.rejects(loadProductionInventoryExportRows(pool, config, input), (error: unknown) => {
       assert.ok(error instanceof Error && 'details' in error)
       assert.match(String(error.details), /SC202610270001/)
-      assert.match(String(error.details), missing.requirements ? /跟单 SKU/ : /生产要求/)
+      assert.match(String(error.details), missing.requirements ? /SKU/ : /生产要求/)
       return true
     })
   }
@@ -74,7 +77,7 @@ async function fixture(t: test.TestContext, role: string, options: { rows?: unkn
   const pool = { query: async (sql: string) => {
     if (sql.includes('FROM auth_sessions')) return { rows: options.authenticated === false ? [] : [{ union_id: 'on_follower', user_id: 'user-1', name: '测试跟单', acting_as_role: null }] }
     if (sql.includes('FROM role_assignments')) return { rows: [{ code: role }] }
-    if (sql.includes('AS follower_sku')) {
+    if (sql.includes('AS sku')) {
       if (options.fail) throw new Error('database unavailable')
       return { rows: options.rows ?? [row()] }
     }
@@ -95,6 +98,8 @@ test('HTTP export authenticates and returns a real XLSX with the template defaul
   assert.ok(response.headers['content-disposition']!.includes('filename*=UTF-8'))
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(response.rawPayload as never)
+  assert.equal(workbook.worksheets[0]!.getCell('A2').value, '00123')
+  assert.equal(workbook.worksheets[0]!.getCell('B2').value, '生产要求')
   assert.equal(workbook.worksheets[0]!.getCell('C2').value, '等待开发')
   assert.equal(workbook.worksheets[0]!.getCell('Q2').value, '默认仓库')
 })
@@ -104,13 +109,13 @@ test('HTTP export handles expired login, forbidden role, missing data and databa
     ['order_follower', { authenticated: false }, 401, 'unauthenticated'],
     ['sales', {}, 403, 'production_inventory_export_forbidden'],
     ['order_follower', { rows: [] }, 403, 'production_inventory_export_record_forbidden'],
-    ['order_follower', { rows: [{ ...row(), follower_sku: '' }] }, 400, 'production_inventory_export_required'],
+    ['order_follower', { rows: [{ ...row(), sku: '' }] }, 400, 'production_inventory_export_required'],
     ['order_follower', { fail: true }, 500, 'production_inventory_export_failed'],
   ] as const) {
     const request = await fixture(t, role, options)
     const response = await request()
     assert.equal(response.statusCode, status, response.body)
     assert.equal(response.json().error, code)
-    if (code === 'production_inventory_export_required') assert.match(response.json().details, /SC202610270001：跟单 SKU/)
+    if (code === 'production_inventory_export_required') assert.match(response.json().details, /SC202610270001：SKU/)
   }
 })
