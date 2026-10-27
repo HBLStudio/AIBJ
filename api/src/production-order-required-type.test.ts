@@ -10,9 +10,11 @@ test('quote orders reject an omitted or empty type even when CAD is selected', (
   }
 })
 
-test('batch creation requires a type while eligibility preview can omit the order', () => {
+test('batch creation takes only quote IDs and defers workflow choices to assignment', () => {
   assert.equal(parseProductionOrderBatchInput({ recordIds: ['quote-1'] }).success, true)
-  assert.equal(parseProductionOrderBatchInput({ recordIds: ['quote-1'], order: { needsCadConfirmation: true } }).success, false)
-  assert.equal(parseProductionOrderBatchInput({ recordIds: ['quote-1'], order: { orderType: [], needsCadConfirmation: false } }).success, false)
-  assert.equal(parseProductionOrderBatchInput({ recordIds: ['quote-1'], order: { orderType: ['样品'], needsCadConfirmation: false } }).success, true)
+  for (const order of [{}, { orderType: ['大货'], needsCadConfirmation: false, needsMold: true, handlerId: 'on-follower', sku: 'override' }]) {
+    const parsed = parseProductionOrderBatchInput({ recordIds: ['quote-1'], order })
+    assert.equal(parsed.success, true)
+    if (parsed.success) assert.deepEqual(parsed.data, { recordIds: ['quote-1'] })
+  }
 })

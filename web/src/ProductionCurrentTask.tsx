@@ -46,7 +46,7 @@ export function ProductionTaskUpload({
     if (selected.length) onAdd(selected)
   }
   useEffect(() => {
-    if (disabled) return
+    if (disabled || !accept.includes('image/')) return
     const onPaste = (event: ClipboardEvent) => {
       if (!shouldAcceptProductionTaskPaste(event.target, disabled)) return
       const pasted = clipboardImageFiles(event.clipboardData)
@@ -73,7 +73,7 @@ export function ProductionTaskUpload({
       >
         <UploadCloud size={24} />
         <span className="mt-2 text-sm font-semibold">{label}</span>
-        {!disabled && <span className="mt-1 text-xs font-normal text-muted">点击选择或粘贴</span>}
+        {!disabled && <span className="mt-1 text-xs font-normal text-muted">{accept.includes('image/') ? '点击选择或粘贴' : '点击选择或拖拽文件'}</span>}
         <input
           type="file"
           accept={accept}

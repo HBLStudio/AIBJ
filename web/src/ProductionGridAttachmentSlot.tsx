@@ -4,7 +4,7 @@ import type { ProductionOrderFile } from './ProductionOrderDialog'
 
 type FileItem = ProductionOrderFile & { fileIndex: number }
 type Props = {
-  row: number; label: string; accept: string; disabled: boolean; items: FileItem[]
+  row: number; label: string; accept?: string; disabled: boolean; items: FileItem[]
   onFiles: (files: File[]) => void
   onRemove: (index: number) => void
 }

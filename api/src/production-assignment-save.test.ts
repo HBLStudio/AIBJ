@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import cookie from '@fastify/cookie'
+import multipart from '@fastify/multipart'
+import Fastify from 'fastify'
+import { loadConfig } from '../../shared/config.js'
+import { registerProductionOrderSaveRoute } from './production-order-save.js'
+
+async function fixture(options: { role?: string; owner?: string; status?: string; missingRate?: boolean; failSave?: boolean; authenticated?: boolean; fileSize?: number } = {}) {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-assignment-save-'))
+  const queries: Array<{ sql: string; params: unknown[] }> = []
+  const role = options.role || 'sales'
+  const original = { id: 'order-1', feishu_record_id: 'rec-order-1', create_method: 'quote_system', workflow_status: options.status || '待指派跟单员',
+    salesperson_union_id: options.owner || 'on-sales', handler_union_id: 'on-sales', created_at: '2026-10-01T08:00:00Z',
+    payload: { origin: 'test', sku: 'QUOTE-SKU', style: '戒指', material: 'S925', quoteDetails: '报价明细', fields: { 客户logo: [{ file_token: 'old-logo' }], 镭射DXF文件: [{ file_token: 'old-dxf' }] } }, sku: 'QUOTE-SKU' }
+  const query = async (sql: string, params: unknown[] = []) => {
+    queries.push({ sql, params })
+    if (sql.includes('FROM auth_sessions')) return { rows: options.authenticated === false ? [] : [{ union_id: 'on-sales', user_id: 'sales-id', gray_enabled: true }] }
+    if (sql.includes('SELECT DISTINCT r.code')) {
+      const allowed = params[2] === 'workspace.access' || params[2] === (role === 'sales' ? 'production.order.edit_sales' : 'production.order.edit_follower')
+      return { rows: allowed ? [{ code: role }] : [] }
+    }
+    if (sql.includes('FOR UPDATE OF po')) return { rows: [original] }
+    if (sql.includes('SELECT rate_to_rmb::text')) return { rows: options.missingRate ? [] : [{ rate_to_rmb: '7.2' }] }
+    if (sql.startsWith('UPDATE production_orders') && options.failSave) throw new Error('save_database_unavailable')
+    if (sql.includes('INSERT INTO outbox_messages')) return { rows: [{ id: 'outbox-1' }] }
+    return { rows: [] }
+  }
+  const pool = { query, connect: async () => ({ query, release: () => undefined }) } as never
+  const app = Fastify()
+  await app.register(cookie)
+  await app.register(multipart, { limits: { files: 30, fileSize: options.fileSize || 16 * 1024 * 1024 } })
+  await registerProductionOrderSaveRoute(app, loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', BUSINESS_DATA_DIR: directory }), pool)
+  const save = (payload: Record<string, unknown>) => app.inject({ method: 'PATCH', url: '/api/production-workspace/order-1', headers: { cookie: 'test_session=test' }, payload })
+  const upload = (payload: Record<string, unknown>, files: Array<{ slot: string; name: string; type: string; bytes?: string }>) => {
+    const boundary = 'assignment-save-boundary'
+    const body = [`--${boundary}\r\nContent-Disposition: form-data; name="payload"\r\n\r\n${JSON.stringify(payload)}\r\n`, ...files.map((file) => `--${boundary}\r\nContent-Disposition: form-data; name="${file.slot}"; filename="${file.name}"\r\nContent-Type: ${file.type}\r\n\r\n${file.bytes || 'bytes'}\r\n`), `--${boundary}--\r\n`].join('')
+    return app.inject({ method: 'PATCH', url: '/api/production-workspace/order-1', headers: { cookie: 'test_session=test', 'content-type': `multipart/form-data; boundary=${boundary}` }, payload: Buffer.from(body) })
+  }
+  return { directory, queries, save, upload, cleanup: async () => { await app.close(); await fs.rm(directory, { recursive: true, force: true }) } }
+}
+const attachments = [{ slot: 'customerLogos', name: 'logo.png', type: 'image/png' }, { slot: 'dxfFiles', name: 'drawing.DXF', type: 'application/octet-stream' }]
+
+test('assignment save commits all business fields and attachments with Feishu outbox', async () => {
+  const f = await fixture()
+  try {
+    const response = await f.upload({ mabangOrder: 'MB-1', expectedQuantity: '100', salePrice: '12.5', saleCurrency: 'USD', customerVersionFee: '0', remark: '备注' }, attachments)
+    assert.equal(response.statusCode, 200, response.body)
+    const saved = f.queries.find(({ sql }) => sql.startsWith('UPDATE production_orders'))!.params[1] as Record<string, unknown>
+    assert.equal(saved.mabangOrder, 'MB-1'); assert.equal(saved.expectedQuantity, 100); assert.equal(saved.salePriceRmb, 90); assert.equal(saved.customerVersionFee, 0); assert.equal(saved.remark, '备注')
+    assert.equal(saved.sku, 'QUOTE-SKU'); assert.equal(saved.style, '戒指'); assert.equal(saved.quoteDetails, '报价明细')
+    for (const slot of ['customerLogos', 'dxfFiles']) { const list = saved[slot] as Array<Record<string, unknown>>; assert.equal(list.length, 2); assert.ok(list[0].file_token); assert.ok(list[1].asset_id) }
+    const fields = (f.queries.find(({ sql }) => sql.includes('INSERT INTO outbox_messages'))!.params[1] as { fields: Record<string, unknown> }).fields
+    assert.deepEqual(fields.客户logo, saved.customerLogos); assert.deepEqual(fields.镭射DXF文件, saved.dxfFiles); assert.equal(fields['售价（RMB）'], 90)
+    assert.equal((await fs.readdir(path.join(f.directory, 'production-order-assets', 'order-1'))).length, 2)
+    assert.ok(f.queries.some(({ sql }) => sql === 'COMMIT'))
+  } finally { await f.cleanup() }
+})
+
+for (const [options, status] of [[{ role: 'order_follower' }, 403], [{ owner: 'on-other' }, 404], [{ status: '待提交CAD' }, 409], [{ authenticated: false }, 401]] as const) {
+  test(`assignment supplements respect permission and stage ${JSON.stringify(options)}`, async () => {
+    const f = await fixture(options)
+    try { const result = await f.save({ remark: '不可越权' }); assert.equal(result.statusCode, status, result.body); assert.equal(f.queries.some(({ sql }) => sql.startsWith('UPDATE production_orders')), false) } finally { await f.cleanup() }
+  })
+}
+
+test('invalid numbers currency file types and attachment count never write data', async () => {
+  const f = await fixture()
+  try {
+    for (const payload of [{ expectedQuantity: '-1' }, { salePrice: 'NaN' }, { customerVersionFee: '-2' }, { saleCurrency: 'XXX' }]) assert.equal((await f.save(payload)).statusCode, 400)
+    for (const file of [{ slot: 'customerLogos', name: 'logo.pdf', type: 'application/pdf' }, { slot: 'dxfFiles', name: 'drawing.txt', type: 'application/dxf' }]) assert.equal((await f.upload({}, [file])).statusCode, 415)
+    assert.equal((await f.upload({}, Array.from({ length: 10 }, () => attachments[0]))).statusCode, 413)
+    assert.equal(f.queries.some(({ sql }) => sql.startsWith('UPDATE production_orders')), false)
+  } finally { await f.cleanup() }
+})
+
+test('missing exchange rates and database failures roll back without orphan assets', async () => {
+  for (const options of [{ missingRate: true }, { failSave: true }]) {
+    const f = await fixture(options)
+    try {
+      const result = await f.upload({ salePrice: '10', saleCurrency: 'USD' }, attachments)
+      assert.equal(result.statusCode, 'missingRate' in options ? 400 : 500)
+      assert.ok(f.queries.some(({ sql }) => sql === 'ROLLBACK'))
+      assert.equal(f.queries.some(({ sql }) => sql === 'COMMIT'), false)
+      const files = await fs.readdir(path.join(f.directory, 'production-order-assets', 'order-1')).catch(() => [])
+      assert.equal(files.length, 0)
+    } finally { await f.cleanup() }
+  }
+})
+
+test('attachment size limits and locked-stage uploads are rejected', async () => {
+  for (const [options, status] of [[{ fileSize: 2 }, 413], [{ status: '待提交CAD' }, 409]] as const) {
+    const f = await fixture(options)
+    try { assert.equal((await f.upload({}, attachments)).statusCode, status) } finally { await f.cleanup() }
+  }
+})

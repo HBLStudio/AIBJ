@@ -7,7 +7,7 @@ export async function assignProductionHandler(
   client: Pick<PoolClient, 'query'>,
   orderId: string,
   payload: Record<string, unknown>,
-  input: { handlerId?: string; orderType?: string; urgency?: string; orderQuantity?: number | null },
+  input: { handlerId?: string; orderType?: string; urgency?: string; orderQuantity?: number | null; needsCadConfirmation?: boolean; needsMold?: boolean },
   assignmentOnly: boolean,
 ) {
   if (!input.handlerId) throw Object.assign(new Error('production_order_handler_invalid'), { statusCode: 400 })
@@ -22,6 +22,13 @@ export async function assignProductionHandler(
   if (!assignmentOnly) {
     if (!input.orderType || !isProductionOrderType(input.orderType)) throw Object.assign(new Error('production_order_type_invalid'), { statusCode: 400 })
     if (input.urgency && !isProductionUrgency(input.urgency)) throw Object.assign(new Error('production_order_urgency_invalid'), { statusCode: 400 })
+    if (payload.workflowChoicesDeferred === true) {
+      if (typeof input.needsCadConfirmation !== 'boolean') throw Object.assign(new Error('production_order_needs_cad_confirmation_required'), { statusCode: 400 })
+      if (input.orderType === '大货' && typeof input.needsMold !== 'boolean') throw Object.assign(new Error('production_order_needs_mold_required'), { statusCode: 400 })
+      payload.needsCadConfirmation = input.needsCadConfirmation
+      payload.needsMold = input.orderType === '大货' ? input.needsMold : false
+      delete payload.workflowChoicesDeferred
+    }
     column.order_type = input.orderType
     payload.orderType = [input.orderType]
     payload.urgency = input.urgency || payload.urgency

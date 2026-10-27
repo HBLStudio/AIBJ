@@ -7,7 +7,7 @@ import { DEFAULT_SALE_CURRENCY, SALE_CURRENCIES } from '../../shared/currencies.
 export const MAX_ORDER_IMAGE_COUNT = 10
 
 
-export const orderSchema = z.object({
+export const quoteOrderFieldsSchema = z.object({
   handlerId: z.string().trim().max(200).optional().default(''),
   mabangOrder: z.string().trim().max(200).optional().default(''),
   sku: z.string().trim().max(200).optional().default(''),
@@ -27,7 +27,9 @@ export const orderSchema = z.object({
   productImages: z.array(z.record(z.string(), z.unknown())).max(MAX_ORDER_IMAGE_COUNT).optional().default([]),
   customerLogos: z.array(z.record(z.string(), z.unknown())).max(10).optional().default([]),
   dxfFiles: z.array(z.record(z.string(), z.unknown())).max(10).optional().default([]),
-}).superRefine((input, context) => {
+})
+
+export const orderSchema = quoteOrderFieldsSchema.superRefine((input, context) => {
   if (!input.orderType.length) {
     context.addIssue({ code: 'custom', path: ['orderType'], message: 'production_order_type_required' })
   }
@@ -44,7 +46,7 @@ export const orderSchema = z.object({
 }))
 
 
-export type OrderInput = z.infer<typeof orderSchema>
+export type OrderInput = z.infer<typeof quoteOrderFieldsSchema>
 
 
 export type QuoteOrderMetrics = { calculationInputs: unknown; calculationResult: string | null; approvedAt: Date | string | null; quoterName: string | null }
@@ -118,6 +120,8 @@ export function buildProductionOrderQuoteDetails(quote: { payload: unknown }, me
   lines.push(`采购成本：${purchaseCost || '-'}`, `版费：${formatVersionFee(versionFee)}`, `报价人：${firstMeaningful(metrics.quoterName, fields.报价员) || '-'}`, `报价日期：${formatChinaDate(metrics.approvedAt)}`, `报价员备注：${firstMeaningful(sourceFields.报价员备注) || '-'}`)
   return {
     sku: firstMeaningful(fields.SKU).slice(0, 200),
+    style: firstMeaningful(fields.款式),
+    material: firstMeaningful(fields.材质),
     quoteDetails: lines.join('\n'),
     productionRequirements: firstMeaningful(fields.产品描述),
     productImages: images,

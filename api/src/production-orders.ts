@@ -11,7 +11,7 @@ import { getSessionUser } from './feishu-auth.js'
 import { enqueueJob } from './job-enqueue.js'
 import { notifyProductionCreated } from './production-order-notifications.js'
 import type { OrderInput, QuoteOrderMetrics } from './production-order-quote-fields.js'
-import { buildProductionOrderQuoteDetails, MAX_ORDER_IMAGE_COUNT, orderSchema, resolveProductionOrderTextFields } from './production-order-quote-fields.js'
+import { buildProductionOrderQuoteDetails, MAX_ORDER_IMAGE_COUNT, orderSchema, quoteOrderFieldsSchema, resolveProductionOrderTextFields } from './production-order-quote-fields.js'
 import { getQuoteScope, quoteBelongsToSalesScope } from './quote-access.js'
 import { getQuoteByIdOrFeishu } from './quote-store.js'
 import { quoteImageIdentity } from './quote-store-formatters.js'
@@ -27,7 +27,6 @@ type ProductionOrderIdempotency = { key: string; fingerprint: string }
 
 const batchSchema = z.object({
   recordIds: z.array(z.string().trim().min(1).max(200)).min(1).max(100),
-  order: orderSchema.optional(),
 })
 
 export function parseProductionOrderInput(value: unknown) {
@@ -132,8 +131,11 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
     handlerId: input.handlerId || null,
     mabangOrder: input.mabangOrder,
     sku: textFields.sku,
+    style: defaults.style,
+    material: defaults.material,
     productionRequirements: textFields.productionRequirements,
     orderType: [...new Set(input.orderType)],
+    ...(!input.orderType.length ? { workflowChoicesDeferred: true } : {}),
     needsCadConfirmation: input.needsCadConfirmation,
     needsMold: input.needsMold,
     urgency: input.urgency,
@@ -206,7 +208,7 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
       dxfFiles: [...payload.dxfFiles, ...uploadedMeta.dxfFiles],
     }
     const orderType = [...new Set(input.orderType)][0] === '大货' ? '大货' : input.orderType.includes('样品') ? '样品' : null
-    const workflowStatus = localFlow
+    const workflowStatus = !input.orderType.length ? '待指派跟单员' : localFlow
       ? input.handlerId
         ? input.needsCadConfirmation ? '待提交CAD' : '待确认供应商'
         : '待指派跟单员'
@@ -345,10 +347,10 @@ export async function registerProductionOrderRoutes(app: FastifyInstance, config
       return reply.code(400).send({ error: 'production_order_idempotency_key_invalid' })
     }
     const parsed = parseProductionOrderBatchInput(request.body ?? {})
-    if (!parsed.success || !parsed.data.order) return reply.code(400).send({ error: 'production_order_batch_input_invalid' })
+    if (!parsed.success) return reply.code(400).send({ error: 'production_order_batch_input_invalid' })
     const scope = await getQuoteScope(pool, session)
     if (!scope.hasSalesRole && !scope.isSuperAdmin) return reply.code(403).send({ error: 'production_order_forbidden' })
-    const order = parsed.data.order
+    const order = quoteOrderFieldsSchema.parse({})
     const fingerprint = idempotencyKey ? productionOrderFingerprint(order, []) : ''
     const results = await mapWithConcurrency(uniqueProductionOrderRecordIds(parsed.data.recordIds), PRODUCTION_ORDER_BATCH_CONCURRENCY, async (recordId) => {
       try {

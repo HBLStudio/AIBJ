@@ -8,6 +8,8 @@ import { useLocation, useNavigate } from 'react-router'
 import { requestJson } from './apiClient'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ProductionConfirmOrderDialog } from './ProductionConfirmOrderDialog'
+import { ProductionAssignmentDetails } from './ProductionAssignmentDetails'
+import { useProductionAssignmentDetails } from './useProductionAssignmentDetails'
 import { ProductionSupplementaryAssignment } from './ProductionSupplementaryAssignment'
 import { ProductionConfirmSupplierDialog } from './ProductionConfirmSupplierDialog'
 import { ProductionDetailActions } from './ProductionDetailActions'
@@ -88,6 +90,7 @@ export function ProductionDetailPage({
     : null
   const canEditSalesFields = detail?.canEditSalesFields ?? canSalesAct
   const canEditFollowerFields = detail?.canEditFollowerFields ?? canFollowAct
+  const assignmentDraft = useProductionAssignmentDetails(detail, canEditSalesFields && detail?.status === '待指派跟单员')
   const mobileClient = useMemo(() => typeof navigator !== 'undefined' && isMobileProductionClient(navigator.userAgent, navigator.platform, navigator.maxTouchPoints), [])
 
   useEffect(() => {
@@ -145,6 +148,7 @@ export function ProductionDetailPage({
     || cadFiles.length > 0
     || sampleFiles.length > 0
     || moldFiles.length > 0
+    || assignmentDraft.dirty
   ))
   const busy = actionRefreshing || saveMutation.isPending || actionMutation.isPending
   const leaveWarning = useUnsavedChangesWarning(dirty && !busy)
@@ -176,16 +180,20 @@ export function ProductionDetailPage({
 
   const saveFields = async (showToast = true) => {
     if (!orderId || !detail || detail.voided || !dirty) return false
+    if (assignmentDraft.dirty && !assignmentDraft.validate()) return false
     try {
       const body = new FormData()
       body.append('payload', JSON.stringify({
         ...(canEditSalesFields ? { sku, productionRequirements } : {}),
         ...(canEditFollowerFields ? { followerSku, followerRequirements } : {}),
+        ...(assignmentDraft.dirty ? assignmentDraft.values : {}),
       }))
       for (const file of cadFiles) body.append('cadImages', file)
       for (const file of sampleFiles) body.append('sampleImages', file)
       for (const file of moldFiles) body.append('moldImages', file)
+      if (assignmentDraft.dirty) assignmentDraft.appendFiles(body)
       await saveMutation.mutateAsync(body)
+      if (assignmentDraft.dirty) assignmentDraft.markSaved()
       queryClient.setQueryData<ProductionDetail>(['production-order-detail', orderId], (current) => current ? {
         ...current,
         ...(canEditSalesFields ? { sku, productionRequirements } : {}),
@@ -307,7 +315,7 @@ export function ProductionDetailPage({
   const taskContent = detail && action === 'confirm_supplier'
     ? <ProductionConfirmSupplierDialog busy={locked} actionError={actionError} allowQuantity={detail.sampleResult === '确认做大货'} actionHost={actionHost} onConfirm={async (input) => { await runAction({ action: 'confirm_supplier', ...input }) }} />
     : detail && action === 'confirm_order'
-    ? <ProductionConfirmOrderDialog count={1} busy={locked} actionError={actionError} actionHost={actionHost} onConfirm={async (input) => { await runAction({ action: 'confirm_order', ...input }) }} />
+    ? <ProductionConfirmOrderDialog key={detail.id} count={1} busy={locked} actionError={actionError} actionHost={actionHost} supplementaryFields={canEditSalesFields && <ProductionAssignmentDetails draft={assignmentDraft} detail={detail} busy={locked} />} initialValues={{ orderType: detail.orderType, urgency: detail.urgency, orderQuantity: productionPayloadText(detail.payload, 'orderQuantity') || undefined }} deferredWorkflowChoices={Boolean(detail.payload && typeof detail.payload === 'object' && (detail.payload as Record<string, unknown>).workflowChoicesDeferred === true)} onConfirm={async (input) => { await runAction({ action: 'confirm_order', ...input }) }} />
     : detail && action === 'submit_cad'
     ? <ProductionTaskUpload label="上传 CAD 文件" accept="image/*,video/*,.pdf,application/pdf" files={cadFiles} disabled={locked} fill={!detail.cadImages?.length} onAdd={addCad} onRemove={(index) => setCadFiles((current) => current.filter((_, item) => item !== index))} />
     : detail && action === 'submit_sample_photos'

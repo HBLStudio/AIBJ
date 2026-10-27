@@ -76,7 +76,7 @@ async function markQuoterAssigned(pool: Pool, orderId: string, payload: Record<s
   )
 }
 
-const ATTACHMENT_UPDATE_FIELDS = ['CAD图', '样品实物图', '生产进度图', '产品图片'] as const
+const ATTACHMENT_UPDATE_FIELDS = ['CAD图', '样品实物图', '生产进度图', '产品图片', '客户logo', '镭射DXF文件'] as const
 
 export async function resolveProductionOrderUpdateFields(
   pool: Pool,

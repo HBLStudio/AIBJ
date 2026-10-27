@@ -17,11 +17,14 @@ import { productionUpdateFields } from './production-order-fields.js'
 import { hasProductionOwnerRole } from '../../shared/production-entry.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { assertProductionAttachmentsEditable, assertProductionFieldsEditable, productionDetailFieldPermissions } from './production-order-detail.js'
+import { assignmentDetailsSchema, hasAssignmentDetails, type AssignmentDetailsInput } from '../../shared/production-assignment-details.js'
+import { buildAssignmentDetailsPatch } from './production-assignment-details.js'
 
 const MAX_ORDER_ATTACHMENT_TOTAL_BYTES = 16 * 1024 * 1024
 const MAX_ORDER_IMAGE_COUNT = 10
-const ATTACHMENT_SLOTS = ['cadImages', 'sampleImages', 'moldImages'] as const
-const payloadSchema = z.object({
+const ATTACHMENT_SLOTS = ['cadImages', 'sampleImages', 'moldImages', 'customerLogos', 'dxfFiles'] as const
+const isSalesAttachment = (slot: string) => ['moldImages', 'customerLogos', 'dxfFiles'].includes(slot)
+const payloadSchema = assignmentDetailsSchema.extend({
   sku: z.string().trim().max(200).optional(),
   productionRequirements: z.string().trim().max(8_000).optional(),
   followerSku: z.string().trim().max(200).optional(),
@@ -42,7 +45,7 @@ function imageCount(value: unknown) {
 
 export function mergeProductionWorkspaceAttachments(
   payload: Record<string, unknown>,
-  uploadedMeta: Record<Slot, Array<Record<string, unknown>>>,
+  uploadedMeta: Partial<Record<Slot, Array<Record<string, unknown>>>>,
 ) {
   const existingCadImages = Array.isArray(payload.cadImages) ? payload.cadImages : []
   const existingSampleImages = Array.isArray(payload.sampleImages) ? payload.sampleImages : []
@@ -51,10 +54,18 @@ export function mergeProductionWorkspaceAttachments(
     ...payload,
     // A CAD rework is a new version. Once new CAD is uploaded, the current
     // workspace and the Feishu field must point only to that version.
-    cadImages: uploadedMeta.cadImages.length ? uploadedMeta.cadImages : existingCadImages,
+    cadImages: uploadedMeta.cadImages?.length ? uploadedMeta.cadImages : existingCadImages,
     sampleImages: [...existingSampleImages, ...(uploadedMeta.sampleImages ?? [])],
     moldImages: [...existingMoldImages, ...(uploadedMeta.moldImages ?? [])],
+    customerLogos: [...existingAssignmentAttachments(payload, 'customerLogos'), ...(uploadedMeta.customerLogos ?? [])],
+    dxfFiles: [...existingAssignmentAttachments(payload, 'dxfFiles'), ...(uploadedMeta.dxfFiles ?? [])],
   }
+}
+
+function existingAssignmentAttachments(payload: Record<string, unknown>, slot: 'customerLogos' | 'dxfFiles'): unknown[] {
+  const local = payload[slot]
+  const remote = payloadRecord(payload.fields)[slot === 'customerLogos' ? '客户logo' : '镭射DXF文件']
+  return Array.isArray(local) && local.length ? local : Array.isArray(remote) ? remote : []
 }
 
 function statusCode(error: unknown) {
@@ -116,11 +127,13 @@ export async function registerProductionOrderSaveRoute(app: FastifyInstance, con
           } else if (part.type === 'file') {
             const slot = part.fieldname
             if (!ATTACHMENT_SLOTS.includes(slot as Slot)) return reply.code(400).send({ error: 'production_order_attachment_invalid' })
-            if ((slot === 'moldImages' && !canSales) || (slot !== 'moldImages' && !canFollow)) return reply.code(403).send({ error: 'production_order_save_forbidden' })
+            if ((isSalesAttachment(slot) && !canSales) || (!isSalesAttachment(slot) && !canFollow)) return reply.code(403).send({ error: 'production_order_save_forbidden' })
             if (uploadedFiles.filter((file) => file.slot === slot).length >= MAX_ORDER_IMAGE_COUNT) {
               return reply.code(413).send({ error: 'too_many_production_order_attachments' })
             }
-            const okType = part.mimetype.startsWith('image/') || part.mimetype.startsWith('video/') || (slot === 'cadImages' && part.mimetype === 'application/pdf')
+            const okType = slot === 'dxfFiles' ? part.filename?.toLowerCase().endsWith('.dxf')
+              : slot === 'customerLogos' ? part.mimetype.startsWith('image/')
+                : part.mimetype.startsWith('image/') || part.mimetype.startsWith('video/') || (slot === 'cadImages' && part.mimetype === 'application/pdf')
             if (!okType) return reply.code(415).send({ error: 'production_order_attachment_invalid' })
             let buffer: Buffer
             try {
@@ -141,15 +154,15 @@ export async function registerProductionOrderSaveRoute(app: FastifyInstance, con
       }
     }
     const parsed = payloadSchema.safeParse(rawInput)
-    if (!parsed.success) return reply.code(400).send({ error: 'production_order_input_invalid' })
+    if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0]?.message.startsWith('production_order_') ? parsed.error.issues[0].message : 'production_order_input_invalid' })
     if (!Object.keys(parsed.data).length && uploadedFiles.length === 0) return reply.code(400).send({ error: 'production_order_fields_required' })
-    if (!canSales && (parsed.data.sku !== undefined || parsed.data.productionRequirements !== undefined)) {
+    if (!canSales && (parsed.data.sku !== undefined || parsed.data.productionRequirements !== undefined || hasAssignmentDetails(parsed.data))) {
       return reply.code(403).send({ error: 'production_order_save_forbidden' })
     }
-    if (!canFollow && (parsed.data.followerSku !== undefined || parsed.data.followerRequirements !== undefined || uploadedFiles.some((file) => file.slot !== 'moldImages'))) {
+    if (!canFollow && (parsed.data.followerSku !== undefined || parsed.data.followerRequirements !== undefined || uploadedFiles.some((file) => !isSalesAttachment(file.slot)))) {
       return reply.code(403).send({ error: 'production_order_save_forbidden' })
     }
-    if (!canSales && uploadedFiles.some((file) => file.slot === 'moldImages')) {
+    if (!canSales && uploadedFiles.some((file) => isSalesAttachment(file.slot))) {
       return reply.code(403).send({ error: 'production_order_save_forbidden' })
     }
     try {
@@ -172,7 +185,7 @@ async function saveProductionWorkspaceRecord(
   orderId: string,
   session: Actor,
   roles: Set<string>,
-  input: {
+  input: AssignmentDetailsInput & {
     canSales: boolean
     canFollow: boolean
     sku?: string
@@ -198,8 +211,9 @@ async function saveProductionWorkspaceRecord(
       workflow_status: string | null
       payload: unknown
       sku: string | null
+      created_at: string | Date
     }>(
-      `SELECT po.id, po.feishu_record_id, po.create_method, po.cad_result, po.void_status, po.remake_result, po.handler_union_id, po.salesperson_union_id, po.workflow_status, po.payload, po.sku
+      `SELECT po.id, po.feishu_record_id, po.create_method, po.cad_result, po.void_status, po.remake_result, po.handler_union_id, po.salesperson_union_id, po.workflow_status, po.payload, po.sku, po.created_at
          FROM production_orders po
         WHERE po.id = $1 AND po.deleted_at IS NULL AND po.create_method <> 'excel'
           AND (NOT $2::boolean OR po.payload->>'origin' = 'test')
@@ -233,7 +247,7 @@ async function saveProductionWorkspaceRecord(
       isAssignedFollower,
       workflowStatus,
     })
-    const hasSalesFields = input.sku !== undefined || input.productionRequirements !== undefined
+    const hasSalesFields = input.sku !== undefined || input.productionRequirements !== undefined || hasAssignmentDetails(input)
     const hasFollowerFields = input.followerSku !== undefined || input.followerRequirements !== undefined
     assertProductionFieldsEditable(fieldPermissions, hasSalesFields, hasFollowerFields)
     assertProductionAttachmentsEditable({
@@ -246,12 +260,14 @@ async function saveProductionWorkspaceRecord(
     }, input.uploadedFiles.map((file) => file.slot))
     for (const slot of ATTACHMENT_SLOTS) {
       const incoming = input.uploadedFiles.filter((file) => file.slot === slot).length
-      const total = slot === 'cadImages' && incoming > 0 ? incoming : imageCount(payload[slot]) + incoming
+      const existing = slot === 'customerLogos' || slot === 'dxfFiles' ? existingAssignmentAttachments(payload, slot).length : imageCount(payload[slot])
+      const total = slot === 'cadImages' && incoming > 0 ? incoming : existing + incoming
       if (total > MAX_ORDER_IMAGE_COUNT) {
         throw Object.assign(new Error('too_many_production_order_attachments'), { statusCode: 413 })
       }
     }
-    const uploadedMeta: Record<Slot, Array<Record<string, unknown>>> = { cadImages: [], sampleImages: [], moldImages: [] }
+    const businessPatch = input.canSales ? await buildAssignmentDetailsPatch(input, payload, new Date(row.created_at), client) : { payload: {}, fields: {} }
+    const uploadedMeta: Record<Slot, Array<Record<string, unknown>>> = { cadImages: [], sampleImages: [], moldImages: [], customerLogos: [], dxfFiles: [] }
     for (const file of input.uploadedFiles) {
       const assetId = crypto.randomUUID()
       const safeName = file.filename.replace(/[^\w.-]+/g, '_') || 'attachment.bin'
@@ -268,10 +284,12 @@ async function saveProductionWorkspaceRecord(
       uploadedMeta[file.slot].push({ asset_id: assetId, name: file.filename, content_type: file.mimetype })
     }
     const patch = productionSavePatchFields(input)
-    const nextPayload = mergeProductionWorkspaceAttachments({ ...payload, ...patch.payload }, uploadedMeta)
-    const feishuFields = { ...patch.fields }
+    const nextPayload = mergeProductionWorkspaceAttachments({ ...payload, ...patch.payload, ...businessPatch.payload }, uploadedMeta)
+    const feishuFields = { ...patch.fields, ...businessPatch.fields }
     if (uploadedMeta.cadImages.length) feishuFields.CAD图 = nextPayload.cadImages
     if (uploadedMeta.sampleImages.length) feishuFields.样品实物图 = nextPayload.sampleImages
+    if (uploadedMeta.customerLogos.length) feishuFields.客户logo = nextPayload.customerLogos
+    if (uploadedMeta.dxfFiles.length) feishuFields.镭射DXF文件 = nextPayload.dxfFiles
     const assignments = ['payload = $2', 'sync_status = CASE WHEN $3 THEN \'pending\' ELSE sync_status END', 'updated_at = now()']
     const values: unknown[] = [orderId, nextPayload, Boolean(row.feishu_record_id && Object.keys(feishuFields).length)]
     if (input.canSales && input.sku !== undefined) {
@@ -282,7 +300,7 @@ async function saveProductionWorkspaceRecord(
     await client.query(
       `INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source)
        VALUES ($1, $2, 'production_order.fields.save', 'production_order', $3, $4, $5, 'web')`,
-      [session.userId, session.actingAsRole ?? null, orderId, { sku: row.sku }, patch.payload],
+      [session.userId, session.actingAsRole ?? null, orderId, { sku: row.sku }, { ...patch.payload, ...businessPatch.payload, ...Object.fromEntries(ATTACHMENT_SLOTS.filter((slot) => uploadedMeta[slot].length).map((slot) => [slot, uploadedMeta[slot]])) }],
     )
     await enqueueProductionUpdate(client, orderId, row.feishu_record_id, feishuFields)
     await client.query('COMMIT')

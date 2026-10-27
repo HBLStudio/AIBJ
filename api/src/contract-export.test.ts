@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
+import ExcelJS from 'exceljs'
 import {
   contractExportUsesProductPackagingImages,
   contractExportMode,
@@ -12,6 +13,7 @@ import {
   missingContractSuppliers,
 } from './contract-export.js'
 import type { LaborQueryRow } from './labor-workspace-access.js'
+import { createPurchaseWorkbook } from './purchase-export-workbook.js'
 
 test('export skips oversized attachments instead of failing the workbook', () => {
   const source = fs.readFileSync(new URL('./contract-export.ts', import.meta.url), 'utf8')
@@ -238,6 +240,40 @@ test('purchase export uses production-order follower fields and gold calculation
   assert.equal(record.supplementFee, 3.2)
   assert.equal(record.singleTotalPrice, 1234)
   assert.deepEqual(record.cadImages.map((item) => item.fileToken), ['cad-1'])
+})
+
+test('purchase export selects CAD first and falls back to product images when CAD is absent', () => {
+  const row = {
+    id: 'purchase', production_quote_id: 'pq', labor_status: '审核通过',
+    production_order_payload: { cadImages: [], productImages: [{ asset_id: 'product-1' }] },
+    fields: { CAD图: [], 产品图: [{ asset_id: 'product-2' }] },
+  } as unknown as LaborQueryRow
+  assert.deepEqual(toPurchaseExportRecord(row).cadImages, [{ fileToken: 'product-1', kind: 'product' }])
+  assert.deepEqual(toPurchaseExportRecord({ ...row, fields: { CAD图: [{ asset_id: 'cad-1' }], 产品图: [{ asset_id: 'product-2' }] } }).cadImages,
+    [{ fileToken: 'cad-1', kind: 'cad' }])
+  assert.deepEqual(toPurchaseExportRecord({ ...row, production_order_payload: { cadImages: [], productImages: [] } }).cadImages,
+    [{ fileToken: 'product-2', kind: 'product' }])
+  assert.deepEqual(toPurchaseExportRecord({ ...row, production_order_payload: { cadImages: [], productImages: [] }, fields: {} }).cadImages, [])
+})
+
+test('purchase workbook embeds the fallback product image in the CAD column', async () => {
+  const row = {
+    id: 'purchase', production_quote_id: 'pq', labor_status: '审核通过', supplier_name: '易发配件',
+    production_order_payload: { cadImages: [], productImages: [{ asset_id: 'product-1' }] },
+    fields: { CAD图: [], SKU: 'SKU-1', 数量: 1 },
+  } as unknown as LaborQueryRow
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aXcAAAAASUVORK5CYII=', 'base64')
+  const requested: string[] = []
+  const result = await createPurchaseWorkbook([toPurchaseExportRecord(row)], {
+    loadImage: async (ref) => { requested.push(ref.fileToken); return { buffer: png, contentType: 'image/png' } },
+  })
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(result.buffer as never)
+  const images = workbook.getWorksheet('易发配件')!.getImages()
+  assert.deepEqual(requested, ['product-1'])
+  assert.equal(images.length, 1)
+  assert.equal(images[0]!.range.tl.nativeCol, 2)
+  assert.equal(images[0]!.range.tl.nativeRow, 3)
 })
 
 test('approved contract and purchase exports use frozen requirements, including empty values', () => {

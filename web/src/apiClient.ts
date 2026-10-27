@@ -2,13 +2,15 @@ export class ApiError extends Error {
   readonly status: number
   readonly code: string | null
   readonly requestId: string | null
+  readonly details: string | null
 
-  constructor(message: string, status: number, code: string | null, requestId: string | null) {
+  constructor(message: string, status: number, code: string | null, requestId: string | null, details: string | null = null) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
     this.requestId = requestId
+    this.details = details
   }
 }
 
@@ -52,7 +54,7 @@ export function requestTimeoutMs(init: RequestInit = {}) {
   return init.body instanceof FormData ? MULTIPART_REQUEST_TIMEOUT_MS : JSON_REQUEST_TIMEOUT_MS
 }
 
-type ErrorPayload = { error?: unknown; requestId?: unknown }
+type ErrorPayload = { error?: unknown; requestId?: unknown; details?: unknown }
 
 function declaredContentLength(response: Response) {
   const value = response.headers.get('content-length')?.trim()
@@ -236,7 +238,7 @@ export async function requestJson<T>(input: RequestInfo | URL, init: RequestInit
       await waitForTransportRetry(transportRetries, init.signal ?? undefined)
       return requestJson<T>(input, cloneRequestInitForRetry(init), drainRetries, transportRetries + 1, allowIdempotentWriteRetry)
     }
-    throw new ApiError(code || `请求失败（${response.status}）`, response.status, code, typeof payload?.requestId === 'string' ? payload.requestId : requestId)
+    throw new ApiError(code || `请求失败（${response.status}）`, response.status, code, typeof payload?.requestId === 'string' ? payload.requestId : requestId, typeof payload?.details === 'string' ? payload.details : null)
   }
   if (payload === null) {
     if (allowIdempotentWriteRetry && canRetryIdempotentWrite(init) && canRetryIdempotentResponse(response.status) && transportRetries < 2) {
@@ -282,7 +284,7 @@ export async function requestBlob(input: RequestInfo | URL, init: RequestInit = 
       if (error instanceof RequestTimeoutError) throw error
     }
     const code = typeof payload?.error === 'string' ? payload.error : null
-    throw new ApiError(code || `请求失败（${response.status}）`, response.status, code, typeof payload?.requestId === 'string' ? payload.requestId : requestId)
+    throw new ApiError(code || `请求失败（${response.status}）`, response.status, code, typeof payload?.requestId === 'string' ? payload.requestId : requestId, typeof payload?.details === 'string' ? payload.details : null)
   }
   try {
     const blob = await readResponseBlobWithLimit(response, MAX_API_BLOB_BYTES, BLOB_REQUEST_TIMEOUT_MS)

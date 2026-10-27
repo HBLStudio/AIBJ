@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildProductionOrderQuoteDetails, parseProductionOrderBatchInput, parseProductionOrderInput, productionOrderFingerprint, readProductionOrderIdempotencyKey, resolveProductionOrderTextFields, selectProductionOrderQuoteImages, uniqueProductionOrderRecordIds } from './production-orders.js'
+import { quoteOrderFieldsSchema } from './production-order-quote-fields.js'
 
 const sampleOrder = { orderType: ['样品'], needsCadConfirmation: true }
 
@@ -65,19 +66,19 @@ test('production order quote images can be removed by identity and invalid ident
   assert.equal(selectProductionOrderQuoteImages(images, ['asset:other']).error, 'production_order_product_images_invalid')
 })
 
-test('batch production order preview allows missing order and optional follower', () => {
+test('batch production order preview and creation accept quote IDs only', () => {
   const preview = parseProductionOrderBatchInput({ recordIds: ['quote-1', 'quote-1', 'quote-2'] })
   assert.equal(preview.success, true)
   if (!preview.success) return
-  assert.equal(preview.data.order, undefined)
+  assert.deepEqual(preview.data, { recordIds: ['quote-1', 'quote-1', 'quote-2'] })
   assert.deepEqual(uniqueProductionOrderRecordIds(preview.data.recordIds), ['quote-1', 'quote-2'])
   const create = parseProductionOrderBatchInput({ recordIds: ['quote-1'], order: { ...sampleOrder, handlerId: 'on_follower' } })
   assert.equal(create.success, true)
   if (!create.success) return
-  assert.equal(create.data.order?.handlerId, 'on_follower')
+  assert.deepEqual(create.data, { recordIds: ['quote-1'] })
   const withoutFollower = parseProductionOrderBatchInput({ recordIds: ['quote-1'], order: { ...sampleOrder,} })
   assert.equal(withoutFollower.success, true)
-  if (withoutFollower.success) assert.equal(withoutFollower.data.order?.handlerId, '')
+  if (withoutFollower.success) assert.deepEqual(withoutFollower.data, { recordIds: ['quote-1'] })
 })
 
 test('production order idempotency keys are bounded and fingerprints include attachments', () => {
@@ -120,8 +121,10 @@ test('batch production order fills empty 生产要求 and SKU from each quote de
   const parsed = parseProductionOrderBatchInput({ recordIds: ['quote-1'], order: { ...sampleOrder, handlerId: 'on_follower' } })
   assert.equal(parsed.success, true)
   if (!parsed.success) return
-  const order = parsed.data.order
-  assert.ok(order)
+  const order = quoteOrderFieldsSchema.parse({})
+  assert.deepEqual(order.orderType, [])
+  assert.equal(order.needsCadConfirmation, undefined)
+  assert.equal(order.needsMold, undefined)
   const defaults = buildProductionOrderQuoteDetails({
     payload: { fields: { SKU: 'QUOTE-SKU', 产品描述: '吊坠需加保护膜', 材质: 'S925' } },
   })

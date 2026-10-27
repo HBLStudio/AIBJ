@@ -234,8 +234,13 @@ export function toPurchaseExportRecord(
   const snapshot = parseKGoldPlainChainSnapshot(calculationFields.上架款K金素链)
   const fineness = getKGoldPlainChainFineness(material) ?? goldRule?.fineness ?? null
   const loss = numericOrNull(calculationFields.损耗) ?? snapshot?.损耗 ?? goldRule?.loss ?? null
-  const cadValue = productionFields.CAD图 ?? productionFields.cadImages ?? fields.CAD图
-  const cadImages = uniqueAttachmentRefs([{ value: cadValue, kind: 'cad' }])
+  const cadImages = [productionFields.CAD图, productionFields.cadImages, fields.CAD图]
+    .map((value) => uniqueAttachmentRefs([{ value, kind: 'cad' }]))
+    .find((images) => images.length > 0)
+    ?? [productionFields.产品图, productionFields.productImages, fields.产品图]
+      .map((value) => uniqueAttachmentRefs([{ value, kind: 'product' }]))
+      .find((images) => images.length > 0)
+    ?? []
   const purchaseRecord = {
     material,
     supplier: base.supplier,

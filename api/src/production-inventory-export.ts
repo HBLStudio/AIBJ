@@ -1,0 +1,96 @@
+import type { FastifyInstance } from 'fastify'
+import type { Pool } from 'pg'
+import { z } from 'zod'
+import type { AppConfig } from '../../shared/config.js'
+import { MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS, canExportProductionInventory } from '../../shared/production-inventory-export.js'
+import { productionWorkspaceVisibleSql } from '../../shared/production-workspace-views.js'
+import { getSessionUser } from './feishu-auth.js'
+import { businessRecordIdSql } from './business-record-ids.js'
+import { applyProductionVisibility, getProductionWorkspaceRoles } from './production-order-access.js'
+import { productionColumnFilterExpressions, productionFollowerSkuSql, productionListFromSql, productionListRequirementsSql } from './production-order-list-query.js'
+import { createProductionInventoryWorkbook, type ProductionInventoryExportRow } from './production-inventory-export-workbook.js'
+
+const exportSchema = z.object({
+  recordIds: z.array(z.string().trim().min(1).max(200)).min(1).max(MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS),
+})
+
+export class ProductionInventoryExportError extends Error {
+  constructor(readonly code: string, readonly status: number, readonly details?: string) {
+    super(code)
+  }
+}
+
+export function parseProductionInventoryExportBody(body: unknown) {
+  const result = exportSchema.safeParse(body)
+  if (!result.success) throw new ProductionInventoryExportError('production_inventory_export_invalid', 400)
+  return [...new Set(result.data.recordIds)]
+}
+
+type ExportQueryRow = {
+  id: string
+  business_id: string | null
+  follower_sku: string | null
+  requirements: string | null
+  supplier: string | null
+  salesperson: string | null
+  purchaser: string | null
+}
+
+export async function loadProductionInventoryExportRows(pool: Pool, config: AppConfig, input: { recordIds: string[]; roles: Iterable<string>; unionId: string }): Promise<ProductionInventoryExportRow[]> {
+  if (!canExportProductionInventory(input.roles)) throw new ProductionInventoryExportError('production_inventory_export_forbidden', 403)
+  const ids = parseProductionInventoryExportBody({ recordIds: input.recordIds })
+  const conditions = [
+    'po.deleted_at IS NULL',
+    productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY),
+    'po.id::text = ANY($1::text[])',
+  ]
+  const values: Array<string | number | string[]> = [ids]
+  applyProductionVisibility(conditions, values, input.roles, input.unionId)
+  const result = await pool.query<ExportQueryRow>(
+    `SELECT po.id, ${businessRecordIdSql('production', 'po.id')} AS business_id,
+            ${productionFollowerSkuSql} AS follower_sku,
+            ${productionListRequirementsSql} AS requirements,
+            ${productionColumnFilterExpressions.supplier.expression} AS supplier,
+            sales.name AS salesperson, purchaser.name AS purchaser
+       FROM ${productionListFromSql}
+      WHERE ${conditions.join(' AND ')}`,
+    values,
+  )
+  const byId = new Map(result.rows.map((row) => [row.id, row]))
+  // Reject the whole batch if a selected record was deleted or is no longer visible.
+  if (ids.some((id) => !byId.has(id))) throw new ProductionInventoryExportError('production_inventory_export_record_forbidden', 403)
+  const resolved = ids.map((id) => byId.get(id)!)
+  const missing = resolved.filter((row) => !row.follower_sku?.trim() || !row.requirements?.trim())
+  if (missing.length) {
+    const details = missing.slice(0, 20).map((row) => `${row.business_id || row.id}：${[!row.follower_sku?.trim() && '跟单 SKU', !row.requirements?.trim() && '生产要求'].filter(Boolean).join('、')}`).join('；')
+    throw new ProductionInventoryExportError('production_inventory_export_required', 400, `${details}${missing.length > 20 ? `；共 ${missing.length} 条缺失` : ''}`)
+  }
+  return resolved.map((row) => ({
+    sku: row.follower_sku!.trim(), requirements: row.requirements!.trim(),
+    supplier: row.supplier || '', salesperson: row.salesperson || '', purchaser: row.purchaser || '',
+  }))
+}
+
+export async function registerProductionInventoryExportRoute(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
+  app.post('/api/production-workspace/inventory-export', async (request, reply) => {
+    const session = await getSessionUser(request, config, pool)
+    if (!session) return reply.code(401).send({ error: 'unauthenticated' })
+    if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+    try {
+      const roles = await getProductionWorkspaceRoles(pool, session)
+      if (!canExportProductionInventory(roles)) throw new ProductionInventoryExportError('production_inventory_export_forbidden', 403)
+      const recordIds = parseProductionInventoryExportBody(request.body)
+      const rows = await loadProductionInventoryExportRows(pool, config, { recordIds, roles, unionId: session.unionId })
+      const result = await createProductionInventoryWorkbook(rows)
+      return reply.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        .header('content-disposition', `attachment; filename="inventory-sku.xlsx"; filename*=UTF-8''${encodeURIComponent(result.fileName)}`)
+        .send(result.buffer)
+    } catch (error) {
+      if (error instanceof ProductionInventoryExportError) {
+        return reply.code(error.status).send({ error: error.code, details: error.details, requestId: request.id })
+      }
+      request.log.error({ err: error }, 'Production inventory export failed')
+      return reply.code(500).send({ error: 'production_inventory_export_failed', requestId: request.id })
+    }
+  })
+}

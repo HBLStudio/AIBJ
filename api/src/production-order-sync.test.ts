@@ -51,10 +51,12 @@ test('production order update resolver keeps existing file tokens and text field
   const fields = await resolveProductionOrderUpdateFields(
     { query: async () => ({ rows: [] }) } as never,
     { FEISHU_PRODUCTION_ORDER_BASE_TOKEN: 'tok' } as never,
-    { CAD图: [{ file_token: 'cad-1' }, { attachmentToken: 'cad-2' }], 'SKU(跟单提供)': 'ABC' },
+    { CAD图: [{ file_token: 'cad-1' }, { attachmentToken: 'cad-2' }], 客户logo: [{ attachmentToken: 'logo-1' }], 镭射DXF文件: [{ file_token: 'dxf-1' }], 'SKU(跟单提供)': 'ABC' },
   )
   assert.deepEqual(fields.CAD图, [{ file_token: 'cad-1' }, { file_token: 'cad-2' }])
   assert.equal(fields['SKU(跟单提供)'], 'ABC')
+  assert.deepEqual(fields.客户logo, [{ file_token: 'logo-1' }])
+  assert.deepEqual(fields.镭射DXF文件, [{ file_token: 'dxf-1' }])
 })
 
 test('quoter excel production order writes CAD and people as the uploader', () => {

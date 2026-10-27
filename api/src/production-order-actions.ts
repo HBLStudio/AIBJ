@@ -57,6 +57,8 @@ export async function applyProductionAction(
     sampleResult?: string
     shipped?: string
     orderType?: string
+    needsCadConfirmation?: boolean
+    needsMold?: boolean
     orderQuantity?: number | null
     handlerId?: string
     urgency?: string

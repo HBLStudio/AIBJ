@@ -7,7 +7,6 @@ import { downloadBlob } from './downloadFile'
 import { type QuoteRow, MAX_QUOTE_EXPORT_RECORDS } from './quoteTypes'
 import { useOperationCenter } from './OperationCenter'
 import type { ProductionOrderInput } from './ProductionOrderDialog'
-import type { BatchProductionOrderOptions } from './BatchProductionOrderDialog'
 import type { BatchSubmitReviewAssignee, BatchSubmitReviewItem, BatchSubmitReviewResult } from './QuoteBatchSubmitReviewDialog'
 import type { BatchQuoteReviewAction, BatchQuoteReviewAssignee, BatchQuoteReviewItem, BatchQuoteReviewResult } from './QuoteBatchReviewDialog'
 import type { BatchSyncResult, BatchSyncTarget } from './QuoteBatchSyncConfirmDialog'
@@ -306,7 +305,7 @@ export function useQuoteWorkspaceActions({
       setBatchProductionOrderPreview({ eligible, excludedCount: preview.excludedCount ?? 0, selectedCount: selectedQuoteIds.size })
     } catch (cause) { setBatchSubmitError(readableApiError(cause, '批量下单失败，请稍后重试。')) } finally { setBatchMutationBusy(false) }
   }
-  const batchProductionOrder = async (order: BatchProductionOrderOptions) => {
+  const batchProductionOrder = async () => {
     if (!batchProductionOrderPreview) return
     const preview = batchProductionOrderPreview
     const recordIds = preview.eligible
@@ -314,7 +313,7 @@ export function useQuoteWorkspaceActions({
     setBatchMutationBusy(false)
     startOperation({ label: `批量创建生产单（${recordIds.length} 条）`, recordIds, stages: [{ id: 'submit', label: '提交请求' }, { id: 'create', label: '批量创建生产单' }, { id: 'refresh', label: '刷新报价列表' }], execute: async ({ setStage }) => {
       setStage('create')
-      const result = await requestJsonWithIdempotency<{ created: number; failed: number; results?: Array<{ recordId: string; ok: boolean; error?: string }> }>('/api/production-orders/batch', { method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': globalThis.crypto.randomUUID() }, body: JSON.stringify({ recordIds, order }) })
+      const result = await requestJsonWithIdempotency<{ created: number; failed: number; results?: Array<{ recordId: string; ok: boolean; error?: string }> }>('/api/production-orders/batch', { method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': globalThis.crypto.randomUUID() }, body: JSON.stringify({ recordIds }) })
       const created = new Set((result.results ?? []).filter((item) => item.ok).map((item) => item.recordId))
       setSelectedQuoteIds((current) => new Set([...current].filter((recordId) => !created.has(recordId))))
       setStage('refresh')

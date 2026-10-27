@@ -29,7 +29,7 @@ export const gridColumns: GridColumn[] = [
 export const gridAttachmentColumns = [
   { slot: 'productImages', label: '产品图', accept: 'image/*' },
   { slot: 'customerLogos', label: '客户 Logo', accept: 'image/*' },
-  { slot: 'dxfFiles', label: 'DXF', accept: '.dxf' },
+  { slot: 'dxfFiles', label: 'DXF', accept: undefined },
 ] as const
 export const laborGridColumns: GridColumn[] = [
   { key: 'importedTotal', label: '原表合计（参考）', width: 'w-28' },
@@ -179,7 +179,6 @@ export function pasteGridCells(rows: GridRow[], startRow: number, startColumn: n
 
 export function validateGridAttachments(attachments: ProductionOrderFile[]) {
   for (const { slot, file } of attachments) {
-    if (slot === 'dxfFiles' && !/\.dxf$/i.test(file.name)) throw new Error('镭射 DXF 只支持 .dxf 文件。')
     if (slot !== 'dxfFiles' && !file.type.startsWith('image/')) throw new Error('产品图片和客户 Logo 仅支持图片文件。')
     if (!file.size) throw new Error(`文件“${file.name}”为空，请重新选择。`)
   }

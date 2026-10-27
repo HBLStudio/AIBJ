@@ -8,6 +8,11 @@ function replaceFetch(t: test.TestContext, implementation: typeof fetch) {
   t.after(() => { globalThis.fetch = originalFetch })
 }
 
+test('requestBlob preserves actionable export validation details', async (t) => {
+  replaceFetch(t, (async () => new Response(JSON.stringify({ error: 'production_inventory_export_required', details: 'SC202610270001：跟单 SKU', requestId: 'inventory-1' }), { status: 400 })) as typeof fetch)
+  await assert.rejects(requestBlob('/api/production-workspace/inventory-export'), (error: unknown) => error instanceof ApiError && error.details === 'SC202610270001：跟单 SKU' && error.requestId === 'inventory-1')
+})
+
 test('requestJson returns JSON payloads and preserves API error metadata', async (t) => {
   replaceFetch(t, (async () => new Response(JSON.stringify({ value: 'ok' }), { status: 200 })) as typeof fetch)
   assert.deepEqual(await requestJson<{ value: string }>('/api/example'), { value: 'ok' })

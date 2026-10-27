@@ -3,6 +3,11 @@ import { ApiError, RequestTimeoutError, ResponseBodyTooLargeError } from './apiC
 import { IMAGE_TOO_SMALL_MESSAGE } from './uploadLimits'
 
 const apiErrorMessages: Record<string, string> = {
+  production_inventory_export_invalid: '请选择 1–5000 条生产单后导出。',
+  production_inventory_export_forbidden: '当前身份没有库存 SKU 导出权限。',
+  production_inventory_export_record_forbidden: '部分生产单已删除或无权访问，请刷新列表后重新选择。',
+  production_inventory_export_required: '请先补齐所选生产单的跟单 SKU 和生产要求后重试。',
+  production_inventory_export_failed: '库存 SKU 导出失败，请稍后重试。',
   data_table_read_forbidden: '当前账号没有此表的阅读权限，请联系权限管理者。',
   data_table_edit_forbidden: '当前账号没有此表的编辑权限，请联系权限管理者。',
   data_table_manage_forbidden: '只有指定管理者可以配置表权限；身份预览中不能配置权限。',

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { creationGridDisplayColumns, fillGridDown, gridColumns, newGridRow, parseGridClipboard, pasteGridCells, requiredGridFields, updateGridCell } from './productionOrderGridModel'
+import { creationGridDisplayColumns, fillGridDown, gridAttachmentColumns, gridColumns, newGridRow, parseGridClipboard, pasteGridCells, requiredGridFields, updateGridCell, validateGridAttachments } from './productionOrderGridModel'
 
 test('shows business SKU as optional while keeping material and style required', () => {
   assert.equal(gridColumns.find((column) => column.key === 'sku')?.label, '业务SKU')
@@ -9,6 +9,12 @@ test('shows business SKU as optional while keeping material and style required',
   assert.equal(requiredGridFields.has('needsMold'), true)
   assert.equal(requiredGridFields.has('style'), true)
   assert.equal(requiredGridFields.has('material'), true)
+})
+
+test('allows any file type in the DXF grid while keeping image checks', () => {
+  assert.equal(gridAttachmentColumns.find((column) => column.slot === 'dxfFiles')?.accept, undefined)
+  assert.doesNotThrow(() => validateGridAttachments([{ slot: 'dxfFiles', file: new File(['drawing'], 'drawing.pdf', { type: 'application/pdf' }) }]))
+  assert.throws(() => validateGridAttachments([{ slot: 'customerLogos', file: new File(['logo'], 'logo.pdf', { type: 'application/pdf' }) }]), /仅支持图片文件/)
 })
 
 test('parses Excel TSV cells with quoted tabs and newlines', () => {

@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import Fastify from 'fastify'
+import cookie from '@fastify/cookie'
+import ExcelJS from 'exceljs'
+import type { Pool } from 'pg'
+import { loadConfig } from '../../shared/config.js'
+import { MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS, canExportProductionInventory } from '../../shared/production-inventory-export.js'
+import { loadProductionInventoryExportRows, parseProductionInventoryExportBody, registerProductionInventoryExportRoute } from './production-inventory-export.js'
+
+const config = loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', PRODUCTION_WORKSPACE_TEST_ONLY: 'true' })
+const row = (id = 'order-1') => ({ id, business_id: 'SC202610270001', follower_sku: '00123', requirements: '生产要求', supplier: '供应商', salesperson: '业务员甲', purchaser: '采购员甲' })
+const input = { recordIds: ['order-1'], roles: new Set(['order_follower']), unionId: 'on_follower' }
+
+test('inventory export is restricted to follower or administrator and respects supplier visibility', () => {
+  for (const roles of [['order_follower'], ['super_admin'], ['super_admin', 'sales']]) assert.equal(canExportProductionInventory(roles), true)
+  for (const roles of [[], ['sales'], ['quoter'], ['design_dev'], ['sales', 'order_follower']]) assert.equal(canExportProductionInventory(roles), false)
+})
+
+test('inventory export validates bounds and whitespace before deduplicating record IDs', () => {
+  assert.deepEqual(parseProductionInventoryExportBody({ recordIds: [' order-1 ', 'order-1', 'order-2'] }), ['order-1', 'order-2'])
+  for (const body of [{}, { recordIds: [] }, { recordIds: [' '] }, { recordIds: [1] }, { recordIds: Array(MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS + 1).fill('order-1') }]) {
+    assert.throws(() => parseProductionInventoryExportBody(body), /production_inventory_export_invalid/)
+  }
+})
+
+test('inventory export reuses list visibility, follower SKU and requirements, preserves selection order and uses union ID name joins', async () => {
+  let sql = ''
+  let params: unknown[] = []
+  const pool = { query: async (text: string, values: unknown[]) => { sql = text; params = values; return { rows: [row('order-1'), { ...row('order-2'), follower_sku: 'SECOND', salesperson: null, purchaser: null }] } } } as unknown as Pool
+  const result = await loadProductionInventoryExportRows(pool, config, { ...input, recordIds: ['order-2', 'order-1', 'order-2'] })
+  assert.deepEqual(result.map((item) => item.sku), ['SECOND', '00123'])
+  assert.equal(result[0]!.salesperson, '')
+  assert.equal(result[0]!.purchaser, '')
+  assert.equal(result[1]!.salesperson, '业务员甲')
+  assert.deepEqual(params, [['order-2', 'order-1'], 'on_follower'])
+  assert.match(sql, /po.deleted_at IS NULL/)
+  assert.match(sql, /po.create_method <> 'excel'/)
+  assert.match(sql, /productionFlow' IS DISTINCT FROM 'feishu'/)
+  assert.match(sql, /origin' = 'test'/)
+  assert.ok(sql.includes('handler_union_id') && sql.includes('= $2'))
+  assert.match(sql, /followerSku/)
+  assert.match(sql, /SKU（跟单填写）/)
+  assert.match(sql, /q.payload #>> '{fields,产品描述}'/)
+  assert.match(sql, /purchaser.feishu_union_id/)
+  assert.match(sql, /sales.feishu_union_id/)
+  assert.doesNotMatch(sql, /open_id/)
+  assert.ok(sql.includes('COUNT(*) > 1 AS ambiguous'))
+})
+
+test('inventory export rejects missing or newly invisible records atomically', async () => {
+  const pool = { query: async () => ({ rows: [row()] }) } as unknown as Pool
+  await assert.rejects(loadProductionInventoryExportRows(pool, config, { ...input, recordIds: ['order-1', 'other'] }), /production_inventory_export_record_forbidden/)
+})
+
+test('inventory export never substitutes business SKU for missing follower SKU and reports required fields', async () => {
+  for (const missing of [{ follower_sku: ' ', requirements: '生产要求' }, { follower_sku: 'FOLLOW', requirements: null }]) {
+    const pool = { query: async () => ({ rows: [{ ...row(), ...missing, sku: 'BUSINESS' }] }) } as unknown as Pool
+    await assert.rejects(loadProductionInventoryExportRows(pool, config, input), (error: unknown) => {
+      assert.ok(error instanceof Error && 'details' in error)
+      assert.match(String(error.details), /SC202610270001/)
+      assert.match(String(error.details), missing.requirements ? /跟单 SKU/ : /生产要求/)
+      return true
+    })
+  }
+})
+
+test('forbidden roles do not load export records', async () => {
+  const pool = { query: async () => { throw new Error('must not query') } } as unknown as Pool
+  await assert.rejects(loadProductionInventoryExportRows(pool, config, { ...input, roles: ['sales'] }), /production_inventory_export_forbidden/)
+})
+
+async function fixture(t: test.TestContext, role: string, options: { rows?: unknown[]; authenticated?: boolean; fail?: boolean } = {}) {
+  const pool = { query: async (sql: string) => {
+    if (sql.includes('FROM auth_sessions')) return { rows: options.authenticated === false ? [] : [{ union_id: 'on_follower', user_id: 'user-1', name: '测试跟单', acting_as_role: null }] }
+    if (sql.includes('FROM role_assignments')) return { rows: [{ code: role }] }
+    if (sql.includes('AS follower_sku')) {
+      if (options.fail) throw new Error('database unavailable')
+      return { rows: options.rows ?? [row()] }
+    }
+    return { rows: [] }
+  } } as unknown as Pool
+  const app = Fastify()
+  await app.register(cookie)
+  await registerProductionInventoryExportRoute(app, config, pool)
+  t.after(() => app.close())
+  return () => app.inject({ method: 'POST', url: '/api/production-workspace/inventory-export', headers: { cookie: 'test_session=test-only' }, payload: { recordIds: ['order-1'] } })
+}
+
+test('HTTP export authenticates and returns a real XLSX with the template defaults', async (t) => {
+  const request = await fixture(t, 'order_follower')
+  const response = await request()
+  assert.equal(response.statusCode, 200, response.body)
+  assert.match(response.headers['content-type']!, /spreadsheetml/)
+  assert.ok(response.headers['content-disposition']!.includes('filename*=UTF-8'))
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(response.rawPayload as never)
+  assert.equal(workbook.worksheets[0]!.getCell('C2').value, '等待开发')
+  assert.equal(workbook.worksheets[0]!.getCell('Q2').value, '默认仓库')
+})
+
+test('HTTP export handles expired login, forbidden role, missing data and database failure', async (t) => {
+  for (const [role, options, status, code] of [
+    ['order_follower', { authenticated: false }, 401, 'unauthenticated'],
+    ['sales', {}, 403, 'production_inventory_export_forbidden'],
+    ['order_follower', { rows: [] }, 403, 'production_inventory_export_record_forbidden'],
+    ['order_follower', { rows: [{ ...row(), follower_sku: '' }] }, 400, 'production_inventory_export_required'],
+    ['order_follower', { fail: true }, 500, 'production_inventory_export_failed'],
+  ] as const) {
+    const request = await fixture(t, role, options)
+    const response = await request()
+    assert.equal(response.statusCode, status, response.body)
+    assert.equal(response.json().error, code)
+    if (code === 'production_inventory_export_required') assert.match(response.json().details, /SC202610270001：跟单 SKU/)
+  }
+})

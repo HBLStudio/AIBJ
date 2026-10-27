@@ -45,9 +45,12 @@ function VideoPreview({ item, onClose }: { item: ProductionAttachment; onClose: 
 export function ProductionAttachmentStrip({ detail }: { detail: ProductionDetail }) {
   const preview = useImagePreview()
   const [video, setVideo] = useState<ProductionAttachment | null>(null)
-  const attachments = PRODUCTION_IMAGE_TABS.flatMap((tab) => productionImagesFor(detail, tab.id)
+  const attachments = [...PRODUCTION_IMAGE_TABS.flatMap((tab) => productionImagesFor(detail, tab.id)
     .filter((item) => item.url)
-    .map((item) => ({ ...item, category: tab.label })))
+    .map((item) => ({ ...item, category: tab.label }))),
+    ...(detail.customerLogos ?? []).filter((item) => item.url).map((item) => ({ ...item, category: '客户 Logo' })),
+    ...(detail.dxfFiles ?? []).filter((item) => item.url).map((item) => ({ ...item, category: '镭射 DXF 文件' })),
+  ]
   const images = attachments.filter((item) => isProductionImageAttachment(item) || item.fileToken === 'product')
 
   return <section aria-label="产品图片与视频" className="min-w-0">

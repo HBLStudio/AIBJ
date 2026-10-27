@@ -1,4 +1,8 @@
 import { LoadingStatus } from './LoadingStatus'
+import { ProductionInventoryExportButton } from './ProductionInventoryExportButton'
+import { canExportProductionInventory } from '../../shared/production-inventory-export'
+import { WorkspaceSelectAllCheckbox, WorkspaceSelectionStatus, useWorkspaceHeaderSelection } from './WorkspaceSelectAllCheckbox'
+import { workspaceListIdsUrl } from './workspaceListSelection'
 import { ProductionListExtraCell } from './ProductionListExtraCell'
 import { loadProductionListColumnPreferences } from './productionListColumnPreferences'
 import { productionListRestrictedFields } from '../../shared/production-list-fields'
@@ -11,7 +15,7 @@ import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { Gem, Plus } from 'lucide-react'
-import { useListPageVerticalScroll, useWorkspaceListDensity } from './operationSettings'
+import { useListPageVerticalScroll, useSelectOnlyFromCheckboxColumn, useWorkspaceListDensity } from './operationSettings'
 import { workspaceListRowHeight, workspaceListRowHeightClass } from './workspaceListDensity'
 import { ProductionStatusFilters } from './ProductionStatusFilters'
 import { UiButton } from './UiButton'
@@ -30,6 +34,7 @@ import {
   columnFilterMenuStyle,
   mergeWorkspaceFilterMeta,
   WorkspaceAppliedFilters,
+  WorkspaceBatchBar,
   WorkspaceFieldControls,
   WorkspacePagination,
   WorkspaceToolbar,
@@ -41,7 +46,10 @@ import {
   emptyWorkspaceListView,
   focusAdjacentWorkspaceRow,
   handleWorkspaceRowClick,
+  handleWorkspaceRowDoubleClick,
   handleWorkspaceRowKeyDown,
+  handleWorkspaceSelectCellClick,
+  shouldToggleWorkspaceRowOnActivate,
   resolveWorkspaceListView,
   useResetPageWhenFiltersChange,
   useWorkspaceListViewPersistence,
@@ -131,6 +139,7 @@ export function ProductionWorkspace({
   const location = useLocation()
   const navigate = useNavigate()
   const listPageVerticalScroll = useListPageVerticalScroll()
+  const selectOnlyFromCheckboxColumn = useSelectOnlyFromCheckboxColumn()
   const rowHeight = workspaceListRowHeight(useWorkspaceListDensity())
   const listLayout = workspaceListFillClasses(listPageVerticalScroll)
   const [initialListView] = useState(() => resolveWorkspaceListView('production', location.search, emptyWorkspaceListView({ status: 'all' })))
@@ -139,6 +148,7 @@ export function ProductionWorkspace({
   const [query, setQuery] = useState(initialListView.query)
   const [page, setPage] = useState(initialListView.page)
   const [pageSize, setPageSize] = useState(initialListView.pageSize)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(initialListView.selectedIds))
   const [data, setData] = useState<ProductionListResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -157,7 +167,7 @@ export function ProductionWorkspace({
 
   const { tableRef, onTableScroll, persistNow } = useWorkspaceListViewPersistence(
     'production',
-    { page, pageSize, query, status: view, category, filters, sort, selectedIds: [] },
+    { page, pageSize, query, status: view, category, filters, sort, selectedIds: [...selectedIds] },
     { scrollLeft: initialListView.scrollLeft, scrollTop: initialListView.scrollTop },
     !loading,
     listPageVerticalScroll,
@@ -181,9 +191,19 @@ export function ProductionWorkspace({
   const summary = data?.summary ?? { all: 0, todo: 0, assign: 0, cad_submit: 0, cad: 0, supplier: 0, sample: 0, follow: 0, done: 0, void: 0 }
   const showManualCreate = data?.permissions?.createManual ?? (data ? canCreateManual : false)
   const total = data?.total ?? 0
+  const pageIds = useMemo(() => records.map((record) => record.id), [records])
+  const headerSelection = useWorkspaceHeaderSelection({
+    pageIds, selectedIds, total, idsUrl: workspaceListIdsUrl(`/api/production-workspace?${listParams}`),
+    setSelectedIds, onError: setError,
+  })
+  const toggleOne = (id: string) => setSelectedIds((current) => {
+    const next = new Set(current)
+    if (next.has(id)) next.delete(id); else next.add(id)
+    return next
+  })
   const visibleColumnIds = availableColumnOrder.filter((id) => visibleFieldIds.includes(id))
   const visibleColumns = pinWorkspaceFrozenColumns(visibleColumnIds, ['sku', 'image']).map((id) => productionFieldById.get(id)!).filter(Boolean)
-  const frozenColumns = workspaceFrozenColumnLefts(visibleColumns.map((field) => field.id), (id) => productionFieldById.get(id)?.width ?? 128, ['sku', 'image'], false)
+  const frozenColumns = workspaceFrozenColumnLefts(visibleColumns.map((field) => field.id), (id) => productionFieldById.get(id)?.width ?? 128, ['sku', 'image'])
   const tableMinWidth = 96 + visibleColumns.reduce((sum, field) => sum + (field.width ?? 128), 0)
   const filterMetaById = useMemo(
     () => mergeWorkspaceFilterMeta(availableFields, data?.columnFilterFields ?? [], (field) => records.map((record) => productionFieldValue(field, record))),
@@ -241,30 +261,37 @@ export function ProductionWorkspace({
               />
             </div>
           ) : null}
-          <div className="flex shrink-0 justify-end">
-            {showManualCreate && <UiButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</UiButton>}
-          </div>
+          <WorkspaceBatchBar label="批量生产单操作" end={showManualCreate ? <UiButton variant="primary" icon={Plus} className="shrink-0 self-end md:self-auto" onClick={() => setCreateOpen(true)}>新建生产单</UiButton> : undefined}>
+            {canSeeSupplier && canExportProductionInventory(roleCodes) && <ProductionInventoryExportButton selectedIds={selectedIds} selecting={headerSelection.busy} />}
+            <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} progress={headerSelection.progress} onClear={headerSelection.clear} />
+          </WorkspaceBatchBar>
           {error && <div role="alert" className="mt-3 flex items-center justify-between gap-3 text-sm text-danger"><span>{workspaceRefreshMessage(error, records.length > 0)}</span><UiButton size="sm" onClick={() => void reload()}>重试</UiButton></div>}
         </div>
         <div className={`mt-2 ${listLayout.tableCard}`}>
           <div ref={tableRef} onScroll={onTableScroll} className="min-h-0 flex-1 overflow-auto">
             <table className="w-full table-fixed text-[13px]" style={{ minWidth: tableMinWidth }}>
               <colgroup>
+                <col style={{ width: 44 }} />
                 <col style={{ width: 52 }} />
                 {visibleColumns.map((field) => <col key={field.id} style={{ width: field.width ?? 128 }} />)}
               </colgroup>
-              <WorkspaceRecordTableHead fields={visibleColumns} filters={filters} sort={sort} onOpenFilter={openFilter} frozenColumns={frozenColumns} />
+              <WorkspaceRecordTableHead fields={visibleColumns} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="生产单" total={total} busy={headerSelection.busy} disabled={loading || !records.length} workspace="production" checkboxName="选择当前生产单" onToggle={() => { void headerSelection.cycle() }} />} filters={filters} sort={sort} onOpenFilter={openFilter} frozenColumns={frozenColumns} />
               <tbody>
                 {records.map((record, index) => {
-                  const stickyTone = workspaceStickyTone({})
+                  const selected = selectedIds.has(record.id)
+                  const stickyTone = workspaceStickyTone({ selected })
                   return (
                     <tr
                       key={record.id}
                       tabIndex={0}
-                      className="group cursor-pointer text-[#40525b] outline-none hover:bg-[#f8fafb] focus-visible:bg-[#eef8f5]"
-                      onClick={(event) => handleWorkspaceRowClick(event, { onOpen: () => openDetail(record.businessId ?? record.id), onToggle: () => openDetail(record.businessId ?? record.id) }, false)}
-                      onKeyDown={(event) => handleWorkspaceRowKeyDown(event, { onOpen: () => openDetail(record.businessId ?? record.id), onActivate: () => openDetail(record.businessId ?? record.id), onMove: (direction) => focusAdjacentWorkspaceRow(event.currentTarget, direction) })}
+                      className={`group cursor-pointer text-[#40525b] outline-none focus-visible:bg-[#eef8f5] ${selected ? 'bg-[#f0faf6] hover:bg-[#e8f6f0]' : 'hover:bg-[#f8fafb]'}`}
+                      onClick={(event) => handleWorkspaceRowClick(event, { onOpen: () => openDetail(record.businessId ?? record.id), onToggle: () => toggleOne(record.id) }, selectOnlyFromCheckboxColumn)}
+                      onDoubleClick={() => handleWorkspaceRowDoubleClick(selectOnlyFromCheckboxColumn, () => openDetail(record.businessId ?? record.id))}
+                      onKeyDown={(event) => handleWorkspaceRowKeyDown(event, { onOpen: () => openDetail(record.businessId ?? record.id), onActivate: () => shouldToggleWorkspaceRowOnActivate(selectOnlyFromCheckboxColumn) ? toggleOne(record.id) : openDetail(record.businessId ?? record.id), onMove: (direction) => focusAdjacentWorkspaceRow(event.currentTarget, direction) })}
                     >
+                      <td style={workspaceStickyStyle(frozenColumns.lefts.get('__checkbox'))} className={`${workspaceStickyClass({ tone: stickyTone })} ${workspaceListRowHeightClass(rowHeight)} px-2 text-center`} onClick={(event) => handleWorkspaceSelectCellClick(event, () => toggleOne(record.id))}>
+                        <input type="checkbox" aria-label={`选择生产单 ${record.businessId || record.feishuRecordId || record.id}`} checked={selected} onChange={() => toggleOne(record.id)} onClick={(event) => event.stopPropagation()} className="size-4 accent-[#087f68]" />
+                      </td>
                       <td style={workspaceStickyStyle(frozenColumns.lefts.get('__index'))} className={`${workspaceStickyClass({ last: frozenColumns.lastFrozenId === '__index', tone: stickyTone })} ${workspaceListRowHeightClass(rowHeight)} px-2 text-center tabular-nums text-[#607078]`}>{(page - 1) * pageSize + index + 1}</td>
                       {visibleColumns.map((field) => (
                         <td key={field.id} style={workspaceStickyStyle(frozenColumns.lefts.get(field.id))} className={`${frozenColumns.lefts.has(field.id) ? `${workspaceStickyClass({ last: frozenColumns.lastFrozenId === field.id, tone: stickyTone })} ` : ''}${workspaceListRowHeightClass(rowHeight)} max-w-0 px-2 align-middle ${productionLeftAlignedFields.has(field.id) ? 'text-left' : 'text-center'} text-sm text-[#607078]`}>{productionCell(field.id, record)}</td>
