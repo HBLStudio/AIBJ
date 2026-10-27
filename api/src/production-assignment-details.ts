@@ -11,6 +11,7 @@ export async function buildAssignmentDetailsPatch(input: AssignmentDetailsInput,
   const fields: Record<string, unknown> = {}
   if (input.mabangOrder !== undefined) { payload.mabangOrder = input.mabangOrder; fields.马帮订单 = input.mabangOrder }
   if (input.remark !== undefined) { payload.remark = input.remark; fields.备注 = input.remark }
+  if (input.quoteDetails !== undefined) { payload.quoteDetails = input.quoteDetails; fields.报价格明细 = input.quoteDetails }
   if (input.expectedQuantity !== undefined) { payload.expectedQuantity = numberOrNull(input.expectedQuantity); fields.预计大货数量 = payload.expectedQuantity }
   if (input.customerVersionFee !== undefined) { payload.customerVersionFee = numberOrNull(input.customerVersionFee); fields['收取客户的版费（RMB）'] = payload.customerVersionFee }
   if (input.salePrice !== undefined || input.saleCurrency !== undefined) {

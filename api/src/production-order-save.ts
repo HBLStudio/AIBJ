@@ -22,8 +22,8 @@ import { buildAssignmentDetailsPatch } from './production-assignment-details.js'
 
 const MAX_ORDER_ATTACHMENT_TOTAL_BYTES = 16 * 1024 * 1024
 const MAX_ORDER_IMAGE_COUNT = 10
-const ATTACHMENT_SLOTS = ['cadImages', 'sampleImages', 'moldImages', 'customerLogos', 'dxfFiles'] as const
-const isSalesAttachment = (slot: string) => ['moldImages', 'customerLogos', 'dxfFiles'].includes(slot)
+const ATTACHMENT_SLOTS = ['cadImages', 'sampleImages', 'moldImages', 'productImages', 'customerLogos', 'dxfFiles'] as const
+const isSalesAttachment = (slot: string) => ['moldImages', 'productImages', 'customerLogos', 'dxfFiles'].includes(slot)
 const payloadSchema = assignmentDetailsSchema.extend({
   sku: z.string().trim().max(200).optional(),
   productionRequirements: z.string().trim().max(8_000).optional(),
@@ -52,6 +52,7 @@ export function mergeProductionWorkspaceAttachments(
   const existingMoldImages = Array.isArray(payload.moldImages) ? payload.moldImages : []
   return {
     ...payload,
+    ...(uploadedMeta.productImages?.length ? { productImages: [...existingAssignmentAttachments(payload, 'productImages'), ...uploadedMeta.productImages] } : {}),
     // A CAD rework is a new version. Once new CAD is uploaded, the current
     // workspace and the Feishu field must point only to that version.
     cadImages: uploadedMeta.cadImages?.length ? uploadedMeta.cadImages : existingCadImages,
@@ -62,9 +63,10 @@ export function mergeProductionWorkspaceAttachments(
   }
 }
 
-function existingAssignmentAttachments(payload: Record<string, unknown>, slot: 'customerLogos' | 'dxfFiles'): unknown[] {
+function existingAssignmentAttachments(payload: Record<string, unknown>, slot: 'productImages' | 'customerLogos' | 'dxfFiles'): unknown[] {
   const local = payload[slot]
-  const remote = payloadRecord(payload.fields)[slot === 'customerLogos' ? '客户logo' : '镭射DXF文件']
+  const fields = payloadRecord(payload.fields)
+  const remote = slot === 'productImages' ? fields.产品图片 ?? fields.产品图 : fields[slot === 'customerLogos' ? '客户logo' : '镭射DXF文件']
   return Array.isArray(local) && local.length ? local : Array.isArray(remote) ? remote : []
 }
 
@@ -131,8 +133,8 @@ export async function registerProductionOrderSaveRoute(app: FastifyInstance, con
             if (uploadedFiles.filter((file) => file.slot === slot).length >= MAX_ORDER_IMAGE_COUNT) {
               return reply.code(413).send({ error: 'too_many_production_order_attachments' })
             }
-            const okType = slot === 'dxfFiles' ? part.filename?.toLowerCase().endsWith('.dxf')
-              : slot === 'customerLogos' ? part.mimetype.startsWith('image/')
+            const okType = slot === 'dxfFiles' ? true
+              : slot === 'customerLogos' || slot === 'productImages' ? part.mimetype.startsWith('image/')
                 : part.mimetype.startsWith('image/') || part.mimetype.startsWith('video/') || (slot === 'cadImages' && part.mimetype === 'application/pdf')
             if (!okType) return reply.code(415).send({ error: 'production_order_attachment_invalid' })
             let buffer: Buffer
@@ -260,14 +262,14 @@ async function saveProductionWorkspaceRecord(
     }, input.uploadedFiles.map((file) => file.slot))
     for (const slot of ATTACHMENT_SLOTS) {
       const incoming = input.uploadedFiles.filter((file) => file.slot === slot).length
-      const existing = slot === 'customerLogos' || slot === 'dxfFiles' ? existingAssignmentAttachments(payload, slot).length : imageCount(payload[slot])
+      const existing = slot === 'productImages' || slot === 'customerLogos' || slot === 'dxfFiles' ? existingAssignmentAttachments(payload, slot).length : imageCount(payload[slot])
       const total = slot === 'cadImages' && incoming > 0 ? incoming : existing + incoming
       if (total > MAX_ORDER_IMAGE_COUNT) {
         throw Object.assign(new Error('too_many_production_order_attachments'), { statusCode: 413 })
       }
     }
     const businessPatch = input.canSales ? await buildAssignmentDetailsPatch(input, payload, new Date(row.created_at), client) : { payload: {}, fields: {} }
-    const uploadedMeta: Record<Slot, Array<Record<string, unknown>>> = { cadImages: [], sampleImages: [], moldImages: [], customerLogos: [], dxfFiles: [] }
+    const uploadedMeta: Record<Slot, Array<Record<string, unknown>>> = { cadImages: [], sampleImages: [], moldImages: [], productImages: [], customerLogos: [], dxfFiles: [] }
     for (const file of input.uploadedFiles) {
       const assetId = crypto.randomUUID()
       const safeName = file.filename.replace(/[^\w.-]+/g, '_') || 'attachment.bin'
@@ -288,6 +290,7 @@ async function saveProductionWorkspaceRecord(
     const feishuFields = { ...patch.fields, ...businessPatch.fields }
     if (uploadedMeta.cadImages.length) feishuFields.CAD图 = nextPayload.cadImages
     if (uploadedMeta.sampleImages.length) feishuFields.样品实物图 = nextPayload.sampleImages
+    if (uploadedMeta.productImages.length) feishuFields.产品图片 = nextPayload.productImages
     if (uploadedMeta.customerLogos.length) feishuFields.客户logo = nextPayload.customerLogos
     if (uploadedMeta.dxfFiles.length) feishuFields.镭射DXF文件 = nextPayload.dxfFiles
     const assignments = ['payload = $2', 'sync_status = CASE WHEN $3 THEN \'pending\' ELSE sync_status END', 'updated_at = now()']

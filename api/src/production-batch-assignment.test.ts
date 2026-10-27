@@ -100,6 +100,23 @@ test('individual choices can be saved with no handler or stage advance before re
   assert.deepEqual(update.values![2], { orderType: ['大货'], orderQuantity: 0, urgency: '紧急', needsCadConfirmation: false, needsMold: true })
 })
 
+test('ordinary assignment drafts can change workflow options again after saving and still batch submit the chosen route', async (t) => {
+  const record = row()
+  const f = await fixture(t, { rows: [record] })
+  assert.equal((await f.draft({ orderType: '大货', orderQuantity: 30, urgency: '正常交期', needsCadConfirmation: true, needsMold: true })).statusCode, 200)
+  const first = f.queries.filter((q) => q.sql.startsWith('UPDATE production_orders')).at(-1)!.values![2] as typeof record.payload
+  assert.equal(first.needsCadConfirmation, true)
+  assert.equal(first.needsMold, true)
+  record.payload = first
+  assert.equal((await f.draft({ orderType: '大货', orderQuantity: 30, urgency: '正常交期', needsCadConfirmation: false, needsMold: false })).statusCode, 200)
+  const second = f.queries.filter((q) => q.sql.startsWith('UPDATE production_orders')).at(-1)!.values![2] as typeof record.payload
+  assert.equal(second.needsCadConfirmation, false)
+  assert.equal(second.needsMold, false)
+  record.payload = second
+  assert.equal((await f.batch({ ids: [record.id], handlerId: 'follower-union', submit: true })).statusCode, 200)
+  assert.equal(f.queries.filter((q) => q.sql.startsWith('UPDATE production_orders')).at(-1)!.values![3], '待确认供应商')
+})
+
 test('individual draft rejects missing deferred choices and changed stage without writes', async (t) => {
   for (const rows of [[{ ...row(), payload: { workflowChoicesDeferred: true } }], [{ ...row(), workflow_status: '待提交CAD' }]]) {
     const f = await fixture(t, { rows })

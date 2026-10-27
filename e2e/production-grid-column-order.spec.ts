@@ -10,12 +10,15 @@ async function openGrid(page: Page, roles = ['sales'], order?: string[]) {
   await page.goto('/production-orders')
   if (order) await page.evaluate((value) => localStorage.setItem('aibj.production-create.columns.v1.sales', JSON.stringify(value)), order)
   await page.getByRole('button', { name: '新建生产单', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '新建生产单', exact: true })).not.toContainText('按正常生产流程创建。')
 }
 
 test('changes field order with arrows and drag, retains drafts and persists across reopen and reload', async ({ page }, testInfo) => {
   await openGrid(page)
   const dialog = page.getByRole('dialog', { name: '新建生产单', exact: true })
   const grid = dialog.getByLabel('生产单编辑表格', { exact: true })
+  await expect(dialog.getByText('每行一张生产单，单条与批量统一填写。', { exact: true })).toHaveCount(0)
+  await expect(dialog.locator('details')).toHaveCount(0)
   await dialog.getByLabel('第1行 业务SKU', { exact: true }).fill('KEEP-DRAFT')
   await dialog.getByRole('button', { name: '字段顺序', exact: true }).click()
   const settings = page.getByRole('dialog', { name: '字段顺序', exact: true })

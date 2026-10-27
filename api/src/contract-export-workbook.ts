@@ -9,7 +9,8 @@ supplierDueDate,
 } from './contract-export-dates.js'
 import { addContractExportImages, type ContractExportImageKind } from './contract-export-images.js'
 import { applyContractExportPrintSetup } from './contract-export-print.js'
-import { applyContractExportFont, applyContractExportThemeFont, cellText, cloneTemplateSheet, contractExportSheetName, findTotalRowNumber, headerColumns, resolveContractTemplatePath, templateLayout } from './contract-export-template.js'
+import { fitContractExportDataRow } from './contract-export-row-height.js'
+import { CONTRACT_EXPORT_BODY_FONT_SIZE, applyContractExportFont, applyContractExportThemeFont, cellText, cloneTemplateSheet, contractExportSheetName, findTotalRowNumber, headerColumns, resolveContractTemplatePath, templateLayout } from './contract-export-template.js'
 import { toExcelEmbeddableImage } from './excel-export-image.js'
 export { applyContractExportFont, CONTRACT_EXPORT_BODY_FONT_SIZE, CONTRACT_EXPORT_FONT_NAME, CONTRACT_EXPORT_TITLE_FONT_SIZE, CONTRACT_EXPORT_TITLE_ROW_COUNT, contractExportSheetName, resolveContractTemplatePath } from './contract-export-template.js'
 export type { ContractExportImageKind }
@@ -192,13 +193,14 @@ async function applySheetData(
   loadImage: (attachment: ContractExportImageRef) => Promise<ContractExportImage | null>,
 ) {
   const layout = templateLayout(worksheet)
-  const totalRowNumber = ensureDataRows(worksheet, records.length, layout.dataRow, layout.templateDataRows)
+  let totalRowNumber = ensureDataRows(worksheet, records.length, layout.dataRow, layout.templateDataRows)
   const columns = headerColumns(worksheet, layout.headerRow)
   ;(worksheet as ExcelJS.Worksheet & { _media?: unknown[] })._media = []
   fillContractExportInfoRow(worksheet, layout.headerRow, exportedAt, records[0]?.supplier ?? '')
   const orderDate = formatChinaDate(exportedAt)
+  let nextRowNumber = layout.dataRow
   for (const [index, record] of records.entries()) {
-    const rowNumber = layout.dataRow + index
+    const rowNumber = nextRowNumber
     const rowDueDate = supplierDueDate(exportedAt, record.supplier)
     const [designImages, remarkImages] = await Promise.all([
       loadImages(record.cadImages, loadImage),
@@ -234,6 +236,9 @@ async function applySheetData(
         result: record.quantity * record.laborFee + record.versionFee,
       }
     }
+    const rowCount = fitContractExportDataRow(worksheet, rowNumber, CONTRACT_EXPORT_BODY_FONT_SIZE)
+    nextRowNumber += rowCount
+    totalRowNumber += rowCount - 1
     addContractExportImages(workbook, worksheet, designImages, columns.get('图片'), rowNumber)
     addContractExportImages(workbook, worksheet, remarkImages, columns.get('供应商截图'), rowNumber)
   }

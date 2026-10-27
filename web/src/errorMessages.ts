@@ -185,7 +185,6 @@ const apiErrorMessages: Record<string, string> = {
   production_order_attachment_total_too_large: '生产单附件合计不能超过 16MB。请降低视频清晰度或时长后重试。',
   too_many_production_order_attachments: '每类生产单附件最多 10 个。',
   production_order_image_type_invalid: '产品图片和客户 Logo 仅支持图片文件。',
-  production_order_dxf_type_invalid: '镭射附件仅支持 .dxf 文件。',
   production_order_too_many_product_images: '产品图片（含原报价图片）最多 10 张。',
   production_order_product_images_invalid: '原报价图片状态已变化，请刷新报价后重试。',
   production_order_idempotency_key_invalid: '生产单请求标识无效，请重新提交。',

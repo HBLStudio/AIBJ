@@ -26,7 +26,7 @@ export function ProductionTaskUpload({
   onRemove,
 }: {
   label: string
-  accept: string
+  accept?: string
   files: File[]
   disabled?: boolean
   fill?: boolean
@@ -46,7 +46,7 @@ export function ProductionTaskUpload({
     if (selected.length) onAdd(selected)
   }
   useEffect(() => {
-    if (disabled || !accept.includes('image/')) return
+    if (disabled || !accept?.includes('image/')) return
     const onPaste = (event: ClipboardEvent) => {
       if (!shouldAcceptProductionTaskPaste(event.target, disabled)) return
       const pasted = clipboardImageFiles(event.clipboardData)
@@ -69,11 +69,11 @@ export function ProductionTaskUpload({
         onDragOver={(event) => { event.preventDefault(); if (!disabled) setDragging(true) }}
         onDragLeave={(event) => { if (event.currentTarget.contains(event.relatedTarget as Node)) return; setDragging(false) }}
         onDrop={onDrop}
-        className={`flex cursor-pointer flex-col items-center justify-center rounded-panel border-2 border-dashed px-4 py-4 text-center ${fill ? 'min-h-[280px] flex-1' : 'min-h-24'} ${disabled ? 'cursor-not-allowed border-border bg-surface-muted text-muted' : dragging ? 'border-brand bg-brand-surface text-brand' : 'border-border-strong bg-surface text-brand hover:bg-brand-surface'}`}
+        className={`relative flex cursor-pointer flex-col items-center justify-center rounded-panel border-2 border-dashed px-4 py-4 text-center ${fill ? 'min-h-[280px] flex-1' : 'min-h-24'} ${disabled ? 'cursor-not-allowed border-border bg-surface-muted text-muted' : dragging ? 'border-brand bg-brand-surface text-brand' : 'border-border-strong bg-surface text-brand hover:bg-brand-surface'}`}
       >
         <UploadCloud size={24} />
         <span className="mt-2 text-sm font-semibold">{label}</span>
-        {!disabled && <span className="mt-1 text-xs font-normal text-muted">{accept.includes('image/') ? '点击选择或粘贴' : '点击选择或拖拽文件'}</span>}
+        {!disabled && <span className="mt-1 text-xs font-normal text-muted">{accept?.includes('image/') ? '点击选择或粘贴' : '点击选择或拖拽文件'}</span>}
         <input
           type="file"
           accept={accept}

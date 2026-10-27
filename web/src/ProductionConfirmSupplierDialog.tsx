@@ -5,6 +5,7 @@ import { readableApiError } from './errorMessages'
 import { PersonBadge, PersonPicker } from './PersonBadge'
 import { SupplierPicker } from './SupplierPicker'
 import { UiButton } from './UiButton'
+import { useProductionWorkflowPreview } from './productionWorkflowPreview'
 
 type Person = { unionId: string; name: string; avatarUrl?: string | null }
 type SupplierOption = { name: string; purchaserUnionId: string; purchaserName: string; purchaserAvatarUrl: string | null }
@@ -34,6 +35,7 @@ export function ProductionConfirmSupplierDialog({
   const [orderQuantity, setOrderQuantity] = useState('')
   const [error, setError] = useState('')
   const laborFlowId = useId()
+  useProductionWorkflowPreview({ needLaborConfirmation })
 
   useEffect(() => {
     void Promise.all([

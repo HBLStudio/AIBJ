@@ -46,3 +46,18 @@ test('only sales owner at assignment can upload customer logo and DXF', () => {
     assert.throws(() => assertProductionAttachmentsEditable({ ...input, ...override }, ['customerLogos']), { message: 'production_order_attachment_locked' })
   }
 })
+
+test('assignment quote details are optional, bounded and synchronized without changing price snapshots', async () => {
+  const input = assignmentDetailsSchema.parse({ quoteDetails: ' 核对后的报价明细 ' })
+  const patch = await buildAssignmentDetailsPatch(input, {}, new Date(), { query: async () => { throw new Error('must not query') } } as never)
+  assert.deepEqual(patch, { payload: { quoteDetails: '核对后的报价明细' }, fields: { 报价格明细: '核对后的报价明细' } })
+  assert.equal(assignmentDetailsSchema.safeParse({ quoteDetails: 'a'.repeat(8001) }).success, false)
+})
+
+test('product pictures use assignment owner permissions and remain locked after submission', () => {
+  const input = { salesPolicy: true, followerPolicy: false, isSuperAdmin: false, isSalesOwner: true, isAssignedFollower: false, workflowStatus: '待指派跟单员' }
+  assert.doesNotThrow(() => assertProductionAttachmentsEditable(input, ['productImages']))
+  for (const override of [{ workflowStatus: '待提交CAD' }, { isSalesOwner: false }, { salesPolicy: false }]) {
+    assert.throws(() => assertProductionAttachmentsEditable({ ...input, ...override }, ['productImages']), { message: 'production_order_attachment_locked' })
+  }
+})

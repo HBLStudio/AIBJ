@@ -2,6 +2,17 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mergeProductionWorkspaceAttachments, productionSavePatchFields } from './production-order-save.js'
 
+test('assignment product images append to local and both legacy snapshots without dropping originals', () => {
+  for (const payload of [
+    { productImages: [{ asset_id: 'old' }], fields: { 产品图片: [{ file_token: 'unused' }] } },
+    { fields: { 产品图片: [{ asset_id: 'old' }] } },
+    { fields: { 产品图: [{ asset_id: 'old' }] } },
+  ]) {
+    assert.deepEqual(mergeProductionWorkspaceAttachments(payload, { productImages: [{ asset_id: 'new' }] }).productImages, [{ asset_id: 'old' }, { asset_id: 'new' }])
+  }
+  assert.equal('productImages' in mergeProductionWorkspaceAttachments({}, {}), false)
+})
+
 test('new CAD uploads replace the previous CAD version', () => {
   const next = mergeProductionWorkspaceAttachments(
     { cadImages: [{ asset_id: 'old-cad' }], sampleImages: [{ asset_id: 'sample-1' }] },

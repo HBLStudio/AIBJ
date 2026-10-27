@@ -308,7 +308,6 @@ export async function registerProductionOrderRoutes(app: FastifyInstance, config
             if (slot !== 'productImages' && slot !== 'customerLogos' && slot !== 'dxfFiles') return reply.code(400).send({ error: 'production_order_attachment_invalid' })
             if (uploadedFiles.filter((file) => file.slot === slot).length >= 10) return reply.code(413).send({ error: 'too_many_production_order_attachments' })
             if (slot !== 'dxfFiles' && !part.mimetype.startsWith('image/')) return reply.code(415).send({ error: 'production_order_image_type_invalid' })
-            if (slot === 'dxfFiles' && !/\.dxf$/i.test(part.filename || '')) return reply.code(415).send({ error: 'production_order_dxf_type_invalid' })
             const buffer = await part.toBuffer()
             totalBytes += buffer.byteLength
             if (totalBytes > MAX_ORDER_ATTACHMENT_TOTAL_BYTES) return reply.code(413).send({ error: 'production_order_attachment_total_too_large' })

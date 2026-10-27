@@ -23,7 +23,7 @@ export function ProductionWorkflowWorkspace({
   const isTerminal = detail.status === '已完成' || detail.status === '已作废'
   const hasActions = Boolean(actions)
   return (
-    <main aria-label="生产流程工作区" className="flex h-full min-w-0 flex-none flex-col overflow-x-hidden overflow-y-auto rounded-panel border border-border bg-surface shadow-panel xl:h-auto xl:min-h-0 xl:flex-1">
+    <main aria-label="生产流程工作区" className="flex min-w-0 flex-none flex-col overflow-x-clip rounded-panel border border-border bg-surface shadow-panel xl:min-h-0 xl:flex-1 xl:overflow-x-hidden xl:overflow-y-auto">
       <section className="flex flex-none flex-col px-5 pb-5">
         {!isTerminal && <header className="sticky top-0 z-20 -mx-5 border-b border-border bg-surface px-5 py-3">
           <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">

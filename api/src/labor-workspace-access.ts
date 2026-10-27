@@ -32,6 +32,7 @@ export type QueueRow = {
   urgent_at?: string | null
 }
 export type LaborQueryRow = Omit<QueueRow, 'sku' | 'quantity'> & {
+  production_source_origin?: string | null
   production_workflow_entry?: string | null
   fields: unknown
   production_order_payload?: unknown
@@ -131,7 +132,12 @@ export async function loadVisibleLaborRow(pool: Pool, recordId: string, roles: S
   const values: Array<string | number | string[]> = [recordId]
   applyLaborVisibility(conditions, values, roles, unionId)
   const result = await pool.query<LaborQueryRow>(
-    `SELECT ${laborSelect}
+    `SELECT ${laborSelect},
+              pq.payload #>> '{source,origin}' AS production_source_origin,
+              (SELECT po.payload FROM production_orders po
+                WHERE po.id = pq.production_order_id AND po.deleted_at IS NULL
+                  AND pq.payload #>> '{source,origin}' = 'local_production_order'
+                  AND l.legacy_labor_id IS NULL) AS production_order_payload
        FROM labor_fee_confirmations l
        JOIN production_quotes pq ON pq.id = l.production_quote_id
        LEFT JOIN users quoter ON quoter.feishu_union_id = pq.effective_quoter_union_id

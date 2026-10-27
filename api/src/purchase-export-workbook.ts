@@ -6,6 +6,7 @@ import { isGoldMaterial } from '../../shared/quote-calculation.js'
 import { formatChinaDate, formatChinaTimestamp } from './contract-export-dates.js'
 import { addContractExportImages, type ContractExportImageKind } from './contract-export-images.js'
 import { applyContractExportPrintSetup } from './contract-export-print.js'
+import { fitContractExportDataRow } from './contract-export-row-height.js'
 import {
   cellText,
   headerColumns,
@@ -76,7 +77,12 @@ async function loadImages(
 
 function ensureDataRows(worksheet: ExcelJS.Worksheet, count: number, dataRow: number, templateDataRows: number) {
   if (count < templateDataRows) worksheet.spliceRows(dataRow + count, templateDataRows - count)
-  if (count > templateDataRows) worksheet.duplicateRow(dataRow + templateDataRows - 1, count - templateDataRows, true)
+  if (count > templateDataRows) {
+    const source = dataRow + templateDataRows - 1
+    const height = worksheet.getRow(source).height
+    worksheet.duplicateRow(source, count - templateDataRows, true)
+    for (let offset = templateDataRows; offset < count; offset += 1) worksheet.getRow(dataRow + offset).height = height
+  }
 }
 
 function setCell(worksheet: ExcelJS.Worksheet, rowNumber: number, columns: Map<string, number>, header: string, value: ExcelJS.CellValue) {
@@ -126,8 +132,9 @@ async function fillSheet(
   const columns = headerColumns(worksheet, layout.headerRow)
   ;(worksheet as ExcelJS.Worksheet & { _media?: unknown[] })._media = []
   setInfoRow(worksheet, kind === '易发配件' ? 2 : 1, exportedAt)
+  let nextRowNumber = layout.dataRow
   for (const [index, record] of records.entries()) {
-    const rowNumber = layout.dataRow + index
+    const rowNumber = nextRowNumber
     clearDataRow(worksheet, rowNumber)
     const images = await loadImages(record.cadImages, loadImage)
     setCell(worksheet, rowNumber, columns, '序号', index + 1)
@@ -152,15 +159,17 @@ async function fillSheet(
       setCell(worksheet, rowNumber, columns, '补口费', record.supplementFee)
       setCell(worksheet, rowNumber, columns, '单款总价', record.singleTotalPrice)
     }
+    nextRowNumber += fitContractExportDataRow(worksheet, rowNumber)
     addContractExportImages(workbook, worksheet, images, columns.get('CAD图'), rowNumber)
   }
-  const totalRow = layout.dataRow + records.length
+  const totalRow = nextRowNumber
+  const dataRowCount = totalRow - layout.dataRow
   if (kind === '易发配件') {
-    setTotalFormula(worksheet, totalRow, layout.dataRow, records.length, columns, '数量')
+    setTotalFormula(worksheet, totalRow, layout.dataRow, dataRowCount, columns, '数量')
   } else {
-    setTotalFormula(worksheet, totalRow, layout.dataRow, records.length, columns, '数量')
-    setTotalFormula(worksheet, totalRow, layout.dataRow, records.length, columns, '总金重（g）')
-    setTotalFormula(worksheet, totalRow, layout.dataRow, records.length, columns, '单款总价')
+    setTotalFormula(worksheet, totalRow, layout.dataRow, dataRowCount, columns, '数量')
+    setTotalFormula(worksheet, totalRow, layout.dataRow, dataRowCount, columns, '总金重（g）')
+    setTotalFormula(worksheet, totalRow, layout.dataRow, dataRowCount, columns, '单款总价')
   }
   applyContractExportPrintSetup(worksheet, layout.headerRow, totalRow, records.length)
 }

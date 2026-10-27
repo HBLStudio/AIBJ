@@ -12,6 +12,7 @@ export const assignmentDetailsSchema = z.object({
   saleCurrency: z.enum(SALE_CURRENCIES).optional(),
   customerVersionFee: optionalNumber('customer_fee'),
   remark: z.string().trim().max(8_000).optional(),
+  quoteDetails: z.string().trim().max(8_000).optional(),
 })
 
 export type AssignmentDetailsInput = z.infer<typeof assignmentDetailsSchema>

@@ -8,6 +8,7 @@ import { canCreateProductionOrder, getProductionWorkspaceRoles, productionSeesAl
 import { hasPolicyAction } from './permission-policies.js'
 import { productionUpdateFields } from './production-order-fields.js'
 import { enqueueProductionUpdate } from './production-order-updates.js'
+import { updateProductionAssignmentWorkflow } from './production-assignment-workflow.js'
 
 const schema = z.object({ orderType: z.enum(['样品', '大货']), orderQuantity: z.number().finite().nonnegative(), urgency: z.enum(['紧急', '正常交期']), needsCadConfirmation: z.boolean().optional(), needsMold: z.boolean().optional() })
 
@@ -30,13 +31,7 @@ export async function registerProductionAssignmentDraftRoute(app: FastifyInstanc
       if (row.workflow_status !== '待指派跟单员' || row.void_status === '作废' || row.shipped === '已发货' || row.remake_result === '确认退货') throw Object.assign(new Error('production_order_sales_fields_locked'), { statusCode: 409 })
       const input = parsed.data
       const payload = { ...(row.payload ?? {}) }
-      if (payload.workflowChoicesDeferred === true) {
-        if (input.needsCadConfirmation === undefined) throw Object.assign(new Error('production_order_needs_cad_confirmation_required'), { statusCode: 400 })
-        if (input.orderType === '大货' && input.needsMold === undefined) throw Object.assign(new Error('production_order_needs_mold_required'), { statusCode: 400 })
-        payload.needsCadConfirmation = input.needsCadConfirmation
-        payload.needsMold = input.orderType === '大货' ? input.needsMold : false
-        delete payload.workflowChoicesDeferred
-      }
+      updateProductionAssignmentWorkflow(payload, input)
       Object.assign(payload, { orderType: [input.orderType], orderQuantity: input.orderQuantity, urgency: input.urgency })
       await client.query(`UPDATE production_orders SET order_type = $2, payload = $3, sync_status = CASE WHEN feishu_record_id IS NOT NULL THEN 'pending' ELSE sync_status END WHERE id = $1`, [request.params.orderId, input.orderType, payload])
       await client.query(`INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source) VALUES ($1, $2, 'production_order.save_assignment_draft', 'production_order', $3, $4, $5, 'web')`, [session.userId, session.actingAsRole ?? null, request.params.orderId, row.payload, payload])

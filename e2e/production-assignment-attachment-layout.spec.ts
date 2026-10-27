@@ -29,7 +29,7 @@ for (const existing of ['customerLogos', 'dxfFiles'] as const) {
       expect(a).not.toBeNull(); expect(b).not.toBeNull()
       expect(Math.abs(a!.y - b!.y)).toBeLessThanOrEqual(1)
       expect(Math.abs(a!.height - b!.height)).toBeLessThanOrEqual(1)
-      const saved = await form.getByRole('link').boundingBox()
+      const saved = await form.getByRole('list', { name: existing === 'customerLogos' ? '已保存的客户 Logo' : '已保存的镭射 DXF 文件', exact: true }).locator('li').first().boundingBox()
       expect(saved).not.toBeNull()
       expect(saved!.y).toBeGreaterThanOrEqual((existing === 'customerLogos' ? a! : b!).y + a!.height)
       expect(saved!.x + saved!.width).toBeLessThanOrEqual((existing === 'customerLogos' ? a! : b!).x + a!.width + 1)

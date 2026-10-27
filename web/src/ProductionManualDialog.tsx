@@ -21,7 +21,7 @@ export function ProductionManualDialog({ roleCodes = ['sales'], authorizedRoles,
         {PRODUCTION_CREATION_ROLES.filter(({ code }) => available.includes(code)).map(({ code, label }) => <option key={code} value={code}>{label}</option>)}
       </select>}
     </label>
-    <span className="text-xs text-muted">{!available.length ? '当前身份没有新建生产单权限。' : !role ? '请先选择本次建单身份。' : <>{role === 'sales' ? '按正常生产流程创建。' : '创建后进入工费报价处理，仍需提交审核。'}{available.length > 1 && '切换身份分别保留草稿。'}</>}</span>
+    {(!available.length || !role) && <span className="text-xs text-muted">{!available.length ? '当前身份没有新建生产单权限。' : '请先选择本次建单身份。'}</span>}
     {draftNotice && <><span role="status" className="rounded bg-warning-surface px-2 py-1 text-xs text-warning">已恢复本浏览器内 24 小时内的草稿；附件需重新选择。</span><button type="button" className="text-xs font-medium text-danger underline" onClick={() => { available.forEach((item) => { clearProductionGridDraft(currentUnionId, item); drafts.current[item] = undefined }); setDraftNotice(false) }}>清除草稿</button></>}
   </div>
   return <ProductionOrderGridDialog key={role ?? 'choose'} creationRole={role} identityControls={selector}

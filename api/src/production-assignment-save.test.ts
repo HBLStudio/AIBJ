@@ -15,7 +15,7 @@ async function fixture(options: { role?: string; owner?: string; status?: string
   const role = options.role || 'sales'
   const original = { id: 'order-1', feishu_record_id: 'rec-order-1', create_method: 'quote_system', workflow_status: options.status || '待指派跟单员',
     salesperson_union_id: options.owner || 'on-sales', handler_union_id: 'on-sales', created_at: '2026-10-01T08:00:00Z',
-    payload: { origin: 'test', sku: 'QUOTE-SKU', style: '戒指', material: 'S925', quoteDetails: '报价明细', fields: { 客户logo: [{ file_token: 'old-logo' }], 镭射DXF文件: [{ file_token: 'old-dxf' }] } }, sku: 'QUOTE-SKU' }
+    payload: { origin: 'test', sku: 'QUOTE-SKU', style: '戒指', material: 'S925', quoteDetails: '报价明细', fields: { 产品图片: [{ file_token: 'old-product' }], 客户logo: [{ file_token: 'old-logo' }], 镭射DXF文件: [{ file_token: 'old-dxf' }] } }, sku: 'QUOTE-SKU' }
   const query = async (sql: string, params: unknown[] = []) => {
     queries.push({ sql, params })
     if (sql.includes('FROM auth_sessions')) return { rows: options.authenticated === false ? [] : [{ union_id: 'on-sales', user_id: 'sales-id', gray_enabled: true }] }
@@ -42,20 +42,21 @@ async function fixture(options: { role?: string; owner?: string; status?: string
   }
   return { directory, queries, save, upload, cleanup: async () => { await app.close(); await fs.rm(directory, { recursive: true, force: true }) } }
 }
-const attachments = [{ slot: 'customerLogos', name: 'logo.png', type: 'image/png' }, { slot: 'dxfFiles', name: 'drawing.DXF', type: 'application/octet-stream' }]
+const attachments = [{ slot: 'customerLogos', name: 'logo.png', type: 'image/png' }, { slot: 'dxfFiles', name: 'drawing.DXF', type: 'application/octet-stream' }, { slot: 'productImages', name: 'product.png', type: 'image/png' }]
 
 test('assignment save commits all business fields and attachments with Feishu outbox', async () => {
   const f = await fixture()
   try {
-    const response = await f.upload({ mabangOrder: 'MB-1', expectedQuantity: '100', salePrice: '12.5', saleCurrency: 'USD', customerVersionFee: '0', remark: '备注' }, attachments)
+    const response = await f.upload({ mabangOrder: 'MB-1', expectedQuantity: '100', salePrice: '12.5', saleCurrency: 'USD', customerVersionFee: '0', remark: '备注', quoteDetails: '核对报价' }, attachments)
     assert.equal(response.statusCode, 200, response.body)
     const saved = f.queries.find(({ sql }) => sql.startsWith('UPDATE production_orders'))!.params[1] as Record<string, unknown>
     assert.equal(saved.mabangOrder, 'MB-1'); assert.equal(saved.expectedQuantity, 100); assert.equal(saved.salePriceRmb, 90); assert.equal(saved.customerVersionFee, 0); assert.equal(saved.remark, '备注')
-    assert.equal(saved.sku, 'QUOTE-SKU'); assert.equal(saved.style, '戒指'); assert.equal(saved.quoteDetails, '报价明细')
-    for (const slot of ['customerLogos', 'dxfFiles']) { const list = saved[slot] as Array<Record<string, unknown>>; assert.equal(list.length, 2); assert.ok(list[0].file_token); assert.ok(list[1].asset_id) }
+    assert.equal(saved.sku, 'QUOTE-SKU'); assert.equal(saved.style, '戒指'); assert.equal(saved.quoteDetails, '核对报价')
+    for (const slot of ['productImages', 'customerLogos', 'dxfFiles']) { const list = saved[slot] as Array<Record<string, unknown>>; assert.equal(list.length, 2); assert.ok(list[0].file_token); assert.ok(list[1].asset_id) }
     const fields = (f.queries.find(({ sql }) => sql.includes('INSERT INTO outbox_messages'))!.params[1] as { fields: Record<string, unknown> }).fields
     assert.deepEqual(fields.客户logo, saved.customerLogos); assert.deepEqual(fields.镭射DXF文件, saved.dxfFiles); assert.equal(fields['售价（RMB）'], 90)
-    assert.equal((await fs.readdir(path.join(f.directory, 'production-order-assets', 'order-1'))).length, 2)
+    assert.deepEqual(fields.产品图片, saved.productImages); assert.equal(fields.报价格明细, '核对报价')
+    assert.equal((await fs.readdir(path.join(f.directory, 'production-order-assets', 'order-1'))).length, 3)
     assert.ok(f.queries.some(({ sql }) => sql === 'COMMIT'))
   } finally { await f.cleanup() }
 })
@@ -67,12 +68,33 @@ for (const [options, status] of [[{ role: 'order_follower' }, 403], [{ owner: 'o
   })
 }
 
+test('assignment DXF attachments accept arbitrary extensions and MIME types and preserve file metadata', async () => {
+  const f = await fixture()
+  try {
+    const files = [
+      { slot: 'dxfFiles', name: 'drawing.pdf', type: 'application/pdf' },
+      { slot: 'dxfFiles', name: 'logo.ai', type: 'application/postscript' },
+      { slot: 'dxfFiles', name: 'archive.zip', type: 'application/zip' },
+      { slot: 'dxfFiles', name: 'drawing.txt', type: 'application/dxf' },
+      { slot: 'dxfFiles', name: 'README', type: 'application/octet-stream' },
+    ]
+    const response = await f.upload({}, files)
+    assert.equal(response.statusCode, 200, response.body)
+    const saved = f.queries.find(({ sql }) => sql.startsWith('UPDATE production_orders'))!.params[1] as Record<string, unknown>
+    const added = (saved.dxfFiles as Array<Record<string, unknown>>).slice(1)
+    assert.deepEqual(added.map(({ name, content_type }) => ({ name, type: content_type })), files.map(({ name, type }) => ({ name, type })))
+    assert.equal((await fs.readdir(path.join(f.directory, 'production-order-assets', 'order-1'))).length, files.length)
+    const fields = (f.queries.find(({ sql }) => sql.includes('INSERT INTO outbox_messages'))!.params[1] as { fields: Record<string, unknown> }).fields
+    assert.deepEqual(fields.镭射DXF文件, saved.dxfFiles)
+  } finally { await f.cleanup() }
+})
+
 test('invalid numbers currency file types and attachment count never write data', async () => {
   const f = await fixture()
   try {
     for (const payload of [{ expectedQuantity: '-1' }, { salePrice: 'NaN' }, { customerVersionFee: '-2' }, { saleCurrency: 'XXX' }]) assert.equal((await f.save(payload)).statusCode, 400)
-    for (const file of [{ slot: 'customerLogos', name: 'logo.pdf', type: 'application/pdf' }, { slot: 'dxfFiles', name: 'drawing.txt', type: 'application/dxf' }]) assert.equal((await f.upload({}, [file])).statusCode, 415)
-    assert.equal((await f.upload({}, Array.from({ length: 10 }, () => attachments[0]))).statusCode, 413)
+    for (const file of [{ slot: 'productImages', name: 'product.pdf', type: 'application/pdf' }, { slot: 'customerLogos', name: 'logo.pdf', type: 'application/pdf' }]) assert.equal((await f.upload({}, [file])).statusCode, 415)
+    for (const slot of ['productImages', 'customerLogos', 'dxfFiles']) assert.equal((await f.upload({}, Array.from({ length: 10 }, () => ({ slot, name: slot === 'dxfFiles' ? 'many.pdf' : 'many.png', type: slot === 'dxfFiles' ? 'application/pdf' : 'image/png' })))).statusCode, 413)
     assert.equal(f.queries.some(({ sql }) => sql.startsWith('UPDATE production_orders')), false)
   } finally { await f.cleanup() }
 })
@@ -94,6 +116,20 @@ test('missing exchange rates and database failures roll back without orphan asse
 test('attachment size limits and locked-stage uploads are rejected', async () => {
   for (const [options, status] of [[{ fileSize: 2 }, 413], [{ status: '待提交CAD' }, 409]] as const) {
     const f = await fixture(options)
-    try { assert.equal((await f.upload({}, attachments)).statusCode, status) } finally { await f.cleanup() }
+    try { assert.equal((await f.upload({}, [{ slot: 'dxfFiles', name: 'drawing.pdf', type: 'application/pdf' }])).statusCode, status) } finally { await f.cleanup() }
   }
+})
+
+test('arbitrary DXF attachments still share the 16MB combined upload limit', async () => {
+  const f = await fixture()
+  try {
+    const bytes = 'x'.repeat(8 * 1024 * 1024 + 1)
+    const response = await f.upload({}, [
+      { slot: 'productImages', name: 'product.png', type: 'image/png', bytes },
+      { slot: 'dxfFiles', name: 'drawing.pdf', type: 'application/pdf', bytes },
+    ])
+    assert.equal(response.statusCode, 413, response.body)
+    assert.equal(response.json().error, 'production_order_attachment_total_too_large')
+    assert.equal(f.queries.some(({ sql }) => sql.startsWith('UPDATE production_orders')), false)
+  } finally { await f.cleanup() }
 })

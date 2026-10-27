@@ -174,6 +174,9 @@ export function mapContractList(row: LaborQueryRow) {
 export function mapLaborDetail(row: LaborQueryRow, related?: RelatedQuoteSnapshot | null, imageBase = '/api/labor-fee-confirmations') {
   const fields = payloadFields(row.fields)
   const relatedFields = payloadFields(related?.payload)
+  const systemProduction = row.production_source_origin === 'local_production_order' && !row.legacy_labor_id
+  const production = row.production_order_payload && typeof row.production_order_payload === 'object' && !Array.isArray(row.production_order_payload)
+    ? row.production_order_payload as Record<string, unknown> : {}
   const value = (key: string) => payloadFieldText(fields[key]) ?? payloadFieldText(relatedFields[key])
   const quoteValue = (key: string) => payloadFieldText(relatedFields[key]) ?? payloadFieldText(fields[key])
   const recognition = parseRecognitionResult(relatedFields.识别结果) ?? {}
@@ -192,8 +195,8 @@ export function mapLaborDetail(row: LaborQueryRow, related?: RelatedQuoteSnapsho
     semiFinishedWeight: quoteValue('半成品重量'),
     quoteQuantity: laborOrderQuantity(fields),
     quoteLink: quoteValue('链接') ?? quoteValue('报价链接'),
-    salesPrice: quoteValue('销售价格'),
-    customerPlateFee: quoteValue('业务报给客户的版费'),
+    salesPrice: systemProduction ? payloadFieldText(production.salePriceRmb) ?? payloadFieldText(production.salePrice) : quoteValue('销售价格'),
+    customerPlateFee: systemProduction ? payloadFieldText(production.customerVersionFee) : quoteValue('业务报给客户的版费'),
     finalPrice: moneyText(row.final_price) ?? payloadFieldText(fields.工费),
     finalPlateFee: row.legacy_labor_id ? moneyText(row.final_plate_fee) : moneyText(row.final_plate_fee) ?? payloadFieldText(fields.给供应商的版费),
     modifiedSupplier: payloadFieldText(fields.修改供应商),

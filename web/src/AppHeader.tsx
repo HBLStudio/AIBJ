@@ -61,7 +61,6 @@ export function AppHeader(props: AppHeaderProps) {
                   <span className="shrink-0 font-medium text-text">详情</span>
                 </>}
               </nav>
-              {activeWorkspace && <WorkspaceNav workspaces={visibleWorkspaces} activeId={activeWorkspace} />}
             </>
           ) : (
             <>

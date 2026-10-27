@@ -2,11 +2,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import cookie from '@fastify/cookie'
 import Fastify from 'fastify'
+import multipart from '@fastify/multipart'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { loadConfig } from '../../shared/config.js'
 import { registerProductionOrderRoutes } from './production-orders.js'
 import { registerProductionWorkspaceRoutes } from './production-order-workspace.js'
 
-async function fixture(grayEnabled = true) {
+async function fixture(grayEnabled = true, directory?: string) {
   const quotes = new Map<string, Record<string, unknown>>([
     ['quote-1', { id: 'quote-1', owner_id: 'sales-user', status: 'approved', payload: { fields: { SKU: 'FIRST-SKU', 款式: '戒指', 材质: 'S925', 产品描述: '第一条生产要求', 产品图片: [{ asset_id: 'image-1' }] } } }],
     ['quote-2', { id: 'quote-2', owner_id: 'sales-user', status: 'approved', payload: { fields: { SKU: [{ text: 'SECOND-SKU' }], 款式: '耳钉', 材质: '14K', 产品描述: [{ text: '第二条生产要求' }] } } }],
@@ -58,12 +62,27 @@ async function fixture(grayEnabled = true) {
   const pool = { query, connect: async () => ({ query, release: () => undefined }) } as never
   const app = Fastify()
   await app.register(cookie)
-  const config = loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session' })
+  await app.register(multipart, { limits: { files: 30, fileSize: 16 * 1024 * 1024 } })
+  const config = loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', ...(directory ? { BUSINESS_DATA_DIR: directory } : {}) })
   await registerProductionOrderRoutes(app, config, pool)
   await registerProductionWorkspaceRoutes(app, config, pool)
   const post = (url: string, payload: Record<string, unknown>, key?: string) => app.inject({ method: 'POST', url, headers: { cookie: 'test_session=test', ...(key ? { 'idempotency-key': key } : {}) }, payload })
   return { app, orders, queries, post, setAuthenticated: (value: boolean) => { authenticated = value }, setRole: (value: string) => { role = value } }
 }
+
+test('quote single creation accepts arbitrary file types in the DXF attachment slot', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-quote-dxf-'))
+  const f = await fixture(true, directory)
+  try {
+    const files = [{ name: 'drawing.pdf', type: 'application/pdf' }, { name: 'logo.ai', type: 'application/postscript' }, { name: 'README', type: 'application/octet-stream' }]
+    const boundary = 'quote-dxf-boundary'
+    const body = [`--${boundary}\r\nContent-Disposition: form-data; name="payload"\r\n\r\n${JSON.stringify({ orderType: ['样品'], needsCadConfirmation: false })}\r\n`, ...files.map((file) => `--${boundary}\r\nContent-Disposition: form-data; name="dxfFiles"; filename="${file.name}"\r\nContent-Type: ${file.type}\r\n\r\nfile-bytes\r\n`), `--${boundary}--\r\n`].join('')
+    const response = await f.app.inject({ method: 'POST', url: '/api/quotes/quote-1/production-orders', headers: { cookie: 'test_session=test', 'content-type': `multipart/form-data; boundary=${boundary}` }, payload: Buffer.from(body) })
+    assert.equal(response.statusCode, 200, response.body)
+    const saved = [...f.orders.values()][0].payload as Record<string, unknown>
+    assert.deepEqual((saved.dxfFiles as Array<Record<string, unknown>>).map(({ name, content_type }) => ({ name, type: content_type })), files)
+  } finally { await f.app.close(); await fs.rm(directory, { recursive: true, force: true }) }
+})
 
 for (const grayEnabled of [true, false]) {
   test(`batch creation copies each quote and defers choices with grayEnabled=${grayEnabled}`, async () => {

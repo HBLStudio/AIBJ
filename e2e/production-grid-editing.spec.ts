@@ -420,7 +420,7 @@ test('uses HTML clipboard tables and pastes file attachments into the selected r
   for (const [label, name, type, content] of [
     ['产品图', 'product.png', 'image/png', 'product-binary'],
     ['客户 Logo', 'logo.png', 'image/png', 'logo-binary'],
-    ['DXF', 'laser.dxf', 'application/dxf', '0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF'],
+    ['DXF', 'laser.pdf', 'application/pdf', 'arbitrary PDF content'],
   ]) {
     const cell = page.getByLabel(`第1行${label}附件单元格`, { exact: true })
     await cell.scrollIntoViewIfNeeded()
@@ -449,8 +449,8 @@ test('uses HTML clipboard tables and pastes file attachments into the selected r
   expect(attempts[1]).toContain('"orderType":"大货"')
   for (const body of attempts) {
     expect(body).toContain('name="customerLogos"; filename="logo.png"')
-    expect(body).toContain('name="dxfFiles"; filename="laser.dxf"')
-    expect(body).toContain('ENTITIES')
+    expect(body).toContain('name="dxfFiles"; filename="laser.pdf"')
+    expect(body).toContain('arbitrary PDF content')
   }
   await expect(page.getByLabel('第2行 业务SKU', { exact: true })).toHaveValue('HTML-2')
   await page.screenshot({ path: testInfo.outputPath('production-grid-attachments.png'), fullPage: true })

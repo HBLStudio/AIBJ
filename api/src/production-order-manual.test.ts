@@ -43,6 +43,20 @@ async function fixture(options: { gray?: boolean; policy?: boolean; testOnly?: b
 const headers = { cookie: 'test_session=test' }
 const input = { handlerId: 'on-follow', sku: 'MANUAL-1', material: 'S925', style: '戒指', productionRequirements: '本地生产要求', orderType: '样品', needsCadConfirmation: true, needsMold: true, urgency: '正常交期', orderQuantity: '1' }
 
+test('manual grid creation accepts arbitrary DXF attachments and preserves their metadata', async () => {
+  const f = await fixture()
+  try {
+    const files = [{ name: 'drawing.pdf', type: 'application/pdf' }, { name: 'logo.ai', type: 'application/postscript' }, { name: 'README', type: 'application/octet-stream' }]
+    const form = formPayload()
+    const end = '--aibj-manual-boundary--\r\n'
+    const added = files.map((file) => `--aibj-manual-boundary\r\nContent-Disposition: form-data; name="dxfFiles"; filename="${file.name}"\r\nContent-Type: ${file.type}\r\n\r\nfile-bytes\r\n`).join('')
+    const response = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...form, payload: Buffer.from(form.payload.toString().replace(end, added + end)) })
+    assert.equal(response.statusCode, 201, response.body)
+    const saved = f.queries.find(({ sql }) => sql.includes('INSERT INTO production_orders'))!.params[3] as Record<string, unknown>
+    assert.deepEqual((saved.dxfFiles as Array<Record<string, unknown>>).map(({ name, content_type }) => ({ name, type: content_type })), files)
+  } finally { await f.cleanup() }
+})
+
 function formPayload(fields: Record<string, unknown> = input) {
   const boundary = 'aibj-manual-boundary'
   return {

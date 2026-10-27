@@ -84,6 +84,9 @@ test('keeps header and page content on the same width across workspaces', async 
       feishuRecordId: 'e2e-quote-001',
       localId: 'e2e-local-001',
       item: 'E2E 测试戒指',
+      material: 'S925',
+      style: '戒指',
+      images: [],
       status: '业务确认',
       canEdit: true,
     }),
@@ -127,6 +130,13 @@ test('keeps header and page content on the same width across workspaces', async 
   await page.goto('/quotes/e2e-local-001')
   await expectHeaderAlignsWithPage(page)
   await expect(page.getByRole('button', { name: '返回列表' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: '页面导航' })).toContainText('报价')
+  await expect(page.getByRole('navigation', { name: '业务工作台' })).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: '管理工作台' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '操作设置', exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: '返回列表' }).click()
+  await expect(page).toHaveURL(/\/quotes$/)
   await expect(page.getByRole('navigation', { name: '业务工作台' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: '管理工作台' })).toBeVisible()
 })

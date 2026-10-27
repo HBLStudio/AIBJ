@@ -9,6 +9,7 @@ import { requestJson } from './apiClient'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ProductionConfirmOrderDialog } from './ProductionConfirmOrderDialog'
 import { ProductionAssignmentDetails } from './ProductionAssignmentDetails'
+import { assignmentWorkflowValues } from './productionAssignmentValues'
 import { useProductionAssignmentDetails } from './useProductionAssignmentDetails'
 import { ProductionSupplementaryAssignment } from './ProductionSupplementaryAssignment'
 import { ProductionConfirmSupplierDialog } from './ProductionConfirmSupplierDialog'
@@ -18,13 +19,12 @@ import { ProductionDetailImagePane } from './ProductionDetailImagePane'
 import { ProductionDetailProductInfo } from './ProductionDetailProductInfo'
 import { ProductionSampleCapture } from './ProductionSampleCapture'
 import { ProductionWorkflowWorkspace } from './ProductionWorkflowWorkspace'
-import { ProductionWorkflowProgress } from './ProductionWorkflowProgress'
+import { ProductionDetailWorkflowProgress, ProductionWorkflowPreviewProvider } from './ProductionWorkflowPreviewScope'
 import { ProductionMobileSampleWorkspace } from './ProductionMobileSampleWorkspace'
 import { QuoteCommentPanel } from './QuoteCommentPanel'
 import { useUnsavedChangesWarning } from './useUnsavedChangesWarning'
 import { nextProductionImageTab, productionImagesFor, productionPreferredImageTab, type ProductionImageTab } from './productionImageTabs'
 import { productionCurrentTask } from '../../shared/production-current-task'
-import { productionWorkflowSteps } from '../../shared/production-workflow-steps'
 import { isMobileProductionClient, isProductionImageAttachment, isProductionVideoAttachment } from '../../shared/production-media'
 import { readableApiError } from './errorMessages'
 import { UiButton } from './UiButton'
@@ -315,7 +315,7 @@ export function ProductionDetailPage({
   const taskContent = detail && action === 'confirm_supplier'
     ? <ProductionConfirmSupplierDialog busy={locked} actionError={actionError} allowQuantity={detail.sampleResult === '确认做大货'} actionHost={actionHost} onConfirm={async (input) => { await runAction({ action: 'confirm_supplier', ...input }) }} />
     : detail && action === 'confirm_order'
-    ? <ProductionConfirmOrderDialog key={detail.id} count={1} busy={locked} actionError={actionError} actionHost={actionHost} supplementaryFields={canEditSalesFields && <ProductionAssignmentDetails draft={assignmentDraft} detail={detail} busy={locked} />} initialValues={{ orderType: detail.orderType, urgency: detail.urgency, orderQuantity: productionPayloadText(detail.payload, 'orderQuantity') || undefined, handlerId: detail.handler?.unionId }} deferredWorkflowChoices={Boolean(detail.payload && typeof detail.payload === 'object' && (detail.payload as Record<string, unknown>).workflowChoicesDeferred === true)} onSaveDraft={canEditSalesFields ? async (input) => { await runAction({ action: 'save_assignment_draft', ...input }) } : undefined} onConfirm={async (input) => { await runAction({ action: 'confirm_order', ...input }) }} />
+    ? <ProductionConfirmOrderDialog key={detail.id} count={1} busy={locked} actionError={actionError} actionHost={actionHost} renderFields={canEditSalesFields ? (fields) => <ProductionAssignmentDetails draft={assignmentDraft} detail={detail} busy={locked} fields={fields} sku={sku} onSkuChange={setSku} productionRequirements={productionRequirements} onProductionRequirementsChange={setProductionRequirements} /> : undefined} initialValues={{ orderType: detail.orderType, urgency: detail.urgency, orderQuantity: productionPayloadText(detail.payload, 'orderQuantity') || undefined, handlerId: detail.handler?.unionId, ...assignmentWorkflowValues(detail.payload) }} deferredWorkflowChoices={Boolean(detail.payload && typeof detail.payload === 'object' && (detail.payload as Record<string, unknown>).workflowChoicesDeferred === true)} onSaveDraft={canEditSalesFields ? async (input) => { await runAction({ action: 'save_assignment_draft', ...input }) } : undefined} onConfirm={async (input) => { await runAction({ action: 'confirm_order', ...input }) }} />
     : detail && action === 'submit_cad'
     ? <ProductionTaskUpload label="上传 CAD 文件" accept="image/*,video/*,.pdf,application/pdf" files={cadFiles} disabled={locked} fill={!detail.cadImages?.length} onAdd={addCad} onRemove={(index) => setCadFiles((current) => current.filter((_, item) => item !== index))} />
     : detail && action === 'submit_sample_photos'
@@ -327,7 +327,7 @@ export function ProductionDetailPage({
         : null
   const isMobileSampleWorkspace = mobileClient && (action === 'submit_sample_photos' || action === 'submit_mold_photos')
   const WorkflowWorkspace = isMobileSampleWorkspace ? ProductionMobileSampleWorkspace : ProductionWorkflowWorkspace
-  const productInfo = detail ? (
+  const productInfo = detail && !(action === 'confirm_order' && canEditSalesFields) ? (
     <ProductionDetailProductInfo
       detail={detail}
       sku={sku}
@@ -367,22 +367,10 @@ export function ProductionDetailPage({
         <aside aria-label="评论区" className="hidden min-h-[18rem] w-full rounded-panel border border-border bg-surface p-4 shadow-panel xl:block xl:h-full xl:w-[min(22.5rem,32vw)]"><LoadingStatus>正在加载评论...</LoadingStatus><div aria-hidden="true" className="mt-5 space-y-3 motion-safe:animate-pulse"><div className="h-9 rounded bg-surface-muted" /><div className="h-16 rounded bg-surface-muted" /><div className="h-16 rounded bg-surface-muted" /></div></aside>
       </>}
       {!detailQuery.isPending && pageError && !detail && <div role="alert" className="min-w-0 flex-1 self-start rounded-panel border border-danger bg-danger-surface p-5 text-sm text-danger"><p>{pageError}</p><div className="mt-4 flex flex-wrap gap-2"><UiButton icon={RefreshCw} onClick={() => { void detailQuery.refetch() }}>重试</UiButton><UiButton icon={ArrowLeft} onClick={() => navigate(workspaceListReturnPath(location.state, '/production-orders'))}>返回列表</UiButton></div></div>}
-      {!detailQuery.isPending && detail && <>
-        {!isMobileSampleWorkspace && <ProductionWorkflowProgress steps={productionWorkflowSteps(detail.status, detail.orderType, {
-          createMethod: detail.createMethod,
-          workflowEntry: productionPayloadText(detail.payload, 'workflowEntry'),
-          hasCadImages: Boolean(detail.cadImages?.length),
-          cadResult: detail.cadResult,
-          sampleResult: detail.sampleResult,
-          remakeResult: detail.remakeResult,
-          workflowEvents: detail.workflowEvents,
-          sourceSkipLaborConfirmation: detail.sourceSkipLaborConfirmation,
-          needsMold: Boolean(detail.payload && typeof detail.payload === 'object' && !Array.isArray(detail.payload) && (detail.payload as Record<string, unknown>).needsMold === true),
-          needsCadConfirmation: !(detail.payload && typeof detail.payload === 'object' && !Array.isArray(detail.payload) && (detail.payload as Record<string, unknown>).needsCadConfirmation === false),
-          skipLaborConfirmation: Boolean(detail.payload && typeof detail.payload === 'object' && !Array.isArray(detail.payload) && (detail.payload as Record<string, unknown>).skipLaborConfirmation === true),
-        })} events={detail.workflowEvents} />}
+      {!detailQuery.isPending && detail && <ProductionWorkflowPreviewProvider key={`${detail.id}:${detail.status}`}>
+        {!isMobileSampleWorkspace && <ProductionDetailWorkflowProgress detail={detail} />}
         <WorkflowWorkspace detail={detail} content={taskContent} actions={workflowActions || saveAction || (allowed.has('confirm_order') && action !== 'confirm_order') ? <>{workflowActions}{saveAction}{allowed.has('confirm_order') && action !== 'confirm_order' && <ProductionSupplementaryAssignment busy={locked} error={actionError} onAssign={(handlerId) => runAction({ action: 'confirm_order', handlerId })} />}</> : null} onActionHostReady={setActionHost} error={actionError} details={productInfo} />
-      </>}
+      </ProductionWorkflowPreviewProvider>}
       {!detailQuery.isPending && detail && (
         <QuoteCommentPanel
           recordId={detail.id}

@@ -51,7 +51,6 @@ export function ProductionGridColumnSettings({ role, order, disabled, onChange }
           <h3 id={titleId} className="font-semibold text-[#1f3038]">字段顺序</h3>
           <button type="button" aria-label="关闭字段顺序" onClick={() => setOpen(false)} className="grid size-8 place-items-center rounded hover:bg-[#f1faf6]"><X size={17} /></button>
         </header>
-        <p className="px-4 py-3 text-xs leading-5 text-muted">拖动字段或使用上下按钮调整；也可聚焦拖动手柄后按上下方向键。即时生效，按建单身份保存在当前浏览器。行号和操作列固定。</p>
         <ol aria-label="字段排序列表" className="min-h-0 overflow-y-auto px-4 pb-3">
           {columns.map((column, index) => {
             const id = gridColumnId(column)

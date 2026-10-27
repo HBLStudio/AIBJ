@@ -20,6 +20,9 @@ test('local production detail shows its full record ID and clears it on return t
   await expect(header).toBeVisible()
   await expect(header).toContainText('记录 ID')
   await expect(header.locator('code').first()).toHaveText(id)
+  await expect(page.getByRole('navigation', { name: '页面导航' })).toContainText('生产数据')
+  await expect(page.getByRole('navigation', { name: '业务工作台' })).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: '管理工作台' })).toHaveCount(0)
   const fits = await header.evaluate((element) => {
     const code = element.querySelector('code')!.getBoundingClientRect()
     const container = element.getBoundingClientRect()
@@ -30,4 +33,6 @@ test('local production detail shows its full record ID and clears it on return t
   await page.getByRole('button', { name: '返回列表', exact: true }).click()
   await expect(page).toHaveURL(/\/production-orders$/)
   await expect(header).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: '业务工作台' }).getByRole('link', { name: '生产数据', exact: true })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: '管理工作台' })).toBeVisible()
 })
