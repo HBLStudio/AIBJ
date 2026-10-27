@@ -295,11 +295,11 @@ test('maps labor reader export errors', () => {
   )
   assert.equal(
     readableApiError(new ApiError('labor_reader_export_too_many', 400, 'labor_reader_export_too_many', 'labor-export-3'), '导出失败'),
-    '一次最多导出 100 条工费审核记录。 请求 ID：labor-export-3',
+    '一次最多导出 5000 条工费审核记录。 请求 ID：labor-export-3',
   )
   assert.equal(
     readableApiError(new ApiError('labor_reader_export_record_forbidden', 403, 'labor_reader_export_record_forbidden', 'labor-export-4'), '导出失败'),
-    '只能导出工费审核通过的记录，请刷新后重试。 请求 ID：labor-export-4',
+    '所选工费记录无法导出，请刷新后重试。 请求 ID：labor-export-4',
   )
   assert.equal(
     readableApiError(new ApiError('labor_reader_template_missing', 500, 'labor_reader_template_missing', 'labor-export-5'), '导出失败'),

@@ -28,7 +28,10 @@ import {
   type LaborReaderExportImage,
 } from './labor-reader-export-workbook.js'
 
-export const MAX_LABOR_READER_EXPORT_RECORDS = 100
+// The read-only export is intentionally image-free, so it can cover the full
+// visible queue selected by the cross-page selection control in one workbook.
+// Keep a generous guard against accidental unbounded requests.
+export const MAX_LABOR_READER_EXPORT_RECORDS = 5000
 
 const exportSchema = z.object({
   recordIds: z.array(z.string().min(1).max(200)).min(1).max(MAX_LABOR_READER_EXPORT_RECORDS),
@@ -151,17 +154,11 @@ export async function exportLaborReaderRecords(
   const visible = await loadVisibleLaborRows(pool, ids, input.roles, input.unionId)
   const resolved = resolveLaborRowsByRequestIds(visible, ids)
   if (!resolved) throw new LaborReaderExportError('labor_reader_export_record_forbidden', 403)
-  if (resolved.some((row) => row.labor_status !== '审核通过')) {
-    throw new LaborReaderExportError('labor_reader_export_record_forbidden', 403)
-  }
 
   const rows = await loadExportRows(pool, resolved)
   const exportedAt = new Date()
   const createWorkbook = input.createWorkbook ?? createLaborReaderExportWorkbook
-  const workbook = await createWorkbook(rows, {
-    exportedAt,
-    loadImage: input.loadImage ?? ((attachment) => loadExportImage(pool, config, attachment)),
-  })
+  const workbook = await createWorkbook(rows, { exportedAt })
 
   if (input.userId) {
     await pool.query(

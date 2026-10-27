@@ -3,7 +3,6 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ExcelJS from 'exceljs'
 import { resolveRepoRoot } from '../../shared/config.js'
-import { toExcelEmbeddableImage } from './excel-export-image.js'
 import { formatChinaDate } from './quote-export-row.js'
 import type { LaborReaderExportImageRef, LaborReaderExportRow } from './labor-reader-export-row.js'
 
@@ -33,11 +32,6 @@ export async function mapWithConcurrency<T, R>(
 export type LaborReaderExportImage = { buffer: Buffer; contentType?: string; name?: string }
 
 type ExcelImageExtension = NonNullable<ExcelJS.Image['extension']>
-type LoadedImage = { buffer: Buffer; extension: ExcelImageExtension }
-
-function excelMediaBuffer(buffer: Uint8Array): NonNullable<ExcelJS.Image['buffer']> {
-  return Buffer.from(buffer) as unknown as NonNullable<ExcelJS.Image['buffer']>
-}
 
 function cellText(value: unknown): string {
   if (value == null) return ''
@@ -125,56 +119,6 @@ function ensureDataRows(worksheet: ExcelJS.Worksheet, count: number, dataRow: nu
   if (count > 1) worksheet.duplicateRow(dataRow, count - 1, true)
 }
 
-function columnWidthPixels(worksheet: ExcelJS.Worksheet, column: number) {
-  const width = Number(worksheet.getColumn(column).width)
-  return Math.max(1, Math.round((Number.isFinite(width) ? width : 8.43) * 7 + 5))
-}
-
-function rowHeightPixels(worksheet: ExcelJS.Worksheet, rowNumber: number) {
-  const height = Number(worksheet.getRow(rowNumber).height)
-  return Math.max(1, Math.round((Number.isFinite(height) ? height : 15) * 4 / 3))
-}
-
-function addImages(workbook: ExcelJS.Workbook, worksheet: ExcelJS.Worksheet, images: LoadedImage[], column: number | undefined, rowNumber: number) {
-  if (!images.length || !column) return
-  const gridColumns = images.length === 1 ? 1 : 2
-  const gridRows = Math.ceil(images.length / gridColumns)
-  const cellWidth = columnWidthPixels(worksheet, column)
-  const cellHeight = rowHeightPixels(worksheet, rowNumber)
-  const tileWidth = cellWidth / gridColumns
-  const tileHeight = cellHeight / gridRows
-  const padding = 2
-  images.forEach((image, index) => {
-    const gridColumn = index % gridColumns
-    const gridRow = Math.floor(index / gridColumns)
-    const imageId = workbook.addImage({ buffer: excelMediaBuffer(image.buffer), extension: image.extension })
-    worksheet.addImage(imageId, {
-      tl: { col: column - 1 + (gridColumn * tileWidth + padding) / cellWidth, row: rowNumber - 1 + (gridRow * tileHeight + padding) / cellHeight },
-      ext: { width: Math.max(1, Math.round(tileWidth - padding * 2)), height: Math.max(1, Math.round(tileHeight - padding * 2)) },
-      editAs: 'oneCell',
-    })
-  })
-}
-
-async function loadImages(
-  attachments: LaborReaderExportImageRef[],
-  loadImage: (attachment: LaborReaderExportImageRef) => Promise<LaborReaderExportImage | null>,
-) {
-  const images: LoadedImage[] = []
-  for (const attachment of attachments) {
-    try {
-      const loaded = await loadImage(attachment)
-      if (!loaded?.buffer?.length) continue
-      const extension = detectLaborReaderImageExtension(loaded.contentType, attachment.name ?? loaded.name, loaded.buffer)
-      const image = await toExcelEmbeddableImage(loaded.buffer, extension)
-      if (image) images.push(image)
-    } catch {
-      // A stale Feishu attachment must not block the whole export.
-    }
-  }
-  return images
-}
-
 function fillRow(
   worksheet: ExcelJS.Worksheet,
   rowNumber: number,
@@ -219,7 +163,9 @@ export async function createLaborReaderExportWorkbook(
   options: {
     exportedAt?: Date
     templatePath?: string
-    loadImage: (attachment: LaborReaderExportImageRef) => Promise<LaborReaderExportImage | null>
+    // Kept optional for callers compiled against the previous API. Read-only
+    // exports deliberately do not load or embed any image attachments.
+    loadImage?: (attachment: LaborReaderExportImageRef) => Promise<LaborReaderExportImage | null>
   },
 ) {
   if (!rows.length) throw new Error('labor_reader_export_empty')
@@ -234,13 +180,9 @@ export async function createLaborReaderExportWorkbook(
   ensureDataRows(worksheet, rows.length, layout.dataRow)
   const columns = headerColumns(worksheet, layout.headerRow)
   ;(worksheet as ExcelJS.Worksheet & { _media?: unknown[] })._media = []
-  const imagesByRow = await mapWithConcurrency(rows, LABOR_READER_EXPORT_IO_CONCURRENCY, (row) => (
-    loadImages(row.attachments, options.loadImage)
-  ))
   for (const [index, row] of rows.entries()) {
     const rowNumber = layout.dataRow + index
     fillRow(worksheet, rowNumber, columns, row)
-    addImages(workbook, worksheet, imagesByRow[index] ?? [], columns.get('图片')?.[0], rowNumber)
   }
   return {
     buffer: Buffer.from(await workbook.xlsx.writeBuffer()),

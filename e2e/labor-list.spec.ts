@@ -438,6 +438,47 @@ test('lets a labor fee reader export selected records with the confirmation temp
   await expect(page.getByText('已选择 1 条')).toBeVisible()
 })
 
+test('lets a labor fee reader export all cross-page records in one image-free workbook request', async ({ page }) => {
+  const records = Array.from({ length: 101 }, (_, index) => ({
+    ...approvedRecord,
+    id: `labor-approved-${index + 1}`,
+    feishuRecordId: `recvLaborApproved-${index + 1}`,
+    sku: `SKU-APPROVED-${index + 1}`,
+  }))
+  const exportBodies: Array<{ recordIds?: string[] }> = []
+  await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(readerPayload) }))
+  await page.route('**/api/labor-fee-confirmations/reader-export', async (route) => {
+    exportBodies.push(route.request().postDataJSON() as { recordIds?: string[] })
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      headers: { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent('确认工费_20260917.xlsx')}` },
+      body: Buffer.from('xlsx'),
+    })
+  })
+  await page.route('**/api/labor-fee-confirmations**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.searchParams.get('idsOnly')) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ids: records.map((record) => record.id), total: records.length, nextAfterId: null }) })
+    }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ records: records.slice(0, 10), summary: { total: records.length, byStatus: { 审核通过: records.length } }, total: records.length }) })
+  })
+
+  await page.goto('/labor-fee')
+  const headerCheckbox = page.getByRole('checkbox', { name: '选择当前工费记录' })
+  await headerCheckbox.click()
+  await expect(page.getByText('已选择 10 条（当前页）')).toBeVisible()
+  await headerCheckbox.click()
+  await expect(page.getByText('已选择 101 条（全部）')).toBeVisible()
+  const exportButton = page.getByLabel('批量工费操作').getByRole('button', { name: '批量导出' })
+  await expect(exportButton).toBeEnabled()
+  const downloadPromise = page.waitForEvent('download')
+  await exportButton.click()
+  await downloadPromise
+  await expect.poll(() => exportBodies.length).toBe(1)
+  expect(exportBodies[0]?.recordIds).toHaveLength(101)
+})
+
 test('labor list sends page, pageSize, sort and columnFilters to the server', async ({ page }) => {
   const listUrls: string[] = []
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(userPayload) }))

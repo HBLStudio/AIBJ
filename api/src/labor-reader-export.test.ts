@@ -18,7 +18,7 @@ test('export body rejects empty and oversized selections', () => {
   )
 })
 
-test('exportLaborReaderRecords rejects non-reader roles and missing approved records', async () => {
+test('exportLaborReaderRecords rejects non-reader roles and missing records', async () => {
   await assert.rejects(
     exportLaborReaderRecords({} as never, {} as never, {
       recordIds: ['lab-1'],
@@ -88,6 +88,28 @@ test('exportLaborReaderRecords writes audit and workbook for reader roles', asyn
   assert.equal(audits.length, 1)
   assert.match(audits[0] ?? '', /labor\.reader_export/)
   assert.match(audits[0] ?? '', /jsonb_to_recordset/)
+})
+
+test('exportLaborReaderRecords includes visible records before approval', async () => {
+  const pending = approvedRow({ labor_status: '老板审核' })
+  const pool = {
+    async query(sql: string) {
+      if (sql.includes('labor_detail_sets')) return { rows: [] }
+      if (sql.includes('FROM labor_fee_confirmations')) return { rows: [pending] }
+      return { rows: [] }
+    },
+  }
+  const result = await exportLaborReaderRecords(pool as never, {} as never, {
+    recordIds: ['lab-1'],
+    roles: new Set(['labor_fee_reader']),
+    unionId: 'on-reader',
+    userId: null,
+    createWorkbook: async (rows) => {
+      assert.equal(rows.length, 1)
+      return { buffer: Buffer.from('xlsx'), fileName: '确认工费.xlsx' }
+    },
+  })
+  assert.equal(result.count, 1)
 })
 
 test('labor reader export keeps local asset ids for product images', async () => {
@@ -186,7 +208,7 @@ test('labor reader export route is registered before parameterized labor routes'
   assert.match(source, /app\.post\('\/api\/labor-fee-confirmations\/reader-export'/)
   assert.match(source, /laborCanReaderExport/)
   assert.match(source, /labor\.reader_export/)
-  assert.match(source, /labor_status !== '审核通过'/)
+  assert.doesNotMatch(source, /labor_status !== '审核通过'/)
   assert.match(source, /'labor\.reader_export', 'labor_fee_confirmation'/)
   assert.match(source, /downloadCachedFeishuMedia/)
   assert.match(source, /filename\*=UTF-8''/)

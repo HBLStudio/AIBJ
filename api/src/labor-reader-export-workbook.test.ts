@@ -78,22 +78,18 @@ test('mapWithConcurrency keeps order and overlaps work', async () => {
   assert.ok(maxInFlight >= 2)
 })
 
-test('workbook loads product images across rows concurrently', async () => {
-  let inFlight = 0
-  let maxInFlight = 0
+test('read-only workbook skips product images entirely', async () => {
+  let loadCount = 0
   await createLaborReaderExportWorkbook([
     row({ attachments: [{ name: 'one.png', fileToken: 'tok-1' }] }),
     row({ sequence: 2, sku: 'SKU-2', attachments: [{ name: 'two.png', fileToken: 'tok-2' }] }),
   ], {
     loadImage: async () => {
-      inFlight += 1
-      maxInFlight = Math.max(maxInFlight, inFlight)
-      await new Promise((resolve) => setTimeout(resolve, 30))
-      inFlight -= 1
+      loadCount += 1
       return { buffer: onePixelPng, contentType: 'image/png' }
     },
   })
-  assert.ok(maxInFlight >= 2)
+  assert.equal(loadCount, 0)
 })
 
 test('detects image extensions used by labor reader export', () => {
@@ -130,7 +126,7 @@ test('workbook fills the 确认工费 template and overwrites K/M with AIBJ valu
   assert.equal(sheet.getCell('AB2').value, 20)
   assert.equal(sheet.getCell('AB3').value, 8)
   assert.doesNotMatch(cellTexts(sheet), /ROW\(\)-3|\*7\.6/)
-  assert.equal(sheet.getImages().length, 1)
+  assert.equal(sheet.getImages().length, 0)
 })
 
 test('workbook skips missing product images instead of failing the export', async () => {
@@ -143,13 +139,13 @@ test('workbook skips missing product images instead of failing the export', asyn
   assert.equal(workbook.worksheets[0]?.getCell('A2').value, 1)
 })
 
-test('workbook converts webp product images to png before embedding', async () => {
+test('workbook does not embed webp product images', async () => {
   const result = await createLaborReaderExportWorkbook([row({ attachments: [{ name: 'shot.webp', fileToken: 'tok' }] })], {
     loadImage: async () => ({ buffer: onePixelWebp, contentType: 'image/webp' }),
   })
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(result.buffer as never)
-  assert.equal(workbook.worksheets[0]?.getImages().length, 1)
+  assert.equal(workbook.worksheets[0]?.getImages().length, 0)
 })
 
 test('workbook rejects empty selections and missing templates', async () => {
