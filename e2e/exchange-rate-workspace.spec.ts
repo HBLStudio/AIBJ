@@ -12,7 +12,8 @@ async function mockWorkspace(page: Page, canManage = true) {
   await page.clock.setFixedTime(new Date('2026-10-24T04:00:00Z'))
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: { unionId: 'on_exchange_manager', name: '黄彬琳', roles: [{ code: 'quoter', name: '报价员' }] } } }))
   await page.route(/\/api\/data\/tables\/[^/]+\/views(?:\/[^/]+)?(?:\?.*)?$/, (route) => route.fulfill({ json: { views: [] } }))
-  await page.route('**/api/data/tables', (route) => route.fulfill({ json: { tables: [{ category, total: 34, pending: 0, idField: '月份' }] } }))
+  await page.route('**/api/data/tables', (route) => route.fulfill({ json: { tables: [{ category, total: 34, pending: 0, idField: '月份', permissions: { canRead: true, canEdit: canManage, canManage } }] } }))
+  await page.route('**/api/data/tables/*/permissions', (route) => route.fulfill({ json: { readers: [], editors: [], managers: [{ unionId: 'on_exchange_manager', name: '黄彬琳', isActive: true, avatarUrl: null }] } }))
   await page.route('**/api/data/tables/*/records?*', (route) => route.fulfill({ json: {
     category, idField: '月份', records: [record], columns,
     filterFields: columns.map((label) => ({ label, type: label.includes('汇率') ? 'number' : 'text', options: [] })),
@@ -39,15 +40,15 @@ async function chooseMonth(page: Page, month: string) {
 test('uses the full data workspace toolbar and read-only monthly grid in the Other group', async ({ page }) => {
   await mockWorkspace(page)
   await expect(page.getByRole('region', { name: '其他组' }).getByRole('button', { name: /^汇率维护/ })).toContainText('34')
-  for (const name of ['分组', '修改日志', '字段配置', '新增', '维护人员']) await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
+  for (const name of ['分组', '修改日志', '字段配置', '新增', '权限配置']) await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
   await expect(page.getByRole('textbox', { name: '搜索', exact: true })).toBeVisible()
   await expect(page.getByText('已固定', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /^删除 / })).toHaveCount(0)
   await page.locator('[data-workspace-cell][data-column="USD汇率"]').dblclick()
   await expect(page.getByRole('textbox', { name: '编辑USD汇率' })).toHaveCount(0)
-  await page.getByRole('button', { name: '维护人员', exact: true }).click()
+  await page.getByRole('button', { name: '权限配置', exact: true }).click()
   await expect(page.getByRole('dialog')).toContainText('黄彬琳')
-  await page.getByRole('button', { name: '关闭', exact: true }).click()
+  await page.getByRole('button', { name: '关闭权限配置', exact: true }).click()
   await page.screenshot({ path: 'outputs/exchange-rate-workspace-' + test.info().project.name + '.png', fullPage: true })
 })
 
@@ -75,12 +76,11 @@ test('creates multi currency monthly rates through the shared New dialog and pre
   ])
 })
 
-test('viewers can inspect rates and maintenance staff but cannot create', async ({ page }) => {
+test('viewers can inspect rates but cannot create or manage permissions', async ({ page }) => {
   await mockWorkspace(page, false)
   await expect(page.getByRole('button', { name: '新增', exact: true })).toBeDisabled()
-  await page.getByRole('button', { name: '维护人员', exact: true }).click()
-  await expect(page.getByRole('dialog')).toContainText('黄彬琳')
-  await expect(page.getByRole('textbox', { name: '搜索汇率维护人员' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '权限配置', exact: true })).toHaveCount(0)
+  await expect(page.getByText('只读', { exact: true })).toBeVisible()
 })
 
 test('styled month picker selects years, shows selection and keeps Escape within the picker', async ({ page }) => {

@@ -1,11 +1,10 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify'
 import type { Pool } from 'pg'
-import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
 import { MAX_IMAGE_UPLOAD_TOTAL_BYTES } from '../../shared/upload-limits.js'
 import type { BaseImage } from './feishu-base.js'
-import { getSessionUser } from './feishu-auth.js'
-import { getDataWorkspaceRoles, hasDataWorkspaceAccess } from './data-workspace-access.js'
+import { requireDataTableAccess } from './data-table-permissions.js'
+import { uuidSchema, createBodySchema, updateBodySchema, parseFillBody, parsePasteBody, sendError } from './reference-data-route-inputs.js'
 import { listDataWorkspaceTablesWithNavOrder } from './data-workspace-nav-order.js'
 import { parseDuplicateKeyFields } from '../../shared/data-workspace-duplicate.js'
 import { parseReferenceColumnFilters } from './reference-filters.js'
@@ -14,8 +13,8 @@ import {
   parseReferenceImageInsertAt,
   parseReferenceImageKeep,
 } from './reference-data-images.js'
-import { fillReferenceDataRecords, MAX_REFERENCE_FILL } from './reference-data-fill.js'
-import { MAX_REFERENCE_PASTE, pasteReferenceDataRecords } from './reference-data-paste.js'
+import { fillReferenceDataRecords } from './reference-data-fill.js'
+import { pasteReferenceDataRecords } from './reference-data-paste.js'
 import {
   listReferenceChangeLogs,
   parseReferenceChangeLogCursor,
@@ -24,7 +23,6 @@ import {
 } from './reference-data-change-log.js'
 import { listPurchaserUsers } from './purchaser-users.js'
 import {
-  ReferenceDataError,
   createReferenceDataRecord,
   deleteReferenceDataRecord,
   getReferenceDataRecord,
@@ -34,79 +32,16 @@ import {
   updateReferenceDataRecord,
 } from './reference-data.js'
 
-const uuidSchema = z.string().uuid()
-const fieldsSchema = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
-const createBodySchema = z.object({ fields: fieldsSchema })
-const updateBodySchema = z.object({ fields: fieldsSchema, sourceVersion: z.number().int().nonnegative() })
-const fillBodySchema = z.object({
-  column: z.string().trim().min(1).max(80),
-  value: z.union([z.string(), z.number(), z.boolean(), z.null()]),
-  items: z.array(z.object({
-    id: z.string().uuid(),
-    sourceVersion: z.number().int().nonnegative(),
-  })).min(1).max(MAX_REFERENCE_FILL),
-})
-
-function parseFillBody(body: unknown) {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'reference_fill_invalid' as const }
-  const raw = body as { items?: unknown; column?: unknown }
-  if (!Array.isArray(raw.items)) return { error: 'reference_fill_empty' as const }
-  if (raw.items.length === 0) return { error: 'reference_fill_empty' as const }
-  if (raw.items.length > MAX_REFERENCE_FILL) return { error: 'reference_fill_too_many' as const }
-  const parsed = fillBodySchema.safeParse(body)
-  if (!parsed.success) {
-    if (parsed.error.issues.some((issue) => issue.path[0] === 'column')) return { error: 'reference_fill_column_invalid' as const }
-    return { error: 'reference_fill_invalid' as const }
-  }
-  return { data: parsed.data }
-}
-
-const pasteBodySchema = z.object({
-  items: z.array(z.object({
-    id: z.string().uuid(),
-    sourceVersion: z.number().int().nonnegative(),
-    fields: fieldsSchema,
-  })).min(1).max(MAX_REFERENCE_PASTE),
-})
-
-function parsePasteBody(body: unknown) {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'reference_paste_invalid' as const }
-  const raw = body as { items?: unknown }
-  if (!Array.isArray(raw.items) || raw.items.length === 0) return { error: 'reference_paste_empty' as const }
-  if (raw.items.length > MAX_REFERENCE_PASTE) return { error: 'reference_paste_too_many' as const }
-  const parsed = pasteBodySchema.safeParse(body)
-  if (!parsed.success) return { error: 'reference_paste_invalid' as const }
-  return { data: parsed.data }
-}
-
-function sendError(reply: { code: (status: number) => { send: (body: unknown) => unknown } }, error: unknown, requestId: string, fallback: string, fallbackStatus = 500) {
-  if (error instanceof ReferenceDataError) return reply.code(error.statusCode).send({ error: error.code, requestId })
-  if (error instanceof z.ZodError) return reply.code(400).send({ error: 'reference_fields_invalid', requestId })
-  return reply.code(fallbackStatus).send({ error: fallback, requestId })
-}
-
 export async function registerReferenceDataRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
-  const requireAccess = async (request: Parameters<typeof getSessionUser>[0], reply: { code: (status: number) => { send: (body: unknown) => unknown } }) => {
-    const session = await getSessionUser(request, config, pool)
-    if (!session) {
-      reply.code(401).send({ error: 'unauthenticated' })
-      return null
-    }
-    if (!pool) {
-      reply.code(503).send({ error: 'database_not_configured' })
-      return null
-    }
-    const roles = await getDataWorkspaceRoles(pool, session)
-    if (!hasDataWorkspaceAccess(roles)) {
-      reply.code(403).send({ error: 'data_workspace_forbidden' })
-      return null
-    }
-    return { session, pool }
+  const requireAccess = (request: FastifyRequest, reply: FastifyReply) => {
+    const category = (request.params as { category?: string }).category
+    return requireDataTableAccess(request, reply, config, pool, category, category !== undefined && request.method !== 'GET')
   }
 
   app.get('/api/data/purchasers', async (request, reply) => {
     const access = await requireAccess(request, reply)
     if (!access) return
+    if (!access.permissions.get('供应商花名册')?.canRead) return reply.code(403).send({ error: 'data_table_read_forbidden' })
     return listPurchaserUsers(access.pool)
   })
 
@@ -114,7 +49,9 @@ export async function registerReferenceDataRoutes(app: FastifyInstance, config: 
     const access = await requireAccess(request, reply)
     if (!access) return
     try {
-      const tables = await listReferenceDataTables(access.pool)
+      const tables = (await listReferenceDataTables(access.pool))
+        .filter((table) => access.permissions.get(table.category)?.canRead)
+        .map((table) => ({ ...table, permissions: access.permissions.get(table.category)! }))
       try {
         return { tables: await listDataWorkspaceTablesWithNavOrder(access.pool, tables) }
       } catch (error) {

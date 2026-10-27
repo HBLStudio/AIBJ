@@ -5,6 +5,7 @@ import type { DataWorkspaceImagePlanOk } from './dataWorkspaceImages'
 
 export type CellEdit = { recordId: string; column: string; value: string }
 export type DataWorkspaceTableProps = {
+  readOnly?: boolean
   category: string
   columns: string[]
   idField: string

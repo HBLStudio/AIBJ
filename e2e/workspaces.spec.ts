@@ -1190,8 +1190,8 @@ test('shows the data workspace for a quoter and lets them edit a record in the t
     contentType: 'application/json',
     body: JSON.stringify({
       tables: [
-        { category: '珍珠费表', total: 2, pending: 0, idField: '珍珠费ID' },
-        { category: '链条表', total: 0, pending: 0, idField: '链条ID' },
+        { category: '珍珠费表', total: 2, pending: 0, idField: '珍珠费ID', permissions: { canRead: true, canEdit: true, canManage: false } },
+        { category: '链条表', total: 0, pending: 0, idField: '链条ID', permissions: { canRead: true, canEdit: true, canManage: false } },
       ],
     }),
   }))
@@ -1705,7 +1705,7 @@ test('switches the data workspace to a kanban view after picking a group field',
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({
-      tables: [{ category: '珍珠费表', total: 2, pending: 0, idField: '珍珠费ID' }],
+      tables: [{ category: '珍珠费表', total: 2, pending: 0, idField: '珍珠费ID', permissions: { canRead: true, canEdit: true, canManage: false } }],
     }),
   }))
   await page.route('**/api/data/tables/*/records?*', async (route) => {
@@ -1786,7 +1786,7 @@ test('hides stone quote-matching alias fields in the data workspace', async ({ p
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({
-      tables: [{ category: '石头表', total: 1, pending: 0, idField: '石头ID' }],
+      tables: [{ category: '石头表', total: 1, pending: 0, idField: '石头ID', permissions: { canRead: true, canEdit: true, canManage: false } }],
     }),
   }))
   await page.route('**/api/data/tables/*/records?*', async (route) => {
@@ -1885,7 +1885,7 @@ test('filters data workspace creators and modifiers as people, not text', async 
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({
-      tables: [{ category: '石头表', total: 1, pending: 0, idField: '石头ID' }],
+      tables: [{ category: '石头表', total: 1, pending: 0, idField: '石头ID', permissions: { canRead: true, canEdit: true, canManage: false } }],
     }),
   }))
   await page.route('**/api/data/tables/*/records?*', async (route) => {
@@ -1968,7 +1968,7 @@ test('shows data workspace change logs for the table and a single record', async
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({
-      tables: [{ category: '配件表', total: 1, pending: 0, idField: '配件ID' }],
+      tables: [{ category: '配件表', total: 1, pending: 0, idField: '配件ID', permissions: { canRead: true, canEdit: true, canManage: false } }],
     }),
   }))
   await page.route('**/api/data/tables/*/records?*', async (route) => {
@@ -2534,7 +2534,7 @@ test('keeps the duplicate menu inside the viewport and groups by the selected co
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({
-      tables: [{ category: '珍珠费表', total: 3, pending: 0, idField: '珍珠费ID' }],
+      tables: [{ category: '珍珠费表', total: 3, pending: 0, idField: '珍珠费ID', permissions: { canRead: true, canEdit: true, canManage: false } }],
     }),
   }))
   const extraColumns = Array.from({ length: 24 }, (_, index) => `备用列${index + 1}`)

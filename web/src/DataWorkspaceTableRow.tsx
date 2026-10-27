@@ -29,6 +29,7 @@ function cellText(record: DataWorkspaceRow, column: string) {
 }
 
 export function DataWorkspaceTableRow({
+  readOnly = false,
   category,
   columns,
   idField,
@@ -57,6 +58,7 @@ export function DataWorkspaceTableRow({
   onDelete,
   onViewHistory,
 }: {
+  readOnly?: boolean
   category: string
   columns: string[]
   idField: string
@@ -103,7 +105,7 @@ export function DataWorkspaceTableRow({
         const sticky = column === idField
         const images = dataWorkspaceCellImages(record, column)
         const kind = dataWorkspaceCellKind(category, column, idField, mode, filterFields)
-        const writable = kind !== 'readonly'
+        const writable = !readOnly && kind !== 'readonly'
         const isEditing = editing?.recordId === record.id && editing.column === column
         const inRange = Boolean(
           selection
@@ -114,7 +116,7 @@ export function DataWorkspaceTableRow({
         )
         const isOrigin = Boolean(selection && rowIndex === selection.rowStart && columnIndex === selection.colStart)
         const fillable = isDataWorkspaceFillable(record, category, column, idField)
-        const showHandle = fillable && singleSelection && (isOrigin || isEditing)
+        const showHandle = !readOnly && fillable && singleSelection && (isOrigin || isEditing)
         const inFill = fillHighlighted && fillColumn === column
         const tinted = inFill || (inRange && !isOrigin)
         const selectValue = formatReferenceFieldValue(column, record.values[column])
@@ -149,6 +151,7 @@ export function DataWorkspaceTableRow({
                 column={column}
                 images={images}
                 disabled={saving}
+                readOnly={readOnly}
                 selected={isOrigin}
                 onSave={(plan) => { void onSaveImages(record, column, plan) }}
                 onError={onError}
@@ -262,7 +265,7 @@ export function DataWorkspaceTableRow({
               <History size={14} />
             </button>
           )}
-          {category !== EXCHANGE_RATE_CATEGORY && <button type="button" aria-label={`删除 ${record.values[idField] || record.businessId || '参考记录'}`} className="grid size-7 place-items-center text-[#a94a36] hover:text-[#8b3d29]" onClick={() => onDelete(record)}>
+          {!readOnly && category !== EXCHANGE_RATE_CATEGORY && <button type="button" aria-label={`删除 ${record.values[idField] || record.businessId || '参考记录'}`} className="grid size-7 place-items-center text-[#a94a36] hover:text-[#8b3d29]" onClick={() => onDelete(record)}>
             <Trash2 size={14} />
           </button>}
         </div>

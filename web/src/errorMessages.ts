@@ -3,6 +3,13 @@ import { ApiError, RequestTimeoutError, ResponseBodyTooLargeError } from './apiC
 import { IMAGE_TOO_SMALL_MESSAGE } from './uploadLimits'
 
 const apiErrorMessages: Record<string, string> = {
+  data_table_read_forbidden: '当前账号没有此表的阅读权限，请联系权限管理者。',
+  data_table_edit_forbidden: '当前账号没有此表的编辑权限，请联系权限管理者。',
+  data_table_manage_forbidden: '只有指定管理者可以配置表权限；身份预览中不能配置权限。',
+  data_table_permission_invalid: '权限设置无效，请刷新后重试。',
+  data_table_person_inactive: '所选人员不存在或已离职，不能添加权限。',
+  data_table_permission_save_failed: '权限保存失败，请重试。',
+  data_table_permissions_moved: '汇率维护人员已统一到表的权限配置，请刷新页面。',
   exchange_rate_readonly: '已固定汇率不可修改或删除。请通过新增补充缺失月份或币种。',
   reference_save_in_progress: '记录正在保存，请稍后重试。',
   production_order_forbidden: '当前账号没有生产单权限。',

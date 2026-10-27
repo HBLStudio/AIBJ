@@ -6,7 +6,7 @@ import type { AppConfig } from '../../shared/config.js'
 import { DATA_WORKSPACE_TABLE_NAMES } from '../../shared/reference-config.js'
 import { sanitizeDataWorkspaceDuplicateKeyFields } from '../../shared/data-workspace-duplicate.js'
 import { getSessionUser } from './feishu-auth.js'
-import { getDataWorkspaceRoles, hasDataWorkspaceAccess } from './data-workspace-access.js'
+import { getDataTablePermissions } from './data-table-permissions.js'
 
 export const DATA_WORKSPACE_VIEWS_MAX = 40
 const VIEW_NAME_MAX = 40
@@ -100,8 +100,8 @@ export async function registerDataWorkspaceViewRoutes(app: FastifyInstance, conf
       reply.code(400).send({ error: 'reference_table_unknown' })
       return null
     }
-    const roles = await getDataWorkspaceRoles(pool, session)
-    if (!hasDataWorkspaceAccess(roles)) {
+    const permissions = await getDataTablePermissions(pool, session)
+    if (!permissions.get(category)?.canRead) {
       reply.code(403).send({ error: 'data_workspace_forbidden' })
       return null
     }

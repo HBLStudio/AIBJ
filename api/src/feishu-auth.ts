@@ -1,3 +1,4 @@
+import { getDataTablePermissions } from './data-table-permissions.js'
 import { randomBytes } from 'node:crypto'
 import { fetchWithTimeout } from '../../shared/http.js'
 import { readResponseBufferWithLimit } from './response-body.js'
@@ -258,7 +259,10 @@ export async function registerFeishuAuth(app: FastifyInstance, config: AppConfig
         permissions.push({ workspace: row.workspace, actionKey: row.action_key, fieldKey: row.field_key, effect: 'allow' })
       }
     }
-    return { user: { unionId: user.union_id, name: user.name, enName: user.en_name, email: user.email, avatarUrl: user.avatar_url, grayEnabled: user.gray_enabled, roles: roleItems, permissions, actingRoleCode: user.acting_as_role } }
+    const tablePermissions = await getDataTablePermissions(pool, { unionId: user.union_id, actingAsRole: user.acting_as_role })
+    const effectivePermissions = permissions.filter((item) => !(item.workspace === 'data' && item.actionKey === 'workspace.access'))
+    if ([...tablePermissions.values()].some((item) => item.canRead)) effectivePermissions.push({ workspace: 'data', actionKey: 'workspace.access', fieldKey: null, effect: 'allow' })
+    return { user: { unionId: user.union_id, name: user.name, enName: user.en_name, email: user.email, avatarUrl: user.avatar_url, grayEnabled: user.gray_enabled, roles: roleItems, permissions: effectivePermissions, actingRoleCode: user.acting_as_role } }
   })
 
   app.post<{ Body: { roleCode?: string | null } }>('/api/auth/acting-role', async (request, reply) => {

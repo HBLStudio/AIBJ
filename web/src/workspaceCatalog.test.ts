@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { getWorkspaceFromPath, matchWorkspacePath, splitWorkspaceNav, workspaceCatalog, workspaceNames } from './workspaceCatalog'
+import { getWorkspaceFromPath, managementWorkspaceSections, matchWorkspacePath, splitWorkspaceNav, workspaceCatalog, workspaceNames } from './workspaceCatalog'
 
 test('business workspaces are jewelry quote, production data, labor, then contract', () => {
   assert.deepEqual(
@@ -24,6 +24,20 @@ test('splitWorkspaceNav keeps catalog order inside each group', () => {
   const { business, admin } = splitWorkspaceNav(workspaceCatalog)
   assert.deepEqual(business.map((item) => item.id), ['quotation', 'production', 'labor', 'contract'])
   assert.deepEqual(admin.map((item) => item.id), ['data', 'operations', 'overview', 'settings', 'workflow'])
+})
+
+test('management navigation flattens privileged workspaces and excludes settings and workflow', () => {
+  assert.deepEqual(
+    managementWorkspaceSections(workspaceCatalog).map((section) => [section.label, section.items.map((item) => item.id)]),
+    [['管理', ['overview', 'data', 'operations']]],
+  )
+})
+
+test('workflow alone does not expose a management entry to ordinary roles', () => {
+  assert.deepEqual(
+    managementWorkspaceSections(workspaceCatalog.filter((item) => ['quotation', 'workflow', 'settings'].includes(item.id))),
+    [],
+  )
 })
 
 test('workspace paths match exact, nested and trailing-slash paths', () => {

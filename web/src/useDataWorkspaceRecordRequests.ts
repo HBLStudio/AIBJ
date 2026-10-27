@@ -1,5 +1,5 @@
 import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react'
-import { requestJson } from './apiClient'
+import { ApiError, requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
 import { applyDataWorkspaceDuplicateMarks } from '../../shared/data-workspace-duplicate'
 import { buildRecordsUrl, type DataTable, type ListResponse } from './dataWorkspaceListModel'
@@ -48,6 +48,7 @@ export function useDataWorkspaceRecordRequests({ applyIncomingTables, setList, s
       })
     } catch (reason) {
       if (controller.signal.aborted) return
+      if (reason instanceof ApiError && (reason.status === 401 || reason.status === 403)) setList(null)
       setError(readableApiError(reason, '参考表暂时不可用，请稍后重试。'))
     } finally {
       if (!controller.signal.aborted) {

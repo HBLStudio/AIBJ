@@ -41,6 +41,7 @@ export type { DataWorkspaceRow }
 
 
 export function DataWorkspaceTable({
+  readOnly = false,
   category,
   columns,
   idField,
@@ -114,6 +115,7 @@ export function DataWorkspaceTable({
     displayRows,
     filterFields,
     busy,
+    readOnly,
     scrollRef,
     editingRef,
     activateRef,
@@ -132,7 +134,7 @@ export function DataWorkspaceTable({
   )
   const selected = selectionIsSingle(selection) ? selectionOrigin(displayRows, columns, range) : null
   const setPasteHover = useDataWorkspaceImagePaste({
-    disabled: busy,
+    disabled: busy || readOnly,
     selected,
     records,
     onSave: (record, column, plan) => { void onSaveImages(record, column, plan) },
@@ -246,6 +248,7 @@ export function DataWorkspaceTable({
 
   const startEdit = (record: DataWorkspaceRow, column: string) => {
     if (busy) return
+    if (readOnly) { selectCell(record.id, column); focusGrid(); return }
     const mode = record.id === DRAFT_RECORD_ID ? 'create' : 'update'
     const writable = isDataWorkspaceCellWritable(category, column, idField, mode)
     if (!writable || dataWorkspaceCellKind(category, column, idField, mode, filterFields) === 'image') {
@@ -299,7 +302,7 @@ export function DataWorkspaceTable({
   }
 
   const startFill = (record: DataWorkspaceRow, column: string, value: string) => {
-    if (busy || fillRef.current) return
+    if (busy || readOnly || fillRef.current) return
     if (!isDataWorkspaceFillable(record, category, column, idField)) return
     const originIndex = displayRows.findIndex((item) => item.kind === 'record' && item.record.id === record.id)
     if (originIndex < 0) return
@@ -353,6 +356,7 @@ export function DataWorkspaceTable({
                   return (
                     <DataWorkspaceTableRow
                       key={record.id}
+                      readOnly={readOnly}
                       category={category}
                       columns={columns}
                       idField={idField}

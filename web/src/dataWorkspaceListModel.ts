@@ -4,7 +4,7 @@ import type { WorkspaceField } from './workspaceListModel'
 import type { DataWorkspaceViewState } from './dataWorkspaceViewStore'
 import { isReferenceAuditPersonField, isReferenceAuditTimeField, referenceColumnFilterType } from '../../shared/reference-field-types'
 
-export type DataTable = { category: string; total: number; pending: number; idField: string }
+export type DataTable = { category: string; total: number; pending: number; idField: string; permissions?: { canRead: boolean; canEdit: boolean; canManage: boolean } }
 export type ListResponse = {
   category: string
   idField: string

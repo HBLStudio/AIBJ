@@ -12,6 +12,7 @@ export function DataWorkspaceImageCell({
   column,
   images,
   disabled,
+  readOnly = false,
   selected,
   onSave,
   onError,
@@ -20,6 +21,7 @@ export function DataWorkspaceImageCell({
   column: string
   images: DataWorkspaceImage[]
   disabled?: boolean
+  readOnly?: boolean
   selected?: boolean
   onSave: (plan: DataWorkspaceImagePlanOk) => void
   onError: (message: string) => void
@@ -31,6 +33,7 @@ export function DataWorkspaceImageCell({
   const [hovered, setHovered] = useState(false)
 
   const commit = (plan: ReturnType<typeof planDataWorkspaceImageAdd>) => {
+    if (readOnly || disabled) return
     if ('error' in plan) {
       onError(plan.error)
       return
@@ -91,7 +94,7 @@ export function DataWorkspaceImageCell({
               />
             )}
           </button>
-          <button
+          {!readOnly && <button
             type="button"
             aria-label={`删除${image.name}`}
             disabled={disabled}
@@ -100,10 +103,10 @@ export function DataWorkspaceImageCell({
             className="absolute right-0 top-0 z-[1] grid size-3.5 place-items-center rounded-bl bg-white/95 text-[#a94a36] hover:bg-[#fff7f5] disabled:opacity-50"
           >
             <X size={9} />
-          </button>
+          </button>}
         </div>
       ))}
-      <button
+      {!readOnly && <button
         type="button"
         aria-label={`添加${column}`}
         title={disabled ? undefined : '粘贴图片或点击选择文件'}
@@ -112,7 +115,7 @@ export function DataWorkspaceImageCell({
         className="grid size-8 shrink-0 place-items-center rounded border border-dashed border-[#b9d8cf] text-[#087f68] hover:bg-[#eef8f5] disabled:opacity-50"
       >
         <Plus size={14} />
-      </button>
+      </button>}
       <input
         ref={addInput}
         type="file"
@@ -120,7 +123,7 @@ export function DataWorkspaceImageCell({
         multiple
         className="hidden"
         aria-label={`添加${column}文件`}
-        disabled={disabled}
+        disabled={disabled || readOnly}
         onChange={handleAdd}
       />
     </div>

@@ -34,7 +34,7 @@ test('generic updates and deletes reject fixed rates before connecting to the da
   await assert.rejects(deleteReferenceDataRecord(pool, { category, id: 'month-id', actor }), /exchange_rate_readonly/)
 })
 
-test('generic create preserves the dedicated rate manager authorization', async () => {
+test('generic create requires an explicit table editor grant', async () => {
   const pool = { query: async () => ({ rows: [] }), connect: async () => { throw new Error('must_not_connect') } } as never
   await assert.rejects(createReferenceDataRecord(pool, { category, fields: { 月份: '2026-10', USD汇率: '6.6' }, actor: { userId: null, unionId: 'on_viewer' } }), /exchange_rate_forbidden/)
 })
@@ -55,7 +55,7 @@ function transactionPool(duplicate = false) {
     },
     release: () => { calls.push('RELEASE') },
   }
-  const pool = { query: async () => ({ rows: [{}] }), connect: async () => client } as never
+  const pool = { query: async () => ({ rows: [{ category, permission: 'edit', manager: false }] }), connect: async () => client } as never
   return { pool, calls }
 }
 

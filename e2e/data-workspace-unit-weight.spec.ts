@@ -26,7 +26,7 @@ test('keeps three decimal places for 单位重量(g) in the data workspace table
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({
-      tables: [{ category: '链条表', total: 2, pending: 0, idField: '链条ID' }],
+      tables: [{ category: '链条表', total: 2, pending: 0, idField: '链条ID', permissions: { canRead: true, canEdit: true, canManage: false } }],
     }),
   }))
   await page.route('**/api/data/tables/*/records?*', async (route) => {

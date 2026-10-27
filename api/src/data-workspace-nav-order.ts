@@ -3,10 +3,11 @@ import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import {
   applyDataWorkspaceNavOrder,
+  mergeDataWorkspaceNavOrder,
   parseDataWorkspaceNavOrderBody,
 } from '../../shared/data-workspace-nav-order.js'
 import { getSessionUser } from './feishu-auth.js'
-import { getDataWorkspaceRoles, hasDataWorkspaceAccess } from './data-workspace-access.js'
+import { getDataTablePermissions } from './data-table-permissions.js'
 
 export async function readDataWorkspaceNavOrder(pool: Pool): Promise<unknown> {
   const result = await pool.query<{ categories: unknown }>(
@@ -45,12 +46,12 @@ export async function registerDataWorkspaceNavOrderRoutes(app: FastifyInstance, 
       reply.code(503).send({ error: 'database_not_configured' })
       return null
     }
-    const roles = await getDataWorkspaceRoles(pool, session)
-    if (!hasDataWorkspaceAccess(roles) || !session.unionId) {
+    const permissions = await getDataTablePermissions(pool, session)
+    if (![...permissions.values()].some((item) => item.canRead) || !session.unionId) {
       reply.code(403).send({ error: 'data_workspace_forbidden' })
       return null
     }
-    return { session, pool, unionId: session.unionId }
+    return { session, pool, unionId: session.unionId, permissions }
   }
 
   app.put('/api/data/nav-order', async (request, reply) => {
@@ -59,8 +60,12 @@ export async function registerDataWorkspaceNavOrderRoutes(app: FastifyInstance, 
     const parsed = parseDataWorkspaceNavOrderBody(request.body)
     if (!parsed.ok) return reply.code(400).send({ error: parsed.error, requestId: request.id })
     try {
-      await writeDataWorkspaceNavOrder(access.pool, parsed.categories, access.unionId)
-      return { categories: parsed.categories }
+      const visible = parsed.categories.filter((name) => access.permissions.get(name)?.canRead)
+      const previous = mergeDataWorkspaceNavOrder(await readDataWorkspaceNavOrder(access.pool))
+      let index = 0
+      const categories = previous.map((name) => access.permissions.get(name)?.canRead ? visible[index++]! : name)
+      await writeDataWorkspaceNavOrder(access.pool, categories, access.unionId)
+      return { categories: categories.filter((name) => access.permissions.get(name)?.canRead) }
     } catch (error) {
       request.log.error({ err: error }, 'Data workspace nav order save failed')
       return reply.code(500).send({ error: 'data_workspace_nav_order_unavailable', requestId: request.id })

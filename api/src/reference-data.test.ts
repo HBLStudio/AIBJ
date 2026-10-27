@@ -701,7 +701,7 @@ test('data workspace routes register CRUD under /api/data', () => {
   assert.match(routes, /groupField/)
   assert.match(routes, /duplicateKeyFields/)
   assert.match(routes, /duplicate-marks/)
-  assert.match(routes, /data_workspace_forbidden/)
+  assert.match(routes, /requireDataTableAccess/)
   assert.match(worker, /feishu\.reference\.write/)
   assert.match(worker, /writeReferenceRecordToFeishu/)
 })

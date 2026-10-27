@@ -54,6 +54,7 @@ export function useDataWorkspaceCellSelection({
   displayRows,
   filterFields,
   busy,
+  readOnly = false,
   scrollRef,
   editingRef,
   activateRef,
@@ -69,6 +70,7 @@ export function useDataWorkspaceCellSelection({
   displayRows: DataWorkspaceDisplayRow[]
   filterFields: FilterField[]
   busy: boolean
+  readOnly?: boolean
   scrollRef: RefObject<HTMLDivElement | null>
   editingRef: RefObject<{ recordId: string; column: string; value: string } | null>
   activateRef: RefObject<(record: DataWorkspaceRow, column: string) => void>
@@ -83,6 +85,8 @@ export function useDataWorkspaceCellSelection({
   const columnsRef = useRef(columns)
   const filtersRef = useRef(filterFields)
   const busyRef = useRef(busy)
+  const readOnlyRef = useRef(readOnly)
+  readOnlyRef.current = readOnly
   const saveRef = useRef(onSavePaste)
   const errorRef = useRef(onError)
   rangeRef.current = range
@@ -123,7 +127,7 @@ export function useDataWorkspaceCellSelection({
       event.clipboardData?.setData('text/plain', formatSelectionTsv(grid))
     }
     const onPaste = (event: ClipboardEvent) => {
-      if (busyRef.current || blockingModal()) return
+      if (busyRef.current || readOnlyRef.current || blockingModal()) return
       const text = event.clipboardData?.getData('text/plain') ?? ''
       const images = clipboardImageFiles(event.clipboardData)
       if (images.length) return

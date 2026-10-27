@@ -1,3 +1,4 @@
+import { registerDataTablePermissionRoutes } from './data-table-permission-routes.js'
 import { registerBusinessRecordIdRoutes } from './business-record-id-routes.js'
 import cors from '@fastify/cors'
 import cookie from '@fastify/cookie'
@@ -224,6 +225,7 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
   await registerWorkflowNextRoutes(app, config, pool)
   await registerDataWorkspaceViewRoutes(app, config, pool)
   await registerDataWorkspaceNavOrderRoutes(app, config, pool)
+  await registerDataTablePermissionRoutes(app, config, pool)
   await registerBusinessOverviewRoutes(app, config, pool)
   await registerExchangeRateRoutes(app, config, pool)
   await registerReferenceDataRoutes(app, config, pool)

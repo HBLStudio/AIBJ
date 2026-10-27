@@ -78,3 +78,16 @@ export function splitWorkspaceNav(items: WorkspaceItem[]) {
     admin: items.filter((item) => item.group === 'admin'),
   }
 }
+
+export type WorkspaceNavSection = {
+  label: string
+  items: WorkspaceItem[]
+}
+
+/** Settings is reached from the header gear; workflow stays route-compatible but is not a top-level nav item. */
+export function managementWorkspaceSections(items: WorkspaceItem[]): WorkspaceNavSection[] {
+  const admin = items.filter((item) => item.group === 'admin' && ['overview', 'data', 'operations'].includes(item.id))
+  const order: WorkspaceId[] = ['overview', 'data', 'operations']
+  const flat = order.map((id) => admin.find((item) => item.id === id)).filter((item): item is WorkspaceItem => Boolean(item))
+  return flat.length > 0 ? [{ label: '管理', items: flat }] : []
+}

@@ -6,6 +6,7 @@ import { EXCHANGE_RATE_CATEGORY as category } from '../shared/exchange-rate-work
 import { listReferenceDataRecords, listReferenceDataTables, listReferenceDuplicateIds } from '../api/src/reference-data.js'
 import { listReferenceChangeLogs } from '../api/src/reference-data-change-log.js'
 import { createReferenceDataRecord } from '../api/src/reference-data-write.js'
+import { getDataTablePermissions } from '../api/src/data-table-permissions.js'
 
 const config = loadConfig()
 if (!config.DATABASE_URL) throw new Error('DATABASE_URL is required')
@@ -46,10 +47,16 @@ try {
   assert.ok(duplicates.ids.length > 0)
   await listReferenceChangeLogs(client, { category, recordId: list.records[0]!.id })
   const manager = await client.query<{ id: string; feishu_union_id: string; name: string }>(
-    'SELECT u.id, u.feishu_union_id, u.name FROM currency_exchange_rate_managers m JOIN users u ON u.feishu_union_id = m.union_id WHERE u.is_active = true ORDER BY u.name',
+    'SELECT u.id, u.feishu_union_id, u.name FROM data_permission_managers m JOIN users u ON u.feishu_union_id = m.union_id WHERE u.is_active = true ORDER BY u.name',
   )
   const user = manager.rows.find((row) => row.name === '黄彬琳')
-  assert.ok(user, '黄彬琳 must retain the configured maintenance permission')
+  assert.ok(user, '黄彬琳 must retain the fixed permission-management membership')
+  const access = await getDataTablePermissions(client, { unionId: user.feishu_union_id })
+  assert.equal(access.get(category)?.canManage, true)
+  assert.equal(access.get(category)?.canRead, true)
+  // 管理者默认无编辑权；本次验证显式授权，并随外层事务一起回滚。
+  await client.query("INSERT INTO data_table_grants (category, union_id, permission) VALUES ($1, $2, 'edit') ON CONFLICT DO NOTHING", [category, user.feishu_union_id])
+  assert.equal((await getDataTablePermissions(client, { unionId: user.feishu_union_id })).get(category)?.canEdit, true)
   const existing = await client.query("SELECT 1 FROM currency_exchange_rates WHERE effective_month = DATE '9998-12-01'")
   assert.equal(existing.rows.length, 0, 'verification month must be unused')
   // 所有新增、补充和日志均在外层事务中回滚，不留下测试数据。
@@ -73,7 +80,7 @@ try {
   const logs = await listReferenceChangeLogs(client, { category, recordId: created.id })
   assert.equal(logs.records.length, 2)
   assert.equal(logs.records[0]?.actorName, user.name)
-  console.log('Verified 68 historical rates, 34 monthly rows, filters/sort/groups/duplicates, 黄彬琳 permission, atomic create/supplement, immutable conflicts and audit logs; test writes rolled back.')
+  console.log('Verified 68 historical rates, 34 monthly rows, filters/sort/groups/duplicates, fixed manager and explicit editor permission, atomic create/supplement, immutable conflicts and audit logs; test grant and writes rolled back.')
 } finally {
   await client.query('ROLLBACK')
   client.release()

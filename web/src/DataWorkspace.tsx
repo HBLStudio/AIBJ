@@ -36,8 +36,7 @@ import type { ReferenceTableFilterField } from './ReferenceTableFilters'
 import { WorkspaceAppliedFilters } from './WorkspaceListControls'
 import { handleSearchInputEscape, useFocusSearchOnFind } from './focusSearchShortcut'
 import { referenceColumnFilterType } from '../../shared/reference-field-types'
-import { EXCHANGE_RATE_CATEGORY } from '../../shared/exchange-rate-workspace'
-import { ExchangeRateManagerControl, useExchangeRateWorkspaceAccess } from './ExchangeRateWorkspaceAccess'
+import { DataTablePermissions } from './DataTablePermissions'
 
 const SEARCH_DEBOUNCE_MS = 280
 
@@ -78,7 +77,7 @@ export function DataWorkspace() {
     return tables[0]?.category ?? null
   }, [requestedTable, tables])
   const currentTable = tables.find((item) => item.category === category) ?? null
-  const exchange = useExchangeRateWorkspaceAccess(category)
+  const canEdit = Boolean(currentTable?.permissions?.canEdit)
   const visibleTables = tables.filter((item) => !tableQuery.trim() || item.category.includes(tableQuery.trim()))
   const pinTable = useCallback((next: string) => { setParams({ table: next }) }, [setParams])
   const { applyIncomingTables, reorder: reorderNav } = useDataWorkspaceNavOrder({
@@ -237,8 +236,9 @@ export function DataWorkspace() {
             onKindChange={(viewId, kind) => { void setViewKind(viewId, kind) }}
           />
           <div className="flex items-center gap-2">
-            {category === EXCHANGE_RATE_CATEGORY && <ExchangeRateManagerControl access={exchange.access} error={exchange.error} onReload={exchange.reload} />}
-            <DataWorkspaceControls canCreate={category !== EXCHANGE_RATE_CATEGORY || Boolean(exchange.access?.canManage)} allColumns={allColumns} viewState={viewState} setViewState={setViewState} changeLogCollapsed={changeLogCollapsed} changeLog={changeLog} setChangeLog={setChangeLog} toggleChangeLog={toggleChangeLog} fieldControls={fieldControls} orderedColumns={orderedColumns} visibleFieldIds={visibleFieldIds} onCreate={() => { setSaveError(null); setCreating(true) }} />
+            {category && <DataTablePermissions category={category} canManage={Boolean(currentTable?.permissions?.canManage)} onChanged={() => { void load(category, 1, viewStateRef.current, false) }} />}
+            {category && !canEdit && <span className="shrink-0 text-xs text-[#607078]">只读</span>}
+            <DataWorkspaceControls canCreate={canEdit} allColumns={allColumns} viewState={viewState} setViewState={setViewState} changeLogCollapsed={changeLogCollapsed} changeLog={changeLog} setChangeLog={setChangeLog} toggleChangeLog={toggleChangeLog} fieldControls={fieldControls} orderedColumns={orderedColumns} visibleFieldIds={visibleFieldIds} onCreate={() => { setSaveError(null); setCreating(true) }} />
           </div>
         </div>
         <div className="mb-2 flex shrink-0 flex-wrap items-center gap-2">
@@ -323,6 +323,8 @@ export function DataWorkspace() {
         />
         ) : (
         <DataWorkspaceTable
+          key={`${category}-${canEdit}`}
+          readOnly={!canEdit}
           category={currentTable?.category ?? activeList?.category ?? ''}
           columns={columns}
           idField={currentTable?.idField ?? activeList?.idField ?? ''}
@@ -377,7 +379,7 @@ export function DataWorkspace() {
           onToggle={toggleChangeLog}
         />
       )}
-      {creating && category && (
+      {creating && category && canEdit && (
         <DataWorkspaceCreateDialog
           category={category}
           columns={allColumns}
@@ -391,7 +393,7 @@ export function DataWorkspace() {
           }}
         />
       )}
-      {deleting && <DataWorkspaceDeleteConfirm record={deleting} idField={currentTable?.idField ?? ''} busy={saving} onConfirm={() => void confirmDelete()} onCancel={() => { if (!saving) setDeleting(null) }} />}
+      {deleting && canEdit && <DataWorkspaceDeleteConfirm record={deleting} idField={currentTable?.idField ?? ''} busy={saving} onConfirm={() => void confirmDelete()} onCancel={() => { if (!saving) setDeleting(null) }} />}
     </div>
   )
 }
