@@ -30,7 +30,6 @@ export function AdminUserSwitcher({ currentUser, previewUser, onSelect }: {
   const rootRef = useRef<HTMLDivElement>(null)
   const usersControllerRef = useRef<AbortController | null>(null)
   const usersRequestVersionRef = useRef(0)
-  const usersLoadedRef = useRef(false)
   const mountedRef = useRef(true)
   const isSuperAdmin = currentUser.roles.some((role) => role.code === 'super_admin')
   const canLoadOtherUsers = isSuperAdmin && !previewUser
@@ -47,7 +46,6 @@ export function AdminUserSwitcher({ currentUser, previewUser, onSelect }: {
       const payload = await requestJson<{ users: AdminPreviewUser[] }>('/api/admin/users', { signal: controller.signal })
       if (controller.signal.aborted || requestVersion !== usersRequestVersionRef.current) return
       setUsers(payload.users)
-      usersLoadedRef.current = true
     } catch (reason) {
       if (controller.signal.aborted || requestVersion !== usersRequestVersionRef.current) return
       setError(readableApiError(reason, '无法读取用户权限，请稍后重试。'))
@@ -65,7 +63,7 @@ export function AdminUserSwitcher({ currentUser, previewUser, onSelect }: {
   }, [loadUsers])
 
   useEffect(() => {
-    if (open && canLoadOtherUsers && !usersLoadedRef.current) void loadUsers()
+    if (open && canLoadOtherUsers) void loadUsers()
     if (!open) setQuery('')
   }, [canLoadOtherUsers, loadUsers, open])
 

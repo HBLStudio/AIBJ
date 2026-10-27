@@ -3,6 +3,7 @@ import type { Pool } from 'pg'
 import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
 import { isPersonnelRoleCode, type PersonnelRoleCode } from '../../shared/roles.js'
+import { DATA_WORKSPACE_TABLE_NAMES } from '../../shared/reference-config.js'
 import { applyAccessRequestDecision } from './access-requests.js'
 import { loadAccessRequest, type AccessRequestRow } from './access-request-store.js'
 import { escapeLike, JOB_ID_RE, parseLimit, parsePage, requireSuperAdmin, sendAdminAccessError } from './admin-access.js'
@@ -23,6 +24,7 @@ type AdminUserRow = {
   field_key: string | null
   effect: 'allow' | 'deny' | null
   gray_enabled: boolean
+  data_can_read: boolean
 }
 
 const reviewBodySchema = z.object({
@@ -124,6 +126,11 @@ export async function registerAdminPeopleRoutes(app: FastifyInstance, config: Ap
         `SELECT u.feishu_union_id AS union_id, u.name, u.avatar_url, u.is_active,
                 u.default_quoter_union_id, dq.name AS default_quoter_name, dq.avatar_url AS default_quoter_avatar_url,
                 u.gray_enabled,
+                u.is_active AND (
+                  EXISTS (SELECT 1 FROM data_permission_managers m WHERE m.union_id = u.feishu_union_id)
+                  OR EXISTS (SELECT 1 FROM data_table_grants g
+                    WHERE g.union_id = u.feishu_union_id AND g.category = ANY($6::text[]))
+                ) AS data_can_read,
                 r.code AS role_code, r.name AS role_name,
                 p.workspace, p.action_key, p.field_key, p.effect
          FROM (
@@ -144,7 +151,7 @@ export async function registerAdminPeopleRoutes(app: FastifyInstance, config: Ap
          LEFT JOIN roles r ON r.id = ra.role_id
          LEFT JOIN permission_policies p ON p.role_code = r.code AND p.is_published = true
          ORDER BY u.name, u.feishu_union_id, r.code, p.workspace, p.action_key, p.field_key`,
-        [nameLike, isActive, roleCode, paging ? pageSize : null, paging ? (page - 1) * pageSize : 0],
+        [nameLike, isActive, roleCode, paging ? pageSize : null, paging ? (page - 1) * pageSize : 0, DATA_WORKSPACE_TABLE_NAMES],
       )
       const defaultQuoterOptions = await listAssignableDefaultQuoters(pool!)
       const users = new Map<string, {
@@ -173,8 +180,11 @@ export async function registerAdminPeopleRoutes(app: FastifyInstance, config: Ap
         if (row.role_code && row.role_name && !user.roles.some((role) => role.code === row.role_code)) {
           user.roles.push({ code: row.role_code, name: row.role_name })
         }
-        if (row.workspace && row.effect && !user.permissions.some((item) => item.workspace === row.workspace && item.actionKey === row.action_key && item.fieldKey === row.field_key && item.effect === row.effect)) {
+        if (row.workspace && row.effect && !(row.workspace === 'data' && row.action_key === 'workspace.access') && !user.permissions.some((item) => item.workspace === row.workspace && item.actionKey === row.action_key && item.fieldKey === row.field_key && item.effect === row.effect)) {
           user.permissions.push({ workspace: row.workspace, actionKey: row.action_key, fieldKey: row.field_key, effect: row.effect })
+        }
+        if (row.data_can_read && !user.permissions.some((item) => item.workspace === 'data' && item.actionKey === 'workspace.access')) {
+          user.permissions.push({ workspace: 'data', actionKey: 'workspace.access', fieldKey: null, effect: 'allow' })
         }
         users.set(row.union_id, user)
       }

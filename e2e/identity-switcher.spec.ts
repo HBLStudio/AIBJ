@@ -121,3 +121,33 @@ test('allows retrying a failed role switch without reloading the user list', asy
   await expect(page.getByRole('button', { name: '身份切换', exact: true })).toBeVisible()
   expect(selectedRoles).toEqual([null])
 })
+
+test('refreshes table grants when reopening the picker and shows data navigation in a labor-reader preview', async ({ page }) => {
+  await mockIdentityPage(page)
+  let hasTableGrant = false
+  let userRequests = 0
+  await page.route('**/api/admin/users', async (route) => {
+    userRequests += 1
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ users: [{
+      unionId: 'rate-editor', name: '汇率维护人员', avatarUrl: null, isActive: true,
+      roles: [{ code: 'labor_fee_reader', name: '确认工费只读' }],
+      permissions: (hasTableGrant ? ['labor', 'data'] : ['labor']).map((workspace) => ({
+        workspace, actionKey: 'workspace.access', fieldKey: null, effect: 'allow',
+      })),
+    }] }) })
+  })
+  await page.goto('/settings')
+  const picker = page.getByRole('button', { name: '身份切换', exact: true })
+  const panel = page.locator('[data-floating-window]')
+  await picker.click()
+  await expect(panel.getByRole('button', { name: '汇率维护人员 确认工费只读' })).toBeVisible()
+  await picker.click()
+  hasTableGrant = true
+  await picker.click()
+  await expect.poll(() => userRequests).toBe(2)
+  await expect(panel.getByText('正在读取用户权限…')).toHaveCount(0)
+  await panel.getByRole('button', { name: '汇率维护人员 确认工费只读' }).click()
+  await expect(page.getByRole('button', { name: '预览：汇率维护人员 · 确认工费只读', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: '数据管理', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: '工费审核', exact: true })).toBeVisible()
+})
