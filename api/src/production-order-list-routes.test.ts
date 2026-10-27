@@ -51,6 +51,7 @@ test('production list total applies column filters while summary keeps overall c
             quote_description: null,
             product_images: [],
             payload_order_type: ['样品'],
+            list_payload: { style: '耳圈', material: 'S925' },
             create_method: 'manual',
             order_type: '样品',
             cad_result: null,
@@ -94,6 +95,9 @@ test('production list total applies column filters while summary keeps overall c
   assert.equal(body.summary.product_media, 2)
   assert.equal(body.summary.remake, 1)
   assert.equal(body.records.length, 1)
+  const record = body.records[0] as { style?: string | null; material?: string | null }
+  assert.equal(record.style, '耳圈')
+  assert.equal(record.material, 'S925')
 
   const filteredTotal = captured.find((item) => item.sql.includes('SELECT COUNT(*)::text AS count'))
   assert.ok(filteredTotal)
@@ -108,6 +112,8 @@ test('production list total applies column filters while summary keeps overall c
   assert.doesNotMatch(listSql, /pq\.production_order_id = po\.id\s+OR/)
   assert.match(listSql, /AS sku_source/)
   assert.match(listSql, /AS sync_status/)
+  assert.match(listSql, /q\.payload #>> '\{fields,款式\}'/)
+  assert.match(listSql, /q\.payload #>> '\{fields,材质\}'/)
   assert.doesNotMatch(listSql, /ORDER BY pq\.(?:created_at|updated_at) DESC/)
 })
 

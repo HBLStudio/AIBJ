@@ -4,6 +4,12 @@ import type { ColumnFilterExpression } from './list-column-filters.js'
 import { productionAttachmentImages, productionPayloadObject } from './production-order-fields.js'
 
 const textSql = (field: string) => `NULLIF(BTRIM(po.payload->>'${field}'), '')`
+
+// Quote-created production orders keep the product fields on the related quote
+// rather than copying them into the production payload. Prefer an explicit
+// production value, then fall back to the immutable quote snapshot fields.
+export const productionListStyleSql = `COALESCE(${textSql('style')}, NULLIF(BTRIM(q.payload #>> '{fields,款式}'), ''), '')`
+export const productionListMaterialSql = `COALESCE(${textSql('material')}, NULLIF(BTRIM(q.payload #>> '{fields,材质}'), ''), '')`
 const booleanSql = (field: string) => {
   const value = field === 'needsCadConfirmation'
     ? `CASE WHEN po.payload->>'workflowEntry' = 'labor' THEN 'false' ELSE po.payload->>'${field}' END`
@@ -22,14 +28,18 @@ export const productionExtraColumnExpressions: Record<string, ColumnFilterExpres
     expression: `CASE WHEN jsonb_typeof(po.payload->'${field}') = 'array' THEN CASE WHEN jsonb_array_length(po.payload->'${field}') > 0 THEN '1' ELSE '' END ELSE '' END`, type: 'image',
   } satisfies ColumnFilterExpression]),
 ])
-productionExtraColumnExpressions.style = { expression: textSql('style'), type: 'select', options: STYLE_OPTIONS }
-productionExtraColumnExpressions.material = { expression: textSql('material'), type: 'select', options: MATERIAL_OPTIONS }
+productionExtraColumnExpressions.style = { expression: productionListStyleSql, type: 'select', options: STYLE_OPTIONS }
+productionExtraColumnExpressions.material = { expression: productionListMaterialSql, type: 'select', options: MATERIAL_OPTIONS }
 productionExtraColumnExpressions.urgency = { expression: textSql('urgency'), type: 'select', options: ['紧急', '正常交期'] }
 
 export function productionListExtraPayloadSql(canSeeSupplier: boolean) {
   const fields = [...productionListTextFields, ...productionListNumberFields, ...productionListBooleanFields, ...productionListAttachmentFields]
     .filter((field) => canSeeSupplier || !productionListRestrictedFields.has(field))
-  return `jsonb_build_object(${fields.map((field) => `'${field}', ${field === 'needsCadConfirmation' ? "CASE WHEN po.payload->>'workflowEntry' = 'labor' THEN 'false'::jsonb ELSE po.payload->'needsCadConfirmation' END" : `po.payload->'${field}'`}`).join(', ')})`
+  return `jsonb_build_object(${fields.map((field) => {
+    if (field === 'style') return `'style', to_jsonb(${productionListStyleSql})`
+    if (field === 'material') return `'material', to_jsonb(${productionListMaterialSql})`
+    return `'${field}', ${field === 'needsCadConfirmation' ? "CASE WHEN po.payload->>'workflowEntry' = 'labor' THEN 'false'::jsonb ELSE po.payload->'needsCadConfirmation' END" : `po.payload->'${field}'`}`
+  }).join(', ')})`
 }
 
 export function productionListExtraValues(orderId: string, value: unknown, canSeeSupplier: boolean) {
