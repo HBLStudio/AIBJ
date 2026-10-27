@@ -48,6 +48,7 @@ test('production field config includes 产品图 through 记录 ID and default v
   assert.equal(productionFieldById.get('sku')?.label, 'SKU')
   assert.equal(productionFieldById.get('businessSku')?.label, '业务 SKU')
   assert.equal(productionFieldById.get('followerSku')?.label, '跟单 SKU')
+  assert.equal(productionFieldById.get('orderType')?.label, '订单类型')
   assert.equal(productionFieldValue('businessSku', record), 'MOE57-14K')
   assert.equal(productionFieldValue('followerSku', record), 'FOLLOW-MOE57')
   assert.equal(productionFieldValue('handler', record), '跟单甲')
