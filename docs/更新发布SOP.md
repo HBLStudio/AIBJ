@@ -98,7 +98,7 @@ pwsh.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\Test-AIBJDep
 
 预检失败常见原因见第 7 节。不要加 `-SkipPreflight`。
 
-本轮改动相关的 lint / 单测 / `npx.cmd tsc -b` / 必要 Playwright 必须已经通过。发布脚本会 `npm.cmd run build`，Web 的 `tsc -b` 失败会整次失败且不切流。
+本轮改动相关的 lint / 单测 / `npx.cmd tsc -b` / 必要 Playwright 必须已经通过。根级 tsc -b 检查 Web、API 和 Worker 的生产构建源码；测试套件由工作区测试命令运行，结果另行确认。发布脚本会 `npm.cmd run build`，Web 的 `tsc -b` 失败会整次失败且不切流。
 
 ## 4. 发布（唯一入口）
 
