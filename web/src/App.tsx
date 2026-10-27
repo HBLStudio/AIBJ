@@ -15,7 +15,7 @@ import type { AdminPreviewUser } from './AdminUserSwitcher'
 import { AsyncLoadBoundary } from './AsyncLoadBoundary'
 import { AccessDeniedPage } from './AccessDeniedPage'
 import { detailPublicRecordId } from './detailRecordId'
-import { getWorkspace, getWorkspaceFromPath, roleHomeWorkspace, workspaceCatalog, workspacePaths, type WorkspaceId } from './workspaceCatalog'
+import { getVisibleWorkspaces, getWorkspace, getWorkspaceFromPath, roleHomeWorkspace, workspacePaths, type WorkspaceId } from './workspaceCatalog'
 import { AuthUnavailablePage } from './AuthUnavailablePage'
 import { AppShell } from './AppShell'
 import { AppHeader } from './AppHeader'
@@ -102,7 +102,7 @@ function App() {
         .map((item) => item.workspace))
     const roles = previewUser?.previewRoleCode ? [previewUser.previewRoleCode] : currentUser?.actingRoleCode ? [currentUser.actingRoleCode] : (previewUser?.roles ?? currentUser?.roles ?? []).map((role) => role.code)
     if (!currentUser?.grayEnabled && !roles.some((role) => ['super_admin', 'sales', 'order_follower'].includes(role))) workspaceIds.delete('production')
-    return workspaceCatalog.filter((item) => item.id === 'settings' || item.id === 'workflow' || workspaceIds.has(item.id))
+    return getVisibleWorkspaces(workspaceIds)
   }, [currentUser, previewUser])
   const rootRoleCodes = previewUser?.previewRoleCode ? [previewUser.previewRoleCode] : (previewUser?.roles ?? currentUser?.roles ?? []).map((role) => role.code)
   const roleHome = roleHomeWorkspace(rootRoleCodes, visibleWorkspaces)

@@ -23,6 +23,7 @@ import { enqueueProductionUpdate } from './production-order-updates.js'
 import { findSupplierRoster } from './purchaser-users.js'
 import { enqueueJob } from './job-enqueue.js'
 import { assignProductionHandler } from './production-order-assignment.js'
+import { deleteDirectlyVoidedProductionOrder } from './production-order-direct-void.js'
 import { hasProductionOwnerRole, productionNeedsCadConfirmation } from '../../shared/production-entry.js'
 export { applyProductionContractExportStatus, enqueueProductionOrderFieldUpdate, enqueueProductionUpdate, resolveBossUnionId, revertProductionContractExportStatus, revertProductionContractIssueStatus, setProductionWorkflowStatusByRecordId } from './production-order-updates.js'
 
@@ -155,6 +156,11 @@ export async function applyProductionAction(
       && !row.handler_union_id?.trim() && !(typeof payload.handlerId === 'string' && payload.handlerId.trim())) {
       throw Object.assign(new Error('production_order_void_handler_required'), { statusCode: 409 })
     }
+    if (action === 'void' && productionCanDirectVoid(state)) {
+      const result = await deleteDirectlyVoidedProductionOrder(client, row, session)
+      await client.query('COMMIT')
+      return result
+    }
     if (productionActionReasonRequired(action, extra) && !input.reason?.trim()) {
       throw Object.assign(new Error('production_order_reason_required'), { statusCode: 400 })
     }
@@ -227,11 +233,7 @@ export async function applyProductionAction(
       }
       if (input.sampleResult === '重新做') clearProductionSampleMedia(payload, patch)
     } else if (action === 'void') {
-      if (productionCanDirectVoid(state)) {
-        column.void_status = '作废'
-        column.void_confirmed_at = now
-        Object.assign(patch, productionUpdateFields({ voidStatus: '作废' }))
-      }
+      // Later-stage requests wait for the assigned follower to confirm.
     } else if (action === 'mark_shipped') {
       const shipped = input.shipped || '已发货'
       if (!isProductionShipped(shipped)) throw Object.assign(new Error('production_order_shipped_invalid'), { statusCode: 400 })
@@ -339,7 +341,7 @@ export async function applyProductionAction(
       throw Object.assign(new Error('production_order_action_invalid'), { statusCode: 400 })
     }
     const nextStatus = action === 'confirm_order' && row.workflow_status !== '待指派跟单员' ? row.workflow_status : productionNextStatus(action, extra, typeof column.order_type === 'string' ? column.order_type : row.order_type, productionHasAttachment(payload, 'cadImages', 'CAD图'), productionNeedsCadConfirmation(payload))
-    if (nextStatus) column.workflow_status = action === 'void' && productionCanDirectVoid(state) ? '已作废' : nextStatus
+    if (nextStatus) column.workflow_status = nextStatus
     const assignments: string[] = ['payload = $2', 'sync_status = CASE WHEN $3 THEN \'pending\' ELSE sync_status END']
     const values: unknown[] = [orderId, { ...payload }, Boolean(row.feishu_record_id && Object.keys(patch).length)]
     const add = (sql: string, value: unknown) => {
@@ -364,7 +366,7 @@ export async function applyProductionAction(
       await client.query(
         `INSERT INTO production_order_comments (production_order_id, author_union_id, author_name, body, comment_type, approval_action)
          VALUES ($1, $2, $3, $4, 'general', $5)`,
-        [orderId, session.unionId, session.name?.trim() || session.unionId, reason, action === 'void' && productionCanDirectVoid(state) ? 'void:direct' : productionCommentApprovalAction(action, extra)],
+        [orderId, session.unionId, session.name?.trim() || session.unionId, reason, productionCommentApprovalAction(action, extra)],
       )
     }
     await client.query(
@@ -381,7 +383,7 @@ export async function applyProductionAction(
     )
     await enqueueProductionUpdate(client, orderId, row.feishu_record_id, patch)
     await client.query('COMMIT')
-    return { id: orderId, ...column, ...(copiedOrderId ? { copiedOrderId } : {}) }
+    return { id: orderId, deleted: false, ...column, ...(copiedOrderId ? { copiedOrderId } : {}) }
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined)
     throw error

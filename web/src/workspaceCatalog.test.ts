@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { getWorkspaceFromPath, managementWorkspaceSections, matchWorkspacePath, splitWorkspaceNav, workspaceCatalog, workspaceNames } from './workspaceCatalog'
+import { getVisibleWorkspaces, getWorkspaceFromPath, managementWorkspaceSections, matchWorkspacePath, splitWorkspaceNav, workspaceCatalog, workspaceNames } from './workspaceCatalog'
+
+test('personal settings and workflow do not grant workspace access on their own', () => {
+  assert.deepEqual(getVisibleWorkspaces(new Set()), [])
+  assert.deepEqual(getVisibleWorkspaces(new Set(['settings', 'workflow'])), [])
+  assert.deepEqual(getVisibleWorkspaces(new Set(['unknown'])), [])
+})
+
+test('authorized workspaces retain personal settings and workflow in catalog order', () => {
+  assert.deepEqual(getVisibleWorkspaces(new Set(['quotation'])).map((item) => item.id), ['quotation', 'settings', 'workflow'])
+  assert.deepEqual(getVisibleWorkspaces(new Set(['data'])).map((item) => item.id), ['data', 'settings', 'workflow'])
+})
 
 test('business workspaces are jewelry quote, production data, labor, then contract', () => {
   assert.deepEqual(

@@ -76,7 +76,7 @@ export function ProductionDetailPage({
     mutationFn: (body: FormData) => requestJson(`/api/production-workspace/${encodeURIComponent(orderId!)}`, { method: 'PATCH', body }),
   })
   const actionMutation = useMutation({
-    mutationFn: ({ body, extraHeaders }: { body: Record<string, unknown>; extraHeaders?: HeadersInit }) => requestJson(`/api/production-workspace/${encodeURIComponent(orderId!)}/actions`, {
+    mutationFn: ({ body, extraHeaders }: { body: Record<string, unknown>; extraHeaders?: HeadersInit }) => requestJson<{ deleted?: boolean }>(`/api/production-workspace/${encodeURIComponent(orderId!)}/actions`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...extraHeaders },
       body: JSON.stringify(body),
@@ -236,13 +236,19 @@ export function ProductionDetailPage({
     if (!voidAction && dirty && !(await saveFields(false))) return false
     setActionError(null)
     try {
-      await actionMutation.mutateAsync({ body, extraHeaders })
+      const result = await actionMutation.mutateAsync({ body, extraHeaders })
       if (voidAction && detail) {
         setSku(detail.sku || '')
         setProductionRequirements(detail.productionRequirements || '')
         setFollowerSku(productionPayloadText(detail.payload, 'followerSku'))
         setFollowerRequirements(productionPayloadText(detail.payload, 'followerRequirements'))
         setCadFiles([]); setSampleFiles([]); setMoldFiles([])
+      }
+      if (result.deleted) {
+        queryClient.setQueryData(['production-order-detail', orderId], null)
+        await navigate(workspaceListReturnPath(location.state, '/production-orders'), { replace: true })
+        notify('success', '生产单已删除', '生产单已作废并删除。')
+        return true
       }
       setCommentsRefreshKey((value) => value + 1)
       try {

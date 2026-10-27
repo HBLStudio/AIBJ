@@ -97,7 +97,7 @@ export function AppHeader(props: AppHeaderProps) {
           {currentUser?.roles.some((role) => role.code === 'super_admin') && <Suspense fallback={null}><AdminUserSwitcher currentUser={currentUser} previewUser={previewUser} onSelect={props.onActingRoleSelect} /></Suspense>}
           <Suspense fallback={<span aria-hidden="true" className="size-10" />}><HeaderInbox /></Suspense>
           <div className="hidden h-8 w-px bg-border sm:block" />
-          <Link to="/settings" aria-label="操作设置" title="操作设置" className="grid size-10 place-items-center rounded-control border border-border-strong bg-surface text-muted transition hover:border-brand/50 hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><Settings size={18} /></Link>
+          {visibleWorkspaces.some((item) => item.id === 'settings') && <Link to="/settings" aria-label="操作设置" title="操作设置" className="grid size-10 place-items-center rounded-control border border-border-strong bg-surface text-muted transition hover:border-brand/50 hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><Settings size={18} /></Link>}
           <div className="flex items-center gap-2">
             <PersonAvatar person={{ name: currentUser?.name ?? '未登录', avatarUrl: currentUser?.avatarUrl }} size="md" />
             <div className="hidden max-w-44 sm:block">

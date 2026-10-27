@@ -1,4 +1,5 @@
 import { contractExportImageGroups } from './contract-export-creation-images.js'
+import { contractExportFollowerName, loadContractExportFollowerNames } from './contract-export-people.js'
 export { contractExportUsesProductPackagingImages } from './contract-export-creation-images.js'
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
@@ -132,6 +133,7 @@ export function toContractExportRecord(
   related?: RelatedQuoteSnapshot | null,
   supplierNotes = '',
   supplierNoteImages: ContractExportImageRef[] = [],
+  followerNames?: ReadonlyMap<string, string>,
 ): ContractExportRecord {
   const fields = payloadFields(row.fields)
   const detail = mapLaborDetail(row, related)
@@ -147,7 +149,7 @@ export function toContractExportRecord(
     laborFee,
     versionFee,
     orderType: displayProductionOrderType(fields.订单类型),
-    handler: payloadFieldText(fields.跟单员) || row.purchaser_name || '',
+    handler: contractExportFollowerName(row, 'supplier-contract', followerNames),
     quoteNotes: withSilverInventoryRemark(detail.productionRequirements, supplierNotes),
     cadImages: uniqueAttachmentRefs(
       contractExportImageGroups(fields, detail.material ?? '', Boolean(detail.designDevUpload)),
@@ -215,6 +217,7 @@ export function toPurchaseExportRecord(
   related?: RelatedQuoteSnapshot | null,
   supplierNotes = '',
   supplierNoteImages: ContractExportImageRef[] = [],
+  followerNames?: ReadonlyMap<string, string>,
 ): PurchaseExportRecord {
   const base = toContractExportRecord(row, related, supplierNotes, supplierNoteImages)
   const fields = payloadFields(row.fields)
@@ -245,7 +248,7 @@ export function toPurchaseExportRecord(
     quantity: base.quantity,
     silverPrice: numberOrEmpty(detail.silverPrice, calculationFields.银价),
     laborFee: base.laborFee,
-    handler: payloadFieldText(productionFields.跟单员) || payloadFieldText(fields.跟单员) || base.handler,
+    handler: contractExportFollowerName(row, 'purchase', followerNames),
     quoteNotes: withSilverInventoryRemark(
       row.labor_status === '审核通过' ? detail.productionRequirements : purchaseFollowerRequirements(fields, productionFields),
       supplierNotes,
@@ -340,6 +343,7 @@ export async function exportSupplierContracts(
     resolved.flatMap((row) => [laborRelatedQuoteId(payloadFields(row.fields)), row.production_order_quote_record_id]),
   )
   const supplierNotesByRowId = await loadContractExportSupplierNotes(pool, resolved)
+  const followerNames = await loadContractExportFollowerNames(pool, resolved, mode)
   const records = resolved.map((row) => {
     const relatedId = laborRelatedQuoteId(payloadFields(row.fields)) || row.production_order_quote_record_id
     const notes = supplierNotesByRowId.get(row.id)
@@ -350,12 +354,14 @@ export async function exportSupplierContracts(
         related,
         notes?.text ?? '',
         notes?.images ?? [],
+        followerNames,
       )
       : toContractExportRecord(
       row,
       related,
       notes?.text ?? '',
       notes?.images ?? [],
+      followerNames,
     )
   })
   const workbook = mode === 'purchase'

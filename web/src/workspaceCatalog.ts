@@ -38,6 +38,13 @@ export function getWorkspace(id: WorkspaceId) {
   return workspaceCatalog.find((item) => item.id === id)!
 }
 
+/** Personal pages accompany an authorized workspace; they cannot grant Web access. */
+export function getVisibleWorkspaces(workspaceIds: ReadonlySet<string>): WorkspaceItem[] {
+  const hasWorkspace = workspaceCatalog.some((item) => item.id !== 'settings' && item.id !== 'workflow' && workspaceIds.has(item.id))
+  if (!hasWorkspace) return []
+  return workspaceCatalog.filter((item) => item.id === 'settings' || item.id === 'workflow' || workspaceIds.has(item.id))
+}
+
 const ROLE_HOME_ORDER: Array<[string, WorkspaceId]> = [
   ['super_admin', 'overview'],
   ['boss', 'overview'],
@@ -49,11 +56,10 @@ const ROLE_HOME_ORDER: Array<[string, WorkspaceId]> = [
   ['labor_fee_reader', 'labor'],
 ]
 
-export function roleHomeWorkspace(roleCodes: string[], available: WorkspaceItem[] = workspaceCatalog): WorkspaceId {
+export function roleHomeWorkspace(roleCodes: string[], available: WorkspaceItem[] = workspaceCatalog): WorkspaceId | undefined {
   const availableIds = new Set(available.map((item) => item.id))
   return ROLE_HOME_ORDER.find(([role, workspace]) => roleCodes.includes(role) && availableIds.has(workspace))?.[1]
     ?? available[0]?.id
-    ?? 'quotation'
 }
 
 function matchesPath(pathname: string, base: string) {

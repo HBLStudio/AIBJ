@@ -17,7 +17,7 @@ async function fixture(page: Page, status: string, role = 'sales', mobile = fals
   }
   const bodies: Record<string, unknown>[] = []
   const comments: Record<string, unknown>[] = []
-  const control = { failures: 0, patches: 0 }
+  const control = { failures: 0, patches: 0, deleted: false, detailReads: 0, commentReads: 0 }
   const updateActions = () => {
     detail.actions = detail.status === '待确认作废' ? (role === 'order_follower' ? ['confirm_void'] : [])
       : ['已完成', '已作废'].includes(detail.status) || role !== 'sales' ? []
@@ -27,12 +27,17 @@ async function fixture(page: Page, status: string, role = 'sales', mobile = fals
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/auth/me') return route.fulfill({ json: { user: { unionId: role === 'sales' ? 'void-sales' : 'void-follower', name: role === 'sales' ? '测试业务员' : '测试跟单员', grayEnabled: true, roles: [{ code: role, name: role === 'sales' ? '业务员' : '跟单员' }] } } })
+    if (path === '/api/production-workspace') return route.fulfill({ json: { records: control.deleted ? [] : [detail], total: control.deleted ? 0 : 1 } })
     if (path.endsWith('/po-independent-void/actions')) {
       const body = route.request().postDataJSON() as Record<string, unknown>
       bodies.push(body)
       if (control.failures-- > 0) return route.fulfill({ status: 409, json: { error: 'production_order_action_forbidden' } })
       const beforeStatus = detail.status
       const direct = beforeStatus === '待指派跟单员'
+      if (direct) {
+        control.deleted = true
+        return route.fulfill({ json: { id: detail.id, deleted: true } })
+      }
       detail.status = body.action === 'confirm_void' || direct ? '已作废' : '待确认作废'
       detail.voided = detail.status === '已作废'
       detail.voidStatus = detail.voided ? '作废' : null
@@ -42,9 +47,14 @@ async function fixture(page: Page, status: string, role = 'sales', mobile = fals
       updateActions()
       return route.fulfill({ json: { id: detail.id } })
     }
-    if (path.endsWith('/po-independent-void/comments')) return route.fulfill({ json: { comments } })
+    if (path.endsWith('/po-independent-void/comments')) {
+      control.commentReads++
+      return route.fulfill({ json: { comments } })
+    }
     if (path.endsWith('/po-independent-void')) {
       if (route.request().method() === 'PATCH') control.patches++
+      else control.detailReads++
+      if (control.deleted) return route.fulfill({ status: 404, json: { error: 'production_order_not_found' } })
       return route.fulfill({ json: detail })
     }
     return route.fulfill({ json: { users: [], records: [], notifications: [], unreadCount: 0, fields: [], policies: [], comments: [] } })
@@ -74,25 +84,54 @@ test('independent void is visible in every unfinished step and outside the CAD m
   await page.screenshot({ path: testInfo.outputPath('independent-void-entry.png'), fullPage: true })
 })
 
-test('assignment void requires a reason and directly finishes without saving incomplete fields', async ({ page }, testInfo) => {
+test('assignment void only confirms then deletes and returns to the list without saving incomplete fields', async ({ page }, testInfo) => {
   const state = await fixture(page, '待指派跟单员')
   await page.getByRole('textbox', { name: '业务 SKU', exact: true }).fill('未保存修改')
   await page.getByRole('button', { name: '直接作废', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '作废生产单' })
+  await expect(dialog).toContainText('直接作废并删除此生产单')
+  await expect(dialog).toContainText('当前未保存的资料修改不会保存')
   await expect(dialog).toContainText('无需跟单员同意')
-  await expect(dialog.getByRole('button', { name: '确认作废', exact: true })).toBeDisabled()
-  await dialog.getByRole('textbox', { name: '作废原因' }).fill('客户取消生产')
+  await expect(dialog.getByRole('textbox', { name: '作废原因' })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: '确认作废', exact: true })).toBeEnabled()
+  await page.screenshot({ path: testInfo.outputPath('direct-void-confirm.png'), fullPage: true })
+  await expect(page.getByText('暂无评论', { exact: true })).toBeVisible()
+  const detailReads = state.control.detailReads
+  const commentReads = state.control.commentReads
   await dialog.getByRole('button', { name: '确认作废', exact: true }).click()
-  await expect.poll(() => state.bodies).toEqual([{ action: 'void', reason: '客户取消生产' }])
+  await expect.poll(() => state.bodies).toEqual([{ action: 'void' }])
+  await expect(page).toHaveURL(/\/production-orders$/)
+  expect(state.control.deleted).toBe(true)
   expect(state.control.patches).toBe(0)
+  expect(state.control.detailReads).toBe(detailReads)
+  expect(state.control.commentReads).toBe(commentReads)
+  expect(state.comments).toHaveLength(0)
   expect(state.detail.sku).toBe('VOID-KEEP')
-  await expect(page.getByRole('heading', { name: '当前步骤' })).toHaveCount(0)
-  const steps = page.getByLabel('生产流程进度').locator('ol > li')
-  await expect(steps).toHaveCount(1)
-  await expect(steps.first()).toContainText('已作废')
-  await expect(steps.first()).toContainText('测试业务员')
-  await expect(page.getByRole('complementary', { name: '评论区' })).toContainText('生产单作废 · 直接作废')
+  await expect(page.getByRole('dialog', { name: '有未保存的修改' })).toHaveCount(0)
+  await expect(page.getByText('VOID-KEEP', { exact: true })).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('direct-void-result.png'), fullPage: true })
+  await page.goto('/production-orders/po-independent-void')
+  await expect(page).toHaveURL(/\/production-orders$/)
+  await expect(page.getByText('VOID-KEEP', { exact: true })).toHaveCount(0)
+})
+
+test('assignment void cancellation keeps the order and a failed confirmation can retry', async ({ page }) => {
+  const state = await fixture(page, '待指派跟单员')
+  await page.getByRole('button', { name: '直接作废', exact: true }).click()
+  let dialog = page.getByRole('dialog', { name: '作废生产单' })
+  await dialog.getByRole('button', { name: '取消', exact: true }).click()
+  expect(state.bodies).toHaveLength(0)
+  expect(state.control.deleted).toBe(false)
+  await page.getByRole('button', { name: '直接作废', exact: true }).click()
+  dialog = page.getByRole('dialog', { name: '作废生产单' })
+  state.control.failures = 1
+  await dialog.getByRole('button', { name: '确认作废', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toContainText('当前状态不能执行这个操作')
+  expect(state.control.deleted).toBe(false)
+  await expect(page).toHaveURL(/\/production-orders\/po-independent-void$/)
+  await dialog.getByRole('button', { name: '确认作废', exact: true }).click()
+  await expect(page).toHaveURL(/\/production-orders$/)
+  expect(state.bodies).toEqual([{ action: 'void' }, { action: 'void' }])
 })
 
 test('later request waits for follower approval and keeps CAD and linked details', async ({ page }, testInfo) => {
@@ -100,6 +139,7 @@ test('later request waits for follower approval and keeps CAD and linked details
   await page.getByRole('button', { name: '申请作废', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '申请作废' })
   await expect(dialog).toContainText('工费和合同记录保留')
+  await expect(dialog.getByRole('button', { name: '提交申请', exact: true })).toBeDisabled()
   await dialog.getByRole('textbox', { name: '作废原因' }).fill('客户停单')
   await dialog.getByRole('button', { name: '提交申请', exact: true }).click()
   await expect.poll(() => state.detail.status).toBe('待确认作废')
