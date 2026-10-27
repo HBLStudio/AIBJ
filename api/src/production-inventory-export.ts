@@ -60,13 +60,8 @@ export async function loadProductionInventoryExportRows(pool: Pool, config: AppC
   // Reject the whole batch if a selected record was deleted or is no longer visible.
   if (ids.some((id) => !byId.has(id))) throw new ProductionInventoryExportError('production_inventory_export_record_forbidden', 403)
   const resolved = ids.map((id) => byId.get(id)!)
-  const missing = resolved.filter((row) => !row.sku?.trim() || !row.requirements?.trim())
-  if (missing.length) {
-    const details = missing.slice(0, 20).map((row) => `${row.business_id || row.id}：${[!row.sku?.trim() && 'SKU', !row.requirements?.trim() && '生产要求'].filter(Boolean).join('、')}`).join('；')
-    throw new ProductionInventoryExportError('production_inventory_export_required', 400, `${details}${missing.length > 20 ? `；共 ${missing.length} 条缺失` : ''}`)
-  }
   return resolved.map((row) => ({
-    sku: row.sku!.trim(), requirements: row.requirements!.trim(),
+    sku: row.sku?.trim() || '', requirements: row.requirements?.trim() || '',
     supplier: row.supplier || '', salesperson: row.salesperson || '', purchaser: row.purchaser || '',
   }))
 }

@@ -1,13 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
 
-async function mockWorkspace(page: Page, role = 'order_follower', exportFailure = false) {
+async function mockWorkspace(page: Page, role = 'order_follower', exportFailure = false, blankFields = false) {
   const exports: string[][] = []
   const selections: URL[] = []
   let fail = exportFailure
   const records = Array.from({ length: 12 }, (_, index) => ({
     id: 'inventory-order-' + index, businessId: 'SC20261027' + String(index + 1).padStart(4, '0'),
-    feishuRecordId: null, sku: 'FOLLOW-' + index, followerSku: 'FOLLOW-' + index, businessSku: 'BUSINESS-' + index,
-    image: null, productionRequirements: '库存导出验证 ' + index, status: '待确认供应商', orderType: '大货',
+    feishuRecordId: null, sku: blankFields ? null : 'FOLLOW-' + index, followerSku: blankFields ? null : 'FOLLOW-' + index, businessSku: blankFields ? null : 'BUSINESS-' + index,
+    image: null, productionRequirements: blankFields ? null : '库存导出验证 ' + index, status: '待确认供应商', orderType: '大货',
     createMethod: 'manual', createMethodLabel: '人工创建', handler: null, salesperson: null,
     supplier: '供应商甲', createdAt: '2026-10-27T00:00:00Z',
   }))
@@ -33,7 +33,7 @@ async function mockWorkspace(page: Page, role = 'order_follower', exportFailure 
   })
   await page.route('**/api/production-workspace/inventory-export', async (route) => {
     exports.push(route.request().postDataJSON().recordIds)
-    if (fail) return route.fulfill({ status: 400, json: { error: 'production_inventory_export_required', details: 'SC202610270001：SKU', requestId: 'inventory-request' } })
+    if (fail) return route.fulfill({ status: 500, json: { error: 'production_inventory_export_failed', requestId: 'inventory-request' } })
     return route.fulfill({ contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers: { 'content-disposition': 'attachment; filename="inventory-sku.xlsx"' }, body: Buffer.from('mock-download') })
   })
   return { exports, selections, recover: () => { fail = false } }
@@ -112,13 +112,25 @@ test('production row selection follows existing click and keyboard preference', 
   await expect(page).toHaveURL(/\/production-orders$/)
 })
 
-test('inventory export failure lists missing fields and allows retry without losing selections', async ({ page }) => {
+test('inventory export downloads records with blank SKU and requirements', async ({ page }) => {
+  const fixture = await mockWorkspace(page, 'order_follower', false, true)
+  await page.goto('/production-orders')
+  await expect(page.locator('tbody tr')).toHaveCount(10)
+  await page.locator('[data-workspace-select-all="production"]').click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: '批量导出', exact: true }).click()
+  expect((await download).suggestedFilename()).toBe('inventory-sku.xlsx')
+  expect(fixture.exports).toEqual([Array.from({ length: 10 }, (_, index) => 'inventory-order-' + index)])
+  await expect(page.getByText(/请补齐必填字段/)).toHaveCount(0)
+})
+
+test('inventory export failure allows retry without losing selections', async ({ page }) => {
   const fixture = await mockWorkspace(page, 'order_follower', true)
   await page.goto('/production-orders')
   await page.getByRole('checkbox', { name: '选择生产单 SC202610270001', exact: true }).check()
   const button = page.getByRole('button', { name: '批量导出', exact: true })
   await button.click()
-  await expect(page.getByText(/导出失败，请补齐必填字段：SC202610270001：SKU/).first()).toBeVisible()
+  await expect(page.getByText(/库存 SKU 导出失败，请稍后重试/).first()).toBeVisible()
   await expect(button).toBeEnabled()
   await expect(page.getByRole('checkbox', { name: '选择生产单 SC202610270001', exact: true })).toBeChecked()
   fixture.recover()

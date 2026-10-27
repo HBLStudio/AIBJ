@@ -33,9 +33,9 @@ export async function createProductionInventoryWorkbook(rows: ProductionInventor
     for (let column = 1; column <= 77; column += 1) {
       row.getCell(column).style = structuredClone(source.getCell(2, column).style)
     }
-    row.getCell('A').value = item.sku
+    row.getCell('A').value = item.sku || null
     row.getCell('A').numFmt = '@'
-    row.getCell('B').value = item.requirements
+    row.getCell('B').value = item.requirements || null
     row.getCell('C').value = PRODUCTION_INVENTORY_SKU_STATUS
     row.getCell('Q').value = PRODUCTION_INVENTORY_WAREHOUSE
     row.getCell('W').value = item.supplier || null

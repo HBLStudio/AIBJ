@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { FileOutput } from 'lucide-react'
 import { MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS } from '../../shared/production-inventory-export'
-import { requestBlob, ApiError } from './apiClient'
+import { requestBlob } from './apiClient'
 import { downloadBlob } from './downloadFile'
 import { useOperationCenter } from './OperationCenter'
 import { UiButton } from './UiButton'
@@ -29,12 +29,6 @@ export function ProductionInventoryExportButton({ selectedIds, selecting }: { se
           downloadBlob(result.blob, result.fileName || '库存SKU.xlsx')
           setStage('finish')
           return ids[0]
-        } catch (error) {
-          if (error instanceof ApiError && error.code === 'production_inventory_export_required') {
-            const details = error.details
-            if (typeof details === 'string') throw new Error(`导出失败，请补齐必填字段：${details}${error.requestId ? `。请求 ID：${error.requestId}` : ''}`)
-          }
-          throw error
         } finally {
           busyRef.current = false
           setBusy(false)

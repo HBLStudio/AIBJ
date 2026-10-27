@@ -8,9 +8,9 @@ function replaceFetch(t: test.TestContext, implementation: typeof fetch) {
   t.after(() => { globalThis.fetch = originalFetch })
 }
 
-test('requestBlob preserves actionable export validation details', async (t) => {
-  replaceFetch(t, (async () => new Response(JSON.stringify({ error: 'production_inventory_export_required', details: 'SC202610270001：SKU', requestId: 'inventory-1' }), { status: 400 })) as typeof fetch)
-  await assert.rejects(requestBlob('/api/production-workspace/inventory-export'), (error: unknown) => error instanceof ApiError && error.details === 'SC202610270001：SKU' && error.requestId === 'inventory-1')
+test('requestBlob preserves export error details and request IDs', async (t) => {
+  replaceFetch(t, (async () => new Response(JSON.stringify({ error: 'production_inventory_export_record_forbidden', details: 'SC202610270001', requestId: 'inventory-1' }), { status: 403 })) as typeof fetch)
+  await assert.rejects(requestBlob('/api/production-workspace/inventory-export'), (error: unknown) => error instanceof ApiError && error.details === 'SC202610270001' && error.requestId === 'inventory-1')
 })
 
 test('requestJson returns JSON payloads and preserves API error metadata', async (t) => {

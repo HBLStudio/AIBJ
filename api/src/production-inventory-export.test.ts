@@ -54,17 +54,14 @@ test('inventory export rejects missing or newly invisible records atomically', a
   await assert.rejects(loadProductionInventoryExportRows(pool, config, { ...input, recordIds: ['order-1', 'other'] }), /production_inventory_export_record_forbidden/)
 })
 
-test('inventory export accepts the list SKU fallback and reports only missing list SKU or requirements', async () => {
+test('inventory export accepts the list SKU fallback and leaves missing fields blank', async () => {
   const fallbackPool = { query: async () => ({ rows: [{ ...row(), sku: 'BUSINESS' }] }) } as unknown as Pool
   assert.equal((await loadProductionInventoryExportRows(fallbackPool, config, input))[0]!.sku, 'BUSINESS')
-  for (const missing of [{ sku: ' ', requirements: '生产要求' }, { sku: 'FOLLOW', requirements: null }]) {
+  for (const missing of [{ sku: ' ', requirements: '生产要求' }, { sku: 'FOLLOW', requirements: null }, { sku: null, requirements: undefined }, { sku: '', requirements: ' \t ' }]) {
     const pool = { query: async () => ({ rows: [{ ...row(), ...missing }] }) } as unknown as Pool
-    await assert.rejects(loadProductionInventoryExportRows(pool, config, input), (error: unknown) => {
-      assert.ok(error instanceof Error && 'details' in error)
-      assert.match(String(error.details), /SC202610270001/)
-      assert.match(String(error.details), missing.requirements ? /SKU/ : /生产要求/)
-      return true
-    })
+    const [result] = await loadProductionInventoryExportRows(pool, config, input)
+    assert.equal(result!.sku, missing.sku?.trim() || '')
+    assert.equal(result!.requirements, missing.requirements?.trim() || '')
   }
 })
 
@@ -87,7 +84,7 @@ async function fixture(t: test.TestContext, role: string, options: { rows?: unkn
   await app.register(cookie)
   await registerProductionInventoryExportRoute(app, config, pool)
   t.after(() => app.close())
-  return () => app.inject({ method: 'POST', url: '/api/production-workspace/inventory-export', headers: { cookie: 'test_session=test-only' }, payload: { recordIds: ['order-1'] } })
+  return (payload = { recordIds: ['order-1'] }) => app.inject({ method: 'POST', url: '/api/production-workspace/inventory-export', headers: { cookie: 'test_session=test-only' }, payload })
 }
 
 test('HTTP export authenticates and returns a real XLSX with the template defaults', async (t) => {
@@ -104,18 +101,39 @@ test('HTTP export authenticates and returns a real XLSX with the template defaul
   assert.equal(workbook.worksheets[0]!.getCell('Q2').value, '默认仓库')
 })
 
-test('HTTP export handles expired login, forbidden role, missing data and database failure', async (t) => {
+test('HTTP export retains all 39 selected rows with blank fields in a real XLSX', async (t) => {
+  const rows = Array.from({ length: 39 }, (_, index) => ({
+    ...row(`order-${index + 1}`),
+    sku: index === 0 ? '00123' : index % 2 ? null : ' ',
+    requirements: index === 0 ? '生产要求' : index % 2 ? ' ' : null,
+    supplier: null, salesperson: null, purchaser: null,
+  }))
+  const request = await fixture(t, 'order_follower', { rows })
+  const response = await request({ recordIds: rows.map((item) => item.id).reverse() })
+  assert.equal(response.statusCode, 200, response.body)
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(response.rawPayload as never)
+  const sheet = workbook.worksheets[0]!
+  assert.equal(sheet.rowCount, 40)
+  for (let index = 2; index <= 40; index += 1) {
+    assert.equal(sheet.getCell(`A${index}`).value, index === 40 ? '00123' : null)
+    assert.equal(sheet.getCell(`B${index}`).value, index === 40 ? '生产要求' : null)
+    assert.equal(sheet.getCell(`C${index}`).value, '等待开发')
+    assert.equal(sheet.getCell(`Q${index}`).value, '默认仓库')
+    for (const column of ['W', 'AB', 'AC', 'BY']) assert.equal(sheet.getCell(`${column}${index}`).value, null)
+  }
+})
+
+test('HTTP export handles expired login, forbidden role, missing records and database failure', async (t) => {
   for (const [role, options, status, code] of [
     ['order_follower', { authenticated: false }, 401, 'unauthenticated'],
     ['sales', {}, 403, 'production_inventory_export_forbidden'],
     ['order_follower', { rows: [] }, 403, 'production_inventory_export_record_forbidden'],
-    ['order_follower', { rows: [{ ...row(), sku: '' }] }, 400, 'production_inventory_export_required'],
     ['order_follower', { fail: true }, 500, 'production_inventory_export_failed'],
   ] as const) {
     const request = await fixture(t, role, options)
     const response = await request()
     assert.equal(response.statusCode, status, response.body)
     assert.equal(response.json().error, code)
-    if (code === 'production_inventory_export_required') assert.match(response.json().details, /SC202610270001：SKU/)
   }
 })
