@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
+import { businessRecordIdSql } from './business-record-ids.js'
 import type { AppConfig } from '../../shared/config.js'
 import { laborCanLinkRelatedQuote } from '../../shared/labor-actions.js'
 import { getSessionUser } from './feishu-auth.js'
@@ -65,7 +66,7 @@ export function registerLaborLinkQuoteRoutes(app: FastifyInstance, config: AppCo
       const totalResult = await pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM quotes q WHERE ${where}`, values)
       const listValues = [...values, String(pageSize), String((page - 1) * pageSize)]
       const result = await pool.query(
-        `SELECT q.id, q.feishu_record_id, q.status, q.created_at, q.updated_at, q.payload
+        `SELECT q.id, q.feishu_record_id, ${businessRecordIdSql('quotation', 'q.id')} AS business_id, q.status, q.created_at, q.updated_at, q.payload
          FROM quotes q
          WHERE ${where}
          ORDER BY ${syncCandidateExpressions[sortField]} ${sortDirection}, q.id DESC
@@ -80,6 +81,7 @@ export function registerLaborLinkQuoteRoutes(app: FastifyInstance, config: AppCo
           const sourceFields = quoteFieldsOf(item).fields
           return {
             recordId: item.feishu_record_id,
+            businessId: item.business_id ?? null,
             localId: item.id,
             customer: quoteFieldText(sourceFields.SKU) || quoteFieldText(sourceFields.客户名称) || '未填写',
             status: quoteStatusLabels[item.status] ?? item.status,

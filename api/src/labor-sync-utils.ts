@@ -1,4 +1,5 @@
 import type { Pool } from 'pg'
+import { businessRecordIdSql } from './business-record-ids.js'
 import { matchingDetailRows } from '../../shared/detail-row-match.js'
 import { hasLaborQuoterPowers, laborActionAllowed } from '../../shared/labor-actions.js'
 import { quoteSyncCastingWeight } from './quote-sync-fields.js'
@@ -80,7 +81,7 @@ export const laborSyncCandidateStyleSql = laborListStyleSql
 
 export const laborSyncCandidateExpressions: Record<SyncCandidateColumn, string> = {
   客户: skuText,
-  '记录 ID': `COALESCE(pq.feishu_record_id, l.id::text)`,
+  '记录 ID': `COALESCE(${businessRecordIdSql('labor', 'l.id')}, COALESCE(pq.feishu_record_id, l.id::text))`,
   业务状态: `COALESCE(NULLIF(BTRIM(pq.labor_status), ''), '')`,
   最后修改: `TO_CHAR(l.updated_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI:SS')`,
   产品描述: laborListRequirementsSql,

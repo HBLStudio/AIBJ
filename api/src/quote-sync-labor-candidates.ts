@@ -1,4 +1,5 @@
 import type { Pool } from 'pg'
+import { businessRecordIdSql } from './business-record-ids.js'
 import { quoteSyncMaterialsFor } from '../../shared/quote-sync.js'
 import { laborSyncCandidateExpressions as expressions, laborSyncCandidateFromSql, laborSyncCandidateMaterialSql, laborSyncCandidateSearchSql, laborSyncCandidateStyleSql } from './labor-sync-utils.js'
 import { parsePositiveInt, parseQuoteSearchTerms } from './quote-list-query.js'
@@ -28,13 +29,13 @@ export async function quoteSyncLaborCandidates(pool: Pool, input: {
   const from = `FROM ${laborSyncCandidateFromSql} WHERE ${conditions.join(' AND ')}`
   const count = await pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total ${from}`, values)
   const list = await pool.query(
-    `SELECT l.id, pq.feishu_record_id, ${expressions.客户} AS customer, pq.labor_status AS status,
+    `SELECT l.id, pq.feishu_record_id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, ${expressions.客户} AS customer, pq.labor_status AS status,
             ${expressions.产品描述} AS description, l.updated_at
        ${from} ORDER BY ${expressions[sortField]} ${direction}, l.id DESC
        LIMIT $${values.length + 1} OFFSET $${values.length + 2}`, [...values, String(pageSize), String((page - 1) * pageSize)],
   )
   return { page, pageSize, total: Number(count.rows[0]?.total ?? 0), candidates: list.rows.map((row) => ({
-    recordId: row.feishu_record_id ?? row.id, localId: row.id, customer: row.customer || '未填写',
+    recordId: row.feishu_record_id ?? row.id, businessId: row.business_id ?? null, localId: row.id, customer: row.customer || '未填写',
     status: row.status, description: row.description, updatedAt: row.updated_at,
   })) }
 }

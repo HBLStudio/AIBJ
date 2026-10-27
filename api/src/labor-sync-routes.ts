@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Pool } from 'pg'
+import { businessRecordIdSql } from './business-record-ids.js'
 import type { AppConfig } from '../../shared/config.js'
 import { parseJsonArray } from '../../shared/json.js'
 import { hasLaborQuoterPowers } from '../../shared/labor-actions.js'
@@ -154,7 +155,7 @@ export function registerLaborSyncRoutes(app: FastifyInstance, config: AppConfig,
       const totalResult = await pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM ${laborSyncCandidateFromSql} WHERE ${where}`, values)
       const listValues = [...values, String(pageSize), String((page - 1) * pageSize)]
       const result = await pool.query(
-        `SELECT l.id, pq.feishu_record_id, pq.labor_status, l.updated_at, l.created_at, pq.payload
+        `SELECT l.id, pq.feishu_record_id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, pq.labor_status, l.updated_at, l.created_at, pq.payload
          FROM ${laborSyncCandidateFromSql}
          WHERE ${where}
          ORDER BY ${laborSyncCandidateExpressions[sortField]} ${sortDirection}, l.id DESC
@@ -169,6 +170,7 @@ export function registerLaborSyncRoutes(app: FastifyInstance, config: AppConfig,
           const sourceFields = quoteFieldsOf(row).fields
           return {
             recordId: row.feishu_record_id ?? row.id,
+            businessId: row.business_id ?? null,
             localId: row.id,
             customer: quoteFieldText(sourceFields.SKU) || quoteFieldText(sourceFields.客户名称) || '未填写',
             status: row.labor_status || '',

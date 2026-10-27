@@ -66,8 +66,8 @@ test('same-material sync copies semi-finished labor and drops groups the target 
   assert.deepEqual(copperTarget.map((row) => row.id), ['t-chain', 't-part', 's-cast', 's-stone', 's-polish'])
 })
 
-test('sync candidate record ID expression casts uuid so COALESCE matches text', () => {
-  assert.equal(syncCandidateExpressions['记录 ID'], 'COALESCE(q.feishu_record_id, q.id::text)')
+test('sync candidate record ID expression prefers business ID and casts the legacy uuid fallback to text', () => {
+  assert.equal(syncCandidateExpressions['记录 ID'], "COALESCE((SELECT bri.business_id FROM business_record_ids bri WHERE bri.module = 'quotation' AND bri.record_id = q.id), COALESCE(q.feishu_record_id, q.id::text))")
   assert.doesNotMatch(syncCandidateExpressions['记录 ID'], /COALESCE\(q\.feishu_record_id, q\.id\)(?!::text)/)
   const values: string[] = []
   const conditions = syncCandidateFilterConditions([{ field: '记录 ID', values: ['recvvIqy8PkMb6'] }], (value) => {
@@ -75,7 +75,7 @@ test('sync candidate record ID expression casts uuid so COALESCE matches text', 
     return `$${values.length}`
   })
   assert.equal(conditions.length, 1)
-  assert.match(conditions[0] ?? '', /COALESCE\(q\.feishu_record_id, q\.id::text\) ILIKE \$1/)
+  assert.equal(conditions[0], `(${syncCandidateExpressions['记录 ID']} ILIKE $1)`)
   assert.deepEqual(values, ['%recvvIqy8PkMb6%'])
 })
 

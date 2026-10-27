@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { calculateQuoteCost } from '../shared/quote-calculation'
 import { mockEmptyQuoteComments } from './mockComments'
 
-async function mockSyncSave(page: Page, failFirst?: 'pricing' | 'sync', sourceType: 'quote' | 'labor' = 'quote', sourceWeight = '2.8') {
+async function mockSyncSave(page: Page, failFirst?: 'pricing' | 'sync', sourceType: 'quote' | 'labor' = 'quote', sourceWeight = '2.8', sourceBusinessId?: string) {
   let goldPrice = ''
   let castingWeight = '2.8'
   let applied = false
@@ -46,10 +46,13 @@ async function mockSyncSave(page: Page, failFirst?: 'pricing' | 'sync', sourceTy
       showLinks: true, showSemiFinishedWeight: true, showSilverPrice: false, showGoldPrice: true, canManageSilverPrice: false,
     } })
   })
-  await page.route('**/api/quotes/e2e-sync-target/sync-candidates**', (route) => route.fulfill({ json: {
-    candidates: [{ recordId: 'e2e-sync-source', customer: '来源客户', status: '业务确认', description: '来源明细', updatedAt: '2026-10-15T00:00:00Z' }],
-    page: 1, pageSize: 20, total: 1,
-  } }))
+  await page.route('**/api/quotes/e2e-sync-target/sync-candidates**', (route) => {
+    const matches = !sourceBusinessId || new URL(route.request().url()).searchParams.get('query') === sourceBusinessId
+    return route.fulfill({ json: {
+      candidates: matches ? [{ recordId: 'e2e-sync-source', businessId: sourceBusinessId, customer: '来源客户', status: '业务确认', description: '来源明细', updatedAt: '2026-10-15T00:00:00Z' }] : [],
+      page: 1, pageSize: 20, total: matches ? 1 : 0,
+    } })
+  })
   await page.route('**/api/quotes/e2e-sync-target/sync-drafts', (route) => {
     expect(route.request().postDataJSON()).toEqual({ sourceRecordId: 'e2e-sync-source', sourceType })
     return route.fulfill({ json: {
@@ -81,10 +84,24 @@ async function mockSyncSave(page: Page, failFirst?: 'pricing' | 'sync', sourceTy
     await expect(page.getByRole('dialog')).toContainText('全部报价员、所有状态')
     await expect(page.getByRole('dialog').getByRole('button', { name: '工费审核', exact: true })).toHaveAttribute('aria-pressed', 'true')
   }
-  await page.getByRole('dialog', { name: '从其他报价同步' }).getByRole('button', { name: '选择e2e-sync-source' }).click()
+  if (sourceBusinessId) {
+    await page.getByRole('dialog').getByRole('textbox', { name: '搜索候选报价' }).fill(sourceBusinessId)
+    await expect(page.getByRole('dialog').getByText(sourceBusinessId, { exact: true })).toBeVisible()
+  }
+  await page.getByRole('dialog', { name: '从其他报价同步' }).getByRole('button', { name: `选择${sourceBusinessId || 'e2e-sync-source'}` }).click()
   await expect(page.getByText('已载入倒模重量、报价明细和备注，请点击保存后写入报价')).toBeVisible()
   await expect(page.getByLabel('足金金价')).toHaveValue('898.56')
   return { writes, draftIds, savedGoldPrice: () => goldPrice }
+}
+
+for (const sourceType of ['quote', 'labor'] as const) {
+  test(`searches ${sourceType} business ID and submits the original source key when syncing`, async ({ page }) => {
+    const businessId = sourceType === 'quote' ? 'BJ202610260131' : 'GF202610260131'
+    const state = await mockSyncSave(page, undefined, sourceType, '2.8', businessId)
+    await page.getByRole('button', { name: '保存', exact: true }).click()
+    await expect(page.getByRole('status').filter({ hasText: '报价保存成功' })).toBeVisible()
+    expect(state.writes).toEqual(['pricing', 'sync'])
+  })
 }
 
 test('saves an entered gold price before applying a sync draft to a quote with no saved gold price', async ({ page }) => {
