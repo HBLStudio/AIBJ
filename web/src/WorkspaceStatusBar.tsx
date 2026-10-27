@@ -53,7 +53,7 @@ export function WorkspaceStatusBar({
           className={`inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-control border px-2.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${selected === value ? tone === 'danger' ? 'border-danger bg-danger-surface font-medium text-danger' : tone === 'warning' ? 'border-warning-border bg-warning-surface font-medium text-warning' : 'border-brand bg-brand-surface font-medium text-brand' : 'border-transparent bg-surface-muted text-text hover:border-border-strong hover:bg-brand-surface'}`}
         >
           <span>{tabLabel}</span>
-          <strong className={`inline-flex min-w-5 items-center justify-center rounded px-1 text-xs font-semibold tabular-nums ${count > 0 ? tone === 'danger' ? 'bg-danger-surface text-danger' : tone === 'warning' ? 'bg-warning-surface text-warning' : 'bg-brand-surface text-brand' : 'text-subtle'}`}>{count}</strong>
+          <strong className={`inline-flex min-w-5 items-center justify-center rounded px-1 text-xs font-semibold tabular-nums ${count > 0 ? tone === 'danger' ? 'bg-danger-surface text-danger' : tone === 'warning' ? 'bg-warning-surface text-warning' : 'bg-brand-surface text-brand' : 'text-muted'}`}>{count}</strong>
         </button>)}
       </div>
     </div> : null}

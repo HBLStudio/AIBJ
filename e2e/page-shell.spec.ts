@@ -103,7 +103,7 @@ test('keeps header and page content on the same width across workspaces', async 
     await page.goto(path)
     await expectHeaderAlignsWithPage(page)
     const businessNav = page.getByRole('navigation', { name: '业务工作台' })
-    await expect(businessNav.getByRole('link')).toHaveText(['珠宝报价', '生产数据', '工费确认', '合同下单'])
+    await expect(businessNav.getByRole('link')).toHaveText(['珠宝报价', '生产数据', '工费审核', '合同下单'])
     const overflow = await businessNav.evaluate((el) => {
       const style = getComputedStyle(el)
       return { overflowX: style.overflowX, overflowY: style.overflowY, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }
@@ -111,13 +111,13 @@ test('keeps header and page content on the same width across workspaces', async 
     expect(['visible', 'clip']).toContain(overflow.overflowX)
     expect(['visible', 'clip']).toContain(overflow.overflowY)
     expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth + 1)
-    await expect(page.getByRole('button', { name: '切换工作台' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^管理工作台/ })).toBeVisible()
     await expect(page.getByRole('button', { name: '返回列表' })).toHaveCount(0)
   }
 
   await page.goto('/quotes')
-  await page.getByRole('button', { name: '切换工作台' }).click()
-  const adminMenu = page.getByRole('menu', { name: '工作台列表' })
+  await page.getByRole('button', { name: /^管理工作台/ }).click()
+  const adminMenu = page.getByRole('menu', { name: '管理工作台', exact: true })
   await expect(adminMenu.getByRole('menuitem', { name: '数据管理', exact: true })).toBeVisible()
   await expect(adminMenu.getByRole('menuitem', { name: '运维管理', exact: true })).toBeVisible()
   await expect(adminMenu.getByRole('menuitem', { name: '仪表盘', exact: true })).toBeVisible()
@@ -128,6 +128,6 @@ test('keeps header and page content on the same width across workspaces', async 
   await page.goto('/quotes/e2e-local-001')
   await expectHeaderAlignsWithPage(page)
   await expect(page.getByRole('button', { name: '返回列表' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '切换工作台' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^管理工作台/ })).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: '业务工作台' })).toHaveCount(0)
 })

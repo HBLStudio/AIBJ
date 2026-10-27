@@ -54,8 +54,10 @@ export const productionListFromSql = `production_orders po
 export const productionRelatedQuoteStatusSql = 'current_pq.contract_status'
 export const productionRelatedQuoteAmbiguousSql = 'COALESCE(current_pq.ambiguous, false)'
 
-export const productionListSkuSql = `COALESCE(NULLIF(BTRIM(po.sku), ''), NULLIF(BTRIM(po.payload->>'sku'), ''), NULLIF(BTRIM(q.payload #>> '{fields,SKU}'), ''), '')`
-export const productionListSkuSourceSql = `CASE WHEN NULLIF(BTRIM(po.sku), '') IS NOT NULL THEN 'production_order' WHEN NULLIF(BTRIM(po.payload->>'sku'), '') IS NOT NULL THEN 'production_payload' WHEN NULLIF(BTRIM(q.payload #>> '{fields,SKU}'), '') IS NOT NULL THEN 'related_quote' ELSE 'none' END`
+export const productionBusinessSkuSql = `COALESCE(NULLIF(BTRIM(po.sku), ''), NULLIF(BTRIM(po.payload->>'sku'), ''), NULLIF(BTRIM(q.payload #>> '{fields,SKU}'), ''), '')`
+export const productionFollowerSkuSql = `COALESCE(NULLIF(BTRIM(po.payload->>'followerSku'), ''), NULLIF(BTRIM(po.payload #>> '{fields,SKU(跟单提供)}'), ''), NULLIF(BTRIM(po.payload #>> '{fields,SKU（跟单提供）}'), ''), NULLIF(BTRIM(po.payload #>> '{fields,SKU(跟单填写)}'), ''), NULLIF(BTRIM(po.payload #>> '{fields,SKU（跟单填写）}'), ''), '')`
+export const productionListSkuSql = `COALESCE(NULLIF(BTRIM(${productionFollowerSkuSql}), ''), NULLIF(BTRIM(${productionBusinessSkuSql}), ''), '')`
+export const productionListSkuSourceSql = `CASE WHEN NULLIF(BTRIM(${productionFollowerSkuSql}), '') IS NOT NULL THEN 'production_follower' WHEN NULLIF(BTRIM(po.sku), '') IS NOT NULL THEN 'production_order' WHEN NULLIF(BTRIM(po.payload->>'sku'), '') IS NOT NULL THEN 'production_payload' WHEN NULLIF(BTRIM(q.payload #>> '{fields,SKU}'), '') IS NOT NULL THEN 'related_quote' ELSE 'none' END`
 
 export const productionSyncStatusSql = `CASE WHEN po.payload->>'productionFlow' = 'local' OR po.payload->>'origin' = 'test' THEN 'local_only' ELSE po.sync_status END`
 
@@ -99,6 +101,8 @@ export const productionColumnFilterExpressions = {
   ...productionExtraColumnExpressions,
   mabangOrder: { expression: productionListMabangOrderSql, type: 'text' },
   sku: { expression: productionListSkuSql, type: 'text' },
+  businessSku: { expression: productionBusinessSkuSql, type: 'text' },
+  followerSku: { expression: productionFollowerSkuSql, type: 'text' },
   productionRequirements: { expression: productionListRequirementsSql, type: 'text' },
   orderType: { expression: productionListOrderTypeSql, type: 'select', options: PRODUCTION_ORDER_TYPES },
   status: { expression: productionStatusSql(), type: 'select', options: PRODUCTION_WORKFLOW_STATUSES },
@@ -129,6 +133,8 @@ export const productionSortExpressions: Record<string, string> = {
   ...Object.fromEntries(Object.entries(productionExtraColumnExpressions).map(([field, spec]) => [field, spec.expression])),
   mabangOrder: productionListMabangOrderSql,
   sku: productionListSkuSql,
+  businessSku: productionBusinessSkuSql,
+  followerSku: productionFollowerSkuSql,
   productionRequirements: productionListRequirementsSql,
   orderType: productionListOrderTypeSql,
   status: productionStatusSql(),

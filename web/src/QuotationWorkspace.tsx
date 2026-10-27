@@ -45,8 +45,10 @@ import { BatchProductionOrderDialog, ProductionOrderDialog } from './ProductionO
 import { useOperationNotify } from './OperationCenter'
 import { openAppRecord } from './openAppTab'
 import { WorkspaceStatusBar } from './WorkspaceStatusBar'
+import { workspaceRefreshMessage } from './workspaceRefreshMessage'
 import { QuoteWorkspaceTable } from './QuoteWorkspaceTable'
-import { useListPageVerticalScroll, useOpenRecordsInNewTab, useSelectOnlyFromCheckboxColumn } from './operationSettings'
+import { useListPageVerticalScroll, useOpenRecordsInNewTab, useSelectOnlyFromCheckboxColumn, useWorkspaceListDensity } from './operationSettings'
+import { workspaceListRowHeight } from './workspaceListDensity'
 import { isQuoteRecognizing, QUOTE_RECOGNITION_BLOCKED_MESSAGE } from './quoteRecognitionUi'
 import { emptyWorkspaceListView, resolveWorkspaceListView, shouldToggleWorkspaceRowOnActivate, useResetPageWhenFiltersChange, useWorkspaceListViewPersistence, workspaceListFillClasses } from './workspaceListViewState'
 import { useQuoteWorkspaceListData } from './useQuoteWorkspaceListData'
@@ -65,6 +67,7 @@ export function QuotationWorkspace({ canCreateQuote = true, canSubmitReview = fa
   const openInNewTab = useOpenRecordsInNewTab()
   const selectOnlyFromCheckboxColumn = useSelectOnlyFromCheckboxColumn()
   const listPageVerticalScroll = useListPageVerticalScroll()
+  const rowHeight = workspaceListRowHeight(useWorkspaceListDensity())
   const useGridCreateForms = useOperationSettings().useGridCreateForms
   const listLayout = workspaceListFillClasses(listPageVerticalScroll)
   const notify = useOperationNotify()
@@ -355,9 +358,9 @@ export function QuotationWorkspace({ canCreateQuote = true, canSubmitReview = fa
           {canReviewQuotes && <UiButton disabled={!selectedQuoteIds.size || batchSubmitPreviewing} title={selectedQuoteIds.size ? '批量处理报价' : '请先选择报价记录'} icon={Check} onClick={() => void openBatchQuoteReview()}>{batchSubmitPreviewing ? '正在检查...' : '批量处理'}</UiButton>}
           {canReviewQuotes && <UiButton disabled={!selectedQuoteIds.size || batchSyncPreviewing} title={selectedQuoteIds.size ? '批量同步报价' : '请先选择报价记录'} icon={ArrowLeftRight} onClick={() => void openBatchSync()}>{batchSyncPreviewing ? '正在检查...' : '同步报价'}</UiButton>}
           {canCreateQuote && <><UiButton disabled={!selectedQuoteIds.size || batchMutationBusy} title="批量复制报价" icon={Copy} onClick={() => void batchCopy()}>复制报价</UiButton><UiButton variant="danger" disabled={!selectedQuoteIds.size || batchMutationBusy} title="批量删除报价" icon={Trash2} onClick={() => void batchDelete()}>删除报价</UiButton></>}
-          <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} extra={exportTooMany ? `，一次最多 ${MAX_QUOTE_EXPORT_RECORDS} 条` : undefined} onClear={headerSelection.clear} />
+          <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} progress={headerSelection.progress} extra={exportTooMany ? `，一次最多 ${MAX_QUOTE_EXPORT_RECORDS} 条` : undefined} onClear={headerSelection.clear} />
       </WorkspaceBatchBar>
-      {(quoteListError || batchSubmitError) && <div role="alert" className="mt-4 flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span>{quoteListError ?? batchSubmitError}</span><button type="button" onClick={() => { setBatchSubmitError(null); reloadQuoteList() }} className="shrink-0 rounded-md border border-[#e6aa9c] bg-white px-3 py-1 text-xs font-semibold hover:bg-[#fff7f5]">重试</button></div>}
+      {(quoteListError || batchSubmitError) && <div role="alert" className="mt-4 flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span>{workspaceRefreshMessage(quoteListError ?? batchSubmitError ?? '', Boolean(quoteListError && quoteRows.length))}</span><button type="button" onClick={() => { setBatchSubmitError(null); reloadQuoteList() }} className="shrink-0 rounded-md border border-[#e6aa9c] bg-white px-3 py-1 text-xs font-semibold hover:bg-[#fff7f5]">重试</button></div>}
       </div>
       <div className={`${quoteListError || batchSubmitError ? 'mt-4 ' : ''}${listLayout.tableCard}`}>
         <QuoteWorkspaceTable
@@ -375,6 +378,7 @@ export function QuotationWorkspace({ canCreateQuote = true, canSubmitReview = fa
           pageQuotes={pageQuotes}
           currentPage={currentPage}
           pageSize={pageSize}
+          rowHeight={rowHeight}
           nowMs={nowMs}
           selectedQuoteIds={selectedQuoteIds}
           columnFilters={columnFilters}

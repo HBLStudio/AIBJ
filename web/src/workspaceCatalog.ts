@@ -38,6 +38,24 @@ export function getWorkspace(id: WorkspaceId) {
   return workspaceCatalog.find((item) => item.id === id)!
 }
 
+const ROLE_HOME_ORDER: Array<[string, WorkspaceId]> = [
+  ['super_admin', 'overview'],
+  ['boss', 'overview'],
+  ['sales', 'quotation'],
+  ['quoter', 'quotation'],
+  ['design_dev', 'production'],
+  ['order_follower', 'production'],
+  ['purchaser', 'contract'],
+  ['labor_fee_reader', 'labor'],
+]
+
+export function roleHomeWorkspace(roleCodes: string[], available: WorkspaceItem[] = workspaceCatalog): WorkspaceId {
+  const availableIds = new Set(available.map((item) => item.id))
+  return ROLE_HOME_ORDER.find(([role, workspace]) => roleCodes.includes(role) && availableIds.has(workspace))?.[1]
+    ?? available[0]?.id
+    ?? 'quotation'
+}
+
 function matchesPath(pathname: string, base: string) {
   return pathname === base || pathname.startsWith(`${base}/`)
 }

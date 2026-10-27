@@ -17,6 +17,8 @@ const record: ProductionListRecord = {
   feishuRecordId: 'rec-1',
   mabangOrder: 'MB-20261021-001',
   sku: 'MOE57-14K',
+  businessSku: 'MOE57-14K',
+  followerSku: 'FOLLOW-MOE57',
   image: '/img.png',
   productionRequirements: '耳钉',
   createMethod: 'quote_system',
@@ -43,6 +45,11 @@ test('production field config includes 产品图 through 记录 ID and default v
   assert.equal(defaultProductionVisibleFields.includes('mabangOrder'), true)
   assert.equal(productionFieldValue('mabangOrder', record), 'MB-20261021-001')
   assert.equal(productionFieldValue('sku', record), 'MOE57-14K')
+  assert.equal(productionFieldById.get('sku')?.label, 'SKU')
+  assert.equal(productionFieldById.get('businessSku')?.label, '业务 SKU')
+  assert.equal(productionFieldById.get('followerSku')?.label, '跟单 SKU')
+  assert.equal(productionFieldValue('businessSku', record), 'MOE57-14K')
+  assert.equal(productionFieldValue('followerSku', record), 'FOLLOW-MOE57')
   assert.equal(productionFieldValue('handler', record), '跟单甲')
   assert.equal(productionFieldById.get('salePrice')?.label, '售价（原币）')
   assert.equal(productionFieldById.get('saleCurrency')?.label, '售价单位')

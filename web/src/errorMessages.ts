@@ -140,6 +140,8 @@ const apiErrorMessages: Record<string, string> = {
   quote_export_empty: '请先选择要导出的报价记录。',
   quote_export_too_many: '一次最多导出 100 条报价。',
   select_all_too_many: '当前筛选结果超过 5000 条，无法一次全选。请先缩小筛选范围。',
+  invalid_list_selection_cursor: '全选进度已失效，请重新选择。',
+  invalid_ids_page_size: '全选批次数量无效，请刷新页面后重试。',
   select_all_pricing_filter: '金价、采购成本或版费筛选暂不支持选择全部记录。请先全选当前页，或去掉这些筛选后再选全部。',
   quote_export_record_forbidden: '所选报价无法导出，请刷新后重试。',
   quote_export_image_unavailable: '报价图片无法下载，导出已取消。',

@@ -6,9 +6,11 @@ import {
   setOpenLegacyRecordsInDialog,
   setSelectOnlyFromCheckboxColumn,
   setUseGridCreateForms,
+  setListDensity,
   useOperationSettings,
   type ListHorizontalScrollbarPosition,
 } from './operationSettings'
+import { WORKSPACE_LIST_DENSITIES } from './workspaceListDensity'
 
 export function OperationSettingsPage() {
   const settings = useOperationSettings()
@@ -26,6 +28,7 @@ export function OperationSettingsPage() {
     </section>
     <section className="space-y-2" aria-labelledby="list-settings-heading">
       <h2 id="list-settings-heading" className="text-base font-semibold">列表显示</h2>
+      <fieldset className="rounded-md border border-border bg-surface px-4 py-3"><legend className="px-1 text-sm font-medium">列表密度</legend><div className="mt-2 flex flex-wrap gap-2">{WORKSPACE_LIST_DENSITIES.map((item) => <label key={item.id} className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm ${settings.listDensity === item.id ? 'border-brand bg-brand-surface text-brand' : 'border-border'}`}><input type="radio" name="workspace-list-density" aria-label={item.label} value={item.id} checked={settings.listDensity === item.id} onChange={() => setListDensity(item.id)} className="size-4 accent-brand" />{item.label}<span className="text-xs text-muted">{item.rowHeight}px</span></label>)}</div><p className="mt-2 text-xs leading-5 text-muted">仅影响报价、生产、工费和合同列表行高，默认使用标准密度；不改变字段、分页或权限。</p></fieldset>
       <SettingToggle label="列表页面竖向滚动" description="开启后列表由页面上下滚动；关闭后表格占满剩余视口并在表格内竖向滚动。" checked={settings.listPageVerticalScroll} onChange={setListPageVerticalScroll} />
       {settings.listPageVerticalScroll && <fieldset className="rounded-md border border-border bg-surface px-4 py-3"><legend className="px-1 text-sm font-medium">横向滚动条位置</legend><div className="mt-2 flex gap-5"><ScrollbarPositionOption value="top" label="顶部" checked={settings.listHorizontalScrollbarPosition === 'top'} onChange={setListHorizontalScrollbarPosition} /><ScrollbarPositionOption value="bottom" label="底部" checked={settings.listHorizontalScrollbarPosition === 'bottom'} onChange={setListHorizontalScrollbarPosition} /></div></fieldset>}
     </section>

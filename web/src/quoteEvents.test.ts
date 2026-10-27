@@ -75,3 +75,37 @@ test('reconnects once per URL and cancels the retry after the last subscriber le
   t.mock.timers.tick(30_000)
   assert.equal(FakeEventSource.instances.length, 2)
 })
+
+test('discards queued updates from a disconnected source after reconnecting', (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'EventSource')
+  Object.defineProperty(globalThis, 'EventSource', { configurable: true, value: FakeEventSource })
+  FakeEventSource.instances = []
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'EventSource', original)
+    else Reflect.deleteProperty(globalThis, 'EventSource')
+  })
+  let updates = 0
+  let extras = 0
+  const close = connectQuoteEventStream({
+    url: '/stale-source-events', onUpdate: () => updates++,
+    extraEvents: { 'pre_recognition.updated': () => extras++ },
+  })
+  t.after(close)
+  const previous = FakeEventSource.instances[0]
+  previous.send('open')
+  previous.send('error')
+  previous.send('quote.updated')
+  previous.send('pre_recognition.updated')
+  t.mock.timers.tick(1_000)
+  const current = FakeEventSource.instances[1]
+  current.send('open')
+  previous.send('quote.updated')
+  previous.send('pre_recognition.updated')
+  assert.equal(updates, 0)
+  assert.equal(extras, 0)
+  current.send('quote.updated')
+  current.send('pre_recognition.updated')
+  assert.equal(updates, 1)
+  assert.equal(extras, 1)
+})

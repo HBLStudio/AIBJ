@@ -3,13 +3,16 @@ import { ProductionListExtraCell } from './ProductionListExtraCell'
 import { loadProductionListColumnPreferences } from './productionListColumnPreferences'
 import { productionListRestrictedFields } from '../../shared/production-list-fields'
 import { WorkspaceRecordTableHead } from './WorkspaceRecordTableHead'
+import { workspaceRefreshMessage } from './workspaceRefreshMessage'
+import { pinWorkspaceFrozenColumns, workspaceFrozenColumnLefts, workspaceStickyClass, workspaceStickyStyle, workspaceStickyTone } from './workspaceStickyColumns'
 import { useWorkspaceListRequest } from './useWorkspaceListRequest'
 import { useWorkspaceColumnPersistence } from './useWorkspaceColumnPersistence'
 import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { Gem, Plus } from 'lucide-react'
-import { useListPageVerticalScroll } from './operationSettings'
+import { useListPageVerticalScroll, useWorkspaceListDensity } from './operationSettings'
+import { workspaceListRowHeight, workspaceListRowHeightClass } from './workspaceListDensity'
 import { ProductionStatusFilters } from './ProductionStatusFilters'
 import { UiButton } from './UiButton'
 import { formatBeijingDateTime } from './dateTime'
@@ -36,6 +39,7 @@ import {
 } from './WorkspaceListControls'
 import {
   emptyWorkspaceListView,
+  focusAdjacentWorkspaceRow,
   handleWorkspaceRowClick,
   handleWorkspaceRowKeyDown,
   resolveWorkspaceListView,
@@ -85,9 +89,11 @@ function productionCell(field: string, record: ProductionListRecord) {
   if (field === 'image') return <ProductionListThumb record={record} />
   if (field === 'mabangOrder') return <span className="block truncate" title={record.mabangOrder || undefined}>{record.mabangOrder || '—'}</span>
   if (field === 'sku') {
-    const source = record.skuSource === 'production_order' ? '生产单业务 SKU' : record.skuSource === 'production_payload' ? '生产单业务 SKU（兼容字段）' : record.skuSource === 'related_quote' ? '关联报价的业务 SKU' : '未填写'
+    const source = record.followerSku ? '跟单 SKU' : record.businessSku ? '业务 SKU' : '未填写'
     return <span className="block truncate font-medium text-[#40525b]" title={`${record.sku || '未填写'} · 来源：${source}`}>{record.sku || '未填写'}</span>
   }
+  if (field === 'businessSku') return <span className="block truncate" title={record.businessSku || undefined}>{record.businessSku || '—'}</span>
+  if (field === 'followerSku') return <span className="block truncate" title={record.followerSku || undefined}>{record.followerSku || '—'}</span>
   if (field === 'productionRequirements') return <p className="line-clamp-3 whitespace-normal leading-5" title={record.productionRequirements}>{record.productionRequirements || '未填写'}</p>
   if (field === 'orderType') return record.orderType ? <DataWorkspaceSelectTag value={record.orderType} /> : '—'
   if (field === 'status') return <StatusBadge status={record.status}>{productionStatusDisplayLabel(record.status, record.orderType)}</StatusBadge>
@@ -114,16 +120,18 @@ function productionCell(field: string, record: ProductionListRecord) {
 }
 
 export function ProductionWorkspace({
-  roleCodes = ['sales'], canCreateManual,
+  roleCodes = ['sales'], currentUnionId, canCreateManual,
 }: {
   canCreateManual: boolean
   roleCodes?: string[]
+  currentUnionId?: string | null
   canSalesAct?: boolean
   canFollowAct?: boolean
 }) {
   const location = useLocation()
   const navigate = useNavigate()
   const listPageVerticalScroll = useListPageVerticalScroll()
+  const rowHeight = workspaceListRowHeight(useWorkspaceListDensity())
   const listLayout = workspaceListFillClasses(listPageVerticalScroll)
   const [initialListView] = useState(() => resolveWorkspaceListView('production', location.search, emptyWorkspaceListView({ status: 'all' })))
   const [view, setView] = useState<ProductionView>(() => isProductionView(initialListView.status) ? initialListView.status : 'all')
@@ -173,7 +181,9 @@ export function ProductionWorkspace({
   const summary = data?.summary ?? { all: 0, todo: 0, assign: 0, cad_submit: 0, cad: 0, supplier: 0, sample: 0, follow: 0, done: 0, void: 0 }
   const showManualCreate = data?.permissions?.createManual ?? (data ? canCreateManual : false)
   const total = data?.total ?? 0
-  const visibleColumns = availableColumnOrder.filter((id) => visibleFieldIds.includes(id)).map((id) => productionFieldById.get(id)!).filter(Boolean)
+  const visibleColumnIds = availableColumnOrder.filter((id) => visibleFieldIds.includes(id))
+  const visibleColumns = pinWorkspaceFrozenColumns(visibleColumnIds, ['sku', 'image']).map((id) => productionFieldById.get(id)!).filter(Boolean)
+  const frozenColumns = workspaceFrozenColumnLefts(visibleColumns.map((field) => field.id), (id) => productionFieldById.get(id)?.width ?? 128, ['sku', 'image'], false)
   const tableMinWidth = 96 + visibleColumns.reduce((sum, field) => sum + (field.width ?? 128), 0)
   const filterMetaById = useMemo(
     () => mergeWorkspaceFilterMeta(availableFields, data?.columnFilterFields ?? [], (field) => records.map((record) => productionFieldValue(field, record))),
@@ -234,7 +244,7 @@ export function ProductionWorkspace({
           <div className="flex shrink-0 justify-end">
             {showManualCreate && <UiButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</UiButton>}
           </div>
-          {error && <div role="alert" className="mt-3 flex items-center justify-between gap-3 text-sm text-danger"><span>{error}</span><UiButton size="sm" onClick={() => void reload()}>重试</UiButton></div>}
+          {error && <div role="alert" className="mt-3 flex items-center justify-between gap-3 text-sm text-danger"><span>{workspaceRefreshMessage(error, records.length > 0)}</span><UiButton size="sm" onClick={() => void reload()}>重试</UiButton></div>}
         </div>
         <div className={`mt-2 ${listLayout.tableCard}`}>
           <div ref={tableRef} onScroll={onTableScroll} className="min-h-0 flex-1 overflow-auto">
@@ -243,32 +253,33 @@ export function ProductionWorkspace({
                 <col style={{ width: 52 }} />
                 {visibleColumns.map((field) => <col key={field.id} style={{ width: field.width ?? 128 }} />)}
               </colgroup>
-              <WorkspaceRecordTableHead fields={visibleColumns} filters={filters} sort={sort} onOpenFilter={openFilter} />
+              <WorkspaceRecordTableHead fields={visibleColumns} filters={filters} sort={sort} onOpenFilter={openFilter} frozenColumns={frozenColumns} />
               <tbody>
                 {records.map((record, index) => {
+                  const stickyTone = workspaceStickyTone({})
                   return (
                     <tr
                       key={record.id}
                       tabIndex={0}
-                      className="cursor-pointer text-[#40525b] outline-none hover:bg-[#f8fafb] focus-visible:bg-[#eef8f5]"
+                      className="group cursor-pointer text-[#40525b] outline-none hover:bg-[#f8fafb] focus-visible:bg-[#eef8f5]"
                       onClick={(event) => handleWorkspaceRowClick(event, { onOpen: () => openDetail(record.businessId ?? record.id), onToggle: () => openDetail(record.businessId ?? record.id) }, false)}
-                      onKeyDown={(event) => handleWorkspaceRowKeyDown(event, { onOpen: () => openDetail(record.businessId ?? record.id), onActivate: () => openDetail(record.businessId ?? record.id), onMove: () => undefined })}
+                      onKeyDown={(event) => handleWorkspaceRowKeyDown(event, { onOpen: () => openDetail(record.businessId ?? record.id), onActivate: () => openDetail(record.businessId ?? record.id), onMove: (direction) => focusAdjacentWorkspaceRow(event.currentTarget, direction) })}
                     >
-                      <td className="h-[80px] px-2 text-center tabular-nums text-[#607078]">{(page - 1) * pageSize + index + 1}</td>
+                      <td style={workspaceStickyStyle(frozenColumns.lefts.get('__index'))} className={`${workspaceStickyClass({ last: frozenColumns.lastFrozenId === '__index', tone: stickyTone })} ${workspaceListRowHeightClass(rowHeight)} px-2 text-center tabular-nums text-[#607078]`}>{(page - 1) * pageSize + index + 1}</td>
                       {visibleColumns.map((field) => (
-                        <td key={field.id} className={`h-[80px] max-w-0 px-2 align-middle ${productionLeftAlignedFields.has(field.id) ? 'text-left' : 'text-center'} text-sm text-[#607078]`}>{productionCell(field.id, record)}</td>
+                        <td key={field.id} style={workspaceStickyStyle(frozenColumns.lefts.get(field.id))} className={`${frozenColumns.lefts.has(field.id) ? `${workspaceStickyClass({ last: frozenColumns.lastFrozenId === field.id, tone: stickyTone })} ` : ''}${workspaceListRowHeightClass(rowHeight)} max-w-0 px-2 align-middle ${productionLeftAlignedFields.has(field.id) ? 'text-left' : 'text-center'} text-sm text-[#607078]`}>{productionCell(field.id, record)}</td>
                       ))}
                     </tr>
                   )
                 })}
               </tbody>
             </table>
-            {!records.length && <p className="px-4 py-14 text-center text-sm text-[#607078]">{loading ? <LoadingStatus>正在加载生产单...</LoadingStatus> : '当前没有符合条件的生产单。'}</p>}
+            {!records.length && !error && <p className="px-4 py-14 text-center text-sm text-[#607078]">{loading ? <LoadingStatus>正在加载生产单...</LoadingStatus> : '当前没有符合条件的生产单。'}</p>}
           </div>
           <WorkspacePagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} onPageSizeChange={(next) => { setPageSize(next); setPage(1) }} />
         </div>
       </section>
-      {createOpen && <ProductionManualDialog roleCodes={roleCodes} authorizedRoles={data?.permissions?.creationRoles} onClose={() => setCreateOpen(false)} onCreated={(id) => { setCreateOpen(false); persistNow(); navigate(`/production-orders/${encodeURIComponent(id)}`, { state: { returnTo } }) }} />}
+      {createOpen && <ProductionManualDialog roleCodes={roleCodes} currentUnionId={currentUnionId} authorizedRoles={data?.permissions?.creationRoles} onClose={() => setCreateOpen(false)} onCreated={(id) => { setCreateOpen(false); persistNow(); navigate(`/production-orders/${encodeURIComponent(id)}`, { state: { returnTo } }) }} />}
       {openMenu && menuStyle && availableFieldIds.has(openMenu.field) && createPortal(
         <ProductionColumnFilterMenu
           field={openMenu.field}

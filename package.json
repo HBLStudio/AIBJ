@@ -15,9 +15,10 @@
     "start:web": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/start-web.ps1",
     "clean": "node scripts/clean-dist.mjs",
     "build": "npm.cmd run clean && npm.cmd run build --workspace web && npm.cmd run build --workspace api && npm.cmd run build --workspace worker",
-    "check": "npm.cmd run lint && npm.cmd run test:coverage:check --workspace api && npm.cmd run test:web && npm.cmd run test:scripts && npm.cmd test --workspace worker && npm.cmd run typecheck && npm.cmd run build && npm.cmd run check:bundle",
+    "check": "npm.cmd run lint && npm.cmd run test:coverage:check --workspace api && npm.cmd run test:web && npm.cmd run test:shared && npm.cmd run test:scripts && npm.cmd test --workspace worker && npm.cmd run typecheck && npm.cmd run build && npm.cmd run check:bundle",
     "test:coverage": "npm.cmd run test:coverage --workspace api",
     "test:web": "node scripts/run-tests.mjs web/src",
+    "test:shared": "node scripts/run-tests.mjs shared",
     "test:scripts": "node scripts/run-tests.mjs scripts",
     "notify:release": "tsx scripts/notify-release.ts",
     "drill:deployment": "node scripts/deployment-drill.mjs",
@@ -77,20 +78,20 @@
     "db:seed-test-quote": "tsx scripts/seed-test-quote.ts"
   },
   "dependencies": {
-    "dotenv": "^17.2.1"
+    "dotenv": "^17.2.1",
+    "pg": "^8.23.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "9.35.0",
-    "@playwright/test": "1.55.0",
+    "@playwright/test": "1.55.1",
     "@types/node": "^26.2.0",
     "@types/pg": "^8.23.1",
     "eslint": "9.35.0",
     "eslint-plugin-react-hooks": "5.2.0",
     "eslint-plugin-react-refresh": "0.4.20",
-    "pg": "^8.23.0",
     "tsx": "^4.23.12",
     "typescript": "~5.9.3",
-    "typescript-eslint": "8.43.0",
-    "zod": "^4.4.3"
+    "typescript-eslint": "8.43.0"
   }
 }

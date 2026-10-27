@@ -78,7 +78,7 @@ export function LaborDetailProductInfo({
   const links = parseQuoteLinks(draft?.链接 ?? detail.quoteLink)
   const withdrawn = isWithdrawnContract(detail.contractStatus)
   return <div id="labor-product-info" data-withdrawn={withdrawn ? 'true' : undefined} className={`rounded-lg border p-4 shadow-[0_1px_2px_rgba(15,23,42,0.035)] ${withdrawn ? withdrawnContractCardClass : 'border-[#dce5e6] bg-white'}`} style={{ scrollMarginTop: '88px' }}>
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-[#edf1f2] pb-3">
+    <div className="sticky top-0 z-20 -mx-4 mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-[#edf1f2] bg-white/95 px-4 py-3 backdrop-blur">
       <h2 className="text-sm font-semibold text-[#2a3c45]">产品信息</h2>
       {actions && <div data-workspace-action-bar className="flex flex-wrap items-center justify-end gap-2">{actions}</div>}
     </div>

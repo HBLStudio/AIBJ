@@ -18,7 +18,7 @@ productionWorkspaceVisibleSql
 import { getSessionUser } from './feishu-auth.js'
 import { parseListPage, parseSortField, parseWorkspaceSearchTerms } from './labor-list-query.js'
 import { columnFilterSqlConditions, loadSelectColumnFilterFields, parseColumnFilters } from './list-column-filters.js'
-import { loadListSelectionIds, parseIdsOnly } from './list-select-ids.js'
+import { loadListSelectionIds, parseIdsOnly, parseIdsPageSize } from './list-select-ids.js'
 import { getPolicyActionKeys, getPolicyRoles } from './permission-policies.js'
 import { productionCreationRoles } from '../../shared/production-creation-role.js'
 import {
@@ -36,6 +36,8 @@ import {
 productionColumnFilterExpressions,
 productionColumnFilterFieldTypes,
 productionListFromSql,
+  productionBusinessSkuSql,
+  productionFollowerSkuSql,
 productionListSkuSql,
 productionListSkuSourceSql,
 productionListRequirementsSql,
@@ -100,6 +102,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       sortDirection?: string
       columnFilters?: string
       idsOnly?: string
+      idsPageSize?: string
+      afterId?: string
     }
     const view = query.view?.trim() || 'all'
     if (!isProductionView(view)) return reply.code(400).send({ error: 'invalid_production_view' })
@@ -137,14 +141,19 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       : productionViewSql(view, 'po', testOnly)
     const openWhere = `${conditions.join(' AND ')} AND ${selectedViewSql}`
     if (parseIdsOnly(query.idsOnly)) {
+        const idsPageSize = parseIdsPageSize(query.idsPageSize)
+        if (idsPageSize === null) return reply.code(400).send({ error: 'invalid_ids_page_size' })
       const result = await loadListSelectionIds(pool, {
         idSql: 'po.id::text',
+          cursorIdSql: 'po.id',
         fromSql: productionListFromSql,
         whereSql: openWhere,
         values,
+          afterId: query.afterId,
+          pageSize: idsPageSize,
       })
-      if (!result.ok) return reply.code(400).send({ error: result.error, max: result.max })
-      return { ids: result.ids, total: result.total }
+      if (!result.ok) return reply.code(400).send({ error: result.error })
+        return { ids: result.ids, total: result.total, nextAfterId: result.nextAfterId }
     }
     const orderSql = sortField
       ? `${productionSortExpressions[sortField]} ${sortDirection} NULLS LAST, po.id ${sortDirection}`
@@ -157,6 +166,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       sku: string | null
       payload_sku: string | null
       quote_sku: string | null
+      business_sku: string | null
+      follower_sku: string | null
       requirements: string | null
       quote_description: string | null
       product_images: unknown
@@ -195,6 +206,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
               ${productionListExtraPayloadSql(canSeeSupplier)} AS list_payload,
               po.sku, po.payload->>'sku' AS payload_sku,
               q.payload #>> '{fields,SKU}' AS quote_sku,
+              ${productionBusinessSkuSql} AS business_sku,
+              ${productionFollowerSkuSql} AS follower_sku,
               ${productionListSkuSourceSql} AS sku_source,
               po.payload->>'productionRequirements' AS requirements,
               q.payload #>> '{fields,产品描述}' AS quote_description,
@@ -311,6 +324,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         system: byView['category:system'] ?? 0,
       },
       records: list.rows.map((row) => {
+        const canSeeFollowerSku = roles.has('super_admin') || !roles.has('sales') || row.contract_status === '已下发' || row.contract_status === '已变更'
+        const visibleFollowerSku = canSeeFollowerSku ? row.follower_sku : null
         const orderType = row.order_type
           || (Array.isArray(row.payload_order_type) && row.payload_order_type.includes('大货') ? '大货' : null)
           || (Array.isArray(row.payload_order_type) && row.payload_order_type.includes('样品') ? '样品' : null)
@@ -330,7 +345,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         const voided = productionIsVoid(state)
         const complete = productionIsComplete(state)
         const sku = productionListSku({
-          sku: row.sku,
+          sku: row.business_sku || row.sku,
+          followerSku: visibleFollowerSku,
           payloadSku: row.payload_sku,
           quoteSku: row.quote_sku,
         })
@@ -342,6 +358,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       feishuRecordId: row.feishu_record_id,
           mabangOrder: row.mabang_order,
           sku,
+          businessSku: row.business_sku || null,
+          followerSku: visibleFollowerSku || null,
           skuSource: row.sku_source,
           image: image?.url ?? null,
           productionRequirements: row.requirements || row.quote_description || '',

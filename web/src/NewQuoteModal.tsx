@@ -306,7 +306,7 @@ export function NewQuoteModal({
           onClose={onClose}
           onTabChange={setTab}
         />
-        <div data-new-quote-scroll className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        <div id="new-quote-panel" role="tabpanel" aria-labelledby={`new-quote-tab-${tab}`} data-new-quote-scroll className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
           <NewQuoteImportPanel
             tab={tab}
             busy={busy}

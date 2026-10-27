@@ -160,10 +160,41 @@ test('production SKU search uses the same SQL source as the displayed SKU', asyn
     const listSql = captured.find((sql) => sql.includes('SELECT po.id, po.feishu_record_id'))
     assert.ok(searchSql)
     assert.ok(listSql)
-    const skuSql = "COALESCE(NULLIF(BTRIM(po.sku), ''), NULLIF(BTRIM(po.payload->>'sku'), ''), NULLIF(BTRIM(q.payload #>> '{fields,SKU}'), ''), '')"
+    const skuSql = "COALESCE(NULLIF(BTRIM(COALESCE(NULLIF(BTRIM(po.payload->>'followerSku'), ''), NULLIF(BTRIM(po.payload #>> '{fields,SKU(跟单提供)}'), ''), NULLIF(BTRIM(po.payload #>> '{fields,SKU（跟单提供）}'), ''), NULLIF(BTRIM(po.payload #>> '{fields,SKU(跟单填写)}'), ''), NULLIF(BTRIM(po.payload #>> '{fields,SKU（跟单填写）}'), ''), '')), ''), NULLIF(BTRIM(COALESCE(NULLIF(BTRIM(po.sku), ''), NULLIF(BTRIM(po.payload->>'sku'), ''), NULLIF(BTRIM(q.payload #>> '{fields,SKU}'), ''), '')), ''), '')"
     assert.ok(searchSql.includes(skuSql))
     assert.ok(listSql.includes('po.sku, po.payload->>\'sku\' AS payload_sku'))
     assert.ok(listSql.includes('q.payload #>> \'{fields,SKU}\' AS quote_sku'))
+    assert.ok(listSql.includes('AS business_sku'))
+    assert.ok(listSql.includes('AS follower_sku'))
+  } finally {
+    await app.close()
+  }
+})
+
+test('production list masks follower SKU for sales before procurement export', async () => {
+  const pool = {
+    query: async (sql: string, params: unknown[] = []) => {
+      assertSqlBindCount(sql, params)
+      if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_sales', name: '业务员', avatar_url: null, user_id: 'sales-id', acting_as_role: null }] }
+      if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'sales' }] }
+      if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: [] }
+      if (sql.includes("SELECT 'all' AS view")) return { rows: [] }
+      if (sql.includes('SELECT COUNT(*)::text AS count')) return { rows: [{ count: '1' }] }
+      if (sql.includes('LIMIT') && sql.includes('FROM production_orders po')) return { rows: [{
+        id: 'production-sales-1', feishu_record_id: null, business_id: 'SC202610260001', sku: 'BIZ-1', business_sku: 'BIZ-1', follower_sku: 'FOLLOW-1', payload_sku: null, quote_sku: null,
+        requirements: null, quote_description: null, product_images: [], payload_order_type: ['样品'], payload_needs_cad_confirmation: null, create_method: 'manual', order_type: '样品', cad_result: null, sample_result: null, shipped: null, void_status: null, remake_result: null, workflow_status: '待提交CAD', handler_union_id: null, handler_name: null, salesperson_union_id: 'on_sales', salesperson_name: '业务员', quoter_union_id: null, quoter_name: null, purchaser_union_id: null, purchaser_name: null, supplier: null, created_at: '2026-10-26T00:00:00.000Z', contract_status: '未下发', related_quote_ambiguous: false, sync_status: null, sku_source: 'production_follower', sale_price: null, sale_currency: null, sale_exchange_rate: null, sale_exchange_rate_month: null, sale_price_rmb: null, list_payload: {},
+      }] }
+      return { rows: [] }
+    },
+  } as never
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool)
+  try {
+    const response = await app.inject({ method: 'GET', url: '/api/production-workspace?view=all', headers: { cookie: 'test_session=session-test' } })
+    assert.equal(response.statusCode, 200)
+    const record = response.json().records[0]
+    assert.equal(record.sku, 'BIZ-1')
+    assert.equal(record.businessSku, 'BIZ-1')
+    assert.equal(record.followerSku, null)
   } finally {
     await app.close()
   }

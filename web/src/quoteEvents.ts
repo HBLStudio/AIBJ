@@ -25,7 +25,9 @@ function createStream(url: string) {
     for (const subscriber of subscribers) subscriber.onStatus?.(next)
   }
   const listen = (name: string) => {
-    source?.addEventListener(name, (event) => {
+    const connection = source
+    connection?.addEventListener(name, (event) => {
+      if (closed || source !== connection) return
       for (const subscriber of subscribers) {
         if (name === 'quote.updated') subscriber.onUpdate(event as MessageEvent<string>)
         subscriber.extraEvents?.[name]?.(event as MessageEvent<string>)

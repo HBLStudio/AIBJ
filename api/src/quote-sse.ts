@@ -49,6 +49,15 @@ export type QuoteSsePayload = {
   quote?: ReturnType<typeof quoteRowFromDb> & { canCopy: boolean; canDelete: boolean }
 }
 
+export function quoteScopeChanged(previous: QuoteScope, current: QuoteScope) {
+  return previous.userId !== current.userId
+    || previous.unionId !== current.unionId
+    || previous.actingAsRole !== current.actingAsRole
+    || previous.isSuperAdmin !== current.isSuperAdmin
+    || previous.hasSalesRole !== current.hasSalesRole
+    || previous.hasQuoterRole !== current.hasQuoterRole
+}
+
 export function toQuoteSsePayload(event: QuoteEvent, quote: QuoteSseDbRow, extras: QuoteSseExtras, scope: QuoteScope): QuoteSsePayload {
   const recordId = event.recordId || quote.feishu_record_id || quote.id
   const localId = event.localId || quote.id

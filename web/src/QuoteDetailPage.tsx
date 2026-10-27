@@ -23,6 +23,7 @@ import { QuoteCommentPanel } from './QuoteCommentPanel'
 import { getQuoteDetailId } from './quoteDetailRoute'
 import { saveQuoteDetailChanges, type QuoteDetailSaveState } from './quoteDetailSave'
 import { QuoteDetailSections } from './QuoteDetailSections'
+import { QuoteDetailTaskSummary } from './QuoteDetailTaskSummary'
 import { QuoteProductInfo, type ProductDraft } from './QuoteProductInfo'
 import { isKGoldPlainChainPickerEligible } from './quoteSkuCatalog'
 import { QuoteSyncSourceModal, type QuoteSyncSourceType } from './QuoteSyncSourceModal'
@@ -319,6 +320,7 @@ export function QuoteDetailPage({ onRecordIdChange, onLegacyQuoteChange, onUrgen
 
         {!loading && quote && (
           <>
+            <QuoteDetailTaskSummary quote={quote} />
             <QuoteProductInfo
               quote={quote}
               titleId={titleId}

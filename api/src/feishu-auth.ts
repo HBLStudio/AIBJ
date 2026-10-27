@@ -14,6 +14,7 @@ export { getTenantAccessToken, invalidateTenantAccessToken } from './feishu-tena
 const FEISHU_API = 'https://open.feishu.cn/open-apis'
 const STATE_TTL_MS = 10 * 60 * 1000
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000
+const OAUTH_STATE_COOKIE_SUFFIX = '_oauth_state'
 
 export type FeishuUser = {
   unionId: string
@@ -26,6 +27,14 @@ export type FeishuUser = {
 const SWITCHABLE_ROLE_CODES = new Set(['sales', 'quoter', 'design_dev', 'boss', 'purchaser', 'order_follower', 'labor_fee_reader'])
 const oauthQuerySchema = z.object({ code: z.string().max(2_000).optional(), state: z.string().max(200).optional(), error: z.string().max(200).optional() })
 const actingRoleSchema = z.object({ roleCode: z.string().max(80).nullable().optional() })
+
+function oauthStateCookieName(config: AppConfig) {
+  return `${config.AUTH_SESSION_COOKIE}${OAUTH_STATE_COOKIE_SUFFIX}`
+}
+
+function clearOAuthStateCookie(config: AppConfig, reply: { clearCookie: (name: string, options: { path: string }) => unknown }) {
+  reply.clearCookie(oauthStateCookieName(config), { path: '/api/auth/feishu' })
+}
 
 function isConfigured(config: AppConfig) {
   return Boolean(config.FEISHU_APP_ID && config.FEISHU_APP_SECRET)
@@ -161,22 +170,36 @@ export async function registerFeishuAuth(app: FastifyInstance, config: AppConfig
     }
     const state = randomBytes(24).toString('base64url')
     await pool.query('INSERT INTO oauth_states (state, expires_at) VALUES ($1, now() + ($2 * interval \'1 millisecond\'))', [state, STATE_TTL_MS])
+    reply.setCookie(oauthStateCookieName(config), state, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: config.NODE_ENV === 'production',
+      path: '/api/auth/feishu',
+      maxAge: STATE_TTL_MS / 1000,
+    })
     const params = new URLSearchParams({ app_id: config.FEISHU_APP_ID!, redirect_uri: redirectUri, state })
     return reply.redirect(`https://open.feishu.cn/open-apis/authen/v1/authorize?${params}`)
   })
 
   app.get('/api/auth/feishu/callback', async (request, reply) => {
+    clearOAuthStateCookie(config, reply)
     const parsedQuery = oauthQuerySchema.safeParse(request.query)
-    if (!parsedQuery.success) return reply.code(400).send({ error: 'invalid_oauth_state' })
+    if (!parsedQuery.success) {
+      return reply.code(400).send({ error: 'invalid_oauth_state' })
+    }
     const query = parsedQuery.data
-    if (query.error) return reply.code(400).send({ error: 'feishu_authorization_denied' })
-    if (!query.code || !query.state || !pool) return reply.code(400).send({ error: 'invalid_oauth_state' })
-    const state = await pool.query('DELETE FROM oauth_states WHERE state = $1 AND expires_at > now() RETURNING state', [query.state])
-    if (!state.rowCount) return reply.code(400).send({ error: 'invalid_oauth_state' })
+    const expectedState = request.cookies?.[oauthStateCookieName(config)]
+    if (!query.state || !expectedState || query.state !== expectedState || !pool) {
+      return reply.code(400).send({ error: 'invalid_oauth_state' })
+    }
     try {
+      const state = await pool.query('DELETE FROM oauth_states WHERE state = $1 AND expires_at > now() RETURNING state', [query.state])
+      if (!state.rowCount) return reply.code(400).send({ error: 'invalid_oauth_state' })
+      if (query.error) return reply.code(400).send({ error: 'feishu_authorization_denied' })
+      if (!query.code) return reply.code(400).send({ error: 'invalid_oauth_state' })
       const token = await exchangeCode(config, query.code)
-       const user = await fetchUser(config, token.access_token)
-       if (!await upsertLocalUser(pool, user)) return reply.code(403).send({ error: 'user_inactive' })
+      const user = await fetchUser(config, token.access_token)
+      if (!await upsertLocalUser(pool, user)) return reply.code(403).send({ error: 'user_inactive' })
       const sessionId = randomBytes(32).toString('base64url')
       await pool.query(
         'INSERT INTO auth_sessions (id, union_id, name, en_name, email, avatar_url, expires_at, acting_as_role) VALUES ($1, $2, $3, $4, $5, $6, now() + ($7 * interval \'1 millisecond\'), NULL)',

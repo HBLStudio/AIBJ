@@ -54,7 +54,7 @@ export function WorkspaceToolbar({
     else onStatusChange('all')
   }
   return (
-    <div className="flex flex-col gap-3 py-2 md:flex-row md:items-center">
+    <div className="flex flex-col gap-2 py-1.5 md:flex-row md:flex-wrap md:items-center 2xl:flex-nowrap">
       <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-control border border-border bg-surface px-3 text-muted transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand-surface-hover">
         <Search size={16} />
         <input ref={searchRef} value={draftQuery} autoComplete="off" aria-label="搜索" onChange={(event) => setDraftQuery(event.target.value)} onKeyDown={(event) => handleSearchInputEscape(event, draftQuery, { onClear: () => { setDraftQuery(''); onQueryChange('') }, onBlur: () => event.currentTarget.blur() })} placeholder={placeholder} className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted" />

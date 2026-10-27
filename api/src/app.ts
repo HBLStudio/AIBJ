@@ -49,6 +49,7 @@ import { registerBusinessOverviewRoutes } from './business-overview-routes.js'
 import { registerExchangeRateRoutes } from './exchange-rates.js'
 import { MAX_IMAGE_UPLOAD_BYTES, MAX_IMAGE_UPLOAD_FILES, multipartLimitError } from '../../shared/upload-limits.js'
 import { randomUUID } from 'node:crypto'
+import { serializeError, serializeRequest } from './log-safety.js'
 
 type AppLifecycle = {
   requestShutdown?: () => void | Promise<void>
@@ -102,7 +103,8 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
     logger: {
       level: config.NODE_ENV === 'production' ? 'info' : 'debug',
       serializers: {
-        req: (request) => ({ method: request.method, url: request.url, remoteAddress: request.socket.remoteAddress }),
+        req: serializeRequest,
+        err: serializeError,
       },
     },
   })

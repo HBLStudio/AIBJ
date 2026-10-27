@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Pool } from 'pg'
-import { loadQuoteSsePayload, toQuoteSsePayload } from './quote-sse.js'
+import { loadQuoteSsePayload, quoteScopeChanged, toQuoteSsePayload } from './quote-sse.js'
 import type { QuoteScope } from './quote-access.js'
 
 const adminScope: QuoteScope = {
@@ -44,6 +44,13 @@ test('SSE payload attaches a list row after the quote stays in scope', () => {
   assert.equal(payload.quote?.status, '业务确认')
   assert.equal(payload.quote?.recognitionStatus, '识别成功')
   assert.equal(payload.quote?.canDelete, true)
+})
+
+test('SSE permission fingerprint changes when session or role scope changes', () => {
+  assert.equal(quoteScopeChanged(adminScope, adminScope), false)
+  assert.equal(quoteScopeChanged(adminScope, { ...adminScope, isSuperAdmin: false }), true)
+  assert.equal(quoteScopeChanged(adminScope, { ...adminScope, actingAsRole: 'sales' }), true)
+  assert.equal(quoteScopeChanged(adminScope, { ...adminScope, unionId: 'on_other' }), true)
 })
 
 test('SSE payload maps workflow actor union ids and avatars', () => {

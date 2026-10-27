@@ -67,6 +67,18 @@ export function useQuoteWorkspaceListData({
   const [eventStreamStatus, setEventStreamStatus] = useState<'connected' | 'reconnecting' | null>(null)
   const [pageCursors, setPageCursors] = useState<Record<number, WorkspaceListTimeCursor>>({})
   const [reloadKey, setReloadKey] = useState(0)
+  const activeControllerRef = useRef<AbortController | null>(null)
+  const requestPendingRef = useRef(false)
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const scheduleRefresh = useCallback(() => {
+    requestPendingRef.current = true
+    activeControllerRef.current?.abort()
+    if (refreshTimerRef.current !== null) return
+    refreshTimerRef.current = setTimeout(() => {
+      refreshTimerRef.current = null
+      setReloadKey((value) => value + 1)
+    }, 80)
+  }, [])
 
   const listCursor = !sortField && !canReviewQuotes && page > 1 ? pageCursors[page] ?? null : null
   const listUrl = useMemo(() => {
@@ -89,41 +101,42 @@ export function useQuoteWorkspaceListData({
   listViewRef.current = { rows: quoteRows, total: quoteTotal, summary: quoteSummary, status, query, columnFilters, sortField, selectedIds: selectedQuoteIds }
 
   useEffect(() => {
-    let requestVersion = 0
-    let activeController: AbortController | null = null
-    const loadQuotes = (errorMessage: string) => {
-      const version = ++requestVersion
-      activeController?.abort()
-      const controller = new AbortController()
-      activeController = controller
-      setQuoteListLoading(true)
-      void requestJson<{ quotes: QuoteRow[]; total?: number; summary?: QuoteWorkspaceSummary; columnFilterFields?: QuoteListColumnFilterMeta[]; nextCursor?: WorkspaceListTimeCursor | null }>(listUrl, { signal: controller.signal }).then((payload) => {
-        if (version !== requestVersion) return
-        setQuoteRows(payload.quotes)
-        setQuoteTotal(payload.total ?? payload.quotes.length)
-        if (payload.summary) setQuoteSummary({ ...emptyQuoteWorkspaceSummary, ...payload.summary })
-        if (payload.columnFilterFields) setColumnFilterFields(payload.columnFilterFields)
-        setPageCursors((current) => rememberWorkspaceListPageCursor(current, page, parseWorkspaceListTimeCursor(payload.nextCursor)))
-        setQuoteListError(null)
-        setQuoteListLoading(false)
-      }).catch((error) => {
-        if (controller.signal.aborted || version !== requestVersion) return
-        setQuoteListError(readableApiError(error, errorMessage))
-        setQuoteListLoading(false)
-      })
-    }
-    loadQuotes('报价列表加载失败，请重试。')
+    if (refreshTimerRef.current !== null) clearTimeout(refreshTimerRef.current)
+    refreshTimerRef.current = null
+    const controller = new AbortController()
+    activeControllerRef.current = controller
+    requestPendingRef.current = true
+    setQuoteListLoading(true)
+    void requestJson<{ quotes: QuoteRow[]; total?: number; summary?: QuoteWorkspaceSummary; columnFilterFields?: QuoteListColumnFilterMeta[]; nextCursor?: WorkspaceListTimeCursor | null }>(listUrl, { signal: controller.signal }).then((payload) => {
+      if (controller.signal.aborted) return
+      requestPendingRef.current = false
+      setQuoteRows(payload.quotes)
+      setQuoteTotal(payload.total ?? payload.quotes.length)
+      if (payload.summary) setQuoteSummary({ ...emptyQuoteWorkspaceSummary, ...payload.summary })
+      if (payload.columnFilterFields) setColumnFilterFields(payload.columnFilterFields)
+      setPageCursors((current) => rememberWorkspaceListPageCursor(current, page, parseWorkspaceListTimeCursor(payload.nextCursor)))
+      setQuoteListError(null)
+      setQuoteListLoading(false)
+    }).catch((error) => {
+      if (controller.signal.aborted) return
+      requestPendingRef.current = false
+      setQuoteListError(readableApiError(error, '报价列表加载失败，请重试。'))
+      setQuoteListLoading(false)
+    })
+    return () => { controller.abort() }
+  }, [listUrl, page, reloadKey])
+
+  useEffect(() => {
     const refresh = (event: MessageEvent<string>) => {
       const parsed = parseQuoteListSseEvent(event.data)
       if (!parsed) return
+      if (requestPendingRef.current) { scheduleRefresh(); return }
       const result = applyQuoteListSseEvent(listViewRef.current, parsed)
       if (result.type === 'ignore') return
       if (result.type === 'reload') {
-        loadQuotes('报价列表刷新失败，请重试。')
+        scheduleRefresh()
         return
       }
-      requestVersion += 1
-      activeController?.abort()
       listViewRef.current = { ...listViewRef.current, rows: result.rows, total: result.total, summary: result.summary, selectedIds: result.selectedIds }
       setQuoteRows(result.rows)
       setQuoteTotal(result.total)
@@ -134,10 +147,14 @@ export function useQuoteWorkspaceListData({
       url: '/api/quotes/events',
       onUpdate: refresh,
       onStatus: setEventStreamStatus,
-      onReconnect: () => loadQuotes('报价列表刷新失败，请重试。'),
+      onReconnect: scheduleRefresh,
     })
-    return () => { activeController?.abort(); closeEvents() }
-  }, [listUrl, page, reloadKey, setSelectedQuoteIds])
+    return () => {
+      if (refreshTimerRef.current !== null) clearTimeout(refreshTimerRef.current)
+      refreshTimerRef.current = null
+      closeEvents()
+    }
+  }, [scheduleRefresh, setSelectedQuoteIds])
 
   return {
     quoteRows,

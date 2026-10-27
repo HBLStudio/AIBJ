@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
+import { loadWorkspaceSelection, type WorkspaceSelectionProgress } from './loadWorkspaceSelection'
 import {
   selectWorkspacePageIds,
   workspaceHeaderCheckboxClass,
@@ -68,16 +68,18 @@ export function WorkspaceSelectAllCheckbox({
 export function WorkspaceSelectionStatus({
   snapshot,
   extra,
+  progress,
   onClear,
 }: {
   snapshot: WorkspaceHeaderSelectSnapshot
   extra?: string
+  progress?: WorkspaceSelectionProgress | null
   onClear: () => void
 }) {
-  if (snapshot.selectedCount <= 0) return null
+  if (snapshot.selectedCount <= 0 && !progress) return null
   return (
     <span className="inline-flex items-center gap-2 text-xs text-[#607078]">
-      <span>{workspaceSelectionCountText(snapshot)}{extra ?? ''}</span>
+      <span role={progress ? 'status' : undefined}>{progress ? `正在全选 ${progress.loaded} / ${progress.total} 条…` : `${workspaceSelectionCountText(snapshot)}${extra ?? ''}`}</span>
       <button type="button" onClick={onClear} className="font-medium text-[#087f68] hover:underline">取消选择</button>
     </span>
   )
@@ -100,6 +102,8 @@ export function useWorkspaceHeaderSelection({
 }) {
   const snapshot = workspaceHeaderSelectSnapshot({ pageIds, selectedIds, total })
   const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState<WorkspaceSelectionProgress | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
   const latest = useRef({ snapshot, pageIds, total, idsUrl, onError })
   latest.current = { snapshot, pageIds, total, idsUrl, onError }
 
@@ -108,6 +112,7 @@ export function useWorkspaceHeaderSelection({
     if (busy) return
     const action = workspaceHeaderSelectAction(current.snapshot, { pageCount: current.pageIds.length, total: current.total })
     if (action === 'clear') {
+      abortRef.current?.abort()
       setSelectedIds(new Set())
       return
     }
@@ -116,23 +121,24 @@ export function useWorkspaceHeaderSelection({
       return
     }
     setBusy(true)
+    const abort = new AbortController()
+    abortRef.current = abort
     try {
-      const payload = await requestJson<{ ids?: unknown }>(current.idsUrl)
-      const ids = Array.isArray(payload.ids)
-        ? payload.ids.filter((id): id is string => typeof id === 'string' && Boolean(id.trim()))
-        : []
-      if (!ids.length) {
+      const ids = await loadWorkspaceSelection(current.idsUrl, abort.signal, setProgress)
+      if (!ids.size) {
         current.onError('没有可选择的记录。')
         return
       }
-      setSelectedIds(new Set(ids))
+      setSelectedIds(ids)
     } catch (reason) {
-      current.onError(readableApiError(reason, '无法选择全部记录，请重试。'))
+      if (!(reason instanceof DOMException && reason.name === 'AbortError')) current.onError(readableApiError(reason, '无法选择全部记录，请重试。'))
     } finally {
+      abortRef.current = null
       setBusy(false)
+      setProgress(null)
     }
   }, [busy, setSelectedIds])
 
-  const clear = useCallback(() => setSelectedIds(new Set()), [setSelectedIds])
-  return { snapshot, busy, cycle, clear }
+  const clear = useCallback(() => { abortRef.current?.abort(); setSelectedIds(new Set()) }, [setSelectedIds])
+  return { snapshot, busy, progress, cycle, clear }
 }

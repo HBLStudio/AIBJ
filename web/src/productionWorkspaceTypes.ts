@@ -14,6 +14,8 @@ export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(t
   feishuRecordId: string | null
   mabangOrder?: string | null
   sku: string | null
+  businessSku?: string | null
+  followerSku?: string | null
   skuSource?: string
   relatedQuoteAmbiguous?: boolean
   syncStatus?: string | null
@@ -103,7 +105,9 @@ function productionField(id: string, label: string, type: WorkspaceField['type']
 export const productionFields: WorkspaceField[] = [
   productionField('image', '产品图', 'image', 88),
   productionField('mabangOrder', '马帮单号', 'text', 160),
-  productionField('sku', '业务 SKU', 'text', 160),
+  productionField('sku', 'SKU', 'text', 160),
+  productionField('businessSku', '业务 SKU', 'text', 160),
+  productionField('followerSku', '跟单 SKU', 'text', 160),
   productionField('productionRequirements', '生产要求', 'text', 300),
   productionField('orderType', '类型', 'status', 88, { options: ['样品', '大货'] }),
   productionField('urgency', '紧急程度', 'status', 116, { options: ['紧急', '正常交期'] }),
@@ -148,7 +152,7 @@ export const defaultProductionColumnOrder = productionFields.map((field) => fiel
 export const defaultProductionVisibleFields = [...defaultProductionColumnOrder]
 export const productionColumnStorageKey = 'aibj.production-table-columns.v2'
 export const productionFieldById = new Map(productionFields.map((field) => [field.id, field]))
-export const productionLeftAlignedFields = new Set(['mabangOrder', 'sku', 'productionRequirements', 'supplier', 'createdAt', 'recordId', ...productionListTextFields, ...productionListAttachmentFields])
+export const productionLeftAlignedFields = new Set(['mabangOrder', 'sku', 'businessSku', 'followerSku', 'productionRequirements', 'supplier', 'createdAt', 'recordId', ...productionListTextFields, ...productionListAttachmentFields])
 
 export function productionAvailableFields(canSeeSupplier: boolean) {
   return productionFields.filter((field) => canSeeSupplier || !productionListRestrictedFields.has(field.id))
@@ -176,6 +180,8 @@ export function productionFieldValue(field: string, record: ProductionListRecord
   if (field === 'image') return record.image ?? ''
   if (field === 'mabangOrder') return record.mabangOrder ?? ''
   if (field === 'sku') return record.sku ?? ''
+  if (field === 'businessSku') return record.businessSku ?? ''
+  if (field === 'followerSku') return record.followerSku ?? ''
   if (field === 'productionRequirements') return record.productionRequirements ?? ''
   if (field === 'orderType') return record.orderType ?? ''
   if (field === 'status') return record.status

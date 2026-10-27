@@ -2,7 +2,8 @@ import { LoadingStatus } from './LoadingStatus'
 import { WorkspaceHeaderCell, WorkspaceTableHead } from './WorkspaceTableHead'
 import { Copy, Eye, Filter, Send, Trash2 } from 'lucide-react'
 import type { RefObject, UIEvent } from 'react'
-import { useWorkspaceTableWindow, WORKSPACE_LIST_ROW_HEIGHT } from './tableWindow'
+import { useWorkspaceTableWindow } from './tableWindow'
+import { workspaceListRowHeightClass } from './workspaceListDensity'
 import type { QuoteRow } from './quoteTypes'
 import { QuoteTypeIcon, quoteTableColumns, type QuoteColumnId } from './QuoteListControls'
 import { WorkspacePagination } from './WorkspaceListControls'
@@ -38,6 +39,7 @@ export function QuoteWorkspaceTable({
   pageQuotes,
   currentPage,
   pageSize,
+  rowHeight,
   nowMs,
   selectedQuoteIds,
   columnFilters,
@@ -69,6 +71,7 @@ export function QuoteWorkspaceTable({
   pageQuotes: QuoteRow[]
   currentPage: number
   pageSize: number
+  rowHeight: number
   nowMs: number
   selectedQuoteIds: Set<string>
   columnFilters: QuoteListColumnFilter[]
@@ -89,7 +92,7 @@ export function QuoteWorkspaceTable({
   const listWindow = useWorkspaceTableWindow({
     scrollerRef: tableRef,
     rowCount: pageQuotes.length,
-    rowHeight: WORKSPACE_LIST_ROW_HEIGHT,
+    rowHeight,
     pageVerticalScroll,
   })
   const quoteColSpan = 2 + visibleColumns.length + (showQuoteActions ? 1 : 0)
@@ -162,20 +165,20 @@ export function QuoteWorkspaceTable({
                   onKeyDown={(event) => { if (!detailId || recognizing) return; handleWorkspaceRowKeyDown(event, { onOpen: () => onOpenQuote(quote), onActivate: () => onActivateQuote(quote), onMove: (direction) => focusAdjacentWorkspaceRow(event.currentTarget, direction) }) }}
                   className={`group text-[#40525b] outline-none focus-visible:bg-[#eef8f5] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087f68] ${recognizing ? 'cursor-not-allowed' : 'cursor-pointer'} ${rowTone}`}
                 >
-                  <td style={workspaceStickyStyle(frozenColumns.lefts.get('__checkbox'))} className={`${workspaceStickyClass({ last: frozenColumns.lastFrozenId === '__checkbox', tone: stickyTone })} ${urgent ? urgentListAccentClass : ''} h-[80px] px-2 py-2 text-center align-middle`} onClick={(event) => handleWorkspaceSelectCellClick(event, () => { if (detailId && (!recognizing || selected)) onToggleSelection(detailId) })}>
+                  <td style={workspaceStickyStyle(frozenColumns.lefts.get('__checkbox'))} className={`${workspaceStickyClass({ last: frozenColumns.lastFrozenId === '__checkbox', tone: stickyTone })} ${urgent ? urgentListAccentClass : ''} ${workspaceListRowHeightClass(rowHeight)} px-2 py-2 text-center align-middle`} onClick={(event) => handleWorkspaceSelectCellClick(event, () => { if (detailId && (!recognizing || selected)) onToggleSelection(detailId) })}>
                     <input type="checkbox" aria-label={`选择报价 ${displayId ?? quote.item}`} checked={selected} disabled={!detailId || (recognizing && !selected)} title={recognizing ? '识别未完成，不能提交审核' : undefined} onChange={() => { if (detailId && (!recognizing || selected)) onToggleSelection(detailId) }} onClick={(event) => event.stopPropagation()} className="size-4 accent-[#087f68]" />
                   </td>
-                  <td style={workspaceStickyStyle(frozenColumns.lefts.get('__index'))} className={`${workspaceStickyClass({ last: frozenColumns.lastFrozenId === '__index', tone: stickyTone })} h-[80px] px-2 py-2 text-center align-middle tabular-nums text-[#607078]`}>{(currentPage - 1) * pageSize + index + 1}</td>
+                  <td style={workspaceStickyStyle(frozenColumns.lefts.get('__index'))} className={`${workspaceStickyClass({ last: frozenColumns.lastFrozenId === '__index', tone: stickyTone })} ${workspaceListRowHeightClass(rowHeight)} px-2 py-2 text-center align-middle tabular-nums text-[#607078]`}>{(currentPage - 1) * pageSize + index + 1}</td>
                   {visibleColumns.map((columnId) => {
                     const frozenLeft = frozenColumns.lefts.get(columnId)
                     return (
-                      <td key={columnId} style={workspaceStickyStyle(frozenLeft)} className={`${frozenLeft == null ? '' : `${workspaceStickyClass({ last: frozenColumns.lastFrozenId === columnId, tone: stickyTone })} `}h-[80px] px-2 py-2 align-middle ${columnId === 'materialStyle' ? 'max-w-0 ' : ''}${columnId === 'description' ? 'text-left' : 'text-center'} text-sm`}>
+                      <td key={columnId} style={workspaceStickyStyle(frozenLeft)} className={`${frozenLeft == null ? '' : `${workspaceStickyClass({ last: frozenColumns.lastFrozenId === columnId, tone: stickyTone })} `}${workspaceListRowHeightClass(rowHeight)} px-2 py-2 align-middle ${columnId === 'materialStyle' ? 'max-w-0 ' : ''}${columnId === 'description' ? 'text-left' : 'text-center'} text-sm`}>
                         {renderQuoteCell(columnId, quote, nowMs)}
                       </td>
                     )
                   })}
                   {showQuoteActions && (
-                    <td className={`sticky right-0 z-[1] h-[80px] px-2 py-2 text-right align-middle shadow-[-1px_0_0_#dce5e6] ${actionTone}`}>
+                    <td className={`sticky right-0 z-[1] ${workspaceListRowHeightClass(rowHeight)} px-2 py-2 text-right align-middle shadow-[-1px_0_0_#dce5e6] ${actionTone}`}>
                       <div className="inline-flex items-center gap-1">
                         {canCreateProductionOrder && quote.status === '审核通过' && <button type="button" aria-label="创建生产单" title="创建生产单" onClick={(event) => { event.stopPropagation(); void onOpenProductionOrder(quote) }} className="grid size-8 place-items-center rounded-md text-[#087f68] hover:bg-[#eaf8f3]"><Send size={15} /></button>}
                         {quote.canCopy && <button type="button" aria-label={`复制 ${displayId ?? ''}`} title="复制报价" onClick={(event) => { event.stopPropagation(); if (detailId) void onCopyQuote(detailId) }} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#eaf8f3] hover:text-[#087f68]"><Copy size={15} /></button>}

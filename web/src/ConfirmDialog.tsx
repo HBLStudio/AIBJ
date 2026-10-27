@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, X } from 'lucide-react'
 import { uiButtonClass } from './UiButton'
@@ -33,13 +33,24 @@ export function ConfirmDialog({
   onCancel: () => void
 }) {
   const cancelRef = useRef<HTMLButtonElement>(null)
+  const dialogRef = useRef<HTMLElement>(null)
+  const restoreFocusRef = useRef<HTMLElement | null>(null)
+  const busyRef = useRef(busy)
+  const onCancelRef = useRef(onCancel)
+  busyRef.current = busy
+  onCancelRef.current = onCancel
   const [reason, setReason] = useState('')
   useEffect(() => {
+    restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     cancelRef.current?.focus()
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape' && !busy) onCancel() }
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape' && !busyRef.current) onCancelRef.current() }
     document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [busy, onCancel])
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      const target = restoreFocusRef.current
+      window.requestAnimationFrame(() => { if (target?.isConnected) target.focus() })
+    }
+  }, [])
   const confirmDisabled = busy || (reasonRequired && !reason.trim())
   const confirmClass = uiButtonClass(variant)
   const dismiss = (event: MouseEvent) => {
@@ -50,6 +61,22 @@ export function ConfirmDialog({
     event.stopPropagation()
     onConfirm(reasonRequired ? reason.trim() : undefined)
   }
+  const trapFocus = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.key !== 'Tab') return
+    const focusable = [...(dialogRef.current?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+    ) ?? [])].filter((element) => element.getClientRects().length > 0)
+    if (!focusable.length) return
+    const first = focusable[0]
+    const last = focusable[focusable.length - 1]
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault()
+      first.focus()
+    }
+  }
   return createPortal(
     <div
       className="ui-overlay fixed inset-0 z-[120] grid place-items-center p-4"
@@ -57,7 +84,7 @@ export function ConfirmDialog({
       onMouseDown={stopPortalBubble}
       onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget && !busy) onCancel() }}
     >
-      <section role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" className="ui-dialog w-full max-w-md overflow-hidden rounded-panel border border-border bg-surface shadow-panel" onMouseDown={stopPortalBubble} onClick={stopPortalBubble}>
+      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" className="ui-dialog w-full max-w-md overflow-hidden rounded-panel border border-border bg-surface shadow-panel" onKeyDown={trapFocus} onMouseDown={stopPortalBubble} onClick={stopPortalBubble}>
         <header className="flex items-center justify-between border-b border-border px-5 py-4">
           <h2 id="confirm-dialog-title" className="flex items-center gap-2 text-base font-semibold text-ink"><AlertTriangle size={18} className="text-warning" />{title}</h2>
           <button type="button" aria-label="关闭确认弹窗" title="关闭" disabled={busy} onClick={dismiss} className="grid size-8 place-items-center rounded-md text-muted hover:bg-surface-muted disabled:opacity-50"><X size={17} /></button>

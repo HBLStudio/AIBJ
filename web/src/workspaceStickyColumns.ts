@@ -8,20 +8,23 @@ export function isWorkspaceFrozenDataColumn(id: string) {
   return (WORKSPACE_FROZEN_DATA_COLUMN_IDS as readonly string[]).includes(id)
 }
 
-export function pinWorkspaceFrozenColumns<T extends string>(visibleIds: T[]): T[] {
-  const frozen = visibleIds.filter((id) => isWorkspaceFrozenDataColumn(id))
-  const rest = visibleIds.filter((id) => !isWorkspaceFrozenDataColumn(id))
+export function pinWorkspaceFrozenColumns<T extends string>(visibleIds: T[], frozenIds: readonly string[] = WORKSPACE_FROZEN_DATA_COLUMN_IDS): T[] {
+  const frozen = frozenIds === WORKSPACE_FROZEN_DATA_COLUMN_IDS
+    ? visibleIds.filter((id) => frozenIds.includes(id))
+    : frozenIds.filter((id): id is T => visibleIds.includes(id as T))
+  const rest = visibleIds.filter((id) => !frozenIds.includes(id))
   return [...frozen, ...rest]
 }
 
-export function workspaceFrozenColumnLefts(visibleIds: string[], widthOf: (id: string) => number) {
+export function workspaceFrozenColumnLefts(visibleIds: string[], widthOf: (id: string) => number, frozenIds: readonly string[] = WORKSPACE_FROZEN_DATA_COLUMN_IDS, includeCheckbox = true) {
+  const indexLeft = includeCheckbox ? WORKSPACE_CHECKBOX_COL_WIDTH : 0
   const lefts = new Map<string, number>([
-    ['__checkbox', 0],
-    ['__index', WORKSPACE_CHECKBOX_COL_WIDTH],
+    ...(includeCheckbox ? [['__checkbox', 0] as const] : []),
+    ['__index', indexLeft],
   ])
-  let left = WORKSPACE_CHECKBOX_COL_WIDTH + WORKSPACE_INDEX_COL_WIDTH
-  for (const id of visibleIds) {
-    if (!isWorkspaceFrozenDataColumn(id)) continue
+  let left = indexLeft + WORKSPACE_INDEX_COL_WIDTH
+  for (const id of frozenIds) {
+    if (!visibleIds.includes(id)) continue
     lefts.set(id, left)
     left += widthOf(id)
   }

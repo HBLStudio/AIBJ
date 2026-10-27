@@ -9,5 +9,9 @@
     "start": "node ../dist/worker/src/index.js",
     "typecheck": "tsc --noEmit -p tsconfig.build.json",
     "test": "node ../scripts/run-tests.mjs src"
+  },
+  "dependencies": {
+    "pg": "^8.23.0",
+    "zod": "^4.6.7"
   }
 }

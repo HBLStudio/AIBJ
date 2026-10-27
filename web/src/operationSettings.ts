@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { DEFAULT_WORKSPACE_LIST_DENSITY, type WorkspaceListDensity } from './workspaceListDensity'
 
 export const OPERATION_SETTINGS_STORAGE_KEY = 'aibj.operation-settings.v1'
 
@@ -12,6 +13,7 @@ export type OperationSettings = {
   autoSaveDetailEdits: boolean
   openLegacyRecordsInDialog: boolean
   useGridCreateForms: boolean
+  listDensity: WorkspaceListDensity
 }
 
 export const defaultOperationSettings: OperationSettings = {
@@ -22,6 +24,7 @@ export const defaultOperationSettings: OperationSettings = {
   autoSaveDetailEdits: false,
   openLegacyRecordsInDialog: true,
   useGridCreateForms: false,
+  listDensity: DEFAULT_WORKSPACE_LIST_DENSITY,
 }
 
 const listeners = new Set<() => void>()
@@ -36,6 +39,10 @@ function parseHorizontalScrollbarPosition(value: unknown): ListHorizontalScrollb
   return value === 'bottom' ? 'bottom' : defaultOperationSettings.listHorizontalScrollbarPosition
 }
 
+function parseListDensity(value: unknown): WorkspaceListDensity {
+  return value === 'compact' || value === 'comfortable' ? value : DEFAULT_WORKSPACE_LIST_DENSITY
+}
+
 export function parseOperationSettings(raw: unknown): OperationSettings {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...defaultOperationSettings }
   const record = raw as {
@@ -47,6 +54,7 @@ export function parseOperationSettings(raw: unknown): OperationSettings {
     autoSaveQuoteEdits?: unknown
     openLegacyRecordsInDialog?: unknown
     useGridCreateForms?: unknown
+    listDensity?: unknown
   }
   return {
     openRecordsInNewTab: parseBooleanSetting(record.openRecordsInNewTab, defaultOperationSettings.openRecordsInNewTab),
@@ -59,6 +67,7 @@ export function parseOperationSettings(raw: unknown): OperationSettings {
     ),
     openLegacyRecordsInDialog: parseBooleanSetting(record.openLegacyRecordsInDialog, defaultOperationSettings.openLegacyRecordsInDialog),
     useGridCreateForms: parseBooleanSetting(record.useGridCreateForms, defaultOperationSettings.useGridCreateForms),
+    listDensity: parseListDensity(record.listDensity),
   }
 }
 
@@ -152,6 +161,10 @@ export function setUseGridCreateForms(useGridCreateForms: boolean) {
   writeOperationSettings({ ...readOperationSettings(), useGridCreateForms })
 }
 
+export function setListDensity(listDensity: WorkspaceListDensity) {
+  writeOperationSettings({ ...readOperationSettings(), listDensity: parseListDensity(listDensity) })
+}
+
 function subscribe(onStoreChange: () => void) {
   listeners.add(onStoreChange)
   if (typeof window === 'undefined') return () => { listeners.delete(onStoreChange) }
@@ -193,4 +206,8 @@ export function useAutoSaveDetailEdits() {
 
 export function useOpenLegacyRecordsInDialog() {
   return useOperationSettings().openLegacyRecordsInDialog
+}
+
+export function useWorkspaceListDensity() {
+  return useOperationSettings().listDensity
 }

@@ -7,7 +7,7 @@ import { getQuoteScope, quoteScopeCondition, quoteCanCopy, quoteCanDelete } from
 import { quoteRowFromDb } from './quote-store.js'
 import { personUnionIdSql } from './quote-store-records.js'
 import { columnFilterSqlConditions, loadSelectColumnFilterFields } from './list-column-filters.js'
-import { loadListSelectionIds, parseIdsOnly } from './list-select-ids.js'
+import { loadListSelectionIds, parseIdsOnly, parseIdsPageSize } from './list-select-ids.js'
 import { timestamptzCursorSql } from './list-keyset.js'
 import { nextQuoteListCursor, parseQuoteListCursor, quoteListDefaultOrderSql, quoteListPinsUrgent, quoteListQuoterDefaultOrderSql, quoteListSalesUrgentDefaultOrderSql, quoteListUsesQuoterDefaultOrder, withQuoteListKeyset } from './quote-list-order.js'
 import {
@@ -83,14 +83,19 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
     const sortField = query.sortField && query.sortField in quoteSortExpressions ? query.sortField as keyof typeof quoteSortExpressions : null
     if (query.sortField && !sortField) return reply.code(400).send({ error: 'invalid_quote_sort_field' })
     if (parseIdsOnly(query.idsOnly)) {
+      const idsPageSize = parseIdsPageSize(query.idsPageSize)
+      if (idsPageSize === null) return reply.code(400).send({ error: 'invalid_ids_page_size' })
       const result = await loadListSelectionIds(pool, {
         idSql: `COALESCE(NULLIF(BTRIM(q.feishu_record_id), ''), q.id::text)`,
+        cursorIdSql: 'q.id',
         fromSql: 'quotes q',
         whereSql: where,
         values,
+        afterId: query.afterId,
+        pageSize: idsPageSize,
       })
-      if (!result.ok) return reply.code(400).send({ error: result.error, max: result.max })
-      return { ids: result.ids, total: result.total }
+      if (!result.ok) return reply.code(400).send({ error: result.error })
+      return { ids: result.ids, total: result.total, nextAfterId: result.nextAfterId }
     }
     const cursor = parseQuoteListCursor(query)
     const hasExplicitSort = Boolean(sortField || view.sortRules.length)

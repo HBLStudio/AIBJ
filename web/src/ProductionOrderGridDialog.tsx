@@ -166,7 +166,7 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
       className="ui-dialog flex max-h-[calc(100vh-32px)] w-full max-w-[min(96vw,1600px)] flex-col overflow-hidden rounded-xl border border-border bg-white shadow-xl">
       <header className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
         <div><h2 id="production-grid-title" className="text-lg font-semibold text-[#1f3038]">新建生产单</h2><p className="mt-1 text-xs text-muted">每行一张生产单，单条与批量统一填写。</p>{identityControls}</div>
-        <button type="button" aria-label="关闭" disabled={busy} onClick={onClose}><X size={18} /></button>
+        <button type="button" aria-label="关闭" disabled={busy} onClick={onClose} className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50"><X size={18} /></button>
       </header>
       <div hidden={!creationRole} className="min-h-0 flex-1 space-y-3 overflow-auto p-5">
         <div className="flex flex-wrap items-center gap-2">
@@ -213,10 +213,14 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
             </label>
           </div>
         </div>
-        <p className="rounded-lg border border-[#cce9df] bg-[#f1faf6] px-3 py-2 text-xs leading-6 text-[#42645a]">
-          选中起始单元格后按 Ctrl+V，可粘贴 Excel 单元格区域；无表头按当前字段顺序填写，带表头时按列名匹配。通过「字段顺序」调整字段及附件列位置。拖动单元格右下角的小方块向下填充，双击可填充到最后一行。右上角可切换低、中、高行高，或输入 41–200 px 的自定义行高。附件列支持粘贴、拖入或选择实际文件。
-          也可下载模板后导入 .xlsx，请把图片嵌入所选身份模板的对应单元格；业务员 DXF 不从 Excel 提取，请导入后逐行添加。导入会保留已有草稿并追加，检查后再提交。
-        </p>
+        <details className="rounded-lg border border-[#cce9df] bg-[#f1faf6] px-3 py-2 text-xs leading-6 text-[#42645a]">
+          <summary className="cursor-pointer font-medium outline-none marker:text-[#087f68] focus-visible:ring-2 focus-visible:ring-[#087f68] focus-visible:ring-offset-2">粘贴 Excel 单元格区域；导入会追加草稿，检查后再提交</summary>
+          <div className="mt-1.5 space-y-1">
+            <p>无表头按当前字段顺序填写，带表头时按列名匹配。通过「字段顺序」调整字段及附件列位置。</p>
+            <p>拖动单元格右下角的小方块向下填充，双击可填充到最后一行。右上角可切换低、中、高行高，或输入 41–200 px 的自定义行高。附件列支持粘贴、拖入或选择实际文件。</p>
+            <p>也可下载模板后导入 .xlsx，请把图片嵌入所选身份模板的对应单元格；业务员 DXF 不从 Excel 提取，请导入后逐行添加。</p>
+          </div>
+        </details>
         {message && <p role="alert" className="whitespace-pre-line rounded bg-danger-surface p-2 text-sm text-danger">{message}</p>}
         {orderWarning && <p role="status" className="rounded bg-warning-surface p-2 text-sm text-warning">{orderWarning}</p>}
         <ProductionOrderGridTable key={`${role}:${columnOrder.join(',')}`} creationRole={role} columnOrder={columnOrder} rows={rows} busy={busy} onUpdate={update} onFiles={addFiles} onRemoveFile={removeFile}

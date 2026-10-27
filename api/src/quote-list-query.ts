@@ -38,6 +38,7 @@ export type QuoteListQuery = {
   sortRules?: string
   columnFilters?: string
   idsOnly?: string
+  idsPageSize?: string
 }
 
 export const quoteStatusValues: Record<string, string | null> = {

@@ -147,8 +147,9 @@ export function productionListSku(input: {
   sku?: string | null
   payloadSku?: string | null
   quoteSku?: string | null
+  followerSku?: string | null
 }) {
-  return input.sku?.trim() || input.payloadSku?.trim() || input.quoteSku?.trim() || ''
+  return input.followerSku?.trim() || input.sku?.trim() || input.payloadSku?.trim() || input.quoteSku?.trim() || ''
 }
 
 export function productionHasAttachment(payload: unknown, localKey: string, feishuKey: string) {

@@ -54,6 +54,7 @@ export function workspaceListIdsUrl(listUrl: string) {
   url.searchParams.set('idsOnly', '1')
   url.searchParams.delete('page')
   url.searchParams.delete('pageSize')
+  for (const key of ['afterCreatedAt', 'afterId', 'afterBatchId', 'afterSeq', 'idsPageSize']) url.searchParams.delete(key)
   const query = url.searchParams.toString()
   return query ? `${url.pathname}?${query}` : url.pathname
 }

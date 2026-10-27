@@ -45,6 +45,30 @@ test('OAuth start does not persist state when production redirect configuration 
   await app.close()
 })
 
+test('OAuth start binds the state to an HttpOnly browser cookie', async () => {
+  const queries: Array<{ sql: string; values?: unknown[] }> = []
+  const pool = { query: async (sql: string, values?: unknown[]) => { queries.push({ sql, values }); return { rows: [], rowCount: 1 } } } as never
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', PUBLIC_BASE_URL: 'http://127.0.0.1:5174', FEISHU_APP_ID: 'app-id', FEISHU_APP_SECRET: 'app-secret', AUTH_SESSION_COOKIE: 'test_session' }), pool)
+  const response = await app.inject({ method: 'GET', url: '/api/auth/feishu/start' })
+  assert.equal(response.statusCode, 302)
+  const state = new URL(response.headers.location ?? '').searchParams.get('state')
+  assert.match(state ?? '', /^[A-Za-z0-9_-]{32}$/)
+  const setCookie = response.headers['set-cookie'] ?? ''
+  assert.match(String(setCookie), /test_session_oauth_state=/)
+  assert.match(String(setCookie), /HttpOnly/)
+  assert.equal(queries.length, 1)
+  await app.close()
+})
+
+test('OAuth callback rejects a state presented by another browser', async () => {
+  const pool = { query: async () => ({ rows: [], rowCount: 0 }) } as never
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', PUBLIC_BASE_URL: 'http://127.0.0.1:5174', FEISHU_APP_ID: 'app-id', FEISHU_APP_SECRET: 'app-secret', AUTH_SESSION_COOKIE: 'test_session' }), pool)
+  const response = await app.inject({ method: 'GET', url: '/api/auth/feishu/callback?code=synthetic-code&state=synthetic-state', headers: { cookie: 'test_session_oauth_state=other-browser-state' } })
+  assert.equal(response.statusCode, 400)
+  assert.equal(response.json().error, 'invalid_oauth_state')
+  await app.close()
+})
+
 test('readyz refuses traffic when the database is not configured', async () => {
   const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791' }), null)
   const response = await app.inject({ method: 'GET', url: '/readyz' })

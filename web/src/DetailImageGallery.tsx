@@ -9,6 +9,7 @@ export function DetailImageGallery({
   active = true,
   emptyLabel = '',
   listLabel,
+  compactEmpty = false,
   onSelect,
 }: {
   images: DetailImage[]
@@ -16,6 +17,7 @@ export function DetailImageGallery({
   active?: boolean
   emptyLabel?: string
   listLabel: string
+  compactEmpty?: boolean
   onSelect: (index: number) => void
 }) {
   const preview = useImagePreview()
@@ -45,7 +47,7 @@ export function DetailImageGallery({
       aria-label={`${listLabel}预览`}
       tabIndex={active && count ? 0 : -1}
       onKeyDown={handleKeyDown}
-      className="group relative h-full min-h-[280px] w-full overflow-hidden rounded-md border border-[#edf1f2] bg-[#eaf8f3] text-[#087f68] outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]"
+      className={`group relative h-full w-full overflow-hidden rounded-md border border-[#edf1f2] bg-[#eaf8f3] text-[#087f68] outline-none focus-visible:ring-2 focus-visible:ring-[#087f68] ${compactEmpty ? 'min-h-[220px]' : 'min-h-[280px]'}`}
     >
       {images.map((image, imageIndex) => {
         const selected = imageIndex === currentIndex
@@ -79,7 +81,7 @@ export function DetailImageGallery({
         )
       })}
       {!count && (
-        <div className="grid size-full min-h-[280px] place-items-center gap-2 px-3 text-center">
+        <div className={`grid size-full place-items-center gap-2 px-3 text-center ${compactEmpty ? 'min-h-[220px]' : 'min-h-[280px]'}`}>
           <Gem size={36} />
           {emptyLabel ? <span className="text-sm font-medium">{emptyLabel}</span> : null}
         </div>

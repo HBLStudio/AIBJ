@@ -26,6 +26,7 @@ export type WorkspaceListQuery = {
   sortDirection?: string
   columnFilters?: string
   idsOnly?: string
+  idsPageSize?: string
 }
 
 export const laborCategories = ['bulk', 'sample', 'legacy'] as const

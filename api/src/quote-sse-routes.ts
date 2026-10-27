@@ -6,7 +6,7 @@ import { getQuoteScope } from './quote-access.js'
 import { getPreRecognitionJob } from './pre-recognition.js'
 import { subscribePreRecognitionEvents, type PreRecognitionEvent } from './pre-recognition-events.js'
 import { subscribeQuoteEvents, type QuoteEvent } from './quote-events.js'
-import { loadQuoteSsePayload } from './quote-sse.js'
+import { loadQuoteSsePayload, quoteScopeChanged } from './quote-sse.js'
 
 export async function registerQuoteEventRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
   app.get('/api/quotes/events', async (request, reply) => {
@@ -27,10 +27,12 @@ export async function registerQuoteEventRoutes(app: FastifyInstance, config: App
     let unsubscribeQuote: () => void = () => undefined
     let unsubscribePreRecognition: () => void = () => undefined
     let heartbeat: NodeJS.Timeout | null = null
+    let permissionCheck: NodeJS.Timeout | null = null
     const cleanup = () => {
       if (closed) return
       closed = true
       if (heartbeat) clearInterval(heartbeat)
+      if (permissionCheck) clearInterval(permissionCheck)
       unsubscribeQuote()
       unsubscribePreRecognition()
       connectionRegistry?.delete(sseConnection)
@@ -38,15 +40,29 @@ export async function registerQuoteEventRoutes(app: FastifyInstance, config: App
     }
     connectionRegistry?.add(sseConnection)
     request.raw.once('close', cleanup)
+    const revalidate = async () => {
+      if (closed || reply.raw.writableEnded || reply.raw.destroyed) return false
+      try {
+        const currentSession = await getSessionUser(request, config, pool)
+        if (!currentSession) { cleanup(); return false }
+        const currentScope = await getQuoteScope(pool, currentSession)
+        if (quoteScopeChanged(scope, currentScope)) { cleanup(); return false }
+        return !closed && !reply.raw.writableEnded && !reply.raw.destroyed
+      } catch (error) {
+        request.log.warn({ err: error }, 'Quote SSE permission revalidation failed')
+        cleanup()
+        return false
+      }
+    }
     const send = async (event: QuoteEvent) => {
       if (closed || reply.raw.writableEnded || reply.raw.destroyed) return
       if (event.action === 'supplier_roster_changed') {
-        reply.raw.write('event: supplier_roster.updated\ndata: {}\n\n')
+        if (await revalidate()) reply.raw.write('event: supplier_roster.updated\ndata: {}\n\n')
         return
       }
       try {
         const payload = await loadQuoteSsePayload(pool, scope, event)
-        if (!closed && !reply.raw.writableEnded && !reply.raw.destroyed && payload) {
+        if (payload && await revalidate()) {
           reply.raw.write(`event: quote.updated\ndata: ${JSON.stringify(payload)}\n\n`)
         }
       } catch (error) {
@@ -58,7 +74,7 @@ export async function registerQuoteEventRoutes(app: FastifyInstance, config: App
       if (event.salespersonUnionId !== session.unionId) return
       try {
         const payload = await getPreRecognitionJob(pool, event.jobId, session.unionId)
-        if (!closed && !reply.raw.writableEnded && !reply.raw.destroyed && payload) {
+        if (payload && await revalidate()) {
           reply.raw.write(`event: pre_recognition.updated\ndata: ${JSON.stringify(payload)}\n\n`)
         }
       } catch (error) {
@@ -69,9 +85,14 @@ export async function registerQuoteEventRoutes(app: FastifyInstance, config: App
       unsubscribeQuote = subscribeQuoteEvents(send)
       unsubscribePreRecognition = subscribePreRecognitionEvents(sendPreRecognition)
     }
-    if (!closed && !lifecycle.__aibjIsDraining?.()) heartbeat = setInterval(() => {
-      if (!closed && !reply.raw.writableEnded && !reply.raw.destroyed) reply.raw.write(': heartbeat\n\n')
-    }, 25_000)
+    if (!closed && !lifecycle.__aibjIsDraining?.()) {
+      heartbeat = setInterval(() => {
+        if (!closed && !reply.raw.writableEnded && !reply.raw.destroyed) reply.raw.write(': heartbeat\n\n')
+      }, 25_000)
+      permissionCheck = setInterval(() => {
+        void revalidate()
+      }, 25_000)
+    }
     if (lifecycle.__aibjIsDraining?.()) cleanup()
   })
 }

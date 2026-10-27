@@ -129,7 +129,7 @@ export function QuoteProductImagePane({
   })
 
   return (
-    <div className="flex min-h-[320px] flex-col">
+    <div className={`flex flex-col ${images.length ? 'min-h-[320px]' : 'min-h-0'}`}>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-medium text-[#40525b]">产品图片</p>
         {canEdit && (
@@ -148,8 +148,8 @@ export function QuoteProductImagePane({
           </div>
         )}
       </div>
-      <div className="relative min-h-[280px] flex-1">
-        <DetailImageGallery images={images} index={index} emptyLabel="暂无产品图片" listLabel="产品图片" onSelect={onSelect} />
+      <div className={`relative ${images.length ? 'min-h-[280px] flex-1' : 'h-[220px]'}`}>
+        <DetailImageGallery images={images} index={index} emptyLabel="暂无产品图片" listLabel="产品图片" compactEmpty={!images.length} onSelect={onSelect} />
       </div>
       {canEdit && <p className="mt-2 text-xs text-[#8a979d]">可粘贴图片 · 立即保存 · 至少保留一张</p>}
       {error && <p className="mt-1 text-xs text-[#a94a36]">{error}</p>}

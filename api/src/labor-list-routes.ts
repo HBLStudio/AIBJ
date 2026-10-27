@@ -20,7 +20,7 @@ import {
 } from './labor-workspace-access.js'
 import { mapContractList, mapLaborList, summaryFromContractCounts, summaryFromCounts } from './labor-workspace-map.js'
 import { buildStatusWheres, columnFilterSqlConditions, loadSelectColumnFilterFields } from './list-column-filters.js'
-import { loadListSelectionIds, parseIdsOnly } from './list-select-ids.js'
+import { loadListSelectionIds, parseIdsOnly, parseIdsPageSize } from './list-select-ids.js'
 import { nextListTimeCursor, parseListTimeCursor, withListKeyset } from './list-keyset.js'
 import {
   contractColumnFilterExpressions,
@@ -84,14 +84,19 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       const summaryValues = [...values]
       const { listWhere, summaryWhere } = buildStatusWheres(conditions, 'pq.labor_status', status || null, (value) => addValue(value))
       if (parseIdsOnly(request.query.idsOnly)) {
+        const idsPageSize = parseIdsPageSize(request.query.idsPageSize)
+        if (idsPageSize === null) return reply.code(400).send({ error: 'invalid_ids_page_size' })
         const result = await loadListSelectionIds(pool, {
           idSql: 'l.id::text',
+          cursorIdSql: 'l.id',
           fromSql: laborFromSql,
           whereSql: listWhere,
           values,
+          afterId: request.query.afterId,
+          pageSize: idsPageSize,
         })
-        if (!result.ok) return reply.code(400).send({ error: result.error, max: result.max })
-        return { ids: result.ids, total: result.total }
+        if (!result.ok) return reply.code(400).send({ error: result.error })
+        return { ids: result.ids, total: result.total, nextAfterId: result.nextAfterId }
       }
       const urgentFirst = !sortField && (status === '老板审核' || !status)
       const orderBy = sortField
@@ -219,14 +224,19 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       }
       const { listWhere } = buildStatusWheres(conditions, effectiveContractStatusSql, status || null, (value) => addValue(value))
       if (parseIdsOnly(request.query.idsOnly)) {
+        const idsPageSize = parseIdsPageSize(request.query.idsPageSize)
+        if (idsPageSize === null) return reply.code(400).send({ error: 'invalid_ids_page_size' })
         const result = await loadListSelectionIds(pool, {
           idSql: 'c.id::text',
+          cursorIdSql: 'c.id',
           fromSql: contractFromSql,
           whereSql: listWhere,
           values,
+          afterId: request.query.afterId,
+          pageSize: idsPageSize,
         })
-        if (!result.ok) return reply.code(400).send({ error: result.error, max: result.max })
-        return { ids: result.ids, total: result.total }
+        if (!result.ok) return reply.code(400).send({ error: result.error })
+        return { ids: result.ids, total: result.total, nextAfterId: result.nextAfterId }
       }
       const orderBy = sortField
         ? `${contractSortExpressions[sortField]} ${request.query.sortDirection === 'asc' ? 'ASC' : 'DESC'} NULLS LAST`

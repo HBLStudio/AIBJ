@@ -117,6 +117,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       sku: row.sku,
       payloadSku: typeof payload.sku === 'string' ? payload.sku : null,
       quoteSku: row.quote_sku,
+      followerSku: typeof payload.followerSku === 'string' ? payload.followerSku : null,
     })
     const state = {
       createMethod: row.create_method,
