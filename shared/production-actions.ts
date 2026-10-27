@@ -66,7 +66,8 @@ export function productionCanConfirmRemake(state: ProductionWorkflowState) {
 }
 
 export function productionCanAssignHandler(state: ProductionWorkflowState) {
-  return !['已完成', '已作废', '待确认作废'].includes(resolvedStatus(state)) && !state.handlerUnionId?.trim()
+  const status = resolvedStatus(state)
+  return !['已完成', '已作废', '待确认作废'].includes(status) && (status === '待指派跟单员' || !state.handlerUnionId?.trim())
 }
 
 export function productionNextStatus(action: ProductionAction, extra?: string, orderType?: string | null, _hasCadImages?: boolean, needsCadConfirmation = true): ProductionWorkflowStatus | null {

@@ -15,6 +15,7 @@ export function ProductionConfirmOrderDialog({
   actionError,
   onCancel,
   onConfirm,
+  onSaveDraft,
   actionHost,
   assignmentOnly = false,
   deferredWorkflowChoices = false,
@@ -26,14 +27,15 @@ export function ProductionConfirmOrderDialog({
   actionError?: string | null
   onCancel?: () => void
   onConfirm: (input: { orderType: '样品' | '大货'; orderQuantity: number; handlerId: string; urgency: '紧急' | '正常交期'; needsCadConfirmation?: boolean; needsMold?: boolean }) => void | Promise<void>
+  onSaveDraft?: (input: { orderType: '样品' | '大货'; orderQuantity: number; urgency: '紧急' | '正常交期'; needsCadConfirmation?: boolean; needsMold?: boolean }) => void | Promise<void>
   actionHost?: HTMLElement | null
   assignmentOnly?: boolean
   deferredWorkflowChoices?: boolean
-  initialValues?: { orderType?: string | null; urgency?: string | null; orderQuantity?: string | number | null }
+  initialValues?: { orderType?: string | null; urgency?: string | null; orderQuantity?: string | number | null; handlerId?: string | null }
   supplementaryFields?: ReactNode
 }) {
   const [handlers, setHandlers] = useState<Handler[]>([])
-  const [handlerId, setHandlerId] = useState('')
+  const [handlerId, setHandlerId] = useState(() => initialValues.handlerId ?? '')
   const [orderType, setOrderType] = useState<'' | '样品' | '大货'>(() => initialValues.orderType === '样品' || initialValues.orderType === '大货' ? initialValues.orderType : deferredWorkflowChoices ? '' : '样品')
   const [needsCadConfirmation, setNeedsCadConfirmation] = useState<boolean | null>(null)
   const [needsMold, setNeedsMold] = useState<boolean | null>(null)
@@ -47,24 +49,28 @@ export function ProductionConfirmOrderDialog({
     }).catch((cause) => setError(readableApiError(cause, '跟单员列表加载失败。')))
   }, [])
 
-  const confirmButton = (<UiButton
+  const run = (draft: boolean) => {
+    if (!orderType) { setError(manualProductionErrorMessages.production_order_type_required); return }
+    if (deferredWorkflowChoices && !assignmentOnly) {
+      if (needsCadConfirmation === null) { setError(manualProductionErrorMessages.production_order_needs_cad_confirmation_required); return }
+      if (orderType === '大货' && needsMold === null) { setError(manualProductionErrorMessages.production_order_needs_mold_required); return }
+    }
+    setError('')
+    const input = { orderType, orderQuantity: Number(orderQuantity), handlerId, urgency,
+      ...(deferredWorkflowChoices && !assignmentOnly ? { needsCadConfirmation: needsCadConfirmation!, needsMold: orderType === '大货' ? needsMold! : false } : {}),
+    }
+    if (draft) void onSaveDraft?.(input)
+    else void onConfirm(input)
+  }
+  const invalidQuantity = orderQuantity.trim() === '' || !Number.isFinite(Number(orderQuantity)) || Number(orderQuantity) < 0
+  const confirmButton = (<>{onSaveDraft && !assignmentOnly && <UiButton disabled={busy || invalidQuantity} onClick={() => run(true)}>保存资料，暂不提交</UiButton>}<UiButton
             type="button"
             variant="primary"
-            disabled={busy || !handlerId || !Number.isFinite(Number(orderQuantity)) || Number(orderQuantity) < 0}
-            onClick={() => {
-              if (!orderType) { setError(manualProductionErrorMessages.production_order_type_required); return }
-              if (deferredWorkflowChoices && !assignmentOnly) {
-                if (needsCadConfirmation === null) { setError(manualProductionErrorMessages.production_order_needs_cad_confirmation_required); return }
-                if (orderType === '大货' && needsMold === null) { setError(manualProductionErrorMessages.production_order_needs_mold_required); return }
-              }
-              setError('')
-              void onConfirm({ orderType, orderQuantity: Number(orderQuantity), handlerId, urgency,
-                ...(deferredWorkflowChoices && !assignmentOnly ? { needsCadConfirmation: needsCadConfirmation!, needsMold: orderType === '大货' ? needsMold! : false } : {}),
-              })
-            }}
+            disabled={busy || !handlerId || invalidQuantity}
+            onClick={() => run(false)}
           >
             确认
-          </UiButton>)
+          </UiButton></>)
 
   const form = (
       <section aria-label="指派跟单员" className="w-full space-y-4">

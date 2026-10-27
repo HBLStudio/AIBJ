@@ -1,5 +1,6 @@
 import { LoadingStatus } from './LoadingStatus'
 import { ProductionInventoryExportButton } from './ProductionInventoryExportButton'
+import { ProductionBatchAssignment } from './ProductionBatchAssignment'
 import { canExportProductionInventory } from '../../shared/production-inventory-export'
 import { WorkspaceSelectAllCheckbox, WorkspaceSelectionStatus, useWorkspaceHeaderSelection } from './WorkspaceSelectAllCheckbox'
 import { workspaceListIdsUrl } from './workspaceListSelection'
@@ -128,7 +129,7 @@ function productionCell(field: string, record: ProductionListRecord) {
 }
 
 export function ProductionWorkspace({
-  roleCodes = ['sales'], currentUnionId, canCreateManual,
+  roleCodes = ['sales'], currentUnionId, canCreateManual, canSalesAct = false,
 }: {
   canCreateManual: boolean
   roleCodes?: string[]
@@ -262,6 +263,7 @@ export function ProductionWorkspace({
             </div>
           ) : null}
           <WorkspaceBatchBar label="批量生产单操作" end={showManualCreate ? <UiButton variant="primary" icon={Plus} className="shrink-0 self-end md:self-auto" onClick={() => setCreateOpen(true)}>新建生产单</UiButton> : undefined}>
+            {canSalesAct && <ProductionBatchAssignment selectedIds={selectedIds} selecting={headerSelection.busy} onSuccess={() => { setSelectedIds(new Set()); void reload() }} />}
             {canSeeSupplier && canExportProductionInventory(roleCodes) && <ProductionInventoryExportButton selectedIds={selectedIds} selecting={headerSelection.busy} />}
             <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} progress={headerSelection.progress} onClear={headerSelection.clear} />
           </WorkspaceBatchBar>

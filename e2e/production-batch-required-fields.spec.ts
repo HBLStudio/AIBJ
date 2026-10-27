@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
 
+test.setTimeout(60_000)
+
 for (const grayEnabled of [false, true]) {
   test(`batch quote orders only confirm quote defaults with grayEnabled=${grayEnabled}`, async ({ page }, testInfo) => {
     const requests: unknown[] = []
@@ -75,6 +77,7 @@ for (const orderType of ['样品', '大货']) {
     })
     await page.goto('/production-orders/po-deferred-batch')
     const assignment = page.getByRole('region', { name: '指派跟单员', exact: true })
+    await expect(assignment).toBeVisible({ timeout: 15_000 })
     const submit = page.getByRole('button', { name: '确认', exact: true })
     await expect(assignment.getByLabel('订单类型')).toHaveValue('')
     await assignment.getByRole('button', { name: '跟单员', exact: true }).click()

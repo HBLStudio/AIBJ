@@ -78,8 +78,8 @@ export function ProductionDetailPage({
     mutationFn: (body: FormData) => requestJson(`/api/production-workspace/${encodeURIComponent(orderId!)}`, { method: 'PATCH', body }),
   })
   const actionMutation = useMutation({
-    mutationFn: ({ body, extraHeaders }: { body: Record<string, unknown>; extraHeaders?: HeadersInit }) => requestJson<{ deleted?: boolean }>(`/api/production-workspace/${encodeURIComponent(orderId!)}/actions`, {
-      method: 'POST',
+    mutationFn: ({ body, extraHeaders }: { body: Record<string, unknown>; extraHeaders?: HeadersInit }) => requestJson<{ deleted?: boolean }>(`/api/production-workspace/${encodeURIComponent(orderId!)}/${body.action === 'save_assignment_draft' ? 'assignment-draft' : 'actions'}`, {
+      method: body.action === 'save_assignment_draft' ? 'PATCH' : 'POST',
       headers: { 'content-type': 'application/json', ...extraHeaders },
       body: JSON.stringify(body),
     }),
@@ -264,7 +264,7 @@ export function ProductionDetailPage({
       } catch {
         setActionError('操作已提交，但刷新详情失败，请点击重试。')
       }
-      notify('success', '操作已提交', '生产单状态已更新。')
+      notify('success', body.action === 'save_assignment_draft' ? '资料已保存' : '操作已提交', body.action === 'save_assignment_draft' ? '资料已保存，当前环节保持不变，可返回列表批量提交。' : '生产单状态已更新。')
       return true
     } catch (cause) {
       const message = readableApiError(cause, '操作失败，请稍后重试。')
@@ -315,7 +315,7 @@ export function ProductionDetailPage({
   const taskContent = detail && action === 'confirm_supplier'
     ? <ProductionConfirmSupplierDialog busy={locked} actionError={actionError} allowQuantity={detail.sampleResult === '确认做大货'} actionHost={actionHost} onConfirm={async (input) => { await runAction({ action: 'confirm_supplier', ...input }) }} />
     : detail && action === 'confirm_order'
-    ? <ProductionConfirmOrderDialog key={detail.id} count={1} busy={locked} actionError={actionError} actionHost={actionHost} supplementaryFields={canEditSalesFields && <ProductionAssignmentDetails draft={assignmentDraft} detail={detail} busy={locked} />} initialValues={{ orderType: detail.orderType, urgency: detail.urgency, orderQuantity: productionPayloadText(detail.payload, 'orderQuantity') || undefined }} deferredWorkflowChoices={Boolean(detail.payload && typeof detail.payload === 'object' && (detail.payload as Record<string, unknown>).workflowChoicesDeferred === true)} onConfirm={async (input) => { await runAction({ action: 'confirm_order', ...input }) }} />
+    ? <ProductionConfirmOrderDialog key={detail.id} count={1} busy={locked} actionError={actionError} actionHost={actionHost} supplementaryFields={canEditSalesFields && <ProductionAssignmentDetails draft={assignmentDraft} detail={detail} busy={locked} />} initialValues={{ orderType: detail.orderType, urgency: detail.urgency, orderQuantity: productionPayloadText(detail.payload, 'orderQuantity') || undefined, handlerId: detail.handler?.unionId }} deferredWorkflowChoices={Boolean(detail.payload && typeof detail.payload === 'object' && (detail.payload as Record<string, unknown>).workflowChoicesDeferred === true)} onSaveDraft={canEditSalesFields ? async (input) => { await runAction({ action: 'save_assignment_draft', ...input }) } : undefined} onConfirm={async (input) => { await runAction({ action: 'confirm_order', ...input }) }} />
     : detail && action === 'submit_cad'
     ? <ProductionTaskUpload label="上传 CAD 文件" accept="image/*,video/*,.pdf,application/pdf" files={cadFiles} disabled={locked} fill={!detail.cadImages?.length} onAdd={addCad} onRemove={(index) => setCadFiles((current) => current.filter((_, item) => item !== index))} />
     : detail && action === 'submit_sample_photos'

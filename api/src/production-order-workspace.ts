@@ -36,6 +36,8 @@ import { readStoredFileAsset } from './stored-file-asset.js'
 import { productionDetailActionCapabilities, productionDetailFieldPermissions, productionDetailPayloadForRole } from './production-order-detail.js'
 import { productionCurrentQuoteLateralSql, productionSyncStatusSql } from './production-order-list-query.js'
 import { productionWorkflowEventsSql, productionSourceSkipLaborSql, productionWorkflowEvents } from './production-workflow-events.js'
+import { registerProductionBatchAssignmentRoute } from './production-batch-assignment.js'
+import { registerProductionAssignmentDraftRoute } from './production-assignment-draft.js'
 
 
 const actionSchema = z.object({
@@ -62,6 +64,8 @@ function statusCode(error: unknown) {
 
 export async function registerProductionWorkspaceRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
   await registerProductionListRoutes(app, config, pool)
+  await registerProductionBatchAssignmentRoute(app, config, pool)
+  await registerProductionAssignmentDraftRoute(app, config, pool)
 
 
   app.get<{ Params: { orderId: string } }>('/api/production-workspace/:orderId', async (request, reply) => {

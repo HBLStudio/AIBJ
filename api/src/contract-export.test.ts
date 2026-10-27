@@ -248,11 +248,11 @@ test('purchase export selects CAD first and falls back to product images when CA
     production_order_payload: { cadImages: [], productImages: [{ asset_id: 'product-1' }] },
     fields: { CAD图: [], 产品图: [{ asset_id: 'product-2' }] },
   } as unknown as LaborQueryRow
-  assert.deepEqual(toPurchaseExportRecord(row).cadImages, [{ fileToken: 'product-1', kind: 'product' }])
+  assert.deepEqual(toPurchaseExportRecord(row).cadImages, [{ fileToken: 'product-1', name: undefined, kind: 'product' }])
   assert.deepEqual(toPurchaseExportRecord({ ...row, fields: { CAD图: [{ asset_id: 'cad-1' }], 产品图: [{ asset_id: 'product-2' }] } }).cadImages,
-    [{ fileToken: 'cad-1', kind: 'cad' }])
+    [{ fileToken: 'cad-1', name: undefined, kind: 'cad' }])
   assert.deepEqual(toPurchaseExportRecord({ ...row, production_order_payload: { cadImages: [], productImages: [] } }).cadImages,
-    [{ fileToken: 'product-2', kind: 'product' }])
+    [{ fileToken: 'product-2', name: undefined, kind: 'product' }])
   assert.deepEqual(toPurchaseExportRecord({ ...row, production_order_payload: { cadImages: [], productImages: [] }, fields: {} }).cadImages, [])
 })
 

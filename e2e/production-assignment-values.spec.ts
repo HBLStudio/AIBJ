@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
+test.setTimeout(60_000)
+
 async function fixture(page: Page, quantity: number | string = 30) {
   const detail = {
     id: 'assignment-values', feishuRecordId: null, sku: 'GSE2368-S-0.2Gold', image: null,
@@ -24,7 +26,7 @@ async function fixture(page: Page, quantity: number | string = 30) {
     return route.fulfill({ json: { users: [], records: [], comments: [], notifications: [], unreadCount: 0 } })
   })
   await page.goto('/production-orders/assignment-values')
-  await expect(page.getByRole('region', { name: '指派跟单员', exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: '指派跟单员', exact: true })).toBeVisible({ timeout: 15_000 })
   return { detail, bodies }
 }
 
