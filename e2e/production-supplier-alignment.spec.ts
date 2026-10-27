@@ -1,7 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test'
 
 async function expectAlignedFields(form: Locator) {
-  const layout = await form.locator(':scope > div').first().evaluate((grid) => {
+  const layout = await form.locator('.grid').first().evaluate((grid) => {
     const fields = Array.from(grid.children).slice(0, 3)
     return fields.map((field, index) => {
       const control = index === 0
@@ -19,8 +19,8 @@ async function expectAlignedFields(form: Locator) {
   })
   expect(layout).toHaveLength(3)
   for (const [index, field] of layout.entries()) {
-    expect(field.gap, `field ${index}: label-to-control spacing`).toBe(24)
-    expect(field.height, `field ${index}: control height`).toBe(36)
+    expect(field.gap, `field ${index}: label-to-control spacing`).toBe(28)
+    expect(field.height, `field ${index}: control height`).toBe(44)
     expect(field.fits, `field ${index}: fits within its column`).toBe(true)
   }
 }
@@ -63,6 +63,21 @@ test('supplier confirmation aligns all field controls before and after selection
   for (const width of widths) {
     await page.setViewportSize({ width, height: 956 })
     await page.goto(`/production-orders/${id}`)
+    const details = page.getByRole('region', { name: '生产资料对比' })
+    const businessRequirement = details.getByRole('group', { name: '业务填写：生产要求', exact: true })
+    const followerRequirement = details.getByRole('group', { name: '跟单填写：生产要求', exact: true })
+    const businessSku = details.getByRole('group', { name: '业务填写：SKU', exact: true })
+    const followerSku = details.getByRole('group', { name: '跟单填写：SKU', exact: true })
+    for (const card of [businessRequirement, followerRequirement, businessSku, followerSku]) await expect(card).toBeVisible()
+    await expect(businessRequirement).toContainText('业务资料')
+    await expect(followerRequirement).toContainText('跟单录入')
+    const businessRequirementColor = await businessRequirement.evaluate((card) => getComputedStyle(card).backgroundColor)
+    const followerRequirementColor = await followerRequirement.evaluate((card) => getComputedStyle(card).backgroundColor)
+    const businessSkuColor = await businessSku.evaluate((card) => getComputedStyle(card).backgroundColor)
+    const followerSkuColor = await followerSku.evaluate((card) => getComputedStyle(card).backgroundColor)
+    expect(businessRequirementColor).not.toBe(followerRequirementColor)
+    expect(businessSkuColor).not.toBe(followerSkuColor)
+    await expect(followerSku.getByRole('textbox', { name: '跟单 SKU' })).toBeEnabled()
     const form = page.getByRole('region', { name: '确认供应商', exact: true })
     await expect(form).toBeVisible()
     await expectAlignedFields(form)

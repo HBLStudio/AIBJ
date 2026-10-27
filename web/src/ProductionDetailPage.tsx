@@ -17,6 +17,7 @@ import { ProductionDetailActions } from './ProductionDetailActions'
 import { ProductionTaskUpload } from './ProductionCurrentTask'
 import { ProductionDetailImagePane } from './ProductionDetailImagePane'
 import { ProductionDetailProductInfo } from './ProductionDetailProductInfo'
+import { ProductionDetailSection } from './ProductionDetailSection'
 import { ProductionSampleCapture } from './ProductionSampleCapture'
 import { ProductionWorkflowWorkspace } from './ProductionWorkflowWorkspace'
 import { ProductionDetailWorkflowProgress, ProductionWorkflowPreviewProvider } from './ProductionWorkflowPreviewScope'
@@ -317,13 +318,13 @@ export function ProductionDetailPage({
     : detail && action === 'confirm_order'
     ? <ProductionConfirmOrderDialog key={detail.id} count={1} busy={locked} actionError={actionError} actionHost={actionHost} renderFields={canEditSalesFields ? (fields) => <ProductionAssignmentDetails draft={assignmentDraft} detail={detail} busy={locked} fields={fields} sku={sku} onSkuChange={setSku} productionRequirements={productionRequirements} onProductionRequirementsChange={setProductionRequirements} /> : undefined} initialValues={{ orderType: detail.orderType, urgency: detail.urgency, orderQuantity: productionPayloadText(detail.payload, 'orderQuantity') || undefined, handlerId: detail.handler?.unionId, ...assignmentWorkflowValues(detail.payload) }} deferredWorkflowChoices={Boolean(detail.payload && typeof detail.payload === 'object' && (detail.payload as Record<string, unknown>).workflowChoicesDeferred === true)} onSaveDraft={canEditSalesFields ? async (input) => { await runAction({ action: 'save_assignment_draft', ...input }) } : undefined} onConfirm={async (input) => { await runAction({ action: 'confirm_order', ...input }) }} />
     : detail && action === 'submit_cad'
-    ? <ProductionTaskUpload label="上传 CAD 文件" accept="image/*,video/*,.pdf,application/pdf" files={cadFiles} disabled={locked} fill={!detail.cadImages?.length} onAdd={addCad} onRemove={(index) => setCadFiles((current) => current.filter((_, item) => item !== index))} />
+    ? <ProductionDetailSection title="CAD 文件"><ProductionTaskUpload label="上传 CAD 文件" accept="image/*,video/*,.pdf,application/pdf" files={cadFiles} disabled={locked} fill={!detail.cadImages?.length} onAdd={addCad} onRemove={(index) => setCadFiles((current) => current.filter((_, item) => item !== index))} /></ProductionDetailSection>
     : detail && action === 'submit_sample_photos'
-      ? <ProductionSampleCapture productLabel={detail.orderType === '大货' ? '大货' : '样品'} attachments={detail.sampleImages ?? []} files={sampleFiles} disabled={locked} onAdd={addSample} onRemove={(index) => setSampleFiles((current) => current.filter((_, item) => item !== index))} />
+      ? <ProductionDetailSection title={detail.orderType === '大货' ? '大货影像' : '样品影像'}><ProductionSampleCapture productLabel={detail.orderType === '大货' ? '大货' : '样品'} attachments={detail.sampleImages ?? []} files={sampleFiles} disabled={locked} onAdd={addSample} onRemove={(index) => setSampleFiles((current) => current.filter((_, item) => item !== index))} /></ProductionDetailSection>
       : detail && action === 'submit_mold_photos'
-        ? <ProductionSampleCapture productLabel="模具" attachments={detail.moldImages ?? []} files={moldFiles} disabled={locked} onAdd={(files) => setMoldFiles((current) => [...current, ...files])} onRemove={(index) => setMoldFiles((current) => current.filter((_, item) => item !== index))} />
+        ? <ProductionDetailSection title="模具影像"><ProductionSampleCapture productLabel="模具" attachments={detail.moldImages ?? []} files={moldFiles} disabled={locked} onAdd={(files) => setMoldFiles((current) => [...current, ...files])} onRemove={(index) => setMoldFiles((current) => current.filter((_, item) => item !== index))} /></ProductionDetailSection>
       : detail && (action === 'confirm_cad' || action === 'confirm_sample')
-        ? <ProductionDetailImagePane detail={detail} imageTab={imageTab} imageIndex={Math.min(currentIndex, Math.max(currentImages.length - 1, 0))} enableCad={action === 'confirm_cad'} enableSample={action === 'confirm_sample'} sampleLabel={detail.orderType === '大货' ? '大货影像' : '样品图'} onSelectTab={selectTab} onSelectImage={selectImage} />
+        ? <ProductionDetailSection title={action === 'confirm_cad' ? 'CAD 图纸确认' : (detail.orderType === '大货' ? '大货影像确认' : '样品图确认')}><ProductionDetailImagePane detail={detail} imageTab={imageTab} imageIndex={Math.min(currentIndex, Math.max(currentImages.length - 1, 0))} enableCad={action === 'confirm_cad'} enableSample={action === 'confirm_sample'} sampleLabel={detail.orderType === '大货' ? '大货影像' : '样品图'} onSelectTab={selectTab} onSelectImage={selectImage} /></ProductionDetailSection>
         : null
   const isMobileSampleWorkspace = mobileClient && (action === 'submit_sample_photos' || action === 'submit_mold_photos')
   const WorkflowWorkspace = isMobileSampleWorkspace ? ProductionMobileSampleWorkspace : ProductionWorkflowWorkspace

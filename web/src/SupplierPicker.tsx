@@ -8,11 +8,13 @@ export function SupplierPicker({
   value,
   onChange,
   disabled = false,
+  size = 'default',
 }: {
   options: SupplierChoice[]
   value: string
   onChange: (value: string) => void
   disabled?: boolean
+  size?: 'default' | 'detail'
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -45,8 +47,8 @@ export function SupplierPicker({
   }
 
   return (
-    <div ref={rootRef} className="relative mt-1">
-      <div className={`flex h-9 items-center rounded-md border bg-white transition-colors ${open ? 'border-[#087f68] ring-2 ring-[#087f68]/10' : 'border-[#dce5e6] hover:border-[#8fbcb0]'} ${disabled ? 'bg-[#f8fafb] opacity-60' : ''}`}>
+    <div ref={rootRef} className={`relative ${size === 'detail' ? 'mt-2' : 'mt-1'}`}>
+      <div className={`flex ${size === 'detail' ? 'h-11 rounded-lg border-[#cbdad5]' : 'h-9 rounded-md border-[#dce5e6]'} items-center border bg-white transition-colors ${open ? 'border-[#087f68] ring-2 ring-[#087f68]/10' : size === 'detail' ? 'hover:border-[#087f68]' : 'hover:border-[#8fbcb0]'} ${disabled ? 'bg-[#f8fafb] opacity-60' : ''}`}>
         <Search size={15} className="ml-2.5 shrink-0 text-[#607078]" aria-hidden="true" />
         <input
           ref={inputRef}
@@ -85,7 +87,7 @@ export function SupplierPicker({
             }
           }}
           placeholder={suppliers.length ? '搜索或选择供应商' : '请先维护供应商花名册'}
-          className="h-full min-w-0 flex-1 bg-transparent px-2 text-sm text-[#40525b] outline-none placeholder:text-[#7b898e] disabled:cursor-not-allowed"
+          className={`h-full min-w-0 flex-1 bg-transparent ${size === 'detail' ? 'px-3 text-[#30434a]' : 'px-2 text-[#40525b]'} text-sm outline-none placeholder:text-[#7b898e] disabled:cursor-not-allowed`}
         />
         <button
           type="button"
@@ -94,7 +96,7 @@ export function SupplierPicker({
           disabled={disabled}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => open ? setOpen(false) : openOptions()}
-          className="grid size-8 shrink-0 place-items-center text-[#607078] disabled:cursor-not-allowed"
+          className={`grid ${size === 'detail' ? 'size-9' : 'size-8'} shrink-0 place-items-center text-[#607078] disabled:cursor-not-allowed`}
         >
           <ChevronDown size={15} className={`transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
         </button>

@@ -5,6 +5,7 @@ import { readableApiError } from './errorMessages'
 import { PersonBadge, PersonPicker } from './PersonBadge'
 import { SupplierPicker } from './SupplierPicker'
 import { UiButton } from './UiButton'
+import { ProductionDetailSection } from './ProductionDetailSection'
 import { useProductionWorkflowPreview } from './productionWorkflowPreview'
 
 type Person = { unionId: string; name: string; avatarUrl?: string | null }
@@ -74,27 +75,28 @@ export function ProductionConfirmSupplierDialog({
 
   const form = (
     <section aria-label="确认供应商" className="w-full max-w-4xl space-y-4">
-      <div className="grid gap-x-4 gap-y-3 md:grid-cols-2 xl:grid-cols-[repeat(3,minmax(0,1fr))]">
-          <label className="block min-w-0 text-sm">供应商
-            <SupplierPicker options={suppliers} value={supplier} onChange={setSupplier} disabled={busy || !suppliers.length} />
+      <ProductionDetailSection title="订单信息">
+        <div className="grid gap-x-4 gap-y-3 md:grid-cols-2 xl:grid-cols-[repeat(3,minmax(0,1fr))]">
+          <label className="block min-w-0 text-sm text-[#52645c]">供应商
+            <SupplierPicker options={suppliers} value={supplier} onChange={setSupplier} disabled={busy || !suppliers.length} size="detail" />
           </label>
-          <div className="min-w-0 text-sm"><span className="mb-1 block">采购员</span>
-            <div className="mt-1 flex h-9 min-w-0 items-center rounded-control border border-border bg-surface-muted px-3">
+          <div className="min-w-0 text-sm text-[#52645c]"><span className="block">采购员</span>
+            <div className="mt-2 flex h-11 min-w-0 items-center rounded-lg border border-[#cbdad5] bg-[#f1faf6] px-3">
               {purchaser ? <PersonBadge person={purchaser} /> : <span className="truncate text-muted">选择供应商后自动带出</span>}
             </div>
           </div>
-          <label className="block min-w-0 text-sm">报价员
-            <div className="mt-1">
-              <PersonPicker options={quoters} value={quoterUnionId} onChange={setQuoterUnionId} ariaLabel="报价员" emptyLabel="请选择报价员" zIndex={200} />
-            </div>
+          <label className="block min-w-0 text-sm text-[#52645c]">报价员
+            <div className="mt-2"><PersonPicker options={quoters} value={quoterUnionId} onChange={setQuoterUnionId} ariaLabel="报价员" emptyLabel="请选择报价员" size="detail" zIndex={200} /></div>
           </label>
-          {allowQuantity && <label className="block text-sm">下单数量
-            <input inputMode="numeric" value={orderQuantity} onChange={(event) => setOrderQuantity(event.target.value)} className="mt-1 h-9 w-full rounded-control border border-border px-3" />
+          {allowQuantity && <label className="block text-sm text-[#52645c]">下单数量
+            <input inputMode="numeric" value={orderQuantity} onChange={(event) => setOrderQuantity(event.target.value)} className="mt-2 h-11 w-full rounded-lg border border-[#cbdad5] px-3" />
           </label>}
         </div>
-        <fieldset disabled={busy} className="m-0 min-w-0 border-0 p-0 pb-5">
-          <legend className="mb-2 text-sm font-medium">工费流程 <span aria-hidden="true" className="text-danger">*</span></legend>
-          <div role="radiogroup" aria-label="是否需要工费审核" aria-required="true" aria-describedby={`${laborFlowId}-hint ${laborFlowId}-rule`} className="grid max-w-2xl grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3">
+      </ProductionDetailSection>
+      <ProductionDetailSection title="流程与费用">
+        <fieldset disabled={busy} className="m-0 min-w-0 border-0 p-0">
+          <legend className="mb-3 text-sm font-medium text-[#30434a]">工费流程 <span aria-hidden="true" className="text-danger">*</span></legend>
+          <div role="radiogroup" aria-label="是否需要工费审核" aria-required="true" className="grid max-w-2xl grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3">
             {([
               { value: true, label: '需要工费审核', description: '审核通过后进入合同下单' },
               { value: false, label: '直接合同下单', description: '跳过本次工费审核' },
@@ -121,11 +123,8 @@ export function ProductionConfirmSupplierDialog({
               </label>
             ))}
           </div>
-          <p id={`${laborFlowId}-hint`} aria-live="polite" className={`mt-2 text-xs leading-5 ${needLaborConfirmation == null ? 'text-muted' : 'text-brand'}`}>
-            {needLaborConfirmation == null ? '请选择后续处理方式' : needLaborConfirmation ? '下一步：工费审核 → 合同下单' : '下一步：合同下单（跳过工费审核）'}
-          </p>
-          <p id={`${laborFlowId}-rule`} className="mt-2 text-xs leading-5 text-muted">仅 K 金或供应商名称包含「易发配件」时，可跳过工费审核。</p>
         </fieldset>
+      </ProductionDetailSection>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         {actionError && <p role="alert" className="rounded-control border border-danger bg-danger-surface px-3 py-2 text-sm text-danger">{actionError}</p>}
         {actionHost !== undefined ? (actionHost ? createPortal(confirmButton, actionHost) : null) : <footer className="flex justify-end gap-2 border-t border-border pt-4">{onCancel && <UiButton disabled={busy} onClick={onCancel}>取消</UiButton>}{confirmButton}</footer>}

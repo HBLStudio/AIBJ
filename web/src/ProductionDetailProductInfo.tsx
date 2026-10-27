@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { ClampedTextarea } from './ClampedTextarea'
 import { ProductionAttachmentStrip } from './ProductionAttachmentStrip'
 import { ProductionProductInfoHeading } from './ProductionProductInfoHeading'
+import { ProductionDetailStatusProductInfo } from './ProductionDetailStatusProductInfo'
 import { productionPayloadText, type ProductionDetail } from './productionWorkspaceTypes'
 
 function Field({ label, required = false, children }: { label: string; required?: boolean; children: ReactNode }) {
@@ -67,6 +68,7 @@ export function ProductionDetailProductInfo({
   const locked = busy || detail.voided
   const supplier = productionPayloadText(detail.payload, 'supplier')
   const followerFieldsRequired = detail.status === '待确认供应商' && canFollowAct
+  if (detail.status !== '待指派跟单员') return <ProductionDetailStatusProductInfo detail={detail} sku={sku} productionRequirements={productionRequirements} followerSku={followerSku} followerRequirements={followerRequirements} canSalesAct={canSalesAct} canFollowAct={canFollowAct} busy={busy} onSkuChange={onSkuChange} onProductionRequirementsChange={onProductionRequirementsChange} onFollowerSkuChange={onFollowerSkuChange} onFollowerRequirementsChange={onFollowerRequirementsChange} />
 
   return (
     <section id="production-product-info" aria-label="生产资料" className="pt-2" style={{ scrollMarginTop: '88px' }}>
