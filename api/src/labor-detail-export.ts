@@ -62,7 +62,7 @@ async function putImages(workbook: ExcelJS.Workbook, sheet: ExcelJS.Worksheet, a
 export async function buildLaborDetailExportWorkbook(rows: Array<{ values: unknown[]; images: ExportAttachment[][] }>, load: (ref: ExportAttachment) => Promise<ExportImage | null>) {
       const workbook = new ExcelJS.Workbook()
       const sheet = workbook.addWorksheet('工费明细')
-      const headers = ['ID', 'SKU', '产品图', 'LOGO图', 'CAD图', '生产要求', '数量', '倒模重量', '半成品重量', '倒模费', '执抛费', '倒模电镀费', '链条电镀费', '镶工费', '石头成本', '焊接费', '其他费', '珍珠费', '半成品工费', '利润', '采购成本']
+      const headers = ['ID', 'SKU', '产品图', 'LOGO图', 'CAD图', '供应商名称', '生产要求', '数量', '倒模重量', '半成品重量', '倒模费', '执抛费', '倒模电镀费', '链条电镀费', '镶工费', '石头成本', '焊接费', '其他费', '珍珠费', '半成品工费', '利润', '采购成本', '最终确认价格', '最终版费']
       sheet.addRow(headers)
       sheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } }
       sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF187A68' } }
@@ -79,7 +79,7 @@ export async function buildLaborDetailExportWorkbook(rows: Array<{ values: unkno
         }
       }
       sheet.views = [{ state: 'frozen', ySplit: 1 }]
-      sheet.columns = headers.map((header) => ({ header, width: ['生产要求', '产品图', 'LOGO图', 'CAD图'].includes(header) ? 24 : header === 'SKU' || header === 'ID' ? 20 : 14 }))
+      sheet.columns = headers.map((header) => ({ header, width: ['生产要求', '产品图', 'LOGO图', 'CAD图'].includes(header) ? 24 : ['SKU', 'ID', '供应商名称'].includes(header) ? 20 : 14 }))
       return Buffer.from(await workbook.xlsx.writeBuffer())
 }
 
@@ -126,11 +126,11 @@ export async function registerLaborDetailExportRoute(app: FastifyInstance, confi
           return Number.isFinite(n) && raw[key] != null && raw[key] !== '' ? n : null
         }
         return {
-          values: [row.legacy_labor_id || row.feishu_record_id || row.id, mapped.sku, null, null, null, mapped.productionRequirements, mapped.quantity,
+          values: [row.legacy_labor_id || row.feishu_record_id || row.id, mapped.sku, null, null, null, mapped.supplier || null, mapped.productionRequirements, mapped.quantity,
             number('倒模重量'), number('半成品重量'), breakdown?.倒模费 ?? null, breakdown?.执抛费 ?? null,
             breakdown?.倒模电镀费 ?? null, breakdown?.链条电镀费 ?? null, breakdown?.镶工费 ?? null,
             breakdown?.石头成本 ?? null, breakdown?.焊接费 ?? null, breakdown?.其他费 ?? null, breakdown?.珍珠费 ?? null,
-            breakdown?.半成品工费 ?? null, breakdown?.利润 ?? null, mapped.quoteCost],
+            breakdown?.半成品工费 ?? null, breakdown?.利润 ?? null, mapped.quoteCost, mapped.laborFee, mapped.supplierPlateFee],
           images: [imageRefs(fields, '产品图'), imageRefs(fields, 'LOGO图'), imageRefs(fields, 'CAD图')],
         }
       })
