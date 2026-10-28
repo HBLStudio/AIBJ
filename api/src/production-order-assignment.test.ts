@@ -5,9 +5,22 @@ import { productionNextStatus } from '../../shared/production-actions.js'
 import { productionNeedsCadConfirmation } from '../../shared/production-entry.js'
 
 function fixture() {
-  const query = async (sql: string) => ({ rows: sql.includes('SELECT 1 FROM users') ? [{ name: '跟单员' }] : [] })
-  return { client: { query } as never, payload: { orderType: [], workflowChoicesDeferred: true } as Record<string, unknown> }
+  const calls: Array<{ sql: string; params?: unknown[] }> = []
+  const query = async (sql: string, params?: unknown[]) => {
+    calls.push({ sql, params })
+    return { rows: sql.includes('SELECT u.name FROM users') ? [{ name: '跟单员' }] : [] }
+  }
+  return { client: { query } as never, calls, payload: { orderType: [], workflowChoicesDeferred: true } as Record<string, unknown> }
 }
+
+test('handler assignment accepts an assigned follower or the acting super admin themself', async () => {
+  const { client, calls } = fixture()
+  await assignProductionHandler(client, 'order-1', {}, { handlerId: 'admin-union' }, true, 'admin-union')
+  const eligibility = calls[0]!
+  assert.match(eligibility.sql, /r\.code = 'order_follower'/)
+  assert.match(eligibility.sql, /r\.code = 'super_admin'/)
+  assert.deepEqual(eligibility.params, ['admin-union', 'admin-union'])
+})
 
 test('deferred quote order requires explicit CAD and bulk mold choices at assignment', async () => {
   for (const [input, error] of [

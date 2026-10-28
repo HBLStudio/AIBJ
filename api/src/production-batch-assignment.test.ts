@@ -17,9 +17,9 @@ async function fixture(t: test.TestContext, options: { rows?: unknown[]; role?: 
   const query = async (sql: string, values?: unknown[]) => {
     queries.push({ sql, values })
     if (sql.includes('FROM auth_sessions')) return { rows: options.authenticated === false ? [] : [{ union_id: 'sales-union', user_id: 'user-1', name: '测试业务员', acting_as_role: null }] }
-    if (sql.includes('FROM role_assignments')) return { rows: options.denied ? [] : [{ code: options.role ?? 'sales' }] }
+    if (sql.includes('SELECT u.name FROM users')) return { rows: options.validHandler === false ? [] : [{ name: '跟单员' }] }
+    if (sql.includes('SELECT DISTINCT r.code')) return { rows: options.denied ? [] : [{ code: options.role ?? 'sales' }] }
     if (sql.includes('FOR UPDATE OF po')) return { rows: options.rows ?? [row(), row(ids[1])] }
-    if (sql.includes('SELECT 1 FROM users')) return { rows: options.validHandler === false ? [] : [{ name: '跟单员' }] }
     if (sql.startsWith('UPDATE production_orders') && options.failUpdate && queries.filter((q) => q.sql.startsWith('UPDATE production_orders')).length === 2) throw new Error('write failed')
     return { rows: [] }
   }
@@ -31,6 +31,30 @@ async function fixture(t: test.TestContext, options: { rows?: unknown[]; role?: 
   t.after(() => app.close())
   return { queries, released: () => released, batch: (payload: unknown = { ids, handlerId: 'follower-union', submit: true }) => app.inject({ method: 'POST', url: '/api/production-workspace/batch-assignment', headers: { cookie: 'test_session=test-only' }, payload }), draft: (payload: unknown = { orderType: '大货', orderQuantity: 0, urgency: '紧急', needsCadConfirmation: false, needsMold: true }) => app.inject({ method: 'PATCH', url: `/api/production-workspace/${ids[0]}/assignment-draft`, headers: { cookie: 'test_session=test-only' }, payload }) }
 }
+
+test('inline assignment patches only the requested cell under the existing transaction and audit', async (t) => {
+  const original = { ...row(), payload: { orderType: ['大货'], orderQuantity: 30, urgency: '正常交期', needsCadConfirmation: false, remark: '保留' } }
+  const f = await fixture(t, { rows: [original] })
+  const response = await f.draft({ inline: true, urgency: '紧急' })
+  assert.equal(response.statusCode, 200, response.body)
+  const update = f.queries.find((query) => query.sql.startsWith('UPDATE production_orders'))!
+  assert.equal(update.values?.[1], '大货')
+  assert.deepEqual(update.values?.[2], { ...original.payload, urgency: '紧急' })
+  assert.ok(!update.sql.includes('workflow_status ='))
+  assert.ok(f.queries.some((query) => query.sql.includes('production_order.save_assignment_draft')))
+  assert.ok(f.queries.some((query) => query.sql === 'COMMIT'))
+})
+
+test('inline saves reject stale stages, other owners, missing sessions and malformed patches', async (t) => {
+  for (const [options, expected] of [[{ rows: [{ ...row(), workflow_status: '待提交CAD' }] }, 409], [{ rows: [{ ...row(), salesperson_union_id: 'other' }] }, 404], [{ authenticated: false }, 401], [{ role: 'order_follower' }, 403]] as const) {
+    const f = await fixture(t, options)
+    const response = await f.draft({ inline: true, needsCadConfirmation: false })
+    assert.equal(response.statusCode, expected, response.body)
+    assert.ok(!f.queries.some((query) => query.sql.startsWith('UPDATE production_orders')))
+  }
+  const f = await fixture(t)
+  for (const payload of [{ inline: true }, { inline: true, orderQuantity: '' }, { inline: true, workflow_status: '已完成' }]) assert.equal((await f.draft(payload)).statusCode, 400)
+})
 
 test('batch save accepts incomplete records, keeps assignment stage, and records draft audit', async (t) => {
   const f = await fixture(t, { rows: [{ ...row(), order_type: null, payload: { workflowChoicesDeferred: true } }] })

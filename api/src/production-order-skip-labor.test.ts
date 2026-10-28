@@ -109,9 +109,11 @@ test('skip labor updates local quotes and enqueues Feishu 审核通过', async (
 
 test('confirm supplier keeps skipLaborConfirmation while Feishu production fields stay out of the workbench', () => {
   const actions = fs.readFileSync(new URL('./production-order-actions.ts', import.meta.url), 'utf8')
-  assert.match(actions, /needLaborConfirmation/)
-  assert.match(actions, /production_order_labor_confirmation_required/)
-  assert.match(actions, /applySkipLaborConfirmationToQuotes/)
+  const submission = fs.readFileSync(new URL('./production-order-submission.ts', import.meta.url), 'utf8')
+  assert.match(actions, /confirmProductionSupplier/)
+  assert.match(submission, /needLaborConfirmation/)
+  assert.match(submission, /production_order_labor_confirmation_required/)
+  assert.match(submission, /applySkipLaborConfirmationToQuotes/)
   assert.match(actions, /skip_labor/)
   const inbound = fs.readFileSync(new URL('./production-order-inbound-sync.ts', import.meta.url), 'utf8')
   assert.match(inbound, /ignored: true/)

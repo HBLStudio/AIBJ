@@ -1,3 +1,4 @@
+import { UnsavedChangesDialog } from './UnsavedChangesDialog'
 import { LoadingStatus } from './LoadingStatus'
 import { useProductionPurchaserRefresh } from './useSupplierRosterChanges'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -6,7 +7,6 @@ import { ArrowLeft, RefreshCw, Save } from 'lucide-react'
 import { useDetailSaveShortcut } from './detailSaveShortcut'
 import { useLocation, useNavigate } from 'react-router'
 import { requestJson } from './apiClient'
-import { ConfirmDialog } from './ConfirmDialog'
 import { ProductionConfirmOrderDialog } from './ProductionConfirmOrderDialog'
 import { ProductionAssignmentDetails } from './ProductionAssignmentDetails'
 import { assignmentWorkflowValues } from './productionAssignmentValues'
@@ -291,7 +291,7 @@ export function ProductionDetailPage({
     setImageTab(tab)
   }
   const action = task.primaryAction && allowed.has(task.primaryAction) ? task.primaryAction : null
-  const workflowActions = detail && (allowed.has('void') || (action && !(['submit_sample_photos', 'submit_mold_photos'].includes(action) && !mobileClient))) ? (
+  const workflowActions = detail && (allowed.has('void') || allowed.has('withdraw_submission') || (action && !(['submit_sample_photos', 'submit_mold_photos'].includes(action) && !mobileClient))) ? (
     <ProductionDetailActions key={orderId} detail={detail} action={action} locked={locked} error={actionError} mobileClient={mobileClient} hasUnsavedChanges={dirty}
       ready={{ cad: cadReady, samplePhoto: samplePhotoReady, sampleVideo: sampleVideoReady, moldPhoto: moldPhotoReady, moldVideo: moldVideoReady }}
       onAction={runAction} onOpen={() => setActionError(null)} />
@@ -348,7 +348,7 @@ export function ProductionDetailPage({
   ) : null
 
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col items-stretch gap-4 overflow-y-auto xl:h-auto xl:flex-row xl:overflow-hidden">
+    <section data-detail-page className="flex min-h-0 min-w-0 flex-1 flex-col items-stretch gap-4 overflow-y-auto xl:h-auto xl:flex-row xl:overflow-hidden">
       {detailQuery.isPending && <>
         <div aria-label="生产流程进度" className="hidden rounded-panel border border-border bg-surface p-4 shadow-panel xl:block xl:h-full xl:w-64">
           <div aria-hidden="true" className="space-y-4 motion-safe:animate-pulse">
@@ -384,7 +384,7 @@ export function ProductionDetailPage({
           remark={detail.remark}
         />
       )}
-      {leaveWarning && <ConfirmDialog title="有未保存的修改" message={leaveWarning.message} confirmLabel="离开页面" variant="danger" onCancel={leaveWarning.reset} onConfirm={leaveWarning.proceed} />}
+      {leaveWarning && <UnsavedChangesDialog warning={leaveWarning} />}
     </section>
   )
 }

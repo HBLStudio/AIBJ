@@ -59,7 +59,7 @@ export async function registerProductionBatchAssignmentRoute(app: FastifyInstanc
           urgency: typeof payload.urgency === 'string' ? payload.urgency : undefined,
           needsCadConfirmation: typeof payload.needsCadConfirmation === 'boolean' ? payload.needsCadConfirmation : undefined,
           needsMold: typeof payload.needsMold === 'boolean' ? payload.needsMold : undefined,
-        }, !submit)
+        }, !submit, session.unionId)
         const status = submit ? productionNextStatus('confirm_order', undefined, row.order_type, false, productionNeedsCadConfirmation(payload)) : '待指派跟单员'
         await client.query(`UPDATE production_orders SET handler_union_id = $2, payload = $3, workflow_status = $4, sync_status = CASE WHEN feishu_record_id IS NOT NULL THEN 'pending' ELSE sync_status END WHERE id = $1`, [id, handlerId, payload, status])
         await client.query(`INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source) VALUES ($1, $2, $3, 'production_order', $4, $5, $6, 'web')`, [session.userId, session.actingAsRole ?? null, submit ? 'production_order.confirm_order' : 'production_order.save_handler', id, { status: row.workflow_status }, { handler_union_id: handlerId, workflow_status: status }])

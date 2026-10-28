@@ -5,11 +5,24 @@ import cookie from '@fastify/cookie'
 import ExcelJS from 'exceljs'
 import type { Pool } from 'pg'
 import { loadConfig } from '../../shared/config.js'
+import { productionFollowerRequirementsSql } from './production-order-list-query.js'
 import { MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS, canExportProductionInventory } from '../../shared/production-inventory-export.js'
 import { loadProductionInventoryExportRows, parseProductionInventoryExportBody, registerProductionInventoryExportRoute } from './production-inventory-export.js'
 
 const config = loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', PRODUCTION_WORKSPACE_TEST_ONLY: 'true' })
-const row = (id = 'order-1') => ({ id, business_id: 'SC202610270001', sku: '00123', requirements: '生产要求', supplier: '供应商', salesperson: '业务员甲', purchaser: '采购员甲' })
+const row = (id = 'order-1') => ({
+  id,
+  business_id: 'SC202610270001',
+  sku: '00123',
+  requirements: '跟单生产要求',
+  supplier: '供应商',
+  salesperson: '业务员甲',
+  purchaser: '采购员甲',
+  payload: {
+    productImages: [{ asset_id: 'product-1', name: '产品图.png' }],
+    cadImages: [{ file_token: 'cad-1', name: 'CAD图.png' }],
+  },
+})
 const input = { recordIds: ['order-1'], roles: new Set(['order_follower']), unionId: 'on_follower' }
 
 test('inventory export is restricted to follower or administrator and respects supplier visibility', () => {
@@ -24,7 +37,7 @@ test('inventory export validates bounds and whitespace before deduplicating reco
   }
 })
 
-test('inventory export reuses the list SKU and requirements, preserves selection order and uses union ID name joins', async () => {
+test('inventory export uses the list SKU and follower requirements, preserves selection order and uses union ID name joins', async () => {
   let sql = ''
   let params: unknown[] = []
   const pool = { query: async (text: string, values: unknown[]) => { sql = text; params = values; return { rows: [row('order-1'), { ...row('order-2'), sku: 'SECOND', salesperson: null, purchaser: null }] } } } as unknown as Pool
@@ -32,6 +45,8 @@ test('inventory export reuses the list SKU and requirements, preserves selection
   assert.deepEqual(result.map((item) => item.sku), ['SECOND', '00123'])
   assert.equal(result[0]!.salesperson, '')
   assert.equal(result[0]!.purchaser, '')
+  assert.deepEqual(result[0]!.productImages, ['http://127.0.0.1:5174/api/production-workspace/order-2/images/product-1'])
+  assert.deepEqual(result[0]!.cadImages, ['http://127.0.0.1:5174/api/production-workspace/order-2/images/cad-1'])
   assert.equal(result[1]!.salesperson, '业务员甲')
   assert.deepEqual(params, [['order-2', 'order-1'], 'on_follower'])
   assert.match(sql, /po.deleted_at IS NULL/)
@@ -42,7 +57,9 @@ test('inventory export reuses the list SKU and requirements, preserves selection
   assert.match(sql, /followerSku/)
   assert.match(sql, /SKU（跟单填写）/)
   assert.match(sql, /po\.sku/)
-  assert.match(sql, /q.payload #>> '{fields,产品描述}'/)
+  const requirementsExpression = sql.slice(sql.indexOf(' AS sku,') + ' AS sku,'.length, sql.indexOf(' AS requirements,')).trim()
+  assert.equal(requirementsExpression, productionFollowerRequirementsSql)
+  assert.doesNotMatch(requirementsExpression, /productionRequirements|业务填写|产品描述/)
   assert.match(sql, /purchaser.feishu_union_id/)
   assert.match(sql, /sales.feishu_union_id/)
   assert.doesNotMatch(sql, /open_id/)
@@ -96,7 +113,7 @@ test('HTTP export authenticates and returns a real XLSX with the template defaul
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(response.rawPayload as never)
   assert.equal(workbook.worksheets[0]!.getCell('A2').value, '00123')
-  assert.equal(workbook.worksheets[0]!.getCell('B2').value, '生产要求')
+  assert.equal(workbook.worksheets[0]!.getCell('B2').value, '跟单生产要求')
   assert.equal(workbook.worksheets[0]!.getCell('C2').value, '等待开发')
   assert.equal(workbook.worksheets[0]!.getCell('Q2').value, '默认仓库')
 })

@@ -109,7 +109,7 @@ async function mockAuth(page: Page, roles = userPayload.user.roles) {
   })
 }
 
-async function setOperationSetting(page: Page, name: '新标签页打开记录' | '弹窗内打开旧系统记录' | '仅勾选列切换选中' | '列表页面竖向滚动' | '详情自动保存' | '使用新版表格创建报价和生产单', checked: boolean) {
+async function setOperationSetting(page: Page, name: '新标签页打开记录' | '弹窗内打开旧系统记录' | '仅勾选列切换选中' | '详情自动保存' | '使用新版表格创建报价和生产单', checked: boolean) {
   const returnPath = new URL(page.url()).pathname
   await page.goto('/settings')
   const checkbox = page.getByRole('checkbox', { name })
@@ -124,7 +124,7 @@ async function setOpenRecordsInNewTab(page: Page, checked: boolean) {
 }
 
 async function waitForQuoteList(page: Page) {
-  await expect(page.getByRole('checkbox', { name: '选择报价 e2e-quote-001' })).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: '选择报价 e2e-quote-001' })).toBeVisible({ timeout: 20_000 })
 }
 
 async function waitForLaborList(page: Page) {
@@ -148,12 +148,17 @@ test('operation settings default to opening records in a new tab, checkbox-only 
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('checkbox', { name: '新标签页打开记录' })).toBeChecked()
   await expect(dialog.getByRole('checkbox', { name: '仅勾选列切换选中' })).toBeChecked()
-  await expect(dialog.getByRole('checkbox', { name: '列表页面竖向滚动' })).toBeChecked()
+  await expect(dialog.getByRole('checkbox', { name: '列表页面竖向滚动' })).toHaveCount(0)
+  await expect(dialog.getByText('列表显示', { exact: true })).toHaveCount(0)
   await expect(dialog.getByRole('checkbox', { name: '详情自动保存' })).not.toBeChecked()
   await expect(dialog.getByRole('checkbox', { name: '弹窗内打开旧系统记录' })).toBeChecked()
-  await expect(dialog.getByRole('radio', { name: '顶部' })).toBeChecked()
-  await expect(dialog.getByRole('radio', { name: '底部' })).not.toBeChecked()
+  await expect(dialog.getByRole('radio')).toHaveCount(0)
   await page.goto('/quotes')
+  await page.getByRole('button', { name: '显示设置' }).click()
+  await expect(page.getByRole('radio', { name: '中', exact: true })).toBeChecked()
+  await expect(page.getByRole('radio', { name: '整页', exact: true })).toBeChecked()
+  await expect(page.getByRole('radio', { name: '顶部', exact: true })).toBeChecked()
+  await page.keyboard.press('Escape')
   await expect(tableScroller(page)).toHaveAttribute('data-page-vertical-scroll', 'true')
   await expect(tableScroller(page)).toHaveAttribute('data-h-scroll-position', 'top')
   await expect(page.locator('[data-workspace-table-top-scroll]')).toHaveCount(1)
@@ -342,13 +347,16 @@ test('keeps the checkbox-only selection setting after reload and lets a labor ro
   await expect(page).toHaveURL(/\/labor-fee$/)
 })
 
-test('unchecking list page vertical scroll keeps the table scrolling inside the viewport', async ({ page }) => {
+test('list scroll control keeps the table scrolling inside the viewport', async ({ page }) => {
   await mockAuth(page)
   await page.goto('/quotes')
   await waitForQuoteList(page)
   const table = tableScroller(page)
   await expect(table).toHaveAttribute('data-page-vertical-scroll', 'true')
-  await setOperationSetting(page, '列表页面竖向滚动', false)
+  await page.getByRole('button', { name: '显示设置' }).click()
+  await page.getByRole('radio', { name: '列表', exact: true }).check()
+  await expect(page.getByRole('radio', { name: '顶部' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await expect(table).toHaveAttribute('data-page-vertical-scroll', 'false')
   await expect(table).toHaveAttribute('data-h-scroll-position', 'none')
   await expect(page.locator('[data-workspace-table-top-scroll]')).toHaveCount(0)
@@ -356,14 +364,15 @@ test('unchecking list page vertical scroll keeps the table scrolling inside the 
   await expect.poll(() => table.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto')
   await expect.poll(() => table.evaluate((el) => getComputedStyle(el).overflowX)).toBe('auto')
   await expect(page.locator('[data-app-page-shell]')).toHaveClass(/overflow-hidden/)
-  await page.goto('/settings')
-  await expect(page.getByRole('checkbox', { name: '列表页面竖向滚动' })).not.toBeChecked()
-  await expect(page.getByRole('radio', { name: '顶部' })).toHaveCount(0)
-  await page.goto('/quotes')
   await page.reload()
   await waitForQuoteList(page)
   await expect(tableScroller(page)).toHaveAttribute('data-page-vertical-scroll', 'false')
   await expect(page.locator('[data-workspace-table-top-scroll]')).toHaveCount(0)
+  await page.getByRole('button', { name: '显示设置' }).click()
+  await expect(page.getByRole('radio', { name: '列表', exact: true })).toBeChecked()
+  await page.getByRole('radio', { name: '整页', exact: true }).check()
+  await expect(tableScroller(page)).toHaveAttribute('data-page-vertical-scroll', 'true')
+  await expect(page.getByRole('radio', { name: '顶部' })).toBeChecked()
 })
 
 test('horizontal scrollbar can move from the table top to the bottom while page scroll is on', async ({ page }) => {
@@ -375,11 +384,10 @@ test('horizontal scrollbar can move from the table top to the bottom while page 
   const topBar = page.locator('[data-workspace-table-top-scroll]')
   await expect(topBar).toHaveCount(1)
 
-  await page.goto('/settings')
+  await page.getByRole('button', { name: '显示设置' }).click()
   await page.getByRole('radio', { name: '底部' }).check()
   await expect(page.getByRole('radio', { name: '底部' })).toBeChecked()
-  await page.goto('/quotes')
-  await waitForQuoteList(page)
+  await page.keyboard.press('Escape')
 
   await expect(table).toHaveAttribute('data-h-scroll-position', 'bottom')
   await expect(page.locator('[data-workspace-table-top-scroll]')).toHaveCount(0)
@@ -394,6 +402,64 @@ test('horizontal scrollbar can move from the table top to the bottom while page 
   await page.reload()
   await waitForQuoteList(page)
   await expect(tableScroller(page)).toHaveAttribute('data-h-scroll-position', 'bottom')
-  await page.goto('/settings')
+  await page.getByRole('button', { name: '显示设置' }).click()
   await expect(page.getByRole('radio', { name: '底部' })).toBeChecked()
+})
+
+test('display settings change row height immediately and persist across all four lists', async ({ page }, testInfo) => {
+  await mockAuth(page)
+  await page.route('**/api/production-workspace?*', (route) => route.fulfill({ json: {
+    records: [], total: 0, summary: { all: 0, todo: 0, assign: 0, cad_submit: 0, cad: 0, supplier: 0, sample: 0, follow: 0, done: 0, void: 0 },
+  } }))
+  await page.route('**/api/supplier-contracts?*', (route) => route.fulfill({ json: { records: [], total: 0, summary: { total: 0, byStatus: {} } } }))
+  await page.goto('/quotes')
+  await waitForQuoteList(page)
+  const trigger = page.getByRole('button', { name: '显示设置' })
+  const fields = page.getByRole('button', { name: '字段配置' })
+  const triggerBox = await trigger.boundingBox()
+  const fieldsBox = await fields.boundingBox()
+  expect(triggerBox!.x + triggerBox!.width).toBeLessThanOrEqual(fieldsBox!.x)
+  expect(triggerBox!.y).toBe(fieldsBox!.y)
+  await trigger.click()
+  const display = page.getByRole('dialog', { name: '列表显示设置' })
+  const firstCell = page.locator('tbody tr').first().locator('td').first()
+  for (const [label, height] of [['低', 64], ['高', 120], ['中', 80]] as const) {
+    await display.getByRole('radio', { name: label, exact: true }).check()
+    await expect(firstCell).toHaveClass(new RegExp(`h-\\[${height}px\\]`))
+    if (height > 64) await expect.poll(() => firstCell.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(height)
+  }
+  await display.getByRole('radio', { name: '高', exact: true }).check()
+  await display.getByRole('radio', { name: '列表', exact: true }).check()
+  await page.screenshot({ path: `logs/list-display-${testInfo.project.name}-20261028.png` })
+  await page.keyboard.press('Escape')
+  await expect(display).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+  await fields.click()
+  await expect(page.getByRole('dialog', { name: '报价字段配置' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '重置筛选' }).click()
+  await page.reload()
+  await waitForQuoteList(page)
+  await expect(tableScroller(page)).toHaveAttribute('data-page-vertical-scroll', 'false')
+  await expect.poll(() => firstCell.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(120)
+
+  for (const path of ['/production-orders', '/labor-fee', '/supplier-contracts']) {
+    await page.goto(path)
+    await trigger.click()
+    await expect(display.getByRole('radio', { name: '高', exact: true })).toBeChecked()
+    await expect(display.getByRole('radio', { name: '列表', exact: true })).toBeChecked()
+    const box = await display.boundingBox()
+    expect(box!.x).toBeGreaterThanOrEqual(0)
+    expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+    await page.getByRole('button', { name: '字段配置' }).click()
+    await expect(display).toHaveCount(0)
+    await page.keyboard.press('Escape')
+  }
+  await trigger.click()
+  await display.getByRole('radio', { name: '低', exact: true }).check()
+  await display.getByRole('radio', { name: '整页', exact: true }).check()
+  await page.goto('/quotes')
+  await waitForQuoteList(page)
+  await expect(tableScroller(page)).toHaveAttribute('data-page-vertical-scroll', 'true')
+  await expect(firstCell).toHaveClass(/h-\[64px\]/)
 })

@@ -4,13 +4,31 @@ import { PRODUCTION_CAD_RESULTS, PRODUCTION_SAMPLE_RESULTS, PRODUCTION_ORDER_TYP
 import { SALE_CURRENCIES } from '../../shared/currencies.js'
 import { productionExtraColumnExpressions } from './production-order-list-extra-fields.js'
 
+export function productionContractPreviouslyIssuedSql(orderAlias = 'po') {
+  return `EXISTS (
+    SELECT 1 FROM production_quotes issued_pq
+    LEFT JOIN supplier_contracts c ON c.production_quote_id = issued_pq.id
+    WHERE (issued_pq.production_order_id = ${orderAlias}.id
+      OR (${orderAlias}.feishu_record_id IS NOT NULL AND issued_pq.production_record_id = ${orderAlias}.feishu_record_id))
+      AND (issued_pq.contract_status IN ('已下发', '已变更') OR c.status IN ('已下发', '已变更')
+        OR NULLIF(issued_pq.payload #>> '{fields,合同导出时间}', '') IS NOT NULL
+        OR NULLIF(c.payload #>> '{fields,合同导出时间}', '') IS NOT NULL
+        OR EXISTS (SELECT 1 FROM audit_logs a
+          WHERE a.entity_type = 'supplier_contract' AND a.entity_id = c.id
+            AND a.action = 'contract.export'
+            AND a.before_value->>'status' IN ('未下发', '已变更')
+            AND a.after_value->>'status' = '已下发'))
+  )`
+}
+
 export function productionCurrentQuoteLateralSql(orderAlias = 'po') {
   return `LEFT JOIN LATERAL (
            SELECT COUNT(*) > 1 AS ambiguous,
                   CASE WHEN COUNT(*) = 1 THEN (array_agg(candidates.id))[1] END AS id,
                   CASE WHEN COUNT(*) = 1 THEN (array_agg(candidates.contract_status))[1] END AS contract_status,
                   CASE WHEN COUNT(*) = 1 THEN (array_agg(candidates.effective_quoter_union_id))[1] END AS effective_quoter_union_id,
-                  CASE WHEN COUNT(*) = 1 THEN (array_agg(candidates.purchaser_union_id))[1] END AS purchaser_union_id
+                  CASE WHEN COUNT(*) = 1 THEN (array_agg(candidates.purchaser_union_id))[1] END AS purchaser_union_id,
+                  ${productionContractPreviouslyIssuedSql(orderAlias)} AS contract_previously_issued
              FROM (
                SELECT pq.id, pq.contract_status, pq.effective_quoter_union_id, pq.purchaser_union_id
                  FROM production_quotes pq
@@ -63,7 +81,10 @@ export const productionSyncStatusSql = `CASE WHEN po.payload->>'productionFlow' 
 
 export const productionListMabangOrderSql = `COALESCE(NULLIF(BTRIM(po.payload->>'mabangOrder'), ''), NULLIF(BTRIM(po.payload #>> '{fields,马帮订单}'), ''), '')`
 
-export const productionListRequirementsSql = `COALESCE(NULLIF(BTRIM(po.payload->>'productionRequirements'), ''), NULLIF(BTRIM(q.payload #>> '{fields,产品描述}'), ''), '')`
+export const productionBusinessRequirementsSql = `COALESCE(NULLIF(BTRIM(po.payload->>'productionRequirements'), ''), NULLIF(BTRIM(po.payload #>> '{fields,生产要求(业务填写)}'), ''), NULLIF(BTRIM(po.payload #>> '{fields,生产要求（业务填写）}'), ''), NULLIF(BTRIM(q.payload #>> '{fields,产品描述}'), ''), '')`
+export const productionFollowerRequirementsSql = `COALESCE(NULLIF(BTRIM(po.payload->>'followerRequirements'), ''), NULLIF(BTRIM(po.payload #>> '{fields,生产要求（跟单填写）}'), ''), NULLIF(BTRIM(po.payload #>> '{fields,生产要求(跟单填写)}'), ''), '')`
+// Keep the generic expression for existing exports and consumers.
+export const productionListRequirementsSql = productionBusinessRequirementsSql
 
 export const productionSalePriceSql = `NULLIF(BTRIM(po.payload->>'salePrice'), '')`
 export const productionSaleCurrencySql = `COALESCE(NULLIF(BTRIM(po.payload->>'saleCurrency'), ''), 'CNY')`
@@ -103,7 +124,8 @@ export const productionColumnFilterExpressions = {
   sku: { expression: productionListSkuSql, type: 'text' },
   businessSku: { expression: productionBusinessSkuSql, type: 'text' },
   followerSku: { expression: productionFollowerSkuSql, type: 'text' },
-  productionRequirements: { expression: productionListRequirementsSql, type: 'text' },
+  productionRequirements: { expression: productionBusinessRequirementsSql, type: 'text' },
+  followerRequirements: { expression: productionFollowerRequirementsSql, type: 'text' },
   orderType: { expression: productionListOrderTypeSql, type: 'select', options: PRODUCTION_ORDER_TYPES },
   status: { expression: productionStatusSql(), type: 'select', options: PRODUCTION_WORKFLOW_STATUSES },
   orderStatus: { expression: `CASE WHEN ${productionRelatedQuoteAmbiguousSql} THEN '关联工费记录不唯一' ELSE COALESCE(${productionRelatedQuoteStatusSql}, '') END`, type: 'select', options: ['未下发', '已下发', '已变更', '已撤回'] },
@@ -135,7 +157,8 @@ export const productionSortExpressions: Record<string, string> = {
   sku: productionListSkuSql,
   businessSku: productionBusinessSkuSql,
   followerSku: productionFollowerSkuSql,
-  productionRequirements: productionListRequirementsSql,
+  productionRequirements: productionBusinessRequirementsSql,
+  followerRequirements: productionFollowerRequirementsSql,
   orderType: productionListOrderTypeSql,
   status: productionStatusSql(),
   orderStatus: `CASE WHEN ${productionRelatedQuoteAmbiguousSql} THEN '关联工费记录不唯一' ELSE COALESCE(${productionRelatedQuoteStatusSql}, '') END`,

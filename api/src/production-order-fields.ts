@@ -246,7 +246,7 @@ export function productionAttachmentImages(
 export function productionImageKeys(payload: unknown) {
   const record = productionPayloadObject(payload)
   const fields = asRecord(record.fields)
-  const buckets = [record.productImages, record.customerLogos, record.cadImages, record.dxfFiles, record.packagingImages, record.sampleImages, record.moldImages, fields.客户logo, fields.镭射DXF文件]
+  const buckets = [record.productImages, record.customerLogos, record.cadImages, record.dxfFiles, record.packagingImages, record.sampleImages, record.moldImages, fields.产品图片, fields.CAD图, fields.客户logo, fields.镭射DXF文件]
   const keys = new Set<string>()
   for (const bucket of buckets) {
     if (!Array.isArray(bucket)) continue

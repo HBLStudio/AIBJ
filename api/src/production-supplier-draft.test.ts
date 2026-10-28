@@ -1,0 +1,77 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import Fastify from 'fastify'
+import cookie from '@fastify/cookie'
+import type { Pool } from 'pg'
+import { loadConfig } from '../../shared/config.js'
+import { SUPPLIER_ROSTER_NAME_FIELD } from '../../shared/reference-config.js'
+import { registerProductionSupplierDraftRoute } from './production-supplier-draft.js'
+
+const id = '8dbd52ce-798c-4a92-9cf8-44a57bdf11e1'
+const config = loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', PRODUCTION_WORKSPACE_TEST_ONLY: 'true' })
+async function fixture(t: test.TestContext, options: { role?: string; owner?: string; status?: string; authenticated?: boolean; denied?: boolean; invalidQuoter?: boolean; invalidSupplier?: boolean; failWrite?: boolean; needsCad?: boolean; complete?: boolean; linked?: boolean } = {}) {
+  const queries: Array<{ sql: string; values?: unknown[] }> = []
+  const row = { handler_union_id: options.owner ?? 'follower', workflow_status: options.status ?? '待确认供应商', cad_result: null, create_method: 'manual', feishu_record_id: null, void_status: null, shipped: options.complete ? '已发货' : null, remake_result: null, payload: { needsCadConfirmation: options.needsCad ?? false, followerSku: 'FOLLOW', remark: '保留' } }
+  const query = async (sql: string, values?: unknown[]) => {
+    queries.push({ sql, values })
+    if (sql.includes('FROM auth_sessions')) return { rows: options.authenticated === false ? [] : [{ union_id: 'follower', user_id: 'user', name: '跟单员', acting_as_role: null }] }
+    if (sql.includes('SELECT 1 FROM users')) return { rows: options.invalidQuoter ? [] : [{}] }
+    if (sql.includes('SELECT DISTINCT r.code')) return { rows: options.denied ? [] : [{ code: options.role ?? 'order_follower' }] }
+    if (sql.includes('FOR UPDATE OF po')) return { rows: [row] }
+    if (sql.includes('SELECT 1 FROM production_quotes')) return { rows: options.linked ? [{}] : [] }
+    if (sql.includes('FROM reference_records r')) return { rows: options.invalidSupplier ? [] : [{ payload: { fields: { [SUPPLIER_ROSTER_NAME_FIELD]: '测试供应商' } }, purchaser_union_id: 'purchaser', purchaser_name: '采购员' }] }
+    if (sql.startsWith('UPDATE production_orders') && options.failWrite) throw new Error('database unavailable')
+    return { rows: [] }
+  }
+  const pool = { query, connect: async () => ({ query, release: () => undefined }) } as unknown as Pool
+  const app = Fastify()
+  await app.register(cookie)
+  await registerProductionSupplierDraftRoute(app, config, pool)
+  t.after(() => app.close())
+  return { queries, row, save: (payload: unknown) => app.inject({ method: 'PATCH', url: '/api/production-workspace/' + id + '/supplier-draft', headers: { cookie: 'test_session=test-only' }, payload }) }
+}
+
+test('supplier draft preserves unrelated values and stage, resolves purchaser and audits', async (t) => {
+  const f = await fixture(t)
+  const response = await f.save({ supplier: '测试供应商', quoterUnionId: 'quoter' })
+  assert.equal(response.statusCode, 200, response.body)
+  const update = f.queries.find((entry) => entry.sql.startsWith('UPDATE production_orders'))!
+  assert.deepEqual(update.values?.[1], { ...f.row.payload, supplier: '测试供应商', purchaserUnionId: 'purchaser', purchaserName: '采购员', quoterUnionId: 'quoter' })
+  assert.ok(!update.sql.includes('workflow_status'))
+  assert.ok(f.queries.some((entry) => entry.sql.includes('production_order.save_supplier_draft')))
+  assert.ok(f.queries.some((entry) => entry.sql === 'COMMIT'))
+})
+
+test('quoter draft accepts only assigned quoters or the acting super admin themself', async (t) => {
+  const f = await fixture(t, { role: 'super_admin' })
+  const response = await f.save({ quoterUnionId: 'follower' })
+  assert.equal(response.statusCode, 200, response.body)
+  const eligibility = f.queries.find((entry) => entry.sql.includes('SELECT 1 FROM users u'))!
+  assert.match(eligibility.sql, /r\.code = 'quoter'/)
+  assert.match(eligibility.sql, /r\.code = 'super_admin'/)
+  assert.doesNotMatch(eligibility.sql, /design_dev/)
+  assert.deepEqual(eligibility.values, ['follower', 'follower'])
+})
+
+test('supplier draft rejects unauthorized owner, stage, missing session and invalid choices', async (t) => {
+  const cases: Array<[{ role?: string; owner?: string; status?: string; authenticated?: boolean; denied?: boolean; invalidQuoter?: boolean; needsCad?: boolean; complete?: boolean; linked?: boolean }, number]> = [
+    [{ owner: 'other' }, 409], [{ status: '工费确认中' }, 409], [{ authenticated: false }, 401], [{ denied: true }, 403], [{ role: 'sales' }, 403], [{ invalidQuoter: true }, 400], [{ needsCad: true }, 409], [{ complete: true }, 409], [{ linked: true }, 409],
+  ]
+  for (const [options, status] of cases) {
+    const f = await fixture(t, options)
+    const response = await f.save({ quoterUnionId: 'quoter' })
+    assert.equal(response.statusCode, status, response.body)
+    assert.ok(!f.queries.some((entry) => entry.sql.startsWith('UPDATE production_orders')))
+  }
+  const invalid = await fixture(t, { invalidSupplier: true })
+  assert.equal((await invalid.save({ supplier: '不存在' })).statusCode, 400)
+})
+
+test('sparse supplier patches reject unknown fields and database failure rolls back', async (t) => {
+  const f = await fixture(t)
+  for (const body of [{}, { purchaserUnionId: 'other' }, { supplier: '' }, { quoterUnionId: 'quoter', workflow_status: '已完成' }]) assert.equal((await f.save(body)).statusCode, 400)
+  const failed = await fixture(t, { failWrite: true })
+  assert.equal((await failed.save({ quoterUnionId: 'quoter' })).statusCode, 500)
+  assert.ok(failed.queries.some((entry) => entry.sql === 'ROLLBACK'))
+  assert.ok(!failed.queries.some((entry) => entry.sql === 'COMMIT'))
+})

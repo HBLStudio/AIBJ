@@ -1,4 +1,8 @@
 import crypto from 'node:crypto'
+import type { AppConfig } from '../../shared/config.js'
+import { enqueueProductionWithdrawalNotifications } from './production-order-notifications.js'
+import { productionContractPreviouslyIssuedSql } from './production-order-list-query.js'
+import { confirmProductionSupplier, withdrawProductionSubmission } from './production-order-submission.js'
 import { payloadRecord, type Actor, type OrderRow } from './production-order-action-context.js'
 import type { Pool } from 'pg'
 import { missingProductionMedia, missingProductionSampleMedia } from '../../shared/production-media.js'
@@ -13,14 +17,11 @@ productionActionReasonRequired,
 productionNextStatus,
 type ProductionAction,
 } from '../../shared/production-order-workflow.js'
-import { ensureLocalLaborRecord } from './local-labor-record.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { getProductionWorkspaceRoles, hasProductionWorkspaceAccess, productionSeesAll } from './production-order-access.js'
 import { productionHasAttachment, productionUpdateFields } from './production-order-fields.js'
-import { assertProductionFollowerFieldsRequired } from './production-order-detail.js'
-import { applySkipLaborConfirmationToQuotes, assertSkipLaborConfirmationAllowed, SKIP_LABOR_CONFIRMATION_KEY } from './production-order-skip-labor.js'
+import { SKIP_LABOR_CONFIRMATION_KEY } from './production-order-skip-labor.js'
 import { enqueueProductionUpdate } from './production-order-updates.js'
-import { findSupplierRoster } from './purchaser-users.js'
 import { enqueueJob } from './job-enqueue.js'
 import { assignProductionHandler } from './production-order-assignment.js'
 import { deleteDirectlyVoidedProductionOrder } from './production-order-direct-void.js'
@@ -68,17 +69,20 @@ export async function applyProductionAction(
     needLaborConfirmation?: boolean
   },
   testOnly = false,
+  notificationConfig?: Pick<AppConfig, 'PUBLIC_BASE_URL' | 'WEB_BASE_URL'>,
 ) {
   const roles = await getProductionWorkspaceRoles(pool, session)
   if (!hasProductionWorkspaceAccess(roles)) throw Object.assign(new Error('production_workspace_forbidden'), { statusCode: 403 })
   if (!await hasPolicyAction(pool, session, 'production', `production.${action}`)) {
     throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
   }
+  if (action === 'withdraw_submission' && !notificationConfig) throw new Error('production_order_notification_failed')
   const client = await pool.connect()
   let copiedOrderId: string | null = null
   try {
     await client.query('BEGIN')
-    const locked = await client.query<OrderRow>(
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))', [orderId])
+    const locked = await client.query<OrderRow & { contract_previously_issued?: boolean }>(
       `SELECT po.id, po.feishu_record_id, po.quote_id, po.quote_version, po.created_by, po.create_method, po.order_type, po.void_status, po.cad_result,
               po.sample_result, po.remake_result, po.shipped, po.handler_union_id, po.salesperson_union_id, po.payload,
               po.workflow_status,
@@ -98,10 +102,11 @@ export async function applyProductionAction(
               (
                 SELECT MAX(c.payload #>> '{fields,合同导出时间}')
                   FROM production_quotes pq
-                  JOIN supplier_contracts c ON c.production_quote_id = pq.id AND c.deleted_at IS NULL
+                  JOIN supplier_contracts c ON c.production_quote_id = pq.id
                  WHERE (pq.production_record_id = po.feishu_record_id OR pq.production_order_id = po.id) AND pq.deleted_at IS NULL
                    AND pq.contract_status IN ('已下发', '已变更')
-              ) AS contract_exported_at
+              ) AS contract_exported_at,
+              ${productionContractPreviouslyIssuedSql()} AS contract_previously_issued
          FROM production_orders po
          LEFT JOIN quotes q ON q.id = po.quote_id
         WHERE po.id = $1 AND po.deleted_at IS NULL AND po.create_method <> 'excel'
@@ -111,12 +116,19 @@ export async function applyProductionAction(
     )
     const row = locked.rows[0]
     if (!row) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
+    if (action === 'withdraw_submission' && !roles.has('super_admin')) {
+      const follower = row.handler_union_id || payloadRecord(row.payload).handlerId
+      if (!roles.has('order_follower') || follower !== session.unionId) {
+        throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
+      }
+    }
     if (!productionSeesAll(roles)) {
       const handlerId = row.handler_union_id || (payloadRecord(row.payload).handlerId as string | undefined)
       const isSales = hasProductionOwnerRole(roles) && row.salesperson_union_id === session.unionId
       const isFollower = roles.has('order_follower') && handlerId === session.unionId
       if (!isSales && !isFollower) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
-      if (((action === 'void' || (action === 'confirm_cad' && input.cadResult === '作废')) && !isSales) || (action === 'confirm_void' && !isFollower)) {
+      if (((action === 'void' || (action === 'confirm_cad' && input.cadResult === '作废')) && !isSales)
+        || ((action === 'confirm_void' || action === 'withdraw_submission') && !isFollower)) {
         throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
       }
     }
@@ -133,6 +145,8 @@ export async function applyProductionAction(
       handlerUnionId: row.handler_union_id,
       orderQuantity: null,
       workflowStatus: row.workflow_status,
+      contractPreviouslyIssued: row.contract_previously_issued,
+      isLocalProduction: row.feishu_record_id == null,
       supplier: typeof payload.supplier === 'string' ? payload.supplier : null,
       quoterUnionId: typeof payload.quoterUnionId === 'string' ? payload.quoterUnionId : null,
       skipLaborConfirmation: payload[SKIP_LABOR_CONFIRMATION_KEY] === true,
@@ -153,7 +167,7 @@ export async function applyProductionAction(
           : action === 'confirm_supplier'
             ? (input.needLaborConfirmation === false ? 'skip_labor' : 'confirm_labor')
             : undefined
-    if (!productionActionAllowed(state, action)) throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 409 })
+    if (!productionActionAllowed(state, action)) throw Object.assign(new Error(action === 'withdraw_submission' ? 'production_order_withdrawal_not_allowed' : 'production_order_action_forbidden'), { statusCode: 409 })
     if ((action === 'void' || (action === 'confirm_cad' && extra === '作废')) && !productionCanDirectVoid(state)
       && !row.handler_union_id?.trim() && !(typeof payload.handlerId === 'string' && payload.handlerId.trim())) {
       throw Object.assign(new Error('production_order_void_handler_required'), { statusCode: 409 })
@@ -168,6 +182,7 @@ export async function applyProductionAction(
     }
     const patch: Record<string, unknown> = {}
     const column: Record<string, unknown> = {}
+    let withdrawalRecipients: Array<string | null | undefined> = []
     const now = new Date()
     if (action === 'confirm_cad') {
       if (!input.cadResult || !isProductionCadResult(input.cadResult)) throw Object.assign(new Error('production_order_cad_result_invalid'), { statusCode: 400 })
@@ -242,7 +257,7 @@ export async function applyProductionAction(
       column.shipped = shipped
       Object.assign(patch, productionUpdateFields({ shipped }))
     } else if (action === 'confirm_order') {
-      const assignment = await assignProductionHandler(client, row.id, payload, input, row.workflow_status !== '待指派跟单员')
+      const assignment = await assignProductionHandler(client, row.id, payload, input, row.workflow_status !== '待指派跟单员', session.unionId)
       Object.assign(column, assignment.column)
       Object.assign(patch, assignment.patch)
     } else if (action === 'confirm_void') {
@@ -279,70 +294,17 @@ export async function applyProductionAction(
       if (action === 'submit_sample_photos') payload.samplePhotosSubmittedAt = now.toISOString()
       else payload.moldPhotosSubmittedAt = now.toISOString()
     } else if (action === 'confirm_supplier') {
-      assertProductionFollowerFieldsRequired(payload)
-      const supplier = input.supplier?.trim() ?? ''
-      const quoterUnionId = input.quoterUnionId?.trim() ?? ''
-      if (!supplier) throw Object.assign(new Error('production_order_supplier_invalid'), { statusCode: 400 })
-      if (!quoterUnionId) throw Object.assign(new Error('production_order_quoter_invalid'), { statusCode: 400 })
-      const roster = await findSupplierRoster(client, supplier)
-      if (!roster) throw Object.assign(new Error('production_order_supplier_invalid'), { statusCode: 400 })
-      if (!roster.purchaserUnionId) throw Object.assign(new Error('production_order_purchaser_missing'), { statusCode: 400 })
-      const quoter = await client.query(
-        `SELECT 1 FROM users u JOIN role_assignments ra ON ra.user_id = u.id AND ra.is_active = true
-         JOIN roles r ON r.id = ra.role_id AND r.code IN ('quoter', 'design_dev', 'super_admin')
-         WHERE u.feishu_union_id = $1 AND u.is_active = true LIMIT 1`,
-        [quoterUnionId],
-      )
-      if (!quoter.rows[0]) throw Object.assign(new Error('production_order_quoter_invalid'), { statusCode: 400 })
-      if (typeof input.needLaborConfirmation !== 'boolean') {
-        throw Object.assign(new Error('production_order_labor_confirmation_required'), { statusCode: 400 })
-      }
-      if (!input.needLaborConfirmation) {
-        assertSkipLaborConfirmationAllowed({ material: row.material || (typeof payload.material === 'string' ? payload.material : null), supplier: roster.name })
-      }
-      payload.supplier = roster.name
-      payload.quoterUnionId = quoterUnionId
-      payload.purchaserUnionId = roster.purchaserUnionId
-      payload.purchaserName = roster.purchaserName
-      payload[SKIP_LABOR_CONFIRMATION_KEY] = !input.needLaborConfirmation
-      if (input.orderQuantity != null) payload.orderQuantity = input.orderQuantity
-      Object.assign(patch, productionUpdateFields({
-        supplier: roster.name,
-        quoterUnionId,
-        orderQuantity: input.orderQuantity ?? null,
-      }))
-      if (row.feishu_record_id) {
-        await client.query(
-          `UPDATE production_quotes
-              SET purchaser_union_id = $2,
-                  supplier_name = $3
-            WHERE production_record_id = $1 AND deleted_at IS NULL`,
-          [row.feishu_record_id, roster.purchaserUnionId, roster.name],
-        )
-        if (!input.needLaborConfirmation) {
-          await applySkipLaborConfirmationToQuotes(client, row.feishu_record_id)
-        }
-      } else {
-        await ensureLocalLaborRecord(client, {
-          order: {
-            id: row.id,
-            sku: typeof payload.sku === 'string' ? payload.sku : null,
-            orderType: row.order_type,
-            handlerUnionId: row.handler_union_id,
-            salespersonUnionId: row.salesperson_union_id,
-            payload: { ...payload },
-          },
-          supplierName: roster.name,
-          quoterUnionId,
-          purchaserUnionId: roster.purchaserUnionId,
-          purchaserName: roster.purchaserName,
-          needLaborConfirmation: input.needLaborConfirmation,
-        })
-      }
+      Object.assign(patch, await confirmProductionSupplier(client, row, payload, input, session.unionId))
+    } else if (action === 'withdraw_submission') {
+      const withdrawal = await withdrawProductionSubmission(client, row, payload)
+      Object.assign(patch, withdrawal.patch)
+      withdrawalRecipients = withdrawal.recipientUnionIds
     } else {
       throw Object.assign(new Error('production_order_action_invalid'), { statusCode: 400 })
     }
-    const nextStatus = action === 'confirm_order' && row.workflow_status !== '待指派跟单员' ? row.workflow_status : productionNextStatus(action, extra, typeof column.order_type === 'string' ? column.order_type : row.order_type, productionHasAttachment(payload, 'cadImages', 'CAD图'), productionNeedsCadConfirmation(payload))
+    const nextStatus = action === 'confirm_order' && row.workflow_status !== '待指派跟单员'
+        ? row.workflow_status
+        : productionNextStatus(action, extra, typeof column.order_type === 'string' ? column.order_type : row.order_type, productionHasAttachment(payload, 'cadImages', 'CAD图'), productionNeedsCadConfirmation(payload))
     if (nextStatus) column.workflow_status = nextStatus
     const assignments: string[] = ['payload = $2', 'sync_status = CASE WHEN $3 THEN \'pending\' ELSE sync_status END']
     const values: unknown[] = [orderId, { ...payload }, Boolean(row.feishu_record_id && Object.keys(patch).length)]
@@ -371,9 +333,9 @@ export async function applyProductionAction(
         [orderId, session.unionId, session.name?.trim() || session.unionId, reason, productionCommentApprovalAction(action, extra)],
       )
     }
-    await client.query(
+    const audit = await client.query<{ id: string }>(
       `INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source)
-       VALUES ($1, $2, $3, 'production_order', $4, $5, $6, 'web')`,
+       VALUES ($1, $2, $3, 'production_order', $4, $5, $6, 'web') RETURNING id::text AS id`,
       [
         session.userId,
         session.actingAsRole ?? null,
@@ -384,6 +346,16 @@ export async function applyProductionAction(
       ],
     )
     await enqueueProductionUpdate(client, orderId, row.feishu_record_id, patch)
+    if (action === 'withdraw_submission' && notificationConfig) {
+      try {
+        if (!audit.rows[0]?.id) throw new Error('withdrawal_audit_missing')
+        await enqueueProductionWithdrawalNotifications(client, notificationConfig, {
+          orderId, eventId: audit.rows[0].id, actorUnionId: session.unionId, recipientUnionIds: withdrawalRecipients,
+        })
+      } catch (cause) {
+        throw Object.assign(new Error('production_order_notification_failed', { cause }), { statusCode: 503 })
+      }
+    }
     await client.query('COMMIT')
     return { id: orderId, deleted: false, ...column, ...(copiedOrderId ? { copiedOrderId } : {}) }
   } catch (error) {

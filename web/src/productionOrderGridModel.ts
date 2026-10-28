@@ -4,8 +4,9 @@ import { DEFAULT_SALE_CURRENCY, SALE_CURRENCIES } from '../../shared/currencies'
 import type { ProductionCreationRole } from '../../shared/production-creation-role'
 
 export type GridRow = Omit<ProductionOrderInput, 'needsCadConfirmation' | 'needsMold'> & { needsCadConfirmation: boolean | null; needsMold: boolean | null; importedTotal: string; supplier: string; supplierUnitPrice: string; confirmedLaborFee: string; supplierNote: string; gramWeight: string; castingWeight: string; rowId: string; idempotencyKey: string; result?: string; ok?: boolean }
-export type GridField = 'importedTotal' | 'supplier' | 'supplierUnitPrice' | 'confirmedLaborFee' | 'supplierNote' | 'gramWeight' | 'castingWeight' | 'sku' | 'style' | 'material' | 'orderType' | 'needsCadConfirmation' | 'needsMold' | 'urgency' | 'orderQuantity' | 'expectedQuantity' | 'mabangOrder' | 'salePrice' | 'saleCurrency' | 'customerVersionFee' | 'productionRequirements' | 'quoteDetails' | 'remark'
+export type GridField = 'importedTotal' | 'supplier' | 'supplierUnitPrice' | 'confirmedLaborFee' | 'supplierNote' | 'gramWeight' | 'castingWeight' | 'sku' | 'handlerId' | 'style' | 'material' | 'orderType' | 'needsCadConfirmation' | 'needsMold' | 'urgency' | 'orderQuantity' | 'expectedQuantity' | 'mabangOrder' | 'salePrice' | 'saleCurrency' | 'customerVersionFee' | 'productionRequirements' | 'quoteDetails' | 'remark'
 export type GridColumn = { key: GridField; label: string; width: string; multiline?: boolean; options?: string[] }
+export type ProductionGridHandler = { unionId: string; name: string; avatarUrl?: string | null }
 export const GRID_MAX_ROWS = 100
 export const PRODUCTION_GRID_TEMPLATE = '生产单表格导入模板.xlsx'
 export const gridColumns: GridColumn[] = [
@@ -25,6 +26,7 @@ export const gridColumns: GridColumn[] = [
   { key: 'productionRequirements', label: '生产要求', width: 'w-48', multiline: true },
   { key: 'quoteDetails', label: '报价明细', width: 'w-40', multiline: true },
   { key: 'remark', label: '备注', width: 'w-40', multiline: true },
+  { key: 'handlerId', label: '跟单员', width: 'w-32' },
 ]
 export const gridAttachmentColumns = [
   { slot: 'productImages', label: '产品图', accept: 'image/*' },
@@ -61,7 +63,8 @@ export type GridDisplayColumn = GridColumn | (typeof allGridAttachmentColumns)[n
 export const gridColumnId = (column: GridDisplayColumn) => 'key' in column ? column.key : column.slot
 
 export function creationGridDisplayColumns(role: ProductionCreationRole = 'sales', order?: unknown): GridDisplayColumn[] {
-  const defaults: GridDisplayColumn[] = [...creationGridColumns(role), ...creationGridAttachmentColumns(role)]
+  const fields = creationGridColumns(role)
+  const defaults: GridDisplayColumn[] = [...fields, ...creationGridAttachmentColumns(role)]
   if (!Array.isArray(order)) return defaults
   const byId = new Map(defaults.map((column) => [gridColumnId(column) as string, column]))
   const result: GridDisplayColumn[] = []
@@ -69,13 +72,23 @@ export function creationGridDisplayColumns(role: ProductionCreationRole = 'sales
     const column = typeof id === 'string' ? byId.get(id) : undefined
     if (column) { result.push(column); byId.delete(id) }
   }
-  return [...result, ...byId.values()]
+  const ordered = [...result, ...byId.values()]
+  if (role === 'sales' && !order.includes('handlerId')) {
+    const handlerIndex = ordered.findIndex((column) => gridColumnId(column) === 'handlerId')
+    if (handlerIndex >= 0) {
+      const [handler] = ordered.splice(handlerIndex, 1)
+      let lastFieldIndex = -1
+      ordered.forEach((column, index) => { if ('key' in column) lastFieldIndex = index })
+      ordered.splice(lastFieldIndex + 1, 0, handler!)
+    }
+  }
+  return ordered
 }
 export const requiredGridFields = new Set<GridField>(['orderType', 'needsCadConfirmation', 'needsMold', 'urgency', 'orderQuantity', 'style', 'material', 'productionRequirements'])
 
 export const newGridRow = (): GridRow => ({
   rowId: globalThis.crypto.randomUUID(), idempotencyKey: globalThis.crypto.randomUUID(),
-  importedTotal: '', supplier: '', supplierUnitPrice: '', confirmedLaborFee: '', supplierNote: '', gramWeight: '', castingWeight: '', mabangOrder: '', sku: '', style: '', material: '', productionRequirements: '', orderType: [], needsCadConfirmation: null, needsMold: null, urgency: '', orderQuantity: '',
+  importedTotal: '', supplier: '', supplierUnitPrice: '', confirmedLaborFee: '', supplierNote: '', gramWeight: '', castingWeight: '', handlerId: '', mabangOrder: '', sku: '', style: '', material: '', productionRequirements: '', orderType: [], needsCadConfirmation: null, needsMold: null, urgency: '', orderQuantity: '',
   expectedQuantity: '', salePrice: '', saleCurrency: DEFAULT_SALE_CURRENCY, customerVersionFee: '', quoteDetails: '', remark: '', attachments: [],
 })
 
@@ -140,7 +153,7 @@ export function productionGridClipboardHeaders(cells: string[][]) {
   return headers.length > 1 && headers.every(Boolean) && new Set(headers).size === headers.length ? headers : null
 }
 
-export function pasteGridCells(rows: GridRow[], startRow: number, startColumn: number, cells: string[][], role: ProductionCreationRole = 'sales', columnOrder?: readonly string[]): GridRow[] {
+export function pasteGridCells(rows: GridRow[], startRow: number, startColumn: number, cells: string[][], role: ProductionCreationRole = 'sales', columnOrder?: readonly string[], handlers: readonly ProductionGridHandler[] = []): GridRow[] {
   const columns = creationGridColumns(role)
   const attachments = creationGridAttachmentColumns(role)
   const headers = productionGridClipboardHeaders(cells)
@@ -168,7 +181,13 @@ export function pasteGridCells(rows: GridRow[], startRow: number, startColumn: n
         if (value.trim()) throw new Error('附件名称不能代替文件，请在附件单元格粘贴或拖入实际图片 / DXF 文件。')
         return
       }
-      const normalized = field.options ? value.trim() : value
+      let normalized = field.options || field.key === 'handlerId' ? value.trim() : value
+      if (field.key === 'handlerId' && normalized) {
+        const candidate = normalized.trim()
+        const matches = handlers.filter((person) => person.unionId === candidate || person.name.trim() === candidate)
+        if (matches.length !== 1 || !matches[0]!.unionId) throw new Error('第 ' + (rowIndex + 1) + ' 行跟单员须从名单中选择；同名人员请在表格下拉中选择。')
+        normalized = matches[0]!.unionId
+      }
       if (normalized && field.options && !field.options.includes(normalized)) throw new Error(`第 ${rowIndex + 1} 行${field.label}须为${field.options.join('或')}。`)
       next[rowIndex] = updateGridCell(next[rowIndex], field.key, normalized)
     })

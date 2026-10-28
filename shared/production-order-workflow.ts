@@ -35,6 +35,7 @@ export const PRODUCTION_ACTIONS = [
   'confirm_supplier',
   'submit_sample_photos',
   'submit_mold_photos',
+  'withdraw_submission',
 ] as const
 
 export type ProductionCreateMethod = (typeof PRODUCTION_CREATE_METHODS)[number]
@@ -54,6 +55,9 @@ export type ProductionWorkflowState = {
   remakeResult: string | null
   shipped: string | null
   contractExportedAt: Date | string | null
+  contractPreviouslyIssued?: boolean
+  isLocalProduction?: boolean
+  relatedQuoteAmbiguous?: boolean
   handlerUnionId: string | null
   orderQuantity: number | string | null
   workflowStatus?: string | null
@@ -243,4 +247,4 @@ export function productionMatchesView(view: ProductionView, state: ProductionWor
   return productionViewStatuses[view].includes(status)
 }
 
-export { SALES_PRODUCTION_ACTIONS, FOLLOWER_PRODUCTION_ACTIONS, productionActionReasonRequired, productionCanSubmitCad, productionCanConfirmCad, productionCanConfirmSupplier, productionCanConfirmSample, productionCanVoid, productionCanDirectVoid, productionCanConfirmVoid, productionCanSubmitSamplePhotos, productionCanSubmitMoldPhotos, productionCanConfirmRemake, productionCanAssignHandler, productionNextStatus, productionActionAllowed, productionActionsFor, productionViewActions } from './production-actions.js'
+export { SALES_PRODUCTION_ACTIONS, FOLLOWER_PRODUCTION_ACTIONS, productionActionReasonRequired, productionCanSubmitCad, productionCanConfirmCad, productionCanConfirmSupplier, productionCanWithdrawSubmission, productionCanConfirmSample, productionCanVoid, productionCanDirectVoid, productionCanConfirmVoid, productionCanSubmitSamplePhotos, productionCanSubmitMoldPhotos, productionCanConfirmRemake, productionCanAssignHandler, productionNextStatus, productionActionAllowed, productionActionsFor, productionViewActions } from './production-actions.js'

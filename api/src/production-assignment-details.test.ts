@@ -34,9 +34,21 @@ test('unchanged sale edits retain the stored monthly conversion snapshot', async
   assert.deepEqual(patch.payload, { remark: '补充资料' })
 })
 
-test('download authorization recognizes customer files in local and Feishu snapshots only', () => {
-  const keys = productionImageKeys({ customerLogos: [{ asset_id: 'local-logo' }], dxfFiles: [{ asset_id: 'local-dxf' }], fields: { 客户logo: [{ file_token: 'remote-logo' }], 镭射DXF文件: [{ file_token: 'remote-dxf' }], unrelated: [{ file_token: 'private-file' }] } })
-  assert.deepEqual([...keys].sort(), ['local-dxf', 'local-logo', 'remote-dxf', 'remote-logo'])
+test('download authorization recognizes production attachments in local and Feishu snapshots only', () => {
+  const keys = productionImageKeys({
+    productImages: [{ asset_id: 'local-product' }],
+    cadImages: [{ asset_id: 'local-cad' }],
+    customerLogos: [{ asset_id: 'local-logo' }],
+    dxfFiles: [{ asset_id: 'local-dxf' }],
+    fields: {
+      产品图片: [{ file_token: 'remote-product' }],
+      CAD图: [{ file_token: 'remote-cad' }],
+      客户logo: [{ file_token: 'remote-logo' }],
+      镭射DXF文件: [{ file_token: 'remote-dxf' }],
+      unrelated: [{ file_token: 'private-file' }],
+    },
+  })
+  assert.deepEqual([...keys].sort(), ['local-cad', 'local-dxf', 'local-logo', 'local-product', 'remote-cad', 'remote-dxf', 'remote-logo', 'remote-product'])
 })
 
 test('only sales owner at assignment can upload customer logo and DXF', () => {
@@ -60,4 +72,12 @@ test('product pictures use assignment owner permissions and remain locked after 
   for (const override of [{ workflowStatus: '待提交CAD' }, { isSalesOwner: false }, { salesPolicy: false }]) {
     assert.throws(() => assertProductionAttachmentsEditable({ ...input, ...override }, ['productImages']), { message: 'production_order_attachment_locked' })
   }
+})
+
+test('table product details validate options and sync weights without touching price snapshots', async () => {
+  const input = assignmentDetailsSchema.parse({ style: '耳夹', material: 'S925', gramWeight: '0', castingWeight: '' })
+  const patch = await buildAssignmentDetailsPatch(input, { salePrice: 20 }, new Date(), { query: async () => { throw new Error('must not query rates') } } as never)
+  assert.deepEqual(patch, { payload: { style: '耳夹', material: 'S925', gramWeight: 0, castingWeight: null }, fields: { 款式: '耳夹', 材质: 'S925', 克重: 0, 倒模重量: null } })
+  for (const field of ['gramWeight', 'castingWeight']) for (const value of ['-1', 'Infinity', 'invalid']) assert.equal(assignmentDetailsSchema.safeParse({ [field]: value }).success, false)
+  for (const field of ['style', 'material']) assert.equal(assignmentDetailsSchema.safeParse({ [field]: 'unknown' }).success, false)
 })

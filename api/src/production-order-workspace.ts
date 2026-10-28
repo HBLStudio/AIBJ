@@ -1,3 +1,5 @@
+import { productionListExtraValues } from './production-order-list-extra-fields.js'
+import { registerProductionSupplierDraftRoute } from './production-supplier-draft.js'
 import { businessRecordIdSql } from './business-record-ids.js'
 import { productionNeedsCadConfirmation } from '../../shared/production-entry.js'
 import type { FastifyInstance } from 'fastify'
@@ -31,6 +33,7 @@ productionListSku,
 productionListStatus,
 } from './production-order-fields.js'
 import { registerProductionListRoutes } from './production-order-list-routes.js'
+import { registerProductionMediaTaskRoutes } from './production-media-tasks.js'
 import { notifyProductionAction } from './production-order-notifications.js'
 import { readStoredFileAsset } from './stored-file-asset.js'
 import { productionDetailActionCapabilities, productionDetailFieldPermissions, productionDetailPayloadForRole } from './production-order-detail.js'
@@ -64,8 +67,10 @@ function statusCode(error: unknown) {
 
 export async function registerProductionWorkspaceRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
   await registerProductionListRoutes(app, config, pool)
+  await registerProductionMediaTaskRoutes(app, config, pool)
   await registerProductionBatchAssignmentRoute(app, config, pool)
   await registerProductionAssignmentDraftRoute(app, config, pool)
+  await registerProductionSupplierDraftRoute(app, config, pool)
 
 
   app.get<{ Params: { orderId: string } }>('/api/production-workspace/:orderId', async (request, reply) => {
@@ -94,6 +99,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
               quoter.feishu_union_id AS quoter_union_id, quoter.name AS quoter_name,
               purchaser.feishu_union_id AS purchaser_union_id, purchaser.name AS purchaser_name,
               COALESCE(current_pq.ambiguous, false) AS related_quote_ambiguous,
+              COALESCE(current_pq.contract_previously_issued, false) AS contract_previously_issued,
               ${productionWorkflowEventsSql('po')} AS workflow_events,
               ${productionSourceSkipLaborSql('po')} AS source_skip_labor_confirmation,
               (
@@ -134,6 +140,9 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       remakeResult: row.remake_result,
       shipped: row.shipped,
       contractExportedAt: row.contract_exported_at,
+      contractPreviouslyIssued: row.contract_previously_issued,
+      isLocalProduction: row.feishu_record_id == null,
+      relatedQuoteAmbiguous: row.related_quote_ambiguous,
       handlerUnionId: row.handler_union_id,
       orderQuantity: null,
       workflowStatus: row.workflow_status,
@@ -159,6 +168,8 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     }).filter((action) => actionKeys.has(`production.${action}`))
     return {
       id: row.id,
+      ...productionListExtraValues(row.id, payload, canSeeSupplier),
+      supplier: canSeeSupplier && typeof payload.supplier === 'string' ? payload.supplier : null,
       businessId: row.business_id ?? null,
       feishuRecordId: row.feishu_record_id,
       sku,
@@ -261,8 +272,8 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       }
     }
     try {
-      const result = await applyProductionAction(pool, request.params.orderId, session, parsed.data.action, parsed.data, config.PRODUCTION_WORKSPACE_TEST_ONLY)
-      await notifyProductionAction(pool, config, {
+      const result = await applyProductionAction(pool, request.params.orderId, session, parsed.data.action, parsed.data, config.PRODUCTION_WORKSPACE_TEST_ONLY, config)
+      if (parsed.data.action !== 'withdraw_submission') await notifyProductionAction(pool, config, {
         orderId: result.copiedOrderId ?? request.params.orderId,
         action: parsed.data.action,
         extra: parsed.data.cadResult || parsed.data.sampleResult || parsed.data.remakeResult,
@@ -271,6 +282,9 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       })
       return result
     } catch (error) {
+      if (error instanceof Error && error.message === 'production_order_notification_failed') {
+        request.log.error({ err: error, orderId: request.params.orderId }, 'Production withdrawal notification could not be persisted')
+      }
       return reply.code(statusCode(error)).send({ error: error instanceof Error ? error.message : 'production_order_action_failed' })
     }
   })
@@ -302,6 +316,9 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     if (!parsed.success || !isProductionAction(parsed.data.action)) return reply.code(400).send({ error: 'production_order_action_invalid' })
     if (parsed.data.action === 'submit_sample_photos' || parsed.data.action === 'submit_mold_photos') {
       return reply.code(403).send({ error: 'production_order_mobile_required' })
+    }
+    if (parsed.data.action === 'withdraw_submission') {
+      return reply.code(403).send({ error: 'production_order_batch_action_forbidden' })
     }
     const results: Array<{ id: string; ok: boolean; error?: string }> = []
     for (const id of parsed.data.ids) {

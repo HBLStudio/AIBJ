@@ -9,6 +9,7 @@ import { hasPolicyAction } from './permission-policies.js'
 import { productionUpdateFields } from './production-order-fields.js'
 import { enqueueProductionUpdate } from './production-order-updates.js'
 import { updateProductionAssignmentWorkflow } from './production-assignment-workflow.js'
+import { inlineAssignmentPayload, productionInlineAssignmentSchema } from './production-assignment-inline.js'
 
 const schema = z.object({ orderType: z.enum(['样品', '大货']), orderQuantity: z.number().finite().nonnegative(), urgency: z.enum(['紧急', '正常交期']), needsCadConfirmation: z.boolean().optional(), needsMold: z.boolean().optional() })
 
@@ -18,22 +19,24 @@ export async function registerProductionAssignmentDraftRoute(app: FastifyInstanc
     if (!session) return reply.code(401).send({ error: 'unauthenticated' })
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     if (!z.string().uuid().safeParse(request.params.orderId).success) return reply.code(400).send({ error: 'production_order_action_invalid' })
-    const parsed = schema.safeParse(request.body)
+    const parsed = z.union([productionInlineAssignmentSchema, schema]).safeParse(request.body)
     if (!parsed.success) return reply.code(400).send({ error: 'production_order_action_invalid' })
     const roles = await getProductionWorkspaceRoles(pool, session)
     if (!canCreateProductionOrder(roles) || !await hasPolicyAction(pool, session, 'production', 'production.confirm_order') || !await hasPolicyAction(pool, session, 'production', 'production.order.edit_sales')) return reply.code(403).send({ error: 'production_order_action_forbidden' })
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
-      const result = await client.query<{ salesperson_union_id: string | null; workflow_status: string | null; feishu_record_id: string | null; payload: Record<string, unknown>; void_status: string | null; shipped: string | null; remake_result: string | null }>(`SELECT po.salesperson_union_id, po.workflow_status, po.feishu_record_id, po.payload, po.void_status, po.shipped, po.remake_result FROM production_orders po WHERE po.id = $1 AND po.deleted_at IS NULL AND ${productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY)} FOR UPDATE OF po`, [request.params.orderId])
+      const result = await client.query<{ salesperson_union_id: string | null; workflow_status: string | null; feishu_record_id: string | null; order_type: string | null; payload: Record<string, unknown>; void_status: string | null; shipped: string | null; remake_result: string | null }>(`SELECT po.salesperson_union_id, po.workflow_status, po.feishu_record_id, po.order_type, po.payload, po.void_status, po.shipped, po.remake_result FROM production_orders po WHERE po.id = $1 AND po.deleted_at IS NULL AND ${productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY)} FOR UPDATE OF po`, [request.params.orderId])
       const row = result.rows[0]
       if (!row || (!productionSeesAll(roles) && row.salesperson_union_id !== session.unionId)) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
       if (row.workflow_status !== '待指派跟单员' || row.void_status === '作废' || row.shipped === '已发货' || row.remake_result === '确认退货') throw Object.assign(new Error('production_order_sales_fields_locked'), { statusCode: 409 })
       const input = parsed.data
-      const payload = { ...(row.payload ?? {}) }
-      updateProductionAssignmentWorkflow(payload, input)
-      Object.assign(payload, { orderType: [input.orderType], orderQuantity: input.orderQuantity, urgency: input.urgency })
-      await client.query(`UPDATE production_orders SET order_type = $2, payload = $3, sync_status = CASE WHEN feishu_record_id IS NOT NULL THEN 'pending' ELSE sync_status END WHERE id = $1`, [request.params.orderId, input.orderType, payload])
+      const payload = 'inline' in input ? inlineAssignmentPayload(row.payload ?? {}, input, row.order_type) : { ...(row.payload ?? {}) }
+      if (!('inline' in input)) {
+        updateProductionAssignmentWorkflow(payload, input)
+        Object.assign(payload, { orderType: [input.orderType], orderQuantity: input.orderQuantity, urgency: input.urgency })
+      }
+      await client.query(`UPDATE production_orders SET order_type = $2, payload = $3, sync_status = CASE WHEN feishu_record_id IS NOT NULL THEN 'pending' ELSE sync_status END WHERE id = $1`, [request.params.orderId, input.orderType ?? row.order_type, payload])
       await client.query(`INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source) VALUES ($1, $2, 'production_order.save_assignment_draft', 'production_order', $3, $4, $5, 'web')`, [session.userId, session.actingAsRole ?? null, request.params.orderId, row.payload, payload])
       await enqueueProductionUpdate(client, request.params.orderId, row.feishu_record_id, productionUpdateFields({ orderType: input.orderType, orderQuantity: input.orderQuantity, urgency: input.urgency }))
       await client.query('COMMIT')

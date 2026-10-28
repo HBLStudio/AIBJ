@@ -5,11 +5,12 @@ import { SALE_CURRENCIES } from '../../shared/currencies'
 import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options'
 import { productionListAttachmentFields, productionListBooleanFields, productionListNumberFields, productionListRestrictedFields, productionListTextFields, type ProductionListExtraValues } from '../../shared/production-list-fields'
 
-export type ProductionPerson = { unionId: string; name: string | null }
+export type ProductionPerson = { unionId: string; name: string | null; avatarUrl?: string | null }
 export type ProductionSalePrice = { amount: number; currency: string; rmb: number; exchangeRate: number; exchangeRateMonth?: string | null }
 
 export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(typeof productionListAttachmentFields)[number], ProductionAttachment[]>> & {
   id: string
+  actions?: string[]
   businessId?: string | null
   feishuRecordId: string | null
   mabangOrder?: string | null
@@ -20,7 +21,10 @@ export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(t
   relatedQuoteAmbiguous?: boolean
   syncStatus?: string | null
   image: string | null
+  productImages?: ProductionAttachment[]
   productionRequirements: string
+  businessRequirements?: string | null
+  followerRequirements?: string | null
   createMethod: string
   createMethodLabel: string
   orderType: string | null
@@ -43,7 +47,7 @@ export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(t
 const legacyCreateMethodLabels = new Set(['报价系统', 'Excel 直建', '涨价', '样品转大货'])
 
 export function normalizeProductionColumnFilters(filters: WorkspaceColumnFilter[]) {
-  return filters.map((filter) => {
+  return filters.filter((filter) => filter.field !== 'cadResult').map((filter) => {
     if (filter.field !== 'createMethod') return filter
     const values = [...new Set(filter.values.map((value) => legacyCreateMethodLabels.has(value) ? '系统创建' : value))]
     return { ...filter, values }
@@ -77,7 +81,6 @@ export type ProductionDetail = ProductionListRecord & {
   quoteDetails: string | null
   syncStatus: string | null
   payload: unknown
-  productImages?: ProductionAttachment[]
   cadImages?: ProductionAttachment[]
   sampleImages?: ProductionAttachment[]
   moldImages?: ProductionAttachment[]
@@ -103,12 +106,13 @@ function productionField(id: string, label: string, type: WorkspaceField['type']
 }
 
 export const productionFields: WorkspaceField[] = [
-  productionField('image', '产品图', 'image', 88),
+  productionField('image', '产品图', 'image', 184),
   productionField('mabangOrder', '马帮单号', 'text', 160),
   productionField('sku', 'SKU', 'text', 160),
   productionField('businessSku', '业务 SKU', 'text', 160),
   productionField('followerSku', '跟单 SKU', 'text', 160),
-  productionField('productionRequirements', '生产要求', 'text', 300),
+  productionField('productionRequirements', '业务生产要求', 'text', 300),
+  productionField('followerRequirements', '跟单生产要求', 'text', 300),
   productionField('orderType', '订单类型', 'status', 96, { options: ['样品', '大货'] }),
   productionField('urgency', '紧急程度', 'status', 116, { options: ['紧急', '正常交期'] }),
   productionField('orderQuantity', '下单数量', 'number', 112),
@@ -126,7 +130,6 @@ export const productionFields: WorkspaceField[] = [
   productionField('customerVersionFee', '客户版费', 'number', 112),
   productionField('quoteDetails', '报价明细', 'text', 240),
   productionField('remark', '备注', 'text', 240),
-  productionField('cadResult', 'CAD', 'status', 96, { options: ['可生产', '重画', '作废'] }),
   productionField('sampleResult', '样品', 'status', 112, { options: ['入库发货', '确认做大货', '重新做'] }),
   productionField('handler', '跟单员', 'person', 120),
   productionField('salesperson', '业务员', 'person', 120),
@@ -152,7 +155,7 @@ export const defaultProductionColumnOrder = productionFields.map((field) => fiel
 export const defaultProductionVisibleFields = [...defaultProductionColumnOrder]
 export const productionColumnStorageKey = 'aibj.production-table-columns.v2'
 export const productionFieldById = new Map(productionFields.map((field) => [field.id, field]))
-export const productionLeftAlignedFields = new Set(['mabangOrder', 'sku', 'businessSku', 'followerSku', 'productionRequirements', 'supplier', 'createdAt', 'recordId', ...productionListTextFields, ...productionListAttachmentFields])
+export const productionLeftAlignedFields = new Set(['mabangOrder', 'sku', 'businessSku', 'followerSku', 'productionRequirements', 'followerRequirements', 'supplier', 'createdAt', 'recordId', ...productionListTextFields, ...productionListAttachmentFields])
 
 export function productionAvailableFields(canSeeSupplier: boolean) {
   return productionFields.filter((field) => canSeeSupplier || !productionListRestrictedFields.has(field.id))
@@ -183,6 +186,7 @@ export function productionFieldValue(field: string, record: ProductionListRecord
   if (field === 'businessSku') return record.businessSku ?? ''
   if (field === 'followerSku') return record.followerSku ?? ''
   if (field === 'productionRequirements') return record.productionRequirements ?? ''
+  if (field === 'followerRequirements') return record.followerRequirements ?? ''
   if (field === 'orderType') return record.orderType ?? ''
   if (field === 'status') return record.status
   if (field === 'orderStatus') return record.orderStatus ?? ''

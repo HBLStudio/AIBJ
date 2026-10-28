@@ -14,7 +14,7 @@ export function HeaderCenterDrawer({
   open: boolean
   ariaLabel: string
   title: string
-  subtitle: string
+  subtitle?: string
   onClose: () => void
   headerRight?: ReactNode
   children: ReactNode
@@ -67,7 +67,7 @@ export function HeaderCenterDrawer({
         <header className="flex items-start justify-between gap-3 border-b border-[#e7ece8] px-5 py-4">
           <div className="min-w-0">
             <p className="text-[12px] text-[#849087]">{title}</p>
-            <h2 className="mt-1 text-lg font-semibold leading-snug text-[#2a3c45]">{subtitle}</h2>
+            {subtitle && <h2 className="mt-1 text-lg font-semibold leading-snug text-[#2a3c45]">{subtitle}</h2>}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             {headerRight}

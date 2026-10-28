@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { productionFields, type ProductionListRecord } from './productionWorkspaceTypes'
+import { productionCellEditor, type ProductionTableAccess } from './productionTableEditing'
+import { productionTableFieldAction, productionTableReadOnlyReason, productionTableUploadSlot } from './productionTableFieldPolicy'
+
+const record = { id: 'order', status: '待指派跟单员', orderType: '大货', salesperson: { unionId: 'sales', name: '业务员' }, handler: { unionId: 'follower', name: '跟单员' }, complete: false, voided: false } as ProductionListRecord
+const access: ProductionTableAccess = { unionId: 'sales', roleCodes: ['sales'], permissions: { createManual: false, editSalesFields: true, editFollowerFields: false, actions: ['confirm_order'] } }
+
+test('every configured column has an editor, a contextual panel, or an explicit read-only explanation', () => {
+  for (const field of productionFields) assert.ok(productionCellEditor(field.id, record, access) || productionTableFieldAction(field.id) || productionTableReadOnlyReason(field.id, record), field.label)
+  for (const field of ['image', 'customerLogos', 'dxfFiles', 'packagingImages', 'cadImages']) assert.equal(productionTableFieldAction(field), 'attachment')
+  for (const field of ['cadResult', 'sampleResult', 'status', 'orderStatus']) assert.equal(productionTableFieldAction(field), 'workflow')
+  assert.match(productionTableReadOnlyReason('purchaser', record), /供应商/)
+  assert.match(productionTableReadOnlyReason('salePriceRmb', record), /自动计算/)
+})
+
+test('attachment uploads retain owner, policy and stage permissions including closed orders', () => {
+  for (const field of ['image', 'customerLogos', 'dxfFiles']) assert.ok(productionTableUploadSlot(field, record, access))
+  for (const changed of [{ ...record, salesperson: null }, { ...record, complete: true }, { ...record, status: '待确认CAD' }]) assert.equal(productionTableUploadSlot('customerLogos', changed, access), null)
+  assert.equal(productionTableUploadSlot('packagingImages', record, access), null)
+  const follower = { ...access, unionId: 'follower', roleCodes: ['order_follower'], permissions: { ...access.permissions!, editFollowerFields: true } }
+  assert.equal(productionTableUploadSlot('cadImages', { ...record, status: '待提交CAD' }, follower), 'cadImages')
+  assert.equal(productionTableUploadSlot('cadImages', record, follower), null)
+})

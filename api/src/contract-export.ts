@@ -33,6 +33,7 @@ import { insertNewQuoteFieldUpdate } from './labor-outbox.js'
 import { applyProductionContractExportStatus, enqueueProductionOrderFieldUpdate } from './production-order-actions.js'
 import { notifyProductionProcurementOrdered } from './production-order-notifications.js'
 import { productionProcurementOrderedAtFields } from './production-order-fields.js'
+import { lockProductionOrdersByQuoteIds } from './production-labor-entry.js'
 import { contractFromSql } from './labor-list-query.js'
 import { contractExportWeightFields } from './contract-export-weights.js'
 import { laborRelatedCalculationFields } from './labor-material.js'
@@ -382,6 +383,7 @@ export async function exportSupplierContracts(
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
+    await lockProductionOrdersByQuoteIds(client, resolved.map((row) => row.production_quote_id))
     const conditions = [
       'c.id = ANY($1::uuid[])',
       'pq.deleted_at IS NULL',

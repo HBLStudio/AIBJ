@@ -1,6 +1,34 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { creationGridDisplayColumns, fillGridDown, gridAttachmentColumns, gridColumns, newGridRow, parseGridClipboard, pasteGridCells, requiredGridFields, updateGridCell, validateGridAttachments } from './productionOrderGridModel'
+import { creationGridColumns, creationGridDisplayColumns, fillGridDown, gridAttachmentColumns, gridColumns, newGridRow, parseGridClipboard, pasteGridCells, requiredGridFields, updateGridCell, validateGridAttachments } from './productionOrderGridModel'
+
+test('sales creation has an optional handler column without shifting existing displayed columns', () => {
+  const defaultColumns = creationGridDisplayColumns('sales')
+  assert.equal(defaultColumns.findIndex(({ label }) => label === '跟单员'), defaultColumns.findIndex(({ label }) => label === '备注') + 1)
+  const savedColumns = creationGridDisplayColumns('sales', ['productImages', 'sku'])
+  assert.equal(savedColumns.findIndex(({ label }) => label === '跟单员'), savedColumns.findIndex(({ label }) => label === '备注') + 1)
+  assert.equal(creationGridColumns('sales').some(({ key }) => key === 'handlerId'), true)
+  assert.equal(creationGridColumns('design_dev').some(({ key }) => key === 'handlerId'), false)
+  assert.equal(creationGridColumns('quoter').some(({ key }) => key === 'handlerId'), false)
+  assert.equal(requiredGridFields.has('handlerId'), false)
+  assert.equal(newGridRow().handlerId, '')
+})
+
+test('handler names and union IDs paste to eligible IDs and fill down independently', () => {
+  const handlers = [{ unionId: 'on_follower_1', name: '跟单甲' }, { unionId: 'on_follower_2', name: '跟单乙' }]
+  const rows = pasteGridCells([newGridRow(), newGridRow()], 0, 0, [['业务SKU', '跟单员'], ['A-1', '跟单甲']], 'sales', undefined, handlers)
+  assert.equal(rows[0]!.handlerId, 'on_follower_1')
+  const column = creationGridDisplayColumns('sales').findIndex((item) => 'key' in item && item.key === 'handlerId')
+  const filled = fillGridDown(rows, 0, 1, column)
+  assert.equal(filled[1]!.handlerId, 'on_follower_1')
+  assert.equal(filled[1]!.sku, '')
+  const byId = pasteGridCells(rows, 1, column, [['on_follower_2']], 'sales', undefined, handlers)
+  assert.equal(byId[1]!.handlerId, 'on_follower_2')
+  assert.equal(pasteGridCells(rows, 1, column, [['   ']], 'sales', undefined, handlers)[1]!.handlerId, '')
+  assert.throws(() => pasteGridCells(rows, 1, column, [['未知人员']], 'sales', undefined, handlers), /跟单员须从名单中选择/)
+  assert.throws(() => pasteGridCells(rows, 1, column, [['跟单甲']], 'sales', undefined, [...handlers, { unionId: 'on_duplicate', name: '跟单甲' }]), /同名人员/)
+  assert.equal(rows[1]!.handlerId, '')
+})
 
 test('shows business SKU as optional while keeping material and style required', () => {
   assert.equal(gridColumns.find((column) => column.key === 'sku')?.label, '业务SKU')

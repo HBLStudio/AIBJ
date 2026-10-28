@@ -23,7 +23,7 @@ export function WorkspaceNav({
   if (!business.length && !managementItems.length) return null
 
   return (
-    <div className="flex shrink-0 items-center gap-1">
+    <div className="hidden shrink-0 items-center gap-1 md:flex">
       <span className="mr-1 hidden h-7 w-px bg-border sm:block" aria-hidden="true" />
       {business.length > 0 && (
         <nav aria-label="业务工作台" className="flex items-center gap-0.5">

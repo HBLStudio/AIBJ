@@ -1,14 +1,15 @@
 import { useRef } from 'react'
 import { Download, Upload } from 'lucide-react'
 import { MAX_EXCEL_IMPORT_BYTES, excelImportFileTooLargeMessage } from '../../shared/upload-limits'
-import { PRODUCTION_GRID_TEMPLATE, type GridRow } from './productionOrderGridModel'
+import { PRODUCTION_GRID_TEMPLATE, type GridRow, type ProductionGridHandler } from './productionOrderGridModel'
 import { downloadStaticFile } from './downloadFile'
 import { UiButton } from './UiButton'
 
 import type { ProductionCreationRole } from '../../shared/production-creation-role'
 
-export function ProductionGridExcelActions({ creationRole = 'sales', disabled, onBusy, onImported, onError }: {
+export function ProductionGridExcelActions({ creationRole = 'sales', disabled, handlers = [], onBusy, onImported, onError }: {
   creationRole?: ProductionCreationRole; disabled: boolean; onBusy: (busy: boolean) => void
+  handlers?: readonly ProductionGridHandler[]
   onImported: (rows: GridRow[]) => void; onError: (message: string) => void
 }) {
   const templateName = creationRole === 'sales' ? PRODUCTION_GRID_TEMPLATE : creationRole === 'design_dev' ? '生产单表格导入模板-设计开发.xlsx' : '生产单表格导入模板-报价员.xlsx'
@@ -33,7 +34,7 @@ export function ProductionGridExcelActions({ creationRole = 'sales', disabled, o
         if (file) void run(async () => {
           if (file.size > MAX_EXCEL_IMPORT_BYTES) throw new Error(excelImportFileTooLargeMessage())
           const { parseProductionOrderGridBuffer } = await import('./productionOrderGridImport')
-          onImported(await parseProductionOrderGridBuffer(file.name, await file.arrayBuffer(), creationRole))
+          onImported(await parseProductionOrderGridBuffer(file.name, await file.arrayBuffer(), creationRole, handlers))
         }, 'Excel 解析失败，请检查文件是否损坏并重新导入。')
       }} />
   </>

@@ -126,6 +126,7 @@ const actionLabels: Record<string, string> = {
   'labor.update_labor.save': '更新工费并留档',
   'labor.reader_export': '导出工费审核记录',
   'production_order.create': '创建合同下单',
+  'production_order.withdraw_submission': '跟单撤回提交',
   'supplier_contract.create': '创建供应商合同',
   'supplier_contract.update': '更新供应商合同',
   'contract.export': '导出合同',

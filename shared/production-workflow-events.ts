@@ -51,10 +51,25 @@ function baseStepKey(key: string) {
 }
 
 export function productionWorkflowStepReached(step: ProductionWorkflowStep, events: readonly ProductionWorkflowEventFacts[]) {
-  return events.some((event) => eventMatchesStep(step, event))
+  return currentSubmissionEvents(step, events).some((event) => eventMatchesStep(step, event))
+}
+
+function currentSubmissionEvents<T extends ProductionWorkflowEventFacts>(step: ProductionWorkflowStep, events: readonly T[]) {
+  if (!['supplier', 'labor', 'contract'].includes(baseStepKey(step.key))) return events
+  let boundary = -1
+  for (let index = events.length - 1; index >= 0; index--) {
+    const event = events[index]!
+    if (productionEventAction(event) === 'withdraw_submission'
+      && (step.phase === 'sample' ? event.phase === 'sample' : event.phase !== 'sample')) {
+      boundary = index
+      break
+    }
+  }
+  return boundary < 0 ? events : events.slice(boundary + 1)
 }
 
 export function productionWorkflowStepEvent<T extends ProductionWorkflowEventFacts>(step: ProductionWorkflowStep, events: readonly T[]): T | undefined {
+  events = currentSubmissionEvents(step, events)
   const key = baseStepKey(step.key)
   const cycle = step.cycle ?? 1
   if (key === 'cad-review') {

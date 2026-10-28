@@ -28,7 +28,7 @@ getProductionWorkspaceRoles,
 hasProductionWorkspaceAccess,
 } from './production-order-access.js'
 import {
-firstProductionImage,
+listProductionImages,
 productionListSku,
 productionListStatus
 } from './production-order-fields.js'
@@ -40,7 +40,8 @@ productionListFromSql,
   productionFollowerSkuSql,
 productionListSkuSql,
 productionListSkuSourceSql,
-productionListRequirementsSql,
+productionBusinessRequirementsSql,
+productionFollowerRequirementsSql,
   productionSalePriceSql,
   productionSaleCurrencySql,
   productionSaleExchangeRateSql,
@@ -51,6 +52,7 @@ productionSyncStatusSql,
 productionSortExpressions,
 } from './production-order-list-query.js'
 import { listSupplierRoster } from './purchaser-users.js'
+import { productionListActions } from './production-list-actions.js'
 
 export async function registerProductionListRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
 
@@ -63,10 +65,15 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const users = await pool.query<{ union_id: string; name: string; avatar_url: string | null }>(
       `SELECT DISTINCT u.feishu_union_id AS union_id, u.name, u.avatar_url
          FROM users u
-         JOIN role_assignments ra ON ra.user_id = u.id AND ra.is_active = true
-         JOIN roles r ON r.id = ra.role_id AND r.code IN ('quoter', 'design_dev', 'super_admin')
         WHERE u.is_active = true AND u.feishu_union_id IS NOT NULL AND u.feishu_union_id NOT LIKE 'ou_%'
+          AND (
+            EXISTS (SELECT 1 FROM role_assignments ra JOIN roles r ON r.id = ra.role_id
+                     WHERE ra.user_id = u.id AND ra.is_active = true AND r.code = 'quoter')
+            OR (u.feishu_union_id = $1 AND EXISTS (SELECT 1 FROM role_assignments ra JOIN roles r ON r.id = ra.role_id
+                     WHERE ra.user_id = u.id AND ra.is_active = true AND r.code = 'super_admin'))
+          )
         ORDER BY u.name`,
+      [session.unionId],
     )
     return { users: users.rows.map((user) => ({ unionId: user.union_id, name: user.name, avatarUrl: user.avatar_url })) }
   })
@@ -125,7 +132,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const addValue = (value: string | number | string[]) => { values.push(value); return `$${values.length}` }
     applyProductionVisibility(conditions, values, roles, session.unionId)
     for (const term of parseWorkspaceSearchTerms(query.query)) {
-      conditions.push(`(${businessRecordIdSql('production', 'po.id')} ILIKE ${addValue(`%${term}%`)} OR po.id::text ILIKE ${addValue(`%${term}%`)} OR COALESCE(po.feishu_record_id, '') ILIKE ${addValue(`%${term}%`)} OR ${productionListSkuSql} ILIKE ${addValue(`%${term}%`)} OR ${productionListRequirementsSql} ILIKE ${addValue(`%${term}%`)})`)
+      conditions.push(`(${businessRecordIdSql('production', 'po.id')} ILIKE ${addValue(`%${term}%`)} OR po.id::text ILIKE ${addValue(`%${term}%`)} OR COALESCE(po.feishu_record_id, '') ILIKE ${addValue(`%${term}%`)} OR ${productionListSkuSql} ILIKE ${addValue(`%${term}%`)} OR ${productionBusinessRequirementsSql} ILIKE ${addValue(`%${term}%`)} OR ${productionFollowerRequirementsSql} ILIKE ${addValue(`%${term}%`)})`)
     }
     const categorySummaryWhere = conditions.join(' AND ')
     const summaryWhere = categorySummaryWhere
@@ -168,8 +175,10 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       quote_sku: string | null
       business_sku: string | null
       follower_sku: string | null
-      requirements: string | null
-      quote_description: string | null
+      business_requirements: string | null
+      follower_requirements: string | null
+      requirements?: string | null
+      quote_description?: string | null
       product_images: unknown
       payload_order_type: unknown
       payload_needs_cad_confirmation: string | null
@@ -192,6 +201,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       supplier: string | null
       created_at: string
       contract_status: string | null
+      contract_previously_issued: boolean
       related_quote_ambiguous: boolean
       sync_status: string | null
       sku_source: string
@@ -209,9 +219,11 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
               ${productionBusinessSkuSql} AS business_sku,
               ${productionFollowerSkuSql} AS follower_sku,
               ${productionListSkuSourceSql} AS sku_source,
-              po.payload->>'productionRequirements' AS requirements,
-              q.payload #>> '{fields,产品描述}' AS quote_description,
-              po.payload->'productImages' AS product_images,
+              ${productionBusinessRequirementsSql} AS business_requirements,
+              ${productionFollowerRequirementsSql} AS follower_requirements,
+              CASE WHEN jsonb_typeof(po.payload->'productImages') = 'array' AND jsonb_array_length(po.payload->'productImages') > 0
+                   THEN po.payload->'productImages'
+                   ELSE COALESCE(po.payload #> '{fields,产品图片}', '[]'::jsonb) END AS product_images,
               po.payload->'orderType' AS payload_order_type,
               CASE WHEN po.payload->>'workflowEntry' = 'labor' THEN 'false' ELSE po.payload->>'needsCadConfirmation' END AS payload_needs_cad_confirmation,
               ${productionSalePriceSql} AS sale_price,
@@ -228,6 +240,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
               purchaser.feishu_union_id AS purchaser_union_id, purchaser.name AS purchaser_name,
               ${canSeeSupplier ? productionColumnFilterExpressions.supplier.expression : 'NULL::text'} AS supplier,
               CASE WHEN COALESCE(current_pq.ambiguous, false) THEN '关联工费记录不唯一' ELSE current_pq.contract_status END AS contract_status,
+              COALESCE(current_pq.contract_previously_issued, false) AS contract_previously_issued,
               COALESCE(current_pq.ambiguous, false) AS related_quote_ambiguous,
               ${productionSyncStatusSql} AS sync_status
          FROM ${productionListFromSql}
@@ -338,9 +351,13 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
           remakeResult: row.remake_result,
           shipped: row.shipped,
           contractExportedAt: row.contract_status === '已下发' || row.contract_status === '已变更' ? row.created_at : null,
+          contractPreviouslyIssued: row.contract_previously_issued,
+          isLocalProduction: row.feishu_record_id == null,
+          relatedQuoteAmbiguous: row.related_quote_ambiguous,
           handlerUnionId: row.handler_union_id,
           orderQuantity: null,
           workflowStatus: row.workflow_status,
+          needsCadConfirmation: row.payload_needs_cad_confirmation !== 'false',
         }
         const voided = productionIsVoid(state)
         const complete = productionIsComplete(state)
@@ -350,10 +367,11 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
           payloadSku: row.payload_sku,
           quoteSku: row.quote_sku,
         })
-        const image = firstProductionImage(row.id, row.product_images)
+        const productImages = listProductionImages(row.id, row.product_images, '产品图')
         return {
           ...productionListExtraValues(row.id, row.list_payload, canSeeSupplier),
           id: row.id,
+          actions: productionListActions(state, { roles, actionKeys, unionId: session.unionId, salespersonUnionId: row.salesperson_union_id }),
           businessId: row.business_id ?? null,
       feishuRecordId: row.feishu_record_id,
           mabangOrder: row.mabang_order,
@@ -361,8 +379,11 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
           businessSku: row.business_sku || null,
           followerSku: visibleFollowerSku || null,
           skuSource: row.sku_source,
-          image: image?.url ?? null,
-          productionRequirements: row.requirements || row.quote_description || '',
+          image: productImages[0]?.url ?? null,
+          productImages,
+          productionRequirements: row.business_requirements || row.requirements || row.quote_description || '',
+          businessRequirements: row.business_requirements || row.requirements || row.quote_description || '',
+          followerRequirements: row.follower_requirements || '',
           createMethod: row.create_method,
           createMethodLabel: productionCreateMethodLabel(row.create_method),
           orderType,

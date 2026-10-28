@@ -85,16 +85,16 @@ test("cost fields replace stored semi-finished weight with chain and accessory t
   );
   assert.equal(fromSnapshot.半成品重量, "3.85");
   assert.equal(quoteCostFieldsWithDerivedWeight({ 半成品重量: "9" }, "铜", "", rows).半成品重量, "");
-  assert.equal(quoteCostFieldsWithDerivedWeight({ 半成品重量: "9" }, "S925", "戒指", rows).半成品重量, "");
+  assert.equal(quoteCostFieldsWithDerivedWeight({ 半成品重量: "9" }, "S925", "戒指", rows).半成品重量, "4.65");
   assert.equal(quoteCostFieldsWithDerivedWeight({ 半成品重量: "9" }, "S925", "耳圈", rows).半成品重量, "4.65");
 });
 
-test("hides semi-finished weight when the style has neither chains nor accessories", () => {
-  assert.equal(supportsSemiFinishedWeight("S925", "戒指"), false);
+test("supports semi-finished weight for every precious-material style after opening chain and accessory details", () => {
+  assert.equal(supportsSemiFinishedWeight("S925", "戒指"), true);
   assert.equal(supportsSemiFinishedWeight("S925", "耳夹"), true);
-  assert.equal(supportsSemiFinishedWeight("S925", "定制配件"), false);
+  assert.equal(supportsSemiFinishedWeight("S925", "定制配件"), true);
   assert.equal(supportsSemiFinishedWeight("S925", "石位链-手链"), true);
-  assert.equal(supportsSemiFinishedWeight("18K", "戒指"), false);
+  assert.equal(supportsSemiFinishedWeight("18K", "戒指"), true);
   assert.equal(supportsSemiFinishedWeight("S925", "耳圈"), true);
   assert.equal(supportsSemiFinishedWeight("S925", "耳钉"), true);
   assert.equal(calculateSemiFinishedWeight("S925", [
@@ -109,7 +109,7 @@ test("hides semi-finished weight when the style has neither chains nor accessori
     { groupKey: "链条明细", fieldValues: { unitWeight: "7.69", length: "50" } },
     { groupKey: "配件明细", fieldValues: { unitWeight: "0.4", quantity: "2" } },
   ];
-  assert.equal(calculateSemiFinishedWeight("S925", leftoverRows, { 款式: "戒指" }), 0);
+  assert.ok(Math.abs(calculateSemiFinishedWeight("S925", leftoverRows, { 款式: "戒指" }) - 4.645) < 0.000001);
   assert.equal(
     calculateSemiFinishedWeight("S925", leftoverRows, { 款式: "耳圈" }),
     calculateSemiFinishedWeight("S925", leftoverRows, { 款式: "套链（链条+吊坠）" }),
@@ -330,10 +330,10 @@ test("excludes casting weight and casting fees for stainless steel", () => {
   assert.equal(result.result, 0);
 });
 
-test("uses only stainless steel fields that remain in required recognition", () => {
+test("includes valid chain and accessory costs for stainless steel while preserving independent fee rules", () => {
   const fields = { 款式: "套链（链条+吊坠）" };
   const rows = [
-    { groupKey: "链条明细", unitPrice: "2", quantity: "1" },
+    { groupKey: "链条明细", unitPrice: "2", quantity: "1", fieldValues: { length: "1" } },
     { groupKey: "配件明细", unitPrice: "3", quantity: "1" },
     { groupKey: "执抛费", unitPrice: "5", quantity: "1" },
     { groupKey: "链条电镀费", unitPrice: "7", quantity: "1" },
@@ -351,12 +351,12 @@ test("uses only stainless steel fields that remain in required recognition", () 
   assert.equal(result.breakdown.其他费, 23);
   assert.equal(result.breakdown.珍珠费, 29);
   assert.equal(result.breakdown.版费, 31);
-  assert.equal(result.breakdown.半成品工费, 0);
+  assert.equal(result.breakdown.半成品工费, 5);
   assert.equal(result.breakdown.执抛费, 0);
   assert.equal(result.breakdown.链条电镀费, 0);
   assert.equal(result.breakdown.倒模电镀费, 0);
   assert.equal(result.breakdown.利润, 0);
-  assert.equal(result.subtotal, 69);
+  assert.equal(result.subtotal, 74);
 
   const restored = normalizeStoredCalculation("不锈钢", {
     ruleVersion: "metal-value-v2",
@@ -366,12 +366,12 @@ test("uses only stainless steel fields that remain in required recognition", () 
     result: 0,
     inputs: { material: "不锈钢", fields, rows },
   }, fields);
-  assert.equal(restored.breakdown.半成品工费, 0);
+  assert.equal(restored.breakdown.半成品工费, 5);
   assert.equal(restored.breakdown.执抛费, 0);
   assert.equal(restored.breakdown.链条电镀费, 0);
   assert.equal(restored.breakdown.倒模电镀费, 0);
   assert.equal(restored.breakdown.利润, 0);
-  assert.equal(restored.subtotal, 69);
+  assert.equal(restored.subtotal, 74);
 });
 
 test("excludes casting weight and casting fees for plain-chain styles", () => {

@@ -16,6 +16,7 @@ type LocalLaborInput = {
   purchaserUnionId: string | null
   purchaserName: string | null
   needLaborConfirmation: boolean
+  preserveSavedDrafts?: boolean
 }
 
 function objectValue(value: unknown): Record<string, unknown> {
@@ -78,17 +79,14 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
     'SELECT id, name FROM users WHERE feishu_union_id = $1 AND is_active = true LIMIT 1',
     [input.quoterUnionId],
   )
-  const fields = localFields(input, quoter.rows[0]?.name ?? null)
+  let fields: Record<string, unknown> = localFields(input, quoter.rows[0]?.name ?? null)
   const laborStatus = input.needLaborConfirmation ? '报价处理' : '审核通过'
-  const payload = {
-    source: { origin: 'local_production_order', production_order_id: input.order.id, ...(objectValue(input.order.payload).workflowEntry === 'labor' ? { workflow_entry: 'labor' } : {}) },
-    fields,
-  }
   await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [input.order.id])
-  const existing = await client.query<{ id: string; labor_id: string | null; contract_status: string | null; quote_payload?: unknown; labor_snapshot?: unknown }>(
-    `SELECT pq.id, l.id AS labor_id, pq.contract_status, pq.payload AS quote_payload, l.snapshot AS labor_snapshot
+  const existing = await client.query<{ id: string; labor_id: string | null; contract_status: string | null; quote_payload?: unknown; labor_snapshot?: unknown; contract_payload?: unknown }>(
+    `SELECT pq.id, l.id AS labor_id, pq.contract_status, pq.payload AS quote_payload, l.snapshot AS labor_snapshot, c.payload AS contract_payload
        FROM production_quotes pq
        LEFT JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id AND l.deleted_at IS NULL
+       LEFT JOIN supplier_contracts c ON c.production_quote_id = pq.id AND c.deleted_at IS NULL
       WHERE pq.production_order_id = $1 AND pq.deleted_at IS NULL
         AND COALESCE(pq.contract_status, '') NOT IN ('已下发', '已变更')
       ORDER BY pq.updated_at DESC, pq.id DESC
@@ -98,14 +96,37 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
   )
   const existingQuote = existing.rows[0]
   const creationRole = objectValue(input.order.payload).creationRole
-  if (existingQuote && (creationRole === 'design_dev' || creationRole === 'quoter')) {
+  let contractFields: Record<string, unknown> | undefined
+  const draftKeys = ['建单身份', '工费', '克重', '倒模重量', '包装图', '设计开发上传', '业务备注']
+  if (existingQuote && input.preserveSavedDrafts) {
+    const savedQuoteFields = {
+      ...objectValue(objectValue(existingQuote.quote_payload).fields),
+      ...objectValue(objectValue(existingQuote.labor_snapshot).fields),
+    }
+    const freshFields = { ...fields }
+    fields = { ...savedQuoteFields, ...freshFields }
+    for (const key of draftKeys) {
+      if (Object.hasOwn(savedQuoteFields, key)) fields[key] = savedQuoteFields[key]
+    }
+    const savedContractFields = objectValue(objectValue(existingQuote.contract_payload).fields)
+    contractFields = { ...fields, ...savedContractFields, ...freshFields }
+    for (const key of draftKeys) {
+      if (Object.hasOwn(savedContractFields, key)) contractFields[key] = savedContractFields[key]
+      else if (Object.hasOwn(savedQuoteFields, key)) contractFields[key] = savedQuoteFields[key]
+    }
+  } else if (existingQuote && (creationRole === 'design_dev' || creationRole === 'quoter')) {
     const savedFields = {
       ...objectValue(objectValue(existingQuote.quote_payload).fields),
       ...objectValue(objectValue(existingQuote.labor_snapshot).fields),
     }
-    for (const key of ['建单身份', '工费', '克重', '倒模重量', '包装图', '设计开发上传', '业务备注']) {
+    for (const key of draftKeys) {
       if (Object.hasOwn(savedFields, key)) (fields as Record<string, unknown>)[key] = savedFields[key]
     }
+  }
+  contractFields ??= { ...fields }
+  const payload = {
+    source: { origin: 'local_production_order', production_order_id: input.order.id, ...(objectValue(input.order.payload).workflowEntry === 'labor' ? { workflow_entry: 'labor' } : {}) },
+    fields,
   }
   let productionQuoteId = existingQuote?.id
   let laborId = existingQuote?.labor_id ?? null
@@ -114,13 +135,14 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
       `UPDATE production_quotes
           SET labor_status = $6,
               status = $6,
+              contract_status = CASE WHEN $7::boolean THEN '未下发' ELSE contract_status END,
               effective_quoter_union_id = $2,
               primary_quoter_union_id = $2,
               purchaser_union_id = $3,
               supplier_name = $4,
               payload = jsonb_set(COALESCE(payload, '{}'::jsonb), '{fields}', $5::jsonb, true)
         WHERE id = $1`,
-      [productionQuoteId, input.quoterUnionId, input.purchaserUnionId, input.supplierName, JSON.stringify(fields), laborStatus],
+      [productionQuoteId, input.quoterUnionId, input.purchaserUnionId, input.supplierName, JSON.stringify(fields), laborStatus, input.preserveSavedDrafts === true],
     )
   } else {
     const inserted = await client.query<{ id: string }>(
@@ -150,17 +172,17 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
   } else if (input.needLaborConfirmation && laborId) {
     await client.query(
       `UPDATE labor_fee_confirmations
-          SET status = '报价处理', snapshot = $2, version = version + 1,
+          SET status = '报价处理', snapshot = $2, owner_id = $3, version = version + 1,
               urgent_at = NULL, sync_status = 'synced'
         WHERE id = $1 AND deleted_at IS NULL`,
-      [laborId, JSON.stringify({ fields })],
+      [laborId, JSON.stringify({ fields }), quoter.rows[0]?.id ?? null],
     )
   } else if (!input.needLaborConfirmation && laborId) {
     await client.query(
       `UPDATE labor_fee_confirmations
-          SET status = '审核通过', sync_status = 'synced'
+          SET status = '审核通过', snapshot = $2, owner_id = $3, version = version + 1, urgent_at = NULL, sync_status = 'synced'
         WHERE id = $1 AND deleted_at IS NULL`,
-      [laborId],
+      [laborId, JSON.stringify({ fields }), quoter.rows[0]?.id ?? null],
     )
   }
   await client.query(
@@ -172,7 +194,7 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
      ON CONFLICT (production_quote_id) WHERE production_quote_id IS NOT NULL AND deleted_at IS NULL DO UPDATE
        SET status = EXCLUDED.status, supplier_name = EXCLUDED.supplier_name, owner_id = EXCLUDED.owner_id,
            payload = EXCLUDED.payload, sync_status = 'synced'`,
-    [productionQuoteId, input.supplierName, JSON.stringify({ ...payload, fields }), input.purchaserUnionId],
+    [productionQuoteId, input.supplierName, JSON.stringify({ ...payload, fields: contractFields }), input.purchaserUnionId],
   )
   return { productionQuoteId, laborId }
 }

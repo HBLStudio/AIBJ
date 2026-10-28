@@ -10,12 +10,17 @@ export async function assignProductionHandler(
   payload: Record<string, unknown>,
   input: { handlerId?: string; orderType?: string; urgency?: string; orderQuantity?: number | null; needsCadConfirmation?: boolean; needsMold?: boolean },
   assignmentOnly: boolean,
+  actorUnionId?: string,
 ) {
   if (!input.handlerId) throw Object.assign(new Error('production_order_handler_invalid'), { statusCode: 400 })
   const handler = await client.query<{ name: string }>(
-    `SELECT 1 FROM users u JOIN role_assignments ra ON ra.user_id = u.id AND ra.is_active = true
-       JOIN roles r ON r.id = ra.role_id AND r.code = 'order_follower'
-      WHERE u.feishu_union_id = $1 AND u.is_active = true LIMIT 1`, [input.handlerId],
+    `SELECT u.name FROM users u
+      WHERE u.feishu_union_id = $1 AND u.is_active = true AND u.feishu_union_id NOT LIKE 'ou_%' AND (
+        EXISTS (SELECT 1 FROM role_assignments ra JOIN roles r ON r.id = ra.role_id
+                 WHERE ra.user_id = u.id AND ra.is_active = true AND r.code = 'order_follower')
+        OR (u.feishu_union_id = $2 AND EXISTS (SELECT 1 FROM role_assignments ra JOIN roles r ON r.id = ra.role_id
+                 WHERE ra.user_id = u.id AND ra.is_active = true AND r.code = 'super_admin'))
+      ) LIMIT 1`, [input.handlerId, actorUnionId ?? null],
   )
   if (!handler.rows[0]) throw Object.assign(new Error('production_order_handler_invalid'), { statusCode: 400 })
   const column: Record<string, unknown> = { handler_union_id: input.handlerId }

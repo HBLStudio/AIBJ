@@ -3,6 +3,7 @@ import { AlignLeft, CalendarDays, ChevronLeft, ChevronRight, CircleDot, Columns3
 import { handleSearchInputEscape, useFocusSearchOnFind } from './focusSearchShortcut'
 import { columnFilterValueLabel } from './QuoteListColumnFilter'
 import { WorkspaceHeaderCell } from './WorkspaceTableHead'
+import { WorkspaceDisplayControls } from './WorkspaceDisplayControls'
 import { QuoteListColumnFilterMenu, type QuoteListColumnFilter, type QuoteListColumnFilterField, type QuoteListColumnFilterMeta } from './QuoteListColumnFilter'
 import {
   columnFilterMenuPosition,
@@ -54,22 +55,25 @@ export function WorkspaceToolbar({
     else onStatusChange('all')
   }
   return (
-    <div className="flex flex-col gap-2 py-1.5 md:flex-row md:flex-wrap md:items-center 2xl:flex-nowrap">
+    <div className="flex flex-col gap-2 py-1 md:flex-row md:flex-wrap md:items-center 2xl:flex-nowrap">
       <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-control border border-border bg-surface px-3 text-muted transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand-surface-hover">
         <Search size={16} />
         <input ref={searchRef} value={draftQuery} autoComplete="off" aria-label="搜索" onChange={(event) => setDraftQuery(event.target.value)} onKeyDown={(event) => handleSearchInputEscape(event, draftQuery, { onClear: () => { setDraftQuery(''); onQueryChange('') }, onBlur: () => event.currentTarget.blur() })} placeholder={placeholder} className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted" />
       </label>
-      {action}
-      <button type="button" aria-label="重置筛选" title="重置筛选" onClick={resetFilters} className="grid size-10 place-items-center rounded-control border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:bg-brand-surface hover:text-brand">
-        <RotateCcw size={16} />
-      </button>
+      <div className="flex shrink-0 items-center gap-2">
+        <WorkspaceDisplayControls />
+        {action}
+        <button type="button" aria-label="重置筛选" title="重置筛选" onClick={resetFilters} className="grid size-10 place-items-center rounded-control border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:bg-brand-surface hover:text-brand">
+          <RotateCcw size={16} />
+        </button>
+      </div>
     </div>
   )
 }
 
 export function WorkspaceBatchBar({ children, end, label }: { children: ReactNode; end?: ReactNode; label: string }) {
   return (
-    <div data-workspace-batch-bar className="mt-2 mb-2 flex flex-col gap-3 bg-transparent md:flex-row md:items-center md:justify-between">
+    <div data-workspace-batch-bar className="mt-1 mb-1 flex flex-col gap-3 bg-transparent md:flex-row md:items-center md:justify-between">
       <div data-workspace-action-bar className="flex flex-wrap items-center gap-2" aria-label={label}>{children}</div>
       {end}
     </div>
@@ -225,20 +229,22 @@ export function WorkspacePagination({
   )
 }
 
-export function WorkspaceColumnHeader({ field, active, onOpenFilter, className, style }: {
+export function WorkspaceColumnHeader({ field, active, onOpenFilter, className, style, resizeHandle }: {
   field: WorkspaceField
   active: boolean
   onOpenFilter: (event: ReactMouseEvent<HTMLButtonElement>, field: string) => void
   className?: string
   style?: { left?: number }
+  resizeHandle?: ReactNode
 }) {
   const startAligned = field.type === 'person' || field.id === 'productSupplier' || field.id === 'productionRequirements' || field.id === 'supplier'
-  return <WorkspaceHeaderCell style={style} className={className} align={startAligned ? 'left' : 'center'}>
-    <div className={`inline-flex items-center gap-[5px] ${startAligned ? 'justify-start' : 'justify-center'}`}>
+  return <WorkspaceHeaderCell data-workspace-column={field.id} style={style} className={className} align={startAligned ? 'left' : 'center'}>
+    <div className={`inline-flex items-center gap-[5px] ${resizeHandle ? 'max-w-full' : ''} ${startAligned ? 'justify-start' : 'justify-center'}`}>
       <span className="shrink-0 text-muted"><WorkspaceFieldIcon field={field} size={14} /></span>
-      <span className="whitespace-nowrap">{field.label}</span>
+      <span title={field.label} className={resizeHandle ? "min-w-0 truncate" : "whitespace-nowrap"}>{field.label}</span>
       <button type="button" data-quote-column-filter-trigger aria-label={`筛选${field.label}`} title={`筛选${field.label}`} onClick={(event) => onOpenFilter(event, field.id)} className={`grid size-7 shrink-0 place-items-center rounded ${active ? 'bg-brand-surface text-brand' : 'text-muted hover:bg-brand-surface hover:text-brand'}`}><Filter size={13} /></button>
     </div>
+    {resizeHandle}
   </WorkspaceHeaderCell>
 }
 

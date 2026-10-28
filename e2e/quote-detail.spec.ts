@@ -198,7 +198,7 @@ test('confirms before leaving quote detail with unsaved changes', async ({ page 
   await expect(leaveButton).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await page.screenshot({ path: `outputs/quote-unsaved-dialog-${test.info().project.name}.png` })
   await expect(page).toHaveURL(/\/quotes\/e2e-local-001$/)
-  await warning.getByRole('button', { name: '取消' }).click()
+  await warning.getByRole('button', { name: '继续编辑' }).click()
   await expect(warning).toHaveCount(0)
 
   await page.getByRole('button', { name: '返回列表' }).click()

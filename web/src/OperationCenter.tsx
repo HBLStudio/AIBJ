@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { CheckCircle2, CircleAlert, LoaderCircle, X } from 'lucide-react'
 import { ApiError, RequestTimeoutError } from './apiClient'
-import { readableApiError } from './errorMessages'
+import { readableApiErrorAsync } from './readableApiErrorAsync'
 import {
   loadStoredOperations,
   OPEN_INBOX_EVENT,
@@ -94,10 +94,10 @@ export function OperationCenterProvider({ children }: { children: ReactNode }) {
       const toast = operationSuccessToast(successMessage ?? `${label}已完成`, operationRecordLabel(nextRecord), successDetail)
       pushToast('success', toast.title, toast.detail, 6000, toastId)
       notifyBell()
-    }).catch((reason: unknown) => {
+    }).catch(async (reason: unknown) => {
       const now = Date.now()
       const requestId = requestIdFrom(reason)
-      const error = readableApiError(reason, `${label}失败，请稍后重试。`).replace(/\s*请求 ID：[0-9a-f-]{16,}/gi, '').trim()
+      const error = (await readableApiErrorAsync(reason, `${label}失败，请稍后重试。`)).replace(/\s*请求 ID：[0-9a-f-]{16,}/gi, '').trim()
       setOperations((current) => current.map((item) => item.id === id ? {
         ...item,
         status: 'failure' as const,

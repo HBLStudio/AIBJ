@@ -149,7 +149,7 @@ export function workspaceListFillClasses(pageVerticalScroll: boolean) {
   return {
     root: pageVerticalScroll ? undefined : 'flex h-full min-h-0 flex-1 flex-col overflow-hidden',
     stats: pageVerticalScroll ? 'workspace-stats' : 'workspace-stats shrink-0',
-    section: pageVerticalScroll ? 'mt-4 min-w-0' : 'mt-4 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
+    section: pageVerticalScroll ? 'mt-2 min-w-0' : 'mt-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
     tableCard: pageVerticalScroll
       ? 'flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface shadow-card'
       : 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-border bg-surface shadow-card',

@@ -1,30 +1,43 @@
+import { UnsavedChangesDialog } from './UnsavedChangesDialog'
+import { useProductionColumnWidths } from './useProductionColumnWidths'
+import { ProductionColumnResizeHandle } from './ProductionColumnResizeHandle'
+import { useUnsavedChangesWarning } from './useUnsavedChangesWarning'
+import { useProductionAttachmentPaste } from './useProductionAttachmentPaste'
+import { productionTableUploadSlot } from './productionTableFieldPolicy'
+import { productionCellEditor } from './productionTableEditing'
+import { useProductionTableChoices } from './useProductionTableChoices'
 import { LoadingStatus } from './LoadingStatus'
+import { ProductionRowActions, PRODUCTION_ACTION_COLUMN_WIDTH } from './ProductionRowActions'
 import { ProductionInventoryExportButton } from './ProductionInventoryExportButton'
 import { ProductionBatchAssignment } from './ProductionBatchAssignment'
+import { ProductionEditableCell, ProductionTableSaveButton, ProductionTableSaveStatus } from './ProductionEditableCell'
+import { useProductionTableEditing } from './useProductionTableEditing'
+import { useProductionTableFill } from './useProductionTableFill'
 import { canExportProductionInventory } from '../../shared/production-inventory-export'
 import { WorkspaceSelectAllCheckbox, WorkspaceSelectionStatus, useWorkspaceHeaderSelection } from './WorkspaceSelectAllCheckbox'
 import { workspaceListIdsUrl } from './workspaceListSelection'
 import { ProductionListExtraCell } from './ProductionListExtraCell'
+import { ProductionListProductImage } from './ProductionListAttachments'
 import { loadProductionListColumnPreferences } from './productionListColumnPreferences'
 import { productionListRestrictedFields } from '../../shared/production-list-fields'
+import { isMobileProductionClient } from '../../shared/production-media'
 import { WorkspaceRecordTableHead } from './WorkspaceRecordTableHead'
 import { workspaceRefreshMessage } from './workspaceRefreshMessage'
 import { pinWorkspaceFrozenColumns, workspaceFrozenColumnLefts, workspaceStickyClass, workspaceStickyStyle, workspaceStickyTone } from './workspaceStickyColumns'
 import { useWorkspaceListRequest } from './useWorkspaceListRequest'
 import { useWorkspaceColumnPersistence } from './useWorkspaceColumnPersistence'
 import { createPortal } from 'react-dom'
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { Gem, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useListPageVerticalScroll, useSelectOnlyFromCheckboxColumn, useWorkspaceListDensity } from './operationSettings'
-import { workspaceListRowHeight, workspaceListRowHeightClass } from './workspaceListDensity'
+import { workspaceListRowHeight, workspaceListRowHeightClass, workspaceListTextClampStyle, workspaceListTextLineCount } from './workspaceListDensity'
 import { ProductionStatusFilters } from './ProductionStatusFilters'
 import { UiButton } from './UiButton'
 import { formatBeijingDateTime } from './dateTime'
 import { PersonBadge } from './PersonBadge'
 import { StatusBadge } from './StatusBadge'
 import { DataWorkspaceSelectTag } from './DataWorkspaceSelectTag'
-import { bindImageHover, useImagePreview } from './ImagePreview'
 import { ProductionManualDialog } from './ProductionManualDialog'
 import { ProductionColumnFilterMenu } from './ProductionColumnFilterMenu'
 import { columnFilterValueLabel } from './QuoteListColumnFilter'
@@ -47,10 +60,8 @@ import {
   emptyWorkspaceListView,
   focusAdjacentWorkspaceRow,
   handleWorkspaceRowClick,
-  handleWorkspaceRowDoubleClick,
   handleWorkspaceRowKeyDown,
   handleWorkspaceSelectCellClick,
-  shouldToggleWorkspaceRowOnActivate,
   resolveWorkspaceListView,
   useResetPageWhenFiltersChange,
   useWorkspaceListViewPersistence,
@@ -72,22 +83,8 @@ import {
 import type { ProductionView } from '../../shared/production-order-workflow'
 import type { ProductionCategory } from '../../shared/production-workspace-views'
 
-function ProductionListThumb({ record }: { record: ProductionListRecord }) {
-  const preview = useImagePreview()
-  const name = `${record.sku || '生产单'} 产品图`
-  const image = record.image ? { url: record.image, name } : null
-  return (
-    <div className="mx-auto w-14">
-      <div className="relative grid size-14 place-items-center overflow-hidden rounded-md bg-[#eaf8f3] text-[#087f68]">
-        {image ? (
-          <button type="button" aria-label={`放大查看 ${name}`} onClick={(event) => { event.stopPropagation(); preview.open(image) }} {...bindImageHover(preview, image)} className="size-full cursor-zoom-in">
-            <img src={image.url} alt={name} loading="lazy" decoding="async" className="size-full object-cover" />
-          </button>
-        ) : <Gem size={24} />}
-      </div>
-    </div>
-  )
-}
+const ProductionTableFieldPanel = lazy(() => import('./ProductionTableFieldPanel'))
+const ProductionMobileMediaTasks = lazy(() => import('./ProductionMobileMediaTasks').then((module) => ({ default: module.ProductionMobileMediaTasks })))
 
 function personCell(person: ProductionListRecord['handler']) {
   if (!person) return <span className="text-[#607078]">未分配</span>
@@ -95,7 +92,7 @@ function personCell(person: ProductionListRecord['handler']) {
 }
 
 function productionCell(field: string, record: ProductionListRecord) {
-  if (field === 'image') return <ProductionListThumb record={record} />
+  if (field === 'image') return <ProductionListProductImage record={record} />
   if (field === 'mabangOrder') return <span className="block truncate" title={record.mabangOrder || undefined}>{record.mabangOrder || '—'}</span>
   if (field === 'sku') {
     const source = record.followerSku ? '跟单 SKU' : record.businessSku ? '业务 SKU' : '未填写'
@@ -103,7 +100,8 @@ function productionCell(field: string, record: ProductionListRecord) {
   }
   if (field === 'businessSku') return <span className="block truncate" title={record.businessSku || undefined}>{record.businessSku || '—'}</span>
   if (field === 'followerSku') return <span className="block truncate" title={record.followerSku || undefined}>{record.followerSku || '—'}</span>
-  if (field === 'productionRequirements') return <p className="line-clamp-3 whitespace-normal leading-5" title={record.productionRequirements}>{record.productionRequirements || '未填写'}</p>
+  if (field === 'productionRequirements') return <p className="line-clamp-3 whitespace-normal leading-5" style={workspaceListTextClampStyle} title={record.productionRequirements}>{record.productionRequirements || '未填写'}</p>
+  if (field === 'followerRequirements') return <p className="line-clamp-3 whitespace-normal leading-5" style={workspaceListTextClampStyle} title={record.followerRequirements || undefined}>{record.followerRequirements || '未填写'}</p>
   if (field === 'orderType') return record.orderType ? <DataWorkspaceSelectTag value={record.orderType} /> : '—'
   if (field === 'status') return <StatusBadge status={record.status}>{productionStatusDisplayLabel(record.status, record.orderType)}</StatusBadge>
   if (field === 'orderStatus') return record.relatedQuoteAmbiguous ? <StatusBadge>关联工费记录不唯一</StatusBadge> : record.orderStatus ? <StatusBadge>{record.orderStatus}</StatusBadge> : '—'
@@ -115,7 +113,6 @@ function productionCell(field: string, record: ProductionListRecord) {
     return <span title={`1 ${price.currency} = ${price.exchangeRate} CNY`}>{price.exchangeRate}</span>
   }
   if (field === 'salePriceRmb') return record.salePrice ? <span className="font-medium">{record.salePrice.rmb}</span> : '—'
-  if (field === 'cadResult') return record.cadResult ? <DataWorkspaceSelectTag value={record.cadResult} /> : '—'
   if (field === 'sampleResult') return record.sampleResult ? <DataWorkspaceSelectTag value={record.sampleResult} /> : '—'
   if (field === 'handler') return personCell(record.handler)
   if (field === 'salesperson') return personCell(record.salesperson)
@@ -128,15 +125,17 @@ function productionCell(field: string, record: ProductionListRecord) {
   return <ProductionListExtraCell field={field} record={record} />
 }
 
-export function ProductionWorkspace({
-  roleCodes = ['sales'], currentUnionId, canCreateManual, canSalesAct = false,
-}: {
+type ProductionWorkspaceProps = {
   canCreateManual: boolean
   roleCodes?: string[]
   currentUnionId?: string | null
   canSalesAct?: boolean
   canFollowAct?: boolean
-}) {
+}
+
+function DesktopProductionWorkspace({
+  roleCodes = ['sales'], currentUnionId, canCreateManual, canSalesAct = false,
+}: ProductionWorkspaceProps) {
   const location = useLocation()
   const navigate = useNavigate()
   const listPageVerticalScroll = useListPageVerticalScroll()
@@ -154,6 +153,7 @@ export function ProductionWorkspace({
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [createOpen, setCreateOpen] = useState(false)
+  const columnWidths = useProductionColumnWidths(currentUnionId)
   const [columnOrder, setColumnOrder] = useState(() => loadProductionListColumnPreferences().order)
   const [visibleFieldIds, setVisibleFieldIds] = useState(() => loadProductionListColumnPreferences().visible)
   const [storedFilters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
@@ -164,7 +164,7 @@ export function ProductionWorkspace({
   const availableFieldIds = new Set(availableFields.map((field) => field.id))
   const availableColumnOrder = columnOrder.filter((id) => availableFieldIds.has(id))
   const filters = useMemo(() => normalizeProductionColumnFilters(storedFilters.filter((filter) => canSeeSupplier || !productionListRestrictedFields.has(filter.field))), [storedFilters, canSeeSupplier])
-  const sort = storedSort && productionListRestrictedFields.has(storedSort.field) && !canSeeSupplier ? null : storedSort
+  const sort = storedSort && (storedSort.field === 'cadResult' || (productionListRestrictedFields.has(storedSort.field) && !canSeeSupplier)) ? null : storedSort
 
   const { tableRef, onTableScroll, persistNow } = useWorkspaceListViewPersistence(
     'production',
@@ -189,6 +189,14 @@ export function ProductionWorkspace({
   })
 
   const records = useMemo(() => data?.records ?? [], [data])
+  const editing = useProductionTableEditing(reload, records)
+  const leaveWarning = useUnsavedChangesWarning(editing.hasUnsaved)
+  const [fieldPanel, setFieldPanel] = useState<{ field: string; label: string; record: ProductionListRecord } | null>(null)
+  const baseEditAccess = { permissions: data?.permissions, roleCodes, unionId: currentUnionId }
+  const tableChoices = useProductionTableChoices(baseEditAccess)
+  const editAccess = { ...baseEditAccess, choices: tableChoices.choices }
+  useProductionAttachmentPaste(tableRef, records, editAccess, editing.attachments, editing.batchSaving || editing.saving > 0)
+  const fill = useProductionTableFill(records, editAccess, editing, tableRef)
   const summary = data?.summary ?? { all: 0, todo: 0, assign: 0, cad_submit: 0, cad: 0, supplier: 0, sample: 0, follow: 0, done: 0, void: 0 }
   const showManualCreate = data?.permissions?.createManual ?? (data ? canCreateManual : false)
   const total = data?.total ?? 0
@@ -204,8 +212,10 @@ export function ProductionWorkspace({
   })
   const visibleColumnIds = availableColumnOrder.filter((id) => visibleFieldIds.includes(id))
   const visibleColumns = pinWorkspaceFrozenColumns(visibleColumnIds, ['sku', 'image']).map((id) => productionFieldById.get(id)!).filter(Boolean)
-  const frozenColumns = workspaceFrozenColumnLefts(visibleColumns.map((field) => field.id), (id) => productionFieldById.get(id)?.width ?? 128, ['sku', 'image'])
-  const tableMinWidth = 96 + visibleColumns.reduce((sum, field) => sum + (field.width ?? 128), 0)
+  const activeDraft = editing.active ? editing.drafts[editing.active] : undefined
+  const focusedCell = activeDraft && records.some((record) => record.id === activeDraft.record.id) && visibleColumnIds.includes(activeDraft.field) ? activeDraft : undefined
+  const frozenColumns = workspaceFrozenColumnLefts(visibleColumns.map((field) => field.id), (id) => columnWidths.widthOf(id, productionFieldById.get(id)?.width ?? 128), ['sku', 'image'])
+  const tableMinWidth = 96 + columnWidths.widthOf('__actions', PRODUCTION_ACTION_COLUMN_WIDTH) + visibleColumns.reduce((sum, field) => sum + columnWidths.widthOf(field.id, field.width ?? 128), 0)
   const filterMetaById = useMemo(
     () => mergeWorkspaceFilterMeta(availableFields, data?.columnFilterFields ?? [], (field) => records.map((record) => productionFieldValue(field, record))),
     [availableFields, data?.columnFilterFields, records],
@@ -232,22 +242,23 @@ export function ProductionWorkspace({
   const menuStyle = openMenu ? columnFilterMenuStyle(openMenu.rect) : null
   const returnTo = workspaceListViewReturnTo(location.pathname, { page, pageSize, query, status: view, category, filters, sort })
   const openDetail = (id: string) => {
+    if (editing.hasUnsaved) { setError('请先完成当前保存，或重试/取消未保存的修改。'); return }
     persistNow()
     navigate(`/production-orders/${encodeURIComponent(id)}`, { state: { returnTo } })
   }
   return (
-    <div className={listLayout.root}>
+    <div className={listLayout.root} style={{ '--workspace-list-text-lines': workspaceListTextLineCount(rowHeight) } as CSSProperties}>
       <ProductionStatusFilters summary={summary} categories={data?.categories} view={view} category={category} onChange={(value) => { setView(value); setPage(1) }} onCategoryChange={(value) => { setCategory(value); setPage(1) }} />
       <section className={listLayout.section}>
         <div className="shrink-0">
           <WorkspaceToolbar
-            placeholder="搜索 SKU、记录 ID 或生产要求；多个关键词用空格分隔"
+            placeholder="搜索 SKU、记录 ID、业务生产要求或跟单生产要求；多个关键词用空格分隔"
             query={query}
             onQueryChange={(value) => { setQuery(value); setPage(1) }}
             status={view}
             onStatusChange={() => undefined}
             onReset={() => { setQuery(''); setFilters([]); setSort(null); setPage(1) }}
-            action={<WorkspaceFieldControls fields={availableFields} columnOrder={availableColumnOrder} visibleFieldIds={visibleFieldIds} onToggle={toggleColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultProductionColumnOrder); setVisibleFieldIds(defaultProductionVisibleFields) }} />}
+            action={<WorkspaceFieldControls fields={availableFields} columnOrder={availableColumnOrder} visibleFieldIds={visibleFieldIds} onToggle={toggleColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultProductionColumnOrder); setVisibleFieldIds(defaultProductionVisibleFields); columnWidths.reset() }} />}
           />
           {(filters.length > 0 || sort) ? (
             <div className="mt-2">
@@ -262,22 +273,25 @@ export function ProductionWorkspace({
               />
             </div>
           ) : null}
-          <WorkspaceBatchBar label="批量生产单操作" end={showManualCreate ? <UiButton variant="primary" icon={Plus} className="shrink-0 self-end md:self-auto" onClick={() => setCreateOpen(true)}>新建生产单</UiButton> : undefined}>
+          <WorkspaceBatchBar label="批量生产单操作" end={<div className="flex shrink-0 items-center gap-2 self-end md:self-auto">{(data?.permissions?.editSalesFields || data?.permissions?.editFollowerFields || editing.hasUnsaved) && <ProductionTableSaveButton editing={editing} />}{showManualCreate && <UiButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</UiButton>}</div>}>
             {canSalesAct && <ProductionBatchAssignment selectedIds={selectedIds} selecting={headerSelection.busy} onSuccess={() => { setSelectedIds(new Set()); void reload() }} />}
             {canSeeSupplier && canExportProductionInventory(roleCodes) && <ProductionInventoryExportButton selectedIds={selectedIds} selecting={headerSelection.busy} />}
             <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} progress={headerSelection.progress} onClear={headerSelection.clear} />
           </WorkspaceBatchBar>
+          <ProductionTableSaveStatus editing={editing} fill={fill} />
+          {tableChoices.error && <div role="alert" className="mt-2 text-xs text-danger">{tableChoices.error}<button type="button" className="ml-2 underline" onClick={tableChoices.retry}>重新加载选项</button></div>}
           {error && <div role="alert" className="mt-3 flex items-center justify-between gap-3 text-sm text-danger"><span>{workspaceRefreshMessage(error, records.length > 0)}</span><UiButton size="sm" onClick={() => void reload()}>重试</UiButton></div>}
         </div>
         <div className={`mt-2 ${listLayout.tableCard}`}>
           <div ref={tableRef} onScroll={onTableScroll} className="min-h-0 flex-1 overflow-auto">
-            <table className="w-full table-fixed text-[13px]" style={{ minWidth: tableMinWidth }}>
+            <table className="w-full table-fixed text-[13px]" style={{ width: tableMinWidth, minWidth: tableMinWidth }}>
               <colgroup>
                 <col style={{ width: 44 }} />
                 <col style={{ width: 52 }} />
-                {visibleColumns.map((field) => <col key={field.id} style={{ width: field.width ?? 128 }} />)}
+                {visibleColumns.map((field) => <col key={field.id} style={{ width: columnWidths.widthOf(field.id, field.width ?? 128) }} />)}
+                <col style={{ width: columnWidths.widthOf('__actions', PRODUCTION_ACTION_COLUMN_WIDTH) }} />
               </colgroup>
-              <WorkspaceRecordTableHead fields={visibleColumns} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="生产单" total={total} busy={headerSelection.busy} disabled={loading || !records.length} workspace="production" checkboxName="选择当前生产单" onToggle={() => { void headerSelection.cycle() }} />} filters={filters} sort={sort} onOpenFilter={openFilter} frozenColumns={frozenColumns} />
+              <WorkspaceRecordTableHead fields={visibleColumns} focusedField={focusedCell?.field} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="生产单" total={total} busy={headerSelection.busy} disabled={loading || !records.length} workspace="production" checkboxName="选择当前生产单" onToggle={() => { void headerSelection.cycle() }} />} filters={filters} sort={sort} onOpenFilter={openFilter} frozenColumns={frozenColumns} renderColumnResize={(field) => <ProductionColumnResizeHandle field={field.id} label={field.label} width={columnWidths.widthOf(field.id, field.width ?? 128)} onChange={columnWidths.change} onReset={columnWidths.reset} />} actionsResizeHandle={<ProductionColumnResizeHandle field="__actions" label="操作" width={columnWidths.widthOf('__actions', PRODUCTION_ACTION_COLUMN_WIDTH)} onChange={columnWidths.change} onReset={columnWidths.reset} />} showActions />
               <tbody>
                 {records.map((record, index) => {
                   const selected = selectedIds.has(record.id)
@@ -285,19 +299,21 @@ export function ProductionWorkspace({
                   return (
                     <tr
                       key={record.id}
+                      data-production-record={record.id}
+                      data-production-focus-row={focusedCell?.record.id === record.id}
                       tabIndex={0}
-                      className={`group cursor-pointer text-[#40525b] outline-none focus-visible:bg-[#eef8f5] ${selected ? 'bg-[#f0faf6] hover:bg-[#e8f6f0]' : 'hover:bg-[#f8fafb]'}`}
-                      onClick={(event) => handleWorkspaceRowClick(event, { onOpen: () => openDetail(record.businessId ?? record.id), onToggle: () => toggleOne(record.id) }, selectOnlyFromCheckboxColumn)}
-                      onDoubleClick={() => handleWorkspaceRowDoubleClick(selectOnlyFromCheckboxColumn, () => openDetail(record.businessId ?? record.id))}
-                      onKeyDown={(event) => handleWorkspaceRowKeyDown(event, { onOpen: () => openDetail(record.businessId ?? record.id), onActivate: () => shouldToggleWorkspaceRowOnActivate(selectOnlyFromCheckboxColumn) ? toggleOne(record.id) : openDetail(record.businessId ?? record.id), onMove: (direction) => focusAdjacentWorkspaceRow(event.currentTarget, direction) })}
+                      className={`group text-[#40525b] outline-none focus-visible:bg-[#eef8f5] ${selected ? 'bg-[#f0faf6] hover:bg-[#e8f6f0]' : 'hover:bg-[#f8fafb]'}`}
+                      onClick={(event) => handleWorkspaceRowClick(event, { onOpen: () => undefined, onToggle: () => toggleOne(record.id) }, selectOnlyFromCheckboxColumn)}
+                      onKeyDown={(event) => handleWorkspaceRowKeyDown(event, { onOpen: () => openDetail(record.businessId ?? record.id), onActivate: () => toggleOne(record.id), onMove: (direction) => focusAdjacentWorkspaceRow(event.currentTarget, direction) })}
                     >
                       <td style={workspaceStickyStyle(frozenColumns.lefts.get('__checkbox'))} className={`${workspaceStickyClass({ tone: stickyTone })} ${workspaceListRowHeightClass(rowHeight)} px-2 text-center`} onClick={(event) => handleWorkspaceSelectCellClick(event, () => toggleOne(record.id))}>
                         <input type="checkbox" aria-label={`选择生产单 ${record.businessId || record.feishuRecordId || record.id}`} checked={selected} onChange={() => toggleOne(record.id)} onClick={(event) => event.stopPropagation()} className="size-4 accent-[#087f68]" />
                       </td>
-                      <td style={workspaceStickyStyle(frozenColumns.lefts.get('__index'))} className={`${workspaceStickyClass({ last: frozenColumns.lastFrozenId === '__index', tone: stickyTone })} ${workspaceListRowHeightClass(rowHeight)} px-2 text-center tabular-nums text-[#607078]`}>{(page - 1) * pageSize + index + 1}</td>
+                      <td style={workspaceStickyStyle(frozenColumns.lefts.get('__index'))} className={`${workspaceStickyClass({ last: frozenColumns.lastFrozenId === '__index', tone: stickyTone })} ${workspaceListRowHeightClass(rowHeight)} px-2 text-center tabular-nums text-[#607078]`}><button type="button" aria-label={"查看生产单 " + (record.businessId || record.id)} title="查看生产单详情" onClick={() => openDetail(record.businessId ?? record.id)} className="rounded px-2 py-1 text-[#087f68] underline decoration-[#b7d9cd] underline-offset-4 hover:bg-[#e8f5ef]">{(page - 1) * pageSize + index + 1}</button></td>
                       {visibleColumns.map((field) => (
-                        <td key={field.id} style={workspaceStickyStyle(frozenColumns.lefts.get(field.id))} className={`${frozenColumns.lefts.has(field.id) ? `${workspaceStickyClass({ last: frozenColumns.lastFrozenId === field.id, tone: stickyTone })} ` : ''}${workspaceListRowHeightClass(rowHeight)} max-w-0 px-2 align-middle ${productionLeftAlignedFields.has(field.id) ? 'text-left' : 'text-center'} text-sm text-[#607078]`}>{productionCell(field.id, record)}</td>
+                        <td key={field.id} data-production-field={field.id} data-production-focus-column={focusedCell?.field === field.id} data-production-focus-cell={focusedCell?.record.id === record.id && focusedCell?.field === field.id} data-production-readonly={!productionCellEditor(field.id, record, editAccess) && !productionTableUploadSlot(field.id, record, editAccess)} title={productionTableUploadSlot(field.id, record, editAccess) ? '鼠标移到此格后按 Ctrl+V / ⌘V 粘贴文件，点击页面保存按钮后提交' : undefined} data-production-fill={fill.cellState(field.id, record.id)} style={{ ...workspaceStickyStyle(frozenColumns.lefts.get(field.id)), position: frozenColumns.lefts.has(field.id) ? 'sticky' : 'relative', ...fill.cellStyle(field.id, record.id) }} className={`${frozenColumns.lefts.has(field.id) ? `${workspaceStickyClass({ last: frozenColumns.lastFrozenId === field.id, tone: stickyTone })} ` : ''}${workspaceListRowHeightClass(rowHeight)} border-b border-r border-[#e4ecef] data-[production-paste-target=true]:outline data-[production-paste-target=true]:outline-2 data-[production-paste-target=true]:-outline-offset-2 data-[production-paste-target=true]:outline-[#087f68] group/fill max-w-0 px-2 align-middle ${productionLeftAlignedFields.has(field.id) ? 'text-left' : 'text-center'} text-sm text-[#607078]`}><ProductionEditableCell field={field.id} label={field.label} record={record} access={editAccess} editing={editing} fill={fill} onOpenField={() => { if (!editing.hasUnsaved) setFieldPanel({ field: field.id, label: field.label, record }); else window.alert("请先保存或取消未保存的单元格修改。") }}>{productionCell(field.id, record)}</ProductionEditableCell></td>
                       ))}
+                      <ProductionRowActions record={record} selected={selected} rowHeight={rowHeight} onOpen={() => openDetail(record.businessId ?? record.id)} />
                     </tr>
                   )
                 })}
@@ -308,6 +324,8 @@ export function ProductionWorkspace({
           <WorkspacePagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} onPageSizeChange={(next) => { setPageSize(next); setPage(1) }} />
         </div>
       </section>
+      {leaveWarning && <UnsavedChangesDialog warning={leaveWarning} busy={editing.batchSaving || editing.saving > 0} />}
+      {fieldPanel && <Suspense fallback={<div role="status" className="fixed bottom-5 right-5 z-50 rounded-lg border bg-white p-4 shadow-lg">正在加载字段面板…</div>}><ProductionTableFieldPanel {...fieldPanel} access={editAccess} onClose={() => setFieldPanel(null)} onSaved={reload} onOpenDetail={() => { setFieldPanel(null); openDetail(fieldPanel.record.businessId ?? fieldPanel.record.id) }} /></Suspense>}
       {createOpen && <ProductionManualDialog roleCodes={roleCodes} currentUnionId={currentUnionId} authorizedRoles={data?.permissions?.creationRoles} onClose={() => setCreateOpen(false)} onCreated={(id) => { setCreateOpen(false); persistNow(); navigate(`/production-orders/${encodeURIComponent(id)}`, { state: { returnTo } }) }} />}
       {openMenu && menuStyle && availableFieldIds.has(openMenu.field) && createPortal(
         <ProductionColumnFilterMenu
@@ -324,4 +342,10 @@ export function ProductionWorkspace({
       )}
     </div>
   )
+}
+
+export function ProductionWorkspace(props: ProductionWorkspaceProps) {
+  const mobile = typeof navigator !== 'undefined' && isMobileProductionClient(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)
+  if (mobile) return <ProductionMobileMediaTasks />
+  return <DesktopProductionWorkspace {...props} />
 }

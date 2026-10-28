@@ -1,0 +1,94 @@
+import { expect, type Page } from '@playwright/test'
+import { productionFields } from '../web/src/productionWorkspaceTypes'
+
+export async function fixture(page: Page, role = 'sales', allColumns = false, createManual = false) {
+  const writes: Array<{ url: string; body: Record<string, unknown> }> = []
+  let listReads = 0
+  let failNext = 0
+  let failList = false
+  let release: (() => void) | undefined
+  let delay: Promise<void> | undefined
+  const records = Array.from({ length: 6 }, (_, index) => ({
+    id: '8dbd52ce-798c-4a92-9cf8-44a57bdf11e' + index,
+    businessId: 'SC20261028000' + (index + 1), feishuRecordId: null,
+    sku: 'GSE2554-' + (index + 1), businessSku: 'GSE2554-' + (index + 1), followerSku: null as string | null,
+    image: null, mabangOrder: 'RS1RAC20261028-' + (index + 1),
+    productionRequirements: ['按确认图纸制作，电镀浅金色，配套包装。', '耳夹成对制作，表面抛光，尺寸按已确认样品。', '定制戒指，注意镶嵌位置与内圈刻字。'][index % 3],
+    orderType: '大货', urgency: index === 1 ? '正常交期' : '紧急',
+    orderQuantity: '25', expectedQuantity: '100', style: '耳夹', material: 'S925',
+    needsCadConfirmation: false, needsMold: false, customerVersionFee: '0',
+    salePrice: { amount: 15, currency: 'CNY', exchangeRate: 1, rmb: 15 }, quoteDetails: '', remark: '',
+    status: '待指派跟单员', createMethod: 'manual', createMethodLabel: '人工创建',
+    cadResult: null, sampleResult: null, shipped: null, voided: false, complete: false,
+    handler: { unionId: 'follower', name: '测试跟单员' }, salesperson: { unionId: 'sales', name: '测试业务员' },
+    gramWeight: '1.2', castingWeight: '2.3', supplier: '', quoter: null as { unionId: string; name: string } | null, purchaser: null as { unionId: string; name: string } | null, followerRequirements: '按供应商确认要求制作', customerLogos: [], dxfFiles: [], packagingImages: [], cadImages: [],
+    createdAt: '2026-10-28T01:00:00Z',
+  }))
+  records[4].salesperson = { unionId: 'other', name: '其他业务员' }
+  records[5].status = '待确认供应商'
+  records[5].followerSku = 'FOLLOW-6'
+  records[5].sku = 'FOLLOW-6'
+  const visible = allColumns ? productionFields.map((field) => field.id) : ['sku', 'image', 'mabangOrder', 'productionRequirements', 'orderType', 'urgency', 'orderQuantity', 'style', 'material', 'expectedQuantity', 'needsCadConfirmation', 'needsMold', 'status', 'salePrice', 'saleCurrency', 'customerVersionFee', 'remark', 'quoteDetails', 'recordId']
+  await page.addInitScript(({ order, hidden }) => localStorage.setItem('aibj.production-table-columns.v2', JSON.stringify({ order, hidden })), { order: productionFields.map((field) => field.id), hidden: productionFields.map((field) => field.id).filter((id) => !visible.includes(id)) })
+  await page.route('**/api/**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname.startsWith('/api/users/') && url.pathname.endsWith('/avatar')) return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>' })
+    if (url.pathname === '/api/auth/me') return route.fulfill({ json: { user: { unionId: role === 'order_follower' ? 'follower' : 'sales', name: '交互预览用户', roles: [{ code: role, name: role === 'order_follower' ? '跟单员' : '业务员' }] } } })
+    // An empty 200 event stream repeatedly reconnects and refreshes the list.
+    // No live events are required in these isolated table editing tests.
+    if (url.pathname === '/api/quotes/events') return route.fulfill({ status: 204 })
+    if (url.pathname === '/api/production-workspace' && route.request().method() === 'GET') {
+      listReads++
+      if (failList) return route.fulfill({ status: 503, json: { error: 'service_unavailable' } })
+      return route.fulfill({ json: {
+        view: 'all', page: 1, pageSize: 10, total: records.length,
+        permissions: { createManual, editSalesFields: role === 'sales', editFollowerFields: role === 'order_follower', canSeeSupplier: role !== 'sales', actions: role === 'order_follower' ? ['confirm_supplier'] : ['confirm_order'] },
+        summary: { all: 6, todo: 6, assign: 5, cad_submit: 0, cad: 0, supplier: 1, sample: 0, follow: 0, done: 0, void: 0 }, records,
+      } })
+    }
+    if (url.pathname === '/api/production-orders/handlers') return route.fulfill({ json: { users: [{ unionId: 'follower', name: '测试跟单员', avatarUrl: '/test-avatar.svg' }, { unionId: 'follower-new', name: '新跟单员', avatarUrl: '/test-avatar.svg' }] } })
+    if (url.pathname === '/api/production-workspace/quoters') return route.fulfill({ json: { users: [{ unionId: 'quoter-new', name: '新报价员', avatarUrl: '/test-avatar.svg' }] } })
+    if (url.pathname === '/api/production-workspace/suppliers') return route.fulfill({ json: { suppliers: [{ name: '测试供应商', purchaserUnionId: 'purchaser-new', purchaserName: '新采购员' }] } })
+    if (url.pathname === '/api/production-workspace/batch-assignment') {
+      const body = route.request().postDataJSON() as Record<string, unknown>
+      writes.push({ url: url.pathname, body })
+      const target = records.find((record) => (body.ids as string[]).includes(record.id))!
+      target.handler = { unionId: String(body.handlerId), name: '新跟单员' }
+      return route.fulfill({ json: { saved: true } })
+    }
+    const detailRecord = records.find((record) => url.pathname === '/api/production-workspace/' + record.id)
+    if (route.request().method() === 'GET' && detailRecord) return route.fulfill({ json: { ...detailRecord, canEditSalesFields: role === 'sales', canEditFollowerFields: role === 'order_follower', actions: [], payload: { needsCadConfirmation: false }, productImages: [], sampleImages: [] } })
+    if (route.request().method() === 'PATCH') {
+      const body = route.request().postDataJSON() as Record<string, unknown>
+      writes.push({ url: url.pathname, body })
+      if (delay) await delay
+      if (failNext) { const status = failNext; failNext = 0; return route.fulfill({ status, json: { error: status === 401 ? 'unauthenticated' : status === 409 ? 'production_order_sales_fields_locked' : 'service_unavailable' } }) }
+      const target = records.find((record) => url.pathname.includes(record.id))!
+      for (const [key, value] of Object.entries(body)) {
+        if (key === 'inline') continue
+        if (key === 'sku') { target.businessSku = String(value); if (!target.followerSku) target.sku = String(value) }
+        else if (key === 'followerSku') { target.followerSku = String(value); target.sku = String(value) || target.businessSku }
+        else if (key === 'orderQuantity') target.orderQuantity = String(value)
+        else Object.assign(target, { [key]: value })
+      }
+      if (body.quoterUnionId) target.quoter = { unionId: String(body.quoterUnionId), name: '新报价员' }
+      if (body.supplier) target.purchaser = { unionId: 'purchaser-new', name: '新采购员' }
+      if (target.orderType === '样品') target.needsMold = false
+      return route.fulfill({ json: { ok: true, saved: true } })
+    }
+    return route.fulfill({ json: { users: [], records: [], comments: [], notifications: [], unreadCount: 0 } })
+  })
+  await page.goto('/production-orders')
+  await expect(page.locator('tbody tr')).toHaveCount(6, { timeout: 20000 })
+  return { records, writes, reads: () => listReads, fail: (status = 503) => { failNext = status }, failRefresh: () => { failList = true }, hold: () => { delay = new Promise<void>((done) => { release = done }) }, release: () => { release?.(); delay = undefined } }
+}
+
+export const cell = (page: Page, field: string, row = 0) => page.locator('tbody tr').nth(row).locator('[data-production-field="' + field + '"]')
+export async function edit(page: Page, field: string, row = 0) { await cell(page, field, row).getByRole('button', { name: /^编辑 / }).click(); return cell(page, field, row).locator('input, textarea, select') }
+
+
+export async function saveChanges(page: Page) {
+  const save = page.getByRole('button', { name: /^保存/ })
+  await save.click()
+  await expect(save).not.toHaveText('保存中…')
+}

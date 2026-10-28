@@ -12,6 +12,7 @@ export function ConfirmDialog({
   message,
   details,
   confirmLabel = '确定',
+  cancelLabel = '取消',
   busy = false,
   reasonRequired = false,
   reasonLabel = '原因',
@@ -23,6 +24,7 @@ export function ConfirmDialog({
   title?: string
   message: string
   details?: string[]
+  cancelLabel?: string
   confirmLabel?: string
   busy?: boolean
   reasonRequired?: boolean
@@ -104,7 +106,7 @@ export function ConfirmDialog({
           {reasonRequired && <label className="block"><span className="mb-1.5 block text-sm font-medium text-text">{reasonLabel}</span><textarea aria-label={reasonLabel} value={reason} onChange={(event) => setReason(event.target.value)} rows={4} className="w-full resize-y rounded-control border border-border bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-focus" /></label>}
         </div>
         <footer className="flex justify-end gap-2 border-t border-border bg-surface-muted px-5 py-3">
-          <button ref={cancelRef} type="button" disabled={busy} onClick={dismiss} className={uiButtonClass('secondary')}>取消</button>
+          <button ref={cancelRef} type="button" disabled={busy} onClick={dismiss} className={uiButtonClass('secondary')}>{cancelLabel}</button>
           <button type="button" disabled={confirmDisabled} onClick={accept} className={confirmClass}>{busy ? '处理中...' : confirmLabel}</button>
         </footer>
       </section>

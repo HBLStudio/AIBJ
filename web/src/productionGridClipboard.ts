@@ -1,8 +1,8 @@
 import type { ProductionCreationRole } from '../../shared/production-creation-role'
 import type { ProductionOrderFile } from './ProductionOrderDialog'
-import { GRID_MAX_ROWS, creationGridDisplayColumns, gridColumnId, newGridRow, pasteGridCells, productionGridClipboardHeaders, validateGridAttachments, type GridRow } from './productionOrderGridModel'
+import { GRID_MAX_ROWS, creationGridDisplayColumns, gridColumnId, newGridRow, pasteGridCells, productionGridClipboardHeaders, validateGridAttachments, type GridRow, type ProductionGridHandler } from './productionOrderGridModel'
 
-export function pasteProductionGridClipboard(rows: GridRow[], startRow: number, startColumn: number, cells: string[][] | null, imageGrid: File[][][], rawFiles: File[], role: ProductionCreationRole, order: readonly string[]) {
+export function pasteProductionGridClipboard(rows: GridRow[], startRow: number, startColumn: number, cells: string[][] | null, imageGrid: File[][][], rawFiles: File[], role: ProductionCreationRole, order: readonly string[], handlers: readonly ProductionGridHandler[] = []) {
   const columns = creationGridDisplayColumns(role, order)
   const attachments = new Set(columns.flatMap((column) => 'slot' in column ? [column.slot] : []))
   const headers = cells ? productionGridClipboardHeaders(cells) : null
@@ -28,7 +28,7 @@ export function pasteProductionGridClipboard(rows: GridRow[], startRow: number, 
     const targetRow = startRow + row - (headers ? 1 : 0)
     return additions.get(targetRow)?.some((item) => item.slot === key) ? '' : value
   }))
-  const next = values ? pasteGridCells(rows, startRow, startColumn, values, role, order) : [...rows]
+  const next = values ? pasteGridCells(rows, startRow, startColumn, values, role, order, handlers) : [...rows]
   for (const [rowIndex, files] of additions) {
     while (next.length <= rowIndex) next.push(newGridRow())
     const row = next[rowIndex]!

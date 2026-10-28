@@ -1,0 +1,78 @@
+import { useRef, useState } from 'react'
+import { requestJson } from './apiClient'
+import { readableProductionOrderError } from './productionOrderErrors'
+import type { ProductionDetail, ProductionListRecord } from './productionWorkspaceTypes'
+import { productionAttachmentError, PRODUCTION_ATTACHMENT_MAX_BYTES, type ProductionUploadSlot } from './productionTableAttachments'
+
+export type ProductionAttachmentDraft = { record: ProductionListRecord; field: string; label: string; slot: ProductionUploadSlot; files: File[]; error?: string }
+
+export function useProductionTableAttachments() {
+  const [drafts, setDrafts] = useState<Record<string, ProductionAttachmentDraft>>({})
+  const draftRef = useRef(drafts)
+  const busyRef = useRef(false)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  const update = (next: typeof drafts) => { draftRef.current = next; setDrafts(next) }
+  const stage = (record: ProductionListRecord, field: string, label: string, slot: ProductionUploadSlot, incoming: File[]) => {
+    if (busyRef.current || !incoming.length) return
+    const key = record.id + ':' + field
+    const files = [...(draftRef.current[key]?.files ?? []), ...incoming]
+    const existing = field === 'image' ? (record.productImages?.length ?? (record.image ? 1 : 0)) : record[field as 'customerLogos' | 'dxfFiles' | 'cadImages']?.length ?? 0
+    const error = productionAttachmentError(slot, files, existing)
+    const otherBytes = Object.entries(draftRef.current).filter(([id, draft]) => id !== key && draft.record.id === record.id).flatMap(([, draft]) => draft.files).reduce((sum, file) => sum + file.size, 0)
+    if (error || otherBytes + files.reduce((sum, file) => sum + file.size, 0) > PRODUCTION_ATTACHMENT_MAX_BYTES) { setNotice(error ?? '同一生产单本次上传文件合计不能超过 16 MB。'); return }
+    update({ ...draftRef.current, [key]: { record, field, label, slot, files } })
+    setNotice(null)
+  }
+  const remove = (key: string, index: number) => {
+    if (busyRef.current) return
+    const draft = draftRef.current[key]
+    if (!draft) return
+    const files = draft.files.filter((_, position) => position !== index)
+    const next = { ...draftRef.current }
+    if (files.length) next[key] = { ...draft, files, error: undefined }; else delete next[key]
+    update(next); setNotice(null)
+  }
+  const saveAll = async () => {
+    if (busyRef.current) return
+    const groups = new Map<string, Array<[string, ProductionAttachmentDraft]>>()
+    for (const entry of Object.entries(draftRef.current)) groups.set(entry[1].record.id, [...(groups.get(entry[1].record.id) ?? []), entry])
+    if (!groups.size) return
+    busyRef.current = true; setBusy(true); setNotice(null)
+    const queue = [...groups.entries()]
+    let savedCount = 0
+    try {
+      await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => {
+        for (;;) {
+          const group = queue.shift()
+          if (!group) return
+          const [id, entries] = group
+          try {
+            const detail = await requestJson<ProductionDetail>('/api/production-workspace/' + encodeURIComponent(id))
+            for (const [, draft] of entries) {
+              const error = productionAttachmentError(draft.slot, draft.files, detail[draft.slot]?.length ?? 0)
+              if (error) throw new Error(error)
+            }
+            const body = new FormData()
+            body.append('payload', '{}')
+            for (const [, draft] of entries) for (const file of draft.files) body.append(draft.slot, file)
+            await requestJson('/api/production-workspace/' + encodeURIComponent(id), { method: 'PATCH', body })
+            const next = { ...draftRef.current }
+            for (const [key] of entries) delete next[key]
+            update(next)
+            savedCount += entries.length
+          } catch (reason) {
+            const error = reason instanceof Error && !('status' in reason) ? reason.message : readableProductionOrderError(reason, '附件保存失败，文件已保留，请点击保存重试。')
+            const next = { ...draftRef.current }
+            for (const [key, draft] of entries) next[key] = { ...draft, error }
+            update(next)
+          }
+        }
+      }))
+    } finally { busyRef.current = false; setBusy(false) }
+    return savedCount
+  }
+  return { drafts, stage, remove, saveAll, busy, notice, clearNotice: () => setNotice(null), pendingCount: Object.keys(drafts).length }
+}
+
+export type ProductionTableAttachments = ReturnType<typeof useProductionTableAttachments>

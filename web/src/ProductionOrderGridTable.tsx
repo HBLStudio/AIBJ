@@ -4,21 +4,22 @@ import type { ProductionOrderFile } from './ProductionOrderDialog'
 import { DataWorkspaceSelectTag } from './DataWorkspaceSelectTag'
 import { FieldSelect } from './FieldSelect'
 import { ProductionGridAttachmentSlot } from './ProductionGridAttachmentSlot'
+import { PersonBadge } from './PersonBadge'
 import type { ProductionCreationRole } from '../../shared/production-creation-role'
-import { creationGridDisplayColumns, gridColumnId, gridCellValue, requiredGridFields, type GridField, type GridRow } from './productionOrderGridModel'
+import { creationGridDisplayColumns, gridColumnId, gridCellValue, requiredGridFields, type GridField, type GridRow, type ProductionGridHandler } from './productionOrderGridModel'
 
 type Position = { row: number; column: number }
 type FillRange = Position & { endRow: number }
 const pinnedColumns = [{ left: 44 }]
 const fieldWidths: Record<string, number> = {
-  sku: 156, orderType: 108, needsCadConfirmation: 160, needsMold: 144, urgency: 124, orderQuantity: 96, expectedQuantity: 112,
+  sku: 156, handlerId: 144, orderType: 108, needsCadConfirmation: 160, needsMold: 144, urgency: 124, orderQuantity: 96, expectedQuantity: 112,
   style: 180, material: 112, importedTotal: 140, supplier: 156, supplierUnitPrice: 112, confirmedLaborFee: 112, supplierNote: 200, gramWeight: 112, castingWeight: 112,
   mabangOrder: 132, salePrice: 96, saleCurrency: 96, customerVersionFee: 108, productionRequirements: 200, quoteDetails: 180, remark: 180,
 }
 const numericGridFields = new Set<GridField>(['orderQuantity', 'expectedQuantity', 'salePrice', 'customerVersionFee', 'supplierUnitPrice', 'confirmedLaborFee', 'gramWeight', 'castingWeight'])
 const numericDraftPattern = /^(?:\d+(?:\.\d*)?|\.\d*)?$/
 type Props = {
-  creationRole?: ProductionCreationRole; rows: GridRow[]; busy: boolean
+  creationRole?: ProductionCreationRole; rows: GridRow[]; busy: boolean; handlers?: readonly ProductionGridHandler[]; handlersLoading?: boolean
   columnOrder?: readonly string[]
   rowHeight: number
   onUpdate: (rowId: string, key: GridField, value: string) => void
@@ -29,7 +30,7 @@ type Props = {
   onFill: (sourceRow: number, endRow: number, column: number) => void
 }
 
-export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, rows, busy, rowHeight: defaultRowHeight, onUpdate, onFiles, onRemoveFile, onDelete, onPaste, onFill }: Props) {
+export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, rows, busy, handlers = [], handlersLoading = false, rowHeight: defaultRowHeight, onUpdate, onFiles, onRemoveFile, onDelete, onPaste, onFill }: Props) {
   const [selected, setSelected] = useState<Position>({ row: 0, column: 0 })
   const [preview, setPreview] = useState<FillRange | null>(null)
   const dragging = useRef<FillRange | null>(null)
@@ -148,6 +149,19 @@ export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, 
           }
           const props = cellProps(index, column, column === 0 && col.key === 'sku')
           const value = gridCellValue(row, col.key)
+          if (col.key === 'handlerId') {
+            const renderPerson = (option: { value: string; label: string }) => {
+              const person = handlers.find((item) => item.unionId === option.value)
+              return person ? <PersonBadge person={person} size="xs" /> : option.value ? (handlersLoading ? '正在加载…' : '所选跟单员不可用') : option.label
+            }
+            return <td key={col.key} {...props} style={{ ...props.style, width: fieldWidths[col.key] }}>
+              <div className="flex h-full items-center px-1"><FieldSelect ariaLabel={'第' + (index + 1) + '行跟单员'} value={value}
+                options={handlers.map((person) => ({ value: person.unionId, label: person.name }))} includeEmpty emptyLabel={handlersLoading ? '正在加载…' : '请选择'}
+                searchable clipboard disabled={busy || Boolean(row.ok) || handlersLoading} size="sm" renderValue={renderPerson} renderOption={renderPerson}
+                onChange={(next) => onUpdate(row.rowId, col.key, next)} /></div>
+              {handle(index, column, col.label)}
+            </td>
+          }
           const numeric = numericGridFields.has(col.key)
           const inputProps = {
             'aria-label': `第${index + 1}行${col.key === 'sku' ? ' ' : ''}${col.label}`,

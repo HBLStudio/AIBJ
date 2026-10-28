@@ -19,7 +19,9 @@ export function ProductionConfirmSupplierDialog({
   onCancel,
   actionHost,
   onConfirm,
+  initialValues,
 }: {
+  initialValues?: { supplier?: string | null; quoterUnionId?: string | null }
   count?: number
   busy: boolean
   actionError?: string | null
@@ -30,8 +32,8 @@ export function ProductionConfirmSupplierDialog({
 }) {
   const [quoters, setQuoters] = useState<Person[]>([])
   const [suppliers, setSuppliers] = useState<SupplierOption[]>([])
-  const [quoterUnionId, setQuoterUnionId] = useState('')
-  const [supplier, setSupplier] = useState('')
+  const [quoterUnionId, setQuoterUnionId] = useState(initialValues?.quoterUnionId ?? '')
+  const [supplier, setSupplier] = useState(initialValues?.supplier ?? '')
   const [needLaborConfirmation, setNeedLaborConfirmation] = useState<boolean | null>(null)
   const [orderQuantity, setOrderQuantity] = useState('')
   const [error, setError] = useState('')

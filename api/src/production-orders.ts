@@ -105,10 +105,14 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
   const quote = await resolveQuote(pool, scope, recordId)
   if (input.handlerId) {
     const handler = await pool.query(
-      `SELECT 1 FROM users u JOIN role_assignments ra ON ra.user_id = u.id AND ra.is_active = true
-       JOIN roles r ON r.id = ra.role_id AND r.code = 'order_follower'
-       WHERE u.feishu_union_id = $1 AND u.is_active = true LIMIT 1`,
-      [input.handlerId],
+      `SELECT 1 FROM users u
+        WHERE u.feishu_union_id = $1 AND u.is_active = true AND u.feishu_union_id NOT LIKE 'ou_%' AND (
+          EXISTS (SELECT 1 FROM role_assignments ra JOIN roles r ON r.id = ra.role_id
+                   WHERE ra.user_id = u.id AND ra.is_active = true AND r.code = 'order_follower')
+          OR (u.feishu_union_id = $2 AND EXISTS (SELECT 1 FROM role_assignments ra JOIN roles r ON r.id = ra.role_id
+                   WHERE ra.user_id = u.id AND ra.is_active = true AND r.code = 'super_admin'))
+        ) LIMIT 1`,
+      [input.handlerId, session.unionId],
     )
     if (!handler.rows[0]) throw Object.assign(new Error('production_order_handler_invalid'), { statusCode: 400 })
   }
@@ -259,9 +263,16 @@ export async function registerProductionOrderRoutes(app: FastifyInstance, config
     const users = await pool.query<{ union_id: string; name: string; avatar_url: string | null }>(
       `SELECT DISTINCT u.feishu_union_id AS union_id, u.name
               ,u.avatar_url
-       FROM users u JOIN role_assignments ra ON ra.user_id = u.id AND ra.is_active = true
-       JOIN roles r ON r.id = ra.role_id AND r.code = 'order_follower'
-       WHERE u.is_active = true ORDER BY u.name`,
+       FROM users u
+       WHERE u.is_active = true AND u.feishu_union_id IS NOT NULL AND u.feishu_union_id NOT LIKE 'ou_%'
+         AND (
+           EXISTS (SELECT 1 FROM role_assignments ra JOIN roles r ON r.id = ra.role_id
+                    WHERE ra.user_id = u.id AND ra.is_active = true AND r.code = 'order_follower')
+           OR (u.feishu_union_id = $1 AND EXISTS (SELECT 1 FROM role_assignments ra JOIN roles r ON r.id = ra.role_id
+                    WHERE ra.user_id = u.id AND ra.is_active = true AND r.code = 'super_admin'))
+         )
+       ORDER BY u.name`,
+      [session.unionId],
     )
     return { users: users.rows.map((user) => ({ unionId: user.union_id, name: user.name, avatarUrl: user.avatar_url })) }
   })

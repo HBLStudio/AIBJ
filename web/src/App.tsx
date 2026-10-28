@@ -7,18 +7,19 @@ import { getLaborDetailId } from './laborDetailRoute'
 import { getProductionDetailId } from './productionDetailRoute'
 import { getQuoteDetailId } from './quoteDetailRoute'
 import { ApiError, requestJson } from './apiClient'
-import { readableApiError } from './errorMessages'
+import { readableApiErrorAsync } from './readableApiErrorAsync'
 import { runMutationWithReadReconciliation } from './mutationReconcile'
 import { useListPageVerticalScroll } from './operationSettings'
 import { VersionUpdateBanner } from './VersionUpdateBanner'
 import type { AdminPreviewUser } from './AdminUserSwitcher'
 import { AsyncLoadBoundary } from './AsyncLoadBoundary'
-import { AccessDeniedPage } from './AccessDeniedPage'
+import { AccessDeniedPage } from './AccessDeniedPageLoader'
 import { detailPublicRecordId } from './detailRecordId'
 import { getVisibleWorkspaces, getWorkspace, getWorkspaceFromPath, roleHomeWorkspace, workspacePaths, type WorkspaceId } from './workspaceCatalog'
 import { AuthUnavailablePage } from './AuthUnavailablePage'
 import { AppShell } from './AppShell'
 import { AppHeader } from './AppHeader'
+import { isMobileViewport } from './mobileViewport'
 
 const QuoteDetailPage = lazy(() => import('./QuoteDetailPage').then(({ QuoteDetailPage: page }) => ({ default: page })))
 const QuotationWorkspace = lazy(() => import('./QuotationWorkspace').then(({ QuotationWorkspace: workspace }) => ({ default: workspace })))
@@ -33,6 +34,7 @@ const DataWorkspace = lazy(() => import('./DataWorkspace').then(({ DataWorkspace
 const BusinessOverviewWorkspace = lazy(() => import('./BusinessOverviewWorkspace').then(({ BusinessOverviewWorkspace: workspace }) => ({ default: workspace })))
 const OperationSettingsPage = lazy(() => import('./OperationSettingsPage').then(({ OperationSettingsPage: page }) => ({ default: page })))
 const WorkflowWorkspace = lazy(() => import('./WorkflowWorkspace').then(({ WorkflowWorkspace: workspace }) => ({ default: workspace })))
+const MobileBusinessList = lazy(() => import('./MobileBusinessList').then(({ MobileBusinessList: list }) => ({ default: list })))
 
 type PreviewRole = {
   id: string
@@ -120,6 +122,7 @@ function App() {
   const workspace = activeWorkspace ? getWorkspace(activeWorkspace) : undefined
   const isDetailPage = Boolean(getQuoteDetailId(location.pathname) || getLaborDetailId(location.pathname) || getContractDetailId(location.pathname) || getProductionDetailId(location.pathname))
   const isBusinessListPage = (activeWorkspace === 'quotation' || activeWorkspace === 'labor' || activeWorkspace === 'contract' || activeWorkspace === 'production') && !isDetailPage
+  const mobileBusinessList = isMobileViewport() && (activeWorkspace === 'quotation' || activeWorkspace === 'labor' || activeWorkspace === 'contract') && !isDetailPage
   const fillViewport = activeWorkspace === 'data' || isDetailPage || (isBusinessListPage && !listPageVerticalScroll)
   const routeState = location.state as { returnTo?: unknown } | null
   const returnTo = typeof routeState?.returnTo === 'string' && routeState.returnTo.startsWith('/') && !routeState.returnTo.startsWith('//') ? routeState.returnTo : null
@@ -205,8 +208,10 @@ function App() {
           setAuth('unauthenticated')
         } catch (reason) {
           if (cancelled || controller.signal.aborted) return
+          const message = await readableApiErrorAsync(reason, '无法读取登录配置，请稍后重试。')
+          if (cancelled || controller.signal.aborted) return
           setAuthRequestId(readRequestId(reason))
-          setAuthError(readableApiError(reason, '无法读取登录配置，请稍后重试。'))
+          setAuthError(message)
           setAuth('unavailable')
         }
       } catch {
@@ -250,7 +255,9 @@ function App() {
       }
     } catch (reason) {
       if (controller.signal.aborted) return
-      throw new Error(readableApiError(reason, '身份切换失败，请稍后重试。'))
+      const message = await readableApiErrorAsync(reason, '身份切换失败，请稍后重试。')
+      if (controller.signal.aborted) return
+      throw new Error(message)
     } finally {
       if (actingRoleControllerRef.current === controller) actingRoleControllerRef.current = null
     }
@@ -296,7 +303,7 @@ function App() {
     <AppShell fillViewport={fillViewport} detailPage={isDetailPage} header={header}>
       <VersionUpdateBanner />
       {previewUser && <div className={`${fillViewport ? 'mb-2 shrink-0' : 'mb-4'} flex items-center gap-2 rounded-control border border-warning-border bg-warning-surface px-3 py-2 text-xs text-warning`}><Eye size={14} /><span>{previewUser.previewRoleCode ? `当前身份为“${previewUser.name} · ${previewUser.roles[0]?.name ?? '未分配角色'}”，请求按该角色权限执行；实际操作者仍为 ${currentUser?.name}。` : `正在以“${previewUser.name}”预览权限；请求仍按实际登录身份 ${currentUser?.name} 处理。`}</span></div>}
-      {workspace ? <div key={location.pathname} className={fillViewport ? 'flex h-full min-h-0 flex-1 flex-col overflow-hidden' : 'ui-page'}><AsyncLoadBoundary><Suspense fallback={<WorkspaceLoading />}>{activeWorkspace === 'quotation' && (getQuoteDetailId(location.pathname) ? <QuoteDetailPage key={workspaceViewKey} onRecordIdChange={handleQuoteRecordIdChange} onLegacyQuoteChange={setCurrentLegacyQuote} onUrgentChange={setCurrentLaborUrgent} canConfigureReferenceTables={!previewUser && (currentUser?.roles.some((role) => role.code === 'super_admin') ?? false)} workflowRoles={actingRoles} workflowEnabled={!previewUser || Boolean(previewUser.previewRoleCode)} canEditDescription={hasActingRole('super_admin', 'sales', 'quoter')} /> : <QuotationWorkspace key={workspaceViewKey} canCreateQuote={hasActingRole('sales')} canSubmitReview={hasActingRole('sales', 'super_admin')} canReviewQuotes={hasActingRole('quoter', 'super_admin')} canCreateProductionOrder={hasActingRole('sales', 'super_admin')} grayEnabled={Boolean(currentUser?.grayEnabled)} />)}{activeWorkspace === 'labor' && (getLaborDetailId(location.pathname) ? <LaborDetailPage key={workspaceViewKey} onRecordIdChange={handleRecordIdChange} onLocalLaborIdChange={setCurrentLaborLocalId} onLegacyLaborChange={setCurrentLegacyLabor} onSkuChange={setCurrentSku} onRelatedQuoteChange={setCurrentRelatedQuoteId} onRelatedQuoteLinkChange={(canLink, open) => { relatedQuoteLinkRef.current = canLink && open ? open : null; setCanLinkRelatedQuote(canLink) }} onUrgentChange={setCurrentLaborUrgent} canEdit={hasActingRole('super_admin', 'quoter', 'design_dev', 'boss')} roleCodes={actingRoles} currentUnionId={actingUnionId} /> : <LaborWorkspace key={workspaceViewKey} roleCodes={actingRoles} currentUnionId={actingUnionId} grayEnabled={Boolean(currentUser?.grayEnabled)} />)}{activeWorkspace === 'contract' && (getContractDetailId(location.pathname) ? <ContractDetailPage key={workspaceViewKey} onRecordIdChange={handleRecordIdChange} onSkuChange={setCurrentSku} /> : <ContractWorkspace key={workspaceViewKey} canViewUnassignedPurchaser={hasActingRole('super_admin')} />)}{activeWorkspace === 'production' && (getProductionDetailId(location.pathname) ? <ProductionDetailPage key={workspaceViewKey} onRecordIdChange={handleProductionRecordIdChange} canSalesAct={hasActingRole('sales', 'super_admin', 'design_dev', 'quoter')} canFollowAct={hasActingRole('order_follower', 'super_admin')} canComment={hasActingRole('sales', 'super_admin', 'order_follower', 'design_dev', 'quoter')} /> : <ProductionWorkspace key={workspaceViewKey} roleCodes={actingRoles} currentUnionId={actingUnionId} canCreateManual={hasActingRole('sales', 'super_admin', 'design_dev', 'quoter')} canSalesAct={hasActingRole('sales', 'super_admin', 'design_dev', 'quoter')} canFollowAct={hasActingRole('order_follower', 'super_admin')} />)}{activeWorkspace === 'data' && <DataWorkspace key={workspaceViewKey} />}{activeWorkspace === 'operations' && <OperationsWorkspace key={workspaceViewKey} />}{activeWorkspace === 'overview' && <BusinessOverviewWorkspace key={workspaceViewKey} />}{activeWorkspace === 'workflow' && <WorkflowWorkspace />}{activeWorkspace === 'settings' && <OperationSettingsPage />}</Suspense></AsyncLoadBoundary></div> : <AccessDeniedPage userName={currentUser?.name ?? ''} previewing={Boolean(previewUser)} onAccessGranted={refreshCurrentUser} />}
+      {workspace ? <div key={location.pathname} className={fillViewport ? 'flex h-full min-h-0 flex-1 flex-col overflow-hidden' : 'ui-page'}><AsyncLoadBoundary><Suspense fallback={<WorkspaceLoading />}>{activeWorkspace === 'quotation' && (getQuoteDetailId(location.pathname) ? <QuoteDetailPage key={workspaceViewKey} onRecordIdChange={handleQuoteRecordIdChange} onLegacyQuoteChange={setCurrentLegacyQuote} onUrgentChange={setCurrentLaborUrgent} canConfigureReferenceTables={!previewUser && (currentUser?.roles.some((role) => role.code === 'super_admin') ?? false)} workflowRoles={actingRoles} workflowEnabled={!previewUser || Boolean(previewUser.previewRoleCode)} canEditDescription={hasActingRole('super_admin', 'sales', 'quoter')} /> : mobileBusinessList ? <MobileBusinessList workspace="quotation" /> : <QuotationWorkspace key={workspaceViewKey} canCreateQuote={hasActingRole('sales')} canSubmitReview={hasActingRole('sales', 'super_admin')} canReviewQuotes={hasActingRole('quoter', 'super_admin')} canCreateProductionOrder={hasActingRole('sales', 'super_admin')} grayEnabled={Boolean(currentUser?.grayEnabled)} />)}{activeWorkspace === 'labor' && (getLaborDetailId(location.pathname) ? <LaborDetailPage key={workspaceViewKey} onRecordIdChange={handleRecordIdChange} onLocalLaborIdChange={setCurrentLaborLocalId} onLegacyLaborChange={setCurrentLegacyLabor} onSkuChange={setCurrentSku} onRelatedQuoteChange={setCurrentRelatedQuoteId} onRelatedQuoteLinkChange={(canLink, open) => { relatedQuoteLinkRef.current = canLink && open ? open : null; setCanLinkRelatedQuote(canLink) }} canEdit={hasActingRole('super_admin', 'quoter', 'design_dev', 'boss')} roleCodes={actingRoles} currentUnionId={actingUnionId} /> : mobileBusinessList ? <MobileBusinessList workspace="labor" /> : <LaborWorkspace key={workspaceViewKey} roleCodes={actingRoles} currentUnionId={actingUnionId} grayEnabled={Boolean(currentUser?.grayEnabled)} />)}{activeWorkspace === 'contract' && (getContractDetailId(location.pathname) ? <ContractDetailPage key={workspaceViewKey} onRecordIdChange={handleRecordIdChange} onSkuChange={setCurrentSku} /> : mobileBusinessList ? <MobileBusinessList workspace="contract" /> : <ContractWorkspace key={workspaceViewKey} canViewUnassignedPurchaser={hasActingRole('super_admin')} />)}{activeWorkspace === 'production' && (getProductionDetailId(location.pathname) ? <ProductionDetailPage key={workspaceViewKey} onRecordIdChange={handleProductionRecordIdChange} canSalesAct={hasActingRole('sales', 'super_admin', 'design_dev', 'quoter')} canFollowAct={hasActingRole('order_follower', 'super_admin')} canComment={hasActingRole('sales', 'super_admin', 'order_follower', 'design_dev', 'quoter')} /> : <ProductionWorkspace key={workspaceViewKey} roleCodes={actingRoles} currentUnionId={actingUnionId} canCreateManual={hasActingRole('sales', 'super_admin', 'design_dev', 'quoter')} canSalesAct={hasActingRole('sales', 'super_admin', 'design_dev', 'quoter')} canFollowAct={hasActingRole('order_follower', 'super_admin')} />)}{activeWorkspace === 'data' && <DataWorkspace key={workspaceViewKey} />}{activeWorkspace === 'operations' && <OperationsWorkspace key={workspaceViewKey} />}{activeWorkspace === 'overview' && <BusinessOverviewWorkspace key={workspaceViewKey} />}{activeWorkspace === 'workflow' && <WorkflowWorkspace />}{activeWorkspace === 'settings' && <OperationSettingsPage />}</Suspense></AsyncLoadBoundary></div> : <AccessDeniedPage userName={currentUser?.name ?? ''} previewing={Boolean(previewUser)} onAccessGranted={refreshCurrentUser} />}
     </AppShell>
   )
 }

@@ -5,7 +5,7 @@ import { productionAvailableFields, productionFields, defaultProductionVisibleFi
 
 test('every creation field and attachment has a configurable list column visible by default', () => {
   const ids = productionFields.map(({ id }) => id)
-  for (const { key } of allGridColumns) assert.ok(ids.includes(key), `missing creation field: ${key}`)
+  for (const { key } of allGridColumns) assert.ok(ids.includes(key === 'handlerId' ? 'handler' : key), `missing creation field: ${key}`)
   for (const { slot } of allGridAttachmentColumns) assert.ok(ids.includes(slot === 'productImages' ? 'image' : slot), `missing attachment: ${slot}`)
   assert.equal(new Set(ids).size, ids.length)
   assert.deepEqual(defaultProductionVisibleFields, ids)

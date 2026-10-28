@@ -11,6 +11,7 @@ import {
   productionCanConfirmCad,
   productionCanConfirmSample,
   productionCanConfirmSupplier,
+  productionCanWithdrawSubmission,
   productionCanVoid,
   productionCanSubmitCad,
   productionCanSubmitSamplePhotos,
@@ -242,6 +243,18 @@ test('split follow-up cards partition statuses consistently with SQL and role ac
   assert.deepEqual(productionViewActions('remake', follower), ['confirm_remake'])
   assert.deepEqual(productionViewActions('remake', { canSales: true, canFollow: false }), ['void'])
   assert.deepEqual(productionViewActions('cad', { canSales: true, canFollow: false }), ['void', 'confirm_cad'])
+})
+
+test('follower can withdraw local labor and contract submissions only before any contract issue', () => {
+  const labor = { ...openCad, isLocalProduction: true, workflowStatus: '工费确认中', contractPreviouslyIssued: false }
+  const contract = { ...labor, workflowStatus: '待合同下单' }
+  assert.equal(productionCanWithdrawSubmission(labor), true)
+  assert.equal(productionCanWithdrawSubmission(contract), true)
+  assert.equal(productionCanWithdrawSubmission({ ...labor, contractExportedAt: '2026-10-28T00:00:00Z' }), false)
+  assert.equal(productionCanWithdrawSubmission({ ...contract, contractPreviouslyIssued: true }), false)
+  assert.equal(productionCanWithdrawSubmission({ ...labor, isLocalProduction: false }), false)
+  assert.equal(productionCanWithdrawSubmission({ ...labor, workflowStatus: '待确认供应商' }), false)
+  assert.equal(productionCanWithdrawSubmission({ ...labor, relatedQuoteAmbiguous: true }), false)
 })
 
 test('production display labels name the responsible role without changing stored values', () => {

@@ -9,6 +9,12 @@ const numberOrNull = (value: unknown) => value == null || value === '' ? null : 
 export async function buildAssignmentDetailsPatch(input: AssignmentDetailsInput, previous: Record<string, unknown>, createdAt: Date, client: Pick<Pool, 'query'>) {
   const payload: Record<string, unknown> = {}
   const fields: Record<string, unknown> = {}
+  for (const [key, label] of [['style', '款式'], ['material', '材质']] as const) {
+    if (input[key] !== undefined) { payload[key] = input[key]; fields[label] = input[key] }
+  }
+  for (const [key, label] of [['gramWeight', '克重'], ['castingWeight', '倒模重量']] as const) {
+    if (input[key] !== undefined) { payload[key] = numberOrNull(input[key]); fields[label] = payload[key] }
+  }
   if (input.mabangOrder !== undefined) { payload.mabangOrder = input.mabangOrder; fields.马帮订单 = input.mabangOrder }
   if (input.remark !== undefined) { payload.remark = input.remark; fields.备注 = input.remark }
   if (input.quoteDetails !== undefined) { payload.quoteDetails = input.quoteDetails; fields.报价格明细 = input.quoteDetails }

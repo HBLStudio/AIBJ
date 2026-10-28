@@ -21,7 +21,8 @@ async function mockWorkspace(page: Page, sales = false) {
       summary: { all: 2, cad_submit: 0, cad: 0, supplier: 2, sample: 0, follow: 0, done: 0, void: 0 },
       records: [true, false].map((populated, index) => ({
         id: 'fields-order-' + index, feishuRecordId: null, sku: 'FIELDS-' + index, image: null,
-        productionRequirements: '完整字段验证', createMethod: 'manual', createMethodLabel: '人工创建', orderType: '大货',
+        productionRequirements: '完整字段验证', businessRequirements: '业务生产要求', followerRequirements: populated ? '跟单生产要求' : '',
+        createMethod: 'manual', createMethodLabel: '人工创建', orderType: '大货',
         status: '待确认供应商', cadResult: null, sampleResult: null, shipped: null, voided: false, complete: false,
         handler: null, salesperson: null, createdAt: '2026-10-26T00:00:00Z',
         ...(populated ? { style: '戒指', material: 'S925', urgency: '紧急', orderQuantity: '0', expectedQuantity: '200', needsCadConfirmation: false, needsMold: true,
@@ -44,17 +45,54 @@ async function cell(page: Page, label: string, row = 0) {
   return page.locator('tbody tr').nth(row).locator('td').nth(index)
 }
 
+test('CAD result column stays removed after stale preferences, reset and reload', async ({ page }, info) => {
+  const requests = await mockWorkspace(page)
+  const writes: string[] = []
+  page.on('request', (request) => { if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.url()) })
+  await page.addInitScript(() => localStorage.setItem('aibj.production-table-columns.v2', JSON.stringify({ order: ['cadResult', 'sampleResult', 'cadImages', 'needsCadConfirmation'], hidden: [] })))
+  const params = new URLSearchParams({ columnFilters: JSON.stringify([{ field: 'cadResult', values: ['可生产'] }, { field: 'sampleResult', values: ['重新做'] }]), sortField: 'cadResult', sortDirection: 'asc' })
+  await page.goto('/production-orders?' + params)
+  await expect(page.locator('tbody tr')).toHaveCount(2, { timeout: 20000 })
+  await expect(header(page, 'CAD')).toHaveCount(0)
+  await expect(page.locator('[data-production-field="cadResult"]')).toHaveCount(0)
+  for (const label of ['样品', 'CAD 图', '是否需要确认CAD']) await expect(header(page, label)).toHaveCount(1)
+  for (const url of requests) {
+    expect(url.searchParams.get('sortField')).not.toBe('cadResult')
+    expect(JSON.parse(url.searchParams.get('columnFilters') || '[]')).toEqual([{ field: 'sampleResult', values: ['重新做'] }])
+  }
+  await page.getByRole('button', { name: '字段配置', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '字段配置', exact: true })
+  await dialog.getByRole('textbox', { name: '搜索字段' }).fill('CAD')
+  await expect(dialog.getByText('CAD', { exact: true })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: '隐藏CAD 图', exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: '恢复默认', exact: true }).click()
+  await expect(header(page, 'CAD')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.reload()
+  await expect(page.locator('tbody tr')).toHaveCount(2, { timeout: 20000 })
+  await expect(header(page, 'CAD')).toHaveCount(0)
+  await expect(header(page, '样品')).toHaveCount(1)
+  expect(writes).toHaveLength(0)
+  await page.screenshot({ path: info.outputPath('cad-result-column-removed.png') })
+})
+
 test('all creation fields show by default, including old hidden preferences, zero, false and empty history', async ({ page }, testInfo) => {
   await mockWorkspace(page)
   await page.addInitScript(() => localStorage.setItem('aibj.production-table-columns.v1', JSON.stringify({ order: ['sku', 'createdAt'], hidden: ['salesperson', 'orderQuantity', 'remark'] })))
   await page.goto('/production-orders')
   await expect(page.locator('tbody tr')).toHaveCount(2, { timeout: 20000 })
   for (const { key } of allGridColumns) await expect(header(page, productionFields.find((field) => field.id === key)!.label)).toHaveCount(1)
+  for (const label of ['业务生产要求', '跟单生产要求']) await expect(header(page, label)).toHaveCount(1)
   for (const { slot } of allGridAttachmentColumns) await expect(header(page, productionFields.find((field) => field.id === (slot === 'productImages' ? 'image' : slot))!.label)).toHaveCount(1)
   await expect(await cell(page, '下单数量')).toHaveText('0')
   await expect(await cell(page, '客户版费')).toHaveText('0')
   await expect(await cell(page, '是否需要确认CAD')).toHaveText('否')
-  for (const label of ['下单数量', '紧急程度', '是否需要确认模具', '供应商备注', '包装图']) await expect(await cell(page, label, 1)).toHaveText('—')
+  for (const label of ['下单数量', '紧急程度', '是否需要确认模具']) await expect(await cell(page, label, 1)).toHaveText('—')
+  for (const label of ['供应商备注', '包装图']) {
+    const target = await cell(page, label, 1)
+    await expect(target.locator('[class~="group/special"] > div')).toHaveText('—')
+    await expect(target.getByRole('button', { name: /^查看 / })).toHaveCount(1)
+  }
   await page.getByRole('button', { name: '字段配置', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '字段配置', exact: true })
   await dialog.getByRole('textbox', { name: '搜索字段' }).fill('款式')

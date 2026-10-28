@@ -5,7 +5,7 @@ async function openGrid(page: Page, roles = ['sales'], order?: string[]) {
     const pathname = new URL(route.request().url()).pathname
     return route.fulfill({ json: pathname === '/api/auth/me' ? { user: {
       unionId: 'order-test', name: '字段排序测试', grayEnabled: true, roles: roles.map((code) => ({ code, name: code })),
-    } } : { records: [], total: 0, page: 1, pageSize: 10, summary: { all: 0 }, permissions: { createManual: true, actions: [] } } })
+    } } : pathname === '/api/production-orders/handlers' ? { users: [{ unionId: 'on-order-follower', name: '排序跟单员' }] } : { records: [], total: 0, page: 1, pageSize: 10, summary: { all: 0 }, permissions: { createManual: true, actions: [] } } })
   })
   await page.goto('/production-orders')
   if (order) await page.evaluate((value) => localStorage.setItem('aibj.production-create.columns.v1.sales', JSON.stringify(value)), order)

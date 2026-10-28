@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { productionNotifyCopy, productionProcurementNotifyCopy, shouldSendProductionNotification } from './production-order-notifications.js'
+import { notifyProductionAction, productionNotifyCopy, productionProcurementNotifyCopy, shouldSendProductionNotification } from './production-order-notifications.js'
 
 test('production notifications cover CAD void sample remake and supplier branches', () => {
   assert.doesNotMatch(productionNotifyCopy('confirm_order')?.body ?? '', /CAD/)
@@ -20,6 +20,8 @@ test('production notifications cover CAD void sample remake and supplier branche
   assert.equal(productionNotifyCopy('confirm_supplier')?.recipient, 'quoter')
   assert.equal(productionNotifyCopy('confirm_supplier', 'skip_labor')?.recipient, 'purchaser')
   assert.equal(productionNotifyCopy('confirm_supplier', 'skip_labor')?.title, '待合同下单')
+  assert.equal(productionNotifyCopy('withdraw_submission')?.recipient, 'quoter_and_purchaser')
+  assert.equal(productionNotifyCopy('withdraw_submission')?.title, '生产单已撤回至待确认供应商')
   assert.equal(productionNotifyCopy('submit_sample_photos')?.recipient, 'salesperson')
   assert.equal(productionNotifyCopy('mark_shipped'), null)
 })
@@ -29,6 +31,46 @@ test('assigning yourself as follower still sends the production assignment notic
   assert.equal(shouldSendProductionNotification('on_me', 'on_me', true), true)
   assert.equal(shouldSendProductionNotification('on_follower', 'on_sales'), true)
   assert.equal(shouldSendProductionNotification('', 'on_sales', true), false)
+})
+
+test('follower withdrawal notifies both quoter and purchaser without duplicate recipients', async () => {
+  const calls: Array<{ sql: string; params?: unknown[] }> = []
+  const pool = {
+    query: async (sql: string, params?: unknown[]) => {
+      calls.push({ sql, params })
+      if (sql.includes('SELECT salesperson_union_id, handler_union_id')) return { rows: [{
+        salesperson_union_id: 'sales-1', order_type: '大货', handler_union_id: 'follower-1',
+        payload_handler: null, quoter_union_id: 'quoter-1', purchaser_union_id: 'purchaser-1',
+        skip_labor: 'false', workflow_status: '待确认供应商',
+      }] }
+      if (sql.includes('INSERT INTO notifications')) return { rows: [{ id: `notice-${calls.filter((item) => item.sql.includes('INSERT INTO notifications')).length}` }] }
+      return { rows: [] }
+    },
+  } as never
+  await notifyProductionAction(pool, { PUBLIC_BASE_URL: 'https://example.test', WEB_BASE_URL: null }, {
+    orderId: 'order-1', action: 'withdraw_submission', actorUnionId: 'follower-1',
+  })
+  const notifications = calls.filter((item) => item.sql.includes('INSERT INTO notifications'))
+  assert.deepEqual(notifications.map((item) => item.params?.[0]), ['quoter-1', 'purchaser-1'])
+  assert.equal(calls.filter((item) => item.sql.includes('INSERT INTO jobs')).length, 2)
+
+  calls.length = 0
+  const sameRecipientPool = {
+    query: async (sql: string, params?: unknown[]) => {
+      calls.push({ sql, params })
+      if (sql.includes('SELECT salesperson_union_id, handler_union_id')) return { rows: [{
+        salesperson_union_id: 'sales-1', order_type: '大货', handler_union_id: 'follower-1',
+        payload_handler: null, quoter_union_id: 'shared-role-user', purchaser_union_id: 'shared-role-user',
+        skip_labor: 'false', workflow_status: '待确认供应商',
+      }] }
+      if (sql.includes('INSERT INTO notifications')) return { rows: [{ id: 'notice-one' }] }
+      return { rows: [] }
+    },
+  } as never
+  await notifyProductionAction(sameRecipientPool, { PUBLIC_BASE_URL: 'https://example.test', WEB_BASE_URL: null }, {
+    orderId: 'order-1', action: 'withdraw_submission', actorUnionId: 'follower-1',
+  })
+  assert.equal(calls.filter((item) => item.sql.includes('INSERT INTO notifications')).length, 1)
 })
 
 test('procurement ordered notifications split sample and bulk recipients', () => {

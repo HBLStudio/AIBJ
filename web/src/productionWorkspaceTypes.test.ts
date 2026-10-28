@@ -21,6 +21,8 @@ const record: ProductionListRecord = {
   followerSku: 'FOLLOW-MOE57',
   image: '/img.png',
   productionRequirements: '耳钉',
+  businessRequirements: '业务要求',
+  followerRequirements: '跟单补充说明',
   createMethod: 'quote_system',
   createMethodLabel: '系统创建',
   orderType: '样品',
@@ -36,6 +38,15 @@ const record: ProductionListRecord = {
   salePrice: { amount: 111, currency: 'USD', rmb: 732.6, exchangeRate: 6.6 },
 }
 
+test('production list removes CAD result while preserving CAD attachments and workflow inputs', () => {
+  assert.equal(productionFieldById.has('cadResult'), false)
+  assert.equal(defaultProductionVisibleFields.includes('cadResult'), false)
+  assert.equal(productionFieldById.get('sampleResult')?.label, '样品')
+  assert.equal(productionFieldById.get('cadImages')?.label, 'CAD 图')
+  assert.equal(productionFieldById.get('needsCadConfirmation')?.label, '是否需要确认CAD')
+  assert.deepEqual(normalizeProductionColumnFilters([{ field: 'cadResult', values: ['可生产'] }, { field: 'sampleResult', values: ['重新做'] }]), [{ field: 'sampleResult', values: ['重新做'] }])
+})
+
 test('production field config includes 产品图 through 记录 ID and default visible columns', () => {
   assert.equal(productionFields[0]?.label, '产品图')
   assert.equal(productionFieldById.get('createdAt')?.label, '创建时间')
@@ -48,9 +59,13 @@ test('production field config includes 产品图 through 记录 ID and default v
   assert.equal(productionFieldById.get('sku')?.label, 'SKU')
   assert.equal(productionFieldById.get('businessSku')?.label, '业务 SKU')
   assert.equal(productionFieldById.get('followerSku')?.label, '跟单 SKU')
+  assert.equal(productionFieldById.get('productionRequirements')?.label, '业务生产要求')
+  assert.equal(productionFieldById.get('followerRequirements')?.label, '跟单生产要求')
   assert.equal(productionFieldById.get('orderType')?.label, '订单类型')
   assert.equal(productionFieldValue('businessSku', record), 'MOE57-14K')
   assert.equal(productionFieldValue('followerSku', record), 'FOLLOW-MOE57')
+  assert.equal(productionFieldValue('productionRequirements', record), '耳钉')
+  assert.equal(productionFieldValue('followerRequirements', record), '跟单补充说明')
   assert.equal(productionFieldValue('handler', record), '跟单甲')
   assert.equal(productionFieldById.get('salePrice')?.label, '售价（原币）')
   assert.equal(productionFieldById.get('saleCurrency')?.label, '售价单位')

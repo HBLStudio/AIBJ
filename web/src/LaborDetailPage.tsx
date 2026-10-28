@@ -1,3 +1,4 @@
+import { UnsavedChangesDialog } from './UnsavedChangesDialog'
 import { LoadingStatus } from './LoadingStatus'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
@@ -16,7 +17,6 @@ import { firstLaborImageTab, laborImagesFor } from './laborImageTabs'
 import type { LaborDetail, LaborImageTab } from './laborTypes'
 import { laborRecordKey } from './laborTypes'
 import { QuoteCommentPanel } from './QuoteCommentPanel'
-import { ConfirmDialog } from './ConfirmDialog'
 import { QuoteDetailRows } from './QuoteDetailRows'
 import { QuoteOperationRecords } from './QuoteOperationRecords'
 import { laborLinkQuoteModalProps, laborSyncCandidatesModalProps, QuoteSyncCandidatesModal } from './QuoteSyncCandidatesModal'
@@ -323,8 +323,8 @@ export function LaborDetailPage({ onRecordIdChange, onLocalLaborIdChange, onLega
   }, [detail])
 
   return (
-    <section className="flex h-full min-h-0 flex-1 flex-col items-stretch gap-4 overflow-hidden xl:flex-row">
-      <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto">
+    <section data-detail-page className="flex h-full min-h-0 flex-1 flex-col items-stretch gap-4 overflow-y-auto xl:flex-row xl:overflow-hidden">
+      <div data-detail-scroll className="min-h-0 min-w-0 flex-1 space-y-4 overflow-visible xl:overflow-y-auto">
         {loading && <div className="rounded-lg border border-[#dce5e6] bg-white px-4 py-10 text-center text-sm text-[#607078]"><LoadingStatus>正在加载工费详情...</LoadingStatus></div>}
         {!loading && error && <div role="alert" tabIndex={-1} className="rounded-lg border border-[#f4c8be] bg-[#fff7f5] px-4 py-3 text-sm text-[#a94a36]">{error}</div>}
         {!loading && detail && (
@@ -386,7 +386,7 @@ export function LaborDetailPage({ onRecordIdChange, onLocalLaborIdChange, onLega
         onSelect={applyLinkQuote}
         onClose={() => setLinkQuoteOpen(false)}
       />}
-      {leaveWarning && <ConfirmDialog title="有未保存的修改" message={leaveWarning.message} confirmLabel="离开页面" variant="danger" onCancel={leaveWarning.reset} onConfirm={leaveWarning.proceed} />}
+      {leaveWarning && <UnsavedChangesDialog warning={leaveWarning} />}
     </section>
   )
 }

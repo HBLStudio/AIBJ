@@ -1,0 +1,78 @@
+import { expect, test, type Page } from '@playwright/test'
+
+async function fixture(page: Page, status: string, allowed = true) {
+  const detail = {
+    id: 'po-withdrawal', feishuRecordId: null, sku: 'DRAFT-KEEP', image: null,
+    createMethod: 'manual', createMethodLabel: '人工创建', orderType: '大货', status,
+    cadResult: '可生产', sampleResult: null, remakeResult: null, shipped: null, voidStatus: null,
+    cadConfirmedAt: null, sampleConfirmedAt: null, sampleReturnedAt: null, voided: false, complete: false,
+    handler: { unionId: 'on-follower', name: '测试跟单员' }, salesperson: { unionId: 'on-sales', name: '测试业务员' },
+    urgency: '正常交期', remark: '保留备注', productionRequirements: '保留生产要求', quoteDetails: null,
+    syncStatus: 'local_only', payload: { needsCadConfirmation: true, supplier: '草稿供应商' },
+    actions: allowed ? ['withdraw_submission'] : [] as string[], canEditSalesFields: false, canEditFollowerFields: false,
+    productImages: [], cadImages: [], sampleImages: [], moldImages: [], workflowEvents: [],
+  }
+  const bodies: Record<string, unknown>[] = []
+  const control = { error: false, patches: 0 }
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/auth/me') return route.fulfill({ json: { user: { unionId: 'on-follower', name: '测试跟单员', grayEnabled: true, roles: [{ code: 'order_follower', name: '跟单员' }] } } })
+    if (path === '/api/production-workspace') return route.fulfill({ json: { records: [detail], total: 1 } })
+    if (path.endsWith('/po-withdrawal/actions')) {
+      bodies.push(route.request().postDataJSON())
+      if (control.error) return route.fulfill({ status: 503, json: { error: 'production_order_notification_failed' } })
+      detail.status = '待确认供应商'
+      detail.actions = []
+      return route.fulfill({ json: { id: detail.id, workflow_status: detail.status } })
+    }
+    if (path.endsWith('/po-withdrawal')) {
+      if (route.request().method() === 'PATCH') control.patches++
+      return route.fulfill({ json: detail })
+    }
+    return route.fulfill({ json: { users: [], records: [], notifications: [], unreadCount: 0, fields: [], policies: [], comments: [] } })
+  })
+  await page.goto('/production-orders/po-withdrawal')
+  await expect(page.getByLabel('生产流程进度')).toBeVisible()
+  return { detail, bodies, control }
+}
+
+for (const status of ['工费确认中', '待合同下单']) test('follower withdraws from ' + status + ' only after confirmation', async ({ page }, info) => {
+  const state = await fixture(page, status)
+  await page.getByRole('button', { name: '撤回提交', exact: true }).click()
+  let dialog = page.getByRole('dialog', { name: '撤回提交', exact: true })
+  await expect(dialog).toContainText('待确认供应商')
+  await expect(dialog).toContainText('保留为草稿')
+  await expect(dialog).toContainText('重新审核')
+  await dialog.getByRole('button', { name: '取消', exact: true }).click()
+  expect(state.bodies).toHaveLength(0)
+  await page.getByRole('button', { name: '撤回提交', exact: true }).click()
+  dialog = page.getByRole('dialog', { name: '撤回提交', exact: true })
+  await expect(dialog).toHaveCSS('opacity', '1')
+  await page.screenshot({ path: info.outputPath('withdrawal-confirmation.png'), animations: 'disabled' })
+  await dialog.getByRole('button', { name: '撤回到跟单确认', exact: true }).click()
+  await expect.poll(() => state.bodies).toEqual([{ action: 'withdraw_submission' }])
+  await expect(page.getByRole('button', { name: '撤回提交', exact: true })).toHaveCount(0)
+  expect(state.detail.status).toBe('待确认供应商')
+  expect(state.detail.payload.supplier).toBe('草稿供应商')
+  expect(state.control.patches).toBe(0)
+})
+
+test('withdrawal persistence failure keeps the dialog and supports retry', async ({ page }) => {
+  const state = await fixture(page, '待合同下单')
+  state.control.error = true
+  await page.getByRole('button', { name: '撤回提交', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '撤回提交', exact: true })
+  await dialog.getByRole('button', { name: '撤回到跟单确认', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toContainText('本次未撤回')
+  expect(state.detail.status).toBe('待合同下单')
+  state.control.error = false
+  await dialog.getByRole('button', { name: '撤回到跟单确认', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(state.bodies).toEqual([{ action: 'withdraw_submission' }, { action: 'withdraw_submission' }])
+})
+
+test('server action permissions hide withdrawal when unavailable', async ({ page }) => {
+  const state = await fixture(page, '待合同下单', false)
+  await expect(page.getByRole('button', { name: '撤回提交', exact: true })).toHaveCount(0)
+  expect(state.bodies).toHaveLength(0)
+})

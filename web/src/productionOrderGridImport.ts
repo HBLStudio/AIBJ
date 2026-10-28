@@ -3,7 +3,7 @@ import { MAX_EXCEL_IMPORT_BYTES, excelImportFileTooLargeMessage } from '../../sh
 import { excelDraftImageAt, loadExcelSheetImages } from './quoteImportCore'
 import { DEFAULT_SALE_CURRENCY } from '../../shared/currencies'
 import type { ProductionCreationRole } from '../../shared/production-creation-role'
-import { GRID_MAX_ROWS, creationGridAttachmentColumns, creationGridColumns, newGridRow, pasteGridCells, validateGridAttachments, type GridRow } from './productionOrderGridModel'
+import { GRID_MAX_ROWS, creationGridAttachmentColumns, creationGridColumns, newGridRow, pasteGridCells, validateGridAttachments, type GridRow, type ProductionGridHandler } from './productionOrderGridModel'
 
 export const productionGridImportColumns = [
   ...creationGridColumns().map(({ label }) => label),
@@ -17,7 +17,7 @@ function imageFile(url: string, name: string) {
   return new File([bytes], name, { type: match[1] })
 }
 
-export async function parseProductionOrderGridBuffer(fileName: string, buffer: ArrayBuffer, role: ProductionCreationRole = 'sales'): Promise<GridRow[]> {
+export async function parseProductionOrderGridBuffer(fileName: string, buffer: ArrayBuffer, role: ProductionCreationRole = 'sales', handlers: readonly ProductionGridHandler[] = []): Promise<GridRow[]> {
   const gridColumns = creationGridColumns(role)
   const gridAttachmentColumns = creationGridAttachmentColumns(role)
   const productionGridImportColumns = [...gridColumns.map(({ label }) => label), ...gridAttachmentColumns.filter(({ slot }) => slot !== 'dxfFiles').map(({ label }) => label)]
@@ -39,7 +39,7 @@ export async function parseProductionOrderGridBuffer(fileName: string, buffer: A
     const { parseLegacyProductionRoleRows } = await import('./productionRoleLegacyImport')
     return parseLegacyProductionRoleRows(fileName, buffer, role, cells)
   }
-  const missing = productionGridImportColumns.filter((label) => !headers.includes(label))
+  const missing = productionGridImportColumns.filter((label) => label !== '跟单员' && !headers.includes(label))
   if (missing.length) throw new Error(`模板缺少列：${missing.join('、')}。请下载新版模板。`)
   if (new Set(headers.filter(Boolean)).size !== headers.filter(Boolean).length) throw new Error('模板存在重复列名，请检查首行表头。')
   const indexes = productionGridImportColumns.map((label) => headers.indexOf(label))
@@ -64,7 +64,7 @@ export async function parseProductionOrderGridBuffer(fileName: string, buffer: A
       const textValues = values.slice(0, gridColumns.length)
       const currencyIndex = gridColumns.findIndex(({ key }) => key === 'saleCurrency')
       if (currencyIndex >= 0 && !textValues[currencyIndex]) textValues[currencyIndex] = DEFAULT_SALE_CURRENCY
-      const row = pasteGridCells([newGridRow()], 0, 0, [gridColumns.map(({ label }) => label), textValues], role)[0]!
+      const row = pasteGridCells([newGridRow()], 0, 0, [gridColumns.map(({ label }) => label), textValues], role, undefined, handlers)[0]!
       row.attachments = attachments.flatMap(({ slot, label, value, image }) => {
         if (!image && value) throw new Error(`${label}列请嵌入实际图片，不能填写文件名或路径。`)
         return image ? [{ slot, file: imageFile(image.url, image.name || `${label}-${offset + 1}.png`) }] : []

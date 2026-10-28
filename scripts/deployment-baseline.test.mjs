@@ -48,6 +48,7 @@ test('blue-green publish script keeps the cutover guarded and drain-aware', asyn
   assert.match(source, /Worker PID \$ProcessId did not stop within \$TimeoutSeconds seconds/)
   assert.match(source, /if \(-not \$currentWorker\) \{ break \}/)
   assert.match(source, /\$currentWorker\.HasExited/)
+  assert.match(source, /Worker PID \$ProcessId changed identity while stopping; leaving it untouched/)
   assert.match(source, /Wait-AibjProcessExit/)
   assert.doesNotMatch(source, /Stop-Process/)
   assert.match(source, /\.transition\.json/)

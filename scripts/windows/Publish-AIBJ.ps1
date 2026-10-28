@@ -117,12 +117,15 @@ $logDir = Join-Path $ProjectRoot 'logs'
 New-Item -ItemType Directory -Force -Path $logDir, (Split-Path -Parent $CaddyConfigPath), (Split-Path -Parent $StatePath) | Out-Null
 
 function Invoke-Checked([string]$FilePath, [string[]]$ArgumentList, [string]$WorkingDirectory = $ProjectRoot) {
+  $stopwatch = [Diagnostics.Stopwatch]::StartNew()
   Push-Location $WorkingDirectory
   try {
     & $FilePath @ArgumentList
     if ($LASTEXITCODE -ne 0) { throw "Command failed ($LASTEXITCODE): $FilePath $($ArgumentList -join ' ')" }
   } finally {
     Pop-Location
+    $stopwatch.Stop()
+    Write-Host ("[publish] {0} finished in {1:n1}s" -f (Split-Path -Leaf $FilePath), $stopwatch.Elapsed.TotalSeconds)
   }
 }
 
@@ -361,7 +364,8 @@ function Request-AibjWorkerStop([int]$ProcessId, [string]$StopFile, [int]$Timeou
         $currentWorker.Refresh()
         if ($currentWorker.HasExited) { break }
       } catch { break }
-      throw "Worker PID $ProcessId changed identity while stopping"
+      Write-Warning "Worker PID $ProcessId changed identity while stopping; leaving it untouched."
+      return
     }
     Start-Sleep -Milliseconds 250
   }

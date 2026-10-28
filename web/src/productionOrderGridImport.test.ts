@@ -48,6 +48,18 @@ test('imports all fields and maps product and logo images even when columns move
   assert.ok(row!.attachments!.every(({ file }) => file.size && file.type === 'image/png'))
 })
 
+test('imports a handler by exact name or union ID and keeps older templates compatible', async () => {
+  const handlers = [{ unionId: 'on_follower_1', name: '测试跟单员' }]
+  const imported = await parseProductionOrderGridBuffer('orders.xlsx', await workbook({ overrides: { 跟单员: '测试跟单员' } }), 'sales', handlers)
+  assert.equal(imported[0]!.handlerId, 'on_follower_1')
+  const byId = await parseProductionOrderGridBuffer('orders.xlsx', await workbook({ overrides: { 跟单员: 'on_follower_1' } }), 'sales', handlers)
+  assert.equal(byId[0]!.handlerId, 'on_follower_1')
+  await assert.rejects(parseProductionOrderGridBuffer('orders.xlsx', await workbook({ overrides: { 跟单员: '陌生人员' } }), 'sales', handlers), /跟单员须从名单中选择/)
+  const oldHeaders = headers.filter((label) => label !== '跟单员')
+  const oldTemplate = await parseProductionOrderGridBuffer('orders.xlsx', await workbook({ headers: oldHeaders }))
+  assert.equal(oldTemplate[0]!.handlerId, '')
+})
+
 test('keeps missing required data editable, defaults currency, and ignores DXF filenames', async () => {
   const [row] = await parseProductionOrderGridBuffer('orders.xlsx', await workbook({
     headers: [...headers, 'DXF'], images: false, overrides: { 业务SKU: '', 售价单位: '', 订单类型: '样品', 是否需要确认模具: '', DXF: 'logo.dxf' },
@@ -109,7 +121,7 @@ test('replaces only the initial empty row and preserves drafts, files and submit
 test('download template uses the current grid headers and contains no sample orders or DXF column', async () => {
   const bytes = await readFile(new URL(`../public/${PRODUCTION_GRID_TEMPLATE}`, import.meta.url))
   const cells = await readSheet(Uint8Array.from(bytes).buffer)
-  assert.deepEqual(cells, [[...headers]])
+  assert.deepEqual(cells, [[...headers.filter((label) => label !== '跟单员'), '跟单员']])
   assert.ok(!headers.includes('DXF'))
   await assert.rejects(parseProductionOrderGridBuffer(PRODUCTION_GRID_TEMPLATE, Uint8Array.from(bytes).buffer), /没有可导入的生产单/)
 })

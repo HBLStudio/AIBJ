@@ -108,10 +108,14 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
     if (idempotencyKey !== undefined && (Array.isArray(idempotencyKey) || !/^[-A-Za-z0-9._:]{1,200}$/.test(idempotencyKey.trim()))) return reply.code(400).send({ error: 'production_order_idempotency_key_invalid' })
     const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ input: parsed.data, files: uploadedFiles.map((file) => ({ slot: file.slot, filename: file.filename, sha256: crypto.createHash('sha256').update(file.buffer).digest('hex') })) })).digest('hex')
     const handler = parsed.data.handlerId ? await pool.query(
-      `SELECT 1 FROM users u JOIN role_assignments ra ON ra.user_id = u.id AND ra.is_active = true
-       JOIN roles r ON r.id = ra.role_id AND r.code = 'order_follower'
-       WHERE u.feishu_union_id = $1 AND u.is_active = true LIMIT 1`,
-      [parsed.data.handlerId],
+      `SELECT 1 FROM users u
+        WHERE u.feishu_union_id = $1 AND u.is_active = true AND u.feishu_union_id NOT LIKE 'ou_%' AND (
+          EXISTS (SELECT 1 FROM role_assignments ra JOIN roles r ON r.id = ra.role_id
+                   WHERE ra.user_id = u.id AND ra.is_active = true AND r.code = 'order_follower')
+          OR (u.feishu_union_id = $2 AND EXISTS (SELECT 1 FROM role_assignments ra JOIN roles r ON r.id = ra.role_id
+                   WHERE ra.user_id = u.id AND ra.is_active = true AND r.code = 'super_admin'))
+        ) LIMIT 1`,
+      [parsed.data.handlerId, session.unionId],
     ) : null
     if (parsed.data.handlerId && !handler?.rows[0]) return reply.code(400).send({ error: 'production_order_handler_invalid' })
     const orderId = crypto.randomUUID()

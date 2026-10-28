@@ -35,6 +35,7 @@ function LocalImageAttachment({ item, onOpen, onRemove }: { item: ProductionOrde
 }
 
 export type ProductionOrderInput = {
+  handlerId?: string
   mabangOrder: string
   sku: string
   material?: string

@@ -235,7 +235,7 @@ test('fills empty 报价数量 from recognition without reading 产品描述', a
   assert.equal(kept.quoteQuantity, '8')
 })
 
-test('hides semi-finished weight for styles without chain or accessory groups', async () => {
+test('shows semi-finished weight for all precious-material styles', async () => {
   const pool = {
     query: async () => ({ rows: [], rowCount: 0 }),
   } as unknown as Pick<Pool, 'query'>
@@ -260,8 +260,8 @@ test('hides semi-finished weight for styles without chain or accessory groups', 
     payload: { fields: { 材质: 'S925', 款式: '石位链-手链' } },
   }, [])
 
-  assert.equal(ring.showSemiFinishedWeight, false)
-  assert.equal(ring.semiFinishedWeight, '')
+  assert.equal(ring.showSemiFinishedWeight, true)
+  assert.equal(ring.semiFinishedWeight, '0')
   assert.equal(ring.showSilverPrice, true)
   assert.equal(hoop.showSemiFinishedWeight, true)
   assert.equal(necklace.showSemiFinishedWeight, true)

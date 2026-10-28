@@ -3,6 +3,14 @@ import test from 'node:test'
 import { defaultProductionColumnOrder } from './productionWorkspaceTypes'
 import { parseProductionListColumnPreferences } from './productionListColumnPreferences'
 
+test('retired CAD column is removed from existing saved preferences', () => {
+  const result = parseProductionListColumnPreferences(JSON.stringify({ order: ['cadResult', 'sku', 'sampleResult', 'cadImages'], hidden: ['cadResult'] }))
+  assert.equal(result.order.includes('cadResult'), false)
+  assert.equal(result.visible.includes('cadResult'), false)
+  assert.equal(result.visible.includes('sampleResult'), true)
+  assert.equal(result.visible.includes('cadImages'), true)
+})
+
 test('missing or corrupt production column preferences show every field', () => {
   for (const raw of [null, '', '{', 'null', '[]', 'false', '123']) {
     const result = parseProductionListColumnPreferences(raw)

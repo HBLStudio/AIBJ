@@ -47,6 +47,7 @@ async function fixture(grayEnabled = true, directory?: string) {
         create_method: 'quote_system', salesperson_union_id: params[6], sku: params[7], order_type: params[8], workflow_status: params[9], sync_status: params[10], status: 'created', feishu_record_id: null })
     }
     if (sql.startsWith('SELECT po.id, po.feishu_record_id') && sql.includes('FOR UPDATE')) return { rows: orders.has(String(params[0])) ? [structuredClone(orders.get(String(params[0]))!)] : [] }
+    if (sql.startsWith('SELECT u.name FROM users')) return { rows: params[0] === 'on-follower' ? [{ name: '跟单员' }] : [] }
     if (sql.startsWith('SELECT 1 FROM users')) return { rows: [{ name: '跟单员' }] }
     if (sql.startsWith('UPDATE production_orders SET')) {
       const row = orders.get(String(params[0]))!

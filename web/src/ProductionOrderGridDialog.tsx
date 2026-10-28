@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from 'react'
 import { Plus, X } from 'lucide-react'
 import type { ProductionOrderFile } from './ProductionOrderDialog'
-import { requestJsonWithIdempotency } from './apiClient'
+import { requestJson, requestJsonWithIdempotency } from './apiClient'
 import { productionCreationInputSchema } from '../../shared/production-creation-input'
 import type { ProductionCreationRole } from '../../shared/production-creation-role'
 import { manualProductionErrorMessages } from '../../shared/manual-production-order-errors'
 import { readableProductionOrderError } from './productionOrderErrors'
 import { UiButton } from './UiButton'
 import { ProductionOrderGridTable } from './ProductionOrderGridTable'
-import { GRID_MAX_ROWS, appendImportedProductionRows, fillGridDown, creationGridDisplayColumns, newGridRow, parseGridClipboard, updateGridCell, validateGridAttachments, type GridField, type GridRow } from './productionOrderGridModel'
+import { GRID_MAX_ROWS, appendImportedProductionRows, fillGridDown, creationGridDisplayColumns, newGridRow, parseGridClipboard, updateGridCell, validateGridAttachments, type GridField, type GridRow, type ProductionGridHandler } from './productionOrderGridModel'
 import { clipboardImageFilesByCell, parseClipboardHtmlTable } from './clipboardImageGrid'
 import { ProductionGridExcelActions } from './ProductionGridExcelActions'
 import { ProductionGridColumnSettings } from './ProductionGridColumnSettings'
@@ -38,10 +38,26 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
   const [rowHeightInput, setRowHeightInput] = useState('41')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [handlers, setHandlers] = useState<ProductionGridHandler[]>([])
+  const [handlersLoading, setHandlersLoading] = useState(role === 'sales')
+  const [handlersError, setHandlersError] = useState('')
+  const [handlerLoadKey, setHandlerLoadKey] = useState(0)
   const busyRef = useRef(false)
   useEffect(() => { onRowsChange?.(rows) }, [rows, onRowsChange])
   useEffect(() => { onBusyChange?.(busy) }, [busy, onBusyChange])
   const remainingRows = Math.max(0, GRID_MAX_ROWS - rows.length)
+  useEffect(() => {
+    if (role !== 'sales') return
+    let active = true
+    setHandlersLoading(true)
+    setHandlersError('')
+    void requestJson<{ users?: ProductionGridHandler[] }>('/api/production-orders/handlers').then((result) => {
+      if (active) setHandlers((result.users ?? []).filter((person) => typeof person.unionId === 'string' && person.unionId.trim() && !person.unionId.startsWith('ou_') && typeof person.name === 'string'))
+    }).catch((reason) => {
+      if (active) setHandlersError(readableProductionOrderError(reason, '跟单员名单加载失败，请重试。'))
+    }).finally(() => { if (active) setHandlersLoading(false) })
+    return () => { active = false }
+  }, [role, handlerLoadKey])
 
   useEffect(() => {
     if (!/^\d+$/.test(rowsToAdd)) return
@@ -121,7 +137,7 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
     // Plain prose in a textarea keeps its normal editing behavior, including line breaks.
     if (event.target instanceof HTMLTextAreaElement && !text.includes('\t') && !/<table[\s>]/i.test(html)) return
     event.preventDefault()
-    try { setRows(pasteProductionGridClipboard(rows, rowIndex, column, cells, imageGrid, rawFiles, role, columnOrder)); setMessage('') }
+    try { setRows(pasteProductionGridClipboard(rows, rowIndex, column, cells, imageGrid, rawFiles, role, columnOrder, handlers)); setMessage('') }
     catch (reason) { setMessage(reason instanceof Error ? reason.message : '粘贴失败，请检查单元格范围。') }
   }
   const fill = (sourceRow: number, endRow: number, column: number) => {
@@ -186,7 +202,7 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
           </label>
           <UiButton icon={Plus} disabled={busy || rows.length >= GRID_MAX_ROWS} onClick={addRows}>添加</UiButton>
           <span className="text-xs text-muted">共 {rows.length} 行 / 最多 {GRID_MAX_ROWS} 行</span>
-          <ProductionGridExcelActions creationRole={role} disabled={busy} onBusy={(value) => { busyRef.current = value; setBusy(value) }} onError={setMessage}
+          <ProductionGridExcelActions creationRole={role} disabled={busy || (role === 'sales' && handlersLoading)} handlers={handlers} onBusy={(value) => { busyRef.current = value; setBusy(value) }} onError={setMessage}
             onImported={(imported) => {
               setRows(appendImportedProductionRows(rows, imported))
             }} />
@@ -214,9 +230,12 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
           </div>
         </div>
         {message && <p role="alert" className="whitespace-pre-line rounded bg-danger-surface p-2 text-sm text-danger">{message}</p>}
+        {role === 'sales' && !handlersLoading && (handlersError || !handlers.length) && <div role={handlersError ? 'alert' : 'status'} className="flex items-center gap-2 text-sm text-danger">
+          <span>{handlersError || '暂无可选跟单员。'}</span><UiButton disabled={busy} onClick={() => setHandlerLoadKey((key) => key + 1)}>重新加载跟单员</UiButton>
+        </div>}
         {orderWarning && <p role="status" className="rounded bg-warning-surface p-2 text-sm text-warning">{orderWarning}</p>}
         <ProductionOrderGridTable key={`${role}:${columnOrder.join(',')}`} creationRole={role} columnOrder={columnOrder} rows={rows} busy={busy} onUpdate={update} onFiles={addFiles} onRemoveFile={removeFile}
-          rowHeight={rowHeight}
+          rowHeight={rowHeight} handlers={handlers} handlersLoading={handlersLoading}
           onDelete={(rowId) => { if (!busyRef.current) setRows((current) => current.filter((row) => row.rowId !== rowId || row.ok)) }}
           onPaste={paste} onFill={fill} />
         {!!failedRows.length && <div role="alert" className="space-y-1 rounded bg-danger-surface p-3 text-sm text-danger">

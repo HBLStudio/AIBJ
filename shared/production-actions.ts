@@ -7,6 +7,7 @@ export const FOLLOWER_PRODUCTION_ACTIONS = new Set<ProductionAction>([
   'confirm_void',
   'confirm_remake',
   'confirm_supplier',
+  'withdraw_submission',
   'submit_sample_photos',
 ])
 
@@ -33,6 +34,14 @@ export function productionCanConfirmCad(state: ProductionWorkflowState) {
 
 export function productionCanConfirmSupplier(state: ProductionWorkflowState) {
   return resolvedStatus(state) === '待确认供应商'
+}
+
+export function productionCanWithdrawSubmission(state: ProductionWorkflowState) {
+  return state.isLocalProduction === true
+    && ['工费确认中', '待合同下单'].includes(resolvedStatus(state))
+    && !state.contractExportedAt
+    && state.contractPreviouslyIssued !== true
+    && state.relatedQuoteAmbiguous !== true
 }
 
 export function productionCanConfirmSample(state: ProductionWorkflowState) {
@@ -71,6 +80,7 @@ export function productionCanAssignHandler(state: ProductionWorkflowState) {
 }
 
 export function productionNextStatus(action: ProductionAction, extra?: string, orderType?: string | null, _hasCadImages?: boolean, needsCadConfirmation = true): ProductionWorkflowStatus | null {
+  if (action === 'withdraw_submission') return '待确认供应商'
   if (action === 'submit_cad') return '待确认CAD'
   if (action === 'confirm_cad') {
     if (extra === '可生产') return '待确认供应商'
@@ -103,6 +113,7 @@ export function productionActionAllowed(state: ProductionWorkflowState, action: 
   if (action === 'submit_cad') return productionCanSubmitCad(state)
   if (action === 'confirm_cad') return productionCanConfirmCad(state)
   if (action === 'confirm_supplier') return productionCanConfirmSupplier(state)
+  if (action === 'withdraw_submission') return productionCanWithdrawSubmission(state)
   if (action === 'confirm_sample') return productionCanConfirmSample(state)
   if (action === 'void') return productionCanVoid(state)
   if (action === 'confirm_void') return productionCanConfirmVoid(state)
@@ -126,6 +137,7 @@ export function productionActionsFor(state: ProductionWorkflowState, input: { ca
   allow('submit_cad', 'follower')
   allow('confirm_cad', 'sales')
   allow('confirm_supplier', 'follower')
+  allow('withdraw_submission', 'follower')
   allow('submit_sample_photos', 'follower')
   allow('submit_mold_photos', 'sales')
   allow('confirm_sample', 'sales')

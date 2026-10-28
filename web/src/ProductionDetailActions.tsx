@@ -16,10 +16,11 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
   onAction: (body: Record<string, unknown>, headers?: HeadersInit) => Promise<boolean>
   onOpen: () => void
 }) {
-  const [dialog, setDialog] = useState<'remake' | 'return' | 'void' | 'confirm-void' | 'bulk' | null>(null)
+  const [dialog, setDialog] = useState<'remake' | 'return' | 'void' | 'confirm-void' | 'withdraw-submission' | 'bulk' | null>(null)
   const [bulkQuantity, setBulkQuantity] = useState('')
   const directVoid = detail.status === '待指派跟单员'
   const canVoid = Boolean(detail.actions?.includes('void')) && !detail.complete && !detail.voided && !['待确认作废', '已完成', '已作废'].includes(detail.status)
+  const canWithdrawSubmission = Boolean(detail.actions?.includes('withdraw_submission'))
   const open = (next: typeof dialog) => { onOpen(); setDialog(next) }
   const close = () => { if (!locked) setDialog(null) }
   const confirm = async (body: Record<string, unknown>) => { if (await onAction(body)) setDialog(null) }
@@ -48,6 +49,7 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
       <UiButton variant="danger" disabled={locked} onClick={() => open('return')}>确认退货</UiButton>
     </>}
     {action === 'confirm_void' && <UiButton variant="danger" disabled={locked} onClick={() => open('confirm-void')}>确认作废</UiButton>}
+    {canWithdrawSubmission && <UiButton variant="warning" disabled={locked} onClick={() => open('withdraw-submission')}>撤回提交</UiButton>}
     {canVoid && <UiButton variant={directVoid ? 'danger' : 'warning'} disabled={locked} onClick={() => open('void')}>{directVoid ? '直接作废' : '申请作废'}</UiButton>}
     {dialog === 'void' && canVoid && <ConfirmDialog
       title={directVoid ? '作废生产单' : '申请作废'} confirmLabel={directVoid ? '确认作废' : '提交申请'}
@@ -58,6 +60,12 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
     {dialog === 'confirm-void' && action === 'confirm_void' && <ConfirmDialog
       title="确认作废" confirmLabel="确认作废" message="同意后该生产单将作废并结束生产流程，已产生的工费和合同记录保留。"
       busy={locked} error={error} variant="danger" onCancel={close} onConfirm={() => { void confirm({ action: 'confirm_void' }) }}
+    />}
+    {dialog === 'withdraw-submission' && canWithdrawSubmission && <ConfirmDialog
+      title="撤回提交" confirmLabel="撤回到跟单确认"
+      message={"撤回后流程回到「待确认供应商」。已保存的工费和合同内容保留为草稿；跟单重新确认供应商、报价员和工费路径后重新提交，工费需重新审核。合同已下发后不能撤回。" + (hasUnsavedChanges ? '当前未保存的资料修改不会保存。' : '')}
+      busy={locked} error={error} variant="warning" onCancel={close}
+      onConfirm={() => { void confirm({ action: 'withdraw_submission' }) }}
     />}
     {dialog === 'remake' && <ConfirmDialog
       title="重画" message="请填写重画原因后继续。" reasonRequired reasonLabel="原因"

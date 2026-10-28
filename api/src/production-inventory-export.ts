@@ -7,7 +7,8 @@ import { productionWorkspaceVisibleSql } from '../../shared/production-workspace
 import { getSessionUser } from './feishu-auth.js'
 import { businessRecordIdSql } from './business-record-ids.js'
 import { applyProductionVisibility, getProductionWorkspaceRoles } from './production-order-access.js'
-import { productionColumnFilterExpressions, productionListFromSql, productionListRequirementsSql, productionListSkuSql } from './production-order-list-query.js'
+import { productionColumnFilterExpressions, productionFollowerRequirementsSql, productionListFromSql, productionListSkuSql } from './production-order-list-query.js'
+import { productionAttachmentImages } from './production-order-fields.js'
 import { createProductionInventoryWorkbook, type ProductionInventoryExportRow } from './production-inventory-export-workbook.js'
 
 const exportSchema = z.object({
@@ -34,6 +35,13 @@ type ExportQueryRow = {
   supplier: string | null
   salesperson: string | null
   purchaser: string | null
+  payload: unknown
+}
+
+function attachmentUrls(config: AppConfig, orderId: string, payload: unknown, localKey: string, feishuKey: string, fallbackName: string) {
+  const base = (config.PUBLIC_BASE_URL ?? config.WEB_BASE_URL).replace(/\/$/, '')
+  return productionAttachmentImages(orderId, payload, localKey, feishuKey, fallbackName)
+    .map((image) => `${base}${image.url}`)
 }
 
 export async function loadProductionInventoryExportRows(pool: Pool, config: AppConfig, input: { recordIds: string[]; roles: Iterable<string>; unionId: string }): Promise<ProductionInventoryExportRow[]> {
@@ -49,9 +57,9 @@ export async function loadProductionInventoryExportRows(pool: Pool, config: AppC
   const result = await pool.query<ExportQueryRow>(
     `SELECT po.id, ${businessRecordIdSql('production', 'po.id')} AS business_id,
             ${productionListSkuSql} AS sku,
-            ${productionListRequirementsSql} AS requirements,
+            ${productionFollowerRequirementsSql} AS requirements,
             ${productionColumnFilterExpressions.supplier.expression} AS supplier,
-            sales.name AS salesperson, purchaser.name AS purchaser
+            sales.name AS salesperson, purchaser.name AS purchaser, po.payload
        FROM ${productionListFromSql}
       WHERE ${conditions.join(' AND ')}`,
     values,
@@ -63,6 +71,8 @@ export async function loadProductionInventoryExportRows(pool: Pool, config: AppC
   return resolved.map((row) => ({
     sku: row.sku?.trim() || '', requirements: row.requirements?.trim() || '',
     supplier: row.supplier || '', salesperson: row.salesperson || '', purchaser: row.purchaser || '',
+    productImages: attachmentUrls(config, row.id, row.payload, 'productImages', '产品图片', '产品图'),
+    cadImages: attachmentUrls(config, row.id, row.payload, 'cadImages', 'CAD图', 'CAD图'),
   }))
 }
 

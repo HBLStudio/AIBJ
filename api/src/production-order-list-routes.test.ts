@@ -47,6 +47,8 @@ test('production list total applies column filters while summary keeps overall c
             sku: 'TEST-PROD-02',
             payload_sku: null,
             quote_sku: null,
+            business_requirements: '业务生产要求',
+            follower_requirements: '跟单生产要求',
             requirements: '测试生产要求',
             quote_description: null,
             product_images: [],
@@ -95,9 +97,11 @@ test('production list total applies column filters while summary keeps overall c
   assert.equal(body.summary.product_media, 2)
   assert.equal(body.summary.remake, 1)
   assert.equal(body.records.length, 1)
-  const record = body.records[0] as { style?: string | null; material?: string | null }
+  const record = body.records[0] as { style?: string | null; material?: string | null; businessRequirements?: string; followerRequirements?: string }
   assert.equal(record.style, '耳圈')
   assert.equal(record.material, 'S925')
+  assert.equal(record.businessRequirements, '业务生产要求')
+  assert.equal(record.followerRequirements, '跟单生产要求')
 
   const filteredTotal = captured.find((item) => item.sql.includes('SELECT COUNT(*)::text AS count'))
   assert.ok(filteredTotal)
@@ -109,7 +113,8 @@ test('production list total applies column filters while summary keeps overall c
   assert.match(listSql, /UNION ALL/)
   assert.match(listSql, /production_order_id = po\.id/)
   assert.match(listSql, /production_record_id = po\.feishu_record_id/)
-  assert.doesNotMatch(listSql, /pq\.production_order_id = po\.id\s+OR/)
+  assert.doesNotMatch(listSql, /\bpq\.production_order_id = po\.id\s+OR/)
+  assert.match(listSql, /AS contract_previously_issued/)
   assert.match(listSql, /AS sku_source/)
   assert.match(listSql, /AS sync_status/)
   assert.match(listSql, /q\.payload #>> '\{fields,款式\}'/)

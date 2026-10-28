@@ -4,6 +4,7 @@ async function openGrid(page: Page) {
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: {
     unionId: 'grid-sales', name: '测试业务员', grayEnabled: true, roles: [{ code: 'sales', name: '业务员' }],
   } } }))
+  await page.route('**/api/production-orders/handlers', (route) => route.fulfill({ json: { users: [{ unionId: 'on-grid-follower', name: '测试跟单员' }] } }))
   await page.route('**/api/production-workspace**', (route) => route.fulfill({ json: {
     view: 'all', page: 1, pageSize: 10, total: 0, records: [],
     permissions: { createManual: true, editSalesFields: true, editFollowerFields: false, actions: [] },
@@ -54,6 +55,10 @@ test('business SKU is optional while material and style remain required', async 
   const dialog = page.getByRole('dialog', { name: '新建生产单' })
   const material = gridControl(page, '第1行材质')
   const style = gridControl(page, '第1行款式')
+  await expect(dialog.getByRole('columnheader', { name: '跟单员', exact: true })).toBeVisible()
+  await gridControl(page, '第1行跟单员').click()
+  await page.getByRole('option').filter({ hasText: '测试跟单员' }).click()
+  await expectGridValue(page, '第1行跟单员', 'on-grid-follower')
   await expect(dialog.getByRole('columnheader', { name: '业务SKU', exact: true })).toBeVisible()
   await expectGridValue(page, '第1行材质', '')
   await expectGridValue(page, '第1行款式', '')
@@ -99,6 +104,8 @@ test('business SKU is optional while material and style remain required', async 
   await expectGridValue(page, '第1行材质', 'S925')
   await expectGridValue(page, '第1行款式', '戒指')
   await page.screenshot({ path: testInfo.outputPath('production-material-style.png'), fullPage: true })
+  await gridControl(page, '第1行跟单员').scrollIntoViewIfNeeded()
+  await page.screenshot({ path: testInfo.outputPath('production-grid-handler.png'), fullPage: true })
   let submitted: Record<string, unknown> | undefined
   await page.unroute('**/api/production-workspace')
   await page.route('**/api/production-workspace', async (route) => {
@@ -113,6 +120,7 @@ test('business SKU is optional while material and style remain required', async 
   expect(submitted?.sku).toBe('')
   expect(submitted?.style).toBe('戒指')
   expect(submitted?.needsMold).toBe(true)
+  expect(submitted?.handlerId).toBe('on-grid-follower')
 })
 
 test('numeric grid fields accept non-negative numbers only', async ({ page }) => {

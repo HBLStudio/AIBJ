@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { assertProductionLaborReady, syncProductionLaborSupplier } from './production-labor-entry.js'
+import { assertProductionLaborReady, lockProductionOrdersByQuoteIds, syncProductionLaborSupplier } from './production-labor-entry.js'
+
+test('labor actions and contract issue lock production before downstream records', async () => {
+  const calls: Array<{ sql: string; params?: unknown[] }> = []
+  const client = { query: async (sql: string, params?: unknown[]) => {
+    calls.push({ sql, params })
+    return { rows: sql.includes('SELECT DISTINCT po.id::text AS id') ? [{ id: 'order-a' }, { id: 'order-b' }] : [] }
+  } } as never
+  await lockProductionOrdersByQuoteIds(client, ['quote-a', 'quote-b', 'quote-a'])
+  assert.deepEqual(calls[0]?.params, [['quote-a', 'quote-b']])
+  assert.equal(calls[0]?.sql.includes("workflowEntry"), false)
+  assert.deepEqual(calls.filter(({ sql }) => sql.includes('pg_advisory_xact_lock')).map(({ params }) => params?.[0]), ['order-a', 'order-b'])
+  assert.deepEqual(calls.filter(({ sql }) => sql.includes('FOR UPDATE')).map(({ params }) => params?.[0]), ['order-a', 'order-b'])
+  assert.ok(calls.findLastIndex(({ sql }) => sql.includes('pg_advisory_xact_lock')) < calls.findIndex(({ sql }) => sql.includes('FOR UPDATE')))
+})
 import { applyProductionAction } from './production-order-actions.js'
 import { SUPPLIER_ROSTER_NAME_FIELD, SUPPLIER_ROSTER_PURCHASER_FIELD } from '../../shared/reference-config.js'
 
@@ -50,7 +64,7 @@ for (const role of ['design_dev', 'quoter']) test(role + ' supplements a followe
   const client = { query: async (sql: string, params?: unknown[]) => {
     queries.push({ sql, params })
     if (sql.includes('SELECT po.id, po.feishu_record_id')) return { rows: [{ id: 'production', feishu_record_id: null, create_method: 'manual', order_type: '大货', void_status: null, cad_result: null, sample_result: null, remake_result: null, shipped: null, contract_exported_at: null, handler_union_id: null, salesperson_union_id: 'on-creator', workflow_status: '工费确认中', payload: { workflowEntry: 'labor', needsCadConfirmation: true, sku: 'NORMAL-SKU', orderQuantity: 100, needsMold: true } }] }
-    if (sql.includes('SELECT 1 FROM users')) return { rows: [{}] }
+    if (sql.includes('SELECT u.name FROM users u')) return { rows: [{ name: '跟单员' }] }
     return { rows: [] }
   }, release() {} }
   const pool = { query: async () => ({ rows: [{ code: role }] }), connect: async () => client } as never

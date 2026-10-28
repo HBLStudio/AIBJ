@@ -11,7 +11,24 @@ export function productionEntityUrl(config: Pick<AppConfig, 'PUBLIC_BASE_URL' | 
 
 const PRODUCTION_NOTIFY_JOB = 'feishu.notification.production.text'
 
-type NotifyCopy = { title: string; body: string; recipient: 'follower' | 'salesperson' | 'quoter' | 'purchaser' }
+export async function enqueueProductionWithdrawalNotifications(
+  client: Pick<Pool, 'query'>,
+  config: Pick<AppConfig, 'PUBLIC_BASE_URL' | 'WEB_BASE_URL'>,
+  input: { orderId: string; eventId: string; actorUnionId: string; recipientUnionIds: Array<string | null | undefined> },
+) {
+  const copy = productionNotifyCopy('withdraw_submission')!
+  const recipients = new Set(input.recipientUnionIds.map((id) => id?.trim()).filter((id): id is string => Boolean(id)))
+  for (const recipientUnionId of recipients) {
+    await sendProductionTextNotification(client, config, {
+      orderId: input.orderId, recipientUnionId, actorUnionId: input.actorUnionId,
+      notificationType: 'production.withdraw_submission', title: copy.title, body: copy.body,
+      requirePersisted: true,
+      dedupeKey: `production.withdraw_submission:${input.orderId}:${input.eventId}:${recipientUnionId}`,
+    })
+  }
+}
+
+type NotifyCopy = { title: string; body: string; recipient: 'follower' | 'salesperson' | 'quoter' | 'purchaser' | 'quoter_and_purchaser' }
 
 export function productionProcurementNotifyCopy(orderType: string | null | undefined, needsMold = false): { title: string; body: string; roles: Array<'follower' | 'salesperson'> } | null {
   if (orderType === '样品') return { title: '样品待提交影像', body: '供应商合同已下发，流程进入样品影像提交。\n下一步：请跟进样品生产，产品就绪后使用手机提交照片和视频。', roles: ['follower'] }
@@ -54,6 +71,7 @@ export function productionNotifyCopy(action: ProductionAction, extra?: string, r
   if (action === 'confirm_remake' && extra === '确认退货') return copy('生产单已确认退货', '跟单已确认退货，该生产流程已终止。', '如仍需生产，请另行新建生产单。', 'salesperson')
   if (action === 'confirm_supplier' && extra === 'skip_labor') return copy('待合同下单', '跟单已确认供应商，并选择直接合同下单；本次已跳过工费审核。', '请进入合同下单工作台，核对合同资料并下发供应商合同。', 'purchaser')
   if (action === 'confirm_supplier') return copy('工费待报价处理', '跟单已确认供应商，工费已进入报价处理。', '请进入工费审核工作台，完善工费后提交老板审核。', 'quoter')
+  if (action === 'withdraw_submission') return copy('生产单已撤回至待确认供应商', '跟单已撤回工费审核或合同下单，流程已回到供应商确认。', '请暂停本轮工费或合同处理；已保存内容保留为草稿，待跟单重新确认供应商、报价员和工费路径后按新提交继续处理。', 'quoter_and_purchaser')
   if (action === 'submit_sample_photos' || action === 'submit_mold_photos') {
     const media = action === 'submit_mold_photos' ? '模具' : product
     const options = orderType === '大货' ? '入库发货或重新制作' : '入库发货、确认做大货或重新制作'
@@ -98,23 +116,27 @@ export async function notifyProductionAction(
     const copy = productionNotifyCopy(input.action, extra, input.reason, order.order_type, order.workflow_status)
     if (!copy) return
     const follower = order.handler_union_id || order.payload_handler
-    const recipient = copy.recipient === 'follower'
-      ? follower
-      : copy.recipient === 'quoter'
-        ? order.quoter_union_id
-        : copy.recipient === 'purchaser'
-          ? order.purchaser_union_id
-          : order.salesperson_union_id
-    await sendProductionTextNotification(pool, config, {
-      orderId: input.orderId,
-      recipientUnionId: recipient,
-      actorUnionId: input.actorUnionId,
-      allowSelf: input.action === 'confirm_order',
-      notificationType: `production.${input.action}`,
-      title: copy.title,
-      body: copy.body,
-      dedupeKey: `production.${input.action}:${input.orderId}:${input.extra ?? ''}:${Date.now()}`,
-    })
+    const recipients = copy.recipient === 'quoter_and_purchaser'
+      ? [order.quoter_union_id, order.purchaser_union_id]
+      : [copy.recipient === 'follower'
+        ? follower
+        : copy.recipient === 'quoter'
+          ? order.quoter_union_id
+          : copy.recipient === 'purchaser'
+            ? order.purchaser_union_id
+            : order.salesperson_union_id]
+    for (const recipientUnionId of new Set(recipients.map((id) => id?.trim()).filter((id): id is string => Boolean(id))) ) {
+      await sendProductionTextNotification(pool, config, {
+        orderId: input.orderId,
+        recipientUnionId,
+        actorUnionId: input.actorUnionId,
+        allowSelf: input.action === 'confirm_order',
+        notificationType: `production.${input.action}`,
+        title: copy.title,
+        body: copy.body,
+        dedupeKey: `production.${input.action}:${input.orderId}:${input.extra ?? ''}:${Date.now()}:${recipientUnionId}`,
+      })
+    }
   } catch {
     return
   }
@@ -132,6 +154,7 @@ async function sendProductionTextNotification(
     title: string
     body: string
     dedupeKey: string
+    requirePersisted?: boolean
   },
 ) {
   const recipient = input.recipientUnionId?.trim()
@@ -147,7 +170,10 @@ async function sendProductionTextNotification(
     deliveryChannel: 'feishu',
     dedupeKey: input.dedupeKey,
   })
-  if (!notificationId) return
+  if (!notificationId) {
+    if (input.requirePersisted) throw new Error('production_order_notification_failed')
+    return
+  }
   await enqueueJob(pool, PRODUCTION_NOTIFY_JOB, { notificationId })
 }
 

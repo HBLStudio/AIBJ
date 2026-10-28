@@ -1,0 +1,169 @@
+import { expect, test, type Page } from '@playwright/test'
+
+async function mobileFixture(page: Page, extraTasks = 0, admin = false) {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => {
+    localStorage.setItem('e2e-user-agent', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile')
+    localStorage.setItem('e2e-platform', 'iPhone')
+    localStorage.setItem('e2e-touch-points', '5')
+    Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => localStorage.getItem('e2e-user-agent') })
+    Object.defineProperty(navigator, 'platform', { configurable: true, get: () => 'iPhone' })
+    Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, get: () => 5 })
+  })
+  const requests: URL[] = []
+  const submissions: Array<{ body: unknown; mobileMarker: string | undefined }> = []
+  const uploads: string[] = []
+  const control = { fail: false, writes: 0 }
+  const records = [
+    { id: 'mobile-product', businessId: 'SC202610280001', sku: 'ZC02-P-1.5-5M', businessSku: 'BUSINESS-001', followerSku: 'ZC02-P-1.5-5M', mabangOrder: 'MB20261028', orderType: '大货', status: '待提交样品图', actions: ['submit_sample_photos'], productionRequirements: '925 银水波链，长五米', followerRequirements: '入库前卷好', image: null },
+    { id: 'mobile-mold', businessId: 'SC202610280002', sku: 'MOLD-002', businessSku: 'MOLD-002', followerSku: null, mabangOrder: null, orderType: '大货', status: '待提交模具影像', actions: ['submit_mold_photos'], productionRequirements: '', followerRequirements: null, image: null },
+  ]
+  for (let index = 0; index < extraTasks; index++) records.push({ ...records[0], id: 'mobile-extra-' + index, businessId: 'SC20261028' + String(index + 1000), sku: 'MOBILE-EXTRA-' + index })
+  await page.route('**/api/**', async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (request.method() !== 'GET') control.writes++
+    if (url.pathname === '/api/auth/me') return route.fulfill({ json: { user: { unionId: 'mobile-owner', name: '手机用户', grayEnabled: true, roles: admin ? [{ code: 'super_admin', name: '超级管理员' }] : [{ code: 'order_follower', name: '跟单员' }, { code: 'sales', name: '业务员' }] } } })
+    if (url.pathname === '/api/production-media-tasks') {
+      requests.push(url)
+      if (control.fail) return route.fulfill({ status: 503, json: { error: 'database_not_configured' } })
+      const kind = url.searchParams.get('kind')
+      const query = (url.searchParams.get('query') || '').toLowerCase()
+      const selected = records.filter((record) => ['待提交样品图', '待提交模具影像'].includes(record.status) && (!kind || kind === 'all' || (kind === 'mold') === (record.status === '待提交模具影像')) && JSON.stringify(record).toLowerCase().includes(query))
+      const currentPage = Number(url.searchParams.get('page') || '1')
+      return route.fulfill({ json: { records: selected.slice((currentPage - 1) * 20, currentPage * 20).map((record) => ({ ...record, kind: record.status === '待提交模具影像' ? 'mold' : 'product' })), total: selected.length, page: currentPage, pageSize: 20 } })
+    }
+    if (url.pathname.endsWith('/actions')) {
+      submissions.push({ body: request.postDataJSON(), mobileMarker: request.headers()['x-aibj-mobile-production'] })
+      const submitted = records.find((item) => url.pathname.includes('/' + item.id + '/') || url.pathname.includes('/' + item.businessId + '/'))
+      if (submitted) { submitted.status = '待确认样品'; submitted.actions = [] }
+      return route.fulfill({ json: { id: submitted?.id } })
+    }
+    if (request.method() === 'PATCH') uploads.push(request.postData() || '')
+    const record = records.find((item) => url.pathname.endsWith('/' + item.id) || url.pathname.endsWith('/' + item.businessId))
+    if (record) return route.fulfill({ json: { ...record, feishuRecordId: null, createMethod: 'manual', createMethodLabel: '人工创建', cadResult: '可生产', sampleResult: null, remakeResult: null, shipped: null, voidStatus: null, voided: false, complete: false, handler: { unionId: 'mobile-owner', name: '手机用户' }, salesperson: { unionId: 'mobile-owner', name: '手机用户' }, payload: {}, syncStatus: 'local_only', cadImages: [], productImages: [], sampleImages: [], moldImages: [], canEditSalesFields: false, canEditFollowerFields: false, cadConfirmedAt: null, sampleConfirmedAt: null, sampleReturnedAt: null, workflowEvents: [] } })
+    return route.fulfill({ json: { records: [], comments: [], notifications: [], unreadCount: 0, users: [] } })
+  })
+  await page.goto('/production-orders')
+  await expect(page.getByRole('heading', { name: '待提交影像', exact: true })).toBeVisible({ timeout: 15000 })
+  return { requests, control, submissions, uploads }
+}
+
+test('phone production opens personal media cards with search and direct capture', async ({ page }, testInfo) => {
+  const state = await mobileFixture(page)
+  await expect(page.getByRole('heading', { name: '待提交影像', exact: true })).toBeVisible({ timeout: 5000 })
+  await expect(page.getByRole('table')).toHaveCount(0)
+  await expect.poll(() => state.requests.at(-1)?.searchParams.get('kind')).toBe('all')
+  const search = page.getByRole('searchbox', { name: '搜索影像任务' })
+  for (const query of ['BUSINESS-001', 'SC202610280001', 'MB20261028', '水波链']) {
+    await search.fill(query)
+    await expect(page.getByRole('link', { name: /提交大货影像/ })).toHaveCount(1)
+    await expect(page.getByRole('link', { name: /提交模具影像/ })).toHaveCount(0)
+    await expect.poll(() => state.requests.at(-1)?.searchParams.get('query')).toBe(query)
+  }
+  await page.getByRole('button', { name: '清空搜索' }).click()
+  await expect(page.getByRole('link', { name: /提交模具影像/ })).toHaveCount(1)
+  await page.getByRole('button', { name: '模具影像', exact: true }).click()
+  await expect(page.getByRole('link', { name: /提交大货影像/ })).toHaveCount(0)
+  await expect.poll(() => state.requests.at(-1)?.searchParams.get('kind')).toBe('mold')
+  for (const width of [320, 375, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+  await page.screenshot({ path: testInfo.outputPath('mobile-media-tasks.png'), fullPage: true })
+  await page.getByRole('link', { name: /提交模具影像/ }).click()
+  await expect(page.getByRole('button', { name: '拍照打开相机' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '拍视频打开摄像机' })).toBeVisible()
+  await expect(page.getByRole('img', { name: '当前生产单链接二维码' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '提交', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: '返回列表' }).click()
+  await expect(page.getByRole('button', { name: '模具影像', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  expect(state.control.writes).toBe(0)
+})
+
+test('phone media search empty and failed refresh have recoverable states', async ({ page }) => {
+  const state = await mobileFixture(page)
+  await expect(page.getByRole('heading', { name: '待提交影像', exact: true })).toBeVisible({ timeout: 5000 })
+  await page.getByRole('searchbox', { name: '搜索影像任务' }).fill('找不到的生产单')
+  await expect(page.getByText('没有匹配的影像任务', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '清空搜索' }).click()
+  await expect(page.getByRole('link', { name: /提交大货影像/ })).toHaveCount(1)
+  state.control.fail = true
+  await page.getByRole('button', { name: '刷新影像任务' }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByRole('link', { name: /提交大货影像/ })).toHaveCount(1)
+  state.control.fail = false
+  await page.getByRole('button', { name: '重试', exact: true }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(state.control.writes).toBe(0)
+})
+
+test('phone media pagination retries a failed page without losing loaded tasks', async ({ page }) => {
+  const state = await mobileFixture(page, 23)
+  const cards = page.getByRole('list', { name: '影像任务列表' }).getByRole('listitem')
+  await expect(cards).toHaveCount(20)
+  state.control.fail = true
+  await page.getByRole('button', { name: '加载更多' }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(cards).toHaveCount(20)
+  await expect(page.getByRole('button', { name: '加载更多' })).toBeDisabled()
+  state.control.fail = false
+  await page.getByRole('button', { name: '重试', exact: true }).click()
+  await expect(cards).toHaveCount(25)
+  await expect(page.getByRole('button', { name: '加载更多' })).toHaveCount(0)
+  await expect.poll(() => state.requests.at(-1)?.searchParams.get('page')).toBe('2')
+  expect(state.control.writes).toBe(0)
+})
+
+test('phone media search waits for Chinese composition and clears failed filter results', async ({ page }) => {
+  const state = await mobileFixture(page)
+  const search = page.getByRole('searchbox', { name: '搜索影像任务' })
+  await expect(page.getByRole('link', { name: /提交大货影像/ })).toHaveCount(1)
+  const before = state.requests.length
+  await search.dispatchEvent('compositionstart')
+  await search.fill('水波链')
+  await page.waitForTimeout(350)
+  expect(state.requests.length).toBe(before)
+  await search.dispatchEvent('compositionend')
+  await expect.poll(() => state.requests.at(-1)?.searchParams.get('query')).toBe('水波链')
+  await expect(page.getByRole('link', { name: /提交大货影像/ })).toHaveCount(1)
+  state.control.fail = true
+  await page.getByRole('button', { name: '模具影像', exact: true }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByRole('link', { name: /提交大货影像/ })).toHaveCount(0)
+  expect(state.control.writes).toBe(0)
+})
+
+test('mobile administrator header and capture controls fit a 320px phone', async ({ page }, testInfo) => {
+  await mobileFixture(page, 0, true)
+  await page.setViewportSize({ width: 320, height: 740 })
+  await expect(page.getByRole('button', { name: '身份切换', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: /提交大货影像/ })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.getByRole('link', { name: /提交大货影像/ }).click()
+  for (const name of ['拍照打开相机', '拍视频打开摄像机', '提交']) {
+    const button = page.getByRole('button', { name, exact: true })
+    await button.scrollIntoViewIfNeeded()
+    await expect(button).toBeInViewport({ ratio: 1 })
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: testInfo.outputPath('mobile-capture-320.png'), fullPage: true })
+})
+
+test('phone media mold capture uploads photo and video before advancing the task', async ({ page }) => {
+  const state = await mobileFixture(page)
+  await page.getByRole('link', { name: /提交模具影像/ }).click()
+  const submit = page.getByRole('button', { name: '提交', exact: true })
+  await expect(submit).toBeDisabled()
+  await page.getByLabel('拍摄模具照片').setInputFiles({ name: 'mold-photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('photo') })
+  await expect(submit).toBeDisabled()
+  await page.getByLabel('拍摄模具视频').setInputFiles({ name: 'mold-video.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video') })
+  await expect(submit).toBeEnabled()
+  await submit.click()
+  await expect.poll(() => state.submissions).toEqual([{ body: { action: 'submit_mold_photos' }, mobileMarker: '1' }])
+  expect(state.uploads.join('')).toContain('mold-photo.jpg')
+  expect(state.uploads.join('')).toContain('mold-video.mp4')
+  await page.getByRole('button', { name: '返回列表', exact: true }).click()
+  await expect(page.getByRole('link', { name: /提交模具影像/ })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: /提交大货影像/ })).toHaveCount(1)
+})

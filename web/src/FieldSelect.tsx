@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { filterFieldSelectItems, useFieldSelectClipboard } from './fieldSelectClipboard'
@@ -36,7 +36,11 @@ export function FieldSelect({
   invalid = false,
   size = 'md',
   renderValue,
+  renderOption,
   onChange,
+  autoFocus = false,
+  onBlur,
+  onCancel,
 }: {
   ariaLabel: string
   value: string
@@ -49,7 +53,11 @@ export function FieldSelect({
   invalid?: boolean
   size?: 'sm' | 'md'
   renderValue?: (option: FieldSelectOption) => ReactNode
+  renderOption?: (option: FieldSelectOption) => ReactNode
   onChange: (value: string) => void
+  autoFocus?: boolean
+  onBlur?: () => void
+  onCancel?: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -60,6 +68,15 @@ export function FieldSelect({
   const searchInputRef = useRef<HTMLInputElement>(null)
   const typeaheadRef = useRef({ query: '', at: 0 })
   const listId = useId()
+  useLayoutEffect(() => {
+    if (autoFocus) rootRef.current?.querySelector<HTMLButtonElement>('[role="combobox"]')?.focus()
+  }, [autoFocus])
+  const handleBlur = (event: FocusEvent) => {
+    const target = event.relatedTarget
+    if (target instanceof Node && (rootRef.current?.contains(target) || menuRef.current?.contains(target))) return
+    setOpen(false)
+    onBlur?.()
+  }
   const items = buildItems(options, value, includeEmpty, emptyLabel)
   const displayed = searchable ? filterFieldSelectItems(items, query) : items
   const selected = items.find((item) => item.value === value) ?? items[0]
@@ -79,13 +96,17 @@ export function FieldSelect({
     if (!open) return
     const close = (event: MouseEvent) => {
       const target = event.target as Node
-      if (!rootRef.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false)
+      if (!rootRef.current?.contains(target) && !menuRef.current?.contains(target)) {
+        setOpen(false)
+        onBlur?.()
+      }
     }
     const escape = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       event.preventDefault()
       event.stopPropagation()
       setOpen(false)
+      onCancel?.()
     }
     window.addEventListener('mousedown', close)
     window.addEventListener('keydown', escape, true)
@@ -93,7 +114,7 @@ export function FieldSelect({
       window.removeEventListener('mousedown', close)
       window.removeEventListener('keydown', escape, true)
     }
-  }, [open])
+  }, [open, onBlur, onCancel])
 
   useLayoutEffect(() => {
     if (!open || !rootRef.current) return
@@ -146,6 +167,8 @@ export function FieldSelect({
 
   const choose = (next: string) => {
     onChange(next)
+    // Inline editors keep focus until the user leaves the cell.
+    if (onBlur) rootRef.current?.querySelector<HTMLButtonElement>('[role="combobox"]')?.focus()
     setOpen(false)
   }
 
@@ -160,7 +183,7 @@ export function FieldSelect({
   }
 
   const onListKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (disabled) return
+    if (disabled || event.nativeEvent.isComposing) return
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       if (!open) openMenu()
@@ -198,6 +221,12 @@ export function FieldSelect({
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (disabled) return
+    if (event.key === 'Escape' && onCancel) {
+      event.preventDefault()
+      event.stopPropagation()
+      onCancel()
+      return
+    }
     if (searchable && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault()
       openMenu(event.key)
@@ -237,7 +266,7 @@ export function FieldSelect({
               active ? 'bg-[#eef8f5] text-[#1f5f46]' : checked ? 'text-[#1f5f46]' : 'text-[#40525b] hover:bg-[#f2f8f5]'
             }`}
           >
-            <span className="min-w-0 flex-1 whitespace-nowrap">{item.label}</span>
+            <span className="min-w-0 flex-1 whitespace-nowrap">{renderOption ? renderOption(item) : item.label}</span>
             {checked && <Check size={14} className="shrink-0 text-[#087f68]" />}
           </button>
         )
@@ -291,7 +320,7 @@ export function FieldSelect({
   ) : null
 
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className="relative" onBlur={onBlur ? handleBlur : undefined}>
       <button
         type="button"
         role="combobox"

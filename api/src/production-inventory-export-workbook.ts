@@ -9,6 +9,17 @@ export type ProductionInventoryExportRow = {
   supplier: string
   salesperson: string
   purchaser: string
+  productImages?: string[]
+  cadImages?: string[]
+}
+
+const TEMPLATE_COLUMN_COUNT = 77
+const PRODUCT_IMAGE_COLUMN = 1
+const CAD_IMAGE_COLUMN = 2
+const TEMPLATE_COLUMN_OFFSET = 2
+
+function copyCellStyle(source: ExcelJS.Cell, target: ExcelJS.Cell) {
+  target.style = structuredClone(source.style)
 }
 
 export async function createProductionInventoryWorkbook(rows: ProductionInventoryExportRow[], exportedAt = new Date()) {
@@ -22,27 +33,38 @@ export async function createProductionInventoryWorkbook(rows: ProductionInventor
   const workbook = new ExcelJS.Workbook()
   const sheet = workbook.addWorksheet(source.name)
   sheet.getRow(1).height = source.getRow(1).height
-  for (let column = 1; column <= 77; column += 1) {
-    const target = sheet.getCell(1, column)
+  for (let column = 1; column <= TEMPLATE_COLUMN_COUNT; column += 1) {
+    const targetColumn = column + TEMPLATE_COLUMN_OFFSET
+    const target = sheet.getCell(1, targetColumn)
     target.value = source.getCell(1, column).value
-    target.style = structuredClone(source.getCell(1, column).style)
-    sheet.getColumn(column).width = source.getColumn(column).width
+    copyCellStyle(source.getCell(1, column), target)
+    sheet.getColumn(targetColumn).width = source.getColumn(column).width
+  }
+  for (const [column, label] of [[PRODUCT_IMAGE_COLUMN, '产品图'], [CAD_IMAGE_COLUMN, 'CAD图']] as const) {
+    const target = sheet.getCell(1, column)
+    target.value = label
+    copyCellStyle(source.getCell(1, TEMPLATE_COLUMN_COUNT), target)
+    sheet.getColumn(column).width = 32
   }
   for (const [index, item] of rows.entries()) {
     const row = sheet.getRow(index + 2)
-    for (let column = 1; column <= 77; column += 1) {
-      row.getCell(column).style = structuredClone(source.getCell(2, column).style)
+    for (let column = 1; column <= TEMPLATE_COLUMN_COUNT; column += 1) {
+      copyCellStyle(source.getCell(2, column), row.getCell(column + TEMPLATE_COLUMN_OFFSET))
     }
-    row.getCell('A').value = item.sku || null
-    row.getCell('A').numFmt = '@'
-    row.getCell('B').value = item.requirements || null
-    row.getCell('C').value = PRODUCTION_INVENTORY_SKU_STATUS
-    row.getCell('Q').value = PRODUCTION_INVENTORY_WAREHOUSE
-    row.getCell('W').value = item.supplier || null
-    row.getCell('AB').value = item.salesperson || null
-    row.getCell('AC').value = item.purchaser || null
-    row.getCell('BY').value = item.salesperson || null
-    // AV (库存图片地址) and all unmapped columns stay empty per the template.
+    copyCellStyle(source.getCell(2, TEMPLATE_COLUMN_COUNT), row.getCell(PRODUCT_IMAGE_COLUMN))
+    copyCellStyle(source.getCell(2, TEMPLATE_COLUMN_COUNT), row.getCell(CAD_IMAGE_COLUMN))
+    row.getCell('C').value = item.sku || null
+    row.getCell('C').numFmt = '@'
+    row.getCell('D').value = item.requirements || null
+    row.getCell('E').value = PRODUCTION_INVENTORY_SKU_STATUS
+    row.getCell('S').value = PRODUCTION_INVENTORY_WAREHOUSE
+    row.getCell('Y').value = item.supplier || null
+    row.getCell('AD').value = item.salesperson || null
+    row.getCell('AE').value = item.purchaser || null
+    row.getCell('CA').value = item.salesperson || null
+    row.getCell(PRODUCT_IMAGE_COLUMN).value = item.productImages?.filter(Boolean).join(';') || null
+    row.getCell(CAD_IMAGE_COLUMN).value = item.cadImages?.filter(Boolean).join(';') || null
+    // The original AV (库存图片地址), now AX, and other unmapped columns stay empty.
   }
   const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(exportedAt).replaceAll('-', '')
   return { buffer: Buffer.from(await workbook.xlsx.writeBuffer()), fileName: `库存SKU_${day}.xlsx` }

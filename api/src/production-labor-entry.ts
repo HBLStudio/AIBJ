@@ -3,12 +3,27 @@ import { findSupplierRoster } from './purchaser-users.js'
 
 type Client = Pick<PoolClient, 'query'>
 
-export async function lockProductionLaborOrder(client: Client, quoteId: string) {
-  await client.query(
-    `SELECT po.id FROM production_orders po JOIN production_quotes pq ON pq.production_order_id = po.id
-      WHERE pq.id = $1 AND pq.deleted_at IS NULL AND po.deleted_at IS NULL
-        AND po.payload->>'workflowEntry' = 'labor' FOR UPDATE OF po`, [quoteId],
+export async function lockProductionOrdersByQuoteIds(client: Client, quoteIds: string[]) {
+  const ids = [...new Set(quoteIds.map((id) => id.trim()).filter(Boolean))]
+  if (!ids.length) return
+  const orders = await client.query<{ id: string }>(
+    `SELECT DISTINCT po.id::text AS id
+       FROM production_orders po
+       JOIN production_quotes pq ON pq.production_order_id = po.id
+      WHERE pq.id = ANY($1::uuid[]) AND pq.deleted_at IS NULL AND po.deleted_at IS NULL
+      ORDER BY po.id::text`,
+    [ids],
   )
+  for (const order of orders.rows) {
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))', [order.id])
+  }
+  for (const order of orders.rows) {
+    await client.query('SELECT id FROM production_orders WHERE id = $1 FOR UPDATE', [order.id])
+  }
+}
+
+export async function lockProductionLaborOrder(client: Client, quoteId: string) {
+  await lockProductionOrdersByQuoteIds(client, [quoteId])
 }
 
 export async function syncProductionLaborSupplier(client: Client, quoteId: string, fields: Record<string, unknown>) {

@@ -1,0 +1,73 @@
+import type { FastifyInstance } from 'fastify'
+import type { Pool } from 'pg'
+import type { AppConfig } from '../../shared/config.js'
+import { PRODUCTION_MEDIA_KINDS, type ProductionMediaKind } from '../../shared/production-media-tasks.js'
+import { productionVoidSql, productionWorkspaceVisibleSql } from '../../shared/production-workspace-views.js'
+import { businessRecordIdSql } from './business-record-ids.js'
+import { getSessionUser } from './feishu-auth.js'
+import { parseListPage, parseWorkspaceSearchTerms } from './labor-list-query.js'
+import { getPolicyActionKeys } from './permission-policies.js'
+import { applyProductionVisibility, canCreateProductionOrder, getProductionWorkspaceRoles, hasProductionWorkspaceAccess } from './production-order-access.js'
+import { firstProductionImage } from './production-order-fields.js'
+import { productionBusinessRequirementsSql, productionBusinessSkuSql, productionFollowerRequirementsSql, productionFollowerSkuSql, productionListFromSql, productionListMabangOrderSql, productionListOrderTypeSql, productionStatusSql } from './production-order-list-query.js'
+
+/** Match the detail action's role, owner, policy and completion checks before pagination. */
+export function productionMediaTasksSql(input: { kind: ProductionMediaKind; roles: Set<string>; actionKeys: Set<string>; me: string }) {
+  const admin = input.roles.has('super_admin')
+  const status = productionStatusSql()
+  const branches: string[] = []
+  if (input.kind !== 'mold' && input.actionKeys.has('production.submit_sample_photos') && (admin || input.roles.has('order_follower'))) {
+    branches.push(`((${status}) = '待提交样品图'${admin ? '' : ` AND COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) = ${input.me}`})`)
+  }
+  if (input.kind !== 'product' && input.actionKeys.has('production.submit_mold_photos') && (admin || canCreateProductionOrder(input.roles))) {
+    branches.push(`((${status}) = '待提交模具影像'${admin ? '' : ` AND po.salesperson_union_id = ${input.me}`})`)
+  }
+  return `(${branches.join(' OR ') || 'FALSE'}) AND NOT ${productionVoidSql()}
+    AND COALESCE(po.workflow_status, '') <> '已完成'
+    AND NOT ((${productionListOrderTypeSql}) = '样品' AND (COALESCE(po.shipped, '') = '已发货' OR COALESCE(po.sample_result, '') = '入库发货'))
+    AND NOT ((${productionListOrderTypeSql}) = '大货' AND COALESCE(po.shipped, '') = '已发货' AND COALESCE(current_pq.contract_status, '') IN ('已下发', '已变更'))`
+}
+
+export async function registerProductionMediaTaskRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
+  app.get('/api/production-media-tasks', async (request, reply) => {
+    const session = await getSessionUser(request, config, pool)
+    if (!session) return reply.code(401).send({ error: 'unauthenticated' })
+    if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+    const roles = await getProductionWorkspaceRoles(pool, session)
+    if (!hasProductionWorkspaceAccess(roles)) return reply.code(403).send({ error: 'production_workspace_forbidden' })
+    const query = request.query as { kind?: string; query?: string; page?: string; pageSize?: string }
+    const kind = query.kind || 'all'
+    if (!(PRODUCTION_MEDIA_KINDS as readonly string[]).includes(kind)) return reply.code(400).send({ error: 'invalid_production_media_kind' })
+    const { page, pageSize } = parseListPage(query)
+    const actionKeys = await getPolicyActionKeys(pool, session, 'production')
+    const followerSkuSql = roles.has('super_admin') || !roles.has('sales') ? productionFollowerSkuSql
+      : `CASE WHEN current_pq.contract_status IN ('已下发', '已变更') THEN ${productionFollowerSkuSql} ELSE '' END`
+    const skuSql = `COALESCE(NULLIF(${followerSkuSql}, ''), ${productionBusinessSkuSql})`
+    const values: Array<string | number | string[]> = []
+    const conditions = ['po.deleted_at IS NULL', productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY)]
+    applyProductionVisibility(conditions, values, roles, session.unionId)
+    values.push(session.unionId)
+    conditions.push(productionMediaTasksSql({ kind: kind as ProductionMediaKind, roles, actionKeys, me: `$${values.length}` }))
+    // Keep this owner parameter bound even for admin or a role with no permitted actions.
+    conditions.push(`$${values.length}::text IS NOT NULL`)
+    const searchFields = [businessRecordIdSql('production', 'po.id'), 'po.id::text', `COALESCE(po.feishu_record_id, '')`, productionBusinessSkuSql, followerSkuSql, productionListMabangOrderSql, productionBusinessRequirementsSql, productionFollowerRequirementsSql]
+    for (const term of parseWorkspaceSearchTerms(query.query)) {
+      values.push(`%${term}%`)
+      conditions.push(`(${searchFields.map((field) => `${field} ILIKE $${values.length}`).join(' OR ')})`)
+    }
+    const from = `FROM ${productionListFromSql} WHERE ${conditions.join(' AND ')}`
+    const counts = await pool.query<{ count: string }>(`SELECT COUNT(*)::text AS count ${from}`, values)
+    const total = Number(counts.rows[0]?.count || 0)
+    if (!total) return { records: [], total: 0, page, pageSize }
+    const result = await pool.query<{ id: string; business_id: string | null; sku: string; business_sku: string; follower_sku: string; mabang_order: string; order_type: string; status: string; product_images: unknown; production_requirements: string; follower_requirements: string; created_at: string }>(
+      `SELECT po.id, ${businessRecordIdSql('production', 'po.id')} AS business_id,
+        ${skuSql} AS sku, ${productionBusinessSkuSql} AS business_sku, ${followerSkuSql} AS follower_sku,
+        ${productionListMabangOrderSql} AS mabang_order, ${productionListOrderTypeSql} AS order_type, (${productionStatusSql()}) AS status,
+        po.payload->'productImages' AS product_images,
+        ${productionBusinessRequirementsSql} AS production_requirements, ${productionFollowerRequirementsSql} AS follower_requirements, po.created_at::text
+        ${from} ORDER BY po.created_at DESC, po.id DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+      [...values, pageSize, (page - 1) * pageSize],
+    )
+    return { records: result.rows.map((row) => ({ id: row.id, businessId: row.business_id, sku: row.sku || null, businessSku: row.business_sku || null, followerSku: row.follower_sku || null, mabangOrder: row.mabang_order || null, orderType: row.order_type || null, kind: row.status === '待提交模具影像' ? 'mold' : 'product', image: firstProductionImage(row.id, row.product_images)?.url || null, productionRequirements: row.production_requirements || null, followerRequirements: row.follower_requirements || null, createdAt: row.created_at })), total, page, pageSize }
+  })
+}

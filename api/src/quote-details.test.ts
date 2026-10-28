@@ -17,10 +17,10 @@ const row = (groupKey: string): QuoteDetailRow => ({
 });
 
 test("filters detail rows using normalized quote fields", () => {
-  const rows = [row("链条明细"), row("石头明细"), row("倒模费")];
+  const rows = [row("链条明细"), row("配件明细"), row("石头明细"), row("倒模费")];
   assert.deepEqual(
     allowedRowsForQuote(rows, { payload: { fields: { 材质: [{ text: "不锈钢" }], 款式: "戒指" } } }).map((item) => item.groupKey),
-    ["石头明细"],
+    ["链条明细", "配件明细", "石头明细"],
   );
 });
 

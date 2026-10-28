@@ -6,6 +6,27 @@ const event = (action: string, actorName: string, extra: { phase?: 'sample' | 'b
   action, actorName, createdAt: '2026-10-24T08:00:00Z', ...extra,
 })
 
+test('withdrawal starts a new supplier and approval round without reusing previous approval', () => {
+  const cad = event('production_order.confirm_cad', '原业务员', { cadResult: '可生产' })
+  const oldSupplier = event('production_order.confirm_supplier', '原跟单员')
+  const oldApproval = event('labor.approve', '原审核人')
+  const withdrawal = event('production_order.withdraw_submission', '撤回跟单员')
+  const events = [cad, oldSupplier, oldApproval, withdrawal]
+  const steps = productionWorkflowSteps('待确认供应商', '大货', { workflowEvents: events })
+  const supplier = steps.find((step) => step.key === 'supplier')!
+  const labor = steps.find((step) => step.key === 'labor')!
+  assert.equal(supplier.state, 'current')
+  assert.equal(labor.state, 'upcoming')
+  assert.equal(productionWorkflowStepEvent(supplier, events), undefined)
+  assert.equal(productionWorkflowStepEvent(labor, events), undefined)
+  assert.equal(productionWorkflowStepEvent(steps.find((step) => step.key === 'cad-review')!, events), cad)
+  const newSupplier = event('production_order.confirm_supplier', '重新确认人')
+  const newApproval = event('labor.approve', '重新审核人')
+  assert.equal(productionWorkflowStepEvent(supplier, [...events, newSupplier]), newSupplier)
+  assert.equal(productionWorkflowStepEvent(labor, [...events, newSupplier]), undefined)
+  assert.equal(productionWorkflowStepEvent(labor, [...events, newSupplier, newApproval]), newApproval)
+})
+
 test('contract progress keeps the last real issue rather than a later repeat export', () => {
   const step = productionWorkflowSteps('待提交样品图', '样品').find((item) => item.key === 'contract')!
   const issued = event('contract.export', '下单人', { beforeStatus: '未下发', afterStatus: '已下发' })
