@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   applyProductionVisibility,
+  canWriteProductionData,
   canCreateProductionOrder,
   getProductionWorkspaceRoles,
   hasProductionWorkspaceAccess,
@@ -13,6 +14,17 @@ test('followers can enter the production workspace but cannot create orders', ()
   assert.equal(canCreateProductionOrder(['sales']), true)
   assert.equal(canCreateProductionOrder(['super_admin']), true)
   assert.equal(canCreateProductionOrder(['sales', 'order_follower']), true)
+})
+
+test('production reader sees all records and cannot write production data', () => {
+  assert.equal(hasProductionWorkspaceAccess(['production_reader']), true)
+  assert.equal(canCreateProductionOrder(['production_reader']), false)
+  assert.equal(canWriteProductionData(['production_reader']), false)
+  const conditions: string[] = []
+  const values: Array<string | number | string[]> = []
+  applyProductionVisibility(conditions, values, ['production_reader'], 'on_reader')
+  assert.deepEqual(conditions, [])
+  assert.deepEqual(values, [])
 })
 
 test('gray design developers and quoters have owner scope, never all records', async () => {

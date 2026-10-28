@@ -3,6 +3,7 @@ import { ApiError, RequestTimeoutError, ResponseBodyTooLargeError } from './apiC
 import { IMAGE_TOO_SMALL_MESSAGE } from './uploadLimits'
 
 const apiErrorMessages: Record<string, string> = {
+  production_order_read_only: '当前身份为生产数据只读，只能查看，不能修改或评论。',
   production_batch_assignment_invalid: '请选择 1–100 条生产单及有效跟单员。',
   production_batch_assignment_check_failed: '整批未提交，请先逐条补齐资料或处理不可操作的记录。',
   production_batch_assignment_failed: '批量指派或资料保存失败，请刷新核对后重试。',

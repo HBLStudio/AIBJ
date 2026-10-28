@@ -54,6 +54,7 @@ const ROLE_HOME_ORDER: Array<[string, WorkspaceId]> = [
   ['order_follower', 'production'],
   ['purchaser', 'contract'],
   ['labor_fee_reader', 'labor'],
+  ['production_reader', 'production'],
 ]
 
 export function roleHomeWorkspace(roleCodes: string[], available: WorkspaceItem[] = workspaceCatalog): WorkspaceId | undefined {

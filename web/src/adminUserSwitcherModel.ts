@@ -28,6 +28,7 @@ export const roleWorkspaces: Record<string, string[]> = {
   purchaser: ['contract'],
   order_follower: ['production'],
   labor_fee_reader: ['labor'],
+  production_reader: ['production'],
 }
 
 export const previewRoleCatalog = [
@@ -38,6 +39,7 @@ export const previewRoleCatalog = [
   { code: 'purchaser', name: '采购员' },
   { code: 'order_follower', name: '跟单员' },
   { code: 'labor_fee_reader', name: '工费审核只读' },
+  { code: 'production_reader', name: '生产数据只读' },
 ] as const
 
 const actionLabels: Record<string, string> = {

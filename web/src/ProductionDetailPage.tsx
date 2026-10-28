@@ -43,10 +43,12 @@ export function ProductionDetailPage({
   onRecordIdChange,
   canSalesAct = false,
   canFollowAct = false,
+  canComment = false,
 }: {
   onRecordIdChange: (recordId: string | null) => void
   canSalesAct?: boolean
   canFollowAct?: boolean
+  canComment?: boolean
 }) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -375,7 +377,7 @@ export function ProductionDetailPage({
       {!detailQuery.isPending && detail && (
         <QuoteCommentPanel
           recordId={detail.id}
-          canEdit={!detail.voided}
+          canEdit={canComment && !detail.voided}
           canMarkQuoterComment={false}
           endpointPrefix="/api/production-workspace"
           refreshKey={commentsRefreshKey}

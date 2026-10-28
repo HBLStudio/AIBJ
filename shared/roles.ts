@@ -7,6 +7,7 @@ export const PERSONNEL_ROLES = [
   { code: 'purchaser', name: '采购员' },
   { code: 'order_follower', name: '跟单员' },
   { code: 'labor_fee_reader', name: '工费审核只读' },
+  { code: 'production_reader', name: '生产数据只读' },
 ] as const
 
 export type PersonnelRoleCode = (typeof PERSONNEL_ROLES)[number]['code']

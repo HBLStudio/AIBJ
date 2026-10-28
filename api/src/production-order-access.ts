@@ -2,9 +2,9 @@ import type { Pool } from 'pg'
 import { getPolicyRoles } from './permission-policies.js'
 import { hasProductionOwnerRole } from '../../shared/production-entry.js'
 
-export type ProductionWorkspaceRole = 'super_admin' | 'sales' | 'order_follower' | 'design_dev' | 'quoter'
+export type ProductionWorkspaceRole = 'super_admin' | 'sales' | 'order_follower' | 'design_dev' | 'quoter' | 'production_reader'
 
-const productionRoleCodes: ProductionWorkspaceRole[] = ['super_admin', 'sales', 'order_follower', 'design_dev', 'quoter']
+const productionRoleCodes: ProductionWorkspaceRole[] = ['super_admin', 'sales', 'order_follower', 'design_dev', 'quoter', 'production_reader']
 
 export async function getProductionWorkspaceRoles(
   pool: Pool,
@@ -18,7 +18,7 @@ export async function getProductionWorkspaceRoles(
 
 export function hasProductionWorkspaceAccess(roles: Iterable<string>) {
   const assigned = roles instanceof Set ? roles : new Set(roles)
-  return hasProductionOwnerRole(assigned) || assigned.has('order_follower')
+  return hasProductionOwnerRole(assigned) || assigned.has('order_follower') || assigned.has('production_reader')
 }
 
 export function canFollowProductionOrder(roles: Iterable<string>) {
@@ -35,7 +35,13 @@ export function canActOnProductionOrder(roles: Iterable<string>) {
 }
 
 export function productionSeesAll(roles: Iterable<string>) {
-  return (roles instanceof Set ? roles : new Set(roles)).has('super_admin')
+  const assigned = roles instanceof Set ? roles : new Set(roles)
+  return assigned.has('super_admin') || assigned.has('production_reader')
+}
+
+export function canWriteProductionData(roles: Iterable<string>) {
+  const assigned = roles instanceof Set ? roles : new Set(roles)
+  return ['super_admin', 'sales', 'order_follower', 'design_dev', 'quoter'].some((role) => assigned.has(role))
 }
 
 export function applyProductionVisibility(

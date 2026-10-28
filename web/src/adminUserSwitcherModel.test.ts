@@ -75,7 +75,7 @@ test('searching a role name keeps matching own-role chips and people', () => {
 
 test('empty search keeps actual identity, all own roles, and other users except self', () => {
   const ownRoles = ownRolePreviewsFor(currentUser)
-  assert.equal(filterOwnRolePreviews(ownRoles, '', currentUser.name).length, 7)
+  assert.equal(filterOwnRolePreviews(ownRoles, '', currentUser.name).length, 8)
   assert.equal(showActualIdentityRow('', currentUser.name), true)
   assert.equal(filterOtherPreviewUsers([previewUser(), { ...previewUser(), unionId: currentUser.unionId, name: currentUser.name }], '', currentUser.unionId).length, 1)
 })

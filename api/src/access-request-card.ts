@@ -1,7 +1,7 @@
 export const ACCESS_REQUEST_CONTACT_NAMES = ['黄彬琳', '王沈翔'] as const
 export const ACCESS_REQUEST_REVIEWER_NAME = '黄彬琳'
 
-export const WEB_WORKSPACE_ROLE_CODES = ['super_admin', 'sales', 'quoter', 'design_dev', 'boss', 'purchaser', 'order_follower', 'labor_fee_reader'] as const
+export const WEB_WORKSPACE_ROLE_CODES = ['super_admin', 'sales', 'quoter', 'design_dev', 'boss', 'purchaser', 'order_follower', 'labor_fee_reader', 'production_reader'] as const
 
 export const REQUESTABLE_ROLES = [
   { code: 'sales', name: '业务员', description: '珠宝报价工作台，提交并跟进自己的报价' },
@@ -9,6 +9,7 @@ export const REQUESTABLE_ROLES = [
   { code: 'boss', name: '老板', description: '工费审核和仪表盘，审核工费并查看报价数量' },
   { code: 'purchaser', name: '采购员', description: '合同下单工作台，导出供应商合同' },
   { code: 'labor_fee_reader', name: '工费审核只读', description: '工费审核工作台，只能查看不能修改' },
+  { code: 'production_reader', name: '生产数据只读', description: '生产数据工作台，可查看全部生产记录但不能修改' },
 ] as const
 
 export type RequestableRoleCode = (typeof REQUESTABLE_ROLES)[number]['code']
