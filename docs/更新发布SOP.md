@@ -221,6 +221,7 @@ pwsh.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\Rollback-AIB
 | 掉电/重启后 API 或 Worker 没起来 | 确认 `AIBJ-Caddy`、`AIBJ-Watcher` 为 Automatic + DelayedAutostart 且 Running；Watcher Recover 会起活动 API/Worker。维护窗口期间 Watcher 不会拉起 | 把 API/Worker 注册成 WinSW 服务；强杀 PID |
 | 公网仍是旧 UI | 确认 `/readyz` 已是新 ID；让用户硬刷新；抽生产 JS 是否含新代码 | 改 FRP 到 5174 |
 | 发布失败但旧站仍通 | 正常：预检/候选失败应保持旧活动状态 | 为「清理现场」杀旧 API |
+| 发布已切流却报旧 Worker PID 身份变化 | 以 `deploy/state.json` 和公网 `/readyz` 为准；脚本先保留并校验旧 Worker 进程句柄，再等待原进程退出，PID 复用不会误判或触碰新进程；日志中的 `[publish] ... finished in ...s` 用于定位真正慢的阶段 | 立刻整套重跑 Publish；不要对复用 PID 写 stop 文件或强杀 |
 | 发布失败且事务留下、代理状态不清 | 恢复脚本。结果不明就保持现场 | 猜应该切到哪一版 |
 | 旧 API 已 shutdown、端口无监听，但 PID 仍在 | 跑 `Recover-AIBJActiveRelease.ps1`。恢复器确认 drain 连接被拒且端口不再 Listen 后等待退出；仍不退出则保留该孤儿进程、继续停旧 Worker 并提交事务 | 强制结束该 PID；删事务文件再 Publish |
 | 旧 API 仍 Listen、无 Established、`activeRequests>0` 排空永不归零 | 这是计数泄漏（列表 keyset 绑错参数 + `send` 后切流跳过 `onResponse`）。源码必须扫掉已写出响应且套接字已死的请求，使计数归零后 Recover 才能 shutdown。Publish/Recover/Watch/Exit **仍然禁止**强杀仍在 Listen 的 API。2026-09-17 用户明确授权结束 PID 33200 是一次性例外，不得写成常规步骤 | 把强杀写进发布/恢复脚本；删事务再 Publish；杀 Watcher 抢锁 |

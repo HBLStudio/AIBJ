@@ -112,10 +112,10 @@ test('HTTP export authenticates and returns a real XLSX with the template defaul
   assert.ok(response.headers['content-disposition']!.includes('filename*=UTF-8'))
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(response.rawPayload as never)
-  assert.equal(workbook.worksheets[0]!.getCell('A2').value, '00123')
-  assert.equal(workbook.worksheets[0]!.getCell('B2').value, '跟单生产要求')
-  assert.equal(workbook.worksheets[0]!.getCell('C2').value, '等待开发')
-  assert.equal(workbook.worksheets[0]!.getCell('Q2').value, '默认仓库')
+  assert.equal(workbook.worksheets[0]!.getCell('C2').value, '00123')
+  assert.equal(workbook.worksheets[0]!.getCell('D2').value, '跟单生产要求')
+  assert.equal(workbook.worksheets[0]!.getCell('E2').value, '等待开发')
+  assert.equal(workbook.worksheets[0]!.getCell('S2').value, '默认仓库')
 })
 
 test('HTTP export retains all 39 selected rows with blank fields in a real XLSX', async (t) => {
@@ -133,11 +133,11 @@ test('HTTP export retains all 39 selected rows with blank fields in a real XLSX'
   const sheet = workbook.worksheets[0]!
   assert.equal(sheet.rowCount, 40)
   for (let index = 2; index <= 40; index += 1) {
-    assert.equal(sheet.getCell(`A${index}`).value, index === 40 ? '00123' : null)
-    assert.equal(sheet.getCell(`B${index}`).value, index === 40 ? '生产要求' : null)
-    assert.equal(sheet.getCell(`C${index}`).value, '等待开发')
-    assert.equal(sheet.getCell(`Q${index}`).value, '默认仓库')
-    for (const column of ['W', 'AB', 'AC', 'BY']) assert.equal(sheet.getCell(`${column}${index}`).value, null)
+    assert.equal(sheet.getCell(`C${index}`).value, index === 40 ? '00123' : null)
+    assert.equal(sheet.getCell(`D${index}`).value, index === 40 ? '生产要求' : null)
+    assert.equal(sheet.getCell(`E${index}`).value, '等待开发')
+    assert.equal(sheet.getCell(`S${index}`).value, '默认仓库')
+    for (const column of ['Y', 'AD', 'AE', 'CA']) assert.equal(sheet.getCell(`${column}${index}`).value, null)
   }
 })
 

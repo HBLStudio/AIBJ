@@ -95,14 +95,19 @@ if (-not $StatePath) { $StatePath = Join-Path $ProjectRoot 'deploy\state.json' }
 $TransitionPath = "$StatePath.transition.json"
 if (Test-Path $TransitionPath) { throw "An unfinished publish transition exists at $TransitionPath; recover it before publishing again" }
 if (-not $SkipPreflight) {
+  $preflightStopwatch = [Diagnostics.Stopwatch]::StartNew()
   $preflight = Join-Path $ProjectRoot 'scripts\windows\Test-AIBJDeployment.ps1'
   $pwsh = (Get-Command pwsh.exe -ErrorAction Stop).Source
   $preflightArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $preflight, '-ProjectRoot', $ProjectRoot, '-CaddyExe', $CaddyExe, '-NodeExe', $NodeExe, '-CaddyConfigPath', $CaddyConfigPath, '-StatePath', $StatePath, '-ProxyHealthUrl', $ProxyHealthUrl, '-BluePort', $BluePort, '-GreenPort', $GreenPort, '-Operation', 'publish')
   if (-not (Test-Path $StatePath) -and -not (Test-Path $CaddyConfigPath)) {
     $preflightArgs += @('-SkipProxyCheck', '-AllowMissingCaddyConfig')
   }
-  & $pwsh @preflightArgs
-  if ($LASTEXITCODE -ne 0) { throw "Deployment preflight failed ($LASTEXITCODE)" }
+  try {
+    & $pwsh @preflightArgs
+    if ($LASTEXITCODE -ne 0) { throw "Deployment preflight failed ($LASTEXITCODE)" }
+  } finally {
+    Write-Host ("[publish] preflight finished in {0:n1}s" -f $preflightStopwatch.Elapsed.TotalSeconds)
+  }
 }
 $releaseRoot = Join-Path $ProjectRoot 'releases'
 $releaseRootFull = [IO.Path]::GetFullPath($releaseRoot).TrimEnd('\') + '\'
@@ -118,6 +123,8 @@ New-Item -ItemType Directory -Force -Path $logDir, (Split-Path -Parent $CaddyCon
 
 function Invoke-Checked([string]$FilePath, [string[]]$ArgumentList, [string]$WorkingDirectory = $ProjectRoot) {
   $stopwatch = [Diagnostics.Stopwatch]::StartNew()
+  $commandLabel = Split-Path -Leaf $FilePath
+  if ($ArgumentList.Count -ge 2 -and $ArgumentList[0] -eq 'run') { $commandLabel += " run $($ArgumentList[1])" }
   Push-Location $WorkingDirectory
   try {
     & $FilePath @ArgumentList
@@ -125,7 +132,7 @@ function Invoke-Checked([string]$FilePath, [string[]]$ArgumentList, [string]$Wor
   } finally {
     Pop-Location
     $stopwatch.Stop()
-    Write-Host ("[publish] {0} finished in {1:n1}s" -f (Split-Path -Leaf $FilePath), $stopwatch.Elapsed.TotalSeconds)
+    Write-Host ("[publish] {0} finished in {1:n1}s" -f $commandLabel, $stopwatch.Elapsed.TotalSeconds)
   }
 }
 
@@ -351,25 +358,26 @@ function Wait-AibjProcessExit([int]$ProcessId, [int]$TimeoutSeconds = 20, [strin
 function Request-AibjWorkerStop([int]$ProcessId, [string]$StopFile, [int]$TimeoutSeconds = 20, [string]$ExpectedEntryPoint = '') {
   if ($ProcessId -le 0) { return }
   if (-not $StopFile) { throw "Worker PID $ProcessId has no release stop control file" }
-  if ($ExpectedEntryPoint -and -not (Test-AibjProcessIdentity $ProcessId $ExpectedEntryPoint)) {
-    throw "Worker PID $ProcessId does not match its expected entrypoint"
-  }
-  Write-AibjDurableText $StopFile ([string]$ProcessId)
-  $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-  while ((Get-Process -Id $ProcessId -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
-    if ($ExpectedEntryPoint -and -not (Test-AibjProcessIdentity $ProcessId $ExpectedEntryPoint)) {
-      $currentWorker = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
-      try {
-        if (-not $currentWorker) { break }
-        $currentWorker.Refresh()
-        if ($currentWorker.HasExited) { break }
-      } catch { break }
-      Write-Warning "Worker PID $ProcessId changed identity while stopping; leaving it untouched."
-      return
+  $workerProcess = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+  if (-not $workerProcess) { return }
+  try {
+    # Retain the original process handle before validating identity: PID reuse must
+    # neither fail a completed stop nor hide a still-running original Worker.
+    try { [void]$workerProcess.Handle } catch {
+      if ($workerProcess.HasExited) { return }
+      throw
     }
-    Start-Sleep -Milliseconds 250
+    if ($ExpectedEntryPoint -and -not (Test-AibjProcessIdentity $ProcessId $ExpectedEntryPoint)) {
+      if ($workerProcess.HasExited) { return }
+      throw "Worker PID $ProcessId does not match its expected entrypoint"
+    }
+    Write-AibjDurableText $StopFile ([string]$ProcessId)
+    if (-not $workerProcess.WaitForExit($TimeoutSeconds * 1000)) {
+      throw "Worker PID $ProcessId did not stop within $TimeoutSeconds seconds"
+    }
+  } finally {
+    $workerProcess.Dispose()
   }
-  if (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue) { throw "Worker PID $ProcessId did not stop within $TimeoutSeconds seconds" }
 }
 
 function Stop-AibjApiGracefully([int]$ProcessId, [int]$Port, [string]$ExpectedEntryPoint) {
