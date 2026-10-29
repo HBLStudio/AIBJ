@@ -49,7 +49,7 @@ export function ProductionColumnResizeHandle({ field, label, width, onChange, on
     onPointerUp={(event) => { if (drag.current?.pointerId === event.pointerId) finish() }} onPointerCancel={() => finish(true)} onLostPointerCapture={() => finish(true)}
     onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => { event.preventDefault(); event.stopPropagation(); onReset(field) }}
     onKeyDown={(event) => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); event.stopPropagation(); onChange(field, width + (event.key === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 50 : 10)) } }}
-    className={'group/resize absolute inset-y-0 right-0 z-20 flex w-2 cursor-col-resize touch-none items-center justify-center outline-none focus-visible:bg-[#d9f3eb] ' + (dragging ? 'bg-[#d9f3eb]' : 'hover:bg-[#d9f3eb]')}>
+    className={'group/resize absolute inset-y-0 right-0 z-20 flex w-2 cursor-col-resize touch-none items-center justify-end outline-none focus-visible:bg-[#d9f3eb] ' + (dragging ? 'bg-[#d9f3eb]' : 'hover:bg-[#d9f3eb]')}>
     <span aria-hidden="true" className={'h-full w-px ' + (dragging ? 'bg-[#087f68]' : 'bg-[#dce5e6] group-hover/resize:bg-[#087f68] group-focus-visible/resize:bg-[#087f68]')} />
   </div>
 }

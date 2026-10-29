@@ -1,0 +1,13 @@
+import { lazy, Suspense, useState } from 'react'
+import type { ProductionListRecord } from './productionWorkspaceTypes'
+
+const HistoryDialog = lazy(() => import('./ProductionHistoryDialog').then((module) => ({ default: module.ProductionHistoryDialog })))
+
+export function ProductionHistoryButton({ record }: { record: ProductionListRecord }) {
+  const [open, setOpen] = useState(false)
+  const label = record.businessId || record.id
+  return <>
+    <button type="button" aria-label={'历史 ' + label} title="查看本行已保存的修改与审批操作" onClick={(event) => { event.stopPropagation(); setOpen(true) }} onDoubleClick={(event) => event.stopPropagation()} className="inline-flex min-h-8 items-center justify-center rounded px-2 text-sm font-medium text-[#087f68] hover:bg-[#e8f5ef] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087f68]">历史</button>
+    {open && <Suspense fallback={<span role="status" className="sr-only">正在加载历史弹窗…</span>}><HistoryDialog recordId={record.id} recordLabel={label} sku={record.sku || ''} onClose={() => setOpen(false)} /></Suspense>}
+  </>
+}

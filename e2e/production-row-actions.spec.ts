@@ -32,7 +32,8 @@ test('fixed submit and void controls show green, red and disabled gray at both s
   const cells = page.locator('[data-production-actions]')
   await expect(cells).toHaveCount(6)
   for (let index = 0; index < 6; index++) {
-    await expect(cells.nth(index).getByRole('button')).toHaveText(['提交', '作废'])
+    await expect(cells.nth(index).getByRole('button')).toHaveText(['提交', '作废', '历史'])
+    await expect(cells.nth(index).getByRole('button', { name: /^历史 / })).toBeEnabled()
     for (const [label, enabled, color] of [['提交', [0, 1, 3].includes(index), 'rgb(8, 127, 104)'], ['作废', index < 4, 'rgb(196, 56, 56)']] as const) {
       const button = cells.nth(index).getByRole('button', { name: new RegExp('^' + label + ' ') })
       if (enabled) await expect(button).toBeEnabled(); else await expect(button).toBeDisabled()
@@ -141,7 +142,7 @@ test('follower void confirmation stays in the red void control and can retry a f
 test('withdrawal is handled inside the submit dialog instead of adding a row button', async ({ page }) => {
   const f = await workflowFixture(page, '工费确认中', ['withdraw_submission'])
   const controls = page.locator('[data-production-actions]').first()
-  await expect(controls.getByRole('button')).toHaveText(['提交', '作废'])
+  await expect(controls.getByRole('button')).toHaveText(['提交', '作废', '历史'])
   await expect(controls.getByRole('button', { name: /^作废 / })).toBeDisabled()
   await controls.getByRole('button', { name: /^提交 / }).click()
   const dialog = page.getByRole('dialog', { name: '列表办理：撤回提交', exact: true })

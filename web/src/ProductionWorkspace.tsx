@@ -1,5 +1,6 @@
 import { UnsavedChangesDialog } from './UnsavedChangesDialog'
 import { useProductionColumnWidths } from './useProductionColumnWidths'
+import { useProductionColumnNavigation } from './useProductionColumnNavigation'
 import { ProductionColumnResizeHandle } from './ProductionColumnResizeHandle'
 import { useUnsavedChangesWarning } from './useUnsavedChangesWarning'
 import { useProductionAttachmentPaste } from './useProductionAttachmentPaste'
@@ -226,6 +227,7 @@ function DesktopProductionWorkspace({
     setSelectedIds, onError: setError,
   })
   const visibleColumnIds = availableColumnOrder.filter((id) => visibleFieldIds.includes(id))
+  const locateColumn = useProductionColumnNavigation(tableRef, visibleColumnIds, (id) => setVisibleFieldIds((current) => current.includes(id) ? current : [...current, id]))
   const visibleColumns = pinWorkspaceFrozenColumns(visibleColumnIds, ['sku', 'image']).map((id) => productionFieldById.get(id)!).filter(Boolean)
   const cellSelection = useProductionCellSelection(records, visibleColumns.map((field) => field.id), { ids: selectedIds, clear: headerSelection.clear }, { access: editAccess, editing, notify })
   useProductionSelectionDismissal(tableRef, () => {
@@ -284,7 +286,7 @@ function DesktopProductionWorkspace({
             status={view}
             onStatusChange={() => undefined}
             onReset={() => { setQuery(''); setFilters([]); setSort(null); setPage(1) }}
-            action={<WorkspaceFieldControls fields={availableFields} columnOrder={availableColumnOrder} visibleFieldIds={visibleFieldIds} onToggle={toggleColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultProductionColumnOrder); setVisibleFieldIds(defaultProductionVisibleFields); columnWidths.reset() }} />}
+            action={<WorkspaceFieldControls fields={availableFields} columnOrder={availableColumnOrder} visibleFieldIds={visibleFieldIds} onToggle={toggleColumn} onLocate={locateColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultProductionColumnOrder); setVisibleFieldIds(defaultProductionVisibleFields); columnWidths.reset() }} />}
           />
           {(filters.length > 0 || sort) ? (
             <div className="mt-2">

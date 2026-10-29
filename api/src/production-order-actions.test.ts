@@ -77,6 +77,15 @@ test('persists a required action reason as a production comment in the same tran
 
   const comment = queries.find((item) => item.sql.includes('INSERT INTO production_order_comments'))
   assert.deepEqual(comment?.params, [orderId, 'on-sales', '测试业务员', '尺寸不对', 'confirm_cad:重画'])
+  const audit = queries.find((item) => item.sql.includes('INSERT INTO audit_logs'))!
+  const before = audit.params?.[4] as Record<string, unknown>
+  const after = audit.params?.[5] as Record<string, unknown>
+  assert.equal(before.status, '待确认CAD')
+  assert.equal(before.cadResult, null)
+  assert.equal(before.origin, 'test')
+  assert.equal(after.cad_result, '重画')
+  assert.equal(after.reason, '尺寸不对')
+  assert.equal(after.origin, 'test')
   const beginIndex = queries.findIndex((item) => item.sql === 'BEGIN')
   const commentIndex = queries.findIndex((item) => item.sql.includes('INSERT INTO production_order_comments'))
   const commitIndex = queries.findIndex((item) => item.sql === 'COMMIT')

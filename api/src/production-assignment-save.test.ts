@@ -66,6 +66,13 @@ test('assignment save commits all business fields and attachments with Feishu ou
     const saved = f.queries.find(({ sql }) => sql.startsWith('UPDATE production_orders'))!.params[1] as Record<string, unknown>
     assert.equal(saved.mabangOrder, 'MB-1'); assert.equal(saved.expectedQuantity, 100); assert.equal(saved.salePriceRmb, 90); assert.equal(saved.customerVersionFee, 0); assert.equal(saved.remark, '备注')
     assert.equal(saved.sku, 'QUOTE-SKU'); assert.equal(saved.style, '戒指'); assert.equal(saved.quoteDetails, '核对报价')
+    const audit = f.queries.find(({ sql }) => sql.includes('production_order.fields.save'))!
+    const before = audit.params[3] as Record<string, unknown>
+    const after = audit.params[4] as Record<string, unknown>
+    assert.equal(before.quoteDetails, '报价明细')
+    assert.equal(after.quoteDetails, '核对报价')
+    assert.deepEqual(after, saved)
+    assert.equal(before.sku, 'QUOTE-SKU')
     for (const slot of ['productImages', 'customerLogos', 'dxfFiles']) { const list = saved[slot] as Array<Record<string, unknown>>; assert.equal(list.length, 2); assert.ok(list[0].file_token); assert.ok(list[1].asset_id) }
     const fields = (f.queries.find(({ sql }) => sql.includes('INSERT INTO outbox_messages'))!.params[1] as { fields: Record<string, unknown> }).fields
     assert.deepEqual(fields.客户logo, saved.customerLogos); assert.deepEqual(fields.镭射DXF文件, saved.dxfFiles); assert.equal(fields['售价（RMB）'], 90)
@@ -86,7 +93,9 @@ test('inline attachment removal saves locally and synchronizes the remaining Fei
     assert.deepEqual(savedFields.客户logo, [])
     const syncFields = (f.queries.find(({ sql }) => sql.includes('INSERT INTO outbox_messages'))!.params[1] as { fields: Record<string, unknown> }).fields
     assert.deepEqual(syncFields.客户logo, [])
-    assert.ok(f.queries.some(({ sql }) => sql.includes('production_order.fields.save')))
+    const audit = f.queries.find(({ sql }) => sql.includes('production_order.fields.save'))!
+    assert.deepEqual(((audit.params[3] as Record<string, unknown>).fields as Record<string, unknown>).客户logo, [{ file_token: 'old-logo' }])
+    assert.deepEqual((audit.params[4] as Record<string, unknown>).customerLogos, [])
     assert.ok(f.queries.some(({ sql }) => sql === 'COMMIT'))
   } finally { await f.cleanup() }
 })

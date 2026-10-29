@@ -357,7 +357,7 @@ async function saveProductionWorkspaceRecord(
     await client.query(
       `INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source)
        VALUES ($1, $2, 'production_order.fields.save', 'production_order', $3, $4, $5, 'web')`,
-      [session.userId, session.actingAsRole ?? null, orderId, { sku: row.sku }, { ...patch.payload, ...businessPatch.payload, ...Object.fromEntries(ATTACHMENT_SLOTS.filter((slot) => uploadedMeta[slot].length).map((slot) => [slot, uploadedMeta[slot]])), ...(input.removeAttachments?.length ? { removedAttachments: input.removeAttachments } : {}) }],
+      [session.userId, session.actingAsRole ?? null, orderId, { ...payload, sku: row.sku }, { ...nextPayload, sku: input.sku ?? row.sku }],
     )
     await enqueueProductionUpdate(client, orderId, row.feishu_record_id, feishuFields)
     await client.query('COMMIT')

@@ -133,6 +133,7 @@ export async function applyProductionAction(
       }
     }
     const payload = payloadRecord(row.payload)
+    const historyBefore = structuredClone({ ...payload, handler_union_id: row.handler_union_id || payload.handlerId || null, cadResult: row.cad_result, sampleResult: row.sample_result, voidStatus: row.void_status, orderType: row.order_type, status: row.workflow_status, remakeResult: row.remake_result, shipped: row.shipped })
     const state = {
       createMethod: row.create_method,
       orderType: row.order_type,
@@ -341,8 +342,8 @@ export async function applyProductionAction(
         session.actingAsRole ?? null,
         `production_order.${action}`,
         orderId,
-        { cadResult: row.cad_result, sampleResult: row.sample_result, voidStatus: row.void_status, orderType: row.order_type, status: row.workflow_status },
-        { ...column, reason, skipLaborConfirmation: payload[SKIP_LABOR_CONFIRMATION_KEY] === true },
+        historyBefore,
+        { ...payload, ...column, reason, skipLaborConfirmation: payload[SKIP_LABOR_CONFIRMATION_KEY] === true },
       ],
     )
     await enqueueProductionUpdate(client, orderId, row.feishu_record_id, patch)

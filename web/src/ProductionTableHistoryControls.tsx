@@ -1,5 +1,5 @@
 import { Redo2, Undo2 } from 'lucide-react'
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { UiButton } from './UiButton'
 import { useOperationNotify } from './OperationCenter'
 import type { ProductionTableEditing } from './useProductionTableEditing'
@@ -14,6 +14,25 @@ export function ProductionTableHistoryControls({ editing }: { editing: Productio
       requestAnimationFrame(() => root.current?.focus({ preventScroll: true }))
     }
   }
+  const performRef = useRef(perform)
+  performRef.current = perform
+  useEffect(() => {
+    const container = root.current?.closest<HTMLElement>('.production-comment-list-space')
+    if (!container) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey) || !['z', 'y'].includes(event.key.toLowerCase())) return
+      const target = event.target
+      const pageTarget = target === document.body || target === document.documentElement
+      if (!(target instanceof Node) || (!container.contains(target) && !pageTarget)) return
+      if (pageTarget && document.querySelector('[aria-modal="true"]')) return
+      if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"], [role="combobox"]')) return
+      event.preventDefault()
+      event.stopPropagation()
+      performRef.current(event.shiftKey || event.key.toLowerCase() === 'y')
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => document.removeEventListener('keydown', onKeyDown, true)
+  }, [])
   return <div ref={root} tabIndex={-1} className="flex shrink-0 items-center gap-1 outline-none" aria-label="未保存单元格操作历史" onKeyDown={(event) => {
     if (!(event.ctrlKey || event.metaKey) || !['z', 'y'].includes(event.key.toLowerCase())) return
     event.preventDefault(); event.stopPropagation()

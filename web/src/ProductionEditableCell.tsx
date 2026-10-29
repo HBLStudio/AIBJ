@@ -19,6 +19,11 @@ export function ProductionEditableCell({ field, label, record, access, editing, 
   const active = editing.active === key
   const control = useRef<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null>(null)
   const editingRoot = useRef<HTMLDivElement | null>(null)
+  const cancelEditing = () => {
+    const cell = editingRoot.current?.closest<HTMLElement>('td[data-production-field]')
+    editing.cancel(key)
+    requestAnimationFrame(() => cell?.focus({ preventScroll: true }))
+  }
   useEffect(() => {
     if (!active) return
     control.current?.focus()
@@ -56,14 +61,14 @@ export function ProductionEditableCell({ field, label, record, access, editing, 
       disabled: editing.batchSaving || editing.saving > 0,
       onKeyDown: (event: React.KeyboardEvent) => {
         event.stopPropagation()
-        if (event.key === 'Escape') { event.preventDefault(); editing.cancel(key) }
+        if (event.key === 'Escape') { event.preventDefault(); cancelEditing() }
         if (event.key === 'Enter' && !(event.nativeEvent as KeyboardEvent).isComposing && (editor.kind !== 'textarea' || event.ctrlKey || event.metaKey)) { event.preventDefault(); control.current?.blur() }
       },
       className: 'w-full min-w-0 rounded border border-[#087f68] bg-white px-2 py-1.5 text-sm text-[#263d45] outline-none ring-2 ring-[#087f68]/15',
     }
     return <><div ref={editingRoot} onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
       {editor.kind === 'select' ? <div onKeyDown={(event) => { event.stopPropagation(); if (event.key === 'Tab') editing.finish(key) }}>
-        <FieldSelect ariaLabel={name} value={draft.value} options={(editor.options ?? []).map((option) => ({ value: option, label: editor.optionLabels?.[option] ?? option }))} includeEmpty={!editor.options?.includes(draft.value) && !draft.value} emptyLabel="请选择" searchable={isPersonSelect || (editor.options?.length ?? 0) >= 8} autoFocus openOnMount size="sm" disabled={props.disabled} renderValue={isPersonSelect ? renderPerson : undefined} renderOption={isPersonSelect ? renderPerson : undefined} onChange={(value) => editing.change(key, value)} onBlur={() => editing.finish(key)} onCancel={() => editing.cancel(key)} />
+        <FieldSelect ariaLabel={name} value={draft.value} options={(editor.options ?? []).map((option) => ({ value: option, label: editor.optionLabels?.[option] ?? option }))} includeEmpty={!editor.options?.includes(draft.value) && !draft.value} emptyLabel="请选择" searchable={isPersonSelect || (editor.options?.length ?? 0) >= 8} autoFocus openOnMount size="sm" disabled={props.disabled} renderValue={isPersonSelect ? renderPerson : undefined} renderOption={isPersonSelect ? renderPerson : undefined} onChange={(value) => editing.change(key, value)} onBlur={() => editing.finish(key)} onCancel={cancelEditing} />
       </div> : editor.kind === 'textarea' ? <textarea {...props} ref={(node) => { control.current = node }} rows={5} maxLength={editor.maxLength} style={{ height: 'calc(var(--production-row-height, 80px) - 12px)' }} className={props.className + ' my-1 block resize-none leading-5'} />
         : <input {...props} ref={(node) => { control.current = node }} type={editor.kind === 'number' ? 'number' : 'text'} min={editor.kind === 'number' ? 0 : undefined} step={editor.kind === 'number' ? 'any' : undefined} maxLength={editor.maxLength} className={props.className + (editor.kind === 'number' ? ' text-center tabular-nums' : '')} />}
     </div>{fillHandle}</>
