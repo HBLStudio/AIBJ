@@ -158,6 +158,7 @@ export const productionFields: WorkspaceField[] = [
 
 export const defaultProductionColumnOrder = productionFields.map((field) => field.id)
 export const defaultProductionVisibleFields = [...defaultProductionColumnOrder]
+export const defaultProductionFrozenFieldIds = ['sku', 'image'] as const
 export const productionColumnStorageKey = 'aibj.production-table-columns.v2'
 export const productionFieldById = new Map(productionFields.map((field) => [field.id, field]))
 export const productionLeftAlignedFields = new Set(['mabangOrder', 'sku', 'businessSku', 'followerSku', 'productionRequirements', 'followerRequirements', 'supplier', 'createdAt', 'recordId', ...productionListTextFields, ...productionListAttachmentFields])

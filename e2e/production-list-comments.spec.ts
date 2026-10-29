@@ -15,13 +15,28 @@ async function expectWidth(page: Page, width: number) {
   expect(list!.x + list!.width).toBeLessThanOrEqual(panel!.x)
 }
 
+async function expectCollapsed(page: Page) {
+  await expect(page.getByRole('complementary', { name: '生产单评论区' })).toHaveCount(0)
+  const status = page.getByRole('region', { name: '生产状态筛选' })
+  const expand = status.getByRole('button', { name: '展开评论区', exact: true })
+  await expect(expand).toBeVisible()
+  await expect(expand).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.locator('.production-comment-list-space')).toHaveCSS('padding-right', '0px')
+  const header = (await status.boundingBox())!
+  const button = (await expand.boundingBox())!
+  expect(header.x + header.width - button.x - button.width).toBeLessThan(20)
+  expect(button.y - header.y).toBeLessThan(12)
+}
+
 test('production list switches row comments and keeps the drawer collapsible', async ({ page }) => {
   await fixture(page)
   const drawer = page.getByRole('complementary', { name: '生产单评论区' })
-  await expect(drawer).toBeVisible()
-  await expect(drawer).toContainText('点击生产单行查看评论')
+  await expectCollapsed(page)
+  const collapsedWidth = (await page.locator('table').locator('..').boundingBox())!.width
 
   await selectRow(page, 0)
+  await expectWidth(page, 260)
+  expect(collapsedWidth - (await page.locator('table').locator('..').boundingBox())!.width).toBe(260)
   await expect(drawer).toContainText('SC202610280001')
   await expect(drawer).toContainText('暂无评论')
 
@@ -30,15 +45,24 @@ test('production list switches row comments and keeps the drawer collapsible', a
   await expect(drawer).not.toContainText('SC202610280001')
 
   await drawer.getByRole('button', { name: '收起评论区' }).click()
-  await expect(drawer.getByRole('button', { name: '展开评论区' })).toBeVisible()
+  await expectCollapsed(page)
+  await expect.poll(async () => (await page.locator('table').locator('..').boundingBox())!.width).toBe(collapsedWidth)
   await selectRow(page, 2)
+  await expectCollapsed(page)
+  await page.getByRole('button', { name: '展开评论区', exact: true }).click()
   await expect(drawer).toContainText('SC202610280003')
-  await expect(drawer.getByRole('button', { name: '收起评论区' })).toBeVisible()
+  await drawer.getByRole('button', { name: '收起评论区' }).click()
+  await page.reload()
+  await expectCollapsed(page)
+  await selectRow(page, 0)
+  await expectCollapsed(page)
+  await page.getByRole('button', { name: '展开评论区', exact: true }).click()
+  await expectWidth(page, 260)
 })
 
 test('comment panel stays at its narrowest width without resize controls', async ({ page }) => {
   await fixture(page)
-  await expectWidth(page, 260)
+  await expectCollapsed(page)
   await selectRow(page, 0)
   const drawer = page.getByRole('complementary', { name: '生产单评论区' })
   await expect(drawer.locator('header')).toHaveCSS('height', '40px')
@@ -55,10 +79,26 @@ test('comment panel stays at its narrowest width without resize controls', async
   await expectWidth(page, 260)
   await page.setViewportSize(viewport)
   await drawer.getByRole('button', { name: '收起评论区' }).click()
-  await expectWidth(page, 32)
-  await drawer.getByRole('button', { name: '展开评论区' }).click()
+  await expectCollapsed(page)
+  await page.getByRole('button', { name: '展开评论区', exact: true }).click()
   await expectWidth(page, 260)
   await page.screenshot({ path: test.info().outputPath('fixed-narrow-comments.png') })
+})
+
+test('header comment button opens an empty panel and keyboard collapse restores full table width', async ({ page }) => {
+  const f = await fixture(page)
+  await expectCollapsed(page)
+  await page.screenshot({ path: test.info().outputPath('collapsed-comments-header.png') })
+  const expand = page.getByRole('button', { name: '展开评论区', exact: true })
+  await expand.focus()
+  await page.keyboard.press('Enter')
+  await expectWidth(page, 260)
+  const drawer = page.getByRole('complementary', { name: '生产单评论区' })
+  await expect(drawer).toContainText('点击生产单行查看评论')
+  await drawer.getByRole('button', { name: '收起评论区' }).focus()
+  await page.keyboard.press('Enter')
+  await expectCollapsed(page)
+  expect(f.writes).toHaveLength(0)
 })
 
 test('expanded comments allow selection, editing, saving and table scrolling', async ({ page }) => {

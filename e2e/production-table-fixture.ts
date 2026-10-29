@@ -3,6 +3,7 @@ import { productionFields } from '../web/src/productionWorkspaceTypes'
 
 export async function fixture(page: Page, role = 'sales', allColumns = false, createManual = false, visibleFields?: string[]) {
   const writes: Array<{ url: string; body: Record<string, unknown> }> = []
+  const personalViews: Array<Record<string, unknown>> = []
   let listReads = 0
   let failNext = 0
   let failList = false
@@ -38,6 +39,41 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
     // An empty 200 event stream repeatedly reconnects and refreshes the list.
     // No live events are required in these isolated table editing tests.
     if (url.pathname === '/api/quotes/events') return route.fulfill({ status: 204 })
+    if (url.pathname === '/api/production-workspace/personal-views' && route.request().method() === 'GET') return route.fulfill({ json: { views: personalViews, maxViews: 20 } })
+    if (url.pathname === '/api/production-workspace/personal-views' && route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() as Record<string, unknown>
+      const view = { id: String(body.id), name: String(body.name), state: body.state, sortOrder: personalViews.length, isDefault: false }
+      personalViews.push(view)
+      return route.fulfill({ status: 201, json: { view } })
+    }
+    if (url.pathname === '/api/production-workspace/personal-views/import' && route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() as { views?: Array<Record<string, unknown>> }
+      personalViews.push(...(body.views ?? []))
+      return route.fulfill({ json: { views: personalViews } })
+    }
+    if (url.pathname === '/api/production-workspace/personal-views/order' && route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON() as { ids: string[] }
+      body.ids.forEach((id, index) => { const view = personalViews.find((item) => item.id === id); if (view) view.sortOrder = index })
+      personalViews.sort((a, b) => Number(a.sortOrder) - Number(b.sortOrder))
+      return route.fulfill({ json: { views: personalViews } })
+    }
+    if (url.pathname.startsWith('/api/production-workspace/personal-views/') && route.request().method() === 'PATCH') {
+      const id = url.pathname.split('/').at(-1)!
+      const view = personalViews.find((item) => item.id === id)
+      if (!view) return route.fulfill({ status: 404, json: { error: 'not_found' } })
+      const body = route.request().postDataJSON() as Record<string, unknown>
+      if (body.isDefault === true) personalViews.forEach((item) => { item.isDefault = false })
+      Object.assign(view, body)
+      return route.fulfill({ json: { view } })
+    }
+    if (url.pathname.startsWith('/api/production-workspace/personal-views/') && route.request().method() === 'DELETE') {
+      const id = url.pathname.split('/').at(-1)!
+      const index = personalViews.findIndex((item) => item.id === id)
+      if (index < 0) return route.fulfill({ status: 404, json: { error: 'not_found' } })
+      personalViews.splice(index, 1)
+      personalViews.forEach((item, order) => { item.sortOrder = order })
+      return route.fulfill({ json: { views: personalViews } })
+    }
     if (url.pathname === '/api/production-workspace' && route.request().method() === 'GET') {
       listReads++
       if (failList) return route.fulfill({ status: 503, json: { error: 'service_unavailable' } })

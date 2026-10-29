@@ -22,6 +22,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -lt 7) { throw 'Recover-AIBJActiveRelease.ps1 requires PowerShell 7 (pwsh.exe)' }
 . (Join-Path $PSScriptRoot 'AIBJ-ProcessIdentity.ps1')
+. (Join-Path $PSScriptRoot 'AIBJ-WorkerStop.ps1')
 if ($DrainTimeoutSeconds -lt 90 -and -not $AllowShortDrainForDrill) {
   throw 'DrainTimeoutSeconds below 90 requires -AllowShortDrainForDrill and is only for isolated drills.'
 }
@@ -179,25 +180,12 @@ function Stop-TransitionRelease($releaseState, [string]$Role) {
   }
   $workerPid = if ($releaseState.workerPid) { [int]$releaseState.workerPid } else { 0 }
   if ($workerPid -gt 0 -and (Get-Process -Id $workerPid -ErrorAction SilentlyContinue)) {
-    $workerProcess = Get-Process -Id $workerPid -ErrorAction Stop
-    if (-not (Test-AibjProcessIdentity $workerPid $workerEntry)) { throw "$Role release Worker PID $workerPid does not match its entrypoint" }
     if (-not $releaseState.workerStopFile) { throw "$Role release Worker PID $workerPid has no release stop control file" }
-    Write-AibjDurableText ([string]$releaseState.workerStopFile) ([string]$workerPid)
-    $deadline = (Get-Date).AddSeconds($DrainTimeoutSeconds)
-    while ((Get-Process -Id $workerPid -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
-      if (-not (Test-AibjProcessIdentity $workerPid $workerEntry)) {
-        $currentWorker = Get-Process -Id $workerPid -ErrorAction SilentlyContinue
-        try {
-          if (-not $currentWorker) { break }
-          $currentWorker.Refresh()
-          if ($currentWorker.HasExited) { break }
-        } catch { break }
-        throw "$Role release Worker PID $workerPid changed identity while stopping"
-      }
-      Start-Sleep -Milliseconds 250
+    try {
+      Request-AibjWorkerStop $workerPid ([string]$releaseState.workerStopFile) $DrainTimeoutSeconds $workerEntry
+    } catch {
+      throw "$Role release Worker PID $workerPid stop failed during transition recovery: $($_.Exception.Message)"
     }
-    if (Get-Process -Id $workerPid -ErrorAction SilentlyContinue) { throw "$Role release Worker PID $workerPid did not stop within $DrainTimeoutSeconds seconds during transition recovery" }
-    Assert-RecoveredProcessExited $workerPid $workerEntry $workerProcess
   }
 }
 

@@ -44,6 +44,70 @@ test('clicking a searched field locates its visible column without changing vert
   await page.screenshot({ path: test.info().outputPath('located-final-confirmation.png') })
 })
 
+test('located column flashes twice and can replay after the first flash', async ({ page }) => {
+  const f = await fixture(page)
+  const header = page.locator('th[data-workspace-column="' + finalField.id + '"]')
+  const cells = page.locator('tbody td[data-production-field="' + finalField.id + '"]')
+  const dialog = await openFields(page, '最终')
+  await dialog.getByRole('button', { name: '定位最终确认图片列', exact: true }).click()
+
+  await expect(header).toHaveClass(/production-column-navigation-flash/)
+  await expect.poll(() => cells.evaluateAll((items) => items.filter((item) => item.classList.contains('production-column-navigation-flash')).length)).toBeGreaterThan(0)
+  const firstAnimation = await header.evaluate((node) => {
+    const animation = node.getAnimations().find((item) => item instanceof CSSAnimation)
+    const timing = animation?.effect?.getComputedTiming()
+    return { iterations: timing?.iterations, duration: timing?.duration }
+  })
+  expect(firstAnimation).toEqual({ iterations: 2, duration: 680 })
+  const backgroundAt = (time: number) => header.evaluate((node, currentTime) => {
+    const animation = node.getAnimations().find((item) => item instanceof CSSAnimation)
+    if (!animation) return ''
+    animation.currentTime = currentTime
+    void node.offsetWidth
+    return { background: getComputedStyle(node).backgroundColor, shadow: getComputedStyle(node).boxShadow }
+  }, time)
+  expect((await backgroundAt(160)).background).toContain('rgba(8, 127, 104')
+  expect((await backgroundAt(840)).background).toContain('rgba(8, 127, 104')
+  expect((await backgroundAt(320)).shadow).not.toContain('8, 127, 104')
+
+  await expect(header).not.toHaveClass(/production-column-navigation-flash/, { timeout: 3000 })
+  const reopened = await openFields(page, '最终')
+  await reopened.getByRole('button', { name: '定位最终确认图片列', exact: true }).click()
+  await expect(header).toHaveClass(/production-column-navigation-flash/)
+  const replayedAnimation = await header.evaluate((node) => {
+    const animation = node.getAnimations().find((item) => item instanceof CSSAnimation)
+    const timing = animation?.effect?.getComputedTiming()
+    return { iterations: timing?.iterations, duration: timing?.duration }
+  })
+  expect(replayedAnimation).toEqual({ iterations: 2, duration: 680 })
+  expect(f.writes).toHaveLength(0)
+})
+
+test('reduced-motion preference still plays two visible column flashes', async ({ page }) => {
+  const f = await fixture(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const header = page.locator('th[data-workspace-column="' + finalField.id + '"]')
+  const dialog = await openFields(page, '最终')
+  await dialog.getByRole('button', { name: '定位最终确认图片列', exact: true }).click()
+
+  await expect(header).toHaveClass(/production-column-navigation-flash/)
+  const feedback = await header.evaluate((node) => ({
+    animation: getComputedStyle(node).animationName,
+    timing: node.getAnimations().find((item) => item instanceof CSSAnimation)?.effect?.getComputedTiming(),
+  }))
+  expect(feedback.animation).toBe('production-column-navigation-flash')
+  expect(feedback.timing).toMatchObject({ iterations: 2, duration: 680 })
+  const activeBackground = await header.evaluate((node) => {
+    const animation = node.getAnimations().find((item) => item instanceof CSSAnimation)
+    if (!animation) return ''
+    animation.currentTime = 160
+    void node.offsetWidth
+    return getComputedStyle(node).backgroundColor
+  })
+  expect(activeBackground).toContain('rgba(8, 127, 104')
+  expect(f.writes).toHaveLength(0)
+})
+
 test('a hidden field is shown, located and retained in column preferences', async ({ page }) => {
   const f = await fixture(page)
   const header = page.locator('th[data-workspace-column="' + finalField.id + '"]')

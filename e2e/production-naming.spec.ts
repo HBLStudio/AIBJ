@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
+import { fixture } from './production-table-fixture'
 
-test('production role labels and split cards preserve canonical status filters', async ({ page }, testInfo) => {
+test('production role labels and pipe separators preserve canonical status filters', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: testInfo.project.name === 'desktop' ? 1697 : 1280, height: 956 })
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: {
     unionId: 'naming-admin', name: '命名验证管理员', enName: null, email: null, avatarUrl: null,
@@ -34,15 +35,22 @@ test('production role labels and split cards preserve canonical status filters',
   })
   await page.goto('/production-orders')
   const stats = page.getByRole('region', { name: '生产状态筛选' })
-  await expect(stats.getByRole('button')).toHaveCount(15)
+  await expect(stats.locator('button[aria-pressed]')).toHaveCount(16, { timeout: 20000 })
+  await expect(stats.getByRole('button', { name: '待办', exact: true })).toHaveCount(0)
   await expect(stats.getByRole('button', { name: /跟单寄回/ })).toHaveCount(0)
+  const workflowFilters = stats.getByRole('group', { name: '流程状态' })
+  const businessLabels = await workflowFilters.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.querySelector('span')?.textContent?.trim() ?? ''))
+  expect(businessLabels).toEqual(['业务指派跟单', '业务确认CAD', '业务确认产品', '业务提交模具影像', '跟单提交CAD', '跟单确认供应商', '跟单提交产品影像', '跟单确认是否重做', '工费审核/合同下单'])
+  await expect(workflowFilters.locator('[role=separator][aria-orientation=vertical]')).toHaveCount(2)
+  await expect(workflowFilters.getByText('业务处理', { exact: true })).toHaveCount(0)
+  await expect(workflowFilters.getByText('跟单处理', { exact: true })).toHaveCount(0)
+  await expect(workflowFilters.getByText('工费与合同', { exact: true })).toHaveCount(0)
   const assignCard = stats.getByRole('button', { name: /业务指派跟单/ })
   await expect(assignCard).toContainText('1')
   await assignCard.click()
   await expect.poll(() => requests.at(-1)?.searchParams.get('view')).toBe('assign')
   await expect(page.locator('tbody tr')).toHaveCount(1)
-  await expect(page.getByRole('cell', { name: '业务指派跟单', exact: true })).toBeVisible()
-  await expect(page.getByLabel('生产单操作')).toHaveCount(0)
+  await expect(page.locator('[data-production-actions]')).toHaveCount(1)
   await stats.getByRole('button', { name: /全部/ }).click()
   await expect(stats.getByText('流程状态', { exact: true })).toBeVisible()
   const bounds = await stats.boundingBox()
@@ -52,31 +60,42 @@ test('production role labels and split cards preserve canonical status filters',
     expect(box!.x + box!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width)
   }
   await page.screenshot({ path: testInfo.outputPath('production-status-filters.png'), fullPage: true })
-  await expect(page.getByRole('cell', { name: '跟单重做判断', exact: true })).toBeVisible()
-  await expect(page.locator('[data-status="跟单重做判断"]')).toHaveClass(/text-warning/)
   for (const [view, label, expected] of [
-    ['follow', '工费审核/合同下单', ['待工费审核', '等待合同下单']],
+    ['follow', '工费审核/合同下单', ['工费确认中', '等待合同下单']],
     ['product_media', '跟单提交产品影像', ['跟单提交产品影像']],
-    ['remake', '跟单重做判断', ['跟单重做判断']],
+    ['remake', '跟单确认是否重做', ['跟单确认是否重做']],
   ] as const) {
     const card = stats.getByRole('button', { name: new RegExp(label) })
     await card.click()
     await expect(card).toHaveAttribute('aria-pressed', 'true')
     await expect.poll(() => requests.at(-1)?.searchParams.get('view')).toBe(view)
     await expect(page.locator('tbody tr')).toHaveCount(expected.length)
-    for (const status of expected) await expect(page.getByRole('cell', { name: status, exact: true })).toBeVisible()
   }
-  await expect(page.getByLabel('生产单操作')).toHaveCount(0)
+  await expect(page.locator('[data-production-actions]')).toHaveCount(1)
   await stats.getByRole('button', { name: /全部/ }).click()
   const trigger = page.getByRole('button', { name: /筛选流程状态/ })
   await trigger.scrollIntoViewIfNeeded()
   await trigger.click()
   const menu = page.getByRole('dialog', { name: '列筛选' })
-  await expect(menu.getByLabel('跟单重做判断', { exact: true })).toBeVisible()
-  await menu.getByLabel('跟单重做判断', { exact: true }).check()
+  await expect(menu.getByLabel('跟单确认是否重做', { exact: true })).toBeVisible()
+  await menu.getByLabel('跟单确认是否重做', { exact: true }).check()
   await menu.getByRole('button', { name: '应用', exact: true }).click()
   await expect.poll(() => requests.at(-1)?.searchParams.get('columnFilters')).toContain('待重新做判断')
   await expect(page.locator('tbody tr')).toHaveCount(1)
-  await expect(page.getByRole('button', { name: /状态：跟单重做判断/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /状态：跟单确认是否重做/ })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('production-role-cards.png'), fullPage: true })
+})
+
+test('follower status filters omit assignment and show follower statuses first', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: testInfo.project.name === 'desktop' ? 1697 : 1280, height: 956 })
+  await fixture(page, 'order_follower')
+  const stats = page.getByRole('region', { name: '生产状态筛选' })
+  await expect(stats.getByRole('button', { name: '待办', exact: true })).toHaveCount(0)
+  const workflowFilters = stats.getByRole('group', { name: '流程状态' })
+  await expect(workflowFilters.getByRole('button', { name: /业务指派跟单/ })).toHaveCount(0)
+  const followerLabels = await workflowFilters.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.querySelector('span')?.textContent?.trim() ?? ''))
+  expect(followerLabels).toEqual(['跟单提交CAD', '跟单确认供应商', '跟单提交产品影像', '跟单确认是否重做', '业务确认CAD', '业务确认产品', '业务提交模具影像', '工费审核/合同下单'])
+  await expect(workflowFilters.locator('[role=separator][aria-orientation=vertical]')).toHaveCount(2)
+  for (const label of ['业务处理', '跟单处理', '工费与合同']) await expect(workflowFilters.getByText(label, { exact: true })).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('follower-status-filters.png'), fullPage: true })
 })

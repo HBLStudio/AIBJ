@@ -57,7 +57,7 @@
 
 只有明确属于隔离演练、回滚或用户明确要求不发通知的操作，才可以按本文对应例外处理；用户明确要求不发通知时，必须在会话记录中写明原因。
 
-## 3. 发布前（约 2 分钟，只读）
+## 3. 发布前（快速确认，只读）
 
 工作目录必须是仓库根。下面命令可一次跑完。
 
@@ -88,7 +88,7 @@ Describe-Port $targetPort
 
 1. **live 端口**上的进程命令行必须含 `releases\<当前 releaseId>\dist\api\src\index.js`。对不上就停，先恢复，不要发。
 2. **target 端口必须空闲。** 若被 `tsx` / `dev:api` 占用：那是本机调试 API，**不是**当前活动 release。停掉该调试进程后再发。不要杀 live 端口上的生产 API。Vite `5174` 可留着。
-3. 然后跑只读预检（脚本自己还会再跑一遍；这里失败应先修，不要指望发布脚本创造奇迹）：
+3. 正式发布直接进入第 4 节，`Publish-AIBJ.ps1` 会强制执行一次完整只读预检。不要例行在外面再跑一遍相同预检。只有需要提前定位环境问题时，才单独运行下面命令；这不替代发布入口内的预检：
 
 ```powershell
 pwsh.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\Test-AIBJDeployment.ps1 `
@@ -99,6 +99,8 @@ pwsh.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\Test-AIBJDep
 预检失败常见原因见第 7 节。不要加 `-SkipPreflight`。
 
 本轮改动相关的 lint / 单测 / `npx.cmd tsc -b` / 必要 Playwright 必须已经通过。根级 tsc -b 检查 Web、API 和 Worker 的生产构建源码；测试套件由工作区测试命令运行，结果另行确认。发布脚本会 `npm.cmd run build`，Web 的 `tsc -b` 失败会整次失败且不切流。
+
+**复用已经验收的同一源码快照。** 发布前先核对已有验证记录及源码内容，已通过且之后没有改动的相关 lint、单测、类型检查和浏览器回归不重复跑；提交 SHA 相同但存在未提交改动，不算同一快照。只有新变更及受影响范围需要复验，必要的全量验证在开发验收阶段完成。失败后先复现和修复失败项，再做受影响回归；不要因进入“发布”阶段重新跑整套无关测试、重新阅读整个项目或在外面重复完整构建。构建、兼容迁移、严格数据库核验及切流门禁仍由唯一发布入口执行，不使用任何跳过参数。
 
 ## 4. 发布（唯一入口）
 
@@ -123,6 +125,10 @@ New Worker PID: ...
 `-ReleaseNotes`（或 `-ReleaseNotesFile`）必填，写本轮用户可见改动，并带 GitHub 提交短 SHA 或提交链接；更新内容必须按 `1、2、3、4` 清晰逐项列出，有超过四项时继续顺序编号。不要写端口、PID、排空或令牌。含单引号时改用 `-ReleaseNotesFile`。脚本在切流成功后把说明写入 `releases\<id>\RELEASE_NOTES.txt`，再向飞书群「报价组流程梳理」发一张卡片（版本、硬刷新、按编号列出的更新内容、GitHub 提交、打开系统）。不再按角色私聊超级管理员、报价员或老板。发信失败只告警，不回滚已切流；只有输出里没有 `Notified` 也没有 `Already notified` 时，才按打印的 `npm.cmd run notify:release -- ...` 重试。同一 release 已有回执时命令不会再向飞书发卡片。**仅当用户明确说不要发通知时**才加 `-SkipNotify`；输出 `Skipped notify of release <id>` 后禁止再跑 `notify:release`。隔离演练不发、不要求说明。回滚不发。AIBJ2.0 机器人必须仍在该群。
 
 脚本会：生产配置检查 → 构建 → 向后兼容迁移 → 严格 `db:verify` → 复制 `releases\<id>` → 在空闲蓝/绿端口起候选 API/Worker → Caddy reload → 连续 3 轮 `/readyz` + `/api/auth/config` + `/` → 提交 `state.json` → 排空旧实例 → 飞书群「报价组流程梳理」提醒。不要手工 `npm run build` 再拷目录，不要改 Caddyfile，不要重启樱花。
+
+资源准备由 `scripts/stage-release.mjs` 执行：后端及本次 Web 构建独立复制，历史静态资源在同卷 NTFS 上通过硬链接复用，跨卷或不支持链接时回退复制。旧资源的可用范围不减少；覆盖当前文件前先解除目标链接，禁止原地覆盖历史链接而改坏旧 release。删除旧 release 只移除其目录项，不影响新 release 中的资源。不要手工清理历史 chunk。
+
+观察 `[publish]` 的阶段开始、完成秒数及总耗时，尤其是 `stage-release.mjs`、候选就绪、切流、旧实例排空和清理。严格数据库核验终端仅输出健康摘要，完整报告默认保留在 `.tmp/publish-db-<id>.json`（显式提供 `VERIFY_DB_REPORT_PATH` 时沿用该路径），不把全量报价逐行 JSON 灌进会话。`cutover committed` 之后发生异常，先依据磁盘状态恢复收尾，禁止为了“重试”重新构建并整套再发。
 
 禁止：
 
@@ -222,7 +228,7 @@ pwsh.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\Rollback-AIB
 | 公网仍是旧 UI | 确认 `/readyz` 已是新 ID；让用户硬刷新；抽生产 JS 是否含新代码 | 改 FRP 到 5174 |
 | 发布失败但旧站仍通 | 正常：预检/候选失败应保持旧活动状态 | 为「清理现场」杀旧 API |
 | 发布已切流却报旧 Worker PID 身份变化 | 以 `deploy/state.json` 和公网 `/readyz` 为准；脚本先保留并校验旧 Worker 进程句柄，再等待原进程退出，PID 复用不会误判或触碰新进程；日志中的 `[publish] ... finished in ...s` 用于定位真正慢的阶段 | 立刻整套重跑 Publish；不要对复用 PID 写 stop 文件或强杀 |
-| 已切流后旧 Worker WaitForExit 报 Windows 拒绝访问 | 核对磁盘及本机/公网 readyz 的活动版本，按下方 Recover 入口收敛事务，再确认旧 Worker、Watcher 和运行验收；通知前中断时，仅在确认没有成功/跳过通知输出及回执后按第 6 节补跑一次 notify:release。2026-10-29 已按此路径恢复，等待句柄兼容问题需另行验证修复 | 重跑整套 Publish、提权等待、强杀进程、手删事务或重复通知 |
+| 已切流后旧 Worker WaitForExit 报 Windows 拒绝访问 | 2026-10-29 发布/回滚/恢复共用查询权限句柄监控；句柄仍拒绝时用 CIM 的 PID 与创建时间观察原进程，不把查询失败视为退出。stop 文件通过持久化临时文件原子替换，避免与 Worker 读取冲突。旧脚本遇到此故障时，核对磁盘及本机/公网 readyz，按下方 Recover 收敛事务；通知前中断时，仅在确认没有成功/跳过通知输出及回执后补跑一次 notify:release | 重跑整套 Publish、提权等待、强杀进程、手删事务或重复通知 |
 | 发布失败且事务留下、代理状态不清 | 恢复脚本。结果不明就保持现场 | 猜应该切到哪一版 |
 | 旧 API 已 shutdown、端口无监听，但 PID 仍在 | 跑 `Recover-AIBJActiveRelease.ps1`。恢复器确认 drain 连接被拒且端口不再 Listen 后等待退出；仍不退出则保留该孤儿进程、继续停旧 Worker 并提交事务 | 强制结束该 PID；删事务文件再 Publish |
 | 旧 API 仍 Listen、无 Established、`activeRequests>0` 排空永不归零 | 这是计数泄漏（列表 keyset 绑错参数 + `send` 后切流跳过 `onResponse`）。源码必须扫掉已写出响应且套接字已死的请求，使计数归零后 Recover 才能 shutdown。Publish/Recover/Watch/Exit **仍然禁止**强杀仍在 Listen 的 API。2026-09-17 用户明确授权结束 PID 33200 是一次性例外，不得写成常规步骤 | 把强杀写进发布/恢复脚本；删事务再 Publish；杀 Watcher 抢锁 |
@@ -310,6 +316,6 @@ pwsh.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\Exit-AIBJMai
 
 - 安装或更新：在仓库根执行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/windows/Install-AIBJLocalPreviewStartup.ps1`；仓库或 Node 路径变化后重跑同一命令。
 - 入口：隐藏窗口调用 `scripts/start-web-on-login.ps1`，再调用原 `scripts/start-web.ps1`；Web 固定 `127.0.0.1:5174`，调试 API 固定 `127.0.0.1:8793`。
-- 失败恢复：最多 5 次、间隔 15 秒；日志 `.tmp/local-preview-startup.log`；已经就绪的服务复用，启动包装脚本通过互斥锁防止并发执行。
+- 失败恢复：最多 5 次、间隔 15 秒；包装日志 `.tmp/local-preview-startup.log`，各次进程输出使用 `.tmp/api-dev-<启动标识>.out.log` / `.err.log` 与 `web-dev-<启动标识>`，避免遗留进程占用同名日志使启动失败。启动器已退出则立即报错并给出错误日志路径，不空等就绪超时；已经就绪的服务复用，启动包装脚本通过互斥锁防止并发执行。
 - 验收：首页 HTTP 200、`http://127.0.0.1:8793/readyz` 为 ready，`http://127.0.0.1:5174/api/auth/config` 的回调为本地 `5174`。
 - 停用：从 Windows 启动文件夹删除 `AIBJ Local Preview.lnk`；不停止当前已运行服务，不影响公网 Caddy/Watcher。

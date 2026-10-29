@@ -48,24 +48,45 @@ export function ProductionHistoryDialog({ recordId, recordLabel, sku, onClose }:
     if (event.shiftKey && (document.activeElement === controls[0] || document.activeElement === dialog.current)) { event.preventDefault(); controls.at(-1)?.focus() }
     else if (!event.shiftKey && document.activeElement === controls.at(-1)) { event.preventDefault(); controls[0]?.focus() }
   }
+  const entryCount = history?.entries.length ?? 0
   return createPortal(<div className="ui-overlay fixed inset-0 z-[100] grid place-items-center p-3 sm:p-5" onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose() }}>
-    <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={title} tabIndex={-1} onKeyDown={trapFocus} className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-panel border border-border bg-surface shadow-panel outline-none">
-      <header className="flex items-center justify-between gap-3 border-b border-border p-4">
-        <div className="min-w-0"><h2 id={title} className="flex items-center gap-2 font-semibold text-ink"><History size={17} />历史</h2><p className="mt-1 truncate text-xs text-muted">{recordLabel}{sku ? ' · ' + sku : ''}</p></div>
+    <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={title} tabIndex={-1} onKeyDown={trapFocus} className="flex max-h-[min(90dvh,860px)] w-full max-w-5xl flex-col overflow-hidden rounded-panel border border-border bg-surface shadow-panel outline-none">
+      <header className="flex items-start justify-between gap-3 border-b border-border bg-surface px-4 py-3.5 sm:px-5">
+        <div className="min-w-0">
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-brand">生产记录履历</p>
+          <h2 id={title} className="flex items-center gap-2 text-base font-semibold text-ink"><History size={17} aria-hidden="true" />历史</h2>
+          <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted">
+            <span className="max-w-full truncate rounded-control bg-surface-muted px-2 py-1 font-medium text-text" title={recordLabel}>{recordLabel}</span>
+            {sku && <><span aria-hidden="true" className="text-border-strong">·</span><span className="max-w-full truncate rounded-control bg-surface-muted px-2 py-1" title={sku}>SKU {sku}</span></>}
+          </div>
+        </div>
         <UiButton aria-label="关闭历史" onClick={onClose}><X size={16} /></UiButton>
       </header>
-      <div className="min-h-0 overflow-y-auto p-4 sm:p-5">
-        <p className="mb-4 text-xs leading-5 text-muted">按时间从新到旧展示已保存的修改及审批操作。未保存的编辑不计入历史；早期未留存的旧值显示“未记录”。</p>
-        {loading ? <LoadingStatus>正在读取历史…</LoadingStatus> : error ? <div><p role="alert" className="mb-3 text-sm text-danger">{error}</p><UiButton onClick={() => setRetry((value) => value + 1)}>重试读取</UiButton></div> : !history?.entries.length ? <p className="py-8 text-center text-sm text-muted">暂无历史记录</p> : <ol className="space-y-4">
-          {history.entries.map((entry) => <li key={entry.id} className="rounded-control border border-border p-3 sm:p-4">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"><span className="rounded bg-[#edf7f3] px-2 py-0.5 text-xs text-[#087f68]">{entry.kind === 'change' ? '修改' : '审批/流程'}</span><h3 className="font-medium text-ink">{entry.label}</h3><span className="text-muted">{entry.actorName}</span><time dateTime={entry.createdAt} className="ml-auto text-xs tabular-nums text-muted">{formatBeijingDateTime(entry.createdAt) || '时间未记录'}</time></div>
-            {entry.reason && <p className="mt-3 whitespace-pre-wrap break-words text-sm text-ink">操作说明：{entry.reason}</p>}
-            {entry.changes.length ? <div className="mt-3 space-y-2">{entry.changes.map((change) => <div key={change.label} className="grid grid-cols-1 gap-1 border-t border-border pt-2 text-sm sm:grid-cols-[8rem_minmax(0,1fr)_1rem_minmax(0,1fr)] sm:gap-3"><span className="font-medium text-ink">{change.label}</span><span className="whitespace-pre-wrap break-words text-muted"><span className="text-xs sm:hidden">修改前：</span>{change.before}</span><span aria-hidden="true" className="hidden text-muted sm:inline">→</span><span className="whitespace-pre-wrap break-words text-ink"><span className="text-xs sm:hidden">修改后：</span>{change.after}</span></div>)}</div> : <p className="mt-3 text-xs text-muted">该操作未留存可展示的字段差异。</p>}
+      <div className="min-h-0 overflow-y-auto bg-canvas p-3 sm:p-5">
+        <div className="mb-4 flex items-start gap-2 rounded-control border border-border bg-surface px-3 py-2.5 text-xs leading-5 text-muted shadow-card">
+          <History size={15} aria-hidden="true" className="mt-0.5 shrink-0 text-brand" />
+          <p>按时间从新到旧展示已保存的修改及审批操作。未保存的编辑不计入历史；早期未留存的旧值显示“未记录”。</p>
+        </div>
+        {loading ? <LoadingStatus>正在读取历史…</LoadingStatus> : error ? <div><p role="alert" className="mb-3 text-sm text-danger">{error}</p><UiButton onClick={() => setRetry((value) => value + 1)}>重试读取</UiButton></div> : !history?.entries.length ? <p className="py-8 text-center text-sm text-muted">暂无历史记录</p> : <ol className="space-y-3">
+          {history.entries.map((entry, index) => <li key={entry.id} className="relative pl-7 sm:pl-9">
+            <span aria-hidden="true" className="absolute left-[9px] top-5 h-2.5 w-2.5 rounded-full border-2 border-brand bg-surface shadow-[0_0_0_3px_#dff4ee] sm:left-[13px]" />
+            {index < history.entries.length - 1 && <span aria-hidden="true" className="absolute bottom-[-12px] left-[13px] top-8 w-px bg-border-strong sm:left-[17px]" />}
+            <div className="rounded-card border border-border bg-surface p-3 shadow-card sm:p-4">
+              <div className="flex flex-wrap items-start gap-x-2.5 gap-y-1.5 text-sm">
+                <span className={`rounded-control px-2 py-0.5 text-xs font-medium ${entry.kind === 'change' ? 'bg-brand-surface text-brand-ink' : 'bg-warning-surface text-warning'}`}>{entry.kind === 'change' ? '修改' : '审批/流程'}</span>
+                <h3 className="min-w-0 flex-1 font-semibold text-ink">{entry.label}</h3>
+                <time dateTime={entry.createdAt} className="order-3 w-full text-xs tabular-nums text-muted sm:order-none sm:ml-auto sm:w-auto">{formatBeijingDateTime(entry.createdAt) || '时间未记录'}</time>
+              </div>
+              <p className="mt-2 text-xs text-muted">操作人：<span className="font-medium text-text">{entry.actorName || '未记录'}</span></p>
+              {entry.reason && <p className="mt-3 rounded-control bg-surface-muted px-3 py-2 text-sm leading-6 text-text"><span className="mr-1 text-xs font-medium text-muted">操作说明</span>{entry.reason}</p>}
+              {entry.changes.length ? <div className="mt-3 overflow-hidden rounded-control border border-border"><div className="hidden grid-cols-[8rem_minmax(0,1fr)_1rem_minmax(0,1fr)] gap-3 bg-surface-muted px-3 py-2 text-xs font-medium text-muted sm:grid"><span>字段</span><span>修改前</span><span aria-hidden="true" /><span>修改后</span></div><div className="divide-y divide-border">{entry.changes.map((change) => <div key={change.label} className="grid grid-cols-1 gap-1 px-3 py-2.5 text-sm sm:grid-cols-[8rem_minmax(0,1fr)_1rem_minmax(0,1fr)] sm:gap-3"><span className="font-medium text-ink">{change.label}</span><span className="whitespace-pre-wrap break-words text-muted"><span className="mr-1 text-xs text-muted sm:hidden">修改前：</span>{change.before}</span><span aria-hidden="true" className="hidden text-center text-muted sm:block">→</span><span className="whitespace-pre-wrap break-words text-text"><span className="mr-1 text-xs text-muted sm:hidden">修改后：</span>{change.after}</span></div>)}</div></div> : <p className="mt-3 text-xs text-muted">该操作未留存可展示的字段差异。</p>}
+            </div>
           </li>)}
         </ol>}
       </div>
-      <footer className="flex items-center justify-end gap-3 border-t border-border p-3 text-xs text-muted">
-        <UiButton size="sm" disabled={loading || page <= 1} onClick={() => setPage((value) => value - 1)}>上一页</UiButton><span>第 {page} 页</span><UiButton size="sm" disabled={loading || Boolean(error) || !history?.hasMore} onClick={() => setPage((value) => value + 1)}>下一页</UiButton>
+      <footer className="flex items-center justify-between gap-3 border-t border-border bg-surface px-3 py-2.5 text-xs text-muted sm:px-4">
+        <span>{loading ? '正在读取…' : error ? '读取失败' : entryCount ? `本页 ${entryCount} 条` : '暂无记录'}</span>
+        <div className="flex items-center gap-3"><span>第 {page} 页</span><UiButton size="sm" disabled={loading || page <= 1} onClick={() => setPage((value) => value - 1)}>上一页</UiButton><UiButton size="sm" disabled={loading || Boolean(error) || !history?.hasMore} onClick={() => setPage((value) => value + 1)}>下一页</UiButton></div>
       </footer>
     </section>
   </div>, document.body)

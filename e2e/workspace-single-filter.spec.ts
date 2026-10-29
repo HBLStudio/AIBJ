@@ -29,7 +29,7 @@ for (const [path, endpoint, label] of [
     const bar = page.getByRole('region', { name: label })
     await expect(bar).toBeVisible()
     await expect.poll(() => requests.length).toBeGreaterThan(0)
-    const buttons = bar.getByRole('button')
+    const buttons = bar.locator('button[aria-pressed]')
     const labels = await buttons.allTextContents()
     await expect(bar.locator('button[aria-pressed="true"]')).toHaveCount(1)
     // Cross from a workflow to every overview/category, then back to workflows.

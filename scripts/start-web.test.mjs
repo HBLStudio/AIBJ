@@ -1,9 +1,38 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
+import process from 'node:process'
 import test from 'node:test'
 
 const root = path.resolve(import.meta.dirname, '..')
+
+test('local preview restarts use unique logs rather than re-opening a locked log', async () => {
+  const source = await readFile(path.join(root, 'scripts/start-web.ps1'), 'utf8')
+  assert.match(source, /api-dev-\$launchId\.out\.log/)
+  assert.match(source, /api-dev-\$launchId\.err\.log/)
+  assert.match(source, /web-dev-\$launchId\.out\.log/)
+})
+
+test('a local launcher that has exited fails immediately instead of waiting 45 seconds', { skip: process.platform !== 'win32' }, async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), 'aibj-preview-exit-'))
+  try {
+    const harness = path.join(tmp, 'early-exit.ps1')
+    await writeFile(harness, `param([string]$Launcher)
+$ErrorActionPreference = 'Stop'
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($Launcher, [ref]$null, [ref]$null)
+$function = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Wait-AibjHttpOk' }, $true)
+Invoke-Expression $function.Extent.Text
+function Test-AibjHttpOk([string]$Uri) { return $false }
+function Get-Process { param($Id, $ErrorAction) return $null }
+try { Wait-AibjHttpOk 'http://isolated.test/' 45 'debug API' 12345 'isolated.err.log'; throw 'Expected early failure' }
+catch { if ($_.Exception.Message -notlike '*launcher exited*') { throw }; 'early-exit-detected' }
+`)
+    const output = execFileSync('pwsh.exe', ['-NoProfile', '-File', harness, '-Launcher', path.join(root, 'scripts/start-web.ps1')], { encoding: 'utf8', windowsHide: true, timeout: 3_000 })
+    assert.match(output, /early-exit-detected/)
+  } finally { await rm(tmp, { recursive: true, force: true }) }
+})
 
 test('local preview launcher detaches Vite and keeps login off blue-green ports', async () => {
   const startWeb = await readFile(path.join(root, 'scripts/start-web.ps1'), 'utf8')

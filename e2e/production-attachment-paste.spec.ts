@@ -112,6 +112,11 @@ test('same order files are grouped and a failed order retains files without repe
   await expect(cell(page, 'image')).not.toContainText('待保存')
   await expect(cell(page, 'dxfFiles', 1)).toContainText('retry.pdf')
   await expect(cell(page, 'dxfFiles', 1).getByRole('alert')).toBeVisible()
+  await page.getByRole('alert').filter({ hasText: f.records[1].businessId }).getByRole('button', { name: '定位', exact: true }).click()
+  await expect(cell(page, 'dxfFiles', 1)).toBeFocused()
+  await expect(cell(page, 'dxfFiles', 1)).toHaveClass(/production-column-navigation-flash/)
+  await expect(cell(page, 'dxfFiles', 1)).toContainText('retry.pdf')
+  expect(uploads).toHaveLength(2)
   fail = false
   await saveChanges(page)
   expect(uploads).toHaveLength(3)

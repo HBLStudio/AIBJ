@@ -1,6 +1,17 @@
 import { expect, test } from '@playwright/test'
 import { cell, edit, fixture, saveChanges } from './production-table-fixture'
 
+test('pagination footer is compact while keeping controls at 32 pixels', async ({ page }) => {
+  await fixture(page)
+  const group = page.getByRole('group', { name: /^第 1 \/ \d+ 页$/ })
+  const pagination = group.locator('..').locator('..')
+  await expect(pagination).toBeVisible()
+  expect(await pagination.evaluate((node) => node.getBoundingClientRect().height)).toBeLessThan(48)
+  await expect(pagination.getByRole('button', { name: '上一页' })).toHaveCSS('height', '32px')
+  await expect(pagination.getByLabel('页码')).toHaveCSS('height', '32px')
+  await expect(pagination.getByRole('combobox', { name: '每页条数' })).toHaveCSS('height', '32px')
+})
+
 test('homepage only writes after the explicit save button, including the active cell', async ({ page }) => {
   const f = await fixture(page, 'sales', true, true)
   const save = page.getByRole('button', { name: /^保存/ })
@@ -20,10 +31,11 @@ test('homepage only writes after the explicit save button, including the active 
   await expect(cell(page, 'sku')).toContainText('MANUAL-NEW')
   expect(f.writes).toHaveLength(0)
   const urgency = await edit(page, 'urgency')
-  await urgency.selectOption('正常交期')
+  await page.getByRole('listbox').getByRole('option', { name: '正常交期', exact: true }).click()
   await urgency.press('Tab')
   expect(f.writes).toHaveLength(0)
-  const quantity = await edit(page, 'orderQuantity')
+  const quantity = cell(page, 'orderQuantity').getByRole('spinbutton')
+  await expect(quantity).toBeFocused()
   await quantity.fill('0')
   await save.click()
   await expect.poll(() => f.writes.length).toBe(3)

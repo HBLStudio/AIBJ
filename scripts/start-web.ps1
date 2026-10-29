@@ -45,12 +45,15 @@ function Start-AibjDetachedCmd([string]$CommandLine) {
   return [int]$result.ProcessId
 }
 
-function Wait-AibjHttpOk([string]$Uri, [int]$Seconds, [string]$Label) {
+function Wait-AibjHttpOk([string]$Uri, [int]$Seconds, [string]$Label, [int]$LauncherProcessId = 0, [string]$ErrorLog = '') {
   $deadline = (Get-Date).AddSeconds($Seconds)
   do {
     if (Test-AibjHttpOk $Uri) {
       Write-Output "AIBJ $Label"
       return
+    }
+    if ($LauncherProcessId -gt 0 -and -not (Get-Process -Id $LauncherProcessId -ErrorAction SilentlyContinue)) {
+      throw "AIBJ $Label launcher exited before readiness; see $ErrorLog"
     }
     Start-Sleep -Milliseconds 500
   } while ((Get-Date) -lt $deadline)
@@ -74,14 +77,15 @@ function Stop-AibjPortListener([int]$Port) {
 
 $tmpDir = Join-Path $RepoRoot '.tmp'
 New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
+$launchId = (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
 
 if (-not (Test-AibjHttpOk "http://127.0.0.1:$devApiPort/readyz")) {
-  $apiOut = Join-Path $tmpDir 'api-dev.out.log'
-  $apiErr = Join-Path $tmpDir 'api-dev.err.log'
+  $apiOut = Join-Path $tmpDir "api-dev-$launchId.out.log"
+  $apiErr = Join-Path $tmpDir "api-dev-$launchId.err.log"
 $owned = 'API_PORT,API_HOST,NODE_ENV,WEB_BASE_URL,FEISHU_OAUTH_REDIRECT_URI,PRODUCTION_WORKSPACE_TEST_ONLY'
   $apiCmd = "cmd.exe /c set API_PORT=$devApiPort&& set API_HOST=127.0.0.1&& set NODE_ENV=development&& set WEB_BASE_URL=$localWeb&& set FEISHU_OAUTH_REDIRECT_URI=$localRedirect&& set PRODUCTION_WORKSPACE_TEST_ONLY=$productionWorkspaceTestOnly&& set AIBJ_PROCESS_OWNED_ENV=$owned&& npm.cmd run dev:api > `"$apiOut`" 2> `"$apiErr`""
   $apiPid = Start-AibjDetachedCmd $apiCmd
-  Wait-AibjHttpOk "http://127.0.0.1:$devApiPort/readyz" 45 "debug API ready on 127.0.0.1:$devApiPort (PID $apiPid)"
+  Wait-AibjHttpOk "http://127.0.0.1:$devApiPort/readyz" 45 "debug API ready on 127.0.0.1:$devApiPort (PID $apiPid)" $apiPid $apiErr
 } else {
   Write-Output "AIBJ debug API already ready on 127.0.0.1:$devApiPort"
 }
@@ -96,11 +100,11 @@ if (Test-AibjHttpOk "$localWeb/") {
   Stop-AibjPortListener $webPort
 }
 
-$webOut = Join-Path $tmpDir 'web-dev.out.log'
-$webErr = Join-Path $tmpDir 'web-dev.err.log'
+$webOut = Join-Path $tmpDir "web-dev-$launchId.out.log"
+$webErr = Join-Path $tmpDir "web-dev-$launchId.err.log"
 $webCmd = "cmd.exe /c set WEB_PORT=$webPort&& set AIBJ_DEV_API_PORT=$devApiPort&& npm.cmd run dev:web > `"$webOut`" 2> `"$webErr`""
 $webPid = Start-AibjDetachedCmd $webCmd
-Wait-AibjHttpOk "$localWeb/" 30 "Web ready on 127.0.0.1:$webPort (PID $webPid)"
+Wait-AibjHttpOk "$localWeb/" 30 "Web ready on 127.0.0.1:$webPort (PID $webPid)" $webPid $webErr
 if (-not (Test-AibjLocalPreviewOk)) {
   throw "AIBJ Web on 127.0.0.1:$webPort started, but /api/auth/config is not a local 127.0.0.1 callback"
 }

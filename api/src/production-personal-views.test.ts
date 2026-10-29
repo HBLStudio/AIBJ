@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import Fastify from 'fastify'
+import cookie from '@fastify/cookie'
+import type { Pool } from 'pg'
+import { loadConfig } from '../../shared/config.js'
+import { registerProductionPersonalViewRoutes } from './production-personal-views.js'
+
+type Row = { id: string; owner_union_id: string; name: string; name_key: string; state: unknown; sort_order: number; is_default: boolean; created_at: string; updated_at: string }
+type Store = { rows: Row[] }
+const state = { order: ['sku'], visible: ['sku'], frozen: ['sku'], widths: { sku: 180 }, query: '', status: 'all', category: '', filters: [], sort: null, pageSize: 10 }
+const id1 = '8dbd52ce-798c-4a92-9cf8-44a57bdf11e1'
+const id2 = '8dbd52ce-798c-4a92-9cf8-44a57bdf11e2'
+
+async function fixture(options: { authenticated?: boolean; role?: string; unionId?: string; store?: Store } = {}) {
+  const store = options.store ?? { rows: [] }
+  const unionId = options.unionId ?? 'sales-union'
+  const execute = async (sql: string, values: unknown[] = []) => {
+    const text = sql.replace(/\s+/g, ' ').trim()
+    if (text.includes('FROM auth_sessions')) return { rows: options.authenticated === false ? [] : [{ union_id: unionId, user_id: unionId + '-user', name: '测试用户', avatar_url: null, acting_as_role: null, gray_enabled: false }] }
+    if (text.startsWith('SELECT DISTINCT r.code')) return { rows: options.role === 'purchaser' ? [{ code: 'purchaser' }] : [{ code: options.role ?? 'sales' }] }
+    if (text.startsWith('SELECT feishu_union_id FROM users')) return { rows: [{ feishu_union_id: unionId }] }
+    if (text.startsWith('SELECT id::text, name') && text.includes('FROM production_personal_views')) {
+      const rows = text.includes('WHERE id = $1')
+        ? store.rows.filter((row) => row.id === values[0] && row.owner_union_id === values[1])
+        : store.rows.filter((row) => row.owner_union_id === values[0]).sort((a, b) => a.sort_order - b.sort_order)
+      return { rows: rows.map((row) => ({ id: row.id, name: row.name, name_key: row.name_key, state: row.state, sort_order: row.sort_order, is_default: row.is_default, created_at: row.created_at, updated_at: row.updated_at })) }
+    }
+    if (text.startsWith('INSERT INTO production_personal_views')) {
+      const [id, owner, name, nameKey, rawState, sortOrder, isDefault = false] = values as [string, string, string, string, string, number, boolean?]
+      if (store.rows.some((row) => row.id === id || row.owner_union_id === owner && row.name_key === nameKey)) throw Object.assign(new Error('unique'), { code: '23505' })
+      const row: Row = { id, owner_union_id: owner, name, name_key: nameKey, state: JSON.parse(rawState), sort_order: sortOrder, is_default: isDefault, created_at: '2026-10-30T00:00:00Z', updated_at: '2026-10-30T00:00:00Z' }
+      store.rows.push(row)
+      return { rows: [row] }
+    }
+    if (text.startsWith('UPDATE production_personal_views SET is_default = false')) {
+      store.rows.filter((row) => row.owner_union_id === values[0]).forEach((row) => { row.is_default = false })
+      return { rows: [] }
+    }
+    if (text.startsWith('UPDATE production_personal_views SET name =')) {
+      const row = store.rows.find((item) => item.id === values[0] && item.owner_union_id === values[1])
+      if (!row) return { rows: [] }
+      if (store.rows.some((item) => item.id !== row.id && item.owner_union_id === row.owner_union_id && item.name_key === values[3])) throw Object.assign(new Error('unique'), { code: '23505' })
+      row.name = values[2] as string; row.name_key = values[3] as string; row.state = JSON.parse(values[4] as string); row.is_default = values[5] as boolean
+      return { rows: [{ id: row.id, name: row.name, state: row.state, sort_order: row.sort_order, is_default: row.is_default, created_at: row.created_at, updated_at: row.updated_at }] }
+    }
+    if (text.startsWith('UPDATE production_personal_views SET sort_order =')) {
+      const row = store.rows.find((item) => item.id === values[0] && item.owner_union_id === values[1])
+      if (row) row.sort_order = values[2] as number
+      return { rows: [] }
+    }
+    if (text.startsWith('DELETE FROM production_personal_views')) {
+      const index = store.rows.findIndex((row) => row.id === values[0] && row.owner_union_id === values[1])
+      return { rows: index < 0 ? [] : [store.rows.splice(index, 1)[0]] }
+    }
+    return { rows: [] }
+  }
+  const pool = {
+    query: execute,
+    connect: async () => ({ query: execute, release() {} }),
+  } as unknown as Pool
+  const app = Fastify()
+  await app.register(cookie)
+  await registerProductionPersonalViewRoutes(app, loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session' }), pool)
+  const request = (method: string, path: string, body?: unknown) => app.inject({ method, url: path, payload: body, headers: { cookie: 'test_session=test' } })
+  return { app, store, request }
+}
+
+test('personal views require an active production role and an authenticated union-id session', async (t) => {
+  const anonymous = await fixture({ authenticated: false })
+  t.after(() => anonymous.app.close())
+  assert.equal((await anonymous.request('GET', '/api/production-workspace/personal-views')).statusCode, 401)
+  const forbidden = await fixture({ role: 'purchaser' })
+  t.after(() => forbidden.app.close())
+  assert.equal((await forbidden.request('GET', '/api/production-workspace/personal-views')).statusCode, 403)
+})
+
+test('personal views support create, update, default, reorder, delete and isolate by union id', async (t) => {
+  const store: Store = { rows: [] }
+  const owner = await fixture({ store })
+  const other = await fixture({ store, unionId: 'other-union' })
+  t.after(() => Promise.all([owner.app.close(), other.app.close()]))
+  const created = await owner.request('POST', '/api/production-workspace/personal-views', { id: id1, name: '业务视图', state })
+  assert.equal(created.statusCode, 201, created.body)
+  assert.equal(created.json().view.name, '业务视图')
+  assert.deepEqual(created.json().view.state.visible, ['sku'])
+  assert.deepEqual((await other.request('GET', '/api/production-workspace/personal-views')).json().views, [])
+  assert.equal((await owner.request('POST', '/api/production-workspace/personal-views', { id: id2, name: '业务视图', state })).statusCode, 409)
+  assert.equal((await owner.request('PATCH', '/api/production-workspace/personal-views/' + id1, { name: '我的默认视图', isDefault: true })).json().view.isDefault, true)
+  assert.equal((await owner.request('POST', '/api/production-workspace/personal-views', { id: id2, name: '复制视图', state })).statusCode, 201)
+  const ordered = await owner.request('PUT', '/api/production-workspace/personal-views/order', { ids: [id2, id1] })
+  assert.deepEqual(ordered.json().views.map((view: { id: string }) => view.id), [id2, id1])
+  const deleted = await owner.request('DELETE', '/api/production-workspace/personal-views/' + id2)
+  assert.deepEqual(deleted.json().views.map((view: { id: string }) => view.id), [id1])
+  assert.equal((await other.request('DELETE', '/api/production-workspace/personal-views/' + id1)).statusCode, 404)
+})
+
+test('legacy import is allowed only once and rejects malformed view state', async (t) => {
+  const f = await fixture()
+  t.after(() => f.app.close())
+  const imported = await f.request('POST', '/api/production-workspace/personal-views/import', { views: [{ id: id1, name: '旧设备视图', state, sortOrder: 0, isDefault: true }] })
+  assert.equal(imported.statusCode, 200, imported.body)
+  assert.equal(imported.json().views[0].isDefault, true)
+  assert.equal((await f.request('POST', '/api/production-workspace/personal-views/import', { views: [{ id: id2, name: '重复导入', state, sortOrder: 0, isDefault: false }] })).statusCode, 409)
+  assert.equal((await f.request('POST', '/api/production-workspace/personal-views', { id: id2, name: '错误状态', state: { ...state, pageSize: 99 } })).statusCode, 400)
+})

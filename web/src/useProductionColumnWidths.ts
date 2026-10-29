@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { clampProductionColumnWidth, loadProductionColumnWidths, productionColumnWidthKey } from './productionColumnWidths'
+import { clampProductionColumnWidth, loadProductionColumnWidths, parseProductionColumnWidths, productionColumnWidthKey } from './productionColumnWidths'
 import { createDebouncedPreferenceWriter } from './useWorkspaceColumnPersistence'
 
 export function useProductionColumnWidths(unionId?: string | null) {
@@ -23,5 +23,5 @@ export function useProductionColumnWidths(unionId?: string | null) {
       return { key, widths: field ? next : {} }
     })
   }, [key])
-  return { widthOf: (field: string, fallback: number) => widths[field] ?? fallback, change, reset }
+  return { widths, apply: (value: Record<string, number>) => setState({ key, widths: parseProductionColumnWidths(JSON.stringify(value)) }), widthOf: (field: string, fallback: number) => widths[field] ?? fallback, change, reset }
 }

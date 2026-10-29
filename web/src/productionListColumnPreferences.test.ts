@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { defaultProductionColumnOrder } from './productionWorkspaceTypes'
+import { defaultProductionColumnOrder, defaultProductionFrozenFieldIds } from './productionWorkspaceTypes'
 import { parseProductionListColumnPreferences } from './productionListColumnPreferences'
 
 test('retired CAD column is removed from existing saved preferences', () => {
@@ -9,6 +9,7 @@ test('retired CAD column is removed from existing saved preferences', () => {
   assert.equal(result.visible.includes('cadResult'), false)
   assert.equal(result.visible.includes('sampleResult'), true)
   assert.equal(result.visible.includes('cadImages'), true)
+  assert.deepEqual(result.frozen, defaultProductionFrozenFieldIds)
 })
 
 test('missing or corrupt production column preferences show every field', () => {
@@ -16,6 +17,7 @@ test('missing or corrupt production column preferences show every field', () => 
     const result = parseProductionListColumnPreferences(raw)
     assert.deepEqual(result.order, defaultProductionColumnOrder)
     assert.deepEqual(result.visible, defaultProductionColumnOrder)
+    assert.deepEqual(result.frozen, defaultProductionFrozenFieldIds)
   }
 })
 
@@ -32,4 +34,11 @@ test('saved production order and hidden fields round-trip before the first persi
 test('invalid types and an entirely hidden stale configuration cannot leave an empty table', () => {
   assert.deepEqual(parseProductionListColumnPreferences(JSON.stringify({ order: 1, hidden: {} })).visible, defaultProductionColumnOrder)
   assert.deepEqual(parseProductionListColumnPreferences(JSON.stringify({ hidden: defaultProductionColumnOrder })).visible, defaultProductionColumnOrder)
+})
+
+test('frozen column choices accept valid IDs, deduplicate, and preserve an intentional empty set', () => {
+  const configured = parseProductionListColumnPreferences(JSON.stringify({ frozen: ['productionRequirements', 'sku', 'productionRequirements', 'retired'] }))
+  assert.deepEqual(configured.frozen, ['productionRequirements', 'sku'])
+  assert.deepEqual(parseProductionListColumnPreferences(JSON.stringify({ frozen: [] })).frozen, [])
+  assert.deepEqual(parseProductionListColumnPreferences(JSON.stringify({ frozen: ['retired'] })).frozen, defaultProductionFrozenFieldIds)
 })

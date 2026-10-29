@@ -1,27 +1,40 @@
-import { CheckCircle2, ClipboardCheck, ClipboardList, RotateCcw } from 'lucide-react'
-import { WorkspaceStatusBar } from './WorkspaceStatusBar'
+import { CheckCircle2, ClipboardList, RotateCcw } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { WorkspaceStatusBar, type WorkspaceStatusTab } from './WorkspaceStatusBar'
 import type { ProductionCategory } from '../../shared/production-workspace-views'
 import type { ProductionView } from '../../shared/production-order-workflow'
 import type { ProductionListResponse } from './productionWorkspaceTypes'
 
 const overviewViews = [
   ['all', '全部', ClipboardList],
-  ['todo', '待办', ClipboardCheck],
   ['done', '已完成', CheckCircle2],
   ['void', '作废', RotateCcw, 'danger'],
 ] as const
 
-const workflowViews = [
-  ['assign', '业务指派跟单'],
-  ['cad_submit', '跟单提交CAD'],
-  ['cad', '业务确认CAD'],
-  ['supplier', '跟单确认供应商'],
-  ['sample', '业务确认产品'],
-  ['follow', '工费审核/合同下单'],
-  ['product_media', '跟单提交产品影像'],
-  ['mold_media', '业务提交模具影像'],
-  ['remake', '跟单确认是否重做', 'warning'],
-] as const
+type WorkflowView = Pick<WorkspaceStatusTab, 'value' | 'label' | 'tone' | 'groupStart'>
+
+const businessWorkflowViews: WorkflowView[] = [
+  { value: 'assign', label: '业务指派跟单' },
+  { value: 'cad', label: '业务确认CAD' },
+  { value: 'sample', label: '业务确认产品' },
+  { value: 'mold_media', label: '业务提交模具影像' },
+  { value: 'cad_submit', label: '跟单提交CAD', groupStart: true },
+  { value: 'supplier', label: '跟单确认供应商' },
+  { value: 'product_media', label: '跟单提交产品影像' },
+  { value: 'remake', label: '跟单确认是否重做', tone: 'warning' },
+  { value: 'follow', label: '工费审核/合同下单', groupStart: true },
+]
+
+const followerWorkflowViews: WorkflowView[] = [
+  { value: 'cad_submit', label: '跟单提交CAD' },
+  { value: 'supplier', label: '跟单确认供应商' },
+  { value: 'product_media', label: '跟单提交产品影像' },
+  { value: 'remake', label: '跟单确认是否重做', tone: 'warning' },
+  { value: 'cad', label: '业务确认CAD', groupStart: true },
+  { value: 'sample', label: '业务确认产品' },
+  { value: 'mold_media', label: '业务提交模具影像' },
+  { value: 'follow', label: '工费审核/合同下单', groupStart: true },
+]
 
 const categoryViews = [
   ['bulk', '大货'],
@@ -30,18 +43,28 @@ const categoryViews = [
   ['system', '系统创建'],
 ] as const satisfies ReadonlyArray<readonly [ProductionCategory, string]>
 
-export function ProductionStatusFilters({ summary, categories, view, category, onChange, onCategoryChange }: {
+export function ProductionStatusFilters({ summary, categories, view, category, roleCodes, onChange, onCategoryChange, action, personalSlot, personalSelectedId, onPersonalSelected }: {
   summary: ProductionListResponse['summary']
   categories: ProductionListResponse['categories']
   view: ProductionView
   category: ProductionCategory | ''
+  roleCodes: string[]
   onChange: (view: ProductionView) => void
   onCategoryChange: (category: ProductionCategory | '') => void
+  action?: ReactNode
+  personalSlot?: ReactNode
+  personalSelectedId?: string | null
+  onPersonalSelected?: (id: string | null) => void
 }) {
+  const followerFirst = roleCodes.includes('order_follower') && !roleCodes.includes('sales')
+  const workflowViews = followerFirst ? followerWorkflowViews : businessWorkflowViews
   return <WorkspaceStatusBar
     label="生产状态筛选"
-    selected={category ? `category:${category}` : view}
+    action={action}
+    personalSlot={personalSlot}
+    selected={personalSelectedId ? 'personal:' + personalSelectedId : category ? 'category:' + category : view}
     onChange={(value) => {
+      onPersonalSelected?.(null)
       if (value.startsWith('category:')) {
         onCategoryChange(value.slice('category:'.length) as ProductionCategory)
         onChange('all')
@@ -55,6 +78,6 @@ export function ProductionStatusFilters({ summary, categories, view, category, o
       ...overviewViews.map(([value, label, icon, tone]) => ({ value, label, count: summary[value] ?? 0, icon, tone })),
       ...categoryViews.map(([value, label]) => ({ value: `category:${value}`, label, count: categories?.[value] ?? 0 })),
     ]}
-    secondary={workflowViews.map(([value, label, tone]) => ({ value, label, count: summary[value] ?? 0, tone }))}
+    secondary={workflowViews.map((item) => ({ ...item, count: summary[item.value as keyof typeof summary] ?? 0 }))}
   />
 }

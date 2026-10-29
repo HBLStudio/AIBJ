@@ -2,8 +2,9 @@ import { expect, test } from '@playwright/test'
 import { cell, fixture } from './production-table-fixture'
 
 const readOnlyBackground = 'rgb(241, 243, 245)'
+const readOnlyHoverBackground = 'rgb(232, 238, 240)'
 
-test('readonly production cells stay gray on hover, selection and horizontal scrolling', async ({ page }, info) => {
+test('readonly production cells keep gray semantics and show hover feedback', async ({ page }, info) => {
   const f = await fixture(page, 'sales', true)
   for (const field of ['recordId', 'salesperson', 'saleExchangeRate', 'salePriceRmb', 'status', 'packagingImages', 'cadImages']) {
     await expect(cell(page, field)).toHaveCSS('background-color', readOnlyBackground)
@@ -15,8 +16,9 @@ test('readonly production cells stay gray on hover, selection and horizontal scr
     await expect(cell(page, field, 4)).toHaveCSS('background-color', readOnlyBackground)
   }
   await cell(page, 'sku', 4).hover()
-  await expect(cell(page, 'sku', 4)).toHaveCSS('background-color', readOnlyBackground)
+  await expect(cell(page, 'sku', 4)).toHaveCSS('background-color', readOnlyHoverBackground)
   await page.getByRole('checkbox', { name: '选择生产单 ' + f.records[4].businessId, exact: true }).check()
+  await page.mouse.move(5, 5)
   await expect(cell(page, 'sku', 4)).toHaveCSS('background-color', readOnlyBackground)
   const scroller = page.locator('table').locator('..')
   await scroller.evaluate((element) => { element.scrollLeft = element.scrollWidth })

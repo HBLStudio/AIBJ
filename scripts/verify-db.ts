@@ -2,6 +2,7 @@ import '../shared/load-env.js'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Client } from 'pg'
+import { databaseConsoleReport } from './verify-db-report.js'
 
 type SyncHealthBaseline = {
   orphaned_pending_quotes: number
@@ -188,14 +189,14 @@ try {
     sync_health_baseline_orphaned_pending_quotes: baseline ? orphanedLimit : null,
     sync_health_baseline_dead_letter_jobs: baseline ? deadLetterLimit : null,
   }
-  const serializedReport = JSON.stringify(report)
-  console.info(serializedReport)
   const reportPath = process.env.VERIFY_DB_REPORT_PATH?.trim()
   if (reportPath) {
     const reportFile = path.resolve(reportPath)
     await mkdir(path.dirname(reportFile), { recursive: true })
     await writeFile(reportFile, `${JSON.stringify(report, null, 2)}\n`, 'utf8')
   }
+  const serializedReport = JSON.stringify(databaseConsoleReport(report, process.env.VERIFY_DB_SUMMARY === '1'))
+  console.info(serializedReport)
   if (
     process.env.VERIFY_DB_STRICT_SYNC === '1'
     && (orphanedPending > orphanedLimit || deadLetterJobs > deadLetterLimit || unknownMigrations > 0 || (missingMigrations > 0 && !pendingCompatibleMigrations))

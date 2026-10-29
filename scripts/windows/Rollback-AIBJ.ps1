@@ -25,6 +25,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -lt 7) { throw 'Rollback-AIBJ.ps1 requires PowerShell 7 (pwsh.exe)' }
 . (Join-Path $PSScriptRoot 'AIBJ-ProcessIdentity.ps1')
+. (Join-Path $PSScriptRoot 'AIBJ-WorkerStop.ps1')
 if ($DrainTimeoutSeconds -lt 90 -and (-not $AllowShortDrainForDrill -or -not $SkipPreflight)) {
   throw 'DrainTimeoutSeconds below 90 requires -AllowShortDrainForDrill together with -SkipPreflight and is only for isolated drills.'
 }
@@ -278,29 +279,6 @@ function Wait-AibjProcessExit([int]$ProcessId, [int]$TimeoutSeconds = 20, [strin
     Start-Sleep -Milliseconds 250
   } while ((Get-Date) -lt $deadline)
   throw "Process PID $ProcessId did not exit within $TimeoutSeconds seconds after graceful shutdown"
-}
-
-function Request-AibjWorkerStop([int]$ProcessId, [string]$StopFile, [int]$TimeoutSeconds = 20, [string]$ExpectedEntryPoint = '') {
-  if ($ProcessId -le 0) { return }
-  if (-not $StopFile) { throw "Worker PID $ProcessId has no release stop control file" }
-  if ($ExpectedEntryPoint -and -not (Test-AibjProcessIdentity $ProcessId $ExpectedEntryPoint)) {
-    throw "Worker PID $ProcessId does not match its expected entrypoint"
-  }
-  Write-AibjDurableText $StopFile ([string]$ProcessId)
-  $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-  while ((Get-Process -Id $ProcessId -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
-    if ($ExpectedEntryPoint -and -not (Test-AibjProcessIdentity $ProcessId $ExpectedEntryPoint)) {
-      $currentWorker = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
-      try {
-        if (-not $currentWorker) { break }
-        $currentWorker.Refresh()
-        if ($currentWorker.HasExited) { break }
-      } catch { break }
-      throw "Worker PID $ProcessId changed identity while stopping"
-    }
-    Start-Sleep -Milliseconds 250
-  }
-  if (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue) { throw "Worker PID $ProcessId did not stop within $TimeoutSeconds seconds" }
 }
 
 function Stop-AibjApiGracefully([int]$ProcessId, [int]$Port, [string]$ExpectedEntryPoint) {

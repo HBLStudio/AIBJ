@@ -44,6 +44,7 @@ import { productionWorkflowEventsSql, productionSourceSkipLaborSql, productionWo
 import { registerProductionHandlerAssignmentRoute } from './production-handler-assignment.js'
 import { registerProductionAssignmentDraftRoute } from './production-assignment-draft.js'
 import { registerProductionHistoryRoute } from './production-order-history-routes.js'
+import { registerProductionPersonalViewRoutes } from './production-personal-views.js'
 
 
 const actionSchema = z.object({
@@ -76,6 +77,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
   await registerProductionSupplierDraftRoute(app, config, pool)
   await registerProductionRowHeightRoute(app, config, pool)
   await registerProductionHistoryRoute(app, config, pool)
+  await registerProductionPersonalViewRoutes(app, config, pool)
 
 
   app.get<{ Params: { orderId: string } }>('/api/production-workspace/:orderId', async (request, reply) => {

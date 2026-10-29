@@ -28,6 +28,8 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -lt 7) { throw 'Publish-AIBJ.ps1 requires PowerShell 7 (pwsh.exe)' }
 . (Join-Path $PSScriptRoot 'AIBJ-ProcessIdentity.ps1')
+. (Join-Path $PSScriptRoot 'AIBJ-WorkerStop.ps1')
+. (Join-Path $PSScriptRoot 'AIBJ-PublishTiming.ps1')
 if ($DrainTimeoutSeconds -lt 90 -and (-not $AllowShortDrainForDrill -or -not $SkipPreflight)) {
   throw 'DrainTimeoutSeconds below 90 requires -AllowShortDrainForDrill together with -SkipPreflight and is only for isolated drills.'
 }
@@ -71,6 +73,8 @@ try {
 }
 if (-not $mutexAcquired) { $publishMutex.Dispose(); throw 'Another AIBJ publish is already running' }
 trap {
+  if ($script:AibjPublishStopwatch) { Write-Host ("[publish] total failed after {0:n1}s" -f $script:AibjPublishStopwatch.Elapsed.TotalSeconds) }
+  if ($script:AibjCommittedReleaseId) { Write-Warning "Cutover already committed to $script:AibjCommittedReleaseId. Recover the unfinished transition; do not rerun Publish." }
   if ($publishMutex) {
     try { $publishMutex.ReleaseMutex() } catch { }
     $publishMutex.Dispose()
@@ -95,6 +99,7 @@ if (-not $StatePath) { $StatePath = Join-Path $ProjectRoot 'deploy\state.json' }
 $TransitionPath = "$StatePath.transition.json"
 if (Test-Path $TransitionPath) { throw "An unfinished publish transition exists at $TransitionPath; recover it before publishing again" }
 if (-not $SkipPreflight) {
+  Write-Host '[publish] preflight started'
   $preflightStopwatch = [Diagnostics.Stopwatch]::StartNew()
   $preflight = Join-Path $ProjectRoot 'scripts\windows\Test-AIBJDeployment.ps1'
   $pwsh = (Get-Command pwsh.exe -ErrorAction Stop).Source
@@ -125,6 +130,8 @@ function Invoke-Checked([string]$FilePath, [string[]]$ArgumentList, [string]$Wor
   $stopwatch = [Diagnostics.Stopwatch]::StartNew()
   $commandLabel = Split-Path -Leaf $FilePath
   if ($ArgumentList.Count -ge 2 -and $ArgumentList[0] -eq 'run') { $commandLabel += " run $($ArgumentList[1])" }
+  elseif ($ArgumentList.Count -gt 0 -and $ArgumentList[0] -like '*.mjs') { $commandLabel += ' ' + (Split-Path -Leaf $ArgumentList[0]) }
+  Write-Host "[publish] $commandLabel started"
   Push-Location $WorkingDirectory
   try {
     & $FilePath @ArgumentList
@@ -139,13 +146,22 @@ function Invoke-Checked([string]$FilePath, [string[]]$ArgumentList, [string]$Wor
 function Invoke-StrictDatabaseHealth {
   $previous = [Environment]::GetEnvironmentVariable('VERIFY_DB_STRICT_SYNC', 'Process')
   $previousPendingMigrationAllowance = [Environment]::GetEnvironmentVariable('VERIFY_DB_ALLOW_PENDING_COMPATIBLE_MIGRATIONS', 'Process')
+  $previousSummary = [Environment]::GetEnvironmentVariable('VERIFY_DB_SUMMARY', 'Process')
+  $previousReport = [Environment]::GetEnvironmentVariable('VERIFY_DB_REPORT_PATH', 'Process')
   try {
     [Environment]::SetEnvironmentVariable('VERIFY_DB_STRICT_SYNC', '1', 'Process')
     [Environment]::SetEnvironmentVariable('VERIFY_DB_ALLOW_PENDING_COMPATIBLE_MIGRATIONS', '1', 'Process')
+    [Environment]::SetEnvironmentVariable('VERIFY_DB_SUMMARY', '1', 'Process')
+    if (-not $previousReport) {
+      [Environment]::SetEnvironmentVariable('VERIFY_DB_REPORT_PATH', (Join-Path $ProjectRoot ".tmp\publish-db-$timestamp.json"), 'Process')
+    }
     Invoke-Checked $npmPath @('run', 'db:verify')
+    Write-Host "[publish] full database report: $([Environment]::GetEnvironmentVariable('VERIFY_DB_REPORT_PATH', 'Process'))"
   } finally {
     [Environment]::SetEnvironmentVariable('VERIFY_DB_STRICT_SYNC', $previous, 'Process')
     [Environment]::SetEnvironmentVariable('VERIFY_DB_ALLOW_PENDING_COMPATIBLE_MIGRATIONS', $previousPendingMigrationAllowance, 'Process')
+    [Environment]::SetEnvironmentVariable('VERIFY_DB_SUMMARY', $previousSummary, 'Process')
+    [Environment]::SetEnvironmentVariable('VERIFY_DB_REPORT_PATH', $previousReport, 'Process')
   }
 }
 
@@ -355,31 +371,6 @@ function Wait-AibjProcessExit([int]$ProcessId, [int]$TimeoutSeconds = 20, [strin
   throw "Process PID $ProcessId did not exit within $TimeoutSeconds seconds after graceful shutdown"
 }
 
-function Request-AibjWorkerStop([int]$ProcessId, [string]$StopFile, [int]$TimeoutSeconds = 20, [string]$ExpectedEntryPoint = '') {
-  if ($ProcessId -le 0) { return }
-  if (-not $StopFile) { throw "Worker PID $ProcessId has no release stop control file" }
-  $workerProcess = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
-  if (-not $workerProcess) { return }
-  try {
-    # Retain the original process handle before validating identity: PID reuse must
-    # neither fail a completed stop nor hide a still-running original Worker.
-    try { [void]$workerProcess.Handle } catch {
-      if ($workerProcess.HasExited) { return }
-      throw
-    }
-    if ($ExpectedEntryPoint -and -not (Test-AibjProcessIdentity $ProcessId $ExpectedEntryPoint)) {
-      if ($workerProcess.HasExited) { return }
-      throw "Worker PID $ProcessId does not match its expected entrypoint"
-    }
-    Write-AibjDurableText $StopFile ([string]$ProcessId)
-    if (-not $workerProcess.WaitForExit($TimeoutSeconds * 1000)) {
-      throw "Worker PID $ProcessId did not stop within $TimeoutSeconds seconds"
-    }
-  } finally {
-    $workerProcess.Dispose()
-  }
-}
-
 function Stop-AibjApiGracefully([int]$ProcessId, [int]$Port, [string]$ExpectedEntryPoint) {
   if ($ProcessId -le 0 -or -not (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)) { return }
   if (-not (Test-AibjProcessIdentity $ProcessId $ExpectedEntryPoint)) { throw "API PID $ProcessId does not match its expected entrypoint" }
@@ -480,18 +471,11 @@ if ($oldState -and $oldState.workerStopFile -and -not $oldState.releaseDir) {
 }
 
 try {
-  New-Item -ItemType Directory -Force -Path $stagingDir | Out-Null
-  Copy-Item -Recurse -Force (Join-Path $ProjectRoot 'dist') (Join-Path $stagingDir 'dist')
-  $stagingWebDir = Join-Path $stagingDir 'web'
-  New-Item -ItemType Directory -Force -Path $stagingWebDir | Out-Null
+  $stageArgs = @((Join-Path $PSScriptRoot '..\stage-release.mjs'), (Join-Path $ProjectRoot 'dist'), (Join-Path $ProjectRoot 'web\dist'), $stagingDir)
   if ($oldState -and $oldState.releaseDir -and (Test-Path (Join-Path ([string]$oldState.releaseDir) 'web'))) {
-    Get-ChildItem -Force (Join-Path ([string]$oldState.releaseDir) 'web') | ForEach-Object {
-      Copy-Item -LiteralPath $_.FullName -Destination $stagingWebDir -Recurse -Force
-    }
+    $stageArgs += (Join-Path ([string]$oldState.releaseDir) 'web')
   }
-  Get-ChildItem -Force (Join-Path $ProjectRoot 'web\dist') | ForEach-Object {
-    Copy-Item -LiteralPath $_.FullName -Destination $stagingWebDir -Recurse -Force
-  }
+  Invoke-Checked $NodeExe $stageArgs
   if (-not (Test-Path (Join-Path $stagingDir 'dist\api\src\index.js')) -or -not (Test-Path (Join-Path $stagingDir 'dist\worker\src\index.js'))) {
     throw 'Staged release is missing API or Worker entrypoint'
   }
@@ -526,10 +510,10 @@ $leaveNewProcessesRunning = $false
 $targetWasExposed = $false
 $caddyConfigReplaced = $false
 try {
-  Wait-ApiReady $newPort $timestamp $newApi
+  Invoke-AibjPublishPhase 'candidate API readiness' { Wait-ApiReady $newPort $timestamp $newApi }
   if (Test-Path $newWorkerReadyFile) { Remove-Item -Force $newWorkerReadyFile }
   $newWorker = Start-AibjProcess $workerEntry $newPort 'worker' $newWorkerStopFile $newWorkerReadyFile
-  Wait-WorkerReady $newWorker $newWorkerReadyFile
+  Invoke-AibjPublishPhase 'candidate Worker readiness' { Wait-WorkerReady $newWorker $newWorkerReadyFile }
   $template = Get-Content -Raw (Join-Path $ProjectRoot 'deploy\caddy\Caddyfile.template')
   $webRoot = $releaseWebDir.Replace('\', '/')
   $caddyConfig = $template.Replace('{{SITE_ADDRESS}}', $SiteAddress).Replace('{{API_PORT}}', [string]$newPort).Replace('{{WEB_ROOT}}', $webRoot)
@@ -565,7 +549,7 @@ try {
   $targetWasExposed = $true
   $leaveNewProcessesRunning = $true
   try {
-    Wait-ProxyReady $timestamp
+    Invoke-AibjPublishPhase 'proxy cutover validation' { Wait-ProxyReady $timestamp }
     Write-PublishState @{
       apiPort = $newPort
       apiPid = $newApi.Id
@@ -577,6 +561,8 @@ try {
       siteAddress = $SiteAddress
       publishedAt = (Get-Date).ToUniversalTime().ToString('o')
     }
+    $script:AibjCommittedReleaseId = $timestamp
+    Write-Host "[publish] cutover committed: release=$timestamp apiPort=$newPort; finishing graceful drain"
   } catch {
     $transitionResolved = $false
     if (Test-Path $previousConfigPath) {
@@ -636,7 +622,7 @@ if ($oldApiPid -gt 0 -and (Get-Process -Id $oldApiPid -ErrorAction SilentlyConti
   if (-not $oldApiEntry -or -not (Test-AibjProcessIdentity $oldApiPid $oldApiEntry)) {
     throw "State file API PID $oldApiPid does not match the previous release entrypoint; retaining transition for recovery."
   } else {
-    Stop-AibjApiGracefully $oldApiPid $oldPort $oldApiEntry
+    Invoke-AibjPublishPhase 'old API drain' { Stop-AibjApiGracefully $oldApiPid $oldPort $oldApiEntry }
   }
 }
 
@@ -646,7 +632,7 @@ if ($oldWorkerPid -gt 0 -and (Get-Process -Id $oldWorkerPid -ErrorAction Silentl
   } else {
     Write-Host "Stopping old Worker PID $oldWorkerPid after starting new Worker PID $($newWorker.Id)"
     $oldWorkerStopFile = if ($oldState -and $oldState.workerStopFile) { [string]$oldState.workerStopFile } else { '' }
-    Request-AibjWorkerStop $oldWorkerPid $oldWorkerStopFile $DrainTimeoutSeconds $oldWorkerEntry
+    Invoke-AibjPublishPhase 'old Worker drain' { Request-AibjWorkerStop $oldWorkerPid $oldWorkerStopFile $DrainTimeoutSeconds $oldWorkerEntry }
   }
 }
 
@@ -655,12 +641,13 @@ if (Test-Path $TransitionPath) { Remove-Item -Force $TransitionPath -ErrorAction
 
 $protectedReleaseDirs = @($releaseDir)
 if ($oldState -and $oldState.releaseDir) { $protectedReleaseDirs += [string]$oldState.releaseDir }
-Invoke-AibjDiskCleanup $protectedReleaseDirs
+Invoke-AibjPublishPhase 'release cleanup' { Invoke-AibjDiskCleanup $protectedReleaseDirs }
 $releaseNotesPath = Join-Path $releaseDir 'RELEASE_NOTES.txt'
-Send-AibjReleaseNotice $timestamp $releaseNotesPath
+Invoke-AibjPublishPhase 'release notification' { Send-AibjReleaseNotice $timestamp $releaseNotesPath }
 
 Write-Host "Published release: $releaseDir"
 Write-Host "Active API: 127.0.0.1:$newPort (PID $($newApi.Id))"
 Write-Host "New Worker PID: $($newWorker.Id)"
+Write-Host ("[publish] total succeeded in {0:n1}s" -f $script:AibjPublishStopwatch.Elapsed.TotalSeconds)
 $publishMutex.ReleaseMutex()
 $publishMutex.Dispose()

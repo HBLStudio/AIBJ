@@ -21,11 +21,12 @@ export function createDebouncedPreferenceWriter(write: (value: string) => void) 
   }
 }
 
-export function useWorkspaceColumnPersistence(key: string, order: string[], visible: string[]) {
+export function useWorkspaceColumnPersistence(key: string, order: string[], visible: string[], frozen?: string[]) {
   const writer = useMemo(() => createDebouncedPreferenceWriter((value) => localStorage.setItem(key, value)), [key])
   useEffect(() => {
-    writer.schedule(JSON.stringify({ order, hidden: order.filter((id) => !visible.includes(id)) }))
-  }, [order, visible, writer])
+    const preferences = { order, hidden: order.filter((id) => !visible.includes(id)), ...(frozen === undefined ? {} : { frozen }) }
+    writer.schedule(JSON.stringify(preferences))
+  }, [frozen, order, visible, writer])
   useEffect(() => {
     window.addEventListener('pagehide', writer.flush)
     return () => {

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { allGridColumns, allGridAttachmentColumns } from '../web/src/productionOrderGridModel'
-import { productionFields } from '../web/src/productionWorkspaceTypes'
+import { productionColumnStorageKey, productionFields } from '../web/src/productionWorkspaceTypes'
 import { productionListRestrictedFields } from '../shared/production-list-fields'
 
 async function mockWorkspace(page: Page, sales = false) {
@@ -39,6 +39,47 @@ async function mockWorkspace(page: Page, sales = false) {
 function header(page: Page, label: string) {
   return page.locator('.production-workspace-table thead th').filter({ has: page.getByRole('button', { name: '筛选' + label, exact: true }) })
 }
+
+test('users can choose, persist and reset frozen production columns', async ({ page }) => {
+  await mockWorkspace(page)
+  await page.goto('/production-orders')
+  await expect(page.locator('.production-workspace-table tbody tr')).toHaveCount(2, { timeout: 20000 })
+  const sku = page.locator('.production-workspace-table thead th[data-workspace-column="sku"]')
+  const requirements = page.locator('.production-workspace-table thead th[data-workspace-column="productionRequirements"]')
+  expect(await sku.evaluate((element) => element.style.left)).not.toBe('')
+
+  await page.getByRole('button', { name: '字段配置', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '字段配置', exact: true })
+  await dialog.getByRole('button', { name: '取消冻结SKU列', exact: true }).click()
+  await expect.poll(() => sku.evaluate((element) => element.style.left)).toBe('')
+  await dialog.getByRole('textbox', { name: '搜索字段' }).fill('业务生产要求')
+  await dialog.getByRole('button', { name: '冻结业务生产要求列', exact: true }).click()
+  await expect.poll(() => requirements.evaluate((element) => Number.parseFloat(element.style.left) || 0)).toBeGreaterThan(0)
+  await dialog.getByRole('textbox', { name: '搜索字段' }).fill('SKU')
+  await dialog.getByRole('button', { name: '冻结SKU列', exact: true }).click()
+  await expect.poll(() => sku.evaluate((element) => Number.parseFloat(element.style.left) || 0)).toBeGreaterThan(0)
+  await expect(page.locator('.production-workspace-table')).toHaveAttribute('data-production-custom-frozen', 'true')
+  await expect.poll(() => page.evaluate((key) => {
+    const value = JSON.parse(localStorage.getItem(key) || '{}') as { frozen?: string[] }
+    return [...(value.frozen ?? [])].sort()
+  }, productionColumnStorageKey)).toEqual(['image', 'productionRequirements', 'sku'])
+
+  await page.reload()
+  await expect(page.locator('.production-workspace-table tbody tr')).toHaveCount(2, { timeout: 20000 })
+  await expect.poll(() => requirements.evaluate((element) => Number.parseFloat(element.style.left) || 0)).toBeGreaterThan(0)
+  await expect.poll(() => sku.evaluate((element) => Number.parseFloat(element.style.left) || 0)).toBeGreaterThan(0)
+  await page.getByRole('button', { name: '字段配置', exact: true }).click()
+  const reopened = page.getByRole('dialog', { name: '字段配置', exact: true })
+  await reopened.getByRole('textbox', { name: '搜索字段' }).fill('业务生产要求')
+  await expect(reopened.getByRole('button', { name: '取消冻结业务生产要求列', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await reopened.getByRole('button', { name: '恢复默认', exact: true }).click()
+  await expect.poll(() => sku.evaluate((element) => Number.parseFloat(element.style.left) || 0)).toBeGreaterThan(0)
+  await expect.poll(() => requirements.evaluate((element) => element.style.left)).toBe('')
+  await expect.poll(() => page.evaluate((key) => {
+    const value = JSON.parse(localStorage.getItem(key) || '{}') as { frozen?: string[] }
+    return [...(value.frozen ?? [])].sort()
+  }, productionColumnStorageKey)).toEqual(['image', 'sku'])
+})
 
 async function cell(page: Page, label: string, row = 0) {
   const index = await header(page, label).evaluate((element) => Array.from(element.parentElement!.children).indexOf(element))

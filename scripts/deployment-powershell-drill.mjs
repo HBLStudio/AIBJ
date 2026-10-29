@@ -33,7 +33,10 @@ async function freePort() {
   return port
 }
 
-function run(file, args, env, timeoutMs = 30_000) {
+function run(file, args, env, timeoutMs = 60_000) {
+  const fileIndex = args.indexOf('-File')
+  const label = fileIndex >= 0 ? path.basename(args[fileIndex + 1]) : path.basename(file)
+  console.info(`[drill] ${label} started`)
   return new Promise((resolve, reject) => {
     const child = spawn(file, args, { cwd: projectRoot, env, windowsHide: true })
     const stdout = []
@@ -43,7 +46,7 @@ function run(file, args, env, timeoutMs = 30_000) {
       if (settled) return
       settled = true
       child.kill()
-      reject(new Error(`${path.basename(file)} timed out after ${timeoutMs}ms`))
+      reject(new Error(`${label} timed out after ${timeoutMs}ms\n${Buffer.concat(stdout).toString('utf8')}\n${Buffer.concat(stderr).toString('utf8')}`))
     }, timeoutMs)
     child.stdout.on('data', (chunk) => stdout.push(chunk))
     child.stderr.on('data', (chunk) => stderr.push(chunk))
@@ -57,6 +60,7 @@ function run(file, args, env, timeoutMs = 30_000) {
       if (settled) return
       settled = true
       clearTimeout(timer)
+      console.info(`[drill] ${label} exited ${code}`)
       resolve({ code: code ?? -1, signal, stdout: Buffer.concat(stdout).toString('utf8'), stderr: Buffer.concat(stderr).toString('utf8') })
     })
   })
@@ -162,7 +166,12 @@ function stopBlocked() {
 writeFileSync(readyFile, String(process.pid), 'utf8')
 event('worker-started')
 let stopBlockedReported = false
+let lastHeartbeatAt = Date.now()
 const timer = setInterval(() => {
+  if (Date.now() - lastHeartbeatAt >= 1000) {
+    writeFileSync(readyFile, String(process.pid), 'utf8')
+    lastHeartbeatAt = Date.now()
+  }
   try {
     if (readFileSync(stopFile, 'utf8').trim() === String(process.pid)) {
       if (stopBlocked()) {
@@ -250,6 +259,7 @@ function waitForExit(child) {
 
 async function stopTree(processId) {
   if (!Number.isInteger(processId) || processId <= 0) return
+  try { process.kill(processId, 0) } catch (error) { if (error.code === 'ESRCH') return; throw error }
   await run('taskkill.exe', ['/PID', String(processId), '/T', '/F'], process.env, 5_000).catch(() => {})
 }
 
@@ -288,6 +298,8 @@ async function main() {
     knownPids.add(inUseProcess.pid)
     await writeFile(path.join(caddyDir, 'Caddyfile.template'), await readFile(path.join(projectRoot, 'deploy', 'caddy', 'Caddyfile.template')), 'utf8')
     await copyFile(recoveryScript, path.join(windowsScriptsDir, 'Recover-AIBJActiveRelease.ps1'))
+    await copyFile(path.join(projectRoot, 'scripts/windows/AIBJ-ProcessIdentity.ps1'), path.join(windowsScriptsDir, 'AIBJ-ProcessIdentity.ps1'))
+    await copyFile(path.join(projectRoot, 'scripts/windows/AIBJ-WorkerStop.ps1'), path.join(windowsScriptsDir, 'AIBJ-WorkerStop.ps1'))
     await writeFakeTools(binDir)
 
     const bluePort = await freePort()
