@@ -1004,6 +1004,7 @@ test('admin operations exposes queue metrics and retries a dead-letter job trans
       if (sql.includes('FROM jobs GROUP BY status')) return { rows: [{ status: 'pending', count: '2', oldest_age_seconds: 12 }, { status: 'dead_letter', count: '1', oldest_age_seconds: 90 }] }
       if (sql.includes('FROM outbox_messages GROUP BY status')) return { rows: [{ status: 'pending', count: '1', oldest_age_seconds: 8 }] }
       if (sql.includes('FROM inbound_events GROUP BY status')) return { rows: [{ status: 'processed', count: '3', oldest_age_seconds: null }] }
+      if (sql.includes('FROM inbound_events') && sql.includes('NOT EXISTS')) return { rows: [{ count: '0' }] }
       if (sql.includes("COALESCE(NULLIF(left(last_error, 160), ''), 'unknown_error')")) return { rows: [{ job_type: 'feishu.quote.sync', error_summary: 'RecordIdNotFound', count: '4', oldest_dead_lettered_at: new Date('2026-08-30T12:30:00.000Z'), latest_dead_lettered_at: new Date('2026-09-01T12:30:00.000Z') }] }
       if (sql.includes("dead_lettered_at >= now() - interval '24 hours'")) return { rows: [{ count: '0' }] }
       if (sql.includes("NULLIF(payload->>'eventId', '') IS NOT NULL")) return { rows: [{ count: '0', oldest_age_seconds: null }] }
@@ -1073,6 +1074,7 @@ test('admin metrics ignore not-yet-due scheduled jobs when judging stall', async
       if (sql.includes('FROM jobs GROUP BY status')) return { rows: [{ status: 'pending', count: '1', oldest_age_seconds: 15100 }, { status: 'dead_letter', count: '19', oldest_age_seconds: null }] }
       if (sql.includes('FROM outbox_messages GROUP BY status')) return { rows: [] }
       if (sql.includes('FROM inbound_events GROUP BY status')) return { rows: [{ status: 'pending', count: '1511', oldest_age_seconds: 1_800_000 }] }
+      if (sql.includes('FROM inbound_events') && sql.includes('NOT EXISTS')) return { rows: [{ count: '1511' }] }
       if (sql.includes("COALESCE(NULLIF(left(last_error, 160), ''), 'unknown_error')")) return { rows: [] }
       if (sql.includes("dead_lettered_at >= now() - interval '24 hours'")) return { rows: [{ count: '0' }] }
       if (sql.includes("NULLIF(payload->>'eventId', '') IS NOT NULL")) return { rows: [{ count: '0', oldest_age_seconds: null }] }
@@ -1104,6 +1106,7 @@ test('admin metrics still flag due retrying jobs older than 30 minutes', async (
       if (sql.includes('FROM jobs GROUP BY status')) return { rows: [{ status: 'pending', count: '1', oldest_age_seconds: 15100 }, { status: 'retrying', count: '1', oldest_age_seconds: 2400 }] }
       if (sql.includes('FROM outbox_messages GROUP BY status')) return { rows: [] }
       if (sql.includes('FROM inbound_events GROUP BY status')) return { rows: [] }
+      if (sql.includes('FROM inbound_events') && sql.includes('NOT EXISTS')) return { rows: [{ count: '0' }] }
       if (sql.includes("COALESCE(NULLIF(left(last_error, 160), ''), 'unknown_error')")) return { rows: [] }
       if (sql.includes("dead_lettered_at >= now() - interval '24 hours'")) return { rows: [{ count: '0' }] }
       if (sql.includes("NULLIF(payload->>'eventId', '') IS NOT NULL")) return { rows: [{ count: '0', oldest_age_seconds: null }] }

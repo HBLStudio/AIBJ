@@ -12,9 +12,11 @@ function navLinkClass(active: boolean) {
 export function WorkspaceNav({
   workspaces,
   activeId,
+  collapseBelowXL = false,
 }: {
   workspaces: WorkspaceItem[]
-  activeId: WorkspaceId
+  activeId: WorkspaceId | undefined
+  collapseBelowXL?: boolean
 }) {
   const { business } = splitWorkspaceNav(workspaces)
   const managementSections = managementWorkspaceSections(workspaces)
@@ -23,7 +25,7 @@ export function WorkspaceNav({
   if (!business.length && !managementItems.length) return null
 
   return (
-    <div className="hidden shrink-0 items-center gap-1 md:flex">
+    <div className={'hidden shrink-0 items-center gap-1 ' + (collapseBelowXL ? 'xl:flex' : 'md:flex')}>
       <span className="mr-1 hidden h-7 w-px bg-border sm:block" aria-hidden="true" />
       {business.length > 0 && (
         <nav aria-label="业务工作台" className="flex items-center gap-0.5">

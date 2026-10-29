@@ -47,6 +47,10 @@ test('attachments, SKU responsibility and source-only columns reuse actual edit/
   const follower = { ...access, roleCodes: ['order_follower'], unionId: 'follower', permissions: { ...access.permissions!, editFollowerFields: true } }
   assert.match(details('sku', [followed], follower).current, /有可编辑/)
   assert.match(details('cadImages', [{ ...record, status: '待提交CAD' }], follower).current, /有可编辑/)
+  assert.match(details('finalConfirmationImages', [{ ...record, status: '待确认样品' }], follower).current, /有可编辑/)
+  assert.match(details('finalConfirmationImages', [{ ...record, status: '待确认供应商' }], follower).current, /只读/)
+  assert.match(details('finalConfirmationImages', [{ ...record, status: '待确认样品' }]).current, /只读/)
+  assert.match(details('finalConfirmationImages').values, /仅图片附件/)
 })
 
 test('sensitive columns describe sales restriction and attachment/empty-value boundaries are explicit', () => {

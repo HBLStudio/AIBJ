@@ -1,8 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { productionTableKeyDown } from './productionTableKeyboard'
+import { useProductionSelectionAutoscroll } from './useProductionSelectionAutoscroll'
 import type { ProductionListRecord } from './productionWorkspaceTypes'
 import { productionFieldValue } from './productionWorkspaceTypes'
+import { useProductionCellPaste, type ProductionClipboardOptions } from './useProductionCellPaste'
+import { productionClipboardAnchor, productionClipboardCell } from './productionClipboardTarget'
 
 export type ProductionCellRange = { anchor: { row: string; field: string }; focus: { row: string; field: string } }
+type CellValue = (field: string, record: ProductionListRecord) => string
+type ClipboardOptions = ProductionClipboardOptions
 
 function indexRange(a: number, b: number) {
   return [Math.min(a, b), Math.max(a, b)] as const
@@ -34,7 +40,7 @@ export function cellInProductionRange(range: ProductionCellRange | null, row: st
   return rowIndex >= rowStart && rowIndex <= rowEnd && fieldIndex >= fieldStart && fieldIndex <= fieldEnd
 }
 
-export function productionRangeText(range: ProductionCellRange | null, rows: ProductionListRecord[], fields: string[]) {
+export function productionRangeText(range: ProductionCellRange | null, rows: ProductionListRecord[], fields: string[], readValue: CellValue = productionFieldValue) {
   if (!range) return ''
   const rowA = rows.findIndex((item) => item.id === range.anchor.row)
   const rowB = rows.findIndex((item) => item.id === range.focus.row)
@@ -44,13 +50,13 @@ export function productionRangeText(range: ProductionCellRange | null, rows: Pro
   const [rowStart, rowEnd] = indexRange(rowA, rowB)
   const [fieldStart, fieldEnd] = indexRange(fieldA, fieldB)
   return rows.slice(rowStart, rowEnd + 1).map((record) => fields.slice(fieldStart, fieldEnd + 1).map((field) => {
-    const value = productionFieldValue(field, record)
+    const value = readValue(field, record)
     return /[\t\r\n"]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
   }).join('\t')).join('\n')
 }
 
 /** HTML clipboard payload understood by Excel, with attachment cells represented by images. */
-export function productionRangeHtml(range: ProductionCellRange | null, rows: ProductionListRecord[], fields: string[], origin = '') {
+export function productionRangeHtml(range: ProductionCellRange | null, rows: ProductionListRecord[], fields: string[], origin = '', readValue: CellValue = productionFieldValue) {
   if (!range) return ''
   const rowA = rows.findIndex((item) => item.id === range.anchor.row)
   const rowB = rows.findIndex((item) => item.id === range.focus.row)
@@ -64,7 +70,7 @@ export function productionRangeHtml(range: ProductionCellRange | null, rows: Pro
   const cells = rows.slice(rowStart, rowEnd + 1).map((record) => `<tr>${fields.slice(fieldStart, fieldEnd + 1).map((field) => {
     const urls = imageUrls(field, record)
     if (urls.length) return `<td>${urls.map((url) => `<img src="${escapeHtml(absoluteUrl(url))}" alt="" style="max-width:96px;max-height:96px">`).join('')}</td>`
-    return `<td>${escapeHtml(productionFieldValue(field, record)).replace(/\r?\n/g, '<br>')}</td>`
+    return `<td>${escapeHtml(readValue(field, record)).replace(/\r?\n/g, '<br>')}</td>`
   }).join('')}</tr>`).join('')
   return `<html><body><table>${cells}</table></body></html>`
 }
@@ -79,8 +85,8 @@ async function blobDataUrl(blob: Blob) {
 }
 
 /** Prefer embedded image bytes so Excel does not need the browser's login cookie. */
-export async function productionRangeHtmlWithEmbeddedImages(range: ProductionCellRange | null, rows: ProductionListRecord[], fields: string[], origin = '') {
-  const html = productionRangeHtml(range, rows, fields, origin)
+export async function productionRangeHtmlWithEmbeddedImages(range: ProductionCellRange | null, rows: ProductionListRecord[], fields: string[], origin = '', readValue: CellValue = productionFieldValue) {
+  const html = productionRangeHtml(range, rows, fields, origin, readValue)
   if (!html || !range) return html
   const rowA = rows.findIndex((item) => item.id === range.anchor.row)
   const rowB = rows.findIndex((item) => item.id === range.focus.row)
@@ -102,10 +108,19 @@ export async function productionRangeHtmlWithEmbeddedImages(range: ProductionCel
   return replacements.reduce((result, item) => item ? result.replaceAll(`src="${item.source}"`, `src="${item.data}"`) : result, html)
 }
 
-export function useProductionCellSelection(rows: ProductionListRecord[], fields: string[], rowSelection?: { ids: ReadonlySet<string>; clear: () => void }) {
+export function useProductionCellSelection(rows: ProductionListRecord[], fields: string[], rowSelection?: { ids: ReadonlySet<string>; clear: () => void }, clipboard?: ClipboardOptions) {
   const [range, setRange] = useState<ProductionCellRange | null>(null)
   const [focusedCell, setFocusedCell] = useState<{ row: string; field: string } | null>(null)
   const dragging = useRef(false)
+  const dragOrigin = useRef<{ row: string; field: string } | null>(null)
+  const suppressClick = useRef(false)
+  const startAutoscroll = useProductionSelectionAutoscroll(dragging, (row, field) => {
+    const anchor = dragOrigin.current
+    if (!anchor) return
+    suppressClick.current = true
+    rowSelection?.clear()
+    setRange({ anchor, focus: { row, field } })
+  })
   useEffect(() => { setRange((current) => current && rows.some((row) => row.id === current.anchor.row) ? current : null) }, [rows])
   useEffect(() => {
     if (focusedCell && (!rows.some((row) => row.id === focusedCell.row) || !fields.includes(focusedCell.field))) setFocusedCell(null)
@@ -114,49 +129,97 @@ export function useProductionCellSelection(rows: ProductionListRecord[], fields:
     const clearOutsideCell = (event: PointerEvent) => {
       const target = event.target
       if (target instanceof Element && target.closest('[data-production-field]')) return
+      if (target instanceof Element && target.closest('[data-production-paste-preview]')) return
       setFocusedCell(null)
     }
     document.addEventListener('pointerdown', clearOutsideCell, true)
     return () => document.removeEventListener('pointerdown', clearOutsideCell, true)
   }, [])
   useEffect(() => {
-    const stop = () => { dragging.current = false }
+    const stop = () => { dragging.current = false; dragOrigin.current = null }
     window.addEventListener('pointerup', stop)
-    return () => window.removeEventListener('pointerup', stop)
+    window.addEventListener('pointercancel', stop)
+    window.addEventListener('blur', stop)
+    return () => { window.removeEventListener('pointerup', stop); window.removeEventListener('pointercancel', stop); window.removeEventListener('blur', stop) }
   }, [])
   const selectCell = useCallback((row: string, field: string, extend = false) => {
     setRange((current) => extend && current ? { anchor: current.anchor, focus: { row, field } } : { anchor: { row, field }, focus: { row, field } })
   }, [])
   const onCellPointerDown = useCallback((event: ReactPointerEvent<HTMLElement>, row: string, field: string) => {
     if (event.button !== 0) return
+    suppressClick.current = false
     setFocusedCell({ row, field })
     const target = event.target as HTMLElement
-    if (event.currentTarget.dataset.productionReadonly !== 'true' && !cellInProductionRange(range, row, field, rows, fields) && !rowSelection?.ids.has(row)) {
+    if (!event.shiftKey && event.currentTarget.dataset.productionReadonly !== 'true' && !cellInProductionRange(range, row, field, rows, fields) && !rowSelection?.ids.has(row)) {
       setRange(null)
       rowSelection?.clear()
     }
-    if (target.closest('button,input,textarea,select,a')) return
-    event.preventDefault()
+    const control = target.closest('button,input,textarea,select,a,[role="combobox"]')
+    const editTrigger = target.closest('[data-production-edit-trigger]')
+    if (control && !editTrigger) return
     dragging.current = true
+    startAutoscroll(event)
+    dragOrigin.current = event.shiftKey && range ? range.anchor : { row, field }
+    if (editTrigger && !event.shiftKey) return
+    event.preventDefault()
+    event.currentTarget.focus({ preventScroll: true })
+    rowSelection?.clear()
+    suppressClick.current = Boolean(editTrigger)
     selectCell(row, field, event.shiftKey)
-  }, [selectCell, range, rows, fields, rowSelection])
-  const onCellPointerEnter = useCallback((row: string, field: string) => { if (dragging.current) selectCell(row, field, true) }, [selectCell])
+  }, [selectCell, range, rows, fields, rowSelection, startAutoscroll])
+  const onCellPointerEnter = useCallback((row: string, field: string) => {
+    const anchor = dragOrigin.current
+    if (!dragging.current || !anchor || anchor.row === row && anchor.field === field) return
+    suppressClick.current = true
+    rowSelection?.clear()
+    setRange({ anchor, focus: { row, field } })
+  }, [rowSelection])
+  const onClickCapture = useCallback((event: ReactMouseEvent<HTMLElement>) => {
+    if (!suppressClick.current) return
+    suppressClick.current = false
+    event.preventDefault()
+    event.stopPropagation()
+  }, [])
   const selectColumn = useCallback((field: string) => { setFocusedCell(null); if (rows.length) setRange({ anchor: { row: rows[0].id, field }, focus: { row: rows[rows.length - 1].id, field } }) }, [rows])
-  const clear = useCallback(() => { dragging.current = false; setRange(null); setFocusedCell(null) }, [])
+  const clear = useCallback(() => { dragging.current = false; dragOrigin.current = null; suppressClick.current = false; setRange(null); setFocusedCell(null) }, [])
   const onCopy = useCallback((event: ClipboardEvent<HTMLElement>) => {
-    if (!range) return
-    const text = productionRangeText(range, rows, fields)
-    if (!text) return
+    const target = event.target
+    if (target instanceof HTMLInputElement && target.type === 'number') {
+      event.preventDefault()
+      event.clipboardData.setData('text/plain', target.value)
+      clipboard?.notify('success', '已复制', '当前数字已复制到剪贴板。', 1800)
+      return
+    }
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+      if (target.selectionStart !== null && target.selectionEnd !== null && target.selectionStart !== target.selectionEnd) clipboard?.notify('success', '已复制', '所选文字已复制到剪贴板。', 1800)
+      return
+    }
+    if (target instanceof Element && target.closest('input,textarea,select,[contenteditable="true"]')) return
+    const cellAnchor = target instanceof Element && target.closest('[role="combobox"]') ? productionClipboardAnchor(productionClipboardCell(event.currentTarget, target)) : null
+    const source = cellAnchor ? { anchor: cellAnchor, focus: cellAnchor } : range
+    if (!source) return
+    const readValue: CellValue = (field, record) => {
+      const draft = clipboard?.editing.drafts[record.id + ':' + field]
+      return draft ? draft.editor.optionLabels?.[draft.value] ?? draft.value : productionFieldValue(field, record)
+    }
+    const text = productionRangeText(source, rows, fields, readValue)
     event.preventDefault()
     event.clipboardData.setData('text/plain', text)
-    const html = productionRangeHtml(range, rows, fields, window.location.origin)
+    const html = productionRangeHtml(source, rows, fields, window.location.origin, readValue)
     if (html) event.clipboardData.setData('text/html', html)
     if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
-      void productionRangeHtmlWithEmbeddedImages(range, rows, fields, window.location.origin).then((embedded) => navigator.clipboard.write([
+      void productionRangeHtmlWithEmbeddedImages(source, rows, fields, window.location.origin, readValue).then((embedded) => navigator.clipboard.write([
         new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }), 'text/html': new Blob([embedded], { type: 'text/html' }) }),
       ])).catch(() => undefined)
     }
-  }, [range, rows, fields])
+    clipboard?.notify('success', '已复制', '所选单元格内容已复制到剪贴板。', 1800)
+  }, [range, rows, fields, clipboard])
+  const paste = useProductionCellPaste(rows, fields, range, focusedCell, clipboard, (next) => { setRange(next); setFocusedCell(next.anchor) })
+  const onPaste = paste.onPaste
   const isSelected = useCallback((row: string, field: string) => cellInProductionRange(range, row, field, rows, fields), [range, rows, fields])
-  return useMemo(() => ({ range, focusedCell, isSelected, onCellPointerDown, onCellPointerEnter, onCopy, selectColumn, clear }), [range, focusedCell, isSelected, onCellPointerDown, onCellPointerEnter, onCopy, selectColumn, clear])
+  const onKeyDownCapture = useCallback((event: KeyboardEvent<HTMLElement>) => {
+    if (!clipboard) return
+    productionTableKeyDown(event, rows, fields, clipboard.access, clipboard.editing, (point, extend) => { rowSelection?.clear(); setFocusedCell(point); selectCell(point.row, point.field, extend) }, (title) => clipboard.notify('success', title, '修改仍需点击保存后提交。', 1800))
+  }, [clipboard, rows, fields, rowSelection, selectCell])
+  return useMemo(() => ({ range, focusedCell, isSelected, onCellPointerDown, onCellPointerEnter, onClickCapture, onCopy, onPaste, paste, onKeyDownCapture, selectColumn, clear }), [range, focusedCell, isSelected, onCellPointerDown, onCellPointerEnter, onClickCapture, onCopy, onPaste, paste, onKeyDownCapture, selectColumn, clear])
 }

@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { productionFields } from '../web/src/productionWorkspaceTypes'
 
-export async function fixture(page: Page, role = 'sales', allColumns = false, createManual = false) {
+export async function fixture(page: Page, role = 'sales', allColumns = false, createManual = false, visibleFields?: string[]) {
   const writes: Array<{ url: string; body: Record<string, unknown> }> = []
   let listReads = 0
   let failNext = 0
@@ -10,6 +10,7 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
   let delay: Promise<void> | undefined
   const records = Array.from({ length: 6 }, (_, index) => ({
     id: '8dbd52ce-798c-4a92-9cf8-44a57bdf11e' + index,
+    rowHeight: 80,
     businessId: 'SC20261028000' + (index + 1), feishuRecordId: null,
     sku: 'GSE2554-' + (index + 1), businessSku: 'GSE2554-' + (index + 1), followerSku: null as string | null,
     image: null, mabangOrder: 'RS1RAC20261028-' + (index + 1),
@@ -28,7 +29,7 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
   records[5].status = '待确认供应商'
   records[5].followerSku = 'FOLLOW-6'
   records[5].sku = 'FOLLOW-6'
-  const visible = allColumns ? productionFields.map((field) => field.id) : ['sku', 'image', 'mabangOrder', 'productionRequirements', 'orderType', 'urgency', 'orderQuantity', 'style', 'material', 'expectedQuantity', 'needsCadConfirmation', 'needsMold', 'status', 'salePrice', 'saleCurrency', 'customerVersionFee', 'remark', 'quoteDetails', 'recordId']
+  const visible = visibleFields ?? (allColumns ? productionFields.map((field) => field.id) : ['sku', 'image', 'mabangOrder', 'productionRequirements', 'orderType', 'urgency', 'orderQuantity', 'style', 'material', 'expectedQuantity', 'needsCadConfirmation', 'needsMold', 'status', 'salePrice', 'saleCurrency', 'customerVersionFee', 'remark', 'quoteDetails', 'recordId'])
   await page.addInitScript(({ order, hidden }) => localStorage.setItem('aibj.production-table-columns.v2', JSON.stringify({ order, hidden })), { order: productionFields.map((field) => field.id), hidden: productionFields.map((field) => field.id).filter((id) => !visible.includes(id)) })
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
@@ -74,7 +75,7 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
       if (body.quoterUnionId) target.quoter = { unionId: String(body.quoterUnionId), name: '新报价员' }
       if (body.supplier) target.purchaser = { unionId: 'purchaser-new', name: '新采购员' }
       if (target.orderType === '样品') target.needsMold = false
-      return route.fulfill({ json: { ok: true, saved: true } })
+      return route.fulfill({ json: url.pathname.endsWith('/row-height') ? { rowHeight: target.rowHeight } : { ok: true, saved: true } })
     }
     return route.fulfill({ json: { users: [], records: [], comments: [], notifications: [], unreadCount: 0 } })
   })
@@ -83,7 +84,7 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
   return { records, writes, reads: () => listReads, fail: (status = 503) => { failNext = status }, failRefresh: () => { failList = true }, hold: () => { delay = new Promise<void>((done) => { release = done }) }, release: () => { release?.(); delay = undefined } }
 }
 
-export const cell = (page: Page, field: string, row = 0) => page.locator('tbody tr').nth(row).locator('[data-production-field="' + field + '"]')
+export const cell = (page: Page, field: string, row = 0) => page.locator('.production-workspace-table tbody tr').nth(row).locator('[data-production-field="' + field + '"]')
 export async function edit(page: Page, field: string, row = 0) { await cell(page, field, row).getByRole('button', { name: /^编辑 / }).click(); return cell(page, field, row).locator('input, textarea, select, [role=combobox]') }
 
 

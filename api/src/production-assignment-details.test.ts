@@ -38,6 +38,7 @@ test('download authorization recognizes production attachments in local and Feis
   const keys = productionImageKeys({
     productImages: [{ asset_id: 'local-product' }],
     cadImages: [{ asset_id: 'local-cad' }],
+    finalConfirmationImages: [{ asset_id: 'local-final' }],
     customerLogos: [{ asset_id: 'local-logo' }],
     dxfFiles: [{ asset_id: 'local-dxf' }],
     fields: {
@@ -48,7 +49,7 @@ test('download authorization recognizes production attachments in local and Feis
       unrelated: [{ file_token: 'private-file' }],
     },
   })
-  assert.deepEqual([...keys].sort(), ['local-cad', 'local-dxf', 'local-logo', 'local-product', 'remote-cad', 'remote-dxf', 'remote-logo', 'remote-product'])
+  assert.deepEqual([...keys].sort(), ['local-cad', 'local-dxf', 'local-final', 'local-logo', 'local-product', 'remote-cad', 'remote-dxf', 'remote-logo', 'remote-product'])
 })
 
 test('only sales owner at assignment can upload customer logo and DXF', () => {

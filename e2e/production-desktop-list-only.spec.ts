@@ -35,6 +35,7 @@ test('desktop production legacy detail URLs return to list without loading detai
 
 test('desktop production attachments stay in the list without full-detail navigation', async ({ page }) => {
   const f = await fixture(page)
+  await cell(page, 'image').click({ position: { x: 2, y: 2 } })
   const chooserPromise = page.waitForEvent('filechooser')
   await cell(page, 'image').getByRole('button', { name: '上传 产品图 SC202610280001', exact: true }).click()
   expect((await chooserPromise).isMultiple()).toBe(true)

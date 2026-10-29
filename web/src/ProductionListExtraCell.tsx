@@ -9,5 +9,5 @@ export function ProductionListExtraCell({ field, record, edit }: { field: string
   const value = productionFieldValue(field, record)
   if (!value) return <>—</>
   if (['urgency', 'style', 'material', 'needsCadConfirmation', 'needsMold', 'laborFlow'].includes(field)) return <DataWorkspaceSelectTag value={value} />
-  return <p className="line-clamp-3 whitespace-pre-wrap leading-5" style={workspaceListTextClampStyle} title={value}>{value}</p>
+  return <p className="line-clamp-3 whitespace-pre-wrap leading-5" style={workspaceListTextClampStyle}>{value}</p>
 }

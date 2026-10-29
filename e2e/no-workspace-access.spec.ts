@@ -26,7 +26,8 @@ for (const policy of ['legacy', 'empty', 'personal-only', 'denied'] as const) {
       await expect(page.getByRole('button', { name: '申请权限' })).toBeVisible()
       await expect(page.getByRole('link', { name: '操作设置', exact: true })).toHaveCount(0)
       await expect(page.getByRole('navigation', { name: '业务工作台' })).toHaveCount(0)
-      await expect(page.getByRole('navigation', { name: '管理工作台' })).toHaveCount(0)
+      await expect(page.getByRole('navigation', { name: '管理工作台' }).getByRole('link')).toHaveCount(1)
+      await expect(page.getByRole('link', { name: '系统说明', exact: true })).toBeVisible()
       await expect(page.getByRole('heading', { name: '操作设置', exact: true })).toHaveCount(0)
     }
     expect(businessRequests).toBe(0)

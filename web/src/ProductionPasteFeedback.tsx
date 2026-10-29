@@ -1,0 +1,48 @@
+import { useEffect, useId, useRef, type KeyboardEvent } from 'react'
+import { createPortal } from 'react-dom'
+import { UiButton } from './UiButton'
+import type { ProductionCellPaste } from './useProductionCellPaste'
+import type { ProductionPasteIssue } from './productionTableClipboard'
+
+function IssueTable({ issues }: { issues: ProductionPasteIssue[] }) {
+  return <div className="max-h-64 overflow-auto rounded-control border border-border"><table className="w-full text-left text-xs leading-5">
+    <thead className="sticky top-0 bg-surface-muted text-muted"><tr><th className="p-2">剪贴板位置</th><th className="p-2">目标记录 / 字段</th><th className="p-2">跳过原因</th></tr></thead>
+    <tbody>{issues.map((issue, index) => <tr key={index} className="border-t border-border"><td className="whitespace-nowrap p-2 align-top">{issue.sourceRow ? '第 ' + issue.sourceRow + ' 行 · 第 ' + issue.sourceColumn + ' 列' : '确认时检查'}</td><td className="p-2 align-top">第 {issue.targetRow} 行 · {issue.recordLabel}<br />{issue.fieldLabel}</td><td className="p-2 align-top text-warning">{issue.reason}</td></tr>)}</tbody>
+  </table></div>
+}
+
+function PastePreview({ state }: { state: ProductionCellPaste }) {
+  const title = useId()
+  const root = useRef<HTMLElement>(null)
+  const cancel = useRef<HTMLButtonElement>(null)
+  const close = useRef(state.cancel)
+  close.current = state.cancel
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    cancel.current?.focus()
+    const key = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); close.current() } }
+    document.addEventListener('keydown', key)
+    return () => { document.removeEventListener('keydown', key); if (previous?.isConnected) previous.focus({ preventScroll: true }) }
+  }, [])
+  const preview = state.preview!
+  const trap = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== 'Tab') return
+    const controls = Array.from(root.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])
+    if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls.at(-1)?.focus() }
+    else if (!event.shiftKey && document.activeElement === controls.at(-1)) { event.preventDefault(); controls[0]?.focus() }
+  }
+  return createPortal(<div data-production-paste-preview={preview.destination.anchor.row} className="ui-overlay fixed inset-0 z-[120] grid place-items-center p-4" onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) state.cancel() }}>
+    <section ref={root} role="dialog" aria-modal="true" aria-labelledby={title} onKeyDown={trap} className="ui-dialog flex max-h-[85dvh] w-full max-w-3xl flex-col overflow-hidden rounded-panel border border-border bg-surface shadow-panel">
+      <header className="border-b border-border px-5 py-4"><h2 id={title} className="font-semibold text-ink">确认部分粘贴</h2><p className="mt-1 text-sm text-muted">将暂存 {preview.plan.targets.length} 个单元格，跳过 {preview.plan.skipped} 个，{preview.plan.unchanged} 个与原值相同。尚未修改目标单元格。</p></header>
+      <div className="min-h-0 overflow-y-auto p-5"><IssueTable issues={preview.plan.issues} /></div>
+      <footer className="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-4"><button ref={cancel} type="button" onClick={state.cancel} className="rounded-control border border-border px-4 py-2 text-sm text-text">取消</button><UiButton variant="primary" onClick={state.confirm}>粘贴可写单元格（{preview.plan.targets.length}）</UiButton></footer>
+    </section>
+  </div>, document.body)
+}
+
+export function ProductionPasteFeedback({ state }: { state: ProductionCellPaste }) {
+  return <>{state.preview && <PastePreview state={state} />}{state.report && <div className="mt-2 rounded-control border border-warning-border bg-warning-surface p-3 text-xs text-text" aria-label="粘贴处理结果">
+    <div className="flex items-center justify-between gap-2"><span>本次粘贴：写入草稿 {state.report.staged} 个 · 跳过 {state.report.issues.length} 个 · 相同 {state.report.unchanged} 个</span><button type="button" onClick={state.clearReport} className="shrink-0 underline" aria-label="关闭粘贴明细">关闭</button></div>
+    <details className="mt-2"><summary className="cursor-pointer text-warning">查看跳过明细（{state.report.issues.length}）</summary><div className="mt-2"><IssueTable issues={state.report.issues} /></div></details>
+  </div>}</>
+}

@@ -7,7 +7,7 @@ import {
   isDeadLetterRetryable,
 } from '../../shared/dead-letter-recovery.js'
 import { jobErrorLabel, jobTypeLabel, publicRecordLabel } from '../../shared/job-labels.js'
-import { DUE_QUEUE_JOB_SQL, summarizeOperationsHealth } from '../../shared/operations-health.js'
+import { DUE_QUEUE_JOB_SQL, residualInboundEventSql, summarizeOperationsHealth } from '../../shared/operations-health.js'
 import { JOB_ID_RE, parseLimit, parsePage, requireSuperAdmin, sendAdminAccessError } from './admin-access.js'
 
 type StatusAggregate = {
@@ -58,7 +58,7 @@ export async function registerAdminMetricsRoutes(app: FastifyInstance, config: A
     const access = await requireSuperAdmin(request, config, pool)
     if (access.status !== 200) return sendAdminAccessError(request, reply, access.status)
     try {
-      const [jobs, dueJobs, outbox, inbound, deadLetterGroups, deadLetterLast24h, inboundLive] = await Promise.all([
+      const [jobs, dueJobs, outbox, inbound, deadLetterGroups, deadLetterLast24h, inboundLive, inboundResiduals] = await Promise.all([
         pool!.query<StatusAggregate>(`SELECT status, count(*)::text AS count, EXTRACT(EPOCH FROM (now() - min(created_at)))::int AS oldest_age_seconds FROM jobs GROUP BY status`),
         pool!.query<StatusAggregate>(
           `SELECT status, count(*)::text AS count, EXTRACT(EPOCH FROM (now() - min(created_at)))::int AS oldest_age_seconds
@@ -89,6 +89,9 @@ export async function registerAdminMetricsRoutes(app: FastifyInstance, config: A
              AND NULLIF(payload->>'eventId', '') IS NOT NULL
              AND ${DUE_QUEUE_JOB_SQL}`,
         ),
+        pool!.query<{ count: string }>(
+          `SELECT count(*)::text AS count FROM inbound_events WHERE ${residualInboundEventSql()}`,
+        ),
       ])
       const jobSummary = aggregateStatuses(jobs.rows)
       const dueSummary = aggregateStatuses(dueJobs.rows)
@@ -96,7 +99,7 @@ export async function registerAdminMetricsRoutes(app: FastifyInstance, config: A
       const inboundSummary = aggregateStatuses(inbound.rows)
       const inboundPending = inboundSummary.byStatus.pending ?? 0
       const inboundLivePending = Number(inboundLive.rows[0]?.count ?? 0)
-      const inboundResidual = Math.max(0, inboundPending - inboundLivePending)
+      const inboundResidual = Number(inboundResiduals.rows[0]?.count ?? 0)
       const activeJobs = countOf(dueSummary.byStatus, 'pending', 'retrying', 'running')
       const deadLetter = jobSummary.byStatus.dead_letter ?? 0
       const deadLetterLast24hCount = Number(deadLetterLast24h.rows[0]?.count ?? 0)

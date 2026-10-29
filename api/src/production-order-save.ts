@@ -23,8 +23,8 @@ import { buildAssignmentDetailsPatch } from './production-assignment-details.js'
 
 const MAX_ORDER_ATTACHMENT_TOTAL_BYTES = 16 * 1024 * 1024
 const MAX_ORDER_IMAGE_COUNT = 10
-const ATTACHMENT_SLOTS = ['cadImages', 'sampleImages', 'moldImages', 'productImages', 'customerLogos', 'dxfFiles'] as const
-const LIST_ATTACHMENT_REMOVAL_SLOTS = ['cadImages', 'productImages', 'customerLogos', 'dxfFiles'] as const
+const ATTACHMENT_SLOTS = ['cadImages', 'sampleImages', 'moldImages', 'productImages', 'customerLogos', 'dxfFiles', 'finalConfirmationImages'] as const
+const LIST_ATTACHMENT_REMOVAL_SLOTS = ['cadImages', 'productImages', 'customerLogos', 'dxfFiles', 'finalConfirmationImages'] as const
 const isSalesAttachment = (slot: string) => ['moldImages', 'productImages', 'customerLogos', 'dxfFiles'].includes(slot)
 const attachmentRemovalSchema = z.object({ slot: z.enum(LIST_ATTACHMENT_REMOVAL_SLOTS), fileToken: z.string().trim().min(1).max(500) })
 const payloadSchema = assignmentDetailsSchema.extend({
@@ -63,6 +63,7 @@ export function mergeProductionWorkspaceAttachments(
     cadImages: uploadedMeta.cadImages?.length ? uploadedMeta.cadImages : existingCadImages,
     sampleImages: [...existingSampleImages, ...(uploadedMeta.sampleImages ?? [])],
     moldImages: [...existingMoldImages, ...(uploadedMeta.moldImages ?? [])],
+    finalConfirmationImages: [...(Array.isArray(payload.finalConfirmationImages) ? payload.finalConfirmationImages : []), ...(uploadedMeta.finalConfirmationImages ?? [])],
     customerLogos: [...existingAssignmentAttachments(payload, 'customerLogos'), ...(uploadedMeta.customerLogos ?? [])],
     dxfFiles: [...existingAssignmentAttachments(payload, 'dxfFiles'), ...(uploadedMeta.dxfFiles ?? [])],
   }
@@ -177,7 +178,7 @@ export async function registerProductionOrderSaveRoute(app: FastifyInstance, con
               return reply.code(413).send({ error: 'too_many_production_order_attachments' })
             }
             const okType = slot === 'dxfFiles' ? true
-              : slot === 'customerLogos' || slot === 'productImages' ? part.mimetype.startsWith('image/')
+              : slot === 'customerLogos' || slot === 'productImages' || slot === 'finalConfirmationImages' ? part.mimetype.startsWith('image/')
                 : part.mimetype.startsWith('image/') || part.mimetype.startsWith('video/') || (slot === 'cadImages' && part.mimetype === 'application/pdf')
             if (!okType) return reply.code(415).send({ error: 'production_order_attachment_invalid' })
             let buffer: Buffer
@@ -321,7 +322,7 @@ async function saveProductionWorkspaceRecord(
       }
     }
     const businessPatch = input.canSales ? await buildAssignmentDetailsPatch(input, payload, new Date(row.created_at), client) : { payload: {}, fields: {} }
-    const uploadedMeta: Record<Slot, Array<Record<string, unknown>>> = { cadImages: [], sampleImages: [], moldImages: [], productImages: [], customerLogos: [], dxfFiles: [] }
+    const uploadedMeta: Record<Slot, Array<Record<string, unknown>>> = { cadImages: [], sampleImages: [], moldImages: [], productImages: [], customerLogos: [], dxfFiles: [], finalConfirmationImages: [] }
     for (const file of input.uploadedFiles) {
       const assetId = crypto.randomUUID()
       const safeName = file.filename.replace(/[^\w.-]+/g, '_') || 'attachment.bin'

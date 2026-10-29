@@ -75,6 +75,14 @@ test('sample uploads continue to append to existing sample media', () => {
   assert.deepEqual(next.sampleImages, [{ asset_id: 'sample-1' }, { asset_id: 'sample-2' }])
 })
 
+test('final confirmation uploads append without dropping previous images', () => {
+  const next = mergeProductionWorkspaceAttachments(
+    { finalConfirmationImages: [{ asset_id: 'final-1' }] },
+    { finalConfirmationImages: [{ asset_id: 'final-2' }] },
+  )
+  assert.deepEqual(next.finalConfirmationImages, [{ asset_id: 'final-1' }, { asset_id: 'final-2' }])
+})
+
 test('follower save only writes 跟单 SKU and requirements', () => {
   const patch = productionSavePatchFields({
     canSales: false,

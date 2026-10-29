@@ -1,0 +1,26 @@
+import { Redo2, Undo2 } from 'lucide-react'
+import { useRef } from 'react'
+import { UiButton } from './UiButton'
+import { useOperationNotify } from './OperationCenter'
+import type { ProductionTableEditing } from './useProductionTableEditing'
+
+export function ProductionTableHistoryControls({ editing }: { editing: ProductionTableEditing }) {
+  const notify = useOperationNotify()
+  const root = useRef<HTMLDivElement>(null)
+  const busy = editing.batchSaving || editing.saving > 0
+  const perform = (redo: boolean) => {
+    if (redo ? editing.redo() : editing.undo()) {
+      notify('success', redo ? '已重做' : '已撤销', '修改仍需点击保存后提交。', 1800)
+      requestAnimationFrame(() => root.current?.focus({ preventScroll: true }))
+    }
+  }
+  return <div ref={root} tabIndex={-1} className="flex shrink-0 items-center gap-1 outline-none" aria-label="未保存单元格操作历史" onKeyDown={(event) => {
+    if (!(event.ctrlKey || event.metaKey) || !['z', 'y'].includes(event.key.toLowerCase())) return
+    event.preventDefault(); event.stopPropagation()
+    const redo = event.shiftKey || event.key.toLowerCase() === 'y'
+    perform(redo)
+  }}>
+    <UiButton icon={Undo2} size="sm" disabled={busy || !editing.canUndo} title="撤销上一次未保存的单元格编辑或批量操作（Ctrl+Z / ⌘Z）；不含附件" onClick={() => perform(false)}>撤销</UiButton>
+    <UiButton icon={Redo2} size="sm" disabled={busy || !editing.canRedo} title="重做（Ctrl+Y / Ctrl+Shift+Z / ⌘⇧Z）；成功保存或列表内容变化后清空历史" onClick={() => perform(true)}>重做</UiButton>
+  </div>
+}

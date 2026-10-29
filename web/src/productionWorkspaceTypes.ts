@@ -11,6 +11,7 @@ export type ProductionSalePrice = { amount: number; currency: string; rmb: numbe
 
 export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(typeof productionListAttachmentFields)[number], ProductionAttachment[]>> & {
   id: string
+  rowHeight?: number
   actions?: string[]
   businessId?: string | null
   feishuRecordId: string | null
@@ -149,6 +150,7 @@ export const productionFields: WorkspaceField[] = [
   productionField('dxfFiles', 'DXF', 'image', 180),
   productionField('packagingImages', '包装图', 'image', 160),
   productionField('cadImages', 'CAD 图', 'image', 160),
+  productionField('finalConfirmationImages', '最终确认图片', 'image', 176),
   productionField('createMethod', '创建方式', 'text', 112),
   productionField('createdAt', '创建时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   productionField('recordId', '记录 ID', 'text', 168),

@@ -1,5 +1,6 @@
 import { productionListExtraValues } from './production-order-list-extra-fields.js'
 import { registerProductionSupplierDraftRoute } from './production-supplier-draft.js'
+import { registerProductionRowHeightRoute } from './production-order-row-height.js'
 import { businessRecordIdSql } from './business-record-ids.js'
 import { productionNeedsCadConfirmation } from '../../shared/production-entry.js'
 import type { FastifyInstance } from 'fastify'
@@ -72,6 +73,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
   await registerProductionHandlerAssignmentRoute(app, config, pool)
   await registerProductionAssignmentDraftRoute(app, config, pool)
   await registerProductionSupplierDraftRoute(app, config, pool)
+  await registerProductionRowHeightRoute(app, config, pool)
 
 
   app.get<{ Params: { orderId: string } }>('/api/production-workspace/:orderId', async (request, reply) => {
@@ -222,6 +224,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       customerLogos: productionAttachmentImages(row.id, payload, 'customerLogos', '客户logo', '客户 Logo'),
       dxfFiles: productionAttachmentImages(row.id, payload, 'dxfFiles', '镭射DXF文件', 'DXF 文件'),
       cadImages: productionAttachmentImages(row.id, payload, 'cadImages', 'CAD图', 'CAD图'),
+      finalConfirmationImages: productionAttachmentImages(row.id, payload, 'finalConfirmationImages', '最终确认图片', '最终确认图片'),
       sampleImages: productionAttachmentImages(row.id, payload, 'sampleImages', '样品实物图', '样品实物图'),
       moldImages: productionAttachmentImages(row.id, payload, 'moldImages', '模具影像', '模具影像'),
       workflowEvents: productionWorkflowEvents(row.workflow_events),

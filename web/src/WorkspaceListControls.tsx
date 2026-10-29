@@ -25,6 +25,7 @@ export function WorkspaceToolbar({
   onStatusChange,
   onReset,
   action,
+  showRowHeight = true,
 }: {
   placeholder: string
   query: string
@@ -33,6 +34,7 @@ export function WorkspaceToolbar({
   onStatusChange: (value: string) => void
   onReset?: () => void
   action?: ReactNode
+  showRowHeight?: boolean
 }) {
   const [draftQuery, setDraftQuery] = useState(query)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -61,7 +63,7 @@ export function WorkspaceToolbar({
         <input ref={searchRef} value={draftQuery} autoComplete="off" aria-label="搜索" onChange={(event) => setDraftQuery(event.target.value)} onKeyDown={(event) => handleSearchInputEscape(event, draftQuery, { onClear: () => { setDraftQuery(''); onQueryChange('') }, onBlur: () => event.currentTarget.blur() })} placeholder={placeholder} className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted" />
       </label>
       <div className="flex shrink-0 items-center gap-2">
-        <WorkspaceDisplayControls />
+        <WorkspaceDisplayControls showRowHeight={showRowHeight} />
         {action}
         <button type="button" aria-label="重置筛选" title="重置筛选" onClick={resetFilters} className="grid size-10 place-items-center rounded-control border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:bg-brand-surface hover:text-brand">
           <RotateCcw size={16} />
@@ -229,7 +231,7 @@ export function WorkspacePagination({
   )
 }
 
-export function WorkspaceColumnHeader({ field, active, onOpenFilter, onSelectColumn, className, style, resizeHandle, fieldLabel }: {
+export function WorkspaceColumnHeader({ field, active, onOpenFilter, onSelectColumn, className = 'sticky top-0 z-[3] bg-surface-muted', style, resizeHandle, fieldLabel }: {
   field: WorkspaceField
   active: boolean
   onOpenFilter: (event: ReactMouseEvent<HTMLButtonElement>, field: string) => void
@@ -240,7 +242,7 @@ export function WorkspaceColumnHeader({ field, active, onOpenFilter, onSelectCol
   fieldLabel?: ReactNode
 }) {
   const startAligned = field.type === 'person' || field.id === 'productSupplier' || field.id === 'productionRequirements' || field.id === 'supplier'
-  return <WorkspaceHeaderCell data-workspace-column={field.id} style={style} className={onSelectColumn ? `${className ?? ''} cursor-pointer` : className} title={!fieldLabel && onSelectColumn ? `点击选择${field.label}列，按 Ctrl+C 复制` : undefined} align={startAligned ? 'left' : 'center'} onClick={onSelectColumn ? () => onSelectColumn(field.id) : undefined}>
+  return <WorkspaceHeaderCell data-workspace-column={field.id} style={style} className={onSelectColumn ? `${className} cursor-pointer` : className} title={!fieldLabel && onSelectColumn ? `点击选择${field.label}列，按 Ctrl+C 复制` : undefined} align={startAligned ? 'left' : 'center'} onClick={onSelectColumn ? () => onSelectColumn(field.id) : undefined}>
     <div className={`inline-flex items-center gap-[5px] ${resizeHandle ? 'max-w-full' : ''} ${startAligned ? 'justify-start' : 'justify-center'}`}>
       <span className="shrink-0 text-muted"><WorkspaceFieldIcon field={field} size={14} /></span>
       <span title={fieldLabel ? undefined : field.label} className={resizeHandle ? "min-w-0 truncate" : "whitespace-nowrap"}>{fieldLabel ?? field.label}</span>

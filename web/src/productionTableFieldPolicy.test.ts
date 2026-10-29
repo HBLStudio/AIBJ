@@ -9,7 +9,7 @@ const access: ProductionTableAccess = { unionId: 'sales', roleCodes: ['sales'], 
 
 test('every configured column has an editor, a contextual panel, or an explicit read-only explanation', () => {
   for (const field of productionFields) assert.ok(productionCellEditor(field.id, record, access) || productionTableFieldAction(field.id) || productionTableReadOnlyReason(field.id, record), field.label)
-  for (const field of ['image', 'customerLogos', 'dxfFiles', 'packagingImages', 'cadImages']) assert.equal(productionTableFieldAction(field), 'attachment')
+  for (const field of ['image', 'customerLogos', 'dxfFiles', 'packagingImages', 'cadImages', 'finalConfirmationImages']) assert.equal(productionTableFieldAction(field), 'attachment')
   for (const field of ['cadResult', 'sampleResult', 'status', 'orderStatus']) assert.equal(productionTableFieldAction(field), 'workflow')
   assert.match(productionTableReadOnlyReason('purchaser', record), /供应商/)
   assert.match(productionTableReadOnlyReason('salePriceRmb', record), /自动计算/)
@@ -22,4 +22,7 @@ test('attachment uploads retain owner, policy and stage permissions including cl
   const follower = { ...access, unionId: 'follower', roleCodes: ['order_follower'], permissions: { ...access.permissions!, editFollowerFields: true } }
   assert.equal(productionTableUploadSlot('cadImages', { ...record, status: '待提交CAD' }, follower), 'cadImages')
   assert.equal(productionTableUploadSlot('cadImages', record, follower), null)
+  assert.equal(productionTableUploadSlot('finalConfirmationImages', { ...record, status: '待确认样品' }, follower), 'finalConfirmationImages')
+  assert.equal(productionTableUploadSlot('finalConfirmationImages', record, follower), null)
+  assert.equal(productionTableUploadSlot('finalConfirmationImages', { ...record, status: '待确认样品', handler: null }, follower), null)
 })

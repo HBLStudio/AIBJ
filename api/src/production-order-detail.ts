@@ -64,7 +64,7 @@ export function assertProductionFieldsEditable(
   }
 }
 
-export type ProductionAttachmentSlot = 'cadImages' | 'sampleImages' | 'moldImages' | 'productImages' | 'customerLogos' | 'dxfFiles'
+export type ProductionAttachmentSlot = 'cadImages' | 'sampleImages' | 'moldImages' | 'productImages' | 'customerLogos' | 'dxfFiles' | 'finalConfirmationImages'
 
 export function productionDetailActionCapabilities(input: {
   isSuperAdmin: boolean
@@ -95,6 +95,8 @@ export function assertProductionAttachmentsEditable(input: {
       ? canFollowerUpload ? new Set<ProductionAttachmentSlot>(['cadImages']) : new Set<ProductionAttachmentSlot>()
       : status === '待提交样品图'
         ? canFollowerUpload ? new Set<ProductionAttachmentSlot>(['sampleImages']) : new Set<ProductionAttachmentSlot>()
+        : status === '待确认样品'
+          ? canFollowerUpload ? new Set<ProductionAttachmentSlot>(['finalConfirmationImages']) : new Set<ProductionAttachmentSlot>()
         : status === '待提交模具影像'
           ? canSalesUpload ? new Set<ProductionAttachmentSlot>(['moldImages']) : new Set<ProductionAttachmentSlot>()
           : new Set<ProductionAttachmentSlot>()

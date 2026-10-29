@@ -9,6 +9,7 @@ test('every creation field and attachment has a configurable list column visible
   for (const { slot } of allGridAttachmentColumns) assert.ok(ids.includes(slot === 'productImages' ? 'image' : slot), `missing attachment: ${slot}`)
   assert.equal(new Set(ids).size, ids.length)
   assert.deepEqual(defaultProductionVisibleFields, ids)
+  assert.ok(ids.includes('finalConfirmationImages'))
 })
 
 test('all-columns display still excludes procurement-sensitive columns for sales', () => {

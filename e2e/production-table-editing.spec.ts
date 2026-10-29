@@ -26,6 +26,13 @@ test('homepage text and numeric cells save only after the explicit button and pr
   await expect(cell(page, 'orderQuantity')).toContainText('0')
   expect(f.writes[1].body).toEqual({ inline: true, orderQuantity: 0 })
   const requirements = await edit(page, 'productionRequirements')
+  await expect(requirements).toHaveCSS('resize', 'none')
+  expect((await requirements.boundingBox())!.height).toBeGreaterThanOrEqual(140)
+  const textScroll = cell(page, 'productionRequirements').locator('.production-row-cell-scroll')
+  await expect(textScroll).toHaveCSS('overflow-y', 'hidden')
+  expect(await textScroll.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1)
+  await expect.poll(async () => (await requirements.boundingBox())!.x + (await requirements.boundingBox())!.width - (await cell(page, 'productionRequirements').locator('..').locator('[data-production-actions]').boundingBox())!.x).toBeLessThanOrEqual(0)
+  await page.screenshot({ path: info.outputPath('long-text-editing.png') })
   await requirements.fill('第一行要求\n第二行保留')
   await requirements.press('Control+Enter')
   await saveChanges(page)
@@ -36,13 +43,24 @@ test('homepage text and numeric cells save only after the explicit button and pr
   await page.screenshot({ path: info.outputPath('text-saved.png') })
 })
 
-test('dropdown changes wait for explicit save, Escape cancels, sample has no mold', async ({ page }) => {
+test('dropdown changes wait for explicit save, Escape cancels, sample has no mold', async ({ page }, testInfo) => {
   const f = await fixture(page)
   const urgencyCell = cell(page, 'urgency')
   const urgencyBounds = await urgencyCell.boundingBox()
-  await urgencyCell.click({ position: { x: urgencyBounds!.width - 2, y: urgencyBounds!.height / 2 } })
-  await expect(urgencyCell.getByRole('combobox')).toHaveCount(0)
-  const urgency = await edit(page, 'urgency')
+  const urgencyEdit = urgencyCell.getByRole('button', { name: /^编辑 / })
+  const urgencyEditBounds = await urgencyEdit.boundingBox()
+  expect(urgencyEditBounds!.width).toBeGreaterThanOrEqual(urgencyBounds!.width - 20)
+  expect(urgencyEditBounds!.height).toBeGreaterThanOrEqual(urgencyBounds!.height - 2)
+  expect(Math.abs((urgencyEditBounds!.x + urgencyEditBounds!.width / 2) - (urgencyBounds!.x + urgencyBounds!.width / 2))).toBeLessThanOrEqual(1)
+  if (testInfo.project.name === 'narrow-desktop') {
+    for (const field of ['sku', 'image']) {
+      await expect(page.locator(`.production-workspace-table tbody [data-production-field='${field}']`).first()).toHaveCSS('left', 'auto')
+    }
+    await urgencyEdit.click()
+  } else {
+    await urgencyCell.click({ position: { x: urgencyBounds!.width - 14, y: urgencyBounds!.height / 2 } })
+  }
+  const urgency = urgencyCell.getByRole('combobox')
   await expect(urgency).toHaveAttribute('aria-expanded', 'true')
   await page.getByRole('option', { name: '正常交期', exact: true }).click()
   expect(f.writes).toHaveLength(0)
@@ -63,6 +81,29 @@ test('dropdown changes wait for explicit save, Escape cancels, sample has no mol
   await expect(cell(page, 'needsMold').getByRole('button', { name: /^编辑 / })).toHaveCount(0)
   expect(f.records[0].needsMold).toBe(false)
   expect(f.records[0].status).toBe('待指派跟单员')
+})
+
+test('long production text has no obstructive native title popup', async ({ page }) => {
+  const f = await fixture(page)
+  f.records[0]!.remark = '测试备注长文本，使用页面编辑入口查看完整内容。'
+  f.records[0]!.quoteDetails = '测试报价明细长文本，避免悬浮时遮挡相邻列。'
+  await page.reload()
+  for (const field of ['productionRequirements', 'remark', 'quoteDetails']) {
+    await expect(cell(page, field).locator('p')).not.toHaveAttribute('title')
+  }
+})
+
+test('read-only production text stays inline without a blocking preview', async ({ page }) => {
+  const f = await fixture(page, 'production_reader', true)
+  f.records[0]!.remark = '只读备注全文仍可查看。'
+  f.records[0]!.quoteDetails = '只读报价明细全文仍可查看。'
+  await page.reload()
+  for (const [field, value] of [['productionRequirements', f.records[0]!.productionRequirements], ['remark', f.records[0]!.remark], ['quoteDetails', f.records[0]!.quoteDetails]] as const) {
+    await expect(cell(page, field).locator('p')).toHaveText(value)
+    await expect(cell(page, field).locator('p')).not.toHaveAttribute('title')
+    await expect(cell(page, field).getByRole('button', { name: /全文/ })).toHaveCount(0)
+  }
+  await expect(page.getByRole('dialog', { name: /全文/ })).toHaveCount(0)
 })
 
 test('single handler and quoter choices show avatar beside each person name', async ({ page }) => {

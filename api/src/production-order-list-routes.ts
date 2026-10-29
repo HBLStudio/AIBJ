@@ -1,4 +1,5 @@
 import { businessRecordIdSql } from './business-record-ids.js'
+import { productionRowHeight } from '../../shared/production-row-height.js'
 import { productionListRestrictedFields } from '../../shared/production-list-fields.js'
 import { productionListExtraPayloadSql, productionListExtraValues } from './production-order-list-extra-fields.js'
 import type { FastifyInstance } from 'fastify'
@@ -168,6 +169,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const list = await pool.query<{
       id: string
       business_id?: string | null
+      row_height?: number | null
       feishu_record_id: string | null
       mabang_order: string | null
       sku: string | null
@@ -215,6 +217,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     }>(
       `SELECT po.id, po.feishu_record_id, ${businessRecordIdSql('production', 'po.id')} AS business_id, ${productionColumnFilterExpressions.mabangOrder.expression} AS mabang_order,
               ${productionListExtraPayloadSql(canSeeSupplier)} AS list_payload,
+              (SELECT value->'rowHeight' FROM system_settings WHERE key = 'production_row_height:' || po.id::text) AS row_height,
               po.sku, po.payload->>'sku' AS payload_sku,
               q.payload #>> '{fields,SKU}' AS quote_sku,
               ${productionBusinessSkuSql} AS business_sku,
@@ -373,6 +376,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         return {
           ...productionListExtraValues(row.id, row.list_payload, canSeeSupplier),
           id: row.id,
+          rowHeight: productionRowHeight(row.row_height),
           actions: productionListActions(state, { roles, actionKeys, unionId: session.unionId, salespersonUnionId: row.salesperson_union_id }),
           businessId: row.business_id ?? null,
       feishuRecordId: row.feishu_record_id,

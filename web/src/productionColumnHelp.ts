@@ -55,6 +55,7 @@ export const productionColumnHelp: Record<string, FieldHelp> = {
   dxfFiles: { meaning: '归入镭射 DXF 分类的生产文件。', values: '附件，不限制扩展名或 MIME；每类最多 10 个，单文件及本次新增附件合计不超过 16MB。', edit: salesUpload },
   packagingImages: { meaning: '关联资料中的包装图片。', values: '图片附件，可预览和下载。', edit: sourceOnly },
   cadImages: { meaning: '跟单提交的 CAD 图纸或文件版本。', values: '沿用 CAD 上传入口的附件规则，可预览或下载。', edit: '当前跟单员或超级管理员在待提交 CAD 时，具备跟单资料编辑权限可上传。' },
+  finalConfirmationImages: { meaning: '供业务最终确认产品时查看的独立图片资料，样品及大货共用。', values: '仅图片附件，可预览和下载；每单最多 10 个，单文件及本次新增附件合计不超过 16MB。', edit: '当前跟单员或超级管理员在待确认样品（含业务确认大货）时，具备跟单资料编辑权限可添加或移除；业务确认后锁定。' },
   createMethod: { meaning: '生产单的创建来源分类。', values: '人工创建、系统创建；报价系统、涨价和样品转大货归为系统创建。', edit: '只读，由系统记录。' },
   createdAt: { meaning: '生产单在系统中创建的时间。', values: '按北京时间展示的日期和时间。', edit: '只读，由系统记录。' },
   recordId: { meaning: '用于定位生产单的记录编号。', values: '优先业务编号，其次飞书记录 ID，最后为本地记录 ID。', edit: '只读，由系统生成或关联。' },

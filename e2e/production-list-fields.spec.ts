@@ -37,7 +37,7 @@ async function mockWorkspace(page: Page, sales = false) {
 }
 
 function header(page: Page, label: string) {
-  return page.getByRole('columnheader', { name: label + ' 筛选' + label, exact: true })
+  return page.locator('.production-workspace-table thead th').filter({ has: page.getByRole('button', { name: '筛选' + label, exact: true }) })
 }
 
 async function cell(page: Page, label: string, row = 0) {
@@ -81,7 +81,7 @@ test('all creation fields show by default, including old hidden preferences, zer
   await page.addInitScript(() => localStorage.setItem('aibj.production-table-columns.v1', JSON.stringify({ order: ['sku', 'createdAt'], hidden: ['salesperson', 'orderQuantity', 'remark'] })))
   await page.goto('/production-orders')
   await expect(page.locator('tbody tr')).toHaveCount(2, { timeout: 20000 })
-  for (const { key } of allGridColumns) await expect(header(page, productionFields.find((field) => field.id === key)!.label)).toHaveCount(1)
+  for (const { key } of allGridColumns) await expect(header(page, productionFields.find((field) => field.id === (key === 'handlerId' ? 'handler' : key))!.label)).toHaveCount(1)
   for (const label of ['业务生产要求', '跟单生产要求']) await expect(header(page, label)).toHaveCount(1)
   for (const { slot } of allGridAttachmentColumns) await expect(header(page, productionFields.find((field) => field.id === (slot === 'productImages' ? 'image' : slot))!.label)).toHaveCount(1)
   await expect(await cell(page, '下单数量')).toHaveText('0')
@@ -90,8 +90,8 @@ test('all creation fields show by default, including old hidden preferences, zer
   for (const label of ['下单数量', '紧急程度', '是否需要确认模具']) await expect(await cell(page, label, 1)).toHaveText('—')
   for (const label of ['供应商备注', '包装图']) {
     const target = await cell(page, label, 1)
-    await expect(target.locator('[class~="group/special"] > div')).toHaveText('—')
-    await expect(target.getByRole('button', { name: /^查看 / })).toHaveCount(1)
+    await expect(target).toHaveText('—')
+    await expect(target.getByRole('button', { name: /^查看 / })).toHaveCount(0)
   }
   await page.getByRole('button', { name: '字段配置', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '字段配置', exact: true })

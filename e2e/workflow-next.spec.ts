@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mockEmptyQuoteComments } from './mockComments'
 
+for (const useBusinessId of [false, true]) {
+test.describe(useBusinessId ? 'business IDs' : 'legacy IDs', () => {
 const calculation = {
   ruleVersion: 'metal-value-v2' as const,
   breakdown: {
@@ -46,6 +48,7 @@ const bossUser = {
 }
 
 const currentQuote = {
+  ...(useBusinessId ? { businessId: 'BJ202610290001' } : {}),
   feishuRecordId: 'e2e-quote-001',
   localId: 'e2e-local-001',
   item: 'E2E 当前戒指',
@@ -71,6 +74,7 @@ const currentQuote = {
 
 const nextQuote = {
   ...currentQuote,
+  ...(useBusinessId ? { businessId: 'BJ202610290002' } : {}),
   feishuRecordId: 'e2e-quote-002',
   localId: 'e2e-local-002',
   item: 'E2E 下一条戒指',
@@ -79,6 +83,7 @@ const nextQuote = {
 }
 
 const currentLabor = {
+  ...(useBusinessId ? { businessId: 'GF202610290001' } : {}),
   id: 'e2e-labor-local-001',
   productionQuoteId: 'e2e-pq-001',
   feishuRecordId: 'e2e-labor-001',
@@ -125,6 +130,7 @@ const currentLabor = {
 
 const nextLabor = {
   ...currentLabor,
+  ...(useBusinessId ? { businessId: 'GF202610290002' } : {}),
   id: 'e2e-labor-local-002',
   productionQuoteId: 'e2e-pq-002',
   feishuRecordId: 'e2e-labor-002',
@@ -132,9 +138,14 @@ const nextLabor = {
   productionRequirements: '下一条工费生产要求',
 }
 
+const currentQuoteId = currentQuote.businessId ?? currentQuote.feishuRecordId
+const nextQuoteId = nextQuote.businessId ?? nextQuote.feishuRecordId
+const currentLaborId = currentLabor.businessId ?? currentLabor.feishuRecordId
+const nextLaborId = nextLabor.businessId ?? nextLabor.feishuRecordId
+
 async function mockQuotePages(page: Page, quotes: Array<typeof currentQuote>) {
   await mockEmptyQuoteComments(page)
-  const byId = new Map(quotes.flatMap((quote) => [[quote.feishuRecordId, quote], [quote.localId, quote]] as const))
+  const byId = new Map(quotes.flatMap((quote) => [[quote.businessId ?? quote.feishuRecordId, quote], [quote.feishuRecordId, quote], [quote.localId, quote]] as const))
   await page.route('**/api/quotes/events', async (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' }))
   await page.route(/\/api\/quotes\/[^/?]+$/, async (route) => {
     if (route.request().method() !== 'GET') return route.fallback()
@@ -179,7 +190,7 @@ async function mockQuotePages(page: Page, quotes: Array<typeof currentQuote>) {
 }
 
 async function mockLaborPages(page: Page, details: Array<typeof currentLabor>) {
-  const byId = new Map(details.flatMap((detail) => [[detail.feishuRecordId, detail], [detail.id, detail]] as const))
+  const byId = new Map(details.flatMap((detail) => [[detail.businessId ?? detail.feishuRecordId, detail], [detail.feishuRecordId, detail], [detail.id, detail]] as const))
   await page.route('**/api/labor-fee-confirmations?*', async (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -226,24 +237,24 @@ test('salesperson submit review opens the next pending quote', async ({ page }) 
   const nextQueries: string[] = []
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(salesUser) }))
   await mockQuotePages(page, [currentQuote, nextQuote])
-  await page.route('**/api/quotes/e2e-quote-001/actions', async (route) => {
+  await page.route('**/api/quotes/' + currentQuoteId + '/actions', async (route) => {
     expect(route.request().postDataJSON()).toEqual({ action: 'submit_review', targetUnionId: 'e2e-quoter-union' })
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ action: 'submit_review', status: '报价审核', version: 2 }) })
   })
   await page.route('**/api/workflow/next**', async (route) => {
     nextQueries.push(route.request().url())
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ recordId: 'e2e-quote-002' }) })
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ recordId: nextQuoteId }) })
   })
 
-  await page.goto('/quotes/e2e-quote-001')
+  await page.goto('/quotes/' + currentQuoteId)
   await page.getByRole('button', { name: '提交审核' }).click()
   await page.getByRole('dialog', { name: '提交审核' }).getByRole('button', { name: '提交审核' }).click()
 
-  await expect(page).toHaveURL(/\/quotes\/e2e-quote-002$/)
+  await expect(page).toHaveURL(new RegExp('/quotes/' + nextQuoteId + '$'))
   await expect(page.getByRole('status').filter({ hasText: '已打开下一条待处理' })).toBeVisible()
-  await expect(page.getByLabel('当前飞书记录信息')).toContainText('e2e-quote-002')
+  await expect(page.getByLabel('当前记录信息')).toContainText(nextQuoteId)
   await expect(page.getByLabel('客户名称')).toHaveValue('下一条客户')
-  expect(nextQueries.some((url) => url.includes('recordType=quote') && url.includes('currentRecordId=e2e-quote-001') && url.includes('afterAction=submit_review'))).toBe(true)
+  expect(nextQueries.some((url) => url.includes('recordType=quote') && url.includes('currentRecordId=' + currentQuoteId) && url.includes('afterAction=submit_review'))).toBe(true)
 })
 
 test('quoter approve opens the next assigned quote under review', async ({ page }) => {
@@ -252,40 +263,40 @@ test('quoter approve opens the next assigned quote under review', async ({ page 
     { ...currentQuote, status: '报价审核' },
     { ...nextQuote, status: '报价审核' },
   ])
-  await page.route('**/api/quotes/e2e-quote-001/actions', async (route) => {
+  await page.route('**/api/quotes/' + currentQuoteId + '/actions', async (route) => {
     expect(route.request().postDataJSON()).toEqual({ action: 'approve' })
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ action: 'approve', status: '审核通过', version: 2 }) })
   })
   await page.route('**/api/workflow/next**', async (route) => {
     expect(route.request().url()).toContain('afterAction=approve')
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ recordId: 'e2e-quote-002' }) })
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ recordId: nextQuoteId }) })
   })
 
-  await page.goto('/quotes/e2e-quote-001')
+  await page.goto('/quotes/' + currentQuoteId)
   await page.getByRole('button', { name: '处理报价' }).click()
   await page.getByRole('dialog', { name: '处理报价' }).getByRole('button', { name: '确认通过' }).click()
 
-  await expect(page).toHaveURL(/\/quotes\/e2e-quote-002$/)
+  await expect(page).toHaveURL(new RegExp('/quotes/' + nextQuoteId + '$'))
   await expect(page.getByRole('status').filter({ hasText: '已打开下一条待处理' })).toBeVisible()
-  await expect(page.getByLabel('当前飞书记录信息')).toContainText('e2e-quote-002')
+  await expect(page.getByLabel('当前记录信息')).toContainText(nextQuoteId)
   await expect(page.getByLabel('客户名称')).toHaveValue('下一条客户')
 })
 
 test('stays on the current quote when there is no next pending item', async ({ page }) => {
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(salesUser) }))
   await mockQuotePages(page, [currentQuote])
-  await page.route('**/api/quotes/e2e-quote-001/actions', async (route) => {
+  await page.route('**/api/quotes/' + currentQuoteId + '/actions', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ action: 'submit_review', status: '报价审核', version: 2 }) })
   })
   await page.route('**/api/workflow/next**', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ recordId: null }) })
   })
 
-  await page.goto('/quotes/e2e-quote-001')
+  await page.goto('/quotes/' + currentQuoteId)
   await page.getByRole('button', { name: '提交审核' }).click()
   await page.getByRole('dialog', { name: '提交审核' }).getByRole('button', { name: '提交审核' }).click()
 
-  await expect(page).toHaveURL(/\/quotes\/e2e-quote-001$/)
+  await expect(page).toHaveURL(new RegExp('/quotes/' + currentQuoteId + '$'))
   await expect(page.getByRole('status').filter({ hasText: '当前没有下一条待处理' })).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: '提交审核已完成' })).toBeVisible()
 })
@@ -294,16 +305,16 @@ test('does not query next after returning a quote', async ({ page }) => {
   const nextQueries: string[] = []
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(quoterUser) }))
   await mockQuotePages(page, [{ ...currentQuote, status: '报价审核' }])
-  await page.route('**/api/quotes/e2e-quote-001/actions', async (route) => {
+  await page.route('**/api/quotes/' + currentQuoteId + '/actions', async (route) => {
     expect(route.request().postDataJSON()).toEqual({ action: 'return', reason: '材质不符' })
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ action: 'return', status: '退回业务', version: 2 }) })
   })
   await page.route('**/api/workflow/next**', async (route) => {
     nextQueries.push(route.request().url())
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ recordId: 'e2e-quote-002' }) })
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ recordId: nextQuoteId }) })
   })
 
-  await page.goto('/quotes/e2e-quote-001')
+  await page.goto('/quotes/' + currentQuoteId)
   await page.getByRole('button', { name: '处理报价' }).click()
   const dialog = page.getByRole('dialog', { name: '处理报价' })
   await dialog.getByRole('button', { name: '退回', exact: true }).click()
@@ -311,27 +322,27 @@ test('does not query next after returning a quote', async ({ page }) => {
   await dialog.getByRole('button', { name: '确认退回' }).click()
 
   await expect(page.getByRole('status').filter({ hasText: '退回报价已完成' })).toBeVisible()
-  await expect(page).toHaveURL(/\/quotes\/e2e-quote-001$/)
+  await expect(page).toHaveURL(new RegExp('/quotes/' + currentQuoteId + '$'))
   expect(nextQueries).toEqual([])
 })
 
 test('labor quoter submit review opens the next pending labor record', async ({ page }) => {
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(quoterUser) }))
   await mockLaborPages(page, [currentLabor, nextLabor])
-  await page.route('**/api/labor-fee-confirmations/e2e-labor-001/actions', async (route) => {
+  await page.route('**/api/labor-fee-confirmations/' + currentLaborId + '/actions', async (route) => {
     expect(route.request().postDataJSON()).toEqual({ action: 'submit_review', reason: '' })
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, status: '老板审核', laborType: '原始工费', contractStatus: '未下发' }) })
   })
   await page.route('**/api/workflow/next**', async (route) => {
     expect(route.request().url()).toContain('recordType=laborFee')
     expect(route.request().url()).toContain('afterAction=submit_review')
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ recordId: 'e2e-labor-002' }) })
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ recordId: nextLaborId }) })
   })
 
-  await page.goto('/labor-fee/e2e-labor-001')
+  await page.goto('/labor-fee/' + currentLaborId)
   await page.locator('#labor-product-info').getByRole('button', { name: '提交审核' }).click()
 
-  await expect(page).toHaveURL(/\/labor-fee\/e2e-labor-002$/)
+  await expect(page).toHaveURL(new RegExp('/labor-fee/' + nextLaborId + '$'))
   await expect(page.getByRole('status').filter({ hasText: '已打开下一条待处理' })).toBeVisible()
   await expect(page.locator('#labor-product-info textarea')).toHaveValue('下一条工费生产要求')
 })
@@ -342,19 +353,19 @@ test('boss approve opens the next labor review', async ({ page }) => {
     { ...currentLabor, laborStatus: '老板审核' },
     { ...nextLabor, laborStatus: '老板审核' },
   ])
-  await page.route('**/api/labor-fee-confirmations/e2e-labor-001/actions', async (route) => {
+  await page.route('**/api/labor-fee-confirmations/' + currentLaborId + '/actions', async (route) => {
     expect(route.request().postDataJSON()).toEqual({ action: 'approve', reason: '' })
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, status: '审核通过', laborType: '原始工费', contractStatus: '未下发' }) })
   })
   await page.route('**/api/workflow/next**', async (route) => {
     expect(route.request().url()).toContain('afterAction=approve')
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ recordId: 'e2e-labor-002' }) })
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ recordId: nextLaborId }) })
   })
 
-  await page.goto('/labor-fee/e2e-labor-001')
+  await page.goto('/labor-fee/' + currentLaborId)
   await page.locator('#labor-product-info').getByRole('button', { name: '通过' }).click()
 
-  await expect(page).toHaveURL(/\/labor-fee\/e2e-labor-002$/)
+  await expect(page).toHaveURL(new RegExp('/labor-fee/' + nextLaborId + '$'))
   await expect(page.getByRole('status').filter({ hasText: '已打开下一条待处理' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '产品信息' })).toBeVisible()
   await expect(page.locator('#labor-product-info textarea')).toHaveValue('下一条工费生产要求')
@@ -363,17 +374,20 @@ test('boss approve opens the next labor review', async ({ page }) => {
 test('stays on the current labor record when next lookup fails', async ({ page }) => {
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(quoterUser) }))
   await mockLaborPages(page, [currentLabor])
-  await page.route('**/api/labor-fee-confirmations/e2e-labor-001/actions', async (route) => {
+  await page.route('**/api/labor-fee-confirmations/' + currentLaborId + '/actions', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, status: '老板审核', laborType: '原始工费', contractStatus: '未下发' }) })
   })
   await page.route('**/api/workflow/next**', async (route) => {
     await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'workflow_next_unavailable', requestId: 'e2e-next-fail' }) })
   })
 
-  await page.goto('/labor-fee/e2e-labor-001')
+  await page.goto('/labor-fee/' + currentLaborId)
   await page.locator('#labor-product-info').getByRole('button', { name: '提交审核' }).click()
 
-  await expect(page).toHaveURL(/\/labor-fee\/e2e-labor-001$/)
+  await expect(page).toHaveURL(new RegExp('/labor-fee/' + currentLaborId + '$'))
   await expect(page.getByRole('alert').filter({ hasText: '下一条待处理加载失败，可返回列表继续处理' })).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: '提交审核已完成' })).toBeVisible()
 })
+
+})
+}

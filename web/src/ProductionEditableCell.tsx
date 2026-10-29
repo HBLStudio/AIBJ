@@ -18,10 +18,21 @@ export function ProductionEditableCell({ field, label, record, access, editing, 
   const draft = editing.drafts[key]
   const active = editing.active === key
   const control = useRef<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null>(null)
+  const editingRoot = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     if (!active) return
     control.current?.focus()
     if (control.current instanceof HTMLInputElement && control.current.type !== 'number') control.current.select()
+    const cell = editingRoot.current?.closest('td')
+    const scroller = cell?.closest('table')?.parentElement
+    if (!cell || !scroller || getComputedStyle(cell).position === 'sticky') return
+    const bounds = cell.getBoundingClientRect()
+    const viewport = scroller.getBoundingClientRect()
+    const frozenLeft = Array.from(cell.parentElement?.children ?? []).filter((node) => node !== cell && getComputedStyle(node).position === 'sticky' && getComputedStyle(node).right === 'auto')
+    const left = Math.max(viewport.left, ...frozenLeft.map((node) => node.getBoundingClientRect().right)) + 4
+    const right = Math.min(viewport.right, cell.parentElement?.querySelector('[data-production-actions]')?.getBoundingClientRect().left ?? viewport.right) - 4
+    if (bounds.width > right - left || bounds.left < left) scroller.scrollLeft += bounds.left - left
+    else if (bounds.right > right) scroller.scrollLeft += bounds.right - right
   }, [active])
   if (!editor) return <><ProductionTableSpecialCell field={field} label={label} record={record} access={access} attachments={editing.attachments} disabled={editing.batchSaving || editing.saving > 0} focused={focused}>{children}</ProductionTableSpecialCell>{editing.attachments.drafts[key]?.files.length ? <ProductionAttachmentDraftCell draft={editing.attachments.drafts[key]} disabled={editing.batchSaving || editing.saving > 0} onRemove={(index) => editing.attachments.remove(key, index)} /> : null}</>
   const name = (record.businessId || record.sku || record.id) + ' ' + label
@@ -50,21 +61,21 @@ export function ProductionEditableCell({ field, label, record, access, editing, 
       },
       className: 'w-full min-w-0 rounded border border-[#087f68] bg-white px-2 py-1.5 text-sm text-[#263d45] outline-none ring-2 ring-[#087f68]/15',
     }
-    return <><div onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
+    return <><div ref={editingRoot} onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
       {editor.kind === 'select' ? <div onKeyDown={(event) => { event.stopPropagation(); if (event.key === 'Tab') editing.finish(key) }}>
         <FieldSelect ariaLabel={name} value={draft.value} options={(editor.options ?? []).map((option) => ({ value: option, label: editor.optionLabels?.[option] ?? option }))} includeEmpty={!editor.options?.includes(draft.value) && !draft.value} emptyLabel="请选择" searchable={isPersonSelect || (editor.options?.length ?? 0) >= 8} autoFocus openOnMount size="sm" disabled={props.disabled} renderValue={isPersonSelect ? renderPerson : undefined} renderOption={isPersonSelect ? renderPerson : undefined} onChange={(value) => editing.change(key, value)} onBlur={() => editing.finish(key)} onCancel={() => editing.cancel(key)} />
-      </div> : editor.kind === 'textarea' ? <textarea {...props} ref={(node) => { control.current = node }} rows={5} maxLength={editor.maxLength} className={props.className + ' my-1 resize-y leading-5'} />
-        : <input {...props} ref={(node) => { control.current = node }} type={editor.kind === 'number' ? 'number' : 'text'} min={editor.kind === 'number' ? 0 : undefined} step={editor.kind === 'number' ? 'any' : undefined} maxLength={editor.maxLength} />}
+      </div> : editor.kind === 'textarea' ? <textarea {...props} ref={(node) => { control.current = node }} rows={5} maxLength={editor.maxLength} style={{ height: 'calc(var(--production-row-height, 80px) - 12px)' }} className={props.className + ' my-1 block resize-none leading-5'} />
+        : <input {...props} ref={(node) => { control.current = node }} type={editor.kind === 'number' ? 'number' : 'text'} min={editor.kind === 'number' ? 0 : undefined} step={editor.kind === 'number' ? 'any' : undefined} maxLength={editor.maxLength} className={props.className + (editor.kind === 'number' ? ' text-center tabular-nums' : '')} />}
     </div>{fillHandle}</>
   }
   const busy = draft?.status === 'saving'
   const failed = draft?.status === 'error'
   const Icon = busy ? LoaderCircle : failed ? TriangleAlert : editor.kind === 'select' ? ChevronDown : Pencil
   const disabled = busy || editing.batchSaving || editing.saving > 0 || fill.applying || editor.kind === 'select' && !editor.options?.length
-  if (editor.kind === 'select') return <><div className="flex min-h-9 items-center justify-center"><button type="button" aria-label={'编辑 ' + name} disabled={disabled} title={failed ? draft.error : editor.options?.length ? label + '：点击选项打开下拉选择' : '选项加载中或暂无可用选项，请检查顶部选项提示。'} onClick={(event) => { event.stopPropagation(); editing.begin(key, field, label, record, editor) }} onDoubleClick={(event) => event.stopPropagation()} className={'inline-flex max-w-full items-center gap-1 rounded border border-transparent px-1.5 py-1 text-left transition-colors hover:border-[#c3dcd5] hover:bg-[#edf7f3] focus-visible:border-[#087f68] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]/15 disabled:cursor-wait ' + (failed ? 'border-[#efb8ad] bg-[#fff2ef]' : draft?.status === 'pending' ? 'border-[#e2d6ac] bg-[#fffdf4]' : '')}><span className="min-w-0 truncate">{draft && (busy || failed || draft.status === 'saved' || draft.status === 'pending') ? editor.optionLabels?.[draft.value] ?? (draft.value || '—') : children}</span><Icon aria-hidden="true" size={12} className={'shrink-0 ' + (busy ? 'animate-spin text-[#087f68]' : failed ? 'text-danger' : 'text-[#91aaa3]')} /></button></div>{fillHandle}</>
-  return <><button type="button" aria-label={'编辑 ' + name} disabled={disabled} title={failed ? draft.error : label + '：点击编辑，点击页面保存按钮后提交'} onClick={(event) => { event.stopPropagation(); editing.begin(key, field, label, record, editor) }} onDoubleClick={(event) => event.stopPropagation()} className={'group/cell relative flex min-h-9 w-full items-center justify-between gap-1 rounded border border-transparent px-1.5 py-1 text-left transition-colors hover:border-[#c3dcd5] hover:bg-[#edf7f3] focus-visible:border-[#087f68] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]/15 disabled:cursor-wait ' + (failed ? 'border-[#efb8ad] bg-[#fff2ef]' : draft?.status === 'pending' ? 'border-[#e2d6ac] bg-[#fffdf4]' : '')}>
+  if (editor.kind === 'select') return <><div className="flex w-full items-center justify-center" style={{ height: 'calc(var(--production-row-height, 80px) - 1px)' }}><button type="button" data-production-edit-trigger aria-label={'编辑 ' + name} disabled={disabled} title={failed ? draft.error : editor.options?.length ? label + '：点击选项打开下拉选择' : '选项加载中或暂无可用选项，请检查顶部选项提示。'} onClick={(event) => { event.stopPropagation(); editing.begin(key, field, label, record, editor) }} onDoubleClick={(event) => event.stopPropagation()} className={'inline-flex h-full min-h-9 w-full min-w-0 items-center justify-center gap-1 rounded border border-transparent px-1.5 py-1 text-center transition-colors hover:border-[#c3dcd5] hover:bg-[#edf7f3] focus-visible:border-[#087f68] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]/15 disabled:cursor-wait ' + (failed ? 'border-[#efb8ad] bg-[#fff2ef]' : draft?.status === 'pending' ? 'border-[#e2d6ac] bg-[#fffdf4]' : '')}><span className="min-w-0 truncate">{draft && (busy || failed || draft.status === 'saved' || draft.status === 'pending') ? editor.optionLabels?.[draft.value] ?? (draft.value || '—') : children}</span><Icon aria-hidden="true" size={12} className={'shrink-0 ' + (busy ? 'animate-spin text-[#087f68]' : failed ? 'text-danger' : 'text-[#91aaa3]')} /></button></div>{fillHandle}</>
+  return <><button type="button" data-production-edit-trigger aria-label={'编辑 ' + name} disabled={disabled} title={failed ? draft.error : label + '：点击编辑，点击页面保存按钮后提交'} onClick={(event) => { event.stopPropagation(); editing.begin(key, field, label, record, editor) }} onDoubleClick={(event) => event.stopPropagation()} className={'group/cell relative flex min-h-9 w-full items-center justify-between gap-1 rounded border border-transparent px-1.5 py-1 text-left transition-colors hover:border-[#c3dcd5] hover:bg-[#edf7f3] focus-visible:border-[#087f68] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]/15 disabled:cursor-wait ' + (failed ? 'border-[#efb8ad] bg-[#fff2ef]' : draft?.status === 'pending' ? 'border-[#e2d6ac] bg-[#fffdf4]' : '')}>
     <span className={'min-w-0 flex-1 ' + (editor.kind === 'number' ? 'text-center' : '')}>{draft && (busy || failed || draft.status === 'saved' || draft.status === 'pending') ? <span className="line-clamp-3 whitespace-pre-wrap leading-5" style={workspaceListTextClampStyle}>{editor.optionLabels?.[draft.value] ?? (draft.value || '—')}</span> : children}</span>
-    <Icon aria-hidden="true" size={12} className={'shrink-0 ' + (busy ? 'animate-spin text-[#087f68]' : failed ? 'text-danger' : 'text-[#91aaa3] opacity-0 group-hover/cell:opacity-100 group-focus-visible/cell:opacity-100')} />
+    <Icon aria-hidden="true" size={12} className={'shrink-0 ' + (editor.kind === 'number' ? 'absolute right-1.5 top-1/2 -translate-y-1/2 ' : '') + (busy ? 'animate-spin text-[#087f68]' : failed ? 'text-danger' : 'text-[#91aaa3] opacity-0 group-hover/cell:opacity-100 group-focus-visible/cell:opacity-100')} />
   </button>{fillHandle}</>
 }
 

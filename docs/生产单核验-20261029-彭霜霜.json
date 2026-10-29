@@ -1,0 +1,558 @@
+{
+  "date": "2026-10-29",
+  "scope": "截图业务员彭霜霜：全部44条，已下生产单28条；数据库只读事务，远端仅GET，未执行业务写入。",
+  "summary": {
+    "total": 28,
+    "remote_exists": 2,
+    "quote_link_matches": 2,
+    "missing_or_failed": [
+      {
+        "order_no": "SC202610260001",
+        "error": "external_request_timeout"
+      },
+      {
+        "order_no": "SC202610260002",
+        "error": "external_request_timeout"
+      },
+      {
+        "order_no": "SC202610260003",
+        "error": "external_request_timeout"
+      },
+      {
+        "order_no": "SC202610260005",
+        "error": "external_request_timeout"
+      },
+      {
+        "order_no": "SC202610260007",
+        "error": "external_request_timeout"
+      },
+      {
+        "order_no": "SC202610260008",
+        "error": "external_request_timeout"
+      },
+      {
+        "order_no": "SC202610260009",
+        "error": "external_request_timeout"
+      },
+      {
+        "order_no": "SC202610260010",
+        "error": "external_request_timeout"
+      },
+      {
+        "order_no": "SC202610260011",
+        "error": "external_request_timeout"
+      },
+      {
+        "order_no": "SC202610260012",
+        "error": "external_request_timeout"
+      },
+      {
+        "order_no": "SC202610260013",
+        "error": "external_request_timeout"
+      },
+      {
+        "order_no": "SC202610260014",
+        "error": "external_request_timeout"
+      },
+      {
+        "order_no": "SC202610260015",
+        "error": "Data not ready, please try again later"
+      },
+      {
+        "order_no": "SC202610260016",
+        "error": "Data not ready, please try again later"
+      },
+      {
+        "order_no": "SC202610260017",
+        "error": "Data not ready, please try again later"
+      },
+      {
+        "order_no": "SC202610260018",
+        "error": "Data not ready, please try again later"
+      },
+      {
+        "order_no": "SC202610260019",
+        "error": "external_request_timeout"
+      },
+      {
+        "order_no": "SC202610260020",
+        "error": "Data not ready, please try again later"
+      },
+      {
+        "order_no": "SC202610260021",
+        "error": "Data not ready, please try again later"
+      },
+      {
+        "order_no": "SC202610260022",
+        "error": "external_request_timeout"
+      },
+      {
+        "order_no": "SC202610260023",
+        "error": "Data not ready, please try again later"
+      },
+      {
+        "order_no": "SC202610260024",
+        "error": "Data not ready, please try again later"
+      },
+      {
+        "order_no": "SC202610260025",
+        "error": "external_request_timeout"
+      },
+      {
+        "order_no": "SC202610260026",
+        "error": "Data not ready, please try again later"
+      },
+      {
+        "order_no": "SC202610260027",
+        "error": "Data not ready, please try again later"
+      },
+      {
+        "order_no": "SC202610260028",
+        "error": "external_request_timeout"
+      }
+    ],
+    "checked_at": "2026-10-29T08:55:36.758Z"
+  },
+  "receipts": {
+    "audit": [
+      {
+        "action": "production_order.create",
+        "actor": "彭霜霜",
+        "count": 28
+      }
+    ],
+    "outbox": [
+      {
+        "topic": "feishu.production_order.create",
+        "status": "completed",
+        "count": 28,
+        "first_at": "2026-10-26T02:14:30.965Z",
+        "last_processed_at": "2026-10-26T02:14:48.706Z"
+      }
+    ],
+    "jobs": [
+      {
+        "job_type": "feishu.production_order.create",
+        "status": "completed",
+        "count": 28,
+        "max_attempts": 1
+      }
+    ]
+  },
+  "records": [
+    {
+      "quote_no": "BJ202610240082",
+      "quote_feishu_id": "reczz28R9EHicLFX",
+      "local_order_id": "fd95856d-97b6-402f-929c-ba2defac5ac7",
+      "order_no": "SC202610260001",
+      "remote_order_id": "reczz28Rs1o90X9c",
+      "sku": "MOR53-P",
+      "created_at": "2026-10-26T02:14:30.965Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "external_request_timeout"
+    },
+    {
+      "quote_no": "BJ202610240131",
+      "quote_feishu_id": "reczz28RA5K76elE",
+      "local_order_id": "d30192e8-34ba-4f6f-8664-43ae24a79ba4",
+      "order_no": "SC202610260002",
+      "remote_order_id": "reczz28Rs1o6HKPC",
+      "sku": "MOE101-P",
+      "created_at": "2026-10-26T02:14:30.973Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "external_request_timeout"
+    },
+    {
+      "quote_no": "BJ202610240079",
+      "quote_feishu_id": "reczz28R98qVnT88",
+      "local_order_id": "3ef3e1ae-b68e-4b09-a5ad-7402d20c17f5",
+      "order_no": "SC202610260003",
+      "remote_order_id": "reczz28Rs1oEKf9L",
+      "sku": "MOB21-P",
+      "created_at": "2026-10-26T02:14:30.975Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "external_request_timeout"
+    },
+    {
+      "quote_no": "BJ202610240078",
+      "quote_feishu_id": "reczz28R954hS8JC",
+      "local_order_id": "eda3778f-9836-4fc8-b402-e3c6d28fdb19",
+      "order_no": "SC202610260004",
+      "remote_order_id": "reczz28Rs1o5tC5c",
+      "sku": "MOE106-P-6.5",
+      "created_at": "2026-10-26T02:14:31.003Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": true,
+      "remote_quote_id": "reczz28R954hS8JC",
+      "quote_link_matches": true,
+      "remote_fields": {
+        "SKU(业务提供)": "MOE106-P-6.5",
+        "供应商": "",
+        "已提交报价员": "",
+        "报价ID": "reczz28R954hS8JC",
+        "报价员": "",
+        "指定报价员": "",
+        "订单类型": "",
+        "跟单员": ""
+      }
+    },
+    {
+      "quote_no": "BJ202610240061",
+      "quote_feishu_id": "reczz28R5ZQVLxjx",
+      "local_order_id": "e3a4b50c-ed5f-4629-b0c7-d8f81d3f5a5a",
+      "order_no": "SC202610260005",
+      "remote_order_id": "reczz28Rs1oRa8x7",
+      "sku": "MOE106-P-5",
+      "created_at": "2026-10-26T02:14:31.006Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "external_request_timeout"
+    },
+    {
+      "quote_no": "BJ202610230126",
+      "quote_feishu_id": "reczz28Qoehqnat4",
+      "local_order_id": "742d324c-a862-4dd3-9357-b025d038b2a1",
+      "order_no": "SC202610260006",
+      "remote_order_id": "reczz28Rs1oj6mqM",
+      "sku": "MOE105-P",
+      "created_at": "2026-10-26T02:14:31.007Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": true,
+      "remote_quote_id": "reczz28Qoehqnat4",
+      "quote_link_matches": true,
+      "remote_fields": {
+        "SKU(业务提供)": "MOE105-P",
+        "供应商": "",
+        "已提交报价员": "",
+        "报价ID": "reczz28Qoehqnat4",
+        "报价员": "",
+        "指定报价员": "",
+        "订单类型": "",
+        "跟单员": ""
+      }
+    },
+    {
+      "quote_no": "BJ202610230125",
+      "quote_feishu_id": "reczz28QobenSZeW",
+      "local_order_id": "bab424c9-e2d5-4bec-bffc-d444d021e97f",
+      "order_no": "SC202610260007",
+      "remote_order_id": "reczz28Rs1odeGGf",
+      "sku": "MOE104-P",
+      "created_at": "2026-10-26T02:14:31.021Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "external_request_timeout"
+    },
+    {
+      "quote_no": "BJ202610230124",
+      "quote_feishu_id": "reczz28QoYMngKbn",
+      "local_order_id": "1d43eaa6-e32c-4786-be3a-576e29501dd1",
+      "order_no": "SC202610260008",
+      "remote_order_id": "reczz28Rs1sEIy3W",
+      "sku": "MOE102-P",
+      "created_at": "2026-10-26T02:14:31.028Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "external_request_timeout"
+    },
+    {
+      "quote_no": "BJ202610230123",
+      "quote_feishu_id": "reczz28QoTYp9xyr",
+      "local_order_id": "ffa55e16-f0f8-4082-9f12-cd252c2d8e9e",
+      "order_no": "SC202610260009",
+      "remote_order_id": "reczz28Rs1sMs0rM",
+      "sku": "MOE103-P",
+      "created_at": "2026-10-26T02:14:31.029Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "external_request_timeout"
+    },
+    {
+      "quote_no": "BJ202610230106",
+      "quote_feishu_id": "reczz28QnZBk8AIN",
+      "local_order_id": "83f818bb-8fb4-41c4-ac8a-5bfc70fcb8b1",
+      "order_no": "SC202610260010",
+      "remote_order_id": "reczz28Rs1sWmMy2",
+      "sku": "MON57-P",
+      "created_at": "2026-10-26T02:14:31.046Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "external_request_timeout"
+    },
+    {
+      "quote_no": "BJ202610230104",
+      "quote_feishu_id": "reczz28QnVl4BxhK",
+      "local_order_id": "e20ce6fe-a86d-4f78-9511-3bf98ab0b9ae",
+      "order_no": "SC202610260011",
+      "remote_order_id": "reczz28Rs1sdliRo",
+      "sku": "MON56-P",
+      "created_at": "2026-10-26T02:14:31.048Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "external_request_timeout"
+    },
+    {
+      "quote_no": "BJ202610230102",
+      "quote_feishu_id": "reczz28QnNwfl9Nh",
+      "local_order_id": "4648707c-11df-40b4-9f97-3a6bbcf1e980",
+      "order_no": "SC202610260012",
+      "remote_order_id": "reczz28Rs1snMCmW",
+      "sku": "MON55-P",
+      "created_at": "2026-10-26T02:14:31.051Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "external_request_timeout"
+    },
+    {
+      "quote_no": "BJ202610230092",
+      "quote_feishu_id": "reczz28QmFnCc4xB",
+      "local_order_id": "c562012f-c730-4728-8e9a-c4464100207b",
+      "order_no": "SC202610260013",
+      "remote_order_id": "reczz28Rs1sp0utH",
+      "sku": "MOE100-P",
+      "created_at": "2026-10-26T02:14:31.062Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "external_request_timeout"
+    },
+    {
+      "quote_no": "BJ202610230023",
+      "quote_feishu_id": "reczz28Qh0zCcsUd",
+      "local_order_id": "8cf63469-f21c-43ff-96d7-749e5492de0a",
+      "order_no": "SC202610260014",
+      "remote_order_id": "reczz28Rs1suiEER",
+      "sku": "MON54-14K",
+      "created_at": "2026-10-26T02:14:31.070Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "external_request_timeout"
+    },
+    {
+      "quote_no": "BJ202610230037",
+      "quote_feishu_id": "reczz28Qh11Kd7UD",
+      "local_order_id": "6f1d726b-7375-4dc0-8676-94fdc32583b0",
+      "order_no": "SC202610260015",
+      "remote_order_id": "reczz28Rs1uV6qxR",
+      "sku": "MON54-P",
+      "created_at": "2026-10-26T02:14:31.072Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "Data not ready, please try again later"
+    },
+    {
+      "quote_no": "BJ202610230031",
+      "quote_feishu_id": "reczz28Qh0rLcnmk",
+      "local_order_id": "9afe0ec7-65ee-4718-9349-6d2475bfbe7e",
+      "order_no": "SC202610260016",
+      "remote_order_id": "reczz28Rs1wlSWui",
+      "sku": "MOE100-14K",
+      "created_at": "2026-10-26T02:14:31.082Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "Data not ready, please try again later"
+    },
+    {
+      "quote_no": "BJ202610230025",
+      "quote_feishu_id": "reczz28Qh0ldqimB",
+      "local_order_id": "d972fa6b-5878-44e9-ae93-4e6e173e7527",
+      "order_no": "SC202610260017",
+      "remote_order_id": "reczz28Rs1wm6f2Q",
+      "sku": "MON55-14K",
+      "created_at": "2026-10-26T02:14:31.094Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "Data not ready, please try again later"
+    },
+    {
+      "quote_no": "BJ202610230026",
+      "quote_feishu_id": "reczz28Qh0s8y7ii",
+      "local_order_id": "94d02d3a-5a96-4c6f-b5c5-76351013cc57",
+      "order_no": "SC202610260018",
+      "remote_order_id": "reczz28Rs1x2O7Ck",
+      "sku": "MON56-14K",
+      "created_at": "2026-10-26T02:14:31.098Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "Data not ready, please try again later"
+    },
+    {
+      "quote_no": "BJ202610230024",
+      "quote_feishu_id": "reczz28Qh0rPaWl8",
+      "local_order_id": "3f516aa2-7b3c-4604-b397-e67aec334e88",
+      "order_no": "SC202610260019",
+      "remote_order_id": "reczz28Rs1xCqYE8",
+      "sku": "MON57-14K",
+      "created_at": "2026-10-26T02:14:31.098Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "external_request_timeout"
+    },
+    {
+      "quote_no": "BJ202610230030",
+      "quote_feishu_id": "reczz28Qh0ykpWwv",
+      "local_order_id": "ff031d70-8ce8-442b-bd7f-cfd6b35c86e6",
+      "order_no": "SC202610260020",
+      "remote_order_id": "reczz28Rs1xDuJ1p",
+      "sku": "MOE103-14K",
+      "created_at": "2026-10-26T02:14:31.111Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "Data not ready, please try again later"
+    },
+    {
+      "quote_no": "BJ202610230016",
+      "quote_feishu_id": "reczz28Qh0kKvNiY",
+      "local_order_id": "d6c94f5d-b943-4166-9189-419232427594",
+      "order_no": "SC202610260021",
+      "remote_order_id": "reczz28Rs1x5Rm9t",
+      "sku": "MOE101-14K",
+      "created_at": "2026-10-26T02:14:31.116Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "Data not ready, please try again later"
+    },
+    {
+      "quote_no": "BJ202610230038",
+      "quote_feishu_id": "reczz28Qh0kKQ4oh",
+      "local_order_id": "da829251-88f0-40ce-af97-f4bea11aeea1",
+      "order_no": "SC202610260022",
+      "remote_order_id": "reczz28Rs1xxCFlV",
+      "sku": "MOE102-14K",
+      "created_at": "2026-10-26T02:14:31.124Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "external_request_timeout"
+    },
+    {
+      "quote_no": "BJ202610230032",
+      "quote_feishu_id": "reczz28Qh0u0OmqU",
+      "local_order_id": "e2d27790-658f-4f14-ac34-72eebc689122",
+      "order_no": "SC202610260023",
+      "remote_order_id": "reczz28Rs20EPaj3",
+      "sku": "MOE104-14K",
+      "created_at": "2026-10-26T02:14:31.135Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "Data not ready, please try again later"
+    },
+    {
+      "quote_no": "BJ202610230028",
+      "quote_feishu_id": "reczz28Qh10uIwcE",
+      "local_order_id": "659ad3f0-009b-4183-91ae-9bbccc090adc",
+      "order_no": "SC202610260024",
+      "remote_order_id": "reczz28Rs20sHL6E",
+      "sku": "MOE105-14K",
+      "created_at": "2026-10-26T02:14:31.136Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "Data not ready, please try again later"
+    },
+    {
+      "quote_no": "BJ202610230035",
+      "quote_feishu_id": "reczz28Qh0rqO4CN",
+      "local_order_id": "aa499c7d-8299-40c6-af01-2c8ddd1d69d0",
+      "order_no": "SC202610260025",
+      "remote_order_id": "reczz28Rs21JqjvK",
+      "sku": "MOE106-14K-5",
+      "created_at": "2026-10-26T02:14:31.142Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "external_request_timeout"
+    },
+    {
+      "quote_no": "BJ202610230036",
+      "quote_feishu_id": "reczz28Qh0yjehS6",
+      "local_order_id": "147de689-a61a-450b-a546-e96858e53691",
+      "order_no": "SC202610260026",
+      "remote_order_id": "reczz28Rs21NPdmB",
+      "sku": "MOE106-14K-6.5",
+      "created_at": "2026-10-26T02:14:31.152Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "Data not ready, please try again later"
+    },
+    {
+      "quote_no": "BJ202610230041",
+      "quote_feishu_id": "reczz28Qh16sIkSd",
+      "local_order_id": "bfd00a26-d6bd-466d-a3b1-0b575ab8ed8a",
+      "order_no": "SC202610260027",
+      "remote_order_id": "reczz28Rs20wzHvP",
+      "sku": "MOB21-14K",
+      "created_at": "2026-10-26T02:14:31.157Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "Data not ready, please try again later"
+    },
+    {
+      "quote_no": "BJ202610230021",
+      "quote_feishu_id": "reczz28Qh0nVbl7X",
+      "local_order_id": "5bdeec3d-74ad-4570-8abb-c74f5cd793c7",
+      "order_no": "SC202610260028",
+      "remote_order_id": "reczz28Rs21b4AYL",
+      "sku": "MOR53-14K",
+      "created_at": "2026-10-26T02:14:31.158Z",
+      "sync_status": "synced",
+      "production_flow": "feishu",
+      "created_by": "彭霜霜",
+      "remote_exists": false,
+      "verification_error": "external_request_timeout"
+    }
+  ]
+}

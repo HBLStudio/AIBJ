@@ -19,7 +19,7 @@ export function useProductionTableAttachments() {
     const draft = draftRef.current[key]
     const files = [...(draft?.files ?? []), ...incoming]
     const removals = slot === 'cadImages' ? [] : draft?.removals ?? []
-    const existing = field === 'image' ? (record.productImages?.length ?? (record.image ? 1 : 0)) : record[field as 'customerLogos' | 'dxfFiles' | 'cadImages']?.length ?? 0
+    const existing = field === 'image' ? (record.productImages?.length ?? (record.image ? 1 : 0)) : record[field as 'customerLogos' | 'dxfFiles' | 'cadImages' | 'finalConfirmationImages']?.length ?? 0
     const error = productionAttachmentError(slot, files, Math.max(0, existing - removals.length))
     const otherBytes = Object.entries(draftRef.current).filter(([id, draft]) => id !== key && draft.record.id === record.id).flatMap(([, draft]) => draft.files).reduce((sum, file) => sum + file.size, 0)
     if (error || otherBytes + files.reduce((sum, file) => sum + file.size, 0) > PRODUCTION_ATTACHMENT_MAX_BYTES) { setNotice(error ?? '同一生产单本次上传文件合计不能超过 16 MB。'); return }

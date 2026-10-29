@@ -40,6 +40,7 @@ type AppHeaderProps = {
 export function AppHeader(props: AppHeaderProps) {
   const { fillViewport, isDetailPage, onReturnToList, activeWorkspace, visibleWorkspaces, currentUser, previewUser, currentRecordId, currentLaborLocalId, currentSku, currentLegacyQuote, currentLegacyLabor } = props
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const compactGuideNav = activeWorkspace === 'guide' && visibleWorkspaces.length > 6
   const mobileProduction = activeWorkspace === 'production' && typeof navigator !== 'undefined' && isMobileProductionClient(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)
   return (
     <header className={`${fillViewport ? 'shrink-0 ' : ''}sticky top-0 z-30 border-b border-border bg-canvas/90 backdrop-blur`}>
@@ -69,7 +70,7 @@ export function AppHeader(props: AppHeaderProps) {
             </>
           ) : (
             <>
-              <button type="button" aria-label="打开工作台导航" title="打开工作台导航" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)} className="grid size-9 shrink-0 place-items-center rounded-control border border-border-strong bg-surface text-text md:hidden"><Menu size={18} aria-hidden="true" /></button>
+              <button type="button" aria-label="打开工作台导航" title="打开工作台导航" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)} className={'grid size-9 shrink-0 place-items-center rounded-control border border-border-strong bg-surface text-text ' + (compactGuideNav ? 'xl:hidden' : 'md:hidden')}><Menu size={18} aria-hidden="true" /></button>
               <div className="flex shrink-0 items-center gap-2.5 px-1 py-1">
                 <div className="grid size-9 place-items-center rounded-card bg-brand-deep text-brand-accent"><Sparkles size={17} strokeWidth={2.5} /></div>
                 <div className="hidden sm:block">
@@ -77,7 +78,7 @@ export function AppHeader(props: AppHeaderProps) {
                   <p className="mt-1 text-[9px] tracking-[0.15em] text-muted">JEWELRY OPERATIONS</p>
                 </div>
               </div>
-              {activeWorkspace && (mobileProduction ? <span className="text-sm font-semibold">生产数据</span> : <WorkspaceNav workspaces={visibleWorkspaces} activeId={activeWorkspace} />)}
+              {visibleWorkspaces.length > 0 && (mobileProduction ? <span className="text-sm font-semibold">生产数据</span> : <WorkspaceNav workspaces={visibleWorkspaces} activeId={activeWorkspace} collapseBelowXL={compactGuideNav} />)}
             </>
           )}
         </div>

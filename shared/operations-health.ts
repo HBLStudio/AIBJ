@@ -8,8 +8,8 @@ export type OperationsHealthSummary = {
 
 const STALL_SECONDS = 30 * 60
 
-/** Pending jobs that are not yet due, such as the daily contact sync, are not a live backlog. */
-export const DUE_QUEUE_JOB_SQL = `(status <> 'pending' OR available_at <= now())`
+/** Paused jobs and pending scheduled jobs are not a live backlog, regardless of retry status. */
+export const DUE_QUEUE_JOB_SQL = `(available_at <> 'infinity'::timestamptz AND (status <> 'pending' OR available_at <= now()))`
 
 const SQL_ALIAS_RE = /^[a-z_][a-z0-9_]*$/i
 
@@ -30,7 +30,7 @@ export function residualInboundEventSql(alias = 'inbound_events') {
     )`
 }
 
-/** Callers must pass due-queue counts: pending jobs with available_at in the future are excluded. */
+/** Callers exclude paused jobs in every state, plus pending jobs scheduled in the future. */
 export function summarizeOperationsHealth(input: {
   activeJobs: number
   oldestActiveAgeSeconds: number | null

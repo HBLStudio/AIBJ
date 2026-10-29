@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Client } from 'pg'
+import { PRODUCTION_WORKFLOW_STATUSES } from '../shared/production-order-workflow.js'
 
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required.')
 
@@ -47,6 +48,21 @@ try {
   if (!indexes.get('production_quotes_production_order_status_idx')?.includes('production_order_id, updated_at DESC, id DESC')) throw new Error('production_quotes_production_order_status_idx must support latest status lookup by local order')
   if (!indexes.get('production_quotes_production_record_status_idx')?.includes('production_record_id, updated_at DESC, id DESC')) throw new Error('production_quotes_production_record_status_idx must support latest status lookup by Feishu record')
   if (!indexes.get('quote_calculations_latest_by_quote_idx')?.includes('quote_id, version DESC, created_at DESC, id DESC')) throw new Error('quote_calculations_latest_by_quote_idx must support latest calculation lookup by quote')
+
+  const workflowConstraint = await client.query<{ definition: string }>(
+    `SELECT pg_get_constraintdef(c.oid) AS definition
+       FROM pg_constraint c
+       JOIN pg_class t ON t.oid = c.conrelid
+       JOIN pg_namespace n ON n.oid = t.relnamespace
+      WHERE n.nspname = $1 AND t.relname = 'production_orders'
+        AND c.conname = 'production_orders_workflow_status_check'`,
+    [schema],
+  )
+  const workflowStatuses = new Set(
+    [...(workflowConstraint.rows[0]?.definition ?? '').matchAll(/'([^']+)'::text/g)].map((match) => match[1]),
+  )
+  const missingWorkflowStatuses = [...PRODUCTION_WORKFLOW_STATUSES, '待寄回样品'].filter((status) => !workflowStatuses.has(status))
+  if (missingWorkflowStatuses.length) throw new Error('production workflow constraint rejects required statuses: ' + missingWorkflowStatuses.join(', '))
 
   await client.query('BEGIN')
   await client.query('CREATE TABLE migration_rollback_probe (id integer PRIMARY KEY)')

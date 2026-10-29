@@ -9,7 +9,7 @@ const heights: Array<{ value: WorkspaceListDensity; label: string }> = [
   { value: 'comfortable', label: '高' },
 ]
 
-export function WorkspaceDisplayControls() {
+export function WorkspaceDisplayControls({ showRowHeight = true }: { showRowHeight?: boolean }) {
   const settings = useOperationSettings()
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -40,9 +40,9 @@ export function WorkspaceDisplayControls() {
       <SlidersHorizontal size={15} />显示设置
     </button>
     {open && <section id={panelId} role="dialog" aria-label="列表显示设置" className="ui-menu absolute left-0 top-[calc(100%+8px)] z-30 w-64 max-w-[calc(100vw-56px)] space-y-4 rounded-lg border border-border bg-white p-4 shadow-xl shadow-[#17352b]/10 md:left-auto md:right-0">
-      <fieldset><legend className="mb-2 text-xs font-medium text-muted">行高</legend><div className="grid grid-cols-3 gap-1.5">
+      {showRowHeight && <fieldset><legend className="mb-2 text-xs font-medium text-muted">行高</legend><div className="grid grid-cols-3 gap-1.5">
         {heights.map(({ value, label }) => <DisplayOption key={value} name={`${panelId}-height`} label={label} checked={settings.listDensity === value} onChange={() => setListDensity(value)} />)}
-      </div></fieldset>
+      </div></fieldset>}
       <fieldset><legend className="mb-2 text-xs font-medium text-muted">滚动方式</legend><div className="grid grid-cols-2 gap-1.5">
         <DisplayOption name={`${panelId}-scroll`} label="整页" checked={settings.listPageVerticalScroll} onChange={() => setListPageVerticalScroll(true)} />
         <DisplayOption name={`${panelId}-scroll`} label="列表" checked={!settings.listPageVerticalScroll} onChange={() => setListPageVerticalScroll(false)} />

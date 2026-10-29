@@ -59,3 +59,10 @@ test('assigned follower can upload CAD only at the CAD submission step', () => {
   assert.throws(() => assertProductionAttachmentsEditable(input, ['sampleImages']), { message: 'production_order_attachment_locked', statusCode: 409 })
   assert.throws(() => assertProductionAttachmentsEditable({ ...input, workflowStatus: '待确认供应商' }, ['cadImages']), { message: 'production_order_attachment_locked', statusCode: 409 })
 })
+
+test('assigned follower can upload final confirmation images only before business confirmation', () => {
+  const input = { followerPolicy: true, isSuperAdmin: false, isAssignedFollower: true, workflowStatus: '待确认样品' }
+  assert.doesNotThrow(() => assertProductionAttachmentsEditable(input, ['finalConfirmationImages']))
+  assert.throws(() => assertProductionAttachmentsEditable({ ...input, isAssignedFollower: false }, ['finalConfirmationImages']), { message: 'production_order_attachment_locked', statusCode: 409 })
+  assert.throws(() => assertProductionAttachmentsEditable({ ...input, workflowStatus: '已完成' }, ['finalConfirmationImages']), { message: 'production_order_attachment_locked', statusCode: 409 })
+})

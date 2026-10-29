@@ -11,6 +11,7 @@ import {
   hasLaborWorkspaceAccess,
 } from './labor-workspace-access.js'
 import { quoteListSortKeySql } from './quote-list-order.js'
+import { businessRecordIdSql } from './business-record-ids.js'
 
 export const WORKFLOW_RECORD_TYPES = ['quote', 'laborFee'] as const
 export const WORKFLOW_ADVANCE_ACTIONS = ['submit_review', 'approve'] as const
@@ -75,14 +76,15 @@ async function nextQuoteRecordId(
     SELECT 1
       FROM quotes current_quote
      WHERE current_quote.deleted_at IS NULL
-       AND (current_quote.id::text = ${current} OR COALESCE(current_quote.feishu_record_id, '') = ${current})
+       AND (current_quote.id::text = ${current} OR COALESCE(current_quote.feishu_record_id, '') = ${current}
+            OR ${businessRecordIdSql('quotation', 'current_quote.id')} = ${current})
        AND ${quoteListSortKeySql('q')} > ${quoteListSortKeySql('current_quote')}
   )`)
   if (afterAction === 'approve' && !scope.isSuperAdmin) {
     conditions.push(`${personUnionIdSql('报价员')} = ${addValue(scope.unionId)}`)
   }
   const result = await pool.query<{ record_id: string }>(
-    `SELECT COALESCE(NULLIF(q.feishu_record_id, ''), q.id::text) AS record_id
+    `SELECT COALESCE(${businessRecordIdSql('quotation', 'q.id')}, NULLIF(q.feishu_record_id, ''), q.id::text) AS record_id
        FROM quotes q
       WHERE ${conditions.join(' AND ')}
       ORDER BY ${quoteListSortKeySql('q')} ASC
@@ -111,11 +113,12 @@ async function nextLaborRecordId(
   conditions.push(`l.id::text <> ${current}`)
   conditions.push(`pq.id::text <> ${current}`)
   conditions.push(`COALESCE(pq.feishu_record_id, '') <> ${current}`)
+  conditions.push(`COALESCE(${businessRecordIdSql('labor', 'l.id')}, '') <> ${current}`)
   if (afterAction === 'submit_review' && !roles.has('super_admin')) {
     conditions.push(`pq.effective_quoter_union_id = ${addValue(unionId)}`)
   }
   const result = await pool.query<{ record_id: string }>(
-    `SELECT COALESCE(NULLIF(pq.feishu_record_id, ''), l.id::text) AS record_id
+    `SELECT COALESCE(${businessRecordIdSql('labor', 'l.id')}, NULLIF(pq.feishu_record_id, ''), l.id::text) AS record_id
        FROM labor_fee_confirmations l
        JOIN production_quotes pq ON pq.id = l.production_quote_id
       WHERE ${conditions.join(' AND ')}

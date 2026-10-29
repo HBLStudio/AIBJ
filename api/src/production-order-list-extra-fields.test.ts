@@ -34,6 +34,17 @@ test('list mapping preserves valid zero and boolean values without inventing mis
   assert.equal(Object.hasOwn(result, 'unknownSecret'), false)
 })
 
+test('final confirmation images are returned as authorized production attachment URLs', () => {
+  const result = productionListExtraValues('order-1', { finalConfirmationImages: [{ asset_id: 'final-asset', name: 'final.jpg' }] }, true)
+  assert.deepEqual(result.finalConfirmationImages, [{
+    url: '/api/production-workspace/order-1/images/final-asset',
+    name: 'final.jpg',
+    fileToken: 'final-asset',
+    contentType: undefined,
+  }])
+  assert.equal(productionExtraColumnExpressions.finalConfirmationImages.type, 'image')
+})
+
 test('SQL projection and response mapping both exclude procurement-sensitive values without permission', () => {
   const payload = Object.fromEntries([...productionListRestrictedFields].map((field) => [field, 'private']))
   const result = productionListExtraValues('order-1', payload, false)
