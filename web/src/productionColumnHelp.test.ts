@@ -47,8 +47,11 @@ test('attachments, SKU responsibility and source-only columns reuse actual edit/
   const follower = { ...access, roleCodes: ['order_follower'], unionId: 'follower', permissions: { ...access.permissions!, editFollowerFields: true } }
   assert.match(details('sku', [followed], follower).current, /有可编辑/)
   assert.match(details('cadImages', [{ ...record, status: '待提交CAD' }], follower).current, /有可编辑/)
-  assert.match(details('finalConfirmationImages', [{ ...record, status: '待确认样品' }], follower).current, /有可编辑/)
-  assert.match(details('finalConfirmationImages', [{ ...record, status: '待确认供应商' }], follower).current, /只读/)
+  for (const changed of [record, { ...record, status: '待确认样品' }, { ...record, status: '待确认供应商' }, { ...record, status: '工费确认中' }, { ...record, status: '已完成', complete: true }, { ...record, status: '已作废', voided: true }]) {
+    assert.match(details('finalConfirmationImages', [changed], follower).current, /有可编辑/)
+  }
+  assert.match(details('finalConfirmationImages', [record], follower).edit, /任意流程阶段/)
+  assert.match(details('finalConfirmationImages', [{ ...record, status: '待确认供应商' }]).current, /只读/)
   assert.match(details('finalConfirmationImages', [{ ...record, status: '待确认样品' }]).current, /只读/)
   assert.match(details('finalConfirmationImages').values, /仅图片附件/)
 })

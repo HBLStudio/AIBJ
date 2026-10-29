@@ -55,7 +55,7 @@ export const productionColumnHelp: Record<string, FieldHelp> = {
   dxfFiles: { meaning: '归入镭射 DXF 分类的生产文件。', values: '附件，不限制扩展名或 MIME；每类最多 10 个，单文件及本次新增附件合计不超过 16MB。', edit: salesUpload },
   packagingImages: { meaning: '关联资料中的包装图片。', values: '图片附件，可预览和下载。', edit: sourceOnly },
   cadImages: { meaning: '跟单提交的 CAD 图纸或文件版本。', values: '沿用 CAD 上传入口的附件规则，可预览或下载。', edit: '当前跟单员或超级管理员在待提交 CAD 时，具备跟单资料编辑权限可上传。' },
-  finalConfirmationImages: { meaning: '供业务最终确认产品时查看的独立图片资料，样品及大货共用。', values: '仅图片附件，可预览和下载；每单最多 10 个，单文件及本次新增附件合计不超过 16MB。', edit: '当前跟单员或超级管理员在待确认样品（含业务确认大货）时，具备跟单资料编辑权限可添加或移除；业务确认后锁定。' },
+  finalConfirmationImages: { meaning: '供业务最终确认产品时查看的独立图片资料，样品及大货共用。', values: '仅图片附件，可预览和下载；每单最多 10 个，单文件及本次新增附件合计不超过 16MB。', edit: '当前被指派跟单员或超级管理员具备跟单资料编辑权限时，可在任意流程阶段添加或移除，包括已完成或已作废记录。' },
   createMethod: { meaning: '生产单的创建来源分类。', values: '人工创建、系统创建；报价系统、涨价和样品转大货归为系统创建。', edit: '只读，由系统记录。' },
   createdAt: { meaning: '生产单在系统中创建的时间。', values: '按北京时间展示的日期和时间。', edit: '只读，由系统记录。' },
   recordId: { meaning: '用于定位生产单的记录编号。', values: '优先业务编号，其次飞书记录 ID，最后为本地记录 ID。', edit: '只读，由系统生成或关联。' },
@@ -71,6 +71,7 @@ export function productionColumnHelpDetails(field: WorkspaceField, records: Prod
     : '有生产数据工作台访问权限且记录可见的用户可阅读；业务负责人看本人归属、跟单员看本人负责，超级管理员和生产数据只读角色可看全部。'
   const read = baseRead + (['sku', 'followerSku'].includes(field.id) ? '含普通业务员角色且非超级管理员时，跟单 SKU 在合同已下发或已变更后才可阅读；此前 SKU 列展示业务 SKU。' : '')
   const editable = records.some((record) => productionCellEditor(field.id, record, access) || productionTableUploadSlot(field.id, record, access))
-  const current = !access.permissions ? '正在加载当前身份权限。' : !records.length ? '当前页暂无记录可编辑。' : editable ? '当前页有可编辑记录，逐条受归属与流程阶段限制。' : '当前页该字段为只读。' + (['status', 'orderStatus', 'sampleResult', 'laborFlow'].includes(field.id) ? '流程字段请通过当前环节办理。' : '')
-  return { ...help, values, read, current, edit: help.edit + '已完成或已作废记录不可直接编辑；实际操作以服务端权限校验为准。' }
+  const current = !access.permissions ? '正在加载当前身份权限。' : !records.length ? '当前页暂无记录可编辑。' : editable ? field.id === 'finalConfirmationImages' ? '当前页有可编辑记录；权限依据当前跟单归属和跟单资料编辑权限校验。' : '当前页有可编辑记录，逐条受归属与流程阶段限制。' : '当前页该字段为只读。' + (['status', 'orderStatus', 'sampleResult', 'laborFlow'].includes(field.id) ? '流程字段请通过当前环节办理。' : '')
+  const closedEditRule = field.id === 'finalConfirmationImages' ? '' : '已完成或已作废记录不可直接编辑；'
+  return { ...help, values, read, current, edit: help.edit + closedEditRule + '实际操作以服务端权限校验为准。' }
 }

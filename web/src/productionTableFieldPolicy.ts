@@ -3,13 +3,13 @@ import type { ProductionTableAccess } from './productionTableEditing'
 
 export const productionTableAttachmentSlots = { image: 'productImages', customerLogos: 'customerLogos', dxfFiles: 'dxfFiles', packagingImages: 'packagingImages', cadImages: 'cadImages', finalConfirmationImages: 'finalConfirmationImages' } as const
 export function productionTableUploadSlot(field: string, record: ProductionListRecord, access: ProductionTableAccess) {
-  if (record.complete || record.voided) return null
   const admin = access.roleCodes.includes('super_admin')
   const sales = access.permissions?.editSalesFields && (admin || record.salesperson?.unionId === access.unionId && access.roleCodes.some((role) => ['sales', 'design_dev', 'quoter'].includes(role)))
   const follower = access.permissions?.editFollowerFields && (admin || record.handler?.unionId === access.unionId && access.roleCodes.includes('order_follower'))
+  if (follower && field === 'finalConfirmationImages') return 'finalConfirmationImages'
+  if (record.complete || record.voided) return null
   if (record.status === '待指派跟单员' && sales && ['image', 'customerLogos', 'dxfFiles'].includes(field)) return productionTableAttachmentSlots[field as 'image' | 'customerLogos' | 'dxfFiles']
   if (record.status === '待提交CAD' && follower && field === 'cadImages') return 'cadImages'
-  if (record.status === '待确认样品' && follower && field === 'finalConfirmationImages') return 'finalConfirmationImages'
   return null
 }
 
@@ -40,11 +40,11 @@ export function productionTableReadOnlyReason(field: string, record: ProductionL
   }
   if (['supplier', 'quoter'].includes(field) && (record.relatedQuoteAmbiguous || record.orderStatus)) return '已生成关联工费或合同，人员与供应商由原报价流程维护。'
   if (sources[field]) return sources[field]
+  if (field === 'finalConfirmationImages') return '仅当前被指派跟单员具备跟单资料编辑权限时可添加或移除；点击查看已有图片。'
   if (record.voided || record.complete) return '生产单已结束，当前资料已锁定。'
   if (field === 'needsMold' && record.orderType !== '大货') return '模具确认仅适用于大货订单。'
   if (['followerSku', 'followerRequirements', 'supplier', 'quoter'].includes(field)) return '仅当前跟单员在待确认供应商环节可修改；管理员沿用对应字段权限。'
   if (field === 'handler') return '仅业务负责人在待指派跟单员环节可修改。'
-  if (field === 'finalConfirmationImages') return '仅当前跟单员在待确认样品环节可上传；点击查看已有图片。'
   if (field in productionTableAttachmentSlots) return '附件上传沿用当前负责人和流程环节权限；点击查看已有附件。'
   return '当前身份或流程环节不可修改此资料；业务资料在指派跟单前由业务负责人编辑。'
 }

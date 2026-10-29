@@ -88,19 +88,16 @@ export function assertProductionAttachmentsEditable(input: {
   const status = normalizeProductionStatus(input.workflowStatus ?? '')
   const canFollowerUpload = input.followerPolicy && (input.isSuperAdmin || input.isAssignedFollower)
   const canSalesUpload = input.salesPolicy && (input.isSuperAdmin || input.isSalesOwner)
-  const allowed = canFollowerUpload || canSalesUpload
-    ? status === '待指派跟单员'
-      ? canSalesUpload ? new Set<ProductionAttachmentSlot>(['productImages', 'customerLogos', 'dxfFiles']) : new Set<ProductionAttachmentSlot>()
-      : status === '待提交CAD'
-      ? canFollowerUpload ? new Set<ProductionAttachmentSlot>(['cadImages']) : new Set<ProductionAttachmentSlot>()
-      : status === '待提交样品图'
-        ? canFollowerUpload ? new Set<ProductionAttachmentSlot>(['sampleImages']) : new Set<ProductionAttachmentSlot>()
-        : status === '待确认样品'
-          ? canFollowerUpload ? new Set<ProductionAttachmentSlot>(['finalConfirmationImages']) : new Set<ProductionAttachmentSlot>()
-        : status === '待提交模具影像'
-          ? canSalesUpload ? new Set<ProductionAttachmentSlot>(['moldImages']) : new Set<ProductionAttachmentSlot>()
-          : new Set<ProductionAttachmentSlot>()
-    : new Set<ProductionAttachmentSlot>()
+  const allowed = new Set<ProductionAttachmentSlot>()
+  if (canFollowerUpload) allowed.add('finalConfirmationImages')
+  if (status === '待指派跟单员' && canSalesUpload) {
+    allowed.add('productImages')
+    allowed.add('customerLogos')
+    allowed.add('dxfFiles')
+  }
+  if (status === '待提交CAD' && canFollowerUpload) allowed.add('cadImages')
+  if (status === '待提交样品图' && canFollowerUpload) allowed.add('sampleImages')
+  if (status === '待提交模具影像' && canSalesUpload) allowed.add('moldImages')
   for (const slot of slots) {
     if (!allowed.has(slot)) throw Object.assign(new Error('production_order_attachment_locked'), { statusCode: 409 })
   }

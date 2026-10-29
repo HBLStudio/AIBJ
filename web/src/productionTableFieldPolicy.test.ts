@@ -22,7 +22,10 @@ test('attachment uploads retain owner, policy and stage permissions including cl
   const follower = { ...access, unionId: 'follower', roleCodes: ['order_follower'], permissions: { ...access.permissions!, editFollowerFields: true } }
   assert.equal(productionTableUploadSlot('cadImages', { ...record, status: '待提交CAD' }, follower), 'cadImages')
   assert.equal(productionTableUploadSlot('cadImages', record, follower), null)
-  assert.equal(productionTableUploadSlot('finalConfirmationImages', { ...record, status: '待确认样品' }, follower), 'finalConfirmationImages')
-  assert.equal(productionTableUploadSlot('finalConfirmationImages', record, follower), null)
+  for (const changed of [record, { ...record, status: '待确认样品' }, { ...record, status: '待确认供应商' }, { ...record, status: '工费确认中' }, { ...record, status: '已完成', complete: true }, { ...record, status: '已作废', voided: true }]) {
+    assert.equal(productionTableUploadSlot('finalConfirmationImages', changed, follower), 'finalConfirmationImages')
+  }
   assert.equal(productionTableUploadSlot('finalConfirmationImages', { ...record, status: '待确认样品', handler: null }, follower), null)
+  assert.equal(productionTableUploadSlot('finalConfirmationImages', record, { ...follower, permissions: { ...follower.permissions!, editFollowerFields: false } }), null)
+  assert.match(productionTableReadOnlyReason('finalConfirmationImages', { ...record, complete: true }), /跟单资料编辑权限/)
 })
