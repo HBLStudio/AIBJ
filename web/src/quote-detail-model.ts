@@ -1,5 +1,7 @@
 import { formatDecimal } from "../../shared/decimal";
 import { DETAIL_GROUPS } from "../../shared/detail-rules";
+import { normalizeStoredMaterial } from "../../shared/quote-product-options";
+import { isGoldMaterial } from "../../shared/quote-material";
 import { isReferenceAuditTimeField, isReferenceDateOperator, isReferenceNumberOperator, isReferenceSpecificationField, type ReferenceColumnOperator } from "../../shared/reference-field-types";
 import type { ReferenceTableRecord } from "./ReferenceTableModal";
 import type { QuoteRow } from "./quoteTypes";
@@ -175,9 +177,9 @@ export const STONE_COLUMN_ORDER = [
 ];
 
 export const family = (material: string) =>
-  material === "铜"
+  normalizeStoredMaterial(material) === "铜"
     ? "铜"
-    : material === "金" || /^(9K|10K|14K|18K|24K|PT950|PT900)$/.test(material)
+    : normalizeStoredMaterial(material) === "金" || isGoldMaterial(material)
       ? "金"
       : "S925";
 

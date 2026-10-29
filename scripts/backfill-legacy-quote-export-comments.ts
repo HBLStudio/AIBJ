@@ -119,7 +119,8 @@ async function main() {
         `INSERT INTO quote_comments (id, quote_id, author_union_id, author_name, body, comment_type, source_key)
          SELECT x.id, x."quoteId", x."authorUnionId", x."authorName", x.body, 'general', $2
            FROM jsonb_to_recordset($1::jsonb) AS x(id uuid, "quoteId" uuid, "authorUnionId" text, "authorName" text, body text)
-         ON CONFLICT (quote_id, source_key) DO NOTHING RETURNING id`, [JSON.stringify(pending), SOURCE_KEY],
+         ON CONFLICT (quote_id, source_key)
+         WHERE source_key IS NOT NULL AND visible_to_union_id IS NULL DO NOTHING RETURNING id`, [JSON.stringify(pending), SOURCE_KEY],
       )
       inserted = result.rowCount ?? 0
       assert.equal(inserted, pending.length, 'insert_count_mismatch')

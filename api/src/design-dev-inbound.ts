@@ -124,7 +124,8 @@ export async function insertDesignDevSupplierNote(
   await client.query(
     `INSERT INTO labor_comments (labor_fee_confirmation_id, author_union_id, author_name, body, comment_type, source_key)
      VALUES ($1, $2, $3, $4, 'supplier_note', $5)
-     ON CONFLICT (labor_fee_confirmation_id, source_key) DO NOTHING`,
+     ON CONFLICT (labor_fee_confirmation_id, source_key)
+     WHERE source_key IS NOT NULL AND visible_to_union_id IS NULL DO NOTHING`,
     [laborId, unionId, authorName, body, EXCEL_SUPPLIER_NOTE_SOURCE_KEY],
   )
 }

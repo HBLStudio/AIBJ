@@ -1,5 +1,5 @@
 import { payloadFieldText } from './new-quote-fields.js'
-import { normalizeMaterial } from '../../shared/quote-product-options.js'
+import { normalizeStoredMaterial } from '../../shared/quote-product-options.js'
 
 function firstText(...values: unknown[]) {
   for (const value of values) {
@@ -27,7 +27,7 @@ export function laborWorkingMaterialStyle(input: {
 }) {
   const material = firstText(input.previewMaterial, input.payloadFields?.材质, input.relatedFields?.材质, input.calculationFields?.材质)
   return {
-    material: normalizeMaterial(material) || material,
+    material: normalizeStoredMaterial(material),
     style: firstText(input.previewStyle, input.payloadFields?.款式, input.relatedFields?.款式, input.calculationFields?.款式),
   }
 }

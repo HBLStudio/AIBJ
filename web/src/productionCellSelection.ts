@@ -102,7 +102,7 @@ export async function productionRangeHtmlWithEmbeddedImages(range: ProductionCel
   return replacements.reduce((result, item) => item ? result.replaceAll(`src="${item.source}"`, `src="${item.data}"`) : result, html)
 }
 
-export function useProductionCellSelection(rows: ProductionListRecord[], fields: string[]) {
+export function useProductionCellSelection(rows: ProductionListRecord[], fields: string[], rowSelection?: { ids: ReadonlySet<string>; clear: () => void }) {
   const [range, setRange] = useState<ProductionCellRange | null>(null)
   const [focusedCell, setFocusedCell] = useState<{ row: string; field: string } | null>(null)
   const dragging = useRef(false)
@@ -131,13 +131,18 @@ export function useProductionCellSelection(rows: ProductionListRecord[], fields:
     if (event.button !== 0) return
     setFocusedCell({ row, field })
     const target = event.target as HTMLElement
+    if (event.currentTarget.dataset.productionReadonly !== 'true' && !cellInProductionRange(range, row, field, rows, fields) && !rowSelection?.ids.has(row)) {
+      setRange(null)
+      rowSelection?.clear()
+    }
     if (target.closest('button,input,textarea,select,a')) return
     event.preventDefault()
     dragging.current = true
     selectCell(row, field, event.shiftKey)
-  }, [selectCell])
+  }, [selectCell, range, rows, fields, rowSelection])
   const onCellPointerEnter = useCallback((row: string, field: string) => { if (dragging.current) selectCell(row, field, true) }, [selectCell])
   const selectColumn = useCallback((field: string) => { setFocusedCell(null); if (rows.length) setRange({ anchor: { row: rows[0].id, field }, focus: { row: rows[rows.length - 1].id, field } }) }, [rows])
+  const clear = useCallback(() => { dragging.current = false; setRange(null); setFocusedCell(null) }, [])
   const onCopy = useCallback((event: ClipboardEvent<HTMLElement>) => {
     if (!range) return
     const text = productionRangeText(range, rows, fields)
@@ -153,5 +158,5 @@ export function useProductionCellSelection(rows: ProductionListRecord[], fields:
     }
   }, [range, rows, fields])
   const isSelected = useCallback((row: string, field: string) => cellInProductionRange(range, row, field, rows, fields), [range, rows, fields])
-  return useMemo(() => ({ range, focusedCell, isSelected, onCellPointerDown, onCellPointerEnter, onCopy, selectColumn }), [range, focusedCell, isSelected, onCellPointerDown, onCellPointerEnter, onCopy, selectColumn])
+  return useMemo(() => ({ range, focusedCell, isSelected, onCellPointerDown, onCellPointerEnter, onCopy, selectColumn, clear }), [range, focusedCell, isSelected, onCellPointerDown, onCellPointerEnter, onCopy, selectColumn, clear])
 }

@@ -44,6 +44,20 @@ async function fixture(options: { role?: string; owner?: string; status?: string
 }
 const attachments = [{ slot: 'customerLogos', name: 'logo.png', type: 'image/png' }, { slot: 'dxfFiles', name: 'drawing.DXF', type: 'application/octet-stream' }, { slot: 'productImages', name: 'product.png', type: 'image/png' }]
 
+test('selected follower cannot save fields or upload attachments on an unsubmitted assignment', async (t) => {
+  const f = await fixture({ role: 'order_follower', owner: 'other-sales' })
+  t.after(f.cleanup)
+  for (const response of [
+    await f.save({ followerSku: 'cannot-write' }),
+    await f.upload({}, [{ slot: 'cadImages', name: 'cad.png', type: 'image/png' }]),
+  ]) {
+    assert.equal(response.statusCode, 404, response.body)
+    assert.equal(response.json().error, 'production_order_not_found')
+  }
+  assert.equal(f.queries.some(({ sql }) => /^(UPDATE|INSERT INTO|DELETE FROM)/.test(sql)), false)
+  assert.equal((await fs.readdir(f.directory)).length, 0)
+})
+
 test('assignment save commits all business fields and attachments with Feishu outbox', async () => {
   const f = await fixture()
   try {

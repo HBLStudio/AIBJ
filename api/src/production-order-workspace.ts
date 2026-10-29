@@ -23,6 +23,7 @@ applyProductionVisibility,
 canCreateProductionOrder,
 getProductionWorkspaceRoles,
 hasProductionWorkspaceAccess,
+productionAssignmentSubmitted,
 } from './production-order-access.js'
 import { applyProductionAction } from './production-order-actions.js'
 import {
@@ -160,7 +161,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     const actionKeys = await getPolicyActionKeys(pool, session, 'production')
     const isSuperAdmin = roles.has('super_admin')
     const isSalesOwner = canCreateProductionOrder(roles) && row.salesperson_union_id === session.unionId
-    const isAssignedFollower = roles.has('order_follower') && (row.handler_union_id === session.unionId || payload.handlerId === session.unionId)
+    const isAssignedFollower = roles.has('order_follower') && (row.handler_union_id === session.unionId || payload.handlerId === session.unionId) && productionAssignmentSubmitted(row.workflow_status)
     const fieldPermissions = productionDetailFieldPermissions({
       salesPolicy: actionKeys.has('production.order.edit_sales'),
       followerPolicy: actionKeys.has('production.order.edit_follower'),

@@ -1,4 +1,5 @@
 import { EXCHANGE_RATE_CATEGORY, EXCHANGE_RATE_COLUMNS, EXCHANGE_RATE_MONTH_FIELD } from './exchange-rate-workspace.js'
+import { normalizeStoredMaterial } from './quote-product-options.js'
 
 export type ReferenceDisplayField = {
   label: string;
@@ -332,7 +333,7 @@ export function referenceDisplayFieldsFor(
   if (key === K_GOLD_PLAIN_CHAIN_TABLE) return referenceDisplayFieldsForTable(key);
   if (key !== "链条明细" && key !== "链条费")
     return REFERENCE_COMPONENTS[key]?.displayFields;
-  const value = material?.trim();
+  const value = normalizeStoredMaterial(material);
   if (!value) return undefined;
   if (value === "铜") return chainDisplayFieldsByMaterial.铜;
   if (value === "金" || /^(9K|10K|14K|18K|24K|PT950|PT900)$/.test(value ?? ""))
@@ -345,7 +346,7 @@ export function referenceColumnOrderFor(
   material?: string | null,
 ): readonly string[] | undefined {
   if (key !== "链条明细" && key !== "链条费") return undefined;
-  const value = material?.trim();
+  const value = normalizeStoredMaterial(material);
   if (!value) return undefined;
   if (value === "铜") return chainColumnOrderByMaterial.铜;
   if (value === "金" || /^(9K|10K|14K|18K|24K|PT950|PT900)$/.test(value))

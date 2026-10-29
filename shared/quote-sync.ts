@@ -1,4 +1,5 @@
 import { matchingDetailRows, sameChainCatalog, type DetailRowMatchInput } from "./detail-row-match.js";
+import { normalizeStoredMaterial } from "./quote-product-options.js";
 
 export const QUOTE_SYNC_BASE_MATERIALS = ["S925", "合金", "铜"] as const;
 export const QUOTE_SYNC_K_GOLD_MATERIALS = ["9K", "10K", "14K", "18K", "24K"] as const;
@@ -12,13 +13,13 @@ const BASE_MATERIAL_SET = new Set<string>(QUOTE_SYNC_BASE_MATERIALS);
 const K_GOLD_MATERIAL_SET = new Set<string>(QUOTE_SYNC_K_GOLD_MATERIALS);
 
 export function quoteSyncMaterialGroup(material: string | null | undefined): QuoteSyncMaterialGroup | null {
-  const value = material?.trim() ?? "";
+  const value = normalizeStoredMaterial(material);
   if (BASE_MATERIAL_SET.has(value)) return "base";
   if (K_GOLD_MATERIAL_SET.has(value)) return "k-gold";
   return null;
 }
 
-export function isQuoteSyncMaterial(material: string | null | undefined): material is QuoteSyncMaterial {
+export function isQuoteSyncMaterial(material: string | null | undefined): boolean {
   return quoteSyncMaterialGroup(material) !== null;
 }
 

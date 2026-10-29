@@ -9,6 +9,8 @@ import {
 } from "./k-gold-plain-chain.js";
 import { pearlLiveAmount } from "./pearl-pricing.js";
 import { parseRecognitionResult } from "./recognition.js";
+import { getGoldValueRule, isGoldMaterial, isSilverMaterial } from "./quote-material.js";
+export { getGoldValueRule, isGoldMaterial, isSilverMaterial } from "./quote-material.js";
 
 export type QuoteCalculationRow = {
   groupKey: string;
@@ -154,16 +156,6 @@ function purchaseMultiplier(subtotal: number) {
   return subtotal <= 0 ? 1 : subtotal < 100 ? 1.04 : subtotal < 200 ? 1.03 : 1;
 }
 
-const GOLD_VALUE_RULES = {
-  "9K": { fineness: 0.39, loss: 1.11 },
-  "10K": { fineness: 0.43, loss: 1.11 },
-  "14K": { fineness: 0.59, loss: 1.11 },
-  "18K": { fineness: 0.755, loss: 1.11 },
-  "24K": { fineness: 1, loss: 1.08 },
-  PT950: { fineness: 1, loss: 1.2 },
-  PT900: { fineness: 1, loss: 1.2 },
-} as const;
-
 const GOLD_COST_ITEMS = new Set<keyof QuoteCalculationBreakdown>([
   "金值", "链条", "配件", "镶工费", "石头成本", "其他费", "胚底费",
 ]);
@@ -187,20 +179,8 @@ const COST_ITEM_GROUPS: Partial<Record<keyof QuoteCalculationBreakdown, readonly
   利润: ["利润"],
 };
 
-export function isSilverMaterial(material: string) {
-  return /^(S925|银)$/.test(material.trim());
-}
-
-export function isGoldMaterial(material: string) {
-  return material.trim() in GOLD_VALUE_RULES;
-}
-
 export function isQuoteCostItemVisible(material: string, key: keyof QuoteCalculationBreakdown) {
   return key === "版费" || !isGoldMaterial(material) || GOLD_COST_ITEMS.has(key);
-}
-
-export function getGoldValueRule(material: string) {
-  return GOLD_VALUE_RULES[material.trim() as keyof typeof GOLD_VALUE_RULES];
 }
 
 export function supportsSemiFinishedWeight(material: string, style: string | null | undefined = "") {
@@ -578,7 +558,7 @@ export function normalizeStoredCalculation(material: string, calculation: Stored
     breakdown.链条 = 0;
     breakdown.配件 = 0;
   } else if (isGoldMaterial(material)) {
-    const rule = getGoldValueRule(material);
+    const rule = getGoldValueRule(material)!;
     breakdown.银值 = 0;
     breakdown.金值 = roundedAmount(number(sourceFields?.足金金价) * totalWeight * rule.fineness * rule.loss);
     breakdown.链条 = 0;

@@ -23,6 +23,7 @@ import {
   canWriteProductionData,
   getProductionWorkspaceRoles,
   hasProductionWorkspaceAccess,
+  productionAssignmentSubmitted,
 } from './production-order-access.js'
 import { productionWorkspaceVisibleSql } from '../../shared/production-order-workflow.js'
 import { productionEntityUrl } from './production-order-notifications.js'
@@ -56,7 +57,7 @@ type CommentRow = {
   mentions: Array<{ unionId: string; name: string }>
 }
 
-type VisibleOrder = { id: string; feishu_record_id: string | null; salesperson_union_id: string | null; handler_union_id: string | null }
+type VisibleOrder = { id: string; feishu_record_id: string | null; salesperson_union_id: string | null; handler_union_id: string | null; workflow_status: string | null }
 
 function mapComment(row: CommentRow, recordId: string) {
   return {
@@ -94,7 +95,7 @@ async function loadVisibleOrder(
   const values: Array<string | number | string[]> = [recordId]
   applyProductionVisibility(conditions, values, roles, session.unionId)
   const result = await pool.query<VisibleOrder>(
-    `SELECT po.id, po.feishu_record_id, po.salesperson_union_id, po.handler_union_id
+    `SELECT po.id, po.feishu_record_id, po.salesperson_union_id, po.handler_union_id, po.workflow_status
        FROM production_orders po
       WHERE ${conditions.join(' AND ')}
       LIMIT 1`,
@@ -220,7 +221,7 @@ export async function registerProductionOrderCommentRoutes(app: FastifyInstance,
         entityId: order.id,
         actionUrl: productionEntityUrl(config, order.feishu_record_id ?? order.id),
         commentId,
-        recipients: [...validMentions, order.salesperson_union_id, order.handler_union_id],
+        recipients: [...validMentions, order.salesperson_union_id, productionAssignmentSubmitted(order.workflow_status) ? order.handler_union_id : null],
       })
       await client.query('COMMIT')
     } catch (error) {

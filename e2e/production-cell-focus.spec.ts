@@ -47,8 +47,8 @@ test('cross follows the next editor and disappears on Escape or outside focus', 
 test('search dropdown and frozen columns retain the cross while horizontally scrolling', async ({ page }) => {
   const f = await fixture(page)
   await cell(page, 'style').getByRole('button', { name: /^编辑 / }).click()
-  await cell(page, 'style').getByRole('combobox').click()
   const search = page.getByRole('textbox', { name: /搜索.*款式/ })
+  await search.click()
   await search.fill('耳')
   await expect(cell(page, 'style')).toHaveCSS('background-color', activeFill)
   await expect(header(page, 'style')).toHaveCSS('background-color', activeFill)

@@ -18,7 +18,7 @@ productionNextStatus,
 type ProductionAction,
 } from '../../shared/production-order-workflow.js'
 import { hasPolicyAction } from './permission-policies.js'
-import { getProductionWorkspaceRoles, hasProductionWorkspaceAccess, productionSeesAll } from './production-order-access.js'
+import { getProductionWorkspaceRoles, hasProductionWorkspaceAccess, productionAssignmentSubmitted, productionSeesAll } from './production-order-access.js'
 import { productionHasAttachment, productionUpdateFields } from './production-order-fields.js'
 import { SKIP_LABOR_CONFIRMATION_KEY } from './production-order-skip-labor.js'
 import { enqueueProductionUpdate } from './production-order-updates.js'
@@ -118,14 +118,14 @@ export async function applyProductionAction(
     if (!row) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
     if (action === 'withdraw_submission' && !roles.has('super_admin')) {
       const follower = row.handler_union_id || payloadRecord(row.payload).handlerId
-      if (!roles.has('order_follower') || follower !== session.unionId) {
+      if (!roles.has('order_follower') || follower !== session.unionId || !productionAssignmentSubmitted(row.workflow_status)) {
         throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
       }
     }
     if (!productionSeesAll(roles)) {
       const handlerId = row.handler_union_id || (payloadRecord(row.payload).handlerId as string | undefined)
       const isSales = hasProductionOwnerRole(roles) && row.salesperson_union_id === session.unionId
-      const isFollower = roles.has('order_follower') && handlerId === session.unionId
+      const isFollower = roles.has('order_follower') && handlerId === session.unionId && productionAssignmentSubmitted(row.workflow_status)
       if (!isSales && !isFollower) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
       if (((action === 'void' || (action === 'confirm_cad' && input.cadResult === '作废')) && !isSales)
         || ((action === 'confirm_void' || action === 'withdraw_submission') && !isFollower)) {

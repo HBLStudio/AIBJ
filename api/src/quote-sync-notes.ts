@@ -40,7 +40,9 @@ export async function loadSyncNotes(client: Queryable, source: SyncNoteRecord, v
                  WHERE ca.comment_id = c.id ORDER BY a.created_at, a.id) AS asset_ids
       FROM ${from}
      WHERE ${condition} AND c.comment_type IN ('quoter_note', 'private')
-       AND c.withdrawn_at IS NULL AND c.approval_action IS NULL AND ${visible(source.type === 'labor')}`
+       AND c.withdrawn_at IS NULL AND c.approval_action IS NULL
+       AND (c.source_key IS NULL OR c.source_key NOT LIKE 'notification:%')
+       AND ${visible(source.type === 'labor')}`
   const sql = source.type === 'quote'
     ? selection('quote', 'quote_comments c JOIN quotes q ON q.id = c.quote_id', 'q.id = $1 AND q.deleted_at IS NULL', 'q.id')
     : `${selection('labor', 'labor_comments c JOIN labor_fee_confirmations l ON l.id = c.labor_fee_confirmation_id JOIN production_quotes pq ON pq.id = l.production_quote_id', 'l.id = $1 AND l.deleted_at IS NULL AND pq.deleted_at IS NULL', 'l.id')}
@@ -70,7 +72,8 @@ export async function copySyncNotes(client: Queryable, target: SyncNoteRecord, n
       `INSERT INTO ${table} (id, ${column}, author_union_id, author_name, body, comment_type, source_key)
        SELECT $2, $1, $3, $4, $5, $6, $7
         WHERE NOT EXISTS (SELECT 1 FROM ${table} c WHERE c.${column} = $1 AND c.id::text = $8) ${relatedDuplicate}
-       ON CONFLICT (${column}, source_key) DO NOTHING RETURNING id`,
+       ON CONFLICT (${column}, source_key)
+       WHERE source_key IS NOT NULL AND visible_to_union_id IS NULL DO NOTHING RETURNING id`,
       [target.id, randomUUID(), note.author_union_id, note.author_name, note.body, note.comment_type, sourceKey, originalId],
     )
     const id = inserted.rows[0]?.id

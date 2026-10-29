@@ -11,6 +11,7 @@ import { enqueueProductionUpdate } from './production-order-actions.js'
 import {
   getProductionWorkspaceRoles,
   hasProductionWorkspaceAccess,
+  productionAssignmentSubmitted,
   productionSeesAll,
 } from './production-order-access.js'
 import { productionUpdateFields } from './production-order-fields.js'
@@ -277,7 +278,7 @@ async function saveProductionWorkspaceRecord(
       const payload = payloadRecord(row.payload)
       const handlerId = row.handler_union_id || (typeof payload.handlerId === 'string' ? payload.handlerId : '')
       const isSales = hasProductionOwnerRole(roles) && row.salesperson_union_id === session.unionId
-      const isFollower = roles.has('order_follower') && handlerId === session.unionId
+      const isFollower = roles.has('order_follower') && handlerId === session.unionId && productionAssignmentSubmitted(row.workflow_status)
       if (!isSales && !isFollower) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
     }
     if (row.void_status === '作废' || row.remake_result === '确认退货') {
@@ -286,7 +287,7 @@ async function saveProductionWorkspaceRecord(
     const payload = payloadRecord(row.payload)
     const isSalesOwner = hasProductionOwnerRole(roles) && row.salesperson_union_id === session.unionId
     const handlerId = row.handler_union_id || (typeof payload.handlerId === 'string' ? payload.handlerId : '')
-    const isAssignedFollower = roles.has('order_follower') && handlerId === session.unionId
+    const isAssignedFollower = roles.has('order_follower') && handlerId === session.unionId && productionAssignmentSubmitted(row.workflow_status)
     const workflowStatus = row.create_method !== 'sample_to_bulk' && row.workflow_status === '待确认供应商' && productionNeedsCadConfirmation(payload) && !row.cad_result?.trim()
       ? '待提交CAD'
       : row.workflow_status

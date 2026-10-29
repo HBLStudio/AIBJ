@@ -152,7 +152,8 @@ test('labor sync candidates list exact material and style and search labor recor
     assert.match(sql, /COALESCE\(pq\.feishu_record_id, l\.id::text\)/)
     assert.match(sql, /#>> '\{fields,SKU,0,text\}'/)
     assert.doesNotMatch(sql, /q\.payload #>> '\{fields,材质\}' = \$1/)
-    assert.doesNotMatch(sql, /S925|合金|铜/)
+    assert.match(sql, / END\) = \$1 AND/)
+    assert.doesNotMatch(sql, / END\) IN \(/)
   }
   await app.close()
 })

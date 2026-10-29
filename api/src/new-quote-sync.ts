@@ -244,7 +244,8 @@ export async function syncNewQuoteFromFeishu(
           await client.query(
             `INSERT INTO labor_comments (labor_fee_confirmation_id, author_union_id, author_name, body, comment_type, source_key)
              VALUES ($1, $2, $3, $4, $5, $6)
-             ON CONFLICT (labor_fee_confirmation_id, source_key) DO UPDATE SET
+             ON CONFLICT (labor_fee_confirmation_id, source_key)
+             WHERE source_key IS NOT NULL AND visible_to_union_id IS NULL DO UPDATE SET
                author_union_id = EXCLUDED.author_union_id, author_name = EXCLUDED.author_name, body = EXCLUDED.body`,
             [laborId, person?.unionId ?? '', person?.name ?? note.fallback, note.body, note.type, note.key],
           )

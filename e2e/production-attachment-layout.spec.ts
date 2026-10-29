@@ -7,7 +7,7 @@ const images = ['#b39745', '#719f92', '#8f9fac'].map((color, index) => ({
 }))
 
 for (const width of [138, 172]) {
-  test(`attachment toolbar leaves ${width}px available for three thumbnails`, async ({ page }, testInfo) => {
+  test(`attachment toolbar places upload left and centered at ${width}px`, async ({ page }, testInfo) => {
     const f = await fixture(page)
     Object.assign(f.records[0], { productImages: images })
     await page.reload()
@@ -17,17 +17,20 @@ for (const width of [138, 172]) {
 
     const add = target.getByRole('button', { name: /^上传 / })
     await expect(add).toHaveCount(0)
+    const initialPreviews = await target.getByRole('button', { name: /^放大查看 / }).evaluateAll((items) => items.map((item) => { const r = item.getBoundingClientRect(); return { x: r.x, y: r.y } }))
     await target.click({ position: { x: 2, y: 2 } })
     await expect(add).toBeVisible()
     const previews = target.getByRole('button', { name: /^放大查看 / })
     await expect(previews).toHaveCount(3)
     const rects = await previews.evaluateAll((items) => items.map((item) => { const r = item.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, right: r.right } }))
-    expect(Math.max(...rects.map((r) => r.y)) - Math.min(...rects.map((r) => r.y))).toBeLessThan(1)
+    expect(new Set(rects.map((r) => Math.round(r.y))).size).toBe(width === 138 ? 2 : 1)
     expect(rects.every((r) => r.width >= 40 && r.width <= 48)).toBe(true)
+    expect(rects.map(({ x, y }) => ({ x, y }))).toEqual(initialPreviews)
 
     const addBox = await add.boundingBox()
-    expect(addBox!.y + addBox!.height).toBeLessThanOrEqual(rects[0].y)
-    expect(addBox!.x).toBeLessThanOrEqual(rects[0].x)
+    const toolbarBox = await toolbar.boundingBox()
+    expect(addBox!.x + addBox!.width).toBeLessThanOrEqual(Math.min(...rects.map((r) => r.x)))
+    expect(Math.abs(addBox!.y + addBox!.height / 2 - (toolbarBox!.y + toolbarBox!.height / 2))).toBeLessThan(1)
     const downloads = target.getByRole('link', { name: /^下载 / })
     await expect(downloads).toHaveCount(3)
     await expect(downloads.first()).toHaveAttribute('download', images[0].name)
@@ -70,7 +73,8 @@ test('empty, single image, and read-only cells keep their existing actions', asy
   await expect(singleAdd).toBeVisible()
   const previewBox = await single.getByRole('button', { name: /^放大查看 / }).boundingBox()
   const addBox = await single.getByRole('button', { name: /^上传 / }).boundingBox()
-  expect(addBox!.y + addBox!.height).toBeLessThanOrEqual(previewBox!.y)
+  expect(addBox!.x + addBox!.width).toBeLessThanOrEqual(previewBox!.x)
+  expect(Math.abs(addBox!.y + addBox!.height / 2 - (previewBox!.y + previewBox!.height / 2))).toBeLessThan(1)
   await expect(single.getByRole('button', { name: '删除 产品图1.svg' })).toBeVisible()
   const empty = cell(page, 'image', 1)
   const emptyAdd = empty.getByRole('button', { name: /^上传 / })

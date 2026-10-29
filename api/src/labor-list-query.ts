@@ -10,6 +10,7 @@ import {
 import { contractProductionOrderJoin, effectiveLaborTypeSql, laborStatuses } from './labor-workspace-access.js'
 import { relatedContractStatusOptions, relatedContractStatusSql } from './related-order-status.js'
 import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options.js'
+import { storedMaterialSql } from './stored-material-sql.js'
 
 const laborTypeOptions = ['原始工费', '更新工费', '涨价工费'] as const
 const syncStatusOptions = ['synced', 'pending', 'failed'] as const
@@ -110,16 +111,17 @@ export const laborRelatedQuoteJoins = `LEFT JOIN LATERAL (
               ORDER BY q.updated_at DESC, q.id DESC
               LIMIT 1
            ) related_quote ON true`
-export const laborListMaterialSql = `COALESCE(
+const rawLaborListMaterialSql = `COALESCE(
     NULLIF(BTRIM(${payloadFieldTextSql('pq.payload', '材质')}), ''),
-    NULLIF(BTRIM(related_quote.payload #>> '{fields,材质}'), ''),
-    NULLIF(BTRIM(related_quote.calculation_inputs #>> '{inputs,fields,材质}'), ''),
+    NULLIF(BTRIM(${payloadFieldTextSql('related_quote.payload', '材质')}), ''),
+    NULLIF(BTRIM(${payloadFieldTextSql("(related_quote.calculation_inputs->'inputs')", '材质')}), ''),
     ''
   )`
+export const laborListMaterialSql = storedMaterialSql(rawLaborListMaterialSql)
 export const laborListStyleSql = `COALESCE(
     NULLIF(BTRIM(${payloadFieldTextSql('pq.payload', '款式')}), ''),
-    NULLIF(BTRIM(related_quote.payload #>> '{fields,款式}'), ''),
-    NULLIF(BTRIM(related_quote.calculation_inputs #>> '{inputs,fields,款式}'), ''),
+    NULLIF(BTRIM(${payloadFieldTextSql('related_quote.payload', '款式')}), ''),
+    NULLIF(BTRIM(${payloadFieldTextSql("(related_quote.calculation_inputs->'inputs')", '款式')}), ''),
     ''
   )`
 const materialText = laborListMaterialSql

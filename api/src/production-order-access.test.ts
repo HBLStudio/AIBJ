@@ -6,6 +6,7 @@ import {
   canCreateProductionOrder,
   getProductionWorkspaceRoles,
   hasProductionWorkspaceAccess,
+  productionAssignmentSubmitted,
 } from './production-order-access.js'
 
 test('followers can enter the production workspace but cannot create orders', () => {
@@ -67,4 +68,28 @@ test('visibility keeps sales to own records and followers to assigned records', 
   applyProductionVisibility(adminConditions, admin, ['super_admin'], 'on_admin')
   assert.equal(adminConditions.length, 0)
   assert.equal(admin.length, 0)
+})
+
+test('follower visibility requires the assignment step to have been submitted', () => {
+  for (const roles of [['order_follower'], ['sales', 'order_follower']]) {
+    const conditions: string[] = []
+    const values: Array<string | number | string[]> = ['existing-filter']
+    applyProductionVisibility(conditions, values, roles, 'on_follow')
+    assert.match(conditions[0], /handler_union_id/)
+    assert.match(conditions[0], /workflow_status/)
+    assert.match(conditions[0], /<> '待指派跟单员'/)
+    assert.deepEqual(values, ['existing-filter', 'on_follow'])
+    if (roles.includes('sales')) {
+      assert.match(conditions[0], /salesperson_union_id = \$2 OR \(/)
+    }
+  }
+})
+
+test('draft selections do not become follower capabilities before submission', () => {
+  for (const status of ['待指派跟单员', '  待指派跟单员  ']) {
+    assert.equal(productionAssignmentSubmitted(status), false)
+  }
+  for (const status of ['待提交CAD', '待确认CAD', '待确认供应商', '工费确认中', '待合同下单', '待提交样品图', '已完成', null, '']) {
+    assert.equal(productionAssignmentSubmitted(status), true)
+  }
 })

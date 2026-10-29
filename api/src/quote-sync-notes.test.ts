@@ -12,6 +12,7 @@ test('source note query filters types, withdrawn comments and private visibility
   assert.match(queries[0]!.sql, /comment_type IN \('quoter_note', 'private'\)/)
   assert.match(queries[0]!.sql, /withdrawn_at IS NULL/)
   assert.match(queries[0]!.sql, /approval_action IS NULL/)
+  assert.match(queries[0]!.sql, /c.source_key IS NULL OR c.source_key NOT LIKE 'notification:%'/)
   assert.match(queries[0]!.sql, /author_union_id = \$2/)
   assert.deepEqual(queries[0]!.values.slice(0, 3), ['source', 'author', false])
 })
@@ -32,7 +33,7 @@ test('copy preserves type, original author and attachments without notifications
   assert.equal(await copySyncNotes(client, { type: 'quote', id: 'target' }, [privateNote]), 1)
   assert.equal(await copySyncNotes(client, { type: 'quote', id: 'target' }, [privateNote]), 0)
   const insert = writes[0]!
-  assert.match(insert.sql, /ON CONFLICT \(quote_id, source_key\) DO NOTHING/)
+  assert.match(insert.sql, /ON CONFLICT \(quote_id, source_key\)\s+WHERE source_key IS NOT NULL AND visible_to_union_id IS NULL DO NOTHING/)
   assert.ok(insert.values.includes('author'))
   assert.ok(insert.values.includes('private'))
   assert.ok(insert.values.includes(note.body))
@@ -48,4 +49,5 @@ test('copy skips notes already native to target and carries original key through
   assert.equal(writes.length, 0)
   await copySyncNotes(client, { type: 'labor', id: 'target' }, [{ ...note, source_key: 'quote_sync:quote:root-note', asset_ids: [] }])
   assert.ok(writes[0]!.values.includes('quote_sync:quote:root-note'))
+  assert.match(writes[0]!.sql, /ON CONFLICT \(labor_fee_confirmation_id, source_key\)\s+WHERE source_key IS NOT NULL AND visible_to_union_id IS NULL DO NOTHING/)
 })

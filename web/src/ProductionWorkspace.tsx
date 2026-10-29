@@ -14,6 +14,7 @@ import { ProductionEditableCell, ProductionTableSaveButton, ProductionTableSaveS
 import { useProductionTableEditing } from './useProductionTableEditing'
 import { useProductionTableFill } from './useProductionTableFill'
 import { useProductionCellSelection } from './productionCellSelection'
+import { useProductionSelectionDismissal } from './useProductionSelectionDismissal'
 import { canExportProductionInventory } from '../../shared/production-inventory-export'
 import { WorkspaceSelectAllCheckbox, WorkspaceSelectionStatus, useWorkspaceHeaderSelection } from './WorkspaceSelectAllCheckbox'
 import { workspaceListIdsUrl } from './workspaceListSelection'
@@ -215,14 +216,24 @@ function DesktopProductionWorkspace({
     pageIds, selectedIds, total, idsUrl: workspaceListIdsUrl(`/api/production-workspace?${listParams}`),
     setSelectedIds, onError: setError,
   })
-  const toggleOne = (id: string) => setSelectedIds((current) => {
-    const next = new Set(current)
-    if (next.has(id)) next.delete(id); else next.add(id)
-    return next
-  })
   const visibleColumnIds = availableColumnOrder.filter((id) => visibleFieldIds.includes(id))
   const visibleColumns = pinWorkspaceFrozenColumns(visibleColumnIds, ['sku', 'image']).map((id) => productionFieldById.get(id)!).filter(Boolean)
-  const cellSelection = useProductionCellSelection(records, visibleColumns.map((field) => field.id))
+  const cellSelection = useProductionCellSelection(records, visibleColumns.map((field) => field.id), { ids: selectedIds, clear: headerSelection.clear })
+  useProductionSelectionDismissal(tableRef, () => {
+    cellSelection.clear()
+    headerSelection.clear()
+    if (editing.active) editing.finish(editing.active)
+  })
+  const toggleOne = (id: string) => {
+    cellSelection.clear()
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id); else next.add(id)
+      return next
+    })
+  }
+  const selectColumn = (field: string) => { headerSelection.clear(); cellSelection.selectColumn(field) }
+  const selectAllRows = () => { cellSelection.clear(); void headerSelection.cycle() }
   const activeDraft = editing.active ? editing.drafts[editing.active] : undefined
   const focusedCell = activeDraft && records.some((record) => record.id === activeDraft.record.id) && visibleColumnIds.includes(activeDraft.field) ? activeDraft : undefined
   const frozenColumns = workspaceFrozenColumnLefts(visibleColumns.map((field) => field.id), (id) => columnWidths.widthOf(id, productionFieldById.get(id)?.width ?? 128), ['sku', 'image'])
@@ -295,7 +306,7 @@ function DesktopProductionWorkspace({
                 {visibleColumns.map((field) => <col key={field.id} style={{ width: columnWidths.widthOf(field.id, field.width ?? 128) }} />)}
                 <col style={{ width: columnWidths.widthOf('__actions', PRODUCTION_ACTION_COLUMN_WIDTH) }} />
               </colgroup>
-              <WorkspaceRecordTableHead renderFieldLabel={(field) => <ProductionColumnHelpTooltip field={field} records={records} access={editAccess} />} fields={visibleColumns} onSelectColumn={cellSelection.selectColumn} focusedField={focusedCell?.field} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="生产单" total={total} busy={headerSelection.busy} disabled={loading || !records.length} workspace="production" checkboxName="选择当前生产单" onToggle={() => { void headerSelection.cycle() }} />} filters={filters} sort={sort} onOpenFilter={openFilter} frozenColumns={frozenColumns} renderColumnResize={(field) => <ProductionColumnResizeHandle field={field.id} label={field.label} width={columnWidths.widthOf(field.id, field.width ?? 128)} onChange={columnWidths.change} onReset={columnWidths.reset} />} actionsResizeHandle={<ProductionColumnResizeHandle field="__actions" label="操作" width={columnWidths.widthOf('__actions', PRODUCTION_ACTION_COLUMN_WIDTH)} onChange={columnWidths.change} onReset={columnWidths.reset} />} showActions />
+              <WorkspaceRecordTableHead renderFieldLabel={(field) => <ProductionColumnHelpTooltip field={field} records={records} access={editAccess} />} fields={visibleColumns} onSelectColumn={selectColumn} focusedField={focusedCell?.field} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="生产单" total={total} busy={headerSelection.busy} disabled={loading || !records.length} workspace="production" checkboxName="选择当前生产单" onToggle={selectAllRows} />} filters={filters} sort={sort} onOpenFilter={openFilter} frozenColumns={frozenColumns} renderColumnResize={(field) => <ProductionColumnResizeHandle field={field.id} label={field.label} width={columnWidths.widthOf(field.id, field.width ?? 128)} onChange={columnWidths.change} onReset={columnWidths.reset} />} actionsResizeHandle={<ProductionColumnResizeHandle field="__actions" label="操作" width={columnWidths.widthOf('__actions', PRODUCTION_ACTION_COLUMN_WIDTH)} onChange={columnWidths.change} onReset={columnWidths.reset} />} showActions />
               <tbody>
                 {records.map((record, index) => {
                   const selected = selectedIds.has(record.id)

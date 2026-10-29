@@ -8,6 +8,7 @@ const cases = [
   { material: 'S925', style: '戒指', group: '配件明细', expected: ['S925'] },
   { material: '铜', style: '戒指', group: '配件明细', expected: ['铜'] },
   { material: '14K', style: '素链-项链', group: '链条明细', expected: ['10K', '18K'] },
+  { material: '14K金', style: '素链-项链', group: '链条明细', expected: ['10K', '18K'] },
 ]
 
 for (const item of cases) {

@@ -1,0 +1,24 @@
+import { useEffect, useRef, type RefObject } from 'react'
+
+export function useProductionSelectionDismissal(tableRef: RefObject<HTMLDivElement | null>, onDismiss: () => void) {
+  const latestDismiss = useRef(onDismiss)
+  useEffect(() => { latestDismiss.current = onDismiss }, [onDismiss])
+  useEffect(() => {
+    let timer: number | undefined
+    const dismissOutside = (event: MouseEvent) => {
+      window.clearTimeout(timer)
+      const target = event.target
+      const table = tableRef.current?.querySelector('table')
+      if (!(target instanceof Node) || !table || table.contains(target)) return
+      const inEditorMenu = [...table.querySelectorAll('[role="combobox"][aria-controls]')].some((control) => {
+        const list = document.getElementById(control.getAttribute('aria-controls') ?? '')
+        return (list?.closest('.ui-menu') ?? list)?.contains(target)
+      })
+      if (inEditorMenu) return
+      // Let toolbar actions take their selection snapshot before it is cleared.
+      timer = window.setTimeout(() => latestDismiss.current(), 0)
+    }
+    document.addEventListener('click', dismissOutside, true)
+    return () => { document.removeEventListener('click', dismissOutside, true); window.clearTimeout(timer) }
+  }, [tableRef])
+}

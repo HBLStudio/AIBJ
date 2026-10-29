@@ -38,6 +38,33 @@ function fixture(status: string, roles = ['super_admin'], overrides: Record<stri
   return { pool, queries, row }
 }
 
+test('a selected follower cannot call workflow actions before sales submits the assignment', async () => {
+  for (const roles of [['order_follower'], ['sales', 'order_follower']]) {
+    for (const source of ['column', 'payload']) {
+      const { pool, queries } = fixture('待指派跟单员', roles, {
+        handler_union_id: source === 'column' ? 'on-follow' : null,
+        payload: { handlerId: 'on-follow', cadImages: [{ asset_id: 'cad-1' }] },
+      })
+      await assert.rejects(
+        applyProductionAction(pool, orderId, { userId: 'follower-id', unionId: 'on-follow' }, 'submit_cad', {}),
+        { message: 'production_order_not_found', statusCode: 404 },
+      )
+      assert.equal(queries.some(({ sql }) => /^(UPDATE|INSERT INTO|DELETE FROM)/.test(sql)), false)
+      assert.equal(queries.at(-1)?.sql, 'ROLLBACK')
+    }
+  }
+})
+
+test('a formally assigned follower can continue submitting CAD', async () => {
+  const { pool, row } = fixture('待提交CAD', ['order_follower'], {
+    handler_union_id: 'on-follow',
+    cad_result: null,
+    payload: { handlerId: 'on-follow', cadImages: [{ asset_id: 'cad-1' }], needsCadConfirmation: true },
+  })
+  await applyProductionAction(pool, orderId, { userId: 'follower-id', unionId: 'on-follow' }, 'submit_cad', {})
+  assert.equal(row.workflow_status, '待确认CAD')
+})
+
 for (const status of activeStatuses.slice(1)) {
   test(`independent void is available during ${status}`, async () => {
     const { pool, queries, row } = fixture(status)

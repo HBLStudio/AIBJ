@@ -1,3 +1,5 @@
+import { normalizeStoredMaterial } from './quote-product-options.js';
+
 export const DETAIL_GROUPS = [
   "链条明细",
   "配件明细",
@@ -53,7 +55,7 @@ const MATERIAL_GROUPS: Record<string, readonly DetailGroupKey[]> = {
 };
 
 function normalizedMaterial(material: string | null | undefined) {
-  const value = material?.trim() ?? "";
+  const value = normalizeStoredMaterial(material);
   return value === "银" ? "S925" : value === "金" ? "18K" : value;
 }
 

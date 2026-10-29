@@ -42,3 +42,14 @@ export function normalizeStyle(value: unknown) {
   const text = String(value ?? '').trim()
   return isAllowedQuoteStyle(text) ? text : ''
 }
+
+export const STORED_STEEL_MATERIAL_PATTERN = '^(SUS)?(304|316)?不锈钢(304|316)?$'
+const storedSteelMaterialPattern = new RegExp(STORED_STEEL_MATERIAL_PATTERN, 'i')
+
+/** Normalize known historical names for reads and rules; retain unknown values. */
+export function normalizeStoredMaterial(value: string | null | undefined): string {
+  const text = String(value ?? '').trim()
+  const canonical = normalizeMaterial(text)
+  if (canonical) return canonical
+  return storedSteelMaterialPattern.test(text.replace(/\s+/g, '')) ? '不锈钢' : text
+}

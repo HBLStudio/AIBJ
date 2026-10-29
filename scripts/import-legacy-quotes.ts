@@ -133,7 +133,8 @@ async function upsertLegacyDetailsComment(
   await client.query(
     `INSERT INTO quote_comments (id, quote_id, author_union_id, author_name, body, comment_type, source_key, created_at)
      VALUES ($1, $2, $3, $4, $5, 'private', $6, COALESCE($7::timestamptz, now()))
-     ON CONFLICT (quote_id, source_key) DO UPDATE SET
+     ON CONFLICT (quote_id, source_key)
+     WHERE source_key IS NOT NULL AND visible_to_union_id IS NULL DO UPDATE SET
        body = EXCLUDED.body,
        author_union_id = EXCLUDED.author_union_id,
        author_name = EXCLUDED.author_name`,
@@ -271,7 +272,8 @@ async function insertLocalQuote(pool: Pool, dataDir: string, actor: LegacyImport
       await client.query(
         `INSERT INTO quote_comments (id, quote_id, author_union_id, author_name, body, comment_type, source_key, created_at)
          VALUES ($1, $2, $3, $4, $5, 'private', $6, COALESCE($7::timestamptz, now()))
-         ON CONFLICT (quote_id, source_key) DO UPDATE SET
+         ON CONFLICT (quote_id, source_key)
+         WHERE source_key IS NOT NULL AND visible_to_union_id IS NULL DO UPDATE SET
            body = EXCLUDED.body,
            author_union_id = EXCLUDED.author_union_id,
            author_name = EXCLUDED.author_name`,

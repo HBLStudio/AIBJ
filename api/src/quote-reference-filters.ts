@@ -1,5 +1,6 @@
 import { referenceDisplayFieldsFor, referenceDisplayFieldsForTable, type ReferenceComponentConfig } from '../../shared/reference-config.js'
 import { chainMaterialsForQuote } from '../../shared/detail-row-match.js'
+import { normalizeStoredMaterial } from '../../shared/quote-product-options.js'
 import { isDataWorkspaceDuplicateColumn, isReferenceDateField, isReferenceDateOperator, isReferenceImageField, isReferenceNumericField, storedSpecificationFilterValue, type ReferenceColumnOperator } from '../../shared/reference-field-types.js'
 
 export type ReferenceColumnFilter = { field: string; values: string[]; empty?: 'empty' | 'not_empty'; operator?: ReferenceColumnOperator }
@@ -15,7 +16,7 @@ const STYLE_FILTER_CATEGORIES = new Set([
 ])
 
 function materialCategoryForQuote(material: string | null | undefined): string[] | null {
-  const value = material?.trim()
+  const value = normalizeStoredMaterial(material)
   if (!value) return null
   return (GOLD_CHAIN_MATERIALS as readonly string[]).includes(value) || value === '金'
     ? ['金']
@@ -31,7 +32,7 @@ export function referenceMaterialFilter(config: ReferenceComponentConfig, materi
     : categoryMaterial
       ? materialCategoryForQuote(material)
       : exactMaterial && material?.trim()
-        ? [material.trim()]
+        ? [normalizeStoredMaterial(material)]
         : null
   if (!materials) return { sql: '', values: [] as unknown[] }
   return {

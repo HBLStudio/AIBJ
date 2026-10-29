@@ -1,4 +1,5 @@
 import { formatDecimal, roundDecimal } from "./decimal.js";
+import { normalizeStoredMaterial } from "./quote-product-options.js";
 
 export const K_GOLD_PLAIN_CHAIN_FIELD = "上架款K金素链";
 export const SKIP_LABOR_CONFIRMATION_FIELD = "跳过确认工费";
@@ -19,8 +20,8 @@ const K_GOLD_PLAIN_CHAIN_FINENESS = {
 } as const;
 
 export function getKGoldPlainChainFineness(material: string) {
-  const key = material.trim() as keyof typeof K_GOLD_PLAIN_CHAIN_FINENESS;
-  return key in K_GOLD_PLAIN_CHAIN_FINENESS ? K_GOLD_PLAIN_CHAIN_FINENESS[key] : null;
+  const key = normalizeStoredMaterial(material) as keyof typeof K_GOLD_PLAIN_CHAIN_FINENESS;
+  return Object.hasOwn(K_GOLD_PLAIN_CHAIN_FINENESS, key) ? K_GOLD_PLAIN_CHAIN_FINENESS[key] : null;
 }
 
 export type KGoldPlainChainSnapshot = {

@@ -44,6 +44,11 @@ export function canWriteProductionData(roles: Iterable<string>) {
   return ['super_admin', 'sales', 'order_follower', 'design_dev', 'quoter'].some((role) => assigned.has(role))
 }
 
+// Empty legacy statuses keep their existing handler-based workflow fallback.
+export function productionAssignmentSubmitted(workflowStatus: string | null | undefined) {
+  return workflowStatus?.trim() !== '待指派跟单员'
+}
+
 export function applyProductionVisibility(
   conditions: string[],
   values: Array<string | number | string[]>,
@@ -57,7 +62,8 @@ export function applyProductionVisibility(
   const parts: string[] = []
   if (hasProductionOwnerRole(assigned)) parts.push(`po.salesperson_union_id = ${me}`)
   if (assigned.has('order_follower')) {
-    parts.push(`(COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) = ${me})`)
+    parts.push(`(COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) = ${me}
+      AND COALESCE(BTRIM(po.workflow_status), '') <> '待指派跟单员')`)
   }
   conditions.push(parts.length ? `(${parts.join(' OR ')})` : 'FALSE')
 }

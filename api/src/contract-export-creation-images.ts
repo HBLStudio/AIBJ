@@ -1,5 +1,7 @@
+import { normalizeStoredMaterial } from '../../shared/quote-product-options.js'
+
 export function contractExportUsesProductPackagingImages(material: string, designDevUpload: boolean) {
-  return designDevUpload && material.trim() === '不锈钢'
+  return designDevUpload && normalizeStoredMaterial(material) === '不锈钢'
 }
 
 export function contractExportImageGroups(fields: Record<string, unknown>, material: string, designDevUpload: boolean) {

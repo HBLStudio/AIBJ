@@ -4,8 +4,10 @@ import { mapLaborDetail } from '../api/src/labor-workspace-map'
 import { listReferenceTable } from '../api/src/quote-reference'
 import { calculateQuoteCost } from '../shared/quote-calculation'
 
-test('legacy S925 silver necklace set can select silver chains and accessories', async ({ page }) => {
-  const fields = { 材质: 'S925银', 款式: '套链（链条+吊坠）', 倒模重量: '2.5', 银价: '14', 下单数量: '30' }
+for (const material of ['S925银', '不锈钢304', '304不锈钢', 'SUS304不锈钢']) {
+test(material + ' necklace set selects only the mapped silver chains and accessories', async ({ page }) => {
+  const canonical = material === 'S925银' ? 'S925' : '不锈钢'
+  const fields = { 材质: material, 款式: '套链（链条+吊坠）', 倒模重量: '2.5', 银价: '14', 下单数量: '30' }
   const detail = mapLaborDetail({
     id: 'legacy-silver-local', production_quote_id: 'legacy-silver-quote', feishu_record_id: 'legacy-silver',
     production_record_id: null, supplier_name: '测试供应商', labor_type: '更新工费', labor_status: '报价处理',
@@ -39,15 +41,17 @@ test('legacy S925 silver necklace set can select silver chains and accessories',
   await page.route('**/api/labor-fee-confirmations/legacy-silver/references/**', async route => {
     const url = new URL(route.request().url())
     const group = decodeURIComponent(url.pathname.split('/').at(-1)!)
-    expect(url.searchParams.get('previewMaterial')).toBe('S925')
+    expect(url.searchParams.get('previewMaterial')).toBe(canonical)
     expect(url.searchParams.get('previewStyle')).toBe(fields.款式)
     const table = await listReferenceTable(pool, group, 1, 50, url.searchParams.get('previewMaterial'), undefined, url.searchParams.get('previewStyle'))
     await route.fulfill({ json: table })
   })
 
   await page.goto('/labor-fee/legacy-silver')
-  await expect(page.locator('#labor-product-info').getByRole('combobox', { name: '材质', exact: true })).toHaveText('S925')
-  await expect(page.getByRole('textbox', { name: '倒模重量', exact: true })).toHaveValue('2.5')
+  await expect(page.locator('#labor-product-info').getByRole('combobox', { name: '材质', exact: true })).toHaveText(canonical)
+  const castingWeight = page.getByRole('textbox', { name: '倒模重量', exact: true })
+  if (canonical === 'S925') await expect(castingWeight).toHaveValue('2.5')
+  else await expect(castingWeight).toHaveCount(0)
   await page.locator('[data-quote-cost-formula] [data-quote-cost-item="半成品工费"]').click()
   const editor = page.getByRole('dialog', { name: '半成品工费明细', exact: true })
   await expect(editor).toBeVisible()
@@ -65,5 +69,7 @@ test('legacy S925 silver necklace set can select silver chains and accessories',
     await expect(editor).toContainText(group === '链条明细' ? 'S925测试链条' : 'S925测试配件')
   }
   await editor.getByRole('button', { name: '取消', exact: true }).click()
-  await expect(page.getByRole('textbox', { name: '倒模重量', exact: true })).toHaveValue('2.5')
+  if (canonical === 'S925') await expect(castingWeight).toHaveValue('2.5')
+  else await expect(castingWeight).toHaveCount(0)
 })
+}
