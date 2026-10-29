@@ -5,6 +5,15 @@ import { chainMaterialsForQuote } from '../../shared/detail-row-match.js'
 import { listReferenceTable, resolveRecognitionReferenceTable } from './quote-reference.js'
 import { referenceMaterialFilter } from './quote-reference-filters.js'
 
+test('legacy S925 silver uses only the S925 chain and accessory catalogs', () => {
+  for (const group of ['链条明细', '配件明细']) {
+    for (const material of ['S925银', ' S925银 ']) {
+      const filter = referenceMaterialFilter(REFERENCE_COMPONENTS[group]!, material, 2)
+      assert.deepEqual(filter.values, [['S925']])
+    }
+  }
+})
+
 for (const group of ['链条明细', '配件明细']) {
   test(`${group} candidates use the confirmed legacy material mapping`, () => {
     for (const material of ['S925', '银', '不锈钢', '合金', '铜', '9K', '10K', '14K', '18K', '24K', 'PT950', 'PT900', '金', ' 铜 ']) {

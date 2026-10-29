@@ -300,6 +300,15 @@ test('labor detail material and style prefer saved payload over related jewelry 
   const unsaved = mapLaborDetail({ ...row, fields: {} }, relatedPendant)
   assert.equal(unsaved.material, 'S925')
   assert.equal(unsaved.style, '吊坠')
+  const legacyRow = { ...row, fields: { 材质: 'S925银', 款式: '套链（链条+吊坠）', 倒模重量: '2.5' } }
+  assert.equal(mapLaborList(legacyRow).material, 'S925')
+  const legacyDetail = mapLaborDetail(legacyRow, relatedPendant)
+  assert.equal(legacyDetail.material, 'S925')
+  assert.equal(legacyDetail.style, '套链（链条+吊坠）')
+  assert.equal(legacyDetail.castingWeight, '2.5')
+  assert.equal(legacyRow.fields.材质, 'S925银')
+  assert.equal(mapLaborDetail({ ...row, fields: {} }, { payload: { fields: { 材质: 'S925银' } } }).material, 'S925')
+  assert.equal(mapLaborDetail({ ...row, fields: {} }, { calculation_inputs: { inputs: { fields: { 材质: 'S925银' } } } }).material, 'S925')
 })
 
 test('labor and contract list mapping use SQL list_material and list_style when payload is empty', () => {

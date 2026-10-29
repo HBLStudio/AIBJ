@@ -44,3 +44,17 @@ test('unwraps calculation input fields for material fallback', () => {
   }), { 材质: 'S925', 款式: '戒指' })
   assert.deepEqual(laborRelatedCalculationFields(null), {})
 })
+
+test('normalizes legacy labor material names from every working source', () => {
+  for (const input of [
+    { previewMaterial: ' S925银 ' },
+    { payloadFields: { 材质: 'S925银' } },
+    { relatedFields: { 材质: [{ text: 'S925银' }] } },
+    { calculationFields: { 材质: 'S925银' } },
+  ]) {
+    assert.equal(laborWorkingMaterialStyle(input).material, 'S925')
+  }
+  assert.equal(laborWorkingMaterialStyle({ payloadFields: { 材质: '14K金' } }).material, '14K')
+  assert.equal(laborWorkingMaterialStyle({ payloadFields: { 材质: '合金' } }).material, '合金')
+  assert.equal(laborWorkingMaterialStyle({ payloadFields: { 材质: '未知材质' } }).material, '未知材质')
+})

@@ -1,6 +1,7 @@
 import { hasCastingFee } from "./casting-rules.js";
 import { isDetailGroupAllowed } from "./detail-rules.js";
 import { isKGoldPlainChainEditableGroup } from "./k-gold-plain-chain.js";
+import { normalizeMaterial } from "./quote-product-options.js";
 
 const GROUP_ALIASES: Record<string, string> = {
   链条电镀费明细: "链条电镀费",
@@ -61,7 +62,7 @@ function snapshotFields(row: DetailRowMatchInput) {
 }
 
 export function chainMaterialsForQuote(material: string | null | undefined): string[] | null {
-  const value = material?.trim();
+  const value = normalizeMaterial(material) || material?.trim();
   if (!value) return null;
   if (value === "S925" || value === "银" || value === "不锈钢" || value === "合金") return ["S925"];
   if (value === "铜") return ["铜"];

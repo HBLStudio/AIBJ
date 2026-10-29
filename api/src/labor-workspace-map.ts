@@ -183,6 +183,7 @@ export function mapLaborDetail(row: LaborQueryRow, related?: RelatedQuoteSnapsho
   const recognitionValue = (key: string) => payloadFieldText(recognition[key])
   const calculation = related?.calculation_inputs && typeof related.calculation_inputs === 'object' ? related.calculation_inputs as { inputs?: { fields?: Record<string, unknown>; rows?: unknown[] } } : null
   const calculationFields = calculation?.inputs?.fields ?? {}
+  const materialStyle = laborWorkingMaterialStyle({ payloadFields: fields, relatedFields, calculationFields })
   return {
     ...mapLaborList(row, imageBase),
     salesperson: firstAssignedPerson(relatedFields.业务员, fields.业务员),
@@ -211,8 +212,8 @@ export function mapLaborDetail(row: LaborQueryRow, related?: RelatedQuoteSnapsho
       : laborQuotePriceDetails(related, quoteValue('报价信息'), row.quoter_name),
     relatedQuoteId: laborRelatedQuoteId(fields),
     relatedQuoteBusinessId: row.related_quote_business_id ?? null,
-    material: value('材质') ?? payloadFieldText(calculationFields.材质),
-    style: value('款式') ?? payloadFieldText(calculationFields.款式),
+    material: materialStyle.material || null,
+    style: materialStyle.style || null,
     silverPrice: payloadFieldText(calculationFields.银价) ?? quoteValue('银价'),
     goldPrice: payloadFieldText(calculationFields.足金金价) ?? payloadFieldText(calculationFields.金价) ?? quoteValue('金价'),
     castingWeight: payloadFieldText(calculationFields.倒模重量) ?? quoteValue('倒模重量') ?? recognitionValue('倒模重量'),
