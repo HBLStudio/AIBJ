@@ -23,17 +23,21 @@ import { buildAssignmentDetailsPatch } from './production-assignment-details.js'
 const MAX_ORDER_ATTACHMENT_TOTAL_BYTES = 16 * 1024 * 1024
 const MAX_ORDER_IMAGE_COUNT = 10
 const ATTACHMENT_SLOTS = ['cadImages', 'sampleImages', 'moldImages', 'productImages', 'customerLogos', 'dxfFiles'] as const
+const LIST_ATTACHMENT_REMOVAL_SLOTS = ['cadImages', 'productImages', 'customerLogos', 'dxfFiles'] as const
 const isSalesAttachment = (slot: string) => ['moldImages', 'productImages', 'customerLogos', 'dxfFiles'].includes(slot)
+const attachmentRemovalSchema = z.object({ slot: z.enum(LIST_ATTACHMENT_REMOVAL_SLOTS), fileToken: z.string().trim().min(1).max(500) })
 const payloadSchema = assignmentDetailsSchema.extend({
   sku: z.string().trim().max(200).optional(),
   productionRequirements: z.string().trim().max(8_000).optional(),
   followerSku: z.string().trim().max(200).optional(),
   followerRequirements: z.string().trim().max(8_000).optional(),
+  removeAttachments: z.array(attachmentRemovalSchema).max(60).optional(),
 })
 
 type Actor = { userId: string | null; unionId: string; actingAsRole?: string | null }
 type Slot = (typeof ATTACHMENT_SLOTS)[number]
 type UploadedFile = { slot: Slot; filename: string; mimetype: string; buffer: Buffer }
+type AttachmentRemoval = z.infer<typeof attachmentRemovalSchema>
 
 function payloadRecord(value: unknown) {
   return value && typeof value === 'object' && !Array.isArray(value) ? { ...value as Record<string, unknown> } : {}
@@ -68,6 +72,44 @@ function existingAssignmentAttachments(payload: Record<string, unknown>, slot: '
   const fields = payloadRecord(payload.fields)
   const remote = slot === 'productImages' ? fields.产品图片 ?? fields.产品图 : fields[slot === 'customerLogos' ? '客户logo' : '镭射DXF文件']
   return Array.isArray(local) && local.length ? local : Array.isArray(remote) ? remote : []
+}
+
+function attachmentReferenceToken(value: unknown): string | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const row = value as Record<string, unknown>
+  for (const candidate of [row.asset_id, row.file_token, row.fileToken, row.attachmentToken, row.id]) {
+    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim()
+  }
+  return null
+}
+
+export function removeProductionWorkspaceAttachments(payload: Record<string, unknown>, removals: AttachmentRemoval[]) {
+  const next = { ...payload }
+  const fields = payloadRecord(payload.fields)
+  const removedBySlot: Partial<Record<Slot, unknown[]>> = {}
+  const grouped = new Map<Slot, Set<string>>()
+  for (const { slot, fileToken } of removals) {
+    const tokens = grouped.get(slot) ?? new Set<string>()
+    tokens.add(fileToken)
+    grouped.set(slot, tokens)
+  }
+  for (const [slot, tokens] of grouped) {
+    const current = slot === 'productImages' || slot === 'customerLogos' || slot === 'dxfFiles'
+      ? existingAssignmentAttachments(payload, slot)
+      : slot === 'cadImages' && (!Array.isArray(payload.cadImages) || !payload.cadImages.length) && Array.isArray(fields.CAD图) ? fields.CAD图
+      : Array.isArray(payload[slot]) ? payload[slot] as unknown[] : []
+    const removed = current.filter((item) => { const token = attachmentReferenceToken(item); return token !== null && tokens.has(token) })
+    if (removed.length !== tokens.size) throw Object.assign(new Error('production_order_attachment_missing'), { statusCode: 409 })
+    const remaining = current.filter((item) => { const token = attachmentReferenceToken(item); return token === null || !tokens.has(token) })
+    next[slot] = remaining
+    removedBySlot[slot] = removed
+    const fieldNames: Partial<Record<Slot, string[]>> = {
+      productImages: ['产品图片', '产品图'], customerLogos: ['客户logo'], dxfFiles: ['镭射DXF文件'], cadImages: ['CAD图'],
+    }
+    for (const name of fieldNames[slot] ?? []) fields[name] = remaining
+  }
+  if (grouped.size) next.fields = fields
+  return { payload: next, removedBySlot }
 }
 
 function statusCode(error: unknown) {
@@ -164,7 +206,13 @@ export async function registerProductionOrderSaveRoute(app: FastifyInstance, con
     if (!canFollow && (parsed.data.followerSku !== undefined || parsed.data.followerRequirements !== undefined || uploadedFiles.some((file) => !isSalesAttachment(file.slot)))) {
       return reply.code(403).send({ error: 'production_order_save_forbidden' })
     }
+    if (!canFollow && parsed.data.removeAttachments?.some((item) => !isSalesAttachment(item.slot))) {
+      return reply.code(403).send({ error: 'production_order_save_forbidden' })
+    }
     if (!canSales && uploadedFiles.some((file) => isSalesAttachment(file.slot))) {
+      return reply.code(403).send({ error: 'production_order_save_forbidden' })
+    }
+    if (!canSales && parsed.data.removeAttachments?.some((item) => isSalesAttachment(item.slot))) {
       return reply.code(403).send({ error: 'production_order_save_forbidden' })
     }
     try {
@@ -194,6 +242,7 @@ async function saveProductionWorkspaceRecord(
     productionRequirements?: string
     followerSku?: string
     followerRequirements?: string
+    removeAttachments?: AttachmentRemoval[]
     uploadedFiles: UploadedFile[]
   },
 ) {
@@ -259,11 +308,13 @@ async function saveProductionWorkspaceRecord(
       isSalesOwner,
       isAssignedFollower,
       workflowStatus,
-    }, input.uploadedFiles.map((file) => file.slot))
+    }, [...input.uploadedFiles.map((file) => file.slot), ...(input.removeAttachments ?? []).map((item) => item.slot)])
+    const removalCounts = new Map<Slot, number>()
+    for (const removal of input.removeAttachments ?? []) removalCounts.set(removal.slot, (removalCounts.get(removal.slot) ?? 0) + 1)
     for (const slot of ATTACHMENT_SLOTS) {
       const incoming = input.uploadedFiles.filter((file) => file.slot === slot).length
       const existing = slot === 'productImages' || slot === 'customerLogos' || slot === 'dxfFiles' ? existingAssignmentAttachments(payload, slot).length : imageCount(payload[slot])
-      const total = slot === 'cadImages' && incoming > 0 ? incoming : existing + incoming
+      const total = slot === 'cadImages' && incoming > 0 ? incoming : Math.max(0, existing - (removalCounts.get(slot) ?? 0)) + incoming
       if (total > MAX_ORDER_IMAGE_COUNT) {
         throw Object.assign(new Error('too_many_production_order_attachments'), { statusCode: 413 })
       }
@@ -286,13 +337,14 @@ async function saveProductionWorkspaceRecord(
       uploadedMeta[file.slot].push({ asset_id: assetId, name: file.filename, content_type: file.mimetype })
     }
     const patch = productionSavePatchFields(input)
-    const nextPayload = mergeProductionWorkspaceAttachments({ ...payload, ...patch.payload, ...businessPatch.payload }, uploadedMeta)
+    const removed = removeProductionWorkspaceAttachments({ ...payload, ...patch.payload, ...businessPatch.payload }, input.removeAttachments ?? [])
+    const nextPayload = mergeProductionWorkspaceAttachments(removed.payload, uploadedMeta)
     const feishuFields = { ...patch.fields, ...businessPatch.fields }
-    if (uploadedMeta.cadImages.length) feishuFields.CAD图 = nextPayload.cadImages
+    if (uploadedMeta.cadImages.length || removed.removedBySlot.cadImages?.length) feishuFields.CAD图 = nextPayload.cadImages
     if (uploadedMeta.sampleImages.length) feishuFields.样品实物图 = nextPayload.sampleImages
-    if (uploadedMeta.productImages.length) feishuFields.产品图片 = nextPayload.productImages
-    if (uploadedMeta.customerLogos.length) feishuFields.客户logo = nextPayload.customerLogos
-    if (uploadedMeta.dxfFiles.length) feishuFields.镭射DXF文件 = nextPayload.dxfFiles
+    if (uploadedMeta.productImages.length || removed.removedBySlot.productImages?.length) feishuFields.产品图片 = nextPayload.productImages
+    if (uploadedMeta.customerLogos.length || removed.removedBySlot.customerLogos?.length) feishuFields.客户logo = nextPayload.customerLogos
+    if (uploadedMeta.dxfFiles.length || removed.removedBySlot.dxfFiles?.length) feishuFields.镭射DXF文件 = nextPayload.dxfFiles
     const assignments = ['payload = $2', 'sync_status = CASE WHEN $3 THEN \'pending\' ELSE sync_status END', 'updated_at = now()']
     const values: unknown[] = [orderId, nextPayload, Boolean(row.feishu_record_id && Object.keys(feishuFields).length)]
     if (input.canSales && input.sku !== undefined) {
@@ -303,7 +355,7 @@ async function saveProductionWorkspaceRecord(
     await client.query(
       `INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source)
        VALUES ($1, $2, 'production_order.fields.save', 'production_order', $3, $4, $5, 'web')`,
-      [session.userId, session.actingAsRole ?? null, orderId, { sku: row.sku }, { ...patch.payload, ...businessPatch.payload, ...Object.fromEntries(ATTACHMENT_SLOTS.filter((slot) => uploadedMeta[slot].length).map((slot) => [slot, uploadedMeta[slot]])) }],
+      [session.userId, session.actingAsRole ?? null, orderId, { sku: row.sku }, { ...patch.payload, ...businessPatch.payload, ...Object.fromEntries(ATTACHMENT_SLOTS.filter((slot) => uploadedMeta[slot].length).map((slot) => [slot, uploadedMeta[slot]])), ...(input.removeAttachments?.length ? { removedAttachments: input.removeAttachments } : {}) }],
     )
     await enqueueProductionUpdate(client, orderId, row.feishu_record_id, feishuFields)
     await client.query('COMMIT')

@@ -87,6 +87,7 @@ test('imports pictures and fields, adds DXF separately, and retries only failed 
   await expect(dialog.getByLabel('第1行 业务SKU', { exact: true })).toBeDisabled()
   await dialog.getByRole('button', { name: '提交生产单', exact: true }).click()
   await expect(dialog).not.toBeVisible()
+  await expect(page).toHaveURL(/\/production-orders$/)
   expect(posts.map(({ sku }) => sku)).toEqual(['IMPORT-1', 'IMPORT-2', 'IMPORT-2'])
   expect(posts[1]!.key).toBe(posts[2]!.key)
 })

@@ -1,6 +1,7 @@
 import { WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH, workspaceColumnHeaderMinWidth, type WorkspaceColumnFilter, type WorkspaceField } from './WorkspaceListControls'
 import type { ProductionCategory } from '../../shared/production-workspace-views'
 import type { ProductionWorkflowEventFacts } from '../../shared/production-workflow-events'
+import { productionStatusDisplayLabel } from '../../shared/production-workspace-views'
 import { SALE_CURRENCIES } from '../../shared/currencies'
 import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options'
 import { productionListAttachmentFields, productionListBooleanFields, productionListNumberFields, productionListRestrictedFields, productionListTextFields, type ProductionListExtraValues } from '../../shared/production-list-fields'
@@ -29,6 +30,7 @@ export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(t
   createMethodLabel: string
   orderType: string | null
   status: string
+  laborStatus?: string | null
   cadResult: string | null
   sampleResult: string | null
   shipped: string | null
@@ -136,6 +138,7 @@ export const productionFields: WorkspaceField[] = [
   productionField('quoter', '报价员', 'person', 120),
   productionField('purchaser', '采购员', 'person', 120),
   productionField('supplier', '供应商', 'text', 160),
+  productionField('laborFlow', '工费流程', 'status', 164, { options: ['需要工费审核', '直接合同下单'] }),
   productionField('supplierUnitPrice', '单价', 'number', 112),
   productionField('confirmedLaborFee', '确认工费', 'number', 112),
   productionField('supplierNote', '供应商备注', 'text', 240),
@@ -188,7 +191,7 @@ export function productionFieldValue(field: string, record: ProductionListRecord
   if (field === 'productionRequirements') return record.productionRequirements ?? ''
   if (field === 'followerRequirements') return record.followerRequirements ?? ''
   if (field === 'orderType') return record.orderType ?? ''
-  if (field === 'status') return record.status
+  if (field === 'status') return productionStatusDisplayLabel(record.status, record.orderType, record.laborStatus)
   if (field === 'orderStatus') return record.orderStatus ?? ''
   if (field === 'salePrice') return record.salePrice ? String(record.salePrice.amount) : ''
   if (field === 'saleCurrency') return record.salePrice?.currency ?? ''

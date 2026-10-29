@@ -12,7 +12,12 @@ for (const role of ['super_admin', 'sales']) {
     const query = async (sql: string) => {
       if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'sales', user_id: 'user', name: '测试', acting_as_role: null }] }
       if (sql.includes('FROM role_assignments')) return { rows: [{ code: role }] }
-      if (sql.includes('FROM production_orders po')) return { rows: [{ id, business_id: 'SC202610280001', create_method: 'manual', workflow_status: '待指派跟单员', order_type: '大货', salesperson_union_id: 'sales', salesperson_name: '测试', created_at: '2026-10-28T00:00:00Z', payload: { needsCadConfirmation: false, orderQuantity: 0, gramWeight: 1.2, castingWeight: 2.3, supplier: '测试供应商', supplierUnitPrice: 5, confirmedLaborFee: 6, supplierNote: '内部说明', importedTotal: '参考值', packagingImages: [{ asset_id: 'packaging', name: '包装.png' }] } }] }
+      if (sql.includes('FROM production_orders po')) {
+        assert.match(sql, /po\.payload->>'material'/)
+        assert.match(sql, /fields,材质/)
+        assert.match(sql, /AS material/)
+      }
+      if (sql.includes('FROM production_orders po')) return { rows: [{ id, material: role === 'super_admin' ? '18K' : null, business_id: 'SC202610280001', create_method: 'manual', workflow_status: '待指派跟单员', order_type: '大货', salesperson_union_id: 'sales', salesperson_name: '测试', created_at: '2026-10-28T00:00:00Z', payload: { needsCadConfirmation: false, skipLaborConfirmation: false, orderQuantity: 0, gramWeight: 1.2, castingWeight: 2.3, supplier: '测试供应商', supplierUnitPrice: 5, confirmedLaborFee: 6, supplierNote: '内部说明', importedTotal: '参考值', packagingImages: [{ asset_id: 'packaging', name: '包装.png' }] } }] }
       return { rows: [] }
     }
     const app = Fastify()
@@ -25,6 +30,8 @@ for (const role of ['super_admin', 'sales']) {
     assert.equal(body.orderQuantity, '0')
     assert.equal(body.gramWeight, '1.2')
     assert.equal(body.castingWeight, '2.3')
+    assert.equal(body.material, role === 'super_admin' ? '18K' : null)
+    assert.equal(body.laborFlow, '需要工费审核')
     assert.equal(body.packagingImages.length, 1)
     assert.match(body.packagingImages[0].url, /packaging/)
     if (role === 'super_admin') {

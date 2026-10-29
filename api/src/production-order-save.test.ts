@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mergeProductionWorkspaceAttachments, productionSavePatchFields } from './production-order-save.js'
+import { mergeProductionWorkspaceAttachments, productionSavePatchFields, removeProductionWorkspaceAttachments } from './production-order-save.js'
 
 test('assignment product images append to local and both legacy snapshots without dropping originals', () => {
   for (const payload of [
@@ -28,6 +28,43 @@ test('saving without CAD uploads preserves the current CAD version', () => {
     { cadImages: [], sampleImages: [] },
   )
   assert.deepEqual(next.cadImages, [{ file_token: 'cad-1' }])
+})
+
+test('removing attachments updates local payload and legacy field snapshots', () => {
+  const payload = {
+    productImages: [{ asset_id: 'keep-product' }, { file_token: 'remove-product' }],
+    fields: {
+      产品图片: [{ asset_id: 'keep-product' }, { file_token: 'remove-product' }],
+      产品图: [{ asset_id: 'keep-product' }, { file_token: 'remove-product' }],
+      客户logo: [{ file_token: 'remove-logo' }],
+      镭射DXF文件: [{ file_token: 'remove-dxf' }],
+    },
+  }
+  const result = removeProductionWorkspaceAttachments(payload, [
+    { slot: 'productImages', fileToken: 'remove-product' },
+    { slot: 'customerLogos', fileToken: 'remove-logo' },
+    { slot: 'dxfFiles', fileToken: 'remove-dxf' },
+  ])
+  assert.deepEqual(result.payload.productImages, [{ asset_id: 'keep-product' }])
+  assert.deepEqual((result.payload.fields as Record<string, unknown>).产品图片, [{ asset_id: 'keep-product' }])
+  assert.deepEqual((result.payload.fields as Record<string, unknown>).产品图, [{ asset_id: 'keep-product' }])
+  assert.deepEqual((result.payload.fields as Record<string, unknown>).客户logo, [])
+  assert.deepEqual((result.payload.fields as Record<string, unknown>).镭射DXF文件, [])
+  assert.equal((result.removedBySlot.productImages ?? []).length, 1)
+})
+
+test('removing a stale attachment token conflicts instead of silently changing another file', () => {
+  assert.throws(() => removeProductionWorkspaceAttachments({ productImages: [{ asset_id: 'current' }] }, [
+    { slot: 'productImages', fileToken: 'stale' },
+  ]), { statusCode: 409, message: 'production_order_attachment_missing' })
+})
+
+test('CAD removal reads the legacy CAD field snapshot when the local list is absent', () => {
+  const result = removeProductionWorkspaceAttachments({ fields: { CAD图: [{ file_token: 'old-cad' }] } }, [
+    { slot: 'cadImages', fileToken: 'old-cad' },
+  ])
+  assert.deepEqual(result.payload.cadImages, [])
+  assert.deepEqual((result.payload.fields as Record<string, unknown>).CAD图, [])
 })
 
 test('sample uploads continue to append to existing sample media', () => {

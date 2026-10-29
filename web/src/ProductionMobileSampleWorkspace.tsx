@@ -13,7 +13,7 @@ export function ProductionMobileSampleWorkspace({ detail, content, actions, erro
           <div className="min-w-0">
           <h1 className="break-all text-base font-semibold text-ink">{detail.sku || '生产单'}</h1>
           <p className="mt-1 break-all font-mono text-xs text-muted">{detail.businessId || detail.id}</p>
-          <div className="mt-1.5"><StatusBadge status={detail.status}>{productionStatusDisplayLabel(detail.status, detail.orderType)}</StatusBadge></div>
+          <div className="mt-1.5"><StatusBadge status={detail.status}>{productionStatusDisplayLabel(detail.status, detail.orderType, detail.laborStatus)}</StatusBadge></div>
           </div>
         </div>
       </header>

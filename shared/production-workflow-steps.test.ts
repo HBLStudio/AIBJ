@@ -74,6 +74,9 @@ test('CAD audit events keep CAD steps visible even when attachments are unavaila
 
 test('labor workflow uses review terminology', () => {
   assert.equal(productionWorkflowSteps('工费确认中', '样品').find((step) => step.key === 'labor')?.label, '等待工费审核')
+  assert.equal(productionWorkflowSteps('工费确认中', '样品', { laborStatus: '报价处理' }).find((step) => step.key === 'labor')?.label, '报价处理工费')
+  assert.equal(productionWorkflowSteps('工费确认中', '样品', { laborStatus: '退回报价' }).find((step) => step.key === 'labor')?.label, '报价处理工费')
+  assert.equal(productionWorkflowSteps('工费确认中', '样品', { laborStatus: '老板审核' }).find((step) => step.key === 'labor')?.label, '老板审核工费')
   assert.match(productionStepDescription('工费确认中'), /工费审核工作台/)
   assert.match(productionStepDescription('待合同下单'), /工费审核已通过/)
 })

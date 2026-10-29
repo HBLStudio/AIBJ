@@ -4,6 +4,11 @@ import { cell, edit, fixture, saveChanges } from './production-table-fixture'
 
 test.setTimeout(60_000)
 
+test('production workspace no longer exposes bulk follower assignment', async ({ page }) => {
+  await fixture(page)
+  await expect(page.getByRole('button', { name: '批量选择跟单员', exact: true })).toHaveCount(0)
+})
+
 test('homepage text and numeric cells save only after the explicit button and preserve zero', async ({ page }, info) => {
   const f = await fixture(page)
   const sku = await edit(page, 'sku')
@@ -33,20 +38,25 @@ test('homepage text and numeric cells save only after the explicit button and pr
 
 test('dropdown changes wait for explicit save, Escape cancels, sample has no mold', async ({ page }) => {
   const f = await fixture(page)
+  const urgencyCell = cell(page, 'urgency')
+  const urgencyBounds = await urgencyCell.boundingBox()
+  await urgencyCell.click({ position: { x: urgencyBounds!.width - 2, y: urgencyBounds!.height / 2 } })
+  await expect(urgencyCell.getByRole('combobox')).toHaveCount(0)
   const urgency = await edit(page, 'urgency')
-  await urgency.selectOption('正常交期')
+  await expect(urgency).toHaveAttribute('aria-expanded', 'true')
+  await page.getByRole('option', { name: '正常交期', exact: true }).click()
   expect(f.writes).toHaveLength(0)
   await urgency.press('Tab')
   await saveChanges(page)
   await expect(cell(page, 'urgency')).toContainText('正常交期')
   expect(f.writes[0].body).toEqual({ inline: true, urgency: '正常交期' })
   const type = await edit(page, 'orderType')
-  await type.selectOption('样品')
+  await page.getByRole('option', { name: '样品', exact: true }).click()
   await type.press('Escape')
   await expect(cell(page, 'orderType')).toContainText('大货')
   expect(f.writes).toHaveLength(1)
   const typeAgain = await edit(page, 'orderType')
-  await typeAgain.selectOption('样品')
+  await page.getByRole('option', { name: '样品', exact: true }).click()
   await typeAgain.press('Tab')
   await saveChanges(page)
   await expect(cell(page, 'orderType')).toContainText('样品')
@@ -55,21 +65,25 @@ test('dropdown changes wait for explicit save, Escape cancels, sample has no mol
   expect(f.records[0].status).toBe('待指派跟单员')
 })
 
-test('handler and quoter choices show avatar beside each person name', async ({ page }) => {
-  await fixture(page, 'sales', true)
+test('single handler and quoter choices show avatar beside each person name', async ({ page }) => {
+  const f = await fixture(page, 'sales', true)
   const handlerCell = cell(page, 'handler')
   await handlerCell.getByRole('button', { name: /^编辑 / }).click()
   const handlerPicker = handlerCell.getByRole('combobox')
+  await expect(handlerPicker).toHaveAttribute('aria-expanded', 'true')
   await expect(handlerPicker.getByRole('img', { name: '测试跟单员头像' })).toBeVisible()
-  await handlerPicker.click()
   const handlerOption = page.getByRole('option', { name: '新跟单员' })
   await expect(handlerOption.getByRole('img', { name: '新跟单员头像' })).toBeVisible()
-  await page.keyboard.press('Escape')
+  await handlerOption.click()
+  await handlerPicker.press('Tab')
+  await saveChanges(page)
+  await expect.poll(() => f.writes.length).toBe(1)
+  expect(f.writes[0]).toEqual({ url: '/api/production-workspace/' + f.records[0]!.id + '/handler-assignment', body: { handlerId: 'follower-new' } })
 
   await fixture(page, 'order_follower', true)
   const quoterCell = cell(page, 'quoter', 5)
   await quoterCell.getByRole('button', { name: /^编辑 / }).click()
-  await quoterCell.getByRole('combobox').click()
+  await expect(quoterCell.getByRole('combobox')).toHaveAttribute('aria-expanded', 'true')
   const quoterOption = page.getByRole('option', { name: '新报价员' })
   await expect(quoterOption.getByRole('img', { name: '新报价员头像' })).toBeVisible()
 })
@@ -135,8 +149,9 @@ test('readonly cells do not open details and unauthorized rows have no editor', 
   expect(f.writes).toHaveLength(0)
   await page.getByRole('checkbox', { name: '选择生产单 SC202610280001', exact: true }).check()
   await expect(page.getByRole('checkbox', { name: '选择生产单 SC202610280001', exact: true })).toBeChecked()
-  await page.getByRole('button', { name: '查看生产单 SC202610280001', exact: true }).click()
-  await expect(page).toHaveURL(/\/production-orders\/SC202610280001$/)
+  await expect(page.getByRole('button', { name: '查看生产单 SC202610280001', exact: true })).toHaveCount(0)
+  await page.locator('tbody tr').first().locator('td').nth(1).click()
+  await expect(page).toHaveURL(/\/production-orders$/)
 })
 
 test('follower edits the follower SKU only at the supplier stage', async ({ page }) => {

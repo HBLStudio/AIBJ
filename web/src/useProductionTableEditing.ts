@@ -74,8 +74,8 @@ export function useProductionTableEditing(onSaved: () => Promise<unknown>, recor
     const previous = chains.current.get(draft.record.id) ?? Promise.resolve(true)
     const pending = previous.then(async () => {
       try {
-        const suffix = draft.editor.endpoint === 'assignment' ? '/assignment-draft' : draft.editor.endpoint === 'supplier' ? '/supplier-draft' : ''
-        await requestJson(draft.editor.endpoint === 'handler' ? '/api/production-workspace/batch-assignment' : '/api/production-workspace/' + encodeURIComponent(draft.record.id) + suffix, { method: draft.editor.endpoint === 'handler' ? 'POST' : 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft.editor.endpoint === 'handler' ? { ids: [draft.record.id], handlerId: body.handlerId, submit: false } : body) })
+        const suffix = draft.editor.endpoint === 'handler' ? '/handler-assignment' : draft.editor.endpoint === 'assignment' ? '/assignment-draft' : draft.editor.endpoint === 'supplier' ? '/supplier-draft' : ''
+        await requestJson('/api/production-workspace/' + encodeURIComponent(draft.record.id) + suffix, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft.editor.endpoint === 'handler' ? { handlerId: body.handlerId } : body) })
       } catch (reason) {
         patch(key, { ...draft, status: 'error', error: readableProductionOrderError(reason, '保存失败，请重试。') })
         return false

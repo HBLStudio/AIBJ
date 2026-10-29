@@ -15,7 +15,7 @@ import { ProductionWorkflowPreviewProvider } from './ProductionWorkflowPreviewSc
 import { assignmentWorkflowValues } from './productionAssignmentValues'
 import { UiButton } from './UiButton'
 
-export default function ProductionTableFieldPanel({ field, label, record, access, onClose, onSaved, onOpenDetail }: { field: string; label: string; record: ProductionListRecord; access: ProductionTableAccess; onClose: () => void; onSaved: () => Promise<unknown>; onOpenDetail: () => void }) {
+export default function ProductionTableFieldPanel({ field, label, record, access, onClose, onSaved }: { field: string; label: string; record: ProductionListRecord; access: ProductionTableAccess; onClose: () => void; onSaved: () => Promise<unknown> }) {
   const dialog = useRef<HTMLElement>(null)
   const title = useId()
   const [files, setFiles] = useState<File[]>([])
@@ -114,7 +114,6 @@ export default function ProductionTableFieldPanel({ field, label, record, access
                 : <p className="text-sm text-[#708189]">{action === 'submit_sample_photos' || action === 'submit_mold_photos' ? '此环节需使用手机采集照片和视频，请在原流程办理。' : '当前环节或身份没有此列的可办理操作。'}</p>}
           {action === 'submit_cad' && !detail.cadImages?.length && <p className="text-sm text-[#708189]">请先在表格「CAD 图」栏上传图纸。</p>}
         </ProductionWorkflowPreviewProvider>}
-        <div className="border-t border-[#e4ecef] pt-3"><UiButton disabled={busy} onClick={() => { if (!files.length || window.confirm('所选文件尚未上传，确认离开？')) onOpenDetail() }}>查看完整生产单</UiButton></div>
       </>}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {saved && <p role="status" className="text-sm text-[#087f68]">已保存</p>}

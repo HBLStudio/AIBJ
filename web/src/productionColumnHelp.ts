@@ -1,0 +1,75 @@
+import { productionListRestrictedFields } from '../../shared/production-list-fields'
+import { productionStatusDisplayLabel } from '../../shared/production-workspace-views'
+import { productionCellEditor, type ProductionTableAccess } from './productionTableEditing'
+import { productionTableUploadSlot } from './productionTableFieldPolicy'
+import type { ProductionListRecord } from './productionWorkspaceTypes'
+import type { WorkspaceField } from './workspaceListModel'
+
+type FieldHelp = { meaning: string; values?: string; edit: string }
+const salesEdit = '业务负责人（业务员、设计开发或报价员）在待指派跟单员时可编辑；超级管理员按业务资料权限可编辑。'
+const assignmentEdit = '业务负责人或超级管理员在待指派跟单员时，具备指派权限可编辑。'
+const followerEdit = '当前跟单员在待确认供应商时可编辑；超级管理员按跟单资料权限可编辑。'
+const supplierEdit = '当前跟单员或超级管理员在待确认供应商时，具备确认供应商权限且关联工费未冲突、合同状态为空时可编辑。'
+const salesUpload = '业务负责人或超级管理员在待指派跟单员时，具备业务资料编辑权限可追加上传。'
+const sourceOnly = '列表只读，由来源资料或系统维护。'
+
+export const productionColumnHelp: Record<string, FieldHelp> = {
+  image: { meaning: '用于识别产品的生产单图片。', values: '图片附件，可预览和下载；新增图片每类最多 10 个，单文件及本次新增附件合计不超过 16MB。', edit: salesUpload },
+  mabangOrder: { meaning: '生产单关联的马帮订单编号。', values: '文本，可为空；兼容同步资料中的马帮订单。', edit: salesEdit },
+  sku: { meaning: '当前展示的产品编码；优先跟单 SKU，没有时展示业务 SKU。', values: '文本；编辑写回当前展示的来源字段，沿用该字段权限。', edit: '展示跟单 SKU 时：' + followerEdit + '否则：' + salesEdit },
+  businessSku: { meaning: '业务负责人填写的产品编码。', edit: salesEdit },
+  followerSku: { meaning: '跟单员确认供应商时维护的产品编码。', edit: followerEdit },
+  productionRequirements: { meaning: '业务负责人填写的产品制作要求。', values: '多行文本，最多 8000 字。', edit: salesEdit },
+  followerRequirements: { meaning: '跟单员与供应商确认后的生产要求。', values: '多行文本，最多 8000 字。', edit: followerEdit },
+  orderType: { meaning: '区分样品或大货，决定适用的后续流程。', edit: assignmentEdit },
+  urgency: { meaning: '订单的交期紧急程度。', edit: assignmentEdit },
+  orderQuantity: { meaning: '本次订单的下单数量。', values: '不小于 0 的数字；允许 0，不能为空。', edit: assignmentEdit },
+  style: { meaning: '产品所属的款式分类。', edit: salesEdit },
+  material: { meaning: '产品使用的材质分类。', edit: salesEdit },
+  expectedQuantity: { meaning: '业务预计的大货数量，供后续生产参考。', edit: salesEdit },
+  needsCadConfirmation: { meaning: '是否经过跟单提交 CAD、业务确认 CAD 环节。', edit: assignmentEdit },
+  needsMold: { meaning: '大货是否需要提交模具影像；样品不适用。', edit: assignmentEdit + '仅大货可修改。' },
+  status: { meaning: '生产单当前所在流程环节，由已提交的流程动作决定。', edit: '列表只读；具备当前环节操作权限的负责人通过右侧环节按钮办理，服务端重新校验状态与权限。' },
+  orderStatus: { meaning: '关联合同的下发、变更或撤回状态。', edit: '列表只读，由合同下单流程更新。' },
+  salePrice: { meaning: '按售价单位计价的销售单价，尚未换算人民币。', edit: salesEdit },
+  saleCurrency: { meaning: '原币售价使用的币种。', edit: salesEdit },
+  saleExchangeRate: { meaning: '订单创建月份对应币种的人民币汇率快照。', values: '1 单位原币对应的人民币金额；由月份与币种自动取得。', edit: '列表只读，由汇率配置自动取得。' },
+  salePriceRmb: { meaning: '原币售价换算为人民币后的单价。', values: '人民币金额 = 售价（原币）× 汇率。', edit: '列表只读；通过原币售价或售价单位更新。' },
+  customerVersionFee: { meaning: '业务报给客户的版费。', edit: salesEdit },
+  quoteDetails: { meaning: '业务维护的报价明细说明。', values: '多行文本，最多 8000 字。', edit: salesEdit },
+  remark: { meaning: '生产单的普通业务备注。', values: '多行文本，最多 8000 字。', edit: salesEdit },
+  sampleResult: { meaning: '业务确认产品后的处理结果。', edit: '列表只读；由具备样品或大货确认权限的业务负责人通过当前环节提交。' },
+  handler: { meaning: '当前负责这张生产单的跟单员。', values: '在职且可指派的跟单员。', edit: assignmentEdit },
+  salesperson: { meaning: '生产单归属的业务负责人，沿用创建人归属规则。', values: '人员姓名。', edit: sourceOnly },
+  quoter: { meaning: '确认供应商时指定的报价员，负责后续工费处理。', values: '系统提供的在职报价员候选。', edit: supplierEdit },
+  purchaser: { meaning: '供应商名录中关联的采购员。', values: '人员姓名；随供应商匹配。', edit: '列表只读，修改供应商后自动匹配。' },
+  supplier: { meaning: '当前跟单确认的供货方。', values: '供应商名录中的有效供应商，须关联采购员。', edit: supplierEdit },
+  laborFlow: { meaning: '跟单确认供应商时选择的工费处理路径。', values: '需要工费审核、直接合同下单；直接下单沿用易发配件或 K 金的现有校验，历史未选择时为空。', edit: '列表只读；当前跟单员或超级管理员通过确认供应商环节选择并提交。' },
+  supplierUnitPrice: { meaning: '关联报价或创建资料中的供应商单价。', values: '来源金额，可为空。', edit: sourceOnly },
+  confirmedLaborFee: { meaning: '工费确认流程产生的确认金额。', values: '工费流程确认的金额，可为空。', edit: '列表只读，由关联工费审核流程维护。' },
+  supplierNote: { meaning: '关联报价或创建资料中的供应商备注。', values: '来源文本，可为空。', edit: sourceOnly },
+  gramWeight: { meaning: '产品资料中的克重。', values: '不小于 0 的数字，单位为克，可为空。', edit: salesEdit },
+  castingWeight: { meaning: '产品资料中的倒模重量。', values: '不小于 0 的数字，单位为克，可为空。', edit: salesEdit },
+  importedTotal: { meaning: '原表导入的合计参考，不参与当前业务金额计算。', values: '保留来源文本，不自动重新计算。', edit: sourceOnly },
+  customerLogos: { meaning: '客户提供的 Logo 图片资料。', values: '图片附件，可预览和下载；每类最多 10 个，单文件及本次新增附件合计不超过 16MB。', edit: salesUpload },
+  dxfFiles: { meaning: '归入镭射 DXF 分类的生产文件。', values: '附件，不限制扩展名或 MIME；每类最多 10 个，单文件及本次新增附件合计不超过 16MB。', edit: salesUpload },
+  packagingImages: { meaning: '关联资料中的包装图片。', values: '图片附件，可预览和下载。', edit: sourceOnly },
+  cadImages: { meaning: '跟单提交的 CAD 图纸或文件版本。', values: '沿用 CAD 上传入口的附件规则，可预览或下载。', edit: '当前跟单员或超级管理员在待提交 CAD 时，具备跟单资料编辑权限可上传。' },
+  createMethod: { meaning: '生产单的创建来源分类。', values: '人工创建、系统创建；报价系统、涨价和样品转大货归为系统创建。', edit: '只读，由系统记录。' },
+  createdAt: { meaning: '生产单在系统中创建的时间。', values: '按北京时间展示的日期和时间。', edit: '只读，由系统记录。' },
+  recordId: { meaning: '用于定位生产单的记录编号。', values: '优先业务编号，其次飞书记录 ID，最后为本地记录 ID。', edit: '只读，由系统生成或关联。' },
+}
+
+export function productionColumnHelpDetails(field: WorkspaceField, records: ProductionListRecord[], access: ProductionTableAccess) {
+  const help = productionColumnHelp[field.id]
+  if (!help) return null
+  const statusValues = field.id === 'status' ? [...new Set([...(field.options ?? []).map((value) => productionStatusDisplayLabel(value, null, null)), '业务确认样品', '业务确认大货', '报价处理工费', '老板审核工费'])].join('、') : null
+  const values = help.values ?? statusValues ?? (field.options?.length ? field.options.join('、') : field.type === 'number' ? '不小于 0 的数字，可为空；明确的 0 保留。' : '文本，可为空。')
+  const baseRead = productionListRestrictedFields.has(field.id)
+    ? '具备工作台访问权限的超级管理员、跟单员、设计开发、报价员、生产数据只读身份可阅读，仍受生产单可见范围限制；含普通业务员角色且非超级管理员时不可见。'
+    : '有生产数据工作台访问权限且记录可见的用户可阅读；业务负责人看本人归属、跟单员看本人负责，超级管理员和生产数据只读角色可看全部。'
+  const read = baseRead + (['sku', 'followerSku'].includes(field.id) ? '含普通业务员角色且非超级管理员时，跟单 SKU 在合同已下发或已变更后才可阅读；此前 SKU 列展示业务 SKU。' : '')
+  const editable = records.some((record) => productionCellEditor(field.id, record, access) || productionTableUploadSlot(field.id, record, access))
+  const current = !access.permissions ? '正在加载当前身份权限。' : !records.length ? '当前页暂无记录可编辑。' : editable ? '当前页有可编辑记录，逐条受归属与流程阶段限制。' : '当前页该字段为只读。' + (['status', 'orderStatus', 'sampleResult', 'laborFlow'].includes(field.id) ? '流程字段请通过当前环节办理。' : '')
+  return { ...help, values, read, current, edit: help.edit + '已完成或已作废记录不可直接编辑；实际操作以服务端权限校验为准。' }
+}

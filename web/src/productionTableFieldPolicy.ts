@@ -21,6 +21,7 @@ export function productionTableFieldAction(field: string) {
 
 export function productionTableReadOnlyReason(field: string, record: ProductionListRecord) {
   const sources: Record<string, string> = {
+    laborFlow: '工费流程在跟单确认供应商时选择并提交；请使用右侧当前环节操作办理。',
     salesperson: '业务员来自生产单创建人，沿用原归属规则。',
     purchaser: '采购员由供应商名录自动匹配；修改供应商后同步更新。',
     saleExchangeRate: '按订单创建月份和售价币种自动取得汇率。',

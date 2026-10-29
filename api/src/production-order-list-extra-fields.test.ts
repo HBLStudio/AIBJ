@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { productionListExtraPayloadSql, productionListExtraValues } from './production-order-list-extra-fields.js'
+import { productionExtraColumnExpressions, productionListExtraPayloadSql, productionListExtraValues } from './production-order-list-extra-fields.js'
 import { productionListAttachmentFields, productionListBooleanFields, productionListNumberFields, productionListRestrictedFields, productionListTextFields } from '../../shared/production-list-fields.js'
+
+test('labor flow reflects an explicit decision in both raw details and SQL-projected lists', () => {
+  for (const skip of [true, 'true']) assert.equal(productionListExtraValues('order', { skipLaborConfirmation: skip }, true).laborFlow, '直接合同下单')
+  for (const skip of [false, 'false']) assert.equal(productionListExtraValues('order', { skipLaborConfirmation: skip }, true).laborFlow, '需要工费审核')
+  for (const label of ['需要工费审核', '直接合同下单']) assert.equal(productionListExtraValues('order', { laborFlow: label }, false).laborFlow, label)
+  for (const payload of [{}, { skipLaborConfirmation: null }, { laborFlow: 'unknown' }]) assert.equal(productionListExtraValues('order', payload, true).laborFlow, null)
+  assert.deepEqual(productionExtraColumnExpressions.laborFlow.options, ['需要工费审核', '直接合同下单'])
+  assert.ok(productionListExtraPayloadSql(true).includes(productionExtraColumnExpressions.laborFlow.expression))
+})
 
 test('empty or malformed list payloads yield null scalar values and empty attachment arrays', () => {
   for (const payload of [null, undefined, [], '', 1, false]) {

@@ -268,4 +268,8 @@ test('production display labels name the responsible role without changing store
   assert.equal(productionStatusDisplayLabel('待确认样品', '样品'), '业务确认样品')
   assert.equal(productionStatusDisplayLabel('待确认样品'), '业务确认产品')
   assert.equal(productionStatusDisplayLabel('未知状态'), '未知状态')
+  assert.equal(productionStatusDisplayLabel('工费确认中', null, '报价处理'), '报价处理工费')
+  assert.equal(productionStatusDisplayLabel('工费确认中', null, '退回报价'), '报价处理工费')
+  assert.equal(productionStatusDisplayLabel('工费确认中', null, '老板审核'), '老板审核工费')
+  assert.equal(productionStatusDisplayLabel('工费确认中', null, '审核通过'), '工费确认中')
 })

@@ -314,7 +314,7 @@ export function QuoteDetailPage({ onRecordIdChange, onLegacyQuoteChange, onUrgen
 
   return (
     <section data-detail-page className="flex h-full min-h-0 flex-1 flex-col items-stretch gap-4 overflow-y-auto xl:flex-row xl:overflow-hidden">
-      <div data-detail-scroll className="min-h-0 min-w-0 flex-1 space-y-4 overflow-visible xl:overflow-y-auto">
+      <div data-detail-scroll className="min-w-0 space-y-4 overflow-visible xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
         {loading && <div className="rounded-lg border border-[#dce5e6] bg-white px-4 py-10 text-center text-sm text-[#607078]"><LoadingStatus>正在加载报价详情...</LoadingStatus></div>}
         {!loading && error && <div role="alert" tabIndex={-1} className="rounded-lg border border-[#f4c8be] bg-[#fff7f5] px-4 py-3 text-sm text-[#a94a36]">{error}</div>}
 

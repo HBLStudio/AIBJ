@@ -26,15 +26,16 @@ export function productionCurrentQuoteLateralSql(orderAlias = 'po') {
            SELECT COUNT(*) > 1 AS ambiguous,
                   CASE WHEN COUNT(*) = 1 THEN (array_agg(candidates.id))[1] END AS id,
                   CASE WHEN COUNT(*) = 1 THEN (array_agg(candidates.contract_status))[1] END AS contract_status,
+                  CASE WHEN COUNT(*) = 1 THEN (array_agg(candidates.labor_status))[1] END AS labor_status,
                   CASE WHEN COUNT(*) = 1 THEN (array_agg(candidates.effective_quoter_union_id))[1] END AS effective_quoter_union_id,
                   CASE WHEN COUNT(*) = 1 THEN (array_agg(candidates.purchaser_union_id))[1] END AS purchaser_union_id,
                   ${productionContractPreviouslyIssuedSql(orderAlias)} AS contract_previously_issued
              FROM (
-               SELECT pq.id, pq.contract_status, pq.effective_quoter_union_id, pq.purchaser_union_id
+               SELECT pq.id, pq.contract_status, pq.labor_status, pq.effective_quoter_union_id, pq.purchaser_union_id
                  FROM production_quotes pq
                 WHERE pq.deleted_at IS NULL AND pq.production_order_id = ${orderAlias}.id
                UNION ALL
-               SELECT pq.id, pq.contract_status, pq.effective_quoter_union_id, pq.purchaser_union_id
+               SELECT pq.id, pq.contract_status, pq.labor_status, pq.effective_quoter_union_id, pq.purchaser_union_id
                  FROM production_quotes pq
                 WHERE pq.deleted_at IS NULL
                   AND pq.production_record_id = ${orderAlias}.feishu_record_id

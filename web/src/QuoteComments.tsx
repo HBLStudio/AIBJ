@@ -27,9 +27,10 @@ type Props = {
   endpointPrefix?: string
   refreshKey?: number
   remark?: string | null
+  compact?: boolean
 }
 
-export function QuoteComments({ recordId, canEdit, canMarkQuoterComment, endpointPrefix = '/api/quotes', refreshKey = 0, remark }: Props) {
+export function QuoteComments({ recordId, canEdit, canMarkQuoterComment, endpointPrefix = '/api/quotes', refreshKey = 0, remark, compact = false }: Props) {
   const preview = useImagePreview()
   const [comments, setComments] = useState<QuoteComment[]>([])
   const [body, setBody] = useState('')
@@ -322,14 +323,14 @@ export function QuoteComments({ recordId, canEdit, canMarkQuoterComment, endpoin
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-white">
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-[#fbfcfc] p-4">
-        <div className="flex flex-col gap-3">
-        {remark?.trim() && <section aria-label="生产单备注" className="rounded-md border border-[#ead9a0] bg-[#fffaf0] px-3 py-3">
+      <div className={`min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-[#fbfcfc] ${compact ? 'p-2' : 'p-4'}`}>
+        <div className={`flex flex-col ${compact ? 'gap-2' : 'gap-3'}`}>
+        {remark?.trim() && <section aria-label="生产单备注" className={`rounded-md border border-[#ead9a0] bg-[#fffaf0] ${compact ? 'px-2 py-2' : 'px-3 py-3'}`}>
           <h3 className="text-xs font-semibold text-[#80651f]">生产单备注</h3>
           <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-[#5d5130]">{remark.trim()}</p>
         </section>}
-        {loading && <p className="py-8 text-center text-sm text-[#607078]"><LoadingStatus>正在加载评论...</LoadingStatus></p>}
-        {!loading && !comments.length && !remark?.trim() && errorKind !== 'load' && <div className="rounded-md border border-dashed border-[#dce5e6] bg-[#f8fafb] px-4 py-8 text-center text-sm text-[#607078]">暂无评论</div>}
+        {loading && <p className={`${compact ? 'py-5' : 'py-8'} text-center text-sm text-[#607078]`}><LoadingStatus>正在加载评论...</LoadingStatus></p>}
+        {!loading && !comments.length && !remark?.trim() && errorKind !== 'load' && <div className={`rounded-md border border-dashed border-[#dce5e6] bg-[#f8fafb] ${compact ? 'px-3 py-5' : 'px-4 py-8'} text-center text-sm text-[#607078]`}>暂无评论</div>}
         {comments.map((comment) => (
           <CommentMessage
             key={comment.id}
@@ -346,7 +347,7 @@ export function QuoteComments({ recordId, canEdit, canMarkQuoterComment, endpoin
         {error && <div className="flex items-center gap-2 text-xs text-[#a94a36]"><p className="min-w-0 flex-1">{error}</p>{errorKind === 'load' && <button type="button" onClick={() => void loadComments()} className="shrink-0 rounded border border-[#f0c5bb] px-2 py-1 font-semibold text-[#a94a36] hover:bg-[#fff7f5]">重试加载</button>}{errorKind === 'send' && <button type="button" onClick={() => void submit()} disabled={sending} className="shrink-0 rounded border border-[#f0c5bb] px-2 py-1 font-semibold text-[#a94a36] hover:bg-[#fff7f5] disabled:opacity-50">{editingComment ? '重试修改' : '重试发送'}</button>}</div>}
         </div>
       </div>
-      <div className="relative shrink-0 border-t border-[#edf1f2] bg-white p-3">
+      <div className={`relative shrink-0 border-t border-[#edf1f2] bg-white ${compact ? 'p-2' : 'p-3'}`}>
         {editingComment && (
           <div className="mb-2 flex items-center justify-between gap-2 text-xs text-[#8a6a1f]">
             <p>正在修改评论，提交后会保留原类型并标记修改时间。</p>
@@ -380,7 +381,7 @@ export function QuoteComments({ recordId, canEdit, canMarkQuoterComment, endpoin
             if (event.key === 'Enter' && mentionStart !== null && mentions[0]) { event.preventDefault(); insertMention(mentions[0]); return }
             if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void submit() }
           }}
-          className={`min-h-[76px] w-full min-w-0 overflow-hidden whitespace-pre-wrap break-all rounded-md border border-[#dce5e6] px-3 py-2 text-sm leading-5 outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-[#607078] ${canEdit ? 'text-[#2a3c45] focus:border-[#6fb9aa] focus:ring-2 focus:ring-[#d9f3eb]' : 'cursor-not-allowed bg-[#f8fafb] text-[#607078]'}`}
+          className={`${compact ? 'min-h-[56px] px-2 py-1.5' : 'min-h-[76px] px-3 py-2'} w-full min-w-0 overflow-hidden whitespace-pre-wrap break-all rounded-md border border-[#dce5e6] text-sm leading-5 outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-[#607078] ${canEdit ? 'text-[#2a3c45] focus:border-[#6fb9aa] focus:ring-2 focus:ring-[#d9f3eb]' : 'cursor-not-allowed bg-[#f8fafb] text-[#607078]'}`}
         />
         <div className="mt-2 flex items-center justify-between">
           <div className="flex items-center gap-1">

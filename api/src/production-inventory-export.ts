@@ -10,6 +10,9 @@ import { applyProductionVisibility, getProductionWorkspaceRoles } from './produc
 import { productionColumnFilterExpressions, productionFollowerRequirementsSql, productionListFromSql, productionListSkuSql } from './production-order-list-query.js'
 import { productionAttachmentImages } from './production-order-fields.js'
 import { createProductionInventoryWorkbook, type ProductionInventoryExportRow } from './production-inventory-export-workbook.js'
+import { combineProductionInventoryImages, type ProductionInventoryImageRef } from './production-inventory-export-images.js'
+import { downloadCachedFeishuMedia } from './feishu-media-cache.js'
+import { readStoredFileAsset } from './stored-file-asset.js'
 
 const exportSchema = z.object({
   recordIds: z.array(z.string().trim().min(1).max(200)).min(1).max(MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS),
@@ -38,10 +41,19 @@ type ExportQueryRow = {
   payload: unknown
 }
 
-function attachmentUrls(config: AppConfig, orderId: string, payload: unknown, localKey: string, feishuKey: string, fallbackName: string) {
-  const base = (config.PUBLIC_BASE_URL ?? config.WEB_BASE_URL).replace(/\/$/, '')
-  return productionAttachmentImages(orderId, payload, localKey, feishuKey, fallbackName)
-    .map((image) => `${base}${image.url}`)
+function attachmentRefs(images: ReturnType<typeof productionAttachmentImages>): ProductionInventoryImageRef[] {
+  return images.map((image) => ({ fileToken: image.fileToken, name: image.name }))
+}
+
+async function loadAttachment(pool: Pool, config: AppConfig, ref: ProductionInventoryImageRef) {
+  try {
+    const local = await readStoredFileAsset(pool, config, ref.fileToken)
+    if (local?.buffer?.length) return local.buffer
+    const remote = await downloadCachedFeishuMedia(config, ref.fileToken)
+    return remote?.buffer?.length ? remote.buffer : null
+  } catch {
+    return null
+  }
 }
 
 export async function loadProductionInventoryExportRows(pool: Pool, config: AppConfig, input: { recordIds: string[]; roles: Iterable<string>; unionId: string }): Promise<ProductionInventoryExportRow[]> {
@@ -71,8 +83,9 @@ export async function loadProductionInventoryExportRows(pool: Pool, config: AppC
   return resolved.map((row) => ({
     sku: row.sku?.trim() || '', requirements: row.requirements?.trim() || '',
     supplier: row.supplier || '', salesperson: row.salesperson || '', purchaser: row.purchaser || '',
-    productImages: attachmentUrls(config, row.id, row.payload, 'productImages', '产品图片', '产品图'),
-    cadImages: attachmentUrls(config, row.id, row.payload, 'cadImages', 'CAD图', 'CAD图'),
+    productImages: attachmentRefs(productionAttachmentImages(row.id, row.payload, 'productImages', '产品图片', '产品图')),
+    logoImages: attachmentRefs(productionAttachmentImages(row.id, row.payload, 'customerLogos', '客户logo', '客户 Logo')),
+    cadImages: attachmentRefs(productionAttachmentImages(row.id, row.payload, 'cadImages', 'CAD图', 'CAD图')),
   }))
 }
 
@@ -86,7 +99,11 @@ export async function registerProductionInventoryExportRoute(app: FastifyInstanc
       if (!canExportProductionInventory(roles)) throw new ProductionInventoryExportError('production_inventory_export_forbidden', 403)
       const recordIds = parseProductionInventoryExportBody(request.body)
       const rows = await loadProductionInventoryExportRows(pool, config, { recordIds, roles, unionId: session.unionId })
-      const result = await createProductionInventoryWorkbook(rows)
+      const exportRows = await Promise.all(rows.map(async (item) => ({
+        ...item,
+        combinedImage: await combineProductionInventoryImages([item.productImages ?? [], item.logoImages ?? [], item.cadImages ?? []], (ref) => loadAttachment(pool, config, ref)),
+      })))
+      const result = await createProductionInventoryWorkbook(exportRows)
       return reply.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         .header('content-disposition', `attachment; filename="inventory-sku.xlsx"; filename*=UTF-8''${encodeURIComponent(result.fileName)}`)
         .send(result.buffer)

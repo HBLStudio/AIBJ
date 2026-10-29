@@ -229,20 +229,22 @@ export function WorkspacePagination({
   )
 }
 
-export function WorkspaceColumnHeader({ field, active, onOpenFilter, className, style, resizeHandle }: {
+export function WorkspaceColumnHeader({ field, active, onOpenFilter, onSelectColumn, className, style, resizeHandle, fieldLabel }: {
   field: WorkspaceField
   active: boolean
   onOpenFilter: (event: ReactMouseEvent<HTMLButtonElement>, field: string) => void
+  onSelectColumn?: (field: string) => void
   className?: string
   style?: { left?: number }
   resizeHandle?: ReactNode
+  fieldLabel?: ReactNode
 }) {
   const startAligned = field.type === 'person' || field.id === 'productSupplier' || field.id === 'productionRequirements' || field.id === 'supplier'
-  return <WorkspaceHeaderCell data-workspace-column={field.id} style={style} className={className} align={startAligned ? 'left' : 'center'}>
+  return <WorkspaceHeaderCell data-workspace-column={field.id} style={style} className={onSelectColumn ? `${className ?? ''} cursor-pointer` : className} title={!fieldLabel && onSelectColumn ? `点击选择${field.label}列，按 Ctrl+C 复制` : undefined} align={startAligned ? 'left' : 'center'} onClick={onSelectColumn ? () => onSelectColumn(field.id) : undefined}>
     <div className={`inline-flex items-center gap-[5px] ${resizeHandle ? 'max-w-full' : ''} ${startAligned ? 'justify-start' : 'justify-center'}`}>
       <span className="shrink-0 text-muted"><WorkspaceFieldIcon field={field} size={14} /></span>
-      <span title={field.label} className={resizeHandle ? "min-w-0 truncate" : "whitespace-nowrap"}>{field.label}</span>
-      <button type="button" data-quote-column-filter-trigger aria-label={`筛选${field.label}`} title={`筛选${field.label}`} onClick={(event) => onOpenFilter(event, field.id)} className={`grid size-7 shrink-0 place-items-center rounded ${active ? 'bg-brand-surface text-brand' : 'text-muted hover:bg-brand-surface hover:text-brand'}`}><Filter size={13} /></button>
+      <span title={fieldLabel ? undefined : field.label} className={resizeHandle ? "min-w-0 truncate" : "whitespace-nowrap"}>{fieldLabel ?? field.label}</span>
+      <button type="button" data-quote-column-filter-trigger aria-label={`筛选${field.label}`} title={`筛选${field.label}`} onClick={(event) => { event.stopPropagation(); onOpenFilter(event, field.id) }} className={`grid size-7 shrink-0 place-items-center rounded ${active ? 'bg-brand-surface text-brand' : 'text-muted hover:bg-brand-surface hover:text-brand'}`}><Filter size={13} /></button>
     </div>
     {resizeHandle}
   </WorkspaceHeaderCell>

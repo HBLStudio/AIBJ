@@ -1,5 +1,5 @@
 /** Creation inputs exposed as read-only production-list columns, not a raw payload. */
-export const productionListTextFields = ['urgency', 'style', 'material', 'quoteDetails', 'remark', 'supplierNote', 'importedTotal'] as const
+export const productionListTextFields = ['urgency', 'style', 'material', 'quoteDetails', 'remark', 'supplierNote', 'importedTotal', 'laborFlow'] as const
 export const productionListNumberFields = ['orderQuantity', 'expectedQuantity', 'customerVersionFee', 'supplierUnitPrice', 'confirmedLaborFee', 'gramWeight', 'castingWeight'] as const
 export const productionListBooleanFields = ['needsCadConfirmation', 'needsMold'] as const
 export const productionListAttachmentFields = ['customerLogos', 'dxfFiles', 'packagingImages', 'cadImages'] as const

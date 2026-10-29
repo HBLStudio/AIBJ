@@ -4,6 +4,7 @@ import type { ColumnFilterExpression } from './list-column-filters.js'
 import { productionAttachmentImages, productionPayloadObject } from './production-order-fields.js'
 
 const textSql = (field: string) => `NULLIF(BTRIM(po.payload->>'${field}'), '')`
+const laborFlowSql = `CASE po.payload->>'skipLaborConfirmation' WHEN 'true' THEN '直接合同下单' WHEN 'false' THEN '需要工费审核' ELSE NULL END`
 
 // Quote-created production orders keep the product fields on the related quote
 // rather than copying them into the production payload. Prefer an explicit
@@ -31,11 +32,13 @@ export const productionExtraColumnExpressions: Record<string, ColumnFilterExpres
 productionExtraColumnExpressions.style = { expression: productionListStyleSql, type: 'select', options: STYLE_OPTIONS }
 productionExtraColumnExpressions.material = { expression: productionListMaterialSql, type: 'select', options: MATERIAL_OPTIONS }
 productionExtraColumnExpressions.urgency = { expression: textSql('urgency'), type: 'select', options: ['紧急', '正常交期'] }
+productionExtraColumnExpressions.laborFlow = { expression: laborFlowSql, type: 'select', options: ['需要工费审核', '直接合同下单'] }
 
 export function productionListExtraPayloadSql(canSeeSupplier: boolean) {
   const fields = [...productionListTextFields, ...productionListNumberFields, ...productionListBooleanFields, ...productionListAttachmentFields]
     .filter((field) => canSeeSupplier || !productionListRestrictedFields.has(field))
   return `jsonb_build_object(${fields.map((field) => {
+    if (field === 'laborFlow') return `'laborFlow', to_jsonb(${laborFlowSql})`
     if (field === 'style') return `'style', to_jsonb(${productionListStyleSql})`
     if (field === 'material') return `'material', to_jsonb(${productionListMaterialSql})`
     return `'${field}', ${field === 'needsCadConfirmation' ? "CASE WHEN po.payload->>'workflowEntry' = 'labor' THEN 'false'::jsonb ELSE po.payload->'needsCadConfirmation' END" : `po.payload->'${field}'`}`
@@ -54,6 +57,10 @@ export function productionListExtraValues(orderId: string, value: unknown, canSe
     const raw = payload[field]
     result[field] = raw === true || raw === 'true' ? true : raw === false || raw === 'false' ? false : null
   }
+  const skipLabor = payload.skipLaborConfirmation
+  result.laborFlow = skipLabor === true || skipLabor === 'true' ? '直接合同下单'
+    : skipLabor === false || skipLabor === 'false' ? '需要工费审核'
+    : ['需要工费审核', '直接合同下单'].includes(String(payload.laborFlow)) ? payload.laborFlow : null
   for (const field of productionListAttachmentFields) result[field] = productionAttachmentImages(orderId, payload, field, field, field)
   return result
 }

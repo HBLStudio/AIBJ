@@ -68,6 +68,41 @@ const quotePayload = {
   calculation,
 }
 
+test('mobile quote detail keeps the comment panel below content without horizontal overflow', async ({ page }) => {
+  for (const width of [320, 375, 390, 430]) {
+    const mobilePage = await page.context().newPage()
+    await mobilePage.setViewportSize({ width, height: 844 })
+    await mockEmptyQuoteComments(mobilePage)
+    await mobilePage.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(userPayload) }))
+    await mobilePage.route('**/api/quotes/events', async (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' }))
+    await mobilePage.route('**/api/quotes/e2e-quote-001', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(quotePayload) }))
+    await mobilePage.route('**/api/quotes/e2e-quote-001/detail-rows', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ initialized: true, rows: [] }) }))
+    await mobilePage.route('**/api/quotes/e2e-quote-001/pricing-inputs**', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+      semiFinishedWeight: '', silverPrice: '', silverPriceSource: 'auto', goldPrice: '', quoteQuantity: '', links: [], activeSilverPrice: null,
+      calculation, canEdit: true, canEditLinks: false, canEditGoldPrice: false, canManageSilverPrice: false, showLinks: true, showSemiFinishedWeight: true, showSilverPrice: true, showGoldPrice: false,
+    }) }))
+    await mobilePage.route('**/api/quotes/e2e-quote-001/operation-records', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ records: [] }) }))
+
+    await mobilePage.goto('/quotes/e2e-quote-001')
+    await expect(mobilePage.getByRole('heading', { name: '产品信息' })).toBeVisible()
+    await expect(mobilePage.locator('aside[aria-label="评论区"]')).toBeVisible()
+    const layout = await mobilePage.evaluate(() => {
+      const rect = (selector: string) => {
+        const element = document.querySelector<HTMLElement>(selector)
+        if (!element) return null
+        const bounds = element.getBoundingClientRect()
+        return { top: bounds.top, bottom: bounds.bottom, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth }
+      }
+      return { header: rect('[data-app-header-bar]'), page: rect('[data-detail-page]'), product: rect('#quote-product-info'), comments: rect('aside[aria-label="评论区"]'), viewportWidth: document.documentElement.clientWidth, documentWidth: document.documentElement.scrollWidth }
+    })
+    expect(layout.header?.scrollWidth).toBeLessThanOrEqual((layout.header?.clientWidth ?? 0) + 1)
+    expect(layout.page?.scrollWidth).toBeLessThanOrEqual((layout.page?.clientWidth ?? 0) + 1)
+    expect(layout.comments?.top ?? -1).toBeGreaterThanOrEqual((layout.product?.bottom ?? 0) - 1)
+    expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth + 1)
+    await mobilePage.close()
+  }
+})
+
 test('shows a clickable 旧系统ID and opens the legacy quote dialog', async ({ page }) => {
   const legacyQuote = {
     ...quotePayload,

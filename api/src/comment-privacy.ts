@@ -31,6 +31,7 @@ export type PrivateCommentViewer = {
   assignedQuoterUnionId?: string | null
   quoterUnionIds?: Iterable<string>
   sourceKey?: string | null
+  visibleToUnionId?: string | null
 }
 
 export type PrivateCommentVisibleSqlExtras = {
@@ -63,6 +64,7 @@ export function isPrivateCommentVisible(
   extras?: PrivateCommentViewer,
 ) {
   if (commentType !== 'private') return true
+  if (extras?.sourceKey?.startsWith('notification:')) return Boolean(extras.visibleToUnionId && extras.visibleToUnionId === viewerUnionId)
   if (extras?.sourceKey === LEGACY_QUOTE_DETAILS_COMMENT_SOURCE_KEY) return true
   if (isActualSuperAdmin || (viewerUnionId && authorUnionId === viewerUnionId)) return true
   return Boolean(authorUnionId && authorIsQuoterForBoss(authorUnionId, extras))
@@ -74,12 +76,15 @@ export function privateCommentVisibleSql(
   superAdminParam: string,
   extras?: PrivateCommentVisibleSqlExtras,
 ) {
-  const base = `${alias}.comment_type <> 'private' OR ${alias}.author_union_id = ${viewerParam} OR ${superAdminParam}::boolean OR ${alias}.source_key = '${LEGACY_QUOTE_DETAILS_COMMENT_SOURCE_KEY}'`
+  // During migration rollout, a missing recipient column must hide notifications, not break all comments.
+  const systemNotification = `(${alias}.source_key LIKE 'notification:%' AND (to_jsonb(${alias})->>'visible_to_union_id') = ${viewerParam})`
+  const regularPrivate = `(${alias}.source_key IS NULL OR ${alias}.source_key NOT LIKE 'notification:%')`
+  const base = `(${alias}.comment_type <> 'private' AND ${regularPrivate}) OR ${systemNotification} OR (${regularPrivate} AND (${alias}.author_union_id = ${viewerParam} OR ${superAdminParam}::boolean OR ${alias}.source_key = '${LEGACY_QUOTE_DETAILS_COMMENT_SOURCE_KEY}'))`
   if (!extras?.viewerIsBossParam) return `(${base})`
   const assigned = extras.assignedQuoterParam
     ? `${alias}.author_union_id = ${extras.assignedQuoterParam} OR `
     : ''
-  return `(${base} OR (${extras.viewerIsBossParam}::boolean AND (${assigned}${quoterAuthorExistsSql(alias)})))`
+  return `(${base} OR (${regularPrivate} AND (${extras.viewerIsBossParam}::boolean AND (${assigned}${quoterAuthorExistsSql(alias)}))))`
 }
 
 export async function loadActiveQuoterUnionIds(pool: Pick<Pool, 'query'>) {

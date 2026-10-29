@@ -31,6 +31,7 @@ type ProductionWorkflowStepOptions = {
   needsCadConfirmation?: boolean | null
   skipLaborConfirmation?: boolean
   sourceSkipLaborConfirmation?: boolean | null
+  laborStatus?: string | null
   workflowEvents?: readonly ProductionWorkflowEventFacts[]
 }
 
@@ -193,7 +194,10 @@ export function productionWorkflowSteps(status: string, orderType: string | null
     const phaseCurrentIndex = sampleToBulk && phaseStart > 0
       ? bulkCurrentIndex
       : currentIndex
-    const label = status === '待重新做判断' && phaseIndex === phaseCurrentIndex && (!sampleToBulk || phaseStart > 0) && step.key.endsWith('sample-review') ? '跟单确认是否重做' : step.label
+    const laborLabel = status === '工费确认中' && baseStepKey(step.key) === 'labor' && options.laborStatus !== undefined
+      ? options.laborStatus === '报价处理' || options.laborStatus === '退回报价' ? '报价处理工费' : options.laborStatus === '老板审核' ? '老板审核工费' : '工费确认中'
+      : step.label
+    const label = status === '待重新做判断' && phaseIndex === phaseCurrentIndex && (!sampleToBulk || phaseStart > 0) && step.key.endsWith('sample-review') ? '跟单确认是否重做' : laborLabel
     const state: ProductionWorkflowStep['state'] = voided
       ? 'upcoming'
       : sampleToBulk && phaseStart === 0

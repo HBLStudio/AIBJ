@@ -201,6 +201,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       supplier: string | null
       created_at: string
       contract_status: string | null
+      labor_status: string | null
       contract_previously_issued: boolean
       related_quote_ambiguous: boolean
       sync_status: string | null
@@ -240,6 +241,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
               purchaser.feishu_union_id AS purchaser_union_id, purchaser.name AS purchaser_name,
               ${canSeeSupplier ? productionColumnFilterExpressions.supplier.expression : 'NULL::text'} AS supplier,
               CASE WHEN COALESCE(current_pq.ambiguous, false) THEN '关联工费记录不唯一' ELSE current_pq.contract_status END AS contract_status,
+              current_pq.labor_status,
               COALESCE(current_pq.contract_previously_issued, false) AS contract_previously_issued,
               COALESCE(current_pq.ambiguous, false) AS related_quote_ambiguous,
               ${productionSyncStatusSql} AS sync_status
@@ -388,6 +390,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
           createMethodLabel: productionCreateMethodLabel(row.create_method),
           orderType,
           status: productionListStatus({ createMethod: row.create_method, workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, voided, complete, cadResult: row.cad_result, orderType, sampleResult: row.sample_result, needsCadConfirmation: row.payload_needs_cad_confirmation !== 'false' }),
+          laborStatus: row.labor_status,
           cadResult: row.cad_result,
           sampleResult: row.sample_result,
           shipped: row.shipped,

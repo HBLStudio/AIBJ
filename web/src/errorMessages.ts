@@ -4,9 +4,8 @@ import { IMAGE_TOO_SMALL_MESSAGE } from './uploadLimits'
 
 const apiErrorMessages: Record<string, string> = {
   production_order_read_only: '当前身份为生产数据只读，只能查看，不能修改或评论。',
-  production_batch_assignment_invalid: '请选择 1–100 条生产单及有效跟单员。',
-  production_batch_assignment_check_failed: '整批未提交，请先逐条补齐资料或处理不可操作的记录。',
-  production_batch_assignment_failed: '批量指派或资料保存失败，请刷新核对后重试。',
+  production_handler_assignment_failed: '跟单员保存失败，请刷新核对后重试。',
+  production_assignment_draft_failed: '业务指派资料保存失败，请重试。',
   production_inventory_export_invalid: '请选择 1–5000 条生产单后导出。',
   production_inventory_export_forbidden: '当前身份没有库存 SKU 导出权限。',
   production_inventory_export_record_forbidden: '部分生产单已删除或无权访问，请刷新列表后重新选择。',

@@ -21,7 +21,7 @@ export function ProductionConfirmSupplierDialog({
   onConfirm,
   initialValues,
 }: {
-  initialValues?: { supplier?: string | null; quoterUnionId?: string | null }
+  initialValues?: { supplier?: string | null; quoterUnionId?: string | null; needLaborConfirmation?: boolean }
   count?: number
   busy: boolean
   actionError?: string | null
@@ -34,21 +34,28 @@ export function ProductionConfirmSupplierDialog({
   const [suppliers, setSuppliers] = useState<SupplierOption[]>([])
   const [quoterUnionId, setQuoterUnionId] = useState(initialValues?.quoterUnionId ?? '')
   const [supplier, setSupplier] = useState(initialValues?.supplier ?? '')
-  const [needLaborConfirmation, setNeedLaborConfirmation] = useState<boolean | null>(null)
+  const [needLaborConfirmation, setNeedLaborConfirmation] = useState<boolean | null>(initialValues?.needLaborConfirmation ?? null)
   const [orderQuantity, setOrderQuantity] = useState('')
   const [error, setError] = useState('')
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  const [loadFailed, setLoadFailed] = useState(false)
   const laborFlowId = useId()
   useProductionWorkflowPreview({ needLaborConfirmation })
 
   useEffect(() => {
+    let active = true
+    setLoadFailed(false)
     void Promise.all([
       requestJson<{ users?: Person[] }>('/api/production-workspace/quoters'),
       requestJson<{ suppliers?: SupplierOption[] }>('/api/production-workspace/suppliers'),
     ]).then(([quoterResult, supplierResult]) => {
+      if (!active) return
       setQuoters(quoterResult.users ?? [])
       setSuppliers(supplierResult.suppliers ?? [])
-    }).catch((cause) => setError(readableApiError(cause, '供应商或报价员列表加载失败。')))
-  }, [])
+      setError('')
+    }).catch((cause) => { if (active) { setLoadFailed(true); setError(readableApiError(cause, '供应商或报价员列表加载失败。')) } })
+    return () => { active = false }
+  }, [loadAttempt])
 
   const selected = suppliers.find((item) => item.name === supplier) ?? null
   const purchaser = selected
@@ -58,8 +65,11 @@ export function ProductionConfirmSupplierDialog({
   const confirmButton = (<UiButton
             type="button"
             variant="primary"
-            disabled={busy || !supplier.trim() || !quoterUnionId || needLaborConfirmation == null}
+            disabled={busy || loadFailed}
             onClick={() => {
+              if (!selected) { setError('请选择有效的供应商。'); return }
+              if (!selected.purchaserUnionId) { setError('该供应商尚未配置采购员，请维护供应商名录后重试。'); return }
+              if (!quoters.some((person) => person.unionId === quoterUnionId)) { setError('请选择有效的报价员。'); return }
               if (needLaborConfirmation == null) {
                 setError('请选择是否需要工费审核。')
                 return
@@ -69,6 +79,7 @@ export function ProductionConfirmSupplierDialog({
                 setError('数量必须是有效的非负数字。')
                 return
               }
+              setError('')
               void onConfirm({ supplier: supplier.trim(), quoterUnionId, orderQuantity: quantity, needLaborConfirmation })
             }}
           >
@@ -128,6 +139,7 @@ export function ProductionConfirmSupplierDialog({
         </fieldset>
       </ProductionDetailSection>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+        {loadFailed && <UiButton disabled={busy} onClick={() => setLoadAttempt((value) => value + 1)}>重试加载供应商与报价员</UiButton>}
         {actionError && <p role="alert" className="rounded-control border border-danger bg-danger-surface px-3 py-2 text-sm text-danger">{actionError}</p>}
         {actionHost !== undefined ? (actionHost ? createPortal(confirmButton, actionHost) : null) : <footer className="flex justify-end gap-2 border-t border-border pt-4">{onCancel && <UiButton disabled={busy} onClick={onCancel}>取消</UiButton>}{confirmButton}</footer>}
     </section>

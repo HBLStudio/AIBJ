@@ -61,6 +61,37 @@ test('assignment save commits all business fields and attachments with Feishu ou
   } finally { await f.cleanup() }
 })
 
+test('inline attachment removal saves locally and synchronizes the remaining Feishu attachments', async () => {
+  const f = await fixture()
+  try {
+    const response = await f.save({ removeAttachments: [{ slot: 'customerLogos', fileToken: 'old-logo' }] })
+    assert.equal(response.statusCode, 200, response.body)
+    const saved = f.queries.find(({ sql }) => sql.startsWith('UPDATE production_orders'))!.params[1] as Record<string, unknown>
+    assert.deepEqual(saved.customerLogos, [])
+    const savedFields = saved.fields as Record<string, unknown>
+    assert.deepEqual(savedFields.客户logo, [])
+    const syncFields = (f.queries.find(({ sql }) => sql.includes('INSERT INTO outbox_messages'))!.params[1] as { fields: Record<string, unknown> }).fields
+    assert.deepEqual(syncFields.客户logo, [])
+    assert.ok(f.queries.some(({ sql }) => sql.includes('production_order.fields.save')))
+    assert.ok(f.queries.some(({ sql }) => sql === 'COMMIT'))
+  } finally { await f.cleanup() }
+})
+
+test('inline attachment removal rejects stale tokens and unauthorized slots', async () => {
+  for (const [options, payload, expected] of [
+    [{}, { removeAttachments: [{ slot: 'customerLogos', fileToken: 'stale-token' }] }, 409],
+    [{ role: 'order_follower' }, { removeAttachments: [{ slot: 'customerLogos', fileToken: 'old-logo' }] }, 403],
+    [{ status: '待提交CAD' }, { removeAttachments: [{ slot: 'customerLogos', fileToken: 'old-logo' }] }, 409],
+  ] as const) {
+    const f = await fixture(options)
+    try {
+      const result = await f.save(payload)
+      assert.equal(result.statusCode, expected, result.body)
+      assert.equal(f.queries.some(({ sql }) => sql.startsWith('UPDATE production_orders')), false)
+    } finally { await f.cleanup() }
+  }
+})
+
 for (const [options, status] of [[{ role: 'order_follower' }, 403], [{ owner: 'on-other' }, 404], [{ status: '待提交CAD' }, 409], [{ authenticated: false }, 401]] as const) {
   test(`assignment supplements respect permission and stage ${JSON.stringify(options)}`, async () => {
     const f = await fixture(options)

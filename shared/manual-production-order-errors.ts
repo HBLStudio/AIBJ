@@ -44,6 +44,7 @@ export const manualProductionErrorMessages: Record<string, string> = {
   production_order_payload_invalid: '生产单表单数据解析失败，请重新提交；若仍失败，请刷新页面后重试。',
   production_order_upload_invalid: '生产单附件上传未完成或文件无法读取，请重新选择附件后提交。',
   production_order_attachments_too_large: '生产单附件合计不能超过 16MB，请减少附件或压缩后重试。',
+  production_order_attachment_missing: '附件已更新，请刷新列表后再试。',
   production_order_create_failed: '生产单保存失败，请稍后重试。',
   production_order_use_workspace: '已开启灰度，请前往生产数据工作台新建生产单。',
   production_order_exchange_rate_missing: '当前售价单位缺少本月汇率，请先在操作设置中维护汇率。',

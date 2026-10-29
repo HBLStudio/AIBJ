@@ -49,10 +49,10 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
     if (url.pathname === '/api/production-orders/handlers') return route.fulfill({ json: { users: [{ unionId: 'follower', name: '测试跟单员', avatarUrl: '/test-avatar.svg' }, { unionId: 'follower-new', name: '新跟单员', avatarUrl: '/test-avatar.svg' }] } })
     if (url.pathname === '/api/production-workspace/quoters') return route.fulfill({ json: { users: [{ unionId: 'quoter-new', name: '新报价员', avatarUrl: '/test-avatar.svg' }] } })
     if (url.pathname === '/api/production-workspace/suppliers') return route.fulfill({ json: { suppliers: [{ name: '测试供应商', purchaserUnionId: 'purchaser-new', purchaserName: '新采购员' }] } })
-    if (url.pathname === '/api/production-workspace/batch-assignment') {
+    if (url.pathname.endsWith('/handler-assignment') && route.request().method() === 'PATCH') {
       const body = route.request().postDataJSON() as Record<string, unknown>
       writes.push({ url: url.pathname, body })
-      const target = records.find((record) => (body.ids as string[]).includes(record.id))!
+      const target = records.find((record) => url.pathname === '/api/production-workspace/' + record.id + '/handler-assignment')!
       target.handler = { unionId: String(body.handlerId), name: '新跟单员' }
       return route.fulfill({ json: { saved: true } })
     }
@@ -84,7 +84,7 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
 }
 
 export const cell = (page: Page, field: string, row = 0) => page.locator('tbody tr').nth(row).locator('[data-production-field="' + field + '"]')
-export async function edit(page: Page, field: string, row = 0) { await cell(page, field, row).getByRole('button', { name: /^编辑 / }).click(); return cell(page, field, row).locator('input, textarea, select') }
+export async function edit(page: Page, field: string, row = 0) { await cell(page, field, row).getByRole('button', { name: /^编辑 / }).click(); return cell(page, field, row).locator('input, textarea, select, [role=combobox]') }
 
 
 export async function saveChanges(page: Page) {

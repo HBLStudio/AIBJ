@@ -37,6 +37,7 @@ export function productionDetailWorkflowSteps(detail: ProductionDetail, choices:
     remakeResult: detail.remakeResult,
     workflowEvents: detail.workflowEvents,
     sourceSkipLaborConfirmation: detail.sourceSkipLaborConfirmation,
+    laborStatus: detail.laborStatus,
     needsMold: choices?.needsMold !== undefined ? choices.needsMold : payload.needsMold === true,
     needsCadConfirmation: choices?.needsCadConfirmation !== undefined ? choices.needsCadConfirmation : payload.needsCadConfirmation !== false,
     skipLaborConfirmation: choices?.needLaborConfirmation != null ? !choices.needLaborConfirmation : payload.skipLaborConfirmation === true,

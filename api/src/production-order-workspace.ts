@@ -39,7 +39,7 @@ import { readStoredFileAsset } from './stored-file-asset.js'
 import { productionDetailActionCapabilities, productionDetailFieldPermissions, productionDetailPayloadForRole } from './production-order-detail.js'
 import { productionCurrentQuoteLateralSql, productionSyncStatusSql } from './production-order-list-query.js'
 import { productionWorkflowEventsSql, productionSourceSkipLaborSql, productionWorkflowEvents } from './production-workflow-events.js'
-import { registerProductionBatchAssignmentRoute } from './production-batch-assignment.js'
+import { registerProductionHandlerAssignmentRoute } from './production-handler-assignment.js'
 import { registerProductionAssignmentDraftRoute } from './production-assignment-draft.js'
 
 
@@ -68,7 +68,7 @@ function statusCode(error: unknown) {
 export async function registerProductionWorkspaceRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
   await registerProductionListRoutes(app, config, pool)
   await registerProductionMediaTaskRoutes(app, config, pool)
-  await registerProductionBatchAssignmentRoute(app, config, pool)
+  await registerProductionHandlerAssignmentRoute(app, config, pool)
   await registerProductionAssignmentDraftRoute(app, config, pool)
   await registerProductionSupplierDraftRoute(app, config, pool)
 
@@ -85,6 +85,12 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     const result = await pool.query(
       `SELECT po.id, po.feishu_record_id, ${businessRecordIdSql('production', 'po.id')} AS business_id, po.sku, po.create_method, po.order_type, po.cad_result, po.cad_confirmed_at::text,
               sku_quote.payload #>> '{fields,SKU}' AS quote_sku,
+              COALESCE(NULLIF(BTRIM(po.payload->>'material'), ''), NULLIF(BTRIM(po.payload #>> '{fields,材质}'), ''),
+                NULLIF(BTRIM(sku_quote.payload #>> '{fields,材质}'), ''), (
+                  SELECT NULLIF(BTRIM(pq.payload #>> '{fields,材质}'), '') FROM production_quotes pq
+                   WHERE pq.deleted_at IS NULL AND (pq.production_order_id = po.id OR pq.production_record_id = po.feishu_record_id)
+                   ORDER BY pq.updated_at DESC, pq.id DESC LIMIT 1
+                )) AS material,
               po.sample_result, po.sample_confirmed_at::text, po.sample_returned_at::text, po.remake_result, po.shipped,
               po.void_status, po.workflow_status, po.handler_union_id, follower.name AS handler_name, po.salesperson_union_id,
               sales.name AS salesperson_name, po.payload, ${productionSyncStatusSql} AS sync_status, po.created_at::text,
@@ -99,6 +105,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
               quoter.feishu_union_id AS quoter_union_id, quoter.name AS quoter_name,
               purchaser.feishu_union_id AS purchaser_union_id, purchaser.name AS purchaser_name,
               COALESCE(current_pq.ambiguous, false) AS related_quote_ambiguous,
+              current_pq.labor_status,
               COALESCE(current_pq.contract_previously_issued, false) AS contract_previously_issued,
               ${productionWorkflowEventsSql('po')} AS workflow_events,
               ${productionSourceSkipLaborSql('po')} AS source_skip_labor_confirmation,
@@ -169,6 +176,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     return {
       id: row.id,
       ...productionListExtraValues(row.id, payload, canSeeSupplier),
+      material: row.material ?? null,
       supplier: canSeeSupplier && typeof payload.supplier === 'string' ? payload.supplier : null,
       businessId: row.business_id ?? null,
       feishuRecordId: row.feishu_record_id,
@@ -178,6 +186,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       createMethodLabel: productionCreateMethodLabel(row.create_method),
       orderType: row.order_type,
       status: productionListStatus({ createMethod: row.create_method, workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result, needsCadConfirmation: productionNeedsCadConfirmation(payload) }),
+      laborStatus: row.labor_status,
       actions: allowedActions,
       canSeeSupplier,
       followerSkuVisible: canSeeFollowerSku,

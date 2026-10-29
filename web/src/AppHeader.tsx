@@ -59,9 +59,9 @@ export function AppHeader(props: AppHeaderProps) {
                   <span>列表</span>
                 </button>
                 {activeWorkspace && !mobileProduction && <>
-                  <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-subtle" />
-                  <span className="max-w-28 truncate text-muted sm:max-w-none">{visibleWorkspaces.find((item) => item.id === activeWorkspace)?.name ?? '工作台'}</span>
-                  <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-subtle" />
+                  <ChevronRight size={14} aria-hidden="true" className="hidden shrink-0 text-subtle sm:block" />
+                  <span className="hidden max-w-28 truncate text-muted sm:inline sm:max-w-none">{visibleWorkspaces.find((item) => item.id === activeWorkspace)?.name ?? '工作台'}</span>
+                  <ChevronRight size={14} aria-hidden="true" className="hidden shrink-0 text-subtle sm:block" />
                   <span className="shrink-0 font-medium text-text">详情</span>
                 </>}
               </nav>

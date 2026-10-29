@@ -26,7 +26,12 @@ export function normalizeProductionStatus(status: string) {
   return status.trim() === '待寄回样品' ? '待提交样品图' : status
 }
 
-export function productionStatusDisplayLabel(status: string, orderType?: string | null) {
+export function productionStatusDisplayLabel(status: string, orderType?: string | null, laborStatus?: string | null) {
+  if (status === '工费确认中' && laborStatus !== undefined) {
+    if (laborStatus === '报价处理' || laborStatus === '退回报价') return '报价处理工费'
+    if (laborStatus === '老板审核') return '老板审核工费'
+    return '工费确认中'
+  }
   const labels: Record<string, string> = {
     待指派跟单员: '业务指派跟单',
     待提交CAD: '跟单提交CAD',

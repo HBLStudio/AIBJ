@@ -97,8 +97,13 @@ test('authors can privatize their own comments but not synced notes', () => {
 test('private visibility SQL keeps the comment on the record and gates by author or super admin', () => {
   assert.equal(
     privateCommentVisibleSql('c', '$2', '$3'),
-    "(c.comment_type <> 'private' OR c.author_union_id = $2 OR $3::boolean OR c.source_key = 'legacy_quote_details')",
+    "((c.comment_type <> 'private' AND (c.source_key IS NULL OR c.source_key NOT LIKE 'notification:%')) OR (c.source_key LIKE 'notification:%' AND (to_jsonb(c)->>'visible_to_union_id') = $2) OR ((c.source_key IS NULL OR c.source_key NOT LIKE 'notification:%') AND (c.author_union_id = $2 OR $3::boolean OR c.source_key = 'legacy_quote_details')))",
   )
+})
+
+test('system notification comments are visible only to their notification recipient', () => {
+  assert.equal(isPrivateCommentVisible('private', 'system', 'recipient-1', true, { sourceKey: 'notification:n-1', visibleToUnionId: 'recipient-1' }), true)
+  assert.equal(isPrivateCommentVisible('private', 'system', 'other', true, { sourceKey: 'notification:n-1', visibleToUnionId: 'recipient-1' }), false)
 })
 
 test('private visibility SQL lets bosses read quoter-authored comments', () => {

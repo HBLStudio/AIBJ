@@ -39,6 +39,7 @@ export function FieldSelect({
   renderOption,
   onChange,
   autoFocus = false,
+  openOnMount = false,
   onBlur,
   onCancel,
 }: {
@@ -56,10 +57,11 @@ export function FieldSelect({
   renderOption?: (option: FieldSelectOption) => ReactNode
   onChange: (value: string) => void
   autoFocus?: boolean
+  openOnMount?: boolean
   onBlur?: () => void
   onCancel?: () => void
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(openOnMount)
   const [query, setQuery] = useState('')
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({})
   const [highlighted, setHighlighted] = useState(0)

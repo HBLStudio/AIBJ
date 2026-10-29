@@ -45,7 +45,7 @@ export async function registerProductionAssignmentDraftRoute(app: FastifyInstanc
       await client.query('ROLLBACK').catch(() => undefined)
       request.log.error({ err: error }, 'Assignment draft save failed')
       const status = (error as { statusCode?: number }).statusCode ?? 500
-      return reply.code(status).send({ error: status < 500 && error instanceof Error ? error.message : 'production_batch_assignment_failed', requestId: request.id })
+      return reply.code(status).send({ error: status < 500 && error instanceof Error ? error.message : 'production_assignment_draft_failed', requestId: request.id })
     } finally { client.release() }
   })
 }

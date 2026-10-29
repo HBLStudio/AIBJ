@@ -2,6 +2,7 @@ import ExcelJS from 'exceljs'
 import path from 'node:path'
 import { resolveRepoRoot } from '../../shared/config.js'
 import { PRODUCTION_INVENTORY_SKU_STATUS, PRODUCTION_INVENTORY_WAREHOUSE } from '../../shared/production-inventory-export.js'
+import type { ProductionInventoryCombinedImage, ProductionInventoryImageRef } from './production-inventory-export-images.js'
 
 export type ProductionInventoryExportRow = {
   sku: string
@@ -9,8 +10,10 @@ export type ProductionInventoryExportRow = {
   supplier: string
   salesperson: string
   purchaser: string
-  productImages?: string[]
-  cadImages?: string[]
+  productImages?: ProductionInventoryImageRef[]
+  logoImages?: ProductionInventoryImageRef[]
+  cadImages?: ProductionInventoryImageRef[]
+  combinedImage?: ProductionInventoryCombinedImage | null
 }
 
 const TEMPLATE_COLUMN_COUNT = 77
@@ -48,6 +51,7 @@ export async function createProductionInventoryWorkbook(rows: ProductionInventor
   }
   for (const [index, item] of rows.entries()) {
     const row = sheet.getRow(index + 2)
+    row.height = item.combinedImage?.buffer?.length ? 90 : source.getRow(2).height
     for (let column = 1; column <= TEMPLATE_COLUMN_COUNT; column += 1) {
       copyCellStyle(source.getCell(2, column), row.getCell(column + TEMPLATE_COLUMN_OFFSET))
     }
@@ -62,8 +66,12 @@ export async function createProductionInventoryWorkbook(rows: ProductionInventor
     row.getCell('AD').value = item.salesperson || null
     row.getCell('AE').value = item.purchaser || null
     row.getCell('CA').value = item.salesperson || null
-    row.getCell(PRODUCT_IMAGE_COLUMN).value = item.productImages?.filter(Boolean).join(';') || null
-    row.getCell(CAD_IMAGE_COLUMN).value = item.cadImages?.filter(Boolean).join(';') || null
+    row.getCell(PRODUCT_IMAGE_COLUMN).value = null
+    row.getCell(CAD_IMAGE_COLUMN).value = null
+    if (item.combinedImage?.buffer?.length) {
+      const imageId = workbook.addImage({ buffer: item.combinedImage.buffer as unknown as NonNullable<ExcelJS.Image['buffer']>, extension: item.combinedImage.extension })
+      sheet.addImage(imageId, { tl: { col: PRODUCT_IMAGE_COLUMN - 1, row: index + 1 }, ext: { width: 240, height: 120 }, editAs: 'oneCell' })
+    }
     // The original AV (库存图片地址), now AX, and other unmapped columns stay empty.
   }
   const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(exportedAt).replaceAll('-', '')
