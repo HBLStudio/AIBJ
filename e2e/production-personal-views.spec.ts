@@ -9,7 +9,11 @@ async function createView(page: Page, name: string) {
   const dialog = page.getByRole('dialog', { name: '创建个人视图' })
   const [triggerBox, dialogBox] = await Promise.all([trigger.boundingBox(), dialog.boundingBox()])
   expect(triggerBox && dialogBox).toBeTruthy()
-  expect(Math.abs(dialogBox!.x - triggerBox!.x)).toBeLessThan(4)
+  const viewportWidth = page.viewportSize()!.width
+  const expectedLeft = Math.max(16, Math.min(triggerBox!.x, viewportWidth - dialogBox!.width - 16))
+  expect(Math.abs(dialogBox!.x - expectedLeft)).toBeLessThan(4)
+  expect(dialogBox!.x).toBeGreaterThanOrEqual(15)
+  expect(dialogBox!.x + dialogBox!.width).toBeLessThanOrEqual(viewportWidth - 15)
   await page.screenshot({ path: test.info().outputPath('personal-view-create-panel.png') })
   await dialog.getByRole('textbox', { name: '名称' }).fill(name)
   await dialog.getByRole('button', { name: '创建视图' }).click()
@@ -47,7 +51,12 @@ test('personal view supports rename copy default reload and deletion', async ({ 
   await copyDialog.getByRole('button', { name: '创建视图' }).click()
   await expect(personalViews(page).getByRole('button', { name: '业务常用 副本', exact: true })).toBeVisible()
   const ids = await personalViews(page).locator('button[data-personal-view]').evaluateAll((items) => items.map((item) => item.getAttribute('data-personal-view')))
-  await personalViews(page).locator('button[data-personal-view]').nth(1).dragTo(personalViews(page).locator('button[data-personal-view]').nth(0))
+  if (page.viewportSize()!.width < 1024) {
+    await page.getByRole('button', { name: '管理当前个人视图' }).click()
+    await page.getByRole('dialog', { name: '管理个人视图' }).getByRole('button', { name: '下移视图' }).click()
+  } else {
+    await personalViews(page).locator('button[data-personal-view]').nth(1).dragTo(personalViews(page).locator('button[data-personal-view]').nth(0))
+  }
   await expect.poll(() => personalViews(page).locator('button[data-personal-view]').first().getAttribute('data-personal-view')).not.toBe(ids[0])
   await search(page).fill('SHOULD-RESET-TO-DEFAULT')
   await page.reload()

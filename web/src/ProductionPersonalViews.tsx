@@ -135,7 +135,8 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
     const bounds = root.current?.getBoundingClientRect()
     if (!bounds) return
     const width = Math.min(360, window.innerWidth - 32)
-    setPanelLeft(Math.max(0, Math.min(event.currentTarget.getBoundingClientRect().left - bounds.left, bounds.width - width)))
+    const left = Math.max(16, Math.min(event.currentTarget.getBoundingClientRect().left, window.innerWidth - width - 16))
+    setPanelLeft(left - bounds.left)
   }
 
   return <div ref={root} className="relative flex min-w-0 flex-1 items-center gap-2">
