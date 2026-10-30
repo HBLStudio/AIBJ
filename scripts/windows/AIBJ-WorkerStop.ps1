@@ -42,7 +42,15 @@ public sealed class AibjQueryOnlyProcess : IDisposable {
 '@
 }
 
-function Open-AibjProcessQueryHandle([int]$ProcessId) { return [AibjQueryOnlyProcess]::new($ProcessId) }
+function Open-AibjProcessQueryHandle([int]$ProcessId) {
+  $monitor = [AibjQueryOnlyProcess]::new($ProcessId)
+  # A long-running Watcher can retain the older Add-Type class across reloads.
+  # Keep its original query handle and adapt the existing exit property.
+  if (-not $monitor.PSObject.Methods['IsExited']) {
+    $monitor | Add-Member ScriptMethod IsExited { return $this.HasExited }
+  }
+  return $monitor
+}
 
 function Open-AibjProcessExitMonitor([int]$ProcessId) {
   try { return Open-AibjProcessQueryHandle $ProcessId } catch {

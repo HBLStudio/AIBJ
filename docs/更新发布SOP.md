@@ -241,6 +241,8 @@ pwsh.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\Recover-AIBJ
   -NodeExe "C:\Program Files\nodejs\node.exe"
 ```
 
+补充故障：Watcher 恢复报 AibjQueryOnlyProcess 缺少 IsExited 时，检查常驻进程缓存旧 Add-Type 类的兼容性。WorkerStop 辅助脚本应为旧实例适配 IsExited，保留原查询句柄；运行旧类缓存和真实退出回归后，等待 Watcher 下一轮加载并确认事务消失、healthy 且连续失败归零。若手动 Recover 访问 Global 互斥锁被拒、但 Watcher 已在恢复，应让其完成；不得重启或强杀 Watcher 抢锁、改 Local 锁、提权或跳过原进程身份验证。
+
 ## 8. 发完写文档
 
 同一轮写入 `docs/会话与决策记录.md`：
