@@ -1,3 +1,5 @@
+import { useDetailErrorNotification } from './DetailErrorNotifications';
+import { useOperationNotify } from './OperationCenter';
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { matchingDetailRows } from "../../shared/detail-row-match";
 import { calculateCastingWeight, calculateQuoteCost, formatCalculationNumber, quoteCostFieldsWithDerivedWeight, type QuoteCalculation } from "../../shared/quote-calculation";
@@ -62,6 +64,8 @@ export function QuoteDetailRows({
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  useDetailErrorNotification(loadError, "明细加载失败");
+  const notify = useOperationNotify();
   const [reloadKey, setReloadKey] = useState(0);
   const [picker, setPicker] = useState<PickerState | null>(null);
   const [calculation, setCalculation] = useState<QuoteCalculation | null>(null);
@@ -322,9 +326,6 @@ export function QuoteDetailRows({
         setMessage("已保存并留档");
       }
       return true;
-    } catch (error) {
-      setMessage(readableApiError(error, "保存明细失败，请稍后重试。"));
-      throw error;
     } finally {
       setSaving(false);
     }
@@ -365,7 +366,7 @@ export function QuoteDetailRows({
       showDetailSection={showDetailSection}
       canConfigureReferenceTables={canConfigureReferenceTables}
       calculation={formulaCalculation}
-      onSave={() => saveRowsRef.current().catch(() => false)}
+      onSave={() => saveRowsRef.current().catch((reason) => { notify("failure", "保存明细失败", readableApiError(reason, "请稍后重试。")); return false; })}
       onRetryLoad={() => { setLoaded(false); setReloadKey((key) => key + 1); }}
       picker={picker}
       setPicker={setPicker}

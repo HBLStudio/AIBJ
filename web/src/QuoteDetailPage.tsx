@@ -1,3 +1,4 @@
+import { DetailErrorNotifications, DetailLoadRetry, useDetailErrorNotification } from './DetailErrorNotifications'
 import { UnsavedChangesDialog } from './UnsavedChangesDialog'
 import { LoadingStatus } from './LoadingStatus'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -12,7 +13,6 @@ import { imagesForPreview } from './detailImageSet'
 import { detailPublicRecordId, quoteDetailPath, useResolveFeishuRecordId } from './detailRecordId'
 import { useDetailSaveShortcut } from './detailSaveShortcut'
 import { readableApiError } from './errorMessages'
-import { useFocusFirstError } from './focusFirstError'
 import { runMutationWithReadReconciliation } from './mutationReconcile'
 import { useOperationCenter, useOperationNotify } from './OperationCenter'
 import { useAutoSaveDetailEdits } from './operationSettings'
@@ -52,8 +52,6 @@ export function QuoteDetailPage({ onRecordIdChange, onLegacyQuoteChange, onUrgen
   const quoteId = getQuoteDetailId(location.pathname)
   const markRecognitionViewed = Boolean((location.state as { markRecognitionViewed?: boolean } | null)?.markRecognitionViewed)
   const [selectedProductImageIndex, setSelectedProductImageIndex] = useState(0)
-  const [descriptionError, setDescriptionError] = useState<string | null>(null)
-  const [productFieldError, setProductFieldError] = useState<string | null>(null)
   const [productDraft, setProductDraft] = useState<ProductDraft>({ material: '', style: '', specification: '', qualityRequirement: DEFAULT_QUALITY_REQUIREMENT, castingWeight: '', customer: '', sku: '', description: '' })
   const [calculationFieldOverrides, setCalculationFieldOverrides] = useState<Record<string, unknown>>({})
   const [detailSave, setDetailSave] = useState<QuoteDetailSaveState | null>(null)
@@ -104,7 +102,6 @@ export function QuoteDetailPage({ onRecordIdChange, onLegacyQuoteChange, onUrgen
   }, [])
   const handleProductDraftChange = useCallback((field: Exclude<keyof ProductDraft, 'material' | 'style' | 'castingWeight'>, value: string) => {
     setProductDraft((current) => ({ ...current, [field]: value }))
-    if (field === 'description') setDescriptionError(null)
     if (field === 'specification') setCalculationFieldOverrides((current) => ({ ...current, 规格: value }))
   }, [])
   const handleMaterialChange = useCallback((material: string) => {
@@ -151,29 +148,23 @@ export function QuoteDetailPage({ onRecordIdChange, onLegacyQuoteChange, onUrgen
 
   const saveProductFields = async (fields: Record<string, string>) => {
     if (!quoteId || !canEditProductFields) throw new Error('保存报价字段失败')
-    setProductFieldError(null)
-    try {
-      const payload = await runMutationWithReadReconciliation(
-        () => requestJson<QuoteRow>(`/api/quotes/${encodeURIComponent(quoteId)}`, {
-          method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(fields),
-        }),
-        () => requestJson<QuoteRow>(`/api/quotes/${encodeURIComponent(quoteId)}`),
-        (current) => Object.entries(fields).every(([key, value]) => {
-          if (key === 'kGoldPlainChainBusinessId') return true
-          if (key === 'customer' || key === 'sku' || key === 'material' || key === 'style' || key === 'description') return current[key] === value
-          const recognition = parseRecognition(current.recognitionResult)
-          const normalized = key === 'specification' ? recognition.spec : key === 'qualityRequirement' ? recognition.qualityRequirement : recognition.castingWeight
-          return normalized === value || (value === '' && normalized === '—')
-        }),
-      )
-      setQuote((current) => current
-        ? { ...payload, images: current.images, image: current.image }
-        : payload)
-      setPersistedMaterialStyle({ material: payload.material ?? '', style: payload.style ?? '' })
-    } catch (reason) {
-      setProductFieldError(readableError(reason, '保存报价字段失败'))
-      throw reason
-    }
+    const payload = await runMutationWithReadReconciliation(
+      () => requestJson<QuoteRow>(`/api/quotes/${encodeURIComponent(quoteId)}`, {
+        method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(fields),
+      }),
+      () => requestJson<QuoteRow>(`/api/quotes/${encodeURIComponent(quoteId)}`),
+      (current) => Object.entries(fields).every(([key, value]) => {
+        if (key === 'kGoldPlainChainBusinessId') return true
+        if (key === 'customer' || key === 'sku' || key === 'material' || key === 'style' || key === 'description') return current[key] === value
+        const recognition = parseRecognition(current.recognitionResult)
+        const normalized = key === 'specification' ? recognition.spec : key === 'qualityRequirement' ? recognition.qualityRequirement : recognition.castingWeight
+        return normalized === value || (value === '' && normalized === '—')
+      }),
+    )
+    setQuote((current) => current
+      ? { ...payload, images: current.images, image: current.image }
+      : payload)
+    setPersistedMaterialStyle({ material: payload.material ?? '', style: payload.style ?? '' })
   }
 
   const openSyncCandidates = () => {
@@ -270,7 +261,6 @@ export function QuoteDetailPage({ onRecordIdChange, onLegacyQuoteChange, onUrgen
     detailSave,
     saveProductFields,
     setCatalogPick,
-    setDescriptionError,
     setOperationRecordsRefreshKey,
   })
   saveAllRef.current = saveAll
@@ -290,7 +280,7 @@ export function QuoteDetailPage({ onRecordIdChange, onLegacyQuoteChange, onUrgen
     onSave: requestSaveAll,
   })
   const leaveWarning = useUnsavedChangesWarning(globalCanSave && !globalIsSaving)
-  useFocusFirstError([error, productFieldError, descriptionError].filter(Boolean).join('|'))
+  useDetailErrorNotification(error, '报价详情加载失败', true)
   const emptyAutoSaveDescription = Boolean(changedProductFields.description !== undefined && !changedProductFields.description.trim())
   useQuoteAutoSave({
     enabled: autoSaveDetailEdits,
@@ -313,10 +303,10 @@ export function QuoteDetailPage({ onRecordIdChange, onLegacyQuoteChange, onUrgen
   })
 
   return (
-    <section data-detail-page className="flex h-full min-h-0 flex-1 flex-col items-stretch gap-4 overflow-y-auto xl:flex-row xl:overflow-hidden">
+    <DetailErrorNotifications><section data-detail-page className="flex h-full min-h-0 flex-1 flex-col items-stretch gap-4 overflow-y-auto xl:flex-row xl:overflow-hidden">
       <div data-detail-scroll className="min-w-0 space-y-4 overflow-visible xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
         {loading && <div className="rounded-lg border border-[#dce5e6] bg-white px-4 py-10 text-center text-sm text-[#607078]"><LoadingStatus>正在加载报价详情...</LoadingStatus></div>}
-        {!loading && error && <div role="alert" tabIndex={-1} className="rounded-lg border border-[#f4c8be] bg-[#fff7f5] px-4 py-3 text-sm text-[#a94a36]">{error}</div>}
+        {!loading && error && <DetailLoadRetry />}
 
         {!loading && quote && (
           <>
@@ -341,8 +331,6 @@ export function QuoteDetailPage({ onRecordIdChange, onLegacyQuoteChange, onUrgen
               globalIsSaving={globalIsSaving}
               pricingRefreshKey={pricingRefreshKey}
               derivedSemiFinishedWeight={quote.calculation && quote.calculation.inputs.fields.半成品重量 != null ? String(quote.calculation.inputs.fields.半成品重量) : undefined}
-              productFieldError={productFieldError}
-              descriptionError={descriptionError}
               onOpenSyncCandidates={openSyncCandidates}
               onSaveAll={saveAllForWorkflow}
               onSaveRequested={requestSaveAll}
@@ -392,6 +380,6 @@ export function QuoteDetailPage({ onRecordIdChange, onLegacyQuoteChange, onUrgen
 
       {quote && quoteId ? <QuoteCommentPanel recordId={quoteId} canEdit={Boolean(quote)} canMarkQuoterComment={canMarkQuoterComment} refreshKey={operationRecordsRefreshKey} /> : null}
       {leaveWarning && <UnsavedChangesDialog warning={leaveWarning} details={unsavedDetails} />}
-    </section>
+    </section></DetailErrorNotifications>
   )
 }

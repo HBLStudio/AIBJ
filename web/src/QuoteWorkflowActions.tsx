@@ -1,3 +1,4 @@
+import { useDetailErrorNotification } from './DetailErrorNotifications'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { ArrowRightLeft, Check, RotateCcw, Send, X, Zap } from 'lucide-react'
@@ -37,6 +38,7 @@ export function QuoteWorkflowActions({ recordId, recordTitle, status, roles, ena
   const [defaultUnionId, setDefaultUnionId] = useState('')
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const notificationErrors = useDetailErrorNotification(error, '报价处理失败')
   const [urgentSubmit, setUrgentSubmit] = useState(false)
   const [quota, setQuota] = useState<QuoteUrgentQuota | null>(null)
   const startOperation = useOperationCenter()
@@ -200,7 +202,7 @@ export function QuoteWorkflowActions({ recordId, recordTitle, status, roles, ena
   const confirmLabel = selectedAction === 'submit_review' ? (urgentSubmit ? '加急提交' : '提交审核') : selectedAction === 'approve' ? '确认通过' : selectedAction === 'return' ? '确认退回' : '确认转交'
   const confirmDisabled = (selectedAction === 'submit_review' && !targetUnionId) || (selectedAction === 'return' && !reason.trim()) || (selectedAction === 'transfer' && (!targetUnionId || !reason.trim()))
   const triggers = <>
-      {error && <p className="mr-auto text-xs text-[#a94a36]">{error}</p>}
+      {!notificationErrors && error && <p className="mr-auto text-xs text-[#a94a36]">{error}</p>}
       {visibleSubmit && <UiSplitButton variant="primary" icon={Send} disabled={!enabled} label="提交审核" menuAriaLabel="加急提交" items={[{ label: '加急提交', disabled: remaining <= 0, onSelect: () => openDialog('submit_review', true) }]} onClick={() => openDialog('submit_review')} />}
       {visibleReview && <UiButton variant="primary" icon={Check} title={enabled ? '打开报价处理' : '预览模式：查看报价处理'} onClick={() => openDialog('approve')}>处理报价</UiButton>}
       {visibleUrgent && <UiButton variant="secondary" icon={Zap} disabled={!enabled || remaining <= 0} title={urgentDisabledReason ?? (enabled ? '加急催促报价员' : '预览模式：查看加急')} onClick={() => void runUrgent()}>加急</UiButton>}
@@ -225,7 +227,7 @@ export function QuoteWorkflowActions({ recordId, recordTitle, status, roles, ena
             <label className="mt-4 block text-sm text-[#40525b]"><span>转交报价员</span><QuoteAssigneePicker value={targetUnionId} options={quoters} defaultUnionId={defaultUnionId} onChange={setTargetUnionId} triggerAriaLabel="转交报价员" /></label>
             <label className="mt-3 block text-sm text-[#40525b]"><span>转交说明（必填）</span><textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={2000} rows={3} placeholder="请输入转交说明，提交后会保存到评论区" className="mt-1.5 w-full resize-y rounded-md border border-[#dce5e6] px-3 py-2 text-sm leading-6 text-[#2a3c45] outline-none focus:border-[#6fb9aa] focus:ring-2 focus:ring-[#d9f3eb]" /></label>
           </>}
-          {error && <p role="alert" className="mt-3 text-sm text-[#a94a36]">{error}</p>}
+          {!notificationErrors && error && <p role="alert" className="mt-3 text-sm text-[#a94a36]">{error}</p>}
         </div>
         <footer className="flex justify-end gap-2 border-t border-[#e5ebec] bg-[#fbfdfc] px-5 py-4">
           <button type="button" onClick={closeDialog} className="h-9 rounded-md border border-[#dce5e6] bg-white px-4 text-sm font-semibold text-[#607078] hover:bg-[#f4f7f6]">取消</button>

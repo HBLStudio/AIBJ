@@ -1,4 +1,5 @@
 import { LoadingStatus } from './LoadingStatus'
+import { useDetailErrorScope } from './DetailErrorNotifications'
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Plus } from "lucide-react";
 import { allowedDetailGroups, costItemsFromRequiredRecognitionFields, isDetailGroupAllowed, requiredRecognitionFields } from "../../shared/detail-rules";
@@ -72,6 +73,7 @@ export function QuoteDetailContent({
   createCastingRow,
   onCastingFeeDeleted,
 }: Props) {
+  const notificationErrors = useDetailErrorScope();
   const [detailMenuOpen, setDetailMenuOpen] = useState(false);
   const detailMenuButtonRef = useRef<HTMLButtonElement>(null);
   const [activeQuoterGroup, setActiveQuoterGroup] = useState<string | null>(null);
@@ -200,13 +202,14 @@ export function QuoteDetailContent({
   return (
     <>
       {showQuoterFormula && <QuoterCostFormula calculation={calculation} rows={rows} material={material} editableGroups={formulaEditableGroups} requiredCostItems={formulaCostItems} onEditGroup={loaded && !loadError ? openEditor : undefined} />}
+      {loadError && (!showDetailSection || (catalogQuote && !isSalesView)) && <button type="button" onClick={onRetryLoad} className="rounded border border-[#dce5e6] bg-white px-3 py-2 text-sm text-[#087f68]">重试加载</button>}
       <div className={showDetailSection && (!catalogQuote || isSalesView) ? "min-w-0 overflow-hidden rounded-lg border border-[#dce5e6] bg-white" : "hidden"}>
         <div className="flex items-center justify-between border-b border-[#edf1f2] px-4 py-3">
           <h3 className="text-sm font-semibold text-[#2a3c45]">{sectionTitle}</h3>
           <div className="relative flex items-center gap-3 text-xs text-[#607078]">
             <span className={loadError ? "text-[#a94a36]" : undefined}>
               {loadError
-                ? loadError
+                ? notificationErrors ? null : loadError
                 : loaded
                   ? saving
                     ? "保存中..."

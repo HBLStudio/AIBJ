@@ -1,3 +1,4 @@
+import { useDetailErrorNotification } from './DetailErrorNotifications'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, Filter, RotateCcw, Search, X } from 'lucide-react'
@@ -79,6 +80,7 @@ export function ColumnFilterMenu({ field, filterField, selectedFilter, sortField
 }
 
 export function ReferencePickerModal({ label, category, records, page, pageSize, total, columns, availableColumns, filterFields, hiddenColumns, canConfigure, columnFilters, sortField, cascadeFilters = [], showCascade = false, hideFilters = false, search, loading, error, replace, title, onSearchChange, onPageChange, onSelect, onColumnFiltersChange, onSortChange, onReload, onCascadeFiltersChange, onViewSaved, onClose }: Props) {
+  const notificationErrors = useDetailErrorNotification(error, '参考资料加载失败')
   const preview = useImagePreview()
   const [openFilter, setOpenFilter] = useState<{ column: string; rect: DOMRect } | null>(null)
   const [brokenImages, setBrokenImages] = useState<Set<string>>(new Set())
@@ -180,7 +182,7 @@ export function ReferencePickerModal({ label, category, records, page, pageSize,
         </div>
         <div data-reference-picker-scroll className="min-h-0 flex-1 overflow-auto" onScroll={() => setOpenFilter(null)}>
           {loading && records.length === 0 && <div className="px-5 py-12 text-center text-sm text-[#607078]">正在搜索参考表...</div>}
-          {!loading && error && <div role="alert" className="m-5 flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-3 text-sm text-[#a94a36]"><span className="min-w-0">{error}</span><button type="button" onClick={onReload} title="重试加载参考表" aria-label="重试加载参考表" className="inline-grid size-8 shrink-0 place-items-center rounded-md border border-[#e6aa9c] bg-white hover:bg-[#fff7f5]"><RotateCcw size={14} /></button></div>}
+          {!loading && error && <div role={notificationErrors ? undefined : "alert"} className="m-5 flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-3 text-sm text-[#a94a36]">{!notificationErrors && <span className="min-w-0">{error}</span>}<button type="button" onClick={onReload} title="重试加载参考表" aria-label="重试加载参考表" className="inline-grid size-8 shrink-0 place-items-center rounded-md border border-[#e6aa9c] bg-white hover:bg-[#fff7f5]"><RotateCcw size={14} /></button></div>}
           {!loading && !error && records.length === 0 && <div className="m-5 rounded-md border border-dashed border-[#dce5e6] px-4 py-12 text-center text-sm text-[#607078]"><p>没有匹配的参考记录</p><div className="mt-3 flex justify-center gap-2"><button type="button" onClick={() => onColumnFiltersChange([])} disabled={columnFilters.length === 0} className="h-8 rounded border border-[#dce5e6] px-2 text-xs text-[#607078] hover:bg-[#f4f7f6] disabled:cursor-not-allowed disabled:opacity-50">清除筛选</button><button type="button" onClick={onReload} className="h-8 rounded border border-[#dce5e6] px-2 text-xs text-[#607078] hover:bg-[#f4f7f6]">重新加载</button></div></div>}
           {!error && records.length > 0 && (
             <table className={`w-full table-fixed border-separate border-spacing-0 text-left text-[13px] text-[#40525b] transition-opacity ${loading ? 'opacity-55' : 'opacity-100'}`} style={{ minWidth: tableMinWidth }}>

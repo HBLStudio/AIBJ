@@ -1,3 +1,4 @@
+import { DetailErrorNotifications, DetailLoadRetry, useDetailErrorNotification } from './DetailErrorNotifications'
 import { UnsavedChangesDialog } from './UnsavedChangesDialog'
 import { LoadingStatus } from './LoadingStatus'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -26,7 +27,6 @@ import { detailPublicRecordId, laborDetailPath, shouldCanonicalizeDetailId, useR
 import { looksLikeLocalUuid } from '../../shared/job-labels'
 import { useDetailSaveShortcut } from './detailSaveShortcut'
 import { useUnsavedChangesWarning } from './useUnsavedChangesWarning'
-import { useFocusFirstError } from './focusFirstError'
 import { useAutoSaveDetailEdits } from './operationSettings'
 import { laborAutoSaveFieldsDirty, useDetailAutoSave } from './quoteAutoSave'
 
@@ -65,6 +65,7 @@ export function LaborDetailPage({ onRecordIdChange, onLocalLaborIdChange, onLega
     let leavePage = false
     const controller = new AbortController()
     setLoading(true)
+    setError(null)
     setDetail(null)
     onRecordIdChange?.(null)
     onLocalLaborIdChange?.(null)
@@ -148,7 +149,7 @@ export function LaborDetailPage({ onRecordIdChange, onLocalLaborIdChange, onLega
       if (Object.keys(fields).length && canSaveFields) {
         await requestJson(`/api/labor-fee-confirmations/${encodeURIComponent(recordId)}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fields }) })
       }
-      if (currentDetailSave?.canSave && !(await currentDetailSave.save())) throw new Error('工费明细保存失败，请检查页面提示后重试')
+      if (currentDetailSave?.canSave && !(await currentDetailSave.save())) throw new Error('工费明细保存失败，请稍后重试')
       originalDraft.current = { ...currentDraft }
       applyDraftToDetail(currentDraft)
       setOperationRecordsRefreshKey((current) => current + 1)
@@ -240,7 +241,7 @@ export function LaborDetailPage({ onRecordIdChange, onLocalLaborIdChange, onLega
     onSave: save,
   })
   const leaveWarning = useUnsavedChangesWarning(laborCanSave && !laborSavingAny)
-  useFocusFirstError(error)
+  useDetailErrorNotification(error, '工费详情加载失败', true)
   useDetailAutoSave({
     enabled: autoSaveDetailEdits,
     canSave: laborCanSave,
@@ -323,10 +324,10 @@ export function LaborDetailPage({ onRecordIdChange, onLocalLaborIdChange, onLega
   }, [detail])
 
   return (
-    <section data-detail-page className="flex h-full min-h-0 flex-1 flex-col items-stretch gap-4 overflow-y-auto xl:flex-row xl:overflow-hidden">
+    <DetailErrorNotifications><section data-detail-page className="flex h-full min-h-0 flex-1 flex-col items-stretch gap-4 overflow-y-auto xl:flex-row xl:overflow-hidden">
       <div data-detail-scroll className="min-h-0 min-w-0 flex-1 space-y-4 overflow-visible xl:overflow-y-auto">
         {loading && <div className="rounded-lg border border-[#dce5e6] bg-white px-4 py-10 text-center text-sm text-[#607078]"><LoadingStatus>正在加载工费详情...</LoadingStatus></div>}
-        {!loading && error && <div role="alert" tabIndex={-1} className="rounded-lg border border-[#f4c8be] bg-[#fff7f5] px-4 py-3 text-sm text-[#a94a36]">{error}</div>}
+        {!loading && error && <DetailLoadRetry />}
         {!loading && detail && (
           <LaborDetailProductInfo
             detail={detail}
@@ -387,7 +388,7 @@ export function LaborDetailPage({ onRecordIdChange, onLocalLaborIdChange, onLega
         onClose={() => setLinkQuoteOpen(false)}
       />}
       {leaveWarning && <UnsavedChangesDialog warning={leaveWarning} />}
-    </section>
+    </section></DetailErrorNotifications>
   )
 }
 

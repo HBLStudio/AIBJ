@@ -136,7 +136,7 @@ export function useOperations() {
 }
 
 function ToastViewport({ toasts, onDismiss }: { toasts: OperationToast[]; onDismiss: (id: string) => void }) {
-  return <div data-operation-toast aria-live="polite" aria-atomic="true" className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[min(380px,calc(100vw-32px))] flex-col items-end gap-2">{toasts.map((toast) => {
+  return <div data-operation-toast aria-live="polite" aria-atomic="true" className="pointer-events-none fixed bottom-4 right-4 z-[200] flex w-[min(380px,calc(100vw-32px))] flex-col items-end gap-2">{toasts.map((toast) => {
     const Icon = toast.tone === 'success' ? CheckCircle2 : toast.tone === 'failure' ? CircleAlert : LoaderCircle
     const opensInbox = toast.tone !== 'success'
     return <section

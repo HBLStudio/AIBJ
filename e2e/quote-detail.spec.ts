@@ -1278,7 +1278,8 @@ test('shows a traceable error when review assignees cannot load', async ({ page 
   await page.goto('/quotes/e2e-local-001')
   await page.getByRole('button', { name: '提交审核' }).click()
   const dialog = page.getByRole('dialog', { name: '提交审核' })
-  await expect(dialog.getByRole('alert')).toContainText('所选报价员不可用，请重新选择。 请求 ID：e2e-assignee-load-1')
+  await expect(page.locator('[data-operation-toast]').getByRole('alert')).toContainText('所选报价员不可用，请重新选择。 请求 ID：e2e-assignee-load-1')
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: '提交审核' })).toBeDisabled()
   expect(assigneeRequests).toBe(1)
 })
@@ -1565,6 +1566,7 @@ test('saves pending gold price before product fields when approving a quote', as
 })
 
 test('shows the docked comment panel and sends a quote comment', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   let sendAttempts = 0
   const comments = [{ id: 'e2e-comment-001', authorName: '测试业务员', authorUnionId: 'e2e-sales-union', authorAvatarUrl: null, body: '已有评论', createdAt: '2026-09-01T09:01:00.000Z', attachments: [], mentions: [] }]
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(userPayload) }))
@@ -1600,7 +1602,8 @@ test('shows the docked comment panel and sends a quote comment', async ({ page }
   const editor = panel.locator('[contenteditable="true"]')
   await editor.fill('请确认报价明细')
   await panel.getByRole('button', { name: '发送评论' }).click()
-  await expect(panel.getByText('评论发送失败，请稍后重试。 请求 ID：e2e-comments-send-1')).toBeVisible()
+  await expect(page.locator('[data-operation-toast]').getByRole('alert').filter({ hasText: 'e2e-comments-send-1' })).toContainText('评论发送失败，请稍后重试。 请求 ID：e2e-comments-send-1')
+  await expect(panel).not.toContainText('e2e-comments-send-1')
   await expect(editor).toHaveText('请确认报价明细')
   await panel.getByRole('button', { name: '重试发送' }).click()
   await expect(panel.getByText('请确认报价明细')).toBeVisible()
@@ -1608,6 +1611,7 @@ test('shows the docked comment panel and sends a quote comment', async ({ page }
 })
 
 test('shows a traceable comment load error and recovers on retry', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   let commentsReady = false
   const comments = [{ id: 'e2e-comment-retry', authorName: '测试业务员', authorUnionId: 'e2e-sales-union', authorAvatarUrl: null, body: '恢复后的评论', createdAt: '2026-09-01T09:03:00.000Z', attachments: [], mentions: [] }]
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(userPayload) }))
@@ -1638,7 +1642,8 @@ test('shows a traceable comment load error and recovers on retry', async ({ page
 
   await page.goto('/quotes/e2e-local-001')
   const panel = await expectDockedCommentPanel(page)
-  await expect(panel.getByText('评论加载失败，请稍后重试。 请求 ID：e2e-comments-load-1')).toBeVisible()
+  await expect(page.locator('[data-operation-toast]').getByRole('alert').filter({ hasText: 'e2e-comments-load-1' })).toContainText('评论加载失败，请稍后重试。 请求 ID：e2e-comments-load-1')
+  await expect(panel).not.toContainText('e2e-comments-load-1')
   commentsReady = true
   await panel.getByRole('button', { name: '重试加载' }).click()
   await expect(panel.getByText('恢复后的评论')).toBeVisible()
@@ -1760,7 +1765,8 @@ test('retries a reference picker load failure without closing the detail page', 
   await expect(picker.getByLabel('搜索参考记录')).toBeFocused()
   await page.keyboard.press('Shift+Tab')
   await expect(picker.getByRole('button', { name: '关闭参考表选择' })).toBeFocused()
-  await expect(picker.getByRole('alert')).toContainText('加载参考表失败，请稍后重试。 请求 ID：e2e-reference-load-1')
+  await expect(page.locator('[data-operation-toast]').getByRole('alert').filter({ hasText: 'e2e-reference-load-1' })).toContainText('加载参考表失败，请稍后重试。 请求 ID：e2e-reference-load-1')
+  await expect(picker.getByRole('alert')).toHaveCount(0)
   await picker.getByRole('button', { name: '重试加载参考表' }).click()
   await expect.poll(() => referenceLoads).toBe(2)
   await expect(picker.getByText('没有匹配的参考记录')).toBeVisible()
@@ -1840,8 +1846,9 @@ test('retries sync candidate load failure without closing the modal', async ({ p
   await page.getByRole('heading', { name: '产品信息' }).waitFor()
   await page.getByRole('button', { name: '从其他报价同步' }).click()
   const modal = page.getByRole('dialog', { name: '从其他报价同步' })
-  await expect(modal).toContainText('仅显示同一款式且材质为 S925、合金或铜的报价。按材质和款式匹配明细')
-  await expect(modal.getByRole('alert')).toContainText('加载可同步报价失败，请稍后重试。 请求 ID：e2e-sync-candidates-1')
+  await expect(modal).toContainText('仅显示同一款式且材质为 S925、合金或铜的报价。')
+  await expect(page.locator('[data-operation-toast]').getByRole('alert').filter({ hasText: 'e2e-sync-candidates-1' })).toContainText('加载可同步报价失败，请稍后重试。 请求 ID：e2e-sync-candidates-1')
+  await expect(modal.getByRole('alert')).toHaveCount(0)
   retryRequested = true
   await modal.getByRole('button', { name: '重试加载可同步报价' }).click()
   await expect.poll(() => candidateLoads).toBeGreaterThanOrEqual(2)

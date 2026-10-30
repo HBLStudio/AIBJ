@@ -1,3 +1,4 @@
+import { useDetailErrorNotification } from './DetailErrorNotifications'
 import { LoadingStatus } from './LoadingStatus'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Info, RotateCcw } from 'lucide-react'
@@ -43,6 +44,7 @@ export function QuotePricingInputs({ quoteId, refreshKey = 0, isSalesView, previ
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  useDetailErrorNotification(error, '报价输入加载失败')
   const savedRef = useRef<PricingInputs | null>(null)
   const loadedQuoteIdRef = useRef<string | null>(null)
   const loadSequenceRef = useRef(0)
@@ -59,6 +61,7 @@ export function QuotePricingInputs({ quoteId, refreshKey = 0, isSalesView, previ
       setData(null)
     }
     if (!savedRef.current) setLoading(true)
+    setError(null)
     try {
       const params = new URLSearchParams()
       if (previewMaterial?.trim()) params.set('previewMaterial', previewMaterial.trim())
@@ -116,9 +119,6 @@ export function QuotePricingInputs({ quoteId, refreshKey = 0, isSalesView, previ
       savedRef.current = payload
       onCalculationChange(payload.calculation)
       return true
-    } catch (reason) {
-      setError(displayError(reason, '保存报价输入失败'))
-      return false
     } finally {
       setSaving(false)
     }
@@ -141,8 +141,7 @@ export function QuotePricingInputs({ quoteId, refreshKey = 0, isSalesView, previ
     const patch = pendingPatch()
     if (!Object.keys(patch).length) return true
     if ('quoteQuantity' in patch && !/^\d*$/.test(String(patch.quoteQuantity))) {
-      setError('报价数量必须为整数')
-      return false
+      throw new Error('报价数量必须为整数')
     }
     return save(patch)
   }, [pendingPatch, save])
@@ -176,7 +175,7 @@ export function QuotePricingInputs({ quoteId, refreshKey = 0, isSalesView, previ
   }, [])
 
   if (loading && !data) return <div className="text-xs text-[#8a979d]"><LoadingStatus>正在加载报价输入...</LoadingStatus></div>
-  if (!data) return <div className="flex items-center gap-2 text-xs text-[#a94a36]"><p>{error ?? '报价输入加载失败'}</p><button type="button" onClick={() => void loadInputs()} title="重试加载报价输入" aria-label="重试加载报价输入" className="inline-grid size-7 place-items-center rounded border border-[#e6aa9c] bg-white hover:bg-[#fff7f5]"><RotateCcw size={13} /></button></div>
+  if (!data) return <div className="flex items-center gap-2 text-xs text-[#a94a36]"><button type="button" onClick={() => void loadInputs()} title="重试加载报价输入" aria-label="重试加载报价输入" className="inline-grid size-7 place-items-center rounded border border-[#e6aa9c] bg-white hover:bg-[#fff7f5]"><RotateCcw size={13} /></button></div>
   const inputClass = pricingInputClass(data.canEdit)
 
   return <>
@@ -208,6 +207,5 @@ export function QuotePricingInputs({ quoteId, refreshKey = 0, isSalesView, previ
       </label>
       {data.showLinks && !isSalesView && <QuoteLinkField links={data.links} canEdit={data.canEditLinks} inputClass={inputClass} disabled={saving} onChange={(links) => setData({ ...data, links })} />}
     </div>
-    {error && <p className="text-xs text-[#a94a36]">{error}</p>}
   </>
 }

@@ -29,11 +29,10 @@ type SaveContext = {
   detailSave: QuoteDetailSaveState | null
   saveProductFields: (fields: Record<string, string>) => Promise<void>
   setCatalogPick: Setter<KGoldPlainChainSnapshot | null>
-  setDescriptionError: Setter<string | null>
   setOperationRecordsRefreshKey: Setter<number>
 }
 
-export async function saveQuoteDetailChanges({ globalSaving, globalCanSave, setGlobalSaving, productDirty, catalogDirty, changedProductFields, catalogPick, syncDraftId, titleId, setSyncDraftId, setSyncPreview, setPricingRefreshKey, setQuote, setPersistedMaterialStyle, productDraft, pricingSave, detailSave, saveProductFields, setCatalogPick, setDescriptionError, setOperationRecordsRefreshKey }: SaveContext) {
+export async function saveQuoteDetailChanges({ globalSaving, globalCanSave, setGlobalSaving, productDirty, catalogDirty, changedProductFields, catalogPick, syncDraftId, titleId, setSyncDraftId, setSyncPreview, setPricingRefreshKey, setQuote, setPersistedMaterialStyle, productDraft, pricingSave, detailSave, saveProductFields, setCatalogPick, setOperationRecordsRefreshKey }: SaveContext) {
     if (globalSaving) return false
     if (!globalCanSave) return true
     setGlobalSaving(true)
@@ -54,7 +53,7 @@ export async function saveQuoteDetailChanges({ globalSaving, globalCanSave, setG
       // Sync, product and detail writes validate the complete calculation against
       // persisted inputs. Stop here on failure so a sync refresh cannot lose edits.
       if (pricingSave?.canSave) {
-        if (!await pricingSave.save()) throw new Error('保存报价输入失败，请检查输入区提示后重试')
+        if (!await pricingSave.save()) throw new Error('保存报价输入失败，请稍后重试')
         savedAny = true
       }
       if (syncDraftId) {
@@ -99,7 +98,6 @@ export async function saveQuoteDetailChanges({ globalSaving, globalCanSave, setG
       }
       if (pendingProductDirty) {
         if ('description' in pendingProductFields && !pendingProductFields.description.trim()) {
-          setDescriptionError('产品描述不能为空')
           rememberFailure(new Error('产品描述不能为空'), '产品描述不能为空')
         } else {
           try {
@@ -107,7 +105,6 @@ export async function saveQuoteDetailChanges({ globalSaving, globalCanSave, setG
             setCatalogPick(null)
             if (quoteProductSaveReloadsPricing(pendingProductFields)) setPricingRefreshKey((current) => current + 1)
             savedAny = true
-            setDescriptionError(null)
           } catch (reason) {
             rememberFailure(reason, '保存报价字段失败')
           }

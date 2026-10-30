@@ -1,3 +1,4 @@
+import { useDetailErrorNotification } from './DetailErrorNotifications'
 import { LoadingStatus } from './LoadingStatus'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ImagePlus, Send, X } from 'lucide-react'
@@ -43,6 +44,7 @@ export function QuoteComments({ recordId, canEdit, canMarkQuoterComment, endpoin
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const notificationErrors = useDetailErrorNotification(error, '评论操作失败')
   const [errorKind, setErrorKind] = useState<'load' | 'send' | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const editor = useRef<HTMLDivElement>(null)
@@ -63,6 +65,7 @@ export function QuoteComments({ recordId, canEdit, canMarkQuoterComment, endpoin
     commentsControllerRef.current = controller
     const requestVersion = ++commentsRequestVersionRef.current
     setLoading(true)
+    setError(null)
     try {
       const result = await requestJson<{ comments?: QuoteComment[] }>(`${endpointPrefix}/${encodeURIComponent(recordId)}/comments`, { signal: controller.signal })
       if (controller.signal.aborted || requestVersion !== commentsRequestVersionRef.current || !mountedRef.current) return
@@ -344,7 +347,7 @@ export function QuoteComments({ recordId, canEdit, canMarkQuoterComment, endpoin
             onPrivatize={(item) => void setCommentPrivate(item)}
           />
         ))}
-        {error && <div className="flex items-center gap-2 text-xs text-[#a94a36]"><p className="min-w-0 flex-1">{error}</p>{errorKind === 'load' && <button type="button" onClick={() => void loadComments()} className="shrink-0 rounded border border-[#f0c5bb] px-2 py-1 font-semibold text-[#a94a36] hover:bg-[#fff7f5]">重试加载</button>}{errorKind === 'send' && <button type="button" onClick={() => void submit()} disabled={sending} className="shrink-0 rounded border border-[#f0c5bb] px-2 py-1 font-semibold text-[#a94a36] hover:bg-[#fff7f5] disabled:opacity-50">{editingComment ? '重试修改' : '重试发送'}</button>}</div>}
+        {error && <div className="flex items-center gap-2 text-xs text-[#a94a36]">{!notificationErrors && <p className="min-w-0 flex-1">{error}</p>}{errorKind === 'load' && <button type="button" onClick={() => void loadComments()} className="shrink-0 rounded border border-[#f0c5bb] px-2 py-1 font-semibold text-[#a94a36] hover:bg-[#fff7f5]">重试加载</button>}{errorKind === 'send' && <button type="button" onClick={() => void submit()} disabled={sending} className="shrink-0 rounded border border-[#f0c5bb] px-2 py-1 font-semibold text-[#a94a36] hover:bg-[#fff7f5] disabled:opacity-50">{editingComment ? '重试修改' : '重试发送'}</button>}</div>}
         </div>
       </div>
       <div className={`relative shrink-0 border-t border-[#edf1f2] bg-white ${compact ? 'p-2' : 'p-3'}`}>

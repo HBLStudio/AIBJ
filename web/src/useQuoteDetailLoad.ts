@@ -38,6 +38,7 @@ export function useQuoteDetailLoad({ quoteId, markRecognitionViewed, resetDraft,
     let cancelled = false
     const controller = new AbortController()
     setLoading(true)
+    setError(null)
     setQuote(null)
     resetDraftRef.current()
     onRecordIdChange?.(null)

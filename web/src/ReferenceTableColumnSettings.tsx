@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useDetailErrorNotification } from './DetailErrorNotifications'
 import { Columns3, Eye, EyeOff, GripVertical, RotateCcw, Search } from 'lucide-react'
 import { requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
@@ -42,6 +43,7 @@ export function ReferenceTableColumnSettings({
   const [dropTarget, setDropTarget] = useState<{ id: string; placeAfter: boolean } | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const notificationErrors = useDetailErrorNotification(error, '参考表字段配置保存失败')
   const rootRef = useRef<HTMLDivElement>(null)
   const visibleIds = useMemo(() => columnOrder.filter((id) => !hidden.includes(id)), [columnOrder, hidden])
   const visibleSet = useMemo(() => new Set(visibleIds), [visibleIds])
@@ -207,7 +209,7 @@ export function ReferenceTableColumnSettings({
             })}
             {!filtered.length && <p className="px-2 py-4 text-center text-sm text-[#607078]">未找到匹配字段</p>}
           </div>
-          {error && <p role="alert" className="mx-3 mt-2 text-xs text-[#a94a36]">{error}</p>}
+          {!notificationErrors && error && <p role="alert" className="mx-3 mt-2 text-xs text-[#a94a36]">{error}</p>}
           <button type="button" disabled={saving} onClick={resetColumns} className="mx-3 mt-2 inline-flex h-8 items-center gap-1 rounded px-1 text-sm font-medium text-[#087f68] hover:bg-[#eef8f5] disabled:opacity-50">
             <RotateCcw size={14} />
             恢复默认

@@ -1,3 +1,4 @@
+import { useDetailErrorNotification } from './DetailErrorNotifications'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Plus, RotateCcw, Settings2, X } from 'lucide-react'
@@ -32,6 +33,7 @@ export function QuoteSilverPriceField({
 }) {
   const [managerOpen, setManagerOpen] = useState(false)
   const [managerError, setManagerError] = useState<string | null>(null)
+  const notificationErrors = useDetailErrorNotification(managerError, '银价操作失败')
   const [periods, setPeriods] = useState<SilverPricePeriod[]>([])
   const [periodDraft, setPeriodDraft] = useState({ price: '' })
   const [saving, setSaving] = useState(false)
@@ -65,6 +67,7 @@ export function QuoteSilverPriceField({
   }, [activePrice, canManage])
 
   const loadPeriods = async () => {
+    setManagerError(null)
     periodsControllerRef.current?.abort()
     const controller = new AbortController()
     periodsControllerRef.current = controller
@@ -146,7 +149,7 @@ export function QuoteSilverPriceField({
               <label className="block min-w-0 flex-1"><span className="mb-1.5 block text-xs font-medium text-[#52645c]">银价（元/g）</span><input type="number" min="0" step="any" value={periodDraft.price} onChange={(event) => setPeriodDraft({ price: event.target.value })} placeholder="请输入银价" className={inputClass} /></label>
               <UiButton type="button" disabled={saving} onClick={() => void savePeriod()} className="shrink-0 shadow-sm" variant="primary" size="lg"><Plus size={15} />确认生效</UiButton>
             </div>
-            {managerError && <p role="alert" className="mt-2.5 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-xs text-[#a94a36]">{managerError}</p>}
+            {!notificationErrors && managerError && <p role="alert" className="mt-2.5 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-xs text-[#a94a36]">{managerError}</p>}
             <p className="mt-2.5 text-xs text-muted">确认后立即生效，直到下一次银价更新。</p>
           </div>
           <div className="max-h-72 overflow-y-auto rounded-md border border-[#e5ebec]"><table className="w-full text-left text-sm"><thead className="sticky top-0 bg-[#f8fafb] text-xs text-[#607078]"><tr><th scope="col" className="px-3 py-2 font-medium">银价</th><th scope="col" className="px-3 py-2 font-medium">生效时间</th><th scope="col" className="px-3 py-2 font-medium">结束时间</th><th scope="col" className="px-3 py-2 font-medium">修改人</th></tr></thead><tbody>{periods.map((period) => <tr key={period.id} className="border-t border-[#edf1f2]"><td className="px-3 py-2 text-[#2a3c45]">{period.price}</td><td className="px-3 py-2 text-[#40525b]">{formatBeijingDateTime(period.effective_at)}</td><td className="px-3 py-2 text-[#40525b]">{period.ended_at ? formatBeijingDateTime(period.ended_at) : '当前生效'}</td><td className="px-3 py-2 text-[#40525b]">{period.created_by_name?.trim() || ''}</td></tr>)}{!periods.length && <tr><td colSpan={4} className="px-3 py-8 text-center text-sm text-muted">暂无银价记录</td></tr>}</tbody></table></div>

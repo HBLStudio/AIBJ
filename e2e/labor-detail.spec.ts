@@ -311,7 +311,7 @@ test('labor field save failure shows mapped error and request id', async ({ page
   await expect(page.getByRole('status').filter({ hasText: '后台处理中' })).toHaveCount(0)
   const progress = await openHeaderInbox(page)
   await expect(progress).toBeVisible()
-  await expect(progress).toContainText('工费确认保存失败，请稍后重试。')
+  await expect(progress).toContainText('工费审核保存失败，请稍后重试。')
   await expect(progress).toContainText('0b149bf7-2546-48cb-ac34-db0da3c61585')
 })
 

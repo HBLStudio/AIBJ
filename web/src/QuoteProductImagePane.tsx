@@ -1,3 +1,4 @@
+import { useDetailErrorNotification } from './DetailErrorNotifications'
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Plus, Replace, Trash2 } from 'lucide-react'
 import { requestJson } from './apiClient'
@@ -41,6 +42,7 @@ export function QuoteProductImagePane({
   const replaceInput = useRef<HTMLInputElement>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const notificationErrors = useDetailErrorNotification(error, '产品图片处理失败')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const canDelete = canEdit && images.length > 1
   const canReplace = canEdit && images.length > 0
@@ -152,7 +154,7 @@ export function QuoteProductImagePane({
         <DetailImageGallery images={images} index={index} emptyLabel="暂无产品图片" listLabel="产品图片" compactEmpty={!images.length} onSelect={onSelect} />
       </div>
       {canEdit && <p className="mt-2 text-xs text-[#8a979d]">可粘贴图片 · 立即保存 · 至少保留一张</p>}
-      {error && <p className="mt-1 text-xs text-[#a94a36]">{error}</p>}
+      {!notificationErrors && error && <p className="mt-1 text-xs text-[#a94a36]">{error}</p>}
       {confirmDelete && (
         <ConfirmDialog
           title="删除产品图片"

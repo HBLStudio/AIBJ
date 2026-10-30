@@ -15,7 +15,7 @@ import { resolveQuotePricing } from './quote-pricing.js'
 import { parseRecognitionResult } from '../../shared/recognition.js'
 import { registerQuoteCreateRoute } from './quote-create-routes.js'
 import { registerPreRecognitionRoutes } from './pre-recognition-routes.js'
-import { productDetailSchema, type ProductDetailUpdate } from './quote-product-policy.js'
+import { productDetailSchema, productDetailValidationMessage, type ProductDetailUpdate } from './quote-product-policy.js'
 import { registerQuoteSyncDraftRoutes } from './quote-sync-draft-routes.js'
 import { parseQuotePayload } from './quote-payload.js'
 import { enqueueQuoteApprovedUpdatedNotification } from './quote-approved-updated-notifications.js'
@@ -90,7 +90,10 @@ export async function registerQuoteRoutes(app: FastifyInstance, config: AppConfi
     if (!session) return reply.code(401).send({ error: 'unauthenticated' })
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     const parsedBody = productDetailSchema.safeParse(request.body ?? {})
-    if (!parsedBody.success) return reply.code(400).send({ error: 'quote_field_invalid' })
+    if (!parsedBody.success) {
+      request.log.warn({ quoteId: request.params.recordId, issues: parsedBody.error.issues.map(({ code, path }) => ({ code, path })) }, 'Quote product fields rejected')
+      return reply.code(400).send({ error: 'quote_field_invalid', details: productDetailValidationMessage(parsedBody.error), requestId: request.id })
+    }
     const requested = parsedBody.data
     const catalogBusinessId = requested.kGoldPlainChainBusinessId?.trim() ?? ''
     const editableKeys = ['description', 'specification', 'qualityRequirement', 'castingWeight', 'customer', 'sku', 'material', 'style'] as const

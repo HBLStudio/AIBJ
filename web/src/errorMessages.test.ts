@@ -713,6 +713,15 @@ test('prefixes a partial quote save failure with the specific cause', () => {
   )
 })
 
+test('product field errors retain specific validation details and request IDs', () => {
+  assert.equal(
+    readableApiError(new ApiError('quote_field_invalid', 400, 'quote_field_invalid', 'field-request', '客户名称不能超过200个字符。'), '保存失败'),
+    '客户名称不能超过200个字符。 请求 ID：field-request',
+  )
+  assert.match(readableApiError(new ApiError('quote_field_invalid', 400, 'quote_field_invalid', null), '保存失败'), /报价字段格式不正确/)
+  assert.equal(readableApiError(new ApiError('unknown', 500, 'unknown', null, 'internal detail'), '保存失败'), '保存失败')
+})
+
 test('falls back when a quote save fails without a specific error', () => {
   assert.equal(combinedSaveError(false, null, '报价保存失败，请检查后重试').message, '报价保存失败，请检查后重试')
 })

@@ -28,7 +28,7 @@ function fixture(overrides: Partial<SaveContext> = {}) {
       specification: '', qualityRequirement: '高品质', castingWeight: '', sku: '', description: quote.description,
     },
     pricingSave: null, detailSave: null, saveProductFields: async () => {},
-    setCatalogPick: noop, setDescriptionError: noop,
+    setCatalogPick: noop,
     setOperationRecordsRefreshKey: () => { state.recordRefreshes += 1 },
     ...overrides,
   }

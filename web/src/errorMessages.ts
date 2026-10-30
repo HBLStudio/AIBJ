@@ -425,7 +425,7 @@ export function readableApiError(reason: unknown, fallback: string): string {
   if (reason instanceof ResponseBodyTooLargeError) return `${reason.message}${reason.requestId ? ` 请求 ID：${reason.requestId}` : ''}`
   if (reason instanceof TypeError && /failed to fetch|networkerror|load failed/i.test(reason.message)) return '网络连接中断，请检查网络后重试。'
   const message = reason instanceof ApiError
-    ? apiErrorMessages[reason.code ?? ''] ?? fallback
+    ? (reason.code === 'quote_field_invalid' && reason.details ? reason.details : apiErrorMessages[reason.code ?? ''] ?? fallback)
     : reason instanceof Error ? reason.message : fallback
   return reason instanceof ApiError && reason.requestId ? `${message} 请求 ID：${reason.requestId}` : message
 }

@@ -1,3 +1,4 @@
+import { useDetailErrorNotification } from './DetailErrorNotifications'
 import { LoadingStatus } from './LoadingStatus'
 import { useEffect, useState } from 'react'
 import { ChevronDown, RotateCcw } from 'lucide-react'
@@ -51,6 +52,7 @@ export function QuoteOperationRecords({ recordId, refreshKey = 0, endpointBase =
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const notificationErrors = useDetailErrorNotification(error, '操作记录加载失败')
   const [retryKey, setRetryKey] = useState(0)
   const pageSize = 50
 
@@ -64,6 +66,7 @@ export function QuoteOperationRecords({ recordId, refreshKey = 0, endpointBase =
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
+    setError(null)
     const query = expanded
       ? `pageSize=${pageSize}${cursor ? `&afterCreatedAt=${encodeURIComponent(cursor.afterCreatedAt)}&afterId=${encodeURIComponent(cursor.afterId)}` : ''}`
       : 'view=summary'
@@ -104,7 +107,7 @@ export function QuoteOperationRecords({ recordId, refreshKey = 0, endpointBase =
     </header>
     <div>
       {loading && !records.length && <p className="px-4 py-8 text-center text-sm text-[#607078]"><LoadingStatus>正在加载操作记录...</LoadingStatus></p>}
-      {!loading && error && <div role="alert" className="flex items-center justify-between gap-3 px-4 py-4 text-sm text-[#a94a36]"><span>{error}</span><button type="button" onClick={() => setRetryKey((value) => value + 1)} title="重新加载操作记录" aria-label="重新加载操作记录" className="inline-grid size-8 shrink-0 place-items-center rounded border border-[#f0c5bb] bg-white hover:bg-[#fff7f5]"><RotateCcw size={14} /></button></div>}
+      {!loading && error && <div role={notificationErrors ? undefined : "alert"} className="flex items-center justify-between gap-3 px-4 py-4 text-sm text-[#a94a36]">{!notificationErrors && <span>{error}</span>}<button type="button" onClick={() => setRetryKey((value) => value + 1)} title="重新加载操作记录" aria-label="重新加载操作记录" className="inline-grid size-8 shrink-0 place-items-center rounded border border-[#f0c5bb] bg-white hover:bg-[#fff7f5]"><RotateCcw size={14} /></button></div>}
       {!loading && !error && !records.length && <p className="px-4 py-8 text-center text-sm text-[#607078]">暂无创建、审批或保存记录</p>}
       {!error && records.length > 0 && <div className="px-5 py-5">
         <ol className="grid gap-x-5 gap-y-7" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
