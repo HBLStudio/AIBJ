@@ -11,18 +11,21 @@ const payload = {
   dxfFiles: [{ asset_id: 'dxf-1', name: 'drawing.dxf', contentType: 'application/dxf' }],
   packagingImages: [{ asset_id: 'pack-1', name: 'pack.png', contentType: 'image/png' }],
   cadImages: [{ asset_id: 'cad-1', name: 'cad.png', contentType: 'image/png' }],
+  sampleImages: [{ asset_id: 'sample-1', name: 'sample.png', contentType: 'image/png' }],
+  moldImages: [{ asset_id: 'mold-1', name: 'mold.mp4', contentType: 'video/mp4' }],
   unrelatedSecret: 'must-not-leak',
 }
 
-async function fixture(role: string, value: unknown = payload) {
+async function fixture(role: string, value: unknown = payload, rowValues: Record<string, unknown> = {}) {
   const queries: string[] = []
   const pool = { query: async (sql: string) => {
     queries.push(sql)
-    if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_user', name: '测试用户', user_id: 'user-id' }] }
+    if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_user', name: '测试用户', user_id: 'user-id', gray_enabled: true }] }
     if (sql.includes('FROM role_assignments')) return { rows: [{ code: role }] }
     if (sql.includes('SELECT po.id, po.feishu_record_id')) return { rows: [{
       id: 'order-1', create_method: 'manual', order_type: '大货', workflow_status: '待确认供应商',
       list_payload: value, product_images: [], created_at: '2026-10-26T00:00:00Z',
+      ...rowValues,
     }] }
     if (sql.includes('SELECT COUNT(*)')) return { rows: [{ count: '1' }] }
     return { rows: [] }
@@ -41,11 +44,22 @@ test('list exposes all creation values including zero, false and attachment link
     for (const key of ['style', 'material', 'urgency', 'orderQuantity', 'expectedQuantity', 'customerVersionFee', 'quoteDetails', 'remark', 'supplierUnitPrice', 'confirmedLaborFee', 'supplierNote', 'gramWeight', 'castingWeight', 'importedTotal'] as const) assert.equal(record[key], payload[key], key)
     assert.equal(record.needsCadConfirmation, false)
     assert.equal(record.needsMold, true)
-    for (const slot of ['customerLogos', 'dxfFiles', 'packagingImages', 'cadImages']) {
+    for (const slot of ['customerLogos', 'dxfFiles', 'packagingImages', 'cadImages', 'sampleImages', 'moldImages']) {
       assert.equal(record[slot].length, 1, slot)
       assert.match(record[slot][0].url, /\/api\/production-workspace\/order-1\/images\//)
     }
     assert.doesNotMatch(response.body, /must-not-leak|unrelatedSecret|"list_payload"/)
+  } finally { await app.close() }
+})
+
+test('list preserves the independently saved currency when sale price is empty', async () => {
+  const { app, get } = await fixture('sales', payload, { sale_price: null, sale_currency: 'EUR' })
+  try {
+    const response = await get()
+    assert.equal(response.statusCode, 200, response.body)
+    assert.equal(response.json().records[0].saleCurrency, 'EUR')
+    assert.equal(response.json().records[0].salePrice, null)
+    for (const slot of ['sampleImages', 'moldImages']) assert.equal(response.json().records[0][slot].length, 1)
   } finally { await app.close() }
 })
 
@@ -72,14 +86,44 @@ test('sales never receive procurement fields or candidates and cannot filter/sor
 test('new scalar fields support server filtering/sorting with the existing visible record scope', async () => {
   const { app, get, queries } = await fixture('order_follower')
   try {
-    for (const field of ['style', 'material', 'urgency', 'orderQuantity', 'customerVersionFee', 'supplierUnitPrice', 'needsMold', 'quoteDetails']) {
+    for (const field of ['style', 'material', 'urgency', 'orderQuantity', 'customerVersionFee', 'supplierUnitPrice', 'needsMold', 'quoteDetails', 'sampleImages', 'moldImages']) {
       queries.length = 0
-      const filters = encodeURIComponent(JSON.stringify([{ field, values: [field === 'needsMold' ? '是' : '1'] }]))
+      const filter = ['sampleImages', 'moldImages'].includes(field) ? { field, values: [], empty: 'not_empty' } : { field, values: [field === 'needsMold' ? '是' : '1'] }
+      const filters = encodeURIComponent(JSON.stringify([filter]))
       const response = await get('?sortField=' + field + '&sortDirection=asc&columnFilters=' + filters)
       assert.equal(response.statusCode, 200, response.body)
       const listSql = queries.find((sql) => sql.includes('SELECT po.id, po.feishu_record_id'))!
       assert.match(listSql, /ASC NULLS LAST/)
       assert.match(listSql, /handler_union_id/)
     }
+  } finally { await app.close() }
+})
+
+for (const role of ['design_dev', 'order_follower', 'production_reader']) {
+  test('creation labor fee is hidden from production lists and query metadata for ' + role, async () => {
+    const { app, get, queries } = await fixture(role)
+    try {
+      const response = await get()
+      assert.equal(response.statusCode, 200, response.body)
+      assert.equal(Object.hasOwn(response.json().records[0], 'confirmedLaborFee'), false)
+      assert.equal(response.json().permissions.canSeeConfirmedLaborFee, false)
+      assert.equal(response.json().columnFilterFields.some((field: { field: string }) => field.field === 'confirmedLaborFee'), false)
+      assert.doesNotMatch(queries.find((sql) => sql.includes('SELECT po.id, po.feishu_record_id'))!, /'confirmedLaborFee'/)
+      for (const suffix of ['', '&idsOnly=true']) {
+        const filters = encodeURIComponent(JSON.stringify([{ field: 'confirmedLaborFee', values: ['6.5'] }]))
+        assert.equal((await get('?columnFilters=' + filters + suffix)).statusCode, 403)
+        assert.equal((await get('?sortField=confirmedLaborFee' + suffix)).statusCode, 403)
+      }
+    } finally { await app.close() }
+  })
+}
+
+test('quoter reads the creation labor fee unchanged, including a real zero', async () => {
+  const { app, get } = await fixture('quoter', { ...payload, confirmedLaborFee: 0 })
+  try {
+    const response = await get()
+    assert.equal(response.statusCode, 200, response.body)
+    assert.equal(response.json().records[0].confirmedLaborFee, '0')
+    assert.equal(response.json().permissions.canSeeConfirmedLaborFee, true)
   } finally { await app.close() }
 })

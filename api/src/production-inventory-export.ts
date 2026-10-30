@@ -84,7 +84,7 @@ export async function loadProductionInventoryExportRows(pool: Pool, config: AppC
     sku: row.sku?.trim() || '', requirements: row.requirements?.trim() || '',
     supplier: row.supplier || '', salesperson: row.salesperson || '', purchaser: row.purchaser || '',
     productImages: attachmentRefs(productionAttachmentImages(row.id, row.payload, 'productImages', '产品图片', '产品图')),
-    logoImages: attachmentRefs(productionAttachmentImages(row.id, row.payload, 'customerLogos', '客户logo', '客户 Logo')),
+    logoImages: attachmentRefs(productionAttachmentImages(row.id, row.payload, 'customerLogos', '客户logo', 'LOGO图')),
     cadImages: attachmentRefs(productionAttachmentImages(row.id, row.payload, 'cadImages', 'CAD图', 'CAD图')),
   }))
 }

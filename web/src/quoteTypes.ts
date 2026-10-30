@@ -5,6 +5,7 @@ export const MAX_QUOTE_EXPORT_RECORDS = 100
 export type QuoteRow = {
   businessId?: string | null
   feishuRecordId: string | null
+  bitableRecordUrl?: string | null
   localId: string | null
   item: string
   style: string

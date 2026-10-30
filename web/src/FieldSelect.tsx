@@ -42,6 +42,8 @@ export function FieldSelect({
   openOnMount = false,
   onBlur,
   onCancel,
+  onClear,
+  anchorSelector,
 }: {
   ariaLabel: string
   value: string
@@ -60,6 +62,8 @@ export function FieldSelect({
   openOnMount?: boolean
   onBlur?: () => void
   onCancel?: () => void
+  onClear?: () => void
+  anchorSelector?: string
 }) {
   const [open, setOpen] = useState(openOnMount)
   const [query, setQuery] = useState('')
@@ -104,7 +108,7 @@ export function FieldSelect({
       }
     }
     const escape = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return
       event.preventDefault()
       event.stopPropagation()
       setOpen(false)
@@ -121,7 +125,9 @@ export function FieldSelect({
   useLayoutEffect(() => {
     if (!open || !rootRef.current) return
     const updatePosition = () => {
-      const rect = rootRef.current?.getBoundingClientRect()
+      const root = rootRef.current
+      const anchor = anchorSelector ? root?.closest(anchorSelector) ?? root : root
+      const rect = anchor?.getBoundingClientRect()
       if (!rect) return
       // Keep long candidates readable while staying inside the viewport.
       const width = Math.min(Math.max(rect.width, 220), Math.max(0, window.innerWidth - 16))
@@ -142,7 +148,7 @@ export function FieldSelect({
       window.removeEventListener('resize', updatePosition)
       window.removeEventListener('scroll', updatePosition, true)
     }
-  }, [open])
+  }, [open, anchorSelector])
 
   useLayoutEffect(() => {
     if (!open) return
@@ -185,7 +191,7 @@ export function FieldSelect({
   }
 
   const onListKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (disabled || event.nativeEvent.isComposing) return
+    if (disabled || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       if (!open) openMenu()
@@ -221,8 +227,16 @@ export function FieldSelect({
     }
   }
 
+  const clearOnDelete = (event: KeyboardEvent) => {
+    if (!onClear || !value || disabled || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.ctrlKey || event.metaKey || event.altKey || (event.key !== 'Backspace' && event.key !== 'Delete') || open && query !== '') return false
+    event.preventDefault()
+    event.stopPropagation()
+    onClear()
+    return true
+  }
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (disabled) return
+    if (disabled || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+    if (clearOnDelete(event)) return
     if (event.key === 'Escape' && onCancel) {
       event.preventDefault()
       event.stopPropagation()
@@ -297,6 +311,8 @@ export function FieldSelect({
                 setHighlighted(0)
               }}
               onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+                if (clearOnDelete(event)) return
                 if (event.key === 'Escape') {
                   event.preventDefault()
                   event.stopPropagation()

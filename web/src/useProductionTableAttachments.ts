@@ -3,8 +3,9 @@ import { requestJson } from './apiClient'
 import { readableProductionOrderError } from './productionOrderErrors'
 import type { ProductionAttachment, ProductionDetail, ProductionListRecord } from './productionWorkspaceTypes'
 import { productionAttachmentError, PRODUCTION_ATTACHMENT_MAX_BYTES, type ProductionUploadSlot } from './productionTableAttachments'
+import { clearProductionAttachmentDraft, restoreProductionAttachmentDraft } from './productionAttachmentClear'
 
-export type ProductionAttachmentDraft = { record: ProductionListRecord; field: string; label: string; slot: ProductionUploadSlot; files: File[]; removals: ProductionAttachment[]; error?: string }
+export type ProductionAttachmentDraft = { record: ProductionListRecord; field: string; label: string; slot: ProductionUploadSlot; files: File[]; removals: ProductionAttachment[]; error?: string; clearUndo?: { files: File[]; removals: ProductionAttachment[] } }
 
 export function useProductionTableAttachments() {
   const [drafts, setDrafts] = useState<Record<string, ProductionAttachmentDraft>>({})
@@ -33,7 +34,7 @@ export function useProductionTableAttachments() {
     const exists = current.removals.some((item) => item.fileToken === attachment.fileToken)
     const removals = exists ? current.removals.filter((item) => item.fileToken !== attachment.fileToken) : [...current.removals, attachment]
     const next = { ...draftRef.current }
-    if (current.files.length || removals.length) next[key] = { ...current, removals, error: undefined }; else delete next[key]
+    if (current.files.length || removals.length) next[key] = { ...current, removals, error: undefined, clearUndo: undefined }; else delete next[key]
     update(next); setNotice(null)
   }
   const remove = (key: string, index: number) => {
@@ -42,13 +43,13 @@ export function useProductionTableAttachments() {
     if (!draft) return
     const files = draft.files.filter((_, position) => position !== index)
     const next = { ...draftRef.current }
-    if (files.length || draft.removals.length) next[key] = { ...draft, files, error: undefined }; else delete next[key]
+    if (files.length || draft.removals.length) next[key] = { ...draft, files, error: undefined, clearUndo: undefined }; else delete next[key]
     update(next); setNotice(null)
   }
   const saveAll = async () => {
     if (busyRef.current) return
     const groups = new Map<string, Array<[string, ProductionAttachmentDraft]>>()
-    for (const entry of Object.entries(draftRef.current)) groups.set(entry[1].record.id, [...(groups.get(entry[1].record.id) ?? []), entry])
+    for (const entry of Object.entries(draftRef.current)) if (entry[1].files.length || entry[1].removals.length) groups.set(entry[1].record.id, [...(groups.get(entry[1].record.id) ?? []), entry])
     if (!groups.size) return
     busyRef.current = true; setBusy(true); setNotice(null)
     const queue = [...groups.entries()]
@@ -84,7 +85,17 @@ export function useProductionTableAttachments() {
     } finally { busyRef.current = false; setBusy(false) }
     return savedCount
   }
-  return { drafts, stage, remove, toggleRemoval, saveAll, busy, notice, clearNotice: () => setNotice(null), pendingCount: Object.keys(drafts).length }
+  const toggleClear = (record: ProductionListRecord, field: string, label: string, slot: ProductionUploadSlot) => {
+    if (busyRef.current) return
+    const key = record.id + ':' + field
+    const current = draftRef.current[key] ?? { record, field, label, slot, files: [], removals: [] }
+    const result = current.clearUndo ? restoreProductionAttachmentDraft(current) : clearProductionAttachmentDraft(current)
+    if (typeof result === 'string') { setNotice(result); return }
+    const next = { ...draftRef.current }
+    if (result) next[key] = result; else delete next[key]
+    update(next); setNotice(null)
+  }
+  return { drafts, stage, remove, toggleRemoval, toggleClear, saveAll, busy, notice, clearNotice: () => setNotice(null), pendingCount: Object.values(drafts).filter((draft) => draft.files.length || draft.removals.length).length }
 }
 
 export type ProductionTableAttachments = ReturnType<typeof useProductionTableAttachments>

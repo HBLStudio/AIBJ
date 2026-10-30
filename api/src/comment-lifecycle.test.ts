@@ -16,6 +16,7 @@ import {
 
 test('approval comments include the workflow node and concrete operation', () => {
   assert.equal(commentApprovalLabel('return', 'production'), '业务确认CAD · 退回重画')
+  assert.equal(commentApprovalLabel('return_to_step', 'production'), '生产单退回 · 退回前置节点')
   assert.equal(commentApprovalLabel('confirm_cad:重画', 'production'), '业务确认CAD · 退回重画')
   assert.equal(commentApprovalLabel('confirm_cad:作废', 'production'), '业务确认CAD · 申请作废')
   assert.equal(commentApprovalLabel('void', 'production'), '生产单作废 · 申请作废')

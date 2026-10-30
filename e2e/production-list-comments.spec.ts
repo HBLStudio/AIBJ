@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
-import { cell, edit, fixture, saveChanges } from './production-table-fixture'
+import { edit, fixture, saveChanges } from './production-table-fixture'
 
 async function selectRow(page: Page, row: number) {
-  await cell(page, 'image', row).click({ position: { x: 5, y: 5 } })
+  await page.locator('.production-workspace-table tbody tr').nth(row).locator('td').nth(1).click({ position: { x: 5, y: 5 } })
 }
 
 async function expectWidth(page: Page, width: number) {
@@ -13,6 +13,14 @@ async function expectWidth(page: Page, width: number) {
   const list = await tableViewport.boundingBox()
   const panel = await drawer.boundingBox()
   expect(list!.x + list!.width).toBeLessThanOrEqual(panel!.x)
+}
+
+async function expectTopAlignedWithStatus(page: Page) {
+  await expect.poll(async () => {
+    const status = await page.getByRole('region', { name: '生产状态筛选' }).boundingBox()
+    const drawer = await page.getByRole('complementary', { name: '生产单评论区' }).boundingBox()
+    return Math.abs(drawer!.y - status!.y)
+  }).toBeLessThanOrEqual(1)
 }
 
 async function expectCollapsed(page: Page) {
@@ -36,6 +44,8 @@ test('production list switches row comments and keeps the drawer collapsible', a
 
   await selectRow(page, 0)
   await expectWidth(page, 260)
+  await expectTopAlignedWithStatus(page)
+  await expect(drawer.getByRole('textbox')).toBeInViewport({ ratio: 1 })
   expect(collapsedWidth - (await page.locator('table').locator('..').boundingBox())!.width).toBe(260)
   await expect(drawer).toContainText('SC202610280001')
   await expect(drawer).toContainText('暂无评论')
@@ -78,6 +88,10 @@ test('comment panel stays at its narrowest width without resize controls', async
   await page.setViewportSize({ width: 900, height: viewport.height })
   await expectWidth(page, 260)
   await page.setViewportSize(viewport)
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await expect(drawer.getByRole('textbox')).toBeInViewport({ ratio: 1 })
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await expectTopAlignedWithStatus(page)
   await drawer.getByRole('button', { name: '收起评论区' }).click()
   await expectCollapsed(page)
   await page.getByRole('button', { name: '展开评论区', exact: true }).click()

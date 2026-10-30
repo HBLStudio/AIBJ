@@ -1,7 +1,8 @@
 import { normalizeProductionStatus } from '../../shared/production-workspace-views.js'
+import { productionFollowerFieldsEditableBeforeLabor } from '../../shared/production-field-editing.js'
 import { productionPayloadObject, textField } from './production-order-fields.js'
 
-export function productionDetailPayloadForRole(value: unknown, canSeeSupplier: boolean, canSeeFollowerSku = canSeeSupplier) {
+export function productionDetailPayloadForRole(value: unknown, canSeeSupplier: boolean, canSeeFollowerSku = canSeeSupplier, canSeeConfirmedLaborFee = canSeeSupplier) {
   const payload = value && typeof value === 'object' && !Array.isArray(value)
     ? { ...value as Record<string, unknown> }
     : {}
@@ -15,6 +16,15 @@ export function productionDetailPayloadForRole(value: unknown, canSeeSupplier: b
     delete payload.importedTotal
   }
   if (!canSeeFollowerSku) delete payload.followerSku
+  if (!canSeeSupplier || !canSeeConfirmedLaborFee) {
+    delete payload.confirmedLaborFee
+    if (payload.fields && typeof payload.fields === 'object' && !Array.isArray(payload.fields)) {
+      const fields = { ...payload.fields as Record<string, unknown> }
+      delete fields.confirmedLaborFee
+      delete fields.确认工费
+      payload.fields = fields
+    }
+  }
   return payload
 }
 
@@ -47,7 +57,7 @@ export function productionDetailFieldPermissions(input: {
 }) {
   return {
     canEditSalesFields: input.salesPolicy && (input.isSuperAdmin || (input.isSalesOwner && input.workflowStatus === '待指派跟单员')),
-    canEditFollowerFields: input.followerPolicy && (input.isSuperAdmin || (input.isAssignedFollower && input.workflowStatus === '待确认供应商')),
+    canEditFollowerFields: input.followerPolicy && (input.isSuperAdmin || (input.isAssignedFollower && productionFollowerFieldsEditableBeforeLabor(input.workflowStatus))),
   }
 }
 
@@ -95,7 +105,7 @@ export function assertProductionAttachmentsEditable(input: {
     allowed.add('customerLogos')
     allowed.add('dxfFiles')
   }
-  if (status === '待提交CAD' && canFollowerUpload) allowed.add('cadImages')
+  if (productionFollowerFieldsEditableBeforeLabor(status) && canFollowerUpload) allowed.add('cadImages')
   if (status === '待提交样品图' && canFollowerUpload) allowed.add('sampleImages')
   if (status === '待提交模具影像' && canSalesUpload) allowed.add('moldImages')
   for (const slot of slots) {

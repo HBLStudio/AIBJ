@@ -20,6 +20,10 @@ export type QuoteComment = {
 
 export type CommentApprovalTone = 'success' | 'warning' | 'danger'
 
+export function isSystemNotification(comment: QuoteComment) {
+  return comment.sourceKey?.startsWith('notification:') ?? false
+}
+
 export function commentApprovalTone(comment: Pick<QuoteComment, 'approvalAction' | 'approvalLabel'>): CommentApprovalTone {
   const label = comment.approvalLabel ?? ''
   if (/确认作废|直接作废|确认退货|拒绝/.test(label)) return 'danger'

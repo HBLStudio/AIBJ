@@ -2,16 +2,38 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { creationGridColumns, creationGridDisplayColumns, fillGridDown, gridAttachmentColumns, gridColumns, newGridRow, parseGridClipboard, pasteGridCells, requiredGridFields, updateGridCell, validateGridAttachments } from './productionOrderGridModel'
 
-test('sales creation has an optional handler column without shifting existing displayed columns', () => {
+test('old and new business remark clipboard headers use the unchanged remark key', () => {
+  for (const label of ['备注', '业务备注']) {
+    const [row] = pasteGridCells([newGridRow()], 0, 0, [['业务SKU', label], ['REMARK-01', '业务说明']])
+    assert.equal(row.remark, '业务说明')
+    assert.equal(row.sku, 'REMARK-01')
+  }
+})
+
+test('sales creation follows the requested field order with optional handler assignment', () => {
   const defaultColumns = creationGridDisplayColumns('sales')
-  assert.equal(defaultColumns.findIndex(({ label }) => label === '跟单员'), defaultColumns.findIndex(({ label }) => label === '备注') + 1)
+  assert.deepEqual(defaultColumns.map((column) => 'key' in column ? column.key : column.slot), [
+    'sku', 'productionRequirements', 'mabangOrder', 'quoteDetails', 'productImages', 'customerLogos', 'dxfFiles', 'handlerId',
+    'style', 'material', 'orderType', 'urgency', 'needsMold', 'needsCadConfirmation', 'orderQuantity', 'expectedQuantity',
+    'salePrice', 'saleCurrency', 'customerVersionFee', 'remark',
+  ])
+  assert.equal(defaultColumns[1]?.label, '业务生产要求')
   const savedColumns = creationGridDisplayColumns('sales', ['productImages', 'sku'])
-  assert.equal(savedColumns.findIndex(({ label }) => label === '跟单员'), savedColumns.findIndex(({ label }) => label === '备注') + 1)
+  assert.deepEqual(savedColumns.slice(0, 4).map((column) => 'key' in column ? column.key : column.slot), ['productImages', 'sku', 'productionRequirements', 'mabangOrder'])
   assert.equal(creationGridColumns('sales').some(({ key }) => key === 'handlerId'), true)
   assert.equal(creationGridColumns('design_dev').some(({ key }) => key === 'handlerId'), false)
   assert.equal(creationGridColumns('quoter').some(({ key }) => key === 'handlerId'), false)
+  assert.equal(creationGridColumns('design_dev').find(({ key }) => key === 'productionRequirements')?.label, '生产要求')
+  assert.equal(creationGridColumns('quoter').find(({ key }) => key === 'productionRequirements')?.label, '生产要求')
   assert.equal(requiredGridFields.has('handlerId'), false)
   assert.equal(newGridRow().handlerId, '')
+})
+
+test('accepts legacy production requirement headers after the display label changes', () => {
+  for (const label of ['生产要求', '生产要求（业务填写）', '业务生产要求']) {
+    const [row] = pasteGridCells([newGridRow()], 0, 0, [['业务SKU', label], ['REQ-01', '客户指定工艺']])
+    assert.equal(row.productionRequirements, '客户指定工艺')
+  }
 })
 
 test('handler names and union IDs paste to eligible IDs and fill down independently', () => {
@@ -84,7 +106,7 @@ test('pastes and fills fixed material and style choices, rejecting unknown optio
   assert.equal(rows[0].style, '戒指')
   assert.equal(rows[0].material, 'S925')
   for (const key of ['style', 'material'] as const) {
-    const column = gridColumns.findIndex((item) => item.key === key)
+    const column = creationGridDisplayColumns('sales').findIndex((item) => 'key' in item && item.key === key)
     assert.ok(column > 0)
     assert.equal(fillGridDown(rows, 0, 1, column)[1][key], rows[0][key])
   }
@@ -111,12 +133,16 @@ test('changing order type clears the mold choice so bulk must be confirmed expli
   assert.equal(updateGridCell(confirmed, 'orderType', '大货').needsMold, null)
 })
 
-test('keeps the canonical field order for paste and fill operations', () => {
+test('headerless paste follows the requested order for adjacent workflow fields', () => {
   assert.deepEqual(gridColumns.slice(0, 6).map((column) => column.key), ['sku', 'orderType', 'needsCadConfirmation', 'needsMold', 'urgency', 'orderQuantity'])
   const rows = pasteGridCells([newGridRow()], 0, 0, [['SKU-1']])
-  const pasted = pasteGridCells(rows, 0, 1, [['样品', '是', '否', '紧急']])
-  assert.deepEqual(pasted[0]!.orderType, ['样品'])
+  const start = creationGridDisplayColumns('sales').findIndex((item) => 'key' in item && item.key === 'orderType')
+  const pasted = pasteGridCells(rows, 0, start, [['大货', '紧急', '否', '是', '20']])
+  assert.deepEqual(pasted[0]!.orderType, ['大货'])
   assert.equal(pasted[0]!.urgency, '紧急')
+  assert.equal(pasted[0]!.needsMold, false)
+  assert.equal(pasted[0]!.needsCadConfirmation, true)
+  assert.equal(pasted[0]!.orderQuantity, '20')
 })
 
 test('custom order includes attachments and normalizes stale or invalid preferences', () => {

@@ -4,6 +4,7 @@ import { productionTableAttachmentSlots, productionTableUploadSlot } from './pro
 import { productionFieldById, type ProductionListRecord } from './productionWorkspaceTypes'
 import type { ProductionTableAccess } from './productionTableEditing'
 import type { ProductionTableAttachments } from './useProductionTableAttachments'
+import { productionClipboardHasMatrix } from './productionClipboardData'
 
 export function useProductionAttachmentPaste(table: RefObject<HTMLDivElement | null>, records: ProductionListRecord[], access: ProductionTableAccess, attachments: ProductionTableAttachments, busy: boolean) {
   const latest = useRef({ records, access, attachments, busy })
@@ -13,7 +14,8 @@ export function useProductionAttachmentPaste(table: RefObject<HTMLDivElement | n
     let position: { x: number; y: number } | null = null
     const clear = () => { hovered?.removeAttribute('data-production-paste-target'); hovered = null }
     const locate = () => {
-      const cell = position ? document.elementFromPoint(position.x, position.y)?.closest<HTMLElement>('td[data-production-field]') ?? null : null
+      const selected = table.current?.querySelector<HTMLElement>('td[data-production-active-cell=true]')
+      const cell = selected ?? (position ? document.elementFromPoint(position.x, position.y)?.closest<HTMLElement>('td[data-production-field]') ?? null : null)
       if (!cell || !table.current?.contains(cell) || !(cell.dataset.productionField! in productionTableAttachmentSlots)) { clear(); return null }
       if (cell !== hovered) clear()
       hovered = cell
@@ -27,6 +29,7 @@ export function useProductionAttachmentPaste(table: RefObject<HTMLDivElement | n
     const blur = () => { position = null; clear() }
     const paste = (event: ClipboardEvent) => {
       const target = event.target
+      if (productionClipboardHasMatrix(event.clipboardData?.getData('text/html') ?? '')) return
       if (event.defaultPrevented || latest.current.busy || document.querySelector('[role="dialog"], [role="listbox"], [role="menu"]') || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || target instanceof HTMLInputElement && target.type !== 'file' || target instanceof HTMLElement && target.isContentEditable) return
       const cell = locate()
       if (!cell) return

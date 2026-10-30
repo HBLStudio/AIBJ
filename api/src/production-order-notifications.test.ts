@@ -20,10 +20,20 @@ test('production notifications cover CAD void sample remake and supplier branche
   assert.equal(productionNotifyCopy('confirm_supplier')?.recipient, 'quoter')
   assert.equal(productionNotifyCopy('confirm_supplier', 'skip_labor')?.recipient, 'purchaser')
   assert.equal(productionNotifyCopy('confirm_supplier', 'skip_labor')?.title, '待合同下单')
-  assert.equal(productionNotifyCopy('withdraw_submission')?.recipient, 'quoter_and_purchaser')
-  assert.equal(productionNotifyCopy('withdraw_submission')?.title, '生产单已撤回至待确认供应商')
+  assert.equal(productionNotifyCopy('withdraw_submission')?.recipient, 'quoter')
+  assert.equal(productionNotifyCopy('withdraw_submission')?.title, '工费审核已撤回至待确认供应商')
+  assert.match(productionNotifyCopy('withdraw_submission', undefined, '更正供应商')?.body ?? '', /原因：更正供应商/)
   assert.equal(productionNotifyCopy('submit_sample_photos')?.recipient, 'salesperson')
   assert.equal(productionNotifyCopy('mark_shipped'), null)
+})
+
+test('return notifications preserve financial records and identify the target actor', () => {
+  for (const [status, recipient] of [['待确认CAD', 'salesperson'], ['待提交CAD', 'follower'], ['工费确认中', 'quoter'], ['待合同下单', 'purchaser']]) {
+    const copy = productionNotifyCopy('return_to_step', status, '核对尺寸')
+    assert.equal(copy?.recipient, recipient)
+    assert.match(copy?.body ?? '', /核对尺寸/)
+    assert.match(copy?.body ?? '', /审批和合同.*保留/)
+  }
 })
 
 test('assigning yourself as follower still sends the production assignment notice', () => {
@@ -33,7 +43,7 @@ test('assigning yourself as follower still sends the production assignment notic
   assert.equal(shouldSendProductionNotification('', 'on_sales', true), false)
 })
 
-test('follower withdrawal notifies both quoter and purchaser without duplicate recipients', async () => {
+test('follower withdrawal notifies only the quoter', async () => {
   const calls: Array<{ sql: string; params?: unknown[] }> = []
   const pool = {
     query: async (sql: string, params?: unknown[]) => {
@@ -51,8 +61,8 @@ test('follower withdrawal notifies both quoter and purchaser without duplicate r
     orderId: 'order-1', action: 'withdraw_submission', actorUnionId: 'follower-1',
   })
   const notifications = calls.filter((item) => item.sql.includes('INSERT INTO notifications'))
-  assert.deepEqual(notifications.map((item) => item.params?.[0]), ['quoter-1', 'purchaser-1'])
-  assert.equal(calls.filter((item) => item.sql.includes('INSERT INTO jobs')).length, 2)
+  assert.deepEqual(notifications.map((item) => item.params?.[0]), ['quoter-1'])
+  assert.equal(calls.filter((item) => item.sql.includes('INSERT INTO jobs')).length, 1)
 
   calls.length = 0
   const sameRecipientPool = {

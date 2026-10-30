@@ -1,5 +1,6 @@
 import { insertNewQuoteFieldUpdate } from './labor-outbox.js'
 import { isGoldMaterial } from '../../shared/quote-calculation.js'
+import { CONTRACT_WORKSPACE_ENTERED_AT_FIELD } from './labor-fields.js'
 
 export const SKIP_LABOR_CONFIRMATION_KEY = 'skipLaborConfirmation'
 
@@ -90,6 +91,13 @@ export async function applySkipLaborConfirmationToQuotes(client: QueryClient, pr
     )
     const laborStatus = typeof row.labor_status === 'string' ? row.labor_status : null
     const contractStatus = resolveSkipLaborContractStatus(typeof row.contract_status === 'string' ? row.contract_status : null)
+    await client.query(
+      `UPDATE production_quotes
+          SET payload = jsonb_set(COALESCE(payload, '{}'::jsonb), '{fields}',
+                COALESCE(payload->'fields', '{}'::jsonb) || $2::jsonb, true)
+        WHERE id = $1`,
+      [quoteId, JSON.stringify({ [CONTRACT_WORKSPACE_ENTERED_AT_FIELD]: Date.now() })],
+    )
     if (laborStatus === '审核通过' && (row.contract_status || '未下发') === contractStatus) continue
     const fields = skipLaborFeishuFields(contractStatus)
     await client.query(

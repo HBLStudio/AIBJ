@@ -23,14 +23,14 @@ import { QuoteOperationRecords } from './QuoteOperationRecords'
 import { laborLinkQuoteModalProps, laborSyncCandidatesModalProps, QuoteSyncCandidatesModal } from './QuoteSyncCandidatesModal'
 import { DETAIL_UNAVAILABLE_MESSAGE, isDetailUnavailableError, workspaceListReturnPath } from './workspaceReturnPath'
 import { advanceToNextWorkflowRecord } from './workflowNext'
-import { detailPublicRecordId, laborDetailPath, shouldCanonicalizeDetailId, useResolveFeishuRecordId } from './detailRecordId'
+import { detailPublicRecordId, laborDetailPath, shouldCanonicalizeDetailId, useResolveFeishuRecordId, type BitableRecordReference } from './detailRecordId'
 import { looksLikeLocalUuid } from '../../shared/job-labels'
 import { useDetailSaveShortcut } from './detailSaveShortcut'
 import { useUnsavedChangesWarning } from './useUnsavedChangesWarning'
 import { useAutoSaveDetailEdits } from './operationSettings'
 import { laborAutoSaveFieldsDirty, useDetailAutoSave } from './quoteAutoSave'
 
-export function LaborDetailPage({ onRecordIdChange, onLocalLaborIdChange, onLegacyLaborChange, onSkuChange, onRelatedQuoteChange, onRelatedQuoteLinkChange, onUrgentChange, canEdit = false, roleCodes = [], currentUnionId = null }: { onRecordIdChange?: (recordId: string | null) => void; onLocalLaborIdChange?: (recordId: string | null) => void; onLegacyLaborChange?: (legacy: { id: string; url: string } | null) => void; onSkuChange?: (sku: string | null) => void; onRelatedQuoteChange?: (quoteId: string | null) => void; onRelatedQuoteLinkChange?: (canLink: boolean, open?: () => void) => void; onUrgentChange?: (urgent: boolean) => void; canEdit?: boolean; roleCodes?: string[]; currentUnionId?: string | null }) {
+export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableRecordChange, onLocalLaborIdChange, onLegacyLaborChange, onSkuChange, onRelatedQuoteChange, onRelatedQuoteLinkChange, onUrgentChange, canEdit = false, roleCodes = [], currentUnionId = null }: { onRecordIdChange?: (recordId: string | null) => void; onSystemIdChange?: (systemId: string | null) => void; onBitableRecordChange?: (record: BitableRecordReference | null) => void; onLocalLaborIdChange?: (recordId: string | null) => void; onLegacyLaborChange?: (legacy: { id: string; url: string } | null) => void; onSkuChange?: (sku: string | null) => void; onRelatedQuoteChange?: (quoteId: string | null) => void; onRelatedQuoteLinkChange?: (canLink: boolean, open?: () => void) => void; onUrgentChange?: (urgent: boolean) => void; canEdit?: boolean; roleCodes?: string[]; currentUnionId?: string | null }) {
   const location = useLocation()
   const navigate = useNavigate()
   const startOperation = useOperationCenter()
@@ -93,6 +93,9 @@ export function LaborDetailPage({ onRecordIdChange, onLocalLaborIdChange, onLega
         setLinkQuoteOpen(false)
         setSelectedImageIndex(0)
         onRecordIdChange?.(detailPublicRecordId(next.businessId, next.feishuRecordId, next.id))
+        onSystemIdChange?.(next.businessId?.trim() || next.id?.trim() || null)
+        const feishuRecordId = next.feishuRecordId?.trim() ?? ''
+        onBitableRecordChange?.(feishuRecordId ? { id: feishuRecordId, url: next.bitableRecordUrl?.trim() || null } : null)
         onLocalLaborIdChange?.(next.id)
         onLegacyLaborChange?.(next.legacyLaborId ? { id: next.legacyLaborId, url: next.legacyLaborUrl ?? '' } : null)
         onUrgentChange?.(laborIsUrgent(next.laborStatus, next.urgentAt))
@@ -122,13 +125,15 @@ export function LaborDetailPage({ onRecordIdChange, onLocalLaborIdChange, onLega
       cancelled = true
       controller.abort()
       onRecordIdChange?.(null)
+      onSystemIdChange?.(null)
+      onBitableRecordChange?.(null)
       onLocalLaborIdChange?.(null)
       onLegacyLaborChange?.(null)
       onSkuChange?.(null)
       onRelatedQuoteChange?.(null)
       onUrgentChange?.(false)
     }
-  }, [laborId, location.state, navigate, onLegacyLaborChange, onLocalLaborIdChange, onRecordIdChange, onRelatedQuoteChange, onSkuChange, onUrgentChange, resetSync])
+  }, [laborId, location.state, navigate, onBitableRecordChange, onLegacyLaborChange, onLocalLaborIdChange, onRecordIdChange, onRelatedQuoteChange, onSkuChange, onSystemIdChange, onUrgentChange, resetSync])
 
   useResolveFeishuRecordId({
     enabled: Boolean(laborId && looksLikeLocalUuid(laborId) && detail && !detail.businessId && !detail.feishuRecordId),

@@ -18,7 +18,7 @@ import { QuoteOperationRecords } from './QuoteOperationRecords'
 import { useOperationNotify } from './OperationCenter'
 import { useFocusFirstError } from './focusFirstError'
 import { DETAIL_UNAVAILABLE_MESSAGE, isDetailUnavailableError, workspaceListReturnPath } from './workspaceReturnPath'
-import { contractDetailPath, detailPublicRecordId, shouldCanonicalizeDetailId, useResolveFeishuRecordId } from './detailRecordId'
+import { contractDetailPath, detailPublicRecordId, shouldCanonicalizeDetailId, useResolveFeishuRecordId, type BitableRecordReference } from './detailRecordId'
 import { looksLikeLocalUuid } from '../../shared/job-labels'
 
 function contractDraft(detail: LaborDetail): Record<string, string> {
@@ -51,9 +51,13 @@ function contractDraft(detail: LaborDetail): Record<string, string> {
 
 export function ContractDetailPage({
   onRecordIdChange,
+  onSystemIdChange,
+  onBitableRecordChange,
   onSkuChange,
 }: {
   onRecordIdChange?: (recordId: string | null) => void
+  onSystemIdChange?: (systemId: string | null) => void
+  onBitableRecordChange?: (record: BitableRecordReference | null) => void
   onSkuChange?: (sku: string | null) => void
 }) {
   const location = useLocation()
@@ -102,6 +106,9 @@ export function ContractDetailPage({
         setDraft(contractDraft(record))
         setSelectedImageIndex(0)
         onRecordIdChange?.(detailPublicRecordId(record.businessId, record.feishuRecordId, record.id))
+        onSystemIdChange?.(record.businessId?.trim() || record.id?.trim() || null)
+        const feishuRecordId = record.feishuRecordId?.trim() ?? ''
+        onBitableRecordChange?.(feishuRecordId ? { id: feishuRecordId, url: record.bitableRecordUrl?.trim() || null } : null)
         if (shouldCanonicalizeDetailId(contractId, record.businessId ?? record.feishuRecordId)) {
           navigate(contractDetailPath((record.businessId ?? record.feishuRecordId)!), { replace: true, state: location.state })
           return
@@ -127,9 +134,11 @@ export function ContractDetailPage({
       cancelled = true
       controller.abort()
       onRecordIdChange?.(null)
+      onSystemIdChange?.(null)
+      onBitableRecordChange?.(null)
       onSkuChange?.(null)
     }
-  }, [contractId, location.state, navigate, onRecordIdChange, onSkuChange, rosterRevision])
+  }, [contractId, location.state, navigate, onBitableRecordChange, onRecordIdChange, onSkuChange, onSystemIdChange, rosterRevision])
 
   useResolveFeishuRecordId({
     enabled: Boolean(contractId && looksLikeLocalUuid(contractId) && detail && !detail.businessId && !detail.feishuRecordId),

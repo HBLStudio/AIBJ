@@ -10,6 +10,8 @@ async function openGrid(page: Page) {
     permissions: { createManual: true, editSalesFields: true, editFollowerFields: false, actions: [] },
     summary: { all: 0, done: 0, void: 0 },
   } }))
+  await page.route('**/api/production-workspace/public-columns', (route) => route.fulfill({ json: { columns: null } }))
+  await page.route('**/api/production-workspace/personal-views', (route) => route.fulfill({ json: { views: [], maxViews: 20 } }))
   await page.goto('/production-orders')
   await page.getByRole('link', { name: '生产数据', exact: true }).click()
   await page.getByRole('button', { name: '新建生产单', exact: true }).click()
@@ -92,7 +94,7 @@ test('business SKU is optional while material and style remain required', async 
   await chooseGridOption(page, '第1行是否需要确认模具', '是')
   await chooseGridOption(page, '第1行紧急程度', '正常交期')
   await page.getByLabel('第1行下单数量', { exact: true }).fill('2')
-  await page.getByLabel('第1行生产要求', { exact: true }).fill('按图制作')
+  await page.getByLabel('第1行业务生产要求', { exact: true }).fill('按图制作')
   const imageBase64 = await page.evaluate(() => {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 20
@@ -148,7 +150,7 @@ test('Enter moves down and Tab moves right through grid cells', async ({ page })
   await firstSku.press('Enter')
   await expect(secondSku).toBeFocused()
   await secondSku.press('Tab')
-  await expect(page.getByRole('combobox', { name: '第2行订单类型', exact: true })).toBeFocused()
+  await expect(page.getByLabel('第2行业务生产要求', { exact: true })).toBeFocused()
 })
 
 test('adds a specified number of rows and validates limits without changing existing drafts', async ({ page }, testInfo) => {
@@ -202,7 +204,7 @@ test('switches all row heights from the toolbar and retains drafts and attachmen
   await pasteText(page, '第1行 业务SKU', 'HEIGHT-1\nHEIGHT-2')
   const grid = page.getByLabel('生产单编辑表格', { exact: true })
   const heights = () => grid.locator('tbody tr').evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height))
-  const requirements = page.getByLabel('第1行生产要求', { exact: true })
+  const requirements = page.getByLabel('第1行业务生产要求', { exact: true })
   const text = '第一行生产要求\n第二行客户 LOGO\n第三行按图制作\n第四行完成后核对'
   await requirements.fill(text)
   await page.getByLabel('第1行添加DXF', { exact: true }).setInputFiles({ name: '客户LOGO.dxf', mimeType: 'application/dxf', buffer: Buffer.from('0\nEOF') })
@@ -244,7 +246,7 @@ test('custom row height applies to every row and presets remain available', asyn
   const first = grid.locator('tbody tr').nth(0)
   const second = grid.locator('tbody tr').nth(1)
   const height = (row: typeof first) => row.evaluate((element) => element.getBoundingClientRect().height)
-  const requirements = page.getByLabel('第1行生产要求', { exact: true })
+  const requirements = page.getByLabel('第1行业务生产要求', { exact: true })
   const text = '第一行生产要求\n第二行客户 LOGO\n第三行按图制作\n第四行完成后核对'
   await requirements.fill(text)
   await expect.poll(() => height(first)).toBe(41)
@@ -295,11 +297,11 @@ test('starts with the default field order before custom ordering', async ({ page
   await openGrid(page)
   await expect(page.getByRole('button', { name: '字段顺序', exact: true })).toBeVisible()
   const grid = page.getByLabel('生产单编辑表格', { exact: true })
-  await expect(grid.getByRole('columnheader').nth(2)).toContainText('订单类型')
-  await expect(grid.getByRole('columnheader').nth(3)).toContainText('是否需要确认CAD')
-  await expect(grid.getByRole('columnheader').nth(4)).toContainText('是否需要确认模具')
-  await expect(grid.getByRole('columnheader').nth(5)).toContainText('紧急程度')
-  await pasteText(page, '第1行订单类型', '样品\t否\t\t紧急')
+  await expect(grid.getByRole('columnheader').nth(2)).toContainText('业务生产要求')
+  await expect(grid.getByRole('columnheader').nth(3)).toContainText('马帮订单')
+  await expect(grid.getByRole('columnheader').nth(4)).toContainText('报价明细')
+  await expect(grid.getByRole('columnheader').nth(5)).toContainText('产品图')
+  await pasteText(page, '第1行订单类型', '样品\t紧急\t\t否')
   await expectGridValue(page, '第1行紧急程度', '紧急')
   await expectGridValue(page, '第1行订单类型', '样品')
 })
@@ -331,7 +333,7 @@ test('pastes quantities from rich clipboard cells even when Excel includes an im
   await pasteMixed('第1行产品图附件单元格', 'image.png')
   await expect(page.getByLabel('第1行产品图附件单元格', { exact: true }).locator('img[alt="image.png"]')).toBeVisible()
   for (const [name, type, message] of [
-    ['photo.png', 'image/png', '请先选中产品图、客户 Logo 或 DXF 附件单元格'],
+    ['photo.png', 'image/png', '请先选中产品图、LOGO图或 DXF 附件单元格'],
     ['orders.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '请使用上方「导入 Excel」'],
   ]) {
     await page.getByLabel('第1行下单数量', { exact: true }).evaluate((target, file) => {
@@ -352,10 +354,10 @@ test('keeps compact row identity visible while scrolling to individual attachmen
   const dialog = page.getByRole('dialog', { name: '新建生产单' })
   await expect(dialog.locator('footer')).toHaveText('取消提交生产单')
   await expect(dialog.getByRole('columnheader', { name: '业务SKU', exact: true })).not.toHaveCSS('color', 'rgb(169, 74, 54)')
-  for (const label of ['订单类型', '是否需要确认CAD', '是否需要确认模具', '紧急程度', '下单数量', '款式', '材质', '生产要求', '产品图']) {
+  for (const label of ['订单类型', '是否需要确认CAD', '是否需要确认模具', '紧急程度', '下单数量', '款式', '材质', '业务生产要求', '产品图']) {
     await expect(dialog.getByRole('columnheader', { name: `${label} *`, exact: true })).toHaveCSS('color', 'rgb(169, 74, 54)')
   }
-  for (const label of ['预计大货数量', '客户 Logo', 'DXF']) {
+  for (const label of ['预计大货数量', 'LOGO图', 'DXF']) {
     await expect(dialog.getByRole('columnheader', { name: label, exact: true })).not.toHaveCSS('color', 'rgb(169, 74, 54)')
   }
   await pasteText(page, '第1行 业务SKU', 'SKU\t订单类型\t是否需要确认CAD\t是否需要确认模具\t紧急程度\t下单数量\t预计大货数量\t生产要求\nSJ-20261022-01\t样品\t否\t\t正常交期\t2\t300\t按确认图制作，背面镭射客户 LOGO\nSJ-20261022-02\t大货\t是\t是\t紧急\t300\t300\t吊坠正面抛光\nSJ-20261022-03\t样品\t否\t\t正常交期\t3\t500\t电镀浅金，配链 40cm\nSJ-20261022-04\t样品\t是\t\t紧急\t4\t200\t客户 Logo 按附件\nSJ-20261022-05\t大货\t否\t否\t正常交期\t200\t200\t镭射图案按 DXF 文件')
@@ -386,23 +388,24 @@ test('keeps compact row identity visible while scrolling to individual attachmen
     }
   }
   await expect(page.getByRole('columnheader', { name: '产品图 *', exact: true })).toBeVisible()
-  for (const label of ['产品图', '客户 Logo', 'DXF']) {
+  for (const label of ['产品图', 'LOGO图', 'DXF']) {
     const cell = page.getByLabel(`第1行${label}附件单元格`, { exact: true })
+    await cell.evaluate((element) => element.scrollIntoView({ block: 'nearest', inline: 'center' }))
     await expect(cell).toBeInViewport()
     const bounds = await cell.boundingBox()
     const pinned = await sku.locator('..').boundingBox()
     expect(bounds!.x).toBeGreaterThanOrEqual(pinned!.x + pinned!.width - 1)
   }
   await page.screenshot({ path: testInfo.outputPath('production-grid-compact-attachments.png'), fullPage: true })
-  await page.getByLabel('第5行生产要求', { exact: true }).fill('第一行\n第二行\n第三行')
-  await expect(page.getByLabel('第5行生产要求', { exact: true })).toBeInViewport()
+  await page.getByLabel('第5行业务生产要求', { exact: true }).fill('第一行\n第二行\n第三行')
+  await expect(page.getByLabel('第5行业务生产要求', { exact: true })).toBeInViewport()
   await page.getByRole('button', { name: '添加', exact: true }).focus()
-  await expect.poll(() => page.getByLabel('第5行生产要求', { exact: true }).locator('..').evaluate((cell) => cell.getBoundingClientRect().height)).toBeLessThanOrEqual(44)
+  await expect.poll(() => page.getByLabel('第5行业务生产要求', { exact: true }).locator('..').evaluate((cell) => cell.getBoundingClientRect().height)).toBeLessThanOrEqual(44)
 })
 
 test('pastes Excel cell ranges, fills down by dragging, and rejects overflow without losing the draft', async ({ page }, testInfo) => {
   await openGrid(page)
-  await pasteText(page, '第1行 业务SKU', 'GRID-1\t样品\t是\t\t正常交期\t2\nGRID-2\t大货\t否\t是\t紧急\t3\nGRID-3\t大货\t是\t否\t紧急\t4\n')
+  await pasteText(page, '第1行 业务SKU', 'GRID-1\t按图制作\tMB-1\t报价说明\t\t\t\t\t戒指\tS925\t样品\t正常交期\t\t是\t2\nGRID-2\t量产\tMB-2\t报价说明\t\t\t\t\t戒指\tS925\t大货\t紧急\t是\t否\t3\nGRID-3\t量产\tMB-3\t报价说明\t\t\t\t\t戒指\tS925\t大货\t紧急\t否\t是\t4\n')
   await expect(page.getByText('共 3 行 / 最多 100 行', { exact: true })).toBeVisible()
   await expect(page.getByLabel('第2行 业务SKU', { exact: true })).toHaveValue('GRID-2')
   await expectGridValue(page, '第1行订单类型', '样品')
@@ -413,7 +416,7 @@ test('pastes Excel cell ranges, fills down by dragging, and rejects overflow wit
   await expect(page.getByLabel('第3行 业务SKU', { exact: true })).toHaveValue('GRID-3')
   await pasteText(page, '第2行下单数量', '业务 SKU\t生产要求\t售价（RMB）\nHEADER-2\t"第一行\n第二行"\t12.50')
   await expect(page.getByLabel('第2行 业务SKU', { exact: true })).toHaveValue('HEADER-2')
-  await expect(page.getByLabel('第2行生产要求', { exact: true })).toHaveValue('第一行\n第二行')
+  await expect(page.getByLabel('第2行业务生产要求', { exact: true })).toHaveValue('第一行\n第二行')
   await pasteText(page, '第3行 业务SKU', Array.from({ length: 101 }, () => 'TOO-MANY').join('\n'))
   await expect(page.getByRole('alert')).toContainText('超过 100 行')
   await expect(page.getByLabel('第3行 业务SKU', { exact: true })).toHaveValue('GRID-3')
@@ -427,7 +430,7 @@ test('uses HTML clipboard tables and pastes file attachments into the selected r
   await expect(page.getByLabel('第2行 业务SKU', { exact: true })).toHaveValue('HTML-2')
   for (const [label, name, type, content] of [
     ['产品图', 'product.png', 'image/png', 'product-binary'],
-    ['客户 Logo', 'logo.png', 'image/png', 'logo-binary'],
+    ['LOGO图', 'logo.png', 'image/png', 'logo-binary'],
     ['DXF', 'laser.pdf', 'application/pdf', 'arbitrary PDF content'],
   ]) {
     const cell = page.getByLabel(`第1行${label}附件单元格`, { exact: true })

@@ -1,10 +1,12 @@
 import { productionListAttachmentFields } from '../../shared/production-list-fields'
 import { ProductionListAttachments, type ProductionAttachmentCellEdit } from './ProductionListAttachments'
+import { ProductionWorkflowMediaCell } from './ProductionWorkflowMediaCell'
 import { DataWorkspaceSelectTag } from './DataWorkspaceSelectTag'
 import { productionFieldValue, type ProductionListRecord } from './productionWorkspaceTypes'
 import { workspaceListTextClampStyle } from './workspaceListDensity'
 
 export function ProductionListExtraCell({ field, record, edit }: { field: string; record: ProductionListRecord; edit?: ProductionAttachmentCellEdit }) {
+  if (field === 'sampleImages' || field === 'moldImages') return <ProductionWorkflowMediaCell files={record[field] ?? []} label={field === 'sampleImages' ? '样品实物图' : '模具影像'} />
   if (productionListAttachmentFields.some((id) => id === field)) return <ProductionListAttachments files={record[field as (typeof productionListAttachmentFields)[number]] ?? []} download={field === 'dxfFiles'} edit={edit} />
   const value = productionFieldValue(field, record)
   if (!value) return <>—</>

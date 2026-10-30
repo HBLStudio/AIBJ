@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { edit, fixture } from './production-table-fixture'
+import { collapseComments, edit, fixture } from './production-table-fixture'
 
 async function actionFixture(page: Page, action = 'confirm_supplier', status = '待确认供应商') {
   const f = await fixture(page, 'order_follower', true)
@@ -24,11 +24,11 @@ async function actionFixture(page: Page, action = 'confirm_supplier', status = '
       return route.fulfill({ json: { saved: true } })
     }
     if (fail) { fail = false; return route.fulfill({ status: 503, json: { error: 'service_unavailable' } }) }
-    Object.assign(record, { actions: [], status: '工费确认中', laborFlow: '需要工费审核' })
+    Object.assign(record, { actions: [], status: '工费确认中', laborFlow: '是' })
     return route.fulfill({ json: { ok: true } })
   })
   await page.reload()
-  await page.getByRole('button', { name: '收起评论区', exact: true }).click()
+  await collapseComments(page)
   return { ...f, record, writes, payload, detail, deny: () => { denied = true }, failRead: (value: boolean) => { readFails = value }, failAction: () => { fail = true } }
 }
 
@@ -48,18 +48,18 @@ test('supplier requires an explicit labor choice and follower data; cancel never
   const proceed = dialog.getByRole('button', { name: '确认并继续', exact: true })
   await proceed.click()
   await expect(dialog.getByRole('alert')).toContainText('是否需要工费审核')
-  await dialog.getByRole('radio', { name: '直接合同下单', exact: true }).check()
+  await dialog.getByRole('radio', { name: '否', exact: true }).check()
   await dialog.getByRole('textbox', { name: '跟单 SKU', exact: true }).fill('FOLLOW-NEW')
   await proceed.click()
   await expect(dialog.getByRole('alert')).toContainText('跟单生产要求')
   await dialog.getByRole('textbox', { name: '跟单生产要求', exact: true }).fill('按确认的材质和尺寸制作')
   await proceed.click()
   await expect(dialog.getByRole('alert')).toContainText('仅易发配件或 K 金订单')
-  await dialog.getByRole('radio', { name: '需要工费审核', exact: true }).check()
+  await dialog.getByRole('radio', { name: '是', exact: true }).check()
   await page.screenshot({ path: test.info().outputPath('supplier-form.png') })
   await proceed.click()
   const confirm = page.getByRole('dialog', { name: '确认提交当前环节', exact: true })
-  await expect(confirm).toContainText('测试供应商；工费流程：需要工费审核')
+  await expect(confirm).toContainText('测试供应商；是否需要工费审核：是')
   expect(f.writes).toHaveLength(0)
   await confirm.getByRole('button', { name: '取消', exact: true }).click()
   await expect(dialog.getByRole('textbox', { name: '跟单 SKU', exact: true })).toHaveValue('FOLLOW-NEW')
@@ -69,7 +69,7 @@ test('supplier requires an explicit labor choice and follower data; cancel never
   await expect(dialog).toHaveCount(0)
   expect(f.writes.map((write) => write.method)).toEqual(['PATCH', 'POST'])
   expect(JSON.parse(f.writes[1].body)).toMatchObject({ action: 'confirm_supplier', supplier: '测试供应商', quoterUnionId: 'quoter-new', needLaborConfirmation: true })
-  await expect(page.locator('tbody tr').nth(5).locator('[data-production-field="laborFlow"]')).toContainText('需要工费审核')
+  await expect(page.locator('tbody tr').nth(5).locator('[data-production-field="laborFlow"]')).toContainText('是')
   await expect(page).toHaveURL(/\/production-orders$/)
 })
 
@@ -79,13 +79,13 @@ test('failed workflow submission keeps supplier selections and retries without r
   const dialog = await openSupplier(page, f)
   await dialog.getByRole('textbox', { name: '跟单 SKU', exact: true }).fill('RETRY-SKU')
   await dialog.getByRole('textbox', { name: '跟单生产要求', exact: true }).fill('重试保留要求')
-  await dialog.getByRole('radio', { name: '需要工费审核', exact: true }).check()
+  await dialog.getByRole('radio', { name: '是', exact: true }).check()
   const proceed = dialog.getByRole('button', { name: '确认并继续', exact: true })
   await proceed.click()
   await page.getByRole('button', { name: '确认提交', exact: true }).click()
   await expect(dialog.getByRole('alert')).toContainText('资料已保存')
   await expect(dialog.getByRole('combobox', { name: '供应商', exact: true })).toHaveValue('测试供应商')
-  await expect(dialog.getByRole('radio', { name: '需要工费审核', exact: true })).toBeChecked()
+  await expect(dialog.getByRole('radio', { name: '是', exact: true })).toBeChecked()
   await proceed.click()
   await page.getByRole('button', { name: '确认提交', exact: true }).click()
   await expect(dialog).toHaveCount(0)
@@ -139,11 +139,18 @@ test('read failure preserves entered fields and forbids submission until latest 
   await expect(page.getByRole('dialog', { name: '确认提交当前环节', exact: true })).toContainText('请修正尺寸')
 })
 
-test('supplier action opens a list form, validates required data and confirms before writing', async ({ page }) => {
+test('supplier action opens a list form, validates required data and confirms before writing', async ({ page }, testInfo) => {
   const f = await actionFixture(page)
   await page.getByRole('button', { name: '提交 ' + f.record.businessId, exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '列表办理：跟单确认供应商', exact: true })
   await expect(dialog).toBeVisible()
+  const laborReview = dialog.getByRole('radiogroup', { name: '是否需要工费审核', exact: true })
+  await expect(laborReview.getByRole('radio')).toHaveCount(2)
+  await expect(laborReview.getByRole('radio', { name: '是', exact: true })).not.toBeChecked()
+  await expect(laborReview.getByRole('radio', { name: '否', exact: true })).not.toBeChecked()
+  await laborReview.getByRole('radio', { name: '否', exact: true }).click()
+  await expect(laborReview.getByRole('radio', { name: '否', exact: true })).toBeChecked()
+  await page.screenshot({ path: testInfo.outputPath('labor-review-yes-no.png') })
   await expect(page).toHaveURL(/\/production-orders$/)
   expect(f.writes).toHaveLength(0)
   await dialog.getByRole('button', { name: '确认并继续', exact: true }).click()
@@ -185,7 +192,7 @@ test('sample confirmation requires a valid bulk quantity before creating bulk', 
   const f = await actionFixture(page, 'confirm_sample', '待确认样品')
   f.record.orderType = '样品'
   await page.reload()
-  await page.getByRole('button', { name: '收起评论区', exact: true }).click()
+  await collapseComments(page)
   await page.getByRole('button', { name: '提交 ' + f.record.businessId, exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '列表办理：业务确认样品', exact: true })
   await dialog.getByRole('combobox', { name: '处理结果', exact: true }).selectOption('确认做大货')
@@ -232,7 +239,7 @@ test('unsaved table edits block list actions without losing the draft or writing
   const f = await actionFixture(page)
   f.record.followerSku = 'FOLLOW-6'
   await page.reload()
-  await page.getByRole('button', { name: '收起评论区', exact: true }).click()
+  await collapseComments(page)
   const input = await edit(page, 'sku', 5)
   await input.fill('UNSAVED-FOLLOWER')
   await input.press('Enter')

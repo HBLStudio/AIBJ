@@ -14,6 +14,16 @@ test('sales detail payload never exposes supplier and purchaser fields', () => {
   assert.deepEqual(payload, { sku: 'A-1' })
 })
 
+test('non-quoter detail payload removes creation labor fee without mutating stored data', () => {
+  const original = { confirmedLaborFee: 6.5, supplierUnitPrice: 5, fields: { 确认工费: 6.5, remark: 'preserve' } }
+  const hidden = productionDetailPayloadForRole(original, true, true, false)
+  assert.equal(Object.hasOwn(hidden, 'confirmedLaborFee'), false)
+  assert.equal(Object.hasOwn(hidden.fields as object, '确认工费'), false)
+  assert.equal(hidden.supplierUnitPrice, 5)
+  assert.equal(original.confirmedLaborFee, 6.5)
+  assert.equal(original.fields.确认工费, 6.5)
+})
+
 test('sales detail payload hides follower SKU until procurement is complete', () => {
   const hidden = productionDetailPayloadForRole({ followerSku: 'FOLLOW-1', followerRequirements: '跟单要求' }, false, false)
   assert.deepEqual(hidden, { followerRequirements: '跟单要求' })
@@ -31,7 +41,7 @@ test('sales fields lock after assignment is submitted', () => {
   })
 })
 
-test('follower fields are editable only while confirming supplier', () => {
+test('follower fields are editable before submitting labor review', () => {
   const input = { salesPolicy: true, followerPolicy: true, isSuperAdmin: false, isSalesOwner: false, isAssignedFollower: true, workflowStatus: '待确认供应商' }
   assert.deepEqual(productionDetailFieldPermissions(input), { canEditSalesFields: false, canEditFollowerFields: true })
   assert.equal(productionDetailFieldPermissions({ ...input, workflowStatus: '工费确认中' }).canEditFollowerFields, false)
@@ -53,11 +63,12 @@ test('save service rejects either role field set after its editable stage', () =
   assert.throws(() => assertProductionFieldsEditable(permissions, false, true), { message: 'production_order_follower_fields_locked', statusCode: 409 })
 })
 
-test('assigned follower can upload CAD only at the CAD submission step', () => {
+test('assigned follower can upload CAD before submitting labor review', () => {
   const input = { followerPolicy: true, isSuperAdmin: false, isAssignedFollower: true, workflowStatus: '待提交CAD' }
   assert.doesNotThrow(() => assertProductionAttachmentsEditable(input, ['cadImages']))
   assert.throws(() => assertProductionAttachmentsEditable(input, ['sampleImages']), { message: 'production_order_attachment_locked', statusCode: 409 })
-  assert.throws(() => assertProductionAttachmentsEditable({ ...input, workflowStatus: '待确认供应商' }, ['cadImages']), { message: 'production_order_attachment_locked', statusCode: 409 })
+  assert.doesNotThrow(() => assertProductionAttachmentsEditable({ ...input, workflowStatus: '待确认供应商' }, ['cadImages']))
+  assert.throws(() => assertProductionAttachmentsEditable({ ...input, workflowStatus: '工费确认中' }, ['cadImages']), { message: 'production_order_attachment_locked', statusCode: 409 })
 })
 
 test('assigned follower can maintain final confirmation images at every workflow stage', () => {

@@ -48,6 +48,13 @@ export function productionCurrentQuoteLateralSql(orderAlias = 'po') {
          ) current_pq ON true`
 }
 
+export const productionLaborReviewSubmittedSql = `EXISTS (
+  SELECT 1 FROM labor_fee_confirmations l
+   JOIN audit_logs a ON a.entity_type = 'labor_fee_confirmation' AND a.entity_id = l.id
+                    AND a.action = 'labor.submit_review'
+  WHERE l.production_quote_id = current_pq.id AND l.deleted_at IS NULL
+)`
+
 /**
  * Predicate for the production records that the current workspace identity can
  * act on. Ownership is applied separately by applyProductionVisibility; this
@@ -88,7 +95,7 @@ export const productionFollowerRequirementsSql = `COALESCE(NULLIF(BTRIM(po.paylo
 export const productionListRequirementsSql = productionBusinessRequirementsSql
 
 export const productionSalePriceSql = `NULLIF(BTRIM(po.payload->>'salePrice'), '')`
-export const productionSaleCurrencySql = `COALESCE(NULLIF(BTRIM(po.payload->>'saleCurrency'), ''), 'CNY')`
+export const productionSaleCurrencySql = `COALESCE(NULLIF(BTRIM(po.payload->>'saleCurrency'), ''), CASE WHEN NULLIF(BTRIM(po.payload->>'salePrice'), '') IS NOT NULL THEN 'CNY' END)`
 export const productionSaleExchangeRateSql = `NULLIF(BTRIM(po.payload->>'saleExchangeRate'), '')`
 export const productionSaleExchangeRateMonthSql = `NULLIF(BTRIM(po.payload->>'saleExchangeRateMonth'), '')`
 export const productionSalePriceRmbSql = `COALESCE(NULLIF(BTRIM(po.payload->>'salePriceRmb'), ''), ${productionSalePriceSql})`

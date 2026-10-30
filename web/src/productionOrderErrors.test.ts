@@ -21,4 +21,5 @@ test('manual create errors retain login, attachment and transport guidance and h
   assert.equal(readableProductionOrderError(new TypeError('Failed to fetch'), '创建失败'), '网络连接中断，请检查网络后重试。')
   assert.equal(readableProductionOrderError(new ApiError('internal_unknown', 500, 'internal_unknown', 'unknown-1'), '生产单创建失败，请稍后重试。'), '生产单创建失败，请稍后重试。 请求 ID：unknown-1')
   assert.equal(readableProductionOrderError(new ApiError('production_order_attachment_locked', 409, 'production_order_attachment_locked', null), '保存失败'), '当前流程步骤不允许上传此类生产附件，请刷新详情后重试。')
+  assert.equal(readableProductionOrderError(new ApiError('production_order_follower_fields_locked', 409, 'production_order_follower_fields_locked', 'save-1'), '保存失败'), '当前流程已锁定跟单 SKU 和生产要求，请刷新后确认当前步骤。 请求 ID：save-1')
 })

@@ -19,7 +19,7 @@ test('sample and bulk go directly from contract or remake to media submission', 
   assert.equal((PRODUCTION_VIEWS as readonly string[]).includes('product_return'), false)
 })
 
-test('legacy pending-return orders can submit media without an extra action', () => {
+test('legacy pending-return orders retain media submission and explicit workflow return', () => {
   const task = productionCurrentTask({ status: '待寄回样品', orderType: '大货', canFollow: true, canSales: false })
   assert.equal(task.primaryAction, 'submit_sample_photos')
   assert.equal(task.needsFiles, 'sample')
@@ -29,6 +29,6 @@ test('legacy pending-return orders can submit media without an extra action', ()
     createMethod: 'manual', orderType: '大货', workflowStatus: '待寄回样品',
     voidStatus: null, cadResult: '可生产', sampleResult: null, remakeResult: null,
     shipped: null, contractExportedAt: '2026-10-23', handlerUnionId: 'follower', orderQuantity: 1,
-  }, { canFollow: true, canSales: false }), ['submit_sample_photos'])
+  }, { canFollow: true, canSales: false }), ['return_to_step', 'submit_sample_photos'])
   assert.match(productionViewSql('product_media'), /待寄回样品/)
 })

@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg'
+import { CONTRACT_WORKSPACE_ENTERED_AT_FIELD } from './labor-fields.js'
 
 type ProductionOrderInput = {
   id: string
@@ -98,22 +99,18 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
   const creationRole = objectValue(input.order.payload).creationRole
   let contractFields: Record<string, unknown> | undefined
   const draftKeys = ['建单身份', '工费', '克重', '倒模重量', '包装图', '设计开发上传', '业务备注']
+  const refreshedSubmissionKeys = ['SKU', '材质', '款式', '生产要求', '供应商', '修改供应商', '数量', '下单数量', '订单类型', '产品图', 'CAD图', '跟单员', '业务员', '报价员', '采购员', '确认工费状态', '合同状态']
   if (existingQuote && input.preserveSavedDrafts) {
     const savedQuoteFields = {
       ...objectValue(objectValue(existingQuote.quote_payload).fields),
       ...objectValue(objectValue(existingQuote.labor_snapshot).fields),
     }
     const freshFields = { ...fields }
-    fields = { ...savedQuoteFields, ...freshFields }
-    for (const key of draftKeys) {
-      if (Object.hasOwn(savedQuoteFields, key)) fields[key] = savedQuoteFields[key]
-    }
+    fields = { ...freshFields, ...savedQuoteFields }
+    for (const key of refreshedSubmissionKeys) fields[key] = freshFields[key]
     const savedContractFields = objectValue(objectValue(existingQuote.contract_payload).fields)
-    contractFields = { ...fields, ...savedContractFields, ...freshFields }
-    for (const key of draftKeys) {
-      if (Object.hasOwn(savedContractFields, key)) contractFields[key] = savedContractFields[key]
-      else if (Object.hasOwn(savedQuoteFields, key)) contractFields[key] = savedQuoteFields[key]
-    }
+    contractFields = { ...freshFields, ...savedQuoteFields, ...savedContractFields }
+    for (const key of refreshedSubmissionKeys) contractFields[key] = freshFields[key]
   } else if (existingQuote && (creationRole === 'design_dev' || creationRole === 'quoter')) {
     const savedFields = {
       ...objectValue(objectValue(existingQuote.quote_payload).fields),
@@ -124,6 +121,11 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
     }
   }
   contractFields ??= { ...fields }
+  if (!input.needLaborConfirmation) {
+    const enteredAt = Date.now()
+    fields[CONTRACT_WORKSPACE_ENTERED_AT_FIELD] = enteredAt
+    contractFields[CONTRACT_WORKSPACE_ENTERED_AT_FIELD] = enteredAt
+  }
   const payload = {
     source: { origin: 'local_production_order', production_order_id: input.order.id, ...(objectValue(input.order.payload).workflowEntry === 'labor' ? { workflow_entry: 'labor' } : {}) },
     fields,

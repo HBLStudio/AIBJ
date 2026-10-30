@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, type Dispatch, type SetStateAction } from 'react'
-import { productionWorkflowSteps } from '../../shared/production-workflow-steps'
+import { productionWorkflowReturnTargets, productionWorkflowSteps, type ProductionWorkflowReturnTarget } from '../../shared/production-workflow-steps'
 import { productionPayloadText, type ProductionDetail } from './productionWorkspaceTypes'
 
 export type ProductionWorkflowChoices = {
@@ -25,10 +25,10 @@ export function useProductionWorkflowPreview(choices: ProductionWorkflowChoices 
   }, [setChoices, active, orderType, needsCadConfirmation, needsMold, needLaborConfirmation])
 }
 
-export function productionDetailWorkflowSteps(detail: ProductionDetail, choices: ProductionWorkflowChoices | null = null) {
+function productionDetailWorkflowOptions(detail: ProductionDetail, choices: ProductionWorkflowChoices | null = null) {
   const payload = detail.payload && typeof detail.payload === 'object' && !Array.isArray(detail.payload)
     ? detail.payload as Record<string, unknown> : {}
-  return productionWorkflowSteps(detail.status, choices?.orderType !== undefined ? choices.orderType : detail.orderType, {
+  return {
     createMethod: detail.createMethod,
     workflowEntry: productionPayloadText(detail.payload, 'workflowEntry'),
     hasCadImages: Boolean(detail.cadImages?.length),
@@ -41,5 +41,13 @@ export function productionDetailWorkflowSteps(detail: ProductionDetail, choices:
     needsMold: choices?.needsMold !== undefined ? choices.needsMold : payload.needsMold === true,
     needsCadConfirmation: choices?.needsCadConfirmation !== undefined ? choices.needsCadConfirmation : payload.needsCadConfirmation !== false,
     skipLaborConfirmation: choices?.needLaborConfirmation != null ? !choices.needLaborConfirmation : payload.skipLaborConfirmation === true,
-  })
+  }
+}
+
+export function productionDetailWorkflowSteps(detail: ProductionDetail, choices: ProductionWorkflowChoices | null = null) {
+  return productionWorkflowSteps(detail.status, choices?.orderType !== undefined ? choices.orderType : detail.orderType, productionDetailWorkflowOptions(detail, choices))
+}
+
+export function productionDetailWorkflowReturnTargets(detail: ProductionDetail): ProductionWorkflowReturnTarget[] {
+  return productionWorkflowReturnTargets(detail.status, detail.orderType, productionDetailWorkflowOptions(detail))
 }

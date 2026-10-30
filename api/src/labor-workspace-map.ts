@@ -166,7 +166,9 @@ export function mapContractList(row: LaborQueryRow) {
     contractStatus: effectiveContractStatus(row.contract_status),
     finalPrice: numericOrNull(row.final_price) ?? payloadNumber(fields.工费),
     finalPlateFee: row.legacy_labor_id ? numericOrNull(row.final_plate_fee) : numericOrNull(row.final_plate_fee) ?? payloadNumber(fields.给供应商的版费),
-    ownerConfirmedAt: fieldDisplayTime(fields.老板已确认的时间),
+    ownerConfirmedAt: row.owner_confirmed_at instanceof Date
+      ? row.owner_confirmed_at.toISOString()
+      : fieldDisplayTime(row.owner_confirmed_at),
     exportedAt: fieldDisplayTime(fields.合同导出时间),
   }
 }

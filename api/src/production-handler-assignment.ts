@@ -9,7 +9,7 @@ import { hasPolicyAction } from './permission-policies.js'
 import { assignProductionHandler } from './production-order-assignment.js'
 import { enqueueProductionUpdate } from './production-order-updates.js'
 
-const schema = z.object({ handlerId: z.string().trim().min(1).max(200) }).strict()
+const schema = z.object({ handlerId: z.string().trim().min(1).max(200).nullable() }).strict()
 type Row = { id: string; feishu_record_id: string | null; salesperson_union_id: string | null; handler_union_id: string | null; workflow_status: string | null; order_type: string | null; payload: Record<string, unknown> | null; void_status: string | null; remake_result: string | null; shipped: string | null }
 
 export async function registerProductionHandlerAssignmentRoute(app: FastifyInstance, config: AppConfig, pool: Pool | null) {

@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight, Download, Eye, FileText, ImageOff } from 'lucide-react'
+import { useState } from 'react'
 import { isProductionVideoAttachment } from '../../shared/production-media'
 import { bindImageHover, useImagePreview } from './ImagePreview'
 import type { ProductionAttachment } from './productionWorkspaceTypes'
@@ -12,13 +13,16 @@ export function ProductionAttachmentGallery({
   index,
   label,
   onSelect,
+  zoom = true,
 }: {
   images: ProductionAttachment[]
   index: number
   label: string
   onSelect: (index: number) => void
+  zoom?: boolean
 }) {
   const preview = useImagePreview()
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
   const count = images.length
   const current = count ? images[Math.min(Math.max(index, 0), count - 1)] : undefined
   const step = (delta: number) => onSelect((Math.max(index, 0) + delta + count) % count)
@@ -26,11 +30,13 @@ export function ProductionAttachmentGallery({
     <div role="region" aria-label={`${label}预览`} className="relative flex min-h-[280px] flex-1 items-center justify-center overflow-hidden rounded-md border border-[#edf1f2] bg-[#f6f9f8]">
       {current ? (
         <>
-          {isProductionVideoAttachment(current) ? (
+          {failedUrl === current.url ? <div className="space-y-3 p-4 text-center text-sm"><p role="alert">附件暂时无法预览，请重试或下载查看。</p><button type="button" onClick={() => setFailedUrl(null)} className="mr-3 text-[#087f68] underline">重试预览</button><a href={current.url} download={current.name} className="text-[#087f68] underline">下载附件</a></div> : isProductionVideoAttachment(current) ? (
             <div className="flex size-full min-h-[280px] flex-col items-center justify-center bg-[#172322]">
-              <video key={current.url} src={current.url} controls playsInline preload="metadata" aria-label={current.name || label} className="max-h-[min(65vh,640px)] w-full" />
+              <video key={current.url} src={current.url} controls playsInline preload="metadata" aria-label={current.name || label} onError={() => setFailedUrl(current.url)} className="max-h-[min(65vh,640px)] w-full" />
               <span className="max-w-full truncate px-3 py-2 text-xs text-white/80">{current.name}</span>
             </div>
+          ) : isImage(current) && !zoom ? (
+            <img src={current.url} alt={current.name || label} onError={() => setFailedUrl(current.url)} className="max-h-[min(65vh,640px)] max-w-full object-contain" />
           ) : isImage(current) ? (
             <button type="button" aria-label={`放大查看 ${current.name || label}`} onClick={() => preview.open(images.filter(isImage).map((item) => ({ url: item.url, name: item.name })), images.filter(isImage).findIndex((item) => item.fileToken === current.fileToken))} {...bindImageHover(preview, { url: current.url, name: current.name })} className="group relative grid size-full min-h-[280px] place-items-center cursor-zoom-in">
               <img src={current.url} alt={current.name || label} className="max-h-[min(65vh,640px)] max-w-full object-contain" />

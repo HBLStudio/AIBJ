@@ -8,9 +8,23 @@ const follower = { followerSku: 'SKU', followerRequirements: '确认的规格' }
 const supplier = { action: 'confirm_supplier', supplier: '测试供应商', quoterUnionId: 'quoter', needLaborConfirmation: true }
 const validate = (input: { action: string } & Record<string, unknown>, overrides: Partial<ProductionDetail> = {}, files: File[] = [], mobile = false) => validateProductionListAction({ ...detail, ...overrides }, input, follower, files, mobile)
 
+test('return requires a completed prior node and reason while preserving financial records', () => {
+  const input = { action: 'return_to_step', returnToStatus: '待确认CAD', reason: '检查图纸' }
+  assert.match(validate({ action: 'return_to_step' })!, /请选择退回节点/)
+  assert.match(validate({ ...input, reason: '  ' })!, /退回原因/)
+  for (const returnToStatus of ['待确认供应商', '工费确认中', '已作废']) {
+    assert.match(validate({ ...input, returnToStatus })!, /不适用于当前流程/)
+  }
+  assert.equal(validate(input), null)
+  assert.match(productionListActionSummary(input), /待确认CAD.*检查图纸.*工费审批和合同记录保留/)
+  const current = { ...detail, actions: ['return_to_step'] }
+  assert.doesNotThrow(() => assertProductionListAction(current, input.action, current.status))
+  assert.throws(() => assertProductionListAction({ ...current, actions: [] }, input.action, current.status), /权限已变化/)
+})
+
 test('supplier decisions require follower data and explicit labor flow, with existing skip rules', () => {
   assert.equal(validate(supplier), null)
-  assert.match(validate({ ...supplier, needLaborConfirmation: undefined })!, /工费流程/)
+  assert.match(validate({ ...supplier, needLaborConfirmation: undefined })!, /是否需要工费审核/)
   assert.match(validateProductionListAction(detail, supplier, { ...follower, followerRequirements: ' ' }, [], false)!, /跟单生产要求/)
   const skip = { ...supplier, needLaborConfirmation: false }
   assert.match(validate(skip)!, /仅易发配件或 K 金/)
@@ -64,12 +78,18 @@ test('void uses the same entry with direct, request and confirmation semantics',
 })
 
 test('void and withdrawal independently recheck status and permissions', () => {
-  for (const [status, action] of [['待指派跟单员', 'void'], ['待确认CAD', 'void'], ['待确认作废', 'confirm_void'], ['工费确认中', 'withdraw_submission'], ['待合同下单', 'withdraw_submission']]) {
+  for (const [status, action] of [['待指派跟单员', 'void'], ['待确认CAD', 'void'], ['待确认作废', 'confirm_void'], ['工费确认中', 'withdraw_submission']]) {
     const current = { ...detail, status, actions: [action] }
     assert.doesNotThrow(() => assertProductionListAction(current, action, status))
     assert.throws(() => assertProductionListAction({ ...current, actions: [] }, action, status), /环节或权限已变化/)
     assert.throws(() => assertProductionListAction({ ...current, status: '已作废' }, action, status), /环节或权限已变化/)
     assert.throws(() => assertProductionListAction({ ...current, complete: true }, action, status), /环节或权限已变化/)
   }
-  assert.match(productionListActionSummary({ action: 'withdraw_submission' }), /草稿.*重新审核.*曾下发/)
+  assert.match(productionListActionSummary({ action: 'withdraw_submission', reason: '修正供应商' }), /理由：修正供应商.*老板审核提交前.*原工费审核记录保留/)
+})
+
+test('production list withdrawal requires a reason', () => {
+  assert.match(validate({ action: 'withdraw_submission' })!, /撤回理由/)
+  assert.match(validate({ action: 'withdraw_submission', reason: '  ' })!, /撤回理由/)
+  assert.equal(validate({ action: 'withdraw_submission', reason: '修正供应商' }), null)
 })

@@ -62,6 +62,7 @@ export function commentApprovalLabel(action: string | null | undefined, source: 
       'confirm_cad:重画': '业务确认CAD · 退回重画',
       'confirm_cad:作废': '业务确认CAD · 申请作废',
       return: '业务确认CAD · 退回重画',
+      return_to_step: '生产单退回 · 退回前置节点',
       void: '生产单作废 · 申请作废',
       'void:direct': '生产单作废 · 直接作废',
       confirm_void: '跟单确认是否作废 · 确认作废',

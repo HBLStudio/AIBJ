@@ -31,6 +31,14 @@ export function normalizeProductionView(raw: unknown): ProductionViewState {
   }
 }
 
+export function productionViewStateKey(raw: unknown): string {
+  const state = normalizeProductionView(raw)
+  const widths = Object.entries(state.widths)
+    .filter(([field, width]) => field === '__actions' || width !== (productionFieldById.get(field)?.width ?? 128))
+    .sort(([a], [b]) => a.localeCompare(b))
+  return JSON.stringify({ ...state, widths: Object.fromEntries(widths) })
+}
+
 export function parseProductionSavedViews(raw: string | null): ProductionSavedView[] {
   try {
     const parsed: unknown = JSON.parse(raw ?? '[]')

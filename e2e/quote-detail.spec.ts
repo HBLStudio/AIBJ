@@ -103,6 +103,28 @@ test('mobile quote detail keeps the comment panel below content without horizont
   }
 })
 
+test('shows distinct system and Bitable IDs and removes the workflow summary', async ({ page }) => {
+  const bitableUrl = 'https://o5mmr8ceee.feishu.cn/base/test-base?table=test-table&record=e2e-quote-001'
+  const quote = { ...quotePayload, bitableRecordUrl: bitableUrl }
+  await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(userPayload) }))
+  await page.route('**/api/quotes/events', async (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' }))
+  await page.route('**/api/quotes/e2e-quote-001', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(quote) }))
+  await page.route('**/api/quotes/e2e-quote-001/detail-rows', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ initialized: true, rows: [] }) }))
+  await page.route('**/api/quotes/e2e-quote-001/pricing-inputs**', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ semiFinishedWeight: '', silverPrice: '', silverPriceSource: 'auto', goldPrice: '', quoteQuantity: '', links: [], activeSilverPrice: null, calculation, canEdit: true, canEditLinks: false, canEditGoldPrice: false, canManageSilverPrice: false, showLinks: true, showSemiFinishedWeight: true, showSilverPrice: true, showGoldPrice: false }) }))
+  await page.route('**/api/quotes/e2e-quote-001/operation-records', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ records: [] }) }))
+
+  await page.goto('/quotes/e2e-quote-001')
+  const header = page.locator('[aria-label="当前记录信息"]')
+  await expect(header).toBeVisible()
+  await expect(header).toContainText('系统 ID')
+  await expect(header).toContainText('e2e-local-001')
+  await expect(header).toContainText('记录 ID')
+  const recordLink = header.getByRole('link', { name: '在新标签页打开多维表格记录 e2e-quote-001' })
+  await expect(recordLink).toHaveAttribute('href', bitableUrl)
+  await expect(recordLink).toHaveAttribute('target', '_blank')
+  await expect(page.locator('[data-quote-detail-summary]')).toHaveCount(0)
+})
+
 test('shows a clickable 旧系统ID and opens the legacy quote dialog', async ({ page }) => {
   const legacyQuote = {
     ...quotePayload,

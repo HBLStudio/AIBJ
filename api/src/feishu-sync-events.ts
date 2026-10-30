@@ -72,6 +72,13 @@ export function feishuBitableTableUrl(baseToken?: string | null, tableId?: strin
     : `${FEISHU_BITABLE_WEB_ORIGIN}/base/${baseToken}`
 }
 
+export function feishuBitableRecordUrl(baseToken?: string | null, tableId?: string | null, recordId?: string | null) {
+  if (!tableId?.trim()) return null
+  const tableUrl = feishuBitableTableUrl(baseToken, tableId)
+  const normalizedRecordId = recordId?.trim()
+  return tableUrl && normalizedRecordId ? `${tableUrl}&record=${encodeURIComponent(normalizedRecordId)}` : null
+}
+
 export function feishuSyncKind(action: FeishuEventAction): FeishuSyncKind {
   if (action === 'added') return 'created'
   if (action === 'deleted') return 'deleted'

@@ -20,6 +20,7 @@ export type LaborListRecord = {
   productionQuoteId: string
   businessId?: string | null
   feishuRecordId: string | null
+  bitableRecordUrl?: string | null
   legacyLaborId?: string | null
   legacyLaborUrl?: string | null
   productionRecordId: string | null

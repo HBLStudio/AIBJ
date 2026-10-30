@@ -1,10 +1,16 @@
-import { productionListAttachmentFields, productionListBooleanFields, productionListNumberFields, productionListRestrictedFields, productionListTextFields } from '../../shared/production-list-fields.js'
+import { productionListAttachmentFields, productionListBooleanFields, productionListNumberFields, productionListFieldVisible, productionListTextFields } from '../../shared/production-list-fields.js'
 import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options.js'
 import type { ColumnFilterExpression } from './list-column-filters.js'
 import { productionAttachmentImages, productionPayloadObject } from './production-order-fields.js'
 
+const workflowAttachmentLabels: Record<string, string> = { sampleImages: '样品实物图', moldImages: '模具影像' }
+function workflowAttachmentSql(field: string) {
+  const local = "po.payload->'" + field + "'"
+  return "CASE WHEN jsonb_typeof(" + local + ") = 'array' AND " + local + " <> '[]'::jsonb THEN " + local + " ELSE po.payload #> '{fields," + workflowAttachmentLabels[field] + "}' END"
+}
+
 const textSql = (field: string) => `NULLIF(BTRIM(po.payload->>'${field}'), '')`
-const laborFlowSql = `CASE po.payload->>'skipLaborConfirmation' WHEN 'true' THEN '直接合同下单' WHEN 'false' THEN '需要工费审核' ELSE NULL END`
+const laborFlowSql = `CASE po.payload->>'skipLaborConfirmation' WHEN 'true' THEN '否' WHEN 'false' THEN '是' ELSE NULL END`
 
 // Quote-created production orders keep the product fields on the related quote
 // rather than copying them into the production payload. Prefer an explicit
@@ -29,15 +35,20 @@ export const productionExtraColumnExpressions: Record<string, ColumnFilterExpres
     expression: `CASE WHEN jsonb_typeof(po.payload->'${field}') = 'array' THEN CASE WHEN jsonb_array_length(po.payload->'${field}') > 0 THEN '1' ELSE '' END ELSE '' END`, type: 'image',
   } satisfies ColumnFilterExpression]),
 ])
+for (const field of Object.keys(workflowAttachmentLabels)) {
+  const value = '(' + workflowAttachmentSql(field) + ')'
+  productionExtraColumnExpressions[field] = { expression: "CASE WHEN jsonb_typeof(" + value + ") = 'array' THEN CASE WHEN jsonb_array_length(" + value + ") > 0 THEN '1' ELSE '' END ELSE '' END", type: 'image' }
+}
 productionExtraColumnExpressions.style = { expression: productionListStyleSql, type: 'select', options: STYLE_OPTIONS }
 productionExtraColumnExpressions.material = { expression: productionListMaterialSql, type: 'select', options: MATERIAL_OPTIONS }
 productionExtraColumnExpressions.urgency = { expression: textSql('urgency'), type: 'select', options: ['紧急', '正常交期'] }
-productionExtraColumnExpressions.laborFlow = { expression: laborFlowSql, type: 'select', options: ['需要工费审核', '直接合同下单'] }
+productionExtraColumnExpressions.laborFlow = { expression: laborFlowSql, type: 'select', options: ['是', '否'] }
 
-export function productionListExtraPayloadSql(canSeeSupplier: boolean) {
+export function productionListExtraPayloadSql(canSeeSupplier: boolean, canSeeConfirmedLaborFee = canSeeSupplier) {
   const fields = [...productionListTextFields, ...productionListNumberFields, ...productionListBooleanFields, ...productionListAttachmentFields]
-    .filter((field) => canSeeSupplier || !productionListRestrictedFields.has(field))
+    .filter((field) => productionListFieldVisible(field, canSeeSupplier, canSeeConfirmedLaborFee))
   return `jsonb_build_object(${fields.map((field) => {
+    if (Object.hasOwn(workflowAttachmentLabels, field)) return "'" + field + "', " + workflowAttachmentSql(field)
     if (field === 'laborFlow') return `'laborFlow', to_jsonb(${laborFlowSql})`
     if (field === 'style') return `'style', to_jsonb(${productionListStyleSql})`
     if (field === 'material') return `'material', to_jsonb(${productionListMaterialSql})`
@@ -45,11 +56,11 @@ export function productionListExtraPayloadSql(canSeeSupplier: boolean) {
   }).join(', ')})`
 }
 
-export function productionListExtraValues(orderId: string, value: unknown, canSeeSupplier: boolean) {
+export function productionListExtraValues(orderId: string, value: unknown, canSeeSupplier: boolean, canSeeConfirmedLaborFee = canSeeSupplier) {
   const payload = productionPayloadObject(value)
   const result: Record<string, unknown> = {}
   for (const field of [...productionListTextFields, ...productionListNumberFields]) {
-    if (!canSeeSupplier && productionListRestrictedFields.has(field)) continue
+    if (!productionListFieldVisible(field, canSeeSupplier, canSeeConfirmedLaborFee)) continue
     const raw = payload[field]
     result[field] = typeof raw === 'string' ? raw.trim() || null : typeof raw === 'number' && Number.isFinite(raw) ? String(raw) : null
   }
@@ -58,9 +69,14 @@ export function productionListExtraValues(orderId: string, value: unknown, canSe
     result[field] = raw === true || raw === 'true' ? true : raw === false || raw === 'false' ? false : null
   }
   const skipLabor = payload.skipLaborConfirmation
-  result.laborFlow = skipLabor === true || skipLabor === 'true' ? '直接合同下单'
-    : skipLabor === false || skipLabor === 'false' ? '需要工费审核'
-    : ['需要工费审核', '直接合同下单'].includes(String(payload.laborFlow)) ? payload.laborFlow : null
-  for (const field of productionListAttachmentFields) result[field] = productionAttachmentImages(orderId, payload, field, field, field)
+  result.laborFlow = skipLabor === true || skipLabor === 'true' ? '否'
+    : skipLabor === false || skipLabor === 'false' ? '是'
+    : payload.laborFlow === '需要工费审核' ? '是'
+    : payload.laborFlow === '直接合同下单' ? '否'
+    : ['是', '否'].includes(String(payload.laborFlow)) ? payload.laborFlow : null
+  for (const field of productionListAttachmentFields) {
+    const label = workflowAttachmentLabels[field] ?? field
+    result[field] = productionAttachmentImages(orderId, payload, field, label, label)
+  }
   return result
 }

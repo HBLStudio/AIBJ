@@ -63,9 +63,9 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
     />}
     {dialog === 'withdraw-submission' && canWithdrawSubmission && <ConfirmDialog
       title="撤回提交" confirmLabel="撤回到跟单确认"
-      message={"撤回后流程回到「待确认供应商」。已保存的工费和合同内容保留为草稿；跟单重新确认供应商、报价员和工费路径后重新提交，工费需重新审核。合同已下发后不能撤回。" + (hasUnsavedChanges ? '当前未保存的资料修改不会保存。' : '')}
-      busy={locked} error={error} variant="warning" onCancel={close}
-      onConfirm={() => { void confirm({ action: 'withdraw_submission' }) }}
+      message={"仅工费尚未提交老板审核时可撤回，流程将回到「待确认供应商」。填写撤回理由后，跟单可重新确认供应商和报价员；原工费审核记录及数据保留。" + (hasUnsavedChanges ? '当前未保存的资料修改不会保存。' : '')}
+      reasonRequired reasonLabel="撤回理由" busy={locked} error={error} variant="warning" onCancel={close}
+      onConfirm={(reason) => { void confirm({ action: 'withdraw_submission', reason }) }}
     />}
     {dialog === 'remake' && <ConfirmDialog
       title="重画" message="请填写重画原因后继续。" reasonRequired reasonLabel="原因"

@@ -263,7 +263,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
                   ${laborListMaterialSql} AS list_material,
                   ${laborListStyleSql} AS list_style,
                   ${laborListRequirementsSql} AS list_production_requirements,
-                  ${ownerConfirmedAtSql} AS owner_confirmed_at
+                  (${ownerConfirmedAtSql})::text AS owner_confirmed_at
              FROM ${contractFromSql}
             WHERE ${keyedWhere}
             ORDER BY ${orderBy}, c.id DESC

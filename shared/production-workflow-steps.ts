@@ -1,4 +1,5 @@
 import { normalizeProductionStatus } from './production-workspace-views.js'
+import type { ProductionWorkflowStatus } from './production-order-workflow.js'
 import { productionCadWasVoided, productionEventAction, productionSampleWasReturned, productionWorkflowStepEvent, productionWorkflowStepReached, type ProductionWorkflowEventFacts } from './production-workflow-events.js'
 export { productionWorkflowStepEvent } from './production-workflow-events.js'
 
@@ -10,6 +11,12 @@ export type ProductionWorkflowStep = {
   marker?: 'x'
   phase?: 'sample' | 'bulk'
   cycle?: number
+}
+
+export type ProductionWorkflowReturnTarget = {
+  key: string
+  label: string
+  status: ProductionWorkflowStatus
 }
 
 type WorkflowDefinition = {
@@ -260,6 +267,41 @@ export function productionWorkflowSteps(status: string, orderType: string | null
     ]
   }
   return steps
+}
+
+const returnStatusByStep: Record<string, ProductionWorkflowStatus> = {
+  'handler-assign': '待指派跟单员',
+  'cad-submit': '待提交CAD',
+  'cad-review': '待确认CAD',
+  supplier: '待确认供应商',
+  labor: '工费确认中',
+  contract: '待合同下单',
+  'mold-media': '待提交模具影像',
+  'sample-media': '待提交样品图',
+  'sample-review': '待确认样品',
+  'sample-remake': '待重新做判断',
+}
+
+export function productionWorkflowReturnTargets(status: string, orderType: string | null, options: ProductionWorkflowStepOptions = {}): ProductionWorkflowReturnTarget[] {
+  const currentStatus = normalizeProductionStatus(status)
+  if (['待确认作废', '已完成', '已作废'].includes(currentStatus)) return []
+  const steps = productionWorkflowSteps(currentStatus, orderType, options)
+  const current = steps.findIndex((step) => step.state === 'current')
+  const currentIndex = current >= 0 ? current : steps.reduce((last, step, index) =>
+    (options.createMethod !== 'sample_to_bulk' || step.phase === 'bulk')
+    && returnStatusByStep[baseStepKey(step.key)] === currentStatus ? index : last, -1)
+  const seen = new Set<string>()
+  return steps.flatMap((step, index) => {
+    if (step.state !== 'done' || index >= currentIndex) return []
+    if (options.createMethod === 'sample_to_bulk' && step.phase === 'sample') return []
+    const stepKey = baseStepKey(step.key)
+    const targetStatus = stepKey === 'sample-review' && step.label === '跟单确认是否重做'
+      ? '待重新做判断'
+      : returnStatusByStep[stepKey]
+    if (!targetStatus || targetStatus === currentStatus || seen.has(targetStatus)) return []
+    seen.add(targetStatus)
+    return [{ key: step.key, label: step.label, status: targetStatus }]
+  })
 }
 
 export function productionStepDescription(status: string, orderType?: string | null, options: { skipLaborConfirmation?: boolean } = {}): string {

@@ -39,17 +39,20 @@ import { registerProductionMediaTaskRoutes } from './production-media-tasks.js'
 import { notifyProductionAction } from './production-order-notifications.js'
 import { readStoredFileAsset } from './stored-file-asset.js'
 import { productionDetailActionCapabilities, productionDetailFieldPermissions, productionDetailPayloadForRole } from './production-order-detail.js'
-import { productionCurrentQuoteLateralSql, productionSyncStatusSql } from './production-order-list-query.js'
+import { canSeeProductionConfirmedLaborFee } from '../../shared/production-list-fields.js'
+import { productionCurrentQuoteLateralSql, productionLaborReviewSubmittedSql, productionSyncStatusSql, productionSaleCurrencySql } from './production-order-list-query.js'
 import { productionWorkflowEventsSql, productionSourceSkipLaborSql, productionWorkflowEvents } from './production-workflow-events.js'
 import { registerProductionHandlerAssignmentRoute } from './production-handler-assignment.js'
 import { registerProductionAssignmentDraftRoute } from './production-assignment-draft.js'
 import { registerProductionHistoryRoute } from './production-order-history-routes.js'
 import { registerProductionPersonalViewRoutes } from './production-personal-views.js'
+import { registerProductionPublicColumnRoutes } from './production-public-columns.js'
 
 
 const actionSchema = z.object({
   action: z.string().trim().min(1).max(40),
   reason: z.string().trim().max(4000).optional(),
+  returnToStatus: z.string().trim().max(40).optional(),
   cadResult: z.string().trim().max(20).optional(),
   sampleResult: z.string().trim().max(20).optional(),
   shipped: z.string().trim().max(20).optional(),
@@ -78,6 +81,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
   await registerProductionRowHeightRoute(app, config, pool)
   await registerProductionHistoryRoute(app, config, pool)
   await registerProductionPersonalViewRoutes(app, config, pool)
+  await registerProductionPublicColumnRoutes(app, config, pool)
 
 
   app.get<{ Params: { orderId: string } }>('/api/production-workspace/:orderId', async (request, reply) => {
@@ -106,13 +110,14 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
               po.payload->>'urgency' AS urgency,
               po.payload->>'remark' AS remark,
               NULLIF(BTRIM(po.payload->>'salePrice'), '') AS sale_price,
-              COALESCE(NULLIF(BTRIM(po.payload->>'saleCurrency'), ''), 'CNY') AS sale_currency,
+              ${productionSaleCurrencySql} AS sale_currency,
               NULLIF(BTRIM(po.payload->>'saleExchangeRate'), '') AS sale_exchange_rate,
               COALESCE(NULLIF(BTRIM(po.payload->>'salePriceRmb'), ''), NULLIF(BTRIM(po.payload->>'salePrice'), '')) AS sale_price_rmb,
               quoter.feishu_union_id AS quoter_union_id, quoter.name AS quoter_name,
               purchaser.feishu_union_id AS purchaser_union_id, purchaser.name AS purchaser_name,
               COALESCE(current_pq.ambiguous, false) AS related_quote_ambiguous,
               current_pq.labor_status,
+              ${productionLaborReviewSubmittedSql} AS labor_review_submitted,
               COALESCE(current_pq.contract_previously_issued, false) AS contract_previously_issued,
               ${productionWorkflowEventsSql('po')} AS workflow_events,
               ${productionSourceSkipLaborSql('po')} AS source_skip_labor_confirmation,
@@ -138,7 +143,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     const canSeeSupplier = roles.has('super_admin') || !roles.has('sales')
     // Business users only receive the follower SKU after procurement has issued the order.
     const canSeeFollowerSku = roles.has('super_admin') || !roles.has('sales') || Boolean(row.contract_exported_at)
-    const payload = productionDetailPayloadForRole(row.payload, canSeeSupplier, canSeeFollowerSku)
+    const payload = productionDetailPayloadForRole(row.payload, canSeeSupplier, canSeeFollowerSku, canSeeProductionConfirmedLaborFee(roles))
     const sku = productionListSku({
       sku: row.sku,
       payloadSku: typeof payload.sku === 'string' ? payload.sku : null,
@@ -160,6 +165,8 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       handlerUnionId: row.handler_union_id,
       orderQuantity: null,
       workflowStatus: row.workflow_status,
+      laborStatus: row.labor_status,
+      laborReviewSubmitted: row.labor_review_submitted === true,
       needsCadConfirmation: productionNeedsCadConfirmation(payload),
     }
     const voided = productionIsVoid(state)
@@ -182,7 +189,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     }).filter((action) => actionKeys.has(`production.${action}`))
     return {
       id: row.id,
-      ...productionListExtraValues(row.id, payload, canSeeSupplier),
+      ...productionListExtraValues(row.id, payload, canSeeSupplier, canSeeProductionConfirmedLaborFee(roles)),
       material: row.material ?? null,
       supplier: canSeeSupplier && typeof payload.supplier === 'string' ? payload.supplier : null,
       businessId: row.business_id ?? null,
@@ -212,6 +219,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       remark: row.remark,
       productionRequirements: row.production_requirements,
       quoteDetails: row.quote_details,
+      saleCurrency: row.sale_currency || null,
       salePrice: row.sale_price == null ? null : {
         amount: Number(row.sale_price),
         currency: row.sale_currency || 'CNY',
@@ -225,7 +233,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       createdAt: row.created_at,
       payload,
       productImages: productionAttachmentImages(row.id, payload, 'productImages', '产品图片', '产品图'),
-      customerLogos: productionAttachmentImages(row.id, payload, 'customerLogos', '客户logo', '客户 Logo'),
+      customerLogos: productionAttachmentImages(row.id, payload, 'customerLogos', '客户logo', 'LOGO图'),
       dxfFiles: productionAttachmentImages(row.id, payload, 'dxfFiles', '镭射DXF文件', 'DXF 文件'),
       cadImages: productionAttachmentImages(row.id, payload, 'cadImages', 'CAD图', 'CAD图'),
       finalConfirmationImages: productionAttachmentImages(row.id, payload, 'finalConfirmationImages', '最终确认图片', '最终确认图片'),
@@ -293,7 +301,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       if (parsed.data.action !== 'withdraw_submission') await notifyProductionAction(pool, config, {
         orderId: result.copiedOrderId ?? request.params.orderId,
         action: parsed.data.action,
-        extra: parsed.data.cadResult || parsed.data.sampleResult || parsed.data.remakeResult,
+        extra: parsed.data.cadResult || parsed.data.sampleResult || parsed.data.remakeResult || parsed.data.returnToStatus,
         reason: parsed.data.reason,
         actorUnionId: session.unionId,
       })
@@ -335,6 +343,9 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       return reply.code(403).send({ error: 'production_order_mobile_required' })
     }
     if (parsed.data.action === 'withdraw_submission') {
+      return reply.code(403).send({ error: 'production_order_batch_action_forbidden' })
+    }
+    if (parsed.data.action === 'return_to_step') {
       return reply.code(403).send({ error: 'production_order_batch_action_forbidden' })
     }
     const results: Array<{ id: string; ok: boolean; error?: string }> = []

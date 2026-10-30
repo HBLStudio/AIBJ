@@ -256,6 +256,30 @@ test('purchase export selects CAD first and falls back to product images when CA
   assert.deepEqual(toPurchaseExportRecord({ ...row, production_order_payload: { cadImages: [], productImages: [] }, fields: {} }).cadImages, [])
 })
 
+test('system production contract exports use final confirmation images in the CAD column', () => {
+  const row = {
+    id: 'system-final', production_quote_id: 'pq-system-final', production_source_origin: 'local_production_order',
+    production_order_payload: {
+      finalConfirmationImages: [{ asset_id: 'final-1', name: '最终确认图.png' }],
+      cadImages: [{ asset_id: 'cad-1' }], productImages: [{ asset_id: 'product-1' }],
+    },
+    fields: { CAD图: [{ asset_id: 'legacy-cad' }], LOGO图: [{ asset_id: 'legacy-logo' }] },
+  } as unknown as LaborQueryRow
+  const expected = [{ fileToken: 'final-1', name: '最终确认图.png', kind: 'cad' }]
+  assert.deepEqual(toContractExportRecord(row).cadImages, expected)
+  assert.deepEqual(toPurchaseExportRecord(row).cadImages, expected)
+})
+
+test('non-system and missing-final-image exports keep the existing CAD fallback', () => {
+  const row = {
+    id: 'legacy-final', production_quote_id: 'pq-legacy-final', production_source_origin: 'feishu',
+    production_order_payload: { finalConfirmationImages: [{ asset_id: 'final-ignored' }], cadImages: [{ asset_id: 'cad-1' }] },
+    fields: { CAD图: [{ asset_id: 'legacy-cad' }] },
+  } as unknown as LaborQueryRow
+  assert.deepEqual(toPurchaseExportRecord(row).cadImages.map((item) => item.fileToken), ['cad-1'])
+  assert.deepEqual(toPurchaseExportRecord({ ...row, production_source_origin: 'local_production_order', production_order_payload: { finalConfirmationImages: [], cadImages: [{ asset_id: 'cad-1' }] } }).cadImages.map((item) => item.fileToken), ['cad-1'])
+})
+
 test('purchase workbook embeds the fallback product image in the CAD column', async () => {
   const row = {
     id: 'purchase', production_quote_id: 'pq', labor_status: '审核通过', supplier_name: '易发配件',

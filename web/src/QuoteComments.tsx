@@ -1,5 +1,4 @@
 import { useDetailErrorNotification } from './DetailErrorNotifications'
-import { LoadingStatus } from './LoadingStatus'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ImagePlus, Send, X } from 'lucide-react'
 import { compressImagesForUpload } from './compressImageForUpload'
@@ -12,7 +11,7 @@ import { CommentMentionPicker, type MentionCandidate } from './CommentMentionPic
 import { useCommentMentionCandidates } from './useCommentMentionCandidates'
 import { CommentTypePicker } from './CommentTypePicker'
 import { UiButton } from './UiButton'
-import { CommentMessage } from './CommentMessage'
+import { CommentFeed } from './CommentFeed'
 import {
   canPrivatizeComment,
   fillCommentEditor,
@@ -325,31 +324,9 @@ export function QuoteComments({ recordId, canEdit, canMarkQuoterComment, endpoin
   ]
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-white">
-      <div className={`min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-[#fbfcfc] ${compact ? 'p-2' : 'p-4'}`}>
-        <div className={`flex flex-col ${compact ? 'gap-2' : 'gap-3'}`}>
-        {remark?.trim() && <section aria-label="生产单备注" className={`rounded-md border border-[#ead9a0] bg-[#fffaf0] ${compact ? 'px-2 py-2' : 'px-3 py-3'}`}>
-          <h3 className="text-xs font-semibold text-[#80651f]">生产单备注</h3>
-          <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-[#5d5130]">{remark.trim()}</p>
-        </section>}
-        {loading && <p className={`${compact ? 'py-5' : 'py-8'} text-center text-sm text-[#607078]`}><LoadingStatus>正在加载评论...</LoadingStatus></p>}
-        {!loading && !comments.length && !remark?.trim() && errorKind !== 'load' && <div className={`rounded-md border border-dashed border-[#dce5e6] bg-[#f8fafb] ${compact ? 'px-3 py-5' : 'px-4 py-8'} text-center text-sm text-[#607078]`}>暂无评论</div>}
-        {comments.map((comment) => (
-          <CommentMessage
-            key={comment.id}
-            comment={comment}
-            viewerUnionId={viewerUnionId}
-            canEdit={canEdit}
-            canPrivatize={canPrivatizeComment(comment, viewerUnionId, canEdit)}
-            updating={updatingCommentId === comment.id}
-            onEdit={startEdit}
-            onWithdraw={(item) => void withdrawComment(item)}
-            onPrivatize={(item) => void setCommentPrivate(item)}
-          />
-        ))}
-        {error && <div className="flex items-center gap-2 text-xs text-[#a94a36]">{!notificationErrors && <p className="min-w-0 flex-1">{error}</p>}{errorKind === 'load' && <button type="button" onClick={() => void loadComments()} className="shrink-0 rounded border border-[#f0c5bb] px-2 py-1 font-semibold text-[#a94a36] hover:bg-[#fff7f5]">重试加载</button>}{errorKind === 'send' && <button type="button" onClick={() => void submit()} disabled={sending} className="shrink-0 rounded border border-[#f0c5bb] px-2 py-1 font-semibold text-[#a94a36] hover:bg-[#fff7f5] disabled:opacity-50">{editingComment ? '重试修改' : '重试发送'}</button>}</div>}
-        </div>
-      </div>
+    <CommentFeed comments={comments} viewerUnionId={viewerUnionId} canEdit={canEdit} updatingCommentId={updatingCommentId} onEdit={startEdit} onWithdraw={(item) => void withdrawComment(item)} onPrivatize={(item) => void setCommentPrivate(item)} loading={loading} loadFailed={errorKind === 'load'} remark={remark} compact={compact}
+      feedback={error && <div className="flex items-center gap-2 text-xs text-[#a94a36]">{!notificationErrors && <p className="min-w-0 flex-1">{error}</p>}{errorKind === 'load' && <button type="button" onClick={() => void loadComments()} className="shrink-0 rounded border border-[#f0c5bb] px-2 py-1 font-semibold text-[#a94a36] hover:bg-[#fff7f5]">重试加载</button>}{errorKind === 'send' && <button type="button" onClick={() => void submit()} disabled={sending} className="shrink-0 rounded border border-[#f0c5bb] px-2 py-1 font-semibold text-[#a94a36] hover:bg-[#fff7f5] disabled:opacity-50">{editingComment ? '重试修改' : '重试发送'}</button>}</div>}
+    >
       <div className={`relative shrink-0 border-t border-[#edf1f2] bg-white ${compact ? 'p-2' : 'p-3'}`}>
         {editingComment && (
           <div className="mb-2 flex items-center justify-between gap-2 text-xs text-[#8a6a1f]">
@@ -395,6 +372,6 @@ export function QuoteComments({ recordId, canEdit, canMarkQuoterComment, endpoin
           <UiButton type="button" aria-label={editingComment ? '提交修改' : '发送评论'} title={editingComment ? '提交修改' : '发送评论'} disabled={!canEdit || sending || (!body.trim() && imageCount === 0)} onClick={() => void submit()} className="w-8 px-0" variant="primary" size="sm" icon={Send} iconSize={16} />
         </div>
       </div>
-    </div>
+    </CommentFeed>
   )
 }

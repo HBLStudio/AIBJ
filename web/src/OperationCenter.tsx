@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { CheckCircle2, CircleAlert, LoaderCircle, X } from 'lucide-react'
 import { ApiError, RequestTimeoutError } from './apiClient'
 import { readableApiErrorAsync } from './readableApiErrorAsync'
@@ -17,6 +17,7 @@ import { operationFailureToast, operationSubmittingToast, operationSuccessToast,
 export type { Operation, OperationEntityPath, OperationLink, OperationStage }
 export type OperationExecutionContext = { setStage: (stageId: string) => void }
 type NotifyToast = (tone: OperationToast['tone'], title: string, detail?: string, duration?: number) => void
+type ShowFeedback = (toast: Omit<OperationToast, 'id'>) => () => void
 type StartOperation = (input: {
   label: string
   recordId?: string | null
@@ -29,7 +30,7 @@ type StartOperation = (input: {
   successDetail?: string
   execute: (context: OperationExecutionContext) => Promise<string | null | void>
 }) => string
-type OperationContextValue = { start: StartOperation; notify: NotifyToast; operations: Operation[] }
+type OperationContextValue = { start: StartOperation; notify: NotifyToast; feedback: ShowFeedback; operations: Operation[] }
 const OperationContext = createContext<OperationContextValue | null>(null)
 const defaultStages = [{ id: 'submit', label: '提交请求' }, { id: 'process', label: '服务处理' }, { id: 'finish', label: '完成确认' }]
 
@@ -39,9 +40,15 @@ export function OperationCenterProvider({ children }: { children: ReactNode }) {
   const sequence = useRef(0)
   const toastTimers = useRef(new Map<string, number>())
   useEffect(() => { saveStoredOperations(operations) }, [operations])
-  const pushToast = (tone: OperationToast['tone'], title: string, detail?: string, duration = 5000, toastId?: string) => {
+  const dismissToast = useCallback((id: string) => {
+    const timer = toastTimers.current.get(id)
+    if (timer) window.clearTimeout(timer)
+    toastTimers.current.delete(id)
+    setToasts((current) => current.filter((toast) => toast.id !== id))
+  }, [])
+  const pushToast = useCallback((tone: OperationToast['tone'], title: string, detail?: string, duration = 5000, toastId?: string, action?: OperationToast['action']) => {
     const id = toastId ?? `${Date.now()}-${sequence.current++}`
-    setToasts((current) => upsertToast(current, { id, tone, title, detail }))
+    setToasts((current) => upsertToast(current, { id, tone, title, detail, action }))
     const existing = toastTimers.current.get(id)
     if (existing) window.clearTimeout(existing)
     if (duration <= 0) {
@@ -53,7 +60,12 @@ export function OperationCenterProvider({ children }: { children: ReactNode }) {
       toastTimers.current.delete(id)
     }, duration)
     toastTimers.current.set(id, timer)
-  }
+  }, [])
+  const feedback: ShowFeedback = useCallback((toast) => {
+    const id = `feedback-${Date.now()}-${sequence.current++}`
+    pushToast(toast.tone, toast.title, toast.detail, 0, id, toast.action)
+    return () => dismissToast(id)
+  }, [pushToast, dismissToast])
   useEffect(() => () => toastTimers.current.forEach((timer) => window.clearTimeout(timer)), [])
   const notifyBell = () => window.dispatchEvent(new Event('aibj:notifications-changed'))
   const startOperation: StartOperation = ({ label, recordId, recordIds, recordTitle, entityPath = 'quotes', links, stages: stageInput = defaultStages, successMessage, successDetail, execute }) => {
@@ -114,7 +126,7 @@ export function OperationCenterProvider({ children }: { children: ReactNode }) {
     return id
   }
   const notify: NotifyToast = (tone, title, detail, duration) => pushToast(tone, title, detail, duration)
-  return <OperationContext.Provider value={{ start: startOperation, notify, operations }}>{children}<ToastViewport toasts={toasts} onDismiss={(id) => { const timer = toastTimers.current.get(id); if (timer) window.clearTimeout(timer); toastTimers.current.delete(id); setToasts((current) => current.filter((toast) => toast.id !== id)) }} /></OperationContext.Provider>
+  return <OperationContext.Provider value={{ start: startOperation, notify, feedback, operations }}>{children}<ToastViewport toasts={toasts} onDismiss={dismissToast} /></OperationContext.Provider>
 }
 
 export function useOperationCenter() {
@@ -129,6 +141,12 @@ export function useOperationNotify() {
   return context.notify
 }
 
+export function useOperationFeedback() {
+  const context = useContext(OperationContext)
+  if (!context) throw new Error('OperationCenterProvider is missing')
+  return context.feedback
+}
+
 export function useOperations() {
   const context = useContext(OperationContext)
   if (!context) throw new Error('OperationCenterProvider is missing')
@@ -138,7 +156,7 @@ export function useOperations() {
 function ToastViewport({ toasts, onDismiss }: { toasts: OperationToast[]; onDismiss: (id: string) => void }) {
   return <div data-operation-toast aria-live="polite" aria-atomic="true" className="pointer-events-none fixed bottom-4 right-4 z-[200] flex w-[min(380px,calc(100vw-32px))] flex-col items-end gap-2">{toasts.map((toast) => {
     const Icon = toast.tone === 'success' ? CheckCircle2 : toast.tone === 'failure' ? CircleAlert : LoaderCircle
-    const opensInbox = toast.tone !== 'success'
+    const opensInbox = toast.tone !== 'success' && !toast.action
     return <section
       key={toast.id}
       role={toast.tone === 'failure' ? 'alert' : 'status'}
@@ -146,7 +164,7 @@ function ToastViewport({ toasts, onDismiss }: { toasts: OperationToast[]; onDism
       onClick={opensInbox ? () => { window.dispatchEvent(new Event(OPEN_INBOX_EVENT)); onDismiss(toast.id) } : undefined}
     >
       <Icon size={18} className={`mt-0.5 shrink-0 ${toast.tone === 'info' ? 'animate-spin' : ''}`} aria-hidden="true" />
-      <div className="min-w-0 flex-1"><strong className="block text-sm font-semibold leading-5">{toast.title}</strong>{toast.detail ? <span className="mt-0.5 block text-xs leading-5 opacity-90">{toast.detail}</span> : null}</div>
+      <div className="min-w-0 flex-1"><strong className="block text-sm font-semibold leading-5">{toast.title}</strong>{toast.detail ? <span className="mt-0.5 block text-xs leading-5 opacity-90">{toast.detail}</span> : null}{toast.action && <button type="button" onClick={(event) => { event.stopPropagation(); toast.action?.onClick() }} className="mt-1 rounded px-1 py-0.5 text-xs underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{toast.action.label}</button>}</div>
       <button type="button" aria-label="关闭提示" title="关闭提示" onClick={(event) => { event.stopPropagation(); onDismiss(toast.id) }} className="shrink-0 text-current/60 hover:text-current"><X size={15} /></button>
     </section>
   })}</div>

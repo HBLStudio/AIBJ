@@ -78,7 +78,7 @@ test('plain text and focused text editing are not intercepted by hovered file ce
     document.body.dispatchEvent(event); return event.defaultPrevented
   })
   expect(plainPrevented).toBe(false)
-  await cell(page, 'productionRequirements').getByRole('button', { name: /^编辑 / }).click()
+  await cell(page, 'productionRequirements').dblclick({ position: { x: 3, y: 3 } })
   await cell(page, 'image').hover()
   const filePrevented = await page.evaluate(() => {
     const data = new DataTransfer(); data.items.add(new File(['file'], 'document.pdf', { type: 'application/pdf' }))

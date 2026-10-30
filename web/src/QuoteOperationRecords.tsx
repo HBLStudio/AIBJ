@@ -11,7 +11,7 @@ import { operationRecordStatusChange } from './operationRecordLabels'
 
 type OperationRecord = {
   id: string
-  kind: 'create' | 'approval' | 'save'
+  kind: 'create' | 'approval' | 'save' | 'maintenance'
   label: string
   actorName: string
   actorUnionId: string | null
@@ -23,10 +23,12 @@ type OperationRecord = {
 }
 
 function operationKindLabel(kind: OperationRecord['kind']) {
+  if (kind === 'maintenance') return '系统维护'
   return kind === 'create' ? '创建' : kind === 'approval' ? '审批' : '保存'
 }
 
 function operationKindClass(kind: OperationRecord['kind']) {
+  if (kind === 'maintenance') return 'bg-[#edf1f5] text-[#536176]'
   if (kind === 'create') return 'bg-[#edf3f8] text-[#35627a]'
   if (kind === 'approval') return 'bg-[#edf6ef] text-[#087f68]'
   return 'bg-[#f2f5f6] text-[#607078]'
@@ -122,7 +124,7 @@ export function QuoteOperationRecords({ recordId, refreshKey = 0, endpointBase =
             return <li key={`${record.kind}-${record.id}`} className="relative min-w-0">
               {records.length > 1 && <div aria-hidden="true" className="absolute left-0 right-0 top-5 h-px bg-[#dce9e5]" />}
               <div className="relative flex h-10 items-center">
-                <div aria-label={`第 ${sequence} 次${kindLabel}记录`} className={`grid size-10 shrink-0 place-items-center rounded-full border-2 border-white text-sm font-semibold tabular-nums shadow-[0_1px_3px_rgba(15,23,42,0.12)] ${record.kind === 'approval' ? 'bg-[#087f68] text-white' : record.kind === 'create' ? 'bg-[#e7f0f6] text-[#35627a]' : 'bg-[#eef4f2] text-[#47615a]'}`} title={`第 ${sequence} 次${kindLabel}记录`}>
+                <div aria-label={`第 ${sequence} 次${kindLabel}记录`} className={`grid size-10 shrink-0 place-items-center rounded-full border-2 border-white text-sm font-semibold tabular-nums shadow-[0_1px_3px_rgba(15,23,42,0.12)] ${record.kind === 'maintenance' ? 'bg-[#edf1f5] text-[#536176]' : record.kind === 'approval' ? 'bg-[#087f68] text-white' : record.kind === 'create' ? 'bg-[#e7f0f6] text-[#35627a]' : 'bg-[#eef4f2] text-[#47615a]'}`} title={`第 ${sequence} 次${kindLabel}记录`}>
                   {sequence}
                 </div>
               </div>

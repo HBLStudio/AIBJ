@@ -180,7 +180,7 @@ export function useProductionTableEditing(onSaved: () => Promise<unknown>, recor
     canUndo: history.current.canUndo || Boolean(transaction.current && active && drafts[active] && drafts[active].value.trim() !== drafts[active].original.trim()),
     canRedo: history.current.canRedo,
     undo: () => travel('undo'), redo: () => travel('redo'),
-    begin: (key: string, field: string, label: string, record: ProductionListRecord, editor: ProductionCellEditor) => {
+    begin: (key: string, field: string, label: string, record: ProductionListRecord, editor: ProductionCellEditor, initialValue?: string) => {
       if (batchSavingRef.current || chains.current.size) return
       if (transaction.current?.key !== key) {
         if (transaction.current) finish(transaction.current.key)
@@ -189,10 +189,24 @@ export function useProductionTableEditing(onSaved: () => Promise<unknown>, recor
       const existing = draftRef.current[key]
       const original = existing?.status === 'saved' ? existing.value : productionCellInputValue(field, record)
       patch(key, existing && existing.status !== 'saved' ? { ...existing, editor, status: 'editing', error: undefined } : { record, field, label, editor, original, value: original, status: 'editing', baseSaved: existing?.status === 'saved' })
+      if (initialValue !== undefined) patch(key, { ...draftRef.current[key]!, value: initialValue })
       setActive(key)
     },
     change: (key: string, value: string) => { const draft = draftRef.current[key]; if (draft && !batchSavingRef.current) { patch(key, { ...draft, value, error: undefined }); setSaved(false) } },
-    cancel: (key: string) => { const draft = draftRef.current[key]; if (draft?.status === 'saving') return; patch(key, draft?.baseSaved ? { ...draft, value: draft.original, status: 'saved', error: undefined } : null); commitTransaction(key); setActive((current) => current === key ? null : current) },
+    cancel: (key: string) => {
+      const draft = draftRef.current[key]
+      if (draft?.status === 'saving') return
+      if (transaction.current?.key === key) {
+        patch(key, transaction.current.before[key] ?? null)
+        transaction.current = null
+      } else {
+        const before = productionDraftSnapshot(draftRef.current)
+        patch(key, draft?.baseSaved ? { ...draft, value: draft.original, status: 'saved', error: undefined } : null)
+        history.current.record(before, draftRef.current)
+      }
+      updateHistory((version) => version + 1)
+      setActive((current) => current === key ? null : current)
+    },
   }
 }
 

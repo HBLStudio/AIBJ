@@ -25,6 +25,8 @@ export function ProductionTableHistoryControls({ editing }: { editing: Productio
       const pageTarget = target === document.body || target === document.documentElement
       if (!(target instanceof Node) || (!container.contains(target) && !pageTarget)) return
       if (pageTarget && document.querySelector('[aria-modal="true"]')) return
+      // Grid history restores focus to the active cell for the next edit/delete.
+      if (target instanceof HTMLElement && target.closest('[data-production-field]')) return
       if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"], [role="combobox"]')) return
       event.preventDefault()
       event.stopPropagation()

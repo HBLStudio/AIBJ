@@ -89,11 +89,11 @@ test('labor detail editable fields reuse the client save whitelist', () => {
   assert.match(source, /editableFields: \[\.\.\.LABOR_EDITABLE_FIELDS\]/)
 })
 
-test('contract list mapping uses supplier-contracts image base and owner confirmed time', () => {
+test('contract list mapping uses supplier-contracts image base and contract entry time', () => {
   const source = fs.readFileSync(new URL('./labor-workspace-map.ts', import.meta.url), 'utf8')
   assert.match(source, /export function mapContractList/)
   assert.match(source, /mapLaborList\(row, '\/api\/supplier-contracts'\)/)
-  assert.match(source, /ownerConfirmedAt: fieldDisplayTime\(fields\.老板已确认的时间\)/)
+  assert.match(source, /row\.owner_confirmed_at/)
   assert.match(source, /exportedAt: fieldDisplayTime\(fields\.合同导出时间\)/)
   assert.match(source, /finalPrice: numericOrNull\(row\.final_price\)/)
   assert.match(source, /finalAmount: numericOrNull\(row\.final_price\)/)
@@ -427,6 +427,7 @@ test('contract list mapping defaults empty status and labor type', () => {
     sync_status: 'synced',
     updated_at: '2026-09-10T02:56:15.000Z',
     created_at: '2026-09-10T02:56:15.000Z',
+    owner_confirmed_at: new Date('2026-10-30T02:00:00.000Z'),
     fields: { SKU: '测试SKU', 数量: '30', 工费: null, 给供应商的版费: null, 老板已确认的时间: 1_757_472_941_943, 合同导出时间: 1_757_480_000_000 },
   } as LaborQueryRow)
   assert.equal(mapped.laborType, '原始工费')
@@ -436,7 +437,7 @@ test('contract list mapping defaults empty status and labor type', () => {
   assert.equal(mapped.sku, '测试SKU')
   assert.equal(mapped.material, null)
   assert.equal(mapped.style, null)
-  assert.equal(mapped.ownerConfirmedAt, new Date(1_757_472_941_943).toISOString())
+  assert.equal(mapped.ownerConfirmedAt, '2026-10-30T02:00:00.000Z')
   assert.equal(mapped.exportedAt, new Date(1_757_480_000_000).toISOString())
   assert.equal(mapContractList({
     id: 'c-2',

@@ -8,12 +8,13 @@ export async function assignProductionHandler(
   client: Pick<PoolClient, 'query'>,
   orderId: string,
   payload: Record<string, unknown>,
-  input: { handlerId?: string; orderType?: string; urgency?: string; orderQuantity?: number | null; needsCadConfirmation?: boolean; needsMold?: boolean },
+  input: { handlerId?: string | null; orderType?: string; urgency?: string; orderQuantity?: number | null; needsCadConfirmation?: boolean; needsMold?: boolean },
   assignmentOnly: boolean,
   actorUnionId?: string,
 ) {
-  if (!input.handlerId) throw Object.assign(new Error('production_order_handler_invalid'), { statusCode: 400 })
-  const handler = await client.query<{ name: string }>(
+  const clearing = assignmentOnly && input.handlerId === null
+  if (!input.handlerId && !clearing) throw Object.assign(new Error('production_order_handler_invalid'), { statusCode: 400 })
+  const handler = clearing ? { rows: [] } : await client.query<{ name: string }>(
     `SELECT u.name FROM users u
       WHERE u.feishu_union_id = $1 AND u.is_active = true AND u.feishu_union_id NOT LIKE 'ou_%' AND (
         EXISTS (SELECT 1 FROM role_assignments ra JOIN roles r ON r.id = ra.role_id
@@ -22,7 +23,7 @@ export async function assignProductionHandler(
                  WHERE ra.user_id = u.id AND ra.is_active = true AND r.code = 'super_admin'))
       ) LIMIT 1`, [input.handlerId, actorUnionId ?? null],
   )
-  if (!handler.rows[0]) throw Object.assign(new Error('production_order_handler_invalid'), { statusCode: 400 })
+  if (!clearing && !handler.rows[0]) throw Object.assign(new Error('production_order_handler_invalid'), { statusCode: 400 })
   const column: Record<string, unknown> = { handler_union_id: input.handlerId }
   payload.handlerId = input.handlerId
   if (!assignmentOnly) {
@@ -39,8 +40,9 @@ export async function assignProductionHandler(
     ...(!assignmentOnly ? { orderType: input.orderType, orderQuantity: input.orderQuantity ?? null, urgency: typeof payload.urgency === 'string' ? payload.urgency : null, bossUnionId } : {}),
     handlerUnionId: input.handlerId,
   })
-  // Keep the existing local labor/contract chain linked to the actual follower.
-  const fields = JSON.stringify({ 跟单员: [{ id: input.handlerId, id_type: 'union_id', name: handler.rows[0].name || input.handlerId }] })
+  if (clearing) patch.跟单员 = []
+  // Keep local quote/labor/contract snapshots consistent with both assignment and clearing.
+  const fields = JSON.stringify({ 跟单员: clearing ? [] : [{ id: input.handlerId, id_type: 'union_id', name: handler.rows[0]?.name || input.handlerId }] })
   await client.query(
     `UPDATE production_quotes SET payload = jsonb_set(COALESCE(payload, '{}'::jsonb), '{fields}',
        COALESCE(payload->'fields', '{}'::jsonb) || $2::jsonb, true)

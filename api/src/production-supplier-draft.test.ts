@@ -9,9 +9,9 @@ import { registerProductionSupplierDraftRoute } from './production-supplier-draf
 
 const id = '8dbd52ce-798c-4a92-9cf8-44a57bdf11e1'
 const config = loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', PRODUCTION_WORKSPACE_TEST_ONLY: 'true' })
-async function fixture(t: test.TestContext, options: { role?: string; owner?: string; status?: string; authenticated?: boolean; denied?: boolean; invalidQuoter?: boolean; invalidSupplier?: boolean; failWrite?: boolean; needsCad?: boolean; complete?: boolean; linked?: boolean } = {}) {
+async function fixture(t: test.TestContext, options: { role?: string; owner?: string; status?: string; authenticated?: boolean; denied?: boolean; invalidQuoter?: boolean; invalidSupplier?: boolean; failWrite?: boolean; needsCad?: boolean; complete?: boolean; linked?: boolean; recordId?: string; quoterId?: string } = {}) {
   const queries: Array<{ sql: string; values?: unknown[] }> = []
-  const row = { handler_union_id: options.owner ?? 'follower', workflow_status: options.status ?? '待确认供应商', cad_result: null, create_method: 'manual', feishu_record_id: null, void_status: null, shipped: options.complete ? '已发货' : null, remake_result: null, payload: { needsCadConfirmation: options.needsCad ?? false, followerSku: 'FOLLOW', remark: '保留' } }
+  const row = { handler_union_id: options.owner ?? 'follower', workflow_status: options.status ?? '待确认供应商', cad_result: null, create_method: 'manual', feishu_record_id: options.recordId ?? null, void_status: null, shipped: options.complete ? '已发货' : null, remake_result: null, payload: { needsCadConfirmation: options.needsCad ?? false, followerSku: 'FOLLOW', remark: '保留', ...(options.quoterId ? { quoterUnionId: options.quoterId } : {}) } }
   const query = async (sql: string, values?: unknown[]) => {
     queries.push({ sql, values })
     if (sql.includes('FROM auth_sessions')) return { rows: options.authenticated === false ? [] : [{ union_id: 'follower', user_id: 'user', name: '跟单员', acting_as_role: null }] }
@@ -51,6 +51,26 @@ test('quoter draft accepts only assigned quoters or the acting super admin thems
   assert.match(eligibility.sql, /r\.code = 'super_admin'/)
   assert.doesNotMatch(eligibility.sql, /design_dev/)
   assert.deepEqual(eligibility.values, ['follower', 'follower'])
+})
+
+test('quoter draft can clear a person while preserving supplier and workflow', async (t) => {
+  const f = await fixture(t, { recordId: 'feishu-1', quoterId: 'old-quoter' })
+  const response = await f.save({ quoterUnionId: null })
+  assert.equal(response.statusCode, 200, response.body)
+  const update = f.queries.find(({ sql }) => sql.startsWith('UPDATE production_orders'))!
+  assert.deepEqual(update.values?.[1], { ...f.row.payload, quoterUnionId: null })
+  assert.ok(!update.sql.includes('workflow_status'))
+  assert.ok(!f.queries.some(({ sql }) => sql.includes('SELECT 1 FROM users u')))
+  assert.ok(f.queries.some(({ sql, values }) => sql.includes('INSERT INTO outbox_messages') && JSON.stringify((values?.[1] as { fields: unknown }).fields) === JSON.stringify({ 报价员: [] })))
+  assert.ok(f.queries.some(({ sql }) => sql === 'COMMIT'))
+})
+
+test('quoter clearing retains permission, linked quote and transaction guards', async (t) => {
+  for (const [options, expected] of [[{ owner: 'other' }, 409], [{ role: 'sales' }, 403], [{ linked: true }, 409], [{ complete: true }, 409], [{ failWrite: true }, 500]] as const) {
+    const f = await fixture(t, options)
+    assert.equal((await f.save({ quoterUnionId: null })).statusCode, expected)
+    assert.ok(!f.queries.some(({ sql }) => sql === 'COMMIT'))
+  }
 })
 
 test('supplier draft rejects unauthorized owner, stage, missing session and invalid choices', async (t) => {

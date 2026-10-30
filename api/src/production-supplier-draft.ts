@@ -13,7 +13,7 @@ import { productionDetailFieldPermissions, assertProductionFieldsEditable } from
 
 export const productionSupplierDraftSchema = z.object({
   supplier: z.string().trim().min(1).max(200).optional(),
-  quoterUnionId: z.string().trim().min(1).max(200).optional(),
+  quoterUnionId: z.string().trim().min(1).max(200).nullable().optional(),
 }).strict().refine((value) => Object.keys(value).length > 0)
 
 export async function registerProductionSupplierDraftRoute(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
@@ -48,7 +48,7 @@ export async function registerProductionSupplierDraftRoute(app: FastifyInstance,
         Object.assign(fields, { 供应商: supplier.name, 采购员: [{ id: supplier.purchaserUnionId }] })
       }
       if (parsed.data.quoterUnionId !== undefined) {
-        const quoter = await client.query(
+        const quoter = parsed.data.quoterUnionId === null ? null : await client.query(
           `SELECT 1 FROM users u
             WHERE u.feishu_union_id = $1 AND u.is_active = true AND u.feishu_union_id NOT LIKE 'ou_%' AND (
               EXISTS (SELECT 1 FROM role_assignments ra JOIN roles r ON r.id = ra.role_id
@@ -56,9 +56,9 @@ export async function registerProductionSupplierDraftRoute(app: FastifyInstance,
               OR (u.feishu_union_id = $2 AND EXISTS (SELECT 1 FROM role_assignments ra JOIN roles r ON r.id = ra.role_id
                        WHERE ra.user_id = u.id AND ra.is_active = true AND r.code = 'super_admin'))
             ) LIMIT 1`, [parsed.data.quoterUnionId, session.unionId])
-        if (!quoter.rows[0]) throw Object.assign(new Error('production_order_quoter_invalid'), { statusCode: 400 })
+        if (quoter && !quoter.rows[0]) throw Object.assign(new Error('production_order_quoter_invalid'), { statusCode: 400 })
         payload.quoterUnionId = parsed.data.quoterUnionId
-        fields.报价员 = [{ id: parsed.data.quoterUnionId }]
+        fields.报价员 = parsed.data.quoterUnionId === null ? [] : [{ id: parsed.data.quoterUnionId }]
       }
       await client.query("UPDATE production_orders SET payload = $2, sync_status = CASE WHEN feishu_record_id IS NOT NULL THEN 'pending' ELSE sync_status END WHERE id = $1", [request.params.orderId, payload])
       await client.query("INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source) VALUES ($1, $2, 'production_order.save_supplier_draft', 'production_order', $3, $4, $5, 'web')", [session.userId, session.actingAsRole ?? null, request.params.orderId, row.payload, payload])

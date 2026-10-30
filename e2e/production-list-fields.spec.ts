@@ -1,11 +1,17 @@
 import { expect, test, type Page } from '@playwright/test'
 import { allGridColumns, allGridAttachmentColumns } from '../web/src/productionOrderGridModel'
-import { productionColumnStorageKey, productionFields } from '../web/src/productionWorkspaceTypes'
+import { productionFields } from '../web/src/productionWorkspaceTypes'
+import { productionPublicColumnsKey } from '../web/src/productionPublicColumns'
 import { productionListRestrictedFields } from '../shared/production-list-fields'
 
 async function mockWorkspace(page: Page, sales = false) {
   const requests: URL[] = []
+  let columns: Record<string, unknown> | null = null
   await page.route('**/api/**', (route) => route.fulfill({ json: {} }))
+  await page.route('**/api/production-workspace/public-columns', (route) => {
+    if (route.request().method() === 'PUT') columns = route.request().postDataJSON() as Record<string, unknown>
+    return route.fulfill({ json: { columns } })
+  })
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: {
     unionId: 'on_list_fields', name: '字段验证用户', roles: [{ code: sales ? 'sales' : 'super_admin', name: sales ? '业务员' : '超级管理员' }],
   } } }))
@@ -40,6 +46,17 @@ function header(page: Page, label: string) {
   return page.locator('.production-workspace-table thead th').filter({ has: page.getByRole('button', { name: '筛选' + label, exact: true }) })
 }
 
+test('business remark field uses its new label and keeps the existing remark value', async ({ page }, testInfo) => {
+  await mockWorkspace(page, true)
+  await page.goto('/production-orders')
+  await expect(header(page, '业务备注')).toHaveCount(1)
+  await expect(header(page, '备注')).toHaveCount(0)
+  const remark = await cell(page, '业务备注')
+  await expect(remark).toContainText('普通备注')
+  await remark.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: testInfo.outputPath('business-remark.png') })
+})
+
 test('users can choose, persist and reset frozen production columns', async ({ page }) => {
   await mockWorkspace(page)
   await page.goto('/production-orders')
@@ -60,9 +77,9 @@ test('users can choose, persist and reset frozen production columns', async ({ p
   await expect.poll(() => sku.evaluate((element) => Number.parseFloat(element.style.left) || 0)).toBeGreaterThan(0)
   await expect(page.locator('.production-workspace-table')).toHaveAttribute('data-production-custom-frozen', 'true')
   await expect.poll(() => page.evaluate((key) => {
-    const value = JSON.parse(localStorage.getItem(key) || '{}') as { frozen?: string[] }
-    return [...(value.frozen ?? [])].sort()
-  }, productionColumnStorageKey)).toEqual(['image', 'productionRequirements', 'sku'])
+    const value = JSON.parse(localStorage.getItem(key) || '{}') as { columns?: { frozen?: string[] } }
+    return [...(value.columns?.frozen ?? [])].sort()
+  }, productionPublicColumnsKey('on_list_fields'))).toEqual(['image', 'productionRequirements', 'sku'])
 
   await page.reload()
   await expect(page.locator('.production-workspace-table tbody tr')).toHaveCount(2, { timeout: 20000 })
@@ -76,9 +93,9 @@ test('users can choose, persist and reset frozen production columns', async ({ p
   await expect.poll(() => sku.evaluate((element) => Number.parseFloat(element.style.left) || 0)).toBeGreaterThan(0)
   await expect.poll(() => requirements.evaluate((element) => element.style.left)).toBe('')
   await expect.poll(() => page.evaluate((key) => {
-    const value = JSON.parse(localStorage.getItem(key) || '{}') as { frozen?: string[] }
-    return [...(value.frozen ?? [])].sort()
-  }, productionColumnStorageKey)).toEqual(['image', 'sku'])
+    const value = JSON.parse(localStorage.getItem(key) || '{}') as { columns?: { frozen?: string[] } }
+    return [...(value.columns?.frozen ?? [])].sort()
+  }, productionPublicColumnsKey('on_list_fields'))).toEqual(['image', 'sku'])
 })
 
 async function cell(page: Page, label: string, row = 0) {
@@ -89,7 +106,7 @@ async function cell(page: Page, label: string, row = 0) {
 test('CAD result column stays removed after stale preferences, reset and reload', async ({ page }, info) => {
   const requests = await mockWorkspace(page)
   const writes: string[] = []
-  page.on('request', (request) => { if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.url()) })
+  page.on('request', (request) => { if (!['GET', 'HEAD'].includes(request.method()) && new URL(request.url()).pathname !== '/api/production-workspace/public-columns') writes.push(request.url()) })
   await page.addInitScript(() => localStorage.setItem('aibj.production-table-columns.v2', JSON.stringify({ order: ['cadResult', 'sampleResult', 'cadImages', 'needsCadConfirmation'], hidden: [] })))
   const params = new URLSearchParams({ columnFilters: JSON.stringify([{ field: 'cadResult', values: ['可生产'] }, { field: 'sampleResult', values: ['重新做'] }]), sortField: 'cadResult', sortDirection: 'asc' })
   await page.goto('/production-orders?' + params)
@@ -132,23 +149,31 @@ test('all creation fields show by default, including old hidden preferences, zer
   for (const label of ['供应商备注', '包装图']) {
     const target = await cell(page, label, 1)
     await expect(target).toHaveText('—')
-    await expect(target.getByRole('button', { name: /^查看 / })).toHaveCount(0)
+    await expect(target.getByRole('button', { name: /^编辑 / })).toHaveCount(0)
+    if (label === '供应商备注') {
+      await target.click()
+      await target.press('F2')
+      const viewer = target.getByRole('textbox')
+      await expect(viewer).toHaveValue('')
+      await expect(viewer).toHaveAttribute('readonly', '')
+      await viewer.press('Escape')
+    }
   }
   await page.getByRole('button', { name: '字段配置', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '字段配置', exact: true })
   await dialog.getByRole('textbox', { name: '搜索字段' }).fill('款式')
-  const orderBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('aibj.production-table-columns.v2')!).order as string[])
+  const orderBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('aibj.production-public-columns.v1.on_list_fields')!).columns.order as string[])
   const handle = dialog.getByRole('button', { name: '调整款式顺序；可用上下箭头移动', exact: true })
   await handle.focus()
   await handle.press('ArrowUp')
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('aibj.production-table-columns.v2')!).order.indexOf('style'))).toBe(orderBefore.indexOf('style') - 1)
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('aibj.production-public-columns.v1.on_list_fields')!).columns.order.indexOf('style'))).toBe(orderBefore.indexOf('style') - 1)
   await dialog.getByRole('button', { name: '隐藏款式', exact: true }).click()
   await expect(header(page, '款式')).toHaveCount(0)
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('aibj.production-table-columns.v2')!).hidden)).toContain('style')
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('aibj.production-public-columns.v1.on_list_fields')!).columns.visible)).not.toContain('style')
   await page.reload()
   await expect(page.locator('tbody tr')).toHaveCount(2, { timeout: 20000 })
   await expect(header(page, '款式')).toHaveCount(0)
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('aibj.production-table-columns.v2')!).order.indexOf('style'))).toBe(orderBefore.indexOf('style') - 1)
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('aibj.production-public-columns.v1.on_list_fields')!).columns.order.indexOf('style'))).toBe(orderBefore.indexOf('style') - 1)
   await page.getByRole('button', { name: '字段配置', exact: true }).click()
   await page.getByRole('dialog', { name: '字段配置', exact: true }).getByRole('button', { name: '恢复默认' }).click()
   await expect(header(page, '款式')).toHaveCount(1)

@@ -2,6 +2,12 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 
+test('contract entry time cursor preserves PostgreSQL timestamp precision', () => {
+  const source = fs.readFileSync(new URL('./labor-list-routes.ts', import.meta.url), 'utf8')
+  assert.match(source, /\(\$\{ownerConfirmedAtSql\}\)::text AS owner_confirmed_at/)
+  assert.match(source, /lastTime: lastRow\?\.owner_confirmed_at/)
+})
+
 test('contract list uses the same purchaser visibility as detail and export', () => {
   const source = fs.readFileSync(new URL('./labor-list-routes.ts', import.meta.url), 'utf8')
   assert.match(source, /applyContractVisibility\(conditions, values, roles, session\.unionId\)/)

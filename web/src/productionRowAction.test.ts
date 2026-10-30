@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { productionRowActionLabel, productionRowActions } from './productionRowAction'
+import { productionListActionAllowed, productionRowActionLabel, productionRowActions } from './productionRowAction'
 
 const record = { status: '待确认CAD', orderType: '样品', complete: false, voided: false, actions: ['confirm_cad'] }
 
@@ -31,22 +31,53 @@ test('unauthorized, unavailable, completed and voided records retain the detail 
 test('the fixed submit and void controls resolve independent authorized actions', () => {
   assert.deepEqual(productionRowActions({ ...record, actions: ['confirm_cad', 'void'] }), {
     submit: { action: 'confirm_cad', label: '业务确认CAD' },
+    return: null,
+    withdraw: null,
     void: { action: 'void', label: '申请作废' },
   })
   assert.deepEqual(productionRowActions({ ...record, status: '待指派跟单员', actions: ['void'] }), {
     submit: null, void: { action: 'void', label: '直接作废' },
+    return: null,
+    withdraw: null,
   })
   assert.deepEqual(productionRowActions({ ...record, status: '待确认作废', actions: ['confirm_void', 'void'] }), {
     submit: null, void: { action: 'confirm_void', label: '确认作废' },
+    return: null,
+    withdraw: null,
   })
 })
 
-test('withdrawal stays inside submit processing and never becomes a separate row control', () => {
-  for (const status of ['工费确认中', '待合同下单']) {
+test('withdrawal is independent of submit and can share the return entry', () => {
+  for (const status of ['工费确认中']) {
     assert.deepEqual(productionRowActions({ ...record, status, actions: ['withdraw_submission', 'void'] }), {
-      submit: { action: 'withdraw_submission', label: '撤回提交' },
+      submit: null,
+      return: null,
+      withdraw: { action: 'withdraw_submission', label: '撤回提交' },
       void: { action: 'void', label: '申请作废' },
     })
+  }
+  const both = { ...record, status: '工费确认中', actions: ['return_to_step', 'withdraw_submission'] }
+  assert.deepEqual(productionRowActions(both), {
+    submit: null, return: { action: 'return_to_step', label: '退回' },
+    withdraw: { action: 'withdraw_submission', label: '撤回提交' }, void: null,
+  })
+  assert.equal(productionListActionAllowed(both, 'return_to_step'), true)
+  assert.equal(productionListActionAllowed(both, 'withdraw_submission'), true)
+  for (const status of ['待合同下单', '待确认供应商']) {
+    assert.equal(productionRowActions({ ...record, status, actions: ['withdraw_submission'] }).withdraw, null)
+    assert.equal(productionListActionAllowed({ ...record, status, actions: ['withdraw_submission'] }, 'withdraw_submission'), false)
+  }
+})
+
+test('return is a separate action and stays hidden for completed or void-pending records', () => {
+  assert.deepEqual(productionRowActions({ ...record, actions: ['confirm_cad', 'return_to_step'] }), {
+    submit: { action: 'confirm_cad', label: '业务确认CAD' },
+    return: { action: 'return_to_step', label: '退回' },
+    withdraw: null,
+    void: null,
+  })
+  for (const overrides of [{ status: '待确认作废' }, { status: '已完成' }, { status: '已作废' }, { complete: true }]) {
+    assert.equal(productionRowActions({ ...record, actions: ['return_to_step'], ...overrides }).return, null)
   }
 })
 
@@ -54,6 +85,6 @@ test('unavailable controls have no action including terminal, unknown and missin
   for (const overrides of [
     { actions: [] }, { actions: undefined }, { complete: true }, { voided: true },
     { status: '已完成' }, { status: '已作废' }, { status: '未知状态' },
-  ]) assert.deepEqual(productionRowActions({ ...record, actions: ['confirm_cad', 'void', 'withdraw_submission', 'confirm_void'], ...overrides }), { submit: null, void: null })
-  assert.deepEqual(productionRowActions({ ...record, status: '待确认作废', actions: ['void', 'withdraw_submission'] }), { submit: null, void: null })
+  ]) assert.deepEqual(productionRowActions({ ...record, actions: ['confirm_cad', 'void', 'withdraw_submission', 'confirm_void', 'return_to_step'], ...overrides }), { submit: null, return: null, withdraw: null, void: null })
+  assert.deepEqual(productionRowActions({ ...record, status: '待确认作废', actions: ['void', 'withdraw_submission', 'return_to_step'] }), { submit: null, return: null, withdraw: null, void: null })
 })

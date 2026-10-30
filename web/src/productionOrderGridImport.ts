@@ -32,7 +32,12 @@ export async function parseProductionOrderGridBuffer(fileName: string, buffer: A
     if (reason instanceof Error && /^Excel .*过大/.test(reason.message)) throw reason
     throw new Error('Excel 文件无法读取，请确认文件未损坏或加密，并另存为 .xlsx 后重试。')
   }
-  const headers = (cells[0] ?? []).map((cell) => String(cell ?? '').trim())
+  const headers = (cells[0] ?? []).map((cell) => {
+    const label = String(cell ?? '').trim()
+    return label === '备注' ? '业务备注'
+      : ['业务生产要求', '生产要求（业务填写）', '生产要求(业务填写)'].includes(label) ? '生产要求'
+      : /^客户\s*logo$/i.test(label) ? 'LOGO图' : label
+  })
   const detectedRole = headers.includes('确认工费') ? 'quoter' : headers.includes('单价') || headers.includes('供应商备注') ? 'design_dev' : headers.includes('业务SKU') ? 'sales' : null
   if (detectedRole && detectedRole !== role) throw new Error('模板与当前建单身份不一致，请先切换建单身份或下载对应模板。')
   if (!headers.includes('订单类型') && headers.includes('SKU') && headers.includes('序号')) {

@@ -36,6 +36,7 @@ export const PRODUCTION_ACTIONS = [
   'submit_sample_photos',
   'submit_mold_photos',
   'withdraw_submission',
+  'return_to_step',
 ] as const
 
 export type ProductionCreateMethod = (typeof PRODUCTION_CREATE_METHODS)[number]
@@ -61,6 +62,8 @@ export type ProductionWorkflowState = {
   handlerUnionId: string | null
   orderQuantity: number | string | null
   workflowStatus?: string | null
+  laborStatus?: string | null
+  laborReviewSubmitted?: boolean
   supplier?: string | null
   quoterUnionId?: string | null
   skipLaborConfirmation?: boolean | null

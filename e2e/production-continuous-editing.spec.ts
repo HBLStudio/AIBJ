@@ -9,7 +9,7 @@ async function clipboard(page: import('@playwright/test').Page, text: string) {
 test('a spreadsheet rectangle undoes and redoes as one unsaved operation', async ({ page }) => {
   const f = await fixture(page, 'sales', false, false, ['sku', 'expectedQuantity'])
   await clipboard(page, '11\r\n22\r\n')
-  await edit(page, 'expectedQuantity')
+  await cell(page, 'expectedQuantity').click({ position: { x: 3, y: 3 } })
   await page.keyboard.press('Control+v')
   await expect(cell(page, 'expectedQuantity', 1)).toContainText('22')
   await page.keyboard.press('Control+z')
@@ -30,7 +30,7 @@ test('a spreadsheet rectangle undoes and redoes as one unsaved operation', async
 test('undo and redo shortcuts still work after focus leaves the edited cell', async ({ page }) => {
   const f = await fixture(page, 'sales', false, false, ['sku', 'expectedQuantity'])
   await clipboard(page, '11\r\n22\r\n')
-  await edit(page, 'expectedQuantity')
+  await cell(page, 'expectedQuantity').click({ position: { x: 3, y: 3 } })
   await page.keyboard.press('Control+v')
   await expect(cell(page, 'expectedQuantity', 1)).toContainText('22')
   await page.getByRole('checkbox', { name: '选择当前生产单' }).focus()
@@ -207,7 +207,7 @@ test('a partial paste previews exact skipped cells and cancellation changes no t
   f.records[1]!.salesperson = { unionId: 'other', name: '其他业务员' }
   await page.reload()
   await clipboard(page, '11\r\n22\r\n')
-  await edit(page, 'expectedQuantity')
+  await cell(page, 'expectedQuantity').click({ position: { x: 3, y: 3 } })
   await page.keyboard.press('Control+v')
   const dialog = page.getByRole('dialog', { name: '确认部分粘贴' })
   await expect(dialog).toContainText('第 2 行 · 第 1 列')

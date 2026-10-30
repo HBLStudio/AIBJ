@@ -33,9 +33,9 @@ async function importFile(page: Page, count = 1) {
   const imageId = workbook.addImage({ base64: image, extension: 'png' })
   for (let row = 0; row < count; row++) {
     const values: Record<string, string> = { 业务SKU: `IMPORT-${row + 1}`, 订单类型: '样品', 是否需要确认CAD: '否', 紧急程度: '正常交期',
-      下单数量: '2', 款式: '戒指', 材质: 'S925', 售价: '12.5', 售价单位: 'CNY', 生产要求: '按图制作，保留换行\n第二行要求' }
+      下单数量: '2', 款式: '戒指', 材质: 'S925', 售价: '12.5', 售价单位: 'CNY', 生产要求: '按图制作，保留换行\n第二行要求', 业务备注: '客户业务备注' }
     sheet.addRow(headers.map((label) => values[label] ?? (label === '跟单员' ? '导入跟单员' : '')))
-    for (const label of ['产品图', '客户 Logo']) sheet.addImage(imageId, { tl: { col: headers.indexOf(label), row: row + 1 }, ext: { width: 64, height: 64 } })
+    for (const label of ['产品图', 'LOGO图']) sheet.addImage(imageId, { tl: { col: headers.indexOf(label), row: row + 1 }, ext: { width: 64, height: 64 } })
   }
   return { name: 'production.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(await workbook.xlsx.writeBuffer()) }
 }
@@ -53,12 +53,12 @@ test('downloads the current blank template with no DXF column', async ({ page })
 
 test('imports pictures and fields, adds DXF separately, and retries only failed rows', async ({ page }, testInfo) => {
   const dialog = await openGrid(page)
-  const posts: Array<{ sku: string; key: string; body: string }> = []
+  const posts: Array<{ sku: string; remark: string; key: string; body: string }> = []
   await page.route('**/api/production-workspace', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback()
     const body = route.request().postDataBuffer()!.toString('utf8')
     const payload = JSON.parse(body.match(/name="payload"\r\n\r\n([^\r\n]+)/)![1]!)
-    posts.push({ sku: payload.sku, key: route.request().headers()['idempotency-key']!, body })
+    posts.push({ sku: payload.sku, remark: payload.remark, key: route.request().headers()['idempotency-key']!, body })
     if (payload.sku === 'IMPORT-2' && posts.filter(({ sku }) => sku === 'IMPORT-2').length === 1) {
       return route.fulfill({ status: 400, json: { error: 'production_order_upload_invalid' } })
     }
@@ -69,7 +69,7 @@ test('imports pictures and fields, adds DXF separately, and retries only failed 
   await expect(rows).toHaveCount(2)
   await expect(dialog.getByLabel('第1行 业务SKU', { exact: true })).toHaveValue('IMPORT-1')
   await expect(dialog.getByLabel('第2行 业务SKU', { exact: true })).toHaveValue('IMPORT-2')
-  await expect(dialog.getByLabel('第1行生产要求', { exact: true })).toHaveValue('按图制作，保留换行\n第二行要求')
+  await expect(dialog.getByLabel('第1行业务生产要求', { exact: true })).toHaveValue('按图制作，保留换行\n第二行要求')
   await expect(dialog.getByRole('combobox', { name: '第1行跟单员', exact: true })).toHaveAttribute('data-value', 'on-import-follower')
   await expect(rows.first().locator('td[aria-label$="附件单元格"] img')).toHaveCount(2)
   await expect(rows.last().locator('td[aria-label$="附件单元格"] img')).toHaveCount(2)
@@ -80,6 +80,8 @@ test('imports pictures and fields, adds DXF separately, and retries only failed 
   await dialog.getByRole('button', { name: '提交生产单', exact: true }).click()
   await expect(dialog.getByRole('alert')).toContainText('第 2 行')
   expect(posts.map(({ sku }) => sku)).toEqual(['IMPORT-1', 'IMPORT-2'])
+  expect(posts[0]!.remark).toBe('客户业务备注')
+  await expect(dialog.getByRole('columnheader', { name: '业务备注', exact: true })).toHaveCount(1)
   expect(posts[0]!.body).toContain('on-import-follower')
   expect(posts[0]!.body).toContain('name="productImages"')
   expect(posts[0]!.body).toContain('name="customerLogos"')

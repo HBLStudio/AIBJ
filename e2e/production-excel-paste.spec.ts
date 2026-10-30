@@ -8,8 +8,8 @@ test('Excel two-row values paste into consecutive empty quantity cells after one
   await page.reload()
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.evaluate(() => navigator.clipboard.writeText('11\r\n22\r\n'))
-  const input = await edit(page, 'expectedQuantity')
-  await expect(input).toBeFocused()
+  await cell(page, 'expectedQuantity').click({ position: { x: 3, y: 3 } })
+  await expect(cell(page, 'expectedQuantity')).toBeFocused()
   await page.keyboard.press('Control+v')
   await expect(cell(page, 'expectedQuantity')).toHaveText('11')
   await expect(cell(page, 'expectedQuantity', 1)).toHaveText('22')
@@ -36,12 +36,12 @@ test('Excel two-row values paste from a single selected destination without pres
   expect(f.writes).toHaveLength(0)
 })
 
-test('Excel multiple columns start at the clicked text editor rather than an older selected column', async ({ page }) => {
+test('Excel multiple columns start at the clicked text cell rather than an older selected column', async ({ page }) => {
   const f = await fixture(page, 'sales', false, false, ['sku', 'mabangOrder', 'productionRequirements'])
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.locator('th[data-workspace-column="sku"]').click({ position: { x: 24, y: 20 } })
   await page.evaluate(() => navigator.clipboard.writeText('ORDER-11\t要求甲\r\nORDER-22\t要求乙\r\n'))
-  await edit(page, 'mabangOrder')
+  await cell(page, 'mabangOrder').click({ position: { x: 3, y: 3 } })
   await page.keyboard.press('Control+v')
   await expect(cell(page, 'mabangOrder')).toHaveText('ORDER-11')
   await expect(cell(page, 'productionRequirements')).toHaveText('要求甲')
@@ -55,11 +55,11 @@ test('invalid second Excel number preserves both existing values and reports the
   const f = await fixture(page, 'sales', false, false, ['sku', 'expectedQuantity'])
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.evaluate(() => navigator.clipboard.writeText('11\r\n错误值\r\n'))
-  const input = await edit(page, 'expectedQuantity')
+  await cell(page, 'expectedQuantity').click({ position: { x: 3, y: 3 } })
   await page.keyboard.press('Control+v')
   await expect(page.locator('[data-operation-toast]')).toContainText('粘贴失败')
   await expect(page.locator('[data-operation-toast]')).toContainText('第 2 行「预计大货数量」')
-  await expect(input).toHaveValue('100')
+  await expect(cell(page, 'expectedQuantity')).toHaveText('100')
   await expect(cell(page, 'expectedQuantity', 1)).toHaveText('100')
   await expect(page.getByRole('button', { name: /^保存/ })).toBeDisabled()
   expect(f.writes).toHaveLength(0)
@@ -80,7 +80,7 @@ test('ordinary prose stays in one text area while Excel HTML distributes rows an
     'text/plain': new Blob(['Excel 第一条\r\nExcel 第二条\r\n'], { type: 'text/plain' }),
     'text/html': new Blob(['<html><body><table><tr><td>Excel 第一条</td></tr><tr><td>Excel 第二条</td></tr></table></body></html>'], { type: 'text/html' }),
   })]))
-  await edit(page, 'productionRequirements')
+  await cell(page, 'productionRequirements').click({ position: { x: 3, y: 3 } })
   await page.keyboard.press('Control+v')
   await expect(cell(page, 'productionRequirements')).toHaveText('Excel 第一条')
   await expect(cell(page, 'productionRequirements', 1)).toHaveText('Excel 第二条')

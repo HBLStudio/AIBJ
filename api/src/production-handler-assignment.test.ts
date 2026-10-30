@@ -5,17 +5,18 @@ import cookie from '@fastify/cookie'
 import type { Pool } from 'pg'
 import { loadConfig } from '../../shared/config.js'
 import { registerProductionHandlerAssignmentRoute } from './production-handler-assignment.js'
+import { assignProductionHandler } from './production-order-assignment.js'
 
 const id = '8dbd52ce-798c-4a92-9cf8-44a57bdf11e1'
 const row = () => ({ id, feishu_record_id: 'feishu-1', salesperson_union_id: 'sales-union', handler_union_id: null, workflow_status: '待指派跟单员', order_type: '大货', payload: { orderQuantity: 30, needsCadConfirmation: false, needsMold: false }, void_status: null, shipped: null, remake_result: null })
 
-async function fixture(options: { role?: string; authenticated?: boolean; validHandler?: boolean; owner?: string; status?: string; failSave?: boolean } = {}) {
+async function fixture(options: { role?: string; authenticated?: boolean; validHandler?: boolean; owner?: string; status?: string; failSave?: boolean; existingHandler?: string } = {}) {
   const queries: Array<{ sql: string; values?: unknown[] }> = []
   const query = async (sql: string, values?: unknown[]) => {
     queries.push({ sql, values })
     if (sql.includes('FROM auth_sessions')) return { rows: options.authenticated === false ? [] : [{ union_id: 'sales-union', user_id: 'user-1', name: '测试业务员', acting_as_role: null }] }
     if (sql.includes('SELECT DISTINCT r.code')) return { rows: [{ code: options.role ?? 'sales' }] }
-    if (sql.includes('FOR UPDATE OF po')) return { rows: [{ ...row(), salesperson_union_id: options.owner ?? 'sales-union', workflow_status: options.status ?? '待指派跟单员' }] }
+    if (sql.includes('FOR UPDATE OF po')) return { rows: [{ ...row(), handler_union_id: options.existingHandler ?? null, salesperson_union_id: options.owner ?? 'sales-union', workflow_status: options.status ?? '待指派跟单员' }] }
     if (sql.includes('SELECT u.name FROM users')) return { rows: options.validHandler === false ? [] : [{ name: '测试跟单员' }] }
     if (sql.startsWith('UPDATE production_orders') && options.failSave) throw new Error('database unavailable')
     return { rows: [] }
@@ -48,6 +49,38 @@ test('single assignment rejects bulk payloads and invalid handlers', async (t) =
   assert.equal((await f.request({ ids: [id], handlerId: 'follower-union', submit: false })).statusCode, 400)
   assert.equal((await f.request({ handlerId: '' })).statusCode, 400)
   assert.ok(!f.queries.some(({ sql }) => sql.startsWith('UPDATE production_orders')))
+})
+
+test('handler draft can clear a person without advancing and synchronizes empty personnel arrays', async (t) => {
+  const f = await fixture({ existingHandler: 'old-handler' })
+  t.after(() => f.app.close())
+  const response = await f.request({ handlerId: null })
+  assert.equal(response.statusCode, 200, response.body)
+  const update = f.queries.find(({ sql }) => sql.startsWith('UPDATE production_orders'))!
+  assert.equal(update.values?.[1], null)
+  assert.equal((update.values?.[2] as Record<string, unknown>).handlerId, null)
+  const audit = f.queries.find(({ sql }) => sql.includes('production_order.save_handler'))!
+  assert.deepEqual(audit.values?.[3], { handler_union_id: 'old-handler' })
+  assert.equal((audit.values?.[4] as Record<string, unknown>).handler_union_id, null)
+  assert.ok(!update.sql.includes('workflow_status ='))
+  assert.ok(!f.queries.some(({ sql }) => sql.includes('SELECT u.name FROM users')))
+  for (const table of ['production_quotes', 'labor_fee_confirmations', 'supplier_contracts']) {
+    const linked = f.queries.find(({ sql }) => sql.startsWith('UPDATE ' + table))!
+    assert.deepEqual(JSON.parse(String(linked.values?.[1])), { 跟单员: [] })
+  }
+  assert.ok(f.queries.some(({ sql, values }) => sql.includes('INSERT INTO outbox_messages') && JSON.stringify((values?.[1] as { fields: unknown }).fields) === JSON.stringify({ 跟单员: [] })))
+  assert.ok(f.queries.some(({ sql }) => sql === 'COMMIT'))
+})
+
+test('handler clearing respects authorization, workflow and write rollback; submission still requires a handler', async (t) => {
+  for (const [options, expected] of [[{ authenticated: false }, 401], [{ role: 'order_follower' }, 403], [{ owner: 'other' }, 404], [{ status: '待提交CAD' }, 409], [{ failSave: true }, 500]] as const) {
+    const f = await fixture(options)
+    t.after(() => f.app.close())
+    assert.equal((await f.request({ handlerId: null })).statusCode, expected)
+    assert.ok(!f.queries.some(({ sql }) => sql === 'COMMIT'))
+  }
+  const client = { query: async () => { throw new Error('unexpected query') } }
+  await assert.rejects(assignProductionHandler(client as never, id, {}, { handlerId: null }, false), /production_order_handler_invalid/)
 })
 
 test('single assignment enforces login, role, ownership, and workflow stage', async (t) => {

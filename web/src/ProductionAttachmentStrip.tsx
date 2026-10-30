@@ -48,7 +48,7 @@ export function ProductionAttachmentStrip({ detail }: { detail: ProductionDetail
   const attachments = [...PRODUCTION_IMAGE_TABS.flatMap((tab) => productionImagesFor(detail, tab.id)
     .filter((item) => item.url)
     .map((item) => ({ ...item, category: tab.label }))),
-    ...(detail.customerLogos ?? []).filter((item) => item.url).map((item) => ({ ...item, category: '客户 Logo' })),
+    ...(detail.customerLogos ?? []).filter((item) => item.url).map((item) => ({ ...item, category: 'LOGO图' })),
     ...(detail.dxfFiles ?? []).filter((item) => item.url).map((item) => ({ ...item, category: '镭射 DXF 文件' })),
   ]
   const images = attachments.filter((item) => isProductionImageAttachment(item) || item.fileToken === 'product')

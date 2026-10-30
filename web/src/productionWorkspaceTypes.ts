@@ -45,12 +45,17 @@ export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(t
   createdAt: string
   orderStatus?: string | null
   salePrice?: ProductionSalePrice | null
+  saleCurrency?: string | null
 }
 
 const legacyCreateMethodLabels = new Set(['报价系统', 'Excel 直建', '涨价', '样品转大货'])
 
 export function normalizeProductionColumnFilters(filters: WorkspaceColumnFilter[]) {
   return filters.filter((filter) => filter.field !== 'cadResult').map((filter) => {
+    if (filter.field === 'laborFlow') {
+      const values = [...new Set(filter.values.map((value) => value === '需要工费审核' ? '是' : value === '直接合同下单' ? '否' : value))]
+      return { ...filter, values }
+    }
     if (filter.field !== 'createMethod') return filter
     const values = [...new Set(filter.values.map((value) => legacyCreateMethodLabels.has(value) ? '系统创建' : value))]
     return { ...filter, values }
@@ -72,6 +77,7 @@ export type ProductionDetail = ProductionListRecord & {
   canEditSalesFields?: boolean
   canEditFollowerFields?: boolean
   canSeeSupplier?: boolean
+  canSeeConfirmedLaborFee?: boolean
   followerSkuVisible?: boolean
   cadConfirmedAt: string | null
   sampleConfirmedAt: string | null
@@ -99,7 +105,7 @@ export type ProductionListResponse = {
   total: number
   summary: { all: number; todo?: number; assign?: number; cad_submit: number; cad: number; supplier: number; sample: number; follow: number; product_media?: number; mold_media?: number; remake?: number; done: number; void: number }
   categories?: Record<ProductionCategory, number>
-  permissions?: { createManual: boolean; creationRoles?: Array<'sales' | 'design_dev' | 'quoter'>; editSalesFields: boolean; editFollowerFields: boolean; canSeeSupplier?: boolean; actions: string[] }
+  permissions?: { createManual: boolean; creationRoles?: Array<'sales' | 'design_dev' | 'quoter'>; editSalesFields: boolean; editFollowerFields: boolean; canSeeSupplier?: boolean; canSeeConfirmedLaborFee?: boolean; actions: string[] }
   records: ProductionListRecord[]
   columnFilterFields?: Array<{ field: string; type?: string; options?: string[] }>
 }
@@ -132,24 +138,26 @@ export const productionFields: WorkspaceField[] = [
   productionField('salePriceRmb', '售价（人民币）', 'number', 132),
   productionField('customerVersionFee', '客户版费', 'number', 112),
   productionField('quoteDetails', '报价明细', 'text', 240),
-  productionField('remark', '备注', 'text', 240),
+  productionField('remark', '业务备注', 'text', 240),
   productionField('sampleResult', '样品', 'status', 112, { options: ['入库发货', '确认做大货', '重新做'] }),
   productionField('handler', '跟单员', 'person', 120),
   productionField('salesperson', '业务员', 'person', 120),
   productionField('quoter', '报价员', 'person', 120),
   productionField('purchaser', '采购员', 'person', 120),
   productionField('supplier', '供应商', 'text', 160),
-  productionField('laborFlow', '工费流程', 'status', 164, { options: ['需要工费审核', '直接合同下单'] }),
+  productionField('laborFlow', '是否需要工费审核', 'status', 164, { options: ['是', '否'] }),
   productionField('supplierUnitPrice', '单价', 'number', 112),
   productionField('confirmedLaborFee', '确认工费', 'number', 112),
   productionField('supplierNote', '供应商备注', 'text', 240),
   productionField('gramWeight', '克重', 'number', 100),
   productionField('castingWeight', '倒模重量', 'number', 112),
   productionField('importedTotal', '原表合计（参考）', 'text', 164),
-  productionField('customerLogos', '客户 Logo', 'image', 160),
+  productionField('customerLogos', 'LOGO图', 'image', 160),
   productionField('dxfFiles', 'DXF', 'image', 180),
   productionField('packagingImages', '包装图', 'image', 160),
   productionField('cadImages', 'CAD 图', 'image', 160),
+  productionField('sampleImages', '样品实物图', 'image', 176),
+  productionField('moldImages', '模具影像', 'image', 176),
   productionField('finalConfirmationImages', '最终确认图片', 'image', 176),
   productionField('createMethod', '创建方式', 'text', 112),
   productionField('createdAt', '创建时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
@@ -163,8 +171,8 @@ export const productionColumnStorageKey = 'aibj.production-table-columns.v2'
 export const productionFieldById = new Map(productionFields.map((field) => [field.id, field]))
 export const productionLeftAlignedFields = new Set(['mabangOrder', 'sku', 'businessSku', 'followerSku', 'productionRequirements', 'followerRequirements', 'supplier', 'createdAt', 'recordId', ...productionListTextFields, ...productionListAttachmentFields])
 
-export function productionAvailableFields(canSeeSupplier: boolean) {
-  return productionFields.filter((field) => canSeeSupplier || !productionListRestrictedFields.has(field.id))
+export function productionAvailableFields(canSeeSupplier: boolean, canSeeConfirmedLaborFee = canSeeSupplier) {
+  return productionFields.filter((field) => (canSeeSupplier || !productionListRestrictedFields.has(field.id)) && (field.id !== 'confirmedLaborFee' || canSeeConfirmedLaborFee))
 }
 
 export function productionPayloadText(payload: unknown, key: string) {
@@ -197,7 +205,7 @@ export function productionFieldValue(field: string, record: ProductionListRecord
   if (field === 'status') return productionStatusDisplayLabel(record.status, record.orderType, record.laborStatus)
   if (field === 'orderStatus') return record.orderStatus ?? ''
   if (field === 'salePrice') return record.salePrice ? String(record.salePrice.amount) : ''
-  if (field === 'saleCurrency') return record.salePrice?.currency ?? ''
+  if (field === 'saleCurrency') return record.saleCurrency ?? record.salePrice?.currency ?? ''
   if (field === 'saleExchangeRate') return record.salePrice ? String(record.salePrice.exchangeRate) : ''
   if (field === 'salePriceRmb') return record.salePrice ? String(record.salePrice.rmb) : ''
   if (field === 'cadResult') return record.cadResult ?? ''

@@ -157,7 +157,7 @@ test('explicit save serializes same-order requests and blocks duplicate submissi
     await page.getByRole('button', { name: /^保存/ }).click()
     await expect.poll(() => f.writes.length).toBe(1)
     await expect(page.getByRole('button', { name: /^保存/ })).toBeDisabled()
-    await expect(cell(page, 'sku').getByRole('button', { name: /^编辑 / })).toBeDisabled()
+    await expect(cell(page, 'sku').locator('[data-production-edit-trigger]')).toBeDisabled()
   } finally { f.release() }
   await expect.poll(() => f.writes.length).toBe(2)
   await expect(page.getByRole('button', { name: /^保存/ })).toBeDisabled()
@@ -197,7 +197,7 @@ test('readonly cells do not open details and unauthorized rows have no editor', 
 
 test('follower edits the follower SKU only at the supplier stage', async ({ page }) => {
   const f = await fixture(page, 'order_follower')
-  await expect(cell(page, 'sku').getByRole('button', { name: /^编辑 / })).toHaveCount(0)
+  await expect(cell(page, 'sku').locator('[data-production-edit-trigger]')).toHaveCount(0)
   const sku = await edit(page, 'sku', 5)
   await sku.fill('FOLLOW-UPDATED')
   await sku.press('Tab')

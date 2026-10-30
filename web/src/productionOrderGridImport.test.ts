@@ -11,7 +11,7 @@ import { parseProductionOrderGridBuffer, productionGridImportColumns as headers 
 const values: Record<string, string> = {
   业务SKU: '000123', 订单类型: '大货', 是否需要确认CAD: '是', 是否需要确认模具: '否', 紧急程度: '正常交期',
   下单数量: '2', 款式: '戒指', 材质: 'S925', 预计大货数量: '50', 马帮订单: 'MB-001',
-  售价: '12.5', 售价单位: 'EUR', 客户版费: '0', 生产要求: '第一行\n第二行', 报价明细: '工费说明', 备注: '客户备注',
+  售价: '12.5', 售价单位: 'EUR', 客户版费: '0', 生产要求: '第一行\n第二行', 报价明细: '工费说明', 业务备注: '客户备注', 备注: '客户备注',
 }
 async function workbook(options: { headers?: string[]; count?: number; images?: boolean; overrides?: Record<string, string>; gap?: boolean } = {}) {
   const book = new ExcelJS.Workbook()
@@ -21,7 +21,7 @@ async function workbook(options: { headers?: string[]; count?: number; images?: 
   if (options.gap) sheet.addRow([])
   for (let i = 0; i < (options.count ?? 1); i++) {
     const row = sheet.addRow(columns.map((name) => ({ ...values, ...options.overrides })[name] ?? ''))
-    if (options.images !== false) for (const label of ['产品图', '客户 Logo']) {
+    if (options.images !== false) for (const label of ['产品图', 'LOGO图', '客户 Logo']) {
       const col = columns.indexOf(label)
       if (col >= 0) {
         const imageId = book.addImage({ base64: `data:image/png;base64,${makePng(40, 40).toString('base64')}`, extension: 'png' })
@@ -46,6 +46,31 @@ test('imports all fields and maps product and logo images even when columns move
   assert.equal(row!.mabangOrder, 'MB-001')
   assert.deepEqual(row!.attachments!.map(({ slot }) => slot), ['productImages', 'customerLogos'])
   assert.ok(row!.attachments!.every(({ file }) => file.size && file.type === 'image/png'))
+})
+
+test('new and legacy business requirement headers map to the same field', async () => {
+  for (const label of ['生产要求', '业务生产要求']) {
+    const columns = headers.map((header) => header === '生产要求' ? label : header)
+    const [row] = await parseProductionOrderGridBuffer('requirements.xlsx', await workbook({ headers: columns, overrides: { [label]: '第一行\n第二行' } }))
+    assert.equal(row!.productionRequirements, '第一行\n第二行')
+  }
+  await assert.rejects(parseProductionOrderGridBuffer('requirements.xlsx', await workbook({ headers: [...headers, '业务生产要求'] })), /重复列名/)
+})
+
+test('keeps the former customer logo header compatible with the unchanged attachment key', async () => {
+  const oldHeaders = headers.map((label) => label === 'LOGO图' ? '客户 Logo' : label)
+  const [row] = await parseProductionOrderGridBuffer('legacy-orders.xlsx', await workbook({ headers: oldHeaders }))
+  assert.deepEqual(row!.attachments!.map(({ slot }) => slot), ['productImages', 'customerLogos'])
+  assert.ok(row!.attachments!.every(({ file }) => file.size && file.type === 'image/png'))
+})
+
+test('new and old business remark headers retain the same remark field without duplicate aliases', async () => {
+  for (const label of ['业务备注', '备注']) {
+    const columns = headers.map((header) => header === '业务备注' ? label : header)
+    const [row] = await parseProductionOrderGridBuffer('remarks.xlsx', await workbook({ headers: columns }))
+    assert.equal(row!.remark, '客户备注')
+  }
+  await assert.rejects(parseProductionOrderGridBuffer('remarks.xlsx', await workbook({ headers: [...headers, '备注'] })), /重复列名/)
 })
 
 test('imports a handler by exact name or union ID and keeps older templates compatible', async () => {
@@ -91,6 +116,7 @@ test('a damaged file gives a readable error and does not expose parser internals
 test('rejects missing and duplicate headers with readable errors', async () => {
   await assert.rejects(parseProductionOrderGridBuffer('orders.xlsx', await workbook({ headers: headers.slice(1) })), /模板缺少列：业务SKU/)
   await assert.rejects(parseProductionOrderGridBuffer('orders.xlsx', await workbook({ headers: [...headers, '业务SKU'] })), /重复列名/)
+  await assert.rejects(parseProductionOrderGridBuffer('orders.xlsx', await workbook({ headers: [...headers, '客户 Logo'] })), /重复列名/)
 })
 
 test('reports invalid options and picture paths with the original Excel row', async () => {

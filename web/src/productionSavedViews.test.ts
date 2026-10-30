@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { normalizeProductionView, parseProductionSavedViews, productionRolePreset, productionSavedViewsKey } from './productionSavedViews'
+import { normalizeProductionView, parseProductionSavedViews, productionRolePreset, productionSavedViewsKey, productionViewStateKey } from './productionSavedViews'
 import { defaultProductionColumnOrder } from './productionWorkspaceTypes'
 
 test('role presets provide focused columns while retaining all fields in the configurable order', () => {
@@ -44,4 +44,17 @@ test('server view order and default metadata survive the account cache', () => {
   const parsed = parseProductionSavedViews(JSON.stringify([{ id: 'default', name: '默认', sortOrder: 3, isDefault: true, state: {} }]))
   assert.equal(parsed[0].sortOrder, 3)
   assert.equal(parsed[0].isDefault, true)
+})
+
+test('view adjustment detection compares all persisted preferences and ignores business state', () => {
+  const baseline = productionRolePreset('sales')
+  const key = productionViewStateKey(baseline)
+  for (const changes of [
+    { order: [...baseline.order].reverse() }, { visible: ['sku'] }, { frozen: ['sku'] },
+    { widths: { sku: 200 } }, { query: 'changed' }, { status: 'done' }, { category: 'bulk' },
+    { filters: [{ field: 'sku', values: ['x'] }] }, { sort: { field: 'sku', direction: 'asc' } }, { pageSize: 20 },
+  ]) assert.notEqual(productionViewStateKey({ ...baseline, ...changes }), key)
+  assert.equal(productionViewStateKey({ ...baseline, records: [{}], selectedIds: ['row'], page: 2 }), key)
+  assert.equal(productionViewStateKey({ ...baseline, widths: { sku: 160 } }), key)
+  assert.equal(productionViewStateKey({ ...baseline, widths: { sku: 200, image: 120 } }), productionViewStateKey({ ...baseline, widths: { image: 120, sku: 200 } }))
 })

@@ -32,7 +32,7 @@ export function WorkspaceStatusBar({
 }) {
   const buttonClass = 'inline-flex h-9 items-center gap-2 rounded-control px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2'
   return <section aria-label={label} className="shrink-0 rounded-card border border-border bg-surface">
-    <div className="flex items-start gap-1 border-b border-border px-3 py-1.5">
+    <div className="flex flex-wrap items-start gap-1 border-b border-border px-3 py-1.5">
       <div className="flex min-w-0 flex-wrap items-center gap-1">
       {primary.map(({ value, label: tabLabel, count, icon: Icon, disabled, title, tone }) => <button
         key={value}
@@ -48,7 +48,7 @@ export function WorkspaceStatusBar({
         <strong className="ml-1 text-base font-semibold tabular-nums">{count}</strong>
       </button>)}
       </div>
-      {personalSlot && <div className="flex min-w-0 flex-1 items-center">{personalSlot}</div>}
+      {personalSlot && <div className="order-last flex min-w-0 basis-full items-center lg:order-none lg:flex-1 lg:basis-0">{personalSlot}</div>}
       {action && <div className="ml-auto shrink-0">{action}</div>}
     </div>
     {secondary.length > 0 ? <div className="flex items-start gap-3 px-4 py-2">

@@ -1,0 +1,190 @@
+import { expect, test } from '@playwright/test'
+import { cell, edit, fixture, saveChanges } from './production-table-fixture'
+
+test('Delete clears a rectangle as one undoable draft without deleting records', async ({ page }) => {
+  const f = await fixture(page, 'sales', false, false, ['mabangOrder', 'productionRequirements'])
+  await cell(page, 'mabangOrder').click({ position: { x: 3, y: 3 } })
+  await cell(page, 'productionRequirements', 1).click({ position: { x: 3, y: 3 }, modifiers: ['Shift'] })
+  await expect(page.locator('[data-production-range-selected=true]')).toHaveCount(4)
+  await page.keyboard.press('Delete')
+  for (const row of [0, 1]) {
+    await expect(cell(page, 'mabangOrder', row)).toHaveText('—')
+    await expect(cell(page, 'productionRequirements', row)).toHaveText('—')
+  }
+  await expect(page.getByRole('button', { name: '保存（4）', exact: true })).toBeEnabled()
+  await expect(page.locator('tbody tr')).toHaveCount(6)
+  expect(f.writes).toHaveLength(0)
+  await page.keyboard.press('Control+z')
+  for (const row of [0, 1]) {
+    await expect(cell(page, 'mabangOrder', row)).toContainText(f.records[row].mabangOrder)
+    await expect(cell(page, 'productionRequirements', row)).toContainText(f.records[row].productionRequirements)
+  }
+  await expect(page.getByRole('button', { name: '保存', exact: true })).toBeDisabled()
+  await page.keyboard.press('Control+Shift+z')
+  await expect(page.getByRole('button', { name: '保存（4）', exact: true })).toBeEnabled()
+  expect(f.writes).toHaveLength(0)
+})
+
+test('readonly text can copy a substring and return to copying the complete cell', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const f = await fixture(page, 'production_reader', false, false, ['productionRequirements'])
+  f.records[0].productionRequirements = '123456'
+  await page.reload()
+  const target = cell(page, 'productionRequirements')
+  await expect(target).toContainText('123456')
+  await target.focus()
+  await target.press('Control+c')
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('123456')
+  await target.click({ position: { x: 3, y: 3 } })
+  await expect(target).toHaveAttribute('data-production-range-selected', 'true')
+  await target.dblclick({position:{x:3,y:3}})
+  const viewer = target.getByRole('textbox', { name: /查看.*生产要求/ })
+  await expect(viewer).toHaveValue('123456')
+  await expect(viewer).toHaveAttribute('readonly', '')
+  await viewer.press('Control+c')
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('123456')
+  await viewer.evaluate((element: HTMLTextAreaElement) => { element.focus(); element.setSelectionRange(2, 4) })
+  await page.keyboard.press('Control+c')
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('34')
+  await page.keyboard.press('Delete')
+  await expect(viewer).toHaveValue('123456')
+  await viewer.press('Escape')
+  await expect(viewer).toHaveCount(0)
+  await page.keyboard.press('Control+c')
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('123456')
+  await expect(page.getByRole('button', { name: '保存', exact: true })).toHaveCount(0)
+  expect(f.writes).toHaveLength(0)
+})
+
+test('mixed clear reports readonly and required fields while leaving them unchanged', async ({ page }) => {
+  const f = await fixture(page, 'sales', false, false, ['mabangOrder', 'orderQuantity', 'status'])
+  const statuses = await Promise.all([0, 1].map((row) => cell(page, 'status', row).textContent()))
+  await cell(page, 'mabangOrder').click({ position: { x: 3, y: 3 } })
+  await cell(page, 'status', 1).click({ position: { x: 3, y: 3 }, modifiers: ['Shift'] })
+  await page.keyboard.press('Backspace')
+  for (const row of [0, 1]) {
+    await expect(cell(page, 'mabangOrder', row)).toHaveText('—')
+    await expect(cell(page, 'orderQuantity', row)).toContainText('25')
+    await expect(cell(page, 'status', row)).toHaveText(statuses[row]!)
+  }
+  const report = page.getByLabel('清空处理结果')
+  await expect(report).toContainText('写入草稿 2 个 · 跳过 4 个')
+  await report.locator('summary').click()
+  await expect(report).toContainText('下单数量不能为空')
+  await expect(report).toContainText(f.records[1].businessId)
+  await page.getByRole('button', { name: '关闭清空明细' }).click()
+  await cell(page, 'mabangOrder').focus()
+  await page.keyboard.press('Control+z')
+  await expect(cell(page, 'mabangOrder')).toContainText(f.records[0].mabangOrder)
+  await expect(cell(page, 'mabangOrder', 1)).toContainText(f.records[1].mabangOrder)
+  expect(f.writes).toHaveLength(0)
+})
+
+test('Delete inside a text editor deletes characters instead of clearing the grid', async ({ page }) => {
+  const f = await fixture(page, 'sales', false, false, ['mabangOrder', 'productionRequirements'])
+  const input = await edit(page, 'mabangOrder')
+  await input.fill('123456')
+  await input.evaluate((element: HTMLInputElement) => element.setSelectionRange(2, 4))
+  await input.press('Backspace')
+  await expect(input).toHaveValue('1256')
+  await expect(cell(page, 'productionRequirements')).toContainText(f.records[0].productionRequirements)
+  await expect(page.getByLabel('清空处理结果')).toHaveCount(0)
+  expect(f.writes).toHaveLength(0)
+})
+
+test('clearing a previous draft can undo back to that draft and saves only explicitly', async ({ page }) => {
+  const f = await fixture(page, 'sales', false, false, ['mabangOrder'])
+  const input = await edit(page, 'mabangOrder')
+  await input.fill('draft-before-clear')
+  await page.getByRole('textbox', { name: '搜索', exact: true }).focus()
+  await cell(page, 'mabangOrder').click({ position: { x: 3, y: 3 } })
+  await page.keyboard.press('Delete')
+  await expect(cell(page, 'mabangOrder')).toHaveText('—')
+  await page.keyboard.press('Control+z')
+  await expect(cell(page, 'mabangOrder')).toContainText('draft-before-clear')
+  await page.keyboard.press('Control+y')
+  await expect(cell(page, 'mabangOrder')).toHaveText('—')
+  expect(f.writes).toHaveLength(0)
+  await saveChanges(page)
+  expect(f.writes).toHaveLength(1)
+  expect(f.writes[0].body).toEqual({ mabangOrder: '' })
+})
+
+test('readonly viewer permits natural mouse selection and ignores paste and grid undo', async ({ page, context }, info) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const f = await fixture(page, 'production_reader', false, false, ['productionRequirements'])
+  f.records[0].productionRequirements = '123456'
+  await page.reload()
+  const target = cell(page, 'productionRequirements')
+  await target.click({ position: { x: 3, y: 3 } })
+  await target.press('F2')
+  const viewer = target.getByRole('textbox', { name: /查看.*生产要求/ })
+  await expect(viewer).toHaveValue('123456')
+  const points = await viewer.evaluate((element: HTMLTextAreaElement) => {
+    const style = getComputedStyle(element)
+    const context = document.createElement('canvas').getContext('2d')!
+    context.font = style.font
+    const rect = element.getBoundingClientRect()
+    const x = rect.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft)
+    return { x1: x + context.measureText('12').width, x2: x + context.measureText('1234').width, y: rect.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop) + parseFloat(style.lineHeight) / 2 }
+  })
+  await page.mouse.move(points.x1, points.y)
+  await page.mouse.down()
+  await page.mouse.move(points.x2, points.y, { steps: 8 })
+  await page.mouse.up()
+  await expect.poll(() => viewer.evaluate((element: HTMLTextAreaElement) => element.value.slice(element.selectionStart, element.selectionEnd))).toBe('34')
+  await page.keyboard.press('Control+c')
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('34')
+  await page.screenshot({ path: info.outputPath('readonly-substring.png') })
+  await page.evaluate(() => navigator.clipboard.writeText('overwrite\nsecond-row'))
+  await viewer.press('Control+v')
+  await viewer.press('Control+z')
+  await expect(viewer).toHaveValue('123456')
+  await expect(page.getByRole('button', { name: '保存', exact: true })).toHaveCount(0)
+  expect(f.writes).toHaveLength(0)
+})
+
+test('a thirty-cell clear restores first middle and last rows in one undo', async ({ page }, info) => {
+  const f = await fixture(page, 'sales', false, false, ['mabangOrder', 'productionRequirements', 'expectedQuantity'])
+  f.records.push(...Array.from({ length: 4 }, (_, index) => ({ ...f.records[0], id: 'extra-' + index, businessId: 'SC-extra-' + index })))
+  for (const record of f.records) { record.status = '待指派跟单员'; record.salesperson = { unionId: 'sales', name: '测试业务员' } }
+  await page.reload()
+  await expect(page.locator('.production-workspace-table tbody tr')).toHaveCount(10)
+  await cell(page, 'mabangOrder').click({ position: { x: 3, y: 3 } })
+  await cell(page, 'expectedQuantity', 9).click({ position: { x: 3, y: 3 }, modifiers: ['Shift'] })
+  await expect(page.locator('[data-production-range-selected=true]')).toHaveCount(30)
+  await page.keyboard.press('Delete')
+  await expect(page.getByRole('button', { name: '保存（30）', exact: true })).toBeEnabled()
+  for (const row of [0, 4, 9]) for (const field of ['mabangOrder', 'productionRequirements', 'expectedQuantity']) await expect(cell(page, field, row)).toHaveText('—')
+  await page.screenshot({ path: info.outputPath('thirty-cell-clear.png') })
+  await page.keyboard.press('Control+z')
+  for (const row of [0, 4, 9]) {
+    await expect(cell(page, 'mabangOrder', row)).toContainText(f.records[row].mabangOrder)
+    await expect(cell(page, 'productionRequirements', row)).toContainText(f.records[row].productionRequirements)
+    await expect(cell(page, 'expectedQuantity', row)).toContainText('100')
+  }
+  await expect(page.getByRole('button', { name: '保存', exact: true })).toBeDisabled()
+  await expect(page.locator('.production-workspace-table tbody tr')).toHaveCount(10)
+  expect(f.writes).toHaveLength(0)
+})
+
+test('whole-cell copy does not overwrite a native DOM text selection', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const f = await fixture(page, 'production_reader', false, false, ['productionRequirements'])
+  f.records[0].productionRequirements = '123456'
+  await page.reload()
+  const target = cell(page, 'productionRequirements')
+  await target.click({ position: { x: 3, y: 3 } })
+  await target.evaluate((element) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+    let node: Node | null = null
+    while ((node = walker.nextNode())) if (node.textContent === '123456') break
+    if (!node) throw new Error('Expected visible readonly text')
+    const range = document.createRange()
+    range.setStart(node, 2); range.setEnd(node, 4)
+    window.getSelection()!.removeAllRanges(); window.getSelection()!.addRange(range)
+  })
+  await page.keyboard.press('Control+c')
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('34')
+  expect(f.writes).toHaveLength(0)
+})

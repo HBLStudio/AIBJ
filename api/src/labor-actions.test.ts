@@ -12,6 +12,7 @@ import {
 } from '../../shared/labor-actions.js'
 import { applyLaborAction } from './labor-actions.js'
 import type { LaborQueryRow } from './labor-workspace-access.js'
+import { assertProductionAttachmentsEditable, productionDetailFieldPermissions } from './production-order-detail.js'
 
 test('labor action matrix follows role, status and assigned quoter', () => {
   const assigned = { actorUnionId: 'on-quoter', assignedQuoterUnionId: 'on-quoter' }
@@ -247,6 +248,7 @@ test('approve succeeds when final price and plate fee are null', async () => {
   assert.equal(Number.isInteger(fields['老板已确认的时间']), true)
   assert.ok(Number(fields['老板已确认的时间']) > 1e12)
   assert.ok(Math.abs(Number(fields['老板已确认的时间']) - Date.now()) < 5_000)
+  assert.equal(fields['合同模块进入时间'], fields['老板已确认的时间'])
   assert.equal('最终价格' in fields, false)
   assert.equal('最终版费' in fields, false)
   assert.equal(fields.生产要求, '')
@@ -255,6 +257,7 @@ test('approve succeeds when final price and plate fee are null', async () => {
   const outboxFields = (outbox?.params?.[2] as { fields?: Record<string, unknown> } | undefined)?.fields ?? {}
   assert.equal(outboxFields.确认工费状态, '审核通过')
   assert.equal('生产要求' in outboxFields, false)
+  assert.equal('合同模块进入时间' in outboxFields, false)
   assert.equal(outboxFields['老板已确认的时间'], fields['老板已确认的时间'])
   assert.equal(queries.some(({ sql }) => sql.includes("'feishu.labor.save-record'")), false)
   assert.equal(queries.some(({ sql, params }) => sql.includes('INSERT INTO jobs') && params?.[1] === 'feishu.labor.save-record'), false)
@@ -350,6 +353,9 @@ test('local return_to_follower reopens the production supplier step without Feis
   assert.equal(result.status, '退回跟单')
   const workflowUpdate = queries.find(({ sql }) => sql.includes('UPDATE production_orders') && sql.includes('SET workflow_status = $2'))
   assert.equal(workflowUpdate?.params?.[1], '待确认供应商')
+  const follower = { salesPolicy: false, followerPolicy: true, isSuperAdmin: false, isSalesOwner: false, isAssignedFollower: true, workflowStatus: workflowUpdate!.params![1] as string }
+  assert.equal(productionDetailFieldPermissions(follower).canEditFollowerFields, true)
+  assert.doesNotThrow(() => assertProductionAttachmentsEditable(follower, ['cadImages']))
   assert.equal(queries.some(({ sql }) => sql.includes("'feishu.new_quote.update'")), false)
 })
 

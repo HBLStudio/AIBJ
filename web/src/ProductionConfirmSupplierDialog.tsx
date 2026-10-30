@@ -108,11 +108,11 @@ export function ProductionConfirmSupplierDialog({
       </ProductionDetailSection>
       <ProductionDetailSection title="流程与费用">
         <fieldset disabled={busy} className="m-0 min-w-0 border-0 p-0">
-          <legend className="mb-3 text-sm font-medium text-[#30434a]">工费流程 <span aria-hidden="true" className="text-danger">*</span></legend>
+          <legend className="mb-3 text-sm font-medium text-[#30434a]">是否需要工费审核 <span aria-hidden="true" className="text-danger">*</span></legend>
           <div role="radiogroup" aria-label="是否需要工费审核" aria-required="true" className="grid max-w-2xl grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3">
             {([
-              { value: true, label: '需要工费审核', description: '审核通过后进入合同下单' },
-              { value: false, label: '直接合同下单', description: '跳过本次工费审核' },
+              { value: true, label: '是', description: '工费审核通过后进入合同下单' },
+              { value: false, label: '否', description: '跳过本次工费审核，直接进入合同下单' },
             ] as const).map((option) => (
               <label
                 key={String(option.value)}

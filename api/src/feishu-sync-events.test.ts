@@ -4,6 +4,7 @@ import { loadConfig } from '../../shared/config.js'
 import {
   buildFeishuSyncRecordFields,
   buildFeishuSyncTypeFields,
+  feishuBitableRecordUrl,
   feishuBitableTableUrl,
   feishuSyncKind,
   feishuSyncStatusLabel,
@@ -100,6 +101,10 @@ test('builds Feishu type and record projection fields', () => {
   assert.equal('错误信息' in fields, false)
   assert.equal(feishuSyncStatusLabel('failed'), '失败')
   assert.equal(feishuBitableTableUrl('quote-base', 'quote-table'), 'https://o5mmr8ceee.feishu.cn/base/quote-base?table=quote-table')
+  assert.equal(feishuBitableRecordUrl('quote-base', 'quote-table', 'rec/1'), 'https://o5mmr8ceee.feishu.cn/base/quote-base?table=quote-table&record=rec%2F1')
+  assert.equal(feishuBitableRecordUrl('quote-base', 'quote-table', '  '), null)
+  assert.equal(feishuBitableRecordUrl('quote-base', null, 'rec-1'), null)
+  assert.equal(feishuBitableRecordUrl(null, 'quote-table', 'rec-1'), null)
 })
 
 test('treats generic changed events as added when the local record does not exist', async () => {

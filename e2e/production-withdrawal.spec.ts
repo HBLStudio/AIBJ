@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
+test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' })
+
 async function fixture(page: Page, status: string, allowed = true) {
   const detail = {
     id: 'po-withdrawal', feishuRecordId: null, sku: 'DRAFT-KEEP', image: null,
@@ -31,26 +33,34 @@ async function fixture(page: Page, status: string, allowed = true) {
     }
     return route.fulfill({ json: { users: [], records: [], notifications: [], unreadCount: 0, fields: [], policies: [], comments: [] } })
   })
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/production-orders/po-withdrawal')
   await expect(page.getByLabel('生产流程进度')).toBeVisible()
   return { detail, bodies, control }
 }
 
-for (const status of ['工费确认中', '待合同下单']) test('follower withdraws from ' + status + ' only after confirmation', async ({ page }, info) => {
+test('follower withdraws before boss review only after entering a reason', async ({ page }, info) => {
+  const status = '工费确认中'
   const state = await fixture(page, status)
   await page.getByRole('button', { name: '撤回提交', exact: true }).click()
   let dialog = page.getByRole('dialog', { name: '撤回提交', exact: true })
   await expect(dialog).toContainText('待确认供应商')
-  await expect(dialog).toContainText('保留为草稿')
-  await expect(dialog).toContainText('重新审核')
+  await expect(dialog).toContainText('仅工费尚未提交老板审核时可撤回')
+  await expect(dialog).toContainText('原工费审核记录及数据保留')
+  const confirm = dialog.getByRole('button', { name: '撤回到跟单确认', exact: true })
+  await expect(confirm).toBeDisabled()
+  await dialog.getByLabel('撤回理由').fill('供应商信息需更正')
+  await expect(confirm).toBeEnabled()
   await dialog.getByRole('button', { name: '取消', exact: true }).click()
   expect(state.bodies).toHaveLength(0)
   await page.getByRole('button', { name: '撤回提交', exact: true }).click()
   dialog = page.getByRole('dialog', { name: '撤回提交', exact: true })
   await expect(dialog).toHaveCSS('opacity', '1')
   await page.screenshot({ path: info.outputPath('withdrawal-confirmation.png'), animations: 'disabled' })
+  await expect(dialog.getByRole('button', { name: '撤回到跟单确认', exact: true })).toBeDisabled()
+  await dialog.getByLabel('撤回理由').fill('供应商信息需更正')
   await dialog.getByRole('button', { name: '撤回到跟单确认', exact: true }).click()
-  await expect.poll(() => state.bodies).toEqual([{ action: 'withdraw_submission' }])
+  await expect.poll(() => state.bodies).toEqual([{ action: 'withdraw_submission', reason: '供应商信息需更正' }])
   await expect(page.getByRole('button', { name: '撤回提交', exact: true })).toHaveCount(0)
   expect(state.detail.status).toBe('待确认供应商')
   expect(state.detail.payload.supplier).toBe('草稿供应商')
@@ -58,21 +68,22 @@ for (const status of ['工费确认中', '待合同下单']) test('follower with
 })
 
 test('withdrawal persistence failure keeps the dialog and supports retry', async ({ page }) => {
-  const state = await fixture(page, '待合同下单')
+  const state = await fixture(page, '工费确认中')
   state.control.error = true
   await page.getByRole('button', { name: '撤回提交', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '撤回提交', exact: true })
+  await dialog.getByLabel('撤回理由').fill('供应商信息需更正')
   await dialog.getByRole('button', { name: '撤回到跟单确认', exact: true }).click()
   await expect(dialog.getByRole('alert')).toContainText('本次未撤回')
-  expect(state.detail.status).toBe('待合同下单')
+  expect(state.detail.status).toBe('工费确认中')
   state.control.error = false
   await dialog.getByRole('button', { name: '撤回到跟单确认', exact: true }).click()
   await expect(dialog).toHaveCount(0)
-  expect(state.bodies).toEqual([{ action: 'withdraw_submission' }, { action: 'withdraw_submission' }])
+  expect(state.bodies).toEqual([{ action: 'withdraw_submission', reason: '供应商信息需更正' }, { action: 'withdraw_submission', reason: '供应商信息需更正' }])
 })
 
-test('server action permissions hide withdrawal when unavailable', async ({ page }) => {
-  const state = await fixture(page, '待合同下单', false)
+for (const status of ['工费确认中', '待合同下单']) test('server action permissions hide withdrawal at ' + status, async ({ page }) => {
+  const state = await fixture(page, status, false)
   await expect(page.getByRole('button', { name: '撤回提交', exact: true })).toHaveCount(0)
   expect(state.bodies).toHaveLength(0)
 })

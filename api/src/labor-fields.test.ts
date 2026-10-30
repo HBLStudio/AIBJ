@@ -18,6 +18,7 @@ test('approved requirements survive formula updates, clears and pending echoes',
   assert.equal(empty.fields.生产要求, null)
 })
 import {
+  CONTRACT_WORKSPACE_ENTERED_AT_FIELD,
   LABOR_FEISHU_NUMBER_FIELDS,
   LABOR_FEISHU_OWNED_FIELDS,
   LABOR_FEISHU_PUT_FIELDS,
@@ -37,6 +38,24 @@ import {
   pickFeishuNewQuoteUpdateFields,
   pickInboundColumn,
 } from './labor-fields.js'
+
+test('contract entry time stays local and survives stale or empty Feishu echoes', () => {
+  const time = 1_793_082_728_211
+  for (const incoming of [undefined, null, '', time - 1000, time + 1000]) {
+    for (const localPending of [false, true]) {
+      const merged = mergeInboundNewQuotePayload(
+        { fields: { [CONTRACT_WORKSPACE_ENTERED_AT_FIELD]: time } },
+        { fields: { [CONTRACT_WORKSPACE_ENTERED_AT_FIELD]: incoming } },
+        { localPending, increaseLabor: false },
+      )
+      assert.equal(merged.fields[CONTRACT_WORKSPACE_ENTERED_AT_FIELD], time)
+    }
+  }
+  const initial = mergeInboundNewQuotePayload({}, { fields: { [CONTRACT_WORKSPACE_ENTERED_AT_FIELD]: time } }, { localPending: false, increaseLabor: false })
+  assert.equal(initial.fields[CONTRACT_WORKSPACE_ENTERED_AT_FIELD], undefined)
+  assert.deepEqual(pickFeishuNewQuoteUpdateFields({ [CONTRACT_WORKSPACE_ENTERED_AT_FIELD]: time }), {})
+  assert.equal((LABOR_CLIENT_SAVE_FIELDS as readonly string[]).includes(CONTRACT_WORKSPACE_ENTERED_AT_FIELD), false)
+})
 
 test('Feishu PUT whitelist excludes formula and local-only fields', () => {
   assert.deepEqual([...LABOR_FEISHU_PUT_FIELDS], ['工费类型', '工费', '给供应商的版费', '修改供应商'])

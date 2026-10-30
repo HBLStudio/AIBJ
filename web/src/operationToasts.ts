@@ -1,4 +1,4 @@
-export type OperationToast = { id: string; tone: 'info' | 'success' | 'failure'; title: string; detail?: string }
+export type OperationToast = { id: string; tone: 'info' | 'success' | 'failure'; title: string; detail?: string; action?: { label: string; onClick: () => void } }
 
 const REQUEST_ID_SUFFIX = /\s*请求 ID：(\S+)\s*$/i
 

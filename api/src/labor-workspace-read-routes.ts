@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
+import { feishuBitableRecordUrl } from './feishu-sync-events.js'
 import { getSessionUser } from './feishu-auth.js'
 import { downloadCachedFeishuMedia, FEISHU_MEDIA_CACHE_CONTROL } from './feishu-media-cache.js'
 import { laborBossSavedAfterSubmit } from './labor-actions.js'
@@ -85,6 +86,7 @@ export async function registerLaborWorkspaceReadRoutes(app: FastifyInstance, con
     await resolveLocalPeople(pool, [detail.salesperson, detail.follower, detail.purchaser, detail.quoter])
     return {
       ...detail,
+      bitableRecordUrl: feishuBitableRecordUrl(config.FEISHU_LABOR_CONTRACT_BASE_TOKEN, config.FEISHU_NEW_QUOTE_TABLE_ID, detail.feishuRecordId),
       bossSavedAfterSubmit: row.labor_status === '老板审核' ? await laborBossSavedAfterSubmit(pool, row.id) : false,
     }
   })

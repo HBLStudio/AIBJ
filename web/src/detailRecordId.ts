@@ -4,6 +4,8 @@ import { looksLikeLocalUuid, publicRecordLabel } from '../../shared/job-labels'
 
 export const PUBLIC_RECORD_ID_RETRY_MS = [1500, 5000, 15000] as const
 
+export type BitableRecordReference = { id: string; url: string | null }
+
 export function detailPublicRecordId(...values: Array<string | null | undefined>) {
   for (const value of values) {
     const id = publicRecordLabel(value)

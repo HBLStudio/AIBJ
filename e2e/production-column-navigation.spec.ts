@@ -116,9 +116,9 @@ test('a hidden field is shown, located and retained in column preferences', asyn
   await dialog.getByRole('button', { name: '定位最终确认图片列', exact: true }).click()
   await expectVisibleColumn(page, finalField.id)
   await expect.poll(() => page.evaluate((field) => {
-    const preference = JSON.parse(localStorage.getItem('aibj.production-table-columns.v2') || '{}') as { hidden?: string[] }
-    return preference.hidden?.includes(field)
-  }, finalField.id)).toBe(false)
+    const preference = JSON.parse(localStorage.getItem('aibj.production-public-columns.v1.sales') || '{}') as { columns?: { visible?: string[] } }
+    return preference.columns?.visible?.includes(field)
+  }, finalField.id)).toBe(true)
   const reopened = await openFields(page, '最终')
   await expect(reopened.getByRole('button', { name: '隐藏最终确认图片', exact: true })).toHaveAttribute('aria-pressed', 'true')
   expect(f.writes).toHaveLength(0)

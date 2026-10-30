@@ -63,7 +63,7 @@ test('logo and DXF upload from homepage and failure preserves selected files', a
     return route.fulfill({ status: fail ? 503 : 200, json: fail ? { error: 'service_unavailable' } : { saved: true } })
   })
   const logos = cell(page, 'customerLogos')
-  await logos.getByLabel('选择客户 Logo', { exact: true }).setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j7mQAAAAASUVORK5CYII=', 'base64') })
+  await logos.getByLabel('选择LOGO图', { exact: true }).setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j7mQAAAAASUVORK5CYII=', 'base64') })
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(logos.getByText('待保存 1 个')).toBeVisible()
   const save = page.getByRole('button', { name: /^保存/ })

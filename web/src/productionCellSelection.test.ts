@@ -30,7 +30,7 @@ test('production HTML clipboard uses image cells for Excel', () => {
   const range: ProductionCellRange = { anchor: { row: 'one', field: 'sku' }, focus: { row: 'one', field: 'image' } }
   const html = productionRangeHtml(range, rows, ['sku', 'image'], 'https://aibj.example')
   assert.match(html, /<table>/)
-  assert.match(html, /<td>SKU-1<\/td>/)
+  assert.match(html, /<td x:str data-aibj-type="text" style="white-space:pre-wrap;mso-number-format:[^"]+">SKU-1<\/td>/)
   assert.match(html, /<img src="https:\/\/aibj\.example\/api\/production-workspace\/one\/images\/photo-1"/)
   assert.doesNotMatch(html, /<td>\/api\/production-workspace\/one\/images\/photo-1<\/td>/)
 })

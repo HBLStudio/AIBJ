@@ -1,7 +1,7 @@
 import type { ProductionCreationRole } from '../../shared/production-creation-role'
 import { creationGridDisplayColumns, gridColumnId } from './productionOrderGridModel'
 
-export const productionGridColumnOrderKey = (role: ProductionCreationRole) => `aibj.production-create.columns.v1.${role}`
+export const productionGridColumnOrderKey = (role: ProductionCreationRole) => `aibj.production-create.columns.${role === 'sales' ? 'v2' : 'v1'}.${role}`
 
 export function readProductionGridColumnOrder(role: ProductionCreationRole) {
   let saved: unknown

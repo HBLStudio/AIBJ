@@ -6,7 +6,7 @@ import { StatusBadge } from './StatusBadge'
 import { DataWorkspaceSelectTag } from './DataWorkspaceSelectTag'
 import { productionStatusDisplayLabel } from '../../shared/production-order-workflow'
 import { workspaceListTextClampStyle } from './workspaceListDensity'
-import type { ProductionListRecord } from './productionWorkspaceTypes'
+import { productionFieldValue, type ProductionListRecord } from './productionWorkspaceTypes'
 
 function personCell(person: ProductionListRecord['handler']) {
   if (!person) return <span className="text-[#607078]">未分配</span>
@@ -28,7 +28,7 @@ export function productionCell(field: string, record: ProductionListRecord, atta
   if (field === 'status') return <StatusBadge status={record.status}>{productionStatusDisplayLabel(record.status, record.orderType, record.laborStatus)}</StatusBadge>
   if (field === 'orderStatus') return record.relatedQuoteAmbiguous ? <StatusBadge>关联工费记录不唯一</StatusBadge> : record.orderStatus ? <StatusBadge>{record.orderStatus}</StatusBadge> : '—'
   if (field === 'salePrice') return record.salePrice ? <span className="font-medium">{record.salePrice.amount}</span> : '—'
-  if (field === 'saleCurrency') return record.salePrice ? <DataWorkspaceSelectTag value={record.salePrice.currency} /> : '—'
+  if (field === 'saleCurrency') return productionFieldValue(field, record) ? <DataWorkspaceSelectTag value={productionFieldValue(field, record)} /> : '—'
   if (field === 'saleExchangeRate') {
     if (!record.salePrice) return '—'
     const price = record.salePrice

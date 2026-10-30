@@ -136,7 +136,7 @@ test('own comments can be edited from the context menu and show the modified mar
   await page.goto('/quotes/e2e-local-001')
   const panel = await expectDockedCommentPanel(page)
   const ownCard = panel.locator('article[data-comment-id="e2e-comment-own"]')
-  await ownCard.click({ button: 'right' })
+  await ownCard.locator('[data-comment-body]').click({ button: 'right' })
   const menu = page.getByRole('menu', { name: '评论操作' })
   await expect(menu.getByRole('menuitem', { name: '编辑' })).toBeVisible()
   await expect(menu.getByRole('menuitem', { name: '撤回' })).toBeVisible()

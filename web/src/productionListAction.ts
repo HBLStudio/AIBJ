@@ -2,6 +2,7 @@ import { isGoldMaterial } from '../../shared/quote-calculation'
 import { isProductionImageAttachment, isProductionVideoAttachment } from '../../shared/production-media'
 import { productionListActionAllowed } from './productionRowAction'
 import { productionPayloadText, type ProductionDetail } from './productionWorkspaceTypes'
+import { productionDetailWorkflowReturnTargets } from './productionWorkflowPreview'
 
 export type ProductionListActionInput = Record<string, unknown> & { action: string }
 
@@ -20,6 +21,11 @@ export function assertProductionListAction(detail: ProductionDetail, action: str
 export function validateProductionListAction(detail: ProductionDetail, input: ProductionListActionInput, follower: { followerSku: string; followerRequirements: string }, files: File[], mobile: boolean) {
   const action = input.action
   if (action === 'void' && detail.status !== '待指派跟单员' && !String(input.reason ?? '').trim()) return '请填写作废原因。'
+  if (action === 'return_to_step') {
+    if (!String(input.returnToStatus ?? '').trim()) return '请选择退回节点。'
+    if (!productionDetailWorkflowReturnTargets(detail).some((target) => target.status === input.returnToStatus)) return '所选退回节点已不适用于当前流程，请刷新后重试。'
+    if (!String(input.reason ?? '').trim()) return '请填写退回原因。'
+  }
   if (files.length > 10) return '每次最多上传 10 个附件。'
   if (files.reduce((total, file) => total + file.size, 0) > 16 * 1024 * 1024) return '本次附件合计不能超过 16 MB。'
   if (files.some((file) => !file.type.startsWith('image/') && !file.type.startsWith('video/') && !(action === 'submit_cad' && file.type === 'application/pdf'))) return '附件格式不支持，请选择照片、视频或 CAD PDF。'
@@ -35,7 +41,7 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
     if (!follower.followerRequirements.trim()) return '请填写跟单生产要求。'
     if (follower.followerSku.length > 200 || follower.followerRequirements.length > 8000) return '跟单 SKU 最多 200 字，跟单生产要求最多 8000 字。'
     if (!input.supplier || !input.quoterUnionId) return '请选择供应商和报价员。'
-    if (typeof input.needLaborConfirmation !== 'boolean') return '请选择工费流程。'
+    if (typeof input.needLaborConfirmation !== 'boolean') return '请选择是否需要工费审核。'
     if (!input.needLaborConfirmation && !String(input.supplier).includes('易发配件') && !isGoldMaterial(detail.material || productionPayloadText(detail.payload, 'material'))) return '仅易发配件或 K 金订单支持直接合同下单，请选择需要工费审核。'
   }
   if (action === 'submit_cad' && !(detail.cadImages?.length || files.length)) return '请上传 CAD 文件。'
@@ -53,14 +59,16 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
     if (input.sampleResult === '确认做大货' && (!Number.isSafeInteger(input.orderQuantity) || Number(input.orderQuantity) <= 0)) return '请填写大于 0 的整数作为大货数量。'
   }
   if (action === 'confirm_remake' && !['可以重新提供样品', '确认退货'].includes(String(input.remakeResult))) return '请选择处理结果。'
+  if (action === 'withdraw_submission' && !String(input.reason ?? '').trim()) return '请填写撤回理由。'
   if ((input.cadResult === '重画' || input.remakeResult === '确认退货') && !String(input.reason ?? '').trim()) return '请填写原因。'
   return null
 }
 
 export function productionListActionSummary(input: ProductionListActionInput, detail?: Pick<ProductionDetail, 'status'>) {
+  if (input.action === 'return_to_step') return '退回至「' + String(input.returnToStatus ?? '未选择') + '」，原因：' + String(input.reason ?? '') + '。已保存的工费审批和合同记录保留。'
   if (input.action === 'void') return detail?.status === '待指派跟单员' ? '当前为业务指派跟单步骤，确认后将直接作废并删除此生产单，无需跟单员同意。' : `提交作废申请，等待本单跟单员确认。原因：${input.reason}。已产生的工费和合同记录保留。`
-  if (input.action === 'withdraw_submission') return '撤回到「待确认供应商」。已保存的工费和合同保留为草稿，重新提交后工费需重新审核；合同已或曾下发后不可撤回。'
-  if (input.action === 'confirm_supplier') return `供应商：${input.supplier}；工费流程：${input.needLaborConfirmation ? '需要工费审核' : '直接合同下单'}。提交后进入${input.needLaborConfirmation ? '工费审核' : '合同下单'}环节。`
+  if (input.action === 'withdraw_submission') return `撤回到「待确认供应商」。理由：${String(input.reason ?? '')}。仅老板审核提交前可撤回，原工费审核记录保留。`
+  if (input.action === 'confirm_supplier') return `供应商：${input.supplier}；是否需要工费审核：${input.needLaborConfirmation ? '是' : '否'}。提交后进入${input.needLaborConfirmation ? '工费审核' : '合同下单'}环节。`
   if (input.action === 'confirm_order') return `订单类型：${input.orderType}；数量：${input.orderQuantity}；${input.needsCadConfirmation ? '需要确认 CAD' : '无需确认 CAD'}；${input.needsMold ? '需要确认模具' : '无需确认模具'}。确认后指派跟单并进入下一环节。`
   if (input.action === 'confirm_void' || input.remakeResult === '确认退货') return '确认后该生产单将作废并结束流程，已产生的工费和合同记录保留。'
   if (input.cadResult === '重画') return `确认退回重画。原因：${input.reason}`

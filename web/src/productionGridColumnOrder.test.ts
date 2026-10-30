@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readProductionGridColumnOrder, saveProductionGridColumnOrder } from './productionGridColumnOrder'
+import { productionGridColumnOrderKey, readProductionGridColumnOrder, saveProductionGridColumnOrder } from './productionGridColumnOrder'
 
 test('saves normalized browser preferences separately for each creation role', () => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
@@ -9,8 +9,13 @@ test('saves normalized browser preferences separately for each creation role', (
   try {
     assert.equal(saveProductionGridColumnOrder('design_dev', ['productImages', 'supplierUnitPrice', 'productImages', 'salePrice']), true)
     assert.deepEqual(readProductionGridColumnOrder('design_dev').slice(0, 2), ['productImages', 'supplierUnitPrice'])
-    assert.equal(readProductionGridColumnOrder('sales')[0], 'sku')
+    data.set('aibj.production-create.columns.v1.sales', JSON.stringify(['productImages', 'sku']))
+    assert.deepEqual(readProductionGridColumnOrder('sales').slice(0, 4), ['sku', 'productionRequirements', 'mabangOrder', 'quoteDetails'])
+    assert.equal(saveProductionGridColumnOrder('sales', ['productImages', 'sku']), true)
+    assert.deepEqual(readProductionGridColumnOrder('sales').slice(0, 2), ['productImages', 'sku'])
     assert.equal(readProductionGridColumnOrder('quoter')[0], 'sku')
+    assert.match(productionGridColumnOrderKey('sales'), /columns\.v2\.sales$/)
+    assert.match(productionGridColumnOrderKey('design_dev'), /columns\.v1\.design_dev$/)
     for (const key of data.keys()) data.set(key, '{corrupt')
     assert.equal(readProductionGridColumnOrder('design_dev')[0], 'sku')
   } finally {

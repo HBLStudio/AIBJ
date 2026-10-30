@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
+import { feishuBitableRecordUrl } from './feishu-sync-events.js'
 import {
   getQuoteByIdOrFeishu,
   quoteRowFromDb,
@@ -53,6 +54,7 @@ export async function registerQuoteRoutes(app: FastifyInstance, config: AppConfi
       const canEdit = await quoteCanWrite(pool, scope, row)
       return {
         ...mapped,
+        bitableRecordUrl: feishuBitableRecordUrl(config.FEISHU_QUOTE_BASE_TOKEN, config.FEISHU_QUOTE_TABLE_ID, mapped.feishuRecordId),
         canEdit,
         canEditImages: canEdit && quoteCanEditImages(row),
         canCopy: quoteCanCopy(scope, row),

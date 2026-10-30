@@ -1,19 +1,22 @@
 import { normalizeProductionStatus } from './production-workspace-views.js'
 import { inferProductionWorkflowStatus, isProductionWorkflowStatus, productionIsComplete, productionIsVoid, type ProductionAction, type ProductionWorkflowState, type ProductionWorkflowStatus, type ProductionView } from './production-order-workflow.js'
 
-export const SALES_PRODUCTION_ACTIONS = new Set<ProductionAction>(['confirm_order', 'confirm_cad', 'confirm_sample', 'submit_mold_photos', 'void', 'mark_shipped'])
+export const SALES_PRODUCTION_ACTIONS = new Set<ProductionAction>(['confirm_order', 'confirm_cad', 'confirm_sample', 'submit_mold_photos', 'void', 'mark_shipped', 'return_to_step'])
 export const FOLLOWER_PRODUCTION_ACTIONS = new Set<ProductionAction>([
   'submit_cad',
   'confirm_void',
   'confirm_remake',
   'confirm_supplier',
   'withdraw_submission',
+  'return_to_step',
   'submit_sample_photos',
 ])
 
 export function productionActionReasonRequired(action: ProductionAction, extra?: string) {
   if (action === 'confirm_cad') return extra === '重画' || extra === '作废'
   if (action === 'void') return true
+  if (action === 'return_to_step') return true
+  if (action === 'withdraw_submission') return true
   return false
 }
 
@@ -38,10 +41,20 @@ export function productionCanConfirmSupplier(state: ProductionWorkflowState) {
 
 export function productionCanWithdrawSubmission(state: ProductionWorkflowState) {
   return state.isLocalProduction === true
-    && ['工费确认中', '待合同下单'].includes(resolvedStatus(state))
+    && resolvedStatus(state) === '工费确认中'
+    && state.laborStatus === '报价处理'
+    && state.laborReviewSubmitted === false
     && !state.contractExportedAt
     && state.contractPreviouslyIssued !== true
     && state.relatedQuoteAmbiguous !== true
+}
+
+export function productionCanReturnToStep(state: ProductionWorkflowState) {
+  const status = resolvedStatus(state)
+  if (state.createMethod === 'sample_to_bulk' && status === '待确认供应商') return false
+  if (['excel', 'price_increase'].includes(state.createMethod ?? '') && status === '工费确认中') return false
+  return !['待指派跟单员', '待确认作废', '已完成', '已作废'].includes(status)
+    && !productionIsComplete(state) && !productionIsVoid(state)
 }
 
 export function productionCanConfirmSample(state: ProductionWorkflowState) {
@@ -81,6 +94,7 @@ export function productionCanAssignHandler(state: ProductionWorkflowState) {
 
 export function productionNextStatus(action: ProductionAction, extra?: string, orderType?: string | null, _hasCadImages?: boolean, needsCadConfirmation = true): ProductionWorkflowStatus | null {
   if (action === 'withdraw_submission') return '待确认供应商'
+  if (action === 'return_to_step' && extra && isProductionWorkflowStatus(extra)) return extra
   if (action === 'submit_cad') return '待确认CAD'
   if (action === 'confirm_cad') {
     if (extra === '可生产') return '待确认供应商'
@@ -114,6 +128,7 @@ export function productionActionAllowed(state: ProductionWorkflowState, action: 
   if (action === 'confirm_cad') return productionCanConfirmCad(state)
   if (action === 'confirm_supplier') return productionCanConfirmSupplier(state)
   if (action === 'withdraw_submission') return productionCanWithdrawSubmission(state)
+  if (action === 'return_to_step') return productionCanReturnToStep(state)
   if (action === 'confirm_sample') return productionCanConfirmSample(state)
   if (action === 'void') return productionCanVoid(state)
   if (action === 'confirm_void') return productionCanConfirmVoid(state)
@@ -138,6 +153,7 @@ export function productionActionsFor(state: ProductionWorkflowState, input: { ca
   allow('confirm_cad', 'sales')
   allow('confirm_supplier', 'follower')
   allow('withdraw_submission', 'follower')
+  if (input.canSales || input.canFollow) allow('return_to_step', input.canSales ? 'sales' : 'follower')
   allow('submit_sample_photos', 'follower')
   allow('submit_mold_photos', 'sales')
   allow('confirm_sample', 'sales')

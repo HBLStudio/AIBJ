@@ -54,7 +54,7 @@ test('header help preserves column selection, filter and resize behavior', async
 test('offscreen columns show readable help within the viewport and dismiss on table scroll', async ({ page }) => {
   await fixture(page, 'order_follower', true)
   const drawer = page.getByRole('complementary', { name: '生产单评论区' })
-  await drawer.getByRole('button', { name: '收起评论区' }).click()
+  if (await drawer.isVisible()) await drawer.getByRole('button', { name: '收起评论区' }).click()
   const label = page.getByLabel('记录 ID字段说明', { exact: true })
   await label.scrollIntoViewIfNeeded()
   await label.focus()

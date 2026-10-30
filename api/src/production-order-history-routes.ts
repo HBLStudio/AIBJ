@@ -7,6 +7,7 @@ import { getSessionUser } from './feishu-auth.js'
 import { applyProductionVisibility, getProductionWorkspaceRoles, hasProductionWorkspaceAccess } from './production-order-access.js'
 import { productionCurrentQuoteLateralSql } from './production-order-list-query.js'
 import { mapProductionHistoryEntry, productionHistoryPeopleIds, type HistoryAuditRow } from './production-order-history.js'
+import { canSeeProductionConfirmedLaborFee } from '../../shared/production-list-fields.js'
 
 const querySchema = z.object({ page: z.coerce.number().int().min(1).max(10000).default(1) })
 const pageSize = 50
@@ -36,6 +37,7 @@ export async function registerProductionHistoryRoute(app: FastifyInstance, confi
       const row = record.rows[0]
       if (!row) return reply.code(404).send({ error: 'production_order_not_found' })
       const access = {
+        canSeeConfirmedLaborFee: canSeeProductionConfirmedLaborFee(roles),
         canSeeSupplier: roles.has('super_admin') || !roles.has('sales'),
         canSeeFollowerSku: roles.has('super_admin') || !roles.has('sales') || Boolean(row.contract_exported_at),
       }

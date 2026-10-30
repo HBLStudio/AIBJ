@@ -11,6 +11,7 @@ import { contractProductionOrderJoin, effectiveLaborTypeSql, laborStatuses } fro
 import { relatedContractStatusOptions, relatedContractStatusSql } from './related-order-status.js'
 import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options.js'
 import { storedMaterialSql } from './stored-material-sql.js'
+import { CONTRACT_WORKSPACE_ENTERED_AT_FIELD } from './labor-fields.js'
 
 const laborTypeOptions = ['原始工费', '更新工费', '涨价工费'] as const
 const syncStatusOptions = ['synced', 'pending', 'failed'] as const
@@ -207,7 +208,21 @@ export const laborSortExpressions: Record<keyof typeof laborColumnFilterExpressi
   syncStatus: `COALESCE(l.sync_status, pq.sync_status, '')`,
 }
 
-export const ownerConfirmedAtSql = payloadTimestampSql('pq.payload', '老板已确认的时间')
+// Keep the public column key for saved layouts; its value is the latest contract entry.
+export const ownerConfirmedAtSql = `COALESCE(GREATEST(
+  ${payloadTimestampSql('pq.payload', CONTRACT_WORKSPACE_ENTERED_AT_FIELD)},
+  ${payloadTimestampSql('pq.payload', '老板已确认的时间')},
+  (SELECT MAX(entry_audit.created_at) FROM audit_logs entry_audit
+    WHERE entry_audit.entity_type = 'labor_fee_confirmation'
+      AND entry_audit.entity_id = l.id AND entry_audit.action = 'labor.approve'),
+  (SELECT MAX(entry_audit.created_at) FROM audit_logs entry_audit
+    WHERE entry_audit.entity_type = 'production_order'
+      AND entry_audit.entity_id = production_order.production_order_id
+      AND ((entry_audit.action = 'production_order.confirm_supplier'
+            AND entry_audit.after_value->>'skipLaborConfirmation' = 'true')
+        OR (entry_audit.action = 'production_order.return_to_step'
+            AND entry_audit.after_value->>'workflow_status' = '待合同下单')))
+), c.created_at)`
 const exportedAtSql = payloadTimestampSql('pq.payload', '合同导出时间')
 
 export const contractColumnFilterExpressions = {

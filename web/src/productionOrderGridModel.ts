@@ -25,12 +25,12 @@ export const gridColumns: GridColumn[] = [
   { key: 'customerVersionFee', label: '客户版费', width: 'w-24' },
   { key: 'productionRequirements', label: '生产要求', width: 'w-48', multiline: true },
   { key: 'quoteDetails', label: '报价明细', width: 'w-40', multiline: true },
-  { key: 'remark', label: '备注', width: 'w-40', multiline: true },
+  { key: 'remark', label: '业务备注', width: 'w-40', multiline: true },
   { key: 'handlerId', label: '跟单员', width: 'w-32' },
 ]
 export const gridAttachmentColumns = [
   { slot: 'productImages', label: '产品图', accept: 'image/*' },
-  { slot: 'customerLogos', label: '客户 Logo', accept: 'image/*' },
+  { slot: 'customerLogos', label: 'LOGO图', accept: 'image/*' },
   { slot: 'dxfFiles', label: 'DXF', accept: undefined },
 ] as const
 export const laborGridColumns: GridColumn[] = [
@@ -61,10 +61,20 @@ export function creationGridAttachmentColumns(role: ProductionCreationRole = 'sa
 }
 export type GridDisplayColumn = GridColumn | (typeof allGridAttachmentColumns)[number]
 export const gridColumnId = (column: GridDisplayColumn) => 'key' in column ? column.key : column.slot
+const salesDefaultDisplayOrder = [
+  'sku', 'productionRequirements', 'mabangOrder', 'quoteDetails', 'productImages', 'customerLogos', 'dxfFiles', 'handlerId',
+  'style', 'material', 'orderType', 'urgency', 'needsMold', 'needsCadConfirmation', 'orderQuantity', 'expectedQuantity',
+  'salePrice', 'saleCurrency', 'customerVersionFee', 'remark',
+] as const
 
 export function creationGridDisplayColumns(role: ProductionCreationRole = 'sales', order?: unknown): GridDisplayColumn[] {
-  const fields = creationGridColumns(role)
-  const defaults: GridDisplayColumn[] = [...fields, ...creationGridAttachmentColumns(role)]
+  const fields = creationGridColumns(role).map((column) => role === 'sales' && column.key === 'productionRequirements'
+    ? { ...column, label: '业务生产要求' } : column)
+  const columns: GridDisplayColumn[] = [...fields, ...creationGridAttachmentColumns(role)]
+  const columnsById = new Map(columns.map((column) => [gridColumnId(column) as string, column]))
+  const defaults = role === 'sales'
+    ? salesDefaultDisplayOrder.flatMap((id) => { const column = columnsById.get(id); return column ? [column] : [] })
+    : columns
   if (!Array.isArray(order)) return defaults
   const byId = new Map(defaults.map((column) => [gridColumnId(column) as string, column]))
   const result: GridDisplayColumn[] = []
@@ -73,15 +83,6 @@ export function creationGridDisplayColumns(role: ProductionCreationRole = 'sales
     if (column) { result.push(column); byId.delete(id) }
   }
   const ordered = [...result, ...byId.values()]
-  if (role === 'sales' && !order.includes('handlerId')) {
-    const handlerIndex = ordered.findIndex((column) => gridColumnId(column) === 'handlerId')
-    if (handlerIndex >= 0) {
-      const [handler] = ordered.splice(handlerIndex, 1)
-      let lastFieldIndex = -1
-      ordered.forEach((column, index) => { if ('key' in column) lastFieldIndex = index })
-      ordered.splice(lastFieldIndex + 1, 0, handler!)
-    }
-  }
   return ordered
 }
 export const requiredGridFields = new Set<GridField>(['orderType', 'needsCadConfirmation', 'needsMold', 'urgency', 'orderQuantity', 'style', 'material', 'productionRequirements'])
@@ -140,7 +141,8 @@ const headerAliases: Record<string, string> = {
   '是否需要模具': 'needsMold',
   '是否需要确认CAD': 'needsCadConfirmation',
   '是否需要确认 CAD': 'needsCadConfirmation',
-  '收取客户的版费（RMB）': 'customerVersionFee', '客户Logo': 'customerLogos',
+  '收取客户的版费（RMB）': 'customerVersionFee', '客户Logo': 'customerLogos', '备注': 'remark',
+  '业务生产要求': 'productionRequirements', '生产要求（业务填写）': 'productionRequirements', '生产要求(业务填写)': 'productionRequirements',
   '产品图片': 'productImages', '镭射DXF': 'dxfFiles', '图片': 'productImages', '包装': 'packagingImages', '数量': 'orderQuantity',
 }
 function headerKey(value: string) {
@@ -198,7 +200,7 @@ export function pasteGridCells(rows: GridRow[], startRow: number, startColumn: n
 
 export function validateGridAttachments(attachments: ProductionOrderFile[]) {
   for (const { slot, file } of attachments) {
-    if (slot !== 'dxfFiles' && !file.type.startsWith('image/')) throw new Error('产品图片和客户 Logo 仅支持图片文件。')
+    if (slot !== 'dxfFiles' && !file.type.startsWith('image/')) throw new Error('产品图片和LOGO图仅支持图片文件。')
     if (!file.size) throw new Error(`文件“${file.name}”为空，请重新选择。`)
   }
   if (allGridAttachmentColumns.some(({ slot }) => attachments.filter((item) => item.slot === slot).length > 10)) throw new Error('每行每类附件最多 10 个。')

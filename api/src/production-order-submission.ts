@@ -86,7 +86,7 @@ export async function confirmProductionSupplier(
 
 export async function withdrawProductionSubmission(client: Client, row: SubmissionOrder, payload: Record<string, unknown>) {
   const patch: Record<string, unknown> = {}
-  if (row.feishu_record_id != null || row.contract_exported_at || row.contract_previously_issued) {
+  if (row.feishu_record_id != null || row.workflow_status !== '工费确认中' || row.contract_exported_at || row.contract_previously_issued) {
     throw Object.assign(new Error('production_order_withdrawal_not_allowed'), { statusCode: 409 })
   }
   const related = await client.query<{ id: string; labor_status: string | null; contract_status: string | null; effective_quoter_union_id: string | null; purchaser_union_id: string | null }>(
@@ -97,17 +97,22 @@ export async function withdrawProductionSubmission(client: Client, row: Submissi
       LIMIT 2 FOR UPDATE`,
     [row.id],
   )
-  if (related.rows.length !== 1 || ['已下发', '已变更'].includes(related.rows[0]?.contract_status ?? '')) {
+  if (related.rows.length !== 1 || related.rows[0]?.labor_status !== '报价处理' || ['已下发', '已变更'].includes(related.rows[0]?.contract_status ?? '')) {
     throw Object.assign(new Error('production_order_withdrawal_not_allowed'), { statusCode: 409 })
   }
   const quote = related.rows[0]!
-  const laborRows = await client.query<{ id: string }>(
-    `SELECT id FROM labor_fee_confirmations
-      WHERE production_quote_id = $1 AND deleted_at IS NULL
-      ORDER BY id LIMIT 2 FOR UPDATE`,
+  const laborRows = await client.query<{ id: string; submitted_to_boss: boolean }>(
+    `SELECT l.id, EXISTS (SELECT 1 FROM audit_logs a
+                            WHERE a.entity_type = 'labor_fee_confirmation' AND a.entity_id = l.id
+                              AND a.action = 'labor.submit_review') AS submitted_to_boss
+       FROM labor_fee_confirmations l
+      WHERE l.production_quote_id = $1 AND l.deleted_at IS NULL
+      ORDER BY l.id LIMIT 2 FOR UPDATE OF l`,
     [quote.id],
   )
-  if (laborRows.rows.length > 1) throw Object.assign(new Error('production_order_withdrawal_not_allowed'), { statusCode: 409 })
+  if (laborRows.rows.length !== 1 || laborRows.rows[0]?.submitted_to_boss) {
+    throw Object.assign(new Error('production_order_withdrawal_not_allowed'), { statusCode: 409 })
+  }
   await client.query(
     `UPDATE production_quotes
         SET labor_status = '退回跟单', status = '退回跟单',
@@ -132,7 +137,6 @@ export async function withdrawProductionSubmission(client: Client, row: Submissi
     patch,
     recipientUnionIds: [
       quote.effective_quoter_union_id || (typeof payload.quoterUnionId === 'string' ? payload.quoterUnionId : null),
-      quote.purchaser_union_id || (typeof payload.purchaserUnionId === 'string' ? payload.purchaserUnionId : null),
     ],
   }
 }

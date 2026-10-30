@@ -18,9 +18,12 @@ export async function expectDockedCommentPanel(page: Page) {
   const panelBox = await panel.boundingBox()
   expect(productBox).toBeTruthy()
   expect(panelBox).toBeTruthy()
-  expect(panelBox!.x).toBeGreaterThan(productBox!.x)
+  const desktop = (page.viewportSize()?.width ?? 0) >= 1280
+  if (desktop) expect(panelBox!.x).toBeGreaterThan(productBox!.x)
+  else expect(panelBox!.y).toBeGreaterThan(productBox!.y + productBox!.height)
   const send = panel.getByRole('button', { name: '发送评论' })
   await expect(send).toBeVisible()
+  if (!desktop) await send.scrollIntoViewIfNeeded()
   const sendBox = await send.boundingBox()
   const viewport = page.viewportSize()
   expect(sendBox).toBeTruthy()

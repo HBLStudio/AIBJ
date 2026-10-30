@@ -186,22 +186,22 @@ test('inbound empty CAD result does not send 待确认CAD back to 待提交CAD',
   assert.equal(mergeInboundWorkflowStatus('已作废', '已完成', '可生产'), '已作废')
 })
 
-test('sales and follower only see actions for the current node', () => {
+test('workflow actions include the current node and permitted return or void actions', () => {
   assert.deepEqual(
     productionActionsFor(openCad, { canSales: true, canFollow: false }),
-    ['void'],
+    ['return_to_step', 'void'],
   )
   assert.deepEqual(
     productionActionsFor(openCad, { canSales: false, canFollow: true }),
-    ['submit_cad'],
+    ['submit_cad', 'return_to_step'],
   )
   assert.deepEqual(
     productionActionsFor({ ...openCad, workflowStatus: '待确认CAD' }, { canSales: true, canFollow: true }),
-    ['confirm_cad', 'void'],
+    ['confirm_cad', 'return_to_step', 'void'],
   )
   assert.deepEqual(
     productionActionsFor({ ...openCad, cadResult: '可生产', workflowStatus: '待确认供应商' }, { canSales: true, canFollow: false }),
-    ['void'],
+    ['return_to_step', 'void'],
   )
 })
 
@@ -245,11 +245,16 @@ test('split follow-up cards partition statuses consistently with SQL and role ac
   assert.deepEqual(productionViewActions('cad', { canSales: true, canFollow: false }), ['void', 'confirm_cad'])
 })
 
-test('follower can withdraw local labor and contract submissions only before any contract issue', () => {
-  const labor = { ...openCad, isLocalProduction: true, workflowStatus: '工费确认中', contractPreviouslyIssued: false }
+test('follower can withdraw only before the labor review is submitted to the boss', () => {
+  const labor = { ...openCad, isLocalProduction: true, workflowStatus: '工费确认中', laborStatus: '报价处理', laborReviewSubmitted: false, contractPreviouslyIssued: false }
   const contract = { ...labor, workflowStatus: '待合同下单' }
   assert.equal(productionCanWithdrawSubmission(labor), true)
-  assert.equal(productionCanWithdrawSubmission(contract), true)
+  assert.equal(productionCanWithdrawSubmission(contract), false)
+  assert.equal(productionCanWithdrawSubmission({ ...labor, laborReviewSubmitted: true }), false)
+  assert.equal(productionCanWithdrawSubmission({ ...labor, laborStatus: '退回报价' }), false)
+  assert.equal(productionCanWithdrawSubmission({ ...labor, laborStatus: '老板审核' }), false)
+  assert.equal(productionCanWithdrawSubmission({ ...labor, laborStatus: '审核通过' }), false)
+  assert.equal(productionCanWithdrawSubmission({ ...labor, laborStatus: null }), false)
   assert.equal(productionCanWithdrawSubmission({ ...labor, contractExportedAt: '2026-10-28T00:00:00Z' }), false)
   assert.equal(productionCanWithdrawSubmission({ ...contract, contractPreviouslyIssued: true }), false)
   assert.equal(productionCanWithdrawSubmission({ ...labor, isLocalProduction: false }), false)

@@ -36,10 +36,10 @@ test('drag fill previews a same-column range and stages on release and saves onl
   await page.getByRole('button', { name: /^保存/ }).click()
   try {
     await expect.poll(() => f.writes.length).toBe(3)
-    await expect(cell(page, 'sku').getByRole('button', { name: /^编辑 / })).toBeDisabled()
+    await expect(cell(page, 'sku').locator('[data-production-edit-trigger]')).toBeDisabled()
   } finally { f.release() }
   await expect(page.getByRole('status').filter({ hasText: '已填充 3 条' })).toBeVisible()
-  await expect(cell(page, 'sku').getByRole('button', { name: /^编辑 / })).toBeEnabled()
+  await expect(cell(page, 'sku').locator('[data-production-edit-trigger]')).toBeEnabled()
   expect(f.writes).toHaveLength(3)
   expect(f.writes.every(({ body }) => JSON.stringify(body) === JSON.stringify({ inline: true, urgency: '正常交期' }))).toBe(true)
   expect(f.reads() - reads).toBe(1)

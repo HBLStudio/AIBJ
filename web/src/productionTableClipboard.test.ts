@@ -58,7 +58,7 @@ test('production paste compares against the displayed draft so pasting the origi
 test('paste issues identify source coordinates, protected targets and page or column overflow', () => {
   const records = [row('one'), row('two', { status: '待提交CAD' })]
   const plan = planProductionCellPaste(range, records, ['urgency'], '正常交期\t1\n正常交期\t2\n正常交期', access)!
-  assert.equal(plan.issues.length, 4)
+  assert.equal(plan.issues.length, 5)
   assert.deepEqual(plan.issues[0], { sourceRow: 1, sourceColumn: 2, targetRow: 1, recordLabel: 'one', fieldLabel: '可见列外', reason: '超出当前可见列' })
   assert.match(plan.issues[1]!.reason, /只读/)
   assert.equal(plan.issues[1]!.sourceRow, 2)
@@ -70,4 +70,31 @@ test('alias conflicts are reported before staging and large clipboard payloads a
   assert.equal(plan.targets.length, 0)
   assert.match(plan.issues[0]!.reason, /其他列已有未保存修改/)
   assert.throws(() => planProductionCellPaste(range, [row('one')], ['urgency'], Array(10001).fill('紧急').join('\t'), access), /10000 个单元格/)
+})
+
+test('one clipboard cell fills every cell of the selected rectangle, including a reversed selection', () => {
+  const records = Array.from({ length: 10 }, (_, index) => row(String(index)))
+  const selected = { anchor: { row: '9', field: 'remark' }, focus: { row: '0', field: 'productionRequirements' } }
+  const plan = planProductionCellPaste(selected, records, ['productionRequirements', 'remark'], '00123456789012345678', access)!
+  assert.equal(plan.targets.length, 20)
+  assert.ok(plan.targets.every((target) => target.value === '00123456789012345678'))
+  assert.deepEqual(plan.range, { anchor: selected.focus, focus: selected.anchor })
+})
+
+test('single value fill retains readonly positions and validates every destination before staging', () => {
+  const records = [row('one'), row('two')]
+  const selected = { anchor: { row: 'one', field: 'remark' }, focus: { row: 'two', field: 'orderQuantity' } }
+  const plan = planProductionCellPaste(selected, records, ['remark', 'status', 'orderQuantity'], '0', access)!
+  assert.equal(plan.targets.length, 4)
+  assert.equal(plan.skipped, 2)
+  assert.deepEqual(plan.targets.map((target) => target.field), ['remark', 'orderQuantity', 'remark', 'orderQuantity'])
+  assert.throws(() => planProductionCellPaste(selected, records, ['remark', 'status', 'orderQuantity'], '', access), /下单数量不能为空/ )
+})
+
+test('all numeric integer notations reject unsafe precision while text identifiers remain strings', () => {
+  const records = [row('one')]
+  const numeric = { anchor: { row: 'one', field: 'orderQuantity' }, focus: { row: 'one', field: 'orderQuantity' } }
+  for (const value of ['9007199254740993', '9007199254740993.0', '9e17']) assert.throws(() => planProductionCellPaste(numeric, records, ['orderQuantity'], value, access), /安全整数/)
+  const text = { anchor: { row: 'one', field: 'remark' }, focus: { row: 'one', field: 'remark' } }
+  assert.equal(planProductionCellPaste(text, records, ['remark'], '123456789012345678', access)!.targets[0]!.value, '123456789012345678')
 })

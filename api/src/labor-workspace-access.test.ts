@@ -76,6 +76,7 @@ test('contract select coalesces blank status to 未下发 and blank labor type t
   assert.match(effectiveLaborTypeSql, /原始工费/)
   assert.match(contractSelect, /AS labor_type/)
   assert.match(contractSelect, /AS contract_status/)
+  assert.match(contractSelect, /AS production_source_origin/)
   assert.equal(contractSelect.includes(effectiveContractStatusSql), true)
   assert.equal(contractSelect.includes(effectiveLaborTypeSql), true)
   assert.equal(contractStatuses.has('已撤回'), true)

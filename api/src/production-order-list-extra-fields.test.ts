@@ -4,11 +4,13 @@ import { productionExtraColumnExpressions, productionListExtraPayloadSql, produc
 import { productionListAttachmentFields, productionListBooleanFields, productionListNumberFields, productionListRestrictedFields, productionListTextFields } from '../../shared/production-list-fields.js'
 
 test('labor flow reflects an explicit decision in both raw details and SQL-projected lists', () => {
-  for (const skip of [true, 'true']) assert.equal(productionListExtraValues('order', { skipLaborConfirmation: skip }, true).laborFlow, '直接合同下单')
-  for (const skip of [false, 'false']) assert.equal(productionListExtraValues('order', { skipLaborConfirmation: skip }, true).laborFlow, '需要工费审核')
-  for (const label of ['需要工费审核', '直接合同下单']) assert.equal(productionListExtraValues('order', { laborFlow: label }, false).laborFlow, label)
+  for (const skip of [true, 'true']) assert.equal(productionListExtraValues('order', { skipLaborConfirmation: skip }, true).laborFlow, '否')
+  for (const skip of [false, 'false']) assert.equal(productionListExtraValues('order', { skipLaborConfirmation: skip }, true).laborFlow, '是')
+  for (const [oldValue, newValue] of [['需要工费审核', '是'], ['直接合同下单', '否'], ['是', '是'], ['否', '否']]) {
+    assert.equal(productionListExtraValues('order', { laborFlow: oldValue }, false).laborFlow, newValue)
+  }
   for (const payload of [{}, { skipLaborConfirmation: null }, { laborFlow: 'unknown' }]) assert.equal(productionListExtraValues('order', payload, true).laborFlow, null)
-  assert.deepEqual(productionExtraColumnExpressions.laborFlow.options, ['需要工费审核', '直接合同下单'])
+  assert.deepEqual(productionExtraColumnExpressions.laborFlow.options, ['是', '否'])
   assert.ok(productionListExtraPayloadSql(true).includes(productionExtraColumnExpressions.laborFlow.expression))
 })
 
@@ -43,6 +45,16 @@ test('final confirmation images are returned as authorized production attachment
     contentType: undefined,
   }])
   assert.equal(productionExtraColumnExpressions.finalConfirmationImages.type, 'image')
+})
+
+test('workflow media keep legacy field attachments, permissions and matching filter projections', () => {
+  for (const [slot, label] of [['sampleImages', '样品实物图'], ['moldImages', '模具影像']]) {
+    const result = productionListExtraValues('order-1', { [slot!]: [], fields: { [label!]: [{ file_token: 'history', name: 'history.mp4', type: 'video/mp4' }] } }, false)
+    const files = result[slot!] as Array<{ fileToken: string }>
+    assert.equal(files[0]?.fileToken, 'history')
+    assert.ok(productionListExtraPayloadSql(false).includes(label!))
+    assert.ok(productionExtraColumnExpressions[slot!].expression.includes(label!))
+  }
 })
 
 test('SQL projection and response mapping both exclude procurement-sensitive values without permission', () => {

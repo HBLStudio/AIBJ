@@ -39,7 +39,7 @@ export function ProductionAssignmentDetails({ draft, detail, busy, fields, sku, 
     <ProductionDetailSection title="生产说明"><div className="space-y-3">
       <label className={labelClass}>生产要求（业务填写）<ProductionRequirementsTextarea value={productionRequirements} onChange={onProductionRequirementsChange} className={textareaClass} /></label>
       <label className={labelClass}>报价明细<textarea aria-label="报价明细" maxLength={8000} rows={3} value={values.quoteDetails} onChange={(e) => update('quoteDetails', e.target.value)} className={textareaClass} placeholder="选填" /></label>
-      <label className={labelClass}>备注<textarea aria-label="备注" maxLength={8000} rows={2} value={values.remark} onChange={(e) => update('remark', e.target.value)} className={textareaClass} placeholder="选填" /></label>
+      <label className={labelClass}>业务备注<textarea aria-label="业务备注" maxLength={8000} rows={2} value={values.remark} onChange={(e) => update('remark', e.target.value)} className={textareaClass} placeholder="选填" /></label>
     </div></ProductionDetailSection>
     <ProductionDetailSection title="附件"><ProductionAssignmentAttachments draft={draft} detail={detail} busy={busy} /></ProductionDetailSection>
     {draft.error && <p role="alert" className="text-sm text-danger">{draft.error}</p>}

@@ -16,6 +16,13 @@ test('every configured column has an editor, a contextual panel, or an explicit 
 })
 
 test('attachment uploads retain owner, policy and stage permissions including closed orders', () => {
+  for (const field of ['sampleImages', 'moldImages']) {
+    assert.equal(productionTableFieldAction(field), 'attachment')
+    for (const roleCodes of [['sales'], ['order_follower'], ['super_admin']]) {
+      assert.equal(productionTableUploadSlot(field, record, { ...access, roleCodes }), null)
+    }
+    assert.match(productionTableReadOnlyReason(field, { ...record, complete: true }), /查看.*流程操作/)
+  }
   for (const field of ['image', 'customerLogos', 'dxfFiles']) assert.ok(productionTableUploadSlot(field, record, access))
   for (const changed of [{ ...record, salesperson: null }, { ...record, complete: true }, { ...record, status: '待确认CAD' }]) assert.equal(productionTableUploadSlot('customerLogos', changed, access), null)
   assert.equal(productionTableUploadSlot('packagingImages', record, access), null)

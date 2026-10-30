@@ -260,14 +260,18 @@ export function readWorkspaceListView(key: WorkspaceListViewKey, fallback: Works
   const raw = readStorage(storageKey(key))
   if (!raw) return fallback
   try {
-    return parseWorkspaceListViewState(JSON.parse(raw) as unknown, fallback)
+    return persistableWorkspaceListView(key, parseWorkspaceListViewState(JSON.parse(raw) as unknown, fallback))
   } catch {
     return fallback
   }
 }
 
+function persistableWorkspaceListView(key: WorkspaceListViewKey, state: WorkspaceListViewState): WorkspaceListViewState {
+  return key === 'production' ? { ...state, query: '', filters: [], sort: null, page: 1, selectedIds: [], scrollTop: 0 } : state
+}
+
 export function writeWorkspaceListView(key: WorkspaceListViewKey, state: WorkspaceListViewState) {
-  writeStorage(storageKey(key), JSON.stringify(state))
+  writeStorage(storageKey(key), JSON.stringify(persistableWorkspaceListView(key, state)))
 }
 
 export function resolveWorkspaceListView(key: WorkspaceListViewKey, search: string, fallback: WorkspaceListViewState): WorkspaceListViewState {

@@ -3,6 +3,7 @@ import path from 'node:path'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
+import { feishuBitableRecordUrl } from './feishu-sync-events.js'
 import { downloadCachedFeishuMedia, FEISHU_MEDIA_CACHE_CONTROL } from './feishu-media-cache.js'
 import { ResponseBodyTooLargeError } from './response-body.js'
 import { readStoredFileAsset } from './stored-file-asset.js'
@@ -107,7 +108,10 @@ export async function registerContractReadRoutes(app: FastifyInstance, config: A
     detail.recognitionResult = recognitionResultText(relatedFields.识别结果)
     detail.recognitionDetails = await resolveRecognitionDetails(loaded.pool, detail.recognitionResult, detail.material, detail.style)
     await resolveLocalPeople(loaded.pool, [detail.salesperson, detail.follower, detail.purchaser, detail.quoter])
-    return detail
+    return {
+      ...detail,
+      bitableRecordUrl: feishuBitableRecordUrl(config.FEISHU_LABOR_CONTRACT_BASE_TOKEN, config.FEISHU_NEW_QUOTE_TABLE_ID, detail.feishuRecordId),
+    }
   })
 
   app.get<{ Params: { recordId: string }; Querystring: { page?: string; pageSize?: string; view?: string; afterCreatedAt?: string; afterId?: string } }>('/api/supplier-contracts/:recordId/operation-records', async (request, reply) => {

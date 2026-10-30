@@ -2,7 +2,8 @@ import { ProductionPersonalViews } from './ProductionPersonalViews'
 import type { ProductionViewState } from './productionSavedViews'
 import { useProductionIssueNavigation } from './useProductionIssueNavigation'
 import { UnsavedChangesDialog } from './UnsavedChangesDialog'
-import { useProductionColumnWidths } from './useProductionColumnWidths'
+import { useProductionViewColumns } from './useProductionViewColumns'
+import { ProductionPublicColumnsStatus } from './ProductionPublicColumnsStatus'
 import { useProductionColumnNavigation } from './useProductionColumnNavigation'
 import { ProductionColumnResizeHandle } from './ProductionColumnResizeHandle'
 import { useUnsavedChangesWarning } from './useUnsavedChangesWarning'
@@ -18,7 +19,9 @@ import { ProductionInventoryExportButton } from './ProductionInventoryExportButt
 import { ProductionEditableCell, ProductionTableSaveButton, ProductionTableSaveStatus } from './ProductionEditableCell'
 import { useProductionTableEditing } from './useProductionTableEditing'
 import { ProductionTableHistoryControls } from './ProductionTableHistoryControls'
+import { ProductionTableInteractionHelp } from './ProductionTableInteractionHelp'
 import { ProductionPasteFeedback } from './ProductionPasteFeedback'
+import { ProductionCellClearFeedback } from './ProductionCellClearFeedback'
 import { useProductionTableFill } from './useProductionTableFill'
 import { useProductionCellSelection } from './productionCellSelection'
 import { useProductionSelectionDismissal } from './useProductionSelectionDismissal'
@@ -28,17 +31,15 @@ import { workspaceListIdsUrl } from './workspaceListSelection'
 import type { ProductionAttachmentCellEdit } from './ProductionListAttachments'
 import { productionCell } from './ProductionListCell'
 import { useProductionComments } from './useProductionComments'
-import { loadProductionListColumnPreferences } from './productionListColumnPreferences'
-import { productionListRestrictedFields } from '../../shared/production-list-fields'
+import { canSeeProductionConfirmedLaborFee, productionListFieldVisible } from '../../shared/production-list-fields'
 import { isMobileProductionClient } from '../../shared/production-media'
 import { WorkspaceRecordTableHead } from './WorkspaceRecordTableHead'
 import { ProductionColumnHelpTooltip } from './ProductionColumnHelpTooltip'
 import { workspaceRefreshMessage } from './workspaceRefreshMessage'
 import { pinWorkspaceFrozenColumns, workspaceFrozenColumnLefts, workspaceStickyClass, workspaceStickyStyle, workspaceStickyTone } from './workspaceStickyColumns'
 import { useWorkspaceListRequest } from './useWorkspaceListRequest'
-import { useWorkspaceColumnPersistence } from './useWorkspaceColumnPersistence'
 import { createPortal } from 'react-dom'
-import { lazy, Suspense, useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useLocation } from 'react-router'
 import { MessageSquareText, Plus } from 'lucide-react'
 import { useListPageVerticalScroll, useSelectOnlyFromCheckboxColumn } from './operationSettings'
@@ -81,7 +82,6 @@ import {
   defaultProductionColumnOrder,
   defaultProductionFrozenFieldIds,
   defaultProductionVisibleFields,
-  productionColumnStorageKey,
   productionFieldById,
   productionFieldValue,
   normalizeProductionColumnFilters,
@@ -107,6 +107,7 @@ function DesktopProductionWorkspace({
 }: ProductionWorkspaceProps) {
   const location = useLocation()
   const notify = useOperationNotify()
+  const commentAnchorRef = useRef<HTMLDivElement>(null)
   const listPageVerticalScroll = useListPageVerticalScroll()
   const selectOnlyFromCheckboxColumn = useSelectOnlyFromCheckboxColumn()
   const listLayout = workspaceListFillClasses(listPageVerticalScroll)
@@ -127,19 +128,18 @@ function DesktopProductionWorkspace({
   const [loading, setLoading] = useState(true)
   const [createOpen, setCreateOpen] = useState(false)
   const [commentsRefreshKey, setCommentsRefreshKey] = useState(0)
-  const columnWidths = useProductionColumnWidths(currentUnionId)
-  const [columnOrder, setColumnOrder] = useState(() => loadProductionListColumnPreferences().order)
-  const [visibleFieldIds, setVisibleFieldIds] = useState(() => loadProductionListColumnPreferences().visible)
-  const [frozenFieldIds, setFrozenFieldIds] = useState(() => loadProductionListColumnPreferences().frozen)
+  const columns = useProductionViewColumns(currentUnionId, activePersonalViewId !== null)
+  const { order: columnOrder, setOrder: setColumnOrder, visible: visibleFieldIds, setVisible: setVisibleFieldIds, frozen: frozenFieldIds, setFrozen: setFrozenFieldIds, columnWidths } = columns
   const [storedFilters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
   const [storedSort, setSort] = useState<WorkspaceSort | null>(initialListView.sort)
   const [openMenu, setOpenMenu] = useState<{ field: string; rect: DOMRect } | null>(null)
   const canSeeSupplier = data?.permissions?.canSeeSupplier === true
-  const availableFields = useMemo(() => productionAvailableFields(canSeeSupplier), [canSeeSupplier])
+  const canSeeConfirmedLaborFee = canSeeSupplier && canSeeProductionConfirmedLaborFee(roleCodes)
+  const availableFields = useMemo(() => productionAvailableFields(canSeeSupplier, canSeeConfirmedLaborFee), [canSeeSupplier, canSeeConfirmedLaborFee])
   const availableFieldIds = new Set(availableFields.map((field) => field.id))
   const availableColumnOrder = columnOrder.filter((id) => availableFieldIds.has(id))
-  const filters = useMemo(() => normalizeProductionColumnFilters(storedFilters.filter((filter) => canSeeSupplier || !productionListRestrictedFields.has(filter.field))), [storedFilters, canSeeSupplier])
-  const sort = storedSort && (storedSort.field === 'cadResult' || (productionListRestrictedFields.has(storedSort.field) && !canSeeSupplier)) ? null : storedSort
+  const filters = useMemo(() => normalizeProductionColumnFilters(storedFilters.filter((filter) => productionListFieldVisible(filter.field, canSeeSupplier, canSeeConfirmedLaborFee))), [storedFilters, canSeeSupplier, canSeeConfirmedLaborFee])
+  const sort = storedSort && (storedSort.field === 'cadResult' || !productionListFieldVisible(storedSort.field, canSeeSupplier, canSeeConfirmedLaborFee)) ? null : storedSort
 
   const { tableRef, onTableScroll } = useWorkspaceListViewPersistence(
     'production',
@@ -148,8 +148,6 @@ function DesktopProductionWorkspace({
     !loading,
     listPageVerticalScroll,
   )
-
-  useWorkspaceColumnPersistence(productionColumnStorageKey, columnOrder, visibleFieldIds, frozenFieldIds)
 
   const resetListPage = useMemo(() => () => { setPage(1) }, [])
   useResetPageWhenFiltersChange({ query, status: `${view}:${category}`, filters, sort, pageSize }, resetListPage)
@@ -189,9 +187,10 @@ function DesktopProductionWorkspace({
   const savedViewState: ProductionViewState = { order: columnOrder, visible: visibleFieldIds, frozen: frozenFieldIds, widths: columnWidths.widths, query, status: view, category, filters, sort, pageSize }
   const applySavedView = (next: ProductionViewState) => {
     if (editing.hasUnsaved) return
-    setColumnOrder(next.order); setVisibleFieldIds(next.visible); setFrozenFieldIds(next.frozen); columnWidths.apply(next.widths)
+    columns.applyPersonal(next)
     setQuery(next.query); setView(next.status); setCategory(next.category); setFilters(next.filters); setSort(next.sort); setPageSize(next.pageSize); setPage(1); setSelectedIds(new Set())
   }
+  const selectPublicView = () => { setActivePersonalViewId(null); setQuery(''); setFilters([]); setSort(null); setPage(1); setSelectedIds(new Set()) }
   const orderedFrozenFieldIds = frozenFieldIds.filter((id) => availableFieldIds.has(id))
   const hasCustomFrozenFieldSelection = frozenFieldIds.length !== defaultProductionFrozenFieldIds.length || defaultProductionFrozenFieldIds.some((id) => !frozenFieldIds.includes(id))
   const visibleColumns = pinWorkspaceFrozenColumns(visibleColumnIds, orderedFrozenFieldIds).map((id) => productionFieldById.get(id)!).filter(Boolean)
@@ -241,8 +240,8 @@ function DesktopProductionWorkspace({
 
   const menuStyle = openMenu ? columnFilterMenuStyle(openMenu.rect) : null
   return (
-    <div className={`${listLayout.root ?? ''} production-comment-list-space`} style={{ '--production-comment-width': commentsCollapsed ? '0px' : `${PRODUCTION_LIST_COMMENT_WIDTH}px` } as CSSProperties}>
-      <ProductionStatusFilters summary={summary} categories={data?.categories} view={view} category={category} roleCodes={roleCodes} personalSelectedId={activePersonalViewId} onPersonalSelected={setActivePersonalViewId} personalSlot={<ProductionPersonalViews unionId={currentUnionId} roleCodes={roleCodes} current={savedViewState} hasUnsaved={editing.hasUnsaved} onApply={applySavedView} onPublicSelect={() => setActivePersonalViewId(null)} onActiveChange={setActivePersonalViewId} shouldApplyDefault={new URLSearchParams(location.search).size === 0} />} onChange={(value) => { setView(value); setPage(1) }} onCategoryChange={(value) => { setCategory(value); setPage(1) }} action={commentsCollapsed ? <button type="button" aria-label="展开评论区" aria-expanded="false" title="展开评论区" onClick={comments.toggle} className="grid size-9 place-items-center rounded-control text-brand hover:bg-brand-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"><MessageSquareText size={18} aria-hidden="true" /></button> : undefined} />
+    <div ref={commentAnchorRef} className={`${listLayout.root ?? ''} production-comment-list-space`} style={{ '--production-comment-width': commentsCollapsed ? '0px' : `${PRODUCTION_LIST_COMMENT_WIDTH}px` } as CSSProperties}>
+      <ProductionStatusFilters summary={summary} categories={data?.categories} view={view} category={category} roleCodes={roleCodes} personalSelectedId={activePersonalViewId} onPersonalSelected={selectPublicView} personalSlot={<ProductionPersonalViews unionId={currentUnionId} roleCodes={roleCodes} current={savedViewState} hasUnsaved={editing.hasUnsaved} selectedId={activePersonalViewId} onApply={applySavedView} onPublicSelect={selectPublicView} onActiveChange={setActivePersonalViewId} shouldApplyDefault={new URLSearchParams(location.search).size === 0} />} onChange={(value) => { setView(value); setPage(1) }} onCategoryChange={(value) => { setCategory(value); setPage(1) }} action={commentsCollapsed ? <button type="button" aria-label="展开评论区" aria-expanded="false" title="展开评论区" onClick={comments.toggle} className="grid size-9 place-items-center rounded-control text-brand hover:bg-brand-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"><MessageSquareText size={18} aria-hidden="true" /></button> : undefined} />
       <section className={listLayout.section}>
         <div className="shrink-0">
           <WorkspaceToolbar
@@ -269,21 +268,23 @@ function DesktopProductionWorkspace({
               />
             </div>
           ) : null}
-          <WorkspaceBatchBar label="批量生产单操作" end={<div className="flex shrink-0 items-center gap-2 self-end md:self-auto">{(data?.permissions?.editSalesFields || data?.permissions?.editFollowerFields || editing.hasUnsaved) && <><ProductionTableHistoryControls editing={editing} /><ProductionTableSaveButton editing={editing} /></>}{showManualCreate && <UiButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</UiButton>}</div>}>
+          <WorkspaceBatchBar label="批量生产单操作" end={<div className="flex shrink-0 items-center gap-2 self-end md:self-auto"><ProductionTableInteractionHelp />{(data?.permissions?.editSalesFields || data?.permissions?.editFollowerFields || editing.hasUnsaved) && <><ProductionTableHistoryControls editing={editing} /><ProductionTableSaveButton editing={editing} /></>}{showManualCreate && <UiButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</UiButton>}</div>}>
             {canSeeSupplier && canExportProductionInventory(roleCodes) && <ProductionInventoryExportButton selectedIds={selectedIds} selecting={headerSelection.busy} />}
             <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} progress={headerSelection.progress} onClear={headerSelection.clear} />
           </WorkspaceBatchBar>
           <ProductionTableSaveStatus editing={editing} fill={fill} onLocate={issueNavigation.locate} />
           {issueNavigation.message && <p role="status" className="mt-2 text-xs text-brand">{issueNavigation.message}</p>}
           <ProductionPasteFeedback state={cellSelection.paste} />
+          <ProductionCellClearFeedback state={cellSelection.clearing} />
           {rowHeights.saving.size > 0 && <p role="status" className="mt-2 text-xs text-brand">正在保存行高…</p>}
           {rowHeights.error && <p role="alert" className="mt-2 text-xs text-danger">{rowHeights.error}</p>}
           {tableChoices.error && <div role="alert" className="mt-2 text-xs text-danger">{tableChoices.error}<button type="button" className="ml-2 underline" onClick={tableChoices.retry}>重新加载选项</button></div>}
+          {!activePersonalViewId && <ProductionPublicColumnsStatus preference={columns.preference} onRetry={columns.retry} />}
           {error && <div role="alert" className="mt-3 flex items-center justify-between gap-3 text-sm text-danger"><span>{workspaceRefreshMessage(error, records.length > 0)}</span><UiButton size="sm" onClick={() => void reload()}>重试</UiButton></div>}
         </div>
         <div className={`mt-2 ${listLayout.tableCard}`}>
           <div ref={tableRef} onScroll={onTableScroll} className="min-h-0 flex-1 overflow-auto">
-            <table data-production-custom-frozen={hasCustomFrozenFieldSelection || undefined} className="production-workspace-table w-full table-fixed text-[13px]" style={{ width: tableMinWidth, minWidth: tableMinWidth }} onCopy={cellSelection.onCopy} onPaste={cellSelection.onPaste} onKeyDownCapture={cellSelection.onKeyDownCapture} onClickCapture={cellSelection.onClickCapture}>
+            <table data-production-custom-frozen={hasCustomFrozenFieldSelection || undefined} className="production-workspace-table w-full table-fixed text-[13px]" style={{ width: tableMinWidth, minWidth: tableMinWidth }} onFocusCapture={(event) => { if (event.target instanceof HTMLTableCellElement) event.target.querySelector<HTMLElement>('[data-production-input-sink]')?.focus({ preventScroll: true }) }} onCopy={cellSelection.onCopy} onPaste={cellSelection.onPaste} onKeyDownCapture={cellSelection.onKeyDownCapture} onClickCapture={cellSelection.onClickCapture} onDoubleClick={cellSelection.onDoubleClick} onCompositionStartCapture={cellSelection.onCompositionStartCapture}>
               <colgroup>
                 <col style={{ width: 44 }} />
                 <col style={{ width: 52 }} />
@@ -322,7 +323,7 @@ function DesktopProductionWorkspace({
                           disabled: editing.batchSaving || editing.saving > 0,
                           onToggleRemoval: (file: import('./productionWorkspaceTypes').ProductionAttachment) => editing.attachments.toggleRemoval(record, field.id, field.label, uploadSlot, file),
                         } satisfies ProductionAttachmentCellEdit : undefined
-                        return <td key={field.id} tabIndex={-1} data-production-field={field.id} data-production-focus-column={focusedCell?.field === field.id} data-production-focus-cell={focusedCell?.record.id === record.id && focusedCell?.field === field.id} data-production-range-selected={cellSelection.isSelected(record.id, field.id) || undefined} data-production-readonly={!productionCellEditor(field.id, record, editAccess) && !uploadSlot} title={uploadSlot ? '鼠标移到此格后按 Ctrl+V / ⌘V 粘贴文件，点击页面保存按钮后提交' : undefined} data-production-fill={fill.cellState(field.id, record.id)} onPointerDown={(event) => cellSelection.onCellPointerDown(event, record.id, field.id)} onPointerEnter={() => cellSelection.onCellPointerEnter(record.id, field.id)} style={{ ...workspaceStickyStyle(frozenColumns.lefts.get(field.id)), position: frozenColumns.lefts.has(field.id) ? 'sticky' : 'relative', ...fill.cellStyle(field.id, record.id) }} className={`${frozenColumns.lefts.has(field.id) ? `${workspaceStickyClass({ last: frozenColumns.lastFrozenId === field.id, tone: stickyTone })} ` : ''} border-b border-r border-[#e4ecef] data-[production-range-selected=true]:bg-[#dff4ee] data-[production-range-selected=true]:text-[#234d42] data-[production-paste-target=true]:outline data-[production-paste-target=true]:outline-2 data-[production-paste-target=true]:-outline-offset-2 data-[production-paste-target=true]:outline-[#087f68] group/fill max-w-0 px-2 align-middle ${productionLeftAlignedFields.has(field.id) ? 'text-left' : 'text-center'} text-sm text-[#607078]`}><div className="production-row-cell"><div className="production-row-cell-scroll"><ProductionEditableCell field={field.id} label={field.label} record={record} access={editAccess} editing={editing} fill={fill} focused={cellSelection.focusedCell?.row === record.id && cellSelection.focusedCell?.field === field.id}>{productionCell(field.id, record, attachmentEdit)}</ProductionEditableCell></div></div></td>
+                        return <td key={field.id} tabIndex={-1} data-production-field={field.id} data-production-active-cell={cellSelection.focusedCell?.row === record.id && cellSelection.focusedCell?.field === field.id || undefined} onClick={(event) => { event.stopPropagation(); selectCommentRecord(record.id, true) }} data-production-focus-column={focusedCell?.field === field.id} data-production-focus-cell={focusedCell?.record.id === record.id && focusedCell?.field === field.id} data-production-range-selected={cellSelection.isSelected(record.id, field.id) || undefined} data-production-readonly={!productionCellEditor(field.id, record, editAccess) && !uploadSlot} title={uploadSlot ? '选中此格后按 Ctrl+V / ⌘V 粘贴文件，点击页面保存按钮后提交' : undefined} data-production-fill={fill.cellState(field.id, record.id)} onPointerDown={(event) => cellSelection.onCellPointerDown(event, record.id, field.id)} onPointerEnter={() => cellSelection.onCellPointerEnter(record.id, field.id)} style={{ ...workspaceStickyStyle(frozenColumns.lefts.get(field.id)), position: frozenColumns.lefts.has(field.id) ? 'sticky' : 'relative', ...fill.cellStyle(field.id, record.id) }} className={`${frozenColumns.lefts.has(field.id) ? `${workspaceStickyClass({ last: frozenColumns.lastFrozenId === field.id, tone: stickyTone })} ` : ''} border-b border-r border-[#e4ecef] data-[production-range-selected=true]:bg-[#dff4ee] data-[production-range-selected=true]:text-[#234d42] data-[production-paste-target=true]:outline data-[production-paste-target=true]:outline-2 data-[production-paste-target=true]:-outline-offset-2 data-[production-paste-target=true]:outline-[#087f68] group/fill max-w-0 px-2 align-middle ${productionLeftAlignedFields.has(field.id) ? 'text-left' : 'text-center'} text-sm text-[#607078]`}><div className="production-row-cell"><div className="production-row-cell-scroll"><ProductionEditableCell onClear={() => cellSelection.clearing.clearCell({ row: record.id, field: field.id })} field={field.id} label={field.label} record={record} access={editAccess} editing={editing} fill={fill} focused={cellSelection.focusedCell?.row === record.id && cellSelection.focusedCell?.field === field.id}>{productionCell(field.id, record, attachmentEdit)}</ProductionEditableCell></div></div></td>
                       })}
                       <ProductionRowActions record={record} selected={selected} rowHeight={displayRowHeight} blockedReason={editing.hasUnsaved ? '请先保存或取消未保存的修改' : undefined} onAction={(task) => { if (editing.hasUnsaved) return; setActionRecord({ record, task }) }} />
                     </tr>
@@ -351,9 +352,7 @@ function DesktopProductionWorkspace({
         />,
         document.body,
       )}
-      {!commentsCollapsed && <div className="pointer-events-none fixed inset-x-3 bottom-3 top-[80px] z-20 xl:inset-x-4">
-        <ProductionListCommentDrawer record={commentRecord} canEdit={roleCodes.some((role) => ['sales', 'super_admin', 'order_follower', 'design_dev', 'quoter'].includes(role))} refreshKey={commentsRefreshKey} onToggleCollapsed={comments.toggle} />
-      </div>}
+      {!commentsCollapsed && <ProductionListCommentDrawer anchorRef={commentAnchorRef} record={commentRecord} canEdit={roleCodes.some((role) => ['sales', 'super_admin', 'order_follower', 'design_dev', 'quoter'].includes(role))} refreshKey={commentsRefreshKey} onToggleCollapsed={comments.toggle} />}
     </div>
   )
 }

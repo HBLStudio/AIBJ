@@ -13,6 +13,7 @@ import { PAGE_SHELL_X } from './AppShell'
 import type { WorkspaceId, workspaceCatalog } from './workspaceCatalog'
 import type { AuthenticatedUser } from './App'
 import { isMobileProductionClient } from '../../shared/production-media'
+import type { BitableRecordReference } from './detailRecordId'
 
 const AdminUserSwitcher = lazy(() => import('./AdminUserSwitcher').then(({ AdminUserSwitcher: control }) => ({ default: control })))
 const HeaderInbox = lazy(() => import('./HeaderInbox').then(({ HeaderInbox: inbox }) => ({ default: inbox })))
@@ -27,6 +28,8 @@ type AppHeaderProps = {
   previewUser: AdminPreviewUser | null
   onActingRoleSelect: (user: AdminPreviewUser | null) => Promise<void>
   currentRecordId: string | null
+  currentSystemId: string | null
+  currentBitableRecord: BitableRecordReference | null
   currentLaborLocalId: string | null
   currentSku: string | null
   currentLegacyQuote: { id: string; url: string } | null
@@ -38,9 +41,8 @@ type AppHeaderProps = {
 }
 
 export function AppHeader(props: AppHeaderProps) {
-  const { fillViewport, isDetailPage, onReturnToList, activeWorkspace, visibleWorkspaces, currentUser, previewUser, currentRecordId, currentLaborLocalId, currentSku, currentLegacyQuote, currentLegacyLabor } = props
+  const { fillViewport, isDetailPage, onReturnToList, activeWorkspace, visibleWorkspaces, currentUser, previewUser, currentRecordId, currentSystemId, currentBitableRecord, currentLaborLocalId, currentSku, currentLegacyQuote, currentLegacyLabor } = props
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
-  const compactGuideNav = activeWorkspace === 'guide' && visibleWorkspaces.length > 6
   const mobileProduction = activeWorkspace === 'production' && typeof navigator !== 'undefined' && isMobileProductionClient(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)
   return (
     <header className={`${fillViewport ? 'shrink-0 ' : ''}sticky top-0 z-30 border-b border-border bg-canvas/90 backdrop-blur`}>
@@ -70,7 +72,7 @@ export function AppHeader(props: AppHeaderProps) {
             </>
           ) : (
             <>
-              <button type="button" aria-label="打开工作台导航" title="打开工作台导航" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)} className={'grid size-9 shrink-0 place-items-center rounded-control border border-border-strong bg-surface text-text ' + (compactGuideNav ? 'xl:hidden' : 'md:hidden')}><Menu size={18} aria-hidden="true" /></button>
+              <button type="button" aria-label="打开工作台导航" title="打开工作台导航" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)} className="grid size-9 shrink-0 place-items-center rounded-control border border-border-strong bg-surface text-text md:hidden"><Menu size={18} aria-hidden="true" /></button>
               <div className="flex shrink-0 items-center gap-2.5 px-1 py-1">
                 <div className="grid size-9 place-items-center rounded-card bg-brand-deep text-brand-accent"><Sparkles size={17} strokeWidth={2.5} /></div>
                 <div className="hidden sm:block">
@@ -78,7 +80,7 @@ export function AppHeader(props: AppHeaderProps) {
                   <p className="mt-1 text-[9px] tracking-[0.15em] text-muted">JEWELRY OPERATIONS</p>
                 </div>
               </div>
-              {visibleWorkspaces.length > 0 && (mobileProduction ? <span className="text-sm font-semibold">生产数据</span> : <WorkspaceNav workspaces={visibleWorkspaces} activeId={activeWorkspace} collapseBelowXL={compactGuideNav} />)}
+              {visibleWorkspaces.length > 0 && (mobileProduction ? <span className="text-sm font-semibold">生产数据</span> : <WorkspaceNav workspaces={visibleWorkspaces} activeId={activeWorkspace} />)}
             </>
           )}
         </div>
@@ -88,9 +90,11 @@ export function AppHeader(props: AppHeaderProps) {
               <span className="shrink-0 text-xs font-semibold text-muted">记录 ID</span>
               <code title={currentRecordId} className="max-w-full select-text break-all text-xs font-bold leading-4 text-brand-ink xl:whitespace-nowrap xl:text-sm">{currentRecordId}</code>
             </div>
-          ) : (currentRecordId || currentLegacyLabor || currentLaborLocalId) && (
+          ) : (currentSystemId || currentBitableRecord?.id || currentLegacyLabor || currentLaborLocalId) && (
             <div className="hidden min-w-0 items-center gap-3 rounded-control border border-border-strong bg-surface px-3 py-1.5 md:flex" aria-label="当前记录信息">
-              {activeWorkspace === 'labor' && !currentRecordId && currentLaborLocalId && currentLegacyLabor ? <><span className="shrink-0 text-xs font-semibold text-muted">新系统工费 ID</span><code className="select-text whitespace-nowrap text-sm font-bold text-brand-ink">{currentLaborLocalId}</code></> : currentRecordId ? <><span className="shrink-0 text-xs font-semibold text-muted">记录 ID</span><code className="select-text whitespace-nowrap text-sm font-bold text-brand-ink">{currentRecordId}</code></> : activeWorkspace === 'labor' && currentLaborLocalId ? <><span className="shrink-0 text-xs font-semibold text-muted">工费 ID</span><code className="select-text whitespace-nowrap text-sm font-bold text-brand-ink">{currentLaborLocalId}</code></> : null}
+              {currentSystemId ? <><span className="shrink-0 text-xs font-semibold text-muted">系统 ID</span><code title={currentSystemId} className="max-w-64 truncate text-sm font-bold text-brand-ink">{currentSystemId}</code></> : activeWorkspace === 'labor' && currentLaborLocalId ? <><span className="shrink-0 text-xs font-semibold text-muted">系统 ID</span><code title={currentLaborLocalId} className="max-w-64 truncate text-sm font-bold text-brand-ink">{currentLaborLocalId}</code></> : null}
+              {(currentSystemId || (activeWorkspace === 'labor' && currentLaborLocalId)) && currentBitableRecord?.id && <span className="h-4 w-px bg-border" aria-hidden="true" />}
+              {currentBitableRecord?.id && <><span className="shrink-0 text-xs font-semibold text-muted">记录 ID</span>{currentBitableRecord.url ? <a href={currentBitableRecord.url} target="_blank" rel="noopener noreferrer" aria-label={`在新标签页打开多维表格记录 ${currentBitableRecord.id}`} title={`打开多维表格记录 ${currentBitableRecord.id}`} className="max-w-64 truncate text-sm font-bold text-brand-ink hover:underline">{currentBitableRecord.id}</a> : <code title={currentBitableRecord.id} className="max-w-64 truncate text-sm font-bold text-brand-ink">{currentBitableRecord.id}</code>}</>}
               {currentLegacyLabor && <><span className="h-4 w-px bg-border" aria-hidden="true" /><span className="shrink-0 text-xs font-semibold text-muted">旧工费 ID</span><LegacyRecordLink id={currentLegacyLabor.id} url={currentLegacyLabor.url} recordType="工费" className="max-w-64 truncate text-sm font-bold text-brand-ink hover:underline" /></>}
               {currentRecordId && props.currentLaborUrgent ? <LaborUrgentChip /> : null}
               {currentRecordId && currentSku && <><span className="h-4 w-px bg-border" aria-hidden="true" /><span className="shrink-0 text-xs font-semibold text-muted">SKU</span><code className="max-w-64 truncate text-sm font-bold text-brand-ink" title={currentSku}>{currentSku}</code></>}

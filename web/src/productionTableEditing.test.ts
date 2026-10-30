@@ -7,6 +7,8 @@ const record = { id: 'order', status: '待指派跟单员', orderType: '大货',
 const access: ProductionTableAccess = { unionId: 'sales', roleCodes: ['sales'], permissions: { createManual: false, editSalesFields: true, editFollowerFields: false, actions: ['confirm_order'] } }
 
 test('only existing owner fields and assignment-stage choices are editable', () => {
+  assert.equal(productionCellInputValue('saleCurrency', { ...record, salePrice: null, saleCurrency: 'EUR' }), 'EUR')
+  for (const field of ['sampleImages', 'moldImages']) assert.equal(productionCellEditor(field, record, access), null)
   for (const field of ['sku', 'businessSku', 'productionRequirements', 'mabangOrder', 'expectedQuantity', 'salePrice', 'saleCurrency', 'customerVersionFee', 'remark', 'quoteDetails', 'orderQuantity', 'orderType', 'urgency', 'needsCadConfirmation', 'needsMold', 'style', 'material', 'gramWeight', 'castingWeight']) assert.ok(productionCellEditor(field, record, access), field)
   for (const field of ['status', 'cadResult', 'sampleResult', 'supplier', 'supplierUnitPrice', 'salesperson', 'saleExchangeRate', 'salePriceRmb', 'followerSku']) assert.equal(productionCellEditor(field, record, access), null, field)
   assert.equal(productionCellEditor('needsMold', { ...record, orderType: '样品' }, access), null)
@@ -24,7 +26,7 @@ test('SKU writes its displayed responsibility field and never silently switches 
   assert.equal(productionCellEditor('sku', followed, follower)?.key, 'followerSku')
   assert.equal(productionCellInputValue('sku', followed), 'FOLLOWER')
   assert.equal(productionCellEditor('followerSku', { ...followed, handler: null }, follower), null)
-  assert.equal(productionCellEditor('sku', { ...followed, status: '待提交CAD' }, follower), null)
+  assert.equal(productionCellEditor('sku', { ...followed, status: '待提交CAD' }, follower)?.key, 'followerSku')
 })
 
 test('single-field patches preserve zero and false, validate numbers and retain blank optional values', () => {

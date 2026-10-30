@@ -88,7 +88,7 @@ export function ProductionDetailStatusProductInfo({
           <label className="block min-w-0 text-sm text-[#52645c]">预计大货数量<ReadValue value={productionPayloadText(detail.payload, 'expectedQuantity')} /></label>
           <label className="block min-w-0 text-sm text-[#52645c]">售价<ReadValue value={detail.salePrice ? `${detail.salePrice.amount} ${detail.salePrice.currency}` : productionPayloadText(detail.payload, 'salePrice') ? `${productionPayloadText(detail.payload, 'salePrice')} ${productionPayloadText(detail.payload, 'saleCurrency') || 'CNY'}` : ''} /></label>
           <label className="block min-w-0 text-sm text-[#52645c]">收取客户的版费（RMB）<ReadValue value={productionPayloadText(detail.payload, 'customerVersionFee')} /></label>
-          {productionPayloadText(detail.payload, 'remark') && <div className="md:col-span-2"><label className="block min-w-0 text-sm text-[#52645c]">备注<ClampedTextarea value={productionPayloadText(detail.payload, 'remark')} readOnly placeholder="暂无备注" /></label></div>}
+          {productionPayloadText(detail.payload, 'remark') && <div className="md:col-span-2"><label className="block min-w-0 text-sm text-[#52645c]">业务备注<ClampedTextarea value={productionPayloadText(detail.payload, 'remark')} readOnly placeholder="暂无备注" /></label></div>}
         </div>
       </ProductionDetailSection>}
       {detail.canSeeSupplier && supplier && <ProductionDetailSection title="供应商"><ReadValue value={supplier} /></ProductionDetailSection>}

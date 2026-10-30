@@ -54,8 +54,9 @@ export default function ProductionListActionDialog({ record, task, onClose, onSa
   }
   const available = detail && detail.status === record.status && productionListActionAllowed(detail, task.action)
   const voidAction = task.action === 'void' || task.action === 'confirm_void'
-  const exceptional = voidAction || task.action === 'withdraw_submission'
-  const confirmLabel = task.action === 'void' ? record.status === '待指派跟单员' ? '确认作废' : '提交申请' : task.action === 'confirm_void' ? '确认作废' : task.action === 'withdraw_submission' ? '确认撤回' : '确认提交'
+  const returnAction = task.action === 'return_to_step'
+  const exceptional = voidAction || task.action === 'withdraw_submission' || returnAction
+  const confirmLabel = task.action === 'void' ? record.status === '待指派跟单员' ? '确认作废' : '提交申请' : task.action === 'confirm_void' ? '确认作废' : task.action === 'withdraw_submission' ? '确认撤回' : returnAction ? '确认退回' : '确认提交'
   return createPortal(<>
     <div className="ui-overlay fixed inset-0 z-[100] grid place-items-center p-3 sm:p-5" onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) close() }}>
       <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={title} tabIndex={-1} onKeyDown={trap} className="flex max-h-[90dvh] w-full max-w-4xl flex-col rounded-panel border border-border bg-surface shadow-panel outline-none">
@@ -72,6 +73,6 @@ export default function ProductionListActionDialog({ record, task, onClose, onSa
         </div>
       </section>
     </div>
-    {pending && <ConfirmDialog title={exceptional ? task.label : '确认提交当前环节'} message={`${record.businessId || record.id}：${productionListActionSummary(pending, detail)}`} confirmLabel={confirmLabel} variant={voidAction ? 'danger' : task.action === 'withdraw_submission' ? 'warning' : 'primary'} busy={busy} onCancel={() => workflow.setPending(null)} onConfirm={() => { void workflow.submit(follower) }} />}
+    {pending && <ConfirmDialog title={exceptional ? task.label : '确认提交当前环节'} message={`${record.businessId || record.id}：${productionListActionSummary(pending, detail)}`} confirmLabel={confirmLabel} variant={voidAction ? 'danger' : task.action === 'withdraw_submission' || returnAction ? 'warning' : 'primary'} busy={busy} onCancel={() => workflow.setPending(null)} onConfirm={() => { void workflow.submit(follower) }} />}
   </>, document.body)
 }

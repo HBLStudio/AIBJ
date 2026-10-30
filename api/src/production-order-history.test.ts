@@ -8,6 +8,12 @@ const entry = (before: unknown, after: unknown, action = 'production_order.field
 })
 const access = { canSeeSupplier: true, canSeeFollowerSku: true }
 
+test('history hides creation labor fee for non-quoter roles even when other supplier fields are visible', () => {
+  const row = entry({ confirmedLaborFee: 1, supplier: '甲' }, { confirmedLaborFee: 9, supplier: '乙' })
+  assert.deepEqual(mapProductionHistoryEntry(row, { ...access, canSeeConfirmedLaborFee: false }).changes.map(({ label }) => label), ['供应商'])
+  assert.equal(mapProductionHistoryEntry(row, { ...access, canSeeConfirmedLaborFee: true }).changes.some(({ label }) => label === '确认工费'), true)
+})
+
 test('row history shows changed fields with zero and false preserved and no arbitrary payloads', () => {
   const result = mapProductionHistoryEntry(entry({ sku: 'OLD', orderQuantity: 3, needsMold: true }, { sku: 'NEW', orderQuantity: 0, needsMold: false, secret: 'DO-NOT-EXPOSE' }), access)
   assert.deepEqual(result.changes.map((change) => [change.label, change.before, change.after]), [
@@ -20,7 +26,7 @@ test('row history shows changed fields with zero and false preserved and no arbi
 
 test('row history never exposes supplier or premature follower SKU through saved snapshots', () => {
   const result = mapProductionHistoryEntry(entry({ supplier: 'SECRET-OLD', followerSku: 'HIDDEN-OLD' }, { supplier: 'SECRET-NEW', followerSku: 'HIDDEN-NEW', remark: '可见备注' }), { canSeeSupplier: false, canSeeFollowerSku: false })
-  assert.deepEqual(result.changes.map((change) => change.label), ['备注'])
+  assert.deepEqual(result.changes.map((change) => change.label), ['业务备注'])
   assert.ok(!JSON.stringify(result).includes('SECRET'))
   assert.ok(!JSON.stringify(result).includes('HIDDEN'))
 })
@@ -28,7 +34,7 @@ test('row history never exposes supplier or premature follower SKU through saved
 test('legacy audit missing original values distinguishes unrecorded from an empty original', () => {
   const result = mapProductionHistoryEntry(entry({ sku: 'OLD' }, { productionRequirements: '新要求', remark: '' }), access)
   assert.equal(result.changes.find((change) => change.label === '业务生产要求')?.before, '未记录')
-  assert.equal(result.changes.find((change) => change.label === '备注')?.after, '未填写')
+  assert.equal(result.changes.find((change) => change.label === '业务备注')?.after, '未填写')
 })
 
 test('business users retain history for all editable assignment details and the visible labor path', () => {
@@ -38,7 +44,7 @@ test('business users retain history for all editable assignment details and the 
     assert.equal(result.changes.length, 1, key)
   }
   const path = mapProductionHistoryEntry(entry({ skipLaborConfirmation: false }, { skipLaborConfirmation: true }), role)
-  assert.deepEqual(path.changes, [{ label: '工费路径', before: '需要工费审核', after: '直接合同下单' }])
+  assert.deepEqual(path.changes, [{ label: '是否需要工费审核', before: '是', after: '否' }])
 })
 
 test('workflow history translates actions, records status and reason, and omits unrelated fields', () => {
@@ -48,6 +54,14 @@ test('workflow history translates actions, records status and reason, and omits 
   assert.equal(result.reason, '确认无误')
   assert.ok(result.changes.some((change) => change.label === '流程状态' && change.before === '待确认CAD' && change.after === '待确认供应商'))
   assert.ok(!JSON.stringify(result).includes('SECRET'))
+})
+
+test('return history shows the prior node, target and reason', () => {
+  const returned = mapProductionHistoryEntry(entry({ status: '待提交样品图' }, { workflow_status: '待确认CAD', reason: '核对图纸' }, 'production_order.return_to_step'), access)
+  assert.equal(returned.kind, 'workflow')
+  assert.equal(returned.label, '退回前置节点')
+  assert.equal(returned.reason, '核对图纸')
+  assert.ok(returned.changes.some((change) => change.label === '流程状态' && change.before === '待提交样品图' && change.after === '待确认CAD'))
 })
 
 test('row history safely handles null snapshots and unknown historical actions', () => {

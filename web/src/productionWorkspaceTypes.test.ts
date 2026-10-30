@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { canSeeProductionConfirmedLaborFee } from '../../shared/production-list-fields'
 import {
   defaultProductionVisibleFields,
   productionFieldById,
@@ -83,6 +84,31 @@ test('production field config includes 产品图 through 记录 ID and default v
   assert.equal(productionFieldValue('recordId', record), 'rec-1')
 })
 
+test('currency stays visible without a sale amount and older list responses remain compatible', () => {
+  const currencyOnly = { ...record, salePrice: null, saleCurrency: 'EUR' }
+  assert.equal(productionFieldValue('saleCurrency', currencyOnly), 'EUR')
+  assert.equal(productionFieldValue('salePrice', currencyOnly), '')
+  assert.equal(productionFieldValue('saleExchangeRate', currencyOnly), '')
+  assert.equal(productionFieldValue('saleCurrency', record), 'USD')
+  assert.equal(productionFieldValue('saleCurrency', { ...record, salePrice: null }), '')
+})
+
+test('sample and mold images are available after the workflow advances', () => {
+  for (const [field, label] of [['sampleImages', '样品实物图'], ['moldImages', '模具影像']]) {
+    assert.equal(productionFieldById.get(field!)?.label, label)
+    assert.equal(defaultProductionVisibleFields.includes(field!), true)
+    assert.equal(productionAvailableFields(false).some(({ id }) => id === field), true)
+  }
+})
+
+test('creation labor fee is not available in field configuration without its role permission', () => {
+  for (const roles of [[], ['sales'], ['design_dev'], ['order_follower'], ['production_reader'], ['sales', 'quoter']]) assert.equal(canSeeProductionConfirmedLaborFee(roles), false)
+  for (const roles of [['quoter'], ['super_admin'], ['super_admin', 'sales']]) assert.equal(canSeeProductionConfirmedLaborFee(roles), true)
+  assert.equal(productionAvailableFields(true, false).some(({ id }) => id === 'confirmedLaborFee'), false)
+  assert.equal(productionAvailableFields(true, true).some(({ id }) => id === 'confirmedLaborFee'), true)
+  assert.equal(productionAvailableFields(false, true).some(({ id }) => id === 'confirmedLaborFee'), false)
+})
+
 test('followers hide sample result and shipment fields; payload text reads supplier', () => {
   assert.equal(productionFollowerHidesRestrictedFields(false, true), true)
   assert.equal(productionFollowerHidesRestrictedFields(true, true), false)
@@ -114,4 +140,15 @@ test('normalizes legacy production creation labels to 系统创建', () => {
     { field: 'createMethod', values: ['系统创建'] },
     { field: 'orderType', values: ['样品'] },
   ])
+})
+
+test('production logo and labor review fields use the confirmed labels and two review choices', () => {
+  const fields = productionAvailableFields(true)
+  assert.equal(fields.find((field) => field.id === 'customerLogos')?.label, 'LOGO图')
+  assert.equal(fields.find((field) => field.id === 'remark')?.label, '业务备注')
+  assert.equal(fields.find((field) => field.id === 'laborFlow')?.label, '是否需要工费审核')
+  assert.deepEqual(fields.find((field) => field.id === 'laborFlow')?.options, ['是', '否'])
+  assert.deepEqual(normalizeProductionColumnFilters([
+    { field: 'laborFlow', values: ['需要工费审核', '是', '直接合同下单', '否'] },
+  ]), [{ field: 'laborFlow', values: ['是', '否'] }])
 })

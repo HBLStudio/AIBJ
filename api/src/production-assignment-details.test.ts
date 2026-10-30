@@ -4,6 +4,14 @@ import { assignmentDetailsSchema, buildAssignmentDetailsPatch } from './producti
 import { assertProductionAttachmentsEditable } from './production-order-detail.js'
 import { productionImageKeys } from './production-order-fields.js'
 
+test('historical sample and mold attachments are valid only on their owning production order', () => {
+  const keys = productionImageKeys({ fields: { 样品实物图: [{ file_token: 'sample-history' }], 模具影像: [{ file_token: 'mold-history' }] } })
+  assert.equal(keys.has('sample-history'), true)
+  assert.equal(keys.has('mold-history'), true)
+  assert.equal(keys.has('unrelated-file'), false)
+  assert.equal(productionImageKeys({}).has('sample-history'), false)
+})
+
 test('assignment saves all optional business details and RMB sale snapshot', async () => {
   const input = assignmentDetailsSchema.parse({ mabangOrder: ' MB-01 ', expectedQuantity: '250', salePrice: '12.5', saleCurrency: 'USD', customerVersionFee: '0', remark: '客户备注' })
   const patch = await buildAssignmentDetailsPatch(input, {}, new Date('2026-10-01'), { query: async () => ({ rows: [{ rate_to_rmb: '7.2' }] }) } as never)

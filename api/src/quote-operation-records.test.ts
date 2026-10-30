@@ -51,6 +51,50 @@ test('operation records use user-facing labels', () => {
   assert.equal(operationKind('labor.reader_export'), 'save')
 })
 
+test('historical workspace clearing is maintenance rather than quote saving or approval', () => {
+  const row = {
+    id: 'audit-workspace-clear',
+    action: 'ops.production_workspace.clear',
+    actor_name: null,
+    actor_union_id: null,
+    before_value: { status: 'created', deletedAt: null, workflowStatus: '待提交CAD' },
+    after_value: { reason: 'user_confirmed_workbench_clear', deletedAt: 'now' },
+    created_at: '2026-10-24T11:25:41.518Z',
+  }
+  const original = structuredClone(row)
+  const record = mapOperationRecord(row)
+  assert.equal(operationKind(row.action), 'maintenance')
+  assert.equal(record.kind, 'maintenance')
+  assert.equal(record.label, '清理生产工作台')
+  assert.equal(record.actorName, '系统')
+  assert.equal(record.actorUnionId, null)
+  assert.equal(record.reason, '历史生产单已从工作台清理，保留审计记录。')
+  assert.equal(record.beforeStatus, null)
+  assert.equal(record.afterStatus, null)
+  assert.equal(record.createdAt, row.created_at)
+  assert.deepEqual(row, original)
+})
+
+test('maintenance reason translation is scoped and preserves other audit reasons', () => {
+  const row = {
+    id: 'audit-reason',
+    action: 'ops.production_workspace.clear',
+    actor_name: '维护人员',
+    actor_union_id: 'union-maintainer',
+    before_value: null,
+    created_at: '2026-10-24T11:25:41.518Z',
+  }
+  for (const afterValue of [null, {}, { reason: null }, { reason: 12 }]) {
+    assert.equal(mapOperationRecord({ ...row, after_value: afterValue }).reason, null)
+  }
+  assert.equal(mapOperationRecord({ ...row, after_value: { reason: '保留人工填写的原因' } }).reason, '保留人工填写的原因')
+  assert.equal(mapOperationRecord({ ...row, action: 'labor.return', after_value: { reason: 'user_confirmed_workbench_clear' } }).reason, 'user_confirmed_workbench_clear')
+  const returned = mapOperationRecord({ ...row, action: 'labor.return', after_value: { reason: '请补充供应商报价' } })
+  assert.equal(returned.kind, 'approval')
+  assert.equal(returned.reason, '请补充供应商报价')
+  assert.equal(returned.actorName, '维护人员')
+})
+
 test('operation records map internal status keys to Chinese labels', () => {
   assert.equal(operationStatusLabel('business_confirmation'), '报价待业务确认')
   assert.equal(operationStatusLabel('quote_review'), '报价审核')

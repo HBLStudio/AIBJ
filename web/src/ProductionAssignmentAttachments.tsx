@@ -6,7 +6,7 @@ import type { useProductionAssignmentDetails } from './useProductionAssignmentDe
 
 const slots = [
   { slot: 'productImages', label: '产品图片', accept: 'image/*', icon: Image },
-  { slot: 'customerLogos', label: '客户 Logo', accept: 'image/*', icon: Image },
+  { slot: 'customerLogos', label: 'LOGO图', accept: 'image/*', icon: Image },
   { slot: 'dxfFiles', label: '镭射 DXF 文件', accept: undefined, icon: FileCode2 },
 ] as const
 

@@ -130,7 +130,7 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
         event.preventDefault()
         setMessage(rawFiles.some((file) => /\.xlsx?$/i.test(file.name))
           ? '如需导入工作簿，请使用上方「导入 Excel」；也可在 Excel 中复制单元格后粘贴。'
-          : '请先选中产品图、客户 Logo 或 DXF 附件单元格，再粘贴文件。')
+          : '请先选中产品图、LOGO图或 DXF 附件单元格，再粘贴文件。')
       }
       return
     }

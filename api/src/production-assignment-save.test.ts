@@ -9,13 +9,13 @@ import Fastify from 'fastify'
 import { loadConfig } from '../../shared/config.js'
 import { registerProductionOrderSaveRoute } from './production-order-save.js'
 
-async function fixture(options: { role?: string; owner?: string; status?: string; missingRate?: boolean; failSave?: boolean; authenticated?: boolean; fileSize?: number } = {}) {
+async function fixture(options: { role?: string; owner?: string; status?: string; missingRate?: boolean; failSave?: boolean; authenticated?: boolean; fileSize?: number; savedCad?: boolean } = {}) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-assignment-save-'))
   const queries: Array<{ sql: string; params: unknown[] }> = []
   const role = options.role || 'sales'
   const original = { id: 'order-1', feishu_record_id: 'rec-order-1', create_method: 'quote_system', workflow_status: options.status || '待指派跟单员',
     salesperson_union_id: options.owner || 'on-sales', handler_union_id: 'on-sales', created_at: '2026-10-01T08:00:00Z',
-    payload: { origin: 'test', sku: 'QUOTE-SKU', style: '戒指', material: 'S925', quoteDetails: '报价明细', fields: { 产品图片: [{ file_token: 'old-product' }], 客户logo: [{ file_token: 'old-logo' }], 镭射DXF文件: [{ file_token: 'old-dxf' }] } }, sku: 'QUOTE-SKU' }
+    payload: { origin: 'test', sku: 'QUOTE-SKU', style: '戒指', material: 'S925', quoteDetails: '报价明细', ...(options.savedCad ? { cadImages: [{ file_token: 'old-cad', name: 'old-cad.png' }] } : {}), fields: { 产品图片: [{ file_token: 'old-product' }], 客户logo: [{ file_token: 'old-logo' }], 镭射DXF文件: [{ file_token: 'old-dxf' }] } }, sku: 'QUOTE-SKU' }
   const query = async (sql: string, params: unknown[] = []) => {
     queries.push({ sql, params })
     if (sql.includes('FROM auth_sessions')) return { rows: options.authenticated === false ? [] : [{ union_id: 'on-sales', user_id: 'sales-id', gray_enabled: true }] }
@@ -57,6 +57,42 @@ test('selected follower cannot save fields or upload attachments on an unsubmitt
   assert.equal(f.queries.some(({ sql }) => /^(UPDATE|INSERT INTO|DELETE FROM)/.test(sql)), false)
   assert.equal((await fs.readdir(f.directory)).length, 0)
 })
+
+for (const status of ['待提交CAD', '待确认CAD', '待确认供应商']) {
+  test('assigned follower saves SKU, requirements and replacement CAD before labor at ' + status, async (t) => {
+    const f = await fixture({ role: 'order_follower', owner: 'other-sales', status, savedCad: true })
+    t.after(f.cleanup)
+    const response = await f.upload({ followerSku: '00012-FOLLOW', followerRequirements: '新生产要求' }, [{ slot: 'cadImages', name: 'new-cad.png', type: 'image/png' }])
+    assert.equal(response.statusCode, 200, response.body)
+    const update = f.queries.find(({ sql }) => sql.startsWith('UPDATE production_orders'))!
+    const saved = update.params[1] as Record<string, unknown>
+    assert.equal(saved.followerSku, '00012-FOLLOW')
+    assert.equal(saved.followerRequirements, '新生产要求')
+    assert.equal((saved.cadImages as unknown[]).length, 1)
+    assert.equal((saved.cadImages as Array<{ name: string }>)[0].name, 'new-cad.png')
+    assert.doesNotMatch(update.sql, /\b(workflow_status|cad_result)\s*=/)
+    assert.ok(f.queries.some(({ sql }) => sql === 'COMMIT'))
+  })
+  test('assigned follower can delete CAD before labor at ' + status, async (t) => {
+    const f = await fixture({ role: 'order_follower', owner: 'other-sales', status, savedCad: true })
+    t.after(f.cleanup)
+    const response = await f.save({ removeAttachments: [{ slot: 'cadImages', fileToken: 'old-cad' }] })
+    assert.equal(response.statusCode, 200, response.body)
+    const saved = f.queries.find(({ sql }) => sql.startsWith('UPDATE production_orders'))!.params[1] as Record<string, unknown>
+    assert.deepEqual(saved.cadImages, [])
+    assert.deepEqual((saved.fields as Record<string, unknown>).CAD图, [])
+  })
+}
+
+for (const status of ['工费确认中', '待合同下单', '待确认作废', '已完成', '已作废']) {
+  test('submitted or closed production rejects follower fields and CAD at ' + status, async (t) => {
+    const f = await fixture({ role: 'order_follower', owner: 'other-sales', status })
+    t.after(f.cleanup)
+    for (const response of [await f.save({ followerSku: 'blocked' }), await f.upload({}, [{ slot: 'cadImages', name: 'blocked.png', type: 'image/png' }])]) assert.equal(response.statusCode, 409, response.body)
+    assert.equal(f.queries.some(({ sql }) => sql.startsWith('UPDATE production_orders') || sql.includes('INSERT INTO file_assets')), false)
+    assert.equal((await fs.readdir(f.directory)).length, 0)
+  })
+}
 
 test('assignment save commits all business fields and attachments with Feishu outbox', async () => {
   const f = await fixture()

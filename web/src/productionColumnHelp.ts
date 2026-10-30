@@ -8,7 +8,7 @@ import type { WorkspaceField } from './workspaceListModel'
 type FieldHelp = { meaning: string; values?: string; edit: string }
 const salesEdit = '业务负责人（业务员、设计开发或报价员）在待指派跟单员时可编辑；超级管理员按业务资料权限可编辑。'
 const assignmentEdit = '业务负责人或超级管理员在待指派跟单员时，具备指派权限可编辑。'
-const followerEdit = '当前跟单员在待确认供应商时可编辑；超级管理员按跟单资料权限可编辑。'
+const followerEdit = '当前跟单员在提交工费审核前可编辑；超级管理员按跟单资料权限可编辑。'
 const supplierEdit = '当前跟单员或超级管理员在待确认供应商时，具备确认供应商权限且关联工费未冲突、合同状态为空时可编辑。'
 const salesUpload = '业务负责人或超级管理员在待指派跟单员时，具备业务资料编辑权限可追加上传。'
 const sourceOnly = '列表只读，由来源资料或系统维护。'
@@ -18,7 +18,7 @@ export const productionColumnHelp: Record<string, FieldHelp> = {
   mabangOrder: { meaning: '生产单关联的马帮订单编号。', values: '文本，可为空；兼容同步资料中的马帮订单。', edit: salesEdit },
   sku: { meaning: '当前展示的产品编码；优先跟单 SKU，没有时展示业务 SKU。', values: '文本；编辑写回当前展示的来源字段，沿用该字段权限。', edit: '展示跟单 SKU 时：' + followerEdit + '否则：' + salesEdit },
   businessSku: { meaning: '业务负责人填写的产品编码。', edit: salesEdit },
-  followerSku: { meaning: '跟单员确认供应商时维护的产品编码。', edit: followerEdit },
+  followerSku: { meaning: '跟单员在提交工费审核前维护的产品编码。', edit: followerEdit },
   productionRequirements: { meaning: '业务负责人填写的产品制作要求。', values: '多行文本，最多 8000 字。', edit: salesEdit },
   followerRequirements: { meaning: '跟单员与供应商确认后的生产要求。', values: '多行文本，最多 8000 字。', edit: followerEdit },
   orderType: { meaning: '区分样品或大货，决定适用的后续流程。', edit: assignmentEdit },
@@ -44,17 +44,19 @@ export const productionColumnHelp: Record<string, FieldHelp> = {
   quoter: { meaning: '确认供应商时指定的报价员，负责后续工费处理。', values: '系统提供的在职报价员候选。', edit: supplierEdit },
   purchaser: { meaning: '供应商名录中关联的采购员。', values: '人员姓名；随供应商匹配。', edit: '列表只读，修改供应商后自动匹配。' },
   supplier: { meaning: '当前跟单确认的供货方。', values: '供应商名录中的有效供应商，须关联采购员。', edit: supplierEdit },
-  laborFlow: { meaning: '跟单确认供应商时选择的工费处理路径。', values: '需要工费审核、直接合同下单；直接下单沿用易发配件或 K 金的现有校验，历史未选择时为空。', edit: '列表只读；当前跟单员或超级管理员通过确认供应商环节选择并提交。' },
+  laborFlow: { meaning: '跟单确认供应商时选择是否需要工费审核。', values: '是、否；选择否沿用易发配件或 K 金的现有校验，历史未选择时为空。', edit: '列表只读；当前跟单员或超级管理员通过确认供应商环节选择并提交。' },
   supplierUnitPrice: { meaning: '关联报价或创建资料中的供应商单价。', values: '来源金额，可为空。', edit: sourceOnly },
-  confirmedLaborFee: { meaning: '工费确认流程产生的确认金额。', values: '工费流程确认的金额，可为空。', edit: '列表只读，由关联工费审核流程维护。' },
+  confirmedLaborFee: { meaning: '报价员建单时填写的工费参考金额。', values: '保留建单金额，允许 0 或为空；不代表关联工费流程的最新审核金额。', edit: '报价员在建单时填写；列表只读，不随工费审核结果更新。' },
   supplierNote: { meaning: '关联报价或创建资料中的供应商备注。', values: '来源文本，可为空。', edit: sourceOnly },
   gramWeight: { meaning: '产品资料中的克重。', values: '不小于 0 的数字，单位为克，可为空。', edit: salesEdit },
   castingWeight: { meaning: '产品资料中的倒模重量。', values: '不小于 0 的数字，单位为克，可为空。', edit: salesEdit },
   importedTotal: { meaning: '原表导入的合计参考，不参与当前业务金额计算。', values: '保留来源文本，不自动重新计算。', edit: sourceOnly },
-  customerLogos: { meaning: '客户提供的 Logo 图片资料。', values: '图片附件，可预览和下载；每类最多 10 个，单文件及本次新增附件合计不超过 16MB。', edit: salesUpload },
+  customerLogos: { meaning: '客户提供的 LOGO 图片资料。', values: '图片附件，可预览和下载；每类最多 10 个，单文件及本次新增附件合计不超过 16MB。', edit: salesUpload },
   dxfFiles: { meaning: '归入镭射 DXF 分类的生产文件。', values: '附件，不限制扩展名或 MIME；每类最多 10 个，单文件及本次新增附件合计不超过 16MB。', edit: salesUpload },
   packagingImages: { meaning: '关联资料中的包装图片。', values: '图片附件，可预览和下载。', edit: sourceOnly },
-  cadImages: { meaning: '跟单提交的 CAD 图纸或文件版本。', values: '沿用 CAD 上传入口的附件规则，可预览或下载。', edit: '当前跟单员或超级管理员在待提交 CAD 时，具备跟单资料编辑权限可上传。' },
+  cadImages: { meaning: '跟单提交的 CAD 图纸或文件版本。', values: '沿用 CAD 上传入口的附件规则，可预览或下载。', edit: '当前跟单员或超级管理员在提交工费审核前，具备跟单资料编辑权限可上传、替换或删除。' },
+  sampleImages: { meaning: '当前生产单已提交的样品实物图，流程推进后仍可查看。', values: '图片或视频附件，可预览和下载；没有附件时显示为空。', edit: '此列只读；上传仍通过当前样品流程操作，沿用原负责人、设备和阶段限制。' },
+  moldImages: { meaning: '当前生产单已提交的模具影像，流程推进后仍可查看。', values: '图片或视频附件，可预览和下载；没有附件时显示为空。', edit: '此列只读；上传仍通过当前模具影像流程操作，沿用原负责人、设备和阶段限制。' },
   finalConfirmationImages: { meaning: '供业务最终确认产品时查看的独立图片资料，样品及大货共用。', values: '仅图片附件，可预览和下载；每单最多 10 个，单文件及本次新增附件合计不超过 16MB。', edit: '当前被指派跟单员或超级管理员具备跟单资料编辑权限时，可在任意流程阶段添加或移除，包括已完成或已作废记录。' },
   createMethod: { meaning: '生产单的创建来源分类。', values: '人工创建、系统创建；报价系统、涨价和样品转大货归为系统创建。', edit: '只读，由系统记录。' },
   createdAt: { meaning: '生产单在系统中创建的时间。', values: '按北京时间展示的日期和时间。', edit: '只读，由系统记录。' },
@@ -66,7 +68,7 @@ export function productionColumnHelpDetails(field: WorkspaceField, records: Prod
   if (!help) return null
   const statusValues = field.id === 'status' ? [...new Set([...(field.options ?? []).map((value) => productionStatusDisplayLabel(value, null, null)), '业务确认样品', '业务确认大货', '报价处理工费', '老板审核工费'])].join('、') : null
   const values = help.values ?? statusValues ?? (field.options?.length ? field.options.join('、') : field.type === 'number' ? '不小于 0 的数字，可为空；明确的 0 保留。' : '文本，可为空。')
-  const baseRead = productionListRestrictedFields.has(field.id)
+  const baseRead = field.id === 'confirmedLaborFee' ? '仅具备生产工作台访问权限的报价员及超级管理员可阅读，仍受记录可见范围限制；含普通业务员角色且非超级管理员时不可见。' : productionListRestrictedFields.has(field.id)
     ? '具备工作台访问权限的超级管理员、跟单员、设计开发、报价员、生产数据只读身份可阅读，仍受生产单可见范围限制；含普通业务员角色且非超级管理员时不可见。'
     : '有生产数据工作台访问权限且记录可见的用户可阅读；业务负责人看本人归属、跟单员看本人负责，超级管理员和生产数据只读角色可看全部。'
   const read = baseRead + (['sku', 'followerSku'].includes(field.id) ? '含普通业务员角色且非超级管理员时，跟单 SKU 在合同已下发或已变更后才可阅读；此前 SKU 列展示业务 SKU。' : '')

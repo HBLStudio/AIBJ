@@ -12,8 +12,12 @@ for (const scenario of [
   { role: 'sales', status: '待确认CAD', owner: 'someone-else', actions: [] },
   { role: 'order_follower', status: '待提交CAD', actions: ['submit_cad'] },
   { role: 'order_follower', status: '待确认供应商', needsCad: false, actions: ['confirm_supplier'] },
-  { role: 'order_follower', status: '工费确认中', actions: ['withdraw_submission'] },
-  { role: 'order_follower', status: '待合同下单', contract_status: '未下发', actions: ['withdraw_submission'] },
+  { role: 'order_follower', status: '工费确认中', laborStatus: '报价处理', actions: ['withdraw_submission'] },
+  { role: 'order_follower', status: '工费确认中', laborStatus: '老板审核', actions: [] },
+  { role: 'order_follower', status: '工费确认中', laborStatus: '退回报价', actions: [] },
+  { role: 'order_follower', status: '工费确认中', laborStatus: '报价处理', reviewSubmitted: true, actions: [] },
+  { role: 'order_follower', status: '工费确认中', laborStatus: '报价处理', ambiguous: true, actions: [] },
+  { role: 'order_follower', status: '待合同下单', contract_status: '未下发', actions: [] },
   { role: 'order_follower', status: '待合同下单', contract_status: '已撤回', previouslyIssued: true, actions: [] },
   { role: 'order_follower', status: '工费确认中', feishuRecordId: 'rec-legacy', actions: [] },
   { role: 'sales', status: '工费确认中', actions: ['void'] },
@@ -38,6 +42,7 @@ for (const scenario of [
         payload_needs_cad_confirmation: scenario.needsCad === false ? 'false' : 'true',
         cad_result: null, sample_result: null, remake_result: null, shipped: null, void_status: null, contract_status: scenario.contract_status ?? null,
         contract_previously_issued: scenario.previouslyIssued ?? false, related_quote_ambiguous: scenario.ambiguous ?? false,
+        labor_status: scenario.laborStatus ?? null, labor_review_submitted: scenario.reviewSubmitted ?? false,
         list_payload: {}, product_images: [], created_at: '2026-10-28T01:00:00Z',
       }] }
       return { rows: [] }

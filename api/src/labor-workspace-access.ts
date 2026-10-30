@@ -68,6 +68,7 @@ export const laborSelect = `l.id, ${businessRecordIdSql('labor', 'l.id')} AS bus
 export const contractSelect = `c.id, ${businessRecordIdSql('contract', 'c.id')} AS business_id, pq.id AS production_quote_id, pq.feishu_record_id, l.legacy_labor_id,
               COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
               (SELECT ${businessRecordIdSql('quotation', 'bq.id')} FROM quotes bq WHERE bq.deleted_at IS NULL AND bq.feishu_record_id = COALESCE(pq.payload #>> '{fields,关联报价ID,0,text}', pq.payload #>> '{fields,关联报价ID,0}', pq.payload #>> '{fields,关联报价ID}') LIMIT 1) AS related_quote_business_id, pq.payload -> 'fields' AS fields,
+              pq.payload #>> '{source,origin}' AS production_source_origin,
               production_order.production_order_payload,
               production_order.production_order_quote_record_id,
               COALESCE((production_order.production_order_payload->>'skipLaborConfirmation')::boolean, false) AS skip_labor_confirmation,
@@ -80,7 +81,7 @@ export const contractSelect = `c.id, ${businessRecordIdSql('contract', 'c.id')} 
               l.id AS labor_id`
 
 export const contractProductionOrderJoin = `LEFT JOIN LATERAL (
-             SELECT po.payload AS production_order_payload,
+             SELECT po.id AS production_order_id, po.payload AS production_order_payload,
                     source_quote.feishu_record_id AS production_order_quote_record_id
                FROM production_orders po
                LEFT JOIN quotes source_quote ON source_quote.id = po.quote_id AND source_quote.deleted_at IS NULL

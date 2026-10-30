@@ -1,7 +1,7 @@
 import type { Pool } from 'pg'
 import { assertProductionLaborReady, lockProductionLaborOrder } from './production-labor-entry.js'
 import { laborActionExpectedStatuses, laborFeishuFields, laborTransition, laborUrgentTooSoon } from '../../shared/labor-actions.js'
-import { LABOR_OWNER_CONFIRMED_AT_FIELD, laborStatusOccurrenceId } from './labor-fields.js'
+import { CONTRACT_WORKSPACE_ENTERED_AT_FIELD, LABOR_OWNER_CONFIRMED_AT_FIELD, laborStatusOccurrenceId } from './labor-fields.js'
 import { insertLaborFeishuStatus } from './labor-outbox.js'
 import { insertLaborSaveRecord } from './labor-save-records.js'
 import { enqueueProductionOrderFieldUpdate, revertProductionContractExportStatus, setProductionWorkflowStatusByRecordId } from './production-order-actions.js'
@@ -144,10 +144,12 @@ export async function applyLaborAction(
     })
     if (!transition) throw new Error('invalid_labor_action')
     const feishuFields = laborFeishuFields(transition)
+    const enteredAt = Date.now()
     const localFields: Record<string, string | number | null> = action === 'approve'
-      ? { ...feishuFields, [LABOR_OWNER_CONFIRMED_AT_FIELD]: Date.now() }
+      ? { ...feishuFields, [LABOR_OWNER_CONFIRMED_AT_FIELD]: enteredAt, [CONTRACT_WORKSPACE_ENTERED_AT_FIELD]: enteredAt }
       : feishuFields
     const outboundFields = { ...localFields }
+    delete outboundFields[CONTRACT_WORKSPACE_ENTERED_AT_FIELD]
     if (action === 'approve') {
       localFields.生产要求 = await laborRequirementsSnapshot(client, payloadFields(current.payload))
     }

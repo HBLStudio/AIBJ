@@ -4,7 +4,7 @@ export type HistoryAuditRow = {
   id: string; action: string; actor_name: string | null; created_at: string
   before_value: unknown; after_value: unknown
 }
-type Access = { canSeeSupplier: boolean; canSeeFollowerSku: boolean }
+type Access = { canSeeSupplier: boolean; canSeeFollowerSku: boolean; canSeeConfirmedLaborFee?: boolean }
 type Field = { label: string; keys: string[]; supplier?: boolean; followerSku?: boolean; person?: boolean; files?: boolean }
 const fields: Field[] = [
   { label: '业务 SKU', keys: ['sku', 'businessSku'] },
@@ -25,7 +25,7 @@ const fields: Field[] = [
   { label: '销售汇率', keys: ['saleExchangeRate'] },
   { label: '客户版费', keys: ['customerVersionFee'] },
   { label: '报价明细', keys: ['quoteDetails'] },
-  { label: '备注', keys: ['remark'] },
+  { label: '业务备注', keys: ['remark'] },
   { label: '跟单员', keys: ['handler_union_id', 'handlerId'], person: true },
   { label: '报价员', keys: ['quoterUnionId'], person: true },
   { label: '采购员', keys: ['purchaserUnionId'], person: true, supplier: true },
@@ -36,7 +36,7 @@ const fields: Field[] = [
   { label: '导入合计', keys: ['importedTotal'], supplier: true },
   { label: '克重', keys: ['gramWeight'] },
   { label: '倒模重量', keys: ['castingWeight'] },
-  { label: '工费路径', keys: ['skipLaborConfirmation'] },
+  { label: '是否需要工费审核', keys: ['skipLaborConfirmation'] },
   { label: '流程状态', keys: ['workflow_status', 'status'] },
   { label: 'CAD 确认结果', keys: ['cad_result', 'cadResult'] },
   { label: '样品确认结果', keys: ['sample_result', 'sampleResult'] },
@@ -44,7 +44,7 @@ const fields: Field[] = [
   { label: '作废状态', keys: ['void_status', 'voidStatus'] },
   { label: '发货状态', keys: ['shipped'] },
   { label: '产品图片', keys: ['productImages', '产品图片', '产品图'], files: true },
-  { label: '客户 LOGO', keys: ['customerLogos', '客户logo'], files: true },
+  { label: 'LOGO图', keys: ['customerLogos', '客户logo'], files: true },
   { label: '镭射 DXF 文件', keys: ['dxfFiles', '镭射DXF文件'], files: true },
   { label: 'CAD 图片', keys: ['cadImages', 'CAD图'], files: true },
   { label: '样品/大货影像', keys: ['sampleImages', '样品实物图'], files: true },
@@ -71,6 +71,7 @@ const labels: Record<string, string> = {
   'production_order.confirm_void': '确认作废',
   'production_order.mark_shipped': '确认发货',
   'production_order.withdraw_submission': '撤回提交',
+  'production_order.return_to_step': '退回前置节点',
   'labor.submit_review': '提交工费审核',
   'labor.withdraw_review': '撤回工费提交',
   'labor.approve': '老板通过工费审批',
@@ -95,12 +96,12 @@ function read(value: Record<string, unknown>, field: Field) {
   return { known: key !== undefined, value: key === undefined ? undefined : value[key] }
 }
 function visible(field: Field, access: Access) {
-  return !(field.supplier && !access.canSeeSupplier || field.followerSku && !access.canSeeFollowerSku)
+  return !(field.supplier && !access.canSeeSupplier || field.followerSku && !access.canSeeFollowerSku || field.keys.includes('confirmedLaborFee') && access.canSeeConfirmedLaborFee === false)
 }
 function format(value: unknown, field: Field, people: ReadonlyMap<string, string>): string {
   if (value === null || value === undefined || value === '') return '未填写'
   if (field.person && typeof value === 'string') return people.get(value) || '未知人员（' + value + '）'
-  if (field.keys[0] === 'skipLaborConfirmation') return value === true ? '直接合同下单' : value === false ? '需要工费审核' : '未填写'
+  if (field.keys[0] === 'skipLaborConfirmation') return value === true ? '否' : value === false ? '是' : '未填写'
   if (typeof value === 'boolean') return value ? '是' : '否'
   if (typeof value === 'string' || typeof value === 'number') return String(value)
   if (Array.isArray(value)) return value.length ? value.map((item) => field.files ? String(object(item).name || object(item).fileName || object(item).filename || '附件') : format(item, field, people)).join('、') : '未填写'

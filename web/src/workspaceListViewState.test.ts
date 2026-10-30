@@ -240,12 +240,15 @@ test('production list view snapshots preserve the active category and workflow v
   clearWorkspaceListViewStore()
   const productionView = { ...sample, status: 'cad', category: 'sample_order' }
   writeWorkspaceListView('production', productionView)
-  assert.deepEqual(readWorkspaceListView('production', emptyWorkspaceListView({ status: 'all' })), productionView)
+  assert.deepEqual(readWorkspaceListView('production', emptyWorkspaceListView({ status: 'all' })), { ...productionView, query: '', filters: [], sort: null, page: 1, selectedIds: [], scrollTop: 0 })
 
   const returnTo = workspaceListViewReturnTo('/production-orders', productionView)
   const params = new URL(returnTo, 'http://localhost').searchParams
   assert.equal(params.get('status'), 'cad')
   assert.equal(params.get('category'), 'sample_order')
+  const explicit = resolveWorkspaceListView('production', new URL(returnTo, 'http://localhost').search, emptyWorkspaceListView({ status: 'all' }))
+  assert.equal(explicit.query, productionView.query)
+  assert.deepEqual(explicit.filters, productionView.filters)
 })
 
 test('workspaceListFilterKey ignores page and scroll so remount does not reset pagination', () => {

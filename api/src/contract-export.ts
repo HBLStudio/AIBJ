@@ -129,6 +129,17 @@ function numberOrZero(...values: Array<number | string | null | undefined>): num
   return 0
 }
 
+function productionOrderFields(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  return { ...(value as Record<string, unknown>), ...payloadFields(value) }
+}
+
+function systemProductionFinalConfirmationImages(row: Pick<LaborQueryRow, 'production_source_origin' | 'legacy_labor_id' | 'production_order_payload'>) {
+  if (row.production_source_origin !== 'local_production_order' || row.legacy_labor_id) return []
+  const productionFields = productionOrderFields(row.production_order_payload)
+  return uniqueAttachmentRefs([{ value: productionFields.finalConfirmationImages, kind: 'cad' }])
+}
+
 export function toContractExportRecord(
   row: LaborQueryRow,
   related?: RelatedQuoteSnapshot | null,
@@ -141,6 +152,7 @@ export function toContractExportRecord(
   const laborFee = numberOrZero(row.final_price, payloadNumber(fields.工费))
   const versionFee = numberOrZero(row.final_plate_fee, row.legacy_labor_id ? null : payloadNumber(fields.给供应商的版费))
   const quantity = numberOrZero(payloadNumber(fields.数量), payloadFieldText(fields.数量))
+  const finalConfirmationImages = systemProductionFinalConfirmationImages(row)
   return {
     material: detail.material ?? '',
     supplier: payloadFieldText(fields.修改供应商) || row.supplier_name || '',
@@ -152,7 +164,7 @@ export function toContractExportRecord(
     orderType: displayProductionOrderType(fields.订单类型),
     handler: contractExportFollowerName(row, 'supplier-contract', followerNames),
     quoteNotes: withSilverInventoryRemark(detail.productionRequirements, supplierNotes),
-    cadImages: uniqueAttachmentRefs(
+    cadImages: finalConfirmationImages.length ? finalConfirmationImages : uniqueAttachmentRefs(
       contractExportImageGroups(fields, detail.material ?? '', Boolean(detail.designDevUpload)),
     ),
     supplierRemarkImages: supplierNoteImages,
@@ -165,11 +177,6 @@ export function toContractExportRecord(
       detailRows: detail.detailRows,
     }),
   }
-}
-
-function productionOrderFields(value: unknown) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
-  return { ...(value as Record<string, unknown>), ...payloadFields(value) }
 }
 
 function numberOrEmpty(...values: unknown[]): number | '' {
@@ -235,13 +242,16 @@ export function toPurchaseExportRecord(
   const snapshot = parseKGoldPlainChainSnapshot(calculationFields.上架款K金素链)
   const fineness = getKGoldPlainChainFineness(material) ?? goldRule?.fineness ?? null
   const loss = numericOrNull(calculationFields.损耗) ?? snapshot?.损耗 ?? goldRule?.loss ?? null
-  const cadImages = [productionFields.CAD图, productionFields.cadImages, fields.CAD图]
-    .map((value) => uniqueAttachmentRefs([{ value, kind: 'cad' }]))
-    .find((images) => images.length > 0)
-    ?? [productionFields.产品图, productionFields.productImages, fields.产品图]
-      .map((value) => uniqueAttachmentRefs([{ value, kind: 'product' }]))
+  const finalConfirmationImages = systemProductionFinalConfirmationImages(row)
+  const cadImages = finalConfirmationImages.length
+    ? finalConfirmationImages
+    : [productionFields.CAD图, productionFields.cadImages, fields.CAD图]
+      .map((value) => uniqueAttachmentRefs([{ value, kind: 'cad' }]))
       .find((images) => images.length > 0)
-    ?? []
+      ?? [productionFields.产品图, productionFields.productImages, fields.产品图]
+        .map((value) => uniqueAttachmentRefs([{ value, kind: 'product' }]))
+        .find((images) => images.length > 0)
+      ?? []
   const purchaseRecord = {
     material,
     supplier: base.supplier,

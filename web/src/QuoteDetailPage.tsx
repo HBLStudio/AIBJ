@@ -11,6 +11,7 @@ import { quoteIsUrgent } from '../../shared/quote-urgent'
 import { requestJson, requestJsonWithIdempotency } from './apiClient'
 import { imagesForPreview } from './detailImageSet'
 import { detailPublicRecordId, quoteDetailPath, useResolveFeishuRecordId } from './detailRecordId'
+import type { BitableRecordReference } from './detailRecordId'
 import { useDetailSaveShortcut } from './detailSaveShortcut'
 import { readableApiError } from './errorMessages'
 import { runMutationWithReadReconciliation } from './mutationReconcile'
@@ -23,7 +24,6 @@ import { QuoteCommentPanel } from './QuoteCommentPanel'
 import { getQuoteDetailId } from './quoteDetailRoute'
 import { saveQuoteDetailChanges, type QuoteDetailSaveState } from './quoteDetailSave'
 import { QuoteDetailSections } from './QuoteDetailSections'
-import { QuoteDetailTaskSummary } from './QuoteDetailTaskSummary'
 import { QuoteProductInfo, type ProductDraft } from './QuoteProductInfo'
 import { isKGoldPlainChainPickerEligible } from './quoteSkuCatalog'
 import { QuoteSyncSourceModal, type QuoteSyncSourceType } from './QuoteSyncSourceModal'
@@ -41,7 +41,7 @@ function readableError(reason: unknown, fallback: string) {
   return readableApiError(reason, fallback)
 }
 
-export function QuoteDetailPage({ onRecordIdChange, onLegacyQuoteChange, onUrgentChange, canConfigureReferenceTables, workflowRoles = [], workflowEnabled = false, canEditDescription = false }: { onRecordIdChange?: (recordId: string | null) => void; onLegacyQuoteChange?: (legacy: { id: string; url: string } | null) => void; onUrgentChange?: (urgent: boolean) => void; canConfigureReferenceTables: boolean; workflowRoles?: string[]; workflowEnabled?: boolean; canEditDescription?: boolean }) {
+export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableRecordChange, onLegacyQuoteChange, onUrgentChange, canConfigureReferenceTables, workflowRoles = [], workflowEnabled = false, canEditDescription = false }: { onRecordIdChange?: (recordId: string | null) => void; onSystemIdChange?: (systemId: string | null) => void; onBitableRecordChange?: (record: BitableRecordReference | null) => void; onLegacyQuoteChange?: (legacy: { id: string; url: string } | null) => void; onUrgentChange?: (urgent: boolean) => void; canConfigureReferenceTables: boolean; workflowRoles?: string[]; workflowEnabled?: boolean; canEditDescription?: boolean }) {
   const location = useLocation()
   const navigate = useNavigate()
   const startOperation = useOperationCenter()
@@ -83,6 +83,12 @@ export function QuoteDetailPage({ onRecordIdChange, onLegacyQuoteChange, onUrgen
 
   const recognition = useMemo(() => parseRecognition(quote?.recognitionResult), [quote?.recognitionResult])
   const titleId = quote?.businessId ?? quote?.feishuRecordId ?? quote?.localId ?? quoteId ?? '—'
+  useEffect(() => {
+    onSystemIdChange?.(quote?.businessId?.trim() || quote?.localId?.trim() || null)
+    const id = quote?.feishuRecordId?.trim() ?? ''
+    onBitableRecordChange?.(id ? { id, url: quote?.bitableRecordUrl?.trim() || null } : null)
+    return () => { onSystemIdChange?.(null); onBitableRecordChange?.(null) }
+  }, [onBitableRecordChange, onSystemIdChange, quote?.businessId, quote?.bitableRecordUrl, quote?.feishuRecordId, quote?.localId])
   const productImages = imagesForPreview(quote?.images, quote?.image, '产品图片')
   const productImageIndex = Math.min(selectedProductImageIndex, Math.max(productImages.length - 1, 0))
   const canEditQuote = Boolean(quote?.canEdit)
@@ -310,7 +316,6 @@ export function QuoteDetailPage({ onRecordIdChange, onLegacyQuoteChange, onUrgen
 
         {!loading && quote && (
           <>
-            <QuoteDetailTaskSummary quote={quote} />
             <QuoteProductInfo
               quote={quote}
               titleId={titleId}

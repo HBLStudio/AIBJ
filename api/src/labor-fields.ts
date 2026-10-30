@@ -15,6 +15,7 @@ export const LABOR_FEISHU_STATUS_FIELDS = [
 ] as const
 
 export const LABOR_OWNER_CONFIRMED_AT_FIELD = '老板已确认的时间'
+export const CONTRACT_WORKSPACE_ENTERED_AT_FIELD = '合同模块进入时间'
 
 export const LABOR_FEISHU_PROJECTED_FIELDS = [
   LABOR_OWNER_CONFIRMED_AT_FIELD,
@@ -71,7 +72,7 @@ export function pickFeishuNewQuoteUpdateFields(fields: Record<string, unknown>) 
   return next
 }
 
-export const LABOR_LOCAL_SYSTEM_FIELDS = [LABOR_OWNER_CONFIRMED_AT_FIELD, '设计开发上传'] as const
+export const LABOR_LOCAL_SYSTEM_FIELDS = [LABOR_OWNER_CONFIRMED_AT_FIELD, CONTRACT_WORKSPACE_ENTERED_AT_FIELD, '设计开发上传'] as const
 
 export const LABOR_LOCAL_IMAGE_FIELDS = ['包装图'] as const
 
@@ -165,6 +166,7 @@ export function mergeInboundNewQuotePayload(
     ? inboundPayload.fields
     : {}
   const merged = { ...inboundFields }
+  delete merged[CONTRACT_WORKSPACE_ENTERED_AT_FIELD]
   if (options.localLaborStatus === '审核通过') {
     merged.生产要求 = localFields.生产要求 ?? null
   }

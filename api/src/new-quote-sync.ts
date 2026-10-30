@@ -4,7 +4,7 @@ import type { AppConfig } from '../../shared/config.js'
 import { getBitableRecord } from './feishu-base.js'
 import { applyDesignDevInboundSeed, insertDesignDevSupplierNote, loadDesignDevOrderSeed } from './design-dev-inbound.js'
 import { enqueueJob } from './job-enqueue.js'
-import { inboundFieldEmpty, isFollowerLaborResubmit, mergeInboundNewQuotePayload, pickInboundColumn } from './labor-fields.js'
+import { CONTRACT_WORKSPACE_ENTERED_AT_FIELD, inboundFieldEmpty, isFollowerLaborResubmit, mergeInboundNewQuotePayload, pickInboundColumn } from './labor-fields.js'
 import { linkedProductionRecordId, newQuoteFormulaFieldsPending } from './new-quote-create.js'
 import { laborNoteDisplayPerson, payloadFields } from './new-quote-fields.js'
 import { insertNewQuoteFieldUpdate } from './labor-outbox.js'
@@ -75,9 +75,10 @@ export async function syncNewQuoteFromFeishu(
       contract_status: string | null
       final_amount: string | number | null
       supplier_name: string | null
+      deleted_at: Date | null
     }>(
       `SELECT id, source_revision, payload, sync_status, source_production_quote_id,
-              labor_status, labor_type, contract_status, final_amount, supplier_name
+              labor_status, labor_type, contract_status, final_amount, supplier_name, deleted_at
          FROM production_quotes
         WHERE source_base_token = $1 AND source_table_id = $2 AND feishu_record_id = $3
         FOR UPDATE`,
@@ -165,6 +166,13 @@ export async function syncNewQuoteFromFeishu(
     }
     if (nextLaborStatus === '审核通过' && existingRow?.labor_status !== '审核通过') {
       mergedPayload.fields.生产要求 = await laborRequirementsSnapshot(client, mergedPayload.fields)
+    }
+    const wasInContract = existingRow?.labor_status === '审核通过'
+      || (existingRow?.labor_status === '老板审核' && existingRow.contract_status === '已撤回')
+    const isInContract = nextLaborStatus === '审核通过' || (nextLaborStatus === '老板审核' && nextContractStatus === '已撤回')
+    if (!deleted && isInContract && (!wasInContract || existingRow?.deleted_at
+      || (nextLaborStatus === '审核通过' && existingRow?.labor_status !== '审核通过'))) {
+      mergedPayload.fields[CONTRACT_WORKSPACE_ENTERED_AT_FIELD] = Date.now()
     }
     await client.query(
       `INSERT INTO production_quotes

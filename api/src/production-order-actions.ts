@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import type { AppConfig } from '../../shared/config.js'
 import { enqueueProductionWithdrawalNotifications } from './production-order-notifications.js'
-import { productionContractPreviouslyIssuedSql } from './production-order-list-query.js'
+import { productionContractPreviouslyIssuedSql, productionCurrentQuoteLateralSql, productionLaborReviewSubmittedSql } from './production-order-list-query.js'
 import { confirmProductionSupplier, withdrawProductionSubmission } from './production-order-submission.js'
 import { payloadRecord, type Actor, type OrderRow } from './production-order-action-context.js'
 import type { Pool } from 'pg'
@@ -26,6 +26,8 @@ import { enqueueJob } from './job-enqueue.js'
 import { assignProductionHandler } from './production-order-assignment.js'
 import { deleteDirectlyVoidedProductionOrder } from './production-order-direct-void.js'
 import { hasProductionOwnerRole, productionNeedsCadConfirmation } from '../../shared/production-entry.js'
+import { productionSourceSkipLaborSql, productionWorkflowEventsSql } from './production-workflow-events.js'
+import { assertProductionReturnTarget } from './production-order-return.js'
 export { applyProductionContractExportStatus, enqueueProductionOrderFieldUpdate, enqueueProductionUpdate, resolveBossUnionId, revertProductionContractExportStatus, revertProductionContractIssueStatus, setProductionWorkflowStatusByRecordId } from './production-order-updates.js'
 
 function productionCommentApprovalAction(action: ProductionAction, extra?: string) {
@@ -67,6 +69,7 @@ export async function applyProductionAction(
     supplier?: string
     quoterUnionId?: string
     needLaborConfirmation?: boolean
+    returnToStatus?: string
   },
   testOnly = false,
   notificationConfig?: Pick<AppConfig, 'PUBLIC_BASE_URL' | 'WEB_BASE_URL'>,
@@ -86,6 +89,9 @@ export async function applyProductionAction(
       `SELECT po.id, po.feishu_record_id, po.quote_id, po.quote_version, po.created_by, po.create_method, po.order_type, po.void_status, po.cad_result,
               po.sample_result, po.remake_result, po.shipped, po.handler_union_id, po.salesperson_union_id, po.payload,
               po.workflow_status,
+              ${action === 'withdraw_submission' ? `current_pq.labor_status, ${productionLaborReviewSubmittedSql} AS labor_review_submitted, COALESCE(current_pq.ambiguous, false) AS related_quote_ambiguous` : `NULL::text AS labor_status, false AS labor_review_submitted, false AS related_quote_ambiguous`},
+              ${action === 'return_to_step' ? productionWorkflowEventsSql('po') : 'NULL'} AS workflow_events,
+              ${action === 'return_to_step' ? productionSourceSkipLaborSql('po') : 'NULL'} AS source_skip_labor_confirmation,
               COALESCE(
                 NULLIF(BTRIM(po.payload->>'material'), ''),
                 NULLIF(BTRIM(po.payload #>> '{fields,材质}'), ''),
@@ -109,6 +115,7 @@ export async function applyProductionAction(
               ${productionContractPreviouslyIssuedSql()} AS contract_previously_issued
          FROM production_orders po
          LEFT JOIN quotes q ON q.id = po.quote_id
+         ${action === 'withdraw_submission' ? productionCurrentQuoteLateralSql('po') : ''}
         WHERE po.id = $1 AND po.deleted_at IS NULL AND po.create_method <> 'excel'
           AND (NOT $2::boolean OR po.payload->>'origin' = 'test')
         FOR UPDATE OF po`,
@@ -146,6 +153,9 @@ export async function applyProductionAction(
       handlerUnionId: row.handler_union_id,
       orderQuantity: null,
       workflowStatus: row.workflow_status,
+      laborStatus: row.labor_status ?? null,
+      laborReviewSubmitted: row.labor_review_submitted === true,
+      relatedQuoteAmbiguous: row.related_quote_ambiguous === true,
       contractPreviouslyIssued: row.contract_previously_issued,
       isLocalProduction: row.feishu_record_id == null,
       supplier: typeof payload.supplier === 'string' ? payload.supplier : null,
@@ -167,8 +177,11 @@ export async function applyProductionAction(
           ? input.remakeResult
           : action === 'confirm_supplier'
             ? (input.needLaborConfirmation === false ? 'skip_labor' : 'confirm_labor')
-            : undefined
+            : action === 'return_to_step'
+              ? input.returnToStatus
+              : undefined
     if (!productionActionAllowed(state, action)) throw Object.assign(new Error(action === 'withdraw_submission' ? 'production_order_withdrawal_not_allowed' : 'production_order_action_forbidden'), { statusCode: 409 })
+    if (action === 'return_to_step') assertProductionReturnTarget(row, input.returnToStatus)
     if ((action === 'void' || (action === 'confirm_cad' && extra === '作废')) && !productionCanDirectVoid(state)
       && !row.handler_union_id?.trim() && !(typeof payload.handlerId === 'string' && payload.handlerId.trim())) {
       throw Object.assign(new Error('production_order_void_handler_required'), { statusCode: 409 })
@@ -300,6 +313,8 @@ export async function applyProductionAction(
       const withdrawal = await withdrawProductionSubmission(client, row, payload)
       Object.assign(patch, withdrawal.patch)
       withdrawalRecipients = withdrawal.recipientUnionIds
+    } else if (action === 'return_to_step') {
+      column.workflow_status = input.returnToStatus
     } else {
       throw Object.assign(new Error('production_order_action_invalid'), { statusCode: 400 })
     }
@@ -351,7 +366,7 @@ export async function applyProductionAction(
       try {
         if (!audit.rows[0]?.id) throw new Error('withdrawal_audit_missing')
         await enqueueProductionWithdrawalNotifications(client, notificationConfig, {
-          orderId, eventId: audit.rows[0].id, actorUnionId: session.unionId, recipientUnionIds: withdrawalRecipients,
+          orderId, eventId: audit.rows[0].id, actorUnionId: session.unionId, recipientUnionIds: withdrawalRecipients, reason: reason ?? '',
         })
       } catch (cause) {
         throw Object.assign(new Error('production_order_notification_failed', { cause }), { statusCode: 503 })

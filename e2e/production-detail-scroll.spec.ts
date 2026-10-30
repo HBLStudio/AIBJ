@@ -46,10 +46,10 @@ test(`production detail keeps one scroll container at ${viewport.width}px`, asyn
   await scroller.hover({ position: { x: 20, y: 100 } })
   await page.mouse.wheel(0, 10000)
   await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
-  const logo = form.getByRole('list', { name: '已保存的客户 Logo', exact: true }).getByText('image10.png', { exact: true })
+  const logo = form.getByRole('list', { name: '已保存的LOGO图', exact: true }).getByText('image10.png', { exact: true })
   await logo.scrollIntoViewIfNeeded()
   await expect(logo).toBeInViewport()
-  await form.getByLabel('客户 Logo', { exact: true }).setInputFiles({ name: 'pending-logo.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aXcAAAAASUVORK5CYII=', 'base64') })
+  await form.getByLabel('LOGO图', { exact: true }).setInputFiles({ name: 'pending-logo.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aXcAAAAASUVORK5CYII=', 'base64') })
   await expect(form.getByRole('img', { name: 'pending-logo.png', exact: true })).toBeVisible()
   if (desktop) {
     await expect(page.getByRole('heading', { name: '当前步骤', exact: true })).toBeInViewport()

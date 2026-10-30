@@ -1,6 +1,6 @@
 import { businessRecordIdSql } from './business-record-ids.js'
 import { productionRowHeight } from '../../shared/production-row-height.js'
-import { productionListRestrictedFields } from '../../shared/production-list-fields.js'
+import { canSeeProductionConfirmedLaborFee, productionListFieldVisible } from '../../shared/production-list-fields.js'
 import { productionListExtraPayloadSql, productionListExtraValues } from './production-order-list-extra-fields.js'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
@@ -37,6 +37,7 @@ import {
 productionColumnFilterExpressions,
 productionColumnFilterFieldTypes,
 productionListFromSql,
+  productionLaborReviewSubmittedSql,
   productionBusinessSkuSql,
   productionFollowerSkuSql,
 productionListSkuSql,
@@ -100,6 +101,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const actionKeys = await getPolicyActionKeys(pool, session, 'production')
     const creationRoles = session.grayEnabled === true ? productionCreationRoles(roles, await getPolicyRoles(pool, session, ['production'], 'production.order.create', [...roles])) : []
     const canSeeSupplier = roles.has('super_admin') || !roles.has('sales')
+    const canSeeConfirmedLaborFee = canSeeProductionConfirmedLaborFee(roles)
     const query = request.query as {
       view?: string
       category?: string
@@ -123,7 +125,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     if (!columnFilters) return reply.code(400).send({ error: 'invalid_production_column_filters' })
     const sortField = parseSortField(query.sortField, productionSortExpressions)
     if (sortField === null) return reply.code(400).send({ error: 'invalid_production_sort_field' })
-    if (!canSeeSupplier && (productionListRestrictedFields.has(sortField ?? '') || columnFilters.some((filter) => productionListRestrictedFields.has(filter.field)))) {
+    if (!productionListFieldVisible(sortField ?? '', canSeeSupplier, canSeeConfirmedLaborFee) || columnFilters.some((filter) => !productionListFieldVisible(filter.field, canSeeSupplier, canSeeConfirmedLaborFee))) {
       return reply.code(403).send({ error: 'production_supplier_forbidden' })
     }
     const sortDirection = query.sortDirection === 'asc' ? 'ASC' : 'DESC'
@@ -204,6 +206,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       created_at: string
       contract_status: string | null
       labor_status: string | null
+      labor_review_submitted: boolean
       contract_previously_issued: boolean
       related_quote_ambiguous: boolean
       sync_status: string | null
@@ -216,7 +219,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       list_payload: unknown
     }>(
       `SELECT po.id, po.feishu_record_id, ${businessRecordIdSql('production', 'po.id')} AS business_id, ${productionColumnFilterExpressions.mabangOrder.expression} AS mabang_order,
-              ${productionListExtraPayloadSql(canSeeSupplier)} AS list_payload,
+              ${productionListExtraPayloadSql(canSeeSupplier, canSeeConfirmedLaborFee)} AS list_payload,
               (SELECT value->'rowHeight' FROM system_settings WHERE key = 'production_row_height:' || po.id::text) AS row_height,
               po.sku, po.payload->>'sku' AS payload_sku,
               q.payload #>> '{fields,SKU}' AS quote_sku,
@@ -246,6 +249,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
               CASE WHEN COALESCE(current_pq.ambiguous, false) THEN '关联工费记录不唯一' ELSE current_pq.contract_status END AS contract_status,
               current_pq.labor_status,
               COALESCE(current_pq.contract_previously_issued, false) AS contract_previously_issued,
+              ${productionLaborReviewSubmittedSql} AS labor_review_submitted,
               COALESCE(current_pq.ambiguous, false) AS related_quote_ambiguous,
               ${productionSyncStatusSql} AS sync_status
          FROM ${productionListFromSql}
@@ -298,7 +302,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     )
     const columnFilterFields = await loadSelectColumnFilterFields(pool, {
       fromSql: productionListFromSql,
-      expressions: Object.fromEntries(Object.entries(productionColumnFilterExpressions).filter(([field]) => canSeeSupplier || !productionListRestrictedFields.has(field))),
+      expressions: Object.fromEntries(Object.entries(productionColumnFilterExpressions).filter(([field]) => productionListFieldVisible(field, canSeeSupplier, canSeeConfirmedLaborFee))),
       columnFilters,
       baseConditions,
       baseValues: summaryValues,
@@ -313,6 +317,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       total: Number(filteredTotal.rows[0]?.count ?? 0),
       permissions: {
         canSeeSupplier,
+        canSeeConfirmedLaborFee,
         createManual: session.grayEnabled === true && canCreateProductionOrder(roles) && creationRoles.length > 0,
         creationRoles,
         editSalesFields: actionKeys.has('production.order.edit_sales'),
@@ -362,6 +367,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
           handlerUnionId: row.handler_union_id,
           orderQuantity: null,
           workflowStatus: row.workflow_status,
+          laborStatus: row.labor_status,
+          laborReviewSubmitted: row.labor_review_submitted,
           needsCadConfirmation: row.payload_needs_cad_confirmation !== 'false',
         }
         const voided = productionIsVoid(state)
@@ -374,7 +381,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         })
         const productImages = listProductionImages(row.id, row.product_images, '产品图')
         return {
-          ...productionListExtraValues(row.id, row.list_payload, canSeeSupplier),
+          ...productionListExtraValues(row.id, row.list_payload, canSeeSupplier, canSeeConfirmedLaborFee),
           id: row.id,
           rowHeight: productionRowHeight(row.row_height),
           actions: productionListActions(state, { roles, actionKeys, unionId: session.unionId, salespersonUnionId: row.salesperson_union_id }),
@@ -409,6 +416,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
           orderStatus: row.contract_status?.trim() || null,
           relatedQuoteAmbiguous: row.related_quote_ambiguous,
           syncStatus: row.sync_status,
+          saleCurrency: row.sale_currency || null,
           salePrice: row.sale_price == null ? null : {
             amount: Number(row.sale_price),
             currency: row.sale_currency || 'CNY',

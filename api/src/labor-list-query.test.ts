@@ -183,10 +183,15 @@ test('labor list 采购成本 filter and sort use related jewelry quote then 报
   assert.doesNotMatch(laborPurchaseCostSql, /l\.final_amount/)
 })
 
-test('contract ownerConfirmedAt date filter uses Shanghai calendar date', () => {
+test('contract entry time drives Shanghai date filters, sorting and historical fallback', () => {
   assert.equal(contractColumnFilterExpressions.ownerConfirmedAt.type, 'date')
   assert.match(contractColumnFilterExpressions.ownerConfirmedAt.expression, /AT TIME ZONE 'Asia\/Shanghai'/)
   assert.match(contractSortExpressions.ownerConfirmedAt, /老板已确认的时间/)
+  assert.match(contractSortExpressions.ownerConfirmedAt, /合同模块进入时间/)
+  assert.match(contractSortExpressions.ownerConfirmedAt, /production_order\.confirm_supplier/)
+  assert.match(contractSortExpressions.ownerConfirmedAt, /skipLaborConfirmation/)
+  assert.match(contractSortExpressions.ownerConfirmedAt, /labor\.approve/)
+  assert.match(contractSortExpressions.ownerConfirmedAt, /c\.created_at/)
   assert.match(contractSortExpressions.ownerConfirmedAt, /timestamptz/)
 })
 

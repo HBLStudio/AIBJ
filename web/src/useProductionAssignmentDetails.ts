@@ -37,7 +37,7 @@ export function useProductionAssignmentDetails(detail: ProductionDetail | null, 
     addFiles: (slot: AssignmentFileSlot, selected: File[]) => {
       const existing = detail?.[slot]?.length ?? 0
       if (existing + files[slot].length + selected.length > 10) { setError('每类附件最多 10 个。'); return }
-      if (slot !== 'dxfFiles' && selected.some((file) => !file.type.startsWith('image/'))) { setError('产品图片和客户 Logo 只能上传图片。'); return }
+      if (slot !== 'dxfFiles' && selected.some((file) => !file.type.startsWith('image/'))) { setError('产品图片和LOGO图只能上传图片。'); return }
       if ([...attachmentSlots.flatMap((key) => files[key]), ...selected].reduce((sum, file) => sum + file.size, 0) > 16 * 1024 * 1024) { setError('附件合计不能超过 16MB。'); return }
       setFiles((current) => ({ ...current, [slot]: [...current[slot], ...selected] })); setError('')
     },
@@ -45,7 +45,7 @@ export function useProductionAssignmentDetails(detail: ProductionDetail | null, 
     validate: () => {
       const parsed = assignmentDetailsSchema.safeParse(values)
       if (parsed.success) return true
-      setError(manualProductionErrorMessages[parsed.error.issues[0]?.message] || '请检查补充资料：金额及数量须不小于 0，马帮订单最多 200 字、报价明细及备注最多 8000 字。')
+      setError(manualProductionErrorMessages[parsed.error.issues[0]?.message] || '请检查补充资料：金额及数量须不小于 0，马帮订单最多 200 字、报价明细及业务备注最多 8000 字。')
       return false
     },
     appendFiles: (body: FormData) => { for (const slot of attachmentSlots) for (const file of files[slot]) body.append(slot, file) },

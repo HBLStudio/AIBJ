@@ -18,6 +18,11 @@ export type OrderRow = {
   payload: unknown
   contract_exported_at: Date | string | null
   workflow_status: string | null
+  labor_status?: string | null
+  labor_review_submitted?: boolean
+  related_quote_ambiguous?: boolean
+  workflow_events?: unknown
+  source_skip_labor_confirmation?: boolean | null
   material: string | null
 }
 

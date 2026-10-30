@@ -120,12 +120,12 @@ test('confirm supplier keeps skipLaborConfirmation while Feishu production field
   assert.doesNotMatch(inbound, /productionPayloadSkipsLabor|INSERT INTO production_orders|UPDATE production_orders/)
 })
 
-test('skip labor does not rewrite already approved unissued quotes', async () => {
-  const queries: Array<{ sql: string }> = []
+test('skip labor refreshes entry time without rewriting already approved status', async () => {
+  const queries: Array<{ sql: string; params?: unknown[] }> = []
   await applySkipLaborConfirmationToQuotes(
     {
-      query: async (sql) => {
-        queries.push({ sql })
+      query: async (sql, params) => {
+        queries.push({ sql, params })
         if (sql.includes('FROM production_quotes')) {
           return {
             rows: [{
@@ -143,4 +143,7 @@ test('skip labor does not rewrite already approved unissued quotes', async () =>
     'rec-prod-2',
   )
   assert.equal(queries.some((item) => item.sql.includes('SET labor_status = \'审核通过\'')), false)
+  const entry = queries.find((item) => item.sql.includes('SET payload = jsonb_set'))
+  assert.equal(entry?.params?.[0], 'pq-2')
+  assert.ok(Math.abs(JSON.parse(String(entry?.params?.[1])).合同模块进入时间 - Date.now()) < 5_000)
 })

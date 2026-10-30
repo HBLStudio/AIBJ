@@ -4,6 +4,8 @@ import { productionFields } from '../web/src/productionWorkspaceTypes'
 export async function fixture(page: Page, role = 'sales', allColumns = false, createManual = false, visibleFields?: string[]) {
   const writes: Array<{ url: string; body: Record<string, unknown> }> = []
   const personalViews: Array<Record<string, unknown>> = []
+  const publicColumnWrites: Array<Record<string, unknown>> = []
+  let publicColumns: Record<string, unknown> | null = null
   let listReads = 0
   let failNext = 0
   let failList = false
@@ -22,7 +24,7 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
     salePrice: { amount: 15, currency: 'CNY', exchangeRate: 1, rmb: 15 }, quoteDetails: '', remark: '',
     status: '待指派跟单员', createMethod: 'manual', createMethodLabel: '人工创建',
     cadResult: null, sampleResult: null, shipped: null, voided: false, complete: false,
-    handler: { unionId: 'follower', name: '测试跟单员' }, salesperson: { unionId: 'sales', name: '测试业务员' },
+    handler: { unionId: 'follower', name: '测试跟单员' } as { unionId: string; name: string } | null, salesperson: { unionId: 'sales', name: '测试业务员' },
     gramWeight: '1.2', castingWeight: '2.3', supplier: '', quoter: null as { unionId: string; name: string } | null, purchaser: null as { unionId: string; name: string } | null, followerRequirements: '按供应商确认要求制作', customerLogos: [], dxfFiles: [], packagingImages: [], cadImages: [],
     createdAt: '2026-10-28T01:00:00Z',
   }))
@@ -39,6 +41,10 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
     // An empty 200 event stream repeatedly reconnects and refreshes the list.
     // No live events are required in these isolated table editing tests.
     if (url.pathname === '/api/quotes/events') return route.fulfill({ status: 204 })
+    if (url.pathname === '/api/production-workspace/public-columns') {
+      if (route.request().method() === 'PUT') { publicColumns = route.request().postDataJSON() as Record<string, unknown>; publicColumnWrites.push(publicColumns) }
+      return route.fulfill({ json: { columns: publicColumns } })
+    }
     if (url.pathname === '/api/production-workspace/personal-views' && route.request().method() === 'GET') return route.fulfill({ json: { views: personalViews, maxViews: 20 } })
     if (url.pathname === '/api/production-workspace/personal-views' && route.request().method() === 'POST') {
       const body = route.request().postDataJSON() as Record<string, unknown>
@@ -86,13 +92,6 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
     if (url.pathname === '/api/production-orders/handlers') return route.fulfill({ json: { users: [{ unionId: 'follower', name: '测试跟单员', avatarUrl: '/test-avatar.svg' }, { unionId: 'follower-new', name: '新跟单员', avatarUrl: '/test-avatar.svg' }] } })
     if (url.pathname === '/api/production-workspace/quoters') return route.fulfill({ json: { users: [{ unionId: 'quoter-new', name: '新报价员', avatarUrl: '/test-avatar.svg' }] } })
     if (url.pathname === '/api/production-workspace/suppliers') return route.fulfill({ json: { suppliers: [{ name: '测试供应商', purchaserUnionId: 'purchaser-new', purchaserName: '新采购员' }] } })
-    if (url.pathname.endsWith('/handler-assignment') && route.request().method() === 'PATCH') {
-      const body = route.request().postDataJSON() as Record<string, unknown>
-      writes.push({ url: url.pathname, body })
-      const target = records.find((record) => url.pathname === '/api/production-workspace/' + record.id + '/handler-assignment')!
-      target.handler = { unionId: String(body.handlerId), name: '新跟单员' }
-      return route.fulfill({ json: { saved: true } })
-    }
     const detailRecord = records.find((record) => url.pathname === '/api/production-workspace/' + record.id)
     if (route.request().method() === 'GET' && detailRecord) return route.fulfill({ json: { ...detailRecord, canEditSalesFields: role === 'sales', canEditFollowerFields: role === 'order_follower', actions: [], payload: { needsCadConfirmation: false }, productImages: [], sampleImages: [] } })
     if (route.request().method() === 'PATCH') {
@@ -108,7 +107,8 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
         else if (key === 'orderQuantity') target.orderQuantity = String(value)
         else Object.assign(target, { [key]: value })
       }
-      if (body.quoterUnionId) target.quoter = { unionId: String(body.quoterUnionId), name: '新报价员' }
+      if ('handlerId' in body) target.handler = body.handlerId === null ? null : { unionId: String(body.handlerId), name: body.handlerId === 'follower' ? '测试跟单员' : '新跟单员' }
+      if ('quoterUnionId' in body) target.quoter = body.quoterUnionId === null ? null : { unionId: String(body.quoterUnionId), name: '新报价员' }
       if (body.supplier) target.purchaser = { unionId: 'purchaser-new', name: '新采购员' }
       if (target.orderType === '样品') target.needsMold = false
       return route.fulfill({ json: url.pathname.endsWith('/row-height') ? { rowHeight: target.rowHeight } : { ok: true, saved: true } })
@@ -117,15 +117,28 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
   })
   await page.goto('/production-orders')
   await expect(page.locator('tbody tr')).toHaveCount(6, { timeout: 20000 })
-  return { records, writes, reads: () => listReads, fail: (status = 503) => { failNext = status }, failRefresh: () => { failList = true }, hold: () => { delay = new Promise<void>((done) => { release = done }) }, release: () => { release?.(); delay = undefined } }
+  return { records, writes, publicColumnWrites, publicColumns: () => publicColumns, reads: () => listReads, fail: (status = 503) => { failNext = status }, failRefresh: () => { failList = true }, hold: () => { delay = new Promise<void>((done) => { release = done }) }, release: () => { release?.(); delay = undefined } }
 }
 
 export const cell = (page: Page, field: string, row = 0) => page.locator('.production-workspace-table tbody tr').nth(row).locator('[data-production-field="' + field + '"]')
-export async function edit(page: Page, field: string, row = 0) { await cell(page, field, row).getByRole('button', { name: /^编辑 / }).click(); return cell(page, field, row).locator('input, textarea, select, [role=combobox]') }
+export async function edit(page: Page, field: string, row = 0) {
+  const target = cell(page, field, row)
+  if (field === 'handler' || field === 'quoter') await target.click({ position: { x: 3, y: 3 } })
+  const trigger = target.getByRole('button', { name: /^编辑 / })
+  if (await trigger.isVisible()) await trigger.click()
+  else await target.dblclick({ position: { x: 3, y: 3 } })
+  return target.locator('input, textarea, select, [role=combobox]')
+}
 
 
 export async function saveChanges(page: Page) {
   const save = page.getByRole('button', { name: /^保存/ })
   await save.click()
   await expect(save).not.toHaveText('保存中…')
+}
+
+export async function collapseComments(page: Page) {
+  await expect(page.getByRole('button', { name: /^(收起|展开)评论区$/ })).toBeVisible({ timeout: 20000 })
+  const collapse = page.getByRole('button', { name: '收起评论区', exact: true })
+  if (await collapse.isVisible()) await collapse.click()
 }

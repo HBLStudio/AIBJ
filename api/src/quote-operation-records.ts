@@ -8,7 +8,7 @@ import { getQuoteByIdOrFeishu } from './quote-store.js'
 
 type OperationRow = {
   id: string
-  kind: 'create' | 'approval' | 'save'
+  kind: 'create' | 'approval' | 'save' | 'maintenance'
   action: string
   actor_name: string | null
   actor_union_id: string | null
@@ -127,10 +127,12 @@ const actionLabels: Record<string, string> = {
   'labor.reader_export': '导出工费审核记录',
   'production_order.create': '创建合同下单',
   'production_order.withdraw_submission': '跟单撤回提交',
+  'production_order.return_to_step': '生产单退回前置节点',
   'supplier_contract.create': '创建供应商合同',
   'supplier_contract.update': '更新供应商合同',
   'contract.export': '导出合同',
   'contract.export.save': '导出合同并留档',
+  'ops.production_workspace.clear': '清理生产工作台',
 }
 
 export const WORKFLOW_SAVE_ACTIONS = ['quote.submit_review.save', 'quote.approve.save', 'quote.return.save', 'quote.transfer.save'] as const
@@ -182,6 +184,7 @@ export function operationLabel(action: string) {
 }
 
 export function operationKind(action: string): OperationRow['kind'] {
+  if (action === 'ops.production_workspace.clear') return 'maintenance'
   if (CREATE_OPERATION_ACTIONS.has(action)) return 'create'
   if (action === 'contract.export' || action === 'quote.export' || action === 'labor.reader_export' || action.endsWith('.save')) return 'save'
   return 'approval'
@@ -192,6 +195,14 @@ export function operationStatusChange(before: unknown, after: unknown) {
   const afterStatus = operationStatusLabel(after)
   if (!beforeStatus || !afterStatus || beforeStatus === afterStatus) return { beforeStatus: null, afterStatus: null }
   return { beforeStatus, afterStatus }
+}
+
+function operationReason(action: string, value: unknown) {
+  const reason = text(value)
+  if (action === 'ops.production_workspace.clear' && reason === 'user_confirmed_workbench_clear') {
+    return '历史生产单已从工作台清理，保留审计记录。'
+  }
+  return reason
 }
 
 export function publicOperationRecordId(value: unknown) {
@@ -229,7 +240,7 @@ export function mapOperationRecord(row: {
     actorName: row.actor_name ?? '系统',
     actorUnionId: row.actor_union_id,
     ...operationStatusChange(row.before_value?.status, row.after_value?.status),
-    reason: text(row.after_value?.reason),
+    reason: operationReason(row.action, row.after_value?.reason),
     sourceRecordId: operationSourceRecordId(row.after_value),
     createdAt: row.created_at,
   }
