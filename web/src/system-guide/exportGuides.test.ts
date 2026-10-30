@@ -39,14 +39,15 @@ test('quotation field order stays aligned with the actual workbook columns', () 
   assert.deepEqual(guide('quote-excel').fields.map((field) => field.name), QUOTE_EXPORT_COLUMNS.map((field) => field.header))
 })
 
-test('inventory guide includes every original template column, preserving its two image offsets', async () => {
+test('inventory guide includes every original template column after three image columns', async () => {
   const original = await headers('库存sku上传模板.xlsx', '库存sku上传模板', 1)
   const fields = guide('production-inventory').fields
-  assert.deepEqual(fields.map((field) => field.name), ['产品图', 'CAD图', ...original])
-  assert.equal(fields.length, 79)
-  assert.equal(fields.at(-1)?.column, 'CA')
+  assert.deepEqual(fields.map((field) => field.name), ['产品图', 'CAD图', 'LOGO图', ...original])
+  assert.equal(fields.length, 80)
+  assert.equal(fields.at(-1)?.column, 'CB')
   assert.match(fields.find((field) => field.column === 'B')!.description, /固定留空/)
-  assert.match(fields.find((field) => field.column === 'AX')!.description, /不写数据/)
+  assert.match(fields.find((field) => field.column === 'C')!.description, /固定留空/)
+  assert.match(fields.find((field) => field.column === 'AY')!.description, /不写数据/)
 })
 
 test('confirmed labor guide preserves the two plate fees and the blank AD column', async () => {

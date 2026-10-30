@@ -19,7 +19,8 @@ export type ProductionInventoryExportRow = {
 const TEMPLATE_COLUMN_COUNT = 77
 const PRODUCT_IMAGE_COLUMN = 1
 const CAD_IMAGE_COLUMN = 2
-const TEMPLATE_COLUMN_OFFSET = 2
+const LOGO_IMAGE_COLUMN = 3
+const TEMPLATE_COLUMN_OFFSET = 3
 
 function copyCellStyle(source: ExcelJS.Cell, target: ExcelJS.Cell) {
   target.style = structuredClone(source.style)
@@ -43,7 +44,7 @@ export async function createProductionInventoryWorkbook(rows: ProductionInventor
     copyCellStyle(source.getCell(1, column), target)
     sheet.getColumn(targetColumn).width = source.getColumn(column).width
   }
-  for (const [column, label] of [[PRODUCT_IMAGE_COLUMN, '产品图'], [CAD_IMAGE_COLUMN, 'CAD图']] as const) {
+  for (const [column, label] of [[PRODUCT_IMAGE_COLUMN, '产品图'], [CAD_IMAGE_COLUMN, 'CAD图'], [LOGO_IMAGE_COLUMN, 'LOGO图']] as const) {
     const target = sheet.getCell(1, column)
     target.value = label
     copyCellStyle(source.getCell(1, TEMPLATE_COLUMN_COUNT), target)
@@ -57,22 +58,24 @@ export async function createProductionInventoryWorkbook(rows: ProductionInventor
     }
     copyCellStyle(source.getCell(2, TEMPLATE_COLUMN_COUNT), row.getCell(PRODUCT_IMAGE_COLUMN))
     copyCellStyle(source.getCell(2, TEMPLATE_COLUMN_COUNT), row.getCell(CAD_IMAGE_COLUMN))
-    row.getCell('C').value = item.sku || null
-    row.getCell('C').numFmt = '@'
-    row.getCell('D').value = item.requirements || null
-    row.getCell('E').value = PRODUCTION_INVENTORY_SKU_STATUS
-    row.getCell('S').value = PRODUCTION_INVENTORY_WAREHOUSE
-    row.getCell('Y').value = item.supplier || null
-    row.getCell('AD').value = item.salesperson || null
-    row.getCell('AE').value = item.purchaser || null
-    row.getCell('CA').value = item.salesperson || null
+    copyCellStyle(source.getCell(2, TEMPLATE_COLUMN_COUNT), row.getCell(LOGO_IMAGE_COLUMN))
+    row.getCell('D').value = item.sku || null
+    row.getCell('D').numFmt = '@'
+    row.getCell('E').value = item.requirements || null
+    row.getCell('F').value = PRODUCTION_INVENTORY_SKU_STATUS
+    row.getCell('T').value = PRODUCTION_INVENTORY_WAREHOUSE
+    row.getCell('Z').value = item.supplier || null
+    row.getCell('AE').value = item.salesperson || null
+    row.getCell('AF').value = item.purchaser || null
+    row.getCell('CB').value = item.salesperson || null
     row.getCell(PRODUCT_IMAGE_COLUMN).value = null
     row.getCell(CAD_IMAGE_COLUMN).value = null
+    row.getCell(LOGO_IMAGE_COLUMN).value = null
     if (item.combinedImage?.buffer?.length) {
       const imageId = workbook.addImage({ buffer: item.combinedImage.buffer as unknown as NonNullable<ExcelJS.Image['buffer']>, extension: item.combinedImage.extension })
       sheet.addImage(imageId, { tl: { col: PRODUCT_IMAGE_COLUMN - 1, row: index + 1 }, ext: { width: 240, height: 120 }, editAs: 'oneCell' })
     }
-    // The original AV (库存图片地址), now AX, and other unmapped columns stay empty.
+    // The original AV (库存图片地址), now AY, and other unmapped columns stay empty.
   }
   const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(exportedAt).replaceAll('-', '')
   return { buffer: Buffer.from(await workbook.xlsx.writeBuffer()), fileName: `库存SKU_${day}.xlsx` }
