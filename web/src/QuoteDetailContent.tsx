@@ -8,7 +8,6 @@ import { isKGoldPlainChainCatalogQuote, isKGoldPlainChainEditableGroup, K_GOLD_P
 import { isGoldMaterial, type QuoteCalculation } from "../../shared/quote-calculation";
 import { ReferencePickerModal } from "./ReferencePickerModal";
 import { QuoteDetailGroup } from "./QuoteDetailGroup";
-import { QuoteCostTotals } from "./QuoteCostTotals";
 import { QuoterCostFormula } from "./QuoterCostFormula";
 import { applyReferencePickerSelection } from "./quote-detail-reference";
 import {
@@ -77,6 +76,7 @@ export function QuoteDetailContent({
   const detailMenuButtonRef = useRef<HTMLButtonElement>(null);
   const [activeQuoterGroup, setActiveQuoterGroup] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ group: string; groupKeys: string[]; initialRows: DetailRow[]; rows: DetailRow[] } | null>(null);
+  const canEditEditor = canEditRows && !isSalesView;
   const editorChanged = Boolean(editor && JSON.stringify(editor.initialRows) !== JSON.stringify(editor.rows));
   const setEditorRows: Dispatch<SetStateAction<DetailRow[]>> = (updater) => setEditor((current) => current ? { ...current, rows: typeof updater === "function" ? updater(current.rows) : updater } : current);
   const closeEditor = () => { setPicker(null); setEditor(null); };
@@ -86,13 +86,13 @@ export function QuoteDetailContent({
       : [group];
     const initialRows = rows.filter((row) => groupKeys.includes(row.groupKey));
     const draft = [...initialRows];
-    if (isKGoldPlainChainEditableGroup(group) && !draft.length) {
+    if (canEditEditor && isKGoldPlainChainEditableGroup(group) && !draft.length) {
       draft.push({ id: crypto.randomUUID(), groupKey: group, sourceType: "custom", auxiliaryInfo: "", unitPrice: "", quantity: "1", subtotal: formatMoneyNumber(calculation?.breakdown[group] ?? 0), note: "" });
     }
     setEditor({ group, groupKeys, initialRows, rows: draft });
   };
   const applyEditor = () => {
-    if (!editor || !editorChanged || !canEditRows || saving) return;
+    if (!editor || !editorChanged || !canEditEditor || saving) return;
     setRows((current) => [...current.filter((row) => !editor.groupKeys.includes(row.groupKey)), ...editor.rows]);
     if (editor.initialRows.some((row) => row.groupKey === CASTING_FEE_GROUP) && !editor.rows.some((row) => row.groupKey === CASTING_FEE_GROUP)) onCastingFeeDeleted();
     setDirty(true);
@@ -199,7 +199,7 @@ export function QuoteDetailContent({
   );
   return (
     <>
-      {showQuoterFormula && <QuoterCostFormula calculation={calculation} rows={rows} material={material} canEdit={canEditRows} editableGroups={formulaEditableGroups} requiredCostItems={formulaCostItems} onEditGroup={(group) => openEditor(group)} />}
+      {showQuoterFormula && <QuoterCostFormula calculation={calculation} rows={rows} material={material} editableGroups={formulaEditableGroups} requiredCostItems={formulaCostItems} onEditGroup={loaded && !loadError ? openEditor : undefined} />}
       <div className={showDetailSection && (!catalogQuote || isSalesView) ? "min-w-0 overflow-hidden rounded-lg border border-[#dce5e6] bg-white" : "hidden"}>
         <div className="flex items-center justify-between border-b border-[#edf1f2] px-4 py-3">
           <h3 className="text-sm font-semibold text-[#2a3c45]">{sectionTitle}</h3>
@@ -238,8 +238,7 @@ export function QuoteDetailContent({
         </div>
         {isSalesView && (
           <div className="space-y-3 border-b border-[#edf1f2] px-4 py-3">
-            <QuoterCostFormula calculation={calculation} rows={rows} material={material} canEdit={false} editableGroups={formulaEditableGroups} requiredCostItems={formulaCostItems} embedded />
-            <QuoteCostTotals calculation={calculation} />
+            <QuoterCostFormula calculation={calculation} rows={rows} material={material} editableGroups={formulaEditableGroups} requiredCostItems={formulaCostItems} onEditGroup={loaded && !loadError ? openEditor : undefined} embedded />
           </div>
         )}
         {!catalogQuote && !isSalesView && shown.length > 0 && (
@@ -299,8 +298,8 @@ export function QuoteDetailContent({
           onClose={() => setPicker(null)}
         />
       )}
-      {editor && <QuoteDetailEditorDialog title={editor.group === "半成品工费" ? "半成品工费明细" : groupLabel(editor.group)} changed={editorChanged} canApply={canEditRows} saving={saving} onCancel={closeEditor} onApply={applyEditor}>
-        {editor.groupKeys.map((groupKey) => <QuoteDetailGroup key={groupKey} groupKey={groupKey} groupRows={editor.rows.filter((row) => row.groupKey === groupKey)} material={material} setRows={setEditorRows} setDirty={() => {}} setPicker={setPicker} canEdit={canEditRows} isSalesView={false} createCastingRow={createCastingRow} hideTitle />)}
+      {editor && <QuoteDetailEditorDialog title={editor.group === "半成品工费" ? "半成品工费明细" : groupLabel(editor.group)} changed={editorChanged} canApply={canEditEditor} saving={saving} onCancel={closeEditor} onApply={applyEditor}>
+        {editor.groupKeys.map((groupKey) => <QuoteDetailGroup key={groupKey} groupKey={groupKey} groupRows={editor.rows.filter((row) => row.groupKey === groupKey)} material={material} setRows={setEditorRows} setDirty={() => {}} setPicker={setPicker} canEdit={canEditEditor} isSalesView={isSalesView} createCastingRow={createCastingRow} hideTitle />)}
       </QuoteDetailEditorDialog>}
     </>
   );

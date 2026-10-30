@@ -139,7 +139,6 @@ export function QuoterCostFormula({
   calculation,
   rows,
   material,
-  canEdit,
   editableGroups,
   requiredCostItems,
   embedded = false,
@@ -148,7 +147,6 @@ export function QuoterCostFormula({
   calculation: QuoteCalculation | null
   rows: DetailRow[]
   material: string
-  canEdit: boolean
   editableGroups: readonly string[]
   requiredCostItems: readonly string[]
   embedded?: boolean
@@ -229,10 +227,10 @@ export function QuoterCostFormula({
   }
 
   const renderItem = (item: (typeof ITEMS)[number], index: number, showPlus: boolean, fill = false) => {
-    const editable = Boolean(canEdit && item.groups?.some((group) => editableGroups.includes(group)))
+    const viewable = Boolean(item.groups?.some((group) => editableGroups.includes(group)))
     const amount = values?.[item.key] ?? 0
     const hasAmount = money(amount) !== '0.00'
-    const chipClass = `formula-chip-in group relative rounded-md border px-3 py-2 text-center ${fill ? 'w-full' : ''} ${hasAmount ? 'border-[#dce5e6] bg-white text-[#2a3c45]' : 'border-[#f4c8be] bg-danger-surface text-danger'} ${interactive && editable ? 'cursor-pointer hover:border-[#9aa8ad] hover:bg-[#f4f7f6] focus:outline-none focus:ring-2 focus:ring-[#dce5e6]' : 'cursor-default'}`
+    const chipClass = `formula-chip-in group relative rounded-md border px-3 py-2 text-center ${fill ? 'w-full' : ''} ${hasAmount ? 'border-[#dce5e6] bg-white text-[#2a3c45]' : 'border-[#f4c8be] bg-danger-surface text-danger'} ${interactive && viewable ? 'cursor-pointer hover:border-[#9aa8ad] hover:bg-[#f4f7f6] focus:outline-none focus:ring-2 focus:ring-[#dce5e6]' : 'cursor-default'}`
     const describedBy = hover?.key === item.key ? `formula-preview-${item.key}` : undefined
     const chipBody = <><strong className="block text-base tabular-nums">{money(amount)}</strong><span className={`text-xs ${hasAmount ? 'text-[#607078]' : 'text-[#b42318]'}`}>{item.label}</span></>
     return <span key={item.key} className={fill ? 'block min-w-0 w-full' : 'inline-flex shrink-0 items-center gap-2 whitespace-nowrap'}>
@@ -242,8 +240,8 @@ export function QuoterCostFormula({
             type="button"
             data-quote-cost-item={item.label}
             aria-describedby={describedBy}
-            aria-disabled={!editable}
-            disabled={!editable}
+            aria-disabled={!viewable}
+            disabled={!viewable}
             onMouseEnter={(event) => showPreview(item.key, event.currentTarget)}
             onFocus={(event) => showPreview(item.key, event.currentTarget)}
             onMouseLeave={scheduleHidePreview}
@@ -303,6 +301,7 @@ export function QuoterCostFormula({
   if (embedded) {
     return <>
       {formulaBar}
+      <QuoteCostTotals calculation={calculation} plateFeeSlot={plateFeeItem ? renderItem(plateFeeItem, 0, false, true) : undefined} />
       {hoverTooltip}
       {emptyNote}
     </>
