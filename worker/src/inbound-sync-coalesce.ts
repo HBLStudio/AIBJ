@@ -28,6 +28,7 @@ export async function completeSiblingInboundSyncJobs(
             AND last_error IN ('Data not ready, please try again later', 'external_request_timeout')
             AND COALESCE(payload->>'action', 'changed') IN ('added', 'changed')))
         AND (leased_until IS NULL OR leased_until < now())
+        AND available_at <> 'infinity'::timestamptz
         AND id <> $1
         AND payload->>'recordId' = $2
         AND created_at <= $3

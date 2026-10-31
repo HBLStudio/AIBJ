@@ -36,6 +36,7 @@ export async function deferSiblingInboundReads(
       WHERE job_type = $1 AND payload->>'recordId' = $2
         AND (payload->>'tableId') IS NOT DISTINCT FROM $3::text
         AND id <> $5 AND status IN ('pending', 'retrying')
+        AND available_at <> 'infinity'::timestamptz
         AND (leased_until IS NULL OR leased_until < now())
         AND COALESCE(payload->>'outboxId', '') = ''
         AND COALESCE(payload->>'action', 'changed') IN ('added', 'changed')
@@ -56,6 +57,7 @@ export const TRANSIENT_INBOUND_COOLDOWN_SQL = `NOT (
        AND cooling_read.payload->>'recordId' = queued_job.payload->>'recordId'
        AND (cooling_read.payload->>'tableId') IS NOT DISTINCT FROM (queued_job.payload->>'tableId')
        AND cooling_read.status = 'retrying'
+       AND cooling_read.available_at <> 'infinity'::timestamptz
        AND (cooling_read.available_at > now() OR cooling_read.attempts > queued_job.attempts)
        AND cooling_read.last_error IN ('Data not ready, please try again later', 'external_request_timeout')
        AND COALESCE(cooling_read.payload->>'outboxId', '') = ''
