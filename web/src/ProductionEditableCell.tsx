@@ -54,7 +54,7 @@ export function ProductionEditableCell({ field, label, record, access, editing, 
   const fillHandle = <ProductionCellFillHandle fill={fill} field={field} label={label} record={record} disabled={draft?.status === 'saving' || editing.batchSaving} />
   if (editor.kind === 'text' || editor.kind === 'textarea') return <><ProductionTextCellEditor field={field} label={label} name={name} record={record} editor={editor} editing={editing} focused={focused} active={active} disabled={draft?.status === 'saving' || editing.batchSaving || editing.saving > 0 || fill.applying} control={control} root={editingRoot} onCancel={cancelEditing}>
     <ProductionCellDisplay name={name} label={label} disabled={draft?.status === 'saving' || editing.batchSaving || editing.saving > 0 || fill.applying} busy={draft?.status === 'saving'} error={draft?.status === 'error' ? draft.error : undefined} pending={draft?.status === 'pending'} number={false} onEdit={() => editing.begin(key, field, label, record, editor)}>
-      <span className="min-w-0 flex-1">{draft ? <span className="line-clamp-3 whitespace-pre-wrap leading-5" style={workspaceListTextClampStyle}>{draft.value || '—'}</span> : children}</span>
+      <span className="min-w-0 flex-1">{draft ? <span className={'line-clamp-3 whitespace-pre-wrap leading-5' + (field === 'mabangOrder' ? ' break-all' : '')} style={workspaceListTextClampStyle}>{draft.value || '—'}</span> : children}</span>
     </ProductionCellDisplay>
   </ProductionTextCellEditor>{fillHandle}</>
   if (active && draft) {

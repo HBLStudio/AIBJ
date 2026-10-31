@@ -15,7 +15,7 @@ function personCell(person: ProductionListRecord['handler']) {
 
 export function productionCell(field: string, record: ProductionListRecord, attachmentEdit: ProductionAttachmentCellEdit | undefined) {
   if (field === 'image') return <ProductionListProductImage record={record} edit={attachmentEdit} />
-  if (field === 'mabangOrder') return <span className="block truncate" title={record.mabangOrder || undefined}>{record.mabangOrder || '—'}</span>
+  if (field === 'mabangOrder') return <span className="line-clamp-3 whitespace-pre-wrap break-all leading-5" style={workspaceListTextClampStyle} title={record.mabangOrder || undefined}>{record.mabangOrder || '—'}</span>
   if (field === 'sku') {
     const source = record.followerSku ? '跟单 SKU' : record.businessSku ? '业务 SKU' : '未填写'
     return <span className="block truncate font-medium text-[#40525b]" title={`${record.sku || '未填写'} · 来源：${source}`}>{record.sku || '未填写'}</span>
