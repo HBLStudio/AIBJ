@@ -1,4 +1,13 @@
 import { defaultProductionColumnOrder, defaultProductionFrozenFieldIds, productionColumnStorageKey, productionFieldById } from './productionWorkspaceTypes'
+import { pinWorkspaceFrozenColumns } from './workspaceStickyColumns'
+
+export function reorderProductionListColumns(order: string[], frozen: string[], source: string, target: string, after: boolean) {
+  if (source === target || !order.includes(source) || !order.includes(target)) return { order, frozen }
+  const next = pinWorkspaceFrozenColumns(order, frozen).filter((id) => id !== source)
+  next.splice(next.indexOf(target) + (after ? 1 : 0), 0, source)
+  const nextFrozen = next.filter((id) => frozen.includes(id))
+  return { order: pinWorkspaceFrozenColumns(next, nextFrozen), frozen: nextFrozen }
+}
 
 export function parseProductionListColumnPreferences(raw: string | null) {
   const defaults = () => ({ order: [...defaultProductionColumnOrder], visible: [...defaultProductionColumnOrder], frozen: [...defaultProductionFrozenFieldIds] })

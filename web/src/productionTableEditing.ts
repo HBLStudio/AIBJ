@@ -27,6 +27,10 @@ export function productionCellEditor(field: string, record: ProductionListRecord
       ? { key: 'supplier', kind: 'select', endpoint: 'supplier', options: access.choices?.suppliers.map((item) => item.name) ?? [] }
       : { key: 'quoterUnionId', kind: 'select', endpoint: 'supplier', allowEmpty: true, options: people.map((person) => person.unionId), optionLabels: Object.fromEntries(people.map((person) => [person.unionId, person.name])) }
   }
+  if (target === 'laborFlow') {
+    if (record.relatedQuoteAmbiguous || record.orderStatus || !follow || record.status !== '待确认供应商' || !access.permissions?.actions.includes('confirm_supplier')) return null
+    return { key: 'needLaborConfirmation', kind: 'select', endpoint: 'supplier', options: ['是', '否'] }
+  }
   if (target === 'followerRequirements') return follow ? { key: target, kind: 'textarea', endpoint: 'details', maxLength: 8000 } : null
   const assignment = assignmentFields.has(target)
   if (assignment) {
@@ -51,6 +55,6 @@ export function productionCellPatch(editor: ProductionCellEditor, raw: string) {
   if (editor.kind === 'number' && value !== '' && (!Number.isFinite(Number(value)) || Number(value) < 0)) throw new Error('请输入不小于 0 的有效数字。')
   if (editor.kind === 'select' && !(editor.allowEmpty && value === '') && !editor.options?.includes(value)) throw new Error('请选择一个有效选项。')
   if (editor.key === 'orderQuantity' && value === '') throw new Error('下单数量不能为空；可以填写 0。')
-  const converted = editor.allowEmpty && value === '' ? null : editor.key === 'needsCadConfirmation' || editor.key === 'needsMold' ? value === '是' : editor.key === 'orderQuantity' ? Number(value) : value
+  const converted = editor.allowEmpty && value === '' ? null : editor.key === 'needsCadConfirmation' || editor.key === 'needsMold' || editor.key === 'needLaborConfirmation' ? value === '是' : editor.key === 'orderQuantity' ? Number(value) : value
   return { ...(editor.endpoint === 'assignment' ? { inline: true } : {}), [editor.key]: converted }
 }

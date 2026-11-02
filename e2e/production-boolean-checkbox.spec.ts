@@ -49,13 +49,40 @@ test('failed saves retain checkbox drafts and allow retry', async ({ page }) => 
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
-test('locked rows stay disabled and labor review retains its workflow entry', async ({ page }) => {
+test('locked rows keep labor checkbox read only outside supplier confirmation', async ({ page }) => {
   const f = await fixture(page, 'sales', false, false, ['needsCadConfirmation', 'needsMold', 'laborFlow'])
   await expect(cell(page, 'needsMold', 4).getByRole('checkbox')).toBeDisabled()
   await expect(cell(page, 'needsCadConfirmation', 5).getByRole('checkbox')).toBeDisabled()
-  await expect(cell(page, 'laborFlow').getByRole('checkbox')).toHaveCount(0)
-  await expect(cell(page, 'laborFlow')).toContainText('—')
+  await expect(cell(page, 'laborFlow').getByRole('checkbox')).toBeDisabled()
   expect(f.writes).toHaveLength(0)
+})
+
+test('labor review choice saves as a local checkbox before supplier confirmation', async ({ page }) => {
+  const f = await fixture(page, 'order_follower', false, false, ['laborFlow'])
+  const target = cell(page, 'laborFlow', 5)
+  const checkbox = target.getByRole('checkbox')
+  await expect(checkbox).toBeChecked()
+  await checkbox.uncheck()
+  await expect(checkbox).not.toBeChecked()
+  expect(f.writes).toHaveLength(0)
+  await saveChanges(page)
+  expect(f.writes).toHaveLength(1)
+  expect(f.writes[0].url).toMatch(/\/supplier-draft$/)
+  expect(f.writes[0].body).toEqual({ needLaborConfirmation: false })
+  expect(f.records[5].laborFlow).toBe('否')
+  expect(f.records[5].status).toBe('待确认供应商')
+})
+
+test('empty labor review choice stays indeterminate until the follower explicitly checks it', async ({ page }) => {
+  const f = await fixture(page, 'order_follower', false, false, ['laborFlow'])
+  f.records[5].laborFlow = ''
+  await page.reload()
+  const checkbox = cell(page, 'laborFlow', 5).getByRole('checkbox')
+  await expect(checkbox).toHaveJSProperty('indeterminate', true)
+  await checkbox.check()
+  await saveChanges(page)
+  expect(f.writes[0].body).toEqual({ needLaborConfirmation: true })
+  expect(f.records[5].laborFlow).toBe('是')
 })
 
 test('checkbox focus preserves yes no copy and validated paste without saving', async ({ page }) => {

@@ -9,9 +9,9 @@ import { registerProductionSupplierDraftRoute } from './production-supplier-draf
 
 const id = '8dbd52ce-798c-4a92-9cf8-44a57bdf11e1'
 const config = loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', PRODUCTION_WORKSPACE_TEST_ONLY: 'true' })
-async function fixture(t: test.TestContext, options: { role?: string; owner?: string; status?: string; authenticated?: boolean; denied?: boolean; invalidQuoter?: boolean; invalidSupplier?: boolean; failWrite?: boolean; needsCad?: boolean; complete?: boolean; linked?: boolean; recordId?: string; quoterId?: string } = {}) {
+async function fixture(t: test.TestContext, options: { role?: string; owner?: string; status?: string; authenticated?: boolean; denied?: boolean; invalidQuoter?: boolean; invalidSupplier?: boolean; failWrite?: boolean; needsCad?: boolean; complete?: boolean; linked?: boolean; recordId?: string; quoterId?: string; material?: string; omitPayloadMaterial?: boolean; supplier?: string } = {}) {
   const queries: Array<{ sql: string; values?: unknown[] }> = []
-  const row = { handler_union_id: options.owner ?? 'follower', workflow_status: options.status ?? '待确认供应商', cad_result: null, create_method: 'manual', feishu_record_id: options.recordId ?? null, void_status: null, shipped: options.complete ? '已发货' : null, remake_result: null, payload: { needsCadConfirmation: options.needsCad ?? false, followerSku: 'FOLLOW', remark: '保留', ...(options.quoterId ? { quoterUnionId: options.quoterId } : {}) } }
+  const row = { handler_union_id: options.owner ?? 'follower', workflow_status: options.status ?? '待确认供应商', material: options.material ?? 'S925', cad_result: null, create_method: 'manual', feishu_record_id: options.recordId ?? null, void_status: null, shipped: options.complete ? '已发货' : null, remake_result: null, payload: { needsCadConfirmation: options.needsCad ?? false, ...(options.omitPayloadMaterial ? {} : { material: options.material ?? 'S925' }), supplier: options.supplier ?? '测试供应商', followerSku: 'FOLLOW', remark: '保留', ...(options.quoterId ? { quoterUnionId: options.quoterId } : {}) } }
   const query = async (sql: string, values?: unknown[]) => {
     queries.push({ sql, values })
     if (sql.includes('FROM auth_sessions')) return { rows: options.authenticated === false ? [] : [{ union_id: 'follower', user_id: 'user', name: '跟单员', acting_as_role: null }] }
@@ -65,6 +65,37 @@ test('quoter draft can clear a person while preserving supplier and workflow', a
   assert.ok(f.queries.some(({ sql }) => sql === 'COMMIT'))
 })
 
+test('labor review choice saves locally without changing workflow or creating Feishu updates', async (t) => {
+  const needsReview = await fixture(t, { recordId: 'feishu-1' })
+  const reviewResponse = await needsReview.save({ needLaborConfirmation: true })
+  assert.equal(reviewResponse.statusCode, 200, reviewResponse.body)
+  const reviewUpdate = needsReview.queries.find(({ sql }) => sql.startsWith('UPDATE production_orders'))!
+  assert.deepEqual(reviewUpdate.values?.[1], { ...needsReview.row.payload, skipLaborConfirmation: false })
+  assert.equal(reviewUpdate.values?.[2], false)
+  assert.ok(!reviewUpdate.sql.includes('workflow_status'))
+  assert.ok(!needsReview.queries.some(({ sql }) => sql.includes('INSERT INTO outbox_messages')))
+  assert.ok(needsReview.queries.some(({ sql }) => sql.includes('production_order.save_supplier_draft')))
+  assert.ok(needsReview.queries.some(({ sql }) => sql === 'COMMIT'))
+
+  const directContract = await fixture(t, { supplier: '易发配件', recordId: 'feishu-2' })
+  const skipResponse = await directContract.save({ needLaborConfirmation: false })
+  assert.equal(skipResponse.statusCode, 200, skipResponse.body)
+  const skipUpdate = directContract.queries.find(({ sql }) => sql.startsWith('UPDATE production_orders'))!
+  assert.equal((skipUpdate.values?.[1] as Record<string, unknown>).skipLaborConfirmation, true)
+  assert.equal(skipUpdate.values?.[2], false)
+  assert.ok(!directContract.queries.some(({ sql }) => sql.includes('INSERT INTO outbox_messages')))
+
+  const goldMaterial = await fixture(t, { material: '18K', omitPayloadMaterial: true, supplier: '普通供应商' })
+  assert.equal((await goldMaterial.save({ needLaborConfirmation: false })).statusCode, 200)
+
+  const unsupportedSkip = await fixture(t, { supplier: '普通供应商', material: 'S925' })
+  const rejected = await unsupportedSkip.save({ needLaborConfirmation: false })
+  assert.equal(rejected.statusCode, 400, rejected.body)
+  assert.equal(rejected.json().error, 'production_order_labor_skip_unsupported')
+  assert.ok(!unsupportedSkip.queries.some(({ sql }) => sql.startsWith('UPDATE production_orders')))
+  assert.ok(unsupportedSkip.queries.some(({ sql }) => sql === 'ROLLBACK'))
+})
+
 test('quoter clearing retains permission, linked quote and transaction guards', async (t) => {
   for (const [options, expected] of [[{ owner: 'other' }, 409], [{ role: 'sales' }, 403], [{ linked: true }, 409], [{ complete: true }, 409], [{ failWrite: true }, 500]] as const) {
     const f = await fixture(t, options)
@@ -89,7 +120,7 @@ test('supplier draft rejects unauthorized owner, stage, missing session and inva
 
 test('sparse supplier patches reject unknown fields and database failure rolls back', async (t) => {
   const f = await fixture(t)
-  for (const body of [{}, { purchaserUnionId: 'other' }, { supplier: '' }, { quoterUnionId: 'quoter', workflow_status: '已完成' }]) assert.equal((await f.save(body)).statusCode, 400)
+  for (const body of [{}, { purchaserUnionId: 'other' }, { supplier: '' }, { quoterUnionId: 'quoter', workflow_status: '已完成' }, { skipLaborConfirmation: true }]) assert.equal((await f.save(body)).statusCode, 400)
   const failed = await fixture(t, { failWrite: true })
   assert.equal((await failed.save({ quoterUnionId: 'quoter' })).statusCode, 500)
   assert.ok(failed.queries.some((entry) => entry.sql === 'ROLLBACK'))

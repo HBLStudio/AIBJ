@@ -9,11 +9,13 @@ import { getProductionWorkspaceRoles, hasProductionWorkspaceAccess } from './pro
 import { hasPolicyAction } from './permission-policies.js'
 import { findSupplierRoster } from './purchaser-users.js'
 import { enqueueProductionUpdate } from './production-order-updates.js'
+import { assertSkipLaborConfirmationAllowed } from './production-order-skip-labor.js'
 import { productionDetailFieldPermissions, assertProductionFieldsEditable } from './production-order-detail.js'
 
 export const productionSupplierDraftSchema = z.object({
   supplier: z.string().trim().min(1).max(200).optional(),
   quoterUnionId: z.string().trim().min(1).max(200).nullable().optional(),
+  needLaborConfirmation: z.boolean().optional(),
 }).strict().refine((value) => Object.keys(value).length > 0)
 
 export async function registerProductionSupplierDraftRoute(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
@@ -29,8 +31,8 @@ export async function registerProductionSupplierDraftRoute(app: FastifyInstance,
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
-      const result = await client.query<{ payload: Record<string, unknown>; cad_result: string | null; create_method: string; handler_union_id: string | null; workflow_status: string | null; feishu_record_id: string | null; void_status: string | null; shipped: string | null; remake_result: string | null }>(
-        'SELECT po.payload, po.cad_result, po.create_method, po.handler_union_id, po.workflow_status, po.feishu_record_id, po.void_status, po.shipped, po.remake_result FROM production_orders po WHERE po.id = $1 AND po.deleted_at IS NULL AND ' + productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY) + ' FOR UPDATE OF po', [request.params.orderId])
+      const result = await client.query<{ payload: Record<string, unknown>; material: string | null; cad_result: string | null; create_method: string; handler_union_id: string | null; workflow_status: string | null; feishu_record_id: string | null; void_status: string | null; shipped: string | null; remake_result: string | null }>(
+        "SELECT po.payload, COALESCE(NULLIF(BTRIM(po.payload->>'material'), ''), NULLIF(BTRIM(po.payload #>> '{fields,材质}'), ''), NULLIF(BTRIM(q.payload #>> '{fields,材质}'), '')) AS material, po.cad_result, po.create_method, po.handler_union_id, po.workflow_status, po.feishu_record_id, po.void_status, po.shipped, po.remake_result FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE po.id = $1 AND po.deleted_at IS NULL AND " + productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY) + ' FOR UPDATE OF po', [request.params.orderId])
       const row = result.rows[0]
       if (!row) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
       const payload = { ...(row.payload ?? {}) }
@@ -60,9 +62,14 @@ export async function registerProductionSupplierDraftRoute(app: FastifyInstance,
         payload.quoterUnionId = parsed.data.quoterUnionId
         fields.报价员 = parsed.data.quoterUnionId === null ? [] : [{ id: parsed.data.quoterUnionId }]
       }
-      await client.query("UPDATE production_orders SET payload = $2, sync_status = CASE WHEN feishu_record_id IS NOT NULL THEN 'pending' ELSE sync_status END WHERE id = $1", [request.params.orderId, payload])
+      if (parsed.data.needLaborConfirmation !== undefined) {
+        if (!parsed.data.needLaborConfirmation) assertSkipLaborConfirmationAllowed({ material: row.material || (typeof payload.material === 'string' ? payload.material : null), supplier: typeof payload.supplier === 'string' ? payload.supplier : null })
+        payload.skipLaborConfirmation = !parsed.data.needLaborConfirmation
+      }
+      const hasExternalFields = Object.keys(fields).length > 0
+      await client.query("UPDATE production_orders SET payload = $2, sync_status = CASE WHEN $3::boolean AND feishu_record_id IS NOT NULL THEN 'pending' ELSE sync_status END WHERE id = $1", [request.params.orderId, payload, hasExternalFields])
       await client.query("INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source) VALUES ($1, $2, 'production_order.save_supplier_draft', 'production_order', $3, $4, $5, 'web')", [session.userId, session.actingAsRole ?? null, request.params.orderId, row.payload, payload])
-      await enqueueProductionUpdate(client, request.params.orderId, row.feishu_record_id, fields)
+      if (hasExternalFields) await enqueueProductionUpdate(client, request.params.orderId, row.feishu_record_id, fields)
       await client.query('COMMIT')
       return { id: request.params.orderId, saved: true }
     } catch (error) {

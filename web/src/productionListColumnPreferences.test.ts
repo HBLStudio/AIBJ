@@ -1,7 +1,33 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { defaultProductionColumnOrder, defaultProductionFrozenFieldIds } from './productionWorkspaceTypes'
-import { parseProductionListColumnPreferences } from './productionListColumnPreferences'
+import { parseProductionListColumnPreferences, reorderProductionListColumns } from './productionListColumnPreferences'
+
+test('reordering starts from actual frozen order and updates both saved orders', () => {
+  const order = ['image', 'mabangOrder', 'sku', 'status', 'hiddenField']
+  const frozen = ['sku', 'image', 'mabangOrder']
+  const next = reorderProductionListColumns(order, frozen, 'mabangOrder', 'image', false)
+  assert.deepEqual(next.order, ['sku', 'mabangOrder', 'image', 'status', 'hiddenField'])
+  assert.deepEqual(next.frozen, ['sku', 'mabangOrder', 'image'])
+  assert.deepEqual(order, ['image', 'mabangOrder', 'sku', 'status', 'hiddenField'])
+  assert.deepEqual(frozen, ['sku', 'image', 'mabangOrder'])
+})
+
+test('crossing the frozen boundary preserves membership and all hidden columns', () => {
+  const order = ['image', 'mabangOrder', 'sku', 'status', 'hiddenField']
+  const frozen = ['sku', 'image']
+  assert.deepEqual(reorderProductionListColumns(order, frozen, 'status', 'sku', false), {
+    order: ['sku', 'image', 'status', 'mabangOrder', 'hiddenField'], frozen,
+  })
+  assert.deepEqual(reorderProductionListColumns(order, frozen, 'sku', 'status', true), {
+    order: ['image', 'sku', 'mabangOrder', 'status', 'hiddenField'], frozen: ['image', 'sku'],
+  })
+  for (const [source, target] of [['sku', 'sku'], ['missing', 'sku'], ['sku', 'missing']]) {
+    const next = reorderProductionListColumns(order, frozen, source, target, false)
+    assert.equal(next.order, order)
+    assert.equal(next.frozen, frozen)
+  }
+})
 
 test('retired CAD column is removed from existing saved preferences', () => {
   const result = parseProductionListColumnPreferences(JSON.stringify({ order: ['cadResult', 'sku', 'sampleResult', 'cadImages'], hidden: ['cadResult'] }))

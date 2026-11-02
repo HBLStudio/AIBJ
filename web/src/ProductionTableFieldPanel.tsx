@@ -24,6 +24,7 @@ export default function ProductionTableFieldPanel({ field, label, record, access
   const [saved, setSaved] = useState(false)
   const query = useQuery({ queryKey: ['production-table-field-detail', record.id], queryFn: () => requestJson<ProductionDetail>('/api/production-workspace/' + encodeURIComponent(record.id)), staleTime: 0 })
   const detail = query.data
+  const payload = detail?.payload && typeof detail.payload === 'object' && !Array.isArray(detail.payload) ? detail.payload as Record<string, unknown> : {}
   const kind = productionTableFieldAction(field)
   const current = detail ?? record
   const uploadSlot = productionTableUploadSlot(field, current, access)
@@ -109,7 +110,7 @@ export default function ProductionTableFieldPanel({ field, label, record, access
           <p className="text-sm text-[#708189]">仅点击下方明确的流程按钮才会推进流程。</p>
           {(field === 'cadResult' ? detail.cadImages : field === 'sampleResult' ? detail.sampleImages : [])?.map((file) => <a key={file.fileToken} href={file.url} target="_blank" rel="noreferrer" className="inline-block max-w-full rounded border border-[#dfe9e5] p-2 text-sm text-[#087f68] underline">{file.name}</a>)}
           {action === 'confirm_order' ? <ProductionConfirmOrderDialog count={1} busy={busy} actionError={error} initialValues={{ orderType: detail.orderType, urgency: detail.urgency, orderQuantity: detail.orderQuantity, handlerId: detail.handler?.unionId, ...assignmentWorkflowValues(detail.payload) }} onConfirm={(input) => { void runAction({ action: 'confirm_order', ...input }) }} />
-            : action === 'confirm_supplier' ? <ProductionConfirmSupplierDialog initialValues={{ supplier: detail.supplier, quoterUnionId: detail.quoter?.unionId }} busy={busy} actionError={error} onConfirm={(input) => { void runAction({ action: 'confirm_supplier', ...input }) }} />
+            : action === 'confirm_supplier' ? <ProductionConfirmSupplierDialog initialValues={{ supplier: detail.supplier, quoterUnionId: detail.quoter?.unionId, ...(typeof payload.skipLaborConfirmation === 'boolean' ? { needLaborConfirmation: !payload.skipLaborConfirmation } : {}) }} busy={busy} actionError={error} onConfirm={(input) => { void runAction({ action: 'confirm_supplier', ...input }) }} />
               : action && ['confirm_cad', 'confirm_sample', 'confirm_remake', 'confirm_void', 'submit_cad'].includes(action) ? <ProductionDetailActions detail={{ ...detail, actions: [action] }} action={action} locked={busy} error={error} mobileClient={false} hasUnsavedChanges={false} ready={{ cad: Boolean(detail.cadImages?.length), samplePhoto: false, sampleVideo: false, moldPhoto: false, moldVideo: false }} onAction={runAction} onOpen={() => setError(null)} />
                 : <p className="text-sm text-[#708189]">{action === 'submit_sample_photos' || action === 'submit_mold_photos' ? '此环节需使用手机采集照片和视频，请在原流程办理。' : '当前环节或身份没有此列的可办理操作。'}</p>}
           {action === 'submit_cad' && !detail.cadImages?.length && <p className="text-sm text-[#708189]">请先在表格「CAD 图」栏上传图纸。</p>}

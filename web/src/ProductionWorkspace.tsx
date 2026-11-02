@@ -3,6 +3,7 @@ import type { ProductionViewState } from './productionSavedViews'
 import { useProductionIssueNavigation } from './useProductionIssueNavigation'
 import { UnsavedChangesDialog } from './UnsavedChangesDialog'
 import { useProductionViewColumns } from './useProductionViewColumns'
+import { reorderProductionListColumns } from './productionListColumnPreferences'
 import { ProductionPublicColumnsStatus } from './ProductionPublicColumnsStatus'
 import { useProductionColumnNavigation } from './useProductionColumnNavigation'
 import { ProductionColumnResizeHandle } from './ProductionColumnResizeHandle'
@@ -137,7 +138,7 @@ function DesktopProductionWorkspace({
   const canSeeConfirmedLaborFee = canSeeSupplier && canSeeProductionConfirmedLaborFee(roleCodes)
   const availableFields = useMemo(() => productionAvailableFields(canSeeSupplier, canSeeConfirmedLaborFee), [canSeeSupplier, canSeeConfirmedLaborFee])
   const availableFieldIds = new Set(availableFields.map((field) => field.id))
-  const availableColumnOrder = columnOrder.filter((id) => availableFieldIds.has(id))
+  const availableColumnOrder = pinWorkspaceFrozenColumns(columnOrder.filter((id) => availableFieldIds.has(id)), frozenFieldIds)
   const filters = useMemo(() => normalizeProductionColumnFilters(storedFilters.filter((filter) => productionListFieldVisible(filter.field, canSeeSupplier, canSeeConfirmedLaborFee))), [storedFilters, canSeeSupplier, canSeeConfirmedLaborFee])
   const sort = storedSort && (storedSort.field === 'cadResult' || !productionListFieldVisible(storedSort.field, canSeeSupplier, canSeeConfirmedLaborFee)) ? null : storedSort
 
@@ -218,11 +219,12 @@ function DesktopProductionWorkspace({
     () => mergeWorkspaceFilterMeta(availableFields, data?.columnFilterFields ?? [], (field) => records.map((record) => productionFieldValue(field, record))),
     [availableFields, data?.columnFilterFields, records],
   )
-  const reorder = (source: string, target: string, after: boolean) => setColumnOrder((current) => {
-    const next = current.filter((id) => id !== source)
-    next.splice(next.indexOf(target) + (after ? 1 : 0), 0, source)
-    return next
-  })
+  const reorder = (source: string, target: string, after: boolean) => {
+    const next = reorderProductionListColumns(columnOrder, frozenFieldIds, source, target, after)
+    if (next.order === columnOrder) return
+    setColumnOrder(next.order)
+    setFrozenFieldIds(next.frozen)
+  }
   const toggleColumn = (id: string) => setVisibleFieldIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
   const toggleFrozenField = (id: string) => setFrozenFieldIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
   const openFilter = (event: React.MouseEvent<HTMLButtonElement>, field: string) => {

@@ -20,7 +20,7 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
     productionRequirements: ['按确认图纸制作，电镀浅金色，配套包装。', '耳夹成对制作，表面抛光，尺寸按已确认样品。', '定制戒指，注意镶嵌位置与内圈刻字。'][index % 3],
     orderType: '大货', urgency: index === 1 ? '正常交期' : '紧急',
     orderQuantity: '25', expectedQuantity: '100', style: '耳夹', material: 'S925',
-    needsCadConfirmation: false, needsMold: false, customerVersionFee: '0',
+    needsCadConfirmation: false, needsMold: false, laborFlow: index === 5 ? '是' : '否', customerVersionFee: '0',
     salePrice: { amount: 15, currency: 'CNY', exchangeRate: 1, rmb: 15 }, quoteDetails: '', remark: '',
     status: '待指派跟单员', createMethod: 'manual', createMethodLabel: '人工创建',
     cadResult: null, sampleResult: null, shipped: null, voided: false, complete: false,
@@ -32,6 +32,7 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
   records[5].status = '待确认供应商'
   records[5].followerSku = 'FOLLOW-6'
   records[5].sku = 'FOLLOW-6'
+  records[5].supplier = '易发配件'
   const visible = visibleFields ?? (allColumns ? productionFields.map((field) => field.id) : ['sku', 'image', 'mabangOrder', 'productionRequirements', 'orderType', 'urgency', 'orderQuantity', 'style', 'material', 'expectedQuantity', 'needsCadConfirmation', 'needsMold', 'status', 'salePrice', 'saleCurrency', 'customerVersionFee', 'remark', 'quoteDetails', 'recordId'])
   await page.addInitScript(({ order, hidden }) => localStorage.setItem('aibj.production-table-columns.v2', JSON.stringify({ order, hidden })), { order: productionFields.map((field) => field.id), hidden: productionFields.map((field) => field.id).filter((id) => !visible.includes(id)) })
   await page.route('**/api/**', async (route) => {
@@ -93,7 +94,7 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
     if (url.pathname === '/api/production-workspace/quoters') return route.fulfill({ json: { users: [{ unionId: 'quoter-new', name: '新报价员', avatarUrl: '/test-avatar.svg' }] } })
     if (url.pathname === '/api/production-workspace/suppliers') return route.fulfill({ json: { suppliers: [{ name: '测试供应商', purchaserUnionId: 'purchaser-new', purchaserName: '新采购员' }] } })
     const detailRecord = records.find((record) => url.pathname === '/api/production-workspace/' + record.id)
-    if (route.request().method() === 'GET' && detailRecord) return route.fulfill({ json: { ...detailRecord, canEditSalesFields: role === 'sales', canEditFollowerFields: role === 'order_follower', actions: [], payload: { needsCadConfirmation: false }, productImages: [], sampleImages: [] } })
+    if (route.request().method() === 'GET' && detailRecord) return route.fulfill({ json: { ...detailRecord, canEditSalesFields: role === 'sales', canEditFollowerFields: role === 'order_follower', actions: [], payload: { needsCadConfirmation: false, skipLaborConfirmation: detailRecord.laborFlow === '否' }, productImages: [], sampleImages: [] } })
     if (route.request().method() === 'PATCH') {
       const body = route.request().postDataJSON() as Record<string, unknown>
       writes.push({ url: url.pathname, body })
@@ -107,6 +108,7 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
         else if (key === 'orderQuantity') target.orderQuantity = String(value)
         else Object.assign(target, { [key]: value })
       }
+      if (typeof body.needLaborConfirmation === 'boolean') target.laborFlow = body.needLaborConfirmation ? '是' : '否'
       if ('handlerId' in body) target.handler = body.handlerId === null ? null : { unionId: String(body.handlerId), name: body.handlerId === 'follower' ? '测试跟单员' : '新跟单员' }
       if ('quoterUnionId' in body) target.quoter = body.quoterUnionId === null ? null : { unionId: String(body.quoterUnionId), name: '新报价员' }
       if (body.supplier) target.purchaser = { unionId: 'purchaser-new', name: '新采购员' }
