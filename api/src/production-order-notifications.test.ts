@@ -83,6 +83,23 @@ test('follower withdrawal notifies only the quoter', async () => {
   assert.equal(calls.filter((item) => item.sql.includes('INSERT INTO notifications')).length, 1)
 })
 
+test('production notification persistence failures are returned for request logging', async () => {
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('SELECT salesperson_union_id, handler_union_id')) return { rows: [{
+        salesperson_union_id: 'sales-1', order_type: '样品', handler_union_id: 'follower-1',
+        payload_handler: null, quoter_union_id: null, purchaser_union_id: null,
+        skip_labor: 'false', workflow_status: '待提交CAD',
+      }] }
+      throw new Error('database unavailable')
+    },
+  } as never
+  const error = await notifyProductionAction(pool, { PUBLIC_BASE_URL: 'https://example.test', WEB_BASE_URL: null }, {
+    orderId: 'order-1', action: 'confirm_cad', extra: '重画', actorUnionId: 'sales-1',
+  })
+  assert.equal(error instanceof Error, true)
+})
+
 test('procurement ordered notifications split sample and bulk recipients', () => {
   assert.deepEqual(productionProcurementNotifyCopy('样品'), {
     title: '样品待提交影像',

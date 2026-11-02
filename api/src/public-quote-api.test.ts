@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { buildApp } from './app.js'
+import { loadConfig } from '../../shared/config.js'
+
+const token = 'a'.repeat(40)
+
+test('public quote API rejects a missing or invalid AIBJ bearer token', async () => {
+  let queries = 0
+  const pool = { query: async () => { queries += 1; return { rows: [] } } }
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', PUBLIC_QUOTE_API_TOKENS: JSON.stringify([{ app: 'partner-a', token, unionId: 'u-a' }]) }), pool as never)
+  const missing = await app.inject({ method: 'POST', url: '/api/public/quotes' })
+  const invalid = await app.inject({ method: 'POST', url: '/api/public/quotes', headers: { authorization: 'Bearer wrong' } })
+  assert.equal(missing.statusCode, 401)
+  assert.deepEqual(missing.json().error, 'invalid_bearer_token')
+  assert.equal(invalid.statusCode, 401)
+  assert.equal(queries, 0)
+  await app.close()
+})
+
+test('public quote API authenticates its own token and requires multipart payload', async () => {
+  const pool = { query: async (sql: string) => sql.includes('SELECT id, name FROM users')
+    ? { rows: [{ id: 'user-a', name: '业务员甲' }] }
+    : { rows: [{ code: 'sales' }] } }
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', PUBLIC_QUOTE_API_TOKENS: JSON.stringify([{ app: 'partner-a', token, unionId: 'u-a' }]) }), pool as never)
+  const response = await app.inject({ method: 'POST', url: '/api/public/quotes', headers: { authorization: `Bearer ${token}` } })
+  assert.equal(response.statusCode, 400)
+  assert.equal(response.json().error, 'multipart_required')
+  await app.close()
+})

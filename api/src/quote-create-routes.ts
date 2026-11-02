@@ -31,19 +31,19 @@ export function parseProductsInput(value: unknown): ProductInput[] | null {
   }
 } 
 
-function readIdempotencyKey(value: string | string[] | undefined) {
+export function readQuoteCreationIdempotencyKey(value: string | string[] | undefined) {
   if (value === undefined) return null
   if (Array.isArray(value) || !/^[-A-Za-z0-9._:]{1,200}$/.test(value.trim())) throw new Error('quote_creation_idempotency_key_invalid')
   return value.trim()
 }
 
-function creationFingerprint(products: Array<{ description: string; material: string; style: string; customer: string; sku: string; images: BaseImage[] }>) {
+export function quoteCreationFingerprint(products: Array<{ description: string; material: string; style: string; customer: string; sku?: string; images: BaseImage[] }>) {
   const normalized = products.map((product) => ({
     description: product.description,
     material: product.material,
     style: product.style,
     customer: product.customer,
-    sku: product.sku,
+    sku: product.sku ?? '',
     images: product.images.map((image) => ({
       filename: image.filename,
       mimetype: image.mimetype,
@@ -63,7 +63,7 @@ export async function registerQuoteCreateRoute(app: FastifyInstance, config: App
     if (!request.isMultipart()) return reply.code(400).send({ error: 'multipart_required' })
     let idempotencyKey: string | null
     try {
-      idempotencyKey = readIdempotencyKey(request.headers['idempotency-key'])
+      idempotencyKey = readQuoteCreationIdempotencyKey(request.headers['idempotency-key'])
     } catch {
       return reply.code(400).send({ error: 'quote_creation_idempotency_key_invalid' })
     }
@@ -116,7 +116,7 @@ export async function registerQuoteCreateRoute(app: FastifyInstance, config: App
         unionId: sessionUser.unionId,
         name: sessionUser.name,
         actingAsRole: sessionUser.actingAsRole,
-      }, idempotencyKey ? { key: idempotencyKey, fingerprint: creationFingerprint(normalized) } : undefined)
+      }, idempotencyKey ? { key: idempotencyKey, fingerprint: quoteCreationFingerprint(normalized) } : undefined)
     } catch (error) {
       request.log.error({ err: error }, 'Local quote creation failed')
       const code = error instanceof Error ? error.message : ''

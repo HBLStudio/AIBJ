@@ -46,6 +46,8 @@ const environment = z.object({
   DATABASE_URL: z.string().url().optional(),
   DB_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
   PUBLIC_BASE_URL: z.string().url().optional(),
+  // JSON array: [{"app":"partner-a","token":"...","unionId":"ou..."}]
+  PUBLIC_QUOTE_API_TOKENS: z.string().optional(),
   LEGACY_QUOTE_PUBLIC_BASE_URL: z.string().url().default('https://www.u622068.nyat.app:43428'),
   FEISHU_APP_ID: z.string().min(1).optional(),
   FEISHU_APP_SECRET: z.string().min(1).optional(),

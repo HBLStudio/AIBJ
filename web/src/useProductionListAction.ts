@@ -13,7 +13,6 @@ export function useProductionListAction(record: ProductionListRecord, action: st
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [pending, setPending] = useState<ProductionListActionInput | null>(null)
   const lock = useRef(false)
   const savedFollower = useRef('')
   const savedAttachments = useRef(false)
@@ -23,24 +22,13 @@ export function useProductionListAction(record: ProductionListRecord, action: st
     assertProductionListAction(result.data, action, record.status)
     return result.data
   }
-  const prepare = async (input: ProductionListActionInput, follower: { followerSku: string; followerRequirements: string }) => {
+  const submit = async (follower: { followerSku: string; followerRequirements: string }, input: ProductionListActionInput) => {
     if (lock.current) return
-    lock.current = true; setBusy(true); setError(null)
-    try {
-      const latest = await readLatest()
-      const message = validateProductionListAction(latest, input, follower, files, mobile)
-      if (message) throw new Error(message)
-      setPending(input)
-    } catch (cause) { setError(readableProductionOrderError(cause, '校验失败，请重试。')) }
-    finally { lock.current = false; setBusy(false) }
-  }
-  const submit = async (follower: { followerSku: string; followerRequirements: string }) => {
-    if (!pending || lock.current) return
     lock.current = true; setBusy(true); setError(null)
     let saved = false
     try {
       const latest = await readLatest()
-      const message = validateProductionListAction(latest, pending, follower, files, mobile)
+      const message = validateProductionListAction(latest, input, follower, files, mobile)
       if (message) throw new Error(message)
       const followerJson = JSON.stringify(follower)
       const fieldChanged = action === 'confirm_supplier' && (productionFollowerValue(latest, 'followerSku') !== follower.followerSku || productionFollowerValue(latest, 'followerRequirements') !== follower.followerRequirements)
@@ -56,10 +44,9 @@ export function useProductionListAction(record: ProductionListRecord, action: st
         if (files.length) savedAttachments.current = true
         setFiles([])
       }
-      await requestJson(url + '/actions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(mobile ? { 'x-aibj-mobile-production': '1' } : {}) }, body: JSON.stringify(pending) })
+      await requestJson(url + '/actions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(mobile ? { 'x-aibj-mobile-production': '1' } : {}) }, body: JSON.stringify(input) })
     } catch (cause) {
       setError((saved || savedAttachments.current || savedFollower.current ? '资料已保存，流程尚未确认成功；可重试办理。' : '') + readableProductionOrderError(cause, '操作失败，请稍后重试。'))
-      setPending(null)
       // Refresh the list even if the workflow action failed after saving fields.
       if (saved) void Promise.allSettled([query.refetch(), onSaved()])
       lock.current = false; setBusy(false)
@@ -68,5 +55,5 @@ export function useProductionListAction(record: ProductionListRecord, action: st
     // Once POST succeeded, a list refresh failure must never invite resubmission.
     await onDone()
   }
-  return { query, files, setFiles, busy, error, pending, setPending, prepare, submit }
+  return { query, files, setFiles, busy, error, submit }
 }

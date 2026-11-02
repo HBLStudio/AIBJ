@@ -27,8 +27,6 @@ test('labor control only withdraws even when stale actions also advertise a gene
   await page.screenshot({ path: info.outputPath('production-follower-withdrawal-dialog.png'), animations: 'disabled' })
   await dialog.getByLabel('撤回理由').fill('供应商信息需更正')
   await dialog.getByRole('button', { name: '校验并继续', exact: true }).click()
-  expect(writes).toHaveLength(0)
-  await page.getByRole('dialog', { name: '撤回提交', exact: true }).getByRole('button', { name: '确认撤回', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   expect(writes).toEqual([{ action: 'withdraw_submission', reason: '供应商信息需更正' }])
   expect(record.status).toBe('待确认供应商')

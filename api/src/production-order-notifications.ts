@@ -112,10 +112,10 @@ export async function notifyProductionAction(
       [input.orderId],
     )
     const order = row.rows[0]
-    if (!order) return
+    if (!order) return new Error('production_order_notification_order_missing')
     const extra = input.action === 'confirm_supplier' && order.skip_labor === 'true' ? 'skip_labor' : input.extra
     const copy = productionNotifyCopy(input.action, extra, input.reason, order.order_type, order.workflow_status)
-    if (!copy) return
+    if (!copy) return null
     const follower = order.handler_union_id || order.payload_handler
     const recipients = [copy.recipient === 'follower'
         ? follower
@@ -124,8 +124,10 @@ export async function notifyProductionAction(
           : copy.recipient === 'purchaser'
             ? order.purchaser_union_id
             : order.salesperson_union_id]
-    for (const recipientUnionId of new Set(recipients.map((id) => id?.trim()).filter((id): id is string => Boolean(id))) ) {
-      await sendProductionTextNotification(pool, config, {
+    const recipientUnionIds = new Set(recipients.map((id) => id?.trim()).filter((id): id is string => Boolean(id)))
+    if (recipientUnionIds.size === 0) return new Error('production_order_notification_recipient_missing')
+    for (const recipientUnionId of recipientUnionIds) {
+      const notificationId = await sendProductionTextNotification(pool, config, {
         orderId: input.orderId,
         recipientUnionId,
         actorUnionId: input.actorUnionId,
@@ -135,9 +137,13 @@ export async function notifyProductionAction(
         body: copy.body,
         dedupeKey: `production.${input.action}:${input.orderId}:${input.extra ?? ''}:${Date.now()}:${recipientUnionId}`,
       })
+      if (!notificationId && shouldSendProductionNotification(recipientUnionId, input.actorUnionId, input.action === 'confirm_order')) {
+        return new Error('production_order_notification_not_persisted')
+      }
     }
-  } catch {
-    return
+    return null
+  } catch (error) {
+    return error instanceof Error ? error : new Error('production_order_notification_failed')
   }
 }
 
@@ -157,7 +163,7 @@ async function sendProductionTextNotification(
   },
 ) {
   const recipient = input.recipientUnionId?.trim()
-  if (!shouldSendProductionNotification(recipient, input.actorUnionId, input.allowSelf)) return
+  if (!shouldSendProductionNotification(recipient, input.actorUnionId, input.allowSelf)) return null
   const notificationId = await writeNotification(pool, {
     recipientUnionId: recipient,
     notificationType: input.notificationType,
@@ -171,9 +177,10 @@ async function sendProductionTextNotification(
   })
   if (!notificationId) {
     if (input.requirePersisted) throw new Error('production_order_notification_failed')
-    return
+    return null
   }
   await enqueueJob(pool, PRODUCTION_NOTIFY_JOB, { notificationId })
+  return notificationId
 }
 
 export async function notifyProductionCreated(

@@ -49,6 +49,7 @@ import { registerDataWorkspaceViewRoutes } from './data-workspace-views.js'
 import { registerDataWorkspaceNavOrderRoutes } from './data-workspace-nav-order.js'
 import { registerBusinessOverviewRoutes } from './business-overview-routes.js'
 import { registerExchangeRateRoutes } from './exchange-rates.js'
+import { registerPublicQuoteApi } from './public-quote-api.js'
 import { MAX_IMAGE_UPLOAD_BYTES, MAX_IMAGE_UPLOAD_FILES, multipartLimitError } from '../../shared/upload-limits.js'
 import { randomUUID } from 'node:crypto'
 import { serializeError, serializeRequest } from './log-safety.js'
@@ -193,6 +194,7 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
   }
   await registerFeishuAuth(app, config, pool)
   await registerQuoteListRoutes(app, config, pool)
+  await registerPublicQuoteApi(app, config, pool)
   await registerQuoteEventRoutes(app, config, pool)
   await registerQuoteCopyDeleteRoutes(app, config, pool)
   await registerQuoteExportRoute(app, config, pool)

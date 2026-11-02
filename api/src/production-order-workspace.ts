@@ -298,13 +298,16 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     }
     try {
       const result = await applyProductionAction(pool, request.params.orderId, session, parsed.data.action, parsed.data, config.PRODUCTION_WORKSPACE_TEST_ONLY, config)
-      if (parsed.data.action !== 'withdraw_submission') await notifyProductionAction(pool, config, {
-        orderId: result.copiedOrderId ?? request.params.orderId,
-        action: parsed.data.action,
-        extra: parsed.data.cadResult || parsed.data.sampleResult || parsed.data.remakeResult || parsed.data.returnToStatus,
-        reason: parsed.data.reason,
-        actorUnionId: session.unionId,
-      })
+      if (parsed.data.action !== 'withdraw_submission') {
+        const notificationError = await notifyProductionAction(pool, config, {
+          orderId: result.copiedOrderId ?? request.params.orderId,
+          action: parsed.data.action,
+          extra: parsed.data.cadResult || parsed.data.sampleResult || parsed.data.remakeResult || parsed.data.returnToStatus,
+          reason: parsed.data.reason,
+          actorUnionId: session.unionId,
+        })
+        if (notificationError) request.log.error({ err: notificationError, orderId: result.copiedOrderId ?? request.params.orderId, action: parsed.data.action }, 'Production Feishu notification could not be queued')
+      }
       return result
     } catch (error) {
       if (error instanceof Error && error.message === 'production_order_notification_failed') {
