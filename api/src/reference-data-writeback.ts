@@ -1,4 +1,4 @@
-import type { Pool, QueryResult } from 'pg'
+import type { Pool, PoolClient, QueryResult } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { supplierRosterBaseToken, supplierRosterTableId } from '../../shared/config.js'
 import { SUPPLIER_ROSTER_TABLE, referenceIdFieldFor, writesReferenceToFeishu } from '../../shared/reference-config.js'
@@ -12,6 +12,8 @@ import {
 } from '../../shared/reference-data-fields.js'
 import { enqueueJob } from './job-enqueue.js'
 import { createBitableRecord, deleteBitableRecord, getBitableRecord, listBitableFields, updateBitableRecord } from './feishu-base.js'
+
+type ReferenceWriteClient = Pick<Pool, 'query'>
 
 type ReferenceWriteRow = {
   id: string
@@ -36,7 +38,7 @@ function isRecordMissing(error: unknown) {
   return /RecordIdNotFound|recordidnotfound|1254043/i.test(message)
 }
 
-async function resolveTableId(pool: Pool, config: AppConfig, row: ReferenceWriteRow) {
+async function resolveTableId(pool: ReferenceWriteClient, config: AppConfig, row: ReferenceWriteRow) {
   const fromPayload = payloadTableId(row.payload)
   if (fromPayload) return fromPayload
   const result = await pool.query<{ table_id: string }>(
@@ -49,7 +51,7 @@ async function resolveTableId(pool: Pool, config: AppConfig, row: ReferenceWrite
   return result.rows[0]?.table_id ?? (row.category === SUPPLIER_ROSTER_TABLE ? supplierRosterTableId(config) : null)
 }
 
-async function loadReferenceWriteRow(pool: Pool, referenceId: string) {
+async function loadReferenceWriteRow(pool: ReferenceWriteClient, referenceId: string) {
   const result = await pool.query<ReferenceWriteRow>(
     `SELECT id, category, business_id, feishu_record_id, source_version, deleted_at, payload
        FROM reference_records
@@ -80,7 +82,7 @@ function sameWriteSnapshot(left: unknown, right: unknown) {
   return JSON.stringify(canonicalize(left)) === JSON.stringify(canonicalize(right))
 }
 
-async function attachFeishuRecordId(pool: Pool, id: string, recordId: string) {
+async function attachFeishuRecordId(pool: ReferenceWriteClient, id: string, recordId: string) {
   await pool.query(
     `UPDATE reference_records
         SET feishu_record_id = COALESCE(feishu_record_id, $2)
@@ -90,7 +92,7 @@ async function attachFeishuRecordId(pool: Pool, id: string, recordId: string) {
 }
 
 async function markWriteSynced(
-  pool: Pool,
+  pool: ReferenceWriteClient,
   row: ReferenceWriteRow,
   remote: { record_id: string; fields?: Record<string, unknown> } | null,
   tableId: string,
@@ -114,12 +116,12 @@ async function markWriteSynced(
   return Number((result as QueryResult).rowCount ?? 0)
 }
 
-async function enqueueReferenceWriteFollowUp(pool: Pool, referenceId: string) {
+async function enqueueReferenceWriteFollowUp(pool: ReferenceWriteClient, referenceId: string) {
   await enqueueJob(pool, 'feishu.reference.write', { referenceId })
 }
 
 async function finalizeWrite(
-  pool: Pool,
+  pool: ReferenceWriteClient,
   original: ReferenceWriteRow,
   remote: { record_id: string; fields?: Record<string, unknown> } | null,
   tableId: string,
@@ -154,7 +156,7 @@ async function ensureRemoteBusinessId(
   return verified
 }
 
-async function markLocalOnlySynced(pool: Pool, original: ReferenceWriteRow) {
+async function markLocalOnlySynced(pool: ReferenceWriteClient, original: ReferenceWriteRow) {
   const current = await loadReferenceWriteRow(pool, original.id)
   if (!current) return
   const result = await pool.query(
@@ -170,9 +172,22 @@ async function markLocalOnlySynced(pool: Pool, original: ReferenceWriteRow) {
   }
 }
 
-export async function writeReferenceRecordToFeishu(pool: Pool, config: AppConfig, referenceId: string) {
-  await pool.query('SELECT pg_advisory_lock(hashtext($1))', [`reference-write:${referenceId}`])
+async function releaseWriteConnection(client: PoolClient, referenceId: string, locked: boolean) {
   try {
+    if (locked) await client.query('SELECT pg_advisory_unlock(hashtext($1))', [`reference-write:${referenceId}`])
+  } catch (error) {
+    client.release(true)
+    throw error
+  }
+  client.release()
+}
+
+export async function writeReferenceRecordToFeishu(dbPool: Pool, config: AppConfig, referenceId: string) {
+  const pool = await dbPool.connect()
+  let locked = false
+  try {
+    await pool.query('SELECT pg_advisory_lock(hashtext($1))', [`reference-write:${referenceId}`])
+    locked = true
     const row = await loadReferenceWriteRow(pool, referenceId)
     if (!row) return
     if (!writesReferenceToFeishu(row.category)) {
@@ -223,6 +238,6 @@ export async function writeReferenceRecordToFeishu(pool: Pool, config: AppConfig
       throw error
     }
   } finally {
-    await pool.query('SELECT pg_advisory_unlock(hashtext($1))', [`reference-write:${referenceId}`])
+    await releaseWriteConnection(pool, referenceId, locked)
   }
 }

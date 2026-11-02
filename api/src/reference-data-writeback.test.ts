@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
+import type { Pool } from 'pg'
 import { loadConfig } from '../../shared/config.js'
 import { writeReferenceRecordToFeishu } from './reference-data-writeback.js'
+
+function connectedPool(pool: Pick<Pool, 'query'>): Pool {
+  return { connect: async () => ({ ...pool, release: () => {} }) } as unknown as Pool
+}
 
 function testConfig() {
   return loadConfig({
@@ -90,7 +95,7 @@ test('creates a Feishu record then merges formula fields back locally', async ()
   } as never
 
   try {
-    await writeReferenceRecordToFeishu(pool, testConfig(), 'ref-1')
+    await writeReferenceRecordToFeishu(connectedPool(pool), testConfig(), 'ref-1')
   } finally {
     globalThis.fetch = originalFetch
   }
@@ -136,7 +141,7 @@ test('marks 珍珠费表 rows synced without calling Feishu', async () => {
   } as never
 
   try {
-    await writeReferenceRecordToFeishu(pool, testConfig(), 'ref-pearl')
+    await writeReferenceRecordToFeishu(connectedPool(pool), testConfig(), 'ref-pearl')
   } finally {
     globalThis.fetch = originalFetch
   }
@@ -194,7 +199,7 @@ test('updates Feishu with numeric JSON numbers when local leftovers are strings'
   } as never
 
   try {
-    await writeReferenceRecordToFeishu(pool, testConfig(), 'e1d9792d-8ad4-4c9e-9b0b-0fec51d60f18')
+    await writeReferenceRecordToFeishu(connectedPool(pool), testConfig(), 'e1d9792d-8ad4-4c9e-9b0b-0fec51d60f18')
   } finally {
     globalThis.fetch = originalFetch
   }
@@ -256,7 +261,7 @@ test('deletes the Feishu record for a locally soft-deleted row', async () => {
   } as never
 
   try {
-    await writeReferenceRecordToFeishu(pool, testConfig(), 'ref-2')
+    await writeReferenceRecordToFeishu(connectedPool(pool), testConfig(), 'ref-2')
   } finally {
     globalThis.fetch = originalFetch
   }
@@ -310,7 +315,7 @@ test('retries writing the business ID when Feishu GET returns an empty ID column
   } as never
 
   try {
-    await writeReferenceRecordToFeishu(pool, testConfig(), 'ref-fee')
+    await writeReferenceRecordToFeishu(connectedPool(pool), testConfig(), 'ref-fee')
   } finally {
     globalThis.fetch = originalFetch
   }
@@ -356,7 +361,7 @@ test('does not mark synced when the Feishu ID column stays empty', async () => {
 
   try {
     await assert.rejects(
-      () => writeReferenceRecordToFeishu(pool, testConfig(), 'ref-fee'),
+      () => writeReferenceRecordToFeishu(connectedPool(pool), testConfig(), 'ref-fee'),
       /feishu_reference_id_missing/,
     )
   } finally {
@@ -396,7 +401,7 @@ test('marks local-only catalog rows synced without calling Feishu', async () => 
   } as never
 
   try {
-    await writeReferenceRecordToFeishu(pool, testConfig(), 'ref-catalog')
+    await writeReferenceRecordToFeishu(connectedPool(pool), testConfig(), 'ref-catalog')
   } finally {
     globalThis.fetch = originalFetch
   }
@@ -447,7 +452,7 @@ test('creates accessory records with 单位工费 as a JSON number', async () =>
   } as never
 
   try {
-    await writeReferenceRecordToFeishu(pool, testConfig(), '2732ad91-3ea4-43c4-b39e-8c20e264603c')
+    await writeReferenceRecordToFeishu(connectedPool(pool), testConfig(), '2732ad91-3ea4-43c4-b39e-8c20e264603c')
   } finally {
     globalThis.fetch = originalFetch
   }
@@ -492,7 +497,7 @@ test('fails when Feishu field schema cannot be loaded', async () => {
 
   try {
     await assert.rejects(
-      () => writeReferenceRecordToFeishu(pool, testConfig(), 'ref-1'),
+      () => writeReferenceRecordToFeishu(connectedPool(pool), testConfig(), 'ref-1'),
       /reference_field_schema_missing/,
     )
   } finally {
@@ -548,7 +553,7 @@ test('marks the current version synced when only images change during writeback'
   } as never
 
   try {
-    await writeReferenceRecordToFeishu(pool, testConfig(), 'bb781c2b-ec6c-4fc5-8883-0001e9c4b51d')
+    await writeReferenceRecordToFeishu(connectedPool(pool), testConfig(), 'bb781c2b-ec6c-4fc5-8883-0001e9c4b51d')
   } finally {
     globalThis.fetch = originalFetch
   }
@@ -594,7 +599,7 @@ test('requeues writeback when writable fields change during Feishu write', async
   } as never
 
   try {
-    await writeReferenceRecordToFeishu(pool, testConfig(), 'bb781c2b-ec6c-4fc5-8883-0001e9c4b51d')
+    await writeReferenceRecordToFeishu(connectedPool(pool), testConfig(), 'bb781c2b-ec6c-4fc5-8883-0001e9c4b51d')
   } finally {
     globalThis.fetch = originalFetch
   }
