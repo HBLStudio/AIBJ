@@ -72,22 +72,7 @@ export function productionNotifyCopy(action: ProductionAction, extra?: string, r
   if (action === 'confirm_supplier' && extra === 'skip_labor') return copy('待合同下单', '跟单已确认供应商，并选择直接合同下单；本次已跳过工费审核。', '请进入合同下单工作台，核对合同资料并下发供应商合同。', 'purchaser')
   if (action === 'confirm_supplier') return copy('工费待报价处理', '跟单已确认供应商，工费已进入报价处理。', '请进入工费审核工作台，完善工费后提交老板审核。', 'quoter')
   if (action === 'withdraw_submission') return copy('工费审核已撤回至待确认供应商', '跟单已撤回尚未提交老板审核的工费，流程已回到供应商确认。', '请暂停本轮工费处理；原工费审核记录保留，待跟单重新确认供应商、报价员和工费路径后继续处理。', 'quoter')
-  if (action === 'return_to_step' && extra) {
-    const target = {
-      待指派跟单员: ['业务指派跟单', 'salesperson'],
-      待提交CAD: ['跟单提交CAD', 'follower'],
-      待确认CAD: ['业务确认CAD', 'salesperson'],
-      待确认供应商: ['跟单确认供应商', 'follower'],
-      工费确认中: ['工费审核', 'quoter'],
-      待合同下单: ['合同下单', 'purchaser'],
-      待提交模具影像: ['业务提交模具影像', 'salesperson'],
-      待提交样品图: ['跟单提交产品影像', 'follower'],
-      待确认样品: ['业务确认产品', 'salesperson'],
-      待重新做判断: ['跟单确认是否重做', 'follower'],
-    }[extra] as [string, NotifyCopy['recipient']] | undefined
-    if (!target) return null
-    return copy('生产单已退回至' + target[0], '操作人已将生产单流程退回至「' + target[0] + '」。已完成的工费审批和合同记录均保留。', '请打开生产单，按当前节点重新处理。', target[1])
-  }
+  if (action === 'return_to_step' && extra === '待指派跟单员') return copy('生产单待重新指派跟单', '跟单已退回生产单，原 CAD 及本轮 CAD 提交、确认信息已清空。', '请重新指派跟单员，由新跟单员重新上传并提交 CAD。', 'salesperson')
   if (action === 'submit_sample_photos' || action === 'submit_mold_photos') {
     const media = action === 'submit_mold_photos' ? '模具' : product
     const options = orderType === '大货' ? '入库发货或重新制作' : '入库发货、确认做大货或重新制作'

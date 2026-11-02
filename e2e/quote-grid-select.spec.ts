@@ -89,3 +89,20 @@ test('maps all images from a pasted row to the product image column', async ({ p
   await expect(dialog.locator('[data-image-row="0"] img')).toHaveCount(2)
   await expect(dialog.getByRole('alert')).toHaveCount(0)
 })
+
+test('keeps HTML clipboard images with their source rows when headers reorder columns', async ({ page }) => {
+  const dialog = page.getByRole('dialog', { name: '新建报价' })
+  await dialog.getByRole('combobox', { name: '第1行 材质' }).evaluate((element) => {
+    const data = new DataTransfer()
+    const image = '<img src="data:image/png;base64,iVBORw0KGgo=">'
+    data.setData('text/html', '<table><tr><td>产品图片</td><td>客户名称</td><td>款式</td><td>材质</td></tr><tr><td>' + image + image + '</td><td>客户甲</td><td>戒指</td><td>S925</td></tr><tr><td>' + image + '</td><td>客户乙</td><td>戒指</td><td>18K</td></tr></table>')
+    element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }))
+  })
+  await expect(dialog.getByRole('combobox', { name: '第1行 材质' })).toHaveAttribute('data-value', 'S925')
+  await expect(dialog.getByRole('combobox', { name: '第2行 材质' })).toHaveAttribute('data-value', '18K')
+  await expect(dialog.getByRole('textbox', { name: '第1行 客户名称' })).toHaveValue('客户甲')
+  await expect(dialog.getByRole('textbox', { name: '第2行 客户名称' })).toHaveValue('客户乙')
+  await expect(dialog.locator('[data-image-row="0"] img')).toHaveCount(2)
+  await expect(dialog.locator('[data-image-row="1"] img')).toHaveCount(1)
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+})

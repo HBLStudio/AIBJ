@@ -61,7 +61,7 @@ test('downloads the quote import template without leaving the dialog', async ({ 
     if (request.url().includes('officeapps.live.com')) officeUrls.push(request.url())
   })
   const modal = await openNewQuoteModal(page)
-  await modal.getByRole('button', { name: 'Excel 导入' }).click()
+  await modal.getByRole('tab', { name: 'Excel 导入' }).click()
   const downloadPromise = page.waitForEvent('download')
   await modal.getByRole('button', { name: '下载模板' }).click()
   const download = await downloadPromise

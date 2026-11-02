@@ -48,19 +48,19 @@ test('assignment workflow immediately follows order type CAD and mold choices wi
   const start = ['业务指派跟单', '跟单确认供应商', '等待工费审核', '等待合同下单']
   const end = ['跟单提交产品影像', '业务确认大货', '完成']
   await form.getByRole('radiogroup', { name: '订单类型', exact: true }).getByRole('radio', { name: '大货', exact: true }).click()
-  await form.getByRole('radiogroup', { name: '是否需要确认模具', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
+  await form.getByRole('radiogroup', { name: '需要确认模具', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
   await expectSteps(page, [...start, '业务提交模具影像', ...end])
-  const cad = form.getByRole('radiogroup', { name: '是否需要确认 CAD', exact: true })
+  const cad = form.getByRole('radiogroup', { name: '需要确认 CAD', exact: true })
   await cad.getByRole('radio', { name: '需要', exact: true }).click()
   await expectSteps(page, [start[0], '跟单提交CAD', '业务确认CAD', ...start.slice(1), '业务提交模具影像', ...end])
   await cad.getByRole('radio', { name: '不需要', exact: true }).click()
-  await form.getByRole('radiogroup', { name: '是否需要确认模具', exact: true }).getByRole('radio', { name: '不需要', exact: true }).click()
+  await form.getByRole('radiogroup', { name: '需要确认模具', exact: true }).getByRole('radio', { name: '不需要', exact: true }).click()
   await expectSteps(page, [...start, ...end])
   await form.getByRole('radiogroup', { name: '订单类型', exact: true }).getByRole('radio', { name: '样品', exact: true }).click()
   await expectSteps(page, [...start, '跟单提交产品影像', '业务确认样品', '完成'])
   expect(writes).toHaveLength(0)
   await form.getByRole('radiogroup', { name: '订单类型', exact: true }).getByRole('radio', { name: '大货', exact: true }).click()
-  await form.getByRole('radiogroup', { name: '是否需要确认模具', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
+  await form.getByRole('radiogroup', { name: '需要确认模具', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
   const refresh = page.waitForResponse((res) => new URL(res.url()).pathname === '/api/production-workspace/workflow-preview')
   await page.evaluate(() => { window.dispatchEvent(new Event('offline')); window.dispatchEvent(new Event('online')) })
   await refresh
@@ -113,7 +113,7 @@ test('workflow preview resets when the saved order advances to another task', as
   const { detail, writes } = await fixture(page)
   const assignment = page.getByRole('region', { name: '指派跟单员', exact: true })
   await assignment.getByRole('radiogroup', { name: '订单类型', exact: true }).getByRole('radio', { name: '大货', exact: true }).click()
-  await assignment.getByRole('radiogroup', { name: '是否需要确认模具', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
+  await assignment.getByRole('radiogroup', { name: '需要确认模具', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
   await expect(page.getByLabel('生产流程时间线').getByText('业务提交模具影像', { exact: true })).toHaveCount(1)
   detail.status = '待确认供应商'
   detail.orderType = '样品'

@@ -1,5 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { WorkspaceLoading } from './WorkspaceLoading'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router'
 import {
@@ -19,20 +18,15 @@ import {
   Zap,
 } from 'lucide-react'
 import { UiButton } from './UiButton'
+import { QuoteCreateDialog } from './QuoteCreateDialog'
 import { UiSplitButton } from './UiSplitButton'
-import type { ImportedProduct } from './quoteImport'
-import { ApiError, RequestTimeoutError, requestJsonWithIdempotency } from './apiClient'
 import { MAX_QUOTE_EXPORT_RECORDS, type QuoteRow } from './quoteTypes'
 import { parseJsonObject } from '../../shared/json'
-import { assertImageUploadFileCount, imageTooManyMessage } from '../../shared/upload-limits'
-import { IMAGE_TOO_SMALL_MESSAGE, MAX_IMAGE_UPLOAD_LABEL } from './uploadLimits'
 import { QuoteListControls, defaultQuoteColumnOrder, mergeQuoteColumnOrder, quoteTableColumns, type QuoteColumnId } from './QuoteListControls'
 import { applyWorkspaceColumnFilter, columnFilterMenuStyle, WorkspaceAppliedFilters, WorkspaceBatchBar, WorkspaceToolbar } from './WorkspaceListControls'
 import { pinWorkspaceFrozenColumns, workspaceFrozenColumnLefts } from './workspaceStickyColumns'
 import { canFilterQuoteColumn, columnFilterValueLabel, materialStyleFilterMeta, mergeFilterOptions, QuoteListColumnFilterMenu, type QuoteListColumnFilter, type QuoteListColumnFilterField, type QuoteListColumnFilterType } from './QuoteListColumnFilter'
 import { isQuoteProgressFilterField, QuoteProgressFilterMenu } from './QuoteProgressFilterMenu'
-import { AsyncLoadBoundary } from './AsyncLoadBoundary'
-import { draftImageToUploadFile } from './quoteSubmissionImages'
 import { QuoteBatchSubmitReviewDialog } from './QuoteBatchSubmitReviewDialog'
 import { QuoteBatchReviewDialog } from './QuoteBatchReviewDialog'
 import { QuoteBatchSyncConfirmDialog } from './QuoteBatchSyncConfirmDialog'
@@ -53,10 +47,6 @@ import { isQuoteRecognizing, QUOTE_RECOGNITION_BLOCKED_MESSAGE } from './quoteRe
 import { emptyWorkspaceListView, resolveWorkspaceListView, shouldToggleWorkspaceRowOnActivate, useResetPageWhenFiltersChange, useWorkspaceListViewPersistence, workspaceListFillClasses } from './workspaceListViewState'
 import { useQuoteWorkspaceListData } from './useQuoteWorkspaceListData'
 import { useQuoteWorkspaceActions } from './useQuoteWorkspaceActions'
-import { useOperationSettings } from './operationSettings'
-import { QuoteOrderGridDialog } from './QuoteOrderGridDialog'
-
-const NewQuoteModal = lazy(() => import('./NewQuoteModal').then(({ NewQuoteModal: modal }) => ({ default: modal })))
 
 const quoteColumnStorageKey = 'aibj.quote-table-columns.v4'
 const quoteStatusOptions = ['业务确认', '报价审核', '审核通过', '退回业务']
@@ -68,7 +58,6 @@ export function QuotationWorkspace({ canCreateQuote = true, canSubmitReview = fa
   const selectOnlyFromCheckboxColumn = useSelectOnlyFromCheckboxColumn()
   const listPageVerticalScroll = useListPageVerticalScroll()
   const rowHeight = workspaceListRowHeight(useWorkspaceListDensity())
-  const useGridCreateForms = useOperationSettings().useGridCreateForms
   const listLayout = workspaceListFillClasses(listPageVerticalScroll)
   const notify = useOperationNotify()
   const [nowMs, setNowMs] = useState(() => Date.now())
@@ -189,69 +178,6 @@ export function QuotationWorkspace({ canCreateQuote = true, canSubmitReview = fa
     if (quoteListLoading) return
     if (page > pageCount) setPage(pageCount)
   }, [page, pageCount, quoteListLoading])
-  const addDraftQuotes = async (products: ImportedProduct[]) => {
-    assertImageUploadFileCount(products.reduce((total, product) => total + product.images.length, 0))
-    const form = new FormData()
-    const metadata = await Promise.all(products.map(async (product, productIndex) => ({
-      description: product.productionRequirement.trim(), material: product.material, style: product.style, customer: product.customer.trim(), sku: product.sku.trim(),
-      imageFields: await Promise.all(product.images.map(async (image, imageIndex) => {
-        const field = `product-${productIndex}-image-${imageIndex}`
-        const file = await draftImageToUploadFile(image, `image-${imageIndex}.png`)
-        form.append(field, file, image.name || file.name)
-        return field
-      })),
-    })))
-    form.append('products', JSON.stringify(metadata))
-    const messages: Record<string, string> = {
-      unauthenticated: '登录已失效，请重新登录后提交。',
-      multipart_required: '报价图片未能正确上传，请重新选择图片后提交。',
-      invalid_products: '产品数量无效，请检查后重试。',
-      invalid_products_json: '产品信息格式无效，请重新导入后提交。',
-      product_fields_required: '请为每款产品补齐图片、补充描述、材质、款式和客户名称。',
-      product_image_invalid: '产品图片数据无效，请重新选择图片后提交。',
-      image_too_large: `图片不能超过${MAX_IMAGE_UPLOAD_LABEL}。`,
-      image_too_many: imageTooManyMessage(),
-      image_too_small: IMAGE_TOO_SMALL_MESSAGE,
-      local_quote_create_failed: '本地报价保存失败，请稍后重试。',
-      feishu_quote_create_failed: '飞书同步失败，本地记录已保存，将自动重试。',
-      database_not_configured: '数据库未就绪，请稍后重试。',
-    }
-    type CreatedQuote = { quote?: QuoteRow; recordId: string | null; localId: string; status: string | null; startedAt: string | null; completedAt: string | null; result: string | null }
-    let payload: { records: CreatedQuote[] }
-    try {
-      payload = await requestJsonWithIdempotency<typeof payload>('/api/quotes', { method: 'POST', headers: { 'Idempotency-Key': globalThis.crypto.randomUUID() }, body: form })
-    } catch (reason) {
-      if (reason instanceof RequestTimeoutError) throw new Error('报价提交超时，请检查网络后重试。')
-      if (reason instanceof ApiError) {
-        const message = messages[reason.code ?? ''] ?? `报价提交失败（HTTP ${reason.status}），请稍后重试。`
-        throw new Error(`${message}${reason.requestId ? ` 请求 ID：${reason.requestId}` : ''}`)
-      }
-      throw new Error('无法连接报价服务，请确认 API 已启动。')
-    }
-    setQuoteRows((current) => [
-      ...payload.records.map((record, index) => record.quote ?? {
-        feishuRecordId: record.recordId,
-        localId: record.localId,
-        item: products[index]?.style ? `${products[index].style} · 新建产品` : '待命名产品',
-        style: products[index]?.style ?? '',
-        customer: products[index]?.customer ?? '未填写',
-        sku: products[index]?.sku ?? '',
-        material: products[index]?.material ?? '',
-        amount: '待计算',
-        status: '业务确认',
-        image: products[index]?.images[0]?.url ?? null,
-        submittedAt: '刚刚',
-        description: products[index]?.productionRequirement ?? '',
-        recognitionStatus: record.status,
-        recognitionStartedAt: record.startedAt,
-        recognitionCompletedAt: record.completedAt,
-        recognitionResult: record.result,
-      }),
-      ...current,
-    ])
-    setNewQuoteOpen(false)
-    return payload.records.find((record) => record.recordId)?.recordId ?? null
-  }
   const visibleColumns = pinWorkspaceFrozenColumns(columnOrder.filter((id) => availableColumnIds.includes(id) && visibleColumnIds.includes(id)))
   const frozenColumns = workspaceFrozenColumnLefts(visibleColumns, (id) => quoteTableColumns.find((column) => column.id === id)?.width ?? 0)
   const columnFilterFieldMap = useMemo(() => {
@@ -407,9 +333,7 @@ export function QuotationWorkspace({ canCreateQuote = true, canSubmitReview = fa
     {confirmation && <ConfirmDialog message={confirmation.message} confirmLabel={confirmation.confirmLabel} variant={confirmation.variant} busy={confirmationBusy} onCancel={() => { if (!confirmationBusy) setConfirmation(null) }} onConfirm={() => { setConfirmationBusy(true); void Promise.resolve(confirmation.action()).finally(() => { setConfirmationBusy(false); setConfirmation(null) }) }} />}
     {productionOrderQuote && <ProductionOrderDialog quote={productionOrderQuote} grayEnabled={grayEnabled} onClose={() => setProductionOrderQuote(null)} onSubmit={createProductionOrder} />}
     {batchProductionOrderPreview && <BatchProductionOrderDialog selectedCount={batchProductionOrderPreview.selectedCount} eligibleCount={batchProductionOrderPreview.eligible.length} excludedCount={batchProductionOrderPreview.excludedCount} onClose={() => setBatchProductionOrderPreview(null)} onSubmit={batchProductionOrder} />}
-    {canCreateQuote && newQuoteOpen && (useGridCreateForms
-      ? <QuoteOrderGridDialog onClose={() => setNewQuoteOpen(false)} onSubmit={addDraftQuotes} />
-      : <AsyncLoadBoundary title="新建报价加载失败" description="报价弹窗资源未能加载，请重新加载页面后再试。"><Suspense fallback={<WorkspaceLoading />}><NewQuoteModal onClose={() => setNewQuoteOpen(false)} onSubmit={addDraftQuotes} /></Suspense></AsyncLoadBoundary>)}
+    {canCreateQuote && newQuoteOpen && <QuoteCreateDialog onClose={() => setNewQuoteOpen(false)} onCreated={(quotes) => setQuoteRows((current) => [...quotes, ...current])} />}
   </>
 }
 

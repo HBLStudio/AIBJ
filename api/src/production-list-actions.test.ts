@@ -15,7 +15,7 @@ for (const scenario of [
   { role: 'order_follower', status: '工费确认中', laborStatus: '报价处理', actions: ['withdraw_submission'] },
   { role: 'order_follower', status: '工费确认中', laborStatus: '老板审核', actions: [] },
   { role: 'order_follower', status: '工费确认中', laborStatus: '退回报价', actions: [] },
-  { role: 'order_follower', status: '工费确认中', laborStatus: '报价处理', reviewSubmitted: true, actions: [] },
+  { role: 'order_follower', status: '工费确认中', laborStatus: '报价处理', reviewSubmitted: true, actions: ['withdraw_submission'] },
   { role: 'order_follower', status: '工费确认中', laborStatus: '报价处理', ambiguous: true, actions: [] },
   { role: 'order_follower', status: '待合同下单', contract_status: '未下发', actions: [] },
   { role: 'order_follower', status: '待合同下单', contract_status: '已撤回', previouslyIssued: true, actions: [] },

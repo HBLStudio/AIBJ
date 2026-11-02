@@ -19,7 +19,7 @@ test('return targets contain only unique completed workflow statuses before the 
       { action: 'production_order.confirm_cad:可生产', beforeStatus: '待确认CAD', afterStatus: '待确认供应商', cadResult: '可生产' },
     ],
   })
-  assert.deepEqual(targets.map((target) => target.status), ['待指派跟单员', '待提交CAD', '待确认CAD'])
+  assert.deepEqual(targets.map((target) => target.status), [])
 })
 
 test('return targets collapse repeated sample rounds and exclude terminal nodes', () => {
@@ -29,7 +29,7 @@ test('return targets collapse repeated sample rounds and exclude terminal nodes'
     { action: 'production_order.confirm_remake', remakeResult: '可以重新提供样品' },
   ]
   const targets = productionWorkflowReturnTargets('待重新做判断', '样品', { workflowEvents: events })
-  assert.equal(targets.filter((target) => target.status === '待提交样品图').length, 1)
+  assert.deepEqual(targets, [])
   assert.equal(new Set(targets.map((target) => target.status)).size, targets.length)
   for (const status of ['待指派跟单员', '待确认作废', '已完成', '已作废']) {
     assert.deepEqual(productionWorkflowReturnTargets(status, '样品'), [])
@@ -38,9 +38,9 @@ test('return targets collapse repeated sample rounds and exclude terminal nodes'
 
 test('return targets exclude skipped paths, source sample phases and later rejected CAD steps', () => {
   const skipped = productionWorkflowReturnTargets('待提交样品图', '大货', { needsCadConfirmation: false, needsMold: false, skipLaborConfirmation: true })
-  assert.deepEqual(skipped.map((step) => step.status), ['待指派跟单员', '待确认供应商', '待合同下单'])
+  assert.deepEqual(skipped.map((step) => step.status), [])
   const bulk = productionWorkflowReturnTargets('待合同下单', '大货', { createMethod: 'sample_to_bulk' })
-  assert.deepEqual(bulk.map((step) => step.status), ['待确认供应商', '工费确认中'])
+  assert.deepEqual(bulk.map((step) => step.status), [])
   assert.deepEqual(productionWorkflowReturnTargets('待确认供应商', '大货', { createMethod: 'sample_to_bulk' }), [])
   assert.deepEqual(productionWorkflowReturnTargets('工费确认中', '样品', { workflowEntry: 'labor' }), [])
   assert.deepEqual(productionWorkflowReturnTargets('待提交CAD', '样品', { cadResult: '重画' }).map((step) => step.status), ['待指派跟单员'])

@@ -84,6 +84,26 @@ test('every table data read path and personal view path rejects inaccessible tab
   assert.equal(f.queries.some((sql) => sql.includes('FROM reference_records')), false)
 })
 
+test('supplier import requires explicit roster edit even for another table editor or manager', async (t) => {
+  for (const grants of [[], [reader], [editor], [manager], [{ category: '供应商花名册', permission: 'read', manager: false }]]) {
+    const f = await fixture(grants)
+    t.after(() => f.app.close())
+    assert.equal((await f.inject('POST', '/api/data/suppliers/import', { rows: [] })).statusCode, 403)
+    assert.equal(f.writes.length, 0)
+  }
+})
+
+test('supplier importer validates the whole batch before creating and does not accept unknown purchasers', async (t) => {
+  const f = await fixture([{ category: '供应商花名册', permission: 'edit', manager: false }])
+  t.after(() => f.app.close())
+  for (const rows of [[], [{ rowNumber: 2, supplierName: '供应商甲', purchaser: 'ou_bad' }]]) {
+    const response = await f.inject('POST', '/api/data/suppliers/import', { rows })
+    assert.equal(response.statusCode, 400)
+    assert.equal(response.json().error, 'supplier_import_invalid')
+  }
+  assert.deepEqual(f.writes, [])
+})
+
 test('legacy exchange-rate endpoints cannot bypass explicit table permissions', async (t) => {
   const f = await fixture([manager])
   const denied = await fixture([])

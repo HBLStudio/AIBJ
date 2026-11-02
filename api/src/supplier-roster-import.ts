@@ -1,0 +1,75 @@
+import type { FastifyInstance } from 'fastify'
+import type { Pool } from 'pg'
+import { z } from 'zod'
+import type { AppConfig } from '../../shared/config.js'
+import { SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config.js'
+import { MAX_SUPPLIER_IMPORT_ROWS, resolveSupplierImportRows, type ResolvedSupplierImportRow, type SupplierImportResult } from '../../shared/supplier-roster-import.js'
+import { requireDataTableAccess } from './data-table-permissions.js'
+import { listPurchaserUsers } from './purchaser-users.js'
+import { createReferenceDataRecord } from './reference-data-write.js'
+
+const bodySchema = z.object({ rows: z.array(z.object({
+  rowNumber: z.number().int().min(2).max(1_048_576),
+  supplierName: z.string().max(200),
+  purchaser: z.string().max(200),
+})).min(1).max(MAX_SUPPLIER_IMPORT_ROWS) })
+
+// Each row uses the existing local transaction, audit and outbox. Replays never overwrite.
+export async function applySupplierImport(rows: ResolvedSupplierImportRow[], effects: {
+  create: (row: ResolvedSupplierImportRow) => Promise<unknown>
+  findExisting: (name: string) => Promise<Array<{ purchaser: string }>>
+  reportError: (error: unknown, rowNumber: number) => void
+}): Promise<SupplierImportResult[]> {
+  const results: SupplierImportResult[] = []
+  for (const row of rows) {
+    const base = { rowNumber: row.rowNumber, supplierName: row.supplierName }
+    try {
+      const existing = await effects.findExisting(row.supplierName)
+      if (existing.length) {
+        const same = existing.length === 1 && existing[0]!.purchaser === row.purchaserUnionId
+        results.push({ ...base, status: same ? 'existing' : 'failed', message: same ? '已存在相同供应商及采购员，已跳过。' : '供应商已存在，采购员不同或存在重名记录；请在列表中修改。' })
+        continue
+      }
+      await effects.create(row)
+      results.push({ ...base, status: 'created', message: '已保存到本地，外部同步沿用当前状态。' })
+    } catch (error) {
+      effects.reportError(error, row.rowNumber)
+      results.push({ ...base, status: 'failed', message: '此行未确认保存成功，请重试；已存在的相同记录会自动跳过。' })
+    }
+  }
+  return results
+}
+
+export async function registerSupplierRosterImportRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
+  app.post('/api/data/suppliers/import', async (request, reply) => {
+    const access = await requireDataTableAccess(request, reply, config, pool, SUPPLIER_ROSTER_TABLE, true)
+    if (!access) return
+    const parsed = bodySchema.safeParse(request.body)
+    if (!parsed.success) return reply.code(400).send({ error: 'supplier_import_invalid', message: '导入格式错误，一次最多 200 行。', requestId: request.id })
+    let rows: ResolvedSupplierImportRow[]
+    try {
+      const directory = await listPurchaserUsers(access.pool)
+      try { rows = resolveSupplierImportRows(parsed.data.rows, directory.users) } catch (error) {
+        return reply.code(400).send({ error: 'supplier_import_invalid', details: error instanceof Error ? error.message : '导入内容无效。', requestId: request.id })
+      }
+      const results = await applySupplierImport(rows, {
+        findExisting: async (name) => {
+          const found = await access.pool.query<{ purchaser: string }>(
+            "SELECT COALESCE(payload #>> '{fields,采购员}', '') AS purchaser FROM reference_records WHERE category = $1 AND deleted_at IS NULL AND BTRIM(COALESCE(payload #>> '{fields,供应商名称}', '')) = $2 LIMIT 2",
+            [SUPPLIER_ROSTER_TABLE, name],
+          )
+          return found.rows
+        },
+        create: (row) => createReferenceDataRecord(access.pool, {
+          category: SUPPLIER_ROSTER_TABLE, fields: { 供应商名称: row.supplierName, 采购员: row.purchaserUnionId },
+          actor: { userId: access.session.userId, unionId: access.session.unionId, actingAsRole: access.session.actingAsRole },
+        }),
+        reportError: (error, rowNumber) => request.log.error({ err: error, rowNumber, requestId: request.id }, 'Supplier import row failed'),
+      })
+      return { results }
+    } catch (error) {
+      request.log.error({ err: error }, 'Supplier import failed')
+      return reply.code(503).send({ error: 'supplier_import_unavailable', message: '导入服务暂不可用，请稍后重试。', requestId: request.id })
+    }
+  })
+}

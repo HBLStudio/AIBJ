@@ -7,6 +7,7 @@ import { readableApiError } from './errorMessages'
 import { formatBeijingDateTime } from './dateTime'
 import { LoadingStatus } from './LoadingStatus'
 import { UiButton } from './UiButton'
+import { ProductionHistoryValue } from './ProductionHistoryValue'
 
 export function ProductionHistoryDialog({ recordId, recordLabel, sku, onClose }: { recordId: string; recordLabel: string; sku: string; onClose: () => void }) {
   const [history, setHistory] = useState<ProductionHistory | null>(null)
@@ -43,8 +44,8 @@ export function ProductionHistoryDialog({ recordId, recordLabel, sku, onClose }:
     return () => controller.abort()
   }, [recordId, page, retry])
   const trapFocus = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== 'Tab') return
-    const controls = [...(dialog.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])].filter((node) => node.getClientRects().length)
+    if (event.key !== 'Tab' || !dialog.current?.contains(event.target as Node)) return
+    const controls = [...(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), [tabindex]:not([tabindex="-1"])') ?? [])].filter((node) => node.getClientRects().length)
     if (event.shiftKey && (document.activeElement === controls[0] || document.activeElement === dialog.current)) { event.preventDefault(); controls.at(-1)?.focus() }
     else if (!event.shiftKey && document.activeElement === controls.at(-1)) { event.preventDefault(); controls[0]?.focus() }
   }
@@ -79,7 +80,7 @@ export function ProductionHistoryDialog({ recordId, recordLabel, sku, onClose }:
               </div>
               <p className="mt-2 text-xs text-muted">操作人：<span className="font-medium text-text">{entry.actorName || '未记录'}</span></p>
               {entry.reason && <p className="mt-3 rounded-control bg-surface-muted px-3 py-2 text-sm leading-6 text-text"><span className="mr-1 text-xs font-medium text-muted">操作说明</span>{entry.reason}</p>}
-              {entry.changes.length ? <div className="mt-3 overflow-hidden rounded-control border border-border"><div className="hidden grid-cols-[8rem_minmax(0,1fr)_1rem_minmax(0,1fr)] gap-3 bg-surface-muted px-3 py-2 text-xs font-medium text-muted sm:grid"><span>字段</span><span>修改前</span><span aria-hidden="true" /><span>修改后</span></div><div className="divide-y divide-border">{entry.changes.map((change) => <div key={change.label} className="grid grid-cols-1 gap-1 px-3 py-2.5 text-sm sm:grid-cols-[8rem_minmax(0,1fr)_1rem_minmax(0,1fr)] sm:gap-3"><span className="font-medium text-ink">{change.label}</span><span className="whitespace-pre-wrap break-words text-muted"><span className="mr-1 text-xs text-muted sm:hidden">修改前：</span>{change.before}</span><span aria-hidden="true" className="hidden text-center text-muted sm:block">→</span><span className="whitespace-pre-wrap break-words text-text"><span className="mr-1 text-xs text-muted sm:hidden">修改后：</span>{change.after}</span></div>)}</div></div> : <p className="mt-3 text-xs text-muted">该操作未留存可展示的字段差异。</p>}
+              {entry.changes.length ? <div className="mt-3 overflow-hidden rounded-control border border-border"><div className="hidden grid-cols-[8rem_minmax(0,1fr)_1rem_minmax(0,1fr)] gap-3 bg-surface-muted px-3 py-2 text-xs font-medium text-muted sm:grid"><span>字段</span><span>修改前</span><span aria-hidden="true" /><span>修改后</span></div><div className="divide-y divide-border">{entry.changes.map((change) => <div key={change.label} className="grid grid-cols-1 gap-1 px-3 py-2.5 text-sm sm:grid-cols-[8rem_minmax(0,1fr)_1rem_minmax(0,1fr)] sm:gap-3"><span className="font-medium text-ink">{change.label}</span><div className="min-w-0 whitespace-pre-wrap break-words text-muted"><span className="mr-1 text-xs text-muted sm:hidden">修改前：</span><ProductionHistoryValue text={change.before} attachments={change.beforeAttachments} side="修改前" /></div><span aria-hidden="true" className="hidden text-center text-muted sm:block">→</span><div className="min-w-0 whitespace-pre-wrap break-words text-text"><span className="mr-1 text-xs text-muted sm:hidden">修改后：</span><ProductionHistoryValue text={change.after} attachments={change.afterAttachments} side="修改后" /></div></div>)}</div></div> : <p className="mt-3 text-xs text-muted">该操作未留存可展示的字段差异。</p>}
             </div>
           </li>)}
         </ol>}

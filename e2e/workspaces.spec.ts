@@ -631,7 +631,7 @@ test('follower confirm supplier requires choosing whether labor confirmation is 
   })
   await page.goto('/production-orders/po-supplier-1')
   const form = page.getByRole('region', { name: '确认供应商', exact: true })
-  const laborFlow = form.getByRole('radiogroup', { name: '是否需要工费审核' })
+  const laborFlow = form.getByRole('radiogroup', { name: '需要工费审核' })
   const reviewCard = laborFlow.getByRole('radio', { name: '是', exact: true })
   const directCard = laborFlow.getByRole('radio', { name: '否', exact: true })
   await expect(laborFlow.getByRole('radio')).toHaveCount(2)

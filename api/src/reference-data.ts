@@ -6,7 +6,9 @@ import {
   referenceIdFieldFor,
   referenceTableCanonicalColumnKeys,
   referenceWorkspaceImageColumns,
+  STONE_TABLE,
 } from '../../shared/reference-config.js'
+import { isStoneSpecificationDimensionField, STONE_SPECIFICATION_DIMENSION_FIELDS } from '../../shared/stone-specification.js'
 import { DATA_WORKSPACE_DUPLICATE_COLUMN, DATA_WORKSPACE_DUPLICATE_MARK, isDataWorkspaceDuplicateColumn, isReferenceImageField, isReferenceNumericField } from '../../shared/reference-field-types.js'
 import { withDataWorkspaceDuplicateColumn } from '../../shared/data-workspace-duplicate.js'
 import { duplicateColumnFilters, referenceDuplicateJoin } from './reference-data-duplicate.js'
@@ -25,6 +27,7 @@ import {
 } from './reference-data-audit.js'
 import { ReferenceDataError } from './reference-data-error.js'
 import { overlayStoneListImages } from './stone-shape-catalog.js'
+import { stoneSpecificationDimensionNumberSql, stoneSpecificationDimensionTextSql } from './reference-stone-specification.js'
 import {
   REFERENCE_RECORD_COLUMNS,
   toPublicRecord,
@@ -81,6 +84,13 @@ function fieldContainsFilter(category: string, field: string | null | undefined,
   const label = field?.trim()
   const query = value?.trim()
   if (!label || !query || label.length > MAX_FILTER_FIELD || query.length > MAX_FILTER_VALUE) return { sql: '', values: [] as unknown[] }
+  const derivedStoneValue = category === STONE_TABLE ? stoneSpecificationDimensionTextSql(label) : null
+  if (derivedStoneValue) {
+    return {
+      sql: `\n         AND ${derivedStoneValue} ILIKE $${startIndex}`,
+      values: [`%${query}%`] as unknown[],
+    }
+  }
   const keys = referenceFilterKeys(category, null, label)
   return {
     sql: `\n         AND EXISTS (SELECT 1 FROM unnest($${startIndex}::text[]) AS reference_field(field_key) WHERE COALESCE(payload->'fields'->reference_field.field_key, 'null'::jsonb)::text ILIKE $${startIndex + 1})`,
@@ -104,6 +114,8 @@ function fieldOrderExpression(
   const label = field?.trim()
   if (!label || label.length > MAX_FILTER_FIELD || isReferenceImageField(label)) return null
   const direction = sortDirection === 'desc' ? 'DESC' : 'ASC'
+  const stoneDimension = category === STONE_TABLE ? stoneSpecificationDimensionNumberSql(label) : null
+  if (stoneDimension) return { sql: `${stoneDimension} ${direction} NULLS LAST`, values: [] as unknown[] }
   if (isDataWorkspaceDuplicateColumn(label)) {
     return { sql: `${duplicateSortSql ?? 'FALSE'} ${direction} NULLS LAST`, values: [] as unknown[] }
   }
@@ -151,12 +163,24 @@ function listOrderClause(
 }
 
 function workspaceColumnNames(category: string, fieldNames: Iterable<string>) {
-  return withDataWorkspaceDuplicateColumn(category, withReferenceAuditColumns(orderedReferenceColumns(category, [
+  const availableNames = [
     referenceIdFieldFor(category),
     ...referenceTableCanonicalColumnKeys(category),
     ...referenceWorkspaceImageColumns(category),
+    ...(category === STONE_TABLE ? STONE_SPECIFICATION_DIMENSION_FIELDS : []),
     ...fieldNames,
-  ])))
+  ]
+  const ordered = orderedReferenceColumns(category, availableNames)
+  if (category === STONE_TABLE) {
+    const specificationIndex = ordered.indexOf('石头规格')
+    if (specificationIndex >= 0) {
+      const withoutDimensions = ordered.filter((name) => !isStoneSpecificationDimensionField(name))
+      const insertAt = Math.min(specificationIndex + 1, withoutDimensions.length)
+      withoutDimensions.splice(insertAt, 0, ...STONE_SPECIFICATION_DIMENSION_FIELDS)
+      return withDataWorkspaceDuplicateColumn(category, withReferenceAuditColumns(withoutDimensions))
+    }
+  }
+  return withDataWorkspaceDuplicateColumn(category, withReferenceAuditColumns(ordered))
 }
 
 export async function listReferenceDataTables(pool: Queryable) {

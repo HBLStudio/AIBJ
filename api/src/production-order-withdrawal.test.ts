@@ -14,7 +14,7 @@ const order = {
 
 function fixture(options: {
   order?: Record<string, unknown>; role?: string; laborStatus?: string; contractStatus?: string;
-  quoteCount?: number; laborCount?: number; failNotification?: boolean;
+  quoteCount?: number; laborCount?: number; failNotification?: boolean; lockedLaborStatus?: string;
   sharedRecipient?: boolean; laborReviewSubmitted?: boolean; laborAuditSubmitted?: boolean;
 } = {}) {
   const calls: Array<{ sql: string; params?: unknown[] }> = []
@@ -22,7 +22,7 @@ function fixture(options: {
     calls.push({ sql, params })
     if (sql.includes('SELECT po.id, po.feishu_record_id')) return { rows: [{ ...order, ...options.order, labor_status: options.laborStatus ?? options.order?.labor_status ?? '报价处理', labor_review_submitted: options.laborReviewSubmitted ?? options.order?.labor_review_submitted ?? false }] }
     if (sql.includes('SELECT pq.id, pq.labor_status')) return { rows: Array.from({ length: options.quoteCount ?? 1 }, (_, i) => ({
-      id: 'pq-' + i, labor_status: options.laborStatus ?? options.order?.labor_status as string | undefined ?? '报价处理', contract_status: options.contractStatus ?? '未下发',
+      id: 'pq-' + i, labor_status: options.lockedLaborStatus ?? options.laborStatus ?? options.order?.labor_status as string | undefined ?? '报价处理', contract_status: options.contractStatus ?? '未下发',
       effective_quoter_union_id: 'on-current-quoter', purchaser_union_id: options.sharedRecipient ? 'on-current-quoter' : 'on-current-purchaser',
     })) }
     if (sql.includes('FROM labor_fee_confirmations')) return { rows: Array.from({ length: options.laborCount ?? 1 }, (_, i) => ({ id: 'labor-' + i, submitted_to_boss: options.laborAuditSubmitted ?? options.laborReviewSubmitted ?? false })) }
@@ -79,8 +79,7 @@ for (const patch of [
 for (const options of [
   { role: 'sales' }, { role: 'production_reader' }, { order: { handler_union_id: 'on-other' } },
   { quoteCount: 0 }, { quoteCount: 2 }, { laborCount: 2 }, { contractStatus: '已下发' },
-  { laborCount: 0 }, { laborReviewSubmitted: true },
-  { laborAuditSubmitted: true },
+  { laborCount: 0 },
 ]) test('withdrawal denies an unassigned actor or ambiguous chain ' + JSON.stringify(options), async () => {
   const { calls, run } = fixture(options)
   await assert.rejects(run())
@@ -109,4 +108,16 @@ test('withdrawal persists exactly one event notification for the quoter', async 
   const notifications = calls.filter(({ sql }) => sql.includes('INSERT INTO notifications'))
   assert.equal(notifications.length, 1)
   assert.equal(notifications[0]?.params?.[9], 'production.withdraw_submission:order-1:audit-withdrawal:on-current-quoter')
+})
+
+test('follower withdrawal follows the current quote-processing status after an earlier review cycle', async () => {
+  const { run } = fixture({ laborStatus: '报价处理', laborReviewSubmitted: true, laborAuditSubmitted: true })
+  assert.equal((await run()).workflow_status, '待确认供应商')
+})
+
+test('follower withdrawal rechecks the locked labor status when the quoter has just submitted to the boss', async () => {
+  const { calls, run } = fixture({ laborStatus: '报价处理', lockedLaborStatus: '老板审核' })
+  await assert.rejects(run(), /production_order_withdrawal_not_allowed/)
+  assert.equal(calls.some(({ sql }) => sql.startsWith('UPDATE')), false)
+  assert.equal(calls.at(-1)?.sql, 'ROLLBACK')
 })

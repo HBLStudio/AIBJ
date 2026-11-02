@@ -805,3 +805,16 @@ test('lists stones with catalog images when the row has no custom images', async
     url: '/api/reference-records/%E7%9F%B3%E5%A4%B4%E6%9D%90%E8%B4%A8%E5%BD%A2%E7%8A%B6%E8%A1%A8/XZ-0001/images/generic-1',
   }])
 })
+
+test('lists stone specification dimensions as derived numeric columns', async () => {
+  const pool = mockPool(async (sql) => {
+    if (sql.includes('count(*)')) return { rows: [{ total: 1 }] }
+    if (sql.includes('ORDER BY updated_at')) return { rows: [{ payload: { fields: { 石头ID: 'ST-1', 石头规格: '1.5*3' } } }] }
+    return { rows: [{ id: '11111111-1111-4111-8111-111111111111', category: '石头表', business_id: 'ST-1', feishu_record_id: null, source_version: 1, sync_status: 'synced', last_sync_error: null, payload: { fields: { 石头ID: 'ST-1', 石头规格: '1.5*3' } } }] }
+  }) as never
+  const result = await listReferenceDataRecords(pool, '石头表', { page: 1, pageSize: 20 })
+  assert.equal(result.records[0]?.values.石头规格长, '1.5')
+  assert.equal(result.records[0]?.values.石头规格宽, '3')
+  assert.equal(result.records[0]?.values.石头规格高, '')
+  assert.deepEqual(result.columns.slice(0, 8), ['石头ID', '重复判断', '石头材质', '石头形状', '石头规格', '石头规格长', '石头规格宽', '石头规格高'])
+})

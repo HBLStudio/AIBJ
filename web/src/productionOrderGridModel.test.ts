@@ -2,6 +2,14 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { creationGridColumns, creationGridDisplayColumns, fillGridDown, gridAttachmentColumns, gridColumns, newGridRow, parseGridClipboard, pasteGridCells, requiredGridFields, updateGridCell, validateGridAttachments } from './productionOrderGridModel'
 
+test('boolean clipboard headers accept both new labels and historical question prefixes', () => {
+  for (const [cad, mold] of [['需要确认CAD', '需要确认模具'], ['是否需要确认CAD', '是否需要确认模具'], ['是否需要确认 CAD', '是否需要模具']]) {
+    const [row] = pasteGridCells([newGridRow()], 0, 0, [['订单类型', cad, mold], ['大货', '否', '是']])
+    assert.equal(row.needsCadConfirmation, false)
+    assert.equal(row.needsMold, true)
+  }
+})
+
 test('old and new business remark clipboard headers use the unchanged remark key', () => {
   for (const label of ['备注', '业务备注']) {
     const [row] = pasteGridCells([newGridRow()], 0, 0, [['业务SKU', label], ['REMARK-01', '业务说明']])
@@ -54,7 +62,7 @@ test('handler names and union IDs paste to eligible IDs and fill down independen
 
 test('shows business SKU as optional while keeping material and style required', () => {
   assert.equal(gridColumns.find((column) => column.key === 'sku')?.label, '业务SKU')
-  assert.equal(gridColumns.find((column) => column.key === 'needsMold')?.label, '是否需要确认模具')
+  assert.equal(gridColumns.find((column) => column.key === 'needsMold')?.label, '需要确认模具')
   assert.equal(requiredGridFields.has('sku'), false)
   assert.equal(requiredGridFields.has('needsMold'), true)
   assert.equal(requiredGridFields.has('style'), true)
@@ -75,7 +83,7 @@ test('parses Excel TSV cells with quoted tabs and newlines', () => {
 
 test('pastes a grid into rows and preserves the full order type value', () => {
   const rows = pasteGridCells([newGridRow()], 0, 0, [
-    ['SKU', '订单类型', '是否需要确认模具', '紧急程度', '下单数量', '生产要求'],
+    ['SKU', '订单类型', '需要确认模具', '紧急程度', '下单数量', '生产要求'],
     ['A-1', '样品', '是', '正常交期', '2', '打样'],
     ['A-2', '大货', '否', '紧急', '10', '量产'],
   ])
@@ -115,10 +123,10 @@ test('pastes and fills fixed material and style choices, rejecting unknown optio
 })
 
 test('keeps the mold requirement only for bulk orders and accepts the old clipboard header', () => {
-  const rows = pasteGridCells([newGridRow()], 0, 0, [['SKU', '订单类型', '是否需要确认模具', '紧急程度'], ['A-1', '大货', '是', '正常交期']])
+  const rows = pasteGridCells([newGridRow()], 0, 0, [['SKU', '订单类型', '需要确认模具', '紧急程度'], ['A-1', '大货', '是', '正常交期']])
   assert.equal(rows[0]!.needsMold, true)
   assert.equal(rows[0]!.urgency, '正常交期')
-  const reversed = pasteGridCells([newGridRow()], 0, 0, [['是否需要确认模具', '订单类型'], ['否', '大货']])
+  const reversed = pasteGridCells([newGridRow()], 0, 0, [['需要确认模具', '订单类型'], ['否', '大货']])
   assert.equal(reversed[0]!.needsMold, false)
   const sample = pasteGridCells(rows, 0, 0, [['SKU', '订单类型', '是否需要模具'], ['A-1', '样品', '否']])
   assert.equal(sample[0]!.needsMold, null)

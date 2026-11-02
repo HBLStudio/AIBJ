@@ -1,4 +1,5 @@
-import { referenceIdFieldFor } from '../../shared/reference-config.js'
+import { referenceIdFieldFor, STONE_TABLE } from '../../shared/reference-config.js'
+import { stoneSpecificationDimensionNumberSql } from './reference-stone-specification.js'
 import { DATA_WORKSPACE_DUPLICATE_COLUMN, sanitizeDataWorkspaceDuplicateKeyFields } from '../../shared/data-workspace-duplicate.js'
 import { referenceFilterKeys } from './quote-reference-filters.js'
 
@@ -40,6 +41,8 @@ function payloadFieldSql(category: string, field: string, table: string) {
 export function duplicateFieldExpression(category: string, field: string, table = '') {
   const name = field.trim()
   if (!name) return `''`
+  const stoneDimension = category === STONE_TABLE ? stoneSpecificationDimensionNumberSql(name, qualify(table, 'payload')) : null
+  if (stoneDimension) return `COALESCE(trim_scale(${stoneDimension})::text, '')`
   if (name === referenceIdFieldFor(category)) return `COALESCE(${qualify(table, 'business_id')}, '')`
   if (name === '创建人') {
     return `COALESCE((SELECT name FROM users WHERE feishu_union_id = ${qualify(table, 'created_by_union_id')}), '')`

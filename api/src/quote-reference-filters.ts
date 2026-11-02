@@ -2,6 +2,7 @@ import { referenceDisplayFieldsFor, referenceDisplayFieldsForTable, type Referen
 import { chainMaterialsForQuote } from '../../shared/detail-row-match.js'
 import { normalizeStoredMaterial } from '../../shared/quote-product-options.js'
 import { isDataWorkspaceDuplicateColumn, isReferenceDateField, isReferenceDateOperator, isReferenceImageField, isReferenceNumericField, storedSpecificationFilterValue, type ReferenceColumnOperator } from '../../shared/reference-field-types.js'
+import { stoneSpecificationDimensionTextSql } from './reference-stone-specification.js'
 
 export type ReferenceColumnFilter = { field: string; values: string[]; empty?: 'empty' | 'not_empty'; operator?: ReferenceColumnOperator }
 
@@ -141,6 +142,27 @@ export function referenceColumnFilters(key: string, material: string | null | un
     const emptyMode = filter.empty === 'empty' || filter.empty === 'not_empty' ? filter.empty : undefined
     const operator = filter.operator
     if (!label || (!selected.length && !emptyMode) || label.length > 100 || isDataWorkspaceDuplicateColumn(label)) continue
+    const derivedStoneValue = key === '石头表' ? stoneSpecificationDimensionTextSql(label) : null
+    if (derivedStoneValue) {
+      const valueIndex = parameterIndex + values.length
+      const numericValue = `NULLIF(${derivedStoneValue}, '')::numeric`
+      if (emptyMode === 'empty') {
+        sql.push(`\n         AND NULLIF(${derivedStoneValue}, '') IS NULL`)
+      } else if (emptyMode === 'not_empty') {
+        sql.push(`\n         AND NULLIF(${derivedStoneValue}, '') IS NOT NULL`)
+      } else if (selected.length) {
+        const comparison = operator === 'notEquals' ? '<>' : operator === 'greaterThan' ? '>' : operator === 'greaterOrEqual' ? '>=' : operator === 'lessThan' ? '<' : operator === 'lessOrEqual' ? '<=' : operator === 'between' ? 'between' : '='
+        if (comparison === 'between') {
+          if (selected.length < 2) continue
+          sql.push(`\n         AND ${numericValue} BETWEEN $${valueIndex}::numeric AND $${valueIndex + 1}::numeric`)
+          values.push(selected[0], selected[1])
+        } else {
+          sql.push(`\n         AND ${numericValue} ${comparison} $${valueIndex}::numeric`)
+          values.push(selected[0])
+        }
+      }
+      continue
+    }
     const keys = referenceFilterKeys(key, material, label)
     const fieldIndex = parameterIndex + values.length
     const nonEmpty = `NULLIF(BTRIM(COALESCE(payload->'fields'->>reference_field.field_key, '')), '') IS NOT NULL AND COALESCE(payload->'fields'->reference_field.field_key, 'null'::jsonb) <> '[]'::jsonb`

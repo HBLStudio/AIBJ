@@ -32,8 +32,8 @@ test('ordinary assignment workflow choices remain editable after repeated draft 
   await page.goto('/production-orders/assignment-options')
   const form = page.getByRole('region', { name: '指派跟单员', exact: true })
   await expect(form).toBeVisible({ timeout: 15_000 })
-  const cad = form.getByRole('radiogroup', { name: '是否需要确认 CAD', exact: true })
-  const mold = form.getByRole('radiogroup', { name: '是否需要确认模具', exact: true })
+  const cad = form.getByRole('radiogroup', { name: '需要确认 CAD', exact: true })
+  const mold = form.getByRole('radiogroup', { name: '需要确认模具', exact: true })
   const save = page.getByRole('button', { name: '保存资料，暂不提交', exact: true })
   for (const [index, cadValue, moldValue] of [[0, false, true], [1, true, false]] as const) {
     await cad.getByRole('radio', { name: cadValue ? '需要' : '不需要', exact: true }).click()

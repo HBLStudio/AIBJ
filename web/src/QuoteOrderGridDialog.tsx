@@ -5,7 +5,7 @@ import { MATERIAL_OPTIONS, STYLE_OPTIONS, type ImportedProduct } from './quoteIm
 import { UiButton } from './UiButton'
 import { FieldSelect } from './FieldSelect'
 import { fillQuoteGridDown, parseQuoteGridClipboard, pasteQuoteGridCells, quoteGridClipboardHasHeaders, quoteGridColumns, type QuoteGridField, type QuoteGridRow } from './quoteGridModel'
-import { clipboardImageFilesByCell, parseClipboardHtmlTable } from './clipboardImageGrid'
+import { clipboardImageFilesByRow, parseClipboardHtmlTable } from './clipboardImageGrid'
 
 const blank = (): QuoteGridRow => ({ id: crypto.randomUUID(), images: [], productionRequirement: '', material: '', style: '', customer: '', sku: '', source: 'image', files: [] })
 const columnWidths: Record<QuoteGridField, number> = { sku: 200, productionRequirement: 310, material: 170, style: 170, customer: 210 }
@@ -158,11 +158,9 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
         : text ? parseQuoteGridClipboard(text) : []
     const sourceRows = cells.length || 1
     const sourceColumns = cells.reduce((max, row) => Math.max(max, row.length), 0) || 1
-    const rawImageGrid = clipboardImageFilesByCell(event.clipboardData, htmlTable, sourceRows, sourceColumns)
+    const rawImageRows = clipboardImageFilesByRow(event.clipboardData, htmlTable, sourceRows, sourceColumns)
     const hasHeaders = quoteGridClipboardHasHeaders(cells)
-    const imageGrid = hasHeaders ? rawImageGrid.slice(1) : rawImageGrid
-    const sourceImageColumn = Math.max(0, columns.length - startColumn)
-    const imageRows = imageGrid.map((row) => row[sourceImageColumn] ?? [])
+    const imageRows = hasHeaders ? rawImageRows.slice(1) : rawImageRows
     const hasImages = imageRows.some((row) => row.length > 0)
     if (!cells.length && !hasImages) return
     const singleSelectPaste = cells.length === 1 && cells[0].length === 1 && (columns[startColumn]?.key === 'material' || columns[startColumn]?.key === 'style')

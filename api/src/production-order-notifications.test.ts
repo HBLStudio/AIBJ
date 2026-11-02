@@ -27,13 +27,13 @@ test('production notifications cover CAD void sample remake and supplier branche
   assert.equal(productionNotifyCopy('mark_shipped'), null)
 })
 
-test('return notifications preserve financial records and identify the target actor', () => {
-  for (const [status, recipient] of [['待确认CAD', 'salesperson'], ['待提交CAD', 'follower'], ['工费确认中', 'quoter'], ['待合同下单', 'purchaser']]) {
-    const copy = productionNotifyCopy('return_to_step', status, '核对尺寸')
-    assert.equal(copy?.recipient, recipient)
-    assert.match(copy?.body ?? '', /核对尺寸/)
-    assert.match(copy?.body ?? '', /审批和合同.*保留/)
-  }
+test('CAD reassignment notification identifies the business owner and cleared CAD', () => {
+  const copy = productionNotifyCopy('return_to_step', '待指派跟单员', '核对尺寸')
+  assert.equal(copy?.recipient, 'salesperson')
+  assert.match(copy?.body ?? '', /核对尺寸/)
+  assert.match(copy?.body ?? '', /CAD.*清空/)
+  assert.match(copy?.body ?? '', /重新指派跟单员/)
+  for (const status of ['待确认CAD', '待提交CAD', '工费确认中', '待合同下单']) assert.equal(productionNotifyCopy('return_to_step', status), null)
 })
 
 test('assigning yourself as follower still sends the production assignment notice', () => {

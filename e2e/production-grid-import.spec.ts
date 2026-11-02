@@ -32,7 +32,7 @@ async function importFile(page: Page, count = 1) {
   })
   const imageId = workbook.addImage({ base64: image, extension: 'png' })
   for (let row = 0; row < count; row++) {
-    const values: Record<string, string> = { 业务SKU: `IMPORT-${row + 1}`, 订单类型: '样品', 是否需要确认CAD: '否', 紧急程度: '正常交期',
+    const values: Record<string, string> = { 业务SKU: `IMPORT-${row + 1}`, 订单类型: '样品', 需要确认CAD: '否', 紧急程度: '正常交期',
       下单数量: '2', 款式: '戒指', 材质: 'S925', 售价: '12.5', 售价单位: 'CNY', 生产要求: '按图制作，保留换行\n第二行要求', 业务备注: '客户业务备注' }
     sheet.addRow(headers.map((label) => values[label] ?? (label === '跟单员' ? '导入跟单员' : '')))
     for (const label of ['产品图', 'LOGO图']) sheet.addImage(imageId, { tl: { col: headers.indexOf(label), row: row + 1 }, ext: { width: 64, height: 64 } })

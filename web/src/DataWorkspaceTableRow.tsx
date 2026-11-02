@@ -1,5 +1,6 @@
 import type { PointerEvent, RefObject } from 'react'
-import { History, Trash2 } from 'lucide-react'
+import { History, Pencil, Trash2 } from 'lucide-react'
+import { SUPPLIER_ROSTER_TABLE, SUPPLIER_ROSTER_NAME_FIELD } from '../../shared/reference-config'
 import { DATA_WORKSPACE_DUPLICATE_MARK, formatReferenceFieldValue, isDataWorkspaceDuplicateColumn, isReferenceNumericField } from '../../shared/reference-field-types'
 import { DataWorkspaceFillHandle } from './DataWorkspaceFillHandle'
 import { DataWorkspaceImageCell } from './DataWorkspaceImageCell'
@@ -254,6 +255,11 @@ export function DataWorkspaceTableRow({
       </td>
       <td className="sticky right-0 z-[1] whitespace-nowrap border-b border-[#e6ecec] bg-white px-2 py-1 group-hover:bg-[#f7fbf8]">
         <div className="flex items-center justify-end gap-1">
+          {!readOnly && category === SUPPLIER_ROSTER_TABLE && (
+            <button type="button" aria-label={`修改供应商 ${record.values[SUPPLIER_ROSTER_NAME_FIELD] || ''}`} title="修改供应商（也可直接点击名称或采购员）" disabled={saving} className="grid size-7 place-items-center text-[#087f68] disabled:opacity-50" onClick={() => onStartEdit(record, SUPPLIER_ROSTER_NAME_FIELD)}>
+              <Pencil size={14} />
+            </button>
+          )}
           {!isDraftDataRecord(record) && (
             <button
               type="button"

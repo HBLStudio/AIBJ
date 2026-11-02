@@ -24,7 +24,7 @@ export function productionRowActions(record: ProductionActionRecord): { submit: 
   const withdrawal = status === '工费确认中' && record.actions?.includes('withdraw_submission')
   return {
     submit: current,
-    return: record.actions?.includes('return_to_step') ? { action: 'return_to_step', label: '退回' } : null,
+    return: status === '待提交CAD' && record.actions?.includes('return_to_step') ? { action: 'return_to_step', label: '退回重新指派跟单' } : null,
     withdraw: withdrawal ? { action: 'withdraw_submission', label: '撤回提交' } : null,
     void: record.actions?.includes('void') ? { action: 'void', label: status === '待指派跟单员' ? '直接作废' : '申请作废' } : null,
   }

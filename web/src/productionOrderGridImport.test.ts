@@ -9,7 +9,7 @@ import { appendImportedProductionRows, GRID_MAX_ROWS, newGridRow, PRODUCTION_GRI
 import { parseProductionOrderGridBuffer, productionGridImportColumns as headers } from './productionOrderGridImport'
 
 const values: Record<string, string> = {
-  业务SKU: '000123', 订单类型: '大货', 是否需要确认CAD: '是', 是否需要确认模具: '否', 紧急程度: '正常交期',
+  业务SKU: '000123', 订单类型: '大货', 需要确认CAD: '是', 需要确认模具: '否', 紧急程度: '正常交期',
   下单数量: '2', 款式: '戒指', 材质: 'S925', 预计大货数量: '50', 马帮订单: 'MB-001',
   售价: '12.5', 售价单位: 'EUR', 客户版费: '0', 生产要求: '第一行\n第二行', 报价明细: '工费说明', 业务备注: '客户备注', 备注: '客户备注',
 }
@@ -46,6 +46,16 @@ test('imports all fields and maps product and logo images even when columns move
   assert.equal(row!.mabangOrder, 'MB-001')
   assert.deepEqual(row!.attachments!.map(({ slot }) => slot), ['productImages', 'customerLogos'])
   assert.ok(row!.attachments!.every(({ file }) => file.size && file.type === 'image/png'))
+})
+
+test('historical boolean Excel headers stay compatible and mixed duplicate aliases are rejected', async () => {
+  for (const cad of ['是否需要确认CAD', '是否需要确认 CAD']) {
+    const columns = headers.map((header) => header === '需要确认CAD' ? cad : header === '需要确认模具' ? '是否需要确认模具' : header)
+    const [row] = await parseProductionOrderGridBuffer('legacy.xlsx', await workbook({ headers: columns, overrides: { [cad]: '是', 是否需要确认模具: '否' } }))
+    assert.equal(row.needsCadConfirmation, true)
+    assert.equal(row.needsMold, false)
+  }
+  await assert.rejects(parseProductionOrderGridBuffer('duplicate.xlsx', await workbook({ headers: [...headers, '是否需要确认CAD'] })), /重复列名/)
 })
 
 test('new and legacy business requirement headers map to the same field', async () => {
@@ -87,7 +97,7 @@ test('imports a handler by exact name or union ID and keeps older templates comp
 
 test('keeps missing required data editable, defaults currency, and ignores DXF filenames', async () => {
   const [row] = await parseProductionOrderGridBuffer('orders.xlsx', await workbook({
-    headers: [...headers, 'DXF'], images: false, overrides: { 业务SKU: '', 售价单位: '', 订单类型: '样品', 是否需要确认模具: '', DXF: 'logo.dxf' },
+    headers: [...headers, 'DXF'], images: false, overrides: { 业务SKU: '', 售价单位: '', 订单类型: '样品', 需要确认模具: '', DXF: 'logo.dxf' },
   }))
   assert.equal(row!.sku, '')
   assert.equal(row!.saleCurrency, 'USD')

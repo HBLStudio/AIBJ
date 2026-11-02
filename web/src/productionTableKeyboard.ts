@@ -29,6 +29,7 @@ export function productionTableKeyDown(event: KeyboardEvent<HTMLElement>, rows: 
     return
   }
   if (command) return
+  if (target instanceof HTMLInputElement && target.type === 'checkbox' && ['Enter', ' '].includes(event.key)) return
   if (clearCells && (event.key === 'Delete' || event.key === 'Backspace') && !input && !target.closest('button:not([data-production-edit-trigger]),a,select,[role=combobox],[role=listbox],[contenteditable=true]')) {
     event.preventDefault(); event.stopPropagation(); clearCells(point); return
   }

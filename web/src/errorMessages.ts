@@ -3,6 +3,8 @@ import { ApiError, RequestTimeoutError, ResponseBodyTooLargeError } from './apiC
 import { IMAGE_TOO_SMALL_MESSAGE } from './uploadLimits'
 
 const apiErrorMessages: Record<string, string> = {
+  supplier_import_invalid: '导入内容无效，请检查供应商名称和采购员。',
+  supplier_import_unavailable: '导入服务暂不可用，请稍后重试；已保存的记录会保留。',
   production_order_read_only: '当前身份为生产数据只读，只能查看，不能修改或评论。',
   production_handler_assignment_failed: '跟单员保存失败，请刷新核对后重试。',
   production_assignment_draft_failed: '业务指派资料保存失败，请重试。',

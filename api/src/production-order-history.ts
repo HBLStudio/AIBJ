@@ -1,4 +1,4 @@
-import type { ProductionHistoryEntry } from '../../shared/production-order-history.js'
+import type { ProductionHistoryAttachment, ProductionHistoryEntry } from '../../shared/production-order-history.js'
 
 export type HistoryAuditRow = {
   id: string; action: string; actor_name: string | null; created_at: string
@@ -95,6 +95,36 @@ function read(value: Record<string, unknown>, field: Field) {
   const key = field.keys.find((key) => Object.hasOwn(value, key))
   return { known: key !== undefined, value: key === undefined ? undefined : value[key] }
 }
+function attachment(value: unknown) {
+  const item = object(value)
+  const text = (...values: unknown[]) => values.find((candidate): candidate is string => typeof candidate === 'string' && Boolean(candidate.trim()))?.trim()
+  return {
+    name: text(item.name, item.fileName, item.filename, item.original_name, typeof value === 'string' ? value : undefined) || '附件',
+    assetId: text(item.asset_id),
+    fileToken: text(item.file_token, item.fileToken, item.attachmentToken, item.id),
+    contentType: text(item.content_type, item.contentType, item.mime_type, item.type),
+  }
+}
+export function productionHistoryAttachment(row: HistoryAuditRow, fieldKey: string, side: 'before' | 'after', index: number) {
+  const field = fields.find((candidate) => candidate.files && candidate.keys[0] === fieldKey)
+  if (!field || !Number.isInteger(index) || index < 0) return null
+  const value = read(snapshot(side === 'before' ? row.before_value : row.after_value), field).value
+  if (!Array.isArray(value) || index >= value.length) return null
+  const file = attachment(value[index])
+  return file.assetId || file.fileToken ? file : null
+}
+function historyAttachments(value: unknown, orderId: string, entryId: string, field: Field, side: 'before' | 'after'): ProductionHistoryAttachment[] {
+  if (typeof value === 'string' && value.trim()) return [{ name: value }]
+  if (!Array.isArray(value)) return []
+  return value.map((item, index) => {
+    const file = attachment(item)
+    return {
+      name: file.name,
+      ...(file.contentType ? { contentType: file.contentType } : {}),
+      ...(file.assetId || file.fileToken ? { url: '/api/production-workspace/' + encodeURIComponent(orderId) + '/history/' + encodeURIComponent(entryId) + '/attachments/' + field.keys[0] + '/' + side + '/' + index } : {}),
+    }
+  })
+}
 function visible(field: Field, access: Access) {
   return !(field.supplier && !access.canSeeSupplier || field.followerSku && !access.canSeeFollowerSku || field.keys.includes('confirmedLaborFee') && access.canSeeConfirmedLaborFee === false)
 }
@@ -104,7 +134,7 @@ function format(value: unknown, field: Field, people: ReadonlyMap<string, string
   if (field.keys[0] === 'skipLaborConfirmation') return value === true ? '否' : value === false ? '是' : '未填写'
   if (typeof value === 'boolean') return value ? '是' : '否'
   if (typeof value === 'string' || typeof value === 'number') return String(value)
-  if (Array.isArray(value)) return value.length ? value.map((item) => field.files ? String(object(item).name || object(item).fileName || object(item).filename || '附件') : format(item, field, people)).join('、') : '未填写'
+  if (Array.isArray(value)) return value.length ? value.map((item) => field.files ? attachment(item).name : format(item, field, people)).join('、') : '未填写'
   return '未填写'
 }
 export function productionHistoryPeopleIds(rows: HistoryAuditRow[], access: Access) {
@@ -113,7 +143,7 @@ export function productionHistoryPeopleIds(rows: HistoryAuditRow[], access: Acce
     return typeof person === 'string' && person ? [person] : []
   }))))]
 }
-export function mapProductionHistoryEntry(row: HistoryAuditRow, access: Access, people: ReadonlyMap<string, string> = new Map()): ProductionHistoryEntry {
+export function mapProductionHistoryEntry(row: HistoryAuditRow, access: Access, people: ReadonlyMap<string, string> = new Map(), orderId?: string): ProductionHistoryEntry {
   const before = snapshot(row.before_value)
   const after = snapshot(row.after_value)
   const change = ['production_order.fields.save', 'production_order.save_assignment_draft', 'production_order.save_handler', 'production_order.save_supplier_draft'].includes(row.action)
@@ -129,7 +159,13 @@ export function mapProductionHistoryEntry(row: HistoryAuditRow, access: Access, 
     const beforeText = previous.known ? format(previous.value, field, people) : '未记录'
     const afterText = format(next.value, field, people)
     const changedFile = field.files && previous.known && JSON.stringify(previous.value) !== JSON.stringify(next.value)
-    return beforeText === afterText && !changedFile ? [] : [{ label: field.label, before: beforeText, after: beforeText === afterText && changedFile ? afterText + '（附件已更新）' : afterText }]
+    return beforeText === afterText && !changedFile ? [] : [{
+      label: field.label, before: beforeText, after: beforeText === afterText && changedFile ? afterText + '（附件已更新）' : afterText,
+      ...(field.files && orderId ? {
+        beforeAttachments: historyAttachments(previous.value, orderId, row.id, field, 'before'),
+        afterAttachments: historyAttachments(next.value, orderId, row.id, field, 'after'),
+      } : {}),
+    }]
   })
   return {
     id: row.id, kind: change ? 'change' : 'workflow', label: labels[row.action] ?? '历史操作',

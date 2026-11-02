@@ -7,8 +7,12 @@ import { sanitizeDataWorkspaceDuplicateKeyFields } from '../../shared/data-works
 import { orderedDataWorkspaceColumns, reorderDataWorkspaceColumn, type DataWorkspaceViewState } from './dataWorkspaceViewStore'
 import { WorkspaceFieldControls, type WorkspaceField } from './WorkspaceListControls'
 import { UiButton } from './UiButton'
+import { SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config'
+import { SupplierRosterImport } from './SupplierRosterImport'
 
-export function DataWorkspaceControls({ allColumns, viewState, setViewState, changeLogCollapsed, changeLog, setChangeLog, toggleChangeLog, fieldControls, orderedColumns, visibleFieldIds, onCreate, canCreate = true }: {
+export function DataWorkspaceControls({ category, onImported, allColumns, viewState, setViewState, changeLogCollapsed, changeLog, setChangeLog, toggleChangeLog, fieldControls, orderedColumns, visibleFieldIds, onCreate, canCreate = true }: {
+  category: string | null
+  onImported: () => void
   canCreate?: boolean
   allColumns: string[]
   viewState: DataWorkspaceViewState
@@ -79,6 +83,7 @@ export function DataWorkspaceControls({ allColumns, viewState, setViewState, cha
               }}
               onReset={() => setViewState((current) => ({ ...current, hiddenColumns: [], columnOrder: allColumns }))}
             />
+            {category === SUPPLIER_ROSTER_TABLE && <SupplierRosterImport disabled={!canCreate} onImported={onImported} />}
             <UiButton type="button" onClick={onCreate} disabled={!canCreate} variant="primary" size="md">
               <Plus size={15} />新增
             </UiButton>

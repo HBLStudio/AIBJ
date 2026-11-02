@@ -6,10 +6,13 @@ import { loadConfig } from '../../shared/config.js'
 const policies = ['confirm_cad', 'return_to_step', 'submit_sample_photos', 'void', 'confirm_void']
 
 for (const scenario of [
-  { role: 'sales', status: '待确认CAD', actions: ['confirm_cad', 'return_to_step', 'void'] },
-  { role: 'order_follower', status: '工费确认中', actions: ['return_to_step'] },
-  { role: 'order_follower', status: '待合同下单', contractStatus: '已下发', actions: ['return_to_step'] },
-  { role: 'super_admin', status: '待确认CAD', actions: ['confirm_cad', 'return_to_step', 'void'] },
+  { role: 'order_follower', status: '待提交CAD', actions: ['return_to_step'] },
+  { role: 'sales', status: '待提交CAD', actions: ['return_to_step', 'void'] },
+  { role: 'order_follower', status: '待提交CAD', denied: true, actions: [] },
+  { role: 'sales', status: '待确认CAD', actions: ['confirm_cad', 'void'] },
+  { role: 'order_follower', status: '工费确认中', actions: [] },
+  { role: 'order_follower', status: '待合同下单', contractStatus: '已下发', actions: [] },
+  { role: 'super_admin', status: '待确认CAD', actions: ['confirm_cad', 'void'] },
   { role: 'sales', status: '待确认CAD', owner: 'someone-else', actions: [] },
   { role: 'production_reader', status: '待确认CAD', actions: [] },
   { role: 'sales', status: '待确认作废', actions: [] },

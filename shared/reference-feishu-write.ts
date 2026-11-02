@@ -1,5 +1,6 @@
 import { parseDecimal } from "./decimal.js";
-import { referenceIdFieldFor, SUPPLIER_ROSTER_TABLE, SUPPLIER_ROSTER_NAME_FIELD, SUPPLIER_ROSTER_PURCHASER_FIELD } from "./reference-config.js";
+import { referenceIdFieldFor, STONE_TABLE, SUPPLIER_ROSTER_TABLE, SUPPLIER_ROSTER_NAME_FIELD, SUPPLIER_ROSTER_PURCHASER_FIELD } from "./reference-config.js";
+import { isStoneSpecificationDimensionField } from "./stone-specification.js";
 import { isReferenceImageField, isReferenceNumericField } from "./reference-field-types.js";
 import { isReferenceAuditField, isReferenceFormulaField, isReferenceInternalField, isReferenceWritableField, scalarReferenceValue, unfoldReferenceDisplayFields } from "./reference-data-fields.js";
 
@@ -167,6 +168,7 @@ export function toFeishuWriteFields(
   if (schema) {
     const idField = referenceIdFieldFor(category);
     for (const [name, typeName] of Object.entries(schema)) {
+      if (category === STONE_TABLE && isStoneSpecificationDimensionField(name)) continue;
       if (category === SUPPLIER_ROSTER_TABLE && (name === "ID" || name === "供应商类型")) continue;
       const supplierPurchaser = category === SUPPLIER_ROSTER_TABLE
         && name === SUPPLIER_ROSTER_PURCHASER_FIELD

@@ -8,11 +8,13 @@ import { applyProductionVisibility, getProductionWorkspaceRoles, hasProductionWo
 import { productionCurrentQuoteLateralSql } from './production-order-list-query.js'
 import { mapProductionHistoryEntry, productionHistoryPeopleIds, type HistoryAuditRow } from './production-order-history.js'
 import { canSeeProductionConfirmedLaborFee } from '../../shared/production-list-fields.js'
+import { registerProductionHistoryMediaRoute } from './production-order-history-media.js'
 
 const querySchema = z.object({ page: z.coerce.number().int().min(1).max(10000).default(1) })
 const pageSize = 50
 
 export async function registerProductionHistoryRoute(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
+  await registerProductionHistoryMediaRoute(app, config, pool)
   app.get<{ Params: { orderId: string }; Querystring: { page?: string } }>('/api/production-workspace/:orderId/history', async (request, reply) => {
     const session = await getSessionUser(request, config, pool)
     if (!session) return reply.code(401).send({ error: 'unauthenticated' })
@@ -57,7 +59,7 @@ export async function registerProductionHistoryRoute(app: FastifyInstance, confi
         'SELECT feishu_union_id, name FROM users WHERE feishu_union_id = ANY($1::text[])', [peopleIds],
       ) : { rows: [] }
       const names = new Map(people.rows.flatMap((person) => person.name ? [[person.feishu_union_id, person.name] as const] : []))
-      return { entries: rows.map((entry) => mapProductionHistoryEntry(entry, access, names)), page: query.data.page, hasMore: audit.rows.length > pageSize }
+      return { entries: rows.map((entry) => mapProductionHistoryEntry(entry, access, names, row.id)), page: query.data.page, hasMore: audit.rows.length > pageSize }
     } catch (error) {
       request.log.error({ err: error, orderId: request.params.orderId }, 'Production history read failed')
       return reply.code(500).send({ error: 'production_history_unavailable', requestId: request.id })

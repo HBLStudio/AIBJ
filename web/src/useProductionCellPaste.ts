@@ -88,7 +88,7 @@ export function useProductionCellPaste(rows: ProductionListRecord[], fields: str
     if (event.clipboardData.files.length && !/<table[\s>]/i.test(html)) return
     if (!event.clipboardData.types.includes('text/plain') && !/<table[\s>]/i.test(html)) return
     const target = event.target
-    if ((target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) && !target.hasAttribute('data-production-input-sink')) {
+    if ((target instanceof HTMLInputElement && target.type !== 'checkbox' || target instanceof HTMLTextAreaElement) && !target.hasAttribute('data-production-input-sink')) {
       if (target.disabled || target.readOnly || !target.closest('td[data-production-field]')) return
       event.preventDefault()
       if (busy.current || clipboard.editing.batchSaving || clipboard.editing.saving) { clipboard.notify('failure', '无法粘贴', '正在保存，请稍后重试。'); return }
@@ -97,7 +97,7 @@ export function useProductionCellPaste(rows: ProductionListRecord[], fields: str
     }
     const cellAnchor = productionClipboardAnchor(productionClipboardCell(event.currentTarget, target))
     let destination = range ?? (cellAnchor ? { anchor: cellAnchor, focus: cellAnchor } : focusedCell ? { anchor: focusedCell, focus: focusedCell } : null)
-    if (target instanceof Element && target.closest('select,[contenteditable="true"],[role="combobox"]')) destination = cellAnchor ? { anchor: cellAnchor, focus: cellAnchor } : null
+    if (target instanceof Element && target.closest('select,input[type="checkbox"],[contenteditable="true"],[role="combobox"]')) destination = cellAnchor ? { anchor: cellAnchor, focus: cellAnchor } : null
     if (!destination) return
     event.preventDefault()
     if (busy.current || clipboard.editing.batchSaving || clipboard.editing.saving) { clipboard.notify('failure', '无法粘贴', '正在保存，请稍后重试。'); return }

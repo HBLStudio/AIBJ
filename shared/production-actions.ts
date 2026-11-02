@@ -43,17 +43,15 @@ export function productionCanWithdrawSubmission(state: ProductionWorkflowState) 
   return state.isLocalProduction === true
     && resolvedStatus(state) === '工费确认中'
     && state.laborStatus === '报价处理'
-    && state.laborReviewSubmitted === false
     && !state.contractExportedAt
     && state.contractPreviouslyIssued !== true
     && state.relatedQuoteAmbiguous !== true
 }
 
 export function productionCanReturnToStep(state: ProductionWorkflowState) {
-  const status = resolvedStatus(state)
-  if (state.createMethod === 'sample_to_bulk' && status === '待确认供应商') return false
-  if (['excel', 'price_increase'].includes(state.createMethod ?? '') && status === '工费确认中') return false
-  return !['待指派跟单员', '待确认作废', '已完成', '已作废'].includes(status)
+  return resolvedStatus(state) === '待提交CAD'
+    && state.needsCadConfirmation !== false
+    && !['sample_to_bulk', 'excel', 'price_increase'].includes(state.createMethod ?? '')
     && !productionIsComplete(state) && !productionIsVoid(state)
 }
 
@@ -94,7 +92,7 @@ export function productionCanAssignHandler(state: ProductionWorkflowState) {
 
 export function productionNextStatus(action: ProductionAction, extra?: string, orderType?: string | null, _hasCadImages?: boolean, needsCadConfirmation = true): ProductionWorkflowStatus | null {
   if (action === 'withdraw_submission') return '待确认供应商'
-  if (action === 'return_to_step' && extra && isProductionWorkflowStatus(extra)) return extra
+  if (action === 'return_to_step') return extra === '待指派跟单员' ? extra : null
   if (action === 'submit_cad') return '待确认CAD'
   if (action === 'confirm_cad') {
     if (extra === '可生产') return '待确认供应商'

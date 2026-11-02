@@ -11,11 +11,13 @@ import {
   referenceStorageColumnFor,
   referenceStorageKey,
   referenceTableCanonicalColumnKeys,
+  STONE_TABLE,
   SUPPLIER_ROSTER_NAME_FIELD,
   SUPPLIER_ROSTER_PURCHASER_FIELD,
   SUPPLIER_ROSTER_TABLE,
 } from "./reference-config.js";
 import { isDataWorkspaceDuplicateColumn, isReferenceImageField, isReferenceNumericField } from "./reference-field-types.js";
+import { isStoneSpecificationDimensionField } from "./stone-specification.js";
 
 export const REFERENCE_FORMULA_FIELDS = new Set(["汇总", "分类汇总", "每颗单价", "每厘米单价"]);
 export const REFERENCE_AUDIT_COLUMNS = ["创建人", "创建时间", "最后修改人", "最后修改时间"] as const;
@@ -87,6 +89,7 @@ export function referenceFieldKind(name: string): ReferenceFieldKind {
 }
 
 export function isReferenceWritableField(name: string, category: string, mode: ReferenceEditorMode): boolean {
+  if (category === STONE_TABLE && isStoneSpecificationDimensionField(name)) return false;
   if (category === EXCHANGE_RATE_CATEGORY) return mode === 'create' && EXCHANGE_RATE_COLUMNS.includes(name);
   if (!name.trim() || isDataWorkspaceDuplicateColumn(name) || isReferenceFormulaField(name) || isReferenceImageField(name) || isReferenceInternalField(name) || isReferenceAuditField(name)) return false;
   if (category === SUPPLIER_ROSTER_TABLE && (name === "ID" || name === "供应商类型")) return false;

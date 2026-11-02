@@ -58,10 +58,10 @@ test('withdrawal is independent of submit and can share the return entry', () =>
   }
   const both = { ...record, status: '工费确认中', actions: ['return_to_step', 'withdraw_submission'] }
   assert.deepEqual(productionRowActions(both), {
-    submit: null, return: { action: 'return_to_step', label: '退回' },
+    submit: null, return: null,
     withdraw: { action: 'withdraw_submission', label: '撤回提交' }, void: null,
   })
-  assert.equal(productionListActionAllowed(both, 'return_to_step'), true)
+  assert.equal(productionListActionAllowed(both, 'return_to_step'), false)
   assert.equal(productionListActionAllowed(both, 'withdraw_submission'), true)
   for (const status of ['待合同下单', '待确认供应商']) {
     assert.equal(productionRowActions({ ...record, status, actions: ['withdraw_submission'] }).withdraw, null)
@@ -70,9 +70,9 @@ test('withdrawal is independent of submit and can share the return entry', () =>
 })
 
 test('return is a separate action and stays hidden for completed or void-pending records', () => {
-  assert.deepEqual(productionRowActions({ ...record, actions: ['confirm_cad', 'return_to_step'] }), {
-    submit: { action: 'confirm_cad', label: '业务确认CAD' },
-    return: { action: 'return_to_step', label: '退回' },
+  assert.deepEqual(productionRowActions({ ...record, status: '待提交CAD', actions: ['submit_cad', 'return_to_step'] }), {
+    submit: { action: 'submit_cad', label: '跟单提交CAD' },
+    return: { action: 'return_to_step', label: '退回重新指派跟单' },
     withdraw: null,
     void: null,
   })

@@ -238,7 +238,7 @@ export function DataWorkspace() {
           <div className="flex items-center gap-2">
             {category && <DataTablePermissions category={category} canManage={Boolean(currentTable?.permissions?.canManage)} onChanged={() => { void load(category, 1, viewStateRef.current, false) }} />}
             {category && !canEdit && <span className="shrink-0 text-xs text-[#607078]">只读</span>}
-            <DataWorkspaceControls canCreate={canEdit} allColumns={allColumns} viewState={viewState} setViewState={setViewState} changeLogCollapsed={changeLogCollapsed} changeLog={changeLog} setChangeLog={setChangeLog} toggleChangeLog={toggleChangeLog} fieldControls={fieldControls} orderedColumns={orderedColumns} visibleFieldIds={visibleFieldIds} onCreate={() => { setSaveError(null); setCreating(true) }} />
+            <DataWorkspaceControls category={category} onImported={() => { void load(category, 1, viewStateRef.current, false) }} canCreate={canEdit} allColumns={allColumns} viewState={viewState} setViewState={setViewState} changeLogCollapsed={changeLogCollapsed} changeLog={changeLog} setChangeLog={setChangeLog} toggleChangeLog={toggleChangeLog} fieldControls={fieldControls} orderedColumns={orderedColumns} visibleFieldIds={visibleFieldIds} onCreate={() => { setSaveError(null); setCreating(true) }} />
           </div>
         </div>
         <div className="mb-2 flex shrink-0 flex-wrap items-center gap-2">

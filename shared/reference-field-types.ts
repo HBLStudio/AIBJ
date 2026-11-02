@@ -1,4 +1,5 @@
 import { formatDecimalText, formatUnitWeightText } from "./decimal.js";
+import { isStoneSpecificationDimensionField, parseStoneSpecificationDimension } from "./stone-specification.js";
 
 export type ReferenceFilterFieldType = "text" | "select" | "number" | "image" | "date";
 export const REFERENCE_NUMBER_OPERATORS = [
@@ -35,6 +36,7 @@ export function isReferenceImageField(key: string): boolean {
 }
 
 export function isReferenceNumericField(key: string): boolean {
+  if (isStoneSpecificationDimensionField(key)) return true;
   if (/^(USD|EUR|AUD|GBP|JPY)汇率$/.test(key)) return true;
   if (!key || isReferenceImageField(key)) return false;
   if (/规格|形状|材质|名称|颜色|等级|标识|SKU|商品|单位$/.test(key)) return false;
@@ -74,6 +76,10 @@ export function storedSpecificationFilterValue(label: string, value: string): st
 export function formatReferenceFieldValue(label: string, value: string | undefined): string {
   if (value == null || value === "") return "";
   if (!isReferenceNumericField(label)) return value;
+  if (isStoneSpecificationDimensionField(label)) {
+    const parsed = parseStoneSpecificationDimension(value);
+    return parsed == null ? "" : String(parsed);
+  }
   if (isUnitWeightField(label)) return formatUnitWeightText(value) || value;
   return formatDecimalText(value) || value;
 }

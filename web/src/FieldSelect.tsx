@@ -44,6 +44,7 @@ export function FieldSelect({
   onCancel,
   onClear,
   anchorSelector,
+  menuZIndex = 80,
 }: {
   ariaLabel: string
   value: string
@@ -64,6 +65,7 @@ export function FieldSelect({
   onCancel?: () => void
   onClear?: () => void
   anchorSelector?: string
+  menuZIndex?: number
 }) {
   const [open, setOpen] = useState(openOnMount)
   const [query, setQuery] = useState('')
@@ -137,7 +139,7 @@ export function FieldSelect({
         left: position.left,
         width,
         maxHeight: position.maxHeight,
-        zIndex: 80,
+        zIndex: menuZIndex,
         ...(position.placement === 'below' ? { top: position.top } : { bottom: position.bottom }),
       })
     }
@@ -148,7 +150,7 @@ export function FieldSelect({
       window.removeEventListener('resize', updatePosition)
       window.removeEventListener('scroll', updatePosition, true)
     }
-  }, [open, anchorSelector])
+  }, [open, anchorSelector, menuZIndex])
 
   useLayoutEffect(() => {
     if (!open) return

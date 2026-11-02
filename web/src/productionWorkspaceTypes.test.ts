@@ -44,7 +44,7 @@ test('production list removes CAD result while preserving CAD attachments and wo
   assert.equal(defaultProductionVisibleFields.includes('cadResult'), false)
   assert.equal(productionFieldById.get('sampleResult')?.label, '样品')
   assert.equal(productionFieldById.get('cadImages')?.label, 'CAD 图')
-  assert.equal(productionFieldById.get('needsCadConfirmation')?.label, '是否需要确认CAD')
+  assert.equal(productionFieldById.get('needsCadConfirmation')?.label, '需要确认CAD')
   assert.deepEqual(normalizeProductionColumnFilters([{ field: 'cadResult', values: ['可生产'] }, { field: 'sampleResult', values: ['重新做'] }]), [{ field: 'sampleResult', values: ['重新做'] }])
 })
 
@@ -146,7 +146,7 @@ test('production logo and labor review fields use the confirmed labels and two r
   const fields = productionAvailableFields(true)
   assert.equal(fields.find((field) => field.id === 'customerLogos')?.label, 'LOGO图')
   assert.equal(fields.find((field) => field.id === 'remark')?.label, '业务备注')
-  assert.equal(fields.find((field) => field.id === 'laborFlow')?.label, '是否需要工费审核')
+  assert.equal(fields.find((field) => field.id === 'laborFlow')?.label, '需要工费审核')
   assert.deepEqual(fields.find((field) => field.id === 'laborFlow')?.options, ['是', '否'])
   assert.deepEqual(normalizeProductionColumnFilters([
     { field: 'laborFlow', values: ['需要工费审核', '是', '直接合同下单', '否'] },

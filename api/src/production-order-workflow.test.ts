@@ -197,11 +197,11 @@ test('workflow actions include the current node and permitted return or void act
   )
   assert.deepEqual(
     productionActionsFor({ ...openCad, workflowStatus: '待确认CAD' }, { canSales: true, canFollow: true }),
-    ['confirm_cad', 'return_to_step', 'void'],
+    ['confirm_cad', 'void'],
   )
   assert.deepEqual(
     productionActionsFor({ ...openCad, cadResult: '可生产', workflowStatus: '待确认供应商' }, { canSales: true, canFollow: false }),
-    ['return_to_step', 'void'],
+    ['void'],
   )
 })
 
@@ -250,7 +250,7 @@ test('follower can withdraw only before the labor review is submitted to the bos
   const contract = { ...labor, workflowStatus: '待合同下单' }
   assert.equal(productionCanWithdrawSubmission(labor), true)
   assert.equal(productionCanWithdrawSubmission(contract), false)
-  assert.equal(productionCanWithdrawSubmission({ ...labor, laborReviewSubmitted: true }), false)
+  assert.equal(productionCanWithdrawSubmission({ ...labor, laborReviewSubmitted: true }), true)
   assert.equal(productionCanWithdrawSubmission({ ...labor, laborStatus: '退回报价' }), false)
   assert.equal(productionCanWithdrawSubmission({ ...labor, laborStatus: '老板审核' }), false)
   assert.equal(productionCanWithdrawSubmission({ ...labor, laborStatus: '审核通过' }), false)

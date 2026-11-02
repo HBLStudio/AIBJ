@@ -1,4 +1,11 @@
-export type ProductionHistoryChange = { label: string; before: string; after: string }
+export type ProductionHistoryAttachment = { name: string; url?: string; contentType?: string }
+export type ProductionHistoryChange = {
+  label: string
+  before: string
+  after: string
+  beforeAttachments?: ProductionHistoryAttachment[]
+  afterAttachments?: ProductionHistoryAttachment[]
+}
 export type ProductionHistoryEntry = {
   id: string
   kind: 'change' | 'workflow'

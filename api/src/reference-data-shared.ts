@@ -1,5 +1,7 @@
 import type { Pool } from 'pg'
 import { foldReferenceAliasValues, referencePayloadFields, scalarReferenceValue } from '../../shared/reference-data-fields.js'
+import { STONE_TABLE } from '../../shared/reference-config.js'
+import { deriveStoneSpecificationDimensions } from '../../shared/stone-specification.js'
 import {
   applyReferenceAuditValues,
   loadReferenceUserNames,
@@ -46,6 +48,10 @@ export function toPublicRecord(row: ReferenceRecordRow, names?: Map<string, stri
   }
   applyReferenceAuditValues(values, row, names)
   const folded = foldReferenceAliasValues(row.category, values)
+  if (row.category === STONE_TABLE) {
+    const dimensions = deriveStoneSpecificationDimensions(folded['石头规格'])
+    for (const [name, value] of Object.entries(dimensions)) folded[name] = value == null ? '' : String(value)
+  }
   return {
     id: row.id,
     category: row.category,

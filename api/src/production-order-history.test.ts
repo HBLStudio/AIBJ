@@ -82,6 +82,23 @@ test('personnel changes use union keyed names and preserve the change when ident
   assert.deepEqual(result.changes, [{ label: '跟单员', before: '原跟单', after: '新跟单' }])
 })
 
+test('history supplies scoped attachment references for both snapshots without exposing raw locations', () => {
+  const row = entry({ cadImages: [{ asset_id: 'local-secret', name: '原图.png', content_type: 'image/png', url: 'https://untrusted.invalid/secret' }] }, { cadImages: [{ file_token: 'remote-secret', name: '新版.pdf', type: 'application/pdf' }, { name: '遗留文件.dxf' }] })
+  const result = mapProductionHistoryEntry(row, access, new Map(), 'order-1')
+  assert.deepEqual(result.changes, [{
+    label: 'CAD 图片', before: '原图.png', after: '新版.pdf、遗留文件.dxf',
+    beforeAttachments: [{ name: '原图.png', contentType: 'image/png', url: '/api/production-workspace/order-1/history/event-1/attachments/cadImages/before/0' }],
+    afterAttachments: [{ name: '新版.pdf', contentType: 'application/pdf', url: '/api/production-workspace/order-1/history/event-1/attachments/cadImages/after/0' }, { name: '遗留文件.dxf' }],
+  }])
+  assert.ok(!JSON.stringify(result).includes('secret'))
+  assert.ok(!JSON.stringify(result).includes('untrusted.invalid'))
+})
+
+test('filename-only historical attachments remain readable without fabricated download links', () => {
+  const result = mapProductionHistoryEntry(entry({ cadImages: '旧图.png' }, { cadImages: ['另一图.png', { original_name: '图纸.pdf' }] }), access, new Map(), 'order-1')
+  assert.deepEqual(result.changes, [{ label: 'CAD 图片', before: '旧图.png', after: '另一图.png、图纸.pdf', beforeAttachments: [{ name: '旧图.png' }], afterAttachments: [{ name: '另一图.png' }, { name: '图纸.pdf' }] }])
+})
+
 test('linked approvals show the actual approval and contract states without exposing fee snapshots', () => {
   const result = mapProductionHistoryEntry(entry({ status: '审核通过', contractStatus: '已下发', laborType: '旧类型' }, { status: '老板审核', contractStatus: '已撤回', laborType: '新类型', reason: '重新审核', supplier: 'SECRET', finalPrice: 999 }, 'labor.withdraw_approval'), { canSeeSupplier: false, canSeeFollowerSku: false })
   assert.equal(result.label, '撤回工费审核通过')

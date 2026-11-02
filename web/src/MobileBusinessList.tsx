@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, CircleAlert, FileText, Gem, RefreshCw, Search } from 'lucide-react'
+import { ArrowRight, CircleAlert, FileText, Gem, Plus, RefreshCw, Search } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router'
 import { requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
 import { LoadingStatus } from './LoadingStatus'
 import { StatusBadge } from './StatusBadge'
 import { UiButton } from './UiButton'
+import { QuoteCreateDialog } from './QuoteCreateDialog'
 import type { QuoteRow } from './quoteTypes'
 import type { ContractListRecord } from './contractTypes'
 import type { LaborListRecord } from './laborTypes'
@@ -38,7 +39,7 @@ const workspaceConfig: Record<MobileWorkspace, { title: string; searchPlaceholde
   },
 }
 
-export function MobileBusinessList({ workspace }: { workspace: MobileWorkspace }) {
+export function MobileBusinessList({ workspace, canCreateQuote = false }: { workspace: MobileWorkspace; canCreateQuote?: boolean }) {
   const location = useLocation()
   const navigate = useNavigate()
   const config = workspaceConfig[workspace]
@@ -51,6 +52,8 @@ export function MobileBusinessList({ workspace }: { workspace: MobileWorkspace }
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const [newQuoteOpen, setNewQuoteOpen] = useState(false)
+  const showQuoteCreate = workspace === 'quotation' && canCreateQuote
   const searchKey = `${workspace}:${query.trim()}:${status}`
 
   useEffect(() => {
@@ -88,6 +91,7 @@ export function MobileBusinessList({ workspace }: { workspace: MobileWorkspace }
   return <section aria-label={config.title} className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col overflow-y-auto overscroll-contain pb-[max(16px,env(safe-area-inset-bottom))]">
     <div className="sticky top-0 z-10 bg-canvas pb-3">
       <div className="mb-3 flex items-center justify-between gap-3"><h1 className="text-xl font-semibold text-ink">{config.title}</h1><UiButton aria-label={`刷新${config.title}`} icon={RefreshCw} disabled={loading} className="min-h-11" onClick={() => { setPage(1); setReloadKey((value) => value + 1) }}>刷新</UiButton></div>
+      {showQuoteCreate && <UiButton variant="primary" icon={Plus} className="mb-3 min-h-11 w-full" onClick={() => setNewQuoteOpen(true)}>新建报价</UiButton>}
       <label className="relative block"><Search size={18} aria-hidden="true" className="pointer-events-none absolute left-3 top-3.5 text-muted" /><input type="search" aria-label={`搜索${config.title}`} value={query} onChange={(event) => { setQuery(event.target.value); setPage(1) }} placeholder={config.searchPlaceholder} className="h-12 w-full min-w-0 rounded-control border border-border-strong bg-surface pl-10 pr-3 text-base text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" /></label>
       <div className="mt-3 flex gap-2 overflow-x-auto pb-1" aria-label="流程状态">{config.statuses.map((item) => <button key={item.value || 'all'} type="button" aria-pressed={status === item.value} onClick={() => { setStatus(item.value); setPage(1) }} className={`min-h-11 shrink-0 rounded-control px-3 text-sm font-medium ${status === item.value ? 'bg-brand text-white' : 'border border-border bg-surface text-muted hover:border-brand/50 hover:text-brand'}`}>{item.label}</button>)}</div>
     </div>
@@ -96,6 +100,7 @@ export function MobileBusinessList({ workspace }: { workspace: MobileWorkspace }
     <ul aria-label={`${config.title}列表`} aria-busy={loading} className="space-y-3">{records.map((record) => <MobileRecordCard key={recordKey(workspace, record)} workspace={workspace} record={record} onOpen={() => openRecord(record)} />)}</ul>
     {!loading && !error && !records.length && <div className="rounded-panel border border-dashed border-border bg-surface px-5 py-12 text-center"><FileText size={32} aria-hidden="true" className="mx-auto mb-3 text-subtle" /><p className="font-medium text-text">{query.trim() || status ? '没有匹配的记录' : config.empty}</p><p className="mt-2 text-sm text-muted">可以清空搜索或切换流程状态后重试。</p></div>}
     {hasMore && <UiButton className="mt-4 min-h-12 w-full shrink-0" disabled={loading || Boolean(error)} onClick={() => setPage((value) => value + 1)}>加载更多</UiButton>}
+    {showQuoteCreate && newQuoteOpen && <QuoteCreateDialog onClose={() => setNewQuoteOpen(false)} onCreated={() => { setPage(1); setReloadKey((value) => value + 1) }} />}
   </section>
 }
 

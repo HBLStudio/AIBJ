@@ -12,12 +12,13 @@ type ImageViewerProps = {
   index: number
   onClose: () => void
   onIndexChange?: (index: number) => void
+  zIndex?: number
 }
 
 const MIN_ZOOM = 0.05
 const ZOOM_STEP = 1.2
 
-export function ImageViewer({ images, index, onClose, onIndexChange }: ImageViewerProps) {
+export function ImageViewer({ images, index, onClose, onIndexChange, zIndex }: ImageViewerProps) {
   const image = images[index]
   const imageUrl = image?.url
   const [zoom, setZoom] = useState(1)
@@ -164,7 +165,7 @@ export function ImageViewer({ images, index, onClose, onIndexChange }: ImageView
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-[80] grid place-items-center overflow-hidden overscroll-none bg-[#162328]/65 p-4 sm:p-8" onClick={onClose}>
+    <div className="fixed inset-0 z-[80] grid place-items-center overflow-hidden overscroll-none bg-[#162328]/65 p-4 sm:p-8" style={zIndex === undefined ? undefined : { zIndex }} onClick={onClose}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="图片预览" onClick={(event) => event.stopPropagation()} className="flex h-[min(820px,calc(100vh-2rem))] w-[min(1180px,calc(100vw-2rem))] flex-col overflow-hidden rounded-lg bg-[#f7f9fa] shadow-2xl sm:h-[min(820px,calc(100vh-4rem))] sm:w-[min(1180px,calc(100vw-4rem))]">
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-[#dce5e6] bg-white px-3">
           <div className="flex items-center gap-1.5 text-[#40525b]">

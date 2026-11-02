@@ -41,7 +41,7 @@ async function orderFile(page: Page, role: 'sales' | 'design_dev' | 'quoter') {
   const gridColumns = creationGridColumns(role)
   const gridAttachmentColumns = creationGridAttachmentColumns(role)
   const headers = [...gridColumns.map(({ label }) => label), ...gridAttachmentColumns.filter(({ slot }) => slot !== 'dxfFiles').map(({ label }) => label)]
-  const values: Record<string, string> = { SKU: 'NORMAL-ORDER', 业务SKU: 'NORMAL-ORDER', 订单类型: '大货', 是否需要确认CAD: '是', 是否需要确认模具: '是', 紧急程度: '正常交期', 下单数量: '100', 款式: '戒指', 材质: 'S925', 生产要求: '正常生产要求' }
+  const values: Record<string, string> = { SKU: 'NORMAL-ORDER', 业务SKU: 'NORMAL-ORDER', 订单类型: '大货', 需要确认CAD: '是', 需要确认模具: '是', 紧急程度: '正常交期', 下单数量: '100', 款式: '戒指', 材质: 'S925', 生产要求: '正常生产要求' }
   const workbook = new ExcelJS.Workbook()
   const sheet = workbook.addWorksheet('生产单')
   sheet.addRow(headers)
@@ -106,7 +106,7 @@ test('super admin switches identities and keeps separate drafts', async ({ page 
   await dialog.getByLabel('第1行 SKU', { exact: true }).fill('DESIGN-DRAFT')
   await dialog.getByLabel('第1行单价', { exact: true }).fill('3.5')
   await expect(dialog.getByLabel('第1行售价', { exact: true })).toHaveCount(0)
-  await expect(dialog.getByLabel('第1行是否需要确认CAD', { exact: true })).toHaveCount(0)
+  await expect(dialog.getByLabel('第1行需要确认CAD', { exact: true })).toHaveCount(0)
   await expect(dialog.getByLabel('第1行包装图附件单元格', { exact: true })).toBeAttached()
   await dialog.getByLabel('建单身份', { exact: true }).selectOption('quoter')
   await dialog.getByLabel('第1行确认工费', { exact: true }).fill('6')

@@ -101,16 +101,14 @@ export async function withdrawProductionSubmission(client: Client, row: Submissi
     throw Object.assign(new Error('production_order_withdrawal_not_allowed'), { statusCode: 409 })
   }
   const quote = related.rows[0]!
-  const laborRows = await client.query<{ id: string; submitted_to_boss: boolean }>(
-    `SELECT l.id, EXISTS (SELECT 1 FROM audit_logs a
-                            WHERE a.entity_type = 'labor_fee_confirmation' AND a.entity_id = l.id
-                              AND a.action = 'labor.submit_review') AS submitted_to_boss
+  const laborRows = await client.query<{ id: string }>(
+    `SELECT l.id
        FROM labor_fee_confirmations l
       WHERE l.production_quote_id = $1 AND l.deleted_at IS NULL
       ORDER BY l.id LIMIT 2 FOR UPDATE OF l`,
     [quote.id],
   )
-  if (laborRows.rows.length !== 1 || laborRows.rows[0]?.submitted_to_boss) {
+  if (laborRows.rows.length !== 1) {
     throw Object.assign(new Error('production_order_withdrawal_not_allowed'), { statusCode: 409 })
   }
   await client.query(

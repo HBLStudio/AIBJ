@@ -5,6 +5,73 @@ import type { ProductionHistoryEntry } from '../shared/production-order-history'
 const entry = (id = 'change-1'): ProductionHistoryEntry => ({ id, kind: 'change', label: '修改业务资料', actorName: '历史操作人', createdAt: '2026-10-29T03:00:00Z', reason: null, changes: [{ label: '下单数量', before: '25', after: '0' }, { label: '是否需要模具', before: '是', after: '否' }] })
 const open = (page: Page, label: string) => page.getByRole('button', { name: '历史 ' + label, exact: true }).click()
 
+test('history shows original and updated images files and legacy unavailable attachments', async ({ page }, info) => {
+  const f = await fixture(page, 'production_reader', false, false, ['sku'])
+  const base = '/api/production-workspace/' + f.records[0]!.id + '/history/event-1/attachments/cadImages/'
+  const original = { name: '修改前原图.png', url: base + 'before/0', contentType: 'image/png' }
+  const image = { name: '修改后确认图.png', url: base + 'after/0', contentType: 'image/png' }
+  const file = { name: '生产图纸.pdf', url: base + 'after/1', contentType: 'application/pdf' }
+  const dxf = { name: '镭射图纸.dxf', url: base + 'after/2' }
+  await page.route('**/history/*/attachments/**', (route) => {
+    if (route.request().url().endsWith('/after/1') || route.request().url().endsWith('/after/2')) return route.fulfill({ contentType: 'application/octet-stream', body: 'saved attachment', headers: { 'content-disposition': 'attachment' } })
+    return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="96"><rect width="120" height="96" fill="#edf6f3"/><circle cx="60" cy="48" r="29" fill="none" stroke="#b69c50" stroke-width="9"/></svg>' })
+  })
+  await page.route(new RegExp('/api/production-workspace/[^/]+/history[?]'), (route) => route.fulfill({ json: { entries: [{ ...entry(), changes: [
+    { label: 'CAD 图片', before: original.name, after: image.name + '、' + file.name + '、' + dxf.name, beforeAttachments: [original], afterAttachments: [image, file, dxf] },
+    { label: '最终确认图片', before: '旧版文件名.png', after: '未填写', beforeAttachments: [{ name: '旧版文件名.png' }], afterAttachments: [] },
+  ] }], page: 1, hasMore: false } }))
+  await open(page, f.records[0]!.businessId)
+  const dialog = page.getByRole('dialog', { name: '历史', exact: true })
+  for (const name of [original.name, image.name]) {
+    await expect(dialog.getByRole('img', { name, exact: true })).toBeVisible()
+    await expect.poll(() => dialog.getByRole('img', { name, exact: true }).evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  }
+  await expect(dialog.getByRole('link', { name: '打开 ' + file.name, exact: true })).toHaveAttribute('href', file.url)
+  await expect(dialog.getByRole('link', { name: '打开 ' + dxf.name, exact: true })).toHaveAttribute('href', dxf.url)
+  await expect(dialog.getByText('原文件未留存', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('link', { name: /旧版文件名/ })).toHaveCount(0)
+  await expect(dialog.getByRole('img', { name: file.name, exact: true })).toHaveCount(0)
+  await expect(dialog.getByRole('img', { name: dxf.name, exact: true })).toHaveCount(0)
+  const download = page.waitForEvent('download')
+  await dialog.getByRole('link', { name: '下载 ' + file.name, exact: true }).click()
+  expect((await download).suggestedFilename()).toBe(file.name)
+  await page.screenshot({ path: info.outputPath('history-images-and-files.png') })
+  await dialog.getByRole('button', { name: '放大查看 ' + image.name, exact: true }).click()
+  const preview = page.getByRole('dialog', { name: '图片预览', exact: true })
+  await expect(preview).toBeVisible()
+  await expect(preview.getByRole('img', { name: image.name, exact: true })).toBeVisible()
+  await preview.getByRole('button', { name: '放大图片', exact: true }).click()
+  await expect(preview.getByRole('spinbutton', { name: '缩放比例', exact: true })).toHaveValue('120')
+  await page.keyboard.press('Escape')
+  await expect(preview).toHaveCount(0)
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '放大查看 ' + image.name, exact: true })).toBeFocused()
+  const links = dialog.getByRole('link')
+  await links.last().focus()
+  await page.keyboard.press('Tab')
+  await expect(dialog.getByRole('button', { name: '关闭历史', exact: true })).toBeFocused()
+  expect(f.writes).toHaveLength(0)
+})
+
+test('history image failure retains file access and can retry its thumbnail', async ({ page }) => {
+  const f = await fixture(page, 'sales', false, false, ['sku'])
+  const url = '/api/production-workspace/' + f.records[0]!.id + '/history/event-1/attachments/cadImages/after/0'
+  await page.route('**/history/*/attachments/**', (route) => new URL(route.request().url()).searchParams.has('retry')
+    ? route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="green"/></svg>' })
+    : route.fulfill({ status: 404 }))
+  await page.route(new RegExp('/api/production-workspace/[^/]+/history[?]'), (route) => route.fulfill({ json: { entries: [{ ...entry(), changes: [{ label: 'CAD 图片', before: '未记录', after: '确认图.png', afterAttachments: [{ name: '确认图.png', url }] }] }], page: 1, hasMore: false } }))
+  await open(page, f.records[0]!.businessId)
+  const dialog = page.getByRole('dialog', { name: '历史', exact: true })
+  await expect(dialog.getByText('图片暂时无法加载', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('link', { name: '打开 确认图.png', exact: true })).toHaveAttribute('href', url)
+  await dialog.getByRole('button', { name: '重试图片', exact: true }).click()
+  await expect(dialog.getByRole('img', { name: '确认图.png', exact: true })).toBeVisible()
+  await expect.poll(() => dialog.getByRole('img', { name: '确认图.png', exact: true }).evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  await expect(dialog.getByText('图片暂时无法加载', { exact: true })).toHaveCount(0)
+  await expect(dialog).toContainText('未记录')
+  expect(f.writes).toHaveLength(0)
+})
+
 test('each row opens its own history with saved changes and approval actions', async ({ page }, info) => {
   const f = await fixture(page, 'sales', false, false, ['sku', 'orderQuantity'])
   const reads: string[] = []

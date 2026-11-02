@@ -29,6 +29,6 @@ test('legacy pending-return orders retain media submission and explicit workflow
     createMethod: 'manual', orderType: '大货', workflowStatus: '待寄回样品',
     voidStatus: null, cadResult: '可生产', sampleResult: null, remakeResult: null,
     shipped: null, contractExportedAt: '2026-10-23', handlerUnionId: 'follower', orderQuantity: 1,
-  }, { canFollow: true, canSales: false }), ['return_to_step', 'submit_sample_photos'])
+  }, { canFollow: true, canSales: false }), ['submit_sample_photos'])
   assert.match(productionViewSql('product_media'), /待寄回样品/)
 })

@@ -34,7 +34,7 @@ for (const role of ['design_dev', 'quoter'] as const) test(role + ' template, im
   await file.xlsx.load(Uint8Array.from(await readFile('web/public/生产单表格导入模板-' + label + '.xlsx')).buffer)
   const columns = [...creationGridColumns(role).map(({ label }) => label), ...creationGridAttachmentColumns(role).map(({ label }) => label)]
   assert.deepEqual(Array.from(file.worksheets[0].getRow(1).values as unknown[]).slice(1), columns)
-  const values = { SKU: '0001', 订单类型: '大货', 是否需要确认模具: '否', 紧急程度: '正常交期', 下单数量: '2', 款式: '戒指', 材质: 'S925', 生产要求: '按图制作', 单价: '0', 确认工费: '0', 克重: '1.2', 倒模重量: '2.3', 供应商备注: '给供应商的说明', 备注: '普通备注' }
+  const values = { SKU: '0001', 订单类型: '大货', 需要确认模具: '否', 紧急程度: '正常交期', 下单数量: '2', 款式: '戒指', 材质: 'S925', 生产要求: '按图制作', 单价: '0', 确认工费: '0', 克重: '1.2', 倒模重量: '2.3', 供应商备注: '给供应商的说明', 备注: '普通备注' }
   const images = creationGridAttachmentColumns(role).map(({ label }) => label)
   const bytes = await workbook(columns, values, images)
   const [row] = await parseProductionOrderGridBuffer('role.xlsx', bytes, role)

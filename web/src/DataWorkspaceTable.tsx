@@ -95,7 +95,8 @@ export function DataWorkspaceTable({
   const busy = Boolean(filling) || savingRecordIds.size > 0
   const { users: people, labels: purchaserLabels } = usePurchaserPeople(category)
   const colSpan = columns.length + 2
-  const tableMinWidth = dataWorkspaceTableMinWidth(columns)
+  const actionWidth = category === '供应商花名册' ? 112 : DATA_WORKSPACE_ACTION_COLUMN_WIDTH
+  const tableMinWidth = dataWorkspaceTableMinWidth(columns) + actionWidth - DATA_WORKSPACE_ACTION_COLUMN_WIDTH
   const { start, end, topPad, bottomPad } = tableWindowRange({
     scrollTop,
     viewportHeight,
@@ -320,7 +321,7 @@ export function DataWorkspaceTable({
           <colgroup>
             {columns.map((column) => <col key={column} style={{ width: dataWorkspaceColumnWidth(column) }} />)}
             <col style={{ width: DATA_WORKSPACE_SYNC_COLUMN_WIDTH }} />
-            <col style={{ width: DATA_WORKSPACE_ACTION_COLUMN_WIDTH }} />
+            <col style={{ width: actionWidth }} />
           </colgroup>
           <DataWorkspaceTableHead columns={columns} idField={idField} columnFilters={columnFilters} sortField={sortField} sortDirection={sortDirection} onOpenFilter={(column, rect) => setOpenFilter((current) => current?.column === column ? null : { column, rect })} />
           <tbody>

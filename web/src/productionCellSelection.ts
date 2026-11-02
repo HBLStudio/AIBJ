@@ -219,14 +219,14 @@ export function useProductionCellSelection(rows: ProductionListRecord[], fields:
       clipboard?.notify('success', '已复制', '当前数字已复制到剪贴板。', 1800)
       return
     }
-    if (!sink && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
+    if (!sink && (target instanceof HTMLInputElement && target.type !== 'checkbox' || target instanceof HTMLTextAreaElement)) {
       if (target.selectionStart !== null && target.selectionEnd !== null && target.selectionStart !== target.selectionEnd) clipboard?.notify('success', '已复制', '所选文字已复制到剪贴板。', 1800)
       return
     }
-    if (!sink && target instanceof Element && target.closest('input,textarea,select,[contenteditable="true"]')) return
+    if (!sink && target instanceof Element && target.closest('input:not([type="checkbox"]),textarea,select,[contenteditable="true"]')) return
     const textSelection = window.getSelection()
     if (textSelection && !textSelection.isCollapsed && textSelection.toString() && event.currentTarget.contains(textSelection.anchorNode) && event.currentTarget.contains(textSelection.focusNode)) return
-    const cellAnchor = target instanceof Element && target.closest('[role="combobox"]') ? productionClipboardAnchor(productionClipboardCell(event.currentTarget, target)) : null
+    const cellAnchor = target instanceof Element && target.closest('[role="combobox"],input[type="checkbox"]') ? productionClipboardAnchor(productionClipboardCell(event.currentTarget, target)) : null
     const fallbackAnchor = productionClipboardAnchor(productionClipboardCell(event.currentTarget, target))
     const source = cellAnchor ? { anchor: cellAnchor, focus: cellAnchor } : range ?? (fallbackAnchor ? { anchor: fallbackAnchor, focus: fallbackAnchor } : null)
     if (!source) return

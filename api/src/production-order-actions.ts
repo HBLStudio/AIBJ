@@ -27,7 +27,7 @@ import { assignProductionHandler } from './production-order-assignment.js'
 import { deleteDirectlyVoidedProductionOrder } from './production-order-direct-void.js'
 import { hasProductionOwnerRole, productionNeedsCadConfirmation } from '../../shared/production-entry.js'
 import { productionSourceSkipLaborSql, productionWorkflowEventsSql } from './production-workflow-events.js'
-import { assertProductionReturnTarget } from './production-order-return.js'
+import { assertProductionReturnTarget, clearProductionCadForReassignment } from './production-order-return.js'
 export { applyProductionContractExportStatus, enqueueProductionOrderFieldUpdate, enqueueProductionUpdate, resolveBossUnionId, revertProductionContractExportStatus, revertProductionContractIssueStatus, setProductionWorkflowStatusByRecordId } from './production-order-updates.js'
 
 function productionCommentApprovalAction(action: ProductionAction, extra?: string) {
@@ -314,7 +314,8 @@ export async function applyProductionAction(
       Object.assign(patch, withdrawal.patch)
       withdrawalRecipients = withdrawal.recipientUnionIds
     } else if (action === 'return_to_step') {
-      column.workflow_status = input.returnToStatus
+      Object.assign(column, { workflow_status: '待指派跟单员', cad_result: null, cad_confirmed_at: null })
+      Object.assign(patch, clearProductionCadForReassignment(payload))
     } else {
       throw Object.assign(new Error('production_order_action_invalid'), { statusCode: 400 })
     }

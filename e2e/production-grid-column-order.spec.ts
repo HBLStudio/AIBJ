@@ -21,7 +21,7 @@ test('sales defaults include all twenty requested fields and replace the legacy 
   await expect(headers).toHaveCount(22)
   expect((await headers.allTextContents()).map((label) => label.replace(/[\s*]/g, ''))).toEqual([
     '行号', '业务SKU', '业务生产要求', '马帮订单', '报价明细', '产品图', 'LOGO图', 'DXF', '跟单员', '款式', '材质',
-    '订单类型', '紧急程度', '是否需要确认模具', '是否需要确认CAD', '下单数量', '预计大货数量', '售价', '售价单位', '客户版费', '业务备注', '操作',
+    '订单类型', '紧急程度', '需要确认模具', '需要确认CAD', '下单数量', '预计大货数量', '售价', '售价单位', '客户版费', '业务备注', '操作',
   ])
   await page.screenshot({ path: testInfo.outputPath('sales-default-field-order.png'), animations: 'disabled' })
 })

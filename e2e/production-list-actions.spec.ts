@@ -144,7 +144,7 @@ test('supplier action opens a list form, validates required data and confirms be
   await page.getByRole('button', { name: '提交 ' + f.record.businessId, exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '列表办理：跟单确认供应商', exact: true })
   await expect(dialog).toBeVisible()
-  const laborReview = dialog.getByRole('radiogroup', { name: '是否需要工费审核', exact: true })
+  const laborReview = dialog.getByRole('radiogroup', { name: '需要工费审核', exact: true })
   await expect(laborReview.getByRole('radio')).toHaveCount(2)
   await expect(laborReview.getByRole('radio', { name: '是', exact: true })).not.toBeChecked()
   await expect(laborReview.getByRole('radio', { name: '否', exact: true })).not.toBeChecked()
@@ -167,6 +167,39 @@ test('a stale or unauthorized current stage never offers submission', async ({ p
   expect(f.writes).toHaveLength(0)
 })
 
+for (const orderType of ['大货', '样品']) {
+  test(`assignment places confirmation choices above quantity and follower for ${orderType}`, async ({ page }, testInfo) => {
+    const f = await actionFixture(page, 'confirm_order', '待指派跟单员')
+    f.record.orderType = orderType
+    await page.reload()
+    await collapseComments(page)
+    await page.getByRole('button', { name: '提交 ' + f.record.businessId, exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '列表办理：业务指派跟单', exact: true })
+    const cad = dialog.getByRole('radiogroup', { name: '需要确认 CAD', exact: true })
+    const mold = dialog.getByRole('radiogroup', { name: '需要确认模具', exact: true })
+    const quantity = dialog.getByRole('spinbutton', { name: '下单数量', exact: true })
+    const handler = dialog.getByRole('button', { name: '跟单员', exact: true })
+    await expect(cad).toBeVisible()
+    await expect(quantity).toBeVisible()
+    await expect(handler).toBeVisible()
+    const cadBox = (await cad.boundingBox())!
+    const quantityBox = (await quantity.boundingBox())!
+    const handlerBox = (await handler.boundingBox())!
+    expect(cadBox.y + cadBox.height).toBeLessThan(quantityBox.y)
+    expect(Math.abs(quantityBox.y - handlerBox.y)).toBeLessThan(4)
+    if (orderType === '大货') {
+      await expect(mold).toBeVisible()
+      const moldBox = (await mold.boundingBox())!
+      expect(Math.abs(cadBox.y - moldBox.y)).toBeLessThan(4)
+      expect(moldBox.y + moldBox.height).toBeLessThan(handlerBox.y)
+    } else {
+      await expect(mold).toHaveCount(0)
+    }
+    await page.screenshot({ path: testInfo.outputPath('assignment-row-order.png') })
+    expect(f.writes).toHaveLength(0)
+  })
+}
+
 test('assignment validates deferred CAD and mold choices and submits the selected follower', async ({ page }) => {
   const f = await actionFixture(page, 'confirm_order', '待指派跟单员')
   Object.assign(f.payload, { workflowChoicesDeferred: true })
@@ -175,10 +208,10 @@ test('assignment validates deferred CAD and mold choices and submits the selecte
   const proceed = dialog.getByRole('button', { name: '确认', exact: true })
   await proceed.click()
   await expect(dialog.getByRole('alert')).toContainText('CAD')
-  await dialog.getByRole('radiogroup', { name: '是否需要确认 CAD', exact: true }).getByRole('radio', { name: '不需要', exact: true }).click()
+  await dialog.getByRole('radiogroup', { name: '需要确认 CAD', exact: true }).getByRole('radio', { name: '不需要', exact: true }).click()
   await proceed.click()
   await expect(dialog.getByRole('alert')).toContainText('模具')
-  await dialog.getByRole('radiogroup', { name: '是否需要确认模具', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
+  await dialog.getByRole('radiogroup', { name: '需要确认模具', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
   await dialog.getByRole('button', { name: '跟单员', exact: true }).click()
   await page.getByRole('option', { name: '新跟单员' }).click()
   await proceed.click()

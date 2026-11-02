@@ -37,7 +37,7 @@ test('homepage text and numeric cells save only after the explicit button and pr
   await requirements.press('Control+Enter')
   await saveChanges(page)
   await expect(cell(page, 'productionRequirements')).toContainText('第二行保留')
-  await expect(page.getByRole('status').filter({ hasText: '已保存' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: '已保存' })).toHaveCount(0)
   expect(f.records[0].status).toBe('待指派跟单员')
   await expect(page).toHaveURL(/\/production-orders$/)
   await page.screenshot({ path: info.outputPath('text-saved.png') })
@@ -109,7 +109,7 @@ test('read-only production text stays inline without a blocking preview', async 
 test('single handler and quoter choices show avatar beside each person name', async ({ page }) => {
   const f = await fixture(page, 'sales', true)
   const handlerCell = cell(page, 'handler')
-  await handlerCell.getByRole('button', { name: /^编辑 / }).click()
+  await edit(page, 'handler')
   const handlerPicker = handlerCell.getByRole('combobox')
   await expect(handlerPicker).toHaveAttribute('aria-expanded', 'true')
   await expect(handlerPicker.getByRole('img', { name: '测试跟单员头像' })).toBeVisible()
@@ -123,7 +123,7 @@ test('single handler and quoter choices show avatar beside each person name', as
 
   await fixture(page, 'order_follower', true)
   const quoterCell = cell(page, 'quoter', 5)
-  await quoterCell.getByRole('button', { name: /^编辑 / }).click()
+  await edit(page, 'quoter', 5)
   await expect(quoterCell.getByRole('combobox')).toHaveAttribute('aria-expanded', 'true')
   const quoterOption = page.getByRole('option', { name: '新报价员' })
   await expect(quoterOption.getByRole('img', { name: '新报价员头像' })).toBeVisible()
@@ -156,6 +156,7 @@ test('explicit save serializes same-order requests and blocks duplicate submissi
   try {
     await page.getByRole('button', { name: /^保存/ }).click()
     await expect.poll(() => f.writes.length).toBe(1)
+    await expect(page.getByRole('status').filter({ hasText: '正在保存' })).toBeVisible()
     await expect(page.getByRole('button', { name: /^保存/ })).toBeDisabled()
     await expect(cell(page, 'sku').locator('[data-production-edit-trigger]')).toBeDisabled()
   } finally { f.release() }

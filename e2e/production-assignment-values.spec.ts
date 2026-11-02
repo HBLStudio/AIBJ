@@ -37,7 +37,7 @@ test('assignment initializes from saved quantity, type and urgency and submits t
   await expect(form.getByRole('textbox', { name: '款式', exact: true })).toHaveAttribute('aria-readonly', 'true')
   await expect(form.getByRole('textbox', { name: '款式', exact: true })).toContainText('戒指')
   await expect(form.getByRole('textbox', { name: '材质', exact: true })).toContainText('S925')
-  for (const name of ['是否需要确认 CAD', '是否需要确认模具']) {
+  for (const name of ['需要确认 CAD', '需要确认模具']) {
     const control = form.getByRole('radiogroup', { name, exact: true })
     await expect(control.getByRole('radio', { name: '不需要', exact: true })).toBeChecked()
     await expect(control.getByRole('radio').first()).toBeEnabled()

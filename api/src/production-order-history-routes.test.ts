@@ -7,7 +7,7 @@ import { loadConfig } from '../../shared/config.js'
 import { registerProductionHistoryRoute } from './production-order-history-routes.js'
 
 const id = '8dbd52ce-798c-4a92-9cf8-44a57bdf11e1'
-async function fixture(options: { authenticated?: boolean; role?: string; hidden?: boolean; failed?: boolean; exported?: boolean; count?: number } = {}) {
+async function fixture(options: { authenticated?: boolean; role?: string; hidden?: boolean; failed?: boolean; exported?: boolean; count?: number; attachments?: boolean } = {}) {
   const queries: Array<{ sql: string; values: unknown[] }> = []
   const query = async (sql: string, values: unknown[] = []) => {
     queries.push({ sql, values })
@@ -18,6 +18,7 @@ async function fixture(options: { authenticated?: boolean; role?: string; hidden
     if (sql.includes('FROM production_orders po')) return { rows: options.hidden ? [] : [{ id, current_quote_id: null, contract_exported_at: options.exported ? '2026-10-28T00:00:00Z' : null }] }
     if (sql.includes('FROM audit_logs a')) {
       if (options.failed) throw new Error('database connection failed INTERNAL SECRET')
+      if (options.attachments) return { rows: [{ id: 'dfbd52ce-798c-4a92-9cf8-44a57bdf11e2', action: 'production_order.fields.save', actor_name: '业务员', created_at: '2026-11-02T00:00:00Z', before_value: { cadImages: [] }, after_value: { cadImages: [{ asset_id: 'local-secret', name: '确认图.png', content_type: 'image/png' }] } }] }
       return { rows: Array.from({ length: options.count ?? 1 }, (_, index) => ({ id: 'event-' + index, action: 'production_order.fields.save', actor_name: '测试业务员', created_at: '2026-10-29T10:00:00Z', before_value: { sku: 'OLD', supplier: 'SECRET-OLD', followerSku: 'HIDDEN-OLD' }, after_value: { sku: 'NEW', supplier: 'SECRET-NEW', followerSku: 'HIDDEN-NEW' } })) }
     }
     return { rows: [] }
@@ -105,4 +106,18 @@ test('history database failure returns a traceable retryable error without excep
   assert.equal(response.json().error, 'production_history_unavailable')
   assert.ok(response.json().requestId)
   assert.ok(!response.body.includes('INTERNAL SECRET'))
+})
+
+test('history API adds snapshot-scoped media links without raw file identifiers', async (t) => {
+  const f = await fixture({ attachments: true })
+  t.after(() => f.app.close())
+  const response = await f.request()
+  assert.equal(response.statusCode, 200, response.body)
+  const change = response.json().entries[0].changes[0]
+  assert.deepEqual(change.beforeAttachments, [])
+  assert.deepEqual(change.afterAttachments, [{ name: '确认图.png', contentType: 'image/png', url: '/api/production-workspace/' + id + '/history/dfbd52ce-798c-4a92-9cf8-44a57bdf11e2/attachments/cadImages/after/0' }])
+  assert.ok(!response.body.includes('local-secret'))
+  const media = await f.app.inject({ method: 'GET', url: change.afterAttachments[0].url, headers: { cookie: 'test_session=test' } })
+  assert.equal(media.statusCode, 404)
+  assert.ok(f.queries.some(({ sql, values }) => sql.includes("entity_type = 'production_order' AND entity_id = $2") && values[0] === 'dfbd52ce-798c-4a92-9cf8-44a57bdf11e2' && values[1] === id))
 })

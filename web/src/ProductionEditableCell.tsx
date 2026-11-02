@@ -2,12 +2,13 @@ import { UiButton } from './UiButton'
 import { ProductionTableSpecialCell } from './ProductionTableSpecialCell'
 import { ProductionReadonlyCell } from './ProductionReadonlyCell'
 import { ProductionCellDisplay } from './ProductionCellDisplay'
+import { ProductionBooleanCell } from './ProductionBooleanCell'
 import { ProductionPersonCellDisplay } from './ProductionPersonCellDisplay'
 import { ProductionTextCellEditor } from './ProductionTextCellEditor'
 import { ProductionAttachmentDraftCell } from './ProductionAttachmentDraftCell'
 import { useEffect, useRef, type ReactNode } from 'react'
-import { Check, ChevronDown, LoaderCircle, Save, TriangleAlert } from 'lucide-react'
-import { productionCellEditor, type ProductionTableAccess } from './productionTableEditing'
+import { ChevronDown, LoaderCircle, Save, TriangleAlert } from 'lucide-react'
+import { productionCellEditor, productionCellInputValue, type ProductionTableAccess } from './productionTableEditing'
 import type { ProductionTableEditing } from './useProductionTableEditing'
 import type { ProductionListRecord } from './productionWorkspaceTypes'
 import { ProductionCellFillHandle } from './ProductionCellFillHandle'
@@ -52,6 +53,12 @@ export function ProductionEditableCell({ field, label, record, access, editing, 
   if (!editor) return <ProductionReadonlyCell field={field} label={label} record={record}><ProductionTableSpecialCell field={field} label={label} record={record} access={access} attachments={editing.attachments} disabled={editing.batchSaving || editing.saving > 0} focused={focused}>{children}</ProductionTableSpecialCell>{editing.attachments.drafts[key]?.files.length ? <ProductionAttachmentDraftCell draft={editing.attachments.drafts[key]} disabled={editing.batchSaving || editing.saving > 0} onRemove={(index) => editing.attachments.remove(key, index)} /> : null}</ProductionReadonlyCell>
   const name = (record.businessId || record.sku || record.id) + ' ' + label
   const fillHandle = <ProductionCellFillHandle fill={fill} field={field} label={label} record={record} disabled={draft?.status === 'saving' || editing.batchSaving} />
+  const booleanValue = draft?.value ?? productionCellInputValue(field, record)
+  if (!active && ['needsCadConfirmation', 'needsMold'].includes(field) && ['是', '否'].includes(booleanValue)) return <><ProductionBooleanCell name={name} value={booleanValue} disabled={draft?.status === 'saving' || editing.batchSaving || editing.saving > 0 || fill.applying} pending={draft?.status === 'pending'} busy={draft?.status === 'saving'} error={draft?.status === 'error' ? draft.error : undefined} onChange={(value) => {
+    editing.begin(key, field, label, record, editor)
+    editing.change(key, value)
+    editing.finish(key)
+  }} />{fillHandle}</>
   if (editor.kind === 'text' || editor.kind === 'textarea') return <><ProductionTextCellEditor field={field} label={label} name={name} record={record} editor={editor} editing={editing} focused={focused} active={active} disabled={draft?.status === 'saving' || editing.batchSaving || editing.saving > 0 || fill.applying} control={control} root={editingRoot} onCancel={cancelEditing}>
     <ProductionCellDisplay name={name} label={label} disabled={draft?.status === 'saving' || editing.batchSaving || editing.saving > 0 || fill.applying} busy={draft?.status === 'saving'} error={draft?.status === 'error' ? draft.error : undefined} pending={draft?.status === 'pending'} number={false} onEdit={() => editing.begin(key, field, label, record, editor)}>
       <span className="min-w-0 flex-1">{draft ? <span className={'line-clamp-3 whitespace-pre-wrap leading-5' + (field === 'mabangOrder' ? ' break-all' : '')} style={workspaceListTextClampStyle}>{draft.value || '—'}</span> : children}</span>
@@ -111,10 +118,9 @@ export function ProductionTableSaveButton({ editing }: { editing: ProductionTabl
 }
 
 export function ProductionTableSaveStatus({ editing, fill, onLocate }: { editing: ProductionTableEditing; fill: ProductionTableFill; onLocate?: (record: ProductionListRecord, field: string) => void }) {
-  if (!editing.attachments.notice && !Object.values(editing.attachments.drafts).some((draft) => draft.error) && !editing.failures.length && !fill.message && !editing.batchSaving && !editing.saving && !(editing.saved && !editing.pendingCount)) return null
+  if (!editing.attachments.notice && !Object.values(editing.attachments.drafts).some((draft) => draft.error) && !editing.failures.length && !fill.message && !editing.batchSaving && !editing.saving) return null
   return <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
     {(editing.batchSaving || editing.saving > 0) && <span role="status" className="flex items-center gap-1.5 text-[#087f68]"><LoaderCircle size={13} className="animate-spin" />正在保存</span>}
-    {editing.saved && !editing.pendingCount && !editing.batchSaving && <span role="status" className="flex items-center gap-1.5 text-[#087f68]"><Check size={13} />已保存</span>}
     {editing.failures.length > 0 && <div className="w-full space-y-1 rounded-md border border-[#efc7bf] bg-[#fff7f4] px-3 py-2 text-danger">{editing.failures.map(([key, draft]) => <div key={key} role="alert" className="flex flex-wrap items-center gap-2"><span className="min-w-0 flex-1">{draft.record.businessId || draft.record.sku || draft.record.id} · {draft.label}：{draft.error}</span><button type="button" onClick={() => onLocate?.(draft.record, draft.field)} className="underline underline-offset-2">定位</button><button type="button" disabled={editing.batchSaving || editing.saving > 0} onClick={() => { void editing.save(key) }} className="underline underline-offset-2">重试保存</button><button type="button" disabled={editing.batchSaving || editing.saving > 0} onClick={() => editing.cancel(key)} className="text-[#607078] underline underline-offset-2">取消修改</button></div>)}</div>}
     {editing.attachments.notice && <p role="alert" className="w-full text-danger">{editing.attachments.notice}<button type="button" onClick={editing.attachments.clearNotice} className="ml-2 underline">关闭</button></p>}
     {Object.entries(editing.attachments.drafts).filter(([, draft]) => draft.error).map(([key, draft]) => <p key={key} role="alert" className="w-full text-danger">{draft.record.businessId || draft.record.id} · {draft.label}：{draft.error}<button type="button" onClick={() => onLocate?.(draft.record, draft.field)} className="ml-2 underline underline-offset-2">定位</button></p>)}
