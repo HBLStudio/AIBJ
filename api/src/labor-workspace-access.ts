@@ -1,4 +1,4 @@
-import { businessRecordIdSql } from './business-record-ids.js'
+import { businessRecordIdJoin, businessRecordIdSql } from './business-record-ids.js'
 import type { Pool } from 'pg'
 import { hasLaborQuoterRole } from '../../shared/labor-actions.js'
 import { getSessionUser } from './feishu-auth.js'
@@ -56,18 +56,31 @@ export const CONTRACT_WORKSPACE_VISIBLE_SQL = `(pq.labor_status = '审核通过'
 export const effectiveLaborTypeSql = `COALESCE(NULLIF(BTRIM(pq.labor_type), ''), '原始工费')`
 const workspaceRoleCodes: WorkspaceRole[] = ['super_admin', 'boss', 'quoter', 'design_dev', 'purchaser', 'labor_fee_reader']
 
-export const laborSelect = `l.id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, pq.id AS production_quote_id, pq.feishu_record_id, l.legacy_labor_id,
+export const laborBusinessIdJoinSql = businessRecordIdJoin('labor_business', 'labor', 'l.id')
+export const contractBusinessIdJoinSql = businessRecordIdJoin('contract_business', 'contract', 'c.id')
+export const relatedQuoteBusinessJoinSql = `LEFT JOIN LATERAL (
+  SELECT related_quote_business_id.business_id
+    FROM quotes related_quote_business_quote
+    LEFT JOIN business_record_ids related_quote_business_id
+      ON related_quote_business_id.module = 'quotation'
+     AND related_quote_business_id.record_id = related_quote_business_quote.id
+   WHERE related_quote_business_quote.deleted_at IS NULL
+     AND related_quote_business_quote.feishu_record_id = COALESCE(pq.payload #>> '{fields,关联报价ID,0,text}', pq.payload #>> '{fields,关联报价ID,0}', pq.payload #>> '{fields,关联报价ID}')
+   LIMIT 1
+) related_quote_business ON true`
+
+export const laborSelect = `l.id, labor_business.business_id AS business_id, pq.id AS production_quote_id, pq.feishu_record_id, l.legacy_labor_id,
               COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
-              (SELECT ${businessRecordIdSql('quotation', 'bq.id')} FROM quotes bq WHERE bq.deleted_at IS NULL AND bq.feishu_record_id = COALESCE(pq.payload #>> '{fields,关联报价ID,0,text}', pq.payload #>> '{fields,关联报价ID,0}', pq.payload #>> '{fields,关联报价ID}') LIMIT 1) AS related_quote_business_id, pq.payload -> 'fields' AS fields, pq.payload #>> '{source,workflow_entry}' AS production_workflow_entry,
+              related_quote_business.business_id AS related_quote_business_id, pq.payload -> 'fields' AS fields, pq.payload #>> '{source,workflow_entry}' AS production_workflow_entry,
               NULLIF(pq.supplier_name, '') AS supplier_name, pq.labor_type, pq.labor_status, pq.contract_status,
               pq.effective_quoter_union_id AS quoter_union_id, quoter.name AS quoter_name,
               pq.purchaser_union_id, purchaser.name AS purchaser_name, l.final_amount,
               l.final_price, l.final_plate_fee, l.urgent_at::text AS urgent_at,
               COALESCE(l.sync_status, pq.sync_status) AS sync_status, l.updated_at::text, l.created_at::text`
 
-export const contractSelect = `c.id, ${businessRecordIdSql('contract', 'c.id')} AS business_id, pq.id AS production_quote_id, pq.feishu_record_id, l.legacy_labor_id,
+export const contractSelect = `c.id, contract_business.business_id AS business_id, pq.id AS production_quote_id, pq.feishu_record_id, l.legacy_labor_id,
               COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
-              (SELECT ${businessRecordIdSql('quotation', 'bq.id')} FROM quotes bq WHERE bq.deleted_at IS NULL AND bq.feishu_record_id = COALESCE(pq.payload #>> '{fields,关联报价ID,0,text}', pq.payload #>> '{fields,关联报价ID,0}', pq.payload #>> '{fields,关联报价ID}') LIMIT 1) AS related_quote_business_id, pq.payload -> 'fields' AS fields,
+              related_quote_business.business_id AS related_quote_business_id, pq.payload -> 'fields' AS fields,
               pq.payload #>> '{source,origin}' AS production_source_origin,
               production_order.production_order_payload,
               production_order.production_order_quote_record_id,
@@ -143,6 +156,8 @@ export async function loadVisibleLaborRow(pool: Pool, recordId: string, roles: S
        JOIN production_quotes pq ON pq.id = l.production_quote_id
        LEFT JOIN users quoter ON quoter.feishu_union_id = pq.effective_quoter_union_id
        LEFT JOIN users purchaser ON purchaser.feishu_union_id = pq.purchaser_union_id
+       ${laborBusinessIdJoinSql}
+       ${relatedQuoteBusinessJoinSql}
       WHERE ${conditions.join(' AND ')}
       LIMIT 1`,
     values,
@@ -167,6 +182,8 @@ export async function loadVisibleLaborRows(pool: Pool, recordIds: string[], role
        JOIN production_quotes pq ON pq.id = l.production_quote_id
        LEFT JOIN users quoter ON quoter.feishu_union_id = pq.effective_quoter_union_id
        LEFT JOIN users purchaser ON purchaser.feishu_union_id = pq.purchaser_union_id
+       ${laborBusinessIdJoinSql}
+       ${relatedQuoteBusinessJoinSql}
       WHERE ${conditions.join(' AND ')}`,
     values,
   )

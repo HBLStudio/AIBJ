@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Pool } from 'pg'
-import { businessRecordIdSql } from './business-record-ids.js'
+import { businessRecordIdJoin } from './business-record-ids.js'
 import type { AppConfig } from '../../shared/config.js'
 import { parseJsonArray } from '../../shared/json.js'
 import { hasLaborQuoterPowers } from '../../shared/labor-actions.js'
@@ -11,7 +11,7 @@ import {
   laborSyncCandidateExpressions,
   laborSyncCandidateFromSql,
   laborSyncCandidateMaterialSql,
-  laborSyncCandidateSearchSql,
+  laborSyncCandidateSearchCondition,
   laborSyncCandidateStyleSql,
   laborSyncCastingWeight,
   laborSyncPairError,
@@ -148,15 +148,14 @@ export function registerLaborSyncRoutes(app: FastifyInstance, config: AppConfig,
         const excludedConditions = excludedRecordIds.map((recordId) => `(l.id::text = ${addValue(recordId)} OR pq.feishu_record_id = ${addValue(recordId)} OR pq.id::text = ${addValue(recordId)})`)
         conditions.push(`NOT (${excludedConditions.join(' OR ')})`)
       }
-      for (const term of parseQuoteSearchTerms(request.query.query)) {
-        conditions.push(`${laborSyncCandidateSearchSql} LIKE ${addValue(`%${term}%`)}`)
-      }
+      for (const term of parseQuoteSearchTerms(request.query.query)) conditions.push(laborSyncCandidateSearchCondition(term, addValue))
       const where = conditions.join(' AND ')
       const totalResult = await pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM ${laborSyncCandidateFromSql} WHERE ${where}`, values)
       const listValues = [...values, String(pageSize), String((page - 1) * pageSize)]
       const result = await pool.query(
-        `SELECT l.id, pq.feishu_record_id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, pq.labor_status, l.updated_at, l.created_at, pq.payload
+        `SELECT l.id, pq.feishu_record_id, labor_business.business_id AS business_id, pq.labor_status, l.updated_at, l.created_at, pq.payload
          FROM ${laborSyncCandidateFromSql}
+         ${businessRecordIdJoin('labor_business', 'labor', 'l.id')}
          WHERE ${where}
          ORDER BY ${laborSyncCandidateExpressions[sortField]} ${sortDirection}, l.id DESC
          LIMIT $${listValues.length - 1} OFFSET $${listValues.length}`,

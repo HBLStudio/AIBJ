@@ -1,4 +1,4 @@
-import { businessRecordIdSql } from './business-record-ids.js'
+import { businessRecordIdPrefixSql, businessRecordIdSql } from './business-record-ids.js'
 import { fieldTypesFromExpressions, type ColumnFilterExpression } from './list-column-filters.js'
 import { PRODUCTION_CAD_RESULTS, PRODUCTION_SAMPLE_RESULTS, PRODUCTION_ORDER_TYPES, PRODUCTION_WORKFLOW_STATUSES } from '../../shared/production-order-workflow.js'
 import { SALE_CURRENCIES } from '../../shared/currencies.js'
@@ -69,13 +69,34 @@ export function productionTodoSql(canSales: boolean, canFollow: boolean, alias =
   return `${productionStatusSql(alias)} IN (${values})`
 }
 
-export const productionListFromSql = `production_orders po
-         LEFT JOIN quotes q ON q.id = po.quote_id
-         ${productionCurrentQuoteLateralSql('po')}
-         LEFT JOIN users follower ON follower.feishu_union_id = COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', ''))
-         LEFT JOIN users sales ON sales.feishu_union_id = po.salesperson_union_id
-         LEFT JOIN users quoter ON quoter.feishu_union_id = CASE WHEN current_pq.id IS NULL THEN NULLIF(BTRIM(po.payload->>'quoterUnionId'), '') ELSE current_pq.effective_quoter_union_id END
-         LEFT JOIN users purchaser ON purchaser.feishu_union_id = CASE WHEN current_pq.id IS NULL THEN NULLIF(BTRIM(po.payload->>'purchaserUnionId'), '') ELSE current_pq.purchaser_union_id END`
+const productionQuoteJoinSql = 'LEFT JOIN quotes q ON q.id = po.quote_id'
+const productionFollowerJoinSql = `LEFT JOIN users follower ON follower.feishu_union_id = COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', ''))`
+const productionSalesJoinSql = 'LEFT JOIN users sales ON sales.feishu_union_id = po.salesperson_union_id'
+const productionQuoterJoinSql = `LEFT JOIN users quoter ON quoter.feishu_union_id = CASE WHEN current_pq.id IS NULL THEN NULLIF(BTRIM(po.payload->>'quoterUnionId'), '') ELSE current_pq.effective_quoter_union_id END`
+const productionPurchaserJoinSql = `LEFT JOIN users purchaser ON purchaser.feishu_union_id = CASE WHEN current_pq.id IS NULL THEN NULLIF(BTRIM(po.payload->>'purchaserUnionId'), '') ELSE current_pq.purchaser_union_id END`
+
+function productionSqlReferences(sql: string, alias: string) {
+  return new RegExp(`\\b${alias}\\.`).test(sql)
+}
+
+/** Include a joined relation only when the supplied SQL reads it. Quoter and purchaser joins depend on the current-quote lateral. */
+export function productionListFromSqlFor(predicate: string) {
+  const needsQuoter = productionSqlReferences(predicate, 'quoter')
+  const needsPurchaser = productionSqlReferences(predicate, 'purchaser')
+  const parts = ['production_orders po']
+  if (productionSqlReferences(predicate, 'q')) parts.push(productionQuoteJoinSql)
+  if (predicate.includes('current_pq') || needsQuoter || needsPurchaser) parts.push(productionCurrentQuoteLateralSql('po'))
+  if (productionSqlReferences(predicate, 'follower')) parts.push(productionFollowerJoinSql)
+  if (productionSqlReferences(predicate, 'sales')) parts.push(productionSalesJoinSql)
+  if (needsQuoter) parts.push(productionQuoterJoinSql)
+  if (needsPurchaser) parts.push(productionPurchaserJoinSql)
+  return parts.join('\n         ')
+}
+
+export const productionListFromSql = productionListFromSqlFor('q. current_pq follower. sales. quoter. purchaser.')
+
+export const productionRowHeightJoinSql = `LEFT JOIN system_settings production_row_height ON production_row_height.key = 'production_row_height:' || po.id::text`
+export const productionRowHeightValueSql = `production_row_height.value->'rowHeight'`
 
 export const productionRelatedQuoteStatusSql = 'current_pq.contract_status'
 export const productionRelatedQuoteAmbiguousSql = 'COALESCE(current_pq.ambiguous, false)'
@@ -184,4 +205,18 @@ export const productionSortExpressions: Record<string, string> = {
   createMethod: productionCreateMethodLabelSql,
   createdAt: 'po.created_at',
   recordId: `${businessRecordIdSql('production', 'po.id')}`,
+}
+
+export function productionSearchCondition(term: string, addValue: (value: string) => string) {
+  const like = addValue(`%${term}%`)
+  const matches = [
+    `po.id::text ILIKE ${like}`,
+    `COALESCE(po.feishu_record_id, '') ILIKE ${like}`,
+    `${productionListSkuSql} ILIKE ${like}`,
+    `${productionBusinessRequirementsSql} ILIKE ${like}`,
+    `${productionFollowerRequirementsSql} ILIKE ${like}`,
+  ]
+  const businessId = businessRecordIdPrefixSql('production', 'po.id', term, addValue)
+  if (businessId) matches.push(businessId)
+  return `(${matches.join(' OR ')})`
 }

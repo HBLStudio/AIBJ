@@ -12,6 +12,8 @@ export function ProductionSampleCapture({
   disabled,
   onAdd,
   onRemove,
+  uploadState = 'pending',
+  onRetry,
 }: {
   productLabel?: string
   attachments: ProductionAttachment[]
@@ -19,6 +21,8 @@ export function ProductionSampleCapture({
   disabled: boolean
   onAdd: (files: File[]) => void
   onRemove: (index: number) => void
+  uploadState?: 'pending' | 'uploading' | 'failed'
+  onRetry?: () => void
 }) {
   const photoInput = useRef<HTMLInputElement>(null)
   const videoInput = useRef<HTMLInputElement>(null)
@@ -76,6 +80,8 @@ export function ProductionSampleCapture({
         <span className={videoReady ? 'text-brand' : 'text-warning'}><Video size={13} className="mr-1 inline" aria-hidden="true" />{videoReady ? '视频已添加' : '还需要视频'}</span>
         <span className="text-muted">已添加 {attachments.length + files.length} 个文件</span>
       </div>
+      {files.length > 0 && <p role="status" className="rounded-control border border-warning-border bg-warning-surface p-3 text-xs leading-5 text-text">{uploadState === 'uploading' ? '正在上传，等待服务器确认。请保持页面打开。' : uploadState === 'failed' ? '上传未成功，所选文件仍保留在当前页面。网络恢复后可重试上传，无需重新选择。' : '选择完成，尚未提交。点击底部「提交」后才会上传文件并办理当前环节。'}关闭或刷新页面后需重新选择文件。</p>}
+      {files.length > 0 && uploadState === 'failed' && onRetry && <button type="button" disabled={disabled} onClick={onRetry} className="mt-2 min-h-11 rounded-control border border-brand px-3 text-sm font-semibold text-brand disabled:opacity-50">重试上传</button>}
       {inputError && <p role="alert" className="mt-3 rounded-control border border-danger bg-danger-surface px-3 py-2 text-xs text-danger">{inputError}</p>}
       <input ref={photoInput} type="file" accept="image/*" capture="environment" className="sr-only" aria-label={`拍摄${productLabel}照片`} disabled={disabled} onChange={(event) => take(event.currentTarget)} />
       <input ref={videoInput} type="file" accept="video/*" capture="environment" className="sr-only" aria-label={`拍摄${productLabel}视频`} disabled={disabled} onChange={(event) => take(event.currentTarget)} />
@@ -87,12 +93,14 @@ export function ProductionSampleCapture({
             <li key={`${item.fileToken}-${index}`} className="min-w-0">
               {isProductionVideoAttachment(item) ? <video src={item.url} controls playsInline preload="metadata" aria-label={item.name} className="aspect-video w-full rounded-control border border-border bg-black" /> : <img src={item.url} alt={item.name} className="aspect-video w-full rounded-control border border-border bg-surface-muted object-contain" />}
               <p className="mt-1 truncate text-xs text-muted">{item.name || `${productLabel}文件 ${index + 1}`}</p>
+              <p className="mt-1 text-xs text-brand">已保存到生产单</p>
             </li>
           ))}
           {pending.map((item, index) => (
             <li key={`${item.file.name}-${index}`} className="relative min-w-0">
               {item.file.type.startsWith('video/') ? <video src={item.url} controls playsInline preload="metadata" aria-label={`待上传 ${item.file.name}`} className="aspect-video w-full rounded-control border border-border-strong bg-black" /> : <img src={item.url} alt={item.file.name} className="aspect-video w-full rounded-control border border-border-strong bg-surface-muted object-contain" />}
               <p className="mt-1 truncate pr-6 text-xs text-muted">{item.file.name}</p>
+              <p className={'mt-1 text-xs ' + (uploadState === 'failed' ? 'text-danger' : 'text-warning')}>{uploadState === 'uploading' ? '上传中 · 等待确认' : uploadState === 'failed' ? '上传失败 · 文件已保留' : '已选择 · 待提交'}</p>
               <button type="button" disabled={disabled} aria-label={`移除 ${item.file.name}`} onClick={() => onRemove(index)} className="absolute right-1 top-1 grid size-7 place-items-center rounded-full bg-surface text-danger shadow-sm disabled:opacity-50"><Trash2 size={14} /></button>
             </li>
           ))}

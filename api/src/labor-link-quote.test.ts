@@ -101,7 +101,7 @@ test('registers labor related-quote routes next to labor sync', () => {
   const fieldsSource = fs.readFileSync(new URL('./labor-fields.ts', import.meta.url), 'utf8')
   assert.match(source, /\/api\/labor-fee-confirmations\/:recordId\/related-quote-candidates/)
   assert.match(source, /\/api\/labor-fee-confirmations\/:recordId\/related-quote/)
-  assert.match(source, /quoteSearchExpression/)
+  assert.match(source, /quoteSearchCondition/)
   assert.match(source, /NULLIF\(BTRIM\(q\.feishu_record_id\), ''\) IS NOT NULL/)
   assert.match(source, /laborCanLinkRelatedQuote/)
   assert.match(source, /labor\.related_quote\.link/)
@@ -135,7 +135,11 @@ test('related quote candidates search jewelry quotes with feishu record id', asy
     assert.match(sql, /FROM quotes q/)
     assert.match(sql, /feishu_record_id/)
     assert.doesNotMatch(sql, /quote_quoter_access/)
+    assert.doesNotMatch(sql, /bri\.business_id LIKE/)
   }
+  const candidateList = capturedSql.find((sql) => sql.includes('LIMIT'))
+  assert.match(candidateList ?? '', /LEFT JOIN business_record_ids quote_business/)
+  assert.ok(capturedSql.some((sql) => sql.includes('COUNT(*)') && !sql.includes('quote_business')))
   await app.close()
 })
 

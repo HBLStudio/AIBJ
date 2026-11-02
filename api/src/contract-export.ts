@@ -49,7 +49,7 @@ import {
 } from './labor-workspace-map.js'
 import { displayProductionOrderType, parseMaybeJson, payloadFieldText, payloadFields } from './new-quote-fields.js'
 import { normalizeQuoteImageMetadata } from './quote-store-formatters.js'
-import { contractSelect, type LaborQueryRow } from './labor-workspace-access.js'
+import { contractBusinessIdJoinSql, contractSelect, relatedQuoteBusinessJoinSql, type LaborQueryRow } from './labor-workspace-access.js'
 import { listSupplierRoster } from './purchaser-users.js'
 import { createPurchaseWorkbook, type PurchaseExportRecord } from './purchase-export-workbook.js'
 
@@ -405,6 +405,8 @@ export async function exportSupplierContracts(
     const locked = await client.query<LaborQueryRow>(
       `SELECT ${contractSelect}
          FROM ${contractFromSql}
+         ${contractBusinessIdJoinSql}
+         ${relatedQuoteBusinessJoinSql}
         WHERE ${conditions.join(' AND ')}
         FOR UPDATE OF c, pq`,
       values,

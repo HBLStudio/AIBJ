@@ -5,7 +5,6 @@ import type { AppConfig } from '../../shared/config.js'
 import { MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS, canExportProductionInventory } from '../../shared/production-inventory-export.js'
 import { productionWorkspaceVisibleSql } from '../../shared/production-workspace-views.js'
 import { getSessionUser } from './feishu-auth.js'
-import { businessRecordIdSql } from './business-record-ids.js'
 import { applyProductionVisibility, getProductionWorkspaceRoles } from './production-order-access.js'
 import { productionColumnFilterExpressions, productionFollowerRequirementsSql, productionListFromSql, productionListSkuSql } from './production-order-list-query.js'
 import { productionAttachmentImages } from './production-order-fields.js'
@@ -32,7 +31,6 @@ export function parseProductionInventoryExportBody(body: unknown) {
 
 type ExportQueryRow = {
   id: string
-  business_id: string | null
   sku: string | null
   requirements: string | null
   supplier: string | null
@@ -67,7 +65,7 @@ export async function loadProductionInventoryExportRows(pool: Pool, config: AppC
   const values: Array<string | number | string[]> = [ids]
   applyProductionVisibility(conditions, values, input.roles, input.unionId)
   const result = await pool.query<ExportQueryRow>(
-    `SELECT po.id, ${businessRecordIdSql('production', 'po.id')} AS business_id,
+    `SELECT po.id,
             ${productionListSkuSql} AS sku,
             ${productionFollowerRequirementsSql} AS requirements,
             ${productionColumnFilterExpressions.supplier.expression} AS supplier,

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
-import { businessRecordIdSql } from './business-record-ids.js'
+import { businessRecordIdJoin } from './business-record-ids.js'
 import type { AppConfig } from '../../shared/config.js'
 import { getSessionUser } from './feishu-auth.js'
 import { getQuoteScope, quoteBelongsToScope, quoteCanSync, quoteCanWrite, quoteScopeCondition } from './quote-access.js'
@@ -8,7 +8,7 @@ import { getQuoteByIdOrFeishu, quoteRowFromDb, quoteStatusLabels } from './quote
 import { parsePositiveInt, parseQuoteSearchTerms } from './quote-list-query.js'
 import { parseSyncCandidateColumnFilters, type SyncCandidateColumn } from './sync-candidate-query.js'
 import { sameQuoteSyncMaterialGroup } from '../../shared/quote-sync.js'
-import { quoteFieldText, quoteFieldsOf, quoteSyncMaterialSqlCondition, quoteSyncTargetError, syncCandidateExpressions, syncCandidateFilterConditions } from './quote-sync-utils.js'
+import { quoteFieldText, quoteFieldsOf, quoteSyncCandidateSearchCondition, quoteSyncMaterialSqlCondition, quoteSyncTargetError, syncCandidateExpressions, syncCandidateFilterConditions } from './quote-sync-utils.js'
 import { parseJsonArray } from '../../shared/json.js'
 import { quoteSyncLaborCandidates } from './quote-sync-labor-candidates.js'
 
@@ -59,15 +59,14 @@ export function registerQuoteSyncCandidateRoutes(app: FastifyInstance, config: A
         const excludedConditions = excludedRecordIds.map((recordId) => `(q.id::text = ${addValue(recordId)} OR q.feishu_record_id = ${addValue(recordId)})`)
         conditions.push(`NOT (${excludedConditions.join(' OR ')})`)
       }
-      for (const term of parseQuoteSearchTerms(request.query.query)) {
-        conditions.push(`LOWER(CONCAT_WS(' ', q.id::text, q.feishu_record_id, ${syncCandidateExpressions.客户}, ${syncCandidateExpressions['记录 ID']}, ${syncCandidateExpressions.业务状态}, ${syncCandidateExpressions.产品描述})) LIKE ${addValue(`%${term}%`)}`)
-      }
+      for (const term of parseQuoteSearchTerms(request.query.query)) conditions.push(quoteSyncCandidateSearchCondition(term, addValue))
       const where = conditions.join(' AND ')
       const totalResult = await pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM quotes q WHERE ${where}`, values)
       const listValues = [...values, String(pageSize), String((page - 1) * pageSize)]
       const result = await pool.query(
-        `SELECT q.id, q.feishu_record_id, ${businessRecordIdSql('quotation', 'q.id')} AS business_id, q.status, q.created_at, q.updated_at, q.payload
+        `SELECT q.id, q.feishu_record_id, quote_business.business_id AS business_id, q.status, q.created_at, q.updated_at, q.payload
          FROM quotes q
+         ${businessRecordIdJoin('quote_business', 'quotation', 'q.id')}
          WHERE ${where}
          ORDER BY ${syncCandidateExpressions[sortField]} ${sortDirection}, q.id DESC
          LIMIT $${listValues.length - 1} OFFSET $${listValues.length}`,

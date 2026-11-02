@@ -1,4 +1,4 @@
-import { businessRecordIdSql } from './business-record-ids.js'
+import { businessRecordIdPrefixSql, businessRecordIdSql } from './business-record-ids.js'
 import {
   fieldTypesFromExpressions,
   parseColumnFilters,
@@ -277,8 +277,22 @@ export type ContractColumnFilter = ParsedColumnFilter<ContractColumnFilterField>
 const laborColumnFilterFieldTypes = fieldTypesFromExpressions(laborColumnFilterExpressions) as Record<LaborColumnFilterField, ColumnFilterType>
 const contractColumnFilterFieldTypes = fieldTypesFromExpressions(contractColumnFilterExpressions) as Record<ContractColumnFilterField, ColumnFilterType>
 
-export const laborSearchExpression = `LOWER(CONCAT_WS(' ', ${businessRecordIdSql('labor', 'l.id')}, ${skuText}, ${supplierText}, pq.feishu_record_id, pq.production_record_id, quoter.name, purchaser.name, ${requirementsText}, ${materialText}, ${styleText}))`
-export const contractSearchExpression = `LOWER(CONCAT_WS(' ', ${businessRecordIdSql('contract', 'c.id')}, ${skuText}, ${supplierText}, pq.feishu_record_id, pq.production_record_id, quoter.name, purchaser.name, ${requirementsText}, ${materialText}, ${styleText}))`
+export const laborSearchExpression = `LOWER(CONCAT_WS(' ', ${skuText}, ${supplierText}, pq.feishu_record_id, pq.production_record_id, quoter.name, purchaser.name, ${requirementsText}, ${materialText}, ${styleText}))`
+export const contractSearchExpression = `LOWER(CONCAT_WS(' ', ${skuText}, ${supplierText}, pq.feishu_record_id, pq.production_record_id, quoter.name, purchaser.name, ${requirementsText}, ${materialText}, ${styleText}))`
+
+function workspaceSearchCondition(expression: string, module: 'labor' | 'contract', recordIdSql: string, term: string, addValue: (value: string) => string) {
+  const like = addValue(`%${term}%`)
+  const businessId = businessRecordIdPrefixSql(module, recordIdSql, term, addValue)
+  return `(${expression} LIKE ${like}${businessId ? ` OR ${businessId}` : ''})`
+}
+
+export function laborSearchCondition(term: string, addValue: (value: string) => string) {
+  return workspaceSearchCondition(laborSearchExpression, 'labor', 'l.id', term, addValue)
+}
+
+export function contractSearchCondition(term: string, addValue: (value: string) => string) {
+  return workspaceSearchCondition(contractSearchExpression, 'contract', 'c.id', term, addValue)
+}
 
 export function parseLaborColumnFilters(value: string | undefined) {
   return parseColumnFilters(value, laborColumnFilterFieldTypes)

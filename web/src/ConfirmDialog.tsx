@@ -20,6 +20,8 @@ export function ConfirmDialog({
   variant = 'primary',
   onConfirm,
   onCancel,
+  extraAction,
+  detailsLabel = '离开后以下内容不会保存',
 }: {
   title?: string
   message: string
@@ -33,6 +35,8 @@ export function ConfirmDialog({
   variant?: 'primary' | 'warning' | 'danger'
   onConfirm: (reason?: string) => void
   onCancel: () => void
+  extraAction?: { label: string; onClick: () => void }
+  detailsLabel?: string
 }) {
   const cancelRef = useRef<HTMLButtonElement>(null)
   const dialogRef = useRef<HTMLElement>(null)
@@ -95,18 +99,19 @@ export function ConfirmDialog({
           <p>{message}</p>
           {details && details.length > 0 && <div className="rounded-lg border border-warning-border bg-warning-surface p-3.5" aria-label="未保存内容">
             <div className="mb-2 flex items-center justify-between gap-3">
-              <span className="text-xs font-semibold text-warning">离开后以下内容不会保存</span>
+              <span className="text-xs font-semibold text-warning">{detailsLabel}</span>
               <span className="rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-warning">{details.length} 项</span>
             </div>
-            <ul className="grid gap-1.5 sm:grid-cols-2">
+            <ul className="grid max-h-[45dvh] gap-1.5 overflow-y-auto sm:grid-cols-2">
               {details.map((item) => <li key={item} className="flex min-w-0 items-start gap-2 rounded-md bg-white/75 px-2.5 py-1.5 text-xs leading-5 text-text"><span className="mt-2 size-1.5 shrink-0 rounded-full bg-warning" aria-hidden="true" /><span className="break-words">{item}</span></li>)}
             </ul>
           </div>}
           {error && <p role="alert" className="rounded-md border border-danger bg-danger-surface px-3 py-2 text-sm text-danger">{error}</p>}
           {reasonRequired && <label className="block"><span className="mb-1.5 block text-sm font-medium text-text">{reasonLabel}</span><textarea aria-label={reasonLabel} value={reason} onChange={(event) => setReason(event.target.value)} rows={4} className="w-full resize-y rounded-control border border-border bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-focus" /></label>}
         </div>
-        <footer className="flex justify-end gap-2 border-t border-border bg-surface-muted px-5 py-3">
+        <footer className="flex flex-wrap justify-end gap-2 border-t border-border bg-surface-muted px-5 py-3">
           <button ref={cancelRef} type="button" disabled={busy} onClick={dismiss} className={uiButtonClass('secondary')}>{cancelLabel}</button>
+          {extraAction && <button type="button" disabled={busy} onClick={(event) => { event.stopPropagation(); extraAction.onClick() }} className={uiButtonClass('danger')}>{extraAction.label}</button>}
           <button type="button" disabled={confirmDisabled} onClick={accept} className={confirmClass}>{busy ? '处理中...' : confirmLabel}</button>
         </footer>
       </section>

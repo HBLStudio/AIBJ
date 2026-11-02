@@ -1,4 +1,4 @@
-import { CheckCircle2, ClipboardList, RotateCcw } from 'lucide-react'
+import { ClipboardList, PackageCheck, RotateCcw, Undo2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { WorkspaceStatusBar, type WorkspaceStatusTab } from './WorkspaceStatusBar'
 import type { ProductionCategory } from '../../shared/production-workspace-views'
@@ -7,7 +7,8 @@ import type { ProductionListResponse } from './productionWorkspaceTypes'
 
 const overviewViews = [
   ['all', '全部', ClipboardList],
-  ['done', '已完成', CheckCircle2],
+  ['inbound', '入库发货', PackageCheck],
+  ['returned', '退货', Undo2, 'danger'],
   ['void', '作废', RotateCcw, 'danger'],
 ] as const
 
@@ -43,7 +44,7 @@ const categoryViews = [
   ['system', '系统创建'],
 ] as const satisfies ReadonlyArray<readonly [ProductionCategory, string]>
 
-export function ProductionStatusFilters({ summary, categories, view, category, roleCodes, onChange, onCategoryChange, action, personalSlot, personalSelectedId, onPersonalSelected }: {
+export function ProductionStatusFilters({ summary, categories, view, category, roleCodes, onChange, onCategoryChange, action, personalSlot, personalSelectedId, onPersonalSelected, onRequestChange }: {
   summary: ProductionListResponse['summary']
   categories: ProductionListResponse['categories']
   view: ProductionView
@@ -54,6 +55,7 @@ export function ProductionStatusFilters({ summary, categories, view, category, r
   action?: ReactNode
   personalSlot?: ReactNode
   personalSelectedId?: string | null
+  onRequestChange?: (run: () => void) => void
   onPersonalSelected?: (id: string | null) => void
 }) {
   const followerFirst = roleCodes.includes('order_follower') && !roleCodes.includes('sales')
@@ -64,6 +66,7 @@ export function ProductionStatusFilters({ summary, categories, view, category, r
     personalSlot={personalSlot}
     selected={personalSelectedId ? 'personal:' + personalSelectedId : category ? 'category:' + category : view}
     onChange={(value) => {
+      const apply = () => {
       onPersonalSelected?.(null)
       if (value.startsWith('category:')) {
         onCategoryChange(value.slice('category:'.length) as ProductionCategory)
@@ -72,6 +75,8 @@ export function ProductionStatusFilters({ summary, categories, view, category, r
         onCategoryChange('')
         onChange(value as ProductionView)
       }
+      }
+      if (onRequestChange) onRequestChange(apply); else apply()
     }}
     secondaryLabel="流程状态"
     primary={[

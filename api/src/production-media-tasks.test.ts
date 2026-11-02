@@ -74,9 +74,22 @@ test('media task route searches both SKUs, business id, Mabang and requirements 
     assert.match(list.sql, /followerSku/)
     assert.match(list.sql, /productionRequirements/)
     assert.match(list.sql, /business_record_ids/)
+    assert.doesNotMatch(list.sql, /bri\.business_id LIKE/)
+    assert.match(list.sql, /LEFT JOIN business_record_ids production_business/)
+    assert.doesNotMatch(list.sql, /SELECT bri\.business_id FROM business_record_ids/)
+    const count = queries.find((query) => query.sql.startsWith('SELECT COUNT'))
+    assert.ok(count)
+    assert.doesNotMatch(count.sql, /business_record_ids/)
     assert.ok(list.values.includes('%mb-001%'))
     assert.deepEqual(list.values.slice(-2), [20, 20])
     assert.ok(queries.find((query) => query.sql.startsWith('SELECT COUNT'))?.sql.includes('ILIKE'))
+    queries.length = 0
+    const byBusinessId = await app.inject({ method: 'GET', url: '/api/production-media-tasks?query=sc202611020001', headers })
+    assert.equal(byBusinessId.statusCode, 200)
+    const idList = queries.find((query) => query.sql.startsWith('SELECT po.id'))
+    assert.ok(idList)
+    assert.match(idList.sql, /bri\.business_id LIKE/)
+    assert.ok(idList.values.includes('SC202611020001%'))
   } finally { await app.close() }
 })
 

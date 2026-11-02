@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   applyLaborVisibility,
   CONTRACT_WORKSPACE_VISIBLE_SQL,
+  contractBusinessIdJoinSql,
   contractSelect,
   contractStatuses,
   effectiveContractStatusSql,
@@ -10,6 +11,9 @@ import {
   hasLaborWorkspaceAccess,
   laborCanReaderExport,
   laborCanWriteComments,
+  laborBusinessIdJoinSql,
+  laborSelect,
+  relatedQuoteBusinessJoinSql,
   resolveLaborRowsByRequestIds,
   type LaborQueryRow,
   type WorkspaceRole,
@@ -79,6 +83,17 @@ test('contract select coalesces blank status to 未下发 and blank labor type t
   assert.match(contractSelect, /AS production_source_origin/)
   assert.equal(contractSelect.includes(effectiveContractStatusSql), true)
   assert.equal(contractSelect.includes(effectiveLaborTypeSql), true)
+  assert.match(laborSelect, /labor_business\.business_id AS business_id/)
+  assert.doesNotMatch(laborSelect, /record_id = l\.id/)
+  assert.match(contractSelect, /contract_business\.business_id AS business_id/)
+  assert.doesNotMatch(contractSelect, /record_id = c\.id/)
+  assert.match(laborBusinessIdJoinSql, /module = 'labor' AND labor_business\.record_id = l\.id/)
+  assert.match(contractBusinessIdJoinSql, /module = 'contract' AND contract_business\.record_id = c\.id/)
+  assert.match(laborSelect, /related_quote_business\.business_id AS related_quote_business_id/)
+  assert.match(contractSelect, /related_quote_business\.business_id AS related_quote_business_id/)
+  assert.doesNotMatch(laborSelect, /record_id = bq\.id/)
+  assert.match(relatedQuoteBusinessJoinSql, /LIMIT 1/)
+  assert.match(relatedQuoteBusinessJoinSql, /module = 'quotation'/)
   assert.equal(contractStatuses.has('已撤回'), true)
   assert.match(CONTRACT_WORKSPACE_VISIBLE_SQL, /审核通过/)
   assert.match(CONTRACT_WORKSPACE_VISIBLE_SQL, /已撤回/)

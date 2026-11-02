@@ -239,3 +239,18 @@ test('product updates lock the current quote before deriving a new version', asy
   assert.ok(pricingAt > versionStart)
   assert.doesNotMatch(source.slice(routeStart), /calculateQuoteCost\(/)
 })
+
+test('product updates notify the quote list after saving the latest calculation snapshot', async () => {
+  const source = await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), 'quotes.ts'), 'utf8')
+  const routeStart = source.indexOf("app.patch<{ Params: { recordId: string }; Body: ProductDetailUpdate }>")
+  const route = source.slice(routeStart)
+  const enqueueAt = route.indexOf('await enqueueQuoteApprovedUpdatedNotification')
+  const notifyAt = route.indexOf("await client.query('SELECT pg_notify($1, $2)'", enqueueAt)
+  const commitAt = route.indexOf("await client.query('COMMIT')", notifyAt)
+  assert.ok(routeStart >= 0)
+  assert.ok(enqueueAt >= 0)
+  assert.ok(notifyAt > enqueueAt)
+  assert.ok(commitAt > notifyAt)
+  assert.match(route.slice(notifyAt, commitAt), /aibj_quote_updated/)
+  assert.match(route.slice(notifyAt, commitAt), /product_updated/)
+})

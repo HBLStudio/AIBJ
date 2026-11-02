@@ -95,7 +95,9 @@ export function useProductionTableAttachments() {
     if (result) next[key] = result; else delete next[key]
     update(next); setNotice(null)
   }
-  return { drafts, stage, remove, toggleRemoval, toggleClear, saveAll, busy, notice, clearNotice: () => setNotice(null), pendingCount: Object.values(drafts).filter((draft) => draft.files.length || draft.removals.length).length }
+  const hasPending = () => Object.values(draftRef.current).some((draft) => draft.files.length || draft.removals.length)
+  const discardAll = () => { if (!busyRef.current) { update({}); setNotice(null) } }
+  return { drafts, stage, remove, toggleRemoval, toggleClear, saveAll, discardAll, hasPending, busy, notice, clearNotice: () => setNotice(null), pendingCount: Object.values(drafts).filter((draft) => draft.files.length || draft.removals.length).length }
 }
 
 export type ProductionTableAttachments = ReturnType<typeof useProductionTableAttachments>

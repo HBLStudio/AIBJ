@@ -16,6 +16,9 @@ import {
   laborPurchaseCostSql,
   laborQuoteInfoPurchaseCostSql,
   laborSearchExpression,
+  laborSearchCondition,
+  contractSearchExpression,
+  contractSearchCondition,
   laborRelatedQuoteJoins,
   laborListMaterialSql,
   laborListRequirementsSql,
@@ -119,6 +122,27 @@ test('labor and contract lists filter and search materialStyle from payload 材�
   assert.match(laborSortExpressions.materialStyle, /CONCAT_WS\('·'/)
   assert.match(laborSearchExpression, /材质/)
   assert.match(laborSearchExpression, /款式/)
+  assert.doesNotMatch(laborSearchExpression, /business_record_ids/)
+  assert.doesNotMatch(contractSearchExpression, /business_record_ids/)
+})
+
+test('labor and contract search query business ids only for their own prefixes', () => {
+  const values: string[] = []
+  const add = (value: string) => { values.push(value); return `$${values.length}` }
+  const normal = laborSearchCondition('银', add)
+  assert.match(normal, /材质/)
+  assert.doesNotMatch(normal, /business_record_ids/)
+  const laborId = laborSearchCondition('gf202611020001', add)
+  assert.match(laborId, /module = 'labor'/)
+  assert.match(laborId, /record_id = l\.id/)
+  assert.equal(values.at(-1), 'GF202611020001%')
+  const contractValues: string[] = []
+  const contractAdd = (value: string) => { contractValues.push(value); return `$${contractValues.length}` }
+  const contractId = contractSearchCondition('ht202611020001', contractAdd)
+  assert.match(contractId, /module = 'contract'/)
+  assert.match(contractId, /record_id = c\.id/)
+  assert.equal(contractValues.at(-1), 'HT202611020001%')
+  assert.doesNotMatch(contractSearchCondition('gf202611020001', contractAdd), /business_record_ids/)
 })
 
 test('labor and contract lists use the same 生产要求 fallback as detail', () => {

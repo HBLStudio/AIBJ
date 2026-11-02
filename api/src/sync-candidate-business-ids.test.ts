@@ -5,7 +5,8 @@ import { loadConfig } from '../../shared/config.js'
 import { registerQuoteSyncCandidateRoutes } from './quote-sync-candidate-routes.js'
 import { registerLaborSyncRoutes } from './labor-sync-routes.js'
 import { syncCandidateExpressions, syncCandidateFilterConditions } from './quote-sync-utils.js'
-import { laborSyncCandidateExpressions, laborSyncCandidateSearchSql } from './labor-sync-utils.js'
+import { laborSyncCandidateExpressions, laborSyncCandidateSearchCondition, laborSyncCandidateSearchSql } from './labor-sync-utils.js'
+import { quoteSyncCandidateSearchCondition } from './quote-sync-utils.js'
 
 const targetId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const sourceId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
@@ -59,6 +60,8 @@ for (const source of ['quote', 'labor', 'quote-labor'] as const) {
     }
     assert.ok(captured[1].sql.includes(`AS business_id`), 'list projects the business ID for display')
     assert.ok(captured[1].sql.includes('ORDER BY COALESCE((SELECT bri.business_id'))
+    assert.match(captured[1].sql, new RegExp(`LEFT JOIN business_record_ids ${isLabor ? 'labor_business' : 'quote_business'}`))
+    assert.doesNotMatch(captured[0].sql, /LEFT JOIN business_record_ids (quote_business|labor_business)/)
     const candidate = response.json().candidates[0]
     assert.equal(candidate.businessId, businessId)
     assert.equal(candidate.recordId, 'rec_source', 'selection still submits the existing source key')
@@ -72,7 +75,15 @@ test('candidate ID expressions prefer business IDs and retain legacy fallbacks',
   assert.match(laborSyncCandidateExpressions['记录 ID'], /module = 'labor'/)
   assert.ok(laborSyncCandidateExpressions['记录 ID'].includes('COALESCE(pq.feishu_record_id, l.id::text)'))
   assert.match(laborSyncCandidateSearchSql, /l.id::text, pq.id::text, pq.feishu_record_id/)
-  assert.match(laborSyncCandidateSearchSql, /module = 'labor'/)
+  assert.doesNotMatch(laborSyncCandidateSearchSql, /business_record_ids/)
+  const searchValues: string[] = []
+  const addSearch = (value: string) => { searchValues.push(value); return `$${searchValues.length}` }
+  assert.doesNotMatch(laborSyncCandidateSearchCondition('吊坠', addSearch), /business_record_ids/)
+  assert.match(laborSyncCandidateSearchCondition('gf202610260131', addSearch), /module = 'labor'.*record_id = l\.id/)
+  assert.equal(searchValues.at(-1), 'GF202610260131%')
+  assert.doesNotMatch(quoteSyncCandidateSearchCondition('客户', addSearch), /business_record_ids/)
+  assert.match(quoteSyncCandidateSearchCondition('bj202610260131', addSearch), /module = 'quotation'.*record_id = q\.id/)
+  assert.equal(searchValues.at(-1), 'BJ202610260131%')
   const values: string[] = []
   const conditions = syncCandidateFilterConditions([{ field: '记录 ID', values: ['BJ20261026'] }], (value) => { values.push(value); return `$${values.length}` })
   assert.match(conditions[0], /module = 'quotation'/)

@@ -5,7 +5,7 @@ import cookie from '@fastify/cookie'
 import type { Pool } from 'pg'
 import { loadConfig } from '../../shared/config.js'
 import { registerBusinessRecordIdRoutes } from './business-record-id-routes.js'
-import { businessRecordIdSql, readBusinessRecordIds, resolveBusinessRecordId } from './business-record-ids.js'
+import { businessRecordIdJoin, businessRecordIdPrefixSql, businessRecordIdSql, readBusinessRecordIds, resolveBusinessRecordId } from './business-record-ids.js'
 
 test('business links resolve before handlers without bypassing authentication or module boundaries', async () => {
   const calls: string[] = []
@@ -59,4 +59,28 @@ test('lookup helpers validate identifiers and batch only valid internal UUIDs', 
   assert.equal(await resolveBusinessRecordId(pool, 'production', 'SC202610260001'), 'SC202610260001')
   assert.equal(calls, 1)
   assert.match(businessRecordIdSql('production', 'po.id'), /module = 'production'.*record_id = po.id/)
+})
+
+test('business id prefix search stays on the matching module and skips ordinary terms', () => {
+  const values: string[] = []
+  const add = (value: string) => { values.push(value); return `$${values.length}` }
+  assert.equal(businessRecordIdPrefixSql('labor', 'l.id', '项链', add), null)
+  assert.equal(businessRecordIdPrefixSql('labor', 'l.id', 'bj202611020001', add), null)
+  assert.equal(businessRecordIdPrefixSql('production', 'po.id', 'sc202611', add), null)
+  assert.equal(values.length, 0)
+  const labor = businessRecordIdPrefixSql('labor', 'l.id', 'gf202611020001', add)
+  assert.match(labor ?? '', /module = 'labor'.*record_id = l\.id/)
+  assert.equal(values.at(-1), 'GF202611020001%')
+  const production = businessRecordIdPrefixSql('production', 'po.id', 'sc20261102', add)
+  assert.match(production ?? '', /module = 'production'.*record_id = po\.id/)
+  assert.equal(values.at(-1), 'SC20261102%')
+  assert.equal(businessRecordIdPrefixSql('contract', 'c.id', 'ht202611020001extra', add), null)
+})
+
+test('business id list display joins the primary key without a per-row subquery', () => {
+  assert.equal(
+    businessRecordIdJoin('quote_business', 'quotation', 'q.id'),
+    "LEFT JOIN business_record_ids quote_business ON quote_business.module = 'quotation' AND quote_business.record_id = q.id",
+  )
+  assert.throws(() => businessRecordIdJoin('quote business', 'quotation', 'q.id'), /business_record_join_alias_invalid/)
 })

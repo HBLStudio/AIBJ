@@ -1,4 +1,4 @@
-import { businessRecordIdSql } from './business-record-ids.js'
+import { businessRecordIdJoin } from './business-record-ids.js'
 import { productionRowHeight } from '../../shared/production-row-height.js'
 import { canSeeProductionConfirmedLaborFee, productionListFieldVisible } from '../../shared/production-list-fields.js'
 import { productionListExtraPayloadSql, productionListExtraValues } from './production-order-list-extra-fields.js'
@@ -38,9 +38,10 @@ productionColumnFilterExpressions,
 productionColumnFilterFieldTypes,
 productionListFromSql,
   productionLaborReviewSubmittedSql,
+  productionListFromSqlFor,
   productionBusinessSkuSql,
   productionFollowerSkuSql,
-productionListSkuSql,
+productionSearchCondition,
 productionListSkuSourceSql,
 productionBusinessRequirementsSql,
 productionFollowerRequirementsSql,
@@ -52,6 +53,8 @@ productionFollowerRequirementsSql,
 productionSyncStatusSql,
   productionTodoSql,
 productionSortExpressions,
+  productionRowHeightJoinSql,
+  productionRowHeightValueSql,
 } from './production-order-list-query.js'
 import { listSupplierRoster } from './purchaser-users.js'
 import { productionListActions } from './production-list-actions.js'
@@ -135,7 +138,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const addValue = (value: string | number | string[]) => { values.push(value); return `$${values.length}` }
     applyProductionVisibility(conditions, values, roles, session.unionId)
     for (const term of parseWorkspaceSearchTerms(query.query)) {
-      conditions.push(`(${businessRecordIdSql('production', 'po.id')} ILIKE ${addValue(`%${term}%`)} OR po.id::text ILIKE ${addValue(`%${term}%`)} OR COALESCE(po.feishu_record_id, '') ILIKE ${addValue(`%${term}%`)} OR ${productionListSkuSql} ILIKE ${addValue(`%${term}%`)} OR ${productionBusinessRequirementsSql} ILIKE ${addValue(`%${term}%`)} OR ${productionFollowerRequirementsSql} ILIKE ${addValue(`%${term}%`)})`)
+      conditions.push(productionSearchCondition(term, addValue))
     }
     const categorySummaryWhere = conditions.join(' AND ')
     const summaryWhere = categorySummaryWhere
@@ -156,7 +159,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       const result = await loadListSelectionIds(pool, {
         idSql: 'po.id::text',
           cursorIdSql: 'po.id',
-        fromSql: productionListFromSql,
+        fromSql: productionListFromSqlFor(openWhere),
         whereSql: openWhere,
         values,
           afterId: query.afterId,
@@ -218,9 +221,9 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       sale_price_rmb: string | null
       list_payload: unknown
     }>(
-      `SELECT po.id, po.feishu_record_id, ${businessRecordIdSql('production', 'po.id')} AS business_id, ${productionColumnFilterExpressions.mabangOrder.expression} AS mabang_order,
+      `SELECT po.id, po.feishu_record_id, production_business.business_id AS business_id, ${productionColumnFilterExpressions.mabangOrder.expression} AS mabang_order,
               ${productionListExtraPayloadSql(canSeeSupplier, canSeeConfirmedLaborFee)} AS list_payload,
-              (SELECT value->'rowHeight' FROM system_settings WHERE key = 'production_row_height:' || po.id::text) AS row_height,
+              ${productionRowHeightValueSql} AS row_height,
               po.sku, po.payload->>'sku' AS payload_sku,
               q.payload #>> '{fields,SKU}' AS quote_sku,
               ${productionBusinessSkuSql} AS business_sku,
@@ -253,6 +256,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
               COALESCE(current_pq.ambiguous, false) AS related_quote_ambiguous,
               ${productionSyncStatusSql} AS sync_status
          FROM ${productionListFromSql}
+        ${businessRecordIdJoin('production_business', 'production', 'po.id')}
+        ${productionRowHeightJoinSql}
         WHERE ${openWhere}
         ORDER BY ${orderSql}
         LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
@@ -283,6 +288,10 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
        UNION ALL
        SELECT 'done', COUNT(*)::text FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${summaryWhere} AND ${productionViewSql('done', 'po', testOnly)}
        UNION ALL
+       SELECT 'inbound', COUNT(*)::text FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${summaryWhere} AND ${productionViewSql('inbound', 'po', testOnly)}
+       UNION ALL
+       SELECT 'returned', COUNT(*)::text FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${summaryWhere} AND ${productionViewSql('returned', 'po', testOnly)}
+       UNION ALL
        SELECT 'void', COUNT(*)::text FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${summaryWhere} AND ${productionViewSql('void', 'po', testOnly)}
        UNION ALL
        SELECT 'category:bulk', COUNT(*)::text FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE ${categorySummaryWhere} AND ${productionCategorySql('bulk', 'po')}
@@ -296,12 +305,13 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     )
     const filteredTotal = await pool.query<{ count: string }>(
       `SELECT COUNT(*)::text AS count
-         FROM ${productionListFromSql}
+         FROM ${productionListFromSqlFor(`${filteredWhere} AND ${selectedViewSql}`)}
         WHERE ${filteredWhere} AND ${selectedViewSql}`,
       values,
     )
     const columnFilterFields = await loadSelectColumnFilterFields(pool, {
       fromSql: productionListFromSql,
+      fromSqlFor: productionListFromSqlFor,
       expressions: Object.fromEntries(Object.entries(productionColumnFilterExpressions).filter(([field]) => productionListFieldVisible(field, canSeeSupplier, canSeeConfirmedLaborFee))),
       columnFilters,
       baseConditions,
@@ -338,6 +348,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         mold_media: byView.mold_media ?? 0,
         remake: byView.remake ?? 0,
         done: byView.done ?? 0,
+        inbound: byView.inbound ?? 0,
+        returned: byView.returned ?? 0,
         void: byView.void ?? 0,
       },
       categories: {

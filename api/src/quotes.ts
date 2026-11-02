@@ -199,6 +199,7 @@ export async function registerQuoteRoutes(app: FastifyInstance, config: AppConfi
         operatorUnionId: session.unionId,
         operatorName: session.name,
       })
+      await client.query('SELECT pg_notify($1, $2)', ['aibj_quote_updated', JSON.stringify({ recordId: quote.feishu_record_id ?? quote.id, localId: quote.id, action: 'product_updated' })])
       await client.query('COMMIT')
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined)

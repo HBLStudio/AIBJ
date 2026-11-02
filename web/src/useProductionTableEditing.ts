@@ -114,10 +114,11 @@ export function useProductionTableEditing(onSaved: () => Promise<unknown>, recor
     return success
   }
 
-  const saveAll = async () => {
-    if (batchSavingRef.current || chains.current.size) return
+  const hasPending = () => Object.values(draftRef.current).some((draft) => draft.status !== 'saved' && (draft.status === 'error' || draft.value.trim() !== draft.original.trim())) || attachments.hasPending()
+  const saveAll = async (): Promise<boolean> => {
+    if (batchSavingRef.current || chains.current.size) return false
     const entries = Object.entries(draftRef.current).filter(([, draft]) => draft.status !== 'saved' && (draft.status === 'error' || draft.value.trim() !== draft.original.trim()))
-    if (!entries.length && !attachments.pendingCount) return
+    if (!entries.length && !attachments.hasPending()) return true
     let valid = true
     for (const [key, draft] of entries) {
       if (draft.status === 'editing') finish(key)
@@ -127,7 +128,7 @@ export function useProductionTableEditing(onSaved: () => Promise<unknown>, recor
       }
     }
     setActive(null)
-    if (!valid) return
+    if (!valid) return false
     batchSavingRef.current = true
     setBatchSaving(true)
     setSaved(false)
@@ -139,7 +140,21 @@ export function useProductionTableEditing(onSaved: () => Promise<unknown>, recor
       const savedAttachments = await attachments.saveAll()
       if (savedAttachments) { setSaved(true); resetHistory() }
       try { await onSaved() } catch { /* Keep successes; retry only reading. */ }
+      const complete = !hasPending()
+      setSaved(complete)
+      return complete
     } finally { batchSavingRef.current = false; setBatchSaving(false) }
+  }
+
+  const discardAll = () => {
+    if (batchSavingRef.current || chains.current.size || attachments.busy) return
+    const next: Record<string, ProductionCellDraft> = {}
+    for (const [key, draft] of Object.entries(draftRef.current)) {
+      if (draft.status === 'saved') next[key] = draft
+      else if (draft.baseSaved) next[key] = { ...draft, value: draft.original, status: 'saved', error: undefined }
+    }
+    draftRef.current = next; setDrafts(next); setActive(null); setSaved(false)
+    resetHistory(); attachments.discardAll()
   }
 
   const fillCells = async (targets: ProductionFillTarget[], sourceKey: string, replaceDrafts = false) => {
@@ -176,7 +191,7 @@ export function useProductionTableEditing(onSaved: () => Promise<unknown>, recor
   }
 
   return {
-    active, drafts, saving, batchSaving, pendingCount, failures, saved, hasUnsaved, save, saveAll, finish, fillCells, attachments,
+    active, drafts, saving, batchSaving, pendingCount, failures, saved, hasUnsaved, hasPending, save, saveAll, discardAll, finish, fillCells, attachments,
     canUndo: history.current.canUndo || Boolean(transaction.current && active && drafts[active] && drafts[active].value.trim() !== drafts[active].original.trim()),
     canRedo: history.current.canRedo,
     undo: () => travel('undo'), redo: () => travel('redo'),

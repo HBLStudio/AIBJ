@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import test from 'node:test'
 import { parseQuoteListViewQuery, parseQuoteSearchTerms } from './quotes.js'
 import {
@@ -6,6 +7,7 @@ import {
   quoteDesignFeesSql,
   quoteMetalPriceSql,
   quotePurchaseCostSql,
+  quoteSearchCondition,
   quoteSearchExpression,
   quoteSortExpressions,
 } from './quote-list-query.js'
@@ -16,7 +18,7 @@ test('splits quote list search into normalized keywords', () => {
 
 test('quote list search and sort include local SKU', () => {
   assert.match(quoteSearchExpression, /fields,SKU/)
-  assert.match(quoteSearchExpression, /fields,旧系统ID/)
+  assert.match(quoteSearchCondition('gzr', (value) => value), /fields,旧系统ID/)
   const view = parseQuoteListViewQuery({
     filterRules: JSON.stringify([{ field: 'sku', operator: 'contains', value: 'GZR-1' }]),
     sortRules: JSON.stringify([{ field: 'sku', direction: 'asc' }]),
@@ -30,7 +32,7 @@ test('quote list search and sort include local SKU', () => {
 
 test('quote list search, sort and select filter include quoter like salesperson', () => {
   assert.match(quoteSearchExpression, /fields,业务员/)
-  assert.match(quoteSearchExpression, /fields,报价员/)
+  assert.match(quoteSearchCondition('gzr', (value) => value), /fields,报价员/)
   assert.match(quoteSortExpressions.salesperson, /业务员/)
   assert.match(quoteSortExpressions.quoter, /报价员/)
   assert.equal(quoteColumnFilterExpressions.salesperson.type, 'select')
@@ -84,4 +86,23 @@ test('quote list metal, purchase and design filters read latest calculation then
   assert.equal(quoteColumnFilterExpressions.designFees.expression, quoteDesignFeesSql)
   assert.match(quoteDesignFeesSql, /版费/)
   assert.match(quoteDesignFeesSql, /画图费/)
+})
+test('quote search expression matches the existing trigram index', () => {
+  const migration = fs.readFileSync(new URL('../../db/migrations/067_list_json_filter_indexes.sql', import.meta.url), 'utf8')
+  const indexed = migration.slice(migration.indexOf('LOWER('), migration.indexOf(') gin_trgm_ops'))
+  const normalize = (sql) => sql.replace(/\bq\./g, '').replace(/\s+/g, '')
+  assert.equal(normalize(quoteSearchExpression), normalize(indexed))
+  assert.doesNotMatch(quoteSearchExpression, /旧系统ID|报价员|business_record_ids|CONCAT_WS/)
+})
+
+test('quote search keeps legacy id and quoter without a business-id lookup for ordinary terms', () => {
+  const values = []
+  const normal = quoteSearchCondition('项链', (value) => { values.push(value); return '$' + values.length })
+  assert.match(normal, /旧系统ID/)
+  assert.match(normal, /报价员/)
+  assert.doesNotMatch(normal, /business_record_ids/)
+  const idValues = []
+  const byId = quoteSearchCondition('bj202611020001', (value) => { idValues.push(value); return '$' + idValues.length })
+  assert.match(byId, /business_record_ids/)
+  assert.equal(idValues.at(-1), 'BJ202611020001%')
 })

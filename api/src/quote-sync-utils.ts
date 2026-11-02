@@ -1,5 +1,5 @@
 import type { QuoteScope } from './quote-access.js'
-import { businessRecordIdSql } from './business-record-ids.js'
+import { businessRecordIdPrefixSql, businessRecordIdSql } from './business-record-ids.js'
 import type { SyncCandidateColumn } from './sync-candidate-query.js'
 import { parseQuotePayload } from './quote-payload.js'
 import { parseRecognitionResult } from '../../shared/recognition.js'
@@ -49,6 +49,14 @@ export const syncCandidateExpressions: Record<SyncCandidateColumn, string> = {
   业务状态: `CASE q.status WHEN 'business_confirmation' THEN '业务确认' WHEN 'quote_review' THEN '报价审核' WHEN 'approved' THEN '审核通过' WHEN 'returned' THEN '退回业务' ELSE '' END`,
   最后修改: `TO_CHAR(q.updated_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI:SS')`,
   产品描述: `COALESCE(q.payload #>> '{fields,产品描述}', '')`,
+}
+
+const quoteSyncCandidateSearchSql = `LOWER(CONCAT_WS(' ', q.id::text, q.feishu_record_id, ${syncCandidateExpressions.客户}, ${syncCandidateExpressions.业务状态}, ${syncCandidateExpressions.产品描述}))`
+
+export function quoteSyncCandidateSearchCondition(term: string, addValue: (value: string) => string) {
+  const like = addValue(`%${term}%`)
+  const businessId = businessRecordIdPrefixSql('quotation', 'q.id', term, addValue)
+  return `(${quoteSyncCandidateSearchSql} LIKE ${like}${businessId ? ` OR ${businessId}` : ''})`
 }
 
 export function syncCandidateFilterConditions(

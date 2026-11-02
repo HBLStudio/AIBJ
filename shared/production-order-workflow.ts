@@ -240,6 +240,9 @@ export function productionSamplePending(state: ProductionWorkflowState) {
 export function productionMatchesView(view: ProductionView, state: ProductionWorkflowState): boolean {
   if (state.createMethod === 'excel') return false
   if (view === 'all') return true
+  if (view === 'returned') return state.remakeResult === '确认退货'
+  if (view === 'void') return (state.workflowStatus === '待确认作废' || productionIsVoid(state)) && state.remakeResult !== '确认退货'
+  if (view === 'done' || view === 'inbound') return productionIsComplete(state) && !productionIsVoid(state) && state.remakeResult !== '确认退货'
   const storedStatus = normalizeProductionStatus(state.workflowStatus ?? '')
   const normalized = state.needsCadConfirmation === false && (storedStatus === '待提交CAD' || storedStatus === '待确认CAD')
     ? inferProductionWorkflowStatus(state)

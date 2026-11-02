@@ -7,6 +7,8 @@ import { contractChangedSql, contractUnassignedPurchaserSql } from './contract-l
 import {
   applyLaborVisibility,
   contractSelect,
+  contractBusinessIdJoinSql,
+  relatedQuoteBusinessJoinSql,
   CONTRACT_WORKSPACE_VISIBLE_SQL,
   contractStatuses,
   effectiveContractStatusSql,
@@ -15,6 +17,7 @@ import {
   hasContractWorkspaceAccess,
   hasLaborWorkspaceAccess,
   laborSelect,
+  laborBusinessIdJoinSql,
   laborStatuses,
   type LaborQueryRow,
 } from './labor-workspace-access.js'
@@ -25,7 +28,7 @@ import { nextListTimeCursor, parseListTimeCursor, withListKeyset } from './list-
 import {
   contractColumnFilterExpressions,
   contractFromSql,
-  contractSearchExpression,
+  contractSearchCondition,
   contractSortExpressions,
   laborColumnFilterExpressions,
   laborCategories,
@@ -35,7 +38,7 @@ import {
   laborListRequirementsSql,
   laborListStyleSql,
   laborPurchaseCostSql,
-  laborSearchExpression,
+  laborSearchCondition,
   laborSortExpressions,
   ownerConfirmedAtSql,
   parseContractColumnFilters,
@@ -69,7 +72,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       const values: Array<string | number | string[]> = []
       const addValue = (value: string | number | string[]) => { values.push(value); return `$${values.length}` }
       applyLaborVisibility(conditions, values, roles, session.unionId)
-      for (const term of parseWorkspaceSearchTerms(request.query.query)) conditions.push(`${laborSearchExpression} LIKE ${addValue(`%${term}%`)}`)
+      for (const term of parseWorkspaceSearchTerms(request.query.query)) conditions.push(laborSearchCondition(term, addValue))
       const categoryConditions = [...conditions]
       const categoryValues: Array<string | number | string[]> = [...values]
       if (category) conditions.push(laborCategorySql[category as typeof laborCategories[number]])
@@ -127,6 +130,8 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
                   ${laborListStyleSql} AS list_style,
                   ${laborListRequirementsSql} AS list_production_requirements
              FROM ${laborFromSql}
+            ${laborBusinessIdJoinSql}
+            ${relatedQuoteBusinessJoinSql}
             WHERE ${keyedWhere}
             ORDER BY ${orderBy}, l.id DESC
             LIMIT $${listValues.length - 1} OFFSET $${listValues.length}`,
@@ -208,7 +213,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       const values: Array<string | number | string[]> = []
       const addValue = (value: string | number | string[]) => { values.push(value); return `$${values.length}` }
       applyContractVisibility(conditions, values, roles, session.unionId)
-      for (const term of parseWorkspaceSearchTerms(request.query.query)) conditions.push(`${contractSearchExpression} LIKE ${addValue(`%${term}%`)}`)
+      for (const term of parseWorkspaceSearchTerms(request.query.query)) conditions.push(contractSearchCondition(term, addValue))
       const facetConditions = [...conditions]
       const facetValues: Array<string | number | string[]> = [...values]
       conditions.push(...columnFilterSqlConditions(columnFilters, contractColumnFilterExpressions, addValue))
@@ -265,6 +270,8 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
                   ${laborListRequirementsSql} AS list_production_requirements,
                   (${ownerConfirmedAtSql})::text AS owner_confirmed_at
              FROM ${contractFromSql}
+            ${contractBusinessIdJoinSql}
+            ${relatedQuoteBusinessJoinSql}
             WHERE ${keyedWhere}
             ORDER BY ${orderBy}, c.id DESC
             LIMIT $${listValues.length - 1} OFFSET $${listValues.length}`,

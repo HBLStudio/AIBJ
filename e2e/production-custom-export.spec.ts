@@ -1,0 +1,79 @@
+import { expect, test, type Page } from '@playwright/test'
+
+async function mockWorkspace(page: Page, role: 'sales' | 'order_follower', saved: string[] | null = null) {
+  const saves: string[][] = []
+  const exports: Array<{ recordIds: string[]; fields: string[] }> = []
+  await page.route('**/api/**', async (route) => {
+    const url = new URL(route.request().url())
+    const path = url.pathname
+    if (path === '/api/auth/me') return route.fulfill({ json: { user: { unionId: 'on_custom_export', name: '自定义导出', roles: [{ code: role, name: role }] } } })
+    if (path === '/api/quotes/events') return route.fulfill({ contentType: 'text/event-stream', body: '' })
+    if (path.startsWith('/api/production-workspace/personal-views')) return route.fulfill({ json: { views: [], maxViews: 20 } })
+    if (path === '/api/production-workspace/public-columns') {
+      if (route.request().method() === 'PUT') return route.fulfill({ json: { columns: route.request().postDataJSON() } })
+      return route.fulfill({ json: { columns: null } })
+    }
+    if (path === '/api/production-workspace/custom-export/preference') {
+      if (route.request().method() === 'PUT') {
+        const next = route.request().postDataJSON().fields as string[]
+        saves.push(next)
+        saved = next
+        return route.fulfill({ json: { fields: next } })
+      }
+      return route.fulfill({ json: { fields: saved } })
+    }
+    if (path === '/api/production-workspace/custom-export') {
+      exports.push(route.request().postDataJSON())
+      return route.fulfill({
+        contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        headers: { 'content-disposition': "attachment; filename=\"production-custom-export.xlsx\"; filename*=UTF-8''production.xlsx" },
+        body: Buffer.from('mock-download'),
+      })
+    }
+    if (path === '/api/production-workspace') return route.fulfill({ json: {
+      records: [{ id: 'custom-order-1', businessId: 'SC202611020001', feishuRecordId: null, sku: 'SKU-1', image: null, productionRequirements: '亮面', status: '待指派跟单员', orderType: '大货', createMethod: 'manual', createMethodLabel: '人工创建', handler: null, salesperson: null, createdAt: '2026-11-02T00:00:00Z' }],
+      total: 1, page: 1, pageSize: 10,
+      summary: { all: 1, cad_submit: 0, cad: 0, supplier: 0, sample: 0, follow: 0, done: 0, void: 0 },
+      permissions: { createManual: role === 'sales', editSalesFields: false, editFollowerFields: false, canSeeSupplier: false, canSeeConfirmedLaborFee: false, actions: [] },
+    } })
+    return route.fulfill({ json: {} })
+  })
+  return { saves, exports }
+}
+
+test('sales snapshot the current columns, reorder them, and export the selection', async ({ page }) => {
+  const fixture = await mockWorkspace(page, 'sales', null)
+  await page.goto('/production-orders')
+  await page.getByRole('checkbox', { name: '选择生产单 SC202611020001' }).check()
+  await page.getByRole('button', { name: '自定义导出', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '自定义导出' })
+  await expect(dialog.getByRole('checkbox', { name: '导出供应商' })).toHaveCount(0)
+  await expect.poll(() => fixture.saves.length).toBe(1)
+  const snapshot = fixture.saves[0]!
+  await expect(dialog.locator('[data-export-selected="true"]').first()).toHaveAttribute('data-export-field', snapshot[0]!)
+  await dialog.locator('[data-export-selected="true"] button').first().press('ArrowDown')
+  await expect.poll(() => fixture.saves.length).toBe(2)
+  expect(fixture.saves[1]![0]).toBe(snapshot[1])
+  expect(fixture.saves[1]![1]).toBe(snapshot[0])
+  const downloadPromise = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: '导出所选 1 条' }).click()
+  await downloadPromise
+  expect(fixture.exports[0]).toEqual({ recordIds: ['custom-order-1'], fields: fixture.saves[1] })
+})
+
+test('an existing account preference is reused instead of the current view', async ({ page }) => {
+  const fixture = await mockWorkspace(page, 'sales', ['remark', 'sku'])
+  await page.goto('/production-orders')
+  await page.getByRole('button', { name: '自定义导出', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '自定义导出' })
+  await expect.poll(async () => dialog.locator('[data-export-selected="true"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-export-field')))).toEqual(['remark', 'sku'])
+  await expect(dialog.getByRole('checkbox', { name: '导出产品图' })).not.toBeChecked()
+  await page.waitForTimeout(300)
+  expect(fixture.saves).toEqual([])
+})
+
+test('order followers do not get custom production export', async ({ page }) => {
+  await mockWorkspace(page, 'order_follower')
+  await page.goto('/production-orders')
+  await expect(page.getByRole('button', { name: '自定义导出', exact: true })).toHaveCount(0)
+})

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
-import { businessRecordIdSql } from './business-record-ids.js'
+import { businessRecordIdJoin } from './business-record-ids.js'
 import type { AppConfig } from '../../shared/config.js'
 import { laborCanLinkRelatedQuote } from '../../shared/labor-actions.js'
 import { getSessionUser } from './feishu-auth.js'
@@ -15,7 +15,7 @@ import {
 } from './labor-workspace-access.js'
 import { laborRelatedQuoteId } from './labor-workspace-map.js'
 import { payloadFields } from './new-quote-fields.js'
-import { parsePositiveInt, parseQuoteSearchTerms, quoteSearchExpression } from './quote-list-query.js'
+import { parsePositiveInt, parseQuoteSearchTerms, quoteSearchCondition } from './quote-list-query.js'
 import { getQuoteByIdOrFeishu, quoteStatusLabels } from './quote-store.js'
 import { parseSyncCandidateColumnFilters, type SyncCandidateColumn } from './sync-candidate-query.js'
 import { quoteFieldText, quoteFieldsOf, syncCandidateExpressions, syncCandidateFilterConditions } from './quote-sync-utils.js'
@@ -59,15 +59,14 @@ export function registerLaborLinkQuoteRoutes(app: FastifyInstance, config: AppCo
         ...syncCandidateFilterConditions(columnFilters, addValue),
       ]
       if (currentRelatedId) conditions.push(`q.feishu_record_id <> ${addValue(currentRelatedId)}`)
-      for (const term of parseQuoteSearchTerms(request.query.query)) {
-        conditions.push(`${quoteSearchExpression} LIKE ${addValue(`%${term}%`)}`)
-      }
+      for (const term of parseQuoteSearchTerms(request.query.query)) conditions.push(quoteSearchCondition(term, addValue))
       const where = conditions.join(' AND ')
       const totalResult = await pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM quotes q WHERE ${where}`, values)
       const listValues = [...values, String(pageSize), String((page - 1) * pageSize)]
       const result = await pool.query(
-        `SELECT q.id, q.feishu_record_id, ${businessRecordIdSql('quotation', 'q.id')} AS business_id, q.status, q.created_at, q.updated_at, q.payload
+        `SELECT q.id, q.feishu_record_id, quote_business.business_id AS business_id, q.status, q.created_at, q.updated_at, q.payload
          FROM quotes q
+         ${businessRecordIdJoin('quote_business', 'quotation', 'q.id')}
          WHERE ${where}
          ORDER BY ${syncCandidateExpressions[sortField]} ${sortDirection}, q.id DESC
          LIMIT $${listValues.length - 1} OFFSET $${listValues.length}`,

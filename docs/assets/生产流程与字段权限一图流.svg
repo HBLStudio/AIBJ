@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1660" viewBox="0 0 2400 1660" role="img" aria-labelledby="title desc">
+  <title id="title">生产流程与字段权限一图流</title>
+  <desc id="desc">按业务员、跟单员、报价员、老板和采购员区分的生产流程，包含退回、撤回和阶段字段权限。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#657780"/></marker>
+    <marker id="returnArrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#c27836"/></marker>
+    <style>
+      text{font-family:"Microsoft YaHei","Noto Sans CJK SC",sans-serif;fill:#263840}
+      .title{font-size:38px;font-weight:700}.sub{font-size:17px;fill:#607078}
+      .lane{font-size:19px;font-weight:700}.node-title{font-size:19px;font-weight:700}.node-copy{font-size:15px;fill:#40525b}
+      .small{font-size:14px;fill:#52646c}.tiny{font-size:13px;fill:#52646c}
+      .edge{fill:none;stroke:#657780;stroke-width:3;marker-end:url(#arrow)}
+      .return{fill:none;stroke:#c27836;stroke-width:3;stroke-dasharray:10 8;marker-end:url(#returnArrow)}
+      .card{stroke-width:2;rx:16}.sales{fill:#edf5ff;stroke:#4782b8}.follow{fill:#edfaf5;stroke:#398b70}.quoter{fill:#f3efff;stroke:#8066b2}.boss{fill:#fff5e7;stroke:#c58b36}.buyer{fill:#eef4f6;stroke:#70858e}.system{fill:#f1f3f4;stroke:#87959a}
+      .pill{rx:12}.divider{stroke:#d8e0e3;stroke-width:1.5}
+    </style>
+  </defs>
+  <rect width="2400" height="1660" fill="#fbfcfc"/>
+  <text x="70" y="72" class="title">生产流程与字段权限一图流</text>
+  <text x="70" y="108" class="sub">按当前本地生产流程整理｜节点权限同时受角色策略、负责人归属和当前状态约束｜管理员不绕过服务端策略校验</text>
+
+  <g transform="translate(70 140)">
+    <rect width="2260" height="48" rx="14" fill="#f0f4f5"/>
+    <circle cx="28" cy="24" r="9" fill="#4782b8"/><text x="47" y="30" class="small">业务员</text>
+    <circle cx="170" cy="24" r="9" fill="#398b70"/><text x="189" y="30" class="small">跟单员</text>
+    <circle cx="315" cy="24" r="9" fill="#8066b2"/><text x="334" y="30" class="small">报价员</text>
+    <circle cx="460" cy="24" r="9" fill="#c58b36"/><text x="479" y="30" class="small">老板</text>
+    <circle cx="565" cy="24" r="9" fill="#70858e"/><text x="584" y="30" class="small">采购员</text>
+    <line x1="700" y1="24" x2="760" y2="24" class="edge"/><text x="777" y="30" class="small">正常流转</text>
+    <line x1="900" y1="24" x2="960" y2="24" class="return"/><text x="977" y="30" class="small">退回 / 撤回</text>
+    <text x="1190" y="30" class="small">卡片内列出该节点可编辑资料；未列字段只读或走对应工作台办理</text>
+  </g>
+
+  <text x="70" y="238" class="lane" fill="#4782b8">主流程 · 建单、CAD、供应商与工费审核</text>
+  <!-- top row edges -->
+  <path d="M350 340H390M670 340H710M990 340H1030M1310 340H1350M1630 340H1670" class="edge"/>
+  <g transform="translate(70 270)"><rect width="280" height="140" class="card sales"/><text x="18" y="34" class="node-title">业务员建单</text><text x="18" y="65" class="node-copy">填公共订单资料、业务 SKU / 要求</text><text x="18" y="90" class="node-copy">可编辑：产品图、LOGO、DXF</text><text x="18" y="115" class="node-copy">供应商 / 工费字段不向业务员开放</text></g>
+  <g transform="translate(390 270)"><rect width="280" height="140" class="card sales"/><text x="18" y="34" class="node-title">待指派跟单员</text><text x="18" y="65" class="node-copy">业务负责人指派跟单并提交</text><text x="18" y="90" class="node-copy">可编辑：业务 SKU、业务要求、跟单员</text><text x="18" y="115" class="node-copy">提交后业务资料锁定</text></g>
+  <g transform="translate(710 270)"><rect width="280" height="140" class="card follow"/><text x="18" y="34" class="node-title">待提交 CAD</text><text x="18" y="65" class="node-copy">本单跟单员上传 CAD 并提交</text><text x="18" y="90" class="node-copy">可编辑：跟单 SKU、跟单要求、CAD</text><text x="18" y="115" class="node-copy">跟单资料在工费提交前持续可改</text></g>
+  <g transform="translate(1030 270)"><rect width="280" height="140" class="card sales"/><text x="18" y="34" class="node-title">待确认 CAD</text><text x="18" y="65" class="node-copy">业务确认：可生产 / 重画 / 作废</text><text x="18" y="90" class="node-copy">跟单仍可改跟单资料与 CAD</text><text x="18" y="115" class="node-copy">重画 → 待提交 CAD（需填写原因）</text></g>
+  <g transform="translate(1350 270)"><rect width="280" height="140" class="card follow"/><text x="18" y="34" class="node-title">待确认供应商</text><text x="18" y="65" class="node-copy">跟单选供应商、报价员、工费路径</text><text x="18" y="90" class="node-copy">可改：跟单 SKU / 要求 / CAD</text><text x="18" y="115" class="node-copy">需要确认工费 → 工费确认中</text></g>
+  <g transform="translate(1670 270)"><rect width="280" height="140" class="card quoter"/><text x="18" y="34" class="node-title">工费确认中</text><text x="18" y="65" class="node-copy">报价员维护工费并提交老板审核</text><text x="18" y="90" class="node-copy">跟单资料已锁定</text><text x="18" y="115" class="node-copy">撤回提交：仅报价员尚未处理时可用</text></g>
+  <path d="M1810 410V465H1790V510" class="edge"/>
+  <g transform="translate(1650 510)"><rect width="320" height="138" class="card boss"/><text x="18" y="34" class="node-title">老板审核</text><text x="18" y="65" class="node-copy">通过 → 待合同下单</text><text x="18" y="90" class="node-copy">退回跟单 → 待确认供应商</text><text x="18" y="115" class="node-copy">报价员已提交后，跟单不可撤回</text></g>
+  <path d="M1650 579H1600V675H1100V648" class="edge"/>
+  <text x="1405" y="665" class="tiny">审核通过</text>
+  <g transform="translate(1300 510)"><rect width="280" height="138" class="card system"/><text x="18" y="34" class="node-title">跳过工费审核</text><text x="18" y="65" class="node-copy">跟单在确认供应商时明确选择</text><text x="18" y="90" class="node-copy">直接进入待合同下单</text><text x="18" y="115" class="node-copy">确认工费选择正式提交并锁定</text></g>
+  <path d="M1300 579H1240" class="edge"/>
+  <g transform="translate(960 510)"><rect width="280" height="138" class="card buyer"/><text x="18" y="34" class="node-title">待合同下单</text><text x="18" y="65" class="node-copy">采购员办理合同 / 采购导出</text><text x="18" y="90" class="node-copy">业务与跟单资料均锁定</text><text x="18" y="115" class="node-copy">工费状态与合同记录保留</text></g>
+  <path d="M960 579H890" class="edge"/>
+  <g transform="translate(610 510)"><rect width="280" height="138" class="card system"/><text x="18" y="34" class="node-title">合同已下发</text><text x="18" y="65" class="node-copy">大货且需模具 → 提交模具影像</text><text x="18" y="90" class="node-copy">样品 / 大货均进入后续交付</text><text x="18" y="115" class="node-copy">相关采购记录留存</text></g>
+
+  <!-- return and withdrawal callouts -->
+  <path d="M1740 270V220H1490V260" class="return"/>
+  <rect x="1330" y="198" width="330" height="42" rx="12" fill="#fff5e9" stroke="#d5a06a"/>
+  <text x="1350" y="225" class="small" fill="#925c27">撤回提交｜跟单 → 待确认供应商</text>
+  <text x="1680" y="228" class="tiny">仅工费仍为报价处理、从未提交老板审核；本地单且无合同历史</text>
+  <path d="M1510 510V470H1450V420" class="return"/>
+  <rect x="1195" y="440" width="340" height="42" rx="12" fill="#fff5e9" stroke="#d5a06a"/>
+  <text x="1215" y="467" class="small" fill="#925c27">工费退回跟单｜报价员 / 老板 → 待确认供应商</text>
+
+  <!-- lower delivery flow -->
+  <path d="M610 648V720H560" class="edge"/>
+  <g transform="translate(280 700)"><rect width="280" height="132" class="card sales"/><text x="18" y="34" class="node-title">待提交模具影像</text><text x="18" y="65" class="node-copy">业务员上传模具影像并提交</text><text x="18" y="90" class="node-copy">仅大货且需要确认模具时经过</text><text x="18" y="115" class="node-copy">影像字段由流程动作写入</text></g>
+  <path d="M280 766H220V900H280" class="edge"/>
+  <g transform="translate(280 880)"><rect width="280" height="132" class="card follow"/><text x="18" y="34" class="node-title">待提交样品图 / 大货影像</text><text x="18" y="65" class="node-copy">跟单员提交影像；移动端样品需照片+视频</text><text x="18" y="90" class="node-copy">图片槽位由流程动作控制</text><text x="18" y="115" class="node-copy">提交后进入业务确认</text></g>
+  <path d="M560 946H625" class="edge"/>
+  <g transform="translate(625 880)"><rect width="300" height="132" class="card sales"/><text x="18" y="34" class="node-title">待确认样品 / 大货</text><text x="18" y="65" class="node-copy">业务确认结果：入库发货 / 重做等</text><text x="18" y="90" class="node-copy">样品转大货时创建新的大货单</text><text x="18" y="115" class="node-copy">确认入库发货 → 已完成</text></g>
+  <path d="M925 946H990" class="edge"/>
+  <g transform="translate(990 880)"><rect width="280" height="132" class="card follow"/><text x="18" y="34" class="node-title">待重新做判断</text><text x="18" y="65" class="node-copy">跟单选择重新提供样品或确认退货</text><text x="18" y="90" class="node-copy">重新提供 → 待提交样品图</text><text x="18" y="115" class="node-copy">确认退货 → 已作废</text></g>
+  <path d="M1270 946H1335" class="edge"/>
+  <g transform="translate(1335 880)"><rect width="280" height="132" class="card system"/><text x="18" y="34" class="node-title">已完成 / 已作废</text><text x="18" y="65" class="node-copy">终态不再开放常规流程或资料编辑</text><text x="18" y="90" class="node-copy">原工费、合同和审计历史保留</text><text x="18" y="115" class="node-copy">只读角色可查看，不能办理</text></g>
+
+  <!-- general return loop -->
+  <path d="M1050 410V685H800V500" class="return"/>
+  <rect x="650" y="665" width="880" height="48" rx="13" fill="#fff5e9" stroke="#d5a06a"/>
+  <text x="672" y="695" class="small" fill="#925c27">流程退回（与撤回提交不同）：业务负责人 / 本单跟单员 / 超管可选本单已完成的任一前置节点并填写原因；只改流程节点，工费、合同、附件和财务记录不重置。</text>
+
+  <!-- field permission matrix -->
+  <line x1="70" y1="1060" x2="2330" y2="1060" class="divider"/>
+  <text x="70" y="1100" class="lane">字段权限速查 · “可改”仍需对应策略 + 负责人归属 + 当前状态</text>
+  <g transform="translate(70 1125)">
+    <rect width="710" height="300" rx="18" fill="#fff" stroke="#d8e0e3" stroke-width="2"/>
+    <rect width="710" height="48" rx="18" fill="#edf5ff"/><text x="20" y="31" class="node-title" fill="#315f88">业务员（本单业务负责人）</text>
+    <text x="22" y="84" class="node-copy">待指派跟单员：业务 SKU、业务生产要求、跟单员</text>
+    <text x="22" y="116" class="node-copy">同阶段附件：产品图、客户 LOGO、DXF</text>
+    <text x="22" y="148" class="node-copy">提交指派后业务资料锁定；后续只办理对应流程节点</text>
+    <text x="22" y="180" class="node-copy">业务员详情不返回供应商字段；跟单 SKU 按规则脱敏</text>
+    <text x="22" y="222" class="node-copy">可操作：确认 CAD、样品 / 大货结果、提交模具影像、申请作废</text>
+    <text x="22" y="254" class="node-copy">不拥有跟单资料编辑权；流程退回后仍按当前节点和归属判断</text>
+  </g>
+  <g transform="translate(830 1125)">
+    <rect width="710" height="300" rx="18" fill="#fff" stroke="#d8e0e3" stroke-width="2"/>
+    <rect width="710" height="48" rx="18" fill="#edfaf5"/><text x="20" y="31" class="node-title" fill="#286b55">跟单员（本单当前指派人）</text>
+    <text x="22" y="84" class="node-copy">工费提交前：跟单 SKU、跟单生产要求、CAD 可编辑</text>
+    <text x="22" y="116" class="node-copy">工费提交后锁定；退回到跟单可处理节点后恢复可编辑</text>
+    <text x="22" y="148" class="node-copy">待确认供应商：维护供应商 / 报价员，预选工费审核路径</text>
+    <text x="22" y="180" class="node-copy">阶段动作：提交 CAD、样品影像、确认供应商、重做判断</text>
+    <text x="22" y="222" class="node-copy">可撤回提交：仅本地单、工费报价处理、报价员未处理、无合同历史</text>
+    <text x="22" y="254" class="node-copy">流程影像仅在对应节点提交；最终确认图片依现有跟单资料权限</text>
+  </g>
+  <g transform="translate(1590 1125)">
+    <rect width="740" height="300" rx="18" fill="#fff" stroke="#d8e0e3" stroke-width="2"/>
+    <rect width="740" height="48" rx="18" fill="#f3efff"/><text x="20" y="31" class="node-title" fill="#644d91">报价员 / 老板 / 采购员 / 管理角色</text>
+    <text x="22" y="84" class="node-copy">报价员：工费确认工作台编辑并提交审核；可按权限退回跟单</text>
+    <text x="22" y="116" class="node-copy">老板：只办理老板审核通过 / 退回；不编辑生产资料</text>
+    <text x="22" y="148" class="node-copy">采购员：待合同下单阶段办理合同；不编辑业务 / 跟单生产资料</text>
+    <text x="22" y="180" class="node-copy">超级管理员：保留对应管理特权，具体仍受动作策略和状态校验</text>
+    <text x="22" y="222" class="node-copy">生产只读角色：查看生产记录、详情、附件及已有评论</text>
+    <text x="22" y="254" class="node-copy">只读角色不可建单、保存资料、办理流程或新增 / 编辑 / 撤回评论</text>
+  </g>
+  <text x="70" y="1490" class="small">特别区分：①“退回到前置环节”保留工费 / 合同 / 财务记录；②“撤回提交”仅撤销尚未被报价员处理的工费提交并回到待确认供应商；③工费审核“退回跟单”是报价员或老板审核流程中的独立退回。</text>
+  <text x="70" y="1522" class="tiny">依据当前仓库生产流程与权限实现整理（2026-11-02）。CAD 流程可因“不需要确认 CAD”、样品转大货等创建方式跳过；工费可按明确选择跳过。</text>
+</svg>

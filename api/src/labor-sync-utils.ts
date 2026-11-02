@@ -1,5 +1,5 @@
 import type { Pool } from 'pg'
-import { businessRecordIdSql } from './business-record-ids.js'
+import { businessRecordIdPrefixSql, businessRecordIdSql } from './business-record-ids.js'
 import { matchingDetailRows } from '../../shared/detail-row-match.js'
 import { hasLaborQuoterPowers, laborActionAllowed } from '../../shared/labor-actions.js'
 import { quoteSyncCastingWeight } from './quote-sync-fields.js'
@@ -87,7 +87,13 @@ export const laborSyncCandidateExpressions: Record<SyncCandidateColumn, string> 
   产品描述: laborListRequirementsSql,
 }
 
-export const laborSyncCandidateSearchSql = `LOWER(CONCAT_WS(' ', l.id::text, pq.id::text, pq.feishu_record_id, pq.production_record_id, ${skuText}, ${customerText}, ${laborSyncCandidateExpressions['记录 ID']}, ${laborSyncCandidateExpressions.业务状态}, ${laborListRequirementsSql}))`
+export const laborSyncCandidateSearchSql = `LOWER(CONCAT_WS(' ', l.id::text, pq.id::text, pq.feishu_record_id, pq.production_record_id, ${skuText}, ${customerText}, ${laborSyncCandidateExpressions.业务状态}, ${laborListRequirementsSql}))`
+
+export function laborSyncCandidateSearchCondition(term: string, addValue: (value: string) => string) {
+  const like = addValue(`%${term}%`)
+  const businessId = businessRecordIdPrefixSql('labor', 'l.id', term, addValue)
+  return `(${laborSyncCandidateSearchSql} LIKE ${like}${businessId ? ` OR ${businessId}` : ''})`
+}
 
 export async function loadLaborSyncSourceRows(
   pool: Pick<Pool, 'query'>,

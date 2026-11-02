@@ -13,7 +13,7 @@ async function mobileFixture(page: Page, extraTasks = 0, admin = false) {
   const requests: URL[] = []
   const submissions: Array<{ body: unknown; mobileMarker: string | undefined }> = []
   const uploads: string[] = []
-  const control = { fail: false, writes: 0 }
+  const control = { fail: false, writes: 0, failUpload: false }
   const records = [
     { id: 'mobile-product', businessId: 'SC202610280001', sku: 'ZC02-P-1.5-5M', businessSku: 'BUSINESS-001', followerSku: 'ZC02-P-1.5-5M', mabangOrder: 'MB20261028', orderType: '大货', status: '待提交样品图', actions: ['submit_sample_photos'], productionRequirements: '925 银水波链，长五米', followerRequirements: '入库前卷好', image: null },
     { id: 'mobile-mold', businessId: 'SC202610280002', sku: 'MOLD-002', businessSku: 'MOLD-002', followerSku: null, mabangOrder: null, orderType: '大货', status: '待提交模具影像', actions: ['submit_mold_photos'], productionRequirements: '', followerRequirements: null, image: null },
@@ -39,7 +39,10 @@ async function mobileFixture(page: Page, extraTasks = 0, admin = false) {
       if (submitted) { submitted.status = '待确认样品'; submitted.actions = [] }
       return route.fulfill({ json: { id: submitted?.id } })
     }
-    if (request.method() === 'PATCH') uploads.push(request.postData() || '')
+    if (request.method() === 'PATCH') {
+      uploads.push(request.postData() || '')
+      if (control.failUpload) return route.abort('internetdisconnected')
+    }
     const record = records.find((item) => url.pathname.endsWith('/' + item.id) || url.pathname.endsWith('/' + item.businessId))
     if (record) return route.fulfill({ json: { ...record, feishuRecordId: null, createMethod: 'manual', createMethodLabel: '人工创建', cadResult: '可生产', sampleResult: null, remakeResult: null, shipped: null, voidStatus: null, voided: false, complete: false, handler: { unionId: 'mobile-owner', name: '手机用户' }, salesperson: { unionId: 'mobile-owner', name: '手机用户' }, payload: {}, syncStatus: 'local_only', cadImages: [], productImages: [], sampleImages: [], moldImages: [], canEditSalesFields: false, canEditFollowerFields: false, cadConfirmedAt: null, sampleConfirmedAt: null, sampleReturnedAt: null, workflowEvents: [] } })
     return route.fulfill({ json: { records: [], comments: [], notifications: [], unreadCount: 0, users: [] } })
@@ -166,4 +169,27 @@ test('phone media mold capture uploads photo and video before advancing the task
   await page.getByRole('button', { name: '返回列表', exact: true }).click()
   await expect(page.getByRole('link', { name: /提交模具影像/ })).toHaveCount(0)
   await expect(page.getByRole('link', { name: /提交大货影像/ })).toHaveCount(1)
+})
+
+test('phone capture distinguishes selected files from submission and retries a network failure', async ({ page }, testInfo) => {
+  const state = await mobileFixture(page)
+  await expect(page.getByRole('note')).toContainText('不包含全部生产单')
+  await page.getByRole('link', { name: /提交模具影像/ }).click()
+  await page.getByLabel('拍摄模具照片').setInputFiles({ name: 'retry-photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('photo') })
+  await page.getByLabel('拍摄模具视频').setInputFiles({ name: 'retry-video.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video') })
+  await expect(page.getByText('已选择 · 待提交', { exact: true })).toHaveCount(2)
+  await expect(page.getByText(/选择完成，尚未提交/)).toBeVisible()
+  expect(state.uploads).toHaveLength(0)
+  state.control.failUpload = true
+  await page.getByRole('button', { name: '提交', exact: true }).click()
+  await expect(page.getByText('上传失败 · 文件已保留', { exact: true })).toHaveCount(2)
+  await expect(page.getByRole('button', { name: '重试上传', exact: true })).toBeVisible()
+  expect(state.submissions).toHaveLength(0)
+  await page.screenshot({ path: testInfo.outputPath('mobile-upload-retry.png'), fullPage: true })
+  state.control.failUpload = false
+  await page.getByRole('button', { name: '重试上传', exact: true }).click()
+  await expect.poll(() => state.submissions.length).toBe(1)
+  expect(state.uploads).toHaveLength(2)
+  expect(state.uploads[1]).toContain('retry-photo.jpg')
+  expect(state.uploads[1]).toContain('retry-video.mp4')
 })

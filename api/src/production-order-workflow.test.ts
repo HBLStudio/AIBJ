@@ -105,6 +105,13 @@ test('complete and void views use workflow status first', () => {
   assert.equal(productionIsComplete({ ...cadOk, orderType: '大货', contractExportedAt: '2026-10-09' }), false)
   assert.equal(productionIsComplete({ ...cadOk, orderType: '大货', contractExportedAt: '2026-10-09', shipped: '已发货' }), true)
   assert.equal(productionMatchesView('done', { ...cadOk, orderType: '大货', workflowStatus: '已完成', contractExportedAt: '2026-10-09' }), true)
+  const inbound = { ...cadOk, orderType: '大货', workflowStatus: '已完成', contractExportedAt: '2026-10-09', shipped: '已发货' }
+  assert.equal(productionMatchesView('inbound', inbound), true)
+  assert.equal(productionMatchesView('returned', { ...cadOk, workflowStatus: '已作废', remakeResult: '确认退货' }), true)
+  assert.equal(productionMatchesView('void', { ...cadOk, workflowStatus: '已作废', remakeResult: '确认退货' }), false)
+  assert.equal(productionMatchesView('void', { ...cadOk, workflowStatus: '已作废' }), true)
+  assert.equal(productionMatchesView('void', { ...cadOk, workflowStatus: '待确认作废' }), true)
+  assert.equal(productionMatchesView('inbound', { ...inbound, remakeResult: '确认退货' }), false)
   assert.equal(productionIsVoid({ voidStatus: '作废', remakeResult: null }), true)
   assert.equal(productionIsVoid({ voidStatus: null, remakeResult: null, workflowStatus: '待确认作废' }), false)
   assert.equal(productionIsVoid({ voidStatus: null, remakeResult: null, workflowStatus: '已作废' }), true)
@@ -217,6 +224,10 @@ test('list view SQL uses workflow_status and hides excel rows', () => {
   assert.match(productionViewSql('all'), /create_method <> 'excel'/)
   assert.match(productionViewSql('all', 'po', true), /payload->>'origin' = 'test'/)
   assert.match(productionViewSql('follow'), /工费确认中/)
+  assert.match(productionViewSql('inbound'), /production_quotes/)
+  assert.match(productionViewSql('inbound'), /remake_result IS DISTINCT FROM '确认退货'/)
+  assert.match(productionViewSql('returned'), /remake_result, ''\) = '确认退货'/)
+  assert.match(productionViewSql('void'), /remake_result, ''\) <> '确认退货'/)
 })
 
 test('split follow-up cards partition statuses consistently with SQL and role actions', () => {

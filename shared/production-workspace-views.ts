@@ -1,4 +1,4 @@
-export const PRODUCTION_VIEWS = ['all', 'todo', 'assign', 'cad_submit', 'cad', 'supplier', 'sample', 'follow', 'product_media', 'mold_media', 'remake', 'done', 'void'] as const
+export const PRODUCTION_VIEWS = ['all', 'todo', 'assign', 'cad_submit', 'cad', 'supplier', 'sample', 'follow', 'product_media', 'mold_media', 'remake', 'done', 'inbound', 'returned', 'void'] as const
 export type ProductionView = (typeof PRODUCTION_VIEWS)[number]
 
 export const PRODUCTION_CATEGORIES = ['bulk', 'sample_order', 'manual', 'system'] as const
@@ -19,6 +19,8 @@ export const productionViewStatuses: Record<Exclude<ProductionView, 'all'>, read
   mold_media: ['待提交模具影像'],
   remake: ['待重新做判断'],
   done: ['已完成'],
+  inbound: ['已完成'],
+  returned: ['已作废'],
   void: ['待确认作废', '已作废'],
 }
 
@@ -78,6 +80,11 @@ export function productionOpenSql(alias = 'po') {
 export function productionViewSql(view: ProductionView, alias = 'po', testOnly = false) {
   const visible = productionWorkspaceVisibleSql(alias, testOnly)
   if (view === 'all') return visible
+  if (view === 'done' || view === 'inbound') {
+    return `${visible} AND NOT ${productionVoidSql(alias)} AND ${alias}.remake_result IS DISTINCT FROM '确认退货' AND ${productionDoneSql(alias)}`
+  }
+  if (view === 'returned') return `${visible} AND COALESCE(${alias}.remake_result, '') = '确认退货'`
+  if (view === 'void') return `${visible} AND ${productionVoidSql(alias)} AND COALESCE(${alias}.remake_result, '') <> '确认退货'`
   const statuses = productionViewStatuses[view]
   const predicate = statuses.length === 1 ? `= '${statuses[0]}'` : `IN (${statuses.map((status) => `'${status}'`).join(', ')})`
   return `${visible} AND COALESCE(${alias}.workflow_status, '') ${predicate}`

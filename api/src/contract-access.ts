@@ -4,6 +4,8 @@ import { contractFromSql } from './labor-list-query.js'
 import { contractUnassignedPurchaserSql } from './contract-list-category.js'
 import {
   CONTRACT_WORKSPACE_VISIBLE_SQL,
+  contractBusinessIdJoinSql,
+  relatedQuoteBusinessJoinSql,
   contractSelect,
   hasContractWorkspaceAccess,
   MAX_RECORD_ID_LENGTH,
@@ -46,6 +48,8 @@ export async function loadVisibleContractRow(pool: Pool, recordId: string, roles
   const result = await pool.query<LaborQueryRow>(
     `SELECT ${contractSelect}
        FROM ${contractFromSql}
+       ${contractBusinessIdJoinSql}
+       ${relatedQuoteBusinessJoinSql}
       WHERE ${conditions.join(' AND ')}
       LIMIT 1`,
     values,
@@ -67,6 +71,8 @@ export async function loadVisibleContractRows(pool: Pool, recordIds: string[], r
   const result = await pool.query<LaborQueryRow>(
     `SELECT ${contractSelect}
        FROM ${contractFromSql}
+       ${contractBusinessIdJoinSql}
+       ${relatedQuoteBusinessJoinSql}
       WHERE ${conditions.join(' AND ')}`,
     values,
   )

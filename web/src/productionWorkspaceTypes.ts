@@ -103,7 +103,7 @@ export type ProductionListResponse = {
   page: number
   pageSize: number
   total: number
-  summary: { all: number; todo?: number; assign?: number; cad_submit: number; cad: number; supplier: number; sample: number; follow: number; product_media?: number; mold_media?: number; remake?: number; done: number; void: number }
+  summary: { all: number; todo?: number; assign?: number; cad_submit: number; cad: number; supplier: number; sample: number; follow: number; product_media?: number; mold_media?: number; remake?: number; done: number; inbound?: number; returned?: number; void: number }
   categories?: Record<ProductionCategory, number>
   permissions?: { createManual: boolean; creationRoles?: Array<'sales' | 'design_dev' | 'quoter'>; editSalesFields: boolean; editFollowerFields: boolean; canSeeSupplier?: boolean; canSeeConfirmedLaborFee?: boolean; actions: string[] }
   records: ProductionListRecord[]

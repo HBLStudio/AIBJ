@@ -114,7 +114,7 @@ export function ProductionEditableCell({ field, label, record, access, editing, 
 
 export function ProductionTableSaveButton({ editing }: { editing: ProductionTableEditing }) {
   const busy = editing.batchSaving || editing.saving > 0
-  return <UiButton icon={busy ? LoaderCircle : Save} disabled={busy || !editing.pendingCount} onClick={() => { void editing.saveAll() }} className="shrink-0" title={editing.pendingCount ? '保存全部未提交修改' : '暂无待保存修改'}>{busy ? '保存中…' : '保存'}{editing.pendingCount > 0 && !busy ? '（' + editing.pendingCount + '）' : ''}</UiButton>
+  return <UiButton icon={busy ? LoaderCircle : Save} disabled={busy || !editing.pendingCount} onClick={() => { void editing.saveAll() }} className="shrink-0" title={editing.pendingCount ? '保存全部未提交修改' : '暂无待保存修改'}>{busy ? '保存中…' : '保存业务数据'}{editing.pendingCount > 0 && !busy ? '（' + editing.pendingCount + '）' : ''}</UiButton>
 }
 
 export function ProductionTableSaveStatus({ editing, fill, onLocate }: { editing: ProductionTableEditing; fill: ProductionTableFill; onLocate?: (record: ProductionListRecord, field: string) => void }) {

@@ -110,7 +110,7 @@ test('permissions are rechecked immediately before submission and block all writ
   expect(f.writes).toHaveLength(0)
 })
 
-test('read failure preserves entered fields and forbids submission until latest data can be read', async ({ page }) => {
+test('read failure preserves entered fields and forbids submission until latest data can be read', async ({ page }, testInfo) => {
   const f = await actionFixture(page, 'confirm_cad', '待确认CAD')
   f.detail.cadImages = [{ name: 'cad-preview.png', contentType: 'image/png', url: '/test-cad-preview.png', fileToken: 'cad-preview' }]
   await page.getByRole('button', { name: '提交 ' + f.record.businessId, exact: true }).click()
@@ -124,10 +124,18 @@ test('read failure preserves entered fields and forbids submission until latest 
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: '图片预览', exact: true })).toHaveCount(0)
   const outcomes = dialog.getByRole('group', { name: '处理结果', exact: true })
+  await expect(dialog.getByRole('region', { name: '当前办理依据' })).toContainText('当前环节：')
+  const imageBounds = (await image.boundingBox())!
+  const resultBounds = (await outcomes.boundingBox())!
+  expect(imageBounds.x + imageBounds.width).toBeLessThanOrEqual(resultBounds.x)
+  await expect(image).toBeInViewport()
+  await expect(outcomes).toBeInViewport()
   await expect(outcomes.getByRole('button')).toHaveCount(2)
   await outcomes.getByRole('button', { name: '重画', exact: true }).click()
   await expect(outcomes.getByRole('button', { name: '重画', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog.getByRole('region', { name: '提交后会发生什么' })).toContainText('本单跟单员')
   await dialog.getByRole('textbox', { name: '原因', exact: true }).fill('请修正尺寸')
+  await page.screenshot({ path: testInfo.outputPath('cad-reference-decision.png') })
   f.failRead(true)
   await dialog.getByRole('button', { name: '校验并继续', exact: true }).click()
   await expect(dialog.getByRole('alert')).toBeVisible()
@@ -242,6 +250,7 @@ test('remake return requires a reason and confirms the irreversible outcome', as
   await page.getByRole('button', { name: '提交 ' + f.record.businessId, exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '列表办理：跟单确认是否重做', exact: true })
   const outcomes = dialog.getByRole('group', { name: '处理结果', exact: true })
+  await expect(dialog.getByRole('region', { name: '当前办理依据' })).toContainText('当前环节：')
   await expect(outcomes.getByRole('button')).toHaveCount(2)
   await outcomes.getByRole('button', { name: '确认退货', exact: true }).click()
   await dialog.getByRole('button', { name: '校验并继续', exact: true }).click()
@@ -263,7 +272,7 @@ for (const [action, status, label] of [['submit_sample_photos', '待提交样品
   })
 }
 
-test('unsaved table edits block list actions without losing the draft or writing', async ({ page }) => {
+test('unsaved table edits offer saving before list actions and preserve the draft on return', async ({ page }) => {
   const f = await actionFixture(page)
   f.record.followerSku = 'FOLLOW-6'
   await page.reload()
@@ -271,11 +280,14 @@ test('unsaved table edits block list actions without losing the draft or writing
   const input = await edit(page, 'sku', 5)
   await input.fill('UNSAVED-FOLLOWER')
   await input.press('Enter')
-  await expect(page.getByRole('button', { name: '提交 ' + f.record.businessId, exact: true })).toBeDisabled()
-  await expect(page.getByRole('button', { name: '提交 ' + f.record.businessId, exact: true })).toHaveAttribute('title', /先保存或取消/)
-  await expect(page.getByRole('dialog', { name: '列表办理：跟单确认供应商', exact: true })).toHaveCount(0)
+  const action = page.getByRole('button', { name: '提交 ' + f.record.businessId, exact: true })
+  await expect(action).toBeEnabled()
+  await action.click()
+  const guard = page.getByRole('dialog', { name: '办理前保存业务数据', exact: true })
+  await expect(guard.getByRole('button', { name: '保存后继续办理', exact: true })).toBeVisible()
+  await guard.getByRole('button', { name: '返回编辑', exact: true }).click()
+  await expect(page.getByRole('region', { name: '业务数据保存' })).toContainText('已修改 1 张生产单、1 个字段')
   expect(f.writes).toHaveLength(0)
-  await expect(page.getByRole('button', { name: /^保存（1）$/ })).toBeEnabled()
 })
 
 test('reopening an action starts with freshly read fields rather than the previous dialog cache', async ({ page }) => {
@@ -288,5 +300,22 @@ test('reopening an action starts with freshly read fields rather than the previo
   f.payload.followerSku = 'UPDATED-SKU'
   await button.click()
   await expect(dialog.getByRole('textbox', { name: '跟单 SKU', exact: true })).toHaveValue('UPDATED-SKU')
+  expect(f.writes).toHaveLength(0)
+})
+
+
+test('void confirmation reads its reason in the dialog and offers retry on a failed read', async ({ page }) => {
+  const f = await actionFixture(page, 'confirm_void', '待确认作废')
+  let failed = true
+  await page.route('**/api/production-workspace/' + f.record.id + '/comments', (route) => failed
+    ? route.fulfill({ status: 503, json: { error: 'service_unavailable' } })
+    : route.fulfill({ json: { comments: [{ id: 'void-request', body: '尺寸偏差，申请整单作废', approvalAction: 'void', withdrawnAt: null }] } }))
+  await page.getByRole('button', { name: '作废 ' + f.record.businessId, exact: true }).click()
+  const context = page.getByRole('region', { name: '当前办理依据' })
+  await expect(context).toContainText('原因读取失败')
+  failed = false
+  await context.getByRole('button', { name: '重试读取原因', exact: true }).click()
+  await expect(context).toContainText('尺寸偏差，申请整单作废')
+  await expect(context).toContainText('工费和合同记录保留')
   expect(f.writes).toHaveLength(0)
 })

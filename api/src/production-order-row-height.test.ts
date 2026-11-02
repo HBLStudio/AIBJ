@@ -39,7 +39,13 @@ async function fixture(options: { role?: string; authenticated?: boolean; visibl
 test('shared row height is returned by the list and repeated saves only write display metadata', async (t) => {
   const f = await fixture()
   t.after(() => f.app.close())
-  assert.equal((await f.list()).json().records[0].rowHeight, 80)
+  const firstList = await f.list()
+  assert.equal(firstList.json().records[0].rowHeight, 80)
+  const listSql = f.queries.find(({ sql }) => sql.includes('SELECT po.id, po.feishu_record_id'))
+  assert.ok(listSql)
+  assert.match(listSql.sql, /LEFT JOIN system_settings production_row_height ON production_row_height\.key = 'production_row_height:' \|\| po\.id::text/)
+  assert.doesNotMatch(listSql.sql, /SELECT value->'rowHeight' FROM system_settings/)
+  assert.ok(f.queries.filter(({ sql }) => sql.includes('COUNT(*)::text')).every(({ sql }) => !sql.includes('system_settings')))
   for (let i = 0; i < 2; i++) {
     const response = await f.save()
     assert.equal(response.statusCode, 200, response.body)

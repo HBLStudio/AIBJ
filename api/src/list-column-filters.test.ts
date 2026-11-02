@@ -73,6 +73,23 @@ test('skips DISTINCT when a select column already has static options', async () 
   assert.equal(queries.some((sql) => sql.includes('style_col')), true)
 })
 
+test('dynamic select options use the predicate-specific from clause', async () => {
+  const queries: string[] = []
+  await loadSelectColumnFilterFields({
+    query: async (sql: string) => { queries.push(sql); return { rows: [] } },
+  }, {
+    fromSql: 'production_orders po LEFT JOIN quotes q ON q.id = po.quote_id',
+    fromSqlFor: (predicate) => predicate.includes('q.') ? 'production_orders po LEFT JOIN quotes q ON q.id = po.quote_id' : 'production_orders po',
+    expressions: { supplier: { expression: "po.payload->>'supplier'", type: 'select' } },
+    columnFilters: [],
+    baseConditions: ['po.deleted_at IS NULL'],
+    baseValues: [],
+  })
+  assert.equal(queries.length, 1)
+  assert.match(queries[0]!, /FROM production_orders po\s/)
+  assert.doesNotMatch(queries[0]!, /LEFT JOIN quotes q/)
+})
+
 test('treats an exhaustive nonempty status filter containing every option as no filter', () => {
   const options = quoteColumnFilterExpressions.orderStatus.options ?? []
   const sql = columnFilterSqlConditions(

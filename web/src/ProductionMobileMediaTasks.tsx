@@ -78,6 +78,7 @@ export function ProductionMobileMediaTasks() {
         <div><h1 className="text-xl font-semibold text-ink">待提交影像</h1><p className="mt-1 text-xs text-muted">只显示当前身份可提交的任务</p></div>
         <UiButton aria-label="刷新影像任务" icon={RefreshCw} disabled={loading} className="min-h-11" onClick={() => { setPage(1); setRetry((value) => value + 1) }}>刷新</UiButton>
       </div>
+      <p role="note" className="mb-3 rounded-control border border-border bg-surface px-3 py-2 text-xs leading-5 text-muted">这里是现场采集用的影像待办，仅列出待提交产品或模具影像的任务，不包含全部生产单。查进度、确认产品及其他办理请使用桌面生产工作台。</p>
       <form role="search" onSubmit={(event) => { event.preventDefault(); input.current?.blur() }} className="relative">
         <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-3 top-3.5 text-muted" />
         <input ref={input} type="search" aria-label="搜索影像任务" placeholder="搜索 SKU、生产编号、马帮单号…" value={query} onChange={(event) => changeSearch(event.target.value)} onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} className="h-12 w-full min-w-0 rounded-control border border-border-strong bg-surface pl-10 pr-12 text-base text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" />

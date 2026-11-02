@@ -168,6 +168,7 @@ export async function loadSelectColumnFilterFields(
     baseConditions: string[]
     baseValues: Array<string | number | string[]>
     extraConditions?: string[]
+    fromSqlFor?: (predicate: string) => string
   },
 ) {
   const entries = Object.entries(input.expressions)
@@ -198,6 +199,7 @@ async function loadColumnFilterFieldOptions(
     baseConditions: string[]
     baseValues: Array<string | number | string[]>
     extraConditions?: string[]
+    fromSqlFor?: (predicate: string) => string
   },
   fieldName: string,
   field: ColumnFilterExpression,
@@ -226,9 +228,11 @@ async function loadColumnFilterFieldOptions(
       return `$${candidateValues.length}`
     }
     candidateConditions.push(...columnFilterSqlConditions(priorFilters, input.expressions, addCandidateValue))
+    const predicate = [field.expression, ...candidateConditions].join('\n')
+    const fromSql = input.fromSqlFor ? input.fromSqlFor(predicate) : input.fromSql
     const result = await pool.query<{ value: string }>(
       `SELECT DISTINCT ${field.expression} AS value
-         FROM ${input.fromSql}
+         FROM ${fromSql}
         WHERE ${candidateConditions.join(' AND ')} AND NULLIF(BTRIM(${field.expression}), '') IS NOT NULL
         ORDER BY value
         LIMIT 200`,

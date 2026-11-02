@@ -1,4 +1,3 @@
-import { businessRecordIdSql } from './business-record-ids.js'
 import {
   buildStatusWheres,
   fieldTypesFromExpressions,
@@ -166,7 +165,31 @@ const filterOperators = new Set<QuoteFilterOperator>(['equals', 'notEquals', 'co
 const dateOperators = new Set<QuoteFilterOperator>(['equals', 'notEquals', 'isEmpty', 'isNotEmpty', 'before', 'after', 'onOrBefore', 'onOrAfter'])
 const textOperators = new Set<QuoteFilterOperator>(['equals', 'notEquals', 'contains', 'notContains', 'isEmpty', 'isNotEmpty'])
 
-export const quoteSearchExpression = `LOWER(CONCAT_WS(' ', ${businessRecordIdSql('quotation', 'q.id')}, q.id::text, q.feishu_record_id, q.payload #>> '{fields,SKU}', q.payload #>> '{fields,旧系统ID}', q.payload #>> '{fields,客户名称}', q.payload #>> '{fields,产品描述}', q.payload #>> '{fields,款式}', q.payload #>> '{fields,材质}', COALESCE(q.payload #>> '{fields,业务员,0,name}', q.payload #>> '{fields,业务员}'), COALESCE(q.payload #>> '{fields,报价员,0,name}', q.payload #>> '{fields,报价员}')))`
+export const quoteSearchExpression = `LOWER(
+      COALESCE(q.id::text, '') || ' ' ||
+      COALESCE(q.feishu_record_id, '') || ' ' ||
+      COALESCE(q.payload #>> '{fields,SKU}', '') || ' ' ||
+      COALESCE(q.payload #>> '{fields,客户名称}', '') || ' ' ||
+      COALESCE(q.payload #>> '{fields,产品描述}', '') || ' ' ||
+      COALESCE(q.payload #>> '{fields,款式}', '') || ' ' ||
+      COALESCE(q.payload #>> '{fields,材质}', '') || ' ' ||
+      COALESCE(COALESCE(q.payload #>> '{fields,业务员,0,name}', q.payload #>> '{fields,业务员}'), '')
+    )`
+const quoteLegacyIdSearchSql = `LOWER(COALESCE(q.payload #>> '{fields,旧系统ID}', ''))`
+const quoteQuoterSearchSql = `LOWER(COALESCE(COALESCE(q.payload #>> '{fields,报价员,0,name}', q.payload #>> '{fields,报价员}'), ''))`
+
+export function quoteSearchCondition(term: string, addValue: (value: string) => string) {
+  const like = addValue(`%${term}%`)
+  const matches = [
+    `${quoteSearchExpression} LIKE ${like}`,
+    `${quoteLegacyIdSearchSql} LIKE ${like}`,
+    `${quoteQuoterSearchSql} LIKE ${like}`,
+  ]
+  if (/^bj\d{8,12}$/.test(term)) {
+    matches.push(`EXISTS (SELECT 1 FROM business_record_ids bri WHERE bri.module = 'quotation' AND bri.record_id = q.id AND bri.business_id LIKE ${addValue(`${term.toUpperCase()}%`)})`)
+  }
+  return `(${matches.join(' OR ')})`
+}
 
 export function parseQuoteSearchTerms(value: string | undefined) {
   return parseSearchTerms(value)

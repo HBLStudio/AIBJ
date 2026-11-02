@@ -3,12 +3,42 @@ import test from 'node:test'
 import { loadConfig } from '../../shared/config.js'
 import { buildApp } from './app.js'
 import { productionViewSql } from '../../shared/production-order-workflow.js'
+import { productionColumnFilterExpressions, productionListFromSql, productionListFromSqlFor, productionListSkuSql, productionSearchCondition } from './production-order-list-query.js'
 
 function assertSqlBindCount(sql: string, params: unknown[] = []) {
   const indexes = [...sql.matchAll(/\$(\d+)/g)].map((match) => Number(match[1]))
   const required = indexes.length ? Math.max(...indexes) : 0
   assert.equal(params.length, required, `SQL bind count mismatch for: ${sql}`)
 }
+
+test('production search queries business ids only for an SC prefix', () => {
+  const values: string[] = []
+  const add = (value: string) => { values.push(value); return `$${values.length}` }
+  const normal = productionSearchCondition('quote-sku', add)
+  assert.match(normal, /po\.id::text ILIKE/)
+  assert.doesNotMatch(normal, /business_record_ids/)
+  assert.deepEqual(values, ['%quote-sku%'])
+  const byId = productionSearchCondition('sc202611020001', add)
+  assert.match(byId, /module = 'production'/)
+  assert.match(byId, /record_id = po\.id/)
+  assert.equal(values.at(-1), 'SC202611020001%')
+})
+
+test('production count relations follow the predicate instead of the display joins', () => {
+  assert.equal(productionListFromSqlFor('po.deleted_at IS NULL'), 'production_orders po')
+  assert.match(productionListFromSqlFor(productionListSkuSql), /LEFT JOIN quotes q ON q\.id = po\.quote_id/)
+  assert.doesNotMatch(productionListFromSqlFor(productionListSkuSql), /current_pq|LEFT JOIN users/)
+  const orderStatus = productionListFromSqlFor(productionColumnFilterExpressions.orderStatus.expression)
+  assert.match(orderStatus, /current_pq ON true/)
+  assert.doesNotMatch(orderStatus, /LEFT JOIN quotes q|LEFT JOIN users/)
+  const quoter = productionListFromSqlFor(productionColumnFilterExpressions.quoter.expression)
+  assert.match(quoter, /current_pq ON true/)
+  assert.match(quoter, /LEFT JOIN users quoter/)
+  assert.doesNotMatch(quoter, /LEFT JOIN users follower|LEFT JOIN users sales|LEFT JOIN users purchaser/)
+  assert.match(productionListFromSql, /LEFT JOIN quotes q/)
+  assert.match(productionListFromSql, /current_pq ON true/)
+  assert.match(productionListFromSql, /LEFT JOIN users purchaser/)
+})
 
 test('production list total applies column filters while summary keeps overall counts', async () => {
   const captured: Array<{ sql: string; params: unknown[] }> = []
@@ -34,6 +64,8 @@ test('production list total applies column filters while summary keeps overall c
             { view: 'product_media', count: '2' },
             { view: 'remake', count: '1' },
             { view: 'done', count: '27' },
+            { view: 'inbound', count: '26' },
+            { view: 'returned', count: '1' },
             { view: 'void', count: '0' },
           ],
         }
@@ -95,6 +127,8 @@ test('production list total applies column filters while summary keeps overall c
   assert.equal(body.summary.assign, 4)
   assert.equal(body.summary.follow, 2)
   assert.equal(body.summary.product_return, undefined)
+  assert.equal(body.summary.inbound, 26)
+  assert.equal(body.summary.returned, 1)
   assert.equal(body.summary.product_media, 2)
   assert.equal(body.summary.remake, 1)
   assert.equal(body.records.length, 1)
@@ -108,6 +142,7 @@ test('production list total applies column filters while summary keeps overall c
   const filteredTotal = captured.find((item) => item.sql.includes('SELECT COUNT(*)::text AS count'))
   assert.ok(filteredTotal)
   assert.match(filteredTotal.sql, /productionListOrderTypeSql|po\.order_type|po\.payload->'orderType'/)
+  assert.doesNotMatch(filteredTotal.sql, /current_pq|LEFT JOIN users|LEFT JOIN quotes q/)
 
   const listSql = captured.find((item) => item.sql.includes('SELECT po.id, po.feishu_record_id'))?.sql
   assert.ok(listSql)
@@ -139,7 +174,7 @@ test('split cards apply the same predicate to list, total and select-all IDs', a
   } as never
   const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool)
   try {
-    for (const view of ['assign', 'follow', 'product_media', 'remake'] as const) {
+    for (const view of ['assign', 'follow', 'product_media', 'remake', 'inbound', 'returned', 'void'] as const) {
       captured.length = 0
       for (const suffix of ['', '&idsOnly=true']) {
         const response = await app.inject({ method: 'GET', url: `/api/production-workspace?view=${view}${suffix}`, headers: { cookie: 'test_session=session-test' } })
@@ -176,10 +211,18 @@ test('production SKU search uses the same SQL source as the displayed SKU', asyn
     assert.ok(listSql)
     const skuSql = "COALESCE(NULLIF(BTRIM(COALESCE(NULLIF(BTRIM(po.payload->>'followerSku'), ''), NULLIF(BTRIM(po.payload #>> '{fields,SKU(跟单提供)}'), ''), NULLIF(BTRIM(po.payload #>> '{fields,SKU（跟单提供）}'), ''), NULLIF(BTRIM(po.payload #>> '{fields,SKU(跟单填写)}'), ''), NULLIF(BTRIM(po.payload #>> '{fields,SKU（跟单填写）}'), ''), '')), ''), NULLIF(BTRIM(COALESCE(NULLIF(BTRIM(po.sku), ''), NULLIF(BTRIM(po.payload->>'sku'), ''), NULLIF(BTRIM(q.payload #>> '{fields,SKU}'), ''), '')), ''), '')"
     assert.ok(searchSql.includes(skuSql))
+    assert.doesNotMatch(searchSql, /bri\.business_id LIKE/)
+    assert.match(listSql, /LEFT JOIN business_record_ids production_business ON production_business\.module = 'production' AND production_business\.record_id = po\.id/)
+    assert.doesNotMatch(listSql, /SELECT bri\.business_id FROM business_record_ids/)
     assert.ok(listSql.includes('po.sku, po.payload->>\'sku\' AS payload_sku'))
     assert.ok(listSql.includes('q.payload #>> \'{fields,SKU}\' AS quote_sku'))
     assert.ok(listSql.includes('AS business_sku'))
     assert.ok(listSql.includes('AS follower_sku'))
+    captured.length = 0
+    const byId = await app.inject({ method: 'GET', url: '/api/production-workspace?query=sc202611020001', headers: { cookie: 'test_session=session-test' } })
+    assert.equal(byId.statusCode, 200)
+    const idSql = captured.find((sql) => sql.includes('po.id::text ILIKE') && sql.includes('bri.business_id LIKE'))
+    assert.ok(idSql)
   } finally {
     await app.close()
   }

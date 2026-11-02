@@ -1,7 +1,7 @@
 import type { Pool } from 'pg'
-import { businessRecordIdSql } from './business-record-ids.js'
+import { businessRecordIdJoin } from './business-record-ids.js'
 import { quoteSyncMaterialsFor } from '../../shared/quote-sync.js'
-import { laborSyncCandidateExpressions as expressions, laborSyncCandidateFromSql, laborSyncCandidateMaterialSql, laborSyncCandidateSearchSql, laborSyncCandidateStyleSql } from './labor-sync-utils.js'
+import { laborSyncCandidateExpressions as expressions, laborSyncCandidateFromSql, laborSyncCandidateMaterialSql, laborSyncCandidateSearchCondition, laborSyncCandidateStyleSql } from './labor-sync-utils.js'
 import { parsePositiveInt, parseQuoteSearchTerms } from './quote-list-query.js'
 import { syncCandidateFilterConditions } from './quote-sync-utils.js'
 import type { parseSyncCandidateColumnFilters, SyncCandidateColumn } from './sync-candidate-query.js'
@@ -25,13 +25,16 @@ export async function quoteSyncLaborCandidates(pool: Pool, input: {
     `${laborSyncCandidateMaterialSql} IN (${quoteSyncMaterialsFor(input.material).map(addValue).join(', ')})`,
     ...syncCandidateFilterConditions(input.filters, addValue, expressions),
   ]
-  for (const term of parseQuoteSearchTerms(query.query)) conditions.push(`${laborSyncCandidateSearchSql} LIKE ${addValue(`%${term}%`)}`)
+  for (const term of parseQuoteSearchTerms(query.query)) conditions.push(laborSyncCandidateSearchCondition(term, addValue))
   const from = `FROM ${laborSyncCandidateFromSql} WHERE ${conditions.join(' AND ')}`
   const count = await pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total ${from}`, values)
   const list = await pool.query(
-    `SELECT l.id, pq.feishu_record_id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, ${expressions.客户} AS customer, pq.labor_status AS status,
+    `SELECT l.id, pq.feishu_record_id, labor_business.business_id AS business_id, ${expressions.客户} AS customer, pq.labor_status AS status,
             ${expressions.产品描述} AS description, l.updated_at
-       ${from} ORDER BY ${expressions[sortField]} ${direction}, l.id DESC
+       FROM ${laborSyncCandidateFromSql}
+       ${businessRecordIdJoin('labor_business', 'labor', 'l.id')}
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY ${expressions[sortField]} ${direction}, l.id DESC
        LIMIT $${values.length + 1} OFFSET $${values.length + 2}`, [...values, String(pageSize), String((page - 1) * pageSize)],
   )
   return { page, pageSize, total: Number(count.rows[0]?.total ?? 0), candidates: list.rows.map((row) => ({

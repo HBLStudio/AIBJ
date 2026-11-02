@@ -15,9 +15,10 @@ const errorText = (reason: unknown) => {
   return '个人视图同步失败，请检查网络后重试。'
 }
 
-export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsaved, selectedId, onApply, onPublicSelect, onActiveChange, shouldApplyDefault }: {
+export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsaved, selectedId, onApply, onRequestChange, onPublicSelect, onActiveChange, shouldApplyDefault }: {
   unionId?: string | null; roleCodes: string[]; current: ProductionViewState; hasUnsaved: boolean
   selectedId: string | null
+  onRequestChange?: (run: () => void) => void
   onApply: (state: ProductionViewState) => void; onPublicSelect: () => void; onActiveChange: (id: string | null) => void; shouldApplyDefault: boolean
 }) {
   const cacheKey = productionSavedViewsKey(unionId)
@@ -142,7 +143,7 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
   const hasViewChanges = !loading && productionViewStateKey(current) !== productionViewStateKey(baseline)
   useEffect(() => {
     if (!hasViewChanges || !selectedId) return
-    root.current?.querySelector<HTMLElement>('[data-personal-view-item="' + CSS.escape(selectedId) + '"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    root.current?.querySelector<HTMLElement>('[data-personal-view-item="' + CSS.escape(selectedId) + '"] [aria-label="未保存的视图调整"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [hasViewChanges, selectedId])
   const rename = async (item: ProductionSavedView, value: string) => {
     const label = value.trim()
@@ -169,7 +170,7 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
       <button type="button" disabled={busy || hasUnsaved} title={hasUnsaved ? '请先保存或取消业务数据修改' : selected ? '保存到「' + selected.name + '」' : '另存为个人视图'} onClick={(event) => {
         if (selected) void update(selected.id, { state: normalizeProductionView(current) })
         else { placePanel(event); setDraft(normalizeProductionView(current)); setName(''); setCreating(true); setOpenId(null); setError('') }
-      }} className="rounded px-1 py-0.5 font-medium hover:bg-emerald-100 disabled:opacity-50">{busy ? '保存中…' : selected ? '保存' : '另存为视图'}</button>
+      }} className="rounded px-1 py-0.5 font-medium hover:bg-emerald-100 disabled:opacity-50">{busy ? '保存中…' : selected ? '保存个人视图' : '另存为视图'}</button>
       {hasUnsaved && <span className="basis-full text-muted">请先保存或取消业务数据修改</span>}
     </div>
 
@@ -181,7 +182,7 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
         onDrop={(event) => { event.preventDefault(); const id = dragged.current || event.dataTransfer.getData('text/plain'); dragged.current = null; void reorder(id, item.id) }} onDragEnd={() => { dragged.current = null }}
         className={'group inline-flex min-h-9 shrink-0 items-center rounded-control text-sm transition-colors ' + (selectedId === item.id ? 'bg-emerald-50 font-medium text-emerald-800 ring-1 ring-emerald-600/30' : 'text-emerald-800 hover:bg-emerald-50')}>
         {renameId === item.id ? <ProductionViewRenameInput name={item.name} onSave={(value) => rename(item, value)} onFinish={(restoreFocus) => { setRenameId(null); setError(''); if (restoreFocus) requestAnimationFrame(() => root.current?.querySelector<HTMLButtonElement>('[data-personal-view="' + item.id + '"]')?.focus({ preventScroll: true })) }} /> : <button type="button" disabled={busy} data-personal-view={item.id} aria-pressed={selectedId === item.id} title={item.isDefault ? item.name + '（默认视图）' : item.name}
-          onClick={() => { interacted.current = true; if (hasUnsaved) return setError('请先保存或取消未保存的修改，再切换视图。'); onActiveChange(item.id); setOpenId(null); onApply(normalizeProductionView(item.state)); setError(''); setMessage('已打开「' + item.name + '」') }}
+          onClick={() => { interacted.current = true; const apply = () => { onActiveChange(item.id); setOpenId(null); onApply(normalizeProductionView(item.state)); setError(''); setMessage('已打开「' + item.name + '」') }; if (onRequestChange) onRequestChange(apply); else if (!hasUnsaved) apply() }}
           className="inline-flex h-9 min-w-0 items-center gap-1.5 rounded-l-control px-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset">
           <span title="拖拽排序" className="inline-flex shrink-0 cursor-grab active:cursor-grabbing"><GripVertical size={13} className="text-emerald-700/50" aria-hidden="true" /></span><span className="max-w-40 truncate">{item.name}</span>{item.isDefault && <Star size={13} className="shrink-0 fill-emerald-600 text-emerald-600" aria-label="默认视图" />}
         </button>}
@@ -215,7 +216,7 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
           {!confirmDelete ? <button type="button" disabled={busy} onClick={() => setConfirmDelete(true)} className={menuItemClass + ' text-danger hover:bg-danger-surface'}><Trash2 size={15} className="shrink-0" />删除视图</button> : <div role="group" aria-label="删除视图确认" className="space-y-2.5 px-2.5 py-2">
             <p className="break-words text-sm font-medium leading-5 text-ink-strong">删除「{managed.name}」？</p>
             <p className="text-xs leading-5 text-muted">仅删除视图配置，不会删除生产单。</p>
-            <div className="flex justify-end gap-2 pt-0.5"><button type="button" disabled={busy} onClick={() => { setConfirmDelete(false); setError('') }} className="h-8 rounded-control border border-border px-3 text-xs font-medium text-muted hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50">取消</button><button type="button" disabled={busy} onClick={() => void remove(managed)} className="h-8 rounded-control bg-danger px-3 text-xs font-medium text-white hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50">{busy ? '删除中…' : '确认删除'}</button></div>
+            <div className="flex justify-end gap-2 pt-0.5"><button type="button" disabled={busy} onClick={() => { setConfirmDelete(false); setError('') }} className="h-8 rounded-control border border-border px-3 text-xs font-medium text-muted hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50">取消</button><button type="button" disabled={busy} onClick={() => { if (selectedId === managed.id && onRequestChange) onRequestChange(() => { void remove(managed) }); else void remove(managed) }} className="h-8 rounded-control bg-danger px-3 text-xs font-medium text-white hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50">{busy ? '删除中…' : '确认删除'}</button></div>
           </div>}
         </div>
       </> : null}

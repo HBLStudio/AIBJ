@@ -1,4 +1,4 @@
-import { businessRecordIdSql } from './business-record-ids.js'
+import { businessRecordIdJoin } from './business-record-ids.js'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
@@ -18,7 +18,7 @@ import {
   parseQuoteSearchTerms,
   quoteColumnFilterExpressions,
   quoteFilterExpressions,
-  quoteSearchExpression,
+  quoteSearchCondition,
   quoteSortExpressions,
   quoteStatusValues,
   type QuoteColumnFilter,
@@ -51,7 +51,7 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
     if (scopeCondition) conditions.push(scopeCondition)
     const status = quoteStatusValues[query.status ?? 'all']
     if (query.status && status === undefined) return reply.code(400).send({ error: 'invalid_status' })
-    for (const term of parseQuoteSearchTerms(query.query)) conditions.push(`${quoteSearchExpression} LIKE ${addValue(`%${term}%`)}`)
+    for (const term of parseQuoteSearchTerms(query.query)) conditions.push(quoteSearchCondition(term, addValue))
     if (query.material) conditions.push(`q.payload #>> '{fields,材质}' ILIKE ${addValue(`%${query.material}%`)}`)
     if (query.salesperson) conditions.push(`COALESCE(q.payload #>> '{fields,业务员,0,name}', q.payload #>> '{fields,业务员}') ILIKE ${addValue(`%${query.salesperson}%`)}`)
     if (query.quoter) conditions.push(`COALESCE(q.payload #>> '{fields,报价员,0,name}', q.payload #>> '{fields,报价员}') ILIKE ${addValue(`%${query.quoter}%`)}`)
@@ -121,7 +121,7 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
       : quoteListDefaultOrderSql
     const list = pool.query(
       `SELECT q.id, q.owner_id, q.feishu_record_id, q.status, q.payload, q.updated_at, q.created_at, q.upload_batch_id, q.upload_seq, q.final_amount,
-              q.created_at_cursor, q.review_submitted_at, ${businessRecordIdSql('quotation', 'q.id')} AS business_id, submitted.submitted_at AS submit_review_at, q.urgent_at,
+              q.created_at_cursor, q.review_submitted_at, quote_business.business_id AS business_id, submitted.submitted_at AS submit_review_at, q.urgent_at,
               approved.approved_at, approved.approved_by_name, approved.approved_by_union_id, approved.approved_by_avatar_url,
               submitted.submitted_by_name, submitted.submitted_by_union_id, submitted.submitted_by_avatar_url,
               returned.returned_at, returned.returned_by_name, returned.returned_by_union_id, returned.returned_by_avatar_url,
@@ -143,6 +143,7 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
          ORDER BY ${orderBy}, q.id DESC
          LIMIT $${listValues.length - 1} OFFSET $${listValues.length}
        ) q
+       ${businessRecordIdJoin('quote_business', 'quotation', 'q.id')}
        LEFT JOIN users salesperson_user ON salesperson_user.feishu_union_id = ${personUnionIdSql('业务员')}
        LEFT JOIN users quoter_user ON quoter_user.feishu_union_id = ${personUnionIdSql('报价员')}
        LEFT JOIN quote_recognition_views recognition_view
