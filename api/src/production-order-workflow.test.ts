@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { productionColumnFilterExpressions, productionCreateMethodLabelSql } from './production-order-list-query.js'
+import { productionColumnFilterExpressions, productionCreateMethodLabelSql, productionStatusFilterOptions, productionStatusFilterSql } from './production-order-list-query.js'
 import {
   exclusiveOrderType,
   inferProductionCreateMethod,
@@ -94,6 +94,21 @@ test('uses 人工创建 and 系统创建 consistently in production source label
 
 test('does not expose the ambiguous labor association as a selectable order status', () => {
   assert.deepEqual(productionColumnFilterExpressions.orderStatus.options, ['未下发', '已下发', '已变更', '已撤回'])
+})
+
+test('production status column filter separates inbound, returned and void terminal outcomes', () => {
+  const sql = productionStatusFilterSql('orders')
+  assert.match(sql, /WHEN COALESCE\(orders\.remake_result, ''\) = '确认退货' THEN '退货'/)
+  assert.match(sql, /WHEN NOT .*orders\.void_status.* AND .*orders\.workflow_status.* THEN '入库发货'/s)
+  assert.match(sql, /WHEN \(COALESCE\(orders\.workflow_status, ''\) = '已作废' OR COALESCE\(orders\.void_status, ''\) = '作废'\)/)
+  assert.match(sql, /AND COALESCE\(orders\.remake_result, ''\) <> '确认退货' THEN '作废'/)
+  assert.ok(sql.indexOf("THEN '退货'") < sql.indexOf("THEN '入库发货'"), 'return must win over completion')
+  assert.ok(!productionStatusFilterOptions.includes('已完成'))
+  assert.ok(!productionStatusFilterOptions.includes('已作废'))
+  assert.deepEqual(productionColumnFilterExpressions.status.options, productionStatusFilterOptions)
+  assert.ok(productionStatusFilterOptions.includes('入库发货'))
+  assert.ok(productionStatusFilterOptions.includes('退货'))
+  assert.ok(productionStatusFilterOptions.includes('作废'))
 })
 
 test('complete and void views use workflow status first', () => {

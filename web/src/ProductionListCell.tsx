@@ -25,7 +25,7 @@ export function productionCell(field: string, record: ProductionListRecord, atta
   if (field === 'productionRequirements') return <p className="line-clamp-3 whitespace-normal leading-5" style={workspaceListTextClampStyle}>{record.productionRequirements || '未填写'}</p>
   if (field === 'followerRequirements') return <p className="line-clamp-3 whitespace-normal leading-5" style={workspaceListTextClampStyle}>{record.followerRequirements || '未填写'}</p>
   if (field === 'orderType') return record.orderType ? <DataWorkspaceSelectTag value={record.orderType} /> : '—'
-  if (field === 'status') return <StatusBadge status={record.status}>{productionStatusDisplayLabel(record.status, record.orderType, record.laborStatus)}</StatusBadge>
+  if (field === 'status') return <StatusBadge status={record.outcome ?? record.status}>{productionStatusDisplayLabel(record.outcome ?? record.status, record.orderType, record.laborStatus)}</StatusBadge>
   if (field === 'orderStatus') return record.relatedQuoteAmbiguous ? <StatusBadge>关联工费记录不唯一</StatusBadge> : record.orderStatus ? <StatusBadge>{record.orderStatus}</StatusBadge> : '—'
   if (field === 'salePrice') return record.salePrice ? <span className="font-medium">{record.salePrice.amount}</span> : '—'
   if (field === 'saleCurrency') return productionFieldValue(field, record) ? <DataWorkspaceSelectTag value={productionFieldValue(field, record)} /> : '—'

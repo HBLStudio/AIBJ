@@ -6,6 +6,7 @@ import {
   localProductionPayloadFromFeishu,
   preservePendingProductionClockFields,
   productionListSku,
+  productionListOutcome,
   productionListStatus,
   productionProcurementOrderedAtFields,
   productionUpdateFields,
@@ -65,6 +66,12 @@ test('list SKU only uses SKU fields, not 生产要求 text', () => {
   assert.equal(productionListStatus({ workflowStatus: '待确认CAD', voided: false, complete: false, cadResult: null, orderType: '样品', sampleResult: null }), '待确认CAD')
   assert.equal(productionListStatus({ workflowStatus: '待确认CAD', needsCadConfirmation: false, handlerUnionId: 'follower', voided: false, complete: false, cadResult: null, orderType: '样品', sampleResult: null }), '待确认供应商')
   assert.equal(productionListStatus({ needsCadConfirmation: false, handlerUnionId: 'follower', voided: false, complete: false, cadResult: null, orderType: '样品', sampleResult: null }), '待确认供应商')
+  assert.equal(productionListStatus({ workflowStatus: '已完成', voided: false, complete: true, cadResult: null, orderType: '样品', sampleResult: '入库发货' }), '已完成')
+  assert.equal(productionListOutcome({ workflowStatus: '已完成', voided: false, complete: true, cadResult: null, orderType: '样品', sampleResult: '入库发货' }), '入库发货')
+  assert.equal(productionListOutcome({ workflowStatus: '已作废', remakeResult: '确认退货', voided: true, complete: false, cadResult: null, orderType: '样品', sampleResult: null }), '退货')
+  assert.equal(productionListOutcome({ workflowStatus: '已作废', voided: true, complete: false, cadResult: null, orderType: '样品', sampleResult: null }), '作废')
+  assert.equal(productionListStatus({ workflowStatus: '待确认作废', voided: false, complete: false, cadResult: null, orderType: '样品', sampleResult: null }), '待确认作废')
+  assert.equal(productionListOutcome({ workflowStatus: '待确认作废', voided: false, complete: false, cadResult: null, orderType: '样品', sampleResult: null }), null)
   assert.equal(
     firstProductionImage('po-1', [{ asset_id: 'accce8dc-3606-4592-a144-a6de95520ffc', file_token: 'tok', name: 'image.png' }])?.url,
     '/api/production-workspace/po-1/images/accce8dc-3606-4592-a144-a6de95520ffc',

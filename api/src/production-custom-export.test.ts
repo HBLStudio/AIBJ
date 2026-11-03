@@ -3,16 +3,21 @@ import test from 'node:test'
 import Fastify from 'fastify'
 import cookie from '@fastify/cookie'
 import ExcelJS from 'exceljs'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import sharp from 'sharp'
 import type { Pool } from 'pg'
 import { loadConfig } from '../../shared/config.js'
 import { parseProductionCustomExportBody, registerProductionCustomExportRoutes } from './production-custom-export.js'
 import { buildApp } from './app.js'
+import { feishuMediaCache, FEISHU_MEDIA_CACHE_DIR } from './feishu-media-cache.js'
 
 const preference = '/api/production-workspace/custom-export/preference'
 const endpoint = '/api/production-workspace/custom-export'
 const fields = ['remark', 'sku']
 
-async function fixture(options: { unionId?: string; role?: string; authenticated?: boolean; store?: Map<string, unknown>; rows?: Record<string, unknown>[]; broken?: boolean; fullApp?: boolean } = {}) {
+async function fixture(options: { unionId?: string; role?: string; authenticated?: boolean; store?: Map<string, unknown>; rows?: Record<string, unknown>[]; broken?: boolean; fullApp?: boolean; dataDir?: string; assets?: Map<string, { storage_path: string; content_type: string; original_name: string }> } = {}) {
   const unionId = options.unionId ?? 'sales-union'
   const store = options.store ?? new Map<string, unknown>()
   const queries: string[] = []
@@ -27,9 +32,10 @@ async function fixture(options: { unionId?: string; role?: string; authenticated
       return { rows: store.has(values[0] as string) ? [{ fields: store.get(values[0] as string) }] : [] }
     }
     if (query.includes('FROM production_orders po')) return { rows: options.rows ?? [] }
+    if (query.includes('FROM file_assets')) return { rows: options.assets?.has(String(values[0])) ? [options.assets.get(String(values[0]))] : [] }
     return { rows: [] }
   } } as unknown as Pool
-  const config = loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session' })
+  const config = loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', ...(options.dataDir ? { BUSINESS_DATA_DIR: options.dataDir } : {}) })
   const app = options.fullApp ? await buildApp(config, pool) : Fastify()
   if (!options.fullApp) {
     await app.register(cookie)
@@ -90,4 +96,48 @@ test('export writes the requested columns in selection order and rejects hidden 
 test('custom export rejects an empty selection before querying records', () => {
   assert.throws(() => parseProductionCustomExportBody({ recordIds: [], fields: ['sku'] }, ['sales']), /production_custom_export_invalid/)
   assert.throws(() => parseProductionCustomExportBody({ recordIds: ['order-1'], fields: ['sku'] }, ['super_admin']), /production_custom_export_forbidden/)
+})
+
+test('HTTP export embeds local and cached Feishu pictures across all attachment fields', async (t) => {
+  const prefix = path.resolve(os.tmpdir(), 'aibj-custom-export-')
+  const dataDir = await fs.mkdtemp(prefix)
+  t.after(async () => {
+    assert(path.resolve(dataDir).startsWith(prefix))
+    await fs.rm(dataDir, { recursive: true, force: true })
+  })
+  const localId = '11111111-1111-4111-8111-111111111111'
+  const missingId = '22222222-2222-4222-8222-222222222222'
+  const buffer = await sharp({ create: { width: 120, height: 60, channels: 4, background: '#b0893d' } }).png().toBuffer()
+  await fs.writeFile(path.join(dataDir, 'local.png'), buffer)
+  await feishuMediaCache(path.join(dataDir, FEISHU_MEDIA_CACHE_DIR)).load('cached-test-image', undefined, async () => ({ buffer, contentType: 'image/png' }))
+  const local = { asset_id: localId, name: 'image.png', content_type: 'image/png' }
+  const cached = { file_token: 'cached-test-image', name: 'image.png' }
+  const record = {
+    ...row('a', 'SC-A'), product_images: [local, cached],
+    list_payload: {
+      customerLogos: [cached], cadImages: [local], packagingImages: [cached], sampleImages: [local],
+      moldImages: [cached, { asset_id: missingId, name: 'missing.png' }, { file_token: 'not-read', name: 'mold.mp4' }],
+      finalConfirmationImages: [local], dxfFiles: [{ file_token: 'not-read', name: 'drawing.dxf' }],
+    },
+  }
+  const f = await fixture({ dataDir, rows: [record], assets: new Map([[localId, { storage_path: 'local.png', content_type: 'image/png', original_name: 'image.png' }]]) })
+  t.after(() => f.app.close())
+  const response = await f.request('POST', endpoint, {
+    recordIds: ['a'], fields: ['customerLogos', 'sku', 'image', 'cadImages', 'dxfFiles', 'packagingImages', 'sampleImages', 'moldImages', 'finalConfirmationImages'],
+  })
+  assert.equal(response.statusCode, 200)
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(response.rawPayload)
+  const sheet = workbook.getWorksheet('生产单')!
+  assert.equal(sheet.getImages().length, 8)
+  assert.deepEqual(sheet.getImages().map((picture) => picture.range.tl.nativeCol), [0, 2, 2, 3, 5, 6, 7, 8])
+  assert.equal(sheet.getCell('C2').value, null)
+  assert.equal(sheet.getCell('E2').value, 'drawing.dxf')
+  assert.match(String(sheet.getCell('H2').value), /missing\.png（图片未导出/)
+  assert.match(String(sheet.getCell('H2').value), /mold\.mp4/)
+  assert(f.queries.some((query) => query.includes('FROM file_assets')))
+  assert(!f.queries.some((query) => /^(INSERT|UPDATE|DELETE)/.test(query)))
+  const reads = f.queries.length
+  assert.equal((await f.request('POST', endpoint, { recordIds: ['a', 'hidden'], fields: ['image'] })).statusCode, 403)
+  assert(!f.queries.slice(reads).some((query) => query.includes('FROM file_assets')))
 })

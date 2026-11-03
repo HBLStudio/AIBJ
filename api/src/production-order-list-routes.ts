@@ -31,6 +31,7 @@ hasProductionWorkspaceAccess,
 import {
 listProductionImages,
 productionListSku,
+productionListOutcome,
 productionListStatus
 } from './production-order-fields.js'
 import {
@@ -392,6 +393,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
           quoteSku: row.quote_sku,
         })
         const productImages = listProductionImages(row.id, row.product_images, '产品图')
+        const statusInput = { createMethod: row.create_method, workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, remakeResult: row.remake_result, voided, complete, cadResult: row.cad_result, orderType, sampleResult: row.sample_result, needsCadConfirmation: row.payload_needs_cad_confirmation !== 'false' }
         return {
           ...productionListExtraValues(row.id, row.list_payload, canSeeSupplier, canSeeConfirmedLaborFee),
           id: row.id,
@@ -412,7 +414,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
           createMethod: row.create_method,
           createMethodLabel: productionCreateMethodLabel(row.create_method),
           orderType,
-          status: productionListStatus({ createMethod: row.create_method, workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, voided, complete, cadResult: row.cad_result, orderType, sampleResult: row.sample_result, needsCadConfirmation: row.payload_needs_cad_confirmation !== 'false' }),
+          status: productionListStatus(statusInput),
+          outcome: productionListOutcome(statusInput),
           laborStatus: row.labor_status,
           cadResult: row.cad_result,
           sampleResult: row.sample_result,

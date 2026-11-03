@@ -4,7 +4,7 @@ export const PRODUCTION_CUSTOM_EXPORT_PREFERENCE_PATH = '/api/production-workspa
 export const PRODUCTION_CUSTOM_EXPORT_PATH = '/api/production-workspace/custom-export'
 export const MAX_PRODUCTION_CUSTOM_EXPORT_RECORDS = 5000
 
-/** Labels match the production list. Image and file columns export file names, not embedded files. */
+/** Labels match the production list. Images are embedded in their selected columns; other files keep their names. */
 export const PRODUCTION_CUSTOM_EXPORT_FIELDS = [
   { id: 'image', label: '产品图' },
   { id: 'mabangOrder', label: '马帮单号' },

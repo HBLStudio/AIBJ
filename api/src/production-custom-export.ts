@@ -32,7 +32,8 @@ import {
   productionSalePriceRmbSql,
   productionSalePriceSql,
 } from './production-order-list-query.js'
-import { createProductionCustomExportWorkbook } from './production-custom-export-workbook.js'
+import { createProductionCustomExportWorkbook, ProductionCustomExportTooLargeError } from './production-custom-export-workbook.js'
+import { loadProductionCustomExportAttachment } from './production-custom-export-images.js'
 import { productionCustomExportCells, productionCustomExportSource } from './production-custom-export-values.js'
 
 const fieldSchema = z.array(z.string().trim().min(1).max(100)).min(1).max(PRODUCTION_CUSTOM_EXPORT_FIELDS.length)
@@ -168,12 +169,17 @@ export async function registerProductionCustomExportRoutes(app: FastifyInstance,
     try {
       const parsed = parseProductionCustomExportBody(request.body, auth.roles)
       const rows = await loadProductionCustomExportRows(auth.pool, config, { ...parsed, roles: auth.roles, unionId: auth.unionId })
-      const workbook = await createProductionCustomExportWorkbook({ fields: parsed.fields, headers: parsed.fields.map(productionCustomExportLabel), rows })
+      const workbook = await createProductionCustomExportWorkbook({
+        fields: parsed.fields, headers: parsed.fields.map(productionCustomExportLabel), rows,
+        loadAttachment: (ref) => loadProductionCustomExportAttachment(auth.pool, config, ref),
+        onImageFailure: (failure) => request.log.warn(failure, 'Production custom export image unavailable'),
+      })
       return reply.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         .header('content-disposition', `attachment; filename="production-custom-export.xlsx"; filename*=UTF-8''${encodeURIComponent(workbook.fileName)}`)
         .send(workbook.buffer)
     } catch (error) {
       if (error instanceof ProductionCustomExportError) return reply.code(error.status).send({ error: error.code, requestId: request.id })
+      if (error instanceof ProductionCustomExportTooLargeError) return reply.code(413).send({ error: 'production_custom_export_too_large', requestId: request.id })
       return failed(request, reply, error, 'production_custom_export_failed')
     }
   })

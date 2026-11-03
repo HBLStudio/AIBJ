@@ -163,6 +163,7 @@ export function productionListStatus(input: {
   createMethod?: string | null
   workflowStatus?: string | null
   handlerUnionId?: string | null
+  remakeResult?: string | null
   voided: boolean
   complete: boolean
   cadResult: string | null
@@ -170,17 +171,27 @@ export function productionListStatus(input: {
   sampleResult: string | null
   needsCadConfirmation?: boolean | null
 }) {
+  // Keep the workflow status canonical. Terminal business outcomes are
+  // exposed separately so action and timeline consumers keep seeing the
+  // state-machine values they already understand.
+  if (input.complete && !input.voided) return '已完成'
+  if (input.voided) return '已作废'
   if (!input.voided && !input.complete && input.needsCadConfirmation === false && input.workflowStatus?.trim() && ['待提交CAD', '待确认CAD'].includes(input.workflowStatus.trim())) return '待确认供应商'
   if (!input.voided && !input.complete && input.createMethod !== 'sample_to_bulk' && input.needsCadConfirmation !== false && input.workflowStatus?.trim() === '待确认供应商' && !input.cadResult?.trim()) return '待提交CAD'
   if (input.workflowStatus?.trim()) return normalizeProductionStatus(input.workflowStatus)
-  if (input.voided) return '已作废'
-  if (input.complete) return '已完成'
   if (!input.handlerUnionId?.trim()) return '待指派跟单员'
   if (input.needsCadConfirmation === false) return '待确认供应商'
   if (input.cadResult === '重画') return '待提交CAD'
   if (!input.cadResult) return '待提交CAD'
   if (input.orderType === '样品' && !input.sampleResult) return '待确认样品'
   return '工费确认中'
+}
+
+export function productionListOutcome(input: Parameters<typeof productionListStatus>[0]) {
+  if (input.remakeResult === '确认退货') return '退货'
+  if (input.complete && !input.voided) return '入库发货'
+  if (input.voided) return '作废'
+  return null
 }
 
 export function firstProductionImage(

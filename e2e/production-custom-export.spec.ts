@@ -47,6 +47,7 @@ test('sales snapshot the current columns, reorder them, and export the selection
   await page.getByRole('checkbox', { name: '选择生产单 SC202611020001' }).check()
   await page.getByRole('button', { name: '自定义导出', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '自定义导出' })
+  await expect(dialog).toContainText('图片嵌入对应列，其他附件保留文件名；图片未能导出时会在单元格中注明。')
   await expect(dialog.getByRole('checkbox', { name: '导出供应商' })).toHaveCount(0)
   await expect.poll(() => fixture.saves.length).toBe(1)
   const snapshot = fixture.saves[0]!

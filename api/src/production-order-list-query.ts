@@ -1,6 +1,6 @@
 import { businessRecordIdPrefixSql, businessRecordIdSql } from './business-record-ids.js'
 import { fieldTypesFromExpressions, type ColumnFilterExpression } from './list-column-filters.js'
-import { PRODUCTION_CAD_RESULTS, PRODUCTION_SAMPLE_RESULTS, PRODUCTION_ORDER_TYPES, PRODUCTION_WORKFLOW_STATUSES } from '../../shared/production-order-workflow.js'
+import { PRODUCTION_CAD_RESULTS, PRODUCTION_SAMPLE_RESULTS, PRODUCTION_ORDER_TYPES, PRODUCTION_WORKFLOW_STATUSES, productionDoneSql, productionVoidSql } from '../../shared/production-order-workflow.js'
 import { SALE_CURRENCIES } from '../../shared/currencies.js'
 import { productionExtraColumnExpressions } from './production-order-list-extra-fields.js'
 
@@ -145,6 +145,25 @@ export function productionStatusSql(alias = 'po') {
   END`
 }
 
+// The list's terminal status filter uses business outcomes instead of the
+// storage workflow values, so inbound shipments and returns stay distinct.
+export function productionStatusFilterSql(alias = 'po') {
+  return `CASE
+    WHEN COALESCE(${alias}.remake_result, '') = '确认退货' THEN '退货'
+    WHEN NOT ${productionVoidSql(alias)} AND ${productionDoneSql(alias)} THEN '入库发货'
+    WHEN (COALESCE(${alias}.workflow_status, '') = '已作废' OR COALESCE(${alias}.void_status, '') = '作废')
+      AND COALESCE(${alias}.remake_result, '') <> '确认退货' THEN '作废'
+    ELSE ${productionStatusSql(alias)}
+  END`
+}
+
+export const productionStatusFilterOptions = [
+  ...PRODUCTION_WORKFLOW_STATUSES.filter((status) => status !== '已完成' && status !== '已作废'),
+  '入库发货',
+  '退货',
+  '作废',
+] as const
+
 export const productionCreateMethodLabelSql = `CASE po.create_method WHEN 'manual' THEN '人工创建' ELSE '系统创建' END`
 
 export const productionColumnFilterExpressions = {
@@ -156,7 +175,7 @@ export const productionColumnFilterExpressions = {
   productionRequirements: { expression: productionBusinessRequirementsSql, type: 'text' },
   followerRequirements: { expression: productionFollowerRequirementsSql, type: 'text' },
   orderType: { expression: productionListOrderTypeSql, type: 'select', options: PRODUCTION_ORDER_TYPES },
-  status: { expression: productionStatusSql(), type: 'select', options: PRODUCTION_WORKFLOW_STATUSES },
+  status: { expression: productionStatusFilterSql(), type: 'select', options: productionStatusFilterOptions },
   orderStatus: { expression: `CASE WHEN ${productionRelatedQuoteAmbiguousSql} THEN '关联工费记录不唯一' ELSE COALESCE(${productionRelatedQuoteStatusSql}, '') END`, type: 'select', options: ['未下发', '已下发', '已变更', '已撤回'] },
   salePrice: { expression: productionSalePriceNumberSql, type: 'number' },
   saleCurrency: { expression: productionSaleCurrencySql, type: 'select', options: [...SALE_CURRENCIES] },
@@ -189,7 +208,7 @@ export const productionSortExpressions: Record<string, string> = {
   productionRequirements: productionBusinessRequirementsSql,
   followerRequirements: productionFollowerRequirementsSql,
   orderType: productionListOrderTypeSql,
-  status: productionStatusSql(),
+  status: productionStatusFilterSql(),
   orderStatus: `CASE WHEN ${productionRelatedQuoteAmbiguousSql} THEN '关联工费记录不唯一' ELSE COALESCE(${productionRelatedQuoteStatusSql}, '') END`,
   salePrice: productionSalePriceNumberSql,
   saleCurrency: productionSaleCurrencySql,

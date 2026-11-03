@@ -1,5 +1,5 @@
 import { productionListExtraValues } from './production-order-list-extra-fields.js'
-import { listProductionImages, productionListSku, productionListStatus } from './production-order-fields.js'
+import { listProductionImages, productionListOutcome, productionListSku, productionListStatus } from './production-order-fields.js'
 import {
   productionCreateMethodLabel,
   productionIsComplete,
@@ -8,6 +8,9 @@ import {
   productionStatusDisplayLabel,
 } from '../../shared/production-order-workflow.js'
 import type { ProductionCustomExportFieldId } from '../../shared/production-custom-export.js'
+import type { ProductionCustomExportAttachment } from './production-custom-export-images.js'
+
+export type ProductionCustomExportCell = string | { attachments: ProductionCustomExportAttachment[] }
 
 export type ProductionCustomExportSource = {
   id: string
@@ -113,15 +116,14 @@ function formatExportDateTime(value: string | null) {
   return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')}:${get('second')}`
 }
 
-function attachmentNames(value: unknown) {
-  if (!Array.isArray(value)) return ''
-  return value.map((item) => item && typeof item === 'object' && 'name' in item ? String(item.name ?? '').trim() : '').filter(Boolean).join('\n')
+function attachmentCell(value: ReturnType<typeof listProductionImages>): ProductionCustomExportCell {
+  return { attachments: value.map(({ fileToken, name, contentType }) => ({ fileToken, name, contentType })) }
 }
 
 function extraText(extra: Record<string, unknown>, field: string) {
   const value = extra[field]
   if (typeof value === 'boolean') return value ? '是' : '否'
-  if (Array.isArray(value)) return attachmentNames(value)
+  if (Array.isArray(value)) return attachmentCell(value as ReturnType<typeof listProductionImages>)
   if (value == null) return ''
   return String(value)
 }
@@ -159,8 +161,8 @@ export function productionCustomExportCells(
   const extra = productionListExtraValues(source.id, source.listPayload, access.canSeeSupplier, access.canSeeConfirmedLaborFee)
   const hasPrice = source.salePrice != null && source.salePrice !== ''
   const currency = source.saleCurrency || (hasPrice ? 'CNY' : '')
-  const values: Record<string, string> = {
-    image: attachmentNames(listProductionImages(source.id, source.productImages, '产品图')),
+  const values: Record<string, ProductionCustomExportCell> = {
+    image: attachmentCell(listProductionImages(source.id, source.productImages, '产品图')),
     mabangOrder: source.mabangOrder ?? '',
     sku: productionListSku({ sku: source.businessSku || source.sku, followerSku: visibleFollowerSku, payloadSku: source.payloadSku, quoteSku: source.quoteSku }),
     businessSku: source.businessSku ?? '',
@@ -168,8 +170,13 @@ export function productionCustomExportCells(
     productionRequirements: source.businessRequirements ?? '',
     followerRequirements: source.followerRequirements ?? '',
     orderType: orderType ?? '',
-    status: productionStatusDisplayLabel(productionListStatus({
+    status: productionListOutcome({
       createMethod: source.createMethod, workflowStatus: source.workflowStatus, handlerUnionId: source.handlerUnionId,
+      remakeResult: source.remakeResult,
+      voided, complete, cadResult: source.cadResult, orderType, sampleResult: source.sampleResult, needsCadConfirmation: needsCad,
+    }) || productionStatusDisplayLabel(productionListStatus({
+      createMethod: source.createMethod, workflowStatus: source.workflowStatus, handlerUnionId: source.handlerUnionId,
+      remakeResult: source.remakeResult,
       voided, complete, cadResult: source.cadResult, orderType, sampleResult: source.sampleResult, needsCadConfirmation: needsCad,
     }), orderType, source.laborStatus),
     orderStatus: source.contractStatus ?? '',

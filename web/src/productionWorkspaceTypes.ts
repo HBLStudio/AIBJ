@@ -31,6 +31,7 @@ export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(t
   createMethodLabel: string
   orderType: string | null
   status: string
+  outcome?: string | null
   laborStatus?: string | null
   cadResult: string | null
   sampleResult: string | null
@@ -52,6 +53,10 @@ const legacyCreateMethodLabels = new Set(['报价系统', 'Excel 直建', '涨�
 
 export function normalizeProductionColumnFilters(filters: WorkspaceColumnFilter[]) {
   return filters.filter((filter) => filter.field !== 'cadResult').map((filter) => {
+    if (filter.field === 'status') {
+      const values = [...new Set(filter.values.flatMap((value) => value === '已完成' ? ['入库发货'] : value === '已作废' ? ['退货', '作废'] : [value]))]
+      return { ...filter, values }
+    }
     if (filter.field === 'laborFlow') {
       const values = [...new Set(filter.values.map((value) => value === '需要工费审核' ? '是' : value === '直接合同下单' ? '否' : value))]
       return { ...filter, values }
@@ -130,7 +135,7 @@ export const productionFields: WorkspaceField[] = [
   productionField('expectedQuantity', '预计大货数量', 'number', 132),
   productionField('needsCadConfirmation', '需要确认CAD', 'status', 164, { options: ['是', '否'] }),
   productionField('needsMold', '需要确认模具', 'status', 164, { options: ['是', '否'] }),
-  productionField('status', '流程状态', 'status', 164, { options: ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '工费确认中', '待合同下单', '待提交模具影像', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废', '已完成', '已作废'] }),
+  productionField('status', '流程状态', 'status', 164, { options: ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '工费确认中', '待合同下单', '待提交模具影像', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废', '入库发货', '退货', '作废'] }),
   productionField('orderStatus', '下单状态', 'status', 128, { options: ['未下发', '已下发', '已变更', '已撤回'] }),
   productionField('salePrice', '售价（原币）', 'number', 116),
   productionField('saleCurrency', '售价单位', 'status', 100, { options: [...SALE_CURRENCIES] }),
@@ -202,7 +207,7 @@ export function productionFieldValue(field: string, record: ProductionListRecord
   if (field === 'productionRequirements') return record.productionRequirements ?? ''
   if (field === 'followerRequirements') return record.followerRequirements ?? ''
   if (field === 'orderType') return record.orderType ?? ''
-  if (field === 'status') return productionStatusDisplayLabel(record.status, record.orderType, record.laborStatus)
+  if (field === 'status') return productionStatusDisplayLabel(record.outcome ?? record.status, record.orderType, record.laborStatus)
   if (field === 'orderStatus') return record.orderStatus ?? ''
   if (field === 'salePrice') return record.salePrice ? String(record.salePrice.amount) : ''
   if (field === 'saleCurrency') return record.saleCurrency ?? record.salePrice?.currency ?? ''

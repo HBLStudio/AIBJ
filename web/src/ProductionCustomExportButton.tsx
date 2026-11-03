@@ -188,7 +188,7 @@ function ProductionCustomExportDialog({
       <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="自定义导出" className="ui-dialog flex max-h-[min(760px,calc(100vh-32px))] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-[#dce5e6] bg-white shadow-xl outline-none">
         <header className="border-b border-[#edf1f2] px-5 py-4">
           <h2 className="text-lg font-semibold text-[#1f3038]">自定义导出</h2>
-          <p className="mt-1 text-sm leading-6 text-[#607078]">勾选要导出的字段，拖拽或用上下箭头调整顺序。图片和附件导出为文件名。配置只保存在当前账号。</p>
+          <p className="mt-1 text-sm leading-6 text-[#607078]">勾选要导出的字段，拖拽或用上下箭头调整顺序。图片嵌入对应列，其他附件保留文件名；图片未能导出时会在单元格中注明。配置只保存在当前账号。</p>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
           {phase === 'loading' ? <p className="px-2 py-6 text-sm text-[#607078]">正在读取导出字段…</p> : <ul aria-label="导出字段" className="space-y-1">

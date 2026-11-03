@@ -32,6 +32,7 @@ firstProductionImage,
 productionAttachmentImages,
 productionImageKeys,
 productionListSku,
+productionListOutcome,
 productionListStatus,
 } from './production-order-fields.js'
 import { registerProductionListRoutes } from './production-order-list-routes.js'
@@ -175,13 +176,14 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     const isSuperAdmin = roles.has('super_admin')
     const isSalesOwner = canCreateProductionOrder(roles) && row.salesperson_union_id === session.unionId
     const isAssignedFollower = roles.has('order_follower') && (row.handler_union_id === session.unionId || payload.handlerId === session.unionId) && productionAssignmentSubmitted(row.workflow_status)
+    const statusInput = { createMethod: row.create_method, workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, remakeResult: row.remake_result, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result, needsCadConfirmation: productionNeedsCadConfirmation(payload) }
     const fieldPermissions = productionDetailFieldPermissions({
       salesPolicy: actionKeys.has('production.order.edit_sales'),
       followerPolicy: actionKeys.has('production.order.edit_follower'),
       isSuperAdmin,
       isSalesOwner,
       isAssignedFollower,
-      workflowStatus: productionListStatus({ createMethod: row.create_method, workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result, needsCadConfirmation: productionNeedsCadConfirmation(payload) }),
+      workflowStatus: productionListStatus(statusInput),
     })
     const actionCapabilities = productionDetailActionCapabilities({ isSuperAdmin, isSalesOwner, isAssignedFollower })
     const allowedActions = productionActionsFor(state, {
@@ -199,7 +201,8 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       createMethod: row.create_method,
       createMethodLabel: productionCreateMethodLabel(row.create_method),
       orderType: row.order_type,
-      status: productionListStatus({ createMethod: row.create_method, workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result, needsCadConfirmation: productionNeedsCadConfirmation(payload) }),
+      status: productionListStatus(statusInput),
+      outcome: productionListOutcome(statusInput),
       laborStatus: row.labor_status,
       actions: allowedActions,
       canSeeSupplier,

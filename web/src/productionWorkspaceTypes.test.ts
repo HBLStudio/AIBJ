@@ -142,6 +142,19 @@ test('normalizes legacy production creation labels to 系统创建', () => {
   ])
 })
 
+test('production status column filters migrate legacy terminal labels to distinct outcomes', () => {
+  const statusField = productionFieldById.get('status')
+  assert.deepEqual(statusField?.options?.slice(-3), ['入库发货', '退货', '作废'])
+  assert.equal(statusField?.options?.includes('已完成'), false)
+  assert.equal(statusField?.options?.includes('已作废'), false)
+  assert.deepEqual(normalizeProductionColumnFilters([
+    { field: 'status', values: ['已完成', '退货', '已作废', '作废', '退货'] },
+  ]), [{ field: 'status', values: ['入库发货', '退货', '作废'] }])
+  assert.deepEqual(normalizeProductionColumnFilters([
+    { field: 'status', values: ['已作废'] },
+  ]), [{ field: 'status', values: ['退货', '作废'] }])
+})
+
 test('production logo and labor review fields use the confirmed labels and two review choices', () => {
   const fields = productionAvailableFields(true)
   assert.equal(fields.find((field) => field.id === 'customerLogos')?.label, 'LOGO图')

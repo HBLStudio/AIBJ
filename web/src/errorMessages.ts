@@ -19,6 +19,7 @@ const apiErrorMessages: Record<string, string> = {
   production_custom_export_unavailable: '导出字段暂时无法保存，请稍后重试。',
   production_custom_export_owner_missing: '当前账号尚未同步，导出字段暂时无法保存。',
   production_custom_export_failed: '生产单自定义导出失败，请稍后重试。',
+  production_custom_export_too_large: '所选图片过多，导出文件过大，请减少生产单数量或图片列后分批导出。',
   data_table_read_forbidden: '当前账号没有此表的阅读权限，请联系权限管理者。',
   data_table_edit_forbidden: '当前账号没有此表的编辑权限，请联系权限管理者。',
   data_table_manage_forbidden: '只有指定管理者可以配置表权限；身份预览中不能配置权限。',
