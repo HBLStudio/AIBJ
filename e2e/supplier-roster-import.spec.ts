@@ -123,3 +123,28 @@ test('large imports submit ten rows at a time and prevent repeated submit', asyn
   await expect(dialog.getByRole('status')).toContainText('已新增 11 行')
   expect(sizes).toEqual([10, 1])
 })
+
+test('empty purchaser filter clears previous rows while loading and shows the empty result', async ({ page }) => {
+  await setup(page)
+  let release = () => undefined as void
+  const pending = new Promise<void>((resolve) => { release = resolve })
+  let filteredRequested = false
+  await page.route('**/api/data/tables/*/records?*', async (route) => {
+    const filters = new URL(route.request().url()).searchParams.get('columnFilters')
+    if (!filters) return route.fallback()
+    expect(JSON.parse(filters)).toEqual([{ field: '采购员', values: [], empty: 'empty' }])
+    filteredRequested = true
+    await pending
+    await route.fulfill({ json: { category, idField: '序号', columns: ['供应商名称', '采购员'], records: [], filterFields: [], page: 1, pageSize: 200, total: 0, hasMore: false } })
+  })
+  await page.getByRole('button', { name: '筛选采购员', exact: true }).click()
+  await page.getByRole('button', { name: '为空', exact: true }).click()
+  await page.getByRole('button', { name: '应用', exact: true }).click()
+  await expect.poll(() => filteredRequested).toBe(true)
+  try {
+    await expect(page.locator('[data-workspace-cell][data-column="供应商名称"]')).toHaveCount(0)
+    await expect(page.getByText('正在加载参考表...', { exact: true })).toBeVisible()
+  } finally { release() }
+  await expect(page.getByText('当前没有符合条件的参考记录。', { exact: true })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: '已加载' })).toContainText('已加载 0 / 0 条')
+})

@@ -43,6 +43,8 @@ const JOB_TYPE_LABELS: Record<string, string> = {
   'feishu.notification.quote.status': '报价状态通知',
   'feishu.notification.quote.recognition_timeout': '识别超时通知',
   'feishu.notification.alert.aggregate.summary': '同步失败汇总通知',
+  'feishu.notification.supplier.roster': '供应商花名册提醒',
+  'supplier.roster.duplicates.check': '供应商重复归属每日检查',
   'feishu.access_request.review_card': '权限申请通知',
   'feishu.access_request.grant': '权限开通',
   'feishu.access_request.notify_decision': '权限申请结果通知',

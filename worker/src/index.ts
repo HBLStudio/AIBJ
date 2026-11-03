@@ -14,6 +14,7 @@ import { jobLeasePrioritySql } from './job-priority.js'
 import { handleJob, type Job } from './job-handlers.js'
 import { finalizeInboundJobSyncRecord } from '../../api/src/feishu-sync-events.js'
 import { ensureContactSyncSchedule } from '../../api/src/contact-sync.js'
+import { ensureSupplierDuplicateSchedule } from '../../api/src/supplier-roster-duplicates.js'
 import { ensureDiskRetentionSchedule } from '../../api/src/disk-retention.js'
 import { TRANSIENT_INBOUND_COOLDOWN_SQL } from './inbound-transient-retry.js'
 import { recoverTransientInboundReads } from './inbound-transient-recovery.js'
@@ -292,5 +293,10 @@ try {
   log.warn('Disk retention schedule ensure failed', { err: error })
 }
 log.info('Worker started', { concurrency: workerConcurrency, pollIntervalMs: config.WORKER_POLL_INTERVAL_MS })
+try {
+  await ensureSupplierDuplicateSchedule(pool)
+} catch (error) {
+  log.warn('Supplier duplicate schedule ensure failed', { err: error })
+}
 markWorkerReady()
 await loop()

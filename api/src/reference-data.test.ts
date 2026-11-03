@@ -196,7 +196,8 @@ test('clears a supplier purchaser while preserving the supplier and queuing Feis
   assert.equal(updated.values.采购员, '')
   const payloadQuery = queries.find((item) => item.sql.includes('UPDATE reference_records') && item.sql.includes('payload'))
   const fields = (JSON.parse(String(payloadQuery?.params?.[2])) as { fields: Record<string, unknown> }).fields
-  assert.deepEqual(fields, { 供应商名称: '银唯美', 采购员: null, 序号: '15' })
+    assert.deepEqual(fields, { 供应商名称: '银唯美', 采购员: null, 序号: '15', 货期: '20' })
+    assert.equal(queries.some((item) => item.sql.includes("BTRIM(COALESCE(payload #>> '{fields,供应商名称}'")), false, 'buyer changes on imported duplicate names remain editable')
   assert.ok(queries.some((item) => item.sql.includes('INSERT INTO audit_logs')))
   assert.ok(queries.some((item) => item.sql.includes('INSERT INTO outbox_messages')))
   assert.ok(queries.some((item) => item.sql.includes('INSERT INTO jobs')))

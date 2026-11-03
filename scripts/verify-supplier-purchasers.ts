@@ -58,6 +58,8 @@ try {
   for (const name of (await readdir('db/migrations')).filter((name) => name.endsWith('.sql') && name < migration).sort()) {
     await client.query(await readFile(`db/migrations/${name}`, 'utf8'))
   }
+  // The shared workflow enum has expanded since the original 098 regression fixture.
+  await client.query(await readFile('db/migrations/112_production_mold_media_status.sql', 'utf8'))
   const users = await client.query<{ id: string }>(
     `INSERT INTO users (feishu_union_id, name) VALUES ($1, '甲'), ($2, '乙') RETURNING id`, [alpha, beta])
   const alphaId = users.rows[0]!.id
@@ -153,7 +155,27 @@ try {
     await client.query('ROLLBACK').catch(() => undefined)
     await concurrent.end().catch(() => undefined)
   }
-  console.info(JSON.stringify({ ok: true, checks: 'reproducer, backfill, all statuses, clear, stale inbound, rollback, ownership, idempotence, concurrent write', schema }))
+  await client.query(await readFile('db/migrations/117_supplier_roster_conflicting_purchasers.sql', 'utf8'))
+  await client.query('UPDATE reference_records SET payload = $2 WHERE id = $1', [rosterId, rosterPayload(alpha)])
+  await assertPurchaser(alpha, alphaId, alphaId)
+  const duplicate = await client.query<{ id: string }>(`INSERT INTO reference_records (category, business_id, payload)
+    VALUES ('供应商花名册', '2', $1) RETURNING id`, [rosterPayload(beta)])
+  await assertPurchaser(alpha, alphaId, alphaId)
+  assert.equal((await client.query("SELECT * FROM supplier_roster_purchaser('测试')")).rows.length, 0)
+  await client.query('UPDATE production_orders SET payload = payload')
+  await assertPurchaser(alpha, alphaId, alphaId)
+  await client.query('UPDATE reference_records SET payload = $2 WHERE id = $1', [duplicate.rows[0]!.id, rosterPayload(alpha)])
+  await assertPurchaser(alpha, alphaId, alphaId)
+  await client.query('BEGIN')
+  await client.query("SET LOCAL aibj.supplier_roster_batch = 'true'")
+  await client.query('UPDATE reference_records SET payload = $1 WHERE category = $2', [rosterPayload(beta), '供应商花名册'])
+  await assertPurchaser(alpha, alphaId, alphaId)
+  await client.query('ROLLBACK')
+  await client.query('UPDATE reference_records SET payload = $2 WHERE id = $1', [duplicate.rows[0]!.id, rosterPayload(beta)])
+  await assertPurchaser(alpha, alphaId, alphaId)
+  await client.query('UPDATE reference_records SET deleted_at = now() WHERE id = $1', [rosterId])
+  await assertPurchaser(beta, betaId, alphaId)
+  console.info(JSON.stringify({ ok: true, checks: 'reproducer, backfill, all statuses, clear, stale inbound, rollback, ownership, idempotence, concurrent write, duplicate conflict, duplicate identical buyer, batch deferral, delete conflict resolution', schema }))
 } finally {
   await client.query('ROLLBACK').catch(() => undefined)
   await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`).catch(() => undefined)

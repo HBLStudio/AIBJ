@@ -12,6 +12,8 @@ const TEXT_NOTIFICATION_UUID_PREFIX: Record<string, string> = {
   'alert.aggregate.summary': 'aibj-agg-',
   'quote.recognition_timeout': 'aibj-rto-',
   'quote.pre_recognition': 'aibj-pre-',
+  'supplier.roster.purchaser_departed': 'aibj-srd-',
+  'supplier.roster.duplicates': 'aibj-sdu-',
 }
 
 export function feishuTextNotificationUuid(notificationType: string, notificationId: string): string {

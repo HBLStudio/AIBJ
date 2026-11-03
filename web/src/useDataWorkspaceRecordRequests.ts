@@ -23,7 +23,12 @@ export function useDataWorkspaceRecordRequests({ applyIncomingTables, setList, s
     const controller = new AbortController()
     loadControllerRef.current = controller
     if (append) setLoadingMore(true)
-    else setLoading(true)
+    else {
+      setLoading(true)
+      setList((current) => current?.category === table
+        ? { ...current, records: [], total: 0, hasMore: false }
+        : current)
+    }
     setError(null)
     try {
       const tablePayload = await requestJson<{ tables: DataTable[] }>('/api/data/tables', { signal: controller.signal })

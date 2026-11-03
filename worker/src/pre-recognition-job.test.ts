@@ -13,6 +13,7 @@ test('pre-recognition create failures mark the local job before the worker retri
 
 test('pre-recognition sync fails a deleted record and coalesces later output events', () => {
   const handlers = fs.readFileSync(new URL('./job-handlers.ts', import.meta.url), 'utf8')
+    + fs.readFileSync(new URL('./notification-jobs.ts', import.meta.url), 'utf8')
   const source = fs.readFileSync(new URL('./pre-recognition-jobs.ts', import.meta.url), 'utf8')
   assert.match(handlers, /job\.job_type === 'feishu\.pre_recognition\.create'/)
   assert.match(handlers, /job\.job_type === 'feishu\.pre_recognition\.sync'/)

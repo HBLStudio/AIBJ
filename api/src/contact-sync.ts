@@ -4,6 +4,7 @@ import type { AppConfig } from '../../shared/config.js'
 import { requireSuperAdmin, sendAdminAccessError } from './admin-access.js'
 import { isContactUserEmployed, listEmployedContactUsers, lookupContactUser, type ContactUser } from './feishu-contact.js'
 import { PersonnelRoleError, setPersonnelEmployment } from './personnel-role.js'
+import { clearDepartedSupplierPurchaser } from './supplier-purchaser-departure.js'
 
 export const CONTACT_SYNC_JOB_TYPE = 'feishu.contact.sync'
 export const CONTACT_SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000
@@ -15,6 +16,7 @@ export type ContactSyncResult = {
   departed: number
   skipped: number
   updated: number
+  supplierPurchasersCleared: number
 }
 
 export type ContactSyncStatus = {
@@ -49,7 +51,7 @@ type JobRow = {
 const LIVE_STATUSES = new Set(['pending', 'retrying', 'running'])
 
 function emptyResult(): ContactSyncResult {
-  return { employed: 0, hired: 0, restored: 0, departed: 0, skipped: 0, updated: 0 }
+  return { employed: 0, hired: 0, restored: 0, departed: 0, skipped: 0, updated: 0, supplierPurchasersCleared: 0 }
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -69,6 +71,7 @@ export function parseContactSyncResult(value: unknown): ContactSyncResult | null
     departed: asCount(value.departed),
     skipped: asCount(value.skipped),
     updated: asCount(value.updated),
+    supplierPurchasersCleared: asCount(value.supplierPurchasersCleared),
   }
 }
 
@@ -162,7 +165,12 @@ export async function applyContactDirectorySync(pool: Pool, config: AppConfig): 
   }
 
   for (const local of locals.values()) {
-    if (!local.is_active || employed.has(local.union_id)) continue
+    if (employed.has(local.union_id)) continue
+    if (!local.is_active) {
+      const cleared = await clearDepartedSupplierPurchaser(pool, config, { unionId: local.union_id, name: local.name })
+      result.supplierPurchasersCleared += cleared
+      continue
+    }
     const decision = await confirmDeparture(config, local.union_id)
     if (decision !== 'depart') {
       result.skipped += 1
@@ -170,7 +178,11 @@ export async function applyContactDirectorySync(pool: Pool, config: AppConfig): 
     }
     const applied = await applyEmployment(pool, local.union_id, false)
     if (applied === 'skipped') result.skipped += 1
-    else result.departed += 1
+    else {
+      result.departed += 1
+      const cleared = await clearDepartedSupplierPurchaser(pool, config, { unionId: local.union_id, name: local.name })
+      result.supplierPurchasersCleared += cleared
+    }
   }
 
   return result

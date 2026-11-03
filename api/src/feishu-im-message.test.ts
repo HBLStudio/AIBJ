@@ -42,6 +42,8 @@ test('text notification uuids stay within 50 characters', () => {
     'production.confirm_order',
     'production.procurement_ordered',
     'production.comment',
+    'supplier.roster.purchaser_departed',
+    'supplier.roster.duplicates',
   ]
   assert.equal(feishuTextNotificationUuid('quote.comment', notificationId), `aibj-comment-${notificationId}`)
   for (const type of types) {

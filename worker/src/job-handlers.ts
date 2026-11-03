@@ -1,4 +1,5 @@
 import type { Pool } from 'pg'
+import { handleNotificationJob } from './notification-jobs.js'
 import type { AppConfig } from '../../shared/config.js'
 import { isRetiredFeishuLogProjectionJob } from '../../shared/retired-log-projections.js'
 import { pushLocalQuoteToFeishu, syncQuoteFromFeishu, updateLocalQuoteFieldsInFeishu, updateLocalQuoteStatusInFeishu } from '../../api/src/quote-store.js'
@@ -10,8 +11,6 @@ import { syncReferenceFromEvent } from '../../api/src/reference-sync.js'
 import { supplierRosterTableId } from '../../shared/config.js'
 import { syncNewQuoteFromFeishu } from '../../api/src/new-quote-sync.js'
 import { createNewQuoteInFeishu } from '../../api/src/new-quote-create.js'
-import { sendPendingFeishuTextNotification, sendQuoteCommentNotification, sendQuoteRecognitionSuccessNotification, sendQuoteReviewNotification, sendQuoteStatusNotification, sendQuoteUrgentNotification } from '../../api/src/feishu-notifications.js'
-import { sendLaborOrderCreatedNotification, sendLaborOutcomeNotification, sendLaborSubmitReviewNotification, sendLaborUrgentNotification } from '../../api/src/labor-feishu-notifications.js'
 import { enqueueLaborOrderCreatedNotification, shouldNotifyLaborOrderCreated } from '../../api/src/labor-notifications.js'
 import { handleAccessRequestJob } from '../../api/src/access-request-jobs.js'
 import { handleRecognitionTimeout } from '../../api/src/recognition-watch.js'
@@ -22,6 +21,7 @@ import { syncProductionOrderFromFeishu } from '../../api/src/production-order-in
 import { finalizeInboundJobSyncRecord, inboundSyncReadAction } from '../../api/src/feishu-sync-events.js'
 import { completeSiblingInboundSyncJobs, completeSiblingQuoteSyncJobs } from './inbound-sync-coalesce.js'
 import { applyContactDirectorySync, CONTACT_SYNC_JOB_TYPE, persistContactSyncResult, scheduleNextContactSync } from '../../api/src/contact-sync.js'
+import { ensureSupplierDuplicateSchedule, summarizeSupplierDuplicates, SUPPLIER_DUPLICATE_JOB } from '../../api/src/supplier-roster-duplicates.js'
 import { applyDiskRetention, DISK_RETENTION_JOB_TYPE, persistDiskRetentionResult, scheduleNextDiskRetention } from '../../api/src/disk-retention.js'
 import { handlePreRecognitionCreateJob, handlePreRecognitionSyncJob } from './pre-recognition-jobs.js'
 import { syncPearlPriceFromFeishu } from '../../api/src/pearl-price-sync.js'
@@ -189,6 +189,12 @@ export async function handleJob(pool: Pool, config: AppConfig, job: Job, log: Jo
     if (outboxId) await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])
     return
   }
+  if (job.job_type === SUPPLIER_DUPLICATE_JOB) {
+    const summaryDate = requiredPayloadString(payload, 'summaryDate', 'supplier_summary_date_missing')
+    await ensureSupplierDuplicateSchedule(pool)
+    await summarizeSupplierDuplicates(pool, config, { summaryDate })
+    return
+  }
   if (job.job_type === CONTACT_SYNC_JOB_TYPE) {
     const result = await applyContactDirectorySync(pool, config)
     await persistContactSyncResult(pool, job.id, result)
@@ -295,107 +301,7 @@ export async function handleJob(pool: Pool, config: AppConfig, job: Job, log: Jo
     if (outboxId) await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])
     return
   }
-  if (job.job_type === 'feishu.notification.quote.submit_review') {
-    const notificationId = requiredPayloadString(payload, 'notificationId', 'quote_notification_id_missing')
-    await sendQuoteReviewNotification(pool, config, notificationId, { urgent: payload.urgent === true })
-    const outboxId = optionalPayloadString(payload, 'outboxId')
-    if (outboxId) {
-      await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])
-    }
-    return
-  }
-  if (job.job_type === 'feishu.notification.quote.urgent') {
-    const notificationId = requiredPayloadString(payload, 'notificationId', 'quote_urgent_notification_id_missing')
-    await sendQuoteUrgentNotification(pool, config, notificationId)
-    const outboxId = optionalPayloadString(payload, 'outboxId')
-    if (outboxId) {
-      await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])
-    }
-    return
-  }
-  if (job.job_type === 'feishu.notification.quote.comment') {
-    const notificationId = requiredPayloadString(payload, 'notificationId', 'quote_comment_notification_id_missing')
-    await sendQuoteCommentNotification(pool, config, notificationId)
-    const outboxId = optionalPayloadString(payload, 'outboxId')
-    if (outboxId) await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])
-    return
-  }
-  if (job.job_type === 'feishu.notification.quote.recognition_success') {
-    const notificationId = requiredPayloadString(payload, 'notificationId', 'quote_recognition_notification_id_missing')
-    await sendQuoteRecognitionSuccessNotification(pool, config, notificationId)
-    const outboxId = optionalPayloadString(payload, 'outboxId')
-    if (outboxId) await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])
-    return
-  }
-  if (job.job_type === 'feishu.notification.quote.status') {
-    const notificationId = requiredPayloadString(payload, 'notificationId', 'quote_status_notification_id_missing')
-    await sendQuoteStatusNotification(pool, config, notificationId)
-    const outboxId = optionalPayloadString(payload, 'outboxId')
-    if (outboxId) await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])
-    return
-  }
-  if (job.job_type === 'feishu.notification.production.text') {
-    const notificationId = requiredPayloadString(payload, 'notificationId', 'production_notification_id_missing')
-    await sendPendingFeishuTextNotification(pool, config, notificationId)
-    const outboxId = optionalPayloadString(payload, 'outboxId')
-    if (outboxId) await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])
-    return
-  }
-  if (job.job_type === 'feishu.notification.production.comment') {
-    const notificationId = requiredPayloadString(payload, 'notificationId', 'production_comment_notification_id_missing')
-    await sendPendingFeishuTextNotification(pool, config, notificationId)
-    const outboxId = optionalPayloadString(payload, 'outboxId')
-    if (outboxId) await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])
-    return
-  }
-  if (job.job_type === 'feishu.notification.labor.comment') {
-    const notificationId = requiredPayloadString(payload, 'notificationId', 'labor_comment_notification_id_missing')
-    await sendPendingFeishuTextNotification(pool, config, notificationId)
-    const outboxId = optionalPayloadString(payload, 'outboxId')
-    if (outboxId) await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])
-    return
-  }
-  if (job.job_type === 'feishu.notification.labor.submit_review') {
-    const notificationId = requiredPayloadString(payload, 'notificationId', 'labor_submit_review_notification_id_missing')
-    await sendLaborSubmitReviewNotification(pool, config, notificationId, { urgent: payload.urgent === true })
-    const outboxId = optionalPayloadString(payload, 'outboxId')
-    if (outboxId) {
-      await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])
-    }
-    return
-  }
-  if (job.job_type === 'feishu.notification.labor.urgent') {
-    const notificationId = requiredPayloadString(payload, 'notificationId', 'labor_urgent_notification_id_missing')
-    await sendLaborUrgentNotification(pool, config, notificationId)
-    const outboxId = optionalPayloadString(payload, 'outboxId')
-    if (outboxId) {
-      await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])
-    }
-    return
-  }
-  if (job.job_type === 'feishu.notification.labor.order_created') {
-    const notificationId = requiredPayloadString(payload, 'notificationId', 'labor_order_created_notification_id_missing')
-    await sendLaborOrderCreatedNotification(pool, config, notificationId)
-    const outboxId = optionalPayloadString(payload, 'outboxId')
-    if (outboxId) {
-      await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])
-    }
-    return
-  }
-  if (
-    job.job_type === 'feishu.notification.labor.approve'
-    || job.job_type === 'feishu.notification.labor.return'
-    || job.job_type === 'feishu.notification.labor.return_to_follower'
-    || job.job_type === 'feishu.notification.labor.supplier_contract'
-  ) {
-    const notificationId = requiredPayloadString(payload, 'notificationId', 'labor_outcome_notification_id_missing')
-    await sendLaborOutcomeNotification(pool, config, notificationId)
-    const outboxId = optionalPayloadString(payload, 'outboxId')
-    if (outboxId) {
-      await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])
-    }
-    return
-  }
+  if (await handleNotificationJob(pool, config, job, payload)) return
   if (job.job_type === 'quote.recognition.timeout') {
     await handleRecognitionTimeout(pool, config, {
       quoteId: requiredPayloadString(payload, 'quoteId', 'quote_recognition_timeout_id_missing'),
@@ -420,17 +326,6 @@ export async function handleJob(pool: Pool, config: AppConfig, job: Job, log: Jo
     } finally {
       client.release()
     }
-    return
-  }
-  if (
-    job.job_type === 'feishu.notification.quote.recognition_timeout'
-    || job.job_type === 'feishu.notification.alert.aggregate.summary'
-    || job.job_type === 'feishu.notification.quote.pre_recognition'
-  ) {
-    const notificationId = requiredPayloadString(payload, 'notificationId', 'quote_notification_id_missing')
-    await sendPendingFeishuTextNotification(pool, config, notificationId)
-    const outboxId = optionalPayloadString(payload, 'outboxId')
-    if (outboxId) await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])
     return
   }
   if (job.job_type.startsWith('feishu.access_request.')) {

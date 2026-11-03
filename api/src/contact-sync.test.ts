@@ -24,6 +24,8 @@ function mockPool(queryImpl: QueryHandler) {
   const queries: Array<{ sql: string; params?: unknown[] }> = []
   const query: QueryHandler = async (sql, params) => {
     queries.push({ sql, params })
+    if (/FROM reference_records\s+WHERE category = \$1 AND deleted_at IS NULL/.test(sql)) return { rows: [] }
+    if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] }
     return queryImpl(sql, params)
   }
   return {
@@ -95,7 +97,7 @@ function directoryFeishu(users: Array<ReturnType<typeof employedUser> | Record<s
 test('parseContactSyncResult ignores invalid payloads', () => {
   assert.equal(parseContactSyncResult(null), null)
   assert.deepEqual(parseContactSyncResult({ hired: 2, departed: 1 }), {
-    employed: 0, hired: 2, restored: 0, departed: 1, skipped: 0, updated: 0,
+    employed: 0, hired: 2, restored: 0, departed: 1, skipped: 0, updated: 0, supplierPurchasersCleared: 0,
   })
 })
 
@@ -256,7 +258,7 @@ test('loadContactSyncStatus reads last result and next run from jobs', async () 
         available_at: '2026-09-14T02:00:00.000Z',
         completed_at: '2026-09-14T02:01:00.000Z',
         last_error: null,
-        payload: { lastResult: { employed: 8, hired: 1, restored: 0, departed: 0, skipped: 0, updated: 2 } },
+        payload: { lastResult: { employed: 8, hired: 1, restored: 0, departed: 0, skipped: 0, updated: 2, supplierPurchasersCleared: 0 } },
         created_at: '2026-09-14T01:00:00.000Z',
       },
     ],
@@ -266,7 +268,7 @@ test('loadContactSyncStatus reads last result and next run from jobs', async () 
   assert.equal(status.running, false)
   assert.equal(status.nextRunAt, '2026-09-15T02:00:00.000Z')
   assert.equal(status.lastRunAt, '2026-09-14T02:01:00.000Z')
-  assert.deepEqual(status.lastResult, { employed: 8, hired: 1, restored: 0, departed: 0, skipped: 0, updated: 2 })
+  assert.deepEqual(status.lastResult, { employed: 8, hired: 1, restored: 0, departed: 0, skipped: 0, updated: 2, supplierPurchasersCleared: 0 })
 })
 
 test('persistContactSyncResult and scheduleNextContactSync write follow-up state', async () => {
@@ -279,7 +281,7 @@ test('persistContactSyncResult and scheduleNextContactSync write follow-up state
     throw new Error(`Unexpected query: ${sql}`)
   })
   await persistContactSyncResult(pool as never, 'job-1', {
-    employed: 3, hired: 1, restored: 0, departed: 0, skipped: 0, updated: 0,
+    employed: 3, hired: 1, restored: 0, departed: 0, skipped: 0, updated: 0, supplierPurchasersCleared: 0,
   })
   const next = await scheduleNextContactSync(pool as never, new Date('2026-09-14T00:00:00.000Z'))
   assert.equal(next?.id, 'job-next')

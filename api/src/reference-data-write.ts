@@ -138,12 +138,14 @@ function withCatalogSelectShape(category: string, fields: Record<string, unknown
   return next
 }
 
-async function rejectDuplicateSupplierName(client: Queryable, category: string, fields: Record<string, unknown>, currentId?: string) {
+async function rejectDuplicateSupplierName(client: Queryable, category: string, fields: Record<string, unknown>, currentId?: string, currentName?: string) {
   if (category !== SUPPLIER_ROSTER_TABLE) return
   const name = scalarReferenceValue(fields[SUPPLIER_ROSTER_NAME_FIELD])
   const purchaser = scalarReferenceValue(fields[SUPPLIER_ROSTER_PURCHASER_FIELD])
   if (!name) fail('reference_supplier_name_required', 400)
   if (!purchaser && !currentId) fail('reference_purchaser_required', 400)
+  // Imported conflicts must remain editable so editors can correct or clear the buyer.
+  if (currentId && currentName === name) return
   const existing = await client.query<{ id: string }>(
     `SELECT id FROM reference_records
       WHERE category = $1 AND deleted_at IS NULL
@@ -272,7 +274,7 @@ export async function updateReferenceDataRecord(
     const fields = withCatalogSelectShape(category, mergeWritableFields(category, source.fields, incoming, 'update', selectFields))
     assertStoneShapePairFields(category, fields)
     await rejectDuplicateCatalogPair(client, category, fields, row.id)
-    await rejectDuplicateSupplierName(client, category, fields, row.id)
+    await rejectDuplicateSupplierName(client, category, fields, row.id, scalarReferenceValue(source.fields[SUPPLIER_ROSTER_NAME_FIELD]))
     const payload = { source: { table_id: source.tableId, revision: source.revision }, fields }
     const skipFeishuWrite = !writesToFeishu(category)
     const updated = await client.query<ReferenceRecordRow>(
