@@ -32,7 +32,7 @@ test('contract entry time displays for approved, skipped and reentered records',
   })
   await page.goto('/supplier-contracts')
   await expect(page.getByText('跳过工费', { exact: true })).toBeVisible()
-  const header = page.getByRole('columnheader', { name: '下发时间 筛选下发时间', exact: true })
+  const header = page.locator('th[data-workspace-column="ownerConfirmedAt"]')
   await header.scrollIntoViewIfNeeded()
   await expect(header).toBeVisible()
   await expect(page.getByText('2026-10-27 11:50:58', { exact: true })).toBeVisible()

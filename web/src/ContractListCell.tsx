@@ -1,0 +1,46 @@
+import { Gem } from 'lucide-react'
+import { AppRecordLink } from './AppRecordLink'
+import { bindImageHover, useImagePreview } from './ImagePreview'
+import { PersonBadge } from './PersonBadge'
+import { StatusBadge } from './StatusBadge'
+import { DataWorkspaceSelectTag } from './DataWorkspaceSelectTag'
+import { QuoteMaterialStyleCell } from './QuoteListControls'
+import { displayContractLaborType, displayContractStatus, formatLaborAmount, laborRecordKey, type ContractListRecord } from './contractTypes'
+import { formatBeijingDateTime } from './dateTime'
+
+function ContractListThumb({ record }: { record: ContractListRecord }) {
+  const preview = useImagePreview()
+  if (!record.image) return <div className="mx-auto grid size-14 place-items-center overflow-hidden rounded-md bg-[#eaf8f3] text-[#087f68]"><Gem size={24} /></div>
+  const name = `${record.sku || '合同记录'} 产品图`
+  const image = { url: record.image, name }
+  return <div className="mx-auto grid size-14 place-items-center overflow-hidden rounded-md bg-[#eaf8f3] text-[#087f68]"><button type="button" aria-label={`放大查看 ${record.sku || record.businessId || record.feishuRecordId} 产品图`} onClick={(event) => { event.stopPropagation(); preview.open(image) }} {...bindImageHover(preview, image)} className="size-full cursor-zoom-in"><img src={record.image} alt={name} loading="lazy" decoding="async" className="size-full object-cover" /></button></div>
+}
+
+export function contractCell(field: string, record: ContractListRecord) {
+  const detailHref = `/supplier-contracts/${encodeURIComponent(laborRecordKey(record))}`
+  if (field === 'image') return <ContractListThumb record={record} />
+  if (field === 'materialStyle') return <QuoteMaterialStyleCell material={record.material} style={record.style} />
+  if (field === 'sku') return <span className="block break-all" title={record.sku ?? undefined}>{record.sku || '未填写'}</span>
+  if (field === 'productionRequirements') {
+    return <p className="whitespace-pre-wrap break-words leading-5" title={record.productionRequirements ?? undefined}>{record.productionRequirements || '未填写'}</p>
+  }
+  if (field === 'supplier') return record.supplierName || '未填写'
+  if (field === 'quoter') return record.quoter ? <PersonBadge person={{ name: record.quoter.name, unionId: record.quoter.unionId }} /> : <span className="text-[#607078]">未分配</span>
+  if (field === 'purchaser') return record.purchaser ? <PersonBadge person={{ name: record.purchaser.name, unionId: record.purchaser.unionId }} /> : <span className="text-[#607078]">未分配</span>
+  if (field === 'laborType') {
+    const laborType = displayContractLaborType(record.laborType)
+    return laborType ? <DataWorkspaceSelectTag value={laborType} /> : '—'
+  }
+  if (field === 'quantity') return record.quantity || '未填写'
+  if (field === 'finalPrice') return formatLaborAmount(record.finalPrice)
+  if (field === 'finalPlateFee') return formatLaborAmount(record.finalPlateFee)
+  if (field === 'contractStatus') return <StatusBadge>{displayContractStatus(record.contractStatus)}</StatusBadge>
+  if (field === 'ownerConfirmedAt') return formatBeijingDateTime(record.ownerConfirmedAt) || '—'
+  if (field === 'exportedAt') return formatBeijingDateTime(record.exportedAt) || '—'
+  if (field === 'updatedAt') return formatBeijingDateTime(record.updatedAt) || '—'
+  if (field === 'recordId') return <AppRecordLink to={detailHref}>{record.businessId || record.feishuRecordId || record.id}</AppRecordLink>
+  return record.syncStatus
+}
+
+export const contractLeftAligned = new Set(['productionRequirements', 'supplier', 'quoter', 'purchaser', 'recordId'])
+export const contractRightAligned = new Set(['finalPrice', 'finalPlateFee'])

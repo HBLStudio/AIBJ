@@ -62,7 +62,7 @@ test('purchaser sees unassigned count only and cannot restore a protected catego
   await expect(unassigned).toBeVisible()
   await expect(unassigned).toBeDisabled()
   await expect(unassigned).toHaveAttribute('title', '仅管理员可查看列表，采购员仅显示计数')
-  await expect(bar.getByRole('button', { name: /^全部合同 1$/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(bar.getByRole('button', { name: /^全部 1$/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('checkbox', { name: '选择合同记录 assigned', exact: true })).toBeVisible()
   await expect(page.getByRole('checkbox', { name: '选择合同记录 unassigned', exact: true })).toHaveCount(0)
   expect(requests.every((url) => !url.searchParams.has('category'))).toBe(true)

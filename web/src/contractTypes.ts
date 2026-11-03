@@ -106,14 +106,14 @@ export function contractFieldValue(field: string, record: ContractListRecord): s
   if (field === 'purchaser') return record.purchaser?.name ?? ''
   if (field === 'laborType') return displayContractLaborType(record.laborType)
   if (field === 'quantity') return record.quantity ?? ''
-  if (field === 'finalPrice') return record.finalPrice === null ? '' : String(record.finalPrice)
-  if (field === 'finalPlateFee') return record.finalPlateFee === null ? '' : String(record.finalPlateFee)
+  if (field === 'finalPrice') return record.finalPrice == null ? '' : String(record.finalPrice)
+  if (field === 'finalPlateFee') return record.finalPlateFee == null ? '' : String(record.finalPlateFee)
   if (field === 'contractStatus') return displayContractStatus(record.contractStatus)
   if (field === 'ownerConfirmedAt') return record.ownerConfirmedAt ?? ''
   if (field === 'exportedAt') return record.exportedAt ?? ''
-  if (field === 'updatedAt') return record.updatedAt
+  if (field === 'updatedAt') return record.updatedAt ?? ''
   if (field === 'recordId') return record.businessId || record.feishuRecordId || record.id
-  return record.syncStatus
+  return record.syncStatus ?? ''
 }
 
 export function displayContractLaborType(value: string | null | undefined) {

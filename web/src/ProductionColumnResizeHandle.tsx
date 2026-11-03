@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
 import { PRODUCTION_MAX_COLUMN_WIDTH, productionMinColumnWidth } from './productionColumnWidths'
 
-export function ProductionColumnResizeHandle({ field, label, width, onChange, onReset }: {
+export function ProductionColumnResizeHandle({ field, label, width, onChange, onReset, minWidth = productionMinColumnWidth(field), maxWidth = PRODUCTION_MAX_COLUMN_WIDTH }: {
   field: string; label: string; width: number; onChange: (field: string, width: number) => void; onReset: (field: string) => void
+  minWidth?: number; maxWidth?: number
 }) {
   const element = useRef<HTMLDivElement>(null)
   const drag = useRef<{ pointerId: number; x: number; width: number; cursor: string; userSelect: string } | null>(null)
@@ -43,7 +44,7 @@ export function ProductionColumnResizeHandle({ field, label, width, onChange, on
     document.body.style.userSelect = 'none'
     setDragging(true)
   }
-  return <div ref={element} role="separator" aria-label={'调整' + label + '列宽'} aria-orientation="vertical" aria-valuenow={width} aria-valuemin={productionMinColumnWidth(field)} aria-valuemax={PRODUCTION_MAX_COLUMN_WIDTH} tabIndex={0}
+  return <div ref={element} role="separator" aria-label={'调整' + label + '列宽'} aria-orientation="vertical" aria-valuenow={width} aria-valuemin={minWidth} aria-valuemax={maxWidth} tabIndex={0}
     title="拖动调整列宽；双击恢复默认；方向键微调" data-column-resize={field}
     onPointerDown={start} onPointerMove={(event) => { const current = drag.current; if (current && current.pointerId === event.pointerId) onChange(field, current.width + event.clientX - current.x) }}
     onPointerUp={(event) => { if (drag.current?.pointerId === event.pointerId) finish() }} onPointerCancel={() => finish(true)} onLostPointerCapture={() => finish(true)}

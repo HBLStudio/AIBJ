@@ -195,9 +195,62 @@ img { display: block; }
   animation: ui-menu-in 140ms ease-out;
 }
 
+.contract-workspace-table,
 .production-workspace-table {
   border-collapse: separate;
   border-spacing: 0;
+}
+
+.contract-workspace-table tbody > tr > td {
+  height: var(--contract-row-height, 80px);
+  border-bottom: 1px solid #e4ecef;
+}
+
+.contract-row-cell {
+  display: flex;
+  height: calc(var(--contract-row-height, 80px) - 1px);
+  align-items: center;
+}
+
+.contract-row-cell-scroll {
+  width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.contract-row-cell-scroll::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+.contract-workspace-table td[data-production-field] {
+  background-color: #f1f3f5;
+  user-select: none;
+}
+
+.contract-workspace-table tr:hover > td[data-production-field] {
+  background-color: #e8eef0;
+}
+
+.contract-workspace-table tr[data-selected='true'] > td[data-production-field] {
+  background-color: #e2ebe5;
+}
+
+.contract-workspace-table tr[data-withdrawn='true'] > td[data-production-field] {
+  background-color: #fffaf3;
+}
+
+.contract-workspace-table tr > td[data-production-field][data-range-selected='true'] {
+  background-color: #dff4ee;
+  color: #234d42;
+}
+
+.contract-workspace-table td[data-active-cell='true'],
+.contract-workspace-table td[data-production-field]:focus-visible {
+  box-shadow: inset 0 0 0 2px #087f68;
 }
 
 .production-workspace-table tbody > tr > td {

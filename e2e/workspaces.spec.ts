@@ -2199,7 +2199,7 @@ test('contract list sends page, pageSize, sort and columnFilters to the server',
   await expect(page.getByPlaceholder('搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔')).toBeVisible()
   await expect(page.getByRole('button', { name: '重置筛选' })).toBeVisible()
   for (const name of ['材质·款式', '工费', '给供应商的版费', '流程状态', '下发时间', '导出时间']) {
-    const header = page.getByRole('columnheader', { name: `${name} 筛选${name}`, exact: true })
+    const header = page.getByRole('columnheader').filter({ has: page.getByRole('button', { name: `筛选${name}`, exact: true }) })
     await header.scrollIntoViewIfNeeded()
     await expect(header.getByText(name, { exact: true })).toBeVisible()
     expect(await header.evaluate((el) => {
@@ -2310,7 +2310,7 @@ test('contract list treats empty status as 未下发 and empty labor type as 原
   await page.goto('/supplier-contracts')
   await expect(page.getByText('测试SKU')).toBeVisible()
   await expect(page.getByRole('button', { name: /未下发/ })).toContainText('1')
-  await expect(page.getByRole('button', { name: /全部合同/ })).toContainText('1')
+  await expect(page.getByRole('button', { name: /^全部 1$/ })).toBeVisible()
   await expect(page.getByText('原始工费')).toBeVisible()
   await expect(page.getByText('未标记')).toHaveCount(0)
   await expect(page.locator('table').getByText('30', { exact: true })).toBeVisible()
