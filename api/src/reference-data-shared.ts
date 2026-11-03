@@ -1,5 +1,5 @@
 import type { Pool } from 'pg'
-import { foldReferenceAliasValues, referencePayloadFields, scalarReferenceValue } from '../../shared/reference-data-fields.js'
+import { applyDerivedReferenceFields, foldReferenceAliasValues, referencePayloadFields, scalarReferenceValue } from '../../shared/reference-data-fields.js'
 import { STONE_TABLE } from '../../shared/reference-config.js'
 import { deriveStoneSpecificationDimensions } from '../../shared/stone-specification.js'
 import {
@@ -40,7 +40,7 @@ export type ReferenceRecordRow = {
 export const REFERENCE_RECORD_COLUMNS = `id, category, business_id, feishu_record_id, source_version, sync_status, last_sync_error, payload, created_at, created_by_union_id, updated_at, updated_by_union_id`
 
 export function toPublicRecord(row: ReferenceRecordRow, names?: Map<string, string>): ReferenceDataRecord {
-  const fields = referencePayloadFields(row.payload)
+  const fields = applyDerivedReferenceFields(row.category, referencePayloadFields(row.payload))
   const businessId = row.business_id ?? ''
   const values: Record<string, string> = {}
   for (const [name, value] of Object.entries(fields)) {

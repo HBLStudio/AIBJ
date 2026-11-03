@@ -64,6 +64,7 @@ test('classifies text, number, select and image cells from field metadata', () =
   assert.equal(dataWorkspaceCellKind('上架款K金素链', 'SKU', '素链ID', 'update'), 'text')
   assert.equal(dataWorkspaceCellKind('供应商花名册', '供应商名称', '序号', 'create'), 'text')
   assert.equal(dataWorkspaceCellKind('供应商花名册', '采购员', '序号', 'update'), 'person')
+  assert.equal(dataWorkspaceCellKind('供应商花名册', '货期', '序号', 'update'), 'number')
   assert.equal(dataWorkspaceCellKind('供应商花名册', '序号', '序号', 'update'), 'readonly')
   assert.equal(isDataWorkspaceCellWritable('上架款K金素链', '图样', '素链ID', 'update'), true)
   assert.equal(isDataWorkspaceCellTabbable('上架款K金素链', '图样', '素链ID', 'update'), false)
@@ -118,8 +119,8 @@ test('chain and accessory drafts wait for 金属材质 before saving', () => {
     ['石头材质', '石头形状', '图片'],
   )
   assert.deepEqual(
-    dataWorkspaceCreateColumns('供应商花名册', ['序号', '供应商名称', '采购员'], '序号'),
-    ['供应商名称', '采购员'],
+    dataWorkspaceCreateColumns('供应商花名册', ['序号', '供应商名称', '采购员', '货期'], '序号'),
+    ['供应商名称', '采购员', '货期'],
   )
   assert.equal(isDraftReadyToPersist('供应商花名册', { 供应商名称: '军盛纯银' }), false)
   assert.equal(isDraftReadyToPersist('供应商花名册', { 供应商名称: '军盛纯银', 采购员: 'on_buy' }), true)

@@ -10,6 +10,7 @@ import {
 } from '../../shared/reference-config.js'
 import {
   applyDerivedReferenceFields,
+  defaultSupplierLeadTimeDays,
   businessIdFromReferenceFields,
   editorFieldsFor,
   isReferenceAuditField,
@@ -23,6 +24,8 @@ import {
   orderedReferenceColumns,
   sanitizeEditorFields,
   remoteBusinessIdNeedsWrite,
+  preserveSupplierLeadTimeField,
+  supplierLeadTimeDays,
   feishuWriteFieldSchema,
   toFeishuWriteFields,
   toFeishuWriteFieldsWithBusinessId,
@@ -58,11 +61,34 @@ test('registers local-only 上架款K金素链 with Excel column order', () => {
   assert.equal(referenceIdFieldFor('供应商花名册'), '序号')
   assert.deepEqual(
     orderedReferenceColumns('供应商花名册', ['序号', '供应商名称', '采购员']),
-    ['供应商名称', '采购员'],
+    ['供应商名称', '采购员', '货期'],
   )
   assert.deepEqual(
     orderedReferenceColumns('供应商花名册', ['ID', 'SourceID', '序号', '供应商名称', '供应商类型', '采购员']),
-    ['供应商名称', '采购员'],
+    ['供应商名称', '采购员', '货期'],
+  )
+  assert.deepEqual(applyDerivedReferenceFields('供应商花名册', { 供应商名称: '佳思不锈钢' }), {
+    供应商名称: '佳思不锈钢', 货期: '10',
+  })
+  assert.equal(defaultSupplierLeadTimeDays('军盛白银'), 25)
+  assert.equal(defaultSupplierLeadTimeDays('军盛黄铜'), 20)
+  assert.equal(defaultSupplierLeadTimeDays('军盛纯银'), 20)
+  assert.deepEqual(applyDerivedReferenceFields('供应商花名册', { 供应商名称: '军盛黄铜', 货期: 20 }), {
+    供应商名称: '军盛黄铜', 货期: '20',
+  })
+  assert.equal(supplierLeadTimeDays('供应商甲', '15'), 15)
+  assert.equal(supplierLeadTimeDays('佳思不锈钢', '0'), 10)
+  assert.deepEqual(
+    preserveSupplierLeadTimeField({ 供应商名称: '军盛黄铜' }, { 货期: 20 }),
+    { 供应商名称: '军盛黄铜', 货期: 20 },
+  )
+  assert.deepEqual(
+    preserveSupplierLeadTimeField({ 供应商名称: '军盛黄铜', 货期: '' }, { 货期: 20 }),
+    { 供应商名称: '军盛黄铜', 货期: 20 },
+  )
+  assert.deepEqual(
+    preserveSupplierLeadTimeField({ 供应商名称: '军盛黄铜', 货期: 18 }, { 货期: 20 }),
+    { 供应商名称: '军盛黄铜', 货期: 18 },
   )
   assert.deepEqual(
     orderedReferenceColumns('上架款K金素链', ['序号', 'SKU', '图样', '确认工费', '电镀费', '预估金重', '损耗', '补口费/克', '计算金重', '折足重', '总工费', '基础工费', '补口费', '图片', '材质', '颜色', '详情', '素链ID']),
@@ -116,6 +142,14 @@ test('supplier roster full records treat every empty purchaser representation as
   assert.deepEqual(normalizeReferenceInboundFields('供应商花名册', { 供应商名称: '测试' }), {
     供应商名称: '测试', 采购员: '',
   })
+})
+
+test('supplier lead time accepts only positive whole days within the supported range', () => {
+  assert.equal(sanitizeEditorFields({ 货期: '20' }).货期, 20)
+  assert.equal(sanitizeEditorFields({ 货期: 1 }).货期, 1)
+  for (const value of ['0', '-1', '1.5', '3651', 0, -1, 1.5, 3651]) {
+    assert.throws(() => sanitizeEditorFields({ 货期: value }), /reference_fields_invalid/)
+  }
 })
 
 test('writable fields skip formulas, images and identity on update', () => {

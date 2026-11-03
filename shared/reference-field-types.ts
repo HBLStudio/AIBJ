@@ -36,6 +36,7 @@ export function isReferenceImageField(key: string): boolean {
 }
 
 export function isReferenceNumericField(key: string): boolean {
+  if (key === "货期") return true;
   if (isStoneSpecificationDimensionField(key)) return true;
   if (/^(USD|EUR|AUD|GBP|JPY)汇率$/.test(key)) return true;
   if (!key || isReferenceImageField(key)) return false;

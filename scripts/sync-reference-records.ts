@@ -12,7 +12,7 @@ import { runLarkCli } from '../shared/lark-cli.js'
 import { parseBaseRecord } from '../api/src/feishu-base.js'
 import { overlayPearlUnitPricesFromSourceRows, pickPearlPriceSourceRow } from '../api/src/pearl-price-sync.js'
 import { assignSystemBusinessId } from '../shared/reference-ids.js'
-import { preserveLocalReferenceImageFields, referencePayloadFields } from '../shared/reference-data-fields.js'
+import { preserveLocalReferenceImageFields, preserveSupplierLeadTimeField, referencePayloadFields } from '../shared/reference-data-fields.js'
 import { ensureStoneShapeCatalog } from '../api/src/stone-shape-catalog.js'
 import { stoneShapePairKey } from '../shared/stone-shape-catalog.js'
 
@@ -159,7 +159,11 @@ try {
       const stonePairs: Record<string, unknown>[] = []
       for (const record of recordsWithId) {
         activeRecordIds.push(record.recordId)
-        const fields = preserveLocalReferenceImageFields(localByFeishuId.get(record.recordId) ?? {}, record.fields)
+        const localFields = localByFeishuId.get(record.recordId) ?? {}
+        const inboundFields = table.name === '供应商花名册'
+          ? preserveSupplierLeadTimeField(record.fields, localFields)
+          : record.fields
+        const fields = preserveLocalReferenceImageFields(localFields, inboundFields)
         await client.query(
           `INSERT INTO reference_records (category, business_id, feishu_record_id, source_version, payload, synced_at, deleted_at)
            VALUES ($1, $2, $3, $4, $5, now(), NULL)

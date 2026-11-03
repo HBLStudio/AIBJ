@@ -162,6 +162,7 @@ export const SUPPLIER_ROSTER_TABLE = "供应商花名册";
 export const SUPPLIER_ROSTER_ID_FIELD = "序号";
 export const SUPPLIER_ROSTER_NAME_FIELD = "供应商名称";
 export const SUPPLIER_ROSTER_PURCHASER_FIELD = "采购员";
+export const SUPPLIER_ROSTER_LEAD_TIME_FIELD = "货期";
 export const PEARL_TABLE = "珍珠费表";
 export const PEARL_UNIT_PRICE_STORAGE_KEY = "单价";
 export const PEARL_UNIT_PRICE_DISPLAY_KEY = "整条单价";
@@ -265,6 +266,7 @@ export function referenceDisplayFieldsForTable(category: string): readonly Refer
     return [
       { label: SUPPLIER_ROSTER_NAME_FIELD, keys: [SUPPLIER_ROSTER_NAME_FIELD] },
       { label: SUPPLIER_ROSTER_PURCHASER_FIELD, keys: [SUPPLIER_ROSTER_PURCHASER_FIELD] },
+      { label: SUPPLIER_ROSTER_LEAD_TIME_FIELD, keys: [SUPPLIER_ROSTER_LEAD_TIME_FIELD] },
     ];
   }
   if (category === K_GOLD_PLAIN_CHAIN_TABLE) {

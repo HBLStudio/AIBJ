@@ -2,7 +2,7 @@ import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { supplierRosterBaseToken, supplierRosterTableId } from '../../shared/config.js'
 import { SUPPLIER_ROSTER_PURCHASER_FIELD, SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config.js'
-import { businessIdFromReferenceFields, mergeInboundReferenceFields, normalizeReferenceInboundFields, preserveLocalReferenceImageFields, referencePayloadFields, scalarReferenceValue } from '../../shared/reference-data-fields.js'
+import { businessIdFromReferenceFields, mergeInboundReferenceFields, normalizeReferenceInboundFields, preserveLocalReferenceImageFields, preserveSupplierLeadTimeField, referencePayloadFields, scalarReferenceValue } from '../../shared/reference-data-fields.js'
 import { getBitableRecord } from './feishu-base.js'
 import { enqueueSupplierRosterQuoteRefresh } from './supplier-roster-refresh.js'
 
@@ -145,10 +145,13 @@ export async function syncReferenceFromEvent(
       [category, input.recordId],
     )
     const current = existing.rows[0]
-    const fields = normalizeReferenceInboundFields(
+    let fields = normalizeReferenceInboundFields(
       category,
       rawFields,
     )
+    if (category === SUPPLIER_ROSTER_TABLE && current) {
+      fields = preserveSupplierLeadTimeField(fields, referencePayloadFields(current.payload))
+    }
     if (category === SUPPLIER_ROSTER_TABLE && !current && !scalarReferenceValue(fields[SUPPLIER_ROSTER_PURCHASER_FIELD])) {
       throw new Error('reference_purchaser_required')
     }

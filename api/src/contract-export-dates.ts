@@ -44,19 +44,18 @@ export function addChinaCalendarDays(value: Date, days: number) {
 
 const SUPPLIER_DUE_DAYS: Record<string, number> = {
   佳思不锈钢: 10,
-  军盛黄铜: 25,
   军盛白银: 25,
-  军盛纯银: 25,
 }
 
 const DEFAULT_SUPPLIER_DUE_DAYS = 20
 
-export function supplierDueDays(supplier: string) {
+export function supplierDueDays(supplier: string, configuredDays?: number) {
+  if (Number.isInteger(configuredDays) && configuredDays! > 0 && configuredDays! <= 3650) return configuredDays!
   return SUPPLIER_DUE_DAYS[supplier.trim()] ?? DEFAULT_SUPPLIER_DUE_DAYS
 }
 
-export function supplierDueDate(exportedAt: Date, supplier: string) {
-  return addChinaCalendarDays(exportedAt, supplierDueDays(supplier))
+export function supplierDueDate(exportedAt: Date, supplier: string, configuredDays?: number) {
+  return addChinaCalendarDays(exportedAt, supplierDueDays(supplier, configuredDays))
 }
 
 export function isContractSilverMaterial(material: string) {

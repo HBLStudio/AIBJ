@@ -23,14 +23,15 @@ test('contract silver grouping uses 银 or S925 without changing shared silver d
   assert.equal(contractExportSheetKind(''), '非银')
 })
 
-test('due date is 10 days for 佳思不锈钢, 25 days for 军盛黄铜/白银/纯银, and 20 days otherwise', () => {
+test('due date uses roster values, preserving 佳思不锈钢 and 军盛白银 defaults', () => {
   const exportedAt = new Date('2026-09-10T02:00:00.000Z')
   assert.equal(supplierDueDate(exportedAt, '佳思不锈钢'), '2026-9-20')
-  assert.equal(supplierDueDate(exportedAt, '军盛黄铜'), '2026-10-5')
+  assert.equal(supplierDueDate(exportedAt, '军盛黄铜'), '2026-9-30')
+  assert.equal(supplierDueDate(exportedAt, '军盛纯银'), '2026-9-30')
   assert.equal(supplierDueDate(exportedAt, '军盛白银'), '2026-10-5')
-  assert.equal(supplierDueDate(exportedAt, '军盛纯银'), '2026-10-5')
-  assert.equal(supplierDueDate(exportedAt, ' 军盛黄铜 '), '2026-10-5')
+  assert.equal(supplierDueDate(exportedAt, ' 军盛黄铜 '), '2026-9-30')
   assert.equal(supplierDueDate(exportedAt, '其他供应商'), '2026-9-30')
+  assert.equal(supplierDueDate(exportedAt, '其他供应商', 12), '2026-9-22')
 })
 
 test('export file name uses China timestamp', () => {

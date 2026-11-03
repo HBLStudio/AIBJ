@@ -351,6 +351,7 @@ export async function exportSupplierContracts(
   if (missingContractSuppliers(supplierNames, supplierRoster.map((supplier) => supplier.name)).length) {
     throw new ContractExportError('contract_supplier_invalid', 400)
   }
+  const supplierDueDays = new Map(supplierRoster.map((supplier) => [supplier.name.trim(), supplier.leadTimeDays]))
   const mode = contractExportMode(resolved)
   const exportedAt = new Date()
   const createWorkbook = input.createWorkbook ?? createSupplierContractWorkbook
@@ -364,7 +365,7 @@ export async function exportSupplierContracts(
     const relatedId = laborRelatedQuoteId(payloadFields(row.fields)) || row.production_order_quote_record_id
     const notes = supplierNotesByRowId.get(row.id)
     const related = relatedId ? relatedById.get(relatedId) ?? null : null
-    return mode === 'purchase'
+    const record = mode === 'purchase'
       ? toPurchaseExportRecord(
         row,
         related,
@@ -379,6 +380,7 @@ export async function exportSupplierContracts(
       notes?.images ?? [],
       followerNames,
     )
+    return { ...record, supplierDueDays: supplierDueDays.get(record.supplier.trim()) }
   })
   const workbook = mode === 'purchase'
     ? await (input.createPurchaseWorkbook ?? createPurchaseWorkbook)(records as PurchaseExportRecord[], {

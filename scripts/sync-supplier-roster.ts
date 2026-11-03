@@ -5,6 +5,7 @@ import { SUPPLIER_ROSTER_NAME_FIELD, SUPPLIER_ROSTER_TABLE } from '../shared/ref
 import {
   mergeInboundReferenceFields,
   normalizeReferenceInboundFields,
+  preserveSupplierLeadTimeField,
   referencePayloadFields,
   scalarReferenceValue,
 } from '../shared/reference-data-fields.js'
@@ -100,7 +101,9 @@ try {
       throw new Error(`supplier_roster_record_link_conflict:${name}:${current.feishu_record_id}:${record.recordId}`)
     }
     const businessId = current?.business_id || String(nextBusinessId++)
-    const inboundFields = { ...record.normalizedFields, 序号: businessId }
+    const localFields = current ? referencePayloadFields(current.payload) : {}
+    const preservedFields = preserveSupplierLeadTimeField(record.normalizedFields, localFields)
+    const inboundFields = { ...preservedFields, 序号: businessId }
     const fields = current?.sync_status === 'pending'
       ? mergeInboundReferenceFields(SUPPLIER_ROSTER_TABLE, referencePayloadFields(current.payload), inboundFields)
       : inboundFields

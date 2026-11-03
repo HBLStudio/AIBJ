@@ -13,6 +13,7 @@ import {
   referenceTableCanonicalColumnKeys,
   STONE_TABLE,
   SUPPLIER_ROSTER_NAME_FIELD,
+  SUPPLIER_ROSTER_LEAD_TIME_FIELD,
   SUPPLIER_ROSTER_PURCHASER_FIELD,
   SUPPLIER_ROSTER_TABLE,
 } from "./reference-config.js";
@@ -102,10 +103,20 @@ export function isReferenceWritableField(name: string, category: string, mode: R
 
 export function parseEditorFieldValue(name: string, raw: unknown): unknown {
   if (raw == null) return null;
-  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw)) return null;
+    if (name === SUPPLIER_ROSTER_LEAD_TIME_FIELD && (!Number.isInteger(raw) || raw < 1 || raw > 3650)) {
+      throw new Error("reference_fields_invalid");
+    }
+    return raw;
+  }
   if (typeof raw === "boolean") return raw;
   const text = String(raw).trim();
   if (!text) return null;
+  if (name === SUPPLIER_ROSTER_LEAD_TIME_FIELD) {
+    if (!/^\d+$/.test(text) || Number(text) < 1 || Number(text) > 3650) throw new Error("reference_fields_invalid");
+    return Number(text);
+  }
   if (text.length > MAX_FIELD_TEXT) throw new Error("reference_fields_invalid");
   if (isReferenceNumericField(name)) {
     const parsed = parseDecimal(text);
@@ -147,6 +158,13 @@ function derivedChainUnitFee(fields: Record<string, unknown>): number {
 }
 
 export function applyDerivedReferenceFields(category: string, fields: Record<string, unknown>): Record<string, unknown> {
+  if (category === SUPPLIER_ROSTER_TABLE) {
+    const name = scalarReferenceValue(fields[SUPPLIER_ROSTER_NAME_FIELD]);
+    return {
+      ...fields,
+      [SUPPLIER_ROSTER_LEAD_TIME_FIELD]: String(supplierLeadTimeDays(name, fields[SUPPLIER_ROSTER_LEAD_TIME_FIELD])),
+    };
+  }
   if (category === "链条表") {
     return { ...fields, "单位工费(CNY)": derivedChainUnitFee(fields) };
   }
@@ -159,6 +177,31 @@ export function applyDerivedReferenceFields(category: string, fields: Record<str
     每颗单价: price != null && count != null && count !== 0 ? roundDecimal((price / count) * 1.15) : 0,
     每厘米单价: price != null && length != null && length !== 0 ? roundDecimal((price / length) * 1.15) : 0,
   };
+}
+
+export function defaultSupplierLeadTimeDays(supplierName: string): number {
+  const normalizedName = supplierName.trim();
+  if (normalizedName === "佳思不锈钢") return 10;
+  if (normalizedName === "军盛白银") return 25;
+  return 20;
+}
+
+export function supplierLeadTimeDays(supplierName: string, configuredValue: unknown): number {
+  const text = scalarReferenceValue(configuredValue);
+  if (/^\d+$/.test(text)) {
+    const days = Number(text);
+    if (Number.isInteger(days) && days >= 1 && days <= 3650) return days;
+  }
+  return defaultSupplierLeadTimeDays(supplierName);
+}
+
+export function preserveSupplierLeadTimeField(
+  inboundFields: Record<string, unknown>,
+  localFields: Record<string, unknown>,
+): Record<string, unknown> {
+  if (scalarReferenceValue(inboundFields[SUPPLIER_ROSTER_LEAD_TIME_FIELD])
+    || !Object.prototype.hasOwnProperty.call(localFields, SUPPLIER_ROSTER_LEAD_TIME_FIELD)) return inboundFields;
+  return { ...inboundFields, [SUPPLIER_ROSTER_LEAD_TIME_FIELD]: localFields[SUPPLIER_ROSTER_LEAD_TIME_FIELD] };
 }
 
 export { FEISHU_BITABLE_FIELD_TYPE_NAMES, feishuFieldTypeName, isFeishuWriteSkippedFieldType, feishuWriteFieldSchema, normalizeReferenceInboundFields, toFeishuWriteFields, toFeishuWriteFieldsWithBusinessId } from "./reference-feishu-write.js";
@@ -262,8 +305,7 @@ function payloadValueForDisplay(category: string, fields: Record<string, unknown
 
 export function orderedReferenceColumns(category: string, fieldNames: Iterable<string>): string[] {
   if (category === SUPPLIER_ROSTER_TABLE) {
-    const available = new Set(fieldNames)
-    return [SUPPLIER_ROSTER_NAME_FIELD, SUPPLIER_ROSTER_PURCHASER_FIELD].filter((name) => available.has(name))
+    return [SUPPLIER_ROSTER_NAME_FIELD, SUPPLIER_ROSTER_PURCHASER_FIELD, SUPPLIER_ROSTER_LEAD_TIME_FIELD]
   }
   const idField = referenceIdFieldFor(category);
   const preferred = referenceTableCanonicalColumnKeys(category);

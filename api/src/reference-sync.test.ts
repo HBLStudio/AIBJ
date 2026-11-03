@@ -335,7 +335,7 @@ test('full roster reads clear old purchasers while preserving a pending local as
     query: async (sql: string, params?: unknown[]) => {
       if (sql.includes('SELECT business_id, payload, sync_status, deleted_at')) {
         return { rows: [{ business_id: '15', payload: { fields: {
-          序号: '15', 供应商名称: '测试', 采购员: 'on_old',
+          序号: '15', 供应商名称: '测试', 采购员: 'on_old', 货期: 18,
         } }, sync_status: pending ? 'pending' : 'synced', deleted_at: null, source_version: 1 }] }
       }
       if (sql.includes('INSERT INTO reference_records')) stored = params?.[4]
@@ -360,7 +360,7 @@ test('full roster reads clear old purchasers while preserving a pending local as
         })
         assert.deepEqual(stored, {
           source: { table_id: 'supplier-table', revision: 2 },
-          fields: { 序号: '15', 供应商名称: '测试', 采购员: pending ? 'on_old' : '' },
+          fields: { 序号: '15', 供应商名称: '测试', 采购员: pending ? 'on_old' : '', 货期: 18 },
         })
       }
     }

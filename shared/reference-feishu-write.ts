@@ -1,5 +1,5 @@
 import { parseDecimal } from "./decimal.js";
-import { referenceIdFieldFor, STONE_TABLE, SUPPLIER_ROSTER_TABLE, SUPPLIER_ROSTER_NAME_FIELD, SUPPLIER_ROSTER_PURCHASER_FIELD } from "./reference-config.js";
+import { referenceIdFieldFor, STONE_TABLE, SUPPLIER_ROSTER_TABLE, SUPPLIER_ROSTER_NAME_FIELD, SUPPLIER_ROSTER_PURCHASER_FIELD, SUPPLIER_ROSTER_LEAD_TIME_FIELD } from "./reference-config.js";
 import { isStoneSpecificationDimensionField } from "./stone-specification.js";
 import { isReferenceImageField, isReferenceNumericField } from "./reference-field-types.js";
 import { isReferenceAuditField, isReferenceFormulaField, isReferenceInternalField, isReferenceWritableField, scalarReferenceValue, unfoldReferenceDisplayFields } from "./reference-data-fields.js";
@@ -107,9 +107,17 @@ export function normalizeReferenceInboundFields(category: string, fields: Record
         ? raw.trim()
         : "";
   if (id && !id.startsWith("on_")) throw new Error("reference_person_union_id_invalid");
+  const leadTime = fields[SUPPLIER_ROSTER_LEAD_TIME_FIELD];
+  const leadTimeText = scalarReferenceValue(leadTime);
+  if (leadTimeText && (!/^\d+$/.test(leadTimeText) || Number(leadTimeText) < 1 || Number(leadTimeText) > 3650)) {
+    throw new Error("reference_supplier_lead_time_invalid");
+  }
   return {
     [SUPPLIER_ROSTER_NAME_FIELD]: scalarReferenceValue(fields[SUPPLIER_ROSTER_NAME_FIELD]),
     [SUPPLIER_ROSTER_PURCHASER_FIELD]: id,
+    ...(Object.prototype.hasOwnProperty.call(fields, SUPPLIER_ROSTER_LEAD_TIME_FIELD)
+      ? { [SUPPLIER_ROSTER_LEAD_TIME_FIELD]: leadTimeText ? Number(leadTimeText) : '' }
+      : {}),
   };
 }
 

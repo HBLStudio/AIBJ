@@ -5,6 +5,7 @@ import {
   STONE_SHAPE_CATALOG_TABLE,
   STONE_TABLE,
   SUPPLIER_ROSTER_NAME_FIELD,
+  SUPPLIER_ROSTER_LEAD_TIME_FIELD,
   SUPPLIER_ROSTER_PURCHASER_FIELD,
   SUPPLIER_ROSTER_TABLE,
   isKnownReferenceTable,
@@ -92,6 +93,7 @@ function mergeWritableFields(
     ? {
         [SUPPLIER_ROSTER_NAME_FIELD]: current[SUPPLIER_ROSTER_NAME_FIELD],
         [SUPPLIER_ROSTER_PURCHASER_FIELD]: current[SUPPLIER_ROSTER_PURCHASER_FIELD],
+        [SUPPLIER_ROSTER_LEAD_TIME_FIELD]: current[SUPPLIER_ROSTER_LEAD_TIME_FIELD],
         [referenceIdFieldFor(category)]: current[referenceIdFieldFor(category)],
       }
     : { ...current }

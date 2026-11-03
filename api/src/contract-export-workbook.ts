@@ -36,6 +36,7 @@ export type ContractExportRecord = {
   /** 图片列：设计开发不锈钢用产品图，有包装图时各占一半；其余仍用 LOGO图+CAD图 */
   cadImages: ContractExportImageRef[]
   supplierRemarkImages: ContractExportImageRef[]
+  supplierDueDays?: number
   silverPrice: number | ''
   stoneWeight: number | ''
   singleSilverWeight: number | ''
@@ -151,8 +152,9 @@ function fillContractExportInfoRow(
   headerRow: number,
   exportedAt: Date,
   supplier: string,
+  configuredDays?: number,
 ) {
-  const dueDate = supplierDueDate(exportedAt, supplier)
+  const dueDate = supplierDueDate(exportedAt, supplier, configuredDays)
   const value = `下单时间：${formatChinaShortDate(exportedAt)}\n最晚交期：${dueDate}\n供应商:${supplier.trim() || '未命名供应商'}`
   for (let rowNumber = 1; rowNumber < headerRow; rowNumber += 1) {
     const row = worksheet.getRow(rowNumber)
@@ -196,12 +198,12 @@ async function applySheetData(
   let totalRowNumber = ensureDataRows(worksheet, records.length, layout.dataRow, layout.templateDataRows)
   const columns = headerColumns(worksheet, layout.headerRow)
   ;(worksheet as ExcelJS.Worksheet & { _media?: unknown[] })._media = []
-  fillContractExportInfoRow(worksheet, layout.headerRow, exportedAt, records[0]?.supplier ?? '')
+  fillContractExportInfoRow(worksheet, layout.headerRow, exportedAt, records[0]?.supplier ?? '', records[0]?.supplierDueDays)
   const orderDate = formatChinaDate(exportedAt)
   let nextRowNumber = layout.dataRow
   for (const [index, record] of records.entries()) {
     const rowNumber = nextRowNumber
-    const rowDueDate = supplierDueDate(exportedAt, record.supplier)
+    const rowDueDate = supplierDueDate(exportedAt, record.supplier, record.supplierDueDays)
     const [designImages, remarkImages] = await Promise.all([
       loadImages(record.cadImages, loadImage),
       loadImages(record.supplierRemarkImages, loadImage),

@@ -1,13 +1,14 @@
 import {
   SUPPLIER_ROSTER_NAME_FIELD,
   SUPPLIER_ROSTER_PURCHASER_FIELD,
+  SUPPLIER_ROSTER_LEAD_TIME_FIELD,
   SUPPLIER_ROSTER_TABLE,
 } from '../../shared/reference-config.js'
-import { scalarReferenceValue } from '../../shared/reference-data-fields.js'
+import { scalarReferenceValue, supplierLeadTimeDays } from '../../shared/reference-data-fields.js'
 
 export type PurchaserUser = { unionId: string; name: string; avatarUrl: string | null }
 export type PurchaserDirectory = { users: PurchaserUser[]; labels: Record<string, string> }
-export type SupplierRosterRow = { name: string; purchaserUnionId: string; purchaserName: string; purchaserAvatarUrl: string | null }
+export type SupplierRosterRow = { name: string; purchaserUnionId: string; purchaserName: string; purchaserAvatarUrl: string | null; leadTimeDays: number }
 
 type Queryable = { query: (sql: string, params?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }> }
 
@@ -63,6 +64,7 @@ export async function listSupplierRoster(pool: Queryable): Promise<SupplierRoste
       purchaserUnionId,
       purchaserName: typeof row.purchaser_name === 'string' && row.purchaser_name.trim() ? row.purchaser_name : purchaserUnionId,
       purchaserAvatarUrl: typeof row.purchaser_avatar_url === 'string' ? row.purchaser_avatar_url : null,
+      leadTimeDays: supplierLeadTimeDays(name, fields[SUPPLIER_ROSTER_LEAD_TIME_FIELD]),
     })
   }
   return rows
