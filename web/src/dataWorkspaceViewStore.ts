@@ -22,6 +22,9 @@ export type DataWorkspaceNamedView = {
   name: string
   kind: DataWorkspaceViewKind
   state: DataWorkspaceViewState
+  sortOrder?: number
+  isDefault?: boolean
+  revision?: number
 }
 
 export type DataWorkspaceTableViews = {
@@ -194,7 +197,7 @@ export function reorderDataWorkspaceColumn(columnOrder: string[], source: string
 }
 
 export function dataWorkspaceViewStatesEqual(left: DataWorkspaceViewState, right: DataWorkspaceViewState) {
-  return JSON.stringify(left) === JSON.stringify(right)
+  return JSON.stringify(cloneDataWorkspaceViewState(left)) === JSON.stringify(cloneDataWorkspaceViewState(right))
 }
 
 export function cloneDataWorkspaceViewState(state: DataWorkspaceViewState): DataWorkspaceViewState {

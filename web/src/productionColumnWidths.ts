@@ -2,7 +2,8 @@ import { productionFieldById } from './productionWorkspaceTypes'
 
 export const PRODUCTION_MAX_COLUMN_WIDTH = 1000
 export const productionColumnWidthKey = (unionId?: string | null) => 'aibj.production-table-widths.v1:' + encodeURIComponent(unionId || 'anonymous')
-export const productionMinColumnWidth = (field: string) => field === '__actions' ? 112 : 80
+// Four 32px action targets + three 4px gaps + 16px cell padding.
+export const productionMinColumnWidth = (field: string) => field === '__actions' ? 156 : 80
 
 export function clampProductionColumnWidth(field: string, width: number) {
   return Math.max(productionMinColumnWidth(field), Math.min(PRODUCTION_MAX_COLUMN_WIDTH, Math.round(width)))

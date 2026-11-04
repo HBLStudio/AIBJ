@@ -31,7 +31,7 @@ test('checkbox changes support keyboard undo redo and cancellation', async ({ pa
   await expect(checkbox).toBeChecked()
   await checkbox.press('Enter')
   await expect(checkbox).not.toBeChecked()
-  await expect(page.getByRole('button', { name: /^保存/ })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /^保存/ })).toHaveCount(0)
   expect(f.writes).toHaveLength(0)
 })
 

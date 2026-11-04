@@ -4,6 +4,7 @@ import { Film, X } from 'lucide-react'
 import { isProductionVideoAttachment } from '../../shared/production-media'
 import type { ProductionAttachment } from './productionWorkspaceTypes'
 import { ProductionAttachmentGallery } from './ProductionAttachmentGallery'
+import { ProductionAttachmentGrid } from './ProductionAttachmentGrid'
 
 function MediaDialog({ files, label, start, onClose }: { files: ProductionAttachment[]; label: string; start: number; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -28,9 +29,10 @@ function MediaDialog({ files, label, start, onClose }: { files: ProductionAttach
 export function ProductionWorkflowMediaCell({ files, label }: { files: ProductionAttachment[]; label: string }) {
   const [selected, setSelected] = useState<number | null>(null)
   const available = files.filter((file) => file.url)
-  if (!available.length) return <>—</>
-  return <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto py-1">
-    {available.map((file, index) => <button key={file.url + ':' + index} type="button" aria-label={'查看' + label + ' ' + file.name} title={file.name} onClick={(event) => { event.stopPropagation(); setSelected(index) }} className="grid size-12 place-items-center overflow-hidden rounded border border-[#dce5e6] bg-[#f5f9f7] text-[#087f68] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]">{isProductionVideoAttachment(file) ? <Film size={22} aria-hidden="true" /> : <img src={file.url} alt={file.name} loading="lazy" className="size-full object-contain" />}</button>)}
+  if (!available.length) return <span className="production-attachment-empty">—</span>
+  return <><ProductionAttachmentGrid count={available.length}>
+    {available.map((file, index) => <button key={file.url + ':' + index} type="button" aria-label={'查看' + label + ' ' + file.name} title={file.name} onClick={(event) => { event.stopPropagation(); setSelected(index) }} className="relative grid size-full min-h-0 min-w-0 place-items-center overflow-hidden rounded border border-[#dce5e6] bg-[#f5f9f7] text-[#087f68] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]">{isProductionVideoAttachment(file) ? <Film size={22} aria-hidden="true" /> : <img src={file.url} alt={file.name} loading="lazy" className="absolute inset-0 size-full object-contain" />}</button>)}
+    </ProductionAttachmentGrid>
     {selected !== null && <MediaDialog files={available} label={label} start={selected} onClose={() => setSelected(null)} />}
-  </div>
+  </>
 }

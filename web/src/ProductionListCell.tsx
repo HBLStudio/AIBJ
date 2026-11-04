@@ -1,7 +1,7 @@
 import { ProductionListExtraCell } from './ProductionListExtraCell'
 import { ProductionListProductImage, type ProductionAttachmentCellEdit } from './ProductionListAttachments'
 import { formatBeijingDateTime } from './dateTime'
-import { PersonBadge } from './PersonBadge'
+import { ProductionPersonValue } from './ProductionPersonValue'
 import { StatusBadge } from './StatusBadge'
 import { DataWorkspaceSelectTag } from './DataWorkspaceSelectTag'
 import { productionStatusDisplayLabel } from '../../shared/production-order-workflow'
@@ -9,8 +9,7 @@ import { workspaceListTextClampStyle } from './workspaceListDensity'
 import { productionFieldValue, type ProductionListRecord } from './productionWorkspaceTypes'
 
 function personCell(person: ProductionListRecord['handler']) {
-  if (!person) return <span className="text-[#607078]">未分配</span>
-  return <PersonBadge person={{ unionId: person.unionId, name: person.name || person.unionId }} />
+  return <ProductionPersonValue person={person ? { ...person, name: person.name || person.unionId } : null} />
 }
 
 export function productionCell(field: string, record: ProductionListRecord, attachmentEdit: ProductionAttachmentCellEdit | undefined) {

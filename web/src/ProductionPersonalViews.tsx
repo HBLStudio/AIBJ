@@ -3,6 +3,7 @@ import { Check, Copy, GripVertical, MoreHorizontal, Pencil, Plus, SlidersHorizon
 import { ApiError, requestJson, requestJsonWithIdempotency } from './apiClient'
 import { normalizeProductionView, parseProductionSavedViews, productionRolePreset, productionSavedViewsKey, productionViewStateKey, type ProductionSavedView, type ProductionViewState } from './productionSavedViews'
 import { ProductionViewRenameInput } from './ProductionViewRenameInput'
+import { ConfirmDialog } from './ConfirmDialog'
 import { productionPublicViewBaseline } from './productionPublicColumns'
 
 const endpoint = '/api/production-workspace/personal-views'
@@ -32,7 +33,7 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [draft, setDraft] = useState(current)
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState<ProductionSavedView | null>(null)
   const [panelLeft, setPanelLeft] = useState(0)
   const dragged = useRef<string | null>(null)
   const interacted = useRef(false)
@@ -89,8 +90,8 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
 
   useEffect(() => {
     if (!creating && !openId) return
-    const close = (event: PointerEvent) => { if (event.target instanceof Node && !root.current?.contains(event.target)) { setCreating(false); setOpenId(null); setConfirmDelete(false) } }
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { setCreating(false); setOpenId(null); setConfirmDelete(false) } }
+    const close = (event: PointerEvent) => { if (event.target instanceof Node && !root.current?.contains(event.target)) { setCreating(false); setOpenId(null); setConfirmDelete(null) } }
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { setCreating(false); setOpenId(null); setConfirmDelete(null) } }
     document.addEventListener('pointerdown', close); document.addEventListener('keydown', escape)
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', escape) }
   }, [creating, openId])
@@ -125,7 +126,7 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
       const response = await requestJson<ViewResponse>(endpoint + '/' + encodeURIComponent(item.id), { method: 'DELETE' })
       setList(parseProductionSavedViews(JSON.stringify(response.views ?? [])))
       if (selectedId === item.id) { onActiveChange(null); onPublicSelect() }
-      setOpenId(null); setConfirmDelete(false); setMessage('已删除「' + item.name + '」')
+      setOpenId(null); setConfirmDelete(null); setMessage('已删除「' + item.name + '」')
     } catch (reason) { setError(errorText(reason)) } finally { mutationPending.current = false; setBusy(false) }
   }
   const reorder = async (fromId: string, toId: string) => {
@@ -187,7 +188,7 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
           <span title="拖拽排序" className="inline-flex shrink-0 cursor-grab active:cursor-grabbing"><GripVertical size={13} className="text-emerald-700/50" aria-hidden="true" /></span><span className="max-w-40 truncate">{item.name}</span>{item.isDefault && <Star size={13} className="shrink-0 fill-emerald-600 text-emerald-600" aria-label="默认视图" />}
         </button>}
         <button type="button" disabled={busy} aria-label={'更多视图操作：' + item.name} title="视图操作" aria-haspopup="dialog" aria-expanded={openId === item.id}
-          onClick={(event) => { placePanel(event, 248); interacted.current = true; setOpenId(openId === item.id ? null : item.id); setCreating(false); setName(item.name); setConfirmDelete(false); setError('') }}
+          onClick={(event) => { placePanel(event, 248); interacted.current = true; setOpenId(openId === item.id ? null : item.id); setCreating(false); setName(item.name); setConfirmDelete(null); setError('') }}
           className="mr-1 grid size-7 shrink-0 place-items-center rounded text-emerald-800/70 hover:bg-emerald-100 hover:text-emerald-900 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus group-hover:opacity-100 group-focus-within:opacity-100">
           <MoreHorizontal size={16} aria-hidden="true" />
         </button>
@@ -213,15 +214,18 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
           <button type="button" disabled={busy} onClick={() => void update(managed.id, { isDefault: !managed.isDefault })} className={menuItemClass}><Star size={15} className="shrink-0 text-muted" />{managed.isDefault ? '取消默认视图' : '设为默认视图'}</button>
         </div>
         <div className="mt-1 border-t border-border pt-1">
-          {!confirmDelete ? <button type="button" disabled={busy} onClick={() => setConfirmDelete(true)} className={menuItemClass + ' text-danger hover:bg-danger-surface'}><Trash2 size={15} className="shrink-0" />删除视图</button> : <div role="group" aria-label="删除视图确认" className="space-y-2.5 px-2.5 py-2">
-            <p className="break-words text-sm font-medium leading-5 text-ink-strong">删除「{managed.name}」？</p>
-            <p className="text-xs leading-5 text-muted">仅删除视图配置，不会删除生产单。</p>
-            <div className="flex justify-end gap-2 pt-0.5"><button type="button" disabled={busy} onClick={() => { setConfirmDelete(false); setError('') }} className="h-8 rounded-control border border-border px-3 text-xs font-medium text-muted hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50">取消</button><button type="button" disabled={busy} onClick={() => { if (selectedId === managed.id && onRequestChange) onRequestChange(() => { void remove(managed) }); else void remove(managed) }} className="h-8 rounded-control bg-danger px-3 text-xs font-medium text-white hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50">{busy ? '删除中…' : '确认删除'}</button></div>
-          </div>}
+          <button type="button" disabled={busy} onClick={() => { setConfirmDelete(managed); setOpenId(null); setError('') }} className={menuItemClass + ' text-danger hover:bg-danger-surface'}><Trash2 size={15} className="shrink-0" />删除视图</button>
         </div>
       </> : null}
     </section>}
-    {error && !creating && !openId && <span role="alert" className="max-w-56 truncate text-xs text-danger" title={error}>{error}</span>}
+    {confirmDelete && <ConfirmDialog title="删除个人视图" message={'确认删除「' + confirmDelete.name + '」？仅删除视图配置，不会删除生产单。'}
+      confirmLabel="确认删除" variant="danger" busy={busy} error={error} onCancel={() => { setConfirmDelete(null); setError('') }}
+      onConfirm={() => {
+        const item = confirmDelete
+        if (selectedId === item.id && hasUnsaved && onRequestChange) { setConfirmDelete(null); onRequestChange(() => { setConfirmDelete(item); void remove(item) }) }
+        else void remove(item)
+      }} />}
+    {error && !creating && !openId && !confirmDelete && <span role="alert" className="max-w-56 truncate text-xs text-danger" title={error}>{error}</span>}
     {message && <span className="sr-only" role="status">{message}</span>}
     {busy && <span className="sr-only" role="status">正在同步视图…</span>}
   </div>

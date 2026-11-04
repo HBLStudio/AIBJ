@@ -9,8 +9,6 @@ import { productionPayloadText, type ProductionDetail } from './productionWorksp
 import type { ProductionListActionInput } from './productionListAction'
 import { UiButton } from './UiButton'
 import { ProductionDirectVoidNotice } from './ProductionDirectVoidNotice'
-import { ProductionActionReference } from './ProductionActionReference'
-import { productionActionOutcome } from './productionActionOutcome'
 
 export function ProductionListActionFields({ detail, action, busy, files, onFiles, onPrepare, onCancel }: {
   detail: ProductionDetail; action: string; busy: boolean; files: File[]
@@ -21,7 +19,7 @@ export function ProductionListActionFields({ detail, action, busy, files, onFile
   const [reason, setReason] = useState('')
   const [quantity, setQuantity] = useState('')
   const payload = detail.payload && typeof detail.payload === 'object' && !Array.isArray(detail.payload) ? detail.payload as Record<string, unknown> : {}
-  if (action === 'void' && detail.status === '待指派跟单员') return <ProductionDirectVoidNotice requirements={detail.productionRequirements} busy={busy} onCancel={onCancel} onSubmit={() => onPrepare({ action })} />
+  if (action === 'void' && detail.status === '待指派跟单员') return <ProductionDirectVoidNotice busy={busy} onCancel={onCancel} onSubmit={() => onPrepare({ action })} />
   if (action === 'confirm_order') return <ProductionConfirmOrderDialog count={1} busy={busy}
     deferredWorkflowChoices={payload.workflowChoicesDeferred === true}
     initialValues={{ orderType: detail.orderType, urgency: detail.urgency, orderQuantity: productionPayloadText(detail.payload, 'orderQuantity') || detail.orderQuantity, handlerId: detail.handler?.unionId, ...assignmentWorkflowValues(detail.payload) }}
@@ -33,10 +31,9 @@ export function ProductionListActionFields({ detail, action, busy, files, onFile
     const targets = productionDetailWorkflowReturnTargets(detail)
     const target = targets[0]
     return <div className="space-y-5">
-      <div role="note" className="rounded-control border border-warning-border bg-warning-surface px-3.5 py-3 text-sm leading-6 text-text">退回给业务重新指派跟单员。原 CAD 文件及本轮 CAD 提交、确认信息将清空，重新指派后须重新上传并提交 CAD。</div>
       <div className="space-y-2 text-sm"><span className="block font-medium text-ink">退回节点</span><span className="block rounded-control border border-border bg-surface-muted px-3 py-2">{target?.label ?? '当前节点不支持退回重新指派'}</span></div>
       <label className="block space-y-2 text-sm"><span className="font-medium text-ink">退回原因 <span className="text-danger">*</span></span><textarea aria-label="退回原因" maxLength={4000} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="请说明退回原因，便于后续跟进。" className="block min-h-32 w-full resize-y rounded-control border border-border bg-surface p-3 leading-6 outline-none transition placeholder:text-muted focus:border-brand focus:ring-2 focus:ring-brand/15" /><span className="block text-xs text-muted">必填，最多 4,000 字。</span></label>
-      <div className="sticky bottom-0 z-10 -mx-4 flex justify-end border-t border-border bg-surface px-4 py-4 sm:-mx-5 sm:px-5"><UiButton disabled={busy || !target} variant="warning" onClick={() => onPrepare({ action, returnToStatus: target?.status, reason: reason.trim() })}>校验并继续</UiButton></div>
+      <div className="sticky bottom-0 z-10 -mx-4 flex justify-end border-t border-border bg-surface px-4 py-4 sm:-mx-5 sm:px-5"><UiButton disabled={busy || !target} variant="warning" onClick={() => onPrepare({ action, returnToStatus: target?.status, reason: reason.trim() })}>提交退回</UiButton></div>
     </div>
   }
   const options = action === 'confirm_cad' ? ['可生产', '重画']
@@ -48,23 +45,15 @@ export function ProductionListActionFields({ detail, action, busy, files, onFile
     : ['confirm_sample', 'confirm_remake'].includes(action) ? [...(detail.sampleImages ?? []), ...(detail.moldImages ?? [])] : action === 'submit_sample_photos' ? detail.sampleImages ?? [] : []
   const media = action === 'submit_sample_photos' || action === 'submit_mold_photos'
   const voidRequest = action === 'void' && detail.status !== '待指派跟单员'
-  const reference = ['submit_cad', 'confirm_cad', 'confirm_sample', 'confirm_remake'].includes(action)
-  return <div className={reference ? "grid min-w-0 gap-5 md:grid-cols-2" : "space-y-4"}>
-    {reference && <ProductionActionReference files={attachments} />}
-    <div className="min-w-0 space-y-4">
-    <h3 className="text-sm font-semibold text-ink">本次需要填写什么</h3>
-    {voidRequest && <p className="text-sm text-danger">填写原因后申请作废，等待本单跟单员确认；已产生的工费和合同记录保留。</p>}
+  const submitLabel = action === 'submit_cad' ? '提交 CAD' : media ? '提交影像' : action === 'withdraw_submission' ? '确认撤回' : action === 'void' || action === 'confirm_void' ? '确认作废' : options.length > 0 ? '提交处理结果' : '提交'
+  return <div className="space-y-4">
     {voidRequest && <label className="block space-y-2 text-sm">作废原因 <span className="text-danger">*</span><textarea aria-label="作废原因" value={reason} onChange={(event) => setReason(event.target.value)} className="block min-h-24 w-full rounded-control border border-border p-3" /></label>}
-    {action === 'withdraw_submission' && <p className="text-sm text-warning">跟单员仅在工费仍为「报价处理」时可撤回；报价员提交老板后不能撤回。撤回后回到「跟单确认供应商」，原工费审核记录及数据保留。</p>}
     {action === 'withdraw_submission' && <label className="block space-y-2 text-sm">撤回理由 <span className="text-danger">*</span><textarea aria-label="撤回理由" maxLength={4000} value={reason} onChange={(event) => setReason(event.target.value)} className="block min-h-24 w-full rounded-control border border-border p-3" /></label>}
     {action === 'submit_cad' && <ProductionTaskUpload label="上传 CAD 文件" accept="image/*,video/*,.pdf,application/pdf" files={files} disabled={busy} onAdd={(added) => onFiles([...files, ...added])} onRemove={(index) => onFiles(files.filter((_, i) => i !== index))} />}
     {media && <ProductionSampleCapture productLabel={action === 'submit_mold_photos' ? '模具' : detail.orderType === '大货' ? '大货' : '样品'} attachments={attachments} files={files} disabled={busy} onAdd={(added) => onFiles([...files, ...added])} onRemove={(index) => onFiles(files.filter((_, i) => i !== index))} />}
     {options.length > 0 && <div className="space-y-2 text-sm"><div className="font-medium">处理结果 <span className="text-danger">*</span></div>{options.length === 2 ? <div role="group" aria-label="处理结果" className="grid grid-cols-2 gap-2">{options.map((option) => <button key={option} type="button" aria-pressed={result === option} disabled={busy} onClick={() => setResult(option)} className={`min-h-11 rounded-control border px-3 text-left font-medium transition ${result === option ? 'border-brand bg-brand/10 text-brand ring-1 ring-brand/30' : 'border-border bg-surface text-text hover:border-brand/50'} disabled:cursor-not-allowed disabled:opacity-60`}>{option}</button>)}</div> : <select aria-label="处理结果" value={result} onChange={(event) => setResult(event.target.value)} disabled={busy} className="block h-11 w-full rounded-control border border-border px-3"><option value="">请选择处理结果</option>{options.map((option) => <option key={option}>{option}</option>)}</select>}</div>}
     {(result === '重画' || result === '确认退货') && <label className="block space-y-2 text-sm">原因 <span className="text-danger">*</span><textarea aria-label="原因" maxLength={4000} value={reason} onChange={(event) => setReason(event.target.value)} className="block min-h-24 w-full rounded-control border border-border p-3" /></label>}
     {result === '确认做大货' && <label className="block space-y-2 text-sm">大货数量 <span className="text-danger">*</span><input aria-label="大货数量" type="number" min="1" step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} className="block h-11 w-full rounded-control border border-border px-3" /></label>}
-    {action === 'confirm_void' && <p className="text-sm text-danger">同意后该生产单将作废并结束流程，已产生的工费和合同记录保留。</p>}
-    <section aria-label="提交后会发生什么" className="rounded-control border border-brand/20 bg-brand-surface p-3 text-sm"><h3 className="mb-1 font-semibold text-ink">提交后会发生什么</h3><p>{productionActionOutcome(detail, action, result)}</p></section>
-    <div className="sticky bottom-0 flex justify-end border-t border-border bg-surface py-3"><UiButton disabled={busy || (action === 'withdraw_submission' && !reason.trim())} variant={action === 'void' || action === 'confirm_void' ? 'danger' : action === 'withdraw_submission' ? 'warning' : 'primary'} onClick={() => onPrepare({ action, ...(voidRequest ? { reason: reason.trim() } : {}), ...(action === 'withdraw_submission' ? { reason: reason.trim() } : {}), ...(options.length ? { [resultKey]: result, reason: reason.trim(), ...(result === '确认做大货' ? { orderQuantity: Number(quantity) } : {}) } : {}) })}>校验并继续</UiButton></div>
-    </div>
+    <div className="sticky bottom-0 flex justify-end border-t border-border bg-surface py-3"><UiButton disabled={busy || (action === 'withdraw_submission' && !reason.trim())} variant={action === 'void' || action === 'confirm_void' ? 'danger' : action === 'withdraw_submission' ? 'warning' : 'primary'} onClick={() => onPrepare({ action, ...(voidRequest ? { reason: reason.trim() } : {}), ...(action === 'withdraw_submission' ? { reason: reason.trim() } : {}), ...(options.length ? { [resultKey]: result, reason: reason.trim(), ...(result === '确认做大货' ? { orderQuantity: Number(quantity) } : {}) } : {}) })}>{submitLabel}</UiButton></div>
   </div>
 }

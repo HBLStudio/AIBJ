@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   cloneDataWorkspaceViewState,
   createDataWorkspaceView,
+  dataWorkspaceViewStatesEqual,
   DEFAULT_DATA_WORKSPACE_VIEW_NAME,
   emptyDataWorkspaceViewState,
   ensureDataWorkspaceTableViews,
@@ -57,6 +58,14 @@ test('cloned view state does not share filter arrays', () => {
   assert.deepEqual(cloned.hiddenColumns, ['图片'])
   assert.equal(cloned.groupField, '石头材质')
   assert.deepEqual(cloned.duplicateKeyFields, ['石头材质', '石头规格'])
+})
+
+test('saved state comparison ignores JSON object key ordering but preserves field ordering', () => {
+  const state = { ...emptyDataWorkspaceViewState(), columnFilters: [{ field: '采购员', values: ['甲'], empty: 'not_empty' as const }], columnOrder: ['供应商名称', '采购员'] }
+  const reordered = Object.fromEntries(Object.entries(state).reverse()) as typeof state
+  reordered.columnFilters = [{ empty: 'not_empty', values: ['甲'], field: '采购员' }]
+  assert.equal(dataWorkspaceViewStatesEqual(state, reordered), true)
+  assert.equal(dataWorkspaceViewStatesEqual(state, { ...reordered, columnOrder: ['采购员', '供应商名称'] }), false)
 })
 
 test('empty stored views become a single 表格 view', () => {

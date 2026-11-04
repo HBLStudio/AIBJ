@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, Images, Smartphone, Trash2, Video } from 'lucide-react'
+import { Camera, Images, Trash2, Video } from 'lucide-react'
 import { isMobileProductionClient, isProductionImageAttachment, isProductionVideoAttachment } from '../../shared/production-media'
 import type { ProductionAttachment } from './productionWorkspaceTypes'
 
@@ -49,10 +49,9 @@ export function ProductionSampleCapture({
 
   if (!isMobile) {
     return (
-      <section aria-labelledby="sample-mobile-title" className="mx-auto w-full max-w-3xl rounded-panel border border-border bg-brand-surface px-5 py-5">
-        <Smartphone size={24} aria-hidden="true" className="text-brand" />
-        <h3 id="sample-mobile-title" className="mt-3 text-base font-semibold text-ink">用手机提交{productLabel}影像</h3>
-        <p className="mt-2 text-sm leading-6 text-muted">在手机端打开生产数据，在“待提交影像”中搜索这条生产单，拍摄照片和视频后提交。</p>
+        <section aria-labelledby="sample-mobile-title" className="mx-auto w-full max-w-3xl py-2">
+        <h3 id="sample-mobile-title" className="text-sm font-semibold text-ink">请用手机提交{productLabel}影像</h3>
+        <p className="mt-1 text-sm text-muted">打开生产数据，搜索本生产单并提交影像。</p>
       </section>
     )
   }

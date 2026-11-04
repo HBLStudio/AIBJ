@@ -16,6 +16,7 @@ import { sanitizeDataWorkspaceDuplicateKeyFields } from '../../shared/data-works
 import { useDataWorkspaceCellSave } from './useDataWorkspaceCellSave'
 import { DataWorkspaceKanban } from './DataWorkspaceKanban'
 import { DataWorkspaceViews } from './DataWorkspaceViews'
+import { DataWorkspaceFeedback } from './DataWorkspaceFeedback'
 import { useDataWorkspaceNavOrder } from './useDataWorkspaceNavOrder'
 import { useDataWorkspaceViews } from './useDataWorkspaceViews'
 import {
@@ -88,9 +89,10 @@ export function DataWorkspace() {
     pinTable,
     setError,
   })
-  const { views, activeViewId, activeView, syncError, applyView, addView, renameView, duplicateView, deleteView, setViewKind } = useDataWorkspaceViews({
+  const { views, activeViewId, activeView, syncError, savedMessage: viewSavedMessage, busy: viewBusy, loading: viewsLoading, hasChanges: viewHasChanges, reload: reloadViews, applyView, addView, renameView, duplicateView, deleteView, setViewKind, saveView, restoreView, setDefaultView, reorderViews } = useDataWorkspaceViews({
     category,
-    viewState,
+    viewState: { ...viewState, search: searchInput },
+    canEdit,
     onHydrate: (view) => {
       setViewState(view.state)
       setSearchInput(view.state.search)
@@ -222,20 +224,31 @@ export function DataWorkspace() {
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2">
           <DataWorkspaceViews
+            key={category}
             views={views}
             activeViewId={activeViewId}
+            canEdit={canEdit}
+            busy={viewBusy}
+            loading={viewsLoading}
+            hasChanges={viewHasChanges}
+            savedMessage={viewSavedMessage}
+            syncError={syncError}
             onSelect={(viewId) => {
               if (viewId === activeViewId) return
               const view = views.find((item) => item.id === viewId)
               if (view) applyView(view)
             }}
-            onAdd={() => { void addView() }}
-            onRename={(viewId, name) => { void renameView(viewId, name) }}
-            onDuplicate={(viewId) => { void duplicateView(viewId) }}
-            onDelete={(viewId) => { void deleteView(viewId) }}
-            onKindChange={(viewId, kind) => { void setViewKind(viewId, kind) }}
+            onAdd={addView}
+            onRename={renameView}
+            onDuplicate={duplicateView}
+            onDelete={deleteView}
+            onKindChange={setViewKind}
+            onSave={saveView}
+            onRestore={restoreView}
+            onDefault={setDefaultView}
+            onReorder={reorderViews}
           />
-          <div className="flex items-center gap-2">
+          <div role="group" aria-label="数据表工具" className="flex max-w-full flex-wrap items-center gap-2 [&_button]:shrink-0 [&_button]:whitespace-nowrap">
             {category && <DataTablePermissions category={category} canManage={Boolean(currentTable?.permissions?.canManage)} onChanged={() => { void load(category, 1, viewStateRef.current, false) }} />}
             {category && !canEdit && <span className="shrink-0 text-xs text-[#607078]">只读</span>}
             <DataWorkspaceControls category={category} onImported={() => { void load(category, 1, viewStateRef.current, false) }} canCreate={canEdit} allColumns={allColumns} viewState={viewState} setViewState={setViewState} changeLogCollapsed={changeLogCollapsed} changeLog={changeLog} setChangeLog={setChangeLog} toggleChangeLog={toggleChangeLog} fieldControls={fieldControls} orderedColumns={orderedColumns} visibleFieldIds={visibleFieldIds} onCreate={() => { setSaveError(null); setCreating(true) }} />
@@ -297,15 +310,7 @@ export function DataWorkspace() {
             <button type="button" onClick={() => void load(category, 1, viewState, false)} className="inline-flex items-center gap-1 text-[#1f5f46]"><RotateCcw size={14} />重试</button>
           </div>
         )}
-        {saveError && (
-          <div role="alert" className="mb-2 flex shrink-0 items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-danger-surface px-3 py-2 text-sm text-danger">
-            <span>{saveError}</span>
-            <button type="button" onClick={() => setSaveError(null)} className="text-[#1f5f46]">关闭</button>
-          </div>
-        )}
-        {syncError && (
-          <div role="status" className="mb-2 shrink-0 rounded-md border border-[#dce5e6] bg-[#f7faf9] px-3 py-2 text-sm text-[#52645c]">{syncError}</div>
-        )}
+        <DataWorkspaceFeedback saveError={saveError} syncError={syncError} canEdit={canEdit} viewHasChanges={viewHasChanges} viewBusy={viewBusy} setSaveError={setSaveError} saveView={saveView} reloadViews={reloadViews} />
         {activeView?.kind === 'kanban' ? (
         <DataWorkspaceKanban
           columns={columns}

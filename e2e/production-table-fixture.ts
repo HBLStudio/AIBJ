@@ -1,7 +1,8 @@
 import { expect, type Page } from '@playwright/test'
 import { productionFields } from '../web/src/productionWorkspaceTypes'
+import { PRODUCTION_ONBOARDING_VERSION, productionOnboardingStorageKey } from '../web/src/productionOnboardingModel'
 
-export async function fixture(page: Page, role = 'sales', allColumns = false, createManual = false, visibleFields?: string[]) {
+export async function fixture(page: Page, role = 'sales', allColumns = false, createManual = false, visibleFields?: string[], onboarding: 'skip' | 'fresh' = 'skip') {
   const writes: Array<{ url: string; body: Record<string, unknown> }> = []
   const personalViews: Array<Record<string, unknown>> = []
   const publicColumnWrites: Array<Record<string, unknown>> = []
@@ -34,7 +35,11 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
   records[5].sku = 'FOLLOW-6'
   records[5].supplier = '易发配件'
   const visible = visibleFields ?? (allColumns ? productionFields.map((field) => field.id) : ['sku', 'image', 'mabangOrder', 'productionRequirements', 'orderType', 'urgency', 'orderQuantity', 'style', 'material', 'expectedQuantity', 'needsCadConfirmation', 'needsMold', 'status', 'salePrice', 'saleCurrency', 'customerVersionFee', 'remark', 'quoteDetails', 'recordId'])
-  await page.addInitScript(({ order, hidden }) => localStorage.setItem('aibj.production-table-columns.v2', JSON.stringify({ order, hidden })), { order: productionFields.map((field) => field.id), hidden: productionFields.map((field) => field.id).filter((id) => !visible.includes(id)) })
+  const onboardingKey = productionOnboardingStorageKey(role === 'order_follower' ? 'follower' : 'sales')
+  await page.addInitScript(({ order, hidden, onboarding, onboardingKey, onboardingVersion }) => {
+    localStorage.setItem('aibj.production-table-columns.v2', JSON.stringify({ order, hidden }))
+    if (onboarding === 'skip') localStorage.setItem(onboardingKey, JSON.stringify({ version: onboardingVersion, started: true, completed: true }))
+  }, { order: productionFields.map((field) => field.id), hidden: productionFields.map((field) => field.id).filter((id) => !visible.includes(id)), onboarding, onboardingKey, onboardingVersion: PRODUCTION_ONBOARDING_VERSION })
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
     if (url.pathname.startsWith('/api/users/') && url.pathname.endsWith('/avatar')) return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>' })
@@ -136,7 +141,7 @@ export async function edit(page: Page, field: string, row = 0) {
 export async function saveChanges(page: Page) {
   const save = page.getByRole('button', { name: /^保存/ })
   await save.click()
-  await expect(save).not.toHaveText('保存中…')
+  await expect(page.getByRole('button', { name: '保存中…', exact: true })).toHaveCount(0)
 }
 
 export async function collapseComments(page: Page) {

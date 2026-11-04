@@ -4,6 +4,7 @@ import { ProductionReadonlyCell } from './ProductionReadonlyCell'
 import { ProductionCellDisplay } from './ProductionCellDisplay'
 import { ProductionBooleanCell } from './ProductionBooleanCell'
 import { ProductionPersonCellDisplay } from './ProductionPersonCellDisplay'
+import { ProductionPersonValue } from './ProductionPersonValue'
 import { ProductionTextCellEditor } from './ProductionTextCellEditor'
 import { ProductionAttachmentDraftCell } from './ProductionAttachmentDraftCell'
 import { useEffect, useRef, type ReactNode } from 'react'
@@ -16,6 +17,7 @@ import type { ProductionTableFill } from './useProductionTableFill'
 import { FieldSelect, type FieldSelectOption } from './FieldSelect'
 import { PersonBadge } from './PersonBadge'
 import { workspaceListTextClampStyle } from './workspaceListDensity'
+import { productionTableFieldAction } from './productionTableFieldPolicy'
 
 export function ProductionEditableCell({ field, label, record, access, editing, fill, focused, onClear, children }: { field: string; label: string; record: ProductionListRecord; access: ProductionTableAccess; editing: ProductionTableEditing; fill: ProductionTableFill; focused: boolean; onClear: () => Promise<void>; children: ReactNode }) {
   const editor = productionCellEditor(field, record, access)
@@ -50,7 +52,11 @@ export function ProductionEditableCell({ field, label, record, access, editing, 
     if (bounds.width > right - left || bounds.left < left) scroller.scrollLeft += bounds.left - left
     else if (bounds.right > right) scroller.scrollLeft += bounds.right - right
   }, [active])
-  if (!editor) return <ProductionReadonlyCell field={field} label={label} record={record}><ProductionTableSpecialCell field={field} label={label} record={record} access={access} attachments={editing.attachments} disabled={editing.batchSaving || editing.saving > 0} focused={focused}>{children}</ProductionTableSpecialCell>{editing.attachments.drafts[key]?.files.length ? <ProductionAttachmentDraftCell draft={editing.attachments.drafts[key]} disabled={editing.batchSaving || editing.saving > 0} onRemove={(index) => editing.attachments.remove(key, index)} /> : null}</ProductionReadonlyCell>
+  if (!editor) {
+    const content = <><ProductionTableSpecialCell field={field} label={label} record={record} access={access} attachments={editing.attachments} disabled={editing.batchSaving || editing.saving > 0} focused={focused}>{children}</ProductionTableSpecialCell>{editing.attachments.drafts[key]?.files.length ? <ProductionAttachmentDraftCell draft={editing.attachments.drafts[key]} disabled={editing.batchSaving || editing.saving > 0} onRemove={(index) => editing.attachments.remove(key, index)} /> : null}</>
+    if (productionTableFieldAction(field) === 'attachment') return <div className="production-attachment-cell" data-production-attachment-cell>{content}</div>
+    return <ProductionReadonlyCell field={field} label={label} record={record}>{content}</ProductionReadonlyCell>
+  }
   const name = (record.businessId || record.sku || record.id) + ' ' + label
   const fillHandle = <ProductionCellFillHandle fill={fill} field={field} label={label} record={record} disabled={draft?.status === 'saving' || editing.batchSaving} />
   const booleanValue = draft?.value ?? productionCellInputValue(field, record)
@@ -104,7 +110,7 @@ export function ProductionEditableCell({ field, label, record, access, editing, 
     const people = field === 'handler' ? access.choices?.handlers : access.choices?.quoters
     const assigned = record[field]
     const person = people?.find((item) => item.unionId === value) ?? (assigned?.unionId === value ? assigned : null)
-    return <><div ref={editingRoot}><ProductionPersonCellDisplay name={name} focused={focused} hasValue={Boolean(value)} disabled={busy || editing.batchSaving || editing.saving > 0 || fill.applying} pickerDisabled={disabled} busy={busy} error={failed ? draft.error : undefined} pending={draft?.status === 'pending'} onEdit={() => editing.begin(key, field, label, record, editor)} onClear={() => { void clearPerson() }}>{value ? person ? <PersonBadge person={{ ...person, name: person.name ?? editor.optionLabels?.[value] ?? value }} size="xs" /> : editor.optionLabels?.[value] ?? value : '—'}</ProductionPersonCellDisplay></div>{fillHandle}</>
+    return <><div ref={editingRoot}><ProductionPersonCellDisplay name={name} focused={focused} hasValue={Boolean(value)} disabled={busy || editing.batchSaving || editing.saving > 0 || fill.applying} pickerDisabled={disabled} busy={busy} error={failed ? draft.error : undefined} pending={draft?.status === 'pending'} onEdit={() => editing.begin(key, field, label, record, editor)} onClear={() => { void clearPerson() }}><ProductionPersonValue person={person ? { ...person, name: person.name ?? editor.optionLabels?.[value] ?? value } : null} fallback={value ? editor.optionLabels?.[value] ?? value : '—'} /></ProductionPersonCellDisplay></div>{fillHandle}</>
   }
   if (editor.kind === 'select') return <><div className="flex w-full items-center justify-center" style={{ height: 'calc(var(--production-row-height, 80px) - 1px)' }}><button type="button" data-production-edit-trigger aria-label={'编辑 ' + name} disabled={disabled} title={failed ? draft.error : editor.options?.length ? label + '：点击选项打开下拉选择' : '选项加载中或暂无可用选项，请检查顶部选项提示。'} onClick={(event) => { event.stopPropagation(); editing.begin(key, field, label, record, editor) }} onDoubleClick={(event) => event.stopPropagation()} className={'inline-flex h-full min-h-9 w-full min-w-0 items-center justify-center gap-1 rounded border border-transparent px-1.5 py-1 text-center transition-colors hover:border-[#c3dcd5] hover:bg-[#edf7f3] focus-visible:border-[#087f68] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]/15 disabled:cursor-wait ' + (failed ? 'border-[#efb8ad] bg-[#fff2ef]' : draft?.status === 'pending' ? 'border-[#e2d6ac] bg-[#fffdf4]' : '')}><span className="min-w-0 truncate">{draft && (busy || failed || draft.status === 'saved' || draft.status === 'pending') ? editor.optionLabels?.[draft.value] ?? (draft.value || '—') : children}</span><Icon aria-hidden="true" size={12} className={'shrink-0 ' + (busy ? 'animate-spin text-[#087f68]' : failed ? 'text-danger' : 'text-[#91aaa3]')} /></button></div>{fillHandle}</>
   return <><ProductionCellDisplay name={name} label={label} disabled={disabled} busy={busy} error={failed ? draft.error : undefined} pending={draft?.status === 'pending'} number={editor.kind === 'number'} onEdit={() => editing.begin(key, field, label, record, editor)}>

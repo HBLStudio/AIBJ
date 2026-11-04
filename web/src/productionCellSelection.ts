@@ -8,6 +8,7 @@ import { productionClipboardAnchor, productionClipboardCell } from './production
 import { useProductionCellClear } from './useProductionCellClear'
 import { openProductionCell, typeIntoProductionCell } from './productionCellActivation'
 import { productionClipboardCopyWarning, productionClipboardHtmlCell } from './productionClipboardHtml'
+import { revealProductionCell } from './productionCellViewport'
 
 export type ProductionCellRange = { anchor: { row: string; field: string }; focus: { row: string; field: string } }
 type CellValue = (field: string, record: ProductionListRecord) => string
@@ -187,7 +188,14 @@ export function useProductionCellSelection(rows: ProductionListRecord[], fields:
     setRange({ anchor, focus: { row, field } })
   }, [rowSelection])
   const onClickCapture = useCallback((event: ReactMouseEvent<HTMLElement>) => {
-    if (!suppressClick.current) return
+    if (!suppressClick.current) {
+      const target = event.target
+      if (target instanceof HTMLElement && !target.closest('button,a,input,textarea,select,[role=combobox],[contenteditable=true]') && window.getSelection()?.isCollapsed !== false) {
+        const cell = target.closest<HTMLElement>('td[data-production-field]')
+        if (cell) revealProductionCell(cell)
+      }
+      return
+    }
     suppressClick.current = false
     event.preventDefault()
     event.stopPropagation()

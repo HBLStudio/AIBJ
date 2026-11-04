@@ -4,6 +4,7 @@ import { productionCellEditor, type ProductionTableAccess } from './productionTa
 import type { ProductionTableEditing } from './useProductionTableEditing'
 import type { ProductionListRecord } from './productionWorkspaceTypes'
 import { openProductionCell, typeIntoProductionCell } from './productionCellActivation'
+import { revealProductionCell } from './productionCellViewport'
 
 type Point = { row: string; field: string }
 export function productionTableKeyDown(event: KeyboardEvent<HTMLElement>, rows: ProductionListRecord[], fields: string[], access: ProductionTableAccess, editing: ProductionTableEditing, select: (point: Point, extend: boolean) => void, notify: (title: string) => void, clearCells?: (point: Point) => void, fillDown?: (point: Point, table: HTMLElement) => void) {
@@ -83,6 +84,7 @@ export function productionTableKeyDown(event: KeyboardEvent<HTMLElement>, rows: 
   if (!destination) return
   select(next, arrow && event.shiftKey)
   destination.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  revealProductionCell(destination)
   destination.focus({ preventScroll: true })
   if (tab || enter && active) requestAnimationFrame(() => destination.querySelector<HTMLButtonElement>('[data-production-edit-trigger]:not(:disabled)')?.click())
 }

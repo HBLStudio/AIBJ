@@ -26,7 +26,7 @@ test('column width drag updates the header, cells and frozen offsets and survive
   expect((await cell(page, 'sku').boundingBox())!.width).toBeCloseTo(original + 90, 0)
   expect((await cell(page, 'image').boundingBox())!.x).toBeCloseTo(imageLeft + 90, 0)
   expect(f.writes).toHaveLength(0)
-  await expect(page.getByRole('button', { name: /^保存/ })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /^保存/ })).toHaveCount(0)
   await page.waitForTimeout(350)
   await page.reload()
   await expect(page.locator('tbody tr')).toHaveCount(6)
@@ -59,6 +59,15 @@ test('operation column is resizable and narrow widths cannot hide the resize han
   await action.focus()
   await action.press('ArrowRight')
   await expect(action).toHaveAttribute('aria-valuenow', String(initial + 10))
+  for (let n = 0; n < 4; n++) await action.press('Shift+ArrowLeft')
+  await expect(action).toHaveAttribute('aria-valuenow', '156')
+  expect(await page.locator('[data-production-actions]').first().evaluate((td) => {
+    const bounds = td.getBoundingClientRect()
+    return Array.from(td.querySelectorAll('button')).every((button) => {
+      const box = button.getBoundingClientRect()
+      return box.left >= bounds.left && box.right <= bounds.right
+    })
+  })).toBe(true)
   const sku = handle(page, 'SKU')
   await sku.focus()
   for (let n = 0; n < 5; n++) await sku.press('Shift+ArrowLeft')

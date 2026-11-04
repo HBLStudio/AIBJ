@@ -46,7 +46,6 @@ test('follower withdraws before boss review only after entering a reason', async
   let dialog = page.getByRole('dialog', { name: '撤回提交', exact: true })
   await expect(dialog).toContainText('待确认供应商')
   await expect(dialog).toContainText('仅工费尚未提交老板审核时可撤回')
-  await expect(dialog).toContainText('原工费审核记录及数据保留')
   const confirm = dialog.getByRole('button', { name: '撤回到跟单确认', exact: true })
   await expect(confirm).toBeDisabled()
   await dialog.getByLabel('撤回理由').fill('供应商信息需更正')

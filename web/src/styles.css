@@ -278,6 +278,161 @@ img { display: block; }
   overflow: hidden;
 }
 
+/* Attachment cells use the chosen row height, never the intrinsic image height. */
+.production-row-cell-scroll:has([data-production-attachment-cell]) {
+  height: 100%;
+  overflow: hidden;
+}
+
+.production-attachment-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  min-width: 0;
+  padding-block: 6px;
+}
+
+.production-attachment-content,
+.production-attachment-draft {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.production-attachment-draft {
+  overflow-y: auto;
+}
+
+.production-attachment-cell:has(.production-attachment-draft) {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.production-attachment-cell:has(.production-attachment-draft) > .production-attachment-content {
+  min-height: 44px;
+}
+
+.production-attachment-cell:has(.production-attachment-draft) > .production-attachment-content:has(> .production-attachment-empty) {
+  flex: 0 0 24px;
+  min-height: 24px;
+}
+
+.production-attachment-cell > .production-attachment-draft {
+  min-height: 84px;
+}
+
+.production-attachment-grid {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #bacdc6 transparent;
+}
+
+.production-attachment-tiles {
+  display: grid;
+  gap: 6px;
+}
+
+.production-attachment-tiles > :last-child {
+  grid-column: span var(--production-last-tile-span, 1);
+}
+
+.production-attachment-add,
+.production-attachment-clear {
+  position: absolute;
+  left: 0;
+  z-index: 2;
+  border-radius: 5px;
+  background: rgb(255 255 255 / 96%);
+  box-shadow: 0 1px 4px rgb(32 65 52 / 14%);
+}
+
+.production-attachment-add {
+  top: 2px;
+}
+
+.production-attachment-add > button,
+.production-attachment-clear {
+  width: 20px;
+  height: 20px;
+}
+
+.production-attachment-add:empty {
+  display: none;
+}
+
+.production-attachment-clear {
+  bottom: 2px;
+}
+
+.production-attachment-empty {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  color: #9aa8ae;
+}
+
+.production-attachment-files {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: 6px;
+  overflow: auto;
+}
+
+/* Production-only rhythm: align both control rows with the table edges. */
+.production-workbench [data-production-onboarding='status'] > section > div {
+  padding-inline: 12px;
+}
+
+.production-workbench [data-production-onboarding='status'] > section > div:first-child {
+  align-items: center;
+}
+
+.production-workbench-controls > div:first-child {
+  padding-block: 0;
+  gap: 8px;
+}
+
+.production-workbench-controls label[data-production-onboarding='search'],
+.production-workbench-controls button[aria-label='重置筛选'] {
+  height: 36px;
+}
+
+.production-workbench-controls button[aria-label='重置筛选'] {
+  width: 36px;
+}
+
+.production-workbench [data-workspace-batch-bar] {
+  margin-top: 8px;
+  margin-bottom: 0;
+  gap: 8px;
+}
+
+.production-workspace-table th {
+  color: #536872;
+}
+
+.production-workspace-table th:not(.workspace-focused-column) {
+  background-color: #f7f9fa;
+}
+
+.production-workspace-table td[data-production-field] {
+  line-height: 1.5;
+}
+
+.production-person-value > span {
+  max-width: 100%;
+}
+
 .production-workspace-table [data-production-edit-trigger] {
   user-select: none;
 }
@@ -294,7 +449,7 @@ img { display: block; }
 
 /* Cell base < row hover < row selection < focus/range < active cell. */
 .production-workspace-table [data-production-readonly='true'] {
-  background-color: #f1f3f5;
+  background-color: #f6f8f9;
 }
 
 .production-workspace-table tbody > tr:hover > td:where(:not([data-production-readonly='true'])) {

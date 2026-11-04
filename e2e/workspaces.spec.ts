@@ -523,7 +523,7 @@ test('sample media step is mobile-only and requires a photo plus video before su
     localStorage.setItem('e2e-touch-points', '0')
   })
   await page.reload()
-  await expect(page.getByRole('heading', { name: '用手机提交样品影像' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '请用手机提交样品影像' })).toBeVisible()
   await expect(page.getByRole('img', { name: '当前生产单链接二维码' })).toHaveCount(0)
   await expect(page.getByText('在手机端打开生产数据，在“待提交影像”中搜索这条生产单，拍摄照片和视频后提交。')).toBeVisible()
   await expect(page.getByRole('button', { name: '显示二维码' })).toHaveCount(0)

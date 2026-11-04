@@ -99,6 +99,8 @@ export function PersonPicker({
   compact = false,
   size = 'default',
   zIndex = 80,
+  selectedPerson,
+  clearLabel,
 }: {
   value: string
   options: PersonIdentity[]
@@ -107,8 +109,10 @@ export function PersonPicker({
   emptyLabel?: string
   disabled?: boolean
   compact?: boolean
-  size?: 'default' | 'detail'
+  size?: 'default' | 'detail' | 'cell'
   zIndex?: number
+  selectedPerson?: PersonIdentity
+  clearLabel?: string
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -116,7 +120,7 @@ export function PersonPicker({
   const rootRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const people = useMemo(() => uniquePeople(options), [options])
-  const selected = people.find((person) => person.unionId === value)
+  const selected = people.find((person) => person.unionId === value) ?? (selectedPerson?.unionId === value ? selectedPerson : undefined)
   useEffect(() => {
     if (!open) return
     const close = (event: MouseEvent) => {
@@ -156,16 +160,19 @@ export function PersonPicker({
   const filtered = people.filter((person) => !query.trim() || person.name.toLowerCase().includes(query.trim().toLowerCase()))
   const triggerClass = compact
     ? 'flex h-8 w-full items-center gap-2 rounded-md border border-[#dce5e6] bg-white px-2 text-left text-xs text-[#40525b] hover:border-[#8fbcb0] disabled:cursor-not-allowed disabled:bg-[#f8fafb] disabled:opacity-50'
+    : size === 'cell'
+      ? 'flex h-8 w-full min-w-0 items-center gap-1.5 rounded border border-emerald-600/50 bg-white px-2 text-left text-xs text-ink outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50'
     : size === 'detail'
       ? 'flex h-11 w-full items-center gap-2 rounded-lg border border-[#cbdad5] bg-white px-3 text-left text-sm text-[#30434a] outline-none hover:border-[#087f68] focus:ring-2 focus:ring-[#087f68]/10 disabled:cursor-not-allowed disabled:opacity-50'
       : 'flex h-9 w-full items-center gap-2 rounded-md border border-[#dce5e6] bg-white px-2 text-left text-sm text-[#40525b] hover:border-[#8fbcb0] disabled:cursor-not-allowed disabled:opacity-50'
   const menu = open ? createPortal(<div ref={menuRef} role="listbox" aria-label={ariaLabel} style={menuStyle} className="max-h-64 overflow-y-auto rounded-md border border-[#d7e0df] bg-white p-1 shadow-xl shadow-[#17352b]/10">
     <label className="m-1 flex h-8 items-center gap-1.5 rounded border border-[#dce5e6] px-2 text-[#607078]"><Search size={14} /><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索人员" aria-label="搜索人员" className="min-w-0 flex-1 bg-transparent text-xs text-[#40525b] outline-none" /></label>
-    <button type="button" role="option" aria-selected={!value} onClick={() => { onChange(''); setOpen(false) }} className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-sm text-[#607078] hover:bg-[#f2f8f5]">{emptyLabel}{!value && <Check size={14} className="ml-auto text-[#087f68]" />}</button>
+    {!clearLabel && <button type="button" role="option" aria-selected={!value} onClick={() => { onChange(''); setOpen(false) }} className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-sm text-[#607078] hover:bg-[#f2f8f5]">{emptyLabel}{!value && <Check size={14} className="ml-auto text-[#087f68]" />}</button>}
     {filtered.map((person) => <button type="button" role="option" aria-selected={person.unionId === value} key={person.unionId ?? person.name} onClick={() => { onChange(person.unionId ?? ''); setOpen(false) }} className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-sm text-[#40525b] hover:bg-[#f2f8f5]"><PersonBadge person={person} size="xs" />{person.unionId === value && <Check size={14} className="ml-auto text-[#087f68]" />}</button>)}
     {!filtered.length && <p className="px-2 py-3 text-center text-xs text-[#607078]">未找到人员</p>}
+    {clearLabel && value && <div className="mt-1 border-t border-[#dce5e6] pt-1"><button type="button" role="option" aria-selected={false} onClick={() => { onChange(''); setOpen(false) }} className="flex w-full items-center rounded px-2 py-2 text-left text-xs text-danger hover:bg-danger-surface">{clearLabel}</button></div>}
   </div>, document.body) : null
-  return <div ref={rootRef} className={compact ? 'relative w-44' : 'relative min-w-36'}>
+  return <div ref={rootRef} className={size === 'cell' ? 'relative min-w-0 w-full' : compact ? 'relative w-44' : 'relative min-w-36'}>
     <button type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={ariaLabel} disabled={disabled} onClick={() => { if (!disabled) setOpen((current) => !current) }} className={triggerClass}>
       {selected ? <PersonBadge person={selected} size="xs" /> : <span className="flex-1 text-[#607078]">{emptyLabel}</span>}<ChevronDown size={14} className="ml-auto shrink-0 text-[#607078]" />
     </button>

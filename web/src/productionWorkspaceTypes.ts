@@ -174,7 +174,7 @@ export const defaultProductionVisibleFields = [...defaultProductionColumnOrder]
 export const defaultProductionFrozenFieldIds = ['sku', 'image'] as const
 export const productionColumnStorageKey = 'aibj.production-table-columns.v2'
 export const productionFieldById = new Map(productionFields.map((field) => [field.id, field]))
-export const productionLeftAlignedFields = new Set(['mabangOrder', 'sku', 'businessSku', 'followerSku', 'productionRequirements', 'followerRequirements', 'supplier', 'createdAt', 'recordId', ...productionListTextFields, ...productionListAttachmentFields])
+export const productionLeftAlignedFields = new Set(productionFields.filter((field) => ['text', 'time', 'person'].includes(field.type)).map((field) => field.id))
 
 export function productionAvailableFields(canSeeSupplier: boolean, canSeeConfirmedLaborFee = canSeeSupplier) {
   return productionFields.filter((field) => (canSeeSupplier || !productionListRestrictedFields.has(field.id)) && (field.id !== 'confirmedLaborFee' || canSeeConfirmedLaborFee))

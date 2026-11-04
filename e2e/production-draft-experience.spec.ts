@@ -17,6 +17,7 @@ test('business changes expose editing, pending, review and explicit discard stat
   await expect(bar).toContainText('正在编辑')
   await expect(bar).toContainText('已修改 1 张生产单、1 个字段')
   await input.press('Tab')
+  await page.getByRole('textbox', { name: '搜索', exact: true }).click()
   await expect(bar).toContainText('待保存')
   expect(state.writes).toHaveLength(0)
   await bar.getByRole('button', { name: '查看修改' }).click()

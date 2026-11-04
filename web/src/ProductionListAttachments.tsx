@@ -1,8 +1,20 @@
-import { Download, Gem, RotateCcw, X } from 'lucide-react'
+import { useState } from 'react'
+import { Download, FileText, Film, ImageOff, RotateCcw, X } from 'lucide-react'
+import { isProductionVideoAttachment } from '../../shared/production-media'
 import { bindImageHover, useImagePreview } from './ImagePreview'
+import { ProductionAttachmentGrid } from './ProductionAttachmentGrid'
 import type { ProductionAttachment, ProductionListRecord } from './productionWorkspaceTypes'
 
 export type ProductionAttachmentCellEdit = { removedFileTokens: ReadonlySet<string>; disabled: boolean; onToggleRemoval: (file: ProductionAttachment) => void }
+
+function fileTile(file: ProductionAttachment) {
+  return isProductionVideoAttachment(file) || file.contentType === 'application/pdf' || /\.pdf$/i.test(file.name)
+}
+
+function AttachmentImage({ file }: { file: Pick<ProductionAttachment, 'url' | 'name'> }) {
+  const [failedUrl, setFailedUrl] = useState('')
+  return failedUrl === file.url ? <span role="img" aria-label={'无法预览 ' + file.name} className="flex size-full flex-col items-center justify-center gap-1 p-1 text-[#81938c]"><ImageOff size={20} /><span className="max-w-full truncate text-[10px]">预览不可用</span></span> : <img src={file.url} alt={file.name} onError={() => setFailedUrl(file.url)} loading="lazy" decoding="async" className="size-full object-contain" />
+}
 
 function AttachmentRemovalButton({ file, edit }: { file: ProductionAttachment; edit?: ProductionAttachmentCellEdit }) {
   if (!edit || !file.fileToken) return null
@@ -19,33 +31,25 @@ function AttachmentDownload({ file, showName = false }: { file: Pick<ProductionA
 }
 
 export function ProductionListProductImage({ record, edit }: { record: ProductionListRecord; edit?: ProductionAttachmentCellEdit }) {
-  const preview = useImagePreview()
   if (record.productImages?.some((file) => file.url)) return <ProductionListAttachments files={record.productImages} download={false} edit={edit} />
-  const image = record.image ? { url: record.image, name: `${record.sku || '生产单'} 产品图` } : null
-  return <div className="relative mx-auto my-1 size-12">
-    <div className="grid size-full place-items-center overflow-hidden rounded border border-[#dce5e6] bg-[#f5f9f7] text-[#91aaa3]">
-      {image ? <button type="button" aria-label={`放大查看 ${image.name}`} onClick={(event) => { event.stopPropagation(); preview.open(image) }} {...bindImageHover(preview, image)} className="size-full cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087f68]">
-        <img src={image.url} alt={image.name} loading="lazy" decoding="async" className="size-full object-contain" />
-      </button> : <Gem size={22} />}
-    </div>
-    {image && <AttachmentDownload file={image} />}
-  </div>
+  if (record.image) return <ProductionListAttachments files={[{ url: record.image, name: `${record.sku || '生产单'} 产品图`, fileToken: '' }]} download={false} />
+  return <span className="production-attachment-empty">—</span>
 }
 
 export function ProductionListAttachments({ files, download, edit }: { files: ProductionAttachment[]; download: boolean; edit?: ProductionAttachmentCellEdit }) {
   const preview = useImagePreview()
   const available = files.filter((file) => file.url)
-  if (!available.length) return <>—</>
-  return <div className="min-w-0 py-1">
-    <div className={download ? 'flex max-h-40 flex-wrap items-start gap-1.5 overflow-y-auto' : 'grid max-h-40 items-start gap-1.5 overflow-y-auto'} style={download ? undefined : { gridTemplateColumns: 'repeat(auto-fit, minmax(40px, 1fr))' }}>
-    {available.map((file, index) => download ? <div key={`${file.url}:${index}`} className={'flex min-w-0 max-w-full items-center gap-1 ' + (edit?.removedFileTokens.has(file.fileToken) ? 'opacity-50' : '')}><div className="min-w-0 flex-1"><AttachmentDownload file={file} showName /></div><AttachmentRemovalButton file={file} edit={edit} /></div> : <div key={`${file.url}:${index}`} className="relative mx-auto aspect-square w-full min-w-0 max-w-12">
-      <button type="button" title={file.name} aria-label={`放大查看 ${file.name}`} onClick={(event) => { event.stopPropagation(); preview.open(available, index) }} {...bindImageHover(preview, file)} className="block size-full overflow-hidden rounded border border-[#dce5e6] bg-[#f5f9f7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]">
-        <img src={file.url} alt={file.name} loading="lazy" decoding="async" className="size-full object-contain" />
-      </button>
+  const images = available.filter((file) => !fileTile(file))
+  if (!available.length) return <span className="production-attachment-empty">—</span>
+  if (download) return <div className="production-attachment-files">{available.map((file, index) => <div key={`${file.url}:${index}`} className={'flex min-w-0 max-w-full items-center gap-1 ' + (edit?.removedFileTokens.has(file.fileToken) ? 'opacity-50' : '')}><div className="min-w-0 flex-1"><AttachmentDownload file={file} showName /></div><AttachmentRemovalButton file={file} edit={edit} /></div>)}</div>
+  return <ProductionAttachmentGrid count={available.length}>
+    {available.map((file, index) => <div key={`${file.url}:${index}`} className="relative size-full min-w-0 min-h-0">
+      {fileTile(file) ? <a href={file.url} target="_blank" rel="noreferrer" aria-label={`打开附件 ${file.name}`} title={file.name} onClick={(event) => event.stopPropagation()} className="flex size-full min-h-0 flex-col items-center justify-center gap-1 overflow-hidden rounded border border-[#dce5e6] bg-[#f5f9f7] p-1 text-[#087f68] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]">{isProductionVideoAttachment(file) ? <Film size={20} className="shrink-0" /> : <FileText size={20} className="shrink-0" />}<span className="max-w-full truncate text-[10px]">{file.name}</span></a> : <button type="button" title={file.name} aria-label={`放大查看 ${file.name}`} onClick={(event) => { event.stopPropagation(); preview.open(images, images.indexOf(file)) }} {...bindImageHover(preview, file)} className="block size-full overflow-hidden rounded border border-[#dce5e6] bg-[#f5f9f7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]">
+        <AttachmentImage file={file} />
+      </button>}
       <AttachmentDownload file={file} />
       <div className={'absolute right-0.5 top-0.5 rounded-full ring-2 ring-white ' + (edit?.removedFileTokens.has(file.fileToken) ? 'opacity-100' : edit ? 'opacity-90' : 'hidden')}><AttachmentRemovalButton file={file} edit={edit} /></div>
       {edit?.removedFileTokens.has(file.fileToken) && <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded border border-[#a94a36] bg-white/55" />}
     </div>)}
-    </div>
-  </div>
+  </ProductionAttachmentGrid>
 }

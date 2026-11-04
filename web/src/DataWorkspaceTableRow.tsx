@@ -17,7 +17,8 @@ import {
 import { isDataWorkspaceFillable } from './dataWorkspaceFill'
 import { dataWorkspaceCellImages, type DataWorkspaceImagePlanOk } from './dataWorkspaceImages'
 import type { ReferenceTableFilterField } from './ReferenceTableFilters'
-import { PersonBadge, PersonPicker } from './PersonBadge'
+import { PersonBadge } from './PersonBadge'
+import { DataWorkspacePersonEditor } from './DataWorkspacePersonEditor'
 import { purchaserLabel, type PurchaserPerson } from './usePurchaserPeople'
 import type { SelectionBounds } from './dataWorkspaceSelection'
 
@@ -159,16 +160,8 @@ export function DataWorkspaceTableRow({
                 onPasteHover={(active) => onPasteHover(record.id, column, active)}
               />
             ) : isEditing && kind === 'person' ? (
-              <div className="px-1 py-1">
-                <PersonPicker
-                  ariaLabel={`编辑${column}`}
-                  options={people}
-                  value={editing.value}
-                  onChange={(value) => onCommit(undefined, value)}
-                  emptyLabel={`请选择${column}`}
-                  zIndex={80}
-                />
-              </div>
+              <DataWorkspacePersonEditor column={column} value={editing.value} people={people} labels={purchaserLabels}
+                disabled={saving} onCommit={(value) => onCommit(undefined, value)} onCancel={onCancel} />
             ) : isEditing && kind === 'select' ? (
               <DataWorkspaceSelectEditor
                 column={column}
