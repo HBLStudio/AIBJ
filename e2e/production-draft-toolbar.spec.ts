@@ -105,6 +105,24 @@ test('draft review groups fields by order and shows readable before and after va
   expect(state.records[0].mabangOrder).toBe('NEW-ORDER-123456789')
 })
 
+test('draft review shows existing attachment images on both sides of a removal', async ({ page }) => {
+  const state = await fixture(page, 'order_follower', false, false, ['sku', 'cadImages'])
+  const cadImage = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="#087f68"/></svg>')
+  state.records[0]!.cadImages = [{ url: cadImage, name: 'existing-cad.png', fileToken: 'cad-image-1', contentType: 'image/png' }]
+  state.records[0]!.status = '待提交CAD'
+  await page.reload()
+  const cadCell = cell(page, 'cadImages')
+  await cadCell.click({ position: { x: 2, y: 2 } })
+  await cadCell.getByRole('button', { name: '清空附件 CAD 图 SC202610280001' }).click()
+  const bar = page.getByRole('region', { name: '业务数据保存' })
+  await bar.getByRole('button', { name: '查看修改', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '查看业务数据修改' })
+  const row = dialog.getByRole('row', { name: /CAD 图/ })
+  await expect(row.getByRole('cell').nth(0).getByRole('img', { name: 'existing-cad.png' })).toHaveAttribute('src', cadImage)
+  await expect(row.getByRole('cell').nth(1).getByRole('img', { name: 'existing-cad.png' })).toHaveAttribute('src', cadImage)
+  await expect(row.getByRole('cell').nth(1)).toContainText('已移除')
+})
+
 test('draft review separates multiple orders, preserves long text and attachment changes and contains its scrolling', async ({ page }) => {
   const state = await fixture(page)
   for (const row of [0, 1, 2]) {

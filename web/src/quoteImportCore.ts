@@ -3,6 +3,7 @@ import JSZip from 'jszip'
 import { isImageUploadTooSmall } from '../../shared/image-dimensions'
 import { MAX_EXCEL_IMPORT_BYTES, MAX_EXCEL_IMPORT_IMAGES, MAX_EXCEL_IMPORT_ROWS, MAX_EXCEL_IMPORT_UNCOMPRESSED_BYTES, excelImportFileTooLargeMessage } from '../../shared/upload-limits'
 import { normalizeMaterial, type DraftImage, type ImportedProduct } from './quoteImport'
+import { cropExcelImage } from './excelImageCrop'
 
 function attribute(xml: string, name: string) {
   return new RegExp(`\\b${name}="([^"]+)"`).exec(xml)?.[1]
@@ -90,7 +91,7 @@ async function extractDrawingImages(zip: JSZip) {
     if (col == null || row == null || !target || isHiddenDrawingPicture(anchor) || extractedImages >= MAX_EXCEL_IMPORT_IMAGES) return
     extractedImages += 1
     const image = await mediaToImage(zip, mediaPathFromTarget(target), `excel-image-${row}-${col}`)
-    if (image) images.set(`${row}:${col}`, image)
+    if (image) images.set(`${row}:${col}`, { ...image, url: await cropExcelImage(image.url, anchor) })
   }))
   return images
 }
@@ -113,7 +114,7 @@ async function extractCellImages(zip: JSZip) {
     const target = relationId ? relationships.get(relationId) : undefined
     if (!imageId || !target) continue
     const image = await mediaToImage(zip, mediaPathFromTarget(target), `excel-cell-${imageId}`)
-    if (image) images.set(imageId, image)
+    if (image) images.set(imageId, { ...image, url: await cropExcelImage(image.url, block) })
   }
   return images
 }
