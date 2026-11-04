@@ -3,6 +3,10 @@ import { Check, ChevronDown, Search } from 'lucide-react'
 
 export type SupplierChoice = { name: string }
 
+function normalizeSearchText(value: string) {
+  return value.normalize('NFKC').trim().toLocaleLowerCase()
+}
+
 export function SupplierPicker({
   options,
   value,
@@ -22,7 +26,8 @@ export function SupplierPicker({
   const rootRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const suppliers = useMemo(() => options.filter((item) => item.name.trim()), [options])
-  const filtered = suppliers.filter((item) => item.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+  const normalizedQuery = normalizeSearchText(query)
+  const filtered = suppliers.filter((item) => normalizeSearchText(item.name).includes(normalizedQuery))
 
   useEffect(() => {
     if (!open) return
@@ -46,6 +51,10 @@ export function SupplierPicker({
     setActiveIndex(0)
   }
 
+  const handleFocus = () => {
+    if (!open) openOptions()
+  }
+
   return (
     <div ref={rootRef} className={`relative ${size === 'detail' ? 'mt-2' : 'mt-1'}`}>
       <div className={`flex ${size === 'detail' ? 'h-11 rounded-lg border-[#cbdad5]' : 'h-9 rounded-md border-[#dce5e6]'} items-center border bg-white transition-colors ${open ? 'border-[#087f68] ring-2 ring-[#087f68]/10' : size === 'detail' ? 'hover:border-[#087f68]' : 'hover:border-[#8fbcb0]'} ${disabled ? 'bg-[#f8fafb] opacity-60' : ''}`}>
@@ -61,7 +70,7 @@ export function SupplierPicker({
           autoComplete="off"
           disabled={disabled}
           value={open ? query : value}
-          onFocus={openOptions}
+          onFocus={handleFocus}
           onChange={(event) => {
             setQuery(event.target.value)
             onChange('')
