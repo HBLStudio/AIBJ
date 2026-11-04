@@ -1,68 +1,94 @@
 import type { ImportedProduct } from './quoteImport'
 import type { QuoteRow } from './quoteTypes'
 import { ApiError, RequestTimeoutError, requestJsonWithIdempotency } from './apiClient'
-import { assertImageUploadFileCount, imageTooManyMessage } from '../../shared/upload-limits'
-import { IMAGE_TOO_SMALL_MESSAGE, MAX_IMAGE_UPLOAD_LABEL } from './uploadLimits'
+import { readableApiError } from './errorMessages'
+import { assertImageUploadFileCount } from '../../shared/upload-limits'
 import { draftImageToUploadFile } from './quoteSubmissionImages'
+import { quoteProductFieldErrors, type QuoteCreationFailure, type QuoteCreationResult } from './quoteCreationResult'
 
-export async function submitQuoteProducts(products: ImportedProduct[]) {
-  assertImageUploadFileCount(products.reduce((total, product) => total + product.images.length, 0))
+type Attempt = { key: string; signature: string; form: FormData }
+export function createQuoteSubmissionSession() {
+  return { batchId: crypto.randomUUID(), positions: new Map<string, number>(), attempts: new Map<string, Attempt>() }
+}
+export type QuoteSubmissionSession = ReturnType<typeof createQuoteSubmissionSession>
+type CreatedQuote = { quote?: QuoteRow; recordId: string | null; localId: string; status: string | null; startedAt: string | null; completedAt: string | null; result: string | null }
+
+function signature(product: ImportedProduct) {
+  return JSON.stringify([product.productionRequirement, product.material, product.style, product.customer, product.sku,
+    product.images.map((image) => [image.id, image.name, image.url, image.file?.size, image.file?.lastModified, image.file?.type])])
+}
+
+async function prepareProduct(product: ImportedProduct) {
+  assertImageUploadFileCount(product.images.length)
   const form = new FormData()
-  const metadata = await Promise.all(products.map(async (product, productIndex) => ({
-    description: product.productionRequirement.trim(), material: product.material, style: product.style, customer: product.customer.trim(), sku: product.sku.trim(),
-    imageFields: await Promise.all(product.images.map(async (image, imageIndex) => {
-      const field = `product-${productIndex}-image-${imageIndex}`
-      const file = await draftImageToUploadFile(image, `image-${imageIndex}.png`)
+  const imageFields: string[] = []
+  for (const [index, image] of product.images.entries()) {
+    const field = `product-0-image-${index}`
+    try {
+      const file = await draftImageToUploadFile(image, `image-${index}.png`)
       form.append(field, file, image.name || file.name)
-      return field
-    })),
-  })))
-  form.append('products', JSON.stringify(metadata))
-  const messages: Record<string, string> = {
-    unauthenticated: '登录已失效，请重新登录后提交。',
-    multipart_required: '报价图片未能正确上传，请重新选择图片后提交。',
-    invalid_products: '产品数量无效，请检查后重试。',
-    invalid_products_json: '产品信息格式无效，请重新导入后提交。',
-    product_fields_required: '请为每款产品补齐图片、补充描述、材质、款式和客户名称。',
-    product_image_invalid: '产品图片数据无效，请重新选择图片后提交。',
-    image_too_large: `图片不能超过${MAX_IMAGE_UPLOAD_LABEL}。`,
-    image_too_many: imageTooManyMessage(),
-    image_too_small: IMAGE_TOO_SMALL_MESSAGE,
-    local_quote_create_failed: '本地报价保存失败，请稍后重试。',
-    feishu_quote_create_failed: '飞书同步失败，本地记录已保存，将自动重试。',
-    database_not_configured: '数据库未就绪，请稍后重试。',
-  }
-  type CreatedQuote = { quote?: QuoteRow; recordId: string | null; localId: string; status: string | null; startedAt: string | null; completedAt: string | null; result: string | null }
-  let payload: { records: CreatedQuote[] }
-  try {
-    payload = await requestJsonWithIdempotency<typeof payload>('/api/quotes', { method: 'POST', headers: { 'Idempotency-Key': globalThis.crypto.randomUUID() }, body: form })
-  } catch (reason) {
-    if (reason instanceof RequestTimeoutError) throw new Error('报价提交超时，请检查网络后重试。')
-    if (reason instanceof ApiError) {
-      const message = messages[reason.code ?? ''] ?? `报价提交失败（HTTP ${reason.status}），请稍后重试。`
-      throw new Error(`${message}${reason.requestId ? ` 请求 ID：${reason.requestId}` : ''}`)
+    } catch (reason) {
+      throw new Error(`图片「${image.name || `第 ${index + 1} 张`}」：${reason instanceof Error ? reason.message : '图片读取失败，请重新选择。'}`)
     }
-    throw new Error('无法连接报价服务，请确认 API 已启动。')
+    imageFields.push(field)
   }
-  const quotes: QuoteRow[] = [
-    ...payload.records.map((record, index) => record.quote ?? {
-      feishuRecordId: record.recordId,
-      localId: record.localId,
-      item: products[index]?.style ? `${products[index].style} · 新建产品` : '待命名产品',
-      style: products[index]?.style ?? '',
-      customer: products[index]?.customer ?? '未填写',
-      sku: products[index]?.sku ?? '',
-      material: products[index]?.material ?? '',
-      amount: '待计算',
-      status: '业务确认',
-      image: products[index]?.images[0]?.url ?? null,
-      submittedAt: '刚刚',
-      description: products[index]?.productionRequirement ?? '',
-      recognitionStatus: record.status,
-      recognitionStartedAt: record.startedAt,
-      recognitionCompletedAt: record.completedAt,
-      recognitionResult: record.result,
-    }),
-  ]
-  return { quotes, recordId: payload.records.find((record) => record.recordId)?.recordId ?? null }
+  form.append('products', JSON.stringify([{ description: product.productionRequirement.trim(), material: product.material,
+    style: product.style, customer: product.customer.trim(), sku: product.sku.trim(), imageFields }]))
+  return form
+}
+
+function createdQuote(record: CreatedQuote, product: ImportedProduct): QuoteRow {
+  return record.quote ?? {
+    feishuRecordId: record.recordId, localId: record.localId, item: `${product.style} · 新建产品`,
+    style: product.style, customer: product.customer, sku: product.sku, material: product.material,
+    amount: '待计算', status: '业务确认', image: product.images[0]?.url ?? null, submittedAt: '刚刚',
+    description: product.productionRequirement, recognitionStatus: record.status, recognitionStartedAt: record.startedAt,
+    recognitionCompletedAt: record.completedAt, recognitionResult: record.result,
+  }
+}
+
+export async function submitQuoteProducts(products: ImportedProduct[], session = createQuoteSubmissionSession()): Promise<QuoteCreationResult> {
+  const result: QuoteCreationResult = { quotes: [], savedProductIds: [], failures: [], recordId: null }
+  for (const product of products) {
+    if (!session.positions.has(product.id)) session.positions.set(product.id, session.positions.size + 1)
+    const index = session.positions.get(product.id)!
+    const failure: QuoteCreationFailure = { productId: product.id, index, sku: product.sku, sourceLabel: product.sourceLabel, message: '' }
+    let sending = false
+    try {
+      const previous = session.attempts.get(product.id)
+      if (previous && previous.signature !== signature(product)) throw new Error('上次提交结果尚未确认。请恢复该款提交时的内容并重试，确认结果后再编辑，避免重复建单。')
+      if (index > 100) throw new Error('每批最多提交 100 款，请将超出的产品另建一批。')
+      const fields = Object.values(quoteProductFieldErrors(product))
+      if (fields.length) throw new Error(fields.join(' '))
+      const attempt = previous ?? { key: crypto.randomUUID(), signature: signature(product), form: await prepareProduct(product) }
+      session.attempts.set(product.id, attempt)
+      sending = true
+      const payload = await requestJsonWithIdempotency<{ records: CreatedQuote[] }>('/api/quotes', {
+        method: 'POST', headers: { 'Idempotency-Key': attempt.key, 'X-Quote-Upload-Batch': session.batchId, 'X-Quote-Upload-Seq': String(index) }, body: attempt.form,
+      })
+      if (!Array.isArray(payload?.records) || payload.records.length !== 1 || !payload.records[0]?.localId) {
+        throw new Error('服务未返回保存确认，请保持该款内容不变后重试；系统会核对上次提交，避免重复建单。')
+      }
+      result.quotes.push(createdQuote(payload.records[0], product))
+      result.savedProductIds.push(product.id)
+      result.recordId ??= payload.records[0].recordId || payload.records[0].localId
+      session.attempts.delete(product.id)
+    } catch (reason) {
+      if (reason instanceof ApiError) {
+        // Preserve the original body/key when the response cannot establish whether the transaction committed.
+        if (reason.status >= 400 && reason.status < 500 && reason.status !== 408 && reason.status !== 409) session.attempts.delete(product.id)
+        const detail = reason.code === 'image_type_invalid' ? reason.details || product.images.map((image) => image.name).join('、') : ''
+        failure.message = `${readableApiError(new ApiError(reason.message, reason.status, reason.code, null, reason.details), `报价提交失败（HTTP ${reason.status}），请重试。`)}${detail ? ` 图片：${detail}` : ''}`
+        failure.requestId = reason.requestId
+      } else if (reason instanceof RequestTimeoutError) {
+        failure.message = '报价提交超时，保存结果待确认。请保持该款内容不变后重试，系统会核对上次提交。'
+        failure.requestId = reason.requestId
+      } else {
+        failure.message = reason instanceof Error ? reason.message : '无法连接报价服务，请重试。'
+        if (sending && reason instanceof TypeError) failure.message = '网络连接中断，保存结果待确认。请保持该款内容不变后重试，系统会核对上次提交。'
+      }
+      result.failures.push(failure)
+    }
+  }
+  return result
 }

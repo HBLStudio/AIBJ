@@ -11,6 +11,7 @@ import { lookupKGoldPlainChainMatches } from './k-gold-plain-chain-match.js'
 import { validateQuoteImageUploads } from './quote-image-write.js'
 import { insertQuoteSaveRecord } from './quote-save-records.js'
 import { MAX_PRODUCT_IMAGES } from './quote-store-formatters.js'
+import { quoteCreationBatchTime, type QuoteCreationBatch } from './quote-creation-batch.js'
 
 
 export type QuoteSubmitter = {
@@ -37,7 +38,7 @@ export type QuoteCreationIdempotency = {
 }
 
 
-export async function createLocalQuotes(pool: Pool, config: AppConfig, products: LocalQuoteProduct[], submitter?: QuoteSubmitter | null, idempotency?: QuoteCreationIdempotency) {
+export async function createLocalQuotes(pool: Pool, config: AppConfig, products: LocalQuoteProduct[], submitter?: QuoteSubmitter | null, idempotency?: QuoteCreationIdempotency, batch?: QuoteCreationBatch) {
   if (!Array.isArray(products) || products.length === 0 || products.length > 100) throw new Error('invalid_products')
   let totalImageBytes = 0
   for (const product of products) {
@@ -77,11 +78,12 @@ export async function createLocalQuotes(pool: Pool, config: AppConfig, products:
       }
       if (!inserted) throw new Error('quote_creation_idempotency_in_progress')
     }
-    const uploadBatchId = crypto.randomUUID()
+    const uploadBatchId = batch?.id ?? crypto.randomUUID()
+    const batchTime = batch ? await quoteCreationBatchTime(client, batch, submitter?.userId ?? null) : null
     const catalogMatches = await lookupKGoldPlainChainMatches(client, products)
     for (const [index, product] of products.entries()) {
       const quoteId = crypto.randomUUID()
-      const uploadSeq = index + 1
+      const uploadSeq = batch?.sequence ?? index + 1
       const imageMeta: Array<Record<string, unknown>> = []
       for (const image of product.images) {
         const assetId = crypto.randomUUID()
@@ -118,9 +120,9 @@ export async function createLocalQuotes(pool: Pool, config: AppConfig, products:
         },
       }
       await client.query(
-        `INSERT INTO quotes (id, owner_id, status, payload, sync_status, upload_batch_id, upload_seq)
-         VALUES ($1, $2, 'business_confirmation', $3, 'pending', $4, $5)`,
-        [quoteId, submitter?.userId ?? null, payload, uploadBatchId, uploadSeq],
+        `INSERT INTO quotes (id, owner_id, status, payload, sync_status, upload_batch_id, upload_seq, created_at)
+         VALUES ($1, $2, 'business_confirmation', $3, 'pending', $4, $5, COALESCE($6::timestamptz, now()))`,
+        [quoteId, submitter?.userId ?? null, payload, uploadBatchId, uploadSeq, batchTime],
       )
       await client.query('INSERT INTO quote_snapshots (quote_id, version, payload) VALUES ($1, 1, $2)', [quoteId, payload])
       await client.query(

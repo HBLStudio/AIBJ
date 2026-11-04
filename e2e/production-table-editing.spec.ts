@@ -37,7 +37,7 @@ test('homepage text and numeric cells save only after the explicit button and pr
   await requirements.press('Control+Enter')
   await saveChanges(page)
   await expect(cell(page, 'productionRequirements')).toContainText('第二行保留')
-  await expect(page.getByRole('status').filter({ hasText: '已保存' })).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: /业务数据已保存/ })).toBeVisible()
   expect(f.records[0].status).toBe('待指派跟单员')
   await expect(page).toHaveURL(/\/production-orders$/)
   await page.screenshot({ path: info.outputPath('text-saved.png') })
@@ -156,12 +156,12 @@ test('explicit save serializes same-order requests and blocks duplicate submissi
   try {
     await page.getByRole('button', { name: /^保存/ }).click()
     await expect.poll(() => f.writes.length).toBe(1)
-    await expect(page.getByRole('status').filter({ hasText: '正在保存' })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: /^正在保存$/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /^保存/ })).toBeDisabled()
     await expect(cell(page, 'sku').locator('[data-production-edit-trigger]')).toBeDisabled()
   } finally { f.release() }
   await expect.poll(() => f.writes.length).toBe(2)
-  await expect(page.getByRole('button', { name: /^保存/ })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /^保存/ })).toHaveCount(0)
   await expect(cell(page, 'orderQuantity')).toContainText('40')
   expect(f.writes.map((write) => write.body)).toEqual([{ sku: 'SERIAL-001' }, { inline: true, orderQuantity: 40 }])
 })

@@ -1,39 +1,25 @@
 import { expect, test } from '@playwright/test'
 import { cell, edit, fixture } from './production-table-fixture'
 
-test('draft toolbar can be dragged, moved with the keyboard and stays inside the resized viewport', async ({ page }, testInfo) => {
+test('draft toolbar can be dragged by blank areas and stays inside the resized viewport', async ({ page }, testInfo) => {
   const state = await fixture(page)
   const input = await edit(page, 'sku')
   await input.fill('DRAG-DRAFT')
   await input.press('Tab')
   const bar = page.getByRole('region', { name: '业务数据保存' })
-  const handle = bar.getByRole('button', { name: '移动保存工具条' })
-  await expect(handle).toBeVisible()
+  await expect(bar.getByRole('button', { name: '移动保存工具条' })).toHaveCount(0)
   const before = (await bar.boundingBox())!
   const header = (await page.locator('.production-workspace-table thead').boundingBox())!
   expect(before.y).toBeGreaterThanOrEqual(header.y + header.height)
   expect(before.y).toBeLessThan(header.y + header.height + 32)
   expect(await page.locator('.production-comment-list-space').evaluate((root) => getComputedStyle(root).paddingBottom)).toBe('0px')
   expect(await page.locator('.production-workspace-table').evaluate((table) => getComputedStyle(table.parentElement!).paddingBottom)).toBe('0px')
-  const grip = (await handle.boundingBox())!
-  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(grip.x + grip.width / 2 + 90, grip.y + grip.height / 2 - 180, { steps: 8 })
-  await page.mouse.up()
-  await expect.poll(async () => (await bar.boundingBox())!.y).toBeLessThan(before.y - 100)
-  await handle.focus()
-  const moved = (await bar.boundingBox())!
-  await handle.press('ArrowUp')
-  await expect.poll(async () => (await bar.boundingBox())!.y).toBeLessThan(moved.y)
-  await handle.press('Home')
-  await expect.poll(async () => (await bar.boundingBox())!.y).toBe(before.y)
   const blank = (await bar.boundingBox())!
   await page.mouse.move(blank.x + blank.width / 2, blank.y + blank.height - 4)
   await page.mouse.down()
   await page.mouse.move(blank.x + blank.width / 2 + 60, blank.y + blank.height - 94, { steps: 8 })
   await page.mouse.up()
   await expect.poll(async () => (await bar.boundingBox())!.y).toBeLessThan(blank.y - 70)
-  await handle.press('Home')
   const summary = (await bar.getByRole('status').boundingBox())!
   await page.mouse.move(summary.x + summary.width / 2, summary.y + summary.height / 2)
   await page.mouse.down()

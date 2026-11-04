@@ -28,6 +28,7 @@ type StartOperation = (input: {
   stages?: Array<{ id: string; label: string }>
   successMessage?: string
   successDetail?: string
+  failureFeedback?: 'toast' | 'inline'
   execute: (context: OperationExecutionContext) => Promise<string | null | void>
 }) => string
 type OperationContextValue = { start: StartOperation; notify: NotifyToast; feedback: ShowFeedback; operations: Operation[] }
@@ -68,7 +69,7 @@ export function OperationCenterProvider({ children }: { children: ReactNode }) {
   }, [pushToast, dismissToast])
   useEffect(() => () => toastTimers.current.forEach((timer) => window.clearTimeout(timer)), [])
   const notifyBell = () => window.dispatchEvent(new Event('aibj:notifications-changed'))
-  const startOperation: StartOperation = ({ label, recordId, recordIds, recordTitle, entityPath = 'quotes', links, stages: stageInput = defaultStages, successMessage, successDetail, execute }) => {
+  const startOperation: StartOperation = ({ label, recordId, recordIds, recordTitle, entityPath = 'quotes', links, stages: stageInput = defaultStages, successMessage, successDetail, failureFeedback = 'toast', execute }) => {
     const id = `${Date.now()}-${sequence.current++}`
     const toastId = `op-${id}`
     const startedAt = Date.now()
@@ -120,7 +121,8 @@ export function OperationCenterProvider({ children }: { children: ReactNode }) {
         stages: item.stages.map((stage) => stage.id === item.currentStageId ? { ...stage, status: 'failure' as const, startedAt: stage.startedAt ?? item.startedAt, finishedAt: now } : stage),
       } : item))
       const toast = operationFailureToast(label, error, requestId, operationRecordLabel(draft))
-      pushToast('failure', toast.title, toast.detail, 0, toastId)
+      if (failureFeedback === 'inline') dismissToast(toastId)
+      else pushToast('failure', toast.title, toast.detail, 0, toastId)
       notifyBell()
     })
     return id

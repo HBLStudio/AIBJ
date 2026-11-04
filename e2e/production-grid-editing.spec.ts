@@ -18,15 +18,32 @@ async function openGrid(page: Page) {
 }
 
 function gridControl(page: Page, label: string) {
+  if (label.includes('需要确认CAD')) return page.getByRole('checkbox', { name: label, exact: true })
   return page.getByRole('combobox', { name: label, exact: true })
 }
 
 async function chooseGridOption(page: Page, label: string, value: string) {
+  if (label.includes('需要确认CAD')) {
+    const checkbox = gridControl(page, label)
+    const checked = value === '是'
+    const current = await checkbox.isChecked()
+    const mixed = await checkbox.getAttribute('aria-checked') === 'mixed'
+    if (checked && !current) await checkbox.click()
+    else if (!checked && mixed) { await checkbox.click(); await checkbox.click() }
+    else if (!checked && current) await checkbox.click()
+    return
+  }
   await gridControl(page, label).click()
   await page.getByRole('option', { name: value, exact: true }).click()
 }
 
 async function expectGridValue(page: Page, label: string, value: string) {
+  if (label.includes('需要确认CAD')) {
+    const checkbox = gridControl(page, label)
+    if (value === '') await expect(checkbox).toHaveAttribute('aria-checked', 'mixed')
+    else await expect(checkbox).toBeChecked({ checked: value === '是' })
+    return
+  }
   await expect(gridControl(page, label)).toHaveAttribute('data-value', value)
 }
 
@@ -38,6 +55,18 @@ async function pasteText(page: Page, label: string, text: string, html = '') {
     target.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
   }, { text, html })
 }
+
+test('CAD confirmation is an initially unselected checkbox with explicit yes and no states', async ({ page }) => {
+  await openGrid(page)
+  const checkbox = page.getByRole('checkbox', { name: '第1行需要确认CAD', exact: true })
+  await expect(checkbox).toHaveAttribute('aria-checked', 'mixed')
+  await expect(checkbox).not.toBeChecked()
+  await checkbox.evaluate((element: HTMLInputElement) => element.click())
+  await expect(checkbox).toBeChecked()
+  await checkbox.evaluate((element: HTMLInputElement) => element.click())
+  await expect(checkbox).not.toBeChecked()
+  await expect(checkbox).toHaveAttribute('aria-checked', 'false')
+})
 
 async function dragDown(page: Page, from: number, to: number, label: string) {
   const source = page.getByLabel(`第${from}行${label}`, { exact: true })

@@ -91,16 +91,18 @@ test('drags only from the handle, numbers the new order and submits matching fie
   await expect(thirdHandle).toBeFocused()
   await expect(modal.getByRole('status')).toContainText('已移至第 2 位')
 
-  let submitted: Array<{ sku: string; description: string; customer: string; imageFields: string[] }> | undefined
-  let filenames: string[] = []
+  const submitted: Array<{ sku: string; description: string; customer: string; imageFields: string[] }> = []
+  const filenames: string[] = []
   await page.route('**/api/quotes', async (route) => {
     const body = route.request().postDataBuffer()!
     const form = await new Request('http://127.0.0.1/api/quotes', {
       method: 'POST', headers: route.request().headers(), body: new Uint8Array(body),
     }).formData()
-    submitted = JSON.parse(String(form.get('products')))
-    filenames = submitted!.map((product) => (form.get(product.imageFields[0]) as File).name)
-    await route.fulfill({ json: { records: [] } })
+    const products = JSON.parse(String(form.get('products'))) as typeof submitted
+    expect(products).toHaveLength(1)
+    submitted.push(...products)
+    filenames.push(...products.map((product) => (form.get(product.imageFields[0]) as File).name))
+    await route.fulfill({ json: { records: [{ localId: `local-${products[0].sku}`, recordId: null }] } })
   })
   await page.screenshot({ path: `outputs/new-quote-sort-${testInfo.project.name}-sorted.png` })
   await modal.getByRole('button', { name: '提交报价' }).click()
@@ -146,6 +148,7 @@ test('auto-scrolls the modal while dragging across multiple screens', async ({ p
 })
 
 test('keeps validation errors and typed inputs attached to product IDs through keyboard moves', async ({ page }) => {
+  await page.route('**/api/quotes', (route) => route.fulfill({ status: 400, json: { error: 'product_image_invalid' } }))
   const { modal, ids } = await openProducts(page, 2)
   const first = cardById(modal, ids[0])
   const second = cardById(modal, ids[1])
@@ -154,6 +157,7 @@ test('keeps validation errors and typed inputs attached to product IDs through k
   await first.getByRole('textbox', { name: '客户名称' }).fill('')
   await modal.getByRole('button', { name: '提交报价' }).click()
   await expect(first.getByText('请输入客户名称。')).toBeVisible()
+  await expect(modal.getByRole('button', { name: '提交报价', exact: true })).toBeEnabled()
   await first.locator('[data-product-sort-handle]').focus()
   await first.locator('[data-product-sort-handle]').press('ArrowDown')
   await expect.poll(() => order(modal)).toEqual([ids[1], ids[0]])

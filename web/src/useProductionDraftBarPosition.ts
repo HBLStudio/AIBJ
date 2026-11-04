@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 
 type Position = { x: number; y: number }
 const margin = 12
@@ -52,7 +52,7 @@ export function useProductionDraftBarPosition(visible: boolean) {
       onPointerDown: (event: PointerEvent<HTMLElement>) => {
         if (event.button !== 0 || !element.current) return
         const target = event.target instanceof Element ? event.target : null
-        if (target?.closest('button, a, input, textarea, select, [contenteditable="true"], [role="button"]') && !target.closest('[data-draft-bar-handle]')) return
+        if (target?.closest('button, a, input, textarea, select, [contenteditable="true"], [role="button"]')) return
         event.preventDefault()
         event.stopPropagation()
         const box = element.current.getBoundingClientRect()
@@ -69,19 +69,6 @@ export function useProductionDraftBarPosition(visible: boolean) {
       onPointerUp: stop,
       onPointerCancel: stop,
       onLostPointerCapture: () => { drag.current = null; setDragging(false) },
-    },
-    handle: {
-      onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
-        if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home'].includes(event.key) || !element.current) return
-        event.preventDefault()
-        event.stopPropagation()
-        const box = element.current.getBoundingClientRect()
-        const step = event.shiftKey ? 40 : 16
-        const x = box.x + (event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0)
-        const y = box.y + (event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0)
-        manuallyPositioned.current = event.key !== 'Home'
-        setPosition(event.key === 'Home' ? initialPosition() : constrain({ x, y }))
-      },
     },
   }
 }

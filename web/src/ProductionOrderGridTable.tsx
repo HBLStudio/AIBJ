@@ -174,7 +174,12 @@ export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, 
             className: `block w-full min-w-0 bg-transparent px-2.5 text-[13px] text-[#2a3c45] outline-none placeholder:text-[#9aa7a8] disabled:text-[#607078] ${col.multiline ? 'resize-none overflow-auto py-2 leading-6 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#087f68]' : 'focus:bg-[#f7fbf8]'} ${['orderQuantity', 'expectedQuantity', 'salePrice', 'customerVersionFee', 'supplierUnitPrice', 'confirmedLaborFee', 'gramWeight', 'castingWeight'].includes(col.key) ? 'text-right' : ''}`,
           }
           return <td key={col.key} {...props} style={{ ...props.style, width: fieldWidths[col.key] }}>
-            {col.key === 'needsMold' && row.orderType[0] !== '大货' ? <div aria-label={`第${index + 1}行需要确认模具`} aria-disabled="true" className="flex h-full items-center px-2.5 text-[#9aa7a8]">—</div> : col.options ? <div className="flex h-full items-center px-1">
+            {col.key === 'needsCadConfirmation' ? <div className="flex h-full items-center px-2.5">
+              <input type="checkbox" aria-label={`第${index + 1}行${col.label}`} aria-checked={value === '' ? 'mixed' : value === '是'}
+                checked={value === '是'} ref={(element) => { if (element) element.indeterminate = value === '' }} disabled={busy || Boolean(row.ok)}
+                onChange={(event) => onUpdate(row.rowId, col.key, event.target.checked ? '是' : '否')}
+                className="size-4 cursor-pointer accent-[#087f68] disabled:cursor-not-allowed" />
+            </div> : col.key === 'needsMold' && row.orderType[0] !== '大货' ? <div aria-label={`第${index + 1}行需要确认模具`} aria-disabled="true" className="flex h-full items-center px-2.5 text-[#9aa7a8]">—</div> : col.options ? <div className="flex h-full items-center px-1">
               <FieldSelect ariaLabel={`第${index + 1}行${col.key === 'sku' ? ' ' : ''}${col.label}`} value={value} options={col.options}
                 includeEmpty emptyLabel="请选择" searchable={col.key === 'style' || col.key === 'material'} clipboard
                 disabled={busy || Boolean(row.ok)} size="sm" renderValue={(option) => option.value ? <DataWorkspaceSelectTag value={option.value} /> : option.label}

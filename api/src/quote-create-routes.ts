@@ -9,6 +9,8 @@ import { MAX_IMAGE_UPLOAD_FILES, MAX_IMAGE_UPLOAD_TOTAL_BYTES, multipartLimitErr
 import { MAX_PRODUCT_IMAGES } from './quote-store-formatters.js'
 import { z } from 'zod'
 import { createHash } from 'node:crypto'
+import { imageContentType } from '../../shared/image-content-type.js'
+import { readQuoteCreationBatch } from './quote-creation-batch.js'
 
 type ProductInput = { description?: string; material?: string; style?: string; customer?: string; sku?: string; imageFields?: string[] }
 const MAX_PRODUCTS_JSON_CHARS = 500_000
@@ -80,12 +82,16 @@ export async function registerQuoteCreateRoute(app: FastifyInstance, config: App
           if (!parsed) return reply.code(400).send({ error: 'invalid_products_json' })
           products = parsed
         } else if (part.type === 'file') {
-          if (!part.mimetype.startsWith('image/')) return reply.code(415).send({ error: 'image_type_invalid' })
           const buffer = await part.toBuffer()
+          const mimetype = imageContentType(buffer)
+          if (!mimetype) {
+            request.log.warn({ field: part.fieldname, filename: part.filename, mimetype: part.mimetype }, 'Quote image type rejected')
+            return reply.code(415).send({ error: 'image_type_invalid', details: part.filename || part.fieldname })
+          }
           imageBytes += buffer.byteLength
           if (imageBytes > MAX_IMAGE_UPLOAD_TOTAL_BYTES) return reply.code(413).send({ error: 'image_total_too_large' })
           if (images.size >= MAX_IMAGE_UPLOAD_FILES) return reply.code(400).send({ error: 'image_too_many' })
-          images.set(part.fieldname, { filename: part.filename || 'image.png', mimetype: part.mimetype, buffer })
+          images.set(part.fieldname, { filename: part.filename || 'image.png', mimetype, buffer })
         }
       }
     } catch (error) {
@@ -110,13 +116,19 @@ export async function registerQuoteCreateRoute(app: FastifyInstance, config: App
       return reply.code(400).send({ error: 'product_fields_required' })
     }
     let localIds: string[]
+    let batch: ReturnType<typeof readQuoteCreationBatch>
+    try {
+      batch = readQuoteCreationBatch(request.headers['x-quote-upload-batch'], request.headers['x-quote-upload-seq'], normalized.length)
+    } catch {
+      return reply.code(400).send({ error: 'quote_creation_batch_invalid' })
+    }
     try {
       localIds = await createLocalQuotes(pool, config, normalized, {
         userId: sessionUser.userId,
         unionId: sessionUser.unionId,
         name: sessionUser.name,
         actingAsRole: sessionUser.actingAsRole,
-      }, idempotencyKey ? { key: idempotencyKey, fingerprint: quoteCreationFingerprint(normalized) } : undefined)
+      }, idempotencyKey ? { key: idempotencyKey, fingerprint: quoteCreationFingerprint(normalized) } : undefined, batch)
     } catch (error) {
       request.log.error({ err: error }, 'Local quote creation failed')
       const code = error instanceof Error ? error.message : ''

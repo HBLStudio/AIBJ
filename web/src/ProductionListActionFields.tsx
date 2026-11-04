@@ -9,6 +9,7 @@ import { productionPayloadText, type ProductionDetail } from './productionWorksp
 import type { ProductionListActionInput } from './productionListAction'
 import { UiButton } from './UiButton'
 import { ProductionDirectVoidNotice } from './ProductionDirectVoidNotice'
+import { ProductionListAttachments } from './ProductionListAttachments'
 
 export function ProductionListActionFields({ detail, action, busy, files, onFiles, onPrepare, onCancel }: {
   detail: ProductionDetail; action: string; busy: boolean; files: File[]
@@ -49,7 +50,14 @@ export function ProductionListActionFields({ detail, action, busy, files, onFile
   return <div className="space-y-4">
     {voidRequest && <label className="block space-y-2 text-sm">作废原因 <span className="text-danger">*</span><textarea aria-label="作废原因" value={reason} onChange={(event) => setReason(event.target.value)} className="block min-h-24 w-full rounded-control border border-border p-3" /></label>}
     {action === 'withdraw_submission' && <label className="block space-y-2 text-sm">撤回理由 <span className="text-danger">*</span><textarea aria-label="撤回理由" maxLength={4000} value={reason} onChange={(event) => setReason(event.target.value)} className="block min-h-24 w-full rounded-control border border-border p-3" /></label>}
-    {action === 'submit_cad' && <ProductionTaskUpload label="上传 CAD 文件" accept="image/*,video/*,.pdf,application/pdf" files={files} disabled={busy} onAdd={(added) => onFiles([...files, ...added])} onRemove={(index) => onFiles(files.filter((_, i) => i !== index))} />}
+    {action === 'submit_cad' && <>
+      {attachments.length > 0 && <section aria-label="当前 CAD 文件" className="space-y-2">
+        <h3 className="text-sm font-medium text-ink">当前 CAD 文件</h3>
+        <ProductionListAttachments files={attachments} download={false} />
+        <p className="text-xs text-muted">可直接提交当前 CAD；上传新文件后会替换当前版本。</p>
+      </section>}
+      <ProductionTaskUpload label={attachments.length ? '上传新 CAD 文件' : '上传 CAD 文件'} accept="image/*,video/*,.pdf,application/pdf" files={files} disabled={busy} onAdd={(added) => onFiles([...files, ...added])} onRemove={(index) => onFiles(files.filter((_, i) => i !== index))} />
+    </>}
     {media && <ProductionSampleCapture productLabel={action === 'submit_mold_photos' ? '模具' : detail.orderType === '大货' ? '大货' : '样品'} attachments={attachments} files={files} disabled={busy} onAdd={(added) => onFiles([...files, ...added])} onRemove={(index) => onFiles(files.filter((_, i) => i !== index))} />}
     {options.length > 0 && <div className="space-y-2 text-sm"><div className="font-medium">处理结果 <span className="text-danger">*</span></div>{options.length === 2 ? <div role="group" aria-label="处理结果" className="grid grid-cols-2 gap-2">{options.map((option) => <button key={option} type="button" aria-pressed={result === option} disabled={busy} onClick={() => setResult(option)} className={`min-h-11 rounded-control border px-3 text-left font-medium transition ${result === option ? 'border-brand bg-brand/10 text-brand ring-1 ring-brand/30' : 'border-border bg-surface text-text hover:border-brand/50'} disabled:cursor-not-allowed disabled:opacity-60`}>{option}</button>)}</div> : <select aria-label="处理结果" value={result} onChange={(event) => setResult(event.target.value)} disabled={busy} className="block h-11 w-full rounded-control border border-border px-3"><option value="">请选择处理结果</option>{options.map((option) => <option key={option}>{option}</option>)}</select>}</div>}
     {(result === '重画' || result === '确认退货') && <label className="block space-y-2 text-sm">原因 <span className="text-danger">*</span><textarea aria-label="原因" maxLength={4000} value={reason} onChange={(event) => setReason(event.target.value)} className="block min-h-24 w-full rounded-control border border-border p-3" /></label>}

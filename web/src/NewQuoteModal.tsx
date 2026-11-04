@@ -23,13 +23,15 @@ import { usePreRecognition } from "./usePreRecognition";
 import { reorderProducts } from './newQuoteProductOrder';
 import { useNewQuoteDialogFocus } from './useNewQuoteDialogFocus';
 import { useNewQuoteSubmit } from './useNewQuoteSubmit';
+import { QuoteCreationFeedback } from './QuoteCreationFeedback';
+import type { QuoteCreationSubmit } from './quoteCreationResult';
 
 export function NewQuoteModal({
   onClose,
   onSubmit,
 }: {
   onClose: () => void;
-  onSubmit: (products: ImportedProduct[]) => Promise<string | null | void>;
+  onSubmit: QuoteCreationSubmit;
 }) {
   const [tab, setTab] = useState<ImportTab>("single");
   const [pasteHover, setPasteHover] = useState(false);
@@ -52,7 +54,6 @@ export function NewQuoteModal({
   const pasteTargetProductIdRef = useRef<string | null>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const grouping = tab === "multiple" ? "grouped" : "single";
-  const busy = parsingExcel;
   productsRef.current = products;
   const recognitionRunning = (productId: string) => {
     const row = recognition.rows[productId];
@@ -61,10 +62,11 @@ export function NewQuoteModal({
   const submitBlockedReason = products.some((product) => recognitionRunning(product.id))
     ? PRE_RECOGNITION_SUBMIT_BLOCKED
     : "";
-  useNewQuoteDialogFocus(dialogRef, busy, onClose);
-  const { bulkConfirmOpen, setBulkConfirmOpen, submit } = useNewQuoteSubmit({
-    products, recognitionRunning, onClose, onSubmit, setError, setFieldErrors,
+  const { bulkConfirmOpen, setBulkConfirmOpen, submit, submitting, result } = useNewQuoteSubmit({
+    products, recognitionRunning, onSubmit, setProducts, setError, setFieldErrors,
   });
+  const busy = parsingExcel || submitting;
+  useNewQuoteDialogFocus(dialogRef, busy, onClose);
 
   useEffect(() => () => releaseProductImages(productsRef.current), []);
   useEffect(() => {
@@ -173,7 +175,7 @@ export function NewQuoteModal({
   }, []);
 
   useEffect(() => {
-    if (tab === "excel") return;
+    if (tab === "excel" || busy) return;
     const listener = (event: globalThis.ClipboardEvent) => {
       const files = clipboardImageFiles(event.clipboardData);
       if (!files.length) return;
@@ -188,7 +190,7 @@ export function NewQuoteModal({
     };
     window.addEventListener("paste", listener);
     return () => window.removeEventListener("paste", listener);
-  }, [addFilesToProduct, appendFiles, tab]);
+  }, [addFilesToProduct, appendFiles, tab, busy]);
 
   const importExcel = async (file?: File) => {
     if (!file) return;
@@ -307,6 +309,8 @@ export function NewQuoteModal({
           onTabChange={setTab}
         />
         <div id="new-quote-panel" role="tabpanel" aria-labelledby={`new-quote-tab-${tab}`} data-new-quote-scroll className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+          <QuoteCreationFeedback result={result} />
+          <fieldset disabled={busy} className="min-w-0">
           <NewQuoteImportPanel
             tab={tab}
             busy={busy}
@@ -367,10 +371,11 @@ export function NewQuoteModal({
               void recognizeProduct(product);
             }}
           />
+          </fieldset>
         </div>
         <NewQuoteModalFooter
           busy={busy}
-          submitting={false}
+          submitting={submitting}
           hasProducts={products.length > 0}
           submitBlockedReason={submitBlockedReason}
           onClose={onClose}

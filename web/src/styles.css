@@ -271,7 +271,7 @@ img { display: block; }
 .production-row-cell-scroll {
   width: 100%;
   max-height: 100%;
-  overflow-y: auto;
+  overflow: clip;
 }
 
 .production-row-cell-scroll:has(textarea) {

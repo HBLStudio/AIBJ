@@ -5,7 +5,7 @@ import type { WorkspaceColumnFilter, WorkspaceField, WorkspaceSort } from './wor
 import { WorkspaceHeaderCell, WorkspaceTableHead } from './WorkspaceTableHead'
 import { workspaceStickyClass, workspaceStickyStyle, type workspaceFrozenColumnLefts } from './workspaceStickyColumns'
 
-export function WorkspaceRecordTableHead({ fields, checkbox, filters, sort, onOpenFilter, frozenColumns, showActions = false, renderColumnResize, actionsResizeHandle, focusedField, onSelectColumn, renderFieldLabel, columnAlignment }: {
+export function WorkspaceRecordTableHead({ fields, checkbox, filters, sort, onOpenFilter, frozenColumns, showActions = false, renderColumnResize, actionsResizeHandle, focusedField, onSelectColumn, renderFieldLabel, columnAlignment, wrapFieldLabels = false }: {
   fields: WorkspaceField[]
   checkbox?: ReactNode
   filters: WorkspaceColumnFilter[]
@@ -19,6 +19,7 @@ export function WorkspaceRecordTableHead({ fields, checkbox, filters, sort, onOp
   onSelectColumn?: (field: string) => void
   renderFieldLabel?: (field: WorkspaceField) => ReactNode
   columnAlignment?: (field: WorkspaceField) => 'left' | 'center'
+  wrapFieldLabels?: boolean
 }) {
   const stickyClass = (id: string) => frozenColumns?.lefts.has(id)
     ? workspaceStickyClass({ header: true, last: frozenColumns.lastFrozenId === id }) : undefined
@@ -26,7 +27,7 @@ export function WorkspaceRecordTableHead({ fields, checkbox, filters, sort, onOp
     <WorkspaceTableHead>
       {checkbox !== undefined && <WorkspaceHeaderCell style={workspaceStickyStyle(frozenColumns?.lefts.get('__checkbox'))} className={stickyClass('__checkbox')}>{checkbox}</WorkspaceHeaderCell>}
       <WorkspaceHeaderCell style={workspaceStickyStyle(frozenColumns?.lefts.get('__index'))} className={stickyClass('__index')}>#</WorkspaceHeaderCell>
-      {fields.map((field) => <WorkspaceColumnHeader key={field.id} field={field} align={columnAlignment?.(field)} fieldLabel={renderFieldLabel?.(field)} active={filters.some((filter) => filter.field === field.id) || sort?.field === field.id} onOpenFilter={onOpenFilter} onSelectColumn={onSelectColumn} style={workspaceStickyStyle(frozenColumns?.lefts.get(field.id))} className={field.id === focusedField ? `${stickyClass(field.id) ?? 'sticky top-0 z-[3] bg-surface-muted'} workspace-focused-column` : stickyClass(field.id)} resizeHandle={renderColumnResize?.(field)} />)}
+      {fields.map((field) => <WorkspaceColumnHeader key={field.id} field={field} align={columnAlignment?.(field)} fieldLabel={renderFieldLabel?.(field)} wrapLabel={wrapFieldLabels} active={filters.some((filter) => filter.field === field.id) || sort?.field === field.id} onOpenFilter={onOpenFilter} onSelectColumn={onSelectColumn} style={workspaceStickyStyle(frozenColumns?.lefts.get(field.id))} className={field.id === focusedField ? `${stickyClass(field.id) ?? 'sticky top-0 z-[3] bg-surface-muted'} workspace-focused-column` : stickyClass(field.id)} resizeHandle={renderColumnResize?.(field)} />)}
       {showActions && <WorkspaceHeaderCell aria-label="操作" className="sticky top-0 right-0 z-[5] bg-surface-muted shadow-[-1px_0_0_#dce5e6]"><span className="inline-flex items-center gap-1.5"><Eye size={14} aria-hidden="true" />操作</span>{actionsResizeHandle}</WorkspaceHeaderCell>}
     </WorkspaceTableHead>
   )

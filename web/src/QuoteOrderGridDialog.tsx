@@ -6,6 +6,8 @@ import { UiButton } from './UiButton'
 import { FieldSelect } from './FieldSelect'
 import { fillQuoteGridDown, parseQuoteGridClipboard, pasteQuoteGridCells, quoteGridClipboardHasHeaders, quoteGridColumns, type QuoteGridField, type QuoteGridRow } from './quoteGridModel'
 import { clipboardImageFilesByRow, parseClipboardHtmlTable } from './clipboardImageGrid'
+import { QuoteCreationFeedback } from './QuoteCreationFeedback'
+import type { QuoteCreationSubmit, QuoteCreationResult } from './quoteCreationResult'
 
 const blank = (): QuoteGridRow => ({ id: crypto.randomUUID(), images: [], productionRequirement: '', material: '', style: '', customer: '', sku: '', source: 'image', files: [] })
 const columnWidths: Record<QuoteGridField, number> = { sku: 200, productionRequirement: 310, material: 170, style: 170, customer: 210 }
@@ -13,11 +15,20 @@ const columns = quoteGridColumns.map((column) => ({ ...column, width: columnWidt
 type Position = { row: number; column: number }
 type FillRange = Position & { endRow: number }
 
-export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => void; onSubmit: (products: ImportedProduct[]) => Promise<string | null | void> }) {
+export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => void; onSubmit: QuoteCreationSubmit }) {
   const imagePreview = useImagePreview()
   const [rows, setRows] = useState<QuoteGridRow[]>([blank()])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<QuoteCreationResult | null>(null)
+  const pending = useRef(false)
+  const rowsRef = useRef(rows)
+  rowsRef.current = rows
+  useEffect(() => () => {
+    for (const url of new Set(rowsRef.current.flatMap((row) => row.images.map((image) => image.url)))) {
+      if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+    }
+  }, [])
   const [rowCount, setRowCount] = useState('1')
   const [rowHeight, setRowHeight] = useState(41)
   const [rowHeightInput, setRowHeightInput] = useState('41')
@@ -141,6 +152,7 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
   }
   const update = (index: number, key: keyof ImportedProduct, value: string) => setRows((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, [key]: value } : row))
   const paste = (event: ClipboardEvent<HTMLDivElement>) => {
+    if (pending.current) { event.preventDefault(); return }
     const imageCell = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('[data-image-row]') : null
     const text = event.clipboardData.getData('text/plain')
     const html = event.clipboardData.getData('text/html')
@@ -177,12 +189,20 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
     catch (reason) { setError(reason instanceof Error ? reason.message : '粘贴失败，请检查单元格范围。') }
   }
   const submit = async () => {
-    if (busy) return
-    const invalid = rows.findIndex((row) => !row.files.length || !row.productionRequirement.trim() || !row.material || !row.style || !row.customer.trim())
-    if (invalid >= 0) { setError(`第 ${invalid + 1} 行请补齐产品图片、补充描述、材质、款式和客户名称。`); return }
-    setBusy(true); setError('')
-    try { await onSubmit(rows.map(({ files: _files, ...product }) => product)) }
-    catch (reason) { setError(reason instanceof Error ? reason.message : '报价提交失败，请检查后重试。'); setBusy(false) }
+    if (pending.current) return
+    pending.current = true; setBusy(true); setError(''); setResult(null)
+    try {
+      const next = await onSubmit(rows.map(({ files: _files, ...product }) => product))
+      const saved = new Set(next.savedProductIds)
+      const remaining = rows.filter((row) => !saved.has(row.id))
+      const retainedUrls = new Set(remaining.flatMap((row) => row.images.map((image) => image.url)))
+      rows.filter((row) => saved.has(row.id)).forEach((row) => row.images.forEach((image) => {
+        if (image.url.startsWith('blob:') && !retainedUrls.has(image.url)) URL.revokeObjectURL(image.url)
+      }))
+      setRows(remaining); setSelected({ row: 0, column: 0 }); setResult(next)
+    }
+    catch (reason) { setError(reason instanceof Error ? reason.message : '报价提交失败，请检查后重试。') }
+    finally { pending.current = false; setBusy(false) }
   }
 
   return <div className="ui-overlay fixed inset-0 z-40 grid place-items-center p-4">
@@ -193,6 +213,8 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
         <button type="button" aria-label="关闭" disabled={busy} onClick={onClose}><X size={18} /></button>
       </header>
       <div className="min-h-0 flex-1 space-y-3 overflow-auto p-5">
+        <QuoteCreationFeedback result={result} />
+        <fieldset disabled={busy} className="min-w-0 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-sm text-[#42645a]">添加行数
             <input aria-label="添加行数" type="number" min={1} max={100 - rows.length} step={1} inputMode="numeric" disabled={busy || rows.length >= 100}
@@ -226,7 +248,7 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
             <thead className="sticky top-0 z-20 bg-[#f5f8f8] text-[#52645c]"><tr>
               {['行号', ...columns.map(({ label }) => label), '产品图片 *', '操作'].map((label) => <th key={label} scope="col" className={`border-b border-r border-[#dce5e5] bg-[#f4f7f7] px-2 py-2 font-semibold ${label === '产品图片 *' ? 'text-danger' : ''} ${label === '操作' ? 'sticky right-0 z-30 shadow-[-1px_0_0_#dce5e6]' : ''}`}>{label}</th>)}
             </tr></thead>
-            <tbody>{rows.map((row, index) => <tr key={row.id} style={{ height: rowHeight }}>
+            <tbody>{rows.map((row, index) => <tr key={row.id} data-product-id={row.id} style={{ height: rowHeight }}>
               <td className="border-b border-r border-[#e6ecec] px-3 text-[#607078]">{index + 1}</td>
               {columns.map(({ key, label }, column) => { const props = cellProps(index, column); return <td key={key} {...props}>
                 <div data-cell={index * columns.length + column} className="relative">
@@ -244,6 +266,7 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
           </table>
         </div>
         <input ref={filesRef} type="file" accept="image/*" multiple className="hidden" onChange={(event) => { const index = Number(event.currentTarget.getAttribute('data-row') ?? 0); addFiles(index, Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = '' }} />
+        </fieldset>
       </div>
       <footer className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-border px-5 py-4">
         <div className="flex gap-2"><UiButton disabled={busy} onClick={onClose}>取消</UiButton><UiButton variant="primary" icon={Send} disabled={busy} onClick={() => void submit()}>{busy ? '提交中…' : '提交报价'}</UiButton></div>

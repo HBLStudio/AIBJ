@@ -14,7 +14,7 @@ test('person content shares avatar size and text axis across permissions, row he
   if (info.project.name === 'desktop') await page.setViewportSize({ width: 1697, height: 956 })
   const f = await fixture(page, 'sales', false, false, ['sku', 'handler', 'salesperson', 'orderQuantity', 'remark'])
   f.records[0].rowHeight = 180
-  f.records[1].rowHeight = 242
+  f.records[1].rowHeight = 218
   f.records[1].status = '待提交CAD'
   f.records[2].rowHeight = 80
   f.records[2].handler = { unionId: 'long-name', name: '姓名特别长的跟单员测试人员' }
@@ -32,6 +32,14 @@ test('person content shares avatar size and text axis across permissions, row he
   expect(readonly.nameLeft).toBeCloseTo(before.nameLeft, 1)
   expect(Math.abs(before.centerOffset)).toBeLessThan(1)
   expect(Math.abs(readonly.centerOffset)).toBeLessThan(1)
+  const personCellOverflow = await cell(page, 'handler', 1).locator('.production-row-cell-scroll').evaluate((element) => ({
+    x: element.scrollWidth - element.clientWidth,
+    y: element.scrollHeight - element.clientHeight,
+    overflow: getComputedStyle(element).overflow,
+  }))
+  expect(personCellOverflow.overflow).toBe('clip')
+  expect(personCellOverflow.x).toBeLessThanOrEqual(1)
+  expect(personCellOverflow.y).toBeLessThanOrEqual(1)
   expect(await cell(page, 'handler', 0).getByText('测试跟单员', { exact: true }).evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(false)
   await cell(page, 'handler', 0).click({ position: { x: 3, y: 3 } })
   expect(await personGeometry(cell(page, 'handler', 0))).toEqual(before)
@@ -81,15 +89,31 @@ test('text keeps the same left inset when its row becomes readonly', async ({ pa
   expect(f.writes).toHaveLength(0)
 })
 
-test('production header alignment follows the same rules as its cell contents', async ({ page }) => {
+test('production column headers are centered while cell alignment follows field content', async ({ page }) => {
   const f = await fixture(page, 'sales', false, false, ['sku', 'handler', 'salesperson', 'orderQuantity', 'remark', 'image'])
+  for (const field of ['sku', 'handler', 'salesperson', 'orderQuantity', 'remark', 'image']) {
+    await expect(page.locator('th[data-workspace-column="' + field + '"]')).toHaveCSS('text-align', 'center')
+  }
   for (const field of ['sku', 'handler', 'salesperson', 'remark']) {
-    await expect(page.locator('th[data-workspace-column="' + field + '"]')).toHaveCSS('text-align', 'left')
     await expect(cell(page, field)).toHaveCSS('text-align', 'left')
   }
   for (const field of ['image', 'orderQuantity']) {
-    await expect(page.locator('th[data-workspace-column="' + field + '"]')).toHaveCSS('text-align', 'center')
     await expect(cell(page, field)).toHaveCSS('text-align', 'center')
   }
   expect(f.writes).toHaveLength(0)
+})
+
+test('production column labels wrap instead of truncating in narrow headers', async ({ page }) => {
+  await fixture(page, 'sales', false, false, ['status'])
+  const header = page.locator('th[data-workspace-column="status"]')
+  await expect(header).toHaveCSS('text-align', 'center')
+  const label = header.getByLabel('流程状态字段说明')
+  await expect(label).toHaveCSS('white-space', 'normal')
+  const geometry = await label.evaluate((element) => {
+    element.style.flex = 'none'
+    element.style.width = '24px'
+    const style = getComputedStyle(element)
+    return { labelHeight: element.getBoundingClientRect().height, lineHeight: Number.parseFloat(style.lineHeight) }
+  })
+  expect(geometry.labelHeight).toBeGreaterThan(geometry.lineHeight)
 })

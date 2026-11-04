@@ -5,7 +5,7 @@ import type { ProductionTableAccess } from './productionTableEditing'
 import type { ProductionListRecord } from './productionWorkspaceTypes'
 import type { WorkspaceField } from './workspaceListModel'
 
-export function ProductionColumnHelpTooltip({ field, records, access }: { field: WorkspaceField; records: ProductionListRecord[]; access: ProductionTableAccess }) {
+export function ProductionColumnHelpTooltip({ field, records, access, wrap = false }: { field: WorkspaceField; records: ProductionListRecord[]; access: ProductionTableAccess; wrap?: boolean }) {
   const id = useId()
   const trigger = useRef<HTMLSpanElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -36,9 +36,9 @@ export function ProductionColumnHelpTooltip({ field, records, access }: { field:
     return () => { window.removeEventListener('keydown', escape); window.removeEventListener('scroll', scroll, true); window.removeEventListener('resize', close); window.removeEventListener('pointerdown', close) }
   }, [position, close])
   const help = productionColumnHelpDetails(field, records, access)
-  if (!help) return <span>{field.label}</span>
+  if (!help) return <span className={wrap ? 'whitespace-normal break-words leading-tight' : undefined}>{field.label}</span>
   return <>
-    <span ref={trigger} tabIndex={0} aria-label={field.label + '字段说明'} aria-describedby={position ? id : undefined} onMouseEnter={open} onMouseLeave={leave} onFocus={open} onBlur={close} onPointerDown={close} onClick={close} className="block min-w-0 truncate rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-brand">{field.label}</span>
+    <span ref={trigger} tabIndex={0} aria-label={field.label + '字段说明'} aria-describedby={position ? id : undefined} onMouseEnter={open} onMouseLeave={leave} onFocus={open} onBlur={close} onPointerDown={close} onClick={close} className={`block min-w-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-brand ${wrap ? 'whitespace-normal break-words leading-tight' : 'truncate'}`}>{field.label}</span>
     {position && createPortal(<div id={id} role="tooltip" data-production-column-help onMouseEnter={cancelTimer} onMouseLeave={leave} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()} style={position} className="fixed z-[100] w-[368px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg border border-border bg-surface p-4 text-left text-xs font-normal leading-relaxed text-ink shadow-lg">
       <div className="mb-3 text-sm font-semibold">{field.label}</div>
       <dl className="space-y-2">{[['字段含义', help.meaning], ['取值说明', help.values], ['编辑权限', help.edit], ['阅读权限', help.read], ['当前身份', help.current]].map(([label, value]) => <div key={label}><dt className="font-semibold text-muted">{label}</dt><dd className="mt-0.5 break-words">{value}</dd></div>)}</dl>

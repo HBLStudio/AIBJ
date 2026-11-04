@@ -109,6 +109,20 @@ test('CAD uploads are validated, confirmed, saved once and retained after an act
   expect(f.writes.map((write) => write.method)).toEqual(['PATCH', 'POST', 'POST'])
 })
 
+test('CAD already on the production order is shown and can be submitted without uploading it again', async ({ page }) => {
+  const f = await actionFixture(page, 'submit_cad', '待提交CAD')
+  f.detail.cadImages = [{ name: 'existing-cad.png', contentType: 'image/png', url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j7mQAAAAASUVORK5CYII=' }]
+  await page.getByRole('button', { name: '提交 ' + f.record.businessId, exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '列表办理：跟单提交CAD', exact: true })
+  await expect(dialog.getByRole('region', { name: '当前 CAD 文件', exact: true }).getByRole('button', { name: '放大查看 existing-cad.png', exact: true })).toBeVisible()
+  await expect(dialog.getByText('可直接提交当前 CAD；上传新文件后会替换当前版本。', { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: '提交 CAD', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(f.writes).toHaveLength(1)
+  expect(f.writes[0]?.method).toBe('POST')
+  expect(JSON.parse(f.writes[0]!.body)).toMatchObject({ action: 'submit_cad' })
+})
+
 test('permissions are rechecked immediately before submission and block all writes', async ({ page }) => {
   const f = await actionFixture(page, 'confirm_void', '待确认作废')
   await page.getByRole('button', { name: '作废 ' + f.record.businessId, exact: true }).click()

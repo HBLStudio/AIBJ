@@ -96,7 +96,7 @@ test('mobile image quote reports expired login without showing a created record'
   await page.getByRole('button', { name: '新建报价', exact: true }).click()
   const dialog = await fillQuote(page)
   await dialog.getByRole('button', { name: '提交报价', exact: true }).click()
-  await expect(page.getByRole('alert')).toContainText('登录已失效，请重新登录后提交。')
+  await expect(dialog.getByRole('alert', { name: '报价保存结果' })).toContainText('登录已失效，请重新登录。')
   await expect(page.getByRole('status').filter({ hasText: '共 0 条记录' })).toBeVisible()
 })
 
