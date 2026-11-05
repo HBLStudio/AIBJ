@@ -54,7 +54,7 @@ function numericCellText(value: unknown, rowNumber: number, label: string, warni
   return match[0]
 }
 
-function collectImages(
+async function collectImages(
   values: unknown[],
   headers: string[],
   columns: number[],
@@ -63,14 +63,14 @@ function collectImages(
   rowNumber: number,
   idPrefix: string,
   warnings: string[],
-) {
+): Promise<DraftImage[]> {
   const images: DraftImage[] = []
-  columns.forEach((index) => {
+  for (const index of columns) {
     const value = cellText(values[index])
-    const image = excelDraftImageAt(sheetImages, rowOffset + 1, index, value)
+    const image = await excelDraftImageAt(sheetImages, rowOffset + 1, index, value)
     if (image) images.push({ ...image, id: `${idPrefix}-${rowNumber}-${index}` })
     else if (value) warnings.push(`第${rowNumber}行${headers[index] || '图片'}不是可预览的图片文件或 URL，已跳过该图。`)
-  })
+  }
   if (images.length > MAX_DESIGN_DEV_ORDER_IMAGES) {
     warnings.push(`第${rowNumber}行图片超过 ${MAX_DESIGN_DEV_ORDER_IMAGES} 张，已只保留前 ${MAX_DESIGN_DEV_ORDER_IMAGES} 张。`)
     images.splice(MAX_DESIGN_DEV_ORDER_IMAGES)
@@ -127,21 +127,21 @@ export async function parseDesignDevOrdersBuffer(
   const productImageColumns = imageIndex >= 0 ? [imageIndex] : []
   const packagingImageColumns = packagingIndex >= 0 ? [packagingIndex] : []
   const cadColumns = cadIndex >= 0 ? [cadIndex] : []
-  dataRows.forEach((row: unknown[], rowOffset: number) => {
+  for (const [rowOffset, row] of dataRows.entries()) {
     const values = row as unknown[]
-    if (!values.some((value) => cellText(value))) return
+    if (!values.some((value) => cellText(value))) continue
     const rowNumber = rowOffset + 2
     const sku = cellText(values[skuIndex])
     if (!sku) {
       warnings.push(`第${rowNumber}行缺少 SKU，已跳过。`)
-      return
+      continue
     }
-    const images = collectImages(values, headers, productImageColumns, sheetImages, rowOffset, rowNumber, origin, warnings)
-    const packagingImages = collectImages(values, headers, packagingImageColumns, sheetImages, rowOffset, rowNumber, `${origin}-packaging`, warnings)
-    const cadImages = collectImages(values, headers, cadColumns, sheetImages, rowOffset, rowNumber, `${origin}-cad`, warnings)
+    const images = await collectImages(values, headers, productImageColumns, sheetImages, rowOffset, rowNumber, origin, warnings)
+    const packagingImages = await collectImages(values, headers, packagingImageColumns, sheetImages, rowOffset, rowNumber, `${origin}-packaging`, warnings)
+    const cadImages = await collectImages(values, headers, cadColumns, sheetImages, rowOffset, rowNumber, `${origin}-cad`, warnings)
     if (origin === 'design_dev' && !images.length && !packagingImages.length) {
       warnings.push(`第${rowNumber}行没有产品图或包装图，已跳过。`)
-      return
+      continue
     }
     orders.push({
       id: `${origin}-${rowNumber}-${Date.now()}`,
@@ -160,7 +160,7 @@ export async function parseDesignDevOrdersBuffer(
       cadImages,
       sourceLabel: `Sheet1 · 第 ${rowNumber} 行`,
     })
-  })
+  }
   if (!orders.length) throw new Error(warnings.length ? `Excel 中没有可导入的生产单。${warnings[0]}` : 'Excel 中没有可导入的生产单。')
   return { orders, warnings }
 }

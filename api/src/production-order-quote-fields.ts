@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { calculateSemiFinishedWeight, isGoldMaterial, isSilverMaterial, parseStoredCalculation } from '../../shared/quote-calculation.js'
-import { formatVersionFee, resolveVersionFeeAmount } from './quote-export-row.js'
+import { hasCastingWeight } from '../../shared/casting-rules.js'
+import { isKGoldPlainChainCatalogQuote } from '../../shared/k-gold-plain-chain.js'
+import { formatEstimatedWeight, formatVersionFee, resolveVersionFeeAmount } from './quote-export-row.js'
 import { quotePayloadFields } from './quote-payload.js'
 import { DEFAULT_SALE_CURRENCY, SALE_CURRENCIES } from '../../shared/currencies.js'
 
@@ -104,10 +106,10 @@ export function buildProductionOrderQuoteDetails(quote: { payload: unknown }, me
   const sourceFields = { ...fields, ...calculationFields }
   const recognitionFields = parseRecognitionFields(sourceFields.识别结果)
   const material = firstMeaningful(sourceFields.材质)
-  const semiFinishedWeight = numberFrom(sourceFields.半成品重量) ?? (calculation ? calculateSemiFinishedWeight(material, calculation.inputs.rows, sourceFields) : null)
-  const drawingWeight = numberFrom(sourceFields.倒模重量) ?? numberFrom(recognitionFields.倒模重量)
-  const weights = [drawingWeight, semiFinishedWeight].filter((value): value is number => value !== null)
-  const weight = weights.length ? `${Math.round(weights.reduce((sum, value) => sum + value, 0) * 10000) / 10000}g` : '-'
+  const catalogQuote = isKGoldPlainChainCatalogQuote(sourceFields) || isKGoldPlainChainCatalogQuote(fields)
+  const semiFinishedWeight = catalogQuote ? null : numberFrom(sourceFields.半成品重量) ?? (calculation ? calculateSemiFinishedWeight(material, calculation.inputs.rows, sourceFields) : null)
+  const drawingWeight = hasCastingWeight(material, firstMeaningful(sourceFields.款式)) ? numberFrom(sourceFields.倒模重量) ?? numberFrom(recognitionFields.倒模重量) : null
+  const weight = formatEstimatedWeight(drawingWeight, semiFinishedWeight) || '-'
   const lines: string[] = []
   if (isSilverMaterial(material)) lines.push(`银价：${firstMeaningful(sourceFields.银价) || '-'}`, `预估银重：${weight}`)
   else if (isGoldMaterial(material)) lines.push(`金价：${firstMeaningful(sourceFields.足金金价, sourceFields.金价) || '-'}`, `预估金重：${weight}`)

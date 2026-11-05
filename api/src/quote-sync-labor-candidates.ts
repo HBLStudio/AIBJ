@@ -38,7 +38,7 @@ export async function quoteSyncLaborCandidates(pool: Pool, input: {
        LIMIT $${values.length + 1} OFFSET $${values.length + 2}`, [...values, String(pageSize), String((page - 1) * pageSize)],
   )
   return { page, pageSize, total: Number(count.rows[0]?.total ?? 0), candidates: list.rows.map((row) => ({
-    recordId: row.feishu_record_id ?? row.id, businessId: row.business_id ?? null, localId: row.id, customer: row.customer || '未填写',
+    recordId: row.feishu_record_id ?? row.id, feishuRecordId: row.feishu_record_id ?? null, businessId: row.business_id ?? null, localId: row.id, customer: row.customer || '未填写',
     status: row.status, description: row.description, updatedAt: row.updated_at,
   })) }
 }

@@ -2,7 +2,8 @@ import { parseJsonArray } from '../../shared/json.js'
 
 export const syncCandidateColumns = {
   客户: { key: 'customer', type: 'text' },
-  '记录 ID': { key: 'recordId', type: 'text' },
+  '系统 ID': { key: 'businessId', type: 'text' },
+  '多维表格记录 ID': { key: 'feishuRecordId', type: 'text' },
   业务状态: { key: 'status', type: 'select' },
   最后修改: { key: 'updatedAt', type: 'text' },
   产品描述: { key: 'description', type: 'text' },
@@ -17,7 +18,7 @@ export type SyncCandidateColumnFilter = {
 }
 
 export function parseSyncCandidateColumnFilters(value: unknown): SyncCandidateColumnFilter[] | null {
-  const rawFilters = value === undefined ? [] : parseJsonArray(value, { maxItems: 5, maxChars: 8_000 })
+  const rawFilters = value === undefined ? [] : parseJsonArray(value, { maxItems: 6, maxChars: 8_000 })
   if (!rawFilters) return null
   const filters: SyncCandidateColumnFilter[] = []
   const usedFields = new Set<string>()

@@ -80,6 +80,7 @@ export function registerLaborLinkQuoteRoutes(app: FastifyInstance, config: AppCo
           const sourceFields = quoteFieldsOf(item).fields
           return {
             recordId: item.feishu_record_id,
+            feishuRecordId: item.feishu_record_id,
             businessId: item.business_id ?? null,
             localId: item.id,
             customer: quoteFieldText(sourceFields.SKU) || quoteFieldText(sourceFields.客户名称) || '未填写',

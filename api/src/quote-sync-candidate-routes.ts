@@ -80,6 +80,7 @@ export function registerQuoteSyncCandidateRoutes(app: FastifyInstance, config: A
           const sourceFields = quoteFieldsOf(row).fields
           return {
             recordId: row.feishu_record_id ?? row.id,
+            feishuRecordId: row.feishu_record_id ?? null,
             businessId: row.business_id ?? null,
             localId: row.id,
             customer: quoteFieldText(sourceFields.客户名称) || '未填写',

@@ -72,13 +72,13 @@ async function openExcelZip(buffer: ArrayBuffer) {
 
 async function extractDrawingImages(zip: JSZip) {
   const images = new Map<string, DraftImage>()
+  const crops = new Map<string, string>()
   const drawingPath = Object.keys(zip.files).find((name) => /^xl\/drawings\/drawing\d+\.xml$/.test(name))
-  if (!drawingPath) return images
+  if (!drawingPath) return { images, crops }
   const drawingXml = await zip.file(drawingPath)!.async('string')
   const relsFile = zip.file(`xl/drawings/_rels/${drawingPath.split('/').pop()}.rels`)
-  if (!relsFile) return images
+  if (!relsFile) return { images, crops }
   const relationships = relationshipMap(await relsFile.async('string'))
-  let extractedImages = 0
   const anchors = [...drawingXml.matchAll(/<(?:\w+:)?(?:twoCellAnchor|oneCellAnchor)\b[^>]*>([\s\S]*?)<\/(?:\w+:)?(?:twoCellAnchor|oneCellAnchor)>/g)]
   await Promise.all(anchors.map(async (match) => {
     const anchor = match[1]
@@ -88,24 +88,27 @@ async function extractDrawingImages(zip: JSZip) {
     const row = from ? tagText(from, 'row') : undefined
     const relationId = blip ? attribute(blip, 'embed') : undefined
     const target = relationId ? relationships.get(relationId) : undefined
-    if (col == null || row == null || !target || isHiddenDrawingPicture(anchor) || extractedImages >= MAX_EXCEL_IMPORT_IMAGES) return
-    extractedImages += 1
+    if (col == null || row == null || !target || isHiddenDrawingPicture(anchor)) return
     const image = await mediaToImage(zip, mediaPathFromTarget(target), `excel-image-${row}-${col}`)
-    if (image) images.set(`${row}:${col}`, { ...image, url: await cropExcelImage(image.url, anchor) })
+    const key = `${row}:${col}`
+    if (image) {
+      images.set(key, image)
+      if (/<(?:\w+:)?srcRect\b/.test(anchor)) crops.set(key, anchor)
+    }
   }))
-  return images
+  return { images, crops }
 }
 
 async function extractCellImages(zip: JSZip) {
   const images = new Map<string, DraftImage>()
+  const crops = new Map<string, string>()
   const cellImagesFile = zip.file('xl/cellimages.xml')
   const relsFile = zip.file('xl/_rels/cellimages.xml.rels')
-  if (!cellImagesFile || !relsFile) return images
+  if (!cellImagesFile || !relsFile) return { images, crops }
   const relationships = relationshipMap(await relsFile.async('string'))
   const xml = await cellImagesFile.async('string')
   const blocks = [...xml.matchAll(/<(?:[\w]+:)?cellImage\b[^>]*>([\s\S]*?)<\/(?:[\w]+:)?cellImage>/g)]
   for (const match of blocks) {
-    if (images.size >= MAX_EXCEL_IMPORT_IMAGES) break
     const block = match[1] ?? ''
     const cNvPr = /<(?:[\w]+:)?cNvPr\b([^>]*)\/?\s*>/.exec(block)?.[1]
     const imageId = cNvPr ? attribute(cNvPr, 'name') : undefined
@@ -114,9 +117,12 @@ async function extractCellImages(zip: JSZip) {
     const target = relationId ? relationships.get(relationId) : undefined
     if (!imageId || !target) continue
     const image = await mediaToImage(zip, mediaPathFromTarget(target), `excel-cell-${imageId}`)
-    if (image) images.set(imageId, { ...image, url: await cropExcelImage(image.url, block) })
+    if (image) {
+      images.set(imageId, image)
+      if (/<(?:\w+:)?srcRect\b/.test(block)) crops.set(imageId, block)
+    }
   }
-  return images
+  return { images, crops }
 }
 
 async function extractDispimgCells(zip: JSZip) {
@@ -142,24 +148,32 @@ async function extractDispimgCells(zip: JSZip) {
 
 export type ExcelSheetImages = {
   embeddedImages: Map<string, DraftImage>
+  embeddedImageCrops: Map<string, string>
   cellImages: Map<string, DraftImage>
+  cellImageCrops: Map<string, string>
   dispimgCells: Map<string, string>
 }
 
 export async function loadExcelSheetImages(buffer: ArrayBuffer): Promise<ExcelSheetImages> {
   const zip = await openExcelZip(buffer)
-  const [embeddedImages, cellImages, dispimgCells] = await Promise.all([extractDrawingImages(zip), extractCellImages(zip), extractDispimgCells(zip)])
-  return { embeddedImages, cellImages, dispimgCells }
+  const [drawings, cells, dispimgCells] = await Promise.all([extractDrawingImages(zip), extractCellImages(zip), extractDispimgCells(zip)])
+  return { embeddedImages: drawings.images, embeddedImageCrops: drawings.crops, cellImages: cells.images, cellImageCrops: cells.crops, dispimgCells }
 }
 
-export function excelDraftImageAt(images: ExcelSheetImages, sheetRow0: number, col0: number, cellValue: string): DraftImage | null {
+export async function excelDraftImageAt(images: ExcelSheetImages, sheetRow0: number, col0: number, cellValue: string): Promise<DraftImage | null> {
   const cellKey = `${sheetRow0}:${col0}`
   const value = cellValue.trim()
   const imageId = images.dispimgCells.get(cellKey) ?? dispimgId(value)
   const cellImage = imageId ? images.cellImages.get(imageId) : undefined
-  if (cellImage) return cellImage
+  if (cellImage) {
+    const crop = imageId ? images.cellImageCrops.get(imageId) : undefined
+    return crop ? { ...cellImage, url: await cropExcelImage(cellImage.url, crop) } : cellImage
+  }
   const embeddedImage = images.embeddedImages.get(cellKey)
-  if (embeddedImage) return embeddedImage
+  if (embeddedImage) {
+    const crop = images.embeddedImageCrops.get(cellKey)
+    return crop ? { ...embeddedImage, url: await cropExcelImage(embeddedImage.url, crop) } : embeddedImage
+  }
   if (value.startsWith('data:image/')) return { id: `excel-${cellKey}`, name: 'Excel 图片', url: value }
   if (/^https?:\/\//i.test(value)) return { id: `excel-${cellKey}`, name: 'Excel 图片', url: value }
   return null
@@ -188,17 +202,17 @@ export async function parseExcelProductsBuffer(fileName: string, buffer: ArrayBu
   if (dataRows.filter((row: unknown[]) => row.some((value: unknown) => String(value ?? '').trim())).length > MAX_EXCEL_IMPORT_ROWS) throw new Error(`Excel 最多支持 ${MAX_EXCEL_IMPORT_ROWS} 行产品。`)
   const warnings: string[] = []
   const products: ImportedProduct[] = []
-  dataRows.forEach((row: unknown[], rowOffset: number) => {
+  for (const [rowOffset, row] of dataRows.entries()) {
     const values = row as unknown[]
-    if (!values.some((value) => String(value ?? '').trim())) return
+    if (!values.some((value) => String(value ?? '').trim())) continue
     const rowNumber = rowOffset + 2
     const images: DraftImage[] = []
-    imageIndexes.forEach((index: number) => {
+    for (const index of imageIndexes) {
       const value = String(values[index] ?? '').trim()
-      const image = excelDraftImageAt(sheetImages, rowOffset + 1, index, value)
+      const image = await excelDraftImageAt(sheetImages, rowOffset + 1, index, value)
       if (image) images.push({ ...image, id: `excel-${rowNumber}-${index}`, name: image.name || `第${rowNumber}行-${headers[index]}` })
       else if (value) warnings.push(`第${rowNumber}行${headers[index]}不是可预览的图片文件或 URL，已保留为待补图片位。`)
-    })
+    }
     products.push({
       id: `excel-${rowNumber}-${Date.now()}`,
       images,
@@ -210,7 +224,7 @@ export async function parseExcelProductsBuffer(fileName: string, buffer: ArrayBu
       source: 'excel',
       sourceLabel: `${sheetName} · 第 ${rowNumber} 行`,
     })
-  })
+  }
   if (!products.length) throw new Error('Excel 中没有可导入的产品行。')
   return { products, warnings }
 }

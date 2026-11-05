@@ -156,6 +156,19 @@ test('production order quote details follow the legacy material-specific format'
   assert.doesNotMatch(copper, /银价|金价|预估银重|预估金重/)
 })
 
+test('production order quote details exclude stale silver plain-chain casting weight', () => {
+  const details = buildProductionOrderQuoteDetails({ payload: { fields: { 材质: 'S925', 款式: '素链-项链', 银价: '13', 半成品重量: '26', 倒模重量: '26' } } }).quoteDetails
+  assert.match(details, /预估银重：26g/)
+  assert.doesNotMatch(details, /预估银重：52g/)
+  const zero = buildProductionOrderQuoteDetails({ payload: { fields: { 材质: 'S925', 款式: '素链-手链', 半成品重量: '0', 倒模重量: '26' } } }).quoteDetails
+  assert.match(zero, /预估银重：0g/)
+  const catalog = buildProductionOrderQuoteDetails({ payload: { fields: {
+    材质: '14K', 款式: '素链-项链', 倒模重量: '0.62', 半成品重量: '0.67', 跳过确认工费: true,
+    上架款K金素链: { businessId: 'KGSL-0087', sku: 'GC02-G-1.0-18' },
+  } } }).quoteDetails
+  assert.match(catalog, /预估金重：0.62g/)
+})
+
 test('production order quote details use plate-fee amount instead of reference id', () => {
   const details = buildProductionOrderQuoteDetails(
     { payload: { fields: { 材质: 'S925', 银价: '15.5', 版费: 'BF-0008', 识别结果: JSON.stringify({ 版费: 'BF-0008' }) } } },

@@ -76,39 +76,40 @@ export function clipboardImageFilesByCell(
   const rowCount = Math.max(1, sourceRows, table?.cells.length ?? 0)
   const columnCount = Math.max(1, sourceColumns, table?.cells.reduce((max, row) => Math.max(max, row.length), 0) ?? 0)
   const result = Array.from({ length: rowCount }, () => Array.from({ length: columnCount }, () => [] as File[]))
-  const assigned = new Set<File>()
-  let fileIndex = 0
-  const hasOneFilePerHtmlImage = files.length >= positions.length
-
+  const unpositioned: ClipboardImagePosition[] = []
   for (const position of positions) {
-    const clipboardFile = hasOneFilePerHtmlImage ? files[fileIndex++] : undefined
-    const file = position.inlineFile ?? clipboardFile
-    const fallbackFile = file ?? files[fileIndex++]
-    if (!fallbackFile) continue
+    if (!position.inlineFile) {
+      unpositioned.push(position)
+      continue
+    }
     const row = result[position.row] ?? result[0]!
     const cell = row[position.column] ?? row[0]!
-    cell.push(fallbackFile)
-    if (clipboardFile) assigned.add(clipboardFile)
+    cell.push(position.inlineFile)
   }
 
-  const remaining = files.filter((file) => !assigned.has(file))
-  // When a browser omits some <img> nodes from the HTML flavor, distribute
-  // unpositioned files over the copied rectangle. A one-column/two-row
-  // selection becomes one image per row; a one-row/two-column selection keeps
-  // both images on the same row.
-  if (remaining.length) {
-    const rows = result.length
-    const columns = result[0]?.length ?? 1
-    remaining.forEach((file, index) => {
-      let rowIndex = -1
-      let columnIndex = -1
-      for (let row = 0; row < rows && rowIndex < 0; row++) {
-        for (let column = 0; column < columns; column++) {
-          if (!result[row]![column]!.length) { rowIndex = row; columnIndex = column; break }
-        }
-      }
-      const row = rowIndex >= 0 ? rowIndex : Math.min(rows - 1, Math.floor(index / columns))
-      const column = columnIndex >= 0 ? columnIndex : index % columns
+  // Excel may include a second, flattened bitmap flavor for pictures already
+  // represented by per-cell HTML image data. Never append that aggregate to a
+  // product row when all source image cells have a positioned image.
+  if (unpositioned.length && files.length === positions.length) {
+    positions.forEach((position, index) => {
+      if (position.inlineFile) return
+      const row = result[position.row] ?? result[0]!
+      const cell = row[position.column] ?? row[0]!
+      cell.push(files[index]!)
+    })
+  } else if (unpositioned.length && files.length === unpositioned.length) {
+    unpositioned.forEach((position, index) => {
+      const row = result[position.row] ?? result[0]!
+      const cell = row[position.column] ?? row[0]!
+      cell.push(files[index]!)
+    })
+  } else if (positions.length === 0) {
+    // Without HTML image positions, distribute standalone files over the
+    // copied rectangle. Ambiguous files alongside partial HTML mappings are
+    // omitted instead of combining unrelated pictures into one product.
+    files.forEach((file, index) => {
+      const row = Math.min(result.length - 1, Math.floor(index / columnCount))
+      const column = index % columnCount
       result[row]![column]!.push(file)
     })
   }

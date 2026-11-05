@@ -42,7 +42,7 @@ test('sync draft creation idempotency keys are bounded', () => {
   assert.throws(() => readSyncDraftCreationIdempotencyKey('bad key'), /sync_draft_creation_idempotency_key_invalid/)
 })
 
-test('sync candidate search SQL casts quote id so record ID keywords do not fail COALESCE', async () => {
+test('sync candidate search matches the Base record ID without using the local UUID as its display value', async () => {
   const target = {
     id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     owner_id: 'user-id',
@@ -84,11 +84,13 @@ test('sync candidate search SQL casts quote id so record ID keywords do not fail
     headers: { cookie: 'test_session=session-test' },
   })
   assert.equal(response.statusCode, 200)
-  assert.equal((response.json() as { candidates?: Array<{ recordId?: string }> }).candidates?.[0]?.recordId, 'recvvIqy8PkMb6')
+  const candidate = (response.json() as { candidates?: Array<{ recordId?: string; feishuRecordId?: string }> }).candidates?.[0]
+  assert.equal(candidate?.recordId, 'recvvIqy8PkMb6')
+  assert.equal(candidate?.feishuRecordId, 'recvvIqy8PkMb6')
   assert.equal(capturedSql.length, 2)
   for (const sql of capturedSql) {
-    assert.match(sql, /COALESCE\(q\.feishu_record_id, q\.id::text\)/)
-    assert.doesNotMatch(sql, /COALESCE\(q\.feishu_record_id, q\.id\)(?!::text)/)
+    assert.match(sql, /q\.feishu_record_id/)
+    assert.doesNotMatch(sql, /COALESCE\(q\.feishu_record_id, q\.id::text\)/)
   }
   await app.close()
 })

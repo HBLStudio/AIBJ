@@ -61,10 +61,10 @@ export async function parseProductionOrderGridBuffer(fileName: string, buffer: A
   let populated = 0
   for (const offset of [...offsets].sort((a, b) => a - b)) {
     const values = indexes.map((index) => String(cells[offset]?.[index] ?? '').trim())
-    const attachments = gridAttachmentColumns.filter(({ slot }) => slot !== 'dxfFiles').map(({ slot, label }) => {
+    const attachments = await Promise.all(gridAttachmentColumns.filter(({ slot }) => slot !== 'dxfFiles').map(async ({ slot, label }) => {
       const column = headers.indexOf(label)
-      return { slot, label, value: String(cells[offset]?.[column] ?? '').trim(), image: excelDraftImageAt(images, offset, column, String(cells[offset]?.[column] ?? '')) }
-    })
+      return { slot, label, value: String(cells[offset]?.[column] ?? '').trim(), image: await excelDraftImageAt(images, offset, column, String(cells[offset]?.[column] ?? '')) }
+    }))
     if (!values.some(Boolean) && !attachments.some(({ image }) => image)) continue
     if (++populated > GRID_MAX_ROWS) throw new Error(`一次最多导入 ${GRID_MAX_ROWS} 行生产单。`)
     try {

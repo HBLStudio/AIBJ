@@ -81,13 +81,14 @@ export const laborSyncCandidateStyleSql = laborListStyleSql
 
 export const laborSyncCandidateExpressions: Record<SyncCandidateColumn, string> = {
   客户: skuText,
-  '记录 ID': `COALESCE(${businessRecordIdSql('labor', 'l.id')}, COALESCE(pq.feishu_record_id, l.id::text))`,
+  '系统 ID': `COALESCE(${businessRecordIdSql('labor', 'l.id')}, '')`,
+  '多维表格记录 ID': `COALESCE(pq.feishu_record_id, '')`,
   业务状态: `COALESCE(NULLIF(BTRIM(pq.labor_status), ''), '')`,
   最后修改: `TO_CHAR(l.updated_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI:SS')`,
   产品描述: laborListRequirementsSql,
 }
 
-export const laborSyncCandidateSearchSql = `LOWER(CONCAT_WS(' ', l.id::text, pq.id::text, pq.feishu_record_id, pq.production_record_id, ${skuText}, ${customerText}, ${laborSyncCandidateExpressions.业务状态}, ${laborListRequirementsSql}))`
+export const laborSyncCandidateSearchSql = `LOWER(CONCAT_WS(' ', pq.feishu_record_id, pq.production_record_id, ${skuText}, ${customerText}, ${laborSyncCandidateExpressions.业务状态}, ${laborListRequirementsSql}))`
 
 export function laborSyncCandidateSearchCondition(term: string, addValue: (value: string) => string) {
   const like = addValue(`%${term}%`)

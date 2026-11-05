@@ -122,6 +122,14 @@ test('gold and other materials follow production-order quote detail lines', () =
   assert.match(copper.quoteDetails, /采购成本：-/)
 })
 
+test('silver plain-chain export excludes stale casting weight', () => {
+  for (const style of ['素链-项链', '素链-手链']) {
+    const row = buildQuoteExportRow({ payload: { fields: { 材质: 'S925', 款式: style, 银价: '13', 半成品重量: '26', 识别结果: JSON.stringify({ 倒模重量: '26' }) } } })
+    assert.match(row.quoteDetails, /预估银重：26g/)
+    assert.doesNotMatch(row.quoteDetails, /预估银重：52g/)
+  }
+})
+
 test('catalog gold plain-chain export weight uses 倒模重量 only', () => {
   const row = buildQuoteExportRow({
     payload: {

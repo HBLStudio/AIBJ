@@ -30,8 +30,8 @@ export async function parseManualProductionOrders(file: File): Promise<ManualPro
   const images = await loadExcelSheetImages(buffer)
   const orders: ManualProductionOrderRow[] = []
   const errors: string[] = []
-  dataRows.forEach((row, offset) => {
-    if (!row.some((cell) => text(cell))) return
+  for (const [offset, row] of dataRows.entries()) {
+    if (!row.some((cell) => text(cell))) continue
     const rowNumber = offset + 2
     const value = (name: string) => text(row[indexes[HEADERS.indexOf(name)]])
     const orderType = value('订单类型')
@@ -39,7 +39,7 @@ export async function parseManualProductionOrders(file: File): Promise<ManualPro
     const sku = value('SKU')
     const orderQuantity = value('下单数量')
     const productionRequirements = value('生产要求')
-    const image = excelDraftImageAt(images, offset + 1, indexes[HEADERS.indexOf('产品图片')], value('产品图片'))
+    const image = await excelDraftImageAt(images, offset + 1, indexes[HEADERS.indexOf('产品图片')], value('产品图片'))
     const problems: string[] = []
     if (!sku) problems.push('缺少 SKU')
     if (!['样品', '大货'].includes(orderType)) problems.push('订单类型须为样品或大货')
@@ -48,9 +48,9 @@ export async function parseManualProductionOrders(file: File): Promise<ManualPro
     for (const field of ['预计大货数量', '售价（RMB）', '收取客户的版费（RMB）']) if (!validNumber(value(field))) problems.push(`${field}须为非负数值`)
     if (!productionRequirements) problems.push('缺少生产要求')
     if (!image) problems.push('产品图片列需嵌入图片')
-    if (problems.length) { errors.push(`第 ${rowNumber} 行：${problems.join('；')}`); return }
+    if (problems.length) { errors.push(`第 ${rowNumber} 行：${problems.join('；')}`); continue }
     orders.push({ rowNumber, idempotencyKey: globalThis.crypto.randomUUID(), image: image!, mabangOrder: value('马帮订单'), sku, orderType: orderType as '样品' | '大货', urgency: urgency as '紧急' | '正常交期', orderQuantity, expectedQuantity: value('预计大货数量'), salePrice: value('售价（RMB）'), saleCurrency: 'CNY', customerVersionFee: value('收取客户的版费（RMB）'), productionRequirements, quoteDetails: value('报价明细'), remark: value('备注') })
-  })
+  }
   if (errors.length) throw new Error(errors.slice(0, 10).join('\n') + (errors.length > 10 ? `\n另有 ${errors.length - 10} 行有错误。` : ''))
   if (!orders.length) throw new Error('Excel 中没有可导入的生产单。')
   return orders

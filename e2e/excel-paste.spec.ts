@@ -43,7 +43,7 @@ test('quote import accepts pasted Excel files and rejects pasted cell text', asy
   await page.goto('/quotes')
   await page.getByRole('button', { name: '新建报价', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '新建报价', exact: true })
-  await dialog.getByRole('button', { name: 'Excel 导入', exact: true }).click()
+  await dialog.getByRole('tab', { name: 'Excel 导入', exact: true }).click()
   const area = dialog.getByRole('group', { name: 'Excel 文件上传' })
   await area.evaluate((element) => {
     const data = new DataTransfer()

@@ -213,14 +213,14 @@ test('asks for confirmation before submitting many quotes at once', { timeout: 6
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        records: Array.from({ length: 10 }, (_, index) => ({
-          recordId: `e2e-bulk-${index}`,
-          localId: `e2e-bulk-local-${index}`,
+        records: [{
+          recordId: `e2e-bulk-${posted}`,
+          localId: `e2e-bulk-local-${posted}`,
           status: '识别中',
           startedAt: null,
           completedAt: null,
           result: null,
-        })),
+        }],
       }),
     })
   })
@@ -229,7 +229,7 @@ test('asks for confirmation before submitting many quotes at once', { timeout: 6
   await expect(confirm).toBeVisible()
   await confirm.getByRole('button', { name: '继续提交' }).click()
   await expect(modal).toBeHidden()
-  await expect.poll(() => posted).toBe(1)
+  await expect.poll(() => posted).toBe(10)
 })
 
 test('filters new-quote material and style options from the dropdown search box', async ({ page }) => {

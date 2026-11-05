@@ -573,6 +573,7 @@ test('batch sync selects one matching labor record and applies immediately to ev
   }
   const applyRequests: string[] = []
   const candidateUrls: string[] = []
+  let releaseFilteredCandidates: (() => void) | null = null
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(quoterPayload) }))
   await page.route('**/api/labor-fee-confirmations**', async (route) => {
     const url = route.request().url()
@@ -607,11 +608,13 @@ test('batch sync selects one matching labor record and applies immediately to ev
   await page.route('**/api/labor-fee-confirmations/labor-processing/sync-candidates**', async (route) => {
     candidateUrls.push(route.request().url())
     expect(new URL(route.request().url()).searchParams.get('excludedRecordIds')).toBeNull()
+    const query = new URL(route.request().url()).searchParams.get('query')
+    if (query) await new Promise<void>((resolve) => { releaseFilteredCandidates = resolve })
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        candidates: [{ recordId: 'e2e-source-001', customer: 'APE158-14K', status: '审核通过', description: '同步来源工费', updatedAt: '2026-09-01T09:00:00.000Z' }],
+        candidates: [{ recordId: 'e2e-source-001', feishuRecordId: 'rec-source-001', businessId: 'GF202609140018', customer: 'APE158-14K', status: '审核通过', description: '同步来源工费', updatedAt: '2026-09-01T09:00:00.000Z' }],
         page: 1,
         pageSize: 20,
         total: 1,
@@ -636,7 +639,18 @@ test('batch sync selects one matching labor record and applies immediately to ev
   await expect(sourceDialog).toContainText('报价员备注和有权查看的私密备注')
   await expect(sourceDialog).toContainText('并立即保存到所选工费')
   await expect(sourceDialog).not.toContainText('珠宝报价')
-  await sourceDialog.getByRole('button', { name: '选择e2e-source-001' }).click()
+  await expect(sourceDialog.getByRole('columnheader', { name: /系统 ID/ })).toBeVisible()
+  await expect(sourceDialog.getByRole('columnheader', { name: /多维表格记录 ID/ })).toBeVisible()
+  await expect(sourceDialog.getByText('GF202609140018')).toBeVisible()
+  await expect(sourceDialog.getByText('rec-source-001')).toBeVisible()
+  const filteredRequest = page.waitForRequest((request) => request.url().includes('/sync-candidates?') && new URL(request.url()).searchParams.get('query') === 'GF202609140018')
+  await sourceDialog.getByRole('textbox', { name: '搜索候选报价' }).fill('GF202609140018')
+  await filteredRequest
+  await expect(sourceDialog.locator('[data-candidate-table-scroller] table')).toHaveCount(0)
+  await expect(sourceDialog.getByRole('button', { name: '选择GF202609140018' })).toHaveCount(0)
+  releaseFilteredCandidates?.()
+  await expect(sourceDialog.locator('[data-candidate-table-scroller] table')).toBeVisible()
+  await sourceDialog.getByRole('button', { name: '选择GF202609140018' }).click()
   const confirmDialog = page.getByRole('dialog', { name: '确认批量同步工费' })
   await expect(confirmDialog).toContainText('e2e-source-001')
   await expect(confirmDialog).toContainText('倒模重量（如有）和全部报价明细')

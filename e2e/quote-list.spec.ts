@@ -1461,7 +1461,7 @@ test(`batch sync selects one matching ${sourceType} source and applies the exist
   await page.route('**/api/quotes/e2e-quote-001/sync-candidates**', async (route) => {
     const excluded = JSON.parse(new URL(route.request().url()).searchParams.get('excludedRecordIds') ?? '[]')
     expect(excluded).toEqual(['e2e-quote-001', 'e2e-quote-002'])
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ recordId: 'e2e-source-001', customer: '来源客户', status: '审核通过', description: '同步来源报价', updatedAt: '2026-09-01T09:00:00.000Z' }], page: 1, pageSize: 20, total: 1 }) })
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ recordId: 'e2e-source-001', feishuRecordId: 'rec-source-001', businessId: 'BJ202609140018', customer: '来源客户', status: '审核通过', description: '同步来源报价', updatedAt: '2026-09-01T09:00:00.000Z' }], page: 1, pageSize: 20, total: 1 }) })
   })
   for (const recordId of ['e2e-quote-001', 'e2e-quote-002']) {
     await page.route(`**/api/quotes/${recordId}/sync-drafts`, async (route) => {
@@ -1489,7 +1489,11 @@ test(`batch sync selects one matching ${sourceType} source and applies the exist
     await fetched
     await expect(sourceDialog).toContainText('全部报价员、所有状态')
   }
-  await sourceDialog.getByRole('button', { name: '选择e2e-source-001' }).click()
+  await expect(sourceDialog.getByRole('columnheader', { name: /系统 ID/ })).toBeVisible()
+  await expect(sourceDialog.getByRole('columnheader', { name: /多维表格记录 ID/ })).toBeVisible()
+  await expect(sourceDialog.getByText('BJ202609140018')).toBeVisible()
+  await expect(sourceDialog.getByText('rec-source-001')).toBeVisible()
+  await sourceDialog.getByRole('button', { name: '选择BJ202609140018' }).click()
   const confirmDialog = page.getByRole('dialog', { name: '确认批量同步报价' })
   await expect(confirmDialog).toContainText('e2e-source-001')
   if (sourceType === 'labor') await expect(confirmDialog).toContainText('来源确认工费')
