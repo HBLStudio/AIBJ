@@ -522,3 +522,13 @@ test('sales copy opens an independent prefilled production draft', async ({ page
   await page.getByRole('button', { name: '取消', exact: true }).click()
   await expect(page.getByRole('button', { name: '复制 SC-COPY', exact: true })).toBeVisible()
 })
+
+
+test('unavailable production copy remains visible and gray', async ({ page }) => {
+  const record = { id: 'disabled-copy', businessId: 'SC-DISABLED', sku: 'SKU', status: '待提交CAD', salesperson: { unionId: 'grid-sales', name: '业务员' }, handler: null, orderType: '大货', productionRequirements: '', productImages: [], createMethod: 'manual', createMethodLabel: '人工创建', createdAt: '2026-11-05T00:00:00Z', voided: false, complete: false, actions: [] }
+  await openGrid(page, record)
+  const copy = page.getByRole('button', { name: '复制 SC-DISABLED', exact: true })
+  await expect(copy).toBeVisible()
+  await expect(copy).toBeDisabled()
+  await expect(copy).toHaveCSS('color', 'rgb(156, 167, 173)')
+})
