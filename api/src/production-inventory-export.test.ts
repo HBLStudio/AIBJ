@@ -20,7 +20,7 @@ const row = (id = 'order-1') => ({
   salesperson: '业务员甲',
   purchaser: '采购员甲',
   payload: {
-    productImages: [{ asset_id: 'product-1', name: '产品图.png' }],
+    productImages: [{ asset_id: 'product-1', name: '产品图.png' }, { asset_id: 'product-2', name: '侧面.png' }],
     cadImages: [{ file_token: 'cad-1', name: 'CAD图.png' }],
   },
 })
@@ -47,7 +47,7 @@ test('inventory export uses the list SKU and follower requirements, preserves se
   assert.equal(result[0]!.businessRequirements, '业务要求\n第二行')
   assert.equal(result[0]!.salesperson, '')
   assert.equal(result[0]!.purchaser, '')
-  assert.deepEqual(result[0]!.productImages, [{ fileToken: 'product-1', name: '产品图.png' }])
+  assert.deepEqual(result[0]!.productImages, [{ fileToken: 'product-1', name: '产品图.png' }, { fileToken: 'product-2', name: '侧面.png' }])
   assert.deepEqual(result[0]!.cadImages, [{ fileToken: 'cad-1', name: 'CAD图.png' }])
   assert.equal(result[1]!.salesperson, '业务员甲')
   assert.deepEqual(params, [['order-2', 'order-1'], 'on_follower'])

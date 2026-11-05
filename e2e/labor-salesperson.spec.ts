@@ -20,7 +20,8 @@ test('shows labor salesperson by default and supports filtering, sorting and col
       records: [
         { ...base, id: 'labor-sales', salesperson: { unionId: 'on-sales', name: '业务员甲' } },
         { ...base, id: 'labor-empty', sku: 'LABOR-EMPTY', salesperson: null },
-      ], total: 2, summary: { total: 2, byStatus: { 报价处理: 2 } },
+        { ...base, id: 'labor-long', sku: 'LABOR-LONG', salesperson: { unionId: 'on-long', name: `on_${'1234567890'.repeat(8)}` } },
+      ], total: 3, summary: { total: 3, byStatus: { 报价处理: 3 } },
       columnFilterFields: [{ field: 'salesperson', type: 'select', options: ['业务员甲'] }],
     } })
   })
@@ -32,6 +33,19 @@ test('shows labor salesperson by default and supports filtering, sorting and col
   const index = await header.evaluate((element) => (element as HTMLTableCellElement).cellIndex)
   await expect(page.locator('tbody tr').nth(0).locator('td').nth(index)).toContainText('业务员甲')
   await expect(page.locator('tbody tr').nth(1).locator('td').nth(index)).toHaveText('未分配')
+  const longCell = page.locator('tbody tr').nth(2).locator('td').nth(index)
+  const geometry = await longCell.evaluate((cell) => {
+    const badge = cell.querySelector('span[title]')!
+    const name = badge.lastElementChild!
+    return {
+      cellRight: cell.getBoundingClientRect().right,
+      badgeRight: badge.getBoundingClientRect().right,
+      nameWidth: name.clientWidth,
+      nameScrollWidth: name.scrollWidth,
+    }
+  })
+  expect(geometry.badgeRight).toBeLessThanOrEqual(geometry.cellRight)
+  expect(geometry.nameScrollWidth).toBeGreaterThan(geometry.nameWidth)
   await page.screenshot({ path: testInfo.outputPath('labor-salesperson.png') })
 
   await page.getByRole('button', { name: '筛选业务员', exact: true }).click()

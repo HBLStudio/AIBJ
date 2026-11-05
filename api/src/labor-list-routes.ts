@@ -25,6 +25,7 @@ import { mapContractList, mapLaborList, summaryFromContractCounts, summaryFromCo
 import { buildStatusWheres, columnFilterSqlConditions, loadSelectColumnFilterFields } from './list-column-filters.js'
 import { loadListSelectionIds, parseIdsOnly, parseIdsPageSize } from './list-select-ids.js'
 import { nextListTimeCursor, parseListTimeCursor, withListKeyset } from './list-keyset.js'
+import { resolveLaborListPeople } from './labor-list-people.js'
 import {
   contractColumnFilterExpressions,
   contractFromSql,
@@ -165,9 +166,13 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         }),
       ])
       const total = Number(totalResult.rows[0]?.total ?? 0)
+      const records = rows.rows.map((row) => mapLaborList(row))
+      await resolveLaborListPeople(pool, records, (error) => {
+        request.log.warn({ err: error }, 'Labor list people profile resolution failed')
+      })
       const lastRow = rows.rows[0] && rows.rows[rows.rows.length - 1]
       return {
-        records: rows.rows.map((row) => mapLaborList(row)),
+        records,
         total,
         page,
         pageSize,

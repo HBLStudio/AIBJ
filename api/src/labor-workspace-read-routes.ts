@@ -220,7 +220,7 @@ export async function registerLaborWorkspaceReadRoutes(app: FastifyInstance, con
     const related = shouldReadRelatedQuoteDetails(storedRows) ? null : await loadRelatedQuote(pool, laborRelatedQuoteId(fields))
     return loadLaborFeeDetailRows(pool, {
       relatedQuoteId: laborRelatedQuoteId(fields),
-      laborFields: laborSpecFields(fields, related?.payload),
+      laborFields: laborSpecFields(fields, related?.payload, laborRelatedCalculationFields(related)),
       storedRows,
       material: request.query.material,
       style: request.query.style,

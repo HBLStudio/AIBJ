@@ -84,6 +84,22 @@ test('rechecks approval status under row lock for concurrent saves', async () =>
   assert.ok(queries.some(({ sql }) => sql === 'ROLLBACK'))
 })
 
+test('labor weight saves retain independent values and clearing when a linked quote has an older weight', async () => {
+  const related = { payload: { fields: { 倒模重量: '3', 识别结果: '{"倒模重量":"2"}' } }, final_amount: null }
+  for (const weight of ['5', '0', '']) {
+    const { response, queries, row } = await save({ local: true, status: '报价处理', initialFields: { 倒模重量: '1.5' }, fields: { 倒模重量: weight } })
+    assert.equal(response.statusCode, 200, response.body)
+    const payload = queries.find(({ sql }) => sql.includes('UPDATE production_quotes'))?.params?.[1] as { fields: Record<string, string> }
+    assert.equal(payload.fields.倒模重量, weight)
+    const snapshot = queries.find(({ sql }) => sql.includes('UPDATE labor_fee_confirmations SET snapshot'))
+    assert.equal(JSON.parse(String(snapshot?.params?.[1])).fields.倒模重量, weight)
+    assert.equal(mapLaborDetail({ ...row, fields: payload.fields } as LaborQueryRow, related).castingWeight, weight)
+    assert.equal(queries.some(({ sql }) => sql.startsWith('UPDATE quotes ')), false)
+    assert.ok(queries.some(({ sql }) => sql === 'COMMIT'))
+  }
+  assert.equal(related.payload.fields.倒模重量, '3')
+})
+
 test('database errors roll back requirements edits without claiming success', async () => {
   const { response, queries } = await save({ fields: { 生产要求: '新要求' }, failWrite: true })
   assert.equal(response.statusCode, 500)

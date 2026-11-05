@@ -66,8 +66,8 @@ export function displayValue(field: string, record: LaborListRecord) {
   if (field === 'laborType') return record.laborType ? <DataWorkspaceSelectTag value={record.laborType} /> : '未填写'
   if (field === 'laborStatus') return <StatusBadge>{record.laborStatus || '未知状态'}</StatusBadge>
   if (field === 'orderStatus') return <StatusBadge>{displayContractStatus(record.contractStatus)}</StatusBadge>
-  if (field === 'salesperson') return record.salesperson ? <PersonBadge person={{ name: record.salesperson.name, unionId: record.salesperson.unionId }} /> : <span className="text-[#607078]">未分配</span>
-  if (field === 'quoter') return record.quoter ? <PersonBadge person={{ name: record.quoter.name, unionId: record.quoter.unionId }} /> : <span className="text-[#607078]">未分配</span>
+  if (field === 'salesperson') return record.salesperson ? <div className="w-full min-w-0 overflow-hidden"><PersonBadge person={{ name: record.salesperson.name, unionId: record.salesperson.unionId }} /></div> : <span className="text-[#607078]">未分配</span>
+  if (field === 'quoter') return record.quoter ? <div className="w-full min-w-0 overflow-hidden"><PersonBadge person={{ name: record.quoter.name, unionId: record.quoter.unionId }} /></div> : <span className="text-[#607078]">未分配</span>
   if (field === 'finalAmount') return formatLaborAmount(record.finalAmount)
   if (field === 'purchaseCost') return formatLaborAmount(record.purchaseCost)
   if (field === 'plateFee') return formatLaborAmount(record.plateFee)

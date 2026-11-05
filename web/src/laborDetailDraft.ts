@@ -27,6 +27,15 @@ export function laborDraftChanges(draft: Record<string, string>, original: Recor
   return fields
 }
 
+export function laborCalculationFieldOverrides(draft: Record<string, string>) {
+  return {
+    ...(draft.银价?.trim() ? { 银价: draft.银价 } : {}),
+    ...(Object.hasOwn(draft, '倒模重量') ? { 倒模重量: draft.倒模重量 } : {}),
+    ...(draft.金价?.trim() ? { 足金金价: draft.金价 } : {}),
+    ...(draft.规格?.trim() ? { 规格: draft.规格 } : {}),
+  }
+}
+
 export const laborActionLabels: Record<string, string> = {
   submit_review: '提交审核',
   urgent: '加急',

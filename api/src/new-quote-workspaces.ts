@@ -71,7 +71,7 @@ export async function registerNewQuoteWorkspaceRoutes(app: FastifyInstance, conf
       const normalizedRows = normalizeQuoteCalculationRows(rows)
       const calculation = calculateQuoteCost(
         material,
-        quoteCostFieldsWithDerivedWeight(laborSpecFields({ ...calculationFields, ...relatedFields, ...fields }, related?.payload), material, style, normalizedRows),
+        quoteCostFieldsWithDerivedWeight({ ...calculationFields, ...relatedFields, ...laborSpecFields(fields, related?.payload, calculationFields) }, material, style, normalizedRows),
         normalizedRows,
       )
       const validationError = validateQuoteCalculationInputs(material, calculation.inputs.fields, calculation.inputs.rows)

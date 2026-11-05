@@ -7,6 +7,7 @@ import { hydrateStoredRows } from './quote-details.js'
 import { calculateLoadedDetail } from './quote-detail-load.js'
 import { allowedRowsForQuote } from './quote-detail-rows.js'
 import { getQuoteByIdOrFeishu } from './quote-store.js'
+import { laborCastingWeightValue } from './labor-casting-weight.js'
 
 function firstFieldText(...values: unknown[]) {
   for (const value of values) {
@@ -16,13 +17,15 @@ function firstFieldText(...values: unknown[]) {
   return undefined
 }
 
-export function laborSpecFields(laborFields: Record<string, unknown>, relatedPayload?: unknown) {
+export function laborSpecFields(laborFields: Record<string, unknown>, relatedPayload?: unknown, calculationFields: Record<string, unknown> = {}) {
   const relatedFields = payloadFields(relatedPayload)
+  const castingWeight = laborCastingWeightValue(laborFields, relatedFields, calculationFields)
   const recognition = parseRecognitionResult(relatedFields.识别结果 ?? laborFields.识别结果) ?? {}
   const spec = firstFieldText(laborFields.规格)
     ?? (Object.hasOwn(relatedFields, '规格') ? payloadFieldText(relatedFields.规格) ?? '' : firstFieldText(recognition.规格))
   return {
     ...laborFields,
+    ...(castingWeight !== undefined ? { 倒模重量: castingWeight } : {}),
     ...(spec !== undefined ? { 规格: spec } : {}),
     识别结果: laborFields.识别结果 ?? relatedFields.识别结果,
   }
@@ -76,7 +79,7 @@ export async function loadLaborFeeDetailRows(
           costMaterial,
           style,
           normalizedRows,
-          laborSpecFields(input.laborFields, quote.payload),
+          laborSpecFields(input.laborFields, quote.payload, loaded.calculation.inputs.fields),
         ),
         normalizedRows,
       )

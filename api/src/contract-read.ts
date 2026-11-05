@@ -269,7 +269,7 @@ export async function registerContractReadRoutes(app: FastifyInstance, config: A
     const related = shouldReadRelatedQuoteDetails(storedRows) ? null : await loadRelatedQuote(loaded.pool, laborRelatedQuoteId(fields))
     return loadLaborFeeDetailRows(loaded.pool, {
       relatedQuoteId: laborRelatedQuoteId(fields),
-      laborFields: laborSpecFields(fields, related?.payload),
+      laborFields: laborSpecFields(fields, related?.payload, laborRelatedCalculationFields(related)),
       storedRows,
       material: request.query.material,
       style: request.query.style,

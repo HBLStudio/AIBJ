@@ -12,7 +12,7 @@ import { LaborFeeConfirmationSection } from './LaborFeeConfirmationSection'
 import { getLaborDetailId } from './laborDetailRoute'
 import { LaborDetailToolbar } from './LaborDetailToolbar'
 import { useOperationCenter, useOperationNotify } from './OperationCenter'
-import { LABOR_CLIENT_SAVE_FIELDS, laborActionLabels, laborDraftChanges, laborDraftFromDetail } from './laborDetailDraft'
+import { LABOR_CLIENT_SAVE_FIELDS, laborActionLabels, laborCalculationFieldOverrides, laborDraftChanges, laborDraftFromDetail } from './laborDetailDraft'
 import { useLaborDetailSync } from './useLaborDetailSync'
 import { firstLaborImageTab, laborImagesFor } from './laborImageTabs'
 import type { LaborDetail, LaborImageTab } from './laborTypes'
@@ -143,7 +143,7 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
   })
 
   const applyDraftToDetail = (currentDraft: Record<string, string>) => {
-    setDetail((current) => current ? { ...current, sku: currentDraft.SKU || current.sku, quantity: currentDraft.下单数量 || current.quantity, productionRequirements: currentDraft.生产要求 ?? current.productionRequirements, specification: currentDraft.规格 || current.specification, qualityRequirement: currentDraft.品质要求 || current.qualityRequirement, customerName: currentDraft.客户名称 || current.customerName, quoteQuantity: currentDraft.下单数量 || current.quoteQuantity, castingWeight: currentDraft.倒模重量 || current.castingWeight, gramWeight: currentDraft.克重 ?? current.gramWeight, semiFinishedWeight: currentDraft.半成品重量 || current.semiFinishedWeight, silverPrice: currentDraft.银价 || current.silverPrice, goldPrice: currentDraft.金价 || current.goldPrice, quoteLink: currentDraft.链接 || current.quoteLink, quoteInfo: currentDraft.报价信息 || current.quoteInfo, finalPrice: currentDraft.最终价格, finalPlateFee: currentDraft.最终版费, expectedWarehouseTime: currentDraft.预计到仓库时间 || current.expectedWarehouseTime, followerNote: currentDraft.跟单备注 || current.followerNote, businessNote: currentDraft.业务备注 || current.businessNote, supplierName: (current.laborType === '涨价工费' ? (currentDraft.修改供应商 || currentDraft.供应商) : currentDraft.供应商) || current.supplierName, modifiedSupplier: currentDraft.修改供应商 ?? current.modifiedSupplier, orderType: currentDraft.订单类型 || current.orderType, laborFee: currentDraft.工费 || current.laborFee, supplierPlateFee: currentDraft.给供应商的版费 || current.supplierPlateFee, material: currentDraft.材质 || current.material, style: currentDraft.款式 || current.style } : current)
+    setDetail((current) => current ? { ...current, sku: currentDraft.SKU || current.sku, quantity: currentDraft.下单数量 || current.quantity, productionRequirements: currentDraft.生产要求 ?? current.productionRequirements, specification: currentDraft.规格 || current.specification, qualityRequirement: currentDraft.品质要求 || current.qualityRequirement, customerName: currentDraft.客户名称 || current.customerName, quoteQuantity: currentDraft.下单数量 || current.quoteQuantity, castingWeight: currentDraft.倒模重量 ?? current.castingWeight, gramWeight: currentDraft.克重 ?? current.gramWeight, semiFinishedWeight: currentDraft.半成品重量 || current.semiFinishedWeight, silverPrice: currentDraft.银价 || current.silverPrice, goldPrice: currentDraft.金价 || current.goldPrice, quoteLink: currentDraft.链接 || current.quoteLink, quoteInfo: currentDraft.报价信息 || current.quoteInfo, finalPrice: currentDraft.最终价格, finalPlateFee: currentDraft.最终版费, expectedWarehouseTime: currentDraft.预计到仓库时间 || current.expectedWarehouseTime, followerNote: currentDraft.跟单备注 || current.followerNote, businessNote: currentDraft.业务备注 || current.businessNote, supplierName: (current.laborType === '涨价工费' ? (currentDraft.修改供应商 || currentDraft.供应商) : currentDraft.供应商) || current.supplierName, modifiedSupplier: currentDraft.修改供应商 ?? current.modifiedSupplier, orderType: currentDraft.订单类型 || current.orderType, laborFee: currentDraft.工费 || current.laborFee, supplierPlateFee: currentDraft.给供应商的版费 || current.supplierPlateFee, material: currentDraft.材质 || current.material, style: currentDraft.款式 || current.style } : current)
   }
   const persistDraft = async (currentDetail: LaborDetail, currentDraft: Record<string, string>, currentDetailSave: typeof detailSave, canSaveFields: boolean) => {
     const recordId = laborRecordKey(currentDetail)
@@ -308,12 +308,7 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
     setOperationRecordsRefreshKey((current) => current + 1)
     notify('success', detail.relatedQuoteId ? '已更换关联报价' : '已关联报价')
   }
-  const calculationFieldOverrides = useMemo(() => ({
-    ...(draft.银价?.trim() ? { 银价: draft.银价 } : {}),
-    ...(draft.倒模重量?.trim() ? { 倒模重量: draft.倒模重量 } : {}),
-    ...(draft.金价?.trim() ? { 足金金价: draft.金价 } : {}),
-    ...(draft.规格?.trim() ? { 规格: draft.规格 } : {}),
-  }), [draft.银价, draft.倒模重量, draft.金价, draft.规格])
+  const calculationFieldOverrides = useMemo(() => laborCalculationFieldOverrides(draft), [draft])
   const handleCalculationChange = useCallback((calc: QuoteCalculation) => {
     setCalculation(calc)
     const weight = String(calc.inputs.fields.半成品重量 ?? '')

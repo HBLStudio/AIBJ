@@ -20,6 +20,7 @@ import { useFocusFirstError } from './focusFirstError'
 import { DETAIL_UNAVAILABLE_MESSAGE, isDetailUnavailableError, workspaceListReturnPath } from './workspaceReturnPath'
 import { contractDetailPath, detailPublicRecordId, shouldCanonicalizeDetailId, useResolveFeishuRecordId, type BitableRecordReference } from './detailRecordId'
 import { looksLikeLocalUuid } from '../../shared/job-labels'
+import { laborCalculationFieldOverrides } from './laborDetailDraft'
 
 function contractDraft(detail: LaborDetail): Record<string, string> {
   return {
@@ -147,12 +148,7 @@ export function ContractDetailPage({
     onResolved: (id) => navigate(contractDetailPath(id), { replace: true, state: location.state }),
   })
 
-  const calculationFieldOverrides = useMemo(() => ({
-    ...(draft.银价?.trim() ? { 银价: draft.银价 } : {}),
-    ...(draft.倒模重量?.trim() ? { 倒模重量: draft.倒模重量 } : {}),
-    ...(draft.金价?.trim() ? { 足金金价: draft.金价 } : {}),
-    ...(draft.规格?.trim() ? { 规格: draft.规格 } : {}),
-  }), [draft.银价, draft.倒模重量, draft.金价, draft.规格])
+  const calculationFieldOverrides = useMemo(() => laborCalculationFieldOverrides(draft), [draft])
   const images = useMemo(() => detail ? laborImagesFor(detail, imageTab) : [], [detail, imageTab])
   const imageIndex = Math.min(selectedImageIndex, Math.max(images.length - 1, 0))
   const handleSelectTab = useCallback((tab: LaborImageTab) => {

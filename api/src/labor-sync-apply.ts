@@ -39,7 +39,7 @@ export async function applyLaborSyncFromSource(
   const calculation = calculateQuoteCost(
     input.material,
     quoteCostFieldsWithDerivedWeight(
-      laborSpecFields(quoteSyncFields({ ...calculationFields, ...relatedFields, ...fields }, input.sourceFields), related?.payload),
+      quoteSyncFields({ ...calculationFields, ...relatedFields, ...laborSpecFields(fields, related?.payload, calculationFields) }, input.sourceFields),
       input.material,
       input.style,
       normalizedRows,

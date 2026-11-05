@@ -33,7 +33,7 @@ export function PersonAvatar({ person, size = 'sm' }: { person: PersonIdentity; 
 }
 
 export function PersonBadge({ person, size = 'sm' }: { person: PersonIdentity; size?: 'xs' | 'sm' | 'md' }) {
-  return <span className="inline-flex min-w-0 items-center gap-2" title={person.name}>
+  return <span className="inline-flex max-w-full min-w-0 items-center gap-2" title={person.name}>
     <PersonAvatar person={person} size={size} />
     <span className="min-w-0 truncate text-[#40525b]">{person.name || '未分配'}</span>
   </span>

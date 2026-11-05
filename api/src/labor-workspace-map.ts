@@ -12,7 +12,7 @@ export { laborProductionRequirements } from './labor-requirements.js'
 import { laborWorkingMaterialStyle } from './labor-material.js'
 import { moneyText } from './labor-money.js'
 import { parseRecognitionResult } from '../../shared/recognition.js'
-import { quoteCastingWeightValue } from '../../shared/quote-casting-weight.js'
+import { laborCastingWeightValue } from './labor-casting-weight.js'
 import type { QuoteDetailRow } from './quote-detail-rows.js'
 import { legacyLaborDetailUrl } from '../../shared/legacy-quote.js'
 import { buildQuoteExportRow } from './quote-export-row.js'
@@ -221,9 +221,7 @@ export function mapLaborDetail(row: LaborQueryRow, related?: RelatedQuoteSnapsho
     style: materialStyle.style || null,
     silverPrice: payloadFieldText(calculationFields.银价) ?? quoteValue('银价'),
     goldPrice: payloadFieldText(calculationFields.足金金价) ?? payloadFieldText(calculationFields.金价) ?? quoteValue('金价'),
-    castingWeight: quoteCastingWeightValue(relatedFields) !== undefined
-      ? payloadFieldText(quoteCastingWeightValue(relatedFields)) ?? ''
-      : quoteValue('倒模重量') ?? payloadFieldText(calculationFields.倒模重量),
+    castingWeight: payloadFieldText(laborCastingWeightValue(fields, relatedFields, calculationFields)) ?? '',
     gramWeight: payloadFieldText(fields.克重),
     designDevUpload: fields.设计开发上传 === true || payloadFieldText(fields.设计开发上传) === 'true',
     detailRows: calculation?.inputs?.rows ?? (Array.isArray(related?.detail_rows) ? related.detail_rows : []),
