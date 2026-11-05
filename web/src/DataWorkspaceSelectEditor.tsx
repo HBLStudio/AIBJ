@@ -26,7 +26,7 @@ export function DataWorkspaceSelectEditor({
   options: string[]
   disabled?: boolean
   placeholder?: string
-  inputRef: RefObject<HTMLInputElement | null>
+  inputRef: RefObject<HTMLInputElement | HTMLTextAreaElement | null>
   onCommit: (value: string) => void
   onCancel: () => void
   onTab: (shift: boolean, value: string) => void
@@ -102,7 +102,7 @@ export function DataWorkspaceSelectEditor({
         >
           <div className="shrink-0 border-b border-[#edf1f2] px-2 py-1.5">
             <input
-              ref={inputRef}
+              ref={(node) => { inputRef.current = node }}
               aria-expanded="true"
               aria-controls={`data-workspace-select-${column}`}
               aria-autocomplete="list"

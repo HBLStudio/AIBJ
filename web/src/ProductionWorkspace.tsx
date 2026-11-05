@@ -1,3 +1,5 @@
+import { ProductionCopyDialog } from './ProductionCopyDialog'
+import { canCopyProduction } from './productionCopy'
 import { ProductionDraftBar } from './ProductionDraftBar'
 import { useProductionDraftTransition } from './useProductionDraftTransition'
 import { ProductionPersonalViews } from './ProductionPersonalViews'
@@ -131,6 +133,7 @@ function DesktopProductionWorkspace({
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [createOpen, setCreateOpen] = useState(false)
+  const [copyId, setCopyId] = useState<string | null>(null)
   const [commentsRefreshKey, setCommentsRefreshKey] = useState(0)
   const columns = useProductionViewColumns(currentUnionId, activePersonalViewId !== null)
   const { order: columnOrder, setOrder: setColumnOrder, visible: visibleFieldIds, setVisible: setVisibleFieldIds, frozen: frozenFieldIds, setFrozen: setFrozenFieldIds, columnWidths } = columns
@@ -334,7 +337,7 @@ function DesktopProductionWorkspace({
                         } satisfies ProductionAttachmentCellEdit : undefined
                         return <td key={field.id} tabIndex={-1} data-production-field={field.id} data-production-active-cell={cellSelection.focusedCell?.row === record.id && cellSelection.focusedCell?.field === field.id || undefined} onClick={(event) => { event.stopPropagation(); selectCommentRecord(record.id, true) }} data-production-focus-column={focusedCell?.field === field.id} data-production-focus-cell={focusedCell?.record.id === record.id && focusedCell?.field === field.id} data-production-range-selected={cellSelection.isSelected(record.id, field.id) || undefined} data-production-readonly={!productionCellEditor(field.id, record, editAccess) && !uploadSlot} title={uploadSlot ? '选中此格后按 Ctrl+V / ⌘V 粘贴文件，点击页面保存按钮后提交' : undefined} data-production-fill={fill.cellState(field.id, record.id)} onPointerDown={(event) => cellSelection.onCellPointerDown(event, record.id, field.id)} onPointerEnter={() => cellSelection.onCellPointerEnter(record.id, field.id)} style={{ ...workspaceStickyStyle(frozenColumns.lefts.get(field.id)), position: frozenColumns.lefts.has(field.id) ? 'sticky' : 'relative', ...fill.cellStyle(field.id, record.id) }} className={`${frozenColumns.lefts.has(field.id) ? `${workspaceStickyClass({ last: frozenColumns.lastFrozenId === field.id, tone: stickyTone })} ` : ''} border-b border-r border-[#e4ecef] data-[production-range-selected=true]:bg-[#dff4ee] data-[production-range-selected=true]:text-[#234d42] data-[production-paste-target=true]:outline data-[production-paste-target=true]:outline-2 data-[production-paste-target=true]:-outline-offset-2 data-[production-paste-target=true]:outline-[#087f68] group/fill max-w-0 px-2 align-middle ${productionLeftAlignedFields.has(field.id) ? 'text-left' : 'text-center'} text-sm text-[#607078]`}><div className="production-row-cell"><div className="production-row-cell-scroll"><ProductionEditableCell onClear={() => cellSelection.clearing.clearCell({ row: record.id, field: field.id })} field={field.id} label={field.label} record={record} access={editAccess} editing={editing} fill={fill} focused={cellSelection.focusedCell?.row === record.id && cellSelection.focusedCell?.field === field.id}>{productionCell(field.id, record, attachmentEdit)}</ProductionEditableCell></div></div></td>
                       })}
-                      <ProductionRowActions record={record} selected={selected} rowHeight={displayRowHeight} blockedReason={editing.batchSaving || editing.saving ? '正在保存业务数据，请稍候' : undefined} saveBeforeAction={editing.hasUnsaved} onAction={(task) => transition.request(() => setActionRecord({ record, task }), 'action')} />
+                      <ProductionRowActions onCopy={showManualCreate && canCopyProduction(record, roleCodes, currentUnionId) ? () => transition.request(() => setCopyId(record.id), 'action') : undefined} record={record} selected={selected} rowHeight={displayRowHeight} blockedReason={editing.batchSaving || editing.saving ? '正在保存业务数据，请稍候' : undefined} saveBeforeAction={editing.hasUnsaved} onAction={(task) => transition.request(() => setActionRecord({ record, task }), 'action')} />
                     </tr>
                   )
                 })}
@@ -349,6 +352,7 @@ function DesktopProductionWorkspace({
       {transition.dialog}
       {leaveWarning && <UnsavedChangesDialog warning={leaveWarning} busy={editing.batchSaving || editing.saving > 0} />}
       {actionRecord && <Suspense fallback={<div role="status" className="fixed bottom-5 right-5 z-50 rounded-lg border bg-white p-4 shadow-lg">正在加载办理弹窗…</div>}><ProductionListActionDialog record={actionRecord.record} task={actionRecord.task} onClose={() => setActionRecord(null)} onSaved={async () => { setCommentsRefreshKey((value) => value + 1); await reload() }} /></Suspense>}
+      {copyId && <ProductionCopyDialog id={copyId} roles={roleCodes} unionId={currentUnionId} onClose={() => setCopyId(null)} onCreated={() => { setCopyId(null); void reload() }} />}
       {createOpen && <ProductionManualDialog roleCodes={roleCodes} currentUnionId={currentUnionId} authorizedRoles={data?.permissions?.creationRoles} onClose={() => setCreateOpen(false)} onCreated={() => { setCreateOpen(false); void reload() }} />}
       {openMenu && menuStyle && availableFieldIds.has(openMenu.field) && createPortal(
         <ProductionColumnFilterMenu

@@ -260,7 +260,7 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
                   {key === 'material' || key === 'style' ? <div className="px-1">
                     <FieldSelect ariaLabel={`第${index + 1}行 ${label}`} value={row[key]} options={key === 'material' ? MATERIAL_OPTIONS : STYLE_OPTIONS}
                       includeEmpty emptyLabel="请选择" searchable clipboard disabled={busy} size="sm" onChange={(value) => update(index, key, value)} />
-                  </div> : <input aria-label={`第${index + 1}行 ${label}`} value={row[key]} onChange={(event) => update(index, key, event.target.value)}
+                  </div> : <textarea rows={1} aria-label={`第${index + 1}行 ${label}`} value={row[key]} onChange={(event) => update(index, key, event.target.value)}
                     className="block h-10 w-full bg-transparent px-2.5 text-[13px] text-[#2a3c45] outline-none focus:bg-[#f7fbf8]" />}
                 </div>
                 {handle(index, column, label)}

@@ -43,7 +43,7 @@ export function ProductionTextCellEditor({ field, label, name, record, editor, e
       event.stopPropagation()
       if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
       if (event.key === 'Escape') { event.preventDefault(); onCancel() }
-      if (event.key === 'Enter' && (editor.kind !== 'textarea' || event.ctrlKey || event.metaKey)) { event.preventDefault(); control.current?.blur() }
+      if (event.key === 'Enter' && (!['textarea', 'text'].includes(editor.kind) || event.ctrlKey || event.metaKey)) { event.preventDefault(); control.current?.blur() }
     },
     className: visible
       ? 'w-full min-w-0 rounded border border-[#087f68] bg-white px-2 py-1.5 text-sm text-[#263d45] outline-none ring-2 ring-[#087f68]/15'
@@ -51,7 +51,7 @@ export function ProductionTextCellEditor({ field, label, name, record, editor, e
   }
   return <div ref={root} className="relative" onClick={visible ? (event) => event.stopPropagation() : undefined} onDoubleClick={visible ? (event) => event.stopPropagation() : undefined}>
     {!visible && children}
-    {(focused || active) && (editor.kind === 'textarea'
+    {(focused || active) && (['textarea', 'text'].includes(editor.kind)
       ? <textarea key="native-text-control" {...props} ref={(node) => { control.current = node }} rows={visible ? 5 : 1} style={visible ? { height: 'calc(var(--production-row-height, 80px) - 12px)' } : undefined} className={props.className + (visible ? ' my-1 block resize-none leading-5' : '')} />
       : <input key="native-text-control" {...props} ref={(node) => { control.current = node }} type="text" />)}
   </div>

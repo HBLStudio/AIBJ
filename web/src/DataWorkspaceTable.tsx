@@ -69,7 +69,7 @@ export function DataWorkspaceTable({
   onViewHistory,
 }: DataWorkspaceTableProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null)
   const editingRef = useRef<CellEdit | null>(null)
   const committingRef = useRef(false)
   const fillRef = useRef<DataWorkspaceFillDrag | null>(null)

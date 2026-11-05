@@ -76,7 +76,7 @@ export function DataWorkspaceTableRow({
   fillHighlighted: boolean
   saving: boolean
   needsMaterial: boolean
-  inputRef: RefObject<HTMLInputElement | null>
+  inputRef: RefObject<HTMLInputElement | HTMLTextAreaElement | null>
   onStartEdit: (record: DataWorkspaceRow, column: string) => void
   onCellPointerDown: (record: DataWorkspaceRow, column: string, event: PointerEvent<HTMLElement>) => void
   onEditValue: (value: string) => void
@@ -178,11 +178,11 @@ export function DataWorkspaceTableRow({
                 }}
               />
             ) : isEditing ? (
-              <input
-                ref={inputRef}
+              <textarea
+                ref={(node) => { inputRef.current = node }}
                 aria-label={`编辑${column}`}
                 value={editing.value}
-                size={1}
+                rows={1}
                 inputMode={kind === 'number' || isReferenceNumericField(column) ? 'decimal' : undefined}
                 autoComplete="off"
                 disabled={saving}
@@ -194,7 +194,7 @@ export function DataWorkspaceTableRow({
                     onCancel()
                     return
                   }
-                  if (event.key === 'Enter') {
+                  if (event.key === 'Enter' && (kind === 'number' || isReferenceNumericField(column) || event.ctrlKey || event.metaKey)) {
                     event.preventDefault()
                     onCommit()
                     return

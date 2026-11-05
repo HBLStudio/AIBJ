@@ -1,12 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
 
-async function openGrid(page: Page) {
+async function openGrid(page: Page, copyRecord?: Record<string, unknown>) {
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: {
     unionId: 'grid-sales', name: '测试业务员', grayEnabled: true, roles: [{ code: 'sales', name: '业务员' }],
   } } }))
   await page.route('**/api/production-orders/handlers', (route) => route.fulfill({ json: { users: [{ unionId: 'on-grid-follower', name: '测试跟单员' }] } }))
   await page.route('**/api/production-workspace**', (route) => route.fulfill({ json: {
-    view: 'all', page: 1, pageSize: 10, total: 0, records: [],
+    view: 'all', page: 1, pageSize: 10, total: copyRecord ? 1 : 0, records: copyRecord ? [copyRecord] : [],
     permissions: { createManual: true, editSalesFields: true, editFollowerFields: false, actions: [] },
     summary: { all: 0, done: 0, void: 0 },
   } }))
@@ -14,7 +14,7 @@ async function openGrid(page: Page) {
   await page.route('**/api/production-workspace/personal-views', (route) => route.fulfill({ json: { views: [], maxViews: 20 } }))
   await page.goto('/production-orders')
   await page.getByRole('link', { name: '生产数据', exact: true }).click()
-  await page.getByRole('button', { name: '新建生产单', exact: true }).click()
+  if (!copyRecord) await page.getByRole('button', { name: '新建生产单', exact: true }).click()
 }
 
 function gridControl(page: Page, label: string) {
@@ -494,4 +494,31 @@ test('uses HTML clipboard tables and pastes file attachments into the selected r
   }
   await expect(page.getByLabel('第2行 业务SKU', { exact: true })).toHaveValue('HTML-2')
   await page.screenshot({ path: testInfo.outputPath('production-grid-attachments.png'), fullPage: true })
+})
+
+
+test('text grid cells insert a newline on Enter and Tab moves to the next cell', async ({ page }) => {
+  await openGrid(page)
+  const field = page.getByRole('textbox', { name: '第1行 业务SKU', exact: true })
+  await field.fill('first')
+  await field.press('End')
+  await field.press('Enter')
+  await field.press('a')
+  await expect(field).toHaveValue('first\na')
+  await expect(field).toBeFocused()
+  await field.press('Tab')
+  await expect(field).not.toBeFocused()
+})
+
+
+test('sales copy opens an independent prefilled production draft', async ({ page }) => {
+  const record = { id: 'copy-source', businessId: 'SC-COPY', sku: 'COPY-SKU', businessSku: 'COPY-SKU', status: '待指派跟单员', salesperson: { unionId: 'grid-sales', name: '测试业务员' }, handler: null, orderType: '大货', productionRequirements: '第一行\n第二行', productImages: [], createMethod: 'manual', createMethodLabel: '人工创建', createdAt: '2026-11-05T00:00:00Z', voided: false, complete: false, needsCadConfirmation: false, needsMold: false, actions: [] }
+  await openGrid(page, record)
+  await page.route('**/api/production-workspace/copy-source', (route) => route.fulfill({ json: record }))
+  await page.getByRole('button', { name: '复制 SC-COPY', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: '第1行 业务SKU', exact: true })).toHaveValue('COPY-SKU')
+  await expect(page.getByRole('textbox', { name: '第1行业务生产要求', exact: true })).toHaveValue('第一行\n第二行')
+  await page.getByRole('textbox', { name: '第1行 业务SKU', exact: true }).fill('NEW-SKU')
+  await page.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(page.getByRole('button', { name: '复制 SC-COPY', exact: true })).toBeVisible()
 })

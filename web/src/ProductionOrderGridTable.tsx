@@ -83,6 +83,8 @@ export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, 
     onPointerDown: () => setSelected({ row, column }),
     onPaste: (event: ClipboardEvent) => { event.stopPropagation(); onPaste(event, row, column) },
     onKeyDown: (event: React.KeyboardEvent) => {
+      if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+      if (event.key === 'Enter' && event.target instanceof HTMLTextAreaElement) return
       if (!event.defaultPrevented && (event.key === 'Enter' || event.key === 'Tab')) {
         let nextRow = row
         let nextColumn = column
@@ -185,7 +187,7 @@ export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, 
                 includeEmpty emptyLabel="请选择" searchable={col.key === 'style' || col.key === 'material'} clipboard
                 disabled={busy || Boolean(row.ok)} size="sm" renderValue={(option) => option.value ? <DataWorkspaceSelectTag value={option.value} /> : option.label}
                 onChange={(next) => onUpdate(row.rowId, col.key, next)} />
-            </div> : col.multiline ? <textarea {...inputProps} rows={1} wrap="soft" title={value}
+            </div> : !numeric ? <textarea {...inputProps} rows={1} wrap="soft" title={value}
               style={{ height: rowHeight - 1 }} /> : <input {...inputProps} type={numeric ? 'number' : 'text'} min={numeric ? 0 : undefined} step={numeric ? 'any' : undefined}
               inputMode={numeric ? 'decimal' : undefined} style={{ height: rowHeight - 1 }} />}
             {handle(index, column, col.label)}
