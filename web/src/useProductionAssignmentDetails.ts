@@ -45,7 +45,7 @@ export function useProductionAssignmentDetails(detail: ProductionDetail | null, 
     validate: () => {
       const parsed = assignmentDetailsSchema.safeParse(values)
       if (parsed.success) return true
-      setError(manualProductionErrorMessages[parsed.error.issues[0]?.message] || '请检查补充资料：金额及数量须不小于 0，马帮订单最多 200 字、报价明细及业务备注最多 8000 字。')
+      setError(manualProductionErrorMessages[parsed.error.issues[0]?.message] || '请检查补充资料：金额及数量须不小于 0，马帮单号最多 200 字、报价明细及业务备注最多 8000 字。')
       return false
     },
     appendFiles: (body: FormData) => { for (const slot of attachmentSlots) for (const file of files[slot]) body.append(slot, file) },

@@ -15,7 +15,7 @@ const sourceOnly = '列表只读，由来源资料或系统维护。'
 
 export const productionColumnHelp: Record<string, FieldHelp> = {
   image: { meaning: '用于识别产品的生产单图片。', values: '图片附件，可预览和下载；新增图片每类最多 10 个，单文件及本次新增附件合计不超过 16MB。', edit: salesUpload },
-  mabangOrder: { meaning: '生产单关联的马帮订单编号。', values: '文本，可为空；兼容同步资料中的马帮订单。', edit: salesEdit },
+  mabangOrder: { meaning: '生产单关联的马帮单号编号。', values: '文本，可为空；兼容同步资料中的马帮单号。', edit: salesEdit },
   sku: { meaning: '当前展示的产品编码；优先跟单 SKU，没有时展示业务 SKU。', values: '文本；编辑写回当前展示的来源字段，沿用该字段权限。', edit: '展示跟单 SKU 时：' + followerEdit + '否则：' + salesEdit },
   businessSku: { meaning: '业务负责人填写的产品编码。', edit: salesEdit },
   followerSku: { meaning: '跟单员在提交工费审核前维护的产品编码。', edit: followerEdit },

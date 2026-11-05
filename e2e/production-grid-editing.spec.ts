@@ -512,12 +512,13 @@ test('text grid cells insert a newline on Enter and Tab moves to the next cell',
 
 
 test('sales copy opens an independent prefilled production draft', async ({ page }) => {
-  const record = { id: 'copy-source', businessId: 'SC-COPY', sku: 'COPY-SKU', businessSku: 'COPY-SKU', status: '待指派跟单员', salesperson: { unionId: 'grid-sales', name: '测试业务员' }, handler: null, orderType: '大货', productionRequirements: '第一行\n第二行', productImages: [], createMethod: 'manual', createMethodLabel: '人工创建', createdAt: '2026-11-05T00:00:00Z', voided: false, complete: false, needsCadConfirmation: false, needsMold: false, actions: [] }
+  const record = { id: 'copy-source', businessId: 'SC-COPY', sku: 'COPY-SKU', businessSku: 'COPY-SKU', status: '待提交CAD', payload: { mabangOrder: 'MB-COPY' }, salesperson: { unionId: 'grid-sales', name: '测试业务员' }, handler: null, orderType: '大货', productionRequirements: '第一行\n第二行', productImages: [], createMethod: 'manual', createMethodLabel: '人工创建', createdAt: '2026-11-05T00:00:00Z', voided: false, complete: false, needsCadConfirmation: false, needsMold: false, actions: [] }
   await openGrid(page, record)
   await page.route('**/api/production-workspace/copy-source', (route) => route.fulfill({ json: record }))
   await page.getByRole('button', { name: '复制 SC-COPY', exact: true }).click()
   await expect(page.getByRole('textbox', { name: '第1行 业务SKU', exact: true })).toHaveValue('COPY-SKU')
   await expect(page.getByRole('textbox', { name: '第1行业务生产要求', exact: true })).toHaveValue('第一行\n第二行')
+  await expect(page.getByRole('textbox', { name: '第1行马帮单号', exact: true })).toHaveValue('MB-COPY')
   await page.getByRole('textbox', { name: '第1行 业务SKU', exact: true }).fill('NEW-SKU')
   await page.getByRole('button', { name: '取消', exact: true }).click()
   await expect(page.getByRole('button', { name: '复制 SC-COPY', exact: true })).toBeVisible()
@@ -525,7 +526,7 @@ test('sales copy opens an independent prefilled production draft', async ({ page
 
 
 test('unavailable production copy remains visible and gray', async ({ page }) => {
-  const record = { id: 'disabled-copy', businessId: 'SC-DISABLED', sku: 'SKU', status: '待提交CAD', salesperson: { unionId: 'grid-sales', name: '业务员' }, handler: null, orderType: '大货', productionRequirements: '', productImages: [], createMethod: 'manual', createMethodLabel: '人工创建', createdAt: '2026-11-05T00:00:00Z', voided: false, complete: false, actions: [] }
+  const record = { id: 'disabled-copy', businessId: 'SC-DISABLED', sku: 'SKU', status: '待提交CAD', salesperson: { unionId: 'other-sales', name: '业务员' }, handler: null, orderType: '大货', productionRequirements: '', productImages: [], createMethod: 'manual', createMethodLabel: '人工创建', createdAt: '2026-11-05T00:00:00Z', voided: false, complete: false, actions: [] }
   await openGrid(page, record)
   const copy = page.getByRole('button', { name: '复制 SC-DISABLED', exact: true })
   await expect(copy).toBeVisible()

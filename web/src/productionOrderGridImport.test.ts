@@ -10,7 +10,7 @@ import { parseProductionOrderGridBuffer, productionGridImportColumns as headers 
 
 const values: Record<string, string> = {
   业务SKU: '000123', 订单类型: '大货', 需要确认CAD: '是', 需要确认模具: '否', 紧急程度: '正常交期',
-  下单数量: '2', 款式: '戒指', 材质: 'S925', 预计大货数量: '50', 马帮订单: 'MB-001',
+  下单数量: '2', 款式: '戒指', 材质: 'S925', 预计大货数量: '50', 马帮单号: 'MB-001', 马帮订单: 'MB-001',
   售价: '12.5', 售价单位: 'EUR', 客户版费: '0', 生产要求: '第一行\n第二行', 报价明细: '工费说明', 业务备注: '客户备注', 备注: '客户备注',
 }
 async function workbook(options: { headers?: string[]; count?: number; images?: boolean; overrides?: Record<string, string>; gap?: boolean } = {}) {
@@ -160,4 +160,10 @@ test('download template uses the current grid headers and contains no sample ord
   assert.deepEqual(cells, [[...headers.filter((label) => label !== '跟单员'), '跟单员']])
   assert.ok(!headers.includes('DXF'))
   await assert.rejects(parseProductionOrderGridBuffer(PRODUCTION_GRID_TEMPLATE, Uint8Array.from(bytes).buffer), /没有可导入的生产单/)
+})
+
+test('legacy mabang header remains accepted', async () => {
+  const columns = headers.map((label) => label === '马帮单号' ? '马帮订单' : label)
+  const [row] = await parseProductionOrderGridBuffer('legacy.xlsx', await workbook({ headers: columns }))
+  assert.equal(row.mabangOrder, 'MB-001')
 })

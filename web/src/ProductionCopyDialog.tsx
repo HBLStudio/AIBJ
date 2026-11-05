@@ -13,10 +13,10 @@ export function ProductionCopyDialog({ id, roles, unionId, onClose, onCreated }:
     let active = true
     setError('')
     void requestJson<ProductionDetail>('/api/production-workspace/' + encodeURIComponent(id)).then(async (detail) => {
-      if (!canCopyProduction(detail, roles, unionId)) throw new Error('生产单状态或权限已变化，请刷新列表。')
+      if (!canCopyProduction(detail, roles, unionId)) throw new Error('生产单权限已变化，请刷新列表。')
       const row = await productionCopyRow(detail)
       if (active) setRows([row])
-    }).catch(() => { if (active) setError('无法复制生产单，请检查权限、状态及附件后重试。') })
+    }).catch(() => { if (active) setError('无法复制生产单，请检查权限及附件后重试。') })
     return () => { active = false }
   }, [id, roles, unionId, attempt])
   if (rows) return <ProductionOrderGridDialog initialRows={rows} onClose={onClose} onCreated={onCreated} />

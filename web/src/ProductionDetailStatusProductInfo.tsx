@@ -84,7 +84,7 @@ export function ProductionDetailStatusProductInfo({
       </section>
       {(!canSalesAct || detail.status !== '待指派跟单员') && <ProductionDetailSection title="业务补充资料">
         <div className="grid gap-3 md:grid-cols-2">
-          <label className="block min-w-0 text-sm text-[#52645c]">马帮订单<ReadValue value={productionPayloadText(detail.payload, 'mabangOrder') || detail.mabangOrder} /></label>
+          <label className="block min-w-0 text-sm text-[#52645c]">马帮单号<ReadValue value={productionPayloadText(detail.payload, 'mabangOrder') || detail.mabangOrder} /></label>
           <label className="block min-w-0 text-sm text-[#52645c]">预计大货数量<ReadValue value={productionPayloadText(detail.payload, 'expectedQuantity')} /></label>
           <label className="block min-w-0 text-sm text-[#52645c]">售价<ReadValue value={detail.salePrice ? `${detail.salePrice.amount} ${detail.salePrice.currency}` : productionPayloadText(detail.payload, 'salePrice') ? `${productionPayloadText(detail.payload, 'salePrice')} ${productionPayloadText(detail.payload, 'saleCurrency') || 'CNY'}` : ''} /></label>
           <label className="block min-w-0 text-sm text-[#52645c]">收取客户的版费（RMB）<ReadValue value={productionPayloadText(detail.payload, 'customerVersionFee')} /></label>

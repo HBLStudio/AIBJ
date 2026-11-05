@@ -114,7 +114,7 @@ export function ProductionDetailProductInfo({
         </section>
         <div className="space-y-3">
           {(!canSalesAct || detail.status !== '待指派跟单员') && <section aria-label="业务补充资料" className="grid gap-3 md:grid-cols-2">
-            <Field label="马帮订单"><ReadValue value={productionPayloadText(detail.payload, 'mabangOrder') || detail.mabangOrder} /></Field>
+            <Field label="马帮单号"><ReadValue value={productionPayloadText(detail.payload, 'mabangOrder') || detail.mabangOrder} /></Field>
             <Field label="预计大货数量"><ReadValue value={productionPayloadText(detail.payload, 'expectedQuantity')} /></Field>
             <Field label="售价"><ReadValue value={detail.salePrice ? `${detail.salePrice.amount} ${detail.salePrice.currency}` : productionPayloadText(detail.payload, 'salePrice') ? `${productionPayloadText(detail.payload, 'salePrice')} ${productionPayloadText(detail.payload, 'saleCurrency') || 'CNY'}` : ''} /></Field>
             <Field label="收取客户的版费（RMB）"><ReadValue value={productionPayloadText(detail.payload, 'customerVersionFee')} /></Field>

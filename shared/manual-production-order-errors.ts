@@ -2,7 +2,7 @@ export const manualProductionTextFields = {
   handlerId: { code: 'handler', label: '跟单员', max: 200 },
   sku: { code: 'sku', label: '业务 SKU', max: 200 },
   productionRequirements: { code: 'requirements', label: '生产要求（业务填写）', max: 8_000 },
-  mabangOrder: { code: 'mabang_order', label: '马帮订单', max: 200 },
+  mabangOrder: { code: 'mabang_order', label: '马帮单号', max: 200 },
   quoteDetails: { code: 'quote_details', label: '报价明细', max: 20_000 },
   remark: { code: 'remark', label: '业务备注', max: 8_000 },
 } as const

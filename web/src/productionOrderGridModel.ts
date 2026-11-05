@@ -19,7 +19,7 @@ export const gridColumns: GridColumn[] = [
   { key: 'style', label: '款式', width: 'w-40', options: [...STYLE_OPTIONS] },
   { key: 'material', label: '材质', width: 'w-28', options: [...MATERIAL_OPTIONS] },
   { key: 'expectedQuantity', label: '预计大货数量', width: 'w-28' },
-  { key: 'mabangOrder', label: '马帮订单', width: 'w-32' },
+  { key: 'mabangOrder', label: '马帮单号', width: 'w-32' },
   { key: 'salePrice', label: '售价', width: 'w-24' },
   { key: 'saleCurrency', label: '售价单位', width: 'w-24', options: [...SALE_CURRENCIES] },
   { key: 'customerVersionFee', label: '客户版费', width: 'w-24' },
