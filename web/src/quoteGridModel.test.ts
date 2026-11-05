@@ -74,3 +74,13 @@ test('fills a selected quote column down without changing other fields', () => {
   assert.deepEqual(filled.map((item) => item.sku), ['SKU-1', 'SKU-1', 'SKU-1'])
   assert.deepEqual(filled.map((item) => item.customer), ['客户一', '', ''])
 })
+
+test('CAD headers and fill-down keep CAD separate from required product images', () => {
+  const source = { ...row(), images: [{ id: 'product', name: 'p.png', url: 'p.png' }], cadImages: [{ id: 'cad', name: 'c.png', url: 'c.png' }] }
+  const result = pasteQuoteGridCells([source, row()], 0, 0, [['CAD图', '产品图片', '客户名称'], ['cad.png', 'product.png', '客户']], row)
+  assert.deepEqual(result[0].images, source.images)
+  assert.deepEqual(result[0].cadImages, source.cadImages)
+  const filled = fillQuoteGridDown(result, 0, 1, 6)
+  assert.deepEqual(filled[1].cadImages, source.cadImages)
+  assert.deepEqual(filled[1].images, [])
+})

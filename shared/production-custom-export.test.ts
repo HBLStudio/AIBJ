@@ -17,7 +17,10 @@ test('custom export is available to sales and keeps each account field order', (
   const fields = normalizeProductionCustomExportFields(['sku', 'supplier', 'sku', 'unknown', 'image'], false, false)
   assert.deepEqual(fields, ['sku', 'image'])
   assert.equal(productionCustomExportFields(true, true).some((field) => field.id === 'supplier'), true)
-  assert.equal(productionCustomExportFields(true, false).some((field) => field.id === 'confirmedLaborFee'), false)
+  for (const canSeeFee of [false, true]) {
+    assert.equal(productionCustomExportFields(true, canSeeFee).some((field) => String(field.id) === 'confirmedLaborFee'), false)
+    assert.deepEqual(normalizeProductionCustomExportFields(['sku', 'confirmedLaborFee', 'laborFlow'], true, canSeeFee), ['sku', 'laborFlow'])
+  }
 })
 
 test('the first export snapshots the current view until the user changes it', () => {

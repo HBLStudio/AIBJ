@@ -91,7 +91,7 @@ export async function loadQuoteDetailRows(
     [quote.id],
   );
   const initial = await calculateLoadedDetail(pool, quote, result.rows[0]?.rows ?? [], Boolean(result.rowCount), Boolean(result.rows[0]?.casting_fee_suppressed));
-  if (!options.autoRepairCastingFee || !initial.castingFeeRepaired) return initial;
+  if (!options.autoRepairCastingFee || !initial.castingFeeRepaired || quote.status === 'approved') return initial;
 
   const client = await pool.connect();
   try {
@@ -113,7 +113,7 @@ export async function loadQuoteDetailRows(
       Boolean(lockedDetails.rowCount),
       Boolean(lockedDetails.rows[0]?.casting_fee_suppressed),
     );
-    if (!current.castingFeeRepaired || !lockedDetails.rowCount) {
+    if (!current.castingFeeRepaired || !lockedDetails.rowCount || lockedQuote.status === 'approved') {
       await client.query("COMMIT");
       return current;
     }

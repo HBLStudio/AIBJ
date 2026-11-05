@@ -38,7 +38,6 @@ export const PRODUCTION_CUSTOM_EXPORT_FIELDS = [
   { id: 'supplier', label: '供应商' },
   { id: 'laborFlow', label: '需要工费审核' },
   { id: 'supplierUnitPrice', label: '单价' },
-  { id: 'confirmedLaborFee', label: '确认工费' },
   { id: 'supplierNote', label: '供应商备注' },
   { id: 'gramWeight', label: '克重' },
   { id: 'castingWeight', label: '倒模重量' },

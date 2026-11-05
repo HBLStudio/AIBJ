@@ -6,7 +6,7 @@ import { FieldSelect } from './FieldSelect'
 import { ProductionGridAttachmentSlot } from './ProductionGridAttachmentSlot'
 import { PersonBadge } from './PersonBadge'
 import type { ProductionCreationRole } from '../../shared/production-creation-role'
-import { creationGridDisplayColumns, gridColumnId, gridCellValue, requiredGridFields, type GridField, type GridRow, type ProductionGridHandler } from './productionOrderGridModel'
+import { creationGridDisplayColumns, gridColumnId, gridCellValue, requiredGridFields, type GridDisplayColumn, type GridField, type GridRow, type ProductionGridHandler } from './productionOrderGridModel'
 
 type Position = { row: number; column: number }
 type FillRange = Position & { endRow: number }
@@ -21,6 +21,7 @@ const numericDraftPattern = /^(?:\d+(?:\.\d*)?|\.\d*)?$/
 type Props = {
   creationRole?: ProductionCreationRole; rows: GridRow[]; busy: boolean; handlers?: readonly ProductionGridHandler[]; handlersLoading?: boolean
   columnOrder?: readonly string[]
+  displayColumns?: GridDisplayColumn[]; requiredFields?: ReadonlySet<GridField>; requireProductImage?: boolean; ariaLabel?: string
   rowHeight: number
   onUpdate: (rowId: string, key: GridField, value: string) => void
   onFiles: (rowId: string, slot: ProductionOrderFile['slot'], files: File[]) => void
@@ -30,7 +31,7 @@ type Props = {
   onFill: (sourceRow: number, endRow: number, column: number) => void
 }
 
-export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, rows, busy, handlers = [], handlersLoading = false, rowHeight: defaultRowHeight, onUpdate, onFiles, onRemoveFile, onDelete, onPaste, onFill }: Props) {
+export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, displayColumns, requiredFields = requiredGridFields, requireProductImage = true, ariaLabel = '生产单编辑表格', rows, busy, handlers = [], handlersLoading = false, rowHeight: defaultRowHeight, onUpdate, onFiles, onRemoveFile, onDelete, onPaste, onFill }: Props) {
   const [selected, setSelected] = useState<Position>({ row: 0, column: 0 })
   const [preview, setPreview] = useState<FillRange | null>(null)
   const dragging = useRef<FillRange | null>(null)
@@ -65,7 +66,7 @@ export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, 
     }
   }, [busy, onFill])
 
-  const columns = creationGridDisplayColumns(creationRole, columnOrder)
+  const columns = displayColumns ?? creationGridDisplayColumns(creationRole, columnOrder)
   const gridColumnCount = columns.length
   const focusCell = (row: number, column: number) => {
     const cell = table.current?.querySelector<HTMLElement>(`[data-grid-row="${row}"][data-grid-column="${column}"]`)
@@ -113,13 +114,13 @@ export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, 
       onDoubleClick={() => onFill(row, rows.length - 1, column)} />
   )
 
-  return <div className="workspace-table-body-scroll-y max-h-[50vh] overflow-auto rounded-lg border border-border" aria-label="生产单编辑表格">
+  return <div className="workspace-table-body-scroll-y max-h-[50vh] overflow-auto rounded-lg border border-border" aria-label={ariaLabel}>
     <table ref={table} className="w-full min-w-[1790px] table-fixed border-separate border-spacing-0 text-left text-[12px] text-[#40525b]">
       <colgroup><col style={{ width: 44 }} />{columns.map((col) => <col key={gridColumnId(col)} style={{ width: 'key' in col ? fieldWidths[col.key] : 160 }} />)}<col style={{ width: 48 }} /></colgroup>
       <thead className="sticky top-0 z-20 bg-[#f5f8f8] text-[#52645c]"><tr>
         <th scope="col" className="sticky left-0 z-20 border-b border-r border-[#dce5e5] bg-[#f4f7f7] px-2 py-2">行号</th>
         {columns.map((col, index) => {
-          const required = 'key' in col ? requiredGridFields.has(col.key) : col.slot === 'productImages'
+          const required = 'key' in col ? requiredFields.has(col.key) : requireProductImage && col.slot === 'productImages'
           const pinned = index === 0 && 'key' in col && col.key === 'sku'
           return <th scope="col" key={gridColumnId(col)} aria-label={`${col.label}${required ? ' *' : ''}`}
             style={pinned ? { position: 'sticky', left: pinnedColumns[0]!.left } : undefined}

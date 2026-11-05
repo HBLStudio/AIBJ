@@ -103,11 +103,13 @@ test('regular production order create still writes quote id and skips supplier',
       supplier: '不应写入',
     },
     sourceImages: [],
+    cadImages: [{ file_token: 'quote-cad-token' }],
     customerLogos: [],
     dxfFiles: [],
     quoteDetails: '{"a":1}',
   }))
   assert.equal(isDesignDevProductionOrder({}), false)
+  assert.deepEqual(fields.CAD图, [{ file_token: 'quote-cad-token' }])
   assert.equal(productionOrderQuoterAssigned({}), false)
   assert.equal(productionOrderQuoterAssigned({ quoterAssigned: true }), true)
   assert.equal(fields.报价ID, 'rec_quote')

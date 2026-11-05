@@ -73,16 +73,17 @@ test('labor review choice saves as a local checkbox before supplier confirmation
   expect(f.records[5].status).toBe('待确认供应商')
 })
 
-test('empty labor review choice stays indeterminate until the follower explicitly checks it', async ({ page }) => {
+test('empty labor review choice defaults to checked and remains binary', async ({ page }) => {
   const f = await fixture(page, 'order_follower', false, false, ['laborFlow'])
   f.records[5].laborFlow = ''
   await page.reload()
   const checkbox = cell(page, 'laborFlow', 5).getByRole('checkbox')
-  await expect(checkbox).toHaveJSProperty('indeterminate', true)
-  await checkbox.check()
+  await expect(checkbox).toBeChecked()
+  await expect(checkbox).toHaveJSProperty('indeterminate', false)
+  await checkbox.uncheck()
   await saveChanges(page)
-  expect(f.writes[0].body).toEqual({ needLaborConfirmation: true })
-  expect(f.records[5].laborFlow).toBe('是')
+  expect(f.writes[0].body).toEqual({ needLaborConfirmation: false })
+  expect(f.records[5].laborFlow).toBe('否')
 })
 
 test('checkbox focus preserves yes no copy and validated paste without saving', async ({ page }) => {

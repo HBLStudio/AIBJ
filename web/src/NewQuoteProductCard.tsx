@@ -3,6 +3,7 @@ import { Eye, GripVertical, Plus, Trash2, X } from "lucide-react";
 import { FieldSelect } from "./FieldSelect";
 import { bindImageHover, useImagePreview } from "./ImagePreview";
 import { MATERIAL_OPTIONS, STYLE_OPTIONS, normalizeMaterial, type ImportedProduct } from "./quoteImport";
+import { NewQuoteCadField } from './NewQuoteCadField';
 
 export type FieldName =
   | "images"
@@ -152,6 +153,7 @@ export function NewQuoteProductCard({
           {errors.images ? (
             <p className="mt-2 text-xs text-[#a94a36]">{errors.images}</p>
           ) : null}
+          <div className="mt-3"><NewQuoteCadField images={product.cadImages ?? []} onChange={(cadImages) => onChange({ cadImages })} /></div>
         </div>
         <div className="grid h-full gap-3 pr-8 md:grid-cols-[minmax(0,1fr)_minmax(11rem,13rem)_minmax(11rem,13rem)] md:items-stretch">
           <div className="flex min-h-0 flex-col">

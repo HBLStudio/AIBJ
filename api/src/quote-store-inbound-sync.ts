@@ -160,6 +160,9 @@ export async function applyQuoteRecordFromFeishu(
     fields.产品图片 = shouldKeepLocalProductImages(quote.sync_status, previousFields.产品图片)
       ? previousFields.产品图片
       : mergeImages(previousFields.产品图片, fields.产品图片)
+    fields.CAD图 = shouldKeepLocalProductImages(quote.sync_status, previousFields.CAD图)
+      ? previousFields.CAD图
+      : mergeImages(previousFields.CAD图, fields.CAD图)
     fields.报价ID = recordId
     const salesperson = preferPersonWithUnionId(fields.业务员, previousFields.业务员)
     if (salesperson != null) fields.业务员 = salesperson
@@ -182,7 +185,12 @@ export async function applyQuoteRecordFromFeishu(
     if (returnMarker) fields.退回标记 = returnMarker
     keepLocalQuotePricingFields(fields, previousFields)
     if (previousFields.SKU != null && !text(fields.SKU)) fields.SKU = previousFields.SKU
-    if (text(previousFields.识别结果) && !text(fields.识别结果)) fields.识别结果 = previousFields.识别结果
+    if (text(previousFields.识别结果) && !text(fields.识别结果)) {
+      fields.识别结果 = previousFields.识别结果
+    }
+    for (const key of ['倒模重量', '规格', '品质要求']) {
+      if (Object.hasOwn(previousFields, key)) fields[key] = previousFields[key]
+    }
     keepLocalLegacyQuoteFields(fields, previousFields)
     keepLocalKGoldPlainChainFields(fields, previousFields)
     applyRecognizedQuoteQuantity(fields)

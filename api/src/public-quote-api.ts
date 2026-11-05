@@ -100,7 +100,11 @@ export async function registerPublicQuoteApi(app: FastifyInstance, config: AppCo
     const normalized: LocalQuoteProduct[] = products.map((product) => ({
       description: (product.description ?? '').trim(), material: (product.material ?? '').trim(), style: (product.style ?? '').trim(), customer: (product.customer ?? '').trim(), sku: (product.sku ?? '').trim(),
       images: (product.imageFields ?? []).map((field) => images.get(field)).filter((item): item is BaseImage => Boolean(item)),
+      cadImages: (product.cadImageFields ?? []).map((field) => images.get(field)).filter((item): item is BaseImage => Boolean(item)),
     }))
+    if (products.some((product) => (product.cadImageFields ?? []).some((field) => !images.has(field)))) {
+      return reply.code(400).send({ error: 'product_cad_images_invalid', requestId: request.id })
+    }
     if (normalized.some((product) => !product.description || !product.material || !product.style || !product.customer || product.images.length === 0)) {
       return reply.code(400).send({ error: 'product_fields_required', requestId: request.id })
     }
@@ -111,7 +115,7 @@ export async function registerPublicQuoteApi(app: FastifyInstance, config: AppCo
       request.log.error({ err: error, app: identity.app }, 'Public quote creation failed')
       const code = error instanceof Error ? error.message : ''
       if (code === 'image_too_large' || code === 'image_total_too_large') return reply.code(413).send({ error: code, requestId: request.id })
-      if (code === 'product_image_invalid' || code === 'product_image_type_invalid' || code === 'product_fields_required' || code === 'product_images_required' || code === 'image_too_small') return reply.code(400).send({ error: code, requestId: request.id })
+      if (code === 'product_cad_images_invalid' || code === 'product_image_invalid' || code === 'product_image_type_invalid' || code === 'product_fields_required' || code === 'product_images_required' || code === 'image_too_small') return reply.code(400).send({ error: code, requestId: request.id })
       if (code === 'quote_creation_idempotency_key_reused' || code === 'quote_creation_idempotency_key_invalid' || code === 'quote_creation_idempotency_in_progress') return reply.code(409).send({ error: code, requestId: request.id })
       return reply.code(500).send({ error: 'local_quote_create_failed', requestId: request.id })
     }

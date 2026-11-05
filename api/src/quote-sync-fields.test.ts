@@ -10,15 +10,24 @@ test('sync uses current source casting weight including zero, then recognition f
   for (const value of ['', '-3', 'NaN', 'abc4', '1.2.3']) assert.equal(quoteSyncCastingWeight({ 倒模重量: value }), null)
 })
 
-test('sync updates only casting weight and its recognition scalar', () => {
+test('sync updates the current weight and preserves target recognition', () => {
   const target = { 倒模重量: '1', 银价: '15', 客户名称: '目标', 识别结果: '{"倒模重量":"1g","规格":"目标规格"}' }
   const fields = quoteSyncFields(target, { 倒模重量: '8.5', 银价: '99', 客户名称: '来源' })
   assert.equal(fields.倒模重量, '8.5')
   assert.equal(fields.银价, '15')
   assert.equal(fields.客户名称, '目标')
-  assert.deepEqual(JSON.parse(String(fields.识别结果)), { 倒模重量: '8.5', 规格: '目标规格' })
+  assert.deepEqual(JSON.parse(String(fields.识别结果)), { 倒模重量: '1g', 规格: '目标规格' })
   assert.deepEqual(quoteSyncFields(target, {}), target)
+  assert.equal(quoteSyncFields(target, { 倒模重量: '', 识别结果: '{"倒模重量":"8"}' }).倒模重量, '')
+  assert.equal(quoteSyncFields(target, { 倒模重量: null, 识别结果: '{"倒模重量":"8"}' }).倒模重量, '')
   assert.equal(target.倒模重量, '1')
+})
+
+test('sync preserves malformed target recognition while updating current weight', () => {
+  const fields = quoteSyncFields({ 识别结果: '{broken', 银价: '15' }, { 倒模重量: '8.5' })
+  assert.equal(fields.倒模重量, '8.5')
+  assert.equal(fields.识别结果, '{broken')
+  assert.equal(fields.银价, '15')
 })
 
 test('draft preview includes source casting weight and exact source casting fee', () => {

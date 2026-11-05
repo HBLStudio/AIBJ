@@ -1,152 +1,145 @@
-import { useEffect, useRef, useState, type ClipboardEvent } from 'react'
-import { ChevronDown, Plus, Trash2 } from 'lucide-react'
-import type { ExcelProductionOrderOrigin } from '../../shared/labor-actions'
-import type { ImportedDesignDevOrder } from './designDevImport'
-import type { DraftImage } from './quoteImport'
-import { MAX_DESIGN_DEV_IMPORT_ORDERS, MAX_DESIGN_DEV_ORDER_IMAGES } from './designDevImportCore'
-import { UiButton } from './UiButton'
-import { DataWorkspaceSelectTag } from './DataWorkspaceSelectTag'
-import { STYLE_OPTIONS } from './quoteImport'
+import { useRef, useState, type ClipboardEvent } from 'react'
+import { Download, Plus, Upload } from 'lucide-react'
+import type { ExcelProductionOrderOrigin, ImportedDesignDevOrder } from './designDevImport'
+import { DESIGN_DEV_TEMPLATE_PATH, QUOTER_TEMPLATE_PATH, parseDesignDevOrders, releaseDesignDevOrders } from './designDevImport'
+import { downloadStaticFile } from './downloadFile'
+import { MAX_EXCEL_IMPORT_BYTES, excelImportFileTooLargeMessage } from '../../shared/upload-limits'
+import type { ProductionOrderFile } from './ProductionOrderDialog'
 import { designDevProductionOrderOrigin } from './designDevProductionOrderOrigin'
 import { clipboardImageFilesByCell, parseClipboardHtmlTable } from './clipboardImageGrid'
+import { UiButton } from './UiButton'
+import { ProductionOrderGridTable } from './ProductionOrderGridTable'
+import { ProductionGridColumnSettings } from './ProductionGridColumnSettings'
+import { appendImportedProductionRows, fillGridDown, GRID_MAX_ROWS, newGridRow, parseGridClipboard, updateGridCell, validateGridAttachments, type GridField, type GridRow } from './productionOrderGridModel'
+import { pasteProductionGridClipboard } from './productionGridClipboard'
+import { importedLaborRows, laborEntryColumns, laborEntryRequiredFields, laborOrdersFromRows, readLaborEntryColumnOrder, saveLaborEntryColumnOrder } from './laborEntryGridModel'
 
-type ImageSlot = 'images' | 'packagingImages' | 'cadImages'
-const blankOrder = (origin: ExcelProductionOrderOrigin): ImportedDesignDevOrder => ({
-  id: crypto.randomUUID(), origin, sku: '', style: '', productionRequirements: '', supplier: '', orderQuantity: '', unitPrice: '', remark: '', gramWeight: '', castingWeight: '',
-  images: [], packagingImages: [], cadImages: [], sourceLabel: '表格填写',
-})
-const textColumns = [
-  { key: 'sku', label: 'SKU', aliases: ['sku'], width: 160 },
-  { key: 'style', label: '款式', aliases: ['款式'], width: 160 },
-  { key: 'productionRequirements', label: '生产要求', aliases: ['生产要求'], width: 230 },
-  { key: 'supplier', label: '供应商', aliases: ['供应商'], width: 160 },
-  { key: 'orderQuantity', label: '数量', aliases: ['数量', '下单数量'], width: 100 },
-  { key: 'unitPrice', label: '单价/确认工费', aliases: ['单价', '确认工费'], width: 130 },
-  { key: 'gramWeight', label: '克重', aliases: ['克重'], width: 100 },
-  { key: 'castingWeight', label: '倒模重量', aliases: ['倒模重量'], width: 110 },
-  { key: 'remark', label: '备注', aliases: ['备注', '供应商备注'], width: 180 },
-] as const
-const imageColumns: { key: ImageSlot; label: string }[] = [
-  { key: 'images', label: '产品图片' }, { key: 'packagingImages', label: '包装图片' }, { key: 'cadImages', label: 'CAD图纸' },
-]
-
-function parseClipboard(text: string) {
-  return text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter((line, index, all) => line || index < all.length - 1).map((line) => line.split('\t'))
-}
-
-export function DesignDevProductionOrderGrid({ allowedOrigins, roleCodes, onSubmit, onCancel, disabled = false }: { allowedOrigins: ExcelProductionOrderOrigin[]; roleCodes: string[]; onSubmit: (orders: ImportedDesignDevOrder[]) => void; onCancel: () => void; disabled?: boolean }) {
-  const origin = designDevProductionOrderOrigin(roleCodes, allowedOrigins)
-  const [orders, setOrders] = useState<ImportedDesignDevOrder[]>(() => [blankOrder(origin)])
+export function DesignDevProductionOrderGrid({ allowedOrigins, roleCodes, onSubmit, onCancel, disabled = false, onBusyChange }: {
+  allowedOrigins: ExcelProductionOrderOrigin[]; roleCodes: string[]; onSubmit: (orders: ImportedDesignDevOrder[]) => void
+  onCancel: () => void; disabled?: boolean; onBusyChange?: (busy: boolean) => void
+}) {
+  const [origin, setOrigin] = useState(() => designDevProductionOrderOrigin(roleCodes, allowedOrigins))
+  const [rows, setRows] = useState<GridRow[]>(() => [newGridRow()])
+  const [columnOrder, setColumnOrder] = useState(() => readLaborEntryColumnOrder(origin))
+  const [rowsToAdd, setRowsToAdd] = useState('1')
+  const [rowHeight, setRowHeight] = useState(41)
+  const [heightInput, setHeightInput] = useState('41')
   const [error, setError] = useState('')
-  const fileRef = useRef<HTMLInputElement>(null)
-  const targetRef = useRef<{ row: number; slot: ImageSlot } | null>(null)
-  const ordersRef = useRef(orders)
-  ordersRef.current = orders
-  useEffect(() => () => ordersRef.current.forEach((order) => [...order.images, ...order.packagingImages, ...order.cadImages].forEach((image) => { if (image.url.startsWith('blob:')) URL.revokeObjectURL(image.url) })), [])
-  const addImages = (rowIndex: number, slot: ImageSlot, files: File[]) => {
-    const accepted = files.filter((file) => file.type.startsWith('image/'))
-    if (accepted.length !== files.length) setError('图片列只接受图片文件。')
-    const existingCount = ordersRef.current[rowIndex]?.[slot].length ?? 0
-    const drafts: DraftImage[] = accepted.slice(0, Math.max(0, MAX_DESIGN_DEV_ORDER_IMAGES - existingCount)).map((file) => ({ id: crypto.randomUUID(), name: file.name, url: URL.createObjectURL(file), file }))
-    setOrders((current) => current.map((order, index) => index === rowIndex ? { ...order, [slot]: [...order[slot], ...drafts] } : order))
+  const [warning, setWarning] = useState('')
+  const [working, setWorking] = useState(false)
+  const workingRef = useRef(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const busy = disabled || working
+  const columns = laborEntryColumns(origin, columnOrder)
+  const remaining = GRID_MAX_ROWS - rows.length
+  const run = async (action: () => Promise<void>) => {
+    if (disabled || workingRef.current) return
+    workingRef.current = true; setWorking(true); onBusyChange?.(true); setError('')
+    try { await action() }
+    catch (reason) { setError(reason instanceof Error ? reason.message : '操作失败，请重试。') }
+    finally { workingRef.current = false; setWorking(false); onBusyChange?.(false) }
   }
-  const paste = (event: ClipboardEvent<HTMLDivElement>) => {
-    const imageCell = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('[data-image-cell]') : null
-    const html = event.clipboardData.getData('text/html')
-    const htmlTable = parseClipboardHtmlTable(html)
-    const text = event.clipboardData.getData('text/plain')
-    const htmlCells = htmlTable?.cells ?? []
-    const sourceRows = htmlCells.length || (text ? parseClipboard(text).length : 1)
-    const sourceColumns = htmlCells.reduce((max, row) => Math.max(max, row.length), 0) || (text ? parseClipboard(text)[0]?.length ?? 1 : 1)
-    const imageGrid = clipboardImageFilesByCell(event.clipboardData, htmlTable, sourceRows, sourceColumns)
-    if (imageCell) {
-      const slots = imageColumns.filter((column) => origin === 'design_dev' || column.key !== 'packagingImages')
-      const targetSlotOffset = Math.max(0, slots.findIndex((column) => column.key === imageCell.dataset.slot))
-      const filesByRow = imageGrid.map((row) => {
-        const mapped = slots.map(() => [] as File[])
-        row.forEach((rowFiles, sourceColumn) => {
-          const targetSlot = targetSlotOffset + sourceColumn
-          if (targetSlot >= 0 && targetSlot < mapped.length) mapped[targetSlot]!.push(...rowFiles)
-        })
-        return mapped
-      })
-      const files = filesByRow.flat(2)
-      if (files.length) {
-        event.preventDefault()
-        const startRow = Number(imageCell.dataset.row)
-        setOrders((current) => {
-          const expanded = [...current]
-          while (expanded.length < startRow + filesByRow.length) expanded.push(blankOrder(origin))
-          return expanded.map((order, rowIndex) => {
-          const rowSlots = filesByRow[rowIndex - startRow] ?? []
-          if (rowIndex < startRow) return order
-          let next = order
-          rowSlots.forEach((rowFiles, slotIndex) => {
-            const targetSlot = slots[slotIndex]?.key
-            if (!targetSlot || !rowFiles.length) return
-            const existing = next[targetSlot].length
-            const drafts: DraftImage[] = rowFiles.slice(0, Math.max(0, MAX_DESIGN_DEV_ORDER_IMAGES - existing)).map((file) => ({ id: crypto.randomUUID(), name: file.name, url: URL.createObjectURL(file), file }))
-            if (drafts.length) next = { ...next, [targetSlot]: [...next[targetSlot], ...drafts] }
-          })
-          return next
-          })
-        })
-        return
-      }
+  const download = () => run(() => downloadStaticFile(origin === 'design_dev' ? DESIGN_DEV_TEMPLATE_PATH : QUOTER_TEMPLATE_PATH,
+    origin === 'design_dev' ? '设计开发工费单模板.xlsx' : '报价员工费单模板.xlsx'))
+  const importFile = (file: File) => run(async () => {
+    if (!file.name.toLowerCase().endsWith('.xlsx')) throw new Error('仅支持 .xlsx 文件。')
+    if (file.size > MAX_EXCEL_IMPORT_BYTES) throw new Error(excelImportFileTooLargeMessage())
+    const parsed = await parseDesignDevOrders(file)
+    try {
+      const importedOrigin = parsed.orders[0]?.origin
+      if (!importedOrigin || !allowedOrigins.includes(importedOrigin)) throw new Error('模板与当前身份不匹配，请下载当前身份的工费单模板。')
+      if (importedOrigin !== origin && rows.some((row) => row.sku || row.attachments?.length)) throw new Error('请先清空当前表格，再导入另一身份的模板。')
+      const next = appendImportedProductionRows(rows, await importedLaborRows(parsed.orders))
+      setRows(next); setOrigin(importedOrigin)
+      if (importedOrigin !== origin) setColumnOrder(readLaborEntryColumnOrder(importedOrigin))
+      setWarning(parsed.warnings.join('\n'))
+    } finally { releaseDesignDevOrders(parsed.orders) }
+  })
+  const addRows = () => {
+    if (busy) return
+    const count = Number(rowsToAdd)
+    if (!/^\d+$/.test(rowsToAdd) || !Number.isSafeInteger(count) || count < 1 || count > remaining) { setError(`请输入 1 到 ${remaining} 之间的整数行数（最多 ${GRID_MAX_ROWS} 行）。`); return }
+    setRows((current) => [...current, ...Array.from({ length: count }, () => newGridRow())]); setError('')
+  }
+  const update = (id: string, key: GridField, value: string) => {
+    if (!busy) setRows((current) => current.map((row) => row.rowId === id ? updateGridCell(row, key, value) : row))
+  }
+  const addFiles = (id: string, slot: ProductionOrderFile['slot'], files: File[]) => {
+    if (busy) return
+    const row = rows.find((row) => row.rowId === id)
+    if (!row) return
+    try {
+      const attachments = [...(row.attachments ?? []), ...files.map((file) => ({ slot, file }))]
+      validateGridAttachments(attachments)
+      setRows((current) => current.map((row) => row.rowId === id ? { ...row, attachments } : row)); setError('')
+    } catch (reason) { setError(reason instanceof Error ? reason.message : '附件添加失败。') }
+  }
+  const paste = (event: ClipboardEvent, row = 0, column = 0) => {
+    if (busy) { event.preventDefault(); return }
+    const html = event.clipboardData.getData('text/html'), text = event.clipboardData.getData('text/plain')
+    const table = parseClipboardHtmlTable(html)
+    const cells = table?.cells ?? (text ? parseGridClipboard(text) : null)
+    const rawFiles = Array.from(event.clipboardData.files ?? [])
+    const imageGrid = clipboardImageFilesByCell(event.clipboardData, table, cells?.length || 1, cells?.reduce((max, line) => Math.max(max, line.length), 0) || 1)
+    if (!cells && !rawFiles.length) return
+    if (!cells && rawFiles.length && !('slot' in (columns[column] ?? {}))) {
+      event.preventDefault()
+      setError(rawFiles.some((file) => /\.xlsx?$/i.test(file.name)) ? '请使用上方「导入 Excel」导入工作簿。' : '请先选中图片附件单元格，再粘贴图片。')
+      return
     }
-    const cells = htmlTable?.cells ?? (text ? parseClipboard(text) : [])
-    if (!cells.length || (cells.length === 1 && cells[0].length === 1)) return
+    if (event.target instanceof HTMLTextAreaElement && !text.includes('\t') && !table) return
     event.preventDefault()
-    const cell = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('[data-grid-cell]') : null
-    const start = Number(cell?.dataset.gridCell ?? 0), startRow = Math.floor(start / textColumns.length), startColumn = start % textColumns.length
-    let data = cells
-    const headers = cells[0].map((value) => textColumns.findIndex((column) => (column.aliases as readonly string[]).includes(value.trim())))
-    const withHeaders = headers.length > 1 && headers.every((column) => column >= 0) && new Set(headers).size === headers.length
-    if (withHeaders) data = cells.slice(1)
-    if (startRow + data.length > MAX_DESIGN_DEV_IMPORT_ORDERS || data.some((row) => !withHeaders && startColumn + row.length > textColumns.length)) { setError(`粘贴范围超出表格上限（${MAX_DESIGN_DEV_IMPORT_ORDERS} 行），请调整后重试。`); return }
-    setOrders((current) => {
-      const next = [...current]
-      while (next.length < startRow + data.length) next.push(blankOrder(origin))
-      data.forEach((row, rowOffset) => row.forEach((value, colOffset) => {
-        const colIndex = withHeaders ? headers[colOffset] : startColumn + colOffset
-        const column = textColumns[colIndex]
-        if (column) next[startRow + rowOffset] = { ...next[startRow + rowOffset], [column.key]: value }
-      }))
-      return next
-    })
-    setError('')
+    try { setRows(pasteProductionGridClipboard(rows, row, column, cells, imageGrid, rawFiles, origin, columnOrder, [], columns)); setError('') }
+    catch (reason) { setError(reason instanceof Error ? reason.message : '粘贴失败，请检查区域。') }
   }
-  const update = (index: number, key: (typeof textColumns)[number]['key'], value: string) => setOrders((current) => current.map((order, row) => row === index ? { ...order, [key]: value } : order))
-  const removeImage = (row: number, slot: ImageSlot, imageId: string) => {
-    const image = ordersRef.current[row]?.[slot].find((item) => item.id === imageId)
-    if (image?.url.startsWith('blob:')) URL.revokeObjectURL(image.url)
-    setOrders((current) => current.map((order, index) => index !== row ? order : { ...order, [slot]: order[slot].filter((item) => item.id !== imageId) }))
+  const fill = (source: number, end: number, column: number) => {
+    if (busy) return
+    try { setRows(fillGridDown(rows, source, end, column, origin, columnOrder, columns)); setError('') }
+    catch (reason) { setError(reason instanceof Error ? reason.message : '向下填充失败。') }
   }
   const submit = () => {
+    if (busy) return
+    const orders = laborOrdersFromRows(rows, origin)
     const invalid = orders.findIndex((order) => !order.sku.trim() || (origin === 'design_dev' && !order.images.length && !order.packagingImages.length))
     if (invalid >= 0) { setError(origin === 'design_dev' ? `第 ${invalid + 1} 行请填写 SKU，并添加产品图或包装图。` : `第 ${invalid + 1} 行请填写 SKU。`); return }
     onSubmit(orders)
   }
-  return <div onPaste={paste} className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-5">
-    <div className="flex flex-wrap items-center gap-3 text-sm">
-      <UiButton icon={Plus} disabled={disabled || orders.length >= MAX_DESIGN_DEV_IMPORT_ORDERS} onClick={() => setOrders((current) => [...current, blankOrder(origin)])}>添加行</UiButton>
-      <span className="text-xs text-muted">共 {orders.length} 行 / 最多 {MAX_DESIGN_DEV_IMPORT_ORDERS} 行</span>
-      <span className="ml-auto text-xs text-muted">选中单元格后可粘贴 Excel 区域；图片单元格可 Ctrl+V 粘贴图片。</span>
+  const setHeight = (value: number) => { setRowHeight(value); setHeightInput(String(value)) }
+  return <>
+    <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-auto p-5" onPaste={(event) => paste(event)}>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-2 text-sm text-[#42645a]">添加行数
+          <input aria-label="添加行数" type="number" min={1} max={remaining} step={1} disabled={busy || !remaining} value={rowsToAdd}
+            onChange={(event) => setRowsToAdd(event.target.value)} onPaste={(event) => event.stopPropagation()}
+            onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addRows() } }}
+            className="h-9 w-20 rounded-md border border-border bg-white px-2 text-sm outline-none focus:border-primary disabled:bg-slate-50" />行
+        </label>
+        <UiButton icon={Plus} disabled={busy || !remaining} onClick={addRows}>添加</UiButton>
+        <span className="text-xs text-muted">共 {rows.length} 行 / 最多 {GRID_MAX_ROWS} 行</span>
+        <UiButton icon={Download} disabled={busy} onClick={() => void download()}>下载 Excel 模板</UiButton>
+        <UiButton icon={Upload} disabled={busy} onClick={() => inputRef.current?.click()}>导入 Excel</UiButton>
+        <input ref={inputRef} type="file" accept=".xlsx" aria-label="导入工费单 Excel" disabled={busy} className="hidden"
+          onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void importFile(file) }} />
+        <ProductionGridColumnSettings role={origin} order={columnOrder} displayColumns={columns} defaultColumns={laborEntryColumns(origin)} disabled={busy}
+          onChange={(order) => { setColumnOrder(order); if (!saveLaborEntryColumnOrder(origin, order)) setWarning('字段顺序已生效，但浏览器未能保存。') }} />
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2 text-sm text-[#42645a]">
+          <span>行高</span><div role="group" aria-label="行高" className="flex overflow-hidden rounded-md border border-border">
+            {([{ label: '低', height: 41 }, { label: '中', height: 81 }, { label: '高', height: 121 }]).map((option) => <button key={option.label} type="button" aria-pressed={rowHeight === option.height} disabled={busy}
+              onClick={() => setHeight(option.height)} className={`h-9 w-11 border-r border-border last:border-r-0 disabled:opacity-50 ${rowHeight === option.height ? 'bg-[#e5f4ef] font-semibold text-brand' : 'bg-white hover:bg-[#f5f8f8]'}`}>{option.label}</button>)}
+          </div>
+          <label className="flex items-center gap-1 text-xs text-muted">自定义<input aria-label="自定义行高" type="number" min={41} max={200} step={1} value={heightInput} disabled={busy}
+            onChange={(event) => { const value = event.target.value; setHeightInput(value); if (/^\d+$/.test(value) && Number(value) >= 41 && Number(value) <= 200) setRowHeight(Number(value)) }}
+            onBlur={() => setHeightInput(String(rowHeight))} className="h-9 w-[68px] rounded-md border border-border bg-white px-2 text-sm text-[#2a3c45] outline-none focus:border-primary" />px</label>
+        </div>
+      </div>
+      <p className="text-xs text-muted">{origin === 'design_dev' ? '填写 SKU，添加产品图或包装图后直接提交老板审核；报价员为本人。' : '填写 SKU 后创建工费单，进入报价处理。'}其他字段选填。</p>
+      {error && <p role="alert" className="whitespace-pre-line rounded bg-danger-surface p-2 text-sm text-danger">{error}</p>}
+      {warning && <p role="status" className="whitespace-pre-line rounded bg-warning-surface p-2 text-sm text-warning">{warning}</p>}
+      <ProductionOrderGridTable key={`${origin}:${columnOrder.join(',')}`} creationRole={origin} displayColumns={columns} requiredFields={laborEntryRequiredFields} requireProductImage={false}
+        ariaLabel="工费单编辑表格" rows={rows} busy={busy} rowHeight={rowHeight} onUpdate={update} onFiles={addFiles}
+        onRemoveFile={(id, index) => { if (!busy) setRows((current) => current.map((row) => row.rowId === id ? { ...row, attachments: row.attachments?.filter((_, i) => i !== index) } : row)) }}
+        onDelete={(id) => { if (!busy) setRows((current) => current.filter((row) => row.rowId !== id)) }} onPaste={paste} onFill={fill} />
     </div>
-    {error && <p role="alert" className="rounded bg-danger-surface p-2 text-sm text-danger">{error}</p>}
-    <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-border">
-      <table className="w-full min-w-[1900px] table-fixed border-separate border-spacing-0 text-left text-xs text-[#40525b]">
-        <colgroup><col style={{ width: 44 }} />{textColumns.map((column) => <col key={column.key} style={{ width: column.width }} />)}{imageColumns.map((column) => <col key={column.key} style={{ width: 150 }} />)}<col style={{ width: 54 }} /></colgroup>
-        <thead className="sticky top-0 z-10 bg-[#f4f7f7]"><tr>{['行号', ...textColumns.map((column) => column.label), ...imageColumns.map((column) => column.label), '操作'].map((label) => <th key={label} className={`border-b border-r border-[#dce5e5] bg-[#f4f7f7] px-2 py-2 font-semibold ${label === '操作' ? 'sticky right-0 z-20 shadow-[-1px_0_0_#dce5e6]' : ''}`}>{label}</th>)}</tr></thead>
-        <tbody>{orders.map((order, row) => <tr key={order.id}>
-          <td className="border-b border-r border-[#e6ecec] px-3">{row + 1}</td>
-          {textColumns.map((column, col) => <td key={column.key} data-grid-cell={row * textColumns.length + col} className="border-b border-r border-[#e6ecec] p-0">{column.key === 'style' ? <div className="relative flex h-10 items-center px-2"><DataWorkspaceSelectTag value={order.style || '请选择'} /><select aria-label={`第${row + 1}行${column.label}`} value={order.style} onChange={(event) => update(row, 'style', event.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0"><option value="">请选择</option>{STYLE_OPTIONS.map((style) => <option key={style}>{style}</option>)}</select><ChevronDown size={13} className="pointer-events-none absolute right-2 text-[#607078]" /></div> : <input aria-label={`第${row + 1}行${column.label}`} value={order[column.key]} onChange={(event) => update(row, column.key, event.target.value)} className="h-10 w-full bg-transparent px-2 outline-none focus:bg-[#f7fbf8]" />}</td>)}
-          {imageColumns.filter((column) => origin === 'design_dev' || column.key !== 'packagingImages').map((column) => <td key={column.key} data-image-cell data-row={row} data-slot={column.key} tabIndex={0} aria-label={`第${row + 1}行${column.label}，点击后可粘贴图片`} className="border-b border-r border-[#e6ecec] p-1"><div className="flex h-10 items-center gap-1 overflow-x-auto">{order[column.key].map((image) => <span key={image.id} className="relative size-8 shrink-0"><img src={image.url} alt={image.name} title={image.name} className="size-full rounded border border-border object-cover" /><button type="button" aria-label={`删除${image.name}`} onClick={() => removeImage(row, column.key, image.id)} className="absolute -right-1 -top-1 rounded-full bg-white text-danger">×</button></span>)}<button type="button" aria-label={`第${row + 1}行添加${column.label}`} onClick={() => { targetRef.current = { row, slot: column.key }; fileRef.current?.click() }} className="grid size-7 shrink-0 place-items-center rounded border border-dashed border-border-strong text-brand"><Plus size={14} /></button></div></td>)}
-          <td className="sticky right-0 z-[1] border-b border-[#e6ecec] bg-white text-center shadow-[-1px_0_0_#dce5e6]"><button type="button" aria-label={`删除第${row + 1}行`} disabled={orders.length === 1} onClick={() => setOrders((current) => current.filter((_, index) => index !== row))} className="grid size-8 place-items-center text-danger disabled:opacity-40"><Trash2 size={14} /></button></td>
-        </tr>)}</tbody>
-      </table>
-      <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={(event) => { const target = targetRef.current; if (target) addImages(target.row, target.slot, Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = '' }} />
-    </div>
-    <div className="flex justify-end gap-2 border-t border-border pt-3"><UiButton disabled={disabled} onClick={onCancel}>取消</UiButton><UiButton variant="primary" disabled={disabled} onClick={submit}>提交生产单</UiButton></div>
-  </div>
+    <footer className="flex shrink-0 justify-end gap-2 border-t border-border px-5 py-4"><UiButton disabled={busy} onClick={onCancel}>取消</UiButton><UiButton variant="primary" disabled={busy} onClick={submit}>{disabled ? '提交中…' : '提交工费单'}</UiButton></footer>
+  </>
 }

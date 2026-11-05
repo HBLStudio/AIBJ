@@ -27,6 +27,23 @@ test('one rejected product does not prevent other products from being created', 
   assert.match(result.failures[0].message, /BAD.png/)
 })
 
+test('CAD is optional and sent under its own field without mixing product images', async (t) => {
+  const calls: Array<{ imageFields: string[]; cadImageFields: string[] }> = []
+  t.mock.method(globalThis, 'fetch', async (_url: unknown, init: RequestInit) => {
+    const form = init.body as FormData
+    const [item] = JSON.parse(String(form.get('products')))
+    calls.push(item)
+    assert.equal(item.imageFields.length, 1)
+    assert.equal((form.get(item.imageFields[0]) as File).name, `${item.sku}.png`)
+    if (item.cadImageFields.length) assert.equal((form.get(item.cadImageFields[0]) as File).name, 'cad.png')
+    return Response.json({ records: [{ localId: item.sku }] })
+  })
+  const cad = { ...product('CAD'), cadImages: [{ ...product('drawing').images[0], name: 'cad.png' }] }
+  const result = await submitQuoteProducts([cad, product('EMPTY-CAD')])
+  assert.deepEqual(result.savedProductIds, ['CAD', 'EMPTY-CAD'])
+  assert.deepEqual(calls.map((item) => item.cadImageFields.length), [1, 0])
+})
+
 test('invalid fields and image preparation failures stay local to their product and identify the image', async (t) => {
   const calls: string[] = []
   t.mock.method(globalThis, 'fetch', async (_url: unknown, init: RequestInit) => {

@@ -613,6 +613,11 @@ test('labor detail maps salesperson, follower, purchaser and quoter separately',
     final_amount: null,
   }
   const mapped = mapLaborDetail(row, related)
+  const listed = mapLaborList({ ...row, list_salesperson: related.payload.fields.业务员 })
+  assert.equal(listed.salesperson?.name, '吴晓霞')
+  assert.equal(listed.salesperson?.unionId, 'on-sales')
+  assert.equal(mapLaborList(row).salesperson?.name, '向太琴')
+  assert.equal(mapLaborList({ ...row, fields: {} }).salesperson, null)
   assert.equal(mapped.salesperson?.name, '吴晓霞')
   assert.equal(mapped.salesperson?.unionId, 'on-sales')
   assert.equal(mapped.follower?.name, '卢雪萍')
@@ -667,4 +672,12 @@ test('contract summary counts empty and unknown statuses as 未下发', () => {
     ]),
     { total: 3, byStatus: { 已撤回: 2, 未下发: 1 } },
   )
+})
+
+
+test('labor list exposes the normalized SQL order type and handles missing values', () => {
+  const row = { fields: {}, list_order_type: '样品' } as LaborQueryRow
+  assert.equal(mapLaborList(row).orderType, '样品')
+  assert.equal(mapLaborList({ ...row, list_order_type: '' }).orderType, null)
+  assert.equal(mapLaborList({ ...row, list_order_type: undefined }).orderType, null)
 })

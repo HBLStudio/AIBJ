@@ -99,6 +99,23 @@ test('keeps a placeholder when DISPIMG has no matching cell image binary', async
   assert.deepEqual(result.warnings, ['第2行图片1不是可预览的图片文件或 URL，已保留为待补图片位。'])
 })
 
+test('imports optional CAD columns separately from product images', async () => {
+  const headers = [...HEADERS, 'CAD 图1']
+  const strings = [...headers, '描述', 'S925', '戒指', '客户', 'https://example.com/product.png', 'https://example.com/cad.png']
+  const sheet = `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRow(1, headers.map((_, index) => sharedCell(`${String.fromCharCode(65 + index)}1`, index)).join(''))}${sheetRow(2, Array.from({ length: 6 }, (_, index) => sharedCell(`${String.fromCharCode(65 + index)}2`, index + 6)).join(''))}</sheetData></worksheet>`
+  const buffer = await packWorkbook({
+    '[Content_Types].xml': contentTypes(), '_rels/.rels': ROOT_RELS,
+    'xl/workbook.xml': WORKBOOK, 'xl/_rels/workbook.xml.rels': WORKBOOK_RELS,
+    'xl/sharedStrings.xml': sharedStringsXml(strings), 'xl/worksheets/sheet1.xml': sheet,
+  })
+  const result = await parseExcelProductsBuffer('cad.xlsx', buffer)
+  assert.deepEqual(result.warnings, [])
+  assert.equal(result.products[0]?.images.length, 1)
+  assert.equal(result.products[0]?.images[0]?.url, 'https://example.com/product.png')
+  assert.equal(result.products[0]?.cadImages?.length, 1)
+  assert.equal(result.products[0]?.cadImages?.[0]?.url, 'https://example.com/cad.png')
+})
+
 test('still reads floating drawing pictures by cell anchor', async () => {
   const strings = [...HEADERS, '描述', 'S925', '戒指', '客户']
   const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetData>${headerRow()}${sheetRow(2, `${sharedCell('A2', 5)}${sharedCell('B2', 6)}${sharedCell('C2', 7)}${sharedCell('D2', 8)}<c r="E2"/>`)}</sheetData><drawing r:id="rId1"/></worksheet>`

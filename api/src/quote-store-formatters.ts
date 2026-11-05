@@ -101,7 +101,7 @@ export function quoteImageIdentity(image: Record<string, unknown>) {
   return token ? `token:${token}` : ''
 }
 
-export function productImages(localId: string, feishuRecordId: string | null, value: unknown) {
+export function productImages(localId: string, feishuRecordId: string | null, value: unknown, label = '产品图片') {
   return normalizeQuoteImageMetadata(value).flatMap((attachment, index) => {
     const assetId = text(attachment.asset_id)
     const fileToken = text(attachment.file_token)
@@ -112,6 +112,6 @@ export function productImages(localId: string, feishuRecordId: string | null, va
         : null
     const id = quoteImageIdentity(attachment)
 
-    return url ? [{ url, name: text(attachment.name) || `产品图片 ${index + 1}`, ...(id ? { id } : {}) }] : []
+    return url ? [{ url, name: text(attachment.name) || `${label} ${index + 1}`, ...(id ? { id } : {}) }] : []
   })
 }

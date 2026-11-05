@@ -9,6 +9,7 @@ import {
 } from "./k-gold-plain-chain.js";
 import { pearlLiveAmount } from "./pearl-pricing.js";
 import { parseRecognitionResult } from "./recognition.js";
+import { readQuoteCastingWeight } from "./quote-casting-weight.js";
 import { getGoldValueRule, isGoldMaterial, isSilverMaterial } from "./quote-material.js";
 export { getGoldValueRule, isGoldMaterial, isSilverMaterial } from "./quote-material.js";
 
@@ -256,7 +257,7 @@ function recognitionSpec(fields: Record<string, unknown>) {
 }
 
 function specChainLengthMeters(fields: Record<string, unknown>) {
-  const specText = [normalizedText(fields.规格), recognitionSpec(fields)].filter(Boolean).join("；");
+  const specText = (Object.hasOwn(fields, "规格") ? normalizedText(fields.规格) : recognitionSpec(fields)) ?? "";
   const match = specText.match(/链长\s*[：:]\s*([-+]?\d+(?:\.\d+)?)\s*(inch|in|英寸|cm|厘米|mm|毫米|m|米)?/i);
   return match ? parseLengthMeters(`${match[1]}${match[2] ?? ""}`) : null;
 }
@@ -412,13 +413,7 @@ export function calculateQuoteCostTotals(breakdown: QuoteCalculationBreakdown): 
 }
 
 export function calculateCastingWeight(fields: Record<string, unknown>) {
-  const direct = fields.倒模重量;
-  if (direct != null && String(direct).trim()) return number(direct);
-  const raw = fields.识别结果;
-  if (!raw) return 0;
-  const recognition = parseRecognitionResult(raw);
-  const match = String(recognition?.倒模重量 ?? "").match(/\d+(?:\.\d+)?/);
-  return number(match?.[0]);
+  return readQuoteCastingWeight(fields) ?? 0;
 }
 
 function emptyBreakdown(): QuoteCalculationBreakdown {
@@ -547,6 +542,10 @@ export function normalizeStoredCalculation(material: string, calculation: Stored
   const styleText = String(sourceFields?.款式 ?? "").trim();
   const totalWeight = number(sourceFields?.半成品重量) + (hasCastingWeight(material, String(sourceFields?.款式 ?? "")) ? calculateCastingWeight(sourceFields ?? {}) : 0);
   if (!hasCastingFee(material, String(sourceFields?.款式 ?? ""))) breakdown.倒模费 = 0;
+  else if (fields && calculateCastingWeight(fields) !== calculateCastingWeight(calculation.inputs.fields)) {
+    const previousAutomaticFee = roundedAmount(calculateCastingWeight(calculation.inputs.fields) * 0.4);
+    if (previousAutomaticFee > 0 && breakdown.倒模费 === previousAutomaticFee) breakdown.倒模费 = roundedAmount(calculateCastingWeight(fields) * 0.4);
+  }
   if (styleText) {
     for (const [key, groups] of Object.entries(COST_ITEM_GROUPS) as Array<[keyof QuoteCalculationBreakdown, readonly string[]]>) {
       if (!groups.some((group) => isDetailGroupAllowed(styleText, material, group))) breakdown[key] = 0;

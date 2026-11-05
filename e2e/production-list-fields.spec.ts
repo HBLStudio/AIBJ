@@ -139,7 +139,7 @@ test('all creation fields show by default, including old hidden preferences, zer
   await page.addInitScript(() => localStorage.setItem('aibj.production-table-columns.v1', JSON.stringify({ order: ['sku', 'createdAt'], hidden: ['salesperson', 'orderQuantity', 'remark'] })))
   await page.goto('/production-orders')
   await expect(page.locator('tbody tr')).toHaveCount(2, { timeout: 20000 })
-  for (const { key } of allGridColumns) await expect(header(page, productionFields.find((field) => field.id === (key === 'handlerId' ? 'handler' : key))!.label)).toHaveCount(1)
+  for (const { key } of allGridColumns.filter(({ key }) => key !== 'confirmedLaborFee')) await expect(header(page, productionFields.find((field) => field.id === (key === 'handlerId' ? 'handler' : key))!.label)).toHaveCount(1)
   for (const label of ['业务生产要求', '跟单生产要求']) await expect(header(page, label)).toHaveCount(1)
   for (const { slot } of allGridAttachmentColumns) await expect(header(page, productionFields.find((field) => field.id === (slot === 'productImages' ? 'image' : slot))!.label)).toHaveCount(1)
   await expect(await cell(page, '下单数量')).toHaveText('0')

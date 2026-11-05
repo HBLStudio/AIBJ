@@ -61,9 +61,7 @@ export function ensureCastingFeeRow(
   if (suppressed || !hasCastingFee(material, style)) return withoutCastingFee;
   const existing = rows.find((row) => row.groupKey === "倒模费");
   const weight = calculateCastingWeight(fields);
-  // Keep an existing row when the product weight is blank/zero. Saved subtotals
-  // can be intentional manual values, and dropping the row would reset the fee.
-  if (!(weight > 0)) return existing ? rows : withoutCastingFee;
+  if (!(weight > 0) && !existing) return withoutCastingFee;
   const automaticSubtotal = existing
     ? formatCalculationNumber(Number(existing.unitPrice || "0") * Number(existing.quantity || "0"))
     : "";

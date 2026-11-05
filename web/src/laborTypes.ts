@@ -39,9 +39,11 @@ export type LaborListRecord = {
   material?: string | null
   style?: string | null
   supplierName: string | null
+  orderType?: string | null
   laborType: string | null
   laborStatus: string | null
   contractStatus: string | null
+  salesperson?: LaborPerson | null
   quoter: LaborPerson | null
   purchaser: LaborPerson | null
   finalAmount: number | null
@@ -106,13 +108,15 @@ export const laborFields: WorkspaceField[] = [
   laborField('legacyLaborId', '旧工费ID', 'text', 168),
   laborField('supplier', '供应商', 'text', 140),
   laborField('quantity', '下单数量', 'number', 96),
+  laborField('orderType', '订单类型', 'text', 128, { options: ['大货', '样品'] }),
   laborField('laborType', '工费类型', 'text', 128, { options: laborTypeOptions }),
   laborField('laborStatus', '流程状态', 'status', 128, { options: laborStatusOptions }),
   laborField('orderStatus', '下单状态', 'status', 128, { options: orderStatusOptions }),
+  laborField('salesperson', '业务员', 'person', 128),
   laborField('quoter', '报价员', 'person', 128),
   laborField('finalAmount', '最终价格', 'number', 128),
   laborField('purchaseCost', '采购成本', 'number', 128),
-  laborField('plateFee', '版费', 'number', 128),
+  laborField('plateFee', '业务报给客户的版费', 'number', 128),
   laborField('finalPlateFee', '最终版费', 'number', 128),
   laborField('updatedAt', '更新时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   laborField('recordId', '记录 ID', 'text', 168),
@@ -120,7 +124,7 @@ export const laborFields: WorkspaceField[] = [
 ]
 
 export const defaultLaborColumnOrder = laborFields.map((field) => field.id)
-export const defaultLaborVisibleFields = ['image', 'materialStyle', 'sku', 'relatedQuoteId', 'legacyLaborId', 'productionRequirements', 'supplier', 'laborType', 'laborStatus', 'orderStatus', 'quoter', 'finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee', 'updatedAt']
+export const defaultLaborVisibleFields = ['image', 'materialStyle', 'sku', 'relatedQuoteId', 'legacyLaborId', 'productionRequirements', 'supplier', 'orderType', 'laborType', 'laborStatus', 'orderStatus', 'salesperson', 'quoter', 'finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee', 'updatedAt']
 export const laborColumnStorageKey = 'aibj.labor-table-columns.v2'
 export const laborFieldById = new Map(laborFields.map((field) => [field.id, field]))
 
@@ -137,9 +141,11 @@ export function laborFieldValue(field: string, record: LaborListRecord): string 
   if (field === 'legacyLaborId') return record.legacyLaborId ?? ''
   if (field === 'supplier') return record.supplierName ?? ''
   if (field === 'quantity') return record.quantity ?? ''
+  if (field === 'orderType') return record.orderType ?? ''
   if (field === 'laborType') return record.laborType ?? ''
   if (field === 'laborStatus') return record.laborStatus ?? ''
   if (field === 'orderStatus') return displayContractStatus(record.contractStatus)
+  if (field === 'salesperson') return record.salesperson?.name ?? ''
   if (field === 'quoter') return record.quoter?.name ?? ''
   if (field === 'finalAmount') return record.finalAmount === null ? '' : String(record.finalAmount)
   if (field === 'purchaseCost') return record.purchaseCost === null ? '' : String(record.purchaseCost)

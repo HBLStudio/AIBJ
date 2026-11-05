@@ -44,9 +44,8 @@ export const productionColumnHelp: Record<string, FieldHelp> = {
   quoter: { meaning: '确认供应商时指定的报价员，负责后续工费处理。', values: '系统提供的在职报价员候选。', edit: supplierEdit },
   purchaser: { meaning: '供应商名录中关联的采购员。', values: '人员姓名；随供应商匹配。', edit: '列表只读，修改供应商后自动匹配。' },
   supplier: { meaning: '当前跟单确认的供货方。', values: '供应商名录中的有效供应商，须关联采购员。', edit: supplierEdit },
-  laborFlow: { meaning: '跟单确认供应商时选择是否需要工费审核。', values: '是、否；选择否沿用易发配件或 K 金的现有校验，历史未选择时为空。', edit: '当前跟单员或具备对应权限的管理员可在待确认供应商阶段用复选框预选并保存；确认供应商时会自动带入，仍可核对后提交。' },
+  laborFlow: { meaning: '跟单确认供应商时选择是否需要工费审核。', values: '是、否；选择否沿用易发配件或 K 金的现有校验，历史未选择时默认按是处理。', edit: '当前跟单员或具备对应权限的管理员可在待确认供应商阶段用复选框预选并保存；确认供应商时会自动带入，仍可核对后提交。' },
   supplierUnitPrice: { meaning: '关联报价或创建资料中的供应商单价。', values: '来源金额，可为空。', edit: sourceOnly },
-  confirmedLaborFee: { meaning: '报价员建单时填写的工费参考金额。', values: '保留建单金额，允许 0 或为空；不代表关联工费流程的最新审核金额。', edit: '报价员在建单时填写；列表只读，不随工费审核结果更新。' },
   supplierNote: { meaning: '关联报价或创建资料中的供应商备注。', values: '来源文本，可为空。', edit: sourceOnly },
   gramWeight: { meaning: '产品资料中的克重。', values: '不小于 0 的数字，单位为克，可为空。', edit: salesEdit },
   castingWeight: { meaning: '产品资料中的倒模重量。', values: '不小于 0 的数字，单位为克，可为空。', edit: salesEdit },
@@ -68,7 +67,7 @@ export function productionColumnHelpDetails(field: WorkspaceField, records: Prod
   if (!help) return null
   const statusValues = field.id === 'status' ? [...new Set([...(field.options ?? []).map((value) => productionStatusDisplayLabel(value, null, null)), '业务确认样品', '业务确认大货', '报价处理工费', '老板审核工费'])].join('、') : null
   const values = help.values ?? statusValues ?? (field.options?.length ? field.options.join('、') : field.type === 'number' ? '不小于 0 的数字，可为空；明确的 0 保留。' : '文本，可为空。')
-  const baseRead = field.id === 'confirmedLaborFee' ? '仅具备生产工作台访问权限的报价员及超级管理员可阅读，仍受记录可见范围限制；含普通业务员角色且非超级管理员时不可见。' : productionListRestrictedFields.has(field.id)
+  const baseRead = productionListRestrictedFields.has(field.id)
     ? '具备工作台访问权限的超级管理员、跟单员、设计开发、报价员、生产数据只读身份可阅读，仍受生产单可见范围限制；含普通业务员角色且非超级管理员时不可见。'
     : '有生产数据工作台访问权限且记录可见的用户可阅读；业务负责人看本人归属、跟单员看本人负责，超级管理员和生产数据只读角色可看全部。'
   const read = baseRead + (['sku', 'followerSku'].includes(field.id) ? '含普通业务员角色且非超级管理员时，跟单 SKU 在合同已下发或已变更后才可阅读；此前 SKU 列展示业务 SKU。' : '')

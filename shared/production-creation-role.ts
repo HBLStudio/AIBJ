@@ -5,6 +5,11 @@ export const PRODUCTION_CREATION_ROLES = [
 ] as const
 export type ProductionCreationRole = (typeof PRODUCTION_CREATION_ROLES)[number]['code']
 
+/** Design and quoter entry now creates a local labor record from the labor workspace. */
+export function productionWorkspaceCreationRoles(roles: Iterable<string>, authorizedRoles?: Iterable<string>): ProductionCreationRole[] {
+  return productionCreationRoles(roles, authorizedRoles).filter((role) => role === 'sales')
+}
+
 export function productionCreationRoles(roles: Iterable<string>, authorizedRoles?: Iterable<string>): ProductionCreationRole[] {
   const assigned = new Set(roles)
   const authorized = authorizedRoles ? new Set(authorizedRoles) : null

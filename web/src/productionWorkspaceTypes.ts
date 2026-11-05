@@ -52,7 +52,7 @@ export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(t
 const legacyCreateMethodLabels = new Set(['报价系统', 'Excel 直建', '涨价', '样品转大货'])
 
 export function normalizeProductionColumnFilters(filters: WorkspaceColumnFilter[]) {
-  return filters.filter((filter) => filter.field !== 'cadResult').map((filter) => {
+  return filters.filter((filter) => !['cadResult', 'confirmedLaborFee'].includes(filter.field)).map((filter) => {
     if (filter.field === 'status') {
       const values = [...new Set(filter.values.flatMap((value) => value === '已完成' ? ['入库发货'] : value === '已作废' ? ['退货', '作废'] : [value]))]
       return { ...filter, values }
@@ -152,7 +152,6 @@ export const productionFields: WorkspaceField[] = [
   productionField('supplier', '供应商', 'text', 160),
   productionField('laborFlow', '需要工费审核', 'status', 164, { options: ['是', '否'] }),
   productionField('supplierUnitPrice', '单价', 'number', 112),
-  productionField('confirmedLaborFee', '确认工费', 'number', 112),
   productionField('supplierNote', '供应商备注', 'text', 240),
   productionField('gramWeight', '克重', 'number', 100),
   productionField('castingWeight', '倒模重量', 'number', 112),
@@ -193,6 +192,7 @@ export function productionFollowerHidesRestrictedFields(canSalesAct: boolean, ca
 }
 
 export function productionFieldValue(field: string, record: ProductionListRecord): string {
+  if (field === 'laborFlow') return record.laborFlow === '否' ? '否' : '是'
   if (productionListTextFields.some((id) => id === field) || productionListNumberFields.some((id) => id === field)) return record[field as (typeof productionListTextFields)[number] | (typeof productionListNumberFields)[number]] ?? ''
   if (productionListBooleanFields.some((id) => id === field)) {
     const value = record[field as (typeof productionListBooleanFields)[number]]

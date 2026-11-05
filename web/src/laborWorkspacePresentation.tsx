@@ -62,9 +62,11 @@ export function displayValue(field: string, record: LaborListRecord) {
   if (field === 'legacyLaborId') return <LegacyRecordLink id={record.legacyLaborId} url={record.legacyLaborUrl} recordType="工费" className="font-mono text-xs text-[#087f68] underline decoration-[#b9d8cf] underline-offset-2 hover:text-[#066b58]" />
   if (field === 'supplier') return record.supplierName || '未填写'
   if (field === 'quantity') return record.quantity || '未填写'
+  if (field === 'orderType') return record.orderType ? <DataWorkspaceSelectTag value={record.orderType} /> : '未填写'
   if (field === 'laborType') return record.laborType ? <DataWorkspaceSelectTag value={record.laborType} /> : '未填写'
   if (field === 'laborStatus') return <StatusBadge>{record.laborStatus || '未知状态'}</StatusBadge>
   if (field === 'orderStatus') return <StatusBadge>{displayContractStatus(record.contractStatus)}</StatusBadge>
+  if (field === 'salesperson') return record.salesperson ? <PersonBadge person={{ name: record.salesperson.name, unionId: record.salesperson.unionId }} /> : <span className="text-[#607078]">未分配</span>
   if (field === 'quoter') return record.quoter ? <PersonBadge person={{ name: record.quoter.name, unionId: record.quoter.unionId }} /> : <span className="text-[#607078]">未分配</span>
   if (field === 'finalAmount') return formatLaborAmount(record.finalAmount)
   if (field === 'purchaseCost') return formatLaborAmount(record.purchaseCost)

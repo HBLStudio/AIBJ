@@ -1,4 +1,5 @@
 import { useDetailErrorNotification } from './DetailErrorNotifications'
+import { createPortal } from 'react-dom'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { ArrowRightLeft, Check, RotateCcw, Send, X, Zap } from 'lucide-react'
@@ -209,7 +210,7 @@ export function QuoteWorkflowActions({ recordId, recordTitle, status, roles, ena
   </>
   return <>
     {compact ? triggers : <div className="flex flex-wrap items-center justify-end gap-2 rounded-lg border border-[#dce5e6] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.035)]">{triggers}</div>}
-    {dialogOpen && <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) closeDialog() }}>
+    {dialogOpen && typeof document !== 'undefined' ? createPortal(<div className="ui-overlay fixed inset-0 z-[120] flex items-center justify-center p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) { event.preventDefault(); closeDialog() } }}>
       <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="quote-workflow-title" className="ui-dialog w-full max-w-md overflow-hidden rounded-xl border border-[#dce5e6] bg-white shadow-2xl">
         <header className="flex items-center justify-between border-b border-[#e5ebec] px-5 py-4">
           <div><h2 id="quote-workflow-title" className="text-base font-semibold text-[#2a3c45]">{actionTitle}</h2>{!enabled && <p className="mt-1 text-xs text-[#607078]">当前为模拟身份，仅用于查看可用动作</p>}</div>
@@ -234,6 +235,6 @@ export function QuoteWorkflowActions({ recordId, recordTitle, status, roles, ena
           <UiButton type="button" disabled={!enabled || confirmDisabled} onClick={() => void run()} className="px-4" variant={selectedAction === 'return' ? 'warning' : 'primary'} size="md" icon={Check} iconSize={15}>{confirmLabel}</UiButton>
         </footer>
       </section>
-    </div>}
+    </div>, document.body) : null}
   </>
 }

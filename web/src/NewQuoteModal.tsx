@@ -177,6 +177,7 @@ export function NewQuoteModal({
   useEffect(() => {
     if (tab === "excel" || busy) return;
     const listener = (event: globalThis.ClipboardEvent) => {
+      if (event.defaultPrevented) return;
       const files = clipboardImageFiles(event.clipboardData);
       if (!files.length) return;
       event.preventDefault();
@@ -249,9 +250,8 @@ export function NewQuoteModal({
       pasteTargetProductIdRef.current = null;
       setPasteTargetProductId(null);
     }
-    products
-      .find((product) => product.id === id)
-      ?.images.forEach(releaseDraftImage);
+    const removed = products.find((product) => product.id === id);
+    if (removed) releaseProductImages([removed]);
     setProducts((current) => current.filter((product) => product.id !== id));
     setFieldErrors((current) => {
       const next = { ...current };

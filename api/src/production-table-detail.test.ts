@@ -39,7 +39,7 @@ for (const role of ['super_admin', 'sales', 'quoter', 'design_dev', 'order_follo
     if (role !== 'sales') {
       assert.equal(body.supplier, '测试供应商')
       assert.equal(body.supplierUnitPrice, '5')
-      assert.equal(body.confirmedLaborFee, role === 'super_admin' || role === 'quoter' ? '6' : undefined)
+      assert.equal(body.confirmedLaborFee, undefined)
       assert.equal(Object.hasOwn(body.payload, 'confirmedLaborFee'), role === 'super_admin' || role === 'quoter')
     } else {
       assert.equal(body.supplier, null)

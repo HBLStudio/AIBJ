@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { productionCreationRoles, resolveProductionCreationRole } from './production-creation-role.js'
+import { productionCreationRoles, productionWorkspaceCreationRoles, resolveProductionCreationRole } from './production-creation-role.js'
 
 test('multi-role creators explicitly choose the workflow identity', () => {
   assert.deepEqual(productionCreationRoles(['sales', 'quoter']), ['sales', 'quoter'])
@@ -25,4 +25,14 @@ test('single-role compatibility and identity authorization', () => {
   assert.equal(resolveProductionCreationRole(['order_follower'], 'sales'), null)
   assert.equal(resolveProductionCreationRole(['super_admin'], 'design_dev'), 'design_dev')
   assert.deepEqual(productionCreationRoles(['sales']), ['sales'])
+})
+
+test('production workspace creation is reserved for sales; design and quoter use local labor entry', () => {
+  assert.deepEqual(productionWorkspaceCreationRoles(['sales']), ['sales'])
+  assert.deepEqual(productionWorkspaceCreationRoles(['super_admin']), ['sales'])
+  assert.deepEqual(productionWorkspaceCreationRoles(['sales', 'quoter']), ['sales'])
+  for (const roles of [['design_dev'], ['quoter'], ['sales', 'design_dev'], ['sales', 'design_dev', 'quoter']]) {
+    assert.deepEqual(productionWorkspaceCreationRoles(roles), [])
+  }
+  assert.deepEqual(productionWorkspaceCreationRoles(['super_admin', 'sales', 'design_dev', 'quoter']), ['sales'])
 })

@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto'
 import { imageContentType } from '../../shared/image-content-type.js'
 import { readQuoteCreationBatch } from './quote-creation-batch.js'
 
-type ProductInput = { description?: string; material?: string; style?: string; customer?: string; sku?: string; imageFields?: string[] }
+type ProductInput = { description?: string; material?: string; style?: string; customer?: string; sku?: string; imageFields?: string[]; cadImageFields?: string[] }
 const MAX_PRODUCTS_JSON_CHARS = 500_000
 const productsInputSchema = z.array(z.object({
   description: z.string().trim().max(2_000).optional().default(''),
@@ -21,6 +21,7 @@ const productsInputSchema = z.array(z.object({
   customer: z.string().trim().max(200).optional().default(''),
   sku: z.string().trim().max(200).optional().default(''),
   imageFields: z.array(z.string().trim().min(1).max(120)).max(MAX_PRODUCT_IMAGES).optional().default([]),
+  cadImageFields: z.array(z.string().trim().min(1).max(120)).max(10).optional().default([]),
 })).min(1).max(100)
 
 export function parseProductsInput(value: unknown): ProductInput[] | null {
@@ -39,7 +40,7 @@ export function readQuoteCreationIdempotencyKey(value: string | string[] | undef
   return value.trim()
 }
 
-export function quoteCreationFingerprint(products: Array<{ description: string; material: string; style: string; customer: string; sku?: string; images: BaseImage[] }>) {
+export function quoteCreationFingerprint(products: Array<{ description: string; material: string; style: string; customer: string; sku?: string; images: BaseImage[]; cadImages?: BaseImage[] }>) {
   const normalized = products.map((product) => ({
     description: product.description,
     material: product.material,
@@ -51,6 +52,7 @@ export function quoteCreationFingerprint(products: Array<{ description: string; 
       mimetype: image.mimetype,
       sha256: createHash('sha256').update(image.buffer).digest('hex'),
     })),
+    ...((product.cadImages ?? []).length ? { cadImages: product.cadImages!.map((image) => ({ filename: image.filename, mimetype: image.mimetype, sha256: createHash('sha256').update(image.buffer).digest('hex') })) } : {}),
   }))
   return createHash('sha256').update(JSON.stringify(normalized)).digest('hex')
 }
@@ -101,6 +103,9 @@ export async function registerQuoteCreateRoute(app: FastifyInstance, config: App
       throw error
     }
     if (!Array.isArray(products) || products.length === 0 || products.length > 100) return reply.code(400).send({ error: 'invalid_products' })
+    if (products.some((product) => (product.cadImageFields ?? []).some((field) => !images.has(field)))) {
+      return reply.code(400).send({ error: 'product_cad_images_invalid' })
+    }
     const normalized = products.map((product) => {
       const imageFields = Array.isArray(product.imageFields) ? product.imageFields : []
       return {
@@ -110,9 +115,10 @@ export async function registerQuoteCreateRoute(app: FastifyInstance, config: App
         customer: String(product.customer ?? '').trim(),
         sku: String(product.sku ?? '').trim(),
         images: imageFields.map((field) => images.get(field)).filter((item): item is BaseImage => Boolean(item)),
+        cadImages: (Array.isArray(product.cadImageFields) ? product.cadImageFields : []).map((field) => images.get(field)).filter((item): item is BaseImage => Boolean(item)),
       }
     })
-    if (normalized.some((product) => !product.description || !product.material || !product.style || !product.customer || product.images.length === 0)) {
+    if (normalized.some((product) => !product.description || !product.material || !product.style || !product.customer || product.images.length === 0 || product.cadImages.length > 10)) {
       return reply.code(400).send({ error: 'product_fields_required' })
     }
     let localIds: string[]
@@ -134,7 +140,7 @@ export async function registerQuoteCreateRoute(app: FastifyInstance, config: App
       const code = error instanceof Error ? error.message : ''
       if (code === 'image_too_large' || code === 'image_total_too_large') return reply.code(413).send({ error: code })
       if (code === 'image_too_many') return reply.code(400).send({ error: code })
-      if (code === 'product_image_invalid' || code === 'product_image_type_invalid' || code === 'product_fields_required' || code === 'product_images_required' || code === 'image_too_small') return reply.code(400).send({ error: code })
+      if (code === 'product_image_invalid' || code === 'product_image_type_invalid' || code === 'product_fields_required' || code === 'product_images_required' || code === 'product_cad_images_invalid' || code === 'image_too_small') return reply.code(400).send({ error: code })
       if (code === 'quote_creation_idempotency_key_reused' || code === 'quote_creation_idempotency_key_invalid' || code === 'quote_creation_idempotency_in_progress') return reply.code(409).send({ error: code })
       return reply.code(500).send({ error: 'local_quote_create_failed' })
     }

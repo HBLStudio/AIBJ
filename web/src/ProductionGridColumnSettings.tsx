@@ -2,10 +2,11 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowDown, ArrowUp, Columns3, GripVertical, RotateCcw, X } from 'lucide-react'
 import type { ProductionCreationRole } from '../../shared/production-creation-role'
-import { creationGridDisplayColumns, gridColumnId } from './productionOrderGridModel'
+import { creationGridDisplayColumns, gridColumnId, type GridDisplayColumn } from './productionOrderGridModel'
 import { UiButton } from './UiButton'
 
-export function ProductionGridColumnSettings({ role, order, disabled, onChange }: {
+export function ProductionGridColumnSettings({ role, order, disabled, onChange, displayColumns, defaultColumns }: {
+  displayColumns?: GridDisplayColumn[]; defaultColumns?: GridDisplayColumn[]
   role: ProductionCreationRole; order: string[]; disabled: boolean; onChange: (order: string[]) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -13,7 +14,7 @@ export function ProductionGridColumnSettings({ role, order, disabled, onChange }
   const trigger = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLElement>(null)
   const titleId = useId()
-  const columns = creationGridDisplayColumns(role, order)
+  const columns = displayColumns ?? creationGridDisplayColumns(role, order)
   const move = (source: string, target: string) => {
     if (disabled || source === target) return
     const ids = columns.map(gridColumnId)
@@ -76,7 +77,7 @@ export function ProductionGridColumnSettings({ role, order, disabled, onChange }
           })}
         </ol>
         <footer className="flex justify-between border-t border-border px-4 py-3">
-          <UiButton icon={RotateCcw} disabled={disabled} onClick={() => onChange(creationGridDisplayColumns(role).map(gridColumnId))}>恢复默认</UiButton>
+          <UiButton icon={RotateCcw} disabled={disabled} onClick={() => onChange((defaultColumns ?? creationGridDisplayColumns(role)).map(gridColumnId))}>恢复默认</UiButton>
           <UiButton variant="primary" onClick={() => setOpen(false)}>完成</UiButton>
         </footer>
       </section>

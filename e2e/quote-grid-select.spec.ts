@@ -107,6 +107,22 @@ test('keeps HTML clipboard images with their source rows when headers reorder co
   await expect(dialog.getByRole('alert')).toHaveCount(0)
 })
 
+test('maps reordered CAD and product image columns independently', async ({ page }) => {
+  const dialog = page.getByRole('dialog', { name: '新建报价' })
+  await dialog.getByRole('textbox', { name: '第1行 SKU', exact: true }).evaluate((element) => {
+    const data = new DataTransfer()
+    const image = '<img src="data:image/png;base64,iVBORw0KGgo=">'
+    data.setData('text/html', `<table><tr><td>CAD图</td><td>产品图片</td><td>客户名称</td></tr><tr><td>${image}${image}</td><td>${image}</td><td>客户甲</td></tr><tr><td></td><td>${image}</td><td>客户乙</td></tr></table>`)
+    element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }))
+  })
+  await expect(dialog.locator('[data-image-row="0"][data-image-slot="cadImages"] img')).toHaveCount(2)
+  await expect(dialog.locator('[data-image-row="0"][data-image-slot="images"] img')).toHaveCount(1)
+  await expect(dialog.locator('[data-image-row="1"][data-image-slot="cadImages"] img')).toHaveCount(0)
+  await expect(dialog.locator('[data-image-row="1"][data-image-slot="images"] img')).toHaveCount(1)
+  await expect(dialog.getByRole('textbox', { name: '第2行 客户名称', exact: true })).toHaveValue('客户乙')
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+})
+
 test('does not append flattened clipboard images to HTML-positioned product cells', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: '新建报价' })
   await dialog.getByRole('combobox', { name: '第1行 材质' }).evaluate((element) => {

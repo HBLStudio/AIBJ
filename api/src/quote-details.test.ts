@@ -250,6 +250,21 @@ test("opening an already repaired detail set is idempotent", async () => {
   assert.equal(connected, false);
 });
 
+test("opening an approved quote does not persist an automatic fee repair", async () => {
+  let connected = false;
+  const pool = {
+    query: async <T>(sql: string) => sql.includes("quote_detail_sets")
+      ? { rows: [{ rows: [row("执抛费")], version: 8, casting_fee_suppressed: false }] as T[], rowCount: 1 }
+      : { rows: [] as T[], rowCount: 0 },
+    connect: async () => { connected = true; throw new Error("should_not_recalculate_approved_quote"); },
+  } as never;
+  await loadQuoteDetailRows(pool, {
+    id: "quote-id", version: 8, status: "approved",
+    payload: { fields: { 材质: "S925", 款式: "耳夹", 倒模重量: "23.5" } },
+  }, { autoRepairCastingFee: true });
+  assert.equal(connected, false);
+});
+
 test("reloading a manual casting-fee subtotal without product weight keeps it in pricing", async () => {
   const savedCastingFee = {
     ...row("倒模费"),

@@ -40,6 +40,8 @@ export type LaborQueryRow = Omit<QueueRow, 'sku' | 'quantity'> & {
   skip_labor_confirmation?: boolean | null
   created_at: string
   labor_id?: string | null
+  list_order_type?: string | null
+  list_salesperson?: unknown
   list_material?: string | null
   list_style?: string | null
   list_production_requirements?: string | null

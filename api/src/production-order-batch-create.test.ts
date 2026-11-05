@@ -9,10 +9,11 @@ import path from 'node:path'
 import { loadConfig } from '../../shared/config.js'
 import { registerProductionOrderRoutes } from './production-orders.js'
 import { registerProductionWorkspaceRoutes } from './production-order-workspace.js'
+import { productionListExtraValues } from './production-order-list-extra-fields.js'
 
 async function fixture(grayEnabled = true, directory?: string) {
   const quotes = new Map<string, Record<string, unknown>>([
-    ['quote-1', { id: 'quote-1', owner_id: 'sales-user', status: 'approved', payload: { fields: { SKU: 'FIRST-SKU', 款式: '戒指', 材质: 'S925', 产品描述: '第一条生产要求', 产品图片: [{ asset_id: 'image-1' }] } } }],
+    ['quote-1', { id: 'quote-1', owner_id: 'sales-user', status: 'approved', payload: { fields: { SKU: 'FIRST-SKU', 款式: '戒指', 材质: 'S925', 产品描述: '第一条生产要求', 产品图片: [{ asset_id: 'image-1' }], CAD图: [{ asset_id: 'cad-1', name: 'quote-cad.png' }] } } }],
     ['quote-2', { id: 'quote-2', owner_id: 'sales-user', status: 'approved', payload: { fields: { SKU: [{ text: 'SECOND-SKU' }], 款式: '耳钉', 材质: '14K', 产品描述: [{ text: '第二条生产要求' }] } } }],
     ['quote-unapproved', { id: 'quote-unapproved', owner_id: 'sales-user', status: 'quote_review' }],
     ['quote-other', { id: 'quote-other', owner_id: 'other-user', status: 'approved' }],
@@ -85,6 +86,38 @@ test('quote single creation accepts arbitrary file types in the DXF attachment s
   } finally { await f.app.close(); await fs.rm(directory, { recursive: true, force: true }) }
 })
 
+test('quote production creation inherits optional CAD, removes by identity and persists new CAD in the list column', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-quote-cad-'))
+  const f = await fixture(true, directory)
+  try {
+    const input = { orderType: ['样品'], needsCadConfirmation: false }
+    for (const cadImageKeepIds of [['asset:missing'], ['asset:cad-1', 'asset:cad-1']]) {
+      const invalid = await f.post('/api/quotes/quote-1/production-orders', { ...input, cadImageKeepIds })
+      assert.equal(invalid.statusCode, 400, invalid.body)
+      assert.equal(invalid.json().error, 'production_order_cad_images_invalid')
+    }
+    assert.equal(f.orders.size, 0)
+    const withoutCad = await f.post('/api/quotes/quote-1/production-orders', { ...input, cadImageKeepIds: [] })
+    assert.equal(withoutCad.statusCode, 200, withoutCad.body)
+    assert.deepEqual((f.orders.get(withoutCad.json().orderId)!.payload as Record<string, unknown>).cadImages, [])
+    const form = new FormData()
+    form.append('payload', JSON.stringify({ ...input, cadImageKeepIds: ['asset:cad-1'] }))
+    form.append('cadImages', new Blob(['new-cad'], { type: 'image/png' }), 'new-cad.png')
+    const request = new Request('http://localhost', { method: 'POST', body: form })
+    const response = await f.app.inject({ method: 'POST', url: '/api/quotes/quote-1/production-orders', headers: { cookie: 'test_session=test', 'content-type': request.headers.get('content-type')! }, payload: Buffer.from(await request.arrayBuffer()) })
+    assert.equal(response.statusCode, 200, response.body)
+    const saved = f.orders.get(response.json().orderId)!.payload as Record<string, unknown>
+    const files = productionListExtraValues(response.json().orderId, saved, true).cadImages as Array<{ name: string; url: string }>
+    assert.deepEqual(files.map(({ name }) => name), ['quote-cad.png', 'new-cad.png'])
+    assert.ok(files.every(({ url }) => url.startsWith(`/api/production-workspace/${response.json().orderId}/images/`)))
+    assert.deepEqual(saved.productImages, [{ asset_id: 'image-1' }])
+  } finally {
+    await f.app.close()
+    assert.ok(path.resolve(directory).startsWith(path.resolve(os.tmpdir()) + path.sep))
+    await fs.rm(directory, { recursive: true, force: true })
+  }
+})
+
 for (const grayEnabled of [true, false]) {
   test(`batch creation copies each quote and defers choices with grayEnabled=${grayEnabled}`, async () => {
     const state = await fixture(grayEnabled)
@@ -112,6 +145,9 @@ for (const grayEnabled of [true, false]) {
         assert.equal(payload.productionRequirements, index === 0 ? '第一条生产要求' : '第二条生产要求')
         assert.match(String(payload.quoteDetails), index === 0 ? /采购成本：12/ : /采购成本：28/)
         assert.deepEqual(payload.productImages, index === 0 ? [{ asset_id: 'image-1' }] : [])
+        assert.deepEqual(payload.cadImages, index === 0 ? [{ asset_id: 'cad-1', name: 'quote-cad.png' }] : [])
+        const listed = productionListExtraValues(String(order.id), payload, true).cadImages as Array<{ fileToken: string }>
+        assert.deepEqual(listed.map((image) => image.fileToken), index === 0 ? ['cad-1'] : [])
         assert.equal(payload.orderQuantity, null)
         assert.equal(payload.urgency, '')
       }

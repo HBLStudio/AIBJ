@@ -15,12 +15,14 @@ async function fixture(role: string | string[], gray = true, policy = true, crea
   const queries: Array<{ sql: string; params: unknown[] }> = []
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-labor-entry-'))
   let claim: { owner_union_id: string; request_fingerprint: string; order_ids: string[] } | null = null
+  let localLaborClaim: { owner_union_id: string; request_fingerprint: string; order_ids: string[] } | null = null
+  let localLaborStatus = '报价处理'
   let failLabor = false
   const query = async (sql: string, params: unknown[] = []): Promise<{ rows: Record<string, unknown>[] }> => {
     queries.push({ sql, params })
     if (sql.includes('FROM auth_sessions')) return { rows: [{ user_id: 'creator-id', union_id: 'on-creator', gray_enabled: gray }] }
-    if (sql.includes('SELECT DISTINCT r.code')) return { rows: params[2] === 'production.order.create' && !policy ? [] : (params[2] === 'production.order.create' && createRolePolicy ? createRolePolicy : Array.isArray(role) ? role : [role]).map((code) => ({ code })) }
-    if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: policy ? [{ action_key: 'production.order.create' }] : [] }
+    if (sql.includes('SELECT DISTINCT r.code')) return { rows: ['production.order.create', 'labor.design_dev_order.create'].includes(String(params[2])) && !policy ? [] : (params[2] === 'production.order.create' && createRolePolicy ? createRolePolicy : Array.isArray(role) ? role : [role]).map((code) => ({ code })) }
+    if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: policy ? [{ action_key: 'production.order.create' }, { action_key: 'labor.design_dev_order.create' }] : [] }
     if (sql.includes('INSERT INTO manual_production_order_import_requests')) {
       if (claim) return { rows: [] }
       claim = { owner_union_id: String(params[1]), request_fingerprint: String(params[2]), order_ids: [] }
@@ -28,12 +30,21 @@ async function fixture(role: string | string[], gray = true, policy = true, crea
     }
     if (sql.includes('FROM manual_production_order_import_requests')) return { rows: claim ? [claim] : [] }
     if (sql.includes('UPDATE manual_production_order_import_requests') && claim) claim.order_ids = params[1] as string[]
-    if (sql === 'ROLLBACK') claim = null
+    if (sql.includes('INSERT INTO design_dev_order_requests')) {
+      if (localLaborClaim) return { rows: [] }
+      localLaborClaim = { owner_union_id: String(params[1]), request_fingerprint: String(params[2]), order_ids: [] }
+      return { rows: [localLaborClaim] }
+    }
+    if (sql.includes('FROM design_dev_order_requests')) return { rows: localLaborClaim ? [localLaborClaim] : [] }
+    if (sql.includes('UPDATE design_dev_order_requests') && localLaborClaim) localLaborClaim.order_ids = params[1] as string[]
+    if (sql.includes('FROM labor_fee_confirmations WHERE id = ANY')) return { rows: (params[0] as string[]).map((id) => ({ id, status: localLaborStatus, sync_status: 'synced' })) }
+    if (sql === 'ROLLBACK') { claim = null; localLaborClaim = null }
     if (sql.includes('FROM reference_records r')) return { rows: [{ payload: { fields: { 供应商名称: '供应商A', 采购员: 'on-buyer' } }, purchaser_union_id: 'on-buyer', purchaser_name: '采购员A' }] }
     if (sql.includes('SELECT id, name FROM users')) return { rows: [{ id: 'creator-id', name: '创建人' }] }
     if (sql.includes('INSERT INTO production_quotes')) return { rows: [{ id: 'local-quote-id' }] }
     if (sql.includes('INSERT INTO labor_fee_confirmations')) {
       if (failLabor) throw new Error('simulated_labor_failure')
+      localLaborStatus = String(params[5])
       return { rows: [{ id: 'local-labor-id' }] }
     }
     return { rows: [] }
@@ -56,46 +67,130 @@ function orderForm(orderType = '样品', overrides: Record<string, unknown> = {}
   return { headers: { cookie: 'session=test', 'idempotency-key': 'labor-entry-test', 'content-type': 'multipart/form-data; boundary=' + boundary }, payload: Buffer.from(lines.join(String.fromCharCode(13, 10))) }
 }
 
-for (const role of ['design_dev', 'quoter']) {
-  for (const type of ['样品', '大货']) {
-    test(role + ' creates normal ' + type + ' directly in labor with idempotent replay', async () => {
-      const f = await fixture(role)
+function localLaborForm(origin: 'design_dev' | 'quoter', options: { sku?: string; supplier?: string; unitPrice?: string; image?: boolean } = {}) {
+  const boundary = 'local-labor-entry'
+  const imageFields = origin === 'design_dev' && options.image !== false ? ['labor-product-image'] : []
+  const orders = [{
+    origin,
+    sku: options.sku ?? 'SKU-DIRECT-1',
+    style: '', productionRequirements: '', supplier: options.supplier ?? '', orderQuantity: '', unitPrice: options.unitPrice ?? '',
+    remark: '', gramWeight: '', castingWeight: '', imageFields, packagingImageFields: [], cadImageFields: [],
+  }]
+  const body = [
+    `--${boundary}`, 'Content-Disposition: form-data; name="orders"', '', JSON.stringify(orders),
+    ...(imageFields.length ? [`--${boundary}`, 'Content-Disposition: form-data; name="labor-product-image"; filename="product.png"', 'Content-Type: image/png', '', 'image-content'] : []),
+    `--${boundary}--`, '',
+  ].join('\r\n')
+  return { headers: { cookie: 'session=test', 'idempotency-key': `direct-${origin}`, 'content-type': `multipart/form-data; boundary=${boundary}` }, payload: Buffer.from(body) }
+}
+
+for (const [origin, role, expectedStatus] of [
+  ['design_dev', 'design_dev', '老板审核'],
+  ['quoter', 'quoter', '报价处理'],
+] as const) test(`${origin} directly creates a local labor record assigned to its creator`, async () => {
+  const f = await fixture(role)
+  try {
+    const input = localLaborForm(origin, { unitPrice: '0' })
+    const response = await f.app.inject({ method: 'POST', url: '/api/labor-fee-confirmations/design-dev-orders', ...input })
+    assert.equal(response.statusCode, 200, response.body)
+    assert.deepEqual(response.json().records.map((record: { status: string }) => record.status), [expectedStatus])
+    assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO production_orders')), false)
+    assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO outbox_messages') || sql.includes('INSERT INTO jobs')), false)
+    const quote = f.queries.find(({ sql }) => sql.includes('INSERT INTO production_quotes'))!
+    const quoteFields = JSON.parse(String(quote.params[4])).fields as Record<string, unknown>
+    assert.deepEqual(quoteFields.报价员, [{ id: 'on-creator', id_type: 'union_id', name: '创建人' }])
+    assert.equal(quoteFields.确认工费状态, expectedStatus)
+    assert.equal(quote.params[1], 'on-creator')
+    assert.match(quote.sql, /source_table_id/)
+    assert.match(quote.sql, /'labor_fee_confirmations', NULL/)
+    const labor = f.queries.find(({ sql }) => sql.includes('INSERT INTO labor_fee_confirmations'))!
+    assert.equal(labor.params[2], 'creator-id')
+    assert.equal(labor.params[3], 0)
+    assert.equal(labor.params[5], expectedStatus)
+    assert.equal(quote.params[5], expectedStatus)
+    assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO supplier_contracts')), true)
+    assert.equal(f.queries.some(({ sql }) => sql.includes("'labor.submit_review'")), origin === 'design_dev')
+    const files = await fs.readdir(f.directory, { recursive: true, withFileTypes: true })
+    assert.equal(files.filter((entry) => entry.isFile()).length, origin === 'design_dev' ? 1 : 0)
+    const replay = await f.app.inject({ method: 'POST', url: '/api/labor-fee-confirmations/design-dev-orders', ...input })
+    assert.equal(replay.statusCode, 200, replay.body)
+    assert.equal(replay.json().created, 1)
+    assert.equal(replay.json().records[0].orderId, 'local-labor-id')
+    assert.equal(f.queries.filter(({ sql }) => sql.includes('INSERT INTO production_quotes')).length, 1)
+    assert.equal(f.queries.filter(({ sql }) => sql.includes('INSERT INTO labor_fee_confirmations')).length, 1)
+    const conflict = await f.app.inject({ method: 'POST', url: '/api/labor-fee-confirmations/design-dev-orders', ...localLaborForm(origin, { unitPrice: '1' }) })
+    assert.equal(conflict.statusCode, 409)
+    assert.equal(f.queries.filter(({ sql }) => sql.includes('INSERT INTO labor_fee_confirmations')).length, 1)
+  } finally { await f.cleanup() }
+})
+
+for (const origin of ['design_dev', 'quoter'] as const) {
+  test(`${origin} creates local labor without gray and retains the action policy boundary`, async () => {
+    for (const allowed of [true, false]) {
+      const f = await fixture(origin, false, allowed)
       try {
-        const list = await f.app.inject({ method: 'GET', url: '/api/production-workspace', headers: { cookie: 'session=test' } })
-        assert.equal(list.statusCode, 200)
-        assert.equal(list.json().permissions.createManual, true)
-        const legacy = await f.app.inject({ method: 'POST', url: '/api/labor-fee-confirmations/design-dev-orders', headers: { cookie: 'session=test' }, payload: {} })
-        assert.equal(legacy.statusCode, 409)
-        assert.equal(legacy.json().error, 'production_order_use_workspace')
-        const result = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...orderForm(type) })
-        assert.equal(result.statusCode, 201, result.body)
-        const order = f.queries.find(({ sql }) => sql.includes('INSERT INTO production_orders'))!
-        assert.match(order.sql, /'manual'/)
-        assert.equal(order.params[4], 'on-creator')
-        assert.equal(order.params[7], '工费确认中')
-        const payload = order.params[3] as Record<string, unknown>
-        assert.equal(payload.productionFlow, 'local')
-        assert.equal(payload.origin, 'test')
-        assert.equal(payload.creationRole, role)
-        assert.equal(payload.workflowEntry, 'labor')
-        assert.equal(payload.needsCadConfirmation, false)
-        assert.equal(payload.needsMold, type === '大货')
-        assert.equal(payload.orderQuantity, 0)
-        const quote = f.queries.find(({ sql }) => sql.includes('INSERT INTO production_quotes'))!
-        assert.equal(quote.params[0], result.json().orderId)
-        assert.equal(quote.params[1], 'on-creator')
-        assert.equal(quote.params[2], null)
-        assert.equal(quote.params[5], '报价处理')
-        assert.equal(f.queries.filter(({ sql }) => sql.includes('INSERT INTO supplier_contracts')).length, 1)
-        assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO jobs') || sql.includes('INSERT INTO outbox_messages')), false)
-        const replay = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...orderForm(type) })
-        assert.equal(replay.statusCode, 201)
-        assert.equal(replay.json().replayed, true)
-        assert.equal(replay.json().orderId, result.json().orderId)
-        assert.equal(f.queries.filter(({ sql }) => sql.includes('INSERT INTO production_orders')).length, 1)
+        const response = await f.app.inject({ method: 'POST', url: '/api/labor-fee-confirmations/design-dev-orders', ...localLaborForm(origin) })
+        assert.equal(response.statusCode, allowed ? 200 : 403, response.body)
+        assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO labor_fee_confirmations')), allowed)
       } finally { await f.cleanup() }
-    })
-  }
+    }
+  })
+  test(`${origin} cannot use the other creation identity`, async () => {
+    const f = await fixture(origin)
+    try {
+      const response = await f.app.inject({ method: 'POST', url: '/api/labor-fee-confirmations/design-dev-orders', ...localLaborForm(origin === 'design_dev' ? 'quoter' : 'design_dev') })
+      assert.equal(response.statusCode, 403, response.body)
+      assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO labor_fee_confirmations')), false)
+    } finally { await f.cleanup() }
+  })
+}
+
+for (const [origin, options, expected] of [
+  ['design_dev', { image: false }, 'design_dev_orders_invalid'],
+  ['quoter', { sku: '' }, 'design_dev_orders_invalid'],
+  ['quoter', { unitPrice: '-1' }, 'design_dev_order_unit_price_invalid'],
+  ['quoter', { supplier: '不在名册的供应商' }, 'design_dev_supplier_not_in_roster'],
+] as const) test(`local labor rejects ${expected} before committing a record`, async () => {
+  const f = await fixture(origin)
+  try {
+    const response = await f.app.inject({ method: 'POST', url: '/api/labor-fee-confirmations/design-dev-orders', ...localLaborForm(origin, options) })
+    assert.equal(response.statusCode, 400, response.body)
+    assert.equal(response.json().error, expected)
+    assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO labor_fee_confirmations')), false)
+    assert.equal(f.queries.some(({ sql }) => sql === 'COMMIT'), false)
+  } finally { await f.cleanup() }
+})
+
+test('local labor creation rolls back database work and removes uploaded files when labor insert fails', async () => {
+  const f = await fixture('design_dev')
+  try {
+    f.fail(true)
+    const failed = await f.app.inject({ method: 'POST', url: '/api/labor-fee-confirmations/design-dev-orders', ...localLaborForm('design_dev') })
+    assert.equal(failed.statusCode, 500)
+    assert.ok(f.queries.some(({ sql }) => sql === 'ROLLBACK'))
+    assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO production_orders')), false)
+    const files = await fs.readdir(f.directory, { recursive: true, withFileTypes: true })
+    assert.equal(files.filter((entry) => entry.isFile()).length, 0)
+    f.fail(false)
+    const retry = await f.app.inject({ method: 'POST', url: '/api/labor-fee-confirmations/design-dev-orders', ...localLaborForm('design_dev') })
+    assert.equal(retry.statusCode, 200, retry.body)
+  } finally { await f.cleanup() }
+})
+
+for (const role of ['design_dev', 'quoter']) {
+  test(role + ' no longer creates a production order from the production workspace', async () => {
+    const f = await fixture(role)
+    try {
+      const list = await f.app.inject({ method: 'GET', url: '/api/production-workspace', headers: { cookie: 'session=test' } })
+      assert.equal(list.statusCode, 200)
+      assert.equal(list.json().permissions.createManual, false)
+      assert.deepEqual(list.json().permissions.creationRoles, [])
+      const result = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...orderForm() })
+      assert.equal(result.statusCode, 403)
+      assert.equal(result.json().error, 'production_order_creation_role_invalid')
+      assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO production_orders')), false)
+    } finally { await f.cleanup() }
+  })
   for (const gray of [false, true]) test(role + ' respects gray=' + gray + ' and denied policy', async () => {
     const f = await fixture(role, gray, false)
     try {
@@ -106,49 +201,24 @@ for (const role of ['design_dev', 'quoter']) {
   })
 }
 
-test('labor failure rolls back the production order and files; same request can retry', async () => {
-  const f = await fixture('design_dev')
-  try {
-    f.fail(true)
-    const failed = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...orderForm() })
-    assert.equal(failed.statusCode, 500)
-    assert.equal(f.queries.some(({ sql }) => sql === 'COMMIT'), false)
-    assert.equal(f.queries.some(({ sql }) => sql === 'ROLLBACK'), true)
-    const paths = await fs.readdir(f.directory, { recursive: true, withFileTypes: true })
-    assert.equal(paths.filter((entry) => entry.isFile()).length, 0)
-    f.fail(false)
-    const retry = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...orderForm() })
-    assert.equal(retry.statusCode, 201)
-  } finally { await f.cleanup() }
-})
-
-for (const creationRole of ['sales', 'design_dev', 'quoter']) test('super admin explicitly creates as ' + creationRole, async () => {
+for (const creationRole of ['design_dev', 'quoter']) test('super admin cannot create a production order as ' + creationRole, async () => {
   const f = await fixture(['super_admin', 'sales', 'design_dev', 'quoter'])
   try {
     const result = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...orderForm('样品', { creationRole }) })
-    assert.equal(result.statusCode, 201, result.body)
-    const order = f.queries.find(({ sql }) => sql.includes('INSERT INTO production_orders'))!
-    assert.equal((order.params[3] as Record<string, unknown>).creationRole, creationRole)
-    assert.equal(order.params[7], creationRole === 'sales' ? '待指派跟单员' : '工费确认中')
-    assert.equal(f.queries.filter(({ sql }) => sql.includes('INSERT INTO labor_fee_confirmations')).length, creationRole === 'sales' ? 0 : 1)
+    assert.equal(result.statusCode, 403)
+    assert.equal(result.json().error, 'production_order_creation_role_invalid')
+    assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO production_orders')), false)
   } finally { await f.cleanup() }
 })
 for (const requested of [undefined, 'design_dev', 'sales', 'quoter']) test('design developer with multiple roles is locked for request ' + String(requested), async () => {
   const f = await fixture(['sales', 'design_dev', 'quoter'])
   try {
     const list = await f.app.inject({ method: 'GET', url: '/api/production-workspace', headers: { cookie: 'session=test' } })
-    assert.deepEqual(list.json().permissions.creationRoles, ['design_dev'])
+    assert.deepEqual(list.json().permissions.creationRoles, [])
     const result = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...orderForm('样品', requested ? { creationRole: requested } : {}) })
-    const allowed = requested === undefined || requested === 'design_dev'
-    assert.equal(result.statusCode, allowed ? 201 : 403, result.body)
-    const order = f.queries.find(({ sql }) => sql.includes('INSERT INTO production_orders'))
-    if (allowed) {
-      assert.equal((order!.params[3] as Record<string, unknown>).creationRole, 'design_dev')
-      assert.equal(order!.params[7], '工费确认中')
-    } else {
-      assert.equal(result.json().error, 'production_order_creation_role_invalid')
-      assert.equal(order, undefined)
-    }
+    assert.equal(result.statusCode, 403, result.body)
+    assert.equal(result.json().error, 'production_order_creation_role_invalid')
+    assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO production_orders')), false)
   } finally { await f.cleanup() }
 })
 test('design identity cannot fall back to sales when design creation policy is denied', async () => {
@@ -162,7 +232,7 @@ test('design identity cannot fall back to sales when design creation policy is d
     assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO production_orders')), false)
   } finally { await f.cleanup() }
 })
-for (const [roles, requested] of [[['sales'], 'quoter'], [['quoter'], 'sales'], [['sales', 'quoter'], undefined]] as const) test('reject unauthorized or omitted ambiguous identity ' + String(requested), async () => {
+for (const [roles, requested] of [[['sales'], 'quoter'], [['quoter'], 'sales']] as const) test('reject unauthorized identity ' + String(requested), async () => {
   const f = await fixture([...roles])
   try {
     const result = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...orderForm('样品', requested ? { creationRole: requested } : {}) })
@@ -171,21 +241,13 @@ for (const [roles, requested] of [[['sales'], 'quoter'], [['quoter'], 'sales'], 
     assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO production_orders')), false)
   } finally { await f.cleanup() }
 })
-for (const creationRole of ['design_dev', 'quoter'] as const) test(creationRole + ' retains source amount and valid supplier in one transaction', async () => {
+for (const creationRole of ['design_dev', 'quoter'] as const) test(creationRole + ' no longer creates a production order through the production endpoint', async () => {
   const f = await fixture(creationRole)
   try {
-    const fields = creationRole === 'design_dev' ? { supplierUnitPrice: '0', supplierNote: '包装与供货要求', gramWeight: '1.2', importedTotal: '原表 0 元' } : { confirmedLaborFee: '0', castingWeight: '2.3', remark: '普通备注' }
-    const result = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...orderForm('样品', { creationRole, supplier: '供应商A', ...fields }) })
-    assert.equal(result.statusCode, 201, result.body)
-    const quote = f.queries.find(({ sql }) => sql.includes('INSERT INTO production_quotes'))!
-    assert.equal(quote.params[2], 'on-buyer')
-    assert.equal(quote.params[3], '供应商A')
-    const snapshot = (JSON.parse(String(quote.params[4])) as { fields: Record<string, unknown> }).fields
-    assert.equal(snapshot.确认工费状态, '报价处理')
-    assert.equal(snapshot[creationRole === 'design_dev' ? '克重' : '倒模重量'], creationRole === 'design_dev' ? '1.2' : '2.3')
-    assert.equal(f.queries.find(({ sql }) => sql.startsWith('UPDATE labor_fee_confirmations SET final_price'))?.params[1], 0)
-    assert.equal(f.queries.filter(({ sql }) => sql.includes('INSERT INTO labor_comments')).length, creationRole === 'design_dev' ? 1 : 0)
-    assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO supplier_contracts')), true)
+    const result = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...orderForm('样品', { creationRole, supplier: '供应商A' }) })
+    assert.equal(result.statusCode, 403)
+    assert.equal(result.json().error, 'production_order_creation_role_invalid')
+    assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO production_orders')), false)
   } finally { await f.cleanup() }
 })
 test('reject cross-identity financial fields before writes', async () => {

@@ -12,6 +12,7 @@ export { laborProductionRequirements } from './labor-requirements.js'
 import { laborWorkingMaterialStyle } from './labor-material.js'
 import { moneyText } from './labor-money.js'
 import { parseRecognitionResult } from '../../shared/recognition.js'
+import { quoteCastingWeightValue } from '../../shared/quote-casting-weight.js'
 import type { QuoteDetailRow } from './quote-detail-rows.js'
 import { legacyLaborDetailUrl } from '../../shared/legacy-quote.js'
 import { buildQuoteExportRow } from './quote-export-row.js'
@@ -134,10 +135,12 @@ export function mapLaborList(row: LaborQueryRow, imageBase = '/api/labor-fee-con
     material: listMaterialStyle.material || payloadFieldText(fields.材质),
     style: listMaterialStyle.style || payloadFieldText(fields.款式),
     supplierName: payloadFieldText(fields.修改供应商) || row.supplier_name,
+    orderType: row.list_order_type || null,
     laborType: row.labor_type,
     laborStatus: row.labor_status,
     contractStatus: row.contract_status,
     quoter: personDto(row.quoter_union_id, row.quoter_name),
+    salesperson: firstAssignedPerson(row.list_salesperson, fields.业务员),
     purchaser: personDto(row.purchaser_union_id, row.purchaser_name),
     finalAmount: numericOrNull(row.final_price) ?? payloadNumber(fields.工费),
     purchaseCost: numericOrNull(row.purchase_cost) ?? quoteInfoPurchaseCost(fields.报价信息),
@@ -192,8 +195,8 @@ export function mapLaborDetail(row: LaborQueryRow, related?: RelatedQuoteSnapsho
     follower: firstAssignedPerson(fields.跟单员, relatedFields.跟单员),
     purchaser: personDto(row.purchaser_union_id, row.purchaser_name) ?? firstAssignedPerson(fields.采购员),
     productionRequirements: laborProductionRequirements(fields, relatedFields, row.labor_status),
-    specification: quoteValue('规格') ?? recognitionValue('规格'),
-    qualityRequirement: quoteValue('品质要求') ?? recognitionValue('品质要求'),
+    specification: Object.hasOwn(relatedFields, '规格') ? payloadFieldText(relatedFields.规格) ?? '' : quoteValue('规格') ?? recognitionValue('规格'),
+    qualityRequirement: Object.hasOwn(relatedFields, '品质要求') ? payloadFieldText(relatedFields.品质要求) ?? '' : quoteValue('品质要求') ?? recognitionValue('品质要求'),
     customerName: quoteValue('客户名称'),
     semiFinishedWeight: quoteValue('半成品重量'),
     quoteQuantity: laborOrderQuantity(fields),
@@ -218,7 +221,9 @@ export function mapLaborDetail(row: LaborQueryRow, related?: RelatedQuoteSnapsho
     style: materialStyle.style || null,
     silverPrice: payloadFieldText(calculationFields.银价) ?? quoteValue('银价'),
     goldPrice: payloadFieldText(calculationFields.足金金价) ?? payloadFieldText(calculationFields.金价) ?? quoteValue('金价'),
-    castingWeight: payloadFieldText(calculationFields.倒模重量) ?? quoteValue('倒模重量') ?? recognitionValue('倒模重量'),
+    castingWeight: quoteCastingWeightValue(relatedFields) !== undefined
+      ? payloadFieldText(quoteCastingWeightValue(relatedFields)) ?? ''
+      : quoteValue('倒模重量') ?? payloadFieldText(calculationFields.倒模重量),
     gramWeight: payloadFieldText(fields.克重),
     designDevUpload: fields.设计开发上传 === true || payloadFieldText(fields.设计开发上传) === 'true',
     detailRows: calculation?.inputs?.rows ?? (Array.isArray(related?.detail_rows) ? related.detail_rows : []),

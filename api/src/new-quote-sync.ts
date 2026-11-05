@@ -11,6 +11,7 @@ import { insertNewQuoteFieldUpdate } from './labor-outbox.js'
 import { productionPayloadSkipsLabor, resolveSkipLaborInbound, skipLaborFeishuFields } from './production-order-skip-labor.js'
 import { personUnionId } from './quote-store-records.js'
 import { laborRequirementsSnapshot } from './labor-requirements.js'
+import { applyDesignSampleLaborMatch, copyDesignSampleLaborDetails, findLatestDesignSampleLabor, matchedSupplierName } from './design-sample-labor-match.js'
 
 export const NEW_QUOTE_FORMULA_REFRESH_DELAY_MS = 120_000
 
@@ -97,12 +98,48 @@ export async function syncNewQuoteFromFeishu(
     const inboundPending = localPending && !followerResubmit
     const increaseLabor = Boolean(existingRow?.source_production_quote_id)
     const designDevSeed = existingRow ? null : await loadDesignDevOrderSeed(client, productionRecordId)
+    const productionOrder = productionRecordId
+      ? await client.query<{ sku: string | null; order_type: string | null; salesperson_union_id: string | null; payload: unknown }>(
+        `SELECT sku, order_type, salesperson_union_id, payload FROM production_orders WHERE feishu_record_id = $1 AND deleted_at IS NULL LIMIT 1`,
+        [productionRecordId],
+      )
+      : { rows: [] }
     const mergedPayload = mergeInboundNewQuotePayload(existingRow?.payload, payload, {
       localPending: inboundPending, increaseLabor, localLaborStatus: existingRow?.labor_status,
     })
+    const savedSource = existingRow?.payload && typeof existingRow.payload === 'object'
+      ? (existingRow.payload as { source?: { design_sample_match?: unknown } }).source : undefined
+    const savedSampleMatch = savedSource?.design_sample_match
+    if (savedSampleMatch) {
+      mergedPayload.fields = applyDesignSampleLaborMatch(mergedPayload.fields, { fields: payloadFields(existingRow?.payload) })
+      mergedPayload.source = { ...payload.source, design_sample_match: savedSampleMatch }
+    }
     if (designDevSeed) {
       const mergedRecord = mergedPayload as { fields?: Record<string, unknown> }
       mergedRecord.fields = applyDesignDevInboundSeed(mergedRecord.fields ?? {}, designDevSeed)
+    }
+    let sampleMatch = null
+    if (!existingRow && !deleted) {
+      const order = productionOrder.rows[0]
+      const orderPayload = order?.payload && typeof order.payload === 'object' ? order.payload as Record<string, unknown> : {}
+      sampleMatch = await findLatestDesignSampleLabor(client, {
+        sku: text(payloadFields(mergedPayload).SKU) ?? text(orderPayload.followerSku) ?? order?.sku ?? null,
+        salespersonUnionId: personUnionId(payloadFields(mergedPayload).业务员) ?? order?.salesperson_union_id ?? null,
+        orderType: inboundFieldEmpty(payloadFields(mergedPayload).订单类型) ? order?.order_type ?? orderPayload.orderType : payloadFields(mergedPayload).订单类型,
+        material: text(payloadFields(mergedPayload).材质) ?? text(orderPayload.material),
+      })
+      if (sampleMatch) {
+        const matched = mergedPayload as { fields?: Record<string, unknown>; source?: Record<string, unknown> }
+        matched.fields = applyDesignSampleLaborMatch(payloadFields(mergedPayload), sampleMatch)
+        matched.source = {
+          ...(matched.source ?? {}),
+          design_sample_match: {
+            labor_id: sampleMatch.sampleLaborId,
+            production_quote_id: sampleMatch.sampleProductionQuoteId,
+            approved_at: sampleMatch.approvedAt,
+          },
+        }
+      }
     }
     const inboundLaborType = laborType(fields)
     let nextLaborStatus = pickInboundColumn({
@@ -126,7 +163,7 @@ export async function syncNewQuoteFromFeishu(
       inboundValue: contractStatus,
       inboundEmpty: inboundFieldEmpty(contractStatus),
     }) ?? '未下发'
-    const nextSupplierName = pickInboundColumn({
+    let nextSupplierName = pickInboundColumn({
       localPending: inboundPending,
       increaseLabor,
       localValue: existingRow?.supplier_name ?? undefined,
@@ -134,20 +171,21 @@ export async function syncNewQuoteFromFeishu(
       inboundEmpty: inboundFieldEmpty(supplierName),
     }) ?? ''
     const inboundAmount = numeric(fields.工费)
-    const nextFinalAmount = pickInboundColumn({
+    let nextFinalAmount = pickInboundColumn({
       localPending: inboundPending,
       increaseLabor,
       localValue: existingRow?.final_amount == null ? undefined : Number(existingRow.final_amount),
       inboundValue: inboundAmount,
       inboundEmpty: inboundAmount == null,
     })
+    if (sampleMatch) {
+      nextSupplierName = matchedSupplierName(payloadFields(mergedPayload), nextSupplierName)
+      nextFinalAmount = sampleMatch.finalAmount == null ? nextFinalAmount : Number(sampleMatch.finalAmount)
+    } else if (savedSampleMatch) {
+      nextSupplierName = existingRow?.supplier_name ?? nextSupplierName
+      nextFinalAmount = existingRow?.final_amount == null ? nextFinalAmount : Number(existingRow.final_amount)
+    }
     let nextSyncStatus = inboundPending ? 'pending' : 'synced'
-    const productionOrder = productionRecordId
-      ? await client.query<{ payload: unknown }>(
-        `SELECT payload FROM production_orders WHERE feishu_record_id = $1 AND deleted_at IS NULL LIMIT 1`,
-        [productionRecordId],
-      )
-      : { rows: [] as Array<{ payload: unknown }> }
     const skipResolved = resolveSkipLaborInbound({
       skip: productionPayloadSkipsLabor(productionOrder.rows[0]?.payload),
       existingLaborStatus: existingRow?.labor_status,
@@ -232,11 +270,15 @@ export async function syncNewQuoteFromFeishu(
          ON CONFLICT (production_quote_id) WHERE production_quote_id IS NOT NULL AND deleted_at IS NULL DO UPDATE SET
            status = EXCLUDED.status, owner_id = EXCLUDED.owner_id, final_amount = EXCLUDED.final_amount,
            snapshot = EXCLUDED.snapshot, source_revision = COALESCE(EXCLUDED.source_revision, labor_fee_confirmations.source_revision), sync_status = EXCLUDED.sync_status`,
-        [quoteId, nextLaborStatus, quoter.effective ? ownerIdByUnion.get(quoter.effective) ?? null : null, nextFinalAmount, designDevSeed?.unitPrice ?? null, JSON.stringify({ fields: snapshotFields }), revision, laborSyncStatus],
+        [quoteId, nextLaborStatus, quoter.effective ? ownerIdByUnion.get(quoter.effective) ?? null : null, nextFinalAmount, sampleMatch?.finalPrice ?? designDevSeed?.unitPrice ?? null, JSON.stringify({ fields: snapshotFields }), revision, laborSyncStatus],
       )
       const labor = await client.query<{ id: string }>('SELECT id FROM labor_fee_confirmations WHERE production_quote_id = $1 AND deleted_at IS NULL', [quoteId])
       const laborId = labor.rows[0]?.id
       if (laborId) {
+        if (sampleMatch) {
+          await client.query('UPDATE labor_fee_confirmations SET final_plate_fee = $2 WHERE id = $1', [laborId, sampleMatch.finalPlateFee])
+          await copyDesignSampleLaborDetails(client, laborId, sampleMatch)
+        }
         const relatedId = text(fields.关联报价ID)
         let relatedFields: Record<string, unknown> = {}
         if (relatedId) {

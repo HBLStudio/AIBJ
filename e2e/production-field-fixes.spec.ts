@@ -107,18 +107,28 @@ test('failed media preview shows retry and download without losing the record', 
 })
 
 for (const role of ['sales', 'design_dev', 'order_follower', 'production_reader', 'quoter', 'super_admin']) {
-  test('creation labor fee visibility and stale query cleanup for ' + role, async ({ page }) => {
+  test('retired creation labor fee stays removed after stale preferences, reset and reload for ' + role, async ({ page }, info) => {
     const f = await setup(page, role)
-    const allowed = ['quoter', 'super_admin'].includes(role)
+    await page.addInitScript(() => localStorage.setItem('aibj.production-table-columns.v2', JSON.stringify({ order: ['sku', 'confirmedLaborFee', 'laborFlow'], hidden: [], frozen: ['sku', 'confirmedLaborFee'] })))
     await page.goto('/production-orders?' + new URLSearchParams({ sortField: 'confirmedLaborFee', columnFilters: JSON.stringify([{ field: 'confirmedLaborFee', values: ['0'] }]) }))
     await expect(page.locator('tbody tr')).toHaveCount(2)
-    await expect(fieldCell(page, 'confirmedLaborFee')).toHaveCount(allowed ? 1 : 0)
-    if (allowed) await expect(fieldCell(page, 'confirmedLaborFee')).toHaveText('0')
+    const dismissOnboarding = page.getByRole('button', { name: '以后再说', exact: true })
+    if (await dismissOnboarding.isVisible()) await dismissOnboarding.click()
+    await expect(fieldCell(page, 'confirmedLaborFee')).toHaveCount(0)
     await page.getByRole('button', { name: '字段配置', exact: true }).click()
     const config = page.getByRole('dialog', { name: '字段配置', exact: true })
-    await config.getByRole('textbox', { name: '搜索字段' }).fill('确认工费')
-    await expect(config.getByRole('button', { name: '隐藏确认工费', exact: true })).toHaveCount(allowed ? 1 : 0)
-    if (!allowed) for (const url of f.requests) {
+    await config.getByRole('textbox', { name: '搜索字段' }).fill('工费')
+    await expect(config.getByRole('button', { name: '定位确认工费列', exact: true })).toHaveCount(0)
+    await expect(config.getByRole('button', { name: '定位需要工费审核列', exact: true })).toBeVisible()
+    await config.getByRole('button', { name: '恢复默认', exact: true }).click()
+    await expect(fieldCell(page, 'confirmedLaborFee')).toHaveCount(0)
+    if (role === 'super_admin') await page.screenshot({ path: info.outputPath('retired-production-labor-fee.png') })
+    await page.keyboard.press('Escape')
+    await page.reload()
+    await expect(page.locator('tbody tr')).toHaveCount(2)
+    await expect(fieldCell(page, 'confirmedLaborFee')).toHaveCount(0)
+    await expect(fieldCell(page, 'laborFlow').getByRole('checkbox')).toHaveCount(1)
+    for (const url of f.requests) {
       expect(url.searchParams.get('sortField')).not.toBe('confirmedLaborFee')
       expect(url.searchParams.get('columnFilters') || '').not.toContain('confirmedLaborFee')
     }

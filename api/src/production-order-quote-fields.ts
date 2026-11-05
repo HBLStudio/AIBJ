@@ -4,6 +4,7 @@ import { hasCastingWeight } from '../../shared/casting-rules.js'
 import { isKGoldPlainChainCatalogQuote } from '../../shared/k-gold-plain-chain.js'
 import { formatEstimatedWeight, formatVersionFee, resolveVersionFeeAmount } from './quote-export-row.js'
 import { quotePayloadFields } from './quote-payload.js'
+import { normalizeQuoteImageMetadata, quoteImageIdentity } from './quote-store-formatters.js'
 import { DEFAULT_SALE_CURRENCY, SALE_CURRENCIES } from '../../shared/currencies.js'
 
 export const MAX_ORDER_IMAGE_COUNT = 10
@@ -26,6 +27,7 @@ export const quoteOrderFieldsSchema = z.object({
   quoteDetails: z.string().trim().max(20_000).optional().default(''),
   remark: z.string().trim().max(8_000).optional().default(''),
   productImageKeepIds: z.array(z.string().trim().min(1).max(200)).max(MAX_ORDER_IMAGE_COUNT).optional(),
+  cadImageKeepIds: z.array(z.string().trim().min(1).max(200)).max(MAX_ORDER_IMAGE_COUNT).optional(),
   productImages: z.array(z.record(z.string(), z.unknown())).max(MAX_ORDER_IMAGE_COUNT).optional().default([]),
   customerLogos: z.array(z.record(z.string(), z.unknown())).max(10).optional().default([]),
   dxfFiles: z.array(z.record(z.string(), z.unknown())).max(10).optional().default([]),
@@ -127,6 +129,7 @@ export function buildProductionOrderQuoteDetails(quote: { payload: unknown }, me
     quoteDetails: lines.join('\n'),
     productionRequirements: firstMeaningful(fields.产品描述),
     productImages: images,
+    cadImages: normalizeQuoteImageMetadata(fields.CAD图).filter((image) => quoteImageIdentity(image)).slice(0, MAX_ORDER_IMAGE_COUNT),
   }
 }
 

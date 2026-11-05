@@ -196,6 +196,7 @@ export async function parseExcelProductsBuffer(fileName: string, buffer: ArrayBu
   const customerIndex = headers.indexOf('客户名称')
   const skuIndex = headers.indexOf('SKU')
   const imageIndexes = headers.map((header: string, index: number) => header.startsWith('图片') ? index : -1).filter((index: number) => index >= 0)
+  const cadIndexes = headers.map((header, index) => /^CAD图(?:纸)?\d*$/i.test(header.replace(/\s/g, '')) ? index : -1).filter((index) => index >= 0)
   const productionIndex = descriptionIndex >= 0 ? descriptionIndex : productDescriptionIndex >= 0 ? productDescriptionIndex : legacyProductionIndex
   if (productionIndex < 0 || materialIndex < 0 || styleIndex < 0 || customerIndex < 0 || imageIndexes.length === 0) throw new Error('未找到模板所需列。首行必须包含补充描述、材质、款式、客户名称和至少一列图片。')
   const dataRows = rows.slice(1)
@@ -207,15 +208,17 @@ export async function parseExcelProductsBuffer(fileName: string, buffer: ArrayBu
     if (!values.some((value) => String(value ?? '').trim())) continue
     const rowNumber = rowOffset + 2
     const images: DraftImage[] = []
-    for (const index of imageIndexes) {
+    const cadImages: DraftImage[] = []
+    for (const index of [...imageIndexes, ...cadIndexes]) {
       const value = String(values[index] ?? '').trim()
       const image = await excelDraftImageAt(sheetImages, rowOffset + 1, index, value)
-      if (image) images.push({ ...image, id: `excel-${rowNumber}-${index}`, name: image.name || `第${rowNumber}行-${headers[index]}` })
+      if (image) (cadIndexes.includes(index) ? cadImages : images).push({ ...image, id: `excel-${rowNumber}-${index}`, name: image.name || `第${rowNumber}行-${headers[index]}` })
       else if (value) warnings.push(`第${rowNumber}行${headers[index]}不是可预览的图片文件或 URL，已保留为待补图片位。`)
     }
     products.push({
       id: `excel-${rowNumber}-${Date.now()}`,
       images,
+      cadImages,
       productionRequirement: String(values[productionIndex] ?? '').trim(),
       material: normalizeMaterial(values[materialIndex]),
       style: String(values[styleIndex] ?? '').trim(),

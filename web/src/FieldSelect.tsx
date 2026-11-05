@@ -74,16 +74,27 @@ export function FieldSelect({
   const rootRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
+  const blurTimerRef = useRef<number | null>(null)
   const typeaheadRef = useRef({ query: '', at: 0 })
   const listId = useId()
   useLayoutEffect(() => {
     if (autoFocus) rootRef.current?.querySelector<HTMLButtonElement>('[role="combobox"]')?.focus()
   }, [autoFocus])
+  const finishBlur = () => {
+    blurTimerRef.current = null
+    const active = document.activeElement
+    if (active instanceof Node && (rootRef.current?.contains(active) || menuRef.current?.contains(active))) return
+    // Native scrollbar drags can report a null relatedTarget while the pointer
+    // is still over the portalled menu. Keep the editor alive in that case.
+    if (menuRef.current?.matches(':hover')) return
+    setOpen(false)
+    onBlur?.()
+  }
   const handleBlur = (event: FocusEvent) => {
     const target = event.relatedTarget
     if (target instanceof Node && (rootRef.current?.contains(target) || menuRef.current?.contains(target))) return
-    setOpen(false)
-    onBlur?.()
+    if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current)
+    blurTimerRef.current = window.setTimeout(finishBlur, 0)
   }
   const items = buildItems(options, value, includeEmpty, emptyLabel)
   const displayed = searchable ? filterFieldSelectItems(items, query) : items
@@ -104,7 +115,8 @@ export function FieldSelect({
     if (!open) return
     const close = (event: MouseEvent) => {
       const target = event.target as Node
-      if (!rootRef.current?.contains(target) && !menuRef.current?.contains(target)) {
+      const insideMenu = menuRef.current?.contains(target) || menuRef.current?.matches(':hover')
+      if (!rootRef.current?.contains(target) && !insideMenu) {
         setOpen(false)
         onBlur?.()
       }
@@ -121,6 +133,7 @@ export function FieldSelect({
     return () => {
       window.removeEventListener('mousedown', close)
       window.removeEventListener('keydown', escape, true)
+      if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current)
     }
   }, [open, onBlur, onCancel])
 
@@ -296,6 +309,7 @@ export function FieldSelect({
   const menu = open ? createPortal(
     <div
       ref={menuRef}
+      data-field-select-menu="true"
       style={menuStyle}
       className={`ui-menu rounded-md border border-[#d7e0df] bg-white shadow-xl shadow-[#17352b]/10 ${searchable ? 'flex flex-col p-1' : 'overflow-y-auto p-1'}`}
     >

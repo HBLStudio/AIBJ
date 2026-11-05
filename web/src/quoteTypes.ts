@@ -17,6 +17,7 @@ export type QuoteRow = {
   orderStatus?: string | null
   image: string | null
   images?: Array<{ url: string; name?: string; id?: string }>
+  cadImages?: Array<{ url: string; name?: string; id?: string }>
   submittedAt: string
   reviewSubmittedAt?: string | null
   urgentAt?: string | null
@@ -47,6 +48,10 @@ export type QuoteRow = {
   recognitionCompletedAt?: string | null
   recognitionViewedAt?: string | null
   recognitionResult?: string | null
+  castingWeight?: string
+  specification?: string
+  qualityRequirement?: string
+  pricingWeightMismatch?: { current: number; priced: number } | null
   legacySystemId?: string | null
   legacyQuoteUrl?: string | null
   recognitionDetails?: Array<{

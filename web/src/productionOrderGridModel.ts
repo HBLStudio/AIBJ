@@ -157,16 +157,16 @@ export function productionGridClipboardHeaders(cells: string[][]) {
   return headers.length > 1 && headers.every(Boolean) && new Set(headers).size === headers.length ? headers : null
 }
 
-export function pasteGridCells(rows: GridRow[], startRow: number, startColumn: number, cells: string[][], role: ProductionCreationRole = 'sales', columnOrder?: readonly string[], handlers: readonly ProductionGridHandler[] = []): GridRow[] {
-  const columns = creationGridColumns(role)
-  const attachments = creationGridAttachmentColumns(role)
+export function pasteGridCells(rows: GridRow[], startRow: number, startColumn: number, cells: string[][], role: ProductionCreationRole = 'sales', columnOrder?: readonly string[], handlers: readonly ProductionGridHandler[] = [], displayColumns?: GridDisplayColumn[]): GridRow[] {
+  const columns = displayColumns ? displayColumns.filter((column): column is GridColumn => 'key' in column) : creationGridColumns(role)
+  const attachments = displayColumns ? displayColumns.filter((column): column is (typeof allGridAttachmentColumns)[number] => 'slot' in column) : creationGridAttachmentColumns(role)
   const headers = productionGridClipboardHeaders(cells)
   const hasHeaders = headers !== null
-  if (hasHeaders && headers.some((key) => ![...columns.map((col) => col.key), ...attachments.map((col) => col.slot)].includes(key as never))) throw new Error('粘贴内容包含其他建单身份的字段，请先切换建单身份。')
+  if (hasHeaders && headers.some((key) => ![...columns.map((col) => col.key), ...attachments.map((col) => col.slot)].includes(key as never))) throw new Error(displayColumns ? '粘贴内容包含当前表格不支持的字段，请使用工费单模板。' : '粘贴内容包含其他建单身份的字段，请先切换建单身份。')
   const data = hasHeaders ? cells.slice(1) : cells
   if (!data.length) return rows
   if (startRow + data.length > GRID_MAX_ROWS) throw new Error('粘贴后超过 100 行，请减少粘贴范围。')
-  const visibleKeys = creationGridDisplayColumns(role, columnOrder).map(gridColumnId)
+  const visibleKeys = (displayColumns ?? creationGridDisplayColumns(role, columnOrder)).map(gridColumnId)
   if (data.some((line) => !hasHeaders && startColumn + line.length > visibleKeys.length)) throw new Error('粘贴列数超出表格，请从正确的起始单元格粘贴。')
   const next = [...rows]
   while (next.length < startRow + data.length) next.push(newGridRow())
@@ -209,11 +209,11 @@ export function validateGridAttachments(attachments: ProductionOrderFile[]) {
   if (attachments.reduce((size, item) => size + item.file.size, 0) > 16 * 1024 * 1024) throw new Error('每行附件总大小不能超过 16MB。')
 }
 
-export function fillGridDown(rows: GridRow[], sourceRow: number, endRow: number, column: number, role: ProductionCreationRole = 'sales', columnOrder?: readonly string[]): GridRow[] {
+export function fillGridDown(rows: GridRow[], sourceRow: number, endRow: number, column: number, role: ProductionCreationRole = 'sales', columnOrder?: readonly string[], displayColumns?: GridDisplayColumn[]): GridRow[] {
   if (endRow <= sourceRow) return rows
   const source = rows[sourceRow]
   if (source.ok) return rows
-  const selected = creationGridDisplayColumns(role, columnOrder)[column]
+  const selected = (displayColumns ?? creationGridDisplayColumns(role, columnOrder))[column]
   const field = selected && 'key' in selected ? selected : undefined
   const attachment = selected && 'slot' in selected ? selected : undefined
   return rows.map((row, index) => {

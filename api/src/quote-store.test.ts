@@ -42,6 +42,10 @@ test('reads a local quote asset and returns null when the file is missing', asyn
     assert.equal(local?.contentType, 'image/png')
     assert.equal(local?.filename, 'image.png')
     assert.equal(local?.buffer.equals(Buffer.from('png-bytes')), true)
+    payload.fields.产品图片 = []
+    Object.assign(payload.fields, { CAD图: [{ asset_id: assetId, name: 'cad.png' }] })
+    assert.equal((await readLocalQuoteAsset(pool, config, quoteId, assetId))?.buffer.equals(Buffer.from('png-bytes')), true)
+    assert.equal(await readLocalQuoteAsset(pool, config, quoteId, 'unrelated-asset'), null)
   } finally {
     await fs.rm(dataDir, { recursive: true, force: true })
   }
@@ -683,6 +687,18 @@ test('maps list calculation fields from the stored calculation snapshot', () => 
   assert.equal(quote.plateFee, 18.5)
   assert.deepEqual(quote.designFees, { plateFee: 18.5, drawingFee: null })
   assert.deepEqual(quote.metalPrice, { silverPrice: null, goldPrice: null })
+})
+
+test('list uses the latest product weight while keeping the stored pricing amount', () => {
+  const quote = quoteRowFromDb({
+    id: 'quote-latest-weight', feishu_record_id: 'rec-latest-weight', status: 'approved', updated_at: new Date(),
+    payload: { fields: { 材质: '18K', 款式: '手链（链条+吊坠）', 倒模重量: '23.5', 识别结果: '{"倒模重量":"20"}' } },
+    calculation_inputs: { breakdown: {}, inputs: { material: '18K', fields: { 材质: '18K', 款式: '手链（链条+吊坠）', 倒模重量: '20' }, rows: [] }, subtotal: 100, multiplier: 1, result: 100 },
+    calculation_result: '100',
+  })
+  assert.equal(quote.totalWeight, 23.5)
+  assert.equal(quote.castingWeight, '23.5')
+  assert.equal(quote.purchaseCost, '100.00')
 })
 
 test('maps list plate fee from catalog unit price when subtotal is blank', () => {

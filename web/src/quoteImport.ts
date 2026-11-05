@@ -14,6 +14,7 @@ export type DraftImage = { id: string; name: string; url: string; file?: File }
 export type ImportedProduct = {
   id: string
   images: DraftImage[]
+  cadImages?: DraftImage[]
   productionRequirement: string
   material: string
   style: string
@@ -28,7 +29,10 @@ export function releaseDraftImage(image: DraftImage) {
 }
 
 export function releaseProductImages(products: ImportedProduct[]) {
-  products.forEach((product) => product.images.forEach(releaseDraftImage))
+  products.forEach((product) => {
+    product.images.forEach(releaseDraftImage)
+    product.cadImages?.forEach(releaseDraftImage)
+  })
 }
 
 export function limitDraftImages(files: File[], max: number) {
@@ -45,6 +49,7 @@ export function productsFromFiles(files: File[], grouping: 'single' | 'grouped')
   const makeProduct = (images: DraftImage[], index: number): ImportedProduct => ({
     id: `product-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 7)}`,
     images,
+    cadImages: [],
     productionRequirement: '',
     material: '',
     style: '',

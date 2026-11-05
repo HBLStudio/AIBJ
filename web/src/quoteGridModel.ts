@@ -4,7 +4,7 @@ import { matchFieldSelectClipboard } from './fieldSelectClipboard'
 
 export type QuoteGridRow = ImportedProduct & { files: File[] }
 export type QuoteGridField = 'sku' | 'productionRequirement' | 'material' | 'style' | 'customer'
-export type QuoteGridPasteField = QuoteGridField | 'productImages'
+export type QuoteGridPasteField = QuoteGridField | 'productImages' | 'cadImages'
 
 export const quoteGridColumns: { key: QuoteGridField; label: string }[] = [
   { key: 'sku', label: 'SKU' },
@@ -23,6 +23,7 @@ const headerAliases: Record<string, QuoteGridField> = {
 const pasteColumns: Array<{ key: QuoteGridPasteField; label: string }> = [
   ...quoteGridColumns,
   { key: 'productImages', label: '产品图片' },
+  { key: 'cadImages', label: 'CAD图' },
 ]
 
 const pasteHeaderAliases: Record<string, QuoteGridPasteField> = {
@@ -30,14 +31,15 @@ const pasteHeaderAliases: Record<string, QuoteGridPasteField> = {
   产品图片: 'productImages',
   产品图: 'productImages',
   图片: 'productImages',
+  cad图: 'cadImages', cad图纸: 'cadImages',
 }
 
-function resolveHeader(value: string): QuoteGridPasteField | undefined {
+export function resolveQuoteGridHeader(value: string): QuoteGridPasteField | undefined {
   return pasteHeaderAliases[value.trim().replace(/[\s*_：:]/g, '').toLowerCase()]
 }
 
 export function quoteGridClipboardHasHeaders(cells: string[][]): boolean {
-  const headers = cells[0]?.map(resolveHeader) ?? []
+  const headers = cells[0]?.map(resolveQuoteGridHeader) ?? []
   return headers.length > 1 && headers.every(Boolean) && new Set(headers).size === headers.length
 }
 
@@ -61,7 +63,7 @@ export function parseQuoteGridClipboard(text: string): string[][] {
 }
 
 export function pasteQuoteGridCells(rows: QuoteGridRow[], startRow: number, startColumn: number, cells: string[][], makeRow: () => QuoteGridRow): QuoteGridRow[] {
-  const headers = cells[0]?.map(resolveHeader) ?? []
+  const headers = cells[0]?.map(resolveQuoteGridHeader) ?? []
   const hasHeaders = quoteGridClipboardHasHeaders(cells)
   const data = hasHeaders ? cells.slice(1) : cells
   if (!data.length) return rows
@@ -69,7 +71,7 @@ export function pasteQuoteGridCells(rows: QuoteGridRow[], startRow: number, star
   if (data.some((line) => !hasHeaders && startColumn + line.length > pasteColumns.length)) throw new Error('粘贴列数超出表格，请从正确的起始单元格粘贴。')
   const mapped = data.map((line, rowOffset) => line.map((value, column) => {
     const key = hasHeaders ? headers[column] : pasteColumns[startColumn + column]?.key
-    if (key === 'productImages') return { key, value: '' }
+    if (key === 'productImages' || key === 'cadImages') return { key: undefined, value: '' }
     if (key !== 'material' && key !== 'style') return { key, value }
     const options = key === 'material' ? MATERIAL_OPTIONS : STYLE_OPTIONS
     const matched = matchFieldSelectClipboard(value, options)
@@ -92,7 +94,8 @@ export function fillQuoteGridDown(rows: QuoteGridRow[], sourceRow: number, endRo
   return rows.map((row, index) => {
     if (index <= sourceRow || index > endRow) return row
     if (field) return { ...row, [field]: source[field] }
-    if (column !== quoteGridColumns.length) return row
-    return { ...row, files: [...source.files], images: [...source.images] }
+    if (column === quoteGridColumns.length) return { ...row, files: [...source.files], images: [...source.images] }
+    if (column === quoteGridColumns.length + 1) return { ...row, cadImages: [...(source.cadImages ?? [])] }
+    return row
   })
 }

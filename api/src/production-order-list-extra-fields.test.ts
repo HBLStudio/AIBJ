@@ -9,7 +9,7 @@ test('labor flow reflects an explicit decision in both raw details and SQL-proje
   for (const [oldValue, newValue] of [['需要工费审核', '是'], ['直接合同下单', '否'], ['是', '是'], ['否', '否']]) {
     assert.equal(productionListExtraValues('order', { laborFlow: oldValue }, false).laborFlow, newValue)
   }
-  for (const payload of [{}, { skipLaborConfirmation: null }, { laborFlow: 'unknown' }]) assert.equal(productionListExtraValues('order', payload, true).laborFlow, null)
+  for (const payload of [{}, { skipLaborConfirmation: null }, { laborFlow: 'unknown' }]) assert.equal(productionListExtraValues('order', payload, true).laborFlow, '是')
   assert.deepEqual(productionExtraColumnExpressions.laborFlow.options, ['是', '否'])
   assert.ok(productionListExtraPayloadSql(true).includes(productionExtraColumnExpressions.laborFlow.expression))
 })
@@ -17,7 +17,10 @@ test('labor flow reflects an explicit decision in both raw details and SQL-proje
 test('empty or malformed list payloads yield null scalar values and empty attachment arrays', () => {
   for (const payload of [null, undefined, [], '', 1, false]) {
     const result = productionListExtraValues('order-1', payload, true)
-    for (const field of [...productionListTextFields, ...productionListNumberFields, ...productionListBooleanFields]) assert.equal(result[field], null, field)
+    for (const field of [...productionListTextFields, ...productionListNumberFields, ...productionListBooleanFields]) {
+      if (field === 'laborFlow') assert.equal(result[field], '是', field)
+      else assert.equal(result[field], null, field)
+    }
     for (const field of productionListAttachmentFields) assert.deepEqual(result[field], [], field)
   }
 })
@@ -26,7 +29,7 @@ test('list mapping preserves valid zero and boolean values without inventing mis
   const result = productionListExtraValues('order-1', { orderQuantity: 0, customerVersionFee: '0', confirmedLaborFee: '6.50', needsCadConfirmation: 'false', needsMold: true, remark: ' 第一行\n第二行 ', gramWeight: {}, dxfFiles: 'invalid', unknownSecret: 'private' }, true)
   assert.equal(result.orderQuantity, '0')
   assert.equal(result.customerVersionFee, '0')
-  assert.equal(result.confirmedLaborFee, '6.50')
+  assert.equal(Object.hasOwn(result, 'confirmedLaborFee'), false)
   assert.equal(result.needsCadConfirmation, false)
   assert.equal(result.needsMold, true)
   assert.equal(result.remark, '第一行\n第二行')

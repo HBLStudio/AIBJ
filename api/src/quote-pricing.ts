@@ -132,8 +132,17 @@ export async function resolveQuotePricing(
   const showGoldPrice = isGoldMaterial(material);
   const activeSilverPrice = showSilverPrice ? await getActiveSilverPrice(pool) : null;
   const shouldUseRecognitionFallback = useRecognitionFallback ?? Boolean(storedRows && !storedRows.initialized);
+  const storedResult = shouldUseRecognitionFallback
+    ? await pool.query<{ inputs: unknown }>(
+      "SELECT inputs FROM quote_calculations WHERE quote_id = $1 ORDER BY version DESC, created_at DESC LIMIT 1",
+      [quote.id],
+    ) : null;
+  const previousCalculation = parseStoredCalculation(storedResult?.rows[0]?.inputs);
+  const previousRows = normalizeStoredDetailRows(previousCalculation?.inputs.rows);
   const calculationRows = !isKGoldPlainChainCatalogQuote(fields) && shouldUseRecognitionFallback
-    ? await resolveInitialPricingRows(pool, String(fields.识别结果 ?? ""), material, String(fields.款式 ?? ""))
+    ? previousRows.length
+      ? ensureCastingFeeRow(previousRows, fields, material, style)
+      : await resolveInitialPricingRows(pool, String(fields.识别结果 ?? ""), material, String(fields.款式 ?? ""), fields)
     : detailRows;
   const silverPriceSource = fields.银价来源 === "manual" ? "manual" : "auto";
   const silverPriceFollowsActive = showSilverPrice && quoteFollowsActiveSilverPrice(quote.status, silverPriceSource);
@@ -161,13 +170,8 @@ export async function resolveQuotePricing(
     足金金价: goldPrice,
   };
   let calculation = calculateQuoteCost(String(fields.材质 ?? ""), calculationFields, calculationRows);
-  if (!detailRows.length && shouldUseRecognitionFallback) {
-    const storedResult = await pool.query<{ inputs: unknown }>(
-      "SELECT inputs FROM quote_calculations WHERE quote_id = $1 ORDER BY version DESC, created_at DESC LIMIT 1",
-      [quote.id],
-    );
-    const stored = parseStoredCalculation(storedResult.rows[0]?.inputs);
-    if (stored) calculation = normalizeStoredCalculation(material, stored, calculationFields);
+  if (!calculationRows.length && shouldUseRecognitionFallback && previousCalculation) {
+    calculation = normalizeStoredCalculation(material, previousCalculation, calculationFields);
   }
   return {
     semiFinishedWeight,
@@ -237,7 +241,7 @@ export async function registerQuotePricingRoutes(app: FastifyInstance, config: A
         [quote.id],
       );
       if (!locked.rowCount) throw new Error("quote_not_found");
-      const current = { ...quote, payload: locked.rows[0]!.payload, version: locked.rows[0]!.version };
+      const current = { ...quote, status: locked.rows[0]!.status, payload: locked.rows[0]!.payload, version: locked.rows[0]!.version };
       const { payload, fields } = quoteFields(current);
       const before = {
         半成品重量: fields.半成品重量 ?? "",

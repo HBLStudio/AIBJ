@@ -51,6 +51,21 @@ test('legacy 已完成 saved views open as 入库发货', () => {
   assert.equal(normalizeProductionView({ status: 'returned' }).status, 'returned')
 })
 
+test('retired creation labor fee is stripped from old column preferences and personal views', () => {
+  const state = normalizeProductionView({
+    order: ['confirmedLaborFee', 'sku', 'laborFlow'], visible: ['sku', 'confirmedLaborFee', 'laborFlow'],
+    frozen: ['sku', 'confirmedLaborFee'], widths: { confirmedLaborFee: 200, sku: 220 },
+    filters: [{ field: 'confirmedLaborFee', values: ['6.5'] }, { field: 'laborFlow', values: ['是'] }],
+    sort: { field: 'confirmedLaborFee', direction: 'desc' },
+  })
+  assert.equal(state.order.includes('confirmedLaborFee'), false)
+  assert.deepEqual(state.visible, ['sku', 'laborFlow'])
+  assert.deepEqual(state.frozen, ['sku'])
+  assert.deepEqual(state.widths, { sku: 220 })
+  assert.deepEqual(state.filters, [{ field: 'laborFlow', values: ['是'] }])
+  assert.equal(state.sort, null)
+})
+
 test('view adjustment detection compares all persisted preferences and ignores business state', () => {
   const baseline = productionRolePreset('sales')
   const key = productionViewStateKey(baseline)

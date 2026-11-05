@@ -60,6 +60,15 @@ test('persists pending gold price before applying sync and saving product/detail
   assert.equal(state.recordRefreshes, 1)
 })
 
+test('sync refresh compares the draft against the latest saved product weight', async (t) => {
+  const { context } = fixture({ saveProductFields: async () => assert.fail('synced weight must not be saved again') })
+  context.productDraft.castingWeight = '23.5'
+  t.mock.method(globalThis, 'fetch', async (url: string) => url.endsWith('/sync-drafts/apply')
+    ? Response.json({ applied: true })
+    : Response.json({ ...quote, castingWeight: '23.5', recognitionResult: '{"倒模重量":"20"}' }))
+  assert.equal(await saveQuoteDetailChanges(context), true)
+})
+
 test('failed pricing save stops dependent writes and retains the sync draft for retry', async (t) => {
   const { context, state } = fixture({
     productDirty: true, changedProductFields: { customer: '新客户' },

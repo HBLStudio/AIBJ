@@ -34,7 +34,7 @@ export function ProductionConfirmSupplierDialog({
   const [suppliers, setSuppliers] = useState<SupplierOption[]>([])
   const [quoterUnionId, setQuoterUnionId] = useState(initialValues?.quoterUnionId ?? '')
   const [supplier, setSupplier] = useState(initialValues?.supplier ?? '')
-  const [needLaborConfirmation, setNeedLaborConfirmation] = useState<boolean | null>(initialValues?.needLaborConfirmation ?? null)
+  const [needLaborConfirmation, setNeedLaborConfirmation] = useState<boolean>(initialValues?.needLaborConfirmation ?? true)
   const [orderQuantity, setOrderQuantity] = useState('')
   const [error, setError] = useState('')
   const [loadAttempt, setLoadAttempt] = useState(0)
@@ -70,10 +70,6 @@ export function ProductionConfirmSupplierDialog({
               if (!selected) { setError('请选择有效的供应商。'); return }
               if (!selected.purchaserUnionId) { setError('该供应商尚未配置采购员，请维护供应商名录后重试。'); return }
               if (!quoters.some((person) => person.unionId === quoterUnionId)) { setError('请选择有效的报价员。'); return }
-              if (needLaborConfirmation == null) {
-                setError('请选择是否需要工费审核。')
-                return
-              }
               const quantity = orderQuantity.trim() ? Number(orderQuantity) : undefined
               if (quantity != null && (!Number.isFinite(quantity) || quantity < 0)) {
                 setError('数量必须是有效的非负数字。')

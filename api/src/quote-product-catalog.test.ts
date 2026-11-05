@@ -26,8 +26,8 @@ test('merges catalog snapshot onto existing quote fields without dropping 规格
   assert.equal(fields.半成品重量, '')
   const recognition = JSON.parse(String(fields.识别结果)) as Record<string, unknown>
   assert.equal(recognition.规格, '18inch')
-  assert.equal(recognition.倒模重量, '0.5')
-  assert.equal(recognition.品质要求, '高品质')
+  assert.equal(recognition.倒模重量, '1.2')
+  assert.equal(recognition.品质要求, '普通品质')
   assert.equal((fields.上架款K金素链 as { businessId?: string }).businessId, 'KGSL-0001')
 })
 
@@ -36,7 +36,7 @@ test('keeps an explicit casting weight when applying the catalog snapshot', () =
   mergeKGoldPlainChainCatalogFields(fields, snapshot, '0.88')
   assert.equal(fields.倒模重量, '0.88')
   assert.equal(fields.半成品重量, '')
-  assert.equal(JSON.parse(String(fields.识别结果)).倒模重量, '0.88')
+  assert.equal(JSON.parse(String(fields.识别结果)).倒模重量, undefined)
 })
 
 test('looks up the selected catalog row by business id', async () => {

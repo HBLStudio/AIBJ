@@ -34,7 +34,7 @@ export type WorkspaceListQuery = {
 export const laborCategories = ['bulk', 'sample', 'legacy'] as const
 export type LaborCategory = typeof laborCategories[number]
 
-const laborOrderTypeSql = `COALESCE(
+export const laborOrderTypeSql = `COALESCE(
   CASE
     WHEN pq.payload->'fields'->'订单类型' @> '"大货"'::jsonb OR pq.payload->'fields'->'订单类型' @> '["大货"]'::jsonb THEN '大货'
     WHEN pq.payload->'fields'->'订单类型' @> '"样品"'::jsonb OR pq.payload->'fields'->'订单类型' @> '["样品"]'::jsonb THEN '样品'
@@ -85,6 +85,7 @@ export function payloadTimestampSql(payloadExpr: string, fieldName: string) {
 
 const skuText = `COALESCE(${payloadFieldTextSql('pq.payload', 'SKU')}, '')`
 const supplierText = `COALESCE(${payloadFieldTextSql('pq.payload', '修改供应商')}, NULLIF(pq.supplier_name, ''), '')`
+const salespersonText = `COALESCE(NULLIF(BTRIM(related_quote.payload #>> '{fields,业务员,0,name}'), ''), NULLIF(BTRIM(related_quote.payload #>> '{fields,业务员,name}'), ''), NULLIF(BTRIM(pq.payload #>> '{fields,业务员,0,name}'), ''), NULLIF(BTRIM(pq.payload #>> '{fields,业务员,name}'), ''), '')`
 export const laborListRequirementsSql = `CASE WHEN pq.labor_status = '审核通过'
   THEN COALESCE(NULLIF(BTRIM(${payloadFieldTextSql('pq.payload', '生产要求')}), ''), '')
   ELSE COALESCE(
@@ -170,7 +171,9 @@ export const laborColumnFilterExpressions = {
   relatedQuoteId: { expression: relatedQuoteText, type: 'text' },
   legacyLaborId: { expression: `COALESCE(l.legacy_labor_id, '')`, type: 'text' },
   supplier: { expression: supplierText, type: 'text' },
+  salesperson: { expression: salespersonText, type: 'select', optionRoles: ['sales', 'super_admin'] },
   quantity: { expression: laborQuantityNumeric, type: 'number' },
+  orderType: { expression: laborOrderTypeSql, type: 'select', options: ['大货', '样品'] },
   laborType: { expression: `COALESCE(pq.labor_type, '')`, type: 'select', options: laborTypeOptions },
   laborStatus: { expression: `COALESCE(pq.labor_status, '')`, type: 'select', options: [...laborStatuses] },
   orderStatus: { expression: relatedContractStatusSql, type: 'select', options: relatedContractStatusOptions },
@@ -194,7 +197,9 @@ export const laborSortExpressions: Record<keyof typeof laborColumnFilterExpressi
   relatedQuoteId: relatedQuoteText,
   legacyLaborId: `COALESCE(l.legacy_labor_id, '')`,
   supplier: supplierText,
+  salesperson: salespersonText,
   quantity: laborQuantityNumeric,
+  orderType: laborOrderTypeSql,
   laborType: `COALESCE(pq.labor_type, '')`,
   laborStatus: `COALESCE(pq.labor_status, '')`,
   orderStatus: relatedContractStatusSql,
@@ -277,7 +282,7 @@ export type ContractColumnFilter = ParsedColumnFilter<ContractColumnFilterField>
 const laborColumnFilterFieldTypes = fieldTypesFromExpressions(laborColumnFilterExpressions) as Record<LaborColumnFilterField, ColumnFilterType>
 const contractColumnFilterFieldTypes = fieldTypesFromExpressions(contractColumnFilterExpressions) as Record<ContractColumnFilterField, ColumnFilterType>
 
-export const laborSearchExpression = `LOWER(CONCAT_WS(' ', ${skuText}, ${supplierText}, pq.feishu_record_id, pq.production_record_id, quoter.name, purchaser.name, ${requirementsText}, ${materialText}, ${styleText}))`
+export const laborSearchExpression = `LOWER(CONCAT_WS(' ', ${skuText}, ${supplierText}, pq.feishu_record_id, pq.production_record_id, quoter.name, ${salespersonText}, ${laborOrderTypeSql}, purchaser.name, ${requirementsText}, ${materialText}, ${styleText}))`
 export const contractSearchExpression = `LOWER(CONCAT_WS(' ', ${skuText}, ${supplierText}, pq.feishu_record_id, pq.production_record_id, quoter.name, purchaser.name, ${requirementsText}, ${materialText}, ${styleText}))`
 
 function workspaceSearchCondition(expression: string, module: 'labor' | 'contract', recordIdSql: string, term: string, addValue: (value: string) => string) {

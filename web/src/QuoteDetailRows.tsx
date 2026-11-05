@@ -57,7 +57,7 @@ export function QuoteDetailRows({
   endpointBase = '/api/quotes',
 }: Props) {
   const [rows, setRows] = useState<DetailRow[]>(() =>
-    initialRows(recognitionResult, recognitionDetails, material, style),
+    initialRows(recognitionResult, recognitionDetails, material, style, calculationFieldOverrides?.倒模重量 === undefined ? undefined : String(calculationFieldOverrides.倒模重量 ?? "")),
   );
   const [loaded, setLoaded] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -74,7 +74,7 @@ export function QuoteDetailRows({
   const detailRequestRef = useRef(0);
   const requestRef = useRef(0);
   const rowsRef = useRef(rows);
-  const initialRecognitionRef = useRef({ recognitionResult, recognitionDetails });
+  const initialRecognitionRef = useRef({ recognitionResult, recognitionDetails, currentWeight: calculationFieldOverrides?.倒模重量 });
   const canEditRows = canEdit && loaded && !loadError;
   const matchingRows = useMemo(() => matchingDetailRows(rows, material, style), [material, rows, style]);
   const matchingRowsRef = useRef(matchingRows);
@@ -87,8 +87,8 @@ export function QuoteDetailRows({
     matchingRowsRef.current = matchingRows;
   }, [matchingRows]);
   useEffect(() => {
-    initialRecognitionRef.current = { recognitionResult, recognitionDetails };
-  }, [recognitionDetails, recognitionResult]);
+    initialRecognitionRef.current = { recognitionResult, recognitionDetails, currentWeight: calculationFieldOverrides?.倒模重量 };
+  }, [calculationFieldOverrides?.倒模重量, recognitionDetails, recognitionResult]);
 
   const formulaCalculation = useMemo(() => calculation
     ? calculateQuoteCost(material, quoteCostFieldsWithDerivedWeight(calculation.inputs.fields, material, style, matchingRows, calculationFieldOverrides), matchingRows)
@@ -155,7 +155,7 @@ export function QuoteDetailRows({
         if (cancelled || requestId !== detailRequestRef.current) return;
         const loadedRows = body.initialized || (body.rows?.length ?? 0) > 0
           ? (body.rows ?? []).map((row) => normalizeLoadedRow(row, material))
-          : initialRows(initialRecognitionRef.current.recognitionResult, initialRecognitionRef.current.recognitionDetails, material, style);
+          : initialRows(initialRecognitionRef.current.recognitionResult, initialRecognitionRef.current.recognitionDetails, material, style, initialRecognitionRef.current.currentWeight === undefined ? undefined : String(initialRecognitionRef.current.currentWeight ?? ""));
         castingFeeDeletedRef.current = Boolean(body.castingFeeSuppressed);
         const nextRows = withCastingFeeRow(
           loadedRows,
@@ -163,10 +163,11 @@ export function QuoteDetailRows({
           !body.castingFeeSuppressed,
           material,
           style,
+          initialRecognitionRef.current.currentWeight === undefined ? undefined : String(initialRecognitionRef.current.currentWeight ?? ""),
         );
         setRows(nextRows);
-        // The API repairs legacy casting-fee rows inside the detail-load transaction.
-        // The returned rows are already persisted, so opening a quote must not create a fake unsaved state.
+        // Editable legacy quotes may be repaired by the API. Approved historical
+        // mismatches remain previews until an explicit save; loading is not an edit.
         setDirty(false);
         const visibleRows = matchingDetailRows(nextRows, material, style);
         if (body.calculation) {
@@ -316,6 +317,7 @@ export function QuoteDetailRows({
           !body.castingFeeSuppressed,
           material,
           style,
+          calculationFieldOverrides?.倒模重量 === undefined ? undefined : String(calculationFieldOverrides.倒模重量 ?? ""),
         ));
         setDirty(false);
         if (syncSourceRecordId) onSyncSaved?.();

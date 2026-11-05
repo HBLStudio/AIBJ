@@ -1,19 +1,15 @@
-import { parseRecognitionResult } from '../../shared/recognition.js'
-import { quoteFieldText } from './quote-sync-utils.js'
+import { readQuoteCastingWeight, setQuoteCastingWeight } from '../../shared/quote-casting-weight.js'
 
 export function quoteSyncCastingWeight(fields: Record<string, unknown>) {
-  const recognition = parseRecognitionResult(fields.识别结果) ?? {}
-  const raw = quoteFieldText(fields.倒模重量) || quoteFieldText(recognition.倒模重量)
-  const match = raw.match(/^((?:\d+(?:\.\d*)?|\.\d+))\s*(?:g|克)?$/i)
-  return match && Number.isFinite(Number(match[1])) ? String(Number(match[1])) : null
+  const weight = readQuoteCastingWeight(fields)
+  return weight === null ? null : String(weight)
 }
 
 export function quoteSyncFields(target: Record<string, unknown>, source: Record<string, unknown>): Record<string, unknown> {
   const weight = quoteSyncCastingWeight(source)
+  if (Object.hasOwn(source, '倒模重量') && (source.倒模重量 == null || String(source.倒模重量).trim() === '')) return { ...target, 倒模重量: '' }
   if (weight === null) return { ...target }
-  return {
-    ...target,
-    倒模重量: weight,
-    识别结果: JSON.stringify({ ...(parseRecognitionResult(target.识别结果) ?? {}), 倒模重量: weight }),
-  }
+  const fields = { ...target }
+  setQuoteCastingWeight(fields, weight)
+  return fields
 }

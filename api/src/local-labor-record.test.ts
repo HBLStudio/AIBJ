@@ -2,6 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ensureLocalLaborRecord } from './local-labor-record.js'
 
+function mockClient(client: { query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }> }) {
+  return client as unknown as Parameters<typeof ensureLocalLaborRecord>[0]
+}
+
 const input = {
   order: {
     id: 'po-local-1',
@@ -30,7 +34,7 @@ const input = {
 test('creates an idempotent local labor and contract chain without Feishu ids', async () => {
   const queries: Array<{ sql: string; params?: unknown[] }> = []
   const result = await ensureLocalLaborRecord(
-    {
+    mockClient({
       query: async (sql, params) => {
         queries.push({ sql, params })
         if (sql.includes('SELECT id, name FROM users')) return { rows: [{ id: 'user-quoter', name: '报价员' }] }
@@ -40,7 +44,7 @@ test('creates an idempotent local labor and contract chain without Feishu ids', 
         if (sql.includes('INSERT INTO labor_fee_confirmations')) return { rows: [{ id: 'labor-local-1' }] }
         return { rows: [] }
       },
-    },
+    }),
     input,
   )
 
@@ -65,7 +69,7 @@ test('creates an idempotent local labor and contract chain without Feishu ids', 
 test('creates an approved contract path without a labor queue row when confirmation is skipped', async () => {
   const queries: Array<{ sql: string; params?: unknown[] }> = []
   const result = await ensureLocalLaborRecord(
-    {
+    mockClient({
       query: async (sql, params) => {
         queries.push({ sql, params })
         if (sql.includes('SELECT id, name FROM users')) return { rows: [{ id: 'user-quoter', name: '报价员' }] }
@@ -74,7 +78,7 @@ test('creates an approved contract path without a labor queue row when confirmat
         if (sql.includes('INSERT INTO production_quotes')) return { rows: [{ id: 'pq-skip' }] }
         return { rows: [] }
       },
-    },
+    }),
     { ...input, needLaborConfirmation: false },
   )
 
@@ -88,10 +92,52 @@ test('creates an approved contract path without a labor queue row when confirmat
   assert.equal(fields.款式, '戒指')
 })
 
+test('copies the latest matching approved sample only when creating a new bulk labor record', async () => {
+  const queries: Array<{ sql: string; params?: unknown[] }> = []
+  await ensureLocalLaborRecord(
+    mockClient({
+      query: async (sql, params) => {
+        queries.push({ sql, params })
+        if (sql.includes('SELECT id, name FROM users')) return { rows: [{ id: 'user-quoter', name: '报价员' }] }
+        if (sql.includes('pg_advisory_xact_lock')) return { rows: [] }
+        if (sql.includes('FROM production_quotes pq')) return { rows: [] }
+        if (sql.includes('FROM labor_fee_confirmations l')) return { rows: [{
+          labor_id: 'sample-labor', production_quote_id: 'sample-quote',
+          fields: { SKU: 'TEST-PROD-04', 材质: 'S925', 款式: '样品款式', 供应商: [{ text: '样品供应商' }], 工费: 10, 数量: 1, 订单类型: ['样品'], 业务员: [{ id: 'on-sales' }], 报价单ID: 'sample-source', 老板已确认的时间: 1790000000000 },
+          final_amount: '25.00', final_price: '10.00', final_plate_fee: '3.00', approved_at: '2026-11-05T01:00:00.000Z', detail_rows: [{ id: 'fee-row', groupKey: '执抛费', unitPrice: '2', quantity: '1' }],
+        }] }
+        if (sql.includes('INSERT INTO production_quotes')) return { rows: [{ id: 'pq-bulk' }] }
+        if (sql.includes('INSERT INTO labor_fee_confirmations')) return { rows: [{ id: 'labor-bulk' }] }
+        return { rows: [] }
+      },
+    }),
+    { ...input, order: { ...input.order, orderType: '大货', payload: { ...input.order.payload, orderQuantity: 40 } } },
+  )
+  const matchQuery = queries.find(({ sql }) => sql.includes('FROM labor_fee_confirmations l'))
+  assert.equal(matchQuery?.params?.[0], 'FOLLOWER-TEST-04')
+  assert.equal(matchQuery?.params?.[1], 'on-sales')
+  const quoteInsert = queries.find(({ sql }) => sql.includes('INSERT INTO production_quotes'))
+  const payload = JSON.parse(String(quoteInsert?.params?.[4]))
+  assert.equal(payload.fields.款式, '样品款式')
+  assert.equal(payload.fields.数量, 40)
+  assert.deepEqual(payload.fields.订单类型, ['大货'])
+  assert.equal(payload.source.design_sample_match.labor_id, 'sample-labor')
+  assert.equal(quoteInsert?.params?.[3], '样品供应商')
+  assert.equal(Object.hasOwn(payload.fields, '报价单ID'), false)
+  assert.equal(Object.hasOwn(payload.fields, '老板已确认的时间'), false)
+  const contractInsert = queries.find(({ sql }) => sql.includes('INSERT INTO supplier_contracts'))
+  assert.equal(contractInsert?.params?.[1], '样品供应商')
+  const copiedDetails = queries.find(({ sql }) => sql.includes('INSERT INTO labor_detail_sets'))
+  assert.equal(copiedDetails?.params?.[0], 'labor-bulk')
+  assert.equal(JSON.parse(String(copiedDetails?.params?.[1]))[0].id, 'fee-row')
+  assert.equal(queries.find(({ sql }) => sql.includes('final_plate_fee = $4'))?.params?.[3], '3.00')
+  assert.equal(queries.some(({ sql, params }) => sql.includes('UPDATE labor_fee_confirmations SET final_amount') && params?.[1] === '25.00'), true)
+})
+
 test('reuses an existing local quote and confirmation instead of duplicating records', async () => {
   const queries: Array<{ sql: string; params?: unknown[] }> = []
   const result = await ensureLocalLaborRecord(
-    {
+    mockClient({
       query: async (sql, params) => {
         queries.push({ sql, params })
         if (sql.includes('SELECT id, name FROM users')) return { rows: [{ id: 'user-quoter', name: '报价员' }] }
@@ -99,7 +145,7 @@ test('reuses an existing local quote and confirmation instead of duplicating rec
         if (sql.includes('FROM production_quotes pq')) return { rows: [{ id: 'pq-existing', labor_id: 'labor-existing', contract_status: '未下发' }] }
         return { rows: [] }
       },
-    },
+    }),
     input,
   )
 

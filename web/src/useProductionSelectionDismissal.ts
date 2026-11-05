@@ -10,6 +10,7 @@ export function useProductionSelectionDismissal(tableRef: RefObject<HTMLDivEleme
       const target = event.target
       const table = tableRef.current?.querySelector('table')
       if (!(target instanceof Node) || !table || table.contains(target)) return
+      if (target instanceof Element && target.closest('[data-field-select-menu]')) return
       const previewOwner = target instanceof Element ? target.closest<HTMLElement>('[data-production-paste-preview]')?.dataset.productionPastePreview : null
       if (previewOwner && Array.from(table.querySelectorAll<HTMLElement>('[data-production-record]')).some((row) => row.dataset.productionRecord === previewOwner)) return
       const inEditorMenu = [...table.querySelectorAll('[role="combobox"][aria-controls]')].some((control) => {

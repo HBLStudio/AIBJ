@@ -3,9 +3,9 @@ import test from 'node:test'
 import { allGridColumns, allGridAttachmentColumns } from './productionOrderGridModel'
 import { productionAvailableFields, productionFields, defaultProductionVisibleFields, productionFieldValue, productionColumnStorageKey, type ProductionListRecord } from './productionWorkspaceTypes'
 
-test('every creation field and attachment has a configurable list column visible by default', () => {
+test('current sales creation fields and attachments have configurable list columns visible by default', () => {
   const ids = productionFields.map(({ id }) => id)
-  for (const { key } of allGridColumns) assert.ok(ids.includes(key === 'handlerId' ? 'handler' : key), `missing creation field: ${key}`)
+  for (const { key } of allGridColumns.filter(({ key }) => key !== 'confirmedLaborFee')) assert.ok(ids.includes(key === 'handlerId' ? 'handler' : key), `missing creation field: ${key}`)
   for (const { slot } of allGridAttachmentColumns) assert.ok(ids.includes(slot === 'productImages' ? 'image' : slot), `missing attachment: ${slot}`)
   assert.equal(new Set(ids).size, ids.length)
   assert.deepEqual(defaultProductionVisibleFields, ids)
@@ -15,7 +15,7 @@ test('every creation field and attachment has a configurable list column visible
 test('all-columns display still excludes procurement-sensitive columns for sales', () => {
   const hidden = productionAvailableFields(false).map(({ id }) => id)
   const allowed = productionAvailableFields(true).map(({ id }) => id)
-  for (const id of ['supplier', 'supplierUnitPrice', 'confirmedLaborFee', 'supplierNote', 'importedTotal']) {
+  for (const id of ['supplier', 'supplierUnitPrice', 'supplierNote', 'importedTotal']) {
     assert.equal(hidden.includes(id), false, `${id} must not be configurable by sales`)
     assert.equal(allowed.includes(id), true, `${id} must be configurable when authorized`)
   }

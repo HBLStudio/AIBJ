@@ -6,6 +6,7 @@ import type { ProductionInventoryCombinedImage, ProductionInventoryImageRef } fr
 
 export type ProductionInventoryExportRow = {
   sku: string
+  businessRequirements?: string
   requirements: string
   supplier: string
   salesperson: string
@@ -18,9 +19,10 @@ export type ProductionInventoryExportRow = {
 
 const TEMPLATE_COLUMN_COUNT = 77
 const PRODUCT_IMAGE_COLUMN = 1
-const CAD_IMAGE_COLUMN = 2
-const LOGO_IMAGE_COLUMN = 3
-const TEMPLATE_COLUMN_OFFSET = 3
+const BUSINESS_REQUIREMENTS_COLUMN = 2
+const CAD_IMAGE_COLUMN = 3
+const LOGO_IMAGE_COLUMN = 4
+const TEMPLATE_COLUMN_OFFSET = 4
 
 function copyCellStyle(source: ExcelJS.Cell, target: ExcelJS.Cell) {
   target.style = structuredClone(source.style)
@@ -44,7 +46,7 @@ export async function createProductionInventoryWorkbook(rows: ProductionInventor
     copyCellStyle(source.getCell(1, column), target)
     sheet.getColumn(targetColumn).width = source.getColumn(column).width
   }
-  for (const [column, label] of [[PRODUCT_IMAGE_COLUMN, '产品图'], [CAD_IMAGE_COLUMN, 'CAD图'], [LOGO_IMAGE_COLUMN, 'LOGO图']] as const) {
+  for (const [column, label] of [[PRODUCT_IMAGE_COLUMN, '产品图'], [BUSINESS_REQUIREMENTS_COLUMN, '业务生产要求'], [CAD_IMAGE_COLUMN, 'CAD图'], [LOGO_IMAGE_COLUMN, 'LOGO图']] as const) {
     const target = sheet.getCell(1, column)
     target.value = label
     copyCellStyle(source.getCell(1, TEMPLATE_COLUMN_COUNT), target)
@@ -56,18 +58,21 @@ export async function createProductionInventoryWorkbook(rows: ProductionInventor
     for (let column = 1; column <= TEMPLATE_COLUMN_COUNT; column += 1) {
       copyCellStyle(source.getCell(2, column), row.getCell(column + TEMPLATE_COLUMN_OFFSET))
     }
+    copyCellStyle(source.getCell(2, TEMPLATE_COLUMN_COUNT), row.getCell(BUSINESS_REQUIREMENTS_COLUMN))
+    row.getCell(BUSINESS_REQUIREMENTS_COLUMN).alignment = { ...row.getCell(BUSINESS_REQUIREMENTS_COLUMN).alignment, wrapText: true }
+    row.getCell(BUSINESS_REQUIREMENTS_COLUMN).value = item.businessRequirements || null
     copyCellStyle(source.getCell(2, TEMPLATE_COLUMN_COUNT), row.getCell(PRODUCT_IMAGE_COLUMN))
     copyCellStyle(source.getCell(2, TEMPLATE_COLUMN_COUNT), row.getCell(CAD_IMAGE_COLUMN))
     copyCellStyle(source.getCell(2, TEMPLATE_COLUMN_COUNT), row.getCell(LOGO_IMAGE_COLUMN))
-    row.getCell('D').value = item.sku || null
-    row.getCell('D').numFmt = '@'
-    row.getCell('E').value = item.requirements || null
-    row.getCell('F').value = PRODUCTION_INVENTORY_SKU_STATUS
-    row.getCell('T').value = PRODUCTION_INVENTORY_WAREHOUSE
-    row.getCell('Z').value = item.supplier || null
-    row.getCell('AE').value = item.salesperson || null
-    row.getCell('AF').value = item.purchaser || null
-    row.getCell('CB').value = item.salesperson || null
+    row.getCell('E').value = item.sku || null
+    row.getCell('E').numFmt = '@'
+    row.getCell('F').value = item.requirements || null
+    row.getCell('G').value = PRODUCTION_INVENTORY_SKU_STATUS
+    row.getCell('U').value = PRODUCTION_INVENTORY_WAREHOUSE
+    row.getCell('AA').value = item.supplier || null
+    row.getCell('AF').value = item.salesperson || null
+    row.getCell('AG').value = item.purchaser || null
+    row.getCell('CC').value = item.salesperson || null
     row.getCell(PRODUCT_IMAGE_COLUMN).value = null
     row.getCell(CAD_IMAGE_COLUMN).value = null
     row.getCell(LOGO_IMAGE_COLUMN).value = null
@@ -75,7 +80,7 @@ export async function createProductionInventoryWorkbook(rows: ProductionInventor
       const imageId = workbook.addImage({ buffer: item.combinedImage.buffer as unknown as NonNullable<ExcelJS.Image['buffer']>, extension: item.combinedImage.extension })
       sheet.addImage(imageId, { tl: { col: PRODUCT_IMAGE_COLUMN - 1, row: index + 1 }, ext: { width: 240, height: 120 }, editAs: 'oneCell' })
     }
-    // The original AV (库存图片地址), now AY, and other unmapped columns stay empty.
+    // The original AV (库存图片地址), now AZ, and other unmapped columns stay empty.
   }
   const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(exportedAt).replaceAll('-', '')
   return { buffer: Buffer.from(await workbook.xlsx.writeBuffer()), fileName: `库存SKU_${day}.xlsx` }

@@ -13,7 +13,8 @@ import { loadReferenceTableView, mergeReferenceTableColumns } from './reference-
 import { getQuoteScope, quoteBelongsToScope, quoteCanWrite, quoteCanCopy, quoteCanDelete, quoteCanEditImages, quoteCanEditMaterialStyle, quoteCanSelectKGoldPlainChain } from './quote-access.js'
 import { normalizeStoredCalculation, parseStoredCalculation, validateQuoteCalculationInputs } from '../../shared/quote-calculation.js'
 import { resolveQuotePricing } from './quote-pricing.js'
-import { parseRecognitionResult } from '../../shared/recognition.js'
+import { quoteCastingWeightValue, readQuoteCastingWeight, setQuoteCastingWeight } from '../../shared/quote-casting-weight.js'
+import { quoteProductFieldValue } from '../../shared/quote-product-fields.js'
 import { registerQuoteCreateRoute } from './quote-create-routes.js'
 import { registerPreRecognitionRoutes } from './pre-recognition-routes.js'
 import { productDetailSchema, productDetailValidationMessage, type ProductDetailUpdate } from './quote-product-policy.js'
@@ -51,6 +52,8 @@ export async function registerQuoteRoutes(app: FastifyInstance, config: AppConfi
       const calculation = parsedCalculation
         ? normalizeStoredCalculation(mapped.material, { ...parsedCalculation, result: Number(stored?.result_amount) || 0 })
         : undefined
+      const currentWeight = readQuoteCastingWeight(parseQuotePayload(row.payload).fields) ?? 0
+      const pricedWeight = parsedCalculation ? readQuoteCastingWeight(parsedCalculation.inputs.fields) ?? 0 : null
       const canEdit = await quoteCanWrite(pool, scope, row)
       return {
         ...mapped,
@@ -60,6 +63,7 @@ export async function registerQuoteRoutes(app: FastifyInstance, config: AppConfi
         canCopy: quoteCanCopy(scope, row),
         canDelete: quoteCanDelete(scope, row),
         recognitionDetails: await resolveRecognitionDetails(pool, mapped.recognitionResult, mapped.material, mapped.style),
+        pricingWeightMismatch: pricedWeight !== null && currentWeight !== pricedWeight ? { current: currentWeight, priced: pricedWeight } : null,
         ...(calculation ? { calculation } : {}),
       }
     } catch (error) {
@@ -136,20 +140,17 @@ export async function registerQuoteRoutes(app: FastifyInstance, config: AppConfi
       if (updates.sku !== undefined) fields.SKU = updates.sku
       if (updates.material !== undefined) fields.材质 = updates.material
       if (updates.style !== undefined) fields.款式 = updates.style
-      if (updates.specification !== undefined || updates.qualityRequirement !== undefined || updates.castingWeight !== undefined) {
-        const raw = fields.识别结果
-        const parsedRecognition = parseRecognitionResult(raw)
-        if (parsedRecognition === null) throw new Error('recognition_result_invalid')
-        const recognition = { ...parsedRecognition }
+      if (updates.specification !== undefined || updates.qualityRequirement !== undefined) {
         Object.assign(before, {
-          ...(updates.specification !== undefined ? { 规格: recognition.规格 ?? '' } : {}),
-          ...(updates.qualityRequirement !== undefined ? { 品质要求: recognition.品质要求 ?? '' } : {}),
-          ...(updates.castingWeight !== undefined ? { 倒模重量: recognition.倒模重量 ?? '' } : {}),
+          ...(updates.specification !== undefined ? { 规格: quoteProductFieldValue(fields, '规格') ?? '' } : {}),
+          ...(updates.qualityRequirement !== undefined ? { 品质要求: quoteProductFieldValue(fields, '品质要求') ?? '' } : {}),
         })
-        if (updates.specification !== undefined) recognition.规格 = updates.specification
-        if (updates.qualityRequirement !== undefined) recognition.品质要求 = updates.qualityRequirement
-        if (updates.castingWeight !== undefined) recognition.倒模重量 = updates.castingWeight
-        fields.识别结果 = JSON.stringify(recognition)
+        if (updates.specification !== undefined) fields.规格 = updates.specification
+        if (updates.qualityRequirement !== undefined) fields.品质要求 = updates.qualityRequirement
+      }
+      if (updates.castingWeight !== undefined) {
+        before.倒模重量 = quoteCastingWeightValue(fields) ?? ''
+        setQuoteCastingWeight(fields, updates.castingWeight)
       }
       if (catalogBusinessId) {
         if (!isKGoldPlainChainCatalogProduct({ material: String(fields.材质 ?? ''), style: String(fields.款式 ?? '') })) {
@@ -209,7 +210,6 @@ export async function registerQuoteRoutes(app: FastifyInstance, config: AppConfi
       if (code === 'quote_read_only') return reply.code(403).send({ error: code })
       if (code === 'k_gold_plain_chain_not_found') return reply.code(404).send({ error: code })
       if (code === 'k_gold_plain_chain_not_eligible') return reply.code(409).send({ error: code })
-      if (code === 'recognition_result_invalid') return reply.code(409).send({ error: code })
       if (code === 'quote_stone_weight_required') return reply.code(400).send({ error: code })
       return reply.code(500).send({ error: 'quote_product_update_failed' })
     } finally {

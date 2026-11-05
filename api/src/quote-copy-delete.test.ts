@@ -92,6 +92,7 @@ test('quote copy writes source 识别结果 onto the new quote payload', async (
   const copiedResponse = await app.inject({ method: 'POST', url: '/api/quotes/recvvsqAVdHMOw/copy', headers: { cookie: 'test_session=session-test' } })
   assert.equal(copiedResponse.statusCode, 200)
   assert.equal(insertedPayload?.fields?.识别结果, recognition)
+  assert.equal(insertedPayload?.fields?.倒模重量, undefined)
   assert.equal(insertedPayload?.fields?.触发识别, false)
   assert.equal(insertedPayload?.fields?.识别状态, undefined)
   assert.equal(insertedPayload?.fields?.识别开始时间, undefined)

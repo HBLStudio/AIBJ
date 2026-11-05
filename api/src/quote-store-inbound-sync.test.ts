@@ -648,7 +648,7 @@ test('keeps local product images that still lack a Feishu token after pending is
     version: 4,
     status: 'business_confirmation',
     sync_status: 'synced',
-    payload: { fields: { 产品图片: [{ asset_id: 'new-asset', name: 'new.png' }] } },
+    payload: { fields: { 产品图片: [{ asset_id: 'new-asset', name: 'new.png' }], CAD图: [{ asset_id: 'cad-asset', name: 'cad.png' }] } },
     last_seen_revision: 8,
     has_return_history: false,
   }, calls)
@@ -657,8 +657,9 @@ test('keeps local product images that still lack a Feishu token after pending is
   try {
     await syncQuoteFromFeishu(pool, config(), 'rec-local-asset', '9')
     const update = calls.find(({ sql }) => sql.includes('UPDATE quotes SET status'))
-    const payload = update?.values?.[3] as { fields?: { 产品图片?: Array<{ asset_id?: string; file_token?: string }> } }
+    const payload = update?.values?.[3] as { fields?: { 产品图片?: Array<{ asset_id?: string; file_token?: string }>; CAD图?: unknown[] } }
     assert.deepEqual(payload?.fields?.产品图片, [{ asset_id: 'new-asset', name: 'new.png' }])
+    assert.deepEqual(payload?.fields?.CAD图, [{ asset_id: 'cad-asset', name: 'cad.png' }])
   } finally {
     restoreFetch()
   }
@@ -912,5 +913,35 @@ test('applies a prefetched Feishu record without GET', async () => {
     assert.equal(payload?.fields?.识别结果, '{"style":"手链"}')
   } finally {
     globalThis.fetch = originalFetch
+  }
+})
+
+test('inbound recognition remains a fallback when no current weight exists', async () => {
+  const calls: QueryCall[] = []
+  const client = makeClient({
+    id: 'quote-weight', version: 2, status: 'quote_review', sync_status: 'synced',
+    payload: { fields: {} }, last_seen_revision: 1,
+  }, calls)
+  await applyQuoteRecordFromFeishu({ connect: async () => client } as unknown as Pool, config(), {
+    record_id: 'rec-weight', fields: { 业务状态: '报价审核', 识别结果: '{"倒模重量":"23.5g"}' },
+  })
+  const update = calls.find(({ sql }) => sql.includes('UPDATE quotes SET status'))
+  const payload = update?.values?.[3] as { fields: Record<string, unknown> }
+  assert.equal(payload.fields.倒模重量, undefined)
+  assert.equal(payload.fields.识别结果, '{"倒模重量":"23.5g"}')
+})
+
+test('inbound updates preserve the locally edited weight, including an explicit clearing', async () => {
+  for (const weight of ['23.5', '', '0']) {
+    const calls: QueryCall[] = []
+    const client = makeClient({
+      id: 'quote-weight', version: 2, status: 'quote_review', sync_status: 'synced',
+      payload: { fields: { 倒模重量: weight, 识别结果: '{"倒模重量":"20"}' } }, last_seen_revision: 1,
+    }, calls)
+    await applyQuoteRecordFromFeishu({ connect: async () => client } as unknown as Pool, config(), {
+      record_id: 'rec-weight', fields: { 业务状态: '报价审核', 识别结果: '{"倒模重量":"20"}' },
+    })
+    const payload = calls.find(({ sql }) => sql.includes('UPDATE quotes SET status'))?.values?.[3] as { fields: Record<string, unknown> }
+    assert.equal(payload.fields.倒模重量, weight)
   }
 })

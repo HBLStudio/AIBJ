@@ -34,6 +34,7 @@ import {
   laborCategories,
   laborCategorySql,
   laborFromSql,
+  laborOrderTypeSql,
   laborListMaterialSql,
   laborListRequirementsSql,
   laborListStyleSql,
@@ -125,6 +126,8 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       const [rows, totalResult, summaryResult, categoryResult, columnFilterFields] = await Promise.all([
         pool.query(
           `SELECT ${laborSelect},
+                  ${laborOrderTypeSql} AS list_order_type,
+                  related_quote.payload #> '{fields,业务员}' AS list_salesperson,
                   ${laborPurchaseCostSql} AS purchase_cost,
                   ${laborListMaterialSql} AS list_material,
                   ${laborListStyleSql} AS list_style,

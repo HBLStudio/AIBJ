@@ -2,7 +2,8 @@ import type { QuoteScope } from './quote-access.js'
 import { businessRecordIdPrefixSql, businessRecordIdSql } from './business-record-ids.js'
 import type { SyncCandidateColumn } from './sync-candidate-query.js'
 import { parseQuotePayload } from './quote-payload.js'
-import { parseRecognitionResult } from '../../shared/recognition.js'
+import { quoteCastingWeightValue } from '../../shared/quote-casting-weight.js'
+import { quoteProductFieldValue } from '../../shared/quote-product-fields.js'
 import { mergeQuoteSyncDetailRows, isQuoteSyncMaterial, quoteSyncMaterialsFor, sameQuoteSyncMaterialGroup } from '../../shared/quote-sync.js'
 import { normalizeStoredDetailRows } from './quote-details.js'
 
@@ -96,11 +97,10 @@ export function quoteFieldsOf(row: { payload?: unknown }) {
 }
 
 export function syncProductPreview(fields: Record<string, unknown>) {
-  const recognition = parseRecognitionResult(fields.识别结果) ?? {}
   return {
     customer: quoteFieldText(fields.客户名称),
-    specification: quoteFieldText(recognition.规格),
-    qualityRequirement: quoteFieldText(recognition.品质要求),
-    castingWeight: quoteFieldText(fields.倒模重量) || quoteFieldText(recognition.倒模重量),
+    specification: quoteFieldText(quoteProductFieldValue(fields, '规格')),
+    qualityRequirement: quoteFieldText(quoteProductFieldValue(fields, '品质要求')),
+    castingWeight: quoteFieldText(quoteCastingWeightValue(fields)),
   }
 }

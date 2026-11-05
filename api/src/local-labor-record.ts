@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg'
 import { CONTRACT_WORKSPACE_ENTERED_AT_FIELD } from './labor-fields.js'
+import { applyDesignSampleLaborMatch, copyDesignSampleLaborDetails, findLatestDesignSampleLabor, matchedSupplierName } from './design-sample-labor-match.js'
 
 type ProductionOrderInput = {
   id: string
@@ -97,6 +98,20 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
   )
   const existingQuote = existing.rows[0]
   const creationRole = objectValue(input.order.payload).creationRole
+  let effectiveSupplierName = input.supplierName
+  let sampleMatch = null
+  if (!existingQuote) {
+    sampleMatch = await findLatestDesignSampleLabor(client, {
+      sku: fields.SKU as string,
+      salespersonUnionId: input.order.salespersonUnionId,
+      orderType: fields.订单类型,
+      material: fields.材质 as string,
+    })
+    if (sampleMatch) {
+      fields = applyDesignSampleLaborMatch(fields, sampleMatch)
+      effectiveSupplierName = matchedSupplierName(fields, input.supplierName)
+    }
+  }
   let contractFields: Record<string, unknown> | undefined
   const draftKeys = ['建单身份', '工费', '克重', '倒模重量', '包装图', '设计开发上传', '业务备注']
   const refreshedSubmissionKeys = ['SKU', '材质', '款式', '生产要求', '供应商', '修改供应商', '数量', '下单数量', '订单类型', '产品图', 'CAD图', '跟单员', '业务员', '报价员', '采购员', '确认工费状态', '合同状态']
@@ -127,7 +142,11 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
     contractFields[CONTRACT_WORKSPACE_ENTERED_AT_FIELD] = enteredAt
   }
   const payload = {
-    source: { origin: 'local_production_order', production_order_id: input.order.id, ...(objectValue(input.order.payload).workflowEntry === 'labor' ? { workflow_entry: 'labor' } : {}) },
+    source: {
+      origin: 'local_production_order', production_order_id: input.order.id,
+      ...(objectValue(input.order.payload).workflowEntry === 'labor' ? { workflow_entry: 'labor' } : {}),
+      ...(sampleMatch ? { design_sample_match: { labor_id: sampleMatch.sampleLaborId, production_quote_id: sampleMatch.sampleProductionQuoteId, approved_at: sampleMatch.approvedAt } } : {}),
+    },
     fields,
   }
   let productionQuoteId = existingQuote?.id
@@ -144,7 +163,7 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
               supplier_name = $4,
               payload = jsonb_set(COALESCE(payload, '{}'::jsonb), '{fields}', $5::jsonb, true)
         WHERE id = $1`,
-      [productionQuoteId, input.quoterUnionId, input.purchaserUnionId, input.supplierName, JSON.stringify(fields), laborStatus, input.preserveSavedDrafts === true],
+      [productionQuoteId, input.quoterUnionId, input.purchaserUnionId, effectiveSupplierName, JSON.stringify(fields), laborStatus, input.preserveSavedDrafts === true],
     )
   } else {
     const inserted = await client.query<{ id: string }>(
@@ -156,7 +175,7 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
          $6, '原始工费', $6, '未下发', $2,
          $2, $3, $4, $5, 'synced')
        RETURNING id`,
-      [input.order.id, input.quoterUnionId, input.purchaserUnionId, input.supplierName, JSON.stringify(payload), laborStatus],
+      [input.order.id, input.quoterUnionId, input.purchaserUnionId, effectiveSupplierName, JSON.stringify(payload), laborStatus],
     )
     productionQuoteId = inserted.rows[0]?.id
   }
@@ -165,10 +184,10 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
   if (input.needLaborConfirmation && !laborId) {
     const inserted = await client.query<{ id: string }>(
       `INSERT INTO labor_fee_confirmations
-        (production_quote_id, status, owner_id, snapshot, sync_status)
-       VALUES ($1, '报价处理', $2, $3, 'synced')
+        (production_quote_id, status, owner_id, final_amount, final_price, snapshot, sync_status)
+       VALUES ($1, '报价处理', $2, $4, $5, $3, 'synced')
        RETURNING id`,
-      [productionQuoteId, quoter.rows[0]?.id ?? null, JSON.stringify({ fields })],
+      [productionQuoteId, quoter.rows[0]?.id ?? null, JSON.stringify({ fields }), sampleMatch?.finalAmount ?? null, sampleMatch?.finalPrice ?? null],
     )
     laborId = inserted.rows[0]?.id ?? null
   } else if (input.needLaborConfirmation && laborId) {
@@ -187,6 +206,19 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
       [laborId, JSON.stringify({ fields }), quoter.rows[0]?.id ?? null],
     )
   }
+  if (sampleMatch && productionQuoteId) {
+    await client.query(
+      'UPDATE production_quotes SET final_amount = COALESCE($2, final_amount) WHERE id = $1',
+      [productionQuoteId, sampleMatch.finalAmount],
+    )
+    if (laborId) {
+      await client.query(
+        'UPDATE labor_fee_confirmations SET final_amount = COALESCE($2, final_amount), final_price = $3, final_plate_fee = $4 WHERE id = $1 AND deleted_at IS NULL',
+        [laborId, sampleMatch.finalAmount, sampleMatch.finalPrice, sampleMatch.finalPlateFee],
+      )
+      await copyDesignSampleLaborDetails(client, laborId, sampleMatch)
+    }
+  }
   await client.query(
     `INSERT INTO supplier_contracts
       (production_quote_id, status, supplier_name, owner_id, payload, sync_status)
@@ -196,7 +228,7 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
      ON CONFLICT (production_quote_id) WHERE production_quote_id IS NOT NULL AND deleted_at IS NULL DO UPDATE
        SET status = EXCLUDED.status, supplier_name = EXCLUDED.supplier_name, owner_id = EXCLUDED.owner_id,
            payload = EXCLUDED.payload, sync_status = 'synced'`,
-    [productionQuoteId, input.supplierName, JSON.stringify({ ...payload, fields: contractFields }), input.purchaserUnionId],
+    [productionQuoteId, effectiveSupplierName, JSON.stringify({ ...payload, fields: contractFields }), input.purchaserUnionId],
   )
   return { productionQuoteId, laborId }
 }

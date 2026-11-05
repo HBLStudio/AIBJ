@@ -234,10 +234,19 @@ test('product updates lock the current quote before deriving a new version', asy
   assert.ok(lockStart > transactionStart)
   assert.ok(parseStart > lockStart)
   assert.ok(versionStart > parseStart)
-  assert.match(source, /if \(code === 'recognition_result_invalid'\) return reply\.code\(409\)/)
   const pricingAt = source.indexOf('resolveQuotePricing(client, { ...lockedQuote, payload, version })', versionStart)
   assert.ok(pricingAt > versionStart)
   assert.doesNotMatch(source.slice(routeStart), /calculateQuoteCost\(/)
+})
+
+test('product weight updates precede pricing', async () => {
+  const source = await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), 'quotes.ts'), 'utf8')
+  const routeStart = source.indexOf("app.patch<{ Params: { recordId: string }; Body: ProductDetailUpdate }>")
+  const weightUpdateStart = source.indexOf('setQuoteCastingWeight(fields, updates.castingWeight)', routeStart)
+  const pricingStart = source.indexOf('const pricing = await resolveQuotePricing', weightUpdateStart)
+  assert.ok(routeStart >= 0)
+  assert.ok(weightUpdateStart > routeStart)
+  assert.ok(pricingStart > weightUpdateStart)
 })
 
 test('product updates notify the quote list after saving the latest calculation snapshot', async () => {

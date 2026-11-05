@@ -101,12 +101,17 @@ test('sample and mold images are available after the workflow advances', () => {
   }
 })
 
-test('creation labor fee is not available in field configuration without its role permission', () => {
+test('retired creation labor fee is absent from production columns for every role', () => {
   for (const roles of [[], ['sales'], ['design_dev'], ['order_follower'], ['production_reader'], ['sales', 'quoter']]) assert.equal(canSeeProductionConfirmedLaborFee(roles), false)
   for (const roles of [['quoter'], ['super_admin'], ['super_admin', 'sales']]) assert.equal(canSeeProductionConfirmedLaborFee(roles), true)
   assert.equal(productionAvailableFields(true, false).some(({ id }) => id === 'confirmedLaborFee'), false)
-  assert.equal(productionAvailableFields(true, true).some(({ id }) => id === 'confirmedLaborFee'), true)
+  assert.equal(productionAvailableFields(true, true).some(({ id }) => id === 'confirmedLaborFee'), false)
   assert.equal(productionAvailableFields(false, true).some(({ id }) => id === 'confirmedLaborFee'), false)
+  assert.equal(productionFieldById.has('confirmedLaborFee'), false)
+  assert.equal(defaultProductionVisibleFields.includes('confirmedLaborFee'), false)
+  assert.deepEqual(normalizeProductionColumnFilters([
+    { field: 'confirmedLaborFee', values: ['6.5'] }, { field: 'laborFlow', values: ['是'] },
+  ]), [{ field: 'laborFlow', values: ['是'] }])
 })
 
 test('followers hide sample result and shipment fields; payload text reads supplier', () => {

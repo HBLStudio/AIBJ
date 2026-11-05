@@ -27,7 +27,6 @@ const stateSchema = z.object({
 const createSchema = z.object({ id: uuid.optional(), name: z.string().trim().min(1).max(40), state: stateSchema })
 const patchSchema = z.object({ name: z.string().trim().min(1).max(40).optional(), state: stateSchema.optional(), isDefault: z.boolean().optional() }).refine((value) => Object.keys(value).length > 0)
 const orderSchema = z.object({ ids: z.array(uuid).max(20) })
-const importSchema = z.object({ views: z.array(z.object({ id: uuid, name: z.string().trim().min(1).max(40), state: stateSchema, sortOrder: z.number().int().min(0).max(19), isDefault: z.boolean() })).max(20) })
 type ViewRow = { id: string; name: string; name_key: string; state: unknown; sort_order: number; is_default: boolean; created_at: string; updated_at: string }
 
 function present(row: ViewRow) {
@@ -106,22 +105,9 @@ export async function registerProductionPersonalViewRoutes(app: FastifyInstance,
   app.post(base + '/import', async (request, reply) => {
     const auth = await access(request, reply, config, pool)
     if (!auth) return
-    const parsed = importSchema.safeParse(request.body)
-    if (!parsed.success) return reply.code(400).send({ error: 'production_personal_view_invalid' })
-    try {
-      const views = await inAccountTransaction(auth.pool, auth.session.unionId, async (client) => {
-        if ((await listRows(client, auth.session.unionId)).length) throw Object.assign(new Error('already imported'), { statusCode: 409 })
-        const items = [...parsed.data.views].sort((a, b) => a.sortOrder - b.sortOrder)
-        const defaultSeen = items.filter((item) => item.isDefault).length > 1
-        if (defaultSeen || new Set(items.map((item) => item.id)).size !== items.length || new Set(items.map((item) => nameKey(item.name))).size !== items.length) throw Object.assign(new Error('invalid imported views'), { statusCode: 400 })
-        for (let index = 0; index < items.length; index++) {
-          const item = items[index]
-          await client.query('INSERT INTO production_personal_views (id, owner_union_id, name, name_key, state, sort_order, is_default) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7)', [item.id, auth.session.unionId, item.name, nameKey(item.name), JSON.stringify(item.state), index, item.isDefault])
-        }
-        return (await listRows(client, auth.session.unionId)).map(present)
-      })
-      return { views }
-    } catch (error) { if ((error as { statusCode?: number }).statusCode === 409) return reply.code(409).send({ error: 'production_personal_views_already_exist' }); return failed(request, reply, error) }
+    // Retired: an empty list can mean the user deliberately deleted every view.
+    // Old browser caches must never recreate server-side views.
+    return reply.code(410).send({ error: 'production_personal_view_import_retired' })
   })
   app.patch<{ Params: { viewId: string } }>(base + '/:viewId', async (request, reply) => {
     const auth = await access(request, reply, config, pool)

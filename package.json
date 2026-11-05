@@ -50,6 +50,7 @@
     "db:verify-feishu-event-idempotency": "tsx scripts/verify-feishu-event-idempotency.ts",
     "db:verify-admin-operations": "tsx scripts/verify-admin-operations.ts",
     "db:audit-dead-letters": "tsx scripts/audit-dead-letters.ts",
+    "db:audit-quote-casting-weights": "tsx scripts/quote-casting-weight-audit.ts",
     "db:archive-dead-letters": "tsx scripts/archive-dead-letters.ts",
     "db:archive-inbound-residuals": "tsx scripts/archive-inbound-residuals.ts",
     "db:verify-worker-restart": "tsx scripts/verify-worker-restart-recovery.ts",

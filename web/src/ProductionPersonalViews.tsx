@@ -62,20 +62,7 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
     try { setViews(parseProductionSavedViews(localStorage.getItem(cacheKey))) } catch { setViews([]) }
     void (async () => {
       try {
-        let items = await fetchList()
-        if (!items.length) {
-          let cached: ProductionSavedView[] = []
-          try { cached = parseProductionSavedViews(localStorage.getItem(cacheKey)) } catch { /* optional migration source */ }
-          if (cached.length) {
-            try {
-              const migrated = await requestJsonWithIdempotency<ViewResponse>(endpoint + '/import', {
-                method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': 'production-views-import-' + (unionId || 'account') },
-                body: JSON.stringify({ views: cached.map((item, index) => ({ ...item, sortOrder: index, isDefault: item.isDefault === true })) }),
-              })
-              items = parseProductionSavedViews(JSON.stringify(migrated.views ?? []))
-            } catch { items = await fetchList() }
-          }
-        }
+        const items = await fetchList()
         if (!alive) return
         setList(items)
         const defaultView = items.find((item) => item.isDefault)

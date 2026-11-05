@@ -14,14 +14,15 @@ import type { OrderInput, QuoteOrderMetrics } from './production-order-quote-fie
 import { buildProductionOrderQuoteDetails, MAX_ORDER_IMAGE_COUNT, orderSchema, quoteOrderFieldsSchema, resolveProductionOrderTextFields } from './production-order-quote-fields.js'
 import { getQuoteScope, quoteBelongsToSalesScope } from './quote-access.js'
 import { getQuoteByIdOrFeishu } from './quote-store.js'
-import { quoteImageIdentity } from './quote-store-formatters.js'
+import { selectProductionOrderQuoteImages } from './production-order-source-images.js'
+export { selectProductionOrderQuoteImages } from './production-order-source-images.js'
 import { convertSalePriceToRmb } from '../../shared/currencies.js'
 import { getSaleExchangeRate } from './exchange-rates.js'
 export { buildProductionOrderQuoteDetails, resolveProductionOrderTextFields } from './production-order-quote-fields.js'
 
 const MAX_ORDER_ATTACHMENT_TOTAL_BYTES = 16 * 1024 * 1024
 const PRODUCTION_ORDER_BATCH_CONCURRENCY = 3
-type UploadedOrderFile = { slot: 'productImages' | 'customerLogos' | 'dxfFiles'; filename: string; mimetype: string; buffer: Buffer }
+type UploadedOrderFile = { slot: 'productImages' | 'customerLogos' | 'dxfFiles' | 'cadImages'; filename: string; mimetype: string; buffer: Buffer }
 
 type ProductionOrderIdempotency = { key: string; fingerprint: string }
 
@@ -59,17 +60,6 @@ export function uniqueProductionOrderRecordIds(recordIds: string[]) {
   return [...new Set(recordIds)]
 }
 
-export function selectProductionOrderQuoteImages(images: Array<Record<string, unknown>>, keepIds?: string[]) {
-  if (keepIds === undefined) return { images, error: null }
-  const uniqueIds = new Set(keepIds)
-  if (uniqueIds.size !== keepIds.length) return { images: [], error: 'production_order_product_images_invalid' }
-  const byId = new Map(images.flatMap((image) => {
-    const id = quoteImageIdentity(image)
-    return id ? [[id, image] as const] : []
-  }))
-  if (keepIds.some((id) => !byId.has(id))) return { images: [], error: 'production_order_product_images_invalid' }
-  return { images: keepIds.map((id) => byId.get(id)!), error: null }
-}
 
 function optionalNumber(value: string) {
   if (!value) return null
@@ -119,12 +109,17 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
   const defaults = buildProductionOrderQuoteDetails(quote, await loadQuoteOrderMetrics(pool, quote.id))
   const selectedQuoteImages = selectProductionOrderQuoteImages(defaults.productImages, input.productImageKeepIds)
   if (selectedQuoteImages.error) throw Object.assign(new Error(selectedQuoteImages.error), { statusCode: 400 })
+  const selectedCadImages = selectProductionOrderQuoteImages(defaults.cadImages, input.cadImageKeepIds)
+  if (selectedCadImages.error) throw Object.assign(new Error('production_order_cad_images_invalid'), { statusCode: 400 })
+  if (selectedCadImages.images.length + uploadedFiles.filter((file) => file.slot === 'cadImages').length > MAX_ORDER_IMAGE_COUNT) {
+    throw Object.assign(new Error('production_order_too_many_cad_images'), { statusCode: 400 })
+  }
   if (selectedQuoteImages.images.length + input.productImages.length + uploadedFiles.filter((file) => file.slot === 'productImages').length > MAX_ORDER_IMAGE_COUNT) {
     throw Object.assign(new Error('production_order_too_many_product_images'), { statusCode: 400 })
   }
   const orderId = crypto.randomUUID()
   const writtenPaths: string[] = []
-  const uploadedMeta: Record<'productImages' | 'customerLogos' | 'dxfFiles', Array<Record<string, unknown>>> = { productImages: [], customerLogos: [], dxfFiles: [] }
+  const uploadedMeta: Record<UploadedOrderFile['slot'], Array<Record<string, unknown>>> = { productImages: [], customerLogos: [], dxfFiles: [], cadImages: [] }
   const textFields = resolveProductionOrderTextFields(input, defaults)
   const salePrice = optionalNumber(input.salePrice)
   const createdAt = new Date()
@@ -156,6 +151,7 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
     productImages: [...selectedQuoteImages.images, ...input.productImages].slice(0, 10),
     customerLogos: input.customerLogos,
     dxfFiles: input.dxfFiles,
+    cadImages: selectedCadImages.images,
     quoteId: quote.id,
   }
   const client = await pool.connect()
@@ -210,6 +206,7 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
       productImages: [...payload.productImages, ...uploadedMeta.productImages],
       customerLogos: [...payload.customerLogos, ...uploadedMeta.customerLogos],
       dxfFiles: [...payload.dxfFiles, ...uploadedMeta.dxfFiles],
+      cadImages: [...payload.cadImages, ...uploadedMeta.cadImages],
     }
     const orderType = [...new Set(input.orderType)][0] === '大货' ? '大货' : input.orderType.includes('样品') ? '样品' : null
     const workflowStatus = !input.orderType.length ? '待指派跟单员' : localFlow
@@ -316,7 +313,7 @@ export async function registerProductionOrderRoutes(app: FastifyInstance, config
             try { rawInput = JSON.parse(String(part.value ?? '{}')) } catch { return reply.code(400).send({ error: 'production_order_input_invalid' }) }
           } else if (part.type === 'file') {
             const slot = part.fieldname
-            if (slot !== 'productImages' && slot !== 'customerLogos' && slot !== 'dxfFiles') return reply.code(400).send({ error: 'production_order_attachment_invalid' })
+            if (slot !== 'productImages' && slot !== 'customerLogos' && slot !== 'dxfFiles' && slot !== 'cadImages') return reply.code(400).send({ error: 'production_order_attachment_invalid' })
             if (uploadedFiles.filter((file) => file.slot === slot).length >= 10) return reply.code(413).send({ error: 'too_many_production_order_attachments' })
             if (slot !== 'dxfFiles' && !part.mimetype.startsWith('image/')) return reply.code(415).send({ error: 'production_order_image_type_invalid' })
             const buffer = await part.toBuffer()

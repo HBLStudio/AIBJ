@@ -1,0 +1,114 @@
+import { expect, test, type Request } from '@playwright/test'
+import { makePng } from '../shared/test-image-bytes'
+import { selectFieldValue } from './fieldSelect'
+
+async function readForm(request: Request) {
+  return new globalThis.Request('http://localhost', { method: 'POST', headers: request.headers(), body: new Uint8Array(request.postDataBuffer()!) }).formData()
+}
+const image = (name: string) => ({ name, mimeType: 'image/png', buffer: makePng(64, 64) })
+
+for (const grid of [false, true]) {
+  test(`${grid ? 'grid' : 'card'} quote keeps optional CAD separate from product recognition`, async ({ page }, testInfo) => {
+    let saved = false
+    let recognized = false
+    await page.route('**/api/**', async (route) => {
+      const path = new URL(route.request().url()).pathname
+      if (path === '/api/auth/me') return route.fulfill({ json: { user: { unionId: 'cad-sales', name: 'CAD测试', roles: [{ code: 'sales', name: '业务员' }] } } })
+      if (path === '/api/quotes/events') return route.fulfill({ contentType: 'text/event-stream', body: '' })
+      if (path === '/api/quotes/pre-recognition') {
+        const form = await readForm(route.request())
+        expect(form.getAll('image').map((file) => (file as File).name)).toEqual(['product.png'])
+        recognized = true
+        return route.fulfill({ json: { jobId: '11111111-1111-4111-8111-111111111111', clientProductId: form.get('clientProductId'), status: 'completed', outputResult: '按图制作', lastError: null } })
+      }
+      if (path === '/api/quotes' && route.request().method() === 'POST') {
+        const form = await readForm(route.request())
+        const [product] = JSON.parse(String(form.get('products'))) as Array<{ imageFields: string[]; cadImageFields: string[] }>
+        expect(product.imageFields.map((field) => (form.get(field) as File).name)).toEqual(['product.png'])
+        expect(product.cadImageFields.map((field) => (form.get(field) as File).name)).toEqual(['cad.png'])
+        saved = true
+        return route.fulfill({ json: { records: [{ localId: 'cad-quote', recordId: null, status: 'pending' }] } })
+      }
+      return route.fulfill({ json: { quotes: [], total: 0, summary: { all: 0 }, notifications: [], unreadCount: 0, users: [], records: [] } })
+    })
+    if (grid) await page.addInitScript(() => localStorage.setItem('aibj.operation-settings.v1', JSON.stringify({ useGridCreateForms: true })))
+    await page.goto('/quotes')
+    await page.getByRole('button', { name: '新建报价', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '新建报价', exact: true })
+    if (grid) {
+      await dialog.getByRole('button', { name: '第1行添加产品图片', exact: true }).click()
+      await dialog.locator('input[type=file]').setInputFiles(image('product.png'))
+      await dialog.getByRole('button', { name: '第1行添加CAD图', exact: true }).click()
+      await dialog.locator('input[type=file]').setInputFiles(image('cad.png'))
+    } else {
+      await dialog.locator('input[type=file]').first().setInputFiles(image('product.png'))
+      await dialog.getByLabel('选择CAD图', { exact: true }).setInputFiles(image('cad.png'))
+      await dialog.getByRole('button', { name: '删除CAD图 cad.png', exact: true }).click()
+      await dialog.locator('[data-quote-cad-field]').evaluate((element, bytes) => {
+        const data = new DataTransfer()
+        data.items.add(new File([new Uint8Array(bytes)], 'cad.png', { type: 'image/png' }))
+        element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }))
+      }, Array.from(makePng(64, 64)))
+      await expect(dialog.locator('[data-product-id]')).toHaveCount(1)
+      await expect(dialog.getByRole('button', { name: '删除CAD图 cad.png', exact: true })).toBeVisible()
+    }
+    const field = (name: string, role: 'textbox' | 'combobox') => grid
+      ? dialog.getByRole(role, { name: `第1行 ${name}`, exact: true })
+      : dialog.locator('[data-product-id]').getByRole(role, { name: name === '客户名称' ? /^客户名称/ : name, exact: true })
+    await field('补充描述', 'textbox').fill('按图制作')
+    await field('客户名称', 'textbox').fill('CAD测试客户')
+    await selectFieldValue(field('材质', 'combobox'), 'S925')
+    await selectFieldValue(field('款式', 'combobox'), '戒指')
+    if (!grid) {
+      await dialog.getByRole('button', { name: 'AI识别', exact: true }).click()
+      await expect.poll(() => recognized).toBe(true)
+      await expect(dialog.getByRole('button', { name: 'AI识别', exact: true })).toBeEnabled()
+    }
+    await dialog.screenshot({ path: testInfo.outputPath('quote-cad.png') })
+    await dialog.getByRole('button', { name: '提交报价', exact: true }).click()
+    await expect.poll(() => saved).toBe(true)
+    await expect(dialog).toHaveCount(0)
+  })
+}
+
+for (const keepCad of [true, false]) {
+  test(`production inherits CAD with remove/restore and optional empty CAD, keep=${keepCad}`, async ({ page }, testInfo) => {
+    const sourceUrl = `data:image/png;base64,${makePng(64, 64).toString('base64')}`
+    let created = false
+    await page.route('**/api/**', async (route) => {
+      const path = new URL(route.request().url()).pathname
+      if (path === '/api/auth/me') return route.fulfill({ json: { user: { unionId: 'cad-sales', name: 'CAD测试', roles: [{ code: 'sales', name: '业务员' }] } } })
+      if (path === '/api/quotes') return route.fulfill({ json: { quotes: [{ localId: 'cad-local', feishuRecordId: 'cad-record', sku: 'CAD-001', style: '戒指', material: 'S925', status: '审核通过', salespersonUnionId: 'cad-sales', salesperson: 'CAD测试', description: '按图制作', image: sourceUrl, images: [{ id: 'asset:product', name: 'product.png', url: sourceUrl }], cadImages: [{ id: 'asset:cad', name: 'source-cad.png', url: sourceUrl }] }], total: 1, summary: { all: 1, approved: 1 } } })
+      if (path === '/api/production-orders/defaults') return route.fulfill({ json: { sku: 'CAD-001', productionRequirements: '按图制作' } })
+      if (path === '/api/quotes/cad-record/production-orders') {
+        const request = route.request()
+        const form = request.headers()['content-type']?.includes('multipart') ? await readForm(request) : null
+        const payload = form ? JSON.parse(String(form.get('payload'))) : request.postDataJSON()
+        expect(payload.cadImageKeepIds).toEqual(keepCad ? ['asset:cad'] : [])
+        expect(payload.productImageKeepIds).toEqual(['asset:product'])
+        if (keepCad) expect((form?.get('cadImages') as File)?.name).toBe('extra-cad.png')
+        created = true
+        return route.fulfill({ status: 201, json: { orderId: 'cad-order' } })
+      }
+      return route.fulfill({ json: { users: [], records: [], notifications: [], unreadCount: 0, fields: [], policies: [] } })
+    })
+    await page.goto('/quotes')
+    await page.getByRole('button', { name: '创建生产单', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '创建生产单', exact: true })
+    await expect(dialog.getByText('原报价CAD图', { exact: true })).toBeVisible()
+    await dialog.getByRole('button', { name: '删除source-cad.png', exact: true }).click()
+    await expect(dialog.getByRole('button', { name: '恢复source-cad.png', exact: true })).toBeVisible()
+    if (keepCad) {
+      await dialog.getByRole('button', { name: '恢复source-cad.png', exact: true }).click()
+      await dialog.getByLabel('选择CAD图', { exact: true }).setInputFiles(image('extra-cad.png'))
+      await expect(dialog.getByText('extra-cad.png', { exact: true })).toBeVisible()
+    }
+    await dialog.getByRole('radiogroup', { name: '订单类型', exact: true }).getByRole('radio', { name: '样品', exact: true }).click()
+    await dialog.getByRole('radiogroup', { name: '需要确认 CAD', exact: true }).getByRole('radio', { name: '不需要', exact: true }).click()
+    await dialog.getByLabel('选择CAD图', { exact: true }).scrollIntoViewIfNeeded()
+    await dialog.screenshot({ path: testInfo.outputPath('production-cad.png') })
+    await dialog.getByRole('button', { name: '创建生产单', exact: true }).click()
+    await expect.poll(() => created).toBe(true)
+    await expect(dialog).toHaveCount(0)
+  })
+}

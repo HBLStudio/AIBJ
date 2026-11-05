@@ -17,7 +17,7 @@ import { readableApiError } from './errorMessages'
 import { runMutationWithReadReconciliation } from './mutationReconcile'
 import { useOperationCenter, useOperationNotify } from './OperationCenter'
 import { useAutoSaveDetailEdits } from './operationSettings'
-import { DEFAULT_QUALITY_REQUIREMENT, parseRecognition, QUALITY_OPTIONS } from './quote-detail-format'
+import { DEFAULT_QUALITY_REQUIREMENT, parseRecognition, qualityRequirementValue, QUALITY_OPTIONS } from './quote-detail-format'
 import type { DetailRow } from './quote-detail-model'
 import { quoteAutoSaveKey, useQuoteAutoSave } from './quoteAutoSave'
 import { QuoteCommentPanel } from './QuoteCommentPanel'
@@ -162,6 +162,9 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
       (current) => Object.entries(fields).every(([key, value]) => {
         if (key === 'kGoldPlainChainBusinessId') return true
         if (key === 'customer' || key === 'sku' || key === 'material' || key === 'style' || key === 'description') return current[key] === value
+        if (key === 'castingWeight' && current.castingWeight !== undefined) return current.castingWeight === value
+        if (key === 'specification' && current.specification !== undefined) return current.specification === value
+        if (key === 'qualityRequirement' && current.qualityRequirement !== undefined) return qualityRequirementValue(current.qualityRequirement) === value
         const recognition = parseRecognition(current.recognitionResult)
         const normalized = key === 'specification' ? recognition.spec : key === 'qualityRequirement' ? recognition.qualityRequirement : recognition.castingWeight
         return normalized === value || (value === '' && normalized === '—')
@@ -193,9 +196,9 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
     const nextDraft: ProductDraft = {
       material: quote?.material ?? '',
       style: quote?.style ?? '',
-      specification: recognition.spec === '—' ? '' : recognition.spec,
-      qualityRequirement: recognition.qualityRequirement,
-      castingWeight: recognition.castingWeight === '—' ? '' : recognition.castingWeight,
+      specification: quote?.specification ?? (recognition.spec === '—' ? '' : recognition.spec),
+      qualityRequirement: quote?.qualityRequirement === undefined ? recognition.qualityRequirement : qualityRequirementValue(quote.qualityRequirement),
+      castingWeight: quote?.castingWeight ?? (recognition.castingWeight === '—' ? '' : recognition.castingWeight),
       customer: quote?.customer === '未填写' ? '' : quote?.customer ?? '',
       sku: quote?.sku ?? '',
       description: quote?.description ?? '',
@@ -213,21 +216,21 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
         : nextDraft
     ))
     setCalculationFieldOverrides((current) => {
-      const castingWeight = recognition.castingWeight === '—' ? '' : recognition.castingWeight
-      const specification = recognition.spec === '—' ? '' : recognition.spec
+      const castingWeight = quote?.castingWeight ?? (recognition.castingWeight === '—' ? '' : recognition.castingWeight)
+      const specification = quote?.specification ?? (recognition.spec === '—' ? '' : recognition.spec)
       if (current.倒模重量 === castingWeight && current.规格 === specification) return current
       return { ...current, 倒模重量: castingWeight, 规格: specification }
     })
   // Overlay material/style must not reset unsaved spec/quality/castingWeight.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- quote.material/style are local overlays until save
-  }, [quote?.localId, quote?.feishuRecordId, quote?.customer, quote?.sku, recognition.castingWeight, recognition.qualityRequirement, recognition.spec])
+  }, [quote?.localId, quote?.feishuRecordId, quote?.customer, quote?.sku, quote?.castingWeight, quote?.specification, quote?.qualityRequirement, recognition.castingWeight, recognition.qualityRequirement, recognition.spec])
 
   const productFields = {
     material: persistedMaterialStyle.material,
     style: persistedMaterialStyle.style,
-    specification: recognition.spec === '—' ? '' : recognition.spec,
-    qualityRequirement: recognition.qualityRequirement,
-    castingWeight: recognition.castingWeight === '—' ? '' : recognition.castingWeight,
+    specification: quote?.specification ?? (recognition.spec === '—' ? '' : recognition.spec),
+    qualityRequirement: quote?.qualityRequirement === undefined ? recognition.qualityRequirement : qualityRequirementValue(quote.qualityRequirement),
+    castingWeight: quote?.castingWeight ?? (recognition.castingWeight === '—' ? '' : recognition.castingWeight),
     customer: quote?.customer === '未填写' ? '' : quote?.customer ?? '',
     sku: quote?.sku ?? '',
     description: quote?.description ?? '',
@@ -316,6 +319,9 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
 
         {!loading && quote && (
           <>
+            {quote.pricingWeightMismatch && <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              当前倒模重量为 {quote.pricingWeightMismatch.current}g，上次保存的计价使用 {quote.pricingWeightMismatch.priced}g。下方公式按当前资料预览，需由有权限的人员核对并保存后更新报价金额。
+            </div>}
             <QuoteProductInfo
               quote={quote}
               titleId={titleId}

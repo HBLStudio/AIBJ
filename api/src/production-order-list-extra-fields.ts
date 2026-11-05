@@ -10,7 +10,7 @@ function workflowAttachmentSql(field: string) {
 }
 
 const textSql = (field: string) => `NULLIF(BTRIM(po.payload->>'${field}'), '')`
-const laborFlowSql = `CASE po.payload->>'skipLaborConfirmation' WHEN 'true' THEN '否' WHEN 'false' THEN '是' ELSE NULL END`
+const laborFlowSql = `CASE WHEN po.payload->>'skipLaborConfirmation' = 'true' THEN '否' WHEN po.payload->>'skipLaborConfirmation' = 'false' THEN '是' WHEN po.payload->>'laborFlow' IN ('直接合同下单', '否') THEN '否' ELSE '是' END`
 
 // Quote-created production orders keep the product fields on the related quote
 // rather than copying them into the production payload. Prefer an explicit
@@ -71,9 +71,8 @@ export function productionListExtraValues(orderId: string, value: unknown, canSe
   const skipLabor = payload.skipLaborConfirmation
   result.laborFlow = skipLabor === true || skipLabor === 'true' ? '否'
     : skipLabor === false || skipLabor === 'false' ? '是'
-    : payload.laborFlow === '需要工费审核' ? '是'
-    : payload.laborFlow === '直接合同下单' ? '否'
-    : ['是', '否'].includes(String(payload.laborFlow)) ? payload.laborFlow : null
+    : payload.laborFlow === '直接合同下单' || payload.laborFlow === '否' ? '否'
+    : '是'
   for (const field of productionListAttachmentFields) {
     const label = workflowAttachmentLabels[field] ?? field
     result[field] = productionAttachmentImages(orderId, payload, field, label, label)

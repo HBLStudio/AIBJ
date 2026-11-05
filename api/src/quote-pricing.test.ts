@@ -5,6 +5,7 @@ import { loadConfig } from '../../shared/config.js'
 import { buildApp } from './app.js'
 import { applyMaterialStylePreview, getPricingPermissions, readSilverPriceIdempotencyKey, resolveQuotePricing, snapshotAutoSilverPriceIfNeeded, snapshotGoldPriceIfNeeded } from './quote-pricing.js'
 import type { QuoteScope } from './quote-access.js'
+import { calculateQuoteCost } from '../../shared/quote-calculation.js'
 
 function scope(overrides: Partial<QuoteScope>): QuoteScope {
   return {
@@ -103,6 +104,44 @@ test('unsaved AI chain and accessory details contribute to semi-finished weight'
 
   assert.equal(initialPricing.semiFinishedWeight, '0.64')
   assert.equal(savedEmptyPricing.semiFinishedWeight, '0')
+})
+
+test('initial pricing uses the current casting weight instead of its recognition snapshot', async () => {
+  const pool = { query: async () => ({ rows: [], rowCount: 0 }) } as unknown as Pick<Pool, 'query'>
+  const pricing = await resolveQuotePricing(pool, {
+    id: 'quote-id', version: 2,
+    payload: { fields: { 材质: 'S925', 款式: '耳夹', 倒模重量: '23.5', 识别结果: '{"倒模重量":"20"}' } },
+  }, [], true)
+  assert.equal(pricing.calculation.inputs.rows.find((row) => row.groupKey === '倒模费')?.quantity, '23.5')
+  assert.equal(pricing.calculation.breakdown.倒模费, 9.4)
+})
+
+test('an older calculation cannot replace initial rows generated with the current weight', async () => {
+  const stored = calculateQuoteCost('S925', { 材质: 'S925', 款式: '耳夹', 倒模重量: '20' }, [])
+  const pool = { query: async (sql: string) => sql.includes('quote_calculations')
+    ? { rows: [{ inputs: stored }], rowCount: 1 } : { rows: [], rowCount: 0 } } as unknown as Pick<Pool, 'query'>
+  const pricing = await resolveQuotePricing(pool, {
+    id: 'quote-id', version: 2,
+    payload: { fields: { 材质: 'S925', 款式: '耳夹', 倒模重量: '23.5', 识别结果: '{"倒模重量":"20"}' } },
+  }, [], true)
+  assert.equal(pricing.calculation.inputs.rows.find((row) => row.groupKey === '倒模费')?.quantity, '23.5')
+  assert.equal(pricing.calculation.breakdown.倒模费, 9.4)
+})
+
+test('snapshot detail rows take priority over recognition and retain manually edited fees', async () => {
+  const stored = calculateQuoteCost('S925', { 材质: 'S925', 款式: '耳夹', 倒模重量: '20' }, [
+    { id: 'manual-casting', groupKey: '倒模费', sourceType: 'custom', unitPrice: '0.4', quantity: '20', subtotal: '15', auxiliaryInfo: '', note: '' },
+    { id: 'manual-other', groupKey: '其他费', sourceType: 'custom', unitPrice: '30', quantity: '1', subtotal: '30', auxiliaryInfo: '', note: '' },
+  ])
+  const pool = { query: async (sql: string) => sql.includes('quote_calculations')
+    ? { rows: [{ inputs: stored }], rowCount: 1 } : { rows: [], rowCount: 0 } } as unknown as Pick<Pool, 'query'>
+  const pricing = await resolveQuotePricing(pool, {
+    id: 'quote-id', version: 2,
+    payload: { fields: { 材质: 'S925', 款式: '耳夹', 倒模重量: '23.5', 识别结果: '{"倒模重量":"20"}' } },
+  }, [], true)
+  assert.equal(pricing.calculation.inputs.rows.find((row) => row.groupKey === '倒模费')?.quantity, '23.5')
+  assert.equal(pricing.calculation.breakdown.倒模费, 15)
+  assert.equal(pricing.calculation.breakdown.其他费, 30)
 })
 
 test('recognition fallback prices copper details even when semi-finished weight is hidden', async () => {

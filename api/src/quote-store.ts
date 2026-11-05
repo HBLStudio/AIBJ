@@ -3,6 +3,8 @@ import { formatMoneyNumber, roundDecimal } from '../../shared/decimal.js'
 import { isKGoldPlainChainCatalogQuote } from '../../shared/k-gold-plain-chain.js'
 import { legacyQuoteDetailUrl, quoteLegacySystemId } from '../../shared/legacy-quote.js'
 import { calculateCastingWeight, calculateSemiFinishedWeight, normalizeStoredCalculation, parseStoredCalculation, quoteRowAmount } from '../../shared/quote-calculation.js'
+import { quoteCastingWeightValue } from '../../shared/quote-casting-weight.js'
+import { quoteProductFieldValue } from '../../shared/quote-product-fields.js'
 import { GROUP_ALIASES } from './quote-detail-rows.js'
 import { quotePayloadFields } from './quote-payload.js'
 import { asIso, productImages, text } from './quote-store-formatters.js'
@@ -49,7 +51,8 @@ export function quoteRowFromDb(row: { business_id?: string | null; feishu_record
   const semiFinishedWeight = catalogQuote
     ? 0
     : numericOrNull(sourceFields.半成品重量) ?? (calculation ? calculateSemiFinishedWeight(calculationMaterial, rows, sourceFields) : 0)
-  const castingWeight = hasCastingWeight(calculationMaterial, calculationStyle) ? calculateCastingWeight(sourceFields) : 0
+  const currentWeightFields = quoteCastingWeightValue(fields) === undefined ? sourceFields : fields
+  const castingWeight = hasCastingWeight(String(fields.材质 ?? calculationMaterial), String(fields.款式 ?? calculationStyle)) ? calculateCastingWeight(currentWeightFields) : 0
   const hasWeightInput = Boolean(calculation || numericOrNull(sourceFields.半成品重量) !== null || numericOrNull(sourceFields.倒模重量) !== null || sourceFields.识别结果)
   const normalizedCalculation = calculation
     ? normalizeStoredCalculation(calculationMaterial, calculation, calculationFields)
@@ -73,6 +76,7 @@ export function quoteRowFromDb(row: { business_id?: string | null; feishu_record
     orderStatus: typeof row.order_status === 'string' && row.order_status.trim() ? row.order_status.trim() : null,
     image: images[0]?.url ?? null,
     images,
+    cadImages: productImages(row.id, row.feishu_record_id, fields.CAD图, 'CAD图'),
     submittedAt: row.created_at ?? row.updated_at,
     reviewSubmittedAt: row.review_submitted_at ?? row.submit_review_at ?? asIso(fields.业务提交时间) ?? null,
     urgentAt: asIso(row.urgent_at),
@@ -104,6 +108,9 @@ export function quoteRowFromDb(row: { business_id?: string | null; feishu_record
     recognitionCompletedAt: asIso(fields.识别完成时间),
     recognitionViewedAt: asIso(row.recognition_viewed_at),
     recognitionResult: text(fields.识别结果) || null,
+    castingWeight: text(quoteCastingWeightValue(fields)),
+    specification: text(quoteProductFieldValue(fields, '规格')),
+    qualityRequirement: text(quoteProductFieldValue(fields, '品质要求')),
     legacySystemId: quoteLegacySystemId(fields) || null,
     legacyQuoteUrl: legacyQuoteDetailUrl(process.env.LEGACY_QUOTE_PUBLIC_BASE_URL, quoteLegacySystemId(fields)),
   }

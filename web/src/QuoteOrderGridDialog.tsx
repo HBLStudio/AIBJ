@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent } from 'react'
 import { Plus, Send, Trash2, X } from 'lucide-react'
-import { bindImageHover, useImagePreview } from './ImagePreview'
 import { MATERIAL_OPTIONS, STYLE_OPTIONS, type ImportedProduct } from './quoteImport'
 import { UiButton } from './UiButton'
 import { FieldSelect } from './FieldSelect'
-import { fillQuoteGridDown, parseQuoteGridClipboard, pasteQuoteGridCells, quoteGridClipboardHasHeaders, quoteGridColumns, type QuoteGridField, type QuoteGridRow } from './quoteGridModel'
-import { clipboardImageFilesByRow, parseClipboardHtmlTable } from './clipboardImageGrid'
+import { fillQuoteGridDown, parseQuoteGridClipboard, pasteQuoteGridCells, quoteGridClipboardHasHeaders, quoteGridColumns, resolveQuoteGridHeader, type QuoteGridField, type QuoteGridRow } from './quoteGridModel'
+import { clipboardImageFilesByCell, parseClipboardHtmlTable } from './clipboardImageGrid'
 import { QuoteCreationFeedback } from './QuoteCreationFeedback'
+import { QuoteGridImageCell } from './QuoteGridImageCell'
 import type { QuoteCreationSubmit, QuoteCreationResult } from './quoteCreationResult'
 
 const blank = (): QuoteGridRow => ({ id: crypto.randomUUID(), images: [], productionRequirement: '', material: '', style: '', customer: '', sku: '', source: 'image', files: [] })
@@ -16,7 +16,6 @@ type Position = { row: number; column: number }
 type FillRange = Position & { endRow: number }
 
 export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => void; onSubmit: QuoteCreationSubmit }) {
-  const imagePreview = useImagePreview()
   const [rows, setRows] = useState<QuoteGridRow[]>([blank()])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -25,7 +24,7 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
   const rowsRef = useRef(rows)
   rowsRef.current = rows
   useEffect(() => () => {
-    for (const url of new Set(rowsRef.current.flatMap((row) => row.images.map((image) => image.url)))) {
+    for (const url of new Set(rowsRef.current.flatMap((row) => [...row.images, ...(row.cadImages ?? [])].map((image) => image.url)))) {
       if (url.startsWith('blob:')) URL.revokeObjectURL(url)
     }
   }, [])
@@ -109,45 +108,46 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
       onDoubleClick={() => fill(row, rows.length - 1, column)} />
   )
 
-  const addFiles = (index: number, files: File[]) => {
+  const addFiles = (index: number, files: File[], slot: 'images' | 'cadImages' = 'images') => {
     const images = files.filter((file) => file.type.startsWith('image/'))
-    if (images.length !== files.length) setError('产品图片仅支持图片文件。')
+    const label = slot === 'cadImages' ? 'CAD图' : '产品图片'
+    const remaining = Math.max(0, 10 - (rows[index]?.[slot]?.length ?? 0))
+    setError(images.length !== files.length ? `${label}仅支持图片文件。` : images.length > remaining ? `${label}最多 10 张，已忽略多余图片。` : '')
     if (!images.length) return
     setRows((current) => {
       const row = current[index]
       if (!row) return current
-      const accepted = images.slice(0, Math.max(0, 10 - row.files.length))
-      const files = [...row.files, ...accepted]
-      const newImages = accepted.map((file, imageIndex) => ({ id: `${row.id}-${Date.now()}-${row.files.length + imageIndex}`, name: file.name, url: URL.createObjectURL(file), file }))
-      const updated = { ...row, files, images: [...row.images, ...newImages] }
+      const accepted = images.slice(0, Math.max(0, 10 - (row[slot]?.length ?? 0)))
+      const newImages = accepted.map((file) => ({ id: crypto.randomUUID(), name: file.name, url: URL.createObjectURL(file), file }))
+      const updated = { ...row, ...(slot === 'images' ? { files: [...row.files, ...accepted] } : {}), [slot]: [...(row[slot] ?? []), ...newImages] }
       return current.map((item, rowIndex) => rowIndex === index ? updated : item)
     })
-    setError('')
   }
-  const removeImage = (rowIndex: number, imageId: string) => {
+  const removeImage = (rowIndex: number, imageId: string, slot: 'images' | 'cadImages' = 'images') => {
     setRows((current) => current.map((row, index) => {
       if (index !== rowIndex) return row
-      const imageIndex = row.images.findIndex((image) => image.id === imageId)
+      const images = row[slot] ?? []
+      const imageIndex = images.findIndex((image) => image.id === imageId)
       if (imageIndex < 0) return row
-      const image = row.images[imageIndex]
-      const shared = current.some((candidate, candidateIndex) => candidateIndex !== rowIndex && candidate.images.some((candidateImage) => candidateImage.url === image.url))
+      const image = images[imageIndex]
+      const shared = current.some((candidate, candidateIndex) => [...candidate.images, ...(candidate.cadImages ?? [])].some((candidateImage) => candidateImage.url === image.url && (candidateIndex !== rowIndex || candidateImage !== image)))
       if (!shared && image.url.startsWith('blob:')) URL.revokeObjectURL(image.url)
       return {
         ...row,
-        files: row.files.filter((_, fileIndex) => fileIndex !== imageIndex),
-        images: row.images.filter((_, currentImageIndex) => currentImageIndex !== imageIndex),
+        ...(slot === 'images' ? { files: row.files.filter((_, fileIndex) => fileIndex !== imageIndex) } : {}),
+        [slot]: images.filter((_, currentImageIndex) => currentImageIndex !== imageIndex),
       }
     }))
     setError('')
   }
-  const appendFiles = (current: QuoteGridRow[], index: number, files: File[]) => {
+  const appendFiles = (current: QuoteGridRow[], index: number, files: File[], slot: 'images' | 'cadImages') => {
     const row = current[index]
     if (!row || !files.length) return current
-    const accepted = files.slice(0, Math.max(0, 10 - row.files.length))
+    const accepted = files.slice(0, Math.max(0, 10 - (row[slot]?.length ?? 0)))
     if (!accepted.length) return current
     const newImages = accepted.map((file, imageIndex) => ({ id: `${row.id}-${Date.now()}-${row.files.length + imageIndex}`, name: file.name, url: URL.createObjectURL(file), file }))
     return current.map((item, rowIndex) => rowIndex === index
-      ? { ...item, files: [...item.files, ...accepted], images: [...item.images, ...newImages] }
+      ? { ...item, ...(slot === 'images' ? { files: [...item.files, ...accepted] } : {}), [slot]: [...(item[slot] ?? []), ...newImages] }
       : item)
   }
   const update = (index: number, key: keyof ImportedProduct, value: string) => setRows((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, [key]: value } : row))
@@ -159,7 +159,7 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
     const targetCell = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('[data-cell]') : null
     const start = targetCell ? Number(targetCell.dataset.cell ?? '0') : 0
     const startRow = imageCell ? Number(imageCell.dataset.imageRow ?? 0) : Math.floor(start / columns.length)
-    const startColumn = imageCell ? columns.length : start % columns.length
+    const startColumn = imageCell ? columns.length + (imageCell.dataset.imageSlot === 'cadImages' ? 1 : 0) : start % columns.length
     const htmlTable = parseClipboardHtmlTable(html)
     // Excel's text flavor preserves the selected cell range more reliably than its
     // HTML flavor when the range also contains floating images.
@@ -170,21 +170,26 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
         : text ? parseQuoteGridClipboard(text) : []
     const sourceRows = cells.length || 1
     const sourceColumns = cells.reduce((max, row) => Math.max(max, row.length), 0) || 1
-    const rawImageRows = clipboardImageFilesByRow(event.clipboardData, htmlTable, sourceRows, sourceColumns)
+    const rawImageRows = clipboardImageFilesByCell(event.clipboardData, htmlTable, sourceRows, sourceColumns)
     const hasHeaders = quoteGridClipboardHasHeaders(cells)
     const imageRows = hasHeaders ? rawImageRows.slice(1) : rawImageRows
-    const hasImages = imageRows.some((row) => row.length > 0)
+    const hasImages = imageRows.some((row) => row.some((files) => files.length > 0))
     if (!cells.length && !hasImages) return
     const singleSelectPaste = cells.length === 1 && cells[0].length === 1 && (columns[startColumn]?.key === 'material' || columns[startColumn]?.key === 'style')
     if (cells.length === 1 && cells[0].length === 1 && !singleSelectPaste && !hasImages) return
     event.preventDefault()
-    if (imageRows.some((files, offset) => files.length > Math.max(0, 10 - (rows[startRow + offset]?.files.length ?? 0)))) setError('产品图片每行最多 10 张，已忽略多余图片。')
     try {
       const pasted = cells.length ? pasteQuoteGridCells(rows, startRow, startColumn, cells, blank) : [...rows]
       while (pasted.length < startRow + imageRows.length) pasted.push(blank())
-      const withImages = imageRows.reduce((current, files, offset) => appendFiles(current, startRow + offset, files), pasted)
+      let truncated = false
+      const withImages = imageRows.reduce((current, line, offset) => line.reduce((next, files, column) => {
+        const field = hasHeaders ? resolveQuoteGridHeader(cells[0][column] ?? '') : startColumn + column === columns.length + 1 ? 'cadImages' : 'productImages'
+        const slot = field === 'cadImages' ? 'cadImages' : 'images'
+        if (files.length > Math.max(0, 10 - (next[startRow + offset]?.[slot]?.length ?? 0))) truncated = true
+        return appendFiles(next, startRow + offset, files, slot)
+      }, current), pasted)
       setRows(withImages)
-      if (!imageRows.some((files, offset) => files.length > Math.max(0, 10 - (rows[startRow + offset]?.files.length ?? 0)))) setError('')
+      setError(truncated ? '每行产品图片及CAD图各最多 10 张，已忽略多余图片。' : '')
     }
     catch (reason) { setError(reason instanceof Error ? reason.message : '粘贴失败，请检查单元格范围。') }
   }
@@ -195,8 +200,8 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
       const next = await onSubmit(rows.map(({ files: _files, ...product }) => product))
       const saved = new Set(next.savedProductIds)
       const remaining = rows.filter((row) => !saved.has(row.id))
-      const retainedUrls = new Set(remaining.flatMap((row) => row.images.map((image) => image.url)))
-      rows.filter((row) => saved.has(row.id)).forEach((row) => row.images.forEach((image) => {
+      const retainedUrls = new Set(remaining.flatMap((row) => [...row.images, ...(row.cadImages ?? [])].map((image) => image.url)))
+      rows.filter((row) => saved.has(row.id)).forEach((row) => [...row.images, ...(row.cadImages ?? [])].forEach((image) => {
         if (image.url.startsWith('blob:') && !retainedUrls.has(image.url)) URL.revokeObjectURL(image.url)
       }))
       setRows(remaining); setSelected({ row: 0, column: 0 }); setResult(next)
@@ -239,14 +244,14 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
           </div>
         </div>
         <p className="rounded-lg border border-[#cce9df] bg-[#f1faf6] px-3 py-2 text-xs leading-6 text-[#42645a]">
-          选中起始单元格后按 Ctrl+V，可粘贴 Excel 单元格区域；按当前列顺序匹配。选中单元格后可拖动右下角填充柄向下复制，双击可填充到最后一行。产品图片单元格支持粘贴剪贴板图片，也可选择图片文件。右上角可切换低、中、高行高，或输入 41–200 px 的自定义行高。
+          选中起始单元格后按 Ctrl+V，可粘贴 Excel 单元格区域；按当前列顺序匹配。选中单元格后可拖动右下角填充柄向下复制，双击可填充到最后一行。产品图片和CAD图单元格支持粘贴剪贴板图片，也可选择图片文件；CAD图选填。右上角可切换低、中、高行高，或输入 41–200 px 的自定义行高。
         </p>
         {error && <p role="alert" className="whitespace-pre-line rounded bg-danger-surface p-2 text-sm text-danger">{error}</p>}
         <div className="workspace-table-body-scroll-y max-h-[50vh] overflow-auto rounded-lg border border-border" aria-label="报价编辑表格">
           <table ref={table} className="w-full min-w-[1450px] table-fixed border-separate border-spacing-0 text-left text-[12px] text-[#40525b]">
-            <colgroup><col style={{ width: 44 }} />{columns.map(({ key, width }) => <col key={key} style={{ width }} />)}<col style={{ width: 270 }} /><col style={{ width: 64 }} /></colgroup>
+            <colgroup><col style={{ width: 44 }} />{columns.map(({ key, width }) => <col key={key} style={{ width }} />)}<col style={{ width: 270 }} /><col style={{ width: 270 }} /><col style={{ width: 64 }} /></colgroup>
             <thead className="sticky top-0 z-20 bg-[#f5f8f8] text-[#52645c]"><tr>
-              {['行号', ...columns.map(({ label }) => label), '产品图片 *', '操作'].map((label) => <th key={label} scope="col" className={`border-b border-r border-[#dce5e5] bg-[#f4f7f7] px-2 py-2 font-semibold ${label === '产品图片 *' ? 'text-danger' : ''} ${label === '操作' ? 'sticky right-0 z-30 shadow-[-1px_0_0_#dce5e6]' : ''}`}>{label}</th>)}
+              {['行号', ...columns.map(({ label }) => label), '产品图片 *', 'CAD图（选填）', '操作'].map((label) => <th key={label} scope="col" className={`border-b border-r border-[#dce5e5] bg-[#f4f7f7] px-2 py-2 font-semibold ${label === '产品图片 *' ? 'text-danger' : ''} ${label === '操作' ? 'sticky right-0 z-30 shadow-[-1px_0_0_#dce5e6]' : ''}`}>{label}</th>)}
             </tr></thead>
             <tbody>{rows.map((row, index) => <tr key={row.id} data-product-id={row.id} style={{ height: rowHeight }}>
               <td className="border-b border-r border-[#e6ecec] px-3 text-[#607078]">{index + 1}</td>
@@ -260,12 +265,20 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
                 </div>
                 {handle(index, column, label)}
               </td> })}
-              {(() => { const column = columns.length; const props = cellProps(index, column); return <td {...props} data-image-row={index} aria-label={`第${index + 1}行产品图片，点击后可粘贴图片`} title="点击此单元格后按 Ctrl+V 粘贴图片，也可点击＋选择文件" className={`${props.className} px-2 focus-within:bg-[#f7fbf8]`}><div className="flex items-center gap-1 overflow-x-auto py-1">{row.images.map((image, imageIndex) => <div key={image.id} className="group relative shrink-0 overflow-visible rounded border border-border bg-[#f8fafb]" style={{ width: Math.max(28, Math.min(120, rowHeight - 12)), height: Math.max(28, Math.min(120, rowHeight - 12)) }}><button type="button" aria-label={`查看第${index + 1}行图片 ${image.name}`} onClick={(event) => { event.stopPropagation(); imagePreview.open(row.images, imageIndex) }} {...bindImageHover(imagePreview, image)} className="size-full cursor-zoom-in"><img src={image.url} alt={image.name} title={image.name} className="size-full object-contain" /></button><button type="button" aria-label={`删除第${index + 1}行图片 ${image.name}`} title="删除这张图片" onClick={(event) => { event.stopPropagation(); removeImage(index, image.id) }} className="absolute -right-1.5 -top-1.5 z-[2] grid size-4 place-items-center rounded bg-[#1f3038]/90 text-white"><X size={10} /></button></div>)}<button type="button" aria-label={`第${index + 1}行添加产品图片`} onClick={() => { filesRef.current?.setAttribute('data-row', String(index)); filesRef.current?.click() }} className="grid shrink-0 place-items-center rounded-sm border border-dashed border-border-strong text-brand" style={{ width: Math.max(28, Math.min(120, rowHeight - 12)), height: Math.max(28, Math.min(120, rowHeight - 12)) }}><Plus size={14} /></button></div>{handle(index, column, '产品图片')}</td> })()}
+              {(['images', 'cadImages'] as const).map((slot, slotIndex) => {
+                const column = columns.length + slotIndex
+                const label = slot === 'images' ? '产品图片' : 'CAD图'
+                const props = cellProps(index, column)
+                return <td key={slot} {...props} data-image-row={index} data-image-slot={slot} aria-label={`第${index + 1}行${label}，点击后可粘贴图片`} className={`${props.className} px-2 focus-within:bg-[#f7fbf8]`}>
+                  <QuoteGridImageCell images={row[slot] ?? []} row={index} label={label} height={rowHeight} onAdd={() => { filesRef.current?.setAttribute('data-row', String(index)); filesRef.current?.setAttribute('data-slot', slot); filesRef.current?.click() }} onRemove={(id) => removeImage(index, id, slot)} />
+                  {handle(index, column, label)}
+                </td>
+              })}
               <td className="sticky right-0 z-[1] border-b border-[#e6ecec] bg-white text-center shadow-[-1px_0_0_#dce5e6]"><button type="button" aria-label={`删除第${index + 1}行`} disabled={busy || rows.length === 1} onClick={() => setRows((current) => current.filter((_, rowIndex) => rowIndex !== index))} className="grid size-8 place-items-center text-danger disabled:opacity-40"><Trash2 size={14} /></button></td>
             </tr>)}</tbody>
           </table>
         </div>
-        <input ref={filesRef} type="file" accept="image/*" multiple className="hidden" onChange={(event) => { const index = Number(event.currentTarget.getAttribute('data-row') ?? 0); addFiles(index, Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = '' }} />
+        <input ref={filesRef} type="file" accept="image/*" multiple className="hidden" onChange={(event) => { const index = Number(event.currentTarget.getAttribute('data-row') ?? 0); addFiles(index, Array.from(event.currentTarget.files ?? []), event.currentTarget.getAttribute('data-slot') === 'cadImages' ? 'cadImages' : 'images'); event.currentTarget.value = '' }} />
         </fieldset>
       </div>
       <footer className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-border px-5 py-4">

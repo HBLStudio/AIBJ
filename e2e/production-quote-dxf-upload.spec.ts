@@ -12,13 +12,13 @@ test('quote creation DXF picker accepts any file type and drag uploads', async (
   await page.getByRole('button', { name: '创建生产单', exact: true }).click()
   const form = page.getByRole('dialog', { name: '创建生产单', exact: true })
   const inputs = form.locator('input[type="file"]')
-  await expect(inputs).toHaveCount(3)
-  const dxf = inputs.nth(2)
+  await expect(inputs).toHaveCount(4)
+  const dxf = form.getByLabel('选择镭射 DXF 文件', { exact: true })
   await expect(dxf).not.toHaveAttribute('accept')
-  for (const input of [inputs.nth(0), inputs.nth(1)]) {
+  for (const input of [inputs.nth(0), inputs.nth(1), inputs.nth(2)]) {
     await expect(input).toHaveAttribute('accept', 'image/*')
     await input.setInputFiles({ name: 'invalid.pdf', mimeType: 'application/pdf', buffer: Buffer.from('pdf') })
-    await expect(form.getByRole('alert')).toContainText('产品图片和LOGO图仅支持图片文件')
+    await expect(form.getByRole('alert')).toContainText('产品图片、CAD图和LOGO图仅支持图片文件')
   }
   await dxf.setInputFiles(Array.from({ length: 11 }, (_, i) => ({ name: `file-${i}.pdf`, mimeType: 'application/pdf', buffer: Buffer.from('pdf') })))
   await expect(form.getByRole('alert')).toContainText('每类附件最多 10 个')

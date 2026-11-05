@@ -54,16 +54,21 @@ test('independent product requests reject one image, save the others in original
   }, connect: async () => client } as unknown as Pool
   const app = await buildApp(loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', BUSINESS_DATA_DIR: dataDir }), pool)
   const batchId = '10000000-0000-4000-8000-000000000001'
-  const submit = async (sequence: number, buffer: Buffer, name: string, type: string) => {
+  const submit = async (sequence: number, buffer: Buffer, name: string, type: string, cad = false) => {
     const form = new FormData()
     form.append('image', new Blob([new Uint8Array(buffer)], { type }), name)
-    form.append('products', JSON.stringify([{ description: '测试描述', material: 'S925', style: '戒指', customer: '测试客户', sku: `SKU-${sequence}`, imageFields: ['image'] }]))
+    if (cad) form.append('cad', new Blob([new Uint8Array(makePng(64, 64))], { type: 'image/png' }), 'cad.png')
+    form.append('products', JSON.stringify([{ description: '测试描述', material: 'S925', style: '戒指', customer: '测试客户', sku: `SKU-${sequence}`, imageFields: ['image'], cadImageFields: cad ? ['cad'] : [] }]))
     const request = new Request('http://localhost/api/quotes', { method: 'POST', body: form })
     return app.inject({ method: 'POST', url: '/api/quotes', headers: { 'content-type': request.headers.get('content-type')!, cookie: 'test_session=test', 'idempotency-key': `product-${sequence}`, 'x-quote-upload-batch': batchId, 'x-quote-upload-seq': String(sequence) }, payload: Buffer.from(await request.arrayBuffer()) })
   }
   try {
-    const first = await submit(1, makePng(64, 64), 'first.jpg', 'application/octet-stream')
+    const first = await submit(1, makePng(64, 64), 'first.jpg', 'application/octet-stream', true)
     assert.equal(first.statusCode, 200, first.body)
+    assert.equal(first.json().records[0].quote.images.length, 1)
+    assert.equal(first.json().records[0].quote.cadImages.length, 1)
+    assert.equal(first.json().records[0].quote.cadImages[0].name, 'cad.png')
+    assert.notEqual(first.json().records[0].quote.images[0].id, first.json().records[0].quote.cadImages[0].id)
     const bad = await submit(2, Buffer.from('invalid image'), 'bad.png', 'image/png')
     assert.equal(bad.statusCode, 415)
     assert.equal(bad.json().details, 'bad.png')
@@ -72,13 +77,20 @@ test('independent product requests reject one image, save the others in original
     assert.equal(quotes.size, 2)
     assert.deepEqual([...quotes.values()].map((quote) => quote.upload_seq), [1, 3])
     assert.equal(new Set([...quotes.values()].map((quote) => new Date(quote.created_at).toISOString())).size, 1)
-    assert.deepEqual(assets, ['image/png', 'image/png'])
-    const replay = await submit(1, makePng(64, 64), 'first.jpg', 'application/octet-stream')
+    assert.deepEqual(assets, ['image/png', 'image/png', 'image/png'])
+    const savedFields = ([...quotes.values()][0].payload as { fields: Record<string, unknown> }).fields
+    assert.equal((savedFields.产品图片 as unknown[]).length, 1)
+    assert.equal((savedFields.CAD图 as unknown[]).length, 1)
+    const replay = await submit(1, makePng(64, 64), 'first.jpg', 'application/octet-stream', true)
     assert.equal(replay.statusCode, 200, replay.body)
     assert.equal(replay.json().records[0].localId, first.json().records[0].localId)
     assert.equal(quotes.size, 2)
     assert.equal(outboxCount, 2)
     assert.equal(commits, 3)
+    const changedCad = await submit(1, makePng(64, 64), 'first.jpg', 'application/octet-stream')
+    assert.equal(changedCad.statusCode, 409)
+    assert.equal(changedCad.json().error, 'quote_creation_idempotency_key_reused')
+    assert.equal(quotes.size, 2)
   } finally {
     await app.close()
     assert.ok(path.resolve(dataDir).startsWith(path.resolve(os.tmpdir()) + path.sep))

@@ -15,11 +15,12 @@ type CreatedQuote = { quote?: QuoteRow; recordId: string | null; localId: string
 
 function signature(product: ImportedProduct) {
   return JSON.stringify([product.productionRequirement, product.material, product.style, product.customer, product.sku,
-    product.images.map((image) => [image.id, image.name, image.url, image.file?.size, image.file?.lastModified, image.file?.type])])
+    product.images.map((image) => [image.id, image.name, image.url, image.file?.size, image.file?.lastModified, image.file?.type]),
+    (product.cadImages ?? []).map((image) => [image.id, image.name, image.url, image.file?.size, image.file?.lastModified, image.file?.type])])
 }
 
 async function prepareProduct(product: ImportedProduct) {
-  assertImageUploadFileCount(product.images.length)
+  assertImageUploadFileCount(product.images.length + (product.cadImages?.length ?? 0))
   const form = new FormData()
   const imageFields: string[] = []
   for (const [index, image] of product.images.entries()) {
@@ -32,8 +33,19 @@ async function prepareProduct(product: ImportedProduct) {
     }
     imageFields.push(field)
   }
+  const cadImageFields: string[] = []
+  for (const [index, image] of (product.cadImages ?? []).entries()) {
+    const field = `product-0-cad-image-${index}`
+    try {
+      const file = await draftImageToUploadFile(image, `cad-image-${index}.png`)
+      form.append(field, file, image.name || file.name)
+    } catch (reason) {
+      throw new Error(`CAD图「${image.name || `第 ${index + 1} 张`}」：${reason instanceof Error ? reason.message : '图片读取失败，请重新选择。'}`)
+    }
+    cadImageFields.push(field)
+  }
   form.append('products', JSON.stringify([{ description: product.productionRequirement.trim(), material: product.material,
-    style: product.style, customer: product.customer.trim(), sku: product.sku.trim(), imageFields }]))
+    style: product.style, customer: product.customer.trim(), sku: product.sku.trim(), imageFields, cadImageFields }]))
   return form
 }
 

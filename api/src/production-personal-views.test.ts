@@ -95,12 +95,18 @@ test('personal views support create, update, default, reorder, delete and isolat
   assert.equal((await other.request('DELETE', '/api/production-workspace/personal-views/' + id1)).statusCode, 404)
 })
 
-test('legacy import is allowed only once and rejects malformed view state', async (t) => {
+test('stale browser imports cannot restore deleted views or populate an empty account', async (t) => {
   const f = await fixture()
   t.after(() => f.app.close())
-  const imported = await f.request('POST', '/api/production-workspace/personal-views/import', { views: [{ id: id1, name: '旧设备视图', state, sortOrder: 0, isDefault: true }] })
-  assert.equal(imported.statusCode, 200, imported.body)
-  assert.equal(imported.json().views[0].isDefault, true)
-  assert.equal((await f.request('POST', '/api/production-workspace/personal-views/import', { views: [{ id: id2, name: '重复导入', state, sortOrder: 0, isDefault: false }] })).statusCode, 409)
-  assert.equal((await f.request('POST', '/api/production-workspace/personal-views', { id: id2, name: '错误状态', state: { ...state, pageSize: 99 } })).statusCode, 400)
+  const base = '/api/production-workspace/personal-views'
+  const stale = { views: [{ id: id1, name: '旧设备视图', state, sortOrder: 0, isDefault: true }] }
+  assert.equal((await f.request('POST', base + '/import', stale)).statusCode, 410)
+  assert.deepEqual((await f.request('GET', base)).json().views, [])
+  assert.equal((await f.request('POST', base, { id: id1, name: '我的视图', state })).statusCode, 201)
+  assert.equal((await f.request('DELETE', base + '/' + id1)).statusCode, 200)
+  // A different browser/origin can still hold this exact snapshot after deletion.
+  assert.equal((await f.request('POST', base + '/import', stale)).statusCode, 410)
+  assert.deepEqual((await f.request('GET', base)).json().views, [])
+  assert.equal((await f.request('POST', base, { id: id2, name: '新建视图', state })).statusCode, 201)
+  assert.equal((await f.request('POST', base, { name: '错误状态', state: { ...state, pageSize: 99 } })).statusCode, 400)
 })

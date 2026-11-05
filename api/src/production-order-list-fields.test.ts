@@ -41,7 +41,7 @@ test('list exposes all creation values including zero, false and attachment link
     const response = await get()
     assert.equal(response.statusCode, 200, response.body)
     const record = response.json().records[0]
-    for (const key of ['style', 'material', 'urgency', 'orderQuantity', 'expectedQuantity', 'customerVersionFee', 'quoteDetails', 'remark', 'supplierUnitPrice', 'confirmedLaborFee', 'supplierNote', 'gramWeight', 'castingWeight', 'importedTotal'] as const) assert.equal(record[key], payload[key], key)
+    for (const key of ['style', 'material', 'urgency', 'orderQuantity', 'expectedQuantity', 'customerVersionFee', 'quoteDetails', 'remark', 'supplierUnitPrice', 'supplierNote', 'gramWeight', 'castingWeight', 'importedTotal'] as const) assert.equal(record[key], payload[key], key)
     assert.equal(record.needsCadConfirmation, false)
     assert.equal(record.needsMold, true)
     for (const slot of ['customerLogos', 'dxfFiles', 'packagingImages', 'cadImages', 'sampleImages', 'moldImages']) {
@@ -69,7 +69,7 @@ test('sales never receive procurement fields or candidates and cannot filter/sor
     const response = await get()
     assert.equal(response.statusCode, 200, response.body)
     const body = response.json()
-    for (const field of ['supplierUnitPrice', 'confirmedLaborFee', 'supplierNote', 'importedTotal']) {
+    for (const field of ['supplierUnitPrice', 'supplierNote', 'importedTotal']) {
       assert.equal(Object.hasOwn(body.records[0], field), false, field)
       assert.equal(body.columnFilterFields.some((item: { field: string }) => item.field === field), false)
       for (const suffix of ['', '&idsOnly=true']) {
@@ -99,31 +99,30 @@ test('new scalar fields support server filtering/sorting with the existing visib
   } finally { await app.close() }
 })
 
-for (const role of ['design_dev', 'order_follower', 'production_reader']) {
+for (const role of ['super_admin', 'quoter', 'sales', 'design_dev', 'order_follower', 'production_reader']) {
   test('creation labor fee is hidden from production lists and query metadata for ' + role, async () => {
     const { app, get, queries } = await fixture(role)
     try {
       const response = await get()
       assert.equal(response.statusCode, 200, response.body)
       assert.equal(Object.hasOwn(response.json().records[0], 'confirmedLaborFee'), false)
-      assert.equal(response.json().permissions.canSeeConfirmedLaborFee, false)
       assert.equal(response.json().columnFilterFields.some((field: { field: string }) => field.field === 'confirmedLaborFee'), false)
       assert.doesNotMatch(queries.find((sql) => sql.includes('SELECT po.id, po.feishu_record_id'))!, /'confirmedLaborFee'/)
       for (const suffix of ['', '&idsOnly=true']) {
         const filters = encodeURIComponent(JSON.stringify([{ field: 'confirmedLaborFee', values: ['6.5'] }]))
-        assert.equal((await get('?columnFilters=' + filters + suffix)).statusCode, 403)
-        assert.equal((await get('?sortField=confirmedLaborFee' + suffix)).statusCode, 403)
+        assert.equal((await get('?columnFilters=' + filters + suffix)).statusCode, 400)
+        assert.equal((await get('?sortField=confirmedLaborFee' + suffix)).statusCode, 400)
       }
     } finally { await app.close() }
   })
 }
 
-test('quoter reads the creation labor fee unchanged, including a real zero', async () => {
+test('quoter list omits a retired creation labor fee even when it is zero', async () => {
   const { app, get } = await fixture('quoter', { ...payload, confirmedLaborFee: 0 })
   try {
     const response = await get()
     assert.equal(response.statusCode, 200, response.body)
-    assert.equal(response.json().records[0].confirmedLaborFee, '0')
+    assert.equal(Object.hasOwn(response.json().records[0], 'confirmedLaborFee'), false)
     assert.equal(response.json().permissions.canSeeConfirmedLaborFee, true)
   } finally { await app.close() }
 })

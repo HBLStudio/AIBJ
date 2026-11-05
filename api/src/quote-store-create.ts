@@ -29,6 +29,7 @@ export type LocalQuoteProduct = {
   customer: string
   sku?: string
   images: BaseImage[]
+  cadImages?: BaseImage[]
 }
 
 
@@ -45,8 +46,10 @@ export async function createLocalQuotes(pool: Pool, config: AppConfig, products:
     if (!product || typeof product !== 'object' || Array.isArray(product)) throw new Error('invalid_products')
     if (typeof product.description !== 'string' || typeof product.material !== 'string' || typeof product.style !== 'string' || typeof product.customer !== 'string' || !product.description.trim() || !product.material.trim() || !product.style.trim() || !product.customer.trim()) throw new Error('product_fields_required')
     if (!Array.isArray(product.images) || product.images.length === 0 || product.images.length > MAX_PRODUCT_IMAGES) throw new Error('product_images_required')
+    if (!Array.isArray(product.cadImages ?? []) || (product.cadImages ?? []).length > 10) throw new Error('product_cad_images_invalid')
     validateQuoteImageUploads(product.images)
-    totalImageBytes += product.images.reduce((total, image) => total + image.buffer.byteLength, 0)
+    validateQuoteImageUploads(product.cadImages ?? [])
+    totalImageBytes += [...product.images, ...(product.cadImages ?? [])].reduce((total, image) => total + image.buffer.byteLength, 0)
   }
   if (totalImageBytes > MAX_IMAGE_UPLOAD_TOTAL_BYTES) throw new Error('image_total_too_large')
   const client = await pool.connect()
@@ -85,21 +88,24 @@ export async function createLocalQuotes(pool: Pool, config: AppConfig, products:
       const quoteId = crypto.randomUUID()
       const uploadSeq = batch?.sequence ?? index + 1
       const imageMeta: Array<Record<string, unknown>> = []
-      for (const image of product.images) {
-        const assetId = crypto.randomUUID()
-        const sha256 = crypto.createHash('sha256').update(image.buffer).digest('hex')
-        const safeName = (image.filename || 'image.bin').replace(/[^\w.-]+/g, '_')
-        const storagePath = path.posix.join('quote-assets', quoteId, `${assetId}-${safeName}`)
-        const absolutePath = path.resolve(config.BUSINESS_DATA_DIR, storagePath)
-        await fs.mkdir(path.dirname(absolutePath), { recursive: true })
-        await fs.writeFile(absolutePath, image.buffer)
-        writtenFiles.push(absolutePath)
-        await client.query(
-          `INSERT INTO file_assets (id, storage_path, original_name, content_type, byte_size, sha256, access_scope)
+      const cadImageMeta: Array<Record<string, unknown>> = []
+      for (const [images, metadata] of [[product.images, imageMeta], [product.cadImages ?? [], cadImageMeta]] as const) {
+        for (const image of images) {
+          const assetId = crypto.randomUUID()
+          const sha256 = crypto.createHash('sha256').update(image.buffer).digest('hex')
+          const safeName = (image.filename || 'image.bin').replace(/[^\w.-]+/g, '_')
+          const storagePath = path.posix.join('quote-assets', quoteId, `${assetId}-${safeName}`)
+          const absolutePath = path.resolve(config.BUSINESS_DATA_DIR, storagePath)
+          await fs.mkdir(path.dirname(absolutePath), { recursive: true })
+          await fs.writeFile(absolutePath, image.buffer)
+          writtenFiles.push(absolutePath)
+          await client.query(
+            `INSERT INTO file_assets (id, storage_path, original_name, content_type, byte_size, sha256, access_scope)
            VALUES ($1, $2, $3, $4, $5, $6, 'quote')`,
-          [assetId, storagePath, image.filename || safeName, image.mimetype, image.buffer.byteLength, sha256],
-        )
-        imageMeta.push({ asset_id: assetId, name: image.filename || safeName, content_type: image.mimetype })
+            [assetId, storagePath, image.filename || safeName, image.mimetype, image.buffer.byteLength, sha256],
+          )
+          metadata.push({ asset_id: assetId, name: image.filename || safeName, content_type: image.mimetype })
+        }
       }
       const salesperson = submitter ? [{ id: submitter.unionId, name: submitter.name, id_type: 'union_id' }] : []
       const sku = typeof product.sku === 'string' ? product.sku.trim() : ''
@@ -115,6 +121,7 @@ export async function createLocalQuotes(pool: Pool, config: AppConfig, products:
           本地版本: 1,
           业务状态: '业务确认',
           产品图片: imageMeta,
+          CAD图: cadImageMeta,
           ...(catalog ? kGoldPlainChainQuoteFields(catalog) : { 识别状态: '识别中', 触发识别: true }),
           ...(salesperson.length ? { 业务员: salesperson } : {}),
         },

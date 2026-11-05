@@ -62,18 +62,20 @@ export function syncCastingFeeRowForWeight(rows: DetailRow[], weight: string, ad
   if (!fee) return rows;
   if (index < 0) return addIfMissing ? [...rows, fee] : rows;
   const current = rows[index]!;
-  const next = { ...fee, id: current.id, note: current.note };
+  const automaticSubtotal = formatDecimal(Number(current.unitPrice || "0") * Number(current.quantity || "0"));
+  const manualSubtotal = Boolean(current.subtotal.trim()) && formatDecimal(Number(current.subtotal)) !== automaticSubtotal;
+  const next = { ...fee, id: current.id, note: current.note, subtotal: manualSubtotal ? current.subtotal : fee.subtotal };
   if (current.unitPrice === next.unitPrice && current.quantity === next.quantity && current.subtotal === next.subtotal && current.auxiliaryInfo === next.auxiliaryInfo) return rows;
   return rows.map((row, rowIndex) => (rowIndex === index ? next : row));
 }
 
-export function withCastingFeeRow(rows: DetailRow[], raw: string | null | undefined, generateIfMissing = true, material?: string, style?: string): DetailRow[] {
+export function withCastingFeeRow(rows: DetailRow[], raw: string | null | undefined, generateIfMissing = true, material?: string, style?: string, currentWeight?: string): DetailRow[] {
   const existing = rows.find((row) => row.groupKey === CASTING_FEE_GROUP);
   const withoutCastingFee = rows.filter((row) => row.groupKey !== CASTING_FEE_GROUP);
   if (!hasCastingFee(material, style)) return withoutCastingFee;
   if (existing) return [...withoutCastingFee, existing];
   if (!generateIfMissing) return withoutCastingFee;
-  const fee = castingFeeRow(raw, material, style);
+  const fee = currentWeight === undefined ? castingFeeRow(raw, material, style) : castingFeeRowForWeight(currentWeight);
   return fee ? [...withoutCastingFee, fee] : withoutCastingFee;
 }
 
@@ -139,7 +141,7 @@ export function applyReferencePickerSelection(
   return [...current, ...records.map((record) => referenceRowFromRecord(record, groupKey, material))];
 }
 
-export function initialRows(raw: string | null | undefined, details: NonNullable<QuoteRow["recognitionDetails"]>, material: string, style: string): DetailRow[] {
+export function initialRows(raw: string | null | undefined, details: NonNullable<QuoteRow["recognitionDetails"]>, material: string, style: string, currentWeight?: string): DetailRow[] {
   const data = parseRecognitionResult(raw) ?? {};
   const rows: DetailRow[] = details
     .filter((d) => {
@@ -180,6 +182,8 @@ export function initialRows(raw: string | null | undefined, details: NonNullable
         unitPrice: parsedFieldValues.unitPrice || "", quantity: "", subtotal: "", note: "",
       };
     });
-  const fee = castingFeeRow(raw, material, style);
+  const fee = hasCastingFee(material, style)
+    ? currentWeight === undefined ? castingFeeRow(raw, material, style) : castingFeeRowForWeight(currentWeight)
+    : null;
   return fee ? [...rows, fee] : rows;
 }

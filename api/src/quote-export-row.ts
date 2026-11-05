@@ -2,6 +2,7 @@ import { isKGoldPlainChainCatalogQuote } from '../../shared/k-gold-plain-chain.j
 import { hasCastingWeight } from '../../shared/casting-rules.js'
 import { calculateSemiFinishedWeight, isGoldMaterial, isSilverMaterial, parseStoredCalculation } from '../../shared/quote-calculation.js'
 import { parseRecognitionResult } from '../../shared/recognition.js'
+import { quoteCastingWeightValue } from '../../shared/quote-casting-weight.js'
 import { recognizedQuoteQuantity } from '../../shared/quote-quantity.js'
 import { GROUP_ALIASES, type QuoteDetailRow } from './quote-detail-rows.js'
 import { quotePayloadFields } from './quote-payload.js'
@@ -158,7 +159,9 @@ export function buildQuoteExportRow(source: QuoteExportSource): QuoteExportRow {
   const calculationFields = calculation?.inputs.fields ?? {}
   const sourceFields = { ...recognitionFields, ...fields, ...calculationFields }
   const material = firstMeaningful(sourceFields.材质, sourceFields.金属材质)
-  const drawingWeight = hasCastingWeight(material, firstMeaningful(sourceFields.款式)) ? firstMeaningful(sourceFields.倒模重量, recognition.倒模重量) : ''
+  const currentWeight = quoteCastingWeightValue(fields)
+  const drawingWeight = hasCastingWeight(material, firstMeaningful(sourceFields.款式))
+    ? firstMeaningful(currentWeight === undefined ? quoteCastingWeightValue(calculationFields) : currentWeight) : ''
   const catalogQuote = isKGoldPlainChainCatalogQuote(sourceFields) || isKGoldPlainChainCatalogQuote(fields)
   const storedSemiFinished = catalogQuote ? '' : firstMeaningful(sourceFields.半成品重量)
   const derivedSemiFinished = catalogQuote || !calculation

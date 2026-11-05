@@ -4,7 +4,7 @@ import { WorkspaceStatusBar } from './WorkspaceStatusBar'
 import { workspaceRefreshMessage } from './workspaceRefreshMessage'
 import { WorkspaceRecordTableHead } from './WorkspaceRecordTableHead'
 import { useWorkspaceListRequest } from './useWorkspaceListRequest'
-import { useWorkspaceColumnPersistence } from './useWorkspaceColumnPersistence'
+import { useLaborColumns } from './useLaborColumns'
 import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
@@ -42,7 +42,6 @@ import { isWithdrawnContract, withdrawnContractAccentClass, withdrawnListRowTone
 import {
   defaultLaborColumnOrder,
   defaultLaborVisibleFields,
-  laborColumnStorageKey,
   laborFieldById,
   laborFields,
   laborFieldValue,
@@ -92,9 +91,9 @@ const MAX_LABOR_READER_EXPORT_RECORDS = 5000
 const MAX_LABOR_DETAIL_EXPORT_RECORDS = 100
 
 const moneyColumns = new Set(['finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee'])
-const leftAligned = new Set(['productionRequirements', 'supplier', 'quoter', 'relatedQuoteId'])
+const leftAligned = new Set(['productionRequirements', 'supplier', 'salesperson', 'quoter', 'relatedQuoteId'])
 
-export function LaborWorkspace({ roleCodes = [], currentUnionId = null, grayEnabled = false }: { roleCodes?: string[]; currentUnionId?: string | null; grayEnabled?: boolean }) {
+export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { roleCodes?: string[]; currentUnionId?: string | null; grayEnabled?: boolean }) {
   const navigate = useNavigate()
   const location = useLocation()
   const openInNewTab = useOpenRecordsInNewTab()
@@ -115,8 +114,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, grayEnab
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(initialListView.selectedIds))
-  const [columnOrder, setColumnOrder] = useState(defaultLaborColumnOrder)
-  const [visibleFieldIds, setVisibleFieldIds] = useState(defaultLaborVisibleFields)
+  const { columnOrder, setColumnOrder, visibleFieldIds, setVisibleFieldIds } = useLaborColumns()
   const [filters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
   const [sort, setSort] = useState<WorkspaceSort | null>(initialListView.sort)
   const [openMenu, setOpenMenu] = useState<ColumnMenuState>(null)
@@ -139,19 +137,6 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, grayEnab
     setPageCursors({})
     setSelectedIds(new Set())
   }, [])
-
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(laborColumnStorageKey) ?? '{}') as { order?: unknown; hidden?: unknown }
-      const order = Array.isArray(saved.order) ? saved.order.filter((id): id is string => typeof id === 'string' && laborFieldById.has(id)) : []
-      const merged = [...order, ...defaultLaborColumnOrder.filter((id) => !order.includes(id))]
-      const hidden = new Set(Array.isArray(saved.hidden) ? saved.hidden.filter((id): id is string => typeof id === 'string') : [])
-      setColumnOrder(merged)
-      setVisibleFieldIds(merged.filter((id) => !hidden.has(id)))
-    } catch { /* invalid local preferences use defaults */ }
-  }, [])
-
-  useWorkspaceColumnPersistence(laborColumnStorageKey, columnOrder, visibleFieldIds)
 
   useResetPageWhenFiltersChange({ query, status, filters, sort, pageSize }, resetListPage)
   useEffect(() => { resetListPage() }, [category, resetListPage])
@@ -217,7 +202,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, grayEnab
   const openFilter = (event: React.MouseEvent<HTMLButtonElement>, field: string) => { const rect = event.currentTarget.getBoundingClientRect(); setOpenMenu((current) => current?.field === field ? null : { field, rect }) }
   const canQuoterBatch = hasLaborQuoterPowers(roleCodes)
   const allowedExcelOrigins = excelProductionOrderOriginsForRoles(roleCodes)
-  const canCreateExcelOrder = !grayEnabled && canCreateExcelProductionOrders(roleCodes)
+  const canCreateLaborEntry = canCreateExcelProductionOrders(roleCodes)
   const canBossBatch = roleCodes.includes('super_admin') || roleCodes.includes('boss')
   const canReaderExport = roleCodes.includes('labor_fee_reader')
   const canQuoterDetailExport = roleCodes.includes('quoter')
@@ -409,7 +394,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, grayEnab
       <div className="shrink-0">
       <WorkspaceToolbar placeholder="搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔" query={query} onQueryChange={setQuery} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setStatus(''); setCategory(''); setFilters([]); setSort(null); setListReloadKey((value) => value + 1) }} action={<WorkspaceFieldControls fields={laborFields} columnOrder={columnOrder} visibleFieldIds={visibleFieldIds} onToggle={toggleColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultLaborColumnOrder); setVisibleFieldIds(defaultLaborVisibleFields) }} />} />
       {(filters.length > 0 || sort) ? <div className="mt-2"><WorkspaceAppliedFilters filters={filters} sort={sort} fieldLabel={(field) => laborFieldById.get(field)?.label ?? field} valueLabel={(filter) => columnFilterValueLabel(filter, filterMetaById.get(filter.field)?.type)} onRemoveFilter={(field) => setFilters((current) => current.filter((item) => item.field !== field))} onClearSort={() => setSort(null)} onClearAll={() => { setFilters([]); setSort(null) }} /></div> : null}
-      <WorkspaceBatchBar label="批量工费操作" end={canCreateExcelOrder ? <UiButton variant="primary" icon={Plus} className="shrink-0 self-end md:self-auto" onClick={() => setDesignDevOpen(true)}>新建生产单</UiButton> : undefined}>
+      <WorkspaceBatchBar label="批量工费操作" end={canCreateLaborEntry ? <UiButton variant="primary" icon={Plus} className="shrink-0 self-end md:self-auto" onClick={() => setDesignDevOpen(true)}>新建工费单</UiButton> : undefined}>
         {canQuoterDetailExport && <UiButton disabled={!selectedIds.size || detailExportTooMany} title={detailExportTooMany ? `一次最多导出 ${MAX_LABOR_DETAIL_EXPORT_RECORDS} 条工费明细` : selectedIds.size ? '导出当前选中工费记录的费用明细及图片' : '请先选择工费记录'} icon={FileOutput} onClick={runQuoterDetailExport}>导出明细</UiButton>}
         {canReaderExport && <UiButton disabled={!selectedIds.size || readerExportTooMany} title={readerExportTooMany ? `一次最多导出 ${MAX_LABOR_READER_EXPORT_RECORDS} 条工费` : selectedIds.size ? '按确认工费模板导出 Excel（不含图片）' : '请先选择工费记录'} icon={FileOutput} onClick={() => runReaderExport()}>批量导出</UiButton>}
         {canBatchFinalResults && <UiButton disabled={!selectedIds.size} title={`批量修改${batchFinalResultsStatusHint}状态记录`} icon={Pencil} onClick={() => setBatchFinalOpen(true)}>批量修改</UiButton>}

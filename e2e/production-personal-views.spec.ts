@@ -242,3 +242,23 @@ test('failed edit search errors preserve the draft and show a readable navigatio
   await expect(failure.getByRole('button', { name: '重试保存', exact: true })).toBeVisible()
   expect(f.writes).toHaveLength(1)
 })
+
+
+test('empty server list clears stale browser views without importing them', async ({ page }) => {
+  let imports = 0
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/production-workspace/personal-views/import') imports++
+  })
+  // Simulate visiting another origin/browser whose cache predates deletion.
+  await page.addInitScript(() => {
+    localStorage.setItem('aibj.production-saved-views.v1.sales', JSON.stringify([{
+      id: '8dbd52ce-798c-4a92-9cf8-44a57bdf11e1', name: '已删除的旧视图', state: {},
+    }]))
+  })
+  await fixture(page)
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('aibj.production-saved-views.v1.sales'))).toBe('[]')
+  await expect(personalViews(page).getByRole('button', { name: '已删除的旧视图', exact: true })).toHaveCount(0)
+  await page.reload()
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('aibj.production-saved-views.v1.sales'))).toBe('[]')
+  expect(imports).toBe(0)
+})

@@ -75,15 +75,15 @@ test('maps data workspace nav order errors to readable messages', () => {
 test('maps design-dev production order errors to readable messages', () => {
   assert.equal(
     readableApiError(new ApiError('design_dev_order_forbidden', 403, 'design_dev_order_forbidden', 'dd-1'), '生产单提交失败'),
-    '当前账号没有新建生产单权限。 请求 ID：dd-1',
+    '当前账号没有新建工费单权限。 请求 ID：dd-1',
   )
   assert.equal(
     readableApiError(new ApiError('design_dev_order_origin_forbidden', 403, 'design_dev_order_origin_forbidden', 'dd-1b'), '生产单提交失败'),
-    '当前身份不能使用该生产单模板。 请求 ID：dd-1b',
+    '当前身份不能使用该工费单模板。 请求 ID：dd-1b',
   )
   assert.equal(
     readableApiError(new ApiError('design_dev_orders_invalid', 400, 'design_dev_orders_invalid', 'dd-2'), '生产单提交失败'),
-    '生产单 Excel 内容无效，请检查模板后重试。 请求 ID：dd-2',
+    '工费单内容无效，请检查 SKU、图片及模板后重试。 请求 ID：dd-2',
   )
   assert.equal(
     readableApiError(new ApiError('design_dev_order_casting_weight_invalid', 400, 'design_dev_order_casting_weight_invalid', 'dd-3'), '生产单提交失败'),
@@ -91,7 +91,7 @@ test('maps design-dev production order errors to readable messages', () => {
   )
   assert.equal(
     readableApiError(new ApiError('design_dev_order_images_required', 400, 'design_dev_order_images_required', 'dd-4'), '生产单提交失败'),
-    '每条生产单至少需要一张产品图或包装图。 请求 ID：dd-4',
+    '每条设计开发工费单至少需要一张产品图或包装图。 请求 ID：dd-4',
   )
   assert.equal(
     readableApiError(new ApiError('design_dev_supplier_not_in_roster', 400, 'design_dev_supplier_not_in_roster', 'dd-5'), '生产单提交失败'),

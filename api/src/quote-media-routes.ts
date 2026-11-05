@@ -37,7 +37,8 @@ export async function registerQuoteMediaRoutes(app: FastifyInstance, config: App
       return reply.send(local.buffer)
     }
 
-    if (!quoteImagePayloadContainsToken(quotePayloadFields(quote.payload).产品图片, request.params.fileToken)) return reply.code(404).send({ error: 'feishu_attachment_not_found' })
+    const fields = quotePayloadFields(quote.payload)
+    if (![fields.产品图片, fields.CAD图].some((images) => quoteImagePayloadContainsToken(images, request.params.fileToken))) return reply.code(404).send({ error: 'feishu_attachment_not_found' })
     try {
       const media = await downloadCachedFeishuMedia(config, request.params.fileToken)
       reply.header('cache-control', FEISHU_MEDIA_CACHE_CONTROL).type(media.contentType)

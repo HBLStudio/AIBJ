@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { workspaceColumnHeaderMinWidth, WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH } from './WorkspaceListControls'
-import { defaultLaborVisibleFields, laborFields, orderStatusOptions } from './laborTypes'
+import { defaultLaborVisibleFields, laborFieldValue, laborFields, orderStatusOptions } from './laborTypes'
 
 test('sizes labor list columns so headers stay on one line', () => {
   assert.deepEqual(orderStatusOptions, ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核'])
@@ -19,16 +19,37 @@ test('sizes labor list columns so headers stay on one line', () => {
   assert.ok((laborFields.find((field) => field.id === 'finalAmount')?.width ?? 0) >= workspaceColumnHeaderMinWidth('最终价格'))
   assert.equal(laborFields.find((field) => field.id === 'finalAmount')?.label, '最终价格')
   assert.equal(laborFields.find((field) => field.id === 'purchaseCost')?.label, '采购成本')
-  assert.equal(laborFields.find((field) => field.id === 'plateFee')?.label, '版费')
+  assert.equal(laborFields.find((field) => field.id === 'plateFee')?.label, '业务报给客户的版费')
   assert.equal(laborFields.find((field) => field.id === 'finalPlateFee')?.label, '最终版费')
   assert.ok((laborFields.find((field) => field.id === 'purchaseCost')?.width ?? 0) >= workspaceColumnHeaderMinWidth('采购成本'))
-  assert.ok((laborFields.find((field) => field.id === 'plateFee')?.width ?? 0) >= workspaceColumnHeaderMinWidth('版费'))
+  assert.ok((laborFields.find((field) => field.id === 'plateFee')?.width ?? 0) >= workspaceColumnHeaderMinWidth('业务报给客户的版费'))
   assert.ok((laborFields.find((field) => field.id === 'finalPlateFee')?.width ?? 0) >= workspaceColumnHeaderMinWidth('最终版费'))
   assert.equal(laborFields.find((field) => field.id === 'materialStyle')?.label, '材质·款式')
   assert.equal(laborFields.find((field) => field.id === 'quantity')?.label, '下单数量')
+  assert.equal(laborFields.find((field) => field.id === 'salesperson')?.label, '业务员')
+  assert.equal(laborFields.find((field) => field.id === 'salesperson')?.type, 'person')
+  assert.ok(defaultLaborVisibleFields.includes('salesperson'))
   assert.deepEqual(defaultLaborVisibleFields.slice(0, 2), ['image', 'materialStyle'])
   assert.deepEqual(
     defaultLaborVisibleFields.slice(defaultLaborVisibleFields.indexOf('finalAmount')),
     ['finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee', 'updatedAt'],
   )
+})
+
+test('labor salesperson field values use the person name and tolerate missing people', () => {
+  const record = { salesperson: { unionId: 'on-sales', name: '业务员甲' } } as Parameters<typeof laborFieldValue>[1]
+  assert.equal(laborFieldValue('salesperson', record), '业务员甲')
+  assert.equal(laborFieldValue('salesperson', { ...record, salesperson: null }), '')
+  assert.equal(laborFieldValue('salesperson', { ...record, salesperson: undefined }), '')
+})
+
+
+test('labor order type is visible by default and tolerates missing values', () => {
+  assert.equal(laborFields.find((field) => field.id === 'orderType')?.label, '订单类型')
+  assert.deepEqual(laborFields.find((field) => field.id === 'orderType')?.options, ['大货', '样品'])
+  assert.ok(defaultLaborVisibleFields.includes('orderType'))
+  const record = { orderType: '大货' } as Parameters<typeof laborFieldValue>[1]
+  assert.equal(laborFieldValue('orderType', record), '大货')
+  assert.equal(laborFieldValue('orderType', { ...record, orderType: null }), '')
+  assert.equal(laborFieldValue('orderType', { ...record, orderType: undefined }), '')
 })

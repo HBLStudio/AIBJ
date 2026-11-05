@@ -184,6 +184,18 @@ test('labor list 最终价格 filter and sort use final_price, not calculation f
   assert.doesNotMatch(laborConfirmedAmountSql, /l\.final_amount/)
 })
 
+test('labor salesperson column supports filtering and sorting with related quote priority', () => {
+  const expression = laborColumnFilterExpressions.salesperson.expression
+  assert.match(expression, /related_quote\.payload #>> '\{fields,业务员,0,name\}'/)
+  assert.match(expression, /pq\.payload #>> '\{fields,业务员,0,name\}'/)
+  assert.ok(expression.indexOf('related_quote.payload') < expression.indexOf('pq.payload'))
+  assert.equal(laborSortExpressions.salesperson, expression)
+  assert.ok(laborSearchExpression.includes(expression))
+  assert.deepEqual(parseLaborColumnFilters(JSON.stringify([{ field: 'salesperson', values: ['业务员甲'] }])), [
+    { field: 'salesperson', values: ['业务员甲'] },
+  ])
+})
+
 test('labor list 版费 and 最终版费 filter and sort use payload and final_plate_fee', () => {
   assert.equal(laborColumnFilterExpressions.plateFee.expression, laborPlateFeeSql)
   assert.equal(laborSortExpressions.plateFee, laborPlateFeeSql)
@@ -231,4 +243,16 @@ test('contract status and labor type filters treat blanks as 未下发 and 原�
   assert.match(contractColumnFilterExpressions.laborType.expression, /原始工费/)
   assert.equal(contractColumnFilterExpressions.contractStatus.expression, contractSortExpressions.contractStatus)
   assert.equal(contractColumnFilterExpressions.laborType.expression, contractSortExpressions.laborType)
+})
+
+
+test('order type display, filtering, sorting and search reuse category SQL', () => {
+  const expression = laborColumnFilterExpressions.orderType.expression
+  assert.deepEqual(laborColumnFilterExpressions.orderType.options, ['大货', '样品'])
+  assert.equal(laborSortExpressions.orderType, expression)
+  assert.ok(laborCategorySql.bulk.includes(expression))
+  assert.ok(laborSearchExpression.includes(expression))
+  assert.deepEqual(parseLaborColumnFilters(JSON.stringify([{ field: 'orderType', values: ['样品'] }])), [
+    { field: 'orderType', values: ['样品'] },
+  ])
 })

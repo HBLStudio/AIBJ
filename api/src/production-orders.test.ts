@@ -66,6 +66,12 @@ test('production order quote images can be removed by identity and invalid ident
   assert.equal(selectProductionOrderQuoteImages(images, ['asset:other']).error, 'production_order_product_images_invalid')
 })
 
+test('production CAD defaults ignore malformed entries and remain optional', () => {
+  assert.deepEqual(buildProductionOrderQuoteDetails({ payload: {} }).cadImages, [])
+  assert.deepEqual(buildProductionOrderQuoteDetails({ payload: { fields: { CAD图: [null, 'bad', {}, { asset_id: 'cad-asset' }, { file_token: 'cad-token' }] } } }).cadImages, [{ asset_id: 'cad-asset' }, { file_token: 'cad-token' }])
+  assert.equal(parseProductionOrderInput({ ...sampleOrder, cadImageKeepIds: Array(11).fill('asset:cad') }).success, false)
+})
+
 test('batch production order preview and creation accept quote IDs only', () => {
   const preview = parseProductionOrderBatchInput({ recordIds: ['quote-1', 'quote-1', 'quote-2'] })
   assert.equal(preview.success, true)

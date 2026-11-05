@@ -12,7 +12,7 @@ import { getPolicyRoles } from './permission-policies.js'
 import { notifyProductionCreated } from './production-order-notifications.js'
 import { convertSalePriceToRmb } from '../../shared/currencies.js'
 import { getSaleExchangeRate } from './exchange-rates.js'
-import { productionCreationAttachmentSlots, resolveProductionCreationRole } from '../../shared/production-creation-role.js'
+import { productionCreationAttachmentSlots, productionWorkspaceCreationRoles } from '../../shared/production-creation-role.js'
 import { ensureLocalLaborRecord } from './local-labor-record.js'
 import { findSupplierRoster } from './purchaser-users.js'
 import { initializeCreationLaborData } from './production-creation-labor.js'
@@ -73,7 +73,8 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
       }
     }
     const rawObject = rawInput && typeof rawInput === 'object' ? rawInput as Record<string, unknown> : {}
-    const creationRole = resolveProductionCreationRole(roles, rawObject.creationRole, createRoles)
+    const creationRoles = productionWorkspaceCreationRoles(roles, createRoles)
+    const creationRole = creationRoles.includes(rawObject.creationRole as 'sales') ? 'sales' : rawObject.creationRole === undefined && creationRoles.length === 1 ? 'sales' : null
     if (!creationRole) return inputError('production_order_creation_role_invalid', 403, 'creationRole')
     const laborEntryRole = creationRole === 'sales' ? null : creationRole
     if (uploadedFiles.some(({ slot }) => !(productionCreationAttachmentSlots[creationRole] as readonly string[]).includes(slot))) return inputError('production_order_identity_attachment_invalid')

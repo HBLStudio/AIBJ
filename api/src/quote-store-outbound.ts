@@ -309,8 +309,8 @@ export async function updateLocalQuoteStatusInFeishu(pool: Pool, config: AppConf
 export async function readLocalQuoteAsset(pool: Pool, config: AppConfig, quoteId: string, assetId: string) {
   const quote = await getQuoteByIdOrFeishu(pool, quoteId)
   if (!quote) return null
-  const images = quotePayloadFields(quote.payload).产品图片
-  const imageList = normalizeQuoteImageMetadata(images)
+  const fields = quotePayloadFields(quote.payload)
+  const imageList = [...normalizeQuoteImageMetadata(fields.产品图片), ...normalizeQuoteImageMetadata(fields.CAD图)]
   if (!imageList.some((image) => image.asset_id === assetId)) return null
   const asset = await pool.query<{ storage_path: string; content_type: string | null; original_name: string }>(
     `SELECT storage_path, content_type, original_name FROM file_assets WHERE id = $1 AND deleted_at IS NULL`,

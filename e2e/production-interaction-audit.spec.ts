@@ -120,3 +120,20 @@ test('scrolling over a focused quantity does not silently change its value', asy
   await expect(page.getByRole('button', { name: /^保存/ })).toBeDisabled()
   expect(f.writes).toHaveLength(0)
 })
+
+test('scrolling a searchable dropdown keeps the editor open', async ({ page }) => {
+  const f = await fixture(page, 'sales', false, false, ['style'])
+  await edit(page, 'style')
+  const menu = page.locator('.ui-menu').last()
+  const list = menu.locator('[role="listbox"]')
+  await expect(list).toBeVisible()
+  const scrollTopBefore = await list.evaluate((element) => element.scrollTop)
+  await list.hover()
+  await page.mouse.wheel(0, 240)
+  await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(scrollTopBefore)
+  // Native scrollbar drags may blur the trigger without a relatedTarget.
+  await cell(page, 'style').getByRole('combobox').evaluate((element) => element.dispatchEvent(new FocusEvent('blur', { bubbles: true })))
+  await expect(menu).toBeVisible()
+  await expect(cell(page, 'style').getByRole('combobox')).toBeVisible()
+  expect(f.writes).toHaveLength(0)
+})

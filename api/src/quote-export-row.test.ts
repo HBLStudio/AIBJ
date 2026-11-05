@@ -8,6 +8,18 @@ import type { QuoteDetailRow } from './quote-detail-rows.js'
 
 const QUOTER_REMARK = '倒模重量待打样确认\n请确认镶石位置'
 
+test('exported weight uses current product fields instead of older calculation and recognition weights', () => {
+  for (const current of ['23.5', '0', '']) {
+    const row = buildQuoteExportRow({
+      payload: { fields: { 材质: '18K', 款式: '耳夹', 倒模重量: current, 识别结果: '{"倒模重量":"20"}' } },
+      calculationInputs: { inputs: { fields: { 材质: '18K', 款式: '耳夹', 倒模重量: '20', 半成品重量: '1' }, rows: [] }, breakdown: {}, result: 100 },
+      calculationResult: '100',
+    })
+    assert.ok(row.quoteDetails.includes(`预估金重：${Number(current || 0) + 1}g`), row.quoteDetails)
+    assert.match(row.quoteDetails, /采购成本：100/)
+  }
+})
+
 function detailRow(overrides: Partial<QuoteDetailRow> & Pick<QuoteDetailRow, 'groupKey'>): QuoteDetailRow {
   return {
     id: overrides.id ?? 'row-1',

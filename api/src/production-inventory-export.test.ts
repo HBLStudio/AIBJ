@@ -5,7 +5,7 @@ import cookie from '@fastify/cookie'
 import ExcelJS from 'exceljs'
 import type { Pool } from 'pg'
 import { loadConfig } from '../../shared/config.js'
-import { productionFollowerRequirementsSql } from './production-order-list-query.js'
+import { productionBusinessRequirementsSql, productionFollowerRequirementsSql } from './production-order-list-query.js'
 import { MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS, canExportProductionInventory } from '../../shared/production-inventory-export.js'
 import { loadProductionInventoryExportRows, parseProductionInventoryExportBody, registerProductionInventoryExportRoute } from './production-inventory-export.js'
 
@@ -14,6 +14,7 @@ const row = (id = 'order-1') => ({
   id,
   business_id: 'SC202610270001',
   sku: '00123',
+  business_requirements: '业务要求\n第二行',
   requirements: '跟单生产要求',
   supplier: '供应商',
   salesperson: '业务员甲',
@@ -43,6 +44,7 @@ test('inventory export uses the list SKU and follower requirements, preserves se
   const pool = { query: async (text: string, values: unknown[]) => { sql = text; params = values; return { rows: [row('order-1'), { ...row('order-2'), sku: 'SECOND', salesperson: null, purchaser: null }] } } } as unknown as Pool
   const result = await loadProductionInventoryExportRows(pool, config, { ...input, recordIds: ['order-2', 'order-1', 'order-2'] })
   assert.deepEqual(result.map((item) => item.sku), ['SECOND', '00123'])
+  assert.equal(result[0]!.businessRequirements, '业务要求\n第二行')
   assert.equal(result[0]!.salesperson, '')
   assert.equal(result[0]!.purchaser, '')
   assert.deepEqual(result[0]!.productImages, [{ fileToken: 'product-1', name: '产品图.png' }])
@@ -60,6 +62,7 @@ test('inventory export uses the list SKU and follower requirements, preserves se
   const requirementsExpression = sql.slice(sql.indexOf(' AS sku,') + ' AS sku,'.length, sql.indexOf(' AS requirements,')).trim()
   assert.equal(requirementsExpression, productionFollowerRequirementsSql)
   assert.doesNotMatch(requirementsExpression, /productionRequirements|业务填写|产品描述/)
+  assert.ok(sql.includes(productionBusinessRequirementsSql + ' AS business_requirements'))
   assert.match(sql, /purchaser.feishu_union_id/)
   assert.match(sql, /sales.feishu_union_id/)
   assert.doesNotMatch(sql, /open_id/)
@@ -74,11 +77,12 @@ test('inventory export rejects missing or newly invisible records atomically', a
 test('inventory export accepts the list SKU fallback and leaves missing fields blank', async () => {
   const fallbackPool = { query: async () => ({ rows: [{ ...row(), sku: 'BUSINESS' }] }) } as unknown as Pool
   assert.equal((await loadProductionInventoryExportRows(fallbackPool, config, input))[0]!.sku, 'BUSINESS')
-  for (const missing of [{ sku: ' ', requirements: '生产要求' }, { sku: 'FOLLOW', requirements: null }, { sku: null, requirements: undefined }, { sku: '', requirements: ' \t ' }]) {
+  for (const missing of [{ sku: ' ', requirements: '生产要求' }, { sku: 'FOLLOW', requirements: null, business_requirements: null }, { sku: null, requirements: undefined }, { sku: '', requirements: ' \t ' }]) {
     const pool = { query: async () => ({ rows: [{ ...row(), ...missing }] }) } as unknown as Pool
     const [result] = await loadProductionInventoryExportRows(pool, config, input)
     assert.equal(result!.sku, missing.sku?.trim() || '')
     assert.equal(result!.requirements, missing.requirements?.trim() || '')
+    if ('business_requirements' in missing) assert.equal(result!.businessRequirements, '')
   }
 })
 
@@ -112,13 +116,15 @@ test('HTTP export authenticates and returns a real XLSX with the template defaul
   assert.ok(response.headers['content-disposition']!.includes('filename*=UTF-8'))
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(response.rawPayload as never)
-  assert.equal(workbook.worksheets[0]!.columnCount, 80)
-  assert.equal(workbook.worksheets[0]!.getCell('C1').value, 'LOGO图')
-  assert.equal(workbook.worksheets[0]!.getCell('C2').value, null)
-  assert.equal(workbook.worksheets[0]!.getCell('D2').value, '00123')
-  assert.equal(workbook.worksheets[0]!.getCell('E2').value, '跟单生产要求')
-  assert.equal(workbook.worksheets[0]!.getCell('F2').value, '等待开发')
-  assert.equal(workbook.worksheets[0]!.getCell('T2').value, '默认仓库')
+  assert.equal(workbook.worksheets[0]!.columnCount, 81)
+  assert.equal(workbook.worksheets[0]!.getCell('D1').value, 'LOGO图')
+  assert.equal(workbook.worksheets[0]!.getCell('D2').value, null)
+  assert.equal(workbook.worksheets[0]!.getCell('B1').value, '业务生产要求')
+  assert.equal(workbook.worksheets[0]!.getCell('B2').value, '业务要求\n第二行')
+  assert.equal(workbook.worksheets[0]!.getCell('E2').value, '00123')
+  assert.equal(workbook.worksheets[0]!.getCell('F2').value, '跟单生产要求')
+  assert.equal(workbook.worksheets[0]!.getCell('G2').value, '等待开发')
+  assert.equal(workbook.worksheets[0]!.getCell('U2').value, '默认仓库')
 })
 
 test('HTTP export retains all 39 selected rows with blank fields in a real XLSX', async (t) => {
@@ -136,11 +142,12 @@ test('HTTP export retains all 39 selected rows with blank fields in a real XLSX'
   const sheet = workbook.worksheets[0]!
   assert.equal(sheet.rowCount, 40)
   for (let index = 2; index <= 40; index += 1) {
-    assert.equal(sheet.getCell(`D${index}`).value, index === 40 ? '00123' : null)
-    assert.equal(sheet.getCell(`E${index}`).value, index === 40 ? '生产要求' : null)
-    assert.equal(sheet.getCell(`F${index}`).value, '等待开发')
-    assert.equal(sheet.getCell(`T${index}`).value, '默认仓库')
-    for (const column of ['B', 'C', 'Z', 'AE', 'AF', 'CB']) assert.equal(sheet.getCell(`${column}${index}`).value, null)
+    assert.equal(sheet.getCell(`E${index}`).value, index === 40 ? '00123' : null)
+    assert.equal(sheet.getCell(`F${index}`).value, index === 40 ? '生产要求' : null)
+    assert.equal(sheet.getCell(`G${index}`).value, '等待开发')
+    assert.equal(sheet.getCell(`U${index}`).value, '默认仓库')
+    assert.equal(sheet.getCell(`B${index}`).value, '业务要求\n第二行')
+    for (const column of ['C', 'D', 'AA', 'AF', 'AG', 'CC']) assert.equal(sheet.getCell(`${column}${index}`).value, null)
   }
 })
 

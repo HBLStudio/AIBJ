@@ -289,6 +289,7 @@ export async function resolveInitialPricingRows(
   raw: string | null | undefined,
   material?: string | null,
   style?: string | null,
+  currentFields?: Record<string, unknown>,
 ): Promise<QuoteDetailRow[]> {
   const rows = await resolveInitialWeightRows(pool, raw, material, style)
   const recognition = parseRecognition(raw)
@@ -318,7 +319,7 @@ export async function resolveInitialPricingRows(
       })
     }
   }
-  const castingWeight = calculateCastingWeight({ 识别结果: raw })
+  const castingWeight = calculateCastingWeight(currentFields ?? { 识别结果: raw })
   if (hasCastingFee(material, style) && castingWeight > 0) {
     rows.push({ id: 'ai:倒模费', groupKey: '倒模费', sourceType: 'custom', unitPrice: '0.4', quantity: String(castingWeight), subtotal: String(castingWeight * 0.4), auxiliaryInfo: `${castingWeight}g`, note: '' })
   }

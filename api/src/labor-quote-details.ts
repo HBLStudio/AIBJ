@@ -19,10 +19,11 @@ function firstFieldText(...values: unknown[]) {
 export function laborSpecFields(laborFields: Record<string, unknown>, relatedPayload?: unknown) {
   const relatedFields = payloadFields(relatedPayload)
   const recognition = parseRecognitionResult(relatedFields.识别结果 ?? laborFields.识别结果) ?? {}
-  const spec = firstFieldText(laborFields.规格, relatedFields.规格, recognition.规格)
+  const spec = firstFieldText(laborFields.规格)
+    ?? (Object.hasOwn(relatedFields, '规格') ? payloadFieldText(relatedFields.规格) ?? '' : firstFieldText(recognition.规格))
   return {
     ...laborFields,
-    ...(spec ? { 规格: spec } : {}),
+    ...(spec !== undefined ? { 规格: spec } : {}),
     识别结果: laborFields.识别结果 ?? relatedFields.识别结果,
   }
 }

@@ -6,7 +6,7 @@ import { MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS, canExportProductionInventory }
 import { productionWorkspaceVisibleSql } from '../../shared/production-workspace-views.js'
 import { getSessionUser } from './feishu-auth.js'
 import { applyProductionVisibility, getProductionWorkspaceRoles } from './production-order-access.js'
-import { productionColumnFilterExpressions, productionFollowerRequirementsSql, productionListFromSql, productionListSkuSql } from './production-order-list-query.js'
+import { productionColumnFilterExpressions, productionBusinessRequirementsSql, productionFollowerRequirementsSql, productionListFromSql, productionListSkuSql } from './production-order-list-query.js'
 import { productionAttachmentImages } from './production-order-fields.js'
 import { createProductionInventoryWorkbook, type ProductionInventoryExportRow } from './production-inventory-export-workbook.js'
 import { combineProductionInventoryImages, type ProductionInventoryImageRef } from './production-inventory-export-images.js'
@@ -32,6 +32,7 @@ export function parseProductionInventoryExportBody(body: unknown) {
 type ExportQueryRow = {
   id: string
   sku: string | null
+  business_requirements: string | null
   requirements: string | null
   supplier: string | null
   salesperson: string | null
@@ -68,6 +69,7 @@ export async function loadProductionInventoryExportRows(pool: Pool, config: AppC
     `SELECT po.id,
             ${productionListSkuSql} AS sku,
             ${productionFollowerRequirementsSql} AS requirements,
+            ${productionBusinessRequirementsSql} AS business_requirements,
             ${productionColumnFilterExpressions.supplier.expression} AS supplier,
             sales.name AS salesperson, purchaser.name AS purchaser, po.payload
        FROM ${productionListFromSql}
@@ -79,6 +81,7 @@ export async function loadProductionInventoryExportRows(pool: Pool, config: AppC
   if (ids.some((id) => !byId.has(id))) throw new ProductionInventoryExportError('production_inventory_export_record_forbidden', 403)
   const resolved = ids.map((id) => byId.get(id)!)
   return resolved.map((row) => ({
+    businessRequirements: row.business_requirements?.trim() || '',
     sku: row.sku?.trim() || '', requirements: row.requirements?.trim() || '',
     supplier: row.supplier || '', salesperson: row.salesperson || '', purchaser: row.purchaser || '',
     productImages: attachmentRefs(productionAttachmentImages(row.id, row.payload, 'productImages', '产品图片', '产品图')),
