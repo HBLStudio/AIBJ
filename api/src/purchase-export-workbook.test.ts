@@ -75,7 +75,7 @@ test('purchase workbook keeps only used sheets and fills the yellow input column
   assert.equal(gold.getCell('N3').value, 1234)
   assert.equal(gold.getCell('O3').value, null)
   assert.equal(gold.getCell('C3').fill?.fgColor?.argb, 'FFFFFF00')
-  assert.match(result.fileName, /^采购导出_\d{14}\.xlsx$/)
+  assert.match(result.fileName, /^供应商合同_\d{14}\.xlsx$/)
 })
 
 test('purchase workbook exports non-standard suppliers and materials', async () => {

@@ -82,7 +82,7 @@ test('drag, whole column selection, row checkboxes and history are independent',
   expect((await copy(cell(page, 'sku'))).text).toBe('00123\nSKU-1\nSKU-2')
   await page.getByRole('checkbox', { name: '选择合同记录 HT202611030001', exact: true }).check()
   await expect(page.locator('[data-range-selected="true"]')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '导出合同', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: '导出供应商合同', exact: true })).toBeEnabled()
   await cell(page, 'sku').click()
   await expect(page.getByRole('checkbox', { name: '选择合同记录 HT202611030001', exact: true })).not.toBeChecked()
   await page.getByRole('button', { name: '查看合同历史 00123', exact: true }).click()

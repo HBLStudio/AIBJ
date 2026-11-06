@@ -326,7 +326,7 @@ test('maps contract export errors', () => {
   )
   assert.equal(
     readableApiError(new ApiError('contract_template_missing', 500, 'contract_template_missing', 'contract-export-3'), '导出失败'),
-    '发单模板缺失，无法导出合同。 请求 ID：contract-export-3',
+    '供应商合同模板缺失，无法导出。 请求 ID：contract-export-3',
   )
   assert.equal(
     readableApiError(new ApiError('contract_export_record_forbidden', 403, 'contract_export_record_forbidden', 'contract-export-4'), '导出失败'),

@@ -52,6 +52,7 @@ import { normalizeQuoteImageMetadata } from './quote-store-formatters.js'
 import { contractBusinessIdJoinSql, contractSelect, relatedQuoteBusinessJoinSql, type LaborQueryRow } from './labor-workspace-access.js'
 import { listSupplierRoster } from './purchaser-users.js'
 import { createPurchaseWorkbook, type PurchaseExportRecord } from './purchase-export-workbook.js'
+import { createUnifiedSupplierContractWorkbook } from './unified-contract-export-workbook.js'
 
 export const MAX_CONTRACT_EXPORT_RECORDS = 100
 
@@ -72,9 +73,9 @@ export class ContractExportError extends Error {
 export type ContractExportMode = 'supplier-contract' | 'purchase'
 
 export function contractExportMode(rows: Pick<LaborQueryRow, 'skip_labor_confirmation'>[]): ContractExportMode {
-  const modes = new Set(rows.map((row) => row.skip_labor_confirmation === true))
-  if (modes.size > 1) throw new ContractExportError('contract_export_mixed_selection', 400)
-  return modes.has(true) ? 'purchase' : 'supplier-contract'
+  return rows.length > 0 && rows.every((row) => row.skip_labor_confirmation === true)
+    ? 'purchase'
+    : 'supplier-contract'
 }
 
 export function parseContractExportBody(body: unknown) {
@@ -330,6 +331,7 @@ export async function exportSupplierContracts(
     actingAsRole?: string | null
     createWorkbook?: typeof createSupplierContractWorkbook
     createPurchaseWorkbook?: typeof createPurchaseWorkbook
+    createUnifiedWorkbook?: typeof createUnifiedSupplierContractWorkbook
     loadImage?: (attachment: ContractExportImageRef) => Promise<ContractExportImage | null>
   },
 ) {
@@ -352,45 +354,46 @@ export async function exportSupplierContracts(
     throw new ContractExportError('contract_supplier_invalid', 400)
   }
   const supplierDueDays = new Map(supplierRoster.map((supplier) => [supplier.name.trim(), supplier.leadTimeDays]))
-  const mode = contractExportMode(resolved)
   const exportedAt = new Date()
-  const createWorkbook = input.createWorkbook ?? createSupplierContractWorkbook
   const relatedById = await loadRelatedQuotes(
     pool,
     resolved.flatMap((row) => [laborRelatedQuoteId(payloadFields(row.fields)), row.production_order_quote_record_id]),
   )
   const supplierNotesByRowId = await loadContractExportSupplierNotes(pool, resolved)
-  const followerNames = await loadContractExportFollowerNames(pool, resolved, mode)
-  const records = resolved.map((row) => {
+  const supplierRows = resolved.filter((row) => row.skip_labor_confirmation !== true)
+  const purchaseRows = resolved.filter((row) => row.skip_labor_confirmation === true)
+  const supplierFollowerNames = supplierRows.length
+    ? await loadContractExportFollowerNames(pool, supplierRows, 'supplier-contract')
+    : new Map<string, string>()
+  const purchaseFollowerNames = purchaseRows.length
+    ? await loadContractExportFollowerNames(pool, purchaseRows, 'purchase')
+    : new Map<string, string>()
+  const buildRelated = (row: LaborQueryRow) => {
     const relatedId = laborRelatedQuoteId(payloadFields(row.fields)) || row.production_order_quote_record_id
     const notes = supplierNotesByRowId.get(row.id)
     const related = relatedId ? relatedById.get(relatedId) ?? null : null
-    const record = mode === 'purchase'
-      ? toPurchaseExportRecord(
-        row,
-        related,
-        notes?.text ?? '',
-        notes?.images ?? [],
-        followerNames,
-      )
-      : toContractExportRecord(
-      row,
-      related,
-      notes?.text ?? '',
-      notes?.images ?? [],
-      followerNames,
-    )
+    return { related, notes }
+  }
+  const supplierRecords = supplierRows.map((row) => {
+    const { related, notes } = buildRelated(row)
+    const record = toContractExportRecord(row, related, notes?.text ?? '', notes?.images ?? [], supplierFollowerNames)
     return { ...record, supplierDueDays: supplierDueDays.get(record.supplier.trim()) }
   })
-  const workbook = mode === 'purchase'
-    ? await (input.createPurchaseWorkbook ?? createPurchaseWorkbook)(records as PurchaseExportRecord[], {
+  const purchaseRecords = purchaseRows.map((row) => {
+    const { related, notes } = buildRelated(row)
+    const record = toPurchaseExportRecord(row, related, notes?.text ?? '', notes?.images ?? [], purchaseFollowerNames)
+    return { ...record, supplierDueDays: supplierDueDays.get(record.supplier.trim()) }
+  })
+  const workbook = await (input.createUnifiedWorkbook ?? createUnifiedSupplierContractWorkbook)(
+    supplierRecords,
+    purchaseRecords,
+    {
       exportedAt,
       loadImage: input.loadImage ?? ((attachment) => loadExportImage(pool, config, attachment)),
-    })
-    : await createWorkbook(records as ContractExportRecord[], {
-    exportedAt,
-    loadImage: input.loadImage ?? ((attachment) => loadExportImage(pool, config, attachment)),
-  })
+      createSupplierWorkbook: input.createWorkbook,
+      createPurchaseWorkbook: input.createPurchaseWorkbook,
+    },
+  )
   const writtenPaths: string[] = []
   const client = await pool.connect()
   try {

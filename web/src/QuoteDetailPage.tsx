@@ -17,7 +17,7 @@ import { readableApiError } from './errorMessages'
 import { runMutationWithReadReconciliation } from './mutationReconcile'
 import { useOperationCenter, useOperationNotify } from './OperationCenter'
 import { useAutoSaveDetailEdits } from './operationSettings'
-import { DEFAULT_QUALITY_REQUIREMENT, parseRecognition, qualityRequirementValue, QUALITY_OPTIONS } from './quote-detail-format'
+import { castingWeightFieldValue, DEFAULT_QUALITY_REQUIREMENT, parseRecognition, qualityRequirementValue, QUALITY_OPTIONS } from './quote-detail-format'
 import type { DetailRow } from './quote-detail-model'
 import { quoteAutoSaveKey, useQuoteAutoSave } from './quoteAutoSave'
 import { QuoteCommentPanel } from './QuoteCommentPanel'
@@ -162,7 +162,7 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
       (current) => Object.entries(fields).every(([key, value]) => {
         if (key === 'kGoldPlainChainBusinessId') return true
         if (key === 'customer' || key === 'sku' || key === 'material' || key === 'style' || key === 'description') return current[key] === value
-        if (key === 'castingWeight' && current.castingWeight !== undefined) return current.castingWeight === value
+        if (key === 'castingWeight' && current.castingWeight !== undefined) return castingWeightFieldValue(current.castingWeight) === value
         if (key === 'specification' && current.specification !== undefined) return current.specification === value
         if (key === 'qualityRequirement' && current.qualityRequirement !== undefined) return qualityRequirementValue(current.qualityRequirement) === value
         const recognition = parseRecognition(current.recognitionResult)
@@ -187,8 +187,9 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
     })
     setSyncPreview(preview)
     setSyncDraftId(preview.draftId)
-    setProductDraft((current) => ({ ...current, castingWeight: preview.product.castingWeight }))
-    setCalculationFieldOverrides((current) => ({ ...current, 倒模重量: preview.product.castingWeight }))
+    const castingWeight = castingWeightFieldValue(preview.product.castingWeight)
+    setProductDraft((current) => ({ ...current, castingWeight }))
+    setCalculationFieldOverrides((current) => ({ ...current, 倒模重量: castingWeight }))
     notify('success', '已载入倒模重量、报价明细和备注，请点击保存后写入报价')
   }
 
@@ -198,7 +199,7 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
       style: quote?.style ?? '',
       specification: quote?.specification ?? (recognition.spec === '—' ? '' : recognition.spec),
       qualityRequirement: quote?.qualityRequirement === undefined ? recognition.qualityRequirement : qualityRequirementValue(quote.qualityRequirement),
-      castingWeight: quote?.castingWeight ?? (recognition.castingWeight === '—' ? '' : recognition.castingWeight),
+      castingWeight: castingWeightFieldValue(quote?.castingWeight ?? recognition.castingWeight),
       customer: quote?.customer === '未填写' ? '' : quote?.customer ?? '',
       sku: quote?.sku ?? '',
       description: quote?.description ?? '',
@@ -216,7 +217,7 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
         : nextDraft
     ))
     setCalculationFieldOverrides((current) => {
-      const castingWeight = quote?.castingWeight ?? (recognition.castingWeight === '—' ? '' : recognition.castingWeight)
+      const castingWeight = castingWeightFieldValue(quote?.castingWeight ?? recognition.castingWeight)
       const specification = quote?.specification ?? (recognition.spec === '—' ? '' : recognition.spec)
       if (current.倒模重量 === castingWeight && current.规格 === specification) return current
       return { ...current, 倒模重量: castingWeight, 规格: specification }
@@ -230,7 +231,7 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
     style: persistedMaterialStyle.style,
     specification: quote?.specification ?? (recognition.spec === '—' ? '' : recognition.spec),
     qualityRequirement: quote?.qualityRequirement === undefined ? recognition.qualityRequirement : qualityRequirementValue(quote.qualityRequirement),
-    castingWeight: quote?.castingWeight ?? (recognition.castingWeight === '—' ? '' : recognition.castingWeight),
+    castingWeight: castingWeightFieldValue(quote?.castingWeight ?? recognition.castingWeight),
     customer: quote?.customer === '未填写' ? '' : quote?.customer ?? '',
     sku: quote?.sku ?? '',
     description: quote?.description ?? '',

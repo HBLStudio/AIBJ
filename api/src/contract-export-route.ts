@@ -42,13 +42,11 @@ export async function registerContractExportRoute(app: FastifyInstance, config: 
             'contract_template_missing',
             'purchase_template_missing',
             'contract_export_empty',
-            'contract_export_mixed_selection',
             'purchase_template_unsupported',
           ].includes(error.message)
             ? error.message
             : 'contract_export_failed',
           error instanceof Error && (error.message === 'contract_export_empty'
-            || error.message === 'contract_export_mixed_selection'
             || error.message === 'purchase_template_unsupported') ? 400 : 500,
         )
       request.log.error({ err: error }, 'Contract export failed')

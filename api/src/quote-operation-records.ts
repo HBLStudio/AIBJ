@@ -130,8 +130,8 @@ const actionLabels: Record<string, string> = {
   'production_order.return_to_step': '生产单退回前置节点',
   'supplier_contract.create': '创建供应商合同',
   'supplier_contract.update': '更新供应商合同',
-  'contract.export': '导出合同',
-  'contract.export.save': '导出合同并留档',
+  'contract.export': '导出供应商合同',
+  'contract.export.save': '导出供应商合同并留档',
   'ops.production_workspace.clear': '清理生产工作台',
 }
 

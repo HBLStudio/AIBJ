@@ -12,6 +12,11 @@ test('numericCastingWeight keeps the first decimal and drops units', () => {
 
 test('castingWeightFieldValue does not show g and still allows typing a trailing decimal', () => {
   assert.equal(castingWeightFieldValue('9.2g'), '9.2')
+  assert.equal(castingWeightFieldValue('3g'), '3')
+  assert.equal(castingWeightFieldValue('3 克'), '3')
+  assert.equal(castingWeightFieldValue('0g'), '0')
+  assert.equal(castingWeightFieldValue(0), '0')
+  assert.equal(castingWeightFieldValue(null), '')
   assert.equal(castingWeightFieldValue('9.'), '9.')
   assert.equal(castingWeightFieldValue('—'), '')
   assert.equal(castingWeightFieldValue(''), '')

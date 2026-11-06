@@ -47,7 +47,7 @@ export function resolvePurchaseTemplatePath() {
 }
 
 export function purchaseExportFileName(exportedAt: Date = new Date()) {
-  return `采购导出_${formatChinaTimestamp(exportedAt)}.xlsx`
+  return `供应商合同_${formatChinaTimestamp(exportedAt)}.xlsx`
 }
 
 function excelMediaBuffer(buffer: Uint8Array): NonNullable<ExcelJS.Image['buffer']> {

@@ -3,7 +3,7 @@ import type { KGoldPlainChainSnapshot } from '../../shared/k-gold-plain-chain'
 import type { ProductDraft } from './QuoteProductInfo'
 import { requestJson, requestJsonWithIdempotency } from './apiClient'
 import { combinedSaveError, readableApiError } from './errorMessages'
-import { parseRecognition, qualityRequirementValue } from './quote-detail-format'
+import { castingWeightFieldValue, parseRecognition, qualityRequirementValue } from './quote-detail-format'
 import { quoteProductSaveReloadsPricing } from './quoteAutoSave'
 import type { QuoteRow, QuoteSyncPreview } from './quoteTypes'
 
@@ -78,7 +78,7 @@ export async function saveQuoteDetailChanges({ globalSaving, globalCanSave, setG
             style: refreshedQuote.style ?? '',
             specification: refreshedQuote.specification ?? (refreshedRecognition.spec === '—' ? '' : refreshedRecognition.spec),
             qualityRequirement: refreshedQuote.qualityRequirement === undefined ? refreshedRecognition.qualityRequirement : qualityRequirementValue(refreshedQuote.qualityRequirement),
-            castingWeight: refreshedQuote.castingWeight ?? (refreshedRecognition.castingWeight === '—' ? '' : refreshedRecognition.castingWeight),
+            castingWeight: castingWeightFieldValue(refreshedQuote.castingWeight ?? refreshedRecognition.castingWeight),
             customer: refreshedQuote.customer === '未填写' ? '' : refreshedQuote.customer ?? '',
             sku: refreshedQuote.sku ?? '',
             description: refreshedQuote.description ?? '',

@@ -69,6 +69,15 @@ test('sync refresh compares the draft against the latest saved product weight', 
   assert.equal(await saveQuoteDetailChanges(context), true)
 })
 
+test('sync refresh compares unit-suffixed saved weight with the numeric product draft', async (t) => {
+  const { context } = fixture({ saveProductFields: async () => assert.fail('normalizing weight units must not create a product write') })
+  context.productDraft.castingWeight = '3'
+  t.mock.method(globalThis, 'fetch', async (url: string) => url.endsWith('/sync-drafts/apply')
+    ? Response.json({ applied: true })
+    : Response.json({ ...quote, castingWeight: '3g', recognitionResult: '{"倒模重量":"3g"}' }))
+  assert.equal(await saveQuoteDetailChanges(context), true)
+})
+
 test('failed pricing save stops dependent writes and retains the sync draft for retry', async (t) => {
   const { context, state } = fixture({
     productDirty: true, changedProductFields: { customer: '新客户' },

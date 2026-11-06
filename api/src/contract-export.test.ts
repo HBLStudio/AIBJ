@@ -34,13 +34,10 @@ test('export body rejects empty and oversized selections', () => {
   )
 })
 
-test('purchase and supplier-contract exports reject mixed selections', () => {
+test('purchase and supplier-contract records can share one supplier-contract export', () => {
   assert.equal(contractExportMode([{ skip_labor_confirmation: true }, { skip_labor_confirmation: true }]), 'purchase')
   assert.equal(contractExportMode([{ skip_labor_confirmation: false }, { skip_labor_confirmation: null }]), 'supplier-contract')
-  assert.throws(
-    () => contractExportMode([{ skip_labor_confirmation: true }, { skip_labor_confirmation: false }]),
-    /contract_export_mixed_selection/,
-  )
+  assert.equal(contractExportMode([{ skip_labor_confirmation: true }, { skip_labor_confirmation: false }]), 'supplier-contract')
 })
 
 test('contract issue requires supplier names present in the active roster', () => {
@@ -455,7 +452,7 @@ test('export writes Excel before the database transaction and registers /export 
   const source = fs.readFileSync(new URL('./contract-export.ts', import.meta.url), 'utf8')
   const relatedLoad = source.indexOf('await loadRelatedQuotes(')
   const notesLoad = source.indexOf('await loadContractExportSupplierNotes(')
-  const workbookCall = source.indexOf('await createWorkbook(')
+  const workbookCall = source.indexOf('await (input.createUnifiedWorkbook ?? createUnifiedSupplierContractWorkbook)')
   const begin = source.indexOf("await client.query('BEGIN')")
   assert.ok(relatedLoad >= 0 && relatedLoad < notesLoad && notesLoad < workbookCall && workbookCall < begin)
   assert.match(source, /contractExportWeightFields\(/)

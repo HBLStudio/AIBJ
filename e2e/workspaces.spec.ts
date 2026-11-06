@@ -1,4 +1,4 @@
-﻿import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { expectMaterialStyleCell, expectWorkspaceIdentityColumnsFrozen, scrollWorkspaceFilterTriggerIntoView } from './workspaceFreeze'
 
 const adminPayload = {
@@ -2213,7 +2213,7 @@ test('contract list sends page, pageSize, sort and columnFilters to the server',
   await expect(page.getByRole('columnheader', { name: '最终版费 筛选最终版费', exact: true })).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: '采购成本 筛选采购成本', exact: true })).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: '更新时间' })).toHaveCount(0)
-  const batch = page.getByRole('button', { name: '导出合同' })
+  const batch = page.getByRole('button', { name: '导出供应商合同' })
   await expect(batch).toBeDisabled()
   await expect(batch).toHaveClass(/border-border-strong/)
   await expect(page.getByRole('button', { name: '批量下单' })).toHaveCount(0)
@@ -2239,7 +2239,7 @@ test('contract list sends page, pageSize, sort and columnFilters to the server',
   expect(download.suggestedFilename()).toBe('供应商合同.xlsx')
   await expect.poll(() => exportBodies.length).toBe(1)
   expect(exportBodies[0]).toEqual({ recordIds: ['contract-1'] })
-  await expect(page.getByRole('status').filter({ hasText: '导出合同' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: '导出供应商合同' })).toBeVisible()
 })
 
 test('keeps contract checkbox, product image and material-style columns frozen while scrolling', async ({ page }) => {
@@ -2446,7 +2446,7 @@ test('keeps quote, labor and contract batch bars on the table without an extra d
 
   await page.goto('/supplier-contracts')
   await expect(page.getByText('GZR-CONTRACT-1')).toBeVisible()
-  await expectBatchBarSitsOnTable(page, '批量合同操作')
+  await expectBatchBarSitsOnTable(page, '批量供应商合同操作')
 })
 
 test('shows a friendly access request page when the user has no web workspace', async ({ page }) => {

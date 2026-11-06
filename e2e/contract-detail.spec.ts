@@ -125,7 +125,7 @@ async function mockContractAuth(page: Parameters<typeof test>[0]['page']) {
     contentType: 'application/json',
     body: JSON.stringify({
       records: [
-        { id: 'op-export', kind: 'save', label: '导出合同', actorName: '测试采购员', actorUnionId: 'e2e-purchaser-union', beforeStatus: null, afterStatus: null, reason: null, createdAt: '2026-09-10T02:00:00.000Z' },
+        { id: 'op-export', kind: 'save', label: '导出供应商合同', actorName: '测试采购员', actorUnionId: 'e2e-purchaser-union', beforeStatus: null, afterStatus: null, reason: null, createdAt: '2026-09-10T02:00:00.000Z' },
       ],
       total: 1,
     }),
@@ -236,7 +236,7 @@ test('purchaser opens a read-only contract detail from the list', async ({ page 
   await expect(panel.getByRole('button', { name: '发送评论' })).toBeDisabled()
 
   await expect(detail.getByRole('heading', { name: '操作记录' })).toBeVisible()
-  await expect(detail.getByText('导出合同')).toBeVisible()
+  await expect(detail.getByText('导出供应商合同')).toBeVisible()
 })
 
 test('contract detail stays read-only when opened by record id', async ({ page }) => {
@@ -264,7 +264,7 @@ test('contract export stays disabled after withdrawal until boss reapproval', as
   }))
   await page.goto('/supplier-contracts')
   await page.getByRole('checkbox', { name: '选择合同记录 e2e-contract-001', exact: true }).check()
-  const exportButton = page.getByRole('button', { name: '导出合同', exact: true })
+  const exportButton = page.getByRole('button', { name: '导出供应商合同', exact: true })
   await expect(exportButton).toBeDisabled()
   await expect(exportButton).toHaveAttribute('title', '老板已撤回审批，需等待老板再次审核通过后才能导出下发合同。')
   await expect(page.getByRole('button', { name: '撤回合同' })).toHaveCount(0)
