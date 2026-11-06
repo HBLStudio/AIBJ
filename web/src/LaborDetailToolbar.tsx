@@ -2,12 +2,17 @@ import { ArrowLeftRight, Pencil } from 'lucide-react'
 import { UiButton } from './UiButton'
 import { LaborWorkflowActions } from './LaborWorkflowActions'
 import type { LaborDetail } from './laborTypes'
+import { DetailSaveFeedback } from './DetailSaveFeedback'
+import type { DetailSaveOutcome } from './useDetailSaveFeedback'
 
-export function LaborDetailToolbar({ detail, roleCodes, currentUnionId, saving, editAllowed, editMode, onEdit, allowSave, canSyncQuote, onSyncQuote, onSave, onAction }: {
+export function LaborDetailToolbar({ detail, roleCodes, currentUnionId, saving, dirty, saveOutcome, autoSave, editAllowed, editMode, onEdit, allowSave, canSyncQuote, onSyncQuote, onSave, onAction }: {
   detail: LaborDetail
   roleCodes: string[]
   currentUnionId: string | null
   saving: boolean
+  dirty: boolean
+  saveOutcome: DetailSaveOutcome
+  autoSave: boolean
   editAllowed: boolean
   editMode: boolean
   onEdit: () => void
@@ -18,6 +23,7 @@ export function LaborDetailToolbar({ detail, roleCodes, currentUnionId, saving, 
   onAction: Parameters<typeof LaborWorkflowActions>[0]['onAction']
 }) {
   return <>
+    {allowSave && <DetailSaveFeedback dirty={dirty} saving={saving} outcome={saveOutcome} autoSave={autoSave} />}
     {editAllowed && !editMode && <UiButton icon={Pencil} variant="secondary" disabled={saving} onClick={onEdit}>编辑</UiButton>}
     <LaborWorkflowActions
       roleCodes={roleCodes} laborStatus={detail.laborStatus}

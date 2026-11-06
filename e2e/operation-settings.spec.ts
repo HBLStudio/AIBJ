@@ -109,7 +109,7 @@ async function mockAuth(page: Page, roles = userPayload.user.roles) {
   })
 }
 
-async function setOperationSetting(page: Page, name: '新标签页打开记录' | '弹窗内打开旧系统记录' | '仅勾选列切换选中' | '详情自动保存' | '使用新版表格创建报价和生产单', checked: boolean) {
+async function setOperationSetting(page: Page, name: '新标签页打开记录' | '弹窗内打开旧系统记录' | '仅勾选列切换选中' | '详情自动保存' | '使用新版表格创建报价', checked: boolean) {
   const returnPath = new URL(page.url()).pathname
   await page.goto('/settings')
   const checkbox = page.getByRole('checkbox', { name })
@@ -176,7 +176,7 @@ test('quote creation switches to the pasteable grid only after enabling the sett
   await expect(page.getByRole('button', { name: '新建报价' })).toBeVisible()
 
   await page.goto('/settings')
-  const gridToggle = page.getByRole('checkbox', { name: '使用新版表格创建报价和生产单' })
+  const gridToggle = page.getByRole('checkbox', { name: '使用新版表格创建报价' })
   await expect(gridToggle).not.toBeChecked()
   await gridToggle.check()
   await page.goto('/quotes')
@@ -206,7 +206,7 @@ test('quote creation switches to the pasteable grid only after enabling the sett
 test('quote grid images scale with row height and support hover preview, modal view, and single-image deletion', async ({ page }) => {
   await mockAuth(page, [...userPayload.user.roles, { code: 'sales', name: '业务员' }])
   await page.goto('/settings')
-  await page.getByRole('checkbox', { name: '使用新版表格创建报价和生产单' }).check()
+  await page.getByRole('checkbox', { name: '使用新版表格创建报价' }).check()
   await page.goto('/quotes')
   await waitForQuoteList(page)
   await page.getByRole('button', { name: '新建报价' }).click()

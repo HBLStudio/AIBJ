@@ -15,8 +15,8 @@ test('labor sync is for quoters on 报价处理/退回报价, not boss review', 
 
 test('labor sync candidates search labor records by record id and sku', () => {
   assert.match(laborSyncCandidateFromSql, /labor_fee_confirmations l/)
-  assert.match(laborSyncCandidateExpressions['记录 ID'], /pq\.feishu_record_id/)
-  assert.match(laborSyncCandidateExpressions['记录 ID'], /l\.id::text/)
+  assert.match(laborSyncCandidateExpressions['多维表格记录 ID'], /pq\.feishu_record_id/)
+  assert.match(laborSyncCandidateExpressions['系统 ID'], /l\.id/)
   assert.match(laborSyncCandidateExpressions.客户, /SKU/)
   assert.match(laborSyncCandidateSearchSql, /pq\.feishu_record_id/)
   assert.match(laborSyncCandidateSearchSql, /SKU/)

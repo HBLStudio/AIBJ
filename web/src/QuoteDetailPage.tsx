@@ -32,6 +32,7 @@ import { isQuoterQuoteView, isSalesQuoteView } from './sales-quote-view'
 import { useQuoteDetailLoad } from './useQuoteDetailLoad'
 import { useUnsavedChangesWarning } from './useUnsavedChangesWarning'
 import { quoteUnsavedLabels } from './quoteUnsavedLabels'
+import { useDetailSaveFeedback } from './useDetailSaveFeedback'
 
 export { getQuoteDetailId }
 
@@ -50,6 +51,7 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
   notifyRef.current = notify
   const autoSaveDetailEdits = useAutoSaveDetailEdits()
   const quoteId = getQuoteDetailId(location.pathname)
+  const saveFeedback = useDetailSaveFeedback(quoteId)
   const markRecognitionViewed = Boolean((location.state as { markRecognitionViewed?: boolean } | null)?.markRecognitionViewed)
   const [selectedProductImageIndex, setSelectedProductImageIndex] = useState(0)
   const [productDraft, setProductDraft] = useState<ProductDraft>({ material: '', style: '', specification: '', qualityRequirement: DEFAULT_QUALITY_REQUIREMENT, castingWeight: '', customer: '', sku: '', description: '' })
@@ -251,7 +253,7 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
     detailGroups: detailSave?.canSave ? detailSave.dirtyLabels : [],
     syncDraft: Boolean(syncDraftId),
   })
-  const saveAll = () => saveQuoteDetailChanges({
+  const saveAll = () => globalSaving ? Promise.resolve(false) : saveFeedback.track(() => saveQuoteDetailChanges({
     globalSaving,
     globalCanSave,
     setGlobalSaving,
@@ -272,7 +274,7 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
     saveProductFields,
     setCatalogPick,
     setOperationRecordsRefreshKey,
-  })
+  }))
   saveAllRef.current = saveAll
   const saveAllForWorkflow = useCallback(() => saveAllRef.current(), [])
 
@@ -341,6 +343,8 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
               qualityOptions={QUALITY_OPTIONS}
               globalCanSave={globalCanSave}
               globalIsSaving={globalIsSaving}
+              saveOutcome={saveFeedback.outcome}
+              autoSave={autoSaveDetailEdits}
               pricingRefreshKey={pricingRefreshKey}
               derivedSemiFinishedWeight={quote.calculation && quote.calculation.inputs.fields.半成品重量 != null ? String(quote.calculation.inputs.fields.半成品重量) : undefined}
               onOpenSyncCandidates={openSyncCandidates}

@@ -76,6 +76,9 @@ function mockPool(options: {
       if (quote.id === id || quote.feishu_record_id === id) return { rows: [quote] }
       return { rows: [] }
     }
+    if (sql.includes('FOR UPDATE OF pq, l')) {
+      return { rows: labor ? [{ ...labor, version: 1, payload: options.payload ?? { fields: labor.fields } }] : [] }
+    }
     if (sql.includes('FROM labor_fee_confirmations')) {
       const id = String(params?.[0] ?? '')
       if (!labor) return { rows: [] }

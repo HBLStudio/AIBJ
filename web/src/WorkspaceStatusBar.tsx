@@ -20,6 +20,7 @@ export function WorkspaceStatusBar({
   label,
   action,
   personalSlot,
+  countsUnavailable = false,
 }: {
   primary: WorkspaceStatusTab[]
   secondaryLabel: string
@@ -29,6 +30,7 @@ export function WorkspaceStatusBar({
   label: string
   action?: ReactNode
   personalSlot?: ReactNode
+  countsUnavailable?: boolean
 }) {
   const buttonClass = 'inline-flex h-9 items-center gap-2 rounded-control px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2'
   return <section aria-label={label} className="shrink-0 rounded-card border border-border bg-surface">
@@ -45,7 +47,7 @@ export function WorkspaceStatusBar({
       >
         {Icon ? <Icon size={15} aria-hidden={true} /> : null}
         <span>{tabLabel}</span>
-        <strong className="ml-1 text-base font-semibold tabular-nums">{count}</strong>
+        <strong aria-label={countsUnavailable ? '数量暂不可用' : undefined} className="ml-1 text-base font-semibold tabular-nums">{countsUnavailable ? '—' : count}</strong>
       </button>)}
       </div>
       {personalSlot && <div className="order-last flex min-w-0 basis-full items-center lg:order-none lg:flex-1 lg:basis-0">{personalSlot}</div>}
@@ -63,7 +65,7 @@ export function WorkspaceStatusBar({
             className={`inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-control border px-2.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${selected === value ? tone === 'danger' ? 'border-danger bg-danger-surface font-medium text-danger' : tone === 'warning' ? 'border-warning-border bg-warning-surface font-medium text-warning' : 'border-brand bg-brand-surface font-medium text-brand' : 'border-transparent bg-surface-muted text-text hover:border-border-strong hover:bg-brand-surface'}`}
           >
             <span>{tabLabel}</span>
-            <strong className={`inline-flex min-w-5 items-center justify-center rounded px-1 text-xs font-semibold tabular-nums ${count > 0 ? tone === 'danger' ? 'bg-danger-surface text-danger' : tone === 'warning' ? 'bg-warning-surface text-warning' : 'bg-brand-surface text-brand' : 'text-muted'}`}>{count}</strong>
+            <strong aria-label={countsUnavailable ? '数量暂不可用' : undefined} className={`inline-flex min-w-5 items-center justify-center rounded px-1 text-xs font-semibold tabular-nums ${!countsUnavailable && count > 0 ? tone === 'danger' ? 'bg-danger-surface text-danger' : tone === 'warning' ? 'bg-warning-surface text-warning' : 'bg-brand-surface text-brand' : 'text-muted'}`}>{countsUnavailable ? '—' : count}</strong>
           </button>
         </span>)}
       </div>

@@ -44,7 +44,7 @@ const categoryViews = [
   ['system', '系统创建'],
 ] as const satisfies ReadonlyArray<readonly [ProductionCategory, string]>
 
-export function ProductionStatusFilters({ summary, categories, view, category, roleCodes, onChange, onCategoryChange, action, personalSlot, personalSelectedId, onPersonalSelected, onRequestChange }: {
+export function ProductionStatusFilters({ summary, categories, view, category, roleCodes, onChange, onCategoryChange, action, personalSlot, personalSelectedId, onPersonalSelected, onRequestChange, countsUnavailable }: {
   summary: ProductionListResponse['summary']
   categories: ProductionListResponse['categories']
   view: ProductionView
@@ -57,10 +57,12 @@ export function ProductionStatusFilters({ summary, categories, view, category, r
   personalSelectedId?: string | null
   onRequestChange?: (run: () => void) => void
   onPersonalSelected?: (id: string | null) => void
+  countsUnavailable?: boolean
 }) {
   const followerFirst = roleCodes.includes('order_follower') && !roleCodes.includes('sales')
   const workflowViews = followerFirst ? followerWorkflowViews : businessWorkflowViews
   return <WorkspaceStatusBar
+    countsUnavailable={countsUnavailable}
     label="生产状态筛选"
     action={action}
     personalSlot={personalSlot}

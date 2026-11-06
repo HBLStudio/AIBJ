@@ -25,6 +25,7 @@ const PERMANENT_ERROR_CODES = new Set([
   'quote_save_record_not_found',
   'labor_save_record_not_found',
   'labor_feishu_record_missing',
+  'new_quote_update_record_not_found',
   'quote_audit_not_found',
   'quote_asset_missing',
   'pre_recognition_job_not_found',

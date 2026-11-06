@@ -42,7 +42,8 @@ test('labor detail save does not write quote calculation result as 确认工费'
 
 test('labor field save locks production_quotes payload without a quotes version column', () => {
   const source = laborWorkspaceSource()
-  assert.match(source, /SELECT payload FROM production_quotes WHERE id = \$1 FOR UPDATE/)
+  assert.match(source, /SELECT pq\.payload, pq\.labor_status/)
+  assert.match(source, /FOR UPDATE OF pq, l/)
   assert.doesNotMatch(source, /SELECT payload, version FROM production_quotes/)
   assert.match(source, /error: 'labor_save_failed', requestId: request\.id/)
 })
@@ -94,5 +95,5 @@ test('keeps plain text and empty values', () => {
 })
 
 function laborWorkspaceSource() {
-  return ['new-quote-workspaces.ts', 'labor-workspace-read-routes.ts', 'labor-workspace-action-routes.ts'].map((name) => fs.readFileSync(new URL(name, import.meta.url), 'utf8')).join('\n')
+  return ['new-quote-workspaces.ts', 'labor-detail-save.ts', 'labor-detail-target.ts', 'labor-workspace-read-routes.ts', 'labor-workspace-action-routes.ts'].map((name) => fs.readFileSync(new URL(name, import.meta.url), 'utf8')).join('\n')
 }

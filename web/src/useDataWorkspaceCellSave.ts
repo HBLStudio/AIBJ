@@ -6,6 +6,7 @@ import { type DataWorkspaceRow } from './dataWorkspaceRecords'
 import { readableApiError } from './errorMessages'
 import { createRecordSaveTracker, type RecordSaveState } from './recordSaveTracker'
 import { EXCHANGE_RATE_CATEGORY } from '../../shared/exchange-rate-workspace'
+import { persistDataWorkspaceCreate } from './dataWorkspaceCreate'
 
 type ListLike = {
   category: string
@@ -66,41 +67,18 @@ export function useDataWorkspaceCellSave<TList extends ListLike, TTable extends 
     )) as TTable[])
   }
 
-  const createRecord = async (values: Record<string, string>, imagesByColumn: Record<string, File[]>) => {
+  const createRecord = async (values: Record<string, string>, images: Record<string, File[]>, createdRecord?: DataWorkspaceRow) => {
     if (!category) throw new Error('reference_save_failed')
-    const fields = Object.fromEntries(Object.entries(values).filter(([, value]) => value.trim()))
     setSaveError(null)
-    const payload = await requestJson<{ record: DataWorkspaceRow }>(
-      `/api/data/tables/${encodeURIComponent(category)}/records`,
-      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fields }) },
+    return persistDataWorkspaceCreate(
+      category,
+      { values, images, createdRecord },
+      (record) => {
+        if (category === EXCHANGE_RATE_CATEGORY) reload()
+        else prependRecord(record)
+      },
+      patchRecord,
     )
-    if (category === EXCHANGE_RATE_CATEGORY) reload()
-    else prependRecord(payload.record)
-    let record = payload.record
-    try {
-      for (const [column, files] of Object.entries(imagesByColumn)) {
-        if (!files.length) continue
-        const compressed = await Promise.all(files.map((file) => compressImageForUpload(file)))
-        const imagePayload = await requestJson<{ record: DataWorkspaceRow }>(
-          `/api/data/tables/${encodeURIComponent(category)}/records/${record.id}/images`,
-          {
-            method: 'PUT',
-            body: buildDataWorkspaceImageForm(
-              column,
-              record.sourceVersion,
-              [],
-              compressed,
-              compressed.map((_, index) => index),
-            ),
-          },
-        )
-        record = imagePayload.record
-        patchRecord(record)
-      }
-    } catch (reason) {
-      setSaveError(readableApiError(reason, '记录已保存，但图片未上传成功，请在表格中重试。'))
-    }
-    return record
   }
 
   const saveCell = async (record: DataWorkspaceRow, column: string, value: string): Promise<DataWorkspaceRow | null> => {

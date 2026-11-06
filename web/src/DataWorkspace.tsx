@@ -4,12 +4,10 @@ import { useDataWorkspaceRecordRequests } from './useDataWorkspaceRecordRequests
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { RotateCcw, Search } from 'lucide-react'
-import { requestJson } from './apiClient'
-import { DataWorkspaceDeleteConfirm } from './DataWorkspaceDeleteConfirm'
 import { DataWorkspaceChangeLogPanel, type DataWorkspaceChangeLogFilter } from './DataWorkspaceChangeLogPanel'
-import { DataWorkspaceCreateDialog } from './DataWorkspaceCreateDialog'
+import { useDataWorkspaceRecordDialogs } from './useDataWorkspaceRecordDialogs'
 import { DataWorkspaceNav } from './DataWorkspaceNav'
-import { DataWorkspaceTable, type DataWorkspaceRow } from './DataWorkspaceTable'
+import { DataWorkspaceTable } from './DataWorkspaceTable'
 import { dataWorkspaceActiveGroupFields, sanitizeDataWorkspaceGroupField } from './dataWorkspaceGroup'
 import { dataWorkspaceSchemaColumns } from './dataWorkspaceRecords'
 import { sanitizeDataWorkspaceDuplicateKeyFields } from '../../shared/data-workspace-duplicate'
@@ -30,7 +28,6 @@ import {
   type DataWorkspaceSyncFilter,
   type DataWorkspaceViewState,
 } from './dataWorkspaceViewStore'
-import { readableApiError } from './errorMessages'
 import { columnFilterValueLabel } from './QuoteListColumnFilter'
 import type { ReferenceColumnFilter } from './quote-detail-model'
 import type { ReferenceTableFilterField } from './ReferenceTableFilters'
@@ -57,10 +54,7 @@ export function DataWorkspace() {
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-  const [creating, setCreating] = useState(false)
   const [changeLog, setChangeLog] = useState<DataWorkspaceChangeLogFilter>({})
-  const [deleting, setDeleting] = useState<DataWorkspaceRow | null>(null)
   const appliedCategoryRef = useRef<string | null>(null)
   const viewStateRef = useRef(viewState)
   viewStateRef.current = viewState
@@ -127,7 +121,6 @@ export function DataWorkspace() {
     if (category && appliedCategoryRef.current !== category) {
       setFilterFields([])
       setList(null)
-      setCreating(false)
       setChangeLog({})
       appliedCategoryRef.current = category
     }
@@ -155,21 +148,6 @@ export function DataWorkspace() {
     writeDataWorkspaceChangeLogCollapsed(collapsed)
   }
 
-  const confirmDelete = async () => {
-    if (!category || !deleting) return
-    setSaving(true)
-    try {
-      await requestJson(`/api/data/tables/${encodeURIComponent(category)}/records/${deleting.id}`, { method: 'DELETE' })
-      setDeleting(null)
-      await load(category, 1, viewState, false)
-    } catch (reason) {
-      setError(readableApiError(reason, '删除失败，请稍后重试。'))
-      setDeleting(null)
-    } finally {
-      setSaving(false)
-    }
-  }
-
   const activeList = list?.category === category ? list : null
   const tableRecords = activeList?.records ?? []
   const allColumns = dataWorkspaceSchemaColumns(
@@ -178,6 +156,11 @@ export function DataWorkspace() {
       ? activeList.columns
       : (category && columnsByTable.current[category]) || (currentTable ? [currentTable.idField] : []),
   )
+  const { openCreate, openDelete, dialogs } = useDataWorkspaceRecordDialogs({
+    category, canEdit, columns: allColumns, idField: currentTable?.idField ?? activeList?.idField ?? '',
+    filterFields, createRecord, afterCreate: afterMutate,
+    afterDelete: () => { if (category) void load(category, 1, viewStateRef.current, false) },
+  })
 
   const orderedColumns = orderedDataWorkspaceColumns(allColumns, viewState.columnOrder)
   const columns = visibleDataWorkspaceColumns(allColumns, viewState)
@@ -251,7 +234,7 @@ export function DataWorkspace() {
           <div role="group" aria-label="数据表工具" className="flex max-w-full flex-wrap items-center gap-2 [&_button]:shrink-0 [&_button]:whitespace-nowrap">
             {category && <DataTablePermissions category={category} canManage={Boolean(currentTable?.permissions?.canManage)} onChanged={() => { void load(category, 1, viewStateRef.current, false) }} />}
             {category && !canEdit && <span className="shrink-0 text-xs text-[#607078]">只读</span>}
-            <DataWorkspaceControls category={category} onImported={() => { void load(category, 1, viewStateRef.current, false) }} canCreate={canEdit} allColumns={allColumns} viewState={viewState} setViewState={setViewState} changeLogCollapsed={changeLogCollapsed} changeLog={changeLog} setChangeLog={setChangeLog} toggleChangeLog={toggleChangeLog} fieldControls={fieldControls} orderedColumns={orderedColumns} visibleFieldIds={visibleFieldIds} onCreate={() => { setSaveError(null); setCreating(true) }} />
+            <DataWorkspaceControls category={category} onImported={() => { void load(category, 1, viewStateRef.current, false) }} canCreate={canEdit} allColumns={allColumns} viewState={viewState} setViewState={setViewState} changeLogCollapsed={changeLogCollapsed} changeLog={changeLog} setChangeLog={setChangeLog} toggleChangeLog={toggleChangeLog} fieldControls={fieldControls} orderedColumns={orderedColumns} visibleFieldIds={visibleFieldIds} onCreate={() => { setSaveError(null); openCreate() }} />
           </div>
         </div>
         <div className="mb-2 flex shrink-0 flex-wrap items-center gap-2">
@@ -307,7 +290,7 @@ export function DataWorkspace() {
         {error && (
           <div role="alert" className="mb-2 flex shrink-0 items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-danger-surface px-3 py-2 text-sm text-danger">
             <span>{error}</span>
-            <button type="button" onClick={() => void load(category, 1, viewState, false)} className="inline-flex items-center gap-1 text-[#1f5f46]"><RotateCcw size={14} />重试</button>
+            <button type="button" onClick={() => void load(category, 1, viewState, false)} className="inline-flex items-center gap-1 text-[#1f5f46]"><RotateCcw size={14} />重新加载列表</button>
           </div>
         )}
         <DataWorkspaceFeedback saveError={saveError} syncError={syncError} canEdit={canEdit} viewHasChanges={viewHasChanges} viewBusy={viewBusy} setSaveError={setSaveError} saveView={saveView} reloadViews={reloadViews} />
@@ -367,7 +350,7 @@ export function DataWorkspace() {
           }}
           onSaveImages={saveImages}
           onError={setSaveError}
-          onDelete={(record) => setDeleting(record)}
+          onDelete={openDelete}
           onViewHistory={(record) => {
             setChangeLog({ recordId: record.id, businessId: record.businessId || record.values[currentTable?.idField ?? ''] || '' })
             toggleChangeLog(false)
@@ -384,21 +367,7 @@ export function DataWorkspace() {
           onToggle={toggleChangeLog}
         />
       )}
-      {creating && category && canEdit && (
-        <DataWorkspaceCreateDialog
-          category={category}
-          columns={allColumns}
-          idField={currentTable?.idField ?? activeList?.idField ?? ''}
-          filterFields={filterFields}
-          onClose={() => setCreating(false)}
-          onCreate={async ({ values, images }) => {
-            await createRecord(values, images)
-            setCreating(false)
-            afterMutate()
-          }}
-        />
-      )}
-      {deleting && canEdit && <DataWorkspaceDeleteConfirm record={deleting} idField={currentTable?.idField ?? ''} busy={saving} onConfirm={() => void confirmDelete()} onCancel={() => { if (!saving) setDeleting(null) }} />}
+      {dialogs}
     </div>
   )
 }

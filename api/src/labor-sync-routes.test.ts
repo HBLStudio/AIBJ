@@ -66,6 +66,7 @@ function mockPool(options: {
   ]
   const query = async (sql: string, params?: unknown[]) => {
     options.capturedWrites?.push({ sql, params })
+    if (sql.includes('AS source_visible')) return { rows: [{ source_visible: true, notes: [] }] }
     if (sql.includes('FROM auth_sessions')) return { rows: [sessionRow(options.role, options.actingAsRole ?? null)] }
     if (sql.includes('FROM role_assignments')) return { rows: options.role ? [{ code: options.role }] : [] }
     if (sql.includes('SELECT COUNT(*)::text AS total')) {
@@ -75,6 +76,13 @@ function mockPool(options: {
     if (sql.includes('OFFSET')) {
       capturedSql.push(sql)
       return { rows: options.candidates ?? [] }
+    }
+    if (sql.includes('FOR UPDATE OF pq, l')) {
+      const found = labors.find((item) => item.production_quote_id === params?.[0] && item.id === params?.[1])
+      return { rows: found ? [{
+        payload: options.payload ?? { fields: found.fields },
+        labor_status: found.labor_status, quoter_union_id: found.quoter_union_id,
+      }] : [] }
     }
     if (sql.includes('FROM labor_fee_confirmations')) {
       const id = String(params?.[0] ?? '')

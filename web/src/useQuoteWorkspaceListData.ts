@@ -107,6 +107,7 @@ export function useQuoteWorkspaceListData({
     activeControllerRef.current = controller
     requestPendingRef.current = true
     setQuoteListLoading(true)
+    setQuoteListError(null)
     void requestJson<{ quotes: QuoteRow[]; total?: number; summary?: QuoteWorkspaceSummary; columnFilterFields?: QuoteListColumnFilterMeta[]; nextCursor?: WorkspaceListTimeCursor | null }>(listUrl, { signal: controller.signal }).then((payload) => {
       if (controller.signal.aborted) return
       requestPendingRef.current = false

@@ -231,7 +231,7 @@ export function QuoteWorkflowActions({ recordId, recordTitle, status, roles, ena
           {!notificationErrors && error && <p role="alert" className="mt-3 text-sm text-[#a94a36]">{error}</p>}
         </div>
         <footer className="flex justify-end gap-2 border-t border-[#e5ebec] bg-[#fbfdfc] px-5 py-4">
-          <button type="button" onClick={closeDialog} className="h-9 rounded-md border border-[#dce5e6] bg-white px-4 text-sm font-semibold text-[#607078] hover:bg-[#f4f7f6]">取消</button>
+          <UiButton variant="secondary" onClick={closeDialog} className="px-4">取消</UiButton>
           <UiButton type="button" disabled={!enabled || confirmDisabled} onClick={() => void run()} className="px-4" variant={selectedAction === 'return' ? 'warning' : 'primary'} size="md" icon={Check} iconSize={15}>{confirmLabel}</UiButton>
         </footer>
       </section>

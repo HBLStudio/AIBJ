@@ -22,6 +22,7 @@ export function ConfirmDialog({
   onCancel,
   extraAction,
   detailsLabel = '离开后以下内容不会保存',
+  detailsAriaLabel = '未保存内容',
 }: {
   title?: string
   message: string
@@ -37,6 +38,7 @@ export function ConfirmDialog({
   onCancel: () => void
   extraAction?: { label: string; onClick: () => void }
   detailsLabel?: string
+  detailsAriaLabel?: string
 }) {
   const cancelRef = useRef<HTMLButtonElement>(null)
   const dialogRef = useRef<HTMLElement>(null)
@@ -47,14 +49,22 @@ export function ConfirmDialog({
   onCancelRef.current = onCancel
   const [reason, setReason] = useState('')
   useEffect(() => {
-    restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    // StrictMode runs this effect twice. Once focus is inside the child dialog,
+    // keep the original trigger instead of replacing it with the Cancel button.
+    if (!restoreFocusRef.current || !dialogRef.current?.contains(document.activeElement)) {
+      restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    }
     cancelRef.current?.focus()
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape' && !busyRef.current) onCancelRef.current() }
     document.addEventListener('keydown', onKeyDown)
     return () => {
       document.removeEventListener('keydown', onKeyDown)
       const target = restoreFocusRef.current
-      window.requestAnimationFrame(() => { if (target?.isConnected) target.focus() })
+      window.requestAnimationFrame(() => {
+        // Ignore the first StrictMode cleanup; the dialog is still mounted.
+        if (dialogRef.current?.isConnected) return
+        if (target?.isConnected) target.focus()
+      })
     }
   }, [])
   const confirmDisabled = busy || (reasonRequired && !reason.trim())
@@ -97,7 +107,7 @@ export function ConfirmDialog({
         </header>
         <div className="space-y-4 px-5 py-5 text-sm leading-6 text-text">
           <p>{message}</p>
-          {details && details.length > 0 && <div className="rounded-lg border border-warning-border bg-warning-surface p-3.5" aria-label="未保存内容">
+          {details && details.length > 0 && <div className="rounded-lg border border-warning-border bg-warning-surface p-3.5" aria-label={detailsAriaLabel}>
             <div className="mb-2 flex items-center justify-between gap-3">
               <span className="text-xs font-semibold text-warning">{detailsLabel}</span>
               <span className="rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-warning">{details.length} 项</span>

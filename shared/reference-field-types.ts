@@ -1,4 +1,4 @@
-import { formatDecimalText, formatUnitWeightText } from "./decimal.js";
+import { formatDecimalText, formatUnitWeightText, parseDecimal } from "./decimal.js";
 import { isStoneSpecificationDimensionField, parseStoneSpecificationDimension } from "./stone-specification.js";
 
 export type ReferenceFilterFieldType = "text" | "select" | "number" | "image" | "date";
@@ -82,6 +82,10 @@ export function formatReferenceFieldValue(label: string, value: string | undefin
     return parsed == null ? "" : String(parsed);
   }
   if (isUnitWeightField(label)) return formatUnitWeightText(value) || value;
+  if (/^(石头重量(?:\(ct\))?|重量)$/.test(label)) {
+    const parsed = parseDecimal(value);
+    return parsed == null ? value : String(parsed);
+  }
   return formatDecimalText(value) || value;
 }
 

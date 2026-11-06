@@ -9,6 +9,10 @@ import { moneyText, parseLaborConfirmationAmounts, parseLaborMoney } from './lab
 import { insertLaborSaveRecord } from './labor-save-records.js'
 import { insertLaborFeishuUpdate } from './labor-outbox.js'
 import {
+  ensureLaborBatchFinalRequest, insertLaborBatchFinalReceipt, lockLaborBatchFinalReceipt,
+  readLaborBatchFinalReceipt, type LaborBatchFinalRequest,
+} from './labor-batch-final-requests.js'
+import {
   getWorkspaceRoles,
   hasLaborWorkspaceAccess,
   loadVisibleLaborRow,
@@ -69,10 +73,13 @@ export function resolveLaborBatchFinalAmounts(
 }
 
 export function parseLaborBatchFinalResultsBody(body: unknown):
-  | { ok: true; recordIds: string[]; amounts: BatchFinalAmounts; operation: LaborBatchFinalOperation }
+  | { ok: true; recordIds: string[]; amounts: BatchFinalAmounts; operation: LaborBatchFinalOperation; requestId?: string }
   | { ok: false; error: string } {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, error: 'invalid_labor_fields' }
   const input = body as Record<string, unknown>
+  if (input.requestId !== undefined && (
+    typeof input.requestId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(input.requestId)
+  )) return { ok: false, error: 'labor_batch_request_id_invalid' }
   const recordIds = Array.isArray(input.recordIds)
     ? [...new Set(input.recordIds.filter((id): id is string => typeof id === 'string').map((id) => id.trim()).filter(Boolean))]
     : []
@@ -101,6 +108,7 @@ export function parseLaborBatchFinalResultsBody(body: unknown):
     recordIds,
     amounts: parsedAmounts,
     operation,
+    ...(typeof input.requestId === 'string' ? { requestId: input.requestId } : {}),
   }
 }
 
@@ -111,10 +119,19 @@ export async function applyLaborBatchFinalResult(
   amounts: BatchFinalAmounts,
   operation: LaborBatchFinalOperation = 'set',
   roles: Iterable<string> = ['boss'],
+  request?: LaborBatchFinalRequest,
 ) {
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
+    if (request) {
+      await ensureLaborBatchFinalRequest(client, request, amounts, operation)
+      const receipt = await lockLaborBatchFinalReceipt(client, request.requestId, row.id)
+      if (receipt) {
+        await client.query('COMMIT')
+        return receipt
+      }
+    }
     const locked = await client.query<{
       labor_status: string | null
       contract_status: string | null
@@ -196,7 +213,10 @@ export async function applyLaborBatchFinalResult(
       beforeValue: { confirmation: confirmationBefore },
       afterValue: { confirmation: confirmationAfter },
     })
+    const result = laborBatchResult(row, request?.recordId ?? row.id, { ok: true })
+    if (request) await insertLaborBatchFinalReceipt(client, request.requestId, row.id, result)
     await client.query('COMMIT')
+    return result
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined)
     throw error
@@ -206,7 +226,7 @@ export async function applyLaborBatchFinalResult(
 }
 
 export async function registerLaborBatchFinalResultsRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
-  app.post<{ Body: { recordIds?: string[]; finalPrice?: number | string | null; finalPlateFee?: number | string | null; operation?: string } }>(
+  app.post<{ Body: { recordIds?: string[]; finalPrice?: number | string | null; finalPlateFee?: number | string | null; operation?: string; requestId?: string } }>(
     '/api/labor-fee-confirmations/batch/final-results',
     async (request, reply) => {
       const session = await getSessionUser(request, config, pool)
@@ -219,17 +239,37 @@ export async function registerLaborBatchFinalResultsRoutes(app: FastifyInstance,
       if (!canBatchUpdateLaborFinalResults(roles) || !session.userId) {
         return reply.code(403).send({ error: 'labor_batch_final_results_forbidden' })
       }
+      const batchRequest = parsed.requestId
+        ? { requestId: parsed.requestId, recordIds: parsed.recordIds, unionId: session.unionId }
+        : undefined
+      if (batchRequest) {
+        try {
+          // Bind before processing any row so conflicts can never partly apply a new body.
+          await ensureLaborBatchFinalRequest(pool, batchRequest, parsed.amounts, parsed.operation)
+        } catch (error) {
+          if (error instanceof Error && error.message === 'labor_batch_request_conflict') {
+            return reply.code(409).send({ error: 'labor_batch_request_conflict' })
+          }
+          throw error
+        }
+      }
       const results: LaborBatchResultItem[] = []
       for (const id of parsed.recordIds) {
         let row: LaborQueryRow | null = null
         try {
+          const receipt = batchRequest ? await readLaborBatchFinalReceipt(pool, batchRequest.requestId, id) : null
+          if (receipt) {
+            results.push({ ...receipt, recordId: id })
+            continue
+          }
           row = await loadVisibleLaborRow(pool, id, roles, session.unionId)
           if (!row) {
             results.push(laborBatchResult(null, id, { ok: false, error: 'labor_not_found' }))
             continue
           }
-          await applyLaborBatchFinalResult(pool, row, { userId: session.userId }, parsed.amounts, parsed.operation, roles)
-          results.push(laborBatchResult(row, id, { ok: true }))
+          const result = await applyLaborBatchFinalResult(pool, row, { userId: session.userId }, parsed.amounts, parsed.operation, roles,
+            batchRequest ? { ...batchRequest, recordId: id } : undefined)
+          results.push({ ...result, recordId: id })
         } catch (error) {
           const code = error instanceof Error ? error.message : ''
           if (code === 'labor_edit_forbidden') {

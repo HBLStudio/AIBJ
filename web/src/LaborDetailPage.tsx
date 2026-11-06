@@ -1,5 +1,6 @@
 import { DetailErrorNotifications, DetailLoadRetry, useDetailErrorNotification } from './DetailErrorNotifications'
 import { UnsavedChangesDialog } from './UnsavedChangesDialog'
+import { useDetailSaveFeedback } from './useDetailSaveFeedback'
 import { LoadingStatus } from './LoadingStatus'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
@@ -39,6 +40,7 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
   notifyRef.current = notify
   const autoSaveDetailEdits = useAutoSaveDetailEdits()
   const laborId = getLaborDetailId(location.pathname)
+  const saveFeedback = useDetailSaveFeedback(laborId)
   const [detail, setDetail] = useState<LaborDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -145,7 +147,7 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
   const applyDraftToDetail = (currentDraft: Record<string, string>) => {
     setDetail((current) => current ? { ...current, sku: currentDraft.SKU || current.sku, quantity: currentDraft.下单数量 || current.quantity, productionRequirements: currentDraft.生产要求 ?? current.productionRequirements, specification: currentDraft.规格 || current.specification, qualityRequirement: currentDraft.品质要求 || current.qualityRequirement, customerName: currentDraft.客户名称 || current.customerName, quoteQuantity: currentDraft.下单数量 || current.quoteQuantity, castingWeight: currentDraft.倒模重量 ?? current.castingWeight, gramWeight: currentDraft.克重 ?? current.gramWeight, semiFinishedWeight: currentDraft.半成品重量 || current.semiFinishedWeight, silverPrice: currentDraft.银价 || current.silverPrice, goldPrice: currentDraft.金价 || current.goldPrice, quoteLink: currentDraft.链接 || current.quoteLink, quoteInfo: currentDraft.报价信息 || current.quoteInfo, finalPrice: currentDraft.最终价格, finalPlateFee: currentDraft.最终版费, expectedWarehouseTime: currentDraft.预计到仓库时间 || current.expectedWarehouseTime, followerNote: currentDraft.跟单备注 || current.followerNote, businessNote: currentDraft.业务备注 || current.businessNote, supplierName: (current.laborType === '涨价工费' ? (currentDraft.修改供应商 || currentDraft.供应商) : currentDraft.供应商) || current.supplierName, modifiedSupplier: currentDraft.修改供应商 ?? current.modifiedSupplier, orderType: currentDraft.订单类型 || current.orderType, laborFee: currentDraft.工费 || current.laborFee, supplierPlateFee: currentDraft.给供应商的版费 || current.supplierPlateFee, material: currentDraft.材质 || current.material, style: currentDraft.款式 || current.style } : current)
   }
-  const persistDraft = async (currentDetail: LaborDetail, currentDraft: Record<string, string>, currentDetailSave: typeof detailSave, canSaveFields: boolean) => {
+  const persistDraft = (currentDetail: LaborDetail, currentDraft: Record<string, string>, currentDetailSave: typeof detailSave, canSaveFields: boolean) => saveFeedback.track(async () => {
     const recordId = laborRecordKey(currentDetail)
     setLaborSaving(true)
     try {
@@ -162,7 +164,7 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
     } finally {
       setLaborSaving(false)
     }
-  }
+  })
   const save = () => {
     const currentDetail = detail
     const currentDraft = draft
@@ -336,6 +338,7 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
             onSelectTab={handleSelectTab}
             onSelectImage={setSelectedImageIndex}
             actions={<LaborDetailToolbar detail={detail} roleCodes={roleCodes} currentUnionId={currentUnionId}
+              dirty={laborCanSave} saveOutcome={saveFeedback.outcome} autoSave={autoSaveDetailEdits}
               saving={laborSavingAny} editAllowed={legacyEditAllowed || requirementsEditAllowed}
               editMode={explicitEditMode} onEdit={() => setExplicitEditMode(true)} allowSave={anyFieldsEditable}
               canSyncQuote={canSyncQuote} onSyncQuote={() => setSyncCandidatesOpen(true)} onSave={save} onAction={runAction} />}

@@ -66,16 +66,16 @@ test('same-material sync copies semi-finished labor and drops groups the target 
   assert.deepEqual(copperTarget.map((row) => row.id), ['t-chain', 't-part', 's-cast', 's-stone', 's-polish'])
 })
 
-test('sync candidate record ID expression prefers business ID and casts the legacy uuid fallback to text', () => {
-  assert.equal(syncCandidateExpressions['记录 ID'], "COALESCE((SELECT bri.business_id FROM business_record_ids bri WHERE bri.module = 'quotation' AND bri.record_id = q.id), COALESCE(q.feishu_record_id, q.id::text))")
-  assert.doesNotMatch(syncCandidateExpressions['记录 ID'], /COALESCE\(q\.feishu_record_id, q\.id\)(?!::text)/)
+test('sync candidates filter business and Feishu record IDs separately without an internal UUID fallback', () => {
+  assert.equal(syncCandidateExpressions['系统 ID'], "COALESCE((SELECT bri.business_id FROM business_record_ids bri WHERE bri.module = 'quotation' AND bri.record_id = q.id), '')")
+  assert.equal(syncCandidateExpressions['多维表格记录 ID'], "COALESCE(q.feishu_record_id, '')")
   const values: string[] = []
-  const conditions = syncCandidateFilterConditions([{ field: '记录 ID', values: ['recvvIqy8PkMb6'] }], (value) => {
+  const conditions = syncCandidateFilterConditions([{ field: '多维表格记录 ID', values: ['recvvIqy8PkMb6'] }], (value) => {
     values.push(value)
     return `$${values.length}`
   })
   assert.equal(conditions.length, 1)
-  assert.equal(conditions[0], `(${syncCandidateExpressions['记录 ID']} ILIKE $1)`)
+  assert.equal(conditions[0], `(${syncCandidateExpressions['多维表格记录 ID']} ILIKE $1)`)
   assert.deepEqual(values, ['%recvvIqy8PkMb6%'])
 })
 
@@ -137,9 +137,9 @@ test('stored sync merge keeps sourceType so reloaded details are not dropped', (
   assert.equal(calculationOnly.length, 2)
   const recovered = normalizeStoredDetailRows(calculationOnly)
   assert.equal(recovered.length, 2)
-  assert.equal(recovered[1]?.sourceType, 'custom')
+  assert.equal(recovered[1]?.sourceType, 'reference')
   assert.equal(recovered[1]?.groupKey, '镶工费')
-  assert.equal(recovered[1]?.referenceBusinessId, undefined)
+  assert.equal(recovered[1]?.referenceBusinessId, 'XGF-0001')
 })
 
 test('quote sync eligibility requires allowed material, matching style and same material group', () => {

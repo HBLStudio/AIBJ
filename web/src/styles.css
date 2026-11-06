@@ -76,6 +76,7 @@ body { margin: 0; min-width: 320px; }
 
 @layer base {
   button, select { font: inherit; }
+  button { cursor: pointer; }
 
   /* Default focus ring for elements without an explicit focus style */
   :where(a, button, input, select, textarea, [tabindex]):focus-visible {
@@ -83,7 +84,6 @@ body { margin: 0; min-width: 320px; }
     outline-offset: 2px;
   }
 }
-button { cursor: pointer; }
 
 @media (prefers-reduced-motion: no-preference) {
   button,

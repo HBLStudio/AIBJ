@@ -17,6 +17,25 @@ test('source note query filters types, withdrawn comments and private visibility
   assert.deepEqual(queries[0]!.values.slice(0, 3), ['source', 'author', false])
 })
 
+test('labor source visibility and note contents are read from the same database statement', async () => {
+  const queries: Array<{ sql: string; values: unknown[] }> = []
+  const client = { query: async (sql: string, values: unknown[]) => {
+    queries.push({ sql, values })
+    return { rows: [{ source_visible: true, notes: [note] }] }
+  } } as never
+  assert.deepEqual(await loadSyncNotes(client, { type: 'labor', id: 'source' }, viewer, new Set(['quoter'])), [note])
+  assert.equal(queries.length, 1)
+  assert.match(queries[0].sql, /pq\.effective_quoter_union_id = \$2/)
+  assert.match(queries[0].sql, /WHERE EXISTS \(SELECT 1 FROM visible_labor_source\)/)
+  assert.deepEqual(queries[0].values, ['source', 'author', false, false])
+})
+
+test('a labor source that is no longer visible aborts the enclosing save', async () => {
+  const client = { query: async () => ({ rows: [{ source_visible: false, notes: [] }] }) } as never
+  await assert.rejects(loadSyncNotes(client, { type: 'labor', id: 'source' }, viewer, new Set(['quoter'])),
+    { message: 'labor_status_changed' })
+})
+
 test('copy preserves type, original author and attachments without notifications or duplicate inserts', async () => {
   const writes: Array<{ sql: string; values: unknown[] }> = []
   let inserted = false

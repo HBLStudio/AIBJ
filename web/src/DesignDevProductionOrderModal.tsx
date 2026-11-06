@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { ApiError, RequestTimeoutError, requestJsonWithIdempotency } from './apiClient'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -9,6 +9,9 @@ import { useOperationCenter } from './OperationCenter'
 import { draftImageToUploadFile } from './quoteSubmissionImages'
 import { assertImageUploadFileCount, BULK_QUOTE_CREATE_WARN_COUNT } from '../../shared/upload-limits'
 import { DesignDevProductionOrderGrid } from './DesignDevProductionOrderGrid'
+import { GridExitConfirmation } from './GridExitConfirmation'
+import type { GridExitSummary } from './gridExitSummary'
+import { useNewQuoteDialogFocus } from './useNewQuoteDialogFocus'
 
 function bulkCreateConfirmMessage(count: number) {
   return count < BULK_QUOTE_CREATE_WARN_COUNT ? null : `一次提交 ${count} 条工费单会写入本地工费工作区。数量较多时可先拆成更小批次。`
@@ -21,20 +24,20 @@ export function DesignDevProductionOrderModal({ allowedOrigins, roleCodes, onClo
   const [parsing, setParsing] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false)
+  const [exitOpen, setExitOpen] = useState(false)
+  const [exitSummary, setExitSummary] = useState<GridExitSummary>({ rowCount: 0, attachmentCount: 0 })
   const [pendingItems, setPendingItems] = useState<ImportedDesignDevOrder[] | null>(null)
   const startOperation = useOperationCenter()
   const dialogRef = useRef<HTMLElement>(null)
-  const onCloseRef = useRef(onClose)
   const submittingRef = useRef(false)
   const attemptRef = useRef<{ signature: string; key: string } | null>(null)
   const busy = parsing || submitting
-  useEffect(() => { onCloseRef.current = onClose }, [onClose])
-  useEffect(() => {
-    dialogRef.current?.querySelector<HTMLButtonElement>('button[aria-label="关闭"]')?.focus()
-    const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented && !busy) onCloseRef.current() }
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-  }, [busy])
+  const requestClose = () => {
+    if (busy || submittingRef.current) return
+    if (exitSummary.rowCount) setExitOpen(true)
+    else onClose()
+  }
+  useNewQuoteDialogFocus(dialogRef, busy || exitOpen || bulkConfirmOpen, requestClose)
 
   const commitSubmit = (items: ImportedDesignDevOrder[]) => {
     if (submittingRef.current) return
@@ -134,15 +137,17 @@ export function DesignDevProductionOrderModal({ allowedOrigins, roleCodes, onClo
     commitSubmit(items)
   }
   return <div className="ui-overlay fixed inset-0 z-40 grid place-items-center p-4">
-    <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="design-dev-order-title"
+    <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="design-dev-order-title" tabIndex={-1}
       className="ui-dialog flex max-h-[calc(100vh-32px)] w-full max-w-[min(96vw,1600px)] flex-col overflow-hidden rounded-xl border border-border bg-white shadow-xl">
       <header className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
         <h2 id="design-dev-order-title" className="text-lg font-semibold text-[#1f3038]">新建工费单</h2>
-        <button type="button" aria-label="关闭" disabled={busy} onClick={onClose} className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-muted disabled:opacity-50"><X size={18} /></button>
+        <button type="button" aria-label="关闭" disabled={busy} onClick={requestClose} className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50"><X size={18} /></button>
       </header>
       {error && <p role="alert" className="mx-5 mt-3 rounded-md bg-[#fff7f5] p-3 text-sm text-[#a94a36]">{error}</p>}
-      <DesignDevProductionOrderGrid allowedOrigins={allowedOrigins} roleCodes={roleCodes} disabled={submitting} onBusyChange={setParsing} onCancel={onClose} onSubmit={(items) => submitItems(items)} />
+      <DesignDevProductionOrderGrid allowedOrigins={allowedOrigins} roleCodes={roleCodes} disabled={submitting} onBusyChange={setParsing}
+        onDraftChange={setExitSummary} onCancel={requestClose} onSubmit={(items) => submitItems(items)} />
     </section>
+    {exitOpen && <GridExitConfirmation summary={exitSummary} onContinue={() => setExitOpen(false)} onExit={onClose} />}
     {bulkConfirmOpen && <ConfirmDialog title="确认批量新建工费单" message={bulkCreateConfirmMessage(pendingItems?.length ?? 0) ?? ''}
       confirmLabel="继续提交" busy={busy} onCancel={() => setBulkConfirmOpen(false)}
       onConfirm={() => { const items = pendingItems ?? []; setPendingItems(null); submitItems(items, true) }} />}

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import { canReadPrivateCommentsAcrossScope, privateCommentVisibleSql } from './comment-privacy.js'
 import { getPolicyRoles, type PermissionSession } from './permission-policies.js'
+import { applyLaborVisibility, type WorkspaceRole } from './labor-workspace-access.js'
 
 type Queryable = Pick<PoolClient, 'query'>
 export type SyncNoteRecord = { type: 'quote' | 'labor'; id: string }
@@ -28,7 +29,9 @@ export async function syncNoteViewer(pool: Pool, session: NonNullable<Permission
 }
 
 // Read current visibility at apply time; drafts never expose private bodies.
-export async function loadSyncNotes(client: Queryable, source: SyncNoteRecord, viewer: SyncNoteViewer): Promise<SyncNote[]> {
+export async function loadSyncNotes(
+  client: Queryable, source: SyncNoteRecord, viewer: SyncNoteViewer, laborRoles?: Set<WorkspaceRole>,
+): Promise<SyncNote[]> {
   const visible = (labor: boolean) => privateCommentVisibleSql('c', '$2', '$3', labor
     ? { viewerIsBossParam: '$4', assignedQuoterParam: 'pq.effective_quoter_union_id' }
     : undefined)
@@ -50,8 +53,28 @@ export async function loadSyncNotes(client: Queryable, source: SyncNoteRecord, v
        ${selection('quote', `quote_comments c JOIN quotes q ON q.id = c.quote_id
           JOIN production_quotes pq ON pq.payload #>> '{fields,关联报价ID}' IN (q.id::text, q.feishu_record_id)
           JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id`, 'l.id = $1 AND l.deleted_at IS NULL AND pq.deleted_at IS NULL AND q.deleted_at IS NULL', 'q.id')}`
-  const result = await client.query<SyncNote>(`${sql} ORDER BY created_at, id`,
-    source.type === 'labor' ? [source.id, viewer.unionId, viewer.canReadAllPrivate, viewer.isBoss] : [source.id, viewer.unionId, viewer.canReadAllPrivate])
+  const values = source.type === 'labor'
+    ? [source.id, viewer.unionId, viewer.canReadAllPrivate, viewer.isBoss]
+    : [source.id, viewer.unionId, viewer.canReadAllPrivate]
+  if (source.type === 'labor' && laborRoles) {
+    const conditions = ['l.id = $1', 'l.deleted_at IS NULL', 'pq.deleted_at IS NULL']
+    // applyLaborVisibility binds the actor at $2, matching viewer.unionId above.
+    applyLaborVisibility(conditions, [source.id], laborRoles, viewer.unionId)
+    const result = await client.query<{ source_visible: boolean; notes: SyncNote[] }>(
+      `WITH visible_labor_source AS (
+         SELECT l.id FROM labor_fee_confirmations l JOIN production_quotes pq ON pq.id = l.production_quote_id
+          WHERE ${conditions.join(' AND ')}
+       )
+       SELECT EXISTS (SELECT 1 FROM visible_labor_source) AS source_visible,
+              COALESCE((SELECT jsonb_agg(notes ORDER BY notes.created_at, notes.id)
+                          FROM (${sql}) notes
+                         WHERE EXISTS (SELECT 1 FROM visible_labor_source)), '[]'::jsonb) AS notes`,
+      values,
+    )
+    if (!result.rows[0]?.source_visible) throw new Error('labor_status_changed')
+    return result.rows[0].notes
+  }
+  const result = await client.query<SyncNote>(`${sql} ORDER BY created_at, id`, values)
   return result.rows
 }
 

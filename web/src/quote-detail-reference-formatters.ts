@@ -1,6 +1,6 @@
 import { formatDecimal, formatDecimalText, formatUnitWeightText } from "../../shared/decimal";
 import { normalizePearlUnit, pearlCatalogUnitPrice } from "../../shared/pearl-pricing";
-import { isReferenceImageField, isReferenceNumericField, storedSpecificationFilterValue } from "../../shared/reference-field-types";
+import { formatReferenceFieldValue, isReferenceImageField, isReferenceNumericField, storedSpecificationFilterValue } from "../../shared/reference-field-types";
 import type { ReferenceTableRecord } from "./ReferenceTableModal";
 import { cleanInfo } from "./quote-detail-info";
 import {
@@ -53,6 +53,7 @@ export function referenceFieldValues(record: ReferenceTableRecord) {
       }
       if (key === "quantity" || key === "stock") return [[key, value]];
       if (key === "unitWeight") return [[key, formatUnitWeightText(value) || value]];
+      if (key === "stoneWeight") return [[key, formatReferenceFieldValue("石头重量(ct)", value)]];
       return [[key, formatDecimalText(value) || value]];
     }),
   );

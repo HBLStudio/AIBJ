@@ -6,6 +6,7 @@ import { formatLaborAmount } from './contractTypes'
 import { formatBeijingDateTime } from './dateTime'
 import { downloadBlob } from './downloadFile'
 import { readableApiError } from './errorMessages'
+import { useNewQuoteDialogFocus } from './useNewQuoteDialogFocus'
 
 type ContractHistory = {
   approvals: Array<{
@@ -84,6 +85,8 @@ export function ContractHistoryDialog({ recordId, recordLabel, onClose }: { reco
   const [downloadingExportId, setDownloadingExportId] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
   const downloadControllerRef = useRef<AbortController | null>(null)
+  const dialogRef = useRef<HTMLElement>(null)
+  useNewQuoteDialogFocus(dialogRef, false, onClose)
 
   useEffect(() => {
     const elements = [document.documentElement, document.body]
@@ -115,12 +118,6 @@ export function ContractHistoryDialog({ recordId, recordLabel, onClose }: { reco
     }
   }, [recordId, reload])
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
-
   const downloadExport = async (item: ContractHistory['exports'][number]) => {
     downloadControllerRef.current?.abort()
     const controller = new AbortController()
@@ -143,7 +140,7 @@ export function ContractHistoryDialog({ recordId, recordLabel, onClose }: { reco
 
   return createPortal(
     <div className="ui-overlay fixed inset-0 z-[120] grid place-items-center p-3 sm:p-5" role="presentation" onMouseDown={stopDialogBubble} onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose() }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="contract-history-title" className="ui-dialog flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-[#dce5e6] bg-white shadow-2xl shadow-[#17352b]/20" onMouseDown={stopDialogBubble} onClick={stopDialogBubble}>
+      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="contract-history-title" tabIndex={-1} className="ui-dialog flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-[#dce5e6] bg-white shadow-2xl shadow-[#17352b]/20" onMouseDown={stopDialogBubble} onClick={stopDialogBubble}>
         <header className="flex shrink-0 items-center justify-between gap-4 border-b border-[#e8eeee] px-4 py-3 sm:px-5">
           <div className="min-w-0">
             <h2 id="contract-history-title" className="flex items-center gap-2 text-base font-semibold text-[#263c43]"><History size={17} className="text-[#087f68]" />合同历史</h2>

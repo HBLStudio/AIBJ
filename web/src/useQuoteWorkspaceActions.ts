@@ -18,6 +18,7 @@ export function useQuoteWorkspaceActions({
   canCreateProductionOrder,
   selectedQuoteIds,
   selectedQuoteOffPageCount,
+  quoteRows,
   setSelectedQuoteIds,
   reloadQuoteList,
   setBatchSubmitError,
@@ -27,6 +28,7 @@ export function useQuoteWorkspaceActions({
   canCreateProductionOrder: boolean
   selectedQuoteIds: Set<string>
   selectedQuoteOffPageCount: number
+  quoteRows: QuoteRow[]
   setSelectedQuoteIds: Dispatch<SetStateAction<Set<string>>>
   reloadQuoteList: () => void
   setBatchSubmitError: Dispatch<SetStateAction<string | null>>
@@ -44,7 +46,7 @@ export function useQuoteWorkspaceActions({
   const [batchMutationBusy, setBatchMutationBusy] = useState(false)
   const [productionOrderQuote, setProductionOrderQuote] = useState<QuoteRow | null>(null)
   const [batchProductionOrderPreview, setBatchProductionOrderPreview] = useState<{ eligible: string[]; excludedCount: number; selectedCount: number } | null>(null)
-  const [confirmation, setConfirmation] = useState<{ message: string; confirmLabel?: string; variant?: 'primary' | 'danger'; action: () => Promise<void> | void } | null>(null)
+  const [confirmation, setConfirmation] = useState<{ message: string; details?: string[]; confirmLabel?: string; variant?: 'primary' | 'danger'; action: () => Promise<void> | void } | null>(null)
   const [confirmationBusy, setConfirmationBusy] = useState(false)
 
   useEffect(() => {
@@ -255,7 +257,9 @@ export function useQuoteWorkspaceActions({
     (result) => result.deleted,
   )
   const deleteQuote = async (recordId: string) => {
-    setConfirmation({ message: '确认删除这条报价吗？删除后将不再显示。', confirmLabel: '删除', variant: 'danger', action: async () => { try { await deleteQuoteRequest(recordId); setSelectedQuoteIds((current) => { const next = new Set(current); next.delete(recordId); return next }); reloadQuoteList() } catch (cause) { setBatchSubmitError(readableApiError(cause, '删除报价失败，请稍后重试。')) } } })
+    const quote = quoteRows.find((row) => row.feishuRecordId === recordId || row.localId === recordId || row.businessId === recordId)
+    const details = [`编号：${quote?.businessId || recordId}`, `SKU：${quote?.sku || '未填写'}`, ...(quote?.customer ? [`客户：${quote.customer}`] : [])]
+    setConfirmation({ message: '确认删除以下报价吗？删除后将不再显示。', details, confirmLabel: '删除', variant: 'danger', action: async () => { try { await deleteQuoteRequest(recordId); setSelectedQuoteIds((current) => { const next = new Set(current); next.delete(recordId); return next }); reloadQuoteList() } catch (cause) { setBatchSubmitError(readableApiError(cause, '删除报价失败，请稍后重试。')) } } })
   }
   const openProductionOrder = async (quote: QuoteRow) => {
     if (quote.status !== '审核通过' || !canCreateProductionOrder) return
@@ -359,7 +363,7 @@ export function useQuoteWorkspaceActions({
       const preview = await requestJson<{ eligible?: string[]; excludedCount?: number }>('/api/quotes/batch-delete/preview', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ recordIds: [...selectedQuoteIds] }) })
       const eligible = preview.eligible ?? []
       if (!eligible.length) { setBatchSubmitError('已选记录中没有可删除的报价。'); return }
-      setConfirmation({ message: `确认删除 ${eligible.length} 条报价吗？${preview.excludedCount ? `另有 ${preview.excludedCount} 条不符合删除条件。` : ''}`, confirmLabel: '删除', variant: 'danger', action: async () => { setBatchMutationBusy(true); try { const results = await Promise.all(eligible.map(async (id) => { try { await deleteQuoteRequest(id); return true } catch { return false } })); setSelectedQuoteIds(new Set()); reloadQuoteList(); const failed = results.filter((ok) => !ok).length; if (failed) setBatchSubmitError(`已删除 ${eligible.length - failed} 条，${failed} 条删除失败。`) } finally { setBatchMutationBusy(false) } } })
+      setConfirmation({ message: `确认删除 ${eligible.length} 条报价吗？${preview.excludedCount ? `另有 ${preview.excludedCount} 条不符合删除条件。` : ''}`, details: [`选择范围：共选中 ${selectedQuoteIds.size} 条，其中 ${selectedQuoteOffPageCount} 条在其他页。`, ...eligible.slice(0, 5).map((id) => { const quote = quoteRows.find((row) => row.feishuRecordId === id || row.localId === id); return `${quote?.businessId || id}${quote?.sku ? ` · ${quote.sku}` : ''}` }), ...(eligible.length > 5 ? [`其余 ${eligible.length - 5} 条符合删除条件的已选报价`] : [])], confirmLabel: '删除', variant: 'danger', action: async () => { setBatchMutationBusy(true); try { const results = await Promise.all(eligible.map(async (id) => { try { await deleteQuoteRequest(id); return true } catch { return false } })); setSelectedQuoteIds(new Set()); reloadQuoteList(); const failed = results.filter((ok) => !ok).length; if (failed) setBatchSubmitError(`已删除 ${eligible.length - failed} 条，${failed} 条删除失败。`) } finally { setBatchMutationBusy(false) } } })
     } catch (cause) { setBatchSubmitError(readableApiError(cause, '批量删除检查失败，请稍后重试。')) }
     finally { setBatchMutationBusy(false) }
   }

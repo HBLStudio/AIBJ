@@ -9,12 +9,14 @@ import { hasPolicyAction } from './permission-policies.js'
 import { insertLaborFeishuUpdate } from './labor-outbox.js'
 import { insertLaborSaveRecord } from './labor-save-records.js'
 import {
+  applyLaborVisibility,
   getWorkspaceRoles,
   hasLaborWorkspaceAccess,
   loadVisibleLaborRow,
 } from './labor-workspace-access.js'
 import { laborRelatedQuoteId } from './labor-workspace-map.js'
 import { payloadFields } from './new-quote-fields.js'
+import { lockProductionLaborOrder } from './production-labor-entry.js'
 import { parsePositiveInt, parseQuoteSearchTerms, quoteSearchCondition } from './quote-list-query.js'
 import { getQuoteByIdOrFeishu, quoteStatusLabels } from './quote-store.js'
 import { parseSyncCandidateColumnFilters, type SyncCandidateColumn } from './sync-candidate-query.js'
@@ -119,11 +121,21 @@ export function registerLaborLinkQuoteRoutes(app: FastifyInstance, config: AppCo
       const client = await pool.connect()
       try {
         await client.query('BEGIN')
-        const current = await client.query<{ payload: Record<string, unknown> }>(
-          'SELECT payload FROM production_quotes WHERE id = $1 FOR UPDATE',
-          [row.production_quote_id],
+        await lockProductionLaborOrder(client, row.production_quote_id)
+        const conditions = ['pq.id = $1', 'l.id = $2', 'pq.deleted_at IS NULL', 'l.deleted_at IS NULL']
+        const values: Array<string | number | string[]> = [row.production_quote_id, row.id]
+        applyLaborVisibility(conditions, values, roles, session.unionId)
+        const current = await client.query<{
+          payload: Record<string, unknown>; labor_status: string | null; feishu_record_id: string | null; version: number
+        }>(
+          `SELECT pq.payload, pq.labor_status, pq.feishu_record_id, l.version
+             FROM production_quotes pq JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id
+            WHERE ${conditions.join(' AND ')} FOR UPDATE OF pq, l`,
+          values,
         )
-        const payload = current.rows[0]?.payload && typeof current.rows[0].payload === 'object' ? current.rows[0].payload : {}
+        const target = current.rows[0]
+        if (!target || !laborCanLinkRelatedQuote(roles, target.labor_status)) throw new Error('labor_status_changed')
+        const payload = target.payload && typeof target.payload === 'object' ? target.payload : {}
         const currentFields = payload.fields && typeof payload.fields === 'object' && !Array.isArray(payload.fields)
           ? payload.fields as Record<string, unknown>
           : {}
@@ -133,27 +145,29 @@ export function registerLaborLinkQuoteRoutes(app: FastifyInstance, config: AppCo
           return { ok: true, relatedQuoteId: quoteFeishuId }
         }
         const nextPayload = { ...payload, fields: { ...currentFields, 关联报价ID: quoteFeishuId } }
-        const writeFeishu = Boolean(row.feishu_record_id)
+        const nextVersion = Number(target.version) + 1
+        const writeFeishu = Boolean(target.feishu_record_id)
         if (writeFeishu) {
           await client.query(
             `UPDATE production_quotes SET payload = $2, sync_status = 'pending' WHERE id = $1`,
             [row.production_quote_id, nextPayload],
           )
           await client.query(
-            `UPDATE labor_fee_confirmations SET snapshot = $2, quote_id = $3, sync_status = 'pending' WHERE id = $1`,
-            [row.id, JSON.stringify({ fields: nextPayload.fields }), quote.id],
+            `UPDATE labor_fee_confirmations SET snapshot = $2, quote_id = $3, version = $4, sync_status = 'pending' WHERE id = $1`,
+            [row.id, JSON.stringify({ fields: nextPayload.fields }), quote.id, nextVersion],
           )
           await insertLaborFeishuUpdate(client, {
             laborId: row.id,
             productionQuoteId: row.production_quote_id,
-            recordId: row.feishu_record_id!,
+            recordId: target.feishu_record_id!,
             fields: { 关联报价ID: quoteFeishuId },
+            idempotencyKey: `feishu.new_quote.labor-link:${row.id}:v${nextVersion}`,
           })
         } else {
           await client.query('UPDATE production_quotes SET payload = $2 WHERE id = $1', [row.production_quote_id, nextPayload])
           await client.query(
-            'UPDATE labor_fee_confirmations SET snapshot = $2, quote_id = $3 WHERE id = $1',
-            [row.id, JSON.stringify({ fields: nextPayload.fields }), quote.id],
+            'UPDATE labor_fee_confirmations SET snapshot = $2, quote_id = $3, version = $4 WHERE id = $1',
+            [row.id, JSON.stringify({ fields: nextPayload.fields }), quote.id, nextVersion],
           )
         }
         await client.query(
@@ -176,6 +190,9 @@ export function registerLaborLinkQuoteRoutes(app: FastifyInstance, config: AppCo
         client.release()
       }
     } catch (error) {
+      if (error instanceof Error && error.message === 'labor_status_changed') {
+        return reply.code(409).send({ error: error.message })
+      }
       request.log.error({ err: error, laborId: request.params.recordId }, 'Labor related quote link failed')
       return reply.code(500).send({ error: 'labor_related_quote_link_failed', requestId: request.id })
     }

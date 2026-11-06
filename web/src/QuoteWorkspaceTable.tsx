@@ -46,6 +46,7 @@ export function QuoteWorkspaceTable({
   sortField,
   openColumnFilterField,
   quoteListLoading,
+  quoteListError,
   selectOnlyFromCheckboxColumn,
   onOpenColumnFilter,
   onToggleSelection,
@@ -78,6 +79,7 @@ export function QuoteWorkspaceTable({
   sortField: QuoteListColumnFilterField | ''
   openColumnFilterField: QuoteListColumnFilterField | null
   quoteListLoading: boolean
+  quoteListError?: string | null
   selectOnlyFromCheckboxColumn: boolean
   onOpenColumnFilter: (next: { field: QuoteListColumnFilterField; rect: DOMRect } | null) => void
   onToggleSelection: (id: string) => void
@@ -192,9 +194,9 @@ export function QuoteWorkspaceTable({
             {listWindow.bottomPad > 0 && <tr aria-hidden="true"><td colSpan={quoteColSpan} style={{ height: listWindow.bottomPad, padding: 0 }} /></tr>}
           </tbody>
         </table>
-        {pageQuotes.length === 0 && <p className="px-4 py-14 text-center text-sm text-[#607078]">{quoteListLoading ? <LoadingStatus>正在加载报价列表...</LoadingStatus> : '当前没有符合条件的报价记录。'}</p>}
+        {pageQuotes.length === 0 && !quoteListError && <p className="px-4 py-14 text-center text-sm text-[#607078]">{quoteListLoading ? <LoadingStatus>正在加载报价列表...</LoadingStatus> : '当前没有符合条件的报价记录。'}</p>}
       </WorkspaceTableScroller>
-      <WorkspacePagination page={currentPage} pageSize={pageSize} total={quoteTotal} onPageChange={onPageChange} onPageSizeChange={onPageSizeChange} />
+      <WorkspacePagination page={currentPage} pageSize={pageSize} total={quoteTotal} loading={quoteListLoading} error={quoteListError} onPageChange={onPageChange} onPageSizeChange={onPageSizeChange} />
     </>
   )
 }

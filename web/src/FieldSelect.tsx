@@ -126,6 +126,7 @@ export function FieldSelect({
       event.preventDefault()
       event.stopPropagation()
       setOpen(false)
+      rootRef.current?.querySelector<HTMLButtonElement>('[role="combobox"]')?.focus()
       onCancel?.()
     }
     window.addEventListener('mousedown', close)

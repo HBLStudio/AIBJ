@@ -413,7 +413,7 @@ export async function exportSupplierContracts(
          ${contractBusinessIdJoinSql}
          ${relatedQuoteBusinessJoinSql}
         WHERE ${conditions.join(' AND ')}
-        FOR UPDATE OF c, pq`,
+        FOR UPDATE OF pq, c`,
       values,
     )
     if (!sameContractExportSnapshot(resolved, locked.rows)) {

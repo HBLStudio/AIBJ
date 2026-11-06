@@ -8,6 +8,9 @@ import { clipboardImageFilesByCell, parseClipboardHtmlTable } from './clipboardI
 import { QuoteCreationFeedback } from './QuoteCreationFeedback'
 import { QuoteGridImageCell } from './QuoteGridImageCell'
 import type { QuoteCreationSubmit, QuoteCreationResult } from './quoteCreationResult'
+import { GridExitConfirmation } from './GridExitConfirmation'
+import { quoteGridExitSummary } from './gridExitSummary'
+import { useNewQuoteDialogFocus } from './useNewQuoteDialogFocus'
 
 const blank = (): QuoteGridRow => ({ id: crypto.randomUUID(), images: [], productionRequirement: '', material: '', style: '', customer: '', sku: '', source: 'image', files: [] })
 const columnWidths: Record<QuoteGridField, number> = { sku: 200, productionRequirement: 310, material: 170, style: 170, customer: 210 }
@@ -36,6 +39,15 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
   const dragging = useRef<FillRange | null>(null)
   const table = useRef<HTMLTableElement>(null)
   const filesRef = useRef<HTMLInputElement>(null)
+  const dialogRef = useRef<HTMLElement>(null)
+  const [exitOpen, setExitOpen] = useState(false)
+  const exitSummary = quoteGridExitSummary(rows)
+  const requestClose = () => {
+    if (pending.current) return
+    if (exitSummary.rowCount) setExitOpen(true)
+    else onClose()
+  }
+  useNewQuoteDialogFocus(dialogRef, busy || exitOpen, requestClose)
 
   const applyRowHeight = (height: number) => {
     setRowHeight(height)
@@ -211,11 +223,11 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
   }
 
   return <div className="ui-overlay fixed inset-0 z-40 grid place-items-center p-4">
-    <section role="dialog" aria-modal="true" aria-labelledby="quote-grid-title" onPaste={paste}
+    <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="quote-grid-title" tabIndex={-1} onPaste={paste}
       className="ui-dialog flex max-h-[calc(100vh-32px)] w-full max-w-[min(96vw,1600px)] flex-col overflow-hidden rounded-xl border border-border bg-white shadow-xl">
       <header className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
         <div><h2 id="quote-grid-title" className="text-lg font-semibold text-[#1f3038]">新建报价</h2><p className="mt-1 text-xs text-muted">每行一款产品，单款与批量统一填写。</p></div>
-        <button type="button" aria-label="关闭" disabled={busy} onClick={onClose}><X size={18} /></button>
+        <button type="button" aria-label="关闭" disabled={busy} onClick={requestClose} className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50"><X size={18} /></button>
       </header>
       <div className="min-h-0 flex-1 space-y-3 overflow-auto p-5">
         <QuoteCreationFeedback result={result} />
@@ -225,7 +237,7 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
             <input aria-label="添加行数" type="number" min={1} max={100 - rows.length} step={1} inputMode="numeric" disabled={busy || rows.length >= 100}
               value={rowCount} onChange={(event) => setRowCount(event.target.value)} onPaste={(event) => event.stopPropagation()}
               onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); const count = Number(rowCount); if (Number.isInteger(count) && count > 0 && count <= 100 - rows.length) { setRows((current) => [...current, ...Array.from({ length: count }, blank)]); setError('') } else setError(`请输入 1 到 ${100 - rows.length} 之间的行数。`) } }}
-              className="h-9 w-20 rounded-md border border-border bg-white px-2 text-sm outline-none focus:border-primary disabled:bg-slate-50 disabled:text-muted" />
+              className="h-9 w-20 rounded-md border border-border bg-white px-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:bg-slate-50 disabled:text-muted" />
             行
           </label>
           <UiButton icon={Plus} disabled={busy || rows.length >= 100} onClick={() => { const count = Number(rowCount); if (!Number.isInteger(count) || count < 1 || count > 100 - rows.length) { setError(`请输入 1 到 ${100 - rows.length} 之间的行数。`); return } setRows((current) => [...current, ...Array.from({ length: count }, blank)]); setError('') }}>添加</UiButton>
@@ -239,13 +251,16 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
             <label className="flex items-center gap-1 text-xs text-muted">自定义
               <input aria-label="自定义行高" type="number" min={41} max={200} step={1} value={rowHeightInput} disabled={busy}
                 onChange={(event) => updateRowHeightInput(event.target.value)} onBlur={normalizeRowHeightInput}
-                className="h-9 w-[68px] rounded-md border border-border bg-white px-2 text-sm text-[#2a3c45] outline-none focus:border-primary disabled:bg-slate-50" /> px
+                className="h-9 w-[68px] rounded-md border border-border bg-white px-2 text-sm text-[#2a3c45] outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:bg-slate-50" /> px
             </label>
           </div>
         </div>
-        <p className="rounded-lg border border-[#cce9df] bg-[#f1faf6] px-3 py-2 text-xs leading-6 text-[#42645a]">
-          选中起始单元格后按 Ctrl+V，可粘贴 Excel 单元格区域；按当前列顺序匹配。选中单元格后可拖动右下角填充柄向下复制，双击可填充到最后一行。产品图片和CAD图单元格支持粘贴剪贴板图片，也可选择图片文件；CAD图选填。右上角可切换低、中、高行高，或输入 41–200 px 的自定义行高。
-        </p>
+        <div className="rounded-lg border border-[#cce9df] bg-[#f1faf6] px-3 py-2 text-xs leading-6 text-[#42645a]">
+          <p>每行一款产品，可粘贴 Excel 区域或添加图片。</p>
+          <details><summary tabIndex={0} className="w-fit cursor-pointer rounded font-medium text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">粘贴、填充与图片说明</summary>
+            <p className="mt-1">选中起始单元格后按 Ctrl+V，可粘贴 Excel 单元格区域；按当前列顺序匹配。选中单元格后可拖动右下角填充柄向下复制，双击可填充到最后一行。产品图片和CAD图单元格支持粘贴剪贴板图片，也可选择图片文件；CAD图选填。右上角可切换低、中、高行高，或输入 41–200 px 的自定义行高。</p>
+          </details>
+        </div>
         {error && <p role="alert" className="whitespace-pre-line rounded bg-danger-surface p-2 text-sm text-danger">{error}</p>}
         <div className="workspace-table-body-scroll-y max-h-[50vh] overflow-auto rounded-lg border border-border" aria-label="报价编辑表格">
           <table ref={table} className="w-full min-w-[1450px] table-fixed border-separate border-spacing-0 text-left text-[12px] text-[#40525b]">
@@ -282,8 +297,9 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
         </fieldset>
       </div>
       <footer className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-border px-5 py-4">
-        <div className="flex gap-2"><UiButton disabled={busy} onClick={onClose}>取消</UiButton><UiButton variant="primary" icon={Send} disabled={busy} onClick={() => void submit()}>{busy ? '提交中…' : '提交报价'}</UiButton></div>
+        <div className="flex gap-2"><UiButton disabled={busy} onClick={requestClose}>取消</UiButton><UiButton variant="primary" icon={Send} disabled={busy} onClick={() => void submit()}>{busy ? '提交中…' : '提交报价'}</UiButton></div>
       </footer>
     </section>
+    {exitOpen && <GridExitConfirmation summary={exitSummary} onContinue={() => setExitOpen(false)} onExit={onClose} />}
   </div>
 }

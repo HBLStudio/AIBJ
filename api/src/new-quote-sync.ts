@@ -51,19 +51,22 @@ export async function syncNewQuoteFromFeishu(
   const tableId = config.FEISHU_NEW_QUOTE_TABLE_ID
   if (!baseToken || !tableId) throw new Error('feishu_new_quote_base_not_configured')
 
-  const record = action === 'deleted' ? null : await getBitableRecord(config, baseToken, tableId, recordId)
-  const fields = record?.fields ?? {}
-  const revision = eventRevision?.trim() && /^\d+$/.test(eventRevision.trim()) ? Number(eventRevision) : null
-  const quoter = effectiveQuoter(fields)
-  const laborStatus = text(fields.确认工费状态)
-  const contractStatus = text(fields.合同状态)
-  const supplierName = text(fields.供应商) ?? ''
-  const purchaser = personUnionId(fields.采购员)
-  const productionRecordId = linkedProductionRecordId(fields)
-  const payload = { source: { app_token: baseToken, table_id: tableId, record_id: recordId }, fields }
   const client = await pool.connect()
+  let locked = false
+  let discard = false
   try {
     await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [`new_quote:${baseToken}:${tableId}:${recordId}`])
+    locked = true
+    const record = action === 'deleted' ? null : await getBitableRecord(config, baseToken, tableId, recordId)
+    const fields = record?.fields ?? {}
+    const revision = eventRevision?.trim() && /^\d+$/.test(eventRevision.trim()) ? Number(eventRevision) : null
+    const quoter = effectiveQuoter(fields)
+    const laborStatus = text(fields.确认工费状态)
+    const contractStatus = text(fields.合同状态)
+    const supplierName = text(fields.供应商) ?? ''
+    const purchaser = personUnionId(fields.采购员)
+    const productionRecordId = linkedProductionRecordId(fields)
+    const payload = { source: { app_token: baseToken, table_id: tableId, record_id: recordId }, fields }
     await client.query('BEGIN')
     const existing = await client.query<{
       id: string
@@ -78,11 +81,15 @@ export async function syncNewQuoteFromFeishu(
       supplier_name: string | null
       deleted_at: Date | null
     }>(
-      `SELECT id, source_revision, payload, sync_status, source_production_quote_id,
-              labor_status, labor_type, contract_status, final_amount, supplier_name, deleted_at
-         FROM production_quotes
-        WHERE source_base_token = $1 AND source_table_id = $2 AND feishu_record_id = $3
-        FOR UPDATE`,
+      `SELECT pq.id, pq.source_revision, pq.payload, pq.sync_status, pq.source_production_quote_id,
+              pq.labor_status, pq.labor_type, pq.contract_status, pq.final_amount, pq.supplier_name, pq.deleted_at
+         FROM production_quotes pq
+         LEFT JOIN feishu_record_links link
+           ON link.app_token = $1 AND link.table_id = $2 AND link.record_id = $3
+        WHERE pq.feishu_record_id = $3
+          AND ((link.entity_type = 'new_quote_source' AND link.entity_id = pq.id)
+            OR (link.id IS NULL AND pq.source_base_token = $1 AND pq.source_table_id = $2))
+        FOR UPDATE OF pq`,
       [baseToken, tableId, recordId],
     )
     if (existing.rowCount && revision !== null && existing.rows[0].source_revision !== null && revision <= Number(existing.rows[0].source_revision)) {
@@ -107,12 +114,15 @@ export async function syncNewQuoteFromFeishu(
     const mergedPayload = mergeInboundNewQuotePayload(existingRow?.payload, payload, {
       localPending: inboundPending, increaseLabor, localLaborStatus: existingRow?.labor_status,
     })
-    const savedSource = existingRow?.payload && typeof existingRow.payload === 'object'
-      ? (existingRow.payload as { source?: { design_sample_match?: unknown } }).source : undefined
+    const savedSourceValue = existingRow?.payload && typeof existingRow.payload === 'object'
+      ? (existingRow.payload as { source?: unknown }).source : undefined
+    const savedSource = savedSourceValue && typeof savedSourceValue === 'object' && !Array.isArray(savedSourceValue)
+      ? savedSourceValue as Record<string, unknown> : {}
+    mergedPayload.source = { ...savedSource, ...payload.source }
     const savedSampleMatch = savedSource?.design_sample_match
     if (savedSampleMatch) {
       mergedPayload.fields = applyDesignSampleLaborMatch(mergedPayload.fields, { fields: payloadFields(existingRow?.payload) })
-      mergedPayload.source = { ...payload.source, design_sample_match: savedSampleMatch }
+      mergedPayload.source = { ...savedSource, ...payload.source, design_sample_match: savedSampleMatch }
     }
     if (designDevSeed) {
       const mergedRecord = mergedPayload as { fields?: Record<string, unknown> }
@@ -220,7 +230,7 @@ export async function syncNewQuoteFromFeishu(
          supplier_name, final_amount, payload, source_revision, sync_status,
          last_event_at, last_sync_error, deleted_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, now(), NULL, $19)
-       ON CONFLICT (source_base_token, source_table_id, feishu_record_id) DO UPDATE SET
+       ON CONFLICT (id) DO UPDATE SET
          production_record_id = EXCLUDED.production_record_id,
          status = EXCLUDED.status, labor_type = EXCLUDED.labor_type,
          labor_status = EXCLUDED.labor_status, contract_status = EXCLUDED.contract_status,
@@ -340,8 +350,11 @@ export async function syncNewQuoteFromFeishu(
     await client.query('ROLLBACK').catch(() => undefined)
     throw error
   } finally {
-    await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [`new_quote:${baseToken}:${tableId}:${recordId}`]).catch(() => undefined)
-    client.release()
+    if (locked) {
+      try { await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [`new_quote:${baseToken}:${tableId}:${recordId}`]) }
+      catch { discard = true }
+    }
+    client.release(discard)
   }
 }
 

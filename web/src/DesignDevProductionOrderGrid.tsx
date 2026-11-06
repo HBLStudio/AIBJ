@@ -1,4 +1,4 @@
-import { useRef, useState, type ClipboardEvent } from 'react'
+import { useEffect, useRef, useState, type ClipboardEvent } from 'react'
 import { Download, Plus, Upload } from 'lucide-react'
 import type { ExcelProductionOrderOrigin, ImportedDesignDevOrder } from './designDevImport'
 import { DESIGN_DEV_TEMPLATE_PATH, QUOTER_TEMPLATE_PATH, parseDesignDevOrders, releaseDesignDevOrders } from './designDevImport'
@@ -13,13 +13,15 @@ import { ProductionGridColumnSettings } from './ProductionGridColumnSettings'
 import { appendImportedProductionRows, fillGridDown, GRID_MAX_ROWS, newGridRow, parseGridClipboard, updateGridCell, validateGridAttachments, type GridField, type GridRow } from './productionOrderGridModel'
 import { pasteProductionGridClipboard } from './productionGridClipboard'
 import { importedLaborRows, laborEntryColumns, laborEntryRequiredFields, laborOrdersFromRows, readLaborEntryColumnOrder, saveLaborEntryColumnOrder } from './laborEntryGridModel'
+import { productionGridExitSummary, type GridExitSummary } from './gridExitSummary'
 
-export function DesignDevProductionOrderGrid({ allowedOrigins, roleCodes, onSubmit, onCancel, disabled = false, onBusyChange }: {
+export function DesignDevProductionOrderGrid({ allowedOrigins, roleCodes, onSubmit, onCancel, disabled = false, onBusyChange, onDraftChange }: {
   allowedOrigins: ExcelProductionOrderOrigin[]; roleCodes: string[]; onSubmit: (orders: ImportedDesignDevOrder[]) => void
-  onCancel: () => void; disabled?: boolean; onBusyChange?: (busy: boolean) => void
+  onCancel: () => void; disabled?: boolean; onBusyChange?: (busy: boolean) => void; onDraftChange?: (summary: GridExitSummary) => void
 }) {
   const [origin, setOrigin] = useState(() => designDevProductionOrderOrigin(roleCodes, allowedOrigins))
   const [rows, setRows] = useState<GridRow[]>(() => [newGridRow()])
+  useEffect(() => { onDraftChange?.(productionGridExitSummary(rows)) }, [rows, onDraftChange])
   const [columnOrder, setColumnOrder] = useState(() => readLaborEntryColumnOrder(origin))
   const [rowsToAdd, setRowsToAdd] = useState('1')
   const [rowHeight, setRowHeight] = useState(41)
@@ -112,7 +114,7 @@ export function DesignDevProductionOrderGrid({ allowedOrigins, roleCodes, onSubm
           <input aria-label="添加行数" type="number" min={1} max={remaining} step={1} disabled={busy || !remaining} value={rowsToAdd}
             onChange={(event) => setRowsToAdd(event.target.value)} onPaste={(event) => event.stopPropagation()}
             onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addRows() } }}
-            className="h-9 w-20 rounded-md border border-border bg-white px-2 text-sm outline-none focus:border-primary disabled:bg-slate-50" />行
+            className="h-9 w-20 rounded-md border border-border bg-white px-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:bg-slate-50" />行
         </label>
         <UiButton icon={Plus} disabled={busy || !remaining} onClick={addRows}>添加</UiButton>
         <span className="text-xs text-muted">共 {rows.length} 行 / 最多 {GRID_MAX_ROWS} 行</span>
@@ -129,7 +131,7 @@ export function DesignDevProductionOrderGrid({ allowedOrigins, roleCodes, onSubm
           </div>
           <label className="flex items-center gap-1 text-xs text-muted">自定义<input aria-label="自定义行高" type="number" min={41} max={200} step={1} value={heightInput} disabled={busy}
             onChange={(event) => { const value = event.target.value; setHeightInput(value); if (/^\d+$/.test(value) && Number(value) >= 41 && Number(value) <= 200) setRowHeight(Number(value)) }}
-            onBlur={() => setHeightInput(String(rowHeight))} className="h-9 w-[68px] rounded-md border border-border bg-white px-2 text-sm text-[#2a3c45] outline-none focus:border-primary" />px</label>
+            onBlur={() => setHeightInput(String(rowHeight))} className="h-9 w-[68px] rounded-md border border-border bg-white px-2 text-sm text-[#2a3c45] outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" />px</label>
         </div>
       </div>
       <p className="text-xs text-muted">{origin === 'design_dev' ? '填写 SKU，添加产品图或包装图后直接提交老板审核；报价员为本人。' : '填写 SKU 后创建工费单，进入报价处理。'}其他字段选填。</p>

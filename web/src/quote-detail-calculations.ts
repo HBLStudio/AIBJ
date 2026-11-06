@@ -134,7 +134,7 @@ export function hasManualStoneWeightOverride(row: DetailRow) {
   const current = numeric(currentValue);
   const catalog = numeric(catalogValue);
   if (current == null || catalog == null) return currentValue !== catalogValue;
-  return roundDecimal(current) !== roundDecimal(catalog);
+  return current !== catalog;
 }
 
 export function manualStoneWeightOverrideHint(row: DetailRow) {

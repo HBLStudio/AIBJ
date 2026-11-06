@@ -2,19 +2,6 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 
-test('new quote field updates mark production quotes and contracts synced', () => {
-  const source = fs.readFileSync(new URL('./job-handlers.ts', import.meta.url), 'utf8')
-    + fs.readFileSync(new URL('./notification-jobs.ts', import.meta.url), 'utf8')
-  const handler = source.slice(source.indexOf("if (job.job_type === 'feishu.new_quote.update')"), source.indexOf("if (job.job_type === 'feishu.new_quote.create')"))
-  assert.match(handler, /UPDATE labor_fee_confirmations SET sync_status = 'synced'/)
-  assert.match(handler, /UPDATE production_quotes SET sync_status = 'synced'/)
-  assert.match(handler, /UPDATE supplier_contracts SET sync_status = 'synced'/)
-  assert.match(handler, /pickFeishuNewQuoteUpdateFields/)
-  assert.match(handler, /合同状态/)
-  assert.match(source, /isRetiredFeishuLogProjectionJob/)
-  assert.match(source, /feishu\.notification\.labor\.comment/)
-})
-
 test('new quote added sync enqueues labor order-created notification before marking inbound processed', () => {
   const source = fs.readFileSync(new URL('./job-handlers.ts', import.meta.url), 'utf8')
     + fs.readFileSync(new URL('./notification-jobs.ts', import.meta.url), 'utf8')

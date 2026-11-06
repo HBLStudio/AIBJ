@@ -4,11 +4,9 @@ import { createPortal } from 'react-dom'
 import { Plus, RotateCcw, Settings2, X } from 'lucide-react'
 import { requestJson, requestJsonWithIdempotency } from './apiClient'
 import { readableApiError } from './errorMessages'
-import { formatBeijingDateTime } from './dateTime'
 import { displayedSilverPrice, shouldFollowActiveSilverPrice } from './quotePricingFields'
 import { UiButton } from './UiButton'
-
-type SilverPricePeriod = { id: string; price: string; effective_at: string; ended_at: string | null; created_by_name?: string | null }
+import { SilverPriceHistory, type SilverPricePeriod } from './SilverPriceHistory'
 
 export function QuoteSilverPriceField({
   value,
@@ -35,6 +33,9 @@ export function QuoteSilverPriceField({
   const [managerError, setManagerError] = useState<string | null>(null)
   const notificationErrors = useDetailErrorNotification(managerError, '银价操作失败')
   const [periods, setPeriods] = useState<SilverPricePeriod[]>([])
+  const [periodsLoading, setPeriodsLoading] = useState(false)
+  const [periodsError, setPeriodsError] = useState<string | null>(null)
+  useDetailErrorNotification(periodsError, '银价历史加载失败')
   const [periodDraft, setPeriodDraft] = useState({ price: '' })
   const [saving, setSaving] = useState(false)
   const [resolvedActive, setResolvedActive] = useState(activePrice)
@@ -67,7 +68,8 @@ export function QuoteSilverPriceField({
   }, [activePrice, canManage])
 
   const loadPeriods = async () => {
-    setManagerError(null)
+    setPeriodsError(null)
+    setPeriodsLoading(true)
     periodsControllerRef.current?.abort()
     const controller = new AbortController()
     periodsControllerRef.current = controller
@@ -82,9 +84,12 @@ export function QuoteSilverPriceField({
       }
     } catch (reason) {
       if (controller.signal.aborted) return
-      setManagerError(readableApiError(reason, '加载银价失败'))
+      setPeriodsError(readableApiError(reason, '加载银价历史失败'))
     } finally {
-      if (periodsControllerRef.current === controller) periodsControllerRef.current = null
+      if (periodsControllerRef.current === controller) {
+        periodsControllerRef.current = null
+        if (!controller.signal.aborted) setPeriodsLoading(false)
+      }
     }
   }
 
@@ -152,7 +157,8 @@ export function QuoteSilverPriceField({
             {!notificationErrors && managerError && <p role="alert" className="mt-2.5 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-xs text-[#a94a36]">{managerError}</p>}
             <p className="mt-2.5 text-xs text-muted">确认后立即生效，直到下一次银价更新。</p>
           </div>
-          <div className="max-h-72 overflow-y-auto rounded-md border border-[#e5ebec]"><table className="w-full text-left text-sm"><thead className="sticky top-0 bg-[#f8fafb] text-xs text-[#607078]"><tr><th scope="col" className="px-3 py-2 font-medium">银价</th><th scope="col" className="px-3 py-2 font-medium">生效时间</th><th scope="col" className="px-3 py-2 font-medium">结束时间</th><th scope="col" className="px-3 py-2 font-medium">修改人</th></tr></thead><tbody>{periods.map((period) => <tr key={period.id} className="border-t border-[#edf1f2]"><td className="px-3 py-2 text-[#2a3c45]">{period.price}</td><td className="px-3 py-2 text-[#40525b]">{formatBeijingDateTime(period.effective_at)}</td><td className="px-3 py-2 text-[#40525b]">{period.ended_at ? formatBeijingDateTime(period.ended_at) : '当前生效'}</td><td className="px-3 py-2 text-[#40525b]">{period.created_by_name?.trim() || ''}</td></tr>)}{!periods.length && <tr><td colSpan={4} className="px-3 py-8 text-center text-sm text-muted">暂无银价记录</td></tr>}</tbody></table></div>
+          <SilverPriceHistory periods={periods} loading={periodsLoading} error={periodsError} notificationErrors={notificationErrors}
+            disabled={saving} onRetry={() => void loadPeriods()} />
         </div>
       </section>
     </div>, document.body)}

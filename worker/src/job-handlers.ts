@@ -3,8 +3,8 @@ import { handleNotificationJob } from './notification-jobs.js'
 import type { AppConfig } from '../../shared/config.js'
 import { isRetiredFeishuLogProjectionJob } from '../../shared/retired-log-projections.js'
 import { pushLocalQuoteToFeishu, syncQuoteFromFeishu, updateLocalQuoteFieldsInFeishu, updateLocalQuoteStatusInFeishu } from '../../api/src/quote-store.js'
-import { markQuoteRecordDeleted, updateBitableRecord } from '../../api/src/feishu-base.js'
-import { pickFeishuNewQuoteUpdateFields } from '../../api/src/labor-fields.js'
+import { markQuoteRecordDeleted } from '../../api/src/feishu-base.js'
+import { handleNewQuoteUpdate } from './new-quote-update.js'
 import { syncRoleFromEvent } from '../../api/src/role-sync.js'
 import { writeReferenceRecordToFeishu } from '../../api/src/reference-data-writeback.js'
 import { syncReferenceFromEvent } from '../../api/src/reference-sync.js'
@@ -145,41 +145,7 @@ export async function handleJob(pool: Pool, config: AppConfig, job: Job, log: Jo
     return
   }
   if (job.job_type === 'feishu.new_quote.update') {
-    const recordId = requiredPayloadString(payload, 'recordId', 'new_quote_update_record_id_missing')
-    const fieldsValue = payload.fields
-    if (!fieldsValue || typeof fieldsValue !== 'object' || Array.isArray(fieldsValue)) throw new Error('new_quote_update_fields_invalid')
-    const tableId = config.FEISHU_NEW_QUOTE_TABLE_ID
-    const baseToken = config.FEISHU_LABOR_CONTRACT_BASE_TOKEN
-    if (!baseToken || !tableId) throw new Error('feishu_new_quote_base_not_configured')
-    const fields = pickFeishuNewQuoteUpdateFields(fieldsValue as Record<string, unknown>)
-    if (Object.keys(fields).length) await updateBitableRecord(config, baseToken, tableId, recordId, fields)
-    const outboxId = optionalPayloadString(payload, 'outboxId')
-    if (outboxId) await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])
-    const laborId = optionalPayloadString(payload, 'laborId')
-    const contractId = optionalPayloadString(payload, 'contractId')
-    const productionQuoteId = optionalPayloadString(payload, 'productionQuoteId')
-    if (laborId) {
-      await pool.query(`UPDATE labor_fee_confirmations SET sync_status = 'synced' WHERE id = $1`, [laborId])
-      await pool.query(
-        `UPDATE production_quotes pq SET sync_status = 'synced'
-            FROM labor_fee_confirmations l
-           WHERE l.id = $1 AND pq.id = l.production_quote_id`,
-        [laborId],
-      )
-    }
-    if (contractId) {
-      await pool.query(`UPDATE supplier_contracts SET sync_status = 'synced' WHERE id = $1`, [contractId])
-      await pool.query(
-        `UPDATE production_quotes pq SET sync_status = 'synced'
-            FROM supplier_contracts c
-           WHERE c.id = $1 AND pq.id = c.production_quote_id`,
-        [contractId],
-      )
-    }
-    if (productionQuoteId) await pool.query(`UPDATE production_quotes SET sync_status = 'synced' WHERE id = $1`, [productionQuoteId])
-    if (!contractId && productionQuoteId && Object.prototype.hasOwnProperty.call(fields, '合同状态')) {
-      await pool.query(`UPDATE supplier_contracts SET sync_status = 'synced' WHERE production_quote_id = $1 AND deleted_at IS NULL`, [productionQuoteId])
-    }
+    await handleNewQuoteUpdate(pool, config, job.id, payload)
     return
   }
   if (job.job_type === 'feishu.new_quote.create') {

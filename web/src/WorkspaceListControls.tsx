@@ -82,10 +82,13 @@ export function WorkspaceToolbar({
   )
 }
 
-export function WorkspaceBatchBar({ children, end, label }: { children: ReactNode; end?: ReactNode; label: string }) {
+export function WorkspaceBatchBar({ children, end, label, selectedCount, selectionHint = '勾选记录后可批量操作；可用操作取决于记录状态和权限。' }: { children: ReactNode; end?: ReactNode; label: string; selectedCount?: number; selectionHint?: string }) {
   return (
     <div data-workspace-batch-bar className="mt-1 mb-1 flex flex-col gap-3 bg-transparent md:flex-row md:items-center md:justify-between">
-      <div data-workspace-action-bar className="flex flex-wrap items-center gap-2" aria-label={label}>{children}</div>
+      <div className="min-w-0">
+        <div data-workspace-action-bar className="flex flex-wrap items-center gap-2" aria-label={label}>{children}</div>
+        {selectedCount === 0 && <p className="mt-1 text-xs leading-5 text-muted">{selectionHint}</p>}
+      </div>
       {end}
     </div>
   )
@@ -168,12 +171,16 @@ export function WorkspacePagination({
   page,
   pageSize,
   total,
+  loading = false,
+  error = null,
   onPageChange,
   onPageSizeChange,
 }: {
   page: number
   pageSize: number
   total: number
+  loading?: boolean
+  error?: string | null
   onPageChange: (page: number) => void
   onPageSizeChange?: (pageSize: number) => void
 }) {
@@ -183,9 +190,14 @@ export function WorkspacePagination({
   useEffect(() => { setDraft(String(current)) }, [current])
   const firstVisible = total > 0 ? (current - 1) * pageSize + 1 : 0
   const lastVisible = Math.min(current * pageSize, total)
-  const countAnnouncement = total > 0
+  const recordCount = total > 0
     ? `显示 ${firstVisible}-${lastVisible} 条，共 ${total} 条`
     : '当前没有符合条件的记录'
+  const countAnnouncement = loading
+    ? total > 0 ? `正在刷新列表，以下为上次加载结果：${recordCount}` : '正在加载列表，记录数量暂不可用'
+    : error
+      ? total > 0 ? `刷新未完成，以下为上次加载结果：${recordCount}` : '列表加载失败，记录数量暂不可用'
+      : recordCount
   const commitDraft = () => {
     const next = parseWorkspaceListPageInput(draft, pageCount)
     if (next == null) {

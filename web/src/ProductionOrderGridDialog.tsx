@@ -14,6 +14,9 @@ import { ProductionGridExcelActions } from './ProductionGridExcelActions'
 import { ProductionGridColumnSettings } from './ProductionGridColumnSettings'
 import { readProductionGridColumnOrder, saveProductionGridColumnOrder } from './productionGridColumnOrder'
 import { pasteProductionGridClipboard } from './productionGridClipboard'
+import { GridExitConfirmation } from './GridExitConfirmation'
+import { productionGridExitSummary } from './gridExitSummary'
+import { useNewQuoteDialogFocus } from './useNewQuoteDialogFocus'
 
 function clipboardCells(event: ClipboardEvent) {
   const html = event.clipboardData.getData('text/html')
@@ -43,6 +46,15 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
   const [handlersError, setHandlersError] = useState('')
   const [handlerLoadKey, setHandlerLoadKey] = useState(0)
   const busyRef = useRef(false)
+  const dialogRef = useRef<HTMLElement>(null)
+  const [exitOpen, setExitOpen] = useState(false)
+  const exitSummary = productionGridExitSummary(rows)
+  const requestClose = () => {
+    if (busyRef.current) return
+    if (exitSummary.rowCount) setExitOpen(true)
+    else onClose()
+  }
+  useNewQuoteDialogFocus(dialogRef, busy || exitOpen, requestClose)
   useEffect(() => { onRowsChange?.(rows) }, [rows, onRowsChange])
   useEffect(() => { onBusyChange?.(busy) }, [busy, onBusyChange])
   const remainingRows = Math.max(0, GRID_MAX_ROWS - rows.length)
@@ -178,11 +190,11 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
   }
   const failedRows = rows.map((row, index) => ({ row, number: index + 1 })).filter(({ row }) => row.result && !row.ok)
   return <div className="ui-overlay fixed inset-0 z-40 grid place-items-center p-4">
-    <section role="dialog" aria-modal="true" aria-labelledby="production-grid-title" onPaste={(event) => paste(event)}
+    <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="production-grid-title" tabIndex={-1} onPaste={(event) => paste(event)}
       className="ui-dialog flex max-h-[calc(100vh-32px)] w-full max-w-[min(96vw,1600px)] flex-col overflow-hidden rounded-xl border border-border bg-white shadow-xl">
       <header className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
         <div><h2 id="production-grid-title" className="text-lg font-semibold text-[#1f3038]">新建生产单</h2>{identityControls}</div>
-        <button type="button" aria-label="关闭" disabled={busy} onClick={onClose} className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50"><X size={18} /></button>
+        <button type="button" aria-label="关闭" disabled={busy} onClick={requestClose} className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50"><X size={18} /></button>
       </header>
       <div hidden={!creationRole} className="min-h-0 flex-1 space-y-3 overflow-auto p-5">
         <div className="flex flex-wrap items-center gap-2">
@@ -197,7 +209,7 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
               }}
               onPaste={(event) => event.stopPropagation()}
               onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addRows() } }}
-              className="h-9 w-20 rounded-md border border-border bg-white px-2 text-sm outline-none focus:border-primary disabled:bg-slate-50 disabled:text-muted" />
+              className="h-9 w-20 rounded-md border border-border bg-white px-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:bg-slate-50 disabled:text-muted" />
             行
           </label>
           <UiButton icon={Plus} disabled={busy || rows.length >= GRID_MAX_ROWS} onClick={addRows}>添加</UiButton>
@@ -225,7 +237,7 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
             <label className="flex items-center gap-1 text-xs text-muted">自定义
               <input aria-label="自定义行高" type="number" min={41} max={200} step={1} value={rowHeightInput} disabled={busy}
                 onChange={(event) => updateRowHeightInput(event.target.value)} onBlur={normalizeRowHeightInput}
-                className="h-9 w-[68px] rounded-md border border-border bg-white px-2 text-sm text-[#2a3c45] outline-none focus:border-primary disabled:bg-slate-50" /> px
+                className="h-9 w-[68px] rounded-md border border-border bg-white px-2 text-sm text-[#2a3c45] outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:bg-slate-50" /> px
             </label>
           </div>
         </div>
@@ -243,8 +255,10 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
         </div>}
       </div>
       <footer className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-border px-5 py-4">
-        <div className="flex gap-2"><UiButton disabled={busy} onClick={onClose}>取消</UiButton><UiButton variant="primary" disabled={busy || !creationRole} onClick={() => void submit()}>{busy ? '提交中…' : '提交生产单'}</UiButton></div>
+        <div className="flex gap-2"><UiButton disabled={busy} onClick={requestClose}>取消</UiButton><UiButton variant="primary" disabled={busy || !creationRole} onClick={() => void submit()}>{busy ? '提交中…' : '提交生产单'}</UiButton></div>
       </footer>
     </section>
+    {exitOpen && <GridExitConfirmation summary={exitSummary} retainsTextDraft={Boolean(onRowsChange)}
+      onContinue={() => setExitOpen(false)} onExit={onClose} />}
   </div>
 }

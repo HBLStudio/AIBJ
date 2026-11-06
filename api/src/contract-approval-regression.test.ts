@@ -127,7 +127,7 @@ function exportPool(row: LaborQueryRow) {
   const client = {
     query: async (sql: string, params?: unknown[]) => {
       transactionQueries.push({ sql, params })
-      if (sql.includes('FOR UPDATE OF c, pq')) return { rows: row.labor_status === '审核通过' ? [{ ...row }] : [] }
+      if (sql.includes('FOR UPDATE OF pq, c')) return { rows: row.labor_status === '审核通过' ? [{ ...row }] : [] }
       return { rows: [] }
     },
     release: () => undefined,

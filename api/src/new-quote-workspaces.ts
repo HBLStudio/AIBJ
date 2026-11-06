@@ -4,30 +4,21 @@ import type { Pool } from 'pg'
 import { lockProductionLaborOrder, syncProductionLaborSupplier } from './production-labor-entry.js'
 import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
-import { jsonbParam } from '../../shared/json.js'
 import { contractStatusAfterFinalAmountChange, laborEditAllowed, laborFieldsSaveAllowed } from '../../shared/labor-actions.js'
-import { calculateQuoteCost, normalizeQuoteCalculationRows, quoteCostFieldsWithDerivedWeight, validateQuoteCalculationInputs } from '../../shared/quote-calculation.js'
 import { getSessionUser } from './feishu-auth.js'
 import { LABOR_EDITABLE_FIELDS } from './labor-fields.js'
-import { laborRelatedCalculationFields, laborWorkingMaterialStyle } from './labor-material.js'
+import { saveLaborDetailRows } from './labor-detail-save.js'
 import { moneyText, parseLaborConfirmationAmounts, splitLaborSaveFields } from './labor-money.js'
 import { laborActionLabels, laborEntityUrl, notifyLaborResult } from './labor-notifications.js'
 import { insertLaborFeishuUpdate } from './labor-outbox.js'
-import { laborSpecFields, withSemiFinishedWeightPayload } from './labor-quote-details.js'
 import { insertLaborSaveRecord } from './labor-save-records.js'
 import {
 getWorkspaceRoles,
 loadVisibleLaborRow
 } from './labor-workspace-access.js'
 import { registerLaborWorkspaceActionRoutes } from './labor-workspace-action-routes.js'
-import { laborRelatedQuoteId, loadRelatedQuote } from './labor-workspace-map.js'
 import { laborForbidden, registerLaborWorkspaceReadRoutes } from './labor-workspace-read-routes.js'
-import { payloadFields } from './new-quote-fields.js'
 import { hasPolicyAction } from './permission-policies.js'
-import { allowedRowsForQuote } from './quote-detail-rows.js'
-import { parseRows, snapshotReferences } from './quote-details.js'
-import { laborSyncNotesSource } from './labor-sync-notes.js'
-import { copySyncNotes, loadSyncNotes } from './quote-sync-notes.js'
 
 export { laborRelatedQuoteId } from './labor-workspace-map.js'
 export { payloadFieldText } from './new-quote-fields.js'
@@ -55,59 +46,13 @@ export async function registerNewQuoteWorkspaceRoutes(app: FastifyInstance, conf
       return reply.code(403).send({ error: 'labor_edit_forbidden' })
     }
     try {
-      const fields = payloadFields(row.fields)
-      const related = await loadRelatedQuote(pool, laborRelatedQuoteId(fields))
-      const relatedFields = payloadFields(related?.payload)
-      const calculationFields = laborRelatedCalculationFields(related)
-      const { material, style } = laborWorkingMaterialStyle({
-        previewMaterial: request.body?.material,
-        previewStyle: request.body?.style,
-        relatedFields,
-        calculationFields,
-        payloadFields: fields,
-      })
-      const rows = allowedRowsForQuote(await snapshotReferences(pool, parseRows(request.body?.rows)), { payload: { fields: { 材质: material, 款式: style } } })
-      const noteSource = await laborSyncNotesSource(pool, { sourceRecordId: request.body?.syncSourceRecordId, session, roles, target: row, material, style })
-      const normalizedRows = normalizeQuoteCalculationRows(rows)
-      const calculation = calculateQuoteCost(
-        material,
-        quoteCostFieldsWithDerivedWeight({ ...calculationFields, ...relatedFields, ...laborSpecFields(fields, related?.payload, calculationFields) }, material, style, normalizedRows),
-        normalizedRows,
-      )
-      const validationError = validateQuoteCalculationInputs(material, calculation.inputs.fields, calculation.inputs.rows)
-      if (validationError) throw new Error(validationError)
-      const client = await pool.connect()
-      try {
-        await client.query('BEGIN')
-        const previous = await client.query<{ version: number; rows: unknown }>('SELECT version, rows FROM labor_detail_sets WHERE labor_fee_confirmation_id = $1 FOR UPDATE', [row.id])
-        const version = Number(previous.rows[0]?.version ?? 0) + 1
-        await client.query(`INSERT INTO labor_detail_sets (labor_fee_confirmation_id, version, rows, updated_by) VALUES ($1, $2, $3, $4) ON CONFLICT (labor_fee_confirmation_id) DO UPDATE SET version = EXCLUDED.version, rows = EXCLUDED.rows, updated_by = EXCLUDED.updated_by, updated_at = now()`, [row.id, version, jsonbParam(rows), session.userId])
-        const currentPayload = await client.query<{ payload: unknown }>('SELECT payload FROM production_quotes WHERE id = $1 FOR UPDATE', [row.production_quote_id])
-        const previousWeight = String(payloadFields(currentPayload.rows[0]?.payload).半成品重量 ?? '')
-        const nextWeight = String(calculation.inputs.fields.半成品重量 ?? '')
-        const nextPayload = withSemiFinishedWeightPayload(currentPayload.rows[0]?.payload, nextWeight)
-        await client.query('UPDATE production_quotes SET payload = $2 WHERE id = $1', [row.production_quote_id, nextPayload])
-        const copiedNotes = noteSource ? await copySyncNotes(client, { type: 'labor', id: row.id },
-          await loadSyncNotes(client, { type: 'labor', id: noteSource.id }, noteSource.viewer)) : 0
-        await insertLaborSaveRecord(client, {
-          laborId: row.id,
-          actorId: session.userId,
-          action: 'labor.detail.save',
-          beforeValue: { rows: previous.rows[0]?.rows ?? [], 半成品重量: previousWeight },
-          afterValue: { rows, 半成品重量: calculation.inputs.fields.半成品重量 ?? '', ...(noteSource ? { syncSourceId: noteSource.id, copiedNotes } : {}) },
-        })
-        await client.query('COMMIT')
-      } catch (error) {
-        await client.query('ROLLBACK').catch(() => undefined)
-        throw error
-      } finally { client.release() }
-      return { initialized: true, rows, calculation }
+      return await saveLaborDetailRows(pool, { session, roles, row, body: request.body ?? {} })
     } catch (error) {
       const code = error instanceof Error ? error.message : ''
       if (code === 'sync_source_required') return reply.code(400).send({ error: code })
       if (code === 'labor_sync_forbidden') return reply.code(403).send({ error: code })
       if (code === 'labor_not_found') return reply.code(404).send({ error: code })
-      if (code === 'labor_sync_material_style_mismatch') return reply.code(409).send({ error: code })
+      if (code === 'labor_sync_material_style_mismatch' || code === 'labor_status_changed') return reply.code(409).send({ error: code })
       if (code.startsWith('detail_') || code === 'quote_stone_weight_required') return reply.code(400).send({ error: code })
       request.log.error({ err: error, recordId: request.params.recordId }, 'Labor detail rows save failed')
       return reply.code(500).send({ error: 'labor_detail_save_failed', requestId: request.id })

@@ -998,7 +998,7 @@ test('boss can batch update final price and plate fee', async ({ page }) => {
   await dialog.getByRole('button', { name: '确认修改' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByRole('status').filter({ hasText: '批量修改' })).toBeVisible()
-  expect(posted).toEqual({ recordIds: [pendingReviewRecord.id, approvedRecord.id], finalPrice: 88 })
+  expect(posted).toEqual({ recordIds: [pendingReviewRecord.id, approvedRecord.id], finalPrice: 88, requestId: expect.any(String) })
 })
 
 test('boss can batch increase selected final prices', async ({ page }) => {
@@ -1044,7 +1044,7 @@ test('boss can batch increase selected final prices', async ({ page }) => {
   await dialog.getByRole('button', { name: '确认修改' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByRole('status').filter({ hasText: '批量修改' })).toBeVisible()
-  expect(posted).toEqual({ recordIds: [pendingReviewRecord.id, approvedRecord.id], finalPrice: 0.5, operation: 'add' })
+  expect(posted).toEqual({ recordIds: [pendingReviewRecord.id, approvedRecord.id], finalPrice: 0.5, operation: 'add', requestId: expect.any(String) })
 })
 
 test('resets labor search and column filters from the toolbar', async ({ page }) => {

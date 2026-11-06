@@ -1,0 +1,32 @@
+import type { PoolClient } from 'pg'
+import { lockProductionLaborOrder } from './production-labor-entry.js'
+import { applyLaborVisibility, type LaborQueryRow, type WorkspaceRole } from './labor-workspace-access.js'
+
+// All detail writers take the same locks, including when no detail set exists.
+export async function lockLaborDetailTarget(
+  client: Pick<PoolClient, 'query'>,
+  row: Pick<LaborQueryRow, 'id' | 'production_quote_id'>,
+  roles: Set<WorkspaceRole>,
+  unionId: string,
+) {
+  await lockProductionLaborOrder(client, row.production_quote_id)
+  const conditions = ['pq.id = $1', 'l.id = $2', 'pq.deleted_at IS NULL', 'l.deleted_at IS NULL']
+  const values: Array<string | number | string[]> = [row.production_quote_id, row.id]
+  // Save eligibility alone does not enforce assignment.
+  applyLaborVisibility(conditions, values, roles, unionId)
+  const current = await client.query<{
+    payload: unknown
+    labor_status: string | null
+    quoter_union_id: string | null
+    legacy_labor_id: string | null
+  }>(
+    `SELECT pq.payload, pq.labor_status, pq.effective_quoter_union_id AS quoter_union_id, l.legacy_labor_id
+       FROM production_quotes pq JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id
+      WHERE ${conditions.join(' AND ')}
+      FOR UPDATE OF pq, l`,
+    values,
+  )
+  const target = current.rows[0]
+  if (!target) throw new Error('labor_status_changed')
+  return target
+}

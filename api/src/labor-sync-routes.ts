@@ -228,6 +228,7 @@ export function registerLaborSyncRoutes(app: FastifyInstance, config: AppConfig,
       const loadedSource = await loadLaborSyncSourceRows(pool, source, loaded.material, loaded.style)
       await applyLaborSyncFromSource(pool, {
         session: loaded.session,
+        roles: loaded.roles,
         row: loaded.row,
         material: loaded.material,
         style: loaded.style,
@@ -239,6 +240,9 @@ export function registerLaborSyncRoutes(app: FastifyInstance, config: AppConfig,
       return { ok: true }
     } catch (error) {
       const code = error instanceof Error ? error.message : ''
+      if (code === 'labor_status_changed' || code === 'labor_sync_material_style_mismatch') {
+        return reply.code(409).send({ error: code })
+      }
       if (code.startsWith('detail_')) return reply.code(400).send({ error: code })
       request.log.error({ err: error, laborId: request.params.recordId }, 'Labor sync apply failed')
       return reply.code(503).send({ error: 'labor_sync_apply_failed', requestId: request.id })

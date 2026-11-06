@@ -25,8 +25,8 @@ export function OperationSettingsPage() {
     </section>
 
     <div className="mt-5 space-y-4">
-      <SettingsSection icon={FilePlus2} title="新建表格体验" description="选择新建报价和生产单的录入方式。">
-        <SettingToggle label="使用新版表格创建报价和生产单" description="支持直接粘贴和编辑表格；关闭后使用原有图片/Excel 导入方式。" checked={settings.useGridCreateForms} onChange={setUseGridCreateForms} />
+      <SettingsSection icon={FilePlus2} title="新建表格体验" description="选择新建报价的录入方式；生产单和工费单始终使用表格创建。">
+        <SettingToggle label="使用新版表格创建报价" description="仅适用于新建报价。支持直接粘贴和编辑表格；关闭后使用原有图片/Excel 导入方式。" checked={settings.useGridCreateForms} onChange={setUseGridCreateForms} />
       </SettingsSection>
 
       <SettingsSection icon={PanelTop} title="记录打开与选择" description="设置点击记录和勾选列表时的行为。">
@@ -34,11 +34,11 @@ export function OperationSettingsPage() {
           <SettingToggle label="新标签页打开记录" description="列表行、记录 ID 和关联报价按此打开。" checked={settings.openRecordsInNewTab} onChange={setOpenRecordsInNewTab} />
           <SettingToggle label="弹窗内打开旧系统记录" description="点击旧系统 ID 时在当前页查看。" checked={settings.openLegacyRecordsInDialog} onChange={setOpenLegacyRecordsInDialog} />
         </div>
-        <SettingToggle label="仅勾选列切换选中" description="开启后点击行打开详情；关闭后单击行切换选中，双击或按 Enter 打开详情。" checked={settings.selectOnlyFromCheckboxColumn} onChange={setSelectOnlyFromCheckboxColumn} />
+        <SettingToggle label="仅勾选列切换选中" description="适用于支持行选择的列表，不含当前合同表格。开启后点击行打开详情；关闭后单击行切换选中，双击或按 Enter 打开详情。" checked={settings.selectOnlyFromCheckboxColumn} onChange={setSelectOnlyFromCheckboxColumn} />
       </SettingsSection>
 
-      <SettingsSection icon={Save} title="详情编辑" description="控制详情页的保存方式。">
-        <SettingToggle label="详情自动保存" description="修改后短暂停顿会自动写入；关闭后需点击保存或按 Ctrl+S。" checked={settings.autoSaveDetailEdits} onChange={setAutoSaveDetailEdits} />
+      <SettingsSection icon={Save} title="详情编辑" description="控制报价和工费详情的保存方式。">
+        <SettingToggle label="详情自动保存" description="仅适用于报价和工费详情。修改后短暂停顿会自动写入；关闭后需点击保存或按 Ctrl+S。" checked={settings.autoSaveDetailEdits} onChange={setAutoSaveDetailEdits} />
       </SettingsSection>
     </div>
   </div>

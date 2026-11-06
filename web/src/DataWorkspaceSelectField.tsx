@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, X } from 'lucide-react'
 import { popupMenuStyle } from './popupMenuPosition'
@@ -30,6 +30,7 @@ export function DataWorkspaceSelectField({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
+  const listId = useId()
   const [open, setOpen] = useState(false)
   const [rect, setRect] = useState<DOMRect | null>(null)
   const [query, setQuery] = useState('')
@@ -52,7 +53,6 @@ export function DataWorkspaceSelectField({
 
   useEffect(() => {
     if (!open) return
-    inputRef.current?.focus()
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null
       if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return
@@ -74,6 +74,11 @@ export function DataWorkspaceSelectField({
       document.removeEventListener('keydown', onKeyDown, true)
     }
   }, [open])
+
+  const menuReady = open && rect !== null
+  useLayoutEffect(() => {
+    if (menuReady) inputRef.current?.focus()
+  }, [menuReady])
 
   const pick = (option: string) => {
     onChange(option)
@@ -99,6 +104,7 @@ export function DataWorkspaceSelectField({
         aria-label={column}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-controls={open ? listId : undefined}
         disabled={disabled}
         autoFocus={autoFocus}
         onClick={() => {
@@ -138,6 +144,7 @@ export function DataWorkspaceSelectField({
       {open && style && createPortal(
         <div
           ref={menuRef}
+          data-field-select-menu="true"
           className="fixed z-[130] flex flex-col overflow-hidden rounded-md border border-[#dce5e6] bg-white shadow-lg"
           style={{
             left: style.left,
@@ -150,7 +157,7 @@ export function DataWorkspaceSelectField({
             <input
               ref={inputRef}
               aria-expanded="true"
-              aria-controls={`data-workspace-create-select-${column}`}
+              aria-controls={listId}
               aria-autocomplete="list"
               aria-label={`搜索${column}`}
               value={query}
@@ -192,7 +199,7 @@ export function DataWorkspaceSelectField({
             />
           </div>
           <div
-            id={`data-workspace-create-select-${column}`}
+            id={listId}
             role="listbox"
             aria-label={`${column}候选项`}
             className="min-h-0 flex-1 overflow-auto py-1"
