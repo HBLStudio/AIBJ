@@ -11,17 +11,9 @@ import { pearlLiveAmount } from "./pearl-pricing.js";
 import { parseRecognitionResult } from "./recognition.js";
 import { readQuoteCastingWeight } from "./quote-casting-weight.js";
 import { getGoldValueRule, isGoldMaterial, isSilverMaterial } from "./quote-material.js";
+import { normalizeQuoteCalculationRows, type QuoteCalculationRow } from './quote-calculation-rows.js';
+export { normalizeQuoteCalculationRows, type QuoteCalculationRow } from './quote-calculation-rows.js';
 export { getGoldValueRule, isGoldMaterial, isSilverMaterial } from "./quote-material.js";
-
-export type QuoteCalculationRow = {
-  groupKey: string;
-  unitPrice?: string;
-  quantity?: string;
-  subtotal?: string;
-  fieldValues?: Record<string, string | undefined>;
-  auxiliaryInfo?: string;
-  referenceSnapshot?: { fields?: Record<string, unknown> };
-};
 
 export type QuoteCalculationBreakdown = {
   银值: number;
@@ -75,32 +67,6 @@ function normalizedText(value: unknown) {
   if (typeof value === "string") return value.trim();
   if (typeof value === "number" && Number.isFinite(value)) return String(value);
   return undefined;
-}
-
-export function normalizeQuoteCalculationRows(value: unknown): QuoteCalculationRow[] {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((item) => {
-    if (!isObject(item)) return [];
-    const groupKey = normalizedText(item.groupKey);
-    if (!groupKey) return [];
-    const row: QuoteCalculationRow = { groupKey };
-    for (const key of ["unitPrice", "quantity", "subtotal", "auxiliaryInfo"] as const) {
-      const text = normalizedText(item[key]);
-      if (text !== undefined) row[key] = text;
-    }
-    if (isObject(item.fieldValues)) {
-      const fieldValues: Record<string, string> = {};
-      for (const [key, value] of Object.entries(item.fieldValues)) {
-        const text = normalizedText(value);
-        if (text !== undefined) fieldValues[key] = text;
-      }
-      if (Object.keys(fieldValues).length) row.fieldValues = fieldValues;
-    }
-    if (isObject(item.referenceSnapshot) && isObject(item.referenceSnapshot.fields)) {
-      row.referenceSnapshot = { fields: item.referenceSnapshot.fields };
-    }
-    return [row];
-  });
 }
 
 export function parseStoredCalculation(value: unknown): QuoteCalculation | null {

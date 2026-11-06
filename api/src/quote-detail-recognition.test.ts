@@ -1,8 +1,41 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { calculateQuoteCost } from '../../shared/quote-calculation.js'
+import { calculateQuoteCost, parseStoredCalculation } from '../../shared/quote-calculation.js'
 import { loadQuoteDetailRows } from './quote-details.js'
 import { normalizeLoadedRow } from '../../web/src/quote-detail-reference.js'
+import { parseRows } from './quote-detail-parsing.js'
+
+test('initial details retain historical reference identity through product saves and detail serialization', async () => {
+  const original = {
+    id: 'ai:石头明细:0', groupKey: '石头明细', sourceType: 'reference',
+    referenceBusinessId: 'ST-1', referenceCategory: '石头表',
+    auxiliaryInfo: '4pcs', unitPrice: '2.06', quantity: '4', subtotal: '', note: '已确认',
+    fieldValues: { unitPrice: '2.06', quantity: '4' },
+    referenceSnapshot: { sourceVersion: 1, fields: { 石头ID: 'ST-1', 石头材质: '锆石', 规格: '2', '单价(CNY)': '2.06' } },
+  }
+  let stored = calculateQuoteCost('铜', { 材质: '铜', 款式: '耳钉' }, [original])
+  const base = fakePool()
+  const pool = {
+    query: async (sql: string, params: unknown[] = []) => sql.includes('quote_calculations')
+      ? { rows: [{ inputs: stored }], rowCount: 1 } : base.query(sql, params),
+    connect: async () => { throw new Error('loading historical details must remain read-only') },
+  } as Parameters<typeof loadQuoteDetailRows>[0]
+  for (let version = 2; version <= 3; version += 1) {
+    const loaded = await loadQuoteDetailRows(pool, {
+      id: 'historical', version, payload: { fields: { 材质: '铜', 款式: '耳钉', 识别结果: recognition } },
+    })
+    const stone = loaded.rows.find(row => row.groupKey === '石头明细')!
+    assert.equal(stone.id, original.id)
+    assert.equal(stone.sourceType, 'reference')
+    assert.equal(stone.referenceBusinessId, 'ST-1')
+    assert.equal(stone.note, '已确认')
+    assert.equal(loaded.calculation.breakdown.石头成本, 8.24)
+    const [saved] = parseRows([normalizeLoadedRow(stone, '铜')])
+    assert.equal(saved?.referenceBusinessId, 'ST-1')
+    assert.equal(saved?.sourceType, 'reference')
+    stored = parseStoredCalculation(loaded.calculation)!
+  }
+})
 
 const references = [
   ['LT-1', { '单位重量(g)': '1.2', 单位: 'cm', 链条名称: '测试链' }],
