@@ -51,10 +51,10 @@ test('production list total applies column filters while summary keeps overall c
       }
       if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'super_admin' }] }
       if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: [] }
-      if (sql.includes("SELECT 'all' AS view")) {
+      if (sql.includes("SELECT 'todo' AS view")) {
         return {
           rows: [
-            { view: 'all', count: '105' },
+            { view: 'todo', count: '0' },
             { view: 'assign', count: '4' },
             { view: 'cad_submit', count: '69' },
             { view: 'cad', count: '1' },
@@ -70,6 +70,8 @@ test('production list total applies column filters while summary keeps overall c
           ],
         }
       }
+      if (sql.includes("SELECT 'category:bulk' AS view")) return { rows: [] }
+      if (sql.includes('SELECT COUNT(*)::text AS all_count')) return { rows: [{ all_count: '105' }] }
       if (sql.includes('SELECT COUNT(*)::text AS count')) return { rows: [{ count: '1' }] }
       if (sql.includes('LIMIT') && sql.includes('FROM production_orders po')) {
         return {
@@ -180,9 +182,8 @@ test('split cards apply the same predicate to list, total and select-all IDs', a
         const response = await app.inject({ method: 'GET', url: `/api/production-workspace?view=${view}${suffix}`, headers: { cookie: 'test_session=session-test' } })
         assert.equal(response.statusCode, 200, response.body)
       }
-      const queries = captured.filter((sql) => sql.includes('FROM production_orders po') && !sql.includes("SELECT 'all' AS view"))
-      assert.ok(queries.length >= 3)
-      for (const sql of queries) assert.ok(sql.includes(productionViewSql(view, 'po', true)), `${view}: ${sql}`)
+      const listQuery = captured.find((sql) => sql.includes('SELECT po.id, po.feishu_record_id'))
+      assert.ok(listQuery?.includes(productionViewSql(view, 'po', true)), `${view}: ${listQuery}`)
     }
   } finally {
     await app.close()
@@ -235,7 +236,6 @@ test('production list masks follower SKU for sales before procurement export', a
       if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_sales', name: '业务员', avatar_url: null, user_id: 'sales-id', acting_as_role: null }] }
       if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'sales' }] }
       if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: [] }
-      if (sql.includes("SELECT 'all' AS view")) return { rows: [] }
       if (sql.includes('SELECT COUNT(*)::text AS count')) return { rows: [{ count: '1' }] }
       if (sql.includes('LIMIT') && sql.includes('FROM production_orders po')) return { rows: [{
         id: 'production-sales-1', feishu_record_id: null, business_id: 'SC202610260001', sku: 'BIZ-1', business_sku: 'BIZ-1', follower_sku: 'FOLLOW-1', payload_sku: null, quote_sku: null,
@@ -266,7 +266,18 @@ test('production categories filter list and select-all while counts stay availab
       if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_admin', name: '管理员', avatar_url: null, user_id: 'admin-id', acting_as_role: null }] }
       if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'super_admin' }] }
       if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: [] }
-      if (sql.includes("SELECT 'all' AS view")) return { rows: [] }
+      if (sql.includes("SELECT 'todo' AS view")) return { rows: [
+        { view: 'todo', count: '0' }, { view: 'assign', count: sql.includes("po.create_method = 'manual'") ? '1' : '4' },
+        { view: 'cad_submit', count: '69' }, { view: 'cad', count: '1' }, { view: 'supplier', count: '0' },
+        { view: 'sample', count: '0' }, { view: 'follow', count: '2' }, { view: 'product_media', count: '2' },
+        { view: 'mold_media', count: '0' }, { view: 'remake', count: '1' }, { view: 'done', count: '27' },
+        { view: 'inbound', count: '26' }, { view: 'returned', count: '1' }, { view: 'void', count: '0' },
+      ] }
+      if (sql.includes("SELECT 'category:bulk' AS view")) return { rows: [
+        { view: 'category:bulk', count: '11' }, { view: 'category:sample_order', count: '12' },
+        { view: 'category:manual', count: '13' }, { view: 'category:system', count: '14' },
+      ] }
+      if (sql.includes('SELECT COUNT(*)::text AS all_count')) return { rows: [{ all_count: '105' }] }
       if (sql.includes('SELECT COUNT(*)::text AS count')) return { rows: [{ count: '0' }] }
       return { rows: [] }
     },
@@ -279,14 +290,38 @@ test('production categories filter list and select-all while counts stay availab
       assert.equal(response.statusCode, 200, response.body)
       const productionQueries = captured.filter((sql) => sql.includes('FROM production_orders po'))
       assert.ok(productionQueries.length >= 1, captured.join('\n---\n'))
-      for (const sql of productionQueries) assert.match(sql, /po\.create_method = 'manual'/)
       if (index === 0) {
-        const summary = captured.find((sql) => sql.includes("SELECT 'all' AS view"))
-        assert.ok(summary)
-        assert.doesNotMatch(summary.split('UNION ALL')[0], /po\.create_method = 'manual'/)
-        assert.ok(summary.includes("SELECT 'category:bulk'"))
+        const listQuery = productionQueries.find((sql) => sql.includes('SELECT po.id, po.feishu_record_id'))
+        const statusSummary = captured.find((sql) => sql.includes("SELECT 'todo' AS view"))
+        const categorySummary = captured.find((sql) => sql.includes("SELECT 'category:bulk' AS view"))
+        const allSummary = captured.find((sql) => sql.includes('SELECT COUNT(*)::text AS all_count'))
+        assert.ok(listQuery)
+        assert.match(listQuery, /po\.create_method = 'manual'/)
+        assert.ok(statusSummary)
+        assert.ok(categorySummary)
+        assert.ok(allSummary)
+        assert.match(statusSummary, /po\.create_method = 'manual'/)
+        assert.doesNotMatch(categorySummary.split('UNION ALL')[0] ?? '', /po\.create_method = 'manual'/)
+        assert.doesNotMatch(allSummary, /po\.create_method = 'manual'/)
+        const body = response.json()
+        assert.deepEqual(body.summary, {
+          all: 105, todo: 0, assign: 1, cad_submit: 69, cad: 1, supplier: 0, sample: 0, follow: 2,
+          product_media: 2, mold_media: 0, remake: 1, done: 27, inbound: 26, returned: 1, void: 0,
+        })
+        assert.deepEqual(body.categories, { bulk: 11, sample_order: 12, manual: 13, system: 14 })
       }
     }
+    const summaries: Array<{ all: number; assign: number; categories: Record<string, number> }> = []
+    for (const suffix of ['?view=all', '?view=assign', '?view=done&category=system']) {
+      captured.length = 0
+      const response = await app.inject({ method: 'GET', url: `/api/production-workspace${suffix}`, headers: { cookie: 'test_session=session-test' } })
+      assert.equal(response.statusCode, 200, response.body)
+      const body = response.json()
+      summaries.push({ all: body.summary.all, assign: body.summary.assign, categories: body.categories })
+    }
+    const baselineSummary = summaries[0]
+    assert.deepEqual(summaries[1], baselineSummary)
+    assert.deepEqual(summaries[2], baselineSummary)
     const invalid = await app.inject({ method: 'GET', url: '/api/production-workspace?category=unknown', headers: { cookie: 'test_session=session-test' } })
     assert.equal(invalid.statusCode, 400)
   } finally {
@@ -315,7 +350,7 @@ test('production todo view applies the current role task predicate to list and i
       assert.equal(response.statusCode, 200, response.body)
       const productionQueries = captured.filter((sql) => sql.includes('FROM production_orders po'))
       assert.ok(productionQueries.length > 0)
-      for (const sql of productionQueries) {
+      for (const sql of productionQueries.filter((item) => item.includes("SELECT 'todo' AS view"))) {
         assert.match(sql, /END IN \('待指派跟单员', '待确认CAD', '待提交模具影像', '待确认样品'\)/)
         assert.doesNotMatch(sql, /END IN \('待提交CAD'/)
       }

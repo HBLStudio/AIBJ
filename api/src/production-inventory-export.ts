@@ -9,7 +9,7 @@ import { applyProductionVisibility, getProductionWorkspaceRoles } from './produc
 import { productionColumnFilterExpressions, productionBusinessRequirementsSql, productionFollowerRequirementsSql, productionListFromSql, productionListSkuSql } from './production-order-list-query.js'
 import { productionAttachmentImages } from './production-order-fields.js'
 import { createProductionInventoryWorkbook, type ProductionInventoryExportRow } from './production-inventory-export-workbook.js'
-import { combineProductionInventoryImages, type ProductionInventoryImageRef } from './production-inventory-export-images.js'
+import type { ProductionInventoryImageRef } from './production-inventory-export-images.js'
 import { downloadCachedFeishuMedia } from './feishu-media-cache.js'
 import { readStoredFileAsset } from './stored-file-asset.js'
 
@@ -100,11 +100,10 @@ export async function registerProductionInventoryExportRoute(app: FastifyInstanc
       if (!canExportProductionInventory(roles)) throw new ProductionInventoryExportError('production_inventory_export_forbidden', 403)
       const recordIds = parseProductionInventoryExportBody(request.body)
       const rows = await loadProductionInventoryExportRows(pool, config, { recordIds, roles, unionId: session.unionId })
-      const exportRows = await Promise.all(rows.map(async (item) => ({
-        ...item,
-        combinedImage: await combineProductionInventoryImages([item.productImages ?? [], item.logoImages ?? [], item.cadImages ?? []], (ref) => loadAttachment(pool, config, ref)),
-      })))
-      const result = await createProductionInventoryWorkbook(exportRows)
+      const result = await createProductionInventoryWorkbook(rows, new Date(), {
+        loadAttachment: (ref) => loadAttachment(pool, config, ref),
+        onImageFailure: (failure) => request.log.warn(failure, 'Production inventory export image unavailable'),
+      })
       return reply.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         .header('content-disposition', `attachment; filename="inventory-sku.xlsx"; filename*=UTF-8''${encodeURIComponent(result.fileName)}`)
         .send(result.buffer)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { productionExtraColumnExpressions, productionListExtraPayloadSql, productionListExtraValues } from './production-order-list-extra-fields.js'
-import { productionListAttachmentFields, productionListBooleanFields, productionListNumberFields, productionListRestrictedFields, productionListTextFields } from '../../shared/production-list-fields.js'
+import { productionListAttachmentFields, productionListBooleanFields, productionListFieldVisible, productionListNumberFields, productionListRestrictedFields, productionListTextFields } from '../../shared/production-list-fields.js'
 
 test('labor flow reflects an explicit decision in both raw details and SQL-projected lists', () => {
   for (const skip of [true, 'true']) assert.equal(productionListExtraValues('order', { skipLaborConfirmation: skip }, true).laborFlow, '否')
@@ -18,6 +18,10 @@ test('empty or malformed list payloads yield null scalar values and empty attach
   for (const payload of [null, undefined, [], '', 1, false]) {
     const result = productionListExtraValues('order-1', payload, true)
     for (const field of [...productionListTextFields, ...productionListNumberFields, ...productionListBooleanFields]) {
+      if (!productionListFieldVisible(field, true)) {
+        assert.equal(Object.hasOwn(result, field), false, field)
+        continue
+      }
       if (field === 'laborFlow') assert.equal(result[field], '是', field)
       else assert.equal(result[field], null, field)
     }

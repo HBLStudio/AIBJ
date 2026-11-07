@@ -1,8 +1,9 @@
 import ExcelJS from 'exceljs'
+import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { resolveRepoRoot } from '../../shared/config.js'
 import { PRODUCTION_INVENTORY_SKU_STATUS, PRODUCTION_INVENTORY_WAREHOUSE } from '../../shared/production-inventory-export.js'
-import type { ProductionInventoryCombinedImage, ProductionInventoryImageRef } from './production-inventory-export-images.js'
+import { prepareProductionInventoryImages, type ProductionInventoryImageLoader, type ProductionInventoryImageRef } from './production-inventory-export-images.js'
 
 export type ProductionInventoryExportRow = {
   sku: string
@@ -14,8 +15,10 @@ export type ProductionInventoryExportRow = {
   productImages?: ProductionInventoryImageRef[]
   logoImages?: ProductionInventoryImageRef[]
   cadImages?: ProductionInventoryImageRef[]
-  combinedImage?: ProductionInventoryCombinedImage | null
 }
+
+type ImageFailure = { row: number; column: string; name: string }
+type ImageOptions = { loadAttachment?: ProductionInventoryImageLoader; onImageFailure?: (failure: ImageFailure) => void }
 
 const TEMPLATE_COLUMN_COUNT = 77
 const PRODUCT_IMAGE_COLUMN = 1
@@ -28,7 +31,20 @@ function copyCellStyle(source: ExcelJS.Cell, target: ExcelJS.Cell) {
   target.style = structuredClone(source.style)
 }
 
-export async function createProductionInventoryWorkbook(rows: ProductionInventoryExportRow[], exportedAt = new Date()) {
+function grid(count: number) {
+  const columns = count === 1 ? 1 : count <= 4 ? 2 : 3
+  return { columns, rows: Math.ceil(count / columns) }
+}
+
+function noteHeight(text: string) {
+  if (!text) return 0
+  return text.split('\n').reduce((lines, line) => {
+    const width = [...line].reduce((sum, char) => sum + (char.charCodeAt(0) > 255 ? 2 : 1), 0)
+    return lines + Math.max(1, Math.ceil(width / 30))
+  }, 0) * 20
+}
+
+export async function createProductionInventoryWorkbook(rows: ProductionInventoryExportRow[], exportedAt = new Date(), options: ImageOptions = {}) {
   const template = new ExcelJS.Workbook()
   await template.xlsx.readFile(path.join(resolveRepoRoot(), 'api', 'assets', '库存sku上传模板.xlsx'))
   const source = template.worksheets[0]
@@ -38,6 +54,7 @@ export async function createProductionInventoryWorkbook(rows: ProductionInventor
   // Copy the import schema only: row 2 is a mapping example, with sample drawings.
   const workbook = new ExcelJS.Workbook()
   const sheet = workbook.addWorksheet(source.name)
+  const mediaIds = new Map<string, number>()
   sheet.getRow(1).height = source.getRow(1).height
   for (let column = 1; column <= TEMPLATE_COLUMN_COUNT; column += 1) {
     const targetColumn = column + TEMPLATE_COLUMN_OFFSET
@@ -54,7 +71,7 @@ export async function createProductionInventoryWorkbook(rows: ProductionInventor
   }
   for (const [index, item] of rows.entries()) {
     const row = sheet.getRow(index + 2)
-    row.height = item.combinedImage?.buffer?.length ? 90 : source.getRow(2).height
+    row.height = source.getRow(2).height
     for (let column = 1; column <= TEMPLATE_COLUMN_COUNT; column += 1) {
       copyCellStyle(source.getCell(2, column), row.getCell(column + TEMPLATE_COLUMN_OFFSET))
     }
@@ -76,9 +93,48 @@ export async function createProductionInventoryWorkbook(rows: ProductionInventor
     row.getCell(PRODUCT_IMAGE_COLUMN).value = null
     row.getCell(CAD_IMAGE_COLUMN).value = null
     row.getCell(LOGO_IMAGE_COLUMN).value = null
-    if (item.combinedImage?.buffer?.length) {
-      const imageId = workbook.addImage({ buffer: item.combinedImage.buffer as unknown as NonNullable<ExcelJS.Image['buffer']>, extension: item.combinedImage.extension })
-      sheet.addImage(imageId, { tl: { col: PRODUCT_IMAGE_COLUMN - 1, row: index + 1 }, ext: { width: 240, height: 120 }, editAs: 'oneCell' })
+    const groups = []
+    for (const [column, label, refs] of [
+      [PRODUCT_IMAGE_COLUMN, '产品图', item.productImages],
+      [CAD_IMAGE_COLUMN, 'CAD图', item.cadImages],
+      [LOGO_IMAGE_COLUMN, 'LOGO图', item.logoImages],
+    ] as const) {
+      const prepared = await prepareProductionInventoryImages(refs ?? [], options.loadAttachment ?? (async () => null),
+        (name) => options.onImageFailure?.({ row: row.number, column: label, name }))
+      const textHeight = noteHeight(prepared.text)
+      if (prepared.text) {
+        row.getCell(column).value = prepared.text
+        row.getCell(column).alignment = { vertical: 'top', wrapText: true }
+      }
+      const imageHeight = prepared.images.length ? grid(prepared.images.length).rows * 120 + 12 : 0
+      row.height = Math.min(409, Math.max(row.height ?? 15, (textHeight + imageHeight) * 0.75))
+      groups.push({ column, ...prepared, textHeight })
+    }
+    for (const group of groups) {
+      if (!group.images.length) continue
+      const layout = grid(group.images.length)
+      const cellWidth = (sheet.getColumn(group.column).width ?? 32) * 7 + 5
+      const cellHeight = (row.height ?? 15) * 4 / 3
+      const imageTop = Math.min(group.textHeight, cellHeight - 24) + 6
+      const tileWidth = (cellWidth - 12) / layout.columns
+      const tileHeight = (cellHeight - imageTop - 6) / layout.rows
+      for (const [imageIndex, image] of group.images.entries()) {
+        const key = createHash('sha256').update(image.buffer).digest('hex')
+        let imageId = mediaIds.get(key)
+        if (imageId === undefined) {
+          imageId = workbook.addImage({ buffer: image.buffer as unknown as NonNullable<ExcelJS.Image['buffer']>, extension: 'png' })
+          mediaIds.set(key, imageId)
+        }
+        const scale = Math.min((tileWidth - 6) / image.width, (tileHeight - 6) / image.height)
+        const width = Math.max(1, image.width * scale)
+        const height = Math.max(1, image.height * scale)
+        const left = 6 + imageIndex % layout.columns * tileWidth + (tileWidth - width) / 2
+        const top = imageTop + Math.floor(imageIndex / layout.columns) * tileHeight + (tileHeight - height) / 2
+        sheet.addImage(imageId, {
+          tl: { nativeCol: group.column - 1, nativeColOff: Math.round(left * 9525), nativeRow: index + 1, nativeRowOff: Math.round(top * 9525) },
+          ext: { width, height }, editAs: 'oneCell',
+        } as unknown as Parameters<ExcelJS.Worksheet['addImage']>[1])
+      }
     }
     // The original AV (库存图片地址), now AZ, and other unmapped columns stay empty.
   }

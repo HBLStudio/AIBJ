@@ -2,13 +2,18 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import ExcelJS from 'exceljs'
+import sharp from 'sharp'
 import { createProductionInventoryWorkbook } from './production-inventory-export-workbook.js'
 
-test('inventory export prepends product/CAD/LOGO image columns and embeds the combined image', async () => {
+const attachment = (fileToken: string) => ({ fileToken, name: `${fileToken}.png` })
+const image = () => sharp({ create: { width: 120, height: 60, channels: 4, background: '#288760' } }).png().toBuffer()
+
+test('inventory export embeds every product, CAD and LOGO image separately in its own column', async () => {
+  const buffer = await image()
   const result = await createProductionInventoryWorkbook([
-    { businessRequirements: '业务要求甲\n第二行', sku: '0000123', requirements: '生产要求甲', supplier: '供应商甲', salesperson: '业务甲', purchaser: '采购甲', productImages: [{ fileToken: 'product-1' }], cadImages: [{ fileToken: 'cad-1' }], combinedImage: { buffer: Buffer.from('png'), extension: 'png' } },
+    { businessRequirements: '业务要求甲\n第二行', sku: '0000123', requirements: '生产要求甲', supplier: '供应商甲', salesperson: '业务甲', purchaser: '采购甲', productImages: ['product-1', 'product-2', 'product-3'].map(attachment), cadImages: ['cad-1', 'cad-2'].map(attachment), logoImages: ['logo-1', 'logo-2'].map(attachment) },
     { sku: '=SKU()', requirements: '生产要求乙', supplier: '', salesperson: '', purchaser: '' },
-  ], new Date('2026-10-27T16:30:00Z'))
+  ], new Date('2026-10-27T16:30:00Z'), { loadAttachment: async () => buffer })
   assert.equal(result.fileName, '库存SKU_20261028.xlsx')
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(result.buffer as never)
@@ -29,12 +34,104 @@ test('inventory export prepends product/CAD/LOGO image columns and embeds the co
     assert.equal(sheet.getCell(cell).value, value, cell)
   }
   assert.equal(sheet.getCell('E2').numFmt, '@')
-  assert.equal(sheet.getImages().length, 1)
-  assert.equal(sheet.getImages()[0]!.range.tl.nativeCol, 0)
+  assert.deepEqual(sheet.getImages().map((picture) => [picture.range.tl.nativeCol, picture.range.tl.nativeRow]), [
+    [0, 1], [0, 1], [0, 1], [2, 1], [2, 1], [3, 1], [3, 1],
+  ])
+  for (const picture of sheet.getImages()) {
+    const media = workbook.getImage(picture.imageId as unknown as number)
+    const metadata = await sharp(Buffer.from(media.buffer!)).metadata()
+    assert.equal(metadata.width, 120)
+    assert.equal(metadata.height, 60)
+  }
   assert.equal(sheet.getColumn('D').width, sheet.getColumn('C').width)
   assert.deepEqual(sheet.getCell('D1').style, sheet.getCell('C1').style)
   assert.deepEqual(sheet.getCell('D2').style, sheet.getCell('C2').style)
   for (const cell of ['H2', 'I2', 'L2', 'M2', 'AZ2', 'AZ3', 'AA3', 'AF3', 'AG3', 'CC3', 'A3', 'C2', 'C3', 'D2', 'D3']) assert.equal(sheet.getCell(cell).value, null, cell)
+})
+
+test('inventory export keeps many independent images within their own cell and row', async () => {
+  const buffer = await image()
+  const result = await createProductionInventoryWorkbook([
+    { sku: '001', requirements: '', supplier: '', salesperson: '', purchaser: '', productImages: Array.from({ length: 18 }, (_, index) => attachment(`product-${index}`)), logoImages: Array.from({ length: 10 }, (_, index) => attachment(`logo-${index}`)), cadImages: Array.from({ length: 6 }, (_, index) => attachment(`cad-${index}`)) },
+    { sku: '002', requirements: '', supplier: '', salesperson: '', purchaser: '', cadImages: [attachment('next-row')] },
+  ], undefined, { loadAttachment: async () => buffer })
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(result.buffer)
+  const sheet = workbook.worksheets[0]!
+  assert.equal(sheet.getRow(2).height, 409)
+  assert.equal(sheet.getImages().length, 35)
+  assert.deepEqual(sheet.getImages().filter((picture) => picture.range.tl.nativeCol === 3).map((picture) => picture.range.tl.nativeRow), Array(10).fill(1))
+  const positions = new Set<string>()
+  for (const picture of sheet.getImages()) {
+    const { tl, ext } = picture.range
+    const left = tl.nativeColOff / 9525
+    const top = tl.nativeRowOff / 9525
+    const rowHeight = (sheet.getRow(tl.nativeRow + 1).height ?? 15) * 4 / 3
+    assert.ok(left >= 0 && left + ext!.width <= 32 * 7 + 5)
+    assert.ok(top >= 0 && top + ext!.height <= rowHeight)
+    assert.ok(ext!.width > 0 && ext!.height > 0)
+    assert.ok(Math.abs(ext!.width / ext!.height - 2) < 0.0001)
+    positions.add(`${tl.nativeCol}:${tl.nativeRow}:${tl.nativeColOff}:${tl.nativeRowOff}`)
+  }
+  assert.equal(positions.size, 35)
+  assert.equal(sheet.getImages().at(-1)!.range.tl.nativeRow, 2)
+  assert.equal(sheet.getImages().at(-1)!.range.tl.nativeCol, 2)
+})
+
+test('inventory export reports each failed image in its column and retains every successful image', async () => {
+  const buffer = await image()
+  const failures: Array<{ row: number; column: string; name: string }> = []
+  const result = await createProductionInventoryWorkbook([
+    { sku: '001', requirements: '', supplier: '', salesperson: '', purchaser: '', productImages: [attachment('product-ok'), attachment('product-missing')], cadImages: [attachment('cad-invalid'), attachment('cad-ok')], logoImages: [attachment('logo-offline'), attachment('logo-ok')] },
+    { sku: '002', requirements: '', supplier: '', salesperson: '', purchaser: '', productImages: [attachment('second-ok')] },
+  ], undefined, {
+    loadAttachment: async (ref) => {
+      if (ref.fileToken === 'product-missing') return null
+      if (ref.fileToken === 'cad-invalid') return Buffer.from('invalid')
+      if (ref.fileToken === 'logo-offline') throw new Error('offline')
+      return buffer
+    },
+    onImageFailure: (failure) => { failures.push(failure) },
+  })
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(result.buffer)
+  const sheet = workbook.worksheets[0]!
+  assert.equal(sheet.getImages().length, 4)
+  assert.match(String(sheet.getCell('A2').value), /product-missing.png（图片未导出/)
+  assert.match(String(sheet.getCell('C2').value), /cad-invalid.png（图片未导出/)
+  assert.match(String(sheet.getCell('D2').value), /logo-offline.png（图片未导出/)
+  assert.deepEqual(failures, [
+    { row: 2, column: '产品图', name: 'product-missing.png' },
+    { row: 2, column: 'CAD图', name: 'cad-invalid.png' },
+    { row: 2, column: 'LOGO图', name: 'logo-offline.png' },
+  ])
+  assert.equal(sheet.getCell('A2').alignment.wrapText, true)
+  assert.equal(sheet.getImages().at(-1)!.range.tl.nativeRow, 2)
+})
+
+test('many failed attachments do not squeeze successful pictures out of view', async () => {
+  const buffer = await image()
+  const result = await createProductionInventoryWorkbook([
+    { sku: '001', requirements: '', supplier: '', salesperson: '', purchaser: '',
+      productImages: [
+        ...Array.from({ length: 14 }, (_, index) => attachment(`failed-${index}`)),
+        ...Array.from({ length: 18 }, (_, index) => attachment(`good-${index}`)),
+      ] },
+  ], undefined, { loadAttachment: async (ref) => ref.fileToken.startsWith('failed') ? null : buffer })
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(result.buffer)
+  const sheet = workbook.worksheets[0]!
+  assert.equal(sheet.getImages().length, 18)
+  for (const picture of sheet.getImages()) {
+    assert.ok(picture.range.ext!.width >= 20)
+    assert.ok(picture.range.ext!.height >= 10)
+    assert.ok(Math.abs(picture.range.ext!.width / picture.range.ext!.height - 2) < 0.0001)
+  }
+  const cell = sheet.getCell('A2')
+  assert.match(String(cell.value), /14 张图片未导出/)
+  assert.match(String(cell.value), /批注/)
+  const note = JSON.stringify(cell.note)
+  for (let index = 0; index < 14; index += 1) assert.ok(note.includes(`failed-${index}.png`))
 })
 
 test('inventory export keeps all 77 template headers and styles after the four added columns', async () => {

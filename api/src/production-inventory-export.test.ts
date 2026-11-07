@@ -3,6 +3,10 @@ import test from 'node:test'
 import Fastify from 'fastify'
 import cookie from '@fastify/cookie'
 import ExcelJS from 'exceljs'
+import sharp from 'sharp'
+import { mkdtemp, writeFile, rm } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import type { Pool } from 'pg'
 import { loadConfig } from '../../shared/config.js'
 import { productionBusinessRequirementsSql, productionFollowerRequirementsSql } from './production-order-list-query.js'
@@ -91,13 +95,17 @@ test('forbidden roles do not load export records', async () => {
   await assert.rejects(loadProductionInventoryExportRows(pool, config, { ...input, roles: ['sales'] }), /production_inventory_export_forbidden/)
 })
 
-async function fixture(t: test.TestContext, role: string, options: { rows?: unknown[]; authenticated?: boolean; fail?: boolean } = {}) {
-  const pool = { query: async (sql: string) => {
+async function fixture(t: test.TestContext, role: string, options: { rows?: unknown[]; authenticated?: boolean; fail?: boolean; assets?: Map<string, string> } = {}) {
+  const pool = { query: async (sql: string, values?: unknown[]) => {
     if (sql.includes('FROM auth_sessions')) return { rows: options.authenticated === false ? [] : [{ union_id: 'on_follower', user_id: 'user-1', name: '测试跟单', acting_as_role: null }] }
     if (sql.includes('FROM role_assignments')) return { rows: [{ code: role }] }
     if (sql.includes('AS sku')) {
       if (options.fail) throw new Error('database unavailable')
       return { rows: options.rows ?? [row()] }
+    }
+    if (sql.includes('FROM file_assets')) {
+      const storagePath = options.assets?.get(String(values?.[0]))
+      return { rows: storagePath ? [{ storage_path: storagePath, content_type: 'image/png', original_name: '图片.png' }] : [] }
     }
     return { rows: [] }
   } } as unknown as Pool
@@ -133,6 +141,7 @@ test('HTTP export retains all 39 selected rows with blank fields in a real XLSX'
     sku: index === 0 ? '00123' : index % 2 ? null : ' ',
     requirements: index === 0 ? '生产要求' : index % 2 ? ' ' : null,
     supplier: null, salesperson: null, purchaser: null,
+    payload: {},
   }))
   const request = await fixture(t, 'order_follower', { rows })
   const response = await request({ recordIds: rows.map((item) => item.id).reverse() })
@@ -149,6 +158,43 @@ test('HTTP export retains all 39 selected rows with blank fields in a real XLSX'
     assert.equal(sheet.getCell(`B${index}`).value, '业务要求\n第二行')
     for (const column of ['C', 'D', 'AA', 'AF', 'AG', 'CC']) assert.equal(sheet.getCell(`${column}${index}`).value, null)
   }
+})
+
+test('HTTP export downloads every local product, CAD and LOGO image as separate pictures', async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'aibj-inventory-images-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const assets = new Map<string, string>()
+  const refs = []
+  const colors = ['#ee6666', '#66cc66', '#6666ee', '#eeee66', '#ee66ee', '#66eeee']
+  for (const [index, background] of colors.entries()) {
+    const id = `aaaaaaaa-bbbb-4ccc-8ddd-${String(index + 1).padStart(12, '0')}`
+    const filename = path.join(directory, `${index}.png`)
+    await writeFile(filename, await sharp({ create: { width: 40, height: 20, channels: 4, background } }).png().toBuffer())
+    assets.set(id, filename)
+    refs.push({ asset_id: id, name: `图片${index + 1}.png` })
+  }
+  const request = await fixture(t, 'order_follower', { assets, rows: [
+    { ...row(), payload: { productImages: refs.slice(0, 2), cadImages: refs.slice(2, 4), customerLogos: refs.slice(4, 6) } },
+  ] })
+  const response = await request()
+  assert.equal(response.statusCode, 200)
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(response.rawPayload as never)
+  const sheet = workbook.worksheets[0]!
+  const pictures = sheet.getImages()
+  assert.deepEqual(pictures.map((picture) => [picture.range.tl.nativeCol, picture.range.tl.nativeRow]), [
+    [0, 1], [0, 1], [2, 1], [2, 1], [3, 1], [3, 1],
+  ])
+  const pixels = []
+  for (const picture of pictures) {
+    const media = workbook.getImage(picture.imageId as unknown as number)
+    const { data, info } = await sharp(Buffer.from(media.buffer!)).raw().toBuffer({ resolveWithObject: true })
+    assert.equal(info.width, 40)
+    assert.equal(info.height, 20)
+    pixels.push([...data.slice(0, 3)])
+  }
+  assert.deepEqual(pixels, [[238, 102, 102], [102, 204, 102], [102, 102, 238], [238, 238, 102], [238, 102, 238], [102, 238, 238]])
+  for (const cell of ['A2', 'C2', 'D2']) assert.equal(sheet.getCell(cell).value, null)
 })
 
 test('HTTP export handles expired login, forbidden role, missing records and database failure', async (t) => {

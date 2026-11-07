@@ -85,8 +85,8 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         categoryValues.push(value)
         return `$${categoryValues.length}`
       }))
-      const categoryWhere = categoryConditions.join(' AND ')
       const summaryValues = [...values]
+      const categoryWhere = categoryConditions.join(' AND ')
       const { listWhere, summaryWhere } = buildStatusWheres(conditions, 'pq.labor_status', status || null, (value) => addValue(value))
       if (parseIdsOnly(request.query.idsOnly)) {
         const idsPageSize = parseIdsPageSize(request.query.idsPageSize)
@@ -124,7 +124,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         facetValues.push(status)
         facetConditions.push(`pq.labor_status = $${facetValues.length}`)
       }
-      const [rows, totalResult, summaryResult, categoryResult, columnFilterFields] = await Promise.all([
+      const [rows, totalResult, summaryResult, categoryResult, allCountResult, columnFilterFields] = await Promise.all([
         pool.query(
           `SELECT ${laborSelect},
                   ${laborOrderTypeSql} AS list_order_type,
@@ -157,6 +157,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
             WHERE ${categoryWhere}`,
           categoryValues,
         ),
+        pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM ${laborFromSql} WHERE ${categoryWhere}`, categoryValues),
         loadSelectColumnFilterFields(pool, {
           fromSql: laborFromSql,
           expressions: laborColumnFilterExpressions,
@@ -186,7 +187,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
             rowCount: rows.rows.length,
           })
           : null,
-        summary: { ...summaryFromCounts(summaryResult.rows), byCategory: {
+        summary: { ...summaryFromCounts(summaryResult.rows, Number(allCountResult.rows[0]?.total ?? 0)), byCategory: {
           bulk: Number(categoryResult.rows[0]?.bulk ?? 0),
           sample: Number(categoryResult.rows[0]?.sample ?? 0),
           legacy: Number(categoryResult.rows[0]?.legacy ?? 0),
@@ -227,6 +228,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       conditions.push(...columnFilterSqlConditions(columnFilters, contractColumnFilterExpressions, addValue))
       const summaryValues = [...values]
       const summaryWhere = conditions.join(' AND ')
+      const statusSummaryConditions = [...conditions]
       if (category === 'changed') {
         conditions.push(contractChangedSql)
         facetConditions.push(contractChangedSql)
@@ -235,6 +237,9 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         conditions.push(contractUnassignedPurchaserSql)
         facetConditions.push(contractUnassignedPurchaserSql)
       }
+      if (category === 'changed') statusSummaryConditions.push(contractChangedSql)
+      if (category === 'unassigned-purchaser') statusSummaryConditions.push(contractUnassignedPurchaserSql)
+      const statusSummaryWhere = statusSummaryConditions.join(' AND ')
       const { listWhere } = buildStatusWheres(conditions, effectiveContractStatusSql, status || null, (value) => addValue(value))
       if (parseIdsOnly(request.query.idsOnly)) {
         const idsPageSize = parseIdsPageSize(request.query.idsPageSize)
@@ -270,7 +275,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         facetValues.push(status)
         facetConditions.push(`${effectiveContractStatusSql} = $${facetValues.length}`)
       }
-      const [rows, totalResult, summaryResult, unassignedResult, columnFilterFields] = await Promise.all([
+      const [rows, totalResult, allCountResult, summaryResult, categoryResult, unassignedResult, columnFilterFields] = await Promise.all([
         pool.query<LaborQueryRow>(
           `SELECT ${contractSelect},
                   ${laborListMaterialSql} AS list_material,
@@ -286,13 +291,19 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
           listValues,
         ),
         pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM ${contractFromSql} WHERE ${listWhere}`, values),
-        pool.query<{ status: string | null; total: string | number; changed_total: string | number; unassigned_total: string | number }>(
-          `SELECT ${effectiveContractStatusSql} AS status, COUNT(*)::int AS total,
-                  COUNT(*) FILTER (WHERE ${contractChangedSql})::int AS changed_total,
+        pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM ${contractFromSql} WHERE ${summaryWhere}`, summaryValues),
+        pool.query<{ status: string | null; total: string | number }>(
+          `SELECT ${effectiveContractStatusSql} AS status, COUNT(*)::int AS total
+             FROM ${contractFromSql}
+            WHERE ${statusSummaryWhere}
+            GROUP BY ${effectiveContractStatusSql}`,
+          summaryValues,
+        ),
+        pool.query<{ changed_total: string | number; unassigned_total: string | number }>(
+          `SELECT COUNT(*) FILTER (WHERE ${contractChangedSql})::int AS changed_total,
                   COUNT(*) FILTER (WHERE ${contractUnassignedPurchaserSql})::int AS unassigned_total
              FROM ${contractFromSql}
-            WHERE ${summaryWhere}
-            GROUP BY ${effectiveContractStatusSql}`,
+            WHERE ${summaryWhere}`,
           summaryValues,
         ),
         // Purchasers receive only a fixed global total: never apply their search
@@ -329,10 +340,10 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
             rowCount: rows.rows.length,
           })
           : null,
-        summary: { ...summaryFromContractCounts(summaryResult.rows), byCategory: {
-          changed: summaryResult.rows.reduce((sum, row) => sum + Number(row.changed_total ?? 0), 0),
+        summary: { ...summaryFromContractCounts(summaryResult.rows, Number(allCountResult.rows[0]?.total ?? 0)), byCategory: {
+          changed: Number(categoryResult.rows[0]?.changed_total ?? 0),
           unassignedPurchaser: canViewUnassignedPurchaser
-            ? summaryResult.rows.reduce((sum, row) => sum + Number(row.unassigned_total ?? 0), 0)
+            ? Number(categoryResult.rows[0]?.unassigned_total ?? 0)
             : Number(unassignedResult?.rows[0]?.unassigned_total ?? 0),
         } },
         columnFilterFields,

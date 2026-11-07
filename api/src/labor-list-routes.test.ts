@@ -1,6 +1,45 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
+import Fastify from 'fastify'
+import cookie from '@fastify/cookie'
+import { loadConfig } from '../../shared/config.js'
+import { registerLaborListRoutes } from './labor-list-routes.js'
+
+async function requestLabor(query: string) {
+  const captured: Array<{ sql: string; params: unknown[] }> = []
+  const pool = {
+    query: async (sql: string, params: unknown[] = []) => {
+      captured.push({ sql, params })
+      if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on-admin', name: '管理员', user_id: 'admin-id', acting_as_role: null }] }
+      if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'super_admin' }] }
+      if (sql.includes('AS bulk') && sql.includes('AS sample') && sql.includes('AS legacy')) return { rows: [{ bulk: 2, sample: 3, legacy: 4 }] }
+      if (sql.includes('GROUP BY pq.labor_status')) {
+        return /NULLIF\(BTRIM\(l\.legacy_labor_id\), ''\) IS NULL AND/.test(sql)
+          ? { rows: [{ status: '审核通过', total: 2 }, { status: '报价处理', total: 1 }] }
+          : { rows: [{ status: '审核通过', total: 5 }, { status: '报价处理', total: 5 }] }
+      }
+      if (sql.includes('SELECT COUNT(*)::text AS total')) {
+        const where = sql.slice(sql.lastIndexOf('WHERE'))
+        if (/pq\.labor_status = \$\d+/.test(where) && /legacy_labor_id/.test(where)) return { rows: [{ total: '1' }] }
+        if (/pq\.labor_status = \$\d+/.test(where)) return { rows: [{ total: '3' }] }
+        if (/legacy_labor_id/.test(where)) return { rows: [{ total: '2' }] }
+        return { rows: [{ total: '10' }] }
+      }
+      return { rows: [] }
+    },
+  } as never
+  const app = Fastify()
+  await app.register(cookie)
+  const config = loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8793', AUTH_SESSION_COOKIE: 'test_session' })
+  await registerLaborListRoutes(app, config, pool)
+  try {
+    const response = await app.inject({ method: 'GET', url: `/api/labor-fee-confirmations${query}`, headers: { cookie: 'test_session=session-test' } })
+    return { response, captured }
+  } finally {
+    await app.close()
+  }
+}
 
 test('contract entry time cursor preserves PostgreSQL timestamp precision', () => {
   const source = fs.readFileSync(new URL('./labor-list-routes.ts', import.meta.url), 'utf8')
@@ -38,6 +77,40 @@ test('labor list summary counts ignore the selected status filter', () => {
   assert.match(source, /summaryFromContractCounts/)
   assert.match(source, /CONTRACT_WORKSPACE_VISIBLE_SQL/)
   assert.doesNotMatch(source, /summary\(records, 'laborStatus'\)/)
+})
+
+test('labor total and category facets ignore selected category and status while status counts follow category', async () => {
+  const filters = encodeURIComponent(JSON.stringify([{ field: 'sku', values: ['ABC'] }]))
+  const variants = [
+    '',
+    '?category=bulk',
+    '?status=审核通过',
+    `?query=GSR&columnFilters=${filters}&category=bulk&status=审核通过`,
+  ]
+
+  for (const query of variants) {
+    const { response, captured } = await requestLabor(query)
+    assert.equal(response.statusCode, 200, response.body)
+    const summary = response.json().summary
+    assert.equal(summary.total, 10)
+    assert.deepEqual(summary.byCategory, { bulk: 2, sample: 3, legacy: 4 })
+
+    const allCount = captured.find(({ sql }) => sql.includes('SELECT COUNT(*)::text AS total') && !/legacy_labor_id/.test(sql.slice(sql.lastIndexOf('WHERE'))) && !/pq\.labor_status = \$\d+/.test(sql.slice(sql.lastIndexOf('WHERE'))))
+    const categoryCount = captured.find(({ sql }) => sql.includes('AS bulk') && sql.includes('AS sample') && sql.includes('AS legacy'))
+    const statusCount = captured.find(({ sql }) => sql.includes('GROUP BY pq.labor_status'))
+    assert.ok(allCount)
+    assert.ok(categoryCount)
+    assert.ok(statusCount)
+    for (const facet of [allCount, categoryCount]) {
+      assert.doesNotMatch(facet.sql.slice(facet.sql.lastIndexOf('WHERE')), /legacy_labor_id/)
+      assert.doesNotMatch(facet.sql.slice(facet.sql.lastIndexOf('WHERE')), /pq\.labor_status = \$\d+/)
+      if (query.includes('GSR')) assert.equal(facet.params.includes('%gsr%'), true, `${facet.sql}\n${JSON.stringify(facet.params)}`)
+      if (query.includes('columnFilters')) assert.equal(facet.params.includes('%ABC%'), true, `${facet.sql}\n${JSON.stringify(facet.params)}`)
+    }
+    assert.equal(/legacy_labor_id/.test(statusCount.sql.slice(statusCount.sql.lastIndexOf('WHERE'))), query.includes('category=bulk'))
+    assert.doesNotMatch(statusCount.sql.slice(statusCount.sql.lastIndexOf('WHERE')), /pq\.labor_status = \$\d+/)
+    assert.equal(statusCount.params.some((value) => value === '审核通过'), false)
+  }
 })
 
 test('labor and contract list keyset binds do not mutate COUNT values', () => {

@@ -1,42 +1,50 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import sharp from 'sharp'
-import { combineProductionInventoryImages } from './production-inventory-export-images.js'
+import { prepareProductionInventoryImages } from './production-inventory-export-images.js'
 
-test('inventory export combines product, logo and CAD attachments into one PNG', async () => {
+test('inventory export prepares every image independently and preserves attachment order and content', async () => {
   const colors = ['#e66', '#6c6', '#66e']
   const buffers = await Promise.all(colors.map((background) => sharp({ create: { width: 20, height: 20, channels: 4, background } }).png().toBuffer()))
-  const result = await combineProductionInventoryImages(
-    [{ fileToken: 'product' }, { fileToken: 'logo' }, { fileToken: 'cad' }].map((ref) => [ref]),
-    async (ref) => buffers[['product', 'logo', 'cad'].indexOf(ref.fileToken)]!,
+  const result = await prepareProductionInventoryImages(
+    [{ fileToken: 'first' }, { fileToken: 'second' }, { fileToken: 'third' }],
+    async (ref) => buffers[['first', 'second', 'third'].indexOf(ref.fileToken)]!,
   )
-  assert.equal(result?.extension, 'png')
-  assert.ok(result?.buffer.length)
-  const metadata = await sharp(result!.buffer).metadata()
-  assert.deepEqual({ width: metadata.width, height: metadata.height }, { width: 1200, height: 720 })
+  assert.equal(result.images.length, 3)
+  assert.equal(result.text, '')
+  const pixels = await Promise.all(result.images.map(async (image) => {
+    assert.equal(image.width, 20)
+    assert.equal(image.height, 20)
+    const metadata = await sharp(image.buffer).metadata()
+    assert.equal(metadata.format, 'png')
+    const { data } = await sharp(image.buffer).raw().toBuffer({ resolveWithObject: true })
+    return [...data.slice(0, 3)]
+  }))
+  assert.deepEqual(pixels, [[238, 102, 102], [102, 204, 102], [102, 102, 238]])
 })
 
-test('inventory export loads every product image while retaining the first logo and CAD images', async () => {
-  const refs = [
-    { fileToken: 'product-1' },
-    { fileToken: 'product-2' },
-    { fileToken: 'product-3' },
-    { fileToken: 'logo-1' },
-    { fileToken: 'cad-1' },
-  ]
-  const loaded: string[] = []
-  const productBuffers = await Promise.all(['#e66', '#6c6', '#66e'].map((background) => sharp({ create: { width: 20, height: 20, channels: 4, background } }).png().toBuffer()))
-  const result = await combineProductionInventoryImages(
-    [refs.slice(0, 3), [refs[3]!, { fileToken: 'logo-2' }], [refs[4]!, { fileToken: 'cad-2' }]],
-    async (ref) => { loaded.push(ref.fileToken); return ref.fileToken.startsWith('product-') ? productBuffers[Number(ref.fileToken.at(-1)) - 1]! : productBuffers[0]! },
+test('inventory image preparation reports missing, corrupt and failed attachments without losing later images', async () => {
+  const good = await sharp({ create: { width: 1000, height: 500, channels: 4, background: '#e66' } }).jpeg().toBuffer()
+  const failures: string[] = []
+  const result = await prepareProductionInventoryImages(
+    ['missing', 'corrupt', 'offline', 'good', 'empty'].map((fileToken) => ({ fileToken, name: `${fileToken}.png` })),
+    async (ref) => {
+      if (ref.fileToken === 'missing') return null
+      if (ref.fileToken === 'empty') return Buffer.alloc(0)
+      if (ref.fileToken === 'offline') throw new Error('offline')
+      return ref.fileToken === 'good' ? good : Buffer.from('corrupt')
+    },
+    (name) => { failures.push(name) },
   )
-  assert.deepEqual(loaded, ['product-1', 'product-2', 'product-3', 'logo-1', 'cad-1'])
-  assert.ok(result?.buffer.length)
-  const metadata = await sharp(result!.buffer).metadata()
-  assert.deepEqual({ width: metadata.width, height: metadata.height }, { width: 1200, height: 720 })
-  const { data, info } = await sharp(result!.buffer).raw().toBuffer({ resolveWithObject: true })
-  const centerPixel = (x: number, y: number) => [...data.slice((y * info.width + x) * info.channels, (y * info.width + x + 1) * info.channels)].slice(0, 3)
-  assert.deepEqual(centerPixel(200, 116), [238, 102, 102])
-  assert.deepEqual(centerPixel(200, 348), [102, 204, 102])
-  assert.deepEqual(centerPixel(200, 580), [102, 102, 238])
+  assert.equal(result.images.length, 1)
+  assert.deepEqual({ width: result.images[0]!.width, height: result.images[0]!.height }, { width: 480, height: 240 })
+  assert.deepEqual(failures, ['missing.png', 'corrupt.png', 'offline.png', 'empty.png'])
+  for (const name of failures) assert.ok(result.text.includes(`${name}（图片未导出`))
+})
+
+test('empty inventory image groups remain blank and unnamed failures use a readable fallback', async () => {
+  assert.deepEqual(await prepareProductionInventoryImages([], async () => { throw new Error('must not load') }), { images: [], text: '' })
+  const result = await prepareProductionInventoryImages([{ fileToken: 'missing' }], async () => null)
+  assert.match(result.text, /^图片1（图片未导出/)
+  assert.doesNotMatch(result.text, /missing/)
 })

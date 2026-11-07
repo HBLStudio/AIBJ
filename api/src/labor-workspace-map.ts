@@ -318,15 +318,15 @@ export function splitLaborStatusFilter(baseConditions: string[], baseValues: Arr
   }
 }
 
-export function summaryFromCounts(rows: Array<{ status: string | null; total: string | number }>) {
+export function summaryFromCounts(rows: Array<{ status: string | null; total: string | number }>, totalOverride?: number) {
   const byStatus: Record<string, number> = {}
   for (const row of rows) {
     byStatus[row.status ?? '未知'] = Number(row.total)
   }
-  return { total: Object.values(byStatus).reduce((sum, value) => sum + value, 0), byStatus }
+  return { total: totalOverride ?? Object.values(byStatus).reduce((sum, value) => sum + value, 0), byStatus }
 }
 
-export function summaryFromContractCounts(rows: Array<{ status: string | null; total: string | number }>) {
+export function summaryFromContractCounts(rows: Array<{ status: string | null; total: string | number }>, totalOverride?: number) {
   const byStatus: Record<string, number> = {}
   let total = 0
   for (const row of rows) {
@@ -335,5 +335,5 @@ export function summaryFromContractCounts(rows: Array<{ status: string | null; t
     byStatus[status] = (byStatus[status] ?? 0) + count
     total += count
   }
-  return { total, byStatus }
+  return { total: totalOverride ?? total, byStatus }
 }

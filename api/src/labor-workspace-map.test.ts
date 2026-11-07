@@ -407,6 +407,13 @@ test('summaryFromCounts totals all statuses including unknown', () => {
   )
 })
 
+test('labor summary keeps the all count independent from the selected category status counts', () => {
+  assert.deepEqual(
+    summaryFromCounts([{ status: '报价处理', total: 7 }, { status: '审核通过', total: 3 }], 18),
+    { total: 18, byStatus: { 报价处理: 7, 审核通过: 3 } },
+  )
+})
+
 test('contract list mapping defaults empty status and labor type', () => {
   const mapped = mapContractList({
     id: 'c-1',
@@ -671,6 +678,13 @@ test('contract summary counts empty and unknown statuses as 未下发', () => {
       { status: '未下发', total: 1 },
     ]),
     { total: 3, byStatus: { 已撤回: 2, 未下发: 1 } },
+  )
+})
+
+test('contract summary keeps the all count independent from category status counts', () => {
+  assert.deepEqual(
+    summaryFromContractCounts([{ status: '未下发', total: 3 }, { status: '已下发', total: 2 }], 12),
+    { total: 12, byStatus: { 未下发: 3, 已下发: 2 } },
   )
 })
 
