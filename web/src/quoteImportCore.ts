@@ -58,7 +58,7 @@ async function mediaToImage(zip: JSZip, mediaPath: string, id: string): Promise<
   return { id, name: mediaPath.split('/').pop() ?? 'Excel 图片', url: `data:${mime};base64,${await mediaFile.async('base64')}` }
 }
 
-async function openExcelZip(buffer: ArrayBuffer) {
+async function openExcelZip(buffer: ArrayBuffer, limitBytes = true) {
   const zip = await JSZip.loadAsync(buffer)
   const entries = Object.values(zip.files)
   if (entries.length > MAX_EXCEL_IMPORT_IMAGES * 4) throw new Error('Excel 文件内容过大，请拆分后再导入。')
@@ -66,7 +66,7 @@ async function openExcelZip(buffer: ArrayBuffer) {
     const size = Number((entry as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize ?? 0)
     return total + (Number.isFinite(size) ? size : 0)
   }, 0)
-  if (uncompressedBytes > MAX_EXCEL_IMPORT_UNCOMPRESSED_BYTES) throw new Error('Excel 解压内容过大，请拆分后再导入。')
+  if (limitBytes && uncompressedBytes > MAX_EXCEL_IMPORT_UNCOMPRESSED_BYTES) throw new Error('Excel 解压内容过大，请拆分后再导入。')
   return zip
 }
 
@@ -154,8 +154,8 @@ export type ExcelSheetImages = {
   dispimgCells: Map<string, string>
 }
 
-export async function loadExcelSheetImages(buffer: ArrayBuffer): Promise<ExcelSheetImages> {
-  const zip = await openExcelZip(buffer)
+export async function loadExcelSheetImages(buffer: ArrayBuffer, options: { limitBytes?: boolean } = {}): Promise<ExcelSheetImages> {
+  const zip = await openExcelZip(buffer, options.limitBytes)
   const [drawings, cells, dispimgCells] = await Promise.all([extractDrawingImages(zip), extractCellImages(zip), extractDispimgCells(zip)])
   return { embeddedImages: drawings.images, embeddedImageCrops: drawings.crops, cellImages: cells.images, cellImageCrops: cells.crops, dispimgCells }
 }

@@ -16,6 +16,7 @@ import { productionCreationAttachmentSlots, productionWorkspaceCreationRoles } f
 import { ensureLocalLaborRecord } from './local-labor-record.js'
 import { findSupplierRoster } from './purchaser-users.js'
 import { initializeCreationLaborData } from './production-creation-labor.js'
+import { readBoundedProductionAttachment } from './production-upload-buffer.js'
 
 
 const MAX_ORDER_ATTACHMENT_TOTAL_BYTES = 16 * 1024 * 1024
@@ -47,7 +48,7 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
       let totalBytes = 0
       let payloadSeen = false
       try {
-        for await (const part of request.parts()) {
+        for await (const part of request.parts({ limits: { fileSize: Infinity } })) {
           if (part.type === 'field' && part.fieldname === 'payload') {
             if (payloadSeen || part.valueTruncated) return inputError('production_order_payload_invalid')
             payloadSeen = true
@@ -57,14 +58,15 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
             if (!['productImages', 'customerLogos', 'dxfFiles', 'packagingImages', 'cadImages'].includes(slot)) return reply.code(400).send({ error: 'production_order_attachment_invalid' })
             if (uploadedFiles.filter((file) => file.slot === slot).length >= MAX_ORDER_IMAGE_COUNT) return reply.code(413).send({ error: 'too_many_production_order_attachments' })
             if (slot !== 'dxfFiles' && !part.mimetype.startsWith('image/')) return reply.code(415).send({ error: 'production_order_image_type_invalid' })
-            const buffer = await part.toBuffer()
-            totalBytes += buffer.byteLength
-            if (totalBytes > MAX_ORDER_ATTACHMENT_TOTAL_BYTES) return reply.code(413).send({ error: 'production_order_attachments_too_large' })
+            const buffer = slot === 'productImages' ? await part.toBuffer()
+              : await readBoundedProductionAttachment(part.file, MAX_ORDER_ATTACHMENT_TOTAL_BYTES - totalBytes)
+            if (slot !== 'productImages') totalBytes += buffer.byteLength
             uploadedFiles.push({ slot: slot as Slot, filename: part.filename || 'attachment.bin', mimetype: part.mimetype, buffer })
           }
         }
         if (!payloadSeen) return inputError('production_order_payload_invalid')
       } catch (error) {
+        if (error instanceof Error && error.message === 'production_order_attachments_too_large') return inputError(error.message, 413)
         const limit = multipartLimitError(error)
         if (limit === 'image_too_large') return inputError('production_order_attachment_too_large', 413)
         if (limit === 'image_too_many') return inputError('too_many_production_order_attachments', 413)

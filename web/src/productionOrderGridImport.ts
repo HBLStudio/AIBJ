@@ -22,11 +22,11 @@ export async function parseProductionOrderGridBuffer(fileName: string, buffer: A
   const gridAttachmentColumns = creationGridAttachmentColumns(role)
   const productionGridImportColumns = [...gridColumns.map(({ label }) => label), ...gridAttachmentColumns.filter(({ slot }) => slot !== 'dxfFiles').map(({ label }) => label)]
   if (!/\.xlsx$/i.test(fileName)) throw new Error('仅支持 .xlsx 文件，请将旧 .xls 文件另存为 .xlsx。')
-  if (buffer.byteLength > MAX_EXCEL_IMPORT_BYTES) throw new Error(excelImportFileTooLargeMessage())
+  if (role !== 'sales' && buffer.byteLength > MAX_EXCEL_IMPORT_BYTES) throw new Error(excelImportFileTooLargeMessage())
   let images: Awaited<ReturnType<typeof loadExcelSheetImages>>
   let cells: unknown[][]
   try {
-    images = await loadExcelSheetImages(buffer)
+    images = await loadExcelSheetImages(buffer, { limitBytes: role !== 'sales' })
     cells = await readSheet(buffer)
   } catch (reason) {
     if (reason instanceof Error && /^Excel .*过大/.test(reason.message)) throw reason
@@ -47,11 +47,23 @@ export async function parseProductionOrderGridBuffer(fileName: string, buffer: A
     const { parseLegacyProductionRoleRows } = await import('./productionRoleLegacyImport')
     return parseLegacyProductionRoleRows(fileName, buffer, role, cells)
   }
-  const missing = productionGridImportColumns.filter((label) => label !== '跟单员' && !headers.includes(label))
+  const productColumns = headers.flatMap((label, column) => {
+    if (label === '产品图') return [{ slot: 'productImages' as const, label, column, order: 0 }]
+    const match = /^产品图([1-9]\d*)$/.exec(label)
+    if (match && Number.isSafeInteger(Number(match[1]))) return [{ slot: 'productImages' as const, label, column, order: Number(match[1]) }]
+    if (label.startsWith('产品图')) throw new Error(`${label}列名无效，请使用产品图或产品图1、产品图2等正整数编号。`)
+    return []
+  }).sort((a, b) => a.order - b.order)
+  const missing = productionGridImportColumns.filter((label) => label !== '跟单员' && (label === '产品图' ? !productColumns.length : !headers.includes(label)))
   if (missing.length) throw new Error(`模板缺少列：${missing.join('、')}。请下载新版模板。`)
   if (new Set(headers.filter(Boolean)).size !== headers.filter(Boolean).length) throw new Error('模板存在重复列名，请检查首行表头。')
   const indexes = productionGridImportColumns.map((label) => headers.indexOf(label))
-  const imageColumns = new Set(gridAttachmentColumns.filter(({ slot }) => slot !== 'dxfFiles').map(({ label }) => headers.indexOf(label)))
+  type ImageColumn = { slot: (typeof gridAttachmentColumns)[number]['slot']; label: string; column: number }
+  const attachmentColumns = gridAttachmentColumns.filter(({ slot }) => slot !== 'dxfFiles').flatMap<ImageColumn>(({ slot, label }) => (
+    slot === 'productImages' ? productColumns.map(({ slot, label, column }) => ({ slot, label, column }))
+      : [{ slot, label, column: headers.indexOf(label) }]
+  ))
+  const imageColumns = new Set(attachmentColumns.map(({ column }) => column))
   const offsets = new Set(cells.slice(1).map((_, index) => index + 1))
   for (const key of [...images.embeddedImages.keys(), ...images.dispimgCells.keys()]) {
     const [row, col] = key.split(':').map(Number)
@@ -62,11 +74,10 @@ export async function parseProductionOrderGridBuffer(fileName: string, buffer: A
   let populated = 0
   for (const offset of [...offsets].sort((a, b) => a - b)) {
     const values = indexes.map((index) => String(cells[offset]?.[index] ?? '').trim())
-    const attachments = await Promise.all(gridAttachmentColumns.filter(({ slot }) => slot !== 'dxfFiles').map(async ({ slot, label }) => {
-      const column = headers.indexOf(label)
+    const attachments = await Promise.all(attachmentColumns.map(async ({ slot, label, column }) => {
       return { slot, label, value: String(cells[offset]?.[column] ?? '').trim(), image: await excelDraftImageAt(images, offset, column, String(cells[offset]?.[column] ?? '')) }
     }))
-    if (!values.some(Boolean) && !attachments.some(({ image }) => image)) continue
+    if (!values.some(Boolean) && !attachments.some(({ image, value }) => image || value)) continue
     if (++populated > GRID_MAX_ROWS) throw new Error(`一次最多导入 ${GRID_MAX_ROWS} 行生产单。`)
     try {
       const textValues = values.slice(0, gridColumns.length)
@@ -77,7 +88,7 @@ export async function parseProductionOrderGridBuffer(fileName: string, buffer: A
         if (!image && value) throw new Error(`${label}列请嵌入实际图片，不能填写文件名或路径。`)
         return image ? [{ slot, file: imageFile(image.url, image.name || `${label}-${offset + 1}.png`) }] : []
       })
-      validateGridAttachments(row.attachments)
+      validateGridAttachments(row.attachments, { unlimitedProductImages: role === 'sales' })
       orders.push(row)
     } catch (reason) { errors.push(`Excel 第 ${offset + 1} 行：${reason instanceof Error ? reason.message : '读取失败，请检查该行内容。'}`) }
   }

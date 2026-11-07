@@ -200,13 +200,14 @@ export function pasteGridCells(rows: GridRow[], startRow: number, startColumn: n
   return next
 }
 
-export function validateGridAttachments(attachments: ProductionOrderFile[]) {
+export function validateGridAttachments(attachments: ProductionOrderFile[], options: { unlimitedProductImages?: boolean } = {}) {
   for (const { slot, file } of attachments) {
     if (slot !== 'dxfFiles' && !file.type.startsWith('image/')) throw new Error('产品图片和LOGO图仅支持图片文件。')
     if (!file.size) throw new Error(`文件“${file.name}”为空，请重新选择。`)
   }
   if (allGridAttachmentColumns.some(({ slot }) => attachments.filter((item) => item.slot === slot).length > 10)) throw new Error('每行每类附件最多 10 个。')
-  if (attachments.reduce((size, item) => size + item.file.size, 0) > 16 * 1024 * 1024) throw new Error('每行附件总大小不能超过 16MB。')
+  const bounded = options.unlimitedProductImages ? attachments.filter(({ slot }) => slot !== 'productImages') : attachments
+  if (bounded.reduce((size, item) => size + item.file.size, 0) > 16 * 1024 * 1024) throw new Error(options.unlimitedProductImages ? '每行非产品图附件总大小不能超过 16MB。' : '每行附件总大小不能超过 16MB。')
 }
 
 export function fillGridDown(rows: GridRow[], sourceRow: number, endRow: number, column: number, role: ProductionCreationRole = 'sales', columnOrder?: readonly string[], displayColumns?: GridDisplayColumn[]): GridRow[] {
@@ -223,7 +224,7 @@ export function fillGridDown(rows: GridRow[], sourceRow: number, endRow: number,
     if (!attachment) return row
     const attachments = [...(row.attachments ?? []).filter((item) => item.slot !== attachment.slot),
       ...(source.attachments ?? []).filter((item) => item.slot === attachment.slot)]
-    validateGridAttachments(attachments)
+    validateGridAttachments(attachments, { unlimitedProductImages: role === 'sales' })
     return { ...row, attachments, result: undefined }
   })
 }

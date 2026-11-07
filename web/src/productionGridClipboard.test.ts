@@ -5,6 +5,15 @@ import { pasteProductionGridClipboard } from './productionGridClipboard'
 
 const image = (name = 'image.png') => new File(['image'], name, { type: 'image/png' })
 
+test('large product paste is allowed for sales production and rejected for labor entry', () => {
+  const file = new File([new Uint8Array(17 * 1024 * 1024)], 'large.png', { type: 'image/png' })
+  const source = [newGridRow()]
+  const rows = pasteProductionGridClipboard(source, 0, 0, null, [[[file]]], [], 'sales', ['productImages'])
+  assert.equal(rows[0].attachments![0].file, file)
+  assert.deepEqual(source[0].attachments, [])
+  assert.throws(() => pasteProductionGridClipboard(source, 0, 0, null, [[[file]]], [], 'design_dev', ['productImages']), /16MB/)
+})
+
 test('mixed image and text paste follows interleaved user columns', () => {
   const product = image(), packaging = image('pack.png')
   const rows = pasteProductionGridClipboard([newGridRow()], 0, 0, [['product.png', '3.5', 'pack.png', 'SKU-1']], [[[product], [], [packaging], []]], [], 'design_dev', ['productImages', 'supplierUnitPrice', 'packagingImages', 'sku'])

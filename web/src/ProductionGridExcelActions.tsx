@@ -32,7 +32,7 @@ export function ProductionGridExcelActions({ creationRole = 'sales', disabled, h
         const file = event.currentTarget.files?.[0]
         event.currentTarget.value = ''
         if (file) void run(async () => {
-          if (file.size > MAX_EXCEL_IMPORT_BYTES) throw new Error(excelImportFileTooLargeMessage())
+          if (creationRole !== 'sales' && file.size > MAX_EXCEL_IMPORT_BYTES) throw new Error(excelImportFileTooLargeMessage())
           const { parseProductionOrderGridBuffer } = await import('./productionOrderGridImport')
           onImported(await parseProductionOrderGridBuffer(file.name, await file.arrayBuffer(), creationRole, handlers))
         }, 'Excel 解析失败，请检查文件是否损坏并重新导入。')

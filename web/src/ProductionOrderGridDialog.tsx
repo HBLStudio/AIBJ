@@ -113,7 +113,7 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
     if (!files.length || busyRef.current || !row || row.ok) return
     try {
       const attachments = [...(row.attachments ?? []), ...files.map((file) => ({ slot, file }))]
-      validateGridAttachments(attachments)
+      validateGridAttachments(attachments, { unlimitedProductImages: role === 'sales' })
       setRows((current) => current.map((item) => item.rowId === rowId ? { ...item, attachments, result: undefined } : item))
       setMessage('')
     } catch (reason) { setMessage(reason instanceof Error ? reason.message : '添加附件失败，请重试。') }
@@ -169,7 +169,7 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
         const parsed = productionCreationInputSchema.safeParse({ ...row, creationRole: role, orderType: row.orderType[0], needsMold: row.needsMold ?? undefined })
         const errors = parsed.success ? [] : parsed.error.issues.map((issue) => manualProductionErrorMessages[issue.message] ?? '请检查本行字段。')
         if (!(row.attachments ?? []).some((item) => item.slot === 'productImages')) errors.push('请上传产品图片。')
-        try { validateGridAttachments(row.attachments ?? []) }
+        try { validateGridAttachments(row.attachments ?? [], { unlimitedProductImages: role === 'sales' }) }
         catch (reason) { errors.push(reason instanceof Error ? reason.message : '请检查本行附件。') }
         if (!parsed.success || errors.length) {
           next[index] = { ...row, result: [...new Set(errors)].join(' ') }; continue

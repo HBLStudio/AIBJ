@@ -2,6 +2,24 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { creationGridColumns, creationGridDisplayColumns, fillGridDown, gridAttachmentColumns, gridColumns, newGridRow, parseGridClipboard, pasteGridCells, requiredGridFields, updateGridCell, validateGridAttachments } from './productionOrderGridModel'
 
+test('the shared default still rejects large product images for labor entry', () => {
+  const large = new File([new Uint8Array(17 * 1024 * 1024)], 'large.png', { type: 'image/png' })
+  assert.throws(() => validateGridAttachments([{ slot: 'productImages', file: large }]), /16MB/)
+  const source = { ...newGridRow(), attachments: [{ slot: 'productImages' as const, file: large }] }
+  const rows = fillGridDown([source, newGridRow()], 0, 1, 0, 'sales', ['productImages'])
+  assert.equal(rows[1].attachments![0].file, large)
+  assert.throws(() => fillGridDown([source, newGridRow()], 0, 1, 0, 'quoter', ['productImages']), /16MB/)
+})
+
+test('product images have no byte limit while other attachments retain their existing limit', () => {
+  const bytes = new Uint8Array(17 * 1024 * 1024)
+  const large = new File([bytes], 'large.png', { type: 'image/png' })
+  assert.doesNotThrow(() => validateGridAttachments([{ slot: 'productImages', file: large }], { unlimitedProductImages: true }))
+  assert.doesNotThrow(() => validateGridAttachments([{ slot: 'productImages', file: large }, { slot: 'customerLogos', file: new File(['logo'], 'logo.png', { type: 'image/png' }) }], { unlimitedProductImages: true }))
+  assert.throws(() => validateGridAttachments([{ slot: 'customerLogos', file: large }]), /16MB/)
+  assert.throws(() => validateGridAttachments(Array.from({ length: 11 }, () => ({ slot: 'productImages' as const, file: large }))), /最多 10/)
+})
+
 test('boolean clipboard headers accept both new labels and historical question prefixes', () => {
   for (const [cad, mold] of [['需要确认CAD', '需要确认模具'], ['是否需要确认CAD', '是否需要确认模具'], ['是否需要确认 CAD', '是否需要模具']]) {
     const [row] = pasteGridCells([newGridRow()], 0, 0, [['订单类型', cad, mold], ['大货', '否', '是']])

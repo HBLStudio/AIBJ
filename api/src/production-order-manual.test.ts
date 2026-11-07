@@ -43,6 +43,40 @@ async function fixture(options: { gray?: boolean; policy?: boolean; testOnly?: b
 const headers = { cookie: 'test_session=test' }
 const input = { handlerId: 'on-follow', sku: 'MANUAL-1', material: 'S925', style: '戒指', productionRequirements: '本地生产要求', orderType: '样品', needsCadConfirmation: true, needsMold: true, urgency: '正常交期', orderQuantity: '1' }
 
+test('manual grid persists product images above 16MB and verifies every uploaded byte', async () => {
+  const f = await fixture()
+  try {
+    const form = formPayload()
+    const image = Buffer.alloc(17 * 1024 * 1024, 65)
+    const response = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...form, payload: Buffer.concat([
+      Buffer.from(form.payload.toString().split('image-bytes')[0]), image,
+      Buffer.from(form.payload.toString().split('image-bytes')[1]),
+    ]) })
+    assert.equal(response.statusCode, 201, response.body)
+    const asset = f.queries.find(({ sql }) => sql.includes('INSERT INTO file_assets'))!
+    assert.equal(asset.params[4], image.length)
+    assert.deepEqual(await fs.readFile(path.join(f.directory, String(asset.params[1]))), image)
+  } finally { await f.cleanup() }
+})
+
+test('manual grid still rejects other attachment types above their combined byte limit', async () => {
+  const f = await fixture()
+  try {
+    const form = formPayload()
+    const boundaryEnd = Buffer.from('--aibj-manual-boundary--\r\n')
+    const payload = Buffer.concat([
+      form.payload.subarray(0, form.payload.length - boundaryEnd.length),
+      Buffer.from('--aibj-manual-boundary\r\nContent-Disposition: form-data; name="customerLogos"; filename="logo.png"\r\nContent-Type: image/png\r\n\r\n'),
+      Buffer.alloc(17 * 1024 * 1024, 65), Buffer.from('\r\n'), boundaryEnd,
+    ])
+    const response = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...form, payload })
+    assert.equal(response.statusCode, 413, response.body)
+    assert.equal(response.json().error, 'production_order_attachments_too_large')
+    assert.equal(f.queries.some(({ sql }) => sql === 'BEGIN'), false)
+    assert.deepEqual(await fs.readdir(f.directory), [])
+  } finally { await f.cleanup() }
+})
+
 test('manual grid creation accepts arbitrary DXF attachments and preserves their metadata', async () => {
   const f = await fixture()
   try {
@@ -238,7 +272,7 @@ for (const [field, value, code] of [
   })
 }
 
-test('manual create distinguishes corrupt payload and upload size errors from field validation', async () => {
+test('manual create distinguishes corrupt payload and permits product images above the multipart default size', async () => {
   const f = await fixture({ fileSize: 2 })
   try {
     const form = formPayload()
@@ -246,10 +280,9 @@ test('manual create distinguishes corrupt payload and upload size errors from fi
     assert.equal(malformed.statusCode, 400)
     assert.equal(malformed.json().error, 'production_order_payload_invalid')
     assert.ok(malformed.json().requestId)
-    const oversized = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...form })
-    assert.equal(oversized.statusCode, 413)
-    assert.equal(oversized.json().error, 'production_order_attachment_too_large')
     assert.equal(f.queries.some(({ sql }) => sql === 'BEGIN'), false)
+    const uploaded = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...form })
+    assert.equal(uploaded.statusCode, 201, uploaded.body)
   } finally { await f.cleanup() }
 })
 

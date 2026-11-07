@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import ExcelJS from 'exceljs'
+import JSZip from 'jszip'
 import { readSheet } from 'read-excel-file/browser'
 import { makePng } from '../../shared/test-image-bytes'
 import { MAX_EXCEL_IMPORT_BYTES } from '../../shared/upload-limits'
@@ -13,7 +14,7 @@ const values: Record<string, string> = {
   下单数量: '2', 款式: '戒指', 材质: 'S925', 预计大货数量: '50', 马帮单号: 'MB-001', 马帮订单: 'MB-001',
   售价: '12.5', 售价单位: 'EUR', 客户版费: '0', 生产要求: '第一行\n第二行', 报价明细: '工费说明', 业务备注: '客户备注', 备注: '客户备注',
 }
-async function workbook(options: { headers?: string[]; count?: number; images?: boolean; overrides?: Record<string, string>; gap?: boolean } = {}) {
+async function workbook(options: { headers?: string[]; count?: number; images?: boolean; overrides?: Record<string, string>; gap?: boolean; skipFirstImageColumn?: string } = {}) {
   const book = new ExcelJS.Workbook()
   const sheet = book.addWorksheet('生产单')
   const columns = options.headers ?? [...headers]
@@ -21,10 +22,11 @@ async function workbook(options: { headers?: string[]; count?: number; images?: 
   if (options.gap) sheet.addRow([])
   for (let i = 0; i < (options.count ?? 1); i++) {
     const row = sheet.addRow(columns.map((name) => ({ ...values, ...options.overrides })[name] ?? ''))
-    if (options.images !== false) for (const label of ['产品图', 'LOGO图', '客户 Logo']) {
+    if (options.images !== false) for (const label of columns.filter((name) => /^(产品图\d*|LOGO图|客户 Logo)$/.test(name))) {
+      if (i === 0 && label === options.skipFirstImageColumn) continue
       const col = columns.indexOf(label)
       if (col >= 0) {
-        const imageId = book.addImage({ base64: `data:image/png;base64,${makePng(40, 40).toString('base64')}`, extension: 'png' })
+        const imageId = book.addImage({ base64: `data:image/png;base64,${makePng(40 + col, 40).toString('base64')}`, extension: 'png' })
         sheet.addImage(imageId, { tl: { col, row: row.number - 1 }, ext: { width: 40, height: 40 } })
       }
     }
@@ -46,6 +48,63 @@ test('imports all fields and maps product and logo images even when columns move
   assert.equal(row!.mabangOrder, 'MB-001')
   assert.deepEqual(row!.attachments!.map(({ slot }) => slot), ['productImages', 'customerLogos'])
   assert.ok(row!.attachments!.every(({ file }) => file.size && file.type === 'image/png'))
+})
+
+test('imports numbered product columns by numeric suffix when reordered and without the old product header', async () => {
+  const columns = [...headers.filter((name) => name !== '产品图'), '产品图10', '产品图2', '产品图1']
+  const [row] = await parseProductionOrderGridBuffer('numbered.xlsx', await workbook({ headers: columns }))
+  const products = row.attachments!.filter(({ slot }) => slot === 'productImages')
+  assert.equal(products.length, 3)
+  assert.deepEqual(products.map(({ file }) => file.name), ['image4.png', 'image3.png', 'image2.png'])
+  assert.equal(row.attachments!.filter(({ slot }) => slot === 'customerLogos').length, 1)
+})
+
+test('keeps the original product column and skips blank numbered cells without shifting rows', async () => {
+  const columns = [...headers, '产品图1', '产品图3']
+  const rows = await parseProductionOrderGridBuffer('gaps.xlsx', await workbook({ headers: columns, gap: true, count: 2, skipFirstImageColumn: '产品图1' }))
+  assert.equal(rows.length, 2)
+  assert.deepEqual(rows.map((row) => row.attachments!.filter(({ slot }) => slot === 'productImages').length), [2, 3])
+})
+
+test('numbered image-only rows are retained and invalid numbered cells report their source row and column', async () => {
+  const columns = [...headers.filter((name) => name !== '产品图'), '产品图2']
+  const overrides = Object.fromEntries(columns.map((name) => [name, '']))
+  const rows = await parseProductionOrderGridBuffer('images-only.xlsx', await workbook({ headers: columns, overrides }))
+  assert.equal(rows[0].attachments!.filter(({ slot }) => slot === 'productImages').length, 1)
+  await assert.rejects(parseProductionOrderGridBuffer('bad.xlsx', await workbook({ headers: columns, images: false, overrides: { 产品图2: 'C:\\photo.png' } })), /Excel 第 2 行.*产品图2.*嵌入实际图片/)
+  await assert.rejects(parseProductionOrderGridBuffer('duplicate.xlsx', await workbook({ headers: [...columns, '产品图2'] })), /重复列名/)
+  await assert.rejects(parseProductionOrderGridBuffer('bad-header.xlsx', await workbook({ headers: [...headers, '产品图0'] })), /产品图0.*列名/)
+})
+
+test('imports an embedded product image above 16MB without changing its bytes', async () => {
+  const book = new ExcelJS.Workbook()
+  const sheet = book.addWorksheet('生产单')
+  sheet.addRow([...headers])
+  sheet.addRow(headers.map((name) => values[name] ?? ''))
+  const image = Buffer.concat([makePng(40, 40), Buffer.alloc(17 * 1024 * 1024)])
+  const id = book.addImage({ base64: `data:image/png;base64,${image.toString('base64')}`, extension: 'png' })
+  sheet.addImage(id, { tl: { col: headers.indexOf('产品图'), row: 1 }, ext: { width: 40, height: 40 } })
+  const [row] = await parseProductionOrderGridBuffer('large-image.xlsx', Uint8Array.from(new Uint8Array(await book.xlsx.writeBuffer())).buffer)
+  assert.equal(row.attachments!.length, 1)
+  assert.deepEqual(Buffer.from(await row.attachments![0].file.arrayBuffer()), image)
+})
+
+test('an otherwise empty row containing a numbered image path is rejected with its actual row and column', async () => {
+  const columns = [...headers.filter((name) => name !== '产品图'), '产品图1']
+  const book = new ExcelJS.Workbook()
+  await book.xlsx.load(await workbook({ headers: columns }))
+  book.worksheets[0]!.addRow(columns.map((name) => name === '产品图1' ? 'C:\\photo.png' : ''))
+  await assert.rejects(parseProductionOrderGridBuffer('paths.xlsx', Uint8Array.from(new Uint8Array(await book.xlsx.writeBuffer())).buffer), /Excel 第 3 行.*产品图1.*嵌入实际图片/)
+})
+
+test('production workbooks are not rejected by the former 128MB file cap', async () => {
+  const zip = await JSZip.loadAsync(await workbook())
+  zip.file('unused-padding.bin', new Uint8Array(MAX_EXCEL_IMPORT_BYTES))
+  const buffer = await zip.generateAsync({ type: 'arraybuffer', compression: 'STORE' })
+  assert.ok(buffer.byteLength > MAX_EXCEL_IMPORT_BYTES)
+  const [row] = await parseProductionOrderGridBuffer('large-workbook.xlsx', buffer)
+  assert.equal(row.sku, '000123')
+  assert.deepEqual(row.attachments!.map(({ slot }) => slot), ['productImages', 'customerLogos'])
 })
 
 test('historical boolean Excel headers stay compatible and mixed duplicate aliases are rejected', async () => {
@@ -134,12 +193,11 @@ test('reports invalid options and picture paths with the original Excel row', as
   await assert.rejects(parseProductionOrderGridBuffer('orders.xlsx', await workbook({ images: false, overrides: { 产品图: 'C:\\product.png' } })), /Excel 第 2 行.*嵌入实际图片/)
 })
 
-test('caps imports at 100 rows and rejects unsupported or oversized files before parsing', async () => {
+test('caps imports at 100 rows and rejects unsupported file formats', async () => {
   const rows = await parseProductionOrderGridBuffer('orders.xlsx', await workbook({ count: GRID_MAX_ROWS, images: false }))
   assert.equal(rows.length, GRID_MAX_ROWS)
   await assert.rejects(parseProductionOrderGridBuffer('orders.xlsx', await workbook({ count: GRID_MAX_ROWS + 1, images: false })), /最多导入 100 行/)
   await assert.rejects(parseProductionOrderGridBuffer('orders.xls', new ArrayBuffer(0)), /另存为 .xlsx/)
-  await assert.rejects(parseProductionOrderGridBuffer('orders.xlsx', new ArrayBuffer(MAX_EXCEL_IMPORT_BYTES + 1)), /Excel 文件不能超过/)
 })
 
 test('replaces only the initial empty row and preserves drafts, files and submitted rows', () => {
@@ -157,7 +215,7 @@ test('replaces only the initial empty row and preserves drafts, files and submit
 test('download template uses the current grid headers and contains no sample orders or DXF column', async () => {
   const bytes = await readFile(new URL(`../public/${PRODUCTION_GRID_TEMPLATE}`, import.meta.url))
   const cells = await readSheet(Uint8Array.from(bytes).buffer)
-  assert.deepEqual(cells, [[...headers.filter((label) => label !== '跟单员'), '跟单员']])
+  assert.deepEqual(cells, [[...headers.filter((label) => label !== '跟单员').flatMap((label) => label === '产品图' ? ['产品图1', '产品图2', '产品图3'] : [label]), '跟单员']])
   assert.ok(!headers.includes('DXF'))
   await assert.rejects(parseProductionOrderGridBuffer(PRODUCTION_GRID_TEMPLATE, Uint8Array.from(bytes).buffer), /没有可导入的生产单/)
 })

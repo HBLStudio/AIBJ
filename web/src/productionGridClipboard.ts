@@ -34,7 +34,7 @@ export function pasteProductionGridClipboard(rows: GridRow[], startRow: number, 
     const row = next[rowIndex]!
     if (row.ok) throw new Error('粘贴范围包含已创建的行，请选择未创建的行。')
     const attachments = [...(row.attachments ?? []), ...files]
-    validateGridAttachments(attachments)
+    validateGridAttachments(attachments, { unlimitedProductImages: role === 'sales' })
     next[rowIndex] = { ...row, attachments, result: undefined }
   }
   return next
