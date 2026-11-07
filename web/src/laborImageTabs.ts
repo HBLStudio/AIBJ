@@ -5,14 +5,16 @@ export const LABOR_IMAGE_TABS: Array<{ id: LaborImageTab; label: string }> = [
   { id: 'packaging', label: '包装图' },
   { id: 'logo', label: 'LOGO图' },
   { id: 'cad', label: 'CAD图' },
+  { id: 'finalConfirmation', label: '最终确认图片' },
 ]
 
-export type LaborImageDetail = Pick<LaborDetail, 'productImages' | 'packagingImages' | 'logoImages' | 'cadImages'>
+export type LaborImageDetail = Pick<LaborDetail, 'productImages' | 'packagingImages' | 'logoImages' | 'cadImages' | 'finalConfirmationImages'>
 
 export function laborImagesFor(detail: LaborImageDetail, tab: LaborImageTab): LaborImage[] {
   if (tab === 'packaging') return detail.packagingImages ?? []
   if (tab === 'logo') return detail.logoImages ?? []
   if (tab === 'cad') return detail.cadImages ?? []
+  if (tab === 'finalConfirmation') return detail.finalConfirmationImages ?? []
   return detail.productImages ?? []
 }
 
@@ -54,5 +56,6 @@ export function firstLaborImageTab(detail: LaborImageDetail): LaborImageTab {
   if (detail.packagingImages?.length) return 'packaging'
   if (detail.logoImages?.length) return 'logo'
   if (detail.cadImages?.length) return 'cad'
+  if (detail.finalConfirmationImages?.length) return 'finalConfirmation'
   return 'product'
 }

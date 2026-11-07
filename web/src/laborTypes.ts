@@ -77,6 +77,7 @@ export type LaborDetail = Omit<LaborListRecord, 'purchaseCost' | 'plateFee' | 'f
   packagingImages: LaborImage[]
   logoImages: LaborImage[]
   cadImages: LaborImage[]
+  finalConfirmationImages?: LaborImage[]
   relatedQuoteId?: string | null
   createdAt?: string
   bossSavedAfterSubmit?: boolean
@@ -89,7 +90,7 @@ export type LaborDetail = Omit<LaborListRecord, 'purchaseCost' | 'plateFee' | 'f
   detailRows?: Array<Record<string, unknown>>
 }
 
-export type LaborImageTab = 'product' | 'packaging' | 'logo' | 'cad'
+export type LaborImageTab = 'product' | 'packaging' | 'logo' | 'cad' | 'finalConfirmation'
 
 export const laborStatusOptions = ['报价处理', '老板审核', '审核通过', '退回报价', '退回跟单']
 export const laborTypeOptions = ['原始工费', '更新工费', '涨价工费']

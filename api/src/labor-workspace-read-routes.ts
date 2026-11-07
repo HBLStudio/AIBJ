@@ -15,7 +15,7 @@ MAX_IMAGE_TOKEN_LENGTH,
 MAX_RECORD_ID_LENGTH
 } from './labor-workspace-access.js'
 import { laborRelatedQuoteId, loadRelatedQuote, mapLaborDetail } from './labor-workspace-map.js'
-import { laborImagePayloadContainsToken, payloadFields, recognitionResultText } from './new-quote-fields.js'
+import { laborImagePayloadContainsToken, laborImages, payloadFields, recognitionResultText } from './new-quote-fields.js'
 import { mapOperationRecords, MERGED_SAVE_ACTIONS, parseOperationRecordCursor, parseOperationRecordPagination, parseOperationRecordView, sliceOperationRecordPage } from './quote-operation-records.js'
 import { resolveRecognitionDetails } from './quote-reference-recognition.js'
 import { listReferenceTable, type ReferenceColumnFilter } from './quote-reference.js'
@@ -42,14 +42,20 @@ export async function registerLaborWorkspaceReadRoutes(app: FastifyInstance, con
     const roles = await getWorkspaceRoles(pool, session)
     if (laborForbidden(roles)) return reply.code(403).send({ error: 'labor_workspace_forbidden' })
     const row = await loadVisibleLaborRow(pool, recordId, roles, session.unionId)
-    if (!row || !laborImagePayloadContainsToken(payloadFields(row.fields), fileToken)) return reply.code(404).send({ error: 'feishu_attachment_not_found' })
+    if (!row || !(laborImagePayloadContainsToken(payloadFields(row.fields), fileToken)
+      || laborImages(recordId, row.production_final_confirmation_images, '最终确认图片').some((image) => image.fileToken === fileToken))) {
+      return reply.code(404).send({ error: 'feishu_attachment_not_found' })
+    }
     try {
       const local = await readStoredFileAsset(pool, config, fileToken)
       if (local) {
         reply.header('cache-control', 'private, max-age=300').type(local.contentType)
         return reply.send(local.buffer)
       }
-      const attachment = Object.values(payloadFields(row.fields)).flatMap((value) => Array.isArray(value) ? value : []).find((item) => item && typeof item === 'object' && (item as Record<string, unknown>).attachmentToken === fileToken) as Record<string, unknown> | undefined
+      const attachments = [...Object.values(payloadFields(row.fields)), row.production_final_confirmation_images]
+        .flatMap((value) => Array.isArray(value) ? value : [])
+      const attachment = attachments.find((item) => item && typeof item === 'object'
+        && [item.attachmentToken, item.file_token, item.asset_id, item.id].includes(fileToken)) as Record<string, unknown> | undefined
       const extra = typeof attachment?.extra === 'string' ? attachment.extra : undefined
       const media = await downloadCachedFeishuMedia(config, fileToken, extra)
       reply.header('cache-control', FEISHU_MEDIA_CACHE_CONTROL).type(media.contentType)

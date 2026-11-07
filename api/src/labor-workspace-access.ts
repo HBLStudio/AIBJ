@@ -37,6 +37,7 @@ export type LaborQueryRow = Omit<QueueRow, 'sku' | 'quantity'> & {
   fields: unknown
   production_order_payload?: unknown
   production_business_note_payload?: unknown
+  production_final_confirmation_images?: unknown
   production_order_quote_record_id?: string | null
   skip_labor_confirmation?: boolean | null
   created_at: string
@@ -152,6 +153,7 @@ export async function loadVisibleLaborRow(pool: Pool, recordId: string, roles: S
     `SELECT ${laborSelect},
               pq.payload #>> '{source,origin}' AS production_source_origin,
               production_order.production_order_payload AS production_business_note_payload,
+              production_order.production_order_payload -> 'finalConfirmationImages' AS production_final_confirmation_images,
               (SELECT po.payload FROM production_orders po
                 WHERE po.id = pq.production_order_id AND po.deleted_at IS NULL
                   AND pq.payload #>> '{source,origin}' = 'local_production_order'

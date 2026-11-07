@@ -7,9 +7,23 @@ const logo = { url: '/logo.png', name: 'logo.png' }
 const cad = { url: '/cad.png', name: 'cad.png' }
 const extraCad = { url: '/cad-2.png', name: 'cad-2.png' }
 
-test('labor image tabs are product, packaging, logo then cad', () => {
-  assert.deepEqual(LABOR_IMAGE_TABS.map((tab) => tab.id), ['product', 'packaging', 'logo', 'cad'])
-  assert.deepEqual(LABOR_IMAGE_TABS.map((tab) => tab.label), ['产品图', '包装图', 'LOGO图', 'CAD图'])
+test('labor image tabs append final confirmation pictures after cad', () => {
+  assert.deepEqual(LABOR_IMAGE_TABS.map((tab) => tab.id), ['product', 'packaging', 'logo', 'cad', 'finalConfirmation'])
+  assert.deepEqual(LABOR_IMAGE_TABS.map((tab) => tab.label), ['产品图', '包装图', 'LOGO图', 'CAD图', '最终确认图片'])
+})
+
+test('final confirmation pictures support selection, warming and missing older responses', () => {
+  const final = { url: '/final.png', name: '最终确认图片.png' }
+  const extraFinal = { url: '/final-2.png', name: '最终确认图片2.png' }
+  const empty = { productImages: [], packagingImages: [], logoImages: [], cadImages: [] }
+  const detail = { ...empty, finalConfirmationImages: [final, extraFinal] }
+  assert.deepEqual(laborImagesFor(detail, 'finalConfirmation'), [final, extraFinal])
+  assert.equal(firstLaborImageTab(detail), 'finalConfirmation')
+  assert.deepEqual(laborAllImages(detail), [final, extraFinal])
+  assert.deepEqual(laborWarmPreviewImages(detail, 'finalConfirmation', 0), [extraFinal])
+  assert.deepEqual(laborImagesFor(empty, 'finalConfirmation'), [])
+  assert.equal(firstLaborImageTab({ ...detail, cadImages: [cad] }), 'cad')
+  assert.equal(laborImageTabLabel('最终确认图片', []), '最终确认图片（无）')
 })
 
 test('appends （无） only when a labor image tab has no attachments', () => {

@@ -232,6 +232,7 @@ export function mapLaborDetail(row: LaborQueryRow, related?: RelatedQuoteSnapsho
     packagingImages: laborImages(laborImageRecordId(row), fields.包装图, '包装图', imageBase),
     logoImages: laborImages(laborImageRecordId(row), fields.LOGO图, 'LOGO图', imageBase),
     cadImages: laborImages(laborImageRecordId(row), fields.CAD图, 'CAD图', imageBase),
+    finalConfirmationImages: laborImages(laborImageRecordId(row), row.production_final_confirmation_images, '最终确认图片', imageBase),
   }
 }
 

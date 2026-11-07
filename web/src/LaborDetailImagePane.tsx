@@ -8,17 +8,20 @@ export function LaborDetailImagePane({
   imageIndex,
   onSelectTab,
   onSelectImage,
+  showFinalConfirmationImages = false,
 }: {
   detail: LaborDetail
   imageTab: LaborImageTab
   imageIndex: number
   onSelectTab: (tab: LaborImageTab) => void
   onSelectImage: (index: number) => void
+  showFinalConfirmationImages?: boolean
 }) {
+  const tabs = showFinalConfirmationImages ? LABOR_IMAGE_TABS : LABOR_IMAGE_TABS.filter((tab) => tab.id !== 'finalConfirmation')
   return (
     <div className="flex min-h-[320px] flex-col">
       <div className="relative min-h-[280px] flex-1">
-        {LABOR_IMAGE_TABS.map((tab) => {
+        {tabs.map((tab) => {
           const tabImages = laborImagesFor(detail, tab.id)
           const selected = imageTab === tab.id
           return (
@@ -40,7 +43,7 @@ export function LaborDetailImagePane({
         })}
       </div>
       <div className="mt-2 flex flex-wrap items-center justify-center gap-1" role="tablist" aria-label="工费图片分类">
-        {LABOR_IMAGE_TABS.map((tab) => {
+        {tabs.map((tab) => {
           const tabImages = laborImagesFor(detail, tab.id)
           const enabled = laborImageTabEnabled(tabImages)
           const selected = imageTab === tab.id

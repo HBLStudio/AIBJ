@@ -44,6 +44,7 @@ export function LaborDetailProductInfo({
   imageIndex,
   onSelectTab,
   onSelectImage,
+  showFinalConfirmationImages,
   actions,
   canEdit,
   canEditGramWeight,
@@ -57,6 +58,7 @@ export function LaborDetailProductInfo({
   imageIndex: number
   onSelectTab: (tab: LaborImageTab) => void
   onSelectImage: (index: number) => void
+  showFinalConfirmationImages?: boolean
   actions?: ReactNode
   canEdit?: boolean
   canEditGramWeight?: boolean
@@ -83,7 +85,7 @@ export function LaborDetailProductInfo({
       {actions && <div data-workspace-action-bar className="flex flex-wrap items-center justify-end gap-2">{actions}</div>}
     </div>
     <div className="grid gap-4 lg:grid-cols-2">
-      <LaborDetailImagePane detail={detail} imageTab={imageTab} imageIndex={imageIndex} onSelectTab={onSelectTab} onSelectImage={onSelectImage} />
+      <LaborDetailImagePane detail={detail} imageTab={imageTab} imageIndex={imageIndex} onSelectTab={onSelectTab} onSelectImage={onSelectImage} showFinalConfirmationImages={showFinalConfirmationImages} />
       <div className="space-y-3">
         <label className="block"><span className="mb-1.5 block text-sm font-medium text-[#40525b]">生产要求</span><ClampedTextarea value={draft?.生产要求 ?? detail.productionRequirements ?? ''} readOnly={!canEditProductionRequirements} onChange={(value) => onDraftChange?.('生产要求', value)} placeholder="暂无生产要求" /></label>
         <QuoteDrivenSummary detail={detail} canEdit={editable} draft={draft} onDraftChange={onDraftChange} />
