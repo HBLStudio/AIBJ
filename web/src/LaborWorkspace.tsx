@@ -389,7 +389,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null }: { role
     {batchStatusWarning && <ConfirmDialog title="部分记录状态不允许此操作" message={formatLaborStatusMismatchWarning(batchStatusWarning.urgent && batchStatusWarning.action === 'submit_review' ? '加急提交' : laborActionLabels[batchStatusWarning.action], selectedLaborStatusMismatches(records, selectedIds, batchStatusWarning.action), selectedIds.size)} confirmLabel="仍要继续" variant="danger" busy={false} onCancel={() => setBatchStatusWarning(null)} onConfirm={confirmBatchStatusWarning} />}
     {batchReasonAction && <ConfirmDialog title={batchReasonCopy[batchReasonAction].title} message={batchReasonCopy[batchReasonAction].message} confirmLabel={batchReasonCopy[batchReasonAction].confirmLabel} variant="warning" reasonRequired busy={false} onCancel={() => setBatchReasonAction(null)} onConfirm={(reason) => { const action = batchReasonAction; setBatchReasonAction(null); runBatch(action, reason ?? '') }} />}
     {batchFinalOpen && <LaborBatchFinalResultsDialog count={selectedIds.size} statusHint={batchFinalResultsStatusHint} onCancel={() => setBatchFinalOpen(false)} onConfirm={(values) => { setBatchFinalOpen(false); batchFinal.submit(values, [...selectedIds]) }} />}
-    {designDevOpen && <DesignDevProductionOrderModal allowedOrigins={allowedExcelOrigins} roleCodes={roleCodes} onClose={() => setDesignDevOpen(false)} onCreated={() => setListReloadKey((value) => value + 1)} />}
+    {designDevOpen && canCreateLaborEntry && <DesignDevProductionOrderModal allowedOrigins={allowedExcelOrigins} roleCodes={roleCodes} onClose={() => setDesignDevOpen(false)} onCreated={() => setListReloadKey((value) => value + 1)} />}
   </>
 }
 

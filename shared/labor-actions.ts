@@ -66,7 +66,6 @@ export function excelProductionOrderOriginsForRoles(roles: Iterable<string>): Ex
   const assigned = roleSet(roles)
   const origins: ExcelProductionOrderOrigin[] = []
   if (assigned.has('super_admin') || assigned.has('design_dev')) origins.push('design_dev')
-  if (assigned.has('super_admin') || assigned.has('quoter')) origins.push('quoter')
   return origins
 }
 

@@ -1,6 +1,4 @@
-import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import JSZip from 'jszip'
 import { clickOpensNewTab } from './newTab'
 import { expectMaterialStyleCell, expectWorkspaceIdentityColumnsFrozen, scrollWorkspaceFilterTriggerIntoView } from './workspaceFreeze'
 
@@ -1082,7 +1080,7 @@ test('downloads the design-dev production order template without leaving the dia
   await page.getByRole('button', { name: '新建工费单' }).click()
   const dialog = page.getByRole('dialog', { name: '新建工费单' })
   await expect(dialog).toBeVisible()
-  await expect(dialog.getByText('填写 SKU，添加产品图或包装图后直接提交老板审核；报价员为本人。其他字段选填。')).toBeVisible()
+  await expect(dialog.getByText('填写 SKU，添加产品图或包装图后创建工费单，进入报价处理，由本人提交老板审核；报价员为本人。其他字段选填。')).toBeVisible()
   await expect(dialog.getByText('不走珠宝报价')).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: '下载 Excel 模板' })).toBeVisible()
   const downloadPromise = page.waitForEvent('download')
@@ -1095,7 +1093,7 @@ test('downloads the design-dev production order template without leaving the dia
   await expect(dialog.getByRole('alert')).toHaveCount(0)
 })
 
-test('lets a quoter download the quoter production order template', async ({ page }) => {
+test('quoter keeps the labor list without the retired creation and template entry', async ({ page }) => {
   const officeUrls: string[] = []
   page.on('request', (request) => {
     if (request.url().includes('officeapps.live.com')) officeUrls.push(request.url())
@@ -1103,24 +1101,12 @@ test('lets a quoter download the quoter production order template', async ({ pag
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(quoterPayload) }))
   await page.route('**/api/labor-fee-confirmations**', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(laborPayload) }))
   await page.goto('/labor-fee')
-  await page.getByRole('button', { name: '新建工费单' }).click()
-  const dialog = page.getByRole('dialog', { name: '新建工费单' })
-  await expect(dialog).toBeVisible()
-  await expect(dialog.getByText('填写 SKU 后创建工费单，进入报价处理。其他字段选填。')).toBeVisible()
-  await expect(dialog.getByText('倒模重量写入详情，供应商写入生产单')).toHaveCount(0)
-  await expect(dialog.getByText('不走珠宝报价')).toHaveCount(0)
-  await expect(dialog.getByRole('button', { name: '下载设计开发模板' })).toHaveCount(0)
-  const downloadPromise = page.waitForEvent('download')
-  await dialog.getByRole('button', { name: '下载 Excel 模板' }).click()
-  const download = await downloadPromise
-  expect(download.suggestedFilename()).toBe('报价员工费单模板.xlsx')
-  const savedPath = await download.path()
-  expect(savedPath).toBeTruthy()
-  const sharedStrings = await (await JSZip.loadAsync(await readFile(savedPath!))).file('xl/sharedStrings.xml')?.async('string')
-  expect(sharedStrings).toContain('倒模重量')
-  expect(sharedStrings).toContain('供应商')
+  await expect(page.getByText('GZR1127-14K-50-2.5U')).toBeVisible()
+  await expect(page.getByRole('button', { name: '提交审核', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '新建工费单', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: '新建工费单', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '下载 Excel 模板', exact: true })).toHaveCount(0)
   expect(officeUrls).toEqual([])
-  await expect(dialog).toBeVisible()
   await expect(page).toHaveURL(/\/labor-fee\/?$/)
 })
 

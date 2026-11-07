@@ -25,7 +25,7 @@ const fields: Field[] = [
   { label: '销售汇率', keys: ['saleExchangeRate'] },
   { label: '客户版费', keys: ['customerVersionFee'] },
   { label: '报价明细', keys: ['quoteDetails'] },
-  { label: '业务备注', keys: ['remark'] },
+  { label: '生产单业务备注', keys: ['remark'] },
   { label: '跟单员', keys: ['handler_union_id', 'handlerId'], person: true },
   { label: '报价员', keys: ['quoterUnionId'], person: true },
   { label: '采购员', keys: ['purchaserUnionId'], person: true, supplier: true },

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Hash, X } from 'lucide-react'
 import { isReferenceNumericField } from '../../shared/reference-field-types'
+import { referenceColumnDisplayLabel } from '../../shared/reference-config'
 import { DataWorkspaceCreateImageField } from './DataWorkspaceCreateImageField'
 import { DataWorkspaceSelectField } from './DataWorkspaceSelectField'
 import {
@@ -251,7 +252,7 @@ export function DataWorkspaceCreateDialog({
               return (
                 <div key={column}>
                   <div className="mb-1.5 text-sm font-medium text-[#40525b]">
-                    {column}
+                    {referenceColumnDisplayLabel(category, column)}
                     {column === '金属材质' && needsMaterial ? <span className="ml-1 text-[#a94a36]">*</span> : null}
                   </div>
                   {category === EXCHANGE_RATE_CATEGORY && column === EXCHANGE_RATE_MONTH_FIELD ? (
@@ -298,7 +299,7 @@ export function DataWorkspaceCreateDialog({
                     <div className="flex h-9 items-center overflow-hidden rounded-md border border-[#dce5e6] bg-white focus-within:border-[#087f68]">
                       <Hash size={14} className="ml-2.5 shrink-0 text-[#8aa19a]" aria-hidden="true" />
                       <input
-                        aria-label={column}
+                        aria-label={referenceColumnDisplayLabel(category, column)}
                         value={values[column] ?? ''}
                         autoComplete="off"
                         disabled={textLocked}
@@ -310,7 +311,7 @@ export function DataWorkspaceCreateDialog({
                     </div>
                   ) : (
                     <input
-                      aria-label={column}
+                      aria-label={referenceColumnDisplayLabel(category, column)}
                       value={values[column] ?? ''}
                       autoComplete="off"
                       disabled={textLocked}

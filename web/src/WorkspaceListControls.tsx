@@ -82,12 +82,11 @@ export function WorkspaceToolbar({
   )
 }
 
-export function WorkspaceBatchBar({ children, end, label, selectedCount, selectionHint = '勾选记录后可批量操作；可用操作取决于记录状态和权限。' }: { children: ReactNode; end?: ReactNode; label: string; selectedCount?: number; selectionHint?: string }) {
+export function WorkspaceBatchBar({ children, end, label }: { children: ReactNode; end?: ReactNode; label: string }) {
   return (
     <div data-workspace-batch-bar className="mt-1 mb-1 flex flex-col gap-3 bg-transparent md:flex-row md:items-center md:justify-between">
       <div className="min-w-0">
         <div data-workspace-action-bar className="flex flex-wrap items-center gap-2" aria-label={label}>{children}</div>
-        {selectedCount === 0 && <p className="mt-1 text-xs leading-5 text-muted">{selectionHint}</p>}
       </div>
       {end}
     </div>

@@ -374,7 +374,7 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
         {!loading && detail && <LaborFeeConfirmationSection detail={detail} canEdit={fieldsEditable} draft={draft} onDraftChange={(key, value) => setDraft((current) => ({ ...current, [key]: value }))} calculation={calculation} showLaborFeeTotal={showLaborFeeTotal} />}
         {!loading && detail && <QuoteOperationRecords recordId={laborRecordKey(detail)} endpointBase="/api/labor-fee-confirmations" refreshKey={operationRecordsRefreshKey} />}
       </div>
-      {!loading && detail && <QuoteCommentPanel key={`${laborRecordKey(detail)}:${detail.relatedQuoteId ?? ''}`} recordId={laborRecordKey(detail)} canEdit={canEdit} canMarkQuoterComment={laborCanMarkQuoterNotes(roleCodes)} endpointPrefix="/api/labor-fee-confirmations" refreshKey={operationRecordsRefreshKey} />}
+      {!loading && detail && <QuoteCommentPanel key={`${laborRecordKey(detail)}:${detail.relatedQuoteId ?? ''}`} recordId={laborRecordKey(detail)} canEdit={canEdit} canMarkQuoterComment={laborCanMarkQuoterNotes(roleCodes)} endpointPrefix="/api/labor-fee-confirmations" refreshKey={operationRecordsRefreshKey} remark={detail.businessNote} />}
       {syncCandidatesOpen && detail && canSyncQuote && <QuoteSyncCandidatesModal
         quoteId={laborRecordKey(detail)}
         candidatesPath={`/api/labor-fee-confirmations/${encodeURIComponent(laborRecordKey(detail))}/sync-candidates`}

@@ -3,6 +3,7 @@ import { LayoutGrid } from 'lucide-react'
 import { isDataWorkspaceDuplicateColumn, isReferenceImageField, formatReferenceFieldValue } from '../../shared/reference-field-types'
 import { dataWorkspaceDisplayRows, dataWorkspaceGroupKey, dataWorkspaceGroupLabel } from './dataWorkspaceGroup'
 import type { DataWorkspaceRow } from './dataWorkspaceRecords'
+import { referenceColumnDisplayLabel } from '../../shared/reference-config'
 
 const CARD_FIELD_LIMIT = 3
 
@@ -11,6 +12,7 @@ export function dataWorkspaceKanbanCardFields(columns: string[], idField: string
 }
 
 export function DataWorkspaceKanban({
+  category,
   columns,
   idField,
   records,
@@ -21,6 +23,7 @@ export function DataWorkspaceKanban({
   total,
   onLoadMore,
 }: {
+  category: string
   columns: string[]
   idField: string
   records: DataWorkspaceRow[]
@@ -70,7 +73,7 @@ export function DataWorkspaceKanban({
                             const value = formatReferenceFieldValue(field, record.values[field])
                             return (
                               <p key={field} className="mt-1 truncate text-xs text-[#607078]">
-                                <span className="text-[#607078]">{field}</span>
+                                <span className="text-[#607078]">{referenceColumnDisplayLabel(category, field)}</span>
                                 {value ? ` ${value}` : ' 空'}
                               </p>
                             )

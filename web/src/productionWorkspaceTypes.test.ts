@@ -48,6 +48,12 @@ test('production list removes CAD result while preserving CAD attachments and wo
   assert.deepEqual(normalizeProductionColumnFilters([{ field: 'cadResult', values: ['可生产'] }, { field: 'sampleResult', values: ['重新做'] }]), [{ field: 'sampleResult', values: ['重新做'] }])
 })
 
+test('retired production supplier note cannot reappear through saved filters or visible fields', () => {
+  assert.equal(productionFieldById.has('supplierNote'), false)
+  assert.equal(defaultProductionVisibleFields.includes('supplierNote'), false)
+  assert.deepEqual(normalizeProductionColumnFilters([{ field: 'supplierNote', values: ['旧说明'] }, { field: 'remark', values: ['业务说明'] }]), [{ field: 'remark', values: ['业务说明'] }])
+})
+
 test('production field config includes 产品图 through 记录 ID and default visible columns', () => {
   assert.equal(productionFields[0]?.label, '产品图')
   assert.equal(productionFieldById.get('createdAt')?.label, '创建时间')
@@ -163,7 +169,7 @@ test('production status column filters migrate legacy terminal labels to distinc
 test('production logo and labor review fields use the confirmed labels and two review choices', () => {
   const fields = productionAvailableFields(true)
   assert.equal(fields.find((field) => field.id === 'customerLogos')?.label, 'LOGO图')
-  assert.equal(fields.find((field) => field.id === 'remark')?.label, '业务备注')
+  assert.equal(fields.find((field) => field.id === 'remark')?.label, '生产单业务备注')
   assert.equal(fields.find((field) => field.id === 'laborFlow')?.label, '需要工费审核')
   assert.deepEqual(fields.find((field) => field.id === 'laborFlow')?.options, ['是', '否'])
   assert.deepEqual(normalizeProductionColumnFilters([

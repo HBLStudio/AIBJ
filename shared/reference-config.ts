@@ -33,6 +33,8 @@ const pearlDisplayFields: readonly ReferenceDisplayField[] = [
   { label: "整条单价", keys: ["单价", "单价(CNY)", "整条单价"] },
 ];
 
+const referenceNoteDisplayField: ReferenceDisplayField = { label: "参考数据备注", keys: ["备注"] };
+
 const chainDisplayFieldsByMaterial: Record<
   "银" | "铜" | "金",
   readonly ReferenceDisplayField[]
@@ -254,6 +256,8 @@ export function referenceStorageColumnFor(category: string, name: string): strin
 }
 
 export function referenceDisplayFieldsForTable(category: string): readonly ReferenceDisplayField[] {
+  if (category === "石位链工费表") return [referenceNoteDisplayField];
+  if (category === PEARL_TABLE) return [...pearlDisplayFields, referenceNoteDisplayField];
   if (category === EXCHANGE_RATE_CATEGORY) return EXCHANGE_RATE_COLUMNS.map((label) => ({ label, keys: [label] }));
   if (category === STONE_SHAPE_CATALOG_TABLE) {
     return [
@@ -302,6 +306,11 @@ export function referenceDisplayFieldsForTable(category: string): readonly Refer
     return fields;
   }
   return Object.values(REFERENCE_COMPONENTS).find((item) => item.category === category)?.displayFields ?? [];
+}
+
+export function referenceColumnDisplayLabel(category: string, name: string): string {
+  return referenceDisplayFieldsForTable(category)
+    .find((field) => field.label === name || field.keys.includes(name))?.label ?? name;
 }
 
 export function referenceTableCanonicalColumnKeys(category: string): string[] {

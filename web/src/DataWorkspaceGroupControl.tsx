@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Layers, RotateCcw, Search } from 'lucide-react'
 import { dataWorkspaceGroupableColumns, dataWorkspaceGroupControlLabel } from './dataWorkspaceGroup'
 import { popupMenuStyle } from './popupMenuPosition'
+import { referenceColumnDisplayLabel } from '../../shared/reference-config'
 
 const MENU_WIDTH = 288
 const MENU_PREFERRED_HEIGHT = 320
@@ -17,11 +18,13 @@ function sameMenuStyle(current: CSSProperties | null, next: CSSProperties) {
 }
 
 export function DataWorkspaceGroupControl({
+  category,
   columns,
   groupField,
   lockedFields = [],
   onChange,
 }: {
+  category: string
   columns: string[]
   groupField: string
   lockedFields?: readonly string[]
@@ -33,9 +36,9 @@ export function DataWorkspaceGroupControl({
   const rootRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLElement>(null)
   const locked = lockedFields.length > 0
-  const label = dataWorkspaceGroupControlLabel(locked ? lockedFields : (groupField ? [groupField] : []))
+  const label = dataWorkspaceGroupControlLabel((locked ? lockedFields : (groupField ? [groupField] : [])).map((field) => referenceColumnDisplayLabel(category, field)))
   const options = useMemo(() => dataWorkspaceGroupableColumns(columns), [columns])
-  const filtered = options.filter((column) => !query.trim() || column.includes(query.trim()))
+  const filtered = options.filter((column) => !query.trim() || referenceColumnDisplayLabel(category, column).includes(query.trim()))
   const active = locked || Boolean(groupField)
 
   useEffect(() => {
@@ -133,7 +136,7 @@ export function DataWorkspaceGroupControl({
                 onClick={() => pick(column)}
                 className={`flex h-9 w-full items-center rounded-md px-2 text-left text-sm ${groupField === column ? 'bg-[#eef8f5] font-medium text-[#087f68]' : 'text-[#40525b] hover:bg-[#f5f9f7]'}`}
               >
-                {column}
+                {referenceColumnDisplayLabel(category, column)}
               </button>
             ))}
           </div>

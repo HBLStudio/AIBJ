@@ -37,6 +37,7 @@ import { WorkspaceAppliedFilters } from './WorkspaceListControls'
 import { handleSearchInputEscape, useFocusSearchOnFind } from './focusSearchShortcut'
 import { referenceColumnFilterType } from '../../shared/reference-field-types'
 import { DataTablePermissions } from './DataTablePermissions'
+import { referenceColumnDisplayLabel } from '../../shared/reference-config'
 
 const SEARCH_DEBOUNCE_MS = 280
 
@@ -188,7 +189,10 @@ export function DataWorkspace() {
     })
   }, [activeList?.columns.length, schemaColumnsKey, viewState.duplicateKeyFields])
   const visibleFieldIds = orderedColumns.filter((column) => !viewState.hiddenColumns.includes(column))
-  const fieldControls = orderedColumns.map((column) => dataWorkspaceField(column, filterFields))
+  const fieldControls = orderedColumns.map((column) => ({
+    ...dataWorkspaceField(column, filterFields),
+    label: referenceColumnDisplayLabel(category, column),
+  }))
   const searchPlaceholder = currentTable
     ? `搜索${currentTable.idField}或其他字段，多个关键词用空格分隔`
     : '搜索参考记录，多个关键词用空格分隔'
@@ -236,7 +240,7 @@ export function DataWorkspace() {
           />
           <div role="group" aria-label="数据表工具" className="data-workspace-tools flex max-w-full flex-wrap items-center gap-2 [&_button]:shrink-0 [&_button]:whitespace-nowrap">
             {category && <DataTablePermissions category={category} canManage={Boolean(currentTable?.permissions?.canManage)} onChanged={() => { void load(category, 1, viewStateRef.current, false) }} />}
-            <DataWorkspaceControls allColumns={allColumns} viewState={viewState} setViewState={setViewState} changeLogCollapsed={changeLogCollapsed} changeLog={changeLog} setChangeLog={setChangeLog} toggleChangeLog={toggleChangeLog} fieldControls={fieldControls} orderedColumns={orderedColumns} visibleFieldIds={visibleFieldIds} />
+            <DataWorkspaceControls category={category} allColumns={allColumns} viewState={viewState} setViewState={setViewState} changeLogCollapsed={changeLogCollapsed} changeLog={changeLog} setChangeLog={setChangeLog} toggleChangeLog={toggleChangeLog} fieldControls={fieldControls} orderedColumns={orderedColumns} visibleFieldIds={visibleFieldIds} />
           </div>
         </div>
         <div className="mb-2 flex shrink-0 flex-wrap items-center gap-2">
@@ -281,7 +285,7 @@ export function DataWorkspace() {
               filters={viewState.columnFilters}
               sort={viewState.sortField ? { field: viewState.sortField, direction: viewState.sortDirection } : null}
               group={viewState.duplicateKeyFields.length ? null : (viewState.groupField || null)}
-              fieldLabel={(field) => field}
+              fieldLabel={(field) => referenceColumnDisplayLabel(category, field)}
               valueLabel={(filter) => columnFilterValueLabel(filter, referenceColumnFilterType(filter.field, filterFields.find((item) => item.label === filter.field)?.type))}
               onRemoveFilter={(field) => setViewState((current) => ({ ...current, columnFilters: current.columnFilters.filter((item) => item.field !== field) }))}
               onClearSort={() => setViewState((current) => ({ ...current, sortField: '', sortDirection: 'asc' }))}
@@ -299,6 +303,7 @@ export function DataWorkspace() {
         <DataWorkspaceFeedback saveError={saveError} syncError={syncError} canEdit={canEdit} viewHasChanges={viewHasChanges} viewBusy={viewBusy} setSaveError={setSaveError} saveView={saveView} reloadViews={reloadViews} />
         {activeView?.kind === 'kanban' ? (
         <DataWorkspaceKanban
+          category={category}
           columns={columns}
           idField={currentTable?.idField ?? activeList?.idField ?? ''}
           records={tableRecords}

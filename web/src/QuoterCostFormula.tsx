@@ -73,7 +73,7 @@ function previewLines(row: DetailRow, material: string) {
       : row.groupKey === '版费'
         ? (row.fieldValues?.subtotal || row.subtotal || row.fieldValues?.unitPrice || row.unitPrice ? `小计：${row.fieldValues?.subtotal || row.subtotal || row.fieldValues?.unitPrice || row.unitPrice}` : '')
         : row.fieldValues?.subtotal || row.subtotal ? `小计：${row.fieldValues?.subtotal || row.subtotal}` : '',
-    row.note ? `备注：${row.note}` : '',
+    row.note ? `明细费用备注：${row.note}` : '',
   ]
   return values.filter(Boolean)
 }

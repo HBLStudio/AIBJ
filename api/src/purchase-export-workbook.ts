@@ -8,8 +8,10 @@ import { addContractExportImages, type ContractExportImageKind } from './contrac
 import { applyContractExportPrintSetup } from './contract-export-print.js'
 import { fitContractExportDataRow } from './contract-export-row-height.js'
 import {
+  SUPPLIER_NOTES_EXPORT_HEADER,
   cellText,
   headerColumns,
+  supplierExportHeaderColumns,
   templateLayout,
 } from './contract-export-template.js'
 import { detectImageExtension, type ContractExportImage, type ContractExportImageRef } from './contract-export-workbook.js'
@@ -129,7 +131,7 @@ async function fillSheet(
 ) {
   const layout = templateLayout(worksheet)
   ensureDataRows(worksheet, records.length, layout.dataRow, layout.templateDataRows)
-  const columns = headerColumns(worksheet, layout.headerRow)
+  const columns = supplierExportHeaderColumns(worksheet, layout.headerRow)
   ;(worksheet as ExcelJS.Worksheet & { _media?: unknown[] })._media = []
   setInfoRow(worksheet, kind === '易发配件' ? 2 : 1, exportedAt)
   let nextRowNumber = layout.dataRow
@@ -147,7 +149,7 @@ async function fillSheet(
       setCell(worksheet, rowNumber, columns, '数量', record.quantity)
       setCell(worksheet, rowNumber, columns, '工费', record.laborFee)
       setCell(worksheet, rowNumber, columns, '跟单员', record.handler)
-      setCell(worksheet, rowNumber, columns, '备注', record.quoteNotes)
+      setCell(worksheet, rowNumber, columns, SUPPLIER_NOTES_EXPORT_HEADER, record.quoteNotes)
     } else {
       setCell(worksheet, rowNumber, columns, '数量', record.quantity)
       setCell(worksheet, rowNumber, columns, '金重（g）', record.goldWeight)

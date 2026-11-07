@@ -70,13 +70,16 @@ test('allowed labor actions have no denial', () => {
   assert.equal(laborActionDenial(['super_admin'], 'withdraw_approval', '审核通过'), null)
 })
 
-test('excel production order origins follow design_dev, quoter and super_admin', () => {
+test('new labor entry is limited to design development, including for super admins', () => {
   assert.deepEqual(excelProductionOrderOriginsForRoles(['design_dev']), ['design_dev'])
-  assert.deepEqual(excelProductionOrderOriginsForRoles(['quoter']), ['quoter'])
-  assert.deepEqual(excelProductionOrderOriginsForRoles(['super_admin']), ['design_dev', 'quoter'])
-  assert.deepEqual(excelProductionOrderOriginsForRoles(['design_dev', 'quoter']), ['design_dev', 'quoter'])
+  assert.deepEqual(excelProductionOrderOriginsForRoles(['quoter']), [])
+  assert.deepEqual(excelProductionOrderOriginsForRoles(['quoter', 'sales']), [])
+  assert.deepEqual(excelProductionOrderOriginsForRoles(['super_admin']), ['design_dev'])
+  assert.deepEqual(excelProductionOrderOriginsForRoles(['super_admin', 'quoter']), ['design_dev'])
+  assert.deepEqual(excelProductionOrderOriginsForRoles(['design_dev', 'quoter']), ['design_dev'])
   assert.deepEqual(excelProductionOrderOriginsForRoles(['boss']), [])
-  assert.equal(canCreateExcelProductionOrders(['quoter']), true)
+  assert.equal(canCreateExcelProductionOrders(['quoter']), false)
+  assert.equal(canCreateExcelProductionOrders(['design_dev']), true)
   assert.equal(canCreateExcelProductionOrders(['sales']), false)
 })
 

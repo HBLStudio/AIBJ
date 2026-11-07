@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   commentApprovalLabel,
-  commentArchiveContent,
   commentArchiveRevision,
   commentContentMutationError,
   commentEditFingerprint,
@@ -54,9 +53,7 @@ test('only authors can change ordinary and copied sync comments', () => {
   assert.equal(commentContentMutationError({ isAuthor: true, sourceKey: 'business_note' }), 'comment_not_editable')
 })
 
-test('archive payload uses a unique revision and withdrawn placeholder', () => {
-  assert.equal(commentArchiveContent('原文', null), '原文')
-  assert.equal(commentArchiveContent('原文', '2026-09-17T02:00:00.000Z'), '【已撤回】')
+test('comment mutation revisions distinguish edits from withdrawals', () => {
   assert.equal(commentArchiveRevision('edit', new Date('2026-09-17T02:00:00.000Z')), 'edit:2026-09-17T02:00:00.000Z')
   assert.notEqual(
     commentArchiveRevision('edit', '2026-09-17T02:00:00.000Z'),

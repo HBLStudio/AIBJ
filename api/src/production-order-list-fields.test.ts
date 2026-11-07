@@ -41,7 +41,14 @@ test('list exposes all creation values including zero, false and attachment link
     const response = await get()
     assert.equal(response.statusCode, 200, response.body)
     const record = response.json().records[0]
-    for (const key of ['style', 'material', 'urgency', 'orderQuantity', 'expectedQuantity', 'customerVersionFee', 'quoteDetails', 'remark', 'supplierUnitPrice', 'supplierNote', 'gramWeight', 'castingWeight', 'importedTotal'] as const) assert.equal(record[key], payload[key], key)
+    for (const key of ['style', 'material', 'urgency', 'orderQuantity', 'expectedQuantity', 'customerVersionFee', 'quoteDetails', 'remark', 'supplierUnitPrice', 'gramWeight', 'castingWeight', 'importedTotal'] as const) assert.equal(record[key], payload[key], key)
+    assert.equal(Object.hasOwn(record, 'supplierNote'), false)
+    assert.equal(response.json().columnFilterFields.some((field: { field: string }) => field.field === 'supplierNote'), false)
+    for (const suffix of ['', '&idsOnly=true']) {
+      const filters = encodeURIComponent(JSON.stringify([{ field: 'supplierNote', values: ['旧说明'] }]))
+      assert.equal((await get('?columnFilters=' + filters + suffix)).statusCode, 403)
+      assert.equal((await get('?sortField=supplierNote' + suffix)).statusCode, 403)
+    }
     assert.equal(record.needsCadConfirmation, false)
     assert.equal(record.needsMold, true)
     for (const slot of ['customerLogos', 'dxfFiles', 'packagingImages', 'cadImages', 'sampleImages', 'moldImages']) {

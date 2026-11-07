@@ -26,7 +26,7 @@ test('row history shows changed fields with zero and false preserved and no arbi
 
 test('row history never exposes supplier or premature follower SKU through saved snapshots', () => {
   const result = mapProductionHistoryEntry(entry({ supplier: 'SECRET-OLD', followerSku: 'HIDDEN-OLD' }, { supplier: 'SECRET-NEW', followerSku: 'HIDDEN-NEW', remark: '可见备注' }), { canSeeSupplier: false, canSeeFollowerSku: false })
-  assert.deepEqual(result.changes.map((change) => change.label), ['业务备注'])
+  assert.deepEqual(result.changes.map((change) => change.label), ['生产单业务备注'])
   assert.ok(!JSON.stringify(result).includes('SECRET'))
   assert.ok(!JSON.stringify(result).includes('HIDDEN'))
 })
@@ -34,7 +34,7 @@ test('row history never exposes supplier or premature follower SKU through saved
 test('legacy audit missing original values distinguishes unrecorded from an empty original', () => {
   const result = mapProductionHistoryEntry(entry({ sku: 'OLD' }, { productionRequirements: '新要求', remark: '' }), access)
   assert.equal(result.changes.find((change) => change.label === '业务生产要求')?.before, '未记录')
-  assert.equal(result.changes.find((change) => change.label === '业务备注')?.after, '未填写')
+  assert.equal(result.changes.find((change) => change.label === '生产单业务备注')?.after, '未填写')
 })
 
 test('business users retain history for all editable assignment details and the visible labor path', () => {

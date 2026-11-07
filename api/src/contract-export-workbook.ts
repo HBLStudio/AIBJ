@@ -10,7 +10,7 @@ supplierDueDate,
 import { addContractExportImages, type ContractExportImageKind } from './contract-export-images.js'
 import { applyContractExportPrintSetup } from './contract-export-print.js'
 import { fitContractExportDataRow } from './contract-export-row-height.js'
-import { CONTRACT_EXPORT_BODY_FONT_SIZE, applyContractExportFont, applyContractExportThemeFont, cellText, cloneTemplateSheet, contractExportSheetName, findTotalRowNumber, headerColumns, resolveContractTemplatePath, templateLayout } from './contract-export-template.js'
+import { CONTRACT_EXPORT_BODY_FONT_SIZE, SUPPLIER_NOTES_EXPORT_HEADER, applyContractExportFont, applyContractExportThemeFont, cellText, cloneTemplateSheet, contractExportSheetName, findTotalRowNumber, supplierExportHeaderColumns, resolveContractTemplatePath, templateLayout } from './contract-export-template.js'
 import { toExcelEmbeddableImage } from './excel-export-image.js'
 export { applyContractExportFont, CONTRACT_EXPORT_BODY_FONT_SIZE, CONTRACT_EXPORT_FONT_NAME, CONTRACT_EXPORT_TITLE_FONT_SIZE, CONTRACT_EXPORT_TITLE_ROW_COUNT, contractExportSheetName, resolveContractTemplatePath } from './contract-export-template.js'
 export type { ContractExportImageKind }
@@ -196,7 +196,7 @@ async function applySheetData(
 ) {
   const layout = templateLayout(worksheet)
   let totalRowNumber = ensureDataRows(worksheet, records.length, layout.dataRow, layout.templateDataRows)
-  const columns = headerColumns(worksheet, layout.headerRow)
+  const columns = supplierExportHeaderColumns(worksheet, layout.headerRow)
   ;(worksheet as ExcelJS.Worksheet & { _media?: unknown[] })._media = []
   fillContractExportInfoRow(worksheet, layout.headerRow, exportedAt, records[0]?.supplier ?? '', records[0]?.supplierDueDays)
   const orderDate = formatChinaDate(exportedAt)
@@ -224,7 +224,7 @@ async function applySheetData(
     setSingleSilverWeightFormula(worksheet, rowNumber, columns, record)
     setRowCell(worksheet, rowNumber, columns, '类型', record.orderType)
     setRowCell(worksheet, rowNumber, columns, '跟单', record.handler)
-    setRowCell(worksheet, rowNumber, columns, '备注', record.quoteNotes)
+    setRowCell(worksheet, rowNumber, columns, SUPPLIER_NOTES_EXPORT_HEADER, record.quoteNotes)
     const quantityColumn = columns.get('数量')
     const laborFeeColumn = columns.get('工费')
     const versionFeeColumn = columns.get('版费')

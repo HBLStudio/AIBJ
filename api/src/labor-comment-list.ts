@@ -47,6 +47,7 @@ const DEFAULT_LABOR_COMMENT_ASSET_BASE = '/api/labor-fee-confirmations'
 export type LaborCommentListOptions = {
   assetBase?: string
   hideInternalNotes?: boolean
+  hideProjectedBusinessNote?: boolean
   viewerUnionId?: string | null
   isActualSuperAdmin?: boolean
   viewerIsBoss?: boolean
@@ -165,6 +166,8 @@ export async function listLaborWorkspaceComments(
     : options?.quoterUnionIds
   const comments = [...laborComments.rows, ...quoteComments]
     .filter((comment) => !options?.hideInternalNotes || (comment.commentType !== 'business_note' && comment.commentType !== 'follower_note'))
+    .filter((comment) => !options?.hideProjectedBusinessNote || comment.commentType !== 'business_note'
+      || comment.sourceKey !== 'business_note' || asArray<AttachmentRow>(comment.attachments).length > 0)
     .filter((comment) => isPrivateCommentVisible(
       comment.commentType,
       comment.authorUnionId,

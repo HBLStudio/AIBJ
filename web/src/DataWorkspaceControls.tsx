@@ -7,7 +7,8 @@ import { sanitizeDataWorkspaceDuplicateKeyFields } from '../../shared/data-works
 import { orderedDataWorkspaceColumns, reorderDataWorkspaceColumn, type DataWorkspaceViewState } from './dataWorkspaceViewStore'
 import { WorkspaceFieldControls, type WorkspaceField } from './WorkspaceListControls'
 
-export function DataWorkspaceControls({ allColumns, viewState, setViewState, changeLogCollapsed, changeLog, setChangeLog, toggleChangeLog, fieldControls, orderedColumns, visibleFieldIds }: {
+export function DataWorkspaceControls({ category, allColumns, viewState, setViewState, changeLogCollapsed, changeLog, setChangeLog, toggleChangeLog, fieldControls, orderedColumns, visibleFieldIds }: {
+  category: string
   allColumns: string[]
   viewState: DataWorkspaceViewState
   setViewState: Dispatch<SetStateAction<DataWorkspaceViewState>>
@@ -21,6 +22,7 @@ export function DataWorkspaceControls({ allColumns, viewState, setViewState, cha
 }) {
   return <>
             <DataWorkspaceDuplicateControl
+              category={category}
               columns={allColumns}
               selected={viewState.duplicateKeyFields}
               onChange={(duplicateKeyFields) => setViewState((current) => ({
@@ -29,6 +31,7 @@ export function DataWorkspaceControls({ allColumns, viewState, setViewState, cha
               }))}
             />
             <DataWorkspaceGroupControl
+              category={category}
               columns={allColumns}
               groupField={viewState.groupField}
               lockedFields={viewState.duplicateKeyFields}

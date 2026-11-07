@@ -37,7 +37,7 @@ export async function parseProductionOrderGridBuffer(fileName: string, buffer: A
     return ['是否需要确认CAD', '是否需要确认 CAD', '需要确认 CAD'].includes(label) ? '需要确认CAD'
       : ['是否需要确认模具', '是否需要模具'].includes(label) ? '需要确认模具'
       : label === '马帮订单' ? '马帮单号'
-      : label === '备注' ? '业务备注'
+      : ['备注', '业务备注'].includes(label) ? '生产单业务备注'
       : ['业务生产要求', '生产要求（业务填写）', '生产要求(业务填写)'].includes(label) ? '生产要求'
       : /^客户\s*logo$/i.test(label) ? 'LOGO图' : label
   })

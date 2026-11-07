@@ -47,7 +47,7 @@ export function cleanInfo(group: string, value: string, material: string) {
                         "石头粒数pcs",
                         "粒数",
                       ],
-                      备注: ["备注"],
+                      参考数据备注: ["备注", "参考数据备注"],
                     }
                   : group === "镶工费"
                     ? {

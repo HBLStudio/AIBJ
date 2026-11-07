@@ -1,38 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { Pool } from 'pg'
-import { loadConfig } from '../../shared/config.js'
-import { archiveQuoteComment, buildQuoteReviewCard, notificationPersonUnionId, notificationText } from './feishu-notifications.js'
-
-test('archiveQuoteComment requires a jewelry Feishu record id', async () => {
-  const pool = {
-    query: async (sql: string) => {
-      if (sql.includes('FROM quote_comments')) {
-        return {
-          rows: [{
-            id: 'comment-1',
-            body: '备注',
-            author_union_id: 'on-sales',
-            author_name: '业务员',
-            quote_id: 'quote-1',
-            feishu_record_id: null,
-            created_at: new Date('2026-09-10T08:00:00.000Z'),
-          }],
-          rowCount: 1,
-        }
-      }
-      return { rows: [], rowCount: 0 }
-    },
-  } as unknown as Pool
-  await assert.rejects(
-    archiveQuoteComment(pool, loadConfig({
-      NODE_ENV: 'test',
-      FEISHU_COMMENT_TABLE_ID: 'tbl-comment',
-      FEISHU_ROLE_BASE_TOKEN: 'base-token',
-    }), 'comment-1'),
-    /quote_feishu_record_missing/,
-  )
-})
+import { buildQuoteReviewCard, notificationPersonUnionId, notificationText } from './feishu-notifications.js'
 
 test('bounds notification text from drifting payload values', () => {
   let deeplyNested: unknown = 'visible'
@@ -157,17 +125,14 @@ test('text notification senders return the newly sent message id', async () => {
   assert.match(source, /return messageId/)
 })
 
-test('comment archiving uploads local attachments and updates existing records', async () => {
+test('notification senders no longer export the retired comment archive projection', async () => {
   const source = await notificationSource()
-  assert.match(source, /quote_comment_attachments ca/)
-  assert.match(source, /uploadBitableFile\(config/)
-  assert.match(source, /备注附件: attachmentTokens/)
-  assert.match(source, /updateBitableRecord\(config, baseToken, tableId/)
+  assert.doesNotMatch(source, /archiveQuoteComment|archiveLaborComment|feishu-comment-archive/)
 })
 
 async function notificationSource() {
   const { readFile } = await import('node:fs/promises')
-  return (await Promise.all(['feishu-notifications.ts', 'feishu-business-notifications.ts', 'feishu-notification-delivery.ts', 'feishu-notification-projection.ts', 'feishu-comment-archive.ts'].map((name) => readFile(new URL(name, import.meta.url), 'utf8')))).join('\n')
+  return (await Promise.all(['feishu-notifications.ts', 'feishu-business-notifications.ts', 'feishu-notification-delivery.ts', 'feishu-notification-projection.ts'].map((name) => readFile(new URL(name, import.meta.url), 'utf8')))).join('\n')
 }
 
 

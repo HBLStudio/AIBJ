@@ -11,7 +11,6 @@ import { sendInteractiveMessage, sendMessageUrgentApp, uploadMessageImage } from
 import { quotePayloadFields } from './quote-payload.js'
 import { personUnionIdSql } from './quote-store-records.js'
 import { readResponseBufferWithLimit } from './response-body.js'
-export { archiveLaborComment, archiveQuoteComment } from './feishu-comment-archive.js'
 export { sendInteractiveChatMessage, sendInteractiveMessage, sendMessageUrgentApp, sendTextMessage, uploadMessageImage } from './feishu-notification-delivery.js'
 export { projectNotificationToFeishu, syncNotificationTypesToFeishu } from './feishu-notification-projection.js'
 const MAX_NOTIFICATION_TEXT_DEPTH = 8

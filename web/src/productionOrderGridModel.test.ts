@@ -29,11 +29,13 @@ test('boolean clipboard headers accept both new labels and historical question p
 })
 
 test('old and new business remark clipboard headers use the unchanged remark key', () => {
-  for (const label of ['备注', '业务备注']) {
+  for (const label of ['备注', '业务备注', '生产单业务备注']) {
     const [row] = pasteGridCells([newGridRow()], 0, 0, [['业务SKU', label], ['REMARK-01', '业务说明']])
     assert.equal(row.remark, '业务说明')
     assert.equal(row.sku, 'REMARK-01')
   }
+  assert.equal(creationGridDisplayColumns('sales').find((column) => 'key' in column && column.key === 'remark')?.label, '生产单业务备注')
+  assert.equal(creationGridColumns('design_dev').find((column) => column.key === 'supplierNote')?.label, '供应商备注')
 })
 
 test('sales creation follows the requested field order with optional handler assignment', () => {

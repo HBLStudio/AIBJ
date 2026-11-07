@@ -12,7 +12,7 @@ import { parseProductionOrderGridBuffer, productionGridImportColumns as headers 
 const values: Record<string, string> = {
   业务SKU: '000123', 订单类型: '大货', 需要确认CAD: '是', 需要确认模具: '否', 紧急程度: '正常交期',
   下单数量: '2', 款式: '戒指', 材质: 'S925', 预计大货数量: '50', 马帮单号: 'MB-001', 马帮订单: 'MB-001',
-  售价: '12.5', 售价单位: 'EUR', 客户版费: '0', 生产要求: '第一行\n第二行', 报价明细: '工费说明', 业务备注: '客户备注', 备注: '客户备注',
+  售价: '12.5', 售价单位: 'EUR', 客户版费: '0', 生产要求: '第一行\n第二行', 报价明细: '工费说明', 业务备注: '客户备注', 备注: '客户备注', 生产单业务备注: '客户备注',
 }
 async function workbook(options: { headers?: string[]; count?: number; images?: boolean; overrides?: Record<string, string>; gap?: boolean; skipFirstImageColumn?: string } = {}) {
   const book = new ExcelJS.Workbook()
@@ -134,12 +134,14 @@ test('keeps the former customer logo header compatible with the unchanged attach
 })
 
 test('new and old business remark headers retain the same remark field without duplicate aliases', async () => {
-  for (const label of ['业务备注', '备注']) {
-    const columns = headers.map((header) => header === '业务备注' ? label : header)
+  for (const label of ['业务备注', '备注', '生产单业务备注']) {
+    const columns = headers.map((header) => ['业务备注', '生产单业务备注'].includes(header) ? label : header)
     const [row] = await parseProductionOrderGridBuffer('remarks.xlsx', await workbook({ headers: columns }))
     assert.equal(row!.remark, '客户备注')
   }
-  await assert.rejects(parseProductionOrderGridBuffer('remarks.xlsx', await workbook({ headers: [...headers, '备注'] })), /重复列名/)
+  for (const label of ['备注', '业务备注', '生产单业务备注']) {
+    await assert.rejects(parseProductionOrderGridBuffer('remarks.xlsx', await workbook({ headers: [...headers, label] })), /重复列名/)
+  }
 })
 
 test('imports a handler by exact name or union ID and keeps older templates compatible', async () => {

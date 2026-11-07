@@ -1,4 +1,5 @@
 import { LoadingStatus } from './LoadingStatus'
+import { referenceColumnDisplayLabel } from '../../shared/reference-config'
 import { useEffect, useState } from 'react'
 import { ChevronRight, History, RotateCcw, Search } from 'lucide-react'
 import { requestJson } from './apiClient'
@@ -252,7 +253,7 @@ function DataWorkspaceChangeLogBody({
                   <ul className="mt-2.5 grid gap-1.5 text-xs text-[#40525b]">
                     {record.changes.map((change) => (
                       <li key={`${record.id}:${change.field}`} className="min-w-0 break-words">
-                        <span className="font-medium text-[#2a3c45]">{change.field}</span>
+                        <span className="font-medium text-[#2a3c45]">{referenceColumnDisplayLabel(category, change.field)}</span>
                         <span className="mx-1.5 text-[#607078]">{emptyText(change.before)}</span>
                         <span className="text-[#607078]">→</span>
                         <span className="ml-1.5">{emptyText(change.after)}</span>

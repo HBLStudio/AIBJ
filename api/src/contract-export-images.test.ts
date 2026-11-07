@@ -341,7 +341,7 @@ test('workbook puts supplier remark images in 供应商截图, not 图片', asyn
   await workbook.xlsx.load(result.buffer as never)
   const sheet = workbook.getWorksheet('银供应商-银')
   assert.ok(sheet)
-  assert.equal(sheet.getCell('P3').value, '备注')
+  assert.equal(sheet.getCell('P3').value, '供应商备注汇总')
   assert.equal(sheet.getCell('Q3').value, '供应商截图')
   const media = (sheet as ExcelJS.Worksheet & {
     _media?: Array<{ range?: { tl?: { nativeCol?: number } } }>

@@ -25,7 +25,7 @@ export const gridColumns: GridColumn[] = [
   { key: 'customerVersionFee', label: '客户版费', width: 'w-24' },
   { key: 'productionRequirements', label: '生产要求', width: 'w-48', multiline: true },
   { key: 'quoteDetails', label: '报价明细', width: 'w-40', multiline: true },
-  { key: 'remark', label: '业务备注', width: 'w-40', multiline: true },
+  { key: 'remark', label: '生产单业务备注', width: 'w-40', multiline: true },
   { key: 'handlerId', label: '跟单员', width: 'w-32' },
 ]
 export const gridAttachmentColumns = [
@@ -143,7 +143,7 @@ const headerAliases: Record<string, string> = {
   '是否需要确认CAD': 'needsCadConfirmation',
   '需要确认CAD': 'needsCadConfirmation',
   '需要确认 CAD': 'needsCadConfirmation',
-  '收取客户的版费（RMB）': 'customerVersionFee', '客户Logo': 'customerLogos', '备注': 'remark',
+  '收取客户的版费（RMB）': 'customerVersionFee', '客户Logo': 'customerLogos', '备注': 'remark', '业务备注': 'remark',
   '业务生产要求': 'productionRequirements', '生产要求（业务填写）': 'productionRequirements', '生产要求(业务填写)': 'productionRequirements',
   '产品图片': 'productImages', '镭射DXF': 'dxfFiles', '图片': 'productImages', '包装': 'packagingImages', '数量': 'orderQuantity',
 }

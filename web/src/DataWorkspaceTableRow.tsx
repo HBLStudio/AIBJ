@@ -1,6 +1,6 @@
 import type { PointerEvent, RefObject } from 'react'
 import { History, Pencil, Trash2 } from 'lucide-react'
-import { SUPPLIER_ROSTER_TABLE, SUPPLIER_ROSTER_NAME_FIELD } from '../../shared/reference-config'
+import { SUPPLIER_ROSTER_TABLE, SUPPLIER_ROSTER_NAME_FIELD, referenceColumnDisplayLabel } from '../../shared/reference-config'
 import { DATA_WORKSPACE_DUPLICATE_MARK, formatReferenceFieldValue, isDataWorkspaceDuplicateColumn, isReferenceNumericField } from '../../shared/reference-field-types'
 import { DataWorkspaceFillHandle } from './DataWorkspaceFillHandle'
 import { DataWorkspaceImageCell } from './DataWorkspaceImageCell'
@@ -104,6 +104,7 @@ export function DataWorkspaceTableRow({
   return (
     <tr className={`group h-10 ${isDraftDataRecord(record) ? 'bg-[#f7fbf8]' : ''} ${saving ? 'opacity-70' : ''} ${rowActive ? 'relative z-[2]' : ''}`}>
       {columns.map((column, columnIndex) => {
+        const label = referenceColumnDisplayLabel(category, column)
         const sticky = column === idField
         const images = dataWorkspaceCellImages(record, column)
         const kind = dataWorkspaceCellKind(category, column, idField, mode, filterFields)
@@ -133,7 +134,7 @@ export function DataWorkspaceTableRow({
         const duplicateMarked = isDataWorkspaceDuplicateColumn(column) && display === DATA_WORKSPACE_DUPLICATE_MARK
         const title = images[0]?.name
           ?? (duplicateMarked ? '根据所选列组合，该行与其他行重复' : undefined)
-          ?? (writable && kind !== 'image' ? `点击编辑${column}` : (display || undefined))
+          ?? (writable && kind !== 'image' ? `点击编辑${label}` : (display || undefined))
         return (
           <td
             key={column}
@@ -180,7 +181,7 @@ export function DataWorkspaceTableRow({
             ) : isEditing ? (
               <textarea
                 ref={(node) => { inputRef.current = node }}
-                aria-label={`编辑${column}`}
+                aria-label={`编辑${label}`}
                 value={editing.value}
                 rows={1}
                 inputMode={kind === 'number' || isReferenceNumericField(column) ? 'decimal' : undefined}
@@ -212,7 +213,7 @@ export function DataWorkspaceTableRow({
               <div
                 tabIndex={writable ? 0 : undefined}
                 role={writable ? 'button' : undefined}
-                aria-label={writable ? `编辑${column}` : undefined}
+                aria-label={writable ? `编辑${label}` : undefined}
                 onKeyDown={(event) => {
                   if (!writable || (event.key !== 'Enter' && event.key !== ' ')) return
                   event.preventDefault()
@@ -233,7 +234,7 @@ export function DataWorkspaceTableRow({
             )}
             {showHandle && (
               <DataWorkspaceFillHandle
-                column={column}
+                column={label}
                 disabled={saving}
                 onPointerDown={() => onFillPointerDown(record, column, isEditing && editing ? editing.value : record.values[column] ?? '')}
               />

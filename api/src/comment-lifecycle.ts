@@ -156,10 +156,6 @@ export function commentContentMutationError(input: {
   return null
 }
 
-export function commentArchiveContent(body: string, withdrawnAt: Date | string | null | undefined) {
-  return withdrawnAt ? '【已撤回】' : body
-}
-
 export function commentArchiveRevision(kind: 'edit' | 'withdraw', at: Date | string) {
   const stamp = at instanceof Date ? at.toISOString() : at
   return `${kind}:${stamp}`

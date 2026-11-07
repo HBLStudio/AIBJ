@@ -42,7 +42,7 @@ test("plate-fee columns use subtotal instead of a dedicated fee amount", () => {
   const columns = columnsFor("版费", "S925", row);
   assert.deepEqual(columns.map((column) => [column.key, column.label, column.editable]), [
     ["subtotal", "小计", true],
-    ["note", "备注", true],
+    ["note", "明细费用备注", true],
   ]);
 });
 

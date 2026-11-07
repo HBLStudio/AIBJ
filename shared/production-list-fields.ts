@@ -12,7 +12,7 @@ export function canSeeProductionConfirmedLaborFee(roles: Iterable<string>) {
 
 export function productionListFieldVisible(field: string, canSeeSupplier: boolean, _canSeeConfirmedLaborFee = canSeeSupplier) {
   // Retired from production lists and exports; historical detail/history access remains separate.
-  return field !== 'confirmedLaborFee' && (canSeeSupplier || !productionListRestrictedFields.has(field))
+  return field !== 'confirmedLaborFee' && field !== 'supplierNote' && (canSeeSupplier || !productionListRestrictedFields.has(field))
 }
 
 export type ProductionListExtraValues = Partial<Record<(typeof productionListTextFields)[number] | (typeof productionListNumberFields)[number], string | null>>

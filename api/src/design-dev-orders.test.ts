@@ -3,17 +3,17 @@ import fs from 'node:fs'
 import test from 'node:test'
 import { allowedExcelProductionOrderOrigins, assertDesignDevSuppliersInRoster, canCreateDesignDevOrders, designDevOrderFingerprint, parseDesignDevOrdersInput } from './design-dev-orders.js'
 
-test('design_dev, quoter and super_admin can create excel production orders', () => {
+test('only design development and super admins can create local labor entries', () => {
   assert.equal(canCreateDesignDevOrders(['design_dev']), true)
   assert.equal(canCreateDesignDevOrders(['super_admin']), true)
   assert.equal(canCreateDesignDevOrders(new Set(['design_dev', 'quoter'])), true)
-  assert.equal(canCreateDesignDevOrders(['quoter']), true)
+  assert.equal(canCreateDesignDevOrders(['quoter']), false)
   assert.equal(canCreateDesignDevOrders(['sales']), false)
   assert.equal(canCreateDesignDevOrders(['boss']), false)
   assert.equal(canCreateDesignDevOrders([]), false)
-  assert.deepEqual(allowedExcelProductionOrderOrigins(['quoter']), ['quoter'])
+  assert.deepEqual(allowedExcelProductionOrderOrigins(['quoter']), [])
   assert.deepEqual(allowedExcelProductionOrderOrigins(['design_dev']), ['design_dev'])
-  assert.deepEqual(allowedExcelProductionOrderOrigins(['super_admin']), ['design_dev', 'quoter'])
+  assert.deepEqual(allowedExcelProductionOrderOrigins(['super_admin']), ['design_dev'])
 })
 
 test('parses design-dev Excel metadata and rejects invalid payloads', () => {

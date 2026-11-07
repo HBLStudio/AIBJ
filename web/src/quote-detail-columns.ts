@@ -56,16 +56,16 @@ const feeGroups = new Set([
 export function columnsFor(group: string, material: string, row: DetailRow): Column[] {
   if (group === "倒模费" || group === "基础工费" || group === "补口费") return [
     { key: "subtotal", label: "小计", editable: true },
-    { key: "note", label: "备注", editable: true },
+    { key: "note", label: "明细费用备注", editable: true },
   ];
   if (group === "版费") return [
     { key: "subtotal", label: "小计", editable: true },
-    { key: "note", label: "备注", editable: true },
+    { key: "note", label: "明细费用备注", editable: true },
   ];
   if (group === "利润") return [
     { key: "quantity", label: "件数", editable: true },
     { key: "unitPrice", label: "利润", editable: true },
-    { key: "note", label: "备注", editable: true },
+    { key: "note", label: "明细费用备注", editable: true },
   ];
   if (group === "珍珠费") {
     const lengthUnit = isPearlLengthUnit(row.fieldValues?.unit ?? row.fieldValues?.["单位"]);
@@ -75,14 +75,14 @@ export function columnsFor(group: string, material: string, row: DetailRow): Col
       { key: "quantity", label: "数量", editable: !lengthUnit },
       { key: "length", label: "长度", editable: lengthUnit },
       { key: "subtotal", label: "小计", editable: true },
-      { key: "note", label: "备注", editable: true },
+      { key: "note", label: "明细费用备注", editable: true },
     ];
   }
   if (feeGroups.has(group)) return [
     { key: "unitPrice", label: "单价", editable: true },
     { key: "quantity", label: "数量", editable: true },
     { key: "subtotal", label: "小计", editable: true },
-    { key: "note", label: "备注", editable: true },
+    { key: "note", label: "明细费用备注", editable: true },
   ];
   if (group === "链条明细") {
     return family(material) === "金"
@@ -91,7 +91,7 @@ export function columnsFor(group: string, material: string, row: DetailRow): Col
           { key: "unitWeight", label: "单位重量", editable: false },
           { key: "unit", label: "单位", editable: true },
           { key: "length", label: "长度", editable: true },
-          { key: "note", label: "备注", editable: true },
+          { key: "note", label: "明细费用备注", editable: true },
         ]
       : [
           { key: "unitWeight", label: "单位重量", editable: false },
@@ -99,7 +99,7 @@ export function columnsFor(group: string, material: string, row: DetailRow): Col
           { key: "unit", label: "单位", editable: true },
           { key: "length", label: "长度", editable: true },
           { key: "subtotal", label: "小计", editable: true },
-          { key: "note", label: "备注", editable: true },
+          { key: "note", label: "明细费用备注", editable: true },
         ];
   }
   if (group === "配件明细") {
@@ -109,7 +109,7 @@ export function columnsFor(group: string, material: string, row: DetailRow): Col
           { key: "unitWeight", label: "单位重量", editable: false },
           { key: "unit", label: "单位", editable: false },
           { key: "quantity", label: "数量", editable: true },
-          { key: "note", label: "备注", editable: true },
+          { key: "note", label: "明细费用备注", editable: true },
         ]
       : family(material) === "铜"
         ? [
@@ -118,7 +118,7 @@ export function columnsFor(group: string, material: string, row: DetailRow): Col
             { key: "unitFee", label: "单位工费", editable: false },
             { key: "quantity", label: "数量", editable: true },
             { key: "subtotal", label: "小计", editable: true },
-            { key: "note", label: "备注", editable: true },
+            { key: "note", label: "明细费用备注", editable: true },
           ]
         : [
             { key: "unitWeight", label: "单位重量", editable: false },
@@ -126,7 +126,7 @@ export function columnsFor(group: string, material: string, row: DetailRow): Col
             { key: "unitFee", label: "单位工费", editable: false },
             { key: "quantity", label: "数量", editable: true },
             { key: "subtotal", label: "小计", editable: true },
-            { key: "note", label: "备注", editable: true },
+            { key: "note", label: "明细费用备注", editable: true },
           ];
   }
   return stoneType(row) === "锆石"
@@ -134,7 +134,7 @@ export function columnsFor(group: string, material: string, row: DetailRow): Col
         { key: "unitPrice", label: "单价", editable: true },
         { key: "quantity", label: "数量", editable: true },
         { key: "subtotal", label: "小计", editable: true },
-        { key: "note", label: "备注", editable: true },
+        { key: "note", label: "明细费用备注", editable: true },
       ]
     : stoneType(row) === "莫桑"
       ? [
@@ -143,7 +143,7 @@ export function columnsFor(group: string, material: string, row: DetailRow): Col
           { key: "loss", label: "损耗", editable: true },
           { key: "quantity", label: "数量", editable: true },
           { key: "subtotal", label: "小计", editable: true },
-          { key: "note", label: "备注", editable: true },
+          { key: "note", label: "明细费用备注", editable: true },
         ]
       : isCtSwitchableStone(row)
         ? [
@@ -152,13 +152,13 @@ export function columnsFor(group: string, material: string, row: DetailRow): Col
             { key: "stoneWeight", label: "石头重量", editable: isStoneCtUnit(row) },
             { key: "quantity", label: "数量", editable: true },
             { key: "subtotal", label: "小计", editable: true },
-            { key: "note", label: "备注", editable: true },
+            { key: "note", label: "明细费用备注", editable: true },
           ]
         : [
             { key: "unitPrice", label: "单价", editable: true },
             { key: "stoneWeight", label: "石头重量", editable: false },
             { key: "quantity", label: "数量", editable: true },
             { key: "subtotal", label: "小计", editable: true },
-            { key: "note", label: "备注", editable: true },
+            { key: "note", label: "明细费用备注", editable: true },
           ];
 }

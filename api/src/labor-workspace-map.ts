@@ -13,6 +13,7 @@ import { laborWorkingMaterialStyle } from './labor-material.js'
 import { moneyText } from './labor-money.js'
 import { parseRecognitionResult } from '../../shared/recognition.js'
 import { laborCastingWeightValue } from './labor-casting-weight.js'
+import { laborBusinessNote } from './labor-business-note.js'
 import type { QuoteDetailRow } from './quote-detail-rows.js'
 import { legacyLaborDetailUrl } from '../../shared/legacy-quote.js'
 import { buildQuoteExportRow } from './quote-export-row.js'
@@ -211,7 +212,7 @@ export function mapLaborDetail(row: LaborQueryRow, related?: RelatedQuoteSnapsho
     expectedWarehouseTime: fieldDisplayTime(fields.预计到仓库时间) ?? fieldDisplayTime(relatedFields.预计到仓库时间),
     orderType: value('订单类型'),
     followerNote: value('跟单备注'),
-    businessNote: value('业务备注'),
+    businessNote: laborBusinessNote(row, relatedFields),
     quoteInfo: row.legacy_labor_id
       ? laborQuotePriceDetails(null, payloadFieldText(fields.报价信息), row.quoter_name)
       : laborQuotePriceDetails(related, quoteValue('报价信息'), row.quoter_name),

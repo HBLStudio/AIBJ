@@ -64,7 +64,6 @@ const environment = z.object({
   FEISHU_SAVE_TABLE_ID: z.string().min(1).optional(),
   FEISHU_EXPORT_TABLE_ID: z.string().min(1).optional(),
   FEISHU_APPROVAL_TABLE_ID: z.string().min(1).optional(),
-  FEISHU_COMMENT_TABLE_ID: z.string().min(1).optional(),
   FEISHU_NOTIFICATION_TYPE_TABLE_ID: z.string().min(1).optional(),
   FEISHU_NOTIFICATION_TABLE_ID: z.string().min(1).optional(),
   FEISHU_SYNC_TYPE_TABLE_ID: z.string().min(1).optional(),

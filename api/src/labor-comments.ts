@@ -34,6 +34,7 @@ import {
   loadVisibleLaborRow,
 } from './labor-workspace-access.js'
 import { laborRelatedQuoteId } from './labor-workspace-map.js'
+import { laborBusinessNote } from './labor-business-note.js'
 import { payloadFields } from './new-quote-fields.js'
 import { LABOR_MENTION_ROLE_CODES, allowedMentionNames, listMentionCandidates, validMentionUnionIds } from './comment-mentions.js'
 
@@ -50,6 +51,7 @@ export async function registerLaborCommentRoutes(app: FastifyInstance, config: A
     if (!row) return reply.code(404).send({ error: 'labor_not_found' })
     return {
       comments: await listLaborWorkspaceComments(pool, row.id, row.fields, request.params.recordId, {
+        hideProjectedBusinessNote: laborBusinessNote(row) !== null,
         viewerUnionId: session.unionId,
         isActualSuperAdmin: await canReadPrivateCommentsAcrossScope(pool, session, 'labor'),
         viewerIsBoss: roles.has('boss'),

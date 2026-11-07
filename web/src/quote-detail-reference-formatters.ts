@@ -149,7 +149,7 @@ function referenceAuxiliaryInfo(row: DetailRow, material: string) {
   return cleanInfo(row.groupKey, [row.auxiliaryInfo, snapshotInfo(row, material)].filter(Boolean).join("；"), material);
 }
 
-const PICKER_FILTER_SKIP_FIELDS = new Set(["备注"]);
+const PICKER_FILTER_SKIP_FIELDS = new Set(["备注", "参考数据备注"]);
 
 export function pickerColumnFiltersForRow(row: DetailRow, material: string): ReferenceColumnFilter[] {
   const info = row.sourceType !== "reference" ? row.auxiliaryInfo : referenceAuxiliaryInfo(row, material);

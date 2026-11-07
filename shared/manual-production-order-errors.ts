@@ -4,7 +4,7 @@ export const manualProductionTextFields = {
   productionRequirements: { code: 'requirements', label: '生产要求（业务填写）', max: 8_000 },
   mabangOrder: { code: 'mabang_order', label: '马帮单号', max: 200 },
   quoteDetails: { code: 'quote_details', label: '报价明细', max: 20_000 },
-  remark: { code: 'remark', label: '业务备注', max: 8_000 },
+  remark: { code: 'remark', label: '生产单业务备注', max: 8_000 },
 } as const
 export const manualProductionNumberFields = {
   orderQuantity: { code: 'quantity', label: '下单数量' },

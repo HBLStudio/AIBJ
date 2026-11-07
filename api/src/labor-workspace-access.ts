@@ -36,6 +36,7 @@ export type LaborQueryRow = Omit<QueueRow, 'sku' | 'quantity'> & {
   production_workflow_entry?: string | null
   fields: unknown
   production_order_payload?: unknown
+  production_business_note_payload?: unknown
   production_order_quote_record_id?: string | null
   skip_labor_confirmation?: boolean | null
   created_at: string
@@ -150,6 +151,7 @@ export async function loadVisibleLaborRow(pool: Pool, recordId: string, roles: S
   const result = await pool.query<LaborQueryRow>(
     `SELECT ${laborSelect},
               pq.payload #>> '{source,origin}' AS production_source_origin,
+              production_order.production_order_payload AS production_business_note_payload,
               (SELECT po.payload FROM production_orders po
                 WHERE po.id = pq.production_order_id AND po.deleted_at IS NULL
                   AND pq.payload #>> '{source,origin}' = 'local_production_order'
@@ -160,6 +162,7 @@ export async function loadVisibleLaborRow(pool: Pool, recordId: string, roles: S
        LEFT JOIN users purchaser ON purchaser.feishu_union_id = pq.purchaser_union_id
        ${laborBusinessIdJoinSql}
        ${relatedQuoteBusinessJoinSql}
+       ${contractProductionOrderJoin}
       WHERE ${conditions.join(' AND ')}
       LIMIT 1`,
     values,

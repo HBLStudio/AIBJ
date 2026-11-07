@@ -321,7 +321,7 @@ export function DataWorkspaceTable({
             <col style={{ width: DATA_WORKSPACE_SYNC_COLUMN_WIDTH }} />
             <col style={{ width: actionWidth }} />
           </colgroup>
-          <DataWorkspaceTableHead columns={columns} idField={idField} columnFilters={columnFilters} sortField={sortField} sortDirection={sortDirection} onOpenFilter={(column, rect) => setOpenFilter((current) => current?.column === column ? null : { column, rect })} />
+          <DataWorkspaceTableHead category={category} columns={columns} idField={idField} columnFilters={columnFilters} sortField={sortField} sortDirection={sortDirection} onOpenFilter={(column, rect) => setOpenFilter((current) => current?.column === column ? null : { column, rect })} />
           <tbody>
             {records.length === 0 ? (
               <DataWorkspaceTableEmptyState loading={loading} colSpan={colSpan} />

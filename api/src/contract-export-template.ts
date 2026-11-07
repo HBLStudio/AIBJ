@@ -104,6 +104,15 @@ export function headerColumns(worksheet: ExcelJS.Worksheet, headerRow: number) {
   return columns
 }
 
+export const SUPPLIER_NOTES_EXPORT_HEADER = '供应商备注汇总'
+
+export function supplierExportHeaderColumns(worksheet: ExcelJS.Worksheet, headerRow: number) {
+  worksheet.getRow(headerRow).eachCell((cell) => {
+    if (cellText(cell.value) === '备注') cell.value = SUPPLIER_NOTES_EXPORT_HEADER
+  })
+  return headerColumns(worksheet, headerRow)
+}
+
 
 export const CONTRACT_EXPORT_FONT_NAME = '微软雅黑'
 

@@ -7,6 +7,7 @@ import {
   sanitizeDataWorkspaceDuplicateKeyFields,
 } from '../../shared/data-workspace-duplicate'
 import { popupMenuStyle } from './popupMenuPosition'
+import { referenceColumnDisplayLabel } from '../../shared/reference-config'
 
 const MENU_WIDTH = 288
 const MENU_PREFERRED_HEIGHT = 320
@@ -21,10 +22,12 @@ function sameMenuStyle(current: CSSProperties | null, next: CSSProperties) {
 }
 
 export function DataWorkspaceDuplicateControl({
+  category,
   columns,
   selected,
   onChange,
 }: {
+  category: string
   columns: string[]
   selected: string[]
   onChange: (fields: string[]) => void
@@ -36,7 +39,7 @@ export function DataWorkspaceDuplicateControl({
   const menuRef = useRef<HTMLElement>(null)
   const options = useMemo(() => dataWorkspaceDuplicateEligibleColumns(columns), [columns])
   const keys = useMemo(() => sanitizeDataWorkspaceDuplicateKeyFields(selected, columns), [columns, selected])
-  const filtered = options.filter((column) => !query.trim() || column.includes(query.trim()))
+  const filtered = options.filter((column) => !query.trim() || referenceColumnDisplayLabel(category, column).includes(query.trim()))
   const atLimit = keys.length >= DATA_WORKSPACE_DUPLICATE_KEY_LIMIT
 
   useEffect(() => {
@@ -140,7 +143,7 @@ export function DataWorkspaceDuplicateControl({
                   <span className={`grid size-4 shrink-0 place-items-center rounded border ${checked ? 'border-[#087f68] bg-[#087f68] text-white' : 'border-[#c5d2d0] bg-white'}`}>
                     {checked ? <Check size={12} strokeWidth={3} aria-hidden="true" /> : null}
                   </span>
-                  <span className="min-w-0 truncate">{column}</span>
+                  <span className="min-w-0 truncate">{referenceColumnDisplayLabel(category, column)}</span>
                 </button>
               )
             })}

@@ -40,8 +40,8 @@ export const COMMENT_TYPE_LABELS: Record<string, string> = {
   quoter_note: '报价员备注',
   supplier_note: '供应商备注',
   private: '私密评论',
-  business_note: '业务备注',
-  follower_note: '跟单备注',
+  business_note: '生产单业务备注',
+  follower_note: '工费单跟单备注',
 }
 
 export const APPROVAL_TYPE_LABELS: Record<string, string> = {

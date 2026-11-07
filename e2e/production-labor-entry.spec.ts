@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import ExcelJS from 'exceljs'
 import { readFile } from 'node:fs/promises'
 
-async function fixture(page: Page, role: string, grayEnabled: boolean) {
+async function fixture(page: Page, role: string | string[], grayEnabled: boolean) {
   const posts: Array<{ body: string; key: string | undefined }> = []
   const productionPosts: string[] = []
   let fail = false
@@ -13,7 +13,7 @@ async function fixture(page: Page, role: string, grayEnabled: boolean) {
     const request = route.request()
     const pathname = new URL(request.url()).pathname
     let json: unknown = {}
-    if (pathname === '/api/auth/me') json = { user: { unionId: 'on-creator', name: '建单测试', grayEnabled, roles: [{ code: role, name: role === 'design_dev' ? '设计开发' : '报价员' }] } }
+    if (pathname === '/api/auth/me') json = { user: { unionId: 'on-creator', name: '建单测试', grayEnabled, roles: (Array.isArray(role) ? role : [role]).map((code) => ({ code, name: code === 'design_dev' ? '设计开发' : code === 'quoter' ? '报价员' : '超级管理员' })) } }
     else if (pathname === '/api/labor-fee-confirmations/design-dev-orders') {
       posts.push({ body: request.postDataBuffer()!.toString('utf8'), key: request.headers()['idempotency-key'] })
       if (hold) await new Promise<void>((resolve) => { release = resolve })
@@ -52,7 +52,49 @@ async function fillLabor(page: Page, role: string) {
   return dialog
 }
 
-for (const role of ['design_dev', 'quoter']) for (const gray of [false, true]) {
+for (const gray of [false, true]) test(`quoter has no new labor entry or template access, gray=${gray}`, async ({ page }, testInfo) => {
+  const f = await fixture(page, 'quoter', gray)
+  await page.goto('/labor-fee')
+  await expect(page.getByRole('button', { name: '提交审核', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '新建工费单', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: '新建工费单', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '下载 Excel 模板', exact: true })).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('quoter-without-new-labor.png'), animations: 'disabled' })
+  await page.reload()
+  await expect(page.getByRole('button', { name: '提交审核', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '新建工费单', exact: true })).toHaveCount(0)
+  expect(f.posts).toHaveLength(0)
+  expect(f.productionPosts).toHaveLength(0)
+})
+
+test('super admin with quoter role defaults to the remaining design development entry', async ({ page }) => {
+  await fixture(page, ['super_admin', 'quoter'], true)
+  await page.goto('/labor-fee')
+  const dialog = await fillLabor(page, 'design_dev')
+  await expect(dialog.getByLabel('第1行单价', { exact: true })).toBeAttached()
+  await expect(dialog.getByLabel('第1行确认工费', { exact: true })).toHaveCount(0)
+  const downloadEvent = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: '下载 Excel 模板', exact: true }).click()
+  expect((await downloadEvent).suggestedFilename()).toBe('设计开发工费单模板.xlsx')
+})
+
+test('remaining creation entry rejects an old quoter template and preserves the draft', async ({ page }) => {
+  const f = await fixture(page, ['design_dev', 'quoter'], true)
+  await page.goto('/labor-fee')
+  const dialog = await fillLabor(page, 'design_dev')
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.readFile('web/public/报价员生产单模板.xlsx')
+  const sheet = workbook.worksheets[0]!
+  const headers = sheet.getRow(1).values as string[]
+  sheet.getRow(2).getCell(headers.indexOf('SKU')).value = 'RETIRED-QUOTER-ENTRY'
+  await dialog.getByLabel('导入工费单 Excel', { exact: true }).setInputFiles({ name: 'old-quoter.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(await workbook.xlsx.writeBuffer()) })
+  await expect(dialog.getByRole('alert')).toContainText('模板与当前身份不匹配')
+  await expect(dialog.getByLabel('第1行 SKU', { exact: true })).toHaveValue('LOCAL-LABOR-1')
+  await expect(dialog.getByLabel('第1行单价', { exact: true })).toBeAttached()
+  expect(f.posts).toHaveLength(0)
+})
+
+for (const role of ['design_dev']) for (const gray of [false, true]) {
   test(`${role} creates local labor with simplified fields, gray=${gray}`, async ({ page }, testInfo) => {
     const f = await fixture(page, role, gray)
     await page.goto('/labor-fee')
@@ -87,9 +129,9 @@ for (const role of ['design_dev', 'quoter']) for (const gray of [false, true]) {
 }
 
 test('failed local labor submission retains the draft and retries with the same key', async ({ page }) => {
-  const f = await fixture(page, 'quoter', true)
+  const f = await fixture(page, 'design_dev', true)
   await page.goto('/labor-fee')
-  const dialog = await fillLabor(page, 'quoter')
+  const dialog = await fillLabor(page, 'design_dev')
   f.setFail(true)
   await dialog.getByRole('button', { name: '提交工费单', exact: true }).click()
   await expect(dialog.getByRole('alert')).toBeVisible()
@@ -108,7 +150,7 @@ test('failed local labor submission retains the draft and retries with the same 
   expect(f.posts[1].key).toBe(f.posts[0].key)
 })
 
-for (const role of ['design_dev', 'quoter']) test(`${role} downloads and imports its Excel template, adjusts rows, height and column order`, async ({ page }, testInfo) => {
+for (const role of ['design_dev']) test(`${role} downloads and imports its Excel template, adjusts rows, height and column order`, async ({ page }, testInfo) => {
   const f = await fixture(page, role, true)
   await page.goto('/labor-fee')
   await page.getByRole('button', { name: '新建工费单', exact: true }).click()

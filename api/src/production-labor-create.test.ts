@@ -85,10 +85,11 @@ function localLaborForm(origin: 'design_dev' | 'quoter', options: { sku?: string
 }
 
 for (const [origin, role, expectedStatus] of [
-  ['design_dev', 'design_dev', '报价处理'],
-  ['quoter', 'quoter', '报价处理'],
+  ['design_dev', ['design_dev'], '报价处理'],
+  ['design_dev', ['design_dev', 'quoter'], '报价处理'],
+  ['design_dev', ['super_admin', 'quoter'], '报价处理'],
 ] as const) test(`${origin} directly creates a local labor record assigned to its creator`, async () => {
-  const f = await fixture(role)
+  const f = await fixture([...role])
   try {
     const input = localLaborForm(origin, { unitPrice: '0' })
     const response = await f.app.inject({ method: 'POST', url: '/api/labor-fee-confirmations/design-dev-orders', ...input })
@@ -126,7 +127,7 @@ for (const [origin, role, expectedStatus] of [
   } finally { await f.cleanup() }
 })
 
-for (const origin of ['design_dev', 'quoter'] as const) {
+for (const origin of ['design_dev'] as const) {
   test(`${origin} creates local labor without gray and retains the action policy boundary`, async () => {
     for (const allowed of [true, false]) {
       const f = await fixture(origin, false, allowed)
@@ -147,11 +148,39 @@ for (const origin of ['design_dev', 'quoter'] as const) {
   })
 }
 
+for (const gray of [false, true]) for (const roles of [['quoter'], ['quoter', 'sales']]) {
+  for (const origin of ['quoter', 'design_dev'] as const) {
+    test(`${roles.join('+')} cannot create ${origin} labor, gray=${gray}, even with a published policy`, async () => {
+      const f = await fixture(roles, gray)
+      try {
+        const response = await f.app.inject({ method: 'POST', url: '/api/labor-fee-confirmations/design-dev-orders', ...localLaborForm(origin) })
+        assert.equal(response.statusCode, 403, response.body)
+        assert.equal(response.json().error, 'design_dev_order_forbidden')
+        assert.equal(f.queries.some(({ sql }) => sql === 'BEGIN' || /\bINSERT\b/.test(sql)), false)
+        const files = await fs.readdir(f.directory, { recursive: true, withFileTypes: true })
+        assert.equal(files.some((entry) => entry.isFile()), false)
+      } finally { await f.cleanup() }
+    })
+  }
+}
+
+for (const roles of [['design_dev'], ['design_dev', 'quoter'], ['super_admin'], ['super_admin', 'quoter']]) {
+  test(`${roles.join('+')} cannot submit the retired quoter creation origin`, async () => {
+    const f = await fixture(roles)
+    try {
+      const response = await f.app.inject({ method: 'POST', url: '/api/labor-fee-confirmations/design-dev-orders', ...localLaborForm('quoter') })
+      assert.equal(response.statusCode, 403, response.body)
+      assert.equal(response.json().error, 'design_dev_order_origin_forbidden')
+      assert.equal(f.queries.some(({ sql }) => sql === 'BEGIN' || /\bINSERT\b/.test(sql)), false)
+    } finally { await f.cleanup() }
+  })
+}
+
 for (const [origin, options, expected] of [
   ['design_dev', { image: false }, 'design_dev_orders_invalid'],
-  ['quoter', { sku: '' }, 'design_dev_orders_invalid'],
-  ['quoter', { unitPrice: '-1' }, 'design_dev_order_unit_price_invalid'],
-  ['quoter', { supplier: '不在名册的供应商' }, 'design_dev_supplier_not_in_roster'],
+  ['design_dev', { sku: '' }, 'design_dev_orders_invalid'],
+  ['design_dev', { unitPrice: '-1' }, 'design_dev_order_unit_price_invalid'],
+  ['design_dev', { supplier: '不在名册的供应商' }, 'design_dev_supplier_not_in_roster'],
 ] as const) test(`local labor rejects ${expected} before committing a record`, async () => {
   const f = await fixture(origin)
   try {

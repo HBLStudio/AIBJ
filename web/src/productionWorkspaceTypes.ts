@@ -52,7 +52,7 @@ export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(t
 const legacyCreateMethodLabels = new Set(['报价系统', 'Excel 直建', '涨价', '样品转大货'])
 
 export function normalizeProductionColumnFilters(filters: WorkspaceColumnFilter[]) {
-  return filters.filter((filter) => !['cadResult', 'confirmedLaborFee'].includes(filter.field)).map((filter) => {
+  return filters.filter((filter) => !['cadResult', 'confirmedLaborFee', 'supplierNote'].includes(filter.field)).map((filter) => {
     if (filter.field === 'status') {
       const values = [...new Set(filter.values.flatMap((value) => value === '已完成' ? ['入库发货'] : value === '已作废' ? ['退货', '作废'] : [value]))]
       return { ...filter, values }
@@ -143,7 +143,7 @@ export const productionFields: WorkspaceField[] = [
   productionField('salePriceRmb', '售价（人民币）', 'number', 132),
   productionField('customerVersionFee', '客户版费', 'number', 112),
   productionField('quoteDetails', '报价明细', 'text', 240),
-  productionField('remark', '业务备注', 'text', 240),
+  productionField('remark', '生产单业务备注', 'text', 240),
   productionField('sampleResult', '样品', 'status', 112, { options: ['入库发货', '确认做大货', '重新做'] }),
   productionField('handler', '跟单员', 'person', 120),
   productionField('salesperson', '业务员', 'person', 120),
@@ -152,7 +152,6 @@ export const productionFields: WorkspaceField[] = [
   productionField('supplier', '供应商', 'text', 160),
   productionField('laborFlow', '需要工费审核', 'status', 164, { options: ['是', '否'] }),
   productionField('supplierUnitPrice', '单价', 'number', 112),
-  productionField('supplierNote', '供应商备注', 'text', 240),
   productionField('gramWeight', '克重', 'number', 100),
   productionField('castingWeight', '倒模重量', 'number', 112),
   productionField('importedTotal', '原表合计（参考）', 'text', 164),
