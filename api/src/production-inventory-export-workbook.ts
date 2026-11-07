@@ -101,9 +101,14 @@ export async function createProductionInventoryWorkbook(rows: ProductionInventor
     ] as const) {
       const prepared = await prepareProductionInventoryImages(refs ?? [], options.loadAttachment ?? (async () => null),
         (name) => options.onImageFailure?.({ row: row.number, column: label, name }))
-      const textHeight = noteHeight(prepared.text)
+      let text = prepared.text
+      if (noteHeight(text) > 120) {
+        row.getCell(column).note = text
+        text = `${(refs?.length ?? 0) - prepared.images.length} 张图片未导出，请重试或在系统查看原图。\n完整失败名单见此单元格批注。`
+      }
+      const textHeight = noteHeight(text)
       if (prepared.text) {
-        row.getCell(column).value = prepared.text
+        row.getCell(column).value = text
         row.getCell(column).alignment = { vertical: 'top', wrapText: true }
       }
       const imageHeight = prepared.images.length ? grid(prepared.images.length).rows * 120 + 12 : 0
@@ -125,9 +130,9 @@ export async function createProductionInventoryWorkbook(rows: ProductionInventor
           imageId = workbook.addImage({ buffer: image.buffer as unknown as NonNullable<ExcelJS.Image['buffer']>, extension: 'png' })
           mediaIds.set(key, imageId)
         }
-        const scale = Math.min((tileWidth - 6) / image.width, (tileHeight - 6) / image.height)
-        const width = Math.max(1, image.width * scale)
-        const height = Math.max(1, image.height * scale)
+        const scale = Math.min(tileWidth / image.width, tileHeight / image.height) * 0.9
+        const width = image.width * scale
+        const height = image.height * scale
         const left = 6 + imageIndex % layout.columns * tileWidth + (tileWidth - width) / 2
         const top = imageTop + Math.floor(imageIndex / layout.columns) * tileHeight + (tileHeight - height) / 2
         sheet.addImage(imageId, {
