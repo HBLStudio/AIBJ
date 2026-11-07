@@ -1,9 +1,11 @@
 import type { PoolClient } from 'pg'
 import { CONTRACT_WORKSPACE_ENTERED_AT_FIELD } from './labor-fields.js'
 import { applyDesignSampleLaborMatch, copyDesignSampleLaborDetails, findLatestDesignSampleLabor, matchedSupplierName } from './design-sample-labor-match.js'
+import { payloadFieldText } from './new-quote-fields.js'
 
 type ProductionOrderInput = {
   id: string
+  quoteId?: string | null
   sku: string | null
   orderType: string | null
   handlerUnionId: string | null
@@ -84,8 +86,8 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
   let fields: Record<string, unknown> = localFields(input, quoter.rows[0]?.name ?? null)
   const laborStatus = input.needLaborConfirmation ? '报价处理' : '审核通过'
   await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [input.order.id])
-  const existing = await client.query<{ id: string; labor_id: string | null; contract_status: string | null; quote_payload?: unknown; labor_snapshot?: unknown; contract_payload?: unknown }>(
-    `SELECT pq.id, l.id AS labor_id, pq.contract_status, pq.payload AS quote_payload, l.snapshot AS labor_snapshot, c.payload AS contract_payload
+  const existing = await client.query<{ id: string; labor_id: string | null; linked_quote_id?: string | null; contract_status: string | null; quote_payload?: unknown; labor_snapshot?: unknown; contract_payload?: unknown }>(
+    `SELECT pq.id, l.id AS labor_id, l.quote_id AS linked_quote_id, pq.contract_status, pq.payload AS quote_payload, l.snapshot AS labor_snapshot, c.payload AS contract_payload
        FROM production_quotes pq
        LEFT JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id AND l.deleted_at IS NULL
        LEFT JOIN supplier_contracts c ON c.production_quote_id = pq.id AND c.deleted_at IS NULL
@@ -97,6 +99,18 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
     [input.order.id],
   )
   const existingQuote = existing.rows[0]
+  const savedRelatedId = payloadFieldText(objectValue(objectValue(existingQuote?.quote_payload).fields).关联报价ID)?.trim()
+    || payloadFieldText(objectValue(objectValue(existingQuote?.labor_snapshot).fields).关联报价ID)?.trim()
+  const quoteLookupId = savedRelatedId || input.order.quoteId?.trim()
+  const relatedQuote = quoteLookupId
+    ? (await client.query<{ id: string; feishu_record_id: string | null }>(
+      `SELECT id, feishu_record_id FROM quotes
+        WHERE deleted_at IS NULL AND (id::text = $1 OR feishu_record_id = $1) LIMIT 1`,
+      [quoteLookupId],
+    )).rows[0]
+    : undefined
+  const linkedQuoteId = relatedQuote?.id ?? existingQuote?.linked_quote_id ?? null
+  const relatedRecordId = savedRelatedId || relatedQuote?.feishu_record_id?.trim()
   const creationRole = objectValue(input.order.payload).creationRole
   let effectiveSupplierName = input.supplierName
   let sampleMatch = null
@@ -136,6 +150,10 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
     }
   }
   contractFields ??= { ...fields }
+  if (relatedRecordId) {
+    fields.关联报价ID = relatedRecordId
+    contractFields.关联报价ID = relatedRecordId
+  }
   if (!input.needLaborConfirmation) {
     const enteredAt = Date.now()
     fields[CONTRACT_WORKSPACE_ENTERED_AT_FIELD] = enteredAt
@@ -184,26 +202,26 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
   if (input.needLaborConfirmation && !laborId) {
     const inserted = await client.query<{ id: string }>(
       `INSERT INTO labor_fee_confirmations
-        (production_quote_id, status, owner_id, final_amount, final_price, snapshot, sync_status)
-       VALUES ($1, '报价处理', $2, $4, $5, $3, 'synced')
+        (production_quote_id, status, owner_id, final_amount, final_price, snapshot, sync_status, quote_id)
+       VALUES ($1, '报价处理', $2, $4, $5, $3, 'synced', $6)
        RETURNING id`,
-      [productionQuoteId, quoter.rows[0]?.id ?? null, JSON.stringify({ fields }), sampleMatch?.finalAmount ?? null, sampleMatch?.finalPrice ?? null],
+      [productionQuoteId, quoter.rows[0]?.id ?? null, JSON.stringify({ fields }), sampleMatch?.finalAmount ?? null, sampleMatch?.finalPrice ?? null, linkedQuoteId],
     )
     laborId = inserted.rows[0]?.id ?? null
   } else if (input.needLaborConfirmation && laborId) {
     await client.query(
       `UPDATE labor_fee_confirmations
-          SET status = '报价处理', snapshot = $2, owner_id = $3, version = version + 1,
+          SET status = '报价处理', snapshot = $2, owner_id = $3, quote_id = $4, version = version + 1,
               urgent_at = NULL, sync_status = 'synced'
         WHERE id = $1 AND deleted_at IS NULL`,
-      [laborId, JSON.stringify({ fields }), quoter.rows[0]?.id ?? null],
+      [laborId, JSON.stringify({ fields }), quoter.rows[0]?.id ?? null, linkedQuoteId],
     )
   } else if (!input.needLaborConfirmation && laborId) {
     await client.query(
       `UPDATE labor_fee_confirmations
-          SET status = '审核通过', snapshot = $2, owner_id = $3, version = version + 1, urgent_at = NULL, sync_status = 'synced'
+          SET status = '审核通过', snapshot = $2, owner_id = $3, quote_id = $4, version = version + 1, urgent_at = NULL, sync_status = 'synced'
         WHERE id = $1 AND deleted_at IS NULL`,
-      [laborId, JSON.stringify({ fields }), quoter.rows[0]?.id ?? null],
+      [laborId, JSON.stringify({ fields }), quoter.rows[0]?.id ?? null, linkedQuoteId],
     )
   }
   if (sampleMatch && productionQuoteId) {

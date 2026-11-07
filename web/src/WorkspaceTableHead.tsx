@@ -1,7 +1,10 @@
-import type { ThHTMLAttributes, ReactNode } from 'react'
+import { useRef, type ThHTMLAttributes, type ReactNode } from 'react'
+import { usePageTableHeader } from './usePageTableHeader'
 
 export function WorkspaceTableHead({ children }: { children: ReactNode }) {
-  return <thead data-workspace-table-head><tr>{children}</tr></thead>
+  const headRef = useRef<HTMLTableSectionElement>(null)
+  usePageTableHeader(headRef)
+  return <thead ref={headRef} data-workspace-table-head><tr>{children}</tr></thead>
 }
 
 export function WorkspaceHeaderCell({ children, className = 'sticky top-0 z-[3] bg-surface-muted', align = 'center', wrap = false, ...props }: ThHTMLAttributes<HTMLTableCellElement> & { wrap?: boolean }) {

@@ -66,6 +66,7 @@ export async function confirmProductionSupplier(
     await ensureLocalLaborRecord(client, {
       order: {
         id: row.id,
+        quoteId: row.quote_id,
         sku: typeof payload.sku === 'string' ? payload.sku : null,
         orderType: row.order_type,
         handlerUnionId: row.handler_union_id,

@@ -134,7 +134,7 @@ export function DesignDevProductionOrderGrid({ allowedOrigins, roleCodes, onSubm
             onBlur={() => setHeightInput(String(rowHeight))} className="h-9 w-[68px] rounded-md border border-border bg-white px-2 text-sm text-[#2a3c45] outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" />px</label>
         </div>
       </div>
-      <p className="text-xs text-muted">{origin === 'design_dev' ? '填写 SKU，添加产品图或包装图后直接提交老板审核；报价员为本人。' : '填写 SKU 后创建工费单，进入报价处理。'}其他字段选填。</p>
+      <p className="text-xs text-muted">{origin === 'design_dev' ? '填写 SKU，添加产品图或包装图后创建工费单，进入报价处理，由本人提交老板审核；报价员为本人。' : '填写 SKU 后创建工费单，进入报价处理。'}其他字段选填。</p>
       {error && <p role="alert" className="whitespace-pre-line rounded bg-danger-surface p-2 text-sm text-danger">{error}</p>}
       {warning && <p role="status" className="whitespace-pre-line rounded bg-warning-surface p-2 text-sm text-warning">{warning}</p>}
       <ProductionOrderGridTable key={`${origin}:${columnOrder.join(',')}`} creationRole={origin} displayColumns={columns} requiredFields={laborEntryRequiredFields} requireProductImage={false}

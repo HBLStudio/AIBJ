@@ -324,18 +324,26 @@ test('update_labor returns the original record to 报价处理 as 更新工费',
   assert.match(String(outbox?.params?.[3]), /^feishu\.new_quote\.status:labor-1:update_labor:审核通过:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
 })
 
-test('pending labor without a Feishu record id still transitions locally and skips Feishu outbox', async () => {
-  const row = laborRow({ feishu_record_id: null, labor_status: '报价处理' })
+test('design developer manually submits its local labor and records the review only at submission', async () => {
+  const row = laborRow({ feishu_record_id: null, production_record_id: null, labor_status: '报价处理', quoter_union_id: 'on-dev' })
+  assert.equal(laborActionAllowed(['design_dev'], 'submit_review', row.labor_status, {
+    actorUnionId: 'on-dev', assignedQuoterUnionId: row.quoter_union_id,
+  }), true)
   const { pool, queries } = mockPool(row)
   const result = await applyLaborAction(
     pool,
     row,
-    { userId: 'user-quoter', unionId: 'on-quoter', name: '报价员' },
+    { userId: 'user-dev', unionId: 'on-dev', name: '设计开发' },
     'submit_review',
     '',
   )
   assert.equal(result.status, '老板审核')
-  assert.equal(queries.some(({ sql }) => sql.includes('UPDATE production_quotes')), true)
+  assert.equal(queries.find(({ sql }) => sql.includes('UPDATE production_quotes'))?.params?.[1], '老板审核')
+  assert.equal(queries.find(({ sql }) => sql.includes('UPDATE labor_fee_confirmations'))?.params?.[1], '老板审核')
+  const audits = queries.filter(({ sql, params }) => sql.includes('INSERT INTO audit_logs') && params?.[2] === 'labor.submit_review')
+  assert.equal(audits.length, 1)
+  assert.equal(audits[0]?.params?.[0], 'user-dev')
+  assert.equal(queries.some(({ sql }) => sql.includes('UPDATE supplier_contracts')), false)
   assert.equal(queries.some(({ sql }) => sql.includes("'feishu.new_quote.update'")), false)
   assert.equal(queries.some(({ sql, params }) => sql.includes('INSERT INTO jobs') && params?.[1] === 'feishu.new_quote.update'), false)
 })

@@ -129,7 +129,7 @@ export async function createLocalLaborEntries(
       )
       const numericPrice = optionalNumber(order.unitPrice, 'design_dev_order_unit_price_invalid')
       const quantity = optionalNumber(order.orderQuantity, 'design_dev_order_quantity_invalid')
-      const initialStatus = order.origin === 'design_dev' ? '老板审核' : '报价处理'
+      const initialStatus = '报价处理'
       const fields: Record<string, unknown> = {
         SKU: order.sku,
         款式: order.style || parsedRequirements.style || '',
@@ -191,13 +191,6 @@ export async function createLocalLaborEntries(
          VALUES ($1, $2, $3, 'labor.create', 'labor_fee_confirmation', $4, '{}'::jsonb, $5, 'web')`,
         [crypto.randomUUID(), session.userId, session.actingAsRole ?? null, laborId, { productionQuoteId, fields }],
       )
-      if (order.origin === 'design_dev') {
-        await client.query(
-          `INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source)
-           VALUES ($1, $2, 'labor.submit_review', 'labor_fee_confirmation', $3, '{}'::jsonb, $4, 'web')`,
-          [session.userId, session.actingAsRole ?? null, laborId, { status: initialStatus, origin: order.origin }],
-        )
-      }
       records.push({ orderId: laborId, status: initialStatus, syncStatus: 'synced' })
     }
     if (idempotency) {

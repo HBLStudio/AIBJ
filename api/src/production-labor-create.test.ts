@@ -85,7 +85,7 @@ function localLaborForm(origin: 'design_dev' | 'quoter', options: { sku?: string
 }
 
 for (const [origin, role, expectedStatus] of [
-  ['design_dev', 'design_dev', '老板审核'],
+  ['design_dev', 'design_dev', '报价处理'],
   ['quoter', 'quoter', '报价处理'],
 ] as const) test(`${origin} directly creates a local labor record assigned to its creator`, async () => {
   const f = await fixture(role)
@@ -108,14 +108,16 @@ for (const [origin, role, expectedStatus] of [
     assert.equal(labor.params[3], 0)
     assert.equal(labor.params[5], expectedStatus)
     assert.equal(quote.params[5], expectedStatus)
+    assert.equal(JSON.parse(String(labor.params[4])).fields.确认工费状态, expectedStatus)
     assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO supplier_contracts')), true)
-    assert.equal(f.queries.some(({ sql }) => sql.includes("'labor.submit_review'")), origin === 'design_dev')
+    assert.equal(f.queries.some(({ sql }) => sql.includes("'labor.submit_review'")), false)
     const files = await fs.readdir(f.directory, { recursive: true, withFileTypes: true })
     assert.equal(files.filter((entry) => entry.isFile()).length, origin === 'design_dev' ? 1 : 0)
     const replay = await f.app.inject({ method: 'POST', url: '/api/labor-fee-confirmations/design-dev-orders', ...input })
     assert.equal(replay.statusCode, 200, replay.body)
     assert.equal(replay.json().created, 1)
     assert.equal(replay.json().records[0].orderId, 'local-labor-id')
+    assert.equal(replay.json().records[0].status, expectedStatus)
     assert.equal(f.queries.filter(({ sql }) => sql.includes('INSERT INTO production_quotes')).length, 1)
     assert.equal(f.queries.filter(({ sql }) => sql.includes('INSERT INTO labor_fee_confirmations')).length, 1)
     const conflict = await f.app.inject({ method: 'POST', url: '/api/labor-fee-confirmations/design-dev-orders', ...localLaborForm(origin, { unitPrice: '1' }) })

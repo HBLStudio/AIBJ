@@ -1,0 +1,38 @@
+/* Keep the reference-inspired palette local to settings and reference data. */
+.app-shell-root:has([data-reference-page]) {
+  --color-canvas: #f6f5f1;
+  --color-brand: #2b5548;
+  --color-brand-hover: #214639;
+  --color-brand-surface: #edf3ee;
+  --color-brand-surface-hover: #e2ece4;
+  --color-brand-ink: #254638;
+  --color-ink-strong: #293a31;
+  --color-ink: #34473e;
+  --color-text: #46554d;
+  --color-muted: #667269;
+  --color-border: #e3e6df;
+  --color-border-strong: #cbd5cb;
+  --color-surface-muted: #f7f8f4;
+  --color-focus: #739887;
+}
+
+.data-workspace-tools > button {
+  border-color: var(--color-border);
+  background-color: var(--color-surface-muted);
+  color: var(--color-text);
+}
+
+.data-workspace-tools > button:hover,
+.data-workspace-tools > button[aria-pressed="true"] {
+  background-color: var(--color-brand-surface);
+  color: var(--color-brand);
+}
+
+.reference-data-table th {
+  border-right-color: #eff0eb;
+}
+
+.reference-data-table td {
+  border-right-color: #f1f2ed;
+  border-bottom-color: var(--color-border);
+}

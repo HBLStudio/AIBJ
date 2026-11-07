@@ -18,7 +18,7 @@ async function fixture(page: Page, role: string, grayEnabled: boolean) {
       posts.push({ body: request.postDataBuffer()!.toString('utf8'), key: request.headers()['idempotency-key'] })
       if (hold) await new Promise<void>((resolve) => { release = resolve })
       if (fail) return route.fulfill({ status: 500, json: { error: 'design_dev_order_create_failed' } })
-      json = { created: 1, records: [{ orderId: 'local-labor-1', status: role === 'design_dev' ? '老板审核' : '报价处理', syncStatus: 'synced' }] }
+      json = { created: 1, records: [{ orderId: 'local-labor-1', status: '报价处理', syncStatus: 'synced' }] }
     } else if (pathname === '/api/labor-fee-confirmations') json = { records: [], summary: { total: 0, byStatus: {} }, total: 0, page: 1, pageSize: 10 }
     else if (pathname === '/api/production-workspace') {
       if (request.method() === 'POST') productionPosts.push(request.postData() ?? '')
@@ -57,6 +57,7 @@ for (const role of ['design_dev', 'quoter']) for (const gray of [false, true]) {
     const f = await fixture(page, role, gray)
     await page.goto('/labor-fee')
     const dialog = await fillLabor(page, role)
+    if (role === 'design_dev') await expect(dialog).toContainText('进入报价处理，由本人提交老板审核')
     for (const label of ['订单类型', '紧急程度', '需要确认模具', '材质', '报价员']) await expect(dialog.getByRole('columnheader', { name: label, exact: true })).toHaveCount(0)
     await expect(dialog.getByLabel(`第1行${role === 'design_dev' ? '单价' : '确认工费'}`, { exact: true })).toBeAttached()
     await expect(dialog.getByRole('columnheader', { name: role === 'design_dev' ? '倒模重量' : '克重', exact: true })).toHaveCount(0)

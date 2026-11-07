@@ -1,0 +1,127 @@
+name: aibj-docker-local
+
+x-application: &application
+  image: aibj-local-runtime:docker
+  build:
+    context: ../..
+    dockerfile: Dockerfile
+    target: runtime
+  init: true
+  restart: unless-stopped
+  stop_grace_period: 120s
+  environment: &application-environment
+    NODE_ENV: development
+    TZ: Asia/Shanghai
+    API_HOST: 0.0.0.0
+    API_PORT: "8790"
+    DATABASE_URL: postgresql://aibj:${AIBJ_DOCKER_DB_PASSWORD:?Run node scripts/docker/init-env.mjs first}@db:5432/aibj_docker
+    WEB_BASE_URL: http://127.0.0.1:${AIBJ_DOCKER_WEB_PORT:-18780}
+    PUBLIC_BASE_URL: http://127.0.0.1:${AIBJ_DOCKER_WEB_PORT:-18780}
+    BUSINESS_DATA_DIR: /app/data
+    INTERNAL_DRAIN_TOKEN: ${AIBJ_DOCKER_DRAIN_TOKEN:?Run node scripts/docker/init-env.mjs first}
+    AIBJ_RELEASE_ID: docker-local
+  volumes:
+    - business:/app/data
+  depends_on:
+    db:
+      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    stop_grace_period: 120s
+    environment:
+      POSTGRES_DB: aibj_docker
+      POSTGRES_USER: aibj
+      POSTGRES_PASSWORD: ${AIBJ_DOCKER_DB_PASSWORD:?Run node scripts/docker/init-env.mjs first}
+      TZ: Asia/Shanghai
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aibj -d aibj_docker"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  migrate:
+    image: aibj-local-tools:docker
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      target: tools
+    init: true
+    restart: "no"
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://aibj:${AIBJ_DOCKER_DB_PASSWORD:?Run node scripts/docker/init-env.mjs first}@db:5432/aibj_docker
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *application
+
+  worker:
+    <<: *application
+    command: ["node", "dist/worker/src/index.js"]
+    environment:
+      <<: *application-environment
+      WORKER_READY_FILE: /tmp/aibj-worker.ready
+      WORKER_CONCURRENCY: "1"
+    healthcheck:
+      test: ["CMD", "node", "-e", "const fs=require('node:fs');const f=process.env.WORKER_READY_FILE;try{if(!/^[1-9][0-9]*$/.test(fs.readFileSync(f,'utf8').trim())||Date.now()-fs.statSync(f).mtimeMs>45000)process.exit(1)}catch{process.exit(1)}"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 4
+
+  web:
+    image: aibj-local-web:docker
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      target: web
+    restart: unless-stopped
+    stop_grace_period: 120s
+    ports:
+      - "127.0.0.1:${AIBJ_DOCKER_WEB_PORT:-18780}:8080"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 4
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+networks:
+  default:
+    internal: true
+
+volumes:
+  postgres:
+  business:
+  caddy_data:
+  caddy_config:

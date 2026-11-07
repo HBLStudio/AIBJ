@@ -1,19 +1,13 @@
 import type { Dispatch, SetStateAction } from 'react'
-import { History, Plus } from 'lucide-react'
+import { History } from 'lucide-react'
 import { DataWorkspaceDuplicateControl } from './DataWorkspaceDuplicateControl'
 import { DataWorkspaceGroupControl } from './DataWorkspaceGroupControl'
 import type { DataWorkspaceChangeLogFilter } from './DataWorkspaceChangeLogPanel'
 import { sanitizeDataWorkspaceDuplicateKeyFields } from '../../shared/data-workspace-duplicate'
 import { orderedDataWorkspaceColumns, reorderDataWorkspaceColumn, type DataWorkspaceViewState } from './dataWorkspaceViewStore'
 import { WorkspaceFieldControls, type WorkspaceField } from './WorkspaceListControls'
-import { UiButton } from './UiButton'
-import { SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config'
-import { SupplierRosterImport } from './SupplierRosterImport'
 
-export function DataWorkspaceControls({ category, onImported, allColumns, viewState, setViewState, changeLogCollapsed, changeLog, setChangeLog, toggleChangeLog, fieldControls, orderedColumns, visibleFieldIds, onCreate, canCreate = true }: {
-  category: string | null
-  onImported: () => void
-  canCreate?: boolean
+export function DataWorkspaceControls({ allColumns, viewState, setViewState, changeLogCollapsed, changeLog, setChangeLog, toggleChangeLog, fieldControls, orderedColumns, visibleFieldIds }: {
   allColumns: string[]
   viewState: DataWorkspaceViewState
   setViewState: Dispatch<SetStateAction<DataWorkspaceViewState>>
@@ -24,7 +18,6 @@ export function DataWorkspaceControls({ category, onImported, allColumns, viewSt
   fieldControls: WorkspaceField[]
   orderedColumns: string[]
   visibleFieldIds: string[]
-  onCreate: () => void
 }) {
   return <>
             <DataWorkspaceDuplicateControl
@@ -83,10 +76,5 @@ export function DataWorkspaceControls({ category, onImported, allColumns, viewSt
               }}
               onReset={() => setViewState((current) => ({ ...current, hiddenColumns: [], columnOrder: allColumns }))}
             />
-            {category === SUPPLIER_ROSTER_TABLE && <SupplierRosterImport disabled={!canCreate} onImported={onImported} />}
-            <UiButton type="button" onClick={onCreate} disabled={!canCreate} variant="primary" size="md">
-              <Plus size={15} />新增
-            </UiButton>
-
   </>
 }

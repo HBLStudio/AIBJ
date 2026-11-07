@@ -40,7 +40,7 @@ export const DEFAULT_FEISHU_SUPPLIER_ROSTER_TABLE_ID = 'tblraWidZQV7FxZ9'
 
 const environment = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  API_HOST: z.literal('127.0.0.1').default('127.0.0.1'),
+  API_HOST: z.enum(['127.0.0.1', '0.0.0.0']).default('127.0.0.1'),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(8790),
   WEB_BASE_URL: z.string().url().default('http://127.0.0.1:5174'),
   DATABASE_URL: z.string().url().optional(),

@@ -61,18 +61,18 @@ export function DataWorkspaceViews(props: Props) {
     if (hasChanges) { trigger.current = button; setSwitchTo(id); setMenuId(null); setCreating(false) }
     else onSelect(id)
   }
-  return <div className="flex w-full min-w-0 max-w-full basis-full flex-wrap items-center gap-2">
+  return <div className="flex w-full min-w-0 max-w-full basis-full flex-wrap items-center gap-2 xl:w-auto xl:flex-1 xl:basis-auto">
     <div role="tablist" aria-label="公共视图" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1">
       {views.map((view, index) => <div key={view.id} data-public-view-item={view.id} draggable={canEdit && !busy && !loading && !renamingId && view.revision !== 0}
         onDragStart={(event) => { dragged.current = view.id; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', view.id) }}
         onDragOver={(event) => { if (canEdit) event.preventDefault() }} onDragEnd={() => { dragged.current = null }}
         onDrop={(event) => { event.preventDefault(); const source = dragged.current || event.dataTransfer.getData('text/plain'); dragged.current = null; if (source && canEdit) void onReorder(source, view.id) }}
-        className={'group inline-flex min-h-9 shrink-0 items-center rounded-control text-sm ' + (view.id === activeViewId ? 'bg-emerald-50 font-medium text-emerald-800 ring-1 ring-emerald-600/30' : 'text-emerald-800 hover:bg-emerald-50')}>
+        className={'group inline-flex min-h-9 shrink-0 items-center rounded-control text-sm ' + (view.id === activeViewId ? 'bg-brand-surface font-medium text-brand-ink ring-1 ring-brand/20' : 'text-muted hover:bg-surface-muted')}>
         {canEdit && <button type="button" title="拖拽排序" aria-label={'调整' + view.name + '视图顺序；可用左右箭头移动'} disabled={busy || loading || view.revision === 0} draggable={!busy && !loading && view.revision !== 0}
           onKeyDown={(event) => {
             const target = event.key === 'ArrowLeft' ? views[index - 1] : event.key === 'ArrowRight' ? views[index + 1] : null
             if (target) { event.preventDefault(); void onReorder(view.id, target.id) }
-          }} className="ml-1 grid size-6 shrink-0 cursor-grab place-items-center rounded text-emerald-700/50 hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus active:cursor-grabbing"><GripVertical size={13} aria-hidden="true" /></button>}
+          }} className="ml-1 grid size-6 shrink-0 cursor-grab place-items-center rounded text-muted hover:bg-brand-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus active:cursor-grabbing"><GripVertical size={13} aria-hidden="true" /></button>}
         {renamingId === view.id ? <ProductionViewRenameInput name={view.name} onSave={(value) => onRename(view.id, value)} onFinish={() => setRenamingId(null)} /> : <button type="button" role="tab" aria-selected={view.id === activeViewId} aria-label={view.name} title={view.name + (view.isDefault ? '（默认视图）' : '')} disabled={busy || loading}
           onClick={(event) => select(view.id, event.currentTarget)} onDoubleClick={() => { if (canEdit && !busy && view.revision !== 0) setRenamingId(view.id) }}
           className="inline-flex h-9 max-w-44 items-center gap-1.5 rounded-control px-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
@@ -80,10 +80,10 @@ export function DataWorkspaceViews(props: Props) {
           {view.isDefault && <Star size={13} className="shrink-0 fill-emerald-600 text-emerald-600" aria-label="默认视图" />}
         </button>}
         {canEdit && view.revision !== 0 && <button type="button" data-view-popup-trigger disabled={busy || loading} aria-label={'更多视图操作：' + view.name} title="视图操作" aria-haspopup="dialog" aria-expanded={menuId === view.id}
-          onClick={(event) => { trigger.current = event.currentTarget; setMenuId(menuId === view.id ? null : view.id); setCreating(false); setSwitchTo(null); setConfirmDelete(null) }} className="mr-1 grid size-7 shrink-0 place-items-center rounded hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><MoreHorizontal size={16} /></button>}
+          onClick={(event) => { trigger.current = event.currentTarget; setMenuId(menuId === view.id ? null : view.id); setCreating(false); setSwitchTo(null); setConfirmDelete(null) }} className="mr-1 grid size-7 shrink-0 place-items-center rounded hover:bg-brand-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><MoreHorizontal size={16} /></button>}
       </div>)}
       {loading && <span role="status" className="whitespace-nowrap px-2 text-xs text-muted">正在同步公共视图…</span>}
-      {canEdit && <button type="button" data-view-popup-trigger disabled={busy || loading} aria-label="创建公共视图" title="创建公共视图" onClick={(event) => { trigger.current = event.currentTarget; setCreating(!creating); setMenuId(null); setSwitchTo(null); setName(''); setKind('table') }} className="inline-flex h-9 shrink-0 items-center gap-1 rounded-control border border-dashed border-emerald-600/40 px-3 text-sm text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"><Plus size={15} />新建视图</button>}
+      {canEdit && <button type="button" data-view-popup-trigger disabled={busy || loading} aria-label="创建公共视图" title="创建公共视图" onClick={(event) => { trigger.current = event.currentTarget; setCreating(!creating); setMenuId(null); setSwitchTo(null); setName(''); setKind('table') }} className="inline-flex h-9 shrink-0 items-center gap-1 rounded-control border border-dashed border-border-strong px-3 text-sm text-brand hover:bg-brand-surface disabled:opacity-50"><Plus size={15} />新建视图</button>}
     </div>
     {hasChanges && <div role="group" aria-label="未保存的视图调整" className="flex max-w-full flex-wrap items-center gap-2 rounded-control bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-800">
       <span role="status" className="inline-flex items-center gap-1"><SlidersHorizontal size={14} />{canEdit ? '视图有未保存调整' : '临时调整，仅当前页面生效'}</span>

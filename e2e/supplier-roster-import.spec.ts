@@ -32,7 +32,7 @@ test('supplier edit action opens name editor and purchaser remains editable with
   const writes = await setup(page)
   await page.getByRole('button', { name: '修改供应商 原供应商' }).click()
   await page.getByRole('textbox', { name: '编辑供应商名称' }).fill('新供应商')
-  await page.getByRole('textbox', { name: '编辑供应商名称' }).press('Enter')
+  await page.getByRole('textbox', { name: '编辑供应商名称' }).press('Control+Enter')
   await expect(page.locator('[data-workspace-cell][data-column="供应商名称"]')).toHaveText('新供应商')
   await page.locator('[data-workspace-cell][data-column="采购员"]').click()
   await page.getByRole('button', { name: '编辑采购员', exact: true }).click()

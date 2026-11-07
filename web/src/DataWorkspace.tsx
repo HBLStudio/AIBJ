@@ -1,4 +1,6 @@
 import { DataWorkspaceControls } from './DataWorkspaceControls'
+import { DataWorkspaceHeader } from './DataWorkspaceHeader'
+import './referenceWorkspace.css'
 import { dataWorkspaceField, type DataTable, type ListResponse } from './dataWorkspaceListModel'
 import { useDataWorkspaceRecordRequests } from './useDataWorkspaceRecordRequests'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -192,7 +194,7 @@ export function DataWorkspace() {
     : '搜索参考记录，多个关键词用空格分隔'
 
   return (
-    <div className="flex min-h-0 flex-1 gap-3">
+    <div data-reference-page className="flex min-h-0 flex-1 gap-3">
       <DataWorkspaceNav
         collapsed={navCollapsed}
         tableQuery={tableQuery}
@@ -205,7 +207,8 @@ export function DataWorkspace() {
         onReorder={reorderNav}
       />
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2">
+        <DataWorkspaceHeader category={category} loading={loading} canEdit={canEdit} onCreate={() => { setSaveError(null); openCreate() }} onImported={() => { void load(category, 1, viewStateRef.current, false) }} />
+        <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border border-border bg-surface px-3 py-2">
           <DataWorkspaceViews
             key={category}
             views={views}
@@ -231,10 +234,9 @@ export function DataWorkspace() {
             onDefault={setDefaultView}
             onReorder={reorderViews}
           />
-          <div role="group" aria-label="数据表工具" className="flex max-w-full flex-wrap items-center gap-2 [&_button]:shrink-0 [&_button]:whitespace-nowrap">
+          <div role="group" aria-label="数据表工具" className="data-workspace-tools flex max-w-full flex-wrap items-center gap-2 [&_button]:shrink-0 [&_button]:whitespace-nowrap">
             {category && <DataTablePermissions category={category} canManage={Boolean(currentTable?.permissions?.canManage)} onChanged={() => { void load(category, 1, viewStateRef.current, false) }} />}
-            {category && !canEdit && <span className="shrink-0 text-xs text-[#607078]">只读</span>}
-            <DataWorkspaceControls category={category} onImported={() => { void load(category, 1, viewStateRef.current, false) }} canCreate={canEdit} allColumns={allColumns} viewState={viewState} setViewState={setViewState} changeLogCollapsed={changeLogCollapsed} changeLog={changeLog} setChangeLog={setChangeLog} toggleChangeLog={toggleChangeLog} fieldControls={fieldControls} orderedColumns={orderedColumns} visibleFieldIds={visibleFieldIds} onCreate={() => { setSaveError(null); openCreate() }} />
+            <DataWorkspaceControls allColumns={allColumns} viewState={viewState} setViewState={setViewState} changeLogCollapsed={changeLogCollapsed} changeLog={changeLog} setChangeLog={setChangeLog} toggleChangeLog={toggleChangeLog} fieldControls={fieldControls} orderedColumns={orderedColumns} visibleFieldIds={visibleFieldIds} />
           </div>
         </div>
         <div className="mb-2 flex shrink-0 flex-wrap items-center gap-2">
@@ -253,22 +255,23 @@ export function DataWorkspace() {
               })}
               placeholder={searchPlaceholder}
               aria-label="搜索"
-              className="h-9 w-full rounded-md border border-[#dce5e6] bg-white pl-9 pr-3 text-sm outline-none focus:border-[#6fb9aa]"
+              className="h-9 w-full rounded-control border border-border bg-surface pl-9 pr-3 text-sm outline-none focus:border-focus focus:ring-2 focus:ring-focus"
             />
           </label>
-          <div className="inline-flex rounded-md border border-[#dce5e6] bg-white p-0.5 text-xs" role="group" aria-label="同步状态">
+          <div className="inline-flex rounded-control border border-border bg-surface p-0.5 text-xs" role="group" aria-label="同步状态">
             {([['', '全部'], ['pending', '待同步'], ['failed', '失败']] as const).map(([value, label]) => (
               <button
                 key={value || 'all'}
                 type="button"
+                aria-pressed={viewState.syncStatus === value}
                 onClick={() => setViewState((current) => ({ ...current, syncStatus: value as DataWorkspaceSyncFilter }))}
-                className={`h-8 rounded px-2.5 ${viewState.syncStatus === value ? 'bg-[#edf6ef] font-semibold text-[#1f5f46]' : 'text-[#61727b] hover:bg-[#f4f7f6]'}`}
+                className={`h-8 rounded px-2.5 ${viewState.syncStatus === value ? 'bg-brand-surface font-semibold text-brand-ink' : 'text-muted hover:bg-surface-muted'}`}
               >
                 {label}
               </button>
             ))}
           </div>
-          <button type="button" aria-label="重置筛选" title="重置筛选" onClick={resetQuery} className="grid size-9 place-items-center rounded-md border border-[#dce5e6] bg-white text-[#61727b] hover:border-[#8fbcb0] hover:text-[#087f68]">
+          <button type="button" aria-label="重置筛选" title="重置筛选" onClick={resetQuery} className="grid size-9 place-items-center rounded-control border border-border bg-surface text-muted hover:border-focus hover:text-brand">
             <RotateCcw size={16} />
           </button>
         </div>

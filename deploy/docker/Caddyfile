@@ -1,0 +1,35 @@
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	encode zstd gzip
+	root * /srv
+
+	@api path /api /api/* /healthz /readyz
+	handle @api {
+		reverse_proxy api:8790 {
+			flush_interval -1
+		}
+	}
+
+	handle /assets/* {
+		file_server
+	}
+
+	@xlsx path *.xlsx
+	handle @xlsx {
+		header {
+			defer
+			Content-Disposition attachment
+			Content-Type application/octet-stream
+		}
+		file_server
+	}
+
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+}
