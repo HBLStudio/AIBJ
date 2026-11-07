@@ -7,7 +7,7 @@ import { productionWorkspaceVisibleSql } from '../../shared/production-workspace
 import { getSessionUser } from './feishu-auth.js'
 import { applyProductionVisibility, getProductionWorkspaceRoles } from './production-order-access.js'
 import { productionColumnFilterExpressions, productionBusinessRequirementsSql, productionFollowerRequirementsSql, productionListFromSql, productionListSkuSql } from './production-order-list-query.js'
-import { productionAttachmentImages } from './production-order-fields.js'
+import { productionAttachmentImages, productionPayloadObject } from './production-order-fields.js'
 import { createProductionInventoryWorkbook, type ProductionInventoryExportRow } from './production-inventory-export-workbook.js'
 import type { ProductionInventoryImageRef } from './production-inventory-export-images.js'
 import { downloadCachedFeishuMedia } from './feishu-media-cache.js'
@@ -42,6 +42,14 @@ type ExportQueryRow = {
 
 function attachmentRefs(images: ReturnType<typeof productionAttachmentImages>): ProductionInventoryImageRef[] {
   return images.map((image) => ({ fileToken: image.fileToken, name: image.name }))
+}
+
+function orderQuantity(payload: unknown) {
+  const raw = productionPayloadObject(payload).orderQuantity
+  if (typeof raw !== 'number' && typeof raw !== 'string') return null
+  if (typeof raw === 'string' && !/^[+]?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(raw.trim())) return null
+  const quantity = Number(raw)
+  return Number.isFinite(quantity) && quantity >= 0 ? quantity : null
 }
 
 async function loadAttachment(pool: Pool, config: AppConfig, ref: ProductionInventoryImageRef) {
@@ -82,6 +90,7 @@ export async function loadProductionInventoryExportRows(pool: Pool, config: AppC
   const resolved = ids.map((id) => byId.get(id)!)
   return resolved.map((row) => ({
     businessRequirements: row.business_requirements?.trim() || '',
+    orderQuantity: orderQuantity(row.payload),
     sku: row.sku?.trim() || '', requirements: row.requirements?.trim() || '',
     supplier: row.supplier || '', salesperson: row.salesperson || '', purchaser: row.purchaser || '',
     productImages: attachmentRefs(productionAttachmentImages(row.id, row.payload, 'productImages', '产品图片', '产品图')),

@@ -11,31 +11,35 @@ const image = () => sharp({ create: { width: 120, height: 60, channels: 4, backg
 test('inventory export embeds every product, CAD and LOGO image separately in its own column', async () => {
   const buffer = await image()
   const result = await createProductionInventoryWorkbook([
-    { businessRequirements: '业务要求甲\n第二行', sku: '0000123', requirements: '生产要求甲', supplier: '供应商甲', salesperson: '业务甲', purchaser: '采购甲', productImages: ['product-1', 'product-2', 'product-3'].map(attachment), cadImages: ['cad-1', 'cad-2'].map(attachment), logoImages: ['logo-1', 'logo-2'].map(attachment) },
+    { businessRequirements: '业务要求甲\n第二行', orderQuantity: 30, sku: '0000123', requirements: '生产要求甲', supplier: '供应商甲', salesperson: '业务甲', purchaser: '采购甲', productImages: ['product-1', 'product-2', 'product-3'].map(attachment), cadImages: ['cad-1', 'cad-2'].map(attachment), logoImages: ['logo-1', 'logo-2'].map(attachment) },
     { sku: '=SKU()', requirements: '生产要求乙', supplier: '', salesperson: '', purchaser: '' },
   ], new Date('2026-10-27T16:30:00Z'), { loadAttachment: async () => buffer })
   assert.equal(result.fileName, '库存SKU_20261028.xlsx')
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(result.buffer as never)
   const sheet = workbook.worksheets[0]!
-  assert.equal(sheet.columnCount, 81)
+  assert.equal(sheet.columnCount, 82)
   assert.equal(sheet.rowCount, 3)
   assert.equal(sheet.getCell('A1').value, '产品图')
   assert.equal(sheet.getCell('B1').value, '业务生产要求')
   assert.equal(sheet.getCell('B2').value, '业务要求甲\n第二行')
   assert.equal(sheet.getCell('B3').value, null)
   assert.equal(sheet.getCell('B2').alignment.wrapText, true)
-  assert.equal(sheet.getCell('C1').value, 'CAD图')
-  assert.equal(sheet.getCell('D1').value, 'LOGO图')
-  assert.equal(sheet.getCell('E1').value, '*库存sku编号')
-  assert.equal(sheet.getCell('F1').value, '*库存sku名称')
-  assert.equal(sheet.getCell('CC1').value, '销售负责人')
-  for (const [cell, value] of Object.entries({ E2: '0000123', F2: '生产要求甲', G2: '等待开发', U2: '默认仓库', AA2: '供应商甲', AF2: '业务甲', AG2: '采购甲', CC2: '业务甲', E3: '=SKU()', G3: '等待开发', U3: '默认仓库' })) {
+  assert.equal(sheet.getCell('C1').value, '下单数量')
+  assert.equal(sheet.getCell('C2').value, 30)
+  assert.equal(sheet.getCell('C3').value, null)
+  assert.equal(sheet.getColumn('C').width, 14)
+  assert.equal(sheet.getCell('D1').value, 'CAD图')
+  assert.equal(sheet.getCell('E1').value, 'LOGO图')
+  assert.equal(sheet.getCell('F1').value, '*库存sku编号')
+  assert.equal(sheet.getCell('G1').value, '*库存sku名称')
+  assert.equal(sheet.getCell('CD1').value, '销售负责人')
+  for (const [cell, value] of Object.entries({ F2: '0000123', G2: '生产要求甲', H2: '等待开发', V2: '默认仓库', AB2: '供应商甲', AG2: '业务甲', AH2: '采购甲', CD2: '业务甲', F3: '=SKU()', H3: '等待开发', V3: '默认仓库' })) {
     assert.equal(sheet.getCell(cell).value, value, cell)
   }
-  assert.equal(sheet.getCell('E2').numFmt, '@')
+  assert.equal(sheet.getCell('F2').numFmt, '@')
   assert.deepEqual(sheet.getImages().map((picture) => [picture.range.tl.nativeCol, picture.range.tl.nativeRow]), [
-    [0, 1], [0, 1], [0, 1], [2, 1], [2, 1], [3, 1], [3, 1],
+    [0, 1], [0, 1], [0, 1], [3, 1], [3, 1], [4, 1], [4, 1],
   ])
   for (const picture of sheet.getImages()) {
     const media = workbook.getImage(picture.imageId as unknown as number)
@@ -43,10 +47,20 @@ test('inventory export embeds every product, CAD and LOGO image separately in it
     assert.equal(metadata.width, 120)
     assert.equal(metadata.height, 60)
   }
-  assert.equal(sheet.getColumn('D').width, sheet.getColumn('C').width)
-  assert.deepEqual(sheet.getCell('D1').style, sheet.getCell('C1').style)
-  assert.deepEqual(sheet.getCell('D2').style, sheet.getCell('C2').style)
-  for (const cell of ['H2', 'I2', 'L2', 'M2', 'AZ2', 'AZ3', 'AA3', 'AF3', 'AG3', 'CC3', 'A3', 'C2', 'C3', 'D2', 'D3']) assert.equal(sheet.getCell(cell).value, null, cell)
+  assert.equal(sheet.getColumn('E').width, sheet.getColumn('D').width)
+  assert.deepEqual(sheet.getCell('E1').style, sheet.getCell('D1').style)
+  assert.deepEqual(sheet.getCell('E2').style, sheet.getCell('D2').style)
+  for (const cell of ['I2', 'J2', 'M2', 'N2', 'BA2', 'BA3', 'AB3', 'AG3', 'AH3', 'CD3', 'A3', 'D2', 'D3', 'E2', 'E3']) assert.equal(sheet.getCell(cell).value, null, cell)
+})
+
+test('inventory export writes zero and decimal order quantities as numbers and leaves cleared values blank', async () => {
+  const result = await createProductionInventoryWorkbook([0, 12.5, null, undefined].map((orderQuantity) => ({
+    orderQuantity, sku: '数量验收', requirements: '', supplier: '', salesperson: '', purchaser: '',
+  })))
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(result.buffer)
+  const sheet = workbook.worksheets[0]!
+  assert.deepEqual([2, 3, 4, 5].map((row) => sheet.getCell(row, 3).value), [0, 12.5, null, null])
 })
 
 test('inventory export keeps many independent images within their own cell and row', async () => {
@@ -60,7 +74,7 @@ test('inventory export keeps many independent images within their own cell and r
   const sheet = workbook.worksheets[0]!
   assert.equal(sheet.getRow(2).height, 409)
   assert.equal(sheet.getImages().length, 35)
-  assert.deepEqual(sheet.getImages().filter((picture) => picture.range.tl.nativeCol === 3).map((picture) => picture.range.tl.nativeRow), Array(10).fill(1))
+  assert.deepEqual(sheet.getImages().filter((picture) => picture.range.tl.nativeCol === 4).map((picture) => picture.range.tl.nativeRow), Array(10).fill(1))
   const positions = new Set<string>()
   for (const picture of sheet.getImages()) {
     const { tl, ext } = picture.range
@@ -75,7 +89,7 @@ test('inventory export keeps many independent images within their own cell and r
   }
   assert.equal(positions.size, 35)
   assert.equal(sheet.getImages().at(-1)!.range.tl.nativeRow, 2)
-  assert.equal(sheet.getImages().at(-1)!.range.tl.nativeCol, 2)
+  assert.equal(sheet.getImages().at(-1)!.range.tl.nativeCol, 3)
 })
 
 test('inventory export reports each failed image in its column and retains every successful image', async () => {
@@ -98,8 +112,8 @@ test('inventory export reports each failed image in its column and retains every
   const sheet = workbook.worksheets[0]!
   assert.equal(sheet.getImages().length, 4)
   assert.match(String(sheet.getCell('A2').value), /product-missing.png（图片未导出/)
-  assert.match(String(sheet.getCell('C2').value), /cad-invalid.png（图片未导出/)
-  assert.match(String(sheet.getCell('D2').value), /logo-offline.png（图片未导出/)
+  assert.match(String(sheet.getCell('D2').value), /cad-invalid.png（图片未导出/)
+  assert.match(String(sheet.getCell('E2').value), /logo-offline.png（图片未导出/)
   assert.deepEqual(failures, [
     { row: 2, column: '产品图', name: 'product-missing.png' },
     { row: 2, column: 'CAD图', name: 'cad-invalid.png' },
@@ -134,7 +148,7 @@ test('many failed attachments do not squeeze successful pictures out of view', a
   for (let index = 0; index < 14; index += 1) assert.ok(note.includes(`failed-${index}.png`))
 })
 
-test('inventory export keeps all 77 template headers and styles after the four added columns', async () => {
+test('inventory export keeps all 77 template headers and styles after the five added columns', async () => {
   const template = new ExcelJS.Workbook()
   await template.xlsx.readFile(fileURLToPath(new URL('../assets/库存sku上传模板.xlsx', import.meta.url)))
   const result = await createProductionInventoryWorkbook([])
@@ -143,12 +157,12 @@ test('inventory export keeps all 77 template headers and styles after the four a
   const source = template.worksheets[0]!
   const sheet = workbook.worksheets[0]!
   assert.equal(sheet.rowCount, 1)
-  assert.equal(sheet.columnCount, 81)
+  assert.equal(sheet.columnCount, 82)
   for (let column = 1; column <= 77; column += 1) {
-    assert.deepEqual(sheet.getCell(1, column + 4).value, source.getCell(1, column).value)
-    assert.deepEqual(sheet.getCell(1, column + 4).style, source.getCell(1, column).style)
+    assert.deepEqual(sheet.getCell(1, column + 5).value, source.getCell(1, column).value)
+    assert.deepEqual(sheet.getCell(1, column + 5).style, source.getCell(1, column).style)
     // ExcelJS omits an explicitly default-width (9) column when serializing.
-    assert.equal(sheet.getColumn(column + 4).width ?? 9, source.getColumn(column).width ?? 9)
+    assert.equal(sheet.getColumn(column + 5).width ?? 9, source.getColumn(column).width ?? 9)
   }
   assert.equal(sheet.getImages().length, 0)
 })

@@ -3,6 +3,16 @@ import test from 'node:test'
 import { normalizeProductionView, parseProductionSavedViews, productionRolePreset, productionSavedViewsKey, productionViewStateKey } from './productionSavedViews'
 import { defaultProductionColumnOrder } from './productionWorkspaceTypes'
 
+test('legacy layouts reveal both timestamps once and subsequent explicit hiding is retained', () => {
+  const order = defaultProductionColumnOrder.filter((id) => id !== 'updatedAt')
+  const state = normalizeProductionView({ order, visible: ['sku'], frozen: [] })
+  assert.deepEqual(state.visible, ['sku', 'createdAt', 'updatedAt'])
+  assert(state.order.includes('updatedAt'))
+  const hidden = normalizeProductionView({ ...state, visible: ['sku'] })
+  assert.deepEqual(hidden.visible, ['sku'])
+  assert.deepEqual(normalizeProductionView(hidden), hidden)
+})
+
 test('role presets provide focused columns while retaining all fields in the configurable order', () => {
   const sales = productionRolePreset('sales')
   const follower = productionRolePreset('order_follower')

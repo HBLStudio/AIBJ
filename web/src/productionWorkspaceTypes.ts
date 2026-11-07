@@ -44,6 +44,7 @@ export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(t
   purchaser?: ProductionPerson | null
   supplier?: string | null
   createdAt: string
+  updatedAt?: string | null
   orderStatus?: string | null
   salePrice?: ProductionSalePrice | null
   saleCurrency?: string | null
@@ -164,6 +165,7 @@ export const productionFields: WorkspaceField[] = [
   productionField('finalConfirmationImages', '最终确认图片', 'image', 176),
   productionField('createMethod', '创建方式', 'text', 112),
   productionField('createdAt', '创建时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
+  productionField('updatedAt', '最后更新时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   productionField('recordId', '记录 ID', 'text', 168),
 ]
 
@@ -221,6 +223,7 @@ export function productionFieldValue(field: string, record: ProductionListRecord
   if (field === 'supplier') return record.supplier ?? ''
   if (field === 'createMethod') return record.createMethodLabel
   if (field === 'createdAt') return record.createdAt
+  if (field === 'updatedAt') return record.updatedAt ?? ''
   if (field === 'recordId') return record.businessId ?? record.feishuRecordId ?? record.id
   return ''
 }

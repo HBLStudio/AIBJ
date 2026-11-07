@@ -18,6 +18,11 @@ export function parseProductionListColumnPreferences(raw: string | null) {
     const storedOrder = Array.isArray(value.order) ? value.order.filter((id): id is string => typeof id === 'string' && productionFieldById.has(id)) : []
     const order = [...new Set([...storedOrder, ...defaultProductionColumnOrder])]
     const hidden = new Set(Array.isArray(value.hidden) ? value.hidden.filter((id): id is string => typeof id === 'string') : [])
+    // Reveal the timestamp pair once for layouts saved before update times existed.
+    if (storedOrder.includes('createdAt') && !storedOrder.includes('updatedAt')) {
+      hidden.delete('createdAt')
+      hidden.delete('updatedAt')
+    }
     const visible = order.filter((id) => !hidden.has(id))
     const frozenValues = Array.isArray(value.frozen) ? value.frozen as unknown[] : null
     const storedFrozen = frozenValues ? [...new Set(frozenValues.filter((id): id is string => typeof id === 'string' && productionFieldById.has(id)))] : []

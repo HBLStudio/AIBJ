@@ -24,6 +24,7 @@ const row = (id = 'order-1') => ({
   salesperson: '业务员甲',
   purchaser: '采购员甲',
   payload: {
+    orderQuantity: 30,
     productImages: [{ asset_id: 'product-1', name: '产品图.png' }, { asset_id: 'product-2', name: '侧面.png' }],
     cadImages: [{ file_token: 'cad-1', name: 'CAD图.png' }],
   },
@@ -49,6 +50,7 @@ test('inventory export uses the list SKU and follower requirements, preserves se
   const result = await loadProductionInventoryExportRows(pool, config, { ...input, recordIds: ['order-2', 'order-1', 'order-2'] })
   assert.deepEqual(result.map((item) => item.sku), ['SECOND', '00123'])
   assert.equal(result[0]!.businessRequirements, '业务要求\n第二行')
+  assert.equal(result[0]!.orderQuantity, 30)
   assert.equal(result[0]!.salesperson, '')
   assert.equal(result[0]!.purchaser, '')
   assert.deepEqual(result[0]!.productImages, [{ fileToken: 'product-1', name: '产品图.png' }, { fileToken: 'product-2', name: '侧面.png' }])
@@ -95,6 +97,25 @@ test('forbidden roles do not load export records', async () => {
   await assert.rejects(loadProductionInventoryExportRows(pool, config, { ...input, roles: ['sales'] }), /production_inventory_export_forbidden/)
 })
 
+test('inventory export reads current production order quantity without falling back to other quantities', async () => {
+  const cases = [
+    [0, 0], ['0', 0], [' 12.50 ', 12.5], [30, 30],
+    [undefined, null], [null, null], ['', null], ['  ', null],
+    [false, null], [[], null], [{}, null], ['invalid', null], [Infinity, null], [-1, null],
+  ] as const
+  for (const [quantity, expected] of cases) {
+    const pool = { query: async () => ({ rows: [{ ...row(), payload: {
+      orderQuantity: quantity, expectedQuantity: 999, fields: { 下单数量: 888, 数量: 777 },
+    } }] }) } as unknown as Pool
+    const [result] = await loadProductionInventoryExportRows(pool, config, input)
+    assert.equal(result!.orderQuantity, expected, String(quantity))
+  }
+  for (const payload of [null, undefined, [], 'invalid']) {
+    const pool = { query: async () => ({ rows: [{ ...row(), payload }] }) } as unknown as Pool
+    assert.equal((await loadProductionInventoryExportRows(pool, config, input))[0]!.orderQuantity, null)
+  }
+})
+
 async function fixture(t: test.TestContext, role: string, options: { rows?: unknown[]; authenticated?: boolean; fail?: boolean; assets?: Map<string, string> } = {}) {
   const pool = { query: async (sql: string, values?: unknown[]) => {
     if (sql.includes('FROM auth_sessions')) return { rows: options.authenticated === false ? [] : [{ union_id: 'on_follower', user_id: 'user-1', name: '测试跟单', acting_as_role: null }] }
@@ -124,15 +145,17 @@ test('HTTP export authenticates and returns a real XLSX with the template defaul
   assert.ok(response.headers['content-disposition']!.includes('filename*=UTF-8'))
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(response.rawPayload as never)
-  assert.equal(workbook.worksheets[0]!.columnCount, 81)
-  assert.equal(workbook.worksheets[0]!.getCell('D1').value, 'LOGO图')
-  assert.equal(workbook.worksheets[0]!.getCell('D2').value, null)
+  assert.equal(workbook.worksheets[0]!.columnCount, 82)
+  assert.equal(workbook.worksheets[0]!.getCell('E1').value, 'LOGO图')
+  assert.equal(workbook.worksheets[0]!.getCell('E2').value, null)
   assert.equal(workbook.worksheets[0]!.getCell('B1').value, '业务生产要求')
   assert.equal(workbook.worksheets[0]!.getCell('B2').value, '业务要求\n第二行')
-  assert.equal(workbook.worksheets[0]!.getCell('E2').value, '00123')
-  assert.equal(workbook.worksheets[0]!.getCell('F2').value, '跟单生产要求')
-  assert.equal(workbook.worksheets[0]!.getCell('G2').value, '等待开发')
-  assert.equal(workbook.worksheets[0]!.getCell('U2').value, '默认仓库')
+  assert.equal(workbook.worksheets[0]!.getCell('C1').value, '下单数量')
+  assert.equal(workbook.worksheets[0]!.getCell('C2').value, 30)
+  assert.equal(workbook.worksheets[0]!.getCell('F2').value, '00123')
+  assert.equal(workbook.worksheets[0]!.getCell('G2').value, '跟单生产要求')
+  assert.equal(workbook.worksheets[0]!.getCell('H2').value, '等待开发')
+  assert.equal(workbook.worksheets[0]!.getCell('V2').value, '默认仓库')
 })
 
 test('HTTP export retains all 39 selected rows with blank fields in a real XLSX', async (t) => {
@@ -151,12 +174,12 @@ test('HTTP export retains all 39 selected rows with blank fields in a real XLSX'
   const sheet = workbook.worksheets[0]!
   assert.equal(sheet.rowCount, 40)
   for (let index = 2; index <= 40; index += 1) {
-    assert.equal(sheet.getCell(`E${index}`).value, index === 40 ? '00123' : null)
-    assert.equal(sheet.getCell(`F${index}`).value, index === 40 ? '生产要求' : null)
-    assert.equal(sheet.getCell(`G${index}`).value, '等待开发')
-    assert.equal(sheet.getCell(`U${index}`).value, '默认仓库')
+    assert.equal(sheet.getCell(`F${index}`).value, index === 40 ? '00123' : null)
+    assert.equal(sheet.getCell(`G${index}`).value, index === 40 ? '生产要求' : null)
+    assert.equal(sheet.getCell(`H${index}`).value, '等待开发')
+    assert.equal(sheet.getCell(`V${index}`).value, '默认仓库')
     assert.equal(sheet.getCell(`B${index}`).value, '业务要求\n第二行')
-    for (const column of ['C', 'D', 'AA', 'AF', 'AG', 'CC']) assert.equal(sheet.getCell(`${column}${index}`).value, null)
+    for (const column of ['C', 'D', 'E', 'AB', 'AG', 'AH', 'CD']) assert.equal(sheet.getCell(`${column}${index}`).value, null)
   }
 })
 
@@ -183,7 +206,7 @@ test('HTTP export downloads every local product, CAD and LOGO image as separate 
   const sheet = workbook.worksheets[0]!
   const pictures = sheet.getImages()
   assert.deepEqual(pictures.map((picture) => [picture.range.tl.nativeCol, picture.range.tl.nativeRow]), [
-    [0, 1], [0, 1], [2, 1], [2, 1], [3, 1], [3, 1],
+    [0, 1], [0, 1], [3, 1], [3, 1], [4, 1], [4, 1],
   ])
   const pixels = []
   for (const picture of pictures) {
@@ -194,7 +217,7 @@ test('HTTP export downloads every local product, CAD and LOGO image as separate 
     pixels.push([...data.slice(0, 3)])
   }
   assert.deepEqual(pixels, [[238, 102, 102], [102, 204, 102], [102, 102, 238], [238, 238, 102], [238, 102, 238], [102, 238, 238]])
-  for (const cell of ['A2', 'C2', 'D2']) assert.equal(sheet.getCell(cell).value, null)
+  for (const cell of ['A2', 'D2', 'E2']) assert.equal(sheet.getCell(cell).value, null)
 })
 
 test('HTTP export handles expired login, forbidden role, missing records and database failure', async (t) => {

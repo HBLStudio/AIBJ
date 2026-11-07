@@ -202,9 +202,9 @@ function DesktopProductionWorkspace({
   const hasCustomFrozenFieldSelection = frozenFieldIds.length !== defaultProductionFrozenFieldIds.length || defaultProductionFrozenFieldIds.some((id) => !frozenFieldIds.includes(id))
   const visibleColumns = pinWorkspaceFrozenColumns(visibleColumnIds, orderedFrozenFieldIds).map((id) => productionFieldById.get(id)!).filter(Boolean)
   const cellSelection = useProductionCellSelection(records, visibleColumns.map((field) => field.id), { ids: selectedIds, clear: headerSelection.clear }, { access: editAccess, editing, notify })
-  useProductionSelectionDismissal(tableRef, () => {
+  useProductionSelectionDismissal(tableRef, ({ preserveRows }) => {
     cellSelection.clear()
-    headerSelection.clear()
+    if (!preserveRows) headerSelection.clear()
     if (editing.active) editing.finish(editing.active)
   })
   const toggleOne = (id: string) => {

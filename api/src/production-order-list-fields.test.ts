@@ -35,6 +35,22 @@ async function fixture(role: string, value: unknown = payload, rowValues: Record
   return { app, get, queries }
 }
 
+test('timestamps use production record times and support date filters and chronological sorting', async () => {
+  const { app, get, queries } = await fixture('sales', payload, { updated_at: '2026-11-07T08:12:34Z' })
+  try {
+    const filters = encodeURIComponent(JSON.stringify([{ field: 'updatedAt', values: ['2026-11-07'], operator: 'equals' }]))
+    const response = await get('?sortField=updatedAt&sortDirection=desc&columnFilters=' + filters)
+    assert.equal(response.statusCode, 200, response.body)
+    const body = response.json()
+    assert.equal(body.records[0].createdAt, '2026-10-26T00:00:00Z')
+    assert.equal(body.records[0].updatedAt, '2026-11-07T08:12:34Z')
+    assert(body.columnFilterFields.some((field: { field: string; type: string }) => field.field === 'updatedAt' && field.type === 'date'))
+    const listSql = queries.find((sql) => sql.includes('SELECT po.id, po.feishu_record_id'))!
+    assert.match(listSql, /po\.updated_at::text/)
+    assert.match(listSql, /po\.updated_at DESC NULLS LAST/)
+  } finally { await app.close() }
+})
+
 test('list exposes all creation values including zero, false and attachment links without raw payload', async () => {
   const { app, get } = await fixture('super_admin')
   try {

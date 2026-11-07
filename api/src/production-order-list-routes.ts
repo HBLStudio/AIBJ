@@ -221,6 +221,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       purchaser_name: string | null
       supplier: string | null
       created_at: string
+      updated_at: string | null
       contract_status: string | null
       labor_status: string | null
       labor_review_submitted: boolean
@@ -259,7 +260,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
               po.shipped, po.void_status, po.remake_result, po.workflow_status,
               COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) AS handler_union_id,
               follower.name AS handler_name,
-              po.salesperson_union_id, sales.name AS salesperson_name, po.created_at::text,
+              po.salesperson_union_id, sales.name AS salesperson_name, po.created_at::text, po.updated_at::text,
               quoter.feishu_union_id AS quoter_union_id, quoter.name AS quoter_name,
               purchaser.feishu_union_id AS purchaser_union_id, purchaser.name AS purchaser_name,
               ${canSeeSupplier ? productionColumnFilterExpressions.supplier.expression : 'NULL::text'} AS supplier,
@@ -449,6 +450,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
           purchaser: row.purchaser_union_id ? { unionId: row.purchaser_union_id, name: row.purchaser_name } : null,
           ...(canSeeSupplier ? { supplier: row.supplier || null } : {}),
           createdAt: row.created_at,
+          updatedAt: row.updated_at ?? null,
           orderStatus: row.contract_status?.trim() || null,
           relatedQuoteAmbiguous: row.related_quote_ambiguous,
           syncStatus: row.sync_status,

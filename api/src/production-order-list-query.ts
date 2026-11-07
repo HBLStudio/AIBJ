@@ -190,6 +190,7 @@ export const productionColumnFilterExpressions = {
   supplier: { expression: `COALESCE(NULLIF(BTRIM(po.payload->>'supplier'), ''), '')`, type: 'select' },
   createMethod: { expression: productionCreateMethodLabelSql, type: 'select', options: ['人工创建', '系统创建'] },
   createdAt: { expression: 'po.created_at', type: 'date' },
+  updatedAt: { expression: 'po.updated_at', type: 'date' },
   recordId: { expression: `${businessRecordIdSql('production', 'po.id')}`, type: 'text' },
   image: {
     expression: `CASE WHEN jsonb_typeof(po.payload->'productImages') = 'array' AND jsonb_array_length(COALESCE(po.payload->'productImages', '[]'::jsonb)) > 0 THEN '1' ELSE '' END`,
@@ -223,6 +224,7 @@ export const productionSortExpressions: Record<string, string> = {
   supplier: productionColumnFilterExpressions.supplier.expression,
   createMethod: productionCreateMethodLabelSql,
   createdAt: 'po.created_at',
+  updatedAt: 'po.updated_at',
   recordId: `${businessRecordIdSql('production', 'po.id')}`,
 }
 

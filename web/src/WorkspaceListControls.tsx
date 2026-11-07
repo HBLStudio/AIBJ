@@ -209,7 +209,7 @@ export function WorkspacePagination({
   return (
     <>
       <p className="sr-only" aria-live="polite" aria-atomic="true">{countAnnouncement}</p>
-      {total > 0 && <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-t border-[#edf1f2] px-4 py-1.5">
+      {total > 0 && <div data-workspace-pagination className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-t border-[#edf1f2] px-4 py-1.5">
         <p className="min-w-0 text-xs text-[#607078]">{countAnnouncement}</p>
         <div className="flex items-center justify-center gap-2">
           <button type="button" aria-label="上一页" disabled={current === 1} onClick={() => onPageChange(Math.max(1, current - 1))} className="grid size-8 place-items-center rounded-md border border-[#dce5e6] bg-white text-[#61727b] hover:border-[#8fbcb0] hover:text-[#087f68] disabled:cursor-not-allowed disabled:opacity-50"><ChevronLeft size={16} /></button>

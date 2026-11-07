@@ -41,7 +41,7 @@ export function productionCell(field: string, record: ProductionListRecord, atta
   if (field === 'purchaser') return personCell(record.purchaser ?? null)
   if (field === 'supplier') return <span className="block truncate" title={record.supplier || undefined}>{record.supplier || '—'}</span>
   if (field === 'createMethod') return record.createMethodLabel ? <DataWorkspaceSelectTag value={record.createMethodLabel} /> : '—'
-  if (field === 'createdAt') return formatBeijingDateTime(record.createdAt)
+  if (field === 'createdAt' || field === 'updatedAt') return formatBeijingDateTime(record[field]) || '—'
   if (field === 'recordId') return <span className="block truncate font-mono text-xs" title={record.businessId || record.feishuRecordId || record.id}>{record.businessId || record.feishuRecordId || record.id}</span>
   return <ProductionListExtraCell field={field} record={record} edit={attachmentEdit} />
 }

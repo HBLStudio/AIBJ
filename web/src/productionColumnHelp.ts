@@ -58,6 +58,7 @@ export const productionColumnHelp: Record<string, FieldHelp> = {
   finalConfirmationImages: { meaning: '供业务最终确认产品时查看的独立图片资料，样品及大货共用。', values: '仅图片附件，可预览和下载；每单最多 10 个，单文件及本次新增附件合计不超过 16MB。', edit: '当前被指派跟单员或超级管理员具备跟单资料编辑权限时，可在任意流程阶段添加或移除，包括已完成或已作废记录。' },
   createMethod: { meaning: '生产单的创建来源分类。', values: '人工创建、系统创建；报价系统、涨价和样品转大货归为系统创建。', edit: '只读，由系统记录。' },
   createdAt: { meaning: '生产单在系统中创建的时间。', values: '按北京时间展示的日期和时间。', edit: '只读，由系统记录。' },
+  updatedAt: { meaning: '本地生产单记录最近一次更新的时间，包括系统同步等更新。', values: '按北京时间展示到秒；缺失时显示“—”，不使用创建时间代替。', edit: '只读，由系统记录，不能手动填写或清空。' },
   recordId: { meaning: '用于定位生产单的记录编号。', values: '优先业务编号，其次飞书记录 ID，最后为本地记录 ID。', edit: '只读，由系统生成或关联。' },
 }
 

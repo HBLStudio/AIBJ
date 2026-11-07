@@ -1,9 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
+import { PRODUCTION_ONBOARDING_VERSION, productionOnboardingStorageKey } from '../web/src/productionOnboardingModel'
 
 async function mockWorkspace(page: Page, role = 'order_follower', exportFailure = false, blankFields = false) {
   const exports: string[][] = []
   const selections: URL[] = []
   let fail = exportFailure
+  await page.addInitScript(({ key, version }) => {
+    localStorage.setItem(key, JSON.stringify({ version, started: true, completed: true }))
+  }, { key: productionOnboardingStorageKey('on_inventory_test'), version: PRODUCTION_ONBOARDING_VERSION })
   const records = Array.from({ length: 12 }, (_, index) => ({
     id: 'inventory-order-' + index, businessId: 'SC20261027' + String(index + 1).padStart(4, '0'),
     feishuRecordId: null, sku: blankFields ? null : 'FOLLOW-' + index, followerSku: blankFields ? null : 'FOLLOW-' + index, businessSku: blankFields ? null : 'BUSINESS-' + index,
@@ -73,8 +77,8 @@ test('production selection cycles page/all/clear and exports filtered cross-page
   expect(errors).toEqual([])
 })
 
-test('production checkbox cells toggle once, clear on outside pagination and retain new selections on reload', async ({ page }) => {
-  await mockWorkspace(page)
+test('production checkbox cells toggle once and retain cross-page selections on return', async ({ page }, testInfo) => {
+  const fixture = await mockWorkspace(page)
   await page.goto('/production-orders')
   const first = page.getByRole('checkbox', { name: '选择生产单 SC202610270001', exact: true })
   await first.check()
@@ -86,13 +90,76 @@ test('production checkbox cells toggle once, clear on outside pagination and ret
   await page.getByRole('button', { name: '下一页', exact: true }).click()
   await expect(page.getByRole('checkbox', { name: '选择生产单 SC202610270011', exact: true })).toBeVisible()
   await expect(page.locator('[data-workspace-select-all="production"]')).toHaveAttribute('data-select-state', 'none')
-  await expect(page.getByText('已选择 1 条（含其他页）', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('已选择 1 条（含其他页）', { exact: true })).toBeVisible()
   await page.getByRole('checkbox', { name: '选择生产单 SC202610270011', exact: true }).check()
-  await page.reload()
-  await expect(page.getByRole('checkbox', { name: '选择生产单 SC202610270011', exact: true })).toBeChecked()
-  await expect(page.getByText('已选择 1 条', { exact: true })).toBeVisible()
+  await expect(page.getByText('已选择 2 条（含其他页）', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '上一页', exact: true }).click()
+  await expect(first).toBeChecked()
+  await expect(page.getByText('已选择 2 条（含其他页）', { exact: true })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('production-cross-page-selection.png') })
+  await first.uncheck()
+  await expect(page.getByText('已选择 1 条（含其他页）', { exact: true })).toBeVisible()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: '批量导出', exact: true }).click()
+  await download
+  expect(fixture.exports).toEqual([['inventory-order-10']])
+  await first.check()
   await page.getByRole('button', { name: '取消选择', exact: true }).click()
   await expect(page.getByRole('button', { name: '批量导出', exact: true })).toBeDisabled()
+})
+
+test('page-number jumps and page-size changes retain selected production records', async ({ page }) => {
+  const fixture = await mockWorkspace(page)
+  await page.goto('/production-orders')
+  const first = page.getByRole('checkbox', { name: '选择生产单 SC202610270001', exact: true })
+  await first.check()
+  const pageNumber = page.getByRole('textbox', { name: '页码', exact: true })
+  await pageNumber.click()
+  await pageNumber.fill('2')
+  await pageNumber.press('Enter')
+  const eleventh = page.getByRole('checkbox', { name: '选择生产单 SC202610270011', exact: true })
+  await expect(eleventh).toBeVisible()
+  await expect(page.getByText('已选择 1 条（含其他页）', { exact: true })).toBeVisible()
+  await eleventh.check()
+  const pageSize = page.getByRole('combobox', { name: '每页条数', exact: true })
+  await pageSize.focus()
+  await pageSize.press('ArrowDown')
+  await pageSize.press('Enter')
+  await expect(pageSize).toHaveValue('20')
+  await expect(page.locator('tbody tr')).toHaveCount(12)
+  await expect(first).toBeChecked()
+  await expect(eleventh).toBeChecked()
+  await pageSize.click()
+  await pageSize.selectOption('10')
+  await expect(page.locator('tbody tr')).toHaveCount(10)
+  await expect(page.getByText('已选择 2 条（含其他页）', { exact: true })).toBeVisible()
+  await pageSize.selectOption('20')
+  await expect(page.locator('tbody tr')).toHaveCount(12)
+  await expect(first).toBeChecked()
+  await expect(eleventh).toBeChecked()
+  await expect(page.getByText('已选择 2 条', { exact: true })).toBeVisible()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: '批量导出', exact: true }).click()
+  await download
+  expect(fixture.exports).toEqual([['inventory-order-0', 'inventory-order-10']])
+})
+
+test('select-all retains all matching production records while paging and exports them all', async ({ page }) => {
+  const fixture = await mockWorkspace(page)
+  await page.goto('/production-orders')
+  const selectAll = page.locator('[data-workspace-select-all="production"]')
+  await selectAll.click()
+  await selectAll.click()
+  await expect(selectAll).toHaveAttribute('data-select-state', 'all')
+  await page.getByRole('button', { name: '下一页', exact: true }).click()
+  await expect(page.locator('tbody tr')).toHaveCount(2)
+  await expect(page.getByRole('checkbox', { name: /^选择生产单 /, checked: true })).toHaveCount(2)
+  await expect(selectAll).toHaveAttribute('data-select-state', 'all')
+  await expect(page.getByText('已选择 12 条（全部）', { exact: true })).toBeVisible()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: '批量导出', exact: true }).click()
+  await download
+  expect(fixture.exports).toEqual([Array.from({ length: 12 }, (_, index) => 'inventory-order-' + index)])
 })
 
 test('production row selection follows existing click and keyboard preference', async ({ page }) => {
@@ -101,7 +168,7 @@ test('production row selection follows existing click and keyboard preference', 
   await page.goto('/production-orders')
   const first = page.locator('tbody tr').first()
   const checkbox = page.getByRole('checkbox', { name: '选择生产单 SC202610270001', exact: true })
-  await first.locator('td').nth(2).click()
+  await first.locator('td').nth(1).click({ position: { x: 8, y: 16 } })
   await expect(checkbox).toBeChecked()
   await first.focus()
   await first.press('Space')

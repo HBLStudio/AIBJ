@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react'
 
-export function useProductionSelectionDismissal(tableRef: RefObject<HTMLDivElement | null>, onDismiss: () => void) {
+export function useProductionSelectionDismissal(tableRef: RefObject<HTMLDivElement | null>, onDismiss: (options: { preserveRows: boolean }) => void) {
   const latestDismiss = useRef(onDismiss)
   useEffect(() => { latestDismiss.current = onDismiss }, [onDismiss])
   useEffect(() => {
@@ -18,8 +18,10 @@ export function useProductionSelectionDismissal(tableRef: RefObject<HTMLDivEleme
         return (list?.closest('.ui-menu') ?? list)?.contains(target)
       })
       if (inEditorMenu) return
+      // Pagination changes the visible page, not the records chosen for batch actions.
+      const preserveRows = target instanceof Element && Boolean(target.closest('[data-workspace-pagination]'))
       // Let toolbar actions take their selection snapshot before it is cleared.
-      timer = window.setTimeout(() => latestDismiss.current(), 0)
+      timer = window.setTimeout(() => latestDismiss.current({ preserveRows }), 0)
     }
     document.addEventListener('click', dismissOutside, true)
     return () => { document.removeEventListener('click', dismissOutside, true); window.clearTimeout(timer) }

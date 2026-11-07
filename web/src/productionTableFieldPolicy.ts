@@ -35,7 +35,7 @@ export function productionTableReadOnlyReason(field: string, record: ProductionL
     supplierNote: '供应商备注来自关联报价或创建资料。',
     importedTotal: '原表合计为导入参考值，不参与当前业务计算。',
     packagingImages: '包装图来自关联资料，可点击查看附件。',
-    createMethod: '创建方式由系统记录。', createdAt: '创建时间由系统记录。', recordId: '记录 ID 由系统生成。',
+    createMethod: '创建方式由系统记录。', createdAt: '创建时间由系统记录。', updatedAt: '最后更新时间由系统记录，不能手动修改。', recordId: '记录 ID 由系统生成。',
     cadResult: 'CAD 结果通过原 CAD 确认操作产生；点击查看当前可办理操作。',
     sampleResult: '样品结果通过原样品确认操作产生；点击查看当前可办理操作。',
     status: '流程状态由流程操作更新；点击查看当前可办理操作。',
