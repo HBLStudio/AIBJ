@@ -136,6 +136,7 @@ export function mapLaborList(row: LaborQueryRow, imageBase = '/api/labor-fee-con
     material: listMaterialStyle.material || payloadFieldText(fields.材质),
     style: listMaterialStyle.style || payloadFieldText(fields.款式),
     supplierName: payloadFieldText(fields.修改供应商) || row.supplier_name,
+    supplierNotes: row.list_supplier_notes || null,
     orderType: row.list_order_type || null,
     laborType: row.labor_type,
     laborStatus: row.labor_status,

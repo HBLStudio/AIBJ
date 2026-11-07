@@ -6,13 +6,14 @@ import cookie from '@fastify/cookie'
 import { loadConfig } from '../../shared/config.js'
 import { registerLaborListRoutes } from './labor-list-routes.js'
 
-async function requestLabor(query: string) {
+async function requestLabor(query: string, listRows: unknown[] = []) {
   const captured: Array<{ sql: string; params: unknown[] }> = []
   const pool = {
     query: async (sql: string, params: unknown[] = []) => {
       captured.push({ sql, params })
       if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on-admin', name: '管理员', user_id: 'admin-id', acting_as_role: null }] }
       if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'super_admin' }] }
+      if (sql.startsWith('SELECT l.id,')) return { rows: listRows }
       if (sql.includes('AS bulk') && sql.includes('AS sample') && sql.includes('AS legacy')) return { rows: [{ bulk: 2, sample: 3, legacy: 4 }] }
       if (sql.includes('GROUP BY pq.labor_status')) {
         return /NULLIF\(BTRIM\(l\.legacy_labor_id\), ''\) IS NULL AND/.test(sql)
@@ -40,6 +41,23 @@ async function requestLabor(query: string) {
     await app.close()
   }
 }
+
+test('labor list returns supplier note text and accepts its filter and sort', async () => {
+  const filters = encodeURIComponent(JSON.stringify([{ field: 'supplierNotes', values: ['保留字样'] }]))
+  const { response, captured } = await requestLabor(`?columnFilters=${filters}&sortField=supplierNotes&sortDirection=asc`, [{
+    id: 'note-row', fields: {}, list_supplier_notes: '报价保留字样\n工费保留字样',
+  }])
+  assert.equal(response.statusCode, 200, response.body)
+  assert.equal(response.json().records[0].supplierNotes, '报价保留字样\n工费保留字样')
+  const list = captured.find(({ sql }) => sql.startsWith('SELECT l.id,'))
+  assert.ok(list)
+  assert.match(list.sql, /AS list_supplier_notes/)
+  assert.match(list.sql, /ORDER BY COALESCE\(\(/)
+  assert.match(list.sql, /ASC NULLS LAST/)
+  assert.ok(list.params.includes('%保留字样%'))
+  assert.match(list.sql, /pq\.deleted_at IS NULL/)
+  assert.match(list.sql, /l\.deleted_at IS NULL/)
+})
 
 test('contract entry time cursor preserves PostgreSQL timestamp precision', () => {
   const source = fs.readFileSync(new URL('./labor-list-routes.ts', import.meta.url), 'utf8')

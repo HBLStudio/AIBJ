@@ -153,21 +153,22 @@ export function QuoteDetailRows({
     }>(`${endpointBase}/${encodeURIComponent(quoteId)}/detail-rows${detailParams.toString() ? `?${detailParams}` : ''}`, { signal: controller.signal })
       .then((body) => {
         if (cancelled || requestId !== detailRequestRef.current) return;
-        const loadedRows = body.initialized || (body.rows?.length ?? 0) > 0
+        const preserveQuoteRows = endpointBase === "/api/quotes"
+          && Boolean(body.initialized || body.rows !== undefined || body.calculation);
+        const loadedRows = preserveQuoteRows || body.initialized || (body.rows?.length ?? 0) > 0
           ? (body.rows ?? []).map((row) => normalizeLoadedRow(row, material))
           : initialRows(initialRecognitionRef.current.recognitionResult, initialRecognitionRef.current.recognitionDetails, material, style, initialRecognitionRef.current.currentWeight === undefined ? undefined : String(initialRecognitionRef.current.currentWeight ?? ""));
         castingFeeDeletedRef.current = Boolean(body.castingFeeSuppressed);
         const nextRows = withCastingFeeRow(
           loadedRows,
           initialRecognitionRef.current.recognitionResult,
-          !body.castingFeeSuppressed,
+          !preserveQuoteRows && !body.castingFeeSuppressed,
           material,
           style,
           initialRecognitionRef.current.currentWeight === undefined ? undefined : String(initialRecognitionRef.current.currentWeight ?? ""),
         );
         setRows(nextRows);
-        // Editable legacy quotes may be repaired by the API. Approved historical
-        // mismatches remain previews until an explicit save; loading is not an edit.
+        // Quote reads own saved rows; labor and contract initialization stays unchanged.
         setDirty(false);
         const visibleRows = matchingDetailRows(nextRows, material, style);
         if (body.calculation) {
@@ -314,7 +315,7 @@ export function QuoteDetailRows({
         setRows(withCastingFeeRow(
           matchingDetailRows((body.rows ?? nextRows).map((row) => normalizeLoadedRow(row, material)), material, style),
           recognitionResult,
-          !body.castingFeeSuppressed,
+          endpointBase !== "/api/quotes" && !body.castingFeeSuppressed,
           material,
           style,
           calculationFieldOverrides?.倒模重量 === undefined ? undefined : String(calculationFieldOverrides.倒模重量 ?? ""),

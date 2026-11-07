@@ -38,6 +38,21 @@ test('labor categories classify order type and legacy imports', () => {
   assert.match(laborCategorySql.legacy, /legacy_labor_id/)
 })
 
+test('supplier notes support text filtering and sorting with the same active comment sources', () => {
+  const filters = [{ field: 'supplierNotes', values: ['保留字样'] }]
+  assert.deepEqual(parseLaborColumnFilters(JSON.stringify(filters)), filters)
+  assert.equal(parseSortField('supplierNotes', laborSortExpressions), 'supplierNotes')
+  const expression = (laborColumnFilterExpressions as Record<string, { expression: string }>).supplierNotes?.expression ?? ''
+  assert.equal((laborSortExpressions as Record<string, string>).supplierNotes, expression)
+  assert.match(expression, /FROM labor_comments/)
+  assert.match(expression, /FROM quote_comments/)
+  assert.match(expression, /comment_type = 'supplier_note'/)
+  assert.match(expression, /withdrawn_at IS NULL/)
+  assert.match(expression, /deleted_at IS NULL/)
+  assert.doesNotMatch(expression, /supplierNote|供应商备注|private/)
+  assert.equal(parseContractColumnFilters(JSON.stringify(filters)), null)
+})
+
 test('payload field SQL unwraps Feishu text arrays, numeric arrays and scalars', () => {
   const sql = payloadFieldTextSql('pq.payload', 'SKU')
   assert.match(sql, /#>> '\{fields,SKU,0,text\}'/)

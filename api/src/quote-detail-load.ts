@@ -93,10 +93,13 @@ export async function calculateLoadedDetail(
   const fields = payload.fields;
   const material = String(fields.材质 ?? "");
   const style = String(fields.款式 ?? "");
-  const repairedRows = ensureCastingFeeRow(hydratedRows, fields, material, style, suppressed);
+  const repairedRows = ensureCastingFeeRow(
+    hydratedRows, fields, material, style, suppressed,
+    !(initialized && quote.status === "approved"),
+  );
   const storedCastingFee = hydratedRows.find((row) => row.groupKey === "倒模费");
   const repairedCastingFee = repairedRows.find((row) => row.groupKey === "倒模费");
-  const castingFeeRepaired = Boolean(initialized && !suppressed && hasCastingFee(material, style) && calculateCastingWeight(fields) > 0 && (
+  const castingFeeRepaired = Boolean(initialized && repairedCastingFee && !suppressed && hasCastingFee(material, style) && calculateCastingWeight(fields) > 0 && (
     !storedCastingFee
     || storedCastingFee.unitPrice !== repairedCastingFee?.unitPrice
     || storedCastingFee.quantity !== repairedCastingFee?.quantity
@@ -107,9 +110,9 @@ export async function calculateLoadedDetail(
   const pricing = await resolveQuotePricing(pool, quote, calculationRows, !initialized);
   // The priced recognition rows must also be the editable/saveable rows. Returning
   // only the casting fee switches the browser to an incomplete set on first edit.
-  const rows = initialized ? repairedRows : ensureCastingFeeRow(
-    await hydrateStoredRows(pool, pricing.calculation.inputs.rows), fields, material, style, suppressed,
-  );
+  const initialRows = initialized ? repairedRows : await hydrateStoredRows(pool, pricing.calculation.inputs.rows);
+  const rows = initialized || quote.status === "approved" ? initialRows
+    : ensureCastingFeeRow(initialRows, fields, material, style, suppressed);
   const calculation: QuoteCalculation = initialized || !rows.length
     ? pricing.calculation
     : (await resolveQuotePricing(pool, quote, allowedRowsForQuote(rows, quote), false)).calculation;

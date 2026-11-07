@@ -12,6 +12,7 @@ import { relatedContractStatusOptions, relatedContractStatusSql } from './relate
 import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options.js'
 import { storedMaterialSql } from './stored-material-sql.js'
 import { CONTRACT_WORKSPACE_ENTERED_AT_FIELD } from './labor-fields.js'
+import { laborSupplierNotesSql } from './labor-list-supplier-notes.js'
 
 const laborTypeOptions = ['原始工费', '更新工费', '涨价工费'] as const
 const syncStatusOptions = ['synced', 'pending', 'failed'] as const
@@ -171,6 +172,7 @@ export const laborColumnFilterExpressions = {
   relatedQuoteId: { expression: relatedQuoteText, type: 'text' },
   legacyLaborId: { expression: `COALESCE(l.legacy_labor_id, '')`, type: 'text' },
   supplier: { expression: supplierText, type: 'text' },
+  supplierNotes: { expression: laborSupplierNotesSql(relatedQuoteIdSql), type: 'text' },
   salesperson: { expression: salespersonText, type: 'select', optionRoles: ['sales', 'super_admin'] },
   quantity: { expression: laborQuantityNumeric, type: 'number' },
   orderType: { expression: laborOrderTypeSql, type: 'select', options: ['大货', '样品'] },
@@ -197,6 +199,7 @@ export const laborSortExpressions: Record<keyof typeof laborColumnFilterExpressi
   relatedQuoteId: relatedQuoteText,
   legacyLaborId: `COALESCE(l.legacy_labor_id, '')`,
   supplier: supplierText,
+  supplierNotes: laborColumnFilterExpressions.supplierNotes.expression,
   salesperson: salespersonText,
   quantity: laborQuantityNumeric,
   orderType: laborOrderTypeSql,

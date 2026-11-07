@@ -61,6 +61,7 @@ export function displayValue(field: string, record: LaborListRecord) {
   if (field === 'relatedQuoteId') return record.relatedQuoteId ? <AppRecordLink to={`/quotes/${encodeURIComponent(record.relatedQuoteBusinessId ?? record.relatedQuoteId)}`} className="max-w-full truncate font-mono text-xs text-[#087f68] underline decoration-[#b9d8cf] underline-offset-2 hover:text-[#066b58]" title={`打开报价 ${record.relatedQuoteId}`}>{record.relatedQuoteBusinessId ?? record.relatedQuoteId}</AppRecordLink> : <span className="text-[#607078]">—</span>
   if (field === 'legacyLaborId') return <LegacyRecordLink id={record.legacyLaborId} url={record.legacyLaborUrl} recordType="工费" className="font-mono text-xs text-[#087f68] underline decoration-[#b9d8cf] underline-offset-2 hover:text-[#066b58]" />
   if (field === 'supplier') return record.supplierName || '未填写'
+  if (field === 'supplierNotes') return <p className="line-clamp-3 whitespace-pre-line break-words text-left leading-5" title={record.supplierNotes || undefined}>{record.supplierNotes || '未填写'}</p>
   if (field === 'quantity') return record.quantity || '未填写'
   if (field === 'orderType') return record.orderType ? <DataWorkspaceSelectTag value={record.orderType} /> : '未填写'
   if (field === 'laborType') return record.laborType ? <DataWorkspaceSelectTag value={record.laborType} /> : '未填写'

@@ -132,6 +132,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
                   ${laborPurchaseCostSql} AS purchase_cost,
                   ${laborListMaterialSql} AS list_material,
                   ${laborListStyleSql} AS list_style,
+                  ${laborColumnFilterExpressions.supplierNotes.expression} AS list_supplier_notes,
                   ${laborListRequirementsSql} AS list_production_requirements
              FROM ${laborFromSql}
             ${laborBusinessIdJoinSql}

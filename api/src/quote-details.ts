@@ -247,7 +247,8 @@ export async function registerQuoteDetailRoutes(
             || previous.rows[0]?.casting_fee_suppressed === true
             || previousRows.some((row) => row.groupKey === "倒模费")
           );
-          rows = ensureCastingFeeRow(rows, fields, material, style, castingFeeSuppressed);
+          // Editing another saved fee must not implicitly add a casting cost.
+          rows = ensureCastingFeeRow(rows, fields, material, style, castingFeeSuppressed, lockedQuote.rows[0]!.status !== "approved");
           fields.半成品重量 = supportsSemiFinishedWeight(material, style)
             ? formatCalculationNumber(calculateSemiFinishedWeight(material, rows, fields))
             : '';

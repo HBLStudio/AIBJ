@@ -220,7 +220,7 @@ test('pricing repairs a missing casting-fee row in an initialized detail set', a
   } as unknown as Pick<Pool, 'query'>
   const pricing = await resolveQuotePricing(pool, {
     id: 'quote-id',
-    status: 'approved',
+    status: 'quote_review',
     version: 1,
     payload: { fields: { 材质: 'S925', 款式: '耳夹', 倒模重量: '1.5', 银价: '14.5' } },
   })

@@ -47,6 +47,7 @@ export type LaborQueryRow = Omit<QueueRow, 'sku' | 'quantity'> & {
   list_material?: string | null
   list_style?: string | null
   list_production_requirements?: string | null
+  list_supplier_notes?: string | null
   owner_confirmed_at?: Date | string | null
 }
 

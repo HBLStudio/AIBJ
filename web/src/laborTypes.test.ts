@@ -43,6 +43,17 @@ test('labor salesperson field values use the person name and tolerate missing pe
   assert.equal(laborFieldValue('salesperson', { ...record, salesperson: undefined }), '')
 })
 
+test('supplier notes are visible after supplier and preserve full multiline text', () => {
+  const index = laborFields.findIndex((field) => field.id === 'supplier')
+  assert.equal(laborFields[index + 1]?.id, 'supplierNotes')
+  assert.equal(laborFields[index + 1]?.label, '供应商备注')
+  assert.ok(defaultLaborVisibleFields.includes('supplierNotes'))
+  const record = { supplierNotes: '报价备注\n工费备注' } as Parameters<typeof laborFieldValue>[1]
+  assert.equal(laborFieldValue('supplierNotes', record), '报价备注\n工费备注')
+  assert.equal(laborFieldValue('supplierNotes', { ...record, supplierNotes: null }), '')
+  assert.equal(laborFieldValue('supplierNotes', { ...record, supplierNotes: undefined }), '')
+})
+
 
 test('labor order type is visible by default and tolerates missing values', () => {
   assert.equal(laborFields.find((field) => field.id === 'orderType')?.label, '订单类型')

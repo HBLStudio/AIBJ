@@ -56,10 +56,12 @@ export function ensureCastingFeeRow(
   material: string,
   style: string,
   suppressed = false,
+  generateIfMissing = true,
 ) {
   const withoutCastingFee = rows.filter((row) => row.groupKey !== "倒模费");
   if (suppressed || !hasCastingFee(material, style)) return withoutCastingFee;
   const existing = rows.find((row) => row.groupKey === "倒模费");
+  if (!existing && !generateIfMissing) return withoutCastingFee;
   const weight = calculateCastingWeight(fields);
   if (!(weight > 0) && !existing) return withoutCastingFee;
   const automaticSubtotal = existing
