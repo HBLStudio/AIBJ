@@ -4,6 +4,14 @@ import test from 'node:test'
 import { parseProductsInput, quoteCreationFingerprint } from './quote-create-routes.js'
 import { multipartLimitError } from '../../shared/upload-limits.js'
 
+test('supplier note is optional, bounded and part of idempotency', () => {
+  assert.equal(parseProductsInput(JSON.stringify([{ supplierNote: '  保留\n银胚  ' }]))?.[0].supplierNote, '保留\n银胚')
+  assert.equal(parseProductsInput(JSON.stringify([{ supplierNote: 'x'.repeat(2001) }])), null)
+  const base = { description: '描述', material: 'S925', style: '戒指', customer: '客户', images: [] }
+  assert.equal(quoteCreationFingerprint([base]), quoteCreationFingerprint([{ ...base, supplierNote: '' }]))
+  assert.notEqual(quoteCreationFingerprint([base]), quoteCreationFingerprint([{ ...base, supplierNote: '备注' }]))
+})
+
 test('parses bounded multipart product JSON', () => {
   assert.deepEqual(parseProductsInput(JSON.stringify([{ description: '戒指', material: 'S925', style: '素圈', customer: '客户A', imageFields: ['image-1'] }])), [
     { description: '戒指', material: 'S925', style: '素圈', customer: '客户A', sku: '', imageFields: ['image-1'], cadImageFields: [] },

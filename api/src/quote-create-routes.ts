@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto'
 import { imageContentType } from '../../shared/image-content-type.js'
 import { readQuoteCreationBatch } from './quote-creation-batch.js'
 
-type ProductInput = { description?: string; material?: string; style?: string; customer?: string; sku?: string; imageFields?: string[]; cadImageFields?: string[] }
+type ProductInput = { description?: string; material?: string; style?: string; customer?: string; sku?: string; supplierNote?: string; imageFields?: string[]; cadImageFields?: string[] }
 const MAX_PRODUCTS_JSON_CHARS = 500_000
 const productsInputSchema = z.array(z.object({
   description: z.string().trim().max(2_000).optional().default(''),
@@ -20,6 +20,7 @@ const productsInputSchema = z.array(z.object({
   style: z.string().trim().max(100).optional().default(''),
   customer: z.string().trim().max(200).optional().default(''),
   sku: z.string().trim().max(200).optional().default(''),
+  supplierNote: z.string().trim().max(2_000).optional(),
   imageFields: z.array(z.string().trim().min(1).max(120)).max(MAX_PRODUCT_IMAGES).optional().default([]),
   cadImageFields: z.array(z.string().trim().min(1).max(120)).max(10).optional().default([]),
 })).min(1).max(100)
@@ -40,13 +41,14 @@ export function readQuoteCreationIdempotencyKey(value: string | string[] | undef
   return value.trim()
 }
 
-export function quoteCreationFingerprint(products: Array<{ description: string; material: string; style: string; customer: string; sku?: string; images: BaseImage[]; cadImages?: BaseImage[] }>) {
+export function quoteCreationFingerprint(products: Array<{ description: string; material: string; style: string; customer: string; sku?: string; supplierNote?: string; images: BaseImage[]; cadImages?: BaseImage[] }>) {
   const normalized = products.map((product) => ({
     description: product.description,
     material: product.material,
     style: product.style,
     customer: product.customer,
     sku: product.sku ?? '',
+    ...(product.supplierNote?.trim() ? { supplierNote: product.supplierNote.trim() } : {}),
     images: product.images.map((image) => ({
       filename: image.filename,
       mimetype: image.mimetype,
@@ -114,6 +116,7 @@ export async function registerQuoteCreateRoute(app: FastifyInstance, config: App
         style: String(product.style ?? '').trim(),
         customer: String(product.customer ?? '').trim(),
         sku: String(product.sku ?? '').trim(),
+        supplierNote: String(product.supplierNote ?? '').trim(),
         images: imageFields.map((field) => images.get(field)).filter((item): item is BaseImage => Boolean(item)),
         cadImages: (Array.isArray(product.cadImageFields) ? product.cadImageFields : []).map((field) => images.get(field)).filter((item): item is BaseImage => Boolean(item)),
       }

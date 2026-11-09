@@ -14,7 +14,7 @@ export type QuoteSubmissionSession = ReturnType<typeof createQuoteSubmissionSess
 type CreatedQuote = { quote?: QuoteRow; recordId: string | null; localId: string; status: string | null; startedAt: string | null; completedAt: string | null; result: string | null }
 
 function signature(product: ImportedProduct) {
-  return JSON.stringify([product.productionRequirement, product.material, product.style, product.customer, product.sku,
+  return JSON.stringify([product.productionRequirement, product.material, product.style, product.customer, product.sku, product.supplierNote ?? '',
     product.images.map((image) => [image.id, image.name, image.url, image.file?.size, image.file?.lastModified, image.file?.type]),
     (product.cadImages ?? []).map((image) => [image.id, image.name, image.url, image.file?.size, image.file?.lastModified, image.file?.type])])
 }
@@ -45,7 +45,7 @@ async function prepareProduct(product: ImportedProduct) {
     cadImageFields.push(field)
   }
   form.append('products', JSON.stringify([{ description: product.productionRequirement.trim(), material: product.material,
-    style: product.style, customer: product.customer.trim(), sku: product.sku.trim(), imageFields, cadImageFields }]))
+    style: product.style, customer: product.customer.trim(), sku: product.sku.trim(), supplierNote: product.supplierNote?.trim() ?? '', imageFields, cadImageFields }]))
   return form
 }
 

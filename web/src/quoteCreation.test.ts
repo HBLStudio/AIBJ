@@ -8,6 +8,20 @@ function product(id: string): ImportedProduct {
   return { id, sku: id, productionRequirement: `描述 ${id}`, customer: '测试客户', material: 'S925', style: '戒指', source: 'image', images: [{ id, name: `${id}.png`, url: 'blob:test', file: new File([new Uint8Array(makePng(64, 64))], `${id}.png`, { type: 'image/png' }) }] }
 }
 
+test('optional supplier note is submitted and protected during uncertain retries', async (t) => {
+  const draft = { ...product('NOTE'), supplierNote: '  保留\n银胚  ' }
+  let submitted: Record<string, unknown> = {}
+  t.mock.method(globalThis, 'fetch', async (_url: unknown, init: RequestInit) => {
+    submitted = JSON.parse(String((init.body as FormData).get('products')))[0]
+    throw new TypeError('network interrupted')
+  })
+  const session = createQuoteSubmissionSession()
+  await submitQuoteProducts([draft], session)
+  assert.equal(submitted.supplierNote, '保留\n银胚')
+  const result = await submitQuoteProducts([{ ...draft, supplierNote: '修改备注' }], session)
+  assert.match(result.failures[0].message, /上次提交结果尚未确认/)
+})
+
 test('one rejected product does not prevent other products from being created', async (t) => {
   const calls: string[] = []
   t.mock.method(globalThis, 'fetch', async (_url: unknown, init: RequestInit) => {

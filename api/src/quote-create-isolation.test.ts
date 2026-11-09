@@ -24,6 +24,7 @@ test('independent product requests reject one image, save the others in original
   const quotes = new Map<string, Stored>()
   const requests = new Map<string, { owner_union_id: string; request_fingerprint: string; quote_ids: string[] }>()
   const assets: string[] = []
+  const notes: unknown[][] = []
   let commits = 0
   let outboxCount = 0
   const client = { query: async (sql: string, values: unknown[] = []) => {
@@ -39,6 +40,7 @@ test('independent product requests reject one image, save the others in original
     if (sql.includes('UPDATE quote_creation_requests')) requests.get(String(values[0]))!.quote_ids = values[1] as string[]
     if (sql.includes('SELECT created_at FROM quotes')) return { rows: [...quotes.values()].filter((quote) => quote.upload_batch_id === values[0] && quote.owner_id === values[1]) }
     if (sql.includes('INSERT INTO file_assets')) assets.push(String(values[3]))
+    if (sql.includes('INSERT INTO quote_comments')) notes.push(values)
     if (sql.includes('INSERT INTO quotes')) {
       const [id, owner, payload, batch, sequence, time] = values
       quotes.set(String(id), { id: String(id), owner_id: String(owner), status: 'business_confirmation', payload, sync_status: 'pending', upload_batch_id: String(batch), upload_seq: Number(sequence), created_at: time as Date })
@@ -58,7 +60,7 @@ test('independent product requests reject one image, save the others in original
     const form = new FormData()
     form.append('image', new Blob([new Uint8Array(buffer)], { type }), name)
     if (cad) form.append('cad', new Blob([new Uint8Array(makePng(64, 64))], { type: 'image/png' }), 'cad.png')
-    form.append('products', JSON.stringify([{ description: '测试描述', material: 'S925', style: '戒指', customer: '测试客户', sku: `SKU-${sequence}`, imageFields: ['image'], cadImageFields: cad ? ['cad'] : [] }]))
+    form.append('products', JSON.stringify([{ description: '测试描述', material: 'S925', style: '戒指', customer: '测试客户', sku: `SKU-${sequence}`, supplierNote: sequence === 1 ? '  备注\n保留换行  ' : '', imageFields: ['image'], cadImageFields: cad ? ['cad'] : [] }]))
     const request = new Request('http://localhost/api/quotes', { method: 'POST', body: form })
     return app.inject({ method: 'POST', url: '/api/quotes', headers: { 'content-type': request.headers.get('content-type')!, cookie: 'test_session=test', 'idempotency-key': `product-${sequence}`, 'x-quote-upload-batch': batchId, 'x-quote-upload-seq': String(sequence) }, payload: Buffer.from(await request.arrayBuffer()) })
   }
@@ -87,6 +89,9 @@ test('independent product requests reject one image, save the others in original
     assert.equal(quotes.size, 2)
     assert.equal(outboxCount, 2)
     assert.equal(commits, 3)
+    assert.equal(notes.length, 1)
+    assert.ok(notes[0].includes('备注\n保留换行'))
+    assert.ok(notes[0].includes('sales-union'))
     const changedCad = await submit(1, makePng(64, 64), 'first.jpg', 'application/octet-stream')
     assert.equal(changedCad.statusCode, 409)
     assert.equal(changedCad.json().error, 'quote_creation_idempotency_key_reused')

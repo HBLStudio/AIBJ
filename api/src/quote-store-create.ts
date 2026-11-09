@@ -28,6 +28,7 @@ export type LocalQuoteProduct = {
   style: string
   customer: string
   sku?: string
+  supplierNote?: string
   images: BaseImage[]
   cadImages?: BaseImage[]
 }
@@ -44,6 +45,8 @@ export async function createLocalQuotes(pool: Pool, config: AppConfig, products:
   let totalImageBytes = 0
   for (const product of products) {
     if (!product || typeof product !== 'object' || Array.isArray(product)) throw new Error('invalid_products')
+    if (product.supplierNote !== undefined && (typeof product.supplierNote !== 'string' || product.supplierNote.trim().length > 2000)) throw new Error('product_fields_required')
+    if (product.supplierNote?.trim() && !submitter?.unionId) throw new Error('product_fields_required')
     if (typeof product.description !== 'string' || typeof product.material !== 'string' || typeof product.style !== 'string' || typeof product.customer !== 'string' || !product.description.trim() || !product.material.trim() || !product.style.trim() || !product.customer.trim()) throw new Error('product_fields_required')
     if (!Array.isArray(product.images) || product.images.length === 0 || product.images.length > MAX_PRODUCT_IMAGES) throw new Error('product_images_required')
     if (!Array.isArray(product.cadImages ?? []) || (product.cadImages ?? []).length > 10) throw new Error('product_cad_images_invalid')
@@ -132,6 +135,13 @@ export async function createLocalQuotes(pool: Pool, config: AppConfig, products:
         [quoteId, submitter?.userId ?? null, payload, uploadBatchId, uploadSeq, batchTime],
       )
       await client.query('INSERT INTO quote_snapshots (quote_id, version, payload) VALUES ($1, 1, $2)', [quoteId, payload])
+      if (product.supplierNote?.trim()) {
+        await client.query(
+          `INSERT INTO quote_comments (id, quote_id, author_union_id, author_name, body, comment_type)
+           VALUES ($1, $2, $3, $4, $5, 'supplier_note')`,
+          [crypto.randomUUID(), quoteId, submitter!.unionId, submitter!.name, product.supplierNote.trim()],
+        )
+      }
       await client.query(
         `INSERT INTO audit_logs (id, actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source)
          VALUES ($1, $2, $3, 'quote.create', 'quote', $4, '{}'::jsonb, $5, 'web')`,

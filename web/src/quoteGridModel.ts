@@ -3,7 +3,7 @@ import { MATERIAL_OPTIONS, STYLE_OPTIONS } from './quoteImport'
 import { matchFieldSelectClipboard } from './fieldSelectClipboard'
 
 export type QuoteGridRow = ImportedProduct & { files: File[] }
-export type QuoteGridField = 'sku' | 'productionRequirement' | 'material' | 'style' | 'customer'
+export type QuoteGridField = 'sku' | 'productionRequirement' | 'material' | 'style' | 'customer' | 'supplierNote'
 export type QuoteGridPasteField = QuoteGridField | 'productImages' | 'cadImages'
 
 export const quoteGridColumns: { key: QuoteGridField; label: string }[] = [
@@ -12,12 +12,14 @@ export const quoteGridColumns: { key: QuoteGridField; label: string }[] = [
   { key: 'material', label: '材质' },
   { key: 'style', label: '款式' },
   { key: 'customer', label: '客户名称' },
+  { key: 'supplierNote', label: '供应商备注' },
 ]
 
 const headerAliases: Record<string, QuoteGridField> = {
   sku: 'sku', '业务sku': 'sku',
   补充描述: 'productionRequirement', 生产要求: 'productionRequirement', 产品描述: 'productionRequirement',
   材质: 'material', 款式: 'style', 客户名称: 'customer', 客户: 'customer',
+  供应商备注: 'supplierNote',
 }
 
 const pasteColumns: Array<{ key: QuoteGridPasteField; label: string }> = [

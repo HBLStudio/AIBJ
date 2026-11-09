@@ -10,16 +10,16 @@ for (const grid of [false, true]) {
     await page.route('**/api/notifications**', (route) => route.fulfill({ json: { notifications: [], unreadCount: 0 } }))
     await page.route('**/api/quotes?*', (route) => route.fulfill({ json: { quotes: [], total: 0, summary: { all: 0 } } }))
     if (grid) await page.addInitScript(() => localStorage.setItem('aibj.operation-settings.v1', JSON.stringify({ useGridCreateForms: true })))
-    const calls: Array<{ sku: string; batch: string; sequence: string; filename: string }> = []
+    const calls: Array<{ sku: string; batch: string; sequence: string; filename: string; supplierNote: string }> = []
     let rejectBad = true
     await page.route('**/api/quotes', async (route) => {
       const headers = route.request().headers()
       const form = await new Request('http://localhost/api/quotes', { method: 'POST', headers, body: new Uint8Array(route.request().postDataBuffer()!) }).formData()
-      const products = JSON.parse(String(form.get('products'))) as Array<{ sku: string; imageFields: string[] }>
+      const products = JSON.parse(String(form.get('products'))) as Array<{ sku: string; imageFields: string[]; supplierNote: string }>
       expect(products).toHaveLength(1)
       const product = products[0]
       const filename = (form.get(product.imageFields[0]) as File).name
-      calls.push({ sku: product.sku, batch: headers['x-quote-upload-batch'], sequence: headers['x-quote-upload-seq'], filename })
+      calls.push({ sku: product.sku, batch: headers['x-quote-upload-batch'], sequence: headers['x-quote-upload-seq'], filename, supplierNote: product.supplierNote })
       if (product.sku === 'SKU-2' && rejectBad) return route.fulfill({ status: 415, headers: { 'x-request-id': 'bad-product-request' }, json: { error: 'image_type_invalid', details: filename } })
       return route.fulfill({ json: { records: [{ localId: `local-${product.sku}`, recordId: null, status: 'pending' }] } })
     })
@@ -40,10 +40,20 @@ for (const grid of [false, true]) {
       : dialog.locator('[data-product-id]').nth(index).getByRole(role, { name: name === '客户名称' ? /^客户名称/ : name, exact: true })
     for (let index = 0; index < 4; index += 1) {
       await field(index, 'SKU', 'textbox').fill(`SKU-${index + 1}`)
+      if (index < 2) await field(index, '供应商备注', 'textbox').fill(`供应商说明 ${index + 1}\n保留换行`)
       await field(index, '补充描述', 'textbox').fill(`产品 ${index + 1}`)
       await selectFieldValue(field(index, '材质', 'combobox'), 'S925')
       await selectFieldValue(field(index, '款式', 'combobox'), '戒指')
       if (index !== 2) await field(index, '客户名称', 'textbox').fill('测试客户')
+    }
+    if (!grid) {
+      const card = dialog.locator('[data-product-id]').first()
+      const note = await field(0, '供应商备注', 'textbox').boundingBox()
+      for (const [name, role] of [['款式', 'combobox'], ['SKU', 'textbox']] as const) {
+        const box = await field(0, name, role).boundingBox()
+        expect(box!.y + box!.height).toBeLessThanOrEqual(note!.y)
+      }
+      await card.screenshot({ path: testInfo.outputPath('supplier-note-layout.png') })
     }
     // Two immediate clicks must share one in-flight submission.
     await dialog.getByRole('button', { name: '提交报价', exact: true }).evaluate((button: HTMLButtonElement) => { button.click(); button.click() })
@@ -57,9 +67,11 @@ for (const grid of [false, true]) {
     await expect(result).toContainText('bad-product-request')
     await expect(dialog.locator('[data-product-id]')).toHaveCount(2)
     expect(calls.map((call) => call.sku)).toEqual(['SKU-1', 'SKU-2', 'SKU-4'])
+    expect(calls.map((call) => call.supplierNote)).toEqual(['供应商说明 1\n保留换行', '供应商说明 2\n保留换行', ''])
     await result.screenshot({ path: testInfo.outputPath('partial-result.png') })
     await result.getByRole('button', { name: '定位', exact: true }).first().click()
     await expect(field(0, 'SKU', 'textbox')).toHaveValue('SKU-2')
+    await expect(field(0, '供应商备注', 'textbox')).toHaveValue('供应商说明 2\n保留换行')
     await expect(field(1, 'SKU', 'textbox')).toHaveValue('SKU-3')
     await field(1, '客户名称', 'textbox').fill('补齐客户')
     rejectBad = false

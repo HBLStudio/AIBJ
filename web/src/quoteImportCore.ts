@@ -195,6 +195,7 @@ export async function parseExcelProductsBuffer(fileName: string, buffer: ArrayBu
   const styleIndex = headers.indexOf('款式')
   const customerIndex = headers.indexOf('客户名称')
   const skuIndex = headers.indexOf('SKU')
+  const supplierNoteIndex = headers.indexOf('供应商备注')
   const imageIndexes = headers.map((header: string, index: number) => header.startsWith('图片') ? index : -1).filter((index: number) => index >= 0)
   const cadIndexes = headers.map((header, index) => /^CAD图(?:纸)?\d*$/i.test(header.replace(/\s/g, '')) ? index : -1).filter((index) => index >= 0)
   const productionIndex = descriptionIndex >= 0 ? descriptionIndex : productDescriptionIndex >= 0 ? productDescriptionIndex : legacyProductionIndex
@@ -224,6 +225,7 @@ export async function parseExcelProductsBuffer(fileName: string, buffer: ArrayBu
       style: String(values[styleIndex] ?? '').trim(),
       customer: String(values[customerIndex] ?? '').trim(),
       sku: skuIndex >= 0 ? String(values[skuIndex] ?? '').trim() : '',
+      supplierNote: supplierNoteIndex >= 0 ? String(values[supplierNoteIndex] ?? '').trim() : '',
       source: 'excel',
       sourceLabel: `${sheetName} · 第 ${rowNumber} 行`,
     })

@@ -59,6 +59,27 @@ test('labor list returns supplier note text and accepts its filter and sort', as
   assert.match(list.sql, /l\.deleted_at IS NULL/)
 })
 
+test('labor list returns its own creation and update times and supports Beijing date filtering and sorting', async () => {
+  for (const field of ['createdAt', 'updatedAt']) {
+    const filters = encodeURIComponent(JSON.stringify([{ field, values: ['2026-11-07'], operator: 'onOrAfter' }]))
+    const { response, captured } = await requestLabor(`?columnFilters=${filters}&sortField=${field}&sortDirection=asc`, [
+      { id: 'time-row', fields: {}, created_at: '2026-11-01T01:02:03Z', updated_at: '2026-11-07T08:12:34Z' },
+      { id: 'empty-time-row', fields: {}, created_at: null, updated_at: null },
+    ])
+    assert.equal(response.statusCode, 200, response.body)
+    const records = response.json().records
+    assert.equal(records[0].createdAt, '2026-11-01T01:02:03Z')
+    assert.equal(records[0].updatedAt, '2026-11-07T08:12:34Z')
+    assert.equal(records[1].createdAt, null)
+    assert.equal(records[1].updatedAt, null)
+    const list = captured.find(({ sql }) => sql.startsWith('SELECT l.id,'))
+    assert.ok(list)
+    const column = field === 'createdAt' ? 'created_at' : 'updated_at'
+    assert.ok(list.sql.includes(`l.${column} AT TIME ZONE 'Asia/Shanghai'`))
+    assert.ok(list.sql.includes(`ORDER BY l.${column} ASC NULLS LAST`))
+  }
+})
+
 test('contract entry time cursor preserves PostgreSQL timestamp precision', () => {
   const source = fs.readFileSync(new URL('./labor-list-routes.ts', import.meta.url), 'utf8')
   assert.match(source, /\(\$\{ownerConfirmedAtSql\}\)::text AS owner_confirmed_at/)

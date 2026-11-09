@@ -52,6 +52,7 @@ export type LaborListRecord = {
   plateFee: number | null
   finalPlateFee: number | null
   syncStatus: string
+  createdAt?: string | null
   updatedAt: string
   urgentAt?: string | null
 }
@@ -80,7 +81,6 @@ export type LaborDetail = Omit<LaborListRecord, 'purchaseCost' | 'plateFee' | 'f
   cadImages: LaborImage[]
   finalConfirmationImages?: LaborImage[]
   relatedQuoteId?: string | null
-  createdAt?: string
   bossSavedAfterSubmit?: boolean
   editableFields?: string[]
   silverPrice?: string | null
@@ -121,13 +121,14 @@ export const laborFields: WorkspaceField[] = [
   laborField('purchaseCost', '采购成本', 'number', 128),
   laborField('plateFee', '业务报给客户的版费', 'number', 128),
   laborField('finalPlateFee', '最终版费', 'number', 128),
+  laborField('createdAt', '创建时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   laborField('updatedAt', '更新时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   laborField('recordId', '记录 ID', 'text', 168),
   laborField('syncStatus', '同步状态', 'status', 128, { options: ['synced', 'pending', 'failed'] }),
 ]
 
 export const defaultLaborColumnOrder = laborFields.map((field) => field.id)
-export const defaultLaborVisibleFields = ['image', 'materialStyle', 'sku', 'relatedQuoteId', 'legacyLaborId', 'productionRequirements', 'supplier', 'supplierNotes', 'orderType', 'laborType', 'laborStatus', 'orderStatus', 'salesperson', 'quoter', 'finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee', 'updatedAt']
+export const defaultLaborVisibleFields = ['image', 'materialStyle', 'sku', 'relatedQuoteId', 'legacyLaborId', 'productionRequirements', 'supplier', 'supplierNotes', 'orderType', 'laborType', 'laborStatus', 'orderStatus', 'salesperson', 'quoter', 'finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee', 'createdAt', 'updatedAt']
 export const laborColumnStorageKey = 'aibj.labor-table-columns.v2'
 export const laborFieldById = new Map(laborFields.map((field) => [field.id, field]))
 
@@ -155,7 +156,7 @@ export function laborFieldValue(field: string, record: LaborListRecord): string 
   if (field === 'purchaseCost') return record.purchaseCost === null ? '' : String(record.purchaseCost)
   if (field === 'plateFee') return record.plateFee === null ? '' : String(record.plateFee)
   if (field === 'finalPlateFee') return record.finalPlateFee === null ? '' : String(record.finalPlateFee)
-  if (field === 'updatedAt') return record.updatedAt
+  if (field === 'createdAt' || field === 'updatedAt') return record[field] ?? ''
   if (field === 'recordId') return record.businessId || record.feishuRecordId || record.id
   return record.syncStatus
 }

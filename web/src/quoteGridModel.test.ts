@@ -1,10 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fillQuoteGridDown, parseQuoteGridClipboard, pasteQuoteGridCells, type QuoteGridRow } from './quoteGridModel'
+import { fillQuoteGridDown, parseQuoteGridClipboard, pasteQuoteGridCells, quoteGridColumns, type QuoteGridRow } from './quoteGridModel'
 
 function row(): QuoteGridRow {
   return { id: 'row', images: [], productionRequirement: '', material: '', style: '', customer: '', sku: '', source: 'image', files: [] }
 }
+
+test('supplier note supports multiline paste and fill down', () => {
+  const pasted = pasteQuoteGridCells([row(), row()], 0, 0, [['供应商备注', 'SKU'], ['第一行\n第二行', 'A']], row)
+  assert.equal(pasted[0].supplierNote, '第一行\n第二行')
+  const column = quoteGridColumns.findIndex(({ key }) => key === 'supplierNote')
+  assert.equal(fillQuoteGridDown(pasted, 0, 1, column)[1].supplierNote, '第一行\n第二行')
+})
 
 test('parses quoted Excel cells containing tabs and newlines', () => {
   assert.deepEqual(parseQuoteGridClipboard('SKU\t补充描述\nA-1\t"第一行\n第二行"'), [
@@ -80,7 +87,7 @@ test('CAD headers and fill-down keep CAD separate from required product images',
   const result = pasteQuoteGridCells([source, row()], 0, 0, [['CAD图', '产品图片', '客户名称'], ['cad.png', 'product.png', '客户']], row)
   assert.deepEqual(result[0].images, source.images)
   assert.deepEqual(result[0].cadImages, source.cadImages)
-  const filled = fillQuoteGridDown(result, 0, 1, 6)
+  const filled = fillQuoteGridDown(result, 0, 1, quoteGridColumns.length + 1)
   assert.deepEqual(filled[1].cadImages, source.cadImages)
   assert.deepEqual(filled[1].images, [])
 })

@@ -32,8 +32,22 @@ test('sizes labor list columns so headers stay on one line', () => {
   assert.deepEqual(defaultLaborVisibleFields.slice(0, 2), ['image', 'materialStyle'])
   assert.deepEqual(
     defaultLaborVisibleFields.slice(defaultLaborVisibleFields.indexOf('finalAmount')),
-    ['finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee', 'updatedAt'],
+    ['finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee', 'createdAt', 'updatedAt'],
   )
+})
+
+test('labor creation and update timestamps are separate visible time columns without fallback', () => {
+  for (const [id, label] of [['createdAt', '创建时间'], ['updatedAt', '更新时间']]) {
+    const field = laborFields.find((item) => item.id === id)
+    assert.equal(field?.label, label)
+    assert.equal(field?.type, 'time')
+    assert.equal(field?.width, WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH)
+    assert.ok(defaultLaborVisibleFields.includes(id))
+    const record = { createdAt: '2026-11-01T01:02:03Z', updatedAt: '2026-11-07T08:12:34Z' } as Parameters<typeof laborFieldValue>[1]
+    assert.equal(laborFieldValue(id, record), record[id as 'createdAt' | 'updatedAt'])
+    assert.equal(laborFieldValue(id, { ...record, [id]: null }), '')
+    assert.equal(laborFieldValue(id, { ...record, [id]: undefined }), '')
+  }
 })
 
 test('labor salesperson field values use the person name and tolerate missing people', () => {

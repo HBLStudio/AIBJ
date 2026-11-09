@@ -149,6 +149,7 @@ export function mapLaborList(row: LaborQueryRow, imageBase = '/api/labor-fee-con
     plateFee: payloadNumber(fields.业务报给客户的版费),
     finalPlateFee: row.legacy_labor_id ? numericOrNull(row.final_plate_fee) : numericOrNull(row.final_plate_fee) ?? payloadNumber(fields.给供应商的版费),
     syncStatus: row.sync_status,
+    createdAt: row.created_at ?? null,
     updatedAt: row.updated_at,
     urgentAt: row.urgent_at ?? null,
   }

@@ -36,6 +36,21 @@ function contentTypes(extraOverrides = '') {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="png" ContentType="image/png"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>${extraOverrides}</Types>`
 }
 
+test('imports optional supplier notes with line breaks, zero and old-template blanks', async () => {
+  const headers = [...HEADERS, '供应商备注']
+  const strings = [...headers, '描述', 'S925', '戒指', '客户', 'https://example.com/a.png', '第一行\n第二行', '0']
+  const header = sheetRow(1, headers.map((_, i) => sharedCell(`${String.fromCharCode(65 + i)}1`, i)).join(''))
+  const body = [2, 3].map((r) => sheetRow(r, [6, 7, 8, 9, 10, r === 2 ? 11 : 12].map((i, c) => sharedCell(`${String.fromCharCode(65 + c)}${r}`, i)).join(''))).join('')
+  const buffer = await packWorkbook({
+    '[Content_Types].xml': contentTypes(), '_rels/.rels': ROOT_RELS,
+    'xl/workbook.xml': WORKBOOK, 'xl/_rels/workbook.xml.rels': WORKBOOK_RELS,
+    'xl/sharedStrings.xml': sharedStringsXml(strings),
+    'xl/worksheets/sheet1.xml': `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${header}${body}</sheetData></worksheet>`,
+  })
+  const result = await parseExcelProductsBuffer('notes.xlsx', buffer)
+  assert.deepEqual(result.products.map((product) => product.supplierNote), ['第一行\n第二行', '0'])
+})
+
 const ROOT_RELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'
 const WORKBOOK = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>'
 const WORKBOOK_RELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>'
@@ -291,6 +306,9 @@ test('current business template has SKU after 客户名称', async () => {
   )
   assert.equal(result.products[0]?.customer, '客户名称')
   assert.equal(result.products[0]?.sku, '')
+  assert.equal(result.products[0]?.supplierNote, '')
+  const zip = await JSZip.loadAsync(file)
+  assert.match(await zip.file('xl/worksheets/sheet1.xml')!.async('string'), /供应商备注/)
 })
 
 test('current business template lists PT900 as a material option', async () => {

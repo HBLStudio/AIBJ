@@ -13,6 +13,7 @@ export function quoteProductFieldErrors(product: ImportedProduct): FieldErrors {
   if (!MATERIAL_OPTIONS.includes(product.material as (typeof MATERIAL_OPTIONS)[number])) fields.material = '请选择材质。'
   if (!STYLE_OPTIONS.includes(product.style as (typeof STYLE_OPTIONS)[number])) fields.style = '请选择款式。'
   if (!product.customer.trim()) fields.customer = '请输入客户名称。'
+  if ((product.supplierNote?.trim().length ?? 0) > 2000) fields.supplierNote = '供应商备注不能超过 2000 字。'
   return fields
 }
 

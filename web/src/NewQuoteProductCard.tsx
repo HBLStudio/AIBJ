@@ -11,7 +11,8 @@ export type FieldName =
   | "material"
   | "style"
   | "customer"
-  | "sku";
+  | "sku"
+  | "supplierNote";
 export type FieldErrors = Partial<Record<FieldName, string>>;
 
 export function NewQuoteProductCard({
@@ -194,7 +195,8 @@ export function NewQuoteProductCard({
               </p>
             ) : null}
           </div>
-          <div className="flex min-h-0 flex-col justify-between gap-3">
+          <div className="grid min-h-0 grid-cols-1 gap-3 sm:grid-cols-2 md:col-span-2">
+          <div className="grid content-start grid-cols-2 gap-3">
             <label>
               <span className={labelClass}>
                 材质 <em className="not-italic text-[#c15c46]">*</em>
@@ -234,7 +236,7 @@ export function NewQuoteProductCard({
               ) : null}
             </label>
           </div>
-          <div className="flex min-h-0 flex-col justify-between gap-3">
+          <div className="grid content-start grid-cols-2 gap-3">
             <label>
               <span className={labelClass}>
                 客户名称 <em className="not-italic text-[#c15c46]">*</em>
@@ -264,6 +266,21 @@ export function NewQuoteProductCard({
                 <p className="mt-1.5 text-xs text-[#a94a36]">{errors.sku}</p>
               ) : null}
             </label>
+          </div>
+          <label className="flex min-h-0 flex-col sm:col-span-2">
+            <span className={labelClass}>供应商备注 <span className="font-normal text-[#84928b]">（选填）</span></span>
+            <textarea
+              aria-label="供应商备注"
+              aria-invalid={Boolean(errors.supplierNote)}
+              value={product.supplierNote ?? ''}
+              maxLength={2000}
+              rows={3}
+              placeholder="填写给供应商的补充说明"
+              onChange={(event) => onChange({ supplierNote: event.target.value })}
+              className={`${fieldClass("supplierNote")} min-h-[90px] flex-1 resize-y py-2`}
+            />
+            {errors.supplierNote ? <p className="mt-1.5 text-xs text-[#a94a36]">{errors.supplierNote}</p> : null}
+          </label>
           </div>
         </div>
       </div>

@@ -73,7 +73,7 @@ export function displayValue(field: string, record: LaborListRecord) {
   if (field === 'purchaseCost') return formatLaborAmount(record.purchaseCost)
   if (field === 'plateFee') return formatLaborAmount(record.plateFee)
   if (field === 'finalPlateFee') return formatLaborAmount(record.finalPlateFee)
-  if (field === 'updatedAt') return formatBeijingDateTime(record.updatedAt) || '—'
+  if (field === 'createdAt' || field === 'updatedAt') return formatBeijingDateTime(record[field]) || '—'
   if (field === 'recordId') return <AppRecordLink to={detailHref}>{record.businessId || record.feishuRecordId || record.id}</AppRecordLink>
   return record.syncStatus
 }

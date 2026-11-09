@@ -3,6 +3,16 @@ import test from 'node:test'
 import { defaultLaborVisibleFields } from './laborTypes'
 import { loadLaborColumns } from './useLaborColumns'
 
+test('old labor layouts gain creation time and preserve hidden update time and later choices', () => {
+  const loaded = loadLaborColumns(() => JSON.stringify({ order: ['sku', 'updatedAt'], hidden: ['updatedAt'] }))
+  assert.deepEqual(loaded.order.slice(0, 2), ['sku', 'updatedAt'])
+  assert.ok(loaded.visible.includes('createdAt'))
+  assert.ok(!loaded.visible.includes('updatedAt'))
+  const reloaded = loadLaborColumns(() => JSON.stringify({ order: loaded.order, hidden: ['createdAt', 'updatedAt'] }))
+  assert.ok(!reloaded.visible.includes('createdAt'))
+  assert.ok(!reloaded.visible.includes('updatedAt'))
+})
+
 test('old saved labor layouts gain the new salesperson column without losing existing order or hidden columns', () => {
   const saved = JSON.stringify({ order: ['sku', 'quoter'], hidden: ['quoter'] })
   const loaded = loadLaborColumns(() => saved)

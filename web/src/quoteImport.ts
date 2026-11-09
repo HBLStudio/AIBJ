@@ -2,7 +2,7 @@ import { BULK_QUOTE_CREATE_WARN_COUNT, EXCEL_IMPORT_PARSE_TIMEOUT_MS, MAX_EXCEL_
 export { MATERIAL_OPTIONS, STYLE_OPTIONS, normalizeMaterial } from '../../shared/quote-product-options'
 
 export const QUOTE_IMPORT_TEMPLATE_FILE_NAME = '业务导入模板20260818.xlsx'
-export const QUOTE_IMPORT_TEMPLATE_PATH = '/业务导入模板20260818.xlsx'
+export const QUOTE_IMPORT_TEMPLATE_PATH = '/业务导入模板20260818.xlsx?v=20261109'
 
 export function bulkQuoteCreateConfirmMessage(count: number) {
   if (count < BULK_QUOTE_CREATE_WARN_COUNT) return null
@@ -20,6 +20,7 @@ export type ImportedProduct = {
   style: string
   customer: string
   sku: string
+  supplierNote?: string
   source: 'image' | 'excel'
   sourceLabel?: string
 }

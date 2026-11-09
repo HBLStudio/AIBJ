@@ -13,7 +13,7 @@ import { quoteGridExitSummary } from './gridExitSummary'
 import { useNewQuoteDialogFocus } from './useNewQuoteDialogFocus'
 
 const blank = (): QuoteGridRow => ({ id: crypto.randomUUID(), images: [], productionRequirement: '', material: '', style: '', customer: '', sku: '', source: 'image', files: [] })
-const columnWidths: Record<QuoteGridField, number> = { sku: 200, productionRequirement: 310, material: 170, style: 170, customer: 210 }
+const columnWidths: Record<QuoteGridField, number> = { sku: 200, productionRequirement: 310, material: 170, style: 170, customer: 210, supplierNote: 280 }
 const columns = quoteGridColumns.map((column) => ({ ...column, width: columnWidths[column.key] }))
 type Position = { row: number; column: number }
 type FillRange = Position & { endRow: number }
@@ -275,7 +275,7 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
                   {key === 'material' || key === 'style' ? <div className="px-1">
                     <FieldSelect ariaLabel={`第${index + 1}行 ${label}`} value={row[key]} options={key === 'material' ? MATERIAL_OPTIONS : STYLE_OPTIONS}
                       includeEmpty emptyLabel="请选择" searchable clipboard disabled={busy} size="sm" onChange={(value) => update(index, key, value)} />
-                  </div> : <textarea rows={1} aria-label={`第${index + 1}行 ${label}`} value={row[key]} onChange={(event) => update(index, key, event.target.value)}
+                  </div> : <textarea rows={1} aria-label={`第${index + 1}行 ${label}`} value={row[key] ?? ''} maxLength={key === 'supplierNote' ? 2000 : undefined} onChange={(event) => update(index, key, event.target.value)}
                     className="block h-10 w-full bg-transparent px-2.5 text-[13px] text-[#2a3c45] outline-none focus:bg-[#f7fbf8]" />}
                 </div>
                 {handle(index, column, label)}
