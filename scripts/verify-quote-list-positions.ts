@@ -77,7 +77,7 @@ try {
       CASE WHEN n <= 3 THEN $4::uuid END, CASE WHEN n <= 3 THEN n END
     FROM unnest($1::uuid[]) WITH ORDINALITY AS input(id, n) ORDER BY n DESC`, [history, userId, historicalDate, batch])
   const before = await businessRows(history)
-  for (const file of files.filter((name) => name.startsWith('122_'))) await migrate(file)
+  for (const file of files.filter((name) => name >= '122_')) await migrate(file)
   const positionTable = await setup.query("SELECT to_regclass('quote_list_positions') IS NOT NULL AS exists")
   assert.equal(positionTable.rows[0].exists, true, 'Historical quotes need shared positions before new copies can be placed')
   assert.deepEqual((await positions()).map((row) => row.id), history)
@@ -104,10 +104,10 @@ try {
     assert.deepEqual((await positions()).at(-1), { id: added, position: 104 })
     const key = randomUUID()
     const firstCopy = await copyId(source, key)
-    assert.deepEqual((await positions()).slice(99, 102), [source, firstCopy, history[100]].map((id, i) => ({ id, position: 100 + i })))
+    assert.deepEqual((await positions()).slice(99, 102), [firstCopy, source, history[100]].map((id, i) => ({ id, position: 100 + i })))
     const secondCopy = await copyId(source)
     const beforeReplay = await positions()
-    assert.deepEqual(beforeReplay.slice(99, 103).map((row) => row.id), [source, secondCopy, firstCopy, history[100]])
+    assert.deepEqual(beforeReplay.slice(99, 103).map((row) => row.id), [firstCopy, secondCopy, source, history[100]])
     assert.equal(await copyId(source, key), firstCopy)
     assert.deepEqual(await positions(), beforeReplay)
     assert.deepEqual(await businessRows(history), before)
@@ -115,7 +115,11 @@ try {
     assert.deepEqual(notifications.map(({ recordId, localId, action }) => [recordId, localId, action]), [
       [firstCopy, firstCopy, 'created'], [secondCopy, secondCopy, 'created'],
     ])
-    console.info('PASS append, copy 100→101, same-source insertion, replay without notification, unchanged historical versions/timestamps')
+    const list = await app.inject({ method: 'GET', url: '/api/quotes?pageSize=10', headers })
+    assert.equal(list.statusCode, 200, list.body)
+    assert.deepEqual(list.json().quotes.slice(0, 7).map((row: { localId: string }) => row.localId),
+      [added, history[102], history[101], history[100], source, secondCopy, firstCopy])
+    console.info('PASS newest first, repeated copies below source, replay without notification, unchanged historical versions/timestamps')
 
     const batchKey = randomUUID()
     const missingSource = randomUUID()
@@ -127,7 +131,7 @@ try {
     assert.equal(copied.length, 2)
     assert.deepEqual(failed, [missingSource])
     const beforeBatchReplay = await positions()
-    assert.deepEqual(beforeBatchReplay.slice(2, 6).map((row) => row.id), [history[2], copied[1], history[3], copied[0]])
+    assert.deepEqual(beforeBatchReplay.slice(2, 6).map((row) => row.id), [copied[1], history[2], copied[0], history[3]])
     assert.deepEqual((await batchCopy()).json().copied, copied)
     assert.deepEqual(await positions(), beforeBatchReplay)
     await pool.query("INSERT INTO quotes (id, owner_id, status) VALUES ($1, $2, 'business_confirmation')", [missingSource, userId])
@@ -135,7 +139,7 @@ try {
     assert.equal(completedBatch.copied.length, 3)
     assert.deepEqual(completedBatch.failed, [])
     assert.deepEqual([completedBatch.copied[0], completedBatch.copied[2]], copied)
-    assert.deepEqual((await positions()).map((row) => row.id), [...beforeBatchReplay.map((row) => row.id), missingSource, completedBatch.copied[1]])
+    assert.deepEqual((await positions()).map((row) => row.id), [...beforeBatchReplay.map((row) => row.id), completedBatch.copied[1], missingSource])
     console.info('PASS batch copy partial success, response order, replay and successful retry of a previously unavailable source')
 
     const retryBatch = randomUUID()
@@ -158,7 +162,7 @@ try {
     const concurrent = await Promise.all([copyId(source), create(peer), copyId(source), create(peer), copyId(source), create(peer)])
     const afterConcurrent = await positions()
     const sourceIndex = afterConcurrent.findIndex((row) => row.id === source)
-    assert.deepEqual(new Set(afterConcurrent.slice(sourceIndex + 1, sourceIndex + 4).map((row) => row.id)), new Set([concurrent[0], concurrent[2], concurrent[4]]))
+    assert.deepEqual(new Set(afterConcurrent.slice(sourceIndex - 3, sourceIndex).map((row) => row.id)), new Set([concurrent[0], concurrent[2], concurrent[4]]))
     assert.deepEqual(new Set(afterConcurrent.slice(-3).map((row) => row.id)), new Set([concurrent[1], concurrent[3], concurrent[5]]))
     assert.deepEqual(afterConcurrent.map((row) => row.position), afterConcurrent.map((_, i) => i + 1))
     const concurrentReplayKey = randomUUID()
@@ -166,6 +170,15 @@ try {
     assert.equal(replay, winner)
     assert.equal((await positions()).length, afterConcurrent.length + 1)
     console.info('PASS six concurrent operations across users and a concurrent idempotent replay with unique consecutive positions')
+
+    const newestOwnQuote = await create()
+    for (const edgeSource of [history[0], newestOwnQuote]) {
+      const edgeCopy = await copyId(edgeSource)
+      const ordered = (await positions()).map((row) => row.id).reverse()
+      assert.equal(ordered[ordered.indexOf(edgeSource) + 1], edgeCopy)
+    }
+    assert.deepEqual(await businessRows(history), before)
+    console.info('PASS copies below oldest and newest sources, with original quote content unchanged')
 
     const firstTx = await pool.connect()
     const secondTx = await pool.connect()

@@ -83,7 +83,7 @@ try {
   await client.query(`INSERT INTO quotes (id, status) VALUES ($1, 'business_confirmation')`, [quoteCopy])
   await client.query('SELECT place_quote_after($1::uuid, $2::uuid)', [quoteCopy, quoteA])
   await client.query('COMMIT')
-  assert.deepEqual(await readQuotePositions(), [quoteA, quoteCopy, quoteB], 'copy inserts directly after source')
+  assert.deepEqual(await readQuotePositions(), [quoteCopy, quoteA, quoteB], 'copy appears below source in descending display order')
   assert.deepEqual(
     (await client.query('SELECT id, version, payload, created_at, updated_at FROM quotes WHERE id = ANY($1::uuid[]) ORDER BY id', [[quoteA, quoteB]])).rows,
     originalQuotes,
@@ -98,13 +98,13 @@ try {
     `INSERT INTO quotes (id, status) VALUES ($1, 'business_confirmation')
      ON CONFLICT (id) DO UPDATE SET sync_status = 'synced'`, [quoteA],
   )
-  assert.deepEqual(await readQuotePositions(), [quoteA, quoteCopy, quoteB], 'sync upsert must not allocate a new position')
+  assert.deepEqual(await readQuotePositions(), [quoteCopy, quoteA, quoteB], 'sync upsert must not allocate a new position')
   await client.query('BEGIN')
   const rollbackQuote = randomUUID()
   await client.query(`INSERT INTO quotes (id, status) VALUES ($1, 'business_confirmation')`, [rollbackQuote])
   await client.query('SELECT place_quote_after($1::uuid, $2::uuid)', [rollbackQuote, quoteA])
   await client.query('ROLLBACK')
-  assert.deepEqual(await readQuotePositions(), [quoteA, quoteCopy, quoteB], 'rolled-back copy must restore all positions')
+  assert.deepEqual(await readQuotePositions(), [quoteCopy, quoteA, quoteB], 'rolled-back copy must restore all positions')
 
   await client.query('BEGIN')
   await client.query('CREATE TABLE migration_rollback_probe (id integer PRIMARY KEY)')

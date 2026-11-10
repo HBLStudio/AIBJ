@@ -103,7 +103,7 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
     if (quoteListPinsUrgent({ hasQuoterRole: scope.hasQuoterRole, hasExplicitSort: sort.length > 0, status: query.status })) {
       sort.push(`${quoteListOrdinaryGroupSql()} ASC`)
     }
-    const orderBy = (position: string) => [...sort, `${position} ASC`].join(', ')
+    const orderBy = (position: string) => [...sort, `${position} DESC`].join(', ')
     const list = pool.query(
       `SELECT q.id, q.owner_id, q.feishu_record_id, q.status, q.payload, q.updated_at, q.created_at, q.final_amount,
               q.review_submitted_at, quote_business.business_id AS business_id, submitted.submitted_at AS submit_review_at, q.urgent_at,
