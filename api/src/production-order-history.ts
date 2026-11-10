@@ -63,7 +63,7 @@ const labels: Record<string, string> = {
   'production_order.submit_cad': '跟单提交CAD',
   'production_order.confirm_cad': '业务确认CAD',
   'production_order.confirm_supplier': '跟单确认供应商',
-  'production_order.submit_mold_photos': '业务提交模具影像',
+  'production_order.confirm_mold': '业务确认模具影像',
   'production_order.submit_sample_photos': '跟单提交样品/大货影像',
   'production_order.confirm_sample': '业务确认样品/大货',
   'production_order.confirm_remake': '跟单确认是否重做',
@@ -167,8 +167,15 @@ export function mapProductionHistoryEntry(row: HistoryAuditRow, access: Access, 
       } : {}),
     }]
   })
+  // The action key was reused after moving submission from sales to the follower.
+  // Use the saved destination, never today's order state or the actor's current role.
+  const moldSubmissionStatus = read(after, fields.find((field) => field.keys[0] === 'workflow_status')!).value
+  const label = row.action === 'production_order.submit_mold_photos'
+    ? moldSubmissionStatus === '待确认模具影像' ? '跟单提交模具影像'
+      : moldSubmissionStatus === '待确认样品' ? '业务提交模具影像' : '提交模具影像（历史记录）'
+    : labels[row.action] ?? '历史操作'
   return {
-    id: row.id, kind: change ? 'change' : 'workflow', label: labels[row.action] ?? '历史操作',
+    id: row.id, kind: change ? 'change' : 'workflow', label,
     actorName: row.actor_name?.trim() || '系统或未知用户', createdAt: row.created_at,
     reason: typeof after.reason === 'string' && after.reason.trim() ? after.reason.trim() : null,
     changes,

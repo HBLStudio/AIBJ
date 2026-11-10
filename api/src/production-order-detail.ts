@@ -107,7 +107,7 @@ export function assertProductionAttachmentsEditable(input: {
   }
   if (productionFollowerFieldsEditableBeforeLabor(status) && canFollowerUpload) allowed.add('cadImages')
   if (status === '待提交样品图' && canFollowerUpload) allowed.add('sampleImages')
-  if (status === '待提交模具影像' && canSalesUpload) allowed.add('moldImages')
+  if (status === '待提交模具影像' && canFollowerUpload) allowed.add('moldImages')
   for (const slot of slots) {
     if (!allowed.has(slot)) throw Object.assign(new Error('production_order_attachment_locked'), { statusCode: 409 })
   }

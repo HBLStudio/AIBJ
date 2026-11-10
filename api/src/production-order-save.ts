@@ -25,7 +25,7 @@ import { cleanProductionWorkspaceUploads, isProductionWorkflowMedia, persistProd
 const MAX_ORDER_IMAGE_COUNT = 10
 const ATTACHMENT_SLOTS = PRODUCTION_ATTACHMENT_SLOTS
 const LIST_ATTACHMENT_REMOVAL_SLOTS = ['cadImages', 'productImages', 'customerLogos', 'dxfFiles', 'finalConfirmationImages'] as const
-const isSalesAttachment = (slot: string) => ['moldImages', 'productImages', 'customerLogos', 'dxfFiles'].includes(slot)
+const isSalesAttachment = (slot: string) => ['productImages', 'customerLogos', 'dxfFiles'].includes(slot)
 const attachmentRemovalSchema = z.object({ slot: z.enum(LIST_ATTACHMENT_REMOVAL_SLOTS), fileToken: z.string().trim().min(1).max(500) })
 const payloadSchema = assignmentDetailsSchema.extend({
   sku: z.string().trim().max(200).optional(),

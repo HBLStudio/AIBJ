@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ProductionMoldConfirmation } from './ProductionMoldConfirmation'
 import { ProductionConfirmOrderDialog } from './ProductionConfirmOrderDialog'
 import { ProductionConfirmSupplierDialog } from './ProductionConfirmSupplierDialog'
 import { ProductionTaskUpload } from './ProductionCurrentTask'
@@ -53,8 +54,9 @@ export function ProductionListActionFields({ detail, action, busy, files, onFile
     : ['confirm_sample', 'confirm_remake'].includes(action) ? [...(detail.sampleImages ?? []), ...(detail.moldImages ?? [])] : action === 'submit_sample_photos' ? detail.sampleImages ?? [] : []
   const media = action === 'submit_sample_photos' || action === 'submit_mold_photos'
   const voidRequest = action === 'void' && detail.status !== '待指派跟单员'
-  const submitLabel = action === 'submit_cad' ? '提交 CAD' : media ? '提交影像' : action === 'withdraw_submission' ? '确认撤回' : action === 'void' || action === 'confirm_void' ? '确认作废' : options.length > 0 ? result ? `提交：${result}` : '提交处理结果' : '提交'
+  const submitLabel = action === 'confirm_mold' ? '确认模具影像' : action === 'submit_cad' ? '提交 CAD' : media ? '提交影像' : action === 'withdraw_submission' ? '确认撤回' : action === 'void' || action === 'confirm_void' ? '确认作废' : options.length > 0 ? result ? `提交：${result}` : '提交处理结果' : '提交'
   return <div className="space-y-4">
+    {action === 'confirm_mold' && <ProductionMoldConfirmation detail={detail} />}
     {voidRequest && <label className="block space-y-2 text-sm">作废原因 <span className="text-danger">*</span><textarea aria-label="作废原因" value={reason} onChange={(event) => setReason(event.target.value)} className="block min-h-24 w-full rounded-control border border-border p-3" /></label>}
     {action === 'withdraw_submission' && <label className="block space-y-2 text-sm">撤回理由 <span className="text-danger">*</span><textarea aria-label="撤回理由" maxLength={4000} value={reason} onChange={(event) => setReason(event.target.value)} className="block min-h-24 w-full rounded-control border border-border p-3" /></label>}
     {action === 'submit_cad' && <>

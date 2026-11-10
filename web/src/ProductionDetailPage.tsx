@@ -14,6 +14,7 @@ import { useProductionAssignmentDetails } from './useProductionAssignmentDetails
 import { ProductionSupplementaryAssignment } from './ProductionSupplementaryAssignment'
 import { ProductionConfirmSupplierDialog } from './ProductionConfirmSupplierDialog'
 import { ProductionDetailActions } from './ProductionDetailActions'
+import { ProductionMoldConfirmation } from './ProductionMoldConfirmation'
 import { ProductionDetailCadUpload } from './ProductionDetailCadUpload'
 import { productionFollowerFieldsEditableBeforeLabor } from '../../shared/production-field-editing'
 import { ProductionDetailImagePane } from './ProductionDetailImagePane'
@@ -328,6 +329,8 @@ export function ProductionDetailPage({
       ? <ProductionDetailSection title={detail.orderType === '大货' ? '大货影像' : '样品影像'}><ProductionSampleCapture productLabel={detail.orderType === '大货' ? '大货' : '样品'} attachments={detail.sampleImages ?? []} files={sampleFiles} disabled={locked} uploadState={saveMutation.isPending ? 'uploading' : saveMutation.isError ? 'failed' : 'pending'} onRetry={() => { void runAction({ action: 'submit_sample_photos' }, { 'x-aibj-mobile-production': '1' }) }} onAdd={addSample} onRemove={(index) => setSampleFiles((current) => current.filter((_, item) => item !== index))} /></ProductionDetailSection>
       : detail && action === 'submit_mold_photos'
         ? <ProductionDetailSection title="模具影像"><ProductionSampleCapture productLabel="模具" attachments={detail.moldImages ?? []} files={moldFiles} disabled={locked} uploadState={saveMutation.isPending ? 'uploading' : saveMutation.isError ? 'failed' : 'pending'} onRetry={() => { void runAction({ action: 'submit_mold_photos' }, { 'x-aibj-mobile-production': '1' }) }} onAdd={(files) => setMoldFiles((current) => [...current, ...files])} onRemove={(index) => setMoldFiles((current) => current.filter((_, item) => item !== index))} /></ProductionDetailSection>
+      : detail && action === 'confirm_mold'
+        ? <ProductionMoldConfirmation detail={detail} />
       : detail && (action === 'confirm_cad' || action === 'confirm_sample')
         ? <ProductionDetailSection title={action === 'confirm_cad' ? 'CAD 图纸确认' : (detail.orderType === '大货' ? '大货影像确认' : '样品图确认')}><ProductionDetailImagePane detail={detail} imageTab={imageTab} imageIndex={Math.min(currentIndex, Math.max(currentImages.length - 1, 0))} enableCad={action === 'confirm_cad'} enableSample={action === 'confirm_sample'} sampleLabel={detail.orderType === '大货' ? '大货影像' : '样品图'} onSelectTab={selectTab} onSelectImage={selectImage} /></ProductionDetailSection>
         : null

@@ -99,7 +99,7 @@ export async function revertProductionContractExportStatus(client: QueryClient, 
     `UPDATE production_orders
         SET workflow_status = '工费确认中'
       WHERE (feishu_record_id = $1 OR id::text = $1) AND deleted_at IS NULL
-        AND workflow_status IN ('已完成', '待寄回样品', '待提交模具影像', '待提交样品图')`,
+        AND workflow_status IN ('已完成', '待寄回样品', '待提交模具影像', '待确认模具影像', '待提交样品图')`,
     [id],
   )
 }
@@ -112,7 +112,7 @@ export async function revertProductionContractIssueStatus(client: QueryClient, r
     `UPDATE production_orders
         SET workflow_status = '待合同下单'
       WHERE (feishu_record_id = $1 OR id::text = $1) AND deleted_at IS NULL
-        AND workflow_status IN ('已完成', '待寄回样品', '待提交模具影像', '待提交样品图')`,
+        AND workflow_status IN ('已完成', '待寄回样品', '待提交模具影像', '待确认模具影像', '待提交样品图')`,
     [id],
   )
 }

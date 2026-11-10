@@ -126,16 +126,17 @@ test('bulk orders continue directly through media and confirmation', () => {
   assert.match(productionStepDescription('待提交样品图', '大货'), /大货照片和视频/)
 })
 
-test('bulk orders needing mold include the business mold media step', () => {
+test('bulk orders needing mold include follower submission then business review', () => {
   const bulk = productionWorkflowSteps('待提交模具影像', '大货', { needsMold: true })
   assert.equal(bulk.find((step) => step.key === 'mold-media')?.state, 'current')
-  assert.equal(bulk.find((step) => step.key === 'mold-media')?.label, '业务提交模具影像')
+  assert.equal(bulk.find((step) => step.key === 'mold-media')?.label, '跟单提交模具影像')
+  assert.equal(bulk.find((step) => step.key === 'mold-review')?.label, '业务确认模具影像')
   assert.equal(bulk.find((step) => step.key === 'sample-media')?.label, '跟单提交产品影像')
 })
 
 test('sample-to-bulk appends the mold step after the completed sample flow', () => {
   const bulk = productionWorkflowSteps('待提交模具影像', '大货', { createMethod: 'sample_to_bulk', needsMold: true })
-  assert.equal(bulk.length, 15)
+  assert.equal(bulk.length, 16)
   assert.equal(bulk.slice(0, 8).every((step) => step.state === 'done'), true)
   assert.equal(bulk.findIndex((step) => step.key === 'bulk-mold-media'), 11)
   assert.equal(bulk.find((step) => step.key === 'bulk-mold-media')?.state, 'current')

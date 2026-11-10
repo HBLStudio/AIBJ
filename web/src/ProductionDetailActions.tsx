@@ -25,6 +25,7 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
   const close = () => { if (!locked) setDialog(null) }
   const confirm = async (body: Record<string, unknown>) => { if (await onAction(body)) setDialog(null) }
   return <>
+    {action === 'confirm_mold' && <UiButton variant="primary" disabled={locked} onClick={() => { void onAction({ action: 'confirm_mold' }) }}>确认模具影像</UiButton>}
     {action === 'confirm_cad' && <UiSplitButton
       variant="primary" label="可生产" menuAriaLabel="确认 CAD 的其他处理" disabled={locked}
       onClick={() => { void onAction({ action: 'confirm_cad', cadResult: '可生产' }) }}

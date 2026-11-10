@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { notifyProductionAction, productionNotifyCopy, productionProcurementNotifyCopy, shouldSendProductionNotification } from './production-order-notifications.js'
+import { loadConfig } from '../../shared/config.js'
+import { sendPendingFeishuTextNotification } from './feishu-notifications.js'
+import { notifyProductionAction, notifyProductionProcurementOrdered, productionNotifyCopy, productionProcurementNotifyCopy, shouldSendProductionNotification } from './production-order-notifications.js'
 
 test('production notifications cover CAD void sample remake and supplier branches', () => {
   assert.doesNotMatch(productionNotifyCopy('confirm_order')?.body ?? '', /CAD/)
@@ -113,8 +115,8 @@ test('procurement ordered notifications split sample and bulk recipients', () =>
   })
   assert.deepEqual(productionProcurementNotifyCopy('大货', true), {
     title: '大货待提交模具影像',
-    body: '供应商合同已下发，本次大货需要确认模具。\n下一步：请使用手机提交模具照片和视频，再确认大货结果。',
-    roles: ['salesperson'],
+    body: '供应商合同已下发，本次大货需要确认模具。\n下一步：请跟单使用手机提交模具照片和视频，提交后由业务确认模具。',
+    roles: ['follower'],
   })
   assert.equal(productionProcurementNotifyCopy(null), null)
 })
@@ -122,7 +124,10 @@ test('procurement ordered notifications split sample and bulk recipients', () =>
 test('follower production actions are distinct from salesperson actions', async () => {
   const { FOLLOWER_PRODUCTION_ACTIONS, SALES_PRODUCTION_ACTIONS } = await import('../../shared/production-order-workflow.js')
   assert.equal(SALES_PRODUCTION_ACTIONS.has('confirm_cad'), true)
-  assert.equal(SALES_PRODUCTION_ACTIONS.has('submit_mold_photos'), true)
+  assert.equal(SALES_PRODUCTION_ACTIONS.has('submit_mold_photos'), false)
+  assert.equal(SALES_PRODUCTION_ACTIONS.has('confirm_mold'), true)
+  assert.equal(FOLLOWER_PRODUCTION_ACTIONS.has('submit_mold_photos'), true)
+  assert.equal(FOLLOWER_PRODUCTION_ACTIONS.has('confirm_mold'), false)
   assert.equal(FOLLOWER_PRODUCTION_ACTIONS.has('confirm_void'), true)
   assert.equal(FOLLOWER_PRODUCTION_ACTIONS.has('confirm_supplier'), true)
   assert.equal(FOLLOWER_PRODUCTION_ACTIONS.has('submit_sample_photos'), true)
@@ -160,4 +165,117 @@ test('direct void does not ask a follower to approve an already voided order', (
   assert.equal(direct.title, '生产单已作废')
   assert.doesNotMatch(direct.body, /等待跟单|请.*确认是否作废/)
   assert.match(direct.body, /工费和合同记录保留/)
+})
+
+test('mold submission asks sales to confirm the mold without offering final product outcomes', () => {
+  const copy = productionNotifyCopy('submit_mold_photos', undefined, undefined, '大货')!
+  assert.equal(copy.recipient, 'salesperson')
+  assert.equal(copy.title, '模具待业务确认')
+  assert.match(copy.body, /模具照片和视频已提交.*业务确认模具/)
+  assert.doesNotMatch(copy.body, /入库发货|重新制作|确认做大货|确认大货|最终结果/)
+})
+
+test('mold confirmation tells the follower to collect product photos and videos', () => {
+  const copy = productionNotifyCopy('confirm_mold', undefined, undefined, '大货')!
+  assert.ok(copy)
+  assert.equal(copy.recipient, 'follower')
+  assert.equal(copy.title, '大货待提交影像')
+  assert.match(copy.body, /业务已确认模具/)
+  assert.match(copy.body, /产品就绪后使用手机提交照片和视频/)
+  assert.doesNotMatch(copy.body, /流程已完成|入库发货|重新制作/)
+})
+
+function moldNotificationFixture(handler: string | null = 'follower-1', payloadHandler: string | null = 'legacy-follower', persist = true) {
+  const calls: Array<{ sql: string; params: unknown[] }> = []
+  const pool = { query: async (sql: string, params: unknown[] = []) => {
+    calls.push({ sql, params })
+    if (sql.includes('FROM production_orders')) return { rows: [{
+      id: 'order-1', order_type: '大货', salesperson_union_id: 'sales-1',
+      handler_union_id: handler, payload_handler: payloadHandler, needs_mold: 'true',
+      quoter_union_id: null, purchaser_union_id: null, skip_labor: 'false', workflow_status: '待提交样品图',
+    }] }
+    if (sql.includes('INSERT INTO notifications')) return { rows: persist ? [{ id: 'notice-mold' }] : [] }
+    return { rows: [] }
+  } } as never
+  return { pool, calls }
+}
+const notifyConfig = { PUBLIC_BASE_URL: 'https://example.test', WEB_BASE_URL: null }
+
+test('contract mold notice queues only the assigned follower with historical assignment fallback', async () => {
+  for (const handler of ['follower-1', null]) {
+    const { pool, calls } = moldNotificationFixture(handler)
+    await notifyProductionProcurementOrdered(pool, notifyConfig, { productionRecordId: 'order-1', actorUnionId: 'purchaser-1' })
+    const notices = calls.filter(({ sql }) => sql.includes('INSERT INTO notifications'))
+    assert.equal(notices.length, 1)
+    assert.equal(notices[0]!.params[0], handler || 'legacy-follower')
+    assert.equal(notices[0]!.params[1], 'production.procurement_ordered')
+    assert.match(String(notices[0]!.params[3]), /提交后由业务确认模具/)
+    assert.deepEqual(calls.find(({ sql }) => sql.includes('INSERT INTO jobs'))!.params[0], { notificationId: 'notice-mold' })
+  }
+})
+
+test('mold actions persist notices for the next responsible person and queue delivery', async () => {
+  for (const [action, actor, recipient] of [
+    ['submit_mold_photos', 'follower-1', 'sales-1'],
+    ['confirm_mold', 'sales-1', 'follower-1'],
+  ] as const) {
+    const { pool, calls } = moldNotificationFixture()
+    assert.equal(await notifyProductionAction(pool, notifyConfig, { orderId: 'order-1', action, actorUnionId: actor }), null)
+    const notices = calls.filter(({ sql }) => sql.includes('INSERT INTO notifications'))
+    assert.equal(notices.length, 1)
+    assert.equal(notices[0]!.params[0], recipient)
+    assert.equal(notices[0]!.params[1], `production.${action}`)
+    assert.deepEqual(calls.find(({ sql }) => sql.includes('INSERT INTO jobs'))!.params[0], { notificationId: 'notice-mold' })
+  }
+  const legacy = moldNotificationFixture(null)
+  assert.equal(await notifyProductionAction(legacy.pool, notifyConfig, { orderId: 'order-1', action: 'confirm_mold', actorUnionId: 'sales-1' }), null)
+  assert.equal(legacy.calls.find(({ sql }) => sql.includes('INSERT INTO notifications'))!.params[0], 'legacy-follower')
+})
+
+test('mold confirmation reports missing followers or persistence failure without queueing delivery', async () => {
+  for (const [handler, payloadHandler, persist, expected] of [
+    [null, null, true, 'production_order_notification_recipient_missing'],
+    ['follower-1', null, false, 'production_order_notification_not_persisted'],
+  ] as const) {
+    const { pool, calls } = moldNotificationFixture(handler, payloadHandler, persist)
+    const error = await notifyProductionAction(pool, notifyConfig, { orderId: 'order-1', action: 'confirm_mold', actorUnionId: 'sales-1' })
+    assert.equal(error?.message, expected)
+    assert.equal(calls.some(({ sql }) => sql.includes('INSERT INTO jobs')), false)
+  }
+})
+
+test('queued legacy mold notices retain saved sales recipients and copy while sent cards are skipped', async (t) => {
+  const sent: Array<Record<string, unknown>> = []
+  t.mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.pathname.includes('/auth/')) return Response.json({ code: 0, tenant_access_token: 'test-token', expire: 7200 })
+    assert.equal(url.pathname, '/open-apis/im/v1/messages')
+    sent.push(JSON.parse(String(init?.body)))
+    return Response.json({ code: 0, data: { message_id: 'mock-legacy-mold' } })
+  })
+  let messageId: string | null = null
+  let updates = 0
+  const oldBody = '供应商合同已下发，本次大货需要确认模具。\n下一步：请使用手机提交模具照片和视频，再确认大货结果。'
+  const pool = { query: async (sql: string, params: unknown[] = []) => {
+    if (sql.includes('FROM notifications')) return { rows: [{
+      notification_type: 'production.procurement_ordered', recipient_union_id: 'legacy-sales',
+      title: '大货待提交模具影像', body: oldBody, entity_id: 'order-1', business_id: 'SC202611100001',
+      created_at: '2026-11-10T01:00:00Z', action_url: 'https://example.test/production-orders/order-1',
+      feishu_message_id: messageId,
+    }] }
+    assert.match(sql, /UPDATE notifications SET feishu_status = 'sent'/)
+    messageId = String(params[1])
+    updates += 1
+    return { rows: [] }
+  } } as never
+  const config = loadConfig({ NODE_ENV: 'test', FEISHU_APP_ID: 'test-app', FEISHU_APP_SECRET: 'test-secret', PUBLIC_BASE_URL: 'https://example.test' })
+  assert.equal(await sendPendingFeishuTextNotification(pool, config, 'legacy-notice'), 'mock-legacy-mold')
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0]!.receive_id, 'legacy-sales')
+  const card = JSON.parse(String(sent[0]!.content))
+  assert.match(JSON.stringify(card), /再确认大货结果/)
+  assert.doesNotMatch(JSON.stringify(card), /提交后由业务确认模具/)
+  assert.equal(await sendPendingFeishuTextNotification(pool, config, 'legacy-notice'), 'mock-legacy-mold')
+  assert.equal(sent.length, 1)
+  assert.equal(updates, 1)
 })

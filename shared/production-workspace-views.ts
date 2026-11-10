@@ -1,4 +1,4 @@
-export const PRODUCTION_VIEWS = ['all', 'todo', 'assign', 'cad_submit', 'cad', 'supplier', 'sample', 'follow', 'product_media', 'mold_media', 'remake', 'done', 'inbound', 'returned', 'void'] as const
+export const PRODUCTION_VIEWS = ['all', 'todo', 'assign', 'cad_submit', 'cad', 'supplier', 'sample', 'follow', 'product_media', 'mold_media', 'mold_confirm', 'remake', 'done', 'inbound', 'returned', 'void'] as const
 export type ProductionView = (typeof PRODUCTION_VIEWS)[number]
 
 export const PRODUCTION_CATEGORIES = ['bulk', 'sample_order', 'manual', 'system'] as const
@@ -8,7 +8,7 @@ export const productionViewStatuses: Record<Exclude<ProductionView, 'all'>, read
   // The role-aware predicate for this view is added by the API route. This
   // union keeps the shared view helpers total for callers that only have a
   // workflow state and no current-user role context.
-  todo: ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '待提交模具影像', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废'],
+  todo: ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '待提交模具影像', '待确认模具影像', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废'],
   assign: ['待指派跟单员'],
   cad_submit: ['待提交CAD'],
   cad: ['待确认CAD'],
@@ -17,6 +17,7 @@ export const productionViewStatuses: Record<Exclude<ProductionView, 'all'>, read
   follow: ['工费确认中', '待合同下单'],
   product_media: ['待提交样品图', '待寄回样品'], // Compatibility for stored orders before the return step was removed.
   mold_media: ['待提交模具影像'],
+  mold_confirm: ['待确认模具影像'],
   remake: ['待重新做判断'],
   done: ['已完成'],
   inbound: ['已完成'],
@@ -46,7 +47,8 @@ export function productionStatusDisplayLabel(status: string, orderType?: string 
   }
   const product = orderType === '大货' ? '大货' : orderType === '样品' ? '样品' : '产品'
   if (normalizeProductionStatus(status) === '待提交样品图') return '跟单提交产品影像'
-  if (status === '待提交模具影像') return '业务提交模具影像'
+  if (status === '待提交模具影像') return '跟单提交模具影像'
+  if (status === '待确认模具影像') return '业务确认模具影像'
   if (status === '待确认样品') return `业务确认${product}`
   return labels[status] ?? status
 }

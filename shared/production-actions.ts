@@ -1,7 +1,7 @@
 import { normalizeProductionStatus } from './production-workspace-views.js'
 import { inferProductionWorkflowStatus, isProductionWorkflowStatus, productionIsComplete, productionIsVoid, type ProductionAction, type ProductionWorkflowState, type ProductionWorkflowStatus, type ProductionView } from './production-order-workflow.js'
 
-export const SALES_PRODUCTION_ACTIONS = new Set<ProductionAction>(['confirm_order', 'confirm_cad', 'confirm_sample', 'submit_mold_photos', 'void', 'mark_shipped', 'return_to_step'])
+export const SALES_PRODUCTION_ACTIONS = new Set<ProductionAction>(['confirm_order', 'confirm_cad', 'confirm_sample', 'confirm_mold', 'void', 'mark_shipped', 'return_to_step'])
 export const FOLLOWER_PRODUCTION_ACTIONS = new Set<ProductionAction>([
   'submit_cad',
   'confirm_void',
@@ -10,6 +10,7 @@ export const FOLLOWER_PRODUCTION_ACTIONS = new Set<ProductionAction>([
   'withdraw_submission',
   'return_to_step',
   'submit_sample_photos',
+  'submit_mold_photos',
 ])
 
 export function productionActionReasonRequired(action: ProductionAction, extra?: string) {
@@ -81,6 +82,10 @@ export function productionCanSubmitMoldPhotos(state: ProductionWorkflowState) {
   return resolvedStatus(state) === '待提交模具影像'
 }
 
+export function productionCanConfirmMold(state: ProductionWorkflowState) {
+  return resolvedStatus(state) === '待确认模具影像'
+}
+
 export function productionCanConfirmRemake(state: ProductionWorkflowState) {
   return resolvedStatus(state) === '待重新做判断'
 }
@@ -102,7 +107,9 @@ export function productionNextStatus(action: ProductionAction, extra?: string, o
   if (action === 'confirm_supplier') return extra === 'skip_labor' ? '待合同下单' : '工费确认中'
   if (action === 'void') return '待确认作废'
   if (action === 'confirm_void') return '已作废'
-  if (action === 'submit_sample_photos' || action === 'submit_mold_photos') return '待确认样品'
+  if (action === 'submit_mold_photos') return '待确认模具影像'
+  if (action === 'confirm_mold') return '待提交样品图'
+  if (action === 'submit_sample_photos') return '待确认样品'
   if (action === 'confirm_sample') {
     if (extra === '入库发货') return '已完成'
     if (extra === '确认做大货') return '已完成'
@@ -132,6 +139,7 @@ export function productionActionAllowed(state: ProductionWorkflowState, action: 
   if (action === 'confirm_void') return productionCanConfirmVoid(state)
   if (action === 'submit_sample_photos') return productionCanSubmitSamplePhotos(state)
   if (action === 'submit_mold_photos') return productionCanSubmitMoldPhotos(state)
+  if (action === 'confirm_mold') return productionCanConfirmMold(state)
   if (action === 'confirm_remake') return productionCanConfirmRemake(state)
   if (action === 'confirm_order') return productionCanAssignHandler(state)
   if (action === 'mark_shipped') return resolvedStatus(state) === '待确认样品' || state.orderType === '样品'
@@ -153,7 +161,8 @@ export function productionActionsFor(state: ProductionWorkflowState, input: { ca
   allow('withdraw_submission', 'follower')
   if (input.canSales || input.canFollow) allow('return_to_step', input.canSales ? 'sales' : 'follower')
   allow('submit_sample_photos', 'follower')
-  allow('submit_mold_photos', 'sales')
+  allow('submit_mold_photos', 'follower')
+  allow('confirm_mold', 'sales')
   allow('confirm_sample', 'sales')
   allow('confirm_remake', 'follower')
   allow('void', 'sales')
@@ -167,13 +176,14 @@ export function productionViewActions(view: ProductionView, input: { canSales: b
   if (view === 'cad_submit' && input.canFollow) actions.push('submit_cad')
   if (view === 'cad' && input.canSales) actions.push('confirm_cad')
   if (view === 'supplier' && input.canFollow) actions.push('confirm_supplier')
-  if (view === 'mold_media' && input.canSales) actions.push('submit_mold_photos')
+  if (view === 'mold_media' && input.canFollow) actions.push('submit_mold_photos')
+  if (view === 'mold_confirm' && input.canSales) actions.push('confirm_mold')
   if (view === 'sample' && input.canSales) actions.push('confirm_sample')
   if (view === 'remake' && input.canFollow) actions.push('confirm_remake')
   if (view === 'void' && input.canFollow) actions.push('confirm_void')
-  if (view === 'all' && input.canSales) actions.push('confirm_order', 'confirm_cad', 'confirm_sample', 'submit_mold_photos')
+  if (view === 'all' && input.canSales) actions.push('confirm_order', 'confirm_cad', 'confirm_sample', 'confirm_mold')
   if (view === 'all' && input.canFollow) {
-    actions.push('submit_cad', 'confirm_supplier', 'confirm_remake', 'confirm_void')
+    actions.push('submit_cad', 'confirm_supplier', 'confirm_remake', 'confirm_void', 'submit_mold_photos')
   }
   return actions
 }

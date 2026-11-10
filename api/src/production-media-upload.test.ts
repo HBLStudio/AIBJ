@@ -16,11 +16,11 @@ import { registerProductionOrderSaveRoute } from './production-order-save.js'
 type Slot = 'sampleImages' | 'moldImages'
 type Upload = { slot?: string; name: string; type: string; bytes: Buffer }
 
-async function fixture(t: test.TestContext, slot: Slot, options: { existing?: number; failSave?: boolean; owner?: string; status?: string; authenticated?: boolean; onSave?: () => void; waitForSave?: Promise<void> } = {}) {
+async function fixture(t: test.TestContext, slot: Slot, options: { existing?: number; failSave?: boolean; owner?: string; status?: string; role?: 'sales' | 'order_follower'; authenticated?: boolean; onSave?: () => void; waitForSave?: Promise<void> } = {}) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-media-upload-'))
   const queries: Array<{ sql: string; values: unknown[] }> = []
   const temporaryPaths: string[][] = []
-  const role = slot === 'moldImages' ? 'sales' : 'order_follower'
+  const role = options.role ?? 'order_follower'
   const existing = Array.from({ length: options.existing ?? 0 }, (_, index) => ({ asset_id: `existing-${index}`, name: `${index}.jpg`, content_type: 'image/jpeg' }))
   const row = {
     id: 'media-order', feishu_record_id: null, create_method: 'manual', sku: 'MEDIA',
@@ -174,7 +174,7 @@ for (const slot of ['sampleImages', 'moldImages'] as const) {
 }
 
 test('ordinary attachments are rejected at 16MB while the client is still sending', async (t) => {
-  const f = await fixture(t, 'moldImages', { status: '待指派跟单员' })
+  const f = await fixture(t, 'moldImages', { status: '待指派跟单员', role: 'sales' })
   const address = await f.listen()
   const boundary = 'production-limited-upload-boundary'
   const header = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="dxfFiles"; filename="drawing.dxf"\r\nContent-Type: application/octet-stream\r\n\r\n`)
@@ -204,4 +204,12 @@ test('ordinary attachments are rejected at 16MB while the client is still sendin
   } finally {
     request?.destroy()
   }
+})
+
+test('sales cannot upload mold media through a stale page after the responsibility change', async (t) => {
+  const f = await fixture(t, 'moldImages', { role: 'sales' })
+  const response = await f.upload([photo, video])
+  assert.equal(response.statusCode, 403, response.body)
+  assert.equal(response.json().error, 'production_order_save_forbidden')
+  assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO file_assets') || sql.startsWith('UPDATE production_orders')), false)
 })

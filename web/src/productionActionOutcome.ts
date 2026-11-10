@@ -12,6 +12,6 @@ export function productionActionOutcome(detail: ProductionDetail, action: string
   if (['confirm_cad', 'confirm_sample', 'confirm_remake'].includes(action) && !result) return '选择处理结果后显示具体流转目标与接手角色。'
   const next = isProductionAction(action) ? productionNextStatus(action, result, detail.orderType) : null
   if (!next) return '校验最新环节和权限后提交。'
-  const role = ['待提交CAD', '待确认供应商', '待重新做判断', '待提交样品图'].includes(next) ? '本单跟单员' : ['待确认CAD', '待确认样品'].includes(next) ? '本单业务员' : null
+  const role = ['待提交CAD', '待确认供应商', '待重新做判断', '待提交样品图', '待提交模具影像'].includes(next) ? '本单跟单员' : ['待确认CAD', '待确认样品', '待确认模具影像'].includes(next) ? '本单业务员' : null
   return `本单进入「${productionStatusDisplayLabel(next, detail.orderType)}」${role ? '，由' + role + '接手' : '，流程结束'}。${next === '已作废' ? '已产生的工费和合同记录保留。' : ''}${action === 'confirm_sample' && result === '重新做' ? '本轮产品影像清空，后续须重新提交照片和视频。' : ''}`
 }

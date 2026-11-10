@@ -49,7 +49,8 @@ const stepDefinitions = [
   { key: 'supplier', label: '跟单确认供应商', statuses: ['待确认供应商'] },
   { key: 'labor', label: '等待工费审核', statuses: ['工费确认中'] },
   { key: 'contract', label: '等待合同下单', statuses: ['待合同下单'] },
-  { key: 'mold-media', label: '业务提交模具影像', statuses: ['待提交模具影像'] },
+  { key: 'mold-media', label: '跟单提交模具影像', statuses: ['待提交模具影像'] },
+  { key: 'mold-review', label: '业务确认模具影像', statuses: ['待确认模具影像'] },
   { key: 'sample-media', label: '跟单提交产品影像', statuses: ['待提交样品图'] },
   { key: 'sample-review', label: '业务确认样品', statuses: ['待确认样品', '待重新做判断'] },
   { key: 'complete', label: '完成', statuses: ['已完成'] },
@@ -146,12 +147,12 @@ function currentCycleStepIndex(
 
 function phaseSteps(phase: 'sample' | 'bulk', options: { needsMold?: boolean | null; skipLaborConfirmation?: boolean } = {}) {
   const definitions = stepDefinitions.filter((step) => {
-    if (phase === 'sample') return step.key !== 'mold-media' && step.key !== 'complete'
-    return step.key === 'supplier' || step.key === 'labor' || step.key === 'contract' || step.key === 'mold-media'
+    if (phase === 'sample') return !step.key.startsWith('mold-') && step.key !== 'complete'
+    return step.key === 'supplier' || step.key === 'labor' || step.key === 'contract' || step.key.startsWith('mold-')
       || step.key === 'sample-media' || step.key === 'sample-review' || step.key === 'complete'
   })
   return definitions
-    .filter((step) => (phase === 'sample' || options.needsMold === true || step.key !== 'mold-media')
+    .filter((step) => (phase === 'sample' || options.needsMold === true || !step.key.startsWith('mold-'))
       && (!options.skipLaborConfirmation || step.key !== 'labor'))
     .map((step) => ({
       ...step,
@@ -165,6 +166,13 @@ function phaseSteps(phase: 'sample' | 'bulk', options: { needsMold?: boolean | n
 
 export function productionWorkflowSteps(status: string, orderType: string | null, options: ProductionWorkflowStepOptions = {}): ProductionWorkflowStep[] {
   status = normalizeProductionStatus(status)
+  const events = options.workflowEvents ?? []
+  const lastMoldSubmission = events.filter((event) => event.phase !== 'sample' && productionEventAction(event) === 'submit_mold_photos').at(-1)
+  const legacyMoldFlow = lastMoldSubmission?.afterStatus === '待确认样品'
+    && ['待确认样品', '待重新做判断', '待提交样品图', '已完成', '待确认作废', '已作废'].includes(status)
+  const withMoldHistory = (definitions: readonly WorkflowDefinition[]): WorkflowDefinition[] => definitions
+    .filter((step) => !legacyMoldFlow || baseStepKey(step.key) !== 'mold-review')
+    .map((step) => legacyMoldFlow && baseStepKey(step.key) === 'mold-media' ? { ...step, label: '业务提交模具影像' } : step)
   const cadEventNames = new Set(['production_order.submit_cad', 'production_order.confirm_cad', 'submit_cad', 'confirm_cad'])
   const hasCadEvent = options.workflowEvents?.some((event) => cadEventNames.has(event.action)) ?? false
   const cadPathSkipped = options.createMethod === 'sample_to_bulk'
@@ -172,22 +180,21 @@ export function productionWorkflowSteps(status: string, orderType: string | null
     && status !== '待确认CAD'
     && !hasCadEvent
   const cadPathIncluded = !cadPathSkipped
-  const applicableDefinitions = (orderType === '样品' || orderType === '大货'
+  const applicableDefinitions = withMoldHistory((orderType === '样品' || orderType === '大货'
     ? stepDefinitions.map((step) => orderType === '大货' && step.key.startsWith('sample-')
       ? { ...step, label: step.key === 'sample-media' ? '跟单提交产品影像' : '业务确认大货' }
       : step)
     : stepDefinitions.filter((step) => !step.key.startsWith('sample-'))
   ).filter((step) => (options.workflowEntry !== 'labor' || !['handler-assign', 'cad-submit', 'cad-review', 'supplier'].includes(step.key)
       || (step.key === 'supplier' && (status === '待确认供应商' || options.workflowEvents?.some((event) => event.action === 'production_order.confirm_supplier'))))
-    && ((orderType === '大货' && options.needsMold === true) || step.key !== 'mold-media')
+    && ((orderType === '大货' && options.needsMold === true) || !step.key.startsWith('mold-'))
     && (!options.skipLaborConfirmation || step.key !== 'labor')
     && (options.needsCadConfirmation !== false || !['cad-submit', 'cad-review'].includes(step.key))
-    && (cadPathIncluded || !['cad-submit', 'cad-review'].includes(step.key)))
+    && (cadPathIncluded || !['cad-submit', 'cad-review'].includes(step.key))))
   const voided = status === '已作废' || status === '待确认作废'
   const sampleToBulk = options.createMethod === 'sample_to_bulk'
-  const events = options.workflowEvents ?? []
   const sampleSteps = expandSampleCycles(phaseSteps('sample', { skipLaborConfirmation: options.sourceSkipLaborConfirmation === true }), events, 'sample')
-  const bulkSteps = expandSampleCycles(phaseSteps('bulk', options), events, 'bulk')
+  const bulkSteps = expandSampleCycles(withMoldHistory(phaseSteps('bulk', options)), events, 'bulk')
   const expandedApplicableDefinitions = expandSampleCycles(applicableDefinitions, events)
   const definitions = sampleToBulk
     ? [...sampleSteps, ...bulkSteps]
@@ -284,6 +291,7 @@ export function productionStepDescription(status: string, orderType?: string | n
   if (orderType === '大货') {
     const bulkDescriptions: Record<string, string> = {
       待提交模具影像: '使用手机拍摄模具照片和视频，并提交给业务员确认。',
+      待确认模具影像: '查看跟单提交的模具照片和视频，确认后由跟单提交产品影像。',
       待提交样品图: '使用手机拍摄大货照片和视频，并提交给业务员确认。',
       待确认样品: '查看大货影像并确认入库发货，或退回重新制作。',
       待重新做判断: '确认大货是否重新制作或退货。',
@@ -298,6 +306,7 @@ export function productionStepDescription(status: string, orderType?: string | n
     工费确认中: '此单正在工费审核工作台处理。',
     待合同下单: '工费审核已通过，请在合同下单工作台完成下单。',
     待提交模具影像: '使用手机拍摄模具照片和视频，并提交给业务员确认。',
+    待确认模具影像: '查看跟单提交的模具照片和视频，确认后由跟单提交产品影像。',
     待提交样品图: '使用手机拍摄样品照片和视频，并提交给业务员确认。',
     待确认样品: '查看样品影像，并选择后续处理结果。',
     待重新做判断: '确认样品是否重新制作或退货。',

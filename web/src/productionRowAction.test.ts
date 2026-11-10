@@ -11,12 +11,22 @@ test('current action labels match the shared workflow for every actionable stage
     ['待确认CAD', 'confirm_cad', '业务确认CAD'],
     ['待确认供应商', 'confirm_supplier', '跟单确认供应商'],
     ['待提交样品图', 'submit_sample_photos', '跟单提交产品影像'],
-    ['待提交模具影像', 'submit_mold_photos', '业务提交模具影像'],
+    ['待提交模具影像', 'submit_mold_photos', '跟单提交模具影像'],
+    ['待确认模具影像', 'confirm_mold', '业务确认模具影像'],
     ['待确认样品', 'confirm_sample', '业务确认样品'],
     ['待重新做判断', 'confirm_remake', '跟单确认是否重做'],
     ['待确认作废', 'confirm_void', '跟单确认是否作废'],
   ]) assert.equal(productionRowActionLabel({ ...record, status, actions: [action] }), label)
   assert.equal(productionRowActionLabel({ ...record, status: '待确认样品', orderType: '大货', actions: ['confirm_sample'] }), '业务确认大货')
+})
+
+test('mold confirmation only continues with an independent void action', () => {
+  const mold = { ...record, status: '待确认模具影像', orderType: '大货', actions: ['confirm_mold', 'void', 'return_to_step'] }
+  assert.deepEqual(productionRowActions(mold), {
+    submit: { action: 'confirm_mold', label: '业务确认模具影像' },
+    return: null, withdraw: null, void: { action: 'void', label: '申请作废' },
+  })
+  assert.equal(productionListActionAllowed({ ...mold, actions: [] }, 'confirm_mold'), false)
 })
 
 test('unauthorized, unavailable, completed and voided records retain the detail entry', () => {

@@ -34,6 +34,7 @@ const statusBadgeTones: Record<string, StatusTone> = {
   工费确认中: startTone,
   待合同下单: startTone,
   待提交模具影像: reviewTone,
+  待确认模具影像: reviewTone,
   待提交样品图: reviewTone,
   待确认样品: startTone,
   待重新做判断: warningTone,

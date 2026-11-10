@@ -60,13 +60,11 @@ export const productionLaborReviewSubmittedSql = `EXISTS (
  * act on. Ownership is applied separately by applyProductionVisibility; this
  * only maps workflow steps to the roles that can perform them.
  */
-export function productionTodoSql(canSales: boolean, canFollow: boolean, alias = 'po') {
-  const statuses: string[] = []
-  if (canSales) statuses.push('待指派跟单员', '待确认CAD', '待提交模具影像', '待确认样品')
-  if (canFollow) statuses.push('待提交CAD', '待确认供应商', '待提交样品图', '待重新做判断', '待确认作废')
-  if (!statuses.length) return 'FALSE'
-  const values = [...new Set(statuses)].map((status) => `'${status}'`).join(', ')
-  return `${productionStatusSql(alias)} IN (${values})`
+export function productionTodoSql(canSales: boolean, canFollow: boolean, alias = 'po', me?: string) {
+  const branches: string[] = []
+  if (canSales) branches.push(`(${productionStatusSql(alias)} IN ('待指派跟单员', '待确认CAD', '待确认模具影像', '待确认样品')${me ? ` AND ${alias}.salesperson_union_id = ${me}` : ''})`)
+  if (canFollow) branches.push(`(${productionStatusSql(alias)} IN ('待提交CAD', '待确认供应商', '待提交模具影像', '待提交样品图', '待重新做判断', '待确认作废')${me ? ` AND COALESCE(${alias}.handler_union_id, NULLIF(${alias}.payload->>'handlerId', '')) = ${me}` : ''})`)
+  return branches.length ? `(${branches.join(' OR ')})` : 'FALSE'
 }
 
 const productionQuoteJoinSql = 'LEFT JOIN quotes q ON q.id = po.quote_id'

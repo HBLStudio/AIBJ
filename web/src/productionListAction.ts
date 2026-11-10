@@ -65,6 +65,7 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
 }
 
 export function productionListActionSummary(input: ProductionListActionInput, detail?: Pick<ProductionDetail, 'status'>) {
+  if (input.action === 'confirm_mold') return '确认模具影像后进入「跟单提交产品影像」，由本单跟单员提交产品照片和视频。'
   if (input.action === 'return_to_step') return '退回至「业务指派跟单」，原因：' + String(input.reason ?? '') + '。原 CAD 及本轮提交、确认信息将清空，重新指派后由新跟单员重新提交 CAD。'
   if (input.action === 'void') return detail?.status === '待指派跟单员' ? '当前为业务指派跟单步骤，确认后将直接作废并删除此生产单，无需跟单员同意。' : `提交作废申请，等待本单跟单员确认。原因：${input.reason}。已产生的工费和合同记录保留。`
   if (input.action === 'withdraw_submission') return `跟单员撤回到「跟单确认供应商」。理由：${String(input.reason ?? '')}。仅工费仍为「报价处理」时可撤回；报价员提交老板后不能撤回，原工费审核记录保留。`

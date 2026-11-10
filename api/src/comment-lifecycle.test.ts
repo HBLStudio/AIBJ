@@ -24,6 +24,12 @@ test('approval comments include the workflow node and concrete operation', () =>
   assert.equal(commentApprovalLabel('return', 'labor'), '工费审核 · 退回报价')
 })
 
+test('mold approval comments identify confirmation and avoid guessing old submission roles', () => {
+  assert.equal(commentApprovalLabel('confirm_mold', 'production'), '业务确认模具影像 · 确认模具')
+  // Comments carry no workflow snapshot: the same action was historically submitted by sales.
+  assert.equal(commentApprovalLabel('submit_mold_photos', 'production'), '模具影像 · 提交影像')
+})
+
 test('withdrawn comments are visible only to the author or an actual super admin', () => {
   assert.equal(isWithdrawnCommentVisible(null, 'on-a', 'on-b', false), true)
   assert.equal(isWithdrawnCommentVisible('2026-09-17T01:00:00.000Z', 'on-a', 'on-a', false), true)

@@ -5,7 +5,7 @@ import { productionContractPreviouslyIssuedSql, productionCurrentQuoteLateralSql
 import { confirmProductionSupplier, withdrawProductionSubmission } from './production-order-submission.js'
 import { payloadRecord, type Actor, type OrderRow } from './production-order-action-context.js'
 import type { Pool } from 'pg'
-import { missingProductionMedia, missingProductionSampleMedia } from '../../shared/production-media.js'
+import { applyProductionMediaAction } from './production-order-media-action.js'
 import {
 isProductionCadResult,
 isProductionRemakeResult,
@@ -140,6 +140,12 @@ export async function applyProductionAction(
       }
     }
     const payload = payloadRecord(row.payload)
+    if (!roles.has('super_admin') && ['submit_mold_photos', 'confirm_mold', 'submit_sample_photos', 'confirm_sample'].includes(action)) {
+      const allowedActor = action === 'submit_mold_photos' || action === 'submit_sample_photos'
+        ? roles.has('order_follower') && (row.handler_union_id || payload.handlerId) === session.unionId
+        : hasProductionOwnerRole(roles) && row.salesperson_union_id === session.unionId
+      if (!allowedActor) throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
+    }
     const historyBefore = structuredClone({ ...payload, handler_union_id: row.handler_union_id || payload.handlerId || null, cadResult: row.cad_result, sampleResult: row.sample_result, voidStatus: row.void_status, orderType: row.order_type, status: row.workflow_status, remakeResult: row.remake_result, shipped: row.shipped })
     const state = {
       createMethod: row.create_method,
@@ -164,6 +170,8 @@ export async function applyProductionAction(
       hasCadImages: productionHasAttachment(payload, 'cadImages', 'CAD图'),
       hasSampleImages: productionHasAttachment(payload, 'sampleImages', '样品实物图'),
       hasMoldImages: productionHasAttachment(payload, 'moldImages', '模具影像'),
+      moldPhotosSubmittedAt: typeof payload.moldPhotosSubmittedAt === 'string' ? payload.moldPhotosSubmittedAt : null,
+      moldConfirmedAt: typeof payload.moldConfirmedAt === 'string' ? payload.moldConfirmedAt : null,
       needsMold: payload.needsMold === true,
       needsCadConfirmation: productionNeedsCadConfirmation(payload),
       sampleReturnedAt: null as Date | string | null,
@@ -241,6 +249,7 @@ export async function applyProductionAction(
         delete bulkPayload.needsCadConfirmation
         delete bulkPayload.moldImages
         delete bulkPayload.moldPhotosSubmittedAt
+        delete bulkPayload.moldConfirmedAt
         copiedOrderId = crypto.randomUUID()
         await client.query(
           `INSERT INTO production_orders
@@ -295,18 +304,8 @@ export async function applyProductionAction(
         throw Object.assign(new Error('production_order_cad_required'), { statusCode: 400 })
       }
       payload.cadSubmittedAt = now.toISOString()
-    } else if (action === 'submit_sample_photos' || action === 'submit_mold_photos') {
-      const missingMedia = action === 'submit_sample_photos'
-        ? missingProductionSampleMedia(payload)
-        : missingProductionMedia(payload, 'moldImages')
-      if (missingMedia === 'photo') {
-        throw Object.assign(new Error('production_order_sample_photo_required'), { statusCode: 400 })
-      }
-      if (missingMedia === 'video') {
-        throw Object.assign(new Error('production_order_sample_video_required'), { statusCode: 400 })
-      }
-      if (action === 'submit_sample_photos') payload.samplePhotosSubmittedAt = now.toISOString()
-      else payload.moldPhotosSubmittedAt = now.toISOString()
+    } else if (action === 'submit_sample_photos' || action === 'submit_mold_photos' || action === 'confirm_mold') {
+      applyProductionMediaAction(payload, action, now)
     } else if (action === 'confirm_supplier') {
       Object.assign(patch, await confirmProductionSupplier(client, row, payload, input, session.unionId))
     } else if (action === 'withdraw_submission') {

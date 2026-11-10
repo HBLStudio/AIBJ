@@ -60,7 +60,7 @@ try {
   assert.ok((await client.query('SELECT workflow_status FROM production_orders')).rows.every((row) => row.workflow_status === '待合同下单'))
   passed.push('failed batch rolls back the fourteen earlier status changes')
   const legacy = await insertOrder({ workflow: '待寄回样品' })
-  const migration = await readFile(new URL('../db/migrations/112_production_mold_media_status.sql', import.meta.url), 'utf8')
+  const migration = await readFile(new URL('../db/migrations/120_production_mold_confirmation_status.sql', import.meta.url), 'utf8')
   await client.query(migration)
   assert.equal(await status(legacy), '待寄回样品')
   passed.push('migration preserves existing legacy sample-return records')

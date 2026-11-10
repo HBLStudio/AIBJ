@@ -12,7 +12,7 @@ export const PRODUCTION_ATTACHMENT_SLOTS = ['cadImages', 'sampleImages', 'moldIm
 const MAX_ATTACHMENT_BYTES = 16 * 1024 * 1024
 const MAX_ATTACHMENT_COUNT = 10
 export const isProductionWorkflowMedia = (slot: string) => slot === 'sampleImages' || slot === 'moldImages'
-const isSalesAttachment = (slot: string) => ['moldImages', 'productImages', 'customerLogos', 'dxfFiles'].includes(slot)
+const isSalesAttachment = (slot: string) => ['productImages', 'customerLogos', 'dxfFiles'].includes(slot)
 
 export type ProductionWorkspaceUpload = {
   slot: ProductionAttachmentSlot

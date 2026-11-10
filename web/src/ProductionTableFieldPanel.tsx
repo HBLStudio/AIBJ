@@ -9,11 +9,13 @@ import type { ProductionTableAccess } from './productionTableEditing'
 import { productionTableAttachmentSlots, productionTableFieldAction, productionTableReadOnlyReason, productionTableUploadSlot } from './productionTableFieldPolicy'
 import { ProductionTaskUpload } from './ProductionCurrentTask'
 import { ProductionDetailActions } from './ProductionDetailActions'
+import { ProductionMoldConfirmation } from './ProductionMoldConfirmation'
 import { ProductionConfirmOrderDialog } from './ProductionConfirmOrderDialog'
 import { ProductionConfirmSupplierDialog } from './ProductionConfirmSupplierDialog'
 import { ProductionWorkflowPreviewProvider } from './ProductionWorkflowPreviewScope'
 import { assignmentWorkflowValues } from './productionAssignmentValues'
 import { UiButton } from './UiButton'
+import { productionStatusDisplayLabel } from '../../shared/production-order-workflow'
 
 export default function ProductionTableFieldPanel({ field, label, record, access, onClose, onSaved }: { field: string; label: string; record: ProductionListRecord; access: ProductionTableAccess; onClose: () => void; onSaved: () => Promise<unknown> }) {
   const dialog = useRef<HTMLElement>(null)
@@ -35,7 +37,7 @@ export default function ProductionTableFieldPanel({ field, label, record, access
   const action = kind !== 'workflow' ? null
     : field === 'cadResult' ? ['confirm_cad', 'submit_cad'].find((value) => allowed.has(value)) ?? null
     : field === 'sampleResult' ? ['confirm_sample', 'confirm_remake', 'submit_sample_photos', 'submit_mold_photos'].find((value) => allowed.has(value)) ?? null
-    : field === 'status' ? ['confirm_order', 'confirm_supplier', 'submit_cad', 'confirm_cad', 'confirm_sample', 'confirm_remake', 'confirm_void', 'submit_sample_photos', 'submit_mold_photos'].find((value) => allowed.has(value)) ?? null
+    : field === 'status' ? ['confirm_order', 'confirm_supplier', 'submit_cad', 'confirm_cad', 'confirm_mold', 'confirm_sample', 'confirm_remake', 'confirm_void', 'submit_sample_photos', 'submit_mold_photos'].find((value) => allowed.has(value)) ?? null
     : null
   const close = () => { if (!busy && (!files.length || window.confirm('已选文件尚未上传，确认关闭并放弃所选文件？'))) onClose() }
   const closeRef = useRef(close)
@@ -94,7 +96,7 @@ export default function ProductionTableFieldPanel({ field, label, record, access
     setFiles(next); setError(null); setSaved(false)
   }
   return createPortal(<div role="presentation" className="ui-overlay fixed inset-0 z-[70] grid place-items-center bg-black/30 p-4" onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) close() }}><section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={title} tabIndex={-1} onKeyDown={trapFocus} className="max-h-[90dvh] w-[min(760px,95vw)] overflow-y-auto rounded-xl border border-[#d9e5e0] bg-white p-0 text-[#40525b] shadow-xl outline-none">
-    <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-[#e4ecef] bg-white px-5 py-4"><div><h2 id={title} className="text-base font-semibold text-[#263d45]">{label} · {record.businessId || record.sku || record.id}</h2><p className="mt-1 text-xs text-[#708189]">当前环节：{current.status}</p></div><button type="button" aria-label="关闭字段面板" disabled={busy} onClick={close} className="rounded p-1 hover:bg-[#edf7f3]"><X size={20} /></button></header>
+    <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-[#e4ecef] bg-white px-5 py-4"><div><h2 id={title} className="text-base font-semibold text-[#263d45]">{label} · {record.businessId || record.sku || record.id}</h2><p className="mt-1 text-xs text-[#708189]">当前环节：{productionStatusDisplayLabel(current.status, current.orderType)}</p></div><button type="button" aria-label="关闭字段面板" disabled={busy} onClick={close} className="rounded p-1 hover:bg-[#edf7f3]"><X size={20} /></button></header>
     <div className="space-y-4 p-5">
       {query.isPending && <p role="status">正在加载资料…</p>}
       {query.error && <div role="alert" className="text-sm text-danger">{readableProductionOrderError(query.error, '资料加载失败。')}<button type="button" className="ml-2 underline" onClick={() => { void query.refetch() }}>重试读取</button></div>}
@@ -108,10 +110,11 @@ export default function ProductionTableFieldPanel({ field, label, record, access
         {kind === 'source' && <dl className="space-y-3 text-sm"><div><dt className="text-[#708189]">当前值</dt><dd className="mt-1 whitespace-pre-wrap break-words">{productionFieldValue(field, detail) || '—'}</dd></div>{field === 'purchaser' && <div><dt className="text-[#708189]">匹配供应商</dt><dd className="mt-1">{detail.supplier || '尚未选择供应商'}</dd></div>}</dl>}
         {kind === 'workflow' && <ProductionWorkflowPreviewProvider key={detail.status}>
           <p className="text-sm text-[#708189]">仅点击下方明确的流程按钮才会推进流程。</p>
+          {action === 'confirm_mold' && <ProductionMoldConfirmation detail={detail} />}
           {(field === 'cadResult' ? detail.cadImages : field === 'sampleResult' ? detail.sampleImages : [])?.map((file) => <a key={file.fileToken} href={file.url} target="_blank" rel="noreferrer" className="inline-block max-w-full rounded border border-[#dfe9e5] p-2 text-sm text-[#087f68] underline">{file.name}</a>)}
           {action === 'confirm_order' ? <ProductionConfirmOrderDialog count={1} busy={busy} actionError={error} initialValues={{ orderType: detail.orderType, urgency: detail.urgency, orderQuantity: detail.orderQuantity, handlerId: detail.handler?.unionId, ...assignmentWorkflowValues(detail.payload) }} onConfirm={(input) => { void runAction({ action: 'confirm_order', ...input }) }} />
             : action === 'confirm_supplier' ? <ProductionConfirmSupplierDialog initialValues={{ supplier: detail.supplier, quoterUnionId: detail.quoter?.unionId, ...(typeof payload.skipLaborConfirmation === 'boolean' ? { needLaborConfirmation: !payload.skipLaborConfirmation } : {}) }} busy={busy} actionError={error} onConfirm={(input) => { void runAction({ action: 'confirm_supplier', ...input }) }} />
-              : action && ['confirm_cad', 'confirm_sample', 'confirm_remake', 'confirm_void', 'submit_cad'].includes(action) ? <ProductionDetailActions detail={{ ...detail, actions: [action] }} action={action} locked={busy} error={error} mobileClient={false} hasUnsavedChanges={false} ready={{ cad: Boolean(detail.cadImages?.length), samplePhoto: false, sampleVideo: false, moldPhoto: false, moldVideo: false }} onAction={runAction} onOpen={() => setError(null)} />
+              : action && ['confirm_cad', 'confirm_mold', 'confirm_sample', 'confirm_remake', 'confirm_void', 'submit_cad'].includes(action) ? <ProductionDetailActions detail={{ ...detail, actions: [action] }} action={action} locked={busy} error={error} mobileClient={false} hasUnsavedChanges={false} ready={{ cad: Boolean(detail.cadImages?.length), samplePhoto: false, sampleVideo: false, moldPhoto: false, moldVideo: false }} onAction={runAction} onOpen={() => setError(null)} />
                 : <p className="text-sm text-[#708189]">{action === 'submit_sample_photos' || action === 'submit_mold_photos' ? '此环节需使用手机采集照片和视频，请在原流程办理。' : '当前环节或身份没有此列的可办理操作。'}</p>}
           {action === 'submit_cad' && !detail.cadImages?.length && <p className="text-sm text-[#708189]">请先在表格「CAD 图」栏上传图纸。</p>}
         </ProductionWorkflowPreviewProvider>}

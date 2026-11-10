@@ -68,9 +68,11 @@ export function commentApprovalLabel(action: string | null | undefined, source: 
       confirm_void: '跟单确认是否作废 · 确认作废',
       confirm_supplier: '跟单确认供应商 · 确认供应商',
       confirm_sample: '业务确认样品 · 确认样品',
+      confirm_mold: '业务确认模具影像 · 确认模具',
       confirm_remake: '跟单确认是否重做 · 重新做判断',
       submit_sample_photos: '跟单提交产品影像 · 提交影像',
-      submit_mold_photos: '业务提交模具影像 · 提交影像',
+      // Historical comments have no workflow snapshot to distinguish sales from follower submissions.
+      submit_mold_photos: '模具影像 · 提交影像',
     } as Record<string, string>)[action] ?? null
   }
   if (source === 'labor') {

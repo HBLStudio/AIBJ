@@ -7,7 +7,7 @@ import { businessRecordIdJoin, businessRecordIdPrefixSql } from './business-reco
 import { getSessionUser } from './feishu-auth.js'
 import { parseListPage, parseWorkspaceSearchTerms } from './labor-list-query.js'
 import { getPolicyActionKeys } from './permission-policies.js'
-import { applyProductionVisibility, canCreateProductionOrder, getProductionWorkspaceRoles, hasProductionWorkspaceAccess } from './production-order-access.js'
+import { applyProductionVisibility, getProductionWorkspaceRoles, hasProductionWorkspaceAccess } from './production-order-access.js'
 import { firstProductionImage } from './production-order-fields.js'
 import { productionBusinessRequirementsSql, productionBusinessSkuSql, productionFollowerRequirementsSql, productionFollowerSkuSql, productionListFromSql, productionListFromSqlFor, productionListMabangOrderSql, productionListOrderTypeSql, productionStatusSql } from './production-order-list-query.js'
 
@@ -19,8 +19,8 @@ export function productionMediaTasksSql(input: { kind: ProductionMediaKind; role
   if (input.kind !== 'mold' && input.actionKeys.has('production.submit_sample_photos') && (admin || input.roles.has('order_follower'))) {
     branches.push(`((${status}) = '待提交样品图'${admin ? '' : ` AND COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) = ${input.me}`})`)
   }
-  if (input.kind !== 'product' && input.actionKeys.has('production.submit_mold_photos') && (admin || canCreateProductionOrder(input.roles))) {
-    branches.push(`((${status}) = '待提交模具影像'${admin ? '' : ` AND po.salesperson_union_id = ${input.me}`})`)
+  if (input.kind !== 'product' && input.actionKeys.has('production.submit_mold_photos') && (admin || input.roles.has('order_follower'))) {
+    branches.push(`((${status}) = '待提交模具影像'${admin ? '' : ` AND COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) = ${input.me}`})`)
   }
   return `(${branches.join(' OR ') || 'FALSE'}) AND NOT ${productionVoidSql()}
     AND COALESCE(po.workflow_status, '') <> '已完成'

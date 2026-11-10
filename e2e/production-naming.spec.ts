@@ -10,7 +10,7 @@ test('production role labels and pipe separators preserve canonical status filte
   const groups = {
     assign: ['待指派跟单员'],
     follow: ['工费确认中', '待合同下单'],
-    product_media: ['待提交样品图'], remake: ['待重新做判断'],
+    mold_media: ['待提交模具影像'], mold_confirm: ['待确认模具影像'], product_media: ['待提交样品图'], remake: ['待重新做判断'],
   }
   const statuses = Object.values(groups).flat()
   const rows = statuses.map((status, index) => ({
@@ -29,18 +29,18 @@ test('production role labels and pipe separators preserve canonical status filte
     const selected = rows.filter((row) => allowed.includes(row.status) && filters.every((filter) => filter.field !== 'status' || filter.values.includes(row.status)))
     return route.fulfill({ json: {
       view, page: 1, pageSize: 10, total: selected.length, records: selected,
-      summary: { all: 5, assign: 1, cad_submit: 0, cad: 0, supplier: 0, sample: 0, follow: 2, product_media: 1, remake: 1, done: 0, void: 0 },
+      summary: { all: 7, mold_media: 1, mold_confirm: 1, assign: 1, cad_submit: 0, cad: 0, supplier: 0, sample: 0, follow: 2, product_media: 1, remake: 1, done: 0, void: 0 },
       columnFilterFields: [{ field: 'status', type: 'select', options: statuses }],
     } })
   })
   await page.goto('/production-orders')
   const stats = page.getByRole('region', { name: '生产状态筛选' })
-  await expect(stats.locator('button[aria-pressed]')).toHaveCount(16, { timeout: 20000 })
+  await expect(stats.locator('button[aria-pressed]')).toHaveCount(18, { timeout: 20000 })
   await expect(stats.getByRole('button', { name: '待办', exact: true })).toHaveCount(0)
   await expect(stats.getByRole('button', { name: /跟单寄回/ })).toHaveCount(0)
   const workflowFilters = stats.getByRole('group', { name: '流程状态' })
   const businessLabels = await workflowFilters.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.querySelector('span')?.textContent?.trim() ?? ''))
-  expect(businessLabels).toEqual(['业务指派跟单', '业务确认CAD', '业务确认产品', '业务提交模具影像', '跟单提交CAD', '跟单确认供应商', '跟单提交产品影像', '跟单确认是否重做', '工费审核/合同下单'])
+  expect(businessLabels).toEqual(['业务指派跟单', '业务确认CAD', '业务确认产品', '业务确认模具影像', '跟单提交CAD', '跟单确认供应商', '跟单提交模具影像', '跟单提交产品影像', '跟单确认是否重做', '工费审核/合同下单'])
   await expect(workflowFilters.locator('[role=separator][aria-orientation=vertical]')).toHaveCount(2)
   await expect(workflowFilters.getByText('业务处理', { exact: true })).toHaveCount(0)
   await expect(workflowFilters.getByText('跟单处理', { exact: true })).toHaveCount(0)
@@ -62,6 +62,8 @@ test('production role labels and pipe separators preserve canonical status filte
   await page.screenshot({ path: testInfo.outputPath('production-status-filters.png'), fullPage: true })
   for (const [view, label, expected] of [
     ['follow', '工费审核/合同下单', ['工费确认中', '等待合同下单']],
+    ['mold_media', '跟单提交模具影像', ['跟单提交模具影像']],
+    ['mold_confirm', '业务确认模具影像', ['业务确认模具影像']],
     ['product_media', '跟单提交产品影像', ['跟单提交产品影像']],
     ['remake', '跟单确认是否重做', ['跟单确认是否重做']],
   ] as const) {
@@ -94,7 +96,7 @@ test('follower status filters omit assignment and show follower statuses first',
   const workflowFilters = stats.getByRole('group', { name: '流程状态' })
   await expect(workflowFilters.getByRole('button', { name: /业务指派跟单/ })).toHaveCount(0)
   const followerLabels = await workflowFilters.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.querySelector('span')?.textContent?.trim() ?? ''))
-  expect(followerLabels).toEqual(['跟单提交CAD', '跟单确认供应商', '跟单提交产品影像', '跟单确认是否重做', '业务确认CAD', '业务确认产品', '业务提交模具影像', '工费审核/合同下单'])
+  expect(followerLabels).toEqual(['跟单提交CAD', '跟单确认供应商', '跟单提交模具影像', '跟单提交产品影像', '跟单确认是否重做', '业务确认CAD', '业务确认产品', '业务确认模具影像', '工费审核/合同下单'])
   await expect(workflowFilters.locator('[role=separator][aria-orientation=vertical]')).toHaveCount(2)
   for (const label of ['业务处理', '跟单处理', '工费与合同']) await expect(workflowFilters.getByText(label, { exact: true })).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('follower-status-filters.png'), fullPage: true })

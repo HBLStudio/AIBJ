@@ -138,6 +138,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const values: Array<string | number | string[]> = []
     const addValue = (value: string | number | string[]) => { values.push(value); return `$${values.length}` }
     applyProductionVisibility(conditions, values, roles, session.unionId)
+    const todoOwner = roles.has('super_admin') ? undefined : addValue(session.unionId)
+    if (todoOwner) conditions.push(`${todoOwner}::text IS NOT NULL`)
     for (const term of parseWorkspaceSearchTerms(query.query)) {
       conditions.push(productionSearchCondition(term, addValue))
     }
@@ -164,7 +166,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const canSalesAct = canCreateProductionOrder(roles)
     const canFollowAct = roles.has('super_admin') || roles.has('order_follower')
     const selectedViewSql = view === 'todo'
-      ? `${productionWorkspaceVisibleSql('po', testOnly)} AND ${productionTodoSql(canSalesAct, canFollowAct, 'po')}`
+      ? `${productionWorkspaceVisibleSql('po', testOnly)} AND ${productionTodoSql(canSalesAct, canFollowAct, 'po', todoOwner)}`
       : productionViewSql(view, 'po', testOnly)
     const openWhere = `${conditions.join(' AND ')} AND ${selectedViewSql}`
     if (parseIdsOnly(query.idsOnly)) {
@@ -280,7 +282,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     )
     const [counts, categoryCounts, allCount] = await Promise.all([
       pool.query<{ view: string; count: string }>(
-      `SELECT 'todo' AS view, COUNT(*)::text AS count FROM ${productionListFromSqlFor(summaryWhere)} WHERE ${summaryWhere} AND ${productionWorkspaceVisibleSql('po', testOnly)} AND ${productionTodoSql(canSalesAct, canFollowAct, 'po')}
+      `SELECT 'todo' AS view, COUNT(*)::text AS count FROM ${productionListFromSqlFor(summaryWhere)} WHERE ${summaryWhere} AND ${productionWorkspaceVisibleSql('po', testOnly)} AND ${productionTodoSql(canSalesAct, canFollowAct, 'po', todoOwner)}
        UNION ALL
        SELECT 'assign', COUNT(*)::text FROM ${productionListFromSqlFor(summaryWhere)} WHERE ${summaryWhere} AND ${productionViewSql('assign', 'po', testOnly)}
        UNION ALL
@@ -297,6 +299,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
        SELECT 'product_media', COUNT(*)::text FROM ${productionListFromSqlFor(summaryWhere)} WHERE ${summaryWhere} AND ${productionViewSql('product_media', 'po', testOnly)}
        UNION ALL
        SELECT 'mold_media', COUNT(*)::text FROM ${productionListFromSqlFor(summaryWhere)} WHERE ${summaryWhere} AND ${productionViewSql('mold_media', 'po', testOnly)}
+       UNION ALL
+       SELECT 'mold_confirm', COUNT(*)::text FROM ${productionListFromSqlFor(summaryWhere)} WHERE ${summaryWhere} AND ${productionViewSql('mold_confirm', 'po', testOnly)}
        UNION ALL
        SELECT 'remake', COUNT(*)::text FROM ${productionListFromSqlFor(summaryWhere)} WHERE ${summaryWhere} AND ${productionViewSql('remake', 'po', testOnly)}
        UNION ALL
@@ -369,6 +373,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         follow: byView.follow ?? 0,
         product_media: byView.product_media ?? 0,
         mold_media: byView.mold_media ?? 0,
+        mold_confirm: byView.mold_confirm ?? 0,
         remake: byView.remake ?? 0,
         done: byView.done ?? 0,
         inbound: byView.inbound ?? 0,

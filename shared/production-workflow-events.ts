@@ -19,6 +19,7 @@ const stepActions: Record<string, readonly string[]> = {
   labor: ['labor.approve'],
   contract: ['contract.export'],
   'mold-media': ['submit_mold_photos'],
+  'mold-review': ['confirm_mold'],
   'sample-media': ['submit_sample_photos'],
   'sample-review': ['confirm_sample', 'confirm_remake'],
   'sample-remake': ['confirm_remake'],
@@ -86,7 +87,7 @@ export function productionWorkflowStepEvent<T extends ProductionWorkflowEventFac
     if (key === 'sample-remake') return action === 'confirm_remake'
     return true
   })
-  return key === 'contract' ? matches.at(-1) : matches[cycle - 1]
+  return key === 'contract' || key === 'mold-media' || key === 'mold-review' ? matches.at(-1) : matches[cycle - 1]
 }
 
 export function productionCadWasVoided(event: ProductionWorkflowEventFacts | undefined, fallbackResult?: string | null) {

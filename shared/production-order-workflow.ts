@@ -10,6 +10,7 @@ export const PRODUCTION_WORKFLOW_STATUSES = [
   '工费确认中',
   '待合同下单',
   '待提交模具影像',
+  '待确认模具影像',
   '待提交样品图',
   '待确认样品',
   '待重新做判断',
@@ -35,6 +36,7 @@ export const PRODUCTION_ACTIONS = [
   'confirm_supplier',
   'submit_sample_photos',
   'submit_mold_photos',
+  'confirm_mold',
   'withdraw_submission',
   'return_to_step',
 ] as const
@@ -70,6 +72,8 @@ export type ProductionWorkflowState = {
   hasCadImages?: boolean
   hasSampleImages?: boolean
   hasMoldImages?: boolean
+  moldPhotosSubmittedAt?: Date | string | null
+  moldConfirmedAt?: Date | string | null
   needsMold?: boolean | null
   needsCadConfirmation?: boolean | null
   sampleReturnedAt?: Date | string | null
@@ -87,7 +91,7 @@ const urgencySet = new Set<string>(PRODUCTION_URGENCY)
 const shippedSet = new Set<string>(PRODUCTION_SHIPPED)
 const actionSet = new Set<string>(PRODUCTION_ACTIONS)
 
-const followStatuses = new Set<string>(['工费确认中', '待合同下单', '待提交模具影像', '待寄回样品', '待提交样品图', '待重新做判断'])
+const followStatuses = new Set<string>(['工费确认中', '待合同下单', '待提交模具影像', '待确认模具影像', '待寄回样品', '待提交样品图', '待重新做判断'])
 
 export function isProductionCreateMethod(value: string): value is ProductionCreateMethod {
   return createMethodSet.has(value)
@@ -200,8 +204,8 @@ export function inferProductionWorkflowStatus(state: ProductionWorkflowState): P
   }
   if (state.cadResult === '可生产') {
     if (state.sampleResult === '重新做') return '待重新做判断'
-    if (state.orderType === '大货' && state.needsMold === true && hasStamp(state.contractExportedAt) && !state.hasMoldImages && !state.sampleResult) {
-      return '待提交模具影像'
+    if (state.orderType === '大货' && state.needsMold === true && hasStamp(state.contractExportedAt) && !hasStamp(state.moldConfirmedAt) && !state.sampleResult) {
+      return hasStamp(state.moldPhotosSubmittedAt) ? '待确认模具影像' : '待提交模具影像'
     }
     if ((state.orderType === '样品' || state.orderType === '大货') && hasStamp(state.contractExportedAt) && !state.sampleResult) {
       if (hasStamp(state.sampleReturnedAt) && state.hasSampleImages) return '待确认样品'
@@ -219,6 +223,8 @@ export function mergeInboundWorkflowStatus(previous: string | null | undefined, 
   const current = isProductionWorkflowStatus(normalized) ? normalized : inferred
   if (current === '已作废' || inferred === '已作废') return '已作废'
   if (current === '待确认作废') return current
+  // Local mold review must be advanced by its explicit sales action.
+  if (current === '待确认模具影像') return current
   if (inferred === '已完成') return inferred
   if (inboundCadResult === '重画') return '待提交CAD'
   if (current === '待确认CAD' && inferred === '待提交CAD' && !inboundCadResult) return current
@@ -234,7 +240,7 @@ export function productionStatusAfterContractExport(orderType: string | null | u
 
 export function productionSamplePending(state: ProductionWorkflowState) {
   const status = state.workflowStatus || inferProductionWorkflowStatus(state)
-  return status === '待确认样品' || status === '待寄回样品' || status === '待提交模具影像' || status === '待提交样品图'
+  return status === '待确认样品' || status === '待寄回样品' || status === '待提交模具影像' || status === '待确认模具影像' || status === '待提交样品图'
 }
 
 export function productionMatchesView(view: ProductionView, state: ProductionWorkflowState): boolean {

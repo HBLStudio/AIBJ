@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 
-const stages = ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '工费确认中', '待合同下单', '待提交模具影像', '待提交样品图', '待确认样品', '待重新做判断']
+const stages = ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '工费确认中', '待合同下单', '待提交模具影像', '待确认模具影像', '待提交样品图', '待确认样品', '待重新做判断']
 
 async function fixture(page: Page, status: string, role = 'sales', mobile = false) {
   const detail = {
     id: 'po-independent-void', feishuRecordId: null, sku: 'VOID-KEEP', image: null,
-    createMethod: 'manual', createMethodLabel: '人工创建', orderType: status === '待提交模具影像' ? '大货' : '样品', status,
+    createMethod: 'manual', createMethodLabel: '人工创建', orderType: ['待提交模具影像', '待确认模具影像'].includes(status) ? '大货' : '样品', status,
     cadResult: '可生产', sampleResult: null, remakeResult: null, shipped: null, voidStatus: null as string | null,
     cadConfirmedAt: null, sampleConfirmedAt: null, sampleReturnedAt: null,
     voided: status === '已作废', complete: status === '已完成',
@@ -21,7 +21,7 @@ async function fixture(page: Page, status: string, role = 'sales', mobile = fals
   const updateActions = () => {
     detail.actions = detail.status === '待确认作废' ? (role === 'order_follower' ? ['confirm_void'] : [])
       : ['已完成', '已作废'].includes(detail.status) || role !== 'sales' ? []
-        : [...(detail.status === '待确认CAD' ? ['confirm_cad'] : detail.status === '待指派跟单员' ? ['confirm_order'] : detail.status === '待提交模具影像' ? ['submit_mold_photos'] : []), 'void']
+        : [...(detail.status === '待确认CAD' ? ['confirm_cad'] : detail.status === '待指派跟单员' ? ['confirm_order'] : detail.status === '待确认模具影像' ? ['confirm_mold'] : []), 'void']
   }
   updateActions()
   await page.route('**/api/**', async (route) => {
@@ -195,11 +195,11 @@ for (const status of ['已完成', '已作废']) {
   })
 }
 
-test('mobile mold media keeps independent void available without uploading required media', async ({ page }, testInfo) => {
+test('mobile business can independently void a mold media task without a follower submission control', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1' }))
   const state = await fixture(page, '待提交模具影像', 'sales', true)
-  await expect(page.getByRole('button', { name: '提交', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '提交', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: '申请作废', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '申请作废' })
   await dialog.getByRole('textbox', { name: '作废原因' }).fill('模具阶段取消')

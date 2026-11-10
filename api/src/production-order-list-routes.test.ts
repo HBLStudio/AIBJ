@@ -62,6 +62,7 @@ test('production list total applies column filters while summary keeps overall c
             { view: 'sample', count: '0' },
             { view: 'follow', count: '2' },
             { view: 'product_media', count: '2' },
+            { view: 'mold_confirm', count: '3' },
             { view: 'remake', count: '1' },
             { view: 'done', count: '27' },
             { view: 'inbound', count: '26' },
@@ -132,6 +133,7 @@ test('production list total applies column filters while summary keeps overall c
   assert.equal(body.summary.inbound, 26)
   assert.equal(body.summary.returned, 1)
   assert.equal(body.summary.product_media, 2)
+  assert.equal(body.summary.mold_confirm, 3)
   assert.equal(body.summary.remake, 1)
   assert.equal(body.records.length, 1)
   const record = body.records[0] as { style?: string | null; material?: string | null; businessRequirements?: string; followerRequirements?: string; laborStatus?: string | null }
@@ -160,6 +162,9 @@ test('production list total applies column filters while summary keeps overall c
   assert.match(listSql, /q\.payload #>> '\{fields,款式\}'/)
   assert.match(listSql, /q\.payload #>> '\{fields,材质\}'/)
   assert.doesNotMatch(listSql, /ORDER BY pq\.(?:created_at|updated_at) DESC/)
+  const summarySql = captured.find((item) => item.sql.includes("SELECT 'todo' AS view"))!.sql
+  assert.match(summarySql, /SELECT 'mold_confirm', COUNT\(\*\)::text/)
+  assert.match(summarySql, /workflow_status, ''\) = '待确认模具影像'/)
 })
 
 test('split cards apply the same predicate to list, total and select-all IDs', async () => {
@@ -176,7 +181,7 @@ test('split cards apply the same predicate to list, total and select-all IDs', a
   } as never
   const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool)
   try {
-    for (const view of ['assign', 'follow', 'product_media', 'remake', 'inbound', 'returned', 'void'] as const) {
+    for (const view of ['assign', 'follow', 'product_media', 'mold_confirm', 'remake', 'inbound', 'returned', 'void'] as const) {
       captured.length = 0
       for (const suffix of ['', '&idsOnly=true']) {
         const response = await app.inject({ method: 'GET', url: `/api/production-workspace?view=${view}${suffix}`, headers: { cookie: 'test_session=session-test' } })
@@ -306,7 +311,7 @@ test('production categories filter list and select-all while counts stay availab
         const body = response.json()
         assert.deepEqual(body.summary, {
           all: 105, todo: 0, assign: 1, cad_submit: 69, cad: 1, supplier: 0, sample: 0, follow: 2,
-          product_media: 2, mold_media: 0, remake: 1, done: 27, inbound: 26, returned: 1, void: 0,
+          product_media: 2, mold_media: 0, mold_confirm: 0, remake: 1, done: 27, inbound: 26, returned: 1, void: 0,
         })
         assert.deepEqual(body.categories, { bulk: 11, sample_order: 12, manual: 13, system: 14 })
       }
@@ -331,12 +336,13 @@ test('production categories filter list and select-all while counts stay availab
 
 test('production todo view applies the current role task predicate to list and idsOnly', async () => {
   const captured: string[] = []
+  let role = 'sales'
   const pool = {
     query: async (sql: string, params: unknown[] = []) => {
       captured.push(sql)
       assertSqlBindCount(sql, params)
       if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_sales', name: '业务员', avatar_url: null, user_id: 'sales-id', acting_as_role: null }] }
-      if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'sales' }] }
+      if (sql.includes('FROM role_assignments')) return { rows: [{ code: role }] }
       if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: [] }
       if (sql.includes('SELECT COUNT(*)')) return { rows: [{ count: '0' }] }
       return { rows: [] }
@@ -344,18 +350,69 @@ test('production todo view applies the current role task predicate to list and i
   } as never
   const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool)
   try {
-    for (const suffix of ['', '&idsOnly=true']) {
-      captured.length = 0
-      const response = await app.inject({ method: 'GET', url: `/api/production-workspace?view=todo${suffix}`, headers: { cookie: 'test_session=session-test' } })
-      assert.equal(response.statusCode, 200, response.body)
-      const productionQueries = captured.filter((sql) => sql.includes('FROM production_orders po'))
-      assert.ok(productionQueries.length > 0)
-      for (const sql of productionQueries.filter((item) => item.includes("SELECT 'todo' AS view"))) {
-        assert.match(sql, /END IN \('待指派跟单员', '待确认CAD', '待提交模具影像', '待确认样品'\)/)
-        assert.doesNotMatch(sql, /END IN \('待提交CAD'/)
+    for (role of ['sales', 'order_follower']) {
+      for (const suffix of ['', '&idsOnly=true']) {
+        captured.length = 0
+        const response = await app.inject({ method: 'GET', url: `/api/production-workspace?view=todo${suffix}`, headers: { cookie: 'test_session=session-test' } })
+        assert.equal(response.statusCode, 200, response.body)
+        const taskQueries = captured.filter((sql) => sql.includes('FROM production_orders po') && (
+          sql.includes("SELECT 'todo' AS view") || sql.includes('SELECT po.id, po.feishu_record_id') || /SELECT COUNT\(\*\)::text AS (?:count|total)\b/.test(sql)
+        ))
+        assert.ok(taskQueries.length > 0)
+        for (const sql of taskQueries) {
+          const statuses = sql.match(/END IN \(([^)]+)\)/)?.[1]
+          assert.ok(statuses, `${role}: missing task predicate`)
+          assert.match(statuses, role === 'sales' ? /'待确认模具影像'/ : /'待提交模具影像'/)
+          assert.doesNotMatch(statuses, role === 'sales' ? /'待提交模具影像'/ : /'待确认模具影像'/)
+        }
       }
     }
   } finally {
     await app.close()
   }
+})
+
+test('dual-role todo binds task ownership independently for list totals selection and summary', async () => {
+  const captured: Array<{ sql: string; params: unknown[] }> = []
+  const pool = { query: async (sql: string, params: unknown[] = []) => {
+    captured.push({ sql, params })
+    assertSqlBindCount(sql, params)
+    if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_dual', name: '业务兼跟单', user_id: 'dual-id', acting_as_role: null }] }
+    if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'sales' }, { code: 'order_follower' }] }
+    if (sql.includes('SELECT COUNT(*)::text AS total')) return { rows: [{ total: '1' }] }
+    if (sql.includes('AS selection_cursor')) return { rows: [{ id: '00000000-0000-4000-8000-000000000001', selection_cursor: '00000000-0000-4000-8000-000000000001' }] }
+    return { rows: [] }
+  } } as never
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool)
+  const filters = encodeURIComponent(JSON.stringify([{ field: 'orderType', values: ['大货'] }]))
+  try {
+    for (const view of ['todo', 'all', 'mold_confirm']) {
+      for (const suffix of ['', '&idsOnly=true']) {
+        captured.length = 0
+        const response = await app.inject({
+          method: 'GET',
+          url: `/api/production-workspace?view=${view}&category=manual&query=MB-001&columnFilters=${filters}${suffix}`,
+          headers: { cookie: 'test_session=session-test' },
+        })
+        assert.equal(response.statusCode, 200, response.body)
+        const productionQueries = captured.filter(({ sql }) => sql.includes('FROM production_orders po'))
+        assert.ok(productionQueries.length > 0)
+        for (const { sql, params } of productionQueries) {
+          assert.deepEqual(params.slice(0, 2), ['on_dual', 'on_dual'])
+          assert.match(sql, /\$2::text IS NOT NULL/)
+        }
+        const todoQueries = productionQueries.filter(({ sql }) => sql.includes("SELECT 'todo' AS view")
+          || view === 'todo' && /SELECT po\.id, po\.feishu_record_id|AS selection_cursor|SELECT COUNT\(\*\)::text AS (?:count|total)\b/.test(sql))
+        if (view === 'todo' || !suffix) assert.ok(todoQueries.length > 0)
+        for (const { sql } of todoQueries) {
+          // Visibility alone uses an OR for either relationship. Each task branch must
+          // additionally bind its own business or follower owner to the second parameter.
+          assert.match(sql, /po\.salesperson_union_id = \$2/)
+          assert.match(sql, /COALESCE\(po\.handler_union_id,\s*NULLIF\(po\.payload->>'handlerId', ''\)\) = \$2/)
+          assert.match(sql, /'待确认模具影像'/)
+          assert.match(sql, /'待提交模具影像'/)
+        }
+      }
+    }
+  } finally { await app.close() }
 })

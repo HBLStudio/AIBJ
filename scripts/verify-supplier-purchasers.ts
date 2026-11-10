@@ -59,7 +59,7 @@ try {
     await client.query(await readFile(`db/migrations/${name}`, 'utf8'))
   }
   // The shared workflow enum has expanded since the original 098 regression fixture.
-  await client.query(await readFile('db/migrations/112_production_mold_media_status.sql', 'utf8'))
+  await client.query(await readFile('db/migrations/120_production_mold_confirmation_status.sql', 'utf8'))
   const users = await client.query<{ id: string }>(
     `INSERT INTO users (feishu_union_id, name) VALUES ($1, '甲'), ($2, '乙') RETURNING id`, [alpha, beta])
   const alphaId = users.rows[0]!.id

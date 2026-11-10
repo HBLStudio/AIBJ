@@ -8,6 +8,26 @@ const entry = (before: unknown, after: unknown, action = 'production_order.field
 })
 const access = { canSeeSupplier: true, canSeeFollowerSku: true }
 
+test('mold submission history preserves old sales submissions and recognizes the new confirmation step', () => {
+  const action = 'production_order.submit_mold_photos'
+  const old = mapProductionHistoryEntry(entry({ status: '待提交模具影像' }, { workflow_status: '待确认样品' }, action), access)
+  assert.equal(old.label, '业务提交模具影像')
+  const current = mapProductionHistoryEntry(entry({ status: '待提交模具影像' }, { workflow_status: '待确认模具影像' }, action), access)
+  assert.equal(current.label, '跟单提交模具影像')
+  const nested = mapProductionHistoryEntry(entry(null, { payload: { workflow_status: '待确认模具影像' } }, action), access)
+  assert.equal(nested.label, '跟单提交模具影像')
+  for (const after of [null, {}, { workflow_status: '其他状态' }]) {
+    assert.equal(mapProductionHistoryEntry(entry(null, after, action), access).label, '提交模具影像（历史记录）')
+  }
+})
+
+test('mold confirmation history records the business confirmation and next product media step', () => {
+  const result = mapProductionHistoryEntry(entry({ workflow_status: '待确认模具影像' }, { workflow_status: '待提交样品图' }, 'production_order.confirm_mold'), access)
+  assert.equal(result.label, '业务确认模具影像')
+  assert.equal(result.kind, 'workflow')
+  assert.deepEqual(result.changes, [{ label: '流程状态', before: '待确认模具影像', after: '待提交样品图' }])
+})
+
 test('history hides creation labor fee for non-quoter roles even when other supplier fields are visible', () => {
   const row = entry({ confirmedLaborFee: 1, supplier: '甲' }, { confirmedLaborFee: 9, supplier: '乙' })
   assert.deepEqual(mapProductionHistoryEntry(row, { ...access, canSeeConfirmedLaborFee: false }).changes.map(({ label }) => label), ['供应商'])

@@ -8,6 +8,13 @@ const follower = { followerSku: 'SKU', followerRequirements: '确认的规格' }
 const supplier = { action: 'confirm_supplier', supplier: '测试供应商', quoterUnionId: 'quoter', needLaborConfirmation: true }
 const validate = (input: { action: string } & Record<string, unknown>, overrides: Partial<ProductionDetail> = {}, files: File[] = [], mobile = false) => validateProductionListAction({ ...detail, ...overrides }, input, follower, files, mobile)
 
+test('mold confirmation needs no return decision and clearly hands off to follower product media', () => {
+  const mold = { ...detail, status: '待确认模具影像', orderType: '大货', actions: ['confirm_mold'] }
+  assert.equal(validate({ action: 'confirm_mold' }, mold), null)
+  assert.equal(productionListActionSummary({ action: 'confirm_mold' }), '确认模具影像后进入「跟单提交产品影像」，由本单跟单员提交产品照片和视频。')
+  assert.doesNotThrow(() => assertProductionListAction(mold, 'confirm_mold', '待确认模具影像'))
+})
+
 test('CAD reassignment has a fixed target and requires a reason', () => {
   const current = { ...detail, status: '待提交CAD', actions: ['return_to_step'] }
   const input = { action: 'return_to_step', returnToStatus: '待指派跟单员', reason: '检查图纸' }

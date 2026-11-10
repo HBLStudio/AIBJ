@@ -15,6 +15,12 @@ test('decision outcomes use the shared flow and identify who handles the next st
   assert.match(productionActionOutcome(detail, 'submit_mold_photos'), /确认.*业务员/)
 })
 
+test('mold submission hands off to business confirmation and confirmation hands off to follower product media', () => {
+  const mold = { ...detail, orderType: '大货', status: '待提交模具影像' }
+  assert.equal(productionActionOutcome(mold, 'submit_mold_photos'), '本单进入「业务确认模具影像」，由本单业务员接手。')
+  assert.equal(productionActionOutcome({ ...mold, status: '待确认模具影像' }, 'confirm_mold'), '本单进入「跟单提交产品影像」，由本单跟单员接手。')
+})
+
 test('no unselected result is described as an already confirmed transition', () => {
   assert.match(productionActionOutcome(detail, 'confirm_cad'), /选择处理结果后/)
   assert.match(productionActionOutcome(detail, 'confirm_supplier'), /工费.*报价员.*合同.*采购员/)

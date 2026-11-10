@@ -23,7 +23,7 @@ async function mobileFixture(page: Page, extraTasks = 0, admin = false) {
     const request = route.request()
     const url = new URL(request.url())
     if (request.method() !== 'GET') control.writes++
-    if (url.pathname === '/api/auth/me') return route.fulfill({ json: { user: { unionId: 'mobile-owner', name: '手机用户', grayEnabled: true, roles: admin ? [{ code: 'super_admin', name: '超级管理员' }] : [{ code: 'order_follower', name: '跟单员' }, { code: 'sales', name: '业务员' }] } } })
+    if (url.pathname === '/api/auth/me') return route.fulfill({ json: { user: { unionId: 'mobile-owner', name: '手机用户', grayEnabled: true, roles: admin ? [{ code: 'super_admin', name: '超级管理员' }] : [{ code: 'order_follower', name: '跟单员' }] } } })
     if (url.pathname === '/api/production-media-tasks') {
       requests.push(url)
       if (control.fail) return route.fulfill({ status: 503, json: { error: 'database_not_configured' } })
@@ -36,7 +36,7 @@ async function mobileFixture(page: Page, extraTasks = 0, admin = false) {
     if (url.pathname.endsWith('/actions')) {
       submissions.push({ body: request.postDataJSON(), mobileMarker: request.headers()['x-aibj-mobile-production'] })
       const submitted = records.find((item) => url.pathname.includes('/' + item.id + '/') || url.pathname.includes('/' + item.businessId + '/'))
-      if (submitted) { submitted.status = '待确认样品'; submitted.actions = [] }
+      if (submitted) { submitted.status = submitted.status === '待提交模具影像' ? '待确认模具影像' : '待确认样品'; submitted.actions = [] }
       return route.fulfill({ json: { id: submitted?.id } })
     }
     if (request.method() === 'PATCH') {

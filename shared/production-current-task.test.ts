@@ -30,10 +30,10 @@ test('bulk follow-up tasks use bulk labels', () => {
   assert.equal(productionCurrentTask({ status: '待确认样品', orderType: '大货', canSales: true, canFollow: false }).primaryLabel, '业务确认大货')
 })
 
-test('sales submits mold media before bulk confirmation', () => {
-  const task = productionCurrentTask({ status: '待提交模具影像', orderType: '大货', canSales: true, canFollow: false })
+test('follower submits mold media before independent sales mold review', () => {
+  const task = productionCurrentTask({ status: '待提交模具影像', orderType: '大货', canSales: false, canFollow: true })
   assert.equal(task.primaryAction, 'submit_mold_photos')
-  assert.equal(task.primaryLabel, '业务提交模具影像')
+  assert.equal(task.primaryLabel, '跟单提交模具影像')
   assert.equal(task.needsFiles, 'sample')
 })
 
