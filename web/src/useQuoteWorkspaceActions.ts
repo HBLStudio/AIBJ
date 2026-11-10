@@ -2,6 +2,7 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { ApiError, requestBlob, requestJson, requestJsonWithIdempotency } from './apiClient'
 import { readableApiError } from './errorMessages'
 import { requestQuoteActionWithReconciliation } from './quoteActionReconcile'
+import { submitQuoteReviewBatch } from './quoteBatchSubmitReview'
 import { runMutationWithReadReconciliation } from './mutationReconcile'
 import { downloadBlob } from './downloadFile'
 import { type QuoteRow, MAX_QUOTE_EXPORT_RECORDS } from './quoteTypes'
@@ -97,16 +98,7 @@ export function useQuoteWorkspaceActions({
   }
 
   const submitBatchReview = async (items: BatchSubmitReviewItem[], targetUnionId: string, urgent = false): Promise<BatchSubmitReviewResult> => {
-    const results = await Promise.all(items.map(async (item) => {
-      try {
-        await requestQuoteActionWithReconciliation(item.recordId, { action: 'submit_review', targetUnionId, ...(urgent ? { urgent: true } : {}) })
-        return { recordId: item.recordId, message: null }
-      } catch (cause) {
-        return { recordId: item.recordId, message: readableApiError(cause, '提交失败，请稍后重试。') }
-      }
-    }))
-    const submittedIds = results.filter((result) => !result.message).map((result) => result.recordId)
-    const failures = results.filter((result): result is { recordId: string; message: string } => Boolean(result.message))
+    const { submittedIds, failures } = await submitQuoteReviewBatch(items, targetUnionId, urgent)
     if (submittedIds.length) {
       const submitted = new Set(submittedIds)
       setSelectedQuoteIds((current) => new Set([...current].filter((recordId) => !submitted.has(recordId))))

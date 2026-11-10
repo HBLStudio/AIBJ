@@ -1434,6 +1434,97 @@ test('batch submit previews only eligible quotes and confirms each original acti
   expect(actionRequests).toHaveLength(1)
 })
 
+for (const count of [30, 100]) {
+  test(`batch submit queues ${count} quotes and retries only the ones not submitted`, async ({ page }) => {
+    const quotes = Array.from({ length: count }, (_, i) => ({
+      ...quotePayload.quotes[0], feishuRecordId: `e2e-batch-${i + 1}`, localId: `e2e-batch-local-${i + 1}`,
+    }))
+    const allIds = quotes.map((quote) => quote.feishuRecordId)
+    const failures = count === 100 ? [allIds[3], allIds[96]] : []
+    const saved = new Set<string>()
+    const attempts = new Map<string, number>()
+    let active = 0
+    let peak = 0
+    let readsAfterGatewayTimeout = 0
+    await mockAuthenticatedList(page, async (route) => {
+      const params = new URL(route.request().url()).searchParams
+      if (params.get('idsOnly') === '1') return route.fulfill({ json: { ids: allIds, total: count } })
+      const size = Number(params.get('pageSize')) || 10
+      const start = ((Number(params.get('page')) || 1) - 1) * size
+      await route.fulfill({ json: {
+        quotes: quotes.slice(start, start + size).map((quote) => ({ ...quote, status: saved.has(quote.feishuRecordId) ? '报价审核' : '业务确认' })),
+        total: count,
+        summary: { all: count, businessConfirmation: count - saved.size, quoteReview: saved.size, approved: 0, returned: 0 },
+      } })
+    })
+    await page.route('**/api/quote-assignees*', (route) => route.fulfill({ json: { users: [{ unionId: 'e2e-quoter-union', name: '测试报价员' }] } }))
+    await page.route('**/api/quotes/batch-submit-review/preview', async (route) => {
+      const { recordIds } = route.request().postDataJSON()
+      expect(recordIds).toEqual(saved.size ? failures : allIds)
+      await route.fulfill({ json: {
+        eligible: quotes.filter((quote) => recordIds.includes(quote.feishuRecordId) && !saved.has(quote.feishuRecordId)).map((quote) => ({
+          ...quote, recordId: quote.feishuRecordId, targetUnionId: quote.quoterUnionId, targetName: quote.quoter,
+        })),
+        excludedCount: 0,
+      } })
+    })
+    await page.route(`**/api/quotes/${allIds[0]}`, async (route) => {
+      readsAfterGatewayTimeout++
+      await route.fulfill({ json: { status: saved.has(allIds[0]) ? '报价审核' : '业务确认' } })
+    })
+    await page.route('**/api/quotes/e2e-batch-*/actions', async (route) => {
+      const recordId = new URL(route.request().url()).pathname.split('/').at(-2)!
+      const attempt = (attempts.get(recordId) ?? 0) + 1
+      attempts.set(recordId, attempt)
+      const overloaded = ++active > 3
+      peak = Math.max(peak, active)
+      try {
+        expect(route.request().postDataJSON()).toEqual({ action: 'submit_review', targetUnionId: 'e2e-quoter-union' })
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        if (overloaded || (attempt === 1 && failures.includes(recordId))) {
+          await route.fulfill({ status: 500, json: { error: 'internal_error' } })
+          return
+        }
+        expect(saved.has(recordId)).toBe(false)
+        saved.add(recordId)
+        const lostResponse = count === 100 && recordId === allIds[0]
+        await route.fulfill({ status: lostResponse ? 504 : 200, json: lostResponse ? { error: 'gateway_timeout' } : { ok: true } })
+      } finally { active-- }
+    })
+
+    await page.goto('/quotes')
+    const header = page.locator('[data-workspace-select-all="quote"]')
+    await expect(header).toBeEnabled()
+    await header.click()
+    await expect(header).toHaveAttribute('data-select-state', 'page')
+    await header.click()
+    await expect(page.getByText(`已选择 ${count} 条（全部）`)).toBeVisible()
+    const confirm = page.getByRole('dialog', { name: '确认批量提交审核' })
+    const result = page.getByRole('dialog', { name: '批量提交结果' })
+    await page.getByRole('button', { name: '提交审核', exact: true }).click()
+    await confirm.getByRole('button', { name: `确认提交 ${count} 条` }).click()
+    await expect(confirm.getByRole('button', { name: '提交中...' })).toBeDisabled()
+    await expect(result).toBeVisible({ timeout: 15_000 })
+    expect(peak).toBeLessThanOrEqual(3)
+    expect(attempts.size).toBe(count)
+    if (failures.length) {
+      await expect(result).toContainText('已成功提交 98 条，2 条未提交。')
+      expect(readsAfterGatewayTimeout).toBe(1)
+      for (const id of failures) await expect(result.getByRole('alert')).toContainText(id)
+      await page.screenshot({ path: `.tmp/batch-submit-${count}-${test.info().project.name}.png` })
+      await result.getByRole('button', { name: '完成' }).click()
+      await expect(page.getByText(/^已选择 2 条/)).toBeVisible()
+      await page.getByRole('button', { name: '提交审核', exact: true }).click()
+      await confirm.getByRole('button', { name: '确认提交 2 条' }).click()
+      await expect(result).toContainText('已成功提交 2 条。')
+    } else {
+      await expect(result).toContainText('已成功提交 30 条。')
+    }
+    expect(saved.size).toBe(count)
+    for (const id of allIds) expect(attempts.get(id)).toBe(failures.includes(id) ? 2 : 1)
+  })
+}
+
 for (const sourceType of ['quote', 'labor'] as const) {
 test(`batch sync selects one matching ${sourceType} source and applies the existing draft flow to every target`, async ({ page }) => {
   const batchPayload = {
