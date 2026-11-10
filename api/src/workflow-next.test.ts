@@ -75,7 +75,7 @@ test('salesperson workflow next returns a previous pending quote they can submit
     if (sql.includes('FROM quotes q') && sql.includes('LIMIT 1')) {
       assert.equal(sql.includes("q.status = ANY("), true)
       assert.equal(sql.includes("识别状态"), true)
-      assert.equal(sql.includes('quote_position.position < current_quote.position'), true)
+      assert.equal(sql.includes('quote_position.position > current_quote.position'), true)
       assert.equal((values ?? []).includes('rec-current'), true)
       assert.deepEqual((values ?? []).find((value) => Array.isArray(value)), ['business_confirmation', 'returned'])
       return { rows: [{ record_id: 'rec-next' }] }
@@ -100,7 +100,8 @@ test('quoter workflow next only looks at assigned quotes under review', async ()
       assert.deepEqual((values ?? []).find((value) => Array.isArray(value)), ['quote_review'])
       assert.equal((values ?? []).includes('on_quoter'), true)
       assert.equal(sql.includes("识别状态"), true)
-      assert.equal(sql.includes('current_quote.ordinary_group, current_quote.position'), true)
+      assert.equal(sql.includes('quote_position.position > current_quote.position'), true)
+      assert.equal(sql.includes('< current_quote.ordinary_group'), true)
       return { rows: [] }
     }
     return null

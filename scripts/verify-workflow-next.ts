@@ -48,7 +48,7 @@ try {
     ($2, 'rec-next', 'business_confirmation', $6, $5),
     ($3, 'rec-farther', 'business_confirmation', $6, $5),
     ($4, 'rec-later-position', 'business_confirmation', $6, $5)`, [id(1), id(2), id(3), id(4), actorId, payload])
-  await client.query('INSERT INTO pg_temp.quote_list_positions VALUES ($1, 3), ($2, 2), ($3, 1), ($4, 4)', [id(1), id(2), id(3), id(4)])
+  await client.query('INSERT INTO pg_temp.quote_list_positions VALUES ($1, 3), ($2, 4), ($3, 5), ($4, 2)', [id(1), id(2), id(3), id(4)])
   await client.query("INSERT INTO pg_temp.quote_quoter_access VALUES ($1, 'on_verification')", [id(1)])
   for (const [module, recordId, businessId] of [
     ['quotation', id(1), 'BJ202610290001'], ['quotation', id(2), 'BJ202610290002'],

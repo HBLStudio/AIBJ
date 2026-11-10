@@ -80,8 +80,8 @@ test('quote status list, filters and live events agree on isolated PostgreSQL', 
   await t.test('list and live row expose an issued contract and independent production membership', async () => {
     const body = await list()
     assert.deepEqual(smallRows(body.quotes), [
-      [id(1), '已下发供应商', true], [id(2), '已下发供应商', false],
-      [id(3), '已下生产单', true], [id(4), '未下发供应商', false],
+      [id(4), '未下发供应商', false], [id(3), '已下生产单', true],
+      [id(2), '已下发供应商', false], [id(1), '已下发供应商', true],
     ])
     assert.equal(body.summary.sent, 2)
     assert.equal(body.summary.productionOrdered, 2)
@@ -91,10 +91,10 @@ test('quote status list, filters and live events agree on isolated PostgreSQL', 
   })
 
   await t.test('column filters and export selection include issued rows while production category overlaps', async () => {
-    assert.deepEqual((await list(filter('已下发供应商'))).quotes.map(row => row.localId), [id(1), id(2)])
+    assert.deepEqual((await list(filter('已下发供应商'))).quotes.map(row => row.localId), [id(2), id(1)])
     assert.deepEqual((await list(filter('已下生产单'))).quotes.map(row => row.localId), [id(3)])
-    assert.deepEqual((await list({ status: 'production_ordered' })).quotes.map(row => row.localId), [id(1), id(3)])
-    assert.deepEqual((await list({ status: 'sent' })).quotes.map(row => row.localId), [id(1), id(2)])
+    assert.deepEqual((await list({ status: 'production_ordered' })).quotes.map(row => row.localId), [id(3), id(1)])
+    assert.deepEqual((await list({ status: 'sent' })).quotes.map(row => row.localId), [id(2), id(1)])
     const response = await app.inject({ method: 'GET', url: `/api/quotes?${new URLSearchParams({ ...filter('已下发供应商'), idsOnly: 'true' })}`, headers: { cookie: 'test_session=status-test' } })
     assert.equal(response.statusCode, 200, response.body)
     assert.deepEqual(response.json().ids, ['rec-status-1', 'rec-status-2'])
@@ -105,7 +105,7 @@ test('quote status list, filters and live events agree on isolated PostgreSQL', 
     const expected = (await client.query(`SELECT id FROM (VALUES
       ($1::uuid, '已下发供应商', 1), ($2::uuid, '已下发供应商', 2),
       ($3::uuid, '已下生产单', 3), ($4::uuid, '未下发供应商', 4)
-    ) expected(id, label, position) ORDER BY label, position`, [id(1), id(2), id(3), id(4)])).rows.map(row => row.id)
+    ) expected(id, label, position) ORDER BY label, position DESC`, [id(1), id(2), id(3), id(4)])).rows.map(row => row.id)
     assert.deepEqual(all, expected)
     const pages: string[] = []
     for (const page of ['1', '2']) pages.push(...(await list({ sortField: 'orderStatus', sortDirection: 'asc', page, pageSize: '2' })).quotes.map(row => row.localId))

@@ -15,7 +15,7 @@ function quote(id: string, overrides: Partial<QuoteRow> = {}): QuoteRow {
   }
 }
 
-const historicalIds = Array.from({ length: 11 }, (_, index) => `BJ-历史-${String(index + 1).padStart(2, '0')}`)
+const historicalIds = Array.from({ length: 11 }, (_, index) => `BJ-历史-${String(11 - index).padStart(2, '0')}`)
 const visibleRows = (page: Page) => page.locator('tbody tr:not([aria-hidden])')
 const visibleIds = (page: Page) => visibleRows(page).getByRole('checkbox')
 const pagination = (page: Page) => page.locator('[data-workspace-pagination]')
@@ -80,7 +80,7 @@ async function copyFromList(page: Page, source: QuoteRow) {
   await dialog.getByRole('button', { name: '确定', exact: true }).click()
 }
 
-test('copies across a page boundary, appends new quotes and refills the page after deletion', async ({ page }, testInfo) => {
+test('copies below a source across a page boundary, puts new quotes first and refills after deletion', async ({ page }, testInfo) => {
   const records = historicalIds.map((id) => quote(id))
   const source = records[9]!
   const copy = quote('BJ-复制-10')
@@ -99,21 +99,25 @@ test('copies across a page boundary, appends new quotes and refills the page aft
   expect([...secondPageRequest.keys()].filter((key) => key.startsWith('after'))).toEqual([])
   await expect(page.getByText('已选择 1 条（含其他页）')).toBeVisible()
 
-  records.push(appended)
+  records.unshift(appended)
   await emit(page, 'created', appended)
-  await expectPage(page, 11, [copy.businessId!, historicalIds[10]!, appended.businessId!])
+  await expectPage(page, 11, [source.businessId!, copy.businessId!, historicalIds[10]!])
+  await page.getByRole('button', { name: '上一页', exact: true }).click()
+  await expectPage(page, 1, [appended.businessId!, ...historicalIds.slice(0, 9)])
+  await page.getByRole('button', { name: '下一页', exact: true }).click()
+  await expectPage(page, 11, [source.businessId!, copy.businessId!, historicalIds[10]!])
   await page.screenshot({ path: testInfo.outputPath('报价第二页-复制后新增.png') })
 
-  await page.getByRole('checkbox', { name: `选择报价 ${appended.businessId}` }).check()
-  const deleted = records.shift()!
+  await page.getByRole('checkbox', { name: `选择报价 ${copy.businessId}` }).check()
+  const deleted = records.splice(1, 1)[0]!
   await emit(page, 'deleted', deleted)
-  await expectPage(page, 11, [historicalIds[10]!, appended.businessId!])
+  await expectPage(page, 11, [copy.businessId!, historicalIds[10]!])
   await expect(pagination(page)).toContainText('共 12 条')
-  await expect(page.getByRole('checkbox', { name: `选择报价 ${appended.businessId}` })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: `选择报价 ${copy.businessId}` })).toBeChecked()
   await expect(page.getByText('已选择 1 条', { exact: true })).toBeVisible()
 
-  records.splice(records.indexOf(appended), 1)
-  await emit(page, 'deleted', appended)
+  records.splice(records.indexOf(copy), 1)
+  await emit(page, 'deleted', copy)
   await expectPage(page, 11, [historicalIds[10]!])
   await expect(pagination(page)).toContainText('共 11 条')
   await expect(page.getByRole('button', { name: '取消选择' })).toHaveCount(0)
@@ -121,7 +125,7 @@ test('copies across a page boundary, appends new quotes and refills the page aft
   const last = records.pop()!
   await emit(page, 'deleted', last)
   await expect(page.getByRole('textbox', { name: '页码' })).toHaveValue('1')
-  await expectPage(page, 1, [...historicalIds.slice(1, 10), copy.businessId!])
+  await expectPage(page, 1, [appended.businessId!, ...historicalIds.slice(1, 10)])
 })
 
 test('uses the same order for the visible subset and renumbers search results', async ({ page, context }) => {
@@ -145,15 +149,15 @@ test('keeps urgent quotes in shared order, copies into the normal group and rest
   const urgent1 = quote('BJ-B', { sku: 'B', status: '报价审核', urgentAt: '2026-11-09T00:00:00.000Z' })
   const ordinary = quote('BJ-C', { sku: 'C' })
   const urgent2 = quote('BJ-D', { sku: 'D', status: '报价审核', urgentAt: '2026-11-10T00:00:00.000Z' })
-  const records = [first, urgent1, ordinary, urgent2]
+  const records = [urgent2, ordinary, urgent1, first]
   const copy = quote('BJ-B-副本', { sku: 'BB' })
   const requests = await mockOrder(page, records)
   await mockCopy(page, records, urgent1, copy)
 
   await page.goto('/quotes')
-  await expectPage(page, 1, ['BJ-B', 'BJ-D', 'BJ-A', 'BJ-C'])
+  await expectPage(page, 1, ['BJ-D', 'BJ-B', 'BJ-C', 'BJ-A'])
   await copyFromList(page, urgent1)
-  await expectPage(page, 1, ['BJ-B', 'BJ-D', 'BJ-A', 'BJ-B-副本', 'BJ-C'])
+  await expectPage(page, 1, ['BJ-D', 'BJ-B', 'BJ-C', 'BJ-B-副本', 'BJ-A'])
   await expect(visibleRows(page).nth(0)).toHaveAttribute('data-urgent', 'true')
   await expect(visibleRows(page).nth(1)).toHaveAttribute('data-urgent', 'true')
   await expect(visibleRows(page).nth(3)).not.toHaveAttribute('data-urgent', 'true')
@@ -162,10 +166,10 @@ test('keeps urgent quotes in shared order, copies into the normal group and rest
   first.status = '报价审核'
   first.urgentAt = '2026-11-10T12:00:00.000Z'
   await emit(page, 'updated', first)
-  await expectPage(page, 1, ['BJ-A', 'BJ-B', 'BJ-D', 'BJ-B-副本', 'BJ-C'])
+  await expectPage(page, 1, ['BJ-D', 'BJ-B', 'BJ-A', 'BJ-C', 'BJ-B-副本'])
   first.urgentAt = null
   await emit(page, 'updated', first)
-  await expectPage(page, 1, ['BJ-B', 'BJ-D', 'BJ-A', 'BJ-B-副本', 'BJ-C'])
+  await expectPage(page, 1, ['BJ-D', 'BJ-B', 'BJ-C', 'BJ-B-副本', 'BJ-A'])
 
   await page.getByRole('button', { name: '筛选SKU', exact: true }).click()
   await page.getByRole('dialog', { name: '列筛选' }).getByRole('button', { name: '降序', exact: true }).click()
@@ -173,5 +177,5 @@ test('keeps urgent quotes in shared order, copies into the normal group and rest
   await expectPage(page, 1, ['BJ-D', 'BJ-C', 'BJ-B-副本', 'BJ-B', 'BJ-A'])
   await page.getByTitle('清除SKU排序', { exact: true }).click()
   await expect.poll(() => requests.at(-1)?.get('sortField')).toBeNull()
-  await expectPage(page, 1, ['BJ-B', 'BJ-D', 'BJ-A', 'BJ-B-副本', 'BJ-C'])
+  await expectPage(page, 1, ['BJ-D', 'BJ-B', 'BJ-C', 'BJ-B-副本', 'BJ-A'])
 })

@@ -104,7 +104,7 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
 
   await t.test('sales, quoter and admin retain their own visibility while sharing the urgent and ordinary order', async () => {
     await quote(1, 10, { status: 'business_confirmation' })
-    await quote(9, 20, { status: 'business_confirmation' }) // new copy immediately after an older source
+    await quote(9, 5, { status: 'business_confirmation' }) // copy below its source in descending order
     await quote(2, 30)
     await quote(3, 40, { urgentAt: urgentEarly, customer: 'B' })
     await quote(4, 50, { urgentAt: urgentLate })
@@ -113,27 +113,28 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
     await quote(7, 80, { deleted: true, urgentAt: urgentLate })
     await quote(8, 90, { status: 'business_confirmation', urgentAt: urgentLate })
     roles = ['sales']
-    await list({ pageSize: '3' }, [3, 4, 1], 7)
-    await list({ page: '2', pageSize: '3' }, [9, 2, 6], 7)
-    await list({ status: '报价审核' }, [3, 4, 2, 6], 4)
+    await list({ pageSize: '3' }, [4, 3, 8], 7)
+    await list({ page: '2', pageSize: '3' }, [6, 2, 1], 7)
+    await list({ page: '3', pageSize: '3' }, [9], 7)
+    await list({ status: '报价审核' }, [4, 3, 6, 2], 4)
     roles = ['quoter']
-    await list({}, [3, 4, 2], 3)
+    await list({}, [4, 3, 2], 3)
     roles = ['super_admin']
-    await list({}, [3, 4, 5, 1, 9, 2, 6, 8], 8)
+    await list({}, [5, 4, 3, 8, 6, 2, 1, 9], 8)
   })
 
   await t.test('old cursor coordinates do not change page results or totals', async () => {
     roles = ['sales']
     const oldCursor = { afterCreatedAt: '2020-01-01T00:00:00Z', afterId: id(9), afterBatchId: id(99), afterSeq: '1' }
-    await list({ status: '业务确认', page: '2', pageSize: '1', ...oldCursor }, [9], 3)
-    await list({ status: '业务确认', pageSize: '1' }, [1], 3)
+    await list({ status: '业务确认', page: '2', pageSize: '1', ...oldCursor }, [1], 3)
+    await list({ status: '业务确认', pageSize: '1' }, [8], 3)
   })
 
   await t.test('explicit and view sorts preserve their order, with shared positions for ties and default restored on clear', async () => {
     roles = ['sales']
-    await list({ sortField: 'customer', sortDirection: 'asc' }, [1, 9, 2, 4, 6, 8, 3], 7)
-    await list({ sortRules: JSON.stringify([{ field: 'customer', direction: 'desc' }]) }, [3, 1, 9, 2, 4, 6, 8], 7)
-    await list({}, [3, 4, 1, 9, 2, 6, 8], 7)
+    await list({ sortField: 'customer', sortDirection: 'asc' }, [8, 6, 4, 2, 1, 9, 3], 7)
+    await list({ sortRules: JSON.stringify([{ field: 'customer', direction: 'desc' }]) }, [3, 8, 6, 4, 2, 1, 9], 7)
+    await list({}, [4, 3, 8, 6, 2, 1, 9], 7)
   })
 
   await t.test('submit uses the source position after the status changes, skips hidden and recognizing quotes, and rejects hidden anchors', async () => {
@@ -146,9 +147,10 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
     await quote(16, 60, { status: 'business_confirmation' })
     await quote(17, 70, { hiddenOwner: true })
     roles = ['sales']
-    for (const current of [businessId(15), 'rec-15', id(15)]) await previous('submit_review', current, 12)
+    for (const current of [businessId(15), 'rec-15', id(15)]) await previous('submit_review', current, 16)
     await previous('submit_review', businessId(17), null)
-    await previous('submit_review', businessId(10), null)
+    await previous('submit_review', businessId(10), 12)
+    await previous('submit_review', businessId(16), null)
     await previous('submit_review', businessId(99), null)
   })
 
@@ -166,7 +168,7 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
     await client.query("INSERT INTO audit_logs VALUES ($1, $2, 'quote', $3, 'quote.approve', $4, $5)",
       [id(201), id(100), id(26), urgentLate, { status: 'quote_review', urgentAt: urgentEarly }])
     roles = ['quoter']
-    await previous('approve', businessId(26), 21)
+    await previous('approve', businessId(26), 27)
     assert.ok(workflowLookup)
     const { rows } = await client.query<{ 'QUERY PLAN': Array<{ Plan: ExplainNode }> }>(
       `EXPLAIN (ANALYZE, FORMAT JSON) ${workflowLookup.sql}`, workflowLookup.values,
@@ -175,11 +177,12 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
       .filter(node => node['Relation Name'] === 'audit_logs')
       .map(node => node['Actual Loops'])
     assert.deepEqual(auditLoops, [1])
-    await previous('approve', businessId(21), null)
-    await previous('approve', businessId(20), 27) // first ordinary row follows the urgent group
+    await previous('approve', businessId(21), 27)
+    await previous('approve', businessId(27), null)
+    await previous('approve', businessId(20), 25)
     await client.query("INSERT INTO audit_logs VALUES ($1, $2, 'quote', $3, 'quote.approve', $4, $5)",
       [id(202), id(100), id(26), '2026-10-03T08:00:00Z', { status: 'quote_review' }])
-    await previous('approve', businessId(26), 25) // latest old audit lacks a snapshot; do not use an earlier approval
+    await previous('approve', businessId(26), 21) // ordinary anchor follows the last urgent row
     await client.query('DELETE FROM quote_quoter_access WHERE quote_id = $1', [id(26)])
     await previous('approve', businessId(26), null)
   })
