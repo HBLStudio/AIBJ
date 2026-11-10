@@ -41,7 +41,9 @@ export async function sendBusinessNotification(pool: Pool, config: AppConfig, no
       recordId: notification.business_id || notification.entity_id || notificationId,
       recordLabel: notification.entity_id ? copy.recordLabel : '通知 ID',
       createdAt: notification.created_at,
-      actionUrl: notification.action_url,
+      actionUrl: notification.notification_type.startsWith('production.')
+        ? `${(config.PUBLIC_BASE_URL ?? config.WEB_BASE_URL).replace(/\/$/, '')}/production-orders`
+        : notification.action_url,
     })
     // Keep the existing UUID when converting queued text jobs to cards.
     messageId = await sendInteractiveMessage(config, notification.recipient_union_id, card, feishuTextNotificationUuid(notification.notification_type, notificationId))

@@ -18,15 +18,15 @@ test('business notifications send cards with stable IDs, times and union-id reci
     if (failSend) return Response.json({ code: 10001, msg: 'test_send_failed' })
     return Response.json({ code: 0, data: { message_id: 'om-test' } })
   })
-  const config = loadConfig({ NODE_ENV: 'test', FEISHU_APP_ID: 'test-app', FEISHU_APP_SECRET: 'test-secret' })
-  const types = ['quote.comment', 'labor.comment', 'production.comment', 'production.submit_cad', 'quote.approve', 'quote.return', 'quote.transfer', 'quote.approved_updated', 'quote.recognition_success', 'quote.recognition_timeout', 'quote.pre_recognition', 'alert.aggregate.summary']
+  const config = loadConfig({ NODE_ENV: 'test', FEISHU_APP_ID: 'test-app', FEISHU_APP_SECRET: 'test-secret', PUBLIC_BASE_URL: 'https://aibj.example/', WEB_BASE_URL: 'http://127.0.0.1:5174' })
+  const types = ['quote.comment', 'labor.comment', 'production.comment', 'production.submit_cad', 'production.procurement_ordered', 'quote.approve', 'quote.return', 'quote.transfer', 'quote.approved_updated', 'quote.recognition_success', 'quote.recognition_timeout', 'quote.pre_recognition', 'alert.aggregate.summary']
   for (const type of types) {
     let persistedMessage: string | null = null
     let updates = 0
     const pool = { query: async (sql: string, params: unknown[]) => {
       if (sql.includes('FROM notifications')) {
         assert.match(sql, /delivery_channel = 'feishu'/)
-        return { rows: [{ notification_type: type, recipient_union_id: 'on-recipient', title: '待处理', body: '已有业务更新。', entity_id: 'business-id-1', created_at: '2026-10-26T02:05:09Z', action_url: 'https://aibj.example/detail/1', feishu_message_id: persistedMessage }] }
+        return { rows: [{ notification_type: type, recipient_union_id: 'on-recipient', title: '待处理', body: '已有业务更新。', entity_id: 'business-id-1', created_at: '2026-10-26T02:05:09Z', action_url: type.startsWith('production.') ? 'https://aibj.example/production-orders/business-id-1?from=notification' : 'https://aibj.example/detail/1', feishu_message_id: persistedMessage }] }
       }
       assert.match(sql, /feishu_status = 'sent'/)
       persistedMessage = params[1] as string
@@ -47,6 +47,9 @@ test('business notifications send cards with stable IDs, times and union-id reci
     assert.equal(card.schema, '2.0')
     assert.match(JSON.stringify(card), /business-id-1/)
     assert.match(JSON.stringify(card), /2026-10-26 10:05:09/)
+    const button = card.body.elements.at(-1)
+    assert.deepEqual(button.behaviors, [{ type: 'open_url', default_url: type.startsWith('production.') ? 'https://aibj.example/production-orders' : 'https://aibj.example/detail/1' }], type)
+    if (type.startsWith('production.')) assert.equal(button.text.content, '查看生产列表', type)
   }
   let updates = 0
   const failingPool = { query: async (sql: string) => {
