@@ -9,7 +9,7 @@ import {
 } from "./k-gold-plain-chain.js";
 import { pearlLiveAmount } from "./pearl-pricing.js";
 import { parseRecognitionResult } from "./recognition.js";
-import { readQuoteCastingWeight } from "./quote-casting-weight.js";
+import { readQuoteCastingWeight, validateQuoteCastingWeight } from "./quote-casting-weight.js";
 import { getGoldValueRule, isGoldMaterial, isSilverMaterial } from "./quote-material.js";
 import { normalizeQuoteCalculationRows, type QuoteCalculationRow } from './quote-calculation-rows.js';
 export { normalizeQuoteCalculationRows, type QuoteCalculationRow } from './quote-calculation-rows.js';
@@ -342,6 +342,8 @@ function liveRowAmount(row: QuoteCalculationRow, fields: Record<string, unknown>
 
 /** Validate inputs that must be present before a quote calculation is saved. */
 export function validateQuoteCalculationInputs(material: string, fields: Record<string, unknown>, rows: QuoteCalculationRow[]) {
+  const castingError = validateQuoteCastingWeight(material, fields);
+  if (castingError) return castingError;
   for (const row of rows) {
     if (row.groupKey !== "石头明细") continue;
     const stone = `${stoneMaterialText(row)} ${row.auxiliaryInfo ?? ""}`;

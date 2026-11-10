@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { KGoldPlainChainSnapshot } from '../../shared/k-gold-plain-chain'
+import { parseQuoteCastingWeight } from '../../shared/quote-casting-weight'
 import type { ProductDraft } from './QuoteProductInfo'
 import { requestJson, requestJsonWithIdempotency } from './apiClient'
 import { combinedSaveError, readableApiError } from './errorMessages'
@@ -50,10 +51,25 @@ export async function saveQuoteDetailChanges({ globalSaving, globalCanSave, setG
       lastError ??= reason instanceof Error ? reason : new Error(fallback)
     }
     try {
+      // Pricing and sync validate persisted weight, so first commit an explicit
+      // correction. Do not reload pricing here: its pending gold price must survive.
+      const correctedWeight = pendingProductFields.castingWeight
+      if (pendingProductDirty && correctedWeight !== undefined
+        && (correctedWeight.trim() === '' || parseQuoteCastingWeight(correctedWeight) !== null)
+        && (pricingSave?.canSave || syncDraftId)) {
+        await saveProductFields({ castingWeight: correctedWeight })
+        savedAny = true
+        delete pendingProductFields.castingWeight
+        pendingProductDirty = Object.keys(pendingProductFields).length > 0
+      }
       // Sync, product and detail writes validate the complete calculation against
       // persisted inputs. Stop here on failure so a sync refresh cannot lose edits.
       if (pricingSave?.canSave) {
-        if (!await pricingSave.save()) throw new Error('保存报价输入失败，请稍后重试')
+        try {
+          if (!await pricingSave.save()) throw new Error('保存报价输入失败，请稍后重试')
+        } catch (reason) {
+          throw combinedSaveError(savedAny, reason, '保存报价输入失败，请稍后重试')
+        }
         savedAny = true
       }
       if (syncDraftId) {

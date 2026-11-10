@@ -4,6 +4,7 @@ import type { Pool } from 'pg'
 import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
 import { quotePublicRef } from '../../shared/job-labels.js'
+import { validateQuoteCastingWeight } from '../../shared/quote-casting-weight.js'
 import { getSessionUser } from './feishu-auth.js'
 import { enqueueJob } from './job-enqueue.js'
 import { hasPolicyAction } from './permission-policies.js'
@@ -73,6 +74,14 @@ export async function registerQuoteWorkflowRoutes(app: FastifyInstance, config: 
       if (action === 'submit_review' && parseQuotePayload(current.payload).fields.识别状态 === '识别中') {
         await client.query('ROLLBACK')
         return reply.code(409).send({ error: 'quote_recognition_in_progress' })
+      }
+      if (action === 'approve') {
+        const fields = parseQuotePayload(current.payload).fields
+        const weightError = validateQuoteCastingWeight(String(fields.材质 ?? ''), fields)
+        if (weightError) {
+          await client.query('ROLLBACK')
+          return reply.code(400).send({ error: weightError })
+        }
       }
       const urgentMode = quoteUrgentMode(action, urgent)
       if (urgentMode === 'set') {

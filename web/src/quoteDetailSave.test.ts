@@ -60,6 +60,93 @@ test('persists pending gold price before applying sync and saving product/detail
   assert.equal(state.recordRefreshes, 1)
 })
 
+for (const sync of [false, true]) {
+  test(`saves corrected weight before pending pricing${sync ? ' and sync' : ''} without refreshing away gold draft`, async (t) => {
+    const writes: Array<string | Record<string, string>> = []
+    let persistedWeight = '2.0g以内'
+    const { context, state } = fixture({
+      syncDraftId: sync ? 'sync-draft' : null,
+      productDirty: true, changedProductFields: { castingWeight: '2.0', customer: '新客户' },
+      saveProductFields: async fields => { writes.push(fields); persistedWeight = fields.castingWeight ?? persistedWeight },
+      detailSave: { canSave: true, saving: false, save: async () => { writes.push('detail'); return true } },
+    })
+    context.productDraft.castingWeight = '2.0'
+    context.productDraft.customer = '新客户'
+    context.pricingSave = { canSave: true, saving: false, save: async () => {
+      writes.push('pricing')
+      assert.equal(state.pricingRefreshes, 0, 'gold draft must not be reloaded before its save')
+      if (persistedWeight !== '2.0') throw new ApiError('quote_casting_weight_invalid', 400, 'quote_casting_weight_invalid', null)
+      return true
+    } }
+    t.mock.method(globalThis, 'fetch', async (url: string) => {
+      if (url.endsWith('/sync-drafts/apply')) { writes.push('sync'); return Response.json({ applied: true }) }
+      return Response.json({ ...quote, castingWeight: persistedWeight })
+    })
+    assert.equal(await saveQuoteDetailChanges(context), true)
+    assert.deepEqual(writes, [{ castingWeight: '2.0' }, 'pricing', ...(sync ? ['sync'] : []), { customer: '新客户' }, 'detail'])
+    assert.equal(state.pricingRefreshes, sync ? 1 : 0)
+    assert.deepEqual(context.changedProductFields, { castingWeight: '2.0', customer: '新客户' })
+    assert.equal(state.saving, false)
+  })
+}
+
+test('corrected weight is saved before sync even without a pricing change', async (t) => {
+  const writes: Array<string | Record<string, string>> = []
+  const { context } = fixture({
+    productDirty: true, changedProductFields: { castingWeight: '0' },
+    saveProductFields: async fields => { writes.push(fields) },
+  })
+  context.productDraft.castingWeight = '0'
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url.endsWith('/sync-drafts/apply')) { writes.push('sync'); return Response.json({ applied: true }) }
+    return Response.json({ ...quote, castingWeight: '0' })
+  })
+  assert.equal(await saveQuoteDetailChanges(context), true)
+  assert.deepEqual(writes, [{ castingWeight: '0' }, 'sync'])
+})
+
+test('failed weight prerequisite blocks pricing, sync and details without reporting partial success', async (t) => {
+  const reason = new ApiError('quote_casting_weight_invalid', 400, 'quote_casting_weight_invalid', 'weight-failed')
+  const writes: string[] = []
+  const { context, state } = fixture({
+    productDirty: true, changedProductFields: { castingWeight: '2.0' },
+    saveProductFields: async () => { writes.push('weight'); throw reason },
+    pricingSave: { canSave: true, saving: false, save: async () => { writes.push('pricing'); return true } },
+    detailSave: { canSave: true, saving: false, save: async () => { writes.push('detail'); return true } },
+  })
+  t.mock.method(globalThis, 'fetch', async () => { writes.push('sync'); return Response.json({}) })
+  await assert.rejects(saveQuoteDetailChanges(context), error => error === reason)
+  assert.deepEqual(writes, ['weight'])
+  assert.equal(state.pricingRefreshes, 0)
+  assert.equal(state.recordRefreshes, 0)
+  assert.equal(state.draftId, 'sync-draft')
+  assert.equal(state.saving, false)
+})
+
+for (const throws of [false, true]) {
+  test(`pricing ${throws ? 'exception' : 'failure'} after corrected weight reports partial success and keeps other edits`, async (t) => {
+    const writes: Array<string | Record<string, string>> = []
+    const { context, state } = fixture({
+      productDirty: true, changedProductFields: { castingWeight: '2.0', customer: '新客户' },
+      saveProductFields: async fields => { writes.push(fields) },
+      pricingSave: { canSave: true, saving: false, save: async () => {
+        writes.push('pricing')
+        if (throws) throw new ApiError('unauthorized', 401, 'unauthorized', 'pricing-failed')
+        return false
+      } },
+      detailSave: { canSave: true, saving: false, save: async () => assert.fail('detail must wait') },
+    })
+    t.mock.method(globalThis, 'fetch', async () => assert.fail('sync must wait'))
+    await assert.rejects(saveQuoteDetailChanges(context), /部分内容保存失败/)
+    assert.deepEqual(writes, [{ castingWeight: '2.0' }, 'pricing'])
+    assert.deepEqual(context.changedProductFields, { castingWeight: '2.0', customer: '新客户' })
+    assert.equal(state.pricingRefreshes, 0)
+    assert.equal(state.recordRefreshes, 1)
+    assert.equal(state.draftId, 'sync-draft')
+    assert.equal(state.saving, false)
+  })
+}
+
 test('sync refresh compares the draft against the latest saved product weight', async (t) => {
   const { context } = fixture({ saveProductFields: async () => assert.fail('synced weight must not be saved again') })
   context.productDraft.castingWeight = '23.5'

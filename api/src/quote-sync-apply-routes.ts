@@ -126,7 +126,7 @@ export function registerQuoteSyncApplyRoutes(app: FastifyInstance, config: AppCo
       if (code === 'sync_draft_forbidden') return reply.code(403).send({ error: code })
       if (code === 'sync_draft_already_applied') return reply.code(409).send({ error: code })
       if (code === 'quote_read_only') return reply.code(403).send({ error: code })
-      if (code === 'quote_stone_weight_required') return reply.code(400).send({ error: code })
+      if (code === 'quote_stone_weight_required' || code === 'quote_casting_weight_invalid') return reply.code(400).send({ error: code })
       if (code === 'sync_material_style_mismatch' || code === 'sync_material_not_allowed' || code === 'sync_material_group_mismatch') return reply.code(409).send({ error: code })
       if (code === 'quote_not_found') return reply.code(404).send({ error: code })
       request.log.error({ err: error, quoteId: target.id, draftId }, 'Sync draft apply failed')

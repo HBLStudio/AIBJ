@@ -1,4 +1,5 @@
 import { parseRecognitionResult } from './recognition.js'
+import { hasCastingWeight } from './casting-rules.js'
 
 export type QuoteCastingWeightState = 'none' | 'top_only' | 'recognition_only' | 'consistent' | 'conflict' | 'invalid'
 
@@ -36,6 +37,12 @@ export function quoteCastingWeightValue(fields: Record<string, unknown>): unknow
 
 export function readQuoteCastingWeight(fields: Record<string, unknown>): number | null {
   return parseQuoteCastingWeight(quoteCastingWeightValue(fields))
+}
+
+export function validateQuoteCastingWeight(material: string, fields: Record<string, unknown>) {
+  if (!hasCastingWeight(material, String(fields.款式 ?? ''))) return null
+  const value = quoteCastingWeightValue(fields)
+  return !empty(value) && parseQuoteCastingWeight(value) === null ? 'quote_casting_weight_invalid' as const : null
 }
 
 export function setQuoteCastingWeight(fields: Record<string, unknown>, value: string): void {

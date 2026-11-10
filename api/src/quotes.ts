@@ -162,13 +162,13 @@ export async function registerQuoteRoutes(app: FastifyInstance, config: AppConfi
       const version = Number(locked.rows[0]!.version ?? 1) + 1
       fields.本地版本 = version
       payload.fields = fields
+      const pricing = await resolveQuotePricing(client, { ...lockedQuote, payload, version })
+      const validationError = validateQuoteCalculationInputs(String(fields.材质 ?? ''), pricing.calculation.inputs.fields, pricing.calculation.inputs.rows)
+      if (validationError) throw new Error(validationError)
       await client.query(
         `UPDATE quotes SET payload = $2, version = $3, updated_at = now(), sync_status = 'pending' WHERE id = $1 AND deleted_at IS NULL`,
         [quote.id, payload, version],
       )
-      const pricing = await resolveQuotePricing(client, { ...lockedQuote, payload, version })
-      const validationError = validateQuoteCalculationInputs(String(fields.材质 ?? ''), pricing.calculation.inputs.fields, pricing.calculation.inputs.rows)
-      if (validationError) throw new Error(validationError)
       const calculation = pricing.calculation
       await client.query(
         `INSERT INTO quote_calculations (quote_id, version, result_amount, inputs, rule_version)
@@ -210,7 +210,7 @@ export async function registerQuoteRoutes(app: FastifyInstance, config: AppConfi
       if (code === 'quote_read_only') return reply.code(403).send({ error: code })
       if (code === 'k_gold_plain_chain_not_found') return reply.code(404).send({ error: code })
       if (code === 'k_gold_plain_chain_not_eligible') return reply.code(409).send({ error: code })
-      if (code === 'quote_stone_weight_required') return reply.code(400).send({ error: code })
+      if (code === 'quote_stone_weight_required' || code === 'quote_casting_weight_invalid') return reply.code(400).send({ error: code })
       return reply.code(500).send({ error: 'quote_product_update_failed' })
     } finally {
       client.release()

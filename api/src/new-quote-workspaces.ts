@@ -53,7 +53,7 @@ export async function registerNewQuoteWorkspaceRoutes(app: FastifyInstance, conf
       if (code === 'labor_sync_forbidden') return reply.code(403).send({ error: code })
       if (code === 'labor_not_found') return reply.code(404).send({ error: code })
       if (code === 'labor_sync_material_style_mismatch' || code === 'labor_status_changed') return reply.code(409).send({ error: code })
-      if (code.startsWith('detail_') || code === 'quote_stone_weight_required') return reply.code(400).send({ error: code })
+      if (code.startsWith('detail_') || code === 'quote_stone_weight_required' || code === 'quote_casting_weight_invalid') return reply.code(400).send({ error: code })
       request.log.error({ err: error, recordId: request.params.recordId }, 'Labor detail rows save failed')
       return reply.code(500).send({ error: 'labor_detail_save_failed', requestId: request.id })
     }

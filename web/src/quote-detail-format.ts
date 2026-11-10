@@ -1,4 +1,5 @@
 import { parseRecognitionResult } from '../../shared/recognition'
+import { parseQuoteCastingWeight } from '../../shared/quote-casting-weight'
 
 export const QUALITY_OPTIONS = ['普通品质', '高品质'] as const
 export const DEFAULT_QUALITY_REQUIREMENT = '高品质' satisfies typeof QUALITY_OPTIONS[number]
@@ -11,19 +12,19 @@ function formatCell(value: unknown): string {
 }
 
 export function numericCastingWeight(value: unknown): string {
-  const match = String(value ?? '').match(/\d+(?:\.\d+)?/)
-  return match?.[0] ?? ''
+  if (parseQuoteCastingWeight(value) === null) return ''
+  return String(value).trim().replace(/\s*(?:g|克)$/i, '')
 }
 
 export function castingWeightFieldValue(value: unknown): string {
   const raw = String(value ?? '').trim()
   if (!raw || raw === '—') return ''
-  if (/^\d+\.$/.test(raw)) return raw
-  return numericCastingWeight(raw)
+  // Keep invalid source text visible for confirmation; strict pricing rejects it.
+  return numericCastingWeight(value) || raw
 }
 
 function formatCastingWeight(value: unknown): string {
-  return numericCastingWeight(formatCell(value)) || '—'
+  return castingWeightFieldValue(value) || '—'
 }
 
 function isQualityRequirement(value: unknown): value is typeof QUALITY_OPTIONS[number] {

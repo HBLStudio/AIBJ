@@ -26,6 +26,7 @@ export const QUOTE_PRICING_VALIDATION_ERRORS = new Set([
   "silver_price_not_supported",
   "gold_price_not_supported",
   "quote_stone_weight_required",
+  "quote_casting_weight_invalid",
 ]);
 
 export const QUOTE_LOCAL_PRICING_FIELDS = ["足金金价", "银价", "银价来源", "报价数量", "链接", "半成品重量"] as const;

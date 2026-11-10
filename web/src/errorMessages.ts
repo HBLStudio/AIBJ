@@ -271,6 +271,7 @@ const apiErrorMessages: Record<string, string> = {
   quote_comment_idempotency_key_invalid: '评论提交凭证无效，请重新发送。',
   feishu_quote_create_failed: '飞书同步失败，本地记录已保存，将自动重试。',
   quote_field_invalid: '报价字段格式不正确，请检查后重试。',
+  quote_casting_weight_invalid: '倒模重量必须是明确的非负数字，不能包含范围或说明文字，请确认后重新填写并保存。',
   quote_fields_required: '请至少修改一项报价字段。',
   quote_material_style_forbidden: '当前账号不能修改材质或款式。',
   description_required: '请填写产品描述后再保存。',

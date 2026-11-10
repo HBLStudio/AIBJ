@@ -4,6 +4,18 @@ import { ApiError, ResponseBodyTimeoutError, ResponseBodyTooLargeError } from '.
 import { IMAGE_TOO_SMALL_MESSAGE } from './uploadLimits'
 import { combinedSaveError, readableApiError } from './errorMessages'
 
+test('invalid quotation casting weight explains how to correct it and preserves request tracing', () => {
+  const message = '倒模重量必须是明确的非负数字，不能包含范围或说明文字，请确认后重新填写并保存。'
+  assert.equal(
+    readableApiError(new ApiError('quote_casting_weight_invalid', 400, 'quote_casting_weight_invalid', null), '保存报价失败'),
+    message,
+  )
+  assert.equal(
+    readableApiError(new ApiError('quote_casting_weight_invalid', 400, 'quote_casting_weight_invalid', 'weight-1'), '审核报价失败'),
+    `${message} 请求 ID：weight-1`,
+  )
+})
+
 test('maps production CAD submit without files to a readable message', () => {
   assert.equal(
     readableApiError(new ApiError('production_order_cad_required', 400, 'production_order_cad_required', null), '操作失败'),
