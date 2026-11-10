@@ -977,7 +977,7 @@ test('filters and sorts fused progress fields from the workflow column', async (
   await expect(page.getByLabel('已应用筛选和排序')).toContainText('创建时间')
 })
 
-test('quoter list does not send explicit sort so backend can order by review submitted time', async ({ page }) => {
+test('quoter list leaves the default shared order to the server', async ({ page }) => {
   const quoteRequests: string[] = []
   await mockAuthenticatedList(page, async (route) => {
     quoteRequests.push(route.request().url())
@@ -1565,11 +1565,15 @@ test('reloads the quote list when SSE reports a created record', async ({ page }
   await expect(page.getByText('测试客户')).toBeVisible()
 })
 
-test('removes a visible quote row when SSE status no longer matches the selected card', async ({ page }) => {
+test('refreshes the selected status card and totals after an SSE status change', async ({ page }) => {
   const quoteRequests: string[] = []
+  let reviewed = false
   await mockAuthenticatedList(page, async (route) => {
     quoteRequests.push(route.request().url())
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(quotePayload) })
+    await route.fulfill({ json: reviewed ? {
+      ...quotePayload, quotes: [], total: 0,
+      summary: { ...quotePayload.summary, businessConfirmation: 0, quoteReview: 1 },
+    } : quotePayload })
   })
 
   await page.goto('/quotes')
@@ -1580,10 +1584,13 @@ test('removes a visible quote row when SSE status no longer matches the selected
   await expect(statusBar.getByRole('button', { name: /已下发/ })).toBeVisible()
   await expect(statusBar.getByRole('button', { name: /旧系统导入/ })).toBeVisible()
   await expect(statusBar.getByRole('button', { name: /已下生产单/ })).toBeVisible()
-  await statusBar.getByRole('button', { name: /业务确认/ }).click()
-  await expect.poll(() => quoteRequests.at(-1) ?? '').toContain('status=')
+  await Promise.all([
+    page.waitForResponse((response) => new URL(response.url()).searchParams.get('status') === '业务确认'),
+    statusBar.getByRole('button', { name: /业务确认/ }).click(),
+  ])
   const before = quoteRequests.length
 
+  reviewed = true
   await emitQuoteUpdated(page, {
     recordId: 'e2e-quote-001',
     localId: 'e2e-local-001',
@@ -1592,7 +1599,8 @@ test('removes a visible quote row when SSE status no longer matches the selected
   })
 
   await expect(page.getByText('当前没有符合条件的报价记录。')).toBeVisible()
-  expect(quoteRequests.length).toBe(before)
+  expect(quoteRequests.length).toBeGreaterThan(before)
+  await expect(statusBar.getByRole('button', { name: '报价审核 1' })).toBeVisible()
 })
 
 const recognizingPixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='

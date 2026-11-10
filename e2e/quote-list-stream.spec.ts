@@ -1,47 +1,15 @@
-import { expect, test, type Page, type Route } from '@playwright/test'
-
-declare global {
-  interface Window {
-    __quoteStream: { created: number; active: number; emit: (payload: unknown) => void }
-  }
-}
+import { expect, test, type Page } from '@playwright/test'
+import { mockQuoteListStream as mockList } from './quoteListStreamFixture'
 
 const row = {
   feishuRecordId: 'rec-stream', localId: 'local-stream', item: '实时刷新测试戒指',
   customer: '初始客户', sku: 'STREAM-TEST', style: '戒指', material: 'S925',
   status: '业务确认', amount: '¥1,280.00', image: null, recognitionStatus: '识别成功',
+  orderStatus: '未下发供应商', hasProductionOrder: false,
 }
 
 function listPayload(customer = '初始客户') {
   return { quotes: [{ ...row, customer }], total: 101, summary: { all: 101, businessConfirmation: 101, quoteReview: 0, approved: 0, returned: 0 } }
-}
-
-async function mockList(page: Page, handler: (route: Route) => Promise<void>) {
-  await page.addInitScript(() => {
-    const active = new Set<EventTarget>()
-    const control = {
-      created: 0,
-      get active() { return active.size },
-      emit: (payload: unknown) => {
-        for (const source of active) source.dispatchEvent(new MessageEvent('quote.updated', { data: JSON.stringify(payload) }))
-      },
-    }
-    window.__quoteStream = control
-    class MockSource extends EventTarget {
-      constructor() {
-        super()
-        control.created += 1
-        active.add(this)
-        queueMicrotask(() => { if (active.has(this)) this.dispatchEvent(new Event('open')) })
-      }
-      close() { active.delete(this) }
-    }
-    window.EventSource = MockSource as unknown as typeof EventSource
-  })
-  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: {
-    unionId: 'stream-sales-union', name: '测试业务员', roles: [{ code: 'sales', name: '业务员' }],
-  } } }))
-  await page.route('**/api/quotes?*', handler)
 }
 
 async function streamCount(page: Page) {

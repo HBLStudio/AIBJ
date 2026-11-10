@@ -15,6 +15,7 @@ export type QuoteRow = {
   amount: string
   status: string
   orderStatus?: string | null
+  hasProductionOrder?: boolean
   image: string | null
   images?: Array<{ url: string; name?: string; id?: string }>
   cadImages?: Array<{ url: string; name?: string; id?: string }>

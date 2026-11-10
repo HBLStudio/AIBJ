@@ -12,7 +12,8 @@ for (const afterAction of ['submit_review', 'approve']) {
         if (sql.includes('FROM quotes q') && sql.includes('LIMIT 1')) {
           assert.match(sql, /business_record_ids/)
           assert.match(sql, /module = 'quotation'/)
-          assert.match(sql, /bri\.record_id = current_quote\.id/)
+          assert.match(sql, /q\.id = \(SELECT bri\.record_id FROM business_record_ids bri/)
+          assert.match(sql, /bri\.business_id = \$\d+/)
           assert.match(sql, /SELECT COALESCE\(\(SELECT bri\.business_id/)
           assert.ok(values?.includes('BJ202610290001'))
           return { rows: [{ record_id: 'BJ202610290002' }] }

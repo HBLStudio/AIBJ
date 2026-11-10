@@ -53,6 +53,19 @@ test('SSE permission fingerprint changes when session or role scope changes', ()
   assert.equal(quoteScopeChanged(adminScope, { ...adminScope, unionId: 'on_other' }), true)
 })
 
+test('SSE preserves production membership independently of the supplier contract label', () => {
+  for (const hasProductionOrder of [true, false]) {
+    const payload = toQuoteSsePayload(
+      { recordId: 'rec-1', localId: quoteRow.id, tableId: 'tbl-1', action: 'updated' },
+      quoteRow,
+      { order_status: '已下发供应商', has_production_order: hasProductionOrder },
+      adminScope,
+    )
+    assert.equal(payload.quote?.orderStatus, '已下发供应商')
+    assert.equal(payload.quote?.hasProductionOrder, hasProductionOrder)
+  }
+})
+
 test('SSE payload maps workflow actor union ids and avatars', () => {
   const payload = toQuoteSsePayload(
     { recordId: 'rec-1', localId: quoteRow.id, tableId: 'tbl-1', action: 'updated' },
@@ -148,4 +161,6 @@ test('loadQuoteSsePayload still returns a list row when extras fail', async () =
   assert.equal(payload?.action, 'pricing_updated')
   assert.equal(payload?.quote?.customer, '甲')
   assert.equal(payload?.quote?.localId, quoteRow.id)
+  assert.equal(payload?.quote?.orderStatus, null)
+  assert.equal(payload?.quote?.hasProductionOrder, undefined)
 })

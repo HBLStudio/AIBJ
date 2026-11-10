@@ -14,44 +14,9 @@ function assertSqlBindCount(sql: string, params?: unknown[]) {
   )
 }
 
-async function injectQuoteListPage(role: string) {
-  const pool = {
-    query: async (sql: string, params?: unknown[]) => {
-      assertSqlBindCount(sql, params)
-      if (sql.includes('FROM auth_sessions')) {
-        return { rows: [{ union_id: 'on_user', name: '测试用户', avatar_url: null, user_id: 'user-id', acting_as_role: null }] }
-      }
-      if (sql.includes('FROM role_assignments')) return { rows: [{ code: role }] }
-      if (sql.includes('COUNT(*)')) return { rows: [{ total: '0' }] }
-      return { rows: [] }
-    },
-  } as never
-  const app = await buildApp(
-    loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }),
-    pool,
-  )
-  const response = await app.inject({
-    method: 'GET',
-    url: '/api/quotes?page=4&pageSize=10&query=&status=业务确认&afterCreatedAt=2026-09-17T07:23:56.043Z&afterId=29cc100f-c996-42a6-bd55-d669549e7a62',
-    headers: { cookie: 'test_session=session-test' },
-  })
-  await app.close()
-  return response
-}
-
-test('quote list keyset page does not bind cursor params onto COUNT', async () => {
-  const admin = await injectQuoteListPage('super_admin')
-  assert.equal(admin.statusCode, 200)
-  assert.equal((admin.json() as { quotes?: unknown[] }).quotes?.length, 0)
-  const sales = await injectQuoteListPage('sales')
-  assert.equal(sales.statusCode, 200)
-})
-
 const defaultQuoteListRow = {
   id: '29cc100f-c996-42a6-bd55-d669549e7a62',
   created_at: new Date('2026-09-17T07:23:56.043Z'),
-  upload_batch_id: '33333333-3333-4333-8333-333333333333',
-  upload_seq: 8,
   status: 'business_confirmation',
   payload: { fields: {} },
   updated_at: new Date('2026-09-17T07:23:56.043Z'),
@@ -61,7 +26,7 @@ const defaultQuoteListRow = {
   calculation_inputs: { ruleVersion: 'metal-value-v2', result: 0, inputs: { material: 'S925', fields: {}, rows: [] } },
 }
 
-async function captureQuoteList(url: string, listRow: Record<string, unknown> = defaultQuoteListRow, role = 'sales') {
+async function captureQuoteList(url: string, listRow: Record<string, unknown> = defaultQuoteListRow) {
   const captured: Array<{ sql: string; params?: unknown[] }> = []
   const pool = {
     query: async (sql: string, params?: unknown[]) => {
@@ -70,7 +35,7 @@ async function captureQuoteList(url: string, listRow: Record<string, unknown> = 
       if (sql.includes('FROM auth_sessions')) {
         return { rows: [{ union_id: 'on_user', name: '测试用户', avatar_url: null, user_id: 'user-id', acting_as_role: null }] }
       }
-      if (sql.includes('FROM role_assignments')) return { rows: [{ code: role }] }
+      if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'sales' }] }
       if (sql.includes('COUNT(*)')) return { rows: [{ total: '25' }] }
       if (sql.includes('ORDER BY') && sql.includes('FROM quotes q') && sql.includes('LIMIT')) {
         return { rows: [listRow] }
@@ -93,42 +58,14 @@ async function captureQuoteList(url: string, listRow: Record<string, unknown> = 
   return { response, list, count, captured }
 }
 
-test('legacy two-field cursor uses OFFSET so old clients do not skip a same-second batch', async () => {
+test('quote list binds page offset separately from the filtered count and ignores legacy cursor coordinates', async () => {
   const { response, list, count } = await captureQuoteList(
-    '/api/quotes?page=4&pageSize=10&query=&status=all&afterCreatedAt=2026-09-17T07:23:56.043Z&afterId=29cc100f-c996-42a6-bd55-d669549e7a62',
+    '/api/quotes?page=4&pageSize=10&status=业务确认&afterCreatedAt=2026-09-17T07:23:56.043Z&afterId=29cc100f-c996-42a6-bd55-d669549e7a62&afterBatchId=33333333-3333-4333-8333-333333333333&afterSeq=8',
   )
   assert.equal(response.statusCode, 200)
-  assert.equal(list?.params?.at(-1), 30)
-  assert.equal(list?.sql.includes('upload_seq'), true)
-  assert.equal(list?.sql.includes(' < ('), false)
-  assert.equal(count?.params?.includes('2026-09-17T07:23:56.043Z'), false)
-})
-
-test('upload-queue keyset keeps confirmation order and does not bind onto COUNT', async () => {
-  const { response, list, count } = await captureQuoteList(
-    '/api/quotes?page=2&pageSize=1&query=&status=业务确认&afterCreatedAt=2026-09-17T07:23:56.043Z&afterId=29cc100f-c996-42a6-bd55-d669549e7a62&afterBatchId=33333333-3333-4333-8333-333333333333&afterSeq=8',
-  )
-  assert.equal(response.statusCode, 200)
-  assert.equal(list?.params?.at(-1), 0)
-  assert.equal(list?.sql.includes(' < ('), true)
-  assert.equal(list?.params?.includes('33333333-3333-4333-8333-333333333333'), true)
-  assert.equal(list?.params?.includes(8), true)
-  assert.equal(count?.params?.includes('33333333-3333-4333-8333-333333333333'), false)
-  assert.equal(count?.params?.includes(8), false)
-  const body = response.json() as { nextCursor?: { afterBatchId?: string | null; afterSeq?: number | null } }
-  assert.equal(body.nextCursor?.afterBatchId, '33333333-3333-4333-8333-333333333333')
-  assert.equal(body.nextCursor?.afterSeq, 8)
-})
-
-test('quote list nextCursor keeps microsecond created_at_cursor', async () => {
-  const { response } = await captureQuoteList(
-    '/api/quotes?page=1&pageSize=1&query=&status=业务确认',
-    { ...defaultQuoteListRow, created_at_cursor: '2026-09-23T07:42:03.627750Z' },
-  )
-  assert.equal(response.statusCode, 200)
-  const body = response.json() as { nextCursor?: { afterCreatedAt?: string; afterSeq?: number | null } }
-  assert.equal(body.nextCursor?.afterCreatedAt, '2026-09-23T07:42:03.627750Z')
-  assert.equal(body.nextCursor?.afterSeq, 8)
+  assert.deepEqual(count?.params, ['user-id', 'on_user', 'business_confirmation'])
+  assert.deepEqual(list?.params, ['user-id', 'on_user', 'business_confirmation', 'on_user', 10, 30])
+  assert.equal(response.json().nextCursor, null)
 })
 
 test('quote list paginates quotes before joining users and skips unused people/facets', async () => {
@@ -138,8 +75,6 @@ test('quote list paginates quotes before joining users and skips unused people/f
   const innerLimit = sql.search(/FROM quotes q[\s\S]*LIMIT \$\d+ OFFSET \$\d+/)
   const usersJoin = sql.search(/LEFT JOIN users salesperson_user ON salesperson_user\.feishu_union_id/)
   assert.ok(innerLimit >= 0, 'list SQL should page quotes in a subquery')
-  assert.match(sql, /created_at_cursor/)
-  assert.match(sql, /to_char\(q\.created_at AT TIME ZONE 'UTC'/)
   assert.ok(usersJoin > innerLimit, 'users join must run after LIMIT')
   const businessJoin = sql.search(/LEFT JOIN business_record_ids quote_business/)
   assert.ok(businessJoin > innerLimit, 'business id join must run after LIMIT')
@@ -163,50 +98,6 @@ test('quote list paginates quotes before joining users and skips unused people/f
   const body = response.json() as { facets?: unknown; quotes?: unknown[] }
   assert.equal(body.facets, undefined)
   assert.equal(body.quotes?.length, 1)
-})
-
-test('quoter default list orders by review_submitted_at and ignores created_at keyset', async () => {
-  const { response, list } = await captureQuoteList(
-    '/api/quotes?page=2&pageSize=10&query=&status=all&afterCreatedAt=2026-09-17T07:23:56.043Z&afterId=29cc100f-c996-42a6-bd55-d669549e7a62&afterBatchId=33333333-3333-4333-8333-333333333333&afterSeq=8',
-    defaultQuoteListRow,
-    'quoter',
-  )
-  assert.equal(response.statusCode, 200)
-  assert.match(list?.sql ?? '', /\(q\.urgent_at IS NULL\) ASC, q\.urgent_at DESC/)
-  assert.match(list?.sql ?? '', /q\.review_submitted_at DESC NULLS LAST/)
-  assert.equal(list?.sql.includes(' < ('), false)
-  assert.equal(list?.params?.at(-1), 10)
-  const body = response.json() as { nextCursor?: unknown }
-  assert.equal(body.nextCursor, null)
-})
-
-test('sales default list keeps created_at order and does not sort by review_submitted_at', async () => {
-  const { response, list } = await captureQuoteList('/api/quotes?page=1&pageSize=10&status=all')
-  assert.equal(response.statusCode, 200)
-  assert.match(list?.sql ?? '', /\(q\.urgent_at IS NULL\) ASC, q\.urgent_at DESC/)
-  assert.match(list?.sql ?? '', /q\.created_at/)
-  assert.equal(/q\.review_submitted_at DESC NULLS LAST/.test(list?.sql ?? ''), false)
-})
-
-test('sales 报价审核 default pins urgent and ignores created_at keyset', async () => {
-  const { response, list } = await captureQuoteList(
-    '/api/quotes?page=2&pageSize=10&status=报价审核&afterCreatedAt=2026-09-17T07:23:56.043Z&afterId=29cc100f-c996-42a6-bd55-d669549e7a62&afterBatchId=33333333-3333-4333-8333-333333333333&afterSeq=8',
-  )
-  assert.equal(response.statusCode, 200)
-  assert.match(list?.sql ?? '', /\(q\.urgent_at IS NULL\) ASC, q\.urgent_at DESC/)
-  assert.equal(list?.sql.includes(' < ('), false)
-  assert.equal(list?.params?.at(-1), 10)
-  const body = response.json() as { nextCursor?: unknown }
-  assert.equal(body.nextCursor, null)
-})
-
-test('sales 业务确认 default keeps created_at keyset and does not pin urgent', async () => {
-  const { response, list } = await captureQuoteList(
-    '/api/quotes?page=2&pageSize=10&status=业务确认&afterCreatedAt=2026-09-17T07:23:56.043Z&afterId=29cc100f-c996-42a6-bd55-d669549e7a62&afterBatchId=33333333-3333-4333-8333-333333333333&afterSeq=8',
-  )
-  assert.equal(response.statusCode, 200)
-  assert.equal(/\(q\.urgent_at IS NULL\) ASC/.test(list?.sql ?? ''), false)
-  assert.equal(list?.sql.includes(' < ('), true)
 })
 
 test('quote list uses fixed order-status filter options instead of DISTINCT', async () => {

@@ -20,10 +20,7 @@ const quoteRecognitionStatusOptions = ['识别中', '识别成功', '识别失�
 export type QuoteListQuery = {
   page?: string
   pageSize?: string
-  afterCreatedAt?: string
   afterId?: string
-  afterBatchId?: string
-  afterSeq?: string
   query?: string
   status?: string
   material?: string

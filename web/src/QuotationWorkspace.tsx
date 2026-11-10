@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router'
 import {
@@ -112,11 +112,11 @@ export function QuotationWorkspace({ canCreateQuote = true, canSubmitReview = fa
   }, [columnOrder, visibleColumnIds, columnPreferencesLoaded])
   const listData = useQuoteWorkspaceListData({
     page, pageSize, query, status, columnFilters, sortField, sortDirection,
-    canReviewQuotes, selectedQuoteIds, setSelectedQuoteIds,
+    setSelectedQuoteIds,
   })
   const {
     quoteRows, setQuoteRows, quoteTotal, quoteSummary, columnFilterFields, quoteListError,
-    quoteListLoading, eventStreamStatus, listUrl, reloadQuoteList, resetPageCursors,
+    quoteListLoading, eventStreamStatus, listUrl, reloadQuoteList,
   } = listData
   const pageQuoteIds = useMemo(
     () => quoteRows.map((quote) => quote.feishuRecordId ?? quote.localId).filter((id): id is string => Boolean(id)),
@@ -163,10 +163,7 @@ export function QuotationWorkspace({ canCreateQuote = true, canSubmitReview = fa
     !quoteListLoading,
     listPageVerticalScroll,
   )
-  const resetListPage = useMemo(() => () => {
-    setPage(1)
-    resetPageCursors()
-  }, [resetPageCursors])
+  const resetListPage = useCallback(() => setPage(1), [])
   useEffect(() => {
     if (!needsRecognitionClock) return
     setNowMs(Date.now())

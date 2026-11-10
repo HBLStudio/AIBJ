@@ -1,0 +1,186 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Client, type Pool } from 'pg'
+import { loadConfig } from '../../shared/config.js'
+import { buildApp } from './app.js'
+
+const connectionString = process.env.TEST_DATABASE_URL
+const id = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`
+const businessId = (number: number) => `BJ20261110${String(number).padStart(4, '0')}`
+const headers = { cookie: 'test_session=isolated-test' }
+const urgentEarly = '2026-10-01T08:00:00Z'
+const urgentLate = '2026-10-02T08:00:00Z'
+
+type ExplainNode = { 'Relation Name'?: string; 'Actual Loops': number; Plans?: ExplainNode[] }
+
+function planNodes(node: ExplainNode): ExplainNode[] {
+  return [node, ...(node.Plans ?? []).flatMap(planNodes)]
+}
+
+test('quote list and previous pending order execute on isolated PostgreSQL', { skip: !connectionString }, async (t) => {
+  assert.equal(process.env.AIBJ_TEST_MODE, '1')
+  assert.equal(process.env.NODE_ENV, 'test')
+  const target = new URL(connectionString!)
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(target.hostname) && /test/i.test(decodeURIComponent(target.pathname)))
+  const client = new Client({ connectionString, statement_timeout: 10_000 })
+  await client.connect()
+  t.after(() => client.end())
+  await client.query(`
+    SET search_path TO pg_temp;
+    CREATE TEMP TABLE quotes (
+      id uuid PRIMARY KEY, owner_id uuid, feishu_record_id text, status text NOT NULL,
+      payload jsonb, deleted_at timestamptz, created_at timestamptz, updated_at timestamptz,
+      review_submitted_at timestamptz, urgent_at timestamptz, upload_batch_id uuid, upload_seq int, final_amount numeric
+    );
+    CREATE TEMP TABLE quote_list_positions (quote_id uuid PRIMARY KEY REFERENCES quotes, position bigint UNIQUE NOT NULL);
+    CREATE TEMP TABLE quote_quoter_access (quote_id uuid, quoter_union_id text);
+    CREATE TEMP TABLE business_record_ids (module text, record_id uuid, business_id text UNIQUE, PRIMARY KEY (module, record_id));
+    CREATE TEMP TABLE users (id uuid, feishu_union_id text, name text, avatar_url text, is_active bool);
+    CREATE TEMP TABLE roles (id uuid, code text);
+    CREATE TEMP TABLE role_assignments (user_id uuid, role_id uuid, is_active bool);
+    CREATE TEMP TABLE audit_logs (id uuid, actor_id uuid, entity_type text, entity_id uuid, action text, created_at timestamptz, before_value jsonb);
+    CREATE INDEX audit_logs_entity_idx ON audit_logs (entity_type, entity_id, created_at DESC);
+    CREATE TEMP TABLE quote_calculations (id uuid, quote_id uuid, version integer, created_at timestamptz, inputs jsonb, result_amount numeric);
+    CREATE TEMP TABLE quote_recognition_views (quote_id uuid, viewer_union_id text, viewed_at timestamptz);
+    CREATE TEMP TABLE production_orders (id uuid, quote_id uuid, feishu_record_id text, deleted_at timestamptz);
+    CREATE TEMP TABLE production_quotes (id uuid, production_record_id text, production_order_id uuid,
+      contract_status text, labor_status text, deleted_at timestamptz, updated_at timestamptz, payload jsonb)
+  `)
+  let roles = ['sales']
+  let workflowLookup: { sql: string; values?: unknown[] } | undefined
+  let queryTail = Promise.resolve()
+  const pool = {
+    query: async (sql: string, values?: unknown[]) => {
+      if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_test', user_id: id(100), name: '测试用户', avatar_url: null, acting_as_role: null }] }
+      if (sql.includes('FROM role_assignments')) return { rows: roles.map(code => ({ code })) }
+      if (sql.includes('AS record_id') && sql.includes('FROM quotes q')) workflowLookup = { sql, values }
+      // Requests issue parallel reads, but all must share the one connection's temporary tables.
+      const result = queryTail.then(() => client.query(sql, values))
+      queryTail = result.then(() => undefined, () => undefined)
+      return result
+    },
+  } as unknown as Pool
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool)
+  t.after(() => app.close())
+
+  async function quote(number: number, position: number, input: {
+    status?: string
+    urgentAt?: string
+    hiddenOwner?: boolean
+    otherQuoter?: boolean
+    customer?: string
+    deleted?: boolean
+    recognizing?: boolean
+  } = {}) {
+    const payload = { fields: {
+      客户名称: input.customer ?? 'A',
+      报价员: [{ id: input.otherQuoter ? 'on_other' : 'on_test', id_type: 'union_id' }],
+      ...(input.recognizing ? { 识别状态: '识别中' } : {}),
+    } }
+    await client.query(`INSERT INTO quotes
+      (id, owner_id, feishu_record_id, status, payload, deleted_at, created_at, updated_at, review_submitted_at, urgent_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $7, $8)`,
+    [id(number), id(input.hiddenOwner ? 101 : 100), `rec-${number}`, input.status ?? 'quote_review', payload,
+      input.deleted ? urgentEarly : null, new Date(Date.UTC(2026, 8, 1 + number)), input.urgentAt ?? null])
+    await client.query('INSERT INTO quote_list_positions VALUES ($1, $2)', [id(number), position])
+    await client.query("INSERT INTO business_record_ids VALUES ('quotation', $1, $2)", [id(number), businessId(number)])
+  }
+
+  async function list(query: Record<string, string>, expected: number[], total: number) {
+    const response = await app.inject({ method: 'GET', url: `/api/quotes?${new URLSearchParams(query)}`, headers })
+    assert.equal(response.statusCode, 200, response.body)
+    const body = response.json<{ quotes: Array<{ businessId: string; position?: unknown }>; total: number; nextCursor: unknown }>()
+    assert.deepEqual(body.quotes.map(row => row.businessId), expected.map(businessId))
+    assert.equal(body.total, total)
+    assert.equal(body.nextCursor, null)
+    assert.ok(body.quotes.every(row => row.position === undefined))
+  }
+
+  async function previous(afterAction: 'submit_review' | 'approve', currentRecordId: string, expected: number | null) {
+    const response = await app.inject({ method: 'GET', url: `/api/workflow/next?${new URLSearchParams({ recordType: 'quote', afterAction, currentRecordId })}`, headers })
+    assert.equal(response.statusCode, 200, response.body)
+    assert.deepEqual(response.json(), { recordId: expected === null ? null : businessId(expected) })
+  }
+
+  await t.test('sales, quoter and admin retain their own visibility while sharing the urgent and ordinary order', async () => {
+    await quote(1, 10, { status: 'business_confirmation' })
+    await quote(9, 20, { status: 'business_confirmation' }) // new copy immediately after an older source
+    await quote(2, 30)
+    await quote(3, 40, { urgentAt: urgentEarly, customer: 'B' })
+    await quote(4, 50, { urgentAt: urgentLate })
+    await quote(5, 60, { hiddenOwner: true, otherQuoter: true, urgentAt: urgentLate })
+    await quote(6, 70, { otherQuoter: true })
+    await quote(7, 80, { deleted: true, urgentAt: urgentLate })
+    await quote(8, 90, { status: 'business_confirmation', urgentAt: urgentLate })
+    roles = ['sales']
+    await list({ pageSize: '3' }, [3, 4, 1], 7)
+    await list({ page: '2', pageSize: '3' }, [9, 2, 6], 7)
+    await list({ status: '报价审核' }, [3, 4, 2, 6], 4)
+    roles = ['quoter']
+    await list({}, [3, 4, 2], 3)
+    roles = ['super_admin']
+    await list({}, [3, 4, 5, 1, 9, 2, 6, 8], 8)
+  })
+
+  await t.test('old cursor coordinates do not change page results or totals', async () => {
+    roles = ['sales']
+    const oldCursor = { afterCreatedAt: '2020-01-01T00:00:00Z', afterId: id(9), afterBatchId: id(99), afterSeq: '1' }
+    await list({ status: '业务确认', page: '2', pageSize: '1', ...oldCursor }, [9], 3)
+    await list({ status: '业务确认', pageSize: '1' }, [1], 3)
+  })
+
+  await t.test('explicit and view sorts preserve their order, with shared positions for ties and default restored on clear', async () => {
+    roles = ['sales']
+    await list({ sortField: 'customer', sortDirection: 'asc' }, [1, 9, 2, 4, 6, 8, 3], 7)
+    await list({ sortRules: JSON.stringify([{ field: 'customer', direction: 'desc' }]) }, [3, 1, 9, 2, 4, 6, 8], 7)
+    await list({}, [3, 4, 1, 9, 2, 6, 8], 7)
+  })
+
+  await t.test('submit uses the source position after the status changes, skips hidden and recognizing quotes, and rejects hidden anchors', async () => {
+    await client.query('TRUNCATE quotes, quote_list_positions, business_record_ids')
+    await quote(10, 10, { status: 'business_confirmation' })
+    await quote(12, 20, { status: 'returned' })
+    await quote(13, 30, { status: 'business_confirmation', recognizing: true })
+    await quote(14, 40, { status: 'business_confirmation', hiddenOwner: true })
+    await quote(15, 50, { urgentAt: urgentEarly }) // now in review
+    await quote(16, 60, { status: 'business_confirmation' })
+    await quote(17, 70, { hiddenOwner: true })
+    roles = ['sales']
+    for (const current of [businessId(15), 'rec-15', id(15)]) await previous('submit_review', current, 12)
+    await previous('submit_review', businessId(17), null)
+    await previous('submit_review', businessId(10), null)
+    await previous('submit_review', businessId(99), null)
+  })
+
+  await t.test('approval anchors on pre-action urgency, honors assignments, and reads one approval history', async () => {
+    await client.query('TRUNCATE quotes, quote_list_positions, business_record_ids')
+    await quote(20, 4)
+    await quote(21, 10, { urgentAt: urgentEarly })
+    await quote(22, 40, { urgentAt: urgentLate, otherQuoter: true })
+    await quote(23, 45, { urgentAt: urgentLate, recognizing: true })
+    await quote(24, 46, { urgentAt: urgentLate, deleted: true })
+    await quote(25, 49)
+    await quote(26, 50, { status: 'approved' })
+    await quote(27, 60, { urgentAt: urgentEarly })
+    await client.query('INSERT INTO quote_quoter_access VALUES ($1, $3), ($2, $3)', [id(26), id(22), 'on_test'])
+    await client.query("INSERT INTO audit_logs VALUES ($1, $2, 'quote', $3, 'quote.approve', $4, $5)",
+      [id(201), id(100), id(26), urgentLate, { status: 'quote_review', urgentAt: urgentEarly }])
+    roles = ['quoter']
+    await previous('approve', businessId(26), 21)
+    assert.ok(workflowLookup)
+    const { rows } = await client.query<{ 'QUERY PLAN': Array<{ Plan: ExplainNode }> }>(
+      `EXPLAIN (ANALYZE, FORMAT JSON) ${workflowLookup.sql}`, workflowLookup.values,
+    )
+    const auditLoops = planNodes(rows[0]!['QUERY PLAN'][0]!.Plan)
+      .filter(node => node['Relation Name'] === 'audit_logs')
+      .map(node => node['Actual Loops'])
+    assert.deepEqual(auditLoops, [1])
+    await previous('approve', businessId(21), null)
+    await previous('approve', businessId(20), 27) // first ordinary row follows the urgent group
+    await client.query("INSERT INTO audit_logs VALUES ($1, $2, 'quote', $3, 'quote.approve', $4, $5)",
+      [id(202), id(100), id(26), '2026-10-03T08:00:00Z', { status: 'quote_review' }])
+    await previous('approve', businessId(26), 25) // latest old audit lacks a snapshot; do not use an earlier approval
+    await client.query('DELETE FROM quote_quoter_access WHERE quote_id = $1', [id(26)])
+    await previous('approve', businessId(26), null)
+  })
+})

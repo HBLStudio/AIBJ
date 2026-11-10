@@ -12,6 +12,8 @@ const row = (overrides: Partial<QuoteRow> = {}): QuoteRow => ({
   material: 'S925',
   amount: '¥1,280.00',
   status: '业务确认',
+  orderStatus: '未下发供应商',
+  hasProductionOrder: false,
   image: null,
   submittedAt: '2026-09-01T09:00:00.000Z',
   description: '报价列表交互测试记录',
@@ -24,13 +26,11 @@ function view(overrides: Partial<QuoteListViewState> = {}): QuoteListViewState {
   const current = row()
   return {
     rows: [current],
-    total: 1,
     summary: emptySummary,
     status: 'all',
     query: '',
     columnFilters: [],
     sortField: '',
-    selectedIds: new Set(),
     ...overrides,
   }
 }
@@ -59,44 +59,31 @@ describe('quote list SSE patch', () => {
     if (result.type !== 'apply') return
     assert.equal(result.rows[0]?.customer, 'SSE客户')
     assert.equal(result.rows[0]?.recognitionStatus, '识别中')
-    assert.equal(result.total, 1)
     assert.equal(result.summary.businessConfirmation, 1)
   })
 
-  it('removes a visible row that no longer matches the selected status card', () => {
-    const result = applyQuoteListSseEvent(view({ status: '业务确认', total: 3, summary: { ...emptySummary, all: 8, businessConfirmation: 3, quoteReview: 2 } }), {
+  it('reloads and backfills the page when a visible row leaves the selected status card', () => {
+    const result = applyQuoteListSseEvent(view({ status: '业务确认', summary: { ...emptySummary, all: 8, businessConfirmation: 3, quoteReview: 2 } }), {
       recordId: 'e2e-quote-001',
       action: 'updated',
       quote: row({ status: '报价审核' }),
     })
-    assert.equal(result.type, 'apply')
-    if (result.type !== 'apply') return
-    assert.equal(result.rows.length, 0)
-    assert.equal(result.total, 2)
-    assert.equal(result.summary.all, 8)
-    assert.equal(result.summary.businessConfirmation, 2)
-    assert.equal(result.summary.quoteReview, 3)
+    assert.deepEqual(result, { type: 'reload', deselectIds: ['e2e-quote-001', 'e2e-local-001'] })
   })
 
-  it('removes a visible deleted row and ignores off-page deletes', () => {
-    const removed = applyQuoteListSseEvent(view({ selectedIds: new Set(['e2e-quote-001']) }), {
+  it('reloads for both visible and off-page deletes so rows and totals stay accurate', () => {
+    const removed = applyQuoteListSseEvent(view(), {
       recordId: 'e2e-quote-001',
       localId: 'e2e-local-001',
       action: 'deleted',
     })
-    assert.equal(removed.type, 'apply')
-    if (removed.type === 'apply') {
-      assert.equal(removed.rows.length, 0)
-      assert.equal(removed.total, 0)
-      assert.equal(removed.summary.all, 0)
-      assert.equal(removed.selectedIds.size, 0)
-    }
-    const ignored = applyQuoteListSseEvent(view(), {
+    assert.equal(removed.type, 'reload')
+    const offPage = applyQuoteListSseEvent(view(), {
       recordId: 'other-quote',
       localId: 'other-local',
       action: 'deleted',
     })
-    assert.equal(ignored.type, 'ignore')
+    assert.deepEqual(offPage, { type: 'reload', deselectIds: ['other-local', 'other-quote'] })
   })
 
   it('reloads for created events, column filters, search, sort, and missing quote DTOs', () => {
@@ -107,13 +94,114 @@ describe('quote list SSE patch', () => {
     assert.equal(applyQuoteListSseEvent(view(), { recordId: 'e2e-quote-001', action: 'updated' }).type, 'reload')
   })
 
-  it('ignores updates that are not on the current page', () => {
+  it('reloads an off-page update because a change in urgency can move the quote into this page', () => {
     const result = applyQuoteListSseEvent(view(), {
       recordId: 'off-page',
       localId: 'off-page-local',
       action: 'updated',
-      quote: row({ feishuRecordId: 'off-page', localId: 'off-page-local', customer: '其他客户' }),
+      quote: row({ feishuRecordId: 'off-page', localId: 'off-page-local', status: '报价审核', urgentAt: '2026-11-10T03:00:00.000Z' }),
     })
-    assert.equal(result.type, 'ignore')
+    assert.equal(result.type, 'reload')
+  })
+
+  it('reloads a visible quote only when its urgent group changes', () => {
+    const urgent = row({ status: '报价审核', urgentAt: '2026-11-10T03:00:00.000Z' })
+    const ordinary = row({ status: '报价审核', urgentAt: null })
+    assert.equal(applyQuoteListSseEvent(view({ rows: [ordinary] }), { quote: urgent }).type, 'reload')
+    assert.equal(applyQuoteListSseEvent(view({ rows: [urgent] }), { quote: ordinary }).type, 'reload')
+    assert.equal(applyQuoteListSseEvent(view({ rows: [urgent] }), {
+      quote: { ...urgent, urgentAt: '2026-11-10T03:05:00.000Z' },
+    }).type, 'apply')
+    const notInReview = row({ status: '业务确认' })
+    assert.equal(applyQuoteListSseEvent(view({ rows: [notInReview] }), {
+      quote: { ...notInReview, urgentAt: urgent.urgentAt },
+    }).type, 'apply')
+  })
+
+  it('keeps production membership when the supplier contract is issued', () => {
+    const existing = row({ orderStatus: '已下生产单', hasProductionOrder: true })
+    const next = { ...existing, orderStatus: '已下发供应商' }
+    for (const status of ['all', 'production_ordered']) {
+      const result = applyQuoteListSseEvent(view({
+        rows: [existing], status, summary: { ...emptySummary, sent: 0, productionOrdered: 1 },
+      }), { quote: next })
+      assert.equal(result.type, 'apply', status)
+      if (result.type !== 'apply') continue
+      assert.equal(result.rows[0].orderStatus, '已下发供应商')
+      assert.equal(result.summary.sent, 1)
+      assert.equal(result.summary.productionOrdered, 1)
+      assert.equal(result.summary.all, 1)
+    }
+  })
+
+  it('updates production membership independently of an unchanged supplier status', () => {
+    for (const [before, after, count] of [[false, true, 1], [true, false, 0]] as const) {
+      const existing = row({ orderStatus: '已下发供应商', hasProductionOrder: before })
+      const result = applyQuoteListSseEvent(view({
+        rows: [existing], summary: { ...emptySummary, sent: 1, productionOrdered: before ? 1 : 0 },
+      }), { quote: { ...existing, hasProductionOrder: after } })
+      assert.equal(result.type, 'apply')
+      if (result.type !== 'apply') continue
+      assert.equal(result.summary.sent, 1)
+      assert.equal(result.summary.productionOrdered, count)
+    }
+  })
+
+  it('retains production counts through contract changes, withdrawal, and reissue', () => {
+    const sent = row({ orderStatus: '已下发供应商', hasProductionOrder: true })
+    for (const orderStatus of ['合同已变更', '撤回工费审核']) {
+      const changed = { ...sent, orderStatus }
+      const result = applyQuoteListSseEvent(view({
+        rows: [sent], status: 'production_ordered', summary: { ...emptySummary, sent: 1, productionOrdered: 1 },
+      }), { quote: changed })
+      assert.equal(result.type, 'apply', orderStatus)
+      if (result.type !== 'apply') continue
+      assert.equal(result.summary.sent, 0)
+      assert.equal(result.summary.productionOrdered, 1)
+      assert.equal(result.rows[0].orderStatus, orderStatus)
+      const reissued = applyQuoteListSseEvent(view({ rows: result.rows, summary: result.summary }), { quote: sent })
+      assert.equal(reissued.type, 'apply')
+      if (reissued.type !== 'apply') continue
+      assert.equal(reissued.summary.sent, 1)
+      assert.equal(reissued.summary.productionOrdered, 1)
+    }
+  })
+
+  it('reloads and deselects a row that leaves the sent or production category', () => {
+    const existing = row({ orderStatus: '已下发供应商', hasProductionOrder: true })
+    for (const [status, next] of [
+      ['sent', { ...existing, orderStatus: '合同已变更' }],
+      ['production_ordered', { ...existing, hasProductionOrder: false }],
+    ] as const) {
+      assert.deepEqual(applyQuoteListSseEvent(view({ rows: [existing], status }), { quote: next }), {
+        type: 'reload', deselectIds: ['e2e-local-001', 'e2e-quote-001'],
+      })
+    }
+  })
+
+  it('reloads incomplete or older rows instead of guessing category membership', () => {
+    const complete = row({ orderStatus: '已下发供应商', hasProductionOrder: true })
+    for (const incomplete of [
+      { ...complete, hasProductionOrder: undefined },
+      { ...complete, hasProductionOrder: 'true' as unknown as boolean },
+      { ...complete, orderStatus: undefined },
+      { ...complete, orderStatus: null },
+      { ...complete, orderStatus: '已下发' },
+    ]) {
+      assert.equal(applyQuoteListSseEvent(view({ rows: [complete] }), { quote: incomplete }).type, 'reload')
+      assert.equal(applyQuoteListSseEvent(view({ rows: [incomplete] }), { quote: complete }).type, 'reload')
+    }
+  })
+
+  it('patches ordinary content without changing overlapping category counts', () => {
+    const existing = row({ orderStatus: '已下发供应商', hasProductionOrder: true })
+    const result = applyQuoteListSseEvent(view({
+      rows: [existing], summary: { ...emptySummary, sent: 1, productionOrdered: 1 },
+    }), { quote: { ...existing, customer: '新的客户名称' } })
+    assert.equal(result.type, 'apply')
+    if (result.type !== 'apply') return
+    assert.equal(result.rows[0].customer, '新的客户名称')
+    assert.equal(result.summary.sent, 1)
+    assert.equal(result.summary.productionOrdered, 1)
   })
 })

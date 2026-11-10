@@ -10,7 +10,7 @@ import {
   getWorkspaceRoles,
   hasLaborWorkspaceAccess,
 } from './labor-workspace-access.js'
-import { quoteListSortKeySql } from './quote-list-order.js'
+import { quoteListOrdinaryGroupSql } from './quote-list-order.js'
 import { businessRecordIdSql } from './business-record-ids.js'
 
 export const WORKFLOW_RECORD_TYPES = ['quote', 'laborFee'] as const
@@ -69,25 +69,44 @@ async function nextQuoteRecordId(
   conditions.push(`q.status = ANY(${addValue(quoteWorkflowNextStatuses(afterAction))})`)
   conditions.push(`COALESCE(q.payload #>> '{fields,识别状态}', '') <> '识别中'`)
   const current = addValue(currentRecordId)
-  conditions.push(`q.id::text <> ${current}`)
-  conditions.push(`COALESCE(q.feishu_record_id, '') <> ${current}`)
-  // 列表默认按创建时间降序、同批按确认队列升序；上一条是该顺序里紧挨当前的更靠前待处理。
-  conditions.push(`EXISTS (
-    SELECT 1
-      FROM quotes current_quote
-     WHERE current_quote.deleted_at IS NULL
-       AND (current_quote.id::text = ${current} OR COALESCE(current_quote.feishu_record_id, '') = ${current}
-            OR ${businessRecordIdSql('quotation', 'current_quote.id')} = ${current})
-       AND ${quoteListSortKeySql('q')} > ${quoteListSortKeySql('current_quote')}
-  )`)
+  const localIdCondition = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(currentRecordId)
+    ? `q.id = ${current}::text::uuid OR `
+    : ''
+  const pinUrgent = afterAction === 'approve'
+  const ordinaryGroup = quoteListOrdinaryGroupSql()
+  // 审核通过会清除加急，使用最后一次审核记录还原动作前分组。旧记录没有快照时使用当前分组。
+  const approvalAnchorGroup = `CASE WHEN q.status = 'approved' THEN COALESCE((
+    SELECT CASE WHEN a.before_value ? 'urgentAt' THEN (a.before_value ->> 'urgentAt') IS NULL END
+      FROM audit_logs a
+     WHERE a.entity_type = 'quote' AND a.entity_id = q.id AND a.action = 'quote.approve'
+     ORDER BY a.created_at DESC, a.id DESC LIMIT 1
+  ), ${ordinaryGroup}) ELSE ${ordinaryGroup} END AS ordinary_group`
+  // 提交前的待处理单都属于普通组，即使本次提交设置了加急也只按共用位置定位。
+  conditions.push('q.id <> current_quote.id')
+  conditions.push(pinUrgent
+    ? `(${ordinaryGroup}, quote_position.position) < (current_quote.ordinary_group, current_quote.position)`
+    : 'quote_position.position < current_quote.position')
   if (afterAction === 'approve' && !scope.isSuperAdmin) {
     conditions.push(`${personUnionIdSql('报价员')} = ${addValue(scope.unionId)}`)
   }
   const result = await pool.query<{ record_id: string }>(
-    `SELECT COALESCE(${businessRecordIdSql('quotation', 'q.id')}, NULLIF(q.feishu_record_id, ''), q.id::text) AS record_id
+    `WITH current_quote AS MATERIALIZED (
+       SELECT q.id, current_position.position${pinUrgent ? `, ${approvalAnchorGroup}` : ''}
+         FROM quotes q
+         JOIN quote_list_positions current_position ON current_position.quote_id = q.id
+        WHERE q.deleted_at IS NULL AND (${scopeCondition ?? 'true'})
+          AND (${localIdCondition}q.feishu_record_id = ${current}
+            OR q.id = (SELECT bri.record_id FROM business_record_ids bri
+                       WHERE bri.module = 'quotation' AND bri.business_id = ${current}))
+        ORDER BY q.id
+        LIMIT 1
+     )
+     SELECT COALESCE(${businessRecordIdSql('quotation', 'q.id')}, NULLIF(q.feishu_record_id, ''), q.id::text) AS record_id
        FROM quotes q
+       JOIN quote_list_positions quote_position ON quote_position.quote_id = q.id
+       CROSS JOIN current_quote
       WHERE ${conditions.join(' AND ')}
-      ORDER BY ${quoteListSortKeySql('q')} ASC
+      ORDER BY ${pinUrgent ? `${ordinaryGroup} DESC, ` : ''}quote_position.position DESC
       LIMIT 1`,
     values,
   )

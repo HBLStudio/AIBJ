@@ -100,22 +100,8 @@ test('withListKeyset copies values so COUNT and facets keep the original binds',
   assert.deepEqual(scopeValues, ['union-a'])
 })
 
-test('quote labor and contract lists bind keyset params on a copy of values', () => {
-  const quote = fs.readFileSync(new URL('./quote-list-routes.ts', import.meta.url), 'utf8')
+test('labor and contract lists bind keyset params on a copy of values', () => {
   const labor = fs.readFileSync(new URL('./labor-list-routes.ts', import.meta.url), 'utf8')
-  assert.match(quote, /withQuoteListKeyset/)
-  assert.match(quote, /timestamptzCursorSql\('q.created_at'\)/)
-  assert.match(quote, /created_at_cursor/)
-  assert.match(quote, /WHERE \$\{listWhere\}/)
-  assert.match(quote, /FROM \(\s*SELECT[\s\S]*WHERE \$\{listWhere\}[\s\S]*LIMIT \$\$\{listValues\.length - 1\} OFFSET \$\$\{listValues\.length\}[\s\S]*\) q[\s\S]*LEFT JOIN users salesperson_user/)
-  assert.match(quote, /LEFT JOIN users salesperson_user ON salesperson_user\.feishu_union_id = \$\{personUnionIdSql\('业务员'\)\}/)
-  assert.match(quote, /LEFT JOIN users quoter_user ON quoter_user\.feishu_union_id = \$\{personUnionIdSql\('报价员'\)\}/)
-  assert.match(quote, /FROM quotes q WHERE \$\{where\}`, values\)/)
-  assert.doesNotMatch(quote, /OR u\.name/)
-  assert.doesNotMatch(quote, /facet\.kind/)
-  assert.doesNotMatch(quote, /ORDER BY name`,\s*values/)
-  assert.doesNotMatch(quote, /resolveQuotePricing/)
-  assert.doesNotMatch(quote, /listDescTimeIdKeysetSql\(\{[\s\S]*addValue: \(value\) => \{ values\.push/)
   assert.match(labor, /withListKeyset/)
   assert.match(labor, /WHERE \$\{keyedWhere\}/)
   assert.match(labor, /FROM \$\{laborFromSql\} WHERE \$\{listWhere\}`, values\)/)

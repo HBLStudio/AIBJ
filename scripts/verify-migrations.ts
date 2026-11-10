@@ -1,4 +1,5 @@
 import '../shared/load-env.js'
+import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -64,6 +65,47 @@ try {
   const missingWorkflowStatuses = [...PRODUCTION_WORKFLOW_STATUSES, '待寄回样品'].filter((status) => !workflowStatuses.has(status))
   if (missingWorkflowStatuses.length) throw new Error('production workflow constraint rejects required statuses: ' + missingWorkflowStatuses.join(', '))
 
+  // Exercise ordering together with the real business-id and timestamp triggers.
+  // All writes are confined to the newly created migration probe schema.
+  const quoteA = randomUUID(), quoteB = randomUUID(), quoteCopy = randomUUID()
+  await client.query(
+    `INSERT INTO quotes (id, status, payload, created_at) VALUES
+      ($1, 'business_confirmation', '{"fields":{"产品描述":"先保存"}}', '2026-11-10T01:00:00Z'),
+      ($2, 'business_confirmation', '{"fields":{"产品描述":"后保存"}}', '2026-11-09T01:00:00Z')`,
+    [quoteA, quoteB],
+  )
+  const readQuotePositions = async () => (await client.query<{ quote_id: string }>(
+    'SELECT quote_id FROM quote_list_positions ORDER BY position',
+  )).rows.map((row) => row.quote_id)
+  assert.deepEqual(await readQuotePositions(), [quoteA, quoteB], 'new quotes append independently of their creation timestamps')
+  const originalQuotes = (await client.query('SELECT id, version, payload, created_at, updated_at FROM quotes ORDER BY id')).rows
+  await client.query('BEGIN')
+  await client.query(`INSERT INTO quotes (id, status) VALUES ($1, 'business_confirmation')`, [quoteCopy])
+  await client.query('SELECT place_quote_after($1::uuid, $2::uuid)', [quoteCopy, quoteA])
+  await client.query('COMMIT')
+  assert.deepEqual(await readQuotePositions(), [quoteA, quoteCopy, quoteB], 'copy inserts directly after source')
+  assert.deepEqual(
+    (await client.query('SELECT id, version, payload, created_at, updated_at FROM quotes WHERE id = ANY($1::uuid[]) ORDER BY id', [[quoteA, quoteB]])).rows,
+    originalQuotes,
+    'moving positions must not touch existing quote content, versions or timestamps',
+  )
+  const businessIds = await client.query<{ count: number }>(
+    `SELECT count(*)::int AS count FROM business_record_ids WHERE module = 'quotation' AND record_id = ANY($1::uuid[])`,
+    [[quoteA, quoteB, quoteCopy]],
+  )
+  assert.equal(businessIds.rows[0]?.count, 3, 'ordering trigger must preserve business identifier generation')
+  await client.query(
+    `INSERT INTO quotes (id, status) VALUES ($1, 'business_confirmation')
+     ON CONFLICT (id) DO UPDATE SET sync_status = 'synced'`, [quoteA],
+  )
+  assert.deepEqual(await readQuotePositions(), [quoteA, quoteCopy, quoteB], 'sync upsert must not allocate a new position')
+  await client.query('BEGIN')
+  const rollbackQuote = randomUUID()
+  await client.query(`INSERT INTO quotes (id, status) VALUES ($1, 'business_confirmation')`, [rollbackQuote])
+  await client.query('SELECT place_quote_after($1::uuid, $2::uuid)', [rollbackQuote, quoteA])
+  await client.query('ROLLBACK')
+  assert.deepEqual(await readQuotePositions(), [quoteA, quoteCopy, quoteB], 'rolled-back copy must restore all positions')
+
   await client.query('BEGIN')
   await client.query('CREATE TABLE migration_rollback_probe (id integer PRIMARY KEY)')
   await client.query('INSERT INTO migration_rollback_probe VALUES (1)')
@@ -73,7 +115,7 @@ try {
     [`${schema}.migration_rollback_probe`],
   )
   if (rollbackCheck.rows[0]?.exists) throw new Error('rollback sentinel table remained after rollback')
-  console.info(JSON.stringify({ ok: true, migrationCount: migrationNames.length, schema }))
+  console.info(JSON.stringify({ ok: true, migrationCount: migrationNames.length, quoteOrderingChecks: 6, schema }))
 } finally {
   await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`).catch(() => undefined)
   await client.end().catch(() => undefined)

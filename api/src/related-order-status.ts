@@ -140,38 +140,45 @@ export function quoteOrderStatusFilterSql(valuesSql: string) {
   return `q.id IN (
     SELECT candidate.id FROM quotes candidate
       LEFT JOIN (${allQuoteRelatedStatusRowsSql()}) pq ON pq.quote_id = candidate.id
-     WHERE candidate.deleted_at IS NULL AND CASE
-       WHEN EXISTS (SELECT 1 FROM production_orders po WHERE po.deleted_at IS NULL AND po.quote_id = candidate.id)
-         THEN '已下生产单' ELSE ${relatedLaborStatusSql} END = ANY(${valuesSql}::text[])
+     WHERE candidate.deleted_at IS NULL
+       AND ${relatedLaborStatusSql(quoteHasProductionOrderSql('candidate'))} = ANY(${valuesSql}::text[])
   )`
 }
 
-const relatedLaborStatusSql = `CASE
+function relatedLaborStatusSql(hasProductionOrderSql?: string) {
+  return `CASE
     WHEN COALESCE(NULLIF(BTRIM(pq.contract_status), ''), '未下发') = '已下发' THEN '已下发供应商'
     WHEN COALESCE(NULLIF(BTRIM(pq.contract_status), ''), '未下发') = '已变更' THEN '合同已变更'
     WHEN COALESCE(NULLIF(BTRIM(pq.contract_status), ''), '未下发') = '已撤回' THEN '撤回工费审核'
+    ${hasProductionOrderSql ? `WHEN ${hasProductionOrderSql} THEN '已下生产单'` : ''}
     WHEN pq.labor_status = '报价处理' THEN '工费报价处理中'
     WHEN pq.labor_status = '老板审核' THEN '工费待审核'
     WHEN pq.labor_status = '审核通过' THEN '工费审核通过'
     WHEN pq.labor_status = '退回报价' THEN '工费退回报价'
     WHEN pq.labor_status = '退回跟单' THEN '工费退回跟单'
     ELSE '未下发供应商' END`
+}
+
+export function quoteHasProductionOrderSql(quoteAlias = 'q') {
+  return `EXISTS (
+    SELECT 1 FROM production_orders po
+     WHERE po.deleted_at IS NULL AND po.quote_id = ${quoteAlias}.id
+  )`
+}
 
 export function quoteOrderStatusSql(quoteAlias = 'q') {
+  const hasProductionOrder = quoteHasProductionOrderSql(quoteAlias)
   const latestLaborStatus = quoteRelatedLaborStatusSql({
     quoteIdExpr: `${quoteAlias}.id`,
     feishuRecordIdExpr: `${quoteAlias}.feishu_record_id`,
-  })
-  return `CASE
-    WHEN EXISTS (
-      SELECT 1 FROM production_orders po
-       WHERE po.deleted_at IS NULL AND po.quote_id = ${quoteAlias}.id
-    ) THEN '已下生产单'
-    ELSE COALESCE(${latestLaborStatus}, '未下发供应商')
-  END`
+  }, hasProductionOrder)
+  return `COALESCE(${latestLaborStatus}, CASE
+    WHEN ${hasProductionOrder} THEN '已下生产单'
+    ELSE '未下发供应商'
+  END)`
 }
 
-export function quoteRelatedLaborStatusSql(input: { quoteIdExpr: string; feishuRecordIdExpr: string }) {
+export function quoteRelatedLaborStatusSql(input: { quoteIdExpr: string; feishuRecordIdExpr: string }, hasProductionOrderSql?: string) {
   return `(
     WITH related AS (
       SELECT pq.id, pq.updated_at, pq.contract_status, pq.labor_status
@@ -192,7 +199,7 @@ export function quoteRelatedLaborStatusSql(input: { quoteIdExpr: string; feishuR
        WHERE po.deleted_at IS NULL AND po.quote_id = ${input.quoteIdExpr}
          AND po.feishu_record_id IS NOT NULL
     )
-    SELECT ${relatedLaborStatusSql}
+    SELECT ${relatedLaborStatusSql(hasProductionOrderSql)}
       FROM related pq
      ORDER BY pq.updated_at DESC, pq.id DESC
      LIMIT 1

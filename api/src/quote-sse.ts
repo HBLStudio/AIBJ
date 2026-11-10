@@ -2,7 +2,7 @@ import type { Pool } from 'pg'
 import { quoteCanCopy, quoteCanDelete, quoteBelongsToScope, type QuoteScope } from './quote-access.js'
 import { getQuoteByIdOrFeishu, quoteRowFromDb } from './quote-store.js'
 import type { QuoteEvent } from './quote-events.js'
-import { quoteRelatedOrderStatusSql } from './related-order-status.js'
+import { quoteHasProductionOrderSql, quoteOrderStatusSql } from './related-order-status.js'
 
 type QuoteSseDbRow = {
   id: string
@@ -39,6 +39,7 @@ type QuoteSseExtras = {
   returned_by_avatar_url?: string | null
   recognition_viewed_at?: Date | string | number | null
   order_status?: string | null
+  has_production_order?: boolean
 }
 
 export type QuoteSsePayload = {
@@ -97,12 +98,13 @@ async function loadQuoteSseExtras(pool: Pool, quoteId: string, viewerUnionId: st
        returned.returned_by_union_id,
        returned.returned_by_avatar_url,
        recognition_view.viewed_at AS recognition_viewed_at,
-       ${quoteRelatedOrderStatusSql({ quoteIdExpr: 'source.quote_id', feishuRecordIdExpr: '$3' })} AS order_status
-     FROM (SELECT $1::uuid AS quote_id) AS source
+       ${quoteOrderStatusSql('source')} AS order_status,
+       ${quoteHasProductionOrderSql('source')} AS has_production_order
+     FROM (SELECT $1::uuid AS id, $3::text AS feishu_record_id) AS source
      LEFT JOIN LATERAL (
        SELECT c.inputs, c.result_amount
        FROM quote_calculations c
-       WHERE c.quote_id = source.quote_id
+       WHERE c.quote_id = source.id
        ORDER BY c.version DESC, c.created_at DESC, c.id DESC
        LIMIT 1
      ) calculation ON true
@@ -110,7 +112,7 @@ async function loadQuoteSseExtras(pool: Pool, quoteId: string, viewerUnionId: st
        SELECT a.created_at AS approved_at, actor.name AS approved_by_name, actor.feishu_union_id AS approved_by_union_id, actor.avatar_url AS approved_by_avatar_url
        FROM audit_logs a
        LEFT JOIN users actor ON actor.id = a.actor_id
-       WHERE a.entity_type = 'quote' AND a.entity_id = source.quote_id AND a.action = 'quote.approve'
+       WHERE a.entity_type = 'quote' AND a.entity_id = source.id AND a.action = 'quote.approve'
        ORDER BY a.created_at DESC, a.id DESC
        LIMIT 1
      ) approved ON true
@@ -118,7 +120,7 @@ async function loadQuoteSseExtras(pool: Pool, quoteId: string, viewerUnionId: st
        SELECT a.created_at AS submitted_at, actor.name AS submitted_by_name, actor.feishu_union_id AS submitted_by_union_id, actor.avatar_url AS submitted_by_avatar_url
        FROM audit_logs a
        LEFT JOIN users actor ON actor.id = a.actor_id
-       WHERE a.entity_type = 'quote' AND a.entity_id = source.quote_id AND a.action = 'quote.submit_review'
+       WHERE a.entity_type = 'quote' AND a.entity_id = source.id AND a.action = 'quote.submit_review'
        ORDER BY a.created_at DESC, a.id DESC
        LIMIT 1
      ) submitted ON true
@@ -126,12 +128,12 @@ async function loadQuoteSseExtras(pool: Pool, quoteId: string, viewerUnionId: st
        SELECT a.created_at AS returned_at, actor.name AS returned_by_name, actor.feishu_union_id AS returned_by_union_id, actor.avatar_url AS returned_by_avatar_url
        FROM audit_logs a
        LEFT JOIN users actor ON actor.id = a.actor_id
-       WHERE a.entity_type = 'quote' AND a.entity_id = source.quote_id AND a.action = 'quote.return'
+       WHERE a.entity_type = 'quote' AND a.entity_id = source.id AND a.action = 'quote.return'
        ORDER BY a.created_at DESC, a.id DESC
        LIMIT 1
      ) returned ON true
      LEFT JOIN quote_recognition_views recognition_view
-       ON recognition_view.quote_id = source.quote_id
+       ON recognition_view.quote_id = source.id
       AND recognition_view.viewer_union_id = $2`,
     [quoteId, viewerUnionId, feishuRecordId],
   )

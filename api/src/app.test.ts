@@ -1466,6 +1466,8 @@ test('quote workflow does not let an assigned super admin bypass a missing actio
 
 test('quote workflow approves an assigned quote in one transaction', async () => {
   const clientQueries: string[] = []
+  const urgentAt = new Date('2026-09-17T07:23:56.043Z')
+  let auditBefore: unknown
   const quote = {
     id: 'quote-id', owner_id: null, feishu_record_id: 'rec_quote', status: 'quote_review',
     payload: { fields: { 报价员: [{ id: 'on_quoter', name: '报价员' }] } },
@@ -1480,9 +1482,10 @@ test('quote workflow approves an assigned quote in one transaction', async () =>
       throw new Error(`Unexpected query: ${sql}`)
     },
     connect: async () => ({
-      query: async (sql: string) => {
+      query: async (sql: string, values?: unknown[]) => {
         clientQueries.push(sql)
-        if (sql.includes('SELECT status, payload, version')) return { rows: [{ status: quote.status, payload: quote.payload, version: quote.version }] }
+        if (sql.includes('SELECT status, payload, version')) return { rows: [{ status: quote.status, payload: quote.payload, version: quote.version, urgent_at: urgentAt }] }
+        if (sql.includes('INSERT INTO audit_logs')) auditBefore = values?.[5]
         if (sql.includes('SELECT feishu_record_id FROM quotes')) return { rows: [{ feishu_record_id: quote.feishu_record_id }], rowCount: 1 }
         if (sql.includes('RETURNING id')) return { rows: [{ id: 'outbox-id' }] }
         return { rows: [], rowCount: 1 }
@@ -1504,6 +1507,7 @@ test('quote workflow approves an assigned quote in one transaction', async () =>
   assert.equal(clientQueries.some((sql) => sql.includes('SELECT status, payload, version') && sql.includes('FOR UPDATE')), true)
   assert.equal(clientQueries.some((sql) => sql.includes("UPDATE quotes SET status = $2")), true)
   assert.equal(clientQueries.some((sql) => sql.includes("INSERT INTO audit_logs")), true)
+  assert.deepEqual(auditBefore, { status: 'quote_review', version: 3, urgentAt })
   assert.equal(clientQueries.some((sql) => sql.includes("INSERT INTO quote_save_records")), true)
   assert.equal(clientQueries.filter((sql) => sql.includes('INSERT INTO outbox_messages')).length, 1)
   assert.equal(clientQueries.some((sql) => sql.includes("INSERT INTO jobs")), true)

@@ -8,8 +8,7 @@ import { quoteRowFromDb } from './quote-store.js'
 import { personUnionIdSql } from './quote-store-records.js'
 import { columnFilterSqlConditions, loadSelectColumnFilterFields } from './list-column-filters.js'
 import { loadListSelectionIds, parseIdsOnly, parseIdsPageSize } from './list-select-ids.js'
-import { timestamptzCursorSql } from './list-keyset.js'
-import { nextQuoteListCursor, parseQuoteListCursor, quoteListDefaultOrderSql, quoteListPinsUrgent, quoteListQuoterDefaultOrderSql, quoteListSalesUrgentDefaultOrderSql, quoteListUsesQuoterDefaultOrder, withQuoteListKeyset } from './quote-list-order.js'
+import { quoteListOrdinaryGroupSql, quoteListPinsUrgent } from './quote-list-order.js'
 import {
   buildQuoteStatusWheres,
   parsePositiveInt,
@@ -24,7 +23,7 @@ import {
   type QuoteColumnFilter,
   type QuoteListQuery,
 } from './quote-list-query.js'
-import { quoteCategorySummarySql, quoteOrderStatusSql } from './related-order-status.js'
+import { quoteCategorySummarySql, quoteHasProductionOrderSql, quoteOrderStatusSql } from './related-order-status.js'
 
 function quoteColumnFilterConditions(filters: QuoteColumnFilter[], addValue: (value: string | string[]) => string) {
   return columnFilterSqlConditions(filters, quoteColumnFilterExpressions, addValue)
@@ -97,31 +96,17 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
       if (!result.ok) return reply.code(400).send({ error: result.error })
       return { ids: result.ids, total: result.total, nextAfterId: result.nextAfterId }
     }
-    const cursor = parseQuoteListCursor(query)
-    const hasExplicitSort = Boolean(sortField || view.sortRules.length)
-    const useQuoterDefaultOrder = quoteListUsesQuoterDefaultOrder(scope, hasExplicitSort)
-    const pinUrgent = quoteListPinsUrgent({ hasQuoterRole: scope.hasQuoterRole, hasExplicitSort, status: query.status })
-    const useKeyset = Boolean(cursor) && !hasExplicitSort && !useQuoterDefaultOrder && !pinUrgent
-    const { listWhere, listValues } = withQuoteListKeyset({
-      whereSql: where,
-      values,
-      cursor: useKeyset ? cursor : null,
-    })
-    const offset = useKeyset ? 0 : (page - 1) * pageSize
-    const recognitionViewerValue = listValues.length + 1
-    listValues.push(session.unionId, pageSize, offset)
-    const orderBy = sortField
-      ? `${quoteSortExpressions[sortField]} ${query.sortDirection === 'asc' ? 'ASC' : 'DESC'} NULLS LAST`
-      : view.sortRules.length
-      ? view.sortRules.map((rule) => `${quoteSortExpressions[rule.field]} ${rule.direction === 'asc' ? 'ASC' : 'DESC'} NULLS LAST`).join(', ')
-      : useQuoterDefaultOrder
-      ? quoteListQuoterDefaultOrderSql
-      : pinUrgent
-      ? quoteListSalesUrgentDefaultOrderSql
-      : quoteListDefaultOrderSql
+    const listValues = [...values, session.unionId, pageSize, (page - 1) * pageSize]
+    const recognitionViewerValue = values.length + 1
+    const sortRules = sortField ? [{ field: sortField, direction: query.sortDirection }] : view.sortRules
+    const sort = sortRules.map((rule) => `${quoteSortExpressions[rule.field]} ${rule.direction === 'asc' ? 'ASC' : 'DESC'} NULLS LAST`)
+    if (quoteListPinsUrgent({ hasQuoterRole: scope.hasQuoterRole, hasExplicitSort: sort.length > 0, status: query.status })) {
+      sort.push(`${quoteListOrdinaryGroupSql()} ASC`)
+    }
+    const orderBy = (position: string) => [...sort, `${position} ASC`].join(', ')
     const list = pool.query(
-      `SELECT q.id, q.owner_id, q.feishu_record_id, q.status, q.payload, q.updated_at, q.created_at, q.upload_batch_id, q.upload_seq, q.final_amount,
-              q.created_at_cursor, q.review_submitted_at, quote_business.business_id AS business_id, submitted.submitted_at AS submit_review_at, q.urgent_at,
+      `SELECT q.id, q.owner_id, q.feishu_record_id, q.status, q.payload, q.updated_at, q.created_at, q.final_amount,
+              q.review_submitted_at, quote_business.business_id AS business_id, submitted.submitted_at AS submit_review_at, q.urgent_at,
               approved.approved_at, approved.approved_by_name, approved.approved_by_union_id, approved.approved_by_avatar_url,
               submitted.submitted_by_name, submitted.submitted_by_union_id, submitted.submitted_by_avatar_url,
               returned.returned_at, returned.returned_by_name, returned.returned_by_union_id, returned.returned_by_avatar_url,
@@ -133,14 +118,15 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
               quoter_user.name AS quoter_user_name,
               quoter_user.avatar_url AS quoter_avatar_url,
               recognition_view.viewed_at AS recognition_viewed_at,
-              ${quoteOrderStatusSql()} AS order_status
+              ${quoteOrderStatusSql()} AS order_status,
+              ${quoteHasProductionOrderSql()} AS has_production_order
        FROM (
-         SELECT q.id, q.owner_id, q.feishu_record_id, q.status, q.payload, q.updated_at, q.created_at, q.upload_batch_id, q.upload_seq, q.final_amount,
-                q.review_submitted_at, q.urgent_at,
-                ${timestamptzCursorSql('q.created_at')} AS created_at_cursor
+         SELECT q.id, q.owner_id, q.feishu_record_id, q.status, q.payload, q.updated_at, q.created_at, q.final_amount,
+                q.review_submitted_at, q.urgent_at, quote_position.position AS list_position
          FROM quotes q
-         WHERE ${listWhere}
-         ORDER BY ${orderBy}, q.id DESC
+         JOIN quote_list_positions quote_position ON quote_position.quote_id = q.id
+         WHERE ${where}
+         ORDER BY ${orderBy('quote_position.position')}
          LIMIT $${listValues.length - 1} OFFSET $${listValues.length}
        ) q
        ${businessRecordIdJoin('quote_business', 'quotation', 'q.id')}
@@ -176,7 +162,7 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
          WHERE c.quote_id = q.id
          ORDER BY c.version DESC, c.created_at DESC, c.id DESC LIMIT 1
        ) calculation ON true
-       ORDER BY ${orderBy}, q.id DESC`,
+       ORDER BY ${orderBy('q.list_position')}`,
       listValues,
     )
     const count = pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM quotes q WHERE ${where}`, values)
@@ -201,24 +187,12 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
         canDelete: quoteCanDelete(scope, row),
       }))
       const total = Number(totalResult.rows[0]?.total ?? 0)
-      const lastRow = rows.rows[rows.rows.length - 1]
       return {
         quotes: mappedQuotes,
         total,
         page,
         pageSize,
-        nextCursor: !hasExplicitSort && !useQuoterDefaultOrder && !pinUrgent
-          ? nextQuoteListCursor({
-            lastCreatedAt: lastRow?.created_at_cursor ?? lastRow?.created_at,
-            lastBatchId: lastRow?.upload_batch_id,
-            lastSeq: lastRow?.upload_seq,
-            lastId: lastRow?.id,
-            page,
-            pageSize,
-            total,
-            rowCount: mappedQuotes.length,
-          })
-          : null,
+        nextCursor: null,
         summary: {
           all: Number(summaryByCategory.all ?? Object.values(summaryByStatus).reduce((sum, value) => sum + value, 0)),
           recognizing: Number(summaryByCategory.recognizing ?? 0),

@@ -124,7 +124,7 @@ export async function registerQuoteWorkflowRoutes(app: FastifyInstance, config: 
         return { ok: true, action, status: current.status, commentId: null, auditId, saveRecordId: null }
       }
       const nextVersion = Number(current.version) + 1
-      const before = { status: current.status, version: current.version }
+      const before = { status: current.status, version: current.version, urgentAt: current.urgent_at ?? null }
       const detail = await client.query<{ rows: unknown; version: number }>(
         'SELECT rows, version FROM quote_detail_sets WHERE quote_id = $1',
         [quote.id],

@@ -1,11 +1,16 @@
-import '../shared/load-env.js'
 import assert from 'node:assert/strict'
 import { Client } from 'pg'
 import { loadConfig } from '../shared/config.js'
 import { buildApp } from '../api/src/app.js'
 
-if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required')
-const client = new Client({ connectionString: process.env.DATABASE_URL, statement_timeout: 10_000 })
+if (process.env.AIBJ_TEST_MODE !== '1' || process.env.NODE_ENV !== 'test') throw new Error('Test environment required')
+const connectionString = process.env.TEST_DATABASE_URL
+if (!connectionString) throw new Error('TEST_DATABASE_URL is required')
+const target = new URL(connectionString)
+if (!['127.0.0.1', 'localhost', '[::1]'].includes(target.hostname) || !/test/i.test(decodeURIComponent(target.pathname))) {
+  throw new Error('TEST_DATABASE_URL must identify a local disposable test database')
+}
+const client = new Client({ connectionString, statement_timeout: 10_000 })
 const id = (value: number) => `00000000-0000-4000-8000-${String(value).padStart(12, '0')}`
 const actorId = id(100)
 let roles = ['super_admin']
@@ -29,18 +34,22 @@ async function lookup(recordType: string, currentRecordId: string, afterAction: 
 await client.connect()
 try {
   await client.query('BEGIN')
-  await client.query('CREATE TEMP TABLE quotes (id uuid PRIMARY KEY, feishu_record_id text, deleted_at timestamptz, status text, payload jsonb, owner_id uuid, created_at timestamptz, upload_batch_id uuid, upload_seq int) ON COMMIT DROP')
+  await client.query('SET LOCAL search_path TO pg_temp')
+  await client.query('CREATE TEMP TABLE quotes (id uuid PRIMARY KEY, feishu_record_id text, deleted_at timestamptz, status text, payload jsonb, owner_id uuid, urgent_at timestamptz) ON COMMIT DROP')
+  await client.query('CREATE TEMP TABLE quote_list_positions (quote_id uuid PRIMARY KEY REFERENCES quotes, position bigint UNIQUE NOT NULL) ON COMMIT DROP')
   await client.query('CREATE TEMP TABLE quote_quoter_access (quote_id uuid, quoter_union_id text) ON COMMIT DROP')
+  await client.query('CREATE TEMP TABLE audit_logs (id uuid, entity_type text, entity_id uuid, action text, created_at timestamptz, before_value jsonb) ON COMMIT DROP')
   await client.query('CREATE TEMP TABLE business_record_ids (module text, record_id uuid, business_id text, PRIMARY KEY (module, record_id), UNIQUE (business_id)) ON COMMIT DROP')
   await client.query('CREATE TEMP TABLE production_quotes (id uuid PRIMARY KEY, feishu_record_id text, deleted_at timestamptz, labor_status text, effective_quoter_union_id text) ON COMMIT DROP')
   await client.query('CREATE TEMP TABLE labor_fee_confirmations (id uuid PRIMARY KEY, production_quote_id uuid, deleted_at timestamptz, updated_at timestamptz) ON COMMIT DROP')
   const payload = { fields: { 报价员: [{ union_id: 'on_verification' }] } }
-  await client.query(`INSERT INTO pg_temp.quotes (id, feishu_record_id, status, payload, owner_id, created_at, upload_batch_id, upload_seq) VALUES
-    ($1, 'rec-current', 'quote_review', $4, $3, '2026-10-29T02:00:00Z', $2, 2)`, [id(1), id(50), actorId, payload])
-  await client.query(`INSERT INTO pg_temp.quotes (id, feishu_record_id, status, payload, owner_id, created_at, upload_batch_id, upload_seq) VALUES
-    ($1, 'rec-next', 'business_confirmation', $6, $5, '2026-10-29T02:00:00Z', $4, 1),
-    ($2, 'rec-farther', 'business_confirmation', $6, $5, '2026-10-29T03:00:00Z', NULL, NULL),
-    ($3, 'rec-older', 'business_confirmation', $6, $5, '2026-10-29T01:00:00Z', NULL, NULL)`, [id(2), id(3), id(4), id(50), actorId, payload])
+  await client.query(`INSERT INTO pg_temp.quotes (id, feishu_record_id, status, payload, owner_id) VALUES
+    ($1, 'rec-current', 'quote_review', $6, $5),
+    ($2, 'rec-next', 'business_confirmation', $6, $5),
+    ($3, 'rec-farther', 'business_confirmation', $6, $5),
+    ($4, 'rec-later-position', 'business_confirmation', $6, $5)`, [id(1), id(2), id(3), id(4), actorId, payload])
+  await client.query('INSERT INTO pg_temp.quote_list_positions VALUES ($1, 3), ($2, 2), ($3, 1), ($4, 4)', [id(1), id(2), id(3), id(4)])
+  await client.query("INSERT INTO pg_temp.quote_quoter_access VALUES ($1, 'on_verification')", [id(1)])
   for (const [module, recordId, businessId] of [
     ['quotation', id(1), 'BJ202610290001'], ['quotation', id(2), 'BJ202610290002'],
     ['labor', id(11), 'GF202610290001'], ['labor', id(12), 'GF202610290002'],
@@ -48,6 +57,7 @@ try {
   for (const afterAction of ['submit_review', 'approve']) {
     roles = afterAction === 'submit_review' ? ['sales'] : ['quoter']
     await client.query('UPDATE pg_temp.quotes SET status = $1 WHERE id <> $2', [afterAction === 'submit_review' ? 'business_confirmation' : 'quote_review', id(1)])
+    await client.query('UPDATE pg_temp.quotes SET status = $1 WHERE id = $2', [afterAction === 'submit_review' ? 'quote_review' : 'approved', id(1)])
     for (const currentId of ['BJ202610290001', 'rec-current', id(1)]) await lookup('quote', currentId, afterAction, 'BJ202610290002')
     await lookup('quote', 'BJ202610299999', afterAction, null)
   }

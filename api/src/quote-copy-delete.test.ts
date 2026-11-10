@@ -124,6 +124,8 @@ test('quote copy replay returns the original copy without inserting again', asyn
   let quoteInsertCount = 0
   let sourceAccessible = true
   const clientQueries: string[] = []
+  const placements: unknown[][] = []
+  const notifications: unknown[][] = []
   const source = {
     id: 'source-quote-id', owner_id: 'user-id', feishu_record_id: 'source-record-id', status: 'business_confirmation',
     payload: { fields: { 业务员: [{ id: 'on_admin', id_type: 'union_id' }], 产品描述: 'source', 材质: 'S925', 款式: '戒指', 客户名称: '客户' } },
@@ -131,10 +133,12 @@ test('quote copy replay returns the original copy without inserting again', asyn
   }
   const copied = { ...source, id: 'copied-quote-id', feishu_record_id: null, payload: { fields: { ...source.payload.fields, 业务员: [{ id: 'on_admin', id_type: 'union_id' }] } } }
   const client = {
-    query: async (sql: string) => {
+    query: async (sql: string, params: unknown[] = []) => {
       clientQueries.push(sql)
       if (sql.includes('FROM quote_copy_requests')) return { rows: [{ source_quote_id: 'source-quote-id', owner_union_id: 'on_admin', copied_quote_id: copiedQuoteId }], rowCount: 1 }
       if (sql.includes('INSERT INTO quotes')) { quoteInsertCount += 1; copiedQuoteId = copied.id; return { rows: [{ id: copied.id }], rowCount: 1 } }
+      if (sql.includes('place_quote_after')) placements.push(params)
+      if (sql.includes('pg_notify')) notifications.push(params)
       if (sql.includes('SELECT feishu_record_id FROM quotes')) return { rows: [{ feishu_record_id: null }], rowCount: 1 }
       if (sql.includes('outbox_messages') && sql.includes('RETURNING id')) return { rows: [{ id: 'outbox-id' }], rowCount: 1 }
       return { rows: [], rowCount: 1 }
@@ -161,6 +165,9 @@ test('quote copy replay returns the original copy without inserting again', asyn
   assert.equal(replay.json().quote.localId, copied.id)
   assert.equal(first.json().quote.localId, copied.id)
   assert.equal(quoteInsertCount, 1)
+  assert.deepEqual(placements, [[copied.id, source.id]])
+  assert.ok(clientQueries.findIndex((sql) => sql.includes('place_quote_after')) < clientQueries.indexOf('COMMIT'))
+  assert.deepEqual(notifications, [['aibj_quote_updated', JSON.stringify({ recordId: copied.id, localId: copied.id, tableId: '', action: 'created' })]])
   assert.equal(clientQueries.some((sql) => sql.includes('INSERT INTO quote_save_records')), true)
   assert.equal(clientQueries.some((sql) => sql.includes("'feishu.quote.create'")), true)
   assert.equal(clientQueries.some((sql) => sql.includes("'feishu.quote.save-record'")), false)

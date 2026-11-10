@@ -101,7 +101,7 @@ async function copyQuoteProductImages(
   return next
 }
 
-async function copyQuote(pool: Pool, source: QuoteSource, session: { userId: string | null; unionId: string; name: string }, dataDir: string, idempotencyKey?: string | null) {
+async function copyQuote(pool: Pool, source: QuoteSource, session: { userId: string | null; unionId: string; name: string }, config: AppConfig, idempotencyKey?: string | null) {
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
@@ -123,12 +123,15 @@ async function copyQuote(pool: Pool, source: QuoteSource, session: { userId: str
         return requestRow.copied_quote_id
       }
     }
+    // Lock the live source before inserting, so deletion cannot race placement.
+    const liveSource = await client.query('SELECT id FROM quotes WHERE id = $1 AND deleted_at IS NULL FOR SHARE', [source.id])
+    if (!liveSource.rowCount) throw new Error('quote_copy_source_unavailable')
     const quoteId = randomUUID()
     const sourcePayload = source.payload && typeof source.payload === 'object' ? structuredClone(source.payload) : { fields: {} }
     const fields = quotePayloadFields(sourcePayload)
     delete (sourcePayload as { source?: unknown }).source
     const originalFields = sourcePayload.fields && typeof sourcePayload.fields === 'object' && !Array.isArray(sourcePayload.fields) ? sourcePayload.fields : {}
-    const copiedImages = await copyQuoteProductImages(client, dataDir, quoteId, originalFields.产品图片)
+    const copiedImages = await copyQuoteProductImages(client, config.BUSINESS_DATA_DIR, quoteId, originalFields.产品图片)
     sourcePayload.fields = {
       ...originalFields,
       报价ID: undefined,
@@ -151,6 +154,7 @@ async function copyQuote(pool: Pool, source: QuoteSource, session: { userId: str
       [quoteId, session.userId, sourcePayload],
     )
     const insertedId = result.rows[0]?.id ?? quoteId
+    await client.query('SELECT place_quote_after($1::uuid, $2::uuid)', [insertedId, source.id])
     if (idempotencyKey) await client.query('UPDATE quote_copy_requests SET copied_quote_id = $2 WHERE idempotency_key = $1', [idempotencyKey, insertedId])
     await client.query('INSERT INTO quote_snapshots (quote_id, version, payload, created_by) VALUES ($1, 1, $2, $3)', [insertedId, sourcePayload, session.userId])
     await client.query(
@@ -181,6 +185,9 @@ async function copyQuote(pool: Pool, source: QuoteSource, session: { userId: str
       beforeValue: {},
       afterValue: { sourceQuoteId: source.id, sourceFeishuRecordId: source.feishu_record_id },
     })
+    await client.query('SELECT pg_notify($1, $2)', ['aibj_quote_updated', JSON.stringify({
+      recordId: insertedId, localId: insertedId, tableId: config.FEISHU_QUOTE_TABLE_ID ?? '', action: 'created',
+    })])
     await client.query('COMMIT')
     return insertedId
   } catch (error) {
@@ -209,12 +216,13 @@ export async function registerQuoteCopyDeleteRoutes(app: FastifyInstance, config
       }
       source = await loadAuthorizedQuote(pool, scope, request.params.recordId, 'copy')
       if (!source) return reply.code(404).send({ error: 'quote_copy_forbidden' })
-      const copied = await getQuoteByIdOrFeishu(pool, await copyQuote(pool, source, session, config.BUSINESS_DATA_DIR, idempotencyKey))
+      const copied = await getQuoteByIdOrFeishu(pool, await copyQuote(pool, source, session, config, idempotencyKey))
       if (!copied) return reply.code(500).send({ error: 'quote_copy_failed' })
       return { quote: quoteRowFromDb(copied) }
     }
     catch (error) {
       const code = error instanceof Error ? error.message : ''
+      if (code === 'quote_copy_source_unavailable') return reply.code(404).send({ error: 'quote_copy_forbidden' })
       if (code === 'quote_copy_idempotency_key_reused' || code === 'quote_copy_idempotency_in_progress') return reply.code(409).send({ error: code })
       request.log.error({ err: error }, 'Quote copy failed'); return reply.code(500).send({ error: 'quote_copy_failed' })
     }
@@ -288,7 +296,7 @@ export async function registerQuoteCopyDeleteRoutes(app: FastifyInstance, config
       }
       const source = await loadAuthorizedQuote(pool, scope, recordId, 'copy')
       if (!source) { failed.push(recordId); continue }
-      try { copied.push(await copyQuote(pool, source, session, config.BUSINESS_DATA_DIR, batchIdempotencyKey ? copyBatchKey(batchIdempotencyKey, source.id) : null)) } catch { failed.push(recordId) }
+      try { copied.push(await copyQuote(pool, source, session, config, batchIdempotencyKey ? copyBatchKey(batchIdempotencyKey, source.id) : null)) } catch { failed.push(recordId) }
     }
     return { copied, failed }
   })
