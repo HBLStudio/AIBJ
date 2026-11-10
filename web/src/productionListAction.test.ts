@@ -41,7 +41,7 @@ test('stale state, denied permissions and completed records cannot advance', () 
   }
 })
 
-test('CAD and mobile media require appropriate files and enforce attachment limits', () => {
+test('CAD keeps attachment limits while mobile media only requires valid photos and videos', () => {
   assert.match(validate({ action: 'submit_cad' })!, /CAD/)
   const photo = new File(['photo'], 'photo.jpg', { type: 'image/jpeg' })
   const video = new File(['video'], 'video.mp4', { type: 'video/mp4' })
@@ -52,8 +52,14 @@ test('CAD and mobile media require appropriate files and enforce attachment limi
     assert.match(validate({ action }, {}, [photo], true)!, /视频/)
     assert.match(validate({ action }, {}, [video], true)!, /照片/)
     assert.equal(validate({ action }, {}, [photo, video], true), null)
-    assert.match(validate({ action }, {}, Array.from({ length: 11 }, () => photo), true)!, /10/)
+    assert.equal(validate({ action }, {}, [...Array.from({ length: 101 }, () => photo), video], true), null)
+    const oversized = new File([new Uint8Array(16 * 1024 * 1024 + 1)], 'large.mov', { type: 'video/quicktime' })
+    assert.equal(validate({ action }, {}, [photo, oversized], true), null)
+    const savedPhotos = Array.from({ length: 10 }, (_, index) => ({ name: `${index}.jpg`, contentType: 'image/jpeg', fileToken: `old-${index}`, url: `/saved-${index}.jpg` }))
+    assert.equal(validate({ action }, { sampleImages: savedPhotos, moldImages: savedPhotos }, [video], true), null)
+    assert.match(validate({ action }, {}, [photo, video, pdf], true)!, /格式不支持/)
   }
+  assert.match(validate({ action: 'submit_cad' }, {}, Array.from({ length: 11 }, () => photo))!, /10/)
   assert.match(validate({ action: 'submit_cad' }, {}, [new File([new Uint8Array(16 * 1024 * 1024 + 1)], 'large.pdf', { type: 'application/pdf' })])!, /16 MB/)
 })
 

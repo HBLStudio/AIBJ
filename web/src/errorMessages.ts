@@ -82,7 +82,7 @@ const apiErrorMessages: Record<string, string> = {
   exchange_rate_save_failed: '汇率保存失败，请稍后重试。',
   design_dev_order_forbidden: '当前账号没有新建工费单权限。',
   design_dev_order_origin_forbidden: '当前身份不能使用该工费单模板。',
-  design_dev_orders_invalid: '工费单内容无效，请检查 SKU、图片及模板后重试。',
+  design_dev_orders_invalid: '工费单内容无效，请检查 SKU、订单类型（样品／大货）、图片及模板后重试。',
   design_dev_order_images_required: '每条设计开发工费单至少需要一张产品图或包装图。',
   design_dev_order_quantity_invalid: '数量必须是有效的非负数字。',
   design_dev_order_unit_price_invalid: '单价或确认工费必须是有效的非负数字。',

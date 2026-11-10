@@ -20,10 +20,10 @@ import { hasPolicyAction } from './permission-policies.js'
 import { assertProductionAttachmentsEditable, assertProductionFieldsEditable, productionDetailFieldPermissions } from './production-order-detail.js'
 import { assignmentDetailsSchema, hasAssignmentDetails, type AssignmentDetailsInput } from '../../shared/production-assignment-details.js'
 import { buildAssignmentDetailsPatch } from './production-assignment-details.js'
+import { cleanProductionWorkspaceUploads, isProductionWorkflowMedia, persistProductionWorkspaceUpload, PRODUCTION_ATTACHMENT_SLOTS, readProductionWorkspaceUploads, type ProductionWorkspaceUpload } from './production-workspace-uploads.js'
 
-const MAX_ORDER_ATTACHMENT_TOTAL_BYTES = 16 * 1024 * 1024
 const MAX_ORDER_IMAGE_COUNT = 10
-const ATTACHMENT_SLOTS = ['cadImages', 'sampleImages', 'moldImages', 'productImages', 'customerLogos', 'dxfFiles', 'finalConfirmationImages'] as const
+const ATTACHMENT_SLOTS = PRODUCTION_ATTACHMENT_SLOTS
 const LIST_ATTACHMENT_REMOVAL_SLOTS = ['cadImages', 'productImages', 'customerLogos', 'dxfFiles', 'finalConfirmationImages'] as const
 const isSalesAttachment = (slot: string) => ['moldImages', 'productImages', 'customerLogos', 'dxfFiles'].includes(slot)
 const attachmentRemovalSchema = z.object({ slot: z.enum(LIST_ATTACHMENT_REMOVAL_SLOTS), fileToken: z.string().trim().min(1).max(500) })
@@ -37,7 +37,7 @@ const payloadSchema = assignmentDetailsSchema.extend({
 
 type Actor = { userId: string | null; unionId: string; actingAsRole?: string | null }
 type Slot = (typeof ATTACHMENT_SLOTS)[number]
-type UploadedFile = { slot: Slot; filename: string; mimetype: string; buffer: Buffer }
+type UploadedFile = ProductionWorkspaceUpload
 type AttachmentRemoval = z.infer<typeof attachmentRemovalSchema>
 
 function payloadRecord(value: unknown) {
@@ -162,72 +162,52 @@ export async function registerProductionOrderSaveRoute(app: FastifyInstance, con
       hasPolicyAction(pool, session, 'production', 'production.order.edit_sales'),
       hasPolicyAction(pool, session, 'production', 'production.order.edit_follower'),
     ])
-    let rawInput: unknown = request.body ?? {}
-    const uploadedFiles: UploadedFile[] = []
-    if (request.isMultipart()) {
-      let totalBytes = 0
-      try {
-        for await (const part of request.parts()) {
-          if (part.type === 'field' && part.fieldname === 'payload') {
-            try { rawInput = JSON.parse(String(part.value ?? '{}')) } catch { return reply.code(400).send({ error: 'production_order_input_invalid' }) }
-          } else if (part.type === 'file') {
-            const slot = part.fieldname
-            if (!ATTACHMENT_SLOTS.includes(slot as Slot)) return reply.code(400).send({ error: 'production_order_attachment_invalid' })
-            if ((isSalesAttachment(slot) && !canSales) || (!isSalesAttachment(slot) && !canFollow)) return reply.code(403).send({ error: 'production_order_save_forbidden' })
-            if (uploadedFiles.filter((file) => file.slot === slot).length >= MAX_ORDER_IMAGE_COUNT) {
-              return reply.code(413).send({ error: 'too_many_production_order_attachments' })
-            }
-            const okType = slot === 'dxfFiles' ? true
-              : slot === 'customerLogos' || slot === 'productImages' || slot === 'finalConfirmationImages' ? part.mimetype.startsWith('image/')
-                : part.mimetype.startsWith('image/') || part.mimetype.startsWith('video/') || (slot === 'cadImages' && part.mimetype === 'application/pdf')
-            if (!okType) return reply.code(415).send({ error: 'production_order_attachment_invalid' })
-            let buffer: Buffer
-            try {
-              buffer = await part.toBuffer()
-            } catch (error) {
-              if (error && typeof error === 'object' && 'code' in error && error.code === 'FST_REQ_FILE_TOO_LARGE') {
-                return reply.code(413).send({ error: 'production_order_attachment_too_large' })
-              }
-              throw error
-            }
-            totalBytes += buffer.byteLength
-            if (totalBytes > MAX_ORDER_ATTACHMENT_TOTAL_BYTES) return reply.code(413).send({ error: 'production_order_attachment_total_too_large' })
-            uploadedFiles.push({ slot: slot as Slot, filename: part.filename || 'attachment.bin', mimetype: part.mimetype, buffer })
-          }
-        }
-      } catch {
-        return reply.code(400).send({ error: 'production_order_input_invalid' })
-      }
-    }
-    const parsed = payloadSchema.safeParse(rawInput)
-    if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0]?.message.startsWith('production_order_') ? parsed.error.issues[0].message : 'production_order_input_invalid' })
-    if (!Object.keys(parsed.data).length && uploadedFiles.length === 0) return reply.code(400).send({ error: 'production_order_fields_required' })
-    if (!canSales && (parsed.data.sku !== undefined || parsed.data.productionRequirements !== undefined || hasAssignmentDetails(parsed.data))) {
-      return reply.code(403).send({ error: 'production_order_save_forbidden' })
-    }
-    if (!canFollow && (parsed.data.followerSku !== undefined || parsed.data.followerRequirements !== undefined || uploadedFiles.some((file) => !isSalesAttachment(file.slot)))) {
-      return reply.code(403).send({ error: 'production_order_save_forbidden' })
-    }
-    if (!canFollow && parsed.data.removeAttachments?.some((item) => !isSalesAttachment(item.slot))) {
-      return reply.code(403).send({ error: 'production_order_save_forbidden' })
-    }
-    if (!canSales && uploadedFiles.some((file) => isSalesAttachment(file.slot))) {
-      return reply.code(403).send({ error: 'production_order_save_forbidden' })
-    }
-    if (!canSales && parsed.data.removeAttachments?.some((item) => isSalesAttachment(item.slot))) {
-      return reply.code(403).send({ error: 'production_order_save_forbidden' })
-    }
     try {
-      await saveProductionWorkspaceRecord(pool, config, request.params.orderId, session, roles, {
-        canSales,
-        canFollow,
-        ...parsed.data,
-        uploadedFiles,
-      })
-      return { ok: true }
-    } catch (error) {
-      if (statusCode(error) >= 500) request.log.error({ err: error }, 'Production order field save failed')
-      return reply.code(statusCode(error)).send({ error: error instanceof Error ? error.message : 'production_order_save_failed' })
+      let rawInput: unknown = request.body ?? {}
+      let uploadedFiles: UploadedFile[] = []
+      if (request.isMultipart()) {
+        try {
+          ;({ rawInput, uploadedFiles } = await readProductionWorkspaceUploads(request, canSales, canFollow))
+        } catch (error) {
+          const failure = error as { statusCode?: number; code?: string; message?: string }
+          const malformed = failure.code?.startsWith('FST_') || failure.code === 'ERR_STREAM_PREMATURE_CLOSE' || /multipart|premature close|terminated early/i.test(failure.message ?? '')
+          const status = failure.statusCode ?? (malformed ? 400 : 500)
+          if (status >= 500) request.log.error({ err: error }, 'Production order upload failed')
+          return reply.code(status).send({ error: failure.statusCode ? failure.message : status === 400 ? 'production_order_input_invalid' : 'production_order_save_failed' })
+        }
+      }
+      const parsed = payloadSchema.safeParse(rawInput)
+      if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0]?.message.startsWith('production_order_') ? parsed.error.issues[0].message : 'production_order_input_invalid' })
+      if (!Object.keys(parsed.data).length && uploadedFiles.length === 0) return reply.code(400).send({ error: 'production_order_fields_required' })
+      if (!canSales && (parsed.data.sku !== undefined || parsed.data.productionRequirements !== undefined || hasAssignmentDetails(parsed.data))) {
+        return reply.code(403).send({ error: 'production_order_save_forbidden' })
+      }
+      if (!canFollow && (parsed.data.followerSku !== undefined || parsed.data.followerRequirements !== undefined || uploadedFiles.some((file) => !isSalesAttachment(file.slot)))) {
+        return reply.code(403).send({ error: 'production_order_save_forbidden' })
+      }
+      if (!canFollow && parsed.data.removeAttachments?.some((item) => !isSalesAttachment(item.slot))) {
+        return reply.code(403).send({ error: 'production_order_save_forbidden' })
+      }
+      if (!canSales && uploadedFiles.some((file) => isSalesAttachment(file.slot))) {
+        return reply.code(403).send({ error: 'production_order_save_forbidden' })
+      }
+      if (!canSales && parsed.data.removeAttachments?.some((item) => isSalesAttachment(item.slot))) {
+        return reply.code(403).send({ error: 'production_order_save_forbidden' })
+      }
+      try {
+        await saveProductionWorkspaceRecord(pool, config, request.params.orderId, session, roles, {
+          canSales,
+          canFollow,
+          ...parsed.data,
+          uploadedFiles,
+        })
+        return { ok: true }
+      } catch (error) {
+        if (statusCode(error) >= 500) request.log.error({ err: error }, 'Production order field save failed')
+        return reply.code(statusCode(error)).send({ error: error instanceof Error ? error.message : 'production_order_save_failed' })
+      }
+    } finally {
+      await cleanProductionWorkspaceUploads(request)
     }
   })
 }
@@ -315,6 +295,7 @@ async function saveProductionWorkspaceRecord(
     const removalCounts = new Map<Slot, number>()
     for (const removal of input.removeAttachments ?? []) removalCounts.set(removal.slot, (removalCounts.get(removal.slot) ?? 0) + 1)
     for (const slot of ATTACHMENT_SLOTS) {
+      if (isProductionWorkflowMedia(slot)) continue
       const incoming = input.uploadedFiles.filter((file) => file.slot === slot).length
       const existing = slot === 'productImages' || slot === 'customerLogos' || slot === 'dxfFiles' ? existingAssignmentAttachments(payload, slot).length : imageCount(payload[slot])
       const total = slot === 'cadImages' && incoming > 0 ? incoming : Math.max(0, existing - (removalCounts.get(slot) ?? 0)) + incoming
@@ -330,12 +311,12 @@ async function saveProductionWorkspaceRecord(
       const storagePath = path.posix.join('production-order-assets', orderId, `${assetId}-${safeName}`)
       const absolutePath = path.resolve(config.BUSINESS_DATA_DIR, storagePath)
       await fs.mkdir(path.dirname(absolutePath), { recursive: true })
-      await fs.writeFile(absolutePath, file.buffer)
       writtenPaths.push(absolutePath)
+      const stored = await persistProductionWorkspaceUpload(file, absolutePath)
       await client.query(
         `INSERT INTO file_assets (id, storage_path, original_name, content_type, byte_size, sha256, access_scope)
          VALUES ($1, $2, $3, $4, $5, $6, 'production_order')`,
-        [assetId, storagePath, file.filename, file.mimetype, file.buffer.byteLength, crypto.createHash('sha256').update(file.buffer).digest('hex')],
+        [assetId, storagePath, file.filename, file.mimetype, stored.byteLength, stored.sha256],
       )
       uploadedMeta[file.slot].push({ asset_id: assetId, name: file.filename, content_type: file.mimetype })
     }

@@ -51,6 +51,7 @@ const RESPONSE_BODY_TIMEOUT_MS = 15_000
 export const BLOB_REQUEST_TIMEOUT_MS = 300_000
 
 export function requestTimeoutMs(init: RequestInit = {}) {
+  if (init.body instanceof FormData && (init.body.has('sampleImages') || init.body.has('moldImages'))) return 0
   return init.body instanceof FormData ? MULTIPART_REQUEST_TIMEOUT_MS : JSON_REQUEST_TIMEOUT_MS
 }
 
@@ -307,10 +308,10 @@ export async function fetchWithTimeout(input: RequestInfo | URL, init: RequestIn
   const abortFromCaller = () => controller.abort(externalSignal?.reason)
   if (externalSignal?.aborted) abortFromCaller()
   else externalSignal?.addEventListener('abort', abortFromCaller, { once: true })
-  const timer = globalThis.setTimeout(() => {
+  const timer = timeoutMs > 0 ? globalThis.setTimeout(() => {
     timedOut = true
     controller.abort()
-  }, timeoutMs)
+  }, timeoutMs) : undefined
   try {
     return await fetch(input, { ...init, signal: controller.signal })
   } catch (reason) {

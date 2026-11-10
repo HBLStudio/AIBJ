@@ -2,11 +2,11 @@ import type { ExcelProductionOrderOrigin, ImportedDesignDevOrder } from './desig
 import { draftImageToUploadFile } from './quoteSubmissionImages'
 import { allGridColumns, creationGridAttachmentColumns, gridColumnId, newGridRow, type GridDisplayColumn, type GridField, type GridRow } from './productionOrderGridModel'
 
-export const laborEntryRequiredFields = new Set<GridField>(['sku'])
+export const laborEntryRequiredFields = new Set<GridField>(['sku', 'orderType'])
 
 export function laborEntryColumns(origin: ExcelProductionOrderOrigin, order: readonly string[] = []): GridDisplayColumn[] {
   const keys = origin === 'design_dev'
-    ? ['sku', 'style', 'productionRequirements', 'supplier', 'orderQuantity', 'supplierUnitPrice', 'gramWeight', 'supplierNote']
+    ? ['sku', 'orderType', 'style', 'productionRequirements', 'supplier', 'orderQuantity', 'supplierUnitPrice', 'gramWeight', 'supplierNote']
     : ['sku', 'style', 'productionRequirements', 'supplier', 'orderQuantity', 'confirmedLaborFee', 'castingWeight', 'remark']
   const defaults: GridDisplayColumn[] = keys.map((key) => {
     const column = allGridColumns.find((column) => column.key === key)!
@@ -43,6 +43,7 @@ export async function importedLaborRows(orders: ImportedDesignDevOrder[]): Promi
     })))))).flat()
     return {
       ...newGridRow(), sku: order.sku, style: order.style, productionRequirements: order.productionRequirements,
+      orderType: order.orderType === '样品' || order.orderType === '大货' ? [order.orderType] : [],
       supplier: order.supplier, orderQuantity: order.orderQuantity,
       supplierUnitPrice: order.origin === 'design_dev' ? order.unitPrice : '',
       confirmedLaborFee: order.origin === 'quoter' ? order.unitPrice : '',
@@ -59,6 +60,7 @@ export function laborOrdersFromRows(rows: GridRow[], origin: ExcelProductionOrde
       .filter((item) => item.slot === slot).map(({ file }, index) => ({ id: `${row.rowId}-${slot}-${index}`, name: file.name, url: '', file }))
     return {
       id: row.rowId, origin, sku: row.sku, style: row.style ?? '', productionRequirements: row.productionRequirements,
+      ...(origin === 'design_dev' ? { orderType: row.orderType[0] ?? '' } : {}),
       supplier: row.supplier, orderQuantity: row.orderQuantity,
       unitPrice: origin === 'design_dev' ? row.supplierUnitPrice : row.confirmedLaborFee,
       remark: origin === 'design_dev' ? row.supplierNote : row.remark, gramWeight: row.gramWeight, castingWeight: row.castingWeight,

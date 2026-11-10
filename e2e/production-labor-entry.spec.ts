@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import ExcelJS from 'exceljs'
 import { readFile } from 'node:fs/promises'
+import { makePng } from '../shared/test-image-bytes'
 
 async function fixture(page: Page, role: string | string[], grayEnabled: boolean) {
   const posts: Array<{ body: string; key: string | undefined }> = []
@@ -29,11 +30,15 @@ async function fixture(page: Page, role: string | string[], grayEnabled: boolean
   return { posts, productionPosts, setFail: (value: boolean) => { fail = value }, setHold: () => { hold = true }, release: () => { hold = false; release?.() } }
 }
 
-async function fillLabor(page: Page, role: string) {
+async function fillLabor(page: Page, role: string, orderType = '样品') {
   await page.getByRole('button', { name: '新建工费单', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '新建工费单', exact: true })
   await dialog.getByLabel('第1行 SKU', { exact: true }).fill('LOCAL-LABOR-1')
   if (role === 'design_dev') {
+    if (orderType) {
+      await dialog.getByLabel('第1行订单类型', { exact: true }).click()
+      await page.getByRole('option', { name: orderType, exact: true }).click()
+    }
     const image = await page.evaluate(() => {
       const canvas = document.createElement('canvas')
       canvas.width = canvas.height = 128
@@ -100,7 +105,8 @@ for (const role of ['design_dev']) for (const gray of [false, true]) {
     await page.goto('/labor-fee')
     const dialog = await fillLabor(page, role)
     if (role === 'design_dev') await expect(dialog).toContainText('进入报价处理，由本人提交老板审核')
-    for (const label of ['订单类型', '紧急程度', '需要确认模具', '材质', '报价员']) await expect(dialog.getByRole('columnheader', { name: label, exact: true })).toHaveCount(0)
+    await expect(dialog.getByLabel('第1行订单类型', { exact: true })).toContainText('样品')
+    for (const label of ['紧急程度', '需要确认模具', '材质', '报价员']) await expect(dialog.getByRole('columnheader', { name: label, exact: true })).toHaveCount(0)
     await expect(dialog.getByLabel(`第1行${role === 'design_dev' ? '单价' : '确认工费'}`, { exact: true })).toBeAttached()
     await expect(dialog.getByRole('columnheader', { name: role === 'design_dev' ? '倒模重量' : '克重', exact: true })).toHaveCount(0)
     await expect(dialog.getByRole('columnheader', { name: role === 'design_dev' ? 'CAD图纸' : '包装图', exact: true })).toHaveCount(0)
@@ -118,7 +124,7 @@ for (const role of ['design_dev']) for (const gray of [false, true]) {
     await expect(dialog).toBeHidden()
     expect(f.posts).toHaveLength(1)
     expect(f.posts[0].body).toContain(`"origin":"${role}"`)
-    expect(f.posts[0].body).not.toContain('"orderType"')
+    expect(f.posts[0].body).toContain('"orderType":"样品"')
     expect(f.posts[0].body).not.toContain('"quoterUnionId"')
     expect(f.productionPosts).toHaveLength(0)
     if (gray) {
@@ -137,6 +143,13 @@ test('failed local labor submission retains the draft and retries with the same 
   await expect(dialog.getByRole('alert')).toBeVisible()
   await expect(dialog.getByLabel('第1行 SKU', { exact: true })).toHaveValue('LOCAL-LABOR-1')
   await expect(dialog.getByRole('button', { name: '提交工费单', exact: true })).toBeEnabled()
+  await dialog.getByLabel('第1行订单类型', { exact: true }).click()
+  await page.getByRole('option', { name: '大货', exact: true }).click()
+  await dialog.getByRole('button', { name: '提交工费单', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toContainText('恢复原内容')
+  expect(f.posts).toHaveLength(1)
+  await dialog.getByLabel('第1行订单类型', { exact: true }).click()
+  await page.getByRole('option', { name: '样品', exact: true }).click()
   await dialog.getByLabel('第1行 SKU', { exact: true }).fill('CHANGED')
   await dialog.getByRole('button', { name: '提交工费单', exact: true }).click()
   await expect(dialog.getByRole('alert')).toContainText('恢复原内容')
@@ -163,7 +176,8 @@ for (const role of ['design_dev']) test(`${role} downloads and imports its Excel
   await workbook.xlsx.load(await readFile((await download.path())!))
   const sheet = workbook.worksheets[0]!
   const headers = sheet.getRow(1).values as string[]
-  const values: Record<string, string> = { SKU: 'FROM-EXCEL', 款式: '戒指', 生产要求: '导入后保留', 数量: '3', 下单数量: '3', 确认工费: '0', 克重: '2.5', 倒模重量: '4.2' }
+  expect(headers).toContain('订单类型')
+  const values: Record<string, string> = { SKU: 'FROM-EXCEL', 订单类型: '大货', 款式: '戒指', 生产要求: '导入后保留', 数量: '3', 下单数量: '3', 确认工费: '0', 克重: '2.5', 倒模重量: '4.2' }
   headers.forEach((header, index) => { if (values[header] !== undefined) sheet.getRow(2).getCell(index).value = values[header] })
   if (role === 'design_dev') {
     const image = await page.evaluate(() => {
@@ -178,6 +192,7 @@ for (const role of ['design_dev']) test(`${role} downloads and imports its Excel
   }
   await dialog.getByLabel('导入工费单 Excel', { exact: true }).setInputFiles({ name: 'filled-labor.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(await workbook.xlsx.writeBuffer()) })
   await expect(dialog.getByLabel('第1行 SKU', { exact: true })).toHaveValue('FROM-EXCEL')
+  await expect(dialog.getByLabel('第1行订单类型', { exact: true })).toContainText('大货')
   await expect(dialog.getByLabel('第1行生产要求', { exact: true })).toHaveValue('导入后保留')
   await dialog.getByLabel('添加行数', { exact: true }).fill('2')
   await dialog.getByRole('button', { name: '添加', exact: true }).click()
@@ -193,7 +208,7 @@ for (const role of ['design_dev']) test(`${role} downloads and imports its Excel
   const settings = page.getByRole('dialog', { name: '字段顺序', exact: true })
   await settings.getByRole('button', { name: '下移SKU', exact: true }).click()
   await settings.getByRole('button', { name: '完成', exact: true }).click()
-  await expect(dialog.getByRole('columnheader').nth(1)).toHaveText('款式')
+  await expect(dialog.getByRole('columnheader').nth(1)).toContainText('订单类型')
   await expect(dialog.getByLabel('第1行 SKU', { exact: true })).toHaveValue('FROM-EXCEL')
   await dialog.getByRole('button', { name: '删除第3行', exact: true }).click()
   await dialog.getByRole('button', { name: '删除第2行', exact: true }).click()
@@ -203,7 +218,62 @@ for (const role of ['design_dev']) test(`${role} downloads and imports its Excel
   expect(f.posts).toHaveLength(1)
   expect(f.posts[0].body).toContain('FROM-EXCEL')
   expect(f.posts[0].body).toContain(`"origin":"${role}"`)
+  expect(f.posts[0].body).toContain('"orderType":"大货"')
   if (role === 'design_dev') expect(f.posts[0].body).toContain('order-0-image-0')
   await page.getByRole('button', { name: '新建工费单', exact: true }).click()
-  await expect(dialog.getByRole('columnheader').nth(1)).toHaveText('款式')
+  await expect(dialog.getByRole('columnheader').nth(1)).toContainText('订单类型')
+})
+
+test('design labor requires a type and preserves the draft when it is cleared', async ({ page }, testInfo) => {
+  const f = await fixture(page, 'design_dev', true)
+  await page.goto('/labor-fee')
+  const dialog = await fillLabor(page, 'design_dev', '')
+  await expect(dialog.getByLabel('第1行订单类型', { exact: true })).toContainText('请选择')
+  await dialog.getByRole('button', { name: '提交工费单', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toContainText('第 1 行请选择订单类型')
+  expect(f.posts).toHaveLength(0)
+  await dialog.getByLabel('第1行订单类型', { exact: true }).click()
+  await page.getByRole('option', { name: '大货', exact: true }).click()
+  await dialog.getByLabel('第1行订单类型', { exact: true }).click()
+  await page.getByRole('option', { name: '请选择', exact: true }).click()
+  await dialog.getByRole('button', { name: '提交工费单', exact: true }).click()
+  expect(f.posts).toHaveLength(0)
+  await expect(dialog.getByLabel('第1行 SKU', { exact: true })).toHaveValue('LOCAL-LABOR-1')
+  await dialog.getByLabel('第1行订单类型', { exact: true }).click()
+  await page.getByRole('option', { name: '大货', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await dialog.locator('table').evaluate((element) => { element.parentElement!.scrollLeft = 0 })
+  await page.screenshot({ path: testInfo.outputPath('labor-type-required.png'), animations: 'disabled' })
+  await dialog.getByRole('button', { name: '提交工费单', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  expect(f.posts[0].body).toContain('"orderType":"大货"')
+})
+
+for (const kind of ['legacy', 'blank', 'invalid']) test(`imports ${kind} type without losing the row and requires correction`, async ({ page }) => {
+  const f = await fixture(page, 'design_dev', true)
+  await page.goto('/labor-fee')
+  await page.getByRole('button', { name: '新建工费单', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '新建工费单', exact: true })
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.readFile('web/public/设计开发生产单模板.xlsx')
+  const sheet = workbook.worksheets[0]!
+  const headers = sheet.getRow(1).values as string[]
+  sheet.getCell(2, headers.indexOf('SKU')).value = `NEEDS-TYPE-${kind}`
+  if (kind === 'legacy') sheet.spliceColumns(headers.indexOf('订单类型'), 1)
+  else if (kind === 'invalid') sheet.getCell(2, headers.indexOf('订单类型')).value = '小样'
+  const image = workbook.addImage({ buffer: makePng(128, 128), extension: 'png' })
+  sheet.addImage(image, { tl: { col: headers.indexOf('图片') - 1, row: 1 }, ext: { width: 128, height: 128 } })
+  await dialog.getByLabel('导入工费单 Excel', { exact: true }).setInputFiles({ name: `${kind}.xlsx`, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(await workbook.xlsx.writeBuffer()) })
+  await expect(dialog.getByLabel('第1行 SKU', { exact: true })).toHaveValue(`NEEDS-TYPE-${kind}`)
+  await expect(dialog.getByRole('status')).toContainText('订单类型')
+  await expect(dialog.getByLabel('第1行订单类型', { exact: true })).toContainText('请选择')
+  await dialog.getByRole('button', { name: '提交工费单', exact: true }).click()
+  expect(f.posts).toHaveLength(0)
+  await expect(dialog.getByRole('alert')).toContainText('订单类型')
+  await dialog.getByLabel('第1行订单类型', { exact: true }).click()
+  await page.getByRole('option', { name: '样品', exact: true }).click()
+  await dialog.getByRole('button', { name: '提交工费单', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  expect(f.posts[0].body).toContain('"orderType":"样品"')
+  expect(f.posts[0].body).toContain(`NEEDS-TYPE-${kind}`)
 })

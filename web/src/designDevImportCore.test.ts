@@ -3,12 +3,13 @@ import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import JSZip from 'jszip'
+import { readSheet } from 'read-excel-file/browser'
 import { MAX_EXCEL_IMPORT_BYTES, excelImportFileTooLargeMessage } from '../../shared/upload-limits'
 import { makePng } from '../../shared/test-image-bytes'
 import { detectExcelProductionOrderOrigin, parseDesignDevOrdersBuffer } from './designDevImportCore'
 
 const PNG = makePng(32, 32)
-const HEADERS = ['序号', 'SKU', '图片', '款式', '生产要求', '供应商', '数量', '单价', '合计', '供应商备注', '包装', '克重'] as const
+const HEADERS = ['序号', 'SKU', '图片', '款式', '生产要求', '供应商', '数量', '单价', '合计', '供应商备注', '包装', '克重', '订单类型'] as const
 const LEGACY_DESIGN_DEV_HEADERS = ['序号', 'SKU', '图片', '生产要求', '供应商', '数量', '单价', '合计', '备注', '包装', '克重'] as const
 const QUOTER_HEADERS = ['序号', 'SKU', '生产要求', 'CAD图纸', '确认工费', '下单数量', '备注', '倒模重量', '供应商'] as const
 const LEGACY_QUOTER_HEADERS = ['序号', 'SKU', '生产要求', 'CAD图纸', '确认工费', '下单数量', '备注'] as const
@@ -49,11 +50,13 @@ async function workbookWithDispimg(options?: {
   skipPackaging?: boolean
   extraRow?: boolean
   headers?: readonly string[]
+  orderType?: string
 }) {
   const headers = options?.headers ?? HEADERS
   const rowValues: Record<string, string> = {
     序号: '1', SKU: options?.skipSku ? '' : 'SKU-1', 款式: '戒指', 生产要求: '抛光', 供应商: '供应商甲',
     数量: '12', 单价: '3.5', 合计: '加急', 供应商备注: '加急', 备注: '加急', 克重: '1.68',
+    订单类型: options?.orderType ?? '样品',
   }
   const strings = [...headers, ...headers.map((header) => rowValues[header]).filter((value): value is string => value !== undefined)]
   let stringIndex = headers.length
@@ -102,6 +105,7 @@ test('reads design-dev columns including unit price prefix, packaging image and 
   assert.equal(result.orders.length, 1)
   assert.equal(result.warnings.length, 0)
   assert.equal(result.orders[0]?.origin, 'design_dev')
+  assert.equal(result.orders[0]?.orderType, '样品')
   assert.equal(result.orders[0]?.sku, 'SKU-1')
   assert.equal(result.orders[0]?.style, '戒指')
   assert.equal(result.orders[0]?.productionRequirements, '抛光')
@@ -123,6 +127,20 @@ test('keeps legacy design-dev templates without a style column compatible', asyn
   assert.equal(result.orders[0]?.productionRequirements, '抛光')
   assert.equal(result.orders[0]?.supplier, '供应商甲')
   assert.equal(result.orders[0]?.packagingImages.length, 1)
+  assert.equal(result.orders[0]?.orderType, '')
+  assert.ok(result.warnings.some((warning) => warning.includes('第2行') && warning.includes('订单类型')))
+})
+
+test('reads bulk explicitly and retains rows with missing or invalid types for correction', async () => {
+  const bulk = await parseDesignDevOrdersBuffer('工费.xlsx', await workbookWithDispimg({ orderType: '大货' }))
+  assert.equal(bulk.orders[0].orderType, '大货')
+  for (const orderType of ['', '0', '小样', '样品,大货']) {
+    const parsed = await parseDesignDevOrdersBuffer('工费.xlsx', await workbookWithDispimg({ orderType }))
+    assert.equal(parsed.orders.length, 1)
+    assert.equal(parsed.orders[0].sku, 'SKU-1')
+    assert.equal(parsed.orders[0].orderType, '')
+    assert.ok(parsed.warnings.some((warning) => warning.includes('第2行') && warning.includes('订单类型')))
+  }
 })
 
 test('keeps a design-dev row that only has a packaging image', async () => {
@@ -280,14 +298,16 @@ test('public templates ship required headers without sample rows', async () => {
   const zip = await JSZip.loadAsync(buffer)
   const sharedStrings = await zip.file('xl/sharedStrings.xml')?.async('string')
   assert.ok(sharedStrings)
-  const headers = [...sharedStrings.matchAll(/<t>([^<]*)<\/t>/g)].map((match) => match[1])
-  assert.deepEqual(headers.slice(0, HEADERS.length), [...HEADERS])
-  assert.ok(headers.includes('戒指'))
+  const rows = await readSheet(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength))
+  assert.deepEqual(rows[0], [...HEADERS])
+  assert.ok(sharedStrings.includes('戒指'))
   const workbookXml = await zip.file('xl/workbook.xml')?.async('string')
   const sheetXml = await zip.file('xl/worksheets/sheet1.xml')?.async('string')
   assert.ok(workbookXml?.includes('<definedName name="款式选项">_选项!$A$1:$A$14</definedName>'))
   assert.ok(sheetXml?.includes('<formula1>款式选项</formula1>'))
-  assert.equal([...((sheetXml ?? '').matchAll(/<dataValidation\b/g))].length, 1)
+  assert.equal([...((sheetXml ?? '').matchAll(/<dataValidation\b/g))].length, 2)
+  assert.match(sheetXml ?? '', /sqref="M2:M101"/)
+  assert.match(sheetXml ?? '', /<formula1>"样品,大货"<\/formula1>/)
   await assert.rejects(
     () => parseDesignDevOrdersBuffer('设计开发生产单模板.xlsx', buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength)),
     /没有可导入的生产单/,

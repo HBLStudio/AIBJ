@@ -67,6 +67,7 @@ export function DesignDevProductionOrderModal({ allowedOrigins, roleCodes, onClo
           const metadata = await Promise.all(items.map(async (order, orderIndex) => ({
             origin: order.origin,
             sku: order.sku,
+            ...(order.origin === 'design_dev' ? { orderType: order.orderType } : {}),
             style: order.style,
             productionRequirements: order.productionRequirements,
             supplier: order.supplier,

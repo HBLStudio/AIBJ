@@ -2,11 +2,23 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fillGridDown, gridColumnId, newGridRow, pasteGridCells } from './productionOrderGridModel'
 import { pasteProductionGridClipboard } from './productionGridClipboard'
-import { importedLaborRows, laborEntryColumns, laborOrdersFromRows } from './laborEntryGridModel'
+import { importedLaborRows, laborEntryColumns, laborEntryRequiredFields, laborOrdersFromRows } from './laborEntryGridModel'
 
 test('labor columns include only the legacy role fields and their attachment groups', () => {
-  assert.deepEqual(laborEntryColumns('design_dev').map(gridColumnId), ['sku', 'style', 'productionRequirements', 'supplier', 'orderQuantity', 'supplierUnitPrice', 'gramWeight', 'supplierNote', 'productImages', 'packagingImages'])
+  assert.deepEqual(laborEntryColumns('design_dev').map(gridColumnId), ['sku', 'orderType', 'style', 'productionRequirements', 'supplier', 'orderQuantity', 'supplierUnitPrice', 'gramWeight', 'supplierNote', 'productImages', 'packagingImages'])
   assert.deepEqual(laborEntryColumns('quoter').map(gridColumnId), ['sku', 'style', 'productionRequirements', 'supplier', 'orderQuantity', 'confirmedLaborFee', 'castingWeight', 'remark', 'productImages', 'cadImages'])
+})
+
+test('design labor requires an explicit type and preserves it through paste, fill and import', async () => {
+  assert.ok(laborEntryRequiredFields.has('orderType'))
+  assert.deepEqual(newGridRow().orderType, [])
+  const columns = laborEntryColumns('design_dev')
+  const rows = pasteGridCells([newGridRow(), newGridRow()], 0, 0, [['SKU', '订单类型'], ['TYPE-1', '大货']], 'design_dev', [], [], columns)
+  const filled = fillGridDown(rows, 0, 1, 1, 'design_dev', [], columns)
+  assert.deepEqual(filled[1].orderType, ['大货'])
+  const orders = laborOrdersFromRows(filled, 'design_dev')
+  assert.equal(orders[0].orderType, '大货')
+  assert.deepEqual((await importedLaborRows(orders))[0].orderType, ['大货'])
 })
 
 test('reordered local labor paste and fill use the visible fields and keep zero fees', () => {

@@ -25,6 +25,7 @@ const imageFieldList = z.array(z.string().trim().min(1).max(120)).max(MAX_IMAGES
 const orderInputSchema = z.object({
   origin: z.enum(['design_dev', 'quoter']).default('design_dev'),
   sku: z.string().trim().min(1).max(200),
+  orderType: z.enum(['样品', '大货']).optional(),
   style: z.union([z.enum(STYLE_OPTIONS), z.literal('')]).optional().default(''),
   productionRequirements: z.string().trim().max(8_000).optional().default(''),
   supplier: z.string().trim().max(200).optional().default(''),
@@ -37,6 +38,9 @@ const orderInputSchema = z.object({
   packagingImageFields: imageFieldList.default([]),
   cadImageFields: imageFieldList.default([]),
 }).superRefine((order, ctx) => {
+  if (order.origin === 'design_dev' && !order.orderType) {
+    ctx.addIssue({ code: 'custom', message: 'order_type_required', path: ['orderType'] })
+  }
   if (order.origin === 'design_dev' && order.imageFields.length < 1 && order.packagingImageFields.length < 1) {
     ctx.addIssue({ code: 'custom', message: 'images_required', path: ['imageFields'] })
   }
@@ -85,6 +89,7 @@ export function designDevOrderFingerprint(
   orders: Array<{
     origin?: ExcelProductionOrderOrigin
     sku: string
+    orderType?: string
     style?: string
     productionRequirements: string
     supplier: string
@@ -100,6 +105,7 @@ export function designDevOrderFingerprint(
 ) {
   const normalized = orders.map((order) => ({
     origin: order.origin ?? 'design_dev',
+    ...((order.origin ?? 'design_dev') === 'design_dev' ? { orderType: order.orderType ?? '' } : {}),
     sku: order.sku,
     style: order.style ?? '',
     productionRequirements: order.productionRequirements,

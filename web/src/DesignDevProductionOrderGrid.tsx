@@ -64,7 +64,10 @@ export function DesignDevProductionOrderGrid({ allowedOrigins, roleCodes, onSubm
     setRows((current) => [...current, ...Array.from({ length: count }, () => newGridRow())]); setError('')
   }
   const update = (id: string, key: GridField, value: string) => {
-    if (!busy) setRows((current) => current.map((row) => row.rowId === id ? updateGridCell(row, key, value) : row))
+    if (!busy) {
+      setRows((current) => current.map((row) => row.rowId === id ? updateGridCell(row, key, value) : row))
+      setError('')
+    }
   }
   const addFiles = (id: string, slot: ProductionOrderFile['slot'], files: File[]) => {
     if (busy) return
@@ -102,6 +105,8 @@ export function DesignDevProductionOrderGrid({ allowedOrigins, roleCodes, onSubm
   const submit = () => {
     if (busy) return
     const orders = laborOrdersFromRows(rows, origin)
+    const missingType = origin === 'design_dev' ? orders.findIndex((order) => order.orderType !== '样品' && order.orderType !== '大货') : -1
+    if (missingType >= 0) { setError(`第 ${missingType + 1} 行请选择订单类型「样品」或「大货」。`); return }
     const invalid = orders.findIndex((order) => !order.sku.trim() || (origin === 'design_dev' && !order.images.length && !order.packagingImages.length))
     if (invalid >= 0) { setError(origin === 'design_dev' ? `第 ${invalid + 1} 行请填写 SKU，并添加产品图或包装图。` : `第 ${invalid + 1} 行请填写 SKU。`); return }
     onSubmit(orders)
@@ -134,7 +139,7 @@ export function DesignDevProductionOrderGrid({ allowedOrigins, roleCodes, onSubm
             onBlur={() => setHeightInput(String(rowHeight))} className="h-9 w-[68px] rounded-md border border-border bg-white px-2 text-sm text-[#2a3c45] outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" />px</label>
         </div>
       </div>
-      <p className="text-xs text-muted">{origin === 'design_dev' ? '填写 SKU，添加产品图或包装图后创建工费单，进入报价处理，由本人提交老板审核；报价员为本人。' : '填写 SKU 后创建工费单，进入报价处理。'}其他字段选填。</p>
+      <p className="text-xs text-muted">{origin === 'design_dev' ? '填写 SKU，选择订单类型（样品／大货），添加产品图或包装图后创建工费单，进入报价处理，由本人提交老板审核；报价员为本人。' : '填写 SKU 后创建工费单，进入报价处理。'}其他字段选填。</p>
       {error && <p role="alert" className="whitespace-pre-line rounded bg-danger-surface p-2 text-sm text-danger">{error}</p>}
       {warning && <p role="status" className="whitespace-pre-line rounded bg-warning-surface p-2 text-sm text-warning">{warning}</p>}
       <ProductionOrderGridTable key={`${origin}:${columnOrder.join(',')}`} creationRole={origin} displayColumns={columns} requiredFields={laborEntryRequiredFields} requireProductImage={false}

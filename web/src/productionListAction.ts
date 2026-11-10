@@ -20,14 +20,15 @@ export function assertProductionListAction(detail: ProductionDetail, action: str
 
 export function validateProductionListAction(detail: ProductionDetail, input: ProductionListActionInput, follower: { followerSku: string; followerRequirements: string }, files: File[], mobile: boolean) {
   const action = input.action
+  const media = action === 'submit_sample_photos' || action === 'submit_mold_photos'
   if (action === 'void' && detail.status !== '待指派跟单员' && !String(input.reason ?? '').trim()) return '请填写作废原因。'
   if (action === 'return_to_step') {
     if (!String(input.returnToStatus ?? '').trim()) return '请选择退回节点。'
     if (!productionDetailWorkflowReturnTargets(detail).some((target) => target.status === input.returnToStatus)) return '所选退回节点已不适用于当前流程，请刷新后重试。'
     if (!String(input.reason ?? '').trim()) return '请填写退回原因。'
   }
-  if (files.length > 10) return '每次最多上传 10 个附件。'
-  if (files.reduce((total, file) => total + file.size, 0) > 16 * 1024 * 1024) return '本次附件合计不能超过 16 MB。'
+  if (!media && files.length > 10) return '每次最多上传 10 个附件。'
+  if (!media && files.reduce((total, file) => total + file.size, 0) > 16 * 1024 * 1024) return '本次附件合计不能超过 16 MB。'
   if (files.some((file) => !file.type.startsWith('image/') && !file.type.startsWith('video/') && !(action === 'submit_cad' && file.type === 'application/pdf'))) return '附件格式不支持，请选择照片、视频或 CAD PDF。'
   if (action === 'confirm_order') {
     if (!['样品', '大货'].includes(String(input.orderType))) return '请选择订单类型。'
@@ -45,10 +46,9 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
     if (!input.needLaborConfirmation && !String(input.supplier).includes('易发配件') && !isGoldMaterial(detail.material || productionPayloadText(detail.payload, 'material'))) return '仅易发配件或 K 金订单支持直接合同下单，请选择需要工费审核。'
   }
   if (action === 'submit_cad' && !(detail.cadImages?.length || files.length)) return '请上传 CAD 文件。'
-  if (action === 'submit_sample_photos' || action === 'submit_mold_photos') {
+  if (media) {
     if (!mobile) return '请使用手机提交照片和视频。'
     const attachments = [...(action === 'submit_mold_photos' ? detail.moldImages ?? [] : detail.sampleImages ?? []), ...files]
-    if (attachments.length > 10) return '照片和视频合计最多 10 个，请到详情整理附件。'
     if (!attachments.some(isProductionImageAttachment)) return '请添加照片。'
     if (!attachments.some(isProductionVideoAttachment)) return '请添加视频。'
   }

@@ -204,9 +204,9 @@ test('missing exchange rates and database failures roll back without orphan asse
 })
 
 test('attachment size limits and locked-stage uploads are rejected', async () => {
-  for (const [options, status] of [[{ fileSize: 2 }, 413], [{ status: '待提交CAD' }, 409]] as const) {
+  for (const [options, bytes, status] of [[{}, 'x'.repeat(16 * 1024 * 1024 + 1), 413], [{ status: '待提交CAD' }, 'bytes', 409]] as const) {
     const f = await fixture(options)
-    try { assert.equal((await f.upload({}, [{ slot: 'dxfFiles', name: 'drawing.pdf', type: 'application/pdf' }])).statusCode, status) } finally { await f.cleanup() }
+    try { assert.equal((await f.upload({}, [{ slot: 'dxfFiles', name: 'drawing.pdf', type: 'application/pdf', bytes }])).statusCode, status) } finally { await f.cleanup() }
   }
 })
 

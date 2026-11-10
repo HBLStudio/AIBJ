@@ -12,7 +12,7 @@ function fileFromImage(image: { url: string; name: string }) {
 
 export async function parseLegacyProductionRoleRows(name: string, buffer: ArrayBuffer, role: ProductionCreationRole, cells: unknown[][]): Promise<GridRow[]> {
   if (role === 'sales') throw new Error('角色模板不能作为业务员模板导入，请切换建单身份。')
-  const result = await parseDesignDevOrdersBuffer(name, buffer)
+  const result = await parseDesignDevOrdersBuffer(name, buffer, { warnOrderType: false })
   if (result.warnings.length) throw new Error(result.warnings.join('\n') + '\n请修正旧模板后重新导入，原有草稿未改变。')
   return result.orders.map((order) => {
     if (order.origin !== role) throw new Error('模板与当前建单身份不一致，请切换建单身份。')

@@ -67,11 +67,12 @@ function orderForm(orderType = '样品', overrides: Record<string, unknown> = {}
   return { headers: { cookie: 'session=test', 'idempotency-key': 'labor-entry-test', 'content-type': 'multipart/form-data; boundary=' + boundary }, payload: Buffer.from(lines.join(String.fromCharCode(13, 10))) }
 }
 
-function localLaborForm(origin: 'design_dev' | 'quoter', options: { sku?: string; supplier?: string; unitPrice?: string; image?: boolean } = {}) {
+function localLaborForm(origin: 'design_dev' | 'quoter', options: { sku?: string; supplier?: string; unitPrice?: string; image?: boolean; orderType?: string } = {}) {
   const boundary = 'local-labor-entry'
   const imageFields = origin === 'design_dev' && options.image !== false ? ['labor-product-image'] : []
   const orders = [{
     origin,
+    ...(origin === 'design_dev' ? { orderType: options.orderType ?? '样品' } : {}),
     sku: options.sku ?? 'SKU-DIRECT-1',
     style: '', productionRequirements: '', supplier: options.supplier ?? '', orderQuantity: '', unitPrice: options.unitPrice ?? '',
     remark: '', gramWeight: '', castingWeight: '', imageFields, packagingImageFields: [], cadImageFields: [],
@@ -83,6 +84,33 @@ function localLaborForm(origin: 'design_dev' | 'quoter', options: { sku?: string
   ].join('\r\n')
   return { headers: { cookie: 'session=test', 'idempotency-key': `direct-${origin}`, 'content-type': `multipart/form-data; boundary=${boundary}` }, payload: Buffer.from(body) }
 }
+
+for (const orderType of ['样品', '大货']) test(`direct design labor saves ${orderType} in labor and contract without creating production`, async () => {
+  const f = await fixture('design_dev')
+  try {
+    const input = localLaborForm('design_dev', { orderType })
+    const response = await f.app.inject({ method: 'POST', url: '/api/labor-fee-confirmations/design-dev-orders', ...input })
+    assert.equal(response.statusCode, 200, response.body)
+    const quote = f.queries.find(({ sql }) => sql.includes('INSERT INTO production_quotes'))!
+    const labor = f.queries.find(({ sql }) => sql.includes('INSERT INTO labor_fee_confirmations'))!
+    const contract = f.queries.find(({ sql }) => sql.includes('INSERT INTO supplier_contracts'))!
+    assert.deepEqual(JSON.parse(String(quote.params[4])).fields.订单类型, [orderType])
+    assert.deepEqual(JSON.parse(String(labor.params[4])).fields.订单类型, [orderType])
+    assert.deepEqual(JSON.parse(String(contract.params[3])).fields.订单类型, [orderType])
+    assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO production_orders')), false)
+    const conflict = await f.app.inject({ method: 'POST', url: '/api/labor-fee-confirmations/design-dev-orders', ...localLaborForm('design_dev', { orderType: orderType === '样品' ? '大货' : '样品' }) })
+    assert.equal(conflict.statusCode, 409)
+  } finally { await f.cleanup() }
+})
+
+for (const orderType of ['', '未知']) test(`direct design labor refuses order type ${JSON.stringify(orderType)} before writing`, async () => {
+  const f = await fixture('design_dev')
+  try {
+    const response = await f.app.inject({ method: 'POST', url: '/api/labor-fee-confirmations/design-dev-orders', ...localLaborForm('design_dev', { orderType }) })
+    assert.equal(response.statusCode, 400, response.body)
+    assert.equal(f.queries.some(({ sql }) => sql === 'BEGIN'), false)
+  } finally { await f.cleanup() }
+})
 
 for (const [origin, role, expectedStatus] of [
   ['design_dev', ['design_dev'], '报价处理'],

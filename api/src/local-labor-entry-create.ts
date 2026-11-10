@@ -143,7 +143,7 @@ export async function createLocalLaborEntries(
         包装图: packagingImages,
         CAD图: cadImages,
         建单身份: order.origin,
-        ...(order.origin === 'design_dev' ? { 设计开发上传: true, 单价: numericPrice ?? '', 克重: order.gramWeight } : {}),
+        ...(order.origin === 'design_dev' ? { 订单类型: [order.orderType], 设计开发上传: true, 单价: numericPrice ?? '', 克重: order.gramWeight } : {}),
         ...(order.origin === 'quoter' ? { 工费: numericPrice ?? '', 倒模重量: castingWeight ?? '' } : {}),
         业务备注: order.origin === 'quoter' ? order.remark : '',
         业务员: [{ id: session.unionId, id_type: 'union_id', name: session.name }],

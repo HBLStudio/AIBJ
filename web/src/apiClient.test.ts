@@ -158,6 +158,33 @@ test('multipart JSON requests wait longer than ordinary JSON requests', () => {
   assert.equal(requestTimeoutMs({ method: 'POST', body: new FormData() }), MULTIPART_REQUEST_TIMEOUT_MS)
 })
 
+test('production media uploads can finish after the ordinary 60 second attachment deadline', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let finish!: (response: Response) => void
+  replaceFetch(t, ((_: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((resolve, reject) => {
+    finish = resolve
+    init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+  })) as typeof fetch)
+  const body = new FormData()
+  body.append('sampleImages', new File(['video'], 'slow-video.mov', { type: 'video/quicktime' }))
+  const pending = requestJson('/api/production-workspace/media-order', { method: 'PATCH', body }).catch((error: unknown) => error)
+  t.mock.timers.tick(60_001)
+  finish(new Response('{"ok":true}', { status: 200 }))
+  assert.deepEqual(await pending, { ok: true })
+})
+
+test('production media requests still honor explicit caller cancellation', async (t) => {
+  replaceFetch(t, ((_: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+  })) as typeof fetch)
+  const body = new FormData()
+  body.append('moldImages', new File(['video'], 'mold.mov', { type: 'video/quicktime' }))
+  const controller = new AbortController()
+  const pending = requestJson('/api/production-workspace/media-order', { method: 'PATCH', body, signal: controller.signal })
+  controller.abort(new Error('cancelled-by-caller'))
+  await assert.rejects(pending, /cancelled-by-caller/)
+})
+
 test('blob downloads wait five minutes and allow 128MB workbooks', () => {
   assert.equal(BLOB_REQUEST_TIMEOUT_MS, 300_000)
   assert.equal(MAX_API_BLOB_BYTES, 128 * 1024 * 1024)

@@ -83,7 +83,7 @@ test('maps design-dev production order errors to readable messages', () => {
   )
   assert.equal(
     readableApiError(new ApiError('design_dev_orders_invalid', 400, 'design_dev_orders_invalid', 'dd-2'), '生产单提交失败'),
-    '工费单内容无效，请检查 SKU、图片及模板后重试。 请求 ID：dd-2',
+    '工费单内容无效，请检查 SKU、订单类型（样品／大货）、图片及模板后重试。 请求 ID：dd-2',
   )
   assert.equal(
     readableApiError(new ApiError('design_dev_order_casting_weight_invalid', 400, 'design_dev_order_casting_weight_invalid', 'dd-3'), '生产单提交失败'),

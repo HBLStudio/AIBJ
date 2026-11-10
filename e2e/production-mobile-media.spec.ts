@@ -193,3 +193,25 @@ test('phone capture distinguishes selected files from submission and retries a n
   expect(state.uploads[1]).toContain('retry-photo.jpg')
   expect(state.uploads[1]).toContain('retry-video.mp4')
 })
+
+for (const kind of ['大货', '模具']) {
+  test(`phone ${kind} capture accepts over ten photos and a video larger than 16MB`, async ({ page }) => {
+    const state = await mobileFixture(page)
+    await page.getByRole('link', { name: new RegExp(`提交${kind}影像`) }).click()
+    const submit = page.getByRole('button', { name: '提交', exact: true })
+    await page.getByLabel(`从相册选择${kind}照片或视频`).setInputFiles(
+      Array.from({ length: 11 }, (_, index) => ({ name: `unlimited-${index}.jpg`, mimeType: 'image/jpeg', buffer: Buffer.from('photo') })),
+    )
+    await expect(page.getByText('还需要视频', { exact: true })).toBeVisible()
+    await expect(submit).toBeDisabled()
+    await page.getByLabel(`拍摄${kind}视频`).setInputFiles({ name: 'large-video.mov', mimeType: 'video/quicktime', buffer: Buffer.alloc(16 * 1024 * 1024 + 1, 7) })
+    await expect(page.getByText('已添加 12 个文件', { exact: true })).toBeVisible()
+    await expect(submit).toBeEnabled()
+    await submit.click()
+    await expect.poll(() => state.submissions.length).toBe(1)
+    expect(state.uploads.length).toBe(1)
+    expect(state.uploads[0].includes('unlimited-10.jpg')).toBe(true)
+    expect(state.uploads[0].includes('large-video.mov')).toBe(true)
+    expect(state.submissions[0].body).toEqual({ action: kind === '模具' ? 'submit_mold_photos' : 'submit_sample_photos' })
+  })
+}

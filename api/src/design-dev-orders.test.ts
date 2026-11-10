@@ -19,6 +19,7 @@ test('only design development and super admins can create local labor entries', 
 test('parses design-dev Excel metadata and rejects invalid payloads', () => {
   const parsed = parseDesignDevOrdersInput(JSON.stringify([{
     sku: ' SKU-1 ',
+    orderType: '样品',
     style: '戒指',
     productionRequirements: '抛光',
     supplier: '供应商甲',
@@ -31,6 +32,7 @@ test('parses design-dev Excel metadata and rejects invalid payloads', () => {
   assert.deepEqual(parsed, [{
     origin: 'design_dev',
     sku: 'SKU-1',
+    orderType: '样品',
     style: '戒指',
     productionRequirements: '抛光',
     supplier: '供应商甲',
@@ -45,9 +47,18 @@ test('parses design-dev Excel metadata and rejects invalid payloads', () => {
   }])
   assert.equal(parseDesignDevOrdersInput('[]'), null)
   assert.equal(parseDesignDevOrdersInput(JSON.stringify([{ sku: 'SKU-1', imageFields: [] }])), null)
-  assert.ok(parseDesignDevOrdersInput(JSON.stringify([{ sku: 'SKU-1', packagingImageFields: ['order-0-packaging-0'] }])))
+  assert.ok(parseDesignDevOrdersInput(JSON.stringify([{ sku: 'SKU-1', orderType: '大货', packagingImageFields: ['order-0-packaging-0'] }])))
   assert.equal(parseDesignDevOrdersInput('{'), null)
   assert.equal(parseDesignDevOrdersInput(JSON.stringify([{ sku: '', imageFields: ['a'] }])), null)
+})
+
+test('design development rejects missing, blank, unknown and multiple order types', () => {
+  for (const orderType of [undefined, '', ' ', '小样', '样品,大货', ['样品'], null, 0]) {
+    assert.equal(parseDesignDevOrdersInput(JSON.stringify([{ sku: 'SKU-1', orderType, imageFields: ['a'] }])), null)
+  }
+  for (const orderType of ['样品', '大货']) {
+    assert.equal(parseDesignDevOrdersInput(JSON.stringify([{ sku: 'SKU-1', orderType, imageFields: ['a'] }]))?.[0].orderType, orderType)
+  }
 })
 
 test('design-dev order route checks the labor action policy', () => {
@@ -108,6 +119,7 @@ test('parses quoter excel metadata without requiring product images', () => {
 test('design-dev order fingerprint changes when images, cad or unit price change', () => {
   const order = {
     origin: 'design_dev' as const,
+    orderType: '样品',
     sku: 'SKU-1',
     productionRequirements: '',
     supplier: '甲',
@@ -137,4 +149,5 @@ test('design-dev order fingerprint changes when images, cad or unit price change
   assert.notEqual(first, origin)
   assert.notEqual(first, casting)
   assert.notEqual(first, supplier)
+  assert.notEqual(first, designDevOrderFingerprint([{ ...order, orderType: '大货' }]))
 })
