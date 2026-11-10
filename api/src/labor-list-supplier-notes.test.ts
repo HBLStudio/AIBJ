@@ -2,6 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mapLaborList } from './labor-workspace-map.js'
 import type { LaborQueryRow } from './labor-workspace-access.js'
+import { laborColumnFilterExpressions } from './labor-list-query.js'
+
+test('supplier note list can follow the persisted local labor quote association', () => {
+  assert.match(laborColumnFilterExpressions.supplierNotes.expression, /q\.id = l\.quote_id/)
+})
 
 test('labor list reads the current supplier note aggregate without restoring retired fields', () => {
   const row = {

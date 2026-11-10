@@ -4,6 +4,29 @@ import test from 'node:test'
 import type { Pool } from 'pg'
 import { findLaborCommentMutationTarget, listLaborWorkspaceComments, loadMappedLaborWorkspaceComment } from './labor-comment-list.js'
 
+test('new-quote supplier notes remain visible through the local labor link before external synchronization', async () => {
+  const pool = { query: async (sql: string) => {
+    if (sql.includes('FROM labor_fee_confirmations')) return { rows: [{ id: 'local-quote', payload: { fields: {} } }] }
+    if (sql.includes('FROM quote_comments')) return { rows: [{
+      id: 'new-quote-note', authorUnionId: 'sales', authorName: '业务员',
+      body: '新建报价填写\n保留银胚', commentType: 'supplier_note', source: 'quote',
+      createdAt: '2026-11-09T10:00:00Z', withdrawnAt: null, attachments: [], mentions: [],
+    }] }
+    return { rows: [] }
+  } } as unknown as Pool
+  const comments = await listLaborWorkspaceComments(pool, 'local-labor', { fields: {} }, 'local-labor')
+  assert.equal(comments[0]?.body, '新建报价填写\n保留银胚')
+  assert.equal(comments[0]?.source, 'quote')
+})
+
+test('an explicit related quote never falls back to another local source', async () => {
+  const pool = { query: async (sql: string) => {
+    assert.equal(sql.includes('FROM labor_fee_confirmations'), false)
+    return { rows: [] }
+  } } as unknown as Pool
+  assert.deepEqual(await listLaborWorkspaceComments(pool, 'local-labor', { fields: { 关联报价ID: 'explicit-missing' } }, 'local-labor'), [])
+})
+
 test('labor comment routes require multipart, idempotency and archive jobs', () => {
   const source = fs.readFileSync(new URL('./labor-comments.ts', import.meta.url), 'utf8')
   assert.match(source, /request\.isMultipart\(\)/)

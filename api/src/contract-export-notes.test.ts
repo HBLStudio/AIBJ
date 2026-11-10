@@ -9,6 +9,20 @@ import {
   withSilverInventoryRemark,
 } from './contract-export-notes.js'
 
+test('new-quote supplier notes follow the local labor link before external synchronization', async () => {
+  const laborId = '11111111-1111-4111-8111-111111111111'
+  const quoteId = '22222222-2222-4222-8222-222222222222'
+  const pool = { query: async (sql: string, values: unknown[] = []) => {
+    if (sql.includes('FROM labor_fee_confirmations')) return { rows: [{ laborId, quoteId }] }
+    if (sql.includes('FROM quote_comments') && (values[0] as string[])?.includes(quoteId)) {
+      return { rows: [{ key: quoteId, body: '新建报价填写\n保留银胚', createdAt: '2026-11-09T10:00:00Z', attachments: [] }] }
+    }
+    return { rows: [] }
+  } } as unknown as Pool
+  const notes = await loadContractExportSupplierNotes(pool, [{ id: 'contract', labor_id: laborId, fields: {} }])
+  assert.equal(notes.get('contract')?.text, '新建报价填写\n保留银胚')
+})
+
 test('supplier note texts are trimmed, ordered and joined without empty bodies', () => {
   assert.equal(formatContractExportSupplierNotes([]), '')
   assert.equal(formatContractExportSupplierNotes([{ body: '  ', createdAt: '2026-09-20T00:00:00.000Z' }]), '')

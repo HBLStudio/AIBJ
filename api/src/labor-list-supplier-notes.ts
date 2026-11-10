@@ -14,7 +14,8 @@ export function laborSupplierNotesSql(relatedQuoteIdSql: string) {
         SELECT c.id, c.body, c.created_at, 'quote' AS source
           FROM quote_comments c
           JOIN quotes q ON q.id = c.quote_id AND q.deleted_at IS NULL
-         WHERE q.feishu_record_id = ${relatedQuoteIdSql}
+         WHERE (q.feishu_record_id = ${relatedQuoteIdSql}
+             OR (${relatedQuoteIdSql} IS NULL AND q.id = l.quote_id))
            AND c.comment_type = 'supplier_note'
            AND c.withdrawn_at IS NULL
       ) supplier_note

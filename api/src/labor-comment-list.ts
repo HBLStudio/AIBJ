@@ -4,6 +4,7 @@ import { isPrivateCommentVisible, loadActiveQuoterUnionIds } from './comment-pri
 import { applyLaborNoteAuthor, payloadFieldText, payloadFields } from './new-quote-fields.js'
 import { loadMappedQuoteComment } from './quote-comment-query.js'
 import { resolveLocalPeople } from './user-profiles.js'
+import { loadLocalLaborQuote } from './labor-local-quote.js'
 
 type AttachmentRow = { asset_id?: string; original_name?: string; content_type?: string | null }
 type MentionRow = { unionId?: string; name?: string }
@@ -75,17 +76,18 @@ export async function findLaborCommentMutationTarget(
   )
   if (labor.rows[0]) return { source: 'labor', recordId: laborId }
   const relatedId = payloadFieldText(payloadFields(fieldsPayload).关联报价ID)
+    || (await loadLocalLaborQuote(pool, laborId))?.id
   if (!relatedId) return null
   const quote = await pool.query<{ id: string; feishu_record_id: string }>(
     `SELECT q.id, q.feishu_record_id
        FROM quotes q
        JOIN quote_comments c ON c.quote_id = q.id
-      WHERE c.id = $1 AND q.deleted_at IS NULL AND q.feishu_record_id = $2
+      WHERE c.id = $1 AND q.deleted_at IS NULL AND (q.feishu_record_id = $2 OR q.id::text = $2)
       LIMIT 1`,
     [commentId, relatedId],
   )
   const row = quote.rows[0]
-  return row ? { source: 'quote', quoteId: row.id, quoteRecordId: row.feishu_record_id } : null
+  return row ? { source: 'quote', quoteId: row.id, quoteRecordId: row.feishu_record_id || row.id } : null
 }
 
 export function mapLaborCommentAttachments(recordId: string, attachments: unknown, assetBase = DEFAULT_LABOR_COMMENT_ASSET_BASE) {
@@ -139,10 +141,12 @@ export async function listLaborWorkspaceComments(
     : { rows: [] as LaborCommentRow[] }
   let relatedFields: Record<string, unknown> = {}
   let quoteComments: LaborCommentRow[] = []
-  if (relatedId) {
-    const quote = await pool.query<{ id: string; payload: unknown }>('SELECT id, payload FROM quotes WHERE deleted_at IS NULL AND feishu_record_id = $1 LIMIT 1', [relatedId])
-    if (quote.rows[0]) {
-      relatedFields = payloadFields(quote.rows[0].payload)
+  {
+    const quote = relatedId
+      ? (await pool.query<{ id: string; payload: unknown }>('SELECT id, payload FROM quotes WHERE deleted_at IS NULL AND feishu_record_id = $1 LIMIT 1', [relatedId])).rows[0]
+      : await loadLocalLaborQuote(pool, laborId)
+    if (quote) {
+      relatedFields = payloadFields(quote.payload)
       const relatedComments = await pool.query<LaborCommentRow>(
         `SELECT c.id, c.author_union_id AS "authorUnionId", c.author_name AS "authorName", c.body, c.comment_type AS "commentType",
                 c.approval_action AS "approvalAction", c.source_key AS "sourceKey", c.created_at AS "createdAt",
@@ -156,7 +160,7 @@ export async function listLaborWorkspaceComments(
            LEFT JOIN file_assets a ON a.id = ca.asset_id AND a.deleted_at IS NULL
           WHERE c.quote_id = $1
           GROUP BY c.id`,
-        [quote.rows[0].id],
+        [quote.id],
       )
       quoteComments = relatedComments.rows
     }

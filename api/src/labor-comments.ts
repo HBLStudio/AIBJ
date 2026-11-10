@@ -25,6 +25,7 @@ import { getSessionUser } from './feishu-auth.js'
 import { enqueueLaborCommentArchive } from './labor-comment-archive.js'
 import { findLaborCommentMutationTarget, listLaborWorkspaceComments, loadMappedLaborComment, loadMappedLaborWorkspaceComment } from './labor-comment-list.js'
 import { registerLaborCommentMutateRoutes } from './labor-comment-mutate.js'
+import { loadLocalLaborQuote } from './labor-local-quote.js'
 import { enqueueCommentFeishuNotifications, laborCommentRelatedRecipients } from './comment-notifications.js'
 import { laborEntityUrl, loadActiveBossUnionIds } from './labor-notifications.js'
 import {
@@ -276,7 +277,7 @@ export async function registerLaborCommentRoutes(app: FastifyInstance, config: A
     )
     let asset = laborAsset.rows[0]
     if (!asset) {
-      const relatedId = laborRelatedQuoteId(payloadFields(row.fields))
+      const relatedId = laborRelatedQuoteId(payloadFields(row.fields)) || (await loadLocalLaborQuote(pool, row.id))?.id
       if (relatedId) {
         const canReadAllQuoteComments = await canReadPrivateCommentsAcrossScope(pool, session, 'quotation')
         const quoteAsset = await pool.query<{ storage_path: string; content_type: string | null; original_name: string }>(
@@ -285,7 +286,7 @@ export async function registerLaborCommentRoutes(app: FastifyInstance, config: A
              JOIN quote_comment_attachments ca ON ca.asset_id = a.id
              JOIN quote_comments c ON c.id = ca.comment_id
              JOIN quotes q ON q.id = c.quote_id
-            WHERE a.id = $1 AND q.feishu_record_id = $2 AND q.deleted_at IS NULL AND a.access_scope = 'comment' AND a.deleted_at IS NULL
+            WHERE a.id = $1 AND (q.feishu_record_id = $2 OR q.id::text = $2) AND q.deleted_at IS NULL AND a.access_scope = 'comment' AND a.deleted_at IS NULL
               AND ${visibleSql}`,
           [request.params.assetId, relatedId, session.unionId, canReadAllQuoteComments, roles.has('boss'), row.quoter_union_id],
         )

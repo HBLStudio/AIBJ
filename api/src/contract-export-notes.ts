@@ -127,17 +127,17 @@ const LABOR_NOTE_SQL = `SELECT c.labor_fee_confirmation_id::text AS key, c.body,
    AND c.withdrawn_at IS NULL
  GROUP BY c.id`
 
-const QUOTE_NOTE_SQL = `SELECT q.feishu_record_id AS key, c.body, c.created_at AS "createdAt",
+const QUOTE_NOTE_SQL = `SELECT requested.key, c.body, c.created_at AS "createdAt",
        COALESCE(json_agg(json_build_object('assetId', a.id, 'name', a.original_name)
          ORDER BY a.created_at) FILTER (WHERE a.id IS NOT NULL), '[]'::json) AS attachments
   FROM quote_comments c
   JOIN quotes q ON q.id = c.quote_id AND q.deleted_at IS NULL
+  JOIN unnest($1::text[]) AS requested(key) ON requested.key = q.feishu_record_id OR requested.key = q.id::text
   LEFT JOIN quote_comment_attachments ca ON ca.comment_id = c.id
   LEFT JOIN file_assets a ON a.id = ca.asset_id AND a.deleted_at IS NULL
- WHERE q.feishu_record_id = ANY($1::text[])
-   AND c.comment_type = 'supplier_note'
+ WHERE c.comment_type = 'supplier_note'
    AND c.withdrawn_at IS NULL
- GROUP BY c.id, q.feishu_record_id`
+ GROUP BY c.id, requested.key`
 
 export async function loadContractExportSupplierNotes(
   pool: Pick<Pool, 'query'>,
@@ -146,8 +146,22 @@ export async function loadContractExportSupplierNotes(
   const notesByRowId = new Map<string, ContractExportSupplierNote>()
   if (!rows.length) return notesByRowId
   const laborIds = uniqueIds(rows.map((row) => row.labor_id), (value) => UUID_PATTERN.test(value))
+  const fallbackLaborIds = uniqueIds(rows.filter((row) => !laborRelatedQuoteId(payloadFields(row.fields))).map((row) => row.labor_id), (value) => UUID_PATTERN.test(value))
+  const localQuoteByLaborId = new Map<string, string>()
+  if (fallbackLaborIds.length) {
+    const localQuotes = await pool.query<{ laborId: string; quoteId: string }>(
+      `SELECT l.id::text AS "laborId", q.id::text AS "quoteId"
+         FROM labor_fee_confirmations l
+         JOIN quotes q ON q.id = l.quote_id AND q.deleted_at IS NULL
+        WHERE l.id = ANY($1::uuid[]) AND l.deleted_at IS NULL`,
+      [fallbackLaborIds],
+    )
+    for (const row of localQuotes.rows) localQuoteByLaborId.set(row.laborId, row.quoteId)
+  }
+  const relatedIdFor = (row: ContractExportNoteSource) => laborRelatedQuoteId(payloadFields(row.fields))
+    || (row.labor_id ? localQuoteByLaborId.get(row.labor_id) : null)
   const quoteIds = uniqueIds(
-    rows.map((row) => laborRelatedQuoteId(payloadFields(row.fields))),
+    rows.map(relatedIdFor),
     () => true,
   )
   const [laborResult, quoteResult] = await Promise.all([
@@ -161,7 +175,7 @@ export async function loadContractExportSupplierNotes(
   const laborNotes = groupNotes(laborResult.rows)
   const quoteNotes = groupNotes(quoteResult.rows)
   for (const row of rows) {
-    const relatedId = laborRelatedQuoteId(payloadFields(row.fields))
+    const relatedId = relatedIdFor(row)
     notesByRowId.set(row.id, bundleNotes([
       ...(relatedId ? quoteNotes.get(relatedId) ?? [] : []),
       ...(row.labor_id ? laborNotes.get(row.labor_id) ?? [] : []),

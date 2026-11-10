@@ -12,6 +12,7 @@ import { hasContractWorkspaceAccess, loadVisibleContractRow } from './contract-a
 import { canReadPrivateCommentsAcrossScope } from './comment-privacy.js'
 import { commentListVisibleSql } from './comment-lifecycle.js'
 import { listLaborWorkspaceComments } from './labor-comment-list.js'
+import { loadLocalLaborQuote } from './labor-local-quote.js'
 import { laborSpecFields, loadLaborFeeDetailRows, shouldReadRelatedQuoteDetails } from './labor-quote-details.js'
 import { laborRelatedQuoteId, loadRelatedQuote, mapLaborDetail } from './labor-workspace-map.js'
 import {
@@ -313,7 +314,7 @@ export async function registerContractReadRoutes(app: FastifyInstance, config: A
       asset = laborAsset.rows[0]
     }
     if (!asset) {
-      const relatedId = laborRelatedQuoteId(payloadFields(loaded.row.fields))
+      const relatedId = laborRelatedQuoteId(payloadFields(loaded.row.fields)) || (await loadLocalLaborQuote(loaded.pool, loaded.row.labor_id))?.id
       if (relatedId) {
         const canReadAllQuoteComments = await canReadPrivateCommentsAcrossScope(loaded.pool, loaded.session, 'quotation')
         const quoteAsset = await loaded.pool.query<{ storage_path: string; content_type: string | null; original_name: string }>(
@@ -322,7 +323,7 @@ export async function registerContractReadRoutes(app: FastifyInstance, config: A
              JOIN quote_comment_attachments ca ON ca.asset_id = a.id
              JOIN quote_comments c ON c.id = ca.comment_id
              JOIN quotes q ON q.id = c.quote_id
-            WHERE a.id = $1 AND q.feishu_record_id = $2 AND q.deleted_at IS NULL AND a.access_scope = 'comment' AND a.deleted_at IS NULL
+            WHERE a.id = $1 AND (q.feishu_record_id = $2 OR q.id::text = $2) AND q.deleted_at IS NULL AND a.access_scope = 'comment' AND a.deleted_at IS NULL
               AND ${commentListVisibleSql('c', '$3', '$4')}`,
           [request.params.assetId, relatedId, loaded.session.unionId, canReadAllQuoteComments],
         )
