@@ -5,6 +5,7 @@ import type { ProductionTableAccess } from './productionTableEditing'
 
 export function productionRecordAccess(record: ProductionListRecord, access: ProductionTableAccess) {
   const sameOwner = productionActorOwnsBothFields(record.salesperson?.unionId, record.handler?.unionId, access.unionId)
+  if (access.roleCodes.includes('production_reader')) return { sameOwner, sales: false, follower: false, actions: [] }
   const capability = sameOwner ? record.sameOwnerAccess : undefined
   const admin = access.roleCodes.includes('super_admin')
   return {

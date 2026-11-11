@@ -80,3 +80,18 @@ test('same-owner actions and supplier visibility do not depend on ordinary role 
   assert.ok(fields.includes('supplier'))
   for (const field of ['supplierUnitPrice', 'importedTotal', 'confirmedLaborFee', 'supplierNote']) assert.ok(!fields.includes(field), field)
 })
+
+test('switching to production reader rejects stale same-owner capabilities and permissions', () => {
+  const row = { ...record, status: '待确认供应商', sameOwnerAccess: { editSalesFields: true, editFollowerFields: true, actions: ['confirm_order', 'confirm_supplier'] } }
+  for (const roleCodes of [['production_reader'], ['sales', 'production_reader'], ['order_follower', 'production_reader']]) {
+    const reader = { ...access, roleCodes }
+    for (const current of [row, { ...row, sameOwnerAccess: undefined }]) {
+      for (const field of ['mabangOrder', 'businessSku', 'remark', 'followerSku', 'followerRequirements', 'orderQuantity', 'handler', 'supplier']) {
+        assert.equal(productionCellEditor(field, current, reader), null, `${roleCodes}: ${field}`)
+      }
+      for (const field of ['image', 'cadImages', 'finalConfirmationImages']) {
+        assert.equal(productionTableUploadSlot(field, current, reader), null, `${roleCodes}: ${field}`)
+      }
+    }
+  }
+})
