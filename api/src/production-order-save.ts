@@ -1,5 +1,6 @@
 import { hasProductionFollowerRole } from '../../shared/production-following.js'
 import { productionNeedsCadConfirmation } from '../../shared/production-entry.js'
+import { productionMabangNumberEditable } from '../../shared/production-field-editing.js'
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -264,7 +265,9 @@ async function saveProductionWorkspaceRecord(
       const isFollower = hasProductionFollowerRole(roles) && handlerId === session.unionId && productionAssignmentSubmitted(row.workflow_status)
       if (!isSales && !isFollower) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
     }
-    if (row.void_status === '作废' || row.remake_result === '确认退货') {
+    const mabangOnly = input.mabangOrder !== undefined && input.uploadedFiles.length === 0
+      && Object.keys(input).every((key) => ['canSales', 'canFollow', 'mabangOrder', 'uploadedFiles'].includes(key))
+    if (!mabangOnly && (row.void_status === '作废' || row.remake_result === '确认退货')) {
       throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 409 })
     }
     const payload = payloadRecord(row.payload)
@@ -282,7 +285,10 @@ async function saveProductionWorkspaceRecord(
       isAssignedFollower,
       workflowStatus,
     })
-    const hasSalesFields = input.sku !== undefined || input.productionRequirements !== undefined || hasAssignmentDetails(input)
+    if (input.mabangOrder !== undefined && !productionMabangNumberEditable({ salesPolicy: input.canSales, isSuperAdmin: roles.has('super_admin'), isSalesOwner })) {
+      throw Object.assign(new Error('production_order_sales_fields_locked'), { statusCode: 409 })
+    }
+    const hasSalesFields = input.sku !== undefined || input.productionRequirements !== undefined || hasAssignmentDetails({ ...input, mabangOrder: undefined })
     const hasFollowerFields = input.followerSku !== undefined || input.followerRequirements !== undefined
     assertProductionFieldsEditable(fieldPermissions, hasSalesFields, hasFollowerFields)
     assertProductionAttachmentsEditable({
@@ -323,6 +329,7 @@ async function saveProductionWorkspaceRecord(
     }
     const patch = productionSavePatchFields(input)
     const removed = removeProductionWorkspaceAttachments({ ...payload, ...patch.payload, ...businessPatch.payload }, input.removeAttachments ?? [])
+    if (input.mabangOrder !== undefined) removed.payload.fields = { ...payloadRecord(removed.payload.fields), 马帮订单: input.mabangOrder }
     const nextPayload = mergeProductionWorkspaceAttachments(removed.payload, uploadedMeta)
     const feishuFields = { ...patch.fields, ...businessPatch.fields }
     if (uploadedMeta.cadImages.length || removed.removedBySlot.cadImages?.length) feishuFields.CAD图 = nextPayload.cadImages

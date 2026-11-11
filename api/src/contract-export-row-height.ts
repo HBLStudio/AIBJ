@@ -1,5 +1,6 @@
 import type ExcelJS from 'exceljs'
 import { contractExportColumnPixels } from './contract-export-images.js'
+import { preserveContractExportRowMerges } from './contract-export-row-merges.js'
 
 const MAX_ROW_HEIGHT = 409.5
 const VERTICAL_PADDING = 8
@@ -11,7 +12,7 @@ function characterWidth(character: string, fontPixels: number) {
   return fontPixels * (character.codePointAt(0)! <= 0x7f ? 0.65 : 1.05)
 }
 
-// Keep the original characters, including line endings, when a cell needs continuation rows.
+// Estimate wrapping without changing the original cell text.
 function wrappedLines(text: string, width: number, fontPixels: number) {
   const lines = ['']
   let used = 0
@@ -42,7 +43,7 @@ function wrappedLines(text: string, width: number, fontPixels: number) {
 export function fitContractExportDataRow(worksheet: ExcelJS.Worksheet, rowNumber: number, fontSize?: number) {
   const row = worksheet.getRow(rowNumber)
   const minimumHeight = Math.min(MAX_ROW_HEIGHT, row.height ?? worksheet.properties.defaultRowHeight ?? 15)
-  const cells: Array<{ column: number; parts: string[]; width: number; fontPixels: number; lineHeight: number }> = []
+  let requiredHeight = minimumHeight
   row.eachCell((cell, column) => {
     if (typeof cell.value !== 'string' || !cell.value) return
     const size = fontSize ?? cell.font?.size ?? 12
@@ -50,34 +51,28 @@ export function fitContractExportDataRow(worksheet: ExcelJS.Worksheet, rowNumber
     const width = Math.max(fontPixels, contractExportColumnPixels(worksheet, column) - 12 - (cell.alignment?.indent ?? 0) * fontPixels * 3)
     const lineHeight = Math.ceil(size * 1.5)
     const lines = wrappedLines(cell.value, width, fontPixels)
-    const parts: string[] = []
-    if (lines.length * lineHeight + VERTICAL_PADDING <= MAX_ROW_HEIGHT) parts.push(cell.value)
-    else {
-      // Reserve a line for a line break at the end of a continuation segment.
-      const perRow = Math.max(1, Math.floor((MAX_ROW_HEIGHT - VERTICAL_PADDING) / lineHeight) - 1)
-      for (let offset = 0; offset < lines.length; offset += perRow) parts.push(lines.slice(offset, offset + perRow).join(''))
-    }
+    requiredHeight = Math.max(requiredHeight, lines.length * lineHeight + VERTICAL_PADDING)
     cell.alignment = { ...cell.alignment, wrapText: true, shrinkToFit: false }
-    cells.push({ column, parts, width, fontPixels, lineHeight })
   })
-  const rowCount = Math.max(1, ...cells.map((cell) => cell.parts.length))
+  const rowCount = Math.max(1, Math.ceil(requiredHeight / MAX_ROW_HEIGHT))
+  const columnCount = worksheet.columnCount
   if (rowCount > 1) {
-    worksheet.duplicateRow(rowNumber, rowCount - 1, true)
+    preserveContractExportRowMerges(worksheet, rowNumber + 1, rowCount - 1, () => {
+      worksheet.duplicateRow(rowNumber, rowCount - 1, true)
+    })
     for (let offset = 1; offset < rowCount; offset += 1) {
       const continuation = worksheet.getRow(rowNumber + offset)
       continuation.eachCell((cell) => { cell.value = null })
     }
+    // Each item remains one logical cell per column. Only the top-left cell
+    // stores a value, so Excel totals do not count the extra physical rows.
+    for (let column = 1; column <= columnCount; column += 1) {
+      worksheet.mergeCells(rowNumber, column, rowNumber + rowCount - 1, column)
+    }
   }
   for (let offset = 0; offset < rowCount; offset += 1) {
     const targetRow = worksheet.getRow(rowNumber + offset)
-    let height = offset === 0 ? minimumHeight : 15
-    for (const cell of cells) {
-      const part = cell.parts[offset]
-      if (part === undefined) continue
-      targetRow.getCell(cell.column).value = part
-      height = Math.max(height, wrappedLines(part, cell.width, cell.fontPixels).length * cell.lineHeight + VERTICAL_PADDING)
-    }
-    targetRow.height = Math.min(MAX_ROW_HEIGHT, height)
+    targetRow.height = Math.min(MAX_ROW_HEIGHT, requiredHeight - offset * MAX_ROW_HEIGHT)
   }
   return rowCount
 }

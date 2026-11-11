@@ -3,7 +3,8 @@ import type { OrderRow } from './production-order-action-context.js'
 import { ensureLocalLaborRecord } from './local-labor-record.js'
 import { assertProductionFollowerFieldsRequired } from './production-order-detail.js'
 import { applySkipLaborConfirmationToQuotes, assertSkipLaborConfirmationAllowed, SKIP_LABOR_CONFIRMATION_KEY } from './production-order-skip-labor.js'
-import { productionUpdateFields } from './production-order-fields.js'
+import { listProductionImages, productionUpdateFields } from './production-order-fields.js'
+import { isProductionImageAttachment } from '../../shared/production-media.js'
 import { findSupplierRoster } from './purchaser-users.js'
 
 type Client = Pick<PoolClient, 'query'>
@@ -16,6 +17,9 @@ export async function confirmProductionSupplier(
 ) {
   const patch: Record<string, unknown> = {}
   assertProductionFollowerFieldsRequired(payload)
+  if (!listProductionImages(row.id, payload.finalConfirmationImages, '最终确认图片').some(isProductionImageAttachment)) {
+    throw Object.assign(new Error('production_order_final_confirmation_images_required'), { statusCode: 400 })
+  }
   const supplier = input.supplier?.trim() ?? ''
   const quoterUnionId = input.quoterUnionId?.trim() ?? ''
   if (!supplier) throw Object.assign(new Error('production_order_supplier_invalid'), { statusCode: 400 })

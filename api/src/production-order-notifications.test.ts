@@ -114,8 +114,8 @@ test('procurement ordered notifications split sample and bulk recipients', () =>
     roles: ['follower'],
   })
   assert.deepEqual(productionProcurementNotifyCopy('大货', true), {
-    title: '大货待提交模具影像',
-    body: '供应商合同已下发，本次大货需要确认模具。\n下一步：请跟单使用手机提交模具照片和视频，提交后由业务确认模具。',
+    title: '大货待提交版种影像',
+    body: '供应商合同已下发，本次大货需要确认版种。\n下一步：请跟单使用手机提交版种照片和视频，提交后由业务确认版种。',
     roles: ['follower'],
   })
   assert.equal(productionProcurementNotifyCopy(null), null)
@@ -157,7 +157,7 @@ test('assignment points to the current step and bulk notices do not offer sample
   assert.match(productionNotifyCopy('confirm_order', undefined, undefined, '大货', '待确认供应商')!.body, /工费审核路径/)
   assert.doesNotMatch(productionNotifyCopy('submit_sample_photos', undefined, undefined, '大货')!.body, /确认做大货/)
   assert.match(productionNotifyCopy('submit_sample_photos', undefined, undefined, '样品')!.body, /确认做大货/)
-  assert.match(productionNotifyCopy('submit_mold_photos', undefined, undefined, '大货')!.body, /模具照片和视频/)
+  assert.match(productionNotifyCopy('submit_mold_photos', undefined, undefined, '大货')!.body, /版种照片和视频/)
 })
 
 test('direct void does not ask a follower to approve an already voided order', () => {
@@ -170,8 +170,8 @@ test('direct void does not ask a follower to approve an already voided order', (
 test('mold submission asks sales to confirm the mold without offering final product outcomes', () => {
   const copy = productionNotifyCopy('submit_mold_photos', undefined, undefined, '大货')!
   assert.equal(copy.recipient, 'salesperson')
-  assert.equal(copy.title, '模具待业务确认')
-  assert.match(copy.body, /模具照片和视频已提交.*业务确认模具/)
+  assert.equal(copy.title, '版种待业务确认')
+  assert.match(copy.body, /版种照片和视频已提交.*业务确认版种/)
   assert.doesNotMatch(copy.body, /入库发货|重新制作|确认做大货|确认大货|最终结果/)
 })
 
@@ -180,7 +180,7 @@ test('mold confirmation tells the follower to collect product photos and videos'
   assert.ok(copy)
   assert.equal(copy.recipient, 'follower')
   assert.equal(copy.title, '大货待提交影像')
-  assert.match(copy.body, /业务已确认模具/)
+  assert.match(copy.body, /业务已确认版种/)
   assert.match(copy.body, /产品就绪后使用手机提交照片和视频/)
   assert.doesNotMatch(copy.body, /流程已完成|入库发货|重新制作/)
 })
@@ -209,7 +209,7 @@ test('contract mold notice queues only the assigned follower with historical ass
     assert.equal(notices.length, 1)
     assert.equal(notices[0]!.params[0], handler || 'legacy-follower')
     assert.equal(notices[0]!.params[1], 'production.procurement_ordered')
-    assert.match(String(notices[0]!.params[3]), /提交后由业务确认模具/)
+    assert.match(String(notices[0]!.params[3]), /提交后由业务确认版种/)
     assert.deepEqual(calls.find(({ sql }) => sql.includes('INSERT INTO jobs'))!.params[0], { notificationId: 'notice-mold' })
   }
 })
@@ -274,7 +274,7 @@ test('queued legacy mold notices retain saved sales recipients and copy while se
   assert.equal(sent[0]!.receive_id, 'legacy-sales')
   const card = JSON.parse(String(sent[0]!.content))
   assert.match(JSON.stringify(card), /再确认大货结果/)
-  assert.doesNotMatch(JSON.stringify(card), /提交后由业务确认模具/)
+  assert.doesNotMatch(JSON.stringify(card), /提交后由业务确认版种/)
   assert.equal(await sendPendingFeishuTextNotification(pool, config, 'legacy-notice'), 'mock-legacy-mold')
   assert.equal(sent.length, 1)
   assert.equal(updates, 1)

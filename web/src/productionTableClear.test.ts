@@ -41,11 +41,14 @@ test('clear reads current draft values and avoids recording another empty operat
   assert.equal(plan.unchanged, 1)
 })
 
-test('clear does not bypass ownership, completed records or missing permissions', () => {
+test('Mabang clear allows completed records but never bypasses ownership or missing permissions', () => {
   const rows = [record('one'), { ...record('two'), salesperson: { unionId: 'other', name: 'other' } }, { ...record('three'), complete: true }]
   const plan = planProductionCellClear(range('one', 'mabangOrder', 'three'), rows, ['mabangOrder'], access)!
-  assert.equal(plan.targets.length, 1)
-  assert.equal(plan.issues.length, 2)
+  assert.equal(plan.targets.length, 2)
+  assert.equal(plan.issues.length, 1)
+  const locked = planProductionCellClear(range('one', 'productionRequirements', 'three'), rows, ['productionRequirements'], access)!
+  assert.equal(locked.targets.length, 1)
+  assert.equal(locked.issues.length, 2)
   assert.equal(planProductionCellClear(range('one', 'mabangOrder'), rows, ['mabangOrder'], { ...access, permissions: undefined })!.targets.length, 0)
 })
 

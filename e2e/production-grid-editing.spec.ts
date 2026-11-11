@@ -120,7 +120,7 @@ test('business SKU is optional while material and style remain required', async 
   await page.keyboard.press('Escape')
   await chooseGridOption(page, '第1行订单类型', '大货')
   await chooseGridOption(page, '第1行需要确认CAD', '是')
-  await chooseGridOption(page, '第1行需要确认模具', '是')
+  await chooseGridOption(page, '第1行需要确认版种', '是')
   await chooseGridOption(page, '第1行紧急程度', '正常交期')
   await page.getByLabel('第1行下单数量', { exact: true }).fill('2')
   await page.getByLabel('第1行业务生产要求', { exact: true }).fill('按图制作')
@@ -383,15 +383,15 @@ test('keeps compact row identity visible while scrolling to individual attachmen
   const dialog = page.getByRole('dialog', { name: '新建生产单' })
   await expect(dialog.locator('footer')).toHaveText('取消提交生产单')
   await expect(dialog.getByRole('columnheader', { name: '业务SKU', exact: true })).not.toHaveCSS('color', 'rgb(169, 74, 54)')
-  for (const label of ['订单类型', '需要确认CAD', '需要确认模具', '紧急程度', '下单数量', '款式', '材质', '业务生产要求', '产品图']) {
+  for (const label of ['订单类型', '需要确认CAD', '需要确认版种', '紧急程度', '下单数量', '款式', '材质', '业务生产要求', '产品图']) {
     await expect(dialog.getByRole('columnheader', { name: `${label} *`, exact: true })).toHaveCSS('color', 'rgb(169, 74, 54)')
   }
   for (const label of ['预计大货数量', 'LOGO图', 'DXF']) {
     await expect(dialog.getByRole('columnheader', { name: label, exact: true })).not.toHaveCSS('color', 'rgb(169, 74, 54)')
   }
-  await pasteText(page, '第1行 业务SKU', 'SKU\t订单类型\t需要确认CAD\t需要确认模具\t紧急程度\t下单数量\t预计大货数量\t生产要求\nSJ-20261022-01\t样品\t否\t\t正常交期\t2\t300\t按确认图制作，背面镭射客户 LOGO\nSJ-20261022-02\t大货\t是\t是\t紧急\t300\t300\t吊坠正面抛光\nSJ-20261022-03\t样品\t否\t\t正常交期\t3\t500\t电镀浅金，配链 40cm\nSJ-20261022-04\t样品\t是\t\t紧急\t4\t200\t客户 Logo 按附件\nSJ-20261022-05\t大货\t否\t否\t正常交期\t200\t200\t镭射图案按 DXF 文件')
-  await expect(page.getByLabel('第1行需要确认模具', { exact: true })).toHaveAttribute('aria-disabled', 'true')
-  await expectGridValue(page, '第2行需要确认模具', '是')
+  await pasteText(page, '第1行 业务SKU', 'SKU\t订单类型\t需要确认CAD\t需要确认版种\t紧急程度\t下单数量\t预计大货数量\t生产要求\nSJ-20261022-01\t样品\t否\t\t正常交期\t2\t300\t按确认图制作，背面镭射客户 LOGO\nSJ-20261022-02\t大货\t是\t是\t紧急\t300\t300\t吊坠正面抛光\nSJ-20261022-03\t样品\t否\t\t正常交期\t3\t500\t电镀浅金，配链 40cm\nSJ-20261022-04\t样品\t是\t\t紧急\t4\t200\t客户 Logo 按附件\nSJ-20261022-05\t大货\t否\t否\t正常交期\t200\t200\t镭射图案按 DXF 文件')
+  await expect(page.getByLabel('第1行需要确认版种', { exact: true })).toHaveAttribute('aria-disabled', 'true')
+  await expectGridValue(page, '第2行需要确认版种', '是')
   await page.getByLabel('第1行添加产品图', { exact: true }).setInputFiles({ name: '产品图.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><path d="M12 24L22 12H42L52 24L32 54Z M12 24H52 M22 12L32 54L42 12" fill="none" stroke="#00816b" stroke-width="3"/></svg>') })
   const preview = page.getByLabel('第1行产品图附件单元格', { exact: true }).locator('img')
   await expect.poll(() => preview.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0)
@@ -455,7 +455,7 @@ test('pastes Excel cell ranges, fills down by dragging, and rejects overflow wit
 
 test('uses HTML clipboard tables and pastes file attachments into the selected row and slot', async ({ page }, testInfo) => {
   await openGrid(page)
-  await pasteText(page, '第1行 业务SKU', 'plain fallback', '<table><tr><td>SKU</td><td>订单类型</td><td>需要确认CAD</td><td>需要确认模具</td><td>紧急程度</td><td>下单数量</td><td>款式</td><td>材质</td><td>生产要求</td></tr><tr><td>HTML-1</td><td>样品</td><td>否</td><td></td><td>正常交期</td><td>1</td><td>戒指</td><td>S925</td><td>镭射客户 LOGO</td></tr><tr><td>HTML-2</td><td>大货</td><td>是</td><td>是</td><td>紧急</td><td>2</td><td>戒指</td><td>S925</td><td>量产</td></tr></table>')
+  await pasteText(page, '第1行 业务SKU', 'plain fallback', '<table><tr><td>SKU</td><td>订单类型</td><td>需要确认CAD</td><td>需要确认版种</td><td>紧急程度</td><td>下单数量</td><td>款式</td><td>材质</td><td>生产要求</td></tr><tr><td>HTML-1</td><td>样品</td><td>否</td><td></td><td>正常交期</td><td>1</td><td>戒指</td><td>S925</td><td>镭射客户 LOGO</td></tr><tr><td>HTML-2</td><td>大货</td><td>是</td><td>是</td><td>紧急</td><td>2</td><td>戒指</td><td>S925</td><td>量产</td></tr></table>')
   await expect(page.getByLabel('第2行 业务SKU', { exact: true })).toHaveValue('HTML-2')
   for (const [label, name, type, content] of [
     ['产品图', 'product.png', 'image/png', 'product-binary'],

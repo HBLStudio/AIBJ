@@ -11,21 +11,21 @@ const access = { canSeeSupplier: true, canSeeFollowerSku: true }
 test('mold submission history preserves old sales submissions and recognizes the new confirmation step', () => {
   const action = 'production_order.submit_mold_photos'
   const old = mapProductionHistoryEntry(entry({ status: '待提交模具影像' }, { workflow_status: '待确认样品' }, action), access)
-  assert.equal(old.label, '业务提交模具影像')
+  assert.equal(old.label, '业务提交版种影像')
   const current = mapProductionHistoryEntry(entry({ status: '待提交模具影像' }, { workflow_status: '待确认模具影像' }, action), access)
-  assert.equal(current.label, '跟单提交模具影像')
+  assert.equal(current.label, '跟单提交版种影像')
   const nested = mapProductionHistoryEntry(entry(null, { payload: { workflow_status: '待确认模具影像' } }, action), access)
-  assert.equal(nested.label, '跟单提交模具影像')
+  assert.equal(nested.label, '跟单提交版种影像')
   for (const after of [null, {}, { workflow_status: '其他状态' }]) {
-    assert.equal(mapProductionHistoryEntry(entry(null, after, action), access).label, '提交模具影像（历史记录）')
+    assert.equal(mapProductionHistoryEntry(entry(null, after, action), access).label, '提交版种影像（历史记录）')
   }
 })
 
 test('mold confirmation history records the business confirmation and next product media step', () => {
   const result = mapProductionHistoryEntry(entry({ workflow_status: '待确认模具影像' }, { workflow_status: '待提交样品图' }, 'production_order.confirm_mold'), access)
-  assert.equal(result.label, '业务确认模具影像')
+  assert.equal(result.label, '业务确认版种影像')
   assert.equal(result.kind, 'workflow')
-  assert.deepEqual(result.changes, [{ label: '流程状态', before: '待确认模具影像', after: '待提交样品图' }])
+  assert.deepEqual(result.changes, [{ label: '流程状态', before: '待确认版种影像', after: '待提交样品图' }])
 })
 
 test('history hides creation labor fee for non-quoter roles even when other supplier fields are visible', () => {
@@ -37,7 +37,7 @@ test('history hides creation labor fee for non-quoter roles even when other supp
 test('row history shows changed fields with zero and false preserved and no arbitrary payloads', () => {
   const result = mapProductionHistoryEntry(entry({ sku: 'OLD', orderQuantity: 3, needsMold: true }, { sku: 'NEW', orderQuantity: 0, needsMold: false, secret: 'DO-NOT-EXPOSE' }), access)
   assert.deepEqual(result.changes.map((change) => [change.label, change.before, change.after]), [
-    ['业务 SKU', 'OLD', 'NEW'], ['下单数量', '3', '0'], ['是否需要模具', '是', '否'],
+    ['业务 SKU', 'OLD', 'NEW'], ['下单数量', '3', '0'], ['是否需要版种', '是', '否'],
   ])
   assert.ok(!JSON.stringify(result).includes('DO-NOT-EXPOSE'))
   assert.equal(result.actorName, '测试业务员')

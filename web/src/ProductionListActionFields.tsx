@@ -34,6 +34,7 @@ export function ProductionListActionFields({ detail, action, busy, files, onFile
     initialValues={{ orderType: detail.orderType, urgency: detail.urgency, orderQuantity: productionPayloadText(detail.payload, 'orderQuantity') || detail.orderQuantity, handlerId: detail.handler?.unionId, ...assignmentWorkflowValues(detail.payload) }}
     onConfirm={(input) => onPrepare({ action, ...input })} />
   if (action === 'confirm_supplier') return <ProductionConfirmSupplierDialog busy={busy} allowQuantity={detail.sampleResult === '确认做大货'}
+    finalImages={{ images: detail.finalConfirmationImages ?? [], files, onFiles }}
     initialValues={{ supplier: detail.supplier || productionPayloadText(detail.payload, 'supplier'), quoterUnionId: detail.quoter?.unionId || productionPayloadText(detail.payload, 'quoterUnionId'), ...(typeof payload.skipLaborConfirmation === 'boolean' ? { needLaborConfirmation: !payload.skipLaborConfirmation } : {}) }}
     onConfirm={(input) => onPrepare({ action, ...input })} />
   if (action === 'return_to_step') {
@@ -54,7 +55,7 @@ export function ProductionListActionFields({ detail, action, busy, files, onFile
     : ['confirm_sample', 'confirm_remake'].includes(action) ? [...(detail.sampleImages ?? []), ...(detail.moldImages ?? [])] : action === 'submit_sample_photos' ? detail.sampleImages ?? [] : []
   const media = action === 'submit_sample_photos' || action === 'submit_mold_photos'
   const voidRequest = action === 'void' && detail.status !== '待指派跟单员'
-  const submitLabel = action === 'confirm_mold' ? '确认模具影像' : action === 'submit_cad' ? '提交 CAD' : media ? '提交影像' : action === 'withdraw_submission' ? '确认撤回' : action === 'void' || action === 'confirm_void' ? '确认作废' : options.length > 0 ? result ? `提交：${result}` : '提交处理结果' : '提交'
+  const submitLabel = action === 'confirm_mold' ? '确认版种影像' : action === 'submit_cad' ? '提交 CAD' : media ? '提交影像' : action === 'withdraw_submission' ? '确认撤回' : action === 'void' || action === 'confirm_void' ? '确认作废' : options.length > 0 ? result ? `提交：${result}` : '提交处理结果' : '提交'
   return <div className="space-y-4">
     {action === 'confirm_mold' && <ProductionMoldConfirmation detail={detail} />}
     {voidRequest && <label className="block space-y-2 text-sm">作废原因 <span className="text-danger">*</span><textarea aria-label="作废原因" value={reason} onChange={(event) => setReason(event.target.value)} className="block min-h-24 w-full rounded-control border border-border p-3" /></label>}
@@ -67,7 +68,7 @@ export function ProductionListActionFields({ detail, action, busy, files, onFile
       </section>}
       <ProductionTaskUpload label={attachments.length ? '上传新 CAD 文件' : '上传 CAD 文件'} accept="image/*,video/*,.pdf,application/pdf" files={files} disabled={busy} onAdd={(added) => onFiles([...files, ...added])} onRemove={(index) => onFiles(files.filter((_, i) => i !== index))} />
     </>}
-    {media && <ProductionSampleCapture productLabel={action === 'submit_mold_photos' ? '模具' : detail.orderType === '大货' ? '大货' : '样品'} attachments={attachments} files={files} disabled={busy} onAdd={(added) => onFiles([...files, ...added])} onRemove={(index) => onFiles(files.filter((_, i) => i !== index))} />}
+    {media && <ProductionSampleCapture productLabel={action === 'submit_mold_photos' ? '版种' : detail.orderType === '大货' ? '大货' : '样品'} attachments={attachments} files={files} disabled={busy} onAdd={(added) => onFiles([...files, ...added])} onRemove={(index) => onFiles(files.filter((_, i) => i !== index))} />}
     {options.length > 0 && <div className="space-y-2 text-sm"><div className="font-medium">处理结果 <span className="text-danger">*</span></div>{options.length === 2 ? <div role="group" aria-label="处理结果" className="grid grid-cols-2 gap-2">{options.map((option) => <button key={option} type="button" aria-pressed={result === option} disabled={busy} onClick={() => setResult(option)} className={`min-h-11 rounded-control border px-3 text-left font-medium transition ${result === option ? selectedResultClass[resultTone(option)] : 'border-border bg-surface text-text hover:border-border-strong'} disabled:cursor-not-allowed disabled:opacity-60`}>{option}</button>)}</div> : <select aria-label="处理结果" value={result} onChange={(event) => setResult(event.target.value)} disabled={busy} className={`block h-11 w-full rounded-control border px-3 ${result ? selectedResultClass[resultTone(result)] : 'border-border'}`}><option value="">请选择处理结果</option>{options.map((option) => <option key={option}>{option}</option>)}</select>}</div>}
     {(result === '重画' || result === '确认退货') && <label className="block space-y-2 text-sm">原因 <span className="text-danger">*</span><textarea aria-label="原因" maxLength={4000} value={reason} onChange={(event) => setReason(event.target.value)} className="block min-h-24 w-full rounded-control border border-border p-3" /></label>}
     {result === '确认做大货' && <label className="block space-y-2 text-sm">大货数量 <span className="text-danger">*</span><input aria-label="大货数量" type="number" min="1" step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} className="block h-11 w-full rounded-control border border-border px-3" /></label>}

@@ -16,6 +16,7 @@ async function fixture(page: Page, supplier = false, sampleToBulk = false) {
     payload: { workflowChoicesDeferred: !supplier, orderQuantity: 10, needsCadConfirmation: false, needsMold: false, material: '14K', style: '戒指', followerSku: 'PREVIEW-FOLLOWER', followerRequirements: '按确认资料生产' },
     actions: [supplier ? 'confirm_supplier' : 'confirm_order'], canEditSalesFields: !supplier, canEditFollowerFields: supplier,
     productImages: [], cadImages: [], sampleImages: [], moldImages: [], workflowEvents: [],
+    finalConfirmationImages: [{ fileToken: 'final-preview', name: '最终确认.png', contentType: 'image/png', url: '/final-preview.png' }],
   }
   const writes: Record<string, unknown>[] = []
   await page.route('**/api/**', async (route) => {
@@ -50,30 +51,30 @@ test('assignment workflow immediately follows order type CAD and mold choices wi
   const start = ['业务指派跟单', '跟单确认供应商', '等待工费审核', '等待合同下单']
   const end = ['跟单提交产品影像', '业务确认大货', '完成']
   await form.getByRole('radiogroup', { name: '订单类型', exact: true }).getByRole('radio', { name: '大货', exact: true }).click()
-  await form.getByRole('radiogroup', { name: '需要确认模具', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
-  await expectSteps(page, [...start, '跟单提交模具影像', '业务确认模具影像', ...end])
+  await form.getByRole('radiogroup', { name: '需要确认版种', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
+  await expectSteps(page, [...start, '跟单提交版种影像', '业务确认版种影像', ...end])
   const cad = form.getByRole('radiogroup', { name: '需要确认 CAD', exact: true })
   await cad.getByRole('radio', { name: '需要', exact: true }).click()
-  await expectSteps(page, [start[0], '跟单提交CAD', '业务确认CAD', ...start.slice(1), '跟单提交模具影像', '业务确认模具影像', ...end])
+  await expectSteps(page, [start[0], '跟单提交CAD', '业务确认CAD', ...start.slice(1), '跟单提交版种影像', '业务确认版种影像', ...end])
   await cad.getByRole('radio', { name: '不需要', exact: true }).click()
-  await form.getByRole('radiogroup', { name: '需要确认模具', exact: true }).getByRole('radio', { name: '不需要', exact: true }).click()
+  await form.getByRole('radiogroup', { name: '需要确认版种', exact: true }).getByRole('radio', { name: '不需要', exact: true }).click()
   await expectSteps(page, [...start, ...end])
   await form.getByRole('radiogroup', { name: '订单类型', exact: true }).getByRole('radio', { name: '样品', exact: true }).click()
   await expectSteps(page, [...start, '跟单提交产品影像', '业务确认样品', '完成'])
   expect(writes).toHaveLength(0)
   await form.getByRole('radiogroup', { name: '订单类型', exact: true }).getByRole('radio', { name: '大货', exact: true }).click()
-  await form.getByRole('radiogroup', { name: '需要确认模具', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
+  await form.getByRole('radiogroup', { name: '需要确认版种', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
   const refresh = page.waitForResponse((res) => new URL(res.url()).pathname === '/api/production-workspace/workflow-preview')
   await page.evaluate(() => { window.dispatchEvent(new Event('offline')); window.dispatchEvent(new Event('online')) })
   await refresh
-  await expectSteps(page, [...start, '跟单提交模具影像', '业务确认模具影像', ...end])
+  await expectSteps(page, [...start, '跟单提交版种影像', '业务确认版种影像', ...end])
   await form.getByRole('button', { name: '跟单员', exact: true }).click()
   await page.getByRole('option', { name: /测试跟单员/ }).click()
   await page.getByRole('button', { name: '确认', exact: true }).click()
   await expect.poll(() => writes.length).toBe(1)
   expect(writes[0]).toMatchObject({ action: 'confirm_order', orderType: '大货', needsCadConfirmation: false, needsMold: true })
   await expect(form.getByRole('alert')).toBeVisible()
-  await expectSteps(page, [...start, '跟单提交模具影像', '业务确认模具影像', ...end])
+  await expectSteps(page, [...start, '跟单提交版种影像', '业务确认版种影像', ...end])
   await page.screenshot({ path: info.outputPath('assignment-workflow-preview.png') })
   await page.reload()
   await expect(form).toBeVisible({ timeout: 15_000 })
@@ -115,8 +116,8 @@ test('workflow preview resets when the saved order advances to another task', as
   const { detail, writes } = await fixture(page)
   const assignment = page.getByRole('region', { name: '指派跟单员', exact: true })
   await assignment.getByRole('radiogroup', { name: '订单类型', exact: true }).getByRole('radio', { name: '大货', exact: true }).click()
-  await assignment.getByRole('radiogroup', { name: '需要确认模具', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
-  await expect(page.getByLabel('生产流程时间线').getByText('跟单提交模具影像', { exact: true })).toHaveCount(1)
+  await assignment.getByRole('radiogroup', { name: '需要确认版种', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
+  await expect(page.getByLabel('生产流程时间线').getByText('跟单提交版种影像', { exact: true })).toHaveCount(1)
   detail.status = '待确认供应商'
   detail.orderType = '样品'
   detail.actions = ['confirm_supplier']

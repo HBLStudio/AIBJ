@@ -8,20 +8,28 @@ async function actionFixture(page: Page, action = 'confirm_supplier', status = '
   Object.assign(record, { actions: [action], status, followerSku: '', followerRequirements: '' })
   let denied = false
   let fail = false
+  let saveFails = false
   let readFails = false
+  let heldRead: Promise<void> | undefined
+  let releaseRead: (() => void) | undefined
   const payload: Record<string, unknown> = { followerSku: '', followerRequirements: '' }
-  const detail: Record<string, unknown> = { cadImages: [], sampleImages: [], moldImages: [] }
+  const detail: Record<string, unknown> = { cadImages: [], sampleImages: [], moldImages: [], finalConfirmationImages: [{ fileToken: 'final-saved', name: '确认.png', contentType: 'image/png', url: '/test-final.png' }] }
   const writes: Array<{ method: string; body: string }> = []
   await page.route(new RegExp('/api/production-workspace/' + record.id + '(/actions)?$'), async (route) => {
     const req = route.request()
-    if (req.method() === 'GET') return readFails ? route.fulfill({ status: 503, json: { error: 'service_unavailable' } }) : route.fulfill({ json: { ...record, actions: denied ? [] : [action], canEditFollowerFields: true, payload, ...detail } })
+    if (req.method() === 'GET') {
+      if (heldRead) await heldRead
+      return readFails ? route.fulfill({ status: 503, json: { error: 'service_unavailable' } }) : route.fulfill({ json: { ...record, actions: denied ? [] : [action], canEditFollowerFields: true, payload, ...detail } })
+    }
     writes.push({ method: req.method(), body: req.postData() || '' })
     if (req.method() === 'PATCH') {
+      if (saveFails) { saveFails = false; return route.fulfill({ status: 503, json: { error: 'service_unavailable' } }) }
       // Multipart payload is saved before the workflow action.
       const match = req.postData()?.match(/name="payload"\r\n\r\n([^\r]+)/)
       if (match) Object.assign(payload, JSON.parse(match[1]))
       const file = req.postData()?.match(/name="cadImages"; filename="([^"]+)"/)
       if (file) detail.cadImages = [{ name: file[1], contentType: 'application/pdf', url: '/test.pdf' }]
+      if (req.postData()?.includes('name="finalConfirmationImages"')) detail.finalConfirmationImages = [{ fileToken: 'final-new', name: '最终确认.png', contentType: 'image/png', url: '/test-final.png' }]
       return route.fulfill({ json: { saved: true } })
     }
     if (fail) { fail = false; return route.fulfill({ status: 503, json: { error: 'service_unavailable' } }) }
@@ -30,8 +38,74 @@ async function actionFixture(page: Page, action = 'confirm_supplier', status = '
   })
   await page.reload()
   await collapseComments(page)
-  return { ...f, record, writes, payload, detail, deny: () => { denied = true }, failRead: (value: boolean) => { readFails = value }, failAction: () => { fail = true } }
+  return { ...f, record, writes, payload, detail, deny: () => { denied = true }, failRead: (value: boolean) => { readFails = value }, failAction: () => { fail = true }, failSave: () => { saveFails = true }, holdRead: () => { heldRead = new Promise<void>((resolve) => { releaseRead = resolve }) }, releaseRead: () => { releaseRead?.(); heldRead = undefined } }
 }
+
+const confirmationPhoto = { name: '最终确认.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jryIAAAAASUVORK5CYII=', 'base64') }
+
+test('missing final image blocks supplier confirmation and upload failures retain files before a safe retry', async ({ page }, info) => {
+  const f = await actionFixture(page)
+  f.detail.finalConfirmationImages = []
+  const dialog = await openSupplier(page, f)
+  await dialog.getByRole('textbox', { name: '跟单 SKU', exact: true }).fill('FINAL-SKU')
+  await dialog.getByRole('textbox', { name: '跟单生产要求', exact: true }).fill('按最终确认图片制作')
+  const proceed = dialog.getByRole('button', { name: '确认并继续', exact: true })
+  await proceed.click()
+  await expect(dialog.getByRole('alert')).toContainText('请上传最终确认图片')
+  expect(f.writes).toHaveLength(0)
+  await dialog.getByLabel('上传最终确认图片', { exact: true }).setInputFiles(confirmationPhoto)
+  f.failSave()
+  await proceed.click()
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '查看待上传 最终确认.png', exact: true })).toBeVisible()
+  expect(f.writes.map((write) => write.method)).toEqual(['PATCH'])
+  f.failAction()
+  await proceed.click()
+  await expect(dialog.getByRole('alert')).toContainText('资料已保存')
+  await expect(dialog.getByRole('button', { name: '查看待上传 最终确认.png', exact: true })).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath('final-image-required-retry.png') })
+  await proceed.click()
+  await expect(dialog).toHaveCount(0)
+  expect(f.writes.map((write) => write.method)).toEqual(['PATCH', 'PATCH', 'POST', 'POST'])
+  expect(f.writes[1].body).toContain('name="finalConfirmationImages"')
+})
+
+test('supplier detail requires final images and saves the selected image before advancing', async ({ page }, info) => {
+  const f = await actionFixture(page)
+  await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile' }))
+  if (info.project.name === 'narrow-desktop') await page.setViewportSize({ width: 390, height: 844 })
+  f.detail.finalConfirmationImages = []
+  Object.assign(f.payload, { followerSku: 'FINAL-DETAIL', followerRequirements: '按确认图制作' })
+  Object.assign(f.record, { businessId: null, followerSku: 'FINAL-DETAIL', followerRequirements: '按确认图制作' })
+  await page.goto('/production-orders/' + f.record.id)
+  const form = page.getByRole('region', { name: '确认供应商', exact: true })
+  await form.getByRole('combobox', { name: '供应商', exact: true }).fill('测试')
+  await page.getByRole('option', { name: '测试供应商', exact: true }).click()
+  await form.getByRole('button', { name: '报价员', exact: true }).click()
+  await page.getByRole('option', { name: '新报价员' }).click()
+  const proceed = page.getByRole('button', { name: '确认并继续', exact: true })
+  await proceed.click()
+  await expect(form.getByRole('alert')).toContainText('请上传最终确认图片')
+  expect(f.writes).toHaveLength(0)
+  await form.getByLabel('上传最终确认图片', { exact: true }).setInputFiles(confirmationPhoto)
+  expect(await form.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+  f.failSave()
+  await proceed.click()
+  await expect(form.getByRole('button', { name: '查看待上传 最终确认.png', exact: true })).toBeVisible()
+  expect(f.writes.map((write) => write.method)).toEqual(['PATCH'])
+  const imageFields = form.getByRole('region', { name: '最终确认图片', exact: true })
+  for (const dismiss of await page.getByRole('button', { name: '关闭提示', exact: true }).all()) await dismiss.click()
+  await imageFields.screenshot({ path: info.outputPath('final-image-fields.png') })
+  f.holdRead()
+  await proceed.click()
+  await expect(proceed).toBeDisabled()
+  await expect(form.getByLabel('上传最终确认图片', { exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '保存资料', exact: true })).toBeDisabled()
+  f.releaseRead()
+  await expect(proceed).toHaveCount(0)
+  expect(f.writes.map((write) => write.method)).toEqual(['PATCH', 'PATCH', 'POST'])
+  expect(f.writes[0].body).toContain('name="finalConfirmationImages"')
+})
 
 async function openSupplier(page: Page, f: Awaited<ReturnType<typeof actionFixture>>) {
   await page.getByRole('button', { name: '提交 ' + f.record.businessId, exact: true }).click()
@@ -162,7 +236,7 @@ test('supplier action opens a list form, validates required data and confirms be
   await expect(dialog).toBeVisible()
   const laborReview = dialog.getByRole('radiogroup', { name: '需要工费审核', exact: true })
   await expect(laborReview.getByRole('radio')).toHaveCount(2)
-  await expect(laborReview.getByRole('radio', { name: '是', exact: true })).not.toBeChecked()
+  await expect(laborReview.getByRole('radio', { name: '是', exact: true })).toBeChecked()
   await expect(laborReview.getByRole('radio', { name: '否', exact: true })).not.toBeChecked()
   await laborReview.getByRole('radio', { name: '否', exact: true }).click()
   await expect(laborReview.getByRole('radio', { name: '否', exact: true })).toBeChecked()
@@ -192,7 +266,7 @@ for (const orderType of ['大货', '样品']) {
     await page.getByRole('button', { name: '提交 ' + f.record.businessId, exact: true }).click()
     const dialog = page.getByRole('dialog', { name: '列表办理：业务指派跟单', exact: true })
     const cad = dialog.getByRole('radiogroup', { name: '需要确认 CAD', exact: true })
-    const mold = dialog.getByRole('radiogroup', { name: '需要确认模具', exact: true })
+    const mold = dialog.getByRole('radiogroup', { name: '需要确认版种', exact: true })
     const quantity = dialog.getByRole('spinbutton', { name: '下单数量', exact: true })
     const handler = dialog.getByRole('button', { name: '跟单员', exact: true })
     await expect(cad).toBeVisible()
@@ -226,8 +300,8 @@ test('assignment validates deferred CAD and mold choices and submits the selecte
   await expect(dialog.getByRole('alert')).toContainText('CAD')
   await dialog.getByRole('radiogroup', { name: '需要确认 CAD', exact: true }).getByRole('radio', { name: '不需要', exact: true }).click()
   await proceed.click()
-  await expect(dialog.getByRole('alert')).toContainText('模具')
-  await dialog.getByRole('radiogroup', { name: '需要确认模具', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toContainText('版种')
+  await dialog.getByRole('radiogroup', { name: '需要确认版种', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
   await dialog.getByRole('button', { name: '跟单员', exact: true }).click()
   await page.getByRole('option', { name: '新跟单员' }).click()
   await proceed.click()
@@ -269,7 +343,7 @@ test('remake return requires a reason and confirms the irreversible outcome', as
   expect(JSON.parse(f.writes[0].body)).toMatchObject({ action: 'confirm_remake', remakeResult: '确认退货', reason: '供应商无法重做' })
 })
 
-for (const [action, status, label] of [['submit_sample_photos', '待提交样品图', '跟单提交产品影像'], ['submit_mold_photos', '待提交模具影像', '跟单提交模具影像']]) {
+for (const [action, status, label] of [['submit_sample_photos', '待提交样品图', '跟单提交产品影像'], ['submit_mold_photos', '待提交模具影像', '跟单提交版种影像']]) {
   test(label + ' retains the mobile submission requirement', async ({ page }) => {
     const f = await actionFixture(page, action, status)
     await page.getByRole('button', { name: '提交 ' + f.record.businessId, exact: true }).click()
@@ -338,25 +412,25 @@ test('mold confirmation shows submitted media, retries failures and only continu
     { fileToken: 'mold-video', name: 'mold.webm', contentType: 'video/webm', url: '/mock-mold.webm' },
   ]
   await page.getByRole('button', { name: '提交 ' + f.record.businessId, exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '列表办理：业务确认模具影像', exact: true })
-  const reference = dialog.getByRole('region', { name: '模具影像确认', exact: true })
-  await expect(reference.getByRole('button', { name: '查看模具影像 mold.png', exact: true })).toBeVisible()
+  const dialog = page.getByRole('dialog', { name: '列表办理：业务确认版种影像', exact: true })
+  const reference = dialog.getByRole('region', { name: '版种影像确认', exact: true })
+  await expect(reference.getByRole('button', { name: '查看版种影像 mold.png', exact: true })).toBeVisible()
   await expect.poll(() => reference.getByRole('img', { name: 'mold.png', exact: true }).evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0)
   await page.screenshot({ path: testInfo.outputPath('mold-confirmation-reference.png') })
-  await reference.getByRole('button', { name: '查看模具影像 mold.webm', exact: true }).click()
-  const preview = page.getByRole('dialog', { name: '模具影像', exact: true })
+  await reference.getByRole('button', { name: '查看版种影像 mold.webm', exact: true }).click()
+  const preview = page.getByRole('dialog', { name: '版种影像', exact: true })
   await expect(preview.locator('video')).toBeVisible()
   await expect.poll(() => preview.locator('video').evaluate((element: HTMLVideoElement) => element.readyState)).toBeGreaterThanOrEqual(2)
-  await preview.getByRole('button', { name: '关闭模具影像预览' }).click()
+  await preview.getByRole('button', { name: '关闭版种影像预览' }).click()
   await expect(dialog.getByRole('group', { name: '处理结果' })).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: /退回|退货|重画/ })).toHaveCount(0)
   await expect(dialog.getByText(/跟单提交产品影像.*跟单员/)).toBeVisible()
   expect(f.writes).toHaveLength(0)
   f.failAction()
-  await dialog.getByRole('button', { name: '确认模具影像', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认版种影像', exact: true }).click()
   await expect(dialog.getByRole('alert')).toBeVisible()
   await expect(reference).toBeVisible()
-  await dialog.getByRole('button', { name: '确认模具影像', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认版种影像', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   expect(f.writes.map((write) => write.method)).toEqual(['POST', 'POST'])
   for (const write of f.writes) expect(JSON.parse(write.body)).toEqual({ action: 'confirm_mold' })
@@ -366,10 +440,10 @@ test('mold confirmation shows submitted media, retries failures and only continu
 test('mold confirmation rechecks authorization and blocks stale submissions', async ({ page }) => {
   const f = await actionFixture(page, 'confirm_mold', '待确认模具影像')
   await page.getByRole('button', { name: '提交 ' + f.record.businessId, exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '列表办理：业务确认模具影像', exact: true })
-  await expect(dialog.getByRole('button', { name: '确认模具影像', exact: true })).toBeVisible()
+  const dialog = page.getByRole('dialog', { name: '列表办理：业务确认版种影像', exact: true })
+  await expect(dialog.getByRole('button', { name: '确认版种影像', exact: true })).toBeVisible()
   f.deny()
-  await dialog.getByRole('button', { name: '确认模具影像', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认版种影像', exact: true }).click()
   await expect(dialog.getByRole('alert')).toContainText('环节或权限已变化')
   expect(f.writes).toHaveLength(0)
 })

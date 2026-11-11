@@ -1,8 +1,9 @@
 import { automaticSubtotal, cellValue } from './quote-detail-calculations'
 import type { DetailRow } from './quote-detail-model'
+import { stoneType } from './quote-detail-model'
 
 export function stonePriceUnit(row: DetailRow) {
-  if (!/莫桑|天然钻|培育钻/.test(row.auxiliaryInfo)) return '元/PCS'
+  if (!['莫桑', '天然钻', '培育钻'].includes(stoneType(row))) return '元/PCS'
   const unit = cellValue(row, 'unit').toLowerCase() || 'ct'
   return unit === 'pcs' || unit === '粒' ? '元/PCS' : '元/CT'
 }
@@ -13,7 +14,7 @@ function calculationHint(row: DetailRow, material: string) {
   const terms = ['单价']
   if (stonePriceUnit(row) === '元/CT') terms.push('单颗重量')
   terms.push('数量')
-  if (stonePriceUnit(row) === '元/CT' || /培育钻/.test(row.auxiliaryInfo)) terms.push('损耗系数')
+  if (stonePriceUnit(row) === '元/CT' || stoneType(row) === '培育钻') terms.push('损耗系数')
   return `${terms.join(' × ')} = ${automatic || '—'} 元`
 }
 

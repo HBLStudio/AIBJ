@@ -154,6 +154,52 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
     await previous('submit_review', businessId(99), null)
   })
 
+  await t.test('review and approved views page by their displayed times, retaining urgency, visibility, ties and manual sorting', async () => {
+    await client.query('TRUNCATE quotes, quote_list_positions, business_record_ids, audit_logs')
+    await quote(30, 90)
+    await quote(31, 80)
+    await quote(32, 70, { urgentAt: urgentEarly })
+    await quote(33, 60, { urgentAt: urgentLate })
+    await quote(34, 50)
+    await quote(35, 40)
+    await quote(36, 30)
+    await quote(37, 20, { hiddenOwner: true, otherQuoter: true })
+    await quote(38, 10)
+    await client.query('UPDATE quotes SET review_submitted_at = NULL')
+    await client.query("UPDATE quotes SET review_submitted_at = '2026-11-11T01:00:00Z' WHERE id = ANY($1::uuid[])", [[id(30), id(32)]])
+    await client.query("UPDATE quotes SET review_submitted_at = '2026-11-11T03:00:00Z' WHERE id = ANY($1::uuid[])", [[id(31), id(33), id(38)]])
+    await client.query("UPDATE quotes SET payload = jsonb_set(payload, '{fields,业务提交时间}', $2::jsonb) WHERE id = $1", [id(35), JSON.stringify('2026-11-11T02:00:00Z')])
+    await client.query("UPDATE quotes SET payload = jsonb_set(payload, '{fields,业务提交时间}', $2::jsonb) WHERE id = $1", [id(36), JSON.stringify('无效时间')])
+    await client.query("INSERT INTO audit_logs VALUES ($1, $2, 'quote', $3, 'quote.submit_review', '2026-11-11T02:30:00Z', NULL)", [id(300), id(100), id(34)])
+    // The stored submission time takes priority over later audit history / imported text.
+    await client.query("INSERT INTO audit_logs VALUES ($1, $2, 'quote', $3, 'quote.submit_review', '2026-11-11T04:00:00Z', NULL)", [id(301), id(100), id(30)])
+    roles = ['sales']
+    await list({ status: '报价审核', pageSize: '3' }, [33, 32, 31], 8)
+    await list({ status: '报价审核', pageSize: '3', page: '2' }, [38, 34, 35], 8)
+    await list({ status: '报价审核', pageSize: '3', page: '3' }, [30, 36], 8)
+    roles = ['quoter']
+    await list({ status: '报价审核' }, [33, 32, 31, 38, 34, 35, 30, 36], 8)
+    roles = ['super_admin']
+    await list({ status: '报价审核' }, [33, 32, 31, 38, 34, 35, 30, 36, 37], 9)
+    roles = ['sales']
+    await list({ status: '报价审核', sortField: 'submittedAt', sortDirection: 'asc' }, [30, 31, 32, 33, 34, 35, 36, 38], 8)
+    await list({ status: '报价审核', sortRules: JSON.stringify([{ field: 'submittedAt', direction: 'asc' }]) }, [30, 31, 32, 33, 34, 35, 36, 38], 8)
+    await list({ status: '报价审核', sortRules: '[]' }, [33, 32, 31, 38, 34, 35, 30, 36], 8)
+    await client.query("UPDATE quotes SET status = 'approved'")
+    await client.query(`INSERT INTO audit_logs (id, actor_id, entity_type, entity_id, action, created_at)
+      VALUES ($1, $2, 'quote', $3, 'quote.approve', '2026-11-11T01:00:00Z'),
+             ($4, $2, 'quote', $5, 'quote.approve', '2026-11-11T02:00:00Z'),
+             ($6, $2, 'quote', $3, 'quote.approve', '2026-11-11T03:00:00Z'),
+             ($7, $2, 'quote', $8, 'quote.approve', '2026-11-11T03:00:00Z')`,
+    [id(310), id(100), id(31), id(311), id(30), id(312), id(313), id(38)])
+    await list({ status: '审核通过', pageSize: '2' }, [31, 38], 8)
+    await list({ status: '审核通过', pageSize: '2', page: '2' }, [30, 32], 8)
+    await list({ status: '审核通过', pageSize: '2', page: '4' }, [35, 36], 8)
+    await list({ status: '审核通过', sortField: 'submittedAt', sortDirection: 'asc' }, [30, 31, 32, 33, 34, 35, 36, 38], 8)
+    await list({ status: '审核通过' }, [31, 38, 30, 32, 33, 34, 35, 36], 8)
+    await list({}, [30, 31, 32, 33, 34, 35, 36, 38], 8)
+  })
+
   await t.test('approval anchors on pre-action urgency, honors assignments, and reads one approval history', async () => {
     await client.query('TRUNCATE quotes, quote_list_positions, business_record_ids')
     await quote(20, 4)
@@ -174,7 +220,7 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
       `EXPLAIN (ANALYZE, FORMAT JSON) ${workflowLookup.sql}`, workflowLookup.values,
     )
     const auditLoops = planNodes(rows[0]!['QUERY PLAN'][0]!.Plan)
-      .filter(node => node['Relation Name'] === 'audit_logs')
+      .filter(node => node['Relation Name'] === 'audit_logs' && node['Actual Loops'] > 0)
       .map(node => node['Actual Loops'])
     assert.deepEqual(auditLoops, [1])
     await previous('approve', businessId(21), 27)
@@ -185,5 +231,29 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
     await previous('approve', businessId(26), 21) // ordinary anchor follows the last urgent row
     await client.query('DELETE FROM quote_quoter_access WHERE quote_id = $1', [id(26)])
     await previous('approve', businessId(26), null)
+  })
+
+  await t.test('approval advances to the nearest newer submission, including equal and missing times', async () => {
+    await client.query('TRUNCATE quotes, quote_list_positions, business_record_ids, audit_logs, quote_quoter_access')
+    for (const [number, position] of [[40, 90], [41, 80], [42, 70], [43, 60], [44, 50]]) await quote(number!, position!)
+    await client.query('UPDATE quotes SET review_submitted_at = NULL')
+    await client.query("UPDATE quotes SET review_submitted_at = '2026-11-11T01:00:00Z' WHERE id = $1", [id(41)])
+    await client.query("UPDATE quotes SET review_submitted_at = '2026-11-11T02:00:00Z' WHERE id = ANY($1::uuid[])", [[id(42), id(43)]])
+    roles = ['quoter']
+    await previous('approve', businessId(41), 43)
+    await previous('approve', businessId(43), 42)
+    await previous('approve', businessId(42), null)
+    await previous('approve', businessId(44), 40)
+    await previous('approve', businessId(40), 41)
+  })
+
+  await t.test('imported numeric submission times preserve zero and milliseconds without accepting invalid text', async () => {
+    await client.query('TRUNCATE quotes, quote_list_positions, business_record_ids, audit_logs, quote_quoter_access')
+    for (const [number, time] of [[50, null], [51, 0], [52, 1794358800000], [53, 'infinity']] as const) {
+      await quote(number, number)
+      await client.query("UPDATE quotes SET review_submitted_at = NULL, payload = jsonb_set(payload, '{fields,业务提交时间}', $2::jsonb) WHERE id = $1", [id(number), JSON.stringify(time)])
+    }
+    roles = ['sales']
+    await list({ status: '报价审核' }, [52, 51, 53, 50], 4)
   })
 })

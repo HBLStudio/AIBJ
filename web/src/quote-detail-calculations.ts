@@ -1,7 +1,7 @@
 import { formatDecimal, roundDecimal } from "../../shared/decimal";
 import { isPearlLengthUnit, pearlCatalogUnitPrice, pearlMeasureAmount, pearlUnitPrice } from "../../shared/pearl-pricing";
 import { chainUnitFeePerMeter, chainWearingMeters, isGoldMaterial } from "../../shared/quote-calculation";
-import { convertChainRates, formatNumeric, isChainInchUnit, numeric, text, wearingChainRateUnit } from "./quote-detail-model";
+import { convertChainRates, formatNumeric, isChainInchUnit, numeric, stoneType, text, wearingChainRateUnit } from "./quote-detail-model";
 import type { DetailRow } from "./quote-detail-model";
 
 const formatAmount = (value: number) => formatDecimal(value);
@@ -44,12 +44,13 @@ function parsedNumber(value: string) {
 function stoneLiveSubtotal(row: DetailRow) {
   const quantity = parsedNumber(cellValue(row, "quantity"));
   if (quantity == null) return "";
-  if (/莫桑|天然钻|培育钻/.test(row.auxiliaryInfo)) {
+  const type = stoneType(row);
+  if (type === "莫桑" || type === "天然钻" || type === "培育钻") {
     const rate = parsedNumber(cellValue(row, "unitPrice"));
     if (rate == null) return "";
     const unit = cellValue(row, "unit").toLowerCase() || "ct";
     const loss = parsedNumber(cellValue(row, "loss")) || 1;
-    if (unit === "pcs" || unit === "粒") return formatAmount(rate * quantity * (/培育钻/.test(row.auxiliaryInfo) ? loss : 1));
+    if (unit === "pcs" || unit === "粒") return formatAmount(rate * quantity * (type === "培育钻" ? loss : 1));
     const stoneWeight = parsedNumber(cellValue(row, "stoneWeight"));
     if (stoneWeight == null) return "";
     return formatAmount(rate * stoneWeight * quantity * loss);

@@ -7,11 +7,11 @@ import { productionFieldValue, type ProductionListRecord } from './productionWor
 import { workspaceListTextClampStyle } from './workspaceListDensity'
 
 export function ProductionListExtraCell({ field, record, edit }: { field: string; record: ProductionListRecord; edit?: ProductionAttachmentCellEdit }) {
-  if (field === 'sampleImages' || field === 'moldImages') return <ProductionWorkflowMediaCell files={record[field] ?? []} label={field === 'sampleImages' ? '样品实物图' : '模具影像'} />
+  if (field === 'sampleImages' || field === 'moldImages') return <ProductionWorkflowMediaCell files={record[field] ?? []} label={field === 'sampleImages' ? '样品实物图' : '版种影像'} />
   if (productionListAttachmentFields.some((id) => id === field)) return <ProductionListAttachments files={record[field as (typeof productionListAttachmentFields)[number]] ?? []} download={field === 'dxfFiles'} edit={edit} />
   const value = productionFieldValue(field, record)
   if (!value) return <>—</>
-  if (['needsCadConfirmation', 'needsMold', 'laborFlow'].includes(field)) return <ProductionBooleanCell name={(record.businessId || record.sku || record.id) + ' ' + (field === 'needsMold' ? '需要确认模具' : field === 'laborFlow' ? '需要工费审核' : '需要确认CAD')} value={value} />
+  if (['needsCadConfirmation', 'needsMold', 'laborFlow'].includes(field)) return <ProductionBooleanCell name={(record.businessId || record.sku || record.id) + ' ' + (field === 'needsMold' ? '需要确认版种' : field === 'laborFlow' ? '需要工费审核' : '需要确认CAD')} value={value} />
   if (['urgency', 'style', 'material'].includes(field)) return <DataWorkspaceSelectTag value={value} />
   return <p className="line-clamp-3 whitespace-pre-wrap leading-5" style={workspaceListTextClampStyle}>{value}</p>
 }

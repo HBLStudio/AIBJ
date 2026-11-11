@@ -161,8 +161,9 @@ async function fillSheet(
       setCell(worksheet, rowNumber, columns, '补口费', record.supplementFee)
       setCell(worksheet, rowNumber, columns, '单款总价', record.singleTotalPrice)
     }
-    nextRowNumber += fitContractExportDataRow(worksheet, rowNumber)
-    addContractExportImages(workbook, worksheet, images, columns.get('CAD图'), rowNumber)
+    const rowCount = fitContractExportDataRow(worksheet, rowNumber)
+    nextRowNumber += rowCount
+    addContractExportImages(workbook, worksheet, images, columns.get('CAD图'), rowNumber, rowCount)
   }
   const totalRow = nextRowNumber
   const dataRowCount = totalRow - layout.dataRow

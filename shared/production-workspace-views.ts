@@ -47,8 +47,8 @@ export function productionStatusDisplayLabel(status: string, orderType?: string 
   }
   const product = orderType === '大货' ? '大货' : orderType === '样品' ? '样品' : '产品'
   if (normalizeProductionStatus(status) === '待提交样品图') return '跟单提交产品影像'
-  if (status === '待提交模具影像') return '跟单提交模具影像'
-  if (status === '待确认模具影像') return '业务确认模具影像'
+  if (status === '待提交模具影像') return '跟单提交版种影像'
+  if (status === '待确认模具影像') return '业务确认版种影像'
   if (status === '待确认样品') return `业务确认${product}`
   return labels[status] ?? status
 }

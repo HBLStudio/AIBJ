@@ -40,6 +40,8 @@ import {
 } from './productionWorkspaceTypes'
 
 import { shouldCanonicalizeDetailId } from './detailRecordId'
+import { useProductionDetailAttachments } from './useProductionDetailAttachments'
+import { productionFinalConfirmationImagesError } from './productionFinalConfirmationImages'
 
 export function ProductionDetailPage({
   onRecordIdChange,
@@ -62,13 +64,13 @@ export function ProductionDetailPage({
   const draftOrderId = useRef<string | null>(null)
   const [actionRefreshing, setActionRefreshing] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
+  const actionInFlight = useRef(false)
   const [sku, setSku] = useState('')
   const [productionRequirements, setProductionRequirements] = useState('')
   const [followerSku, setFollowerSku] = useState('')
   const [followerRequirements, setFollowerRequirements] = useState('')
-  const [cadFiles, setCadFiles] = useState<File[]>([])
-  const [sampleFiles, setSampleFiles] = useState<File[]>([])
-  const [moldFiles, setMoldFiles] = useState<File[]>([])
+  const attachments = useProductionDetailAttachments(orderId)
+  const { cadFiles, setCadFiles, sampleFiles, setSampleFiles, moldFiles, setMoldFiles, finalFiles, setFinalFiles } = attachments
   const [commentsRefreshKey, setCommentsRefreshKey] = useState(0)
   const [imageTab, setImageTab] = useState<ProductionImageTab>('product')
   const [imageIndex, setImageIndex] = useState(0)
@@ -111,9 +113,6 @@ export function ProductionDetailPage({
     setProductionRequirements('')
     setFollowerSku('')
     setFollowerRequirements('')
-    setCadFiles([])
-    setSampleFiles([])
-    setMoldFiles([])
     setImageIndex(0)
     setCadIndex(0)
     setSampleIndex(0)
@@ -126,9 +125,6 @@ export function ProductionDetailPage({
     setProductionRequirements(detail.productionRequirements || '')
     setFollowerSku(detail.followerSkuVisible === false ? '' : productionPayloadText(detail.payload, 'followerSku'))
     setFollowerRequirements(productionPayloadText(detail.payload, 'followerRequirements'))
-    setCadFiles([])
-    setSampleFiles([])
-    setMoldFiles([])
     setImageIndex(0)
     setCadIndex(0)
     setSampleIndex(0)
@@ -150,9 +146,7 @@ export function ProductionDetailPage({
     || productionRequirements !== (detail.productionRequirements || '')
     || followerSku !== productionPayloadText(detail.payload, 'followerSku')
     || followerRequirements !== productionPayloadText(detail.payload, 'followerRequirements')
-    || cadFiles.length > 0
-    || sampleFiles.length > 0
-    || moldFiles.length > 0
+    || attachments.dirty
     || assignmentDraft.dirty
   ))
   const busy = actionRefreshing || saveMutation.isPending || actionMutation.isPending
@@ -193,9 +187,7 @@ export function ProductionDetailPage({
         ...(canEditFollowerFields ? { followerSku, followerRequirements } : {}),
         ...(assignmentDraft.dirty ? assignmentDraft.values : {}),
       }))
-      for (const file of cadFiles) body.append('cadImages', file)
-      for (const file of sampleFiles) body.append('sampleImages', file)
-      for (const file of moldFiles) body.append('moldImages', file)
+      attachments.appendTo(body)
       if (assignmentDraft.dirty) assignmentDraft.appendFiles(body)
       await saveMutation.mutateAsync(body)
       if (assignmentDraft.dirty) assignmentDraft.markSaved()
@@ -204,9 +196,7 @@ export function ProductionDetailPage({
         ...(canEditSalesFields ? { sku, productionRequirements } : {}),
         ...(canEditFollowerFields ? { payload: { ...(current.payload && typeof current.payload === 'object' && !Array.isArray(current.payload) ? current.payload as Record<string, unknown> : {}), followerSku, followerRequirements } } : {}),
       } : current)
-      setCadFiles([])
-      setSampleFiles([])
-      setMoldFiles([])
+      attachments.reset()
       setActionError(null)
       try {
         await refreshDetail()
@@ -228,55 +218,66 @@ export function ProductionDetailPage({
   }
 
   const runAction = async (body: Record<string, unknown>, extraHeaders?: HeadersInit) => {
-    if (!orderId) return false
-    if (body.action === 'confirm_supplier') {
-      if (!followerSku.trim()) {
-        const message = '请填写跟单 SKU。'
-        setActionError(message)
-        notify('failure', '操作失败', message)
-        focusFollowerField('followerSku')
-        return false
-      }
-      if (!followerRequirements.trim()) {
-        const message = '请填写跟单生产要求。'
-        setActionError(message)
-        notify('failure', '操作失败', message)
-        focusFollowerField('followerRequirements')
-        return false
-      }
-    }
-    const voidAction = body.action === 'void' || body.action === 'confirm_void'
-    if (!voidAction && dirty && !(await saveFields(false))) return false
-    setActionError(null)
+    if (actionInFlight.current) return false
+    actionInFlight.current = true
     try {
-      const result = await actionMutation.mutateAsync({ body, extraHeaders })
-      if (voidAction && detail) {
-        setSku(detail.sku || '')
-        setProductionRequirements(detail.productionRequirements || '')
-        setFollowerSku(productionPayloadText(detail.payload, 'followerSku'))
-        setFollowerRequirements(productionPayloadText(detail.payload, 'followerRequirements'))
-        setCadFiles([]); setSampleFiles([]); setMoldFiles([])
+      if (!orderId) return false
+      if (body.action === 'confirm_supplier') {
+        if (!followerSku.trim()) {
+          const message = '请填写跟单 SKU。'
+          setActionError(message)
+          notify('failure', '操作失败', message)
+          focusFollowerField('followerSku')
+          return false
+        }
+        if (!followerRequirements.trim()) {
+          const message = '请填写跟单生产要求。'
+          setActionError(message)
+          notify('failure', '操作失败', message)
+          focusFollowerField('followerRequirements')
+          return false
+        }
+        let latest: ProductionDetail
+        setActionRefreshing(true)
+        try { latest = await requestJson<ProductionDetail>(`/api/production-workspace/${encodeURIComponent(orderId)}`) }
+        catch (cause) { setActionError(readableApiError(cause, '读取最新生产资料失败，请重试。')); return false }
+        finally { setActionRefreshing(false) }
+        const imageError = productionFinalConfirmationImagesError(latest.finalConfirmationImages ?? [], finalFiles)
+        if (imageError) { setActionError(imageError); notify('failure', '操作失败', imageError); return false }
       }
-      if (result.deleted) {
-        queryClient.setQueryData(['production-order-detail', orderId], null)
-        await navigate(workspaceListReturnPath(location.state, '/production-orders'), { replace: true })
-        notify('success', '生产单已删除', '生产单已作废并删除。')
-        return true
-      }
-      setCommentsRefreshKey((value) => value + 1)
+      const voidAction = body.action === 'void' || body.action === 'confirm_void'
+      if (!voidAction && dirty && !(await saveFields(false))) return false
+      setActionError(null)
       try {
-        await refreshDetail()
-      } catch {
-        setActionError('操作已提交，但刷新详情失败，请点击重试。')
+        const result = await actionMutation.mutateAsync({ body, extraHeaders })
+        if (voidAction && detail) {
+          setSku(detail.sku || '')
+          setProductionRequirements(detail.productionRequirements || '')
+          setFollowerSku(productionPayloadText(detail.payload, 'followerSku'))
+          setFollowerRequirements(productionPayloadText(detail.payload, 'followerRequirements'))
+          attachments.reset()
+        }
+        if (result.deleted) {
+          queryClient.setQueryData(['production-order-detail', orderId], null)
+          await navigate(workspaceListReturnPath(location.state, '/production-orders'), { replace: true })
+          notify('success', '生产单已删除', '生产单已作废并删除。')
+          return true
+        }
+        setCommentsRefreshKey((value) => value + 1)
+        try {
+          await refreshDetail()
+        } catch {
+          setActionError('操作已提交，但刷新详情失败，请点击重试。')
+        }
+        notify('success', body.action === 'save_assignment_draft' ? '资料已保存' : '操作已提交', body.action === 'save_assignment_draft' ? '资料已保存，当前环节保持不变，可返回列表批量提交。' : '生产单状态已更新。')
+        return true
+      } catch (cause) {
+        const message = readableApiError(cause, '操作失败，请稍后重试。')
+        setActionError(message)
+        notify('failure', '操作失败', message)
+        return false
       }
-      notify('success', body.action === 'save_assignment_draft' ? '资料已保存' : '操作已提交', body.action === 'save_assignment_draft' ? '资料已保存，当前环节保持不变，可返回列表批量提交。' : '生产单状态已更新。')
-      return true
-    } catch (cause) {
-      const message = readableApiError(cause, '操作失败，请稍后重试。')
-      setActionError(message)
-      notify('failure', '操作失败', message)
-      return false
-    }
+    } finally { actionInFlight.current = false }
   }
 
   if (!orderId) return <div className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-panel border border-border bg-surface p-6 text-center text-sm text-muted"><p>找不到生产单。</p><UiButton icon={ArrowLeft} onClick={() => navigate(workspaceListReturnPath(location.state, '/production-orders'))}>返回列表</UiButton></div>
@@ -320,7 +321,7 @@ export function ProductionDetailPage({
   const currentIndex = imageTab === 'cad' ? cadIndex : imageTab === 'sample' ? sampleIndex : imageIndex
   const currentImages = detail ? productionImagesFor(detail, imageTab) : []
   const taskContent = detail && action === 'confirm_supplier'
-    ? <ProductionConfirmSupplierDialog busy={locked} actionError={actionError} allowQuantity={detail.sampleResult === '确认做大货'} actionHost={actionHost} onConfirm={async (input) => { await runAction({ action: 'confirm_supplier', ...input }) }} />
+    ? <ProductionConfirmSupplierDialog busy={locked} actionError={actionError} finalImages={{ images: detail.finalConfirmationImages ?? [], files: finalFiles, onFiles: setFinalFiles }} allowQuantity={detail.sampleResult === '确认做大货'} actionHost={actionHost} onConfirm={async (input) => { await runAction({ action: 'confirm_supplier', ...input }) }} />
     : detail && action === 'confirm_order'
     ? <ProductionConfirmOrderDialog key={detail.id} count={1} busy={locked} actionError={actionError} actionHost={actionHost} renderFields={canEditSalesFields ? (fields) => <ProductionAssignmentDetails draft={assignmentDraft} detail={detail} busy={locked} fields={fields} sku={sku} onSkuChange={setSku} productionRequirements={productionRequirements} onProductionRequirementsChange={setProductionRequirements} /> : undefined} initialValues={{ orderType: detail.orderType, urgency: detail.urgency, orderQuantity: productionPayloadText(detail.payload, 'orderQuantity') || undefined, handlerId: detail.handler?.unionId, ...assignmentWorkflowValues(detail.payload) }} deferredWorkflowChoices={Boolean(detail.payload && typeof detail.payload === 'object' && (detail.payload as Record<string, unknown>).workflowChoicesDeferred === true)} onSaveDraft={canEditSalesFields ? async (input) => { await runAction({ action: 'save_assignment_draft', ...input }) } : undefined} onConfirm={async (input) => { await runAction({ action: 'confirm_order', ...input }) }} />
     : detail && action === 'submit_cad'
@@ -328,7 +329,7 @@ export function ProductionDetailPage({
     : detail && action === 'submit_sample_photos'
       ? <ProductionDetailSection title={detail.orderType === '大货' ? '大货影像' : '样品影像'}><ProductionSampleCapture productLabel={detail.orderType === '大货' ? '大货' : '样品'} attachments={detail.sampleImages ?? []} files={sampleFiles} disabled={locked} uploadState={saveMutation.isPending ? 'uploading' : saveMutation.isError ? 'failed' : 'pending'} onRetry={() => { void runAction({ action: 'submit_sample_photos' }, { 'x-aibj-mobile-production': '1' }) }} onAdd={addSample} onRemove={(index) => setSampleFiles((current) => current.filter((_, item) => item !== index))} /></ProductionDetailSection>
       : detail && action === 'submit_mold_photos'
-        ? <ProductionDetailSection title="模具影像"><ProductionSampleCapture productLabel="模具" attachments={detail.moldImages ?? []} files={moldFiles} disabled={locked} uploadState={saveMutation.isPending ? 'uploading' : saveMutation.isError ? 'failed' : 'pending'} onRetry={() => { void runAction({ action: 'submit_mold_photos' }, { 'x-aibj-mobile-production': '1' }) }} onAdd={(files) => setMoldFiles((current) => [...current, ...files])} onRemove={(index) => setMoldFiles((current) => current.filter((_, item) => item !== index))} /></ProductionDetailSection>
+        ? <ProductionDetailSection title="版种影像"><ProductionSampleCapture productLabel="版种" attachments={detail.moldImages ?? []} files={moldFiles} disabled={locked} uploadState={saveMutation.isPending ? 'uploading' : saveMutation.isError ? 'failed' : 'pending'} onRetry={() => { void runAction({ action: 'submit_mold_photos' }, { 'x-aibj-mobile-production': '1' }) }} onAdd={(files) => setMoldFiles((current) => [...current, ...files])} onRemove={(index) => setMoldFiles((current) => current.filter((_, item) => item !== index))} /></ProductionDetailSection>
       : detail && action === 'confirm_mold'
         ? <ProductionMoldConfirmation detail={detail} />
       : detail && (action === 'confirm_cad' || action === 'confirm_sample')

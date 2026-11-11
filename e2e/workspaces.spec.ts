@@ -581,6 +581,7 @@ test('follower confirm supplier requires choosing whether labor confirmation is 
     quoteDetails: null,
     syncStatus: 'synced',
     payload: { followerSku: 'FOLLOWER-SUP-1', followerRequirements: '跟单确认供应商' },
+    finalConfirmationImages: [{ fileToken: 'supplier-final', name: '最终确认.png', contentType: 'image/png', url: '/supplier-final.png' }],
     cadImages: [],
     sampleImages: [],
   }

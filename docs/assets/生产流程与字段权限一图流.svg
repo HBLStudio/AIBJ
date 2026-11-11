@@ -48,7 +48,7 @@
   <path d="M1300 579H1240" class="edge"/>
   <g transform="translate(960 510)"><rect width="280" height="138" class="card buyer"/><text x="18" y="34" class="node-title">待合同下单</text><text x="18" y="65" class="node-copy">采购员办理合同 / 采购导出</text><text x="18" y="90" class="node-copy">业务与跟单资料均锁定</text><text x="18" y="115" class="node-copy">工费状态与合同记录保留</text></g>
   <path d="M960 579H890" class="edge"/>
-  <g transform="translate(610 510)"><rect width="280" height="138" class="card system"/><text x="18" y="34" class="node-title">合同已下发</text><text x="18" y="65" class="node-copy">大货且需模具 → 提交模具影像</text><text x="18" y="90" class="node-copy">样品 / 大货均进入后续交付</text><text x="18" y="115" class="node-copy">相关采购记录留存</text></g>
+  <g transform="translate(610 510)"><rect width="280" height="138" class="card system"/><text x="18" y="34" class="node-title">合同已下发</text><text x="18" y="65" class="node-copy">大货且需版种 → 提交版种影像</text><text x="18" y="90" class="node-copy">样品 / 大货均进入后续交付</text><text x="18" y="115" class="node-copy">相关采购记录留存</text></g>
 
   <!-- return and withdrawal callouts -->
   <path d="M1740 270V220H1490V260" class="return"/>
@@ -61,7 +61,7 @@
 
   <!-- lower delivery flow -->
   <path d="M610 648V720H560" class="edge"/>
-  <g transform="translate(280 700)"><rect width="280" height="132" class="card sales"/><text x="18" y="34" class="node-title">待提交模具影像</text><text x="18" y="65" class="node-copy">业务员上传模具影像并提交</text><text x="18" y="90" class="node-copy">仅大货且需要确认模具时经过</text><text x="18" y="115" class="node-copy">影像字段由流程动作写入</text></g>
+  <g transform="translate(280 700)"><rect width="280" height="132" class="card sales"/><text x="18" y="34" class="node-title">待提交版种影像</text><text x="18" y="65" class="node-copy">业务员上传版种影像并提交</text><text x="18" y="90" class="node-copy">仅大货且需要确认版种时经过</text><text x="18" y="115" class="node-copy">影像字段由流程动作写入</text></g>
   <path d="M280 766H220V900H280" class="edge"/>
   <g transform="translate(280 880)"><rect width="280" height="132" class="card follow"/><text x="18" y="34" class="node-title">待提交样品图 / 大货影像</text><text x="18" y="65" class="node-copy">跟单员提交影像；移动端样品需照片+视频</text><text x="18" y="90" class="node-copy">图片槽位由流程动作控制</text><text x="18" y="115" class="node-copy">提交后进入业务确认</text></g>
   <path d="M560 946H625" class="edge"/>
@@ -86,7 +86,7 @@
     <text x="22" y="116" class="node-copy">同阶段附件：产品图、客户 LOGO、DXF</text>
     <text x="22" y="148" class="node-copy">提交指派后业务资料锁定；后续只办理对应流程节点</text>
     <text x="22" y="180" class="node-copy">业务员详情不返回供应商字段；跟单 SKU 按规则脱敏</text>
-    <text x="22" y="222" class="node-copy">可操作：确认 CAD、样品 / 大货结果、提交模具影像、申请作废</text>
+    <text x="22" y="222" class="node-copy">可操作：确认 CAD、样品 / 大货结果、提交版种影像、申请作废</text>
     <text x="22" y="254" class="node-copy">不拥有跟单资料编辑权；流程退回后仍按当前节点和归属判断</text>
   </g>
   <g transform="translate(830 1125)">
@@ -97,7 +97,7 @@
     <text x="22" y="148" class="node-copy">待确认供应商：维护供应商 / 报价员，预选工费审核路径</text>
     <text x="22" y="180" class="node-copy">阶段动作：提交 CAD、样品影像、确认供应商、重做判断</text>
     <text x="22" y="222" class="node-copy">可撤回提交：仅本地单、工费报价处理、报价员未处理、无合同历史</text>
-    <text x="22" y="254" class="node-copy">流程影像仅在对应节点提交；最终确认图片依现有跟单资料权限</text>
+<text x="22" y="254" class="node-copy">最终确认图片必填：跟单确认供应商时或之前提交；编辑沿用原权限</text>
   </g>
   <g transform="translate(1590 1125)">
     <rect width="740" height="300" rx="18" fill="#fff" stroke="#d8e0e3" stroke-width="2"/>

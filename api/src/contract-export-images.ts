@@ -220,19 +220,29 @@ export function addContractExportImages(
   images: ContractExportLoadedImage[],
   column: number | undefined,
   rowNumber: number,
+  rowCount = 1,
 ) {
   if (!images.length || !column) return
+  const rowPixels = Array.from({ length: rowCount }, (_, offset) => contractExportRowPixels(worksheet, rowNumber + offset))
   const anchors = contractExportImageAnchors({
     count: images.length,
     kinds: images.map((image) => image.kind),
     column,
     rowNumber,
     cellWidthPx: contractExportColumnPixels(worksheet, column),
-    cellHeightPx: contractExportRowPixels(worksheet, rowNumber),
+    cellHeightPx: rowPixels.reduce((sum, height) => sum + height, 0),
   })
   images.forEach((image, index) => {
     const range = anchors[index]
     if (!range) return
+    for (const anchor of [range.tl, range.br]) {
+      for (let offset = 0; offset < rowPixels.length - 1; offset += 1) {
+        const heightEmu = rowPixels[offset]! * EMU_PER_PIXEL
+        if (anchor.nativeRowOff < heightEmu) break
+        anchor.nativeRow += 1
+        anchor.nativeRowOff -= heightEmu
+      }
+    }
     const imageId = workbook.addImage({ buffer: excelMediaBuffer(image.buffer), extension: image.extension })
     worksheet.addImage(imageId, range as unknown as Parameters<ExcelJS.Worksheet['addImage']>[1])
   })

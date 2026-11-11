@@ -240,20 +240,22 @@ test('pre-filters the stone reference table from the row auxiliary info', async 
   await expect(replacePicker.getByText('椭圆形', { exact: true })).toBeVisible()
 })
 
-test('lets the quoter edit cultivated diamond CT stone weight and marks catalog overrides', async ({ page }) => {
+for (const description of ['石头材质：培育钻；石头形状：梨形；规格：3*4mm；颜色：白色', '3.4mm培育白钻']) {
+test(`lets the quoter edit cultivated diamond CT stone weight and marks catalog overrides: ${description}`, async ({ page }, testInfo) => {
+  const custom = description === '3.4mm培育白钻'
   const labRow = {
     id: 'e2e-lab-diamond-row',
     groupKey: '石头明细',
-    sourceType: 'reference',
+    sourceType: custom ? 'custom' : 'reference',
     referenceBusinessId: 'ST-01234',
     referenceCategory: '石头表',
-    auxiliaryInfo: '石头材质：培育钻；石头形状：梨形；规格：3*4mm；颜色：白色',
+    auxiliaryInfo: description,
     unitPrice: '500',
     quantity: '8',
     subtotal: '',
     note: '',
     fieldValues: { unit: 'ct', unitPrice: '500', stoneWeight: '0.3', quantity: '8' },
-    referenceSnapshot: {
+    referenceSnapshot: custom ? undefined : {
       sourceVersion: 83,
       fields: {
         石头材质: ['培育钻'],
@@ -301,7 +303,8 @@ test('lets the quoter edit cultivated diamond CT stone weight and marks catalog 
   await page.getByRole('button', { name: /石头成本/ }).click()
   const dialog = page.getByRole('dialog', { name: '石头明细' })
   await expect(dialog).toBeVisible()
-  await expect(dialog.getByText('培育钻 · 梨形', { exact: true })).toBeVisible()
+  if (custom) await expect(dialog.locator('textarea').first()).toHaveValue(description)
+  else await expect(dialog.getByText('培育钻 · 梨形', { exact: true })).toBeVisible()
   await expect(dialog.locator('thead').getByText('单颗重量（CT）', { exact: true })).toBeVisible()
 
   const numbers = dialog.locator('tbody tr').first().locator('input[type="number"]')
@@ -311,8 +314,11 @@ test('lets the quoter edit cultivated diamond CT stone weight and marks catalog 
 
   await numbers.nth(1).fill('0.5')
   const hint = dialog.getByLabel('石头重量已手动修改，不是系统查询结果。参考值：0.3')
-  await expect(hint).toBeVisible()
-  await expect(hint).toHaveAttribute('title', '石头重量已手动修改，不是系统查询结果。参考值：0.3')
+  if (custom) await expect(hint).toHaveCount(0)
+  else {
+    await expect(hint).toBeVisible()
+    await expect(hint).toHaveAttribute('title', '石头重量已手动修改，不是系统查询结果。参考值：0.3')
+  }
   await expect(numbers.nth(3)).toHaveValue('2000')
   await expect(numbers.nth(3)).toHaveAttribute('title', '单价 × 单颗重量 × 数量 × 损耗系数 = 2000 元')
   await expect(dialog.getByText('元/CT', { exact: true })).toBeVisible()
@@ -324,4 +330,17 @@ test('lets the quoter edit cultivated diamond CT stone weight and marks catalog 
   await expect(dialog.getByText('元/PCS', { exact: true })).toBeVisible()
   await expect(numbers.last()).toHaveValue('4000')
   await expect(numbers.last()).toHaveAttribute('title', '单价 × 数量 × 损耗系数 = 4000 元')
+  await dialog.getByRole('button', { name: '切换为CT' }).click()
+  await dialog.getByRole('spinbutton', { name: '第1行单价', exact: true }).fill('360')
+  await dialog.getByRole('spinbutton', { name: '第1行石头重量', exact: true }).fill('0.15')
+  await dialog.getByRole('spinbutton', { name: '第1行数量', exact: true }).fill('5')
+  await expect(dialog.getByText('元/CT', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('spinbutton', { name: '第1行小计', exact: true })).toHaveValue('270')
+  await dialog.getByRole('button', { name: '切换为PCS' }).click()
+  await expect(dialog.getByText('元/PCS', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('spinbutton', { name: '第1行小计', exact: true })).toHaveValue('1800')
+  await dialog.getByRole('button', { name: '切换为CT' }).click()
+  await expect(dialog.getByRole('spinbutton', { name: '第1行小计', exact: true })).toHaveValue('270')
+  await page.screenshot({ path: testInfo.outputPath('stone-ct-270.png') })
 })
+}

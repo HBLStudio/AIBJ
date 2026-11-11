@@ -13,7 +13,7 @@ export const gridColumns: GridColumn[] = [
   { key: 'sku', label: '业务SKU', width: 'w-36' },
   { key: 'orderType', label: '订单类型', width: 'w-24', options: ['样品', '大货'] },
   { key: 'needsCadConfirmation', label: '需要确认CAD', width: 'w-36', options: ['是', '否'] },
-  { key: 'needsMold', label: '需要确认模具', width: 'w-32', options: ['是', '否'] },
+  { key: 'needsMold', label: '需要确认版种', width: 'w-32', options: ['是', '否'] },
   { key: 'urgency', label: '紧急程度', width: 'w-28', options: ['紧急', '正常交期'] },
   { key: 'orderQuantity', label: '下单数量', width: 'w-24' },
   { key: 'style', label: '款式', width: 'w-40', options: [...STYLE_OPTIONS] },
@@ -138,8 +138,11 @@ export function parseGridClipboard(text: string): string[][] {
 
 const headerAliases: Record<string, string> = {
   'SKU': 'sku', '业务SKU': 'sku', '马帮单号': 'mabangOrder', '售价（RMB）': 'salePrice', '售价': 'salePrice', '售价单位': 'saleCurrency', '售价币种': 'saleCurrency',
+  '需要确认模具': 'needsMold',
   '是否需要模具': 'needsMold',
   '是否需要确认模具': 'needsMold',
+  '是否需要版种': 'needsMold',
+  '是否需要确认版种': 'needsMold',
   '是否需要确认CAD': 'needsCadConfirmation',
   '需要确认CAD': 'needsCadConfirmation',
   '需要确认 CAD': 'needsCadConfirmation',

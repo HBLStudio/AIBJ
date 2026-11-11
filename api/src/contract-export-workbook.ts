@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs'
+import { preserveContractExportRowMerges } from './contract-export-row-merges.js'
 import fs from 'node:fs'
 import {
 contractExportFileName,
@@ -137,7 +138,9 @@ function ensureDataRows(worksheet: ExcelJS.Worksheet, count: number, dataRow: nu
   if (count > templateDataRows) {
     const sourceRow = worksheet.getRow(dataRow + templateDataRows - 1)
     const height = sourceRow.height
-    worksheet.duplicateRow(dataRow + templateDataRows - 1, count - templateDataRows, true)
+    preserveContractExportRowMerges(worksheet, dataRow + templateDataRows, count - templateDataRows, () => {
+      worksheet.duplicateRow(dataRow + templateDataRows - 1, count - templateDataRows, true)
+    })
     if (height != null) {
       for (let offset = 0; offset < count - templateDataRows; offset += 1) {
         worksheet.getRow(dataRow + templateDataRows + offset).height = height
@@ -241,8 +244,8 @@ async function applySheetData(
     const rowCount = fitContractExportDataRow(worksheet, rowNumber, CONTRACT_EXPORT_BODY_FONT_SIZE)
     nextRowNumber += rowCount
     totalRowNumber += rowCount - 1
-    addContractExportImages(workbook, worksheet, designImages, columns.get('图片'), rowNumber)
-    addContractExportImages(workbook, worksheet, remarkImages, columns.get('供应商截图'), rowNumber)
+    addContractExportImages(workbook, worksheet, designImages, columns.get('图片'), rowNumber, rowCount)
+    addContractExportImages(workbook, worksheet, remarkImages, columns.get('供应商截图'), rowNumber, rowCount)
   }
   const quantityColumn = columns.get('数量')
   const totalColumn = columns.get('合计')

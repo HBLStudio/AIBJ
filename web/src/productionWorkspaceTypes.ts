@@ -81,6 +81,7 @@ export type ProductionWorkflowEvent = ProductionWorkflowEventFacts & {
 export type ProductionDetail = ProductionListRecord & {
   actions?: string[]
   canEditSalesFields?: boolean
+  canEditMabangOrder?: boolean
   canEditFollowerFields?: boolean
   canSeeSupplier?: boolean
   canSeeConfirmedLaborFee?: boolean
@@ -135,7 +136,7 @@ export const productionFields: WorkspaceField[] = [
   productionField('material', '材质', 'status', 112, { options: [...MATERIAL_OPTIONS] }),
   productionField('expectedQuantity', '预计大货数量', 'number', 132),
   productionField('needsCadConfirmation', '需要确认CAD', 'status', 164, { options: ['是', '否'] }),
-  productionField('needsMold', '需要确认模具', 'status', 164, { options: ['是', '否'] }),
+  productionField('needsMold', '需要确认版种', 'status', 164, { options: ['是', '否'] }),
   productionField('status', '流程状态', 'status', 164, { options: ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '工费确认中', '待合同下单', '待提交模具影像', '待确认模具影像', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废', '入库发货', '退货', '作废'] }),
   productionField('orderStatus', '下单状态', 'status', 128, { options: ['未下发', '已下发', '已变更', '已撤回'] }),
   productionField('salePrice', '售价（原币）', 'number', 116),
@@ -161,7 +162,7 @@ export const productionFields: WorkspaceField[] = [
   productionField('packagingImages', '包装图', 'image', 160),
   productionField('cadImages', 'CAD 图', 'image', 160),
   productionField('sampleImages', '样品实物图', 'image', 176),
-  productionField('moldImages', '模具影像', 'image', 176),
+  productionField('moldImages', '版种影像', 'image', 176),
   productionField('finalConfirmationImages', '最终确认图片', 'image', 176),
   productionField('createMethod', '创建方式', 'text', 112),
   productionField('createdAt', '创建时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),

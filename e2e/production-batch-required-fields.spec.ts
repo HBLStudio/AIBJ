@@ -89,12 +89,12 @@ for (const orderType of ['样品', '大货']) {
     await expect(assignment.getByRole('alert')).toContainText('请选择是否需要确认 CAD')
     await assignment.getByRole('radiogroup', { name: '需要确认 CAD', exact: true }).getByRole('radio', { name: orderType === '样品' ? '需要' : '不需要', exact: true }).click()
     await submit.click()
-    await expect(assignment.getByRole('alert')).toContainText('请选择是否需要确认模具')
+    await expect(assignment.getByRole('alert')).toContainText('请选择是否需要确认版种')
     expect(requests).toHaveLength(0)
-    await assignment.getByRole('radiogroup', { name: '需要确认模具', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
+    await assignment.getByRole('radiogroup', { name: '需要确认版种', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
     if (orderType === '样品') {
       await assignment.getByRole('radiogroup', { name: '订单类型', exact: true }).getByRole('radio', { name: '样品', exact: true }).click()
-      await expect(assignment.getByRole('radiogroup', { name: '需要确认模具', exact: true })).toHaveCount(0)
+      await expect(assignment.getByRole('radiogroup', { name: '需要确认版种', exact: true })).toHaveCount(0)
     }
     await page.screenshot({ path: testInfo.outputPath(`deferred-assignment-${orderType}.png`), fullPage: true })
     await submit.click()

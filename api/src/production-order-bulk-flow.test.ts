@@ -18,7 +18,7 @@ function localSampleFixture(role = 'super_admin', includeFollowerFields = false)
     handler_union_id: 'on-follow', salesperson_union_id: 'on-sales',
     payload: {
       origin: 'test', productionFlow: 'local', sku: 'SKU-1', handlerId: 'on-follow',
-      ...(includeFollowerFields ? { followerSku: 'FOLLOWER-SKU-1', followerRequirements: '跟单生产要求' } : {}),
+      ...(includeFollowerFields ? { followerSku: 'FOLLOWER-SKU-1', followerRequirements: '跟单生产要求', finalConfirmationImages: [{ asset_id: 'final-1', name: '确认.jpg', content_type: 'image/jpeg' }] } : {}),
     },
   }]])
   let failCopy = false
@@ -138,6 +138,26 @@ test('supplier confirmation requires follower SKU and production requirements', 
   )
   assert.equal(order.workflow_status, '待确认供应商')
 })
+
+for (const needLaborConfirmation of [true, false]) {
+  test(`supplier confirmation requires saved final images before any writes, labor=${needLaborConfirmation}`, async () => {
+    for (const feishuRecordId of [null, 'rec-existing']) for (const images of [undefined, [], [null], [{}], [{ name: '图片.jpg' }], [{ asset_id: 'video', name: '视频.mp4', content_type: 'video/mp4' }]]) {
+      const fixture = localSampleFixture('super_admin', true)
+      const order = fixture.orders.get(sourceId)!
+      order.workflow_status = '待确认供应商'
+      order.cad_result = '可生产'
+      order.feishu_record_id = feishuRecordId
+      order.payload = { ...(order.payload as Record<string, unknown>), material: '18K', finalConfirmationImages: images, cadImages: [{ asset_id: 'cad', name: 'CAD.jpg' }] }
+      await assert.rejects(
+        applyProductionAction(fixture.pool, sourceId, actor, 'confirm_supplier', { supplier: '新供应商', quoterUnionId: 'on-quoter', needLaborConfirmation }, true),
+        { message: 'production_order_final_confirmation_images_required', statusCode: 400 },
+      )
+      assert.equal(order.workflow_status, '待确认供应商')
+      assert.ok(fixture.queries.some(({ sql }) => sql === 'ROLLBACK'))
+      assert.equal(fixture.queries.some(({ sql }) => /^(INSERT|UPDATE)/.test(sql)), false)
+    }
+  })
+}
 
 test('supplier confirmation rejects skipping labor for non-gold non-accessory orders', async () => {
   const fixture = localSampleFixture('super_admin', true)

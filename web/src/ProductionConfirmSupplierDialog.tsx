@@ -7,6 +7,7 @@ import { SupplierPicker } from './SupplierPicker'
 import { UiButton } from './UiButton'
 import { ProductionDetailSection } from './ProductionDetailSection'
 import { useProductionWorkflowPreview } from './productionWorkflowPreview'
+import { ProductionFinalConfirmationFields, type ProductionFinalConfirmationInput } from './ProductionFinalConfirmationFields'
 
 type Person = { unionId: string; name: string; avatarUrl?: string | null }
 type SupplierOption = { name: string; purchaserUnionId: string; purchaserName: string; purchaserAvatarUrl: string | null }
@@ -20,7 +21,9 @@ export function ProductionConfirmSupplierDialog({
   actionHost,
   onConfirm,
   initialValues,
+  finalImages,
 }: {
+  finalImages: ProductionFinalConfirmationInput
   initialValues?: { supplier?: string | null; quoterUnionId?: string | null; needLaborConfirmation?: boolean }
   count?: number
   busy: boolean
@@ -102,6 +105,7 @@ export function ProductionConfirmSupplierDialog({
           </label>}
         </div>
       </ProductionDetailSection>
+      <ProductionFinalConfirmationFields {...finalImages} busy={busy} />
       <ProductionDetailSection title="流程与费用">
         <fieldset disabled={busy} className="m-0 min-w-0 border-0 p-0">
           <legend className="mb-3 text-sm font-medium text-[#30434a]">需要工费审核 <span aria-hidden="true" className="text-danger">*</span></legend>

@@ -40,7 +40,7 @@ test('production role labels and pipe separators preserve canonical status filte
   await expect(stats.getByRole('button', { name: /跟单寄回/ })).toHaveCount(0)
   const workflowFilters = stats.getByRole('group', { name: '流程状态' })
   const businessLabels = await workflowFilters.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.querySelector('span')?.textContent?.trim() ?? ''))
-  expect(businessLabels).toEqual(['业务指派跟单', '业务确认CAD', '业务确认产品', '业务确认模具影像', '跟单提交CAD', '跟单确认供应商', '跟单提交模具影像', '跟单提交产品影像', '跟单确认是否重做', '工费审核/合同下单'])
+  expect(businessLabels).toEqual(['业务指派跟单', '业务确认CAD', '业务确认产品', '业务确认版种影像', '跟单提交CAD', '跟单确认供应商', '跟单提交版种影像', '跟单提交产品影像', '跟单确认是否重做', '工费审核/合同下单'])
   await expect(workflowFilters.locator('[role=separator][aria-orientation=vertical]')).toHaveCount(2)
   await expect(workflowFilters.getByText('业务处理', { exact: true })).toHaveCount(0)
   await expect(workflowFilters.getByText('跟单处理', { exact: true })).toHaveCount(0)
@@ -62,8 +62,8 @@ test('production role labels and pipe separators preserve canonical status filte
   await page.screenshot({ path: testInfo.outputPath('production-status-filters.png'), fullPage: true })
   for (const [view, label, expected] of [
     ['follow', '工费审核/合同下单', ['工费确认中', '等待合同下单']],
-    ['mold_media', '跟单提交模具影像', ['跟单提交模具影像']],
-    ['mold_confirm', '业务确认模具影像', ['业务确认模具影像']],
+    ['mold_media', '跟单提交版种影像', ['跟单提交版种影像']],
+    ['mold_confirm', '业务确认版种影像', ['业务确认版种影像']],
     ['product_media', '跟单提交产品影像', ['跟单提交产品影像']],
     ['remake', '跟单确认是否重做', ['跟单确认是否重做']],
   ] as const) {
@@ -96,7 +96,7 @@ test('follower status filters omit assignment and show follower statuses first',
   const workflowFilters = stats.getByRole('group', { name: '流程状态' })
   await expect(workflowFilters.getByRole('button', { name: /业务指派跟单/ })).toHaveCount(0)
   const followerLabels = await workflowFilters.getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.querySelector('span')?.textContent?.trim() ?? ''))
-  expect(followerLabels).toEqual(['跟单提交CAD', '跟单确认供应商', '跟单提交模具影像', '跟单提交产品影像', '跟单确认是否重做', '业务确认CAD', '业务确认产品', '业务确认模具影像', '工费审核/合同下单'])
+  expect(followerLabels).toEqual(['跟单提交CAD', '跟单确认供应商', '跟单提交版种影像', '跟单提交产品影像', '跟单确认是否重做', '业务确认CAD', '业务确认产品', '业务确认版种影像', '工费审核/合同下单'])
   await expect(workflowFilters.locator('[role=separator][aria-orientation=vertical]')).toHaveCount(2)
   for (const label of ['业务处理', '跟单处理', '工费与合同']) await expect(workflowFilters.getByText(label, { exact: true })).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('follower-status-filters.png'), fullPage: true })

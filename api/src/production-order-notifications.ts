@@ -32,7 +32,7 @@ type NotifyCopy = { title: string; body: string; recipient: 'follower' | 'salesp
 
 export function productionProcurementNotifyCopy(orderType: string | null | undefined, needsMold = false): { title: string; body: string; roles: Array<'follower' | 'salesperson'> } | null {
   if (orderType === '样品') return { title: '样品待提交影像', body: '供应商合同已下发，流程进入样品影像提交。\n下一步：请跟进样品生产，产品就绪后使用手机提交照片和视频。', roles: ['follower'] }
-  if (orderType === '大货' && needsMold) return { title: '大货待提交模具影像', body: '供应商合同已下发，本次大货需要确认模具。\n下一步：请跟单使用手机提交模具照片和视频，提交后由业务确认模具。', roles: ['follower'] }
+  if (orderType === '大货' && needsMold) return { title: '大货待提交版种影像', body: '供应商合同已下发，本次大货需要确认版种。\n下一步：请跟单使用手机提交版种照片和视频，提交后由业务确认版种。', roles: ['follower'] }
   if (orderType === '大货') return { title: '大货待提交影像', body: '供应商合同已下发，流程进入大货影像提交。\n下一步：请跟进大货生产，产品就绪后使用手机提交照片和视频。', roles: ['follower'] }
   return null
 }
@@ -73,8 +73,8 @@ export function productionNotifyCopy(action: ProductionAction, extra?: string, r
   if (action === 'confirm_supplier') return copy('工费待报价处理', '跟单已确认供应商，工费已进入报价处理。', '请进入工费审核工作台，完善工费后提交老板审核。', 'quoter')
   if (action === 'withdraw_submission') return copy('工费审核已撤回至待确认供应商', '跟单已撤回尚未提交老板审核的工费，流程已回到供应商确认。', '请暂停本轮工费处理；原工费审核记录保留，待跟单重新确认供应商、报价员和工费路径后继续处理。', 'quoter')
   if (action === 'return_to_step' && extra === '待指派跟单员') return copy('生产单待重新指派跟单', '跟单已退回生产单，原 CAD 及本轮 CAD 提交、确认信息已清空。', '请重新指派跟单员，由新跟单员重新上传并提交 CAD。', 'salesperson')
-  if (action === 'submit_mold_photos') return copy('模具待业务确认', '模具照片和视频已提交，等待业务确认模具。', '请查看模具影像并确认模具；确认后由跟单采集产品照片和视频。', 'salesperson')
-  if (action === 'confirm_mold') return copy(`${product}待提交影像`, '业务已确认模具，流程进入产品影像提交。', '请跟进产品生产，产品就绪后使用手机提交照片和视频。', 'follower')
+  if (action === 'submit_mold_photos') return copy('版种待业务确认', '版种照片和视频已提交，等待业务确认版种。', '请查看版种影像并确认版种；确认后由跟单采集产品照片和视频。', 'salesperson')
+  if (action === 'confirm_mold') return copy(`${product}待提交影像`, '业务已确认版种，流程进入产品影像提交。', '请跟进产品生产，产品就绪后使用手机提交照片和视频。', 'follower')
   if (action === 'submit_sample_photos') {
     const options = orderType === '大货' ? '入库发货或重新制作' : '入库发货、确认做大货或重新制作'
     return copy(`${product}待业务确认`, `${product}照片和视频已提交，等待业务确认${product}。`, `请查看影像资料并选择${options}。`, 'salesperson')

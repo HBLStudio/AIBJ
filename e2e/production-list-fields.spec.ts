@@ -145,7 +145,7 @@ test('all creation fields show by default, including old hidden preferences, zer
   await expect(await cell(page, '下单数量')).toHaveText('0')
   await expect(await cell(page, '客户版费')).toHaveText('0')
   await expect(await cell(page, '需要确认CAD')).toHaveText('否')
-  for (const label of ['下单数量', '紧急程度', '需要确认模具']) await expect(await cell(page, label, 1)).toHaveText('—')
+  for (const label of ['下单数量', '紧急程度', '需要确认版种']) await expect(await cell(page, label, 1)).toHaveText('—')
   for (const label of ['供应商备注', '包装图']) {
     const target = await cell(page, label, 1)
     await expect(target).toHaveText('—')

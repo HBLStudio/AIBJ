@@ -36,6 +36,17 @@ function view(overrides: Partial<QuoteListViewState> = {}): QuoteListViewState {
 }
 
 describe('quote list SSE patch', () => {
+  it('reloads time-sorted status views when their ordering time changes', () => {
+    for (const [status, field] of [['报价审核', 'reviewSubmittedAt'], ['审核通过', 'approvedAt']] as const) {
+      const existing = row({ status, [field]: '2026-11-11T01:00:00Z' })
+      assert.equal(applyQuoteListSseEvent(view({ status, rows: [existing] }), {
+        quote: { ...existing, [field]: '2026-11-11T02:00:00Z' },
+      }).type, 'reload')
+      assert.equal(applyQuoteListSseEvent(view({ status, rows: [existing] }), {
+        quote: { ...existing, customer: '改名客户' },
+      }).type, 'apply')
+    }
+  })
   it('parses a list-row event and ignores malformed payloads', () => {
     const parsed = parseQuoteListSseEvent(JSON.stringify({
       recordId: 'e2e-quote-001',

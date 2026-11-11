@@ -14,18 +14,18 @@ const detail = { status: '待确认模具影像', orderType: '大货', actions: 
 
 test('mold review shared by detail and field panels shows a readable empty state and next handler', () => {
   const html = renderToStaticMarkup(h(ProductionMoldConfirmation, { detail }))
-  assert.match(html, /暂无模具影像/)
+  assert.match(html, /暂无版种影像/)
   assert.match(html, /跟单提交产品影像.*本单跟单员/)
   assert.doesNotMatch(html, /type="file"|退回|退货/)
 })
 
 test('mold review exposes submitted photos and videos for inspection without upload controls', () => {
   const html = renderToStaticMarkup(h(ProductionMoldConfirmation, { detail: { ...detail, moldImages: [
-    { fileToken: 'photo', name: '模具照片.png', contentType: 'image/png', url: '/mock-photo.png' },
-    { fileToken: 'video', name: '模具视频.webm', contentType: 'video/webm', url: '/mock-video.webm' },
+    { fileToken: 'photo', name: '版种照片.png', contentType: 'image/png', url: '/mock-photo.png' },
+    { fileToken: 'video', name: '版种视频.webm', contentType: 'video/webm', url: '/mock-video.webm' },
   ] } }))
-  assert.match(html, /aria-label="查看模具影像 模具照片.png"/)
-  assert.match(html, /aria-label="查看模具影像 模具视频.webm"/)
+  assert.match(html, /aria-label="查看版种影像 版种照片.png"/)
+  assert.match(html, /aria-label="查看版种影像 版种视频.webm"/)
   assert.doesNotMatch(html, /type="file"/)
 })
 
@@ -35,7 +35,7 @@ test('desktop field-panel mold confirmation works without mobile capture and kee
     hasUnsavedChanges: false, ready: { cad: false, samplePhoto: false, sampleVideo: false, moldPhoto: false, moldVideo: false },
     onAction: async () => true, onOpen: () => {},
   }))
-  assert.match(render(['confirm_mold']), />确认模具影像<\/button>/)
+  assert.match(render(['confirm_mold']), />确认版种影像<\/button>/)
   assert.doesNotMatch(render(['confirm_mold']), /退回|退货|重画|处理结果|申请作废/)
   assert.match(render(['confirm_mold', 'void']), />申请作废<\/button>/)
 })

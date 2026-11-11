@@ -8,6 +8,7 @@ import {
   parseKGoldPlainChainSnapshot,
 } from "./k-gold-plain-chain.js";
 import { pearlLiveAmount } from "./pearl-pricing.js";
+import { stonePricingType } from "./stone-pricing.js";
 import { parseRecognitionResult } from "./recognition.js";
 import { readQuoteCastingWeight, validateQuoteCastingWeight } from "./quote-casting-weight.js";
 import { getGoldValueRule, isGoldMaterial, isSilverMaterial } from "./quote-material.js";
@@ -330,10 +331,10 @@ function liveRowAmount(row: QuoteCalculationRow, fields: Record<string, unknown>
   if (!rate) return 0;
   if (row.groupKey === "石头明细") {
     const unit = String(field(row, "unit", ["单位"])).toLowerCase();
-    const stone = `${stoneMaterialText(row)} ${row.auxiliaryInfo ?? ""}`;
+    const stone = stonePricingType(`${stoneMaterialText(row)} ${row.auxiliaryInfo ?? ""}`);
     const loss = number(field(row, "loss", ["损耗"])) || 1;
-    if (/莫桑|天然钻|培育钻/.test(stone)) {
-      if (unit === "pcs" || unit === "粒") return rate * quantity * (/培育钻/.test(stone) ? loss : 1);
+    if (stone === "莫桑" || stone === "天然钻" || stone === "培育钻") {
+      if (unit === "pcs" || unit === "粒") return rate * quantity * (stone === "培育钻" ? loss : 1);
       return rate * number(field(row, "stoneWeight", ["石头重量", "石头重量(ct)", "重量"])) * quantity * loss;
     }
   }
@@ -346,9 +347,9 @@ export function validateQuoteCalculationInputs(material: string, fields: Record<
   if (castingError) return castingError;
   for (const row of rows) {
     if (row.groupKey !== "石头明细") continue;
-    const stone = `${stoneMaterialText(row)} ${row.auxiliaryInfo ?? ""}`;
+    const stone = stonePricingType(`${stoneMaterialText(row)} ${row.auxiliaryInfo ?? ""}`);
     const unit = String(field(row, "unit", ["单位"])).trim().toLowerCase();
-    if (!/莫桑|天然钻|培育钻/.test(stone) || unit === "pcs" || unit === "粒") continue;
+    if (!["莫桑", "天然钻", "培育钻"].includes(stone) || unit === "pcs" || unit === "粒") continue;
     if (!explicitStoneRateText(row).hasExplicit) continue;
     const weight = String(field(row, "stoneWeight", ["石头重量", "石头重量(ct)", "重量"])).trim();
     if (!weight || !Number.isFinite(Number(weight))) return "quote_stone_weight_required" as const;

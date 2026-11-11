@@ -10,7 +10,7 @@ import {
   getWorkspaceRoles,
   hasLaborWorkspaceAccess,
 } from './labor-workspace-access.js'
-import { quoteListOrdinaryGroupSql } from './quote-list-order.js'
+import { quoteListOrdinaryGroupSql, quoteReviewSubmittedAtSql } from './quote-list-order.js'
 import { businessRecordIdSql } from './business-record-ids.js'
 
 export const WORKFLOW_RECORD_TYPES = ['quote', 'laborFee'] as const
@@ -83,15 +83,19 @@ async function nextQuoteRecordId(
   ), ${ordinaryGroup}) ELSE ${ordinaryGroup} END AS ordinary_group`
   // 提交前的待处理单都属于普通组，即使本次提交设置了加急也只按共用位置定位。
   conditions.push('q.id <> current_quote.id')
+  const submittedAt = quoteReviewSubmittedAtSql()
+  const previousInReview = `(${submittedAt} > current_quote.submitted_at
+    OR (${submittedAt} IS NOT NULL AND current_quote.submitted_at IS NULL)
+    OR (${submittedAt} IS NOT DISTINCT FROM current_quote.submitted_at AND quote_position.position > current_quote.position))`
   conditions.push(pinUrgent
-    ? `(${ordinaryGroup} < current_quote.ordinary_group OR (${ordinaryGroup} = current_quote.ordinary_group AND quote_position.position > current_quote.position))`
+    ? `(${ordinaryGroup} < current_quote.ordinary_group OR (${ordinaryGroup} = current_quote.ordinary_group AND ${previousInReview}))`
     : 'quote_position.position > current_quote.position')
   if (afterAction === 'approve' && !scope.isSuperAdmin) {
     conditions.push(`${personUnionIdSql('报价员')} = ${addValue(scope.unionId)}`)
   }
   const result = await pool.query<{ record_id: string }>(
     `WITH current_quote AS MATERIALIZED (
-       SELECT q.id, current_position.position${pinUrgent ? `, ${approvalAnchorGroup}` : ''}
+       SELECT q.id, current_position.position${pinUrgent ? `, ${approvalAnchorGroup}, ${submittedAt} AS submitted_at` : ''}
          FROM quotes q
          JOIN quote_list_positions current_position ON current_position.quote_id = q.id
         WHERE q.deleted_at IS NULL AND (${scopeCondition ?? 'true'})
@@ -106,7 +110,7 @@ async function nextQuoteRecordId(
        JOIN quote_list_positions quote_position ON quote_position.quote_id = q.id
        CROSS JOIN current_quote
       WHERE ${conditions.join(' AND ')}
-      ORDER BY ${pinUrgent ? `${ordinaryGroup} DESC, ` : ''}quote_position.position ASC
+      ORDER BY ${pinUrgent ? `${ordinaryGroup} DESC, ${submittedAt} ASC NULLS FIRST, ` : ''}quote_position.position ASC
       LIMIT 1`,
     values,
   )

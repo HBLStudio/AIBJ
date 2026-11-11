@@ -2,6 +2,8 @@ import { formatDecimal } from "../../shared/decimal";
 import { DETAIL_GROUPS } from "../../shared/detail-rules";
 import { normalizeStoredMaterial } from "../../shared/quote-product-options";
 import { isGoldMaterial } from "../../shared/quote-material";
+import { stoneMaterialText } from "../../shared/quote-calculation";
+import { stonePricingType } from "../../shared/stone-pricing";
 import { isReferenceAuditTimeField, isReferenceDateOperator, isReferenceNumberOperator, isReferenceSpecificationField, type ReferenceColumnOperator } from "../../shared/reference-field-types";
 import type { ReferenceTableRecord } from "./ReferenceTableModal";
 import type { QuoteRow } from "./quoteTypes";
@@ -149,11 +151,7 @@ const GROUP_LABELS: Record<string, string> = {
 export const groupLabel = (key: string) => key === CASTING_FEE_GROUP ? CASTING_FEE_GROUP : GROUP_LABELS[key] ?? key;
 
 export const stoneType = (row: DetailRow) => {
-  if (row.auxiliaryInfo.includes("锆石")) return "锆石";
-  if (row.auxiliaryInfo.includes("莫桑")) return "莫桑";
-  if (row.auxiliaryInfo.includes("天然")) return "天然钻";
-  if (row.auxiliaryInfo.includes("培育")) return "培育钻";
-  return "其他";
+  return stonePricingType(`${stoneMaterialText(row)} ${row.auxiliaryInfo}`);
 };
 
 export const isCtSwitchableStone = (row: DetailRow) => {

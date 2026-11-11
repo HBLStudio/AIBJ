@@ -8,7 +8,7 @@ import { quoteRowFromDb } from './quote-store.js'
 import { personUnionIdSql } from './quote-store-records.js'
 import { columnFilterSqlConditions, loadSelectColumnFilterFields } from './list-column-filters.js'
 import { loadListSelectionIds, parseIdsOnly, parseIdsPageSize } from './list-select-ids.js'
-import { quoteListOrdinaryGroupSql, quoteListPinsUrgent } from './quote-list-order.js'
+import { quoteListOrdinaryGroupSql, quoteListPinsUrgent, quoteReviewSubmittedAtSql } from './quote-list-order.js'
 import {
   buildQuoteStatusWheres,
   parsePositiveInt,
@@ -102,6 +102,10 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
     const sort = sortRules.map((rule) => `${quoteSortExpressions[rule.field]} ${rule.direction === 'asc' ? 'ASC' : 'DESC'} NULLS LAST`)
     if (quoteListPinsUrgent({ hasQuoterRole: scope.hasQuoterRole, hasExplicitSort: sort.length > 0, status: query.status })) {
       sort.push(`${quoteListOrdinaryGroupSql()} ASC`)
+    }
+    if (!sortRules.length) {
+      if (status === 'quote_review') sort.push(`${quoteReviewSubmittedAtSql()} DESC NULLS LAST`)
+      if (status === 'approved') sort.push(`${quoteSortExpressions.approvedAt} DESC NULLS LAST`)
     }
     const orderBy = (position: string) => [...sort, `${position} DESC`].join(', ')
     const list = pool.query(

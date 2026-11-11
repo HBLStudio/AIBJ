@@ -75,7 +75,7 @@ export function productionListExtraValues(orderId: string, value: unknown, canSe
     : '是'
   for (const field of productionListAttachmentFields) {
     const label = workflowAttachmentLabels[field] ?? field
-    result[field] = productionAttachmentImages(orderId, payload, field, label, label)
+    result[field] = productionAttachmentImages(orderId, payload, field, label, field === 'moldImages' ? '版种影像' : label)
   }
   return result
 }

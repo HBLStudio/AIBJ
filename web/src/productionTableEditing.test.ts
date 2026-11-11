@@ -6,6 +6,20 @@ import type { ProductionListRecord } from './productionWorkspaceTypes'
 const record = { id: 'order', status: '待指派跟单员', orderType: '大货', sku: 'BUSINESS', businessSku: 'BUSINESS', salesperson: { unionId: 'sales' }, handler: { unionId: 'follower' }, voided: false, complete: false } as ProductionListRecord
 const access: ProductionTableAccess = { unionId: 'sales', roleCodes: ['sales'], permissions: { createManual: false, editSalesFields: true, editFollowerFields: false, actions: ['confirm_order'] } }
 
+test('Mabang number alone remains editable by its business owner at every stage', () => {
+  for (const status of ['待指派跟单员', '待提交CAD', '待确认供应商', '工费确认中', '待合同下单', '待确认样品', '已完成', '已作废']) {
+    const current = { ...record, status, complete: status === '已完成', voided: status === '已作废' }
+    const editor = productionCellEditor('mabangOrder', current, access)
+    assert.ok(editor, status)
+    assert.deepEqual(productionCellPatch(editor, '  0  '), { mabangOrder: '0' })
+    assert.deepEqual(productionCellPatch(editor, ''), { mabangOrder: '' })
+    for (const denied of [{ ...access, unionId: 'other' }, { ...access, roleCodes: ['order_follower'] }, { ...access, permissions: { ...access.permissions!, editSalesFields: false } }]) {
+      assert.equal(productionCellEditor('mabangOrder', current, denied), null)
+    }
+    assert.ok(productionCellEditor('mabangOrder', current, { ...access, roleCodes: ['super_admin'], unionId: 'admin' }))
+  }
+})
+
 test('only existing owner fields and assignment-stage choices are editable', () => {
   assert.equal(productionCellInputValue('saleCurrency', { ...record, salePrice: null, saleCurrency: 'EUR' }), 'EUR')
   for (const field of ['sampleImages', 'moldImages']) assert.equal(productionCellEditor(field, record, access), null)

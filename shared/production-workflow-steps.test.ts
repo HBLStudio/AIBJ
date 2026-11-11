@@ -129,8 +129,8 @@ test('bulk orders continue directly through media and confirmation', () => {
 test('bulk orders needing mold include follower submission then business review', () => {
   const bulk = productionWorkflowSteps('待提交模具影像', '大货', { needsMold: true })
   assert.equal(bulk.find((step) => step.key === 'mold-media')?.state, 'current')
-  assert.equal(bulk.find((step) => step.key === 'mold-media')?.label, '跟单提交模具影像')
-  assert.equal(bulk.find((step) => step.key === 'mold-review')?.label, '业务确认模具影像')
+  assert.equal(bulk.find((step) => step.key === 'mold-media')?.label, '跟单提交版种影像')
+  assert.equal(bulk.find((step) => step.key === 'mold-review')?.label, '业务确认版种影像')
   assert.equal(bulk.find((step) => step.key === 'sample-media')?.label, '跟单提交产品影像')
 })
 

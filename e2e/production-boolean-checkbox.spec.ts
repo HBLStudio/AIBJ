@@ -41,7 +41,7 @@ test('failed saves retain checkbox drafts and allow retry', async ({ page }) => 
   await checkbox.check()
   f.fail()
   await saveChanges(page)
-  await expect(page.getByRole('alert')).toContainText('需要确认模具')
+  await expect(page.getByRole('alert')).toContainText('需要确认版种')
   await expect(checkbox).toBeChecked()
   expect(f.records[0].needsMold).toBe(false)
   await page.getByRole('button', { name: '重试保存', exact: true }).click()
@@ -110,7 +110,7 @@ test('checkbox focus preserves yes no copy and validated paste without saving', 
 
 test('boolean field labels omit the question prefix', async ({ page }) => {
   await fixture(page, 'sales', false, false, ['needsCadConfirmation', 'needsMold', 'laborFlow'])
-  for (const label of ['需要确认CAD', '需要确认模具', '需要工费审核']) {
+  for (const label of ['需要确认CAD', '需要确认版种', '需要工费审核']) {
     await expect(page.getByRole('columnheader').filter({ hasText: label })).toHaveCount(1)
   }
   await expect(page.getByRole('columnheader').filter({ hasText: '是否' })).toHaveCount(0)

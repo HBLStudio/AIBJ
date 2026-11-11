@@ -35,7 +35,7 @@ export function useProductionListAction(record: ProductionListRecord, action: st
       if (fieldChanged || files.length) {
         const body = new FormData()
         body.append('payload', fieldChanged ? followerJson : '{}')
-        const slot = action === 'submit_cad' ? 'cadImages' : action === 'submit_mold_photos' ? 'moldImages' : 'sampleImages'
+        const slot = action === 'confirm_supplier' ? 'finalConfirmationImages' : action === 'submit_cad' ? 'cadImages' : action === 'submit_mold_photos' ? 'moldImages' : 'sampleImages'
         for (const file of files) body.append(slot, file)
         await requestJson(url, { method: 'PATCH', body })
         // The save and workflow action are separate commits. Never replay saved files.

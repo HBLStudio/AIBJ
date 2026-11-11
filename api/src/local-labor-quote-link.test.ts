@@ -134,6 +134,7 @@ test('supplier confirmation passes the persisted source quote instead of payload
     order_type: '样品', handler_union_id: 'on-follower', salesperson_union_id: 'on-sales',
   } as Parameters<typeof confirmProductionSupplier>[1], {
     ...input.order.payload, quoteId: 'untrusted-payload-quote',
+    finalConfirmationImages: [{ asset_id: 'supplier-final-image', name: '最终确认.jpg', content_type: 'image/jpeg' }],
   }, { supplier: '供应商', quoterUnionId: 'on-quoter', needLaborConfirmation: true }, 'on-follower')
   assert.equal(writtenFields(calls).fields.关联报价ID, 'rec-source')
   assert.deepEqual(calls.find(({ sql }) => sql.includes('FROM quotes'))?.params, ['source-quote'])

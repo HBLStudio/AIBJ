@@ -10,6 +10,35 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 const loadImage = async () => ({ buffer: png, contentType: 'image/png' })
 const lines = (count: number) => Array.from({ length: count }, (_, i) => `第${i + 1}项配件要求`).join('\n')
 
+test('long product text stays whole in a merged item block, including other columns and formulas', async () => {
+  const workbook = new ExcelJS.Workbook()
+  const sheet = workbook.addWorksheet('整款布局')
+  sheet.columns = [{ width: 10 }, { width: 22 }, { width: 20 }, { width: 30 }, { width: 12 }, { width: 16 }]
+  const requirements = lines(55)
+  const notes = lines(35)
+  sheet.getRow(2).values = [1, 'SKU-001', requirements, notes, 2, { formula: 'E2*10', result: 20 }]
+  sheet.getRow(3).values = [2, 'SKU-002', '短要求', '', 3, { formula: 'E3*10', result: 30 }]
+  const physicalRows = fitContractExportDataRow(sheet, 2)
+  assert.ok(physicalRows > 1)
+  assert.equal(sheet.getCell('C2').value, requirements, 'the whole production requirement must remain in the master cell')
+  assert.equal(sheet.getCell('D2').value, notes)
+  for (let column = 1; column <= 6; column += 1) {
+    assert.equal(sheet.getCell(physicalRows + 1, column).master.address, sheet.getCell(2, column).address)
+  }
+  const loaded = new ExcelJS.Workbook()
+  await loaded.xlsx.load(await workbook.xlsx.writeBuffer())
+  const saved = loaded.worksheets[0]!
+  assert.equal(saved.getCell(2 + physicalRows, 2).value, 'SKU-002')
+  assert.equal(saved.getCell('C2').value, requirements)
+  assert.deepEqual(saved.getCell('F2').value, { formula: 'E2*10', result: 20 })
+  assert.equal(saved.getCell(physicalRows + 1, 2).master.address, 'B2')
+  for (const column of [5, 6]) {
+    const stored = Array.from({ length: physicalRows }, (_, offset) => saved.getCell(2 + offset, column).model)
+      .filter(cell => cell.type !== ExcelJS.ValueType.Merge && cell.type !== ExcelJS.ValueType.Null)
+    assert.equal(stored.length, 1, 'merged quantity and amount must be stored exactly once')
+  }
+})
+
 function contract(overrides: Partial<ContractExportRecord> = {}): ContractExportRecord {
   return {
     material: 'S925', supplier: '银供应商', sku: 'SKU-001', productionRequirements: '抛光',
@@ -123,31 +152,35 @@ for (const kind of ['供应商合同', '易发配件', '金货'] as const) {
     const textColumn = columns.get(kind === '供应商合同' ? '规格' : '生产要求')!
     const quantityColumn = columns.get('数量')!
     const starts: number[] = []
-    sheet.eachRow((row) => { if (String(row.getCell(skuColumn).value).startsWith('SKU-')) starts.push(row.number) })
+    sheet.eachRow((row) => { if (!row.getCell(skuColumn).isMerged || row.getCell(skuColumn).master.row === row.number) {
+      if (String(row.getCell(skuColumn).value).startsWith('SKU-')) starts.push(row.number)
+    } })
     assert.equal(starts.length, 3)
     const totalRow = sheet.rowCount
     for (const index of [0, 2]) {
       const end = starts[index + 1] ?? totalRow
       assert.ok(end - starts[index]! > 1, 'long text needs physical continuation rows')
-      let actual = ''
+      assert.equal(sheet.getCell(starts[index]!, textColumn).value, requirements.replace(/\r\n/g, '\n'))
       for (let rowNumber = starts[index]!; rowNumber < end; rowNumber += 1) {
         const row = sheet.getRow(rowNumber)
         assert.ok(row.height! <= 409.5, 'every row must fit the Excel height limit')
         assert.equal(row.getCell(textColumn).alignment.wrapText, true)
-        actual += row.getCell(textColumn).text
-        if (rowNumber > starts[index]!) assert.equal(row.getCell(quantityColumn).value, null)
+        for (const column of [columns.get('序号')!, skuColumn, textColumn, quantityColumn]) {
+          assert.equal(row.getCell(column).master.row, starts[index], 'all item columns must belong to the same merged block')
+        }
       }
-      assert.equal(actual, requirements.replace(/\r\n/g, '\n'), 'XLSX normalizes CRLF; all text and line breaks must survive')
     }
     assert.deepEqual(starts.map((rowNumber) => sheet.getCell(rowNumber, skuColumn).value), ['SKU-001', 'SKU-002', 'SKU-003'])
     assert.deepEqual(sheet.getImages().map((item) => item.range.tl.nativeRow + 1), starts)
+    assert.ok(sheet.getImages()[0]!.range.br!.nativeRow > starts[0]! - 1, 'image must use the full merged height')
     const firstAddress = sheet.getCell(layout.dataRow, quantityColumn).address
     const lastAddress = sheet.getCell(totalRow - 1, quantityColumn).address
     assert.deepEqual(sheet.getCell(totalRow, quantityColumn).value, { formula: `SUM(${firstAddress}:${lastAddress})` })
     let quantity = 0
-    for (let rowNumber = layout.dataRow; rowNumber < totalRow; rowNumber += 1) quantity += Number(sheet.getCell(rowNumber, quantityColumn).value ?? 0)
+    for (const rowNumber of starts) quantity += Number(sheet.getCell(rowNumber, quantityColumn).value ?? 0)
     assert.equal(quantity, 300)
     if (kind === '供应商合同') {
+      assert.equal(sheet.getCell(totalRow, 2).master.address, `A${totalRow}`, 'the merged total label must follow inserted rows')
       for (const rowNumber of starts) {
         assert.deepEqual(sheet.getCell(`M${rowNumber}`).value, { formula: `F${rowNumber}*G${rowNumber}+L${rowNumber}`, result: 1250 })
       }
@@ -156,7 +189,7 @@ for (const kind of ['供应商合同', '易发配件', '金货'] as const) {
       for (const [header, expected] of [['总金重（g）', 450], ['单款总价', 3750]] as const) {
         const column = columns.get(header)!
         let sum = 0
-        for (let rowNumber = layout.dataRow; rowNumber < totalRow; rowNumber += 1) sum += Number(sheet.getCell(rowNumber, column).value ?? 0)
+        for (const rowNumber of starts) sum += Number(sheet.getCell(rowNumber, column).value ?? 0)
         assert.equal(sum, expected, 'continuation rows must not duplicate gold weights or prices')
         assert.deepEqual(sheet.getCell(totalRow, column).value, { formula: `SUM(${sheet.getCell(layout.dataRow, column).address}:${sheet.getCell(totalRow - 1, column).address})` })
       }

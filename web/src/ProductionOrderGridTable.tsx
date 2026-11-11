@@ -182,7 +182,7 @@ export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, 
                 checked={value === '是'} ref={(element) => { if (element) element.indeterminate = value === '' }} disabled={busy || Boolean(row.ok)}
                 onChange={(event) => onUpdate(row.rowId, col.key, event.target.checked ? '是' : '否')}
                 className="size-4 cursor-pointer accent-[#087f68] disabled:cursor-not-allowed" />
-            </div> : col.key === 'needsMold' && row.orderType[0] !== '大货' ? <div aria-label={`第${index + 1}行需要确认模具`} aria-disabled="true" className="flex h-full items-center px-2.5 text-[#9aa7a8]">—</div> : col.options ? <div className="flex h-full items-center px-1">
+            </div> : col.key === 'needsMold' && row.orderType[0] !== '大货' ? <div aria-label={`第${index + 1}行需要确认版种`} aria-disabled="true" className="flex h-full items-center px-2.5 text-[#9aa7a8]">—</div> : col.options ? <div className="flex h-full items-center px-1">
               <FieldSelect ariaLabel={`第${index + 1}行${col.key === 'sku' ? ' ' : ''}${col.label}`} value={value} options={col.options}
                 includeEmpty emptyLabel="请选择" searchable={col.key === 'style' || col.key === 'material'} clipboard
                 disabled={busy || Boolean(row.ok)} size="sm" renderValue={(option) => option.value ? <DataWorkspaceSelectTag value={option.value} /> : option.label}

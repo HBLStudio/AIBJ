@@ -10,6 +10,7 @@ import type { ProductionDetail } from './productionWorkspaceTypes'
 // The root test runner has no JSX setting; compile the actual components with the web configuration.
 const ssr = register({ namespace: 'production-remark-labels', tsconfig: fileURLToPath(new URL('../tsconfig.app.json', import.meta.url)) })
 after(() => ssr.unregister())
+const { QueryClient, QueryClientProvider } = await ssr.import('@tanstack/react-query', import.meta.url) as typeof import('@tanstack/react-query')
 const { CommentFeed } = await ssr.import('./CommentFeed.tsx', import.meta.url) as typeof import('./CommentFeed')
 const { ImagePreviewProvider } = await ssr.import('./ImagePreview.tsx', import.meta.url) as typeof import('./ImagePreview')
 const { ProductionAssignmentDetails } = await ssr.import('./ProductionAssignmentDetails.tsx', import.meta.url) as typeof import('./ProductionAssignmentDetails')
@@ -63,10 +64,10 @@ test('creation and assignment forms render the production business remark label'
 
 test('both assignment and subsequent production details display the unchanged remark value with the new label', () => {
   for (const status of ['待指派跟单员', '待确认供应商']) {
-    const html = renderToStaticMarkup(h(ImagePreviewProvider, { children: h(ProductionDetailProductInfo, { detail: { ...detail, status },
+    const html = renderToStaticMarkup(h(QueryClientProvider, { client: new QueryClient(), children: h(ImagePreviewProvider, { children: h(ProductionDetailProductInfo, { detail: { ...detail, status },
       sku: '', productionRequirements: '', followerSku: '', followerRequirements: '',
       canSalesAct: false, canFollowAct: false, busy: false, onSkuChange: noop, onProductionRequirementsChange: noop,
-      onFollowerSkuChange: noop, onFollowerRequirementsChange: noop }) }))
+      onFollowerSkuChange: noop, onFollowerRequirementsChange: noop }) }) }))
     assert.match(html, /生产单业务备注/)
     assert.match(html, /原有生产备注/)
     assert.doesNotMatch(html, />业务备注</)

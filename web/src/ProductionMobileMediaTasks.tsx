@@ -7,10 +7,10 @@ import { readableApiError } from './errorMessages'
 import { LoadingStatus } from './LoadingStatus'
 import { UiButton } from './UiButton'
 
-const labels: Record<ProductionMediaKind, string> = { all: '全部影像', product: '产品影像', mold: '模具影像' }
+const labels: Record<ProductionMediaKind, string> = { all: '全部影像', product: '产品影像', mold: '版种影像' }
 
 function MediaTaskCard({ task, returnTo }: { task: ProductionMediaTask; returnTo: string }) {
-  const product = task.kind === 'mold' ? '模具' : task.orderType === '大货' ? '大货' : task.orderType === '样品' ? '样品' : '产品'
+  const product = task.kind === 'mold' ? '版种' : task.orderType === '大货' ? '大货' : task.orderType === '样品' ? '样品' : '产品'
   const [imageFailed, setImageFailed] = useState(false)
   return <li className="overflow-hidden rounded-panel border border-border bg-surface shadow-card">
     <Link to={'/production-orders/' + encodeURIComponent(task.businessId || task.id)} state={{ returnTo }} aria-label={'提交' + product + '影像 ' + (task.sku || task.businessId || task.id)} className="block p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus active:bg-brand-surface">
@@ -78,7 +78,7 @@ export function ProductionMobileMediaTasks() {
         <div><h1 className="text-xl font-semibold text-ink">待提交影像</h1><p className="mt-1 text-xs text-muted">只显示当前身份可提交的任务</p></div>
         <UiButton aria-label="刷新影像任务" icon={RefreshCw} disabled={loading} className="min-h-11" onClick={() => { setPage(1); setRetry((value) => value + 1) }}>刷新</UiButton>
       </div>
-      <p role="note" className="mb-3 rounded-control border border-border bg-surface px-3 py-2 text-xs leading-5 text-muted">这里是现场采集用的影像待办，仅列出待提交产品或模具影像的任务，不包含全部生产单。查进度、确认产品及其他办理请使用桌面生产工作台。</p>
+      <p role="note" className="mb-3 rounded-control border border-border bg-surface px-3 py-2 text-xs leading-5 text-muted">这里是现场采集用的影像待办，仅列出待提交产品或版种影像的任务，不包含全部生产单。查进度、确认产品及其他办理请使用桌面生产工作台。</p>
       <form role="search" onSubmit={(event) => { event.preventDefault(); input.current?.blur() }} className="relative">
         <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-3 top-3.5 text-muted" />
         <input ref={input} type="search" aria-label="搜索影像任务" placeholder="搜索 SKU、生产编号、马帮单号…" value={query} onChange={(event) => changeSearch(event.target.value)} onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} className="h-12 w-full min-w-0 rounded-control border border-border-strong bg-surface pl-10 pr-12 text-base text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" />
@@ -89,7 +89,7 @@ export function ProductionMobileMediaTasks() {
     {error && <div role="alert" className="mb-3 rounded-control border border-danger-border bg-danger-surface p-3 text-sm text-danger"><p>{error}</p><UiButton className="mt-2 min-h-11" onClick={() => setRetry((value) => value + 1)}>重试</UiButton></div>}
     <p role="status" aria-live="polite" className="mb-3 text-xs text-muted">{loading ? <LoadingStatus>正在加载影像任务…</LoadingStatus> : '共 ' + (currentData?.total || 0) + ' 条待提交影像'}</p>
     <ul aria-label="影像任务列表" aria-busy={loading} className="space-y-3">{tasks.map((task) => <MediaTaskCard key={task.id} task={task} returnTo={returnTo} />)}</ul>
-    {!loading && !error && !tasks.length && <div className="rounded-panel border border-dashed border-border bg-surface px-5 py-12 text-center"><Camera size={32} aria-hidden="true" className="mx-auto mb-3 text-subtle" /><p className="font-medium text-text">{query.trim() ? '没有匹配的影像任务' : '目前没有待提交影像'}</p><p className="mt-2 text-sm text-muted">{query.trim() ? '试试其他 SKU、编号或生产要求。' : '产品或模具进入影像环节后会显示在这里。'}</p></div>}
+    {!loading && !error && !tasks.length && <div className="rounded-panel border border-dashed border-border bg-surface px-5 py-12 text-center"><Camera size={32} aria-hidden="true" className="mx-auto mb-3 text-subtle" /><p className="font-medium text-text">{query.trim() ? '没有匹配的影像任务' : '目前没有待提交影像'}</p><p className="mt-2 text-sm text-muted">{query.trim() ? '试试其他 SKU、编号或生产要求。' : '产品或版种进入影像环节后会显示在这里。'}</p></div>}
     {!!tasks.length && currentData?.hasMore && <UiButton className="mt-4 min-h-12 w-full shrink-0" disabled={loading || !!error} onClick={() => setPage((value) => value + 1)}>加载更多</UiButton>}
   </section>
 }

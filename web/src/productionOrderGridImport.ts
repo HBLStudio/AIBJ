@@ -35,7 +35,7 @@ export async function parseProductionOrderGridBuffer(fileName: string, buffer: A
   const headers = (cells[0] ?? []).map((cell) => {
     const label = String(cell ?? '').trim()
     return ['是否需要确认CAD', '是否需要确认 CAD', '需要确认 CAD'].includes(label) ? '需要确认CAD'
-      : ['是否需要确认模具', '是否需要模具'].includes(label) ? '需要确认模具'
+      : ['是否需要确认版种', '是否需要版种', '需要确认模具', '是否需要确认模具', '是否需要模具'].includes(label) ? '需要确认版种'
       : label === '马帮订单' ? '马帮单号'
       : ['备注', '业务备注'].includes(label) ? '生产单业务备注'
       : ['业务生产要求', '生产要求（业务填写）', '生产要求(业务填写)'].includes(label) ? '生产要求'

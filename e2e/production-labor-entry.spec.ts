@@ -106,7 +106,7 @@ for (const role of ['design_dev']) for (const gray of [false, true]) {
     const dialog = await fillLabor(page, role)
     if (role === 'design_dev') await expect(dialog).toContainText('进入报价处理，由本人提交老板审核')
     await expect(dialog.getByLabel('第1行订单类型', { exact: true })).toContainText('样品')
-    for (const label of ['紧急程度', '需要确认模具', '材质', '报价员']) await expect(dialog.getByRole('columnheader', { name: label, exact: true })).toHaveCount(0)
+    for (const label of ['紧急程度', '需要确认版种', '材质', '报价员']) await expect(dialog.getByRole('columnheader', { name: label, exact: true })).toHaveCount(0)
     await expect(dialog.getByLabel(`第1行${role === 'design_dev' ? '单价' : '确认工费'}`, { exact: true })).toBeAttached()
     await expect(dialog.getByRole('columnheader', { name: role === 'design_dev' ? '倒模重量' : '克重', exact: true })).toHaveCount(0)
     await expect(dialog.getByRole('columnheader', { name: role === 'design_dev' ? 'CAD图纸' : '包装图', exact: true })).toHaveCount(0)

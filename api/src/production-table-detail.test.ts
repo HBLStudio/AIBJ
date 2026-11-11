@@ -11,6 +11,7 @@ for (const role of ['super_admin', 'sales', 'quoter', 'design_dev', 'order_follo
     const id = '8dbd52ce-798c-4a92-9cf8-44a57bdf11e1'
     const query = async (sql: string) => {
       if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'sales', user_id: 'user', name: '测试', acting_as_role: null, gray_enabled: true }] }
+      if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: ['super_admin', 'sales', 'quoter', 'design_dev'].includes(role) ? [{ action_key: 'production.order.edit_sales' }] : [] }
       if (sql.includes('FROM role_assignments')) return { rows: [{ code: role }] }
       if (sql.includes('FROM production_orders po')) {
         assert.match(sql, /po\.payload->>'material'/)
@@ -27,6 +28,7 @@ for (const role of ['super_admin', 'sales', 'quoter', 'design_dev', 'order_follo
     const response = await app.inject({ method: 'GET', url: '/api/production-workspace/' + id, headers: { cookie: 'test_session=test-only' } })
     assert.equal(response.statusCode, 200, response.body)
     const body = response.json()
+    assert.equal(body.canEditMabangOrder, ['super_admin', 'sales', 'quoter', 'design_dev'].includes(role))
     assert.equal(body.orderQuantity, '0')
     assert.equal(body.salePrice, null)
     assert.equal(body.saleCurrency, 'EUR')

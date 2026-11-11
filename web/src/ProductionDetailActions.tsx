@@ -25,7 +25,7 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
   const close = () => { if (!locked) setDialog(null) }
   const confirm = async (body: Record<string, unknown>) => { if (await onAction(body)) setDialog(null) }
   return <>
-    {action === 'confirm_mold' && <UiButton variant="primary" disabled={locked} onClick={() => { void onAction({ action: 'confirm_mold' }) }}>确认模具影像</UiButton>}
+    {action === 'confirm_mold' && <UiButton variant="primary" disabled={locked} onClick={() => { void onAction({ action: 'confirm_mold' }) }}>确认版种影像</UiButton>}
     {action === 'confirm_cad' && <UiSplitButton
       variant="primary" label="可生产" menuAriaLabel="确认 CAD 的其他处理" disabled={locked}
       onClick={() => { void onAction({ action: 'confirm_cad', cadResult: '可生产' }) }}
@@ -44,7 +44,7 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
     </div>}
     {action === 'submit_cad' && <UiButton variant="primary" title={ready.cad ? '提交已上传的 CAD 文件' : '还需上传 CAD 文件'} disabled={locked || !ready.cad} onClick={() => { void onAction({ action: 'submit_cad' }) }}>提交</UiButton>}
     {action === 'submit_sample_photos' && mobileClient && <UiButton variant="primary" title={ready.samplePhoto && ready.sampleVideo ? '提交产品照片和视频' : '还需上传照片和视频'} disabled={locked || !ready.samplePhoto || !ready.sampleVideo} onClick={() => { void onAction({ action: 'submit_sample_photos' }, { 'x-aibj-mobile-production': '1' }) }}>提交</UiButton>}
-    {action === 'submit_mold_photos' && mobileClient && <UiButton variant="primary" title={ready.moldPhoto && ready.moldVideo ? '提交模具照片和视频' : '还需上传照片和视频'} disabled={locked || !ready.moldPhoto || !ready.moldVideo} onClick={() => { void onAction({ action: 'submit_mold_photos' }, { 'x-aibj-mobile-production': '1' }) }}>提交</UiButton>}
+    {action === 'submit_mold_photos' && mobileClient && <UiButton variant="primary" title={ready.moldPhoto && ready.moldVideo ? '提交版种照片和视频' : '还需上传照片和视频'} disabled={locked || !ready.moldPhoto || !ready.moldVideo} onClick={() => { void onAction({ action: 'submit_mold_photos' }, { 'x-aibj-mobile-production': '1' }) }}>提交</UiButton>}
     {action === 'confirm_remake' && <>
       <UiButton variant="warning" disabled={locked} onClick={() => { void onAction({ action: 'confirm_remake', remakeResult: '可以重新提供样品' }) }}>可以重新提供样品</UiButton>
       <UiButton variant="danger" disabled={locked} onClick={() => open('return')}>确认退货</UiButton>

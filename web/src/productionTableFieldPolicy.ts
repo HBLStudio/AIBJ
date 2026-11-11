@@ -26,7 +26,7 @@ export function productionTableFieldAction(field: string) {
 export function productionTableReadOnlyReason(field: string, record: ProductionListRecord) {
   const sources: Record<string, string> = {
     sampleImages: '可随时查看已提交的样品实物图；上传仍通过当前流程操作办理。',
-    moldImages: '可随时查看已提交的模具影像；上传仍通过当前流程操作办理。',
+    moldImages: '可随时查看已提交的版种影像；上传仍通过当前流程操作办理。',
     salesperson: '业务员来自生产单创建人，沿用原归属规则。',
     purchaser: '采购员由供应商名录自动匹配；修改供应商后同步更新。',
     saleExchangeRate: '按订单创建月份和售价币种自动取得汇率。',
@@ -45,13 +45,14 @@ export function productionTableReadOnlyReason(field: string, record: ProductionL
   if (['supplier', 'quoter'].includes(field) && (record.relatedQuoteAmbiguous || record.orderStatus)) return '已生成关联工费或合同，人员与供应商由原报价流程维护。'
   if (sources[field]) return sources[field]
   if (field === 'finalConfirmationImages') return '仅当前被指派跟单员具备跟单资料编辑权限时可添加或移除；点击查看已有图片。'
+  if (field === 'mabangOrder') return '本单业务负责人或超级管理员具备业务资料编辑权限时，可随时修改马帮单号，包括已完成或已作废的生产单。'
   if (record.voided || record.complete) return '生产单已结束，当前资料已锁定。'
   if (field === 'laborFlow') {
     if (record.relatedQuoteAmbiguous || record.orderStatus) return '已生成关联工费或合同，工费审核选择已锁定。'
     if (record.status !== '待确认供应商') return '仅待确认供应商阶段可预选工费审核；列表选择保存后由确认供应商操作正式提交。'
     return '仅当前跟单员或具备对应权限的管理员可在此阶段修改；正式选择仍由确认供应商操作提交。'
   }
-  if (field === 'needsMold' && record.orderType !== '大货') return '模具确认仅适用于大货订单。'
+  if (field === 'needsMold' && record.orderType !== '大货') return '版种确认仅适用于大货订单。'
   if (['followerSku', 'followerRequirements', 'cadImages'].includes(field)) return '仅当前跟单员在提交工费审核前可修改；管理员沿用对应字段权限。'
   if (['supplier', 'quoter'].includes(field)) return '仅当前跟单员在待确认供应商环节可修改；管理员沿用对应字段权限。'
   if (field === 'handler') return '仅业务负责人在待指派跟单员环节可修改。'

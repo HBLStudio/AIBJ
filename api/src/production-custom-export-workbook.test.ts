@@ -39,7 +39,7 @@ test('mixed files and failed images remain readable beside successful embedded i
   const failures: string[] = []
   const result = await createProductionCustomExportWorkbook({
     fields: ['moldImages', 'dxfFiles', 'packagingImages', 'sampleImages'],
-    headers: ['模具影像', 'DXF', '包装图', '样品实物图'],
+    headers: ['版种影像', 'DXF', '包装图', '样品实物图'],
     rows: [[
       { attachments: [attachment('good'), attachment('video', 'mold.mp4'), attachment('missing')] },
       { attachments: [attachment('drawing', 'drawing.dxf')] },

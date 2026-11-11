@@ -3,7 +3,8 @@ import test from 'node:test'
 import { assertProductionListAction, productionFollowerValue, productionListActionSummary, validateProductionListAction } from './productionListAction'
 import type { ProductionDetail } from './productionWorkspaceTypes'
 
-const detail = { status: '待确认供应商', actions: ['confirm_supplier'], complete: false, voided: false, orderType: '样品', material: 'S925', payload: {}, cadImages: [], sampleImages: [], moldImages: [] } as unknown as ProductionDetail
+const finalImage = { fileToken: 'final-1', name: '确认.jpg', contentType: 'image/jpeg', url: '/final.jpg' }
+const detail = { status: '待确认供应商', actions: ['confirm_supplier'], complete: false, voided: false, orderType: '样品', material: 'S925', payload: {}, cadImages: [], sampleImages: [], moldImages: [], finalConfirmationImages: [finalImage] } as unknown as ProductionDetail
 const follower = { followerSku: 'SKU', followerRequirements: '确认的规格' }
 const supplier = { action: 'confirm_supplier', supplier: '测试供应商', quoterUnionId: 'quoter', needLaborConfirmation: true }
 const validate = (input: { action: string } & Record<string, unknown>, overrides: Partial<ProductionDetail> = {}, files: File[] = [], mobile = false) => validateProductionListAction({ ...detail, ...overrides }, input, follower, files, mobile)
@@ -11,7 +12,7 @@ const validate = (input: { action: string } & Record<string, unknown>, overrides
 test('mold confirmation needs no return decision and clearly hands off to follower product media', () => {
   const mold = { ...detail, status: '待确认模具影像', orderType: '大货', actions: ['confirm_mold'] }
   assert.equal(validate({ action: 'confirm_mold' }, mold), null)
-  assert.equal(productionListActionSummary({ action: 'confirm_mold' }), '确认模具影像后进入「跟单提交产品影像」，由本单跟单员提交产品照片和视频。')
+  assert.equal(productionListActionSummary({ action: 'confirm_mold' }), '确认版种影像后进入「跟单提交产品影像」，由本单跟单员提交产品照片和视频。')
   assert.doesNotThrow(() => assertProductionListAction(mold, 'confirm_mold', '待确认模具影像'))
 })
 
@@ -39,6 +40,19 @@ test('supplier decisions require follower data and explicit labor flow, with exi
   assert.equal(validate(skip, { material: '18K' }), null)
   assert.equal(validate({ ...skip, supplier: '易发配件' }), null)
   assert.equal(productionFollowerValue({ ...detail, payload: { fields: { 'SKU(跟单提供)': 'LEGACY-SKU', '生产要求（跟单填写）': '历史要求' } } }, 'followerSku'), 'LEGACY-SKU')
+})
+
+test('supplier final images are required for both labor paths and accept saved or newly selected images', () => {
+  for (const needLaborConfirmation of [true, false]) {
+    const input = { ...supplier, needLaborConfirmation }
+    const empty = { material: '18K', finalConfirmationImages: [] }
+    assert.match(validate(input, empty)!, /最终确认图片/)
+    assert.match(validate(input, { ...empty, cadImages: [finalImage], productImages: [finalImage] })!, /最终确认图片/)
+    const image = new File(['image'], '确认.jpg', { type: 'image/jpeg' })
+    assert.equal(validate(input, empty, [image]), null)
+    assert.match(validate(input, empty, [new File(['video'], '视频.mp4', { type: 'video/mp4' })])!, /仅支持图片/)
+    assert.match(validate(input, { ...empty, finalConfirmationImages: Array(10).fill(finalImage) }, [image])!, /10/)
+  }
 })
 
 test('stale state, denied permissions and completed records cannot advance', () => {
@@ -77,7 +91,7 @@ test('decisions validate reasons, quantities and sample versus bulk outcomes', (
   for (const orderQuantity of [0, -1, 1.5, NaN]) assert.match(validate({ action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity })!, /大货数量/)
   assert.equal(validate({ action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: 10 }), null)
   assert.match(validate({ action: 'confirm_sample', sampleResult: '重新做' }, { orderType: '大货' })!, /确认结果/)
-  assert.match(validate({ action: 'confirm_order', orderType: '大货', handlerId: 'follower', orderQuantity: 0, needsCadConfirmation: false })!, /模具/)
+  assert.match(validate({ action: 'confirm_order', orderType: '大货', handlerId: 'follower', orderQuantity: 0, needsCadConfirmation: false })!, /版种/)
   assert.equal(validate({ action: 'confirm_order', orderType: '大货', handlerId: 'follower', orderQuantity: 0, needsCadConfirmation: false, needsMold: false }), null)
 })
 

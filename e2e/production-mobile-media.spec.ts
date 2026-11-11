@@ -61,12 +61,12 @@ test('phone production opens personal media cards with search and direct capture
   for (const query of ['BUSINESS-001', 'SC202610280001', 'MB20261028', '水波链']) {
     await search.fill(query)
     await expect(page.getByRole('link', { name: /提交大货影像/ })).toHaveCount(1)
-    await expect(page.getByRole('link', { name: /提交模具影像/ })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: /提交版种影像/ })).toHaveCount(0)
     await expect.poll(() => state.requests.at(-1)?.searchParams.get('query')).toBe(query)
   }
   await page.getByRole('button', { name: '清空搜索' }).click()
-  await expect(page.getByRole('link', { name: /提交模具影像/ })).toHaveCount(1)
-  await page.getByRole('button', { name: '模具影像', exact: true }).click()
+  await expect(page.getByRole('link', { name: /提交版种影像/ })).toHaveCount(1)
+  await page.getByRole('button', { name: '版种影像', exact: true }).click()
   await expect(page.getByRole('link', { name: /提交大货影像/ })).toHaveCount(0)
   await expect.poll(() => state.requests.at(-1)?.searchParams.get('kind')).toBe('mold')
   for (const width of [320, 375, 390, 430]) {
@@ -74,13 +74,13 @@ test('phone production opens personal media cards with search and direct capture
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
   await page.screenshot({ path: testInfo.outputPath('mobile-media-tasks.png'), fullPage: true })
-  await page.getByRole('link', { name: /提交模具影像/ }).click()
+  await page.getByRole('link', { name: /提交版种影像/ }).click()
   await expect(page.getByRole('button', { name: '拍照打开相机' })).toBeVisible()
   await expect(page.getByRole('button', { name: '拍视频打开摄像机' })).toBeVisible()
   await expect(page.getByRole('img', { name: '当前生产单链接二维码' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '提交', exact: true })).toBeDisabled()
   await page.getByRole('button', { name: '返回列表' }).click()
-  await expect(page.getByRole('button', { name: '模具影像', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: '版种影像', exact: true })).toHaveAttribute('aria-pressed', 'true')
   expect(state.control.writes).toBe(0)
 })
 
@@ -131,7 +131,7 @@ test('phone media search waits for Chinese composition and clears failed filter 
   await expect.poll(() => state.requests.at(-1)?.searchParams.get('query')).toBe('水波链')
   await expect(page.getByRole('link', { name: /提交大货影像/ })).toHaveCount(1)
   state.control.fail = true
-  await page.getByRole('button', { name: '模具影像', exact: true }).click()
+  await page.getByRole('button', { name: '版种影像', exact: true }).click()
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(page.getByRole('link', { name: /提交大货影像/ })).toHaveCount(0)
   expect(state.control.writes).toBe(0)
@@ -155,28 +155,28 @@ test('mobile administrator header and capture controls fit a 320px phone', async
 
 test('phone media mold capture uploads photo and video before advancing the task', async ({ page }) => {
   const state = await mobileFixture(page)
-  await page.getByRole('link', { name: /提交模具影像/ }).click()
+  await page.getByRole('link', { name: /提交版种影像/ }).click()
   const submit = page.getByRole('button', { name: '提交', exact: true })
   await expect(submit).toBeDisabled()
-  await page.getByLabel('拍摄模具照片').setInputFiles({ name: 'mold-photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('photo') })
+  await page.getByLabel('拍摄版种照片').setInputFiles({ name: 'mold-photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('photo') })
   await expect(submit).toBeDisabled()
-  await page.getByLabel('拍摄模具视频').setInputFiles({ name: 'mold-video.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video') })
+  await page.getByLabel('拍摄版种视频').setInputFiles({ name: 'mold-video.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video') })
   await expect(submit).toBeEnabled()
   await submit.click()
   await expect.poll(() => state.submissions).toEqual([{ body: { action: 'submit_mold_photos' }, mobileMarker: '1' }])
   expect(state.uploads.join('')).toContain('mold-photo.jpg')
   expect(state.uploads.join('')).toContain('mold-video.mp4')
   await page.getByRole('button', { name: '返回列表', exact: true }).click()
-  await expect(page.getByRole('link', { name: /提交模具影像/ })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: /提交版种影像/ })).toHaveCount(0)
   await expect(page.getByRole('link', { name: /提交大货影像/ })).toHaveCount(1)
 })
 
 test('phone capture distinguishes selected files from submission and retries a network failure', async ({ page }, testInfo) => {
   const state = await mobileFixture(page)
   await expect(page.getByRole('note')).toContainText('不包含全部生产单')
-  await page.getByRole('link', { name: /提交模具影像/ }).click()
-  await page.getByLabel('拍摄模具照片').setInputFiles({ name: 'retry-photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('photo') })
-  await page.getByLabel('拍摄模具视频').setInputFiles({ name: 'retry-video.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video') })
+  await page.getByRole('link', { name: /提交版种影像/ }).click()
+  await page.getByLabel('拍摄版种照片').setInputFiles({ name: 'retry-photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('photo') })
+  await page.getByLabel('拍摄版种视频').setInputFiles({ name: 'retry-video.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video') })
   await expect(page.getByText('已选择 · 待提交', { exact: true })).toHaveCount(2)
   await expect(page.getByText(/选择完成，尚未提交/)).toBeVisible()
   expect(state.uploads).toHaveLength(0)
@@ -194,7 +194,7 @@ test('phone capture distinguishes selected files from submission and retries a n
   expect(state.uploads[1]).toContain('retry-video.mp4')
 })
 
-for (const kind of ['大货', '模具']) {
+for (const kind of ['大货', '版种']) {
   test(`phone ${kind} capture accepts over ten photos and a video larger than 16MB`, async ({ page }) => {
     const state = await mobileFixture(page)
     await page.getByRole('link', { name: new RegExp(`提交${kind}影像`) }).click()
@@ -212,13 +212,13 @@ for (const kind of ['大货', '模具']) {
     expect(state.uploads.length).toBe(1)
     expect(state.uploads[0].includes('unlimited-10.jpg')).toBe(true)
     expect(state.uploads[0].includes('large-video.mov')).toBe(true)
-    expect(state.submissions[0].body).toEqual({ action: kind === '模具' ? 'submit_mold_photos' : 'submit_sample_photos' })
+    expect(state.submissions[0].body).toEqual({ action: kind === '版种' ? 'submit_mold_photos' : 'submit_sample_photos' })
   })
 }
 
 test('design developer opens assigned phone mold and product capture workspaces', async ({ page }, info) => {
   await mobileFixture(page, 0, false, true)
-  await page.getByRole('link', { name: /提交模具影像/ }).click()
+  await page.getByRole('link', { name: /提交版种影像/ }).click()
   await expect(page.getByRole('button', { name: '拍照打开相机' })).toBeVisible()
   await expect(page.getByRole('button', { name: '拍视频打开摄像机' })).toBeVisible()
   await expect(page.getByRole('button', { name: '提交', exact: true })).toBeVisible()

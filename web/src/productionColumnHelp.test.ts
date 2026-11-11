@@ -8,6 +8,15 @@ const access: ProductionTableAccess = { unionId: 'sales', roleCodes: ['sales'], 
 const record = { status: '待指派跟单员', orderType: '大货', salesperson: { unionId: 'sales' }, handler: { unionId: 'follower' }, complete: false, voided: false } as ProductionListRecord
 const details = (id: string, records = [record], currentAccess = access) => productionColumnHelpDetails(productionFields.find((field) => field.id === id)!, records, currentAccess)!
 
+test('Mabang help describes all-stage ownership and clearing without the closed-record lock', () => {
+  const help = details('mabangOrder', [{ ...record, status: '已作废', voided: true }])
+  assert.match(help.current, /有可编辑/)
+  assert.match(help.edit, /随时修改/)
+  assert.match(help.edit, /已完成或已作废/)
+  assert.doesNotMatch(help.edit, /不可直接编辑|待指派跟单员时可编辑/)
+  assert.match(help.values, /可清空/)
+})
+
 test('every production column has a specific meaning, values and read/edit permissions', () => {
   assert.deepEqual(Object.keys(productionColumnHelp).sort(), productionFields.map((field) => field.id).sort())
   for (const field of productionFields) {

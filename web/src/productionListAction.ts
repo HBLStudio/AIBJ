@@ -3,6 +3,7 @@ import { isProductionImageAttachment, isProductionVideoAttachment } from '../../
 import { productionListActionAllowed } from './productionRowAction'
 import { productionPayloadText, type ProductionDetail } from './productionWorkspaceTypes'
 import { productionDetailWorkflowReturnTargets } from './productionWorkflowPreview'
+import { productionFinalConfirmationImagesError } from './productionFinalConfirmationImages'
 
 export type ProductionListActionInput = Record<string, unknown> & { action: string }
 
@@ -35,12 +36,14 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
     if (!input.handlerId) return '请选择跟单员。'
     if (!Number.isFinite(input.orderQuantity) || Number(input.orderQuantity) < 0) return '数量必须是有效的非负数字。'
     if (typeof input.needsCadConfirmation !== 'boolean') return '请选择是否需要确认 CAD。'
-    if (input.orderType === '大货' && typeof input.needsMold !== 'boolean') return '请选择是否需要确认模具。'
+    if (input.orderType === '大货' && typeof input.needsMold !== 'boolean') return '请选择是否需要确认版种。'
   }
   if (action === 'confirm_supplier') {
     if (!follower.followerSku.trim()) return '请填写跟单 SKU。'
     if (!follower.followerRequirements.trim()) return '请填写跟单生产要求。'
     if (follower.followerSku.length > 200 || follower.followerRequirements.length > 8000) return '跟单 SKU 最多 200 字，跟单生产要求最多 8000 字。'
+    const imageError = productionFinalConfirmationImagesError(detail.finalConfirmationImages ?? [], files)
+    if (imageError) return imageError
     if (!input.supplier || !input.quoterUnionId) return '请选择供应商和报价员。'
     if (typeof input.needLaborConfirmation !== 'boolean') return '请选择是否需要工费审核。'
     if (!input.needLaborConfirmation && !String(input.supplier).includes('易发配件') && !isGoldMaterial(detail.material || productionPayloadText(detail.payload, 'material'))) return '仅易发配件或 K 金订单支持直接合同下单，请选择需要工费审核。'
@@ -65,12 +68,12 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
 }
 
 export function productionListActionSummary(input: ProductionListActionInput, detail?: Pick<ProductionDetail, 'status'>) {
-  if (input.action === 'confirm_mold') return '确认模具影像后进入「跟单提交产品影像」，由本单跟单员提交产品照片和视频。'
+  if (input.action === 'confirm_mold') return '确认版种影像后进入「跟单提交产品影像」，由本单跟单员提交产品照片和视频。'
   if (input.action === 'return_to_step') return '退回至「业务指派跟单」，原因：' + String(input.reason ?? '') + '。原 CAD 及本轮提交、确认信息将清空，重新指派后由新跟单员重新提交 CAD。'
   if (input.action === 'void') return detail?.status === '待指派跟单员' ? '当前为业务指派跟单步骤，确认后将直接作废并删除此生产单，无需跟单员同意。' : `提交作废申请，等待本单跟单员确认。原因：${input.reason}。已产生的工费和合同记录保留。`
   if (input.action === 'withdraw_submission') return `跟单员撤回到「跟单确认供应商」。理由：${String(input.reason ?? '')}。仅工费仍为「报价处理」时可撤回；报价员提交老板后不能撤回，原工费审核记录保留。`
   if (input.action === 'confirm_supplier') return `供应商：${input.supplier}；是否需要工费审核：${input.needLaborConfirmation ? '是' : '否'}。提交后进入${input.needLaborConfirmation ? '工费审核' : '合同下单'}环节。`
-  if (input.action === 'confirm_order') return `订单类型：${input.orderType}；数量：${input.orderQuantity}；${input.needsCadConfirmation ? '需要确认 CAD' : '无需确认 CAD'}；${input.needsMold ? '需要确认模具' : '无需确认模具'}。确认后指派跟单并进入下一环节。`
+  if (input.action === 'confirm_order') return `订单类型：${input.orderType}；数量：${input.orderQuantity}；${input.needsCadConfirmation ? '需要确认 CAD' : '无需确认 CAD'}；${input.needsMold ? '需要确认版种' : '无需确认版种'}。确认后指派跟单并进入下一环节。`
   if (input.action === 'confirm_void' || input.remakeResult === '确认退货') return '确认后该生产单将作废并结束流程，已产生的工费和合同记录保留。'
   if (input.cadResult === '重画') return `确认退回重画。原因：${input.reason}`
   if (input.sampleResult === '确认做大货') return `确认样品并创建大货单，大货数量：${input.orderQuantity}。`

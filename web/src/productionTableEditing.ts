@@ -1,6 +1,6 @@
 import { hasProductionFollowerRole } from '../../shared/production-following'
 import { productionFieldById, productionFieldValue, type ProductionListRecord, type ProductionListResponse } from './productionWorkspaceTypes'
-import { productionFollowerFieldsEditableBeforeLabor } from '../../shared/production-field-editing'
+import { productionFollowerFieldsEditableBeforeLabor, productionMabangNumberEditable } from '../../shared/production-field-editing'
 
 export type ProductionTableAccess = { permissions: ProductionListResponse['permissions']; roleCodes: string[]; unionId?: string | null; choices?: ProductionTableChoices }
 export type ProductionTableChoices = { handlers: Array<{ unionId: string; name: string; avatarUrl?: string | null }>; quoters: Array<{ unionId: string; name: string; avatarUrl?: string | null }>; suppliers: Array<{ name: string; purchaserUnionId: string; purchaserName: string }> }
@@ -9,9 +9,11 @@ const salesFields = new Set(['style', 'material', 'gramWeight', 'castingWeight',
 const assignmentFields = new Set(['orderType', 'urgency', 'orderQuantity', 'needsCadConfirmation', 'needsMold'])
 
 export function productionCellEditor(field: string, record: ProductionListRecord, access: ProductionTableAccess): ProductionCellEditor | null {
-  if (record.voided || record.complete) return null
   const admin = access.roleCodes.includes('super_admin')
   const owner = Boolean(access.unionId && record.salesperson?.unionId === access.unionId && access.roleCodes.some((role) => ['sales', 'design_dev', 'quoter'].includes(role)))
+  if (field === 'mabangOrder') return productionMabangNumberEditable({ salesPolicy: Boolean(access.permissions?.editSalesFields), isSuperAdmin: admin, isSalesOwner: owner })
+    ? { key: 'mabangOrder', kind: 'text', endpoint: 'details', maxLength: 200 } : null
+  if (record.voided || record.complete) return null
   const follower = Boolean(access.unionId && record.handler?.unionId === access.unionId && hasProductionFollowerRole(access.roleCodes))
   const sales = access.permissions?.editSalesFields && (admin || (owner && record.status === '待指派跟单员'))
   const follow = access.permissions?.editFollowerFields && (admin || (follower && productionFollowerFieldsEditableBeforeLabor(record.status)))

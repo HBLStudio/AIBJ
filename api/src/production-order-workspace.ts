@@ -41,6 +41,7 @@ import { registerProductionMediaTaskRoutes } from './production-media-tasks.js'
 import { notifyProductionAction } from './production-order-notifications.js'
 import { readStoredFileAsset } from './stored-file-asset.js'
 import { productionDetailActionCapabilities, productionDetailFieldPermissions, productionDetailPayloadForRole } from './production-order-detail.js'
+import { productionMabangNumberEditable } from '../../shared/production-field-editing.js'
 import { canSeeProductionConfirmedLaborFee } from '../../shared/production-list-fields.js'
 import { productionCurrentQuoteLateralSql, productionLaborReviewSubmittedSql, productionSyncStatusSql, productionSaleCurrencySql } from './production-order-list-query.js'
 import { productionWorkflowEventsSql, productionSourceSkipLaborSql, productionWorkflowEvents } from './production-workflow-events.js'
@@ -209,6 +210,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       canSeeSupplier,
       followerSkuVisible: canSeeFollowerSku,
       ...fieldPermissions,
+      canEditMabangOrder: productionMabangNumberEditable({ salesPolicy: actionKeys.has('production.order.edit_sales'), isSuperAdmin, isSalesOwner }),
       cadResult: row.cad_result,
       cadConfirmedAt: row.cad_confirmed_at,
       sampleResult: row.sample_result,
@@ -243,7 +245,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       cadImages: productionAttachmentImages(row.id, payload, 'cadImages', 'CAD图', 'CAD图'),
       finalConfirmationImages: productionAttachmentImages(row.id, payload, 'finalConfirmationImages', '最终确认图片', '最终确认图片'),
       sampleImages: productionAttachmentImages(row.id, payload, 'sampleImages', '样品实物图', '样品实物图'),
-      moldImages: productionAttachmentImages(row.id, payload, 'moldImages', '模具影像', '模具影像'),
+      moldImages: productionAttachmentImages(row.id, payload, 'moldImages', '模具影像', '版种影像'),
       workflowEvents: productionWorkflowEvents(row.workflow_events),
       sourceSkipLaborConfirmation: typeof row.source_skip_labor_confirmation === 'boolean' ? row.source_skip_labor_confirmation : null,
       handler: row.handler_union_id ? { unionId: row.handler_union_id, name: row.handler_name } : null,

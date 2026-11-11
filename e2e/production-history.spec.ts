@@ -2,25 +2,25 @@ import { expect, test, type Page } from '@playwright/test'
 import { cell, edit, fixture } from './production-table-fixture'
 import type { ProductionHistoryEntry } from '../shared/production-order-history'
 
-const entry = (id = 'change-1'): ProductionHistoryEntry => ({ id, kind: 'change', label: '修改业务资料', actorName: '历史操作人', createdAt: '2026-10-29T03:00:00Z', reason: null, changes: [{ label: '下单数量', before: '25', after: '0' }, { label: '是否需要模具', before: '是', after: '否' }] })
+const entry = (id = 'change-1'): ProductionHistoryEntry => ({ id, kind: 'change', label: '修改业务资料', actorName: '历史操作人', createdAt: '2026-10-29T03:00:00Z', reason: null, changes: [{ label: '下单数量', before: '25', after: '0' }, { label: '是否需要版种', before: '是', after: '否' }] })
 const open = (page: Page, label: string) => page.getByRole('button', { name: '历史 ' + label, exact: true }).click()
 
 test('mold submission and confirmation remain separate readable history entries', async ({ page }) => {
   const f = await fixture(page, 'sales', false, false, ['sku'])
   await page.route(new RegExp('/api/production-workspace/[^/]+/history[?]'), (route) => route.fulfill({ json: {
     entries: [
-      { ...entry('mold-confirm'), kind: 'action', label: '业务确认模具影像', actorName: '本单业务', changes: [{ label: '流程状态', before: '业务确认模具影像', after: '跟单提交产品影像' }] },
-      { ...entry('mold-submit'), kind: 'action', label: '跟单提交模具影像', actorName: '本单跟单', changes: [{ label: '流程状态', before: '跟单提交模具影像', after: '业务确认模具影像' }] },
+      { ...entry('mold-confirm'), kind: 'action', label: '业务确认版种影像', actorName: '本单业务', changes: [{ label: '流程状态', before: '业务确认版种影像', after: '跟单提交产品影像' }] },
+      { ...entry('mold-submit'), kind: 'action', label: '跟单提交版种影像', actorName: '本单跟单', changes: [{ label: '流程状态', before: '跟单提交版种影像', after: '业务确认版种影像' }] },
     ], page: 1, hasMore: false,
   } }))
   await open(page, f.records[0]!.businessId)
   const dialog = page.getByRole('dialog', { name: '历史', exact: true })
   const entries = dialog.locator('ol > li')
   await expect(entries).toHaveCount(2)
-  await expect(entries.nth(0)).toContainText('业务确认模具影像')
+  await expect(entries.nth(0)).toContainText('业务确认版种影像')
   await expect(entries.nth(0)).toContainText('本单业务')
   await expect(entries.nth(0)).toContainText('跟单提交产品影像')
-  await expect(entries.nth(1)).toContainText('跟单提交模具影像')
+  await expect(entries.nth(1)).toContainText('跟单提交版种影像')
   await expect(entries.nth(1)).toContainText('本单跟单')
   await expect(dialog).not.toContainText('confirm_mold')
   expect(f.writes).toHaveLength(0)

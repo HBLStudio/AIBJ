@@ -19,7 +19,7 @@ const fields: Field[] = [
   { label: '款式', keys: ['style'] },
   { label: '材质', keys: ['material'] },
   { label: '是否确认 CAD', keys: ['needsCadConfirmation'] },
-  { label: '是否需要模具', keys: ['needsMold'] },
+  { label: '是否需要版种', keys: ['needsMold'] },
   { label: '销售价', keys: ['salePrice'] },
   { label: '销售币种', keys: ['saleCurrency'] },
   { label: '销售汇率', keys: ['saleExchangeRate'] },
@@ -48,7 +48,7 @@ const fields: Field[] = [
   { label: '镭射 DXF 文件', keys: ['dxfFiles', '镭射DXF文件'], files: true },
   { label: 'CAD 图片', keys: ['cadImages', 'CAD图'], files: true },
   { label: '样品/大货影像', keys: ['sampleImages', '样品实物图'], files: true },
-  { label: '模具影像', keys: ['moldImages', '模具影像'], files: true },
+  { label: '版种影像', keys: ['moldImages', '模具影像'], files: true },
   { label: '最终确认图片', keys: ['finalConfirmationImages'], files: true },
 ]
 const labels: Record<string, string> = {
@@ -63,7 +63,7 @@ const labels: Record<string, string> = {
   'production_order.submit_cad': '跟单提交CAD',
   'production_order.confirm_cad': '业务确认CAD',
   'production_order.confirm_supplier': '跟单确认供应商',
-  'production_order.confirm_mold': '业务确认模具影像',
+  'production_order.confirm_mold': '业务确认版种影像',
   'production_order.submit_sample_photos': '跟单提交样品/大货影像',
   'production_order.confirm_sample': '业务确认样品/大货',
   'production_order.confirm_remake': '跟单确认是否重做',
@@ -130,6 +130,10 @@ function visible(field: Field, access: Access) {
 }
 function format(value: unknown, field: Field, people: ReadonlyMap<string, string>): string {
   if (value === null || value === undefined || value === '') return '未填写'
+  if (field.keys[0] === 'workflow_status' && typeof value === 'string') {
+    if (value === '待提交模具影像') return '待提交版种影像'
+    if (value === '待确认模具影像') return '待确认版种影像'
+  }
   if (field.person && typeof value === 'string') return people.get(value) || '未知人员（' + value + '）'
   if (field.keys[0] === 'skipLaborConfirmation') return value === true ? '否' : value === false ? '是' : '未填写'
   if (typeof value === 'boolean') return value ? '是' : '否'
@@ -171,8 +175,8 @@ export function mapProductionHistoryEntry(row: HistoryAuditRow, access: Access, 
   // Use the saved destination, never today's order state or the actor's current role.
   const moldSubmissionStatus = read(after, fields.find((field) => field.keys[0] === 'workflow_status')!).value
   const label = row.action === 'production_order.submit_mold_photos'
-    ? moldSubmissionStatus === '待确认模具影像' ? '跟单提交模具影像'
-      : moldSubmissionStatus === '待确认样品' ? '业务提交模具影像' : '提交模具影像（历史记录）'
+    ? moldSubmissionStatus === '待确认模具影像' ? '跟单提交版种影像'
+      : moldSubmissionStatus === '待确认样品' ? '业务提交版种影像' : '提交版种影像（历史记录）'
     : labels[row.action] ?? '历史操作'
   return {
     id: row.id, kind: change ? 'change' : 'workflow', label,

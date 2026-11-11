@@ -38,11 +38,11 @@ export function productionCurrentTask(input: {
     return wait()
   }
   if (status === '待提交模具影像') {
-    if (input.canFollow) return act('submit_mold_photos', '跟单提交模具影像', 'sample')
+    if (input.canFollow) return act('submit_mold_photos', '跟单提交版种影像', 'sample')
     return wait()
   }
   if (status === '待确认模具影像') {
-    if (input.canSales) return act('confirm_mold', '业务确认模具影像')
+    if (input.canSales) return act('confirm_mold', '业务确认版种影像')
     return wait()
   }
   if (status === '待提交样品图') {

@@ -33,7 +33,7 @@ test('bulk follow-up tasks use bulk labels', () => {
 test('follower submits mold media before independent sales mold review', () => {
   const task = productionCurrentTask({ status: '待提交模具影像', orderType: '大货', canSales: false, canFollow: true })
   assert.equal(task.primaryAction, 'submit_mold_photos')
-  assert.equal(task.primaryLabel, '跟单提交模具影像')
+  assert.equal(task.primaryLabel, '跟单提交版种影像')
   assert.equal(task.needsFiles, 'sample')
 })
 
