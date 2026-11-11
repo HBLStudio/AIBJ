@@ -43,7 +43,7 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
     if (url.pathname.startsWith('/api/users/') && url.pathname.endsWith('/avatar')) return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>' })
-    if (url.pathname === '/api/auth/me') return route.fulfill({ json: { user: { unionId: role === 'order_follower' ? 'follower' : 'sales', name: '交互预览用户', roles: [{ code: role, name: role === 'order_follower' ? '跟单员' : '业务员' }] } } })
+    if (url.pathname === '/api/auth/me') return route.fulfill({ json: { user: { unionId: role === 'order_follower' ? 'follower' : 'sales', name: '交互预览用户', grayEnabled: true, roles: [{ code: role, name: role === 'order_follower' ? '跟单员' : '业务员' }] } } })
     // An empty 200 event stream repeatedly reconnects and refreshes the list.
     // No live events are required in these isolated table editing tests.
     if (url.pathname === '/api/quotes/events') return route.fulfill({ status: 204 })
@@ -91,11 +91,11 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
       if (failList) return route.fulfill({ status: 503, json: { error: 'service_unavailable' } })
       return route.fulfill({ json: {
         view: 'all', page: 1, pageSize: 10, total: records.length,
-        permissions: { createManual, editSalesFields: role === 'sales', editFollowerFields: role === 'order_follower', canSeeSupplier: role !== 'sales', actions: role === 'order_follower' ? ['confirm_supplier'] : ['confirm_order'] },
+        permissions: { createManual, editSalesFields: role === 'sales' || role === 'design_dev', editFollowerFields: role === 'order_follower' || role === 'design_dev', canSeeSupplier: role !== 'sales', actions: role === 'design_dev' ? ['confirm_order', 'submit_cad', 'confirm_supplier'] : role === 'order_follower' ? ['confirm_supplier'] : ['confirm_order'] },
         summary: { all: 6, todo: 6, assign: 5, cad_submit: 0, cad: 0, supplier: 1, sample: 0, follow: 0, done: 0, void: 0 }, records,
       } })
     }
-    if (url.pathname === '/api/production-orders/handlers') return route.fulfill({ json: { users: [{ unionId: 'follower', name: '测试跟单员', avatarUrl: '/test-avatar.svg' }, { unionId: 'follower-new', name: '新跟单员', avatarUrl: '/test-avatar.svg' }] } })
+    if (url.pathname === '/api/production-orders/handlers') return route.fulfill({ json: { users: [...(role === 'design_dev' ? [{ unionId: 'sales', name: '设计本人', avatarUrl: '/test-avatar.svg' }] : []), { unionId: 'follower', name: '测试跟单员', avatarUrl: '/test-avatar.svg' }, { unionId: 'follower-new', name: '新跟单员', avatarUrl: '/test-avatar.svg' }] } })
     if (url.pathname === '/api/production-workspace/quoters') return route.fulfill({ json: { users: [{ unionId: 'quoter-new', name: '新报价员', avatarUrl: '/test-avatar.svg' }] } })
     if (url.pathname === '/api/production-workspace/suppliers') return route.fulfill({ json: { suppliers: [{ name: '测试供应商', purchaserUnionId: 'purchaser-new', purchaserName: '新采购员' }] } })
     const detailRecord = records.find((record) => url.pathname === '/api/production-workspace/' + record.id)
@@ -114,7 +114,7 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
         else Object.assign(target, { [key]: value })
       }
       if (typeof body.needLaborConfirmation === 'boolean') target.laborFlow = body.needLaborConfirmation ? '是' : '否'
-      if ('handlerId' in body) target.handler = body.handlerId === null ? null : { unionId: String(body.handlerId), name: body.handlerId === 'follower' ? '测试跟单员' : '新跟单员' }
+      if ('handlerId' in body) target.handler = body.handlerId === null ? null : { unionId: String(body.handlerId), name: body.handlerId === 'sales' ? '设计本人' : body.handlerId === 'follower' ? '测试跟单员' : '新跟单员' }
       if ('quoterUnionId' in body) target.quoter = body.quoterUnionId === null ? null : { unionId: String(body.quoterUnionId), name: '新报价员' }
       if (body.supplier) target.purchaser = { unionId: 'purchaser-new', name: '新采购员' }
       if (target.orderType === '样品') target.needsMold = false

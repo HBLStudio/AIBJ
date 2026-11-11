@@ -1,3 +1,4 @@
+import { hasProductionFollowerRole } from '../../shared/production-following.js'
 import type { Pool } from 'pg'
 import { getPolicyRoles } from './permission-policies.js'
 import { hasProductionOwnerRole } from '../../shared/production-entry.js'
@@ -18,12 +19,12 @@ export async function getProductionWorkspaceRoles(
 
 export function hasProductionWorkspaceAccess(roles: Iterable<string>) {
   const assigned = roles instanceof Set ? roles : new Set(roles)
-  return hasProductionOwnerRole(assigned) || assigned.has('order_follower') || assigned.has('production_reader')
+  return hasProductionOwnerRole(assigned) || hasProductionFollowerRole(assigned) || assigned.has('production_reader')
 }
 
 export function canFollowProductionOrder(roles: Iterable<string>) {
   const assigned = roles instanceof Set ? roles : new Set(roles)
-  return assigned.has('super_admin') || assigned.has('order_follower')
+  return assigned.has('super_admin') || hasProductionFollowerRole(assigned)
 }
 
 export function canCreateProductionOrder(roles: Iterable<string>) {
@@ -61,7 +62,7 @@ export function applyProductionVisibility(
   const me = `$${values.length}`
   const parts: string[] = []
   if (hasProductionOwnerRole(assigned)) parts.push(`po.salesperson_union_id = ${me}`)
-  if (assigned.has('order_follower')) {
+  if (hasProductionFollowerRole(assigned)) {
     parts.push(`(COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) = ${me}
       AND COALESCE(BTRIM(po.workflow_status), '') <> '待指派跟单员')`)
   }

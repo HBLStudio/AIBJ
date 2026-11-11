@@ -87,7 +87,7 @@ export function DeadLetterJobTable({
       </div>
       <span className="text-xs text-[#607078]">更新于 {new Date(generatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
     </div>
-    {jobs.length === 0 ? <div className="px-4 py-10 text-center text-sm text-[#607078]"><CheckCircle2 size={22} className="mx-auto mb-2 text-[#087f68]" />暂无死信任务</div> : <div className="overflow-x-auto"><table className="w-full min-w-[880px] text-left text-sm"><thead className="bg-[#f8fafb] text-xs text-[#607078]"><tr>
+    {jobs.length === 0 ? <div className="px-4 py-10 text-center text-sm text-[#607078]"><CheckCircle2 size={22} className="mx-auto mb-2 text-[#087f68]" />暂无需要人工处理的失败</div> : <div className="overflow-x-auto"><table className="w-full min-w-[880px] text-left text-sm"><thead className="bg-[#f8fafb] text-xs text-[#607078]"><tr>
       <th className="px-4 py-3 font-medium">任务</th><th className="px-4 py-3 font-medium">记录</th><th className="px-4 py-3 font-medium">失败原因</th><th className="px-4 py-3 font-medium">建议</th><th className="px-4 py-3 font-medium">时间</th><th className="px-4 py-3 text-right font-medium">操作</th>
     </tr></thead><tbody>{jobs.map((job) => {
       const retryable = job.retryable !== false

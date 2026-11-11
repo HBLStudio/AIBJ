@@ -171,6 +171,7 @@ test('createQuoteRecord writes 触发识别 true by default and false when copyi
 test('bitable record APIs always send user_id_type=union_id', async () => {
   const config = testConfig()
   await withFeishuFetch((url) => {
+    if (url.includes('/records/batch_get')) return Response.json({ code: 0, data: { records: [{ record_id: 'rec-1', fields: {} }] } })
     if (url.includes('/records/search')) return new Response(JSON.stringify({ code: 0, data: { items: [] } }), { status: 200 })
     if (url.includes('/records')) return recordResponse('rec-1')
     throw new Error(`unexpected_feishu_request:${url}`)

@@ -1,3 +1,4 @@
+import { productionHandlerEligibilitySql } from './production-handler-eligibility.js'
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -112,12 +113,7 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
     const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ input: parsed.data, files: uploadedFiles.map((file) => ({ slot: file.slot, filename: file.filename, sha256: crypto.createHash('sha256').update(file.buffer).digest('hex') })) })).digest('hex')
     const handler = parsed.data.handlerId ? await pool.query(
       `SELECT 1 FROM users u
-        WHERE u.feishu_union_id = $1 AND u.is_active = true AND u.feishu_union_id NOT LIKE 'ou_%' AND (
-          EXISTS (SELECT 1 FROM role_assignments ra JOIN roles r ON r.id = ra.role_id
-                   WHERE ra.user_id = u.id AND ra.is_active = true AND r.code = 'order_follower')
-          OR (u.feishu_union_id = $2 AND EXISTS (SELECT 1 FROM role_assignments ra JOIN roles r ON r.id = ra.role_id
-                   WHERE ra.user_id = u.id AND ra.is_active = true AND r.code = 'super_admin'))
-        ) LIMIT 1`,
+        WHERE u.feishu_union_id = $1 AND ${productionHandlerEligibilitySql('$2')} LIMIT 1`,
       [parsed.data.handlerId, session.unionId],
     ) : null
     if (parsed.data.handlerId && !handler?.rows[0]) return reply.code(400).send({ error: 'production_order_handler_invalid' })

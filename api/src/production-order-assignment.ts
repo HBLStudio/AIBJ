@@ -1,3 +1,4 @@
+import { productionHandlerEligibilitySql } from './production-handler-eligibility.js'
 import type { PoolClient } from 'pg'
 import { isProductionOrderType, isProductionUrgency } from '../../shared/production-order-workflow.js'
 import { productionUpdateFields } from './production-order-fields.js'
@@ -16,12 +17,7 @@ export async function assignProductionHandler(
   if (!input.handlerId && !clearing) throw Object.assign(new Error('production_order_handler_invalid'), { statusCode: 400 })
   const handler = clearing ? { rows: [] } : await client.query<{ name: string }>(
     `SELECT u.name FROM users u
-      WHERE u.feishu_union_id = $1 AND u.is_active = true AND u.feishu_union_id NOT LIKE 'ou_%' AND (
-        EXISTS (SELECT 1 FROM role_assignments ra JOIN roles r ON r.id = ra.role_id
-                 WHERE ra.user_id = u.id AND ra.is_active = true AND r.code = 'order_follower')
-        OR (u.feishu_union_id = $2 AND EXISTS (SELECT 1 FROM role_assignments ra JOIN roles r ON r.id = ra.role_id
-                 WHERE ra.user_id = u.id AND ra.is_active = true AND r.code = 'super_admin'))
-      ) LIMIT 1`, [input.handlerId, actorUnionId ?? null],
+      WHERE u.feishu_union_id = $1 AND ${productionHandlerEligibilitySql('$2')} LIMIT 1`, [input.handlerId, actorUnionId ?? null],
   )
   if (!clearing && !handler.rows[0]) throw Object.assign(new Error('production_order_handler_invalid'), { statusCode: 400 })
   const column: Record<string, unknown> = { handler_union_id: input.handlerId }

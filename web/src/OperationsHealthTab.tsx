@@ -34,6 +34,9 @@ export type OperationsMetrics = {
     processed: number
     ignored: number
     failed: number
+    affectedRecords?: number
+    retrying?: number
+    retryReasons?: Array<{ label: string; count: number }>
   }
   jobs: { byStatus: Record<string, number>; oldestPendingAgeSeconds: number | null }
   outbox: { byStatus: Record<string, number>; oldestPendingAgeSeconds: number | null }
@@ -89,10 +92,15 @@ export function OperationsHealthTab({
     </section>
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <MetricCard label="当前排队" value={queue?.active ?? ((metrics.jobs.byStatus.pending ?? 0) + (metrics.jobs.byStatus.retrying ?? 0) + (metrics.jobs.byStatus.running ?? 0))} hint={`最早等待 ${formatAgeSeconds(queue?.oldestActiveAgeSeconds ?? metrics.jobs.oldestPendingAgeSeconds)}`} />
-      <MetricCard label="近 24 小时新失败" value={queue?.deadLetterLast24h ?? 0} hint="计入健康判断" />
-      <MetricCard label="入站同步排队" value={inbound?.livePending ?? 0} hint="有 eventId 的活任务" />
-      <MetricCard label="历史失败待处理" value={queue?.deadLetter ?? metrics.jobs.byStatus.dead_letter ?? 0} hint="不自动删除，需人工判断" />
+      <MetricCard label="自动重试中" value={queue?.retrying ?? metrics.jobs.byStatus.retrying ?? 0} hint="失败任务仍在队列中，等待再次处理" />
+      <MetricCard label="入站同步排队" value={inbound?.livePending ?? 0} hint={inbound?.affectedRecords == null ? '飞书变更等待同步到系统' : `涉及 ${inbound.affectedRecords} 条业务记录；同一记录可能有多次变更`} />
+      <MetricCard label="需人工处理的失败" value={queue?.deadLetter ?? metrics.jobs.byStatus.dead_letter ?? 0} hint={`近 24 小时新增 ${queue?.deadLetterLast24h ?? 0} 条；不含自动重试`} />
     </div>
+    {(inbound?.retrying ?? 0) > 0 && <section className="rounded-lg border border-[#f0d6ad] bg-[#fffaf2] px-4 py-3 text-sm text-[#825e2d]">
+      <h3 className="font-semibold">入站同步等待重试：{inbound?.retrying} 条</h3>
+      <p className="mt-1">{inbound?.retryReasons?.map(reason => `${reason.label} ${reason.count} 条`).join('；') || '正在等待再次处理。'}</p>
+      <p className="mt-1 text-xs">数量包含同一记录等待恢复的后续变更，不等于失败报价数。没有人工待办也可能存在同步积压。</p>
+    </section>}
     {(inbound?.residual ?? 0) > 0 && <p className="text-xs text-[#607078]">入站事件还有 {inbound?.residual} 条历史残留，不代表当前同步卡住，也不计入健康状态。</p>}
     <DeadLetterOverview groups={metrics.deadLetterGroups ?? []} />
     <DeadLetterJobTable jobs={jobs} total={deadLetterTotal} page={deadLetterPage} pageCount={deadLetterPageCount} loading={loading} generatedAt={metrics.generatedAt} retryingJobId={retryingJobId} onSelectJob={onSelectJob} onPreviousPage={onPreviousPage} onNextPage={onNextPage} />

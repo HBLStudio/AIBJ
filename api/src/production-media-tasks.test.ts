@@ -8,6 +8,7 @@ const actions = new Set(['production.submit_sample_photos', 'production.submit_m
 const predicate = (roles: string[], kind: 'all' | 'product' | 'mold' = 'all', actionKeys = actions) => productionMediaTasksSql({ roles: new Set(roles), kind, actionKeys, me: '$1' })
 
 test('media tasks constrain each role to its own action and union id', () => {
+  assert.equal(predicate(['design_dev']), predicate(['order_follower']))
   const follower = predicate(['order_follower'])
   assert.match(follower, /handler_union_id.*= \$1/)
   assert.match(follower, /= '待提交样品图'/)

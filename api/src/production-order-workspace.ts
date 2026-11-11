@@ -1,3 +1,4 @@
+import { hasProductionFollowerRole } from '../../shared/production-following.js'
 import { productionListExtraValues } from './production-order-list-extra-fields.js'
 import { registerProductionSupplierDraftRoute } from './production-supplier-draft.js'
 import { registerProductionRowHeightRoute } from './production-order-row-height.js'
@@ -175,7 +176,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     const actionKeys = await getPolicyActionKeys(pool, session, 'production')
     const isSuperAdmin = roles.has('super_admin')
     const isSalesOwner = canCreateProductionOrder(roles) && row.salesperson_union_id === session.unionId
-    const isAssignedFollower = roles.has('order_follower') && (row.handler_union_id === session.unionId || payload.handlerId === session.unionId) && productionAssignmentSubmitted(row.workflow_status)
+    const isAssignedFollower = hasProductionFollowerRole(roles) && (row.handler_union_id === session.unionId || payload.handlerId === session.unionId) && productionAssignmentSubmitted(row.workflow_status)
     const statusInput = { createMethod: row.create_method, workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, remakeResult: row.remake_result, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result, needsCadConfirmation: productionNeedsCadConfirmation(payload) }
     const fieldPermissions = productionDetailFieldPermissions({
       salesPolicy: actionKeys.has('production.order.edit_sales'),

@@ -1,6 +1,7 @@
 import type { AppConfig } from '../../shared/config.js'
 import type { BaseImage } from './feishu-base-media.js'
 import { FEISHU_API, isObject, requestBase, uploadBitableImage } from './feishu-base-media.js'
+import { normalizeQuoteReadFields, readQuoteRecord } from './feishu-quote-read.js'
 export { downloadQuoteImage, FEISHU_MEDIA_FREQUENCY_LIMIT_CODE, feishuMediaDownloadPaths, isFeishuMediaFrequencyLimit, uploadBitableFile, uploadBitableImage } from './feishu-base-media.js'
 export type { BaseImage } from './feishu-base-media.js'
 export const QUOTE_LOCAL_ID_FIELD_ID = 'fldeoSdh0K'
@@ -279,11 +280,8 @@ export async function deleteQuoteRecord(config: AppConfig, recordId: string) {
 
 export async function getQuoteRecord(config: AppConfig, recordId: string): Promise<BaseRecord> {
   const { baseToken, tableId } = quoteBaseConfig(config)
-  const data = await requestBase<{ record: BaseRecord }>(
-    config,
-    `/bitable/v1/apps/${baseToken}/tables/${tableId}/records/${encodeURIComponent(recordId)}`,
-  )
-  return requireBaseRecord(data.record)
+  const record = requireBaseRecord(await readQuoteRecord(config, baseToken, tableId, recordId))
+  return requireBaseRecord({ ...record, fields: normalizeQuoteReadFields(record.fields ?? {}) })
 }
 
 /** Downloads an attachment that belongs to a Bitable field.  Bitable attachment

@@ -14,7 +14,7 @@ async function fixture(t: test.TestContext, options: { role?: string; owner?: st
   const row = { handler_union_id: options.owner ?? 'follower', workflow_status: options.status ?? '待确认供应商', material: options.material ?? 'S925', cad_result: null, create_method: 'manual', feishu_record_id: options.recordId ?? null, void_status: null, shipped: options.complete ? '已发货' : null, remake_result: null, payload: { needsCadConfirmation: options.needsCad ?? false, ...(options.omitPayloadMaterial ? {} : { material: options.material ?? 'S925' }), supplier: options.supplier ?? '测试供应商', followerSku: 'FOLLOW', remark: '保留', ...(options.quoterId ? { quoterUnionId: options.quoterId } : {}) } }
   const query = async (sql: string, values?: unknown[]) => {
     queries.push({ sql, values })
-    if (sql.includes('FROM auth_sessions')) return { rows: options.authenticated === false ? [] : [{ union_id: 'follower', user_id: 'user', name: '跟单员', acting_as_role: null }] }
+    if (sql.includes('FROM auth_sessions')) return { rows: options.authenticated === false ? [] : [{ union_id: 'follower', user_id: 'user', name: '跟单员', acting_as_role: null, gray_enabled: true }] }
     if (sql.includes('SELECT 1 FROM users')) return { rows: options.invalidQuoter ? [] : [{}] }
     if (sql.includes('SELECT DISTINCT r.code')) return { rows: options.denied ? [] : [{ code: options.role ?? 'order_follower' }] }
     if (sql.includes('FOR UPDATE OF po')) return { rows: [row] }
@@ -40,6 +40,15 @@ test('supplier draft preserves unrelated values and stage, resolves purchaser an
   assert.ok(!update.sql.includes('workflow_status'))
   assert.ok(f.queries.some((entry) => entry.sql.includes('production_order.save_supplier_draft')))
   assert.ok(f.queries.some((entry) => entry.sql === 'COMMIT'))
+})
+
+test('design developer saves supplier draft only on their own assigned production', async (t) => {
+  for (const owner of ['follower', 'other-follower']) {
+    const f = await fixture(t, { role: 'design_dev', owner })
+    const response = await f.save({ supplier: '测试供应商', quoterUnionId: 'quoter' })
+    assert.equal(response.statusCode, owner === 'follower' ? 200 : 409, response.body)
+    assert.equal(f.queries.some(({ sql }) => sql === 'COMMIT'), owner === 'follower')
+  }
 })
 
 test('quoter draft accepts only assigned quoters or the acting super admin themself', async (t) => {

@@ -19,6 +19,7 @@ test('handler assignment accepts an assigned follower or the acting super admin 
   const eligibility = calls[0]!
   assert.match(eligibility.sql, /r\.code = 'order_follower'/)
   assert.match(eligibility.sql, /r\.code = 'super_admin'/)
+  assert.match(eligibility.sql, /design_dev/)
   assert.deepEqual(eligibility.params, ['admin-union', 'admin-union'])
 })
 

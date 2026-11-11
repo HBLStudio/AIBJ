@@ -4,10 +4,22 @@ import {
   applyProductionVisibility,
   canWriteProductionData,
   canCreateProductionOrder,
+  canFollowProductionOrder,
   getProductionWorkspaceRoles,
   hasProductionWorkspaceAccess,
   productionAssignmentSubmitted,
 } from './production-order-access.js'
+
+test('design developers follow assigned orders while quoters retain owner-only scope', () => {
+  assert.equal(canFollowProductionOrder(['design_dev']), true)
+  assert.equal(canFollowProductionOrder(['quoter']), false)
+  const conditions: string[] = []
+  const values: Array<string | number | string[]> = []
+  applyProductionVisibility(conditions, values, ['design_dev'], 'on_design')
+  assert.match(conditions[0], /salesperson_union_id = \$1 OR/)
+  assert.match(conditions[0], /handler_union_id/)
+  assert.match(conditions[0], /<> '待指派跟单员'/)
+})
 
 test('followers can enter the production workspace but cannot create orders', () => {
   assert.equal(hasProductionWorkspaceAccess(['order_follower']), true)

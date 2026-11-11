@@ -1,3 +1,4 @@
+import { hasProductionFollowerRole } from '../../shared/production-following.js'
 import { productionActionsFor, type ProductionWorkflowState } from '../../shared/production-order-workflow.js'
 import { canCreateProductionOrder } from './production-order-access.js'
 import { productionDetailActionCapabilities } from './production-order-detail.js'
@@ -11,6 +12,6 @@ export function productionListActions(state: ProductionWorkflowState, input: {
   return productionActionsFor(state, productionDetailActionCapabilities({
     isSuperAdmin: input.roles.has('super_admin'),
     isSalesOwner: canCreateProductionOrder(input.roles) && input.salespersonUnionId === input.unionId,
-    isAssignedFollower: input.roles.has('order_follower') && state.handlerUnionId === input.unionId,
+    isAssignedFollower: hasProductionFollowerRole(input.roles) && state.handlerUnionId === input.unionId,
   })).filter((action) => input.actionKeys.has('production.' + action))
 }

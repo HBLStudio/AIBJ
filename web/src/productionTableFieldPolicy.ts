@@ -1,3 +1,4 @@
+import { hasProductionFollowerRole } from '../../shared/production-following'
 import type { ProductionListRecord } from './productionWorkspaceTypes'
 import type { ProductionTableAccess } from './productionTableEditing'
 import { productionFollowerFieldsEditableBeforeLabor } from '../../shared/production-field-editing'
@@ -6,7 +7,7 @@ export const productionTableAttachmentSlots = { image: 'productImages', customer
 export function productionTableUploadSlot(field: string, record: ProductionListRecord, access: ProductionTableAccess) {
   const admin = access.roleCodes.includes('super_admin')
   const sales = access.permissions?.editSalesFields && (admin || record.salesperson?.unionId === access.unionId && access.roleCodes.some((role) => ['sales', 'design_dev', 'quoter'].includes(role)))
-  const follower = access.permissions?.editFollowerFields && (admin || record.handler?.unionId === access.unionId && access.roleCodes.includes('order_follower'))
+  const follower = access.permissions?.editFollowerFields && (admin || record.handler?.unionId === access.unionId && hasProductionFollowerRole(access.roleCodes))
   if (follower && field === 'finalConfirmationImages') return 'finalConfirmationImages'
   if (record.complete || record.voided) return null
   if (record.status === '待指派跟单员' && sales && ['image', 'customerLogos', 'dxfFiles'].includes(field)) return productionTableAttachmentSlots[field as 'image' | 'customerLogos' | 'dxfFiles']

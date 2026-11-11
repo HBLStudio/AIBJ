@@ -5,5 +5,5 @@ export const PRODUCTION_INVENTORY_WAREHOUSE = '默认仓库'
 export function canExportProductionInventory(roles: Iterable<string>) {
   const assigned = new Set(roles)
   // Match the production list's existing supplier visibility boundary.
-  return assigned.has('super_admin') || (assigned.has('order_follower') && !assigned.has('sales'))
+  return assigned.has('super_admin') || (assigned.has('design_dev') && !assigned.has('sales')) || (assigned.has('order_follower') && !assigned.has('sales'))
 }

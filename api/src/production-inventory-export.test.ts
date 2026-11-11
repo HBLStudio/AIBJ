@@ -32,8 +32,8 @@ const row = (id = 'order-1') => ({
 const input = { recordIds: ['order-1'], roles: new Set(['order_follower']), unionId: 'on_follower' }
 
 test('inventory export is restricted to follower or administrator and respects supplier visibility', () => {
-  for (const roles of [['order_follower'], ['super_admin'], ['super_admin', 'sales']]) assert.equal(canExportProductionInventory(roles), true)
-  for (const roles of [[], ['sales'], ['quoter'], ['design_dev'], ['sales', 'order_follower']]) assert.equal(canExportProductionInventory(roles), false)
+  for (const roles of [['order_follower'], ['super_admin'], ['super_admin', 'sales'], ['design_dev']]) assert.equal(canExportProductionInventory(roles), true)
+  for (const roles of [[], ['sales'], ['quoter'], ['sales', 'design_dev'], ['sales', 'order_follower']]) assert.equal(canExportProductionInventory(roles), false)
 })
 
 test('inventory export validates bounds and whitespace before deduplicating record IDs', () => {
@@ -76,8 +76,20 @@ test('inventory export uses the list SKU and follower requirements, preserves se
 })
 
 test('inventory export rejects missing or newly invisible records atomically', async () => {
-  const pool = { query: async () => ({ rows: [row()] }) } as unknown as Pool
-  await assert.rejects(loadProductionInventoryExportRows(pool, config, { ...input, recordIds: ['order-1', 'other'] }), /production_inventory_export_record_forbidden/)
+  for (const roles of [['order_follower'], ['design_dev']]) {
+    let sql = ''
+    let params: unknown[] = []
+    const pool = { query: async (text: string, values: unknown[]) => {
+      sql = text
+      params = values
+      return { rows: [row()] }
+    } } as unknown as Pool
+    await assert.rejects(loadProductionInventoryExportRows(pool, config, { ...input, roles, recordIds: ['order-1', 'other'] }), /production_inventory_export_record_forbidden/)
+    assert.deepEqual(params, [['order-1', 'other'], input.unionId])
+    assert.match(sql, /COALESCE\(po.handler_union_id, NULLIF\(po.payload->>'handlerId', ''\)\) = \$2/)
+    assert.match(sql, /COALESCE\(BTRIM\(po.workflow_status\), ''\) <> '待指派跟单员'/)
+    if (roles.includes('design_dev')) assert.match(sql, /po.salesperson_union_id = \$2 OR/)
+  }
 })
 
 test('inventory export accepts the list SKU fallback and leaves missing fields blank', async () => {
@@ -94,7 +106,9 @@ test('inventory export accepts the list SKU fallback and leaves missing fields b
 
 test('forbidden roles do not load export records', async () => {
   const pool = { query: async () => { throw new Error('must not query') } } as unknown as Pool
-  await assert.rejects(loadProductionInventoryExportRows(pool, config, { ...input, roles: ['sales'] }), /production_inventory_export_forbidden/)
+  for (const roles of [['sales'], ['design_dev', 'sales']]) {
+    await assert.rejects(loadProductionInventoryExportRows(pool, config, { ...input, roles }), /production_inventory_export_forbidden/)
+  }
 })
 
 test('inventory export reads current production order quantity without falling back to other quantities', async () => {
@@ -116,9 +130,9 @@ test('inventory export reads current production order quantity without falling b
   }
 })
 
-async function fixture(t: test.TestContext, role: string, options: { rows?: unknown[]; authenticated?: boolean; fail?: boolean; assets?: Map<string, string> } = {}) {
+async function fixture(t: test.TestContext, role: string, options: { rows?: unknown[]; authenticated?: boolean; fail?: boolean; assets?: Map<string, string>; unionId?: string } = {}) {
   const pool = { query: async (sql: string, values?: unknown[]) => {
-    if (sql.includes('FROM auth_sessions')) return { rows: options.authenticated === false ? [] : [{ union_id: 'on_follower', user_id: 'user-1', name: '测试跟单', acting_as_role: null }] }
+    if (sql.includes('FROM auth_sessions')) return { rows: options.authenticated === false ? [] : [{ union_id: options.unionId ?? 'on_follower', user_id: 'user-1', name: '测试跟单', acting_as_role: null, gray_enabled: true }] }
     if (sql.includes('FROM role_assignments')) return { rows: [{ code: role }] }
     if (sql.includes('AS sku')) {
       if (options.fail) throw new Error('database unavailable')
@@ -156,6 +170,13 @@ test('HTTP export authenticates and returns a real XLSX with the template defaul
   assert.equal(workbook.worksheets[0]!.getCell('G2').value, '跟单生产要求')
   assert.equal(workbook.worksheets[0]!.getCell('H2').value, '等待开发')
   assert.equal(workbook.worksheets[0]!.getCell('V2').value, '默认仓库')
+})
+
+test('design developer HTTP export returns an XLSX for a visible selected production order', async (t) => {
+  const request = await fixture(t, 'design_dev')
+  const response = await request()
+  assert.equal(response.statusCode, 200, response.body)
+  assert.match(response.headers['content-type']!, /spreadsheetml/)
 })
 
 test('HTTP export retains all 39 selected rows with blank fields in a real XLSX', async (t) => {
@@ -224,6 +245,7 @@ test('HTTP export handles expired login, forbidden role, missing records and dat
   for (const [role, options, status, code] of [
     ['order_follower', { authenticated: false }, 401, 'unauthenticated'],
     ['sales', {}, 403, 'production_inventory_export_forbidden'],
+    ['sales', { unionId: 'on_follower' }, 403, 'production_inventory_export_forbidden'],
     ['order_follower', { rows: [] }, 403, 'production_inventory_export_record_forbidden'],
     ['order_follower', { fail: true }, 500, 'production_inventory_export_failed'],
   ] as const) {

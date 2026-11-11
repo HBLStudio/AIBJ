@@ -1,3 +1,4 @@
+import { hasProductionFollowerRole } from '../../shared/production-following'
 import { productionFieldById, productionFieldValue, type ProductionListRecord, type ProductionListResponse } from './productionWorkspaceTypes'
 import { productionFollowerFieldsEditableBeforeLabor } from '../../shared/production-field-editing'
 
@@ -11,7 +12,7 @@ export function productionCellEditor(field: string, record: ProductionListRecord
   if (record.voided || record.complete) return null
   const admin = access.roleCodes.includes('super_admin')
   const owner = Boolean(access.unionId && record.salesperson?.unionId === access.unionId && access.roleCodes.some((role) => ['sales', 'design_dev', 'quoter'].includes(role)))
-  const follower = Boolean(access.unionId && record.handler?.unionId === access.unionId && access.roleCodes.includes('order_follower'))
+  const follower = Boolean(access.unionId && record.handler?.unionId === access.unionId && hasProductionFollowerRole(access.roleCodes))
   const sales = access.permissions?.editSalesFields && (admin || (owner && record.status === '待指派跟单员'))
   const follow = access.permissions?.editFollowerFields && (admin || (follower && productionFollowerFieldsEditableBeforeLabor(record.status)))
   const target = field === 'sku' ? record.followerSku ? 'followerSku' : 'businessSku' : field

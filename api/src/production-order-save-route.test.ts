@@ -9,18 +9,18 @@ import { registerProductionOrderSaveRoute } from './production-order-save.js'
 
 const id = '8dbd52ce-798c-4a92-9cf8-44a57bdf11e1'
 
-async function fixture(t: test.TestContext, createMethod: 'manual' | 'quote_system', status = '待提交CAD') {
+async function fixture(t: test.TestContext, createMethod: 'manual' | 'quote_system', status = '待提交CAD', role = 'order_follower', handler = 'follower-union') {
   const queries: Array<{ sql: string; values?: unknown[] }> = []
   const row = {
     id, feishu_record_id: createMethod === 'quote_system' ? 'remote-record' : null, create_method: createMethod,
-    cad_result: null, void_status: null, remake_result: null, handler_union_id: 'follower-union',
+    cad_result: null, void_status: null, remake_result: null, handler_union_id: handler,
     salesperson_union_id: 'sales-union', workflow_status: status, sku: 'BUSINESS-SKU', created_at: '2026-10-30T00:00:00Z',
     payload: { origin: 'test', needsCadConfirmation: true, followerSku: 'FOLLOWER-SKU', followerRequirements: '原要求', remark: '保留业务备注' },
   }
   const query = async (sql: string, values?: unknown[]) => {
     queries.push({ sql, values })
-    if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'follower-union', user_id: 'user-1', name: '测试跟单员', acting_as_role: null }] }
-    if (sql.includes('SELECT DISTINCT r.code')) return { rows: values?.[2] === 'production.order.edit_sales' ? [] : [{ code: 'order_follower' }] }
+    if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'follower-union', user_id: 'user-1', name: '测试跟单员', acting_as_role: null, gray_enabled: true }] }
+    if (sql.includes('SELECT DISTINCT r.code')) return { rows: values?.[2] === 'production.order.edit_sales' ? [] : [{ code: role }] }
     if (sql.includes('FOR UPDATE OF po')) return { rows: [row] }
     if (sql.includes('INSERT INTO outbox_messages')) return { rows: [{ id: 'outbox-1' }] }
     return { rows: [] }
@@ -32,6 +32,15 @@ async function fixture(t: test.TestContext, createMethod: 'manual' | 'quote_syst
   await registerProductionOrderSaveRoute(app, loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', PRODUCTION_WORKSPACE_TEST_ONLY: 'true' }), pool)
   t.after(() => app.close())
   return { queries, row, save: () => app.inject({ method: 'PATCH', url: '/api/production-workspace/' + id, headers: { cookie: 'test_session=test' }, payload: { followerRequirements: '修改后的跟单要求' } }) }
+}
+
+for (const handler of ['follower-union', 'other-follower']) {
+  test('design follower PATCH respects actual assignment: ' + handler, async (t) => {
+    const f = await fixture(t, 'manual', '待提交CAD', 'design_dev', handler)
+    const response = await f.save()
+    assert.equal(response.statusCode, handler === 'follower-union' ? 200 : 404, response.body)
+    assert.equal(f.queries.some(({ sql }) => sql === 'COMMIT'), handler === 'follower-union')
+  })
 }
 
 test('assigned follower saves requirements through PATCH while CAD is awaiting upload for both creation methods', async (t) => {

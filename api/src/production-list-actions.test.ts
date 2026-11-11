@@ -6,6 +6,10 @@ import { loadConfig } from '../../shared/config.js'
 const policies = ['confirm_order', 'submit_cad', 'confirm_cad', 'confirm_supplier', 'withdraw_submission', 'confirm_sample', 'submit_sample_photos', 'submit_mold_photos', 'confirm_remake', 'void', 'confirm_void']
 
 for (const scenario of [
+  { role: 'design_dev', status: '待提交CAD', owner: 'someone-else', actions: ['submit_cad'] },
+  { role: 'design_dev', status: '待提交CAD', follower: 'someone-else', actions: ['void'] },
+  { role: 'design_dev', status: '待确认供应商', needsCad: false, actions: ['confirm_supplier', 'void'] },
+  { role: 'design_dev', status: '待指派跟单员', actions: ['confirm_order', 'void'] },
   { role: 'sales', status: '待指派跟单员', actions: ['confirm_order', 'void'] },
   { role: 'sales', status: '待确认CAD', actions: ['confirm_cad', 'void'] },
   { role: 'sales', status: '待提交CAD', actions: ['void'] },
@@ -32,7 +36,7 @@ for (const scenario of [
 ]) {
   test('production list returns record actions ' + JSON.stringify(scenario), async () => {
     const pool = { query: async (sql: string) => {
-      if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'current-user', name: '测试用户', user_id: 'user-1', acting_as_role: null }] }
+      if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'current-user', name: '测试用户', user_id: 'user-1', acting_as_role: null, gray_enabled: true }] }
       if (sql.includes('FROM role_assignments') && !sql.includes('SELECT DISTINCT p.action_key')) return { rows: [{ code: scenario.role }] }
       if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: policies.filter((action) => action !== scenario.denied).map((action) => ({ action_key: 'production.' + action })) }
       if (sql.startsWith('SELECT COUNT(*)')) return { rows: [{ count: '1' }] }

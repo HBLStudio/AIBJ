@@ -30,7 +30,21 @@ function fixture(status = '待提交模具影像', payload: Record<string, unkno
     connect: async () => client,
   } as unknown as Pool
   return { row, writes, run: (action: 'submit_mold_photos' | 'confirm_mold' | 'submit_sample_photos' | 'confirm_sample') =>
-    applyProductionAction(pool, row.id, { userId: 'user', unionId: actor }, action, action === 'confirm_sample' ? { sampleResult: '入库发货' } : {}) }
+    applyProductionAction(pool, row.id, { userId: 'user', unionId: actor, grayEnabled: true }, action, action === 'confirm_sample' ? { sampleResult: '入库发货' } : {}) }
+}
+
+for (const [status, action] of [['待提交模具影像', 'submit_mold_photos'], ['待提交样品图', 'submit_sample_photos']] as const) {
+  test(`design developer submits assigned media: ${action}`, async () => {
+    const f = fixture(status, { moldImages: media, sampleImages: media }, ['design_dev'], 'follower')
+    const result = await f.run(action)
+    assert.equal(result.workflow_status, action === 'submit_mold_photos' ? '待确认模具影像' : '待确认样品')
+    assert.ok(f.writes.some(({ sql }) => sql === 'COMMIT'))
+  })
+  test(`design owner cannot submit another follower's media: ${action}`, async () => {
+    const f = fixture(status, { moldImages: media, sampleImages: media }, ['design_dev'], 'sales')
+    await assert.rejects(f.run(action), { statusCode: 403 })
+    assert.equal(f.writes.some(({ sql }) => sql.startsWith('UPDATE production_orders')), false)
+  })
 }
 
 test('assigned follower submits complete mold media and preserves the product result', async () => {

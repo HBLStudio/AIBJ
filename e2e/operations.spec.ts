@@ -94,7 +94,7 @@ test('loads operations metrics and refreshes after retrying a dead-letter job', 
   expect(retryRequests).toBe(0)
   await retryButton.click()
   await page.getByRole('dialog', { name: '确认重试死信任务' }).getByRole('button', { name: '确认重试' }).click()
-  await expect(page.getByText('暂无死信任务')).toBeVisible()
+  await expect(page.getByText('暂无需要人工处理的失败')).toBeVisible()
   expect(retryRequests).toBe(1)
 })
 

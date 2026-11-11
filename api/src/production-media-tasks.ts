@@ -1,3 +1,4 @@
+import { hasProductionFollowerRole } from '../../shared/production-following.js'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
@@ -16,10 +17,10 @@ export function productionMediaTasksSql(input: { kind: ProductionMediaKind; role
   const admin = input.roles.has('super_admin')
   const status = productionStatusSql()
   const branches: string[] = []
-  if (input.kind !== 'mold' && input.actionKeys.has('production.submit_sample_photos') && (admin || input.roles.has('order_follower'))) {
+  if (input.kind !== 'mold' && input.actionKeys.has('production.submit_sample_photos') && (admin || hasProductionFollowerRole(input.roles))) {
     branches.push(`((${status}) = '待提交样品图'${admin ? '' : ` AND COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) = ${input.me}`})`)
   }
-  if (input.kind !== 'product' && input.actionKeys.has('production.submit_mold_photos') && (admin || input.roles.has('order_follower'))) {
+  if (input.kind !== 'product' && input.actionKeys.has('production.submit_mold_photos') && (admin || hasProductionFollowerRole(input.roles))) {
     branches.push(`((${status}) = '待提交模具影像'${admin ? '' : ` AND COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) = ${input.me}`})`)
   }
   return `(${branches.join(' OR ') || 'FALSE'}) AND NOT ${productionVoidSql()}

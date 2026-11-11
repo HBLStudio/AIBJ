@@ -25,6 +25,7 @@ import { productionWorkspaceCreationRoles } from '../../shared/production-creati
 import {
 applyProductionVisibility,
   canCreateProductionOrder,
+  canFollowProductionOrder,
 getProductionWorkspaceRoles,
 hasProductionWorkspaceAccess,
 } from './production-order-access.js'
@@ -164,7 +165,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const summaryValues = statusSummaryValues
     const filteredWhere = conditions.join(' AND ')
     const canSalesAct = canCreateProductionOrder(roles)
-    const canFollowAct = roles.has('super_admin') || roles.has('order_follower')
+    const canFollowAct = canFollowProductionOrder(roles)
     const selectedViewSql = view === 'todo'
       ? `${productionWorkspaceVisibleSql('po', testOnly)} AND ${productionTodoSql(canSalesAct, canFollowAct, 'po', todoOwner)}`
       : productionViewSql(view, 'po', testOnly)

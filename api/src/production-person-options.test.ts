@@ -33,6 +33,7 @@ test('production person options require the assigned role and include only the c
     assert.ok(optionsQuery.sql.includes("r.code = 'super_admin'"))
     assert.ok(optionsQuery.sql.includes('u.feishu_union_id = $1'))
     assert.deepEqual(optionsQuery.params, ['admin-union'])
-    assert.doesNotMatch(optionsQuery.sql, /design_dev/)
+    if (role === 'order_follower') assert.match(optionsQuery.sql, /design_dev/)
+    else assert.doesNotMatch(optionsQuery.sql, /design_dev/)
   }
 })

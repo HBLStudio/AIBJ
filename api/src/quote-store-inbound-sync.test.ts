@@ -23,6 +23,7 @@ function installFeishuFetch(recordId: string, fields: Record<string, unknown>, u
     if (url.includes('/auth/v3/tenant_access_token/internal')) {
       return new Response(JSON.stringify({ tenant_access_token: 'tenant-token' }), { status: 200 })
     }
+    if (url.includes('/records/batch_get')) return Response.json({ code: 0, data: { records: [{ record_id: recordId, fields }] } })
     if (url.includes(`/records/${recordId}`) && init?.method === 'PUT' && updateFailure) {
       return new Response(JSON.stringify({ code: 1, msg: 'RecordIdNotFound' }), { status: 404 })
     }
@@ -358,8 +359,8 @@ test('reads Feishu quote records with user_id_type=union_id', async () => {
     if (url.includes('/auth/v3/tenant_access_token/internal')) {
       return new Response(JSON.stringify({ tenant_access_token: 'tenant-token' }), { status: 200 })
     }
-    if (url.includes('/records/rec-union')) {
-      return new Response(JSON.stringify({ code: 0, data: { record: { record_id: 'rec-union', fields: { 业务状态: '业务确认' } } } }), { status: 200 })
+    if (url.includes('/records/batch_get')) {
+      return new Response(JSON.stringify({ code: 0, data: { records: [{ record_id: 'rec-union', fields: { 业务状态: '业务确认' } }] } }), { status: 200 })
     }
     throw new Error(`unexpected_feishu_request:${url}`)
   }) as typeof fetch
@@ -375,7 +376,7 @@ test('reads Feishu quote records with user_id_type=union_id', async () => {
   }, calls) } as unknown as Pool
   try {
     await syncQuoteFromFeishu(pool, config(), 'rec-union', '2')
-    assert.equal(urls.some((url) => url.includes('/records/rec-union') && url.includes('user_id_type=union_id')), true)
+    assert.equal(urls.some((url) => url.includes('/records/batch_get') && url.includes('user_id_type=union_id')), true)
   } finally {
     globalThis.fetch = originalFetch
   }

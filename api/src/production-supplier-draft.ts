@@ -1,3 +1,4 @@
+import { hasProductionFollowerRole } from '../../shared/production-following.js'
 import { productionNeedsCadConfirmation } from '../../shared/production-entry.js'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
@@ -37,7 +38,7 @@ export async function registerProductionSupplierDraftRoute(app: FastifyInstance,
       if (!row) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
       const payload = { ...(row.payload ?? {}) }
       const workflowStatus = row.create_method !== 'sample_to_bulk' && row.workflow_status === '待确认供应商' && productionNeedsCadConfirmation(payload) && !row.cad_result?.trim() ? '待提交CAD' : row.workflow_status
-      assertProductionFieldsEditable(productionDetailFieldPermissions({ salesPolicy: false, followerPolicy, isSuperAdmin: roles.has('super_admin'), isSalesOwner: false, isAssignedFollower: roles.has('order_follower') && (row.handler_union_id || payload.handlerId) === session.unionId, workflowStatus }), false, true)
+      assertProductionFieldsEditable(productionDetailFieldPermissions({ salesPolicy: false, followerPolicy, isSuperAdmin: roles.has('super_admin'), isSalesOwner: false, isAssignedFollower: hasProductionFollowerRole(roles) && (row.handler_union_id || payload.handlerId) === session.unionId, workflowStatus }), false, true)
       if (workflowStatus !== '待确认供应商' || row.void_status === '作废' || row.shipped === '已发货' || row.remake_result === '确认退货') throw Object.assign(new Error('production_order_follower_fields_locked'), { statusCode: 409 })
       const linkedQuote = await client.query('SELECT 1 FROM production_quotes pq WHERE pq.deleted_at IS NULL AND (pq.production_order_id = $1 OR ($2::text IS NOT NULL AND pq.production_record_id = $2)) LIMIT 1', [request.params.orderId, row.feishu_record_id])
       if (linkedQuote.rows.length) throw Object.assign(new Error('production_order_follower_fields_locked'), { statusCode: 409 })

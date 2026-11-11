@@ -56,6 +56,9 @@ const JOB_TYPE_LABELS: Record<string, string> = {
 const JOB_ERROR_LABELS: Record<string, string> = {
   'Data not ready, please try again later': '飞书数据暂未就绪',
   external_request_timeout: '飞书请求超时',
+  feishu_base_record_forbidden: '没有读取该飞书记录的权限',
+  feishu_base_record_not_found: '飞书记录不存在',
+  feishu_base_record_invalid: '飞书返回的记录不完整或格式异常',
   quote_feishu_record_missing: '飞书记录尚未就绪',
   feishu_quote_create_failed: '飞书报价创建失败',
   RecordIdNotFound: '飞书记录不存在',

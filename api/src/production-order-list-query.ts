@@ -181,7 +181,7 @@ export const productionColumnFilterExpressions = {
   salePriceRmb: { expression: productionSalePriceRmbNumberSql, type: 'number' },
   cadResult: { expression: `COALESCE(po.cad_result, '')`, type: 'select', options: PRODUCTION_CAD_RESULTS },
   sampleResult: { expression: `COALESCE(po.sample_result, '')`, type: 'select', options: PRODUCTION_SAMPLE_RESULTS },
-  handler: { expression: `COALESCE(follower.name, '')`, type: 'select', optionRoles: ['order_follower', 'super_admin'] },
+  handler: { expression: `COALESCE(follower.name, '')`, type: 'select', optionRoles: ['order_follower', 'design_dev', 'super_admin'] },
   salesperson: { expression: `COALESCE(sales.name, '')`, type: 'select', optionRoles: ['sales', 'super_admin'] },
   quoter: { expression: `COALESCE(quoter.name, '')`, type: 'select', optionRoles: ['quoter', 'design_dev', 'super_admin'] },
   purchaser: { expression: `COALESCE(purchaser.name, '')`, type: 'select', optionRoles: ['purchaser', 'super_admin'] },

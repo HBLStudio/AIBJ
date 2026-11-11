@@ -3,7 +3,7 @@ import test from 'node:test'
 import { applyProductionAction } from './production-order-actions.js'
 
 const config = { PUBLIC_BASE_URL: 'https://example.test', WEB_BASE_URL: 'http://localhost:5174' }
-const session = { userId: 'follower-user', unionId: 'on-follower' }
+const session = { userId: 'follower-user', unionId: 'on-follower', grayEnabled: true }
 const order = {
   id: 'order-1', feishu_record_id: null, create_method: 'manual', order_type: '大货',
   void_status: null, cad_result: '可生产', sample_result: null, remake_result: null, shipped: null,
@@ -58,6 +58,14 @@ test('follower withdraws before boss review with a reason and only notifies the 
   assert.ok(calls.findIndex(({ sql }) => sql.includes('pg_advisory_xact_lock')) < calls.findIndex(({ sql }) => sql.includes('FOR UPDATE OF po')))
   assert.ok(calls.findLastIndex(({ sql }) => sql.includes('INSERT INTO jobs')) < commitIndex)
   assert.equal(calls.some(({ sql }) => sql.includes('outbox_messages')), false)
+})
+
+test('assigned design developer withdraws only before boss review', async () => {
+  const f = fixture({ role: 'design_dev' })
+  assert.equal((await f.run()).workflow_status, '待确认供应商')
+  const locked = fixture({ role: 'design_dev', lockedLaborStatus: '老板审核' })
+  await assert.rejects(locked.run(), /production_order_withdrawal_not_allowed/)
+  assert.equal(locked.calls.some(({ sql }) => sql.startsWith('UPDATE')), false)
 })
 
 for (const patch of [

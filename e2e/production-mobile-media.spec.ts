@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-async function mobileFixture(page: Page, extraTasks = 0, admin = false) {
+async function mobileFixture(page: Page, extraTasks = 0, admin = false, design = false) {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.addInitScript(() => {
     localStorage.setItem('e2e-user-agent', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile')
@@ -23,7 +23,7 @@ async function mobileFixture(page: Page, extraTasks = 0, admin = false) {
     const request = route.request()
     const url = new URL(request.url())
     if (request.method() !== 'GET') control.writes++
-    if (url.pathname === '/api/auth/me') return route.fulfill({ json: { user: { unionId: 'mobile-owner', name: '手机用户', grayEnabled: true, roles: admin ? [{ code: 'super_admin', name: '超级管理员' }] : [{ code: 'order_follower', name: '跟单员' }] } } })
+    if (url.pathname === '/api/auth/me') return route.fulfill({ json: { user: { unionId: 'mobile-owner', name: '手机用户', grayEnabled: true, roles: admin ? [{ code: 'super_admin', name: '超级管理员' }] : design ? [{ code: 'design_dev', name: '设计开发' }] : [{ code: 'order_follower', name: '跟单员' }] } } })
     if (url.pathname === '/api/production-media-tasks') {
       requests.push(url)
       if (control.fail) return route.fulfill({ status: 503, json: { error: 'database_not_configured' } })
@@ -215,3 +215,16 @@ for (const kind of ['大货', '模具']) {
     expect(state.submissions[0].body).toEqual({ action: kind === '模具' ? 'submit_mold_photos' : 'submit_sample_photos' })
   })
 }
+
+test('design developer opens assigned phone mold and product capture workspaces', async ({ page }, info) => {
+  await mobileFixture(page, 0, false, true)
+  await page.getByRole('link', { name: /提交模具影像/ }).click()
+  await expect(page.getByRole('button', { name: '拍照打开相机' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '拍视频打开摄像机' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '提交', exact: true })).toBeVisible()
+  await page.screenshot({ path: info.outputPath('design-mold-mobile.png'), fullPage: true })
+  await page.goto('/production-orders')
+  await page.getByRole('link', { name: /提交大货影像/ }).click()
+  await expect(page.getByRole('button', { name: '拍照打开相机' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '拍视频打开摄像机' })).toBeVisible()
+})

@@ -7,6 +7,16 @@ import { productionTableFieldAction, productionTableReadOnlyReason, productionTa
 const record = { id: 'order', status: '待指派跟单员', orderType: '大货', salesperson: { unionId: 'sales', name: '业务员' }, handler: { unionId: 'follower', name: '跟单员' }, complete: false, voided: false } as ProductionListRecord
 const access: ProductionTableAccess = { unionId: 'sales', roleCodes: ['sales'], permissions: { createManual: false, editSalesFields: true, editFollowerFields: false, actions: ['confirm_order'] } }
 
+test('design developer edits assigned follower fields and CAD only with policy permission', () => {
+  const stage = { ...record, status: '待提交CAD' }
+  const developer = { ...access, unionId: 'follower', roleCodes: ['design_dev'], permissions: { ...access.permissions!, editFollowerFields: true } }
+  assert.equal(productionCellEditor('followerSku', stage, developer)?.key, 'followerSku')
+  assert.equal(productionTableUploadSlot('cadImages', stage, developer), 'cadImages')
+  assert.equal(productionCellEditor('followerSku', stage, { ...developer, unionId: 'other' }), null)
+  assert.equal(productionTableUploadSlot('cadImages', stage, { ...developer, unionId: 'other' }), null)
+  assert.equal(productionCellEditor('followerSku', stage, { ...developer, permissions: { ...developer.permissions, editFollowerFields: false } }), null)
+})
+
 test('every configured column has an editor, a contextual panel, or an explicit read-only explanation', () => {
   for (const field of productionFields) assert.ok(productionCellEditor(field.id, record, access) || productionTableFieldAction(field.id) || productionTableReadOnlyReason(field.id, record), field.label)
   for (const field of ['image', 'customerLogos', 'dxfFiles', 'packagingImages', 'cadImages', 'finalConfirmationImages']) assert.equal(productionTableFieldAction(field), 'attachment')

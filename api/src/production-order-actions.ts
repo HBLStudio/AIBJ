@@ -1,3 +1,5 @@
+import { hasProductionFollowerRole } from '../../shared/production-following.js'
+import { FOLLOWER_PRODUCTION_ACTIONS, SALES_PRODUCTION_ACTIONS } from '../../shared/production-actions.js'
 import crypto from 'node:crypto'
 import type { AppConfig } from '../../shared/config.js'
 import { enqueueProductionWithdrawalNotifications } from './production-order-notifications.js'
@@ -125,14 +127,14 @@ export async function applyProductionAction(
     if (!row) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
     if (action === 'withdraw_submission' && !roles.has('super_admin')) {
       const follower = row.handler_union_id || payloadRecord(row.payload).handlerId
-      if (!roles.has('order_follower') || follower !== session.unionId || !productionAssignmentSubmitted(row.workflow_status)) {
+      if (!hasProductionFollowerRole(roles) || follower !== session.unionId || !productionAssignmentSubmitted(row.workflow_status)) {
         throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
       }
     }
     if (!productionSeesAll(roles)) {
       const handlerId = row.handler_union_id || (payloadRecord(row.payload).handlerId as string | undefined)
       const isSales = hasProductionOwnerRole(roles) && row.salesperson_union_id === session.unionId
-      const isFollower = roles.has('order_follower') && handlerId === session.unionId && productionAssignmentSubmitted(row.workflow_status)
+      const isFollower = hasProductionFollowerRole(roles) && handlerId === session.unionId && productionAssignmentSubmitted(row.workflow_status)
       if (!isSales && !isFollower) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
       if (((action === 'void' || (action === 'confirm_cad' && input.cadResult === '作废')) && !isSales)
         || ((action === 'confirm_void' || action === 'withdraw_submission') && !isFollower)) {
@@ -140,9 +142,16 @@ export async function applyProductionAction(
       }
     }
     const payload = payloadRecord(row.payload)
+    if (roles.has('design_dev') && !roles.has('super_admin')) {
+      const isFollower = hasProductionFollowerRole(roles) && (row.handler_union_id || payload.handlerId) === session.unionId && productionAssignmentSubmitted(row.workflow_status)
+      const isOwner = hasProductionOwnerRole(roles) && row.salesperson_union_id === session.unionId
+      if (!(FOLLOWER_PRODUCTION_ACTIONS.has(action) && isFollower) && !(SALES_PRODUCTION_ACTIONS.has(action) && isOwner)) {
+        throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
+      }
+    }
     if (!roles.has('super_admin') && ['submit_mold_photos', 'confirm_mold', 'submit_sample_photos', 'confirm_sample'].includes(action)) {
       const allowedActor = action === 'submit_mold_photos' || action === 'submit_sample_photos'
-        ? roles.has('order_follower') && (row.handler_union_id || payload.handlerId) === session.unionId
+        ? hasProductionFollowerRole(roles) && (row.handler_union_id || payload.handlerId) === session.unionId
         : hasProductionOwnerRole(roles) && row.salesperson_union_id === session.unionId
       if (!allowedActor) throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
     }

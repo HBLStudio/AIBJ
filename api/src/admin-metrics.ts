@@ -82,8 +82,14 @@ export async function registerAdminMetricsRoutes(app: FastifyInstance, config: A
         pool!.query<{ count: string }>(
           `SELECT count(*)::text AS count FROM jobs WHERE status = 'dead_letter' AND dead_lettered_at >= now() - interval '24 hours'`,
         ),
-        pool!.query<{ count: string; oldest_age_seconds: number | null }>(
-          `SELECT count(*)::text AS count, EXTRACT(EPOCH FROM (now() - min(created_at)))::int AS oldest_age_seconds
+        pool!.query<{ count: string; affected_records: string; retrying: string; not_ready: string; timed_out: string; other_errors: string; oldest_age_seconds: number | null }>(
+          `SELECT count(*)::text AS count,
+             count(DISTINCT (job_type, payload->>'appToken', payload->>'tableId', payload->>'recordId')) FILTER (WHERE NULLIF(payload->>'recordId', '') IS NOT NULL)::text AS affected_records,
+             count(*) FILTER (WHERE status = 'retrying')::text AS retrying,
+             count(*) FILTER (WHERE status = 'retrying' AND last_error = 'Data not ready, please try again later')::text AS not_ready,
+             count(*) FILTER (WHERE status = 'retrying' AND last_error = 'external_request_timeout')::text AS timed_out,
+             count(*) FILTER (WHERE status = 'retrying' AND COALESCE(last_error, '') NOT IN ('Data not ready, please try again later', 'external_request_timeout'))::text AS other_errors,
+             EXTRACT(EPOCH FROM (now() - min(created_at)))::int AS oldest_age_seconds
            FROM jobs
            WHERE status IN ('pending', 'retrying', 'running')
              AND NULLIF(payload->>'eventId', '') IS NOT NULL
@@ -126,6 +132,13 @@ export async function registerAdminMetricsRoutes(app: FastifyInstance, config: A
         inbound: {
           pending: inboundPending,
           livePending: inboundLivePending,
+          affectedRecords: Number(inboundLive.rows[0]?.affected_records ?? 0),
+          retrying: Number(inboundLive.rows[0]?.retrying ?? 0),
+          retryReasons: [
+            { label: '飞书数据暂未就绪', count: Number(inboundLive.rows[0]?.not_ready ?? 0) },
+            { label: '飞书请求超时', count: Number(inboundLive.rows[0]?.timed_out ?? 0) },
+            { label: '其他读取或处理异常', count: Number(inboundLive.rows[0]?.other_errors ?? 0) },
+          ].filter(reason => reason.count > 0),
           residual: inboundResidual,
           processed: inboundSummary.byStatus.processed ?? 0,
           ignored: inboundSummary.byStatus.ignored ?? 0,

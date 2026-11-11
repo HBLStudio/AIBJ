@@ -227,10 +227,10 @@ test('timeout handler syncs the quote when Feishu already left 识别中', async
     if (url.includes('/auth/v3/tenant_access_token/internal')) {
       return new Response(JSON.stringify({ tenant_access_token: 'tenant-token' }), { status: 200 })
     }
-    if (url.includes('/records/rec-1')) {
+    if (url.includes('/records/batch_get')) {
       return new Response(JSON.stringify({
         code: 0,
-        data: { record: { record_id: 'rec-1', fields: { 识别状态: '识别成功' } } },
+        data: { records: [{ record_id: 'rec-1', fields: { 识别状态: '识别成功' } }] },
       }), { status: 200 })
     }
     throw new Error(`unexpected_feishu_request:${url}`)
