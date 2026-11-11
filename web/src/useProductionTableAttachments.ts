@@ -4,20 +4,36 @@ import { readableProductionOrderError } from './productionOrderErrors'
 import type { ProductionAttachment, ProductionDetail, ProductionListRecord } from './productionWorkspaceTypes'
 import { productionAttachmentError, PRODUCTION_ATTACHMENT_MAX_BYTES, type ProductionUploadSlot } from './productionTableAttachments'
 import { clearProductionAttachmentDraft, restoreProductionAttachmentDraft } from './productionAttachmentClear'
+import { productionAttachmentSaveDrafts, stageProductionAttachmentPaste, type ProductionImagePasteTarget, type ProductionAttachmentSnapshot } from './productionAttachmentPaste'
 
-export type ProductionAttachmentDraft = { record: ProductionListRecord; field: string; label: string; slot: ProductionUploadSlot; files: File[]; removals: ProductionAttachment[]; error?: string; clearUndo?: { files: File[]; removals: ProductionAttachment[] } }
+export type ProductionAttachmentDraft = { record: ProductionListRecord; field: string; label: string; slot: ProductionUploadSlot; files: File[]; removals: ProductionAttachment[]; error?: string; pasteMode?: 'replace' | 'append'; expectedAttachments?: string[]; clearUndo?: { files: File[]; removals: ProductionAttachment[] } }
 
-export function useProductionTableAttachments() {
+export function useProductionTableAttachments(onChange?: (before: ProductionAttachmentSnapshot, after: ProductionAttachmentSnapshot) => void) {
   const [drafts, setDrafts] = useState<Record<string, ProductionAttachmentDraft>>({})
   const draftRef = useRef(drafts)
   const busyRef = useRef(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
-  const update = (next: typeof drafts) => { draftRef.current = next; setDrafts(next) }
+  const [editingKey, setEditingKey] = useState<string | null>(null)
+  const mutationIds = useRef(new Map<string, { signature: string; id: string }>())
+  const update = (next: typeof drafts, remember = true) => {
+    if (remember) {
+      onChange?.(draftRef.current, next)
+      const keys = new Set([...Object.keys(draftRef.current), ...Object.keys(next)])
+      for (const key of keys) if (draftRef.current[key] !== next[key]) mutationIds.current.delete((next[key] ?? draftRef.current[key])!.record.id)
+    }
+    draftRef.current = next; setDrafts(next)
+  }
+  const stageImages = (targets: ProductionImagePasteTarget[]) => {
+    if (busyRef.current) throw new Error('正在保存，请稍后重试。')
+    update(stageProductionAttachmentPaste(draftRef.current, targets))
+    setNotice(null)
+  }
   const stage = (record: ProductionListRecord, field: string, label: string, slot: ProductionUploadSlot, incoming: File[]) => {
     if (busyRef.current || !incoming.length) return
     const key = record.id + ':' + field
     const draft = draftRef.current[key]
+    if (draft?.pasteMode) { try { stageImages([{ record, field, label, slot, files: incoming, mode: 'append' }]) } catch (reason) { setNotice(reason instanceof Error ? reason.message : '文件未添加，请重试。') }; return }
     const files = [...(draft?.files ?? []), ...incoming]
     const removals = slot === 'cadImages' ? [] : draft?.removals ?? []
     const existing = field === 'image' ? (record.productImages?.length ?? (record.image ? 1 : 0)) : record[field as 'customerLogos' | 'dxfFiles' | 'cadImages' | 'finalConfirmationImages']?.length ?? 0
@@ -34,7 +50,7 @@ export function useProductionTableAttachments() {
     const exists = current.removals.some((item) => item.fileToken === attachment.fileToken)
     const removals = exists ? current.removals.filter((item) => item.fileToken !== attachment.fileToken) : [...current.removals, attachment]
     const next = { ...draftRef.current }
-    if (current.files.length || removals.length) next[key] = { ...current, removals, error: undefined, clearUndo: undefined }; else delete next[key]
+    if (current.files.length || removals.length) next[key] = { ...current, removals, ...(current.pasteMode === 'replace' && exists ? { pasteMode: 'append' as const } : {}), error: undefined, clearUndo: undefined }; else delete next[key]
     update(next); setNotice(null)
   }
   const remove = (key: string, index: number) => {
@@ -61,24 +77,36 @@ export function useProductionTableAttachments() {
           if (!group) return
           const [id, entries] = group
           try {
+            const normalized = productionAttachmentSaveDrafts(entries.map(([, draft]) => draft))
+            const prepared = entries.map(([key], index) => [key, normalized[index]!] as const)
             const detail = await requestJson<ProductionDetail>('/api/production-workspace/' + encodeURIComponent(id))
-            for (const [, draft] of entries) {
-              const error = productionAttachmentError(draft.slot, draft.files, Math.max(0, (detail[draft.slot]?.length ?? 0) - draft.removals.length))
+            for (const [, draft] of prepared) {
+              const existing = draft.pasteMode === 'replace' ? 0 : draft.pasteMode ? (draft.expectedAttachments ?? []).filter((token) => !draft.removals.some((removed) => removed.fileToken === token)).length : Math.max(0, (detail[draft.slot]?.length ?? 0) - draft.removals.length)
+              const error = productionAttachmentError(draft.slot, draft.files, draft.pasteMode ? 0 : existing)
               if (error) throw new Error(error)
+              if (draft.pasteMode && draft.files.length + existing > 10) throw new Error('每个附件栏最多保存 10 个文件。')
             }
             const body = new FormData()
-            body.append('payload', JSON.stringify({ removeAttachments: entries.flatMap(([, draft]) => draft.removals.map((item) => ({ slot: draft.slot, fileToken: item.fileToken }))) }))
-            for (const [, draft] of entries) for (const file of draft.files) body.append(draft.slot, file)
+            const identity = prepared.map(([key, draft]) => [key, draft.files, draft.removals.map((item) => item.fileToken), draft.pasteMode, draft.expectedAttachments])
+            const signature = JSON.stringify(identity, (_key, value) => value instanceof File ? [value.name, value.size, value.lastModified] : value)
+            let mutation = mutationIds.current.get(id)
+            if (!mutation || mutation.signature !== signature) { mutation = { signature, id: crypto.randomUUID() }; mutationIds.current.set(id, mutation) }
+            body.append('payload', JSON.stringify({
+              removeAttachments: prepared.flatMap(([, draft]) => draft.removals.map((item) => ({ slot: draft.slot, fileToken: item.fileToken }))),
+              ...(prepared.some(([, draft]) => draft.pasteMode) ? { attachmentModes: Object.fromEntries(prepared.filter(([, draft]) => draft.pasteMode).map(([, draft]) => [draft.slot, draft.pasteMode])), expectedAttachments: Object.fromEntries(prepared.filter(([, draft]) => draft.pasteMode).map(([, draft]) => [draft.slot, draft.expectedAttachments ?? []])), attachmentMutationId: mutation.id } : {}),
+            }))
+            for (const [, draft] of prepared) for (const file of draft.files) body.append(draft.slot, file)
             await requestJson('/api/production-workspace/' + encodeURIComponent(id), { method: 'PATCH', body })
             const next = { ...draftRef.current }
             for (const [key] of entries) delete next[key]
-            update(next)
+            update(next, false)
+            mutationIds.current.delete(id)
             savedCount += entries.length
           } catch (reason) {
             const error = reason instanceof Error && !('status' in reason) ? reason.message : readableProductionOrderError(reason, '附件保存失败，文件已保留，请点击保存重试。')
             const next = { ...draftRef.current }
             for (const [key, draft] of entries) next[key] = { ...draft, error }
-            update(next)
+            update(next, false)
           }
         }
       }))
@@ -96,8 +124,8 @@ export function useProductionTableAttachments() {
     update(next); setNotice(null)
   }
   const hasPending = () => Object.values(draftRef.current).some((draft) => draft.files.length || draft.removals.length)
-  const discardAll = () => { if (!busyRef.current) { update({}); setNotice(null) } }
-  return { drafts, stage, remove, toggleRemoval, toggleClear, saveAll, discardAll, hasPending, busy, notice, clearNotice: () => setNotice(null), pendingCount: Object.values(drafts).filter((draft) => draft.files.length || draft.removals.length).length }
+  const discardAll = () => { if (!busyRef.current) { mutationIds.current.clear(); update({}, false); setNotice(null) } }
+  return { drafts, stage, stageImages, editingKey, setEditingKey, snapshot: () => draftRef.current, restore: (next: ProductionAttachmentSnapshot) => { if (!busyRef.current) { mutationIds.current.clear(); update(next, false) } }, remove, toggleRemoval, toggleClear, saveAll, discardAll, hasPending, busy, notice, showNotice: (text: string) => setNotice(text), clearNotice: () => setNotice(null), pendingCount: Object.values(drafts).filter((draft) => draft.files.length || draft.removals.length).length }
 }
 
 export type ProductionTableAttachments = ReturnType<typeof useProductionTableAttachments>

@@ -15,6 +15,7 @@ export function ProductionTableSpecialCell({ field, label, record, access, attac
   if (!action) return <span title={reason} className="flex min-h-9 items-center justify-center"><span className="min-w-0 flex-1">{children}</span></span>
   if (!upload) return <div className={action === 'attachment' ? 'production-attachment-content' : 'min-w-0'} title={action === 'workflow' ? '流程字段，请通过操作列办理。' : reason}>{children}</div>
   return <div className="production-attachment-content group/special" data-attachment-toolbar="true">
+    {focused && attachments.editingKey === record.id + ':' + field && <span className="text-center text-[11px] text-brand" data-production-image-editing>图片编辑中 · 粘贴追加</span>}
     <div className="production-attachment-add">
       {focused && <button type="button" title={`添加${label}`} aria-label={'上传 ' + label + ' ' + (record.businessId || record.id)} disabled={disabled} onClick={(event) => { event.stopPropagation(); input.current?.click() }} className="grid size-6 shrink-0 place-items-center rounded text-[#7b9690] transition-colors hover:bg-[#e8f5ef] hover:text-[#087f68] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]/30 disabled:opacity-40"><Plus size={15} aria-hidden="true" /></button>}
     </div>

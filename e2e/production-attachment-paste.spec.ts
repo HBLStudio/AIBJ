@@ -46,7 +46,7 @@ test('pasted images remain editable until removed or explicitly saved', async ({
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await cell(page, 'customerLogos', 2).getByRole('button', { name: /^移除待保存文件 / }).click()
   await expect(cell(page, 'customerLogos', 2)).not.toContainText('待保存')
-  await expect(page.getByRole('button', { name: /^保存/ })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /^保存/ })).toHaveCount(0)
 })
 
 test('paste respects ownership, read-only attachment sources, current pointer and modal boundaries', async ({ page }) => {
@@ -66,7 +66,7 @@ test('paste respects ownership, read-only attachment sources, current pointer an
   expect(await pasteFiles(page, [{ name: 'spec.pdf', type: 'application/pdf' }])).toBe(false)
   await page.getByRole('button', { name: '关闭图片预览' }).click()
   expect(f.writes).toHaveLength(0)
-  await expect(page.getByRole('button', { name: /^保存/ })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /^保存/ })).toHaveCount(0)
 })
 
 test('plain text and focused text editing are not intercepted by hovered file cells', async ({ page }) => {
@@ -87,7 +87,7 @@ test('plain text and focused text editing are not intercepted by hovered file ce
   })
   expect(filePrevented).toBe(false)
   await page.locator('textarea').press('Escape')
-  await expect(page.getByRole('button', { name: /^保存/ })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /^保存/ })).toHaveCount(0)
 })
 
 test('same order files are grouped and a failed order retains files without repeating successful uploads', async ({ page }) => {
@@ -112,16 +112,19 @@ test('same order files are grouped and a failed order retains files without repe
   await expect(cell(page, 'image')).not.toContainText('待保存')
   await expect(cell(page, 'dxfFiles', 1)).toContainText('retry.pdf')
   await expect(cell(page, 'dxfFiles', 1).getByRole('alert')).toBeVisible()
-  await page.getByRole('alert').filter({ hasText: f.records[1].businessId }).getByRole('button', { name: '定位', exact: true }).click()
-  await expect(cell(page, 'dxfFiles', 1)).toBeFocused()
-  await expect(cell(page, 'dxfFiles', 1)).toHaveClass(/production-column-navigation-flash/)
+  await page.getByRole('button', { name: '查看修改', exact: true }).click()
+  const review = page.getByRole('dialog')
+  await expect(review).toContainText(f.records[1].businessId)
+  await expect(review).toContainText('retry.pdf')
+  await expect(review.getByRole('alert')).toBeVisible()
+  await review.getByRole('button', { name: '关闭弹窗', exact: true }).click()
   await expect(cell(page, 'dxfFiles', 1)).toContainText('retry.pdf')
   expect(uploads).toHaveLength(2)
   fail = false
   await saveChanges(page)
   expect(uploads).toHaveLength(3)
   expect(uploads.filter((item) => item.id === f.records[0].id)).toHaveLength(1)
-  await expect(page.getByRole('button', { name: /^保存/ })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /^保存/ })).toHaveCount(0)
 })
 
 test('invalid file types and count limits preserve the files already staged', async ({ page }) => {
@@ -129,15 +132,16 @@ test('invalid file types and count limits preserve the files already staged', as
   await cell(page, 'image').hover()
   await pasteFiles(page, [{ name: 'wrong.pdf', type: 'application/pdf' }])
   await expect(page.getByRole('alert').filter({ hasText: '此栏仅支持图片文件' })).toBeVisible()
-  await expect(page.getByRole('button', { name: /^保存/ })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /^保存/ })).toHaveCount(0)
   await cell(page, 'dxfFiles').hover()
   await pasteFiles(page, Array.from({ length: 10 }, (_, i) => ({ name: 'part-' + i + '.dxf', type: 'application/dxf' })))
   await expect(cell(page, 'dxfFiles')).toContainText('待保存 10 个')
-  await pasteFiles(page, [{ name: 'overflow.dxf', type: 'application/dxf' }])
+  await cell(page, 'dxfFiles').hover()
+  expect(await pasteFiles(page, [{ name: 'overflow.dxf', type: 'application/dxf' }])).toBe(true)
   await expect(page.getByRole('alert').filter({ hasText: '最多保存 10 个文件' })).toBeVisible()
   await expect(cell(page, 'dxfFiles')).not.toContainText('overflow.dxf')
-  for (let i = 0; i < 10; i++) await cell(page, 'dxfFiles').getByRole('button', { name: /^移除待保存文件 / }).first().click()
-  await expect(page.getByRole('button', { name: /^保存/ })).toBeDisabled()
+  for (let i = 0; i < 10; i++) await cell(page, 'dxfFiles').getByRole('button', { name: /^移除待保存文件 / }).first().press('Enter')
+  await expect(page.getByRole('button', { name: /^保存/ })).toHaveCount(0)
 })
 
 test('CAD clipboard PDF follows the current follower permission and replaces ten existing files', async ({ page }) => {
@@ -169,5 +173,5 @@ test('pending attachments trigger the shared leave warning and survive cancellat
   await dialog.getByRole('button', { name: '继续编辑' }).click()
   await expect(cell(page, 'image')).toContainText('keep.png')
   await cell(page, 'image').getByRole('button', { name: /^移除待保存文件 / }).click()
-  await expect(page.getByRole('button', { name: /^保存/ })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /^保存/ })).toHaveCount(0)
 })

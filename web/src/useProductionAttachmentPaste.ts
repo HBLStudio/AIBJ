@@ -29,6 +29,7 @@ export function useProductionAttachmentPaste(table: RefObject<HTMLDivElement | n
     const blur = () => { position = null; clear() }
     const paste = (event: ClipboardEvent) => {
       const target = event.target
+      if (table.current?.querySelector('td[data-production-active-cell=true],td[data-production-range-selected=true]')) return
       if (productionClipboardHasMatrix(event.clipboardData?.getData('text/html') ?? '')) return
       if (event.defaultPrevented || latest.current.busy || document.querySelector('[role="dialog"], [role="listbox"], [role="menu"]') || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || target instanceof HTMLInputElement && target.type !== 'file' || target instanceof HTMLElement && target.isContentEditable) return
       const cell = locate()

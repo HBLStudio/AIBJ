@@ -10,6 +10,11 @@ import { productionCellEditor, productionCellInputValue, type ProductionTableAcc
 import type { ProductionTableEditing } from './useProductionTableEditing'
 import type { ProductionCellRange } from './productionCellSelection'
 import type { ProductionListRecord } from './productionWorkspaceTypes'
+import { resolveProductionImageClipboard } from './productionImageClipboard'
+import { productionClipboardFiles } from './productionTableAttachments'
+import { productionTableUploadSlot } from './productionTableFieldPolicy'
+import { productionFieldById } from './productionWorkspaceTypes'
+import { productionAttachmentFiles } from './productionAttachmentClear'
 
 export type ProductionClipboardOptions = { access: ProductionTableAccess; editing: ProductionTableEditing; notify: (tone: 'success' | 'failure', title: string, detail?: string, duration?: number) => void }
 type Plan = NonNullable<ReturnType<typeof planProductionCellPaste>>
@@ -20,6 +25,7 @@ export function useProductionCellPaste(rows: ProductionListRecord[], fields: str
   const [preview, setPreview] = useState<Pending | null>(null)
   const [report, setReport] = useState<Report | null>(null)
   const busy = useRef(false)
+  const excelTarget = useRef<{ destination: ProductionCellRange; point: ProductionCellRange['anchor']; signature: string; table: HTMLElement } | null>(null)
   const latest = useRef({ rows, fields, clipboard, select })
   latest.current = { rows, fields, clipboard, select }
   const signature = () => JSON.stringify([latest.current.rows.map((row) => row.id), latest.current.fields])
@@ -47,7 +53,9 @@ export function useProductionCellPaste(rows: ProductionListRecord[], fields: str
     try {
       const plan = planFor(pending.destination, pending.data, pending.sourceRow)
       if (!plan) return
-      const result = await clipboard.editing.fillCells(plan.targets, clipboard.editing.active ?? pending.destination.anchor.row + ':' + pending.destination.anchor.field, true)
+      const imageBaseline = (value: Plan) => JSON.stringify(value.imageTargets.map((target) => [target.record.id, target.field, productionAttachmentFiles(target.record, target.field).map((file) => file.fileToken)]))
+      if (imageBaseline(plan) !== imageBaseline(pending.plan)) throw new Error('预览后目标图片已变化，请重新粘贴并核对原图。')
+      const result = await clipboard.editing.pasteCells(plan.targets, plan.imageTargets, clipboard.editing.active ?? pending.destination.anchor.row + ':' + pending.destination.anchor.field)
       const issues = [...plan.issues, ...result.skippedTargets.map(({ target, reason }) => ({ sourceRow: 0, sourceColumn: 0, targetRow: rows.findIndex((row) => row.id === target.record.id) + 1, recordLabel: target.record.businessId || target.record.id, fieldLabel: target.label, reason }))]
       setReport(issues.length || plan.normalizations.length ? { staged: result.staged, unchanged: plan.unchanged, issues, normalizations: plan.normalizations, mode: pending.mode } : null)
       const selected = pending.selection ?? plan.range
@@ -64,7 +72,7 @@ export function useProductionCellPaste(rows: ProductionListRecord[], fields: str
   }
   const prepare = (pending: Pending) => {
     setReport(null)
-    if (pending.plan.targets.length && (pending.previewReason || pending.plan.issues.length || pending.plan.normalizations.length)) setPreview(pending)
+    if ((pending.plan.targets.length || pending.plan.imageTargets.length) && (pending.previewReason || pending.plan.issues.length || pending.plan.normalizations.length || pending.plan.imageTargets.length > 1)) setPreview(pending)
     else void apply(pending)
   }
   const pasteInEditor = (target: HTMLInputElement | HTMLTextAreaElement, text: string, html: string) => {
@@ -85,10 +93,11 @@ export function useProductionCellPaste(rows: ProductionListRecord[], fields: str
     if (!clipboard) return
     const text = event.clipboardData.getData('text/plain')
     const html = event.clipboardData.getData('text/html')
-    if (event.clipboardData.files.length && !/<table[\s>]/i.test(html)) return
-    if (!event.clipboardData.types.includes('text/plain') && !/<table[\s>]/i.test(html)) return
+    const files = productionClipboardFiles(event.clipboardData)
+    if (!files.length && !event.clipboardData.types.includes('text/plain') && !/<table[\s>]/i.test(html)) return
     const target = event.target
     if ((target instanceof HTMLInputElement && target.type !== 'checkbox' || target instanceof HTMLTextAreaElement) && !target.hasAttribute('data-production-input-sink')) {
+      if (files.length && !/<table[\s>]/i.test(html)) return
       if (target.disabled || target.readOnly || !target.closest('td[data-production-field]')) return
       event.preventDefault()
       if (busy.current || clipboard.editing.batchSaving || clipboard.editing.saving) { clipboard.notify('failure', '无法粘贴', '正在保存，请稍后重试。'); return }
@@ -99,15 +108,43 @@ export function useProductionCellPaste(rows: ProductionListRecord[], fields: str
     let destination = range ?? (cellAnchor ? { anchor: cellAnchor, focus: cellAnchor } : focusedCell ? { anchor: focusedCell, focus: focusedCell } : null)
     if (target instanceof Element && target.closest('select,input[type="checkbox"],[contenteditable="true"],[role="combobox"]')) destination = cellAnchor ? { anchor: cellAnchor, focus: cellAnchor } : null
     if (!destination) return
+    if (files.length && !/<table[\s>]/i.test(html) && cellAnchor) {
+      const record = rows.find((row) => row.id === cellAnchor.row)
+      const slot = record && productionTableUploadSlot(cellAnchor.field, record, clipboard.access)
+      if (record && (slot === 'dxfFiles' || slot === 'cadImages' && files.some((file) => !file.type.startsWith('image/')))) {
+        event.preventDefault()
+        clipboard.editing.attachments.stage(record, cellAnchor.field, productionFieldById.get(cellAnchor.field)?.label ?? cellAnchor.field, slot, files)
+        return
+      }
+    }
     event.preventDefault()
     if (busy.current || clipboard.editing.batchSaving || clipboard.editing.saving) { clipboard.notify('failure', '无法粘贴', '正在保存，请稍后重试。'); return }
-    try {
-      const data = parseProductionClipboardData(text, html)
-      const resolved = productionPasteDestination(destination, cellAnchor ?? focusedCell ?? destination.anchor, rows, fields, data)
-      const plan = planFor(resolved.destination, data)
-      if (!plan) return
-      prepare({ ...resolved, data, signature: signature(), table: event.currentTarget, plan, mode: 'paste', originalSelection: destination, originalFocus: cellAnchor ?? focusedCell ?? destination.anchor })
-    } catch (reason) { clipboard.notify('failure', '粘贴失败', reason instanceof Error ? reason.message : '请检查内容后重试。') }
+    const table = event.currentTarget
+    const originalSignature = signature()
+    const point = cellAnchor ?? focusedCell ?? destination.anchor
+    const originalDestination = destination
+    const imageMode = originalDestination.anchor.row === originalDestination.focus.row && originalDestination.anchor.field === originalDestination.focus.field && clipboard.editing.attachments.editingKey === point.row + ':' + point.field ? 'append' : 'replace'
+    busy.current = true
+    void (async () => {
+      let handedOff = false
+      try {
+        const data = parseProductionClipboardData(text, html)
+        const resolvedImages = await resolveProductionImageClipboard({ text, html, files }, data.cells)
+        if (signature() !== originalSignature) throw new Error('读取图片期间列表行列已变化，请重新选择目标。')
+        const resolvedKeys = new Set(resolvedImages.images.map((image) => image.row + ':' + image.column))
+        const errorKeys = new Set(resolvedImages.issues.map((issue) => issue.row + ':' + issue.column))
+        data.unsupported = [...(data.unsupported ?? []).filter((issue) => !resolvedKeys.has(issue.row + ':' + issue.column) && !errorKeys.has(issue.row + ':' + issue.column)), ...resolvedImages.issues]
+        data.images = resolvedImages.images
+        data.imageMode = imageMode
+        const resolved = productionPasteDestination(originalDestination, point, rows, fields, data)
+        const plan = planFor(resolved.destination, data)
+        if (!plan) return
+        busy.current = false
+        handedOff = true
+        prepare({ ...resolved, data, signature: originalSignature, table, plan, mode: 'paste', originalSelection: originalDestination, originalFocus: point })
+      } catch (reason) { clipboard.notify('failure', '粘贴失败', reason instanceof Error ? reason.message : '请检查内容后重试。') }
+      finally { if (!handedOff) busy.current = false }
+    })()
   }
   const fillDown = (point: ProductionCellRange['anchor'], table: HTMLElement) => {
     if (!clipboard || busy.current || clipboard.editing.batchSaving || clipboard.editing.saving) return
@@ -119,6 +156,25 @@ export function useProductionCellPaste(rows: ProductionListRecord[], fields: str
       if (plan) prepare({ ...source, data, signature: signature(), table, plan, mode: 'fill', selection: selected, originalFocus: point })
     } catch (reason) { clipboard.notify('failure', '无法向下填充', reason instanceof Error ? reason.message : '请检查选区。') }
   }
+  const beginExcel = () => {
+    const destination = range ?? (focusedCell ? { anchor: focusedCell, focus: focusedCell } : null)
+    if (!destination) { excelTarget.current = null; return }
+    const point = focusedCell ?? destination.anchor
+    const cell = Array.from(document.querySelectorAll<HTMLElement>('td[data-production-field]')).find((node) => node.dataset.productionField === point.field && node.closest<HTMLElement>('[data-production-record]')?.dataset.productionRecord === point.row)
+    const table = cell?.closest('table')
+    excelTarget.current = table ? { destination, point, table, signature: signature() } : null
+  }
+  const completeExcel = (data: ProductionClipboardData) => {
+    const target = excelTarget.current
+    if (!target || !clipboard) throw new Error('请先在生产列表选中目标图片格，再读取原Excel。')
+    if (busy.current || clipboard.editing.batchSaving || clipboard.editing.saving) throw new Error('正在保存，请稍后重试。')
+    if (signature() !== target.signature) throw new Error('读取文件期间列表行列已变化，请关闭后重新选择目标。')
+    const resolved = productionPasteDestination(target.destination, target.point, rows, fields, data)
+    const plan = planFor(resolved.destination, { ...data, imageMode: 'replace' })
+    if (!plan) throw new Error('目标单元格已不可用，请重新选择。')
+    setReport(null)
+    setPreview({ ...resolved, previewReason: resolved.previewReason ?? '已按原Excel区域保留行列位置，请核对图片与目标生产单。', data: { ...data, imageMode: 'replace' }, signature: target.signature, table: target.table, plan, mode: 'paste', originalSelection: target.destination, originalFocus: target.point })
+  }
   const cancel = () => {
     if (preview) {
       const active = preview.originalFocus ?? preview.destination.anchor
@@ -127,7 +183,10 @@ export function useProductionCellPaste(rows: ProductionListRecord[], fields: str
     }
     setPreview(null)
   }
-  return { onPaste, fillDown, preview, report, confirm: () => { if (preview) void apply(preview) }, cancel, clearReport: () => setReport(null) }
+  const imageDestination = focusedCell ?? range?.anchor
+  const imageRecord = rows.find((row) => row.id === imageDestination?.row)
+  const canReadExcel = Boolean(clipboard && imageDestination && imageRecord && productionTableUploadSlot(imageDestination.field, imageRecord, clipboard.access) && !clipboard.editing.batchSaving && !clipboard.editing.saving)
+  return { onPaste, fillDown, beginExcel, completeExcel, canReadExcel, excelOwner: imageDestination?.row, preview, report, confirm: () => { if (preview) void apply(preview) }, cancel, clearReport: () => setReport(null) }
 }
 
 export type ProductionCellPaste = ReturnType<typeof useProductionCellPaste>

@@ -5,12 +5,21 @@ import { readableProductionOrderError } from './productionOrderErrors'
 import { productionCellInputValue, productionCellPatch, type ProductionCellEditor } from './productionTableEditing'
 import type { ProductionListRecord } from './productionWorkspaceTypes'
 import type { ProductionFillTarget } from './productionTableFill'
-import { ProductionDraftHistory, productionDraftSnapshot, type ProductionDraftSnapshot } from './productionDraftHistory'
+import { productionDraftSnapshot, type ProductionDraftSnapshot } from './productionDraftHistory'
+import { ProductionWorkspaceDraftHistory } from './productionWorkspaceDraftHistory'
+import { stageProductionAttachmentPaste, type ProductionImagePasteTarget, type ProductionAttachmentSnapshot } from './productionAttachmentPaste'
 
 export type ProductionCellDraft = { record: ProductionListRecord; field: string; label: string; editor: ProductionCellEditor; original: string; value: string; status: 'editing' | 'pending' | 'saving' | 'error' | 'saved'; error?: string; baseSaved?: boolean }
 
 export function useProductionTableEditing(onSaved: () => Promise<unknown>, records: ProductionListRecord[]) {
-  const attachments = useProductionTableAttachments()
+  const history = useRef(new ProductionWorkspaceDraftHistory())
+  const historyBatch = useRef(false)
+  const attachments = useProductionTableAttachments((before, after) => {
+    if (!historyBatch.current) {
+      history.current.record({ cells: draftRef.current, attachments: before }, { cells: draftRef.current, attachments: after })
+      updateHistory((version) => version + 1)
+    }
+  })
   const [drafts, setDrafts] = useState<Record<string, ProductionCellDraft>>({})
   const draftRef = useRef(drafts)
   const chains = useRef(new Map<string, Promise<boolean>>())
@@ -21,14 +30,16 @@ export function useProductionTableEditing(onSaved: () => Promise<unknown>, recor
   const savedSnapshots = useRef(new Map<string, ProductionListRecord[]>())
   const [active, setActive] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
-  const history = useRef(new ProductionDraftHistory())
   const transaction = useRef<{ key: string; before: ProductionDraftSnapshot } | null>(null)
   const [, updateHistory] = useState(0)
+  const recordHistory = (before: ProductionDraftSnapshot, after: ProductionDraftSnapshot, beforeAttachments: ProductionAttachmentSnapshot = attachments.snapshot()) => {
+    if (!historyBatch.current) history.current.record({ cells: before, attachments: beforeAttachments }, { cells: after, attachments: attachments.snapshot() })
+  }
   const historyContext = useRef('')
   const resetHistory = () => { history.current.clear(); transaction.current = null; updateHistory((version) => version + 1) }
   const commitTransaction = (key: string) => {
     if (transaction.current?.key !== key) return
-    history.current.record(transaction.current.before, draftRef.current)
+    recordHistory(transaction.current.before, draftRef.current)
     transaction.current = null
     updateHistory((version) => version + 1)
   }
@@ -173,8 +184,23 @@ export function useProductionTableEditing(onSaved: () => Promise<unknown>, recor
       patch(key, target.value.trim() === original.trim() ? baseSaved ? { ...target, original, status: 'saved', baseSaved } : null : { ...target, original, status: 'pending', baseSaved })
       result.staged++
     }
-    if (result.staged) { setSaved(false); history.current.record(before, draftRef.current); updateHistory((version) => version + 1) }
+    if (result.staged) { setSaved(false); recordHistory(before, draftRef.current); updateHistory((version) => version + 1) }
     return result
+  }
+  const pasteCells = async (targets: ProductionFillTarget[], images: ProductionImagePasteTarget[], sourceKey: string) => {
+    if (batchSavingRef.current || chains.current.size || attachments.busy) throw new Error('正在保存，请稍后重试。')
+    stageProductionAttachmentPaste(attachments.snapshot(), images)
+    finish(sourceKey)
+    const before = { cells: productionDraftSnapshot(draftRef.current), attachments: attachments.snapshot() }
+    historyBatch.current = true
+    try {
+      const result = await fillCells(targets, sourceKey, true)
+      attachments.stageImages(images)
+      history.current.record(before, { cells: draftRef.current, attachments: attachments.snapshot() })
+      updateHistory((version) => version + 1)
+      if (images.length) setSaved(false)
+      return { ...result, staged: result.staged + images.length }
+    } finally { historyBatch.current = false }
   }
 
   const travel = (direction: 'undo' | 'redo') => {
@@ -182,8 +208,9 @@ export function useProductionTableEditing(onSaved: () => Promise<unknown>, recor
     if (transaction.current) finish(transaction.current.key)
     const next = history.current[direction]()
     if (!next) return false
-    draftRef.current = next
-    setDrafts(next)
+    draftRef.current = next.cells
+    setDrafts(next.cells)
+    attachments.restore(next.attachments)
     setActive(null)
     setSaved(false)
     updateHistory((version) => version + 1)
@@ -191,7 +218,7 @@ export function useProductionTableEditing(onSaved: () => Promise<unknown>, recor
   }
 
   return {
-    active, drafts, saving, batchSaving, pendingCount, failures, saved, hasUnsaved, hasPending, save, saveAll, discardAll, finish, fillCells, attachments,
+    active, drafts, saving, batchSaving, pendingCount, failures, saved, hasUnsaved, hasPending, save, saveAll, discardAll, finish, fillCells, pasteCells, attachments,
     canUndo: history.current.canUndo || Boolean(transaction.current && active && drafts[active] && drafts[active].value.trim() !== drafts[active].original.trim()),
     canRedo: history.current.canRedo,
     undo: () => travel('undo'), redo: () => travel('redo'),
@@ -217,7 +244,7 @@ export function useProductionTableEditing(onSaved: () => Promise<unknown>, recor
       } else {
         const before = productionDraftSnapshot(draftRef.current)
         patch(key, draft?.baseSaved ? { ...draft, value: draft.original, status: 'saved', error: undefined } : null)
-        history.current.record(before, draftRef.current)
+        recordHistory(before, draftRef.current)
       }
       updateHistory((version) => version + 1)
       setActive((current) => current === key ? null : current)

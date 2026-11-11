@@ -1,7 +1,7 @@
 import { parseSelectionTsv } from './dataWorkspaceSelection'
 import { productionClipboardDisplayNumber } from './productionClipboardNumber'
 
-export type ProductionClipboardData = { cells: string[][]; numbers?: (string | undefined)[][]; numberSources?: ('display' | undefined)[][]; unsupported?: { row: number; column: number; reason: string }[] }
+export type ProductionClipboardData = { cells: string[][]; numbers?: (string | undefined)[][]; numberSources?: ('display' | undefined)[][]; unsupported?: { row: number; column: number; reason: string }[]; images?: { row: number; column: number; files: File[] }[]; imageMode?: 'replace' | 'append' }
 export const PRODUCTION_CLIPBOARD_MAX_ROWS = 200
 export const PRODUCTION_CLIPBOARD_MAX_CELLS = 10000
 const MAX_CHARACTERS = 2_000_000
@@ -96,7 +96,9 @@ function htmlClipboardData(html: string): ProductionClipboardData | null {
 }
 
 export function parseProductionClipboardData(text: string, html = ''): ProductionClipboardData {
-  if (text.length + html.length > MAX_CHARACTERS) throw new Error('剪贴板内容过大，请分批复制（最多 200 万字符）。')
+  const imageHtml = /<(?:img|v:imagedata|imagedata)[\s>]/i.test(html)
+  if (text.length > MAX_CHARACTERS || !imageHtml && text.length + html.length > MAX_CHARACTERS) throw new Error('剪贴板内容过大，请分批复制（文字最多 200 万字符）。')
+  if (imageHtml && html.length > 24 * 1024 * 1024) throw new Error('剪贴板图片内容过大，请分批复制。')
   const table = htmlClipboardData(html)
   if (table) {
     // Native Excel HTML indents text after <br>; its quoted TSV retains actual whitespace.

@@ -3,6 +3,8 @@ import type { ProductionCellRange } from './productionCellSelection'
 import { productionCellEditor, productionCellInputValue, productionCellPatch, type ProductionTableAccess } from './productionTableEditing'
 import type { ProductionFillTarget } from './productionTableFill'
 import { productionFieldById, type ProductionListRecord } from './productionWorkspaceTypes'
+import { productionTableUploadSlot } from './productionTableFieldPolicy'
+import type { ProductionImagePasteTarget } from './productionAttachmentPaste'
 
 export type ProductionPasteIssue = { sourceRow: number; sourceColumn: number; targetRow: number; recordLabel: string; fieldLabel: string; reason: string }
 export type ProductionPasteNormalization = ProductionPasteIssue & { before: string; after: string }
@@ -35,6 +37,9 @@ export function planProductionCellPaste(range: ProductionCellRange | null, recor
   const rowStart = Math.min(rowA, rowB)
   const colStart = Math.min(colA, colB)
   const targets: ProductionFillTarget[] = []
+  const imageTargets: ProductionImagePasteTarget[] = []
+  const images = new Map(data.images?.map((image) => [image.row + ':' + image.column, image.files]))
+  const multiTarget = rowA !== rowB || colA !== colB
   const issues: ProductionPasteIssue[] = []
   const normalizations: ProductionPasteNormalization[] = []
   const businessFields = new Set<string>()
@@ -47,6 +52,15 @@ export function planProductionCellPaste(range: ProductionCellRange | null, recor
       const editor = record && field ? productionCellEditor(field, record, access) : null
       const issue = (reason: string) => { skipped++; issues.push({ sourceRow: rowOffset + 1, sourceColumn: colOffset + 1, targetRow: rowStart + rowOffset + 1, recordLabel: record?.businessId || record?.sku || record?.id || '当前页外', fieldLabel: field ? productionFieldById.get(field)?.label ?? field : '可见列外', reason }) }
       const unsupportedReason = unsupported.get(scalar ? '0:0' : rowOffset + ':' + colOffset)
+      const imageFiles = images.get(scalar ? '0:0' : rowOffset + ':' + colOffset)
+      if (imageFiles?.length) {
+        if (scalar && (rowOffset || colOffset)) { issue('单张图片不自动铺满选区，已保留此格原内容'); continue }
+        const slot = record && field ? productionTableUploadSlot(field, record, access) : null
+        if (!record || !field || !slot) { issue(!record ? '超出当前页，不跨页写入' : !field ? '超出当前可见列' : '当前角色或流程状态下图片不可编辑'); continue }
+        if (!['productImages', 'customerLogos', 'cadImages', 'finalConfirmationImages', 'dxfFiles'].includes(slot)) { issue('当前列不支持图片粘贴'); continue }
+        imageTargets.push({ record, field, label: productionFieldById.get(field)?.label ?? field, slot, files: imageFiles, mode: scalar && !multiTarget ? data.imageMode ?? 'replace' : 'replace' })
+        continue
+      }
       if (unsupportedReason) { issue(unsupportedReason); continue }
       if (!record || !field || !editor) { issue(!record ? '超出当前页，不跨页写入' : !field ? '超出当前可见列' : '当前角色或流程状态下只读'); continue }
       const label = productionFieldById.get(field)?.label ?? field
@@ -74,5 +88,5 @@ export function planProductionCellPaste(range: ProductionCellRange | null, recor
   }
   const rowEnd = Math.min(records.length - 1, rowStart + grid.length - 1)
   const colEnd = Math.min(fields.length - 1, colStart + Math.max(...grid.map((line) => line.length)) - 1)
-  return { targets, skipped, unchanged, issues, normalizations, range: { anchor: { row: records[rowStart]!.id, field: fields[colStart]! }, focus: { row: records[rowEnd]!.id, field: fields[colEnd]! } } }
+  return { targets, imageTargets, skipped, unchanged, issues, normalizations, range: { anchor: { row: records[rowStart]!.id, field: fields[colStart]! }, focus: { row: records[rowEnd]!.id, field: fields[colEnd]! } } }
 }

@@ -9,6 +9,7 @@ import { useProductionCellClear } from './useProductionCellClear'
 import { openProductionCell, typeIntoProductionCell } from './productionCellActivation'
 import { productionClipboardCopyWarning, productionClipboardHtmlCell } from './productionClipboardHtml'
 import { revealProductionCell } from './productionCellViewport'
+import { productionTableUploadSlot } from './productionTableFieldPolicy'
 
 export type ProductionCellRange = { anchor: { row: string; field: string }; focus: { row: string; field: string } }
 type CellValue = (field: string, record: ProductionListRecord) => string
@@ -115,6 +116,11 @@ export async function productionRangeHtmlWithEmbeddedImages(range: ProductionCel
 export function useProductionCellSelection(rows: ProductionListRecord[], fields: string[], rowSelection?: { ids: ReadonlySet<string>; clear: () => void }, clipboard?: ClipboardOptions) {
   const [range, setRange] = useState<ProductionCellRange | null>(null)
   const [focusedCell, setFocusedCell] = useState<{ row: string; field: string } | null>(null)
+  const attachmentEditing = clipboard?.editing.attachments
+  const attachmentKey = attachmentEditing?.editingKey
+  useEffect(() => {
+    if (attachmentKey && (!focusedCell || attachmentKey !== focusedCell.row + ':' + focusedCell.field || range && (range.anchor.row !== range.focus.row || range.anchor.field !== range.focus.field))) attachmentEditing?.setEditingKey(null)
+  }, [attachmentKey, attachmentEditing, focusedCell, range])
   const dragging = useRef(false)
   const dragOrigin = useRef<{ row: string; field: string } | null>(null)
   const suppressClick = useRef(false)
@@ -152,6 +158,7 @@ export function useProductionCellSelection(rows: ProductionListRecord[], fields:
   const onCellPointerDown = useCallback((event: ReactPointerEvent<HTMLElement>, row: string, field: string) => {
     if (event.button !== 0) return
     suppressClick.current = false
+    clipboard?.editing.attachments.setEditingKey(null)
     setFocusedCell({ row, field })
     const target = event.target as HTMLElement
     if (target.closest('[data-production-readonly-viewer]')) return
@@ -179,7 +186,7 @@ export function useProductionCellSelection(rows: ProductionListRecord[], fields:
     rowSelection?.clear()
     suppressClick.current = Boolean(editTrigger)
     selectCell(row, field, event.shiftKey)
-  }, [selectCell, range, rows, fields, rowSelection, startAutoscroll])
+  }, [selectCell, range, rows, fields, rowSelection, startAutoscroll, clipboard])
   const onCellPointerEnter = useCallback((row: string, field: string) => {
     const anchor = dragOrigin.current
     if (!dragging.current || !anchor || anchor.row === row && anchor.field === field) return
@@ -203,8 +210,19 @@ export function useProductionCellSelection(rows: ProductionListRecord[], fields:
   const onDoubleClick = useCallback((event: ReactMouseEvent<HTMLElement>) => {
     if (!(event.target instanceof HTMLElement) || event.target.closest('button,a,input,textarea,select,[role=combobox],[contenteditable=true]')) return
     const cell = event.target.closest<HTMLElement>('td[data-production-field]')
-    if (cell && event.currentTarget.contains(cell)) { event.preventDefault(); event.stopPropagation(); openProductionCell(cell) }
-  }, [])
+    if (cell && event.currentTarget.contains(cell)) {
+      const point = productionClipboardAnchor(cell)
+      const record = rows.find((row) => row.id === point?.row)
+      if (point && record && clipboard && productionTableUploadSlot(point.field, record, clipboard.access)) {
+        if (clipboard.editing.batchSaving || clipboard.editing.saving) return
+        selectCell(point.row, point.field)
+        setFocusedCell(point)
+        clipboard.editing.attachments.setEditingKey(point.row + ':' + point.field)
+        cell.focus({ preventScroll: true })
+      } else openProductionCell(cell)
+      event.preventDefault(); event.stopPropagation()
+    }
+  }, [rows, clipboard, selectCell])
   const onCompositionStartCapture = useCallback((event: React.CompositionEvent<HTMLElement>) => {
     if (!clipboard || clipboard.editing.batchSaving || clipboard.editing.saving || !(event.target instanceof HTMLElement) || event.target.closest('input,textarea,select,[contenteditable=true]')) return
     const point = productionClipboardAnchor(productionClipboardCell(event.currentTarget, event.target))

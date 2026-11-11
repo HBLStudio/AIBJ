@@ -29,7 +29,7 @@ export function ProductionAttachmentDraftCell({ draft, disabled, onRemove }: { d
       </div>)
   return <div className="production-attachment-draft rounded border border-[#e2d6ac] bg-[#fffdf4] p-1 text-left text-[11px]">
     <div role="list" aria-label={draft.label + '待保存文件'} className="min-h-0 flex-1 overflow-y-auto">{compact ? <ProductionAttachmentGrid count={draft.files.length}>{items}</ProductionAttachmentGrid> : <div className="space-y-1">{items}</div>}</div>
-    <span className="mt-0.5 block text-center text-[#8a712a]">待保存 {draft.files.length} 个{draft.slot === 'cadImages' ? ' · 替换当前版本' : ''}</span>
+    <span className="mt-0.5 block text-center text-[#8a712a]">待保存 {draft.files.length} 个{draft.pasteMode === 'replace' ? ' · 覆盖原图' : draft.pasteMode === 'append' ? ' · 追加图片' : draft.slot === 'cadImages' ? ' · 替换当前版本' : ''}</span>
     {draft.error && <p role="alert" className="mt-1 break-words text-danger">{draft.error}</p>}
   </div>
 }
