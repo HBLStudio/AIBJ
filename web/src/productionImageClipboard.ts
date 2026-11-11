@@ -226,7 +226,7 @@ export async function resolveProductionImageClipboard(data: { text: string; html
   } catch (error) { return rejectAll(error instanceof Error ? error.message : '无法解析剪贴板图片位置，请重新复制') }
   if (!sources.length) {
     if (!files.length) return result
-    if (grid.length !== 1 || grid[0]?.length !== 1) return rejectAll('浏览器只提供了独立图片，无法确定对应的单元格，请逐格粘贴或选择原 Excel 区域')
+    if (grid.length !== 1 || grid[0]?.length !== 1) return rejectAll('浏览器只提供了独立图片，无法确定对应的单元格，请单独复制图片后粘贴')
     try {
       if (files.length > 10) fail('同一单元格最多粘贴 10 张图片')
       let remaining = MAX_BYTES
@@ -263,7 +263,7 @@ export async function resolveProductionImageClipboard(data: { text: string; html
                 resolvedFile = await fetchFile(url, remaining, index, Math.min(8_000, deadline - Date.now()))
               } else {
                 const local = productionClipboardReferencedFile(source, files)
-                if (!local) fail(/^(?:https?:|blob:|\/)/i.test(source) ? '图片地址不在本站允许读取的图片范围，请上传原图' : '剪贴板未提供可明确对应的逐格图片，请选择「从原Excel读取图片」读取原文件与区域')
+                if (!local) fail(/^(?:https?:|blob:|\/)/i.test(source) ? '图片地址不在本站允许读取的图片范围，请上传原图' : '剪贴板未提供可明确对应的逐格图片，请单独复制图片后粘贴')
                 resolvedFile = validateFile(local, remaining)
               }
             }

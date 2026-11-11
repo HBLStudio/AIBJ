@@ -61,7 +61,7 @@ test('local and cid references use unique filenames even when actual files are i
   const unknown = await extract(page, '<table><tr><td><img src="file:///tmp/a.png"></td><td><img src="file:///tmp/b.png"></td></tr></table>', { files: ['image.png', 'other.png'] })
   expect(unknown.images).toEqual([])
   expect(unknown.issues).toHaveLength(2)
-  expect(unknown.issues.every(({ reason }) => /明确对应.*从原Excel读取图片.*保留原图/.test(reason))).toBe(true)
+  expect(unknown.issues.every(({ reason }) => /明确对应.*单独复制图片后粘贴.*保留原图/.test(reason))).toBe(true)
 })
 
 test('partial failures, invalid inline data and embedded objects never produce a partial replacement', async ({ page }) => {
@@ -146,7 +146,7 @@ test('percent-encoded inline images are supported and unknown paths do not use d
   expect(good.issues).toEqual([])
   const bad = await extract(page, '<img src="C:\\missing\\unavailable.png">', { cells: [['']], files: ['image.png'] })
   expect(bad.images).toEqual([])
-  expect(bad.issues[0]!.reason).toMatch(/明确对应.*从原Excel读取图片.*保留原图/)
+  expect(bad.issues[0]!.reason).toMatch(/明确对应.*单独复制图片后粘贴.*保留原图/)
 })
 
 test('large valid inline data decodes without recursive regex limits and empty decoded data stays rejected', async ({ page }) => {
