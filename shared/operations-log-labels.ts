@@ -59,6 +59,7 @@ export const APPROVAL_TYPE_LABELS: Record<string, string> = {
   'labor.return_to_follower': '工费退回跟单',
   'labor.update_labor': '更新工费',
   'labor.increase_labor': '涨价工费',
+  'labor.local_entry.delete': '删除设计开发工费单',
 }
 
 export const EXPORT_TYPE_LABELS: Record<string, string> = {

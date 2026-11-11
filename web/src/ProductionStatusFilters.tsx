@@ -4,6 +4,7 @@ import { WorkspaceStatusBar, type WorkspaceStatusTab } from './WorkspaceStatusBa
 import type { ProductionCategory } from '../../shared/production-workspace-views'
 import type { ProductionView } from '../../shared/production-order-workflow'
 import type { ProductionListResponse } from './productionWorkspaceTypes'
+import { productionWorkflowOwnership } from './productionColumnOwnership'
 
 const overviewViews = [
   ['all', '全部', ClipboardList],
@@ -64,6 +65,7 @@ export function ProductionStatusFilters({ summary, categories, view, category, r
   const followerFirst = roleCodes.includes('order_follower') && !roleCodes.includes('sales')
   const workflowViews = followerFirst ? followerWorkflowViews : businessWorkflowViews
   return <WorkspaceStatusBar
+    className="production-status-filters"
     countsUnavailable={countsUnavailable}
     label="生产状态筛选"
     action={action}
@@ -87,6 +89,6 @@ export function ProductionStatusFilters({ summary, categories, view, category, r
       ...overviewViews.map(([value, label, icon, tone]) => ({ value, label, count: summary[value] ?? 0, icon, tone })),
       ...categoryViews.map(([value, label]) => ({ value: `category:${value}`, label, count: categories?.[value] ?? 0 })),
     ]}
-    secondary={workflowViews.map((item) => ({ ...item, count: summary[item.value as keyof typeof summary] ?? 0 }))}
+    secondary={workflowViews.map((item) => ({ ...item, className: 'production-workflow-' + productionWorkflowOwnership(item.value), count: summary[item.value as keyof typeof summary] ?? 0 }))}
   />
 }

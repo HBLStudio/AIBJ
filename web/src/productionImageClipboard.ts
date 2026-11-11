@@ -1,11 +1,12 @@
 import { PRODUCTION_CLIPBOARD_MAX_CELLS, PRODUCTION_CLIPBOARD_MAX_ROWS, validateProductionClipboardSize } from './productionClipboardData'
+import { isWpsOriginalReference } from './productionWpsOriginalImages'
 
 type Position = { row: number; column: number }
 type ImageCell = Position & { files: File[] }
 type Issue = Position & { reason: string }
 type ImageGroup = { sources: string[] }
 type SourceCell = Position & { height: number; width: number; groups: ImageGroup[]; unsupported?: string }
-export type ProductionImageClipboardResult = { images: ImageCell[]; issues: Issue[] }
+export type ProductionImageClipboardResult = { images: ImageCell[]; issues: Issue[]; notice?: string }
 const MAX_BYTES = 16 * 1024 * 1024
 const MAX_HTML = 24 * 1024 * 1024
 const IMAGE_NODES = 'img,v\\:imagedata,imagedata'
@@ -207,7 +208,7 @@ function sourceCells(html: string, cells: string[][]): SourceCell[] {
  * Positions are zero based and match parseProductionClipboardData's occupied merge grid.
  * An issue makes that entire source cell ineligible for replacement, even if other pictures read.
  */
-export async function resolveProductionImageClipboard(data: { text: string; html: string; files: File[] }, cells: string[][]): Promise<ProductionImageClipboardResult> {
+export async function resolveProductionImageClipboard(data: { text: string; html: string; files: File[]; resolveWpsOriginals?: (sources: string[]) => Promise<File[]> }, cells: string[][]): Promise<ProductionImageClipboardResult> {
   const files = [...data.files]
   const grid = cells.map((row) => [...row])
   const html = data.html
@@ -238,6 +239,8 @@ export async function resolveProductionImageClipboard(data: { text: string; html
   if (sources.reduce((sum, cell) => sum + cell.groups.length, 0) > 1000) return rejectAll('一次最多提取 1000 张图片，请分批复制')
   let remaining = MAX_BYTES
   let index = 0
+  let originals: Promise<File[]> | undefined
+  const missingWpsSources = [...new Set(sources.flatMap(cell => cell.groups.flatMap(group => group.sources)).filter(source => isWpsOriginalReference(source) && !productionClipboardReferencedFile(source, files)))]
   const deadline = Date.now() + 15_000
   for (const cell of sources) {
     if (cell.height > 1 || cell.width > 1) {
@@ -262,7 +265,12 @@ export async function resolveProductionImageClipboard(data: { text: string; html
                 if (Date.now() >= deadline) fail('图片读取超时，请分批复制后重试')
                 resolvedFile = await fetchFile(url, remaining, index, Math.min(8_000, deadline - Date.now()))
               } else {
-                const local = productionClipboardReferencedFile(source, files)
+                let local = productionClipboardReferencedFile(source, files)
+                if (!local && isWpsOriginalReference(source)) {
+                  if (!data.resolveWpsOriginals) fail('请先点击「启用WPS原图」，授权图片助手后重新复制并粘贴')
+                  originals ??= data.resolveWpsOriginals(missingWpsSources)
+                  local = productionClipboardReferencedFile(source, await originals)
+                }
                 if (!local) fail(/^(?:https?:|blob:|\/)/i.test(source) ? '图片地址不在本站允许读取的图片范围，请上传原图' : '剪贴板未提供可明确对应的逐格图片，请单独复制图片后粘贴')
                 resolvedFile = validateFile(local, remaining)
               }

@@ -5,6 +5,7 @@ import { ProductionProductInfoHeading } from './ProductionProductInfoHeading'
 import { ProductionDetailStatusProductInfo } from './ProductionDetailStatusProductInfo'
 import { ProductionMabangNumber } from './ProductionMabangNumber'
 import { productionPayloadText, type ProductionDetail } from './productionWorkspaceTypes'
+import type { useProductionAssignmentDetails } from './useProductionAssignmentDetails'
 
 function Field({ label, required = false, children }: { label: string; required?: boolean; children: ReactNode }) {
   return <label className="block min-w-0"><span className="mb-1.5 block text-sm font-medium text-text">{label}{required && <span aria-hidden="true" className="ml-1 text-danger">*</span>}</span>{children}</label>
@@ -41,6 +42,7 @@ function EditValue({
 
 export function ProductionDetailProductInfo({
   detail,
+  businessDraft,
   sku,
   productionRequirements,
   followerSku,
@@ -54,6 +56,7 @@ export function ProductionDetailProductInfo({
   onFollowerRequirementsChange,
 }: {
   detail: ProductionDetail
+  businessDraft?: ReturnType<typeof useProductionAssignmentDetails>
   sku: string
   productionRequirements: string
   followerSku: string
@@ -66,10 +69,10 @@ export function ProductionDetailProductInfo({
   onFollowerSkuChange: (value: string) => void
   onFollowerRequirementsChange: (value: string) => void
 }) {
-  const locked = busy || detail.voided
+  const locked = busy || (detail.voided && !detail.canEditAcrossWorkflow)
   const supplier = productionPayloadText(detail.payload, 'supplier')
   const followerFieldsRequired = detail.status === '待确认供应商' && canFollowAct
-  if (detail.status !== '待指派跟单员') return <ProductionDetailStatusProductInfo detail={detail} sku={sku} productionRequirements={productionRequirements} followerSku={followerSku} followerRequirements={followerRequirements} canSalesAct={canSalesAct} canFollowAct={canFollowAct} busy={busy} onSkuChange={onSkuChange} onProductionRequirementsChange={onProductionRequirementsChange} onFollowerSkuChange={onFollowerSkuChange} onFollowerRequirementsChange={onFollowerRequirementsChange} />
+  if (detail.status !== '待指派跟单员') return <ProductionDetailStatusProductInfo detail={detail} businessDraft={businessDraft} sku={sku} productionRequirements={productionRequirements} followerSku={followerSku} followerRequirements={followerRequirements} canSalesAct={canSalesAct} canFollowAct={canFollowAct} busy={busy} onSkuChange={onSkuChange} onProductionRequirementsChange={onProductionRequirementsChange} onFollowerSkuChange={onFollowerSkuChange} onFollowerRequirementsChange={onFollowerRequirementsChange} />
 
   return (
     <section id="production-product-info" aria-label="生产资料" className="pt-2" style={{ scrollMarginTop: '88px' }}>

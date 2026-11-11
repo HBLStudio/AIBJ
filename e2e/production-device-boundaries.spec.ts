@@ -27,7 +27,7 @@ for (const device of [
     } else {
       await fixture(page)
       await expect(page.getByRole('table')).toBeVisible()
-      const input = await edit(page, 'sku')
+      const input = await edit(page, 'businessSku')
       await input.fill('DEVICE-DRAFT')
       await input.press('Tab')
       const bar = page.getByRole('region', { name: '业务数据保存' })

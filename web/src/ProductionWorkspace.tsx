@@ -41,6 +41,7 @@ import { canSeeProductionConfirmedLaborFee, productionListFieldVisible } from '.
 import { isMobileProductionClient } from '../../shared/production-media'
 import { WorkspaceRecordTableHead } from './WorkspaceRecordTableHead'
 import { ProductionColumnHelpTooltip } from './ProductionColumnHelpTooltip'
+import { productionColumnHeaderClassName } from './productionColumnOwnership'
 import { workspaceRefreshMessage } from './workspaceRefreshMessage'
 import { pinWorkspaceFrozenColumns, workspaceFrozenColumnLefts, workspaceStickyClass, workspaceStickyStyle, workspaceStickyTone } from './workspaceStickyColumns'
 import { useWorkspaceListRequest } from './useWorkspaceListRequest'
@@ -141,12 +142,13 @@ function DesktopProductionWorkspace({
   const [storedSort, setSort] = useState<WorkspaceSort | null>(initialListView.sort)
   const [openMenu, setOpenMenu] = useState<{ field: string; rect: DOMRect } | null>(null)
   const canSeeSupplier = data?.permissions?.canSeeSupplier === true
+  const canUseSameOwnerFields = data?.permissions?.canUseSameOwnerFields === true
   const canSeeConfirmedLaborFee = canSeeSupplier && canSeeProductionConfirmedLaborFee(roleCodes)
-  const availableFields = useMemo(() => productionAvailableFields(canSeeSupplier, canSeeConfirmedLaborFee), [canSeeSupplier, canSeeConfirmedLaborFee])
+  const availableFields = useMemo(() => productionAvailableFields(canSeeSupplier, canSeeConfirmedLaborFee, canUseSameOwnerFields), [canSeeSupplier, canSeeConfirmedLaborFee, canUseSameOwnerFields])
   const availableFieldIds = new Set(availableFields.map((field) => field.id))
   const availableColumnOrder = pinWorkspaceFrozenColumns(columnOrder.filter((id) => availableFieldIds.has(id)), frozenFieldIds)
-  const filters = useMemo(() => normalizeProductionColumnFilters(storedFilters.filter((filter) => productionListFieldVisible(filter.field, canSeeSupplier, canSeeConfirmedLaborFee))), [storedFilters, canSeeSupplier, canSeeConfirmedLaborFee])
-  const sort = storedSort && (storedSort.field === 'cadResult' || !productionListFieldVisible(storedSort.field, canSeeSupplier, canSeeConfirmedLaborFee)) ? null : storedSort
+  const filters = useMemo(() => normalizeProductionColumnFilters(storedFilters.filter((filter) => filter.field === 'supplier' && canUseSameOwnerFields || productionListFieldVisible(filter.field, canSeeSupplier, canSeeConfirmedLaborFee))), [storedFilters, canSeeSupplier, canSeeConfirmedLaborFee, canUseSameOwnerFields])
+  const sort = storedSort && (storedSort.field === 'cadResult' || !(storedSort.field === 'supplier' && canUseSameOwnerFields || productionListFieldVisible(storedSort.field, canSeeSupplier, canSeeConfirmedLaborFee))) ? null : storedSort
 
   const { tableRef, onTableScroll } = useWorkspaceListViewPersistence(
     'production',
@@ -303,7 +305,7 @@ function DesktopProductionWorkspace({
                 {visibleColumns.map((field) => <col key={field.id} style={{ width: columnWidths.widthOf(field.id, field.width ?? 128) }} />)}
                 <col style={{ width: columnWidths.widthOf('__actions', PRODUCTION_ACTION_COLUMN_WIDTH) }} />
               </colgroup>
-              <WorkspaceRecordTableHead columnAlignment={() => 'center'} wrapFieldLabels renderFieldLabel={(field) => <ProductionColumnHelpTooltip field={field} records={records} access={editAccess} wrap />} fields={visibleColumns} onSelectColumn={selectColumn} focusedField={focusedCell?.field} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="生产单" total={total} busy={headerSelection.busy} disabled={loading || !records.length} workspace="production" checkboxName="选择当前生产单" onToggle={selectAllRows} />} filters={filters} sort={sort} onOpenFilter={openFilter} frozenColumns={frozenColumns} renderColumnResize={(field) => <ProductionColumnResizeHandle field={field.id} label={field.label} width={columnWidths.widthOf(field.id, field.width ?? 128)} onChange={columnWidths.change} onReset={columnWidths.reset} />} actionsResizeHandle={<ProductionColumnResizeHandle field="__actions" label="操作" width={columnWidths.widthOf('__actions', PRODUCTION_ACTION_COLUMN_WIDTH)} onChange={columnWidths.change} onReset={columnWidths.reset} />} showActions />
+              <WorkspaceRecordTableHead fieldHeaderClassName={productionColumnHeaderClassName} columnAlignment={() => 'center'} wrapFieldLabels renderFieldLabel={(field) => <ProductionColumnHelpTooltip field={field} records={records} access={editAccess} wrap />} fields={visibleColumns} onSelectColumn={selectColumn} focusedField={focusedCell?.field} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="生产单" total={total} busy={headerSelection.busy} disabled={loading || !records.length} workspace="production" checkboxName="选择当前生产单" onToggle={selectAllRows} />} filters={filters} sort={sort} onOpenFilter={openFilter} frozenColumns={frozenColumns} renderColumnResize={(field) => <ProductionColumnResizeHandle field={field.id} label={field.label} width={columnWidths.widthOf(field.id, field.width ?? 128)} onChange={columnWidths.change} onReset={columnWidths.reset} />} actionsResizeHandle={<ProductionColumnResizeHandle field="__actions" label="操作" width={columnWidths.widthOf('__actions', PRODUCTION_ACTION_COLUMN_WIDTH)} onChange={columnWidths.change} onReset={columnWidths.reset} />} showActions />
               <tbody>
                 {records.map((record, index) => {
                   const rowHeight = rowHeights.heightOf(record)

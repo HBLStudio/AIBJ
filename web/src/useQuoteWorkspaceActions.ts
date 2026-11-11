@@ -104,9 +104,8 @@ export function useQuoteWorkspaceActions({
       setSelectedQuoteIds((current) => new Set([...current].filter((recordId) => !submitted.has(recordId))))
       reloadQuoteList()
       if (urgent) {
-        setUrgentQuota((current) => current
-          ? { ...current, used: Math.min(current.limit, current.used + submittedIds.length), remaining: Math.max(0, current.remaining - submittedIds.length) }
-          : current)
+        await requestJson<{ limit: number; used: number; remaining: number }>('/api/quote-urgent-quota')
+          .then(setUrgentQuota).catch(() => setUrgentQuota(null))
       }
     }
     return { submittedIds, failures }
@@ -128,9 +127,8 @@ export function useQuoteWorkspaceActions({
       const urgentIds = results.filter((result) => !result.message).map((result) => result.recordId)
       const failures = results.filter((result): result is { recordId: string; message: string } => Boolean(result.message))
       if (urgentIds.length) {
-        setUrgentQuota((current) => current
-          ? { ...current, used: Math.min(current.limit, current.used + urgentIds.length), remaining: Math.max(0, current.remaining - urgentIds.length) }
-          : current)
+        await requestJson<{ limit: number; used: number; remaining: number }>('/api/quote-urgent-quota')
+          .then(setUrgentQuota).catch(() => setUrgentQuota(null))
         reloadQuoteList()
       }
       if (failures.length) {

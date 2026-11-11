@@ -9,6 +9,7 @@ test('business owner edits Mabang after assignment, completion and voiding; save
     Object.assign(f.records[index]!, { status, complete: status === '已完成', voided: status === '已作废' })
   }
   await page.reload()
+  await expect(page.locator('.production-workspace-table tbody tr')).toHaveCount(f.records.length, { timeout: 20_000 })
   for (let row = 0; row < 4; row++) {
     const editor = await edit(page, 'mabangOrder', row)
     await editor.fill('NEW-MB-' + row)
@@ -19,6 +20,7 @@ test('business owner edits Mabang after assignment, completion and voiding; save
   }
   await expect(cell(page, 'mabangOrder', 4).locator('[data-production-edit-trigger]')).toHaveCount(0)
   await page.reload()
+  await expect(page.locator('.production-workspace-table tbody tr')).toHaveCount(f.records.length, { timeout: 20_000 })
   for (let row = 0; row < 4; row++) await expect(cell(page, 'mabangOrder', row)).toContainText('NEW-MB-' + row)
   expect(f.writes.map((write) => write.body)).toEqual([0, 1, 2, 3].map((row) => ({ mabangOrder: 'NEW-MB-' + row })))
   await page.screenshot({ path: info.outputPath('mabang-all-stages.png'), fullPage: true })
@@ -28,6 +30,7 @@ test('Mabang keeps failed drafts and retries, text zero and clearing survive ref
   const f = await fixture(page, 'sales', false, false, ['sku', 'mabangOrder', 'status'])
   f.records[0]!.status = '工费确认中'
   await page.reload()
+  await expect(page.locator('.production-workspace-table tbody tr')).toHaveCount(f.records.length, { timeout: 20_000 })
   f.fail()
   const input = await edit(page, 'mabangOrder')
   await input.fill('0')
@@ -39,12 +42,14 @@ test('Mabang keeps failed drafts and retries, text zero and clearing survive ref
   await page.getByRole('button', { name: '重试保存', exact: true }).click()
   await expect(page.getByRole('alert')).toHaveCount(0)
   await page.reload()
+  await expect(page.locator('.production-workspace-table tbody tr')).toHaveCount(f.records.length, { timeout: 20_000 })
   await expect(cell(page, 'mabangOrder')).toContainText('0')
   const clear = await edit(page, 'mabangOrder')
   await clear.fill('')
   await clear.press('Tab')
   await saveChanges(page)
   await page.reload()
+  await expect(page.locator('.production-workspace-table tbody tr')).toHaveCount(f.records.length, { timeout: 20_000 })
   await expect(cell(page, 'mabangOrder')).toContainText('—')
   expect(f.records[0]!.mabangOrder).toBe('')
   expect(f.writes.map((write) => write.body)).toEqual([{ mabangOrder: '0' }, { mabangOrder: '0' }, { mabangOrder: '' }])

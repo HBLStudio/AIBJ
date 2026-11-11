@@ -88,7 +88,7 @@ test('copies below a source across a page boundary, puts new quotes first and re
   const requests = await mockOrder(page, records)
   await mockCopy(page, records, source, copy)
 
-  await page.goto('/quotes')
+  await page.goto('/quotes?status=design')
   await expectPage(page, 1, historicalIds.slice(0, 10))
   await page.getByRole('checkbox', { name: `选择报价 ${historicalIds[0]}` }).check()
   await copyFromList(page, source)
@@ -131,13 +131,13 @@ test('copies below a source across a page boundary, puts new quotes first and re
 test('uses the same order for the visible subset and renumbers search results', async ({ page, context }) => {
   const records = historicalIds.map((id) => quote(id))
   await mockOrder(page, records)
-  await page.goto('/quotes')
+  await page.goto('/quotes?status=design')
   await expectPage(page, 1, historicalIds.slice(0, 10))
 
   const otherPage = await context.newPage()
   const hidden = new Set([historicalIds[1], historicalIds[5], historicalIds[8]])
   await mockOrder(otherPage, records, quoter, (row) => !hidden.has(row.businessId!))
-  await otherPage.goto('/quotes')
+  await otherPage.goto('/quotes?status=design')
   await expect(otherPage.getByText('测试报价员', { exact: true })).toBeVisible()
   await expectPage(otherPage, 1, historicalIds.filter((id) => !hidden.has(id)))
   await otherPage.getByRole('textbox', { name: '搜索', exact: true }).fill(historicalIds.at(-1)!)
@@ -154,7 +154,7 @@ test('keeps urgent quotes in shared order, copies into the normal group and rest
   const requests = await mockOrder(page, records)
   await mockCopy(page, records, urgent1, copy)
 
-  await page.goto('/quotes')
+  await page.goto('/quotes?status=design')
   await expectPage(page, 1, ['BJ-D', 'BJ-B', 'BJ-C', 'BJ-A'])
   await copyFromList(page, urgent1)
   await expectPage(page, 1, ['BJ-D', 'BJ-B', 'BJ-C', 'BJ-B-副本', 'BJ-A'])

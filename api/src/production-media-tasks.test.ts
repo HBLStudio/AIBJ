@@ -13,12 +13,12 @@ test('media tasks constrain each role to its own action and union id', () => {
   assert.match(follower, /handler_union_id.*= \$1/)
   assert.match(follower, /= '待提交样品图'/)
   assert.match(follower, /= '待提交模具影像'/)
-  assert.doesNotMatch(follower, /salesperson_union_id|= '待确认模具影像'/)
+  assert.doesNotMatch(follower, /salesperson_union_id = \$1|= '待确认模具影像'/)
   const sales = predicate(['sales'])
   assert.match(sales, /^\(FALSE\)/)
   const combined = predicate(['sales', 'order_follower'])
   assert.match(combined, /handler_union_id.*= \$1/)
-  assert.doesNotMatch(combined, /salesperson_union_id/)
+  assert.doesNotMatch(combined, /salesperson_union_id = \$1/)
 })
 
 test('media tasks respect denied actions, read-only roles, kind and administrator capabilities', () => {
@@ -33,6 +33,17 @@ test('media tasks respect denied actions, read-only roles, kind and administrato
   assert.match(admin, /= '待提交模具影像'/)
   assert.doesNotMatch(admin, /= \$1/)
   assert.doesNotMatch(predicate(['super_admin'], 'product'), /= '待提交模具影像'/)
+})
+
+test('same-person sales media tasks use the counterpart policy only under both current owner fields', () => {
+  const sql = productionMediaTasksSql({
+    roles: new Set(['sales']), kind: 'all', actionKeys: new Set(['production.order.edit_sales']), me: '$1',
+    sameOwnerPolicy: { role: 'order_follower', actionKeys: actions },
+  })
+  assert.match(sql, /salesperson_union_id = \$1/)
+  assert.match(sql, /handler_union_id.*= \$1/s)
+  assert.match(sql, /= '待提交样品图'/)
+  assert.match(sql, /= '待提交模具影像'/)
 })
 
 test('issued bulk contracts remain actionable until shipped and voided orders stay excluded', () => {
@@ -130,7 +141,9 @@ test('follower mobile mold tasks use assigned follower ownership before counting
     for (const query of queries) {
       assert.match(query.sql, /handler_union_id, NULLIF\(po\.payload->>'handlerId', ''\)\) = \$2/)
       assert.match(query.sql, /= '待提交模具影像'/)
-      assert.doesNotMatch(query.sql, /salesperson_union_id =|= '待确认模具影像'|= '待提交样品图'/)
+      // A same-person check may occur inside status normalization and the
+      // unsubmitted-assignment exception; the handler predicate remains required.
+      assert.doesNotMatch(query.sql, /= '待确认模具影像'|= '待提交样品图'/)
     }
   } finally { await app.close() }
 })

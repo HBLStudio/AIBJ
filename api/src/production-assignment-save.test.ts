@@ -9,12 +9,12 @@ import Fastify from 'fastify'
 import { loadConfig } from '../../shared/config.js'
 import { registerProductionOrderSaveRoute } from './production-order-save.js'
 
-async function fixture(options: { role?: string; owner?: string; status?: string; missingRate?: boolean; failSave?: boolean; authenticated?: boolean; fileSize?: number; savedCad?: boolean } = {}) {
+async function fixture(options: { role?: string; owner?: string; handler?: string; status?: string; missingRate?: boolean; failSave?: boolean; authenticated?: boolean; fileSize?: number; savedCad?: boolean } = {}) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-assignment-save-'))
   const queries: Array<{ sql: string; params: unknown[] }> = []
   const role = options.role || 'sales'
   const original = { id: 'order-1', feishu_record_id: 'rec-order-1', create_method: 'quote_system', workflow_status: options.status || '待指派跟单员',
-    salesperson_union_id: options.owner || 'on-sales', handler_union_id: 'on-sales', created_at: '2026-10-01T08:00:00Z',
+    salesperson_union_id: options.owner || 'on-sales', handler_union_id: options.handler || 'on-sales', created_at: '2026-10-01T08:00:00Z',
     payload: { origin: 'test', sku: 'QUOTE-SKU', style: '戒指', material: 'S925', quoteDetails: '报价明细', ...(options.savedCad ? { cadImages: [{ file_token: 'old-cad', name: 'old-cad.png' }] } : {}), fields: { 产品图片: [{ file_token: 'old-product' }], 客户logo: [{ file_token: 'old-logo' }], 镭射DXF文件: [{ file_token: 'old-dxf' }] } }, sku: 'QUOTE-SKU' }
   const query = async (sql: string, params: unknown[] = []) => {
     queries.push({ sql, params })
@@ -140,7 +140,7 @@ test('inline attachment removal rejects stale tokens and unauthorized slots', as
   for (const [options, payload, expected] of [
     [{}, { removeAttachments: [{ slot: 'customerLogos', fileToken: 'stale-token' }] }, 409],
     [{ role: 'order_follower' }, { removeAttachments: [{ slot: 'customerLogos', fileToken: 'old-logo' }] }, 403],
-    [{ status: '待提交CAD' }, { removeAttachments: [{ slot: 'customerLogos', fileToken: 'old-logo' }] }, 409],
+    [{ status: '待提交CAD', handler: 'another-follower' }, { removeAttachments: [{ slot: 'customerLogos', fileToken: 'old-logo' }] }, 409],
   ] as const) {
     const f = await fixture(options)
     try {
@@ -151,7 +151,7 @@ test('inline attachment removal rejects stale tokens and unauthorized slots', as
   }
 })
 
-for (const [options, status] of [[{ role: 'order_follower' }, 403], [{ owner: 'on-other' }, 404], [{ status: '待提交CAD' }, 409], [{ authenticated: false }, 401]] as const) {
+for (const [options, status] of [[{ role: 'order_follower' }, 403], [{ owner: 'on-other' }, 404], [{ status: '待提交CAD', handler: 'another-follower' }, 409], [{ authenticated: false }, 401]] as const) {
   test(`assignment supplements respect permission and stage ${JSON.stringify(options)}`, async () => {
     const f = await fixture(options)
     try { const result = await f.save({ remark: '不可越权' }); assert.equal(result.statusCode, status, result.body); assert.equal(f.queries.some(({ sql }) => sql.startsWith('UPDATE production_orders')), false) } finally { await f.cleanup() }
@@ -204,7 +204,7 @@ test('missing exchange rates and database failures roll back without orphan asse
 })
 
 test('attachment size limits and locked-stage uploads are rejected', async () => {
-  for (const [options, bytes, status] of [[{}, 'x'.repeat(16 * 1024 * 1024 + 1), 413], [{ status: '待提交CAD' }, 'bytes', 409]] as const) {
+  for (const [options, bytes, status] of [[{}, 'x'.repeat(16 * 1024 * 1024 + 1), 413], [{ status: '待提交CAD', handler: 'another-follower' }, 'bytes', 409]] as const) {
     const f = await fixture(options)
     try { assert.equal((await f.upload({}, [{ slot: 'dxfFiles', name: 'drawing.pdf', type: 'application/pdf', bytes }])).statusCode, status) } finally { await f.cleanup() }
   }

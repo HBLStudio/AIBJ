@@ -17,6 +17,7 @@ export type LaborImage = { url: string; name: string; fileToken?: string }
 
 export type LaborListRecord = {
   id: string
+  isDirectDesignDevEntry?: boolean
   productionQuoteId: string
   businessId?: string | null
   feishuRecordId: string | null
@@ -132,8 +133,8 @@ export const defaultLaborVisibleFields = ['image', 'materialStyle', 'sku', 'rela
 export const laborColumnStorageKey = 'aibj.labor-table-columns.v2'
 export const laborFieldById = new Map(laborFields.map((field) => [field.id, field]))
 
-export function formatLaborAmount(value: number | null) {
-  return value === null || !Number.isFinite(value) ? '未填写' : `¥${value.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+export function formatLaborAmount(value: number | null, places = 2) {
+  return value === null || !Number.isFinite(value) ? '未填写' : `¥${value.toLocaleString('zh-CN', { minimumFractionDigits: places, maximumFractionDigits: places })}`
 }
 
 export function laborFieldValue(field: string, record: LaborListRecord): string {

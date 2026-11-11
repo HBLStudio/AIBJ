@@ -16,11 +16,22 @@ const feishuPutKeys = new Set<string>([
 const localPayloadKeys = new Set<string>([...LABOR_LOCAL_PAYLOAD_FIELDS, ...LABOR_REQUIREMENTS_FIELDS])
 const confirmationKeys = new Set<string>(LABOR_CONFIRMATION_AMOUNT_FIELDS)
 
-export function parseLaborMoney(value: unknown): { ok: true; value: number | null } | { ok: false } {
+function roundedLaborMoney(amount: number, places: number) {
+  // Shift the existing exponent as well, so small numeric inputs never form "1e-7e3".
+  const [coefficient, exponent = '0'] = amount.toString().split('e')
+  const rounded = places === 3
+    ? Number(`${Math.round(Number(`${coefficient}e${Number(exponent) + places}`))}e-${places}`)
+    : Number(amount.toFixed(places))
+  return Number.isFinite(rounded) && rounded < MAX_MONEY
+    ? { ok: true as const, value: rounded }
+    : { ok: false as const }
+}
+
+export function parseLaborMoney(value: unknown, places = 2): { ok: true; value: number | null } | { ok: false } {
   if (value === null || value === undefined) return { ok: true, value: null }
   if (typeof value === 'number') {
-    if (!Number.isFinite(value) || value < 0 || value > MAX_MONEY) return { ok: false }
-    return { ok: true, value: Number(value.toFixed(2)) }
+    if (!Number.isFinite(value) || value < 0 || value >= MAX_MONEY) return { ok: false }
+    return roundedLaborMoney(value, places)
   }
   if (typeof value !== 'string') return { ok: false }
   const trimmed = value.trim()
@@ -28,8 +39,8 @@ export function parseLaborMoney(value: unknown): { ok: true; value: number | nul
   const normalized = trimmed.replace(/,/g, '')
   if (!/^(?:0|[1-9]\d*)(?:\.\d{1,4})?$/.test(normalized)) return { ok: false }
   const amount = Number(normalized)
-  if (!Number.isFinite(amount) || amount < 0 || amount > MAX_MONEY) return { ok: false }
-  return { ok: true, value: Number(amount.toFixed(2)) }
+  if (!Number.isFinite(amount) || amount < 0 || amount >= MAX_MONEY) return { ok: false }
+  return roundedLaborMoney(amount, places)
 }
 
 export function moneyText(value: number | string | null | undefined) {
@@ -41,7 +52,7 @@ export function moneyText(value: number | string | null | undefined) {
 export function parseLaborConfirmationAmounts(fields: Record<string, string | number | null>) {
   const result: { finalPrice?: number | null; finalPlateFee?: number | null } = {}
   if (Object.prototype.hasOwnProperty.call(fields, '最终价格')) {
-    const parsed = parseLaborMoney(fields.最终价格)
+    const parsed = parseLaborMoney(fields.最终价格, 3)
     if (!parsed.ok) return { ok: false as const, error: 'labor_final_price_invalid' }
     result.finalPrice = parsed.value
   }

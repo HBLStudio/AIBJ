@@ -359,7 +359,7 @@ test('unsaved table edits offer saving before list actions and preserve the draf
   f.record.followerSku = 'FOLLOW-6'
   await page.reload()
   await collapseComments(page)
-  const input = await edit(page, 'sku', 5)
+  const input = await edit(page, 'followerSku', 5)
   await input.fill('UNSAVED-FOLLOWER')
   await input.press('Enter')
   const action = page.getByRole('button', { name: '提交 ' + f.record.businessId, exact: true })

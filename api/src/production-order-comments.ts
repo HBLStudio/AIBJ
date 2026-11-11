@@ -221,7 +221,7 @@ export async function registerProductionOrderCommentRoutes(app: FastifyInstance,
         entityId: order.id,
         actionUrl: productionEntityUrl(config, order.feishu_record_id ?? order.id),
         commentId,
-        recipients: [...validMentions, order.salesperson_union_id, productionAssignmentSubmitted(order.workflow_status) ? order.handler_union_id : null],
+        recipients: [...validMentions, order.salesperson_union_id, productionAssignmentSubmitted(order.workflow_status, order.salesperson_union_id, order.handler_union_id) ? order.handler_union_id : null],
       })
       await client.query('COMMIT')
     } catch (error) {

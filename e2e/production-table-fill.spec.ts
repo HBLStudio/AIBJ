@@ -36,10 +36,10 @@ test('drag fill previews a same-column range and stages on release and saves onl
   await page.getByRole('button', { name: /^保存/ }).click()
   try {
     await expect.poll(() => f.writes.length).toBe(3)
-    await expect(cell(page, 'sku').locator('[data-production-edit-trigger]')).toBeDisabled()
+    await expect(cell(page, 'businessSku').locator('[data-production-edit-trigger]')).toBeDisabled()
   } finally { f.release() }
   await expect(page.getByRole('status').filter({ hasText: '已填充 3 条' })).toBeVisible()
-  await expect(cell(page, 'sku').locator('[data-production-edit-trigger]')).toBeEnabled()
+  await expect(cell(page, 'businessSku').locator('[data-production-edit-trigger]')).toBeEnabled()
   expect(f.writes).toHaveLength(3)
   expect(f.writes.every(({ body }) => JSON.stringify(body) === JSON.stringify({ inline: true, urgency: '正常交期' }))).toBe(true)
   expect(f.reads() - reads).toBe(1)
@@ -88,9 +88,9 @@ test('locked rows are highlighted and skipped without selecting rows or navigati
   await page.evaluate(() => localStorage.setItem('aibj.operation-settings.v1', JSON.stringify({ selectOnlyFromCheckboxColumn: false })))
   await page.reload()
   await expect(page.locator('tbody tr')).toHaveCount(6)
-  await drag(page, 'sku', 5)
-  await expect(cell(page, 'sku', 4)).toHaveAttribute('data-production-fill', 'blocked')
-  await expect(cell(page, 'sku', 5)).toHaveAttribute('data-production-fill', 'blocked')
+  await drag(page, 'businessSku', 5)
+  await expect(cell(page, 'businessSku', 4)).toHaveAttribute('data-production-fill', 'blocked')
+  await expect(cell(page, 'businessSku', 5)).toHaveAttribute('data-production-fill', 'blocked')
   await page.mouse.up()
   await expect(page.getByRole('status').filter({ hasText: '已填充 3 条' })).toContainText('跳过 2 条')
   expect(f.writes).toHaveLength(0)
@@ -105,7 +105,7 @@ test('locked rows are highlighted and skipped without selecting rows or navigati
 test('partial failures retain each failed value and retry without repeating successful rows', async ({ page }) => {
   const f = await fixture(page)
   f.fail()
-  await drag(page, 'sku', 2)
+  await drag(page, 'businessSku', 2)
   await page.mouse.up()
   expect(f.writes).toHaveLength(0)
   await saveChanges(page)
@@ -120,7 +120,7 @@ test('partial failures retain each failed value and retry without repeating succ
 
 test('Escape cancels a drag without saving any row', async ({ page }) => {
   const f = await fixture(page)
-  await drag(page, 'sku', 3)
+  await drag(page, 'businessSku', 3)
   await page.keyboard.press('Escape')
   await page.mouse.up()
   await expect(page.getByRole('status').filter({ hasText: '已取消填充' })).toBeVisible()
@@ -146,7 +146,7 @@ test('Escape cancels fill while retaining the active source edit', async ({ page
 
 test('releasing outside the source column cancels the fill', async ({ page }) => {
   const f = await fixture(page)
-  await drag(page, 'sku', 2)
+  await drag(page, 'businessSku', 2)
   const other = await cell(page, 'image', 2).boundingBox()
   expect(other).not.toBeNull()
   await page.mouse.move(other!.x + other!.width / 2, other!.y + other!.height / 2)
@@ -159,16 +159,16 @@ test('releasing outside the source column cancels the fill', async ({ page }) =>
 test('existing failed drafts are skipped and remain available for retry', async ({ page }) => {
   const f = await fixture(page)
   f.fail()
-  const control = await edit(page, 'sku', 1)
+  const control = await edit(page, 'businessSku', 1)
   await control.fill('KEEP-MY-DRAFT')
   await control.press('Tab')
   await saveChanges(page)
   await expect(page.getByRole('alert')).toHaveCount(1)
-  await drag(page, 'sku', 3)
-  await expect(cell(page, 'sku', 1)).toHaveAttribute('data-production-fill', 'blocked')
+  await drag(page, 'businessSku', 3)
+  await expect(cell(page, 'businessSku', 1)).toHaveAttribute('data-production-fill', 'blocked')
   await page.mouse.up()
   await expect(page.getByRole('status').filter({ hasText: '已填充 2 条' })).toContainText('跳过 1 条')
-  await expect(cell(page, 'sku', 1)).toContainText('KEEP-MY-DRAFT')
+  await expect(cell(page, 'businessSku', 1)).toContainText('KEEP-MY-DRAFT')
   expect(f.writes).toHaveLength(1)
   await page.getByRole('button', { name: '取消修改', exact: true }).click()
   await saveChanges(page)
@@ -177,10 +177,10 @@ test('existing failed drafts are skipped and remain available for retry', async 
 
 test('the fill handle supports keyboard filling of the next row', async ({ page }) => {
   const f = await fixture(page)
-  const handle = cell(page, 'sku').getByRole('button', { name: /^向下填充 / })
+  const handle = cell(page, 'businessSku').getByRole('button', { name: /^向下填充 / })
   await handle.focus()
   await handle.press('Enter')
-  await expect(cell(page, 'sku', 1)).toContainText('GSE2554-1')
+  await expect(cell(page, 'businessSku', 1)).toContainText('GSE2554-1')
   expect(f.writes).toHaveLength(0)
   await saveChanges(page)
   await expect.poll(() => f.writes.length).toBe(1)

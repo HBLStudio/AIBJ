@@ -39,6 +39,7 @@ export type QuoteListQuery = {
 
 export const quoteStatusValues: Record<string, string | null> = {
   all: null,
+  design: null,
   业务确认: 'business_confirmation',
   报价审核: 'quote_review',
   审核通过: 'approved',

@@ -15,6 +15,19 @@ import {
 import type { LaborQueryRow } from './labor-workspace-access.js'
 import { createPurchaseWorkbook } from './purchase-export-workbook.js'
 
+test('both contract mappings retain confirmed three-place prices and explicit zero before historical fees', () => {
+  const row = {
+    id: 'contract-precision', fields: { 材质: 'S925', 数量: '100', 工费: '99.999', 给供应商的版费: '1.23' },
+    final_price: '12.345', final_plate_fee: '1.23',
+  } as unknown as LaborQueryRow
+  for (const map of [toContractExportRecord, toPurchaseExportRecord]) {
+    assert.equal(map(row).laborFee, 12.345)
+    assert.equal(map({ ...row, final_price: '0' }).laborFee, 0)
+    assert.equal(map({ ...row, final_price: null }).laborFee, 99.999)
+  }
+  assert.equal(toContractExportRecord(row).versionFee, 1.23)
+})
+
 test('export skips oversized attachments instead of failing the workbook', () => {
   const source = fs.readFileSync(new URL('./contract-export.ts', import.meta.url), 'utf8')
   assert.match(source, /MAX_FEISHU_MEDIA_DOWNLOAD_BYTES/)

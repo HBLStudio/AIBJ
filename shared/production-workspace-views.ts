@@ -1,3 +1,5 @@
+import { productionSameOwnerSupplierStepSql } from './production-field-editing.js'
+
 export const PRODUCTION_VIEWS = ['all', 'todo', 'assign', 'cad_submit', 'cad', 'supplier', 'sample', 'follow', 'product_media', 'mold_media', 'mold_confirm', 'remake', 'done', 'inbound', 'returned', 'void'] as const
 export type ProductionView = (typeof PRODUCTION_VIEWS)[number]
 
@@ -89,7 +91,10 @@ export function productionViewSql(view: ProductionView, alias = 'po', testOnly =
   if (view === 'void') return `${visible} AND ${productionVoidSql(alias)} AND COALESCE(${alias}.remake_result, '') <> '确认退货'`
   const statuses = productionViewStatuses[view]
   const predicate = statuses.length === 1 ? `= '${statuses[0]}'` : `IN (${statuses.map((status) => `'${status}'`).join(', ')})`
-  return `${visible} AND COALESCE(${alias}.workflow_status, '') ${predicate}`
+  const status = ['assign', 'cad_submit', 'cad', 'supplier'].includes(view)
+    ? `(CASE WHEN ${productionSameOwnerSupplierStepSql(alias)} THEN '待确认供应商' ELSE COALESCE(${alias}.workflow_status, '') END)`
+    : `COALESCE(${alias}.workflow_status, '')`
+  return `${visible} AND ${status} ${predicate}`
 }
 
 export function isProductionCategory(value: string): value is ProductionCategory {

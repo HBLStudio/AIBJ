@@ -186,7 +186,7 @@ test('production controls align and single, multiple, failed and workflow images
   await expect(cell(page, 'image', 2).getByRole('img', { name: '无法预览 产品图1.svg' })).toBeVisible()
   await expect(cell(page, 'image', 2).getByRole('link', { name: '下载 产品图1.svg' })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('production-workbench-aligned.png'), fullPage: true })
-  const workflow = cell(page, 'sampleImages').getByRole('button', { name: /^查看样品实物图 / })
+  const workflow = cell(page, 'sampleImages').getByRole('button', { name: /^查看产品影像 / })
   await expect(workflow).toHaveCount(3)
   expect((await workflow.first().boundingBox())!.height).toBeGreaterThan(70)
   const workflowTile = (await workflow.last().boundingBox())!

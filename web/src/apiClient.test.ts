@@ -190,6 +190,77 @@ test('blob downloads wait five minutes and allow 128MB workbooks', () => {
   assert.equal(MAX_API_BLOB_BYTES, 128 * 1024 * 1024)
 })
 
+test('requestBlob allows a fifteen-minute export to receive headers after five minutes', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let finish!: (response: Response) => void
+  let calls = 0
+  replaceFetch(t, ((_input, init) => new Promise<Response>((resolve, reject) => {
+    calls += 1
+    finish = resolve
+    init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+  })) as typeof fetch)
+  const pending = requestBlob('/api/labor-fee-confirmations/list-export-all', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+  }, 900_000).then(result => ({ result }), (error: unknown) => ({ error }))
+  t.mock.timers.tick(300_001)
+  finish(new Response('xlsx', {
+    headers: { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent('工费审核全部.xlsx')}` },
+  }))
+  const outcome = await pending
+  assert.ok('result' in outcome, 'the export must remain active after the ordinary five-minute deadline')
+  const { result } = outcome
+  assert.equal(result.fileName, '工费审核全部.xlsx')
+  assert.equal(await result.blob.text(), 'xlsx')
+  assert.equal(calls, 1)
+})
+
+test('requestBlob applies the selected timeout to both headers and success or error response bodies', async (t) => {
+  const scheduled: number[] = []
+  const originalSetTimeout = globalThis.setTimeout
+  t.mock.method(globalThis, 'setTimeout', ((handler: (...args: unknown[]) => void, delay?: number) => {
+    scheduled.push(delay ?? 0)
+    return originalSetTimeout(handler, delay)
+  }) as typeof setTimeout)
+  replaceFetch(t, (async () => new Response('xlsx')) as typeof fetch)
+  await requestBlob('/api/labor-fee-confirmations/list-export-all', {}, 900_000)
+  assert.deepEqual(scheduled, [900_000, 900_000])
+
+  scheduled.length = 0
+  globalThis.fetch = (async () => new Response('{"error":"labor_list_export_busy"}', { status: 409 })) as typeof fetch
+  await assert.rejects(requestBlob('/api/labor-fee-confirmations/list-export-all', {}, 900_000),
+    (error: unknown) => error instanceof ApiError && error.code === 'labor_list_export_busy')
+  assert.deepEqual(scheduled, [900_000, 900_000])
+
+  scheduled.length = 0
+  globalThis.fetch = (async () => new Response('xlsx')) as typeof fetch
+  await requestBlob('/api/labor-fee-confirmations/reader-export')
+  assert.deepEqual(scheduled, [300_000, 300_000])
+})
+
+test('requestBlob aborts once at the custom deadline and still honors caller cancellation', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let calls = 0
+  let aborted = false
+  replaceFetch(t, ((_input, init) => new Promise<Response>((_resolve, reject) => {
+    calls += 1
+    init?.signal?.addEventListener('abort', () => {
+      aborted = true
+      reject(init.signal?.reason)
+    })
+  })) as typeof fetch)
+  const timedOut = assert.rejects(requestBlob('/api/labor-fee-confirmations/list-export-all', { method: 'POST' }, 900_000), RequestTimeoutError)
+  t.mock.timers.tick(899_999)
+  assert.equal(aborted, false)
+  t.mock.timers.tick(1)
+  await timedOut
+  assert.equal(calls, 1)
+  const controller = new AbortController()
+  const cancelled = requestBlob('/api/labor-fee-confirmations/list-export-all', { method: 'POST', signal: controller.signal }, 900_000)
+  controller.abort(new Error('export-cancelled-by-caller'))
+  await assert.rejects(cancelled, /export-cancelled-by-caller/)
+  assert.equal(calls, 2)
+})
+
 test('requestJsonWithIdempotency replays a PUT after a gateway response', async (t) => {
   let calls = 0
   replaceFetch(t, (async () => {

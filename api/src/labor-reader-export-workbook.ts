@@ -112,7 +112,12 @@ function setRowCell(
   occurrence = 0,
 ) {
   const column = columns.get(header)?.[occurrence]
-  if (column) worksheet.getCell(rowNumber, column).value = value
+  if (!column) return
+  const cell = worksheet.getCell(rowNumber, column)
+  cell.value = value
+  if (header === '工费') cell.style = { ...cell.style, numFmt: cell.numFmt && cell.numFmt !== 'General'
+    ? cell.numFmt.replace(/0\.00(?!0)/g, '0.000')
+    : '#,##0.000' }
 }
 
 function ensureDataRows(worksheet: ExcelJS.Worksheet, count: number, dataRow: number) {

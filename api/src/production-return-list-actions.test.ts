@@ -28,7 +28,7 @@ for (const scenario of [
       if (sql.startsWith('SELECT COUNT(*)')) return { rows: [{ count: '1' }] }
       if (sql.includes('SELECT po.id, po.feishu_record_id')) return { rows: [{
         id: 'production-1', feishu_record_id: null, create_method: 'manual', order_type: '大货', workflow_status: scenario.status,
-        salesperson_union_id: scenario.owner ?? 'current-user', handler_union_id: 'current-user',
+        salesperson_union_id: scenario.owner ?? (scenario.role === 'order_follower' ? 'other-sales' : 'current-user'), handler_union_id: scenario.role === 'order_follower' ? 'current-user' : 'other-follower',
         payload_needs_cad_confirmation: 'true', cad_result: '可生产', sample_result: null, remake_result: null, shipped: null, void_status: null,
         contract_status: scenario.contractStatus ?? null, contract_previously_issued: scenario.contractStatus === '已下发',
         list_payload: {}, product_images: [], created_at: '2026-10-28T01:00:00Z',

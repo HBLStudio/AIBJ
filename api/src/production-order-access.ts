@@ -2,6 +2,7 @@ import { hasProductionFollowerRole } from '../../shared/production-following.js'
 import type { Pool } from 'pg'
 import { getPolicyRoles } from './permission-policies.js'
 import { hasProductionOwnerRole } from '../../shared/production-entry.js'
+import { productionSameOwnerSupplierStep } from '../../shared/production-field-editing.js'
 
 export type ProductionWorkspaceRole = 'super_admin' | 'sales' | 'order_follower' | 'design_dev' | 'quoter' | 'production_reader'
 
@@ -46,8 +47,8 @@ export function canWriteProductionData(roles: Iterable<string>) {
 }
 
 // Empty legacy statuses keep their existing handler-based workflow fallback.
-export function productionAssignmentSubmitted(workflowStatus: string | null | undefined) {
-  return workflowStatus?.trim() !== '待指派跟单员'
+export function productionAssignmentSubmitted(workflowStatus: string | null | undefined, salespersonUnionId?: string | null, handlerUnionId?: string | null) {
+  return workflowStatus?.trim() !== '待指派跟单员' || productionSameOwnerSupplierStep(workflowStatus, salespersonUnionId, handlerUnionId)
 }
 
 export function applyProductionVisibility(
@@ -64,7 +65,7 @@ export function applyProductionVisibility(
   if (hasProductionOwnerRole(assigned)) parts.push(`po.salesperson_union_id = ${me}`)
   if (hasProductionFollowerRole(assigned)) {
     parts.push(`(COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) = ${me}
-      AND COALESCE(BTRIM(po.workflow_status), '') <> '待指派跟单员')`)
+      AND (COALESCE(BTRIM(po.workflow_status), '') <> '待指派跟单员' OR po.salesperson_union_id = ${me}))`)
   }
   conditions.push(parts.length ? `(${parts.join(' OR ')})` : 'FALSE')
 }

@@ -43,6 +43,18 @@ test('single handler assignment saves one row without advancing its workflow', a
   assert.ok(f.queries.some(({ sql }) => sql === 'COMMIT'))
 })
 
+test('setting follower to business owner saves directly into supplier confirmation without another assignment submit', async (t) => {
+  const f = await fixture()
+  t.after(() => f.app.close())
+  const response = await f.request({ handlerId: 'sales-union' })
+  assert.equal(response.statusCode, 200, response.body)
+  const update = f.queries.find(({ sql }) => sql.startsWith('UPDATE production_orders'))!
+  assert.ok(update.sql.includes('workflow_status'))
+  assert.ok(update.values?.includes('待确认供应商'))
+  const audit = f.queries.find(({ sql }) => sql.includes('production_order.save_handler'))!
+  assert.equal((audit.values?.[4] as Record<string, unknown>).workflow_status, '待确认供应商')
+})
+
 test('single assignment rejects bulk payloads and invalid handlers', async (t) => {
   const f = await fixture()
   t.after(() => f.app.close())

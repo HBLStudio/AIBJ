@@ -1,4 +1,5 @@
 import { normalizeProductionStatus } from '../../shared/production-workspace-views.js'
+import { productionSameOwnerSupplierStep } from '../../shared/production-field-editing.js'
 import { exclusiveOrderType, inferProductionCreateMethod } from '../../shared/production-order-workflow.js'
 import { personUnionId } from './quote-store-records.js'
 
@@ -160,6 +161,7 @@ export function productionHasAttachment(payload: unknown, localKey: string, feis
 }
 
 export function productionListStatus(input: {
+  salespersonUnionId?: string | null
   createMethod?: string | null
   workflowStatus?: string | null
   handlerUnionId?: string | null
@@ -176,6 +178,7 @@ export function productionListStatus(input: {
   // state-machine values they already understand.
   if (input.complete && !input.voided) return '已完成'
   if (input.voided) return '已作废'
+  if (productionSameOwnerSupplierStep(input.workflowStatus, input.salespersonUnionId, input.handlerUnionId)) return '待确认供应商'
   if (!input.voided && !input.complete && input.needsCadConfirmation === false && input.workflowStatus?.trim() && ['待提交CAD', '待确认CAD'].includes(input.workflowStatus.trim())) return '待确认供应商'
   if (!input.voided && !input.complete && input.createMethod !== 'sample_to_bulk' && input.needsCadConfirmation !== false && input.workflowStatus?.trim() === '待确认供应商' && !input.cadResult?.trim()) return '待提交CAD'
   if (input.workflowStatus?.trim()) return normalizeProductionStatus(input.workflowStatus)

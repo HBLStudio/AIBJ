@@ -1,7 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { PRODUCTION_ONBOARDING_VERSION, productionOnboardingStorageKey } from '../web/src/productionOnboardingModel'
 
 async function setup(page: Page, role = 'super_admin', complete = false) {
+  await page.addInitScript(({ key, version }) => localStorage.setItem(key, JSON.stringify({ version, started: true, completed: true })), {
+    key: productionOnboardingStorageKey('on_field_fixes'), version: PRODUCTION_ONBOARDING_VERSION,
+  })
   const writes: string[] = []
   const requests: URL[] = []
   page.on('request', (request) => {
@@ -10,7 +14,7 @@ async function setup(page: Page, role = 'super_admin', complete = false) {
   await page.route('**/api/**', (route) => route.fulfill({ json: {} }))
   await page.route('**/api/production-workspace/public-columns', (route) => route.fulfill({ json: { columns: null } }))
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: { unionId: 'on_field_fixes', name: '字段修复验证', grayEnabled: true, roles: [{ code: role, name: role }] } } }))
-  await page.route('**/api/quotes/events', (route) => route.fulfill({ contentType: 'text/event-stream', body: '' }))
+  await page.route('**/api/quotes/events', (route) => route.fulfill({ status: 204 }))
   await page.route('**/mock-files/*.png', (route) => route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jryIAAAAASUVORK5CYII=', 'base64') }))
   const file = (name: string) => ({ name, url: '/mock-files/' + name, fileToken: name, contentType: name.endsWith('.webm') ? 'video/webm' : 'image/png' })
   await page.route(/\/api\/production-workspace(?:\?|$)/, (route) => {
@@ -34,6 +38,35 @@ function fieldCell(page: Page, field: string, row = 0) {
   return page.locator('.production-workspace-table tbody tr').nth(row).locator('[data-production-field="' + field + '"]')
 }
 
+test('media configuration finds product and mold media and preserves hidden product media on reload', async ({ page }, info) => {
+  test.setTimeout(90_000)
+  const f = await setup(page, 'production_reader', true)
+  await page.goto('/production-orders')
+  await expect(page.locator('tbody tr')).toHaveCount(2, { timeout: 20_000 })
+  const dismiss = page.getByRole('button', { name: '以后再说', exact: true })
+  if (await dismiss.isVisible()) await dismiss.click()
+  await page.getByRole('button', { name: '字段配置', exact: true }).click()
+  const config = page.getByRole('dialog', { name: '字段配置', exact: true })
+  await config.getByRole('textbox', { name: '搜索字段' }).fill('影像')
+  await expect(config.getByRole('button', { name: '定位产品影像列', exact: true })).toBeVisible()
+  await expect(config.getByRole('button', { name: '定位版种影像列', exact: true })).toBeVisible()
+  await expect(config.getByRole('button', { name: /定位.*列/ })).toHaveCount(2)
+  await page.screenshot({ path: info.outputPath('media-field-search.png') })
+  await config.getByRole('button', { name: '隐藏产品影像', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(fieldCell(page, 'sampleImages')).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('tbody tr')).toHaveCount(2, { timeout: 20_000 })
+  await expect(fieldCell(page, 'sampleImages')).toHaveCount(0)
+  await page.getByRole('button', { name: '字段配置', exact: true }).click()
+  await config.getByRole('textbox', { name: '搜索字段' }).fill('影像')
+  await config.getByRole('button', { name: '显示产品影像', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await fieldCell(page, 'sampleImages').getByRole('button', { name: '查看产品影像 sample.png', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '产品影像', exact: true }).getByRole('img', { name: 'sample.png', exact: true })).toBeVisible()
+  expect(f.writes).toEqual([])
+})
+
 test('currency remains visible and preselected without a sale amount', async ({ page }, info) => {
   const f = await setup(page)
   await page.goto('/production-orders')
@@ -56,8 +89,8 @@ test('completed orders keep read-only photo and playable video viewing with down
   await page.route('**/mock-files/mold.webm', (route) => route.fulfill({ contentType: 'video/webm', body: Buffer.from(video) }))
   await page.goto('/production-orders')
   const sample = fieldCell(page, 'sampleImages')
-  await sample.getByRole('button', { name: '查看样品实物图 sample.png' }).click()
-  const photoDialog = page.getByRole('dialog', { name: '样品实物图', exact: true })
+  await sample.getByRole('button', { name: '查看产品影像 sample.png' }).click()
+  const photoDialog = page.getByRole('dialog', { name: '产品影像', exact: true })
   await expect(photoDialog.getByRole('img', { name: 'sample.png', exact: true })).toBeVisible()
   await expect(photoDialog.getByText('只读查看；上传请通过当前流程操作办理。')).toBeVisible()
   await page.keyboard.press('Escape')

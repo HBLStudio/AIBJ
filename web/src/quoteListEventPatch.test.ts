@@ -36,6 +36,28 @@ function view(overrides: Partial<QuoteListViewState> = {}): QuoteListViewState {
 }
 
 describe('quote list SSE patch', () => {
+  it('keeps all visible status rows in the design view without treating it as a workflow status', () => {
+    for (const status of ['业务确认', '报价审核', '审核通过', '退回业务']) {
+      const existing = row({ status })
+      const result = applyQuoteListSseEvent(view({ status: 'design', rows: [existing] }), {
+        quote: { ...existing, customer: '新客户' },
+      })
+      assert.equal(result.type, 'apply')
+      if (result.type === 'apply') assert.equal(result.rows[0]?.customer, '新客户')
+    }
+  })
+
+  it('reloads all when legacy ordering timestamps change and leaves design positions alone', () => {
+    for (const field of ['submittedAt', 'reviewSubmittedAt', 'urgentAt'] as const) {
+      const existing = row({ status: '报价审核', urgentAt: '2026-11-10T03:00:00Z' })
+      const event = { quote: { ...existing, [field]: '2026-11-11T02:00:00Z' } }
+      for (const status of ['all', '']) {
+        assert.equal(applyQuoteListSseEvent(view({ status, rows: [existing] }), event).type, 'reload')
+      }
+      assert.equal(applyQuoteListSseEvent(view({ status: 'design', rows: [existing] }), event).type, 'apply')
+    }
+  })
+
   it('reloads time-sorted status views when their ordering time changes', () => {
     for (const [status, field] of [['报价审核', 'reviewSubmittedAt'], ['审核通过', 'approvedAt']] as const) {
       const existing = row({ status, [field]: '2026-11-11T01:00:00Z' })
@@ -120,7 +142,7 @@ describe('quote list SSE patch', () => {
     const ordinary = row({ status: '报价审核', urgentAt: null })
     assert.equal(applyQuoteListSseEvent(view({ rows: [ordinary] }), { quote: urgent }).type, 'reload')
     assert.equal(applyQuoteListSseEvent(view({ rows: [urgent] }), { quote: ordinary }).type, 'reload')
-    assert.equal(applyQuoteListSseEvent(view({ rows: [urgent] }), {
+    assert.equal(applyQuoteListSseEvent(view({ status: 'design', rows: [urgent] }), {
       quote: { ...urgent, urgentAt: '2026-11-10T03:05:00.000Z' },
     }).type, 'apply')
     const notInReview = row({ status: '业务确认' })

@@ -11,6 +11,7 @@ import { keepLocalLegacyQuoteFields } from '../../shared/legacy-quote.js'
 import { keepLocalQuotePricingFields } from './quote-pricing-policy.js'
 import { applyRecognizedQuoteQuantity } from '../../shared/quote-quantity.js'
 import { syncRecognitionWatch } from './recognition-watch.js'
+import { keepPendingQuoteProductFields, linkQuoteCreationInbound, quoteCreationOriginId, quoteCreationReadState } from './quote-creation-inbound-link.js'
 
 async function enqueueRecognitionSuccessNotification(
   client: PoolClient,
@@ -71,16 +72,39 @@ export async function applyQuoteRecordFromFeishu(
   const recordId = record.record_id
   if (!recordId) throw new Error('quote_feishu_record_missing')
 
-  const fields = { ...(record.fields ?? {}) }
-  const deletedInFeishu = text(fields.删除标记) === quoteDeleteMarker
+  let fields = { ...(record.fields ?? {}) }
+  let deletedInFeishu = text(fields.删除标记) === quoteDeleteMarker
   const incomingRevision = eventRevision?.trim() ? Number(eventRevision) : Number.NaN
   const client = await pool.connect()
+  let creationLock: string | null = null
+  let beforeCreationRead: Awaited<ReturnType<typeof quoteCreationReadState>> = null
   try {
     await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [recordId])
+    const originId = quoteCreationOriginId(fields)
+    if (originId) {
+      await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [originId])
+      creationLock = originId
+      beforeCreationRead = await quoteCreationReadState(client, originId)
+      // The prefetched callback can be older than an edit delivered while this lock waited.
+      fields = { ...((await getQuoteRecord(config, recordId)).fields ?? {}) }
+      const refreshedOrigin = quoteCreationOriginId(fields)
+      const finalizedSource = text(fields.报价ID).trim() === recordId
+        && (!beforeCreationRead || beforeCreationRead.feishu_record_id === recordId)
+      if (refreshedOrigin !== originId && !finalizedSource) throw new Error('quote_creation_record_conflict')
+      deletedInFeishu = text(fields.删除标记) === quoteDeleteMarker
+    }
     await client.query('BEGIN')
-    const existing = await client.query<{ id: string; version: number; status: string; sync_status: string; payload: QuotePayload; last_seen_revision: number | null; owner_union_id: string | null; has_return_history: boolean }>(
+    if (creationLock) {
+      await linkQuoteCreationInbound(client, { quoteId: creationLock, recordId, appToken, tableId, fields })
+    }
+    const existing = await client.query<{ id: string; version: number; status: string; sync_status: string; payload: QuotePayload; last_seen_revision: number | null; owner_union_id: string | null; has_return_history: boolean; has_pending_product_write: boolean }>(
       `SELECT q.id, q.version, q.status, q.sync_status, q.payload, l.last_seen_revision,
               owner.feishu_union_id AS owner_union_id,
+              EXISTS (
+                SELECT 1 FROM outbox_messages o
+                WHERE o.aggregate_id = q.id AND o.topic = 'feishu.quote.product.update'
+                  AND o.status IN ('pending', 'retrying', 'running')
+              ) AS has_pending_product_write,
               EXISTS (
                 SELECT 1 FROM audit_logs a
                 WHERE a.entity_type = 'quote' AND a.entity_id = q.id AND a.action = 'quote.return'
@@ -138,6 +162,10 @@ export async function applyQuoteRecordFromFeishu(
     const quote = existing.rows[0]!
     const incomingStatus = quoteStatus(fields)
     const previousFields = quotePayloadFields(quote.payload)
+    const productWritePending = quote.has_pending_product_write
+    const productChangedDuringRead = beforeCreationRead
+      && (beforeCreationRead.has_pending_product_write || Number(beforeCreationRead.version) !== Number(quote.version))
+    if (productWritePending || productChangedDuringRead) keepPendingQuoteProductFields(fields, previousFields)
     const previousRecognitionStatus = text(previousFields.识别状态)
     if (!text(fields.识别状态) && previousRecognitionStatus === '识别中') {
       fields.识别状态 = previousFields.识别状态
@@ -200,7 +228,7 @@ export async function applyQuoteRecordFromFeishu(
       source: { app_token: appToken, table_id: tableId, record_id: recordId },
       fields,
     }
-    await client.query(`UPDATE quotes SET status = $2, version = $3, payload = $4, sync_status = 'synced', deleted_at = CASE WHEN $5 THEN COALESCE(deleted_at, now()) ELSE deleted_at END WHERE id = $1`, [quote.id, quoteStatus(fields), version, payload, deletedInFeishu])
+    await client.query(`UPDATE quotes SET status = $2, version = $3, payload = $4, sync_status = $6, deleted_at = CASE WHEN $5 THEN COALESCE(deleted_at, now()) ELSE deleted_at END WHERE id = $1`, [quote.id, quoteStatus(fields), version, payload, deletedInFeishu, productWritePending ? 'pending' : 'synced'])
     await client.query('INSERT INTO quote_snapshots (quote_id, version, payload) VALUES ($1, $2, $3)', [quote.id, version, payload])
     await client.query(`UPDATE feishu_record_links SET last_seen_revision = COALESCE($2, last_seen_revision), last_event_at = now(), last_sync_error = NULL WHERE entity_type = 'quote' AND entity_id = $1`, [quote.id, Number.isFinite(incomingRevision) ? incomingRevision : null])
     if (
@@ -214,7 +242,7 @@ export async function applyQuoteRecordFromFeishu(
     }
     await syncRecognitionWatch(client, { quoteId: quote.id, recordId, fields, deleted: deletedInFeishu })
     await client.query('COMMIT')
-    if (quote.sync_status === 'pending') {
+    if (quote.sync_status === 'pending' && !productWritePending) {
       try {
         await updateQuoteRecord(config, recordId, { 报价ID: recordId, 本地版本: version })
         await client.query("UPDATE quotes SET sync_status = 'synced' WHERE id = $1", [quote.id])
@@ -230,6 +258,7 @@ export async function applyQuoteRecordFromFeishu(
     try { await client.query('ROLLBACK') } catch { /* preserve original failure */ }
     throw error
   } finally {
+    if (creationLock) await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [creationLock]).catch(() => undefined)
     await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [recordId]).catch(() => undefined)
     client.release()
   }

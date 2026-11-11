@@ -75,6 +75,7 @@ export const relatedQuoteBusinessJoinSql = `LEFT JOIN LATERAL (
 ) related_quote_business ON true`
 
 export const laborSelect = `l.id, labor_business.business_id AS business_id, pq.id AS production_quote_id, pq.feishu_record_id, l.legacy_labor_id,
+              pq.payload #>> '{source,origin}' AS production_source_origin,
               COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
               related_quote_business.business_id AS related_quote_business_id, pq.payload -> 'fields' AS fields, pq.payload #>> '{source,workflow_entry}' AS production_workflow_entry,
               NULLIF(pq.supplier_name, '') AS supplier_name, pq.labor_type, pq.labor_status, pq.contract_status,

@@ -396,7 +396,7 @@ test('hides labor row actions from labor fee readers', async ({ page }) => {
   const exportButton = page.getByLabel('批量工费操作').getByRole('button', { name: '批量导出' })
   await expect(exportButton).toBeVisible()
   await expect(exportButton).toBeDisabled()
-  await expect(page.getByLabel('批量工费操作').getByRole('button')).toHaveText(['批量导出'])
+  await expect(page.getByLabel('批量工费操作').getByRole('button')).toHaveText(['批量导出', '一键导出全部'])
 })
 
 test('lets a labor fee reader export selected records with the confirmation template', async ({ page }) => {
@@ -435,7 +435,7 @@ test('lets a labor fee reader export selected records with the confirmation temp
   expect(download.suggestedFilename()).toBe('确认工费_20260917.xlsx')
   await expect.poll(() => exportBodies.length).toBe(1)
   expect(exportBodies[0]).toEqual({ recordIds: ['labor-approved'] })
-  await expect(page.getByRole('status').filter({ hasText: '批量导出确认工费' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: '批量导出工费审核' })).toBeVisible()
   await expect(page.getByText('已选择 1 条')).toBeVisible()
 })
 

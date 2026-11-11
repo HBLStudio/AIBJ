@@ -36,6 +36,7 @@ import { registerProductionOrderCommentRoutes } from './production-order-comment
 import { registerDesignDevOrderRoutes } from './design-dev-orders.js'
 import { registerLaborListRoutes } from './labor-list-routes.js'
 import { registerLaborReaderExportRoute } from './labor-reader-export.js'
+import { registerLaborListExportRoute } from './labor-list-export.js'
 import { registerLaborDetailExportRoute } from './labor-detail-export.js'
 import { registerContractRoutes } from './contract-routes.js'
 import { registerNewQuoteWorkspaceRoutes } from './new-quote-workspaces.js'
@@ -43,6 +44,7 @@ import { registerLaborBatchFinalResultsRoutes } from './labor-batch-final-result
 import { registerLaborCommentRoutes } from './labor-comments.js'
 import { registerLaborSyncRoutes } from './labor-sync-routes.js'
 import { registerLaborLinkQuoteRoutes } from './labor-link-quote.js'
+import { registerLaborLocalDeleteRoutes } from './labor-local-delete.js'
 import { registerAccessRequestRoutes } from './access-requests.js'
 import { registerWorkflowNextRoutes } from './workflow-next.js'
 import { registerReferenceDataRoutes } from './reference-data-routes.js'
@@ -220,6 +222,7 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
   await registerDesignDevOrderRoutes(app, config, pool)
   await registerLaborListRoutes(app, config, pool)
   await registerLaborReaderExportRoute(app, config, pool)
+  await registerLaborListExportRoute(app, config, pool)
   await registerLaborDetailExportRoute(app, config, pool)
   await registerContractRoutes(app, config, pool)
   await registerNewQuoteWorkspaceRoutes(app, config, pool)
@@ -227,6 +230,7 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
   await registerLaborCommentRoutes(app, config, pool)
   await registerLaborSyncRoutes(app, config, pool)
   registerLaborLinkQuoteRoutes(app, config, pool)
+  await registerLaborLocalDeleteRoutes(app, config, pool)
   await registerAccessRequestRoutes(app, config, pool)
   await registerWorkflowNextRoutes(app, config, pool)
   await registerDataWorkspaceViewRoutes(app, config, pool)

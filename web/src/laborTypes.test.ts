@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { workspaceColumnHeaderMinWidth, WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH } from './WorkspaceListControls'
-import { defaultLaborVisibleFields, laborFieldValue, laborFields, orderStatusOptions } from './laborTypes'
+import { defaultLaborVisibleFields, formatLaborAmount, laborFieldValue, laborFields, orderStatusOptions } from './laborTypes'
+
+test('final price can display three decimals without changing other amounts', () => {
+  assert.equal(formatLaborAmount(3.547, 3), '¥3.547')
+  assert.equal(formatLaborAmount(3.54, 3), '¥3.540')
+  assert.equal(formatLaborAmount(0, 3), '¥0.000')
+  assert.equal(formatLaborAmount(null, 3), '未填写')
+  assert.equal(formatLaborAmount(Number.NaN, 3), '未填写')
+  assert.equal(formatLaborAmount(1234.567, 3), '¥1,234.567')
+  assert.equal(formatLaborAmount(3.54), '¥3.54')
+})
 
 test('sizes labor list columns so headers stay on one line', () => {
   assert.deepEqual(orderStatusOptions, ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核'])

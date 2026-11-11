@@ -68,7 +68,8 @@ test('visibility keeps sales to own records and followers to assigned records', 
   applyProductionVisibility(followerConditions, follower, ['order_follower'], 'on_follow')
   assert.deepEqual(follower, ['on_follow'])
   assert.match(followerConditions[0] ?? '', /handler_union_id/)
-  assert.doesNotMatch(followerConditions[0] ?? '', /salesperson_union_id/)
+  assert.match(followerConditions[0] ?? '', /handler_union_id/)
+  assert.match(followerConditions[0] ?? '', /<> '待指派跟单员' OR po.salesperson_union_id = \$1/)
 
   const both: Array<string | number | string[]> = []
   const bothConditions: string[] = []

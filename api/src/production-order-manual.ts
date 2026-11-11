@@ -1,4 +1,5 @@
 import { productionHandlerEligibilitySql } from './production-handler-eligibility.js'
+import { productionSameOwnerSupplierStep } from '../../shared/production-field-editing.js'
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -199,7 +200,7 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
         cadImages: uploadedMeta.cadImages,
       }
       const workflowStatus = laborEntryRole ? '工费确认中' : parsed.data.handlerId
-        ? parsed.data.needsCadConfirmation ? '待提交CAD' : '待确认供应商'
+        ? productionSameOwnerSupplierStep('待指派跟单员', session.unionId, parsed.data.handlerId) || !parsed.data.needsCadConfirmation ? '待确认供应商' : '待提交CAD'
         : '待指派跟单员'
       await client.query(
         `INSERT INTO production_orders (

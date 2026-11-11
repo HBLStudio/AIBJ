@@ -1,16 +1,12 @@
 import { businessRecordIdJoin } from './business-record-ids.js'
-import { productionRowHeight } from '../../shared/production-row-height.js'
-import { canSeeProductionConfirmedLaborFee, productionListFieldVisible } from '../../shared/production-list-fields.js'
-import { productionListExtraPayloadSql, productionListExtraValues } from './production-order-list-extra-fields.js'
+import { canSeeProductionConfirmedLaborFee, productionListFieldVisible, productionListRestrictedFields } from '../../shared/production-list-fields.js'
+import { productionListExtraPayloadSql } from './production-order-list-extra-fields.js'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import type { ProductionCategory } from '../../shared/production-workspace-views.js'
 import {
 isProductionView,
-productionCreateMethodLabel,
-productionIsComplete,
-productionIsVoid,
   isProductionCategory,
   productionCategorySql,
 productionViewSql,
@@ -30,19 +26,12 @@ getProductionWorkspaceRoles,
 hasProductionWorkspaceAccess,
 } from './production-order-access.js'
 import {
-listProductionImages,
-productionListSku,
-productionListOutcome,
-productionListStatus
-} from './production-order-fields.js'
-import {
 productionColumnFilterExpressions,
 productionColumnFilterFieldTypes,
 productionListFromSql,
   productionLaborReviewSubmittedSql,
   productionListFromSqlFor,
   productionBusinessSkuSql,
-  productionFollowerSkuSql,
 productionSearchCondition,
 productionListSkuSourceSql,
 productionBusinessRequirementsSql,
@@ -59,7 +48,9 @@ productionSortExpressions,
   productionRowHeightValueSql,
 } from './production-order-list-query.js'
 import { listSupplierRoster } from './purchaser-users.js'
-import { productionListActions } from './production-list-actions.js'
+import { mapProductionListRow, type ProductionListRow } from './production-order-list-map.js'
+import { getProductionSameOwnerPolicy } from './production-same-owner-access.js'
+import { productionVisibleListExpressions, productionSameOwnerTodoSql } from './production-same-owner-list-policy.js'
 
 export async function registerProductionListRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
 
@@ -92,7 +83,13 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     const roles = await getProductionWorkspaceRoles(pool, session)
     if (!hasProductionWorkspaceAccess(roles)) return reply.code(403).send({ error: 'production_workspace_forbidden' })
-    if (roles.has('sales') && !roles.has('super_admin')) return reply.code(403).send({ error: 'production_supplier_roster_forbidden' })
+    if (roles.has('sales') && !roles.has('super_admin')) {
+      const policy = await getProductionSameOwnerPolicy(pool, session, roles, await getPolicyActionKeys(pool, session, 'production'))
+      const own = policy ? await pool.query(`SELECT 1 FROM production_orders po WHERE po.deleted_at IS NULL
+        AND ${productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY)}
+        AND po.salesperson_union_id = $1 AND COALESCE(NULLIF(po.handler_union_id, ''), NULLIF(po.payload->>'handlerId', '')) = $1 LIMIT 1`, [session.unionId]) : null
+      if (!own?.rows.length) return reply.code(403).send({ error: 'production_supplier_roster_forbidden' })
+    }
     return { suppliers: await listSupplierRoster(pool) }
   })
 
@@ -105,7 +102,11 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     if (!hasProductionWorkspaceAccess(roles)) return reply.code(403).send({ error: 'production_workspace_forbidden' })
     const actionKeys = await getPolicyActionKeys(pool, session, 'production')
     const creationRoles = session.grayEnabled === true ? productionWorkspaceCreationRoles(roles, await getPolicyRoles(pool, session, ['production'], 'production.order.create', [...roles])) : []
-    const canSeeSupplier = roles.has('super_admin') || !roles.has('sales')
+    const sameOwnerPolicy = await getProductionSameOwnerPolicy(pool, session, roles, actionKeys)
+    const baseCanSeeSupplier = roles.has('super_admin') || !roles.has('sales')
+    const canUseSameOwnerFields = Boolean(sameOwnerPolicy) || canCreateProductionOrder(roles) && canFollowProductionOrder(roles)
+      && actionKeys.has('production.order.edit_sales') && actionKeys.has('production.order.edit_follower')
+    const canSeeSupplier = baseCanSeeSupplier || canUseSameOwnerFields
     const canSeeConfirmedLaborFee = canSeeProductionConfirmedLaborFee(roles)
     const query = request.query as {
       view?: string
@@ -141,14 +142,16 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     applyProductionVisibility(conditions, values, roles, session.unionId)
     const todoOwner = roles.has('super_admin') ? undefined : addValue(session.unionId)
     if (todoOwner) conditions.push(`${todoOwner}::text IS NOT NULL`)
+    const sameOwnerSql = todoOwner ? `(po.salesperson_union_id = ${todoOwner} AND COALESCE(NULLIF(po.handler_union_id, ''), NULLIF(po.payload->>'handlerId', '')) = ${todoOwner})` : 'FALSE'
+    const columnExpressions = productionVisibleListExpressions(baseCanSeeSupplier, canUseSameOwnerFields ? sameOwnerSql : 'FALSE')
     for (const term of parseWorkspaceSearchTerms(query.query)) {
-      conditions.push(productionSearchCondition(term, addValue))
+      conditions.push(productionSearchCondition(term, addValue, columnExpressions.sku.expression))
     }
     const baseConditions = [...conditions]
     const baseValues = [...values]
     const categorySummaryConditions = [...baseConditions]
     const categorySummaryValues = [...baseValues]
-    categorySummaryConditions.push(...columnFilterSqlConditions(columnFilters, productionColumnFilterExpressions, (value) => {
+    categorySummaryConditions.push(...columnFilterSqlConditions(columnFilters, columnExpressions, (value) => {
       categorySummaryValues.push(value)
       return `$${categorySummaryValues.length}`
     }))
@@ -156,8 +159,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     if (category) conditions.push(productionCategorySql(category, 'po'))
     const statusSummaryConditions = [...conditions]
     const statusSummaryValues = [...values]
-    conditions.push(...columnFilterSqlConditions(columnFilters, productionColumnFilterExpressions, addValue))
-    statusSummaryConditions.push(...columnFilterSqlConditions(columnFilters, productionColumnFilterExpressions, (value) => {
+    conditions.push(...columnFilterSqlConditions(columnFilters, columnExpressions, addValue))
+    statusSummaryConditions.push(...columnFilterSqlConditions(columnFilters, columnExpressions, (value) => {
       statusSummaryValues.push(value)
       return `$${statusSummaryValues.length}`
     }))
@@ -166,8 +169,12 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const filteredWhere = conditions.join(' AND ')
     const canSalesAct = canCreateProductionOrder(roles)
     const canFollowAct = canFollowProductionOrder(roles)
+    const todoSql = (alias = 'po') => {
+      const own = productionTodoSql(canSalesAct, canFollowAct, alias, todoOwner)
+      return sameOwnerPolicy ? `(${own} OR (${sameOwnerSql} AND ${productionSameOwnerTodoSql(sameOwnerPolicy, alias)}))` : own
+    }
     const selectedViewSql = view === 'todo'
-      ? `${productionWorkspaceVisibleSql('po', testOnly)} AND ${productionTodoSql(canSalesAct, canFollowAct, 'po', todoOwner)}`
+      ? `${productionWorkspaceVisibleSql('po', testOnly)} AND ${todoSql()}`
       : productionViewSql(view, 'po', testOnly)
     const openWhere = `${conditions.join(' AND ')} AND ${selectedViewSql}`
     if (parseIdsOnly(query.idsOnly)) {
@@ -186,66 +193,16 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         return { ids: result.ids, total: result.total, nextAfterId: result.nextAfterId }
     }
     const orderSql = sortField
-      ? `${productionSortExpressions[sortField]} ${sortDirection} NULLS LAST, po.id ${sortDirection}`
+      ? `${!baseCanSeeSupplier && (productionListRestrictedFields.has(sortField) || ['sku', 'followerSku'].includes(sortField)) ? columnExpressions[sortField].expression : productionSortExpressions[sortField]} ${sortDirection} NULLS LAST, po.id ${sortDirection}`
       : 'po.created_at DESC, po.id DESC'
-    const list = await pool.query<{
-      id: string
-      business_id?: string | null
-      row_height?: number | null
-      feishu_record_id: string | null
-      mabang_order: string | null
-      sku: string | null
-      payload_sku: string | null
-      quote_sku: string | null
-      business_sku: string | null
-      follower_sku: string | null
-      business_requirements: string | null
-      follower_requirements: string | null
-      requirements?: string | null
-      quote_description?: string | null
-      product_images: unknown
-      payload_order_type: unknown
-      payload_needs_cad_confirmation: string | null
-      create_method: string
-      order_type: string | null
-      cad_result: string | null
-      sample_result: string | null
-      shipped: string | null
-      void_status: string | null
-      remake_result: string | null
-      workflow_status: string | null
-      handler_union_id: string | null
-      handler_name: string | null
-      salesperson_union_id: string | null
-      salesperson_name: string | null
-      quoter_union_id: string | null
-      quoter_name: string | null
-      purchaser_union_id: string | null
-      purchaser_name: string | null
-      supplier: string | null
-      created_at: string
-      updated_at: string | null
-      contract_status: string | null
-      labor_status: string | null
-      labor_review_submitted: boolean
-      contract_previously_issued: boolean
-      related_quote_ambiguous: boolean
-      sync_status: string | null
-      sku_source: string
-      sale_price: string | null
-      sale_currency: string | null
-      sale_exchange_rate: string | null
-      sale_exchange_rate_month: string | null
-      sale_price_rmb: string | null
-      list_payload: unknown
-    }>(
+    const list = await pool.query<ProductionListRow>(
       `SELECT po.id, po.feishu_record_id, production_business.business_id AS business_id, ${productionColumnFilterExpressions.mabangOrder.expression} AS mabang_order,
               ${productionListExtraPayloadSql(canSeeSupplier, canSeeConfirmedLaborFee)} AS list_payload,
               ${productionRowHeightValueSql} AS row_height,
               po.sku, po.payload->>'sku' AS payload_sku,
               q.payload #>> '{fields,SKU}' AS quote_sku,
               ${productionBusinessSkuSql} AS business_sku,
-              ${productionFollowerSkuSql} AS follower_sku,
+              ${columnExpressions.followerSku.expression} AS follower_sku,
               ${productionListSkuSourceSql} AS sku_source,
               ${productionBusinessRequirementsSql} AS business_requirements,
               ${productionFollowerRequirementsSql} AS follower_requirements,
@@ -266,7 +223,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
               po.salesperson_union_id, sales.name AS salesperson_name, po.created_at::text, po.updated_at::text,
               quoter.feishu_union_id AS quoter_union_id, quoter.name AS quoter_name,
               purchaser.feishu_union_id AS purchaser_union_id, purchaser.name AS purchaser_name,
-              ${canSeeSupplier ? productionColumnFilterExpressions.supplier.expression : 'NULL::text'} AS supplier,
+              ${canSeeSupplier ? columnExpressions.supplier.expression : 'NULL::text'} AS supplier,
               CASE WHEN COALESCE(current_pq.ambiguous, false) THEN '关联工费记录不唯一' ELSE current_pq.contract_status END AS contract_status,
               current_pq.labor_status,
               COALESCE(current_pq.contract_previously_issued, false) AS contract_previously_issued,
@@ -283,7 +240,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     )
     const [counts, categoryCounts, allCount] = await Promise.all([
       pool.query<{ view: string; count: string }>(
-      `SELECT 'todo' AS view, COUNT(*)::text AS count FROM ${productionListFromSqlFor(summaryWhere)} WHERE ${summaryWhere} AND ${productionWorkspaceVisibleSql('po', testOnly)} AND ${productionTodoSql(canSalesAct, canFollowAct, 'po', todoOwner)}
+      `SELECT 'todo' AS view, COUNT(*)::text AS count FROM ${productionListFromSqlFor(summaryWhere)} WHERE ${summaryWhere} AND ${productionWorkspaceVisibleSql('po', testOnly)} AND ${todoSql()}
        UNION ALL
        SELECT 'assign', COUNT(*)::text FROM ${productionListFromSqlFor(summaryWhere)} WHERE ${summaryWhere} AND ${productionViewSql('assign', 'po', testOnly)}
        UNION ALL
@@ -339,7 +296,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const columnFilterFields = await loadSelectColumnFilterFields(pool, {
       fromSql: productionListFromSql,
       fromSqlFor: productionListFromSqlFor,
-      expressions: Object.fromEntries(Object.entries(productionColumnFilterExpressions).filter(([field]) => productionListFieldVisible(field, canSeeSupplier, canSeeConfirmedLaborFee))),
+      expressions: Object.fromEntries(Object.entries(columnExpressions).filter(([field]) => productionListFieldVisible(field, canSeeSupplier, canSeeConfirmedLaborFee))),
       columnFilters,
       baseConditions: category ? [...baseConditions, productionCategorySql(category, 'po')] : baseConditions,
       baseValues,
@@ -355,6 +312,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       total: Number(filteredTotal.rows[0]?.count ?? 0),
       permissions: {
         canSeeSupplier,
+        canUseSameOwnerFields,
         canSeeConfirmedLaborFee,
         createManual: session.grayEnabled === true && canCreateProductionOrder(roles) && creationRoles.length > 0,
         creationRoles,
@@ -387,89 +345,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         manual: byCategory['category:manual'] ?? 0,
         system: byCategory['category:system'] ?? 0,
       },
-      records: list.rows.map((row) => {
-        const canSeeFollowerSku = roles.has('super_admin') || !roles.has('sales') || row.contract_status === '已下发' || row.contract_status === '已变更'
-        const visibleFollowerSku = canSeeFollowerSku ? row.follower_sku : null
-        const orderType = row.order_type
-          || (Array.isArray(row.payload_order_type) && row.payload_order_type.includes('大货') ? '大货' : null)
-          || (Array.isArray(row.payload_order_type) && row.payload_order_type.includes('样品') ? '样品' : null)
-        const state = {
-          createMethod: row.create_method,
-          orderType,
-          voidStatus: row.void_status,
-          cadResult: row.cad_result,
-          sampleResult: row.sample_result,
-          remakeResult: row.remake_result,
-          shipped: row.shipped,
-          contractExportedAt: row.contract_status === '已下发' || row.contract_status === '已变更' ? row.created_at : null,
-          contractPreviouslyIssued: row.contract_previously_issued,
-          isLocalProduction: row.feishu_record_id == null,
-          relatedQuoteAmbiguous: row.related_quote_ambiguous,
-          handlerUnionId: row.handler_union_id,
-          orderQuantity: null,
-          workflowStatus: row.workflow_status,
-          laborStatus: row.labor_status,
-          laborReviewSubmitted: row.labor_review_submitted,
-          needsCadConfirmation: row.payload_needs_cad_confirmation !== 'false',
-        }
-        const voided = productionIsVoid(state)
-        const complete = productionIsComplete(state)
-        const sku = productionListSku({
-          sku: row.business_sku || row.sku,
-          followerSku: visibleFollowerSku,
-          payloadSku: row.payload_sku,
-          quoteSku: row.quote_sku,
-        })
-        const productImages = listProductionImages(row.id, row.product_images, '产品图')
-        const statusInput = { createMethod: row.create_method, workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, remakeResult: row.remake_result, voided, complete, cadResult: row.cad_result, orderType, sampleResult: row.sample_result, needsCadConfirmation: row.payload_needs_cad_confirmation !== 'false' }
-        return {
-          ...productionListExtraValues(row.id, row.list_payload, canSeeSupplier, canSeeConfirmedLaborFee),
-          id: row.id,
-          rowHeight: productionRowHeight(row.row_height),
-          actions: productionListActions(state, { roles, actionKeys, unionId: session.unionId, salespersonUnionId: row.salesperson_union_id }),
-          businessId: row.business_id ?? null,
-      feishuRecordId: row.feishu_record_id,
-          mabangOrder: row.mabang_order,
-          sku,
-          businessSku: row.business_sku || null,
-          followerSku: visibleFollowerSku || null,
-          skuSource: row.sku_source,
-          image: productImages[0]?.url ?? null,
-          productImages,
-          productionRequirements: row.business_requirements || row.requirements || row.quote_description || '',
-          businessRequirements: row.business_requirements || row.requirements || row.quote_description || '',
-          followerRequirements: row.follower_requirements || '',
-          createMethod: row.create_method,
-          createMethodLabel: productionCreateMethodLabel(row.create_method),
-          orderType,
-          status: productionListStatus(statusInput),
-          outcome: productionListOutcome(statusInput),
-          laborStatus: row.labor_status,
-          cadResult: row.cad_result,
-          sampleResult: row.sample_result,
-          shipped: row.shipped,
-          voided,
-          complete,
-          handler: row.handler_union_id ? { unionId: row.handler_union_id, name: row.handler_name } : null,
-          salesperson: row.salesperson_union_id ? { unionId: row.salesperson_union_id, name: row.salesperson_name } : null,
-          quoter: row.quoter_union_id ? { unionId: row.quoter_union_id, name: row.quoter_name } : null,
-          purchaser: row.purchaser_union_id ? { unionId: row.purchaser_union_id, name: row.purchaser_name } : null,
-          ...(canSeeSupplier ? { supplier: row.supplier || null } : {}),
-          createdAt: row.created_at,
-          updatedAt: row.updated_at ?? null,
-          orderStatus: row.contract_status?.trim() || null,
-          relatedQuoteAmbiguous: row.related_quote_ambiguous,
-          syncStatus: row.sync_status,
-          saleCurrency: row.sale_currency || null,
-          salePrice: row.sale_price == null ? null : {
-            amount: Number(row.sale_price),
-            currency: row.sale_currency || 'CNY',
-            rmb: Number(row.sale_price_rmb),
-            exchangeRate: Number(row.sale_exchange_rate || (row.sale_currency === 'CNY' ? 1 : 0)),
-            exchangeRateMonth: row.sale_exchange_rate_month,
-          },
-        }
-      }),
+      records: list.rows.map((row) => mapProductionListRow(row, { roles, actionKeys, unionId: session.unionId, canSeeSupplier: baseCanSeeSupplier, canSeeConfirmedLaborFee, sameOwnerPolicy })),
     }
   })
 }

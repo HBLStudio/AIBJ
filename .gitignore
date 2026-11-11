@@ -47,3 +47,5 @@ scripts/tmp-*.ts
 /chr(39)
 /now()
 /recordId
+/web/public/downloads/AIBJ-WPS-Image-Helper.zip
+/web/public/downloads/AIBJ-WPS-Image-Helper.json

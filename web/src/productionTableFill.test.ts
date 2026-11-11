@@ -9,7 +9,7 @@ const row = (id: string, extra: Partial<ProductionListRecord> = {}) => ({ id, st
 
 test('fill follows visible row order and only includes rows below source through target', () => {
   const records = [row('before'), row('source'), row('second'), row('third'), row('after')]
-  const plan = planProductionTableFill(records, 'sku', 'source', 'third', 'source', access)
+  const plan = planProductionTableFill(records, 'businessSku', 'source', 'third', 'source', access)
   assert.deepEqual(plan.targets.map(({ record }) => record.id), ['second', 'third'])
   assert.equal(plan.targets.every(({ editor, value }) => editor.key === 'sku' && value === 'source'), true)
 })
@@ -31,11 +31,9 @@ test('fill preserves zero, false and blank optional text, without incrementing n
   }
 })
 
-test('generic SKU fill skips different responsibility fields even for an administrator', () => {
+test('dynamic SKU fill is forbidden even for an administrator', () => {
   const admin: ProductionTableAccess = { ...access, roleCodes: ['super_admin'], permissions: { ...access.permissions!, editFollowerFields: true } }
-  const plan = planProductionTableFill([row('source'), row('follower', { followerSku: 'FOLLOW' })], 'sku', 'source', 'follower', 'BUSINESS', admin)
-  assert.equal(plan.skipped, 1)
-  assert.equal(plan.targets.length, 0)
+  assert.throws(() => planProductionTableFill([row('source'), row('follower', { followerSku: 'FOLLOW' })], 'sku', 'source', 'follower', 'BUSINESS', admin), /不可编辑/)
 })
 
 test('invalid sources and values never produce writable targets', () => {

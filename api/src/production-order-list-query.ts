@@ -3,6 +3,7 @@ import { fieldTypesFromExpressions, type ColumnFilterExpression } from './list-c
 import { PRODUCTION_CAD_RESULTS, PRODUCTION_SAMPLE_RESULTS, PRODUCTION_ORDER_TYPES, PRODUCTION_WORKFLOW_STATUSES, productionDoneSql, productionVoidSql } from '../../shared/production-order-workflow.js'
 import { SALE_CURRENCIES } from '../../shared/currencies.js'
 import { productionExtraColumnExpressions } from './production-order-list-extra-fields.js'
+import { productionSameOwnerSupplierStepSql } from '../../shared/production-field-editing.js'
 
 export function productionContractPreviouslyIssuedSql(orderAlias = 'po') {
   return `EXISTS (
@@ -131,6 +132,7 @@ export const productionListOrderTypeSql = `COALESCE(po.order_type,
 
 export function productionStatusSql(alias = 'po') {
   return `CASE
+    WHEN ${productionSameOwnerSupplierStepSql(alias)} THEN '待确认供应商'
     WHEN BTRIM(${alias}.workflow_status) = '待寄回样品' THEN '待提交样品图'
     WHEN ${alias}.payload->>'needsCadConfirmation' = 'false'
       AND NULLIF(BTRIM(${alias}.workflow_status), '') IN ('待提交CAD', '待确认CAD') THEN '待确认供应商'
@@ -226,12 +228,12 @@ export const productionSortExpressions: Record<string, string> = {
   recordId: `${businessRecordIdSql('production', 'po.id')}`,
 }
 
-export function productionSearchCondition(term: string, addValue: (value: string) => string) {
+export function productionSearchCondition(term: string, addValue: (value: string) => string, skuSql = productionListSkuSql) {
   const like = addValue(`%${term}%`)
   const matches = [
     `po.id::text ILIKE ${like}`,
     `COALESCE(po.feishu_record_id, '') ILIKE ${like}`,
-    `${productionListSkuSql} ILIKE ${like}`,
+    `${skuSql} ILIKE ${like}`,
     `${productionBusinessRequirementsSql} ILIKE ${like}`,
     `${productionFollowerRequirementsSql} ILIKE ${like}`,
   ]

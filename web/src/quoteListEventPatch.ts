@@ -119,7 +119,7 @@ export function applyQuoteListSseEvent(state: QuoteListViewState, event: QuoteLi
   // Older or incomplete events cannot establish whether both categories still apply.
   if (!hasOrderCategoryFacts(existing) || !hasOrderCategoryFacts(nextRow)) return { type: 'reload' }
 
-  const matchesStatusCard = !state.status || state.status === 'all'
+  const matchesStatusCard = !state.status || state.status === 'all' || state.status === 'design'
     || nextRow.status === state.status
     || (state.status === 'recognizing' && quoteCategoryCounts(nextRow).recognizing)
     || (state.status === 'sent' && quoteCategoryCounts(nextRow).sent)
@@ -129,6 +129,10 @@ export function applyQuoteListSseEvent(state: QuoteListViewState, event: QuoteLi
     return { type: 'reload', deselectIds: eventIds({ ...event, quote: existing }) }
   }
   if (quoteIsUrgent(existing.status, existing.urgentAt) !== quoteIsUrgent(nextRow.status, nextRow.urgentAt)) return { type: 'reload' }
+  if ((!state.status || state.status === 'all')
+    && (existing.submittedAt !== nextRow.submittedAt
+      || existing.reviewSubmittedAt !== nextRow.reviewSubmittedAt
+      || (quoteIsUrgent(existing.status, existing.urgentAt) && existing.urgentAt !== nextRow.urgentAt))) return { type: 'reload' }
   if ((state.status === '报价审核' && existing.reviewSubmittedAt !== nextRow.reviewSubmittedAt)
     || (state.status === '审核通过' && existing.approvedAt !== nextRow.approvedAt)) return { type: 'reload' }
 

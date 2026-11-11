@@ -47,6 +47,28 @@ test('follower fields are editable before submitting labor review', () => {
   assert.equal(productionDetailFieldPermissions({ ...input, workflowStatus: '工费确认中' }).canEditFollowerFields, false)
 })
 
+test('super administrator obeys the same business and follower field stages', () => {
+  const input = { salesPolicy: true, followerPolicy: true, isSuperAdmin: true, isSalesOwner: false, isAssignedFollower: false }
+  for (const [workflowStatus, sales, follower] of [
+    ['待指派跟单员', true, false],
+    ['待提交CAD', false, true],
+    ['待确认CAD', false, true],
+    ['待确认供应商', false, true],
+    ['工费确认中', false, false],
+    ['待合同下单', false, false],
+    ['已完成', false, false],
+    ['已作废', false, false],
+    ['退货', false, false],
+  ] as const) {
+    const permissions = productionDetailFieldPermissions({ ...input, workflowStatus })
+    assert.deepEqual(permissions, { canEditSalesFields: sales, canEditFollowerFields: follower }, workflowStatus)
+    if (!sales) assert.throws(() => assertProductionFieldsEditable(permissions, true, false), { statusCode: 409 })
+    if (!follower) assert.throws(() => assertProductionFieldsEditable(permissions, false, true), { statusCode: 409 })
+  }
+  assert.equal(productionDetailFieldPermissions({ ...input, salesPolicy: false, workflowStatus: '待指派跟单员' }).canEditSalesFields, false)
+  assert.equal(productionDetailFieldPermissions({ ...input, followerPolicy: false, workflowStatus: '待提交CAD' }).canEditFollowerFields, false)
+})
+
 test('follower fields become required when confirming supplier', () => {
   assert.throws(() => assertProductionFollowerFieldsRequired({}), { message: 'production_order_follower_sku_required', statusCode: 400 })
   assert.throws(() => assertProductionFollowerFieldsRequired({ followerSku: 'FOLLOW-1' }), { message: 'production_order_follower_requirements_required', statusCode: 400 })

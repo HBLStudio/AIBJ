@@ -11,12 +11,17 @@ import { getPolicyActionKeys } from './permission-policies.js'
 import { applyProductionVisibility, getProductionWorkspaceRoles, hasProductionWorkspaceAccess } from './production-order-access.js'
 import { firstProductionImage } from './production-order-fields.js'
 import { productionBusinessRequirementsSql, productionBusinessSkuSql, productionFollowerRequirementsSql, productionFollowerSkuSql, productionListFromSql, productionListFromSqlFor, productionListMabangOrderSql, productionListOrderTypeSql, productionStatusSql } from './production-order-list-query.js'
+import { getProductionSameOwnerPolicy, type ProductionSameOwnerPolicy } from './production-same-owner-access.js'
 
 /** Match the detail action's role, owner, policy and completion checks before pagination. */
-export function productionMediaTasksSql(input: { kind: ProductionMediaKind; roles: Set<string>; actionKeys: Set<string>; me: string }) {
+export function productionMediaTasksSql(input: { kind: ProductionMediaKind; roles: Set<string>; actionKeys: Set<string>; me: string; sameOwnerPolicy?: ProductionSameOwnerPolicy }) {
   const admin = input.roles.has('super_admin')
   const status = productionStatusSql()
   const branches: string[] = []
+  if (input.sameOwnerPolicy?.role === 'order_follower') {
+    branches.push(`(po.salesperson_union_id = ${input.me} AND COALESCE(NULLIF(po.handler_union_id, ''), NULLIF(po.payload->>'handlerId', '')) = ${input.me}
+      AND (${productionMediaTasksSql({ ...input, roles: new Set(['order_follower']), actionKeys: input.sameOwnerPolicy.actionKeys, sameOwnerPolicy: null })}))`)
+  }
   if (input.kind !== 'mold' && input.actionKeys.has('production.submit_sample_photos') && (admin || hasProductionFollowerRole(input.roles))) {
     branches.push(`((${status}) = '待提交样品图'${admin ? '' : ` AND COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) = ${input.me}`})`)
   }
@@ -41,14 +46,17 @@ export async function registerProductionMediaTaskRoutes(app: FastifyInstance, co
     if (!(PRODUCTION_MEDIA_KINDS as readonly string[]).includes(kind)) return reply.code(400).send({ error: 'invalid_production_media_kind' })
     const { page, pageSize } = parseListPage(query)
     const actionKeys = await getPolicyActionKeys(pool, session, 'production')
-    const followerSkuSql = roles.has('super_admin') || !roles.has('sales') ? productionFollowerSkuSql
-      : `CASE WHEN current_pq.contract_status IN ('已下发', '已变更') THEN ${productionFollowerSkuSql} ELSE '' END`
-    const skuSql = `COALESCE(NULLIF(${followerSkuSql}, ''), ${productionBusinessSkuSql})`
+    const sameOwnerPolicy = await getProductionSameOwnerPolicy(pool, session, roles, actionKeys)
     const values: Array<string | number | string[]> = []
     const conditions = ['po.deleted_at IS NULL', productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY)]
     applyProductionVisibility(conditions, values, roles, session.unionId)
     values.push(session.unionId)
-    conditions.push(productionMediaTasksSql({ kind: kind as ProductionMediaKind, roles, actionKeys, me: `$${values.length}` }))
+    const me = `$${values.length}`
+    const sameOwnerVisible = sameOwnerPolicy?.role === 'order_follower' ? `(po.salesperson_union_id = ${me} AND COALESCE(NULLIF(po.handler_union_id, ''), NULLIF(po.payload->>'handlerId', '')) = ${me}) OR ` : ''
+    const followerSkuSql = roles.has('super_admin') || !roles.has('sales') ? productionFollowerSkuSql
+      : `CASE WHEN ${sameOwnerVisible}current_pq.contract_status IN ('已下发', '已变更') THEN ${productionFollowerSkuSql} ELSE '' END`
+    const skuSql = `COALESCE(NULLIF(${followerSkuSql}, ''), ${productionBusinessSkuSql})`
+    conditions.push(productionMediaTasksSql({ kind: kind as ProductionMediaKind, roles, actionKeys, me, sameOwnerPolicy }))
     // Keep this owner parameter bound even for admin or a role with no permitted actions.
     conditions.push(`$${values.length}::text IS NOT NULL`)
     const searchFields = ['po.id::text', `COALESCE(po.feishu_record_id, '')`, productionBusinessSkuSql, followerSkuSql, productionListMabangOrderSql, productionBusinessRequirementsSql, productionFollowerRequirementsSql]

@@ -64,6 +64,26 @@ function cellTexts(sheet: ExcelJS.Worksheet) {
   return texts.join('\n')
 }
 
+test('confirmed labor export keeps three-place unit prices, zero and missing values with other formats unchanged', async () => {
+  const template = new ExcelJS.Workbook()
+  await template.xlsx.readFile(resolveLaborReaderTemplatePath())
+  const result = await createLaborReaderExportWorkbook([
+    row({ laborFee: 12.345, supplierPlateFee: 1.23 }),
+    row({ sequence: 2, laborFee: 0 }),
+    row({ sequence: 3, laborFee: null }),
+  ], {})
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(result.buffer as never)
+  const sheet = workbook.worksheets[0]!
+  assert.deepEqual(['H2', 'H3', 'H4'].map((address) => sheet.getCell(address).value), [12.345, 0, null])
+  for (const address of ['H2', 'H3', 'H4']) assert.match(sheet.getCell(address).numFmt, /0\.000(?!0)/)
+  assert.match(sheet.getCell('H2').numFmt, /￥|¥/)
+  assert.equal(sheet.getCell('I2').value, 1.23)
+  for (const address of ['I2', 'K2', 'M2', 'AB2']) {
+    assert.equal(sheet.getCell(address).numFmt, template.worksheets[0]!.getCell(address).numFmt)
+  }
+})
+
 test('mapWithConcurrency keeps order and overlaps work', async () => {
   let inFlight = 0
   let maxInFlight = 0

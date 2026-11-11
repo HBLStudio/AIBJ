@@ -21,6 +21,31 @@ function purchaseRecord(overrides: Partial<PurchaseExportRecord> = {}): Purchase
   }
 }
 
+test('mixed supplier, accessory and gold sheets retain three-place labor prices after merging', async () => {
+  const result = await createUnifiedSupplierContractWorkbook(
+    [supplierRecord({ laborFee: 12.345, quantity: 100, versionFee: 1.23 })],
+    [
+      purchaseRecord({ laborFee: 0 }),
+      purchaseRecord({ material: '18K', supplier: '金货供应商', laborFee: 0.001, singleTotalPrice: 123.45 }),
+    ],
+    { loadImage: async () => null },
+  )
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(result.buffer as never)
+  for (const [name, address, expected] of [
+    ['普通供应商-银', 'G4', 12.345], ['易发配件', 'H4', 0], ['金货', 'K3', 0.001],
+  ] as const) {
+    const cell = workbook.getWorksheet(name)!.getCell(address)
+    assert.equal(cell.value, expected)
+    assert.match(cell.numFmt, /0\.000(?!0)/)
+  }
+  const supplier = workbook.getWorksheet('普通供应商-银')!
+  assert.equal(supplier.getCell('L4').value, 1.23)
+  assert.deepEqual(supplier.getCell('M4').value, { formula: 'F4*G4+L4', result: 100 * 12.345 + 1.23 })
+  assert.doesNotMatch(supplier.getCell('M4').numFmt, /0\.000/)
+  assert.equal(workbook.getWorksheet('金货')!.getCell('N3').value, 123.45)
+})
+
 test('mixed export produces one supplier-contract workbook with separate sheets', async () => {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aXcAAAAASUVORK5CYII=', 'base64')
   const result = await createUnifiedSupplierContractWorkbook(

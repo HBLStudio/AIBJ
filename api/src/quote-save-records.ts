@@ -254,7 +254,7 @@ export async function bindCreatedQuoteRecord(
      SET app_token = EXCLUDED.app_token, table_id = EXCLUDED.table_id, record_id = EXCLUDED.record_id, last_sync_error = NULL, updated_at = now()`,
     [input.quoteId, input.appToken, input.tableId, input.recordId],
   )
-  await completeQuoteCreateOutbox(client, input.quoteId, input.outboxId)
+  // The creator completes its outbox only after remote finalization succeeds.
   if (deleted) return { deleted: true, recognitionClockStarted: false, payload, fieldWritePending: false }
   const followup = await attachQuoteCreateFollowup(client, {
     quoteId: input.quoteId,

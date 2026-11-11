@@ -4,12 +4,13 @@ import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
 import { productionWorkspaceVisibleSql } from '../../shared/production-workspace-views.js'
 import { getSessionUser } from './feishu-auth.js'
-import { canCreateProductionOrder, getProductionWorkspaceRoles, productionSeesAll } from './production-order-access.js'
-import { hasPolicyAction } from './permission-policies.js'
+import { canCreateProductionOrder, getProductionWorkspaceRoles, productionSeesAll, hasProductionWorkspaceAccess } from './production-order-access.js'
+import { getProductionRecordFieldAccess, getProductionFieldActionKeys, productionPolicyReader } from './production-same-owner-access.js'
 import { productionUpdateFields } from './production-order-fields.js'
 import { enqueueProductionUpdate } from './production-order-updates.js'
 import { updateProductionAssignmentWorkflow } from './production-assignment-workflow.js'
 import { inlineAssignmentPayload, productionInlineAssignmentSchema } from './production-assignment-inline.js'
+import { productionActorOwnsBothFields, productionSameOwnerSupplierStep } from '../../shared/production-field-editing.js'
 
 const schema = z.object({ orderType: z.enum(['样品', '大货']), orderQuantity: z.number().finite().nonnegative(), urgency: z.enum(['紧急', '正常交期']), needsCadConfirmation: z.boolean().optional(), needsMold: z.boolean().optional() })
 
@@ -21,15 +22,21 @@ export async function registerProductionAssignmentDraftRoute(app: FastifyInstanc
     if (!z.string().uuid().safeParse(request.params.orderId).success) return reply.code(400).send({ error: 'production_order_action_invalid' })
     const parsed = z.union([productionInlineAssignmentSchema, schema]).safeParse(request.body)
     if (!parsed.success) return reply.code(400).send({ error: 'production_order_action_invalid' })
-    const roles = await getProductionWorkspaceRoles(pool, session)
-    if (!canCreateProductionOrder(roles) || !await hasPolicyAction(pool, session, 'production', 'production.confirm_order') || !await hasPolicyAction(pool, session, 'production', 'production.order.edit_sales')) return reply.code(403).send({ error: 'production_order_action_forbidden' })
+    let roles: Set<string> = await getProductionWorkspaceRoles(pool, session)
+    if (!hasProductionWorkspaceAccess(roles)) return reply.code(403).send({ error: 'production_order_action_forbidden' })
+    const currentKeys = await getProductionFieldActionKeys(pool, session, 'confirm_order')
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
-      const result = await client.query<{ salesperson_union_id: string | null; workflow_status: string | null; feishu_record_id: string | null; order_type: string | null; payload: Record<string, unknown>; void_status: string | null; shipped: string | null; remake_result: string | null }>(`SELECT po.salesperson_union_id, po.workflow_status, po.feishu_record_id, po.order_type, po.payload, po.void_status, po.shipped, po.remake_result FROM production_orders po WHERE po.id = $1 AND po.deleted_at IS NULL AND ${productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY)} FOR UPDATE OF po`, [request.params.orderId])
+      const result = await client.query<{ salesperson_union_id: string | null; handler_union_id: string | null; workflow_status: string | null; feishu_record_id: string | null; order_type: string | null; payload: Record<string, unknown>; void_status: string | null; shipped: string | null; remake_result: string | null }>(`SELECT po.salesperson_union_id, po.handler_union_id, po.workflow_status, po.feishu_record_id, po.order_type, po.payload, po.void_status, po.shipped, po.remake_result FROM production_orders po WHERE po.id = $1 AND po.deleted_at IS NULL AND ${productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY)} FOR UPDATE OF po`, [request.params.orderId])
       const row = result.rows[0]
       if (!row || (!productionSeesAll(roles) && row.salesperson_union_id !== session.unionId)) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
-      if (row.workflow_status !== '待指派跟单员' || row.void_status === '作废' || row.shipped === '已发货' || row.remake_result === '确认退货') throw Object.assign(new Error('production_order_sales_fields_locked'), { statusCode: 409 })
+      const access = await getProductionRecordFieldAccess(productionPolicyReader(client.query.bind(client)), session, roles, row.salesperson_union_id, row.handler_union_id || row.payload?.handlerId as string | undefined, currentKeys)
+      roles = access.roles
+      if (!canCreateProductionOrder(roles) || !access.actionKeys.has('production.confirm_order') || !access.actionKeys.has('production.order.edit_sales')) throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
+      const sameOwnerFollower = productionActorOwnsBothFields(row.salesperson_union_id, row.handler_union_id || (typeof row.payload?.handlerId === 'string' ? row.payload.handlerId : null), session.unionId)
+      const workflowStatus = productionSameOwnerSupplierStep(row.workflow_status, row.salesperson_union_id, row.handler_union_id || (typeof row.payload?.handlerId === 'string' ? row.payload.handlerId : null)) ? '待确认供应商' : row.workflow_status
+      if (!sameOwnerFollower && (workflowStatus !== '待指派跟单员' || row.void_status === '作废' || row.shipped === '已发货' || row.remake_result === '确认退货')) throw Object.assign(new Error('production_order_sales_fields_locked'), { statusCode: 409 })
       const input = parsed.data
       const payload = 'inline' in input ? inlineAssignmentPayload(row.payload ?? {}, input, row.order_type) : { ...(row.payload ?? {}) }
       if (!('inline' in input)) {

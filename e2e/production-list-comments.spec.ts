@@ -124,7 +124,7 @@ test('expanded comments allow selection, editing, saving and table scrolling', a
   await page.locator('tbody tr').nth(0).getByRole('checkbox').check()
   await expect(page.locator('tbody tr').nth(0).getByRole('checkbox')).toBeChecked()
   await expect(drawer.getByRole('button', { name: '收起评论区' })).toBeVisible()
-  const input = await edit(page, 'sku', 0)
+  const input = await edit(page, 'businessSku', 0)
   await input.fill('COMMENTS-OPEN-EDIT')
   await input.press('Enter')
   await saveChanges(page)

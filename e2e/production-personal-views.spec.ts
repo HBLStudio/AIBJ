@@ -166,7 +166,7 @@ test('personal view API failures stay visible and do not add a false tab', async
 test('deleting the selected view still protects unsaved business changes', async ({ page }) => {
   const f = await fixture(page)
   await createView(page, '业务草稿保护')
-  const input = await edit(page, 'sku')
+  const input = await edit(page, 'businessSku')
   await input.fill('UNSAVED-VIEW-DELETE')
   await search(page).click()
   const menu = await openViewActions(page, '业务草稿保护')
@@ -188,7 +188,7 @@ test('deleting the selected view still protects unsaved business changes', async
 test('failed edit navigation finds a filtered-out record, reveals its hidden field and flashes only the failed cell', async ({ page }) => {
   const f = await fixture(page)
   const target = f.records[0]
-  const input = await edit(page, 'sku')
+  const input = await edit(page, 'businessSku')
   await input.fill('FAILED-SKU-DRAFT')
   await input.press('Control+Enter')
   f.fail()
@@ -199,7 +199,7 @@ test('failed edit navigation finds a filtered-out record, reveals its hidden fie
   const fields = page.getByRole('dialog', { name: '字段配置', exact: true })
   await fields.getByRole('button', { name: '隐藏SKU', exact: true }).click()
   await page.getByRole('button', { name: '字段配置', exact: true }).click()
-  await expect(page.locator('th[data-workspace-column="sku"]')).toHaveCount(0)
+  await expect(page.locator('th[data-workspace-column="businessSku"]')).toHaveCount(0)
   await page.route('**/api/production-workspace?*', async (route) => {
     const q = new URL(route.request().url()).searchParams.get('query')
     const shown = q === 'outside' ? f.records.slice(1) : q === target.id ? [target] : null
@@ -210,7 +210,7 @@ test('failed edit navigation finds a filtered-out record, reveals its hidden fie
   await expect(page.locator('[data-production-record="' + target.id + '"]')).toHaveCount(0)
   await failure.getByRole('button', { name: '定位', exact: true }).click()
   await expect(search(page)).toHaveValue(target.id)
-  const failedCell = page.locator('[data-production-record="' + target.id + '"] [data-production-field="sku"]')
+  const failedCell = page.locator('[data-production-record="' + target.id + '"] [data-production-field="businessSku"]')
   await expect(failedCell).toBeFocused()
   await expect(failedCell).toHaveClass(/production-column-navigation-flash/)
   await expect(failedCell).toContainText('FAILED-SKU-DRAFT')
@@ -222,7 +222,7 @@ test('failed edit navigation finds a filtered-out record, reveals its hidden fie
 test('failed edit search errors preserve the draft and show a readable navigation failure', async ({ page }) => {
   const f = await fixture(page)
   const target = f.records[0]
-  const input = await edit(page, 'sku')
+  const input = await edit(page, 'businessSku')
   await input.fill('KEEP-FAILED-DRAFT')
   await input.press('Control+Enter')
   f.fail()

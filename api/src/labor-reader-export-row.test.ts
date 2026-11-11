@@ -24,6 +24,15 @@ function source(overrides: Partial<LaborReaderExportSource> = {}): LaborReaderEx
   }
 }
 
+test('confirmed labor export maps three-place prices and explicit zero without recalculating other amounts', () => {
+  const input = source({ finalPrice: '12.345', finalPlateFee: '1.23', fields: { 工费: '99.999' } })
+  assert.equal(buildLaborReaderExportRow(input).laborFee, 12.345)
+  assert.equal(buildLaborReaderExportRow(input).supplierPlateFee, 1.23)
+  assert.equal(buildLaborReaderExportRow({ ...input, finalPrice: 0 }).laborFee, 0)
+  assert.equal(buildLaborReaderExportRow({ ...input, finalPrice: null }).laborFee, 99.999)
+  assert.equal(buildLaborReaderExportRow(source({ finalPrice: null })).laborFee, null)
+})
+
 test('business cost surcharges the 合计成本 amount, not quantity', () => {
   assert.equal(laborReaderBusinessCost(99), 100.98)
   assert.equal(laborReaderBusinessCost(100), 101.5)

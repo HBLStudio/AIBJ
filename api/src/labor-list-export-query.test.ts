@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import test from 'node:test'
+
+async function moduleUnderTest() {
+  assert.ok(fs.existsSync(new URL('./labor-list-export-query.ts', import.meta.url)), '全量导出应有独立、无分页的列表读取')
+  return import('./labor-list-export-query.js')
+}
+
+const rows = Array.from({ length: 205 }, (_, index) => ({
+  id: `labor-${index}`, production_quote_id: `production-${index}`, business_id: `GF${index}`,
+  feishu_record_id: null, legacy_labor_id: null, fields: { SKU: `SKU-${index}`, 下单数量: index === 0 ? '0' : '1' },
+  labor_status: ['报价处理', '老板审核', '审核通过', '退回报价', '退回跟单'][index % 5],
+  list_supplier_notes: index === 0 ? '报价备注\n工费备注' : null,
+  list_material: '银', list_style: '耳钉', created_at: '2026-11-11T01:02:03Z', updated_at: '2026-11-11T04:05:06Z',
+}))
+
+function fixture(options: { count?: number; fail?: boolean; failPeople?: boolean; sourceRows?: typeof rows } = {}) {
+  const calls: string[] = []
+  let released = false
+  const client = {
+    async query(sql: string) {
+      calls.push(sql)
+      if (sql.includes('COUNT(*)')) return { rows: [{ total: String(options.count ?? (options.sourceRows ?? rows).length) }] }
+      if (sql.includes('AS list_supplier_notes')) {
+        if (options.fail) throw new Error('database unavailable')
+        return { rows: options.sourceRows ?? rows }
+      }
+      if (sql.includes('FROM users')) {
+        if (options.failPeople) throw new Error('people unavailable')
+        return { rows: [] }
+      }
+      if (sql.includes('CURRENT_TIMESTAMP')) return { rows: [{ exported_at: new Date('2026-11-11T08:00:00Z') }] }
+      return { rows: [] }
+    },
+    release() { released = true },
+  }
+  return { pool: { connect: async () => client } as never, calls, isReleased: () => released }
+}
+
+test('full list export reads all pages and statuses with list values in one read-only snapshot', async () => {
+  const { loadLaborListExportRows } = await moduleUnderTest()
+  const f = fixture()
+  const result = await loadLaborListExportRows(f.pool, { roles: new Set(['labor_fee_reader']), unionId: 'on-reader' })
+  assert.equal(result.records.length, 205)
+  assert.equal(new Set(result.records.map(record => record.laborStatus)).size, 5)
+  assert.equal(result.records[0]?.quantity, '0')
+  assert.equal(result.records[0]?.supplierNotes, '报价备注\n工费备注')
+  assert.ok(f.calls.includes('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY'))
+  assert.ok(f.calls.includes('COMMIT'))
+  const sql = f.calls.find(sql => sql.includes('AS list_supplier_notes'))!
+  assert.match(sql, /pq\.deleted_at IS NULL AND l\.deleted_at IS NULL/)
+  assert.match(sql, /ORDER BY \(l\.urgent_at IS NULL\) ASC, l\.urgent_at DESC, l\.updated_at DESC NULLS LAST, l\.id DESC/)
+  const outerScope = sql.slice(sql.lastIndexOf('\n        WHERE'))
+  assert.doesNotMatch(outerScope, /LIMIT|OFFSET|pq\.labor_status = '审核通过'|ANY\(\$1::text\[\]\)/)
+  assert.ok(f.isReleased())
+})
+
+test('full export query rejects non-reader roles before acquiring a connection', async () => {
+  const { loadLaborListExportRows } = await moduleUnderTest()
+  for (const role of ['super_admin', 'boss', 'quoter']) {
+    const f = fixture()
+    await assert.rejects(loadLaborListExportRows(f.pool, { roles: new Set([role]) as never, unionId: 'on-other' }), /labor_list_export_forbidden/)
+    assert.equal(f.calls.length, 0)
+  }
+})
+
+test('failed list snapshot and mismatched count roll back and release, never return a partial export', async () => {
+  const { loadLaborListExportRows } = await moduleUnderTest()
+  for (const options of [{ fail: true }, { count: 206 }]) {
+    const f = fixture(options)
+    await assert.rejects(loadLaborListExportRows(f.pool, { roles: new Set(['labor_fee_reader']), unionId: 'on-reader' }))
+    assert.ok(f.calls.includes('ROLLBACK'))
+    assert.ok(!f.calls.includes('COMMIT'))
+    assert.ok(f.isReleased())
+  }
+})
+
+test('list export checks Excel row capacity before loading and returns explicit empty error', async () => {
+  const { loadLaborListExportRows } = await moduleUnderTest()
+  for (const [count, error] of [[0, /labor_list_export_empty/], [1_048_576, /labor_list_export_too_large/]] as const) {
+    const f = fixture({ count })
+    await assert.rejects(loadLaborListExportRows(f.pool, { roles: new Set(['labor_fee_reader']), unionId: 'on-reader' }), error)
+    assert.ok(!f.calls.some(sql => sql.includes('AS list_supplier_notes')))
+    assert.ok(f.isReleased())
+  }
+})
+
+test('list-selected first image keeps exact local identity and Feishu context, with packaging fallback', async () => {
+  const { loadLaborListExportRows } = await moduleUnderTest()
+  const assetId = '11111111-1111-4111-8111-111111111111'
+  const f = fixture({ sourceRows: [
+    { ...rows[0]!, fields: { SKU: 'local', 产品图: [{ asset_id: assetId, file_token: 'remote-old' }, { file_token: 'not-selected' }] } } as never,
+    { ...rows[1]!, fields: { 包装图: JSON.stringify([{ file_token: 'remote/escaped', extra: 'exact-context' }]) } } as never,
+    { ...rows[2]! },
+  ] })
+  const result = await loadLaborListExportRows(f.pool, { roles: new Set(['labor_fee_reader']), unionId: 'on-reader' })
+  assert.deepEqual(result.imageRefs, [
+    { assetId, fileToken: 'remote-old' },
+    { fileToken: 'remote/escaped', extra: 'exact-context' },
+    null,
+  ])
+  assert.ok(result.records[0]?.image?.endsWith(assetId))
+  assert.ok(result.records[1]?.image?.endsWith('remote%2Fescaped'))
+})
+
+test('failing name resolution fails the export rather than substituting an identity as a business name', async () => {
+  const { loadLaborListExportRows } = await moduleUnderTest()
+  const f = fixture({ failPeople: true, sourceRows: [
+    { ...rows[0]!, quoter_union_id: 'on-reader', quoter_name: '只读用户' } as never,
+  ] })
+  await assert.rejects(loadLaborListExportRows(f.pool, { roles: new Set(['labor_fee_reader']), unionId: 'on-reader' }), /people unavailable/)
+  assert.ok(f.calls.includes('ROLLBACK'))
+  assert.ok(f.isReleased())
+})

@@ -100,7 +100,7 @@ test('currency stays visible without a sale amount and older list responses rema
 })
 
 test('sample and mold images are available after the workflow advances', () => {
-  for (const [field, label] of [['sampleImages', '样品实物图'], ['moldImages', '版种影像']]) {
+  for (const [field, label] of [['sampleImages', '产品影像'], ['moldImages', '版种影像']]) {
     assert.equal(productionFieldById.get(field!)?.label, label)
     assert.equal(defaultProductionVisibleFields.includes(field!), true)
     assert.equal(productionAvailableFields(false).some(({ id }) => id === field), true)

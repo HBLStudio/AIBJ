@@ -26,7 +26,7 @@ const defaultQuoteListRow = {
   calculation_inputs: { ruleVersion: 'metal-value-v2', result: 0, inputs: { material: 'S925', fields: {}, rows: [] } },
 }
 
-async function captureQuoteList(url: string, listRow: Record<string, unknown> = defaultQuoteListRow) {
+async function captureQuoteList(url: string, listRow: Record<string, unknown> = defaultQuoteListRow, roles = ['sales']) {
   const captured: Array<{ sql: string; params?: unknown[] }> = []
   const pool = {
     query: async (sql: string, params?: unknown[]) => {
@@ -35,7 +35,7 @@ async function captureQuoteList(url: string, listRow: Record<string, unknown> = 
       if (sql.includes('FROM auth_sessions')) {
         return { rows: [{ union_id: 'on_user', name: '测试用户', avatar_url: null, user_id: 'user-id', acting_as_role: null }] }
       }
-      if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'sales' }] }
+      if (sql.includes('FROM role_assignments')) return { rows: roles.map((code) => ({ code })) }
       if (sql.includes('COUNT(*)')) return { rows: [{ total: '25' }] }
       if (sql.includes('ORDER BY') && sql.includes('FROM quotes q') && sql.includes('LIMIT')) {
         return { rows: [listRow] }
@@ -57,6 +57,41 @@ async function captureQuoteList(url: string, listRow: Record<string, unknown> = 
   const count = captured.find((item) => item.sql.includes('COUNT(*)::text AS total FROM quotes q'))
   return { response, list, count, captured }
 }
+
+test('design view shares all visibility and counts while retaining shared positions', async () => {
+  const all = await captureQuoteList('/api/quotes?status=all&page=2&pageSize=10&query=戒指')
+  const design = await captureQuoteList('/api/quotes?status=design&page=2&pageSize=10&query=戒指')
+  assert.equal(design.response.statusCode, 200)
+  assert.deepEqual(design.count, all.count)
+  assert.deepEqual(design.list?.params, all.list?.params)
+  assert.deepEqual(design.response.json().summary, all.response.json().summary)
+  assert.match(design.list?.sql ?? '', /ORDER BY \(q\.status <> 'quote_review' OR q\.urgent_at IS NULL\) ASC, quote_position\.position DESC/)
+  assert.match(design.list?.sql ?? '', /ORDER BY \(q\.status <> 'quote_review' OR q\.urgent_at IS NULL\) ASC, q\.list_position DESC/)
+})
+
+test('all view restores creation and submission ordering according to the current role', async () => {
+  for (const roles of [['sales'], ['quoter'], ['sales', 'quoter'], ['super_admin']]) {
+    const { response, list } = await captureQuoteList('/api/quotes?status=all', defaultQuoteListRow, roles)
+    assert.equal(response.statusCode, 200)
+    const sql = list?.sql ?? ''
+    assert.match(sql, /CASE WHEN q\.status = 'quote_review' THEN q\.urgent_at END DESC NULLS LAST/)
+    if (roles.includes('quoter')) {
+      assert.match(sql, /q\.review_submitted_at DESC NULLS LAST, q\.created_at DESC, q\.id DESC/)
+    } else {
+      assert.match(sql, /q\.created_at, COALESCE\(q\.upload_batch_id/)
+      assert.match(sql, /COALESCE\(-q\.upload_seq, -2147483648\)/)
+    }
+  }
+})
+
+test('manual sorting overrides both views and unknown view names remain rejected', async () => {
+  for (const status of ['all', 'design']) {
+    const { response, list } = await captureQuoteList(`/api/quotes?status=${status}&sortField=customer&sortDirection=asc`)
+    assert.equal(response.statusCode, 200)
+    assert.match(list?.sql ?? '', /ORDER BY COALESCE\(q\.payload #>> '\{fields,客户名称\}', ''\) ASC NULLS LAST, quote_position\.position DESC/)
+  }
+  assert.equal((await captureQuoteList('/api/quotes?status=unknown')).response.statusCode, 400)
+})
 
 test('quote list binds page offset separately from the filtered count and ignores legacy cursor coordinates', async () => {
   const { response, list, count } = await captureQuoteList(

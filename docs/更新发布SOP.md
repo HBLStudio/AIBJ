@@ -128,6 +128,8 @@ New Worker PID: ...
 
 资源准备由 `scripts/stage-release.mjs` 执行：后端及本次 Web 构建独立复制，历史静态资源在同卷 NTFS 上通过硬链接复用，跨卷或不支持链接时回退复制。旧资源的可用范围不减少；覆盖当前文件前先解除目标链接，禁止原地覆盖历史链接而改坏旧 release。删除旧 release 只移除其目录项，不影响新 release 中的资源。不要手工清理历史 chunk。
 
+WPS图片助手安装包随 Web 构建自动生成并进入 `web/dist/downloads/AIBJ-WPS-Image-Helper.zip`，由原有资源准备步骤一并复制，不新增发布入口。打包使用当前Windows Node运行环境，包含对应版本许可、安装脚本和明确绑定的网站配置；首次构建须能取得该版本官方许可，后续复用本地许可缓存，缺失或失败应修复后重试，禁止跳过安装包生成。网站地址变化时同步修改 `scripts/wps-image-helper-config.ts`、提升助手版本并重新分发；不能只改网站后继续使用旧绑定。涉及助手的发布后额外核对安装包下载、文件校验值及正式网站浏览器授权；本机模拟验证不能代替另一台电脑现场粘贴验收。
+
 观察 `[publish]` 的阶段开始、完成秒数及总耗时，尤其是 `stage-release.mjs`、候选就绪、切流、旧实例排空和清理。严格数据库核验终端仅输出健康摘要，完整报告默认保留在 `.tmp/publish-db-<id>.json`（显式提供 `VERIFY_DB_REPORT_PATH` 时沿用该路径），不把全量报价逐行 JSON 灌进会话。`cutover committed` 之后发生异常，先依据磁盘状态恢复收尾，禁止为了“重试”重新构建并整套再发。
 
 禁止：
@@ -280,6 +282,8 @@ pwsh.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\Enter-AIBJMa
 6. **不停 Caddy**
 
 然后才能：
+
+进入维护后先确认本地数据库仍可连接。若 `127.0.0.1:55432` 不可达，在当前未提权会话执行既有 `pwsh.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-local-db.ps1`，连接恢复后再做备份和迁移。保持维护标记及API/Worker排空状态，不为启动数据库提前恢复业务进程；数据库启动失败时先恢复或退出维护，不跳过备份。
 
 ```powershell
 $env:AIBJ_ALLOW_DESTRUCTIVE_MIGRATIONS = '1'

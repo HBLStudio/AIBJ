@@ -76,13 +76,13 @@ test('editing after undo discards redo and saving clears the reversible history'
   await expect(page.getByRole('button', { name: '重做', exact: true })).toBeDisabled()
   await saveChanges(page)
   await expect(cell(page, 'expectedQuantity')).toContainText('44')
-  await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '撤销', exact: true })).toHaveCount(0)
   expect(f.writes).toHaveLength(1)
 })
 
 test('Tab skips read-only columns, Enter moves vertically, and Shift reverses direction', async ({ page }) => {
-  const f = await fixture(page, 'sales', false, false, ['sku', 'image', 'orderQuantity'])
-  const sku = await edit(page, 'sku')
+  const f = await fixture(page, 'sales', false, false, ['businessSku', 'image', 'orderQuantity'])
+  const sku = await edit(page, 'businessSku')
   await sku.fill('KBD-001')
   await sku.press('Tab')
   const quantity = cell(page, 'orderQuantity').locator('input')
@@ -95,13 +95,13 @@ test('Tab skips read-only columns, Enter moves vertically, and Shift reverses di
   await page.keyboard.press('Shift+Enter')
   await expect(cell(page, 'orderQuantity').locator('input')).toBeFocused()
   await page.keyboard.press('Shift+Tab')
-  await expect(cell(page, 'sku').locator('input')).toBeFocused()
-  await expect(cell(page, 'sku').locator('input')).toHaveValue('KBD-001')
+  await expect(cell(page, 'businessSku').locator('input, textarea')).toBeFocused()
+  await expect(cell(page, 'businessSku').locator('input, textarea')).toHaveValue('KBD-001')
   expect(f.writes).toHaveLength(0)
 })
 
 test('idle arrows move selection, Shift extends it, and F2 opens only writable cells', async ({ page }) => {
-  const f = await fixture(page, 'sales', false, false, ['sku', 'expectedQuantity'])
+  const f = await fixture(page, 'sales', false, false, ['businessSku', 'expectedQuantity'])
   await cell(page, 'expectedQuantity').focus()
   await page.keyboard.press('ArrowDown')
   await expect(cell(page, 'expectedQuantity', 1)).toBeFocused()

@@ -69,7 +69,7 @@ export function displayValue(field: string, record: LaborListRecord) {
   if (field === 'orderStatus') return <StatusBadge>{displayContractStatus(record.contractStatus)}</StatusBadge>
   if (field === 'salesperson') return record.salesperson ? <div className="w-full min-w-0 overflow-hidden"><PersonBadge person={{ name: record.salesperson.name, unionId: record.salesperson.unionId }} /></div> : <span className="text-[#607078]">未分配</span>
   if (field === 'quoter') return record.quoter ? <div className="w-full min-w-0 overflow-hidden"><PersonBadge person={{ name: record.quoter.name, unionId: record.quoter.unionId }} /></div> : <span className="text-[#607078]">未分配</span>
-  if (field === 'finalAmount') return formatLaborAmount(record.finalAmount)
+  if (field === 'finalAmount') return formatLaborAmount(record.finalAmount, 3)
   if (field === 'purchaseCost') return formatLaborAmount(record.purchaseCost)
   if (field === 'plateFee') return formatLaborAmount(record.plateFee)
   if (field === 'finalPlateFee') return formatLaborAmount(record.finalPlateFee)

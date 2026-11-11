@@ -36,6 +36,27 @@ function record(overrides: Partial<ContractExportRecord> = {}): ContractExportRe
   }
 }
 
+test('supplier contract keeps three-place labor prices and the existing plate fee and total formats', async () => {
+  const template = new ExcelJS.Workbook()
+  await template.xlsx.readFile(resolveContractTemplatePath())
+  const result = await createSupplierContractWorkbook([
+    record({ laborFee: 12.345, versionFee: 1.23, quantity: 100 }),
+    record({ laborFee: 0, versionFee: 0 }),
+  ], { loadImage: async () => null })
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(result.buffer as never)
+  const sheet = workbook.worksheets[0]!
+  assert.equal(sheet.getCell('G4').value, 12.345)
+  assert.equal(sheet.getCell('G5').value, 0)
+  assert.match(sheet.getCell('G4').numFmt, /0\.000(?!0)/)
+  assert.match(sheet.getCell('G5').numFmt, /0\.000(?!0)/)
+  assert.match(sheet.getCell('G4').numFmt, /￥|¥/)
+  assert.equal(sheet.getCell('L4').numFmt, template.worksheets[0]!.getCell('L4').numFmt)
+  assert.equal(sheet.getCell('M4').numFmt, template.worksheets[0]!.getCell('M4').numFmt)
+  assert.equal(sheet.getCell('L4').value, 1.23)
+  assert.deepEqual(sheet.getCell('M4').value, { formula: 'F4*G4+L4', result: 100 * 12.345 + 1.23 })
+})
+
 test('groups the same supplier by 银 vs 非银 using detail material', () => {
   const groups = groupContractExportRecords([
     record({ sku: 'A' }),

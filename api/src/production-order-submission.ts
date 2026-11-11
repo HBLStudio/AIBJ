@@ -6,6 +6,8 @@ import { applySkipLaborConfirmationToQuotes, assertSkipLaborConfirmationAllowed,
 import { listProductionImages, productionUpdateFields } from './production-order-fields.js'
 import { isProductionImageAttachment } from '../../shared/production-media.js'
 import { findSupplierRoster } from './purchaser-users.js'
+import { productionSameOwnerSupplierStep } from '../../shared/production-field-editing.js'
+import { productionSupplierDetailsMissing } from '../../shared/production-supplier-details.js'
 
 type Client = Pick<PoolClient, 'query'>
 type SubmissionOrder = OrderRow & { contract_previously_issued?: boolean }
@@ -16,6 +18,10 @@ export async function confirmProductionSupplier(
   actorUnionId: string,
 ) {
   const patch: Record<string, unknown> = {}
+  if (productionSameOwnerSupplierStep(row.workflow_status, row.salesperson_union_id, row.handler_union_id || (typeof payload.handlerId === 'string' ? payload.handlerId : null))
+    && productionSupplierDetailsMissing(row.order_type, payload)) {
+    throw Object.assign(new Error('production_order_supplier_details_required'), { statusCode: 400 })
+  }
   assertProductionFollowerFieldsRequired(payload)
   if (!listProductionImages(row.id, payload.finalConfirmationImages, '最终确认图片').some(isProductionImageAttachment)) {
     throw Object.assign(new Error('production_order_final_confirmation_images_required'), { statusCode: 400 })

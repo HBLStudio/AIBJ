@@ -61,6 +61,7 @@ const JOB_ERROR_LABELS: Record<string, string> = {
   feishu_base_record_invalid: '飞书返回的记录不完整或格式异常',
   quote_feishu_record_missing: '飞书记录尚未就绪',
   feishu_quote_create_failed: '飞书报价创建失败',
+  quote_creation_record_conflict: '报价与飞书记录的关联存在冲突，请核对关联资料',
   RecordIdNotFound: '飞书记录不存在',
   pre_recognition_job_not_found: '预识别任务不存在',
   pre_recognition_images_required: '预识别缺少产品图片',

@@ -38,6 +38,28 @@ test('K 金 uses the gold sheet and all other materials use the accessory sheet'
   assert.equal(purchaseTemplateKindForRecord(record({ material: 'S925', supplier: '其他供应商' })), '易发配件')
 })
 
+test('accessory and gold contracts keep three-place labor prices without changing other amount formats', async () => {
+  const template = new ExcelJS.Workbook()
+  await template.xlsx.readFile(resolvePurchaseTemplatePath())
+  const result = await createPurchaseWorkbook([
+    record({ laborFee: 12.345 }),
+    record({ material: '18K', supplier: '其他供应商', laborFee: 0.001, singleTotalPrice: 1234.56 }),
+  ], { loadImage: async () => null })
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(result.buffer as never)
+  const accessory = workbook.getWorksheet('易发配件')!
+  const gold = workbook.getWorksheet('金货')!
+  assert.equal(accessory.getCell('H4').value, 12.345)
+  assert.equal(gold.getCell('K3').value, 0.001)
+  assert.match(accessory.getCell('H4').numFmt, /0\.000(?!0)/)
+  assert.match(accessory.getCell('H4').numFmt, /￥|¥/)
+  assert.match(gold.getCell('K3').numFmt, /0\.000(?!0)/)
+  assert.equal(accessory.getCell('F4').numFmt, template.getWorksheet('易发配件')!.getCell('F4').numFmt)
+  assert.equal(gold.getCell('J3').numFmt, template.getWorksheet('金货')!.getCell('J3').numFmt)
+  assert.equal(gold.getCell('N3').numFmt, template.getWorksheet('金货')!.getCell('N3').numFmt)
+  assert.equal(gold.getCell('N3').value, 1234.56)
+})
+
 test('purchase workbook keeps only used sheets and fills the yellow input columns', async () => {
   const result = await createPurchaseWorkbook([
     record(),

@@ -201,6 +201,7 @@ for (const fail of ['UPDATE production_orders', 'INSERT INTO audit_logs', 'INSER
 test('mode-only changes still enforce locked row stage, assignment and slot permissions', async t => {
   for (const options of [{ role: 'sales', status: '待提交CAD' }, { role: 'order_follower', status: '待提交CAD' }]) {
     const f = await fixture(options); t.after(f.cleanup)
+    if (options.role === 'sales') f.row.handler_union_id = 'on-other'
     const response = await f.send(intent('productImages'))
     assert.equal(response.statusCode, 409, response.body)
     assert.equal(f.calls.some(c => c.sql.includes('FOR UPDATE OF po')), true)

@@ -41,6 +41,7 @@ test('operation records use user-facing labels', () => {
   assert.equal(operationLabel('labor.detail.save'), '保存工费明细')
   assert.equal(operationLabel('labor.update_labor'), '更新工费')
   assert.equal(operationLabel('labor.increase_labor'), '涨价工费')
+  assert.equal(operationLabel('labor.local_entry.delete'), '删除设计开发工费单')
   assert.equal(operationLabel('unrecognized.action'), '保存报价')
   assert.equal(operationLabel('quote.export'), '导出报价')
   assert.equal(operationKind('quote.export'), 'save')

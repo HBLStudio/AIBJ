@@ -87,7 +87,7 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
   }
 
   async function list(query: Record<string, string>, expected: number[], total: number) {
-    const response = await app.inject({ method: 'GET', url: `/api/quotes?${new URLSearchParams(query)}`, headers })
+    const response = await app.inject({ method: 'GET', url: `/api/quotes?${new URLSearchParams({ status: 'design', ...query })}`, headers })
     assert.equal(response.statusCode, 200, response.body)
     const body = response.json<{ quotes: Array<{ businessId: string; position?: unknown }>; total: number; nextCursor: unknown }>()
     assert.deepEqual(body.quotes.map(row => row.businessId), expected.map(businessId))
@@ -102,7 +102,7 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
     assert.deepEqual(response.json(), { recordId: expected === null ? null : businessId(expected) })
   }
 
-  await t.test('sales, quoter and admin retain their own visibility while sharing the urgent and ordinary order', async () => {
+  await t.test('design view retains visibility while sharing the urgent and ordinary order across roles', async () => {
     await quote(1, 10, { status: 'business_confirmation' })
     await quote(9, 5, { status: 'business_confirmation' }) // copy below its source in descending order
     await quote(2, 30)
@@ -255,5 +255,55 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
     }
     roles = ['sales']
     await list({ status: '报价审核' }, [52, 51, 53, 50], 4)
+  })
+
+  await t.test('all restores role-specific time order while design retains copy positions across pages', async () => {
+    await client.query('TRUNCATE quotes, quote_list_positions, business_record_ids, audit_logs, quote_quoter_access')
+    for (const [number, position] of [[60, 100], [61, 90], [62, 200], [63, 300], [64, 400], [65, 500], [66, 600], [67, 700]]) {
+      await quote(number!, position!, {
+        ...(number! >= 65 ? { urgentAt: number === 65 ? urgentEarly : urgentLate } : {}),
+        ...(number === 67 ? { hiddenOwner: true, otherQuoter: true } : {}),
+      })
+    }
+    const fixtures = [
+      [60, '2026-11-01', '2026-11-08', null, null],
+      [61, '2026-11-05', null, null, null], // a recent copy stays below its source only in design
+      [62, '2026-11-04', '2026-11-10', null, null],
+      [63, '2026-11-06', '2026-11-10', id(999), 1],
+      [64, '2026-11-06', '2026-11-09', id(999), 2],
+      [65, '2026-11-02', '2026-11-12', null, null],
+      [66, '2026-11-03', '2026-11-07', null, null],
+    ] as const
+    for (const [number, created, submitted, batch, sequence] of fixtures) {
+      await client.query('UPDATE quotes SET created_at = $2, review_submitted_at = $3, upload_batch_id = $4, upload_seq = $5 WHERE id = $1',
+        [id(number), created, submitted, batch, sequence])
+    }
+    // A newer urgent quote with an older shared position distinguishes urgency order from shared order.
+    await client.query('UPDATE quotes SET urgent_at = $2 WHERE id = $1', [id(65), '2026-11-13'])
+    roles = ['sales']
+    await list({ status: 'all', pageSize: '3' }, [65, 66, 63], 7)
+    await list({ status: 'all', pageSize: '3', page: '2' }, [64, 61, 62], 7)
+    await list({ status: 'all', pageSize: '3', page: '3' }, [60], 7)
+    await list({ status: 'design', pageSize: '3' }, [66, 65, 64], 7)
+    await list({ status: 'design', pageSize: '3', page: '2' }, [63, 62, 60], 7)
+    await list({ status: 'design', pageSize: '3', page: '3' }, [61], 7)
+    for (const selectedRoles of [['quoter'], ['sales', 'quoter']]) {
+      roles = selectedRoles
+      await list({ status: 'all' }, [65, 66, 63, 62, 64, 60, 61], 7)
+      await list({ status: 'design' }, [66, 65, 64, 63, 62, 60, 61], 7)
+    }
+    roles = ['super_admin']
+    await list({ status: 'all' }, [65, 67, 66, 63, 64, 61, 62, 60], 8)
+    await list({ status: 'design' }, [67, 66, 65, 64, 63, 62, 60, 61], 8)
+    roles = ['sales']
+    for (const status of ['all', 'design']) {
+      await list({ status, sortField: 'submittedAt', sortDirection: 'asc' }, [60, 65, 66, 62, 61, 64, 63], 7)
+      const response = await app.inject({ method: 'GET', url: `/api/quotes?status=${status}&idsOnly=1`, headers })
+      assert.equal(response.statusCode, 200)
+      assert.equal(response.json().total, 7)
+      assert.deepEqual(response.json().ids, ['rec-60', 'rec-61', 'rec-62', 'rec-63', 'rec-64', 'rec-65', 'rec-66'])
+    }
+    await list({ status: 'all' }, [65, 66, 63, 64, 61, 62, 60], 7)
+    await list({ status: 'design' }, [66, 65, 64, 63, 62, 60, 61], 7)
   })
 })

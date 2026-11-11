@@ -1,4 +1,5 @@
 import { hasProductionFollowerRole } from '../../shared/production-following.js'
+import { productionSameOwnerSupplierStep } from '../../shared/production-field-editing.js'
 import { FOLLOWER_PRODUCTION_ACTIONS, SALES_PRODUCTION_ACTIONS } from '../../shared/production-actions.js'
 import crypto from 'node:crypto'
 import type { AppConfig } from '../../shared/config.js'
@@ -19,7 +20,7 @@ productionActionReasonRequired,
 productionNextStatus,
 type ProductionAction,
 } from '../../shared/production-order-workflow.js'
-import { hasPolicyAction } from './permission-policies.js'
+import { getProductionRecordFieldAccess, getProductionFieldActionKeys, getProductionSameOwnerPolicy, productionPolicyReader } from './production-same-owner-access.js'
 import { getProductionWorkspaceRoles, hasProductionWorkspaceAccess, productionAssignmentSubmitted, productionSeesAll } from './production-order-access.js'
 import { productionHasAttachment, productionUpdateFields } from './production-order-fields.js'
 import { SKIP_LABOR_CONFIRMATION_KEY } from './production-order-skip-labor.js'
@@ -76,9 +77,11 @@ export async function applyProductionAction(
   testOnly = false,
   notificationConfig?: Pick<AppConfig, 'PUBLIC_BASE_URL' | 'WEB_BASE_URL'>,
 ) {
-  const roles = await getProductionWorkspaceRoles(pool, session)
+  let roles: Set<string> = await getProductionWorkspaceRoles(pool, session)
   if (!hasProductionWorkspaceAccess(roles)) throw Object.assign(new Error('production_workspace_forbidden'), { statusCode: 403 })
-  if (!await hasPolicyAction(pool, session, 'production', `production.${action}`)) {
+  const currentKeys = await getProductionFieldActionKeys(pool, session, action)
+  if (!currentKeys.has(`production.${action}`)
+    && !(await getProductionSameOwnerPolicy(pool, session, roles, currentKeys))?.actionKeys.has(`production.${action}`)) {
     throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
   }
   if (action === 'withdraw_submission' && !notificationConfig) throw new Error('production_order_notification_failed')
@@ -125,16 +128,20 @@ export async function applyProductionAction(
     )
     const row = locked.rows[0]
     if (!row) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
+    const access = await getProductionRecordFieldAccess(productionPolicyReader(client.query.bind(client)), session, roles,
+      row.salesperson_union_id, row.handler_union_id || payloadRecord(row.payload).handlerId as string | undefined, currentKeys)
+    roles = access.roles
+    if (!access.actionKeys.has(`production.${action}`)) throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
     if (action === 'withdraw_submission' && !roles.has('super_admin')) {
       const follower = row.handler_union_id || payloadRecord(row.payload).handlerId
-      if (!hasProductionFollowerRole(roles) || follower !== session.unionId || !productionAssignmentSubmitted(row.workflow_status)) {
+      if (!hasProductionFollowerRole(roles) || follower !== session.unionId || !productionAssignmentSubmitted(row.workflow_status, row.salesperson_union_id, typeof follower === 'string' ? follower : null)) {
         throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
       }
     }
     if (!productionSeesAll(roles)) {
       const handlerId = row.handler_union_id || (payloadRecord(row.payload).handlerId as string | undefined)
       const isSales = hasProductionOwnerRole(roles) && row.salesperson_union_id === session.unionId
-      const isFollower = hasProductionFollowerRole(roles) && handlerId === session.unionId && productionAssignmentSubmitted(row.workflow_status)
+      const isFollower = hasProductionFollowerRole(roles) && handlerId === session.unionId && productionAssignmentSubmitted(row.workflow_status, row.salesperson_union_id, handlerId)
       if (!isSales && !isFollower) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
       if (((action === 'void' || (action === 'confirm_cad' && input.cadResult === '作废')) && !isSales)
         || ((action === 'confirm_void' || action === 'withdraw_submission') && !isFollower)) {
@@ -143,7 +150,7 @@ export async function applyProductionAction(
     }
     const payload = payloadRecord(row.payload)
     if (roles.has('design_dev') && !roles.has('super_admin')) {
-      const isFollower = hasProductionFollowerRole(roles) && (row.handler_union_id || payload.handlerId) === session.unionId && productionAssignmentSubmitted(row.workflow_status)
+      const isFollower = hasProductionFollowerRole(roles) && (row.handler_union_id || payload.handlerId) === session.unionId && productionAssignmentSubmitted(row.workflow_status, row.salesperson_union_id, session.unionId)
       const isOwner = hasProductionOwnerRole(roles) && row.salesperson_union_id === session.unionId
       if (!(FOLLOWER_PRODUCTION_ACTIONS.has(action) && isFollower) && !(SALES_PRODUCTION_ACTIONS.has(action) && isOwner)) {
         throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
@@ -165,7 +172,8 @@ export async function applyProductionAction(
       remakeResult: row.remake_result,
       shipped: row.shipped,
       contractExportedAt: row.contract_exported_at,
-      handlerUnionId: row.handler_union_id,
+      handlerUnionId: row.handler_union_id || (typeof payload.handlerId === 'string' ? payload.handlerId : null),
+      salespersonUnionId: row.salesperson_union_id,
       orderQuantity: null,
       workflowStatus: row.workflow_status,
       laborStatus: row.labor_status ?? null,
@@ -330,7 +338,7 @@ export async function applyProductionAction(
     const nextStatus = action === 'confirm_order' && row.workflow_status !== '待指派跟单员'
         ? row.workflow_status
         : productionNextStatus(action, extra, typeof column.order_type === 'string' ? column.order_type : row.order_type, productionHasAttachment(payload, 'cadImages', 'CAD图'), productionNeedsCadConfirmation(payload))
-    if (nextStatus) column.workflow_status = nextStatus
+    if (nextStatus) column.workflow_status = productionSameOwnerSupplierStep(nextStatus, row.salesperson_union_id, typeof column.handler_union_id === 'string' ? column.handler_union_id : state.handlerUnionId) ? '待确认供应商' : nextStatus
     const assignments: string[] = ['payload = $2', 'sync_status = CASE WHEN $3 THEN \'pending\' ELSE sync_status END']
     const values: unknown[] = [orderId, { ...payload }, Boolean(row.feishu_record_id && Object.keys(patch).length)]
     const add = (sql: string, value: unknown) => {

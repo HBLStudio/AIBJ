@@ -271,13 +271,13 @@ export function parseContentDispositionFileName(header: string | null) {
   return plain?.[1]?.trim().replace(/^["']|["']$/g, '') ?? null
 }
 
-export async function requestBlob(input: RequestInfo | URL, init: RequestInit = {}): Promise<{ blob: Blob; fileName: string | null; contentType: string | null }> {
-  const response = await fetchWithTimeout(input, init, BLOB_REQUEST_TIMEOUT_MS)
+export async function requestBlob(input: RequestInfo | URL, init: RequestInit = {}, timeoutMs = BLOB_REQUEST_TIMEOUT_MS): Promise<{ blob: Blob; fileName: string | null; contentType: string | null }> {
+  const response = await fetchWithTimeout(input, init, timeoutMs)
   const requestId = response.headers.get('x-request-id')
   if (!response.ok) {
     let payload: ErrorPayload | null = null
     try {
-      const responseBytes = await readResponseBytesWithLimit(response, MAX_API_RESPONSE_BYTES, BLOB_REQUEST_TIMEOUT_MS)
+      const responseBytes = await readResponseBytesWithLimit(response, MAX_API_RESPONSE_BYTES, timeoutMs)
       payload = JSON.parse(new TextDecoder().decode(responseBytes)) as ErrorPayload
     } catch (error) {
       if (error instanceof ResponseBodyTimeoutError) throw new ResponseBodyTimeoutError(requestId)
@@ -288,7 +288,7 @@ export async function requestBlob(input: RequestInfo | URL, init: RequestInit = 
     throw new ApiError(code || `请求失败（${response.status}）`, response.status, code, typeof payload?.requestId === 'string' ? payload.requestId : requestId, typeof payload?.details === 'string' ? payload.details : null)
   }
   try {
-    const blob = await readResponseBlobWithLimit(response, MAX_API_BLOB_BYTES, BLOB_REQUEST_TIMEOUT_MS)
+    const blob = await readResponseBlobWithLimit(response, MAX_API_BLOB_BYTES, timeoutMs)
     return {
       blob,
       fileName: parseContentDispositionFileName(response.headers.get('content-disposition')),

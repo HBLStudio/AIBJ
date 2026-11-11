@@ -39,3 +39,28 @@ test('parses confirmation amounts and names the invalid field', () => {
   assert.deepEqual(parseLaborConfirmationAmounts({ 最终价格: '-1' }), { ok: false, error: 'labor_final_price_invalid' })
   assert.deepEqual(parseLaborConfirmationAmounts({ 最终版费: 'nope' }), { ok: false, error: 'labor_final_plate_fee_invalid' })
 })
+
+test('final price keeps three decimals while plate fees keep two', () => {
+  for (const value of ['3.547', 3.547, '0.001', 0.001, '0', 0, '', null]) {
+    assert.deepEqual(parseLaborConfirmationAmounts({ 最终价格: value }), {
+      ok: true, finalPrice: value === '' || value === null ? null : Number(value),
+    })
+  }
+  for (const value of ['1.2345', 1.2345]) {
+    assert.deepEqual(parseLaborConfirmationAmounts({ 最终价格: value, 最终版费: '1.234' }), {
+      ok: true, finalPrice: 1.235, finalPlateFee: 1.23,
+    })
+  }
+  assert.deepEqual(parseLaborConfirmationAmounts({ 最终价格: '-0.001' }), { ok: false, error: 'labor_final_price_invalid' })
+  assert.deepEqual(parseLaborConfirmationAmounts({ 最终价格: 'NaN' }), { ok: false, error: 'labor_final_price_invalid' })
+})
+
+test('tiny numeric prices round to finite zero and unrepresentable maximums are rejected', () => {
+  for (const value of [1e-7, Number.MIN_VALUE, 0.0004]) {
+    assert.deepEqual(parseLaborConfirmationAmounts({ 最终价格: value }), { ok: true, finalPrice: 0 })
+  }
+  assert.deepEqual(parseLaborConfirmationAmounts({ 最终价格: 1.0005 }), { ok: true, finalPrice: 1.001 })
+  for (const value of [1e16, '10000000000000000', '9999999999999999.999', Infinity, NaN]) {
+    assert.deepEqual(parseLaborConfirmationAmounts({ 最终价格: value }), { ok: false, error: 'labor_final_price_invalid' })
+  }
+})

@@ -7,7 +7,7 @@ import { productionFieldValue, type ProductionListRecord } from './productionWor
 import { workspaceListTextClampStyle } from './workspaceListDensity'
 
 export function ProductionListExtraCell({ field, record, edit }: { field: string; record: ProductionListRecord; edit?: ProductionAttachmentCellEdit }) {
-  if (field === 'sampleImages' || field === 'moldImages') return <ProductionWorkflowMediaCell files={record[field] ?? []} label={field === 'sampleImages' ? '样品实物图' : '版种影像'} />
+  if (field === 'sampleImages' || field === 'moldImages') return <ProductionWorkflowMediaCell files={record[field] ?? []} label={field === 'sampleImages' ? '产品影像' : '版种影像'} />
   if (productionListAttachmentFields.some((id) => id === field)) return <ProductionListAttachments files={record[field as (typeof productionListAttachmentFields)[number]] ?? []} download={field === 'dxfFiles'} edit={edit} />
   const value = productionFieldValue(field, record)
   if (!value) return <>—</>

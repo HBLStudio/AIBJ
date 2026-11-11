@@ -5,6 +5,7 @@ import type { ProductionCellPaste } from './useProductionCellPaste'
 import type { ProductionPasteIssue } from './productionTableClipboard'
 import { ProductionPasteNormalizations } from './ProductionPasteNormalizations'
 import { ProductionPasteImagePreview } from './ProductionPasteImagePreview'
+import { ProductionWpsImageAccess } from './ProductionWpsImageAccess'
 
 function IssueTable({ issues }: { issues: ProductionPasteIssue[] }) {
   return <div className="max-h-64 overflow-auto rounded-control border border-border"><table className="w-full text-left text-xs leading-5">
@@ -40,7 +41,7 @@ function PastePreview({ state }: { state: ProductionCellPaste }) {
       <header className="border-b border-border px-5 py-4"><h2 id={title} className="font-semibold text-ink">{preview.plan.issues.length ? '确认部分' + action : '确认' + action + '范围'}</h2><p className="mt-1 text-sm text-muted">将暂存 {targetCount} 个单元格，跳过 {preview.plan.skipped} 个，{preview.plan.unchanged} 个与原值相同。尚未修改目标单元格。</p>{preview.previewReason && <p className="mt-2 text-sm text-warning">{preview.previewReason}</p>}</header>
       <div className="min-h-0 space-y-4 overflow-y-auto p-5">
         <ProductionPasteImagePreview targets={preview.plan.imageTargets} />
-        {preview.previewReason && <div aria-label="将写入的单元格" className="max-h-56 overflow-auto rounded-control border border-border"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-surface-muted"><tr><th className="p-2">目标记录 / 字段</th><th className="p-2">写入内容（前20格）</th></tr></thead><tbody>{preview.plan.targets.slice(0, 20).map((target) => <tr key={target.record.id + ':' + target.field} className="border-t border-border"><td className="p-2">{target.record.businessId || target.record.id} · {target.label}</td><td className="whitespace-pre-wrap break-all p-2">{target.editor.optionLabels?.[target.value] ?? (target.value || '（清空）')}</td></tr>)}</tbody></table></div>}
+        {preview.previewReason && preview.plan.targets.length > 0 && <div aria-label="将写入的单元格" className="max-h-56 overflow-auto rounded-control border border-border"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-surface-muted"><tr><th className="p-2">目标记录 / 字段</th><th className="p-2">写入内容（前20格）</th></tr></thead><tbody>{preview.plan.targets.slice(0, 20).map((target) => <tr key={target.record.id + ':' + target.field} className="border-t border-border"><td className="p-2">{target.record.businessId || target.record.id} · {target.label}</td><td className="whitespace-pre-wrap break-all p-2">{target.editor.optionLabels?.[target.value] ?? (target.value || '（清空）')}</td></tr>)}</tbody></table></div>}
         {preview.plan.issues.length > 0 && <IssueTable issues={preview.plan.issues} />}
         <ProductionPasteNormalizations values={preview.plan.normalizations} />
       </div>
@@ -50,7 +51,7 @@ function PastePreview({ state }: { state: ProductionCellPaste }) {
 }
 
 export function ProductionPasteFeedback({ state }: { state: ProductionCellPaste }) {
-  return <>{state.preview && <PastePreview state={state} />}{state.report && <div data-production-paste-preview={state.selectionOwner} className="mt-2 rounded-control border border-warning-border bg-warning-surface p-3 text-xs text-text" aria-label="粘贴处理结果">
+  return <><ProductionWpsImageAccess state={state.wpsOriginals} owner={state.selectionOwner} />{state.preview && <PastePreview state={state} />}{state.report && <div data-production-paste-preview={state.selectionOwner} className="mt-2 rounded-control border border-warning-border bg-warning-surface p-3 text-xs text-text" aria-label="粘贴处理结果">
     <div className="flex items-center justify-between gap-2"><span>本次{state.report.mode === 'fill' ? '填充' : '粘贴'}：写入草稿 {state.report.staged} 个 · 跳过 {state.report.issues.length} 个 · 相同 {state.report.unchanged} 个</span><button type="button" onClick={state.clearReport} className="shrink-0 underline" aria-label="关闭粘贴明细">关闭</button></div>
     {state.report.issues.length > 0 && <details className="mt-2"><summary className="cursor-pointer text-warning">查看跳过明细（{state.report.issues.length}）</summary><div className="mt-2"><IssueTable issues={state.report.issues} /></div></details>}
     {state.report.normalizations.length > 0 && <details className="mt-2"><summary className="cursor-pointer text-warning">查看值处理说明（{state.report.normalizations.length}）</summary><div className="mt-2"><ProductionPasteNormalizations values={state.report.normalizations} /></div></details>}

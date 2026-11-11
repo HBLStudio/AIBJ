@@ -9,7 +9,7 @@ export function productionListActions(state: ProductionWorkflowState, input: {
   unionId: string
   salespersonUnionId: string | null
 }) {
-  return productionActionsFor(state, productionDetailActionCapabilities({
+  return productionActionsFor({ ...state, salespersonUnionId: input.salespersonUnionId }, productionDetailActionCapabilities({
     isSuperAdmin: input.roles.has('super_admin'),
     isSalesOwner: canCreateProductionOrder(input.roles) && input.salespersonUnionId === input.unionId,
     isAssignedFollower: hasProductionFollowerRole(input.roles) && state.handlerUnionId === input.unionId,

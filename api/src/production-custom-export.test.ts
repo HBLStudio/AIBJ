@@ -49,6 +49,28 @@ function row(id: string, businessId: string) {
   return { id, business_id: businessId, sku: 'SKU-' + id, business_sku: 'SKU-' + id, create_method: 'manual', workflow_status: '待指派跟单员', created_at: '2026-11-02T00:00:00.000Z', list_payload: {} }
 }
 
+test('export offers product media and last update time, writes Beijing seconds and preserves missing updates', async (t) => {
+  const f = await fixture({ rows: [
+    { ...row('a', 'SC-A'), updated_at: '2026-11-11T06:07:08.000Z', list_payload: { sampleImages: [{ file_token: 'video', name: '产品视频.mp4', contentType: 'video/mp4' }] } },
+    row('b', 'SC-B'),
+  ] })
+  t.after(() => f.app.close())
+  const available = (await f.request('GET', preference)).json().available as Array<{ id: string; label: string }>
+  assert.equal(available.find(({ id }) => id === 'sampleImages')?.label, '产品影像')
+  assert.equal(available.find(({ id }) => id === 'updatedAt')?.label, '最后更新时间')
+  const response = await f.request('POST', endpoint, { recordIds: ['a', 'b'], fields: ['sampleImages', 'updatedAt', 'createdAt'] })
+  assert.equal(response.statusCode, 200)
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(response.rawPayload as never)
+  const sheet = workbook.getWorksheet('生产单')!
+  assert.deepEqual((sheet.getRow(1).values as unknown[]).slice(1), ['产品影像', '最后更新时间', '创建时间'])
+  assert.equal(sheet.getCell('A2').value, '产品视频.mp4')
+  assert.equal(sheet.getCell('B2').value, '2026-11-11 14:07:08')
+  assert.equal(sheet.getCell('B3').value, null)
+  assert.equal(sheet.getCell('C3').value, '2026-11-02 08:00:00')
+  assert.ok(f.queries.some((sql) => sql.includes('po.updated_at::text AS updated_at')))
+})
+
 test('the application exposes custom export separately from a production order id', async (t) => {
   const f = await fixture({ fullApp: true })
   t.after(() => f.app.close())

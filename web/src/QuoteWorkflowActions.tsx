@@ -165,7 +165,7 @@ export function QuoteWorkflowActions({ recordId, recordTitle, status, roles, ena
       setStage('submit')
       await requestQuoteActionWithReconciliation(recordId, { action, ...(action === 'return' || action === 'transfer' ? { reason: reasonValue } : {}), ...(action === 'submit_review' || action === 'transfer' ? { targetUnionId: targetValue } : {}), ...(withUrgent ? { urgent: true } : {}) })
       if (withUrgent) {
-        setQuota((current) => current ? { ...current, used: Math.min(current.limit, current.used + 1), remaining: Math.max(0, current.remaining - 1) } : current)
+        await requestJson<QuoteUrgentQuota>('/api/quote-urgent-quota').then(setQuota).catch(() => setQuota(null))
       }
       const advanced = await advanceToNextWorkflowRecord({
         recordType: 'quote',
@@ -191,8 +191,8 @@ export function QuoteWorkflowActions({ recordId, recordTitle, status, roles, ena
       execute: async ({ setStage }) => {
         setStage('submit')
         await requestQuoteActionWithReconciliation(recordId, { action: 'urgent' })
-        setQuota((current) => current ? { ...current, used: Math.min(current.limit, current.used + 1), remaining: Math.max(0, current.remaining - 1) } : current)
         setStage('refresh')
+        await requestJson<QuoteUrgentQuota>('/api/quote-urgent-quota').then(setQuota).catch(() => setQuota(null))
         onCompleted()
         return recordId
       },

@@ -8,7 +8,7 @@ import { quoteRowFromDb } from './quote-store.js'
 import { personUnionIdSql } from './quote-store-records.js'
 import { columnFilterSqlConditions, loadSelectColumnFilterFields } from './list-column-filters.js'
 import { loadListSelectionIds, parseIdsOnly, parseIdsPageSize } from './list-select-ids.js'
-import { quoteListOrdinaryGroupSql, quoteListPinsUrgent, quoteReviewSubmittedAtSql } from './quote-list-order.js'
+import { quoteAllDefaultOrderSql, quoteListOrdinaryGroupSql, quoteListPinsUrgent, quoteReviewSubmittedAtSql } from './quote-list-order.js'
 import {
   buildQuoteStatusWheres,
   parsePositiveInt,
@@ -104,12 +104,14 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
       sort.push(`${quoteListOrdinaryGroupSql()} ASC`)
     }
     if (!sortRules.length) {
+      if (!query.status || query.status === 'all') sort.push(...quoteAllDefaultOrderSql(scope.hasQuoterRole))
       if (status === 'quote_review') sort.push(`${quoteReviewSubmittedAtSql()} DESC NULLS LAST`)
       if (status === 'approved') sort.push(`${quoteSortExpressions.approvedAt} DESC NULLS LAST`)
     }
     const orderBy = (position: string) => [...sort, `${position} DESC`].join(', ')
     const list = pool.query(
       `SELECT q.id, q.owner_id, q.feishu_record_id, q.status, q.payload, q.updated_at, q.created_at, q.final_amount,
+              q.upload_batch_id, q.upload_seq,
               q.review_submitted_at, quote_business.business_id AS business_id, submitted.submitted_at AS submit_review_at, q.urgent_at,
               approved.approved_at, approved.approved_by_name, approved.approved_by_union_id, approved.approved_by_avatar_url,
               submitted.submitted_by_name, submitted.submitted_by_union_id, submitted.submitted_by_avatar_url,
@@ -126,6 +128,7 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
               ${quoteHasProductionOrderSql()} AS has_production_order
        FROM (
          SELECT q.id, q.owner_id, q.feishu_record_id, q.status, q.payload, q.updated_at, q.created_at, q.final_amount,
+                q.upload_batch_id, q.upload_seq,
                 q.review_submitted_at, q.urgent_at, quote_position.position AS list_position
          FROM quotes q
          JOIN quote_list_positions quote_position ON quote_position.quote_id = q.id

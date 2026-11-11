@@ -1,7 +1,7 @@
 import { businessRecordIdSql } from './business-record-ids.js'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { Pool } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { legacyQuoteFeishuWriteFields } from '../../shared/legacy-quote.js'
 import { createQuoteRecord, findQuoteRecordByLocalId, markQuoteRecordDeleted, updateQuoteRecord, uploadBitableImage, type BaseImage, type QuoteCreateExtraFields } from './feishu-base.js'
@@ -23,6 +23,18 @@ export function quoteCreateFeishuExtraFields(fields: Record<string, unknown>): Q
   const quoterId = personUnionId(fields.报价员)
   if (quoterId) extras.报价员 = [{ id: quoterId }]
   return extras
+}
+
+async function completeQuoteCreation(
+  client: PoolClient,
+  input: { quoteId: string; recordId: string; tableId: string; outboxId?: string; action: 'created' | 'updated' | 'deleted' },
+) {
+  await client.query('BEGIN')
+  await completeQuoteCreateOutbox(client, input.quoteId, input.outboxId)
+  await client.query('SELECT pg_notify($1, $2)', ['aibj_quote_updated', JSON.stringify({
+    recordId: input.recordId, localId: input.quoteId, tableId: input.tableId, action: input.action,
+  })])
+  await client.query('COMMIT')
 }
 
 
@@ -47,32 +59,31 @@ export async function pushLocalQuoteToFeishu(pool: Pool, config: AppConfig, quot
     )
     if (!existing.rowCount) throw new Error('quote_not_found')
     const quote = existing.rows[0]!
-    if (quote.deleted_at && !quote.feishu_record_id) {
+    const deletedRemote = quote.deleted_at && !quote.feishu_record_id
+      ? await findQuoteRecordByLocalId(config, quoteId) : null
+    if (quote.deleted_at && !quote.feishu_record_id && !deletedRemote) {
       await completeQuoteCreateOutbox(client, quoteId, outboxId)
       await client.query('COMMIT')
       return null
     }
     if (quote.feishu_record_id) {
       if (quote.deleted_at) {
-        await completeQuoteCreateOutbox(client, quoteId, outboxId)
         await client.query('COMMIT')
         await markQuoteRecordDeleted(config, quote.feishu_record_id)
+        await completeQuoteCreation(client, { quoteId, recordId: quote.feishu_record_id, tableId, outboxId, action: 'deleted' })
         return quote.feishu_record_id
       }
-      const followup = await attachQuoteCreateFollowup(client, {
+      await attachQuoteCreateFollowup(client, {
         quoteId,
         recordId: quote.feishu_record_id,
         payload: quote.payload,
       })
       await client.query('COMMIT')
-      if (followup.recognitionClockStarted) {
-        await client.query('SELECT pg_notify($1, $2)', ['aibj_quote_updated', JSON.stringify({
-          recordId: quote.feishu_record_id,
-          localId: quoteId,
-          tableId,
-          action: 'updated',
-        })])
-      }
+      await updateQuoteRecord(config, quote.feishu_record_id, {
+        报价ID: quote.feishu_record_id,
+        本地版本: Number(quote.version),
+      })
+      await completeQuoteCreation(client, { quoteId, recordId: quote.feishu_record_id, tableId, outboxId, action: 'updated' })
       return quote.feishu_record_id
     }
 
@@ -80,23 +91,6 @@ export async function pushLocalQuoteToFeishu(pool: Pool, config: AppConfig, quot
     const images = normalizeQuoteImageMetadata(fields.产品图片)
     await client.query("UPDATE quotes SET sync_status = 'running' WHERE id = $1", [quoteId])
     await client.query('COMMIT')
-
-    const buffers: BaseImage[] = []
-    for (const image of images) {
-      const assetId = String(image.asset_id ?? '')
-      if (!assetId) throw new Error('quote_asset_missing')
-      const asset = await client.query<{ storage_path: string; original_name: string; content_type: string | null }>(
-        `SELECT storage_path, original_name, content_type FROM file_assets WHERE id = $1 AND deleted_at IS NULL`,
-        [assetId],
-      )
-      if (!asset.rowCount) throw new Error('quote_asset_missing')
-      const file = asset.rows[0]!
-      buffers.push({
-        filename: file.original_name,
-        mimetype: file.content_type || 'application/octet-stream',
-        buffer: await fs.readFile(path.resolve(config.BUSINESS_DATA_DIR, file.storage_path)),
-      })
-    }
 
     const salespersonId = personUnionId(fields.业务员)
     const salesperson = salespersonId
@@ -107,37 +101,28 @@ export async function pushLocalQuoteToFeishu(pool: Pool, config: AppConfig, quot
     const extraFields = quoteCreateFeishuExtraFields(fields)
 
     const localVersion = Number(quote.version ?? 1) + 1
-    const already = await findQuoteRecordByLocalId(config, quoteId)
+    const already = deletedRemote ?? await findQuoteRecordByLocalId(config, quoteId)
     let recordId: string
     let fileTokens: string[] = []
-    let createdFields: Record<string, unknown> = {
-      产品描述: String(fields.产品描述 ?? ''),
-      材质: String(fields.材质 ?? ''),
-      款式: String(fields.款式 ?? ''),
-      客户名称: String(fields.客户名称 ?? ''),
-      报价ID: quoteId,
-      本地版本: localVersion,
-      触发识别: triggerRecognition,
-      ...legacyFields,
-      ...extraFields,
-      ...(salesperson ? { 业务员: [{ id: salesperson.id, name: salesperson.name }] } : {}),
-    }
-
     if (already?.record_id) {
       recordId = already.record_id
-      await updateQuoteRecord(config, recordId, {
-        产品描述: createdFields.产品描述,
-        客户名称: createdFields.客户名称,
-        报价ID: recordId,
-        本地版本: localVersion,
-        触发识别: triggerRecognition,
-        ...legacyFields,
-        ...extraFields,
-        ...(String(createdFields.材质 ?? '').trim() ? { 材质: createdFields.材质 } : {}),
-        ...(String(createdFields.款式 ?? '').trim() ? { 款式: createdFields.款式 } : {}),
-        ...(salesperson ? { 业务员: [{ id: salesperson.id }] } : {}),
-      })
     } else {
+      const buffers: BaseImage[] = []
+      for (const image of images) {
+        const assetId = String(image.asset_id ?? '')
+        if (!assetId) throw new Error('quote_asset_missing')
+        const asset = await client.query<{ storage_path: string; original_name: string; content_type: string | null }>(
+          `SELECT storage_path, original_name, content_type FROM file_assets WHERE id = $1 AND deleted_at IS NULL`,
+          [assetId],
+        )
+        if (!asset.rowCount) throw new Error('quote_asset_missing')
+        const file = asset.rows[0]!
+        buffers.push({
+          filename: file.original_name,
+          mimetype: file.content_type || 'application/octet-stream',
+          buffer: await fs.readFile(path.resolve(config.BUSINESS_DATA_DIR, file.storage_path)),
+        })
+      }
       const created = await createQuoteRecord(config, {
         description: String(fields.产品描述 ?? ''),
         material: String(fields.材质 ?? ''),
@@ -151,11 +136,13 @@ export async function pushLocalQuoteToFeishu(pool: Pool, config: AppConfig, quot
       }, quoteId, salesperson, localVersion)
       recordId = created.recordId
       fileTokens = created.fileTokens
-      createdFields = { ...createdFields, ...created.fields }
-      await updateQuoteRecord(config, recordId, { 报价ID: recordId, 本地版本: localVersion, ...extraFields })
     }
 
     await client.query('BEGIN')
+    if (already?.record_id && !quote.deleted_at) {
+      // Recovery may include edits saved after the failed attempt, before this retry.
+      await client.query("UPDATE quotes SET sync_status = 'pending' WHERE id = $1", [quoteId])
+    }
     const bound = await bindCreatedQuoteRecord(client, {
       quoteId,
       recordId,
@@ -169,9 +156,15 @@ export async function pushLocalQuoteToFeishu(pool: Pool, config: AppConfig, quot
     await client.query('COMMIT')
     if (bound.deleted) {
       await markQuoteRecordDeleted(config, recordId)
+      await completeQuoteCreation(client, { quoteId, recordId, tableId, outboxId, action: 'deleted' })
       return recordId
     }
-    await client.query('SELECT pg_notify($1, $2)', ['aibj_quote_updated', JSON.stringify({ recordId, localId: quoteId, tableId, action: 'created' })])
+    // Keep the local tracking ID searchable until the durable binding has committed.
+    await updateQuoteRecord(config, recordId, {
+      报价ID: recordId,
+      本地版本: Number(bound.payload.fields.本地版本),
+    })
+    await completeQuoteCreation(client, { quoteId, recordId, tableId, outboxId, action: 'created' })
     return recordId
   } catch (error) {
     try { await client.query('ROLLBACK') } catch { /* preserve original failure */ }

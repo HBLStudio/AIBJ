@@ -43,6 +43,7 @@ test('operations log labels cover notification, comment, approval and sync types
   assert.equal(operationsLogTypeLabel('approval', 'labor.approve'), '工费审核通过')
   assert.equal(operationsLogTypeLabel('approval', 'labor.withdraw_review'), '撤回工费审核')
   assert.equal(operationsLogTypeLabel('approval', 'labor.withdraw_approval'), '撤回工费审核通过')
+  assert.equal(operationsLogTypeLabel('approval', 'labor.local_entry.delete'), '删除设计开发工费单')
   assert.equal(operationsLogTypeLabel('sync', 'quote.record.updated'), '珠宝报价记录修改同步')
 })
 

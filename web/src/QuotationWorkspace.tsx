@@ -10,6 +10,7 @@ import {
   FileOutput,
   History,
   Plus,
+  PencilRuler,
   ScanSearch,
   Send,
   RefreshCw,
@@ -260,6 +261,7 @@ export function QuotationWorkspace({ canCreateQuote = true, canSubmitReview = fa
           { value: 'sent', label: '已下发', count: quoteSummary.sent ?? 0, icon: Send },
           { value: 'legacy_import', label: '旧系统导入', count: quoteSummary.legacyImport ?? 0, icon: History },
           { value: 'production_ordered', label: '已下生产单', count: quoteSummary.productionOrdered ?? 0, icon: Factory },
+          { value: 'design', label: '设计部', count: quoteSummary.all, icon: PencilRuler },
         ]}
         secondary={quoteStatusOptions.map((value) => ({
           value,

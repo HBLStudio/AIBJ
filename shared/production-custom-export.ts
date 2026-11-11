@@ -45,11 +45,12 @@ export const PRODUCTION_CUSTOM_EXPORT_FIELDS = [
   { id: 'dxfFiles', label: 'DXF' },
   { id: 'packagingImages', label: '包装图' },
   { id: 'cadImages', label: 'CAD 图' },
-  { id: 'sampleImages', label: '样品实物图' },
+  { id: 'sampleImages', label: '产品影像' },
   { id: 'moldImages', label: '版种影像' },
   { id: 'finalConfirmationImages', label: '最终确认图片' },
   { id: 'createMethod', label: '创建方式' },
   { id: 'createdAt', label: '创建时间' },
+  { id: 'updatedAt', label: '最后更新时间' },
   { id: 'recordId', label: '记录 ID' },
 ] as const
 

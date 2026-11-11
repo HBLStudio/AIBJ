@@ -118,6 +118,7 @@ export async function loadProductionCustomExportRows(pool: Pool, config: AppConf
             COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) AS handler_union_id,
             follower.name AS handler_name, sales.name AS salesperson_name, quoter.name AS quoter_name,
             purchaser.name AS purchaser_name, ${supplierSql} AS supplier, po.created_at::text AS created_at,
+            po.updated_at::text AS updated_at,
             CASE WHEN COALESCE(current_pq.ambiguous, false) THEN '关联工费记录不唯一' ELSE current_pq.contract_status END AS contract_status,
             current_pq.labor_status,
             po.cad_result, po.sample_result, po.remake_result, po.shipped, po.void_status,

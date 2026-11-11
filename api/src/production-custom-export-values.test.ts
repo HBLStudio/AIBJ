@@ -9,7 +9,7 @@ function source(overrides: Partial<ProductionCustomExportSource> = {}): Producti
     businessRequirements: '做亮面', followerRequirements: '跟单备注', createMethod: 'manual', orderType: '大货',
     payloadOrderType: null, workflowStatus: '待指派跟单员', handlerUnionId: null, handlerName: '跟单甲',
     salespersonName: '业务甲', quoterName: '报价甲', purchaserName: '采购甲', supplier: '供应商甲',
-    createdAt: '2026-11-02T02:03:04.000Z', contractStatus: null, laborStatus: null, cadResult: null,
+    createdAt: '2026-11-02T02:03:04.000Z', updatedAt: null, contractStatus: null, laborStatus: null, cadResult: null,
     sampleResult: null, remakeResult: null, shipped: null, voidStatus: null, needsCadConfirmation: 'true',
     salePrice: '12.5', saleCurrency: 'USD', saleExchangeRate: '7.1', salePriceRmb: '88.75',
     productImages: [{ name: 'front.png', file_token: 'img-1' }, { name: 'side.png', file_token: 'img-2' }],

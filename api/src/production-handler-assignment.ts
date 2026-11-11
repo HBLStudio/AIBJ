@@ -4,10 +4,11 @@ import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
 import { productionWorkspaceVisibleSql } from '../../shared/production-workspace-views.js'
 import { getSessionUser } from './feishu-auth.js'
-import { canCreateProductionOrder, getProductionWorkspaceRoles, productionSeesAll } from './production-order-access.js'
-import { hasPolicyAction } from './permission-policies.js'
+import { canCreateProductionOrder, getProductionWorkspaceRoles, productionSeesAll, hasProductionWorkspaceAccess } from './production-order-access.js'
+import { getProductionRecordFieldAccess, getProductionFieldActionKeys, productionPolicyReader } from './production-same-owner-access.js'
 import { assignProductionHandler } from './production-order-assignment.js'
 import { enqueueProductionUpdate } from './production-order-updates.js'
+import { productionActorOwnsBothFields, productionSameOwnerSupplierStep } from '../../shared/production-field-editing.js'
 
 const schema = z.object({ handlerId: z.string().trim().min(1).max(200).nullable() }).strict()
 type Row = { id: string; feishu_record_id: string | null; salesperson_union_id: string | null; handler_union_id: string | null; workflow_status: string | null; order_type: string | null; payload: Record<string, unknown> | null; void_status: string | null; remake_result: string | null; shipped: string | null }
@@ -20,8 +21,9 @@ export async function registerProductionHandlerAssignmentRoute(app: FastifyInsta
     if (!z.string().uuid().safeParse(request.params.orderId).success) return reply.code(400).send({ error: 'production_order_action_invalid' })
     const parsed = schema.safeParse(request.body)
     if (!parsed.success) return reply.code(400).send({ error: 'production_order_handler_invalid' })
-    const roles = await getProductionWorkspaceRoles(pool, session)
-    if (!canCreateProductionOrder(roles) || !await hasPolicyAction(pool, session, 'production', 'production.confirm_order')) return reply.code(403).send({ error: 'production_order_action_forbidden' })
+    let roles: Set<string> = await getProductionWorkspaceRoles(pool, session)
+    if (!hasProductionWorkspaceAccess(roles)) return reply.code(403).send({ error: 'production_order_action_forbidden' })
+    const currentKeys = await getProductionFieldActionKeys(pool, session, 'confirm_order')
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
@@ -29,11 +31,17 @@ export async function registerProductionHandlerAssignmentRoute(app: FastifyInsta
       const result = await client.query<Row>(selectSql, [request.params.orderId, config.PRODUCTION_WORKSPACE_TEST_ONLY])
       const row = result.rows[0]
       if (!row || (!productionSeesAll(roles) && row.salesperson_union_id !== session.unionId)) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
-      if (row.workflow_status !== '待指派跟单员' || row.void_status === '作废' || row.shipped === '已发货' || row.remake_result === '确认退货') throw Object.assign(new Error('production_order_sales_fields_locked'), { statusCode: 409 })
+      const access = await getProductionRecordFieldAccess(productionPolicyReader(client.query.bind(client)), session, roles, row.salesperson_union_id, row.handler_union_id || row.payload?.handlerId as string | undefined, currentKeys)
+      roles = access.roles
+      if (!canCreateProductionOrder(roles) || !access.actionKeys.has('production.confirm_order') || !access.actionKeys.has('production.order.edit_sales')) throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
+      const sameOwnerFollower = productionActorOwnsBothFields(row.salesperson_union_id, row.handler_union_id || (typeof row.payload?.handlerId === 'string' ? row.payload.handlerId : null), session.unionId)
+      const workflowStatus = productionSameOwnerSupplierStep(row.workflow_status, row.salesperson_union_id, row.handler_union_id || (typeof row.payload?.handlerId === 'string' ? row.payload.handlerId : null)) ? '待确认供应商' : row.workflow_status
+      if (!sameOwnerFollower && (workflowStatus !== '待指派跟单员' || row.void_status === '作废' || row.shipped === '已发货' || row.remake_result === '确认退货')) throw Object.assign(new Error('production_order_sales_fields_locked'), { statusCode: 409 })
       const payload = { ...(row.payload ?? {}) }
       const assignment = await assignProductionHandler(client, request.params.orderId, payload, { handlerId: parsed.data.handlerId }, true, session.unionId)
-      await client.query("UPDATE production_orders SET handler_union_id = $2, payload = $3, sync_status = CASE WHEN feishu_record_id IS NOT NULL THEN 'pending' ELSE sync_status END WHERE id = $1", [request.params.orderId, parsed.data.handlerId, payload])
-      await client.query("INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source) VALUES ($1, $2, 'production_order.save_handler', 'production_order', $3, $4, $5, 'web')", [session.userId, session.actingAsRole ?? null, request.params.orderId, { handler_union_id: row.handler_union_id }, { handler_union_id: parsed.data.handlerId, workflow_status: row.workflow_status }])
+      const supplierStep = productionSameOwnerSupplierStep(row.workflow_status, row.salesperson_union_id, parsed.data.handlerId)
+      await client.query("UPDATE production_orders SET handler_union_id = $2, payload = $3" + (supplierStep ? ', workflow_status = $4' : '') + ", sync_status = CASE WHEN feishu_record_id IS NOT NULL THEN 'pending' ELSE sync_status END WHERE id = $1", [request.params.orderId, parsed.data.handlerId, payload, ...(supplierStep ? ['待确认供应商'] : [])])
+      await client.query("INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source) VALUES ($1, $2, 'production_order.save_handler', 'production_order', $3, $4, $5, 'web')", [session.userId, session.actingAsRole ?? null, request.params.orderId, { handler_union_id: row.handler_union_id }, { handler_union_id: parsed.data.handlerId, workflow_status: supplierStep ? '待确认供应商' : row.workflow_status }])
       await enqueueProductionUpdate(client, request.params.orderId, row.feishu_record_id, assignment.patch)
       await client.query('COMMIT')
       return { id: request.params.orderId, saved: true }

@@ -8,6 +8,7 @@ export type WorkspaceStatusTab = {
   disabled?: boolean
   title?: string
   groupStart?: boolean
+  className?: string
   icon?: ComponentType<SVGProps<SVGSVGElement> & { size?: number }>
 }
 
@@ -21,6 +22,7 @@ export function WorkspaceStatusBar({
   action,
   personalSlot,
   countsUnavailable = false,
+  className = '',
 }: {
   primary: WorkspaceStatusTab[]
   secondaryLabel: string
@@ -31,9 +33,10 @@ export function WorkspaceStatusBar({
   action?: ReactNode
   personalSlot?: ReactNode
   countsUnavailable?: boolean
+  className?: string
 }) {
   const buttonClass = 'inline-flex h-9 items-center gap-2 rounded-control px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2'
-  return <section aria-label={label} className="shrink-0 rounded-card border border-border bg-surface">
+  return <section aria-label={label} className={`shrink-0 rounded-card border border-border bg-surface ${className}`}>
     <div className="flex flex-wrap items-start gap-1 border-b border-border px-3 py-1.5">
       <div className="flex min-w-0 flex-wrap items-center gap-1">
       {primary.map(({ value, label: tabLabel, count, icon: Icon, disabled, title, tone }) => <button
@@ -56,13 +59,13 @@ export function WorkspaceStatusBar({
     {secondary.length > 0 ? <div className="flex items-start gap-3 px-4 py-2">
       <span className="shrink-0 py-2 text-xs text-muted">{secondaryLabel}</span>
       <div role="group" aria-label={secondaryLabel} className="flex min-w-0 flex-wrap gap-2">
-        {secondary.map(({ value, label: tabLabel, count, tone, groupStart }) => <span key={value} className={groupStart ? 'inline-flex items-center gap-2' : 'contents'}>
+        {secondary.map(({ value, label: tabLabel, count, tone, groupStart, className: tabClassName }) => <span key={value} className={groupStart ? 'inline-flex items-center gap-2' : 'contents'}>
           {groupStart && <span role="separator" aria-orientation="vertical" className="mx-1 h-5 border-l border-border-strong" />}
           <button
             type="button"
             aria-pressed={selected === value}
             onClick={() => onChange(value)}
-            className={`inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-control border px-2.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${selected === value ? tone === 'danger' ? 'border-danger bg-danger-surface font-medium text-danger' : tone === 'warning' ? 'border-warning-border bg-warning-surface font-medium text-warning' : 'border-brand bg-brand-surface font-medium text-brand' : 'border-transparent bg-surface-muted text-text hover:border-border-strong hover:bg-brand-surface'}`}
+            className={`inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-control border px-2.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${selected === value ? tone === 'danger' ? 'border-danger bg-danger-surface font-medium text-danger' : tone === 'warning' ? 'border-warning-border bg-warning-surface font-medium text-warning' : 'border-brand bg-brand-surface font-medium text-brand' : 'border-transparent bg-surface-muted text-text hover:border-border-strong hover:bg-brand-surface'} ${tabClassName ?? ''}`}
           >
             <span>{tabLabel}</span>
             <strong aria-label={countsUnavailable ? '数量暂不可用' : undefined} className={`inline-flex min-w-5 items-center justify-center rounded px-1 text-xs font-semibold tabular-nums ${!countsUnavailable && count > 0 ? tone === 'danger' ? 'bg-danger-surface text-danger' : tone === 'warning' ? 'bg-warning-surface text-warning' : 'bg-brand-surface text-brand' : 'text-muted'}`}>{countsUnavailable ? '—' : count}</strong>

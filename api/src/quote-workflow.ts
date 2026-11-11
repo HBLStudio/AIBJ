@@ -71,6 +71,10 @@ export async function registerQuoteWorkflowRoutes(app: FastifyInstance, config: 
         await client.query('ROLLBACK')
         return reply.code(409).send({ error: 'quote_status_transition_invalid' })
       }
+      if (action === 'urgent' && current.urgent_at) {
+        await client.query('COMMIT')
+        return { ok: true, action, status: current.status, alreadyUrgent: true, commentId: null, auditId: null, saveRecordId: null }
+      }
       if (action === 'submit_review' && parseQuotePayload(current.payload).fields.识别状态 === '识别中') {
         await client.query('ROLLBACK')
         return reply.code(409).send({ error: 'quote_recognition_in_progress' })

@@ -73,7 +73,8 @@ test('design list action capabilities combine independent business and follower 
   const actor = { roles: new Set(['design_dev']), unionId: 'design', salespersonUnionId: 'other-sales', actionKeys: new Set(['production.submit_cad', 'production.void']) }
   assert.deepEqual(productionListActions(state, actor), ['submit_cad'])
   assert.deepEqual(productionListActions({ ...state, handlerUnionId: 'other' }, actor), [])
-  assert.deepEqual(productionListActions(state, { ...actor, salespersonUnionId: 'design' }), ['submit_cad', 'void'])
+  assert.deepEqual(productionListActions(state, { ...actor, salespersonUnionId: 'design' }), ['void'])
+  assert.deepEqual(productionListActions(state, { ...actor, salespersonUnionId: 'design', actionKeys: new Set(['production.confirm_supplier', 'production.void']) }), ['confirm_supplier', 'void'])
   assert.deepEqual(productionListActions(state, { ...actor, actionKeys: new Set() }), [])
 })
 

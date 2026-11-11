@@ -90,7 +90,11 @@ function ensureDataRows(worksheet: ExcelJS.Worksheet, count: number, dataRow: nu
 function setCell(worksheet: ExcelJS.Worksheet, rowNumber: number, columns: Map<string, number>, header: string, value: ExcelJS.CellValue) {
   const column = columns.get(header)
   if (!column) return
-  worksheet.getCell(rowNumber, column).value = value
+  const cell = worksheet.getCell(rowNumber, column)
+  cell.value = value
+  if (header === '工费') cell.style = { ...cell.style, numFmt: cell.numFmt && cell.numFmt !== 'General'
+    ? cell.numFmt.replace(/0\.00(?!0)/g, '0.000')
+    : '#,##0.000' }
 }
 
 function clearDataRow(worksheet: ExcelJS.Worksheet, rowNumber: number) {

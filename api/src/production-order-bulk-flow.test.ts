@@ -9,7 +9,7 @@ import { registerProductionWorkspaceRoutes } from './production-order-workspace.
 const sourceId = '11111111-1111-4111-8111-111111111111'
 const actor = { userId: 'user-1', unionId: 'on-sales' }
 
-function localSampleFixture(role = 'super_admin', includeFollowerFields = false) {
+function localSampleFixture(role = 'super_admin', includeFollowerFields = false, fieldEditing = false) {
   const queries: Array<{ sql: string; params: unknown[] }> = []
   const orders = new Map<string, Record<string, unknown>>([[sourceId, {
     id: sourceId, quote_id: 'quote-1', quote_version: 1, created_by: 'user-1',
@@ -26,7 +26,7 @@ function localSampleFixture(role = 'super_admin', includeFollowerFields = false)
     queries.push({ sql, params })
     if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: actor.unionId, user_id: actor.userId, gray_enabled: false }] }
     if (sql.includes('SELECT DISTINCT r.code')) return { rows: [{ code: role }] }
-    if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: [{ action_key: 'production.confirm_supplier' }, { action_key: 'production.confirm_sample' }] }
+    if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: [{ action_key: 'production.confirm_supplier' }, { action_key: 'production.confirm_sample' }, ...(fieldEditing ? [{ action_key: 'production.order.edit_follower' }] : [])] }
     if (sql.includes('INSERT INTO production_orders')) {
       if (failCopy) throw new Error('copy_insert_failed')
       const row = {
@@ -126,6 +126,30 @@ for (const needLaborConfirmation of [true, false]) {
   })
 }
 
+test('same field values expose supplier confirmation immediately and accept it without assignment or CAD', async () => {
+  for (const workflowStatus of ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商']) {
+    const fixture = localSampleFixture('order_follower', true, true)
+    const order = fixture.orders.get(sourceId)!
+    Object.assign(order, { handler_union_id: actor.unionId, workflow_status: workflowStatus, cad_result: null })
+    order.payload = { ...(order.payload as Record<string, unknown>), handlerId: 'stale-other', needsCadConfirmation: true, orderQuantity: 10 }
+    const app = Fastify()
+    await app.register(cookie)
+    await registerProductionWorkspaceRoutes(app, loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', PRODUCTION_WORKSPACE_TEST_ONLY: 'true' }), fixture.pool)
+    try {
+      const response = await app.inject({ method: 'GET', url: `/api/production-workspace/${sourceId}`, headers: { cookie: 'test_session=test' } })
+      assert.equal(response.statusCode, 200, response.body)
+      assert.equal(response.json().status, '待确认供应商')
+      assert.equal(response.json().canEditFollowerFields, true)
+      assert.ok(response.json().actions.includes('confirm_supplier'))
+      for (const action of ['confirm_order', 'submit_cad', 'confirm_cad']) assert.ok(!response.json().actions.includes(action))
+    } finally { await app.close() }
+    await applyProductionAction(fixture.pool, sourceId, actor, 'confirm_supplier', { supplier: '新供应商', quoterUnionId: 'on-quoter', needLaborConfirmation: true }, true)
+    assert.equal(order.workflow_status, '工费确认中')
+    assert.equal(order.cad_result, null)
+    assert.ok(fixture.queries.some(({ sql }) => sql.includes('INSERT INTO labor_fee_confirmations')))
+  }
+})
+
 test('supplier confirmation requires follower SKU and production requirements', async () => {
   const fixture = localSampleFixture('super_admin', true)
   const order = fixture.orders.get(sourceId)!
@@ -137,6 +161,38 @@ test('supplier confirmation requires follower SKU and production requirements', 
     /production_order_follower_sku_required/,
   )
   assert.equal(order.workflow_status, '待确认供应商')
+})
+
+test('same-person supplier confirmation rejects incomplete order type, quantity and deferred mold choice before downstream creation', async () => {
+  for (const missing of ['type', 'quantity', 'mold']) {
+    const fixture = localSampleFixture('order_follower', true, true)
+    const order = fixture.orders.get(sourceId)!
+    Object.assign(order, { handler_union_id: actor.unionId, workflow_status: '待指派跟单员', order_type: missing === 'type' ? null : '大货' })
+    order.payload = { ...(order.payload as Record<string, unknown>), workflowChoicesDeferred: true, ...(missing === 'quantity' ? {} : { orderQuantity: 0 }), ...(missing === 'mold' ? {} : { needsMold: false }) }
+    await assert.rejects(applyProductionAction(fixture.pool, sourceId, actor, 'confirm_supplier', { supplier: '新供应商', quoterUnionId: 'on-quoter', needLaborConfirmation: true }, true), /production_order_supplier_details_required/)
+    assert.ok(!fixture.queries.some(({ sql }) => sql.includes('INSERT INTO production_quotes') || sql.includes('INSERT INTO labor_fee_confirmations') || sql === 'COMMIT'))
+  }
+})
+
+test('same-person supplier confirmation accepts saved zero quantity and explicit mold choice without assignment or CAD', async () => {
+  const fixture = localSampleFixture('order_follower', true, true)
+  const order = fixture.orders.get(sourceId)!
+  Object.assign(order, { handler_union_id: actor.unionId, workflow_status: '待指派跟单员', order_type: '大货', cad_result: null })
+  order.payload = { ...(order.payload as Record<string, unknown>), workflowChoicesDeferred: true, orderQuantity: 0, needsMold: false }
+  await applyProductionAction(fixture.pool, sourceId, actor, 'confirm_supplier', { supplier: '新供应商', quoterUnionId: 'on-quoter', needLaborConfirmation: true }, true)
+  assert.equal(order.workflow_status, '工费确认中')
+  const quote = fixture.queries.find(({ sql }) => sql.includes('INSERT INTO production_quotes'))!
+  assert.equal(JSON.parse(String(quote.params[4])).fields.下单数量, 0)
+  assert.equal(order.cad_result, null)
+})
+
+test('same-person supplier confirmation cannot replace missing saved business quantity with an action input', async () => {
+  const fixture = localSampleFixture('order_follower', true, true)
+  const order = fixture.orders.get(sourceId)!
+  Object.assign(order, { handler_union_id: actor.unionId, workflow_status: '待指派跟单员', order_type: '大货' })
+  order.payload = { ...(order.payload as Record<string, unknown>), workflowChoicesDeferred: true, needsMold: false }
+  await assert.rejects(applyProductionAction(fixture.pool, sourceId, actor, 'confirm_supplier', { supplier: '新供应商', quoterUnionId: 'on-quoter', needLaborConfirmation: true, orderQuantity: 0 }, true), /production_order_supplier_details_required/)
+  assert.ok(!fixture.queries.some(({ sql }) => sql.includes('INSERT INTO production_quotes') || sql.includes('INSERT INTO labor_fee_confirmations') || sql === 'COMMIT'))
 })
 
 for (const needLaborConfirmation of [true, false]) {

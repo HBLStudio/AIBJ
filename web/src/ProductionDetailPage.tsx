@@ -12,7 +12,7 @@ import { ProductionAssignmentDetails } from './ProductionAssignmentDetails'
 import { assignmentWorkflowValues } from './productionAssignmentValues'
 import { useProductionAssignmentDetails } from './useProductionAssignmentDetails'
 import { ProductionSupplementaryAssignment } from './ProductionSupplementaryAssignment'
-import { ProductionConfirmSupplierDialog } from './ProductionConfirmSupplierDialog'
+import { ProductionSupplierStep } from './ProductionSupplierStep'
 import { ProductionDetailActions } from './ProductionDetailActions'
 import { ProductionMoldConfirmation } from './ProductionMoldConfirmation'
 import { ProductionDetailCadUpload } from './ProductionDetailCadUpload'
@@ -69,6 +69,7 @@ export function ProductionDetailPage({
   const [productionRequirements, setProductionRequirements] = useState('')
   const [followerSku, setFollowerSku] = useState('')
   const [followerRequirements, setFollowerRequirements] = useState('')
+  const [supplierDetailsDirty, setSupplierDetailsDirty] = useState(false)
   const attachments = useProductionDetailAttachments(orderId)
   const { cadFiles, setCadFiles, sampleFiles, setSampleFiles, moldFiles, setMoldFiles, finalFiles, setFinalFiles } = attachments
   const [commentsRefreshKey, setCommentsRefreshKey] = useState(0)
@@ -97,7 +98,7 @@ export function ProductionDetailPage({
     : null
   const canEditSalesFields = detail?.canEditSalesFields ?? canSalesAct
   const canEditFollowerFields = detail?.canEditFollowerFields ?? canFollowAct
-  const assignmentDraft = useProductionAssignmentDetails(detail, canEditSalesFields && detail?.status === '待指派跟单员')
+  const assignmentDraft = useProductionAssignmentDetails(detail, canEditSalesFields && Boolean(detail?.canEditAcrossWorkflow || detail?.status === '待指派跟单员'))
   const mobileClient = useMemo(() => typeof navigator !== 'undefined' && isMobileProductionClient(navigator.userAgent, navigator.platform, navigator.maxTouchPoints), [])
 
   useEffect(() => {
@@ -137,11 +138,11 @@ export function ProductionDetailPage({
   }, [detail, orderId, navigate, location.state, onRecordIdChange])
 
   const task = useMemo(
-    () => productionCurrentTask({ status: detail?.status, orderType: detail?.orderType, canSales: canSalesAct, canFollow: canFollowAct }),
-    [canFollowAct, canSalesAct, detail?.orderType, detail?.status],
+    () => productionCurrentTask({ status: detail?.status, orderType: detail?.orderType, canSales: canSalesAct || canEditSalesFields, canFollow: canFollowAct || canEditFollowerFields }),
+    [canFollowAct, canSalesAct, canEditSalesFields, canEditFollowerFields, detail?.orderType, detail?.status],
   )
 
-  const dirty = Boolean(detail && !detail.voided && (
+  const dirty = Boolean(detail && (!detail.voided || detail.canEditAcrossWorkflow) && (
     sku !== (detail.sku || '')
     || productionRequirements !== (detail.productionRequirements || '')
     || followerSku !== productionPayloadText(detail.payload, 'followerSku')
@@ -150,7 +151,7 @@ export function ProductionDetailPage({
     || assignmentDraft.dirty
   ))
   const busy = actionRefreshing || saveMutation.isPending || actionMutation.isPending
-  const leaveWarning = useUnsavedChangesWarning(dirty && !busy)
+  const leaveWarning = useUnsavedChangesWarning((dirty || supplierDetailsDirty) && !busy)
   useDetailSaveShortcut({
     canInvoke: !busy && dirty && (canEditSalesFields || canEditFollowerFields),
     onSave: () => { void saveFields() },
@@ -178,7 +179,7 @@ export function ProductionDetailPage({
   }
 
   const saveFields = async (showToast = true) => {
-    if (!orderId || !detail || detail.voided || !dirty) return false
+    if (!orderId || !detail || (detail.voided && !detail.canEditAcrossWorkflow) || !dirty) return false
     if (assignmentDraft.dirty && !assignmentDraft.validate()) return false
     try {
       const body = new FormData()
@@ -294,14 +295,14 @@ export function ProductionDetailPage({
     setImageTab(tab)
   }
   const action = task.primaryAction && allowed.has(task.primaryAction) ? task.primaryAction : null
-  const cadUpload = detail && canEditFollowerFields && !detail.voided && !detail.complete && productionFollowerFieldsEditableBeforeLabor(detail.status)
-    ? <ProductionDetailCadUpload files={cadFiles} disabled={locked} hasSavedFiles={Boolean(detail.cadImages?.length)} onAdd={addCad} onRemove={(index) => setCadFiles((current) => current.filter((_, item) => item !== index))} /> : null
+  const cadUpload = detail && canEditFollowerFields && (detail.canEditAcrossWorkflow || (!detail.voided && !detail.complete && productionFollowerFieldsEditableBeforeLabor(detail.status)))
+    ? <ProductionDetailCadUpload files={cadFiles} disabled={busy || (detail.voided && !detail.canEditAcrossWorkflow)} hasSavedFiles={Boolean(detail.cadImages?.length)} onAdd={addCad} onRemove={(index) => setCadFiles((current) => current.filter((_, item) => item !== index))} /> : null
   const workflowActions = detail && (allowed.has('void') || allowed.has('withdraw_submission') || (action && !(['submit_sample_photos', 'submit_mold_photos'].includes(action) && !mobileClient))) ? (
     <ProductionDetailActions key={orderId} detail={detail} action={action} locked={locked} error={actionError} mobileClient={mobileClient} hasUnsavedChanges={dirty}
       ready={{ cad: cadReady, samplePhoto: samplePhotoReady, sampleVideo: sampleVideoReady, moldPhoto: moldPhotoReady, moldVideo: moldVideoReady }}
       onAction={runAction} onOpen={() => setActionError(null)} />
   ) : null
-  const saveAction = (canEditSalesFields || canEditFollowerFields) && !detail?.voided && dirty ? (
+  const saveAction = (canEditSalesFields || canEditFollowerFields) && (!detail?.voided || detail.canEditAcrossWorkflow) && dirty ? (
     <UiButton
       icon={Save}
       aria-label="保存资料"
@@ -321,7 +322,7 @@ export function ProductionDetailPage({
   const currentIndex = imageTab === 'cad' ? cadIndex : imageTab === 'sample' ? sampleIndex : imageIndex
   const currentImages = detail ? productionImagesFor(detail, imageTab) : []
   const taskContent = detail && action === 'confirm_supplier'
-    ? <ProductionConfirmSupplierDialog busy={locked} actionError={actionError} finalImages={{ images: detail.finalConfirmationImages ?? [], files: finalFiles, onFiles: setFinalFiles }} allowQuantity={detail.sampleResult === '确认做大货'} actionHost={actionHost} onConfirm={async (input) => { await runAction({ action: 'confirm_supplier', ...input }) }} />
+    ? <ProductionSupplierStep detail={detail} canEditSalesFields={canEditSalesFields} beforeSave={async () => !dirty || await saveFields(false)} onRefresh={refreshDetail} onDirtyChange={setSupplierDetailsDirty} busy={locked} actionError={actionError} finalImages={{ images: detail.finalConfirmationImages ?? [], files: finalFiles, onFiles: setFinalFiles }} allowQuantity={detail.sampleResult === '确认做大货'} actionHost={actionHost} onConfirm={async (input) => { await runAction({ action: 'confirm_supplier', ...input }) }} />
     : detail && action === 'confirm_order'
     ? <ProductionConfirmOrderDialog key={detail.id} count={1} busy={locked} actionError={actionError} actionHost={actionHost} renderFields={canEditSalesFields ? (fields) => <ProductionAssignmentDetails draft={assignmentDraft} detail={detail} busy={locked} fields={fields} sku={sku} onSkuChange={setSku} productionRequirements={productionRequirements} onProductionRequirementsChange={setProductionRequirements} /> : undefined} initialValues={{ orderType: detail.orderType, urgency: detail.urgency, orderQuantity: productionPayloadText(detail.payload, 'orderQuantity') || undefined, handlerId: detail.handler?.unionId, ...assignmentWorkflowValues(detail.payload) }} deferredWorkflowChoices={Boolean(detail.payload && typeof detail.payload === 'object' && (detail.payload as Record<string, unknown>).workflowChoicesDeferred === true)} onSaveDraft={canEditSalesFields ? async (input) => { await runAction({ action: 'save_assignment_draft', ...input }) } : undefined} onConfirm={async (input) => { await runAction({ action: 'confirm_order', ...input }) }} />
     : detail && action === 'submit_cad'
@@ -339,7 +340,7 @@ export function ProductionDetailPage({
   const WorkflowWorkspace = isMobileSampleWorkspace ? ProductionMobileSampleWorkspace : ProductionWorkflowWorkspace
   const productInfo = detail && !(action === 'confirm_order' && canEditSalesFields) ? (
     <ProductionDetailProductInfo
-      detail={detail}
+      detail={detail} businessDraft={assignmentDraft}
       sku={sku}
       productionRequirements={productionRequirements}
       followerSku={followerSku}

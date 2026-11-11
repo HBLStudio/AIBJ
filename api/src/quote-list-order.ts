@@ -2,6 +2,16 @@ export function quoteListOrdinaryGroupSql(alias = 'q') {
   return `(${alias}.status <> 'quote_review' OR ${alias}.urgent_at IS NULL)`
 }
 
+// Preserve the pre-shared-position "all" order, including upload row order.
+export function quoteAllDefaultOrderSql(hasQuoterRole: boolean) {
+  return [
+    "CASE WHEN q.status = 'quote_review' THEN q.urgent_at END DESC NULLS LAST",
+    ...(hasQuoterRole
+      ? ['q.review_submitted_at DESC NULLS LAST', 'q.created_at DESC', 'q.id DESC']
+      : ["(q.created_at, COALESCE(q.upload_batch_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(-q.upload_seq, -2147483648), q.id) DESC"]),
+  ]
+}
+
 // Match the list's displayed submission time: saved value, latest submission, imported value.
 export function quoteReviewSubmittedAtSql(alias = 'q') {
   const imported = `${alias}.payload #>> '{fields,业务提交时间}'`
@@ -20,5 +30,5 @@ export function quoteListPinsUrgent(input: { hasQuoterRole: boolean; hasExplicit
   if (input.hasExplicitSort) return false
   if (input.hasQuoterRole) return true
   const status = input.status?.trim() || 'all'
-  return status === 'all' || status === '报价审核'
+  return status === 'all' || status === 'design' || status === '报价审核'
 }

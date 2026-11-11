@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
@@ -22,7 +22,11 @@ export function ProductionConfirmSupplierDialog({
   onConfirm,
   initialValues,
   finalImages,
+  children,
+  continueDisabled = false,
 }: {
+  children?: ReactNode
+  continueDisabled?: boolean
   finalImages: ProductionFinalConfirmationInput
   initialValues?: { supplier?: string | null; quoterUnionId?: string | null; needLaborConfirmation?: boolean }
   count?: number
@@ -68,8 +72,9 @@ export function ProductionConfirmSupplierDialog({
   const confirmButton = (<UiButton
             type="button"
             variant="primary"
-            disabled={busy || loadFailed}
+            disabled={busy || loadFailed || continueDisabled}
             onClick={() => {
+              if (continueDisabled) return
               if (!selected) { setError('请选择有效的供应商。'); return }
               if (!selected.purchaserUnionId) { setError('该供应商尚未配置采购员，请维护供应商名录后重试。'); return }
               if (!quoters.some((person) => person.unionId === quoterUnionId)) { setError('请选择有效的报价员。'); return }
@@ -87,6 +92,7 @@ export function ProductionConfirmSupplierDialog({
 
   const form = (
     <section aria-label="确认供应商" className="w-full max-w-4xl space-y-4">
+      {children}
       <ProductionDetailSection title="订单信息">
         <div className="grid gap-x-4 gap-y-3 md:grid-cols-2 xl:grid-cols-[repeat(3,minmax(0,1fr))]">
           <label className="block min-w-0 text-sm text-[#52645c]">供应商

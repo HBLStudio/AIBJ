@@ -5,6 +5,23 @@ import { buildLaborDetailExportWorkbook } from './labor-detail-export.js'
 
 const onePixelPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL9aQAAAABJRU5ErkJggg==', 'base64')
 
+test('detail workbook preserves three-place final prices, explicit zero and blanks under its existing general format', async () => {
+  const rows = [12.345, 0, null].map((price) => {
+    const values = Array<ExcelJS.CellValue>(24).fill(null)
+    values[21] = 88.12
+    values[22] = price
+    values[23] = 1.23
+    return { values, images: [[], [], []] }
+  })
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(await buildLaborDetailExportWorkbook(rows, async () => null))
+  const sheet = workbook.worksheets[0]!
+  assert.deepEqual(['W2', 'W3', 'W4'].map((address) => sheet.getCell(address).value), [12.345, 0, null])
+  assert.ok(!sheet.getCell('W2').numFmt || sheet.getCell('W2').numFmt === 'General')
+  assert.equal(sheet.getCell('V2').value, 88.12)
+  assert.equal(sheet.getCell('X2').value, 1.23)
+})
+
 test('labor detail export workbook includes requested detail columns and one final procurement cost', async () => {
   const values = ['labor-1', 'SKU-1', null, null, null, '自营纯银', '生产要求', 2, 1.2, 0.8, 10, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 88, 12.5, 30]
   const buffer = await buildLaborDetailExportWorkbook([{ values, images: [[], [], []] }], async () => null)

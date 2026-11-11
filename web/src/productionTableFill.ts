@@ -15,7 +15,7 @@ export function planProductionTableFill(records: ProductionListRecord[], field: 
   const label = productionFieldById.get(field)?.label ?? field
   for (const record of records.slice(first + 1, last + 1)) {
     const editor = productionCellEditor(field, record, access)
-    // A generic SKU column must never copy a business value into a follower field.
+    // Fill only targets the same writable source field and endpoint.
     if (!editor || editor.key !== source.key || editor.endpoint !== source.endpoint) { plan.skipped++; continue }
     if (productionCellInputValue(field, record).trim() === value.trim()) { plan.unchanged++; continue }
     productionCellPatch(editor, value)

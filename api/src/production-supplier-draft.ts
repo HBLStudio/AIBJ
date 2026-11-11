@@ -7,11 +7,12 @@ import type { AppConfig } from '../../shared/config.js'
 import { productionWorkspaceVisibleSql } from '../../shared/production-workspace-views.js'
 import { getSessionUser } from './feishu-auth.js'
 import { getProductionWorkspaceRoles, hasProductionWorkspaceAccess } from './production-order-access.js'
-import { hasPolicyAction } from './permission-policies.js'
+import { getProductionRecordFieldAccess, getProductionFieldActionKeys, productionPolicyReader } from './production-same-owner-access.js'
 import { findSupplierRoster } from './purchaser-users.js'
 import { enqueueProductionUpdate } from './production-order-updates.js'
 import { assertSkipLaborConfirmationAllowed } from './production-order-skip-labor.js'
 import { productionDetailFieldPermissions, assertProductionFieldsEditable } from './production-order-detail.js'
+import { productionActorOwnsBothFields, productionSameOwnerSupplierStep } from '../../shared/production-field-editing.js'
 
 export const productionSupplierDraftSchema = z.object({
   supplier: z.string().trim().min(1).max(200).optional(),
@@ -26,20 +27,26 @@ export async function registerProductionSupplierDraftRoute(app: FastifyInstance,
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     const parsed = productionSupplierDraftSchema.safeParse(request.body)
     if (!parsed.success || !z.string().uuid().safeParse(request.params.orderId).success) return reply.code(400).send({ error: 'production_order_action_invalid' })
-    const roles = await getProductionWorkspaceRoles(pool, session)
-    const followerPolicy = await hasPolicyAction(pool, session, 'production', 'production.order.edit_follower')
-    if (!hasProductionWorkspaceAccess(roles) || roles.has('sales') && !roles.has('super_admin') || !followerPolicy || !await hasPolicyAction(pool, session, 'production', 'production.confirm_supplier')) return reply.code(403).send({ error: 'production_order_action_forbidden' })
+    let roles: Set<string> = await getProductionWorkspaceRoles(pool, session)
+    if (!hasProductionWorkspaceAccess(roles)) return reply.code(403).send({ error: 'production_order_action_forbidden' })
+    const currentKeys = await getProductionFieldActionKeys(pool, session, 'confirm_supplier')
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
-      const result = await client.query<{ payload: Record<string, unknown>; material: string | null; cad_result: string | null; create_method: string; handler_union_id: string | null; workflow_status: string | null; feishu_record_id: string | null; void_status: string | null; shipped: string | null; remake_result: string | null }>(
-        "SELECT po.payload, COALESCE(NULLIF(BTRIM(po.payload->>'material'), ''), NULLIF(BTRIM(po.payload #>> '{fields,材质}'), ''), NULLIF(BTRIM(q.payload #>> '{fields,材质}'), '')) AS material, po.cad_result, po.create_method, po.handler_union_id, po.workflow_status, po.feishu_record_id, po.void_status, po.shipped, po.remake_result FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE po.id = $1 AND po.deleted_at IS NULL AND " + productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY) + ' FOR UPDATE OF po', [request.params.orderId])
+      const result = await client.query<{ payload: Record<string, unknown>; material: string | null; cad_result: string | null; create_method: string; salesperson_union_id: string | null; handler_union_id: string | null; workflow_status: string | null; feishu_record_id: string | null; void_status: string | null; shipped: string | null; remake_result: string | null }>(
+        "SELECT po.payload, COALESCE(NULLIF(BTRIM(po.payload->>'material'), ''), NULLIF(BTRIM(po.payload #>> '{fields,材质}'), ''), NULLIF(BTRIM(q.payload #>> '{fields,材质}'), '')) AS material, po.cad_result, po.create_method, po.salesperson_union_id, po.handler_union_id, po.workflow_status, po.feishu_record_id, po.void_status, po.shipped, po.remake_result FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE po.id = $1 AND po.deleted_at IS NULL AND " + productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY) + ' FOR UPDATE OF po', [request.params.orderId])
       const row = result.rows[0]
       if (!row) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
       const payload = { ...(row.payload ?? {}) }
-      const workflowStatus = row.create_method !== 'sample_to_bulk' && row.workflow_status === '待确认供应商' && productionNeedsCadConfirmation(payload) && !row.cad_result?.trim() ? '待提交CAD' : row.workflow_status
-      assertProductionFieldsEditable(productionDetailFieldPermissions({ salesPolicy: false, followerPolicy, isSuperAdmin: roles.has('super_admin'), isSalesOwner: false, isAssignedFollower: hasProductionFollowerRole(roles) && (row.handler_union_id || payload.handlerId) === session.unionId, workflowStatus }), false, true)
-      if (workflowStatus !== '待确认供应商' || row.void_status === '作废' || row.shipped === '已发货' || row.remake_result === '确认退货') throw Object.assign(new Error('production_order_follower_fields_locked'), { statusCode: 409 })
+      const access = await getProductionRecordFieldAccess(productionPolicyReader(client.query.bind(client)), session, roles, row.salesperson_union_id, row.handler_union_id || payload.handlerId as string | undefined, currentKeys)
+      roles = access.roles
+      const followerPolicy = access.actionKeys.has('production.order.edit_follower')
+      if (roles.has('sales') && !hasProductionFollowerRole(roles) && !roles.has('super_admin') || !followerPolicy || !access.actionKeys.has('production.confirm_supplier')) throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
+      const workflowStatus = productionSameOwnerSupplierStep(row.workflow_status, row.salesperson_union_id, row.handler_union_id || (typeof payload.handlerId === 'string' ? payload.handlerId : null)) ? '待确认供应商'
+        : row.create_method !== 'sample_to_bulk' && row.workflow_status === '待确认供应商' && productionNeedsCadConfirmation(payload) && !row.cad_result?.trim() ? '待提交CAD' : row.workflow_status
+      const sameOwnerFollower = productionActorOwnsBothFields(row.salesperson_union_id, row.handler_union_id || (typeof payload.handlerId === 'string' ? payload.handlerId : null), session.unionId)
+      assertProductionFieldsEditable(productionDetailFieldPermissions({ salesPolicy: false, followerPolicy, isSuperAdmin: roles.has('super_admin'), isSalesOwner: false, isAssignedFollower: hasProductionFollowerRole(roles) && (row.handler_union_id || payload.handlerId) === session.unionId, sameOwnerFollower, workflowStatus }), false, true)
+      if (!sameOwnerFollower && (workflowStatus !== '待确认供应商' || row.void_status === '作废' || row.shipped === '已发货' || row.remake_result === '确认退货')) throw Object.assign(new Error('production_order_follower_fields_locked'), { statusCode: 409 })
       const linkedQuote = await client.query('SELECT 1 FROM production_quotes pq WHERE pq.deleted_at IS NULL AND (pq.production_order_id = $1 OR ($2::text IS NOT NULL AND pq.production_record_id = $2)) LIMIT 1', [request.params.orderId, row.feishu_record_id])
       if (linkedQuote.rows.length) throw Object.assign(new Error('production_order_follower_fields_locked'), { statusCode: 409 })
       const fields: Record<string, unknown> = {}

@@ -1,6 +1,7 @@
 import { Check, FileOutput, Pencil, Plus, RotateCcw, Send, Undo2, Zap } from 'lucide-react'
 import type { LaborBatchAction } from '../../shared/labor-actions'
 import { LaborBatchSync } from './LaborBatchSync'
+import { LaborExportAllButton } from './LaborExportAllButton'
 import { UiButton } from './UiButton'
 import { UiSplitButton } from './UiSplitButton'
 import { WorkspaceBatchBar } from './WorkspaceListControls'
@@ -38,6 +39,7 @@ export function LaborWorkspaceBatchBar({
   return <WorkspaceBatchBar label="批量工费操作" end={canCreateLaborEntry ? <UiButton variant="primary" icon={Plus} className="shrink-0 self-end md:self-auto" onClick={onCreate}>新建工费单</UiButton> : undefined}>
     {canQuoterDetailExport && <UiButton disabled={!selectedIds.size || detailExportTooMany} title={detailExportTooMany ? `一次最多导出 ${MAX_LABOR_DETAIL_EXPORT_RECORDS} 条工费明细` : actionHint('导出所选工费记录的费用明细及图片')} icon={FileOutput} onClick={onDetailExport}>导出明细</UiButton>}
     {canReaderExport && <UiButton disabled={!selectedIds.size || readerExportTooMany} title={readerExportTooMany ? `一次最多导出 ${MAX_LABOR_READER_EXPORT_RECORDS} 条工费` : actionHint('按确认工费模板导出 Excel（不含图片）')} icon={FileOutput} onClick={onReaderExport}>批量导出</UiButton>}
+    <LaborExportAllButton enabled={canReaderExport} />
     {canBatchFinalResults && <UiButton disabled={!selectedIds.size || batchFinalBlocked} title={batchFinalBlocked ? '上一批修改正在处理或等待重试，请先完成该批次' : actionHint(`批量修改${batchFinalResultsStatusHint}状态记录`)} icon={Pencil} onClick={onFinalResults}>批量修改</UiButton>}
     {canQuoterBatch && <UiSplitButton disabled={!selectedIds.size} icon={Send} label="提交审核" menuAriaLabel="加急提交" items={[{ label: '加急提交', onSelect: () => onBatch('submit_review', { urgent: true }) }]} onClick={() => onBatch('submit_review')} />}
     {canQuoterBatch && <UiButton disabled={!selectedIds.size} title={actionHint('检查所选记录的加急条件')} icon={Zap} onClick={() => onBatch('urgent')}>加急</UiButton>}

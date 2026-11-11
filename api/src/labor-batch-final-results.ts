@@ -5,6 +5,7 @@ import type { AppConfig } from '../../shared/config.js'
 import { canBatchUpdateLaborFinalResults, contractStatusAfterFinalAmountChange } from '../../shared/labor-actions.js'
 import { laborBatchResult, type LaborBatchResultItem } from './labor-batch-result.js'
 import { getSessionUser } from './feishu-auth.js'
+import { hasPolicyAction } from './permission-policies.js'
 import { moneyText, parseLaborConfirmationAmounts, parseLaborMoney } from './labor-money.js'
 import { insertLaborSaveRecord } from './labor-save-records.js'
 import { insertLaborFeishuUpdate } from './labor-outbox.js'
@@ -40,11 +41,11 @@ function isPositiveAmount(value: number | null | undefined): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
 }
 
-function applyAmountDelta(current: string | number | null | undefined, delta: number): { ok: true; value: number } | { ok: false } {
-  const parsed = parseLaborMoney(current ?? null)
+function applyAmountDelta(current: string | number | null | undefined, delta: number, places = 2): { ok: true; value: number } | { ok: false } {
+  const parsed = parseLaborMoney(current ?? null, places)
   if (!parsed.ok) return { ok: false }
-  const next = Number(((parsed.value ?? 0) + delta).toFixed(2))
-  const checked = parseLaborMoney(next)
+  const next = Number(((parsed.value ?? 0) + delta).toFixed(places))
+  const checked = parseLaborMoney(next, places)
   if (!checked.ok || checked.value == null) return { ok: false }
   return { ok: true, value: checked.value }
 }
@@ -59,7 +60,7 @@ export function resolveLaborBatchFinalAmounts(
   const amounts: BatchFinalAmounts = {}
   if (requested.finalPrice !== undefined) {
     if (!isPositiveAmount(requested.finalPrice)) return { ok: false, error: 'labor_batch_delta_invalid' }
-    const next = applyAmountDelta(current.final_price, sign * requested.finalPrice)
+    const next = applyAmountDelta(current.final_price, sign * requested.finalPrice, 3)
     if (!next.ok) return { ok: false, error: 'labor_final_price_invalid' }
     amounts.finalPrice = next.value
   }
@@ -236,6 +237,7 @@ export async function registerLaborBatchFinalResultsRoutes(app: FastifyInstance,
       if (!parsed.ok) return reply.code(400).send({ error: parsed.error })
       const roles = await getWorkspaceRoles(pool, session)
       if (!hasLaborWorkspaceAccess(roles)) return reply.code(403).send({ error: 'labor_workspace_forbidden' })
+      if (!await hasPolicyAction(pool, session, 'labor', 'labor.save')) return reply.code(403).send({ error: 'labor_edit_forbidden' })
       if (!canBatchUpdateLaborFinalResults(roles) || !session.userId) {
         return reply.code(403).send({ error: 'labor_batch_final_results_forbidden' })
       }

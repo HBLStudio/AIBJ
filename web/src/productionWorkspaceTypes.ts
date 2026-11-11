@@ -8,11 +8,13 @@ import { productionListAttachmentFields, productionListBooleanFields, production
 
 export type ProductionPerson = { unionId: string; name: string | null; avatarUrl?: string | null }
 export type ProductionSalePrice = { amount: number; currency: string; rmb: number; exchangeRate: number; exchangeRateMonth?: string | null }
+export type ProductionSameOwnerAccess = { editSalesFields: boolean; editFollowerFields: boolean; actions: string[] }
 
 export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(typeof productionListAttachmentFields)[number], ProductionAttachment[]>> & {
   id: string
   rowHeight?: number
   actions?: string[]
+  sameOwnerAccess?: ProductionSameOwnerAccess
   businessId?: string | null
   feishuRecordId: string | null
   mabangOrder?: string | null
@@ -83,6 +85,7 @@ export type ProductionDetail = ProductionListRecord & {
   canEditSalesFields?: boolean
   canEditMabangOrder?: boolean
   canEditFollowerFields?: boolean
+  canEditAcrossWorkflow?: boolean
   canSeeSupplier?: boolean
   canSeeConfirmedLaborFee?: boolean
   followerSkuVisible?: boolean
@@ -112,7 +115,7 @@ export type ProductionListResponse = {
   total: number
   summary: { all: number; todo?: number; assign?: number; cad_submit: number; cad: number; supplier: number; sample: number; follow: number; product_media?: number; mold_media?: number; mold_confirm?: number; remake?: number; done: number; inbound?: number; returned?: number; void: number }
   categories?: Record<ProductionCategory, number>
-  permissions?: { createManual: boolean; creationRoles?: Array<'sales' | 'design_dev' | 'quoter'>; editSalesFields: boolean; editFollowerFields: boolean; canSeeSupplier?: boolean; canSeeConfirmedLaborFee?: boolean; actions: string[] }
+  permissions?: { createManual: boolean; creationRoles?: Array<'sales' | 'design_dev' | 'quoter'>; editSalesFields: boolean; editFollowerFields: boolean; canSeeSupplier?: boolean; canSeeConfirmedLaborFee?: boolean; canUseSameOwnerFields?: boolean; actions: string[] }
   records: ProductionListRecord[]
   columnFilterFields?: Array<{ field: string; type?: string; options?: string[] }>
 }
@@ -161,7 +164,7 @@ export const productionFields: WorkspaceField[] = [
   productionField('dxfFiles', 'DXF', 'image', 180),
   productionField('packagingImages', '包装图', 'image', 160),
   productionField('cadImages', 'CAD 图', 'image', 160),
-  productionField('sampleImages', '样品实物图', 'image', 176),
+  productionField('sampleImages', '产品影像', 'image', 176),
   productionField('moldImages', '版种影像', 'image', 176),
   productionField('finalConfirmationImages', '最终确认图片', 'image', 176),
   productionField('createMethod', '创建方式', 'text', 112),
@@ -177,8 +180,8 @@ export const productionColumnStorageKey = 'aibj.production-table-columns.v2'
 export const productionFieldById = new Map(productionFields.map((field) => [field.id, field]))
 export const productionLeftAlignedFields = new Set(productionFields.filter((field) => ['text', 'time', 'person'].includes(field.type)).map((field) => field.id))
 
-export function productionAvailableFields(canSeeSupplier: boolean, canSeeConfirmedLaborFee = canSeeSupplier) {
-  return productionFields.filter((field) => (canSeeSupplier || !productionListRestrictedFields.has(field.id)) && (field.id !== 'confirmedLaborFee' || canSeeConfirmedLaborFee))
+export function productionAvailableFields(canSeeSupplier: boolean, canSeeConfirmedLaborFee = canSeeSupplier, canUseSameOwnerFields = false) {
+  return productionFields.filter((field) => (canSeeSupplier || field.id === 'supplier' && canUseSameOwnerFields || !productionListRestrictedFields.has(field.id)) && (field.id !== 'confirmedLaborFee' || canSeeConfirmedLaborFee))
 }
 
 export function productionPayloadText(payload: unknown, key: string) {

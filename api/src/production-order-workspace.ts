@@ -41,7 +41,7 @@ import { registerProductionMediaTaskRoutes } from './production-media-tasks.js'
 import { notifyProductionAction } from './production-order-notifications.js'
 import { readStoredFileAsset } from './stored-file-asset.js'
 import { productionDetailActionCapabilities, productionDetailFieldPermissions, productionDetailPayloadForRole } from './production-order-detail.js'
-import { productionMabangNumberEditable } from '../../shared/production-field-editing.js'
+import { productionActorOwnsBothFields, productionMabangNumberEditable } from '../../shared/production-field-editing.js'
 import { canSeeProductionConfirmedLaborFee } from '../../shared/production-list-fields.js'
 import { productionCurrentQuoteLateralSql, productionLaborReviewSubmittedSql, productionSyncStatusSql, productionSaleCurrencySql } from './production-order-list-query.js'
 import { productionWorkflowEventsSql, productionSourceSkipLaborSql, productionWorkflowEvents } from './production-workflow-events.js'
@@ -50,6 +50,7 @@ import { registerProductionAssignmentDraftRoute } from './production-assignment-
 import { registerProductionHistoryRoute } from './production-order-history-routes.js'
 import { registerProductionPersonalViewRoutes } from './production-personal-views.js'
 import { registerProductionPublicColumnRoutes } from './production-public-columns.js'
+import { getProductionSameOwnerPolicy, productionRecordAccess } from './production-same-owner-access.js'
 
 
 const actionSchema = z.object({
@@ -143,9 +144,15 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     )
     const row = result.rows[0]
     if (!row) return reply.code(404).send({ error: 'production_order_not_found' })
-    const canSeeSupplier = roles.has('super_admin') || !roles.has('sales')
+    const currentKeys = await getPolicyActionKeys(pool, session, 'production')
+    const handlerId = row.handler_union_id || (typeof row.payload?.handlerId === 'string' ? row.payload.handlerId : null)
+    const access = productionRecordAccess(roles, currentKeys, session.unionId, row.salesperson_union_id, handlerId,
+      await getProductionSameOwnerPolicy(pool, session, roles, currentKeys))
+    const recordRoles = access.roles
+    const actionKeys = access.actionKeys
+    const canSeeSupplier = roles.has('super_admin') || !roles.has('sales') || Boolean(access.sameOwnerAccess)
     // Business users only receive the follower SKU after procurement has issued the order.
-    const canSeeFollowerSku = roles.has('super_admin') || !roles.has('sales') || Boolean(row.contract_exported_at)
+    const canSeeFollowerSku = canSeeSupplier || Boolean(row.contract_exported_at)
     const payload = productionDetailPayloadForRole(row.payload, canSeeSupplier, canSeeFollowerSku, canSeeProductionConfirmedLaborFee(roles))
     const sku = productionListSku({
       sku: row.sku,
@@ -165,7 +172,8 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       contractPreviouslyIssued: row.contract_previously_issued,
       isLocalProduction: row.feishu_record_id == null,
       relatedQuoteAmbiguous: row.related_quote_ambiguous,
-      handlerUnionId: row.handler_union_id,
+      handlerUnionId: row.handler_union_id || (typeof payload.handlerId === 'string' ? payload.handlerId : null),
+      salespersonUnionId: row.salesperson_union_id,
       orderQuantity: null,
       workflowStatus: row.workflow_status,
       laborStatus: row.labor_status,
@@ -174,17 +182,18 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     }
     const voided = productionIsVoid(state)
     const complete = productionIsComplete(state)
-    const actionKeys = await getPolicyActionKeys(pool, session, 'production')
     const isSuperAdmin = roles.has('super_admin')
-    const isSalesOwner = canCreateProductionOrder(roles) && row.salesperson_union_id === session.unionId
-    const isAssignedFollower = hasProductionFollowerRole(roles) && (row.handler_union_id === session.unionId || payload.handlerId === session.unionId) && productionAssignmentSubmitted(row.workflow_status)
-    const statusInput = { createMethod: row.create_method, workflowStatus: row.workflow_status, handlerUnionId: row.handler_union_id, remakeResult: row.remake_result, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result, needsCadConfirmation: productionNeedsCadConfirmation(payload) }
+    const isSalesOwner = canCreateProductionOrder(recordRoles) && row.salesperson_union_id === session.unionId
+    const isAssignedFollower = hasProductionFollowerRole(recordRoles) && (row.handler_union_id || payload.handlerId) === session.unionId && productionAssignmentSubmitted(row.workflow_status, row.salesperson_union_id, session.unionId)
+    const sameOwnerFollower = productionActorOwnsBothFields(row.salesperson_union_id, row.handler_union_id || (typeof payload.handlerId === 'string' ? payload.handlerId : null), session.unionId)
+    const statusInput = { createMethod: row.create_method, workflowStatus: row.workflow_status, salespersonUnionId: row.salesperson_union_id, handlerUnionId: state.handlerUnionId, remakeResult: row.remake_result, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result, needsCadConfirmation: productionNeedsCadConfirmation(payload) }
     const fieldPermissions = productionDetailFieldPermissions({
       salesPolicy: actionKeys.has('production.order.edit_sales'),
       followerPolicy: actionKeys.has('production.order.edit_follower'),
       isSuperAdmin,
       isSalesOwner,
       isAssignedFollower,
+      sameOwnerFollower,
       workflowStatus: productionListStatus(statusInput),
     })
     const actionCapabilities = productionDetailActionCapabilities({ isSuperAdmin, isSalesOwner, isAssignedFollower })
@@ -210,6 +219,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       canSeeSupplier,
       followerSkuVisible: canSeeFollowerSku,
       ...fieldPermissions,
+      canEditAcrossWorkflow: sameOwnerFollower,
       canEditMabangOrder: productionMabangNumberEditable({ salesPolicy: actionKeys.has('production.order.edit_sales'), isSuperAdmin, isSalesOwner }),
       cadResult: row.cad_result,
       cadConfirmedAt: row.cad_confirmed_at,
@@ -244,7 +254,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       dxfFiles: productionAttachmentImages(row.id, payload, 'dxfFiles', '镭射DXF文件', 'DXF 文件'),
       cadImages: productionAttachmentImages(row.id, payload, 'cadImages', 'CAD图', 'CAD图'),
       finalConfirmationImages: productionAttachmentImages(row.id, payload, 'finalConfirmationImages', '最终确认图片', '最终确认图片'),
-      sampleImages: productionAttachmentImages(row.id, payload, 'sampleImages', '样品实物图', '样品实物图'),
+      sampleImages: productionAttachmentImages(row.id, payload, 'sampleImages', '样品实物图', '产品影像'),
       moldImages: productionAttachmentImages(row.id, payload, 'moldImages', '模具影像', '版种影像'),
       workflowEvents: productionWorkflowEvents(row.workflow_events),
       sourceSkipLaborConfirmation: typeof row.source_skip_labor_confirmation === 'boolean' ? row.source_skip_labor_confirmation : null,

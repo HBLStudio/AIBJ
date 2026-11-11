@@ -53,11 +53,13 @@ export function productionDetailFieldPermissions(input: {
   isSuperAdmin: boolean
   isSalesOwner: boolean
   isAssignedFollower: boolean
+  sameOwnerFollower?: boolean
   workflowStatus: string | null
 }) {
+  const sameOwnerFollower = input.sameOwnerFollower ?? (input.isSalesOwner && input.isAssignedFollower)
   return {
-    canEditSalesFields: input.salesPolicy && (input.isSuperAdmin || (input.isSalesOwner && input.workflowStatus === '待指派跟单员')),
-    canEditFollowerFields: input.followerPolicy && (input.isSuperAdmin || (input.isAssignedFollower && productionFollowerFieldsEditableBeforeLabor(input.workflowStatus))),
+    canEditSalesFields: input.salesPolicy && (input.isSuperAdmin || input.isSalesOwner) && (sameOwnerFollower || input.workflowStatus === '待指派跟单员'),
+    canEditFollowerFields: input.followerPolicy && (input.isSuperAdmin || input.isAssignedFollower) && (sameOwnerFollower || productionFollowerFieldsEditableBeforeLabor(input.workflowStatus)),
   }
 }
 
@@ -93,19 +95,21 @@ export function assertProductionAttachmentsEditable(input: {
   isSuperAdmin: boolean
   isSalesOwner?: boolean
   isAssignedFollower: boolean
+  sameOwnerFollower?: boolean
   workflowStatus: string | null
 }, slots: Iterable<ProductionAttachmentSlot>) {
   const status = normalizeProductionStatus(input.workflowStatus ?? '')
+  const sameOwnerFollower = input.sameOwnerFollower ?? Boolean(input.isSalesOwner && input.isAssignedFollower)
   const canFollowerUpload = input.followerPolicy && (input.isSuperAdmin || input.isAssignedFollower)
   const canSalesUpload = input.salesPolicy && (input.isSuperAdmin || input.isSalesOwner)
   const allowed = new Set<ProductionAttachmentSlot>()
   if (canFollowerUpload) allowed.add('finalConfirmationImages')
-  if (status === '待指派跟单员' && canSalesUpload) {
+  if ((sameOwnerFollower || status === '待指派跟单员') && canSalesUpload) {
     allowed.add('productImages')
     allowed.add('customerLogos')
     allowed.add('dxfFiles')
   }
-  if (productionFollowerFieldsEditableBeforeLabor(status) && canFollowerUpload) allowed.add('cadImages')
+  if ((sameOwnerFollower || productionFollowerFieldsEditableBeforeLabor(status)) && canFollowerUpload) allowed.add('cadImages')
   if (status === '待提交样品图' && canFollowerUpload) allowed.add('sampleImages')
   if (status === '待提交模具影像' && canFollowerUpload) allowed.add('moldImages')
   for (const slot of slots) {

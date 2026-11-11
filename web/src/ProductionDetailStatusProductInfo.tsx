@@ -6,6 +6,8 @@ import { ProductionProductInfoHeading } from './ProductionProductInfoHeading'
 import { ProductionDetailSection } from './ProductionDetailSection'
 import { ProductionMabangNumber } from './ProductionMabangNumber'
 import { productionPayloadText, type ProductionDetail } from './productionWorkspaceTypes'
+import type { useProductionAssignmentDetails } from './useProductionAssignmentDetails'
+import { ProductionDetailBusinessFields } from './ProductionDetailBusinessFields'
 
 type Owner = 'business' | 'follower'
 
@@ -50,15 +52,17 @@ function EditValue({ label, value, disabled, required = false, onChange }: {
 }
 
 export function ProductionDetailStatusProductInfo({
-  detail, sku, productionRequirements, followerSku, followerRequirements, canSalesAct, canFollowAct, busy,
+  detail, businessDraft, sku, productionRequirements, followerSku, followerRequirements, canSalesAct, canFollowAct, busy,
   onSkuChange, onProductionRequirementsChange, onFollowerSkuChange, onFollowerRequirementsChange,
 }: {
   detail: ProductionDetail; sku: string; productionRequirements: string; followerSku: string; followerRequirements: string
   canSalesAct: boolean; canFollowAct: boolean; busy: boolean
+  businessDraft?: ReturnType<typeof useProductionAssignmentDetails>
   onSkuChange: (value: string) => void; onProductionRequirementsChange: (value: string) => void
   onFollowerSkuChange: (value: string) => void; onFollowerRequirementsChange: (value: string) => void
 }) {
-  const locked = busy || detail.voided
+  const locked = busy || (detail.voided && !detail.canEditAcrossWorkflow)
+  const editBusiness = detail.canEditAcrossWorkflow && canSalesAct && businessDraft
   const supplier = productionPayloadText(detail.payload, 'supplier')
   const followerFieldsRequired = detail.status === '待确认供应商' && canFollowAct
   return <section id="production-product-info" aria-label="生产资料" className="pt-2" style={{ scrollMarginTop: '88px' }}>
@@ -83,7 +87,7 @@ export function ProductionDetailStatusProductInfo({
           </ComparisonField>
         </div>
       </section>
-      {(!canSalesAct || detail.status !== '待指派跟单员') && <ProductionDetailSection title="业务补充资料">
+      {editBusiness ? <ProductionDetailBusinessFields detail={detail} draft={businessDraft} busy={busy} /> : (!canSalesAct || detail.status !== '待指派跟单员') && <ProductionDetailSection title="业务补充资料">
         <div className="grid gap-3 md:grid-cols-2">
           <ProductionMabangNumber key={detail.id} detail={detail} busy={busy} />
           <label className="block min-w-0 text-sm text-[#52645c]">预计大货数量<ReadValue value={productionPayloadText(detail.payload, 'expectedQuantity')} /></label>
@@ -93,7 +97,7 @@ export function ProductionDetailStatusProductInfo({
         </div>
       </ProductionDetailSection>}
       {detail.canSeeSupplier && supplier && <ProductionDetailSection title="供应商"><ReadValue value={supplier} /></ProductionDetailSection>}
-      {detail.quoteDetails && <ProductionDetailSection title="报价格明细"><ClampedTextarea value={detail.quoteDetails} readOnly placeholder="暂无报价格明细" /></ProductionDetailSection>}
+      {!editBusiness && detail.quoteDetails && <ProductionDetailSection title="报价格明细"><ClampedTextarea value={detail.quoteDetails} readOnly placeholder="暂无报价格明细" /></ProductionDetailSection>}
     </div>
   </section>
 }

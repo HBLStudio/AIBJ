@@ -46,10 +46,10 @@ function displayStatus(value: string | null) {
   return value?.trim() || '未下发'
 }
 
-function displayAmount(value: string | null) {
+function displayAmount(value: string | null, places = 2) {
   if (value === null || !value.trim()) return '未填写'
   const amount = Number(value)
-  return Number.isFinite(amount) ? formatLaborAmount(amount) : value
+  return Number.isFinite(amount) ? formatLaborAmount(amount, places) : value
 }
 
 function stopDialogBubble(event: MouseEvent) {
@@ -160,7 +160,7 @@ export function ContractHistoryDialog({ recordId, recordLabel, onClose }: { reco
               {downloadError && <p role="alert" className="mt-2 rounded-md border border-[#f2c7bf] bg-[#fff7f5] px-3 py-2 text-xs text-[#a94a36]">{downloadError}</p>}
             </HistorySection>
             <HistorySection title="最终价格 / 版费变更" count={history.changes.length} icon={Clock3}>
-              {!history.changes.length ? <EmptyHistory label="金额变更记录" /> : <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm"><thead className="text-xs text-[#607078]"><tr><th className="py-2 pr-4 font-medium">变更人</th><th className="py-2 pr-4 font-medium">变更时间</th><th className="py-2 pr-4 font-medium">最终价格</th><th className="py-2 font-medium">最终版费</th></tr></thead><tbody>{history.changes.map((item) => <tr key={item.id} className="border-t border-[#edf1f2] text-[#52636a]"><td className="py-2.5 pr-4">{displayActor(item.changerName)}</td><td className="py-2.5 pr-4 tabular-nums text-xs">{formatBeijingDateTime(item.changedAt) || '—'}</td><td className="py-2.5 pr-4 tabular-nums">{displayAmount(item.beforeFinalPrice)} <span className="px-1 text-[#607078]">→</span> {displayAmount(item.afterFinalPrice)}</td><td className="py-2.5 tabular-nums">{displayAmount(item.beforeFinalPlateFee)} <span className="px-1 text-[#607078]">→</span> {displayAmount(item.afterFinalPlateFee)}</td></tr>)}</tbody></table></div>}
+              {!history.changes.length ? <EmptyHistory label="金额变更记录" /> : <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm"><thead className="text-xs text-[#607078]"><tr><th className="py-2 pr-4 font-medium">变更人</th><th className="py-2 pr-4 font-medium">变更时间</th><th className="py-2 pr-4 font-medium">最终价格</th><th className="py-2 font-medium">最终版费</th></tr></thead><tbody>{history.changes.map((item) => <tr key={item.id} className="border-t border-[#edf1f2] text-[#52636a]"><td className="py-2.5 pr-4">{displayActor(item.changerName)}</td><td className="py-2.5 pr-4 tabular-nums text-xs">{formatBeijingDateTime(item.changedAt) || '—'}</td><td className="py-2.5 pr-4 tabular-nums">{displayAmount(item.beforeFinalPrice, 3)} <span className="px-1 text-[#607078]">→</span> {displayAmount(item.afterFinalPrice, 3)}</td><td className="py-2.5 tabular-nums">{displayAmount(item.beforeFinalPlateFee)} <span className="px-1 text-[#607078]">→</span> {displayAmount(item.afterFinalPlateFee)}</td></tr>)}</tbody></table></div>}
             </HistorySection>
           </>}
         </div>

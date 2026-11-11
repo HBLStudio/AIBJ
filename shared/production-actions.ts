@@ -1,4 +1,5 @@
 import { normalizeProductionStatus } from './production-workspace-views.js'
+import { productionSameOwnerSupplierStep } from './production-field-editing.js'
 import { inferProductionWorkflowStatus, isProductionWorkflowStatus, productionIsComplete, productionIsVoid, type ProductionAction, type ProductionWorkflowState, type ProductionWorkflowStatus, type ProductionView } from './production-order-workflow.js'
 
 export const SALES_PRODUCTION_ACTIONS = new Set<ProductionAction>(['confirm_order', 'confirm_cad', 'confirm_sample', 'confirm_mold', 'void', 'mark_shipped', 'return_to_step'])
@@ -22,6 +23,7 @@ export function productionActionReasonRequired(action: ProductionAction, extra?:
 }
 
 function resolvedStatus(state: ProductionWorkflowState): ProductionWorkflowStatus {
+  if (productionSameOwnerSupplierStep(state.workflowStatus, state.salespersonUnionId, state.handlerUnionId)) return '待确认供应商'
   if (state.createMethod !== 'sample_to_bulk' && state.workflowStatus === '待确认供应商' && state.needsCadConfirmation !== false && !state.cadResult?.trim()) return '待提交CAD'
   const normalized = normalizeProductionStatus(state.workflowStatus ?? '')
   if (isProductionWorkflowStatus(normalized)) return normalized

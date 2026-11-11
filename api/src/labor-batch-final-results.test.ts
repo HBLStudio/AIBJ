@@ -95,6 +95,24 @@ test('batch final results add/sub adjusts each current amount', () => {
   )
 })
 
+test('batch final price set and deltas preserve the third decimal', () => {
+  assert.deepEqual(parseLaborBatchFinalResultsBody({ recordIds: ['labor-1'], finalPrice: '3.547' }), {
+    ok: true, recordIds: ['labor-1'], amounts: { finalPrice: 3.547 }, operation: 'set',
+  })
+  assert.deepEqual(resolveLaborBatchFinalAmounts(
+    { final_price: '3.547', final_plate_fee: '2.00' }, { finalPrice: 0.001, finalPlateFee: 0.01 }, 'add',
+  ), { ok: true, amounts: { finalPrice: 3.548, finalPlateFee: 2.01 } })
+  assert.deepEqual(resolveLaborBatchFinalAmounts(
+    { final_price: '3.547', final_plate_fee: null }, { finalPrice: 0.001 }, 'sub',
+  ), { ok: true, amounts: { finalPrice: 3.546 } })
+  assert.deepEqual(resolveLaborBatchFinalAmounts(
+    { final_price: '0.001', final_plate_fee: null }, { finalPrice: 0.001 }, 'sub',
+  ), { ok: true, amounts: { finalPrice: 0 } })
+  assert.deepEqual(resolveLaborBatchFinalAmounts(
+    { final_price: '0.001', final_plate_fee: null }, { finalPrice: 0.002 }, 'sub',
+  ), { ok: false, error: 'labor_final_price_invalid' })
+})
+
 test('batch final results follows role-specific statuses', () => {
   assert.equal(canBatchUpdateLaborFinalResults(['boss']), true)
   assert.equal(canBatchUpdateLaborFinalResults(['super_admin']), true)

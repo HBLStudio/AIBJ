@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { productionFields } from '../web/src/productionWorkspaceTypes'
+import { productionFields, type ProductionListResponse } from '../web/src/productionWorkspaceTypes'
 import { PRODUCTION_ONBOARDING_VERSION, productionOnboardingStorageKey } from '../web/src/productionOnboardingModel'
 
 export async function fixture(page: Page, role = 'sales', allColumns = false, createManual = false, visibleFields?: string[], onboarding: 'skip' | 'fresh' = 'skip') {
@@ -29,12 +29,13 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
     gramWeight: '1.2', castingWeight: '2.3', supplier: '', quoter: null as { unionId: string; name: string } | null, purchaser: null as { unionId: string; name: string } | null, followerRequirements: '按供应商确认要求制作', customerLogos: [], dxfFiles: [], packagingImages: [], cadImages: [],
     createdAt: '2026-10-28T01:00:00Z',
   }))
+  const permissions: NonNullable<ProductionListResponse['permissions']> = { createManual, editSalesFields: role === 'sales' || role === 'design_dev', editFollowerFields: role === 'order_follower' || role === 'design_dev', canSeeSupplier: role !== 'sales', actions: role === 'design_dev' ? ['confirm_order', 'submit_cad', 'confirm_supplier'] : role === 'order_follower' ? ['confirm_supplier'] : ['confirm_order'] }
   records[4].salesperson = { unionId: 'other', name: '其他业务员' }
   records[5].status = '待确认供应商'
   records[5].followerSku = 'FOLLOW-6'
   records[5].sku = 'FOLLOW-6'
   records[5].supplier = '易发配件'
-  const visible = visibleFields ?? (allColumns ? productionFields.map((field) => field.id) : ['sku', 'image', 'mabangOrder', 'productionRequirements', 'orderType', 'urgency', 'orderQuantity', 'style', 'material', 'expectedQuantity', 'needsCadConfirmation', 'needsMold', 'status', 'salePrice', 'saleCurrency', 'customerVersionFee', 'remark', 'quoteDetails', 'recordId'])
+  const visible = visibleFields ?? (allColumns ? productionFields.map((field) => field.id) : ['sku', 'businessSku', 'followerSku', 'image', 'mabangOrder', 'productionRequirements', 'orderType', 'urgency', 'orderQuantity', 'style', 'material', 'expectedQuantity', 'needsCadConfirmation', 'needsMold', 'status', 'salePrice', 'saleCurrency', 'customerVersionFee', 'remark', 'quoteDetails', 'recordId'])
   const onboardingKey = productionOnboardingStorageKey(role === 'order_follower' ? 'follower' : 'sales')
   await page.addInitScript(({ order, hidden, onboarding, onboardingKey, onboardingVersion }) => {
     localStorage.setItem('aibj.production-table-columns.v2', JSON.stringify({ order, hidden }))
@@ -91,7 +92,7 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
       if (failList) return route.fulfill({ status: 503, json: { error: 'service_unavailable' } })
       return route.fulfill({ json: {
         view: 'all', page: 1, pageSize: 10, total: records.length,
-        permissions: { createManual, editSalesFields: role === 'sales' || role === 'design_dev', editFollowerFields: role === 'order_follower' || role === 'design_dev', canSeeSupplier: role !== 'sales', actions: role === 'design_dev' ? ['confirm_order', 'submit_cad', 'confirm_supplier'] : role === 'order_follower' ? ['confirm_supplier'] : ['confirm_order'] },
+        permissions,
         summary: { all: 6, todo: 6, assign: 5, cad_submit: 0, cad: 0, supplier: 1, sample: 0, follow: 0, done: 0, void: 0 }, records,
       } })
     }
@@ -124,7 +125,7 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
   })
   await page.goto('/production-orders')
   await expect(page.locator('tbody tr')).toHaveCount(6, { timeout: 20000 })
-  return { records, writes, publicColumnWrites, publicColumns: () => publicColumns, reads: () => listReads, fail: (status = 503) => { failNext = status }, failRefresh: () => { failList = true }, hold: () => { delay = new Promise<void>((done) => { release = done }) }, release: () => { release?.(); delay = undefined } }
+  return { records, permissions, writes, publicColumnWrites, publicColumns: () => publicColumns, reads: () => listReads, fail: (status = 503) => { failNext = status }, failRefresh: () => { failList = true }, hold: () => { delay = new Promise<void>((done) => { release = done }) }, release: () => { release?.(); delay = undefined } }
 }
 
 export const cell = (page: Page, field: string, row = 0) => page.locator('.production-workspace-table tbody tr').nth(row).locator('[data-production-field="' + field + '"]')

@@ -15,6 +15,7 @@ import { productionClipboardFiles } from './productionTableAttachments'
 import { productionTableUploadSlot } from './productionTableFieldPolicy'
 import { productionFieldById } from './productionWorkspaceTypes'
 import { productionAttachmentFiles } from './productionAttachmentClear'
+import { useWpsOriginalImages } from './useWpsOriginalImages'
 
 export type ProductionClipboardOptions = { access: ProductionTableAccess; editing: ProductionTableEditing; notify: (tone: 'success' | 'failure', title: string, detail?: string, duration?: number) => void }
 type Plan = NonNullable<ReturnType<typeof planProductionCellPaste>>
@@ -22,6 +23,7 @@ type Pending = { destination: ProductionCellRange; data: ProductionClipboardData
 type Report = { staged: number; unchanged: number; issues: ProductionPasteIssue[]; normalizations: ProductionPasteNormalization[]; mode: 'paste' | 'fill' }
 
 export function useProductionCellPaste(rows: ProductionListRecord[], fields: string[], range: ProductionCellRange | null, focusedCell: ProductionCellRange['anchor'] | null, clipboard: ProductionClipboardOptions | undefined, select: (range: ProductionCellRange, active?: ProductionCellRange['anchor']) => void) {
+  const wpsOriginals = useWpsOriginalImages()
   const [preview, setPreview] = useState<Pending | null>(null)
   const [report, setReport] = useState<Report | null>(null)
   const busy = useRef(false)
@@ -128,7 +130,7 @@ export function useProductionCellPaste(rows: ProductionListRecord[], fields: str
       let handedOff = false
       try {
         const data = parseProductionClipboardData(text, html)
-        const resolvedImages = await resolveProductionImageClipboard({ text, html, files }, data.cells)
+        const resolvedImages = await resolveProductionImageClipboard({ text, html, files, resolveWpsOriginals: references => wpsOriginals.resolve(references, files) }, data.cells)
         if (signature() !== originalSignature) throw new Error('读取图片期间列表行列已变化，请重新选择目标。')
         const resolvedKeys = new Set(resolvedImages.images.map((image) => image.row + ':' + image.column))
         const errorKeys = new Set(resolvedImages.issues.map((issue) => issue.row + ':' + issue.column))
@@ -140,7 +142,7 @@ export function useProductionCellPaste(rows: ProductionListRecord[], fields: str
         if (!plan) return
         busy.current = false
         handedOff = true
-        prepare({ ...resolved, data, signature: originalSignature, table, plan, mode: 'paste', originalSelection: originalDestination, originalFocus: point })
+        prepare({ ...resolved, previewReason: [resolved.previewReason, resolvedImages.notice].filter(Boolean).join(' ') || undefined, data, signature: originalSignature, table, plan, mode: 'paste', originalSelection: originalDestination, originalFocus: point })
       } catch (reason) { clipboard.notify('failure', '粘贴失败', reason instanceof Error ? reason.message : '请检查内容后重试。') }
       finally { if (!handedOff) busy.current = false }
     })()
@@ -163,7 +165,7 @@ export function useProductionCellPaste(rows: ProductionListRecord[], fields: str
     }
     setPreview(null)
   }
-  return { onPaste, fillDown, selectionOwner: (focusedCell ?? range?.anchor)?.row, preview, report, confirm: () => { if (preview) void apply(preview) }, cancel, clearReport: () => setReport(null) }
+  return { onPaste, fillDown, wpsOriginals, selectionOwner: (focusedCell ?? range?.anchor)?.row, preview, report, confirm: () => { if (preview) void apply(preview) }, cancel, clearReport: () => setReport(null) }
 }
 
 export type ProductionCellPaste = ReturnType<typeof useProductionCellPaste>

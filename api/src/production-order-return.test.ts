@@ -85,7 +85,7 @@ test('return requires a nonempty reason', async () => {
 
 for (const role of ['sales', 'design_dev', 'quoter', 'super_admin']) {
   test('return accepts an authorized ' + role + ' actor', async () => {
-    const { run } = fixture({ role, grayEnabled: true, order: { salesperson_union_id: 'on-current' } })
+    const { run } = fixture({ role, grayEnabled: true, order: { salesperson_union_id: 'on-current', handler_union_id: 'other-follower' } })
     assert.equal((await run() as Record<string, unknown>).workflow_status, '待指派跟单员')
   })
 }

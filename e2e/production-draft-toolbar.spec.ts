@@ -3,7 +3,7 @@ import { cell, edit, fixture } from './production-table-fixture'
 
 test('draft toolbar can be dragged by blank areas and stays inside the resized viewport', async ({ page }, testInfo) => {
   const state = await fixture(page)
-  const input = await edit(page, 'sku')
+  const input = await edit(page, 'businessSku')
   await input.fill('DRAG-DRAFT')
   await input.press('Tab')
   const bar = page.getByRole('region', { name: '业务数据保存' })
@@ -37,7 +37,7 @@ test('undo and redo live in the floating toolbar and redo remains available afte
   await expect(page.getByRole('button', { name: '撤销', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '重做', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^保存业务数据/ })).toHaveCount(0)
-  const input = await edit(page, 'sku')
+  const input = await edit(page, 'businessSku')
   await input.fill('UNDO-TOOLBAR')
   await input.press('Tab')
   const bar = page.getByRole('region', { name: '业务数据保存' })
@@ -47,16 +47,16 @@ test('undo and redo live in the floating toolbar and redo remains available afte
   await bar.getByRole('button', { name: '撤销', exact: true }).click()
   expect((await bar.boundingBox())!.x).toBe(beforeClick.x)
   expect((await bar.boundingBox())!.y).toBe(beforeClick.y)
-  await expect(cell(page, 'sku')).toContainText('GSE2554-1')
+  await expect(cell(page, 'businessSku')).toContainText('GSE2554-1')
   await expect(bar.getByRole('button', { name: '重做', exact: true })).toBeEnabled()
   await expect(bar.getByRole('button', { name: '保存修改', exact: true })).toBeDisabled()
   await bar.getByRole('button', { name: '重做', exact: true }).click()
-  await expect(cell(page, 'sku')).toContainText('UNDO-TOOLBAR')
+  await expect(cell(page, 'businessSku')).toContainText('UNDO-TOOLBAR')
   await expect(bar).toContainText('已修改 1 张生产单、1 个字段')
   await page.keyboard.press('Control+z')
-  await expect(cell(page, 'sku')).toContainText('GSE2554-1')
+  await expect(cell(page, 'businessSku')).toContainText('GSE2554-1')
   await page.keyboard.press('Control+Shift+z')
-  await expect(cell(page, 'sku')).toContainText('UNDO-TOOLBAR')
+  await expect(cell(page, 'businessSku')).toContainText('UNDO-TOOLBAR')
   expect(state.writes).toEqual([])
   await bar.getByRole('button', { name: '保存修改', exact: true }).click()
   await expect(bar).toHaveCount(0)
@@ -68,7 +68,7 @@ test('undo and redo live in the floating toolbar and redo remains available afte
 
 test('draft review groups fields by order and shows readable before and after values with retry and focus recovery', async ({ page }, testInfo) => {
   const state = await fixture(page)
-  for (const [field, value] of [['sku', 'NEW-SKU-LONG-CONTENT-123456789'], ['mabangOrder', 'NEW-ORDER-123456789']] as const) {
+  for (const [field, value] of [['businessSku', 'NEW-SKU-LONG-CONTENT-123456789'], ['mabangOrder', 'NEW-ORDER-123456789']] as const) {
     const input = await edit(page, field)
     await input.fill(value)
     await page.getByRole('textbox', { name: '搜索', exact: true }).click()
@@ -126,7 +126,7 @@ test('draft review shows existing attachment images on both sides of a removal',
 test('draft review separates multiple orders, preserves long text and attachment changes and contains its scrolling', async ({ page }) => {
   const state = await fixture(page)
   for (const row of [0, 1, 2]) {
-    const input = await edit(page, 'sku', row)
+    const input = await edit(page, 'businessSku', row)
     await input.fill('LONG-CONTENT-'.repeat(12) + row)
     await page.getByRole('textbox', { name: '搜索', exact: true }).click()
   }

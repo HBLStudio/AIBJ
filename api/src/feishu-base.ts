@@ -268,6 +268,7 @@ export async function findQuoteRecordByLocalId(config: AppConfig, localId: strin
     const record = parseBaseRecord(item)
     return record ? [record] : []
   }) : []
+  if (items.length > 1 || data.has_more) throw new Error('quote_creation_record_conflict')
   return items[0] ?? null
 }
 

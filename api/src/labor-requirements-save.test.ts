@@ -43,6 +43,32 @@ test('quoter explicitly saves approved requirements locally with before/after au
   assert.ok(queries.some(({ sql }) => sql === 'COMMIT'))
 })
 
+test('final price save passes the third decimal, zero and clear to storage and audit', async () => {
+  for (const [text, expected] of [['3.547', 3.547], ['0', 0], ['', null]] as const) {
+    const { response, queries } = await save({ status: '报价处理', fields: { 最终价格: text } })
+    assert.equal(response.statusCode, 200, response.body)
+    const update = queries.find(({ sql }) => sql.includes('SET final_price = $2'))
+    assert.equal(update?.params?.[1], expected)
+    const audit = queries.find(({ sql }) => sql.includes('INSERT INTO audit_logs'))
+    assert.equal((audit?.params?.[4] as { confirmation: { 最终价格: string | null } }).confirmation.最终价格, expected === null ? null : String(expected))
+    assert.ok(queries.some(({ sql }) => sql === 'COMMIT'))
+  }
+})
+
+test('three decimal price retains save failure rollback and role restrictions', async () => {
+  const failed = await save({ status: '报价处理', fields: { 最终价格: '3.547' }, failWrite: true })
+  assert.equal(failed.response.statusCode, 500)
+  assert.ok(failed.queries.some(({ sql }) => sql === 'ROLLBACK'))
+  assert.equal(failed.queries.some(({ sql }) => sql === 'COMMIT'), false)
+  for (const role of ['labor_fee_reader', 'purchaser']) {
+    const denied = await save({ role, status: '报价处理', fields: { 最终价格: '3.547' } })
+    assert.equal(denied.response.statusCode, 403)
+    assert.equal(denied.queries.some(({ sql }) => sql.includes('SET final_price = $2')), false)
+  }
+  const retry = await save({ status: '报价处理', fields: { 最终价格: '3.547' } })
+  assert.equal(retry.response.statusCode, 200, retry.response.body)
+})
+
 test('approved field save denies non-quoter and mixed edits without writing data', async () => {
   for (const options of [
     { role: 'boss', fields: { 生产要求: '新要求' } },

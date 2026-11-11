@@ -1,4 +1,5 @@
 import { normalizeProductionStatus, PRODUCTION_VIEWS, productionViewStatuses, type ProductionView } from './production-workspace-views.js'
+import { productionSameOwnerSupplierStep } from './production-field-editing.js'
 export { PRODUCTION_VIEWS, PRODUCTION_CATEGORIES, isProductionCategory, productionCategorySql, productionStatusDisplayLabel, productionViewSql, productionWorkspaceVisibleSql, productionVoidSql, productionDoneSql, productionOpenSql, productionCadPendingSql, productionSamplePendingSql, type ProductionView, type ProductionCategory } from './production-workspace-views.js'
 
 export const PRODUCTION_CREATE_METHODS = ['quote_system', 'manual', 'excel', 'price_increase', 'sample_to_bulk'] as const
@@ -50,6 +51,7 @@ export type ProductionOrderType = (typeof PRODUCTION_ORDER_TYPES)[number]
 export type ProductionAction = (typeof PRODUCTION_ACTIONS)[number]
 
 export type ProductionWorkflowState = {
+  salespersonUnionId?: string | null
   createMethod: string | null
   orderType: string | null
   voidStatus: string | null
@@ -197,6 +199,7 @@ export function inferProductionWorkflowStatus(state: ProductionWorkflowState): P
   if (productionIsComplete({ ...state, workflowStatus: null })) return '已完成'
   if (state.createMethod === 'excel' || state.createMethod === 'price_increase') return '工费确认中'
   if (!hasText(state.handlerUnionId)) return '待指派跟单员'
+  if (productionSameOwnerSupplierStep(state.workflowStatus, state.salespersonUnionId, state.handlerUnionId)) return '待确认供应商'
   if (state.needsCadConfirmation === false && state.cadResult !== '可生产') return '待确认供应商'
   if (state.cadResult === '重画') return '待提交CAD'
   if (!state.cadResult) {
@@ -250,7 +253,9 @@ export function productionMatchesView(view: ProductionView, state: ProductionWor
   if (view === 'void') return (state.workflowStatus === '待确认作废' || productionIsVoid(state)) && state.remakeResult !== '确认退货'
   if (view === 'done' || view === 'inbound') return productionIsComplete(state) && !productionIsVoid(state) && state.remakeResult !== '确认退货'
   const storedStatus = normalizeProductionStatus(state.workflowStatus ?? '')
-  const normalized = state.needsCadConfirmation === false && (storedStatus === '待提交CAD' || storedStatus === '待确认CAD')
+  const normalized = productionSameOwnerSupplierStep(storedStatus, state.salespersonUnionId, state.handlerUnionId)
+    ? '待确认供应商'
+    : state.needsCadConfirmation === false && (storedStatus === '待提交CAD' || storedStatus === '待确认CAD')
     ? inferProductionWorkflowStatus(state)
     : storedStatus
   const status = isProductionWorkflowStatus(normalized)

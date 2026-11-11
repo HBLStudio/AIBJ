@@ -117,6 +117,7 @@ const actionLabels: Record<string, string> = {
   'labor.return_to_follower': '工费退回跟单',
   'labor.update_labor': '更新工费',
   'labor.increase_labor': '涨价工费',
+  'labor.local_entry.delete': '删除设计开发工费单',
   'labor.submit_review.save': '提交工费审核并留档',
   'labor.withdraw_review.save': '撤回工费审核并留档',
   'labor.withdraw_approval.save': '撤回工费审核通过并留档',

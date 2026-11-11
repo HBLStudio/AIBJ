@@ -18,6 +18,7 @@ import type { QuoteDetailRow } from './quote-detail-rows.js'
 import { legacyLaborDetailUrl } from '../../shared/legacy-quote.js'
 import { buildQuoteExportRow } from './quote-export-row.js'
 import type { LaborQueryRow, QueueRow } from './labor-workspace-access.js'
+import { isDirectDesignDevLaborEntry } from './labor-local-delete-policy.js'
 
 export type RelatedQuoteSnapshot = {
   payload: unknown
@@ -120,6 +121,7 @@ export function mapLaborList(row: LaborQueryRow, imageBase = '/api/labor-fee-con
   return {
     id: row.id,
     productionQuoteId: row.production_quote_id,
+    isDirectDesignDevEntry: isDirectDesignDevLaborEntry(row),
     businessId: row.business_id ?? null,
     feishuRecordId: row.feishu_record_id,
     legacyLaborId: row.legacy_labor_id ?? null,
