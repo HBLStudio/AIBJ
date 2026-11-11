@@ -76,3 +76,53 @@ for (const role of ['sales', 'order_follower']) test(`${role} mobile same-person
   await expect(page.getByRole('textbox', { name: '业务 SKU', exact: true })).toBeEditable()
   await expect(page.getByLabel('上传 CAD 文件', { exact: true })).toHaveCount(1)
 })
+
+test('mobile detail retains mixed-role authority but rejects stale capabilities for a pure reader', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 iPhone Mobile/15E148' }))
+  let roles = ['sales', 'production_reader']
+  const writes: string[] = []
+  const detail = {
+    id: 'stale-owner', sku: 'BUSINESS', createMethod: 'manual', orderType: '大货', urgency: '正常交期',
+    status: '待确认供应商', voided: false, complete: false, canEditAcrossWorkflow: true,
+    canEditSalesFields: true, canEditFollowerFields: true, canEditMabangOrder: true, canSeeSupplier: true,
+    handler: { unionId: 'person', name: '本人' }, salesperson: { unionId: 'person', name: '本人' },
+    actions: ['confirm_supplier'], productionRequirements: '业务要求',
+    payload: { followerSku: 'FOLLOW', followerRequirements: '跟单要求', orderQuantity: 0, needsMold: false },
+    productImages: [], customerLogos: [], dxfFiles: [], cadImages: [], finalConfirmationImages: [],
+    sampleImages: [], moldImages: [], workflowEvents: [], syncStatus: 'local_only',
+  }
+  await page.route('**/api/**', (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (!['GET', 'HEAD'].includes(route.request().method())) writes.push(path)
+    if (path === '/api/auth/me') return route.fulfill({ json: { user: { unionId: 'person', grayEnabled: true, name: '本人', roles: roles.map((code) => ({ code, name: code })) } } })
+    if (path === '/api/quotes/events') return route.fulfill({ status: 204 })
+    if (path === '/api/production-workspace/stale-owner') return route.fulfill({ json: detail })
+    return route.fulfill({ json: { records: [], users: [], comments: [], notifications: [], unreadCount: 0 } })
+  })
+  await page.goto('/production-orders/stale-owner')
+  for (const nextRoles of [['sales', 'production_reader'], ['order_follower', 'production_reader'], ['super_admin', 'production_reader'], ['production_reader']]) {
+    roles = nextRoles
+    await page.reload()
+    const business = page.getByRole('textbox', { name: '业务 SKU', exact: true })
+    const follower = page.getByRole('textbox', { name: '跟单 SKU', exact: true })
+    await expect(page.getByRole('region', { name: '生产资料', exact: true })).toBeVisible()
+    if (roles.some((role) => ['sales', 'order_follower', 'super_admin'].includes(role))) {
+      await expect(business).toHaveValue('BUSINESS')
+      await expect(business).toBeEditable()
+      await expect(follower).toBeEditable()
+      await expect(page.getByRole('region', { name: '确认供应商', exact: true })).toBeVisible()
+    } else {
+      await expect(business).toHaveCount(0)
+      await expect(follower).toHaveCount(0)
+      await expect(page.getByRole('group', { name: '业务填写：SKU', exact: true })).toContainText('BUSINESS')
+      await expect(page.getByRole('group', { name: '跟单填写：SKU', exact: true })).toContainText('FOLLOW')
+      await expect(page.getByRole('textbox', { name: '生产要求（业务填写）', exact: true })).not.toBeEditable()
+      await expect(page.getByRole('textbox', { name: '生产要求（跟单填写）', exact: true })).not.toBeEditable()
+      await expect(page.getByRole('textbox', { name: '马帮单号', exact: true })).toHaveCount(0)
+      await expect(page.getByRole('region', { name: '确认供应商', exact: true })).toHaveCount(0)
+      await expect(page.getByLabel('上传 CAD 文件', { exact: true })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: '保存资料', exact: true })).toHaveCount(0)
+    }
+  }
+  expect(writes).toEqual([])
+})

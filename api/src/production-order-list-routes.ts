@@ -304,6 +304,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     })
     const byView = Object.fromEntries(counts.rows.map((row) => [row.view, Number(row.count)]))
     const byCategory = Object.fromEntries(categoryCounts.rows.map((row) => [row.view, Number(row.count)]))
+    const records = list.rows.map((row) => mapProductionListRow(row, { roles, actionKeys, unionId: session.unionId, canSeeSupplier: baseCanSeeSupplier, canSeeConfirmedLaborFee, sameOwnerPolicy }))
     return {
       view,
       category: category || null,
@@ -312,7 +313,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       total: Number(filteredTotal.rows[0]?.count ?? 0),
       permissions: {
         canSeeSupplier,
-        canUseSameOwnerFields,
+        canUseSameOwnerFields: records.some(record => Boolean(record.sameOwnerAccess)),
         canSeeConfirmedLaborFee,
         createManual: session.grayEnabled === true && canCreateProductionOrder(roles) && creationRoles.length > 0,
         creationRoles,
@@ -345,7 +346,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         manual: byCategory['category:manual'] ?? 0,
         system: byCategory['category:system'] ?? 0,
       },
-      records: list.rows.map((row) => mapProductionListRow(row, { roles, actionKeys, unionId: session.unionId, canSeeSupplier: baseCanSeeSupplier, canSeeConfirmedLaborFee, sameOwnerPolicy })),
+      records,
     }
   })
 }

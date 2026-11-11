@@ -92,12 +92,12 @@ export function ProductionDetailPage({
       body: JSON.stringify(body),
     }),
   })
-  const detail = detailQuery.data ?? null
+  const detail = useMemo(() => !detailQuery.data ? null : canSalesAct || canFollowAct ? detailQuery.data : { ...detailQuery.data, canEditSalesFields: false, canEditFollowerFields: false, canEditAcrossWorkflow: false, canEditMabangOrder: false, actions: [] }, [detailQuery.data, canSalesAct, canFollowAct])
   const pageError = detailQuery.error && !isDetailUnavailableError(detailQuery.error)
     ? readableApiError(detailQuery.error, DETAIL_UNAVAILABLE_MESSAGE)
     : null
-  const canEditSalesFields = detail?.canEditSalesFields ?? canSalesAct
-  const canEditFollowerFields = detail?.canEditFollowerFields ?? canFollowAct
+  const canEditSalesFields = (canSalesAct || canFollowAct) && (detail?.canEditSalesFields ?? canSalesAct)
+  const canEditFollowerFields = (canSalesAct || canFollowAct) && (detail?.canEditFollowerFields ?? canFollowAct)
   const assignmentDraft = useProductionAssignmentDetails(detail, canEditSalesFields && Boolean(detail?.canEditAcrossWorkflow || detail?.status === '待指派跟单员'))
   const mobileClient = useMemo(() => typeof navigator !== 'undefined' && isMobileProductionClient(navigator.userAgent, navigator.platform, navigator.maxTouchPoints), [])
 
@@ -179,7 +179,7 @@ export function ProductionDetailPage({
   }
 
   const saveFields = async (showToast = true) => {
-    if (!orderId || !detail || (detail.voided && !detail.canEditAcrossWorkflow) || !dirty) return false
+    if (!(canSalesAct || canFollowAct) || !orderId || !detail || (detail.voided && !detail.canEditAcrossWorkflow) || !dirty) return false
     if (assignmentDraft.dirty && !assignmentDraft.validate()) return false
     try {
       const body = new FormData()
@@ -219,7 +219,7 @@ export function ProductionDetailPage({
   }
 
   const runAction = async (body: Record<string, unknown>, extraHeaders?: HeadersInit) => {
-    if (actionInFlight.current) return false
+    if (!(canSalesAct || canFollowAct) || actionInFlight.current) return false
     actionInFlight.current = true
     try {
       if (!orderId) return false
@@ -283,7 +283,7 @@ export function ProductionDetailPage({
 
   if (!orderId) return <div className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-panel border border-border bg-surface p-6 text-center text-sm text-muted"><p>找不到生产单。</p><UiButton icon={ArrowLeft} onClick={() => navigate(workspaceListReturnPath(location.state, '/production-orders'))}>返回列表</UiButton></div>
   const locked = busy || Boolean(detail?.voided)
-  const allowed = new Set(detail?.actions ?? [])
+  const allowed = new Set((canSalesAct || canFollowAct) ? detail?.actions ?? [] : [])
   const cadReady = (detail?.cadImages?.length ?? 0) + cadFiles.length > 0
   const samplePhotoReady = Boolean(detail?.sampleImages?.some(isProductionImageAttachment) || sampleFiles.some(isProductionImageAttachment))
   const sampleVideoReady = Boolean(detail?.sampleImages?.some(isProductionVideoAttachment) || sampleFiles.some(isProductionVideoAttachment))

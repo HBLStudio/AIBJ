@@ -47,7 +47,7 @@ export function productionTableReadOnlyReason(field: string, record: ProductionL
   if (field === 'finalConfirmationImages') return '仅当前被指派跟单员具备跟单资料编辑权限时可添加或移除；点击查看已有图片。'
   if (field === 'mabangOrder') return '本单业务负责人或超级管理员具备业务资料编辑权限时，可随时修改马帮单号，包括已完成或已作废的生产单。'
   if (field === 'needsMold' && record.orderType !== '大货') return '版种确认仅适用于大货订单。'
-  if (record.salesperson?.unionId && record.salesperson.unionId === record.handler?.unionId) return '本单业务员与跟单员为同一人，本人维护可编辑字段不受流程阶段限制；仍需具备当前角色的字段编辑及相应办理权限。'
+  if (record.salesperson?.unionId && record.salesperson.unionId === record.handler?.unionId) return '本单业务员与跟单员为同一人，本人可按本单业务、跟单两类职责的已发布权限维护资料，无需切换身份且不受流程阶段限制；系统只读及关联工费、合同保护仍保留。'
   if (record.voided || record.complete) return '生产单已结束，当前资料已锁定。'
   if (field === 'laborFlow') {
     if (record.relatedQuoteAmbiguous || record.orderStatus) return '已生成关联工费或合同，工费审核选择已锁定。'

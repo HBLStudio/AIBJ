@@ -81,9 +81,9 @@ test('same-owner actions and supplier visibility do not depend on ordinary role 
   for (const field of ['supplierUnitPrice', 'importedTotal', 'confirmedLaborFee', 'supplierNote']) assert.ok(!fields.includes(field), field)
 })
 
-test('switching to production reader rejects stale same-owner capabilities and permissions', () => {
+test('switching to a pure reader or no roles rejects stale same-owner capabilities and permissions', () => {
   const row = { ...record, status: '待确认供应商', sameOwnerAccess: { editSalesFields: true, editFollowerFields: true, actions: ['confirm_order', 'confirm_supplier'] } }
-  for (const roleCodes of [['production_reader'], ['sales', 'production_reader'], ['order_follower', 'production_reader']]) {
+  for (const roleCodes of [['production_reader'], []]) {
     const reader = { ...access, roleCodes }
     for (const current of [row, { ...row, sameOwnerAccess: undefined }]) {
       for (const field of ['mabangOrder', 'businessSku', 'remark', 'followerSku', 'followerRequirements', 'orderQuantity', 'handler', 'supplier']) {
@@ -93,5 +93,18 @@ test('switching to production reader rejects stale same-owner capabilities and p
         assert.equal(productionTableUploadSlot(field, current, reader), null, `${roleCodes}: ${field}`)
       }
     }
+  }
+})
+
+test('a writable production role with reader retains existing record and ordinary field permissions', () => {
+  const row = { ...record, status: '待确认供应商', sameOwnerAccess: { editSalesFields: true, editFollowerFields: true, actions: ['confirm_order', 'confirm_supplier'] } }
+  for (const role of ['sales', 'order_follower', 'design_dev', 'quoter', 'super_admin']) {
+    const mixed = { ...access, roleCodes: [role, 'production_reader'] }
+    assert.ok(productionCellEditor('businessSku', row, mixed), role)
+    assert.ok(productionCellEditor('followerSku', row, mixed), role)
+    assert.ok(productionTableUploadSlot('finalConfirmationImages', row, mixed), role)
+    const ordinary = { ...row, status: '待指派跟单员', sameOwnerAccess: undefined }
+    assert.equal(Boolean(productionCellEditor('businessSku', ordinary, mixed)), role !== 'order_follower', role)
+    assert.equal(Boolean(productionCellEditor('followerSku', ordinary, mixed)), ['order_follower', 'design_dev', 'super_admin'].includes(role), role)
   }
 })

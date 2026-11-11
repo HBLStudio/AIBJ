@@ -83,8 +83,10 @@ for (const role of ['sales', 'order_follower']) {
     assert.equal(detail.canEditMabangOrder, true)
     assert.ok(detail.actions.includes('confirm_supplier'))
     f.row.handler_union_id = 'other'
-    const other = (await f.request()).json().records[0]
+    const changedList = (await f.request()).json()
+    const other = changedList.records[0]
     assert.equal(other.sameOwnerAccess, undefined)
+    assert.equal(changedList.permissions.canUseSameOwnerFields, false, 'do not request counterpart choices when the current page has no usable same-person record')
     if (role === 'sales') {
       assert.equal(other.followerSku, null)
       assert.equal(other.supplier, undefined)
