@@ -263,7 +263,7 @@ export async function resolveProductionImageClipboard(data: { text: string; html
                 resolvedFile = await fetchFile(url, remaining, index, Math.min(8_000, deadline - Date.now()))
               } else {
                 const local = productionClipboardReferencedFile(source, files)
-                if (!local) fail(/^(?:https?:|blob:|\/)/i.test(source) ? '图片地址不在本站允许读取的图片范围，请上传原图' : '图片文件名无法唯一对应浏览器提供的实际文件，请重新复制或上传原图')
+                if (!local) fail(/^(?:https?:|blob:|\/)/i.test(source) ? '图片地址不在本站允许读取的图片范围，请上传原图' : '剪贴板未提供可明确对应的逐格图片，请选择「从原Excel读取图片」读取原文件与区域')
                 resolvedFile = validateFile(local, remaining)
               }
             }
