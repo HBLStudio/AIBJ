@@ -52,6 +52,7 @@ test('setting follower to business owner saves directly into supplier confirmati
   assert.ok(update.sql.includes('workflow_status'))
   assert.ok(update.values?.includes('待确认供应商'))
   const audit = f.queries.find(({ sql }) => sql.includes('production_order.save_handler'))!
+  assert.equal((audit.values?.[3] as Record<string, unknown>).workflow_status, '待指派跟单员', 'automatic completion must retain its starting stage')
   assert.equal((audit.values?.[4] as Record<string, unknown>).workflow_status, '待确认供应商')
 })
 
@@ -72,7 +73,7 @@ test('handler draft can clear a person without advancing and synchronizes empty 
   assert.equal(update.values?.[1], null)
   assert.equal((update.values?.[2] as Record<string, unknown>).handlerId, null)
   const audit = f.queries.find(({ sql }) => sql.includes('production_order.save_handler'))!
-  assert.deepEqual(audit.values?.[3], { handler_union_id: 'old-handler' })
+  assert.deepEqual(audit.values?.[3], { handler_union_id: 'old-handler', workflow_status: '待指派跟单员' })
   assert.equal((audit.values?.[4] as Record<string, unknown>).handler_union_id, null)
   assert.ok(!update.sql.includes('workflow_status ='))
   assert.ok(!f.queries.some(({ sql }) => sql.includes('SELECT u.name FROM users')))

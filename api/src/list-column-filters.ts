@@ -94,6 +94,12 @@ export function parseColumnFilters<Field extends string>(
     if (item.secondaryValues !== undefined) return null
     if (!values.length && !empty) return null
     if (type === 'date') {
+      if (empty) {
+        if (values.length || operator) return null
+        usedFields.add(item.field)
+        filters.push({ field, values: [], empty })
+        continue
+      }
       const dateCount = operator === 'between' ? 2 : 1
       if (values.length !== dateCount || !values.every(isIsoDateValue) || (operator === 'between' && values[0]! > values[1]!) || (operator && !dateColumnOperators.has(operator))) return null
     } else if (type === 'number') {

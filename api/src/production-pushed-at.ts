@@ -1,11 +1,21 @@
 /** First committed completion of the assignment workflow, never a person-selection draft.
- * The retained column key preserves saved layouts and filters. No timestamp fallback is invented.
+ * The retained column key preserves saved layouts and filters. Creation-time substitution
+ * is accepted only through a separately audited, explicitly authorized historical correction.
  */
 export const productionPushedAtSql = 'production_push_order.created_at'
 
+const backfillTimeSql = `CASE WHEN a.action = 'production_order.assignment_time_backfill'
+  AND a.source = 'user_requested_correction'
+  AND a.after_value->>'backfillVersion' = '1'
+  AND a.after_value->>'timeSource' = 'creation_time'
+  AND a.after_value->>'assignedAt' ~ '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$'
+  AND pg_input_is_valid(a.after_value->>'assignedAt', 'timestamp with time zone')
+  THEN (a.after_value->>'assignedAt')::timestamptz END`
+
 // Aggregate once before filtering, sorting and pagination. Later workflow events cannot refresh MIN.
 export const productionPushTimeJoinsSql = `LEFT JOIN (
-  SELECT a.entity_id, MIN(a.created_at) AS created_at
+  SELECT a.entity_id, MIN(CASE WHEN a.action = 'production_order.assignment_time_backfill'
+    THEN ${backfillTimeSql} ELSE a.created_at END) AS created_at
     FROM audit_logs a
    WHERE a.entity_type = 'production_order'
      AND (
@@ -21,6 +31,7 @@ export const productionPushTimeJoinsSql = `LEFT JOIN (
          AND a.before_value->>'workflow_status' = '待指派跟单员'
          AND a.after_value->>'workflow_status' IN ('待提交CAD', '待确认CAD', '待确认供应商')
          AND NULLIF(BTRIM(a.after_value->>'handler_union_id'), '') IS NOT NULL)
+       OR (${backfillTimeSql} IS NOT NULL)
      )
    GROUP BY a.entity_id
 ) production_push_order ON production_push_order.entity_id = po.id`

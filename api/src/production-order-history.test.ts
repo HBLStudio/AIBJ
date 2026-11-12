@@ -8,6 +8,16 @@ const entry = (before: unknown, after: unknown, action = 'production_order.field
 })
 const access = { canSeeSupplier: true, canSeeFollowerSku: true }
 
+test('assignment time backfill is an explicit change with Beijing time and reason, never a workflow replay', () => {
+  const row = entry({ assignedAt: null }, { assignedAt: '2026-11-01T01:02:03.123456+08:00', reason: '按用户要求使用创建时间补录', workflow_status: '待确认供应商' }, 'production_order.assignment_time_backfill')
+  const result = mapProductionHistoryEntry(row, access)
+  assert.equal(result.kind, 'change')
+  assert.equal(result.label, '补录业务指派跟单时间')
+  assert.equal(result.createdAt, row.created_at)
+  assert.equal(result.reason, '按用户要求使用创建时间补录')
+  assert.deepEqual(result.changes, [{ label: '业务指派跟单时间', before: '未填写', after: '2026-11-01 01:02:03' }])
+})
+
 test('mold submission history preserves old sales submissions and recognizes the new confirmation step', () => {
   const action = 'production_order.submit_mold_photos'
   const old = mapProductionHistoryEntry(entry({ status: '待提交模具影像' }, { workflow_status: '待确认样品' }, action), access)

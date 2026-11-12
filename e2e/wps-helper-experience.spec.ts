@@ -26,12 +26,13 @@ async function paste(page: Page) {
   }, html)
 }
 
-async function helper(page: Page, options: { trusted?: boolean; expired?: boolean; delay?: Promise<void>; version?: string } = {}) {
+async function helper(page: Page, options: { trusted?: boolean; expired?: boolean; delay?: Promise<void>; version?: string; offline?: boolean } = {}) {
   const calls: string[] = []
   let images = 0
   await page.route('http://127.0.0.1:8794/**', async route => {
     const path = new URL(route.request().url()).pathname
     calls.push(path)
+    if (options.offline) return route.abort('connectionrefused')
     const headers = { 'Access-Control-Allow-Origin': new URL(page.url()).origin }
     if (path === '/health') return route.fulfill({ headers, json: { app: 'aibj-wps-images', version: options.version ?? '1.2.0' } })
     if (path === '/session') return route.fulfill({ headers, status: options.trusted === false ? 401 : 200, json: options.trusted === false ? { error: '请先确认信任此网站' } : { token } })
@@ -132,9 +133,9 @@ for (const cached of [false, true]) {
     const dialog = page.getByRole('dialog', { name: '图片助手更新', exact: true })
     await expect(dialog).toBeVisible()
     await expect(dialog).toContainText('当前版本1.0.0，请更新至1.2.0')
-    await expect(dialog.getByRole('link', { name: '下载更新', exact: true })).toHaveAttribute('href', '/downloads/AIBJ-WPS-Image-Helper.zip')
+    await expect(dialog.getByRole('link', { name: '下载更新', exact: true })).toHaveAttribute('href', '/downloads/AIBJ-WPS-Image-Helper-Setup.exe')
     await expect(dialog.getByRole('link', { name: '打开旧版助手管理', exact: true })).toHaveAttribute('href', 'http://127.0.0.1:8794')
-    await expect(dialog).toContainText('先退出旧版助手')
+    await expect(dialog).toContainText('旧版仍在运行时，安装窗口会引导退出')
     await expect(dialog.getByRole('button', { name: '确认网站', exact: true })).toHaveCount(0)
     expect(calls).toEqual(['/health'])
     expect(f.writes).toHaveLength(0)
@@ -152,6 +153,88 @@ for (const cached of [false, true]) {
     expect(f.writes).toHaveLength(0)
   })
 }
+
+test('install from the system downloads one file and connects automatically without reading clipboard', async ({ page }, info) => {
+  const f = await follower(page)
+  const options = { offline: true }
+  const calls = await helper(page, options)
+  await page.route('**/downloads/AIBJ-WPS-Image-Helper-Setup.exe', route => route.fulfill({
+    contentType: 'application/octet-stream', headers: { 'Content-Disposition': 'attachment; filename=AIBJ-WPS-Image-Helper-Setup.exe' }, body: 'isolated download fixture',
+  }))
+  const target = cell(page, 'cadImages')
+  await target.click({ position: { x: 3, y: 3 } })
+  await paste(page)
+  const dialog = page.getByRole('dialog', { name: '图片助手', exact: true })
+  const download = page.waitForEvent('download')
+  await dialog.getByRole('link', { name: '安装图片助手', exact: true }).click()
+  expect((await download).suggestedFilename()).toBe('AIBJ-WPS-Image-Helper-Setup.exe')
+  await expect(dialog).toContainText('等待安装，完成后自动连接')
+  await expect(dialog.getByRole('button', { name: '检查连接', exact: true })).toHaveCount(0)
+  await expect(dialog).toContainText('请打开浏览器下载的安装文件')
+  await dialog.screenshot({ path: info.outputPath('system-install-waiting.png') })
+  options.offline = false
+  await expect(dialog).toContainText('已连接，可以开始粘贴', { timeout: 10_000 })
+  expect(calls).not.toContain('/images')
+  expect(f.writes).toHaveLength(0)
+  await dialog.getByRole('button', { name: '完成', exact: true }).click()
+  await expect(target).toBeFocused()
+  await paste(page)
+  await expect(target.locator('.production-attachment-draft [role=listitem]')).toHaveCount(1)
+  await page.keyboard.press('Control+z')
+  await expect(page.locator('.production-attachment-draft')).toHaveCount(0)
+})
+
+test('automatic installation detection respects declined trust and closing cancels the wait', async ({ page }) => {
+  await follower(page)
+  const options = { offline: true, trusted: false }
+  const calls = await helper(page, options)
+  await page.route('**/downloads/AIBJ-WPS-Image-Helper-Setup.exe', route => route.fulfill({
+    contentType: 'application/octet-stream', headers: { 'Content-Disposition': 'attachment; filename=helper.exe' }, body: 'isolated fixture',
+  }))
+  const target = cell(page, 'cadImages')
+  await target.click({ position: { x: 3, y: 3 } })
+  await paste(page)
+  const dialog = page.getByRole('dialog', { name: '图片助手', exact: true })
+  await dialog.getByRole('link', { name: '安装图片助手', exact: true }).click()
+  await expect(dialog).toContainText('等待安装，完成后自动连接')
+  options.offline = false
+  await expect(dialog).toContainText('图片助手已启动。请确认信任本站后连接。', { timeout: 10_000 })
+  await expect(dialog.getByRole('button', { name: '确认网站', exact: true })).toBeVisible()
+  expect(page.context().pages()).toHaveLength(1)
+  expect(calls).not.toContain('/images')
+  options.offline = true
+  await dialog.getByRole('link', { name: '安装图片助手', exact: true }).click()
+  await expect(dialog).toContainText('等待安装，完成后自动连接')
+  await dialog.getByRole('button', { name: '稍后处理', exact: true }).click()
+  await expect(target).toBeFocused()
+  const count = calls.length
+  await page.waitForTimeout(2600)
+  expect(calls).toHaveLength(count)
+})
+
+test('installation wait times out with an actionable retry and preserves the target', async ({ page }) => {
+  await follower(page)
+  const options = { offline: true }
+  const calls = await helper(page, options)
+  await page.route('**/downloads/AIBJ-WPS-Image-Helper-Setup.exe', route => route.fulfill({
+    contentType: 'application/octet-stream', headers: { 'Content-Disposition': 'attachment; filename=helper.exe' }, body: 'isolated fixture',
+  }))
+  const target = cell(page, 'cadImages')
+  await target.click({ position: { x: 3, y: 3 } })
+  await paste(page)
+  const dialog = page.getByRole('dialog', { name: '图片助手', exact: true })
+  await page.clock.install()
+  await dialog.getByRole('link', { name: '安装图片助手', exact: true }).click()
+  await expect.poll(() => calls.length).toBeGreaterThanOrEqual(2)
+  await page.clock.fastForward(5 * 60_000 + 5000)
+  await expect(dialog).toContainText('暂未连接。请打开浏览器下载的安装文件并完成安装')
+  options.offline = false
+  await dialog.getByRole('button', { name: '检查连接', exact: true }).click()
+  await expect(dialog).toContainText('已连接，可以开始粘贴')
+  await dialog.getByRole('button', { name: '完成', exact: true }).click()
+  await page.clock.runFor(20)
+  await expect(target).toBeFocused()
+})
 
 test('changing target during helper response never writes pictures to either cell', async ({ page }) => {
   const f = await follower(page)
@@ -229,7 +312,7 @@ test('offline setup has readable instructions and one connection action even whe
   await dialog.locator('summary').click()
   await expect(dialog.getByRole('button', { name: '检查连接', exact: true })).toHaveCount(1)
   await expect(dialog.getByRole('listitem')).toHaveCount(3)
-  await expect(dialog).toContainText('两项均可取消')
+  await expect(dialog).toContainText('开机启动和信任正式网站均可取消')
   const typography = await dialog.locator('[role=status] p, li > span:last-child').evaluateAll(nodes => nodes.map(node => ({
     font: parseFloat(getComputedStyle(node).fontSize), line: parseFloat(getComputedStyle(node).lineHeight),
   })))

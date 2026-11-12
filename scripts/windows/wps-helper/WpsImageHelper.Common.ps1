@@ -9,7 +9,7 @@ $script:HelperRunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $script:HelperRootFiles = @(
   'Start-AIBJWpsImageHelper.ps1', 'Set-AIBJWpsImageHelperStartup.ps1',
   'Uninstall-AIBJWpsImageHelper.ps1', 'WpsImageHelper.Common.ps1',
-  'Launch-AIBJWpsImageHelper.vbs', '卸载图片助手.cmd', '使用说明.txt',
+  'Launch-AIBJWpsImageHelper.vbs', 'Uninstall-AIBJWpsImageHelper.vbs', 'WpsImageHelper.InstallDialog.ps1', '卸载图片助手.cmd', '使用说明.txt',
   'current.json', 'installation.json', 'settings.json', 'test-context.json'
 )
 
@@ -143,7 +143,10 @@ function Get-HelperStartupValue($Context) {
     return $data.AIBJWpsImageHelper
   }
   if (-not (Test-Path -LiteralPath $script:HelperRunKey)) { return $null }
-  return Get-ItemPropertyValue -LiteralPath $script:HelperRunKey -Name $script:HelperStartupName -ErrorAction SilentlyContinue
+  $properties = Get-ItemProperty -LiteralPath $script:HelperRunKey
+  $property = $properties.PSObject.Properties[$script:HelperStartupName]
+  if ($null -eq $property) { return $null }
+  return $property.Value
 }
 
 function Set-HelperStartupValue($Context, $Value) {
@@ -157,12 +160,12 @@ function Set-HelperStartupValue($Context, $Value) {
     else { $data[$script:HelperStartupName] = $Value }
     Write-HelperJson $Context.RegistryFile $data
   } elseif ($null -eq $Value) {
-    if (Test-Path -LiteralPath $script:HelperRunKey) {
-      Remove-ItemProperty -LiteralPath $script:HelperRunKey -Name $script:HelperStartupName -ErrorAction SilentlyContinue
+    if ($null -ne (Get-HelperStartupValue $Context)) {
+      Remove-ItemProperty -LiteralPath $script:HelperRunKey -Name $script:HelperStartupName
       if ($null -ne (Get-HelperStartupValue $Context)) { throw '无法移除当前用户启动项' }
     }
   } else {
-    New-Item -Path $script:HelperRunKey -Force | Out-Null
+    if (-not (Test-Path -LiteralPath $script:HelperRunKey)) { New-Item -Path $script:HelperRunKey | Out-Null }
     New-ItemProperty -LiteralPath $script:HelperRunKey -Name $script:HelperStartupName -PropertyType String -Value $Value -Force | Out-Null
   }
 }

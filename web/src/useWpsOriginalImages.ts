@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { authorizeWpsOriginalImages, checkWpsImageHelper, readWpsOriginalImages, resumeWpsOriginalImages, revokeWpsOriginalImages, WpsHelperError, WpsHelperUpdateRequiredError, WPS_HELPER_TOKEN_KEY } from './productionWpsOriginalImages'
 
 function storedToken() { try { return sessionStorage.getItem(WPS_HELPER_TOKEN_KEY) ?? '' } catch { return '' } }
@@ -12,6 +12,8 @@ export function useWpsOriginalImages() {
   const [opened, setOpened] = useState(false)
   const [authorizing, setAuthorizing] = useState(false)
   const [checking, setChecking] = useState(false)
+  const [installing, setInstalling] = useState(false)
+  const installPending = useRef<AbortController | null>(null)
   const [needsTrust, setNeedsTrust] = useState(false)
   const [installedVersion, setInstalledVersion] = useState<string | null>(null)
   const [message, setMessage] = useState('')
@@ -22,29 +24,81 @@ export function useWpsOriginalImages() {
   useEffect(() => () => {
     generation.current++
     pending.current?.abort()
+    installPending.current?.abort()
     for (const controller of operations.current) controller.abort()
   }, [])
-  const store = (value: string) => {
+  const store = useCallback((value: string) => {
     tokenRef.current = value
     setToken(value)
     setVerified(Boolean(value))
     try { if (value) sessionStorage.setItem(WPS_HELPER_TOKEN_KEY, value); else sessionStorage.removeItem(WPS_HELPER_TOKEN_KEY) } catch { /* Current connection still works without browser storage. */ }
-  }
+  }, [])
+  useEffect(() => {
+    if (!installing) return
+    const controller = new AbortController()
+    installPending.current = controller
+    const version = generation.current
+    const deadline = Date.now() + 5 * 60_000
+    let timer: ReturnType<typeof setTimeout>
+    const valid = () => !controller.signal.aborted && version === generation.current
+    const probe = async () => {
+      try {
+        const value = await resumeWpsOriginalImages(AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]))
+        if (!valid()) return
+        suspended.current = false
+        setNeedsTrust(false)
+        setInstalledVersion(null)
+        store(value)
+        setMessage('已连接。返回选中的图片格，直接粘贴即可。')
+        setInstalling(false)
+        return
+      } catch (error) {
+        if (!valid()) return
+        if (error instanceof WpsHelperError && error.status === 401) {
+          setInstalledVersion(null)
+          setNeedsTrust(true)
+          setMessage('图片助手已启动。请确认信任本站后连接。')
+          setInstalling(false)
+          return
+        }
+      }
+      if (Date.now() >= deadline) {
+        setInstalling(false)
+        setMessage('暂未连接。请打开浏览器下载的安装文件并完成安装；如已安装，请允许本机网络访问后检查连接。')
+      } else if (valid()) timer = setTimeout(() => void probe(), 2000)
+    }
+    void probe()
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+      if (installPending.current === controller) installPending.current = null
+    }
+  }, [installing, store])
   const current = (version: number, controller: AbortController) => version === generation.current && !controller.signal.aborted
   const invalidate = () => {
     generation.current++
     pending.current?.abort()
     pending.current = null
+    installPending.current?.abort()
+    setInstalling(false)
     for (const controller of operations.current) controller.abort()
     setAuthorizing(false)
     setChecking(false)
   }
   return {
-    needed, authorized: Boolean(token) && verified, opened, authorizing, checking, needsTrust, installedVersion, message,
+    needed, authorized: Boolean(token) && verified, opened, authorizing, checking, installing, needsTrust, installedVersion, message,
     open() { setOpened(true) },
+    beginInstall() {
+      if (pending.current) return
+      setOpened(true)
+      setInstalling(true)
+      setMessage('请打开浏览器下载的安装文件，按窗口提示确认安装。安装完成后，此处会自动连接。')
+    },
     close() {
       pending.current?.abort()
       pending.current = null
+      installPending.current?.abort()
+      setInstalling(false)
       setAuthorizing(false)
       setOpened(false)
     },
@@ -98,6 +152,8 @@ export function useWpsOriginalImages() {
     },
     async check() {
       if (pending.current || checking) return
+      installPending.current?.abort()
+      setInstalling(false)
       const version = generation.current
       const controller = new AbortController()
       operations.current.add(controller)
@@ -125,6 +181,8 @@ export function useWpsOriginalImages() {
     },
     async authorize() {
       if (pending.current) return
+      installPending.current?.abort()
+      setInstalling(false)
       const version = generation.current
       const controller = new AbortController()
       pending.current = controller

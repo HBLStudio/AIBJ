@@ -52,6 +52,7 @@ const fields: Field[] = [
   { label: '最终确认图片', keys: ['finalConfirmationImages'], files: true },
 ]
 const labels: Record<string, string> = {
+  'production_order.assignment_time_backfill': '补录业务指派跟单时间',
   'production_order.fields.save': '修改生产资料',
   'production_order.save_assignment_draft': '修改业务资料',
   'production_order.save_handler': '修改跟单员',
@@ -130,6 +131,9 @@ function visible(field: Field, access: Access) {
 }
 function format(value: unknown, field: Field, people: ReadonlyMap<string, string>): string {
   if (value === null || value === undefined || value === '') return '未填写'
+  if (field.keys[0] === 'assignedAt' && typeof value === 'string' && !Number.isNaN(Date.parse(value))) {
+    return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date(value))
+  }
   if (field.keys[0] === 'workflow_status' && typeof value === 'string') {
     if (value === '待提交模具影像') return '待提交版种影像'
     if (value === '待确认模具影像') return '待确认版种影像'
@@ -150,12 +154,13 @@ export function productionHistoryPeopleIds(rows: HistoryAuditRow[], access: Acce
 export function mapProductionHistoryEntry(row: HistoryAuditRow, access: Access, people: ReadonlyMap<string, string> = new Map(), orderId?: string): ProductionHistoryEntry {
   const before = snapshot(row.before_value)
   const after = snapshot(row.after_value)
-  const change = ['production_order.fields.save', 'production_order.save_assignment_draft', 'production_order.save_handler', 'production_order.save_supplier_draft'].includes(row.action)
+  const change = ['production_order.fields.save', 'production_order.save_assignment_draft', 'production_order.save_handler', 'production_order.save_supplier_draft', 'production_order.assignment_time_backfill'].includes(row.action)
   const entryFields: Field[] = row.action.startsWith('labor.') ? [
     { label: '工费审核状态', keys: ['status'] },
     { label: '合同状态', keys: ['contractStatus'] },
     { label: '工费类型', keys: ['laborType'], supplier: true },
-  ] : row.action === 'contract.export' ? [{ label: '合同状态', keys: ['status'] }] : fields
+  ] : row.action === 'production_order.assignment_time_backfill' ? [{ label: '业务指派跟单时间', keys: ['assignedAt'] }]
+    : row.action === 'contract.export' ? [{ label: '合同状态', keys: ['status'] }] : fields
   const changes = entryFields.filter((field) => visible(field, access)).flatMap((field) => {
     const previous = read(before, field)
     const next = read(after, field)

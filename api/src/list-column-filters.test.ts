@@ -1,9 +1,27 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { columnFilterSqlConditions, loadSelectColumnFilterFields } from './list-column-filters.js'
+import { columnFilterSqlConditions, loadSelectColumnFilterFields, parseColumnFilters, fieldTypesFromExpressions } from './list-column-filters.js'
 import { quoteColumnFilterExpressions } from './quote-list-query.js'
 import { laborColumnFilterExpressions, contractColumnFilterExpressions } from './labor-list-query.js'
 import { productionColumnFilterExpressions } from './production-order-list-query.js'
+
+test('date empty filters work across workspace date columns without accepting conflicting dates', () => {
+  for (const expressions of [productionColumnFilterExpressions, quoteColumnFilterExpressions, laborColumnFilterExpressions, contractColumnFilterExpressions]) {
+    for (const [field, spec] of Object.entries(expressions)) {
+      if (spec.type !== 'date') continue
+      for (const empty of ['empty', 'not_empty'] as const) {
+        const input = [{ field, values: [], empty }]
+        const parsed = parseColumnFilters(JSON.stringify(input), fieldTypesFromExpressions(expressions))
+        assert.deepEqual(parsed, input, `${field}: ${empty}`)
+        assert.deepEqual(columnFilterSqlConditions(parsed!, expressions, () => { throw new Error('empty date has no bound') }),
+          [empty === 'empty' ? `NOT (${spec.expression} IS NOT NULL)` : `${spec.expression} IS NOT NULL`])
+        for (const extra of [{ values: ['2026-11-12'] }, { operator: 'equals' }, { operator: 'between' }]) {
+          assert.equal(parseColumnFilters(JSON.stringify([{ ...input[0], ...extra }]), fieldTypesFromExpressions(expressions)), null)
+        }
+      }
+    }
+  }
+})
 
 test('builds dual-select SQL as AND of material and style lists', () => {
   const values: Array<string | string[]> = []

@@ -17,7 +17,9 @@ Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Utility') -Force
 Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Management') -Force
 . (Join-Path $PSScriptRoot 'WpsImageHelper.Common.ps1')
 $lock = $null
+$progress = $null
 try {
+  . (Join-Path $PSScriptRoot 'WpsImageHelper.InstallDialog.ps1')
   if ($TestMode -and -not $NoLaunch) { throw '隔离安装必须指定 -NoLaunch，不能实际启动助手' }
   $context = Get-HelperContext $InstallDirectory -TestMode:$TestMode -TestRegistryFile $TestRegistryFile
   $destination = $context.Root
@@ -27,8 +29,7 @@ try {
     if (-not $ConfirmInstall) { Write-Output '已取消安装，未更改文件、启动项或菜单。'; exit 0 }
     $choice = @{ Startup = ($StartupChoice -eq 'Enabled'); Trust = [bool]$TrustOfficialSite }
   } else {
-    . (Join-Path $PSScriptRoot 'WpsImageHelper.InstallDialog.ps1')
-    $choice = Show-HelperInstallDialog $isUpdate
+    $choice = Show-HelperInstallDialog $isUpdate $settings
     if (-not $choice.Confirmed) { Write-Output '已取消安装，未更改文件、启动项或菜单。'; exit 0 }
   }
   if (-not $isUpdate) {
@@ -56,7 +57,8 @@ try {
       throw '目录内已有其他文件，请选择独立的助手安装目录'
     }
   }
-  Assert-HelperStopped $context
+  if (-not (Wait-HelperStopped $context -NonInteractive:$NonInteractive)) { Write-Output '已取消安装，原版本和设置未更改。'; exit 0 }
+  if (-not $NonInteractive) { $progress = Show-HelperSetupProgress }
   $packageHash = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'manifest.json') -Algorithm SHA256).Hash.ToLowerInvariant().Substring(0, 12)
   $relative = 'versions\' + $manifest.version + '-' + $packageHash
   $payload = Get-HelperChild $destination $relative
@@ -104,8 +106,8 @@ try {
           $shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\wscript.exe'
           $shortcut.Arguments = '"' + (Get-HelperChild $destination 'Launch-AIBJWpsImageHelper.vbs') + '"'
         } else {
-          $shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-          $shortcut.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + (Get-HelperChild $destination 'Uninstall-AIBJWpsImageHelper.ps1') + '"'
+          $shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\wscript.exe'
+          $shortcut.Arguments = '"' + (Get-HelperChild $destination 'Uninstall-AIBJWpsImageHelper.vbs') + '"'
         }
         $shortcut.Save()
       }
@@ -128,7 +130,16 @@ try {
   }
   Write-Output '图片助手已安装到当前用户目录。开机后台启动与网站信任按确认选择生效；更新保留原选择。'
   if (-not $NoLaunch) { & (Join-Path $destination 'Start-AIBJWpsImageHelper.ps1') -Background }
+  if (-not $NonInteractive) {
+    $progress.Dispose(); $progress = $null
+    [Windows.Forms.MessageBox]::Show('图片助手已准备好。请返回网页检查连接，再重新复制WPS图片区域并粘贴。', '安装完成', 'OK', 'Information') | Out-Null
+  }
 } catch {
+  if ($null -ne $progress) { $progress.Dispose(); $progress = $null }
   Write-Output ('图片助手安装失败：' + $_.Exception.Message)
+  if (-not $NonInteractive) { Show-HelperSetupFailure '安装' $_.Exception.Message }
   exit 1
-} finally { Exit-HelperSettingsLock $lock }
+} finally {
+  if ($null -ne $progress) { $progress.Dispose() }
+  Exit-HelperSettingsLock $lock
+}

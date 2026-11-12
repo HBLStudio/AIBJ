@@ -2,12 +2,13 @@ import { createHash } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
-import { readFile, writeFile, mkdir, access, readdir } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import JSZip from 'jszip'
+import { buildWpsHelperSetup } from './build-wps-helper-setup.mjs'
 /* global fetch, AbortSignal, console */
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -26,7 +27,7 @@ export async function packageWpsImageHelper(outputDirectory = path.join(root, 'w
   files.set('node.exe', await readFile(nodePath))
   const sourceDirectory = path.join(root, 'scripts/windows/wps-helper')
   for (const file of (await readdir(sourceDirectory)).sort()) {
-    if (!/\.(?:ps1|cmd|vbs|txt)$/.test(file)) throw new Error(`图片助手脚本目录包含未声明文件：${file}`)
+    if (!/\.(?:ps1|vbs|txt)$/.test(file)) throw new Error(`图片助手脚本目录包含未声明文件：${file}`)
     const bytes = await readFile(path.join(sourceDirectory, file))
     files.set(file, file.endsWith('.ps1') ? Buffer.concat([Buffer.from([239, 187, 191]), Buffer.from(bytes.toString('utf8').replace(/^\uFEFF/, ''))]) : bytes)
   }
@@ -41,15 +42,17 @@ export async function packageWpsImageHelper(outputDirectory = path.join(root, 'w
   const origins = [...configSource.matchAll(/'(https?:\/\/[^']+)'/g)].map(match => match[1])
   files.set('config.json', Buffer.from(JSON.stringify({ origins }, null, 2)))
   const manifest = { version: helperVersion, architecture: 'x64', nodeVersion: version, files: [...files].map(([name, bytes]) => ({ path: name, sha256: sha(bytes), size: bytes.length })) }
-  const inputHash = sha(Buffer.from(JSON.stringify(manifest)))
+  const setupSource = await readFile(path.join(root, 'scripts/windows/WpsImageHelper.Setup.cs'))
+  const builderSource = await readFile(path.join(root, 'scripts/build-wps-helper-setup.mjs'))
+  const inputHash = sha(Buffer.concat([Buffer.from(JSON.stringify(manifest)), setupSource, builderSource]))
   await mkdir(outputDirectory, { recursive: true })
   const zipPath = path.join(outputDirectory, 'AIBJ-WPS-Image-Helper.zip')
+  const exePath = path.join(outputDirectory, 'AIBJ-WPS-Image-Helper-Setup.exe')
   const metadataPath = path.join(outputDirectory, 'AIBJ-WPS-Image-Helper.json')
   try {
     const current = JSON.parse(await readFile(metadataPath, 'utf8'))
     if (current.inputHash === inputHash) {
-      await access(zipPath)
-      if (sha(await readFile(zipPath)) === current.sha256) return { zipPath, ...current }
+      if (sha(await readFile(zipPath)) === current.sha256 && sha(await readFile(exePath)) === current.installerSha256) return { zipPath, exePath, ...current }
     }
   } catch { /* absent or stale package is rebuilt below */ }
   const licensePath = path.join(root, '.tmp', `node-${version}-LICENSE.txt`)
@@ -69,11 +72,13 @@ export async function packageWpsImageHelper(outputDirectory = path.join(root, 'w
   for (const [file, bytes] of files) zip.file(file, bytes)
   const bytes = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 6 } })
   await writeFile(zipPath, bytes)
-  const metadata = { version: manifest.version, architecture: 'x64', nodeVersion: version, inputHash, sha256: sha(bytes), bytes: bytes.length, origins }
+  const installer = await buildWpsHelperSetup(root, zipPath, exePath)
+  const metadata = { version: manifest.version, architecture: 'x64', nodeVersion: version, inputHash, sha256: sha(bytes), bytes: bytes.length,
+    installerSha256: sha(installer), installerBytes: installer.length, origins }
   await writeFile(metadataPath, JSON.stringify(metadata, null, 2) + '\n')
-  return { zipPath, ...metadata }
+  return { zipPath, exePath, ...metadata }
 }
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const result = await packageWpsImageHelper()
-  console.log(`图片助手安装包已生成：${result.zipPath}（${(result.bytes / 1024 / 1024).toFixed(1)} MB）`)
+  console.log(`图片助手安装文件已生成：${result.exePath}（${(result.installerBytes / 1024 / 1024).toFixed(1)} MB）`)
 }

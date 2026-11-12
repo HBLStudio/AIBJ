@@ -11,7 +11,7 @@ import ExcelJS from 'exceljs'
 test('assignment time sort/filter load only assignment history and preserve timestamp type', () => {
   assert.equal(productionColumnFilterExpressions.pushedAt.type, 'date')
   assert.equal(productionColumnFilterExpressions.pushedAt.expression, productionPushedAtSql)
-  assert.match(productionListFromSqlFor(productionPushedAtSql), /MIN\(a.created_at\)/)
+  assert.match(productionListFromSqlFor(productionPushedAtSql), /MIN\(CASE WHEN a.action = 'production_order.assignment_time_backfill'/)
   assert.doesNotMatch(productionListFromSqlFor(productionPushedAtSql), /current_pq|labor_fee_confirmations|supplier_contracts/)
   assert.doesNotMatch(productionPushedAtSql, /updated_at|notification|outbox|source_production_order_id/)
 })
@@ -47,6 +47,17 @@ test('production endpoint orders before pagination; manual sorting overrides and
     const totalSql = captured.find(sql => sql.startsWith('SELECT COUNT(*)::text AS count'))!
     assert.ok(totalSql.includes('production_push_order ON'))
     assert.ok(totalSql.includes(`${productionPushedAtSql}::date BETWEEN`))
+    for (const empty of ['empty', 'not_empty']) {
+      for (const idsOnly of [false, true]) {
+        captured.length = 0
+        const query = new URLSearchParams({ columnFilters: JSON.stringify([{ field: 'pushedAt', values: [], empty }]), ...(idsOnly ? { idsOnly: 'true' } : {}) })
+        const response = await app.inject({ method: 'GET', url: `/api/production-workspace?${query}`, headers: { cookie: 'test_session=test' } })
+        assert.equal(response.statusCode, 200, response.body)
+        const matches = captured.filter(sql => sql.includes(`${productionPushedAtSql} IS NOT NULL`))
+        assert.ok(matches.length > 0, 'listing and selection must apply the empty predicate')
+        for (const sql of matches) assert.ok(sql.includes('production_push_order ON'), sql)
+      }
+    }
   } finally { await app.close() }
 })
 

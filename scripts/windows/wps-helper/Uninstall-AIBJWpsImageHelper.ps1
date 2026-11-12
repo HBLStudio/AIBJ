@@ -8,6 +8,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'WpsImageHelper.Common.ps1')
+. (Join-Path $PSScriptRoot 'WpsImageHelper.InstallDialog.ps1')
 $lock = $null
 try {
   $context = Get-HelperContext $InstallRoot -TestMode:$TestMode -TestRegistryFile $TestRegistryFile
@@ -21,7 +22,7 @@ try {
       '卸载 AIBJ图片助手', 'OKCancel', 'Question')
     if ($answer -ne [Windows.Forms.DialogResult]::OK) { Write-Output '已取消卸载。'; exit 0 }
   }
-  Assert-HelperStopped $context
+  if (-not (Wait-HelperStopped $context -NonInteractive:$NonInteractive)) { Write-Output '已取消卸载。'; exit 0 }
   $root = $context.Root
   $lock = Enter-HelperSettingsLock $root
   $files = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
@@ -78,7 +79,9 @@ try {
   $lock = $null
   if (-not (Get-ChildItem -LiteralPath $root -Force | Select-Object -First 1)) { Remove-Item -LiteralPath $root }
   Write-Output '已卸载：当前用户启动项、菜单、网站信任与设置已移除。目录中其他文件予以保留；未强制关闭助手。'
+  if (-not $NonInteractive) { [Windows.Forms.MessageBox]::Show('图片助手已卸载。网页中已保存的业务图片不受影响。', '卸载完成', 'OK', 'Information') | Out-Null }
 } catch {
-  Write-Error ('卸载未完成：' + $_.Exception.Message)
+  Write-Output ('卸载未完成：' + $_.Exception.Message)
+  if (-not $NonInteractive) { Show-HelperSetupFailure '卸载' $_.Exception.Message }
   exit 1
 } finally { Exit-HelperSettingsLock $lock }

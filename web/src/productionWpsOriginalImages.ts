@@ -2,7 +2,7 @@ import { PRODUCTION_IMAGE_MAX_BYTES } from '../../shared/production-image-limits
 import { readWpsImageStream } from './productionWpsImageStream'
 export const WPS_HELPER_URL = 'http://127.0.0.1:8794'
 export const WPS_HELPER_TOKEN_KEY = 'aibj-wps-original-images'
-export const WPS_HELPER_DOWNLOAD = '/downloads/AIBJ-WPS-Image-Helper.zip'
+export const WPS_HELPER_DOWNLOAD = '/downloads/AIBJ-WPS-Image-Helper-Setup.exe'
 export const WPS_HELPER_VERSION = '1.2.0'
 export const isWpsOriginalReference = (source: string) => /^file:\/\/\/.*[\\/]ksohtml[\\/]clip_cell_image\d+\.png$/i.test(source)
 
