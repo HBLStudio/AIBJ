@@ -19,11 +19,11 @@ function productFields(input: ProductInfo, actorLabel: string, actor: string) {
   ]
 }
 
-export function buildLaborReviewCard(input: ProductInfo & { quoter: string; submittedAt: Date | string; urgent?: boolean }) {
+export function buildLaborReviewCard(input: ProductInfo & { quoter: string; submittedAt: Date | string; urgent?: boolean; imageUnavailable?: boolean }) {
   return buildBusinessNotificationCard({
     title: input.urgent ? '工费待审核（加急）' : '工费待审核',
     scope: '工费审核',
-    body: `${input.urgent ? '报价员已加急提交工费。' : '报价员已提交工费，等待老板审核。'}\n下一步：请核对工费与版费，审核通过或填写原因退回。`,
+    body: `${input.urgent ? '报价员已加急提交工费。' : '报价员已提交工费，等待老板审核。'}\n下一步：请核对工费与版费，审核通过或填写原因退回。${input.imageUnavailable ? '\n产品图暂时无法读取，请进入工费详情核对。' : ''}`,
     tone: input.urgent ? 'danger' : 'info', imageKey: input.imageKey,
     fields: productFields(input, '报价员', input.quoter),
     recordLabel: '工费 ID', recordId: input.recordId, createdAt: input.submittedAt,

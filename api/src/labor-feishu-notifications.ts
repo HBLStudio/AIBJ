@@ -13,6 +13,7 @@ import type { LaborOutcomeNotificationType } from './labor-notification-cards.js
 import { buildLaborOrderCreatedCard, buildLaborOutcomeCard, buildLaborReviewCard, laborOutcomeNotificationTypes } from './labor-notification-cards.js'
 import { quotePayloadFields } from './quote-payload.js'
 import { shouldSuppressLaborOrderCreatedNotification } from './labor-notifications.js'
+import { loadLaborReviewImage } from './labor-review-image.js'
 export { buildLaborOrderCreatedCard, buildLaborOutcomeCard, buildLaborReviewCard, laborOutcomeNotificationTypes } from './labor-notification-cards.js'
 export type { LaborOutcomeNotificationType } from './labor-notification-cards.js'
 
@@ -46,9 +47,10 @@ async function sendLaborReviewCard(
   urgent: boolean,
 ) {
   const fields = quotePayloadFields(notification.quote_payload)
-  const image = notification.feishu_image_key
-    ? null
-    : await loadNotificationProductImage(pool, config, fields)
+  const preview = notification.feishu_image_key
+    ? { image: null, unavailable: false }
+    : await loadLaborReviewImage(() => loadNotificationProductImage(pool, config, fields), notificationId)
+  const image = preview.image
   const imageKey = notification.feishu_image_key ?? (image ? await uploadMessageImage(config, image) : null)
   if (imageKey && !notification.feishu_image_key) {
     await pool.query('UPDATE notifications SET feishu_image_key = $2 WHERE id = $1', [notificationId, imageKey])
@@ -67,6 +69,7 @@ async function sendLaborReviewCard(
     submittedAt: notification.created_at,
     actionUrl,
     urgent,
+    imageUnavailable: preview.unavailable,
   }), `aibj-${notificationId}`)
 }
 

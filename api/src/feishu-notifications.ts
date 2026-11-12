@@ -10,6 +10,7 @@ import { sendBusinessNotification } from './feishu-business-notifications.js'
 import { sendInteractiveMessage, sendMessageUrgentApp, uploadMessageImage } from './feishu-notification-delivery.js'
 import { quotePayloadFields } from './quote-payload.js'
 import { personUnionIdSql } from './quote-store-records.js'
+import { notificationImageExtra } from './notification-image-context.js'
 import { readResponseBufferWithLimit } from './response-body.js'
 export { sendInteractiveChatMessage, sendInteractiveMessage, sendMessageUrgentApp, sendTextMessage, uploadMessageImage } from './feishu-notification-delivery.js'
 export { projectNotificationToFeishu, syncNotificationTypesToFeishu } from './feishu-notification-projection.js'
@@ -116,7 +117,7 @@ export async function loadNotificationProductImage(pool: Pool, config: AppConfig
   }
   const fileToken = notificationText(first.file_token)
   if (!fileToken) return null
-  const response = await downloadQuoteImage(config, fileToken)
+  const response = await downloadQuoteImage(config, fileToken, notificationImageExtra(first))
   return { filename: notificationText(first.name) || 'product-image', contentType: response.headers.get('content-type') || 'application/octet-stream', buffer: await readResponseBufferWithLimit(response, MAX_IMAGE_UPLOAD_BYTES) }
 }
 
