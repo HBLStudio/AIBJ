@@ -37,7 +37,7 @@ test('inventory image preparation reports missing, corrupt and failed attachment
     (name) => { failures.push(name) },
   )
   assert.equal(result.images.length, 1)
-  assert.deepEqual({ width: result.images[0]!.width, height: result.images[0]!.height }, { width: 480, height: 240 })
+  assert.deepEqual({ width: result.images[0]!.width, height: result.images[0]!.height }, { width: 1000, height: 500 })
   assert.deepEqual(failures, ['missing.png', 'corrupt.png', 'offline.png', 'empty.png'])
   for (const name of failures) assert.ok(result.text.includes(`${name}（图片未导出`))
 })
@@ -47,4 +47,23 @@ test('empty inventory image groups remain blank and unnamed failures use a reada
   const result = await prepareProductionInventoryImages([{ fileToken: 'missing' }], async () => null)
   assert.match(result.text, /^图片1（图片未导出/)
   assert.doesNotMatch(result.text, /missing/)
+})
+
+test('inventory export preserves full decoded pixels and orientation for PNG, JPEG and WebP', async () => {
+  const pattern = Buffer.from(`<svg width="605" height="582"><rect width="605" height="582" fill="white"/><path d="M1 1L604 581M604 1L1 581" stroke="black"/><text x="100" y="200" font-size="16">GSE2377-14K 4.3mm</text></svg>`)
+  for (const format of ['png', 'jpeg', 'webp'] as const) {
+    const source = await sharp(pattern)[format]().toBuffer()
+    const result = await prepareProductionInventoryImages([{ fileToken: format }], async () => source)
+    const embedded = result.images[0]!
+    assert.equal(embedded.width, 605, format)
+    assert.equal(embedded.height, 582, format)
+    assert.equal((await sharp(embedded.buffer).metadata()).format, 'png')
+    assert.deepEqual(await sharp(embedded.buffer).ensureAlpha().raw().toBuffer(),
+      await sharp(source).rotate().ensureAlpha().raw().toBuffer(), format)
+  }
+  const rotated = await sharp(pattern).jpeg().withMetadata({ orientation: 6 }).toBuffer()
+  const result = await prepareProductionInventoryImages([{ fileToken: 'rotated' }], async () => rotated)
+  assert.equal(result.images[0]!.width, 582)
+  assert.equal(result.images[0]!.height, 605)
+  assert.deepEqual(await sharp(result.images[0]!.buffer).raw().toBuffer(), await sharp(rotated).rotate().raw().toBuffer())
 })

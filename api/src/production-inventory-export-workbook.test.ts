@@ -6,7 +6,7 @@ import sharp from 'sharp'
 import { createProductionInventoryWorkbook } from './production-inventory-export-workbook.js'
 
 const attachment = (fileToken: string) => ({ fileToken, name: `${fileToken}.png` })
-const image = () => sharp({ create: { width: 120, height: 60, channels: 4, background: '#288760' } }).png().toBuffer()
+const image = () => sharp({ create: { width: 1200, height: 600, channels: 4, background: '#288760' } }).png().toBuffer()
 
 test('inventory export embeds every product, CAD and LOGO image separately in its own column', async () => {
   const buffer = await image()
@@ -44,8 +44,8 @@ test('inventory export embeds every product, CAD and LOGO image separately in it
   for (const picture of sheet.getImages()) {
     const media = workbook.getImage(picture.imageId as unknown as number)
     const metadata = await sharp(Buffer.from(media.buffer!)).metadata()
-    assert.equal(metadata.width, 120)
-    assert.equal(metadata.height, 60)
+    assert.equal(metadata.width, 1200)
+    assert.equal(metadata.height, 600)
   }
   assert.equal(sheet.getColumn('E').width, sheet.getColumn('D').width)
   assert.deepEqual(sheet.getCell('E1').style, sheet.getCell('D1').style)

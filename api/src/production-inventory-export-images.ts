@@ -16,7 +16,6 @@ export async function prepareProductionInventoryImages(
       const source = await load(ref)
       if (!source?.length) throw new Error('image_unavailable')
       const { data, info } = await sharp(source).rotate()
-        .resize({ width: 480, height: 320, fit: 'inside', withoutEnlargement: true })
         .png().toBuffer({ resolveWithObject: true })
       images.push({ buffer: data, width: info.width, height: info.height })
     } catch {
