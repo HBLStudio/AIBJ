@@ -47,7 +47,7 @@ productionExtraColumnExpressions.laborFlow = { expression: laborFlowSql, type: '
 export function productionListExtraPayloadSql(canSeeSupplier: boolean, canSeeConfirmedLaborFee = canSeeSupplier) {
   const fields = [...productionListTextFields, ...productionListNumberFields, ...productionListBooleanFields, ...productionListAttachmentFields]
     .filter((field) => productionListFieldVisible(field, canSeeSupplier, canSeeConfirmedLaborFee))
-  return `jsonb_build_object(${fields.map((field) => {
+  return `jsonb_build_object('designSourceSync', po.payload->'designSourceSync', ${fields.map((field) => {
     if (Object.hasOwn(workflowAttachmentLabels, field)) return "'" + field + "', " + workflowAttachmentSql(field)
     if (field === 'laborFlow') return `'laborFlow', to_jsonb(${laborFlowSql})`
     if (field === 'style') return `'style', to_jsonb(${productionListStyleSql})`

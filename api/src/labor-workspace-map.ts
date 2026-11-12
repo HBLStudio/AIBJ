@@ -16,6 +16,7 @@ import { laborCastingWeightValue } from './labor-casting-weight.js'
 import { laborBusinessNote } from './labor-business-note.js'
 import type { QuoteDetailRow } from './quote-detail-rows.js'
 import { legacyLaborDetailUrl } from '../../shared/legacy-quote.js'
+import { legacyReadDetailUrl } from './legacy-record-links.js'
 import { buildQuoteExportRow } from './quote-export-row.js'
 import type { LaborQueryRow, QueueRow } from './labor-workspace-access.js'
 import { isDirectDesignDevLaborEntry } from './labor-local-delete-policy.js'
@@ -125,7 +126,7 @@ export function mapLaborList(row: LaborQueryRow, imageBase = '/api/labor-fee-con
     businessId: row.business_id ?? null,
     feishuRecordId: row.feishu_record_id,
     legacyLaborId: row.legacy_labor_id ?? null,
-    legacyLaborUrl: legacyLaborDetailUrl(process.env.LEGACY_QUOTE_PUBLIC_BASE_URL, row.legacy_labor_id),
+    legacyLaborUrl: legacyReadDetailUrl('labor', row.legacy_labor_id, legacyLaborDetailUrl(process.env.LEGACY_QUOTE_PUBLIC_BASE_URL, row.legacy_labor_id)),
     productionRecordId: row.production_record_id,
     relatedQuoteId: laborRelatedQuoteId(fields),
     relatedQuoteBusinessId: row.related_quote_business_id ?? null,

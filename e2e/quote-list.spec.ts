@@ -1,4 +1,5 @@
-﻿import { expect, test } from '@playwright/test'
+import { expectWorkspaceCondition } from './workspace-condition-assertions'
+import { expect, test } from '@playwright/test'
 import { clickOpensNewTab, pressOpensNewTab } from './newTab'
 import { expectMaterialStyleCell, expectQuoteListShortCellsCentered, expectWorkspaceIdentityColumnsFrozen, scrollWorkspaceFilterTriggerIntoView } from './workspaceFreeze'
 
@@ -962,7 +963,7 @@ test('filters and sorts fused progress fields from the workflow column', async (
   await expect.poll(() => quoteRequests.length).toBeGreaterThan(1)
   const filters = JSON.parse(new URL(quoteRequests.at(-1)!).searchParams.get('columnFilters') ?? '[]')
   expect(filters).toEqual([expect.objectContaining({ field: 'salesperson', values: ['测试业务员'] })])
-  await expect(page.getByLabel('已应用筛选和排序')).toContainText('业务员：测试业务员')
+  await expectWorkspaceCondition(page, '业务员：测试业务员')
 
   await progressFilter.click()
   const opened = page.getByRole('dialog', { name: '流程进度筛选' })
@@ -974,7 +975,7 @@ test('filters and sorts fused progress fields from the workflow column', async (
     return url ? new URL(url).searchParams.get('sortField') : null
   }).toBe('submittedAt')
   expect(new URL(quoteRequests.at(-1)!).searchParams.get('sortDirection')).toBe('desc')
-  await expect(page.getByLabel('已应用筛选和排序')).toContainText('创建时间')
+  await expectWorkspaceCondition(page, '创建时间')
 })
 
 test('quoter list leaves the default shared order to the server', async ({ page }) => {
@@ -1014,7 +1015,7 @@ test('filters material and style together from one column control', async ({ pag
   await expect.poll(() => quoteRequests.length).toBeGreaterThan(1)
   const filters = JSON.parse(new URL(quoteRequests.at(-1)!).searchParams.get('columnFilters') ?? '[]')
   expect(filters).toEqual([expect.objectContaining({ field: 'materialStyle', values: ['S925'], secondaryValues: ['戒指'] })])
-  await expect(page.getByLabel('已应用筛选和排序')).toContainText('材质·款式：S925 · 戒指')
+  await expectWorkspaceCondition(page, '材质·款式：S925 · 戒指')
 })
 
 test('searches, filters and sorts jewelry quote SKU', async ({ page }) => {
@@ -1043,11 +1044,11 @@ test('searches, filters and sorts jewelry quote SKU', async ({ page }) => {
   await expect.poll(() => quoteRequests.length).toBeGreaterThan(1)
   const filters = JSON.parse(new URL(quoteRequests.at(-1)!).searchParams.get('columnFilters') ?? '[]')
   expect(filters).toEqual([expect.objectContaining({ field: 'sku', values: ['GZR'] })])
-  await expect(page.getByLabel('已应用筛选和排序')).toContainText('SKU：GZR')
+  await expectWorkspaceCondition(page, 'SKU：GZR')
 
   await skuTrigger.click()
   await page.getByRole('dialog', { name: '列筛选' }).getByRole('button', { name: '升序' }).click()
-  await expect(page.getByLabel('已应用筛选和排序')).toContainText('SKU：升序')
+  await expectWorkspaceCondition(page, 'SKU：升序')
   await expect.poll(() => new URL(quoteRequests.at(-1)!).searchParams.get('sortField')).toBe('sku')
 })
 
@@ -1089,11 +1090,11 @@ test('filters and sorts jewelry quote quoter like salesperson', async ({ page })
   await expect.poll(() => quoteRequests.length).toBeGreaterThan(1)
   const filters = JSON.parse(new URL(quoteRequests.at(-1)!).searchParams.get('columnFilters') ?? '[]')
   expect(filters).toEqual([expect.objectContaining({ field: 'quoter', values: ['测试报价员'] })])
-  await expect(page.getByLabel('已应用筛选和排序')).toContainText('报价员：测试报价员')
+  await expectWorkspaceCondition(page, '报价员：测试报价员')
 
   await quoterTrigger.click()
   await page.getByRole('dialog', { name: '列筛选' }).getByRole('button', { name: '升序' }).click()
-  await expect(page.getByLabel('已应用筛选和排序')).toContainText('报价员：升序')
+  await expectWorkspaceCondition(page, '报价员：升序')
   await expect.poll(() => new URL(quoteRequests.at(-1)!).searchParams.get('sortField')).toBe('quoter')
 })
 
@@ -1795,11 +1796,11 @@ test('restores list slice, page, filters and sort when returning home from a quo
   await filter.getByRole('button', { name: '材质', exact: true }).click()
   await filter.getByRole('checkbox', { name: 'S925', exact: true }).check()
   await filter.getByRole('button', { name: '应用' }).click()
-  await expect(page.getByLabel('已应用筛选和排序')).toContainText('材质·款式：S925')
+  await expectWorkspaceCondition(page, '材质·款式：S925')
 
   await page.getByRole('button', { name: '筛选材质·款式' }).click()
   await page.getByRole('dialog', { name: '列筛选' }).getByRole('button', { name: '降序' }).click()
-  await expect(page.getByLabel('已应用筛选和排序')).toContainText('材质·款式：降序')
+  await expectWorkspaceCondition(page, '材质·款式：降序')
 
   await page.getByRole('button', { name: '下一页' }).click()
   await expect.poll(() => new URL(quoteRequests.at(-1)!).searchParams.get('page')).toBe('2')
@@ -1815,8 +1816,8 @@ test('restores list slice, page, filters and sort when returning home from a quo
   await expect(page.getByRole('button', { name: /报价审核/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('group', { name: '第 2 / 3 页' })).toBeVisible()
   await expect(page.getByRole('textbox', { name: '页码' })).toHaveValue('2')
-  await expect(page.getByLabel('已应用筛选和排序')).toContainText('材质·款式：S925')
-  await expect(page.getByLabel('已应用筛选和排序')).toContainText('材质·款式：降序')
+  await expectWorkspaceCondition(page, '材质·款式：S925')
+  await expectWorkspaceCondition(page, '材质·款式：降序')
   await expect.poll(() => {
     const url = [...quoteRequests].reverse().find((item) => item.includes('/api/quotes?'))
     return url ? new URL(url).searchParams.get('page') : null

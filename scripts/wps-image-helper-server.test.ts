@@ -2,6 +2,39 @@ import assert from 'node:assert/strict'
 import type { AddressInfo } from 'node:net'
 import { request } from 'node:http'
 import test from 'node:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+async function persistentHelper(t: test.TestContext, extra: Record<string, unknown> = {}) {
+  const { createWpsHelperServer } = await import('./wps-image-helper-server')
+  const { createWpsHelperSettingsStore } = await import('./wps-image-helper-settings')
+  const origin = 'https://quote.example', other = 'https://other.example'
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'wps-trust-'))
+  const settings = createWpsHelperSettingsStore(path.join(directory, 'settings.json'), [origin, other])
+  const server = createWpsHelperServer({ origins: [origin, other], settings, read: async () => [], ...extra })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  t.after(async () => {
+    server.closeAllConnections()
+    await new Promise<void>(resolve => server.close(() => resolve()))
+    rmSync(directory, { recursive: true, force: true })
+  })
+  const post = (route: string, value: unknown = {}, source = origin, token = '') => fetch(base + route, {
+    method: 'POST', headers: { Origin: source, 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    body: JSON.stringify(value),
+  })
+  const nonce = async (site = '') => {
+    const html = await (await fetch(base + (site ? '/authorize?origin=' + encodeURIComponent(site) : '/'))).text()
+    return /data-nonce="([a-f0-9]+)"/.exec(html)![1]!
+  }
+  const grant = async (remember = true, site = origin) => {
+    const response = await post('/grant', { origin: site, nonce: await nonce(site), remember }, base)
+    assert.equal(response.status, 200)
+    return (await response.json() as { token: string }).token
+  }
+  return { directory, settings, origin, other, server, base, post, nonce, grant }
+}
 
 test('helper requires exact public origin, explicit one-time local approval and revocable temporary token', async () => {
   const { createWpsHelperServer } = await import('./wps-image-helper-server')
@@ -120,4 +153,237 @@ test('unused approval pages, idle tokens and maximum lifetime expire independent
     now = created + 8 * 3600_000 + 1
     assert.equal((await images(live.token)).status, 401)
   } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())) }
+})
+
+test('remembered exact origins recover sessions after idle expiry and restart without clipboard reads', async t => {
+  let now = 0
+  const h = await persistentHelper(t, { now: () => now, read: async () => { assert.fail('must not read clipboard'); return [] } })
+  assert.equal((await (await fetch(h.base + '/health')).json() as { version: string }).version, '1.1.0')
+  assert.equal((await h.post('/session')).status, 401)
+  assert.equal((await h.post('/session', {}, 'https://evil.example')).status, 403)
+  const preflight = await fetch(h.base + '/session', { method: 'OPTIONS', headers: { Origin: h.origin } })
+  assert.equal(preflight.status, 204)
+  const temporary = await h.grant(false)
+  assert.equal((await h.post('/session')).status, 401)
+  const remembered = await h.grant()
+  assert.deepEqual(h.settings.get().trustedOrigins, [h.origin])
+  now += 30 * 60_000 + 1
+  assert.equal((await h.post('/images', {}, h.origin, remembered)).status, 401)
+  assert.equal((await h.post('/images', {}, h.origin, temporary)).status, 401)
+  const recovered = await h.post('/session')
+  assert.equal(recovered.status, 200)
+  assert.match((await recovered.json() as { token: string }).token, /^[a-f0-9]{64}$/)
+  assert.equal((await h.post('/session', {}, h.other)).status, 401)
+  assert.equal((await h.post('/session', { remember: true })).status, 400)
+  const { createWpsHelperServer } = await import('./wps-image-helper-server')
+  const restarted = createWpsHelperServer({ origins: [h.origin], settings: h.settings, read: async () => { assert.fail('no initialization read'); return [] } })
+  await new Promise<void>(resolve => restarted.listen(0, '127.0.0.1', resolve))
+  try {
+    const base = `http://127.0.0.1:${(restarted.address() as AddressInfo).port}`
+    assert.equal((await fetch(base + '/session', { method: 'POST', headers: { Origin: h.origin, 'Content-Type': 'application/json' }, body: '{}' })).status, 200)
+  } finally { restarted.closeAllConnections(); await new Promise<void>(resolve => restarted.close(() => resolve())) }
+})
+
+test('revoking one token removes all same-origin tokens and persistent trust, preserving other sites', async t => {
+  let entered!: () => void, finish!: () => void
+  const started = new Promise<void>(resolve => { entered = resolve })
+  const pending = new Promise<void>(resolve => { finish = resolve })
+  t.after(() => finish())
+  const h = await persistentHelper(t, { read: async () => { entered(); await pending; return [{ base64: 'private' }] } })
+  const first = await h.grant(), second = await h.grant()
+  await h.grant(true, h.other)
+  const response = h.post('/images', {}, h.origin, second)
+  await started
+  assert.equal((await h.post('/revoke', {}, h.origin, first)).status, 200)
+  finish()
+  const result = await response
+  assert.equal(result.status, 401)
+  assert.doesNotMatch(await result.text(), /private/)
+  assert.equal((await h.post('/images', {}, h.origin, second)).status, 401)
+  assert.equal((await h.post('/session')).status, 401)
+  assert.equal((await h.post('/session', {}, h.other)).status, 200)
+  assert.deepEqual(h.settings.get().trustedOrigins, [h.other])
+})
+
+test('local management requires one-time home nonce, renders trust and calls startup callback', async t => {
+  const calls: boolean[] = []
+  const h = await persistentHelper(t, { setStartAtLogin: async (enabled: boolean) => { calls.push(enabled) } })
+  const token = await h.grant()
+  const page = await fetch(h.base + '/')
+  const html = await page.text()
+  assert.match(html, /记住的网站/)
+  assert.match(html, /https:\/\/quote\.example/)
+  assert.match(html, /撤销网站信任/)
+  assert.match(html, /开机启动/)
+  assert.match(html, /退出本次运行/)
+  assert.doesNotMatch(html, /退出助手并撤销全部授权/)
+  const nonce = await h.nonce()
+  assert.equal((await h.post('/startup', { nonce, enabled: true })).status, 403)
+  assert.equal((await h.post('/startup', { nonce, enabled: 'yes' }, h.base)).status, 400)
+  const valid = await h.nonce()
+  assert.equal((await h.post('/startup', { nonce: valid, enabled: true }, h.base)).status, 200)
+  assert.deepEqual(calls, [true])
+  assert.equal(h.settings.get().startAtLogin, true)
+  assert.equal((await h.post('/startup', { nonce: valid, enabled: false }, h.base)).status, 403)
+  assert.equal((await h.post('/startup', { nonce: await h.nonce(), enabled: false }, h.base)).status, 200)
+  assert.equal(h.settings.get().startAtLogin, false)
+  assert.equal((await h.post('/manage/revoke', { nonce: await h.nonce(), origin: h.origin }, h.base)).status, 200)
+  assert.equal((await h.post('/images', {}, h.origin, token)).status, 401)
+  assert.equal((await h.post('/session')).status, 401)
+  assert.deepEqual(h.settings.get().trustedOrigins, [])
+})
+
+test('local quit preserves remembered trust while blocking pending image response', async t => {
+  let entered!: () => void, finish!: () => void
+  const started = new Promise<void>(resolve => { entered = resolve })
+  const pending = new Promise<void>(resolve => { finish = resolve })
+  t.after(() => finish())
+  const h = await persistentHelper(t, { read: async () => { entered(); await pending; return [{ base64: 'private' }] } })
+  const token = await h.grant()
+  const response = h.post('/images', {}, h.origin, token)
+  await started
+  assert.equal((await h.post('/quit', { nonce: await h.nonce() }, h.base)).status, 200)
+  finish()
+  const result = await response
+  assert.equal(result.status, 401)
+  assert.doesNotMatch(await result.text(), /private/)
+  assert.deepEqual(h.settings.get().trustedOrigins, [h.origin])
+})
+
+test('grant checkbox is explicit and failed startup never saves success', async t => {
+  const h = await persistentHelper(t, { setStartAtLogin: async () => { throw new Error('private path') } })
+  const html = await (await fetch(h.base + '/authorize?origin=' + encodeURIComponent(h.origin))).text()
+  assert.match(html, /type="checkbox"/)
+  assert.match(html, /记住此网站/)
+  assert.doesNotMatch(html, /type="checkbox"[^>]*checked/)
+  const nonce = await h.nonce(h.origin)
+  assert.equal((await h.post('/grant', { origin: h.origin, nonce, remember: 'true' }, h.base)).status, 400)
+  assert.deepEqual(h.settings.get().trustedOrigins, [])
+  const failure = await h.post('/startup', { nonce: await h.nonce(), enabled: true }, h.base)
+  assert.equal(failure.status, 503)
+  assert.doesNotMatch(await failure.text(), /private path/)
+  assert.equal(h.settings.get().startAtLogin, false)
+})
+
+test('failed durable revocation blocks this run and leaves saved site available for retry', async t => {
+  const h = await persistentHelper(t)
+  const token = await h.grant()
+  const lock = path.join(h.directory, 'settings.json.lock')
+  writeFileSync(lock, 'busy')
+  assert.equal((await h.post('/revoke', {}, h.origin, token)).status, 503)
+  assert.equal((await h.post('/session')).status, 401)
+  assert.equal((await h.post('/images', {}, h.origin, token)).status, 401)
+  const html = await (await fetch(h.base + '/')).text()
+  assert.match(html, /https:\/\/quote\.example/)
+  rmSync(lock)
+  assert.equal((await h.post('/manage/revoke', { nonce: await h.nonce(), origin: h.origin }, h.base)).status, 200)
+  assert.deepEqual(h.settings.get().trustedOrigins, [])
+})
+
+test('revocation during a delayed request body prevents starting any clipboard read', async t => {
+  const h = await persistentHelper(t, { read: async () => { assert.fail('revoked body must not read clipboard'); return [] } })
+  const token = await h.grant()
+  const req = request(h.base + '/images', { method: 'POST', headers: {
+    Origin: h.origin, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'Content-Length': 2,
+  } })
+  const result = new Promise<number>((resolve, reject) => {
+    req.on('response', res => { res.resume(); resolve(res.statusCode!) })
+    req.on('error', reject)
+  })
+  req.write('{')
+  // Receiving the revoke response ensures the complete image body arrives only after revocation.
+  assert.equal((await h.post('/revoke', {}, h.origin, token)).status, 200)
+  req.end('}')
+  assert.equal(await result, 401)
+})
+
+test('session and confirmation limits remain bounded and expire without reading clipboard', async t => {
+  let now = 0
+  const h = await persistentHelper(t, { now: () => now, read: async () => { assert.fail('must not read'); return [] } })
+  await h.grant()
+  for (let i = 1; i < 100; i++) assert.equal((await h.post('/session')).status, 200)
+  assert.equal((await h.post('/session')).status, 429)
+  now += 30 * 60_000 + 1
+  assert.equal((await h.post('/session')).status, 200)
+  for (let i = 0; i < 100; i++) assert.equal((await fetch(h.base + '/')).status, 200)
+  assert.equal((await fetch(h.base + '/')).status, 429)
+  now += 120_001
+  assert.equal((await fetch(h.base + '/')).status, 200)
+})
+
+test('corrupt settings refuse new sessions or approval without clipboard reads or data loss', async t => {
+  const h = await persistentHelper(t, { read: async () => { assert.fail('must not read'); return [] } })
+  const nonce = await h.nonce(h.origin)
+  writeFileSync(path.join(h.directory, 'settings.json'), '{')
+  assert.equal((await h.post('/session')).status, 503)
+  assert.equal((await h.post('/grant', { origin: h.origin, nonce, remember: true }, h.base)).status, 503)
+  assert.equal((await fetch(h.base + '/')).status, 503)
+  assert.equal((await fetch(h.base + '/health')).status, 200)
+})
+
+test('revoke invalidates pending approval nonce and delayed recovery session before they can issue tokens', async t => {
+  const h = await persistentHelper(t, { read: async () => { assert.fail('must not read'); return [] } })
+  const token = await h.grant(), nonce = await h.nonce(h.origin)
+  const delayed = (route: string, value: unknown, source: string) => {
+    const text = JSON.stringify(value)
+    const req = request(h.base + route, { method: 'POST', headers: {
+      Origin: source, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(text),
+    } })
+    const response = new Promise<number>((resolve, reject) => {
+      req.on('response', res => { res.resume(); resolve(res.statusCode!) })
+      req.on('error', reject)
+    })
+    req.write(text.slice(0, -1))
+    return { finish: () => req.end(text.slice(-1)), response }
+  }
+  const grant = delayed('/grant', { origin: h.origin, nonce, remember: true }, h.base)
+  const session = delayed('/session', {}, h.origin)
+  assert.equal((await h.post('/revoke', {}, h.origin, token)).status, 200)
+  grant.finish(); session.finish()
+  assert.equal(await grant.response, 403)
+  assert.equal(await session.response, 401)
+  assert.equal((await h.post('/grant', { origin: h.origin, nonce, remember: true }, h.base)).status, 403)
+  assert.deepEqual(h.settings.get().trustedOrigins, [])
+  assert.equal((await h.post('/session')).status, 401)
+})
+
+test('startup callback completion preserves a concurrent revocation and excludes a second startup change', async t => {
+  let entered!: () => void, finish!: () => void
+  const started = new Promise<void>(resolve => { entered = resolve })
+  const pending = new Promise<void>(resolve => { finish = resolve })
+  t.after(() => finish())
+  const h = await persistentHelper(t, { setStartAtLogin: async () => { entered(); await pending } })
+  const token = await h.grant()
+  const startup = h.post('/startup', { nonce: await h.nonce(), enabled: true }, h.base)
+  await started
+  assert.equal((await h.post('/startup', { nonce: await h.nonce(), enabled: false }, h.base)).status, 409)
+  const accepted = new Promise<void>(resolve => h.server.once('request', () => resolve()))
+  const revoke = h.post('/revoke', {}, h.origin, token)
+  await accepted
+  finish()
+  assert.equal((await revoke).status, 200)
+  assert.equal((await startup).status, 200)
+  assert.deepEqual(h.settings.get(), { version: 1, trustedOrigins: [], startAtLogin: true })
+  assert.equal((await h.post('/session')).status, 401)
+})
+
+test('queued remembered grant cannot restore trust after revocation while a management write is pending', async t => {
+  let entered!: () => void, finish!: () => void
+  const started = new Promise<void>(resolve => { entered = resolve })
+  const pending = new Promise<void>(resolve => { finish = resolve })
+  t.after(() => finish())
+  const h = await persistentHelper(t, { setStartAtLogin: async () => { entered(); await pending } })
+  const token = await h.grant(), nonce = await h.nonce(h.origin)
+  const startup = h.post('/startup', { nonce: await h.nonce(), enabled: true }, h.base)
+  await started
+  const grant = h.post('/grant', { origin: h.origin, nonce, remember: true }, h.base)
+  assert.equal((await h.post('/grant', { origin: h.origin, nonce, remember: true }, h.base)).status, 403)
+  const accepted = new Promise<void>(resolve => h.server.once('request', () => resolve()))
+  const revoke = h.post('/revoke', {}, h.origin, token)
+  await accepted
+  finish()
+  assert.equal((await startup).status, 200)
+  assert.equal((await grant).status, 403)
+  assert.equal((await revoke).status, 200)
+  assert.equal((await h.post('/session')).status, 401)
 })

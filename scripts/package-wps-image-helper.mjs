@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
-import { readFile, writeFile, mkdir, access } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, access, readdir } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -17,21 +17,30 @@ export async function packageWpsImageHelper(outputDirectory = path.join(root, 'w
   const nodePath = process.execPath
   const version = execFileSync(nodePath, ['--version'], { encoding: 'utf8' }).trim()
   if (!/^v\d+\.\d+\.\d+$/.test(version)) throw new Error('Node版本无法核对')
+  const serverSource = await readFile(path.join(root, 'scripts/wps-image-helper-server.ts'), 'utf8')
+  const helperVersion = serverSource.match(/export const WPS_HELPER_VERSION = ['"](\d+\.\d+\.\d+)['"]/)?.[1]
+  if (!helperVersion) throw new Error('无法核对图片助手服务版本，停止打包')
   const bundled = await build({ entryPoints: [path.join(root, 'scripts/wps-image-helper.ts')], bundle: true, platform: 'node', format: 'esm', target: 'node22', write: false, logLevel: 'silent' })
   const files = new Map()
   files.set('helper.mjs', Buffer.from(bundled.outputFiles[0].contents))
   files.set('node.exe', await readFile(nodePath))
   const sourceDirectory = path.join(root, 'scripts/windows/wps-helper')
-  for (const file of ['安装图片助手.cmd', 'Install-AIBJWpsImageHelper.ps1', 'Start-AIBJWpsImageHelper.ps1', '使用说明.txt']) {
+  for (const file of (await readdir(sourceDirectory)).sort()) {
+    if (!/\.(?:ps1|cmd|vbs|txt)$/.test(file)) throw new Error(`图片助手脚本目录包含未声明文件：${file}`)
     const bytes = await readFile(path.join(sourceDirectory, file))
-    files.set(file, file.endsWith('.ps1') ? Buffer.concat([Buffer.from([239, 187, 191]), bytes]) : bytes)
+    files.set(file, file.endsWith('.ps1') ? Buffer.concat([Buffer.from([239, 187, 191]), Buffer.from(bytes.toString('utf8').replace(/^\uFEFF/, ''))]) : bytes)
+  }
+  // Management callbacks run beside the bundled clipboard adapter. Both copies
+  // share the same source; -InstallRoot resolves the active version to its root.
+  for (const file of ['Set-AIBJWpsImageHelperStartup.ps1', 'WpsImageHelper.Common.ps1']) {
+    files.set(`windows/${file}`, files.get(file))
   }
   files.set('windows/Read-AIBJWpsClipboard.ps1', Buffer.concat([Buffer.from([239, 187, 191]), await readFile(path.join(root, 'scripts/windows/Read-AIBJWpsClipboard.ps1'))]))
   // esbuild bundles the same trusted config; do not read deployment secrets.
   const configSource = await readFile(path.join(root, 'scripts/wps-image-helper-config.ts'), 'utf8')
   const origins = [...configSource.matchAll(/'(https?:\/\/[^']+)'/g)].map(match => match[1])
   files.set('config.json', Buffer.from(JSON.stringify({ origins }, null, 2)))
-  const manifest = { version: '1.0.0', architecture: 'x64', nodeVersion: version, files: [...files].map(([name, bytes]) => ({ path: name, sha256: sha(bytes), size: bytes.length })) }
+  const manifest = { version: helperVersion, architecture: 'x64', nodeVersion: version, files: [...files].map(([name, bytes]) => ({ path: name, sha256: sha(bytes), size: bytes.length })) }
   const inputHash = sha(Buffer.from(JSON.stringify(manifest)))
   await mkdir(outputDirectory, { recursive: true })
   const zipPath = path.join(outputDirectory, 'AIBJ-WPS-Image-Helper.zip')

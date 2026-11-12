@@ -6,7 +6,8 @@ const colleague = { unionId: 'employee', name: '徐晓昀', avatarUrl: null, isA
 const managerW = { unionId: 'manager-w', name: '王沈翔', avatarUrl: null, isActive: true }
 const image = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#087f68"/><circle cx="20" cy="15" r="7" fill="#e7ddc8"/></svg>'
 
-async function setup(page: Page, isManager: boolean) {
+async function setup(page: Page, isManager: boolean, tableCategory = category) {
+  const category = tableCategory
   let canEdit = false
   let editors = [colleague]
   const writes: unknown[] = []
@@ -104,4 +105,47 @@ test('failed save keeps permissions visible and offers a retry without claiming 
   await expect(dialog.getByRole('alert')).toContainText('权限保存失败')
   await expect(page.getByRole('button', { name: '新增', exact: true })).toBeDisabled()
   await expect(dialog.getByRole('button', { name: '添加黄彬琳为可编辑人员' })).toBeEnabled()
+})
+
+test('supplier roster excludes sales candidates and marks old grants invalid while allowing removal and retry', async ({ page }) => {
+  const roster = '供应商花名册'
+  await setup(page, true, roster)
+  const oldSales = { ...colleague, authorizationBlocked: true }
+  let retained = true
+  let fail = true
+  const writes: unknown[] = []
+  await page.route('**/api/data/tables/*/permissions', async route => {
+    if (route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON()
+      writes.push(body)
+      if (fail) { fail = false; return route.fulfill({ status: 503, json: { error: 'data_table_permission_save_failed' } }) }
+      retained = false
+      return route.fulfill({ json: { ok: true } })
+    }
+    return route.fulfill({ json: { readers: retained ? [oldSales] : [], editors: [], managers: [{ ...manager, authorizationBlocked: true }, managerW] } })
+  })
+  let searchedCategory: string | null = null
+  await page.route('**/api/data/permission-people?*', route => {
+    searchedCategory = new URL(route.request().url()).searchParams.get('category')
+    return route.fulfill({ json: { users: [] } })
+  })
+  await page.getByRole('button', { name: '权限配置', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: roster + ' · 权限配置' })
+  await expect(dialog.getByText('业务员，授权已失效', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('业务员，本表无权限', { exact: true })).toBeVisible()
+  await expect(dialog).toContainText('已有授权不再生效')
+  await expect(dialog).not.toContainText('管理者始终可读所有表')
+  await dialog.getByPlaceholder('搜索在职人员姓名').fill('徐')
+  await expect(dialog.getByText('没有可添加的匹配人员')).toBeVisible()
+  expect(searchedCategory).toBe(roster)
+  await expect(dialog.getByRole('button', { name: '添加徐晓昀为可阅读人员' })).toHaveCount(0)
+  await page.screenshot({ path: `outputs/supplier-roster-permissions-${test.info().project.name}.png`, fullPage: true })
+  const remove = dialog.getByRole('button', { name: '移除徐晓昀的阅读权限' })
+  await remove.click()
+  await expect(dialog.getByRole('alert')).toContainText('权限保存失败')
+  await expect(remove).toBeEnabled()
+  await remove.click()
+  await expect(remove).toHaveCount(0)
+  await expect(dialog.getByText('暂无单独授权人员')).toBeVisible()
+  expect(writes).toEqual(Array(2).fill({ unionId: colleague.unionId, permission: 'read', enabled: false }))
 })

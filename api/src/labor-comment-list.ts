@@ -5,6 +5,7 @@ import { applyLaborNoteAuthor, payloadFieldText, payloadFields } from './new-quo
 import { loadMappedQuoteComment } from './quote-comment-query.js'
 import { resolveLocalPeople } from './user-profiles.js'
 import { loadLocalLaborQuote } from './labor-local-quote.js'
+import { LEGACY_LABOR_QUOTER_NOTE_SOURCE, loadLegacyLaborQuoterNote } from './labor-legacy-quoter-note.js'
 
 type AttachmentRow = { asset_id?: string; original_name?: string; content_type?: string | null }
 type MentionRow = { unionId?: string; name?: string }
@@ -70,6 +71,7 @@ export async function findLaborCommentMutationTarget(
   fieldsPayload: unknown,
   commentId: string,
 ): Promise<LaborCommentMutationTarget | null> {
+  if (commentId.startsWith('legacy-labor-quoter-note:')) return null
   const labor = await pool.query<{ id: string }>(
     `SELECT id FROM labor_comments WHERE id = $1 AND labor_fee_confirmation_id = $2 LIMIT 1`,
     [commentId, laborId],
@@ -168,7 +170,9 @@ export async function listLaborWorkspaceComments(
   const quoterUnionIds = options?.viewerIsBoss
     ? (options.quoterUnionIds ?? await loadActiveQuoterUnionIds(pool))
     : options?.quoterUnionIds
-  const comments = [...laborComments.rows, ...quoteComments]
+  const existingComments = [...laborComments.rows, ...quoteComments]
+  const historicalNote = await loadLegacyLaborQuoterNote(pool, laborId, fields, laborComments.rows)
+  const comments = [...existingComments, ...(historicalNote ? [historicalNote] : [])]
     .filter((comment) => !options?.hideInternalNotes || (comment.commentType !== 'business_note' && comment.commentType !== 'follower_note'))
     .filter((comment) => !options?.hideProjectedBusinessNote || comment.commentType !== 'business_note'
       || comment.sourceKey !== 'business_note' || asArray<AttachmentRow>(comment.attachments).length > 0)
@@ -201,7 +205,8 @@ export async function listLaborWorkspaceComments(
       }
     })
     .sort((a, b) => commentTimestamp(a.createdAt) - commentTimestamp(b.createdAt) || a.id.localeCompare(b.id))
-  const people = comments.map((comment) => ({ unionId: comment.authorUnionId, name: comment.authorName, avatarUrl: comment.authorAvatarUrl }))
+  const people = comments.map((comment) => comment.sourceKey === LEGACY_LABOR_QUOTER_NOTE_SOURCE
+    ? null : { unionId: comment.authorUnionId, name: comment.authorName, avatarUrl: comment.authorAvatarUrl })
   await resolveLocalPeople(pool, people)
   comments.forEach((comment, index) => {
     comment.authorUnionId = people[index]?.unionId ?? null

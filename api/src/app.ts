@@ -8,8 +8,9 @@ import swaggerUi from '@fastify/swagger-ui'
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
-import { checkDb } from '../../shared/db.js'
+import { checkReadiness } from './readiness-check.js'
 import { registerFeishuAuth } from './feishu-auth.js'
+import { registerLegacyRecordRoutes } from './legacy-record-routes.js'
 import { registerQuoteRoutes } from './quotes.js'
 import { registerQuoteListRoutes } from './quote-list-routes.js'
 import { registerQuoteEventRoutes } from './quote-sse-routes.js'
@@ -196,6 +197,7 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
     await app.register(swaggerUi, { routePrefix: '/docs' })
   }
   await registerFeishuAuth(app, config, pool)
+  await registerLegacyRecordRoutes(app, config, pool)
   await registerQuoteListRoutes(app, config, pool)
   await registerPublicQuoteApi(app, config, pool)
   await registerQuoteEventRoutes(app, config, pool)
@@ -255,10 +257,10 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
     },
   }, async () => ({ status: 'ok' }))
 
-  app.get('/readyz', async (_request, reply) => {
+  app.get('/readyz', async (request, reply) => {
     if (draining) return reply.code(503).send({ status: 'not_ready', reason: 'server_draining' })
     if (!pool) return reply.code(503).send({ status: 'not_ready', reason: 'database_not_configured' })
-    const database = await checkDb(pool)
+    const database = await checkReadiness(pool, request.log)
     if (!database.ok) return reply.code(503).send({ status: 'not_ready', reason: 'database_unavailable' })
     return {
       status: 'ready',

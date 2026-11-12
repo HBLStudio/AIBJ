@@ -35,6 +35,7 @@ import {
 import { createProductionCustomExportWorkbook, ProductionCustomExportTooLargeError } from './production-custom-export-workbook.js'
 import { loadProductionCustomExportAttachment } from './production-custom-export-images.js'
 import { productionCustomExportCells, productionCustomExportSource } from './production-custom-export-values.js'
+import { productionPushedAtSql } from './production-pushed-at.js'
 
 const fieldSchema = z.array(z.string().trim().min(1).max(100)).min(1).max(PRODUCTION_CUSTOM_EXPORT_FIELDS.length)
 const preferenceSchema = z.object({ fields: fieldSchema }).strict()
@@ -119,6 +120,7 @@ export async function loadProductionCustomExportRows(pool: Pool, config: AppConf
             follower.name AS handler_name, sales.name AS salesperson_name, quoter.name AS quoter_name,
             purchaser.name AS purchaser_name, ${supplierSql} AS supplier, po.created_at::text AS created_at,
             po.updated_at::text AS updated_at,
+            (${productionPushedAtSql})::text AS pushed_at,
             CASE WHEN COALESCE(current_pq.ambiguous, false) THEN '关联工费记录不唯一' ELSE current_pq.contract_status END AS contract_status,
             current_pq.labor_status,
             po.cad_result, po.sample_result, po.remake_result, po.shipped, po.void_status,

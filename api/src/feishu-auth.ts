@@ -35,6 +35,7 @@ function oauthStateCookieName(config: AppConfig) {
 
 function clearOAuthStateCookie(config: AppConfig, reply: { clearCookie: (name: string, options: { path: string }) => unknown }) {
   reply.clearCookie(oauthStateCookieName(config), { path: '/api/auth/feishu' })
+  reply.clearCookie(`${config.AUTH_SESSION_COOKIE}_oauth_recovery`, { path: '/api/auth/feishu' })
 }
 
 function isConfigured(config: AppConfig) {
@@ -178,6 +179,14 @@ export async function registerFeishuAuth(app: FastifyInstance, config: AppConfig
       path: '/api/auth/feishu',
       maxAge: STATE_TTL_MS / 1000,
     })
+    if ((request.query as { recover?: string }).recover === '1') {
+      reply.setCookie(`${config.AUTH_SESSION_COOKIE}_oauth_recovery`, state, {
+        httpOnly: true, sameSite: 'lax', secure: config.NODE_ENV === 'production',
+        path: '/api/auth/feishu', maxAge: STATE_TTL_MS / 1000,
+      })
+    } else {
+      reply.clearCookie(`${config.AUTH_SESSION_COOKIE}_oauth_recovery`, { path: '/api/auth/feishu' })
+    }
     const params = new URLSearchParams({ app_id: config.FEISHU_APP_ID!, redirect_uri: redirectUri, state })
     return reply.redirect(`https://open.feishu.cn/open-apis/authen/v1/authorize?${params}`)
   })
@@ -207,7 +216,8 @@ export async function registerFeishuAuth(app: FastifyInstance, config: AppConfig
         [sessionId, user.unionId, user.name, user.enName ?? null, user.email ?? null, user.avatarUrl ?? null, SESSION_TTL_MS],
       )
       reply.setCookie(config.AUTH_SESSION_COOKIE, sessionId, { httpOnly: true, sameSite: 'lax', secure: config.NODE_ENV === 'production', path: '/', maxAge: SESSION_TTL_MS / 1000 })
-      return reply.redirect(config.WEB_BASE_URL)
+      const recovering = request.cookies?.[`${config.AUTH_SESSION_COOKIE}_oauth_recovery`] === expectedState
+      return reply.redirect(recovering ? new URL('/auth/recovered', config.WEB_BASE_URL).toString() : config.WEB_BASE_URL)
     } catch (error) {
       request.log.error({ err: error }, 'Feishu OAuth callback failed')
       return reply.code(502).send({ error: 'feishu_oauth_failed' })

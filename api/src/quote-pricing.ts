@@ -11,6 +11,7 @@ import { getQuoteByIdOrFeishu } from "./quote-store.js";
 import { canEditQuotePricing, canManageSilverPrice, getPricingPermissions, normalizeLinks, numericText, pricingInputSchema, QUOTE_PRICING_VALIDATION_ERRORS, readSilverPriceIdempotencyKey, silverPriceSchema } from "./quote-pricing-policy.js";
 import { enqueueQuoteApprovedUpdatedNotification } from './quote-approved-updated-notifications.js'
 import { insertQuoteSaveRecord } from './quote-save-records.js'
+import { quoteResponseForScope } from './quote-supplier-visibility.js'
 
 export { getPricingPermissions, normalizeLinks, normalizedLinks, numericText, quoteFollowsActiveSilverPrice, readSilverPriceIdempotencyKey } from "./quote-pricing-policy.js";
 
@@ -63,7 +64,7 @@ export async function registerQuotePricingRoutes(app: FastifyInstance, config: A
     const scope = await getQuoteScope(pool, session);
     if (!quote || !await quoteBelongsToScope(pool, scope, quote)) return reply.code(404).send({ error: "quote_not_found" });
     const pricing = await resolveQuotePricing(pool, applyMaterialStylePreview(quote, request.query.previewMaterial, request.query.previewStyle));
-    return pricingResponse(pricing, getPricingPermissions(scope, await quoteCanWrite(pool, scope, quote)));
+    return quoteResponseForScope(pricingResponse(pricing, getPricingPermissions(scope, await quoteCanWrite(pool, scope, quote))), scope);
   });
 
   app.put<{ Params: { recordId: string }; Body: unknown }>("/api/quotes/:recordId/pricing-inputs", async (request, reply) => {
@@ -167,7 +168,7 @@ export async function registerQuotePricingRoutes(app: FastifyInstance, config: A
       });
       await client.query("SELECT pg_notify($1, $2)", ["aibj_quote_updated", JSON.stringify({ recordId: quote.feishu_record_id ?? quote.id, localId: quote.id, action: "pricing_updated" })]);
       await client.query("COMMIT");
-      return pricingResponse(pricing, getPricingPermissions(scope, true));
+      return quoteResponseForScope(pricingResponse(pricing, getPricingPermissions(scope, true)), scope);
     } catch (error) {
       await client.query("ROLLBACK").catch((rollbackError) => request.log.error({ err: rollbackError, quoteId: quote.id }, "Quote pricing rollback failed"));
       const code = error instanceof Error ? error.message : "quote_pricing_save_failed";

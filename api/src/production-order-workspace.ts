@@ -1,4 +1,5 @@
 import { hasProductionFollowerRole } from '../../shared/production-following.js'
+import { productionDesignSyncActive } from './production-design-sync.js'
 import { productionListExtraValues } from './production-order-list-extra-fields.js'
 import { registerProductionSupplierDraftRoute } from './production-supplier-draft.js'
 import { registerProductionRowHeightRoute } from './production-order-row-height.js'
@@ -154,7 +155,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     // Business users only receive the follower SKU after procurement has issued the order.
     const canSeeFollowerSku = canSeeSupplier || Boolean(row.contract_exported_at)
     const payload = productionDetailPayloadForRole(row.payload, canSeeSupplier, canSeeFollowerSku, canSeeProductionConfirmedLaborFee(roles))
-    const sku = productionListSku({
+    const sku = payload.designSourceSync === true && Object.hasOwn(payload, 'sku') ? String(payload.sku ?? '') : productionListSku({
       sku: row.sku,
       payloadSku: typeof payload.sku === 'string' ? payload.sku : null,
       quoteSku: row.quote_sku,
@@ -202,6 +203,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     }).filter((action) => actionKeys.has(`production.${action}`))
     return {
       id: row.id,
+      designSourceSync: productionDesignSyncActive(payload, row.salesperson_union_id, handlerId),
       ...productionListExtraValues(row.id, payload, canSeeSupplier, canSeeProductionConfirmedLaborFee(roles)),
       material: row.material ?? null,
       supplier: canSeeSupplier && typeof payload.supplier === 'string' ? payload.supplier : null,

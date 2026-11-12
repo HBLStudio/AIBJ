@@ -4,6 +4,7 @@ import type { AppConfig } from '../../shared/config.js'
 import { SUPPLIER_ROSTER_PURCHASER_FIELD, SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config.js'
 import { scalarReferenceValue } from '../../shared/reference-data-fields.js'
 import { enqueueJob } from './job-enqueue.js'
+import { activeSalesAssignmentSql } from './supplier-roster-sales-policy.js'
 
 export async function clearDepartedSupplierPurchaser(pool: Pool, config: Pick<AppConfig, 'PUBLIC_BASE_URL' | 'WEB_BASE_URL'>, input: { unionId: string; name: string }) {
   const client = await pool.connect()
@@ -35,7 +36,8 @@ export async function clearDepartedSupplierPurchaser(pool: Pool, config: Pick<Ap
          FROM users u
         WHERE u.is_active = true AND u.feishu_union_id IS NOT NULL
           AND EXISTS (SELECT 1 FROM data_table_grants g WHERE g.union_id = u.feishu_union_id
-                        AND g.category = $1 AND g.permission = 'edit')`,
+                        AND g.category = $1 AND g.permission = 'edit')
+          AND NOT ${activeSalesAssignmentSql('u.id')}`,
       [SUPPLIER_ROSTER_TABLE],
     )
 

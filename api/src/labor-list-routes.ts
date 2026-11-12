@@ -1,3 +1,4 @@
+import { loadListFacetCounts } from './list-facet-counts.js'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
@@ -85,9 +86,8 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         categoryValues.push(value)
         return `$${categoryValues.length}`
       }))
-      const summaryValues = [...values]
       const categoryWhere = categoryConditions.join(' AND ')
-      const { listWhere, summaryWhere } = buildStatusWheres(conditions, 'pq.labor_status', status || null, (value) => addValue(value))
+      const { listWhere } = buildStatusWheres(conditions, 'pq.labor_status', status || null, (value) => addValue(value))
       if (parseIdsOnly(request.query.idsOnly)) {
         const idsPageSize = parseIdsPageSize(request.query.idsPageSize)
         if (idsPageSize === null) return reply.code(400).send({ error: 'invalid_ids_page_size' })
@@ -124,7 +124,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         facetValues.push(status)
         facetConditions.push(`pq.labor_status = $${facetValues.length}`)
       }
-      const [rows, totalResult, summaryResult, categoryResult, allCountResult, columnFilterFields] = await Promise.all([
+      const [rows, counts, columnFilterFields] = await Promise.all([
         pool.query(
           `SELECT ${laborSelect},
                   ${laborOrderTypeSql} AS list_order_type,
@@ -142,23 +142,10 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
             LIMIT $${listValues.length - 1} OFFSET $${listValues.length}`,
           listValues,
         ),
-        pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM ${laborFromSql} WHERE ${listWhere}`, values),
-        pool.query<{ status: string | null; total: string | number }>(
-          `SELECT pq.labor_status AS status, COUNT(*)::int AS total
-             FROM ${laborFromSql}
-            WHERE ${summaryWhere}
-            GROUP BY pq.labor_status`,
-          summaryValues,
-        ),
-        pool.query<{ bulk: number; sample: number; legacy: number }>(
-          `SELECT COUNT(*) FILTER (WHERE ${laborCategorySql.bulk})::int AS bulk,
-                  COUNT(*) FILTER (WHERE ${laborCategorySql.sample})::int AS sample,
-                  COUNT(*) FILTER (WHERE ${laborCategorySql.legacy})::int AS legacy
-             FROM ${laborFromSql}
-            WHERE ${categoryWhere}`,
-          categoryValues,
-        ),
-        pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM ${laborFromSql} WHERE ${categoryWhere}`, categoryValues),
+        loadListFacetCounts(pool, {
+          fromSql: laborFromSql, where: categoryWhere, values: categoryValues,
+          statusSql: 'pq.labor_status', categories: laborCategorySql, category, status,
+        }),
         loadSelectColumnFilterFields(pool, {
           fromSql: laborFromSql,
           expressions: laborColumnFilterExpressions,
@@ -167,6 +154,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
           baseValues: facetValues,
         }),
       ])
+      const { totalResult, allCountResult, summaryResult, categoryResult } = counts
       const total = Number(totalResult.rows[0]?.total ?? 0)
       const records = rows.rows.map((row) => mapLaborList(row))
       await resolveLaborListPeople(pool, records, (error) => {
@@ -229,7 +217,6 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       conditions.push(...columnFilterSqlConditions(columnFilters, contractColumnFilterExpressions, addValue))
       const summaryValues = [...values]
       const summaryWhere = conditions.join(' AND ')
-      const statusSummaryConditions = [...conditions]
       if (category === 'changed') {
         conditions.push(contractChangedSql)
         facetConditions.push(contractChangedSql)
@@ -238,9 +225,6 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         conditions.push(contractUnassignedPurchaserSql)
         facetConditions.push(contractUnassignedPurchaserSql)
       }
-      if (category === 'changed') statusSummaryConditions.push(contractChangedSql)
-      if (category === 'unassigned-purchaser') statusSummaryConditions.push(contractUnassignedPurchaserSql)
-      const statusSummaryWhere = statusSummaryConditions.join(' AND ')
       const { listWhere } = buildStatusWheres(conditions, effectiveContractStatusSql, status || null, (value) => addValue(value))
       if (parseIdsOnly(request.query.idsOnly)) {
         const idsPageSize = parseIdsPageSize(request.query.idsPageSize)
@@ -276,7 +260,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         facetValues.push(status)
         facetConditions.push(`${effectiveContractStatusSql} = $${facetValues.length}`)
       }
-      const [rows, totalResult, allCountResult, summaryResult, categoryResult, unassignedResult, columnFilterFields] = await Promise.all([
+      const [rows, counts, unassignedResult, columnFilterFields] = await Promise.all([
         pool.query<LaborQueryRow>(
           `SELECT ${contractSelect},
                   ${laborListMaterialSql} AS list_material,
@@ -291,22 +275,12 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
             LIMIT $${listValues.length - 1} OFFSET $${listValues.length}`,
           listValues,
         ),
-        pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM ${contractFromSql} WHERE ${listWhere}`, values),
-        pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM ${contractFromSql} WHERE ${summaryWhere}`, summaryValues),
-        pool.query<{ status: string | null; total: string | number }>(
-          `SELECT ${effectiveContractStatusSql} AS status, COUNT(*)::int AS total
-             FROM ${contractFromSql}
-            WHERE ${statusSummaryWhere}
-            GROUP BY ${effectiveContractStatusSql}`,
-          summaryValues,
-        ),
-        pool.query<{ changed_total: string | number; unassigned_total: string | number }>(
-          `SELECT COUNT(*) FILTER (WHERE ${contractChangedSql})::int AS changed_total,
-                  COUNT(*) FILTER (WHERE ${contractUnassignedPurchaserSql})::int AS unassigned_total
-             FROM ${contractFromSql}
-            WHERE ${summaryWhere}`,
-          summaryValues,
-        ),
+        loadListFacetCounts(pool, {
+          fromSql: contractFromSql, where: summaryWhere, values: summaryValues,
+          statusSql: effectiveContractStatusSql,
+          categories: { changed_total: contractChangedSql, unassigned_total: contractUnassignedPurchaserSql },
+          category: category === 'changed' ? 'changed_total' : category === 'unassigned-purchaser' ? 'unassigned_total' : '', status,
+        }),
         // Purchasers receive only a fixed global total: never apply their search
         // or column filters to inaccessible records, which would reveal metadata.
         canViewUnassignedPurchaser ? null : pool.query<{ unassigned_total: string | number }>(
@@ -324,6 +298,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
           baseValues: facetValues,
         }),
       ])
+      const { totalResult, allCountResult, summaryResult, categoryResult } = counts
       const total = Number(totalResult.rows[0]?.total ?? 0)
       const lastRow = rows.rows[0] && rows.rows[rows.rows.length - 1]
       return {

@@ -26,10 +26,13 @@ $function = $ast.Find({ param($node) $node -is [System.Management.Automation.Lan
 Invoke-Expression $function.Extent.Text
 function Test-AibjHttpOk([string]$Uri) { return $false }
 function Get-Process { param($Id, $ErrorAction) return $null }
+$probeTimer = [System.Diagnostics.Stopwatch]::StartNew()
 try { Wait-AibjHttpOk 'http://isolated.test/' 45 'debug API' 12345 'isolated.err.log'; throw 'Expected early failure' }
 catch { if ($_.Exception.Message -notlike '*launcher exited*') { throw }; 'early-exit-detected' }
+if ($probeTimer.Elapsed.TotalSeconds -ge 5) { throw 'exited launcher detection waited instead of failing promptly' }
 `)
-    const output = execFileSync('pwsh.exe', ['-NoProfile', '-File', harness, '-Launcher', path.join(root, 'scripts/start-web.ps1')], { encoding: 'utf8', windowsHide: true, timeout: 3_000 })
+    // Time the behavior inside the harness, independently of cold PowerShell startup.
+    const output = execFileSync('pwsh.exe', ['-NoProfile', '-File', harness, '-Launcher', path.join(root, 'scripts/start-web.ps1')], { encoding: 'utf8', windowsHide: true, timeout: 30_000 })
     assert.match(output, /early-exit-detected/)
   } finally { await rm(tmp, { recursive: true, force: true }) }
 })

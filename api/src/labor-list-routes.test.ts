@@ -14,18 +14,13 @@ async function requestLabor(query: string, listRows: unknown[] = []) {
       if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on-admin', name: '管理员', user_id: 'admin-id', acting_as_role: null }] }
       if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'super_admin' }] }
       if (sql.startsWith('SELECT l.id,')) return { rows: listRows }
-      if (sql.includes('AS bulk') && sql.includes('AS sample') && sql.includes('AS legacy')) return { rows: [{ bulk: 2, sample: 3, legacy: 4 }] }
-      if (sql.includes('GROUP BY pq.labor_status')) {
-        return /NULLIF\(BTRIM\(l\.legacy_labor_id\), ''\) IS NULL AND/.test(sql)
-          ? { rows: [{ status: '审核通过', total: 2 }, { status: '报价处理', total: 1 }] }
-          : { rows: [{ status: '审核通过', total: 5 }, { status: '报价处理', total: 5 }] }
-      }
-      if (sql.includes('SELECT COUNT(*)::text AS total')) {
-        const where = sql.slice(sql.lastIndexOf('WHERE'))
-        if (/pq\.labor_status = \$\d+/.test(where) && /legacy_labor_id/.test(where)) return { rows: [{ total: '1' }] }
-        if (/pq\.labor_status = \$\d+/.test(where)) return { rows: [{ total: '3' }] }
-        if (/legacy_labor_id/.test(where)) return { rows: [{ total: '2' }] }
-        return { rows: [{ total: '10' }] }
+      if (sql.includes('WITH list_facets AS MATERIALIZED')) {
+        const inCategory = sql.includes('SELECT status, bulk AS in_category')
+        return { rows: [
+          { status: '审核通过', in_category: true, total: inCategory ? 2 : 5, bulk: 1, sample: 2, legacy: 2 },
+          { status: '报价处理', in_category: true, total: inCategory ? 1 : 5, bulk: 1, sample: 1, legacy: 2 },
+          ...(inCategory ? [{ status: '审核通过', in_category: false, total: 7, bulk: 0, sample: 0, legacy: 0 }] : []),
+        ] }
       }
       return { rows: [] }
     },
@@ -111,8 +106,8 @@ test('labor list summary counts ignore the selected status filter', () => {
   assert.match(source, /buildStatusWheres/)
   assert.match(source, /summaryWhere/)
   assert.match(source, /summaryFromCounts/)
-  assert.match(source, /GROUP BY pq\.labor_status/)
-  assert.match(source, /GROUP BY \$\{effectiveContractStatusSql\}/)
+  assert.match(source, /statusSql: 'pq\.labor_status'/)
+  assert.match(source, /statusSql: effectiveContractStatusSql/)
   assert.match(source, /summaryFromContractCounts/)
   assert.match(source, /CONTRACT_WORKSPACE_VISIBLE_SQL/)
   assert.doesNotMatch(source, /summary\(records, 'laborStatus'\)/)
@@ -134,21 +129,15 @@ test('labor total and category facets ignore selected category and status while 
     assert.equal(summary.total, 10)
     assert.deepEqual(summary.byCategory, { bulk: 2, sample: 3, legacy: 4 })
 
-    const allCount = captured.find(({ sql }) => sql.includes('SELECT COUNT(*)::text AS total') && !/legacy_labor_id/.test(sql.slice(sql.lastIndexOf('WHERE'))) && !/pq\.labor_status = \$\d+/.test(sql.slice(sql.lastIndexOf('WHERE'))))
-    const categoryCount = captured.find(({ sql }) => sql.includes('AS bulk') && sql.includes('AS sample') && sql.includes('AS legacy'))
-    const statusCount = captured.find(({ sql }) => sql.includes('GROUP BY pq.labor_status'))
-    assert.ok(allCount)
-    assert.ok(categoryCount)
-    assert.ok(statusCount)
-    for (const facet of [allCount, categoryCount]) {
-      assert.doesNotMatch(facet.sql.slice(facet.sql.lastIndexOf('WHERE')), /legacy_labor_id/)
-      assert.doesNotMatch(facet.sql.slice(facet.sql.lastIndexOf('WHERE')), /pq\.labor_status = \$\d+/)
-      if (query.includes('GSR')) assert.equal(facet.params.includes('%gsr%'), true, `${facet.sql}\n${JSON.stringify(facet.params)}`)
-      if (query.includes('columnFilters')) assert.equal(facet.params.includes('%ABC%'), true, `${facet.sql}\n${JSON.stringify(facet.params)}`)
-    }
-    assert.equal(/legacy_labor_id/.test(statusCount.sql.slice(statusCount.sql.lastIndexOf('WHERE'))), query.includes('category=bulk'))
-    assert.doesNotMatch(statusCount.sql.slice(statusCount.sql.lastIndexOf('WHERE')), /pq\.labor_status = \$\d+/)
-    assert.equal(statusCount.params.some((value) => value === '审核通过'), false)
+    const counts = captured.find(({ sql }) => sql.includes('WITH list_facets AS MATERIALIZED'))
+    assert.ok(counts)
+    const predicate = counts.sql.slice(counts.sql.lastIndexOf('WHERE'), counts.sql.indexOf(')\n     SELECT status'))
+    assert.doesNotMatch(predicate, /legacy_labor_id|pq\.labor_status = \$\d+/)
+    assert.equal(counts.sql.includes('SELECT status, bulk AS in_category'), query.includes('category=bulk'))
+    assert.equal(counts.params.includes('审核通过'), false)
+    assert.deepEqual(summary.byStatus, query.includes('category=bulk') ? { 审核通过: 2, 报价处理: 1 } : { 审核通过: 5, 报价处理: 5 })
+    if (query.includes('GSR')) assert.ok(counts.params.includes('%gsr%'))
+    if (query.includes('columnFilters')) assert.ok(counts.params.includes('%ABC%'))
   }
 })
 
@@ -156,7 +145,8 @@ test('labor and contract list keyset binds do not mutate COUNT values', () => {
   const source = fs.readFileSync(new URL('./labor-list-routes.ts', import.meta.url), 'utf8')
   assert.match(source, /withListKeyset/)
   assert.match(source, /listValues\.push\(pageSize, offset\)/)
-  assert.match(source, /WHERE \$\{listWhere\}`, values\)/)
+  assert.match(source, /where: categoryWhere, values: categoryValues/)
+  assert.match(source, /where: summaryWhere, values: summaryValues/)
   assert.doesNotMatch(source, /addValue: \(value\) => \{ values\.push/)
 })
 
@@ -181,9 +171,7 @@ test('labor and contract lists reject invalid filters and sort fields with dedic
   assert.match(source, /invalid_contract_sort_field/)
   assert.match(source, /invalid_labor_status/)
   assert.match(source, /invalid_labor_category/)
-  assert.match(source, /laborCategorySql\.bulk/)
-  assert.match(source, /laborCategorySql\.sample/)
-  assert.match(source, /laborCategorySql\.legacy/)
+  assert.match(source, /categories: laborCategorySql/)
   assert.match(source, /invalid_contract_status/)
   assert.match(source, /labor_list_unavailable/)
   assert.match(source, /contract_list_unavailable/)

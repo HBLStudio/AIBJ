@@ -26,6 +26,7 @@ import { buildAssignmentDetailsPatch } from './production-assignment-details.js'
 import { cleanProductionWorkspaceUploads, isProductionWorkflowMedia, persistProductionWorkspaceUpload, PRODUCTION_ATTACHMENT_SLOTS, readProductionWorkspaceUploads, type ProductionWorkspaceUpload } from './production-workspace-uploads.js'
 
 import { existingAssignmentAttachments, mergeProductionWorkspaceAttachments } from './production-workspace-attachments.js'
+import { assertProductionSyncTargetsReadonly, productionDesignSyncActive, syncProductionDesignSources } from './production-design-sync.js'
 import {
   attachmentMutationShape, validateAttachmentMutation, planAttachmentMutation, mirrorExplicitAttachmentFields,
   attachmentIntentFingerprint, attachmentMutationReplayed, type AttachmentMutationInput, type AttachmentMutationReceipt,
@@ -236,6 +237,8 @@ async function saveProductionWorkspaceRecord(
       ...(input.canFollow ? ['production.order.edit_follower'] : []),
     ])
     const handler = row.handler_union_id || payloadRecord(row.payload).handlerId as string | undefined
+    const sourceSync = productionDesignSyncActive(payloadRecord(row.payload), row.salesperson_union_id, handler)
+    assertProductionSyncTargetsReadonly(sourceSync, input)
     const sameOwnerPolicy = await getProductionSameOwnerPolicy(productionPolicyReader(client.query.bind(client)), session, roles, currentKeys)
     const access = productionRecordAccess(roles, currentKeys, session.unionId, row.salesperson_union_id, handler, sameOwnerPolicy)
     roles = access.roles
@@ -337,6 +340,7 @@ async function saveProductionWorkspaceRecord(
     const nextPayload = mergeProductionWorkspaceAttachments(removed.payload, uploadedMeta, input.attachmentModes)
     mirrorExplicitAttachmentFields(nextPayload, input.attachmentModes)
     const feishuFields = { ...patch.fields, ...businessPatch.fields }
+    Object.assign(feishuFields, syncProductionDesignSources(nextPayload, sourceSync, row.sku))
     if (uploadedMeta.cadImages.length || removed.removedBySlot.cadImages?.length || input.attachmentModes?.cadImages) feishuFields.CAD图 = nextPayload.cadImages
     if (uploadedMeta.sampleImages.length) feishuFields.样品实物图 = nextPayload.sampleImages
     if (uploadedMeta.productImages.length || removed.removedBySlot.productImages?.length || input.attachmentModes?.productImages) feishuFields.产品图片 = nextPayload.productImages

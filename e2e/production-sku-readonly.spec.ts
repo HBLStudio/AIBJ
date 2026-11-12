@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { cell, collapseComments, edit, fixture, saveChanges } from './production-table-fixture'
 
-for (const role of ['sales', 'order_follower', 'super_admin']) test(`dynamic SKU is readonly for ${role} and follows returned workflow values`, async ({ page }) => {
+for (const role of ['sales', 'order_follower', 'super_admin']) test(`two-line SKU is readonly for ${role} and follows returned source values`, async ({ page }) => {
   test.setTimeout(90_000)
   const f = await fixture(page, role, false, false, ['sku', 'businessSku', 'followerSku'])
   await collapseComments(page)

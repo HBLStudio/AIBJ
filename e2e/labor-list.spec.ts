@@ -1,3 +1,4 @@
+import { expectWorkspaceCondition } from './workspace-condition-assertions'
 import { expect, test } from '@playwright/test'
 import { clickOpensNewTab } from './newTab'
 import { expectMaterialStyleCell, expectWorkspaceIdentityColumnsFrozen, scrollWorkspaceFilterTriggerIntoView } from './workspaceFreeze'
@@ -500,7 +501,7 @@ test('labor list sends page, pageSize, sort and columnFilters to the server', as
   await page.getByRole('dialog', { name: '列筛选' }).getByRole('button', { name: '升序' }).click()
   await expect.poll(() => listUrls.some((url) => new URL(url).searchParams.get('sortField') === 'updatedAt')).toBe(true)
   expect(listUrls.some((url) => new URL(url).searchParams.get('sortDirection') === 'asc')).toBe(true)
-  await expect(page.getByLabel('已应用筛选和排序')).toContainText('更新时间：升序')
+  await expectWorkspaceCondition(page, '更新时间：升序')
   const typeTrigger = page.getByRole('button', { name: '筛选工费类型' })
   await scrollWorkspaceFilterTriggerIntoView(typeTrigger)
   await typeTrigger.click()
@@ -512,9 +513,11 @@ test('labor list sends page, pageSize, sort and columnFilters to the server', as
     const filters = new URL(url).searchParams.get('columnFilters')
     return Boolean(filters && filters.includes('laborType') && filters.includes('原始工费'))
   })).toBe(true)
-  await expect(page.getByLabel('已应用筛选和排序')).toContainText('工费类型：原始工费')
-  await expect(page.getByLabel('已应用筛选和排序')).toContainText('更新时间：升序')
-  await expect(page.getByRole('button', { name: '清除', exact: true })).toBeVisible()
+  await expectWorkspaceCondition(page, '工费类型：原始工费')
+  await expectWorkspaceCondition(page, '更新时间：升序')
+  await page.getByRole('group', { name: '已应用筛选和排序', exact: true }).getByRole('button', { name: /^查看全部\d+项条件$/ }).click()
+  await expect(page.getByRole('dialog', { name: '筛选和排序条件', exact: true }).getByRole('button', { name: '清除全部', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
 })
 
 test('shows full labor list headers and keeps the toolbar flush with the table', async ({ page }) => {

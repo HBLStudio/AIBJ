@@ -24,6 +24,7 @@ import { enqueueQuoteApprovedUpdatedNotification } from './quote-approved-update
 import { enqueueQuoteProductUpdate, insertQuoteSaveRecord } from './quote-save-records.js'
 import { applyKGoldPlainChainCatalogSelection } from './quote-product-catalog.js'
 import { isKGoldPlainChainCatalogProduct } from './k-gold-plain-chain-match.js'
+import { quoteResponseForScope } from './quote-supplier-visibility.js'
 
 export { syncRowsForScope } from './quote-sync-utils.js'
 
@@ -55,7 +56,7 @@ export async function registerQuoteRoutes(app: FastifyInstance, config: AppConfi
       const currentWeight = readQuoteCastingWeight(parseQuotePayload(row.payload).fields) ?? 0
       const pricedWeight = parsedCalculation ? readQuoteCastingWeight(parsedCalculation.inputs.fields) ?? 0 : null
       const canEdit = await quoteCanWrite(pool, scope, row)
-      return {
+      return quoteResponseForScope({
         ...mapped,
         bitableRecordUrl: feishuBitableRecordUrl(config.FEISHU_QUOTE_BASE_TOKEN, config.FEISHU_QUOTE_TABLE_ID, mapped.feishuRecordId),
         canEdit,
@@ -65,7 +66,7 @@ export async function registerQuoteRoutes(app: FastifyInstance, config: AppConfi
         recognitionDetails: await resolveRecognitionDetails(pool, mapped.recognitionResult, mapped.material, mapped.style),
         pricingWeightMismatch: pricedWeight !== null && currentWeight !== pricedWeight ? { current: currentWeight, priced: pricedWeight } : null,
         ...(calculation ? { calculation } : {}),
-      }
+      }, scope)
     } catch (error) {
       request.log.error({ err: error, quoteId: request.params.recordId }, 'Quote detail load failed')
       return reply.code(503).send({ error: 'quote_detail_load_failed', requestId: request.id })
@@ -225,7 +226,7 @@ export async function registerQuoteRoutes(app: FastifyInstance, config: AppConfi
       ? { ...parsedCalculation, result: Number(storedCalculation?.result_amount) || 0 }
       : undefined
     const canEdit = await quoteCanWrite(pool, scope, updated)
-    return { ...mapped, canEdit, canEditImages: canEdit && quoteCanEditImages(updated), canCopy: quoteCanCopy(scope, updated), canDelete: quoteCanDelete(scope, updated), recognitionDetails: await resolveRecognitionDetails(pool, mapped.recognitionResult, mapped.material, mapped.style), ...(calculation ? { calculation } : {}) }
+    return quoteResponseForScope({ ...mapped, canEdit, canEditImages: canEdit && quoteCanEditImages(updated), canCopy: quoteCanCopy(scope, updated), canDelete: quoteCanDelete(scope, updated), recognitionDetails: await resolveRecognitionDetails(pool, mapped.recognitionResult, mapped.material, mapped.style), ...(calculation ? { calculation } : {}) }, scope)
   })
 
   app.get<{ Params: { recordId: string } }>('/api/quotes/:recordId/recognition', async (request, reply) => {

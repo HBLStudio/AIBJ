@@ -3,7 +3,8 @@ import type { Pool } from 'pg'
 import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
 import { isPersonnelRoleCode, type PersonnelRoleCode } from '../../shared/roles.js'
-import { DATA_WORKSPACE_TABLE_NAMES } from '../../shared/reference-config.js'
+import { DATA_WORKSPACE_TABLE_NAMES, SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config.js'
+import { activeSalesAssignmentSql } from './supplier-roster-sales-policy.js'
 import { applyAccessRequestDecision } from './access-requests.js'
 import { loadAccessRequest, type AccessRequestRow } from './access-request-store.js'
 import { escapeLike, JOB_ID_RE, parseLimit, parsePage, requireSuperAdmin, sendAdminAccessError } from './admin-access.js'
@@ -129,7 +130,8 @@ export async function registerAdminPeopleRoutes(app: FastifyInstance, config: Ap
                 u.is_active AND (
                   EXISTS (SELECT 1 FROM data_permission_managers m WHERE m.union_id = u.feishu_union_id)
                   OR EXISTS (SELECT 1 FROM data_table_grants g
-                    WHERE g.union_id = u.feishu_union_id AND g.category = ANY($6::text[]))
+                    WHERE g.union_id = u.feishu_union_id AND g.category = ANY($6::text[])
+                      AND (g.category <> '${SUPPLIER_ROSTER_TABLE}' OR NOT ${activeSalesAssignmentSql('u.id')}))
                 ) AS data_can_read,
                 r.code AS role_code, r.name AS role_name,
                 p.workspace, p.action_key, p.field_key, p.effect

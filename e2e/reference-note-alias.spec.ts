@@ -1,3 +1,4 @@
+import { expectWorkspaceCondition } from './workspace-condition-assertions'
 import { expect, test, type Page } from '@playwright/test'
 import { emptyDataWorkspaceViewState, type DataWorkspaceViewState } from '../web/src/dataWorkspaceViewStore'
 
@@ -87,7 +88,7 @@ for (const category of ['珍珠费表', '石位链工费表']) {
     await page.getByRole('button', { name: '筛选参考数据备注', exact: true }).click()
     await page.getByRole('button', { name: '降序', exact: true }).click()
     await expect.poll(() => state.queries.at(-1)?.get('sortField')).toBe('备注')
-    await expect(page.getByLabel('已应用筛选和排序')).toContainText('参考数据备注')
+    await expectWorkspaceCondition(page, '参考数据备注')
     await page.getByRole('button', { name: '筛选参考数据备注', exact: true }).click()
     await page.getByPlaceholder('输入要查找的内容').fill('修改')
     await page.getByRole('button', { name: '应用', exact: true }).click()

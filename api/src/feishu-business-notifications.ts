@@ -5,6 +5,11 @@ import { buildBusinessNotificationCard } from './business-notification-card.js'
 import { businessNotificationCopy } from './business-notification-copy.js'
 import { feishuTextNotificationUuid } from './feishu-im-message.js'
 import { sendInteractiveMessage } from './feishu-notification-delivery.js'
+import { productionNotificationPath } from '../../shared/production-notification-navigation.js'
+import { loadProductionNotificationContexts } from './production-notification-context.js'
+import { productionNotificationPresentation } from './production-notification-presentation.js'
+import { getDataTablePermissions } from './data-table-permissions.js'
+import { SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config.js'
 
 type BusinessNotification = {
   notification_type: string
@@ -16,6 +21,12 @@ type BusinessNotification = {
   created_at: Date | string
   action_url: string | null
   feishu_message_id: string | null
+  actor_name?: string | null
+}
+
+function productionNotificationUrl(config: AppConfig, notification: BusinessNotification) {
+  return (config.PUBLIC_BASE_URL ?? config.WEB_BASE_URL).replace(/\/$/, '')
+    + productionNotificationPath(notification.notification_type, notification.business_id, notification.entity_id)
 }
 
 export async function sendBusinessNotification(pool: Pool, config: AppConfig, notificationId: string, allowedTypes?: string[]) {
@@ -25,7 +36,8 @@ export async function sendBusinessNotification(pool: Pool, config: AppConfig, no
          WHEN 'production_order' THEN ${businessRecordIdSql('production', 'notifications.entity_id')}
          WHEN 'labor_fee_confirmation' THEN ${businessRecordIdSql('labor', 'notifications.entity_id')}
          WHEN 'supplier_contract' THEN ${businessRecordIdSql('contract', 'notifications.entity_id')}
-       END AS business_id, action_url, feishu_message_id, notification_type
+       END AS business_id, action_url, feishu_message_id, notification_type,
+       (SELECT name FROM users WHERE feishu_union_id = notifications.actor_union_id) AS actor_name
        FROM notifications
       WHERE id = $1 AND delivery_channel = 'feishu'
         AND ($2::text[] IS NULL OR notification_type = ANY($2::text[]))`,
@@ -35,14 +47,24 @@ export async function sendBusinessNotification(pool: Pool, config: AppConfig, no
   if (!notification) throw new Error('notification_not_found')
   let messageId = notification.feishu_message_id
   if (!messageId) {
+    if (notification.notification_type.startsWith('supplier.roster.')
+      && !(await getDataTablePermissions(pool, { unionId: notification.recipient_union_id })).get(SUPPLIER_ROSTER_TABLE)?.canRead) {
+      await pool.query("UPDATE notifications SET feishu_status = 'not_applicable' WHERE id = $1", [notificationId])
+      return null
+    }
     const copy = businessNotificationCopy(notification.notification_type, notification.title, notification.body)
+    const context = notification.notification_type.startsWith('production.') && notification.entity_id
+      ? (await loadProductionNotificationContexts(pool, config, notification.recipient_union_id, [notification.entity_id])).get(notification.entity_id) : null
+    const fields = context ? [...context.fields, ...(notification.actor_name?.trim() ? [{ label: '操作人', value: notification.actor_name.trim() }] : [])] : undefined
     const card = buildBusinessNotificationCard({
       ...copy,
+      ...productionNotificationPresentation(notification.notification_type, copy.body),
       recordId: notification.business_id || notification.entity_id || notificationId,
       recordLabel: notification.entity_id ? copy.recordLabel : '通知 ID',
       createdAt: notification.created_at,
+      fields,
       actionUrl: notification.notification_type.startsWith('production.')
-        ? `${(config.PUBLIC_BASE_URL ?? config.WEB_BASE_URL).replace(/\/$/, '')}/production-orders`
+        ? productionNotificationUrl(config, notification)
         : notification.action_url,
     })
     // Keep the existing UUID when converting queued text jobs to cards.

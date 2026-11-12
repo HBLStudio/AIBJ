@@ -18,6 +18,8 @@ export function parseProductionListColumnPreferences(raw: string | null) {
     const storedOrder = Array.isArray(value.order) ? value.order.filter((id): id is string => typeof id === 'string' && productionFieldById.has(id)) : []
     const order = [...new Set([...storedOrder, ...defaultProductionColumnOrder])]
     const hidden = new Set(Array.isArray(value.hidden) ? value.hidden.filter((id): id is string => typeof id === 'string') : [])
+    // Reveal a newly introduced workflow timestamp once, then honor explicit hiding.
+    if (storedOrder.length && !storedOrder.includes('pushedAt')) hidden.delete('pushedAt')
     // Reveal the timestamp pair once for layouts saved before update times existed.
     if (storedOrder.includes('createdAt') && !storedOrder.includes('updatedAt')) {
       hidden.delete('createdAt')

@@ -57,13 +57,13 @@ test('export offers product media and last update time, writes Beijing seconds a
   t.after(() => f.app.close())
   const available = (await f.request('GET', preference)).json().available as Array<{ id: string; label: string }>
   assert.equal(available.find(({ id }) => id === 'sampleImages')?.label, '产品影像')
-  assert.equal(available.find(({ id }) => id === 'updatedAt')?.label, '最后更新时间')
+  assert.equal(available.find(({ id }) => id === 'updatedAt')?.label, '更新时间')
   const response = await f.request('POST', endpoint, { recordIds: ['a', 'b'], fields: ['sampleImages', 'updatedAt', 'createdAt'] })
   assert.equal(response.statusCode, 200)
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(response.rawPayload as never)
   const sheet = workbook.getWorksheet('生产单')!
-  assert.deepEqual((sheet.getRow(1).values as unknown[]).slice(1), ['产品影像', '最后更新时间', '创建时间'])
+  assert.deepEqual((sheet.getRow(1).values as unknown[]).slice(1), ['产品影像', '更新时间', '创建时间'])
   assert.equal(sheet.getCell('A2').value, '产品视频.mp4')
   assert.equal(sheet.getCell('B2').value, '2026-11-11 14:07:08')
   assert.equal(sheet.getCell('B3').value, null)
@@ -108,7 +108,7 @@ test('export writes the requested columns in selection order and rejects hidden 
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(response.rawPayload)
   const sheet = workbook.getWorksheet('生产单')!
-  assert.deepEqual([sheet.getCell('A1').value, sheet.getCell('B1').value], ['记录 ID', 'SKU'])
+  assert.deepEqual([sheet.getCell('A1').value, sheet.getCell('B1').value], ['记录编号', 'SKU'])
   assert.equal(sheet.getCell('A2').value, 'SC-A')
   assert.equal(sheet.getCell('A3').value, 'SC-B')
   assert.equal((await f.request('POST', endpoint, { recordIds: ['missing'], fields: ['sku'] })).statusCode, 403)

@@ -9,10 +9,17 @@ export function ProductionColumnResizeHandle({ field, label, width, onChange, on
   const drag = useRef<{ pointerId: number; x: number; width: number; cursor: string; userSelect: string } | null>(null)
   const latest = useRef({ field, onChange })
   latest.current = { field, onChange }
+  const preview = useRef<{ frame: number; width: number } | null>(null)
   const [dragging, setDragging] = useState(false)
   const finish = useCallback((cancel = false) => {
     const current = drag.current
     if (!current) return
+    const pending = preview.current
+    if (pending) {
+      cancelAnimationFrame(pending.frame)
+      preview.current = null
+      if (!cancel) latest.current.onChange(latest.current.field, pending.width)
+    }
     drag.current = null
     document.body.style.cursor = current.cursor
     document.body.style.userSelect = current.userSelect
@@ -29,6 +36,7 @@ export function ProductionColumnResizeHandle({ field, label, width, onChange, on
     return () => { window.removeEventListener('keydown', onKey, true); window.removeEventListener('blur', cancel) }
   }, [dragging, finish])
   useEffect(() => () => {
+    if (preview.current) cancelAnimationFrame(preview.current.frame)
     if (!drag.current) return
     document.body.style.cursor = drag.current.cursor
     document.body.style.userSelect = drag.current.userSelect
@@ -46,7 +54,17 @@ export function ProductionColumnResizeHandle({ field, label, width, onChange, on
   }
   return <div ref={element} role="separator" aria-label={'调整' + label + '列宽'} aria-orientation="vertical" aria-valuenow={width} aria-valuemin={minWidth} aria-valuemax={maxWidth} tabIndex={0}
     title="拖动调整列宽；双击恢复默认；方向键微调" data-column-resize={field}
-    onPointerDown={start} onPointerMove={(event) => { const current = drag.current; if (current && current.pointerId === event.pointerId) onChange(field, current.width + event.clientX - current.x) }}
+    onPointerDown={start} onPointerMove={(event) => {
+      const current = drag.current
+      if (!current || current.pointerId !== event.pointerId) return
+      const width = current.width + event.clientX - current.x
+      if (preview.current) { preview.current.width = width; return }
+      preview.current = { width, frame: requestAnimationFrame(() => {
+        const next = preview.current
+        preview.current = null
+        if (next && drag.current) latest.current.onChange(latest.current.field, next.width)
+      }) }
+    }}
     onPointerUp={(event) => { if (drag.current?.pointerId === event.pointerId) finish() }} onPointerCancel={() => finish(true)} onLostPointerCapture={() => finish(true)}
     onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => { event.preventDefault(); event.stopPropagation(); onReset(field) }}
     onKeyDown={(event) => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); event.stopPropagation(); onChange(field, width + (event.key === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 50 : 10)) } }}

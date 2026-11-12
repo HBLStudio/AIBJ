@@ -30,7 +30,7 @@ const quickstart: ProductionOnboardingModule = {
   description: '用 1 分钟认识生产工作台的主要操作位置。',
   steps: [
     { id: 'status', title: '先选工作范围', description: '顶部状态、流程状态和个人视图用于切换要处理的生产单范围。', action: '点击对应状态或视图即可切换列表。', target: '[data-production-onboarding="status"]' },
-    { id: 'search', title: '快速搜索', description: '搜索 SKU、记录 ID、业务生产要求或跟单生产要求，多个关键词用空格分隔。', action: '输入关键词后回车或离开输入框。', target: '[data-production-onboarding="search"]' },
+    { id: 'search', title: '快速搜索', description: '搜索 SKU、记录编号、业务生产要求或跟单生产要求，多个关键词用空格分隔。', action: '输入关键词后回车或离开输入框。', target: '[data-production-onboarding="search"]' },
     { id: 'fields', title: '配置字段', description: '字段配置可以隐藏字段、调整顺序、冻结列，并直接定位到某一列。', action: '打开“字段配置”查看列设置。', target: '[data-production-onboarding="fields"]' },
     { id: 'filter', title: '筛选和排序', description: '表头的筛选图标可以组合条件，也可以按当前列升序或降序排列。', action: '点击任意列标题旁的筛选图标。', target: 'button[data-quote-column-filter-trigger]' },
     { id: 'select', title: '选择记录', description: '可勾选单行、多选记录，表头复选框还可以选择当前页或全部结果。', action: '点击表头复选框查看选择范围。', target: '[data-workspace-select-all="production"]' },

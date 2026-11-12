@@ -12,6 +12,7 @@ export type QuoteWorkspaceSummary = {
   sent?: number
   legacyImport?: number
   productionOrdered?: number
+  design?: number
   businessConfirmation: number
   quoteReview: number
   approved: number
@@ -24,6 +25,7 @@ const emptyQuoteWorkspaceSummary: QuoteWorkspaceSummary = {
   sent: 0,
   legacyImport: 0,
   productionOrdered: 0,
+  design: 0,
   businessConfirmation: 0,
   quoteReview: 0,
   approved: 0,

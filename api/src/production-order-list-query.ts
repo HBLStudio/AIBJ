@@ -4,6 +4,7 @@ import { PRODUCTION_CAD_RESULTS, PRODUCTION_SAMPLE_RESULTS, PRODUCTION_ORDER_TYP
 import { SALE_CURRENCIES } from '../../shared/currencies.js'
 import { productionExtraColumnExpressions } from './production-order-list-extra-fields.js'
 import { productionSameOwnerSupplierStepSql } from '../../shared/production-field-editing.js'
+import { productionPushedAtSql, productionPushTimeJoinsSql } from './production-pushed-at.js'
 
 export function productionContractPreviouslyIssuedSql(orderAlias = 'po') {
   return `EXISTS (
@@ -82,9 +83,11 @@ function productionSqlReferences(sql: string, alias: string) {
 export function productionListFromSqlFor(predicate: string) {
   const needsQuoter = productionSqlReferences(predicate, 'quoter')
   const needsPurchaser = productionSqlReferences(predicate, 'purchaser')
+  const needsPushTime = predicate.includes('production_push_')
   const parts = ['production_orders po']
   if (productionSqlReferences(predicate, 'q')) parts.push(productionQuoteJoinSql)
-  if (predicate.includes('current_pq') || needsQuoter || needsPurchaser) parts.push(productionCurrentQuoteLateralSql('po'))
+  if (predicate.includes('current_pq') || needsQuoter || needsPurchaser || needsPushTime) parts.push(productionCurrentQuoteLateralSql('po'))
+  if (needsPushTime) parts.push(productionPushTimeJoinsSql)
   if (productionSqlReferences(predicate, 'follower')) parts.push(productionFollowerJoinSql)
   if (productionSqlReferences(predicate, 'sales')) parts.push(productionSalesJoinSql)
   if (needsQuoter) parts.push(productionQuoterJoinSql)
@@ -92,7 +95,7 @@ export function productionListFromSqlFor(predicate: string) {
   return parts.join('\n         ')
 }
 
-export const productionListFromSql = productionListFromSqlFor('q. current_pq follower. sales. quoter. purchaser.')
+export const productionListFromSql = productionListFromSqlFor('q. current_pq follower. sales. quoter. purchaser. production_push_')
 
 export const productionRowHeightJoinSql = `LEFT JOIN system_settings production_row_height ON production_row_height.key = 'production_row_height:' || po.id::text`
 export const productionRowHeightValueSql = `production_row_height.value->'rowHeight'`
@@ -100,8 +103,9 @@ export const productionRowHeightValueSql = `production_row_height.value->'rowHei
 export const productionRelatedQuoteStatusSql = 'current_pq.contract_status'
 export const productionRelatedQuoteAmbiguousSql = 'COALESCE(current_pq.ambiguous, false)'
 
-export const productionBusinessSkuSql = `COALESCE(NULLIF(BTRIM(po.sku), ''), NULLIF(BTRIM(po.payload->>'sku'), ''), NULLIF(BTRIM(q.payload #>> '{fields,SKU}'), ''), '')`
-export const productionFollowerSkuSql = `COALESCE(NULLIF(BTRIM(po.payload->>'followerSku'), ''), NULLIF(BTRIM(po.payload #>> '{fields,SKU(跟单提供)}'), ''), NULLIF(BTRIM(po.payload #>> '{fields,SKU（跟单提供）}'), ''), NULLIF(BTRIM(po.payload #>> '{fields,SKU(跟单填写)}'), ''), NULLIF(BTRIM(po.payload #>> '{fields,SKU（跟单填写）}'), ''), '')`
+export const productionBusinessSkuSql = `CASE WHEN po.payload->>'designSourceSync' = 'true' AND po.payload ? 'sku' THEN COALESCE(po.payload->>'sku', '') ELSE COALESCE(NULLIF(BTRIM(po.sku), ''), NULLIF(BTRIM(po.payload->>'sku'), ''), NULLIF(BTRIM(q.payload #>> '{fields,SKU}'), ''), '') END`
+export const productionFollowerSkuSql = `CASE WHEN po.payload->>'designSourceSync' = 'true' AND po.payload ? 'followerSku' THEN COALESCE(po.payload->>'followerSku', '') ELSE COALESCE(NULLIF(BTRIM(po.payload->>'followerSku'), ''), NULLIF(BTRIM(po.payload #>> '{fields,SKU(跟单提供)}'), ''), NULLIF(BTRIM(po.payload #>> '{fields,SKU（跟单提供）}'), ''), NULLIF(BTRIM(po.payload #>> '{fields,SKU(跟单填写)}'), ''), NULLIF(BTRIM(po.payload #>> '{fields,SKU（跟单填写）}'), ''), '') END`
+export const productionFollowerSkuPresentSql = `NULLIF(BTRIM(${productionFollowerSkuSql}, E' \\t\\r\\n'), '') IS NOT NULL`
 export const productionListSkuSql = `COALESCE(NULLIF(BTRIM(${productionFollowerSkuSql}), ''), NULLIF(BTRIM(${productionBusinessSkuSql}), ''), '')`
 export const productionListSkuSourceSql = `CASE WHEN NULLIF(BTRIM(${productionFollowerSkuSql}), '') IS NOT NULL THEN 'production_follower' WHEN NULLIF(BTRIM(po.sku), '') IS NOT NULL THEN 'production_order' WHEN NULLIF(BTRIM(po.payload->>'sku'), '') IS NOT NULL THEN 'production_payload' WHEN NULLIF(BTRIM(q.payload #>> '{fields,SKU}'), '') IS NOT NULL THEN 'related_quote' ELSE 'none' END`
 
@@ -109,8 +113,8 @@ export const productionSyncStatusSql = `CASE WHEN po.payload->>'productionFlow' 
 
 export const productionListMabangOrderSql = `COALESCE(NULLIF(BTRIM(po.payload->>'mabangOrder'), ''), NULLIF(BTRIM(po.payload #>> '{fields,马帮订单}'), ''), '')`
 
-export const productionBusinessRequirementsSql = `COALESCE(NULLIF(BTRIM(po.payload->>'productionRequirements'), ''), NULLIF(BTRIM(po.payload #>> '{fields,生产要求(业务填写)}'), ''), NULLIF(BTRIM(po.payload #>> '{fields,生产要求（业务填写）}'), ''), NULLIF(BTRIM(q.payload #>> '{fields,产品描述}'), ''), '')`
-export const productionFollowerRequirementsSql = `COALESCE(NULLIF(BTRIM(po.payload->>'followerRequirements'), ''), NULLIF(BTRIM(po.payload #>> '{fields,生产要求（跟单填写）}'), ''), NULLIF(BTRIM(po.payload #>> '{fields,生产要求(跟单填写)}'), ''), '')`
+export const productionBusinessRequirementsSql = `CASE WHEN po.payload->>'designSourceSync' = 'true' AND po.payload ? 'productionRequirements' THEN COALESCE(po.payload->>'productionRequirements', '') ELSE COALESCE(NULLIF(BTRIM(po.payload->>'productionRequirements'), ''), NULLIF(BTRIM(po.payload #>> '{fields,生产要求(业务填写)}'), ''), NULLIF(BTRIM(po.payload #>> '{fields,生产要求（业务填写）}'), ''), NULLIF(BTRIM(q.payload #>> '{fields,产品描述}'), ''), '') END`
+export const productionFollowerRequirementsSql = `CASE WHEN po.payload->>'designSourceSync' = 'true' AND po.payload ? 'followerRequirements' THEN COALESCE(po.payload->>'followerRequirements', '') ELSE COALESCE(NULLIF(BTRIM(po.payload->>'followerRequirements'), ''), NULLIF(BTRIM(po.payload #>> '{fields,生产要求（跟单填写）}'), ''), NULLIF(BTRIM(po.payload #>> '{fields,生产要求(跟单填写)}'), ''), '') END`
 // Keep the generic expression for existing exports and consumers.
 export const productionListRequirementsSql = productionBusinessRequirementsSql
 
@@ -191,6 +195,7 @@ export const productionColumnFilterExpressions = {
   createMethod: { expression: productionCreateMethodLabelSql, type: 'select', options: ['人工创建', '系统创建'] },
   createdAt: { expression: 'po.created_at', type: 'date' },
   updatedAt: { expression: 'po.updated_at', type: 'date' },
+  pushedAt: { expression: productionPushedAtSql, type: 'date' },
   recordId: { expression: `${businessRecordIdSql('production', 'po.id')}`, type: 'text' },
   image: {
     expression: `CASE WHEN jsonb_typeof(po.payload->'productImages') = 'array' AND jsonb_array_length(COALESCE(po.payload->'productImages', '[]'::jsonb)) > 0 THEN '1' ELSE '' END`,
@@ -225,6 +230,7 @@ export const productionSortExpressions: Record<string, string> = {
   createMethod: productionCreateMethodLabelSql,
   createdAt: 'po.created_at',
   updatedAt: 'po.updated_at',
+  pushedAt: productionPushedAtSql,
   recordId: `${businessRecordIdSql('production', 'po.id')}`,
 }
 

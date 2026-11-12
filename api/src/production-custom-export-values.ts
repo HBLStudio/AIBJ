@@ -36,6 +36,7 @@ export type ProductionCustomExportSource = {
   supplier: string | null
   createdAt: string | null
   updatedAt: string | null
+  pushedAt?: string | null
   contractStatus: string | null
   laborStatus: string | null
   cadResult: string | null
@@ -89,6 +90,7 @@ export function productionCustomExportSource(row: Record<string, unknown>): Prod
     supplier: text(row.supplier),
     createdAt: text(row.created_at),
     updatedAt: text(row.updated_at),
+    pushedAt: text(row.pushed_at),
     contractStatus: text(row.contract_status),
     laborStatus: text(row.labor_status),
     cadResult: text(row.cad_result),
@@ -195,6 +197,7 @@ export function productionCustomExportCells(
     createMethod: productionCreateMethodLabel(source.createMethod),
     createdAt: formatExportDateTime(source.createdAt),
     updatedAt: formatExportDateTime(source.updatedAt),
+    pushedAt: formatExportDateTime(source.pushedAt ?? null),
     recordId: source.businessId || source.feishuRecordId || source.id,
   }
   return fields.map((field) => values[field] ?? extraText(extra, field))

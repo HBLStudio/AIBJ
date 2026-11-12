@@ -1,4 +1,5 @@
 import { effectiveContractStatusSql } from './labor-workspace-access.js'
+import { quoteDesignSalespersonSql } from './quote-design-view.js'
 
 export const relatedOrderStatusOptions = [
   '未下发供应商',
@@ -59,9 +60,9 @@ export function quoteRelatedOrderStatusSql(input: { quoteIdExpr: string; feishuR
   )`
 }
 
-export function quoteCategorySummarySql(whereSql: string) {
+export function quoteCategorySummarySql(whereSql: string, includeStatuses = false) {
   return `WITH scoped_quotes AS (
-         SELECT q.id, q.feishu_record_id, q.payload
+         SELECT q.id, q.feishu_record_id, q.payload${includeStatuses ? ', q.status' : ''}
            FROM quotes q
           WHERE ${whereSql}
        ), related_status_candidates AS (
@@ -103,7 +104,10 @@ export function quoteCategorySummarySql(whereSql: string) {
               COUNT(*) FILTER (WHERE q.payload #>> '{fields,识别状态}' = '识别中')::text AS recognizing,
               COUNT(*) FILTER (WHERE COALESCE(rs.contract_status, '未下发') = '已下发')::text AS sent,
               COUNT(*) FILTER (WHERE NULLIF(BTRIM(q.payload #>> '{fields,旧系统ID}'), '') IS NOT NULL)::text AS legacy_import,
-              COUNT(*) FILTER (WHERE oq.quote_id IS NOT NULL)::text AS production_ordered
+              COUNT(*) FILTER (WHERE oq.quote_id IS NOT NULL)::text AS production_ordered,
+              COUNT(*) FILTER (WHERE ${quoteDesignSalespersonSql()})::text AS design${includeStatuses ? `,
+              (SELECT COALESCE(jsonb_object_agg(status, total), '{}'::jsonb)
+                 FROM (SELECT status, COUNT(*)::text AS total FROM scoped_quotes GROUP BY status) status_counts) AS status_counts` : ''}
          FROM scoped_quotes q
          LEFT JOIN latest_related_status rs ON rs.quote_id = q.id
          LEFT JOIN ordered_quotes oq ON oq.quote_id = q.id`

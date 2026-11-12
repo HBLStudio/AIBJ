@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { edit, fixture } from './production-table-fixture'
 
-const search = (page: Page) => page.getByPlaceholder('搜索 SKU、记录 ID、业务生产要求或跟单生产要求；多个关键词用空格分隔')
+const search = (page: Page) => page.getByPlaceholder('搜索 SKU、记录编号、业务生产要求或跟单生产要求；多个关键词用空格分隔')
 const personalViews = (page: Page) => page.getByRole('group', { name: '个人视图' })
 const viewActions = (page: Page, name: string) => personalViews(page).getByRole('button', { name: '更多视图操作：' + name })
 const openViewActions = async (page: Page, name: string) => {
@@ -197,7 +197,7 @@ test('failed edit navigation finds a filtered-out record, reveals its hidden fie
   await expect(failure.getByRole('button', { name: '定位', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '字段配置', exact: true }).click()
   const fields = page.getByRole('dialog', { name: '字段配置', exact: true })
-  await fields.getByRole('button', { name: '隐藏SKU', exact: true }).click()
+  await fields.getByRole('button', { name: '隐藏业务 SKU', exact: true }).click()
   await page.getByRole('button', { name: '字段配置', exact: true }).click()
   await expect(page.locator('th[data-workspace-column="businessSku"]')).toHaveCount(0)
   await page.route('**/api/production-workspace?*', async (route) => {

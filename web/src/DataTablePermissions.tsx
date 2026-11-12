@@ -5,7 +5,7 @@ import { requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
 import { PersonBadge } from './PersonBadge'
 
-type Person = { unionId: string; name: string; avatarUrl: string | null; isActive: boolean }
+type Person = { unionId: string; name: string; avatarUrl: string | null; isActive: boolean; authorizationBlocked?: boolean }
 type Members = { readers: Person[]; editors: Person[]; managers: Person[] }
 type Group = 'read' | 'edit'
 
@@ -49,13 +49,13 @@ function PermissionDialog({ category, onClose, onChanged }: { category: string; 
     setSearching(Boolean(query.trim()))
     if (!query.trim()) return () => controller.abort()
     const timer = window.setTimeout(() => {
-      void requestJson<{ users: Person[] }>(`/api/data/permission-people?q=${encodeURIComponent(query.trim())}`, { signal: controller.signal })
+      void requestJson<{ users: Person[] }>(`/api/data/permission-people?q=${encodeURIComponent(query.trim())}&category=${encodeURIComponent(category)}`, { signal: controller.signal })
         .then((payload) => setPeople(payload.users))
         .catch((reason) => { if (!controller.signal.aborted) setError(readableApiError(reason, '人员搜索失败，请重试。')) })
         .finally(() => { if (!controller.signal.aborted) setSearching(false) })
     }, 280)
     return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [query])
+  }, [query, category])
   const selected = members ? (group === 'read' ? members.readers : members.editors) : []
   const candidates = people.filter((person) => !selected.some((item) => item.unionId === person.unionId))
   const change = async (person: Person, enabled: boolean) => {
@@ -87,17 +87,18 @@ function PermissionDialog({ category, onClose, onChanged }: { category: string; 
         <h2 id="table-permission-title" className="font-semibold">{category} · 权限配置</h2>
         <button type="button" aria-label="关闭权限配置" disabled={busy} onClick={onClose}><X size={18} /></button>
       </header>
-      <p className="mb-3 text-xs leading-5 text-[#607078]">可编辑自动包含阅读。管理者始终可读所有表，只有加入本表可编辑名单后才能修改数据。</p>
+      <p className="mb-3 text-xs leading-5 text-[#607078]">可编辑自动包含阅读。{category === '供应商花名册' ? '无业务员身份的管理者可阅读本表' : '管理者始终可读所有表'}，只有加入本表可编辑名单后才能修改数据。</p>
+      {category === '供应商花名册' && <p className="mb-3 text-xs leading-5 text-[#a94a36]">具有业务员身份的账号不能获得本表权限，兼有其他身份或管理资格也不例外；已有授权不再生效。</p>}
       <div className="mb-3 flex gap-2" role="tablist" aria-label="权限组">
         {(['read', 'edit'] as const).map((key) => <button key={key} type="button" role="tab" aria-selected={key === group} disabled={busy} onClick={() => setGroup(key)} className={`rounded-md px-3 py-2 text-sm ${key === group ? 'bg-[#eaf5ef] font-medium text-[#087f68]' : 'text-[#607078]'}`}>{key === 'read' ? '可阅读' : '可编辑'}（{members ? (key === 'read' ? members.readers : members.editors).length : '…'}）</button>)}
       </div>
       <div className="min-h-16 overflow-y-auto rounded-md border border-[#dce5e6] px-3 py-1" aria-label={`${group === 'read' ? '可阅读' : '可编辑'}人员`}>
         {!members ? <p className="py-3 text-sm text-[#607078]">正在加载…</p> : selected.length ? selected.map((person) => <div key={person.unionId} className="flex items-center justify-between gap-3 py-2 text-sm">
-          <span className="flex min-w-0 items-center gap-2"><PersonBadge person={person} />{!person.isActive && <span className="text-xs text-[#a94a36]">已离职</span>}</span>
+          <span className="flex min-w-0 items-center gap-2"><PersonBadge person={person} />{!person.isActive && <span className="text-xs text-[#a94a36]">已离职</span>}{person.authorizationBlocked && <span className="text-xs text-[#a94a36]">业务员，授权已失效</span>}</span>
           <button type="button" disabled={busy} onClick={() => void change(person, false)} className="shrink-0 text-[#a94a36] disabled:opacity-50" aria-label={`移除${person.name}的${group === 'read' ? '阅读' : '编辑'}权限`}>移除</button>
         </div>) : <p className="py-3 text-sm text-[#607078]">暂无单独授权人员</p>}
       </div>
-      {group === 'read' && <p className="mt-2 text-xs text-[#607078]">此处为单独授予的阅读权；移除后，如仍有编辑权或管理权，仍可阅读。</p>}
+      {group === 'read' && <p className="mt-2 text-xs text-[#607078]">此处为单独授予的阅读权；移除后，{category === '供应商花名册' ? '非业务员如仍有编辑权或管理权，仍可阅读。' : '如仍有编辑权或管理权，仍可阅读。'}</p>}
       <label className="mt-4 text-sm" htmlFor="permission-person-search">添加{group === 'read' ? '可阅读' : '可编辑'}人员</label>
       <input id="permission-person-search" ref={inputRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索在职人员姓名" className="mt-2 rounded-md border border-[#dce5e6] px-3 py-2 text-sm outline-[#087f68]" />
       <div className="mt-2 max-h-44 shrink-0 overflow-y-auto" aria-live="polite">
@@ -106,7 +107,7 @@ function PermissionDialog({ category, onClose, onChanged }: { category: string; 
       </div>
       <footer className="mt-4 border-t border-[#e6ecec] pt-3 text-xs text-[#607078]">
         <p className="mb-2">权限管理者（固定）</p>
-        <div className="flex flex-wrap gap-4">{members?.managers.map((person) => <PersonBadge key={person.unionId} person={person} size="xs" />)}</div>
+        <div className="flex flex-wrap gap-4">{members?.managers.map((person) => <span key={person.unionId} className="flex flex-wrap items-center gap-2"><PersonBadge person={person} size="xs" />{person.authorizationBlocked && <span className="text-[#a94a36]">业务员，本表无权限</span>}</span>)}</div>
       </footer>
       {error && <div role="alert" className="mt-3 flex items-center justify-between gap-3 text-sm text-[#a94a36]"><span>{error}</span><button type="button" disabled={busy} onClick={() => { setError(null); setRevision((value) => value + 1) }} className="shrink-0">刷新名单</button></div>}
     </section>

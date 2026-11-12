@@ -8,6 +8,7 @@ import { productionFinalConfirmationImagesError } from './productionFinalConfirm
 export type ProductionListActionInput = Record<string, unknown> & { action: string }
 
 export function productionFollowerValue(detail: ProductionDetail, field: 'followerSku' | 'followerRequirements') {
+  if (detail.designSourceSync) return productionPayloadText(detail.payload, field)
   if (typeof detail[field] === 'string' && detail[field]?.trim()) return detail[field]!
   const direct = productionPayloadText(detail.payload, field)
   if (direct) return direct

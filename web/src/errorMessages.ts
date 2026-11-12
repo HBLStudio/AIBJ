@@ -24,6 +24,7 @@ const apiErrorMessages: Record<string, string> = {
   data_table_edit_forbidden: '当前账号没有此表的编辑权限，请联系权限管理者。',
   data_table_manage_forbidden: '只有指定管理者可以配置表权限；身份预览中不能配置权限。',
   data_table_permission_invalid: '权限设置无效，请刷新后重试。',
+  supplier_roster_sales_forbidden: '供应商花名册不能授权给具有业务员身份的账号，请选择其他人员。',
   data_table_person_inactive: '所选人员不存在或已离职，不能添加权限。',
   data_table_permission_save_failed: '权限保存失败，请重试。',
   data_table_permissions_moved: '汇率维护人员已统一到表的权限配置，请刷新页面。',
@@ -91,6 +92,7 @@ const apiErrorMessages: Record<string, string> = {
   design_dev_order_casting_weight_invalid: '倒模重量必须是有效的非负数字。',
   design_dev_supplier_not_in_roster: '供应商不在供应商花名册中，请先维护花名册后再提交。',
   design_dev_order_create_failed: '工费单创建失败，请保留原内容重试。',
+  design_dev_order_result_unavailable: '暂时无法核实本次工费提交结果，请保留原内容，稍后再次核实。',
   labor_local_delete_forbidden: '只有本单报价员本人或超级管理员，可以删除处于报价处理的设计开发直接新增工费单。',
   labor_local_delete_changed: '工费单状态、归属或来源已变化，请刷新列表后核对。',
   labor_local_delete_contract_in_use: '该工费单已有下发或流转中的合同，不能删除，请先核对合同状态。',
@@ -168,6 +170,7 @@ const apiErrorMessages: Record<string, string> = {
   contract_export_too_many: '一次最多导出 100 条合同。',
   contract_export_mixed_selection: '供应商合同已统一导出，请刷新后重试。',
   contract_export_failed: '供应商合同导出失败，请稍后重试。',
+  contract_export_changed: '合同资料已变化，请刷新核对后重新导出；本次未下发。',
   contract_supplier_required: '请先校验并填写供应商后再下发合同。',
   contract_supplier_invalid: '合同供应商不在当前供应商名册中，请先更新供应商信息。',
   contract_approval_withdrawn: '老板已撤回审批，需等待老板再次审核通过后才能导出下发合同。',
@@ -458,7 +461,7 @@ export function readableApiError(reason: unknown, fallback: string): string {
   if (reason instanceof ResponseBodyTooLargeError) return `${reason.message}${reason.requestId ? ` 请求 ID：${reason.requestId}` : ''}`
   if (reason instanceof TypeError && /failed to fetch|networkerror|load failed/i.test(reason.message)) return '网络连接中断，请检查网络后重试。'
   const message = reason instanceof ApiError
-    ? (reason.code === 'quote_field_invalid' && reason.details ? reason.details : apiErrorMessages[reason.code ?? ''] ?? fallback)
+    ? (reason.code === 'quote_field_invalid' && reason.details ? reason.details : apiErrorMessages[reason.code ?? ''] ?? (!reason.code && [502, 503, 504].includes(reason.status) ? '服务暂时不可用，请保留当前未保存内容，稍后重试。' : fallback))
     : reason instanceof Error ? reason.message : fallback
   return reason instanceof ApiError && reason.requestId ? `${message} 请求 ID：${reason.requestId}` : message
 }

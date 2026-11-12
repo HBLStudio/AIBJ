@@ -240,6 +240,7 @@ test('caddy template exposes backend health through the proxy', async () => {
   assert.match(source, /try_files \{path\} \/index\.html/)
   assert.match(source, /reverse_proxy 127\.0\.0\.1:\{\{API_PORT\}\}/)
   assert.match(source, /flush_interval -1/)
+  assert.doesNotMatch(source, /health_uri|health_interval|health_timeout|health_fails/, 'Single-backend readiness must remain observable without gating all business requests on probe state')
 })
 
 test('API readiness goes false during drain while liveness stays available', async () => {

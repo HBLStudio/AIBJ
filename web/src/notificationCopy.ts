@@ -16,14 +16,14 @@ export function humanizeNotificationTitle(title: string) {
 }
 
 export function humanizeNotificationBody(body: string) {
-  return humanizeJobText(body)
+  return body.split(/\r?\n/).map(line => humanizeJobText(line)).join('\n')
 }
 
 export function notificationInAppPath(actionUrl: string | null | undefined) {
   if (!actionUrl) return null
   try {
     const url = new URL(actionUrl, typeof window === 'undefined' ? 'https://aibj.local' : window.location.origin)
-    if (url.pathname.startsWith('/quotes/') || url.pathname.startsWith('/labor-fee/') || url.pathname.startsWith('/supplier-contracts/')) return `${url.pathname}${url.search}`
+    if (url.pathname === '/production-orders' || url.pathname.startsWith('/production-orders/') || url.pathname.startsWith('/quotes/') || url.pathname.startsWith('/labor-fee/') || url.pathname.startsWith('/supplier-contracts/')) return `${url.pathname}${url.search}`
   } catch {
     if (actionUrl.startsWith('/quotes/') || actionUrl.startsWith('/labor-fee/') || actionUrl.startsWith('/supplier-contracts/')) return actionUrl
   }

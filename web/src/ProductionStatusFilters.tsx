@@ -66,6 +66,7 @@ export function ProductionStatusFilters({ summary, categories, view, category, r
   const workflowViews = followerFirst ? followerWorkflowViews : businessWorkflowViews
   return <WorkspaceStatusBar
     className="production-status-filters"
+    compactSecondary
     countsUnavailable={countsUnavailable}
     label="生产状态筛选"
     action={action}

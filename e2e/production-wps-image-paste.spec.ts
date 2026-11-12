@@ -3,13 +3,15 @@ import { createHash } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { cell, fixture } from './production-table-fixture'
 import { fingerprintWpsDib } from '../scripts/wps-dib'
-import { createWpsHelperServer } from '../scripts/wps-image-helper-server'
+import { createWpsHelperServer, WPS_HELPER_VERSION } from '../scripts/wps-image-helper-server'
 import type { AddressInfo } from 'node:net'
 
 const capture = process.env.AIBJ_WPS_CLIPBOARD_CAPTURE
 const realHtml = capture ? readFileSync(capture + '/clipboard.html', 'utf8') : ''
 const realPng = capture ? readFileSync(capture + '/clipboard.png').toString('base64') : ''
-const originals = capture ? [2, 3].map(n => readFileSync(`${process.env.TEMP}/ksohtml/clip_cell_image${n}.png`).toString('base64')) : []
+const originals = capture ? [2, 3].map(n => readFileSync(process.env.AIBJ_WPS_ORIGINALS_DIR
+  ? `${process.env.AIBJ_WPS_ORIGINALS_DIR}/第${n - 1}格原图.png`
+  : `${process.env.TEMP}/ksohtml/clip_cell_image${n}.png`).toString('base64')) : []
 const refs = (html: string) => [...html.matchAll(/<img\b[^>]*src="([^"]+)"/g)].map(m => m[1]!)
 const wpsHtml = '<table><tr><td><img src="file:///C:/Temp/ksohtml/clip_cell_image2.png"></td></tr><tr><td><img src="file:///C:/Temp/ksohtml/clip_cell_image3.png"></td></tr></table>'
 const token = 'a'.repeat(64)
@@ -67,6 +69,7 @@ test('actual WPS originals preserve full dimensions and SHA256; browser bitmap f
 })
 
 test('helper errors retain originals and do not stage thumbnail replacements', async ({ page }) => {
+  await page.route('http://127.0.0.1:8794/**', route => route.abort('connectionrefused'))
   const f = await fixture(page, 'order_follower', false, false, ['cadImages'])
   for (const row of f.records.slice(0, 2)) Object.assign(row, { status: '待提交CAD' })
   await page.reload()
@@ -75,9 +78,9 @@ test('helper errors retain originals and do not stage thumbnail replacements', a
     const data = new DataTransfer(); data.setData('text/html', html)
     document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }))
   }, wpsHtml)
-  const access = page.getByLabel('WPS原图助手', { exact: true })
+  const access = page.getByRole('dialog', { name: '图片助手', exact: true })
   await expect(access).toBeVisible()
-  await expect(access.getByRole('button', { name: '启用WPS原图' })).toBeVisible()
+  await expect(access.locator('footer').getByRole('button', { name: '检查连接', exact: true })).toBeVisible()
   await expect(page.locator('.production-attachment-draft')).toHaveCount(0)
   expect(f.writes).toHaveLength(0)
 })
@@ -139,27 +142,28 @@ test('authorization requires a real popup approval; revoke removes the browser t
       const data = new DataTransfer(); data.setData('text/html', html)
       document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }))
     }, wpsHtml)
-    const access = page.getByLabel('WPS原图助手', { exact: true })
+    const access = page.getByRole('dialog', { name: '图片助手', exact: true })
     const popupPromise = page.waitForEvent('popup')
-    await access.getByRole('button', { name: '启用WPS原图' }).click()
+    await access.getByRole('button', { name: '确认网站', exact: true }).click()
     const popup = await popupPromise
     await page.evaluate(() => window.postMessage({ type: 'aibj-wps-authorized', token: 'b'.repeat(64) }, location.origin))
     expect(await page.evaluate(() => sessionStorage.getItem('aibj-wps-original-images'))).toBeNull()
     await popup.getByRole('button', { name: '授权此网站' }).click()
-    await expect(access).toContainText('已授权。请回到WPS')
+    await expect(access).toContainText('已连接。返回选中的图片格')
     expect(await page.evaluate(() => sessionStorage.getItem('aibj-wps-original-images'))).toMatch(/^[a-f0-9]{64}$/)
     holdGrant = true
     const secondPopup = page.waitForEvent('popup')
-    await access.getByRole('button', { name: '重新授权' }).click()
+    await access.locator('summary').click()
+    await access.getByRole('button', { name: '重新确认网站' }).click()
     const waitingPopup = await secondPopup
     await waitingPopup.getByRole('button', { name: '授权此网站' }).click()
     await started
-    await access.getByRole('button', { name: '撤销授权' }).click()
-    await expect(access).toContainText('已撤销授权')
+    await access.getByRole('button', { name: '撤销本站信任' }).click()
+    await expect(access).toContainText('已撤销本站信任')
     await expect.poll(() => waitingPopup.isClosed()).toBe(true)
     releaseGrant()
     expect(await page.evaluate(() => sessionStorage.getItem('aibj-wps-original-images'))).toBeNull()
-    await expect(access.getByRole('button', { name: '启用WPS原图' })).toBeEnabled()
+    await expect(access.getByRole('button', { name: '确认网站', exact: true })).toBeEnabled()
     expect(f.writes).toHaveLength(0)
   } finally { releaseGrant(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())) }
 })
@@ -183,7 +187,7 @@ test('simulated official HTTPS origin reaches loopback helper only with browser 
     await cdp.send('Browser.setPermission', { permission: { name: 'loopback-network' }, setting: 'granted', origin, browserContextId })
     await page.reload()
     const health = await page.evaluate(async base => (await fetch(base + '/health', { signal: AbortSignal.timeout(4000) })).json(), base)
-    expect(health).toEqual({ app: 'aibj-wps-images', version: '1.0.0' })
+    expect(health).toEqual({ app: 'aibj-wps-images', version: WPS_HELPER_VERSION })
     const unpaired = await page.evaluate(async base => (await fetch(base + '/images', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, base)
     expect(unpaired).toBe(401)
   } finally { await cdp.detach(); server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())) }

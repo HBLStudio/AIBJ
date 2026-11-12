@@ -28,10 +28,11 @@ export function useProductionListAction(record: ProductionListRecord, action: st
     let saved = false
     try {
       const latest = await readLatest()
+      if (latest.designSourceSync) follower = { followerSku: productionFollowerValue(latest, 'followerSku'), followerRequirements: productionFollowerValue(latest, 'followerRequirements') }
       const message = validateProductionListAction(latest, input, follower, files, mobile)
       if (message) throw new Error(message)
       const followerJson = JSON.stringify(follower)
-      const fieldChanged = action === 'confirm_supplier' && (productionFollowerValue(latest, 'followerSku') !== follower.followerSku || productionFollowerValue(latest, 'followerRequirements') !== follower.followerRequirements)
+      const fieldChanged = !latest.designSourceSync && action === 'confirm_supplier' && (productionFollowerValue(latest, 'followerSku') !== follower.followerSku || productionFollowerValue(latest, 'followerRequirements') !== follower.followerRequirements)
       if (fieldChanged || files.length) {
         const body = new FormData()
         body.append('payload', fieldChanged ? followerJson : '{}')

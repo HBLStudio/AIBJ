@@ -1,0 +1,70 @@
+import type { CSSProperties } from 'react'
+import { ProductionTableCell } from './ProductionTableCell'
+import { useProductionCellActions } from './useProductionCellActions'
+import { canCopyProduction } from './productionCopy'
+import { ProductionRowActions } from './ProductionRowActions'
+import { ProductionRowHeightResizeHandle } from './ProductionRowHeightResizeHandle'
+import { workspaceListTextLineCount } from './workspaceListDensity'
+import { workspaceStickyClass, workspaceStickyStyle, workspaceStickyTone } from './workspaceStickyColumns'
+import { focusAdjacentWorkspaceRow, handleWorkspaceRowClick, handleWorkspaceRowKeyDown, handleWorkspaceSelectCellClick } from './workspaceListViewState'
+import type { useProductionRowHeights } from './useProductionRowHeights'
+import type { useProductionCellSelection } from './productionCellSelection'
+import type { ProductionTableEditing } from './useProductionTableEditing'
+import type { ProductionTableFill } from './useProductionTableFill'
+import type { ProductionTableAccess } from './productionTableEditing'
+import type { ProductionListRecord } from './productionWorkspaceTypes'
+import type { WorkspaceField } from './workspaceListModel'
+import type { ProductionRowTask } from './productionRowAction'
+import type { workspaceFrozenColumnLefts } from './workspaceStickyColumns'
+
+type Props = {
+  records: ProductionListRecord[]; visibleColumns: WorkspaceField[]; editAccess: ProductionTableAccess
+  rowHeights: ReturnType<typeof useProductionRowHeights>; cellSelection: ReturnType<typeof useProductionCellSelection>
+  editing: ProductionTableEditing; fill: ProductionTableFill; frozenColumns: ReturnType<typeof workspaceFrozenColumnLefts>
+  selectedIds: Set<string>; focusedRow?: string; focusedField?: string; page: number; pageSize: number
+  selectOnlyFromCheckboxColumn: boolean; selectCommentRecord: (id: string, preserveCollapsed?: boolean) => void
+  toggleOne: (id: string) => void; showManualCreate: boolean; roleCodes: string[]; currentUnionId?: string | null
+  actionsExpanded: boolean; onCopy: (id: string) => void; onAction: (record: ProductionListRecord, task: ProductionRowTask) => void
+}
+
+export function ProductionTableBody({ records, visibleColumns, editAccess, rowHeights, cellSelection, editing, fill, frozenColumns, selectedIds, focusedRow, focusedField, page, pageSize, selectOnlyFromCheckboxColumn, selectCommentRecord, toggleOne, showManualCreate, roleCodes, currentUnionId, actionsExpanded, onCopy, onAction }: Props) {
+  const actions = useProductionCellActions(editing, fill, cellSelection, selectCommentRecord)
+  const cellEditing = { ...editing, ...actions.editing, attachments: { ...editing.attachments, ...actions.attachments } }
+  const cellFill = { ...fill, ...actions.fill }
+  const activeDraft = editing.active ? editing.drafts[editing.active] : undefined
+  return (
+              <tbody>
+                {records.map((record, index) => {
+                  const rowHeight = rowHeights.heightOf(record)
+                  const editingText = activeDraft?.record.id === record.id && activeDraft.editor.kind === 'textarea'
+                  const displayRowHeight = editingText ? Math.max(rowHeight, 168) : rowHeight
+                  const selected = selectedIds.has(record.id)
+                  const stickyTone = workspaceStickyTone({ selected })
+                  return (
+                    <tr
+                      key={record.id}
+                      data-production-record={record.id}
+                      style={{ '--production-row-height': displayRowHeight + 'px', '--workspace-list-text-lines': workspaceListTextLineCount(displayRowHeight) } as CSSProperties}
+                      data-production-focus-row={focusedRow === record.id}
+                      data-production-selected-row={selected || undefined}
+                      tabIndex={0}
+                      className={`group text-[#40525b] outline-none focus-visible:bg-[#eef8f5] ${selected ? 'bg-[#f0faf6] hover:bg-[#e8f6f0]' : 'hover:bg-[#f8fafb]'}`}
+                      onClick={(event) => handleWorkspaceRowClick(event, { onOpen: () => selectCommentRecord(record.id), onToggle: () => { toggleOne(record.id); selectCommentRecord(record.id) } }, selectOnlyFromCheckboxColumn)}
+                      onKeyDown={(event) => handleWorkspaceRowKeyDown(event, { onOpen: () => selectCommentRecord(record.id), onActivate: () => { toggleOne(record.id); selectCommentRecord(record.id) }, onMove: (direction) => focusAdjacentWorkspaceRow(event.currentTarget, direction) })}
+                    >
+                      <td style={workspaceStickyStyle(frozenColumns.lefts.get('__checkbox'))} className={`${workspaceStickyClass({ tone: stickyTone })}  px-2 text-center`} onClick={(event) => handleWorkspaceSelectCellClick(event, () => toggleOne(record.id))}>
+                        <input type="checkbox" aria-label={`选择生产单 ${record.businessId || record.feishuRecordId || record.id}`} checked={selected} onChange={() => toggleOne(record.id)} onClick={(event) => event.stopPropagation()} className="size-4 accent-[#087f68]" />
+                      </td>
+                      <td style={workspaceStickyStyle(frozenColumns.lefts.get('__index'))} className={`${workspaceStickyClass({ last: frozenColumns.lastFrozenId === '__index', tone: stickyTone })}  px-2 text-center tabular-nums text-[#607078]`}>{(page - 1) * pageSize + index + 1}<ProductionRowHeightResizeHandle rowLabel={record.businessId || record.sku || record.id} height={rowHeight} disabled={rowHeights.saving.has(record.id)} onPreview={(height) => rowHeights.preview(record.id, height)} onCancel={() => rowHeights.cancel(record.id)} onCommit={(height) => { void rowHeights.save(record, height) }} /></td>
+                      {visibleColumns.map((field) => <ProductionTableCell key={field.id} record={record} field={field} access={editAccess} editing={cellEditing} fill={cellFill} actions={actions}
+                        focused={cellSelection.focusedCell?.row === record.id && cellSelection.focusedCell?.field === field.id}
+                        focusColumn={focusedField === field.id} focusCell={focusedRow === record.id && focusedField === field.id}
+                        rangeSelected={cellSelection.isSelected(record.id, field.id)} selected={selected}
+                        left={frozenColumns.lefts.get(field.id)} lastFrozen={frozenColumns.lastFrozenId === field.id} fillState={fill.cellState(field.id, record.id)} />)}
+                      <ProductionRowActions expanded={actionsExpanded} onCopy={showManualCreate && canCopyProduction(record, roleCodes, currentUnionId) ? () => onCopy(record.id) : undefined} record={record} selected={selected} rowHeight={displayRowHeight} blockedReason={editing.batchSaving || editing.saving ? '正在保存业务数据，请稍候' : undefined} saveBeforeAction={editing.hasUnsaved} onAction={(task) => onAction(record, task)} />
+                    </tr>
+                  )
+                })}
+              </tbody>
+  )
+}

@@ -33,6 +33,7 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [draft, setDraft] = useState(current)
+  const [openAfterCreate, setOpenAfterCreate] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<ProductionSavedView | null>(null)
   const [panelLeft, setPanelLeft] = useState(0)
   const dragged = useRef<string | null>(null)
@@ -94,7 +95,9 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
     try {
       const response = await requestJsonWithIdempotency<{ view: ProductionSavedView }>(endpoint, { method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': 'production-view-' + id }, body: JSON.stringify({ id, name: label, state: normalizeProductionView(draft) }) })
       setList([...views, response.view]); setName(''); setCreating(false); setMessage('已创建「' + label + '」')
-      if (!dirtyRef.current && productionViewStateKey(draft) === productionViewStateKey(currentRef.current)) { onActiveChange(response.view.id); applyRef.current(normalizeProductionView(response.view.state)) }
+      const apply = () => { onActiveChange(response.view.id); applyRef.current(normalizeProductionView(response.view.state)) }
+      if (openAfterCreate) { if (onRequestChange) onRequestChange(apply); else if (!dirtyRef.current) apply() }
+      else if (!dirtyRef.current && productionViewStateKey(draft) === productionViewStateKey(currentRef.current)) apply()
     } catch (reason) { setError(errorText(reason)) } finally { mutationPending.current = false; setBusy(false) }
   }
   const update = async (id: string, changes: { name?: string; state?: ProductionViewState; isDefault?: boolean }) => {
@@ -143,6 +146,11 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
   const presets = roleCodes.includes('order_follower') && !roleCodes.includes('sales')
     ? [{ role: 'order_follower' as const, label: '跟单常用' }, { role: 'sales' as const, label: '业务常用' }]
     : [{ role: 'sales' as const, label: '业务常用' }, { role: 'order_follower' as const, label: '跟单常用' }]
+  const commonPresets = [
+    { role: 'sales' as const, label: '业务维护', hint: '订单资料、生产要求、跟单安排与确认图片' },
+    { role: 'order_follower' as const, label: '跟单维护', hint: '供应商、跟单要求、CAD 与工费进度' },
+    { role: 'handoff' as const, label: '交付核对', hint: '订单数量、下单状态、产品影像与确认结果' },
+  ]
   const menuItemClass = 'flex min-h-9 w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left text-sm transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50'
   const placePanel = (event: MouseEvent<HTMLButtonElement>, panelWidth = 360) => {
     const bounds = root.current?.getBoundingClientRect()
@@ -157,7 +165,7 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
       <button type="button" disabled={busy || hasUnsaved} title={hasUnsaved ? '请先保存或取消业务数据修改' : '还原本次视图调整，不修改业务数据'} onClick={() => { onApply(normalizeProductionView(baseline)); setError('') }} className="rounded px-1 py-0.5 font-medium hover:bg-emerald-100 disabled:opacity-50">清除</button>
       <button type="button" disabled={busy || hasUnsaved} title={hasUnsaved ? '请先保存或取消业务数据修改' : selected ? '保存到「' + selected.name + '」' : '另存为个人视图'} onClick={(event) => {
         if (selected) void update(selected.id, { state: normalizeProductionView(current) })
-        else { placePanel(event); setDraft(normalizeProductionView(current)); setName(''); setCreating(true); setOpenId(null); setError('') }
+        else { placePanel(event); setDraft(normalizeProductionView(current)); setName(''); setOpenAfterCreate(false); setCreating(true); setOpenId(null); setError('') }
       }} className="rounded px-1 py-0.5 font-medium hover:bg-emerald-100 disabled:opacity-50">{busy ? '保存中…' : selected ? '保存个人视图' : '另存为视图'}</button>
       {hasUnsaved && <span className="basis-full text-muted">请先保存或取消业务数据修改</span>}
     </div>
@@ -182,7 +190,8 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
         {selectedId === item.id && saveNotice}
       </div>)}
       {loading && !views.length && <span role="status" className="px-2 text-xs text-muted">正在同步个人视图…</span>}
-      <button type="button" aria-label="创建个人视图" title="创建个人视图" onClick={(event) => { placePanel(event); interacted.current = true; setName(''); setDraft(normalizeProductionView(current)); setCreating(!creating); setOpenId(null); setError('') }} className="inline-flex h-9 shrink-0 items-center gap-1 rounded-control border border-dashed border-emerald-600/40 px-3 text-sm text-emerald-700 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><Plus size={15} />新建视图</button>
+      <button type="button" aria-label="选择常用字段模板" onClick={(event) => { placePanel(event); interacted.current = true; const preset = commonPresets[roleCodes.includes('order_follower') && !roleCodes.includes('sales') ? 1 : 0]; setDraft(productionRolePreset(preset.role)); setName(preset.label); setOpenAfterCreate(true); setCreating(true); setOpenId(null); setError('') }} className="inline-flex h-9 shrink-0 items-center gap-1 rounded-control px-2 text-sm text-emerald-700 hover:bg-emerald-50"><SlidersHorizontal size={15} />常用视图</button>
+      <button type="button" aria-label="创建个人视图" title="创建个人视图" onClick={(event) => { placePanel(event); interacted.current = true; setName(''); setDraft(normalizeProductionView(current)); setOpenAfterCreate(false); setCreating(!creating); setOpenId(null); setError('') }} className="inline-flex h-9 shrink-0 items-center gap-1 rounded-control border border-dashed border-emerald-600/40 px-3 text-sm text-emerald-700 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><Plus size={15} />新建视图</button>
     </div>
 
     {!selected && saveNotice}
@@ -191,13 +200,13 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
       {creating ? <>
         <div><h3 className="text-sm font-semibold text-ink-strong">创建个人视图</h3><p className="mt-1 text-xs text-muted">保存列、冻结、列宽、筛选、排序和分页偏好，不包含业务数据。</p></div>
         <label className="block text-xs text-muted">名称<input autoFocus maxLength={40} value={name} onChange={(event) => setName(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) void create() }} className="mt-1 h-9 w-full rounded-control border border-border px-2 text-sm text-ink-strong" /></label>
-        <div className="flex flex-wrap gap-1.5">{presets.map((preset) => <button key={preset.role} type="button" onClick={() => { setDraft(productionRolePreset(preset.role)); if (!name.trim()) setName(preset.label) }} className="rounded-control bg-surface-muted px-2 py-1.5 text-xs hover:bg-emerald-50">{preset.label}模板</button>)}<button type="button" onClick={() => { setDraft(productionRolePreset('all')); if (!name.trim()) setName('全部字段') }} className="rounded-control bg-surface-muted px-2 py-1.5 text-xs hover:bg-emerald-50">全部字段</button></div>
+        {openAfterCreate ? <div className="space-y-1.5"><p className="text-xs text-muted">选择常用起点，创建后打开。保留原布局和已有个人视图，字段仍按当前权限显示。</p>{commonPresets.map((preset) => <button key={preset.role} type="button" aria-pressed={productionViewStateKey(draft) === productionViewStateKey(productionRolePreset(preset.role))} onClick={() => { setDraft(productionRolePreset(preset.role)); setName(preset.label) }} className="block w-full rounded-control border border-border p-2 text-left text-sm aria-pressed:border-emerald-600 aria-pressed:bg-emerald-50"><span className="font-medium">{preset.label}</span><span className="mt-0.5 block text-xs text-muted">{preset.hint}</span></button>)}</div> : <div className="flex flex-wrap gap-1.5">{presets.map((preset) => <button key={preset.role} type="button" onClick={() => { setDraft(productionRolePreset(preset.role)); if (!name.trim()) setName(preset.label) }} className="rounded-control bg-surface-muted px-2 py-1.5 text-xs hover:bg-emerald-50">{preset.label}模板</button>)}<button type="button" onClick={() => { setDraft(productionRolePreset('all')); if (!name.trim()) setName('全部字段') }} className="rounded-control bg-surface-muted px-2 py-1.5 text-xs hover:bg-emerald-50">全部字段</button></div>}
         <div className="flex justify-end gap-2"><button type="button" onClick={() => setCreating(false)} className="rounded-control px-3 py-2 text-sm text-muted">取消</button><button type="button" disabled={busy} onClick={() => void create()} className="inline-flex items-center gap-1 rounded-control bg-emerald-700 px-3 py-2 text-sm text-white disabled:opacity-50"><Check size={15} />创建视图</button></div>
       </> : managed ? <>
         <div className="mb-1 border-b border-border px-2.5 py-2"><h3 title={managed.name} className="truncate text-xs font-semibold text-muted">{managed.name}</h3></div>
         <div className="space-y-0.5">
           <button type="button" disabled={busy} onClick={() => { setRenameId(managed.id); setOpenId(null); setError('') }} className={menuItemClass}><Pencil size={15} className="shrink-0 text-muted" />重命名</button>
-          <button type="button" disabled={busy || views.length >= 20} onClick={(event) => { placePanel(event); setDraft(normalizeProductionView(managed.state)); setName((managed.name + ' 副本').slice(0, 40)); setCreating(true); setOpenId(null); setError('') }} className={menuItemClass}><Copy size={15} className="shrink-0 text-muted" />复制视图</button>
+          <button type="button" disabled={busy || views.length >= 20} onClick={(event) => { placePanel(event); setDraft(normalizeProductionView(managed.state)); setName((managed.name + ' 副本').slice(0, 40)); setOpenAfterCreate(false); setCreating(true); setOpenId(null); setError('') }} className={menuItemClass}><Copy size={15} className="shrink-0 text-muted" />复制视图</button>
           <button type="button" disabled={busy} onClick={() => void update(managed.id, { isDefault: !managed.isDefault })} className={menuItemClass}><Star size={15} className="shrink-0 text-muted" />{managed.isDefault ? '取消默认视图' : '设为默认视图'}</button>
         </div>
         <div className="mt-1 border-t border-border pt-1">

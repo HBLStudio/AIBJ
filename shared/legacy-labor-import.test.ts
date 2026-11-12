@@ -48,6 +48,36 @@ test('does not substitute supplier plate fee when legacy final plate fee is miss
   assert.equal(mapped.finalPlateFee, null)
 })
 
+for (const [name, snapshot] of Object.entries({
+  missing: undefined,
+  empty: '',
+  malformed: 'invalid-json',
+  array: '[]',
+  nullSnapshot: 'null',
+  missingPrice: '{}',
+  clearedPrice: '{"最终价格":null}',
+  emptyPrice: '{"最终价格":""}',
+  whitespacePrice: '{"最终价格":"   "}',
+  invalidPrice: '{"最终价格":"未确认"}',
+})) {
+  test(`legacy final price stays empty without a valid confirmed price: ${name}`, () => {
+    const mapped = mapLegacyLabor({ recordId: `rec-${name}`, fields: {
+      工费: 99, 采购成本: 71.136, 销售价格: 121, 确认工费报价快照: snapshot,
+    } })
+    assert.equal(mapped.finalPrice, null)
+    assert.equal(mapped.fields.工费, null)
+  })
+}
+
+for (const value of [0, '0', '0.000', '62.320']) {
+  test(`legacy final price keeps the confirmed value including zero: ${JSON.stringify(value)}`, () => {
+    const mapped = mapLegacyLabor({ recordId: 'rec-confirmed-price', fields: {
+      工费: 99, 确认工费报价快照: JSON.stringify({ 最终价格: value }),
+    } })
+    assert.equal(mapped.finalPrice, Number(value))
+  })
+}
+
 test('imports product SKU and historical material/style without importing pricing rows', () => {
   const mapped = mapLegacyLabor({ recordId: 'rec-product', fields: {
     'SKU（跟单填写）': [{ text: 'SKU-' }, { text: '123' }],

@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent, type CSSProperties } from 'react'
 
 type Position = { x: number; y: number }
 const margin = 12
@@ -6,7 +6,6 @@ const margin = 12
 export function useProductionDraftBarPosition(visible: boolean) {
   const element = useRef<HTMLElement>(null)
   const drag = useRef<{ pointerId: number; x: number; y: number; origin: Position } | null>(null)
-  const manuallyPositioned = useRef(false)
   const [position, setPosition] = useState<Position | null>(null)
   const [dragging, setDragging] = useState(false)
   const constrain = useCallback((next: Position) => {
@@ -16,16 +15,12 @@ export function useProductionDraftBarPosition(visible: boolean) {
       y: Math.max(margin, Math.min(next.y, window.innerHeight - (box?.height ?? 0) - margin)),
     }
   }, [])
-  const initialPosition = useCallback(() => {
-    const box = element.current?.getBoundingClientRect()
-    const table = element.current?.closest('.production-comment-list-space')?.querySelector('.production-workspace-table thead')?.getBoundingClientRect()
-    return constrain({ x: (window.innerWidth - (box?.width ?? 0)) / 2, y: table ? table.bottom + margin : 120 })
-  }, [constrain])
   useLayoutEffect(() => {
     if (!visible || !element.current) return
     const resize = () => {
       setPosition((current) => {
-        const next = current && manuallyPositioned.current ? constrain(current) : initialPosition()
+        if (!current) return current
+        const next = constrain(current)
         return current?.x === next.x && current.y === next.y ? current : next
       })
     }
@@ -36,7 +31,7 @@ export function useProductionDraftBarPosition(visible: boolean) {
     workspace?.querySelectorAll('.production-workbench-controls, [data-production-onboarding="status"]').forEach((node) => observer.observe(node))
     window.addEventListener('resize', resize)
     return () => { observer.disconnect(); window.removeEventListener('resize', resize); drag.current = null }
-  }, [visible, constrain, initialPosition])
+  }, [visible, constrain])
 
   const stop = (event: PointerEvent<HTMLElement>) => {
     if (drag.current?.pointerId !== event.pointerId) return
@@ -46,7 +41,9 @@ export function useProductionDraftBarPosition(visible: boolean) {
   }
   return {
     element,
-    style: position ? { left: position.x, top: position.y } : { left: '50%', top: 120, transform: 'translateX(-50%)' },
+    // Default placement participates in layout above the table. Only an explicit
+    // user drag floats the toolbar, retaining the established movable controls.
+    style: (position ? { position: 'fixed', left: position.x, top: position.y, width: 'min(980px, calc(100vw - 24px))', marginTop: 0 } : { position: 'relative' }) as CSSProperties,
     dragging,
     surface: {
       onPointerDown: (event: PointerEvent<HTMLElement>) => {
@@ -63,7 +60,6 @@ export function useProductionDraftBarPosition(visible: boolean) {
       onPointerMove: (event: PointerEvent<HTMLElement>) => {
         const current = drag.current
         if (current?.pointerId !== event.pointerId) return
-        manuallyPositioned.current = true
         setPosition(constrain({ x: current.origin.x + event.clientX - current.x, y: current.origin.y + event.clientY - current.y }))
       },
       onPointerUp: stop,

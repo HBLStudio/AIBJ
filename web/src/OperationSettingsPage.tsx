@@ -9,6 +9,7 @@ import {
 } from './operationSettings'
 import { CheckCircle2, FilePlus2, Monitor, PanelTop, Save } from 'lucide-react'
 import './referenceWorkspace.css'
+import { WpsImageSettings } from './WpsImageSettings'
 
 export function OperationSettingsPage() {
   const settings = useOperationSettings()
@@ -16,7 +17,7 @@ export function OperationSettingsPage() {
   return <div data-reference-page className="operation-settings-page mx-auto w-full max-w-4xl pb-8">
     <header className="pb-2">
       <div className="flex items-start justify-between gap-4">
-        <div><h1 className="text-xl font-semibold text-ink-strong">操作设置</h1><p className="mt-1 text-sm text-muted">设置保存在当前浏览器，换设备后需要重新设置。</p></div>
+        <div><h1 className="text-xl font-semibold text-ink-strong">操作设置</h1><p className="mt-1 text-sm text-muted">操作偏好保存在当前浏览器，图片助手在本机单独管理。</p></div>
         <div className="inline-flex shrink-0 items-center gap-1.5 rounded-control bg-brand-surface px-2.5 py-1.5 text-xs font-medium text-brand"><CheckCircle2 size={14} aria-hidden="true" /><span className="hidden sm:inline">偏好</span>已自动保存</div>
       </div>
     </header>
@@ -39,8 +40,9 @@ export function OperationSettingsPage() {
       <SettingsSection icon={Save} title="详情编辑" description="控制报价和工费详情的保存方式。">
         <SettingToggle label="详情自动保存" description="仅适用于报价和工费详情。修改后短暂停顿会自动写入；关闭后需点击保存或按 Ctrl+S。" checked={settings.autoSaveDetailEdits} onChange={setAutoSaveDetailEdits} />
       </SettingsSection>
+      <WpsImageSettings />
     </div>
-    <p className="mt-4 flex items-start gap-2 text-xs leading-5 text-muted"><Monitor size={14} className="mt-0.5 shrink-0" aria-hidden="true" />仅影响当前浏览器的操作偏好，不影响其他设备。</p>
+    <p className="mt-4 flex items-start gap-2 text-xs leading-5 text-muted"><Monitor size={14} className="mt-0.5 shrink-0" aria-hidden="true" />操作偏好保存在当前浏览器；图片助手的启动和网站信任保存在本机助手中。</p>
   </div>
 }
 

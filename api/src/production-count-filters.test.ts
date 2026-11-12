@@ -24,7 +24,7 @@ test('production summaries join filtered relations and bind candidate filters on
       const filters = encodeURIComponent(JSON.stringify([{ field, values: ['测试'] }]))
       const response = await app.inject({ url: `/api/production-workspace?category=manual&columnFilters=${filters}`, headers: { cookie: 'test_session=test' } })
       assert.equal(response.statusCode, 200, response.body)
-      const summaries = captured.filter((sql) => sql.includes("SELECT 'todo' AS view") || sql.includes("SELECT 'category:bulk' AS view") || sql.includes('AS all_count'))
+      const summaries = captured.filter((sql) => sql.includes('AS "todo"') || sql.includes('AS "category:bulk"') || sql.includes('AS all_count'))
       assert.equal(summaries.length, 3)
       for (const sql of summaries) {
         if (field === 'orderStatus' || field === 'quoter') assert.match(sql, /current_pq ON true/)

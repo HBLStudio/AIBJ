@@ -1,38 +1,26 @@
 import { expect, test } from '@playwright/test'
+import { fixture } from './production-table-fixture'
 
-test('local production detail shows its full record ID and clears it on return to list', async ({ page }, testInfo) => {
-  const id = '792a5f7a-0970-4d16-84d6-7de48334dd20'
-  await page.route('**/api/**', (route) => {
-    const path = new URL(route.request().url()).pathname
-    if (path === '/api/auth/me') return route.fulfill({ json: { user: { unionId: 'id-admin', name: '记录测试', roles: [{ code: 'super_admin', name: '超级管理员' }] } } })
-    if (path === `/api/production-workspace/${id}`) return route.fulfill({ json: {
-      id, feishuRecordId: null, sku: null, image: null, createMethod: 'quote_system', createMethodLabel: '系统创建',
-      orderType: '样品', status: '待提交CAD', cadResult: null, sampleResult: null, remakeResult: null, shipped: null, voidStatus: null,
-      voided: false, complete: false, handler: null, salesperson: null, urgency: null, remark: null,
-      productionRequirements: '按图制作', quoteDetails: null, createdAt: '2026-10-26T07:00:00Z', syncStatus: 'synced',
-      actions: [], canSeeSupplier: true, canEditSalesFields: false, canEditFollowerFields: false,
-      payload: {}, productImages: [], cadImages: [], sampleImages: [], moldImages: [], workflowEvents: [],
-    } })
-    return route.fulfill({ json: { users: [], records: [], comments: [], fields: [], policies: [], total: 0, summary: { all: 0, done: 0, void: 0 }, permissions: {} } })
-  })
-  await page.goto(`/production-orders/${id}`)
-  const header = page.getByLabel('当前记录信息')
-  await expect(header).toBeVisible()
-  await expect(header).toContainText('记录 ID')
-  await expect(header.locator('code').first()).toHaveText(id)
-  await expect(page.getByRole('navigation', { name: '页面导航' })).toContainText('生产数据')
-  await expect(page.getByRole('navigation', { name: '业务工作台' })).toHaveCount(0)
-  await expect(page.getByRole('navigation', { name: '管理工作台' })).toHaveCount(0)
-  const fits = await header.evaluate((element) => {
-    const code = element.querySelector('code')!.getBoundingClientRect()
-    const container = element.getBoundingClientRect()
-    return code.left >= container.left && code.right <= container.right && element.scrollWidth <= element.clientWidth
-  })
-  expect(fits).toBe(true)
-  await page.screenshot({ path: testInfo.outputPath('production-record-id.png'), fullPage: true })
-  await page.getByRole('button', { name: '返回列表', exact: true }).click()
-  await expect(page).toHaveURL(/\/production-orders$/)
-  await expect(header).toHaveCount(0)
-  await expect(page.getByRole('navigation', { name: '业务工作台' }).getByRole('link', { name: '生产数据', exact: true })).toBeVisible()
-  await expect(page.getByRole('navigation', { name: '管理工作台' })).toBeVisible()
+test('production list shows the record number label and preserves the full business number', async ({ page }, testInfo) => {
+  const f = await fixture(page, 'order_follower', false, false, ['recordId', 'sampleResult', 'supplierUnitPrice'])
+  const header = page.locator('th[data-workspace-column="recordId"]')
+  await expect(header).toContainText('记录编号')
+  for (const [field, label] of [['sampleResult', '产品确认结果'], ['supplierUnitPrice', '供应商单价（参考）']]) {
+    await expect(page.locator('th[data-workspace-column="' + field + '"]')).toContainText(label)
+  }
+  const cell = page.locator('[data-production-field="recordId"]').first()
+  await expect(cell).toHaveText(f.records[0].businessId)
+  await cell.dblclick()
+  await expect(cell.locator('textarea')).toHaveAttribute('readonly', '')
+  await expect(cell.locator('textarea')).toHaveValue(f.records[0].businessId)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '字段配置', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '字段配置', exact: true })
+  for (const label of ['记录编号', '产品确认结果', '供应商单价（参考）']) {
+    await dialog.getByRole('textbox', { name: '搜索字段' }).fill(label)
+    await expect(dialog.getByRole('button', { name: '定位' + label + '列', exact: true })).toBeVisible()
+  }
+  await page.keyboard.press('Escape')
+  await page.screenshot({ path: testInfo.outputPath('production-field-names.png') })
+  expect(f.writes).toHaveLength(0)
 })

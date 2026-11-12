@@ -33,7 +33,7 @@ import {
 import { columnFilterValueLabel } from './QuoteListColumnFilter'
 import type { ReferenceColumnFilter } from './quote-detail-model'
 import type { ReferenceTableFilterField } from './ReferenceTableFilters'
-import { WorkspaceAppliedFilters } from './WorkspaceListControls'
+import { WorkspaceListConditions } from './WorkspaceListConditions'
 import { handleSearchInputEscape, useFocusSearchOnFind } from './focusSearchShortcut'
 import { referenceColumnFilterType } from '../../shared/reference-field-types'
 import { DataTablePermissions } from './DataTablePermissions'
@@ -243,8 +243,22 @@ export function DataWorkspace() {
             <DataWorkspaceControls category={category} allColumns={allColumns} viewState={viewState} setViewState={setViewState} changeLogCollapsed={changeLogCollapsed} changeLog={changeLog} setChangeLog={setChangeLog} toggleChangeLog={toggleChangeLog} fieldControls={fieldControls} orderedColumns={orderedColumns} visibleFieldIds={visibleFieldIds} />
           </div>
         </div>
-        <div className="mb-2 flex shrink-0 flex-wrap items-center gap-2">
-          <label className="relative min-w-[220px] flex-1">
+        <div data-workspace-condition-toolbar className="mb-2 grid shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 md:grid-cols-[minmax(210px,0.9fr)_minmax(0,1.1fr)_auto_auto]">
+          <div className="col-span-3 min-w-0 md:col-span-1">
+            <WorkspaceListConditions
+              height="compact"
+              filters={viewState.columnFilters}
+              sort={viewState.sortField ? { field: viewState.sortField, direction: viewState.sortDirection } : null}
+              group={viewState.duplicateKeyFields.length ? null : (viewState.groupField || null)}
+              fieldLabel={(field) => referenceColumnDisplayLabel(category, field)}
+              valueLabel={(filter) => columnFilterValueLabel(filter, referenceColumnFilterType(filter.field, filterFields.find((item) => item.label === filter.field)?.type))}
+              onRemoveFilter={(field) => setViewState((current) => ({ ...current, columnFilters: current.columnFilters.filter((item) => item.field !== field) }))}
+              onClearSort={() => setViewState((current) => ({ ...current, sortField: '', sortDirection: 'asc' }))}
+              onClearGroup={() => setViewState((current) => ({ ...current, groupField: '' }))}
+              onClearAll={() => setViewState((current) => ({ ...current, columnFilters: [], sortField: '', sortDirection: 'asc', groupField: '' }))}
+            />
+          </div>
+          <label className="relative min-w-0">
             <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#849087]" />
             <input
               ref={searchRef}
@@ -279,21 +293,6 @@ export function DataWorkspace() {
             <RotateCcw size={16} />
           </button>
         </div>
-        {(viewState.columnFilters.length > 0 || viewState.sortField || (viewState.groupField && viewState.duplicateKeyFields.length === 0)) && (
-          <div className="mb-2 shrink-0">
-            <WorkspaceAppliedFilters
-              filters={viewState.columnFilters}
-              sort={viewState.sortField ? { field: viewState.sortField, direction: viewState.sortDirection } : null}
-              group={viewState.duplicateKeyFields.length ? null : (viewState.groupField || null)}
-              fieldLabel={(field) => referenceColumnDisplayLabel(category, field)}
-              valueLabel={(filter) => columnFilterValueLabel(filter, referenceColumnFilterType(filter.field, filterFields.find((item) => item.label === filter.field)?.type))}
-              onRemoveFilter={(field) => setViewState((current) => ({ ...current, columnFilters: current.columnFilters.filter((item) => item.field !== field) }))}
-              onClearSort={() => setViewState((current) => ({ ...current, sortField: '', sortDirection: 'asc' }))}
-              onClearGroup={() => setViewState((current) => ({ ...current, groupField: '' }))}
-              onClearAll={() => setViewState((current) => ({ ...current, columnFilters: [], sortField: '', sortDirection: 'asc', groupField: '' }))}
-            />
-          </div>
-        )}
         {error && (
           <div role="alert" className="mb-2 flex shrink-0 items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-danger-surface px-3 py-2 text-sm text-danger">
             <span>{error}</span>

@@ -31,6 +31,7 @@ import { deleteDirectlyVoidedProductionOrder } from './production-order-direct-v
 import { hasProductionOwnerRole, productionNeedsCadConfirmation } from '../../shared/production-entry.js'
 import { productionSourceSkipLaborSql, productionWorkflowEventsSql } from './production-workflow-events.js'
 import { assertProductionReturnTarget, clearProductionCadForReassignment } from './production-order-return.js'
+import { productionDesignSyncActive, syncProductionDesignSources } from './production-design-sync.js'
 export { applyProductionContractExportStatus, enqueueProductionOrderFieldUpdate, enqueueProductionUpdate, resolveBossUnionId, revertProductionContractExportStatus, revertProductionContractIssueStatus, setProductionWorkflowStatusByRecordId } from './production-order-updates.js'
 
 function productionCommentApprovalAction(action: ProductionAction, extra?: string) {
@@ -339,6 +340,8 @@ export async function applyProductionAction(
         ? row.workflow_status
         : productionNextStatus(action, extra, typeof column.order_type === 'string' ? column.order_type : row.order_type, productionHasAttachment(payload, 'cadImages', 'CAD图'), productionNeedsCadConfirmation(payload))
     if (nextStatus) column.workflow_status = productionSameOwnerSupplierStep(nextStatus, row.salesperson_union_id, typeof column.handler_union_id === 'string' ? column.handler_union_id : state.handlerUnionId) ? '待确认供应商' : nextStatus
+    Object.assign(patch, syncProductionDesignSources(payload, productionDesignSyncActive(payload, row.salesperson_union_id,
+      'handler_union_id' in column ? column.handler_union_id as string | null : row.handler_union_id || payload.handlerId as string | undefined)))
     const assignments: string[] = ['payload = $2', 'sync_status = CASE WHEN $3 THEN \'pending\' ELSE sync_status END']
     const values: unknown[] = [orderId, { ...payload }, Boolean(row.feishu_record_id && Object.keys(patch).length)]
     const add = (sql: string, value: unknown) => {

@@ -55,7 +55,7 @@ export async function createQuoteUrgentFixture(t: TestContext, connectionString:
     CREATE TABLE notifications (
       id uuid DEFAULT gen_random_uuid(), recipient_union_id text, notification_type text, title text,
       body text, entity_type text, entity_id uuid, action_url text, source text, delivery_channel text,
-      feishu_status text, dedupe_key text, read_at timestamptz, feishu_message_id text
+      feishu_status text, dedupe_key text, read_at timestamptz, feishu_message_id text, actor_union_id text
     );
     CREATE UNIQUE INDEX notifications_key ON notifications(recipient_union_id,dedupe_key) WHERE dedupe_key IS NOT NULL;
     CREATE TABLE outbox_messages (

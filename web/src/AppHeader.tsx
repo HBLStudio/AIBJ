@@ -87,7 +87,7 @@ export function AppHeader(props: AppHeaderProps) {
         <div className={mobileProduction ? 'hidden' : 'hidden min-w-0 flex-1 items-center justify-center px-4 md:flex'}>
           {activeWorkspace === 'production' && currentRecordId ? (
             <div className="hidden min-w-0 max-w-full flex-col gap-0.5 rounded-control border border-border-strong bg-surface px-3 py-1.5 md:flex xl:flex-row xl:items-center xl:gap-3" aria-label="当前记录信息">
-              <span className="shrink-0 text-xs font-semibold text-muted">记录 ID</span>
+              <span className="shrink-0 text-xs font-semibold text-muted">记录编号</span>
               <code title={currentRecordId} className="max-w-full select-text break-all text-xs font-bold leading-4 text-brand-ink xl:whitespace-nowrap xl:text-sm">{currentRecordId}</code>
             </div>
           ) : (currentSystemId || currentBitableRecord?.id || currentLegacyLabor || currentLaborLocalId) && (

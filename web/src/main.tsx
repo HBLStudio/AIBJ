@@ -1,4 +1,4 @@
-import { StrictMode } from 'react'
+import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createBrowserRouter, RouterProvider } from 'react-router'
@@ -7,15 +7,19 @@ import App from './App'
 import { ImagePreviewProvider } from './ImagePreview'
 import { installNumberInputKeyboardOnly } from './numberInputKeyboardOnly'
 import { OperationCenterProvider } from './OperationCenter'
+import { SessionRecoveryBoundary, SessionRecoveryComplete } from './SessionRecoveryBoundary'
+import { WorkspaceLoading } from './WorkspaceLoading'
+
+const LegacyRecordPage = lazy(() => import('./LegacyRecordPage'))
 
 installNumberInputKeyboardOnly()
 
 const router = createBrowserRouter([{
   path: '*',
   element: (
-    <OperationCenterProvider>
+    window.location.pathname.startsWith('/legacy-record/') ? <Suspense fallback={<WorkspaceLoading />}><LegacyRecordPage /></Suspense> : window.location.pathname === '/auth/recovered' ? <SessionRecoveryComplete /> : <OperationCenterProvider>
       <ImagePreviewProvider>
-        <App />
+        <SessionRecoveryBoundary><App /></SessionRecoveryBoundary>
       </ImagePreviewProvider>
     </OperationCenterProvider>
   ),

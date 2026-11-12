@@ -49,6 +49,8 @@ const environment = z.object({
   // JSON array: [{"app":"partner-a","token":"...","unionId":"ou..."}]
   PUBLIC_QUOTE_API_TOKENS: z.string().optional(),
   LEGACY_QUOTE_PUBLIC_BASE_URL: z.string().url().default('https://www.u622068.nyat.app:43428'),
+  LEGACY_RECORD_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(60000),
+  LEGACY_RECORD_BRIDGE_SECRET: z.string().min(32).max(256).optional(),
   FEISHU_APP_ID: z.string().min(1).optional(),
   FEISHU_APP_SECRET: z.string().min(1).optional(),
   FEISHU_OAUTH_REDIRECT_URI: z.string().url().optional(),

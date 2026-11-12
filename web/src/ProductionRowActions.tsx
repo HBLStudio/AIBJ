@@ -7,15 +7,17 @@ import { ProductionReturnActions } from './ProductionReturnActions'
 
 export const PRODUCTION_ACTION_COLUMN_WIDTH = 196
 
-export function ProductionRowActions({ record, selected, rowHeight, blockedReason, saveBeforeAction, onCopy, onAction }: { record: ProductionListRecord; selected: boolean; rowHeight: number; blockedReason?: string; saveBeforeAction?: boolean; onCopy?: () => void; onAction: (task: ProductionRowTask) => void }) {
+export function ProductionRowActions({ record, selected, rowHeight, expanded = true, blockedReason, saveBeforeAction, onCopy, onAction }: { record: ProductionListRecord; selected: boolean; rowHeight: number; expanded?: boolean; blockedReason?: string; saveBeforeAction?: boolean; onCopy?: () => void; onAction: (task: ProductionRowTask) => void }) {
   const tasks = productionRowActions(record)
   const recordLabel = record.businessId || record.id
   return <td data-production-actions data-production-onboarding="actions" style={{ height: rowHeight }} className={'sticky right-0 z-[3] px-2 text-center align-middle shadow-[-1px_0_0_#dce5e6] ' + workspaceStickyFill(selected ? 'selected' : 'default')}>
     <div className="inline-flex items-center justify-center gap-1">
       <button type="button" aria-label={'提交 ' + recordLabel} title={blockedReason || (saveBeforeAction && tasks.submit ? '保存后继续办理：' + tasks.submit.label : '') || tasks.submit?.label || '当前环节无可执行的提交操作'} disabled={Boolean(blockedReason) || !tasks.submit} onClick={(event) => { event.stopPropagation(); if (tasks.submit) onAction(tasks.submit) }} onDoubleClick={(event) => event.stopPropagation()} className="grid size-8 shrink-0 place-items-center rounded text-[#087f68] enabled:hover:bg-[#e8f5ef] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087f68] disabled:cursor-not-allowed disabled:text-[#9ca7ad]"><Send size={16} aria-hidden="true" /></button>
+      {expanded && <>
       <ProductionReturnActions recordLabel={recordLabel} returnTask={tasks.return} withdrawalTask={tasks.withdraw} blockedReason={blockedReason} onAction={onAction} />
       <button type="button" aria-label={'作废 ' + recordLabel} title={blockedReason || (saveBeforeAction && tasks.void ? '保存后继续办理：' + tasks.void.label : '') || tasks.void?.label || '当前环节无可执行的作废操作'} disabled={Boolean(blockedReason) || !tasks.void} onClick={(event) => { event.stopPropagation(); if (tasks.void) onAction(tasks.void) }} onDoubleClick={(event) => event.stopPropagation()} className="grid size-8 shrink-0 place-items-center rounded text-[#c43838] enabled:hover:bg-[#fff0f0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c43838] disabled:cursor-not-allowed disabled:text-[#9ca7ad]"><Ban size={16} aria-hidden="true" /></button>
       <button type="button" aria-label={'复制 ' + recordLabel} title={blockedReason || (!onCopy ? '仅业务员可以复制本人归属的生产单' : '复制为新生产单')} disabled={Boolean(blockedReason) || !onCopy} onClick={(event) => { event.stopPropagation(); onCopy?.() }} className="grid size-8 place-items-center rounded text-[#087f68] enabled:hover:bg-[#e8f5ef] disabled:cursor-not-allowed disabled:text-[#9ca7ad]"><Copy size={16} /></button>
+      </>}
       <ProductionHistoryButton record={record} />
     </div>
   </td>

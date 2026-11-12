@@ -60,7 +60,7 @@ test('operation column is resizable and narrow widths cannot hide the resize han
   await action.press('ArrowRight')
   await expect(action).toHaveAttribute('aria-valuenow', String(initial + 10))
   for (let n = 0; n < 4; n++) await action.press('Shift+ArrowLeft')
-  await expect(action).toHaveAttribute('aria-valuenow', '156')
+  await expect(action).toHaveAttribute('aria-valuenow', '196')
   expect(await page.locator('[data-production-actions]').first().evaluate((td) => {
     const bounds = td.getBoundingClientRect()
     return Array.from(td.querySelectorAll('button')).every((button) => {

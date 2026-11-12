@@ -18,7 +18,7 @@ try {
     CREATE TEMP TABLE jobs (job_type text, payload jsonb, idempotency_key text, available_at timestamptz);
     CREATE UNIQUE INDEX ON jobs (idempotency_key) WHERE idempotency_key IS NOT NULL;
     CREATE TEMP TABLE notifications (id uuid DEFAULT gen_random_uuid(), recipient_union_id text, notification_type text, title text, body text,
-      entity_type text, entity_id uuid, action_url text, source text, delivery_channel text, feishu_status text, dedupe_key text);
+      entity_type text, entity_id uuid, action_url text, source text, delivery_channel text, feishu_status text, dedupe_key text, actor_union_id text);
     CREATE UNIQUE INDEX ON notifications (recipient_union_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
     CREATE TEMP TABLE production_orders (payload jsonb, deleted_at timestamptz);
     CREATE TEMP TABLE production_quotes (id uuid, purchaser_union_id text, supplier_name text, deleted_at timestamptz);

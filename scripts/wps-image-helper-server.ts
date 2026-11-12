@@ -1,11 +1,16 @@
 import { randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { WpsOriginalRequest } from './wps-image-originals'
+import { sendWpsHelperPage } from './wps-image-helper-pages'
+import type { WpsHelperSettingsStore } from './wps-image-helper-settings'
 
-export const WPS_HELPER_VERSION = '1.0.0'
-type Options = { origins: string[]; read: (request: WpsOriginalRequest) => Promise<unknown[]>; now?: () => number }
+export const WPS_HELPER_VERSION = '1.1.0'
+type Options = {
+  origins: string[]; read: (request: WpsOriginalRequest) => Promise<unknown[]>; now?: () => number
+  settings?: WpsHelperSettingsStore
+  setStartAtLogin?: (enabled: boolean) => Promise<void>
+}
 const random = () => randomBytes(32).toString('hex')
-const escape = (text: string) => text.replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' })[c]!)
 async function body(req: IncomingMessage) {
   if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new Error('请使用图片助手的授权页面')
   let size = 0
@@ -25,31 +30,44 @@ export function createWpsHelperServer(options: Options) {
     return origin
   }))
   const now = options.now ?? Date.now
+  // Legacy embedders retain temporary approval; persistence is supplied explicitly by the entry point.
+  const memory = { version: 1 as const, trustedOrigins: [] as string[], startAtLogin: false }
+  const settings: WpsHelperSettingsStore = options.settings ?? {
+    get: () => ({ ...memory, trustedOrigins: [...memory.trustedOrigins] }),
+    setTrusted: (origin, trusted) => { memory.trustedOrigins = [...memory.trustedOrigins.filter(site => site !== origin), ...(trusted ? [origin] : [])] },
+    setStartAtLogin: enabled => { memory.startAtLogin = enabled },
+  }
   const nonces = new Map<string, { origin: string; expires: number }>()
   const tokens = new Map<string, { origin: string; created: number; used: number }>()
-  let reading = false
+  const revoked = new Set<string>()
+  const revisions = new Map<string, number>()
+  let writing: Promise<unknown> = Promise.resolve()
+  function write<T>(action: () => T | Promise<T>): Promise<T> {
+    const result = writing.then(action)
+    writing = result.catch(() => {})
+    return result
+  }
+  let reading = false, quitting = false, changingStartup = false
   function send(res: ServerResponse, status: number, value: unknown) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
     res.end(JSON.stringify(value))
   }
-  function page(res: ServerResponse, base: string, origin: string, nonce: string, home = false) {
-    res.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`)
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
-    const script = home ? `
-      document.querySelector('button').onclick=async()=>{const r=await fetch('/quit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nonce:${JSON.stringify(nonce)}})});if(r.ok)document.body.textContent='图片助手已退出，所有网站授权已失效。';};`
-      : `
-      document.querySelector('button').onclick=async()=>{const button=document.querySelector('button');button.disabled=true;try{
-        if(!window.opener)throw new Error('请从生产数据页面重新点击启用WPS原图');
-        const response=await fetch('/grant',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({origin:${JSON.stringify(origin)},nonce:${JSON.stringify(nonce)}})});
-        const data=await response.json();if(!response.ok)throw new Error(data.error);
-        window.opener.postMessage({type:'aibj-wps-authorized',token:data.token},${JSON.stringify(origin)});
-        document.querySelector('p.status').textContent='已授权。请返回生产数据，重新复制WPS单元格后粘贴。';button.remove();
-      }catch(error){document.querySelector('p.status').textContent=error.message;button.disabled=false;}};`
-    res.end(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>AIBJ图片助手</title>
-      <style nonce="${nonce}">body{font:16px/1.8 system-ui;max-width:640px;margin:60px auto;padding:24px;color:#153d35}button{background:#087f6b;color:white;border:0;border-radius:6px;padding:12px 24px;font-size:16px;cursor:pointer}code{word-break:break-all}p{margin:20px 0}</style>
-      <h1>AIBJ图片助手</h1>${home ? `<p>图片助手正在本机运行。版本 ${WPS_HELPER_VERSION}。</p><p>请在生产数据页面粘贴WPS图片，再点击「启用WPS原图」。仅允许已绑定网站；每个网站仍需单独授权。</p><p>只在粘贴时读取WPS当前复制图片，不读取Excel工作簿，不监视后续剪贴板，不默认开机启动。</p><button>退出助手并撤销全部授权</button>`
-        : `<p>请求网站：<code>${escape(origin)}</code></p><p>授权后，该网站可在你粘贴时读取WPS本次复制所引用的图片原文件。不会读取工作簿或任意文件夹。</p><p>授权仅在助手运行期间有效，最长8小时；可在网页撤销，退出助手也会撤销全部授权。</p><button data-nonce="${nonce}">授权此网站</button>`}
-      <p class="status"></p><script nonce="${nonce}">${script}</script></html>`)
+  function issue(res: ServerResponse, origin: string) {
+    if (tokens.size >= 100) { send(res, 429, { error: '授权数量过多，请稍后重试或撤销不用的网站' }); return }
+    const token = random()
+    tokens.set(token, { origin, created: now(), used: now() })
+    send(res, 200, { token })
+  }
+  function revoke(origin: string) {
+    // Block immediately, including queued request bodies and reads already awaiting native I/O.
+    revoked.add(origin)
+    revisions.set(origin, (revisions.get(origin) ?? 0) + 1)
+    for (const [key, value] of tokens) if (value.origin === origin) tokens.delete(key)
+    for (const [key, value] of nonces) if (value.origin === origin) nonces.delete(key)
+    return write(() => settings.setTrusted(origin, false))
+  }
+  function settingsFailure(res: ServerResponse) {
+    send(res, 503, { error: '图片助手设置未能读取或保存，请检查设置文件后重新打开页面重试' })
   }
   const server = createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
@@ -73,44 +91,92 @@ export function createWpsHelperServer(options: Options) {
       res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type')
       res.setHeader('Access-Control-Allow-Private-Network', 'true')
     }
-    if (req.method === 'OPTIONS' && origins.has(origin) && ['/images', '/revoke', '/health'].includes(url.pathname)) { res.writeHead(204); res.end(); return }
+    if (quitting) { send(res, 503, { error: '图片助手正在退出，请在需要时手动打开' }); return }
+    if (req.method === 'OPTIONS' && origins.has(origin) && ['/images', '/revoke', '/health', '/session'].includes(url.pathname)) { res.writeHead(204); res.end(); return }
     if (req.method === 'GET' && url.pathname === '/health') { send(res, 200, { app: 'aibj-wps-images', version: WPS_HELPER_VERSION }); return }
     if (req.method === 'GET' && ['/', '/authorize'].includes(url.pathname)) {
       const site = url.pathname === '/' ? base : url.searchParams.get('origin') ?? ''
       if (site !== base && !origins.has(site)) { send(res, 403, { error: '此网站未绑定图片助手' }); return }
       if (nonces.size >= 100) { send(res, 429, { error: '授权请求过多，请稍后重试' }); return }
       const nonce = random()
-      nonces.set(nonce, { origin: site, expires: now() + 120_000 })
-      page(res, base, site, nonce, site === base)
+      try {
+        const value = settings.get()
+        nonces.set(nonce, { origin: site, expires: now() + 120_000 })
+        sendWpsHelperPage(res, { nonce, version: WPS_HELPER_VERSION, origin: site === base ? undefined : site,
+          settings: { ...value, trustedOrigins: value.trustedOrigins.filter(item => origins.has(item)) },
+          startupAvailable: Boolean(options.setStartAtLogin) })
+      } catch { settingsFailure(res) }
       return
     }
     if (req.method !== 'POST') { send(res, 404, { error: '请从生产数据页面使用图片助手' }); return }
     try {
-      if (['/grant', '/quit'].includes(url.pathname)) {
+      if (url.pathname === '/session') {
+        if (!origins.has(origin)) { send(res, 401, { error: '请先在本机确认网站授权' }); return }
+        const value = await body(req)
+        if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length) { send(res, 400, { error: '连接请求无效' }); return }
+        try {
+          if (quitting || revoked.has(origin) || !settings.get().trustedOrigins.includes(origin)) { send(res, 401, { error: '请先在本机确认并记住此网站' }); return }
+          issue(res, origin)
+        } catch { settingsFailure(res) }
+        return
+      }
+      if (['/grant', '/quit', '/manage/revoke', '/startup'].includes(url.pathname)) {
         if (origin !== base) { send(res, 403, { error: '请在本机确认页授权' }); return }
         const value = await body(req)
         const nonce = nonces.get(value?.nonce)
-        if (!nonce || nonce.expires < now() || nonce.origin !== (url.pathname === '/quit' ? base : value.origin)) { send(res, 403, { error: '授权页面已失效，请重新打开' }); return }
+        if (quitting || !nonce || nonce.expires < now() || nonce.origin !== (url.pathname === '/grant' ? value.origin : base)) { send(res, 403, { error: '授权页面已失效，请重新打开' }); return }
         nonces.delete(value.nonce)
         if (url.pathname === '/quit') {
-          tokens.clear()
+          quitting = true
+          tokens.clear(); nonces.clear()
           send(res, 200, { ok: true })
           server.close()
           return
         }
-        if (tokens.size >= 100) { send(res, 429, { error: '授权数量过多，请退出助手后重试' }); return }
-        const token = random()
-        tokens.set(token, { origin: value.origin, created: now(), used: now() })
-        send(res, 200, { token })
+        if (url.pathname === '/startup') {
+          if (typeof value.enabled !== 'boolean') { send(res, 400, { error: '请选择是否开机启动' }); return }
+          if (changingStartup) { send(res, 409, { error: '正在更新开机启动，请稍后重试' }); return }
+          if (!options.setStartAtLogin) { send(res, 503, { error: '请安装完整图片助手后设置开机启动' }); return }
+          changingStartup = true
+          try {
+            await write(async () => {
+              await options.setStartAtLogin!(value.enabled)
+              settings.setStartAtLogin(value.enabled)
+            })
+            send(res, 200, { ok: true })
+          } catch { send(res, 503, { error: '开机启动未能更新，请重新打开管理页检查后重试' }) }
+          finally { changingStartup = false }
+          return
+        }
+        if (!origins.has(value.origin)) { send(res, 403, { error: '此网站未绑定图片助手' }); return }
+        if (url.pathname === '/manage/revoke') {
+          try { await revoke(value.origin); send(res, 200, { ok: true }) } catch { settingsFailure(res) }
+          return
+        }
+        if (value.remember !== undefined && typeof value.remember !== 'boolean') { send(res, 400, { error: '请选择是否记住此网站' }); return }
+        const revision = revisions.get(value.origin) ?? 0
+        try {
+          await write(() => {
+            if (quitting || nonce.expires < now() || revision !== (revisions.get(value.origin) ?? 0)) { send(res, 403, { error: '授权页面已失效，请重新打开' }); return }
+            if (tokens.size >= 100) { send(res, 429, { error: '授权数量过多，请稍后重试或撤销不用的网站' }); return }
+            if (value.remember) settings.setTrusted(value.origin, true)
+            revoked.delete(value.origin)
+            issue(res, value.origin)
+          })
+        } catch { settingsFailure(res) }
         return
       }
       const token = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization ?? '')?.[1] ?? ''
       const grant = tokens.get(token)
       if (!grant || !origins.has(origin) || grant.origin !== origin) { send(res, 401, { error: '请先启用WPS原图，或重新授权图片助手' }); return }
-      if (url.pathname === '/revoke') { tokens.delete(token); send(res, 200, { ok: true }); return }
+      if (url.pathname === '/revoke') {
+        try { await revoke(origin); send(res, 200, { ok: true }) } catch { settingsFailure(res) }
+        return
+      }
       if (url.pathname !== '/images') { send(res, 404, { error: '请求不存在' }); return }
       if (reading) { send(res, 409, { error: '正在读取上次图片，请稍后重新粘贴' }); return }
       const request = await body(req)
+      if (tokens.get(token) !== grant || quitting || now() - grant.created > 8 * 3600_000 || now() - grant.used > 30 * 60_000) { send(res, 401, { error: '图片助手授权已撤销或过期，请重新授权' }); return }
       if (reading) { send(res, 409, { error: '正在读取上次图片，请稍后重新粘贴' }); return }
       reading = true
       grant.used = now()

@@ -53,7 +53,7 @@ test('sales snapshot the current columns, reorder them, and export the selection
   const snapshot = fixture.saves[0]!
   expect(snapshot).toContain('updatedAt')
   await expect(dialog.getByRole('checkbox', { name: '导出产品影像', exact: true })).toBeChecked()
-  await expect(dialog.getByRole('checkbox', { name: '导出最后更新时间', exact: true })).toBeChecked()
+  await expect(dialog.getByRole('checkbox', { name: '导出更新时间', exact: true })).toBeChecked()
   await expect(dialog.getByRole('checkbox', { name: '导出样品实物图', exact: true })).toHaveCount(0)
   await expect(dialog.locator('[data-export-selected="true"]').first()).toHaveAttribute('data-export-field', snapshot[0]!)
   await dialog.locator('[data-export-selected="true"] button').first().press('ArrowDown')

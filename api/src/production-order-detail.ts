@@ -29,6 +29,7 @@ export function productionDetailPayloadForRole(value: unknown, canSeeSupplier: b
 }
 
 function followerFieldText(payload: Record<string, unknown>, key: 'followerSku' | 'followerRequirements', legacyKey: string) {
+  if (payload.designSourceSync === true && Object.hasOwn(payload, key)) return textField(payload[key])
   const direct = textField(payload[key])
   if (direct) return direct
   const fields = payload.fields && typeof payload.fields === 'object' && !Array.isArray(payload.fields)

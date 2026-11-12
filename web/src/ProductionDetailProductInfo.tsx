@@ -69,6 +69,7 @@ export function ProductionDetailProductInfo({
   onFollowerSkuChange: (value: string) => void
   onFollowerRequirementsChange: (value: string) => void
 }) {
+  canFollowAct = canFollowAct && !detail.designSourceSync
   const locked = busy || (detail.voided && !detail.canEditAcrossWorkflow)
   const supplier = productionPayloadText(detail.payload, 'supplier')
   const followerFieldsRequired = detail.status === '待确认供应商' && canFollowAct
@@ -80,6 +81,7 @@ export function ProductionDetailProductInfo({
         <ProductionProductInfoHeading detail={detail} />
       </div>
       <ProductionAttachmentStrip detail={detail} />
+      {detail.designSourceSync && <p className="mt-3 text-sm text-muted">跟单 SKU、跟单生产要求和最终确认图片自动同步，只读；请维护对应的业务 SKU、业务生产要求或 CAD 图。</p>}
       <div className="mt-4 space-y-5">
         <section aria-label="生产资料对比" className="space-y-4">
           <div className="grid gap-3 md:grid-cols-2">

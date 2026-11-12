@@ -14,6 +14,7 @@ import {
 } from './list-column-filters.js'
 import { quoteOrderStatusFilterSql, quoteOrderStatusSql, quoteSentFilterSql, relatedOrderStatusOptions } from './related-order-status.js'
 import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options.js'
+import { quoteDesignSalespersonSql } from './quote-design-view.js'
 
 const quoteRecognitionStatusOptions = ['识别中', '识别成功', '识别失败'] as const
 
@@ -39,7 +40,7 @@ export type QuoteListQuery = {
 
 export const quoteStatusValues: Record<string, string | null> = {
   all: null,
-  design: null,
+  design: '__design__',
   业务确认: 'business_confirmation',
   报价审核: 'quote_review',
   审核通过: 'approved',
@@ -196,6 +197,7 @@ export function parseQuoteSearchTerms(value: string | undefined) {
 export function buildQuoteStatusWheres(baseConditions: string[], status: string | null, addValue: (value: string) => string) {
   if (!status) return buildStatusWheres(baseConditions, 'q.status', null, addValue)
   const viewConditions: Record<string, string> = {
+    __design__: quoteDesignSalespersonSql(),
     __recognizing__: `q.payload #>> '{fields,识别状态}' = '识别中'`,
     __sent__: quoteSentFilterSql(),
     __legacy_import__: `NULLIF(BTRIM(q.payload #>> '{fields,旧系统ID}'), '') IS NOT NULL`,

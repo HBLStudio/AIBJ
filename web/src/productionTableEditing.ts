@@ -2,6 +2,7 @@ import { productionFieldById, productionFieldValue, type ProductionListRecord, t
 import { productionFollowerFieldsEditableBeforeLabor } from '../../shared/production-field-editing'
 import { productionSalesEditableFields, productionAssignmentEditableFields } from './productionColumnOwnership'
 import { productionRecordAccess } from './productionRecordAccess'
+import { productionDesignSyncedFields } from '../../shared/production-design-sync'
 
 export type ProductionTableAccess = { permissions: ProductionListResponse['permissions']; roleCodes: string[]; unionId?: string | null; choices?: ProductionTableChoices }
 export type ProductionTableChoices = { handlers: Array<{ unionId: string; name: string; avatarUrl?: string | null }>; quoters: Array<{ unionId: string; name: string; avatarUrl?: string | null }>; suppliers: Array<{ name: string; purchaserUnionId: string; purchaserName: string }> }
@@ -9,6 +10,7 @@ export type ProductionCellEditor = { key: string; kind: 'text' | 'number' | 'tex
 
 export function productionCellEditor(field: string, record: ProductionListRecord, access: ProductionTableAccess): ProductionCellEditor | null {
   if (field === 'sku') return null
+  if (record.designSourceSync && productionDesignSyncedFields.has(field)) return null
   const ability = productionRecordAccess(record, access)
   if (field === 'mabangOrder') return ability.sales
     ? { key: 'mabangOrder', kind: 'text', endpoint: 'details', maxLength: 200 } : null

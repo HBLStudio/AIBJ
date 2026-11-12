@@ -3,20 +3,13 @@
 
     @health path /healthz /readyz
     handle @health {
-        reverse_proxy 127.0.0.1:{{API_PORT}} {
-            health_uri /readyz
-            health_interval 5s
-            health_timeout 2s
-        }
+        reverse_proxy 127.0.0.1:{{API_PORT}}
     }
 
     @api path /api /api/*
     handle @api {
         reverse_proxy 127.0.0.1:{{API_PORT}} {
             flush_interval -1
-            health_uri /readyz
-            health_interval 5s
-            health_timeout 2s
             transport http {
                 read_timeout 1h
                 write_timeout 1h

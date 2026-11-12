@@ -21,6 +21,7 @@ import { AppShell } from './AppShell'
 import { AppHeader } from './AppHeader'
 import type { BitableRecordReference } from './detailRecordId'
 import { isMobileViewport } from './mobileViewport'
+import { sessionRecovery } from './sessionRecovery'
 
 const QuoteDetailPage = lazy(() => import('./QuoteDetailPage').then(({ QuoteDetailPage: page }) => ({ default: page })))
 const QuotationWorkspace = lazy(() => import('./QuotationWorkspace').then(({ QuotationWorkspace: workspace }) => ({ default: workspace })))
@@ -194,6 +195,7 @@ function App() {
         try {
           const payload = await requestJson<{ user: AuthenticatedUser }>('/api/auth/me', { signal: controller.signal })
           if (cancelled || controller.signal.aborted) return
+          sessionRecovery.identify(payload.user)
           setCurrentUser(payload.user)
           setPreviewUser(payload.user.actingRoleCode ? rolePreviewUser(payload.user, payload.user.actingRoleCode) : null)
           setAuth('authenticated')
@@ -257,6 +259,7 @@ function App() {
       )
       if (!controller.signal.aborted) {
         const payload = await requestJson<{ user: AuthenticatedUser }>('/api/auth/me', { signal: controller.signal })
+        sessionRecovery.identify(payload.user)
         setCurrentUser(payload.user)
         setPreviewUser(roleCode ? rolePreviewUser(payload.user, roleCode) : user)
       }
@@ -272,6 +275,7 @@ function App() {
 
   const refreshCurrentUser = useCallback(async () => {
     const payload = await requestJson<{ user: AuthenticatedUser }>('/api/auth/me')
+    sessionRecovery.identify(payload.user)
     setCurrentUser(payload.user)
     setPreviewUser(payload.user.actingRoleCode ? rolePreviewUser(payload.user, payload.user.actingRoleCode) : null)
   }, [])

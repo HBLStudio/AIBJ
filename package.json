@@ -37,6 +37,7 @@
    "check:bundle": "node scripts/check-web-bundle.mjs",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:verify": "tsx scripts/verify-db.ts",
+    "db:verify:isolated": "node scripts/isolated-db-special.mjs",
     "db:retry-pending-quote": "tsx scripts/retry-pending-quote.ts",
     "db:reconcile-orphaned-pending-quote": "tsx scripts/reconcile-orphaned-pending-quote.ts",
     "db:verify:core": "npm.cmd run db:verify && npm.cmd run db:verify-migrations && npm.cmd run db:verify-quote-lock && npm.cmd run db:verify-quote-save-concurrency && npm.cmd run db:verify-sync-draft-concurrency && npm.cmd run db:verify-quote-copy-idempotency && npm.cmd run db:verify-inactive-session && npm.cmd run db:verify-feishu-event-idempotency && npm.cmd run db:verify-admin-operations",

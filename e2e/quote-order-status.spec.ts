@@ -1,3 +1,4 @@
+import { expectWorkspaceCondition } from './workspace-condition-assertions'
 import { expect, test, type Page } from '@playwright/test'
 import { mockQuoteListStream } from './quoteListStreamFixture'
 import { scrollWorkspaceFilterTriggerIntoView } from './workspaceFreeze'
@@ -77,7 +78,7 @@ test('production category and order-status filter retain sent contracts and refr
   await expect.poll(() => JSON.parse(requests.at(-1)?.searchParams.get('columnFilters') || '[]')).toEqual([
     { field: 'orderStatus', values: ['已下发供应商'] },
   ])
-  await expect(page.getByLabel('已应用筛选和排序')).toContainText('下单状态：已下发供应商')
+  await expectWorkspaceCondition(page, '下单状态：已下发供应商')
   await expect(page.getByRole('cell', { name: '已下发供应商', exact: true })).toBeVisible()
 
   current = '合同已变更'

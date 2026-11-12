@@ -4,6 +4,13 @@ import { ApiError, ResponseBodyTimeoutError, ResponseBodyTooLargeError } from '.
 import { IMAGE_TOO_SMALL_MESSAGE } from './uploadLimits'
 import { combinedSaveError, readableApiError } from './errorMessages'
 
+test('changed contract export data explains that nothing was issued and preserves request tracing', () => {
+  const message = '合同资料已变化，请刷新核对后重新导出；本次未下发。'
+  assert.equal(readableApiError(new ApiError('changed', 409, 'contract_export_changed', null), '导出失败'), message)
+  assert.equal(readableApiError(new ApiError('changed', 409, 'contract_export_changed', 'contract-change-1'), '导出失败'),
+    `${message} 请求 ID：contract-change-1`)
+})
+
 test('invalid quotation casting weight explains how to correct it and preserves request tracing', () => {
   const message = '倒模重量必须是明确的非负数字，不能包含范围或说明文字，请确认后重新填写并保存。'
   assert.equal(
@@ -384,6 +391,13 @@ test('uses the fallback for unknown API errors', () => {
     readableApiError(new ApiError('internal_server_error', 500, 'internal_server_error', 'web-error-2'), '保存失败'),
     '保存失败 请求 ID：web-error-2',
   )
+})
+
+test('proxy failures explain temporary service unavailability while preserving unsaved content', () => {
+  for (const status of [502, 503, 504]) {
+    assert.equal(readableApiError(new ApiError('请求失败', status, null, null), '保存失败，请重试。'), '服务暂时不可用，请保留当前未保存内容，稍后重试。')
+  }
+  assert.equal(readableApiError(new ApiError('请求失败', 503, null, 'proxy-request'), '保存失败'), '服务暂时不可用，请保留当前未保存内容，稍后重试。 请求 ID：proxy-request')
 })
 
 test('maps comment loading failures to a readable message with request id', () => {

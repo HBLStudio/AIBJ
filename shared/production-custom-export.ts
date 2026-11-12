@@ -30,14 +30,14 @@ export const PRODUCTION_CUSTOM_EXPORT_FIELDS = [
   { id: 'customerVersionFee', label: '客户版费' },
   { id: 'quoteDetails', label: '报价明细' },
   { id: 'remark', label: '生产单业务备注' },
-  { id: 'sampleResult', label: '样品' },
+  { id: 'sampleResult', label: '产品确认结果' },
   { id: 'handler', label: '跟单员' },
   { id: 'salesperson', label: '业务员' },
   { id: 'quoter', label: '报价员' },
   { id: 'purchaser', label: '采购员' },
   { id: 'supplier', label: '供应商' },
   { id: 'laborFlow', label: '需要工费审核' },
-  { id: 'supplierUnitPrice', label: '单价' },
+  { id: 'supplierUnitPrice', label: '供应商单价（参考）' },
   { id: 'gramWeight', label: '克重' },
   { id: 'castingWeight', label: '倒模重量' },
   { id: 'importedTotal', label: '原表合计（参考）' },
@@ -50,8 +50,9 @@ export const PRODUCTION_CUSTOM_EXPORT_FIELDS = [
   { id: 'finalConfirmationImages', label: '最终确认图片' },
   { id: 'createMethod', label: '创建方式' },
   { id: 'createdAt', label: '创建时间' },
-  { id: 'updatedAt', label: '最后更新时间' },
-  { id: 'recordId', label: '记录 ID' },
+  { id: 'updatedAt', label: '更新时间' },
+  { id: 'pushedAt', label: '流程更新时间' },
+  { id: 'recordId', label: '记录编号' },
 ] as const
 
 export type ProductionCustomExportFieldId = (typeof PRODUCTION_CUSTOM_EXPORT_FIELDS)[number]['id']

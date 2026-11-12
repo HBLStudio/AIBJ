@@ -8,6 +8,7 @@ export type QuoteListSummary = {
   sent?: number
   legacyImport?: number
   productionOrdered?: number
+  design?: number
   businessConfirmation: number
   quoteReview: number
   approved: number
@@ -109,6 +110,8 @@ export function applyQuoteListSseEvent(state: QuoteListViewState, event: QuoteLi
   if (!ids.length) return { type: 'ignore' }
   if (event.action === 'deleted') return { type: 'reload', deselectIds: ids }
   if (event.action === 'created' || state.columnFilters.length || state.query.trim() || state.sortField) return { type: 'reload' }
+  // The live row has no authoritative personnel-role membership. Re-query it.
+  if (state.status === 'design') return { type: 'reload' }
 
   const nextRow = event.quote
   if (!nextRow) return { type: 'reload' }
@@ -116,10 +119,11 @@ export function applyQuoteListSseEvent(state: QuoteListViewState, event: QuoteLi
   const existing = state.rows[index]
   // An off-page update may change urgency or membership in the current result.
   if (!existing) return { type: 'reload' }
+  if (existing.salespersonUnionId !== nextRow.salespersonUnionId || existing.salesperson !== nextRow.salesperson) return { type: 'reload' }
   // Older or incomplete events cannot establish whether both categories still apply.
   if (!hasOrderCategoryFacts(existing) || !hasOrderCategoryFacts(nextRow)) return { type: 'reload' }
 
-  const matchesStatusCard = !state.status || state.status === 'all' || state.status === 'design'
+  const matchesStatusCard = !state.status || state.status === 'all'
     || nextRow.status === state.status
     || (state.status === 'recognizing' && quoteCategoryCounts(nextRow).recognizing)
     || (state.status === 'sent' && quoteCategoryCounts(nextRow).sent)

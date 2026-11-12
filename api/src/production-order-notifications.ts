@@ -175,6 +175,7 @@ async function sendProductionTextNotification(
     actionUrl: productionEntityUrl(config, input.orderId),
     deliveryChannel: 'feishu',
     dedupeKey: input.dedupeKey,
+    actorUnionId: input.actorUnionId,
   })
   if (!notificationId) {
     if (input.requirePersisted) throw new Error('production_order_notification_failed')

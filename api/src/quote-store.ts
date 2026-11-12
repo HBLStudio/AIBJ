@@ -2,6 +2,7 @@ import { hasCastingWeight } from '../../shared/casting-rules.js'
 import { formatMoneyNumber, roundDecimal } from '../../shared/decimal.js'
 import { isKGoldPlainChainCatalogQuote } from '../../shared/k-gold-plain-chain.js'
 import { legacyQuoteDetailUrl, quoteLegacySystemId } from '../../shared/legacy-quote.js'
+import { legacyReadDetailUrl } from './legacy-record-links.js'
 import { calculateCastingWeight, calculateSemiFinishedWeight, normalizeStoredCalculation, parseStoredCalculation, quoteRowAmount } from '../../shared/quote-calculation.js'
 import { quoteCastingWeightValue } from '../../shared/quote-casting-weight.js'
 import { quoteProductFieldValue } from '../../shared/quote-product-fields.js'
@@ -113,7 +114,7 @@ export function quoteRowFromDb(row: { business_id?: string | null; feishu_record
     specification: text(quoteProductFieldValue(fields, '规格')),
     qualityRequirement: text(quoteProductFieldValue(fields, '品质要求')),
     legacySystemId: quoteLegacySystemId(fields) || null,
-    legacyQuoteUrl: legacyQuoteDetailUrl(process.env.LEGACY_QUOTE_PUBLIC_BASE_URL, quoteLegacySystemId(fields)),
+    legacyQuoteUrl: legacyReadDetailUrl('quote', quoteLegacySystemId(fields), legacyQuoteDetailUrl(process.env.LEGACY_QUOTE_PUBLIC_BASE_URL, quoteLegacySystemId(fields))),
   }
   if (includeSensitive) {
     const silverPrice = numericOrNull(sourceFields.银价) ?? numericOrNull(fields.银价)

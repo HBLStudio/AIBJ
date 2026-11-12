@@ -91,11 +91,11 @@ export async function enqueueCommentFeishuNotifications(
   const notificationBody = commentNotificationBody(input.authorName, config.scopeLabel, input.body)
   for (const unionId of recipients) {
     const notification = await client.query(
-      `INSERT INTO notifications (recipient_union_id, notification_type, title, body, entity_type, entity_id, action_url, source, delivery_channel, feishu_status, dedupe_key)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'comment', 'feishu', 'pending', $8)
-       ON CONFLICT (recipient_union_id, dedupe_key) WHERE (dedupe_key IS NOT NULL) DO UPDATE SET body = EXCLUDED.body, read_at = NULL, feishu_status = 'pending'
+      `INSERT INTO notifications (recipient_union_id, notification_type, title, body, entity_type, entity_id, action_url, source, delivery_channel, feishu_status, dedupe_key, actor_union_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'comment', 'feishu', 'pending', $8, $9)
+       ON CONFLICT (recipient_union_id, dedupe_key) WHERE (dedupe_key IS NOT NULL) DO UPDATE SET body = EXCLUDED.body, read_at = NULL, feishu_status = 'pending', actor_union_id = EXCLUDED.actor_union_id
        RETURNING id`,
-      [unionId, config.notificationType, config.title, notificationBody, config.entityType, input.entityId, input.actionUrl, `${config.notificationType}:${input.commentId}:${unionId}`],
+      [unionId, config.notificationType, config.title, notificationBody, config.entityType, input.entityId, input.actionUrl, `${config.notificationType}:${input.commentId}:${unionId}`, input.authorUnionId],
     )
     const notificationId = notification.rows[0]?.id
     if (!notificationId) continue

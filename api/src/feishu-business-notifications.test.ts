@@ -8,6 +8,87 @@ import { businessNotificationCopy } from './business-notification-copy.js'
 
 const id = '11111111-1111-4111-8111-111111111111'
 
+test('production cards show permitted business information and recorded actors, preserving sent receipts', async (t) => {
+  const sent: Record<string, unknown>[] = []
+  t.mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
+    if (String(input).includes('/auth/')) return Response.json({ code: 0, tenant_access_token: 'test-token', expire: 7200 })
+    sent.push(JSON.parse(String(init?.body)))
+    return Response.json({ code: 0, data: { message_id: 'om-enriched' } })
+  })
+  const config = loadConfig({ NODE_ENV: 'test', FEISHU_APP_ID: 'enrichment-app', FEISHU_APP_SECRET: 'test-secret' })
+  for (const visible of [true, false]) {
+    let receipt: string | null = null
+    let reads = 0
+    const pool = { query: async (sql: string) => {
+      if (sql.includes('FROM notifications')) return { rows: [{ notification_type: 'production.confirm_cad', recipient_union_id: 'recipient',
+        title: 'CAD 已退回重画', body: 'CAD已退回。\n下一步：请修改。\n原因：尺寸0\n第二行', entity_id: id,
+        business_id: 'SC202611100015', actor_name: '实际业务员', created_at: '2026-11-12T01:00:00Z', feishu_message_id: receipt }] }
+      if (sql.includes('UPDATE notifications')) { receipt = 'om-enriched'; return { rows: [] } }
+      reads++
+      if (sql.includes('FROM users')) return { rows: [{ id: 'recipient-user', gray_enabled: false }] }
+      if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'sales' }] }
+      assert.match(sql, /po.salesperson_union_id =/)
+      return { rows: visible ? [{ id, business_sku: '0', order_type: '样品' }] : [] }
+    } } as unknown as Pool
+    await sendBusinessNotification(pool, config, id)
+    const card = String(sent.at(-1)!.content)
+    assert.match(card, /生产单编号/)
+    assert.match(card, /需要你处理/)
+    assert.match(card, /尺寸0\\n第二行/)
+    if (visible) { assert.match(card, /业务 SKU/); assert.match(card, /实际业务员/); assert.match(card, /订单类型/) }
+    else assert.doesNotMatch(card, /业务 SKU|实际业务员|订单类型/)
+    const before = sent.length; const beforeReads = reads
+    await sendBusinessNotification(pool, config, id)
+    assert.equal(sent.length, before); assert.equal(reads, beforeReads)
+  }
+})
+
+test('only media submission reminders omit record search; other production cards locate the notified order', async (t) => {
+  const cards: Array<{ body: { elements: Array<{ behaviors?: Array<{ default_url: string }> }> } }> = []
+  t.mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
+    if (String(input).includes('/auth/')) return Response.json({ code: 0, tenant_access_token: 'test-token', expire: 7200 })
+    cards.push(JSON.parse(JSON.parse(String(init?.body)).content))
+    return Response.json({ code: 0, data: { message_id: 'om-navigation' } })
+  })
+  const config = loadConfig({ NODE_ENV: 'test', FEISHU_APP_ID: 'test-navigation-app', FEISHU_APP_SECRET: 'test-secret', PUBLIC_BASE_URL: 'https://aibj.example/', WEB_BASE_URL: 'http://127.0.0.1:5174' })
+  const cases = [
+    { type: 'production.procurement_ordered', title: '样品待提交影像', search: false },
+    { type: 'production.procurement_ordered', title: '大货待提交版种影像', search: false },
+    { type: 'production.procurement_ordered', title: '大货待提交模具影像', search: false },
+    { type: 'production.procurement_ordered', title: '大货待提交影像', search: false },
+    { type: 'production.confirm_mold', title: '大货待提交影像', search: false },
+    ...['confirm_order', 'submit_cad', 'confirm_cad', 'submit_mold_photos', 'submit_sample_photos', 'confirm_sample', 'confirm_remake', 'confirm_supplier', 'withdraw_submission', 'return_to_step', 'void', 'confirm_void', 'comment']
+      .map((action) => ({ type: `production.${action}`, title: '待处理', search: true })),
+  ]
+  for (const record of [
+    { businessId: 'SC202611100015', entityId: id },
+    { businessId: null, entityId: id },
+    { businessId: '  ', entityId: id },
+    { businessId: null, entityId: null },
+  ]) for (const item of cases) {
+    const pool = { query: async (sql: string) => ({
+      rows: sql.includes('FROM notifications') ? [{
+        notification_type: item.type, title: item.title, body: '请处理当前生产单。',
+        recipient_union_id: 'on-recipient', entity_id: record.entityId, business_id: record.businessId,
+        created_at: '2026-11-11T10:32:44Z',
+        action_url: 'https://old.example/production-orders/another-order?query=WRONG',
+        feishu_message_id: null,
+      }] : [],
+    }) } as unknown as Pool
+    await sendBusinessNotification(pool, config, id)
+    const url = new URL(cards.at(-1)!.body.elements.at(-1)!.behaviors![0]!.default_url)
+    assert.equal(url.origin, 'https://aibj.example')
+    assert.equal(url.pathname, '/production-orders')
+    const recordId = record.businessId?.trim() || record.entityId
+    assert.equal(url.searchParams.get('query'), item.search ? recordId : null, `${item.type}: ${record.businessId}`)
+    if (item.search && recordId) {
+      assert.equal(url.searchParams.get('status'), 'all')
+      assert.equal(url.searchParams.get('category'), '')
+      assert.equal(url.searchParams.get('page'), '1')
+    } else assert.equal(url.search, '')
+  }
+})
+
 test('business notifications send cards with stable IDs, times and union-id recipients', async (t) => {
   const sent: Array<{ url: URL; body: Record<string, unknown> }> = []
   let failSend = false
@@ -48,7 +129,10 @@ test('business notifications send cards with stable IDs, times and union-id reci
     assert.match(JSON.stringify(card), /business-id-1/)
     assert.match(JSON.stringify(card), /2026-10-26 10:05:09/)
     const button = card.body.elements.at(-1)
-    assert.deepEqual(button.behaviors, [{ type: 'open_url', default_url: type.startsWith('production.') ? 'https://aibj.example/production-orders' : 'https://aibj.example/detail/1' }], type)
+    const expectedUrl = type === 'production.procurement_ordered' ? 'https://aibj.example/production-orders'
+      : type.startsWith('production.') ? 'https://aibj.example/production-orders?query=business-id-1&status=all&category=&page=1'
+        : 'https://aibj.example/detail/1'
+    assert.deepEqual(button.behaviors, [{ type: 'open_url', default_url: expectedUrl }], type)
     if (type.startsWith('production.')) assert.equal(button.text.content, '查看生产列表', type)
   }
   let updates = 0

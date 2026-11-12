@@ -11,13 +11,14 @@ import { registerProductionOrderRoutes } from './production-orders.js'
 import { registerProductionWorkspaceRoutes } from './production-order-workspace.js'
 import { productionListExtraValues } from './production-order-list-extra-fields.js'
 
-async function fixture(grayEnabled = true, directory?: string) {
+async function fixture(grayEnabled = true, directory?: string, designDeveloper = false, handlerEligible = true) {
   const quotes = new Map<string, Record<string, unknown>>([
     ['quote-1', { id: 'quote-1', owner_id: 'sales-user', status: 'approved', payload: { fields: { SKU: 'FIRST-SKU', 款式: '戒指', 材质: 'S925', 产品描述: '第一条生产要求', 产品图片: [{ asset_id: 'image-1' }], CAD图: [{ asset_id: 'cad-1', name: 'quote-cad.png' }] } } }],
     ['quote-2', { id: 'quote-2', owner_id: 'sales-user', status: 'approved', payload: { fields: { SKU: [{ text: 'SECOND-SKU' }], 款式: '耳钉', 材质: '14K', 产品描述: [{ text: '第二条生产要求' }] } } }],
     ['quote-unapproved', { id: 'quote-unapproved', owner_id: 'sales-user', status: 'quote_review' }],
     ['quote-other', { id: 'quote-other', owner_id: 'other-user', status: 'approved' }],
     ['quote-failed', { id: 'quote-failed', owner_id: 'sales-user', status: 'approved', payload: {} }],
+    ['quote-empty', { id: 'quote-empty', owner_id: 'sales-user', status: 'approved', payload: { fields: {} } }],
   ])
   const orders = new Map<string, Record<string, unknown>>()
   const claims = new Map<string, Record<string, unknown>>()
@@ -28,7 +29,7 @@ async function fixture(grayEnabled = true, directory?: string) {
     queries.push({ sql, params })
     if (sql.includes('FROM auth_sessions')) return { rows: authenticated ? [{ union_id: 'on-sales', user_id: 'sales-user', gray_enabled: grayEnabled }] : [] }
     if (sql.includes('SELECT DISTINCT r.code')) return { rows: [{ code: role }] }
-    if (sql.startsWith('SELECT gray_enabled')) return { rows: [{ gray_enabled: grayEnabled }] }
+    if (sql.startsWith('SELECT gray_enabled')) return { rows: [{ gray_enabled: grayEnabled, is_design_developer: designDeveloper }] }
     if (sql.startsWith('SELECT q.id, q.owner_id')) return { rows: quotes.has(String(params[0])) ? [quotes.get(String(params[0]))!] : [] }
     if (sql.startsWith('SELECT calculation.inputs')) return { rows: [{ calculationInputs: null, calculationResult: params[0] === 'quote-1' ? '12' : '28', approvedAt: '2026-10-27T08:00:00Z', quoterName: '报价员' }] }
     if (sql.startsWith('SELECT version, status FROM quotes')) return { rows: [{ version: 1, status: quotes.get(String(params[0]))?.status }] }
@@ -49,7 +50,7 @@ async function fixture(grayEnabled = true, directory?: string) {
     }
     if (sql.startsWith('SELECT po.id, po.feishu_record_id') && sql.includes('FOR UPDATE')) return { rows: orders.has(String(params[0])) ? [structuredClone(orders.get(String(params[0]))!)] : [] }
     if (sql.startsWith('SELECT u.name FROM users')) return { rows: params[0] === 'on-follower' ? [{ name: '跟单员' }] : [] }
-    if (sql.startsWith('SELECT 1 FROM users')) return { rows: [{ name: '跟单员' }] }
+    if (sql.startsWith('SELECT 1 FROM users')) return { rows: handlerEligible ? [{ name: '跟单员' }] : [] }
     if (sql.startsWith('UPDATE production_orders SET')) {
       const row = orders.get(String(params[0]))!
       row.payload = structuredClone(params[1])
@@ -71,6 +72,157 @@ async function fixture(grayEnabled = true, directory?: string) {
   const post = (url: string, payload: Record<string, unknown>, key?: string) => app.inject({ method: 'POST', url, headers: { cookie: 'test_session=test', ...(key ? { 'idempotency-key': key } : {}) }, payload })
   return { app, orders, queries, post, setAuthenticated: (value: boolean) => { authenticated = value }, setRole: (value: string) => { role = value } }
 }
+
+test('design developer quote order initializes follower fields from submitted business fields and advances to supplier', async t => {
+  const f = await fixture(true, undefined, true)
+  t.after(() => f.app.close())
+  const input = { orderType: ['样品'], needsCadConfirmation: true, handlerId: 'on-other', sku: '0', productionRequirements: '本次业务要求\n保留第二行' }
+  const result = await f.post('/api/quotes/quote-1/production-orders', input, 'design-single')
+  assert.equal(result.statusCode, 200, result.body)
+  const row = f.orders.get(result.json().orderId)!
+  const saved = row.payload as Record<string, unknown>
+  assert.equal(row.handler_union_id, 'on-sales')
+  assert.equal(saved.handlerId, 'on-sales')
+  assert.equal(row.salesperson_union_id, 'on-sales')
+  assert.equal(saved.followerSku, '0')
+  assert.equal(saved.followerRequirements, input.productionRequirements)
+  assert.deepEqual(saved.finalConfirmationImages, saved.cadImages)
+  assert.equal(row.workflow_status, '待确认供应商')
+  const audit = f.queries.find(({ sql }) => sql.includes("'production_order.create',"))!
+  assert.deepEqual((audit.params[4] as { payload: unknown }).payload, saved)
+  saved.sku = '来源更新'
+  saved.followerSku = '来源更新'
+  saved.productionRequirements = ''
+  saved.followerRequirements = ''
+  saved.finalConfirmationImages = []
+  saved.cadImages = []
+  row.workflow_status = '已完成'
+  const replay = await f.post('/api/quotes/quote-1/production-orders', input, 'design-single')
+  assert.equal(replay.statusCode, 200, replay.body)
+  assert.equal(replay.json().orderId, row.id)
+  assert.equal(f.orders.size, 1)
+  assert.equal(saved.followerSku, '来源更新')
+  assert.equal(saved.followerRequirements, '')
+  assert.deepEqual(saved.finalConfirmationImages, [])
+  assert.equal(row.workflow_status, '已完成')
+})
+
+test('design developer batch order initializes every record including missing CAD and deferred choices', async t => {
+  const f = await fixture(true, undefined, true)
+  t.after(() => f.app.close())
+  const result = await f.post('/api/production-orders/batch', { recordIds: ['quote-1', 'quote-2', 'quote-unapproved', 'quote-other', 'quote-failed'] }, 'design-batch')
+  assert.equal(result.statusCode, 200, result.body)
+  assert.equal(result.json().created, 2)
+  assert.equal(result.json().failed, 3)
+  for (const row of f.orders.values()) {
+    const saved = row.payload as Record<string, unknown>
+    assert.equal(row.handler_union_id, 'on-sales')
+    assert.equal(saved.handlerId, 'on-sales')
+    assert.equal(saved.followerSku, saved.sku)
+    assert.equal(saved.followerRequirements, saved.productionRequirements)
+    assert.deepEqual(saved.finalConfirmationImages, saved.cadImages)
+    assert.equal(row.workflow_status, '待确认供应商')
+    assert.equal(saved.workflowChoicesDeferred, true)
+    assert.equal(row.order_type, null)
+  }
+  const second = [...f.orders.values()].find(row => row.quote_id === 'quote-2')!.payload as Record<string, unknown>
+  assert.deepEqual(second.finalConfirmationImages, [])
+  assert.ok(f.queries.some(({ sql }) => sql === 'ROLLBACK'))
+})
+
+test('design developer final images use kept and newly uploaded CAD without restoring removed images', async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-design-quote-cad-'))
+  const f = await fixture(true, directory, true)
+  t.after(async () => { await f.app.close(); assert.ok(path.resolve(directory).startsWith(path.resolve(os.tmpdir()) + path.sep)); await fs.rm(directory, { recursive: true, force: true }) })
+  for (const keep of [[], ['asset:cad-1']]) {
+    const form = new FormData()
+    form.append('payload', JSON.stringify({ orderType: ['样品'], needsCadConfirmation: false, cadImageKeepIds: keep, sku: '', productionRequirements: '' }))
+    form.append('cadImages', new Blob(['new-cad'], { type: 'image/png' }), 'new-cad.png')
+    const request = new Request('http://localhost', { method: 'POST', body: form })
+    const response = await f.app.inject({ method: 'POST', url: '/api/quotes/quote-1/production-orders', headers: { cookie: 'test_session=test', 'content-type': request.headers.get('content-type')! }, payload: Buffer.from(await request.arrayBuffer()) })
+    assert.equal(response.statusCode, 200, response.body)
+    const saved = f.orders.get(response.json().orderId)!.payload as Record<string, unknown>
+    const final = productionListExtraValues(response.json().orderId, saved, true).finalConfirmationImages as Array<{ name: string; url: string }>
+    assert.deepEqual(final.map(image => image.name), keep.length ? ['quote-cad.png', 'new-cad.png'] : ['new-cad.png'])
+    assert.ok(final.every(image => image.url.startsWith(`/api/production-workspace/${response.json().orderId}/images/`)))
+    assert.equal(saved.followerSku, saved.sku)
+    assert.equal(saved.followerRequirements, saved.productionRequirements)
+  }
+})
+
+test('design auto assignment keeps existing user eligibility and quote access checks', async t => {
+  const f = await fixture(true, undefined, true, false)
+  t.after(() => f.app.close())
+  const input = { orderType: ['样品'], needsCadConfirmation: true }
+  const rejected = await f.post('/api/quotes/quote-1/production-orders', input)
+  assert.equal(rejected.statusCode, 400, rejected.body)
+  assert.equal(rejected.json().error, 'production_order_handler_invalid')
+  assert.equal(f.orders.size, 0)
+  assert.ok(!f.queries.some(({ sql }) => sql === 'BEGIN'))
+  const invisible = await f.post('/api/quotes/quote-other/production-orders', input)
+  assert.equal(invisible.statusCode, 404, invisible.body)
+  const unapproved = await f.post('/api/quotes/quote-unapproved/production-orders', input)
+  assert.equal(unapproved.statusCode, 409, unapproved.body)
+  f.setRole('order_follower')
+  assert.equal((await f.post('/api/quotes/quote-1/production-orders', input)).statusCode, 403)
+})
+
+test('design empty source stays empty and disabled local rollout keeps the existing creation flow', async t => {
+  for (const gray of [true, false]) {
+    const f = await fixture(gray, undefined, true)
+    t.after(() => f.app.close())
+    const result = await f.post('/api/quotes/quote-empty/production-orders', { orderType: ['样品'], needsCadConfirmation: true })
+    assert.equal(result.statusCode, 200, result.body)
+    const row = f.orders.get(result.json().orderId)!
+    const saved = row.payload as Record<string, unknown>
+    if (gray) {
+      assert.equal(saved.followerSku, '')
+      assert.equal(saved.followerRequirements, '')
+      assert.deepEqual(saved.finalConfirmationImages, [])
+      assert.equal(row.workflow_status, '待确认供应商')
+    } else {
+      assert.equal(saved.followerSku, undefined)
+      assert.equal(saved.finalConfirmationImages, undefined)
+      assert.equal(saved.handlerId, null)
+      assert.equal(row.workflow_status, '待提交CAD')
+    }
+  }
+})
+
+test('ordinary sales and super administrators do not gain design auto assignment from working identity alone', async t => {
+  for (const role of ['sales', 'super_admin']) {
+    const f = await fixture()
+    t.after(() => f.app.close())
+    f.setRole(role)
+    const result = await f.post('/api/quotes/quote-1/production-orders', { orderType: ['样品'], needsCadConfirmation: true, handlerId: 'on-follower' })
+    assert.equal(result.statusCode, 200, result.body)
+    const row = f.orders.get(result.json().orderId)!
+    const saved = row.payload as Record<string, unknown>
+    assert.equal(row.handler_union_id, 'on-follower')
+    assert.equal(row.workflow_status, '待提交CAD')
+    assert.equal(saved.followerSku, undefined)
+    assert.equal(saved.followerRequirements, undefined)
+    assert.equal(saved.finalConfirmationImages, undefined)
+  }
+})
+
+test('failed design order with uploaded CAD cleans files and can be retried', async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-design-quote-fail-'))
+  const f = await fixture(true, directory, true)
+  t.after(async () => { await f.app.close(); assert.ok(path.resolve(directory).startsWith(path.resolve(os.tmpdir()) + path.sep)); await fs.rm(directory, { recursive: true, force: true }) })
+  const form = new FormData()
+  form.append('payload', JSON.stringify({ orderType: ['样品'], needsCadConfirmation: true }))
+  form.append('cadImages', new Blob(['new-cad'], { type: 'image/png' }), 'new-cad.png')
+  const request = new Request('http://localhost', { method: 'POST', body: form })
+  const response = await f.app.inject({ method: 'POST', url: '/api/quotes/quote-failed/production-orders', headers: { cookie: 'test_session=test', 'content-type': request.headers.get('content-type')! }, payload: Buffer.from(await request.arrayBuffer()) })
+  assert.equal(response.statusCode, 500, response.body)
+  assert.equal(f.orders.size, 0)
+  assert.ok(f.queries.some(({ sql }) => sql === 'ROLLBACK'))
+  assert.equal((await fs.readdir(directory, { recursive: true, withFileTypes: true })).filter(item => item.isFile()).length, 0)
+  const retry = await f.post('/api/quotes/quote-1/production-orders', { orderType: ['样品'], needsCadConfirmation: true })
+  assert.equal(retry.statusCode, 200, retry.body)
+  assert.equal([...f.orders.values()][0].workflow_status, '待确认供应商')
+})
 
 test('quote single creation accepts arbitrary file types in the DXF attachment slot', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-quote-dxf-'))

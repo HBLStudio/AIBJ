@@ -57,11 +57,13 @@ export function parseProductionSavedViews(raw: string | null): ProductionSavedVi
   } catch { return [] }
 }
 
-export function productionRolePreset(role: 'sales' | 'order_follower' | 'all'): ProductionViewState {
+export function productionRolePreset(role: 'sales' | 'order_follower' | 'handoff' | 'all'): ProductionViewState {
   const visible = role === 'sales'
-    ? ['sku', 'image', 'status', 'mabangOrder', 'productionRequirements', 'handler', 'orderType', 'urgency', 'orderQuantity', 'needsCadConfirmation', 'needsMold', 'finalConfirmationImages', 'sampleResult', 'remark']
+    ? ['sku', 'image', 'status', 'mabangOrder', 'businessSku', 'productionRequirements', 'handler', 'orderType', 'urgency', 'orderQuantity', 'needsCadConfirmation', 'needsMold', 'finalConfirmationImages', 'sampleResult', 'remark']
     : role === 'order_follower'
-      ? ['sku', 'image', 'status', 'mabangOrder', 'followerRequirements', 'salesperson', 'supplier', 'laborFlow', 'orderQuantity', 'cadImages', 'finalConfirmationImages', 'handler', 'remark']
-      : [...defaultProductionColumnOrder]
+      ? ['sku', 'image', 'status', 'mabangOrder', 'followerSku', 'followerRequirements', 'salesperson', 'supplier', 'laborFlow', 'orderQuantity', 'cadImages', 'finalConfirmationImages', 'handler', 'remark']
+      : role === 'handoff'
+        ? ['sku', 'image', 'status', 'mabangOrder', 'salesperson', 'handler', 'orderType', 'orderQuantity', 'orderStatus', 'finalConfirmationImages', 'sampleImages', 'sampleResult', 'remark', 'updatedAt']
+        : [...defaultProductionColumnOrder]
   return normalizeProductionView({ order: [...visible, ...defaultProductionColumnOrder], visible, frozen: ['sku', 'image'] })
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent,
 import { productionTableKeyDown } from './productionTableKeyboard'
 import { useProductionSelectionAutoscroll } from './useProductionSelectionAutoscroll'
 import type { ProductionListRecord } from './productionWorkspaceTypes'
-import { productionFieldValue } from './productionWorkspaceTypes'
+import { productionCellDisplayValue } from './productionSkuDisplay'
 import { useProductionCellPaste, type ProductionClipboardOptions } from './useProductionCellPaste'
 import { productionClipboardAnchor, productionClipboardCell } from './productionClipboardTarget'
 import { useProductionCellClear } from './useProductionCellClear'
@@ -45,7 +45,7 @@ export function cellInProductionRange(range: ProductionCellRange | null, row: st
   return rowIndex >= rowStart && rowIndex <= rowEnd && fieldIndex >= fieldStart && fieldIndex <= fieldEnd
 }
 
-export function productionRangeText(range: ProductionCellRange | null, rows: ProductionListRecord[], fields: string[], readValue: CellValue = productionFieldValue) {
+export function productionRangeText(range: ProductionCellRange | null, rows: ProductionListRecord[], fields: string[], readValue: CellValue = productionCellDisplayValue) {
   if (!range) return ''
   const rowA = rows.findIndex((item) => item.id === range.anchor.row)
   const rowB = rows.findIndex((item) => item.id === range.focus.row)
@@ -61,7 +61,7 @@ export function productionRangeText(range: ProductionCellRange | null, rows: Pro
 }
 
 /** HTML clipboard payload understood by Excel, with attachment cells represented by images. */
-export function productionRangeHtml(range: ProductionCellRange | null, rows: ProductionListRecord[], fields: string[], origin = '', readValue: CellValue = productionFieldValue) {
+export function productionRangeHtml(range: ProductionCellRange | null, rows: ProductionListRecord[], fields: string[], origin = '', readValue: CellValue = productionCellDisplayValue) {
   if (!range) return ''
   const rowA = rows.findIndex((item) => item.id === range.anchor.row)
   const rowB = rows.findIndex((item) => item.id === range.focus.row)
@@ -90,7 +90,7 @@ async function blobDataUrl(blob: Blob) {
 }
 
 /** Prefer embedded image bytes so Excel does not need the browser's login cookie. */
-export async function productionRangeHtmlWithEmbeddedImages(range: ProductionCellRange | null, rows: ProductionListRecord[], fields: string[], origin = '', readValue: CellValue = productionFieldValue) {
+export async function productionRangeHtmlWithEmbeddedImages(range: ProductionCellRange | null, rows: ProductionListRecord[], fields: string[], origin = '', readValue: CellValue = productionCellDisplayValue) {
   const html = productionRangeHtml(range, rows, fields, origin, readValue)
   if (!html || !range) return html
   const rowA = rows.findIndex((item) => item.id === range.anchor.row)
@@ -258,7 +258,7 @@ export function useProductionCellSelection(rows: ProductionListRecord[], fields:
     if (!source) return
     const readValue: CellValue = (field, record) => {
       const draft = clipboard?.editing.drafts[record.id + ':' + field]
-      return draft ? draft.editor.optionLabels?.[draft.value] ?? draft.value : productionFieldValue(field, record)
+      return draft ? draft.editor.optionLabels?.[draft.value] ?? draft.value : productionCellDisplayValue(field, record)
     }
     const text = productionRangeText(source, rows, fields, readValue)
     event.preventDefault()
@@ -275,7 +275,19 @@ export function useProductionCellSelection(rows: ProductionListRecord[], fields:
   }, [range, rows, fields, clipboard])
   const paste = useProductionCellPaste(rows, fields, range, focusedCell, clipboard, (next, active = next.anchor) => { setRange(next); setFocusedCell(active) })
   const onPaste = paste.onPaste
-  const isSelected = useCallback((row: string, field: string) => cellInProductionRange(range, row, field, rows, fields), [range, rows, fields])
+  const selectedRange = useMemo(() => {
+    if (!range) return null
+    const rowA = rows.findIndex((row) => row.id === range.anchor.row)
+    const rowB = rows.findIndex((row) => row.id === range.focus.row)
+    const fieldA = fields.indexOf(range.anchor.field)
+    const fieldB = fields.indexOf(range.focus.field)
+    if ([rowA, rowB, fieldA, fieldB].some((index) => index < 0)) return null
+    return {
+      rows: new Set(rows.slice(Math.min(rowA, rowB), Math.max(rowA, rowB) + 1).map((row) => row.id)),
+      fields: new Set(fields.slice(Math.min(fieldA, fieldB), Math.max(fieldA, fieldB) + 1)),
+    }
+  }, [range, rows, fields])
+  const isSelected = useCallback((row: string, field: string) => Boolean(selectedRange?.rows.has(row) && selectedRange.fields.has(field)), [selectedRange])
   const clearing = useProductionCellClear(rows, fields, range, clipboard)
   const onKeyDownCapture = useCallback((event: KeyboardEvent<HTMLElement>) => {
     if (!clipboard) return

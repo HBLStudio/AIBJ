@@ -9,9 +9,12 @@ export function ProductionRowHeightResizeHandle(props: Props) {
   latest.current = props
   const drag = useRef<{ pointerId: number; y: number; height: number; nextHeight: number; cursor: string; userSelect: string } | null>(null)
   const [dragging, setDragging] = useState(false)
+  const previewFrame = useRef<number | null>(null)
   const finish = useCallback((cancel: boolean) => {
     const current = drag.current
     if (!current) return
+    if (previewFrame.current !== null) cancelAnimationFrame(previewFrame.current)
+    previewFrame.current = null
     drag.current = null
     document.body.style.cursor = current.cursor
     document.body.style.userSelect = current.userSelect
@@ -29,6 +32,7 @@ export function ProductionRowHeightResizeHandle(props: Props) {
     return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('blur', cancel) }
   }, [dragging, finish])
   useEffect(() => () => {
+    if (previewFrame.current !== null) cancelAnimationFrame(previewFrame.current)
     const current = drag.current
     if (!current) return
     drag.current = null
@@ -48,7 +52,16 @@ export function ProductionRowHeightResizeHandle(props: Props) {
   }
   return <div ref={element} role="separator" aria-label={'调整' + props.rowLabel + '行高'} aria-orientation="horizontal" aria-valuenow={props.height} aria-valuemin={PRODUCTION_MIN_ROW_HEIGHT} aria-valuemax={PRODUCTION_MAX_ROW_HEIGHT} aria-disabled={props.disabled} tabIndex={0} data-row-height-resize
     title={props.disabled ? '正在保存行高' : '拖动调整本行高度；上下方向键微调'}
-    onPointerDown={start} onPointerMove={(event) => { const current = drag.current; if (current?.pointerId === event.pointerId) { current.nextHeight = productionRowHeight(current.height + event.clientY - current.y); latest.current.onPreview(current.nextHeight) } }}
+    onPointerDown={start} onPointerMove={(event) => {
+      const current = drag.current
+      if (current?.pointerId !== event.pointerId) return
+      current.nextHeight = productionRowHeight(current.height + event.clientY - current.y)
+      if (previewFrame.current !== null) return
+      previewFrame.current = requestAnimationFrame(() => {
+        previewFrame.current = null
+        if (drag.current) latest.current.onPreview(drag.current.nextHeight)
+      })
+    }}
     onPointerUp={(event) => { if (drag.current?.pointerId === event.pointerId) finish(false) }} onPointerCancel={() => finish(true)} onLostPointerCapture={() => finish(true)}
     onClick={(event) => { event.preventDefault(); event.stopPropagation() }} onDoubleClick={(event) => event.stopPropagation()}
     onKeyDown={(event) => {

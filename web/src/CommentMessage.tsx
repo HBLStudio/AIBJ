@@ -51,6 +51,7 @@ export function CommentMessage({
   onPrivatize: (comment: QuoteComment) => void
 }) {
   const preview = useImagePreview()
+  const isHistoricalLaborNote = comment.sourceKey === 'legacy_labor_quoter_note'
   const canMutate = canMutateCommentContent(comment, viewerUnionId, canEdit)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
 
@@ -83,7 +84,9 @@ export function CommentMessage({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#8a979d]">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <PersonBadge person={{ name: comment.authorName, unionId: comment.authorUnionId, avatarUrl: comment.authorAvatarUrl }} size="xs" />
+          {isHistoricalLaborNote
+            ? <span>历史工费单报价员备注</span>
+            : <PersonBadge person={{ name: comment.authorName, unionId: comment.authorUnionId, avatarUrl: comment.authorAvatarUrl }} size="xs" />}
           {comment.source === 'quote' && <span className="inline-flex shrink-0 items-center rounded border border-[#d7e0df] bg-[#f4f7f8] px-1.5 py-0.5 text-[11px] font-semibold text-[#5b6f78]">关联报价</span>}
           {comment.approvalLabel && <span className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-semibold ${commentApprovalTone(comment) === 'danger' ? 'border-danger/30 bg-danger-surface text-danger' : commentApprovalTone(comment) === 'warning' ? 'border-warning-border bg-warning-surface text-warning' : 'border-[#9bd1c1] bg-[#edf8f3] text-[#087f68]'}`}><BadgeCheck size={12} aria-hidden="true" />{comment.approvalLabel}</span>}
           <CommentTypeTag commentType={comment.commentType} sourceKey={comment.sourceKey} />
@@ -91,7 +94,9 @@ export function CommentMessage({
           {!comment.withdrawnAt && comment.editedAt && <span className="inline-flex shrink-0 items-center rounded border border-[#ead9a0] bg-[#fff8e8] px-1.5 py-0.5 text-[11px] font-semibold text-[#8a6a1f]">修改于 {formatBeijingDateTime(comment.editedAt)}</span>}
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <time>{formatBeijingDateTime(comment.createdAt)}</time>
+          {isHistoricalLaborNote && !comment.createdAt
+            ? <span>原填写时间未记录</span>
+            : <time>{formatBeijingDateTime(comment.createdAt)}</time>}
           {canPrivatize && <button type="button" aria-label="设为仅自己可见" title="设为仅自己可见" disabled={updating} onClick={() => onPrivatize(comment)} className="grid size-6 place-items-center rounded text-[#8a979d] hover:bg-[#f4f6f7] hover:text-[#5b6f78] disabled:opacity-50"><Lock size={13} /></button>}
         </div>
       </div>

@@ -4,7 +4,7 @@ import ExcelJS from 'exceljs'
 import { createSupplierContractWorkbook, type ContractExportRecord } from './contract-export-workbook.js'
 import { createPurchaseWorkbook, type PurchaseExportRecord } from './purchase-export-workbook.js'
 import { fitContractExportDataRow } from './contract-export-row-height.js'
-import { headerColumns, templateLayout } from './contract-export-template.js'
+import { findTotalRowNumber, headerColumns, templateLayout } from './contract-export-template.js'
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8JkAAAAASUVORK5CYII=', 'base64')
 const loadImage = async () => ({ buffer: png, contentType: 'image/png' })
@@ -156,7 +156,7 @@ for (const kind of ['供应商合同', '易发配件', '金货'] as const) {
       if (String(row.getCell(skuColumn).value).startsWith('SKU-')) starts.push(row.number)
     } })
     assert.equal(starts.length, 3)
-    const totalRow = sheet.rowCount
+    const totalRow = findTotalRowNumber(sheet, layout.dataRow, sheet.rowCount)
     for (const index of [0, 2]) {
       const end = starts[index + 1] ?? totalRow
       assert.ok(end - starts[index]! > 1, 'long text needs physical continuation rows')
@@ -194,6 +194,6 @@ for (const kind of ['供应商合同', '易发配件', '金货'] as const) {
         assert.deepEqual(sheet.getCell(totalRow, column).value, { formula: `SUM(${sheet.getCell(layout.dataRow, column).address}:${sheet.getCell(totalRow - 1, column).address})` })
       }
     }
-    assert.ok(sheet.pageSetup.printArea?.endsWith(String(totalRow)))
+    assert.ok(sheet.pageSetup.printArea?.endsWith(String(sheet.rowCount)))
   })
 }

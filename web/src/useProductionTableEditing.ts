@@ -7,11 +7,12 @@ import type { ProductionListRecord } from './productionWorkspaceTypes'
 import type { ProductionFillTarget } from './productionTableFill'
 import { productionDraftSnapshot, type ProductionDraftSnapshot } from './productionDraftHistory'
 import { ProductionWorkspaceDraftHistory } from './productionWorkspaceDraftHistory'
+import { ProductionHistoryContext } from './productionHistoryContext'
 import { stageProductionAttachmentPaste, type ProductionImagePasteTarget, type ProductionAttachmentSnapshot } from './productionAttachmentPaste'
 
 export type ProductionCellDraft = { record: ProductionListRecord; field: string; label: string; editor: ProductionCellEditor; original: string; value: string; status: 'editing' | 'pending' | 'saving' | 'error' | 'saved'; error?: string; baseSaved?: boolean }
 
-export function useProductionTableEditing(onSaved: () => Promise<unknown>, records: ProductionListRecord[]) {
+export function useProductionTableEditing(onSaved: () => Promise<unknown>, records: ProductionListRecord[], scope = '') {
   const history = useRef(new ProductionWorkspaceDraftHistory())
   const historyBatch = useRef(false)
   const attachments = useProductionTableAttachments((before, after) => {
@@ -35,7 +36,7 @@ export function useProductionTableEditing(onSaved: () => Promise<unknown>, recor
   const recordHistory = (before: ProductionDraftSnapshot, after: ProductionDraftSnapshot, beforeAttachments: ProductionAttachmentSnapshot = attachments.snapshot()) => {
     if (!historyBatch.current) history.current.record({ cells: before, attachments: beforeAttachments }, { cells: after, attachments: attachments.snapshot() })
   }
-  const historyContext = useRef('')
+  const historyContext = useRef(new ProductionHistoryContext())
   const resetHistory = () => { history.current.clear(); transaction.current = null; updateHistory((version) => version + 1) }
   const commitTransaction = (key: string) => {
     if (transaction.current?.key !== key) return
@@ -51,9 +52,7 @@ export function useProductionTableEditing(onSaved: () => Promise<unknown>, recor
     setDrafts(next)
   }
   useEffect(() => {
-    const context = JSON.stringify(records.map((record) => ({ ...record, rowHeight: undefined })))
-    if (context !== historyContext.current) {
-      historyContext.current = context
+    if (historyContext.current.update(records, scope)) {
       history.current.clear()
       transaction.current = null
       updateHistory((version) => version + 1)
@@ -74,7 +73,7 @@ export function useProductionTableEditing(onSaved: () => Promise<unknown>, recor
       }
     }
     if (changed) { draftRef.current = next; setDrafts(next) }
-  }, [records])
+  }, [records, scope])
   const saving = Object.values(drafts).filter((draft) => draft.status === 'saving').length + (attachments.busy ? 1 : 0)
   const failures = Object.entries(drafts).filter(([, draft]) => draft.status === 'error')
   const pendingCount = Object.values(drafts).filter((draft) => draft.status !== 'saved' && (draft.status === 'error' || draft.value.trim() !== draft.original.trim())).length + attachments.pendingCount

@@ -16,6 +16,7 @@ import {
 } from './contract-export-template.js'
 import { detectImageExtension, type ContractExportImage, type ContractExportImageRef } from './contract-export-workbook.js'
 import { toExcelEmbeddableImage } from './excel-export-image.js'
+import { appendGoldPricingNotes } from './purchase-export-pricing.js'
 
 export type PurchaseExportRecord = {
   material: string
@@ -178,7 +179,12 @@ async function fillSheet(
     setTotalFormula(worksheet, totalRow, layout.dataRow, dataRowCount, columns, '总金重（g）')
     setTotalFormula(worksheet, totalRow, layout.dataRow, dataRowCount, columns, '单款总价')
   }
-  applyContractExportPrintSetup(worksheet, layout.headerRow, totalRow, records.length)
+  const lastRow = kind === '金货' ? appendGoldPricingNotes(worksheet, records, totalRow, columns) : totalRow
+  applyContractExportPrintSetup(worksheet, layout.headerRow, lastRow, records.length)
+  if (lastRow > totalRow) {
+    // Let notes flow onto additional pages instead of shrinking a long unresolved-items list.
+    worksheet.pageSetup.fitToHeight = 0
+  }
 }
 
 export async function createPurchaseWorkbook(

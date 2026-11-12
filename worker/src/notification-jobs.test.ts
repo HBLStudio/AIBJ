@@ -20,6 +20,7 @@ test('supplier departure notification job delivers the aggregate notice to the u
       body: '采购甲已离职，已自动清空 2 家供应商的采购员。', entity_id: null, business_id: null,
       notification_type: 'supplier.roster.purchaser_departed', created_at: '2026-11-03T00:00:00Z',
       action_url: 'https://app.example.test/data?table=供应商花名册', feishu_message_id: null }] }
+    if (sql.includes('LEFT JOIN data_table_grants')) return { rows: [{ category: '供应商花名册', permission: 'edit', manager: false, is_sales: false }] }
     return { rows: [], rowCount: 1 }
   } }
   try {
@@ -32,6 +33,21 @@ test('supplier departure notification job delivers the aggregate notice to the u
     assert.match(String(messages[0]!.body.content), /打开供应商花名册/)
     assert.equal(queries.some((sql) => sql.includes("feishu_status = 'sent'")), true)
   } finally { globalThis.fetch = originalFetch }
+})
+
+test('queued roster jobs finish without delivery when the recipient now has a sales assignment', async t => {
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('external_delivery_forbidden') })
+  const queries: string[] = []
+  const pool = { query: async (sql: string) => {
+    queries.push(sql)
+    if (sql.includes('FROM notifications')) return { rows: [{ recipient_union_id: 'on_sales', notification_type: 'supplier.roster.duplicates', feishu_message_id: null }] }
+    if (sql.includes('LEFT JOIN data_table_grants')) return { rows: [{ category: '供应商花名册', permission: 'edit', manager: true, is_sales: true }] }
+    return { rows: [], rowCount: 1 }
+  } }
+  assert.equal(await handleNotificationJob(pool as never, loadConfig({ NODE_ENV: 'test' }),
+    { job_type: 'feishu.notification.supplier.roster' }, { notificationId: 'blocked-notice' }), true)
+  assert.ok(queries.some(sql => sql.includes("feishu_status = 'not_applicable'")))
+  assert.equal(queries.some(sql => sql.includes("feishu_status = 'sent'")), false)
 })
 
 test('duplicate summary uses a registered UUID and a warning action to the roster', async () => {

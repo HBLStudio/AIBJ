@@ -13,7 +13,7 @@ export type ProductionHelpSummary = {
 }
 
 const shortMeanings: Record<string, string> = {
-  sku: '按当前状态展示的产品编码。',
+  sku: '第一行为业务 SKU，第二行为跟单 SKU；暂不可见时以星号遮挡。',
   followerSku: '跟单员维护的产品编码。',
   needsMold: '大货是否需要提交并确认版种影像。',
   sampleImages: '跟单提交的样品或大货照片、视频。',
@@ -42,6 +42,7 @@ export function productionColumnHelpSummary(field: string): ProductionHelpSummar
     conditions: [],
     stages: [],
   }
+  if (['followerSku', 'followerRequirements', 'finalConfirmationImages'].includes(field)) summary.conditions.push('设计开发同步单只读')
   if (['mabangOrder', 'finalConfirmationImages'].includes(field)) {
     summary.stages = [{ states: allStages }]
     return summary

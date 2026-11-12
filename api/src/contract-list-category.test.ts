@@ -15,28 +15,17 @@ async function requestContracts(query: string, role = 'super_admin') {
       if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on-buyer', name: '采购员', user_id: 'buyer-id', acting_as_role: null }] }
       if (sql.includes('FROM role_assignments')) return { rows: [{ code: role }] }
       if (sql.includes('SELECT COUNT(*)::int AS unassigned_total')) return { rows: [{ unassigned_total: 3 }] }
-      if (sql.includes('GROUP BY') && sql.includes('AS status')) {
-        if (/labor_save_records change_save/.test(sql)) return { rows: [
-          { status: '已下发', total: 2 },
-          { status: '已变更', total: 1 },
-          { status: '已撤回', total: 1 },
-        ] }
-        if (/NULLIF\(BTRIM\(pq\.purchaser_union_id\), ''\) IS NULL/.test(sql)) return { rows: [
-          { status: '未下发', total: 2 },
-          { status: '已下发', total: 1 },
-        ] }
+      if (sql.includes('WITH list_facets AS MATERIALIZED')) {
+        const selected = sql.includes('SELECT status, changed_total AS in_category') ? 'changed' : sql.includes('SELECT status, unassigned_total AS in_category') ? 'unassigned' : ''
         return { rows: [
-          { status: '未下发', total: 2 },
-          { status: '已下发', total: 5 },
-          { status: '已变更', total: 1 },
-          { status: '已撤回', total: 1 },
+          { status: '未下发', in_category: selected !== 'changed', total: 2, changed_total: 0, unassigned_total: 2 },
+          { status: '已下发', in_category: true, total: selected === 'unassigned' ? 1 : 2, changed_total: 2, unassigned_total: 1 },
+          { status: '已下发', in_category: !selected, total: selected === 'unassigned' ? 4 : 3, changed_total: 0, unassigned_total: 0 },
+          { status: '已变更', in_category: selected !== 'unassigned', total: 1, changed_total: 1, unassigned_total: 0 },
+          { status: '已撤回', in_category: selected !== 'unassigned', total: 1, changed_total: 1, unassigned_total: 0 },
         ] }
       }
-      if (sql.includes('AS changed_total')) return { rows: [{ changed_total: 4, unassigned_total: 3 }] }
-      if (sql.includes('SELECT COUNT(*)::text AS total')) {
-        const filtered = /labor_save_records change_save/.test(sql) || /NULLIF\(BTRIM\(pq\.purchaser_union_id\), ''\) IS NULL/.test(sql) || params.some((value) => ['未下发', '已下发', '已变更', '已撤回'].includes(String(value)))
-        return { rows: [{ total: filtered ? '4' : '9' }] }
-      }
+      if (sql.includes('SELECT COUNT(*)::text AS total')) return { rows: [{ total: '4' }] }
       if (sql.includes('SELECT c.id::text AS id')) return { rows: [{ id: 'changed-contract' }] }
       return { rows: [] }
     },
@@ -63,16 +52,12 @@ test('contract change category counts include reissued and withdrawn contracts i
     assert.deepEqual(response.json().summary, {
       total: 9, byStatus: expectedByStatus, byCategory: { changed: 4, unassignedPurchaser: 3 },
     })
-    const summary = captured.find(({ sql }) => sql.includes('GROUP BY') && sql.includes('AS status'))!
-    const allCount = captured.find(({ sql }) => sql.includes('SELECT COUNT(*)::text AS total') && !sql.includes('AS changed_total') && !/labor_save_records change_save/.test(sql) && !/pq\.labor_status = \$/.test(sql))
-    const categories = captured.find(({ sql }) => sql.includes('AS changed_total'))
-    assert.ok(allCount)
-    assert.ok(categories)
-    assert.doesNotMatch(allCount.sql.slice(allCount.sql.lastIndexOf('WHERE')), /change_save|change_export|change_audit/)
-    assert.doesNotMatch(categories.sql.slice(categories.sql.lastIndexOf('WHERE')), /change_save|change_export|change_audit/)
-    if (query.includes('category=changed')) assert.match(summary.sql.slice(summary.sql.lastIndexOf('WHERE')), /change_save|change_export|change_audit/)
-    else assert.doesNotMatch(summary.sql.slice(summary.sql.lastIndexOf('WHERE')), /change_save|change_export|change_audit/)
-    assert.equal(summary.params.includes('已变更'), false)
+    const counts = captured.find(({ sql }) => sql.includes('WITH list_facets AS MATERIALIZED'))
+    assert.ok(counts)
+    const predicate = counts.sql.slice(counts.sql.lastIndexOf('WHERE'), counts.sql.indexOf(')\n     SELECT status'))
+    assert.doesNotMatch(predicate, /change_save|change_export|change_audit/)
+    assert.equal(counts.sql.includes('SELECT status, changed_total AS in_category'), query.includes('category=changed'))
+    assert.equal(counts.params.includes('已变更'), false)
   }
 })
 

@@ -1,0 +1,6 @@
+{
+  "extends": "../../api/tsconfig.json",
+  "compilerOptions": { "allowJs": true, "rootDir": "../..", "noEmit": true },
+  "include": ["./**/*.ts", "../measure-performance.mjs", "../measure-list-performance.mjs", "../performance-measurement.test.ts", "../performance-postgres.test.ts"],
+  "exclude": []
+}

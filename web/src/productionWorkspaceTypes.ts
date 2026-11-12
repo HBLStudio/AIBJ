@@ -15,12 +15,14 @@ export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(t
   rowHeight?: number
   actions?: string[]
   sameOwnerAccess?: ProductionSameOwnerAccess
+  designSourceSync?: boolean
   businessId?: string | null
   feishuRecordId: string | null
   mabangOrder?: string | null
   sku: string | null
   businessSku?: string | null
   followerSku?: string | null
+  followerSkuHidden?: boolean
   skuSource?: string
   relatedQuoteAmbiguous?: boolean
   syncStatus?: string | null
@@ -47,6 +49,7 @@ export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(t
   supplier?: string | null
   createdAt: string
   updatedAt?: string | null
+  pushedAt?: string | null
   orderStatus?: string | null
   salePrice?: ProductionSalePrice | null
   saleCurrency?: string | null
@@ -149,14 +152,14 @@ export const productionFields: WorkspaceField[] = [
   productionField('customerVersionFee', '客户版费', 'number', 112),
   productionField('quoteDetails', '报价明细', 'text', 240),
   productionField('remark', '生产单业务备注', 'text', 240),
-  productionField('sampleResult', '样品', 'status', 112, { options: ['入库发货', '确认做大货', '重新做'] }),
+  productionField('sampleResult', '产品确认结果', 'status', 112, { options: ['入库发货', '确认做大货', '重新做'] }),
   productionField('handler', '跟单员', 'person', 120),
   productionField('salesperson', '业务员', 'person', 120),
   productionField('quoter', '报价员', 'person', 120),
   productionField('purchaser', '采购员', 'person', 120),
   productionField('supplier', '供应商', 'text', 160),
   productionField('laborFlow', '需要工费审核', 'status', 164, { options: ['是', '否'] }),
-  productionField('supplierUnitPrice', '单价', 'number', 112),
+  productionField('supplierUnitPrice', '供应商单价（参考）', 'number', 112),
   productionField('gramWeight', '克重', 'number', 100),
   productionField('castingWeight', '倒模重量', 'number', 112),
   productionField('importedTotal', '原表合计（参考）', 'text', 164),
@@ -169,8 +172,9 @@ export const productionFields: WorkspaceField[] = [
   productionField('finalConfirmationImages', '最终确认图片', 'image', 176),
   productionField('createMethod', '创建方式', 'text', 112),
   productionField('createdAt', '创建时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
-  productionField('updatedAt', '最后更新时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
-  productionField('recordId', '记录 ID', 'text', 168),
+  productionField('updatedAt', '更新时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
+  productionField('pushedAt', '流程更新时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
+  productionField('recordId', '记录编号', 'text', 168),
 ]
 
 export const defaultProductionColumnOrder = productionFields.map((field) => field.id)
@@ -228,6 +232,7 @@ export function productionFieldValue(field: string, record: ProductionListRecord
   if (field === 'createMethod') return record.createMethodLabel
   if (field === 'createdAt') return record.createdAt
   if (field === 'updatedAt') return record.updatedAt ?? ''
+  if (field === 'pushedAt') return record.pushedAt ?? ''
   if (field === 'recordId') return record.businessId ?? record.feishuRecordId ?? record.id
   return ''
 }

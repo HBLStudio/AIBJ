@@ -147,6 +147,31 @@ test('people candidates come from active user roles independently of current lis
   assert.deepEqual(queries[0]!.values, [['sales', 'super_admin']])
 })
 
+test('loads several personnel filters once and preserves role membership, SQL order and name deduplication', async () => {
+  let calls = 0
+  const fields = await loadSelectColumnFilterFields({
+    query: async <T extends Record<string, unknown>>(sql: string, values: unknown[]) => {
+      calls++
+      assert.match(sql, /ORDER BY value/)
+      assert.deepEqual(values, [['sales', 'super_admin', 'quoter']])
+      return { rows: [
+        { value: '乙', role_codes: ['sales', 'quoter'] },
+        { value: '甲', role_codes: ['quoter'] },
+        { value: '甲', role_codes: ['super_admin'] },
+      ] as unknown as T[] }
+    },
+  }, {
+    fromSql: 'quotes q',
+    expressions: {
+      salesperson: { expression: 'sales.name', type: 'select', optionRoles: ['sales', 'super_admin'] },
+      quoter: { expression: 'quoter.name', type: 'select', optionRoles: ['quoter', 'super_admin'] },
+    },
+    columnFilters: [], baseConditions: ['q.status = $1'], baseValues: ['approved'],
+  })
+  assert.equal(calls, 1)
+  assert.deepEqual(fields.map(field => field.options), [['乙', '甲'], ['乙', '甲']])
+})
+
 test('keeps static select filters active when only some options are selected', () => {
   const values: string[][] = []
   const sql = columnFilterSqlConditions(

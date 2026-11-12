@@ -20,7 +20,7 @@ function imagePath(reference: string, cache: string) {
   } catch { return fail('只允许读取本次WPS复制所引用的原图') }
 }
 
-function sameStat(a: Awaited<ReturnType<typeof stat>>, b: Awaited<ReturnType<typeof stat>>) {
+function sameStat(a: NonNullable<Awaited<ReturnType<typeof stat>>>, b: NonNullable<Awaited<ReturnType<typeof stat>>>) {
   return a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs
 }
 

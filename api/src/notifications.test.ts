@@ -5,6 +5,7 @@ import cookie from '@fastify/cookie'
 import type { Pool } from 'pg'
 import { loadConfig } from '../../shared/config.js'
 import { registerNotificationRoutes } from './notifications.js'
+import { encodeNotificationCursor } from './notification-list-query.js'
 
 test('notification center shares actionable copy while preserving recipient, ID, time and read state', async (t) => {
   const calls: Array<{ sql: string; params: unknown[] }> = []
@@ -36,4 +37,51 @@ test('notification center shares actionable copy while preserving recipient, ID,
     assert.match(call.sql, /recipient_union_id = \$1/)
     assert.equal(call.params[0], 'on-recipient')
   }
+})
+
+test('unread/search/cursor filter at the database and production links use business ids', async (t) => {
+  const calls: Array<{ sql: string; params: unknown[] }> = []
+  const time = '2026-11-12 01:02:03.123456+00'
+  const ids = ['33333333-3333-4333-8333-333333333333', '22222222-2222-4222-8222-222222222222']
+  const pool = { query: async (sql: string, params: unknown[]) => {
+    calls.push({ sql, params })
+    if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'recipient', user_id: 'user-1', gray_enabled: false }] }
+    if (sql.includes('count(*)')) return { rows: [{ count: '41' }] }
+    return { rows: ids.map((id, index) => ({ id, notification_type: 'production.submit_cad', title: 'CAD图待确认', body: '请确认',
+      entity_id: 'legacy-order', business_id: 'SC202611100015', read_at: null, created_at: time, cursor_created_at: time,
+      action_url: '/production-orders/wrong', source: 'workflow', entity_type: 'production_order', index })) }
+  } } as unknown as Pool
+  const config = loadConfig({ NODE_ENV: 'test' })
+  const app = Fastify(); t.after(() => app.close())
+  await app.register(cookie); await registerNotificationRoutes(app, config, pool)
+  const headers = { cookie: config.AUTH_SESSION_COOKIE + '=test' }
+  const cursor = encodeNotificationCursor(time, ids[0])
+  const response = await app.inject({ url: '/api/notifications?' + new URLSearchParams({ unread: 'true', query: 'SC2026_%', cursor, limit: '1' }), headers })
+  assert.equal(response.statusCode, 200)
+  const result = response.json()
+  assert.equal(result.notifications.length, 1)
+  assert.equal(result.unreadCount, 41)
+  assert.equal(result.nextCursor, cursor)
+  assert.equal(result.notifications[0].actionUrl, '/production-orders?query=SC202611100015&status=all&category=&page=1')
+  const sql = calls.find(call => call.sql.includes('FROM notifications n'))!
+  assert.match(sql.sql, /n\.recipient_union_id = \$1/)
+  assert.match(sql.sql, /n\.read_at IS NULL/)
+  assert.match(sql.sql, /\(n.created_at, n.id\) < /)
+  assert.match(sql.sql, /ORDER BY n.created_at DESC, n.id DESC/)
+  assert.deepEqual(sql.params, ['recipient', '%SC2026\\_\\%%', time, ids[0], 2])
+  assert.equal((await app.inject({ url: '/api/notifications?cursor=bad', headers })).statusCode, 400)
+  assert.equal((await app.inject({ url: '/api/notifications' })).statusCode, 401)
+})
+
+test('media submission notifications retain the unfiltered list destination in the inbox', async (t) => {
+  const pool = { query: async (sql: string) => {
+    if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'recipient', user_id: 'user-1' }] }
+    if (sql.includes('count(*)')) return { rows: [{ count: '2' }] }
+    return { rows: ['production.procurement_ordered', 'production.confirm_mold'].map(type => ({ id: type, notification_type: type,
+      title: '待提交影像', entity_id: 'legacy-order', business_id: 'SC202611100015', created_at: '2026-11-12T01:00:00Z' })) }
+  } } as unknown as Pool
+  const config = loadConfig({ NODE_ENV: 'test' }); const app = Fastify(); t.after(() => app.close())
+  await app.register(cookie); await registerNotificationRoutes(app, config, pool)
+  const response = await app.inject({ url: '/api/notifications', headers: { cookie: config.AUTH_SESSION_COOKIE + '=test' } })
+  assert.deepEqual(response.json().notifications.map((row: { actionUrl: string }) => row.actionUrl), ['/production-orders', '/production-orders'])
 })

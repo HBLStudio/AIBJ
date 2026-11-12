@@ -62,7 +62,7 @@ async function fixture(t: test.TestContext, role: Role = 'sales', extra: Policy[
     // fixed count responses are never evidence that a SQL predicate is correct.
     if (/SELECT DISTINCT .* AS value/s.test(sql)) return { rows: [] }
     if (/^SELECT COUNT\(\*\)/.test(sql)) return { rows: [{ count: '0', all_count: '0' }] }
-    if (sql.includes("SELECT 'todo' AS view")) return { rows: [{ view: 'todo', count: '0' }] }
+    if (sql.includes('AS "todo"')) return { rows: [{ view: 'todo', count: '0' }] }
     if (sql.includes('FROM production_orders po')) return { rows: [{ ...row, list_payload: row.payload }] }
     if (sql.includes('SELECT 1 FROM users')) return { rows: [{}] }
     if (sql.startsWith('SELECT id, name FROM users')) return { rows: [{ id: 'quoter-id', name: '报价员' }] }
@@ -193,6 +193,11 @@ test('ordinary source edit deny blocks bridge; normal same-owner supplier POST s
 // Read only the outer query clauses; nested lateral SELECT/WHERE and CASE
 // expressions must not be confused with the list's WHERE or ORDER BY.
 function clause(sql: string, start: string, end = ['ORDER', 'LIMIT', 'OFFSET', 'UNION']) {
+  // The aggregate moved accepting predicates into COUNT FILTER; inspect the
+  // todo expression itself so other cards cannot create false permission evidence.
+  if (start === 'WHERE' && sql.includes('AS "todo"')) {
+    return sql.slice(sql.indexOf('COUNT(*) FILTER (WHERE ') + 'COUNT(*) FILTER (WHERE '.length, sql.indexOf(')::text AS "todo"'))
+  }
   let depth = 0
   let begin = -1
   for (const token of sql.matchAll(/'(?:''|[^'])*'|[()]|[a-z_][a-z_0-9]*/gi)) {
@@ -241,7 +246,7 @@ for (const field of ['followerSku', 'sku'] as const) {
     assert.ok(clause(list.sql, 'ORDER').includes(`${expressions[field].expression} ASC`))
     const dependent = f.queries.filter(q => q !== list && q.sql.includes('FROM production_orders po')
       && (q.sql.includes('COUNT(*)') || /SELECT DISTINCT .* AS value/s.test(q.sql)))
-    assert.ok(dependent.some(q => q.sql.includes("SELECT 'todo' AS view")), 'summary query was not exercised')
+    assert.ok(dependent.some(q => q.sql.includes('AS "todo"')), 'summary query was not exercised')
     assert.ok(dependent.some(q => /SELECT DISTINCT .* AS value/s.test(q.sql)), 'cascading options were not exercised')
     for (const q of dependent) {
       assert.ok(q.sql.includes(`${expressions[field].expression} ILIKE`), 'counts/options must retain visible filter')
@@ -282,7 +287,7 @@ for (const deniedRole of ['sales', 'order_follower'] as const) {
     assert.ok(!response.json().records[0].actions.includes('confirm_supplier'))
     const list = f.queries.find(q => q.sql.startsWith('SELECT po.id, po.feishu_record_id, production_business.business_id'))
     const total = f.queries.find(q => q.sql.startsWith('SELECT COUNT(*)::text AS count'))
-    const summary = f.queries.find(q => q.sql.startsWith("SELECT 'todo' AS view"))
+    const summary = f.queries.find(q => q.sql.includes('AS "todo"'))
     assert.ok(list && total && summary)
     for (const sql of [clause(list.sql, 'WHERE'), clause(total.sql, 'WHERE'), clause(summary.sql, 'WHERE')]) {
       const accepted = acceptedStages(sql)
@@ -299,7 +304,7 @@ test('allowed supplier action adds the same accepting todo stage to list, total 
   assert.equal(response.statusCode, 200)
   assert.ok(response.json().records[0].actions.includes('confirm_supplier'))
   const queries = f.queries.filter(q => q.sql.startsWith('SELECT po.id, po.feishu_record_id, production_business.business_id')
-    || q.sql.startsWith('SELECT COUNT(*)::text AS count') || q.sql.startsWith("SELECT 'todo' AS view"))
+    || q.sql.startsWith('SELECT COUNT(*)::text AS count') || q.sql.includes('AS "todo"'))
   assert.equal(queries.length, 3)
   for (const q of queries) assert.ok(acceptedStages(clause(q.sql, 'WHERE')).includes('待确认供应商'))
 })

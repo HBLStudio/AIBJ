@@ -1,3 +1,4 @@
+import { loadPeopleOptions } from './list-people-options.js'
 import { parseJsonArray } from '../../shared/json.js'
 
 export type ColumnFilterType = 'select' | 'text' | 'date' | 'number' | 'image' | 'dualSelect'
@@ -172,6 +173,9 @@ export async function loadSelectColumnFilterFields(
   },
 ) {
   const entries = Object.entries(input.expressions)
+  const peopleFields = entries.filter(([, field]) => field.type === 'select' && !field.options?.length && field.optionRoles)
+  // One request-local read, never a cross-user or stale role cache.
+  let people: ReturnType<typeof loadPeopleOptions> | null = null
   const results: Array<{ field: string; type: ColumnFilterType; options: string[] }> = new Array(entries.length)
   let nextIndex = 0
 
@@ -179,7 +183,10 @@ export async function loadSelectColumnFilterFields(
     while (nextIndex < entries.length) {
       const index = nextIndex++
       const [fieldName, field] = entries[index]!
-      results[index] = await loadColumnFilterFieldOptions(pool, input, fieldName, field)
+      if (peopleFields.length > 1 && peopleFields.some(([name]) => name === fieldName)) {
+        people ??= loadPeopleOptions(pool, peopleFields)
+        results[index] = { field: fieldName, type: field.type, options: (await people).get(fieldName) ?? [] }
+      } else results[index] = await loadColumnFilterFieldOptions(pool, input, fieldName, field)
     }
   }
 

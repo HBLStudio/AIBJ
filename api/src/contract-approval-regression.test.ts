@@ -112,6 +112,22 @@ test('withdrawal while generating the workbook prevents file persistence and iss
   assert.deepEqual(await fs.readdir(businessDataDir), [])
 })
 
+test('price changes while generating the workbook cannot issue an already stale contract', async (t) => {
+  const row = exportRow('未下发')
+  const businessDataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-contract-price-change-'))
+  t.after(() => fs.rm(businessDataDir, { recursive: true, force: true }))
+  const { pool, transactionQueries } = exportPool(row)
+  await assert.rejects(exportSupplierContracts(pool, { ...config, BUSINESS_DATA_DIR: businessDataDir }, {
+    recordIds: [row.id], roles: new Set(['purchaser']), unionId: 'on-buyer', userId: 'buyer-id',
+    createWorkbook: async () => {
+      row.final_price = '12.345'
+      return { buffer: Buffer.from('old price'), fileName: 'contract.xlsx' }
+    },
+  }), (error: unknown) => error instanceof ContractExportError && error.status === 409)
+  assert.equal(transactionQueries.some(({ sql }) => /^\s*(UPDATE|INSERT)\b/.test(sql)), false)
+  assert.deepEqual(await fs.readdir(businessDataDir), [])
+})
+
 function exportRow(contractStatus: string): LaborQueryRow {
   return {
     id: 'contract-1', production_quote_id: 'pq-1', feishu_record_id: null, production_record_id: null,
@@ -142,3 +158,36 @@ function exportPool(row: LaborQueryRow) {
   } as unknown as Pool
   return { pool, transactionQueries }
 }
+
+test('contract export releases its transaction connection before procurement notification queries', async (t) => {
+  const row = { ...exportRow('未下发'), production_record_id: 'production-1' }
+  const businessDataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-contract-notify-drain-'))
+  t.after(() => fs.rm(businessDataDir, { recursive: true, force: true }))
+  const { pool, transactionQueries } = exportPool(row)
+  let released = false
+  let notifiedAfterRelease = false
+  const originalConnect = pool.connect.bind(pool)
+  pool.connect = (async () => {
+    const client = await originalConnect()
+    client.release = () => { released = true }
+    return client
+  }) as typeof pool.connect
+  const originalQuery = pool.query.bind(pool)
+  pool.query = (async (sql: string, ...args: unknown[]) => {
+    if (sql.includes('payload_handler') && sql.includes('FROM production_orders')) {
+      notifiedAfterRelease = released
+      // A notification outage must leave the committed archive intact.
+      throw new Error('notification lookup unavailable')
+    }
+    return originalQuery(sql, ...args as never[])
+  }) as typeof pool.query
+  const result = await exportSupplierContracts(pool, { ...config, BUSINESS_DATA_DIR: businessDataDir }, {
+    recordIds: [row.id], roles: new Set(['purchaser']), unionId: 'on-buyer', userId: 'buyer-id',
+    createWorkbook: async () => ({ buffer: Buffer.from('contract'), fileName: 'contract.xlsx' }),
+  })
+  assert.equal(notifiedAfterRelease, true)
+  assert.equal(transactionQueries.at(-1)?.sql, 'COMMIT')
+  const [directory] = await fs.readdir(path.join(businessDataDir, 'contract-export-assets'))
+  assert.equal((await fs.readdir(path.join(businessDataDir, 'contract-export-assets', directory!))).length, 1)
+  assert.equal(result.buffer.toString(), 'contract')
+})

@@ -41,7 +41,7 @@ export function businessNotificationCopy(type: string, title: string, body: stri
   return {
     title, scope, tone,
     body: next && !content.includes('下一步：') ? `${content}\n下一步：${next}` : content,
-    recordLabel: isProduction ? '生产单 ID' : isLabor ? '工费 ID' : type === 'quote.pre_recognition' ? '预识别任务 ID' : type.startsWith('quote.') ? '报价 ID' : '记录 ID',
+    recordLabel: isProduction ? '生产单编号' : isLabor ? '工费 ID' : type === 'quote.pre_recognition' ? '预识别任务 ID' : type.startsWith('quote.') ? '报价 ID' : '记录 ID',
     buttonLabel: isProduction ? '查看生产列表' : isLabor ? '查看工费' : type === 'quote.pre_recognition' ? '查看识别任务' : type === 'alert.aggregate.summary' ? '查看运维同步' : type.startsWith('supplier.roster.') ? '打开供应商花名册' : type.startsWith('quote.') ? '查看报价' : '查看详情',
   }
 }

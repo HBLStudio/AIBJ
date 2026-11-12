@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { fixture } from './production-table-fixture'
 
-const search = (page: Page) => page.getByPlaceholder('搜索 SKU、记录 ID、业务生产要求或跟单生产要求；多个关键词用空格分隔')
+const search = (page: Page) => page.getByPlaceholder('搜索 SKU、记录编号、业务生产要求或跟单生产要求；多个关键词用空格分隔')
 const notice = (page: Page) => page.getByRole('group', { name: '未保存的视图调整' })
 const views = (page: Page) => page.getByRole('group', { name: '个人视图' })
 async function createView(page: Page, name: string) {
@@ -18,7 +18,7 @@ test('public columns autosave per user and survive refresh while extra filters s
   await expect.poll(() => Number((f.publicColumns()?.widths as Record<string, number> | undefined)?.sku ?? 0)).toBeGreaterThan(160)
   const width = (f.publicColumns()!.widths as Record<string, number>).sku
   await expect(notice(page)).toHaveCount(0)
-  await page.getByRole('button', { name: /^已完成/ }).click()
+  await page.getByRole('button', { name: /^入库发货/ }).click()
   await expect(notice(page)).toHaveCount(0)
   await search(page).fill('只在本次生效')
   await search(page).press('Tab')
@@ -36,7 +36,7 @@ test('personal snapshots preserve filters and layout without overwriting shared 
   await page.locator('[data-column-resize="sku"]').press('ArrowRight')
   await expect.poll(() => Number((f.publicColumns()?.widths as Record<string, number> | undefined)?.sku ?? 0)).toBeGreaterThan(160)
   const publicWidth = (f.publicColumns()!.widths as Record<string, number>).sku
-  await page.getByRole('button', { name: /^已完成/ }).click()
+  await page.getByRole('button', { name: /^入库发货/ }).click()
   await search(page).fill('已存筛选')
   await search(page).press('Tab')
   await page.getByRole('button', { name: '筛选SKU', exact: true }).click()
@@ -46,13 +46,13 @@ test('personal snapshots preserve filters and layout without overwriting shared 
   await createView(page, '已完成和字段配置')
   await expect(notice(page)).toHaveCount(0)
   await page.locator('[data-column-resize="sku"]').press('ArrowRight')
-  await notice(page).getByRole('button', { name: '保存', exact: true }).click()
+  await notice(page).getByRole('button', { name: '保存个人视图', exact: true }).click()
   await expect(notice(page)).toHaveCount(0)
   const personalWidth = await page.locator('th[data-workspace-column="sku"]').evaluate((element) => getComputedStyle(element).width)
   expect(Number.parseFloat(personalWidth)).toBeGreaterThan(publicWidth)
   await page.getByRole('button', { name: /^全部/ }).click()
   await expect(search(page)).toHaveValue('')
-  await expect(page.getByLabel('已应用筛选和排序')).toHaveCount(0)
+  await expect(page.getByLabel('已应用筛选和排序')).toContainText('暂无筛选或排序')
   await expect(page.locator('th[data-workspace-column="sku"]')).toHaveCSS('width', publicWidth + 'px')
   await views(page).getByRole('button', { name: '已完成和字段配置', exact: true }).click()
   await expect(search(page)).toHaveValue('已存筛选')

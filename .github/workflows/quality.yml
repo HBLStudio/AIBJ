@@ -4,6 +4,14 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      database_only:
+        description: Run only the disposable database gate before publishing
+        type: boolean
+        default: true
+  schedule:
+    # 03:17 Asia/Shanghai; scheduled runs execute only the isolated database gate.
+    - cron: '17 19 * * *'
 
 concurrency:
   group: quality-${{ github.workflow }}-${{ github.ref }}
@@ -12,6 +20,7 @@ concurrency:
 jobs:
   quality:
     name: Lint, tests, typecheck and build
+    if: github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || !inputs.database_only)
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -40,28 +49,13 @@ jobs:
           npm.cmd run drill:recovery
 
   database:
-    name: PostgreSQL migration and schema verification
+    name: Disposable PostgreSQL critical verification
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: aibj_app
-          POSTGRES_PASSWORD: aibj_app
-          POSTGRES_DB: aibj
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U aibj_app -d aibj"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+    timeout-minutes: 30
     env:
-      DATABASE_URL: postgresql://aibj_app:aibj_app@localhost:5432/aibj
-      VERIFY_DB_STRICT_SYNC: '1'
-      VERIFY_DB_REPORT_PATH: db-verify-report.json
-      VERIFY_DB_COMMIT_SHA: ${{ github.sha }}
+      # Preserve the existing PostgreSQL 16 CI target. Missing tools fail in the
+      # runner and are archived, rather than selecting a different major version.
+      AIBJ_DB_SPECIAL_PG_BIN: /usr/lib/postgresql/16/bin
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -72,19 +66,22 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
-      - name: Apply migrations
-        run: npm run db:migrate
-      - name: Verify schema and rollback isolation
+      - name: Verify runner failure and isolation protection
+        shell: bash
         run: |
-          npm run db:verify
-          npm run db:verify-migrations
+          mkdir -p .tmp/database-special
+          node --test scripts/isolated-db-special.test.mjs 2>&1 | tee .tmp/database-special/runner-tests.log
+      - name: Run critical database checks sequentially in a disposable cluster
+        run: npm run db:verify:isolated -- --report-dir .tmp/database-special
       - name: Upload database verification report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: database-verification-report
-          path: db-verify-report.json
-          if-no-files-found: ignore
+          name: database-critical-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .tmp/database-special/
+          include-hidden-files: true
+          retention-days: 30
+          if-no-files-found: error
 
   e2e:
     name: Chromium desktop and narrow desktop E2E

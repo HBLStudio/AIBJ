@@ -148,13 +148,10 @@ test('height saves preserve pending business edits and expired login restores th
   const input = await edit(page, 'productionRequirements')
   await input.fill('行高调整前的未保存资料')
   await input.press('Control+Enter')
-  // The floating toolbar is deliberately movable and may cover the first row grip.
-  const toolbar = page.getByRole('region', { name: '业务数据保存' })
-  const toolbarBox = (await toolbar.boundingBox())!
-  await page.mouse.move(toolbarBox.x + toolbarBox.width / 2, toolbarBox.y + toolbarBox.height - 4)
-  await page.mouse.down()
-  await page.mouse.move(toolbarBox.x + toolbarBox.width / 2, toolbarBox.y + toolbarBox.height + 100, { steps: 8 })
-  await page.mouse.up()
+  // The default save area now stays above the table and needs no manual move.
+  const toolbarBox = (await page.getByRole('region', { name: '业务数据保存' }).boundingBox())!
+  const gripBox = (await handle(page).boundingBox())!
+  expect(toolbarBox.y + toolbarBox.height).toBeLessThanOrEqual(gripBox.y)
   await drag(page, 30)
   await expect(handle(page)).toHaveAttribute('aria-disabled', 'false')
   await expect(cell(page, 'productionRequirements')).toContainText('行高调整前的未保存资料')

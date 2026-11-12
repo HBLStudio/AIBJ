@@ -60,6 +60,14 @@ test('quote category summary resolves latest related contract status set-wise', 
   assert.doesNotMatch(sql, /SELECT COALESCE\(\(\s*SELECT/)
 })
 
+test('quote status cards can share the materialized search scope with category cards', () => {
+  const sql = quoteCategorySummarySql('q.deleted_at IS NULL AND q.owner_id = $1', true)
+  assert.match(sql, /q\.payload, q\.status/)
+  assert.match(sql, /FROM scoped_quotes GROUP BY status/)
+  assert.equal(sql.match(/FROM quotes q/g)?.length, 1)
+  assert.match(sql, /AS status_counts/)
+})
+
 test('quote status predicates resolve latest records before testing the requested status', () => {
   for (const sql of [quoteSentFilterSql(), quoteOrderStatusFilterSql('$3')]) {
     assert.match(sql, /q\.id IN \(/)

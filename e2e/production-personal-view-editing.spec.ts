@@ -80,7 +80,7 @@ test('rename supports Escape, blur, unchanged names and Chinese composition with
   await expect(input).toBeVisible()
   expect(patches).toHaveLength(0)
   await input.dispatchEvent('compositionend')
-  await page.getByPlaceholder('搜索 SKU、记录 ID、业务生产要求或跟单生产要求；多个关键词用空格分隔').click()
+  await page.getByPlaceholder('搜索 SKU、记录编号、业务生产要求或跟单生产要求；多个关键词用空格分隔').click()
   await expect(views(page).getByRole('button', { name: '输入法名称', exact: true })).toBeVisible()
   expect(patches).toEqual([{ name: '输入法名称' }])
   expect(f.writes).toHaveLength(0)
@@ -117,7 +117,7 @@ test('invalid or failed rename preserves the inline draft and allows retry witho
 test('failed view save retains the notice and current configuration until a successful retry', async ({ page }) => {
   const f = await fixture(page)
   await createSelectedView(page)
-  const search = page.getByPlaceholder('搜索 SKU、记录 ID、业务生产要求或跟单生产要求；多个关键词用空格分隔')
+  const search = page.getByPlaceholder('搜索 SKU、记录编号、业务生产要求或跟单生产要求；多个关键词用空格分隔')
   await search.fill('待保存筛选')
   await search.press('Tab')
   let failures = 1
@@ -144,7 +144,7 @@ test('public view changes offer save as and cannot overwrite the previously sele
   await page.getByRole('button', { name: /^入库发货/ }).click()
   await expect(views(page).getByRole('button', { name: '常用视图', exact: true })).toHaveAttribute('aria-pressed', 'false')
   await expect(notice(page)).toHaveCount(0)
-  const search = page.getByPlaceholder('搜索 SKU、记录 ID、业务生产要求或跟单生产要求；多个关键词用空格分隔')
+  const search = page.getByPlaceholder('搜索 SKU、记录编号、业务生产要求或跟单生产要求；多个关键词用空格分隔')
   await search.fill('额外筛选'); await search.press('Tab')
   await expect(notice(page).getByRole('button', { name: '另存为视图' })).toBeVisible()
   await notice(page).getByRole('button', { name: '另存为视图' }).click()

@@ -46,6 +46,10 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
     CREATE TEMP TABLE production_quotes (id uuid, production_record_id text, production_order_id uuid,
       contract_status text, labor_status text, deleted_at timestamptz, updated_at timestamptz, payload jsonb)
   `)
+  await client.query(`INSERT INTO users VALUES ($1, 'on_designer', '设计开发验收', NULL, true);
+  `, [id(900)])
+  await client.query("INSERT INTO roles VALUES ($1, 'design_dev')", [id(901)])
+  await client.query('INSERT INTO role_assignments VALUES ($1, $2, true)', [id(900), id(901)])
   let roles = ['sales']
   let workflowLookup: { sql: string; values?: unknown[] } | undefined
   let queryTail = Promise.resolve()
@@ -73,6 +77,7 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
     recognizing?: boolean
   } = {}) {
     const payload = { fields: {
+      业务员: [{ id: 'on_designer', id_type: 'union_id' }],
       客户名称: input.customer ?? 'A',
       报价员: [{ id: input.otherQuoter ? 'on_other' : 'on_test', id_type: 'union_id' }],
       ...(input.recognizing ? { 识别状态: '识别中' } : {}),
@@ -102,7 +107,7 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
     assert.deepEqual(response.json(), { recordId: expected === null ? null : businessId(expected) })
   }
 
-  await t.test('design view retains visibility while sharing the urgent and ordinary order across roles', async () => {
+  await t.test('design salesperson quotes retain visibility restrictions and shared ordering across roles', async () => {
     await quote(1, 10, { status: 'business_confirmation' })
     await quote(9, 5, { status: 'business_confirmation' }) // copy below its source in descending order
     await quote(2, 30)
@@ -305,5 +310,44 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
     }
     await list({ status: 'all' }, [65, 66, 63, 64, 61, 62, 60], 7)
     await list({ status: 'design' }, [66, 65, 64, 63, 62, 60, 61], 7)
+  })
+
+  await t.test('design membership uses active assigned identities for counts, pages, filters and all-selection', async () => {
+    await client.query('TRUNCATE quotes, quote_list_positions, business_record_ids, audit_logs, quote_quoter_access')
+    for (const number of [80, 81, 82, 83, 84, 85, 86]) await quote(number, number, { hiddenOwner: number === 86 })
+    await client.query("INSERT INTO users VALUES ($1, 'on_normal', '设计开发验收', NULL, true), ($2, 'on_disabled', '停用设计', NULL, false)", [id(902), id(903)])
+    await client.query('INSERT INTO role_assignments VALUES ($1, $3, true), ($2, $3, false)', [id(903), id(902), id(901)])
+    for (const [number, person] of [
+      [82, [{ id: 'on_normal', id_type: 'union_id' }]],
+      [83, []], [84, [{ id: 'on_disabled', id_type: 'union_id' }]],
+      [85, [{ id: 'ou_invalid', id_type: 'open_id', name: '设计开发验收' }]],
+    ] as const) await client.query("UPDATE quotes SET payload = jsonb_set(payload, '{fields,业务员}', $2::jsonb) WHERE id = $1", [id(number), JSON.stringify(person)])
+    roles = ['super_admin']
+    await list({ pageSize: '2' }, [86, 81], 3)
+    await list({ page: '2', pageSize: '2' }, [80], 3)
+    const response = await app.inject({ method: 'GET', url: '/api/quotes?status=design', headers })
+    assert.equal(response.statusCode, 200, response.body)
+    assert.equal(response.json().summary.all, 7)
+    assert.equal(response.json().summary.design, 3)
+    await list({ query: 'A', sortField: 'submittedAt', sortDirection: 'asc' }, [80, 81, 86], 3)
+    for (const columnFilters of ['', JSON.stringify([{ field: 'customer', values: ['A'] }])]) {
+      roles = ['sales']
+      const selection = await app.inject({ method: 'GET', url: `/api/quotes?${new URLSearchParams({ status: 'design', idsOnly: '1', columnFilters })}`, headers })
+      assert.equal(selection.statusCode, 200, selection.body)
+      assert.equal(selection.json().total, 2)
+      assert.deepEqual(selection.json().ids, ['rec-80', 'rec-81'])
+    }
+    await list({}, [81, 80], 2)
+    await client.query('UPDATE role_assignments SET is_active = false WHERE user_id = $1', [id(900)])
+    await list({}, [], 0)
+    await client.query('UPDATE role_assignments SET is_active = true WHERE user_id = $1', [id(900)])
+    await client.query("UPDATE quotes SET payload = jsonb_set(payload, '{fields,业务员}', $2::jsonb) WHERE id = $1", [id(81), JSON.stringify([{ union_id: 'on_normal' }])])
+    await list({}, [80], 1)
+    await client.query('UPDATE role_assignments SET is_active = true WHERE user_id = $1', [id(902)])
+    await list({}, [82, 81, 80], 3)
+    await client.query('UPDATE quotes SET deleted_at = now() WHERE id = $1', [id(80)])
+    await list({}, [82, 81], 2)
+    await client.query('UPDATE users SET is_active = false WHERE id = $1', [id(902)])
+    await list({}, [], 0)
   })
 })

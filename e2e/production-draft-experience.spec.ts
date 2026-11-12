@@ -102,7 +102,7 @@ test('discarding after a partial save only drops failed changes and counts uniqu
   for (const [field, row, value] of [['businessSku', 0, 'FAILED-SKU'], ['mabangOrder', 0, 'SAVED-ORDER'], ['businessSku', 1, 'SAVED-SKU']] as const) {
     const input = await edit(page, field, row)
     await input.fill(value)
-    await page.getByPlaceholder('搜索 SKU、记录 ID、业务生产要求或跟单生产要求；多个关键词用空格分隔').click()
+    await page.getByPlaceholder('搜索 SKU、记录编号、业务生产要求或跟单生产要求；多个关键词用空格分隔').click()
   }
   const bar = page.getByRole('region', { name: '业务数据保存' })
   await expect(bar).toContainText('已修改 2 张生产单、3 个字段')

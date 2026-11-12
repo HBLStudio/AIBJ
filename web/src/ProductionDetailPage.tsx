@@ -98,6 +98,7 @@ export function ProductionDetailPage({
     : null
   const canEditSalesFields = (canSalesAct || canFollowAct) && (detail?.canEditSalesFields ?? canSalesAct)
   const canEditFollowerFields = (canSalesAct || canFollowAct) && (detail?.canEditFollowerFields ?? canFollowAct)
+  useEffect(() => { if (detail?.designSourceSync) { setFollowerSku(sku); setFollowerRequirements(productionRequirements) } }, [detail?.designSourceSync, sku, productionRequirements])
   const assignmentDraft = useProductionAssignmentDetails(detail, canEditSalesFields && Boolean(detail?.canEditAcrossWorkflow || detail?.status === '待指派跟单员'))
   const mobileClient = useMemo(() => typeof navigator !== 'undefined' && isMobileProductionClient(navigator.userAgent, navigator.platform, navigator.maxTouchPoints), [])
 
@@ -185,7 +186,7 @@ export function ProductionDetailPage({
       const body = new FormData()
       body.append('payload', JSON.stringify({
         ...(canEditSalesFields ? { sku, productionRequirements } : {}),
-        ...(canEditFollowerFields ? { followerSku, followerRequirements } : {}),
+        ...(canEditFollowerFields && !detail.designSourceSync ? { followerSku, followerRequirements } : {}),
         ...(assignmentDraft.dirty ? assignmentDraft.values : {}),
       }))
       attachments.appendTo(body)
@@ -223,16 +224,21 @@ export function ProductionDetailPage({
     actionInFlight.current = true
     try {
       if (!orderId) return false
+      let savedBeforeValidation = false
       if (body.action === 'confirm_supplier') {
+        if (detail?.designSourceSync && dirty) {
+          if (!(await saveFields(false))) return false
+          savedBeforeValidation = true
+        }
         if (!followerSku.trim()) {
-          const message = '请填写跟单 SKU。'
+          const message = detail?.designSourceSync ? '请填写业务 SKU，保存后将自动同步跟单 SKU。' : '请填写跟单 SKU。'
           setActionError(message)
           notify('failure', '操作失败', message)
           focusFollowerField('followerSku')
           return false
         }
         if (!followerRequirements.trim()) {
-          const message = '请填写跟单生产要求。'
+          const message = detail?.designSourceSync ? '请填写业务生产要求，保存后将自动同步跟单生产要求。' : '请填写跟单生产要求。'
           setActionError(message)
           notify('failure', '操作失败', message)
           focusFollowerField('followerRequirements')
@@ -247,7 +253,7 @@ export function ProductionDetailPage({
         if (imageError) { setActionError(imageError); notify('failure', '操作失败', imageError); return false }
       }
       const voidAction = body.action === 'void' || body.action === 'confirm_void'
-      if (!voidAction && dirty && !(await saveFields(false))) return false
+      if (!voidAction && dirty && !savedBeforeValidation && !(await saveFields(false))) return false
       setActionError(null)
       try {
         const result = await actionMutation.mutateAsync({ body, extraHeaders })
@@ -346,7 +352,7 @@ export function ProductionDetailPage({
       followerSku={followerSku}
       followerRequirements={followerRequirements}
       canSalesAct={canEditSalesFields}
-      canFollowAct={canEditFollowerFields}
+      canFollowAct={canEditFollowerFields && !detail.designSourceSync}
       busy={busy}
       onSkuChange={setSku}
       onProductionRequirementsChange={setProductionRequirements}

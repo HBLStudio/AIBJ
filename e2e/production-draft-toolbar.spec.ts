@@ -10,8 +10,7 @@ test('draft toolbar can be dragged by blank areas and stays inside the resized v
   await expect(bar.getByRole('button', { name: '移动保存工具条' })).toHaveCount(0)
   const before = (await bar.boundingBox())!
   const header = (await page.locator('.production-workspace-table thead').boundingBox())!
-  expect(before.y).toBeGreaterThanOrEqual(header.y + header.height)
-  expect(before.y).toBeLessThan(header.y + header.height + 32)
+  expect(before.y + before.height).toBeLessThanOrEqual(header.y)
   expect(await page.locator('.production-comment-list-space').evaluate((root) => getComputedStyle(root).paddingBottom)).toBe('0px')
   expect(await page.locator('.production-workspace-table').evaluate((table) => getComputedStyle(table.parentElement!).paddingBottom)).toBe('0px')
   const blank = (await bar.boundingBox())!

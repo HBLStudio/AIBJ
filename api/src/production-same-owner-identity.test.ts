@@ -25,11 +25,12 @@ async function fixture(t: test.TestContext, role: string, deny?: string) {
   const row = {
     id, salesperson_union_id: 'person', handler_union_id: 'person', workflow_status: '待指派跟单员',
     feishu_record_id: null, create_method: 'manual', cad_result: null, order_type: '大货',
-    sku: 'BUSINESS', business_sku: 'BUSINESS', follower_sku: 'FOLLOWER', contract_status: null,
+    sku: 'BUSINESS', business_sku: 'BUSINESS', follower_sku: 'FOLLOWER', follower_sku_present: true, contract_status: null,
     created_at: '2026-11-01T00:00:00Z', product_images: [], row_height: null,
-    payload: { followerSku: 'FOLLOWER', followerRequirements: '跟单要求', supplier: '供应商', needsCadConfirmation: true,
+    payload: { designSourceSync: false, sku: 'BUSINESS', productionRequirements: '业务要求', cadImages: [] as unknown[], followerSku: 'FOLLOWER', followerRequirements: '跟单要求', supplier: '供应商', needsCadConfirmation: true,
       orderQuantity: 10, needsMold: false, remark: '原业务备注', finalConfirmationImages: [] as unknown[] },
   }
+  let failSave = false
   const query = async (sql: string, values: unknown[] = []) => {
     queries.push({ sql, values })
     if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'person', user_id: 'user', gray_enabled: true, acting_as_role: role }] }
@@ -41,10 +42,11 @@ async function fixture(t: test.TestContext, role: string, deny?: string) {
     if (sql.includes('INSERT INTO file_assets')) assets.set(String(values[0]), { storage_path: values[1], original_name: values[2], content_type: values[3] })
     if (sql.includes('FROM file_assets WHERE id')) return { rows: assets.has(String(values[0])) ? [assets.get(String(values[0]))!] : [] }
     if (sql.includes('SELECT COUNT(*)::text AS count')) return { rows: [{ count: '1' }] }
-    if (sql.includes("SELECT 'todo' AS view")) return { rows: [{ view: 'todo', count: '1' }] }
+    if (sql.includes('AS "todo"')) return { rows: [{ view: 'todo', count: '1' }] }
     if (sql.includes('SELECT COUNT(*)::text AS all_count')) return { rows: [{ all_count: '1' }] }
     if (sql.includes('FROM production_orders po')) return { rows: [{ ...row, list_payload: row.payload }] }
     if (sql.startsWith('UPDATE production_orders SET')) {
+      if (failSave) throw new Error('simulated_save_failure')
       if (values[1] && typeof values[1] === 'object') Object.assign(row.payload, values[1])
     }
     if (sql.includes('SELECT 1 FROM users')) return { rows: [{}] }
@@ -65,14 +67,139 @@ async function fixture(t: test.TestContext, role: string, deny?: string) {
   t.after(async () => { await app.close(); await fs.rm(directory, { recursive: true, force: true }) })
   const request = (url = '', method: 'GET' | 'PATCH' | 'POST' = 'GET', payload?: unknown) =>
     app.inject({ url: '/api/production-workspace' + url, method, headers: { cookie: 'test_session=test' }, payload })
-  return { app, pool, row, queries, request }
+  return { app, pool, row, queries, request, fail: (value: boolean) => { failSave = value } }
 }
+
+for (const role of ['sales', 'order_follower']) test(`${role}: design sync saves sources and all three targets through changes and clearing`, async t => {
+  const f = await fixture(t, role)
+  f.row.payload.designSourceSync = true
+  f.row.payload.cadImages = [{ asset_id: 'cad-old', name: 'CAD.png', content_type: 'image/png' }]
+  f.row.payload.finalConfirmationImages = structuredClone(f.row.payload.cadImages)
+  for (const workflow of ['待确认供应商', '工费确认中', '已完成', '已作废']) {
+    f.row.workflow_status = workflow
+    const response = await f.request('/' + id, 'PATCH', { sku: '0', productionRequirements: '同步要求\n第二行' })
+    assert.equal(response.statusCode, 200, response.body)
+    assert.equal(f.row.payload.followerSku, '0')
+    assert.equal(f.row.payload.followerRequirements, '同步要求\n第二行')
+    assert.deepEqual(f.row.payload.finalConfirmationImages, f.row.payload.cadImages)
+    assert.equal(f.row.workflow_status, workflow)
+  }
+  const cleared = await f.request('/' + id, 'PATCH', { sku: '', productionRequirements: '', removeAttachments: [{ slot: 'cadImages', fileToken: 'cad-old' }] })
+  assert.equal(cleared.statusCode, 200, cleared.body)
+  assert.equal(f.row.payload.followerSku, '')
+  assert.equal(f.row.payload.followerRequirements, '')
+  assert.deepEqual(f.row.payload.finalConfirmationImages, [])
+  assert.equal((await f.request('/' + id)).json().designSourceSync, true)
+  assert.equal((await f.request()).json().records[0].designSourceSync, true)
+})
+
+test('design synced targets reject text, upload, deletion and attachment mode even with owner permissions', async t => {
+  const f = await fixture(t, 'sales')
+  f.row.payload.designSourceSync = true
+  for (const input of [{ followerSku: '夹带', sku: '拒绝整单' }, { followerRequirements: '' },
+    { removeAttachments: [{ slot: 'finalConfirmationImages', fileToken: 'old' }] },
+    { attachmentModes: { finalConfirmationImages: 'replace' }, expectedAttachments: { finalConfirmationImages: [] }, attachmentMutationId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' }]) {
+    const result = await f.request('/' + id, 'PATCH', input)
+    assert.equal(result.statusCode, 409, result.body)
+    assert.equal(result.json().error, 'production_order_synced_fields_readonly')
+  }
+  const boundary = 'sync-target'
+  const response = await f.app.inject({ method: 'PATCH', url: '/api/production-workspace/' + id, headers: { cookie: 'test_session=test', 'content-type': 'multipart/form-data; boundary=' + boundary }, payload: Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="payload"\r\n\r\n{}\r\n--${boundary}\r\nContent-Disposition: form-data; name="finalConfirmationImages"; filename="final.png"\r\nContent-Type: image/png\r\n\r\nbytes\r\n--${boundary}--\r\n`) })
+  assert.equal(response.statusCode, 409, response.body)
+  assert.ok(!f.queries.some(({ sql }) => sql.includes('INSERT INTO file_assets') || sql.startsWith('UPDATE production_orders SET')))
+})
+
+test('design sync failure retains saved data, retry succeeds, reassignment releases target locks', async t => {
+  const f = await fixture(t, 'order_follower')
+  f.row.payload.designSourceSync = true
+  const before = structuredClone(f.row.payload)
+  f.fail(true)
+  const failed = await f.request('/' + id, 'PATCH', { sku: '新业务', productionRequirements: '新要求' })
+  assert.equal(failed.statusCode, 500)
+  assert.deepEqual(f.row.payload, before)
+  f.fail(false)
+  assert.equal((await f.request('/' + id, 'PATCH', { sku: '新业务', productionRequirements: '新要求' })).statusCode, 200)
+  assert.equal(f.row.payload.followerSku, '新业务')
+  f.row.salesperson_union_id = 'other'
+  f.row.workflow_status = '待确认供应商'
+  assert.equal((await f.request('/' + id)).json().designSourceSync, false)
+  const separate = await f.request('/' + id, 'PATCH', { followerSku: '独立维护' })
+  assert.equal(separate.statusCode, 200, separate.body)
+  assert.equal(f.row.payload.followerSku, '独立维护')
+})
+
+test('design CAD replacement and append synchronize original assets, readable bytes and explicit clearing', async t => {
+  const f = await fixture(t, 'sales')
+  f.row.payload.designSourceSync = true
+  f.row.payload.cadImages = [{ asset_id: 'old', name: '旧图.png', content_type: 'image/png' }]
+  const upload = (input: Record<string, unknown>, contents: string[]) => {
+    const boundary = 'cad-sync-boundary'
+    const files = contents.map((content, index) => `--${boundary}\r\nContent-Disposition: form-data; name="cadImages"; filename="CAD-${index}.png"\r\nContent-Type: image/png\r\n\r\n${content}\r\n`).join('')
+    return f.app.inject({ method: 'PATCH', url: '/api/production-workspace/' + id,
+      headers: { cookie: 'test_session=test', 'content-type': 'multipart/form-data; boundary=' + boundary },
+      payload: Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="payload"\r\n\r\n${JSON.stringify(input)}\r\n${files}--${boundary}--\r\n`) })
+  }
+  const replaced = await upload({}, ['original-image-A', 'original-image-B'])
+  assert.equal(replaced.statusCode, 200, replaced.body)
+  assert.equal(f.row.payload.cadImages.length, 2)
+  assert.deepEqual(f.row.payload.finalConfirmationImages, f.row.payload.cadImages)
+  for (const [index, image] of f.row.payload.finalConfirmationImages.entries()) {
+    const response = await f.request('/' + id + '/images/' + (image as { asset_id: string }).asset_id)
+    assert.equal(response.statusCode, 200)
+    assert.equal(response.body, index === 0 ? 'original-image-A' : 'original-image-B')
+  }
+  const imageIds = f.row.payload.cadImages.map(image => (image as { asset_id: string }).asset_id)
+  const appended = await upload({ attachmentModes: { cadImages: 'append' }, expectedAttachments: { cadImages: imageIds },
+    attachmentMutationId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' }, ['original-image-C'])
+  assert.equal(appended.statusCode, 200, appended.body)
+  assert.equal(f.row.payload.cadImages.length, 3)
+  assert.deepEqual(f.row.payload.finalConfirmationImages, f.row.payload.cadImages)
+  const ids = f.row.payload.cadImages.map(image => (image as { asset_id: string }).asset_id)
+  const cleared = await f.request('/' + id, 'PATCH', { attachmentModes: { cadImages: 'replace' },
+    expectedAttachments: { cadImages: ids }, attachmentMutationId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' })
+  assert.equal(cleared.statusCode, 200, cleared.body)
+  assert.deepEqual(f.row.payload.finalConfirmationImages, [])
+  const detail = (await f.request('/' + id)).json()
+  assert.deepEqual(detail.cadImages, [])
+  assert.deepEqual(detail.finalConfirmationImages, [])
+  assert.equal(f.queries.filter(({ sql }) => sql.includes('INSERT INTO file_assets')).length, 3, 'targets reuse originals without creating duplicate assets')
+})
+
+test('design source sync still honors closed source permissions', async t => {
+  const f = await fixture(t, 'sales', 'production.order.edit_sales')
+  f.row.payload.designSourceSync = true
+  const before = structuredClone(f.row.payload)
+  const response = await f.request('/' + id, 'PATCH', { sku: '无权修改' })
+  assert.ok([403, 409].includes(response.statusCode), response.body)
+  assert.deepEqual(f.row.payload, before)
+  assert.ok(!f.queries.some(({ sql }) => sql.startsWith('UPDATE production_orders SET')))
+})
+
+test('design synchronized supplier confirmation still requires text and CAD sources before creating labor', async t => {
+  const f = await fixture(t, 'sales')
+  f.row.payload.designSourceSync = true
+  const input = { action: 'confirm_supplier', supplier: '供应商', quoterUnionId: 'quoter', needLaborConfirmation: true }
+  const missingImage = await f.request('/' + id + '/actions', 'POST', input)
+  assert.equal(missingImage.statusCode, 400, missingImage.body)
+  assert.equal(missingImage.json().error, 'production_order_final_confirmation_images_required')
+  await f.request('/' + id, 'PATCH', { sku: '', productionRequirements: '' })
+  const missingText = await f.request('/' + id + '/actions', 'POST', input)
+  assert.equal(missingText.statusCode, 400, missingText.body)
+  assert.ok(!f.queries.some(({ sql }) => sql.includes('INSERT INTO production_quotes')))
+  f.row.payload.cadImages = [{ asset_id: 'cad-original', name: 'CAD.png', content_type: 'image/png' }]
+  assert.equal((await f.request('/' + id, 'PATCH', { sku: '0', productionRequirements: '要求' })).statusCode, 200)
+  const success = await f.request('/' + id + '/actions', 'POST', input)
+  assert.equal(success.statusCode, 200, success.body)
+  assert.deepEqual(f.row.payload.finalConfirmationImages, f.row.payload.cadImages)
+  assert.ok(f.queries.some(({ sql }) => sql.includes('INSERT INTO production_quotes')))
+})
 
 for (const role of ['sales', 'order_follower']) {
   test(`${role}: list and detail expose both responsibilities only on the actors same-person record`, async t => {
     const f = await fixture(t, role)
     const list = (await f.request()).json()
     assert.equal(list.records[0].followerSku, 'FOLLOWER')
+    assert.equal(list.records[0].followerSkuHidden, false)
     assert.equal(list.records[0].sameOwnerAccess.editSalesFields, true)
     assert.equal(list.records[0].sameOwnerAccess.editFollowerFields, true)
     assert.ok(list.records[0].actions.includes('confirm_supplier'))
@@ -89,6 +216,7 @@ for (const role of ['sales', 'order_follower']) {
     assert.equal(changedList.permissions.canUseSameOwnerFields, false, 'do not request counterpart choices when the current page has no usable same-person record')
     if (role === 'sales') {
       assert.equal(other.followerSku, null)
+      assert.equal(other.followerSkuHidden, true)
       assert.equal(other.supplier, undefined)
       assert.ok(!other.actions.includes('confirm_supplier'))
     }

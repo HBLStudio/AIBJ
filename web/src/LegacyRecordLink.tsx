@@ -59,7 +59,7 @@ export function LegacyRecordLink({ id, url, recordType, className, emptyClassNam
               </div>
             </header>
             <div className="min-h-0 flex-1 overflow-auto bg-[#f7f9f8]">
-              <iframe title={`旧系统${recordType} ${text}`} src={href} className="block h-full min-h-[620px] w-full min-w-[1100px] border-0" />
+              <iframe title={`旧系统${recordType} ${text}`} src={href} className={`block h-full min-h-[620px] w-full border-0 ${href.startsWith('/legacy-record/') ? 'min-w-0' : 'min-w-[1100px]'}`} />
             </div>
           </section>
         </div>,

@@ -33,9 +33,9 @@ test('fixed submit and void controls show green, red and disabled gray at both s
   await expect(cells).toHaveCount(6)
   for (let index = 0; index < 6; index++) {
     const rowButtons = cells.nth(index).getByRole('button')
-    await expect(rowButtons).toHaveCount(4)
-    await expect(rowButtons).toHaveText(['', '', '', ''])
-    for (const label of ['提交', '退回或撤回', '作废', '历史']) {
+    await expect(rowButtons).toHaveCount(5)
+    await expect(rowButtons).toHaveText(['', '', '', '', ''])
+    for (const label of ['提交', '退回或撤回', '作废', '复制', '历史']) {
       const button = cells.nth(index).getByRole('button', { name: new RegExp('^' + label + ' ') })
       await expect(button.locator('svg')).toBeVisible()
     }
@@ -156,8 +156,8 @@ test('follower void confirmation stays in the red void control and can retry a f
 test('withdrawal uses the unified return control when it is the only available backward action', async ({ page }) => {
   const f = await workflowFixture(page, '工费确认中', ['withdraw_submission'])
   const controls = page.locator('[data-production-actions]').first()
-  await expect(controls.getByRole('button')).toHaveCount(4)
-  await expect(controls.getByRole('button')).toHaveText(['', '', '', ''])
+  await expect(controls.getByRole('button')).toHaveCount(5)
+  await expect(controls.getByRole('button')).toHaveText(['', '', '', '', ''])
   await expect(controls.getByRole('button', { name: /^作废 / })).toBeDisabled()
   await expect(controls.getByRole('button', { name: /^提交 / })).toBeDisabled()
   await controls.getByRole('button', { name: /^退回或撤回 / }).click()

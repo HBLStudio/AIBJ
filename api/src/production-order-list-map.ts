@@ -4,6 +4,8 @@ import { listProductionImages, productionListSku, productionListOutcome, product
 import { productionListExtraValues } from './production-order-list-extra-fields.js'
 import { productionListActions } from './production-list-actions.js'
 import { productionRecordAccess, type ProductionSameOwnerPolicy } from './production-same-owner-access.js'
+import { productionDesignSyncActive } from './production-design-sync.js'
+import { productionPayloadObject } from './production-order-fields.js'
 
 export type ProductionListRow = {
   id: string
@@ -16,6 +18,7 @@ export type ProductionListRow = {
   quote_sku: string | null
   business_sku: string | null
   follower_sku: string | null
+  follower_sku_present?: boolean
   business_requirements: string | null
   follower_requirements: string | null
   requirements?: string | null
@@ -42,6 +45,7 @@ export type ProductionListRow = {
   supplier: string | null
   created_at: string
   updated_at: string | null
+  pushed_at?: string | Date | null
   contract_status: string | null
   labor_status: string | null
   labor_review_submitted: boolean
@@ -89,16 +93,18 @@ export function mapProductionListRow(row: ProductionListRow, input: { roles: Set
   }
   const voided = productionIsVoid(state)
   const complete = productionIsComplete(state)
+  const explicitSources = productionPayloadObject(row.list_payload).designSourceSync === true
   const sku = productionListSku({
     sku: row.business_sku || row.sku,
     followerSku: visibleFollowerSku,
     payloadSku: row.payload_sku,
-    quoteSku: row.quote_sku,
+    quoteSku: explicitSources ? null : row.quote_sku,
   })
   const productImages = listProductionImages(row.id, row.product_images, '产品图')
   const statusInput = { createMethod: row.create_method, workflowStatus: row.workflow_status, salespersonUnionId: row.salesperson_union_id, handlerUnionId: row.handler_union_id, remakeResult: row.remake_result, voided, complete, cadResult: row.cad_result, orderType, sampleResult: row.sample_result, needsCadConfirmation: row.payload_needs_cad_confirmation !== 'false' }
   return {
     ...productionListExtraValues(row.id, row.list_payload, canSeeSupplier, canSeeConfirmedLaborFee),
+    designSourceSync: productionDesignSyncActive(productionPayloadObject(row.list_payload), row.salesperson_union_id, row.handler_union_id),
     ...(access.sameOwnerAccess ? { sameOwnerAccess: access.sameOwnerAccess } : {}),
     id: row.id,
     rowHeight: productionRowHeight(row.row_height),
@@ -109,11 +115,12 @@ export function mapProductionListRow(row: ProductionListRow, input: { roles: Set
     sku,
     businessSku: row.business_sku || null,
     followerSku: visibleFollowerSku || null,
+    followerSkuHidden: !canSeeFollowerSku && row.follower_sku_present === true,
     skuSource: row.sku_source,
     image: productImages[0]?.url ?? null,
     productImages,
-    productionRequirements: row.business_requirements || row.requirements || row.quote_description || '',
-    businessRequirements: row.business_requirements || row.requirements || row.quote_description || '',
+    productionRequirements: explicitSources ? row.business_requirements ?? '' : row.business_requirements || row.requirements || row.quote_description || '',
+    businessRequirements: explicitSources ? row.business_requirements ?? '' : row.business_requirements || row.requirements || row.quote_description || '',
     followerRequirements: row.follower_requirements || '',
     createMethod: row.create_method,
     createMethodLabel: productionCreateMethodLabel(row.create_method),
@@ -133,6 +140,7 @@ export function mapProductionListRow(row: ProductionListRow, input: { roles: Set
     ...(canSeeSupplier ? { supplier: row.supplier || null } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at ?? null,
+    pushedAt: row.pushed_at instanceof Date ? row.pushed_at.toISOString() : row.pushed_at ?? null,
     orderStatus: row.contract_status?.trim() || null,
     relatedQuoteAmbiguous: row.related_quote_ambiguous,
     syncStatus: row.sync_status,

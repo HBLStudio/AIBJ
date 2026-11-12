@@ -3,9 +3,11 @@ import type { ProductionTableAccess } from './productionTableEditing'
 import { productionFollowerFieldsEditableBeforeLabor } from '../../shared/production-field-editing'
 import { productionSalesUploadFields } from './productionColumnOwnership'
 import { productionRecordAccess } from './productionRecordAccess'
+import { productionDesignSyncedFields } from '../../shared/production-design-sync'
 
 export const productionTableAttachmentSlots = { image: 'productImages', customerLogos: 'customerLogos', dxfFiles: 'dxfFiles', packagingImages: 'packagingImages', cadImages: 'cadImages', finalConfirmationImages: 'finalConfirmationImages' } as const
 export function productionTableUploadSlot(field: string, record: ProductionListRecord, access: ProductionTableAccess) {
+  if (record.designSourceSync && productionDesignSyncedFields.has(field)) return null
   const { sales, follower, sameOwner: sameOwnerFollower } = productionRecordAccess(record, access)
   if (follower && field === 'finalConfirmationImages') return 'finalConfirmationImages'
   if (!sameOwnerFollower && (record.complete || record.voided)) return null
@@ -23,22 +25,23 @@ export function productionTableFieldAction(field: string) {
 }
 
 export function productionTableReadOnlyReason(field: string, record: ProductionListRecord) {
+  if (record.designSourceSync && productionDesignSyncedFields.has(field)) return '此项自动同步，不能单独修改；请维护「业务 SKU」「业务生产要求」或「CAD 图」中的对应来源，保存后同步更新。'
   const sources: Record<string, string> = {
-    sku: 'SKU 列只读，按当前状态动态取值；维护来源资料请使用具备权限的「业务 SKU」或「跟单 SKU」字段。',
+    sku: 'SKU 列只读，第一行业务 SKU、第二行跟单 SKU，按当前阅读权限及下单状态显示；维护来源资料请使用具备权限的「业务 SKU」或「跟单 SKU」字段。',
     sampleImages: '可随时查看已提交的产品影像，包含样品或大货的照片和视频；上传仍通过当前流程操作办理。',
     moldImages: '可随时查看已提交的版种影像；上传仍通过当前流程操作办理。',
     salesperson: '业务员来自生产单创建人，沿用原归属规则。',
     purchaser: '采购员由供应商名录自动匹配；修改供应商后同步更新。',
     saleExchangeRate: '按订单创建月份和售价币种自动取得汇率。',
     salePriceRmb: '由原币售价 × 汇率自动计算；请修改原币售价或币种。',
-    supplierUnitPrice: '供应商单价来自关联报价或创建资料，请在对应报价流程维护。',
+    supplierUnitPrice: '供应商单价（参考）来自关联报价或创建资料，请在对应报价流程维护。',
     confirmedLaborFee: '报价员建单时填写的工费参考金额；列表只读，不随关联工费审核结果更新。',
     supplierNote: '供应商备注来自关联报价或创建资料。',
     importedTotal: '原表合计为导入参考值，不参与当前业务计算。',
     packagingImages: '包装图来自关联资料，可点击查看附件。',
-    createMethod: '创建方式由系统记录。', createdAt: '创建时间由系统记录。', updatedAt: '最后更新时间由系统记录，不能手动修改。', recordId: '记录 ID 由系统生成。',
+    createMethod: '创建方式由系统记录。', createdAt: '创建时间由系统记录。', updatedAt: '更新时间由系统记录，不能手动修改。', pushedAt: '流程更新时间随流程节点变化更新，由系统记录，不能手动修改。', recordId: '记录编号由系统生成或关联。',
     cadResult: 'CAD 结果通过原 CAD 确认操作产生；点击查看当前可办理操作。',
-    sampleResult: '样品结果通过原样品确认操作产生；点击查看当前可办理操作。',
+    sampleResult: '产品确认结果通过样品或大货确认操作产生；点击查看当前可办理操作。',
     status: '流程状态由流程操作更新；点击查看当前可办理操作。',
     orderStatus: '下单状态来自关联合同的下发、变更或撤回操作。',
   }

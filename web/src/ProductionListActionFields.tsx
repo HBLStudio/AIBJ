@@ -34,7 +34,7 @@ export function ProductionListActionFields({ detail, action, busy, files, onFile
     initialValues={{ orderType: detail.orderType, urgency: detail.urgency, orderQuantity: productionPayloadText(detail.payload, 'orderQuantity') || detail.orderQuantity, handlerId: detail.handler?.unionId, ...assignmentWorkflowValues(detail.payload) }}
     onConfirm={(input) => onPrepare({ action, ...input })} />
   if (action === 'confirm_supplier') return <ProductionConfirmSupplierDialog busy={busy} allowQuantity={detail.sampleResult === '确认做大货'}
-    finalImages={{ images: detail.finalConfirmationImages ?? [], files, onFiles }}
+    finalImages={{ images: detail.finalConfirmationImages ?? [], files, onFiles, sourceSynced: detail.designSourceSync }}
     initialValues={{ supplier: detail.supplier || productionPayloadText(detail.payload, 'supplier'), quoterUnionId: detail.quoter?.unionId || productionPayloadText(detail.payload, 'quoterUnionId'), ...(typeof payload.skipLaborConfirmation === 'boolean' ? { needLaborConfirmation: !payload.skipLaborConfirmation } : {}) }}
     onConfirm={(input) => onPrepare({ action, ...input })} />
   if (action === 'return_to_step') {

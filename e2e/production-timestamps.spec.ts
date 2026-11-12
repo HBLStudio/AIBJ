@@ -27,10 +27,10 @@ test('production timestamps display Beijing time, remain read-only and can be hi
   await page.getByRole('button', { name: '字段配置', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '字段配置', exact: true })
   await dialog.getByRole('textbox', { name: '搜索字段' }).fill('时间')
-  for (const label of ['创建时间', '最后更新时间']) {
+  for (const label of ['创建时间', '更新时间']) {
     await expect(dialog.getByRole('button', { name: '隐藏' + label, exact: true })).toBeVisible()
   }
-  await dialog.getByRole('button', { name: '隐藏最后更新时间', exact: true }).click()
+  await dialog.getByRole('button', { name: '隐藏更新时间', exact: true }).click()
   await expect(updated).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect.poll(() => f.publicColumnWrites.length).toBeGreaterThan(0)

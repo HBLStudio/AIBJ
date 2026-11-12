@@ -14,4 +14,6 @@ test('notification copy humanizes job types and maps in-app paths', () => {
   assert.equal(notificationInAppPath('/supplier-contracts/rec-3'), '/supplier-contracts/rec-3')
   assert.equal(notificationInAppPath('https://aibj.local/quotes/rec-1'), '/quotes/rec-1')
   assert.equal(notificationInAppPath('https://example.com/other'), null)
+  assert.equal(notificationInAppPath('/production-orders?query=SC202611100015&status=all'), '/production-orders?query=SC202611100015&status=all')
+  assert.equal(humanizeNotificationBody('CAD已退回。\n下一步：请重画。\n原因：尺寸不对\n第二行0'), 'CAD已退回。\n下一步：请重画。\n原因：尺寸不对\n第二行0')
 })

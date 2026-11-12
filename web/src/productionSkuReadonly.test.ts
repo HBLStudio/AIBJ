@@ -6,6 +6,7 @@ import { productionCellEditor, productionCellInputValue, type ProductionTableAcc
 import { productionTableReadOnlyReason } from './productionTableFieldPolicy'
 import { planProductionTableFill } from './productionTableFill'
 import { productionFieldById, productionFieldValue, type ProductionListRecord } from './productionWorkspaceTypes'
+import { productionCellDisplayValue } from './productionSkuDisplay'
 
 const record = { id: 'order', status: '待指派跟单员', orderType: '大货', sku: 'CURRENT', businessSku: 'BUSINESS', followerSku: 'FOLLOWER', salesperson: { unionId: 'sales' }, handler: { unionId: 'follower' }, voided: false, complete: false } as ProductionListRecord
 const access = (role: string): ProductionTableAccess => ({ unionId: role === 'order_follower' ? 'follower' : 'sales', roleCodes: [role], permissions: { createManual: false, editSalesFields: true, editFollowerFields: true, actions: ['confirm_order', 'confirm_supplier'] } })
@@ -21,7 +22,8 @@ test('dynamic SKU stays readonly for every role and workflow stage, including fi
   assert.ok(productionCellEditor('followerSku', { ...record, status: '待确认供应商' }, access('order_follower')))
 })
 
-test('dynamic SKU displays the system result and readonly explanation instead of inferring from source columns', () => {
+test('SKU display uses two source lines while raw query values and readonly policy remain intact', () => {
+  assert.equal(productionCellDisplayValue('sku', record), 'BUSINESS\nFOLLOWER')
   assert.equal(productionFieldValue('sku', record), 'CURRENT')
   assert.equal(productionCellInputValue('sku', record), 'CURRENT')
   assert.equal(productionColumnOwnership('sku'), 'readonly')

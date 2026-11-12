@@ -19,6 +19,7 @@ import { selectProductionOrderQuoteImages } from './production-order-source-imag
 export { selectProductionOrderQuoteImages } from './production-order-source-images.js'
 import { convertSalePriceToRmb } from '../../shared/currencies.js'
 import { getSaleExchangeRate } from './exchange-rates.js'
+import { productionQuoteCreatorMode, productionQuoteDesignDefaults } from './production-quote-design-defaults.js'
 export { buildProductionOrderQuoteDetails, resolveProductionOrderTextFields } from './production-order-quote-fields.js'
 
 const MAX_ORDER_ATTACHMENT_TOTAL_BYTES = 16 * 1024 * 1024
@@ -90,15 +91,15 @@ async function resolveQuote(pool: Pool, scope: Awaited<ReturnType<typeof getQuot
 }
 
 async function createOne(pool: Pool, config: AppConfig, session: { userId: string | null; unionId: string; actingAsRole?: string | null }, recordId: string, input: OrderInput, uploadedFiles: UploadedOrderFile[] = [], idempotency?: ProductionOrderIdempotency) {
-  const currentUser = await pool.query<{ gray_enabled: boolean }>('SELECT gray_enabled FROM users WHERE feishu_union_id = $1 AND is_active = true', [session.unionId])
-  const localFlow = currentUser.rows[0]?.gray_enabled === true
+  const { localFlow, designDeveloper } = await productionQuoteCreatorMode(pool, session.unionId)
+  const handlerId = designDeveloper ? session.unionId : input.handlerId || null
   const scope = await getQuoteScope(pool, session)
   const quote = await resolveQuote(pool, scope, recordId)
-  if (input.handlerId) {
+  if (handlerId) {
     const handler = await pool.query(
       `SELECT 1 FROM users u
         WHERE u.feishu_union_id = $1 AND ${productionHandlerEligibilitySql('$2')} LIMIT 1`,
-      [input.handlerId, session.unionId],
+      [handlerId, session.unionId],
     )
     if (!handler.rows[0]) throw Object.assign(new Error('production_order_handler_invalid'), { statusCode: 400 })
   }
@@ -123,7 +124,7 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
   const payload = {
     origin: localFlow ? 'test' : 'feishu',
     productionFlow: localFlow ? 'local' : 'feishu',
-    handlerId: input.handlerId || null,
+    handlerId,
     mabangOrder: input.mabangOrder,
     sku: textFields.sku,
     style: defaults.style,
@@ -197,15 +198,16 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
       )
       uploadedMeta[file.slot].push({ asset_id: assetId, name: file.filename, content_type: file.mimetype })
     }
-    const payloadWithFiles = {
+    const orderFiles = {
       ...payload,
       productImages: [...payload.productImages, ...uploadedMeta.productImages],
       customerLogos: [...payload.customerLogos, ...uploadedMeta.customerLogos],
       dxfFiles: [...payload.dxfFiles, ...uploadedMeta.dxfFiles],
       cadImages: [...payload.cadImages, ...uploadedMeta.cadImages],
     }
+    const payloadWithFiles = { ...orderFiles, ...(designDeveloper ? productionQuoteDesignDefaults(orderFiles) : {}) }
     const orderType = [...new Set(input.orderType)][0] === '大货' ? '大货' : input.orderType.includes('样品') ? '样品' : null
-    const workflowStatus = !input.orderType.length ? '待指派跟单员' : localFlow
+    const workflowStatus = designDeveloper ? '待确认供应商' : !input.orderType.length ? '待指派跟单员' : localFlow
       ? input.handlerId
         ? input.needsCadConfirmation ? '待提交CAD' : '待确认供应商'
         : '待指派跟单员'
@@ -216,7 +218,7 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
           create_method, salesperson_union_id, sku, order_type, workflow_status, sync_status
         ) VALUES ($1, $2, $3, $4, $5, $6, 'quote_system', $7, $8, $9, $10, $11)`,
       [
-        orderId, quote.id, locked.rows[0].version, session.userId, input.handlerId || null, payloadWithFiles,
+        orderId, quote.id, locked.rows[0].version, session.userId, handlerId, payloadWithFiles,
           session.unionId, textFields.sku || null, orderType, workflowStatus, localFlow ? 'synced' : 'pending',
       ],
     )

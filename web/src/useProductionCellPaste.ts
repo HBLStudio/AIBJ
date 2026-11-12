@@ -27,9 +27,10 @@ export function useProductionCellPaste(rows: ProductionListRecord[], fields: str
   const [preview, setPreview] = useState<Pending | null>(null)
   const [report, setReport] = useState<Report | null>(null)
   const busy = useRef(false)
-  const latest = useRef({ rows, fields, clipboard, select })
-  latest.current = { rows, fields, clipboard, select }
+  const latest = useRef({ rows, fields, clipboard, select, range, focusedCell })
+  latest.current = { rows, fields, clipboard, select, range, focusedCell }
   const signature = () => JSON.stringify([latest.current.rows.map((row) => row.id), latest.current.fields])
+  const interaction = () => JSON.stringify([latest.current.range, latest.current.focusedCell, latest.current.clipboard?.editing.attachments.editingKey])
   const readValue = (field: string, record: ProductionListRecord) => latest.current.clipboard?.editing.drafts[record.id + ':' + field]?.value ?? productionCellInputValue(field, record)
   const planFor = (destination: ProductionCellRange, data: ProductionClipboardData, sourceRow?: string) => {
     const { rows, fields, clipboard } = latest.current
@@ -122,6 +123,7 @@ export function useProductionCellPaste(rows: ProductionListRecord[], fields: str
     if (busy.current || clipboard.editing.batchSaving || clipboard.editing.saving) { clipboard.notify('failure', '无法粘贴', '正在保存，请稍后重试。'); return }
     const table = event.currentTarget
     const originalSignature = signature()
+    const originalInteraction = interaction()
     const point = cellAnchor ?? focusedCell ?? destination.anchor
     const originalDestination = destination
     const imageMode = originalDestination.anchor.row === originalDestination.focus.row && originalDestination.anchor.field === originalDestination.focus.field && clipboard.editing.attachments.editingKey === point.row + ':' + point.field ? 'append' : 'replace'
@@ -132,6 +134,7 @@ export function useProductionCellPaste(rows: ProductionListRecord[], fields: str
         const data = parseProductionClipboardData(text, html)
         const resolvedImages = await resolveProductionImageClipboard({ text, html, files, resolveWpsOriginals: references => wpsOriginals.resolve(references, files) }, data.cells)
         if (signature() !== originalSignature) throw new Error('读取图片期间列表行列已变化，请重新选择目标。')
+        if (interaction() !== originalInteraction) throw new Error('读取期间目标选区或编辑方式已变化，请在当前目标重新粘贴。')
         const resolvedKeys = new Set(resolvedImages.images.map((image) => image.row + ':' + image.column))
         const errorKeys = new Set(resolvedImages.issues.map((issue) => issue.row + ':' + issue.column))
         data.unsupported = [...(data.unsupported ?? []).filter((issue) => !resolvedKeys.has(issue.row + ':' + issue.column) && !errorKeys.has(issue.row + ':' + issue.column)), ...resolvedImages.issues]

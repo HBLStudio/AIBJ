@@ -17,6 +17,7 @@ import { insertQuoteSaveRecord } from './quote-save-records.js';
 import { getQuoteByIdOrFeishu } from "./quote-store.js";
 import { normalizeReferenceSnapshotFields, referenceFieldsFromPayload } from "./reference-snapshot.js";
 import { calculateLoadedDetail } from "./quote-detail-load.js";
+import { quoteResponseForScope } from './quote-supplier-visibility.js';
 export { hydrateStoredRows } from "./quote-detail-load.js";
 export { normalizeStoredDetailRows, parseRows } from './quote-detail-parsing.js';
 
@@ -188,10 +189,10 @@ export async function registerQuoteDetailRoutes(
       const quote = await getQuoteByIdOrFeishu(pool, request.params.recordId);
       if (!quote) return reply.code(404).send({ error: "quote_not_found" });
       if (!await quoteBelongsToScope(pool, scope, quote)) return reply.code(404).send({ error: "quote_not_found" });
-      return loadQuoteDetailRows(pool, quote, {
+      return quoteResponseForScope(await loadQuoteDetailRows(pool, quote, {
         autoRepairCastingFee: true,
         actor: { userId: session.userId },
-      });
+      }), scope);
     },
   );
 
@@ -296,7 +297,7 @@ export async function registerQuoteDetailRoutes(
           });
           await client.query('SELECT pg_notify($1, $2)', ['aibj_quote_updated', JSON.stringify({ recordId: quote.feishu_record_id ?? quote.id, localId: quote.id, action: 'detail_updated' })]);
           await client.query('COMMIT');
-          return { version, saveRecordId, rows, castingFeeSuppressed, calculation };
+          return quoteResponseForScope({ version, saveRecordId, rows, castingFeeSuppressed, calculation }, scope);
       } catch (error) {
           await client.query('ROLLBACK').catch((rollbackError) => request.log.error({ err: rollbackError, quoteId: quote.id }, 'Quote detail rollback failed'));
           throw error;

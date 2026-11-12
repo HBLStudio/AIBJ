@@ -253,6 +253,7 @@ export function productionAttachmentImages(
 ) {
   const record = productionPayloadObject(payload)
   const local = listProductionImages(orderId, record[localKey], fallbackName)
+  if (record.designSourceSync === true && ['cadImages', 'finalConfirmationImages'].includes(localKey) && Object.hasOwn(record, localKey)) return local
   if (local.length) return local
   return listProductionImages(orderId, asRecord(record.fields)[feishuKey], fallbackName)
 }

@@ -433,6 +433,7 @@ img { display: block; }
 
 .production-workspace-table,
 .production-status-filters,
+.production-field-controls,
 [data-production-column-help] {
   --production-header-sales-bg: #e2efff;
   --production-header-sales-ink: #214f83;
@@ -462,9 +463,23 @@ img { display: block; }
 
 .production-workspace-table th[class*='production-header-'],
 .production-status-filters [class*='production-workflow-'],
+.production-field-controls [data-workspace-field][class*='production-header-'],
 [data-production-column-help] [class*='production-header-'] {
   background-color: var(--production-header-bg);
   color: var(--production-header-ink);
+}
+
+.production-field-controls [data-workspace-field][class*='production-header-'] {
+  margin-block: 2px;
+}
+
+.production-field-controls [data-workspace-field][class*='production-header-']:hover {
+  box-shadow: inset 0 0 0 1px var(--production-header-ink);
+}
+
+.production-field-controls [data-workspace-field][class*='production-header-'] > button:hover {
+  color: inherit;
+  background-color: rgb(255 255 255 / 50%);
 }
 
 .production-status-filters [class*='production-workflow-'] > strong {

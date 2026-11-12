@@ -58,15 +58,26 @@ async function captureQuoteList(url: string, listRow: Record<string, unknown> = 
   return { response, list, count, captured }
 }
 
-test('design view shares all visibility and counts while retaining shared positions', async () => {
+test('design view filters the assigned salesperson identity before pagination, count and selection', async () => {
   const all = await captureQuoteList('/api/quotes?status=all&page=2&pageSize=10&query=戒指')
   const design = await captureQuoteList('/api/quotes?status=design&page=2&pageSize=10&query=戒指')
   assert.equal(design.response.statusCode, 200)
-  assert.deepEqual(design.count, all.count)
+  assert.notEqual(design.count?.sql, all.count?.sql)
+  for (const sql of [design.list?.sql, design.count?.sql]) {
+    assert.match(sql ?? '', /design_salesperson\.feishu_union_id = CASE/)
+    assert.match(sql ?? '', /design_salesperson\.is_active = true/)
+    assert.match(sql ?? '', /design_role\.code = 'design_dev'/)
+    assert.match(sql ?? '', /design_assignment\.is_active = true/)
+  }
   assert.deepEqual(design.list?.params, all.list?.params)
   assert.deepEqual(design.response.json().summary, all.response.json().summary)
   assert.match(design.list?.sql ?? '', /ORDER BY \(q\.status <> 'quote_review' OR q\.urgent_at IS NULL\) ASC, quote_position\.position DESC/)
   assert.match(design.list?.sql ?? '', /ORDER BY \(q\.status <> 'quote_review' OR q\.urgent_at IS NULL\) ASC, q\.list_position DESC/)
+  const selection = await captureQuoteList('/api/quotes?status=design&idsOnly=true')
+  assert.match(selection.captured.find(item => item.sql.includes('AS record_id'))?.sql ?? selection.captured.map(item => item.sql).join('\n'), /design_role\.code = 'design_dev'/)
+  const summary = design.captured.find(item => item.sql.includes('WITH scoped_quotes'))
+  assert.match(summary?.sql ?? '', /AS design/)
+  assert.match(summary?.sql ?? '', /design_role\.code = 'design_dev'/)
 })
 
 test('all view restores creation and submission ordering according to the current role', async () => {

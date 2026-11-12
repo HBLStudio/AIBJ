@@ -1,0 +1,189 @@
+$ErrorActionPreference = 'Stop'
+if ($PSVersionTable.PSVersion.Major -le 5) {
+  Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Utility') -Force
+  Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Management') -Force
+}
+$script:HelperOfficialOrigin = 'https://mongo.u622068.nyat.app:19092'
+$script:HelperStartupName = 'AIBJWpsImageHelper'
+$script:HelperRunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$script:HelperRootFiles = @(
+  'Start-AIBJWpsImageHelper.ps1', 'Set-AIBJWpsImageHelperStartup.ps1',
+  'Uninstall-AIBJWpsImageHelper.ps1', 'WpsImageHelper.Common.ps1',
+  'Launch-AIBJWpsImageHelper.vbs', '卸载图片助手.cmd', '使用说明.txt',
+  'current.json', 'installation.json', 'settings.json', 'test-context.json'
+)
+
+function Get-HelperFullPath([string]$Path) {
+  if (-not [IO.Path]::IsPathRooted($Path) -or $Path -match '^[\\/]{2}|::') { throw '请使用本机绝对路径' }
+  $full = [IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
+  if ($full.Substring(2).Contains(':')) { throw '路径无效' }
+  $item = $full
+  while ($item) {
+    if (Test-Path -LiteralPath $item) {
+      if ((Get-Item -LiteralPath $item -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw '助手目录不允许使用链接或重定向路径' }
+    }
+    $parent = [IO.Path]::GetDirectoryName($item)
+    if ($parent -eq $item) { break }
+    $item = $parent
+  }
+  return $full
+}
+
+function Get-HelperChild([string]$Root, [string]$Relative) {
+  if (-not $Relative -or $Relative -match '(^[\\/]|:|(^|[\\/])\.\.?([\\/]|$))') { throw '安装包文件路径无效' }
+  $full = Get-HelperFullPath (Join-Path $Root $Relative)
+  if (-not $full.StartsWith($Root.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { throw '文件超出助手目录' }
+  return $full
+}
+
+function Get-HelperContext([string]$InstallRoot, [switch]$TestMode, [string]$TestRegistryFile) {
+  if (-not $InstallRoot) { $InstallRoot = Join-Path $env:LOCALAPPDATA 'AIBJ\WpsImageHelper' }
+  $root = Get-HelperFullPath $InstallRoot
+  foreach ($protected in @([IO.Path]::GetPathRoot($root), $env:USERPROFILE, $env:LOCALAPPDATA, $env:APPDATA, $env:TEMP, $env:SystemRoot, $env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+    if ($protected -and $root -eq $protected.TrimEnd('\')) { throw '不能将系统目录或用户目录作为助手安装目录' }
+  }
+  foreach ($protectedTree in @($env:SystemRoot, $env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+    if ($protectedTree -and $root.StartsWith($protectedTree.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { throw '请安装到当前用户的独立目录' }
+  }
+  $testContext = Get-HelperChild $root 'test-context.json'
+  if (Test-Path -LiteralPath $testContext) {
+    $saved = Get-Content -LiteralPath $testContext -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (-not $TestRegistryFile) { $TestRegistryFile = $saved.registryFile }
+    $TestMode = $true
+  }
+  if ($TestRegistryFile -and -not $TestMode) { throw '隔离注册表文件必须同时指定 -TestMode' }
+  if ($TestMode) {
+    if (-not $TestRegistryFile) { throw '隔离测试必须指定 -TestRegistryFile' }
+    $registry = Get-HelperFullPath $TestRegistryFile
+    $realRoot = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'AIBJ\WpsImageHelper'))
+    if ($root -eq $realRoot -or $root.StartsWith($realRoot + '\', [StringComparison]::OrdinalIgnoreCase)) { throw '隔离测试不能使用真实安装目录' }
+    if ($registry.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase)) { throw '隔离注册表文件应放在安装目录之外' }
+    if ($registry -eq $root -or $registry -notlike '*.json') { throw '隔离注册表配置必须使用独立的 JSON 文件' }
+  } else { $registry = $null }
+  return @{ Root = $root; TestMode = [bool]$TestMode; RegistryFile = $registry }
+}
+
+function Read-HelperSettings([string]$Root) {
+  $file = Get-HelperChild $Root 'settings.json'
+  if (-not (Test-Path -LiteralPath $file)) { return @{ version = 1; trustedOrigins = @(); startAtLogin = $false } }
+  $settings = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
+  if ($settings.version -ne 1 -or $settings.startAtLogin -isnot [bool] -or $settings.trustedOrigins -isnot [array]) { throw '图片助手设置无效，请保留原文件并检查' }
+  foreach ($origin in $settings.trustedOrigins) {
+    if ($origin -isnot [string] -or -not $origin) { throw '图片助手网站信任设置无效' }
+  }
+  $result = @{}
+  foreach ($property in $settings.PSObject.Properties) { $result[$property.Name] = $property.Value }
+  $result.trustedOrigins = @($settings.trustedOrigins)
+  return $result
+}
+
+function Enter-HelperSettingsLock([string]$Root) {
+  $file = Get-HelperChild $Root 'settings.json.lock'
+  try { return [IO.File]::Open($file, [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None) }
+  catch { throw '图片助手设置正由其他操作使用或无法写入，请稍后重试；原设置未更改' }
+}
+
+function Exit-HelperSettingsLock($Lock) {
+  if ($null -ne $Lock) {
+    $file = $Lock.Name
+    $Lock.Dispose()
+    Remove-Item -LiteralPath $file
+  }
+}
+
+function Resolve-HelperInstallRoot([string]$RequestedRoot) {
+  if (-not $RequestedRoot) { return '' }
+  $root = Get-HelperFullPath $RequestedRoot
+  if (Test-Path -LiteralPath (Get-HelperChild $root 'installation.json')) { return $root }
+  $parent = [IO.Path]::GetDirectoryName($root)
+  if ([IO.Path]::GetFileName($parent) -eq 'versions') {
+    $candidate = [IO.Path]::GetDirectoryName($parent)
+    $currentFile = Get-HelperChild $candidate 'current.json'
+    if (Test-Path -LiteralPath $currentFile) {
+      $current = Get-Content -LiteralPath $currentFile -Raw -Encoding UTF8 | ConvertFrom-Json
+      if ((Get-HelperChild $candidate $current.directory) -eq $root) { return $candidate }
+    }
+  }
+  throw '未找到此版本对应的有效安装目录，请先安装图片助手'
+}
+
+function Write-HelperText([string]$Path, [string]$Text) {
+  $null = Get-HelperFullPath $Path
+  $tempFile = $Path + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
+  try {
+    $stream = [IO.File]::Open($tempFile, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+    try {
+      $bytes = [Text.UTF8Encoding]::new($false).GetBytes($Text)
+      $stream.Write($bytes, 0, $bytes.Length)
+      $stream.Flush($true)
+    } finally { $stream.Dispose() }
+    if (Test-Path -LiteralPath $Path) { [IO.File]::Replace($tempFile, $Path, [NullString]::Value) }
+    else { [IO.File]::Move($tempFile, $Path) }
+  } finally {
+    if (Test-Path -LiteralPath $tempFile) { Remove-Item -LiteralPath $tempFile }
+  }
+}
+
+function Write-HelperJson([string]$Path, $Value) {
+  Write-HelperText $Path ($Value | ConvertTo-Json -Depth 12)
+}
+
+function Assert-HelperOwnedRoot($Context) {
+  $root = $Context.Root
+  $marker = Get-HelperChild $root 'installation.json'
+  if (-not (Test-Path -LiteralPath $marker)) { throw '未找到有效安装标记，请勿删除该目录' }
+  $data = Get-Content -LiteralPath $marker -Raw -Encoding UTF8 | ConvertFrom-Json
+  if ($data.app -ne 'aibj-wps-images' -or $data.installRoot -ne $root) { throw '安装目录与安装标记不符' }
+}
+
+function Get-HelperStartupValue($Context) {
+  if ($Context.TestMode) {
+    if (-not (Test-Path -LiteralPath $Context.RegistryFile)) { return $null }
+    $data = Get-Content -LiteralPath $Context.RegistryFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    return $data.AIBJWpsImageHelper
+  }
+  if (-not (Test-Path -LiteralPath $script:HelperRunKey)) { return $null }
+  return Get-ItemPropertyValue -LiteralPath $script:HelperRunKey -Name $script:HelperStartupName -ErrorAction SilentlyContinue
+}
+
+function Set-HelperStartupValue($Context, $Value) {
+  if ($Context.TestMode) {
+    $data = @{}
+    if (Test-Path -LiteralPath $Context.RegistryFile) {
+      $existing = Get-Content -LiteralPath $Context.RegistryFile -Raw -Encoding UTF8 | ConvertFrom-Json
+      foreach ($property in $existing.PSObject.Properties) { $data[$property.Name] = $property.Value }
+    }
+    if ($null -eq $Value) { $data.Remove($script:HelperStartupName) }
+    else { $data[$script:HelperStartupName] = $Value }
+    Write-HelperJson $Context.RegistryFile $data
+  } elseif ($null -eq $Value) {
+    if (Test-Path -LiteralPath $script:HelperRunKey) {
+      Remove-ItemProperty -LiteralPath $script:HelperRunKey -Name $script:HelperStartupName -ErrorAction SilentlyContinue
+      if ($null -ne (Get-HelperStartupValue $Context)) { throw '无法移除当前用户启动项' }
+    }
+  } else {
+    New-Item -Path $script:HelperRunKey -Force | Out-Null
+    New-ItemProperty -LiteralPath $script:HelperRunKey -Name $script:HelperStartupName -PropertyType String -Value $Value -Force | Out-Null
+  }
+}
+
+function Sync-HelperStartup($Context, [bool]$Enabled) {
+  if ($Enabled) {
+    $launcher = Get-HelperChild $Context.Root 'Launch-AIBJWpsImageHelper.vbs'
+    if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) { throw '图片助手启动入口缺失，请重新安装' }
+    $wscript = Join-Path $env:SystemRoot 'System32\wscript.exe'
+    Set-HelperStartupValue $Context ('"' + $wscript + '" "' + $launcher + '" -Background')
+  } else { Set-HelperStartupValue $Context $null }
+}
+
+function Get-HelperMenuDirectory($Context) {
+  if ($Context.TestMode) { return Join-Path ([IO.Path]::GetDirectoryName($Context.RegistryFile)) 'isolated-menu' }
+  return [Environment]::GetFolderPath('Programs')
+}
+
+function Assert-HelperStopped($Context) {
+  if ($Context.TestMode) { return }
+  $health = $null
+  try { $health = Invoke-RestMethod -Uri 'http://127.0.0.1:8794/health' -TimeoutSec 2 } catch {}
+  if ($health -and $health.app -eq 'aibj-wps-images') { throw '请先从图片助手管理页主动退出助手，再重试；安装和卸载不会强制关闭助手' }
+}

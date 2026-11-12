@@ -2,11 +2,13 @@ import type { FastifyInstance } from 'fastify'
 import type { Pool, PoolClient } from 'pg'
 import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
-import { requireDataTableAccess } from './data-table-permissions.js'
+import { isDataTable, requireDataTableAccess } from './data-table-permissions.js'
+import { SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config.js'
+import { activeSalesAssignmentSql } from './supplier-roster-sales-policy.js'
 
 const grantSchema = z.object({ unionId: z.string().trim().min(1).max(200), permission: z.enum(['read', 'edit']), enabled: z.boolean() })
-type PersonRow = { union_id: string; name: string; avatar_url: string | null; is_active: boolean; permission?: string }
-const person = (row: PersonRow) => ({ unionId: row.union_id, name: row.name, avatarUrl: row.avatar_url, isActive: row.is_active })
+type PersonRow = { union_id: string; name: string; avatar_url: string | null; is_active: boolean; permission?: string; is_sales?: boolean }
+const person = (row: PersonRow, roster = false) => ({ unionId: row.union_id, name: row.name, avatarUrl: row.avatar_url, isActive: row.is_active, ...(roster && row.is_sales ? { authorizationBlocked: true } : {}) })
 
 export async function registerDataTablePermissionRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
   app.get<{ Params: { category: string } }>('/api/data/tables/:category/permissions', async (request, reply) => {
@@ -14,29 +16,34 @@ export async function registerDataTablePermissionRoutes(app: FastifyInstance, co
     if (!access) return
     if (!access.permission?.canManage) return reply.code(403).send({ error: 'data_table_manage_forbidden' })
     const members = await access.pool.query<PersonRow>(
-      `SELECT g.permission, u.feishu_union_id AS union_id, u.name, u.avatar_url, u.is_active
+      `SELECT g.permission, u.feishu_union_id AS union_id, u.name, u.avatar_url, u.is_active, ${activeSalesAssignmentSql('u.id')} AS is_sales
        FROM data_table_grants g JOIN users u ON u.feishu_union_id = g.union_id
        WHERE g.category = $1 ORDER BY u.name, u.feishu_union_id`, [request.params.category],
     )
     const managers = await access.pool.query<PersonRow>(
-      `SELECT u.feishu_union_id AS union_id, u.name, u.avatar_url, u.is_active
+      `SELECT u.feishu_union_id AS union_id, u.name, u.avatar_url, u.is_active, ${activeSalesAssignmentSql('u.id')} AS is_sales
        FROM data_permission_managers m JOIN users u ON u.feishu_union_id = m.union_id ORDER BY u.name`,
     )
-    return { readers: members.rows.filter((row) => row.permission === 'read').map(person), editors: members.rows.filter((row) => row.permission === 'edit').map(person), managers: managers.rows.map(person) }
+    const member = (row: PersonRow) => person(row, request.params.category === SUPPLIER_ROSTER_TABLE)
+    return { readers: members.rows.filter((row) => row.permission === 'read').map(member), editors: members.rows.filter((row) => row.permission === 'edit').map(member), managers: managers.rows.map(member) }
   })
 
-  app.get<{ Querystring: { q?: string } }>('/api/data/permission-people', async (request, reply) => {
+  app.get<{ Querystring: { q?: string; category?: string } }>('/api/data/permission-people', async (request, reply) => {
     const access = await requireDataTableAccess(request, reply, config, pool)
     if (!access) return
     if (![...access.permissions.values()].some((item) => item.canManage)) return reply.code(403).send({ error: 'data_table_manage_forbidden' })
+    const category = request.query.category
+    if (category !== undefined && !isDataTable(category)) return reply.code(400).send({ error: 'data_table_permission_invalid' })
+    if (category && !access.permissions.get(category)?.canManage) return reply.code(403).send({ error: 'data_table_manage_forbidden' })
     const q = String(request.query.q ?? '').trim().slice(0, 100)
     if (!q) return { users: [] }
     const result = await access.pool.query<PersonRow>(
       `SELECT feishu_union_id AS union_id, name, avatar_url, is_active FROM users
        WHERE is_active = true AND feishu_union_id IS NOT NULL AND strpos(lower(name), lower($1)) > 0
+       ${category === SUPPLIER_ROSTER_TABLE ? `AND NOT ${activeSalesAssignmentSql('users.id')}` : ''}
        ORDER BY name, feishu_union_id LIMIT 30`, [q],
     )
-    return { users: result.rows.map(person) }
+    return { users: result.rows.map(row => person(row)) }
   })
 
   app.put<{ Params: { category: string } }>('/api/data/tables/:category/permissions', async (request, reply) => {
@@ -54,6 +61,13 @@ export async function registerDataTablePermissionRoutes(app: FastifyInstance, co
       if (!target.rows[0] || (enabled && !target.rows[0].is_active)) {
         await client.query('ROLLBACK')
         return reply.code(400).send({ error: 'data_table_person_inactive' })
+      }
+      if (enabled && request.params.category === SUPPLIER_ROSTER_TABLE) {
+        const roles = await client.query<{ is_sales: boolean }>(`SELECT ${activeSalesAssignmentSql('u.id')} AS is_sales FROM users u WHERE u.feishu_union_id = $1`, [unionId])
+        if (!roles.rows[0] || roles.rows[0].is_sales) {
+          await client.query('ROLLBACK')
+          return reply.code(400).send({ error: 'supplier_roster_sales_forbidden' })
+        }
       }
       const changed = enabled
         ? await client.query(`INSERT INTO data_table_grants (category, union_id, permission, created_by_union_id)

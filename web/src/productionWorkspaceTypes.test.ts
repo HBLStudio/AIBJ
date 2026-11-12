@@ -42,7 +42,7 @@ const record: ProductionListRecord = {
 test('production list removes CAD result while preserving CAD attachments and workflow inputs', () => {
   assert.equal(productionFieldById.has('cadResult'), false)
   assert.equal(defaultProductionVisibleFields.includes('cadResult'), false)
-  assert.equal(productionFieldById.get('sampleResult')?.label, '样品')
+  assert.equal(productionFieldById.get('sampleResult')?.label, '产品确认结果')
   assert.equal(productionFieldById.get('cadImages')?.label, 'CAD 图')
   assert.equal(productionFieldById.get('needsCadConfirmation')?.label, '需要确认CAD')
   assert.deepEqual(normalizeProductionColumnFilters([{ field: 'cadResult', values: ['可生产'] }, { field: 'sampleResult', values: ['重新做'] }]), [{ field: 'sampleResult', values: ['重新做'] }])
@@ -54,8 +54,11 @@ test('retired production supplier note cannot reappear through saved filters or 
   assert.deepEqual(normalizeProductionColumnFilters([{ field: 'supplierNote', values: ['旧说明'] }, { field: 'remark', values: ['业务说明'] }]), [{ field: 'remark', values: ['业务说明'] }])
 })
 
-test('production field config includes 产品图 through 记录 ID and default visible columns', () => {
+test('production field config includes 产品图 through 记录编号 and default visible columns', () => {
   assert.equal(productionFields[0]?.label, '产品图')
+  for (const [id, label] of Object.entries({ sampleResult: '产品确认结果', supplierUnitPrice: '供应商单价（参考）', pushedAt: '流程更新时间', updatedAt: '更新时间', recordId: '记录编号' })) {
+    assert.equal(productionFieldById.get(id)?.label, label)
+  }
   assert.equal(productionFieldById.get('createdAt')?.label, '创建时间')
   assert.deepEqual(defaultProductionVisibleFields, productionFields.map((field) => field.id))
   assert.equal(productionFieldById.get('orderStatus')?.label, '下单状态')

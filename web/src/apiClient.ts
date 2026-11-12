@@ -1,3 +1,5 @@
+import { isProtectedBusinessRequest, sessionRecovery } from './sessionRecovery'
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: string | null
@@ -172,11 +174,12 @@ async function waitForTransportRetry(attempt: number, signal?: AbortSignal) {
 }
 
 export async function requestJson<T>(input: RequestInfo | URL, init: RequestInit = {}, drainRetries = 0, transportRetries = 0, allowIdempotentWriteRetry = false): Promise<T> {
+  const sessionGeneration = sessionRecovery.generation()
   let response: Response
   try {
     response = await fetchWithTimeout(input, init, requestTimeoutMs(init))
   } catch (error) {
-    if (error instanceof RequestTimeoutError) throw error
+    if (error instanceof RequestTimeoutError || error instanceof ApiError) throw error
     const safeRead = canRetryAfterTransportFailure(init)
     const idempotentWrite = allowIdempotentWriteRetry && canRetryIdempotentWrite(init)
     if ((safeRead || idempotentWrite) && !init.signal?.aborted && transportRetries < 2) {
@@ -226,6 +229,9 @@ export async function requestJson<T>(input: RequestInfo | URL, init: RequestInit
     }
   }
   if (!response.ok) {
+    if (response.status === 401 && isProtectedBusinessRequest(input) && typeof payload?.requestId === 'string') {
+      sessionRecovery.expire(sessionGeneration, payload.requestId)
+    }
     const code = typeof payload?.error === 'string' ? payload.error : null
     // The API emits server_draining from onRequest, before any business handler runs.
     if (response.status === 503 && code === 'server_draining' && drainRetries < 2) {
@@ -272,6 +278,7 @@ export function parseContentDispositionFileName(header: string | null) {
 }
 
 export async function requestBlob(input: RequestInfo | URL, init: RequestInit = {}, timeoutMs = BLOB_REQUEST_TIMEOUT_MS): Promise<{ blob: Blob; fileName: string | null; contentType: string | null }> {
+  const sessionGeneration = sessionRecovery.generation()
   const response = await fetchWithTimeout(input, init, timeoutMs)
   const requestId = response.headers.get('x-request-id')
   if (!response.ok) {
@@ -285,6 +292,9 @@ export async function requestBlob(input: RequestInfo | URL, init: RequestInit = 
       if (error instanceof RequestTimeoutError) throw error
     }
     const code = typeof payload?.error === 'string' ? payload.error : null
+    if (response.status === 401 && isProtectedBusinessRequest(input) && typeof payload?.requestId === 'string') {
+      sessionRecovery.expire(sessionGeneration, payload.requestId)
+    }
     throw new ApiError(code || `请求失败（${response.status}）`, response.status, code, typeof payload?.requestId === 'string' ? payload.requestId : requestId, typeof payload?.details === 'string' ? payload.details : null)
   }
   try {
@@ -302,6 +312,10 @@ export async function requestBlob(input: RequestInfo | URL, init: RequestInit = 
 }
 
 export async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit = {}, timeoutMs = 15_000): Promise<Response> {
+  const protectedRequest = isProtectedBusinessRequest(input)
+  const expired = sessionRecovery.getSnapshot()
+  if (protectedRequest && expired) throw new ApiError('unauthenticated', 401, 'unauthenticated', expired.requestId)
+  const generation = sessionRecovery.generation()
   const controller = new AbortController()
   const externalSignal = init.signal
   let timedOut = false
@@ -313,7 +327,9 @@ export async function fetchWithTimeout(input: RequestInfo | URL, init: RequestIn
     controller.abort()
   }, timeoutMs) : undefined
   try {
-    return await fetch(input, { ...init, signal: controller.signal })
+    const response = await fetch(input, { ...init, signal: controller.signal })
+    if (protectedRequest && response.status === 401) sessionRecovery.expire(generation, response.headers.get('x-request-id'))
+    return response
   } catch (reason) {
     if (timedOut) throw new RequestTimeoutError()
     throw reason

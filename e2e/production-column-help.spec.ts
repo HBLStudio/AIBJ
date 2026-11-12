@@ -60,7 +60,7 @@ test('offscreen columns show readable help within the viewport and dismiss on ta
   await fixture(page, 'order_follower', true)
   const drawer = page.getByRole('complementary', { name: '生产单评论区' })
   if (await drawer.isVisible()) await drawer.getByRole('button', { name: '收起评论区' }).click()
-  const label = page.getByLabel('记录 ID字段说明', { exact: true })
+  const label = page.getByLabel('记录编号字段说明', { exact: true })
   await label.scrollIntoViewIfNeeded()
   await label.focus()
   const tooltip = page.getByRole('tooltip')
