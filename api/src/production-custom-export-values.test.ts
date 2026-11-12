@@ -34,3 +34,10 @@ test('issued contracts reveal the follower SKU and supplier stays out of a sales
   const admin = productionCustomExportCells(source(), ['sku', 'followerSku', 'supplier'], { canSeeSupplier: true, canSeeConfirmedLaborFee: true })
   assert.deepEqual(admin, ['FOLLOW-SKU', 'FOLLOW-SKU', '供应商甲'])
 })
+
+test('production comparison display never turns the exported SKU into two values or owner labels', () => {
+  for (const [contractStatus, expected] of [[null, 'BIZ-SKU'], ['已下发', 'FOLLOW-SKU'], ['已变更', 'FOLLOW-SKU']] as const) {
+    assert.deepEqual(productionCustomExportCells(source({ contractStatus }), ['sku'], sales), [expected])
+  }
+  assert.deepEqual(productionCustomExportCells(source({ businessSku: 'BUSINESS', followerSku: '0', contractStatus: '已下发' }), ['sku'], sales), ['0'])
+})

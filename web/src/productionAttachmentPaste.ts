@@ -36,7 +36,7 @@ export function stageProductionAttachmentPaste(current: ProductionAttachmentSnap
   }
   for (const recordId of new Set(targets.map((target) => target.record.id))) {
     const bytes = Object.values(next).filter((draft) => draft.record.id === recordId).flatMap((draft) => draft.files).reduce((sum, file) => sum + file.size, 0)
-    if (bytes > PRODUCTION_ATTACHMENT_MAX_BYTES) throw new Error('同一生产单本次上传文件合计不能超过 16 MB。')
+    if (bytes > PRODUCTION_ATTACHMENT_MAX_BYTES) throw new Error('同一生产单本次上传文件合计不能超过 1024MB。')
   }
   return next
 }

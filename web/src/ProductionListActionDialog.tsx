@@ -13,13 +13,15 @@ import { UiButton } from './UiButton'
 import { useOperationNotify } from './OperationCenter'
 import { isMobileProductionClient } from '../../shared/production-media'
 import type { ProductionListRecord } from './productionWorkspaceTypes'
+import { ImagePreviewProvider } from './ImagePreview'
 
-export default function ProductionListActionDialog({ record, task, onClose, onSaved }: { record: ProductionListRecord; task: ProductionRowTask; onClose: () => void; onSaved: () => Promise<unknown> }) {
+export default function ProductionListActionDialog({ record, task, onClose, onSaved, onSubmitted }: { record: ProductionListRecord; task: ProductionRowTask; onClose: () => void; onSaved: () => Promise<unknown>; onSubmitted?: () => void }) {
   const title = useId()
   const dialog = useRef<HTMLElement>(null)
   const notify = useOperationNotify()
   const mobile = isMobileProductionClient(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)
   const done = async () => {
+    onSubmitted?.()
     try { await onSaved() } catch { notify('failure', '列表刷新失败', '操作已成功，请刷新列表查看最新状态。') }
     notify('success', '操作已提交', task.label + '已完成。')
     onClose()
@@ -56,7 +58,7 @@ export default function ProductionListActionDialog({ record, task, onClose, onSa
   const available = detail && detail.status === record.status && productionListActionAllowed(detail, task.action)
   const returnAction = task.action === 'return_to_step'
   const directVoid = task.action === 'void' && record.status === '待指派跟单员'
-  return createPortal(<>
+  return <ImagePreviewProvider hoverZIndex={110} viewerZIndex={120}>{createPortal(<>
     <div className="ui-overlay fixed inset-0 z-[100] grid place-items-center p-3 sm:p-5" onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) close() }}>
       <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={title} tabIndex={-1} onKeyDown={trap} className={`flex max-h-[90dvh] w-full ${directVoid ? 'max-w-xl overflow-hidden' : returnAction ? 'max-w-2xl' : 'max-w-4xl'} flex-col rounded-panel border border-border bg-surface shadow-panel outline-none`}>
         <header className={`flex shrink-0 items-center justify-between gap-3 border-b border-border ${directVoid ? 'p-4 sm:px-5' : 'p-4'}`}><div className="flex min-w-0 items-center gap-3">{directVoid && <span className="grid size-10 shrink-0 place-items-center rounded-full bg-danger-surface text-danger"><AlertTriangle size={20} aria-hidden="true" /></span>}{!directVoid && identity.image && <img src={identity.image} alt="本次办理产品图" className="size-14 shrink-0 rounded-control border border-border object-contain" />}<div className="min-w-0"><h2 id={title} className="font-semibold text-ink">列表办理：{task.label}</h2><p className="mt-1 text-xs text-muted [overflow-wrap:anywhere]">生产单：{identity.businessId || identity.id} · SKU：{identity.sku || '未填写'}</p></div></div><UiButton aria-label="关闭办理弹窗" className="shrink-0" disabled={busy} onClick={close}><X size={16} /></UiButton></header>
@@ -72,5 +74,5 @@ export default function ProductionListActionDialog({ record, task, onClose, onSa
         </div>
       </section>
     </div>
-  </>, document.body)
+  </>, document.body)}</ImagePreviewProvider>
 }

@@ -4,7 +4,7 @@ import { UiButton } from './UiButton'
 import { useOperationNotify } from './OperationCenter'
 import type { ProductionTableEditing } from './useProductionTableEditing'
 
-export function ProductionTableHistoryControls({ editing }: { editing: ProductionTableEditing }) {
+export function ProductionTableHistoryControls({ editing, compact = false }: { editing: ProductionTableEditing; compact?: boolean }) {
   const notify = useOperationNotify()
   const root = useRef<HTMLDivElement>(null)
   const busy = editing.batchSaving || editing.saving > 0
@@ -41,7 +41,7 @@ export function ProductionTableHistoryControls({ editing }: { editing: Productio
     const redo = event.shiftKey || event.key.toLowerCase() === 'y'
     perform(redo)
   }}>
-    <UiButton icon={Undo2} size="sm" disabled={busy || !editing.canUndo} title="撤销上一次未保存的单元格编辑或批量操作，包含图片粘贴（Ctrl+Z / ⌘Z）" onClick={() => perform(false)}>撤销</UiButton>
-    <UiButton icon={Redo2} size="sm" disabled={busy || !editing.canRedo} title="重做（Ctrl+Y / Ctrl+Shift+Z / ⌘⇧Z）；成功保存或列表内容变化后清空历史" onClick={() => perform(true)}>重做</UiButton>
+    <UiButton icon={Undo2} aria-label="撤销" className={compact ? 'w-8 px-0' : undefined} size="sm" disabled={busy || !editing.canUndo} title="撤销上一次未保存的单元格编辑或批量操作，包含图片粘贴（Ctrl+Z / ⌘Z）" onClick={() => perform(false)}>{!compact && '撤销'}</UiButton>
+    <UiButton icon={Redo2} aria-label="重做" className={compact ? 'w-8 px-0' : undefined} size="sm" disabled={busy || !editing.canRedo} title="重做（Ctrl+Y / Ctrl+Shift+Z / ⌘⇧Z）；成功保存或列表内容变化后清空历史" onClick={() => perform(true)}>{!compact && '重做'}</UiButton>
   </div>
 }

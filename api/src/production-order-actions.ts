@@ -32,6 +32,7 @@ import { hasProductionOwnerRole, productionNeedsCadConfirmation } from '../../sh
 import { productionSourceSkipLaborSql, productionWorkflowEventsSql } from './production-workflow-events.js'
 import { assertProductionReturnTarget, clearProductionCadForReassignment } from './production-order-return.js'
 import { productionDesignSyncActive, syncProductionDesignSources } from './production-design-sync.js'
+import { productionFinalCadActive, productionFinalFromCadSql, syncProductionFinalCad } from './production-final-cad.js'
 export { applyProductionContractExportStatus, enqueueProductionOrderFieldUpdate, enqueueProductionUpdate, resolveBossUnionId, revertProductionContractExportStatus, revertProductionContractIssueStatus, setProductionWorkflowStatusByRecordId } from './production-order-updates.js'
 
 function productionCommentApprovalAction(action: ProductionAction, extra?: string) {
@@ -94,7 +95,7 @@ export async function applyProductionAction(
     const locked = await client.query<OrderRow & { contract_previously_issued?: boolean }>(
       `SELECT po.id, po.feishu_record_id, po.quote_id, po.quote_version, po.created_by, po.create_method, po.order_type, po.void_status, po.cad_result,
               po.sample_result, po.remake_result, po.shipped, po.handler_union_id, po.salesperson_union_id, po.payload,
-              po.workflow_status,
+              po.workflow_status, ${productionFinalFromCadSql()} AS final_confirmation_from_cad,
               ${action === 'withdraw_submission' ? `current_pq.labor_status, ${productionLaborReviewSubmittedSql} AS labor_review_submitted, COALESCE(current_pq.ambiguous, false) AS related_quote_ambiguous` : `NULL::text AS labor_status, false AS labor_review_submitted, false AS related_quote_ambiguous`},
               ${action === 'return_to_step' ? productionWorkflowEventsSql('po') : 'NULL'} AS workflow_events,
               ${action === 'return_to_step' ? productionSourceSkipLaborSql('po') : 'NULL'} AS source_skip_labor_confirmation,
@@ -325,7 +326,9 @@ export async function applyProductionAction(
     } else if (action === 'submit_sample_photos' || action === 'submit_mold_photos' || action === 'confirm_mold') {
       applyProductionMediaAction(payload, action, now)
     } else if (action === 'confirm_supplier') {
-      Object.assign(patch, await confirmProductionSupplier(client, row, payload, input, session.unionId))
+      Object.assign(patch, syncProductionDesignSources(payload, productionDesignSyncActive(payload, row.salesperson_union_id, state.handlerUnionId)))
+      Object.assign(patch, syncProductionFinalCad(payload, productionFinalCadActive(row, payload)))
+      Object.assign(patch, await confirmProductionSupplier(client, row, payload, input, session.unionId, productionFinalCadActive(row, payload)))
     } else if (action === 'withdraw_submission') {
       const withdrawal = await withdrawProductionSubmission(client, row, payload)
       Object.assign(patch, withdrawal.patch)
@@ -342,6 +345,7 @@ export async function applyProductionAction(
     if (nextStatus) column.workflow_status = productionSameOwnerSupplierStep(nextStatus, row.salesperson_union_id, typeof column.handler_union_id === 'string' ? column.handler_union_id : state.handlerUnionId) ? '待确认供应商' : nextStatus
     Object.assign(patch, syncProductionDesignSources(payload, productionDesignSyncActive(payload, row.salesperson_union_id,
       'handler_union_id' in column ? column.handler_union_id as string | null : row.handler_union_id || payload.handlerId as string | undefined)))
+    Object.assign(patch, syncProductionFinalCad(payload, productionFinalCadActive({ ...row, handler_union_id: 'handler_union_id' in column ? column.handler_union_id as string | null : row.handler_union_id }, payload)))
     const assignments: string[] = ['payload = $2', 'sync_status = CASE WHEN $3 THEN \'pending\' ELSE sync_status END']
     const values: unknown[] = [orderId, { ...payload }, Boolean(row.feishu_record_id && Object.keys(patch).length)]
     const add = (sql: string, value: unknown) => {

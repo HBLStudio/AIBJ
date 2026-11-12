@@ -19,6 +19,9 @@ test('quote order statuses execute consistently on isolated PostgreSQL', { skip:
   t.after(async () => { try { await client.query('ROLLBACK') } finally { await client.end() } })
   await client.query(`BEGIN; SET LOCAL search_path TO pg_temp;
     CREATE TEMP TABLE quotes (id uuid PRIMARY KEY, feishu_record_id text, payload jsonb, deleted_at timestamptz);
+    CREATE TEMP TABLE users (id uuid PRIMARY KEY, feishu_union_id text, is_active boolean);
+    CREATE TEMP TABLE roles (id uuid PRIMARY KEY, code text);
+    CREATE TEMP TABLE role_assignments (user_id uuid, role_id uuid, is_active boolean);
     CREATE TEMP TABLE production_orders (id uuid PRIMARY KEY, quote_id uuid, feishu_record_id text, deleted_at timestamptz);
     CREATE TEMP TABLE production_quotes (id uuid PRIMARY KEY, production_order_id uuid, production_record_id text,
       contract_status text, labor_status text, updated_at timestamptz, payload jsonb, deleted_at timestamptz)`)
@@ -50,7 +53,7 @@ test('quote order statuses execute consistently on isolated PostgreSQL', { skip:
   await quote(4, '已下生产单', true, false)
   await labor(4, '未下发', '老板审核', 'local')
   await quote(5, '已下生产单', true, false)
-  await quote(6, '未下发供应商', false, false)
+  await quote(6, '未下生产单', false, false)
   await quote(7, '已下发供应商', false, true)
   await labor(7, '已下发', '审核通过', 'direct')
   for (const [offset, laborStatus, expected] of [
@@ -69,7 +72,7 @@ test('quote order statuses execute consistently on isolated PostgreSQL', { skip:
   await quote(15, '已下发供应商', true, true)
   await labor(15, '已下发', '审核通过', 'local')
   await labor(15, '已撤回', '老板审核', 'local', { sequence: 1, updatedAt: later, deleted: true })
-  await quote(16, '未下发供应商', false, false)
+  await quote(16, '未下生产单', false, false)
   await order(16, true)
   await labor(16, '已下发', '审核通过', 'local')
   await quote(17, '已下发供应商', false, true)
@@ -81,6 +84,11 @@ test('quote order statuses execute consistently on isolated PostgreSQL', { skip:
   await labor(19, ' 已下发 ', '审核通过', 'external')
   await quote(20, '已下生产单', true, false)
   await labor(20, '', '审核通过', 'local')
+  await quote(21, '未下生产单', false, false, { noExternalId: true })
+  await quote(22, '未下发供应商', false, false)
+  await labor(22, '', null, 'direct')
+  await quote(23, '未下生产单', false, false)
+  await labor(23, '已下发', '审核通过', 'direct', { deleted: true })
 
   for (const fixture of fixtures) {
     await t.test(`row ${fixture.number} displays ${fixture.expected}`, async () => {
@@ -102,7 +110,7 @@ test('quote order statuses execute consistently on isolated PostgreSQL', { skip:
     const sent = await client.query(`SELECT q.id FROM quotes q WHERE q.deleted_at IS NULL AND ${quoteSentFilterSql()} ORDER BY q.id`)
     assert.deepEqual(sent.rows.map(row => row.id), [1, 7, 15, 17, 18, 19].map(id))
     const summary = await client.query(quoteCategorySummarySql('q.deleted_at IS NULL'))
-    assert.equal(summary.rows[0].all, '20')
+    assert.equal(summary.rows[0].all, '23')
     assert.equal(summary.rows[0].sent, '6')
     assert.equal(summary.rows[0].production_ordered, '11')
     const overlap = await client.query(quoteCategorySummarySql('q.deleted_at IS NULL AND q.id = $1'), [id(1)])
@@ -138,5 +146,50 @@ test('quote order statuses execute consistently on isolated PostgreSQL', { skip:
     await client.query('UPDATE production_orders SET deleted_at = $1 WHERE id = $2', [later, id(301)])
     const afterDelete = await client.query(`SELECT ${quoteOrderStatusSql()} AS status FROM quotes q WHERE q.id = $1`, [id(1)])
     assert.equal(afterDelete.rows[0].status, '已下发供应商')
+  })
+
+  await t.test('selective multi-status filtering merges only related candidates despite thousands of unrelated records', async () => {
+    await client.query(`
+      INSERT INTO quotes
+        SELECT ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid,
+               'unrelated-quote-' || n, '{"fields":{}}'::jsonb, NULL
+          FROM generate_series(10000, 17999) n;
+      INSERT INTO production_orders
+        SELECT ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid,
+               ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid,
+               'unrelated-production-' || n, NULL
+          FROM generate_series(10000, 11999) n;
+      INSERT INTO production_quotes
+        SELECT ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid,
+               ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid,
+               'unrelated-production-' || n, '已下发', '审核通过', now(),
+               jsonb_build_object('fields', jsonb_build_object('关联报价ID', 'unrelated-quote-' || n)), NULL
+          FROM generate_series(10000, 11999) n;
+      CREATE INDEX ON production_orders (quote_id) WHERE deleted_at IS NULL;
+      CREATE INDEX ON production_quotes ((NULLIF(BTRIM(payload #>> '{fields,关联报价ID}'), '')), updated_at DESC, id DESC) WHERE deleted_at IS NULL;
+      CREATE INDEX ON production_quotes (production_order_id, updated_at DESC, id DESC) WHERE deleted_at IS NULL AND production_order_id IS NOT NULL;
+      CREATE INDEX ON production_quotes (production_record_id, updated_at DESC, id DESC) WHERE deleted_at IS NULL AND production_record_id IS NOT NULL;
+      ANALYZE quotes; ANALYZE production_orders; ANALYZE production_quotes;
+    `)
+    const selectedStatuses = relatedOrderStatusOptions.filter(status => status !== '已下生产单')
+    const sql = `SELECT q.id FROM quotes q WHERE q.deleted_at IS NULL
+      AND q.id = ANY($1::uuid[]) AND ${quoteOrderStatusFilterSql('$2')} ORDER BY q.id`
+    const params = [fixtures.map(fixture => id(fixture.number)), selectedStatuses]
+    const selected = await client.query(sql, params)
+    assert.deepEqual(selected.rows.map(row => row.id), fixtures.filter(fixture => fixture.expected !== '已下生产单').map(fixture => id(fixture.number)))
+    const explain = await client.query('EXPLAIN (ANALYZE, FORMAT JSON) ' + sql, params)
+    type Plan = { 'Relation Name'?: string; 'Node Type': string; 'Actual Loops': number; 'Actual Rows': number; Plans?: Plan[] }
+    const nodes: Plan[] = []
+    function walk(node: Plan) { nodes.push(node); for (const child of node.Plans ?? []) walk(child) }
+    walk(explain.rows[0]['QUERY PLAN'][0].Plan)
+    const laborLookups = nodes.filter(node => node['Relation Name'] === 'production_quotes')
+    assert.ok(laborLookups.length > 0)
+    // PostgreSQL may choose scans on the small temporary tables. Check the
+    // amount merged per quote, rather than insisting on a particular index.
+    const merges = nodes.filter(node => node['Node Type'] === 'Append')
+    assert.ok(merges.length > 0)
+    for (const node of merges) assert.ok(node['Actual Rows'] <= fixtures.length * 3,
+      'each quote must not merge thousands of unrelated candidate records')
+    for (const node of laborLookups) assert.ok(node['Actual Loops'] <= fixtures.length)
   })
 })

@@ -10,6 +10,7 @@ export type ProductionCellEditor = { key: string; kind: 'text' | 'number' | 'tex
 
 export function productionCellEditor(field: string, record: ProductionListRecord, access: ProductionTableAccess): ProductionCellEditor | null {
   if (field === 'sku') return null
+  if (record.finalConfirmationFromCad && field === 'finalConfirmationImages') return null
   if (record.designSourceSync && productionDesignSyncedFields.has(field)) return null
   const ability = productionRecordAccess(record, access)
   if (field === 'mabangOrder') return ability.sales

@@ -33,7 +33,7 @@ async function helper(page: Page, options: { trusted?: boolean; expired?: boolea
     const path = new URL(route.request().url()).pathname
     calls.push(path)
     const headers = { 'Access-Control-Allow-Origin': new URL(page.url()).origin }
-    if (path === '/health') return route.fulfill({ headers, json: { app: 'aibj-wps-images', version: options.version ?? '1.1.0' } })
+    if (path === '/health') return route.fulfill({ headers, json: { app: 'aibj-wps-images', version: options.version ?? '1.2.0' } })
     if (path === '/session') return route.fulfill({ headers, status: options.trusted === false ? 401 : 200, json: options.trusted === false ? { error: '请先确认信任此网站' } : { token } })
     if (path === '/revoke') { options.trusted = false; return route.fulfill({ headers, json: { ok: true } }) }
     if (path === '/images') {
@@ -45,7 +45,13 @@ async function helper(page: Page, options: { trusted?: boolean; expired?: boolea
         const canvas = document.createElement('canvas'); canvas.width = 2; canvas.height = 2
         return canvas.toDataURL().split(',')[1]!
       })
-      return route.fulfill({ headers, json: { images: [{ reference, name: 'clip_cell_image2.png', base64 }] } })
+      const size = Buffer.from(base64, 'base64').length
+      const body = [
+        { type: 'image', reference, name: 'clip_cell_image2.png', size },
+        { type: 'chunk', offset: 0, base64 },
+        { type: 'done', count: 1, total: size },
+      ].map(value => JSON.stringify(value) + '\n').join('')
+      return route.fulfill({ headers, contentType: 'application/x-ndjson', body })
     }
     return route.fulfill({ headers, status: 404, json: {} })
   })
@@ -89,7 +95,8 @@ test('first setup is compact, preserves target selection and can be reopened fro
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('button', { name: '确认网站', exact: true })).toBeVisible()
   const box = await dialog.boundingBox()
-  expect(box!.width).toBeLessThanOrEqual(361)
+  expect(box!.width).toBeGreaterThanOrEqual(440)
+  expect(box!.width).toBeLessThanOrEqual(449)
   expect(box!.x).toBeGreaterThanOrEqual(0)
   expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
   await dialog.screenshot({ path: info.outputPath('wps-compact-setup.png') })
@@ -124,19 +131,19 @@ for (const cached of [false, true]) {
     await paste(page)
     const dialog = page.getByRole('dialog', { name: '图片助手更新', exact: true })
     await expect(dialog).toBeVisible()
-    await expect(dialog).toContainText('当前版本1.0.0，请更新至1.1.0')
+    await expect(dialog).toContainText('当前版本1.0.0，请更新至1.2.0')
     await expect(dialog.getByRole('link', { name: '下载更新', exact: true })).toHaveAttribute('href', '/downloads/AIBJ-WPS-Image-Helper.zip')
     await expect(dialog.getByRole('link', { name: '打开旧版助手管理', exact: true })).toHaveAttribute('href', 'http://127.0.0.1:8794')
     await expect(dialog).toContainText('先退出旧版助手')
     await expect(dialog.getByRole('button', { name: '确认网站', exact: true })).toHaveCount(0)
     expect(calls).toEqual(['/health'])
     expect(f.writes).toHaveLength(0)
-    expect((await dialog.boundingBox())!.width).toBeLessThanOrEqual(361)
+    expect((await dialog.boundingBox())!.width).toBeLessThanOrEqual(449)
     if (!cached) await dialog.screenshot({ path: info.outputPath('wps-update-required.png') })
-    options.version = '1.1.0'
+    options.version = '1.2.0'
     await dialog.getByRole('button', { name: '更新完成，检查连接', exact: true }).click()
     const connected = page.getByRole('dialog', { name: '图片助手', exact: true })
-    await expect(connected).toContainText('已连接，可直接粘贴WPS原图。')
+    await expect(connected).toContainText('已连接，可以开始粘贴')
     await expect(connected.getByRole('link', { name: '下载更新', exact: true })).toHaveCount(0)
     await connected.getByRole('button', { name: '完成', exact: true }).click()
     await expect(target).toBeFocused()
@@ -176,7 +183,7 @@ test('settings owns helper management and does not probe local network before a 
   await section.getByRole('button', { name: '管理', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '图片助手', exact: true })
   await dialog.locator('footer').getByRole('button', { name: '检查连接', exact: true }).click()
-  await expect(dialog).toContainText('已连接，可直接粘贴WPS原图。')
+  await expect(dialog).toContainText('已连接，可以开始粘贴')
   await dialog.screenshot({ path: info.outputPath('wps-compact-connected.png') })
   expect(calls).toEqual(['/health', '/session'])
   await dialog.locator('summary').click()
@@ -197,14 +204,73 @@ test('an offline helper clears stale connected display and can recover without c
   await paste(page)
   const dialog = page.getByRole('dialog', { name: '图片助手', exact: true })
   await expect(dialog).toContainText('图片助手未连接')
-  await expect(dialog.getByText('已连接，可直接粘贴WPS原图。', { exact: true })).toHaveCount(0)
+  await expect(dialog.getByText('已连接，可以开始粘贴', { exact: true })).toHaveCount(0)
   await expect(dialog.locator('footer').getByRole('button', { name: '检查连接', exact: true })).toBeEnabled()
   await page.unroute('http://127.0.0.1:8794/**')
   await helper(page)
   await dialog.locator('footer').getByRole('button', { name: '检查连接', exact: true }).click()
-  await expect(dialog).toContainText('已连接，可直接粘贴WPS原图。')
+  await expect(dialog).toContainText('已连接，可以开始粘贴')
   await dialog.getByRole('button', { name: '完成', exact: true }).click()
   await expect(target).toHaveAttribute('data-production-paste-target', 'true')
   await paste(page)
   await expect(target.locator('.production-attachment-draft [role=listitem]')).toHaveCount(1)
+})
+
+test('offline setup has readable instructions and one connection action even when expanded', async ({ page }, info) => {
+  const f = await follower(page)
+  await page.route('http://127.0.0.1:8794/**', route => route.abort('connectionrefused'))
+  const target = cell(page, 'cadImages')
+  await target.click({ position: { x: 3, y: 3 } })
+  await paste(page)
+  const dialog = page.getByRole('dialog', { name: '图片助手', exact: true })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.locator('details')).not.toHaveAttribute('open', '')
+  await dialog.screenshot({ path: info.outputPath('wps-redesign-offline.png') })
+  await dialog.locator('summary').click()
+  await expect(dialog.getByRole('button', { name: '检查连接', exact: true })).toHaveCount(1)
+  await expect(dialog.getByRole('listitem')).toHaveCount(3)
+  await expect(dialog).toContainText('两项均可取消')
+  const typography = await dialog.locator('[role=status] p, li > span:last-child').evaluateAll(nodes => nodes.map(node => ({
+    font: parseFloat(getComputedStyle(node).fontSize), line: parseFloat(getComputedStyle(node).lineHeight),
+  })))
+  expect(typography).toHaveLength(4)
+  for (const text of typography) { expect(text.font).toBeGreaterThanOrEqual(14); expect(text.line).toBeGreaterThanOrEqual(22) }
+  await dialog.screenshot({ path: info.outputPath('wps-redesign-expanded.png') })
+  await page.keyboard.press('Escape')
+  await expect(target).toBeFocused()
+  expect(f.writes).toHaveLength(0)
+})
+
+test('expanded helper fits a small viewport while footer stays visible and keyboard focus stays inside', async ({ page }, info) => {
+  const f = await follower(page)
+  await helper(page, { trusted: false })
+  const target = cell(page, 'cadImages')
+  await target.click({ position: { x: 3, y: 3 } })
+  await paste(page)
+  const dialog = page.getByRole('dialog', { name: '图片助手', exact: true })
+  await expect(dialog).toBeVisible()
+  await page.setViewportSize({ width: 360, height: 640 })
+  await dialog.locator('summary').click()
+  const box = (await dialog.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(16)
+  expect(box.x + box.width).toBeLessThanOrEqual(344)
+  expect(box.y).toBeGreaterThanOrEqual(0)
+  expect(box.y + box.height).toBeLessThanOrEqual(640)
+  const footer = (await dialog.locator('footer').boundingBox())!
+  expect(footer.y + footer.height).toBeLessThanOrEqual(box.y + box.height)
+  expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+  await expect(dialog.getByRole('button', { name: '确认网站', exact: true })).toBeInViewport()
+  expect(await dialog.locator('footer').evaluate(node => {
+    const box = node.getBoundingClientRect()
+    return node.contains(document.elementFromPoint(box.right - 24, box.bottom - 24))
+  })).toBe(true)
+  await dialog.getByRole('button', { name: '确认网站', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  await expect(dialog.getByRole('button', { name: '关闭图片助手', exact: true })).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(dialog.getByRole('button', { name: '确认网站', exact: true })).toBeFocused()
+  await dialog.screenshot({ path: info.outputPath('wps-redesign-small-expanded.png') })
+  await page.keyboard.press('Escape')
+  await expect(target).toBeFocused()
+  expect(f.writes).toHaveLength(0)
 })

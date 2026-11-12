@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
-import { getBitableRecord } from './feishu-base.js'
+import { readNewQuoteRecord } from './feishu-new-quote-read.js'
 import { applyDesignDevInboundSeed, insertDesignDevSupplierNote, loadDesignDevOrderSeed } from './design-dev-inbound.js'
 import { enqueueJob } from './job-enqueue.js'
 import { CONTRACT_WORKSPACE_ENTERED_AT_FIELD, inboundFieldEmpty, isFollowerLaborResubmit, mergeInboundNewQuotePayload, pickInboundColumn } from './labor-fields.js'
@@ -57,7 +57,7 @@ export async function syncNewQuoteFromFeishu(
   try {
     await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [`new_quote:${baseToken}:${tableId}:${recordId}`])
     locked = true
-    const record = action === 'deleted' ? null : await getBitableRecord(config, baseToken, tableId, recordId)
+    const record = action === 'deleted' ? null : await readNewQuoteRecord(config, baseToken, tableId, recordId)
     const fields = record?.fields ?? {}
     const revision = eventRevision?.trim() && /^\d+$/.test(eventRevision.trim()) ? Number(eventRevision) : null
     const quoter = effectiveQuoter(fields)

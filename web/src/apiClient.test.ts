@@ -156,6 +156,8 @@ test('multipart JSON requests wait longer than ordinary JSON requests', () => {
   assert.equal(requestTimeoutMs({}), JSON_REQUEST_TIMEOUT_MS)
   assert.equal(requestTimeoutMs({ method: 'POST' }), JSON_REQUEST_TIMEOUT_MS)
   assert.equal(requestTimeoutMs({ method: 'POST', body: new FormData() }), MULTIPART_REQUEST_TIMEOUT_MS)
+  assert.equal(requestTimeoutMs({ method: 'PATCH', body: new FormData() }, '/api/production-workspace/order-1'), 10 * 60_000)
+  assert.equal(requestTimeoutMs({ method: 'PATCH', body: new FormData() }, '/api/quotes/quote-1'), MULTIPART_REQUEST_TIMEOUT_MS)
 })
 
 test('production media uploads can finish after the ordinary 60 second attachment deadline', async (t) => {

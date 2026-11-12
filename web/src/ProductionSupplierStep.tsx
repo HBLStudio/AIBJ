@@ -15,7 +15,7 @@ export function ProductionSupplierStep({ detail, canEditSalesFields, beforeSave,
   const payload = detail.payload && typeof detail.payload === 'object' && !Array.isArray(detail.payload) ? detail.payload as Record<string, unknown> : {}
   const sameOwner = Boolean(detail.salesperson?.unionId && detail.salesperson.unionId === detail.handler?.unionId)
   const missing = sameOwner && productionSupplierDetailsMissing(detail.orderType, payload)
-  return <ProductionConfirmSupplierDialog {...dialog} finalImages={{ ...dialog.finalImages, sourceSynced: detail.designSourceSync }} busy={dialog.busy || saving} continueDisabled={missing}>
+  return <ProductionConfirmSupplierDialog {...dialog} finalImages={{ ...dialog.finalImages, sourceSynced: detail.finalConfirmationFromCad || detail.designSourceSync }} busy={dialog.busy || saving} continueDisabled={missing}>
     {missing && <ProductionSupplierOrderDetails key={detail.id} detail={detail} payload={payload} canEdit={canEditSalesFields} busy={dialog.busy} beforeSave={beforeSave} onRefresh={onRefresh} onBusyChange={setSaving} onDirtyChange={onDirtyChange} />}
   </ProductionConfirmSupplierDialog>
 }

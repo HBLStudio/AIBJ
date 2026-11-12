@@ -31,7 +31,7 @@ for (const device of [
       await input.fill('DEVICE-DRAFT')
       await input.press('Tab')
       const bar = page.getByRole('region', { name: '业务数据保存' })
-      for (const name of ['查看修改', '放弃修改', '保存修改']) await expect(bar.getByRole('button', { name, exact: true })).toBeInViewport()
+      for (const name of ['查看修改', '更多编辑操作', '保存修改']) await expect(bar.getByRole('button', { name, exact: true })).toBeInViewport()
       const box = (await bar.boundingBox())!
       expect(box.x).toBeGreaterThanOrEqual(0)
       expect(box.x + box.width).toBeLessThanOrEqual(device.width)

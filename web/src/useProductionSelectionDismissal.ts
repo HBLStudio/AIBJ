@@ -18,8 +18,9 @@ export function useProductionSelectionDismissal(tableRef: RefObject<HTMLDivEleme
         return (list?.closest('.ui-menu') ?? list)?.contains(target)
       })
       if (inEditorMenu) return
-      // Pagination changes the visible page, not the records chosen for batch actions.
-      const preserveRows = target instanceof Element && Boolean(target.closest('[data-workspace-pagination]'))
+      // Paging and opening the narrow batch menu must retain the chosen records.
+      // Actual batch actions still capture their IDs before normal outside cleanup.
+      const preserveRows = target instanceof Element && Boolean(target.closest('[data-workspace-pagination], [data-production-action-menu-toggle]'))
       // Let toolbar actions take their selection snapshot before it is cleared.
       timer = window.setTimeout(() => latestDismiss.current({ preserveRows }), 0)
     }

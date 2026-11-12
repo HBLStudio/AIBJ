@@ -44,7 +44,7 @@ export function ProductionTableBody({ records, visibleColumns, editAccess, rowHe
                     <tr
                       key={record.id}
                       data-production-record={record.id}
-                      style={{ '--production-row-height': displayRowHeight + 'px', '--workspace-list-text-lines': workspaceListTextLineCount(displayRowHeight) } as CSSProperties}
+                      style={{ '--production-row-height': displayRowHeight + 'px', '--workspace-list-text-lines': workspaceListTextLineCount(displayRowHeight), '--production-sku-lines': Math.max(1, Math.floor((displayRowHeight - 16) / 32)) } as CSSProperties}
                       data-production-focus-row={focusedRow === record.id}
                       data-production-selected-row={selected || undefined}
                       tabIndex={0}

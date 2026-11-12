@@ -16,6 +16,7 @@ export async function confirmProductionSupplier(
   client: Client, row: OrderRow, payload: Record<string, unknown>,
   input: { supplier?: string; quoterUnionId?: string; needLaborConfirmation?: boolean; orderQuantity?: number | null },
   actorUnionId: string,
+  finalFromCad = false,
 ) {
   const patch: Record<string, unknown> = {}
   if (productionSameOwnerSupplierStep(row.workflow_status, row.salesperson_union_id, row.handler_union_id || (typeof payload.handlerId === 'string' ? payload.handlerId : null))
@@ -24,7 +25,7 @@ export async function confirmProductionSupplier(
   }
   assertProductionFollowerFieldsRequired(payload)
   if (!listProductionImages(row.id, payload.finalConfirmationImages, '最终确认图片').some(isProductionImageAttachment)) {
-    throw Object.assign(new Error('production_order_final_confirmation_images_required'), { statusCode: 400 })
+    throw Object.assign(new Error(finalFromCad ? 'production_order_final_confirmation_cad_required' : 'production_order_final_confirmation_images_required'), { statusCode: 400 })
   }
   const supplier = input.supplier?.trim() ?? ''
   const quoterUnionId = input.quoterUnionId?.trim() ?? ''

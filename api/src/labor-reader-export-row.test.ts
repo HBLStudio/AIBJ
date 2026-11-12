@@ -41,6 +41,35 @@ test('business cost surcharges the 合计成本 amount, not quantity', () => {
   assert.equal(laborReaderBusinessCost(null), null)
 })
 
+test('confirmed labor note adds historical quoter text to the existing business and merchandiser notes', () => {
+  const row = buildLaborReaderExportRow(source({
+    legacyLaborId: 'recvrHoj087LwT',
+    fields: {
+      业务备注: [{ text: '先加急做一件样品，确认样品后再下大货单', type: 'text' }],
+      报价备注: '工费不含厚金电镀费，等实际电镀出来再添加\n按实际电镀确认',
+      跟单备注: '跟单现有说明',
+      报价信息: '报价员备注：旧报价明细另有说明',
+      老板退回备注: '不属于导出备注',
+    },
+  }))
+  assert.equal(row.note, '先加急做一件样品，确认样品后再下大货单\n工费不含厚金电镀费，等实际电镀出来再添加\n按实际电镀确认\n跟单现有说明')
+})
+
+test('confirmed labor note keeps zero and different sources without refilling cleared notes', () => {
+  assert.equal(buildLaborReaderExportRow(source({ fields: { 业务备注: '相同内容', 报价备注: '相同内容', 跟单备注: '0' } })).note,
+    '相同内容\n相同内容\n0')
+  for (const cleared of [undefined, null, '', '  ', []]) {
+    const row = buildLaborReaderExportRow(source({
+      fields: { 业务备注: cleared, 报价备注: cleared, 跟单备注: cleared },
+      related: { payload: { fields: { 业务备注: '关联旧值', 报价备注: '关联旧值', 跟单备注: '关联旧值' } } },
+    }))
+    assert.equal(row.note, '')
+    assert.equal(buildLaborReaderExportRow(source({ fields: { 业务备注: '保留业务备注', 报价备注: cleared } })).note, '保留业务备注')
+    assert.equal(buildLaborReaderExportRow(source({ fields: { 业务备注: cleared, 报价备注: '保留历史备注' } })).note, '保留历史备注')
+  }
+  assert.equal(buildLaborReaderExportRow(source({ fields: { 业务备注: 0, 报价备注: '0', 跟单备注: '0' } })).note, '0\n0\n0')
+})
+
 test('estimated labor fee drops zircon stone cost and adds pearl fee', () => {
   const calculation = calculateQuoteCost('S925', {}, [
     { groupKey: '倒模费', unitPrice: '1', quantity: '2' },

@@ -1,7 +1,9 @@
+import { PRODUCTION_IMAGE_MAX_BYTES } from '../../shared/production-image-limits'
+import { readWpsImageStream } from './productionWpsImageStream'
 export const WPS_HELPER_URL = 'http://127.0.0.1:8794'
 export const WPS_HELPER_TOKEN_KEY = 'aibj-wps-original-images'
 export const WPS_HELPER_DOWNLOAD = '/downloads/AIBJ-WPS-Image-Helper.zip'
-export const WPS_HELPER_VERSION = '1.1.0'
+export const WPS_HELPER_VERSION = '1.2.0'
 export const isWpsOriginalReference = (source: string) => /^file:\/\/\/.*[\\/]ksohtml[\\/]clip_cell_image\d+\.png$/i.test(source)
 
 export class WpsHelperError extends Error {
@@ -15,7 +17,8 @@ export class WpsHelperUpdateRequiredError extends WpsHelperError {
 }
 
 export async function wpsClipboardFingerprint(files: File[]) {
-  if (files.length !== 1 || files[0]!.type !== 'image/png' || files[0]!.size > 16 * 1024 * 1024) throw new Error('WPS未提供可核对的复制区域图片，请重新复制单元格区域，或上传原图')
+  if (files.length !== 1 || files[0]!.type !== 'image/png') throw new Error('WPS未提供可核对的复制区域图片，请重新复制单元格区域，或上传原图')
+  if (files[0]!.size > PRODUCTION_IMAGE_MAX_BYTES) throw new Error('WPS复制区域图片超过1024MB，请分批复制')
   const image = await createImageBitmap(files[0]!)
   try {
     if (!image.width || !image.height || image.width * image.height > 16_000_000) throw new Error('WPS复制区域过大，请分批复制')
@@ -42,8 +45,8 @@ async function helperRequest(route: string, token: string, body: unknown, signal
     if (signal?.aborted) throw error
     throw new WpsHelperError('图片助手未连接。请打开助手，并允许浏览器访问本机网络后重试。')
   })
-  // Successful originals are bounded to 16MB before base64 encoding by the helper.
-  if (Number(response.headers.get('content-length')) > 24 * 1024 * 1024) throw new Error('WPS原图总大小超过限制，请分批复制')
+  // This endpoint carries connection/settings metadata. Image bytes use the stream reader.
+  if (Number(response.headers.get('content-length')) > 1024 * 1024) throw new Error('图片助手连接响应异常，请重新检查连接')
   const data = await response.json().catch(() => { throw new WpsHelperError('图片助手响应异常，请检查连接后重试。') })
   if (!response.ok) throw new WpsHelperError(typeof data?.error === 'string' ? data.error : 'WPS原图读取失败，请检查助手后重试', response.status)
   if (!data || typeof data !== 'object') throw new WpsHelperError('图片助手响应异常，请检查连接后重试。')
@@ -75,20 +78,21 @@ export async function resumeWpsOriginalImages(signal?: AbortSignal) {
 
 export async function readWpsOriginalImages(references: string[], files: File[], token: string, signal?: AbortSignal) {
   if (!token) throw new WpsHelperError('请先连接图片助手并确认网站信任。', 401)
-  const data = await helperRequest('/images', token, { references, fingerprint: await wpsClipboardFingerprint(files) }, signal)
-  const expected = [...new Set(references)]
-  if (!Array.isArray(data.images) || data.images.length !== expected.length) throw new Error('WPS原图与复制区域不一致，请重新复制')
-  const names = new Set<string>(), seen = new Set<string>()
-  let total = 0
-  const originals = data.images.map((item: { reference: string; name: string; base64: string }) => {
-    if (!expected.includes(item.reference) || seen.has(item.reference) || !/^clip_cell_image\d+\.png$/i.test(item.name) || names.has(item.name.toLowerCase()) || typeof item.base64 !== 'string' || item.base64.length > 23 * 1024 * 1024) throw new Error('WPS原图对应关系不明确，请重新复制')
-    seen.add(item.reference); names.add(item.name.toLowerCase())
-    const bytes = Uint8Array.from(atob(item.base64), c => c.charCodeAt(0))
-    total += bytes.length
-    if (total > 16 * 1024 * 1024) throw new Error('WPS原图总大小超过16MB，请分批复制')
-    if (bytes.length < 33 || ![137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => bytes[index] === byte)) throw new Error('WPS原图内容无效，请重新复制')
-    return new File([bytes], item.name, { type: 'image/png' })
-  }) as File[]
+  const response = await fetch(WPS_HELPER_URL + '/images', {
+    method: 'POST', mode: 'cors', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    body: JSON.stringify({ references, fingerprint: await wpsClipboardFingerprint(files), stream: true }),
+    signal: signal ?? AbortSignal.timeout(10 * 60_000),
+  }).catch(error => {
+    if (signal?.aborted) throw error
+    throw new WpsHelperError('图片助手未连接，请打开助手后重试。')
+  })
+  if (!response.ok) {
+    const data = await response.json().catch(() => null)
+    throw new WpsHelperError(typeof data?.error === 'string' ? data.error : 'WPS原图读取失败，请重试', response.status)
+  }
+  const originals = await readWpsImageStream(response, references)
+  if (originals.reduce((sum, file) => sum + file.size, 0) > PRODUCTION_IMAGE_MAX_BYTES) throw new Error('WPS原图总大小超过1024MB，请分批复制')
   // A valid-looking header is not enough: reject the whole batch before any cell can be replaced.
   try {
     for (const file of originals) {

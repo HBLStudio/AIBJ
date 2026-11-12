@@ -315,3 +315,16 @@ test('manual create still accepts four small images, blank optional numbers and 
     assert.equal((await fs.readdir(path.join(f.directory, 'production-order-assets', response.json().orderId))).length, 4)
   } finally { await f.cleanup() }
 })
+
+
+test('manual creation records assignment completion only when the workflow is already assigned', async () => {
+  for (const handlerId of ['on-follow', '']) {
+    const f = await fixture()
+    try {
+      const response = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...formPayload({ ...input, handlerId }) })
+      assert.equal(response.statusCode, 201, response.body)
+      const audit = f.queries.find(({ sql }) => sql.includes("'production_order.create_manual'"))!
+      assert.equal((audit.params[3] as { assignmentCompleted: boolean }).assignmentCompleted, Boolean(handlerId))
+    } finally { await f.cleanup() }
+  }
+})

@@ -51,7 +51,7 @@ export const PRODUCTION_CUSTOM_EXPORT_FIELDS = [
   { id: 'createMethod', label: '创建方式' },
   { id: 'createdAt', label: '创建时间' },
   { id: 'updatedAt', label: '更新时间' },
-  { id: 'pushedAt', label: '流程更新时间' },
+  { id: 'pushedAt', label: '业务指派跟单时间' },
   { id: 'recordId', label: '记录编号' },
 ] as const
 

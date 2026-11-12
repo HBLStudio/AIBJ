@@ -37,13 +37,13 @@ function canUseHoverPreview() {
   return typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches
 }
 
-function ImageHoverOverlay({ url, left, top }: HoverSession) {
+function ImageHoverOverlay({ url, left, top, zIndex }: HoverSession & { zIndex?: number }) {
   return createPortal(
     <div
       data-image-hover-preview
       aria-hidden="true"
       className="pointer-events-none fixed z-[76] overflow-hidden rounded-2xl border border-[#dce5e6] bg-white p-3 shadow-[0_18px_40px_rgba(31,48,56,0.18)]"
-      style={{ left, top, width: IMAGE_HOVER_PREVIEW_SIZE, height: IMAGE_HOVER_PREVIEW_SIZE }}
+      style={{ left, top, width: IMAGE_HOVER_PREVIEW_SIZE, height: IMAGE_HOVER_PREVIEW_SIZE, zIndex }}
     >
       <img src={url} alt="" className="size-full object-contain" />
     </div>,
@@ -51,7 +51,10 @@ function ImageHoverOverlay({ url, left, top }: HoverSession) {
   )
 }
 
-export function ImagePreviewProvider({ children }: { children: ReactNode }) {
+export function ImagePreviewProvider({ children, hoverZIndex, viewerZIndex }: { children: ReactNode; hoverZIndex?: number; viewerZIndex?: number }) {
+  const parent = useContext(ImagePreviewContext)
+  const hideParentHover = parent?.hideHover
+  useEffect(() => { hideParentHover?.() }, [hideParentHover])
   const [session, setSession] = useState<PreviewSession | null>(null)
   const [hover, setHover] = useState<HoverSession | null>(null)
   const sessionRef = useRef(session)
@@ -91,12 +94,13 @@ export function ImagePreviewProvider({ children }: { children: ReactNode }) {
   return (
     <ImagePreviewContext.Provider value={value}>
       {children}
-      {hover ? <ImageHoverOverlay {...hover} /> : null}
+      {hover ? <ImageHoverOverlay {...hover} zIndex={hoverZIndex} /> : null}
       {session ? (
         <ImageViewer
           images={session.images}
           index={session.index}
           onClose={close}
+          zIndex={viewerZIndex}
           onIndexChange={session.images.length > 1 ? handleIndexChange : undefined}
         />
       ) : null}

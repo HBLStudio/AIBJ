@@ -1,5 +1,6 @@
 import { hasProductionFollowerRole } from '../../shared/production-following.js'
 import { productionDesignSyncActive } from './production-design-sync.js'
+import { productionFinalCadActive, productionFinalCadReadPayload, productionFinalFromCadSql } from './production-final-cad.js'
 import { productionListExtraValues } from './production-order-list-extra-fields.js'
 import { registerProductionSupplierDraftRoute } from './production-supplier-draft.js'
 import { registerProductionRowHeightRoute } from './production-order-row-height.js'
@@ -109,7 +110,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
                 )) AS material,
               po.sample_result, po.sample_confirmed_at::text, po.sample_returned_at::text, po.remake_result, po.shipped,
               po.void_status, po.workflow_status, po.handler_union_id, follower.name AS handler_name, po.salesperson_union_id,
-              sales.name AS salesperson_name, po.payload, ${productionSyncStatusSql} AS sync_status, po.created_at::text, po.updated_at::text,
+              sales.name AS salesperson_name, po.payload, ${productionFinalFromCadSql()} AS final_confirmation_from_cad, ${productionSyncStatusSql} AS sync_status, po.created_at::text, po.updated_at::text,
               po.payload->>'productionRequirements' AS production_requirements,
               po.payload->>'quoteDetails' AS quote_details,
               po.payload->>'urgency' AS urgency,
@@ -154,7 +155,8 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     const canSeeSupplier = roles.has('super_admin') || !roles.has('sales') || Boolean(access.sameOwnerAccess)
     // Business users only receive the follower SKU after procurement has issued the order.
     const canSeeFollowerSku = canSeeSupplier || Boolean(row.contract_exported_at)
-    const payload = productionDetailPayloadForRole(row.payload, canSeeSupplier, canSeeFollowerSku, canSeeProductionConfirmedLaborFee(roles))
+    const finalFromCad = productionFinalCadActive(row, row.payload ?? {})
+    const payload = productionDetailPayloadForRole(productionFinalCadReadPayload(row.payload, finalFromCad), canSeeSupplier, canSeeFollowerSku, canSeeProductionConfirmedLaborFee(roles))
     const sku = payload.designSourceSync === true && Object.hasOwn(payload, 'sku') ? String(payload.sku ?? '') : productionListSku({
       sku: row.sku,
       payloadSku: typeof payload.sku === 'string' ? payload.sku : null,
@@ -204,6 +206,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     return {
       id: row.id,
       designSourceSync: productionDesignSyncActive(payload, row.salesperson_union_id, handlerId),
+      finalConfirmationFromCad: finalFromCad,
       ...productionListExtraValues(row.id, payload, canSeeSupplier, canSeeProductionConfirmedLaborFee(roles)),
       material: row.material ?? null,
       supplier: canSeeSupplier && typeof payload.supplier === 'string' ? payload.supplier : null,

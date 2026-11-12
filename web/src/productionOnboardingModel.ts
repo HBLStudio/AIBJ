@@ -55,8 +55,8 @@ const table: ProductionOnboardingModule = {
   steps: [
     quickstart.steps[4],
     quickstart.steps[5],
-    { id: 'history', title: '撤销和重做', description: '编辑后出现的悬浮工具条提供撤销和重做；仅处理未保存的单元格编辑和批量操作，不含附件。', action: '点击悬浮条按钮，或使用 Ctrl/Cmd+Z 撤销，Ctrl/Cmd+Shift+Z 或 Ctrl/Cmd+Y 重做。', target: '[data-production-onboarding="history"], .production-workspace-table' },
-    { id: 'save', title: '保存修改', description: '草稿不会自动写入业务记录。修改后可拖动悬浮工具条的空白处，查看修改并保存。', action: '确认修改内容后点击悬浮工具条的“保存修改”。', target: '[data-production-onboarding="save"], .production-workspace-table' },
+    { id: 'history', title: '撤销和重做', description: '编辑后，表格上方现有操作栏内提供撤销和重做，处理未保存的单元格编辑和批量操作，包含图片粘贴。', action: '点击撤销或重做图标，或使用 Ctrl/Cmd+Z 撤销，Ctrl/Cmd+Shift+Z 或 Ctrl/Cmd+Y 重做。', target: '[data-production-onboarding="history"], .production-workspace-table' },
+    { id: 'save', title: '保存修改', description: '草稿不会自动写入业务记录。点击操作栏的修改数量查看对比，更多编辑操作中可放弃修改。', action: '确认修改内容后点击操作栏的“保存修改”。', target: '[data-production-onboarding="save"], .production-workspace-table' },
   ],
 }
 

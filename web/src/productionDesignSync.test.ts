@@ -49,3 +49,10 @@ test('mixed paste and fill preserve synced targets without blocking ordinary ord
   assert.ok(productionCellEditor('followerRequirements', ordinary, access))
   assert.equal(productionTableUploadSlot('finalConfirmationImages', ordinary, access), 'finalConfirmationImages')
 })
+
+test('existing designer CAD images stay readonly without silently locking unsynchronized historical text', () => {
+  const historical = { ...record, designSourceSync: false, finalConfirmationFromCad: true }
+  assert.equal(productionTableUploadSlot('finalConfirmationImages', historical, access), null)
+  assert.equal(productionCellEditor('finalConfirmationImages', historical, access), null)
+  assert.ok(productionCellEditor('followerSku', historical, access))
+})

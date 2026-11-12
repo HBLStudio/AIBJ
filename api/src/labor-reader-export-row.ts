@@ -160,7 +160,7 @@ function quoteEstimatedCost(
 }
 
 function joinedNotes(fields: Record<string, unknown>) {
-  return [payloadFieldText(fields.报价备注), payloadFieldText(fields.跟单备注)].filter(Boolean).join('\n')
+  return [fields.业务备注, fields.报价备注, fields.跟单备注].map(payloadFieldText).filter(Boolean).join('\n')
 }
 
 export function buildLaborReaderExportRow(source: LaborReaderExportSource): LaborReaderExportRow {

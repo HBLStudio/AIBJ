@@ -5,6 +5,8 @@ import test from 'node:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import type { WpsOriginalImage, WpsOriginalRequest } from './wps-image-originals'
+import { readWpsImageStream } from '../web/src/productionWpsImageStream'
 
 async function persistentHelper(t: test.TestContext, extra: Record<string, unknown> = {}) {
   const { createWpsHelperServer } = await import('./wps-image-helper-server')
@@ -35,6 +37,37 @@ async function persistentHelper(t: test.TestContext, extra: Record<string, unkno
   }
   return { directory, settings, origin, other, server, base, post, nonce, grant }
 }
+
+test('the authorized helper streams a 32MB original exactly and sends an explicit completion marker', async t => {
+  const reference = 'file:///C:/Temp/ksohtml/clip_cell_image2.png'
+  const bytes = Buffer.alloc(32 * 1024 * 1024, 7)
+  const h = await persistentHelper(t, { read: async (_request: WpsOriginalRequest, onImage?: (image: WpsOriginalImage) => Promise<void>) => {
+    assert.ok(onImage)
+    await onImage({ reference, name: 'clip_cell_image2.png', bytes, width: 1, height: 1 })
+    return []
+  } })
+  const token = await h.grant()
+  const response = await h.post('/images', { references: [reference], stream: true }, h.origin, token)
+  assert.equal(response.status, 200)
+  const files = await readWpsImageStream(response, [reference])
+  assert.deepEqual(Buffer.from(await files[0]!.arrayBuffer()), bytes)
+})
+
+test('revoking trust during streamed originals prevents completion and discards the whole result', async t => {
+  const reference = 'file:///C:/Temp/ksohtml/clip_cell_image2.png'
+  let continueRead!: () => void
+  const held = new Promise<void>(resolve => { continueRead = resolve })
+  const h = await persistentHelper(t, { read: async (_request: WpsOriginalRequest, onImage?: (image: WpsOriginalImage) => Promise<void>) => {
+    await onImage!({ reference, name: 'clip_cell_image2.png', bytes: Buffer.alloc(40), width: 1, height: 1 })
+    await held
+    return []
+  } })
+  const token = await h.grant()
+  const response = await h.post('/images', { references: [reference], stream: true }, h.origin, token)
+  assert.equal((await h.post('/revoke', {}, h.origin, token)).status, 200)
+  continueRead()
+  await assert.rejects(readWpsImageStream(response, [reference]), /授权|撤销/)
+})
 
 test('helper requires exact public origin, explicit one-time local approval and revocable temporary token', async () => {
   const { createWpsHelperServer } = await import('./wps-image-helper-server')
@@ -158,7 +191,7 @@ test('unused approval pages, idle tokens and maximum lifetime expire independent
 test('remembered exact origins recover sessions after idle expiry and restart without clipboard reads', async t => {
   let now = 0
   const h = await persistentHelper(t, { now: () => now, read: async () => { assert.fail('must not read clipboard'); return [] } })
-  assert.equal((await (await fetch(h.base + '/health')).json() as { version: string }).version, '1.1.0')
+  assert.equal((await (await fetch(h.base + '/health')).json() as { version: string }).version, '1.2.0')
   assert.equal((await h.post('/session')).status, 401)
   assert.equal((await h.post('/session', {}, 'https://evil.example')).status, 403)
   const preflight = await fetch(h.base + '/session', { method: 'OPTIONS', headers: { Origin: h.origin } })

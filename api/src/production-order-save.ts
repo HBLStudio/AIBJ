@@ -27,6 +27,7 @@ import { cleanProductionWorkspaceUploads, isProductionWorkflowMedia, persistProd
 
 import { existingAssignmentAttachments, mergeProductionWorkspaceAttachments } from './production-workspace-attachments.js'
 import { assertProductionSyncTargetsReadonly, productionDesignSyncActive, syncProductionDesignSources } from './production-design-sync.js'
+import { assertProductionFinalCadReadonly, productionFinalCadActive, productionFinalFromCadSql, syncProductionFinalCad } from './production-final-cad.js'
 import {
   attachmentMutationShape, validateAttachmentMutation, planAttachmentMutation, mirrorExplicitAttachmentFields,
   attachmentIntentFingerprint, attachmentMutationReplayed, type AttachmentMutationInput, type AttachmentMutationReceipt,
@@ -213,8 +214,9 @@ async function saveProductionWorkspaceRecord(
       payload: unknown
       sku: string | null
       created_at: string | Date
+      final_confirmation_from_cad?: boolean
     }>(
-      `SELECT po.id, po.feishu_record_id, po.create_method, po.cad_result, po.void_status, po.remake_result, po.handler_union_id, po.salesperson_union_id, po.workflow_status, po.payload, po.sku, po.created_at
+      `SELECT po.id, po.feishu_record_id, po.create_method, po.cad_result, po.void_status, po.remake_result, po.handler_union_id, po.salesperson_union_id, po.workflow_status, po.payload, po.sku, po.created_at, ${productionFinalFromCadSql()} AS final_confirmation_from_cad
          FROM production_orders po
         WHERE po.id = $1 AND po.deleted_at IS NULL AND po.create_method <> 'excel'
           AND (NOT $2::boolean OR po.payload->>'origin' = 'test')
@@ -239,6 +241,8 @@ async function saveProductionWorkspaceRecord(
     const handler = row.handler_union_id || payloadRecord(row.payload).handlerId as string | undefined
     const sourceSync = productionDesignSyncActive(payloadRecord(row.payload), row.salesperson_union_id, handler)
     assertProductionSyncTargetsReadonly(sourceSync, input)
+    const finalFromCad = productionFinalCadActive(row, payloadRecord(row.payload))
+    assertProductionFinalCadReadonly(finalFromCad, input)
     const sameOwnerPolicy = await getProductionSameOwnerPolicy(productionPolicyReader(client.query.bind(client)), session, roles, currentKeys)
     const access = productionRecordAccess(roles, currentKeys, session.unionId, row.salesperson_union_id, handler, sameOwnerPolicy)
     roles = access.roles
@@ -341,6 +345,7 @@ async function saveProductionWorkspaceRecord(
     mirrorExplicitAttachmentFields(nextPayload, input.attachmentModes)
     const feishuFields = { ...patch.fields, ...businessPatch.fields }
     Object.assign(feishuFields, syncProductionDesignSources(nextPayload, sourceSync, row.sku))
+    Object.assign(feishuFields, syncProductionFinalCad(nextPayload, finalFromCad))
     if (uploadedMeta.cadImages.length || removed.removedBySlot.cadImages?.length || input.attachmentModes?.cadImages) feishuFields.CAD图 = nextPayload.cadImages
     if (uploadedMeta.sampleImages.length) feishuFields.样品实物图 = nextPayload.sampleImages
     if (uploadedMeta.productImages.length || removed.removedBySlot.productImages?.length || input.attachmentModes?.productImages) feishuFields.产品图片 = nextPayload.productImages

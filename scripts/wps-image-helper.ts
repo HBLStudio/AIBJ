@@ -33,8 +33,8 @@ const server = createWpsHelperServer({
       path.join(installedRoot, 'Set-AIBJWpsImageHelperStartup.ps1'), enabled ? '-Enabled' : '-Disabled', '-InstallRoot', installedRoot],
     { windowsHide: true, timeout: 15_000, maxBuffer: 64 * 1024 })
   } : undefined,
-  async read(request) {
-    return readWpsOriginals(request, await native.snapshot(), { sequence: native.sequence })
+  async read(request, onImage) {
+    return readWpsOriginals(request, await native.snapshot(), { sequence: native.sequence, onImage })
   },
 })
 server.on('error', (error: NodeJS.ErrnoException) => {

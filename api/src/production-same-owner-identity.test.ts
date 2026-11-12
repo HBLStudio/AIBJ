@@ -24,6 +24,7 @@ async function fixture(t: test.TestContext, role: string, deny?: string) {
   const assets = new Map<string, Record<string, unknown>>()
   const row = {
     id, salesperson_union_id: 'person', handler_union_id: 'person', workflow_status: '待指派跟单员',
+    final_confirmation_from_cad: false,
     feishu_record_id: null, create_method: 'manual', cad_result: null, order_type: '大货',
     sku: 'BUSINESS', business_sku: 'BUSINESS', follower_sku: 'FOLLOWER', follower_sku_present: true, contract_status: null,
     created_at: '2026-11-01T00:00:00Z', product_images: [], row_height: null,
@@ -44,7 +45,7 @@ async function fixture(t: test.TestContext, role: string, deny?: string) {
     if (sql.includes('SELECT COUNT(*)::text AS count')) return { rows: [{ count: '1' }] }
     if (sql.includes('AS "todo"')) return { rows: [{ view: 'todo', count: '1' }] }
     if (sql.includes('SELECT COUNT(*)::text AS all_count')) return { rows: [{ all_count: '1' }] }
-    if (sql.includes('FROM production_orders po')) return { rows: [{ ...row, list_payload: row.payload }] }
+    if (sql.includes('FROM production_orders po')) return { rows: [{ ...row, list_payload: { ...row.payload, finalConfirmationFromCad: row.final_confirmation_from_cad } }] }
     if (sql.startsWith('UPDATE production_orders SET')) {
       if (failSave) throw new Error('simulated_save_failure')
       if (values[1] && typeof values[1] === 'object') Object.assign(row.payload, values[1])
@@ -69,6 +70,42 @@ async function fixture(t: test.TestContext, role: string, deny?: string) {
     app.inject({ url: '/api/production-workspace' + url, method, headers: { cookie: 'test_session=test' }, payload })
   return { app, pool, row, queries, request, fail: (value: boolean) => { failSave = value } }
 }
+
+test('existing design orders read CAD in list and detail and confirm supplier without uploading again', async t => {
+  const f = await fixture(t, 'sales')
+  f.row.final_confirmation_from_cad = true
+  f.row.payload.cadImages = [{ asset_id: 'cad-existing', name: 'CAD原图.png', content_type: 'image/png' }]
+  f.row.payload.finalConfirmationImages = [{ asset_id: 'wrong-final', name: '旧确认图.png' }]
+  const detail = (await f.request('/' + id)).json()
+  const list = (await f.request()).json().records[0]
+  for (const record of [detail, list]) {
+    assert.equal(record.finalConfirmationFromCad, true)
+    assert.deepEqual(record.finalConfirmationImages.map((image: { fileToken: string }) => image.fileToken), ['cad-existing'])
+    assert.equal(record.designSourceSync, false, 'does not silently lock historical SKU and requirements')
+  }
+  assert.deepEqual(f.row.payload.finalConfirmationImages, [{ asset_id: 'wrong-final', name: '旧确认图.png' }], 'reads never backfill history')
+  const result = await f.request('/' + id + '/actions', 'POST', { action: 'confirm_supplier', supplier: '供应商', quoterUnionId: 'quoter', needLaborConfirmation: true })
+  assert.equal(result.statusCode, 200, result.body)
+  assert.deepEqual(f.row.payload.finalConfirmationImages, f.row.payload.cadImages)
+  const labor = f.queries.find(({ sql }) => sql.includes('INSERT INTO production_quotes'))
+  assert.ok(labor)
+  assert.equal(f.row.payload.followerSku, 'FOLLOWER')
+  assert.ok(!f.queries.some(({ sql }) => sql.includes('INSERT INTO file_assets')))
+})
+
+test('existing design final images reject independent edits and empty CAD never falls back to saved final images', async t => {
+  const f = await fixture(t, 'sales')
+  f.row.final_confirmation_from_cad = true
+  f.row.payload.finalConfirmationImages = [{ asset_id: 'old-final', name: '旧图.png', content_type: 'image/png' }]
+  const rejected = await f.request('/' + id, 'PATCH', { removeAttachments: [{ slot: 'finalConfirmationImages', fileToken: 'old-final' }] })
+  assert.equal(rejected.statusCode, 409, rejected.body)
+  assert.equal(rejected.json().error, 'production_order_final_confirmation_from_cad_readonly')
+  const detail = (await f.request('/' + id)).json()
+  assert.deepEqual(detail.finalConfirmationImages, [])
+  const result = await f.request('/' + id + '/actions', 'POST', { action: 'confirm_supplier', supplier: '供应商', quoterUnionId: 'quoter', needLaborConfirmation: true })
+  assert.equal(result.statusCode, 400, result.body)
+  assert.ok(!f.queries.some(({ sql }) => sql.includes('INSERT INTO production_quotes') || sql.startsWith('UPDATE production_orders SET')))
+})
 
 for (const role of ['sales', 'order_follower']) test(`${role}: design sync saves sources and all three targets through changes and clearing`, async t => {
   const f = await fixture(t, role)
@@ -181,7 +218,7 @@ test('design synchronized supplier confirmation still requires text and CAD sour
   const input = { action: 'confirm_supplier', supplier: '供应商', quoterUnionId: 'quoter', needLaborConfirmation: true }
   const missingImage = await f.request('/' + id + '/actions', 'POST', input)
   assert.equal(missingImage.statusCode, 400, missingImage.body)
-  assert.equal(missingImage.json().error, 'production_order_final_confirmation_images_required')
+  assert.equal(missingImage.json().error, 'production_order_final_confirmation_cad_required')
   await f.request('/' + id, 'PATCH', { sku: '', productionRequirements: '' })
   const missingText = await f.request('/' + id + '/actions', 'POST', input)
   assert.equal(missingText.statusCode, 400, missingText.body)

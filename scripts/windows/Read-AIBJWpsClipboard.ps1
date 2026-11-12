@@ -38,7 +38,7 @@ try {
   if (-not [AibjWpsClipboard]::OpenClipboard([IntPtr]::Zero)) { throw 'clipboard busy' }
   try {
     $sequence = [AibjWpsClipboard]::GetClipboardSequenceNumber()
-    $html = [AibjWpsClipboard]::Read([AibjWpsClipboard]::RegisterClipboardFormat('HTML Format'), 25165824)
+    $html = [AibjWpsClipboard]::Read([AibjWpsClipboard]::RegisterClipboardFormat('HTML Format'), 1073741824)
     $dib = [AibjWpsClipboard]::Read(8, 67110000)
     if ($null -eq $dib) { $dib = [AibjWpsClipboard]::Read(17, 67110000) }
     if ($null -eq $html -or $null -eq $dib) { throw 'missing clipboard formats' }

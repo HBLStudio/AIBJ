@@ -56,7 +56,7 @@ test('retired production supplier note cannot reappear through saved filters or 
 
 test('production field config includes 产品图 through 记录编号 and default visible columns', () => {
   assert.equal(productionFields[0]?.label, '产品图')
-  for (const [id, label] of Object.entries({ sampleResult: '产品确认结果', supplierUnitPrice: '供应商单价（参考）', pushedAt: '流程更新时间', updatedAt: '更新时间', recordId: '记录编号' })) {
+  for (const [id, label] of Object.entries({ sampleResult: '产品确认结果', supplierUnitPrice: '供应商单价（参考）', pushedAt: '业务指派跟单时间', updatedAt: '更新时间', recordId: '记录编号' })) {
     assert.equal(productionFieldById.get(id)?.label, label)
   }
   assert.equal(productionFieldById.get('createdAt')?.label, '创建时间')

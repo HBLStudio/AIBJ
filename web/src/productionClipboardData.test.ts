@@ -4,6 +4,7 @@ import { formatSelectionTsv } from './dataWorkspaceSelection'
 import { parseProductionClipboardData, productionClipboardHasMatrix } from './productionClipboardData'
 
 test('image HTML has room for actual image bytes while text keeps the existing character limit', () => {
+  assert.doesNotThrow(() => parseProductionClipboardData('', '<img src="data:image/png;base64,' + 'A'.repeat(25 * 1024 * 1024) + '">'))
   assert.doesNotThrow(() => parseProductionClipboardData('', '<table><tr><td><img src="data:image/png;base64,' + 'A'.repeat(2_000_001) + '"></td></tr></table>'))
   assert.throws(() => parseProductionClipboardData('a'.repeat(2_000_001), '<table><tr><td><img src="x"></td></tr></table>'), /200 万/)
 })

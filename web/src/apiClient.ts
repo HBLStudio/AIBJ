@@ -52,8 +52,10 @@ export const MULTIPART_REQUEST_TIMEOUT_MS = 60_000
 const RESPONSE_BODY_TIMEOUT_MS = 15_000
 export const BLOB_REQUEST_TIMEOUT_MS = 300_000
 
-export function requestTimeoutMs(init: RequestInit = {}) {
+export function requestTimeoutMs(init: RequestInit = {}, input?: RequestInfo | URL) {
   if (init.body instanceof FormData && (init.body.has('sampleImages') || init.body.has('moldImages'))) return 0
+  const address = typeof input === 'string' ? input : input instanceof URL ? input.href : input?.url
+  if (init.body instanceof FormData && address && /(?:^|\/)api\/production-workspace\/[^/?#]+(?:[?#]|$)/.test(address)) return 10 * 60_000
   return init.body instanceof FormData ? MULTIPART_REQUEST_TIMEOUT_MS : JSON_REQUEST_TIMEOUT_MS
 }
 
@@ -177,7 +179,7 @@ export async function requestJson<T>(input: RequestInfo | URL, init: RequestInit
   const sessionGeneration = sessionRecovery.generation()
   let response: Response
   try {
-    response = await fetchWithTimeout(input, init, requestTimeoutMs(init))
+    response = await fetchWithTimeout(input, init, requestTimeoutMs(init, input))
   } catch (error) {
     if (error instanceof RequestTimeoutError || error instanceof ApiError) throw error
     const safeRead = canRetryAfterTransportFailure(init)

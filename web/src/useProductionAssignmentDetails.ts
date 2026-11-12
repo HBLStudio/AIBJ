@@ -1,3 +1,4 @@
+import { PRODUCTION_IMAGE_MAX_BYTES } from '../../shared/production-image-limits'
 import { useEffect, useRef, useState } from 'react'
 import { normalizeSaleCurrency } from '../../shared/currencies'
 import { assignmentDetailsSchema } from '../../shared/production-assignment-details'
@@ -38,7 +39,7 @@ export function useProductionAssignmentDetails(detail: ProductionDetail | null, 
       const existing = detail?.[slot]?.length ?? 0
       if (existing + files[slot].length + selected.length > 10) { setError('每类附件最多 10 个。'); return }
       if (slot !== 'dxfFiles' && selected.some((file) => !file.type.startsWith('image/'))) { setError('产品图片和LOGO图只能上传图片。'); return }
-      if ([...attachmentSlots.flatMap((key) => files[key]), ...selected].reduce((sum, file) => sum + file.size, 0) > 16 * 1024 * 1024) { setError('附件合计不能超过 16MB。'); return }
+      if ([...attachmentSlots.flatMap((key) => files[key]), ...selected].reduce((sum, file) => sum + file.size, 0) > PRODUCTION_IMAGE_MAX_BYTES) { setError('附件合计不能超过 1024MB。'); return }
       setFiles((current) => ({ ...current, [slot]: [...current[slot], ...selected] })); setError('')
     },
     removeFile: (slot: AssignmentFileSlot, index: number) => setFiles((current) => ({ ...current, [slot]: current[slot].filter((_, i) => i !== index) })),

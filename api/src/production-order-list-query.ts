@@ -86,7 +86,7 @@ export function productionListFromSqlFor(predicate: string) {
   const needsPushTime = predicate.includes('production_push_')
   const parts = ['production_orders po']
   if (productionSqlReferences(predicate, 'q')) parts.push(productionQuoteJoinSql)
-  if (predicate.includes('current_pq') || needsQuoter || needsPurchaser || needsPushTime) parts.push(productionCurrentQuoteLateralSql('po'))
+  if (predicate.includes('current_pq') || needsQuoter || needsPurchaser) parts.push(productionCurrentQuoteLateralSql('po'))
   if (needsPushTime) parts.push(productionPushTimeJoinsSql)
   if (productionSqlReferences(predicate, 'follower')) parts.push(productionFollowerJoinSql)
   if (productionSqlReferences(predicate, 'sales')) parts.push(productionSalesJoinSql)

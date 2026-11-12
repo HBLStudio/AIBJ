@@ -1,3 +1,4 @@
+import { PRODUCTION_IMAGE_MAX_BYTES } from '../../shared/production-image-limits'
 import { isGoldMaterial } from '../../shared/quote-calculation'
 import { isProductionImageAttachment, isProductionVideoAttachment } from '../../shared/production-media'
 import { productionListActionAllowed } from './productionRowAction'
@@ -30,7 +31,7 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
     if (!String(input.reason ?? '').trim()) return '请填写退回原因。'
   }
   if (!media && files.length > 10) return '每次最多上传 10 个附件。'
-  if (!media && files.reduce((total, file) => total + file.size, 0) > 16 * 1024 * 1024) return '本次附件合计不能超过 16 MB。'
+  if (!media && files.reduce((total, file) => total + file.size, 0) > PRODUCTION_IMAGE_MAX_BYTES) return '本次附件合计不能超过 1024MB。'
   if (files.some((file) => !file.type.startsWith('image/') && !file.type.startsWith('video/') && !(action === 'submit_cad' && file.type === 'application/pdf'))) return '附件格式不支持，请选择照片、视频或 CAD PDF。'
   if (action === 'confirm_order') {
     if (!['样品', '大货'].includes(String(input.orderType))) return '请选择订单类型。'
@@ -43,7 +44,7 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
     if (!follower.followerSku.trim()) return '请填写跟单 SKU。'
     if (!follower.followerRequirements.trim()) return '请填写跟单生产要求。'
     if (follower.followerSku.length > 200 || follower.followerRequirements.length > 8000) return '跟单 SKU 最多 200 字，跟单生产要求最多 8000 字。'
-    const imageError = productionFinalConfirmationImagesError(detail.finalConfirmationImages ?? [], files)
+    const imageError = productionFinalConfirmationImagesError(detail.finalConfirmationImages ?? [], files, detail.finalConfirmationFromCad || detail.designSourceSync)
     if (imageError) return imageError
     if (!input.supplier || !input.quoterUnionId) return '请选择供应商和报价员。'
     if (typeof input.needLaborConfirmation !== 'boolean') return '请选择是否需要工费审核。'

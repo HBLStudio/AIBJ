@@ -12,7 +12,7 @@ const row = (overrides: Partial<QuoteRow> = {}): QuoteRow => ({
   material: 'S925',
   amount: '¥1,280.00',
   status: '业务确认',
-  orderStatus: '未下发供应商',
+  orderStatus: '未下生产单',
   hasProductionOrder: false,
   image: null,
   submittedAt: '2026-09-01T09:00:00.000Z',
@@ -36,6 +36,21 @@ function view(overrides: Partial<QuoteListViewState> = {}): QuoteListViewState {
 }
 
 describe('quote list SSE patch', () => {
+  it('applies unordered progress and counts production membership only after an order exists', () => {
+    const existing = row()
+    const updated = { ...existing, customer: '更新客户' }
+    const result = applyQuoteListSseEvent(view(), { quote: updated })
+    assert.equal(result.type, 'apply')
+    if (result.type !== 'apply') return
+    assert.equal(result.rows[0].orderStatus, '未下生产单')
+    assert.equal(result.summary.productionOrdered, 0)
+    assert.equal(result.summary.sent, 0)
+    const ordered = applyQuoteListSseEvent({ ...view(), rows: result.rows, summary: result.summary }, {
+      quote: { ...updated, orderStatus: '已下生产单', hasProductionOrder: true },
+    })
+    assert.equal(ordered.type, 'apply')
+    if (ordered.type === 'apply') assert.equal(ordered.summary.productionOrdered, 1)
+  })
   it('reloads design membership from the server on live updates in every workflow status', () => {
     for (const status of ['业务确认', '报价审核', '审核通过', '退回业务']) {
       const existing = row({ status })

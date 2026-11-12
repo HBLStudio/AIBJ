@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { CheckCircle2, Download, Image, X } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Download, ExternalLink, Image, Loader2, MonitorDown, PlugZap, ShieldCheck, X } from 'lucide-react'
 import type { WpsOriginalImagesAccess } from './useWpsOriginalImages'
 import { WPS_HELPER_DOWNLOAD, WPS_HELPER_URL, WPS_HELPER_VERSION } from './productionWpsOriginalImages'
 import { UiButton } from './UiButton'
@@ -45,44 +45,65 @@ function WpsImageAccessDialog({ state, owner }: { state: WpsOriginalImagesAccess
   }
   const busy = state.authorizing || state.checking
   const updating = Boolean(state.installedVersion)
-  return createPortal(<div data-production-paste-preview={owner} className="ui-overlay fixed inset-0 z-[125] grid place-items-center p-4"
+  const connected = state.authorized && !updating
+  const status = updating ? '需要更新图片助手' : connected ? '已连接，可以开始粘贴' : state.authorizing ? '请在助手中确认网站' : state.checking ? '正在连接图片助手' : state.needsTrust ? '需要确认网站' : state.message ? '图片助手未连接' : '连接 WPS 原图粘贴'
+  const StatusIcon = busy ? Loader2 : connected ? CheckCircle2 : PlugZap
+  return createPortal(<div data-production-paste-preview={owner} className="ui-overlay fixed inset-0 z-[210] grid place-items-center p-4"
     onMouseDown={event => event.stopPropagation()} onPaste={event => event.stopPropagation()}
     onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget) state.close() }}>
-    <section ref={root} role="dialog" aria-modal="true" aria-labelledby={title} onKeyDown={trap} className="ui-dialog max-h-[85dvh] w-full max-w-[360px] overflow-y-auto rounded-panel border border-border bg-surface text-sm text-text shadow-panel">
-      <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-        <h2 id={title} className="flex items-center gap-2 font-semibold text-ink"><Image size={17} aria-hidden="true" />{updating ? '图片助手更新' : '图片助手'}</h2>
-        <button ref={dismiss} type="button" aria-label="关闭图片助手" onClick={state.close} className="grid size-8 place-items-center rounded-control text-muted hover:bg-surface-muted"><X size={17} /></button>
+    <section ref={root} role="dialog" aria-modal="true" aria-labelledby={title} onKeyDown={trap} className="ui-dialog flex max-h-[85dvh] w-full max-w-[448px] flex-col overflow-hidden rounded-panel border border-border bg-surface text-sm text-text shadow-panel">
+      <header className="flex shrink-0 items-start gap-3 border-b border-border px-5 py-5">
+        <span className="grid size-10 shrink-0 place-items-center rounded-card bg-brand-surface text-brand"><Image size={21} aria-hidden="true" /></span>
+        <div className="min-w-0 flex-1">
+          <h2 id={title} className="text-base font-semibold leading-6 text-ink">{updating ? '图片助手更新' : '图片助手'}</h2>
+          <p className="mt-1 text-sm leading-5 text-muted">将 WPS 原图直接粘贴到生产表格</p>
+        </div>
+        <button ref={dismiss} type="button" aria-label="关闭图片助手" onClick={state.close} className="grid size-8 shrink-0 place-items-center rounded-control text-muted hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"><X size={18} /></button>
       </header>
-      <div className="space-y-3 p-4 leading-6">
-        {updating ? <p>已检测到旧版图片助手，更新至{WPS_HELPER_VERSION}后即可继续使用。</p>
-          : state.authorized ? <p className="flex items-center gap-2 text-brand"><CheckCircle2 size={17} aria-hidden="true" />已连接，可直接粘贴WPS原图。</p>
-          : <p>首次安装并确认网站后，日常直接复制、粘贴，无需反复启用。</p>}
-        {state.message && <p role="status" className="break-words rounded-control bg-surface-muted px-3 py-2 text-xs leading-5">{state.message}</p>}
-        {updating ? <div className="space-y-2 text-xs leading-5">
-          <p>先退出旧版助手，再解压新版并运行「安装图片助手.cmd」。无需先卸载；更新保留已有设置，新增选项按安装提示确认。</p>
-          <a href={WPS_HELPER_URL} target="_blank" rel="noreferrer" className="block text-brand underline">打开旧版助手管理</a>
-        </div> : !state.authorized && <a href={WPS_HELPER_DOWNLOAD} download className="inline-flex items-center gap-1.5 text-brand underline underline-offset-4"><Download size={15} aria-hidden="true" />下载Windows图片助手</a>}
-        <details className="text-xs text-muted">
-          <summary className="cursor-pointer leading-6">安装说明与管理</summary>
-          <div className="mt-2 space-y-2 leading-5">
-            <p>解压后双击「安装图片助手.cmd」，确认随电脑启动及信任正式网站。浏览器询问本机网络权限时请选择允许。</p>
-            <p>只在你粘贴时读取本次WPS原图，不读取工作簿。可在助手管理中关闭开机启动、撤销信任或退出。</p>
-            <a href={WPS_HELPER_URL} target="_blank" rel="noreferrer" className="block text-brand underline">打开助手管理</a>
-            <button type="button" disabled={busy} onClick={() => void state.check()} className="mr-4 text-brand underline disabled:opacity-50">检查连接</button>
-            {state.authorized && <button type="button" disabled={busy} onClick={() => void state.authorize()} className="mr-4 text-brand underline disabled:opacity-50">重新确认网站</button>}
-            {state.authorized && <button type="button" disabled={state.checking} onClick={() => void state.revoke()} className="text-danger underline disabled:opacity-50">撤销本站信任</button>}
-            {state.authorizing && <button type="button" onClick={() => void state.revoke()} className="text-danger underline">取消网站确认</button>}
+      <div className="min-h-0 space-y-4 overflow-y-auto p-5 leading-6">
+        <div role="status" aria-busy={busy} className={`rounded-card border p-4 ${connected ? 'border-brand/20 bg-brand-surface' : 'border-border bg-surface-muted'}`}>
+          <div className="flex items-center gap-2 font-medium text-ink"><StatusIcon size={18} aria-hidden="true" className={`shrink-0 ${busy ? 'animate-spin' : ''} ${connected ? 'text-brand' : 'text-muted'}`} />{status}</div>
+          <p className="mt-2 break-words text-sm leading-6 text-muted">{updating ? `当前版本${state.installedVersion}，请更新至${WPS_HELPER_VERSION}。`
+            : connected ? '返回选中的图片格，直接粘贴 WPS 原图即可。'
+            : state.authorizing ? '在新打开的助手页面确认信任本站，完成后会自动连接。'
+            : state.checking ? '请稍候，正在检查助手及本站连接。'
+            : state.message.replace(/^图片助手未连接[。\s]*/, '') || '首次安装并信任本站后，日常直接复制、粘贴即可。'}</p>
+        </div>
+        {!connected && <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border p-4">
+          <div className="flex items-center gap-2.5"><MonitorDown size={21} aria-hidden="true" className="shrink-0 text-muted" /><div><p className="font-medium text-ink">Windows 图片助手</p><p className="text-sm text-muted">版本 {WPS_HELPER_VERSION}</p></div></div>
+          <a href={WPS_HELPER_DOWNLOAD} download aria-label={updating ? '下载更新' : '下载Windows图片助手'} className={`inline-flex min-h-9 items-center gap-1.5 rounded-control px-3 py-2 text-sm font-medium ${updating ? 'bg-brand text-white hover:bg-brand-hover' : 'border border-border text-brand hover:bg-brand-surface'}`}><Download size={15} aria-hidden="true" />{updating ? '下载更新' : '下载安装'}</a>
+        </div>}
+        {updating && <div className="space-y-2 text-sm leading-6">
+          <p>先退出旧版助手，再解压新版并运行「安装图片助手.cmd」。无需卸载，更新会保留已有设置。</p>
+          <a href={WPS_HELPER_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-brand underline underline-offset-4">打开旧版助手管理<ExternalLink size={14} aria-hidden="true" /></a>
+        </div>}
+        <details className="group rounded-card border border-border">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 font-medium text-ink [&::-webkit-details-marker]:hidden">{connected ? '连接管理' : '安装步骤与管理'}<ChevronDown size={16} aria-hidden="true" className="shrink-0 text-muted transition-transform group-open:rotate-180" /></summary>
+          <div className="space-y-4 border-t border-border px-4 py-4 text-sm leading-6">
+            {!connected && <ol className="space-y-3 text-text">
+              {['下载并解压安装包。', '双击「安装图片助手.cmd」，按需选择开机启动及信任正式网站，两项均可取消。', '浏览器询问本机网络权限时选择允许，再返回此处检查连接。'].map((step, index) => <li key={step} className="flex items-start gap-2.5"><span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand-surface text-xs font-semibold text-brand">{index + 1}</span><span>{step}</span></li>)}
+            </ol>}
+            <div className="space-y-2">
+              <a href={WPS_HELPER_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-brand underline underline-offset-4">打开助手管理<ExternalLink size={14} aria-hidden="true" /></a>
+              <p className="text-sm leading-6 text-muted">可管理开机启动、网站信任，或退出助手。</p>
+              {connected && <div className="flex flex-wrap gap-x-4 gap-y-2 pt-1">
+                <button type="button" disabled={busy} onClick={() => void state.authorize()} className="text-brand underline underline-offset-4 disabled:opacity-50">重新确认网站</button>
+                <button type="button" disabled={busy} onClick={() => void state.revoke()} className="text-danger underline underline-offset-4 disabled:opacity-50">撤销本站信任</button>
+              </div>}
+              {state.authorizing && <button type="button" onClick={() => void state.revoke()} className="text-danger underline underline-offset-4">取消网站确认</button>}
+            </div>
           </div>
         </details>
+        <p className="flex items-start gap-2 text-[13px] leading-5 text-muted"><ShieldCheck size={16} aria-hidden="true" className="mt-0.5 shrink-0" />仅在粘贴时读取本次 WPS 原图，不读取工作簿。</p>
+        {connected && state.message && !state.message.startsWith('已连接。') && <p className="text-sm leading-6 text-muted">{state.message}</p>}
       </div>
-      <footer className="flex justify-end gap-2 border-t border-border px-4 py-3">
-        <UiButton variant="secondary" onClick={state.close}>{state.authorized ? '完成' : '稍后处理'}</UiButton>
-        {updating && <a href={WPS_HELPER_DOWNLOAD} download className="inline-flex items-center rounded-control bg-brand px-3 py-2 text-sm font-medium text-white">下载更新</a>}
-        {!updating && !state.authorized && <UiButton variant="primary" disabled={busy} onClick={() => void (state.needsTrust ? state.authorize() : state.check())}>
-          {state.authorizing ? '等待网站确认…' : state.checking ? '正在连接…' : state.needsTrust ? '确认网站' : '检查连接'}
+      <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-surface-muted px-5 py-4">
+        <UiButton variant={connected ? 'primary' : 'secondary'} onClick={state.close}>{connected ? '完成' : '稍后处理'}</UiButton>
+        {!connected && <UiButton variant="primary" disabled={busy} onClick={() => void (!updating && state.needsTrust ? state.authorize() : state.check())}>
+          {busy && <Loader2 size={15} aria-hidden="true" className="animate-spin" />}
+          {state.authorizing ? '等待网站确认…' : state.checking ? '正在连接…' : updating ? '更新完成，检查连接' : state.needsTrust ? '确认网站' : '检查连接'}
         </UiButton>}
       </footer>
-      {updating && <div className="px-4 pb-3 text-right"><button type="button" disabled={busy} onClick={() => void state.check()} className="text-xs text-brand underline disabled:opacity-50">{state.checking ? '正在连接…' : '更新完成，检查连接'}</button></div>}
     </section>
   </div>, document.body)
 }

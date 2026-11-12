@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
@@ -173,18 +174,18 @@ for (const slot of ['sampleImages', 'moldImages'] as const) {
   })
 }
 
-test('ordinary attachments are rejected at 16MB while the client is still sending', async (t) => {
+test('ordinary attachments are rejected above 1024MB while the client is still sending', { timeout: 120_000 }, async (t) => {
   const f = await fixture(t, 'moldImages', { status: '待指派跟单员', role: 'sales' })
   const address = await f.listen()
   const boundary = 'production-limited-upload-boundary'
   const header = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="dxfFiles"; filename="drawing.dxf"\r\nContent-Type: application/octet-stream\r\n\r\n`)
-  const bytes = Buffer.alloc(16 * 1024 * 1024 + 1, 5)
+  const bytes = Buffer.alloc(16 * 1024 * 1024, 5)
   let request!: http.ClientRequest
   try {
     const response = await new Promise<{ status: number; body: string }>((resolve, reject) => {
       request = http.request(address + '/api/production-workspace/media-order', {
         method: 'PATCH',
-        headers: { cookie: 'test_session=test', 'content-type': `multipart/form-data; boundary=${boundary}`, 'content-length': header.length + bytes.length + 1024 * 1024 },
+        headers: { cookie: 'test_session=test', 'content-type': `multipart/form-data; boundary=${boundary}`, 'content-length': header.length + 65 * bytes.length + 1024 * 1024 },
       }, (response) => {
         let text = ''
         response.setEncoding('utf8')
@@ -193,9 +194,11 @@ test('ordinary attachments are rejected at 16MB while the client is still sendin
         response.on('error', reject)
       })
       request.on('error', reject)
-      request.setTimeout(5000, () => request.destroy(new Error('server did not reject during upload')))
+      request.setTimeout(60_000, () => request.destroy(new Error('server did not reject during upload')))
       request.write(header)
-      request.write(bytes)
+      void (async () => {
+        for (let count = 0; count < 65; count++) if (!request.write(bytes)) await once(request, 'drain')
+      })().catch(reject)
     })
     assert.equal(response.status, 413, response.body)
     assert.equal(JSON.parse(response.body).error, 'production_order_attachment_too_large')

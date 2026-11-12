@@ -53,7 +53,7 @@ export function useWpsOriginalImages() {
       const version = generation.current
       const controller = new AbortController()
       operations.current.add(controller)
-      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(22_000)])
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10 * 60_000)])
       try {
         if (suspended.current) throw new WpsHelperError('本站连接已暂停，请在图片助手中确认后重新粘贴。', 401)
         let active = tokenRef.current

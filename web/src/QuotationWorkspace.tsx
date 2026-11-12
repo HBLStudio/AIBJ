@@ -192,7 +192,7 @@ export function QuotationWorkspace({ canCreateQuote = true, canSubmitReview = fa
             : column.type === 'number'
               ? 'number'
               : 'text'
-      map.set(column.id, { field: column.id, type, options: column.id === 'status' ? quoteStatusOptions : column.id === 'orderStatus' ? ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核', '工费报价处理中', '工费待审核', '工费审核通过', '工费退回报价', '工费退回跟单', '已下生产单'] : [] })
+      map.set(column.id, { field: column.id, type, options: column.id === 'status' ? quoteStatusOptions : column.id === 'orderStatus' ? ['未下生产单', '未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核', '工费报价处理中', '工费待审核', '工费审核通过', '工费退回报价', '工费退回跟单', '已下生产单'] : [] })
     }
     const statusMeta = map.get('status')
     map.set('status', {

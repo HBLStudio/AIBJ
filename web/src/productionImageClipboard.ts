@@ -1,5 +1,6 @@
 import { PRODUCTION_CLIPBOARD_MAX_CELLS, PRODUCTION_CLIPBOARD_MAX_ROWS, validateProductionClipboardSize } from './productionClipboardData'
 import { isWpsOriginalReference } from './productionWpsOriginalImages'
+import { PRODUCTION_IMAGE_MAX_BYTES, PRODUCTION_IMAGE_HTML_MAX_CHARACTERS } from '../../shared/production-image-limits'
 
 type Position = { row: number; column: number }
 type ImageCell = Position & { files: File[] }
@@ -7,14 +8,14 @@ type Issue = Position & { reason: string }
 type ImageGroup = { sources: string[] }
 type SourceCell = Position & { height: number; width: number; groups: ImageGroup[]; unsupported?: string }
 export type ProductionImageClipboardResult = { images: ImageCell[]; issues: Issue[]; notice?: string }
-const MAX_BYTES = 16 * 1024 * 1024
-const MAX_HTML = 24 * 1024 * 1024
+const MAX_BYTES = PRODUCTION_IMAGE_MAX_BYTES
+const MAX_HTML = PRODUCTION_IMAGE_HTML_MAX_CHARACTERS
 const IMAGE_NODES = 'img,v\\:imagedata,imagedata'
 const OBJECT_NODES = 'svg,object,iframe,embed,canvas,video'
 const MARKERS = `${IMAGE_NODES},${OBJECT_NODES},v\\:shape,v\\:rect`
 const imageType = (type: string) => /^image\/(?:png|jpe?g|gif|webp|bmp|avif|svg\+xml|tiff|x-icon|vnd\.microsoft\.icon)$/i.test(type)
 function fail(message: string): never { throw new Error(message) }
-const capacity = () => fail('本次提取图片总大小超过 16MB，请分批复制')
+const capacity = () => fail('本次粘贴图片总大小超过 1024MB，请分批复制')
 const sourceOf = (node: Element) => (node.getAttribute('src') || node.getAttribute('o:href') || node.getAttribute('href') || '').trim()
 
 /** A file list is an unordered snapshot. Only a unique explicit filename establishes an association. */
@@ -82,7 +83,7 @@ export function productionClipboardInlineFile(source: string, remaining = MAX_BY
       bytes = bytes.slice(0, offset)
     }
   } catch (error) {
-    if (error instanceof Error && error.message.includes('16MB')) throw error
+    if (error instanceof Error && error.message.includes('1024MB')) throw error
     return fail('内嵌图片编码无效，请重新复制')
   }
   const extension = match[1]!.split('/')[1]!.replace('jpeg', 'jpg').replace('svg+xml', 'svg')
@@ -222,7 +223,7 @@ export async function resolveProductionImageClipboard(data: { text: string; html
   let sources: SourceCell[] = []
   try {
     validateProductionClipboardSize(grid)
-    if (html.length > MAX_HTML) fail('剪贴板图片内容过大，请分批复制')
+    if (html.length > MAX_HTML) fail('剪贴板图片编码及表格内容超过 1536M 字符，请分批复制（原图合计最多 1024MB）')
     if (html) sources = sourceCells(html, grid)
   } catch (error) { return rejectAll(error instanceof Error ? error.message : '无法解析剪贴板图片位置，请重新复制') }
   if (!sources.length) {

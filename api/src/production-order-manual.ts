@@ -222,7 +222,7 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
       await client.query(
         `INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source)
          VALUES ($1, $2, 'production_order.create_manual', 'production_order', $3, '{}'::jsonb, $4, 'web')`,
-        [session.userId, session.actingAsRole ?? null, orderId, { createMethod: 'manual', sku: parsed.data.sku, ...(laborEntryRole ? { workflowEntry: 'labor', creationRole: laborEntryRole } : {}) }],
+        [session.userId, session.actingAsRole ?? null, orderId, { createMethod: 'manual', sku: parsed.data.sku, assignmentCompleted: Boolean(!laborEntryRole && parsed.data.handlerId), ...(laborEntryRole ? { workflowEntry: 'labor', creationRole: laborEntryRole } : {}) }],
       )
       if (idempotencyKey) await client.query('UPDATE manual_production_order_import_requests SET order_ids = $2 WHERE idempotency_key = $1', [idempotencyKey.trim(), [orderId]])
       await client.query('COMMIT')

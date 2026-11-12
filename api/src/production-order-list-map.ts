@@ -105,6 +105,7 @@ export function mapProductionListRow(row: ProductionListRow, input: { roles: Set
   return {
     ...productionListExtraValues(row.id, row.list_payload, canSeeSupplier, canSeeConfirmedLaborFee),
     designSourceSync: productionDesignSyncActive(productionPayloadObject(row.list_payload), row.salesperson_union_id, row.handler_union_id),
+    finalConfirmationFromCad: productionPayloadObject(row.list_payload).finalConfirmationFromCad === true,
     ...(access.sameOwnerAccess ? { sameOwnerAccess: access.sameOwnerAccess } : {}),
     id: row.id,
     rowHeight: productionRowHeight(row.row_height),

@@ -1,3 +1,4 @@
+import { PRODUCTION_IMAGE_MAX_BYTES } from '../../shared/production-image-limits'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -87,7 +88,7 @@ export default function ProductionTableFieldPanel({ field, label, record, access
     try {
       if (body.action === 'confirm_supplier') {
         const latest = await requestJson<ProductionDetail>('/api/production-workspace/' + encodeURIComponent(record.id))
-        const message = productionFinalConfirmationImagesError(latest.finalConfirmationImages ?? [], files)
+        const message = productionFinalConfirmationImagesError(latest.finalConfirmationImages ?? [], files, latest.finalConfirmationFromCad || latest.designSourceSync)
         if (message) throw new Error(message)
         if (files.length) {
           const uploadBody = new FormData()
@@ -107,7 +108,7 @@ export default function ProductionTableFieldPanel({ field, label, record, access
   const addFiles = (incoming: File[]) => {
     const next = [...files, ...incoming]
     if (next.length + (uploadSlot === 'cadImages' ? 0 : attachments.length) > 10) { setError('每个附件栏最多保存 10 个文件。'); return }
-    if (next.reduce((sum, file) => sum + file.size, 0) > 16 * 1024 * 1024) { setError('本次上传文件合计不能超过 16 MB。'); return }
+    if (next.reduce((sum, file) => sum + file.size, 0) > PRODUCTION_IMAGE_MAX_BYTES) { setError('本次上传文件合计不能超过 1024MB。'); return }
     if (uploadSlot !== 'dxfFiles' && next.some((file) => !file.type.startsWith('image/'))) { setError('此栏仅支持图片文件。'); return }
     setFiles(next); setError(null); setSaved(false)
   }
@@ -129,7 +130,7 @@ export default function ProductionTableFieldPanel({ field, label, record, access
           {action === 'confirm_mold' && <ProductionMoldConfirmation detail={detail} />}
           {(field === 'cadResult' ? detail.cadImages : field === 'sampleResult' ? detail.sampleImages : [])?.map((file) => <a key={file.fileToken} href={file.url} target="_blank" rel="noreferrer" className="inline-block max-w-full rounded border border-[#dfe9e5] p-2 text-sm text-[#087f68] underline">{file.name}</a>)}
           {action === 'confirm_order' ? <ProductionConfirmOrderDialog count={1} busy={busy} actionError={error} initialValues={{ orderType: detail.orderType, urgency: detail.urgency, orderQuantity: detail.orderQuantity, handlerId: detail.handler?.unionId, ...assignmentWorkflowValues(detail.payload) }} onConfirm={(input) => { void runAction({ action: 'confirm_order', ...input }) }} />
-            : action === 'confirm_supplier' ? <ProductionConfirmSupplierDialog finalImages={{ images: detail.finalConfirmationImages ?? [], files, onFiles: setFiles, sourceSynced: detail.designSourceSync }} initialValues={{ supplier: detail.supplier, quoterUnionId: detail.quoter?.unionId, ...(typeof payload.skipLaborConfirmation === 'boolean' ? { needLaborConfirmation: !payload.skipLaborConfirmation } : {}) }} busy={busy} actionError={error} onConfirm={(input) => { void runAction({ action: 'confirm_supplier', ...input }) }} />
+            : action === 'confirm_supplier' ? <ProductionConfirmSupplierDialog finalImages={{ images: detail.finalConfirmationImages ?? [], files, onFiles: setFiles, sourceSynced: detail.finalConfirmationFromCad || detail.designSourceSync }} initialValues={{ supplier: detail.supplier, quoterUnionId: detail.quoter?.unionId, ...(typeof payload.skipLaborConfirmation === 'boolean' ? { needLaborConfirmation: !payload.skipLaborConfirmation } : {}) }} busy={busy} actionError={error} onConfirm={(input) => { void runAction({ action: 'confirm_supplier', ...input }) }} />
               : action && ['confirm_cad', 'confirm_mold', 'confirm_sample', 'confirm_remake', 'confirm_void', 'submit_cad'].includes(action) ? <ProductionDetailActions detail={{ ...detail, actions: [action] }} action={action} locked={busy} error={error} mobileClient={false} hasUnsavedChanges={false} ready={{ cad: Boolean(detail.cadImages?.length), samplePhoto: false, sampleVideo: false, moldPhoto: false, moldVideo: false }} onAction={runAction} onOpen={() => setError(null)} />
                 : <p className="text-sm text-[#708189]">{action === 'submit_sample_photos' || action === 'submit_mold_photos' ? '此环节需使用手机采集照片和视频，请在原流程办理。' : '当前环节或身份没有此列的可办理操作。'}</p>}
           {action === 'submit_cad' && !detail.cadImages?.length && <p className="text-sm text-[#708189]">请先在表格「CAD 图」栏上传图纸。</p>}

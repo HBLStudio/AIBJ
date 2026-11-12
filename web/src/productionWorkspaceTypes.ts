@@ -16,6 +16,7 @@ export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(t
   actions?: string[]
   sameOwnerAccess?: ProductionSameOwnerAccess
   designSourceSync?: boolean
+  finalConfirmationFromCad?: boolean
   businessId?: string | null
   feishuRecordId: string | null
   mabangOrder?: string | null
@@ -173,7 +174,7 @@ export const productionFields: WorkspaceField[] = [
   productionField('createMethod', '创建方式', 'text', 112),
   productionField('createdAt', '创建时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   productionField('updatedAt', '更新时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
-  productionField('pushedAt', '流程更新时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
+  productionField('pushedAt', '业务指派跟单时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   productionField('recordId', '记录编号', 'text', 168),
 ]
 

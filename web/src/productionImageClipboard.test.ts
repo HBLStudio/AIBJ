@@ -14,6 +14,17 @@ test('standalone files remain one group in a sole source cell', async () => {
   assert.deepEqual(result, { images: [{ row: 0, column: 0, files }], issues: [] })
 })
 
+test('one paste accepts exactly 1024MB and rejects the first extra byte without changing its target', async () => {
+  const { resolveProductionImageClipboard } = await parser()
+  const file = Object.defineProperty(new File(['x'], '原图.png', { type: 'image/png' }), 'size', { value: 1024 * 1024 * 1024 })
+  const result = await resolveProductionImageClipboard({ text: '', html: '', files: [file] }, [['原图']])
+  assert.equal(result.images[0]?.files[0], file)
+  assert.deepEqual(result.issues, [])
+  const exceeded = await resolveProductionImageClipboard({ text: '', html: '', files: [file, new File(['x'], '多余.png', { type: 'image/png' })] }, [['原图']])
+  assert.deepEqual(exceeded.images, [])
+  assert.match(exceeded.issues[0]!.reason, /1024MB.*保留原图/)
+})
+
 test('standalone files never get distributed over a multi-cell source grid', async () => {
   const { resolveProductionImageClipboard } = await parser()
   const files = [new File(['a'], 'image.png', { type: 'image/png' })]
@@ -54,7 +65,7 @@ test('only same-origin protected media routes and local blob URLs are fetchable'
 test('file limits fail the whole source cell and never mutate the supplied snapshot', async () => {
   const { resolveProductionImageClipboard } = await parser()
   for (const files of [
-    [new File([new Uint8Array(16 * 1024 * 1024 + 1)], '大图.png', { type: 'image/png' })],
+    [Object.defineProperty(new File(['x'], '大图.png', { type: 'image/png' }), 'size', { value: 1024 * 1024 * 1024 + 1 })],
     Array.from({ length: 11 }, (_, i) => new File(['a'], `${i}.png`, { type: 'image/png' })),
     [new File(['x'], '文档.txt', { type: 'text/plain' })],
     [new File([], '空图.png', { type: 'image/png' })],
@@ -88,8 +99,8 @@ test('inline empty and malformed payloads fail explicitly, and declared or strea
   for (const value of ['data:image/png;base64,', 'data:image/png;base64,   ', 'data:image/png;base64,%%%', 'data:image/png;base64,A', 'data:image/png;base64,AQ=', 'data:image/png,%ZZ', 'data:text/plain;base64,AQID']) {
     assert.throws(() => decode(value), /图片|编码|格式/, value)
   }
-  assert.throws(() => decode('data:image/png;base64,AQID', 2), /16MB/)
-  assert.throws(() => decode('data:image/png,%01%02%03', 2), /16MB/)
+  assert.throws(() => decode('data:image/png;base64,AQID', 2), /1024MB/)
+  assert.throws(() => decode('data:image/png,%01%02%03', 2), /1024MB/)
   const bytes = await decode('data:image/png,%01%02%FF').arrayBuffer()
   assert.deepEqual(Array.from(new Uint8Array(bytes)), [1, 2, 255])
 })

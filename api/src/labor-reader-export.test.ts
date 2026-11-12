@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
+import ExcelJS from 'exceljs'
 import {
   exportLaborReaderRecords,
   MAX_LABOR_READER_EXPORT_RECORDS,
@@ -54,6 +55,32 @@ function approvedRow(overrides: Partial<LaborQueryRow> = {}): LaborQueryRow {
     ...overrides,
   } as LaborQueryRow
 }
+
+test('reader export writes existing and historical notes together in the actual template cell', async () => {
+  const businessNote = '先加急做一件样品，确认样品后再下大货单'
+  const historicalNote = '工费不含厚金电镀费，等实际电镀出来再添加'
+  const approved = approvedRow({
+    legacy_labor_id: 'recvrHoj087LwT',
+    fields: { SKU: 'GSN2584-14K-22-2.5U', 业务备注: [{ text: businessNote, type: 'text' }], 报价备注: historicalNote, 跟单备注: '跟单说明\n第二行' },
+  })
+  const pool = {
+    async query(sql: string) {
+      if (sql.includes('labor_detail_sets')) return { rows: [] }
+      if (sql.includes('FROM labor_fee_confirmations')) return { rows: [approved] }
+      return { rows: [] }
+    },
+  }
+  const result = await exportLaborReaderRecords(pool as never, {} as never, {
+    recordIds: ['lab-1'], roles: new Set(['labor_fee_reader']), unionId: 'on-reader', userId: null,
+  })
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(result.buffer as never)
+  const sheet = workbook.worksheets[0]!
+  assert.equal(sheet.getCell('J1').value, '备注')
+  assert.equal(sheet.getCell('J2').value, `${businessNote}\n${historicalNote}\n跟单说明\n第二行`)
+  assert.equal(sheet.getCell('D2').value, 'GSN2584-14K-22-2.5U')
+  assert.equal(sheet.getCell('H2').value, 12)
+})
 
 test('exportLaborReaderRecords writes audit and workbook for reader roles', async () => {
   const audits: string[] = []

@@ -15,9 +15,9 @@ const salesUpload = '业务负责人或超级管理员在待指派跟单员时�
 const sourceOnly = '列表只读，由来源资料或系统维护。'
 
 export const productionColumnHelp: Record<string, FieldHelp> = {
-  image: { meaning: '用于识别产品的生产单图片。', values: '图片附件，可预览和下载；新增图片每类最多 10 个，单文件及本次新增附件合计不超过 16MB。', edit: salesUpload },
+  image: { meaning: '用于识别产品的生产单图片。', values: '图片附件，可预览和下载；新增图片每类最多 10 个，单文件及本次新增附件合计不超过 1024MB。', edit: salesUpload },
   mabangOrder: { meaning: '生产单关联的马帮单号。', values: '文本，最多 200 字，可清空；文字“0”按单号保留。', edit: '本单业务负责人（业务员、设计开发或报价员）或超级管理员具备业务资料编辑权限时，可随时修改，包括已完成或已作废的生产单。' },
-  sku: { meaning: '分两行对照业务 SKU 和跟单 SKU，只读展示。', values: '第一行显示业务 SKU，第二行显示跟单 SKU；仍按当前阅读权限及下单状态控制可见范围。暂不可阅读且跟单 SKU 已填写时，第二行显示 ******；未填写显示 —，文字“0”保留。', edit: '此列只读，不支持直接编辑、粘贴、清空或填充；维护来源资料请使用具备权限的「业务 SKU」或「跟单 SKU」字段。' },
+  sku: { meaning: '仅在生产列表上下对照两项 SKU；蓝色内容标签为业务、绿色内容标签为跟单。', values: '上方业务 SKU、下方跟单 SKU，各自换行，标签只显示编码内容；工费审核、合同下单及导出仍使用原有单个 SKU。仍按当前阅读权限及下单状态控制可见范围。暂不可阅读且跟单 SKU 已填写时，下方显示 ******；未填写显示 —，文字“0”保留。', edit: '此列只读，不支持直接编辑、粘贴、清空或填充；维护来源资料请使用具备权限的「业务 SKU」或「跟单 SKU」字段。' },
   businessSku: { meaning: '业务负责人填写的产品编码。', edit: salesEdit },
   followerSku: { meaning: '跟单产品编码；设计开发同步单随业务 SKU 更新。', edit: followerEdit + '设计开发同步单只读，请维护业务 SKU。' },
   productionRequirements: { meaning: '业务负责人填写的产品制作要求。', values: '多行文本，最多 8000 字。', edit: salesEdit },
@@ -50,17 +50,17 @@ export const productionColumnHelp: Record<string, FieldHelp> = {
   gramWeight: { meaning: '产品资料中的克重。', values: '不小于 0 的数字，单位为克，可为空。', edit: salesEdit },
   castingWeight: { meaning: '产品资料中的倒模重量。', values: '不小于 0 的数字，单位为克，可为空。', edit: salesEdit },
   importedTotal: { meaning: '原表导入的合计参考，不参与当前业务金额计算。', values: '保留来源文本，不自动重新计算。', edit: sourceOnly },
-  customerLogos: { meaning: '客户提供的 LOGO 图片资料。', values: '图片附件，可预览和下载；每类最多 10 个，单文件及本次新增附件合计不超过 16MB。', edit: salesUpload },
-  dxfFiles: { meaning: '归入镭射 DXF 分类的生产文件。', values: '附件，不限制扩展名或 MIME；每类最多 10 个，单文件及本次新增附件合计不超过 16MB。', edit: salesUpload },
+  customerLogos: { meaning: '客户提供的 LOGO 图片资料。', values: '图片附件，可预览和下载；每类最多 10 个，单文件及本次新增附件合计不超过 1024MB。', edit: salesUpload },
+  dxfFiles: { meaning: '归入镭射 DXF 分类的生产文件。', values: '附件，不限制扩展名或 MIME；每类最多 10 个，单文件及本次新增附件合计不超过 1024MB。', edit: salesUpload },
   packagingImages: { meaning: '关联资料中的包装图片。', values: '图片附件，可预览和下载。', edit: sourceOnly },
   cadImages: { meaning: '跟单提交的 CAD 图纸或文件版本。', values: '沿用 CAD 上传入口的附件规则，可预览或下载。', edit: '当前跟单员或超级管理员在提交工费审核前，具备跟单资料编辑权限可上传、替换或删除。' },
   sampleImages: { meaning: '当前生产单由跟单提交的产品影像，包含样品或大货的照片和视频；流程推进后仍可查看。', values: '图片或视频附件，可预览和下载；没有附件时显示为空。', edit: '此列只读；本单跟单员通过手机「跟单提交产品影像」办理上传，沿用原负责人、设备和阶段限制。' },
   moldImages: { meaning: '当前生产单已提交的版种影像，流程推进后仍可查看。', values: '图片或视频附件，可预览和下载；没有附件时显示为空。', edit: '此列只读；本单跟单员使用手机提交版种照片和视频，本单业务员确认后进入跟单提交产品影像。' },
-  finalConfirmationImages: { meaning: '供应商确认所需图片；设计开发同步单随 CAD 图更新。', values: '必填，仅图片附件，可预览和下载；每单最多 10 个，单文件及本次新增附件合计不超过 16MB。', edit: '设计开发同步单只读，请维护 CAD 图。其他生产单由当前被指派跟单员或超级管理员具备跟单资料编辑权限时，在任意流程阶段添加或移除，包括已完成或已作废记录。' },
+  finalConfirmationImages: { meaning: '供应商确认所需图片；设计开发同步单随 CAD 图更新。', values: '必填，仅图片附件，可预览和下载；每单最多 10 个，单文件及本次新增附件合计不超过 1024MB。', edit: '设计开发同步单只读，请维护 CAD 图。其他生产单由当前被指派跟单员或超级管理员具备跟单资料编辑权限时，在任意流程阶段添加或移除，包括已完成或已作废记录。' },
   createMethod: { meaning: '生产单的创建来源分类。', values: '人工创建、系统创建；报价系统、涨价和样品转大货归为系统创建。', edit: '只读，由系统记录。' },
   createdAt: { meaning: '生产单在系统中创建的时间。', values: '按北京时间展示的日期和时间。', edit: '只读，由系统记录。' },
   updatedAt: { meaning: '本地生产单记录最近一次更新的时间，包括系统同步等更新。', values: '按北京时间展示到秒；缺失时显示“—”，不使用创建时间代替。', edit: '只读，由系统记录，不能手动填写或清空。' },
-  pushedAt: { meaning: '生产单最近一次流程节点更新的时间（北京时间）。', values: '读取已保存的流程办理历史，含新建、退回、工费审核及合同流转；普通资料修改和通知重试不刷新。历史无流程记录显示“—”。', edit: '只读，由系统记录，不能手动填写或清空。' },
+  pushedAt: { meaning: '业务首次完成指派跟单流程的时间（北京时间），后续改派或重办不刷新。', values: '读取本生产单首次成功完成业务指派跟单的历史记录；只选择或保存跟单员不计时。创建时自动完成指派的采用该次成功记录；缺少可核对历史时显示“—”。', edit: '只读，由系统记录，不能手动填写或清空。' },
   recordId: { meaning: '用于定位生产单的记录编号。', values: '优先生产单业务编号，其次飞书关联记录编号，最后为本地记录编号。', edit: '只读，由系统生成或关联。' },
 }
 

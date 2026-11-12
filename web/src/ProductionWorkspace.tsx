@@ -1,9 +1,11 @@
 import { ProductionTableBody } from './ProductionTableBody'
+import { ProductionBatchSubmitButton } from './ProductionBatchSubmitButton'
 import { ProductionCopyDialog } from './ProductionCopyDialog'
 import { useProductionNotificationNavigation } from './useProductionNotificationNavigation'
 import { ProductionNotificationNotice } from './ProductionNotificationNotice'
 import { WorkspaceListConditions } from './WorkspaceListConditions'
 import { ProductionDraftBar } from './ProductionDraftBar'
+import { ProductionToolbarActions } from './ProductionToolbarActions'
 import { useProductionDraftTransition } from './useProductionDraftTransition'
 import { ProductionPersonalViews } from './ProductionPersonalViews'
 import type { ProductionViewState } from './productionSavedViews'
@@ -27,6 +29,7 @@ import { ProductionCustomExportButton } from './ProductionCustomExportButton'
 import { ProductionTableSaveStatus } from './ProductionEditableCell'
 import { useProductionTableEditing } from './useProductionTableEditing'
 import { ProductionOnboarding } from './ProductionOnboarding'
+import { ProductionProcessGuide } from './ProductionProcessGuide'
 import { ProductionPasteFeedback } from './ProductionPasteFeedback'
 import { ProductionCellClearFeedback } from './ProductionCellClearFeedback'
 import { useProductionTableFill } from './useProductionTableFill'
@@ -40,6 +43,7 @@ import { useProductionComments } from './useProductionComments'
 import { canSeeProductionConfirmedLaborFee } from '../../shared/production-list-fields'
 import { isMobileProductionClient } from '../../shared/production-media'
 import { WorkspaceRecordTableHead } from './WorkspaceRecordTableHead'
+import { WorkspaceTableScroller } from './WorkspaceTableScroller'
 import { ProductionColumnHelpTooltip } from './ProductionColumnHelpTooltip'
 import { productionColumnHeaderClassName } from './productionColumnOwnership'
 import { workspaceRefreshMessage } from './workspaceRefreshMessage'
@@ -135,6 +139,7 @@ function DesktopProductionWorkspace({
     const conditions = productionListConditions(storedFilters, storedSort, previous?.permissions, roleCodes)
     const params = workspaceListSearchParams({ page, pageSize, query, status: view, ...conditions })
     params.set('view', view)
+    if (activePersonalViewId !== null) params.set('sortScope', 'personal')
     if (category) params.set('category', category)
     return `/api/production-workspace?${params}`
   }, setPage)
@@ -172,7 +177,7 @@ function DesktopProductionWorkspace({
   const leaveWarning = useUnsavedChangesWarning(editing.hasUnsaved)
   const [actionRecord, setActionRecord] = useState<{ record: ProductionListRecord; task: ProductionRowTask } | null>(null)
   const baseEditAccess = useMemo(() => ({ permissions: data?.permissions, roleCodes, unionId: currentUnionId }), [data?.permissions, roleCodes, currentUnionId])
-  const tableChoices = useProductionTableChoices(baseEditAccess)
+  const tableChoices = useProductionTableChoices(baseEditAccess, records)
   const editAccess = useMemo(() => ({ ...baseEditAccess, choices: tableChoices.choices }), [baseEditAccess, tableChoices.choices])
   useProductionAttachmentPaste(tableRef, records, editAccess, editing.attachments, editing.batchSaving || editing.saving > 0)
   const fill = useProductionTableFill(records, editAccess, editing, tableRef)
@@ -275,13 +280,15 @@ function DesktopProductionWorkspace({
             />}
             action={<div data-production-onboarding="fields" className="production-field-controls flex items-center gap-2"><WorkspaceFieldControls fieldClassName={productionColumnHeaderClassName} fields={availableFields} columnOrder={availableColumnOrder} visibleFieldIds={visibleFieldIds} frozenFieldIds={frozenFieldIds} onToggle={toggleColumn} onToggleFrozen={toggleFrozenField} onLocate={locateColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultProductionColumnOrder); setVisibleFieldIds(defaultProductionVisibleFields); setFrozenFieldIds([...defaultProductionFrozenFieldIds]); columnWidths.reset() }} /></div>}
           />
-          <WorkspaceBatchBar label="批量生产单操作" end={<div className="flex shrink-0 items-center gap-2 self-end md:self-auto"><ProductionOnboarding unionId={currentUnionId} ready={Boolean(data) && !loading} />{showManualCreate && <UiButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</UiButton>}</div>}>
+          <WorkspaceBatchBar label="批量生产单操作" end={<div className="flex shrink-0 items-center gap-2 self-end md:self-auto"><ProductionProcessGuide /><ProductionOnboarding unionId={currentUnionId} ready={Boolean(data) && !loading} />{showManualCreate && <UiButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</UiButton>}</div>}>
+            <ProductionToolbarActions selectedCount={selectedIds.size}>
             {canUseProductionCustomExport(roleCodes) && <div data-production-onboarding="custom-export"><ProductionCustomExportButton ready={Boolean(data)} selectedIds={selectedIds} selecting={headerSelection.busy} visibleFieldIds={visibleColumns.map((field) => field.id)} canSeeSupplier={canSeeSupplier} canSeeConfirmedLaborFee={canSeeConfirmedLaborFee} /></div>}
             {canSeeSupplier && canExportProductionInventory(roleCodes) && <ProductionInventoryExportButton selectedIds={selectedIds} selecting={headerSelection.busy} />}
+            <ProductionBatchSubmitButton selectedIds={selectedIds} disabled={loading || headerSelection.busy || editing.batchSaving || editing.saving > 0} onRequestOpen={run => transition.request(run, 'action')} onSaved={async () => { setCommentsRefreshKey(value => value + 1); await reload() }} />
             <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} progress={headerSelection.progress} onClear={headerSelection.clear} />
+            </ProductionToolbarActions>
+            <ProductionDraftBar editing={editing} />
           </WorkspaceBatchBar>
-          <ProductionDraftBar editing={editing} />
-          {loading && <p role="status" className="mt-2 text-xs text-brand">{listQuery.hasCurrentResult ? '正在刷新生产单，当前显示上次读取结果。' : '正在查询生产单…'}</p>}
           <ProductionTableSaveStatus editing={editing} fill={fill} onLocate={issueNavigation.locate} />
           {issueNavigation.message && <p role="status" className="mt-2 text-xs text-brand">{issueNavigation.message}</p>}
           <ProductionPasteFeedback state={cellSelection.paste} />
@@ -293,7 +300,7 @@ function DesktopProductionWorkspace({
           {error && <div role="alert" className="mt-3 flex items-center justify-between gap-3 text-sm text-danger"><span>{workspaceRefreshMessage(error, records.length > 0)}</span><UiButton size="sm" onClick={() => void reload()}>重试</UiButton></div>}
         </div>
         <div className={`mt-2 ${listLayout.tableCard}`}>
-          <div ref={tableRef} data-page-vertical-scroll={listPageVerticalScroll ? 'true' : 'false'} onScroll={onTableScroll} className="min-h-0 flex-1 overflow-auto">
+          <WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={listPageVerticalScroll} onScroll={onTableScroll}>
             <table data-production-custom-frozen={hasCustomFrozenFieldSelection || undefined} className="production-workspace-table w-full table-fixed text-[13px]" style={{ width: tableMinWidth, minWidth: tableMinWidth }} onFocusCapture={(event) => { if (event.target instanceof HTMLTableCellElement) event.target.querySelector<HTMLElement>('[data-production-input-sink]')?.focus({ preventScroll: true }) }} onCopy={cellSelection.onCopy} onPaste={cellSelection.onPaste} onKeyDownCapture={cellSelection.onKeyDownCapture} onClickCapture={cellSelection.onClickCapture} onDoubleClick={cellSelection.onDoubleClick} onCompositionStartCapture={cellSelection.onCompositionStartCapture}>
               <colgroup>
                 <col style={{ width: 44 }} />
@@ -305,7 +312,7 @@ function DesktopProductionWorkspace({
               <ProductionTableBody records={records} visibleColumns={visibleColumns} editAccess={editAccess} rowHeights={rowHeights} cellSelection={cellSelection} editing={editing} fill={fill} frozenColumns={frozenColumns} selectedIds={selectedIds} focusedRow={focusedCell?.record.id} focusedField={focusedCell?.field} page={page} pageSize={pageSize} selectOnlyFromCheckboxColumn={selectOnlyFromCheckboxColumn} selectCommentRecord={selectCommentRecord} toggleOne={toggleOne} showManualCreate={showManualCreate} roleCodes={roleCodes} currentUnionId={currentUnionId} actionsExpanded={actionColumn.expanded} onCopy={(id) => transition.request(() => setCopyId(id), 'action')} onAction={(record, task) => transition.request(() => setActionRecord({ record, task }), 'action')} />
             </table>
             {!records.length && !error && <p className="px-4 py-14 text-center text-sm text-[#607078]">{loading ? <LoadingStatus>正在加载生产单...</LoadingStatus> : '当前没有符合条件的生产单。'}</p>}
-          </div>
+          </WorkspaceTableScroller>
           <WorkspacePagination page={page} pageSize={pageSize} total={total} loading={loading} error={error} unavailable={!listQuery.hasCurrentResult} disabled={!listQuery.hasCurrentResult} onPageChange={setPage} onPageSizeChange={(next) => { setPageSize(next); setPage(1) }} />
         </div>
       </section>

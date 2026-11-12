@@ -423,6 +423,56 @@ img { display: block; }
   gap: 8px;
 }
 
+.production-workbench .production-toolbar-secondary-trigger {
+  display: none;
+}
+
+/* Secondary actions share a menu while narrow windows show the edit controls. */
+@media (max-width: 1100px) {
+  .production-workbench [data-workspace-batch-bar],
+  .production-workbench [data-workspace-action-bar] {
+    gap: 6px;
+  }
+
+  .production-workbench [data-workspace-batch-bar] button:not(.production-draft-inline button) {
+    padding-inline: 10px;
+  }
+
+  .production-draft-inline {
+    gap: 4px;
+  }
+
+  .production-workbench [data-workspace-batch-bar]:has(.production-draft-inline) .production-toolbar-secondary-trigger {
+    display: inline-flex;
+  }
+
+  .production-workbench [data-workspace-batch-bar]:has(.production-draft-inline) .production-toolbar-secondary-content {
+    display: none;
+  }
+
+  .production-workbench [data-workspace-batch-bar]:has(.production-draft-inline) .production-toolbar-secondary-content[data-open] {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 40;
+    display: flex;
+    min-width: 160px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 6px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-surface);
+    box-shadow: 0 8px 24px #0002;
+  }
+
+  .production-toolbar-secondary-content[data-open] button {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
 .production-workspace-table th {
   color: #536872;
 }

@@ -14,6 +14,8 @@ export const manualProductionNumberFields = {
 } as const
 
 export const manualProductionErrorMessages: Record<string, string> = {
+  production_order_final_confirmation_from_cad_readonly: '设计开发生产单的最终确认图片使用本单 CAD 图，不能单独修改；请在 CAD 图中维护。',
+  production_order_final_confirmation_cad_required: '请先在 CAD 图中保存图片，最终确认图片将自动同步。',
   production_order_synced_fields_readonly: '跟单 SKU、跟单生产要求和最终确认图片自动同步，不能单独修改；请维护对应的业务 SKU、业务生产要求或 CAD 图。',
   production_order_creation_role_invalid: '请选择当前身份有权使用的建单身份。',
   production_order_identity_field_invalid: '包含不属于当前建单身份的字段，请切换身份后重试。',

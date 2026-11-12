@@ -20,7 +20,8 @@ for (const scenario of [
       return new Response(JSON.stringify({ tenant_access_token: 'test-tenant' }))
     }
     assert.equal(new URL(String(input)).searchParams.get('user_id_type'), 'union_id')
-    return new Response(JSON.stringify({ code: 0, data: { record: { record_id: 'recEntry', fields: { 确认工费状态: scenario.next, 合同状态: scenario.nextContract ?? '未下发' } } } }))
+    assert.match(String(input), /\/records\/batch_get\?/)
+    return new Response(JSON.stringify({ code: 0, data: { records: [{ record_id: 'recEntry', fields: { 确认工费状态: scenario.next, 合同状态: scenario.nextContract ?? '未下发' } }] } }))
   })
   let storedFields: Record<string, unknown> | undefined
   const client = { query: async (sql: string, params?: unknown[]) => {
@@ -76,7 +77,8 @@ for (const delayedFormula of [false, true]) test(`bulk import copies sample once
     if (String(input).includes('/auth/v3/tenant_access_token/internal')) return new Response(JSON.stringify({ tenant_access_token: 'test-tenant' }))
     assert.equal(new URL(String(input)).searchParams.get('user_id_type'), 'union_id')
     const fields = delayedFormula && !saved ? { ...incoming, SKU: [], 业务员: [], 订单类型: [], 材质: [], 关联生产单: ['recProduction'] } : incoming
-    return new Response(JSON.stringify({ code: 0, data: { record: { record_id: 'recBulk', fields } } }))
+    assert.match(String(input), /\/records\/batch_get\?/)
+    return new Response(JSON.stringify({ code: 0, data: { records: [{ record_id: 'recBulk', fields }] } }))
   })
   let saved: Record<string, unknown> | undefined
   const calls: Array<{ sql: string; params?: unknown[] }> = []

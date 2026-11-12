@@ -9,6 +9,16 @@ const record = { id: 'one', productImages: [old], cadImages: [old] } as Producti
 const file = (name: string) => new File([name], name, { type: 'image/png' })
 const target = (mode: 'replace' | 'append', files: File[], field = 'image') => ({ record, field, label: field === 'image' ? '产品图' : 'CAD图', slot: field === 'image' ? 'productImages' as const : 'cadImages' as const, files, mode })
 
+test('the 1024MB save budget is shared across fields on the same production order', () => {
+  const sized = (size: number) => Object.defineProperty(file('大图.png'), 'size', { value: size })
+  const half = 512 * 1024 * 1024
+  const initial = stageProductionAttachmentPaste({}, [target('replace', [sized(half)])])
+  const atLimit = stageProductionAttachmentPaste(initial, [target('replace', [sized(half)], 'cadImages')])
+  assert.equal(Object.keys(atLimit).length, 2)
+  assert.throws(() => stageProductionAttachmentPaste(atLimit, [target('append', [sized(1)], 'cadImages')]), /1024MB/)
+  assert.equal(atLimit['one:cadImages']!.files.length, 1)
+})
+
 test('selected replace then editing append retains only the current effective draft', () => {
   let drafts: Record<string, ProductionAttachmentDraft> = {}
   drafts = stageProductionAttachmentPaste(drafts, [target('replace', [file('甲.png')])])

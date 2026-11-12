@@ -10,13 +10,57 @@ const baseRow = {
   hasProductionOrder: true, orderStatus: '已下生产单',
 }
 
-function listPayload(orderStatus: string) {
+function listPayload(orderStatus: string, hasProductionOrder = true) {
   return {
-    quotes: [{ ...baseRow, orderStatus }], total: 1,
+    quotes: [{ ...baseRow, orderStatus, hasProductionOrder }], total: 1,
     summary: { all: 1, businessConfirmation: 0, quoteReview: 0, approved: 1, returned: 0,
-      recognizing: 0, sent: orderStatus === '已下发供应商' ? 1 : 0, legacyImport: 0, productionOrdered: 1 },
+      recognizing: 0, sent: orderStatus === '已下发供应商' ? 1 : 0, legacyImport: 0, productionOrdered: hasProductionOrder ? 1 : 0 },
   }
 }
+
+test('unordered quotes have a distinct filter and leave it after production creation', async ({ page }, testInfo) => {
+  let ordered = false
+  const requests: URL[] = []
+  await mockQuoteListStream(page, async route => {
+    const url = new URL(route.request().url())
+    requests.push(url)
+    const status = ordered ? '已下生产单' : '未下生产单'
+    const filters = JSON.parse(url.searchParams.get('columnFilters') || '[]') as Array<{ field: string; values: string[] }>
+    const matches = !filters.some(filter => filter.field === 'orderStatus' && !filter.values.includes(status))
+    const body = listPayload(status, ordered)
+    await route.fulfill({ json: matches ? body : { ...body, quotes: [], total: 0, summary: { ...body.summary, all: 0, approved: 0, productionOrdered: 0 } } })
+  })
+  await page.goto('/quotes')
+  await expect(page.getByRole('cell', { name: '未下生产单', exact: true })).toBeVisible()
+  await expect(page.getByRole('cell', { name: '未下发供应商', exact: true })).toHaveCount(0)
+  await expect(category(page, '已下生产单')).toHaveText('已下生产单0')
+  const trigger = page.getByRole('button', { name: '筛选下单状态' })
+  await scrollWorkspaceFilterTriggerIntoView(trigger)
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: '列筛选' })
+  await dialog.getByRole('checkbox', { name: '未下生产单', exact: true }).check()
+  await dialog.getByRole('button', { name: '应用', exact: true }).click()
+  await expect.poll(() => JSON.parse(requests.at(-1)?.searchParams.get('columnFilters') || '[]')).toEqual([
+    { field: 'orderStatus', values: ['未下生产单'] },
+  ])
+  await page.reload()
+  await expectWorkspaceCondition(page, '下单状态：未下生产单')
+  await expect(page.getByRole('cell', { name: '未下生产单', exact: true })).toBeVisible()
+  await page.getByRole('cell', { name: '未下生产单', exact: true }).evaluate(cell => {
+    const scroller = cell.closest<HTMLElement>('[data-workspace-table-scroll]')
+    if (!scroller) return
+    const frozen = [...cell.parentElement!.children].filter(node => (node as HTMLElement).style.left)
+    const left = Math.max(scroller.getBoundingClientRect().left, ...frozen.map(node => node.getBoundingClientRect().right))
+    scroller.scrollLeft += cell.getBoundingClientRect().left - left - 12
+  })
+  await page.screenshot({ path: testInfo.outputPath('unordered-quote.png'), fullPage: false })
+  ordered = true
+  await page.evaluate(quote => window.__quoteStream.emit({ recordId: quote.feishuRecordId, quote }), baseRow)
+  await expect(page.getByText(baseRow.sku, { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: '清除下单状态：未下生产单', exact: true }).click()
+  await expect(page.getByRole('cell', { name: '已下生产单', exact: true })).toBeVisible()
+  await expectCounts(page, 0)
+})
 
 function category(page: Page, label: string) {
   return page.getByRole('region', { name: '报价工作台分类筛选' }).getByRole('button', { name: new RegExp(`^${label}\\s+\\d+$`) })
@@ -86,7 +130,7 @@ test('production category and order-status filter retain sent contracts and refr
   await page.evaluate(quote => window.__quoteStream.emit({ recordId: quote.feishuRecordId, quote }), { ...baseRow, orderStatus: current })
   await expect.poll(() => requests.length).toBeGreaterThan(previousRequests)
   await expect(page.getByText(baseRow.sku, { exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: '下单状态：已下发供应商', exact: true }).click()
+  await page.getByRole('button', { name: '清除下单状态：已下发供应商', exact: true }).click()
   await expect(page.getByRole('cell', { name: '合同已变更', exact: true })).toBeVisible()
   await expectCounts(page, 0)
   await expect(category(page, '已下生产单')).toHaveAttribute('aria-pressed', 'true')

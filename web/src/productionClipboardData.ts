@@ -1,5 +1,6 @@
 import { parseSelectionTsv } from './dataWorkspaceSelection'
 import { productionClipboardDisplayNumber } from './productionClipboardNumber'
+import { PRODUCTION_IMAGE_HTML_MAX_CHARACTERS } from '../../shared/production-image-limits'
 
 export type ProductionClipboardData = { cells: string[][]; numbers?: (string | undefined)[][]; numberSources?: ('display' | undefined)[][]; unsupported?: { row: number; column: number; reason: string }[]; images?: { row: number; column: number; files: File[] }[]; imageMode?: 'replace' | 'append' }
 export const PRODUCTION_CLIPBOARD_MAX_ROWS = 200
@@ -98,7 +99,7 @@ function htmlClipboardData(html: string): ProductionClipboardData | null {
 export function parseProductionClipboardData(text: string, html = ''): ProductionClipboardData {
   const imageHtml = /<(?:img|v:imagedata|imagedata)[\s>]/i.test(html)
   if (text.length > MAX_CHARACTERS || !imageHtml && text.length + html.length > MAX_CHARACTERS) throw new Error('剪贴板内容过大，请分批复制（文字最多 200 万字符）。')
-  if (imageHtml && html.length > 24 * 1024 * 1024) throw new Error('剪贴板图片内容过大，请分批复制。')
+  if (imageHtml && html.length > PRODUCTION_IMAGE_HTML_MAX_CHARACTERS) throw new Error('剪贴板图片编码及表格内容超过 1536M 字符，请分批复制（原图合计最多 1024MB）。')
   const table = htmlClipboardData(html)
   if (table) {
     // Native Excel HTML indents text after <br>; its quoted TSV retains actual whitespace.

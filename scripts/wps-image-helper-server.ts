@@ -1,12 +1,14 @@
 import { randomBytes } from 'node:crypto'
+import { once } from 'node:events'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import type { WpsOriginalRequest } from './wps-image-originals'
+import type { WpsOriginalRequest, WpsOriginalImage } from './wps-image-originals'
+import { PRODUCTION_IMAGE_MAX_BYTES, WPS_IMAGE_CHUNK_BYTES } from '../shared/production-image-limits'
 import { sendWpsHelperPage } from './wps-image-helper-pages'
 import type { WpsHelperSettingsStore } from './wps-image-helper-settings'
 
-export const WPS_HELPER_VERSION = '1.1.0'
+export const WPS_HELPER_VERSION = '1.2.0'
 type Options = {
-  origins: string[]; read: (request: WpsOriginalRequest) => Promise<unknown[]>; now?: () => number
+  origins: string[]; read: (request: WpsOriginalRequest, onImage?: (image: WpsOriginalImage) => Promise<void>) => Promise<unknown[]>; now?: () => number
   settings?: WpsHelperSettingsStore
   setStartAtLogin?: (enabled: boolean) => Promise<void>
 }
@@ -181,13 +183,43 @@ export function createWpsHelperServer(options: Options) {
       reading = true
       grant.used = now()
       try {
+        if (request.stream === true) {
+          const valid = () => !quitting && !res.destroyed && tokens.get(token) === grant && now() - grant.created <= 8 * 3600_000 && now() - grant.used <= 30 * 60_000
+          const line = async (value: unknown) => {
+            if (!valid()) throw new Error('图片助手授权已撤销或过期，请重新授权')
+            if (!res.headersSent) res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8' })
+            if (!res.write(JSON.stringify(value) + '\n')) {
+              const closed = new AbortController()
+              const abort = () => closed.abort()
+              res.once('close', abort)
+              try { await once(res, 'drain', { signal: AbortSignal.any([closed.signal, AbortSignal.timeout(30_000)]) }) }
+              finally { res.off('close', abort) }
+            }
+          }
+          let total = 0, count = 0
+          await options.read(request, async image => {
+            total += image.bytes.length
+            if (total > PRODUCTION_IMAGE_MAX_BYTES) throw new Error('WPS原图总大小超过1024MB，请分批复制')
+            await line({ type: 'image', reference: image.reference, name: image.name, size: image.bytes.length })
+            for (let offset = 0; offset < image.bytes.length; offset += WPS_IMAGE_CHUNK_BYTES) {
+              await line({ type: 'chunk', offset, base64: image.bytes.subarray(offset, offset + WPS_IMAGE_CHUNK_BYTES).toString('base64') })
+            }
+            count++
+          })
+          await line({ type: 'done', count, total })
+          res.end()
+          return
+        }
         const images = await options.read(request)
+        // Legacy clients use one JSON string. Large transfers require the stream protocol.
+        if (images.reduce((sum: number, image) => sum + String((image as { base64?: string }).base64 ?? '').length, 0) > 24 * 1024 * 1024) throw new Error('WPS原图较多，请更新网页后使用分段读取')
         if (tokens.get(token) !== grant || now() - grant.created > 8 * 3600_000 || now() - grant.used > 30 * 60_000) send(res, 401, { error: '图片助手授权已撤销或过期，请重新授权' })
         else send(res, 200, { images })
       }
       catch (error) {
         const message = error instanceof Error && /^(?:WPS|剪贴板|图片|只允许|无法读取)/.test(error.message) ? error.message : 'WPS原图读取失败，请重新复制后重试'
-        send(res, 422, { error: message })
+        if (res.headersSent) res.end(JSON.stringify({ type: 'error', error: message }) + '\n')
+        else send(res, 422, { error: message })
       } finally { reading = false }
     } catch { if (!res.headersSent) send(res, 400, { error: '请求内容无效，请重新复制后重试' }) }
   })

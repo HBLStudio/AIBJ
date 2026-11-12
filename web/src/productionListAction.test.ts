@@ -81,7 +81,7 @@ test('CAD keeps attachment limits while mobile media only requires valid photos 
     assert.match(validate({ action }, {}, [photo, video, pdf], true)!, /格式不支持/)
   }
   assert.match(validate({ action: 'submit_cad' }, {}, Array.from({ length: 11 }, () => photo))!, /10/)
-  assert.match(validate({ action: 'submit_cad' }, {}, [new File([new Uint8Array(16 * 1024 * 1024 + 1)], 'large.pdf', { type: 'application/pdf' })])!, /16 MB/)
+  assert.match(validate({ action: 'submit_cad' }, {}, [Object.defineProperty(new File(['x'], 'large.pdf', { type: 'application/pdf' }), 'size', { value: 1024 * 1024 * 1024 + 1 })])!, /1024MB/)
 })
 
 test('decisions validate reasons, quantities and sample versus bulk outcomes', () => {

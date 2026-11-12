@@ -1,37 +1,70 @@
 import { expect, test } from '@playwright/test'
 import { cell, edit, fixture } from './production-table-fixture'
 
-test('draft toolbar can be dragged by blank areas and stays inside the resized viewport', async ({ page }, testInfo) => {
-  const state = await fixture(page)
+test('inline edit actions keep the table at the same height without covering cells', async ({ page }, testInfo) => {
+  const state = await fixture(page, 'design_dev', false, true)
+  const table = page.locator('.production-workspace-table thead')
+  const before = (await table.boundingBox())!
+  const actions = page.locator('[data-workspace-batch-bar]')
+  const actionsBefore = (await actions.boundingBox())!
   const input = await edit(page, 'businessSku')
-  await input.fill('DRAG-DRAFT')
+  await expect(page.getByRole('region', { name: '业务数据保存' })).toHaveCount(0)
+  expect(Math.abs((await table.boundingBox())!.y - before.y)).toBeLessThan(1)
+  await input.fill('INLINE-DRAFT')
   await input.press('Tab')
   const bar = page.getByRole('region', { name: '业务数据保存' })
-  await expect(bar.getByRole('button', { name: '移动保存工具条' })).toHaveCount(0)
-  const before = (await bar.boundingBox())!
-  const header = (await page.locator('.production-workspace-table thead').boundingBox())!
-  expect(before.y + before.height).toBeLessThanOrEqual(header.y)
-  expect(await page.locator('.production-comment-list-space').evaluate((root) => getComputedStyle(root).paddingBottom)).toBe('0px')
-  expect(await page.locator('.production-workspace-table').evaluate((table) => getComputedStyle(table.parentElement!).paddingBottom)).toBe('0px')
-  const blank = (await bar.boundingBox())!
-  await page.mouse.move(blank.x + blank.width / 2, blank.y + blank.height - 4)
-  await page.mouse.down()
-  await page.mouse.move(blank.x + blank.width / 2 + 60, blank.y + blank.height - 94, { steps: 8 })
-  await page.mouse.up()
-  await expect.poll(async () => (await bar.boundingBox())!.y).toBeLessThan(blank.y - 70)
-  const summary = (await bar.getByRole('status').boundingBox())!
-  await page.mouse.move(summary.x + summary.width / 2, summary.y + summary.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(summary.x + summary.width / 2 + 40, summary.y + summary.height / 2 - 60, { steps: 8 })
-  await page.mouse.up()
-  await expect.poll(async () => (await bar.boundingBox())!.y).toBeLessThan(before.y - 40)
-  await page.setViewportSize({ width: 700, height: 500 })
-  await expect.poll(async () => { const box = (await bar.boundingBox())!; return box.x >= 0 && box.y >= 0 && box.x + box.width <= 700 && box.y + box.height <= 500 }).toBe(true)
-  await page.screenshot({ path: testInfo.outputPath('floating-draft-toolbar-narrow.png'), fullPage: true })
+  await expect(bar).toBeVisible()
+  expect(Math.abs((await table.boundingBox())!.y - before.y)).toBeLessThan(1)
+  expect(Math.abs((await actions.boundingBox())!.height - actionsBefore.height)).toBeLessThan(1)
+  expect(await bar.evaluate(node => Boolean(node.closest('[data-workspace-batch-bar]')))).toBe(true)
+  for (const name of ['查看修改', '撤销', '重做', '保存修改', '更多编辑操作']) {
+    await expect(bar.getByRole('button', { name, exact: true })).toBeInViewport()
+  }
+  await expect(page.getByRole('button', { name: '新建生产单', exact: true })).toBeInViewport()
+  expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(36)
+  await bar.getByRole('button', { name: '更多编辑操作' }).click()
+  await expect(bar.getByRole('button', { name: '放弃修改' })).toBeVisible()
+  expect(Math.abs((await table.boundingBox())!.y - before.y)).toBeLessThan(1)
+  await page.keyboard.press('Escape')
+  await expect(bar.getByRole('button', { name: '更多编辑操作' })).toBeFocused()
+  await bar.getByRole('button', { name: '更多编辑操作' }).click()
+  await bar.getByRole('button', { name: '放弃修改', exact: true }).click()
+  await page.getByRole('dialog', { name: '放弃业务数据修改' }).getByRole('button', { name: '返回编辑' }).click()
+  await expect(bar.getByRole('button', { name: '更多编辑操作' })).toBeFocused()
+  expect(Math.abs((await table.boundingBox())!.y - before.y)).toBeLessThan(1)
+  await page.screenshot({ path: testInfo.outputPath('inline-edit-actions.png'), fullPage: true })
+  await page.locator('.production-workbench-controls').screenshot({ path: testInfo.outputPath('inline-edit-toolbar.png') })
   expect(state.writes).toEqual([])
 })
 
-test('undo and redo live in the floating toolbar and redo remains available after undoing the last change', async ({ page }) => {
+test('all export and create actions remain on the same row when editing', async ({ page }) => {
+  await fixture(page, 'design_dev', false, true)
+  await page.route('**/api/auth/me', route => route.fulfill({ json: { user: { unionId: 'sales', name: '多身份验收用户', roles: [{ code: 'sales', name: '业务员' }, { code: 'super_admin', name: '超级管理员' }, { code: 'design_dev', name: '设计开发' }] } } }))
+  await page.reload()
+  await expect(page.locator('tbody tr')).toHaveCount(6)
+  const header = page.locator('.production-workspace-table thead')
+  const before = (await header.boundingBox())!.y
+  const input = await edit(page, 'businessSku')
+  await input.fill('ALL-ACTIONS')
+  await input.blur()
+  await expect(page.getByRole('region', { name: '业务数据保存' })).toBeVisible()
+  expect(Math.abs((await header.boundingBox())!.y - before)).toBeLessThan(1)
+  const selected = page.getByRole('checkbox', { name: '选择生产单 SC202610280001', exact: true })
+  await selected.check()
+  expect(Math.abs((await header.boundingBox())!.y - before)).toBeLessThan(1)
+  const secondary = page.getByRole('button', { name: '导出与批量', exact: true })
+  if (await secondary.isVisible()) await secondary.click()
+  await expect(selected).toBeChecked()
+  for (const name of ['自定义导出', '批量导出', '批量提交', '操作引导', '新建生产单', '保存修改']) {
+    await expect(page.getByRole('button', { name, exact: true })).toBeInViewport()
+  }
+  await expect(page.getByRole('button', { name: '批量提交', exact: true })).toBeEnabled()
+  await page.getByRole('button', { name: '批量提交', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '办理前保存业务数据' })).toBeVisible()
+  await page.getByRole('dialog', { name: '办理前保存业务数据' }).getByRole('button', { name: '返回编辑' }).click()
+})
+
+test('undo and redo live in the existing action row and redo remains available after undoing the last change', async ({ page }) => {
   const state = await fixture(page)
   await expect(page.getByRole('button', { name: '撤销', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '重做', exact: true })).toHaveCount(0)

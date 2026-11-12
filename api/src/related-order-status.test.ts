@@ -4,6 +4,7 @@ import { productionRelatedOrderStatusSql, quoteCategorySummarySql, quoteOrderSta
 
 test('related order status filter options expose the combined labor, contract, and production states', () => {
   assert.deepEqual(relatedOrderStatusOptions, [
+    '未下生产单',
     '未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核',
     '工费报价处理中', '工费待审核', '工费审核通过', '工费退回报价', '工费退回跟单', '已下生产单',
   ])
@@ -68,8 +69,8 @@ test('quote status cards can share the materialized search scope with category c
   assert.match(sql, /AS status_counts/)
 })
 
-test('quote status predicates resolve latest records before testing the requested status', () => {
-  for (const sql of [quoteSentFilterSql(), quoteOrderStatusFilterSql('$3')]) {
+test('sent category resolves latest records before testing the requested status', () => {
+  for (const sql of [quoteSentFilterSql()]) {
     assert.match(sql, /q\.id IN \(/)
     assert.match(sql, /SELECT DISTINCT ON \(quote_id\)/)
     assert.match(sql, /ORDER BY quote_id, updated_at DESC, id DESC/)
@@ -77,6 +78,12 @@ test('quote status predicates resolve latest records before testing the requeste
     assert.match(sql, /pq\.production_record_id = po\.feishu_record_id/)
     assert.doesNotMatch(sql, /po\.quote_id = q\.id/)
   }
-  assert.match(quoteOrderStatusFilterSql('$3'), /ANY\(\$3::text\[\]\)/)
-  assert.match(quoteOrderStatusFilterSql('$3'), /LEFT JOIN/)
+})
+
+test('order-status column filtering resolves only the current quote and reuses the displayed status', () => {
+  const sql = quoteOrderStatusFilterSql('$3')
+  assert.doesNotMatch(sql, /JOIN quotes linked_quote|FROM quotes candidate/)
+  assert.match(sql, /po\.quote_id = q\.id/)
+  assert.match(sql, /ORDER BY pq\.updated_at DESC, pq\.id DESC\s+LIMIT 1/)
+  assert.match(sql, /ANY\(\$3::text\[\]\)/)
 })

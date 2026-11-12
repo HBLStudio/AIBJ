@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { productionAttachmentError, productionClipboardFiles, PRODUCTION_ATTACHMENT_MAX_BYTES } from './productionTableAttachments'
 
-const file = (name = 'image.png', type = 'image/png', size = 1) => new File([new Uint8Array(size)], name, { type })
+const file = (name = 'image.png', type = 'image/png', size = 1) => Object.defineProperty(new File(['x'], name, { type }), 'size', { value: size })
 test('image slots reject other attachments while DXF accepts general files', () => {
   const pdf = file('drawing.pdf', 'application/pdf')
   assert.match(productionAttachmentError('productImages', [pdf])!, /仅支持图片/)
@@ -22,7 +22,7 @@ test('existing and pending files share the ten file limit', () => {
 test('empty files and oversized uploads have readable errors', () => {
   assert.match(productionAttachmentError('dxfFiles', [file('empty.dxf', '', 0)])!, /空文件/)
   assert.equal(productionAttachmentError('dxfFiles', [file('limit.bin', '', PRODUCTION_ATTACHMENT_MAX_BYTES)]), null)
-  assert.match(productionAttachmentError('dxfFiles', [file('big.bin', '', PRODUCTION_ATTACHMENT_MAX_BYTES), file()])!, /16 MB/)
+  assert.match(productionAttachmentError('dxfFiles', [file('big.bin', '', PRODUCTION_ATTACHMENT_MAX_BYTES), file()])!, /1024MB/)
 })
 test('clipboard extraction preserves non-image attachments and uses items as fallback', () => {
   const pdf = file('doc.pdf', 'application/pdf')

@@ -249,7 +249,7 @@ export function ProductionDetailPage({
         try { latest = await requestJson<ProductionDetail>(`/api/production-workspace/${encodeURIComponent(orderId)}`) }
         catch (cause) { setActionError(readableApiError(cause, '读取最新生产资料失败，请重试。')); return false }
         finally { setActionRefreshing(false) }
-        const imageError = productionFinalConfirmationImagesError(latest.finalConfirmationImages ?? [], finalFiles)
+        const imageError = productionFinalConfirmationImagesError(latest.finalConfirmationImages ?? [], finalFiles, latest.finalConfirmationFromCad || latest.designSourceSync)
         if (imageError) { setActionError(imageError); notify('failure', '操作失败', imageError); return false }
       }
       const voidAction = body.action === 'void' || body.action === 'confirm_void'

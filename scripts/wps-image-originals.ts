@@ -3,11 +3,13 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { validateWpsPng } from './wps-png'
+import { PRODUCTION_IMAGE_MAX_BYTES } from '../shared/production-image-limits'
 
 export type WpsFingerprint = { width: number; height: number; sha256: string }
 export type WpsSnapshot = WpsFingerprint & { html: string; sequence: number }
-export type WpsOriginalRequest = { references: string[]; fingerprint: WpsFingerprint }
-const MAX_BYTES = 16 * 1024 * 1024
+export type WpsOriginalRequest = { references: string[]; fingerprint: WpsFingerprint; stream?: boolean }
+export type WpsOriginalImage = { reference: string; name: string; bytes: Buffer; width: number; height: number }
+const MAX_BYTES = PRODUCTION_IMAGE_MAX_BYTES
 function fail(message: string): never { throw new Error(message) }
 
 function imagePath(reference: string, cache: string) {
@@ -24,7 +26,7 @@ function sameStat(a: NonNullable<Awaited<ReturnType<typeof stat>>>, b: NonNullab
   return a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs
 }
 
-export async function readWpsOriginals(request: WpsOriginalRequest, snapshot: WpsSnapshot, options: { cacheDirectory?: string; sequence: () => Promise<number> }) {
+export async function readWpsOriginals(request: WpsOriginalRequest, snapshot: WpsSnapshot, options: { cacheDirectory?: string; sequence: () => Promise<number>; onImage?: (image: WpsOriginalImage) => Promise<void> }) {
   const fp = request?.fingerprint
   if (!fp || !Number.isSafeInteger(fp.width) || !Number.isSafeInteger(fp.height) || fp.width < 1 || fp.height < 1 || fp.width * fp.height > 16_000_000 || !/^[a-f0-9]{64}$/.test(fp.sha256) ||
     fp.width !== snapshot.width || fp.height !== snapshot.height || fp.sha256 !== snapshot.sha256) fail('剪贴板内容已变化或无法核对，请返回WPS重新复制后粘贴')
@@ -53,12 +55,13 @@ export async function readWpsOriginals(request: WpsOriginalRequest, snapshot: Wp
     const handle = await open(canonical, 'r')
     try {
       const before = await handle.stat()
-      if (!before.isFile() || before.nlink !== 1 || before.size < 33 || before.size > MAX_BYTES - total) fail('图片为空、已变化或总大小超过16MB，请分批重新复制')
+      if (!before.isFile() || before.nlink !== 1 || before.size < 33 || before.size > MAX_BYTES - total) fail('图片为空、已变化或原图总大小超过1024MB，请分批重新复制')
       const bytes = await handle.readFile()
       if (!sameStat(before, await handle.stat()) || !sameStat(before, await stat(file)) || (await realpath(file)).toLowerCase() !== canonical.toLowerCase()) fail('WPS原图读取期间已变化，请重新复制')
       const { width, height } = validateWpsPng(bytes)
       total += bytes.length
-      result.push({ reference, name: path.basename(file), base64: bytes.toString('base64'), width, height })
+      if (options.onImage) await options.onImage({ reference, name: path.basename(file), bytes, width, height })
+      else result.push({ reference, name: path.basename(file), base64: bytes.toString('base64'), width, height })
     } finally { await handle.close() }
   }
   if (await options.sequence() !== snapshot.sequence) fail('剪贴板在读取期间已变化，请重新复制后粘贴')

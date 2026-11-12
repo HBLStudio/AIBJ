@@ -2,6 +2,7 @@ import { effectiveContractStatusSql } from './labor-workspace-access.js'
 import { quoteDesignSalespersonSql } from './quote-design-view.js'
 
 export const relatedOrderStatusOptions = [
+  '未下生产单',
   '未下发供应商',
   '已下发供应商',
   '合同已变更',
@@ -141,12 +142,9 @@ export function quoteSentFilterSql() {
 }
 
 export function quoteOrderStatusFilterSql(valuesSql: string) {
-  return `q.id IN (
-    SELECT candidate.id FROM quotes candidate
-      LEFT JOIN (${allQuoteRelatedStatusRowsSql()}) pq ON pq.quote_id = candidate.id
-     WHERE candidate.deleted_at IS NULL
-       AND ${relatedLaborStatusSql(quoteHasProductionOrderSql('candidate'))} = ANY(${valuesSql}::text[])
-  )`
+  // Keep lookups correlated to the already filtered quote. A nested IN over
+  // every quote lets PostgreSQL rerun the global status merge for each match.
+  return `${quoteOrderStatusSql()} = ANY(${valuesSql}::text[])`
 }
 
 function relatedLaborStatusSql(hasProductionOrderSql?: string) {
@@ -178,7 +176,7 @@ export function quoteOrderStatusSql(quoteAlias = 'q') {
   }, hasProductionOrder)
   return `COALESCE(${latestLaborStatus}, CASE
     WHEN ${hasProductionOrder} THEN '已下生产单'
-    ELSE '未下发供应商'
+    ELSE '未下生产单'
   END)`
 }
 

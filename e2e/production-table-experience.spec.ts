@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
+import { resolve } from 'node:path'
 import { cell, edit, fixture } from './production-table-fixture'
 
-test('a changed query hides old editable rows and keeps drafts through failure and retry', async ({ page }) => {
+test('a changed query hides old editable rows and keeps drafts through failure and retry', async ({ page }, testInfo) => {
   const f = await fixture(page, 'sales', false, false, ['businessSku', 'expectedQuantity', 'recordId'])
   const input = await edit(page, 'expectedQuantity')
   await input.fill('321')
@@ -16,10 +17,14 @@ test('a changed query hides old editable rows and keeps drafts through failure a
     return route.fulfill({ json: { records: [f.records[1]], total: 1, page: 1, pageSize: 10, permissions: f.permissions, summary: { all: 1 } } })
   })
   const search = page.getByRole('textbox', { name: '搜索', exact: true })
+  await expect(page.getByRole('region', { name: '业务数据保存' })).toContainText('1 个字段')
   await search.fill('新条件')
   await search.press('Enter')
   await expect(page.locator('tbody tr')).toHaveCount(0)
-  await expect(page.getByRole('status').filter({ hasText: '正在查询生产单' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: /正在.*生产单/ })).toHaveCount(1)
+  await expect(page.getByRole('status').filter({ hasText: '正在加载生产单' })).toBeVisible()
+  await expect(page.getByText('正在查询生产单…', { exact: true })).toHaveCount(0)
+  await page.screenshot({ path: resolve('logs/production-single-loading-status-' + testInfo.project.name + '.png') })
   await expect(page.getByRole('region', { name: '业务数据保存' })).toContainText('1 个字段')
   release()
   await expect(page.getByRole('button', { name: '重试', exact: true })).toBeVisible()

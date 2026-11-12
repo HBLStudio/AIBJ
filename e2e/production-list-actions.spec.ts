@@ -43,6 +43,41 @@ async function actionFixture(page: Page, action = 'confirm_supplier', status = '
 
 const confirmationPhoto = { name: '最终确认.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jryIAAAAASUVORK5CYII=', 'base64') }
 
+for (const synced of [false, true]) test(`design CAD supplier confirmation uses saved original images without upload, synchronized text ${synced}`, async ({ page }, info) => {
+  const f = await actionFixture(page)
+  await page.route('**/cad-original.png', route => route.fulfill({ contentType: 'image/png', body: confirmationPhoto.buffer }))
+  Object.assign(f.detail, { finalConfirmationFromCad: true, designSourceSync: synced,
+    cadImages: [{ fileToken: 'cad-original', name: 'CAD原图.png', contentType: 'image/png', url: '/cad-original.png' }],
+    finalConfirmationImages: [{ fileToken: 'cad-original', name: 'CAD原图.png', contentType: 'image/png', url: '/cad-original.png' }] })
+  Object.assign(f.payload, { followerSku: 'MOB15-14K', followerRequirements: '按业务生产要求制作' })
+  const dialog = await openSupplier(page, f)
+  const images = dialog.getByRole('region', { name: '最终确认图片', exact: true })
+  await expect(images).toContainText('自动同步 CAD 图，只读')
+  await expect(images.locator('input[type=file]')).toHaveCount(0)
+  await expect(images.locator('img')).toHaveAttribute('src', '/cad-original.png')
+  if (synced) await expect(dialog.getByRole('textbox', { name: '跟单 SKU', exact: true })).toHaveAttribute('readonly', '')
+  else await expect(dialog.getByRole('textbox', { name: '跟单 SKU', exact: true })).not.toHaveAttribute('readonly')
+  f.failAction()
+  await dialog.getByRole('button', { name: '确认并继续', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  expect(f.writes.map(w => w.method)).toEqual(['POST'])
+  await images.screenshot({ path: info.outputPath(`design-cad-final-${synced}.png`) })
+  await dialog.getByRole('button', { name: '确认并继续', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(f.writes.map(w => w.method)).toEqual(['POST', 'POST'])
+})
+
+test('design CAD cleared after opening blocks confirmation and explains the actual source', async ({ page }) => {
+  const f = await actionFixture(page)
+  Object.assign(f.detail, { finalConfirmationFromCad: true })
+  Object.assign(f.payload, { followerSku: 'MOB15-14K', followerRequirements: '业务要求' })
+  const dialog = await openSupplier(page, f)
+  f.detail.finalConfirmationImages = []
+  await dialog.getByRole('button', { name: '确认并继续', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toContainText('请先在 CAD 图中保存图片')
+  expect(f.writes).toHaveLength(0)
+})
+
 test('missing final image blocks supplier confirmation and upload failures retain files before a safe retry', async ({ page }, info) => {
   const f = await actionFixture(page)
   f.detail.finalConfirmationImages = []

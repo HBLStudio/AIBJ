@@ -2,16 +2,17 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { buildApp } from './app.js'
 import { loadConfig } from '../../shared/config.js'
-import { productionPushedAtSql, productionDefaultOrderSql } from './production-pushed-at.js'
+import { productionPushedAtSql, productionDefaultOrderSql, productionFollowerOrderSql, productionRoleDefaultOrderSql } from './production-pushed-at.js'
 import { productionColumnFilterExpressions, productionListFromSqlFor } from './production-order-list-query.js'
 import { productionCustomExportCells, productionCustomExportSource } from './production-custom-export-values.js'
 import { createProductionCustomExportWorkbook } from './production-custom-export-workbook.js'
 import ExcelJS from 'exceljs'
 
-test('push time sort/filter load authoritative quote joins and preserve timestamp type', () => {
+test('assignment time sort/filter load only assignment history and preserve timestamp type', () => {
   assert.equal(productionColumnFilterExpressions.pushedAt.type, 'date')
   assert.equal(productionColumnFilterExpressions.pushedAt.expression, productionPushedAtSql)
-  assert.match(productionListFromSqlFor(productionPushedAtSql), /current_pq ON true/)
+  assert.match(productionListFromSqlFor(productionPushedAtSql), /MIN\(a.created_at\)/)
+  assert.doesNotMatch(productionListFromSqlFor(productionPushedAtSql), /current_pq|labor_fee_confirmations|supplier_contracts/)
   assert.doesNotMatch(productionPushedAtSql, /updated_at|notification|outbox|source_production_order_id/)
 })
 
@@ -44,7 +45,7 @@ test('production endpoint orders before pagination; manual sorting overrides and
     const filtered = await app.inject({ method: 'GET', url: `/api/production-workspace?columnFilters=${filters}`, headers: { cookie: 'test_session=test' } })
     assert.equal(filtered.statusCode, 200, filtered.body)
     const totalSql = captured.find(sql => sql.startsWith('SELECT COUNT(*)::text AS count'))!
-    assert.ok(totalSql.includes('production_push_quote ON'))
+    assert.ok(totalSql.includes('production_push_order ON'))
     assert.ok(totalSql.includes(`${productionPushedAtSql}::date BETWEEN`))
   } finally { await app.close() }
 })
@@ -56,11 +57,56 @@ test('custom export writes push time to seconds in Beijing and leaves missing hi
     assert.deepEqual(productionCustomExportCells(source, ['pushedAt'], { canSeeSupplier: true, canSeeConfirmedLaborFee: true }), [expected])
     rows.push([expected])
   }
-  const output = await createProductionCustomExportWorkbook({ fields: ['pushedAt'], headers: ['流程更新时间'], rows, loadAttachment: async () => null })
+  const output = await createProductionCustomExportWorkbook({ fields: ['pushedAt'], headers: ['业务指派跟单时间'], rows, loadAttachment: async () => null })
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(output.buffer)
   const sheet = workbook.getWorksheet('生产单')!
-  assert.equal(sheet.getCell('A1').value, '流程更新时间')
+  assert.equal(sheet.getCell('A1').value, '业务指派跟单时间')
   assert.equal(sheet.getCell('A2').value, '2026-11-12 10:03:04')
   assert.ok(sheet.getCell('A3').value == null || sheet.getCell('A3').value === '')
+})
+
+
+test('role default order respects follower identity, owners, other identities and personal views', () => {
+  for (const roles of [[], ['sales'], ['design_dev'], ['super_admin'], ['production_reader'], ['quoter'], ['sales', 'order_follower'], ['design_dev', 'order_follower'], ['super_admin', 'order_follower'], ['quoter', 'order_follower']]) {
+    assert.equal(productionRoleDefaultOrderSql(new Set(roles)), productionDefaultOrderSql, roles.join(','))
+  }
+  assert.equal(productionRoleDefaultOrderSql(new Set(['order_follower'])), productionFollowerOrderSql)
+  assert.equal(productionRoleDefaultOrderSql(new Set(['order_follower']), true), productionDefaultOrderSql)
+})
+
+
+test('list API applies each working identity before pagination and exempts personal ordering', async () => {
+  let assigned: string[] = ['sales']
+  let acting: string | null = null
+  let listSql = ''
+  const pool = { query: async (sql: string) => {
+    if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on-user', user_id: 'user-id', acting_as_role: acting, gray_enabled: true }] }
+    if (sql.includes('FROM role_assignments')) return { rows: assigned.map(code => ({ code })) }
+    if (sql.includes('FROM permission_policies p')) return { rows: acting ? [{ role_code: acting }] : [] }
+    if (sql.startsWith('SELECT po.id, po.feishu_record_id')) { listSql = sql; return { rows: [] } }
+    return { rows: [] }
+  } } as never
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session' }), pool)
+  try {
+    for (const roles of [['sales'], ['order_follower'], ['design_dev'], ['super_admin'], ['production_reader'], ['quoter'], ['sales', 'order_follower'], ['quoter', 'order_follower']]) {
+      assigned = roles
+      for (const view of ['all', 'assign', 'supplier']) {
+        for (const suffix of ['', '&sortScope=personal', '&sortScope=personal&sortField=createdAt&sortDirection=asc']) {
+          const response = await app.inject({ method: 'GET', url: `/api/production-workspace?view=${view}&page=2&pageSize=10${suffix}`, headers: { cookie: 'test_session=test' } })
+          assert.equal(response.statusCode, 200, response.body)
+          const expected = suffix.includes('sortField') ? 'po.created_at ASC NULLS LAST, po.id ASC'
+            : suffix ? productionDefaultOrderSql : roles.length === 1 && roles[0] === 'order_follower' ? productionFollowerOrderSql : productionDefaultOrderSql
+          assert.ok(listSql.includes(`ORDER BY ${expected}\n        LIMIT`), roles + ':' + suffix)
+        }
+      }
+    }
+    assigned = ['sales', 'order_follower', 'design_dev']
+    for (const role of assigned) {
+      acting = role
+      const response = await app.inject({ method: 'GET', url: '/api/production-workspace', headers: { cookie: 'test_session=test' } })
+      assert.equal(response.statusCode, 200, response.body)
+      assert.ok(listSql.includes(`ORDER BY ${role === 'order_follower' ? productionFollowerOrderSql : productionDefaultOrderSql}\n        LIMIT`), role)
+    }
+  } finally { await app.close() }
 })

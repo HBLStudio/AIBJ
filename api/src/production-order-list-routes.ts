@@ -1,6 +1,6 @@
 import { conditionalCountsSql } from './list-conditional-counts.js'
 import { businessRecordIdJoin } from './business-record-ids.js'
-import { productionDefaultOrderSql, productionPushedAtSql } from './production-pushed-at.js'
+import { productionRoleDefaultOrderSql, productionPushedAtSql } from './production-pushed-at.js'
 import { canSeeProductionConfirmedLaborFee, productionListFieldVisible, productionListRestrictedFields } from '../../shared/production-list-fields.js'
 import { productionListExtraPayloadSql } from './production-order-list-extra-fields.js'
 import type { FastifyInstance } from 'fastify'
@@ -128,6 +128,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       idsOnly?: string
       idsPageSize?: string
       afterId?: string
+      sortScope?: string
     }
     const view = query.view?.trim() || 'all'
     if (!isProductionView(view)) return reply.code(400).send({ error: 'invalid_production_view' })
@@ -202,7 +203,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     }
     const orderSql = sortField
       ? `${!baseCanSeeSupplier && (productionListRestrictedFields.has(sortField) || ['sku', 'followerSku'].includes(sortField)) ? columnExpressions[sortField].expression : productionSortExpressions[sortField]} ${sortDirection} NULLS LAST, po.id ${sortDirection}`
-      : productionDefaultOrderSql
+      : productionRoleDefaultOrderSql(roles, query.sortScope === 'personal')
     const listPromise = pool.query<ProductionListRow>(
       `SELECT po.id, po.feishu_record_id, production_business.business_id AS business_id, ${productionColumnFilterExpressions.mabangOrder.expression} AS mabang_order,
               ${productionListExtraPayloadSql(canSeeSupplier, canSeeConfirmedLaborFee)} AS list_payload,

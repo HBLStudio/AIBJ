@@ -15,6 +15,18 @@ const originals = capture ? [2, 3].map(n => readFileSync(process.env.AIBJ_WPS_OR
 const refs = (html: string) => [...html.matchAll(/<img\b[^>]*src="([^"]+)"/g)].map(m => m[1]!)
 const wpsHtml = '<table><tr><td><img src="file:///C:/Temp/ksohtml/clip_cell_image2.png"></td></tr><tr><td><img src="file:///C:/Temp/ksohtml/clip_cell_image3.png"></td></tr></table>'
 const token = 'a'.repeat(64)
+function streamImages(images: Array<{ reference: string; name: string; base64: string }>) {
+  let total = 0
+  const lines: unknown[] = []
+  for (const image of images) {
+    const bytes = Buffer.from(image.base64, 'base64')
+    total += bytes.length
+    lines.push({ type: 'image', reference: image.reference, name: image.name, size: bytes.length })
+    for (let offset = 0; offset < bytes.length; offset += 1024 * 1024) lines.push({ type: 'chunk', offset, base64: bytes.subarray(offset, offset + 1024 * 1024).toString('base64') })
+  }
+  lines.push({ type: 'done', count: images.length, total })
+  return { body: lines.map(line => JSON.stringify(line) + '\n').join(''), contentType: 'application/x-ndjson' }
+}
 
 test('unavailable originals never fall back to a cropped WPS thumbnail', async ({ page }) => {
   await page.goto('/')
@@ -49,7 +61,7 @@ test('actual WPS originals preserve full dimensions and SHA256; browser bitmap f
   let requested: unknown
   await page.route('http://127.0.0.1:8794/images', async route => {
     requested = route.request().postDataJSON()
-    await route.fulfill({ json: { images: refs(realHtml).map((reference, i) => ({ reference, name: `clip_cell_image${i + 2}.png`, base64: originals[i] })) }, headers: { 'Access-Control-Allow-Origin': new URL(page.url()).origin } })
+    await route.fulfill({ ...streamImages(refs(realHtml).map((reference, i) => ({ reference, name: `clip_cell_image${i + 2}.png`, base64: originals[i]! }))), headers: { 'Access-Control-Allow-Origin': new URL(page.url()).origin } })
   })
   await page.goto('/')
   const result = await page.evaluate(async ({ html, png, token }) => {
@@ -63,7 +75,7 @@ test('actual WPS originals preserve full dimensions and SHA256; browser bitmap f
       const value = { row: item.row, width: image.width, height: image.height, hash }; image.close(); return value
     })) }
   }, { html: realHtml, png: realPng, token })
-  expect(requested).toEqual({ references: refs(realHtml), fingerprint: native })
+  expect(requested).toEqual({ references: refs(realHtml), fingerprint: native, stream: true })
   expect(result.issues).toEqual([])
   expect(result.images).toEqual(originals.map((base64, row) => ({ row, width: 1697, height: 956, hash: createHash('sha256').update(Buffer.from(base64, 'base64')).digest('hex') })))
 })
@@ -90,7 +102,7 @@ test('authorized real WPS paste previews originals, cancellation and undo preser
   const f = await fixture(page, 'order_follower', false, false, ['cadImages'])
   for (const row of f.records.slice(0, 2)) Object.assign(row, { status: '待提交CAD', rowHeight: 180 })
   await page.evaluate(token => sessionStorage.setItem('aibj-wps-original-images', token), token)
-  await page.route('http://127.0.0.1:8794/images', route => route.fulfill({ json: { images: refs(realHtml).map((reference, i) => ({ reference, name: `clip_cell_image${i + 2}.png`, base64: originals[i] })) }, headers: { 'Access-Control-Allow-Origin': new URL(page.url()).origin } }))
+  await page.route('http://127.0.0.1:8794/images', route => route.fulfill({ ...streamImages(refs(realHtml).map((reference, i) => ({ reference, name: `clip_cell_image${i + 2}.png`, base64: originals[i]! }))), headers: { 'Access-Control-Allow-Origin': new URL(page.url()).origin } }))
   await page.reload()
   const paste = async () => {
     await cell(page, 'cadImages').click({ position: { x: 3, y: 3 } })
@@ -149,7 +161,7 @@ test('authorization requires a real popup approval; revoke removes the browser t
     await page.evaluate(() => window.postMessage({ type: 'aibj-wps-authorized', token: 'b'.repeat(64) }, location.origin))
     expect(await page.evaluate(() => sessionStorage.getItem('aibj-wps-original-images'))).toBeNull()
     await popup.getByRole('button', { name: '授权此网站' }).click()
-    await expect(access).toContainText('已连接。返回选中的图片格')
+    await expect(access).toContainText('已连接，可以开始粘贴')
     expect(await page.evaluate(() => sessionStorage.getItem('aibj-wps-original-images'))).toMatch(/^[a-f0-9]{64}$/)
     holdGrant = true
     const secondPopup = page.waitForEvent('popup')
@@ -158,7 +170,7 @@ test('authorization requires a real popup approval; revoke removes the browser t
     const waitingPopup = await secondPopup
     await waitingPopup.getByRole('button', { name: '授权此网站' }).click()
     await started
-    await access.getByRole('button', { name: '撤销本站信任' }).click()
+    await access.getByRole('button', { name: '取消网站确认' }).click()
     await expect(access).toContainText('已撤销本站信任')
     await expect.poll(() => waitingPopup.isClosed()).toBe(true)
     releaseGrant()
@@ -198,7 +210,7 @@ test('header-only or corrupt WPS originals are rejected before replacement draft
   await page.route('http://127.0.0.1:8794/images', async route => {
     const header = Buffer.alloc(33); header.set([137, 80, 78, 71, 13, 10, 26, 10]); header.writeUInt32BE(13, 8); header.write('IHDR', 12)
     header.writeUInt32BE(100, 16); header.writeUInt32BE(100, 20)
-    await route.fulfill({ json: { images: [{ reference: refs(wpsHtml)[0], name: 'clip_cell_image2.png', base64: header.toString('base64') }] }, headers: { 'Access-Control-Allow-Origin': new URL(page.url()).origin } })
+    await route.fulfill({ ...streamImages([{ reference: refs(wpsHtml)[0]!, name: 'clip_cell_image2.png', base64: header.toString('base64') }]), headers: { 'Access-Control-Allow-Origin': new URL(page.url()).origin } })
   })
   const error = await page.evaluate(async ({ reference, token }) => {
     const helper = await import('/src/productionWpsOriginalImages.ts')

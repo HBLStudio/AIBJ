@@ -16,6 +16,7 @@ export type OrderRow = {
   handler_union_id: string | null
   salesperson_union_id: string | null
   payload: unknown
+  final_confirmation_from_cad?: boolean
   contract_exported_at: Date | string | null
   workflow_status: string | null
   labor_status?: string | null

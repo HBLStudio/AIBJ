@@ -203,14 +203,14 @@ test('missing exchange rates and database failures roll back without orphan asse
   }
 })
 
-test('attachment size limits and locked-stage uploads are rejected', async () => {
-  for (const [options, bytes, status] of [[{}, 'x'.repeat(16 * 1024 * 1024 + 1), 413], [{ status: '待提交CAD', handler: 'another-follower' }, 'bytes', 409]] as const) {
+test('attachments above the old size limit save while locked-stage uploads remain rejected', async () => {
+  for (const [options, bytes, status] of [[{}, 'x'.repeat(16 * 1024 * 1024 + 1), 200], [{ status: '待提交CAD', handler: 'another-follower' }, 'bytes', 409]] as const) {
     const f = await fixture(options)
     try { assert.equal((await f.upload({}, [{ slot: 'dxfFiles', name: 'drawing.pdf', type: 'application/pdf', bytes }])).statusCode, status) } finally { await f.cleanup() }
   }
 })
 
-test('arbitrary DXF attachments still share the 16MB combined upload limit', async () => {
+test('DXF and product images can be saved together above the previous 16MB combined limit', async () => {
   const f = await fixture()
   try {
     const bytes = 'x'.repeat(8 * 1024 * 1024 + 1)
@@ -218,8 +218,7 @@ test('arbitrary DXF attachments still share the 16MB combined upload limit', asy
       { slot: 'productImages', name: 'product.png', type: 'image/png', bytes },
       { slot: 'dxfFiles', name: 'drawing.pdf', type: 'application/pdf', bytes },
     ])
-    assert.equal(response.statusCode, 413, response.body)
-    assert.equal(response.json().error, 'production_order_attachment_total_too_large')
-    assert.equal(f.queries.some(({ sql }) => sql.startsWith('UPDATE production_orders')), false)
+    assert.equal(response.statusCode, 200, response.body)
+    assert.equal(f.queries.some(({ sql }) => sql.startsWith('UPDATE production_orders')), true)
   } finally { await f.cleanup() }
 })

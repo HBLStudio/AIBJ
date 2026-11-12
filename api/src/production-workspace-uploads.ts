@@ -7,9 +7,10 @@ import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { FastifyRequest } from 'fastify'
 import type { ProductionAttachmentSlot } from './production-order-detail.js'
+import { PRODUCTION_IMAGE_MAX_BYTES } from '../../shared/production-image-limits.js'
 
 export const PRODUCTION_ATTACHMENT_SLOTS = ['cadImages', 'sampleImages', 'moldImages', 'productImages', 'customerLogos', 'dxfFiles', 'finalConfirmationImages'] as const
-const MAX_ATTACHMENT_BYTES = 16 * 1024 * 1024
+const MAX_ATTACHMENT_BYTES = PRODUCTION_IMAGE_MAX_BYTES
 const MAX_ATTACHMENT_COUNT = 10
 export const isProductionWorkflowMedia = (slot: string) => slot === 'sampleImages' || slot === 'moldImages'
 const isSalesAttachment = (slot: string) => ['productImages', 'customerLogos', 'dxfFiles'].includes(slot)

@@ -15,6 +15,6 @@ export function ProductionFinalConfirmationFields({ images, files, onFiles, busy
     <p className="text-sm leading-6 text-muted">{sourceSynced ? '自动同步 CAD 图，只读；请在 CAD 图中维护，保存后同步更新。确认供应商前须有图片。' : '必填，跟单须在确认供应商时或之前提交。已提前保存的图片可直接使用；本次选择的图片将在确认时先保存。'}</p>
     {images.length > 0 && <ProductionListAttachments files={images} download={false} />}
     {!sourceSynced && <><ProductionTaskUpload label="上传最终确认图片" accept="image/*" files={files} disabled={busy} onAdd={(added) => onFiles([...files, ...added])} onRemove={(index) => onFiles(files.filter((_, position) => position !== index))} />
-    <p className="text-xs leading-5 text-muted">仅支持图片，每单最多 10 张，本次新增图片合计不超过 16 MB。</p></>}
+    <p className="text-xs leading-5 text-muted">仅支持图片，每单最多 10 张，本次新增图片合计不超过 1024MB。</p></>}
   </section>
 }

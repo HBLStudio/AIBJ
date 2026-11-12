@@ -51,13 +51,18 @@ test('attached new quote delivery validates the persisted destination in Postgre
     if (url.pathname === '/open-apis/auth/v3/tenant_access_token/internal') {
       return new Response(JSON.stringify({ tenant_access_token: 'synthetic-attachment-token' }))
     }
-    assert.equal(url.pathname, `/open-apis/bitable/v1/apps/${tag}/tables/attachment-table/records/${recordId}`)
     assert.equal(url.searchParams.get('user_id_type'), 'union_id')
-    if (!init?.method || init.method === 'GET') return new Response(JSON.stringify({
-      code: 0, data: { record: { record_id: recordId, fields: {
-        工费: 20, 工费类型: '涨价工费', 确认工费状态: '报价处理', 合同状态: '未下发',
-      } } },
-    }))
+    if (url.pathname.endsWith('/records/batch_get')) {
+      assert.equal(url.pathname, `/open-apis/bitable/v1/apps/${tag}/tables/attachment-table/records/batch_get`)
+      assert.equal(init?.method, 'POST')
+      assert.deepEqual(JSON.parse(String(init.body)), { record_ids: [recordId], user_id_type: 'union_id', automatic_fields: true })
+      return new Response(JSON.stringify({
+        code: 0, data: { records: [{ record_id: recordId, fields: {
+          工费: 20, 工费类型: '涨价工费', 确认工费状态: '报价处理', 合同状态: '未下发',
+        } }] },
+      }))
+    }
+    assert.equal(url.pathname, `/open-apis/bitable/v1/apps/${tag}/tables/attachment-table/records/${recordId}`)
     assert.equal(init?.method, 'PUT')
     const fields = JSON.parse(String(init.body)).fields as Record<string, unknown>
     sent.push(fields)

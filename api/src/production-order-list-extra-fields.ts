@@ -2,6 +2,7 @@ import { productionListAttachmentFields, productionListBooleanFields, production
 import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options.js'
 import type { ColumnFilterExpression } from './list-column-filters.js'
 import { productionAttachmentImages, productionPayloadObject } from './production-order-fields.js'
+import { productionFinalCadReadPayload, productionFinalFromCadSql } from './production-final-cad.js'
 
 const workflowAttachmentLabels: Record<string, string> = { sampleImages: '样品实物图', moldImages: '模具影像' }
 function workflowAttachmentSql(field: string) {
@@ -11,6 +12,8 @@ function workflowAttachmentSql(field: string) {
 
 const textSql = (field: string) => `NULLIF(BTRIM(po.payload->>'${field}'), '')`
 const laborFlowSql = `CASE WHEN po.payload->>'skipLaborConfirmation' = 'true' THEN '否' WHEN po.payload->>'skipLaborConfirmation' = 'false' THEN '是' WHEN po.payload->>'laborFlow' IN ('直接合同下单', '否') THEN '否' ELSE '是' END`
+const cadSourceSql = `CASE WHEN po.payload ? 'cadImages' THEN po.payload->'cadImages' ELSE po.payload #> '{fields,CAD图}' END`
+const finalSourceSql = `CASE WHEN ${productionFinalFromCadSql()} THEN (${cadSourceSql}) ELSE po.payload->'finalConfirmationImages' END`
 
 // Quote-created production orders keep the product fields on the related quote
 // rather than copying them into the production payload. Prefer an explicit
@@ -43,11 +46,13 @@ productionExtraColumnExpressions.style = { expression: productionListStyleSql, t
 productionExtraColumnExpressions.material = { expression: productionListMaterialSql, type: 'select', options: MATERIAL_OPTIONS }
 productionExtraColumnExpressions.urgency = { expression: textSql('urgency'), type: 'select', options: ['紧急', '正常交期'] }
 productionExtraColumnExpressions.laborFlow = { expression: laborFlowSql, type: 'select', options: ['是', '否'] }
+productionExtraColumnExpressions.finalConfirmationImages = { expression: `CASE WHEN jsonb_typeof((${finalSourceSql})) = 'array' THEN CASE WHEN jsonb_array_length((${finalSourceSql})) > 0 THEN '1' ELSE '' END ELSE '' END`, type: 'image' }
 
 export function productionListExtraPayloadSql(canSeeSupplier: boolean, canSeeConfirmedLaborFee = canSeeSupplier) {
   const fields = [...productionListTextFields, ...productionListNumberFields, ...productionListBooleanFields, ...productionListAttachmentFields]
     .filter((field) => productionListFieldVisible(field, canSeeSupplier, canSeeConfirmedLaborFee))
-  return `jsonb_build_object('designSourceSync', po.payload->'designSourceSync', ${fields.map((field) => {
+  return `jsonb_build_object('designSourceSync', po.payload->'designSourceSync', 'finalConfirmationFromCad', (${productionFinalFromCadSql()}), ${fields.map((field) => {
+    if (field === 'cadImages') return `'cadImages', CASE WHEN ${productionFinalFromCadSql()} THEN (${cadSourceSql}) ELSE po.payload->'cadImages' END`
     if (Object.hasOwn(workflowAttachmentLabels, field)) return "'" + field + "', " + workflowAttachmentSql(field)
     if (field === 'laborFlow') return `'laborFlow', to_jsonb(${laborFlowSql})`
     if (field === 'style') return `'style', to_jsonb(${productionListStyleSql})`
@@ -57,7 +62,8 @@ export function productionListExtraPayloadSql(canSeeSupplier: boolean, canSeeCon
 }
 
 export function productionListExtraValues(orderId: string, value: unknown, canSeeSupplier: boolean, canSeeConfirmedLaborFee = canSeeSupplier) {
-  const payload = productionPayloadObject(value)
+  const raw = productionPayloadObject(value)
+  const payload = productionFinalCadReadPayload(raw, raw.finalConfirmationFromCad === true)
   const result: Record<string, unknown> = {}
   for (const field of [...productionListTextFields, ...productionListNumberFields]) {
     if (!productionListFieldVisible(field, canSeeSupplier, canSeeConfirmedLaborFee)) continue

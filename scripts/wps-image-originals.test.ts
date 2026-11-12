@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, readFile, writeFile, link, symlink } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, writeFile, link, symlink, truncate } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import test from 'node:test'
+import { crc32 } from 'node:zlib'
 
 const fingerprint = { width: 101, height: 113, sha256: 'a'.repeat(64) }
 async function setup() {
@@ -24,6 +25,23 @@ test('WPS originals use explicit native references and preserve exact file bytes
   const result = await readWpsOriginals({ references: [...f.refs].reverse(), fingerprint }, f.snapshot, { cacheDirectory: f.cache, sequence: async () => 12 })
   assert.deepEqual(result.map(item => item.name), ['clip_cell_image3.png', 'clip_cell_image2.png'])
   for (const item of result) assert.deepEqual(Buffer.from(item.base64, 'base64'), f.bytes)
+})
+
+test('streamed WPS originals above 16MB preserve complete PNG bytes without a giant base64 result', async () => {
+  const { readWpsOriginals } = await import('./wps-image-originals')
+  const f = await setup()
+  const padding = Buffer.alloc(32 * 1024 * 1024 + 12)
+  padding.writeUInt32BE(padding.length - 12, 0); padding.write('tEXt', 4)
+  padding.writeUInt32BE(crc32(padding.subarray(4, -4)), padding.length - 4)
+  const bytes = Buffer.concat([f.bytes.subarray(0, -12), padding, f.bytes.subarray(-12)])
+  await writeFile(f.files[0]!, bytes)
+  let read = 0
+  const result = await readWpsOriginals({ references: [f.refs[0]!], fingerprint, stream: true }, f.snapshot, {
+    cacheDirectory: f.cache, sequence: async () => 12,
+    async onImage(image) { assert.deepEqual(image.bytes, bytes); read++; },
+  })
+  assert.deepEqual(result, [])
+  assert.equal(read, 1)
 })
 
 test('clipboard image, sequence and exact reference mismatches reject the whole read', async () => {
@@ -61,8 +79,9 @@ test('hardlinks, redirected cache and oversized originals never return image dat
   await symlink(f.cache, alias, process.platform === 'win32' ? 'junction' : 'dir')
   const aliasReference = pathToFileURL(path.join(alias, 'clip_cell_image2.png')).href
   await assert.rejects(readWpsOriginals({ references: [aliasReference], fingerprint }, { ...f.snapshot, html: `<img src="${aliasReference}">` }, { cacheDirectory: alias, sequence: async () => 12 }), /WPS/)
-  await writeFile(f.files[0]!, Buffer.alloc(16 * 1024 * 1024 + 1))
-  await assert.rejects(readWpsOriginals({ references: f.refs, fingerprint }, f.snapshot, { cacheDirectory: f.cache, sequence: async () => 12 }), /16MB/)
+  await truncate(f.files[0]!, 1024 * 1024 * 1024 + 1)
+  try { await assert.rejects(readWpsOriginals({ references: f.refs, fingerprint }, f.snapshot, { cacheDirectory: f.cache, sequence: async () => 12 }), /1024MB/) }
+  finally { await truncate(f.files[0]!, 0) }
 })
 
 test('truncated PNG or corrupt image chunk is rejected before returning original bytes', async () => {

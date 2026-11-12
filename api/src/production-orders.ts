@@ -225,7 +225,7 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
     await client.query(
       `INSERT INTO audit_logs (id, actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source)
        VALUES ($1, $2, $3, 'production_order.create', 'production_order', $4, '{}'::jsonb, $5, 'web')`,
-      [crypto.randomUUID(), session.userId, session.actingAsRole ?? null, orderId, { quoteId: quote.id, quoteVersion: locked.rows[0].version, payload: payloadWithFiles }],
+      [crypto.randomUUID(), session.userId, session.actingAsRole ?? null, orderId, { quoteId: quote.id, quoteVersion: locked.rows[0].version, payload: payloadWithFiles, assignmentCompleted: Boolean(handlerId && workflowStatus !== '待指派跟单员') }],
     )
     const outbox = localFlow ? null : await client.query<{ id: string }>(
       `INSERT INTO outbox_messages (topic, aggregate_type, aggregate_id, payload, idempotency_key)

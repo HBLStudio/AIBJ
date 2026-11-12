@@ -90,6 +90,7 @@ test('design developer quote order initializes follower fields from submitted bu
   assert.equal(row.workflow_status, '待确认供应商')
   const audit = f.queries.find(({ sql }) => sql.includes("'production_order.create',"))!
   assert.deepEqual((audit.params[4] as { payload: unknown }).payload, saved)
+  assert.equal((audit.params[4] as { assignmentCompleted: boolean }).assignmentCompleted, true)
   saved.sku = '来源更新'
   saved.followerSku = '来源更新'
   saved.productionRequirements = ''

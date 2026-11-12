@@ -22,7 +22,8 @@ test('inbound reads Feishu while holding the same record lock used by outbound d
       return new Response(JSON.stringify({ tenant_access_token: 'synthetic-inbound-token' }))
     }
     remoteReadWasLocked = locked
-    return new Response(JSON.stringify({ code: 0, data: { record: { record_id: 'record-lock', fields: {} } } }))
+    assert.match(String(input), /\/records\/batch_get\?/)
+    return new Response(JSON.stringify({ code: 0, data: { records: [{ record_id: 'record-lock', fields: {} }] } }))
   })
   const config = loadConfig({
     NODE_ENV: 'test', FEISHU_APP_ID: 'inbound-lock-test', FEISHU_APP_SECRET: 'test-secret',
