@@ -25,8 +25,8 @@ const xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sh
 type ExportAttachment = ReturnType<typeof attachmentRefs>[number]
 type ExportImage = LaborReaderExportImage
 
-function imageRefs(fields: Record<string, unknown>, key: string): ExportAttachment[] {
-  return attachmentRefs(parseMaybeJson(fields[key]))
+function imageRefs(fields: Record<string, unknown>, key: string, row: LaborQueryRow): ExportAttachment[] {
+  return attachmentRefs(parseMaybeJson(fields[key]), row, key)
 }
 
 async function putImages(workbook: ExcelJS.Workbook, sheet: ExcelJS.Worksheet, attachments: ExportAttachment[], row: number, col: number, load: (ref: ExportAttachment) => Promise<ExportImage | null>) {
@@ -100,6 +100,7 @@ export async function registerLaborDetailExportRoute(app: FastifyInstance, confi
     applyLaborVisibility(conditions, values, roles as Set<WorkspaceRole>, session.unionId)
     try {
       const found = await pool.query<LaborQueryRow>(`SELECT l.id, pq.id AS production_quote_id, pq.feishu_record_id, l.legacy_labor_id,
+        pq.source_base_token, pq.source_table_id,
         COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id, pq.payload->'fields' AS fields,
         NULLIF(pq.supplier_name, '') AS supplier_name, pq.labor_type, pq.labor_status, pq.contract_status,
         pq.effective_quoter_union_id AS quoter_union_id, quoter.name AS quoter_name, pq.purchaser_union_id,
@@ -131,7 +132,7 @@ export async function registerLaborDetailExportRoute(app: FastifyInstance, confi
             breakdown?.倒模电镀费 ?? null, breakdown?.链条电镀费 ?? null, breakdown?.镶工费 ?? null,
             breakdown?.石头成本 ?? null, breakdown?.焊接费 ?? null, breakdown?.其他费 ?? null, breakdown?.珍珠费 ?? null,
             breakdown?.半成品工费 ?? null, breakdown?.利润 ?? null, mapped.quoteCost, mapped.laborFee, mapped.supplierPlateFee],
-          images: [imageRefs(fields, '产品图'), imageRefs(fields, 'LOGO图'), imageRefs(fields, 'CAD图')],
+          images: [imageRefs(fields, '产品图', row), imageRefs(fields, 'LOGO图', row), imageRefs(fields, 'CAD图', row)],
         }
       })
       const buffer = await buildLaborDetailExportWorkbook(sourceRows, (attachment) => loadExportImage(pool, config, attachment))

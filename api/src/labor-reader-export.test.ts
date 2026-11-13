@@ -160,7 +160,7 @@ test('labor reader export keeps local asset ids for product images', async () =>
     unionId: 'on-reader',
     userId: null,
     createWorkbook: async (rows) => {
-      assert.deepEqual(rows[0]?.attachments, [{
+      assert.deepEqual(rows[0]?.attachments.map(({ fileToken, assetId, name, extra }) => ({ fileToken, assetId, name, extra })), [{
         fileToken: '11111111-1111-4111-8111-111111111111',
         assetId: '11111111-1111-4111-8111-111111111111',
         name: 'local.png',

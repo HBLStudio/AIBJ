@@ -13,8 +13,9 @@ import {
   type RelatedQuoteSnapshot,
 } from './labor-workspace-map.js'
 import { formatChinaDate } from './quote-export-row.js'
+import type { LaborImageDownloadRef } from './labor-image-download-context.js'
 
-export type LaborReaderExportImageRef = { fileToken: string; assetId?: string; name?: string; extra?: string }
+export type LaborReaderExportImageRef = LaborImageDownloadRef
 
 export type LaborReaderExportRow = {
   sequence: number

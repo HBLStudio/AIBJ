@@ -10,6 +10,7 @@ import { loadRemoteLaborListExportImage } from './labor-list-export-media.js'
 import { isStoredFileAssetId, readStoredFileAsset } from './stored-file-asset.js'
 import { loadLaborListExportRows, type LaborListExportImageRef } from './labor-list-export-query.js'
 import { createLaborListExportWorkbook, LaborListExportError } from './labor-list-export-workbook.js'
+import { resolveLaborImageDownloadExtra } from './labor-image-download-context.js'
 
 const emptyBody = z.object({}).strict()
 const MAX_CONCURRENT_EXPORTS = 2
@@ -41,7 +42,21 @@ export async function loadLaborListExportImage(pool: Pool, config: AppConfig, re
   const token = ref.assetId || ref.fileToken
   // A missing local file stays a missing local file; its id is never sent to Feishu.
   if (isStoredFileAssetId(token)) return readStoredFileAsset(pool, config, token)
-  return loadRemoteLaborListExportImage(config, ref, signal ?? new AbortController().signal)
+  const caller = signal ?? new AbortController().signal
+  caller.throwIfAborted()
+  // Field definitions may be shared with another reader; detach this export on
+  // cancellation without cancelling that shared lookup or starting a late download.
+  const extra = await new Promise<string | undefined>((resolve, reject) => {
+    const abort = () => reject(caller.reason)
+    caller.addEventListener('abort', abort, { once: true })
+    if (caller.aborted) { abort(); return }
+    void resolveLaborImageDownloadExtra(config, ref).then(
+      value => { caller.removeEventListener('abort', abort); if (!caller.aborted) resolve(value) },
+      error => { caller.removeEventListener('abort', abort); reject(caller.aborted ? caller.reason : error) },
+    )
+  })
+  caller.throwIfAborted()
+  return loadRemoteLaborListExportImage(config, { ...ref, extra }, caller)
 }
 
 export async function registerLaborListExportRoute(
@@ -82,7 +97,7 @@ export async function registerLaborListExportRoute(
       const loadImage = dependencies.loadImage ?? loadLaborListExportImage
       const imageKey = (_record: unknown, index: number) => {
         const ref = snapshot.imageRefs[index]
-        return ref ? JSON.stringify([ref.assetId || ref.fileToken, ref.extra ?? null]) : `empty-${index}`
+        return ref ? JSON.stringify([ref.assetId || ref.fileToken, ref.extra ?? null, ref.source ?? null]) : `empty-${index}`
       }
       const pendingImages = new Map<string, ReturnType<typeof loadLaborListExportImage>>()
       const workbook = await createWorkbook(snapshot.records, {

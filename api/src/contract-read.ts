@@ -20,7 +20,8 @@ import {
   MAX_IMAGE_TOKEN_LENGTH,
   MAX_RECORD_ID_LENGTH,
 } from './labor-workspace-access.js'
-import { laborImagePayloadContainsToken, payloadFields, recognitionResultText } from './new-quote-fields.js'
+import { payloadFields, recognitionResultText } from './new-quote-fields.js'
+import { findLaborImageDownloadRef, resolveLaborImageDownloadExtra } from './labor-image-download-context.js'
 import { parseReferenceCascadeFilters, parseReferenceColumnFilters } from './reference-filters.js'
 import { listReferenceTable, type ReferenceColumnFilter } from './quote-reference.js'
 import { loadReferenceTableView, mergeReferenceTableColumns } from './reference-table-views.js'
@@ -71,7 +72,8 @@ export async function registerContractReadRoutes(app: FastifyInstance, config: A
     if (!loaded) return
     const fileToken = request.params.fileToken ?? ''
     if (!fileToken || fileToken.length > MAX_IMAGE_TOKEN_LENGTH) return reply.code(404).send({ error: 'feishu_attachment_not_found' })
-    if (!laborImagePayloadContainsToken(payloadFields(loaded.row.fields), fileToken)) {
+    const attachment = findLaborImageDownloadRef(loaded.row, fileToken)
+    if (!attachment) {
       return reply.code(404).send({ error: 'feishu_attachment_not_found' })
     }
     try {
@@ -80,9 +82,8 @@ export async function registerContractReadRoutes(app: FastifyInstance, config: A
         reply.header('cache-control', 'private, max-age=300').type(local.contentType)
         return reply.send(local.buffer)
       }
-      const attachment = Object.values(payloadFields(loaded.row.fields)).flatMap((value) => Array.isArray(value) ? value : []).find((item) => item && typeof item === 'object' && (item as Record<string, unknown>).attachmentToken === fileToken) as Record<string, unknown> | undefined
-      const extra = typeof attachment?.extra === 'string' ? attachment.extra : undefined
-      const media = await downloadCachedFeishuMedia(config, fileToken, extra)
+      const extra = await resolveLaborImageDownloadExtra(config, attachment)
+      const media = await downloadCachedFeishuMedia(config, attachment.fileToken, extra)
       reply.header('cache-control', FEISHU_MEDIA_CACHE_CONTROL).type(media.contentType)
       return reply.send(media.buffer)
     } catch (error) {

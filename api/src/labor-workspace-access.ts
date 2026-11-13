@@ -33,6 +33,8 @@ export type QueueRow = {
   urgent_at?: string | null
 }
 export type LaborQueryRow = Omit<QueueRow, 'sku' | 'quantity'> & {
+  source_base_token?: string | null
+  source_table_id?: string | null
   production_source_origin?: string | null
   production_workflow_entry?: string | null
   fields: unknown
@@ -77,6 +79,7 @@ export const relatedQuoteBusinessJoinSql = `LEFT JOIN LATERAL (
 ) related_quote_business ON true`
 
 export const laborSelect = `l.id, labor_business.business_id AS business_id, pq.id AS production_quote_id, pq.feishu_record_id, l.legacy_labor_id,
+              pq.source_base_token, pq.source_table_id,
               pq.payload #>> '{source,origin}' AS production_source_origin,
               COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
               related_quote_business.business_id AS related_quote_business_id, pq.payload -> 'fields' AS fields, pq.payload #>> '{source,workflow_entry}' AS production_workflow_entry,
@@ -87,6 +90,7 @@ export const laborSelect = `l.id, labor_business.business_id AS business_id, pq.
               COALESCE(l.sync_status, pq.sync_status) AS sync_status, l.updated_at::text, l.created_at::text`
 
 export const contractSelect = `c.id, contract_business.business_id AS business_id, pq.id AS production_quote_id, pq.feishu_record_id, l.legacy_labor_id,
+              pq.source_base_token, pq.source_table_id,
               COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
               related_quote_business.business_id AS related_quote_business_id, pq.payload -> 'fields' AS fields,
               pq.payload #>> '{source,origin}' AS production_source_origin,

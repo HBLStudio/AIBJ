@@ -11,6 +11,8 @@ import { sendInteractiveMessage, sendMessageUrgentApp, uploadMessageImage } from
 import { quotePayloadFields } from './quote-payload.js'
 import { personUnionIdSql } from './quote-store-records.js'
 import { notificationImageExtra } from './notification-image-context.js'
+import { laborImageAttachmentRefs, resolveLaborImageDownloadExtra } from './labor-image-download-context.js'
+import { parseMaybeJson } from './new-quote-fields.js'
 import { readResponseBufferWithLimit } from './response-body.js'
 export { sendInteractiveChatMessage, sendInteractiveMessage, sendMessageUrgentApp, sendTextMessage, uploadMessageImage } from './feishu-notification-delivery.js'
 export { projectNotificationToFeishu, syncNotificationTypesToFeishu } from './feishu-notification-projection.js'
@@ -101,8 +103,12 @@ export async function sendQuoteStatusNotification(pool: Pool, config: AppConfig,
   return sendBusinessNotification(pool, config, notificationId, ['quote.approve', 'quote.return', 'quote.transfer', 'quote.approved_updated'])
 }
 
-export async function loadNotificationProductImage(pool: Pool, config: AppConfig, fields: Record<string, unknown>) {
-  const rawImages = Array.isArray(fields.产品图片) ? fields.产品图片 : Array.isArray(fields.产品图) ? fields.产品图 : []
+export async function loadNotificationProductImage(
+  pool: Pool, config: AppConfig, fields: Record<string, unknown>,
+  laborSource?: Parameters<typeof laborImageAttachmentRefs>[1],
+) {
+  const productImages = laborSource ? parseMaybeJson(fields.产品图) : fields.产品图
+  const rawImages = Array.isArray(fields.产品图片) ? fields.产品图片 : Array.isArray(productImages) ? productImages : []
   const images = rawImages.slice(0, MAX_NOTIFICATION_IMAGE_CANDIDATES).filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && !Array.isArray(item)))
   const first = images[0]
   if (!first) return null
@@ -115,9 +121,14 @@ export async function loadNotificationProductImage(pool: Pool, config: AppConfig
     if (!asset) return null
     return { filename: asset.original_name, contentType: asset.content_type || 'application/octet-stream', buffer: await fs.readFile(path.resolve(config.BUSINESS_DATA_DIR, asset.storage_path)) }
   }
-  const fileToken = notificationText(first.file_token)
+  const attachment = laborSource
+    ? laborImageAttachmentRefs([first], laborSource, Array.isArray(fields.产品图片) ? '产品图片' : '产品图')[0]
+    : undefined
+  if (laborSource && !attachment) return null
+  const fileToken = attachment?.fileToken ?? notificationText(first.file_token)
   if (!fileToken) return null
-  const response = await downloadQuoteImage(config, fileToken, notificationImageExtra(first))
+  const extra = attachment ? await resolveLaborImageDownloadExtra(config, attachment) : notificationImageExtra(first)
+  const response = await downloadQuoteImage(config, fileToken, extra)
   return { filename: notificationText(first.name) || 'product-image', contentType: response.headers.get('content-type') || 'application/octet-stream', buffer: await readResponseBufferWithLimit(response, MAX_IMAGE_UPLOAD_BYTES) }
 }
 

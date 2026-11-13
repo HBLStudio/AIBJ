@@ -13,14 +13,12 @@ import { applyContractExportPrintSetup } from './contract-export-print.js'
 import { fitContractExportDataRow } from './contract-export-row-height.js'
 import { CONTRACT_EXPORT_BODY_FONT_SIZE, SUPPLIER_NOTES_EXPORT_HEADER, applyContractExportFont, applyContractExportThemeFont, cellText, cloneTemplateSheet, contractExportSheetName, findTotalRowNumber, supplierExportHeaderColumns, resolveContractTemplatePath, templateLayout } from './contract-export-template.js'
 import { toExcelEmbeddableImage } from './excel-export-image.js'
+import type { LaborImageDownloadRef } from './labor-image-download-context.js'
 export { applyContractExportFont, CONTRACT_EXPORT_BODY_FONT_SIZE, CONTRACT_EXPORT_FONT_NAME, CONTRACT_EXPORT_TITLE_FONT_SIZE, CONTRACT_EXPORT_TITLE_ROW_COUNT, contractExportSheetName, resolveContractTemplatePath } from './contract-export-template.js'
 export type { ContractExportImageKind }
 
 export type ContractExportImage = { buffer: Buffer; contentType?: string; name?: string; extension?: 'jpeg' | 'png' | 'gif' | 'webp' }
-export type ContractExportImageRef = {
-  fileToken: string
-  name?: string
-  extra?: string
+export type ContractExportImageRef = LaborImageDownloadRef & {
   kind?: ContractExportImageKind
 }
 export type ContractExportRecord = {

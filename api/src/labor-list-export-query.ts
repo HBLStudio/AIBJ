@@ -14,25 +14,19 @@ import {
 } from './labor-list-query.js'
 import { resolveLaborListPeople } from './labor-list-people.js'
 import { mapLaborList } from './labor-workspace-map.js'
-import { normalizeQuoteImageMetadata } from './quote-store-formatters.js'
-import { parseMaybeJson, payloadFields } from './new-quote-fields.js'
+import { payloadFields } from './new-quote-fields.js'
+import { laborImageAttachmentRefs, type LaborImageDownloadRef } from './labor-image-download-context.js'
 
-export type LaborListExportImageRef = { fileToken: string; assetId?: string; extra?: string }
+export type LaborListExportImageRef = LaborImageDownloadRef
 
 function listImageRef(row: LaborQueryRow, image: string | null): LaborListExportImageRef | null {
   if (!image) return null
   const key = decodeURIComponent(image.slice(image.lastIndexOf('/') + 1))
   const fields = payloadFields(row.fields)
-  for (const value of [fields.产品图, fields.包装图]) {
-    for (const attachment of normalizeQuoteImageMetadata(parseMaybeJson(value))) {
-      const assetId = String(attachment.asset_id ?? '').trim()
-      const fileToken = String(attachment.file_token ?? attachment.attachmentToken ?? attachment.id ?? '').trim() || assetId
-      if ((assetId || fileToken) !== key) continue
-      return {
-        fileToken, ...(assetId ? { assetId } : {}),
-        ...(typeof attachment.extra === 'string' ? { extra: attachment.extra } : {}),
-      }
-    }
+  for (const fieldName of ['产品图', '包装图']) {
+    const ref = laborImageAttachmentRefs(fields[fieldName], row, fieldName)
+      .find(attachment => (attachment.assetId || attachment.fileToken) === key)
+    if (ref) return ref
   }
   throw new Error('labor_list_export_image_unavailable')
 }

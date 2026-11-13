@@ -28,6 +28,8 @@ type LaborReviewNotification = {
   business_id?: string | null
   labor_id: string
   feishu_record_id: string | null
+  source_base_token?: string | null
+  source_table_id?: string | null
   quote_payload: { fields?: Record<string, unknown> } | null
   quoter_name: string | null
   labor_status?: string | null
@@ -49,7 +51,7 @@ async function sendLaborReviewCard(
   const fields = quotePayloadFields(notification.quote_payload)
   const preview = notification.feishu_image_key
     ? { image: null, unavailable: false }
-    : await loadLaborReviewImage(() => loadNotificationProductImage(pool, config, fields), notificationId)
+    : await loadLaborReviewImage(() => loadNotificationProductImage(pool, config, fields, notification), notificationId)
   const image = preview.image
   const imageKey = notification.feishu_image_key ?? (image ? await uploadMessageImage(config, image) : null)
   if (imageKey && !notification.feishu_image_key) {
@@ -85,7 +87,8 @@ export async function sendLaborSubmitReviewNotification(
 ) {
   const result = await pool.query<LaborReviewNotification>(
     `SELECT n.id, n.title, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key, n.created_at,
-            l.id AS labor_id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, pq.feishu_record_id, pq.payload AS quote_payload, quoter.name AS quoter_name
+            l.id AS labor_id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, pq.feishu_record_id,
+            pq.source_base_token, pq.source_table_id, pq.payload AS quote_payload, quoter.name AS quoter_name
        FROM notifications n
        JOIN labor_fee_confirmations l ON l.id = n.entity_id
        JOIN production_quotes pq ON pq.id = l.production_quote_id
@@ -109,7 +112,8 @@ export async function sendLaborSubmitReviewNotification(
 export async function sendLaborUrgentNotification(pool: Pool, config: AppConfig, notificationId: string) {
   const result = await pool.query<LaborReviewNotification>(
     `SELECT n.id, n.title, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key, n.created_at,
-            l.id AS labor_id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, pq.feishu_record_id, pq.payload AS quote_payload, quoter.name AS quoter_name
+            l.id AS labor_id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, pq.feishu_record_id,
+            pq.source_base_token, pq.source_table_id, pq.payload AS quote_payload, quoter.name AS quoter_name
        FROM notifications n
        JOIN labor_fee_confirmations l ON l.id = n.entity_id
        JOIN production_quotes pq ON pq.id = l.production_quote_id
@@ -147,7 +151,8 @@ export async function sendLaborUrgentNotification(pool: Pool, config: AppConfig,
 export async function sendLaborOrderCreatedNotification(pool: Pool, config: AppConfig, notificationId: string) {
   const result = await pool.query<LaborReviewNotification>(
     `SELECT n.id, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key, n.created_at,
-            l.id AS labor_id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, pq.feishu_record_id, pq.payload AS quote_payload,
+            l.id AS labor_id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, pq.feishu_record_id,
+            pq.source_base_token, pq.source_table_id, pq.payload AS quote_payload,
             pq.labor_status, l.status AS labor_confirmation_status,
             COALESCE(po.payload->>'skipLaborConfirmation' = 'true', false) AS skip_labor_confirmation,
             quoter.name AS quoter_name
@@ -199,7 +204,7 @@ export async function sendLaborOrderCreatedNotification(pool: Pool, config: AppC
   }
   const image = notification.feishu_image_key
     ? null
-    : await loadNotificationProductImage(pool, config, fields)
+    : await loadNotificationProductImage(pool, config, fields, notification)
       ?? await loadNotificationProductImage(pool, config, relatedFields)
   const imageKey = notification.feishu_image_key ?? (image ? await uploadMessageImage(config, image) : null)
   if (imageKey && !notification.feishu_image_key) {
@@ -239,7 +244,8 @@ export async function sendLaborOutcomeNotification(pool: Pool, config: AppConfig
   const result = await pool.query<LaborReviewNotification & { notification_type: string; body: string; actor_name: string | null }>(
     `SELECT n.id, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key, n.created_at,
             n.notification_type, n.body,
-            l.id AS labor_id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, pq.feishu_record_id, pq.payload AS quote_payload, quoter.name AS quoter_name,
+            l.id AS labor_id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, pq.feishu_record_id,
+            pq.source_base_token, pq.source_table_id, pq.payload AS quote_payload, quoter.name AS quoter_name,
             actor.name AS actor_name
        FROM notifications n
        JOIN labor_fee_confirmations l ON l.id = n.entity_id
@@ -268,7 +274,7 @@ export async function sendLaborOutcomeNotification(pool: Pool, config: AppConfig
   const fields = quotePayloadFields(notification.quote_payload)
   const image = notification.feishu_image_key
     ? null
-    : await loadNotificationProductImage(pool, config, fields)
+    : await loadNotificationProductImage(pool, config, fields, notification)
   const imageKey = notification.feishu_image_key ?? (image ? await uploadMessageImage(config, image) : null)
   if (imageKey && !notification.feishu_image_key) {
     await pool.query('UPDATE notifications SET feishu_image_key = $2 WHERE id = $1', [notificationId, imageKey])

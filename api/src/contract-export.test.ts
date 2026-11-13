@@ -15,6 +15,14 @@ import {
 import type { LaborQueryRow } from './labor-workspace-access.js'
 import { createPurchaseWorkbook } from './purchase-export-workbook.js'
 
+// These tests cover image selection, labels and order. Download provenance and
+// local storage identity are verified separately by the image loader tests.
+function selectedImages(images: ReturnType<typeof toContractExportRecord>['cadImages']) {
+  return images.map(({ fileToken, name, extra, kind }) => ({
+    fileToken, name, ...(extra !== undefined ? { extra } : {}), kind,
+  }))
+}
+
 test('both contract mappings retain confirmed three-place prices and explicit zero before historical fees', () => {
   const row = {
     id: 'contract-precision', fields: { 材质: 'S925', 数量: '100', 工费: '99.999', 给供应商的版费: '1.23' },
@@ -258,10 +266,10 @@ test('purchase export selects CAD first and falls back to product images when CA
     production_order_payload: { cadImages: [], productImages: [{ asset_id: 'product-1' }] },
     fields: { CAD图: [], 产品图: [{ asset_id: 'product-2' }] },
   } as unknown as LaborQueryRow
-  assert.deepEqual(toPurchaseExportRecord(row).cadImages, [{ fileToken: 'product-1', name: undefined, kind: 'product' }])
-  assert.deepEqual(toPurchaseExportRecord({ ...row, fields: { CAD图: [{ asset_id: 'cad-1' }], 产品图: [{ asset_id: 'product-2' }] } }).cadImages,
+  assert.deepEqual(selectedImages(toPurchaseExportRecord(row).cadImages), [{ fileToken: 'product-1', name: undefined, kind: 'product' }])
+  assert.deepEqual(selectedImages(toPurchaseExportRecord({ ...row, fields: { CAD图: [{ asset_id: 'cad-1' }], 产品图: [{ asset_id: 'product-2' }] } }).cadImages),
     [{ fileToken: 'cad-1', name: undefined, kind: 'cad' }])
-  assert.deepEqual(toPurchaseExportRecord({ ...row, production_order_payload: { cadImages: [], productImages: [] } }).cadImages,
+  assert.deepEqual(selectedImages(toPurchaseExportRecord({ ...row, production_order_payload: { cadImages: [], productImages: [] } }).cadImages),
     [{ fileToken: 'product-2', name: undefined, kind: 'product' }])
   assert.deepEqual(toPurchaseExportRecord({ ...row, production_order_payload: { cadImages: [], productImages: [] }, fields: {} }).cadImages, [])
 })
@@ -276,8 +284,8 @@ test('system production contract exports use final confirmation images in the CA
     fields: { CAD图: [{ asset_id: 'legacy-cad' }], LOGO图: [{ asset_id: 'legacy-logo' }] },
   } as unknown as LaborQueryRow
   const expected = [{ fileToken: 'final-1', name: '最终确认图.png', kind: 'cad' }]
-  assert.deepEqual(toContractExportRecord(row).cadImages, expected)
-  assert.deepEqual(toPurchaseExportRecord(row).cadImages, expected)
+  assert.deepEqual(selectedImages(toContractExportRecord(row).cadImages), expected)
+  assert.deepEqual(selectedImages(toPurchaseExportRecord(row).cadImages), expected)
 })
 
 test('non-system and missing-final-image exports keep the existing CAD fallback', () => {
@@ -365,7 +373,7 @@ test('export 图片 uses 产品图 and 包装图 only for 设计开发不锈钢'
     supplier_name: '骏娅不锈钢',
     fields: { 材质: '不锈钢', SKU: 'STKR31-P-9', 设计开发上传: true, ...images },
   } as unknown as LaborQueryRow
-  assert.deepEqual(toContractExportRecord(designDevStainless).cadImages, [
+  assert.deepEqual(selectedImages(toContractExportRecord(designDevStainless).cadImages), [
     { fileToken: 'prod-1', name: 'image3.jpeg', extra: '{"bitablePerm":{}}', kind: 'product' },
     { fileToken: 'prod-2', name: 'image6.png', kind: 'product' },
     { fileToken: 'pkg-1', name: 'pack.png', kind: 'packaging' },
@@ -385,10 +393,10 @@ test('export 图片 uses 产品图 and 包装图 only for 设计开发不锈钢'
     ...designDevStainless,
     fields: { 材质: '不锈钢', SKU: 'STKR31-P-9', 设计开发上传: true, 产品图: images.产品图 },
   } as unknown as LaborQueryRow).cadImages.map((item) => item.kind), ['product', 'product'])
-  assert.deepEqual(toContractExportRecord({
+  assert.deepEqual(selectedImages(toContractExportRecord({
     ...designDevStainless,
     fields: { 材质: '不锈钢', SKU: 'GGR41-18K-6', ...images },
-  } as unknown as LaborQueryRow).cadImages, [
+  } as unknown as LaborQueryRow).cadImages), [
     { fileToken: 'logo-1', name: 'logo.png', kind: 'logo' },
     { fileToken: 'prod-1', name: 'dup.jpeg', kind: 'cad' },
     { fileToken: 'cad-1', name: 'cad.png', kind: 'cad' },
@@ -413,7 +421,7 @@ test('export 图片 for non-stainless stays LOGO then CAD', () => {
     supplier_name: '自营纯银',
     fields: { 材质: 'S925', ...images },
   } as unknown as LaborQueryRow
-  assert.deepEqual(toContractExportRecord(row).cadImages, [
+  assert.deepEqual(selectedImages(toContractExportRecord(row).cadImages), [
     { fileToken: 'logo-1', name: 'logo.png', kind: 'logo' },
     { fileToken: 'cad-1', name: 'cad.png', kind: 'cad' },
   ])

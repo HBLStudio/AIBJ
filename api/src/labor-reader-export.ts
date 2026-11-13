@@ -16,8 +16,8 @@ import {
   type WorkspaceRole,
 } from './labor-workspace-access.js'
 import { laborRelatedQuoteId, loadRelatedQuotes, type RelatedQuoteSnapshot } from './labor-workspace-map.js'
-import { parseMaybeJson, payloadFieldText, payloadFields } from './new-quote-fields.js'
-import { normalizeQuoteImageMetadata } from './quote-store-formatters.js'
+import { payloadFieldText, payloadFields } from './new-quote-fields.js'
+import { laborImageAttachmentRefs, resolveLaborImageDownloadExtra } from './labor-image-download-context.js'
 import { readStoredFileAsset } from './stored-file-asset.js'
 import { buildLaborReaderExportRow, type LaborReaderExportImageRef } from './labor-reader-export-row.js'
 import {
@@ -61,18 +61,10 @@ function contentDisposition(fileName: string) {
   return `attachment; filename="labor-reader-export.xlsx"; filename*=UTF-8''${encodeURIComponent(fileName)}`
 }
 
-export function attachmentRefs(value: unknown): LaborReaderExportImageRef[] {
-  return normalizeQuoteImageMetadata(parseMaybeJson(value)).flatMap((attachment) => {
-    const assetId = String(attachment.asset_id ?? '').trim()
-    const fileToken = String(attachment.file_token ?? attachment.attachmentToken ?? attachment.id ?? '').trim() || assetId
-    if (!fileToken) return []
-    return [{
-      fileToken,
-      ...(assetId ? { assetId } : {}),
-      name: typeof attachment.name === 'string' ? attachment.name : undefined,
-      extra: typeof attachment.extra === 'string' ? attachment.extra : undefined,
-    }]
-  })
+export function attachmentRefs(value: unknown, row?: LaborQueryRow, fieldName?: string): LaborReaderExportImageRef[] {
+  return laborImageAttachmentRefs(value, row, fieldName).map(ref => ({
+    ...ref, name: ref.name, extra: ref.extra,
+  }))
 }
 
 export async function loadExportImage(pool: Pool, config: AppConfig, attachment: LaborReaderExportImageRef): Promise<LaborReaderExportImage | null> {
@@ -81,7 +73,8 @@ export async function loadExportImage(pool: Pool, config: AppConfig, attachment:
       const local = await readStoredFileAsset(pool, config, attachment.assetId)
       if (local?.buffer?.length) return { buffer: local.buffer, contentType: local.contentType, name: attachment.name ?? local.filename }
     }
-    const media = await downloadCachedFeishuMedia(config, attachment.fileToken, attachment.extra)
+    const extra = await resolveLaborImageDownloadExtra(config, attachment)
+    const media = await downloadCachedFeishuMedia(config, attachment.fileToken, extra)
     if (!media?.buffer?.length) return null
     return { buffer: media.buffer, contentType: media.contentType, name: attachment.name }
   } catch {
@@ -102,7 +95,7 @@ export function toLaborReaderExportSource(row: LaborQueryRow, sequence: number, 
     fields,
     related,
     calculation,
-    attachments: attachmentRefs(fields.产品图),
+    attachments: attachmentRefs(fields.产品图, row, '产品图'),
   }
 }
 

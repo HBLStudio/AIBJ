@@ -7,32 +7,20 @@ import { laborRelatedCalculationFields } from './labor-material.js'
 import { getGoldValueRule, isGoldMaterial } from '../../shared/quote-calculation.js'
 import { getKGoldPlainChainFineness, parseKGoldPlainChainSnapshot } from '../../shared/k-gold-plain-chain.js'
 import { mapLaborDetail, numericOrNull, payloadNumber, type RelatedQuoteSnapshot } from './labor-workspace-map.js'
-import { displayProductionOrderType, parseMaybeJson, payloadFieldText, payloadFields } from './new-quote-fields.js'
-import { normalizeQuoteImageMetadata } from './quote-store-formatters.js'
+import { displayProductionOrderType, payloadFieldText, payloadFields } from './new-quote-fields.js'
+import { laborImageAttachmentRefs } from './labor-image-download-context.js'
 import type { LaborQueryRow } from './labor-workspace-access.js'
 import type { PurchaseExportRecord } from './purchase-export-workbook.js'
 
-function attachmentRefs(value: unknown): ContractExportImageRef[] {
-  return normalizeQuoteImageMetadata(parseMaybeJson(value)).flatMap((attachment) => {
-    const fileToken = String(
-      attachment.file_token ?? attachment.attachmentToken ?? attachment.id ?? attachment.asset_id ?? '',
-    ).trim()
-    if (!fileToken) return []
-    return [{
-      fileToken,
-      name: typeof attachment.name === 'string' ? attachment.name : undefined,
-      ...(typeof attachment.extra === 'string' ? { extra: attachment.extra } : {}),
-    }]
-  })
-}
-
 function uniqueAttachmentRefs(
   groups: Array<{ value: unknown; kind: NonNullable<ContractExportImageRef['kind']> }>,
+  row?: LaborQueryRow,
 ): ContractExportImageRef[] {
   const seen = new Set<string>()
   const refs: ContractExportImageRef[] = []
   for (const group of groups) {
-    for (const ref of attachmentRefs(group.value)) {
+    const fieldName = { product: '产品图', packaging: '包装图', logo: 'LOGO图', cad: 'CAD图' }[group.kind]
+    for (const ref of laborImageAttachmentRefs(group.value, row, fieldName)) {
       if (seen.has(ref.fileToken)) continue
       seen.add(ref.fileToken)
       refs.push({ ...ref, kind: group.kind })
@@ -86,6 +74,7 @@ export function toContractExportRecord(
     quoteNotes: withSilverInventoryRemark(detail.productionRequirements, supplierNotes),
     cadImages: finalConfirmationImages.length ? finalConfirmationImages : uniqueAttachmentRefs(
       contractExportImageGroups(fields, detail.material ?? '', Boolean(detail.designDevUpload)),
+      row,
     ),
     supplierRemarkImages: supplierNoteImages,
     ...contractExportWeightFields({
@@ -166,10 +155,10 @@ export function toPurchaseExportRecord(
   const cadImages = finalConfirmationImages.length
     ? finalConfirmationImages
     : [productionFields.CAD图, productionFields.cadImages, fields.CAD图]
-      .map((value) => uniqueAttachmentRefs([{ value, kind: 'cad' }]))
+      .map((value, index) => uniqueAttachmentRefs([{ value, kind: 'cad' }], index === 2 ? row : undefined))
       .find((images) => images.length > 0)
       ?? [productionFields.产品图, productionFields.productImages, fields.产品图]
-        .map((value) => uniqueAttachmentRefs([{ value, kind: 'product' }]))
+        .map((value, index) => uniqueAttachmentRefs([{ value, kind: 'product' }], index === 2 ? row : undefined))
         .find((images) => images.length > 0)
       ?? []
   const purchaseRecord = {

@@ -6,6 +6,7 @@ import { getSessionUser } from './feishu-auth.js'
 import { downloadCachedFeishuMedia, FEISHU_MEDIA_CACHE_CONTROL } from './feishu-media-cache.js'
 import { laborBossSavedAfterSubmit } from './labor-actions.js'
 import { laborRelatedCalculationFields, laborWorkingMaterialStyle } from './labor-material.js'
+import { findLaborImageDownloadRef, laborImageAttachmentRefs, resolveLaborImageDownloadExtra } from './labor-image-download-context.js'
 import { laborSpecFields, loadLaborFeeDetailRows, shouldReadRelatedQuoteDetails } from './labor-quote-details.js'
 import {
 getWorkspaceRoles,
@@ -52,11 +53,10 @@ export async function registerLaborWorkspaceReadRoutes(app: FastifyInstance, con
         reply.header('cache-control', 'private, max-age=300').type(local.contentType)
         return reply.send(local.buffer)
       }
-      const attachments = [...Object.values(payloadFields(row.fields)), row.production_final_confirmation_images]
-        .flatMap((value) => Array.isArray(value) ? value : [])
-      const attachment = attachments.find((item) => item && typeof item === 'object'
-        && [item.attachmentToken, item.file_token, item.asset_id, item.id].includes(fileToken)) as Record<string, unknown> | undefined
-      const extra = typeof attachment?.extra === 'string' ? attachment.extra : undefined
+      const attachment = findLaborImageDownloadRef(row, fileToken)
+        ?? laborImageAttachmentRefs(row.production_final_confirmation_images)
+          .find(image => (image.assetId || image.fileToken) === fileToken)
+      const extra = attachment ? await resolveLaborImageDownloadExtra(config, attachment) : undefined
       const media = await downloadCachedFeishuMedia(config, fileToken, extra)
       reply.header('cache-control', FEISHU_MEDIA_CACHE_CONTROL).type(media.contentType)
       return reply.send(media.buffer)
