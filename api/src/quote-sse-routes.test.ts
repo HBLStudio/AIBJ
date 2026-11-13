@@ -17,6 +17,10 @@ async function openStream(options: { unionId?: string; scope?: string } = {}) {
   let mode: SessionMode = 'active'
   let duringQuoteRead: (() => void) | undefined
   let testQuote = false
+  let quoteReadCount = 0
+  let activeQuoteReads = 0
+  let maxActiveQuoteReads = 0
+  let quoteReadGate: Promise<void> | undefined
   const client = Object.assign(new EventEmitter(), { query: async () => ({ rows: [] }), release: () => undefined })
   const pool = {
     connect: async () => client,
@@ -29,8 +33,16 @@ async function openStream(options: { unionId?: string; scope?: string } = {}) {
         return { rows: mode === 'role-revoked' ? [] : [{ code: 'super_admin', role_code: 'sales' }] }
       }
       if (sql.includes('FROM quotes q')) {
-        duringQuoteRead?.()
-        return { rows: [{ id: '11111111-1111-1111-1111-111111111111', feishu_record_id: 'rec-test', status: 'business_confirmation', payload: { ...(testQuote ? { testRecordOwnerUnionId: TEST_RECORD_OWNER_UNION_ID } : {}), fields: { 客户名称: '受限客户' } }, created_at: new Date(), updated_at: new Date() }] }
+        quoteReadCount += 1
+        activeQuoteReads += 1
+        maxActiveQuoteReads = Math.max(maxActiveQuoteReads, activeQuoteReads)
+        try {
+          duringQuoteRead?.()
+          await quoteReadGate
+          return { rows: [{ id: '11111111-1111-1111-1111-111111111111', feishu_record_id: 'rec-test', status: 'business_confirmation', payload: { ...(testQuote ? { testRecordOwnerUnionId: TEST_RECORD_OWNER_UNION_ID } : {}), fields: { 客户名称: '受限客户' } }, created_at: new Date(), updated_at: new Date() }] }
+        } finally {
+          activeQuoteReads -= 1
+        }
       }
       if (sql.includes('quote_calculations')) return { rows: [{}] }
       if (sql.includes('FROM quote_pre_recognition_jobs')) return { rows: [{ id: 'job-test', client_product_id: 'product-test', status: 'completed', output_result: '受限结果', last_error: null }] }
@@ -61,10 +73,19 @@ async function openStream(options: { unionId?: string; scope?: string } = {}) {
     setMode: (next: SessionMode) => { mode = next },
     markTestQuote: () => { testQuote = true },
     duringQuoteRead: (callback: () => void) => { duringQuoteRead = callback },
-    emit: (kind: 'quote' | 'roster' | 'pre-recognition') => {
+    setQuoteReadGate: (gate: Promise<void> | undefined) => { quoteReadGate = gate },
+    quoteReadStats: () => ({ count: quoteReadCount, active: activeQuoteReads, maxActive: maxActiveQuoteReads }),
+    waitForQuoteReads: async (count: number) => {
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        if (quoteReadCount >= count) return
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      }
+      throw new Error(`expected ${count} quote reads, saw ${quoteReadCount}`)
+    },
+    emit: (kind: 'quote' | 'roster' | 'pre-recognition', action = 'updated') => {
       client.emit('notification', kind === 'pre-recognition'
         ? { channel: 'aibj_pre_recognition', payload: JSON.stringify({ jobId: 'job-test', clientProductId: 'product-test', salespersonUnionId: unionId, status: 'completed' }) }
-        : { channel: 'aibj_quote_updated', payload: JSON.stringify({ recordId: 'rec-test', action: kind === 'roster' ? 'supplier_roster_changed' : 'updated' }) })
+        : { channel: 'aibj_quote_updated', payload: JSON.stringify({ recordId: 'rec-test', action: kind === 'roster' ? 'supplier_roster_changed' : action }) })
     },
     read,
     close: async () => {
@@ -103,6 +124,92 @@ test('SSE revalidates after asynchronous quote loading', async (t) => {
   stream.duringQuoteRead(() => stream.setMode('expired'))
   stream.emit('quote')
   assert.equal((await stream.read()).done, true)
+})
+
+test('SSE coalesces repeated quote updates while one read is in flight', async () => {
+  const stream = await openStream()
+  let releaseRead!: () => void
+  stream.setQuoteReadGate(new Promise<void>((resolve) => { releaseRead = resolve }))
+  try {
+    stream.emit('quote', 'first')
+    await stream.waitForQuoteReads(1)
+    stream.emit('quote', 'middle')
+    stream.emit('quote', 'latest')
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    assert.equal(stream.quoteReadStats().maxActive, 1)
+
+    releaseRead()
+    let updates = ''
+    for (let attempt = 0; attempt < 2 && !updates.includes('"action":"latest"'); attempt += 1) {
+      updates += new TextDecoder().decode((await stream.read()).value)
+    }
+    assert.match(updates, /"action":"first"/)
+    assert.match(updates, /"action":"latest"/)
+  } finally {
+    releaseRead()
+    await stream.close()
+  }
+})
+
+test('SSE shares a bounded database read limit across connections', async () => {
+  const client = Object.assign(new EventEmitter(), {
+    query: async () => ({ rows: [] }),
+    release: () => undefined,
+  })
+  let activeQuoteReads = 0
+  let maxActiveQuoteReads = 0
+  let quoteReadCount = 0
+  let releaseReads!: () => void
+  const readsReleased = new Promise<void>((resolve) => { releaseReads = resolve })
+  const pool = {
+    connect: async () => client,
+    query: async (sql: string) => {
+      if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'test-union', user_id: 'test-user', name: '测试', acting_as_role: null }] }
+      if (sql.includes('FROM role_assignments') || sql.includes('FROM permission_policies p')) return { rows: [{ code: 'super_admin', role_code: 'super_admin' }] }
+      if (sql.includes('FROM quotes q')) {
+        quoteReadCount += 1
+        activeQuoteReads += 1
+        maxActiveQuoteReads = Math.max(maxActiveQuoteReads, activeQuoteReads)
+        try {
+          await readsReleased
+          return { rows: [{ id: '11111111-1111-1111-1111-111111111111', feishu_record_id: 'rec-test', status: 'business_confirmation', payload: { fields: { 客户名称: '受限客户' } }, created_at: new Date(), updated_at: new Date() }] }
+        } finally {
+          activeQuoteReads -= 1
+        }
+      }
+      if (sql.includes('quote_calculations')) return { rows: [{}] }
+      throw new Error(`unexpected_database_query: ${sql}`)
+    },
+  } as unknown as Pool
+  const app = Fastify()
+  await app.register(cookie)
+  await registerQuoteEventRoutes(app, loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'sse_test', DB_POOL_MAX: '4' }), pool)
+  const stop = await listenForQuoteEvents(pool, (error) => { throw error })
+  const address = await app.listen({ host: '127.0.0.1', port: 0 })
+  const controllers = Array.from({ length: 3 }, () => new AbortController())
+  const readers: Array<ReadableStreamDefaultReader<Uint8Array>> = []
+  try {
+    const responses = await Promise.all(controllers.map((controller) => fetch(`${address}/api/quotes/events`, {
+      headers: { cookie: 'sse_test=synthetic-session' },
+      signal: controller.signal,
+    })))
+    for (const response of responses) {
+      assert.equal(response.status, 200)
+      const reader = response.body!.getReader()
+      readers.push(reader)
+      assert.match(new TextDecoder().decode((await reader.read()).value), /event: ready/)
+    }
+    client.emit('notification', { channel: 'aibj_quote_updated', payload: JSON.stringify({ recordId: 'rec-test', action: 'updated' }) })
+    for (let attempt = 0; attempt < 100 && quoteReadCount < 2; attempt += 1) await new Promise<void>((resolve) => setImmediate(resolve))
+    assert.equal(quoteReadCount, 2)
+    assert.equal(maxActiveQuoteReads, 2)
+  } finally {
+    releaseReads()
+    for (const controller of controllers) controller.abort()
+    await Promise.all(readers.map((reader) => reader.cancel().catch(() => undefined)))
+    await stop()
+    await app.close()
+  }
 })
 
 test('SSE retains quote, roster and pre-recognition updates for an active subscriber', async (t) => {
