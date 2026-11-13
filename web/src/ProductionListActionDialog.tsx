@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { AlertTriangle, X } from 'lucide-react'
 import { productionListActionAllowed, type ProductionRowTask } from './productionRowAction'
 import { productionFollowerValue } from './productionListAction'
-import { useProductionListAction } from './useProductionListAction'
+import { useProductionListAction, type ProductionResubmissionOptions } from './useProductionListAction'
 import { readableProductionOrderError } from './productionOrderErrors'
 import { ProductionListActionFields } from './ProductionListActionFields'
 import { ProductionActionContext } from './ProductionActionContext'
@@ -15,7 +15,7 @@ import { isMobileProductionClient } from '../../shared/production-media'
 import type { ProductionListRecord } from './productionWorkspaceTypes'
 import { ImagePreviewProvider } from './ImagePreview'
 
-export default function ProductionListActionDialog({ record, task, onClose, onSaved, onSubmitted }: { record: ProductionListRecord; task: ProductionRowTask; onClose: () => void; onSaved: () => Promise<unknown>; onSubmitted?: () => void }) {
+export default function ProductionListActionDialog({ record, task, onClose, onSaved, onSubmitted, resubmission }: { record: ProductionListRecord; task: ProductionRowTask; onClose: () => void; onSaved: () => Promise<unknown>; onSubmitted?: () => void; resubmission?: ProductionResubmissionOptions }) {
   const title = useId()
   const dialog = useRef<HTMLElement>(null)
   const notify = useOperationNotify()
@@ -26,7 +26,7 @@ export default function ProductionListActionDialog({ record, task, onClose, onSa
     notify('success', '操作已提交', task.label + '已完成。')
     onClose()
   }
-  const workflow = useProductionListAction(record, task.action, mobile, done, onSaved)
+  const workflow = useProductionListAction(record, task.action, mobile, done, onSaved, resubmission)
   const { query, busy, error } = workflow
   const detail = query.data
   const identity = detail ?? record

@@ -194,7 +194,7 @@ export function useQuoteWorkspaceActions({
       setBatchSyncPreview({ candidateQuoteId: preview.candidateQuoteId, material: preview.material, style: preview.style, targets })
       setBatchSyncCandidatesOpen(true)
     } catch (cause) {
-      setBatchSubmitError(readableApiError(cause, '批量同步报价检查失败，请确认所选报价是同一款式，且材质同属 S925/合金/铜 或同属 K金。'))
+      setBatchSubmitError(readableApiError(cause, '批量同步报价检查失败，请确认所选报价是同一款式，且材质同属 S925/合金/铜/不锈钢，或同属 K金及铂金。'))
     } finally {
       setBatchSyncPreviewing(false)
     }

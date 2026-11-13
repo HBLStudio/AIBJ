@@ -57,7 +57,7 @@ test('saved fee snapshots and sync eligibility use canonical material groups', (
   assert.equal(detailRowMatchesMaterialStyle(row, '14K金', '套链（链条+吊坠）'), true)
   assert.equal(quoteSyncMaterialGroup('S925银'), 'base')
   assert.equal(quoteSyncMaterialGroup('14K金'), 'k-gold')
-  assert.equal(quoteSyncMaterialGroup('304不锈钢'), null)
+  assert.equal(quoteSyncMaterialGroup('304不锈钢'), 'base')
   assert.equal(quoteSyncMaterialGroup('未知材质'), null)
 })
 

@@ -619,7 +619,7 @@ test('maps sync candidate load failures to a retryable message', () => {
   )
   assert.equal(
     readableApiError(new ApiError('sync_material_not_allowed', 409, 'sync_material_not_allowed', 'sync-material-1'), '无法同步'),
-    '仅 S925、合金、铜或 K金（9K、10K、14K、18K、24K）的报价可以同步。明细按材质和款式匹配，失效项不覆盖。 请求 ID：sync-material-1',
+    '请先选择有效材质。系统现有全部材质均支持同步，明细按材质和款式匹配。 请求 ID：sync-material-1',
   )
   assert.equal(
     readableApiError(new ApiError('sync_material_style_mismatch', 409, 'sync_material_style_mismatch', 'sync-style-1'), '无法同步'),
@@ -627,11 +627,11 @@ test('maps sync candidate load failures to a retryable message', () => {
   )
   assert.equal(
     readableApiError(new ApiError('sync_material_group_mismatch', 409, 'sync_material_group_mismatch', 'sync-group-1'), '无法同步'),
-    'K金报价只能同步其他 K金报价；S925、合金、铜只能在这三种之间同步。 请求 ID：sync-group-1',
+    '同步来源须同属 S925、合金、铜、不锈钢一组，或 K金、PT950、PT900一组。 请求 ID：sync-group-1',
   )
   assert.equal(
     readableApiError(new ApiError('batch_sync_material_style_mismatch', 409, 'batch_sync_material_style_mismatch', 'batch-style-1'), '无法同步'),
-    '批量同步的报价必须是同一款式，且材质同属 S925/合金/铜，或同属 K金（9K/10K/14K/18K/24K）。 请求 ID：batch-style-1',
+    '批量同步的报价必须是同一款式，且材质同属 S925/合金/铜/不锈钢，或同属 K金及铂金（9K/10K/14K/18K/24K/PT950/PT900）。 请求 ID：batch-style-1',
   )
   assert.equal(
     readableApiError(new ApiError('labor_sync_forbidden', 403, 'labor_sync_forbidden', 'labor-sync-forbidden-1'), '无权同步报价'),

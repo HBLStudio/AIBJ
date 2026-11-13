@@ -6,6 +6,7 @@ import { createBitableRecord, downloadQuoteImage, updateBitableRecord, uploadBit
 import { readResponseBufferWithLimit } from './response-body.js'
 import { quotePayloadFields } from './quote-payload.js'
 import { enqueueIncreaseLaborNewQuoteAfterProductionSync } from './labor-increase.js'
+import { stableFeishuCreateToken } from './feishu-create-token.js'
 
 function payloadObject(value: unknown) {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
@@ -69,10 +70,11 @@ export function productionOrderQuoterUpdateFields(unionId: string) {
   return { 报价员: [{ id: unionId }] }
 }
 
-async function markQuoterAssigned(pool: Pool, orderId: string, payload: Record<string, unknown>) {
+async function markQuoterAssigned(pool: Pool, orderId: string) {
   await pool.query(
-    "UPDATE production_orders SET payload = $2, sync_status = 'synced' WHERE id = $1",
-    [orderId, { ...payload, quoterAssigned: true }],
+    `UPDATE production_orders SET payload = jsonb_set(payload, '{quoterAssigned}', 'true'::jsonb),
+       sync_status = 'synced' WHERE id = $1 AND deleted_at IS NULL`,
+    [orderId],
   )
 }
 
@@ -144,35 +146,70 @@ export async function updateProductionOrderInFeishu(
   )
 }
 
+type ProductionSyncRow = {
+  quote_id: string | null; quote_feishu_record_id: string | null; payload: Record<string, unknown>; feishu_record_id: string | null; sync_status: string;
+  quote_payload: unknown; salesperson_union_id: string | null; create_method: string | null; deleted_at?: unknown;
+}
+
+async function loadProductionSyncRow(pool: Pool, orderId: string) {
+  const result = await pool.query<ProductionSyncRow>(
+    `SELECT p.quote_id, q.feishu_record_id AS quote_feishu_record_id, p.payload, p.feishu_record_id, p.sync_status, q.payload AS quote_payload,
+            COALESCE(p.salesperson_union_id, NULLIF(BTRIM(p.payload ->> 'salespersonUnionId'), ''), owner.feishu_union_id, q.payload #>> '{fields,业务员,0,id}') AS salesperson_union_id,
+            p.create_method, p.deleted_at
+     FROM production_orders p
+     LEFT JOIN quotes q ON q.id = p.quote_id
+     LEFT JOIN users owner ON owner.id = q.owner_id
+     WHERE p.id = $1 AND p.deleted_at IS NULL`, [orderId],
+  )
+  const order = result.rows[0]
+  if (!order || order.deleted_at) throw new Error('production_order_not_found')
+  if (payloadObject(order.payload).increaseSyncTarget === 'local') throw new Error('local_labor_sync_forbidden')
+  order.feishu_record_id = order.feishu_record_id?.trim() || null
+  return order
+}
+
+async function reuseProductionRecord(pool: Pool, config: AppConfig, orderId: string, order: ProductionSyncRow) {
+  const recordId = order.feishu_record_id!
+  if (isExcelNoQuoteProductionOrder(order.payload) && !productionOrderQuoterAssigned(order.payload)) {
+    if (!order.salesperson_union_id) throw new Error('design_dev_quoter_union_id_missing')
+    await updateBitableRecord(config, config.FEISHU_PRODUCTION_ORDER_BASE_TOKEN!, config.FEISHU_PRODUCTION_ORDER_TABLE_ID!,
+      recordId, productionOrderQuoterUpdateFields(order.salesperson_union_id))
+    await markQuoterAssigned(pool, orderId)
+  }
+  if (order.create_method === 'price_increase') {
+    try {
+      await enqueueIncreaseLaborNewQuoteAfterProductionSync(pool, orderId, recordId)
+      const synced = await pool.query(
+        `UPDATE production_orders SET sync_status = 'synced'
+          WHERE id = $1 AND deleted_at IS NULL AND BTRIM(feishu_record_id) = $2`,
+        [orderId, recordId],
+      )
+      if (synced.rowCount !== 1) throw new Error('production_order_sync_conflict')
+    } catch (error) {
+      await pool.query(
+        `UPDATE production_orders SET sync_status = 'failed'
+          WHERE id = $1 AND deleted_at IS NULL AND BTRIM(feishu_record_id) = $2`,
+        [orderId, recordId],
+      ).catch(() => undefined)
+      throw error
+    }
+  }
+  return recordId
+}
+
+function productionSyncSnapshot(order: ProductionSyncRow) {
+  return JSON.stringify([order.payload, order.quote_payload, order.salesperson_union_id, order.quote_feishu_record_id, order.create_method])
+}
+
 export async function pushProductionOrderToFeishu(pool: Pool, config: AppConfig, orderId: string) {
   const baseToken = config.FEISHU_PRODUCTION_ORDER_BASE_TOKEN
   const tableId = config.FEISHU_PRODUCTION_ORDER_TABLE_ID
   if (!baseToken || !tableId) throw new Error('feishu_production_order_not_configured')
-  const result = await pool.query<{
-    quote_id: string | null; quote_feishu_record_id: string | null; payload: Record<string, unknown>; feishu_record_id: string | null; sync_status: string;
-    quote_payload: unknown; salesperson_union_id: string | null; create_method: string | null;
-  }>(
-    `SELECT p.quote_id, q.feishu_record_id AS quote_feishu_record_id, p.payload, p.feishu_record_id, p.sync_status, q.payload AS quote_payload,
-            COALESCE(p.salesperson_union_id, NULLIF(BTRIM(p.payload ->> 'salespersonUnionId'), ''), owner.feishu_union_id, q.payload #>> '{fields,业务员,0,id}') AS salesperson_union_id,
-            p.create_method
-     FROM production_orders p
-     LEFT JOIN quotes q ON q.id = p.quote_id
-     LEFT JOIN users owner ON owner.id = q.owner_id
-     WHERE p.id = $1`, [orderId],
-  )
-  const order = result.rows[0]
-  if (!order) throw new Error('production_order_not_found')
+  const order = await loadProductionSyncRow(pool, orderId)
+  if (order.feishu_record_id) return reuseProductionRecord(pool, config, orderId, order)
   const fields = payloadObject(order.payload)
-  if (fields.increaseSyncTarget === 'local') throw new Error('local_labor_sync_forbidden')
   const excelNoQuote = isExcelNoQuoteProductionOrder(fields)
-  if (order.feishu_record_id && (!excelNoQuote || productionOrderQuoterAssigned(fields))) return order.feishu_record_id
-  if (order.feishu_record_id && excelNoQuote) {
-    if (!order.salesperson_union_id) throw new Error('design_dev_quoter_union_id_missing')
-    await updateBitableRecord(config, baseToken, tableId, order.feishu_record_id, productionOrderQuoterUpdateFields(order.salesperson_union_id))
-    await markQuoterAssigned(pool, orderId, fields)
-    return order.feishu_record_id
-  }
-  await pool.query("UPDATE production_orders SET sync_status = 'running' WHERE id = $1", [orderId])
+  await pool.query("UPDATE production_orders SET sync_status = 'running' WHERE id = $1 AND deleted_at IS NULL", [orderId])
   const quoteFields = quotePayloadFields(order.quote_payload)
   const uploadedByAssetId = new Map<string, { file_token: string }>()
   const uploadAssets = async (items: unknown, sourceBaseToken = baseToken) => {
@@ -222,6 +259,9 @@ export async function pushProductionOrderToFeishu(pool: Pool, config: AppConfig,
           AND u.feishu_union_id NOT LIKE 'ou_%'
         LIMIT 1`,
     )
+    const latest = await loadProductionSyncRow(pool, orderId)
+    if (latest.feishu_record_id) return reuseProductionRecord(pool, config, orderId, latest)
+    if (productionSyncSnapshot(latest) !== productionSyncSnapshot(order)) throw new Error('production_order_sync_changed')
     const created = await createBitableRecord(config, baseToken, tableId, productionOrderCreateFields({
       salespersonUnionId: order.salesperson_union_id,
       quoteFeishuRecordId: order.quote_feishu_record_id,
@@ -232,22 +272,28 @@ export async function pushProductionOrderToFeishu(pool: Pool, config: AppConfig,
       dxfFiles,
       quoteDetails: JSON.stringify(quoteFields),
       bossUnionId: boss.rows[0]?.feishu_union_id ?? null,
-    }))
-    const recordId = created.record_id
-    await pool.query('UPDATE production_orders SET feishu_record_id = $2 WHERE id = $1', [orderId, recordId])
+    }), stableFeishuCreateToken('production_order', orderId, baseToken, tableId))
+    const recordId = created.record_id?.trim()
+    if (!recordId) throw new Error('production_order_sync_record_id_missing')
+    const attached = await pool.query(
+      `UPDATE production_orders SET feishu_record_id = $2 WHERE id = $1 AND deleted_at IS NULL
+         AND (NULLIF(BTRIM(feishu_record_id), '') IS NULL OR BTRIM(feishu_record_id) = $2)`,
+      [orderId, recordId],
+    )
+    if (attached.rowCount !== 1) throw new Error('production_order_sync_conflict')
     if (excelNoQuote) {
       if (!order.salesperson_union_id) throw new Error('design_dev_quoter_union_id_missing')
       await updateBitableRecord(config, baseToken, tableId, recordId, productionOrderQuoterUpdateFields(order.salesperson_union_id))
-      await markQuoterAssigned(pool, orderId, fields)
+      await markQuoterAssigned(pool, orderId)
     } else {
-      await pool.query("UPDATE production_orders SET sync_status = 'synced' WHERE id = $1", [orderId])
+      await pool.query("UPDATE production_orders SET sync_status = 'synced' WHERE id = $1 AND deleted_at IS NULL", [orderId])
     }
     if (order.create_method === 'price_increase') {
       await enqueueIncreaseLaborNewQuoteAfterProductionSync(pool, orderId, recordId)
     }
     return recordId
   } catch (error) {
-    await pool.query("UPDATE production_orders SET sync_status = 'failed' WHERE id = $1", [orderId]).catch(() => undefined)
+    await pool.query("UPDATE production_orders SET sync_status = 'failed' WHERE id = $1 AND deleted_at IS NULL", [orderId]).catch(() => undefined)
     throw error
   }
 }

@@ -5,7 +5,7 @@ import { normalizeQuoteCalculationRows } from '../../shared/quote-calculation.js
 import { normalizeStoredDetailRows } from './quote-details.js'
 import { mergeQuoteSyncStoredRows, quoteSyncMaterialSqlCondition, quoteSyncPairError, quoteSyncTargetError, syncCandidateExpressions, syncCandidateFilterConditions } from './quote-sync-utils.js'
 
-test('quote sync allows S925, alloy, copper and k-gold, not platinum or stainless', () => {
+test('quote sync allows all current materials within their fee catalog groups', () => {
   assert.equal(isQuoteSyncMaterial('S925'), true)
   assert.equal(isQuoteSyncMaterial(' 合金 '), true)
   assert.equal(isQuoteSyncMaterial('铜'), true)
@@ -14,18 +14,26 @@ test('quote sync allows S925, alloy, copper and k-gold, not platinum or stainles
   assert.equal(isQuoteSyncMaterial('9K'), true)
   assert.equal(isQuoteSyncMaterial('18K'), true)
   assert.equal(isQuoteSyncMaterial('24K'), true)
-  assert.equal(isQuoteSyncMaterial('不锈钢'), false)
-  assert.equal(isQuoteSyncMaterial('PT950'), false)
-  assert.equal(isQuoteSyncMaterial('PT900'), false)
+  assert.equal(isQuoteSyncMaterial('不锈钢'), true)
+  assert.equal(isQuoteSyncMaterial('PT950'), true)
+  assert.equal(isQuoteSyncMaterial('PT900'), true)
+  assert.equal(isQuoteSyncMaterial('SUS316不锈钢'), true)
+  assert.equal(isQuoteSyncMaterial('未知材质'), false)
   assert.equal(isQuoteSyncMaterial('银'), false)
   assert.equal(isQuoteSyncMaterial(''), false)
   assert.equal(sameQuoteSyncMaterialGroup('10K', '14K'), true)
   assert.equal(sameQuoteSyncMaterialGroup('10K', 'S925'), false)
   assert.equal(sameQuoteSyncMaterialGroup('S925', '铜'), true)
-  assert.deepEqual([...quoteSyncMaterialsFor('10K')], ['9K', '10K', '14K', '18K', '24K'])
-  assert.deepEqual([...quoteSyncMaterialsFor('S925')], ['S925', '合金', '铜'])
-  assert.match(quoteSyncCandidatesDescription('10K'), /K金（9K、10K、14K、18K、24K）/)
-  assert.match(quoteSyncCandidatesDescription('S925'), /S925、合金或铜/)
+  assert.equal(sameQuoteSyncMaterialGroup('不锈钢', 'S925'), true)
+  assert.equal(sameQuoteSyncMaterialGroup('PT950', '14K'), true)
+  assert.equal(sameQuoteSyncMaterialGroup('PT900', 'PT950'), true)
+  assert.equal(sameQuoteSyncMaterialGroup('不锈钢', 'PT950'), false)
+  assert.deepEqual([...quoteSyncMaterialsFor('10K')], ['9K', '10K', '14K', '18K', '24K', 'PT950', 'PT900'])
+  assert.deepEqual([...quoteSyncMaterialsFor('PT950')], ['9K', '10K', '14K', '18K', '24K', 'PT950', 'PT900'])
+  assert.deepEqual([...quoteSyncMaterialsFor('S925')], ['S925', '合金', '铜', '不锈钢'])
+  assert.deepEqual([...quoteSyncMaterialsFor('304不锈钢')], ['S925', '合金', '铜', '不锈钢'])
+  assert.match(quoteSyncCandidatesDescription('10K'), /K金及铂金（9K、10K、14K、18K、24K、PT950、PT900）/)
+  assert.match(quoteSyncCandidatesDescription('S925'), /S925、合金、铜或不锈钢/)
 })
 
 test('quote sync copies source casting fee; keeps chain groups only when catalogs differ', () => {
@@ -144,14 +152,22 @@ test('stored sync merge keeps sourceType so reloaded details are not dropped', (
 
 test('quote sync eligibility requires allowed material, matching style and same material group', () => {
   assert.equal(quoteSyncTargetError('10K', '戒指'), null)
-  assert.equal(quoteSyncTargetError('不锈钢', '戒指'), 'sync_material_not_allowed')
-  assert.equal(quoteSyncTargetError('PT950', '戒指'), 'sync_material_not_allowed')
+  assert.equal(quoteSyncTargetError('不锈钢', '戒指'), null)
+  assert.equal(quoteSyncTargetError('PT950', '戒指'), null)
+  assert.equal(quoteSyncTargetError('PT900', '素链-手链'), null)
+  assert.equal(quoteSyncTargetError('未知材质', '戒指'), 'sync_material_not_allowed')
+  assert.equal(quoteSyncTargetError('', '戒指'), 'sync_material_not_allowed')
   assert.equal(quoteSyncTargetError('S925', ''), 'sync_material_style_mismatch')
   assert.equal(quoteSyncTargetError('S925', '戒指'), null)
   assert.equal(quoteSyncPairError('S925', '戒指', '铜', '戒指'), null)
   assert.equal(quoteSyncPairError('S925', '戒指', '合金', '戒指'), null)
   assert.equal(quoteSyncPairError('10K', '戒指', '14K', '戒指'), null)
   assert.equal(quoteSyncPairError('10K', '戒指', '18K', '戒指'), null)
+  assert.equal(quoteSyncPairError('不锈钢', '素链-手链', 'S925', '素链-手链'), null)
+  assert.equal(quoteSyncPairError('PT950', '戒指', '14K', '戒指'), null)
+  assert.equal(quoteSyncPairError('PT900', '戒指', 'PT950', '戒指'), null)
+  assert.equal(quoteSyncPairError('不锈钢', '戒指', 'PT950', '戒指'), 'sync_material_group_mismatch')
+  assert.equal(quoteSyncPairError('PT950', '戒指', 'PT900', '耳钉'), 'sync_material_style_mismatch')
   assert.equal(quoteSyncPairError('S925', '戒指', '10K', '戒指'), 'sync_material_group_mismatch')
   assert.equal(quoteSyncPairError('10K', '戒指', 'S925', '戒指'), 'sync_material_group_mismatch')
   assert.equal(quoteSyncPairError('S925', '戒指', '铜', '吊坠'), 'sync_material_style_mismatch')
@@ -180,15 +196,15 @@ test('candidate material SQL is scoped to the target group', () => {
     goldValues.push(value)
     return `$${goldValues.length}`
   }, '10K')
-  assert.equal(goldSql, "q.payload #>> '{fields,材质}' IN ($1, $2, $3, $4, $5)")
-  assert.deepEqual(goldValues, ['9K', '10K', '14K', '18K', '24K'])
+  assert.match(goldSql, / IN \(\$1, \$2, \$3, \$4, \$5, \$6, \$7\)$/)
+  assert.deepEqual(goldValues, ['9K', '10K', '14K', '18K', '24K', 'PT950', 'PT900'])
 
   const baseValues: string[] = []
   const baseSql = quoteSyncMaterialSqlCondition((value) => {
     baseValues.push(value)
     return `$${baseValues.length}`
   }, 'S925')
-  assert.equal(baseSql, "q.payload #>> '{fields,材质}' IN ($1, $2, $3)")
-  assert.deepEqual(baseValues, ['S925', '合金', '铜'])
-  assert.equal(quoteSyncMaterialSqlCondition((value) => value, '不锈钢'), 'FALSE')
+  assert.match(baseSql, / IN \(\$1, \$2, \$3, \$4\)$/)
+  assert.deepEqual(baseValues, ['S925', '合金', '铜', '不锈钢'])
+  assert.equal(quoteSyncMaterialSqlCondition((value) => value, '未知材质'), 'FALSE')
 })

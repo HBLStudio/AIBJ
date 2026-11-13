@@ -70,6 +70,7 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
 }
 
 export function productionListActionSummary(input: ProductionListActionInput, detail?: Pick<ProductionDetail, 'status' | 'designSalesperson'>) {
+  if (input.action === 'resubmit') return '保留原作废单及历史记录，沿用全部已保存业务资料和附件创建新生产单；工费审核、合同下单及后续流程须重新办理。'
   if (input.action === 'void' && detail?.designSalesperson) return '确认后立即作废，无需跟单再次确认；原单资料、工费和合同记录保留。'
   if (input.action === 'confirm_mold') return '确认版种影像后进入「跟单提交产品影像」，由本单跟单员提交产品照片和视频。'
   if (input.action === 'return_to_step') return '退回至「业务指派跟单」，原因：' + String(input.reason ?? '') + '。原 CAD 及本轮提交、确认信息将清空，重新指派后由新跟单员重新提交 CAD。'

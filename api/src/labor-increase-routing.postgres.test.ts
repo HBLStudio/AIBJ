@@ -37,7 +37,7 @@ test('real local and external increases retain their routes, full records, updat
     CREATE TABLE audit_logs(actor_id uuid,acting_as_role text,action text,entity_type text,entity_id uuid,
     before_value jsonb,after_value jsonb,source text);
     CREATE TABLE labor_save_records(id uuid,labor_fee_confirmation_id uuid,actor_id uuid,action text,version bigint,before_value jsonb,after_value jsonb);
-    CREATE TABLE outbox_messages(id uuid DEFAULT gen_random_uuid(),topic text,aggregate_type text,aggregate_id uuid,payload jsonb,idempotency_key text);
+    CREATE TABLE outbox_messages(id uuid DEFAULT gen_random_uuid(),topic text,aggregate_type text,aggregate_id uuid,payload jsonb,idempotency_key text,status text DEFAULT 'pending');
     CREATE UNIQUE INDEX outbox_key ON outbox_messages(idempotency_key) WHERE idempotency_key IS NOT NULL;
     CREATE TABLE jobs(job_type text,payload jsonb,idempotency_key text,available_at timestamptz);
     CREATE UNIQUE INDEX jobs_key ON jobs(idempotency_key) WHERE idempotency_key IS NOT NULL;`)
@@ -122,6 +122,7 @@ test('real local and external increases retain their routes, full records, updat
   for (const action of ['increase_labor', 'update_labor']) await t.test(`${action} rejects an actual lock-wait reassignment`, async () => {
     const f = await seed(false, true, 'local_production_order')
     const blocker = await db.connect()
+    const blockerPid = (await blocker.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0].pid
     let completion: Promise<unknown> | undefined
     try {
       await blocker.query('BEGIN')
@@ -136,7 +137,7 @@ test('real local and external increases retain their routes, full records, updat
         const active = await db.query(`SELECT EXISTS(
           SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
             AND pid<>pg_backend_pid() AND $1=ANY(pg_blocking_pids(pid))
-        ) AS waiting`, [blocker.processID])
+        ) AS waiting`, [blockerPid])
         if (active.rows[0].waiting) { waiting = true; break }
         await delay(20)
       }

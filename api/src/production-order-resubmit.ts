@@ -1,5 +1,5 @@
 import crypto from 'node:crypto'
-import type { Pool } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
@@ -44,6 +44,21 @@ export function resubmittedProductionPayload(value: unknown, sourceId: string, k
   return { ...payload, origin: payload.origin === 'test' ? 'test' : 'production_resubmission', productionFlow: 'local', resubmittedFrom: sourceId, resubmissionKey: key }
 }
 
+async function saveResubmissionResult(
+  client: PoolClient,
+  request: { key: string; ownerUnionId: string; fingerprint: string },
+  id: string,
+  created: boolean,
+) {
+  await client.query(
+    `INSERT INTO production_order_requests (idempotency_key, quote_id, owner_union_id, request_fingerprint, order_id)
+     VALUES ($1, NULL, $2, $3, $4)`,
+    [request.key, request.ownerUnionId, request.fingerprint, id],
+  )
+  await client.query('COMMIT')
+  return { id, created }
+}
+
 export async function resubmitProductionOrder(pool: Pool, orderId: string, actor: Actor, key: string, testOnly: boolean) {
   const client = await pool.connect()
   try {
@@ -61,9 +76,36 @@ export async function resubmitProductionOrder(pool: Pool, orderId: string, actor
       voided: row.void_status === '作废' || row.workflow_status === '已作废', remakeResult: row.remake_result })) {
       throw Object.assign(new Error('production_order_resubmit_forbidden'), { statusCode: 403 })
     }
+    const request = {
+      key: `production_order.resubmit:${orderId}:${key}`,
+      ownerUnionId: actor.unionId,
+      fingerprint: crypto.createHash('sha256').update(JSON.stringify([orderId, actor.unionId])).digest('hex'),
+    }
+    const saved = (await client.query<{ order_id: string | null; owner_union_id: string; request_fingerprint: string }>(
+      'SELECT order_id, owner_union_id, request_fingerprint FROM production_order_requests WHERE idempotency_key = $1',
+      [request.key],
+    )).rows[0]
+    if (saved) {
+      if (saved.owner_union_id !== request.ownerUnionId || saved.request_fingerprint !== request.fingerprint) {
+        throw Object.assign(new Error('production_order_idempotency_key_reused'), { statusCode: 409 })
+      }
+      if (!saved.order_id) throw Object.assign(new Error('production_order_idempotency_in_progress'), { statusCode: 409 })
+      await client.query('COMMIT')
+      return { id: saved.order_id, created: false }
+    }
     const prior = await client.query<{ id: string }>(`SELECT id FROM production_orders
       WHERE source_production_order_id = $1 AND payload->>'resubmissionKey' = $2 AND created_by = $3 LIMIT 1`, [orderId, key, actor.userId])
-    if (prior.rows[0]) { await client.query('COMMIT'); return { id: prior.rows[0].id, created: false } }
+    if (prior.rows[0]) return await saveResubmissionResult(client, request, prior.rows[0].id, false)
+    // A reopened dialog can have a new key. Reuse this source's effective
+    // resubmission, including completed orders; other kinds of copies do not count.
+    const effective = await client.query<{ id: string }>(`SELECT id FROM production_orders
+      WHERE source_production_order_id = $1 AND create_method = 'manual'
+        AND payload->>'resubmittedFrom' = $1::text
+        AND NULLIF(BTRIM(payload->>'resubmissionKey'), '') IS NOT NULL
+        AND deleted_at IS NULL AND workflow_status IS DISTINCT FROM '已作废'
+        AND void_status IS DISTINCT FROM '作废' AND remake_result IS DISTINCT FROM '确认退货'
+      ORDER BY created_at, id LIMIT 1 FOR UPDATE`, [orderId])
+    if (effective.rows[0]) return await saveResubmissionResult(client, request, effective.rows[0].id, false)
     const payload = resubmittedProductionPayload(row.payload, row.id, key)
     if (!Object.hasOwn(payload, 'sku')) payload.sku = row.sku
     const handler = row.design_salesperson ? actor.unionId : row.handler_union_id || payload.handlerId || null
@@ -79,8 +121,7 @@ export async function resubmitProductionOrder(pool: Pool, orderId: string, actor
     await client.query(`INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source)
       VALUES ($1, $2, 'production_order.resubmit', 'production_order', $3, $4, $5, 'web')`,
     [actor.userId, actor.actingAsRole ?? null, id, { sourceProductionOrderId: row.id }, { ...payload, status, assignmentCompleted: row.design_salesperson === true }])
-    await client.query('COMMIT')
-    return { id, created: true }
+    return await saveResubmissionResult(client, request, id, true)
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined)
     throw error

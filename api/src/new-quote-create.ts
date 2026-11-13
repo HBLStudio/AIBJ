@@ -3,6 +3,7 @@ import type { AppConfig } from '../../shared/config.js'
 import { createBitableRecord } from './feishu-base.js'
 import { enqueuePendingLaborSaveRecords } from './labor-save-records.js'
 import { payloadFieldText, payloadFields } from './new-quote-fields.js'
+import { stableFeishuCreateToken } from './feishu-create-token.js'
 
 const UNIQUE_VIOLATION = '23505'
 
@@ -120,33 +121,33 @@ export async function attachNewQuoteRecordId(
 ) {
   const client = await pool.connect()
   const lockKey = `new_quote:${baseToken}:${tableId}:${recordId}`
+  let discard = false
+  const attach = async () => {
+    const updated = await client.query(
+      `UPDATE production_quotes
+          SET feishu_record_id = $2,
+              payload = jsonb_set(COALESCE(payload, '{}'::jsonb), '{source,record_id}', to_jsonb($2::text), true),
+              sync_status = 'synced', last_sync_error = NULL
+        WHERE id = $1 AND deleted_at IS NULL
+          AND (NULLIF(BTRIM(feishu_record_id), '') IS NULL OR BTRIM(feishu_record_id) = $2)`,
+      [localQuoteId, recordId],
+    )
+    if (updated.rowCount !== 1) throw new Error('new_quote_create_record_conflict')
+  }
   try {
     await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [lockKey])
     await client.query('BEGIN')
     await retireInboundNewQuote(client, localQuoteId, recordId, baseToken, tableId)
+    await client.query('SAVEPOINT attach_new_quote')
     try {
-      await client.query(
-        `UPDATE production_quotes
-            SET feishu_record_id = $2,
-                payload = jsonb_set(COALESCE(payload, '{}'::jsonb), '{source,record_id}', to_jsonb($2::text), true),
-                sync_status = 'synced',
-                last_sync_error = NULL
-          WHERE id = $1`,
-        [localQuoteId, recordId],
-      )
+      await attach()
     } catch (error) {
       if (!isUniqueViolation(error)) throw error
+      await client.query('ROLLBACK TO SAVEPOINT attach_new_quote')
       await retireInboundNewQuote(client, localQuoteId, recordId, baseToken, tableId)
-      await client.query(
-        `UPDATE production_quotes
-            SET feishu_record_id = $2,
-                payload = jsonb_set(COALESCE(payload, '{}'::jsonb), '{source,record_id}', to_jsonb($2::text), true),
-                sync_status = 'synced',
-                last_sync_error = NULL
-          WHERE id = $1`,
-        [localQuoteId, recordId],
-      )
+      await attach()
     }
+    await client.query('RELEASE SAVEPOINT attach_new_quote')
     await client.query(`UPDATE labor_fee_confirmations SET sync_status = 'synced' WHERE production_quote_id = $1 AND deleted_at IS NULL`, [localQuoteId])
     await client.query(`UPDATE supplier_contracts SET sync_status = 'synced' WHERE production_quote_id = $1 AND deleted_at IS NULL`, [localQuoteId])
     await enqueuePendingLaborSaveRecords(client, localQuoteId)
@@ -162,8 +163,9 @@ export async function attachNewQuoteRecordId(
     await client.query('ROLLBACK').catch(() => undefined)
     throw error
   } finally {
-    await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [lockKey]).catch(() => undefined)
-    client.release()
+    try { await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [lockKey]) }
+    catch { discard = true }
+    client.release(discard)
   }
 }
 
@@ -183,7 +185,8 @@ export async function createNewQuoteInFeishu(pool: Pool, config: AppConfig, prod
   if (isRecord(row.payload) && isRecord(row.payload.source) && row.payload.source.increase_sync_target === 'local') {
     throw new Error('local_labor_sync_forbidden')
   }
-  if (row.feishu_record_id) return row.feishu_record_id
+  const existingRecordId = row.feishu_record_id?.trim()
+  if (existingRecordId) return existingRecordId
   await pool.query(`UPDATE production_quotes SET sync_status = 'running', last_sync_error = NULL WHERE id = $1`, [productionQuoteId])
   try {
     const latest = await pool.query<CreateQuoteRow>(
@@ -193,19 +196,23 @@ export async function createNewQuoteInFeishu(pool: Pool, config: AppConfig, prod
         WHERE id = $1 AND deleted_at IS NULL`,
       [productionQuoteId],
     )
-    const current = latest.rows[0] ?? row
+    const current = latest.rows[0]
+    if (!current) throw new Error('production_quote_not_found')
     if (isRecord(current.payload) && isRecord(current.payload.source) && current.payload.source.increase_sync_target === 'local') {
       throw new Error('local_labor_sync_forbidden')
     }
-    if (current.feishu_record_id) return current.feishu_record_id
-    const created = await createBitableRecord(config, baseToken, tableId, newQuoteCreateFields(current))
-    const recordId = created.record_id
+    const currentRecordId = current.feishu_record_id?.trim()
+    if (currentRecordId) return currentRecordId
+    const created = await createBitableRecord(config, baseToken, tableId, newQuoteCreateFields(current),
+      stableFeishuCreateToken('production_quote', productionQuoteId, baseToken, tableId))
+    const recordId = created.record_id?.trim()
     if (!recordId) throw new Error('new_quote_create_record_id_missing')
     await attachNewQuoteRecordId(pool, productionQuoteId, recordId, baseToken, tableId)
     return recordId
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, 500) : 'new_quote_create_failed'
-    await pool.query(`UPDATE production_quotes SET sync_status = 'failed', last_sync_error = $2 WHERE id = $1 AND feishu_record_id IS NULL`, [productionQuoteId, message]).catch(() => undefined)
+    await pool.query(`UPDATE production_quotes SET sync_status = 'failed', last_sync_error = $2
+      WHERE id = $1 AND deleted_at IS NULL AND NULLIF(BTRIM(feishu_record_id), '') IS NULL`, [productionQuoteId, message]).catch(() => undefined)
     throw error
   }
 }

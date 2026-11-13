@@ -128,9 +128,9 @@ test('k-gold sync candidates only query other k-gold materials', async () => {
   assert.equal(response.statusCode, 200)
   assert.ok(captured.length >= 1)
   for (const item of captured) {
-    assert.match(item.sql, /q\.payload #>> '\{fields,材质\}' IN \(\$\d+, \$\d+, \$\d+, \$\d+, \$\d+\)/)
-    const materials = (item.values ?? []).filter((value) => ['9K', '10K', '14K', '18K', '24K', 'S925', '合金', '铜'].includes(String(value)))
-    assert.deepEqual(materials, ['9K', '10K', '14K', '18K', '24K'])
+    assert.match(item.sql, / IN \(\$\d+, \$\d+, \$\d+, \$\d+, \$\d+, \$\d+, \$\d+\)/)
+    const materials = (item.values ?? []).filter((value) => ['9K', '10K', '14K', '18K', '24K', 'PT950', 'PT900', 'S925', '合金', '铜', '不锈钢'].includes(String(value)))
+    assert.deepEqual(materials, ['9K', '10K', '14K', '18K', '24K', 'PT950', 'PT900'])
   }
   await app.close()
 })

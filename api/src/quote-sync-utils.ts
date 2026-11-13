@@ -6,6 +6,7 @@ import { quoteCastingWeightValue } from '../../shared/quote-casting-weight.js'
 import { quoteProductFieldValue } from '../../shared/quote-product-fields.js'
 import { mergeQuoteSyncDetailRows, isQuoteSyncMaterial, quoteSyncMaterialsFor, sameQuoteSyncMaterialGroup } from '../../shared/quote-sync.js'
 import { normalizeStoredDetailRows } from './quote-details.js'
+import { storedMaterialSql } from './stored-material-sql.js'
 
 const SALES_SYNC_GROUPS = new Set(['链条明细', '配件明细', '石头明细', '珍珠费'])
 
@@ -41,7 +42,7 @@ export function quoteSyncPairError(targetMaterial: string, targetStyle: string, 
 export function quoteSyncMaterialSqlCondition(addValue: (value: string) => string, material: string) {
   const materials = quoteSyncMaterialsFor(material)
   if (!materials.length) return 'FALSE'
-  return `q.payload #>> '{fields,材质}' IN (${materials.map((item) => addValue(item)).join(', ')})`
+  return `${storedMaterialSql("q.payload #>> '{fields,材质}'")} IN (${materials.map((item) => addValue(item)).join(', ')})`
 }
 
 export const syncCandidateExpressions: Record<SyncCandidateColumn, string> = {

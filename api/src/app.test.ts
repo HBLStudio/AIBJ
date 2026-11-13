@@ -524,7 +524,7 @@ test('sync candidates reject quotes whose material cannot be synced', async () =
     owner_id: 'user-id',
     feishu_record_id: 'rec_quote',
     status: 'quote_review',
-    payload: { fields: { 材质: '不锈钢', 款式: '戒指', 报价员: [{ union_id: 'on_test', name: '测试用户' }] } },
+    payload: { fields: { 材质: '未知材质', 款式: '戒指', 报价员: [{ union_id: 'on_test', name: '测试用户' }] } },
     updated_at: new Date(),
     created_at: new Date(),
     final_amount: '0',

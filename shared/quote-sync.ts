@@ -1,21 +1,22 @@
 import { matchingDetailRows, sameChainCatalog, type DetailRowMatchInput } from "./detail-row-match.js";
 import { normalizeStoredMaterial } from "./quote-product-options.js";
 
-export const QUOTE_SYNC_BASE_MATERIALS = ["S925", "合金", "铜"] as const;
+export const QUOTE_SYNC_BASE_MATERIALS = ["S925", "合金", "铜", "不锈钢"] as const;
 export const QUOTE_SYNC_K_GOLD_MATERIALS = ["9K", "10K", "14K", "18K", "24K"] as const;
-export const QUOTE_SYNC_MATERIALS = [...QUOTE_SYNC_BASE_MATERIALS, ...QUOTE_SYNC_K_GOLD_MATERIALS] as const;
+export const QUOTE_SYNC_GOLD_MATERIALS = [...QUOTE_SYNC_K_GOLD_MATERIALS, "PT950", "PT900"] as const;
+export const QUOTE_SYNC_MATERIALS = [...QUOTE_SYNC_BASE_MATERIALS, ...QUOTE_SYNC_GOLD_MATERIALS] as const;
 
 export type QuoteSyncMaterial = (typeof QUOTE_SYNC_MATERIALS)[number];
 export type QuoteSyncMaterialGroup = "base" | "k-gold";
 
 const SEMI_FINISHED_GROUPS = new Set(["链条明细", "配件明细"]);
 const BASE_MATERIAL_SET = new Set<string>(QUOTE_SYNC_BASE_MATERIALS);
-const K_GOLD_MATERIAL_SET = new Set<string>(QUOTE_SYNC_K_GOLD_MATERIALS);
+const GOLD_MATERIAL_SET = new Set<string>(QUOTE_SYNC_GOLD_MATERIALS);
 
 export function quoteSyncMaterialGroup(material: string | null | undefined): QuoteSyncMaterialGroup | null {
   const value = normalizeStoredMaterial(material);
   if (BASE_MATERIAL_SET.has(value)) return "base";
-  if (K_GOLD_MATERIAL_SET.has(value)) return "k-gold";
+  if (GOLD_MATERIAL_SET.has(value)) return "k-gold";
   return null;
 }
 
@@ -30,13 +31,13 @@ export function sameQuoteSyncMaterialGroup(left: string | null | undefined, righ
 
 export function quoteSyncMaterialsFor(material: string | null | undefined): readonly QuoteSyncMaterial[] {
   const group = quoteSyncMaterialGroup(material);
-  if (group === "k-gold") return QUOTE_SYNC_K_GOLD_MATERIALS;
+  if (group === "k-gold") return QUOTE_SYNC_GOLD_MATERIALS;
   if (group === "base") return QUOTE_SYNC_BASE_MATERIALS;
   return [];
 }
 
 export function quoteSyncMaterialGroupLabel(material: string | null | undefined) {
-  return quoteSyncMaterialGroup(material) === "k-gold" ? "K金（9K、10K、14K、18K、24K）" : "S925、合金或铜";
+  return quoteSyncMaterialGroup(material) === "k-gold" ? "K金及铂金（9K、10K、14K、18K、24K、PT950、PT900）" : "S925、合金、铜或不锈钢";
 }
 
 export function quoteSyncCandidatesDescription(material?: string | null, batchTargetCount?: number) {

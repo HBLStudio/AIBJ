@@ -1574,7 +1574,7 @@ test(`batch sync selects one matching ${sourceType} source and applies the exist
 
   const sourceDialog = page.getByRole('dialog', { name: '选择批量同步来源' })
   await expect(sourceDialog).toBeVisible()
-  await expect(sourceDialog).toContainText('仅显示同一款式且材质为 S925、合金或铜的报价')
+  await expect(sourceDialog).toContainText('仅显示同一款式且材质为 S925、合金、铜或不锈钢的报价')
   if (sourceType === 'labor') {
     const fetched = page.waitForRequest((request) => request.url().includes('/sync-candidates?sourceType=labor&'))
     await sourceDialog.getByRole('button', { name: '工费审核', exact: true }).click()

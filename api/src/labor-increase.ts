@@ -7,6 +7,8 @@ import type { LaborQueryRow } from './labor-workspace-access.js'
 import { lockProductionLaborOrder } from './production-labor-entry.js'
 import { increaseProductionFallback, laborIncreaseSyncsToFeishu } from './labor-increase-source.js'
 
+export { enqueueIncreaseLaborNewQuoteAfterProductionSync } from './labor-increase-followup.js'
+
 const INCREASE_LABOR_TYPE = '涨价工费'
 const INCREASE_LABOR_STATUS = '报价处理'
 const INCREASE_CONTRACT_STATUS = '未下发'
@@ -43,49 +45,6 @@ function copyIncreaseProductionPayload(sourcePayload: unknown, supplierName: str
     ...payload,
     supplier: (typeof payload.supplier === 'string' && payload.supplier.trim()) || supplierName,
     origin: 'price_increase',
-  }
-}
-
-export async function enqueueIncreaseLaborNewQuoteAfterProductionSync(pool: Pool, orderId: string, productionRecordId: string) {
-  await pool.query(
-    `UPDATE production_quotes
-        SET production_record_id = $2
-      WHERE production_order_id = $1 AND deleted_at IS NULL
-        AND source_production_quote_id IS NOT NULL
-        AND COALESCE(payload #>> '{source,increase_sync_target}', 'feishu') = 'feishu'`,
-    [orderId, productionRecordId],
-  )
-  const pending = await pool.query<{ id: string; labor_id: string }>(
-    `SELECT pq.id, l.id AS labor_id
-       FROM production_quotes pq
-       JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id AND l.deleted_at IS NULL
-      WHERE pq.production_order_id = $1 AND pq.deleted_at IS NULL AND pq.feishu_record_id IS NULL
-        AND pq.source_production_quote_id IS NOT NULL
-        AND COALESCE(pq.payload #>> '{source,increase_sync_target}', 'feishu') = 'feishu'`,
-    [orderId],
-  )
-  const client = await pool.connect()
-  try {
-    await client.query('BEGIN')
-    for (const row of pending.rows) {
-      const outbox = await client.query(
-        `INSERT INTO outbox_messages (topic, aggregate_type, aggregate_id, payload, idempotency_key)
-         VALUES ('feishu.new_quote.create', 'labor_fee_confirmation', $1, $2, $3)
-         RETURNING id`,
-        [row.labor_id, { laborId: row.labor_id, productionQuoteId: row.id }, `feishu.new_quote.create:${row.labor_id}`],
-      )
-      await enqueueJob(client, 'feishu.new_quote.create', {
-        laborId: row.labor_id,
-        productionQuoteId: row.id,
-        outboxId: (outbox as { rows: Array<{ id: string }> }).rows[0]?.id,
-      })
-    }
-    await client.query('COMMIT')
-  } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined)
-    throw error
-  } finally {
-    client.release()
   }
 }
 

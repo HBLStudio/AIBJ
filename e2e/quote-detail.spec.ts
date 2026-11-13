@@ -1797,8 +1797,9 @@ test('retries a reference picker load failure without closing the detail page', 
   await expect(addDetailTrigger).toBeFocused()
 })
 
-test('hides quote sync for stainless materials', async ({ page }) => {
-  const stainlessQuote = { ...quotePayload, material: '不锈钢', style: '戒指', canEdit: true }
+for (const material of ['不锈钢', 'PT950', 'PT900']) {
+test(`opens quote sync for newly enabled ${material} materials`, async ({ page }, testInfo) => {
+  const stainlessQuote = { ...quotePayload, material, style: '素链-手链', canEdit: true }
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(quoterPayload) }))
   await page.route('**/api/quotes/events', async (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' }))
   await page.route('**/api/quotes/e2e-local-001', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(stainlessQuote) }))
@@ -1808,15 +1809,24 @@ test('hides quote sync for stainless materials', async ({ page }) => {
     calculation, canEdit: true, canEditLinks: true, canEditGoldPrice: false, showLinks: true, showSemiFinishedWeight: false, showSilverPrice: false,
     showGoldPrice: false, canManageSilverPrice: false,
   }) }))
-  await page.route('**/api/quotes/e2e-quote-001/operation-records', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ records: [] }) }))
+  await page.route('**/api/quotes/e2e-quote-001/operation-records**', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ records: [] }) }))
+  await page.route('**/api/quotes/e2e-quote-001/sync-candidates**', async (route) => route.fulfill({ json: { candidates: [], page: 1, pageSize: 20, total: 0 } }))
 
   await page.goto('/quotes/e2e-local-001')
   await expect(page.getByRole('heading', { name: '产品信息' })).toBeVisible()
   await expect(page.getByRole('button', { name: '保存', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '从其他报价同步' })).toHaveCount(0)
+  await page.getByRole('button', { name: '从其他报价同步' }).click()
+  const modal = page.getByRole('dialog', { name: '从其他报价同步' })
+  await expect(modal.getByText('没有匹配的可同步报价')).toBeVisible()
+  await expect(modal).toContainText(material === '不锈钢' ? 'S925、合金、铜或不锈钢' : 'K金及铂金')
+  await expect(page.locator('[data-operation-toast]').getByRole('alert')).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('enabled-material-sync.png') })
+  await modal.getByRole('button', { name: '工费审核', exact: true }).click()
+  await expect(modal).toContainText('全部报价员、所有状态')
 })
+}
 
-test('shows quote sync for k-gold materials and only describes k-gold candidates', async ({ page }) => {
+test('shows quote sync for k-gold materials and includes platinum candidates', async ({ page }) => {
   const goldQuote = { ...quotePayload, material: '10K', style: '戒指', canEdit: true }
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(quoterPayload) }))
   await page.route('**/api/quotes/events', async (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' }))
@@ -1835,10 +1845,10 @@ test('shows quote sync for k-gold materials and only describes k-gold candidates
   await page.goto('/quotes/e2e-local-001')
   await expect(page.getByRole('heading', { name: '产品信息' })).toBeVisible()
   await expect(page.locator('#quote-product-info [data-workspace-action-bar]').getByRole('button')).toHaveText(['同步报价', '保存'])
-  await expect(page.locator('#quote-product-info [data-workspace-action-bar]').getByRole('button', { name: '保存', exact: true })).toHaveClass(/border-\[#b9d8cf\]/)
+  await expect(page.locator('#quote-product-info [data-workspace-action-bar]').getByRole('button', { name: '保存', exact: true })).toBeDisabled()
   await page.getByRole('button', { name: '从其他报价同步' }).click()
   const modal = page.getByRole('dialog', { name: '从其他报价同步' })
-  await expect(modal).toContainText('仅显示同一款式且材质为 K金（9K、10K、14K、18K、24K）的报价')
+  await expect(modal).toContainText('仅显示同一款式且材质为 K金及铂金（9K、10K、14K、18K、24K、PT950、PT900）的报价')
   await expect(modal).not.toContainText('S925、合金或铜')
 })
 
@@ -1868,7 +1878,7 @@ test('retries sync candidate load failure without closing the modal', async ({ p
   await page.getByRole('heading', { name: '产品信息' }).waitFor()
   await page.getByRole('button', { name: '从其他报价同步' }).click()
   const modal = page.getByRole('dialog', { name: '从其他报价同步' })
-  await expect(modal).toContainText('仅显示同一款式且材质为 S925、合金或铜的报价。')
+  await expect(modal).toContainText('仅显示同一款式且材质为 S925、合金、铜或不锈钢的报价。')
   await expect(page.locator('[data-operation-toast]').getByRole('alert').filter({ hasText: 'e2e-sync-candidates-1' })).toContainText('加载可同步报价失败，请稍后重试。 请求 ID：e2e-sync-candidates-1')
   await expect(modal.getByRole('alert')).toHaveCount(0)
   retryRequested = true

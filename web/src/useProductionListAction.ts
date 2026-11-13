@@ -5,7 +5,9 @@ import { readableProductionOrderError } from './productionOrderErrors'
 import { assertProductionListAction, productionFollowerValue, validateProductionListAction, type ProductionListActionInput } from './productionListAction'
 import type { ProductionDetail, ProductionListRecord } from './productionWorkspaceTypes'
 
-export function useProductionListAction(record: ProductionListRecord, action: string, mobile: boolean, onDone: () => Promise<unknown>, onSaved: () => Promise<unknown>) {
+export type ProductionResubmissionOptions = { key: string; assertLatest: (latest: ProductionDetail) => void; onAttempt: () => void }
+
+export function useProductionListAction(record: ProductionListRecord, action: string, mobile: boolean, onDone: () => Promise<unknown>, onSaved: () => Promise<unknown>, resubmission?: ProductionResubmissionOptions) {
   const url = '/api/production-workspace/' + encodeURIComponent(record.id)
   const invocationId = useId()
   // Each opening must initialize the form from a new read, never an old cache.
@@ -16,11 +18,12 @@ export function useProductionListAction(record: ProductionListRecord, action: st
   const lock = useRef(false)
   const savedFollower = useRef('')
   const savedAttachments = useRef(false)
-  const resubmissionKey = useRef(crypto.randomUUID())
+  const resubmissionKey = useRef(resubmission?.key ?? crypto.randomUUID())
   const readLatest = async () => {
     const result = await query.refetch()
     if (result.error || !result.data) throw result.error ?? new Error('读取生产单失败，请重试。')
     assertProductionListAction(result.data, action, record.status)
+    if (action === 'resubmit') resubmission?.assertLatest(result.data)
     if (action === 'void' && Boolean(result.data.designSalesperson) !== Boolean(record.designSalesperson)) throw new Error('本单业务员身份已变化，请关闭弹窗并重新核对。')
     return result.data
   }
@@ -48,6 +51,7 @@ export function useProductionListAction(record: ProductionListRecord, action: st
         setFiles([])
       }
       if (action === 'resubmit') {
+        resubmission?.onAttempt()
         await requestJson(url + '/resubmit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idempotencyKey: resubmissionKey.current }) })
       } else {
         await requestJson(url + '/actions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(mobile ? { 'x-aibj-mobile-production': '1' } : {}) }, body: JSON.stringify({ ...input, ...(action === 'void' && latest.designSalesperson ? { expectedVoidMode: 'design' } : {}) }) })

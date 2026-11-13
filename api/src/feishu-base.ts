@@ -2,6 +2,7 @@ import type { AppConfig } from '../../shared/config.js'
 import type { BaseImage } from './feishu-base-media.js'
 import { FEISHU_API, isObject, requestBase, uploadBitableImage } from './feishu-base-media.js'
 import { normalizeQuoteReadFields, readQuoteRecord } from './feishu-quote-read.js'
+import { assertFeishuCreateToken } from './feishu-create-token.js'
 export { downloadQuoteImage, FEISHU_MEDIA_FREQUENCY_LIMIT_CODE, feishuMediaDownloadPaths, isFeishuMediaFrequencyLimit, uploadBitableFile, uploadBitableImage } from './feishu-base-media.js'
 export type { BaseImage } from './feishu-base-media.js'
 export const QUOTE_LOCAL_ID_FIELD_ID = 'fldeoSdh0K'
@@ -214,8 +215,10 @@ export async function markQuoteRecordDeleted(config: AppConfig, recordId: string
   await updateQuoteRecord(config, recordId, { 删除标记: '已删除' })
 }
 
-export async function createBitableRecord(config: AppConfig, baseToken: string, tableId: string, fields: Record<string, unknown>) {
-  const data = await requestBase<{ record: BaseRecord }>(config, `/bitable/v1/apps/${baseToken}/tables/${tableId}/records`, {
+export async function createBitableRecord(config: AppConfig, baseToken: string, tableId: string, fields: Record<string, unknown>, clientToken?: string) {
+  if (clientToken !== undefined) assertFeishuCreateToken(clientToken)
+  const query = clientToken === undefined ? '' : `?client_token=${encodeURIComponent(clientToken)}`
+  const data = await requestBase<{ record: BaseRecord }>(config, `/bitable/v1/apps/${baseToken}/tables/${tableId}/records${query}`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fields }),
   })
   return requireBaseRecord(data.record)

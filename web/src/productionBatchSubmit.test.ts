@@ -67,3 +67,44 @@ test('retry never advances a new stage and rejects changed saved data or ownersh
     assert.throws(() => assertProductionBatchSubmitLatest(plan, { ...detail, ...change }), /变化/)
   }
 })
+
+test('batch accepts an eligible voided order for resubmission without requiring old workflow inputs', () => {
+  const source = { ...detail, status: '已作废', voided: true, canResubmit: true, actions: [],
+    orderQuantity: '0', handler: null, payload: { orderQuantity: 0, remark: '', finalConfirmationImages: [] } }
+  const plan = productionBatchSubmitPlan(source, 'resubmit')
+  assert.equal(plan.task.action, 'resubmit')
+  assert.equal(plan.task.label, '再次提交')
+  assert.deepEqual(productionBatchSubmitInput(plan), { action: 'resubmit' })
+  assert.equal(validateProductionBatchSubmit(plan, productionBatchSubmitInput(plan)), null)
+  assert.deepEqual(source.payload, { orderQuantity: 0, remark: '', finalConfirmationImages: [] })
+})
+
+test('batch resubmission requires the same permission as the single-order action', () => {
+  for (const source of [
+    { ...detail, status: '已作废', voided: true, canResubmit: false, actions: [] },
+    { ...detail, status: '已作废', voided: true, actions: [] },
+    { ...detail, status: '待确认作废', voided: false, canResubmit: false, actions: ['confirm_void'] },
+    { ...detail, status: '退货', voided: true, canResubmit: false, remakeResult: '确认退货', actions: [] },
+  ]) assert.throws(() => productionBatchSubmitPlan(source, 'resubmit'), /没有/)
+})
+
+test('batch resubmission rejects permission, saved business data and design ownership changes before creating a new order', () => {
+  const source = { ...detail, status: '已作废', voided: true, canResubmit: true, actions: [],
+    designSalesperson: true, updatedAt: '2026-11-13T06:00:00Z', payload: { remark: '', orderQuantity: 0 } }
+  const plan = productionBatchSubmitPlan(source, 'resubmit')
+  assert.doesNotThrow(() => assertProductionBatchSubmitLatest(plan, structuredClone(source)))
+  for (const change of [
+    { canResubmit: false }, { voided: false }, { status: '待确认供应商' }, { designSalesperson: false },
+    { salesperson: { unionId: 'other', name: '其他业务员' } },
+    { sku: '变更后的款号' }, { orderType: '样品' }, { orderQuantity: '12' },
+    { updatedAt: '2026-11-13T06:01:00Z' }, { payload: { remark: '新备注', orderQuantity: 0 } },
+  ]) assert.throws(() => assertProductionBatchSubmitLatest(plan, { ...source, ...change }), /变化/)
+})
+
+test('regular batch submission and the resubmission menu handle only their own eligible records', () => {
+  const voided = { ...detail, status: '已作废', voided: true, canResubmit: true, actions: [] }
+  assert.throws(() => productionBatchSubmitPlan(voided), /没有/)
+  assert.throws(() => productionBatchSubmitPlan(detail, 'resubmit'), /没有/)
+  assert.equal(productionBatchSubmitPlan(voided, 'resubmit').task.action, 'resubmit')
+  assert.equal(productionBatchSubmitPlan(detail).task.action, 'confirm_order')
+})
