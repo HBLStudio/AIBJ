@@ -19,6 +19,8 @@ export function laborDraftFromDetail(next: LaborDetail): Record<string, string> 
 export function laborDraftChanges(draft: Record<string, string>, original: Record<string, string>, requirementsOnly = false) {
   const fields: Record<string, string> = {}
   for (const key of requirementsOnly ? ['生产要求'] : LABOR_CLIENT_SAVE_FIELDS) {
+    // This value is persisted by the detail calculation, never by a text field save.
+    if (key === '半成品重量') continue
     const next = draft[key] ?? ''
     if (next !== (original[key] ?? '')) fields[key] = next
   }

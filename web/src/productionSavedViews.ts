@@ -27,8 +27,8 @@ export function normalizeProductionView(raw: unknown): ProductionViewState {
       ? 'inbound'
       : typeof value.status === 'string' && isProductionView(value.status) && value.status !== 'todo' ? value.status : 'all',
     category: typeof value.category === 'string' && isProductionCategory(value.category) ? value.category : '',
-    filters: normalizeProductionColumnFilters(parseWorkspaceColumnFilters(value.filters).filter((item) => productionFieldById.has(item.field)).slice(0, 50)),
-    sort: sort && typeof sort.field === 'string' && productionFieldById.has(sort.field) && (sort.direction === 'asc' || sort.direction === 'desc') ? { field: sort.field, direction: sort.direction } : null,
+    filters: normalizeProductionColumnFilters(parseWorkspaceColumnFilters(value.filters).filter((item) => productionFieldById.has(item.field) || item.field === 'orderStatus').slice(0, 50)),
+    sort: sort && typeof sort.field === 'string' && (productionFieldById.has(sort.field) || sort.field === 'orderStatus') && (sort.direction === 'asc' || sort.direction === 'desc') ? { field: sort.field, direction: sort.direction } : null,
     pageSize: [10, 20, 50].includes(Number(value.pageSize)) ? Number(value.pageSize) : 10,
   }
 }

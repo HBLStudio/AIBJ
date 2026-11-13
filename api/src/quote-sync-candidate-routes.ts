@@ -3,7 +3,7 @@ import type { Pool } from 'pg'
 import { businessRecordIdJoin } from './business-record-ids.js'
 import type { AppConfig } from '../../shared/config.js'
 import { getSessionUser } from './feishu-auth.js'
-import { getQuoteScope, quoteBelongsToScope, quoteCanSync, quoteCanWrite, quoteScopeCondition } from './quote-access.js'
+import { getQuoteScope, quoteBelongsToScope, quoteCanSync, quoteCanWrite, quoteScopeCondition, quoteWorkflowScope } from './quote-access.js'
 import { getQuoteByIdOrFeishu, quoteRowFromDb, quoteStatusLabels } from './quote-store.js'
 import { parsePositiveInt, parseQuoteSearchTerms } from './quote-list-query.js'
 import { parseSyncCandidateColumnFilters, type SyncCandidateColumn } from './sync-candidate-query.js'
@@ -11,6 +11,8 @@ import { sameQuoteSyncMaterialGroup } from '../../shared/quote-sync.js'
 import { quoteFieldText, quoteFieldsOf, quoteSyncCandidateSearchCondition, quoteSyncMaterialSqlCondition, quoteSyncTargetError, syncCandidateExpressions, syncCandidateFilterConditions } from './quote-sync-utils.js'
 import { parseJsonArray } from '../../shared/json.js'
 import { quoteSyncLaborCandidates } from './quote-sync-labor-candidates.js'
+import { testRecordListSql, testRecordScopeError } from './test-record-scope.js'
+import { quoteRecordRangeError } from './quote-test-record-scope.js'
 
 function normalizeRecordIds(value: unknown) {
   if (!Array.isArray(value) || !value.length || value.length > 100 || !value.every((item) => typeof item === 'string' && Boolean(item.trim()) && item.trim().length <= 200)) return null
@@ -19,15 +21,19 @@ function normalizeRecordIds(value: unknown) {
 }
 
 export function registerQuoteSyncCandidateRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
-  app.get<{ Params: { recordId: string }; Querystring: { sourceType?: string; page?: string; pageSize?: string; query?: string; columnFilters?: string; sortField?: string; sortDirection?: string; excludedRecordIds?: string } }>('/api/quotes/:recordId/sync-candidates', async (request, reply) => {
+  app.get<{ Params: { recordId: string }; Querystring: { scope?: string; sourceType?: string; page?: string; pageSize?: string; query?: string; columnFilters?: string; sortField?: string; sortDirection?: string; excludedRecordIds?: string } }>('/api/quotes/:recordId/sync-candidates', async (request, reply) => {
     try {
       const session = await getSessionUser(request, config, pool)
       if (!session) return reply.code(401).send({ error: 'unauthenticated' })
       if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
-      const scope = await getQuoteScope(pool, session)
+      const scopeError = testRecordScopeError(request.query.scope, session.unionId)
+      if (scopeError) return reply.code(scopeError.statusCode).send({ error: scopeError.error })
+      const scope = quoteWorkflowScope(await getQuoteScope(pool, session))
       if (!quoteCanSync(scope)) return reply.code(403).send({ error: 'quote_sync_forbidden' })
       const target = await getQuoteByIdOrFeishu(pool, request.params.recordId)
       if (!target || !await quoteBelongsToScope(pool, scope, target)) return reply.code(404).send({ error: 'quote_not_found' })
+      const rangeError = quoteRecordRangeError(request.query.scope, session.unionId, target)
+      if (rangeError) return reply.code(rangeError.statusCode).send({ error: rangeError.error })
       if (!await quoteCanWrite(pool, scope, target)) return reply.code(403).send({ error: 'quote_read_only' })
       const { fields } = quoteFieldsOf(target)
       const targetError = quoteSyncTargetError(quoteFieldText(fields.材质), quoteFieldText(fields.款式))
@@ -37,6 +43,7 @@ export function registerQuoteSyncCandidateRoutes(app: FastifyInstance, config: A
       if (request.query.sourceType !== undefined && request.query.sourceType !== 'quote' && request.query.sourceType !== 'labor') return reply.code(400).send({ error: 'sync_source_type_invalid' })
       if (request.query.sourceType === 'labor') return await quoteSyncLaborCandidates(pool, {
         material: quoteFieldText(fields.材质), style: quoteFieldText(fields.款式), query: request.query, filters: columnFilters,
+        unionId: session.unionId,
       })
       const excludedRecordIds = request.query.excludedRecordIds === undefined ? [] : normalizeRecordIds(parseJsonArray(request.query.excludedRecordIds, { maxItems: 100, maxChars: 20_000 }))
       if (!excludedRecordIds) return reply.code(400).send({ error: 'invalid_batch_quote_selection' })
@@ -49,6 +56,7 @@ export function registerQuoteSyncCandidateRoutes(app: FastifyInstance, config: A
       const scopeCondition = quoteScopeCondition(scope, addValue)
       const conditions = [
         'q.deleted_at IS NULL',
+        testRecordListSql('q', request.query.scope),
         `q.payload #>> '{fields,款式}' = $1`,
         'q.id <> $2',
         quoteSyncMaterialSqlCondition(addValue, quoteFieldText(fields.材质)),
@@ -96,14 +104,16 @@ export function registerQuoteSyncCandidateRoutes(app: FastifyInstance, config: A
     }
   })
 
-  app.post<{ Body: { recordIds?: string[] } }>('/api/quotes/batch-sync/preview', async (request, reply) => {
+  app.post<{ Querystring: { scope?: string }; Body: { recordIds?: string[] } }>('/api/quotes/batch-sync/preview', async (request, reply) => {
     try {
       const session = await getSessionUser(request, config, pool)
       if (!session) return reply.code(401).send({ error: 'unauthenticated' })
       if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+      const scopeError = testRecordScopeError(request.query.scope, session.unionId)
+      if (scopeError) return reply.code(scopeError.statusCode).send({ error: scopeError.error })
       const recordIds = normalizeRecordIds(request.body?.recordIds)
       if (!recordIds) return reply.code(400).send({ error: 'invalid_batch_quote_selection' })
-      const scope = await getQuoteScope(pool, session)
+      const scope = quoteWorkflowScope(await getQuoteScope(pool, session))
       if (!quoteCanSync(scope)) return reply.code(403).send({ error: 'quote_sync_forbidden' })
       const targets: Array<{ recordId: string; item: string; customer: string; material: string; style: string }> = []
       let material = ''
@@ -111,6 +121,8 @@ export function registerQuoteSyncCandidateRoutes(app: FastifyInstance, config: A
       for (const recordId of recordIds) {
         const quote = await getQuoteByIdOrFeishu(pool, recordId)
         if (!quote || !await quoteBelongsToScope(pool, scope, quote)) return reply.code(404).send({ error: 'quote_not_found' })
+        const rangeError = quoteRecordRangeError(request.query.scope, session.unionId, quote)
+        if (rangeError) return reply.code(rangeError.statusCode).send({ error: rangeError.error })
         if (!await quoteCanWrite(pool, scope, quote)) return reply.code(403).send({ error: 'quote_read_only' })
         const fields = quoteFieldsOf(quote).fields
         const quoteMaterial = quoteFieldText(fields.材质)

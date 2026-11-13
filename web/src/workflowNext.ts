@@ -1,5 +1,6 @@
 import type { NavigateFunction } from 'react-router'
 import { requestJson } from './apiClient'
+import { withWorkspaceRecordScope } from './workspaceRecordScope'
 
 export const WORKFLOW_RECORD_TYPES = ['quote', 'laborFee'] as const
 export const WORKFLOW_ADVANCE_ACTIONS = ['submit_review', 'approve'] as const
@@ -15,9 +16,9 @@ export function shouldAdvanceAfterWorkflowAction(action: string): action is Work
   return (WORKFLOW_ADVANCE_ACTIONS as readonly string[]).includes(action)
 }
 
-export function workflowNextPath(recordType: WorkflowRecordType, currentRecordId: string, afterAction: WorkflowAdvanceAction) {
+export function workflowNextPath(recordType: WorkflowRecordType, currentRecordId: string, afterAction: WorkflowAdvanceAction, scope?: string) {
   const params = new URLSearchParams({ recordType, currentRecordId, afterAction })
-  return `/api/workflow/next?${params.toString()}`
+  return withWorkspaceRecordScope(`/api/workflow/next?${params.toString()}`, scope)
 }
 
 export function workflowDetailPath(recordType: WorkflowRecordType, recordId: string) {
@@ -32,6 +33,7 @@ export function nextWorkflowRecordId(body: { recordId?: unknown }, currentRecord
 }
 
 export async function advanceToNextWorkflowRecord(options: {
+  scope?: string
   recordType: WorkflowRecordType
   currentRecordId: string
   afterAction: string
@@ -42,11 +44,11 @@ export async function advanceToNextWorkflowRecord(options: {
   if (!shouldAdvanceAfterWorkflowAction(options.afterAction)) return 'skipped'
   try {
     const result = await requestJson<{ recordId?: string | null }>(
-      workflowNextPath(options.recordType, options.currentRecordId, options.afterAction),
+      workflowNextPath(options.recordType, options.currentRecordId, options.afterAction, options.scope),
     )
     const nextId = nextWorkflowRecordId(result, options.currentRecordId)
     if (nextId) {
-      options.navigate(workflowDetailPath(options.recordType, nextId), { state: options.locationState })
+      options.navigate(withWorkspaceRecordScope(workflowDetailPath(options.recordType, nextId), options.scope), { state: options.locationState })
       options.notify('info', WORKFLOW_NEXT_OPENED_MESSAGE)
       return 'opened'
     }

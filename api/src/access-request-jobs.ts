@@ -41,9 +41,10 @@ export async function grantAccessRequestAndNotify(pool: Pool, config: AppConfig,
   const request = await loadAccessRequest(pool, requestId)
   if (!request) throw new Error('access_request_not_found')
   if (request.status !== 'approved') return
-  if (request.grant_status !== 'succeeded') {
+  const legacyReader = request.role_code === 'labor_fee_reader' || request.role_code === 'production_reader'
+  if (request.grant_status !== 'succeeded' || legacyReader) {
     try {
-      await grantRequestedRole(pool, request)
+      if (!await grantRequestedRole(pool, request)) return
       await pool.query(
         `UPDATE access_requests SET grant_status = 'succeeded' WHERE id = $1`,
         [request.id],

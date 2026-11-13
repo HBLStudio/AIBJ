@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, RefreshCw, Search } from 'lucide-react'
 import { handleSearchInputEscape, useFocusSearchOnFind } from './focusSearchShortcut'
 import { PERSONNEL_ROLES, type PersonnelRoleCode } from '../../shared/roles'
+import { workspaceScopesForRoles, type PersonnelWorkspaceScopes } from '../../shared/workspace-scopes'
 import { ConfirmDialog } from './ConfirmDialog'
 import { formatDateTime } from './OperationsFormat'
 import {
@@ -10,15 +11,19 @@ import {
   collectDirtyPersonnelSaves,
   currentDefaultQuoterId,
   currentRoleCodes,
+  currentWorkspaceScopes,
   personSaveClearsRoles,
   personSaveMessage,
   personSaveTitle,
   sameRoleCodes,
+  sameWorkspaceScopes,
+  workspaceScopeSummary,
   type PersonnelSaveChange,
 } from './operationsPeopleSave'
 import { PersonBadge, PersonPicker } from './PersonBadge'
 import { RolePicker } from './RolePicker'
 import { UiButton } from './UiButton'
+import { PersonnelWorkspaceScopeDialog } from './PersonnelWorkspaceScopeDialog'
 
 export const PEOPLE_PAGE_SIZE = 20
 export const PEOPLE_SEARCH_DEBOUNCE_MS = 280
@@ -33,6 +38,7 @@ export type OperationsUser = {
   defaultQuoter: { unionId: string; name: string; avatarUrl?: string | null } | null
   grayEnabled: boolean
   roles: Array<{ code: string; name: string }>
+  workspaceScopes?: PersonnelWorkspaceScopes
 }
 
 export type DefaultQuoterOption = {
@@ -175,12 +181,14 @@ export function OperationsPeopleTab({
 }) {
   const [roleDrafts, setRoleDrafts] = useState<Record<string, string[]>>({})
   const [quoterDrafts, setQuoterDrafts] = useState<Record<string, string>>({})
+  const [scopeDrafts, setScopeDrafts] = useState<Record<string, PersonnelWorkspaceScopes>>({})
+  const [scopeUser, setScopeUser] = useState<OperationsUser | null>(null)
   const [draftQuery, setDraftQuery] = useState(userQuery)
   const searchRef = useRef<HTMLInputElement>(null)
   useFocusSearchOnFind(searchRef)
   const [pendingSave, setPendingSave] = useState<PersonnelSaveChange[] | null>(null)
   const pending = requests.filter((item) => item.status === 'pending')
-  const dirtySaves = collectDirtyPersonnelSaves(users, roleDrafts, quoterDrafts)
+  const dirtySaves = collectDirtyPersonnelSaves(users, roleDrafts, quoterDrafts, scopeDrafts)
   const saving = savingUnionId !== null
   const recent = requests.filter((item) => item.status !== 'pending')
   useEffect(() => { setDraftQuery(userQuery) }, [userQuery])
@@ -267,7 +275,10 @@ export function OperationsPeopleTab({
         const draftRoles = roleDrafts[user.unionId] ?? currentRoles
         const currentQuoter = currentDefaultQuoterId(user)
         const draftQuoter = quoterDrafts[user.unionId] ?? currentQuoter
-        const dirty = !sameRoleCodes(draftRoles, currentRoles) || draftQuoter !== currentQuoter
+        const scopes = workspaceScopesForRoles(scopeDrafts[user.unionId] ?? currentWorkspaceScopes(user), draftRoles)
+        const dirty = !sameRoleCodes(draftRoles, currentRoles) || draftQuoter !== currentQuoter || !sameWorkspaceScopes(scopes, currentWorkspaceScopes(user))
+        const hasReader = draftRoles.includes('workspace_reader')
+        const hasEditor = draftRoles.includes('workspace_editor')
         return <tr key={user.unionId} className={`border-t border-[#edf1f2] ${dirty ? 'bg-[#f4fbf9]' : ''}`}>
           <td className={`px-4 py-3 ${user.isActive ? '' : 'opacity-60'}`}><PersonBadge person={user} size="xs" /></td>
           <td className="px-4 py-3">
@@ -275,8 +286,19 @@ export function OperationsPeopleTab({
               ariaLabel={`${user.name}的角色`}
               value={draftRoles}
               disabled={saving}
-              onChange={(next) => setRoleDrafts((currentDrafts) => ({ ...currentDrafts, [user.unionId]: next }))}
+              onChange={(next) => {
+                setRoleDrafts((currentDrafts) => ({ ...currentDrafts, [user.unionId]: next }))
+                setScopeDrafts((currentDrafts) => ({
+                  ...currentDrafts,
+                  [user.unionId]: workspaceScopesForRoles(currentDrafts[user.unionId] ?? user.workspaceScopes, next),
+                }))
+              }}
             />
+            <button type="button" aria-label={`${user.name}的工作台范围`} disabled={saving}
+              onClick={() => setScopeUser(user)}
+              className="mt-1.5 max-w-44 rounded px-1 py-1 text-left text-sm text-[#087f68] hover:bg-[#e8f4ef] focus-visible:outline-2 focus-visible:outline-[#087f68] disabled:opacity-50">
+              {hasReader || hasEditor ? workspaceScopeSummary({ read: hasReader ? scopes.read : [], edit: hasEditor ? scopes.edit : [] }) : '配置工作台范围'}
+            </button>
           </td>
           <td className="px-4 py-3">
             <PersonPicker
@@ -297,6 +319,13 @@ export function OperationsPeopleTab({
       })}</tbody></table></div>}
       {userTotal > 0 && <footer className="flex items-center justify-between border-t border-[#edf1f2] px-4 py-2.5"><span className="text-xs text-[#607078]">共 {userTotal} 人 · 第 {userPage} / {userPageCount} 页{dirtySaves.length ? ` · 本页 ${dirtySaves.length} 人未保存` : ''}</span><div className="flex items-center gap-1"><button type="button" aria-label="上一页人员" disabled={userPage <= 1 || loading || saving} onClick={onUserPreviousPage} className="grid size-8 place-items-center rounded-md border border-[#dce5e6] bg-white text-[#607078] hover:border-[#8fbcb0] hover:text-[#087f68] disabled:cursor-not-allowed disabled:opacity-50"><ChevronLeft size={15} /></button><button type="button" aria-label="下一页人员" disabled={userPage >= userPageCount || loading || saving} onClick={onUserNextPage} className="grid size-8 place-items-center rounded-md border border-[#dce5e6] bg-white text-[#607078] hover:border-[#8fbcb0] hover:text-[#087f68] disabled:cursor-not-allowed disabled:opacity-50"><ChevronRight size={15} /></button></div></footer>}
     </section>
+    {scopeUser && <PersonnelWorkspaceScopeDialog
+      name={scopeUser.name}
+      roles={roleDrafts[scopeUser.unionId] ?? currentRoleCodes(scopeUser)}
+      value={scopeDrafts[scopeUser.unionId] ?? currentWorkspaceScopes(scopeUser)}
+      onClose={() => setScopeUser(null)}
+      onApply={(value) => { setScopeDrafts((current) => ({ ...current, [scopeUser.unionId]: value })); setScopeUser(null) }}
+    />}
     {pendingSave && <ConfirmDialog
       title={personSaveTitle(pendingSave)}
       message={personSaveMessage(pendingSave, defaultQuoterOptions)}

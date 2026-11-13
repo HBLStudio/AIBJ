@@ -56,12 +56,13 @@ function approvedRow(overrides: Partial<LaborQueryRow> = {}): LaborQueryRow {
   } as LaborQueryRow
 }
 
-test('reader export writes existing and historical notes together in the actual template cell', async () => {
+test('reader export omits historical quoter text from the template cell while preserving current notes', async () => {
   const businessNote = '先加急做一件样品，确认样品后再下大货单'
   const historicalNote = '工费不含厚金电镀费，等实际电镀出来再添加'
+  const fields = { SKU: 'GSN2584-14K-22-2.5U', 业务备注: [{ text: businessNote, type: 'text' }], 报价备注: historicalNote, 跟单备注: '跟单说明\n第二行' }
   const approved = approvedRow({
     legacy_labor_id: 'recvrHoj087LwT',
-    fields: { SKU: 'GSN2584-14K-22-2.5U', 业务备注: [{ text: businessNote, type: 'text' }], 报价备注: historicalNote, 跟单备注: '跟单说明\n第二行' },
+    fields,
   })
   const pool = {
     async query(sql: string) {
@@ -77,7 +78,8 @@ test('reader export writes existing and historical notes together in the actual 
   await workbook.xlsx.load(result.buffer as never)
   const sheet = workbook.worksheets[0]!
   assert.equal(sheet.getCell('J1').value, '备注')
-  assert.equal(sheet.getCell('J2').value, `${businessNote}\n${historicalNote}\n跟单说明\n第二行`)
+  assert.equal(sheet.getCell('J2').value, `${businessNote}\n跟单说明\n第二行`)
+  assert.equal(fields.报价备注, historicalNote)
   assert.equal(sheet.getCell('D2').value, 'GSN2584-14K-22-2.5U')
   assert.equal(sheet.getCell('H2').value, 12)
 })

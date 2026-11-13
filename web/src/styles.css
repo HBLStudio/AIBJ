@@ -280,6 +280,17 @@ img { display: block; }
   overflow: clip;
 }
 
+.production-workspace-table td[data-production-field='status'] .production-row-cell {
+  height: auto;
+  min-height: calc(var(--production-row-height, 80px) - 1px);
+  padding-block: 6px;
+}
+
+.production-workspace-table td[data-production-field='status'] .production-row-cell-scroll {
+  max-height: none;
+  overflow: visible;
+}
+
 .production-row-cell-scroll:has(textarea) {
   overflow: hidden;
 }

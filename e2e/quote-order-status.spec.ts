@@ -31,13 +31,14 @@ test('unordered quotes have a distinct filter and leave it after production crea
     await route.fulfill({ json: matches ? body : { ...body, quotes: [], total: 0, summary: { ...body.summary, all: 0, approved: 0, productionOrdered: 0 } } })
   })
   await page.goto('/quotes')
-  await expect(page.getByRole('cell', { name: '未下生产单', exact: true })).toBeVisible()
-  await expect(page.getByRole('cell', { name: '未下发供应商', exact: true })).toHaveCount(0)
+  await expect(page.locator('[data-workspace-order-status][data-status="未下生产单"]')).toBeVisible()
+  await expect(page.locator('[data-workspace-order-status][data-status="未下发供应商"]')).toHaveCount(0)
   await expect(category(page, '已下生产单')).toHaveText('已下生产单0')
-  const trigger = page.getByRole('button', { name: '筛选下单状态' })
+  const trigger = page.getByRole('button', { name: '筛选状态' })
   await scrollWorkspaceFilterTriggerIntoView(trigger)
   await trigger.click()
-  const dialog = page.getByRole('dialog', { name: '列筛选' })
+  const dialog = page.getByRole('dialog', { name: '状态筛选' })
+  await dialog.getByRole('button', { name: '下单状态', exact: true }).click()
   await dialog.getByRole('checkbox', { name: '未下生产单', exact: true }).check()
   await dialog.getByRole('button', { name: '应用', exact: true }).click()
   await expect.poll(() => JSON.parse(requests.at(-1)?.searchParams.get('columnFilters') || '[]')).toEqual([
@@ -45,8 +46,8 @@ test('unordered quotes have a distinct filter and leave it after production crea
   ])
   await page.reload()
   await expectWorkspaceCondition(page, '下单状态：未下生产单')
-  await expect(page.getByRole('cell', { name: '未下生产单', exact: true })).toBeVisible()
-  await page.getByRole('cell', { name: '未下生产单', exact: true }).evaluate(cell => {
+  await expect(page.locator('[data-workspace-order-status][data-status="未下生产单"]')).toBeVisible()
+  await page.locator('[data-workspace-order-status][data-status="未下生产单"]').evaluate(cell => {
     const scroller = cell.closest<HTMLElement>('[data-workspace-table-scroll]')
     if (!scroller) return
     const frozen = [...cell.parentElement!.children].filter(node => (node as HTMLElement).style.left)
@@ -58,7 +59,7 @@ test('unordered quotes have a distinct filter and leave it after production crea
   await page.evaluate(quote => window.__quoteStream.emit({ recordId: quote.feishuRecordId, quote }), baseRow)
   await expect(page.getByText(baseRow.sku, { exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: '清除下单状态：未下生产单', exact: true }).click()
-  await expect(page.getByRole('cell', { name: '已下生产单', exact: true })).toBeVisible()
+  await expect(page.locator('[data-workspace-order-status][data-status="已下生产单"]')).toBeVisible()
   await expectCounts(page, 0)
 })
 
@@ -81,13 +82,13 @@ test('contract progress updates the row while retaining independent production m
   for (const status of ['已下发供应商', '合同已变更', '撤回工费审核', '已下发供应商']) {
     current = status
     await page.evaluate(quote => window.__quoteStream.emit({ recordId: quote.feishuRecordId, quote }), { ...baseRow, orderStatus: status })
-    await expect(page.getByRole('cell', { name: status, exact: true })).toBeVisible()
+    await expect(page.locator(`[data-workspace-order-status][data-status="${status}"]`)).toBeVisible()
     await expectCounts(page, status === '已下发供应商' ? 1 : 0)
   }
   await page.reload()
-  await expect(page.getByRole('cell', { name: '已下发供应商', exact: true })).toBeVisible()
+  await expect(page.locator('[data-workspace-order-status][data-status="已下发供应商"]')).toBeVisible()
   await expectCounts(page, 1)
-  await page.getByRole('cell', { name: '已下发供应商', exact: true }).scrollIntoViewIfNeeded()
+  await page.locator('[data-workspace-order-status][data-status="已下发供应商"]').scrollIntoViewIfNeeded()
   await page.screenshot({ path: testInfo.outputPath('quote-supplier-sent.png'), fullPage: false })
 })
 
@@ -105,25 +106,26 @@ test('production category and order-status filter retain sent contracts and refr
     } })
   })
   await page.goto('/quotes')
-  await expect(page.getByRole('cell', { name: '已下发供应商', exact: true })).toBeVisible()
+  await expect(page.locator('[data-workspace-order-status][data-status="已下发供应商"]')).toBeVisible()
   await expectCounts(page, 1)
 
   await category(page, '已下生产单').click()
   await expect.poll(() => requests.at(-1)?.searchParams.get('status')).toBe('production_ordered')
-  await expect(page.getByRole('cell', { name: '已下发供应商', exact: true })).toBeVisible()
+  await expect(page.locator('[data-workspace-order-status][data-status="已下发供应商"]')).toBeVisible()
   await expect(category(page, '已下生产单')).toHaveAttribute('aria-pressed', 'true')
 
-  const trigger = page.getByRole('button', { name: '筛选下单状态' })
+  const trigger = page.getByRole('button', { name: '筛选状态' })
   await scrollWorkspaceFilterTriggerIntoView(trigger)
   await trigger.click()
-  const filterDialog = page.getByRole('dialog', { name: '列筛选' })
+  const filterDialog = page.getByRole('dialog', { name: '状态筛选' })
+  await filterDialog.getByRole('button', { name: '下单状态', exact: true }).click()
   await filterDialog.getByRole('checkbox', { name: '已下发供应商', exact: true }).check()
   await filterDialog.getByRole('button', { name: '应用', exact: true }).click()
   await expect.poll(() => JSON.parse(requests.at(-1)?.searchParams.get('columnFilters') || '[]')).toEqual([
     { field: 'orderStatus', values: ['已下发供应商'] },
   ])
   await expectWorkspaceCondition(page, '下单状态：已下发供应商')
-  await expect(page.getByRole('cell', { name: '已下发供应商', exact: true })).toBeVisible()
+  await expect(page.locator('[data-workspace-order-status][data-status="已下发供应商"]')).toBeVisible()
 
   current = '合同已变更'
   const previousRequests = requests.length
@@ -131,11 +133,11 @@ test('production category and order-status filter retain sent contracts and refr
   await expect.poll(() => requests.length).toBeGreaterThan(previousRequests)
   await expect(page.getByText(baseRow.sku, { exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: '清除下单状态：已下发供应商', exact: true }).click()
-  await expect(page.getByRole('cell', { name: '合同已变更', exact: true })).toBeVisible()
+  await expect(page.locator('[data-workspace-order-status][data-status="合同已变更"]')).toBeVisible()
   await expectCounts(page, 0)
   await expect(category(page, '已下生产单')).toHaveAttribute('aria-pressed', 'true')
   await page.reload()
-  await expect(page.getByRole('cell', { name: '合同已变更', exact: true })).toBeVisible()
+  await expect(page.locator('[data-workspace-order-status][data-status="合同已变更"]')).toBeVisible()
   await expectCounts(page, 0)
 })
 
@@ -146,7 +148,7 @@ test('an incomplete live update reloads the authoritative row without losing cat
     await route.fulfill({ json: listPayload('已下发供应商') })
   })
   await page.goto('/quotes')
-  await expect(page.getByRole('cell', { name: '已下发供应商', exact: true })).toBeVisible()
+  await expect(page.locator('[data-workspace-order-status][data-status="已下发供应商"]')).toBeVisible()
   const before = requests
   await page.evaluate(quote => {
     const incomplete: Omit<typeof quote, 'hasProductionOrder'> & { hasProductionOrder?: boolean } = { ...quote }
@@ -154,6 +156,6 @@ test('an incomplete live update reloads the authoritative row without losing cat
     window.__quoteStream.emit({ recordId: quote.feishuRecordId, quote: incomplete })
   }, { ...baseRow, orderStatus: '已下发供应商' })
   await expect.poll(() => requests).toBeGreaterThan(before)
-  await expect(page.getByRole('cell', { name: '已下发供应商', exact: true })).toBeVisible()
+  await expect(page.locator('[data-workspace-order-status][data-status="已下发供应商"]')).toBeVisible()
   await expectCounts(page, 1)
 })

@@ -8,7 +8,7 @@ import { validateQuoteCastingWeight } from '../../shared/quote-casting-weight.js
 import { getSessionUser } from './feishu-auth.js'
 import { enqueueJob } from './job-enqueue.js'
 import { hasPolicyAction } from './permission-policies.js'
-import { getQuoteScope, quoteBelongsToScope, quoteCanWrite } from './quote-access.js'
+import { getQuoteScope, quoteBelongsToScope, quoteCanWrite, quoteWorkflowScope } from './quote-access.js'
 import { parseQuotePayload } from './quote-payload.js'
 import { snapshotAutoSilverPriceIfNeeded, snapshotGoldPriceIfNeeded } from './quote-pricing.js'
 import { enqueueQuoteStatusUpdate, insertQuoteSaveRecord } from './quote-save-records.js'
@@ -21,6 +21,7 @@ quoteUrgentMode
 } from './quote-urgent.js'
 import { registerQuoteWorkflowPreviewRoutes, transitions, WorkflowAction } from './quote-workflow-preview-routes.js'
 import { getSalesQuoteUrgentDailyLimit } from './system-settings.js'
+import { canAccessTestRecord } from './test-record-scope.js'
 type ActionBody = { action?: WorkflowAction; reason?: string; targetUnionId?: string; urgent?: boolean }
 const actionBodySchema = z.object({
   action: z.enum(['submit_review', 'approve', 'return', 'transfer', 'urgent']),
@@ -52,7 +53,7 @@ export async function registerQuoteWorkflowRoutes(app: FastifyInstance, config: 
     if (!await hasPolicyAction(pool, session, 'quotation', transition.policy)) return reply.code(403).send({ error: 'quote_action_forbidden' })
     const quote = await getQuoteByIdOrFeishu(pool, request.params.recordId)
     if (!quote) return reply.code(404).send({ error: 'quote_not_found' })
-    const scope = await getQuoteScope(pool, session)
+    const scope = quoteWorkflowScope(await getQuoteScope(pool, session))
     if (!await quoteBelongsToScope(pool, scope, quote)) return reply.code(404).send({ error: 'quote_not_found' })
     if (action !== 'submit_review' && action !== 'urgent' && !await quoteCanWrite(pool, scope, quote)) return reply.code(403).send({ error: 'quote_action_read_only' })
     if (!transition.from.includes(quote.status)) return reply.code(409).send({ error: 'quote_status_transition_invalid' })
@@ -67,6 +68,10 @@ export async function registerQuoteWorkflowRoutes(app: FastifyInstance, config: 
         'SELECT status, payload, version, urgent_at FROM quotes WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [quote.id],
       )
       const current = locked.rows[0]
+      if (current && !canAccessTestRecord(current, session.unionId)) {
+        await client.query('ROLLBACK')
+        return reply.code(404).send({ error: 'quote_not_found' })
+      }
       if (!current || !transition.from.includes(current.status)) {
         await client.query('ROLLBACK')
         return reply.code(409).send({ error: 'quote_status_transition_invalid' })

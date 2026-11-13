@@ -3,6 +3,8 @@ import { quoteCanCopy, quoteCanDelete, quoteBelongsToScope, type QuoteScope } fr
 import { getQuoteByIdOrFeishu, quoteRowFromDb } from './quote-store.js'
 import type { QuoteEvent } from './quote-events.js'
 import { quoteHasProductionOrderSql, quoteOrderStatusSql } from './related-order-status.js'
+import { isTestRecord } from '../../shared/test-records.js'
+import { testRecordScopeError } from './test-record-scope.js'
 
 type QuoteSseDbRow = {
   id: string
@@ -57,6 +59,8 @@ export function quoteScopeChanged(previous: QuoteScope, current: QuoteScope) {
     || previous.isSuperAdmin !== current.isSuperAdmin
     || previous.hasSalesRole !== current.hasSalesRole
     || previous.hasQuoterRole !== current.hasQuoterRole
+    || Boolean(previous.hasWorkspaceReader) !== Boolean(current.hasWorkspaceReader)
+    || Boolean(previous.hasWorkspaceEditor) !== Boolean(current.hasWorkspaceEditor)
 }
 
 export function toQuoteSsePayload(event: QuoteEvent, quote: QuoteSseDbRow, extras: QuoteSseExtras, scope: QuoteScope): QuoteSsePayload {
@@ -140,11 +144,13 @@ async function loadQuoteSseExtras(pool: Pool, quoteId: string, viewerUnionId: st
   return result.rows[0] ?? {}
 }
 
-export async function loadQuoteSsePayload(pool: Pool, scope: QuoteScope, event: QuoteEvent): Promise<QuoteSsePayload | null> {
+export async function loadQuoteSsePayload(pool: Pool, scope: QuoteScope, event: QuoteEvent, recordScope: unknown = ''): Promise<QuoteSsePayload | null> {
+  if (testRecordScopeError(recordScope, scope.unionId)) return null
   const id = event.localId || event.recordId
   if (!id) return null
   const quote = await getQuoteByIdOrFeishu(pool, id, { includeDeleted: true }) as QuoteSseDbRow | null
   if (!quote || !await quoteBelongsToScope(pool, scope, quote)) return null
+  if (isTestRecord(quote) !== (recordScope === 'test')) return null
   let extras: QuoteSseExtras = {}
   if (!quote.deleted_at) {
     try {

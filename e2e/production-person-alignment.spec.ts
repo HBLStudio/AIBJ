@@ -107,11 +107,11 @@ test('production column labels wrap instead of truncating in narrow headers', as
   await fixture(page, 'sales', false, false, ['status'])
   const header = page.locator('th[data-workspace-column="status"]')
   await expect(header).toHaveCSS('text-align', 'center')
-  const label = header.getByLabel('流程状态字段说明')
+  const label = header.getByLabel('状态字段说明')
   await expect(label).toHaveCSS('white-space', 'normal')
   const geometry = await label.evaluate((element) => {
     element.style.flex = 'none'
-    element.style.width = '24px'
+    element.style.width = '12px'
     const style = getComputedStyle(element)
     return { labelHeight: element.getBoundingClientRect().height, lineHeight: Number.parseFloat(style.lineHeight) }
   })

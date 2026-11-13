@@ -23,6 +23,7 @@ import { isQuoteRecognizing, QUOTE_RECOGNITION_BLOCKED_MESSAGE, quoteListRowTone
 import { renderQuoteCell } from './quoteWorkspaceUi'
 import { quoteIsUrgent } from '../../shared/quote-urgent'
 import { urgentListAccentClass } from './workspaceUrgentRow'
+import { workspaceStatusFilterActive } from './workspaceStatusColumn'
 
 export function QuoteWorkspaceTable({
   tableRef,
@@ -116,13 +117,13 @@ export function QuoteWorkspaceTable({
               {visibleColumns.map((columnId) => {
                 const column = quoteTableColumns.find((item) => item.id === columnId)!
                 const filterable = canFilterQuoteColumn(columnId)
-                const active = filterable && (columnId === 'progress'
+                const active = filterable && (columnId === 'status' ? workspaceStatusFilterActive(columnFilters, sortField) : columnId === 'progress'
                   ? quoteProgressFilterActive(columnFilters, sortField)
                   : columnFilters.some((filter) => filter.field === columnId) || sortField === columnId)
                 const frozenLeft = frozenColumns.lefts.get(columnId)
                 const headerClassName = `${frozenLeft == null ? 'sticky top-0 z-[3] bg-[#f8fafb]' : workspaceStickyClass({ header: true, last: frozenColumns.lastFrozenId === columnId })} h-[42px] whitespace-nowrap border-b border-[#dce5e6] px-2 text-center text-xs font-[650] text-[#607078]`
                 return (
-                  <WorkspaceHeaderCell key={columnId} scope="col" style={workspaceStickyStyle(frozenLeft)} className={headerClassName}>
+                  <WorkspaceHeaderCell key={columnId} data-workspace-column={columnId} scope="col" style={workspaceStickyStyle(frozenLeft)} className={headerClassName}>
                     <div className="inline-flex items-center justify-center gap-[5px]">
                       <span className="shrink-0 text-muted"><QuoteTypeIcon column={column} size={14} /></span>
                       <span className="whitespace-nowrap">{column.label}</span>

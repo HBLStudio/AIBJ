@@ -7,8 +7,8 @@ test('reordering starts from actual frozen order and updates both saved orders',
   const order = ['image', 'mabangOrder', 'sku', 'status', 'hiddenField']
   const frozen = ['sku', 'image', 'mabangOrder']
   const next = reorderProductionListColumns(order, frozen, 'mabangOrder', 'image', false)
-  assert.deepEqual(next.order, ['sku', 'mabangOrder', 'image', 'status', 'hiddenField'])
-  assert.deepEqual(next.frozen, ['sku', 'mabangOrder', 'image'])
+  assert.deepEqual(next.order, ['status', 'sku', 'mabangOrder', 'image', 'hiddenField'])
+  assert.deepEqual(next.frozen, ['status', 'sku', 'mabangOrder', 'image'])
   assert.deepEqual(order, ['image', 'mabangOrder', 'sku', 'status', 'hiddenField'])
   assert.deepEqual(frozen, ['sku', 'image', 'mabangOrder'])
 })
@@ -16,11 +16,9 @@ test('reordering starts from actual frozen order and updates both saved orders',
 test('crossing the frozen boundary preserves membership and all hidden columns', () => {
   const order = ['image', 'mabangOrder', 'sku', 'status', 'hiddenField']
   const frozen = ['sku', 'image']
-  assert.deepEqual(reorderProductionListColumns(order, frozen, 'status', 'sku', false), {
-    order: ['sku', 'image', 'status', 'mabangOrder', 'hiddenField'], frozen,
-  })
+  assert.deepEqual(reorderProductionListColumns(order, frozen, 'status', 'sku', false), { order, frozen })
   assert.deepEqual(reorderProductionListColumns(order, frozen, 'sku', 'status', true), {
-    order: ['image', 'sku', 'mabangOrder', 'status', 'hiddenField'], frozen: ['image', 'sku'],
+    order: ['status', 'image', 'sku', 'mabangOrder', 'hiddenField'], frozen: ['status', 'image', 'sku'],
   })
   for (const [source, target] of [['sku', 'sku'], ['missing', 'sku'], ['sku', 'missing']]) {
     const next = reorderProductionListColumns(order, frozen, source, target, false)
@@ -49,7 +47,7 @@ test('missing or corrupt production column preferences show every field', () => 
 
 test('saved production order and hidden fields round-trip before the first persistence effect', () => {
   const result = parseProductionListColumnPreferences(JSON.stringify({ order: ['style', 'sku', 'style', 'obsolete'], hidden: ['style', 'obsolete'] }))
-  assert.deepEqual(result.order.slice(0, 2), ['style', 'sku'])
+  assert.deepEqual(result.order.slice(0, 3), ['status', 'style', 'sku'])
   assert.equal(result.order.length, defaultProductionColumnOrder.length)
   assert.equal(new Set(result.order).size, result.order.length)
   assert.equal(result.visible.includes('style'), false)
@@ -59,12 +57,12 @@ test('saved production order and hidden fields round-trip before the first persi
 
 test('invalid types and an entirely hidden stale configuration cannot leave an empty table', () => {
   assert.deepEqual(parseProductionListColumnPreferences(JSON.stringify({ order: 1, hidden: {} })).visible, defaultProductionColumnOrder)
-  assert.deepEqual(parseProductionListColumnPreferences(JSON.stringify({ hidden: defaultProductionColumnOrder })).visible, defaultProductionColumnOrder)
+  assert.deepEqual(parseProductionListColumnPreferences(JSON.stringify({ hidden: defaultProductionColumnOrder })).visible, ['status'])
 })
 
-test('frozen column choices accept valid IDs, deduplicate, and preserve an intentional empty set', () => {
+test('frozen column choices deduplicate and always retain the leading status', () => {
   const configured = parseProductionListColumnPreferences(JSON.stringify({ frozen: ['productionRequirements', 'sku', 'productionRequirements', 'retired'] }))
-  assert.deepEqual(configured.frozen, ['productionRequirements', 'sku'])
-  assert.deepEqual(parseProductionListColumnPreferences(JSON.stringify({ frozen: [] })).frozen, [])
+  assert.deepEqual(configured.frozen, ['status', 'productionRequirements', 'sku'])
+  assert.deepEqual(parseProductionListColumnPreferences(JSON.stringify({ frozen: [] })).frozen, ['status'])
   assert.deepEqual(parseProductionListColumnPreferences(JSON.stringify({ frozen: ['retired'] })).frozen, defaultProductionFrozenFieldIds)
 })

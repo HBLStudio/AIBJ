@@ -12,6 +12,7 @@ import { applyProductionVisibility, getProductionWorkspaceRoles, hasProductionWo
 import { firstProductionImage } from './production-order-fields.js'
 import { productionBusinessRequirementsSql, productionBusinessSkuSql, productionFollowerRequirementsSql, productionFollowerSkuSql, productionListFromSql, productionListFromSqlFor, productionListMabangOrderSql, productionListOrderTypeSql, productionStatusSql } from './production-order-list-query.js'
 import { getProductionSameOwnerPolicy, type ProductionSameOwnerPolicy } from './production-same-owner-access.js'
+import { testRecordListSql, testRecordScopeError } from './test-record-scope.js'
 
 /** Match the detail action's role, owner, policy and completion checks before pagination. */
 export function productionMediaTasksSql(input: { kind: ProductionMediaKind; roles: Set<string>; actionKeys: Set<string>; me: string; sameOwnerPolicy?: ProductionSameOwnerPolicy }) {
@@ -41,14 +42,16 @@ export async function registerProductionMediaTaskRoutes(app: FastifyInstance, co
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     const roles = await getProductionWorkspaceRoles(pool, session)
     if (!hasProductionWorkspaceAccess(roles)) return reply.code(403).send({ error: 'production_workspace_forbidden' })
-    const query = request.query as { kind?: string; query?: string; page?: string; pageSize?: string }
+    const query = request.query as { kind?: string; query?: string; page?: string; pageSize?: string; scope?: unknown }
+    const scopeError = testRecordScopeError(query.scope, session.unionId)
+    if (scopeError) return reply.code(scopeError.statusCode).send({ error: scopeError.error })
     const kind = query.kind || 'all'
     if (!(PRODUCTION_MEDIA_KINDS as readonly string[]).includes(kind)) return reply.code(400).send({ error: 'invalid_production_media_kind' })
     const { page, pageSize } = parseListPage(query)
     const actionKeys = await getPolicyActionKeys(pool, session, 'production')
     const sameOwnerPolicy = await getProductionSameOwnerPolicy(pool, session, roles, actionKeys)
     const values: Array<string | number | string[]> = []
-    const conditions = ['po.deleted_at IS NULL', productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY)]
+    const conditions = ['po.deleted_at IS NULL', productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY), testRecordListSql('po', query.scope)]
     applyProductionVisibility(conditions, values, roles, session.unionId)
     values.push(session.unionId)
     const me = `$${values.length}`

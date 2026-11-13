@@ -14,6 +14,9 @@ import {
   type OperationsLogCategory,
 } from '../../shared/operations-log-labels.js'
 import { escapeLike, parseLimit, parsePage, requireSuperAdmin, sendAdminAccessError } from './admin-access.js'
+import { archiveTestRecordSql, notificationTestRecordSql, unscopedNotificationAlertSql } from './test-record-bypass-sql.js'
+import { testRecordListSql } from './test-record-scope.js'
+import { operationsSyncRecordVisibleSql } from './test-record-operations-log-sql.js'
 
 type LogItemRow = {
   id: string
@@ -126,7 +129,9 @@ async function loadLogs(
       LEFT JOIN users u ON u.feishu_union_id = n.recipient_union_id
       LEFT JOIN quotes q ON n.entity_type = 'quote' AND q.id = n.entity_id
       LEFT JOIN labor_fee_confirmations l ON n.entity_type = 'labor_fee_confirmation' AND l.id = n.entity_id
-      WHERE ($1::text IS NULL OR n.notification_type = $1)
+      WHERE NOT (${notificationTestRecordSql('n.entity_type', 'n.entity_id')})
+        AND NOT (${unscopedNotificationAlertSql('n')})
+        AND ($1::text IS NULL OR n.notification_type = $1)
         AND ($2::text IS NULL OR n.title ILIKE $2 ESCAPE '\\' OR n.body ILIKE $2 ESCAPE '\\'
              OR u.name ILIKE $2 ESCAPE '\\' OR q.feishu_record_id ILIKE $2 ESCAPE '\\' OR l.feishu_record_id ILIKE $2 ESCAPE '\\')
       ORDER BY n.created_at DESC, n.id DESC
@@ -142,7 +147,8 @@ async function loadLogs(
                'quote'::text AS entity_kind, c.created_at
         FROM quote_comments c
         JOIN quotes q ON q.id = c.quote_id
-        WHERE ($1::text IS NULL OR COALESCE(c.comment_type, 'general') = $1)
+        WHERE ${testRecordListSql('q')}
+          AND ($1::text IS NULL OR COALESCE(c.comment_type, 'general') = $1)
           AND ($2::text IS NULL OR c.body ILIKE $2 ESCAPE '\\' OR c.author_name ILIKE $2 ESCAPE '\\' OR q.feishu_record_id ILIKE $2 ESCAPE '\\')
         UNION ALL
         SELECT c.id, c.comment_type AS type, left(c.body, 200) AS title,
@@ -150,7 +156,9 @@ async function loadLogs(
                'labor'::text AS entity_kind, c.created_at
         FROM labor_comments c
         JOIN labor_fee_confirmations l ON l.id = c.labor_fee_confirmation_id
-        WHERE ($1::text IS NULL OR c.comment_type = $1)
+        JOIN production_quotes pq ON pq.id = l.production_quote_id
+        WHERE ${testRecordListSql('pq')}
+          AND ($1::text IS NULL OR c.comment_type = $1)
           AND ($2::text IS NULL OR c.body ILIKE $2 ESCAPE '\\' OR c.author_name ILIKE $2 ESCAPE '\\' OR l.feishu_record_id ILIKE $2 ESCAPE '\\')
       ) items
       ORDER BY items.created_at DESC, items.id DESC
@@ -170,7 +178,10 @@ async function loadLogs(
       LEFT JOIN users u ON u.id = a.actor_id
       LEFT JOIN quotes q ON a.entity_type = 'quote' AND q.id = a.entity_id
       LEFT JOIN labor_fee_confirmations l ON a.entity_type = 'labor_fee_confirmation' AND l.id = a.entity_id
+      LEFT JOIN production_quotes pq ON pq.id = l.production_quote_id
       WHERE a.action = ANY($1::text[])
+        AND ((q.id IS NOT NULL AND ${testRecordListSql('q')})
+          OR (pq.id IS NOT NULL AND ${testRecordListSql('pq')}))
         AND ($2::text IS NULL OR u.name ILIKE $2 ESCAPE '\\' OR q.feishu_record_id ILIKE $2 ESCAPE '\\'
              OR l.feishu_record_id ILIKE $2 ESCAPE '\\' OR a.after_value->>'reason' ILIKE $2 ESCAPE '\\')
       ORDER BY a.created_at DESC, a.id DESC
@@ -184,7 +195,8 @@ async function loadLogs(
              NULL::text AS status, e.exported_at AS created_at, count(*) OVER()::text AS total
       FROM contract_export_records e
       LEFT JOIN users u ON u.id = e.actor_id
-      WHERE ($1::text IS NULL OR $1 = 'contract')
+      WHERE NOT (${archiveTestRecordSql('e.id')})
+        AND ($1::text IS NULL OR $1 = 'contract')
         AND ($2::text IS NULL OR e.file_name ILIKE $2 ESCAPE '\\' OR u.name ILIKE $2 ESCAPE '\\')
       ORDER BY e.exported_at DESC, e.id DESC
       LIMIT $3`, [type, like, pageSize], pageSize, requestedPage)
@@ -198,7 +210,8 @@ async function loadLogs(
                 ELSE s.local_table_name END AS entity_kind,
            s.status, s.started_at AS created_at, count(*) OVER()::text AS total
     FROM feishu_sync_records s
-    WHERE ($1::text IS NULL OR s.sync_type_id = $1)
+    WHERE (${operationsSyncRecordVisibleSql('s')})
+      AND ($1::text IS NULL OR s.sync_type_id = $1)
       AND ($2::text IS NULL OR s.event_name ILIKE $2 ESCAPE '\\' OR s.feishu_record_id ILIKE $2 ESCAPE '\\'
            OR s.record_id ILIKE $2 ESCAPE '\\' OR s.last_error ILIKE $2 ESCAPE '\\')
     ORDER BY s.started_at DESC, s.id DESC

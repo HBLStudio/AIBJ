@@ -55,3 +55,14 @@ test('special restrictions stay visible without long permission prose', () => {
   assert.deepEqual(productionColumnHelpSummary('needsMold')!.conditions, ['仅大货'])
   for (const field of ['mabangOrder', 'finalConfirmationImages']) assert.deepEqual(productionColumnHelpSummary(field)!.stages, [{ states: ['全部状态（含结束）'] }])
 })
+
+test('an authorized workspace editor sees all-stage field guidance while source-only fields remain read-only', () => {
+  for (const field of ['businessSku', 'followerRequirements', 'mabangOrder', 'supplier']) {
+    const help = productionColumnHelpSummary(field, true)!
+    assert.deepEqual(help.editors, ['可编辑'])
+    assert.deepEqual(help.stages, [{ states: ['全部状态（含结束）'] }])
+    assert.match(help.permission!, /生产数据.*编辑范围/)
+  }
+  assert.deepEqual(productionColumnHelpSummary('followerRequirements', true)!.conditions, ['设计开发同步单只读'])
+  assert.deepEqual(productionColumnHelpSummary('createdAt', true)!.stages, [{ states: ['所有状态均只读'] }])
+})

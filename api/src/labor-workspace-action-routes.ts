@@ -1,3 +1,4 @@
+import { laborJobRoles } from './labor-workspace-access.js'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
@@ -24,7 +25,7 @@ export async function registerLaborWorkspaceActionRoutes(app: FastifyInstance, c
     const session = await getSessionUser(request, config, pool)
     if (!session) return reply.code(401).send({ error: 'unauthenticated' })
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
-    const roles = await getWorkspaceRoles(pool, session)
+    const roles = laborJobRoles(await getWorkspaceRoles(pool, session))
     if (laborForbidden(roles)) return reply.code(403).send({ error: 'labor_workspace_forbidden' })
     const action = typeof request.body?.action === 'string' ? request.body.action : ''
     const reason = typeof request.body?.reason === 'string' ? request.body.reason.trim().slice(0, 2000) : ''
@@ -88,6 +89,7 @@ export async function registerLaborWorkspaceActionRoutes(app: FastifyInstance, c
       return { ok: true, status: result.status, laborType: result.laborType, contractStatus: result.contractStatus, urgentAt: result.urgentAt }
     } catch (error) {
       const code = error instanceof Error ? error.message : ''
+      if (code === 'labor_not_found') return reply.code(404).send({ error: code })
       if (code === 'labor_boss_already_saved') return reply.code(409).send({ error: 'labor_boss_already_saved' })
       if (code === 'labor_urgent_too_soon') return reply.code(409).send({ error: 'labor_urgent_too_soon' })
       if (code === 'labor_action_forbidden') return reply.code(403).send({ error: code })
@@ -119,7 +121,7 @@ export async function registerLaborWorkspaceActionRoutes(app: FastifyInstance, c
     if (!isLaborBatchAction(action)) return reply.code(400).send({ error: 'invalid_labor_action' })
     if (urgent && action !== 'submit_review') return reply.code(400).send({ error: 'invalid_labor_action' })
     if (laborReasonRequired(action) && !reason) return reply.code(400).send({ error: 'reason_required' })
-    const roles = await getWorkspaceRoles(pool, session)
+    const roles = laborJobRoles(await getWorkspaceRoles(pool, session))
     if (laborForbidden(roles)) return reply.code(403).send({ error: 'labor_workspace_forbidden' })
     if (!await hasPolicyAction(pool, session, 'labor', `labor.${action}`)) return reply.code(403).send({ error: 'labor_action_forbidden' })
     if (!session.userId) return reply.code(403).send({ error: 'labor_action_forbidden' })
@@ -149,6 +151,10 @@ export async function registerLaborWorkspaceActionRoutes(app: FastifyInstance, c
         })
       } catch (error) {
         const code = error instanceof Error ? error.message : ''
+        if (code === 'labor_not_found') {
+          results.push(laborBatchResult(null, id, { ok: false, error: code }))
+          continue
+        }
         if (code === 'labor_boss_already_saved' && row) {
           results.push(laborBatchResult(row, id, { ok: false, error: 'labor_boss_already_saved' }))
           continue

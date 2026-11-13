@@ -1,11 +1,11 @@
 import { businessRecordIdJoin, businessRecordIdSql } from './business-record-ids.js'
 import type { Pool } from 'pg'
 import { hasLaborQuoterRole } from '../../shared/labor-actions.js'
-import { getSessionUser } from './feishu-auth.js'
-import { getPolicyRoles } from './permission-policies.js'
+import { getPolicyRoles, type PermissionSession } from './permission-policies.js'
 import { contractListStatusSql, contractVoidedAtSql } from './contract-void-status.js'
+import { testRecordAccessibleSql, testRecordListSql, testRecordSql, type TestRecordScope } from './test-record-scope.js'
 
-export type WorkspaceRole = 'super_admin' | 'boss' | 'quoter' | 'design_dev' | 'purchaser' | 'labor_fee_reader'
+export type WorkspaceRole = 'super_admin' | 'boss' | 'quoter' | 'design_dev' | 'purchaser' | 'labor_fee_reader' | 'workspace_reader' | 'workspace_editor'
 export type QueueRow = {
   id: string
   production_quote_id: string
@@ -33,6 +33,7 @@ export type QueueRow = {
   urgent_at?: string | null
 }
 export type LaborQueryRow = Omit<QueueRow, 'sku' | 'quantity'> & {
+  record_scope?: TestRecordScope
   source_base_token?: string | null
   source_table_id?: string | null
   production_source_origin?: string | null
@@ -63,7 +64,7 @@ export const contractStatuses = new Set(['未下发', '已下发', '已变更', 
 export const effectiveContractStatusSql = `COALESCE(NULLIF(BTRIM(pq.contract_status), ''), '未下发')`
 export const CONTRACT_WORKSPACE_VISIBLE_SQL = `(pq.labor_status = '审核通过' OR (pq.labor_status = '老板审核' AND pq.contract_status = '已撤回'))`
 export const effectiveLaborTypeSql = `COALESCE(NULLIF(BTRIM(pq.labor_type), ''), '原始工费')`
-const workspaceRoleCodes: WorkspaceRole[] = ['super_admin', 'boss', 'quoter', 'design_dev', 'purchaser', 'labor_fee_reader']
+const workspaceRoleCodes: WorkspaceRole[] = ['super_admin', 'boss', 'quoter', 'design_dev', 'purchaser', 'labor_fee_reader', 'workspace_reader', 'workspace_editor']
 
 export const laborBusinessIdJoinSql = businessRecordIdJoin('labor_business', 'labor', 'l.id')
 export const contractBusinessIdJoinSql = businessRecordIdJoin('contract_business', 'contract', 'c.id')
@@ -79,6 +80,7 @@ export const relatedQuoteBusinessJoinSql = `LEFT JOIN LATERAL (
 ) related_quote_business ON true`
 
 export const laborSelect = `l.id, labor_business.business_id AS business_id, pq.id AS production_quote_id, pq.feishu_record_id, l.legacy_labor_id,
+              CASE WHEN ${testRecordSql('pq')} THEN 'test' ELSE 'regular' END AS record_scope,
               pq.source_base_token, pq.source_table_id,
               pq.payload #>> '{source,origin}' AS production_source_origin,
               COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
@@ -123,22 +125,31 @@ export const contractProductionOrderJoin = `LEFT JOIN LATERAL (
               LIMIT 1
            ) production_order ON true`
 
-export async function getWorkspaceRoles(pool: Pool, session: Awaited<ReturnType<typeof getSessionUser>>) {
+export async function getWorkspaceRoles(pool: Pool, session: PermissionSession) {
   const roles = await getPolicyRoles(pool, session, ['labor'], 'workspace.access', workspaceRoleCodes)
   return new Set([...roles].filter((role): role is WorkspaceRole => workspaceRoleCodes.includes(role as WorkspaceRole)))
 }
 
-export async function getContractWorkspaceRoles(pool: Pool, session: Awaited<ReturnType<typeof getSessionUser>>) {
-  const roles = await getPolicyRoles(pool, session, ['contract'], 'workspace.access', ['super_admin', 'purchaser'])
+export async function getContractWorkspaceRoles(pool: Pool, session: PermissionSession) {
+  const roles = await getPolicyRoles(pool, session, ['contract'], 'workspace.access', ['super_admin', 'purchaser', 'workspace_reader', 'workspace_editor'])
   return new Set([...roles].filter((role): role is WorkspaceRole => workspaceRoleCodes.includes(role as WorkspaceRole)))
 }
 
 export function hasLaborWorkspaceAccess(roles: Set<string>) {
-  return ['super_admin', 'boss', 'quoter', 'design_dev', 'labor_fee_reader'].some((role) => roles.has(role))
+  return ['super_admin', 'boss', 'quoter', 'design_dev', 'labor_fee_reader', 'workspace_reader', 'workspace_editor'].some((role) => roles.has(role))
 }
 
 export function hasContractWorkspaceAccess(roles: Set<string>) {
-  return roles.has('super_admin') || roles.has('purchaser')
+  return roles.has('super_admin') || roles.has('purchaser') || hasFullWorkspaceRead(roles)
+}
+
+export function hasFullWorkspaceRead(roles: Set<string>) {
+  return roles.has('workspace_reader') || roles.has('workspace_editor')
+}
+
+// Use only at job write/workflow entrances; read policies keep the complete set.
+export function laborJobRoles(roles: Set<WorkspaceRole>) {
+  return new Set([...roles].filter(role => !['workspace_reader', 'workspace_editor', 'labor_fee_reader'].includes(role)))
 }
 
 export function laborCanWriteComments(roles: Set<string>) {
@@ -146,11 +157,12 @@ export function laborCanWriteComments(roles: Set<string>) {
 }
 
 export function laborCanReaderExport(roles: Set<string>) {
-  return roles.has('labor_fee_reader')
+  return roles.has('labor_fee_reader') || hasFullWorkspaceRead(roles)
 }
 
 export function applyLaborVisibility(conditions: string[], values: Array<string | number | string[]>, roles: Set<WorkspaceRole>, unionId: string) {
-  if (roles.has('labor_fee_reader') || roles.has('super_admin')) return
+  conditions.push(testRecordAccessibleSql('pq', unionId))
+  if (roles.has('labor_fee_reader') || roles.has('super_admin') || hasFullWorkspaceRead(roles)) return
   if (hasLaborQuoterRole(roles) && !roles.has('boss')) {
     values.push(unionId)
     conditions.push(`pq.effective_quoter_union_id = $${values.length}`)
@@ -185,13 +197,14 @@ export async function loadVisibleLaborRow(pool: Pool, recordId: string, roles: S
   return result.rows[0] ?? null
 }
 
-export async function loadVisibleLaborRows(pool: Pool, recordIds: string[], roles: Set<WorkspaceRole>, unionId: string) {
+export async function loadVisibleLaborRows(pool: Pool, recordIds: string[], roles: Set<WorkspaceRole>, unionId: string, scope?: unknown) {
   const ids = [...new Set(recordIds.map((id) => id.trim()).filter((id) => id && id.length <= MAX_RECORD_ID_LENGTH))]
   if (!ids.length) return []
   const conditions = [
     'pq.deleted_at IS NULL',
     'l.deleted_at IS NULL',
     "pq.labor_status = '审核通过'",
+    testRecordListSql('pq', scope),
     `(l.id::text = ANY($1::text[]) OR pq.id::text = ANY($1::text[]) OR pq.feishu_record_id = ANY($1::text[]) OR ${businessRecordIdSql('labor', 'l.id')} = ANY($1::text[]))`,
   ]
   const values: Array<string | number | string[]> = [ids]

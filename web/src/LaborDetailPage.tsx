@@ -4,7 +4,7 @@ import { useDetailSaveFeedback } from './useDetailSaveFeedback'
 import { LoadingStatus } from './LoadingStatus'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { hasLaborQuoterPowers, laborActionAllowed, laborCanLinkRelatedQuote, laborCanMarkQuoterNotes, laborIsUrgent, laborEditAllowed, laborRequirementsEditAllowed } from '../../shared/labor-actions'
+import { hasLaborQuoterPowers, laborActionAllowed, laborCanLinkRelatedQuote, laborCanMarkQuoterNotes, laborIsUrgent, laborEditAllowed, laborRequirementsEditAllowed, laborWithinJobScope } from '../../shared/labor-actions'
 import type { QuoteCalculation } from '../../shared/quote-calculation'
 import { requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
@@ -24,6 +24,7 @@ import { QuoteOperationRecords } from './QuoteOperationRecords'
 import { laborLinkQuoteModalProps, laborSyncCandidatesModalProps, QuoteSyncCandidatesModal } from './QuoteSyncCandidatesModal'
 import { DETAIL_UNAVAILABLE_MESSAGE, isDetailUnavailableError, workspaceListReturnPath } from './workspaceReturnPath'
 import { advanceToNextWorkflowRecord } from './workflowNext'
+import { useAuthorizedRecordScope, withWorkspaceRecordScope } from './workspaceRecordScope'
 import { detailPublicRecordId, laborDetailPath, shouldCanonicalizeDetailId, useResolveFeishuRecordId, type BitableRecordReference } from './detailRecordId'
 import { looksLikeLocalUuid } from '../../shared/job-labels'
 import { useDetailSaveShortcut } from './detailSaveShortcut'
@@ -33,6 +34,8 @@ import { laborAutoSaveFieldsDirty, useDetailAutoSave } from './quoteAutoSave'
 
 export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableRecordChange, onLocalLaborIdChange, onLegacyLaborChange, onSkuChange, onRelatedQuoteChange, onRelatedQuoteLinkChange, onUrgentChange, canEdit = false, roleCodes = [], currentUnionId = null }: { onRecordIdChange?: (recordId: string | null) => void; onSystemIdChange?: (systemId: string | null) => void; onBitableRecordChange?: (record: BitableRecordReference | null) => void; onLocalLaborIdChange?: (recordId: string | null) => void; onLegacyLaborChange?: (legacy: { id: string; url: string } | null) => void; onSkuChange?: (sku: string | null) => void; onRelatedQuoteChange?: (quoteId: string | null) => void; onRelatedQuoteLinkChange?: (canLink: boolean, open?: () => void) => void; onUrgentChange?: (urgent: boolean) => void; canEdit?: boolean; roleCodes?: string[]; currentUnionId?: string | null }) {
   const location = useLocation()
+  const locationStateRef = useRef(location.state)
+  locationStateRef.current = location.state
   const navigate = useNavigate()
   const startOperation = useOperationCenter()
   const notify = useOperationNotify()
@@ -42,6 +45,7 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
   const laborId = getLaborDetailId(location.pathname)
   const saveFeedback = useDetailSaveFeedback(laborId)
   const [detail, setDetail] = useState<LaborDetail | null>(null)
+  const recordScope = useAuthorizedRecordScope(detail, '/labor-fee')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [imageTab, setImageTab] = useState<LaborImageTab>('product')
@@ -60,7 +64,7 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
   useEffect(() => {
     if (!laborId) {
       notifyRef.current('info', DETAIL_UNAVAILABLE_MESSAGE)
-      navigate(workspaceListReturnPath(location.state, '/labor-fee'), { replace: true })
+      navigate(workspaceListReturnPath(locationStateRef.current, '/labor-fee'), { replace: true })
       return
     }
     let cancelled = false
@@ -102,7 +106,7 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
         onLegacyLaborChange?.(next.legacyLaborId ? { id: next.legacyLaborId, url: next.legacyLaborUrl ?? '' } : null)
         onUrgentChange?.(laborIsUrgent(next.laborStatus, next.urgentAt))
         if (shouldCanonicalizeDetailId(laborId, next.businessId ?? next.feishuRecordId)) {
-          navigate(laborDetailPath((next.businessId ?? next.feishuRecordId)!), { replace: true, state: location.state })
+          navigate(withWorkspaceRecordScope(laborDetailPath((next.businessId ?? next.feishuRecordId)!), next.recordScope), { replace: true, state: locationStateRef.current })
           return
         }
         onSkuChange?.(next.sku || null)
@@ -114,7 +118,7 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
         if (isDetailUnavailableError(reason)) {
           leavePage = true
           notifyRef.current('info', DETAIL_UNAVAILABLE_MESSAGE)
-          navigate(workspaceListReturnPath(location.state, '/labor-fee'), { replace: true })
+          navigate(workspaceListReturnPath(locationStateRef.current, '/labor-fee'), { replace: true })
           return
         }
         setError(readableApiError(reason, '无法连接工费审核服务'))
@@ -135,13 +139,13 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
       onRelatedQuoteChange?.(null)
       onUrgentChange?.(false)
     }
-  }, [laborId, location.state, navigate, onBitableRecordChange, onLegacyLaborChange, onLocalLaborIdChange, onRecordIdChange, onRelatedQuoteChange, onSkuChange, onSystemIdChange, onUrgentChange, resetSync])
+  }, [laborId, navigate, onBitableRecordChange, onLegacyLaborChange, onLocalLaborIdChange, onRecordIdChange, onRelatedQuoteChange, onSkuChange, onSystemIdChange, onUrgentChange, resetSync])
 
   useResolveFeishuRecordId({
     enabled: Boolean(laborId && looksLikeLocalUuid(laborId) && detail && !detail.businessId && !detail.feishuRecordId),
     routeId: laborId,
     fetcher: async (id) => { const record = await requestJson<LaborDetail>(`/api/labor-fee-confirmations/${encodeURIComponent(id)}`); return detailPublicRecordId(record.businessId, record.feishuRecordId) },
-    onResolved: (id) => navigate(laborDetailPath(id), { replace: true, state: location.state }),
+    onResolved: (id) => navigate(withWorkspaceRecordScope(laborDetailPath(id), recordScope), { replace: true, state: location.state }),
   })
 
   const applyDraftToDetail = (currentDraft: Record<string, string>) => {
@@ -151,7 +155,7 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
     const recordId = laborRecordKey(currentDetail)
     setLaborSaving(true)
     try {
-      const requirementsOnly = !laborEditAllowed(roleCodes, currentDetail.laborStatus, { legacyLaborId: currentDetail.legacyLaborId })
+      const requirementsOnly = !laborEditAllowed(roleCodes, currentDetail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: currentDetail.quoter?.unionId, legacyLaborId: currentDetail.legacyLaborId })
       const fields = laborDraftChanges(currentDraft, originalDraft.current, requirementsOnly)
       if (Object.keys(fields).length && canSaveFields) {
         await requestJson(`/api/labor-fee-confirmations/${encodeURIComponent(recordId)}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fields }) })
@@ -209,6 +213,7 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
           return result.laborId
         }
         const advanced = await advanceToNextWorkflowRecord({
+          scope: currentDetail.recordScope,
           recordType: 'laborFee',
           currentRecordId: recordId,
           afterAction: name,
@@ -235,8 +240,8 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
   }
 
   const standardFieldsEditable = Boolean(detail && laborActionAllowed(roleCodes, 'save', detail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: detail.quoter?.unionId }))
-  const legacyEditAllowed = Boolean(detail?.legacyLaborId && hasLaborQuoterPowers(roleCodes))
-  const requirementsEditAllowed = Boolean(detail && laborRequirementsEditAllowed(roleCodes, detail.laborStatus, { legacyLaborId: detail.legacyLaborId }))
+  const legacyEditAllowed = Boolean(detail?.legacyLaborId && laborEditAllowed(roleCodes, detail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: detail.quoter?.unionId, legacyLaborId: detail.legacyLaborId }))
+  const requirementsEditAllowed = Boolean(detail && laborRequirementsEditAllowed(roleCodes, detail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: detail.quoter?.unionId, legacyLaborId: detail.legacyLaborId }))
   const requirementsEditable = explicitEditMode && requirementsEditAllowed
   const fieldsEditable = standardFieldsEditable || (explicitEditMode && legacyEditAllowed)
   const anyFieldsEditable = fieldsEditable || requirementsEditable
@@ -270,11 +275,12 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
     detail
     && fieldsEditable
     && hasLaborQuoterPowers(roleCodes)
+    && laborWithinJobScope(roleCodes, detail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: detail.quoter?.unionId })
     && (detail.laborStatus === '报价处理' || detail.laborStatus === '退回报价')
     && (draft.材质 ?? detail.material ?? '').trim()
     && (draft.款式 ?? detail.style ?? '').trim(),
   )
-  const canLinkRelatedQuote = Boolean(detail && laborCanLinkRelatedQuote(roleCodes, detail.laborStatus))
+  const canLinkRelatedQuote = Boolean(detail && laborCanLinkRelatedQuote(roleCodes, detail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: detail.quoter?.unionId }))
   const openLinkQuote = useCallback(() => setLinkQuoteOpen(true), [])
   useEffect(() => {
     onRelatedQuoteLinkChange?.(canLinkRelatedQuote, openLinkQuote)
@@ -283,7 +289,7 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
   const canEditGramWeight = Boolean(
     detail?.designDevUpload
     && fieldsEditable
-    && (roleCodes.includes('design_dev') || roleCodes.includes('super_admin')),
+    && (roleCodes.includes('design_dev') || roleCodes.includes('super_admin') || roleCodes.includes('workspace_editor')),
   )
   const applyLinkQuote = async (quoteRecordId: string) => {
     if (!detail || !canLinkRelatedQuote) return
@@ -375,8 +381,9 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
         {!loading && detail && <LaborFeeConfirmationSection detail={detail} canEdit={fieldsEditable} draft={draft} onDraftChange={(key, value) => setDraft((current) => ({ ...current, [key]: value }))} calculation={calculation} showLaborFeeTotal={showLaborFeeTotal} />}
         {!loading && detail && <QuoteOperationRecords recordId={laborRecordKey(detail)} endpointBase="/api/labor-fee-confirmations" refreshKey={operationRecordsRefreshKey} />}
       </div>
-      {!loading && detail && <QuoteCommentPanel key={`${laborRecordKey(detail)}:${detail.relatedQuoteId ?? ''}`} recordId={laborRecordKey(detail)} canEdit={canEdit} canMarkQuoterComment={laborCanMarkQuoterNotes(roleCodes)} endpointPrefix="/api/labor-fee-confirmations" refreshKey={operationRecordsRefreshKey} remark={detail.businessNote} />}
+      {!loading && detail && <QuoteCommentPanel key={`${laborRecordKey(detail)}:${detail.relatedQuoteId ?? ''}`} recordId={laborRecordKey(detail)} canEdit={canEdit && laborWithinJobScope(roleCodes, detail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: detail.quoter?.unionId })} canMarkQuoterComment={laborCanMarkQuoterNotes(roleCodes)} endpointPrefix="/api/labor-fee-confirmations" refreshKey={operationRecordsRefreshKey} remark={detail.businessNote} />}
       {syncCandidatesOpen && detail && canSyncQuote && <QuoteSyncCandidatesModal
+        scope={recordScope}
         quoteId={laborRecordKey(detail)}
         candidatesPath={`/api/labor-fee-confirmations/${encodeURIComponent(laborRecordKey(detail))}/sync-candidates`}
         {...laborSyncCandidatesModalProps}
@@ -384,6 +391,7 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
         onClose={() => setSyncCandidatesOpen(false)}
       />}
       {linkQuoteOpen && detail && canLinkRelatedQuote && <QuoteSyncCandidatesModal
+        scope={recordScope}
         quoteId={laborRecordKey(detail)}
         candidatesPath={`/api/labor-fee-confirmations/${encodeURIComponent(laborRecordKey(detail))}/related-quote-candidates`}
         excludedRecordIds={detail.relatedQuoteId ? [detail.relatedQuoteId] : []}

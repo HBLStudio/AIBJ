@@ -4,6 +4,7 @@ import { RefreshCw, RotateCcw } from 'lucide-react'
 import { requestJson } from './apiClient'
 import { runMutationWithReadReconciliation } from './mutationReconcile'
 import { readableApiError } from './errorMessages'
+import { normalizePersonnelWorkspaceScopes, type PersonnelWorkspaceScopes } from '../../shared/workspace-scopes'
 import { RetryDeadLetterDialog, type DeadLetterJob } from './OperationsDeadLetters'
 import { OperationsHealthTab, type OperationsMetrics } from './OperationsHealthTab'
 import { OperationsPeopleTab, PEOPLE_PAGE_SIZE, type ContactSyncStatus, type DefaultQuoterOption, type OperationsAccessRequest, type OperationsUser, type PeopleEmploymentFilter, type PeopleRoleFilter } from './OperationsPeopleTab'
@@ -180,18 +181,19 @@ export function OperationsWorkspace() {
     setUserPage(1)
   }, [])
 
-  const applyPersonnelSave = async (user: OperationsUser, changes: { roleCodes?: string[]; defaultQuoterUnionId?: string | null }) => {
+  const applyPersonnelSave = async (user: OperationsUser, changes: { roleCodes?: string[]; workspaceScopes?: PersonnelWorkspaceScopes; defaultQuoterUnionId?: string | null }) => {
     let nextUser = user
-    if (changes.roleCodes !== undefined) {
+    if (changes.roleCodes !== undefined || changes.workspaceScopes !== undefined) {
       const payload = await requestJson<{ user: OperationsUser }>(`/api/admin/users/${encodeURIComponent(user.unionId)}/role`, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ roleCodes: changes.roleCodes }),
+        body: JSON.stringify({ roleCodes: changes.roleCodes ?? user.roles.map((role) => role.code), workspaceScopes: changes.workspaceScopes }),
       })
       if (!mountedRef.current) return nextUser
       nextUser = {
         ...nextUser,
         roles: payload.user.roles,
+        workspaceScopes: normalizePersonnelWorkspaceScopes(payload.user.workspaceScopes),
         isActive: payload.user.isActive ?? nextUser.isActive,
       }
       setUsers((current) => current.map((item) => item.unionId === nextUser.unionId ? nextUser : item))
@@ -237,7 +239,7 @@ export function OperationsWorkspace() {
         if (!mountedRef.current) return
         const currentUser = latestUsers.get(item.user.unionId) ?? item.user as OperationsUser
         try {
-          const nextUser = await applyPersonnelSave(currentUser, { roleCodes: item.roleCodes })
+          const nextUser = await applyPersonnelSave(currentUser, { roleCodes: item.roleCodes, workspaceScopes: item.workspaceScopes })
           latestUsers.set(item.user.unionId, nextUser)
           succeeded.add(item.user.unionId)
         } catch (reason) {

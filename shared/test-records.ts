@@ -1,0 +1,43 @@
+// Bound to the account verified for the user-authorized test workspace.
+// A display name, importer, creator or approval actor is never an identity key.
+export const TEST_RECORD_OWNER_UNION_ID = 'on_e9362053db85b48d80c567124032c039'
+export const TEST_RECORD_OWNER_FIELD = 'testRecordOwnerUnionId'
+export const TEST_RECORD_PERSON_FIELDS = ['业务员', '跟单员', '报价员', '备份报价员', '采购员', '设计开发', '设计师', '负责人'] as const
+const columns = ['salesperson_union_id', 'handler_union_id', 'primary_quoter_union_id', 'backup_quoter_union_id', 'effective_quoter_union_id', 'purchaser_union_id']
+const payloadPeople = ['salespersonUnionId', 'handlerId', 'quoterUnionId', 'purchaserUnionId']
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+}
+
+export function canViewTestRecords(unionId: unknown) {
+  return unionId === TEST_RECORD_OWNER_UNION_ID
+}
+
+function assignedToTestOwner(value: unknown) {
+  return typeof value === 'string' && canViewTestRecords(value.trim())
+}
+
+function matchesPerson(value: unknown, depth = 0): boolean {
+  if (depth > 8) return false
+  if (typeof value === 'string') {
+    if (value.length > 20_000 || !/^\s*[[{]/.test(value)) return false
+    try { return matchesPerson(JSON.parse(value), depth + 1) } catch { return false }
+  }
+  if (Array.isArray(value)) return value.some(person => matchesPerson(person, depth + 1))
+  const person = record(value)
+  if (person.users !== undefined) return matchesPerson(person.users, depth + 1)
+  const identityType = person.id_type ?? person.idType
+  return (identityType === undefined || identityType === 'union_id')
+    && assignedToTestOwner(person.union_id ?? person.id)
+}
+
+export function isTestRecord(value: unknown): boolean {
+  const row = record(value)
+  const payload = record(row.payload)
+  if (canViewTestRecords(payload[TEST_RECORD_OWNER_FIELD])) return true
+  if (columns.some(key => assignedToTestOwner(row[key]))) return true
+  if (payloadPeople.some(key => assignedToTestOwner(payload[key]))) return true
+  const fields = record(payload.fields)
+  return TEST_RECORD_PERSON_FIELDS.some(key => matchesPerson(fields[key]))
+}

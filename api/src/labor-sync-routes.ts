@@ -1,3 +1,4 @@
+import { laborJobRoles } from './labor-workspace-access.js'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Pool } from 'pg'
 import { businessRecordIdJoin } from './business-record-ids.js'
@@ -24,6 +25,8 @@ import { parsePositiveInt, parseQuoteSearchTerms } from './quote-list-query.js'
 import { parseSyncCandidateColumnFilters, type SyncCandidateColumn } from './sync-candidate-query.js'
 import { quoteFieldText, quoteFieldsOf, syncCandidateFilterConditions } from './quote-sync-utils.js'
 import { syncNoteViewer } from './quote-sync-notes.js'
+import { testRecordListSql } from './test-record-scope.js'
+import { assertLaborTransferRows, laborRecordScope } from './labor-transfer-scope.js'
 
 function normalizeRecordIds(value: unknown) {
   if (!Array.isArray(value) || !value.length || value.length > 100 || !value.every((item) => typeof item === 'string' && Boolean(item.trim()) && item.trim().length <= 200)) return null
@@ -58,7 +61,7 @@ async function loadLaborSyncTarget(
 > {
   const session = await getSessionUser(request, config, pool)
   if (!session) return { error: 'unauthenticated' as const, status: 401 as const }
-  const roles = await getWorkspaceRoles(pool, session)
+  const roles = laborJobRoles(await getWorkspaceRoles(pool, session))
   if (!hasLaborWorkspaceAccess(roles)) return { error: 'labor_workspace_forbidden' as const, status: 403 as const }
   const row = await loadVisibleLaborRow(pool, recordId, roles, session.unionId)
   if (!row) return { error: 'labor_not_found' as const, status: 404 as const }
@@ -76,7 +79,7 @@ export function registerLaborSyncRoutes(app: FastifyInstance, config: AppConfig,
       if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
       const session = await getSessionUser(request, config, pool)
       if (!session) return reply.code(401).send({ error: 'unauthenticated' })
-      const roles = await getWorkspaceRoles(pool, session)
+      const roles = laborJobRoles(await getWorkspaceRoles(pool, session))
       if (!hasLaborWorkspaceAccess(roles)) return reply.code(403).send({ error: 'labor_workspace_forbidden' })
       if (!hasLaborQuoterPowers(roles)) return reply.code(403).send({ error: 'labor_sync_forbidden' })
       const recordIds = normalizeRecordIds(request.body?.recordIds)
@@ -84,9 +87,13 @@ export function registerLaborSyncRoutes(app: FastifyInstance, config: AppConfig,
       const targets: Array<{ recordId: string; item: string; customer: string; material: string; style: string }> = []
       let material = ''
       let style = ''
+      let recordScope: string | undefined
       for (const recordId of recordIds) {
         const row = await loadVisibleLaborRow(pool, recordId, roles, session.unionId)
         if (!row) return reply.code(404).send({ error: 'labor_not_found' })
+        const currentScope = laborRecordScope(row)
+        if (recordScope !== undefined && recordScope !== currentScope) return reply.code(409).send({ error: 'sync_record_scope_mismatch' })
+        recordScope = currentScope
         if (!laborCanSync(roles, row.labor_status, { actorUnionId: session.unionId, assignedQuoterUnionId: row.quoter_union_id })) {
           return reply.code(409).send({ error: 'labor_batch_sync_material_style_mismatch' })
         }
@@ -138,6 +145,7 @@ export function registerLaborSyncRoutes(app: FastifyInstance, config: AppConfig,
       const conditions = [
         'pq.deleted_at IS NULL',
         'l.deleted_at IS NULL',
+        testRecordListSql('pq', laborRecordScope(loaded.row)),
         `${laborSyncCandidateMaterialSql} = $1`,
         `${laborSyncCandidateStyleSql} = $2`,
         'l.id <> $3::uuid',
@@ -194,6 +202,7 @@ export function registerLaborSyncRoutes(app: FastifyInstance, config: AppConfig,
       if ('error' in loaded) return reply.code(loaded.status).send({ error: loaded.error })
       const source = await loadVisibleLaborRow(pool, sourceRecordId, loaded.roles, loaded.session.unionId)
       if (!source) return reply.code(404).send({ error: 'labor_not_found' })
+      assertLaborTransferRows(loaded.row, source, loaded.session.unionId)
       const sourcePair = await laborSyncWorkingPair(pool, payloadFields(source.fields))
       const pairError = laborSyncPairError(loaded.material, loaded.style, sourcePair.material, sourcePair.style)
       if (pairError) return reply.code(409).send({ error: pairError })
@@ -208,6 +217,8 @@ export function registerLaborSyncRoutes(app: FastifyInstance, config: AppConfig,
         rows: loadedSource.rows,
       }
     } catch (error) {
+      if (error instanceof Error && error.message === 'sync_record_scope_mismatch') return reply.code(409).send({ error: error.message })
+      if (error instanceof Error && error.message === 'labor_not_found') return reply.code(404).send({ error: error.message })
       request.log.error({ err: error, laborId: request.params.recordId }, 'Labor sync preview failed')
       return reply.code(503).send({ error: 'labor_sync_preview_failed', requestId: request.id })
     }
@@ -222,6 +233,7 @@ export function registerLaborSyncRoutes(app: FastifyInstance, config: AppConfig,
       if ('error' in loaded) return reply.code(loaded.status).send({ error: loaded.error })
       const source = await loadVisibleLaborRow(pool, sourceRecordId, loaded.roles, loaded.session.unionId)
       if (!source) return reply.code(404).send({ error: 'labor_not_found' })
+      assertLaborTransferRows(loaded.row, source, loaded.session.unionId)
       const sourcePair = await laborSyncWorkingPair(pool, payloadFields(source.fields))
       const pairError = laborSyncPairError(loaded.material, loaded.style, sourcePair.material, sourcePair.style)
       if (pairError) return reply.code(409).send({ error: pairError })
@@ -240,7 +252,8 @@ export function registerLaborSyncRoutes(app: FastifyInstance, config: AppConfig,
       return { ok: true }
     } catch (error) {
       const code = error instanceof Error ? error.message : ''
-      if (code === 'labor_status_changed' || code === 'labor_sync_material_style_mismatch') {
+      if (code === 'labor_not_found') return reply.code(404).send({ error: code })
+      if (code === 'sync_record_scope_mismatch' || code === 'labor_status_changed' || code === 'labor_sync_material_style_mismatch') {
         return reply.code(409).send({ error: code })
       }
       if (code.startsWith('detail_')) return reply.code(400).send({ error: code })

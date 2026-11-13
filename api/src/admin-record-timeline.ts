@@ -19,6 +19,8 @@ import {
   type AdminRecordKind,
 } from './admin-lookup.js'
 import { operationLabel, operationStatusLabel } from './quote-operation-records.js'
+import { canViewTestRecords } from './test-record-scope.js'
+import { archiveTestRecordSql } from './test-record-bypass-sql.js'
 
 const TIMELINE_LIMIT = 200
 const JOB_LIMIT = 50
@@ -70,7 +72,7 @@ function publicTimelineEvent(row: TimelineRow) {
   }
 }
 
-async function loadTimeline(pool: Pool, kind: AdminRecordKind, record: { id: string; feishu_record_id: string | null }) {
+async function loadTimeline(pool: Pool, kind: AdminRecordKind, record: { id: string; feishu_record_id: string | null }, unionId: string) {
   const localId = record.id
   const recordId = record.feishu_record_id
   const approvalActions = Object.keys(APPROVAL_TYPE_LABELS)
@@ -187,11 +189,12 @@ async function loadTimeline(pool: Pool, kind: AdminRecordKind, record: { id: str
               left(COALESCE(s.last_error, ''), 240) AS detail, NULL::text AS actor_name,
               s.status, s.started_at AS created_at, NULL::text AS download_id
        FROM feishu_sync_records s
-       WHERE ($1::text IS NOT NULL AND (s.record_id = $1 OR s.feishu_record_id = $1))
-          OR ($2::text IS NOT NULL AND s.record_id = $2)
+       WHERE s.local_table_name = $4
+         AND (($1::text IS NOT NULL AND s.record_id = $1)
+          OR ($2::text IS NOT NULL AND s.record_id = $2))
        ORDER BY s.started_at DESC, s.id DESC
        LIMIT $3`,
-      [recordId, localId, TIMELINE_LIMIT],
+      [recordId, localId, TIMELINE_LIMIT, kind === 'quote' ? 'quotes' : kind === 'labor' ? 'labor_fee_confirmations' : 'supplier_contracts'],
     ),
     kind === 'contract'
       ? pool.query<TimelineRow>(
@@ -204,6 +207,7 @@ async function loadTimeline(pool: Pool, kind: AdminRecordKind, record: { id: str
          JOIN contract_export_items i ON i.export_id = e.id
          LEFT JOIN users u ON u.id = e.actor_id
          WHERE i.contract_id = $1
+           AND ${canViewTestRecords(unionId) ? 'TRUE' : `NOT (${archiveTestRecordSql('e.id')})`}
          GROUP BY e.id, e.file_name, e.record_count, u.name, e.file_asset_id, e.exported_at
          ORDER BY e.exported_at DESC, e.id DESC
          LIMIT $2`,
@@ -226,9 +230,13 @@ export async function registerAdminRecordTimelineRoutes(app: FastifyInstance, co
     const id = String(request.params.id ?? '').trim()
     if (!id) return reply.code(400).send({ error: 'record_not_found' })
     try {
-      const record = await resolveAdminRecord(pool!, kindRaw, id)
+      const record = await resolveAdminRecord(pool!, kindRaw, id, access.session.unionId)
       if (!record) return reply.code(404).send({ error: 'record_not_found' })
-      const events = await loadTimeline(pool!, kindRaw, record)
+      const events = await loadTimeline(pool!, kindRaw, record, access.session.unionId)
+      if (!canViewTestRecords(access.session.unionId)
+        && !await resolveAdminRecord(pool!, kindRaw, id, access.session.unionId)) {
+        return reply.code(404).send({ error: 'record_not_found' })
+      }
       return {
         record: publicAdminRecord(kindRaw, record),
         events,

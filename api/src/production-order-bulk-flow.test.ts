@@ -56,6 +56,7 @@ function localSampleFixture(role = 'super_admin', includeFollowerFields = false,
     if (sql.includes('SELECT 1 FROM users')) return { rows: [{}] }
     if (sql.startsWith('SELECT id, name FROM users')) return { rows: [{ id: 'quoter-1', name: '报价员' }] }
     if (sql.includes('INSERT INTO production_quotes')) return { rows: [{ id: 'local-quote' }] }
+    if (sql.includes('SELECT payload, supplier_name FROM production_quotes')) return { rows: [{ payload: { fields: {} }, supplier_name: '新供应商' }] }
     if (sql.includes('INSERT INTO labor_fee_confirmations')) return { rows: [{ id: 'local-labor' }] }
     if (sql.includes('INSERT INTO outbox_messages')) return { rows: [{ id: 'outbox-1' }] }
     return { rows: [] }

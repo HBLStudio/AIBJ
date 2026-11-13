@@ -85,6 +85,7 @@ for (const delayedFormula of [false, true]) test(`bulk import copies sample once
   const client = { query: async (sql: string, params?: unknown[]) => {
     calls.push({ sql, params })
     if (sql.includes('FROM production_quotes') && sql.includes('FOR UPDATE')) return { rows: saved ? [saved] : [], rowCount: saved ? 1 : 0 }
+    if (sql.includes('FOR SHARE OF pq, l')) return { rows: [{ id: 'sample-pq' }] }
     if (sql.includes('FROM production_orders')) return { rows: [{ sku: 'BULK-1', order_type: '大货', salesperson_union_id: 'on-sales', payload: { material: 'S925' } }] }
     if (sql.includes('FROM labor_fee_confirmations l')) return { rows: [{
       labor_id: 'sample', production_quote_id: 'sample-pq', approved_at: '2026-11-05T01:00:00Z',
@@ -95,6 +96,8 @@ for (const delayedFormula of [false, true]) test(`bulk import copies sample once
       id: params?.[0], source_revision: null, sync_status: 'synced', labor_status: params?.[7],
       contract_status: params?.[8], supplier_name: params?.[13], final_amount: params?.[14], payload: params?.[15],
     }
+    if (sql.startsWith('UPDATE production_quotes SET payload')) saved = { ...saved, payload: params?.[1], supplier_name: params?.[2] }
+    if (sql.startsWith('UPDATE production_quotes SET final_amount')) saved = { ...saved, final_amount: params?.[1] }
     if (sql.startsWith('SELECT id FROM labor_fee_confirmations')) return { rows: [{ id: 'bulk-labor' }] }
     return { rows: [], rowCount: 0 }
   }, release() {} }

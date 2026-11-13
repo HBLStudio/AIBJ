@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { readableApiError } from './errorMessages'
 import { loadWorkspaceSelection, type WorkspaceSelectionProgress } from './loadWorkspaceSelection'
 import {
@@ -90,6 +90,7 @@ export function useWorkspaceHeaderSelection({
   selectedIds,
   total,
   idsUrl,
+  resetKey,
   setSelectedIds,
   onError,
 }: {
@@ -97,6 +98,7 @@ export function useWorkspaceHeaderSelection({
   selectedIds: Set<string>
   total: number
   idsUrl: string
+  resetKey?: number
   setSelectedIds: Dispatch<SetStateAction<Set<string>>>
   onError: (message: string) => void
 }) {
@@ -104,8 +106,12 @@ export function useWorkspaceHeaderSelection({
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<WorkspaceSelectionProgress | null>(null)
   const abortRef = useRef<AbortController | null>(null)
-  const latest = useRef({ snapshot, pageIds, total, idsUrl, onError })
-  latest.current = { snapshot, pageIds, total, idsUrl, onError }
+  const latest = useRef({ snapshot, pageIds, total, idsUrl, resetKey, onError })
+  latest.current = { snapshot, pageIds, total, idsUrl, resetKey, onError }
+  useEffect(() => {
+    abortRef.current?.abort()
+    return () => { abortRef.current?.abort() }
+  }, [idsUrl, resetKey])
 
   const cycle = useCallback(async () => {
     const current = latest.current
@@ -125,13 +131,15 @@ export function useWorkspaceHeaderSelection({
     abortRef.current = abort
     try {
       const ids = await loadWorkspaceSelection(current.idsUrl, abort.signal, setProgress)
+      if (abort.signal.aborted || latest.current.idsUrl !== current.idsUrl || latest.current.resetKey !== current.resetKey) return
       if (!ids.size) {
         current.onError('没有可选择的记录。')
         return
       }
       setSelectedIds(ids)
     } catch (reason) {
-      if (!(reason instanceof DOMException && reason.name === 'AbortError')) current.onError(readableApiError(reason, '无法选择全部记录，请重试。'))
+      if (!abort.signal.aborted && latest.current.idsUrl === current.idsUrl && latest.current.resetKey === current.resetKey
+        && !(reason instanceof DOMException && reason.name === 'AbortError')) current.onError(readableApiError(reason, '无法选择全部记录，请重试。'))
     } finally {
       abortRef.current = null
       setBusy(false)

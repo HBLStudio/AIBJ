@@ -7,6 +7,10 @@ import { productionNotificationPath } from '../../shared/production-notification
 import { encodeNotificationCursor, notificationBusinessIdSql, notificationCursor } from './notification-list-query.js'
 import { loadProductionNotificationContexts } from './production-notification-context.js'
 import { supplierRosterNoticeVisibleSql } from './supplier-roster-sales-policy.js'
+import { notificationTestRecordSql, unscopedNotificationAlertSql } from './test-record-bypass-sql.js'
+
+const regularNotificationSql = `NOT (${notificationTestRecordSql('n.entity_type', 'n.entity_id')})
+  AND NOT (${unscopedNotificationAlertSql('n')})`
 
 function mapNotification(row: {
   id: string
@@ -70,7 +74,7 @@ export async function registerNotificationRoutes(app: FastifyInstance, config: A
     const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 50) : 20
     const cursor = query.cursor ? notificationCursor(query.cursor) : null
     if (query.cursor && !cursor) return reply.code(400).send({ error: 'invalid_notification_cursor' })
-    const conditions = ['n.recipient_union_id = $1', supplierRosterNoticeVisibleSql('n.notification_type', '$1')]
+    const conditions = ['n.recipient_union_id = $1', supplierRosterNoticeVisibleSql('n.notification_type', '$1'), regularNotificationSql]
     const values: unknown[] = [unionId]
     const add = (value: unknown) => { values.push(value); return `$${values.length}` }
     if (query.unread === 'true') conditions.push('n.read_at IS NULL')
@@ -91,8 +95,8 @@ export async function registerNotificationRoutes(app: FastifyInstance, config: A
       values,
     )
     const unread = await pool.query(
-      `SELECT count(*)::text AS count FROM notifications WHERE recipient_union_id = $1 AND read_at IS NULL
-        AND ${supplierRosterNoticeVisibleSql('notification_type', '$1')}`,
+      `SELECT count(*)::text AS count FROM notifications n WHERE recipient_union_id = $1 AND read_at IS NULL
+        AND ${supplierRosterNoticeVisibleSql('notification_type', '$1')} AND ${regularNotificationSql}`,
       [unionId],
     )
     const records = result.rows.slice(0, limit)
@@ -112,7 +116,7 @@ export async function registerNotificationRoutes(app: FastifyInstance, config: A
     if (!unionId || !pool) return
     const params = request.params as { notificationId: string }
     const result = await pool.query(
-      'SELECT id, read_at FROM notifications WHERE id = $1 AND recipient_union_id = $2',
+      `SELECT id, read_at FROM notifications n WHERE id = $1 AND recipient_union_id = $2 AND ${regularNotificationSql}`,
       [params.notificationId, unionId],
     )
     if (!result.rowCount) return reply.code(404).send({ error: 'notification_not_found' })
@@ -124,8 +128,8 @@ export async function registerNotificationRoutes(app: FastifyInstance, config: A
     if (!unionId || !pool) return
     const params = request.params as { notificationId: string }
     const result = await pool.query(
-      `UPDATE notifications SET read_at = COALESCE(read_at, now())
-       WHERE id = $1 AND recipient_union_id = $2
+      `UPDATE notifications n SET read_at = COALESCE(read_at, now())
+       WHERE id = $1 AND recipient_union_id = $2 AND ${regularNotificationSql}
        RETURNING id, read_at`,
       [params.notificationId, unionId],
     )
@@ -137,7 +141,7 @@ export async function registerNotificationRoutes(app: FastifyInstance, config: A
     const unionId = await requireRecipient(request, config, pool, reply)
     if (!unionId || !pool) return
     const result = await pool.query(
-      'UPDATE notifications SET read_at = now() WHERE recipient_union_id = $1 AND read_at IS NULL',
+      `UPDATE notifications n SET read_at = now() WHERE recipient_union_id = $1 AND read_at IS NULL AND ${regularNotificationSql}`,
       [unionId],
     )
     return { updatedCount: result.rowCount ?? 0 }

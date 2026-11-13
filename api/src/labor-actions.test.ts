@@ -186,11 +186,13 @@ function laborRow(overrides: Partial<LaborQueryRow> = {}): LaborQueryRow {
   }
 }
 
-function mockPool(row: LaborQueryRow, options?: { bossSaved?: boolean; withdrawnFrom?: string; lockedQuoterUnionId?: string }) {
+function mockPool(row: LaborQueryRow, options?: { bossSaved?: boolean; withdrawnFrom?: string; lockedQuoterUnionId?: string; currentRoles?: string[] }) {
   const queries: Array<{ sql: string; params?: unknown[] }> = []
   const client = {
     async query(sql: string, params?: unknown[]) {
       queries.push({ sql, params })
+      if (sql.includes('FROM role_assignments')) return { rows: (options?.currentRoles ?? ['super_admin']).map(code => ({ code, workspace: 'labor' })) }
+      if (sql.includes('FROM permission_policies p')) return { rows: [{ role_code: params?.[1], workspace: 'labor' }] }
       if (sql.includes('FOR UPDATE OF pq, l')) {
         return {
           rows: [{
@@ -214,6 +216,7 @@ function mockPool(row: LaborQueryRow, options?: { bossSaved?: boolean; withdrawn
         return { rows: [{ urgent_at: urgentAt }], rowCount: 1 }
       }
       if (sql.includes('SELECT EXISTS')) return { rows: [{ saved: options?.bossSaved === true }], rowCount: 1 }
+      if (sql.includes('FROM labor_fee_confirmations l') && sql.includes('LIMIT 1')) return { rows: [row] }
       if (sql.includes("action = 'labor.withdraw_approval'")) {
         return { rows: options?.withdrawnFrom ? [{ contract_status: options.withdrawnFrom }] : [], rowCount: options?.withdrawnFrom ? 1 : 0 }
       }
@@ -240,7 +243,7 @@ test('approve succeeds when final price and plate fee are null', async () => {
     '',
   )
   assert.deepEqual(result, { status: '审核通过', laborType: '原始工费', contractStatus: '未下发', urgentAt: null })
-  assert.equal(queries.some(({ sql }) => sql.includes('final_price')), false)
+  assert.equal(queries.some(({ sql }) => sql.startsWith('UPDATE') && sql.includes('final_price')), false)
   const productionUpdate = queries.find(({ sql }) => sql.includes('UPDATE production_quotes'))
   assert.equal(productionUpdate?.params?.[1], '审核通过')
   const fields = JSON.parse(String(productionUpdate?.params?.[4] ?? '{}')) as Record<string, string | number>
@@ -340,7 +343,7 @@ for (const externalId of [null, '', '   ']) test(`updating local labor with ${JS
 
 test('updating labor rechecks current assignment after locking and retains the effective super admin exception', async () => {
   const row = laborRow({ labor_status: '审核通过' })
-  const missingRoles = mockPool(row)
+  const missingRoles = mockPool(row, { currentRoles: [] })
   await assert.rejects(applyLaborAction(missingRoles.pool, row, {
     userId: 'quoter', unionId: 'on-quoter', name: '报价员',
   }, 'update_labor', ''), /labor_action_forbidden/)

@@ -94,6 +94,23 @@ test('advanceToNextWorkflowRecord opens the next record and keeps location state
   assert.deepEqual(notes, [WORKFLOW_NEXT_OPENED_MESSAGE])
 })
 
+for (const recordType of ['quote', 'laborFee'] as const) {
+  test(`next ${recordType} request and detail stay in the test range while keeping the return state`, async () => {
+    const state = { returnTo: recordType === 'quote' ? '/quotes?scope=test&status=报价审核' : '/labor-fee?scope=test&status=老板审核' }
+    const paths: unknown[] = []
+    const result = await withMockFetch(async input => {
+      assert.equal(new URL(String(input), 'https://local.invalid').searchParams.get('scope'), 'test')
+      return Response.json({ recordId: 'next-test' })
+    }, () => advanceToNextWorkflowRecord({
+      recordType, currentRecordId: 'current-test', afterAction: 'approve', scope: 'test',
+      locationState: state, navigate: ((path: string, options?: { state?: unknown }) => paths.push({ path, state: options?.state })) as never,
+      notify: () => {},
+    }))
+    assert.equal(result, 'opened')
+    assert.deepEqual(paths, [{ path: `${recordType === 'quote' ? '/quotes' : '/labor-fee'}/next-test?scope=test`, state }])
+  })
+}
+
 test('advanceToNextWorkflowRecord stays when the queue is empty', async () => {
   const notes: string[] = []
   const result = await withMockFetch(async () => new Response(JSON.stringify({ recordId: null }), {

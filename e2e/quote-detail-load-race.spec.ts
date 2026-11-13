@@ -41,10 +41,11 @@ test('does not allow fee edits until the saved detail rows have loaded', async (
   await page.goto('/quotes/e2e-local-001')
   await rowsPending
   const fee = page.locator('[data-quote-cost-formula] [data-quote-cost-item="倒模电镀费"]')
-  await expect(fee).toBeDisabled()
+  // Before loading, the formula is a static preview with no editing handler.
+  await fee.click()
   await expect(page.getByRole('dialog', { name: '倒模电镀费明细' })).toHaveCount(0)
   releaseRows()
-  await expect(fee).toBeEnabled()
+  await expect(page.locator('button[data-quote-cost-item="倒模电镀费"]')).toBeEnabled()
   await fee.click()
   await expect(page.getByRole('dialog', { name: '倒模电镀费明细' })).toBeVisible()
 })

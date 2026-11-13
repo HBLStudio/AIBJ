@@ -23,6 +23,7 @@ export type QuoteListSseEvent = {
 }
 
 export type QuoteListViewState = {
+  scope?: string
   rows: QuoteRow[]
   summary: QuoteListSummary
   status: string
@@ -110,6 +111,8 @@ export function applyQuoteListSseEvent(state: QuoteListViewState, event: QuoteLi
   const ids = eventIds(event)
   if (!ids.length) return { type: 'ignore' }
   if (event.action === 'deleted') return { type: 'reload', deselectIds: ids }
+  // Live events cannot prove scope membership, including off-page selections.
+  if (state.scope !== undefined) return { type: 'reload', deselectIds: ids }
   if (event.action === 'created' || state.columnFilters.length || state.query.trim() || state.sortField) return { type: 'reload' }
   // The live row has no authoritative personnel-role membership. Re-query it.
   if (state.status === 'design') return { type: 'reload' }
@@ -120,7 +123,8 @@ export function applyQuoteListSseEvent(state: QuoteListViewState, event: QuoteLi
   const existing = state.rows[index]
   // An off-page update may change urgency or membership in the current result.
   if (!existing) return { type: 'reload' }
-  if (existing.salespersonUnionId !== nextRow.salespersonUnionId || existing.salesperson !== nextRow.salesperson) return { type: 'reload' }
+  if (existing.salespersonUnionId !== nextRow.salespersonUnionId || existing.salesperson !== nextRow.salesperson
+    || existing.quoterUnionId !== nextRow.quoterUnionId) return { type: 'reload' }
   // Older or incomplete events cannot establish whether both categories still apply.
   if (!hasOrderCategoryFacts(existing) || !hasOrderCategoryFacts(nextRow)) return { type: 'reload' }
 

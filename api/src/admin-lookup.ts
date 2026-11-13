@@ -6,6 +6,7 @@ import { QUOTE_STATUS_LABELS, RECORD_KIND_LABELS } from '../../shared/operations
 import { JOB_ID_RE, escapeLike, requireSuperAdmin, sendAdminAccessError } from './admin-access.js'
 import { effectiveContractStatus } from './contract-access.js'
 import { payloadFieldTextSql } from './labor-list-query.js'
+import { testRecordAccessibleSql, testRecordListSql } from './test-record-scope.js'
 
 export const ADMIN_RECORD_KINDS = ['quote', 'labor', 'contract'] as const
 export type AdminRecordKind = (typeof ADMIN_RECORD_KINDS)[number]
@@ -53,7 +54,7 @@ export function publicAdminRecord(kind: AdminRecordKind, row: AdminRecordRow) {
 const quoteCustomerSql = payloadFieldTextSql('q.payload', '客户名称')
 const productionCustomerSql = payloadFieldTextSql('pq.payload', '客户名称')
 
-export async function resolveAdminRecord(pool: Pool, kind: AdminRecordKind, id: string) {
+export async function resolveAdminRecord(pool: Pool, kind: AdminRecordKind, id: string, unionId = '') {
   const uuid = JOB_ID_RE.test(id) ? id : null
   if (kind === 'quote') {
     const result = await pool.query<AdminRecordRow>(
@@ -61,6 +62,7 @@ export async function resolveAdminRecord(pool: Pool, kind: AdminRecordKind, id: 
               ${quoteCustomerSql} AS customer
        FROM quotes q
        WHERE q.deleted_at IS NULL
+         AND ${testRecordAccessibleSql('q', unionId)}
          AND (
            q.feishu_record_id = $1
            OR ($2::uuid IS NOT NULL AND q.id = $2::uuid)
@@ -78,6 +80,7 @@ export async function resolveAdminRecord(pool: Pool, kind: AdminRecordKind, id: 
        FROM labor_fee_confirmations l
        JOIN production_quotes pq ON pq.id = l.production_quote_id
        WHERE l.deleted_at IS NULL AND pq.deleted_at IS NULL
+         AND ${testRecordAccessibleSql('pq', unionId)}
          AND (
            pq.feishu_record_id = $1
            OR l.feishu_record_id = $1
@@ -94,6 +97,7 @@ export async function resolveAdminRecord(pool: Pool, kind: AdminRecordKind, id: 
      FROM supplier_contracts c
      JOIN production_quotes pq ON pq.id = c.production_quote_id
      WHERE c.deleted_at IS NULL AND pq.deleted_at IS NULL
+       AND ${testRecordAccessibleSql('pq', unionId)}
        AND (
          pq.feishu_record_id = $1
          OR ($2::uuid IS NOT NULL AND (c.id = $2::uuid OR pq.id = $2::uuid))
@@ -119,6 +123,7 @@ export async function registerAdminLookupRoutes(app: FastifyInstance, config: Ap
                   ${quoteCustomerSql} AS customer
            FROM quotes q
            WHERE q.deleted_at IS NULL
+             AND ${testRecordListSql('q')}
              AND (
                q.feishu_record_id ILIKE $1 ESCAPE '\\'
                OR ($2::uuid IS NOT NULL AND q.id = $2::uuid)
@@ -135,6 +140,7 @@ export async function registerAdminLookupRoutes(app: FastifyInstance, config: Ap
            FROM labor_fee_confirmations l
            JOIN production_quotes pq ON pq.id = l.production_quote_id
            WHERE l.deleted_at IS NULL AND pq.deleted_at IS NULL
+             AND ${testRecordListSql('pq')}
              AND (
                pq.feishu_record_id ILIKE $1 ESCAPE '\\'
                OR l.feishu_record_id ILIKE $1 ESCAPE '\\'
@@ -151,6 +157,7 @@ export async function registerAdminLookupRoutes(app: FastifyInstance, config: Ap
            FROM supplier_contracts c
            JOIN production_quotes pq ON pq.id = c.production_quote_id
            WHERE c.deleted_at IS NULL AND pq.deleted_at IS NULL
+             AND ${testRecordListSql('pq')}
              AND (
                pq.feishu_record_id ILIKE $1 ESCAPE '\\'
                OR ($2::uuid IS NOT NULL AND (c.id = $2::uuid OR pq.id = $2::uuid))

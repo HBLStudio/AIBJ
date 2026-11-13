@@ -12,6 +12,7 @@ type Options = {
   query: string
   status: string
   category: string
+  scope?: string
   filters: WorkspaceColumnFilter[]
   sort: WorkspaceSort | null
   reloadKey: number
@@ -85,6 +86,7 @@ export function useLaborListQuery(options: Options) {
     load, loading, failed, phase, hasCurrentResult, setRecords,
     records: data?.records ?? [],
     summary: data?.summary ?? emptySummary,
+    testTotal: snapshot?.data.testTotal,
     total: data ? data.total ?? data.records.length : 0,
     columnFilterFields: data?.columnFilterFields ?? [],
     resultPage: hasCurrentResult ? snapshot.page : page,

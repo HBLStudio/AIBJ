@@ -95,5 +95,5 @@ test('keeps plain text and empty values', () => {
 })
 
 function laborWorkspaceSource() {
-  return ['new-quote-workspaces.ts', 'labor-detail-save.ts', 'labor-detail-target.ts', 'labor-workspace-read-routes.ts', 'labor-workspace-action-routes.ts'].map((name) => fs.readFileSync(new URL(name, import.meta.url), 'utf8')).join('\n')
+  return ['new-quote-workspaces.ts', 'labor-field-save.ts', 'labor-detail-save.ts', 'labor-detail-target.ts', 'labor-workspace-read-routes.ts', 'labor-workspace-action-routes.ts'].map((name) => fs.readFileSync(new URL(name, import.meta.url), 'utf8')).join('\n')
 }

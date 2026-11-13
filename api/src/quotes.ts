@@ -10,7 +10,7 @@ import { listReferenceTable, resolveRecognitionDetails, type ReferenceColumnFilt
 import { parseReferenceCascadeFilters, parseReferenceColumnFilters } from './reference-filters.js'
 import { getSessionUser } from './feishu-auth.js'
 import { loadReferenceTableView, mergeReferenceTableColumns } from './reference-table-views.js'
-import { getQuoteScope, quoteBelongsToScope, quoteCanWrite, quoteCanCopy, quoteCanDelete, quoteCanEditImages, quoteCanEditMaterialStyle, quoteCanSelectKGoldPlainChain } from './quote-access.js'
+import { getQuoteScope, quoteBelongsToScope, quoteCanWrite, quoteCanCopy, quoteCanDelete, quoteCanEditImages, quoteCanEditMaterialStyle, quoteCanSelectKGoldPlainChain, quoteWorkflowScope } from './quote-access.js'
 import { normalizeStoredCalculation, parseStoredCalculation, validateQuoteCalculationInputs } from '../../shared/quote-calculation.js'
 import { resolveQuotePricing } from './quote-pricing.js'
 import { quoteCastingWeightValue, readQuoteCastingWeight, setQuoteCastingWeight } from '../../shared/quote-casting-weight.js'
@@ -60,7 +60,10 @@ export async function registerQuoteRoutes(app: FastifyInstance, config: AppConfi
         ...mapped,
         bitableRecordUrl: feishuBitableRecordUrl(config.FEISHU_QUOTE_BASE_TOKEN, config.FEISHU_QUOTE_TABLE_ID, mapped.feishuRecordId),
         canEdit,
-        canEditImages: canEdit && quoteCanEditImages(row),
+        canAccessForWorkflow: await quoteBelongsToScope(pool, quoteWorkflowScope(scope), row),
+        canEditForWorkflow: await quoteCanWrite(pool, quoteWorkflowScope(scope), row),
+        hasWorkspaceEditor: Boolean(scope.hasWorkspaceEditor),
+        canEditImages: canEdit && quoteCanEditImages(row, scope),
         canCopy: quoteCanCopy(scope, row),
         canDelete: quoteCanDelete(scope, row),
         recognitionDetails: await resolveRecognitionDetails(pool, mapped.recognitionResult, mapped.material, mapped.style),
@@ -110,7 +113,7 @@ export async function registerQuoteRoutes(app: FastifyInstance, config: AppConfi
     if ('description' in updates && !updates.description) return reply.code(400).send({ error: 'description_required' })
     const quote = await getQuoteByIdOrFeishu(pool, request.params.recordId)
     if (!quote) return reply.code(404).send({ error: 'quote_not_found' })
-    const scope = await getQuoteScope(pool, session)
+    let scope = await getQuoteScope(pool, session)
     if (!await quoteBelongsToScope(pool, scope, quote)) return reply.code(404).send({ error: 'quote_not_found' })
     if (!await quoteCanWrite(pool, scope, quote)) return reply.code(403).send({ error: 'quote_read_only' })
     if (('material' in updates || 'style' in updates) && !quoteCanEditMaterialStyle(scope)) return reply.code(403).send({ error: 'quote_material_style_forbidden' })
@@ -124,9 +127,12 @@ export async function registerQuoteRoutes(app: FastifyInstance, config: AppConfi
         [quote.id],
       )
       if (!locked.rowCount) throw new Error('quote_not_found')
+      scope = await getQuoteScope(client, session)
       const lockedQuote = { ...quote, status: locked.rows[0]!.status, payload: locked.rows[0]!.payload, version: locked.rows[0]!.version }
       if (!await quoteBelongsToScope(client, scope, lockedQuote)) throw new Error('quote_not_found')
       if (!await quoteCanWrite(client, scope, lockedQuote)) throw new Error('quote_read_only')
+      if (('material' in updates || 'style' in updates) && !quoteCanEditMaterialStyle(scope)) throw new Error('quote_material_style_forbidden')
+      if (catalogBusinessId && !quoteCanSelectKGoldPlainChain(scope)) throw new Error('k_gold_plain_chain_forbidden')
       const payload = parseQuotePayload(locked.rows[0]!.payload)
       const fields = { ...payload.fields }
       const before = {
@@ -209,6 +215,7 @@ export async function registerQuoteRoutes(app: FastifyInstance, config: AppConfi
       const code = error instanceof Error ? error.message : ''
       if (code === 'quote_not_found') return reply.code(404).send({ error: code })
       if (code === 'quote_read_only') return reply.code(403).send({ error: code })
+      if (code === 'quote_material_style_forbidden' || code === 'k_gold_plain_chain_forbidden') return reply.code(403).send({ error: code })
       if (code === 'k_gold_plain_chain_not_found') return reply.code(404).send({ error: code })
       if (code === 'k_gold_plain_chain_not_eligible') return reply.code(409).send({ error: code })
       if (code === 'quote_stone_weight_required' || code === 'quote_casting_weight_invalid') return reply.code(400).send({ error: code })
@@ -226,7 +233,7 @@ export async function registerQuoteRoutes(app: FastifyInstance, config: AppConfi
       ? { ...parsedCalculation, result: Number(storedCalculation?.result_amount) || 0 }
       : undefined
     const canEdit = await quoteCanWrite(pool, scope, updated)
-    return quoteResponseForScope({ ...mapped, canEdit, canEditImages: canEdit && quoteCanEditImages(updated), canCopy: quoteCanCopy(scope, updated), canDelete: quoteCanDelete(scope, updated), recognitionDetails: await resolveRecognitionDetails(pool, mapped.recognitionResult, mapped.material, mapped.style), ...(calculation ? { calculation } : {}) }, scope)
+    return quoteResponseForScope({ ...mapped, canEdit, canAccessForWorkflow: await quoteBelongsToScope(pool, quoteWorkflowScope(scope), updated), canEditForWorkflow: await quoteCanWrite(pool, quoteWorkflowScope(scope), updated), hasWorkspaceEditor: Boolean(scope.hasWorkspaceEditor), canEditImages: canEdit && quoteCanEditImages(updated, scope), canCopy: quoteCanCopy(scope, updated), canDelete: quoteCanDelete(scope, updated), recognitionDetails: await resolveRecognitionDetails(pool, mapped.recognitionResult, mapped.material, mapped.style), ...(calculation ? { calculation } : {}) }, scope)
   })
 
   app.get<{ Params: { recordId: string } }>('/api/quotes/:recordId/recognition', async (request, reply) => {

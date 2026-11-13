@@ -8,11 +8,13 @@ import {
   relatedQuoteBusinessJoinSql,
   contractSelect,
   hasContractWorkspaceAccess,
+  hasFullWorkspaceRead,
   MAX_RECORD_ID_LENGTH,
   type LaborQueryRow,
   type WorkspaceRole,
 } from './labor-workspace-access.js'
 import { applyExtraContractNotifyVisibility } from './supplier-contract-extra-notify.js'
+import { testRecordAccessibleSql } from './test-record-scope.js'
 
 export { hasContractWorkspaceAccess }
 
@@ -29,7 +31,8 @@ export function applyContractVisibility(
   roles: Set<WorkspaceRole>,
   unionId: string,
 ) {
-  if (roles.has('super_admin')) return
+  conditions.push(testRecordAccessibleSql('pq', unionId))
+  if (roles.has('super_admin') || hasFullWorkspaceRead(roles)) return
   conditions.push(`NOT (${contractUnassignedPurchaserSql})`)
   values.push(unionId)
   applyExtraContractNotifyVisibility(conditions, values, `$${values.length}`)
@@ -94,5 +97,9 @@ export function resolveContractRowsByRequestIds(rows: LaborQueryRow[], recordIds
 }
 
 export function contractCanExport(roles: Set<string>) {
-  return hasContractWorkspaceAccess(roles)
+  return roles.has('super_admin') || roles.has('purchaser')
+}
+
+export function contractJobRoles(roles: Set<string>) {
+  return new Set([...roles].filter(role => role === 'super_admin' || role === 'purchaser'))
 }

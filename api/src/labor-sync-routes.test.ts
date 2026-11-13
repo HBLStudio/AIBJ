@@ -84,6 +84,14 @@ function mockPool(options: {
         labor_status: found.labor_status, quoter_union_id: found.quoter_union_id,
       }] : [] }
     }
+    if (sql.includes('SELECT pq.payload FROM labor_fee_confirmations')) {
+      const found = labors.find(item => item.id === params?.[0])
+      return { rows: found ? [{ payload: { fields: found.fields } }] : [] }
+    }
+    if (sql.includes('SELECT l.production_quote_id')) {
+      const found = labors.find(item => item.id === params?.[0])
+      return { rows: found ? [{ production_quote_id: found.production_quote_id }] : [] }
+    }
     if (sql.includes('FROM labor_fee_confirmations')) {
       const id = String(params?.[0] ?? '')
       const found = labors.find((item) => item.id === id || item.feishu_record_id === id)

@@ -12,6 +12,7 @@ import { readableApiError } from './errorMessages'
 import { columnFilterMenuStyle } from './WorkspaceListControls'
 import { quoteSyncCandidatesDescription } from '../../shared/quote-sync'
 import { useFocusSearchOnFind } from './focusSearchShortcut'
+import { withWorkspaceRecordScope } from './workspaceRecordScope'
 
 type SyncCandidate = {
   recordId: string
@@ -77,7 +78,8 @@ export const laborLinkQuoteModalProps = {
   closeAriaLabel: '关闭选择关联报价',
 }
 
-export function QuoteSyncCandidatesModal({ quoteId, onSelect, onClose, excludedRecordIds = [], title = '从其他报价同步', description = quoteSyncCandidatesDescription(), candidatesPath, filterFields = defaultFilterFields, columnLabels = {}, emptyText = '没有匹配的可同步报价', loadingText = '正在加载可同步报价...', selectErrorFallback = '创建同步草稿失败', closeAriaLabel = '关闭同步报价', sourceControls }: {
+export function QuoteSyncCandidatesModal({ scope, quoteId, onSelect, onClose, excludedRecordIds = [], title = '从其他报价同步', description = quoteSyncCandidatesDescription(), candidatesPath, filterFields = defaultFilterFields, columnLabels = {}, emptyText = '没有匹配的可同步报价', loadingText = '正在加载可同步报价...', selectErrorFallback = '创建同步草稿失败', closeAriaLabel = '关闭同步报价', sourceControls }: {
+  scope?: string
   quoteId: string
   onSelect: (sourceRecordId: string) => Promise<void>
   onClose: () => void
@@ -171,7 +173,7 @@ export function QuoteSyncCandidatesModal({ quoteId, onSelect, onClose, excludedR
     setCandidates([])
     setTotal(0)
     const path = candidatesPath ?? `/api/quotes/${encodeURIComponent(quoteId)}/sync-candidates`
-    void requestJson<CandidateResponse>(`${path}${path.includes('?') ? '&' : '?'}${params.toString()}`, { signal: controller.signal })
+    void requestJson<CandidateResponse>(withWorkspaceRecordScope(`${path}${path.includes('?') ? '&' : '?'}${params.toString()}`, scope), { signal: controller.signal })
       .then((body) => {
         if (controller.signal.aborted) return
         setCandidates(body?.candidates ?? [])
@@ -183,7 +185,7 @@ export function QuoteSyncCandidatesModal({ quoteId, onSelect, onClose, excludedR
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [candidatesPath, columnFilters, excludedRecordIdsJson, page, quoteId, reloadKey, search, sortDirection, sortField])
+  }, [scope, candidatesPath, columnFilters, excludedRecordIdsJson, page, quoteId, reloadKey, search, sortDirection, sortField])
 
   const updateFilters = (next: ReferenceColumnFilter[]) => {
     setLoading(true)

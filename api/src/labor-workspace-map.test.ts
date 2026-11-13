@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
+import type { Pool } from 'pg'
 import { laborProductionRequirements, loadRelatedQuote, loadRelatedQuotes, mapContractList, mapLaborDetail, mapLaborList, quoteInfoEstimatedCost, quoteInfoPurchaseCost, splitLaborStatusFilter, summaryFromContractCounts, summaryFromCounts } from './labor-workspace-map.js'
 import type { LaborQueryRow } from './labor-workspace-access.js'
 
@@ -87,6 +88,13 @@ test('labor detail maps design-dev gram weight and upload flag', () => {
 test('labor detail editable fields reuse the client save whitelist', () => {
   const source = fs.readFileSync(new URL('./labor-workspace-map.ts', import.meta.url), 'utf8')
   assert.match(source, /editableFields: \[\.\.\.LABOR_EDITABLE_FIELDS\]/)
+})
+
+test('labor detail exposes its authorized scope projection and defaults older rows to regular', () => {
+  const row = { fields: {} } as LaborQueryRow
+  assert.equal(mapLaborDetail(row).recordScope, 'regular')
+  assert.equal(mapLaborDetail({ ...row, record_scope: 'test' }).recordScope, 'test')
+  assert.equal(mapLaborDetail({ ...row, record_scope: 'regular' }).recordScope, 'regular')
 })
 
 test('contract list mapping uses supplier-contracts image base and contract entry time', () => {
@@ -260,10 +268,10 @@ test('loadRelatedQuotes batches feishu record ids and skips blanks', async () =>
       return { rows: [{ feishu_record_id: 'recv-1', payload: { fields: { 材质: 'S925' } }, final_amount: null }] }
     },
   }
-  const related = await loadRelatedQuotes(pool, [' recv-1 ', '', null, 'recv-1'])
+  const related = await loadRelatedQuotes(pool as unknown as Pool, [' recv-1 ', '', null, 'recv-1'])
   assert.deepEqual(queries, [[['recv-1']]])
   assert.equal((related.get('recv-1')?.payload as { fields?: { 材质?: string } } | undefined)?.fields?.材质, 'S925')
-  assert.equal((await loadRelatedQuotes(pool, ['', null])).size, 0)
+  assert.equal((await loadRelatedQuotes(pool as unknown as Pool, ['', null])).size, 0)
   assert.equal(queries.length, 1)
   assert.equal(await loadRelatedQuote(pool as never, '   '), null)
 })
@@ -307,8 +315,8 @@ test('labor detail material and style prefer saved payload over related jewelry 
   assert.equal(legacyDetail.style, '套链（链条+吊坠）')
   assert.equal(legacyDetail.castingWeight, '2.5')
   assert.equal(legacyRow.fields.材质, 'S925银')
-  assert.equal(mapLaborDetail({ ...row, fields: {} }, { payload: { fields: { 材质: 'S925银' } } }).material, 'S925')
-  assert.equal(mapLaborDetail({ ...row, fields: {} }, { calculation_inputs: { inputs: { fields: { 材质: 'S925银' } } } }).material, 'S925')
+  assert.equal(mapLaborDetail({ ...row, fields: {} }, { payload: { fields: { 材质: 'S925银' } }, final_amount: null }).material, 'S925')
+  assert.equal(mapLaborDetail({ ...row, fields: {} }, { payload: {}, final_amount: null, calculation_inputs: { inputs: { fields: { 材质: 'S925银' } } } }).material, 'S925')
 })
 
 test('labor and contract list mapping use SQL list_material and list_style when payload is empty', () => {

@@ -3,6 +3,7 @@ import type { WorkspaceListTimeCursor } from './workspaceListModel'
 import { contractStatusOptions, displayContractStatus } from './contractStatus'
 
 export type LaborQueueResponse = {
+  testTotal?: number
   records: LaborListRecord[]
   summary: { total: number; byStatus: Record<string, number>; byCategory?: Record<string, number> }
   total?: number
@@ -59,6 +60,8 @@ export type LaborListRecord = {
 }
 
 export type LaborDetail = Omit<LaborListRecord, 'purchaseCost' | 'plateFee' | 'finalPlateFee'> & {
+  recordScope?: 'regular' | 'test'
+  fieldSaveToken?: string
   canCompleteProductionSupplier?: boolean
   recognitionResult?: string | null
   recognitionDetails?: Array<{ key: string; label: string; value: string; itemIndex?: number; itemCount?: number; imageUrl?: string }>
@@ -103,6 +106,7 @@ function laborField(id: string, label: string, type: WorkspaceField['type'], wid
 }
 
 export const laborFields: WorkspaceField[] = [
+  laborField('laborStatus', '状态', 'status', 184, { options: laborStatusOptions }),
   laborField('image', '产品图', 'image', 132),
   laborField('materialStyle', '材质·款式', 'text', 176),
   laborField('sku', 'SKU', 'text', 160),
@@ -114,8 +118,6 @@ export const laborFields: WorkspaceField[] = [
   laborField('quantity', '下单数量', 'number', 96),
   laborField('orderType', '订单类型', 'text', 128, { options: ['大货', '样品'] }),
   laborField('laborType', '工费类型', 'text', 128, { options: laborTypeOptions }),
-  laborField('laborStatus', '流程状态', 'status', 128, { options: laborStatusOptions }),
-  laborField('orderStatus', '下单状态', 'status', 128, { options: orderStatusOptions }),
   laborField('salesperson', '业务员', 'person', 128),
   laborField('quoter', '报价员', 'person', 128),
   laborField('finalAmount', '最终价格', 'number', 128),
@@ -129,7 +131,8 @@ export const laborFields: WorkspaceField[] = [
 ]
 
 export const defaultLaborColumnOrder = laborFields.map((field) => field.id)
-export const defaultLaborVisibleFields = ['image', 'materialStyle', 'sku', 'relatedQuoteId', 'legacyLaborId', 'productionRequirements', 'supplier', 'supplierNotes', 'orderType', 'laborType', 'laborStatus', 'orderStatus', 'salesperson', 'quoter', 'finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee', 'createdAt', 'updatedAt']
+export const defaultLaborVisibleFields = ['laborStatus', 'image', 'materialStyle', 'sku', 'relatedQuoteId', 'legacyLaborId', 'productionRequirements', 'supplier', 'supplierNotes', 'orderType', 'laborType', 'salesperson', 'quoter', 'finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee', 'createdAt', 'updatedAt']
+export const laborFilterFields = [...laborFields, laborField('orderStatus', '下单状态', 'status', 128, { options: orderStatusOptions })]
 export const laborColumnStorageKey = 'aibj.labor-table-columns.v2'
 export const laborFieldById = new Map(laborFields.map((field) => [field.id, field]))
 

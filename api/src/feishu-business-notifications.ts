@@ -10,8 +10,10 @@ import { loadProductionNotificationContexts } from './production-notification-co
 import { productionNotificationPresentation } from './production-notification-presentation.js'
 import { getDataTablePermissions } from './data-table-permissions.js'
 import { SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config.js'
+import { suppressTestRecordDelivery, testRecordNotificationDeliverySql } from './test-record-notification-delivery.js'
 
 type BusinessNotification = {
+  test_record_delivery_allowed?: boolean
   notification_type: string
   recipient_union_id: string
   title: string
@@ -31,7 +33,8 @@ function productionNotificationUrl(config: AppConfig, notification: BusinessNoti
 
 export async function sendBusinessNotification(pool: Pool, config: AppConfig, notificationId: string, allowedTypes?: string[]) {
   const result = await pool.query<BusinessNotification>(
-    `SELECT recipient_union_id, title, body, entity_id, created_at, CASE entity_type
+    `SELECT ${testRecordNotificationDeliverySql('notifications')} AS test_record_delivery_allowed,
+       recipient_union_id, title, body, entity_id, created_at, CASE entity_type
          WHEN 'quote' THEN ${businessRecordIdSql('quotation', 'notifications.entity_id')}
          WHEN 'production_order' THEN ${businessRecordIdSql('production', 'notifications.entity_id')}
          WHEN 'labor_fee_confirmation' THEN ${businessRecordIdSql('labor', 'notifications.entity_id')}
@@ -45,6 +48,7 @@ export async function sendBusinessNotification(pool: Pool, config: AppConfig, no
   )
   const notification = result.rows[0]
   if (!notification) throw new Error('notification_not_found')
+  if (await suppressTestRecordDelivery(pool, notificationId, notification.test_record_delivery_allowed)) return null
   let messageId = notification.feishu_message_id
   if (!messageId) {
     if (notification.notification_type.startsWith('supplier.roster.')

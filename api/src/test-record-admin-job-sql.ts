@@ -1,0 +1,102 @@
+import { unscopedNotificationAlertSql } from './test-record-bypass-sql.js'
+import { operationsSyncRecordVisibleSql } from './test-record-operations-log-sql.js'
+import { testRecordListSql } from './test-record-scope.js'
+
+function operationalJobSql(type: string) {
+  return `(${type} IN ('noop', 'feishu.role.sync', 'feishu.contact.sync', 'feishu.reference.sync',
+    'feishu.reference.write', 'feishu.pearl_price.sync', 'supplier.roster.duplicates.check',
+    'ops.disk.retention', 'ops.health.check', 'ops.database.check')
+    OR ${type} LIKE 'feishu.access_request.%' OR ${type} ~ '^(service|health|database)[.]')`
+}
+
+function allMatchesFormalSql(table: string, alias: string, match: string) {
+  return `(EXISTS (SELECT 1 FROM ${table} ${alias} WHERE ${match})
+    AND NOT EXISTS (SELECT 1 FROM ${table} ${alias} WHERE ${match} AND NOT (${testRecordListSql(alias)})))`
+}
+
+function businessReferenceSql(type: string, id: string, table = 'NULL::text', base = 'NULL::text') {
+  const quoteMatch = `(job_q.id::text = ${id} OR (job_q.feishu_record_id = ${id}
+    AND (${table} IS NULL OR EXISTS (SELECT 1 FROM feishu_record_links job_link
+      WHERE job_link.entity_type = 'quote' AND job_link.entity_id = job_q.id
+        AND job_link.record_id = ${id} AND job_link.table_id = ${table}
+        AND (${base} IS NULL OR job_link.app_token = ${base})))))`
+  const productionQuoteMatch = `(job_pq.id::text = ${id}
+    OR (job_pq.feishu_record_id = ${id} AND (${table} IS NULL OR job_pq.source_table_id = ${table})
+      AND (${base} IS NULL OR job_pq.source_base_token = ${base})))`
+  return `CASE ${type}
+    WHEN 'quote' THEN ${allMatchesFormalSql('quotes', 'job_q', quoteMatch)}
+    WHEN 'production_order' THEN ${allMatchesFormalSql('production_orders', 'job_po',
+      `(job_po.id::text = ${id} OR job_po.feishu_record_id = ${id})`)}
+    WHEN 'production_quote' THEN ${allMatchesFormalSql('production_quotes', 'job_pq', productionQuoteMatch)}
+    WHEN 'labor_fee_confirmation' THEN EXISTS (
+      SELECT 1 FROM labor_fee_confirmations job_l JOIN production_quotes job_pq ON job_pq.id = job_l.production_quote_id
+      WHERE job_l.id::text = ${id} AND ${testRecordListSql('job_pq')})
+    WHEN 'supplier_contract' THEN EXISTS (
+      SELECT 1 FROM supplier_contracts job_c JOIN production_quotes job_pq ON job_pq.id = job_c.production_quote_id
+      WHERE job_c.id::text = ${id} AND ${testRecordListSql('job_pq')})
+    ELSE FALSE END`
+}
+
+function payloadReferencesSql(payload: string, jobType: string) {
+  const recordType = `CASE
+    WHEN ${jobType} LIKE 'feishu.new_quote.%' THEN 'production_quote'
+    WHEN ${jobType} LIKE 'feishu.production_order.%' THEN 'production_order'
+    WHEN ${jobType} LIKE 'feishu.quote.%' OR ${jobType} = 'quote.recognition.timeout' THEN 'quote'
+    WHEN ${jobType} IN ('feishu.role.sync','feishu.reference.sync','feishu.reference.write','feishu.pearl_price.sync')
+      THEN 'non_business'
+    ELSE 'unknown' END`
+  const fields = [
+    ['quoteId', 'quote'], ['orderId', 'production_order'], ['productionOrderId', 'production_order'],
+    ['productionQuoteId', 'production_quote'], ['laborFeeConfirmationId', 'labor_fee_confirmation'],
+    ['laborId', 'labor_fee_confirmation'], ['contractId', 'supplier_contract'], ['supplierContractId', 'supplier_contract'],
+    ['notificationId', 'notification'], ['outboxId', 'outbox'], ['syncRecordId', 'sync_record'],
+    ['exportId', 'contract_export'], ['exportRecordId', 'contract_export'],
+    ['aggregateId', 'unknown'], ['jobId', 'unknown'], ['saveRecordId', 'unknown'],
+  ]
+  return `SELECT field.kind, field.id, NULL::text AS table_id, NULL::text AS app_token
+    FROM (VALUES ${fields.map(([key, kind]) => `('${kind}', ${payload}->>'${key}')`).join(',')}) field(kind,id)
+    UNION ALL SELECT ${recordType}, ${payload}->>'recordId',
+      NULLIF(${payload}->>'tableId', ''), NULLIF(${payload}->>'appToken', '')`
+}
+
+/** Ordinary diagnostics require every supplied business association to be formal.
+ * Missing/unknown business associations cannot justify returning their saved raw error.
+ * Service health and queue totals are separate; a task type alone never proves a linked test record is safe.
+ */
+export function adminJobVisibleSql(alias: string) {
+  const type = `${alias}.job_type`
+  const payload = `${alias}.payload`
+  const notificationBusiness = businessReferenceSql('job_n.entity_type', 'job_n.entity_id::text')
+  const business = businessReferenceSql('job_ref.kind', 'job_ref.id', 'job_ref.table_id', 'job_ref.app_token')
+  return `(SELECT (count(*) > 0 OR ${operationalJobSql(type)})
+    AND COALESCE(bool_and(CASE job_ref.kind
+      WHEN 'non_business' THEN TRUE
+      WHEN 'outbox' THEN EXISTS (SELECT 1 FROM outbox_messages job_ob WHERE job_ob.id::text = job_ref.id)
+      WHEN 'notification' THEN EXISTS (SELECT 1 FROM notifications job_n
+        WHERE job_n.id::text = job_ref.id AND NOT (${unscopedNotificationAlertSql('job_n')})
+          AND (${notificationBusiness}
+            OR (job_n.entity_id IS NULL AND job_n.notification_type ~ '^(ops|service|health|database)[.]')
+            OR (job_n.entity_type NOT IN ('quote','production_order','labor_fee_confirmation','supplier_contract')
+              AND job_n.notification_type LIKE 'supplier.roster.%')))
+      WHEN 'sync_record' THEN EXISTS (SELECT 1 FROM feishu_sync_records job_sync
+        WHERE job_sync.id::text = job_ref.id AND (${operationsSyncRecordVisibleSql('job_sync')}))
+      WHEN 'contract_export' THEN EXISTS (SELECT 1 FROM contract_export_records job_e
+        WHERE job_e.id::text = job_ref.id
+          AND EXISTS (SELECT 1 FROM contract_export_items job_i WHERE job_i.export_id = job_e.id)
+          AND NOT EXISTS (SELECT 1 FROM contract_export_items job_i
+            LEFT JOIN production_quotes job_pq ON job_pq.id = job_i.production_quote_id
+            WHERE job_i.export_id = job_e.id AND (job_pq.id IS NULL OR NOT (${testRecordListSql('job_pq')}))))
+      ELSE ${business} END), TRUE)
+    FROM (
+      ${payloadReferencesSql(payload, type)}
+      UNION ALL
+      SELECT CASE WHEN ${operationalJobSql(type)}
+        AND job_o.aggregate_type IN ('reference','reference_record','user','role','access_request','service_health','database')
+        THEN 'non_business' ELSE job_o.aggregate_type END, job_o.aggregate_id::text, NULL::text, NULL::text
+        FROM outbox_messages job_o WHERE job_o.id::text = ${payload}->>'outboxId'
+      UNION ALL
+      SELECT nested.kind, nested.id, nested.table_id, nested.app_token FROM outbox_messages job_o
+        CROSS JOIN LATERAL (${payloadReferencesSql('job_o.payload', type)}) nested
+        WHERE job_o.id::text = ${payload}->>'outboxId'
+    ) job_ref WHERE NULLIF(BTRIM(job_ref.id), '') IS NOT NULL)`
+}

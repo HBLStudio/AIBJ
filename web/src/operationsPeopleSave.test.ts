@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import type { PersonnelWorkspaceScopes } from '../../shared/workspace-scopes'
 import {
   collectDirtyPersonnelSaves,
   orderedPersonnelSaveSteps,
@@ -82,4 +83,68 @@ test('batch error keeps successful saves and names the failures', () => {
     '保存失败：向太琴（不能取消最后一个超级管理员。）',
   )
   assert.equal(personnelBatchErrorMessage(2, []), null)
+})
+
+test('scope-only edits travel with current roles in the atomic role save step', () => {
+  const person = user({
+    unionId: 'scope-reader', name: '范围测试人员',
+    roles: [{ code: 'workspace_reader', name: '仅阅读' }],
+    workspaceScopes: { read: ['production'], edit: [] },
+  })
+  const changes = collectDirtyPersonnelSaves([person], {}, {}, {
+    'scope-reader': { read: ['quotation', 'production'], edit: [] },
+  })
+  assert.equal(changes.length, 1)
+  assert.deepEqual(changes[0].roleCodes, ['workspace_reader'])
+  assert.deepEqual(changes[0].workspaceScopes, { read: ['quotation', 'production'], edit: [] })
+  assert.deepEqual(orderedPersonnelSaveSteps(changes).roles[0].workspaceScopes, changes[0].workspaceScopes)
+  assert.match(personSaveMessage(changes, []), /珠宝报价、生产数据/)
+})
+
+test('a new scoped role without a scope remains empty instead of granting all workspaces', () => {
+  const person = user({ unionId: 'new-reader', name: '新阅读人员' })
+  const [change] = collectDirtyPersonnelSaves([person], { 'new-reader': ['sales', 'workspace_reader'] }, {})
+  assert.deepEqual(change.workspaceScopes, { read: [], edit: [] })
+  assert.match(personSaveMessage([change], []), /未配置/)
+})
+
+test('scope order alone is not dirty and successful server values settle the draft', () => {
+  const person = user({
+    unionId: 'editor', name: '编辑人员',
+    roles: [{ code: 'workspace_reader', name: '仅阅读' }, { code: 'workspace_editor', name: '可编辑' }],
+    workspaceScopes: { read: ['quotation', 'production'], edit: ['production'] },
+  })
+  assert.deepEqual(collectDirtyPersonnelSaves([person], {}, {}, {
+    editor: { read: ['production', 'quotation'], edit: ['production'] },
+  }), [])
+  const drafts: Record<string, PersonnelWorkspaceScopes> = { editor: { read: ['quotation', 'production'], edit: ['quotation', 'production'] } }
+  const first = collectDirtyPersonnelSaves([person], {}, {}, drafts)
+  assert.equal(first.length, 1)
+  assert.deepEqual(collectDirtyPersonnelSaves([person], {}, {}, drafts), first, 'a failed save must keep the same retry payload')
+  assert.deepEqual(collectDirtyPersonnelSaves([{ ...person, workspaceScopes: drafts.editor }], {}, {}, drafts), [])
+})
+
+test('explicitly clearing every scope is saved instead of falling back to previous grants', () => {
+  const person = user({
+    unionId: 'clear', name: '清空范围',
+    roles: [{ code: 'workspace_reader', name: '仅阅读' }],
+    workspaceScopes: { read: ['contract'], edit: [] },
+  })
+  const [change] = collectDirtyPersonnelSaves([person], {}, {}, { clear: { read: [], edit: [] } })
+  assert.deepEqual(change.workspaceScopes, { read: [], edit: [] })
+  assert.deepEqual(change.roleCodes, ['workspace_reader'])
+})
+
+test('removing a scoped role clears its saved scope without making a successful response dirty again', () => {
+  const person = user({
+    unionId: 'remove', name: '移除阅读身份',
+    roles: [{ code: 'workspace_reader', name: '仅阅读' }, { code: 'workspace_editor', name: '可编辑' }],
+    workspaceScopes: { read: ['quotation'], edit: ['production'] },
+  })
+  const roles = { remove: ['workspace_editor'] }
+  const scopes = { remove: person.workspaceScopes! }
+  const [change] = collectDirtyPersonnelSaves([person], roles, {}, scopes)
+  assert.deepEqual(change.workspaceScopes, { read: [], edit: ['production'] })
+  const saved = { ...person, roles: [{ code: 'workspace_editor', name: '可编辑' }], workspaceScopes: change.workspaceScopes }
+  assert.deepEqual(collectDirtyPersonnelSaves([saved], roles, {}, scopes), [])
 })

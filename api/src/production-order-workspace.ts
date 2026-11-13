@@ -156,7 +156,8 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       await getProductionSameOwnerPolicy(pool, session, roles, currentKeys))
     const recordRoles = access.roles
     const actionKeys = access.actionKeys
-    const canSeeSupplier = roles.has('super_admin') || !roles.has('sales') || Boolean(access.sameOwnerAccess)
+    const workspaceEditor = roles.has('workspace_editor')
+    const canSeeSupplier = roles.has('super_admin') || roles.has('workspace_reader') || workspaceEditor || !roles.has('sales') || Boolean(access.sameOwnerAccess)
     // Business users only receive the follower SKU after procurement has issued the order.
     const canSeeFollowerSku = canSeeSupplier || Boolean(row.contract_exported_at)
     const finalFromCad = productionFinalCadActive(row, row.payload ?? {})
@@ -201,6 +202,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       isSalesOwner,
       isAssignedFollower,
       sameOwnerFollower,
+      workspaceEditor,
       workflowStatus: productionListStatus(statusInput),
     })
     const actionCapabilities = productionDetailActionCapabilities({ isSuperAdmin, isSalesOwner, isAssignedFollower })
@@ -230,8 +232,9 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       canSeeSupplier,
       followerSkuVisible: canSeeFollowerSku,
       ...fieldPermissions,
-      canEditAcrossWorkflow: sameOwnerFollower,
-      canEditMabangOrder: productionMabangNumberEditable({ salesPolicy: actionKeys.has('production.order.edit_sales'), isSuperAdmin, isSalesOwner }),
+      canEditAcrossWorkflow: sameOwnerFollower || workspaceEditor,
+      workspaceEditor,
+      canEditMabangOrder: productionMabangNumberEditable({ salesPolicy: actionKeys.has('production.order.edit_sales'), isSuperAdmin: isSuperAdmin || workspaceEditor, isSalesOwner }),
       cadResult: row.cad_result,
       cadConfirmedAt: row.cad_confirmed_at,
       sampleResult: row.sample_result,

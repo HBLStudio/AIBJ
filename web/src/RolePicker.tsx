@@ -24,6 +24,7 @@ export function RolePicker({
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({})
   const rootRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const selected = normalizePersonnelRoleCodes(value)
   useEffect(() => {
     if (!open) return
@@ -31,9 +32,10 @@ export function RolePicker({
       const target = event.target as Node
       if (!rootRef.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false)
     }
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { setOpen(false); triggerRef.current?.focus() } }
     window.addEventListener('mousedown', close)
     window.addEventListener('keydown', escape)
+    menuRef.current?.querySelector<HTMLInputElement>('input')?.focus()
     return () => { window.removeEventListener('mousedown', close); window.removeEventListener('keydown', escape) }
   }, [open])
   useLayoutEffect(() => {
@@ -75,7 +77,7 @@ export function RolePicker({
     })}
   </div>, document.body) : null
   return <div ref={rootRef} className="relative w-44">
-    <button type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={ariaLabel} title={summary} disabled={disabled} onClick={() => { if (!disabled) setOpen((current) => !current) }} className="flex h-8 w-full items-center gap-2 rounded-md border border-[#dce5e6] bg-white px-2 text-left text-xs text-[#40525b] hover:border-[#8fbcb0] disabled:cursor-not-allowed disabled:bg-[#f8fafb] disabled:opacity-50">
+    <button ref={triggerRef} type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={ariaLabel} title={summary} disabled={disabled} onClick={() => { if (!disabled) setOpen((current) => !current) }} className="flex h-9 w-full items-center gap-2 rounded-md border border-[#dce5e6] bg-white px-2 text-left text-sm text-[#40525b] hover:border-[#8fbcb0] disabled:cursor-not-allowed disabled:bg-[#f8fafb] disabled:opacity-50">
       <span className={`min-w-0 flex-1 truncate ${selected.length ? 'text-[#40525b]' : 'text-[#607078]'}`}>{summary}</span>
       <ChevronDown size={14} className="ml-auto shrink-0 text-[#607078]" />
     </button>

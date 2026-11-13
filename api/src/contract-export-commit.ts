@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { contractExportDenial } from '../../shared/contract-export-access.js'
-import { CONTRACT_ISSUE_STATUSES, applyContractVisibility, effectiveContractStatus } from './contract-access.js'
+import { CONTRACT_ISSUE_STATUSES, applyContractVisibility, contractCanExport, contractJobRoles, effectiveContractStatus, loadVisibleContractRows } from './contract-access.js'
 import { insertContractExportArchive, persistContractExportFile } from './contract-export-records.js'
 import { insertContractSaveRecord } from './contract-save-records.js'
 import { insertNewQuoteFieldUpdate } from './labor-outbox.js'
@@ -12,7 +12,8 @@ import { applyProductionContractExportStatus, enqueueProductionOrderFieldUpdate 
 import { productionProcurementOrderedAtFields } from './production-order-fields.js'
 import { lockProductionOrdersByQuoteIds } from './production-labor-entry.js'
 import { contractFromSql } from './labor-list-query.js'
-import { contractBusinessIdJoinSql, contractSelect, relatedQuoteBusinessJoinSql, type LaborQueryRow } from './labor-workspace-access.js'
+import { contractBusinessIdJoinSql, contractSelect, getContractWorkspaceRoles, relatedQuoteBusinessJoinSql, type LaborQueryRow } from './labor-workspace-access.js'
+import { hasPolicyAction } from './permission-policies.js'
 import { ContractExportError } from './contract-export-errors.js'
 
 export function sameContractExportSnapshot(previous: LaborQueryRow[], locked: LaborQueryRow[]) {
@@ -36,6 +37,7 @@ export async function persistAndIssueContractExport(
   workbook: { buffer: Buffer; fileName: string },
   exportedAt: Date,
 ) {
+  if (!contractCanExport(input.roles)) throw new ContractExportError('contract_export_forbidden', 403)
   const writtenPaths: string[] = []
   const client = await pool.connect()
   const issuedProductionRecordIds: string[] = []
@@ -49,7 +51,7 @@ export async function persistAndIssueContractExport(
       "pq.labor_status = '审核通过'",
     ]
     const values: Array<string | number | string[]> = [resolved.map((row) => row.id)]
-    applyContractVisibility(conditions, values, input.roles as never, input.unionId)
+    applyContractVisibility(conditions, values, contractJobRoles(input.roles) as never, input.unionId)
     const locked = await client.query<LaborQueryRow>(
       `SELECT ${contractSelect}
          FROM ${contractFromSql}
@@ -59,6 +61,14 @@ export async function persistAndIssueContractExport(
         FOR UPDATE OF pq, c`,
       values,
     )
+    const session = { ...input, name: '' }
+    const currentRoles = contractJobRoles(await getContractWorkspaceRoles(client as unknown as Pool, session))
+    if (!contractCanExport(currentRoles)
+      || !await hasPolicyAction(client as unknown as Pool, session, 'contract', 'contract.export')) {
+      throw new ContractExportError('contract_export_forbidden', 403)
+    }
+    const visible = await loadVisibleContractRows(client as unknown as Pool, resolved.map(row => row.id), currentRoles as never, input.unionId)
+    if (!sameContractExportSnapshot(resolved, visible)) throw new ContractExportError('contract_export_changed', 409)
     if (!sameContractExportSnapshot(resolved, locked.rows)) {
       throw new ContractExportError('contract_export_changed', 409)
     }

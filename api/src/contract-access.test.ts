@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { testRecordListSql } from './test-record-scope.js'
 import {
   applyContractVisibility,
   CONTRACT_EXPORTABLE_STATUSES,
@@ -34,7 +35,7 @@ test('purchaser visibility is scoped to purchaser_union_id; super admin is not',
   const adminConditions: string[] = []
   const adminValues: Array<string | number | string[]> = []
   applyContractVisibility(adminConditions, adminValues, new Set(['super_admin']), 'on-admin')
-  assert.deepEqual(adminConditions, [])
+  assert.deepEqual(adminConditions, [testRecordListSql('pq')])
   assert.deepEqual(adminValues, [])
 })
 

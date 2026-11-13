@@ -4,7 +4,7 @@ import { calculateQuoteCost, normalizeQuoteCalculationRows, quoteCostFieldsWithD
 import { laborRelatedCalculationFields, laborWorkingMaterialStyle } from './labor-material.js'
 import { laborSpecFields, withSemiFinishedWeightPayload } from './labor-quote-details.js'
 import { insertLaborSaveRecord } from './labor-save-records.js'
-import type { LaborQueryRow, WorkspaceRole } from './labor-workspace-access.js'
+import { getWorkspaceRoles, laborJobRoles, type LaborQueryRow, type WorkspaceRole } from './labor-workspace-access.js'
 import { lockLaborDetailTarget } from './labor-detail-target.js'
 import { laborRelatedQuoteId, loadRelatedQuote } from './labor-workspace-map.js'
 import { payloadFields } from './new-quote-fields.js'
@@ -13,11 +13,13 @@ import { parseRows, snapshotReferences } from './quote-details.js'
 import { laborCanSync, laborSyncCastingWeight, laborSyncPairError } from './labor-sync-utils.js'
 import { quoteSyncFields } from './quote-sync-fields.js'
 import { copySyncNotes, loadSyncNotes, type SyncNoteViewer } from './quote-sync-notes.js'
+import { assertLockedLaborSourceScope, lockLaborTransferRecords } from './labor-transfer-scope.js'
+import { hasPolicyAction } from './permission-policies.js'
 
 export async function applyLaborSyncFromSource(
   pool: Pool,
   input: {
-    session: { userId: string | null; unionId: string }
+    session: { userId: string | null; unionId: string; actingAsRole?: string | null }
     roles: Set<WorkspaceRole>
     row: LaborQueryRow
     material: string
@@ -34,10 +36,14 @@ export async function applyLaborSyncFromSource(
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
-    const target = await lockLaborDetailTarget(client, input.row, input.roles, input.session.unionId)
-    if (!laborCanSync(input.roles, target.labor_status, {
+    await lockLaborTransferRecords(client, input.row.production_quote_id, input.sourceId)
+    const roles = laborJobRoles(await getWorkspaceRoles(client as unknown as Pool, input.session))
+    if (!await hasPolicyAction(client as unknown as Pool, input.session, 'labor', 'labor.save')) throw new Error('labor_status_changed')
+    const target = await lockLaborDetailTarget(client, input.row, roles, input.session.unionId)
+    if (!laborCanSync(roles, target.labor_status, {
       actorUnionId: input.session.unionId, assignedQuoterUnionId: target.quoter_union_id,
     })) throw new Error('labor_status_changed')
+    await assertLockedLaborSourceScope(client, input.sourceId, target.payload, roles, input.session.unionId)
     const fields = payloadFields(target.payload)
     const relatedId = laborRelatedQuoteId(fields)
     if (relatedId !== laborRelatedQuoteId(payloadFields(input.row.fields))) throw new Error('labor_status_changed')
@@ -84,7 +90,7 @@ export async function applyLaborSyncFromSource(
       JSON.stringify({ fields: nextPayload.fields }),
     ])
     const copiedNotes = await copySyncNotes(client, { type: 'labor', id: input.row.id },
-      await loadSyncNotes(client, { type: 'labor', id: input.sourceId }, input.noteViewer, input.roles))
+      await loadSyncNotes(client, { type: 'labor', id: input.sourceId }, input.noteViewer, roles))
     await insertLaborSaveRecord(client, {
       laborId: input.row.id,
       actorId: input.session.userId,

@@ -79,3 +79,28 @@ test('empty search keeps actual identity, all own roles, and other users except 
   assert.equal(showActualIdentityRow('', currentUser.name), true)
   assert.equal(filterOtherPreviewUsers([previewUser(), { ...previewUser(), unionId: currentUser.unionId, name: currentUser.name }], '', currentUser.unionId).length, 1)
 })
+
+test('own scoped previews retain only the actual person scopes and do not assume all workspaces', () => {
+  const previews = ownRolePreviewsFor({ ...currentUser, workspaceScopes: { read: ['quotation'], edit: ['contract'] } })
+  const reader = previews.find((item) => item.previewRoleCode === 'workspace_reader')
+  const editor = previews.find((item) => item.previewRoleCode === 'workspace_editor')
+  assert.ok(reader)
+  assert.ok(editor)
+  assert.deepEqual(permissionSummaryLabels(selectedPermissionItems(reader)), ['珠宝报价工作台'])
+  assert.deepEqual(permissionSummaryLabels(selectedPermissionItems(editor)), ['合同下单工作台'])
+  const emptyReader = ownRolePreviewsFor(currentUser).find((item) => item.previewRoleCode === 'workspace_reader')
+  assert.ok(emptyReader)
+  assert.deepEqual(selectedPermissionItems(emptyReader), [])
+  assert.equal(previews.some((item) => ['labor_fee_reader', 'production_reader'].includes(item.previewRoleCode ?? '')), false)
+})
+
+test('scoped fallback respects active status and editor read inclusion without adding workflow actions', () => {
+  const editor = previewUser({
+    permissions: [], roles: [{ code: 'workspace_editor', name: '可编辑' }],
+    workspaceScopes: { read: ['labor'], edit: ['contract'] },
+  })
+  assert.deepEqual(selectedPermissionItems(editor), [
+    { workspace: 'contract', actionKey: 'workspace.access', fieldKey: null, effect: 'allow' },
+  ])
+  assert.deepEqual(selectedPermissionItems({ ...editor, isActive: false }), [])
+})

@@ -1,4 +1,22 @@
 import { expect, test, type Page } from '@playwright/test'
+import { owner } from './test-record-scope-fixture'
+
+test('an explicit owner test media page carries its range while the ordinary entry stays regular', async ({ page }) => {
+  const state = await mobileFixture(page)
+  expect(state.requests.every(url => !url.searchParams.has('scope'))).toBe(true)
+  await page.route('**/api/auth/me', route => route.fulfill({ json: { user: {
+    unionId: owner, name: '本人影像验收', roles: [{ code: 'order_follower', name: '跟单员' }],
+  } } }))
+  await page.goto('/production-orders?scope=test')
+  await expect.poll(() => state.requests.at(-1)?.searchParams.get('scope')).toBe('test')
+  const task = page.getByRole('link', { name: /提交大货影像/ }).first()
+  await expect(task).toHaveAttribute('href', /scope=test/)
+  await task.click()
+  await page.getByRole('button', { name: '返回列表', exact: true }).click()
+  await expect.poll(() => state.requests.at(-1)?.searchParams.get('scope')).toBe('test')
+  await page.goto('/production-orders')
+  await expect.poll(() => state.requests.at(-1)?.searchParams.has('scope')).toBe(false)
+})
 
 async function mobileFixture(page: Page, extraTasks = 0, admin = false, design = false) {
   await page.setViewportSize({ width: 390, height: 844 })

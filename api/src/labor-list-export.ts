@@ -11,6 +11,7 @@ import { isStoredFileAssetId, readStoredFileAsset } from './stored-file-asset.js
 import { loadLaborListExportRows, type LaborListExportImageRef } from './labor-list-export-query.js'
 import { createLaborListExportWorkbook, LaborListExportError } from './labor-list-export-workbook.js'
 import { resolveLaborImageDownloadExtra } from './labor-image-download-context.js'
+import { testRecordScopeError } from './test-record-scope.js'
 
 const emptyBody = z.object({}).strict()
 const MAX_CONCURRENT_EXPORTS = 2
@@ -79,10 +80,13 @@ export async function registerLaborListExportRoute(
       if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
       const access = await exportAccess(request, reply, config, pool)
       if (!access) return
-      if (!emptyBody.safeParse(request.body ?? {}).success || Object.keys(request.query as object).length) {
+      if (!emptyBody.safeParse(request.body ?? {}).success || Object.keys(request.query as object).some(key => key !== 'scope')) {
         return reply.code(400).send({ error: 'labor_list_export_invalid' })
       }
       const { session, roles } = access
+      const scope = (request.query as { scope?: unknown }).scope
+      const scopeError = testRecordScopeError(scope, session.unionId)
+      if (scopeError) return reply.code(scopeError.statusCode).send({ error: scopeError.error })
       if (activeUsers.has(session.unionId) || activeUsers.size >= MAX_CONCURRENT_EXPORTS) {
         return reply.code(409).send({ error: 'labor_list_export_busy' })
       }
@@ -92,7 +96,7 @@ export async function registerLaborListExportRoute(
       timer = setTimeout(cancel, dependencies.exportTimeoutMs ?? 840_000)
       request.raw.once('aborted', cancel)
       reply.raw.once('close', cancel)
-      const snapshot = await loadLaborListExportRows(pool, { roles, unionId: session.unionId })
+      const snapshot = await loadLaborListExportRows(pool, { roles, unionId: session.unionId, scope })
       const createWorkbook = dependencies.createWorkbook ?? createLaborListExportWorkbook
       const loadImage = dependencies.loadImage ?? loadLaborListExportImage
       const imageKey = (_record: unknown, index: number) => {

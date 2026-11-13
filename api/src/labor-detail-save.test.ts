@@ -31,6 +31,8 @@ async function fixture(options: {
     if (sql === 'ROLLBACK') { Object.assign(state, structuredClone(before)); inTransaction = false; return { rows: [] } }
     if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'actor-union', user_id: 'actor-id' }] }
     if (sql.includes('FROM role_assignments')) return { rows: [{ code: options.role ?? 'quoter' }] }
+    if (sql.includes('SELECT l.production_quote_id')) return { rows: [{ production_quote_id: 'pq-id' }] }
+    if (sql.includes('SELECT pq.id FROM production_quotes pq')) return { rows: [{ id: 'pq-id' }] }
     if (sql.includes('SELECT DISTINCT po.id')) return { rows: [{ id: 'order-id' }] }
     if (sql.includes('pg_advisory_xact_lock') || sql.includes('SELECT id FROM production_orders')) return { rows: [] }
     if (sql.includes('FOR UPDATE OF pq, l')) {

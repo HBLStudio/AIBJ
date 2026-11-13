@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
 import { contractExportDenial } from '../../shared/contract-export-access.js'
 import { loadContractExportFollowerNames } from './contract-export-people.js'
-import { loadVisibleContractRows, resolveContractRowsByRequestIds } from './contract-access.js'
+import { contractCanExport, contractJobRoles, loadVisibleContractRows, resolveContractRowsByRequestIds } from './contract-access.js'
 import type { LaborQueryRow } from './labor-workspace-access.js'
 import { loadContractExportSupplierNotes } from './contract-export-notes.js'
 import { createSupplierContractWorkbook, type ContractExportImage, type ContractExportImageRef } from './contract-export-workbook.js'
@@ -66,6 +66,8 @@ export async function exportSupplierContracts(
     loadImage?: (attachment: ContractExportImageRef) => Promise<ContractExportImage | null>
   },
 ) {
+  if (!contractCanExport(input.roles)) throw new ContractExportError('contract_export_forbidden', 403)
+  input = { ...input, roles: contractJobRoles(input.roles) }
   const ids = [...new Set(input.recordIds.map((id) => id.trim()).filter(Boolean))]
   if (!ids.length) throw new ContractExportError('contract_export_empty', 400)
   if (ids.length > MAX_CONTRACT_EXPORT_RECORDS) throw new ContractExportError('contract_export_too_many', 400)

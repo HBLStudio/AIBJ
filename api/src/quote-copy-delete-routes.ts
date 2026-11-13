@@ -9,6 +9,7 @@ import { quotePayloadFields } from './quote-payload.js'
 import { enqueueJob } from './job-enqueue.js'
 import { insertQuoteSaveRecord } from './quote-save-records.js'
 import { cancelRecognitionTimeout } from './recognition-watch.js'
+import { canAccessTestRecord, testRecordAccessibleSql } from './test-record-scope.js'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -123,11 +124,12 @@ async function copyQuote(pool: Pool, source: QuoteSource, session: { userId: str
         return requestRow.copied_quote_id
       }
     }
-    // Lock the live source before inserting, so deletion cannot race placement.
-    const liveSource = await client.query('SELECT id FROM quotes WHERE id = $1 AND deleted_at IS NULL FOR SHARE', [source.id])
-    if (!liveSource.rowCount) throw new Error('quote_copy_source_unavailable')
+    // Use the locked payload so a newly marked source cannot escape isolation.
+    const liveSource = await client.query<{ id: string; payload: QuoteSource['payload'] }>('SELECT id, payload FROM quotes WHERE id = $1 AND deleted_at IS NULL FOR SHARE', [source.id])
+    const currentSource = liveSource.rows[0]
+    if (!currentSource || !canAccessTestRecord(currentSource, session.unionId)) throw new Error('quote_copy_source_unavailable')
     const quoteId = randomUUID()
-    const sourcePayload = source.payload && typeof source.payload === 'object' ? structuredClone(source.payload) : { fields: {} }
+    const sourcePayload = currentSource.payload && typeof currentSource.payload === 'object' ? structuredClone(currentSource.payload) : { fields: {} }
     const fields = quotePayloadFields(sourcePayload)
     delete (sourcePayload as { source?: unknown }).source
     const originalFields = sourcePayload.fields && typeof sourcePayload.fields === 'object' && !Array.isArray(sourcePayload.fields) ? sourcePayload.fields : {}
@@ -210,14 +212,14 @@ export async function registerQuoteCopyDeleteRoutes(app: FastifyInstance, config
         const replayId = await loadCopyReplay(pool, idempotencyKey, session.unionId, request.params.recordId)
         if (replayId) {
           const replay = await getQuoteByIdOrFeishu(pool, replayId)
-          if (!replay) return reply.code(409).send({ error: 'quote_copy_replay_unavailable' })
+          if (!replay || !await quoteBelongsToScope(pool, scope, replay)) return reply.code(409).send({ error: 'quote_copy_replay_unavailable' })
           return { quote: quoteRowFromDb(replay) }
         }
       }
       source = await loadAuthorizedQuote(pool, scope, request.params.recordId, 'copy')
       if (!source) return reply.code(404).send({ error: 'quote_copy_forbidden' })
       const copied = await getQuoteByIdOrFeishu(pool, await copyQuote(pool, source, session, config, idempotencyKey))
-      if (!copied) return reply.code(500).send({ error: 'quote_copy_failed' })
+      if (!copied || !await quoteBelongsToScope(pool, scope, copied)) return reply.code(409).send({ error: 'quote_copy_replay_unavailable' })
       return { quote: quoteRowFromDb(copied) }
     }
     catch (error) {
@@ -239,7 +241,7 @@ export async function registerQuoteCopyDeleteRoutes(app: FastifyInstance, config
     let deleted = false
     try {
       await client.query('BEGIN')
-      const result = await client.query(`UPDATE quotes SET deleted_at = now(), sync_status = 'pending' WHERE id = $1 AND status IN ('business_confirmation', 'returned') AND deleted_at IS NULL`, [quote.id])
+      const result = await client.query(`UPDATE quotes SET deleted_at = now(), sync_status = 'pending' WHERE id = $1 AND status IN ('business_confirmation', 'returned') AND deleted_at IS NULL AND ${testRecordAccessibleSql('quotes', session.unionId)}`, [quote.id])
       deleted = Boolean(result.rowCount)
       if (deleted) {
         await cancelRecognitionTimeout(client, quote.id)
@@ -291,12 +293,22 @@ export async function registerQuoteCopyDeleteRoutes(app: FastifyInstance, config
         try {
           const sourceIdentity = await loadQuoteIdentity(pool, recordId)
           const replayId = sourceIdentity ? await loadCopyReplay(pool, copyBatchKey(batchIdempotencyKey, sourceIdentity.id), session.unionId, recordId) : null
-          if (replayId) { copied.push(replayId); continue }
+          if (replayId) {
+            const replay = await getQuoteByIdOrFeishu(pool, replayId)
+            if (replay && await quoteBelongsToScope(pool, scope, replay)) copied.push(replayId)
+            else failed.push(recordId)
+            continue
+          }
         } catch { failed.push(recordId); continue }
       }
       const source = await loadAuthorizedQuote(pool, scope, recordId, 'copy')
       if (!source) { failed.push(recordId); continue }
-      try { copied.push(await copyQuote(pool, source, session, config, batchIdempotencyKey ? copyBatchKey(batchIdempotencyKey, source.id) : null)) } catch { failed.push(recordId) }
+      try {
+        const copiedId = await copyQuote(pool, source, session, config, batchIdempotencyKey ? copyBatchKey(batchIdempotencyKey, source.id) : null)
+        const copy = await getQuoteByIdOrFeishu(pool, copiedId)
+        if (copy && await quoteBelongsToScope(pool, scope, copy)) copied.push(copiedId)
+        else failed.push(recordId)
+      } catch { failed.push(recordId) }
     }
     return { copied, failed }
   })

@@ -7,10 +7,12 @@ import { combinedSaveError, readableApiError } from './errorMessages'
 import { castingWeightFieldValue, parseRecognition, qualityRequirementValue } from './quote-detail-format'
 import { quoteProductSaveReloadsPricing } from './quoteAutoSave'
 import type { QuoteRow, QuoteSyncPreview } from './quoteTypes'
+import { withWorkspaceRecordScope } from './workspaceRecordScope'
 
 export type QuoteDetailSaveState = { canSave: boolean; saving: boolean; save: () => Promise<boolean>; changeSeq?: number; dirtyLabels?: string[] }
 type Setter<T> = Dispatch<SetStateAction<T>>
 type SaveContext = {
+  scope?: string
   globalSaving: boolean
   globalCanSave: boolean
   setGlobalSaving: Setter<boolean>
@@ -33,7 +35,7 @@ type SaveContext = {
   setOperationRecordsRefreshKey: Setter<number>
 }
 
-export async function saveQuoteDetailChanges({ globalSaving, globalCanSave, setGlobalSaving, productDirty, catalogDirty, changedProductFields, catalogPick, syncDraftId, titleId, setSyncDraftId, setSyncPreview, setPricingRefreshKey, setQuote, setPersistedMaterialStyle, productDraft, pricingSave, detailSave, saveProductFields, setCatalogPick, setOperationRecordsRefreshKey }: SaveContext) {
+export async function saveQuoteDetailChanges({ scope, globalSaving, globalCanSave, setGlobalSaving, productDirty, catalogDirty, changedProductFields, catalogPick, syncDraftId, titleId, setSyncDraftId, setSyncPreview, setPricingRefreshKey, setQuote, setPersistedMaterialStyle, productDraft, pricingSave, detailSave, saveProductFields, setCatalogPick, setOperationRecordsRefreshKey }: SaveContext) {
     if (globalSaving) return false
     if (!globalCanSave) return true
     setGlobalSaving(true)
@@ -74,7 +76,7 @@ export async function saveQuoteDetailChanges({ globalSaving, globalCanSave, setG
       }
       if (syncDraftId) {
         try {
-          await requestJsonWithIdempotency(`/api/quotes/${encodeURIComponent(titleId)}/sync-drafts/apply`, {
+          await requestJsonWithIdempotency(withWorkspaceRecordScope(`/api/quotes/${encodeURIComponent(titleId)}/sync-drafts/apply`, scope), {
             method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': syncDraftId }, body: JSON.stringify({ draftId: syncDraftId }),
           })
         } catch (reason) {

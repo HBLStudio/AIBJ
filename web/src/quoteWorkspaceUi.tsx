@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import { Gem } from 'lucide-react'
 import type { QuoteRow } from './quoteTypes'
-import { StatusBadge as Status } from './StatusBadge'
+import { WorkspaceStatusCell } from './WorkspaceStatusCell'
 import { PersonBadge } from './PersonBadge'
 import { formatBeijingDateTime } from './dateTime'
 import { QuoteListProductThumb } from './QuoteListProductThumb'
@@ -47,8 +47,7 @@ export function renderQuoteCell(columnId: QuoteColumnId, quote: QuoteRow, nowMs:
     return <p className="line-clamp-3 whitespace-normal leading-5" title={quote.description}>{quote.description || '未填写'}</p>
   }
   if (columnId === 'customer') return quote.customer || '未填写'
-  if (columnId === 'status') return <Status>{quote.status}</Status>
-  if (columnId === 'orderStatus') return quote.orderStatus ? <Status>{quote.orderStatus}</Status> : <span className="text-[#607078]">—</span>
+  if (columnId === 'status') return <WorkspaceStatusCell workflow={quote.status} order={quote.orderStatus} />
   if (columnId === 'salesperson') return quote.salesperson ? <PersonBadge person={{ name: quote.salesperson, unionId: quote.salespersonUnionId, avatarUrl: quote.salespersonAvatarUrl }} /> : <span className="text-[#607078]">未分配</span>
   if (columnId === 'quoter') return quote.quoter ? <PersonBadge person={{ name: quote.quoter, unionId: quote.quoterUnionId, avatarUrl: quote.quoterAvatarUrl }} /> : <span className="text-[#607078]">未分配</span>
   if (columnId === 'progress') return (

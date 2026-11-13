@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { testRecordListSql } from './test-record-scope.js'
 import {
   applyProductionVisibility,
   canWriteProductionData,
@@ -16,9 +17,9 @@ test('design developers follow assigned orders while quoters retain owner-only s
   const conditions: string[] = []
   const values: Array<string | number | string[]> = []
   applyProductionVisibility(conditions, values, ['design_dev'], 'on_design')
-  assert.match(conditions[0], /salesperson_union_id = \$1 OR/)
-  assert.match(conditions[0], /handler_union_id/)
-  assert.match(conditions[0], /<> '待指派跟单员'/)
+  assert.match(conditions.join(' AND '), /salesperson_union_id = \$1 OR/)
+  assert.match(conditions.join(' AND '), /handler_union_id/)
+  assert.match(conditions.join(' AND '), /<> '待指派跟单员'/)
 })
 
 test('followers can enter the production workspace but cannot create orders', () => {
@@ -36,7 +37,7 @@ test('production reader sees all records and cannot write production data', () =
   const conditions: string[] = []
   const values: Array<string | number | string[]> = []
   applyProductionVisibility(conditions, values, ['production_reader'], 'on_reader')
-  assert.deepEqual(conditions, [])
+  assert.deepEqual(conditions, [testRecordListSql('po')])
   assert.deepEqual(values, [])
 })
 
@@ -50,7 +51,7 @@ test('gray design developers and quoters have owner scope, never all records', a
     const conditions: string[] = []
     const values: Array<string | number | string[]> = []
     applyProductionVisibility(conditions, values, roles, 'on_me')
-    assert.match(conditions[0], /salesperson_union_id = \$1/)
+    assert.match(conditions.join(' AND '), /salesperson_union_id = \$1/)
     assert.deepEqual(values, ['on_me'])
   }
 })
@@ -60,26 +61,26 @@ test('visibility keeps sales to own records and followers to assigned records', 
   const salesConditions: string[] = []
   applyProductionVisibility(salesConditions, sales, ['sales'], 'on_sales')
   assert.deepEqual(sales, ['on_sales'])
-  assert.match(salesConditions[0] ?? '', /salesperson_union_id/)
-  assert.doesNotMatch(salesConditions[0] ?? '', /handler_union_id/)
+  assert.match(salesConditions.join(' AND ') ?? '', /salesperson_union_id/)
+  assert.doesNotMatch(salesConditions.join(' AND ') ?? '', /handler_union_id/)
 
   const follower: Array<string | number | string[]> = []
   const followerConditions: string[] = []
   applyProductionVisibility(followerConditions, follower, ['order_follower'], 'on_follow')
   assert.deepEqual(follower, ['on_follow'])
-  assert.match(followerConditions[0] ?? '', /handler_union_id/)
-  assert.match(followerConditions[0] ?? '', /handler_union_id/)
-  assert.match(followerConditions[0] ?? '', /<> '待指派跟单员' OR po.salesperson_union_id = \$1/)
+  assert.match(followerConditions.join(' AND ') ?? '', /handler_union_id/)
+  assert.match(followerConditions.join(' AND ') ?? '', /handler_union_id/)
+  assert.match(followerConditions.join(' AND ') ?? '', /<> '待指派跟单员' OR po.salesperson_union_id = \$1/)
 
   const both: Array<string | number | string[]> = []
   const bothConditions: string[] = []
   applyProductionVisibility(bothConditions, both, ['sales', 'order_follower'], 'on_me')
-  assert.match(bothConditions[0] ?? '', /OR/)
+  assert.match(bothConditions.join(' AND ') ?? '', /OR/)
 
   const admin: Array<string | number | string[]> = []
   const adminConditions: string[] = []
   applyProductionVisibility(adminConditions, admin, ['super_admin'], 'on_admin')
-  assert.equal(adminConditions.length, 0)
+  assert.deepEqual(adminConditions, [testRecordListSql('po')])
   assert.equal(admin.length, 0)
 })
 
@@ -88,12 +89,12 @@ test('follower visibility requires the assignment step to have been submitted', 
     const conditions: string[] = []
     const values: Array<string | number | string[]> = ['existing-filter']
     applyProductionVisibility(conditions, values, roles, 'on_follow')
-    assert.match(conditions[0], /handler_union_id/)
-    assert.match(conditions[0], /workflow_status/)
-    assert.match(conditions[0], /<> '待指派跟单员'/)
+    assert.match(conditions.join(' AND '), /handler_union_id/)
+    assert.match(conditions.join(' AND '), /workflow_status/)
+    assert.match(conditions.join(' AND '), /<> '待指派跟单员'/)
     assert.deepEqual(values, ['existing-filter', 'on_follow'])
     if (roles.includes('sales')) {
-      assert.match(conditions[0], /salesperson_union_id = \$2 OR \(/)
+      assert.match(conditions.join(' AND '), /salesperson_union_id = \$2 OR \(/)
     }
   }
 })

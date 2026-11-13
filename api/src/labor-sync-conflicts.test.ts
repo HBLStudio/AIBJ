@@ -30,6 +30,10 @@ for (const [change, expectedError] of [
         id: params[0], production_quote_id: `pq-${params[0]}`, fields,
         labor_status: '报价处理', quoter_union_id: 'actor-union',
       }] }
+      if (sql.includes('SELECT l.production_quote_id FROM labor_fee_confirmations')) return {
+        rows: [{ production_quote_id: `pq-${params[0]}` }],
+      }
+      if (sql.includes('FOR SHARE OF pq, l')) return { rows: [{ payload: { fields } }] }
       if (sql.includes('FROM labor_detail_sets')) return { rows: [] }
       if (sql.includes('SELECT payload FROM production_quotes')) return { rows: [{ payload: { fields } }] }
       if (sql.includes('COALESCE(MAX(version)')) return { rows: [{ version: 1 }] }

@@ -88,8 +88,11 @@ async function loadVisibleOrder(
   config: AppConfig,
   session: { userId: string | null; unionId: string; actingAsRole?: string | null },
   recordId: string,
+  forMutation = false,
 ): Promise<VisibleOrder | null> {
-  const roles = await getProductionWorkspaceRoles(pool, session)
+  const assigned = await getProductionWorkspaceRoles(pool, session)
+  // Full-read roles do not grant comment writes, including on historical own comments.
+  const roles = forMutation ? new Set([...assigned].filter(role => canWriteProductionData([role]))) : assigned
   if (!hasProductionWorkspaceAccess(roles)) return null
   const conditions = ['po.deleted_at IS NULL', productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY), '(po.id::text = $1 OR po.feishu_record_id = $1)']
   const values: Array<string | number | string[]> = [recordId]
@@ -146,7 +149,7 @@ export async function registerProductionOrderCommentRoutes(app: FastifyInstance,
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     if (!canWriteProductionData(await getProductionWorkspaceRoles(pool, session))) return reply.code(403).send({ error: 'production_order_read_only' })
     if (!request.isMultipart()) return reply.code(400).send({ error: 'multipart_required' })
-    const order = await loadVisibleOrder(pool, config, session, request.params.orderId)
+    const order = await loadVisibleOrder(pool, config, session, request.params.orderId, true)
     if (!order) return reply.code(404).send({ error: 'production_order_not_found' })
     let body = ''
     let commentType: CommentType = 'general'
@@ -244,7 +247,7 @@ export async function registerProductionOrderCommentRoutes(app: FastifyInstance,
     if (!canWriteProductionData(await getProductionWorkspaceRoles(pool, session))) return reply.code(403).send({ error: 'production_order_read_only' })
     const nextType = parseRequiredCommentType(request.body?.commentType)
     if (!nextType) return reply.code(400).send({ error: 'invalid_comment_type' })
-    const order = await loadVisibleOrder(pool, config, session, request.params.orderId)
+    const order = await loadVisibleOrder(pool, config, session, request.params.orderId, true)
     if (!order) return reply.code(404).send({ error: 'production_order_not_found' })
     const updated = await updateOwnedCommentType(pool, {
       table: 'production_order_comments',
@@ -267,7 +270,7 @@ export async function registerProductionOrderCommentRoutes(app: FastifyInstance,
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     if (!canWriteProductionData(await getProductionWorkspaceRoles(pool, session))) return reply.code(403).send({ error: 'production_order_read_only' })
     if (!request.isMultipart()) return reply.code(400).send({ error: 'multipart_required' })
-    const order = await loadVisibleOrder(pool, config, session, request.params.orderId)
+    const order = await loadVisibleOrder(pool, config, session, request.params.orderId, true)
     if (!order) return reply.code(404).send({ error: 'production_order_not_found' })
     let body = ''
     let mentions: MentionInput[] = []
@@ -344,7 +347,7 @@ export async function registerProductionOrderCommentRoutes(app: FastifyInstance,
     if (!session) return reply.code(401).send({ error: 'unauthenticated' })
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     if (!canWriteProductionData(await getProductionWorkspaceRoles(pool, session))) return reply.code(403).send({ error: 'production_order_read_only' })
-    const order = await loadVisibleOrder(pool, config, session, request.params.orderId)
+    const order = await loadVisibleOrder(pool, config, session, request.params.orderId, true)
     if (!order) return reply.code(404).send({ error: 'production_order_not_found' })
     const withdrawn = await withdrawOwnedComment(pool, {
       table: 'production_order_comments',

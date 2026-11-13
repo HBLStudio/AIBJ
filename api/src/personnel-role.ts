@@ -1,5 +1,7 @@
 import type { Pool } from 'pg'
 import { parsePersonnelRoleCodes, type PersonnelRoleCode } from '../../shared/roles.js'
+import { isScopedWorkspaceRole, parsePersonnelWorkspaceScopes, workspaceScopesForRoles, type PersonnelWorkspaceScopes } from '../../shared/workspace-scopes.js'
+import { loadPersonnelWorkspaceScopes, replacePersonnelWorkspaceScopes } from './personnel-workspace-scopes.js'
 
 export class PersonnelRoleError extends Error {
   constructor(readonly code: string) {
@@ -46,9 +48,9 @@ type UserRow = {
   gray_enabled: boolean
 }
 
-async function loadUserByUnionId(client: Queryable, unionId: string) {
+async function loadUserByUnionId(client: Queryable, unionId: string, lock = false) {
   const result = await client.query<UserRow>(
-    `SELECT id, name, is_active, default_quoter_union_id, gray_enabled FROM users WHERE feishu_union_id = $1`,
+    `SELECT id, name, is_active, default_quoter_union_id, gray_enabled FROM users WHERE feishu_union_id = $1${lock ? ' FOR UPDATE' : ''}`,
     [unionId],
   )
   return result.rows[0] ?? null
@@ -68,12 +70,12 @@ async function loadAssignableDefaultQuoter(client: Queryable, unionId: string) {
   return row ? { unionId: row.union_id, name: row.name, avatarUrl: row.avatar_url ?? null } : null
 }
 
-async function loadAssignedRoles(client: Queryable, userId: string) {
+async function loadAssignedRoles(client: Queryable, userId: string, includeInactive = false) {
   const result = await client.query<AssignedRole>(
     `SELECT r.code, r.name
        FROM role_assignments ra
        JOIN roles r ON r.id = ra.role_id
-      WHERE ra.user_id = $1 AND ra.is_active = true
+      WHERE ra.user_id = $1${includeInactive ? '' : ' AND ra.is_active = true'}
       ORDER BY r.code`,
     [userId],
   )
@@ -121,34 +123,39 @@ function sameRoles(roles: AssignedRole[], roleCodes: PersonnelRoleCode[]) {
 
 export async function assignPersonnelRole(
   pool: Pool,
-  input: { unionId: string; roleCodes: string[]; actorUserId: string },
+  input: { unionId: string; roleCodes: string[]; actorUserId: string; workspaceScopes?: PersonnelWorkspaceScopes },
 ) {
   const nextCodes = parsePersonnelRoleCodes(input.roleCodes)
   if (!nextCodes) throw new PersonnelRoleError('admin_role_invalid')
-
-  const user = await loadUserByUnionId(pool, input.unionId)
-  if (!user) throw new PersonnelRoleError('admin_user_not_found')
-  const currentRoles = await loadAssignedRoles(pool, user.id)
-  if (sameRoles(currentRoles, nextCodes)) {
-    return { unionId: input.unionId, name: user.name, isActive: user.is_active, roles: currentRoles }
-  }
-
-  const removingSuperAdmin = currentRoles.some((item) => item.code === 'super_admin') && !nextCodes.includes('super_admin')
-  if (removingSuperAdmin && user.is_active && await countActiveSuperAdmins(pool) <= 1) {
-    throw new PersonnelRoleError('last_super_admin')
-  }
-
+  const suppliedScopes = input.workspaceScopes === undefined ? undefined : parsePersonnelWorkspaceScopes(input.workspaceScopes)
+  if (suppliedScopes === null) throw new PersonnelRoleError('admin_workspace_scopes_invalid')
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
-    const roles = await replaceLocalRoles(client, user, nextCodes)
+    const user = await loadUserByUnionId(client, input.unionId, true)
+    if (!user) throw new PersonnelRoleError('admin_user_not_found')
+    const currentRoles = await loadAssignedRoles(client, user.id, !user.is_active)
+    const scoped = suppliedScopes !== undefined || nextCodes.some(isScopedWorkspaceRole) || currentRoles.some((role) => isScopedWorkspaceRole(role.code))
+    const previousScopes = scoped ? await loadPersonnelWorkspaceScopes(client, user.id) : { read: [], edit: [] }
+    const workspaceScopes = workspaceScopesForRoles(suppliedScopes ?? previousScopes, nextCodes)
+    const scopesChanged = JSON.stringify(previousScopes) !== JSON.stringify(workspaceScopes)
+    if (sameRoles(currentRoles, nextCodes) && !scopesChanged) {
+      await client.query('COMMIT')
+      return { unionId: input.unionId, name: user.name, isActive: user.is_active, roles: currentRoles, workspaceScopes }
+    }
+    const removingSuperAdmin = currentRoles.some((item) => item.code === 'super_admin') && !nextCodes.includes('super_admin')
+    if (removingSuperAdmin && user.is_active && await countActiveSuperAdmins(client) <= 1) {
+      throw new PersonnelRoleError('last_super_admin')
+    }
+    const roles = sameRoles(currentRoles, nextCodes) ? currentRoles : await replaceLocalRoles(client, user, nextCodes)
+    if (scoped) await replacePersonnelWorkspaceScopes(client, user.id, workspaceScopes)
     await client.query(
-      `INSERT INTO audit_logs (actor_id, action, entity_type, entity_id, before_value, after_value, source)
-       VALUES ($1, 'admin.user.role', 'user', $2, $3::jsonb, $4::jsonb, 'web')`,
-      [input.actorUserId, user.id, JSON.stringify({ roles: currentRoles }), JSON.stringify({ roles })],
+      `INSERT INTO audit_logs (actor_id, action, entity_type, entity_id, before_value, after_value, source, created_at)
+       VALUES ($1, 'admin.user.role', 'user', $2, $3::jsonb, $4::jsonb, 'web', clock_timestamp())`,
+      [input.actorUserId, user.id, JSON.stringify({ roles: currentRoles, workspaceScopes: previousScopes }), JSON.stringify({ roles, workspaceScopes })],
     )
     await client.query('COMMIT')
-    return { unionId: input.unionId, name: user.name, isActive: user.is_active, roles }
+    return { unionId: input.unionId, name: user.name, isActive: user.is_active, roles, workspaceScopes }
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined)
     if (error instanceof PersonnelRoleError) throw error
@@ -181,8 +188,8 @@ export async function setPersonnelEmployment(
     await client.query('UPDATE role_assignments SET is_active = $1 WHERE user_id = $2', [input.isActive, user.id])
     if (!input.isActive) await client.query('DELETE FROM auth_sessions WHERE union_id = $1', [input.unionId])
     await client.query(
-      `INSERT INTO audit_logs (actor_id, action, entity_type, entity_id, before_value, after_value, source)
-       VALUES ($1::uuid, 'admin.user.employment', 'user', $2, $3::jsonb, $4::jsonb, $5)`,
+      `INSERT INTO audit_logs (actor_id, action, entity_type, entity_id, before_value, after_value, source, created_at)
+       VALUES ($1::uuid, 'admin.user.employment', 'user', $2, $3::jsonb, $4::jsonb, $5, clock_timestamp())`,
       [input.actorUserId, user.id, JSON.stringify({ isActive: user.is_active }), JSON.stringify({ isActive: input.isActive }), input.source ?? 'web'],
     )
     await client.query('COMMIT')

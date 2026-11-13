@@ -8,6 +8,7 @@ import { getSessionUser } from './feishu-auth.js'
 import { getPolicyActionKeys } from './permission-policies.js'
 import { getProductionWorkspaceRoles, hasProductionWorkspaceAccess } from './production-order-access.js'
 import { payloadRecord, type Actor } from './production-order-action-context.js'
+import { canAccessTestRecord } from './test-record-scope.js'
 
 export function productionDesignSalespersonSql(alias = 'po') {
   return `EXISTS (SELECT 1 FROM users design_owner
@@ -72,7 +73,7 @@ export async function resubmitProductionOrder(pool: Pool, orderId: string, actor
       FROM production_orders po WHERE po.id = $1 AND po.deleted_at IS NULL
       AND ${productionWorkspaceVisibleSql('po', testOnly)} FOR UPDATE OF po`, [orderId])
     const row = result.rows[0]
-    if (!row || !productionCanResubmit({ roles, actionKeys, unionId: actor.unionId, salespersonUnionId: row.salesperson_union_id,
+    if (!row || !canAccessTestRecord(row, actor.unionId) || !productionCanResubmit({ roles, actionKeys, unionId: actor.unionId, salespersonUnionId: row.salesperson_union_id,
       voided: row.void_status === '作废' || row.workflow_status === '已作废', remakeResult: row.remake_result })) {
       throw Object.assign(new Error('production_order_resubmit_forbidden'), { statusCode: 403 })
     }

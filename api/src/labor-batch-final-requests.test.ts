@@ -15,6 +15,7 @@ function database() {
   let failSave = false
   const client = {
     async query(sql: string, params: unknown[] = []) {
+      if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'boss', workspace: 'labor' }] }
       if (sql === 'BEGIN') snapshot = structuredClone(state)
       else if (sql === 'ROLLBACK') state = snapshot
       else if (sql === 'COMMIT' || sql.includes('pg_advisory_xact_lock')) { /* transaction boundary */ }

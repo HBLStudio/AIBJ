@@ -57,6 +57,7 @@ test('increaseLaborFee copies a new local row and does not mutate the source quo
   const client = {
     async query(sql: string, params?: unknown[]) {
       queries.push({ sql, params })
+      if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'quoter', workspace: 'labor' }] }
       if (sql.includes('FROM production_quotes') && sql.includes('FOR UPDATE')) {
         return {
           rows: [{

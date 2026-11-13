@@ -1,6 +1,6 @@
 import type { ImportedProduct } from './quoteImport'
 import type { QuoteRow } from './quoteTypes'
-import { ApiError, RequestTimeoutError, requestJsonWithIdempotency } from './apiClient'
+import { ApiError, RequestConnectionError, RequestTimeoutError, requestJsonWithIdempotency } from './apiClient'
 import { readableApiError } from './errorMessages'
 import { assertImageUploadFileCount } from '../../shared/upload-limits'
 import { draftImageToUploadFile } from './quoteSubmissionImages'
@@ -94,6 +94,9 @@ export async function submitQuoteProducts(products: ImportedProduct[], session =
         failure.requestId = reason.requestId
       } else if (reason instanceof RequestTimeoutError) {
         failure.message = '报价提交超时，保存结果待确认。请保持该款内容不变后重试，系统会核对上次提交。'
+        failure.requestId = reason.requestId
+      } else if (reason instanceof RequestConnectionError) {
+        failure.message = '网络连接中断，保存结果待确认。请保持该款内容不变后重试，系统会核对上次提交。'
         failure.requestId = reason.requestId
       } else {
         failure.message = reason instanceof Error ? reason.message : '无法连接报价服务，请重试。'

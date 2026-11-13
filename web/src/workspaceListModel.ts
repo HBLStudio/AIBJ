@@ -99,6 +99,7 @@ export function workspaceListSearchParams(input: {
   query?: string
   status?: string
   category?: string
+  scope?: string
   filters?: WorkspaceColumnFilter[]
   sort?: WorkspaceSort | null
   cursor?: WorkspaceListTimeCursor | null
@@ -106,6 +107,7 @@ export function workspaceListSearchParams(input: {
   const params = new URLSearchParams({ page: String(input.page), pageSize: String(input.pageSize) })
   if (input.status) params.set('status', input.status)
   if (input.category) params.set('category', input.category)
+  if (input.scope === 'test') params.set('scope', 'test')
   if (input.query?.trim()) params.set('query', input.query.trim())
   if (input.filters?.length) params.set('columnFilters', JSON.stringify(input.filters))
   if (input.sort) {

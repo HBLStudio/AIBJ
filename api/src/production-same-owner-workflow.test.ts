@@ -39,5 +39,5 @@ test('same-name or missing people never skip initial steps, and follower visibil
   const conditions: string[] = []
   const values: Array<string | number | string[]> = []
   applyProductionVisibility(conditions, values, ['order_follower'], 'same')
-  assert.match(conditions[0], /salesperson_union_id/)
+  assert.match(conditions.join(' AND '), /salesperson_union_id/)
 })

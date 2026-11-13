@@ -1,3 +1,4 @@
+import { laborJobRoles } from './labor-workspace-access.js'
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -83,7 +84,7 @@ export async function registerLaborCommentRoutes(app: FastifyInstance, config: A
     } catch {
       return reply.code(400).send({ error: 'quote_comment_idempotency_key_invalid' })
     }
-    const roles = await getWorkspaceRoles(pool, sessionUser)
+    const roles = laborJobRoles(await getWorkspaceRoles(pool, sessionUser))
     if (!hasLaborWorkspaceAccess(roles)) return reply.code(403).send({ error: 'labor_workspace_forbidden' })
     if (!laborCanWriteComments(roles)) return reply.code(403).send({ error: 'labor_comment_forbidden' })
     const row = await loadVisibleLaborRow(pool, request.params.recordId, roles, sessionUser.unionId)
@@ -234,7 +235,7 @@ export async function registerLaborCommentRoutes(app: FastifyInstance, config: A
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     const nextType = parseRequiredCommentType(request.body?.commentType)
     if (!nextType) return reply.code(400).send({ error: 'invalid_comment_type' })
-    const roles = await getWorkspaceRoles(pool, sessionUser)
+    const roles = laborJobRoles(await getWorkspaceRoles(pool, sessionUser))
     if (!hasLaborWorkspaceAccess(roles)) return reply.code(403).send({ error: 'labor_workspace_forbidden' })
     if (!laborCanWriteComments(roles)) return reply.code(403).send({ error: 'labor_comment_forbidden' })
     const row = await loadVisibleLaborRow(pool, request.params.recordId, roles, sessionUser.unionId)

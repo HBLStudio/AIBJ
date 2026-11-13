@@ -14,6 +14,7 @@ import { notificationImageExtra } from './notification-image-context.js'
 import { laborImageAttachmentRefs, resolveLaborImageDownloadExtra } from './labor-image-download-context.js'
 import { parseMaybeJson } from './new-quote-fields.js'
 import { readResponseBufferWithLimit } from './response-body.js'
+import { suppressTestRecordDelivery, testRecordNotificationDeliverySql } from './test-record-notification-delivery.js'
 export { sendInteractiveChatMessage, sendInteractiveMessage, sendMessageUrgentApp, sendTextMessage, uploadMessageImage } from './feishu-notification-delivery.js'
 export { projectNotificationToFeishu, syncNotificationTypesToFeishu } from './feishu-notification-projection.js'
 const MAX_NOTIFICATION_TEXT_DEPTH = 8
@@ -22,6 +23,7 @@ const MAX_NOTIFICATION_TEXT_LENGTH = 500
 const MAX_NOTIFICATION_IMAGE_CANDIDATES = 400
 
 type QuoteReviewNotification = {
+  test_record_delivery_allowed?: boolean
   id: string
   title?: string | null
   recipient_union_id: string
@@ -175,7 +177,8 @@ export async function sendQuoteReviewNotification(
   options?: { urgent?: boolean },
 ) {
   const result = await pool.query<QuoteReviewNotification>(
-    `SELECT n.id, n.title, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key,
+    `SELECT ${testRecordNotificationDeliverySql('n')} AS test_record_delivery_allowed,
+            n.id, n.title, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key,
             q.id AS quote_id, q.feishu_record_id, n.created_at, ${businessRecordIdSql('quotation', 'q.id')} AS business_id, q.payload AS quote_payload,
             salesperson.name AS salesperson_name
      FROM notifications n
@@ -185,6 +188,7 @@ export async function sendQuoteReviewNotification(
   )
   const notification = result.rows[0]
   if (!notification) throw new Error('notification_not_found')
+  if (await suppressTestRecordDelivery(pool, notificationId, notification.test_record_delivery_allowed)) return null
   const urgent = quoteNotificationIsUrgent(notification.title, options?.urgent)
   let messageId = notification.feishu_message_id
   if (!messageId) {
@@ -198,7 +202,8 @@ export async function sendQuoteReviewNotification(
 
 export async function sendQuoteUrgentNotification(pool: Pool, config: AppConfig, notificationId: string) {
   const result = await pool.query<QuoteReviewNotification>(
-    `SELECT n.id, n.title, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key,
+    `SELECT ${testRecordNotificationDeliverySql('n')} AS test_record_delivery_allowed,
+            n.id, n.title, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key,
             q.id AS quote_id, q.feishu_record_id, n.created_at, ${businessRecordIdSql('quotation', 'q.id')} AS business_id, q.payload AS quote_payload,
             salesperson.name AS salesperson_name
      FROM notifications n
@@ -208,6 +213,7 @@ export async function sendQuoteUrgentNotification(pool: Pool, config: AppConfig,
   )
   const notification = result.rows[0]
   if (!notification) throw new Error('notification_not_found')
+  if (await suppressTestRecordDelivery(pool, notificationId, notification.test_record_delivery_allowed)) return null
   let messageId = notification.feishu_message_id
   if (!messageId) {
     const existing = await pool.query<{ feishu_message_id: string }>(

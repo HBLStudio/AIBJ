@@ -11,7 +11,8 @@ import { insertNewQuoteFieldUpdate } from './labor-outbox.js'
 import { productionPayloadSkipsLabor, resolveSkipLaborInbound, skipLaborFeishuFields } from './production-order-skip-labor.js'
 import { personUnionId } from './quote-store-records.js'
 import { laborRequirementsSnapshot } from './labor-requirements.js'
-import { applyDesignSampleLaborMatch, copyDesignSampleLaborDetails, findLatestDesignSampleLabor, matchedSupplierName } from './design-sample-labor-match.js'
+import { applyDesignSampleLaborMatch, copyDesignSampleLaborDetails } from './design-sample-labor-match.js'
+import { matchLocalLaborSample } from './local-labor-sample.js'
 
 export const NEW_QUOTE_FORMULA_REFRESH_DELAY_MS = 120_000
 
@@ -111,7 +112,7 @@ export async function syncNewQuoteFromFeishu(
         [productionRecordId],
       )
       : { rows: [] }
-    const mergedPayload = mergeInboundNewQuotePayload(existingRow?.payload, payload, {
+    let mergedPayload = mergeInboundNewQuotePayload(existingRow?.payload, payload, {
       localPending: inboundPending, increaseLabor, localLaborStatus: existingRow?.labor_status,
     })
     const savedSourceValue = existingRow?.payload && typeof existingRow.payload === 'object'
@@ -127,29 +128,6 @@ export async function syncNewQuoteFromFeishu(
     if (designDevSeed) {
       const mergedRecord = mergedPayload as { fields?: Record<string, unknown> }
       mergedRecord.fields = applyDesignDevInboundSeed(mergedRecord.fields ?? {}, designDevSeed)
-    }
-    let sampleMatch = null
-    if (!existingRow && !deleted) {
-      const order = productionOrder.rows[0]
-      const orderPayload = order?.payload && typeof order.payload === 'object' ? order.payload as Record<string, unknown> : {}
-      sampleMatch = await findLatestDesignSampleLabor(client, {
-        sku: text(payloadFields(mergedPayload).SKU) ?? text(orderPayload.followerSku) ?? order?.sku ?? null,
-        salespersonUnionId: personUnionId(payloadFields(mergedPayload).业务员) ?? order?.salesperson_union_id ?? null,
-        orderType: inboundFieldEmpty(payloadFields(mergedPayload).订单类型) ? order?.order_type ?? orderPayload.orderType : payloadFields(mergedPayload).订单类型,
-        material: text(payloadFields(mergedPayload).材质) ?? text(orderPayload.material),
-      })
-      if (sampleMatch) {
-        const matched = mergedPayload as { fields?: Record<string, unknown>; source?: Record<string, unknown> }
-        matched.fields = applyDesignSampleLaborMatch(payloadFields(mergedPayload), sampleMatch)
-        matched.source = {
-          ...(matched.source ?? {}),
-          design_sample_match: {
-            labor_id: sampleMatch.sampleLaborId,
-            production_quote_id: sampleMatch.sampleProductionQuoteId,
-            approved_at: sampleMatch.approvedAt,
-          },
-        }
-      }
     }
     const inboundLaborType = laborType(fields)
     let nextLaborStatus = pickInboundColumn({
@@ -188,10 +166,7 @@ export async function syncNewQuoteFromFeishu(
       inboundValue: inboundAmount,
       inboundEmpty: inboundAmount == null,
     })
-    if (sampleMatch) {
-      nextSupplierName = matchedSupplierName(payloadFields(mergedPayload), nextSupplierName)
-      nextFinalAmount = sampleMatch.finalAmount == null ? nextFinalAmount : Number(sampleMatch.finalAmount)
-    } else if (savedSampleMatch) {
+    if (savedSampleMatch) {
       nextSupplierName = existingRow?.supplier_name ?? nextSupplierName
       nextFinalAmount = existingRow?.final_amount == null ? nextFinalAmount : Number(existingRow.final_amount)
     }
@@ -246,6 +221,25 @@ export async function syncNewQuoteFromFeishu(
         nextContractStatus, quoter.primary, quoter.backup, quoter.effective, purchaser, nextSupplierName,
         nextFinalAmount, mergedPayload, revision, nextSyncStatus, deleted ? new Date() : null],
     )
+
+    // The inserted target has now passed roster and test-marking triggers.
+    // Use that persisted scope, including delayed production lookup fields.
+    const order = productionOrder.rows[0]
+    const orderPayload = order?.payload && typeof order.payload === 'object' ? order.payload as Record<string, unknown> : {}
+    const matched = !existingRow && !deleted ? await matchLocalLaborSample(client, {
+      productionQuoteId: quoteId,
+      sku: text(mergedPayload.fields.SKU) ?? text(orderPayload.followerSku) ?? order?.sku ?? null,
+      salespersonUnionId: personUnionId(mergedPayload.fields.业务员) ?? order?.salesperson_union_id ?? null,
+      orderType: inboundFieldEmpty(mergedPayload.fields.订单类型) ? order?.order_type ?? orderPayload.orderType : mergedPayload.fields.订单类型,
+      material: text(mergedPayload.fields.材质) ?? text(orderPayload.material),
+    }) : null
+    const sampleMatch = matched?.match
+    if (matched) {
+      mergedPayload = { ...matched.payload, fields: matched.fields, source: matched.payload.source }
+      nextSupplierName = matched.supplierName
+      nextFinalAmount = matched.match.finalAmount == null ? nextFinalAmount : Number(matched.match.finalAmount)
+      await client.query('UPDATE production_quotes SET final_amount = $2 WHERE id = $1', [quoteId, nextFinalAmount])
+    }
 
     await client.query(
       `INSERT INTO feishu_record_links (entity_type, entity_id, app_token, table_id, record_id, last_seen_revision, last_event_at, last_sync_error)

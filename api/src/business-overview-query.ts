@@ -1,6 +1,8 @@
 import type { Pool } from 'pg'
 import { WEB_WORKSPACE_ROLE_CODES } from './access-request-card.js'
 import { personUnionIdSql } from './quote-store-records.js'
+import { testRecordListSql } from './test-record-scope.js'
+import { overviewRegularActivitySql, overviewRegularLaborSql } from './business-overview-test-scope.js'
 import {
   assembleBacklogStages,
   assembleBusinessOverview,
@@ -22,7 +24,7 @@ import {
 } from './business-overview-period-sql.js'
 
 const workspaceRoleList = WEB_WORKSPACE_ROLE_CODES.map((code) => `'${code}'`).join(', ')
-const notDeletedQuote = `q.deleted_at IS NULL AND COALESCE(q.payload #>> '{fields,删除标记}', '') IS DISTINCT FROM '已删除'`
+const notDeletedQuote = `q.deleted_at IS NULL AND ${testRecordListSql('q')} AND COALESCE(q.payload #>> '{fields,删除标记}', '') IS DISTINCT FROM '已删除'`
 
 export const overviewCreatedSql = `
   SELECT to_char((q.created_at AT TIME ZONE 'Asia/Shanghai')::date, 'YYYY-MM-DD') AS day,
@@ -80,14 +82,16 @@ export const overviewFromDateSql = `
       UNION ALL
       SELECT MIN((l.created_at AT TIME ZONE 'Asia/Shanghai')::date)
         FROM labor_fee_confirmations l
-       WHERE l.deleted_at IS NULL
+       WHERE l.deleted_at IS NULL AND ${overviewRegularLaborSql()}
       UNION ALL
       SELECT MIN((p.created_at AT TIME ZONE 'Asia/Shanghai')::date)
         FROM production_orders p
+       WHERE ${testRecordListSql('p')}
       UNION ALL
       SELECT MIN((a.created_at AT TIME ZONE 'Asia/Shanghai')::date)
         FROM audit_logs a
-       WHERE a.entity_type IN ('quote', 'labor_fee_confirmation')
+       WHERE ((a.entity_type = 'quote' AND EXISTS (SELECT 1 FROM quotes q WHERE q.id = a.entity_id AND ${notDeletedQuote}))
+          OR (a.entity_type = 'labor_fee_confirmation' AND EXISTS (SELECT 1 FROM labor_fee_confirmations l WHERE l.id = a.entity_id AND l.deleted_at IS NULL AND ${overviewRegularLaborSql()})))
          AND a.action IN ('quote.approve', 'quote.return', 'labor.approve')
     ) first_days
    WHERE day IS NOT NULL`
@@ -138,8 +142,9 @@ WITH overview_stage_items AS (
          '未分配'::text
     FROM labor_fee_confirmations l
     JOIN production_quotes pq ON pq.id = l.production_quote_id
-   WHERE l.deleted_at IS NULL
+   WHERE l.deleted_at IS NULL AND ${overviewRegularLaborSql()}
      AND pq.deleted_at IS NULL
+     AND ${testRecordListSql('pq')}
      AND pq.labor_status = '老板审核'
   UNION ALL
   SELECT 'contractNotIssued'::text,
@@ -149,7 +154,9 @@ WITH overview_stage_items AS (
     JOIN production_quotes pq ON pq.id = c.production_quote_id
     LEFT JOIN users purchaser ON purchaser.feishu_union_id = pq.purchaser_union_id
    WHERE c.deleted_at IS NULL
+     AND ${testRecordListSql('c')}
      AND pq.deleted_at IS NULL
+     AND ${testRecordListSql('pq')}
      AND pq.labor_status = '审核通过'
      AND COALESCE(NULLIF(BTRIM(pq.contract_status), ''), '未下发') = '未下发'
 ),
@@ -178,14 +185,17 @@ export const overviewBacklogSql = `
     (SELECT COUNT(*)::int
        FROM labor_fee_confirmations l
        JOIN production_quotes pq ON pq.id = l.production_quote_id
-      WHERE l.deleted_at IS NULL
+      WHERE l.deleted_at IS NULL AND ${overviewRegularLaborSql()}
         AND pq.deleted_at IS NULL
+        AND ${testRecordListSql('pq')}
         AND pq.labor_status = '老板审核') AS backlog_labor_boss,
     (SELECT COUNT(*)::int
        FROM supplier_contracts c
        JOIN production_quotes pq ON pq.id = c.production_quote_id
       WHERE c.deleted_at IS NULL
+        AND ${testRecordListSql('c')}
         AND pq.deleted_at IS NULL
+        AND ${testRecordListSql('pq')}
         AND pq.labor_status = '审核通过'
         AND COALESCE(NULLIF(BTRIM(pq.contract_status), ''), '未下发') = '未下发') AS backlog_contract_open`
 
@@ -193,7 +203,7 @@ export const overviewLaborSql = `
   SELECT to_char((a.created_at AT TIME ZONE 'Asia/Shanghai')::date, 'YYYY-MM-DD') AS day,
          COUNT(DISTINCT a.entity_id)::int AS labor_approved
     FROM audit_logs a
-    JOIN labor_fee_confirmations l ON l.id = a.entity_id AND l.deleted_at IS NULL
+    JOIN labor_fee_confirmations l ON l.id = a.entity_id AND l.deleted_at IS NULL AND ${overviewRegularLaborSql()}
    WHERE a.entity_type = 'labor_fee_confirmation'
      AND a.action = 'labor.approve'
      AND (a.created_at AT TIME ZONE 'Asia/Shanghai')::date BETWEEN $1::date AND $2::date
@@ -220,6 +230,7 @@ export const overviewActiveSql = `
        OR EXISTS (
          SELECT 1 FROM audit_logs a
           WHERE a.actor_id = u.id
+            AND ${overviewRegularActivitySql()}
             AND (a.created_at AT TIME ZONE 'Asia/Shanghai')::date BETWEEN $1::date AND $2::date
        )
      )`

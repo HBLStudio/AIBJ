@@ -9,6 +9,8 @@ import { resolveQuotePricing } from './quote-pricing.js'
 import { buildQuoteExportRow, type QuoteExportImageRef, type QuoteExportRow } from './quote-export-row.js'
 import { createQuoteExportWorkbook, QUOTE_EXPORT_XLSX_TYPE } from './quote-export-workbook.js'
 import { getQuoteByIdOrFeishu, readLocalQuoteAsset } from './quote-store.js'
+import { testRecordScopeError } from './test-record-scope.js'
+import { quoteRecordRangeError } from './quote-test-record-scope.js'
 
 export const MAX_QUOTE_EXPORT_RECORDS = 100
 
@@ -37,7 +39,7 @@ export function parseQuoteExportBody(body: unknown) {
 }
 
 export function quoteCanExport(scope: QuoteScope) {
-  return scope.isSuperAdmin || scope.hasSalesRole || scope.hasQuoterRole
+  return scope.isSuperAdmin || scope.hasSalesRole || scope.hasQuoterRole || Boolean(scope.hasWorkspaceReader || scope.hasWorkspaceEditor)
 }
 
 function contentDisposition(fileName: string) {
@@ -127,6 +129,7 @@ export async function exportQuotes(
   input: {
     recordIds: string[]
     scope: QuoteScope
+    recordScope?: unknown
     userId: string | null
     createWorkbook?: typeof createQuoteExportWorkbook
     loadImage?: (quoteId: string, attachment: QuoteExportImageRef) => Promise<{ buffer: Buffer; contentType?: string; name?: string } | null>
@@ -136,6 +139,8 @@ export async function exportQuotes(
   if (!ids.length) throw new QuoteExportError('quote_export_empty', 400)
   if (ids.length > MAX_QUOTE_EXPORT_RECORDS) throw new QuoteExportError('quote_export_too_many', 400)
   if (!quoteCanExport(input.scope)) throw new QuoteExportError('quote_export_forbidden', 403)
+  const scopeError = testRecordScopeError(input.recordScope, input.scope.unionId)
+  if (scopeError) throw new QuoteExportError(scopeError.error, scopeError.statusCode)
 
   const quotes: QuoteExportRecord[] = []
   for (const recordId of ids) {
@@ -143,6 +148,7 @@ export async function exportQuotes(
     if (!quote || !await quoteBelongsToScope(pool, input.scope, quote)) {
       throw new QuoteExportError('quote_export_record_forbidden', 403)
     }
+    if (quoteRecordRangeError(input.recordScope, input.scope.unionId, quote)) throw new QuoteExportError('quote_export_record_forbidden', 403)
     quotes.push(quote)
   }
 
@@ -193,6 +199,9 @@ export async function registerQuoteExportRoute(app: FastifyInstance, config: App
     const session = await getSessionUser(request, config, pool)
     if (!session) return reply.code(401).send({ error: 'unauthenticated' })
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+    const recordScope = (request.query as { scope?: string }).scope
+    const scopeError = testRecordScopeError(recordScope, session.unionId)
+    if (scopeError) return reply.code(scopeError.statusCode).send({ error: scopeError.error })
     const scope = await getQuoteScope(pool, session)
     if (!quoteCanExport(scope)) return reply.code(403).send({ error: 'quote_export_forbidden' })
     let recordIds: string[]
@@ -206,6 +215,7 @@ export async function registerQuoteExportRoute(app: FastifyInstance, config: App
       const result = await exportQuotes(pool, config, {
         recordIds,
         scope,
+        recordScope,
         userId: session.userId,
       })
       return reply

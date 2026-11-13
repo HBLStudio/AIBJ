@@ -7,12 +7,15 @@ import { getPreRecognitionJob } from './pre-recognition.js'
 import { subscribePreRecognitionEvents, type PreRecognitionEvent } from './pre-recognition-events.js'
 import { subscribeQuoteEvents, type QuoteEvent } from './quote-events.js'
 import { loadQuoteSsePayload, quoteScopeChanged } from './quote-sse.js'
+import { testRecordScopeError } from './test-record-scope.js'
 
 export async function registerQuoteEventRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
-  app.get('/api/quotes/events', async (request, reply) => {
+  app.get<{ Querystring: { scope?: string } }>('/api/quotes/events', async (request, reply) => {
     const session = await getSessionUser(request, config, pool)
     if (!session) return reply.code(401).send({ error: 'unauthenticated' })
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+    const scopeError = testRecordScopeError(request.query.scope, session.unionId)
+    if (scopeError) return reply.code(scopeError.statusCode).send({ error: scopeError.error })
     const scope = await getQuoteScope(pool, session)
     reply.hijack()
     reply.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
@@ -61,9 +64,11 @@ export async function registerQuoteEventRoutes(app: FastifyInstance, config: App
         return
       }
       try {
-        const payload = await loadQuoteSsePayload(pool, scope, event)
-        if (payload && await revalidate()) {
-          reply.raw.write(`event: quote.updated\ndata: ${JSON.stringify(payload)}\n\n`)
+        const payload = await loadQuoteSsePayload(pool, scope, event, request.query.scope)
+        if (await revalidate()) {
+          if (payload) reply.raw.write(`event: quote.updated\ndata: ${JSON.stringify(payload)}\n\n`)
+          // A visible row may have just become hidden. Do not disclose its identity.
+          else reply.raw.write('event: quote.scope_changed\ndata: {}\n\n')
         }
       } catch (error) {
         request.log.warn({ err: error, recordId: event.recordId, localId: event.localId }, 'Quote event scope check failed')

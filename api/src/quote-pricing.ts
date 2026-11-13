@@ -98,6 +98,15 @@ export async function registerQuotePricingRoutes(app: FastifyInstance, config: A
       );
       if (!locked.rowCount) throw new Error("quote_not_found");
       const current = { ...quote, status: locked.rows[0]!.status, payload: locked.rows[0]!.payload, version: locked.rows[0]!.version };
+      const currentScope = await getQuoteScope(client, session);
+      if (!await quoteBelongsToScope(client, currentScope, current)) throw new Error("quote_not_found");
+      if (!await quoteCanWrite(client, currentScope, current)) throw new Error("quote_pricing_read_only");
+      const currentPermissions = getPricingPermissions(currentScope, true);
+      if (parsed.data.links !== undefined && !currentPermissions.canEditLinks
+        || parsed.data.goldPrice !== undefined && !currentPermissions.canEditGoldPrice
+        || (parsed.data.silverPrice !== undefined || parsed.data.useActiveSilverPrice) && !currentPermissions.canEditSilverPrice) {
+        throw new Error("quote_pricing_read_only");
+      }
       const { payload, fields } = quoteFields(current);
       const before = {
         半成品重量: fields.半成品重量 ?? "",
@@ -117,7 +126,7 @@ export async function registerQuotePricingRoutes(app: FastifyInstance, config: A
       if (parsed.data.useActiveSilverPrice) {
         fields.银价来源 = "auto";
         fields.银价 = "";
-        if (quote.status === "approved") await snapshotAutoSilverPriceIfNeeded(client, fields);
+        if (current.status === "approved") await snapshotAutoSilverPriceIfNeeded(client, fields);
       }
       if (parsed.data.goldPrice !== undefined) fields.足金金价 = parsed.data.goldPrice;
       if (parsed.data.quoteQuantity !== undefined) fields.报价数量 = parsed.data.quoteQuantity;
@@ -125,10 +134,10 @@ export async function registerQuotePricingRoutes(app: FastifyInstance, config: A
       const version = Number(current.version) + 1;
       fields.本地版本 = version;
       payload.fields = fields;
-      const pricing = await resolveQuotePricing(client, { ...current, payload, status: quote.status });
+      const pricing = await resolveQuotePricing(client, { ...current, payload });
       const validationError = validateQuoteCalculationInputs(String(fields.材质 ?? ""), pricing.calculation.inputs.fields, pricing.calculation.inputs.rows);
       if (validationError) throw new Error(validationError);
-      if (quote.status === "approved" && fields.银价来源 !== "manual" && !numericText(fields.银价) && pricing.silverPrice) {
+      if (current.status === "approved" && fields.银价来源 !== "manual" && !numericText(fields.银价) && pricing.silverPrice) {
         fields.银价 = pricing.silverPrice;
         payload.fields = fields;
       }
@@ -168,10 +177,11 @@ export async function registerQuotePricingRoutes(app: FastifyInstance, config: A
       });
       await client.query("SELECT pg_notify($1, $2)", ["aibj_quote_updated", JSON.stringify({ recordId: quote.feishu_record_id ?? quote.id, localId: quote.id, action: "pricing_updated" })]);
       await client.query("COMMIT");
-      return quoteResponseForScope(pricingResponse(pricing, getPricingPermissions(scope, true)), scope);
+      return quoteResponseForScope(pricingResponse(pricing, getPricingPermissions(currentScope, true)), currentScope);
     } catch (error) {
       await client.query("ROLLBACK").catch((rollbackError) => request.log.error({ err: rollbackError, quoteId: quote.id }, "Quote pricing rollback failed"));
       const code = error instanceof Error ? error.message : "quote_pricing_save_failed";
+      if (code === "quote_pricing_read_only") return reply.code(403).send({ error: code });
       if (QUOTE_PRICING_VALIDATION_ERRORS.has(code)) return reply.code(code === "quote_not_found" ? 404 : 400).send({ error: code });
       request.log.error({ err: error, quoteId: quote.id }, "Quote pricing save failed");
       return reply.code(500).send({ error: "quote_pricing_save_failed", requestId: request.id });

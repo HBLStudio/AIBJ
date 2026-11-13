@@ -31,6 +31,10 @@ function fixture(options: {
     if (sql === 'BEGIN') { inTransaction = true; return { rows: [] } }
     if (sql === 'ROLLBACK') { Object.assign(state, structuredClone(before)); inTransaction = false; return { rows: [] } }
     if (sql === 'COMMIT') { inTransaction = false; return { rows: [] } }
+    if (sql.includes('FROM role_assignments')) return { rows: [...input.roles].map(code => ({ code })) }
+    if (sql.includes('SELECT l.production_quote_id')) return { rows: [{ production_quote_id: 'pq-source' }] }
+    if (sql.includes('SELECT pq.id FROM production_quotes')) return { rows: [] }
+    if (sql.includes('SELECT pq.payload FROM labor_fee_confirmations')) return { rows: [{ payload: { fields: {} } }] }
     if (sql.includes('SELECT DISTINCT po.id')) return { rows: [{ id: 'production-order' }] }
     if (sql.includes('pg_advisory_xact_lock') || sql.includes('SELECT id FROM production_orders')) return { rows: [] }
     if (sql.includes('FOR UPDATE OF pq, l')) {
@@ -190,12 +194,21 @@ test('sync still allows returned quotations with matching related material and s
 
 test('sync preserves existing broad visibility for administrators and combined roles', async () => {
   for (const roles of [
-    ['super_admin'], ['quoter', 'boss'], ['quoter', 'labor_fee_reader'],
+    ['super_admin'], ['quoter', 'boss'],
   ] as const) {
     const f = fixture({ quoter: 'other-union' })
     f.input.roles = new Set<WorkspaceRole>(roles)
     await applyLaborSyncFromSource(f.pool, f.input)
     assert.equal(f.state.version, 8)
+  }
+})
+
+test('reader expansion never grants the original quoter sync permission on another assignment', async () => {
+  for (const scope of ['labor_fee_reader', 'workspace_reader', 'workspace_editor'] as const) {
+    const f = fixture({ quoter: 'other-union' })
+    f.input.roles = new Set<WorkspaceRole>(['quoter', scope])
+    await assert.rejects(applyLaborSyncFromSource(f.pool, f.input), /labor_status_changed/)
+    assert.equal(f.state.version, 7)
   }
 })
 

@@ -12,6 +12,7 @@ import {
 } from './labor-workspace-access.js'
 import { quoteListOrdinaryGroupSql, quoteReviewSubmittedAtSql } from './quote-list-order.js'
 import { businessRecordIdSql } from './business-record-ids.js'
+import { testRecordListSql, testRecordScopeError } from './test-record-scope.js'
 
 export const WORKFLOW_RECORD_TYPES = ['quote', 'laborFee'] as const
 export const WORKFLOW_ADVANCE_ACTIONS = ['submit_review', 'approve'] as const
@@ -22,6 +23,7 @@ export type WorkflowNextQuery = {
   recordType?: string
   currentRecordId?: string
   afterAction?: string
+  scope?: string
 }
 
 export function parseWorkflowNextQuery(query: WorkflowNextQuery) {
@@ -57,8 +59,10 @@ async function nextQuoteRecordId(
   scope: Awaited<ReturnType<typeof getQuoteScope>>,
   currentRecordId: string,
   afterAction: WorkflowAdvanceAction,
+  recordScope?: string,
 ) {
-  const conditions = ['q.deleted_at IS NULL']
+  const recordRange = testRecordListSql('q', recordScope)
+  const conditions = ['q.deleted_at IS NULL', recordRange]
   const values: Array<string | string[]> = []
   const addValue = (value: string | string[]) => {
     values.push(value)
@@ -98,7 +102,7 @@ async function nextQuoteRecordId(
        SELECT q.id, current_position.position${pinUrgent ? `, ${approvalAnchorGroup}, ${submittedAt} AS submitted_at` : ''}
          FROM quotes q
          JOIN quote_list_positions current_position ON current_position.quote_id = q.id
-        WHERE q.deleted_at IS NULL AND (${scopeCondition ?? 'true'})
+        WHERE q.deleted_at IS NULL AND (${scopeCondition ?? 'true'}) AND ${recordRange}
           AND (${localIdCondition}q.feishu_record_id = ${current}
             OR q.id = (SELECT bri.record_id FROM business_record_ids bri
                        WHERE bri.module = 'quotation' AND bri.business_id = ${current}))
@@ -123,27 +127,38 @@ async function nextLaborRecordId(
   unionId: string,
   currentRecordId: string,
   afterAction: WorkflowAdvanceAction,
+  recordScope?: string,
 ) {
-  const conditions = ['pq.deleted_at IS NULL', 'l.deleted_at IS NULL']
+  const conditions = ['pq.deleted_at IS NULL', 'l.deleted_at IS NULL', testRecordListSql('pq', recordScope)]
   const values: Array<string | number | string[]> = []
   applyLaborVisibility(conditions, values, roles, unionId)
+  const currentConditions = [...conditions]
   const addValue = (value: string | string[]) => {
     values.push(value)
     return `$${values.length}`
   }
   conditions.push(`pq.labor_status = ANY(${addValue(laborWorkflowNextStatuses(afterAction))})`)
   const current = addValue(currentRecordId)
-  conditions.push(`l.id::text <> ${current}`)
-  conditions.push(`pq.id::text <> ${current}`)
-  conditions.push(`COALESCE(pq.feishu_record_id, '') <> ${current}`)
-  conditions.push(`COALESCE(${businessRecordIdSql('labor', 'l.id')}, '') <> ${current}`)
+  conditions.push('l.id <> current_labor.id')
   if (afterAction === 'submit_review' && !roles.has('super_admin')) {
     conditions.push(`pq.effective_quoter_union_id = ${addValue(unionId)}`)
   }
   const result = await pool.query<{ record_id: string }>(
-    `SELECT COALESCE(${businessRecordIdSql('labor', 'l.id')}, NULLIF(pq.feishu_record_id, ''), l.id::text) AS record_id
+    `WITH current_labor AS MATERIALIZED (
+       SELECT l.id
+         FROM labor_fee_confirmations l
+         JOIN production_quotes pq ON pq.id = l.production_quote_id
+        WHERE ${currentConditions.join(' AND ')}
+          AND (l.id::text = ${current} OR pq.id::text = ${current}
+            OR pq.feishu_record_id = ${current}
+            OR ${businessRecordIdSql('labor', 'l.id')} = ${current})
+        ORDER BY l.id
+        LIMIT 1
+     )
+     SELECT COALESCE(${businessRecordIdSql('labor', 'l.id')}, NULLIF(pq.feishu_record_id, ''), l.id::text) AS record_id
        FROM labor_fee_confirmations l
        JOIN production_quotes pq ON pq.id = l.production_quote_id
+       CROSS JOIN current_labor
       WHERE ${conditions.join(' AND ')}
       ORDER BY l.updated_at DESC NULLS LAST, l.id DESC
       LIMIT 1`,
@@ -160,16 +175,18 @@ export async function registerWorkflowNextRoutes(app: FastifyInstance, config: A
       if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
       const parsed = parseWorkflowNextQuery(request.query)
       if ('error' in parsed) return reply.code(400).send({ error: parsed.error })
+      const scopeError = testRecordScopeError(request.query.scope, session.unionId)
+      if (scopeError) return reply.code(scopeError.statusCode).send({ error: scopeError.error })
       if (parsed.recordType === 'quote') {
         const scope = await getQuoteScope(pool, session)
         if (!canQueryQuoteNext(scope, parsed.afterAction)) return reply.code(403).send({ error: 'workflow_next_forbidden' })
-        return { recordId: await nextQuoteRecordId(pool, scope, parsed.currentRecordId, parsed.afterAction) }
+        return { recordId: await nextQuoteRecordId(pool, scope, parsed.currentRecordId, parsed.afterAction, request.query.scope) }
       }
       const roles = await getWorkspaceRoles(pool, session)
       if (!hasLaborWorkspaceAccess(roles) || !canQueryLaborNext(roles, parsed.afterAction)) {
         return reply.code(403).send({ error: 'workflow_next_forbidden' })
       }
-      return { recordId: await nextLaborRecordId(pool, roles, session.unionId, parsed.currentRecordId, parsed.afterAction) }
+      return { recordId: await nextLaborRecordId(pool, roles, session.unionId, parsed.currentRecordId, parsed.afterAction, request.query.scope) }
     } catch (error) {
       request.log.error({ err: error, query: request.query }, 'Workflow next lookup failed')
       return reply.code(503).send({ error: 'workflow_next_unavailable', requestId: request.id })

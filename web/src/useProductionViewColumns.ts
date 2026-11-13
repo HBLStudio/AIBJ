@@ -25,7 +25,7 @@ export function useProductionViewColumns(unionId: string | null | undefined, per
     return () => { window.removeEventListener('pagehide', flush); store.stop() }
   }, [store, unionId])
   const setPart = <K extends keyof ProductionColumns>(part: K, value: SetStateAction<ProductionColumns[K]>) => {
-    const apply = (previous: ProductionColumns): ProductionColumns => ({ ...previous, [part]: typeof value === 'function' ? (value as (old: ProductionColumns[K]) => ProductionColumns[K])(previous[part]) : value })
+    const apply = (previous: ProductionColumns): ProductionColumns => normalizeProductionColumns({ ...previous, [part]: typeof value === 'function' ? (value as (old: ProductionColumns[K]) => ProductionColumns[K])(previous[part]) : value })
     if (personalSelected) setPersonal((previous) => ({ key, columns: apply(previous.key === key ? previous.columns : preference.columns) }))
     else store.change(apply(store.getSnapshot().columns))
   }

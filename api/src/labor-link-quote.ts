@@ -1,3 +1,4 @@
+import { laborJobRoles } from './labor-workspace-access.js'
 import crypto from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
@@ -21,6 +22,9 @@ import { parsePositiveInt, parseQuoteSearchTerms, quoteSearchCondition } from '.
 import { getQuoteByIdOrFeishu, quoteStatusLabels } from './quote-store.js'
 import { parseSyncCandidateColumnFilters, type SyncCandidateColumn } from './sync-candidate-query.js'
 import { quoteFieldText, quoteFieldsOf, syncCandidateExpressions, syncCandidateFilterConditions } from './quote-sync-utils.js'
+import { isTestRecord } from '../../shared/test-records.js'
+import { canAccessTestRecord, testRecordListSql } from './test-record-scope.js'
+import { assertTransferScope, laborRecordScope } from './labor-transfer-scope.js'
 
 function readQuoteRecordId(value: unknown) {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > 200) return null
@@ -36,7 +40,7 @@ export function registerLaborLinkQuoteRoutes(app: FastifyInstance, config: AppCo
       if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
       const session = await getSessionUser(request, config, pool)
       if (!session) return reply.code(401).send({ error: 'unauthenticated' })
-      const roles = await getWorkspaceRoles(pool, session)
+      const roles = laborJobRoles(await getWorkspaceRoles(pool, session))
       if (!hasLaborWorkspaceAccess(roles)) return reply.code(403).send({ error: 'labor_workspace_forbidden' })
       if (!await hasPolicyAction(pool, session, 'labor', 'labor.related_quote.link')) return reply.code(403).send({ error: 'labor_related_quote_forbidden' })
       const row = await loadVisibleLaborRow(pool, request.params.recordId, roles, session.unionId)
@@ -57,6 +61,7 @@ export function registerLaborLinkQuoteRoutes(app: FastifyInstance, config: AppCo
       const addValue = (value: string) => { values.push(value); return `$${values.length}` }
       const conditions = [
         'q.deleted_at IS NULL',
+        testRecordListSql('q', laborRecordScope(row)),
         "NULLIF(BTRIM(q.feishu_record_id), '') IS NOT NULL",
         ...syncCandidateFilterConditions(columnFilters, addValue),
       ]
@@ -104,7 +109,7 @@ export function registerLaborLinkQuoteRoutes(app: FastifyInstance, config: AppCo
       const session = await getSessionUser(request, config, pool)
       if (!session) return reply.code(401).send({ error: 'unauthenticated' })
       if (!session.userId) return reply.code(403).send({ error: 'labor_related_quote_forbidden' })
-      const roles = await getWorkspaceRoles(pool, session)
+      let roles = laborJobRoles(await getWorkspaceRoles(pool, session))
       if (!hasLaborWorkspaceAccess(roles)) return reply.code(403).send({ error: 'labor_workspace_forbidden' })
       if (!await hasPolicyAction(pool, session, 'labor', 'labor.related_quote.link')) return reply.code(403).send({ error: 'labor_related_quote_forbidden' })
       const quoteRecordId = readQuoteRecordId(request.body?.quoteRecordId)
@@ -116,11 +121,18 @@ export function registerLaborLinkQuoteRoutes(app: FastifyInstance, config: AppCo
       }
       const quote = await getQuoteByIdOrFeishu(pool, quoteRecordId)
       const quoteFeishuId = typeof quote?.feishu_record_id === 'string' ? quote.feishu_record_id.trim() : ''
-      if (!quote) return reply.code(404).send({ error: 'labor_related_quote_not_found' })
+      if (!quote || !canAccessTestRecord(quote, session.unionId)) return reply.code(404).send({ error: 'labor_related_quote_not_found' })
       if (!quoteFeishuId) return reply.code(409).send({ error: 'labor_related_quote_missing_record_id' })
       const client = await pool.connect()
       try {
         await client.query('BEGIN')
+        const source = await client.query<{ payload: unknown; feishu_record_id: string | null }>(
+          'SELECT payload, feishu_record_id FROM quotes WHERE id = $1 AND deleted_at IS NULL FOR SHARE', [quote.id],
+        )
+        if (!source.rows[0] || !canAccessTestRecord(source.rows[0], session.unionId)
+          || source.rows[0].feishu_record_id !== quoteFeishuId) throw new Error('labor_not_found')
+        roles = laborJobRoles(await getWorkspaceRoles(client as unknown as Pool, session))
+        if (!await hasPolicyAction(client as unknown as Pool, session, 'labor', 'labor.related_quote.link')) throw new Error('labor_status_changed')
         await lockProductionLaborOrder(client, row.production_quote_id)
         const conditions = ['pq.id = $1', 'l.id = $2', 'pq.deleted_at IS NULL', 'l.deleted_at IS NULL']
         const values: Array<string | number | string[]> = [row.production_quote_id, row.id]
@@ -135,6 +147,7 @@ export function registerLaborLinkQuoteRoutes(app: FastifyInstance, config: AppCo
         )
         const target = current.rows[0]
         if (!target || !laborCanLinkRelatedQuote(roles, target.labor_status)) throw new Error('labor_status_changed')
+        assertTransferScope(isTestRecord(target) ? 'test' : 'regular', source.rows[0], session.unionId)
         const payload = target.payload && typeof target.payload === 'object' ? target.payload : {}
         const currentFields = payload.fields && typeof payload.fields === 'object' && !Array.isArray(payload.fields)
           ? payload.fields as Record<string, unknown>
@@ -193,6 +206,8 @@ export function registerLaborLinkQuoteRoutes(app: FastifyInstance, config: AppCo
       if (error instanceof Error && error.message === 'labor_status_changed') {
         return reply.code(409).send({ error: error.message })
       }
+      if (error instanceof Error && error.message === 'sync_record_scope_mismatch') return reply.code(409).send({ error: error.message })
+      if (error instanceof Error && error.message === 'labor_not_found') return reply.code(404).send({ error: 'labor_related_quote_not_found' })
       request.log.error({ err: error, laborId: request.params.recordId }, 'Labor related quote link failed')
       return reply.code(500).send({ error: 'labor_related_quote_link_failed', requestId: request.id })
     }

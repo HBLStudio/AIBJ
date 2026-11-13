@@ -22,11 +22,12 @@ const records = Array.from({ length: 21 }, (_, index) => ({
   updatedAt: '2026-11-11T03:23:36Z',
 }))
 
-async function setup(page: Page, role = 'labor_fee_reader') {
+async function setup(page: Page, role = 'workspace_reader') {
   const listUrls: URL[] = []
   await page.route('**/api/auth/me', route => route.fulfill({ json: { user: {
     unionId: 'export-reader', name: '测试用户', enName: null, email: null, avatarUrl: null,
-    roles: [{ code: role, name: role === 'labor_fee_reader' ? '确认工费只读' : '测试身份' }],
+    roles: [{ code: role, name: role === 'workspace_reader' ? '仅阅读' : '测试身份' }],
+    workspaceScopes: { read: role === 'workspace_reader' ? ['labor'] : [], edit: [] },
   } } }))
   await page.route('**/api/labor-fee-confirmations?**', route => {
     const url = new URL(route.request().url())
@@ -121,6 +122,7 @@ test('all export on another page ignores search, status, column filters and hidd
   await expect.poll(() => listUrls.some(url => url.searchParams.get('query') === 'EXPORT')).toBe(true)
   await page.getByRole('button', { name: /^审核通过/ }).click()
   await expect.poll(() => listUrls.some(url => url.searchParams.get('status') === '审核通过')).toBe(true)
+  await expect(page.locator('[aria-busy="false"]').filter({ has: page.locator('[data-workspace-table-scroll]') })).toBeVisible()
   const typeTrigger = page.getByRole('button', { name: '筛选工费类型', exact: true })
   await scrollWorkspaceFilterTriggerIntoView(typeTrigger)
   await typeTrigger.click()

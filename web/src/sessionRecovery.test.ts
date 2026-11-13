@@ -57,3 +57,17 @@ test('permission comparison includes role, acting identity, explicit denies and 
     { ...original, unionId: 'other' }, { ...original, permissions: undefined },
   ]) assert.equal(sameSessionPermissions(original, changed), false)
 })
+
+test('recovery cannot resume a draft after workspace scope changes with otherwise identical roles and policies', () => {
+  const original = {
+    ...user, roles: [{ code: 'workspace_editor', name: '可编辑' }],
+    workspaceScopes: { read: [] as never[], edit: ['production' as const] },
+  }
+  const changed = { ...original, workspaceScopes: { read: [], edit: ['labor' as const] } }
+  const store = createSessionRecovery()
+  store.identify(original)
+  store.expire(store.generation(), 'scope-save')
+  assert.equal(sameSessionPermissions(original, changed), false)
+  assert.equal(store.resume(changed), false)
+  assert.ok(store.getSnapshot())
+})

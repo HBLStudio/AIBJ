@@ -28,7 +28,11 @@ async function createView(page: Page, name: string) {
 test('personal views live beside public filters and restore layout without business writes', async ({ page }) => {
   const f = await fixture(page)
   await page.locator('[data-column-resize="sku"]').press('ArrowRight')
+  const initialSearch = page.waitForRequest((request) => request.url().includes('/api/production-workspace?') && new URL(request.url()).searchParams.get('query') === 'MY-SAVED-QUERY')
   await search(page).fill('MY-SAVED-QUERY')
+  await search(page).press('Tab')
+  await initialSearch
+  await expect(page.getByText('视图有未保存调整', { exact: true })).toBeVisible()
   await createView(page, '我的业务视图')
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('aibj.production-saved-views.v1.sales')!)[0])
   expect(saved.state.widths.sku).toBeGreaterThan(160)

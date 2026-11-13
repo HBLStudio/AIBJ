@@ -1,7 +1,28 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 
 export async function scrollWorkspaceFilterTriggerIntoView(locator: Locator) {
-  await locator.evaluate((el) => el.scrollIntoView({ inline: 'center', block: 'nearest' }))
+  await locator.evaluate((el) => {
+    el.scrollIntoView({ inline: 'center', block: 'nearest' })
+    const table = el.closest('table')
+    const scroller = table?.closest<HTMLElement>('[data-workspace-table-scroll]')
+    const header = el.closest('th')
+    if (!table || !scroller || !header) return
+    const style = getComputedStyle(header)
+    if (style.left !== 'auto' || style.right !== 'auto') return
+    const bounds = scroller.getBoundingClientRect()
+    let left = bounds.left
+    let right = bounds.right
+    for (const fixed of table.querySelectorAll('thead th')) {
+      const fixedStyle = getComputedStyle(fixed)
+      if (fixedStyle.position !== 'sticky') continue
+      const box = fixed.getBoundingClientRect()
+      if (fixedStyle.left !== 'auto') left = Math.max(left, box.right)
+      if (fixedStyle.right !== 'auto') right = Math.min(right, box.left)
+    }
+    // Use the actual scrollable gap between frozen columns, as with dragging the scrollbar.
+    const trigger = el.getBoundingClientRect()
+    if (right > left) scroller.scrollLeft += trigger.left + trigger.width / 2 - (left + right) / 2
+  })
 }
 
 export async function expectQuoteListShortCellsCentered(page: Page) {

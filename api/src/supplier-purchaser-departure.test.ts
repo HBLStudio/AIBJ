@@ -26,7 +26,7 @@ test('clears departed purchaser assignments and queues deduplicated notices for 
   assert.equal(queries.filter((item) => item.sql.includes('INSERT INTO audit_logs')).length, 1)
   assert.equal(queries.filter((item) => item.sql.includes('INSERT INTO notifications')).length, 2)
   const audience = queries.find(item => item.sql.includes('SELECT DISTINCT u.feishu_union_id'))!.sql
-  assert.match(audience, /AND NOT EXISTS/)
+  assert.match(audience, /AND NOT \(EXISTS/)
   assert.match(audience, /ra\.is_active = true AND r\.code = 'sales'/)
   const jobs = queries.filter((item) => item.sql.includes('INSERT INTO jobs'))
   assert.equal(jobs.filter((item) => item.params?.[1] === 'feishu.notification.supplier.roster').length, 2)

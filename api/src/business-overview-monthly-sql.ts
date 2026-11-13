@@ -1,12 +1,15 @@
 import { payloadFieldTextSql } from './labor-list-query.js'
 import { personUnionIdSql } from './quote-store-records.js'
+import { testRecordListSql } from './test-record-scope.js'
+import { overviewRegularLaborSql } from './business-overview-test-scope.js'
 
-const notDeletedQuote = `q.deleted_at IS NULL AND COALESCE(q.payload #>> '{fields,删除标记}', '') IS DISTINCT FROM '已删除'`
+const notDeletedQuote = `q.deleted_at IS NULL AND ${testRecordListSql('q')} AND COALESCE(q.payload #>> '{fields,删除标记}', '') IS DISTINCT FROM '已删除'`
 const relatedQuoteIdSql = `NULLIF(BTRIM(${payloadFieldTextSql('pq.payload', '关联报价ID')}), '')`
 const relatedQuoteJoin = `LEFT JOIN LATERAL (
   SELECT q.payload
     FROM quotes q
    WHERE q.deleted_at IS NULL
+     AND ${testRecordListSql('q')}
      AND q.feishu_record_id = ${relatedQuoteIdSql}
    ORDER BY q.updated_at DESC, q.id DESC
    LIMIT 1
@@ -58,11 +61,11 @@ function laborSalesEventsSql(dayExpr: string, extraFrom: string, extraWhere: str
          u.avatar_url,
          l.id AS entity_id
     FROM labor_fee_confirmations l
-    JOIN production_quotes pq ON pq.id = l.production_quote_id AND pq.deleted_at IS NULL
+    JOIN production_quotes pq ON pq.id = l.production_quote_id AND pq.deleted_at IS NULL AND ${testRecordListSql('pq')}
     ${relatedQuoteJoin}
     LEFT JOIN users u ON u.feishu_union_id = NULLIF(${laborSalesUnionSql}, '')
     ${extraFrom}
-   WHERE l.deleted_at IS NULL
+   WHERE l.deleted_at IS NULL AND ${overviewRegularLaborSql()}
      ${extraWhere}
      AND (${dayExpr})::date BETWEEN $1::date AND $2::date`
 }

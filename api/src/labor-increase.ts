@@ -3,9 +3,11 @@ import type { Pool } from 'pg'
 import { laborActionAllowed } from '../../shared/labor-actions.js'
 import { enqueueJob } from './job-enqueue.js'
 import { payloadFields } from './new-quote-fields.js'
-import type { LaborQueryRow } from './labor-workspace-access.js'
+import { getWorkspaceRoles, laborJobRoles, type LaborQueryRow } from './labor-workspace-access.js'
+import { hasPolicyAction } from './permission-policies.js'
 import { lockProductionLaborOrder } from './production-labor-entry.js'
 import { increaseProductionFallback, laborIncreaseSyncsToFeishu } from './labor-increase-source.js'
+import { canAccessTestRecord } from './test-record-scope.js'
 
 export { enqueueIncreaseLaborNewQuoteAfterProductionSync } from './labor-increase-followup.js'
 
@@ -66,11 +68,8 @@ export async function increaseLaborFee(pool: Pool, row: LaborQueryRow, session: 
       [row.production_quote_id],
     )
     const quote = source.rows[0]
-    if (!quote) throw new Error('labor_not_found')
+    if (!quote || !canAccessTestRecord(quote, session.unionId ?? '')) throw new Error('labor_not_found')
     if (quote.labor_status !== '审核通过') throw new Error('invalid_labor_action')
-    if (!laborActionAllowed(roles, 'increase_labor', quote.labor_status, {
-      actorUnionId: session.unionId, assignedQuoterUnionId: quote.effective_quoter_union_id,
-    })) throw new Error('labor_action_forbidden')
     const syncToFeishu = laborIncreaseSyncsToFeishu(quote)
     const syncStatus = syncToFeishu ? 'pending' : 'synced'
     const labor = await client.query(
@@ -102,7 +101,13 @@ export async function increaseLaborFee(pool: Pool, row: LaborQueryRow, session: 
       [quote.production_order_id ?? null, quote.production_record_id],
     )
     const sourcePo = sourceOrder.rows[0]
+    if (sourcePo && !canAccessTestRecord(sourcePo, session.unionId ?? '')) throw new Error('production_order_not_found')
     if (quote.production_order_id && !sourcePo) throw new Error('production_order_not_found')
+    roles = laborJobRoles(await getWorkspaceRoles(client as unknown as Pool, session))
+    if (!await hasPolicyAction(client as unknown as Pool, session, 'labor', 'labor.increase_labor')
+      || !laborActionAllowed(roles, 'increase_labor', quote.labor_status, {
+        actorUnionId: session.unionId, assignedQuoterUnionId: quote.effective_quoter_union_id,
+      })) throw new Error('labor_action_forbidden')
     const productionOrderId = crypto.randomUUID()
     const supplierName = quote.supplier_name ?? ''
     const fallback = increaseProductionFallback(quote.payload, supplierName)

@@ -477,7 +477,7 @@ test('distinguishes quote business statuses with different badge colors', async 
   await page.goto('/quotes')
   const table = page.locator('table')
   for (const status of statuses) {
-    await expect(table.getByText(status, { exact: true })).toHaveClass(colorByStatus[status])
+    await expect(table.locator('[data-workspace-status]').filter({ has: page.locator(`[data-workspace-workflow-status][data-status="${status}"]`) })).toHaveClass(colorByStatus[status])
   }
 })
 
@@ -766,7 +766,7 @@ test('shows full quote list headers and rounds purchase cost to two decimals', a
   await expect(page.getByText('¥16.00')).toBeVisible()
   await expect(page.getByText('¥0.00').first()).toBeVisible()
 
-  for (const name of ['流程进度', '创建时间', '业务提交时间', '审核通过时间', '采购成本', '材质·款式', 'SKU', '旧报价ID', '流程状态', '下单状态', '业务员', '报价员', '总重', '版费/画图费']) {
+  for (const name of ['流程进度', '创建时间', '业务提交时间', '审核通过时间', '采购成本', '材质·款式', 'SKU', '旧报价ID', '状态', '业务员', '报价员', '总重', '版费/画图费']) {
     const header = page.getByRole('columnheader', { name })
     await header.scrollIntoViewIfNeeded()
     await expect(header.getByText(name, { exact: true })).toBeVisible()
@@ -1612,16 +1612,20 @@ test('shows SSE reconnect status and clears it after the connection recovers', a
   await expect(page.getByRole('status')).toHaveCount(0)
 })
 
-test('patches a visible quote row from SSE without refetching the list', async ({ page }) => {
+test('re-reads a visible quote after SSE to verify its current record scope', async ({ page }) => {
   const quoteRequests: string[] = []
+  let refreshed = false
   await mockAuthenticatedList(page, async (route) => {
     quoteRequests.push(route.request().url())
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(quotePayload) })
+    await route.fulfill({ json: refreshed ? {
+      ...quotePayload, quotes: [{ ...quotePayload.quotes[0], customer: 'SSE服务端客户', recognitionStatus: '识别中' }],
+    } : quotePayload })
   })
 
   await page.goto('/quotes')
   await expect(page.getByText('测试客户')).toBeVisible()
   const before = quoteRequests.length
+  refreshed = true
 
   await emitQuoteUpdated(page, {
     recordId: 'e2e-quote-001',
@@ -1630,9 +1634,10 @@ test('patches a visible quote row from SSE without refetching the list', async (
     quote: { ...quotePayload.quotes[0], customer: 'SSE增量客户', recognitionStatus: '识别中' },
   })
 
-  await expect(page.getByText('SSE增量客户')).toBeVisible()
+  await expect(page.getByText('SSE服务端客户')).toBeVisible()
+  await expect(page.getByText('SSE增量客户')).toHaveCount(0)
   await expect(page.getByText('测试客户')).toHaveCount(0)
-  expect(quoteRequests.length).toBe(before)
+  expect(quoteRequests.length).toBe(before + 1)
 })
 
 test('reloads the quote list when SSE reports a created record', async ({ page }) => {
@@ -1740,11 +1745,13 @@ test('blocks opening a recognizing quote and shows duration on the thumbnail', a
 })
 
 test('opens a quote after SSE reports recognition success', async ({ page }) => {
-  await mockAuthenticatedList(page, async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(recognizingListPayload()) }))
+  let recognized = false
+  await mockAuthenticatedList(page, async (route) => route.fulfill({ json: recognized ? quotePayload : recognizingListPayload() }))
   await page.context().route('**/api/quotes/e2e-quote-001', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...quotePayload.quotes[0], feishuRecordId: 'e2e-quote-001' }) }))
 
   await page.goto('/quotes')
   await expect(page.locator('[data-quote-recognition-overlay]')).toContainText('排队')
+  recognized = true
 
   await emitQuoteUpdated(page, {
     recordId: 'e2e-quote-001',

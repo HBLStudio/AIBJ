@@ -533,7 +533,7 @@ test('shows full labor list headers and keeps the toolbar flush with the table',
   await expect(page.getByPlaceholder('搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔')).toBeVisible()
   await expect(page.getByRole('button', { name: '重置筛选' })).toBeVisible()
 
-  for (const name of ['材质·款式', '工费类型', '工费状态', '下单状态', '最终价格', '采购成本', '版费', '最终版费', '更新时间', '关联报价']) {
+  for (const name of ['材质·款式', '工费类型', '状态', '最终价格', '采购成本', '业务报给客户的版费', '最终版费', '更新时间', '关联报价']) {
     const header = page.getByRole('columnheader', { name: `${name} 筛选${name}`, exact: true })
     await header.scrollIntoViewIfNeeded()
     await expect(header.getByText(name, { exact: true })).toBeVisible()
@@ -546,9 +546,10 @@ test('shows full labor list headers and keeps the toolbar flush with the table',
 
   const batchBar = page.getByLabel('批量工费操作')
   const batch = batchBar.getByRole('button', { name: '提交审核' })
-  const returnToFollower = batchBar.getByRole('button', { name: '退回跟单' })
+  const returnToFollower = batchBar.getByRole('button', { name: '工费退回跟单', exact: true })
+  await expect(batch).toBeDisabled()
   const tableTop = page.locator('[data-workspace-table-top-scroll]')
-  const batchBox = await batch.boundingBox()
+  const batchBox = await batchBar.boundingBox()
   const tableBox = await tableTop.boundingBox()
   expect(batchBox).toBeTruthy()
   expect(tableBox).toBeTruthy()
@@ -559,9 +560,9 @@ test('shows full labor list headers and keeps the toolbar flush with the table',
   await expect(batchBar.getByRole('button', { name: '同步报价' })).toBeDisabled()
   await expect(batchBar.getByRole('button', { name: '审核通过' })).toHaveCount(0)
   await expect(batchBar.getByRole('button', { name: '退回报价' })).toHaveCount(0)
-  await expect(batchBar.getByRole('button', { name: '批量修改' })).toHaveCount(0)
+  await expect(batchBar.getByRole('button', { name: '批量修改' })).toBeDisabled()
   await expect(batchBar.getByRole('button', { name: '批量导出' })).toHaveCount(0)
-  await expect(batchBar.getByRole('button')).toHaveText(['提交审核', '加急提交', '加急', '同步报价', '退回跟单', '撤回审核'])
+  await expect(batchBar.getByRole('button')).toHaveText(['导出明细', '批量修改', '提交审核', '加急提交', '加急', '同步报价', '工费退回跟单', '撤回审核'])
   const listSection = page.getByPlaceholder('搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔').locator('xpath=ancestor::section[1]')
   expect(await listSection.evaluate((el) => getComputedStyle(el).backgroundColor)).toMatch(/rgba\(0,\s*0,\s*0,\s*0\)|transparent/)
 })

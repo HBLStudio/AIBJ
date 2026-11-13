@@ -1,4 +1,6 @@
 import { workspaceNames } from './workspaceCatalog'
+import { PERSONNEL_ROLES } from '../../shared/roles'
+import { normalizePersonnelWorkspaceScopes, type PersonnelWorkspaceScopes } from '../../shared/workspace-scopes'
 
 export { workspaceNames }
 
@@ -17,6 +19,7 @@ export type AdminPreviewUser = {
   previewRoleCode?: string
   roles: Array<{ code: string; name: string }>
   permissions: AdminPreviewPermission[]
+  workspaceScopes?: PersonnelWorkspaceScopes
 }
 
 export const roleWorkspaces: Record<string, string[]> = {
@@ -31,16 +34,7 @@ export const roleWorkspaces: Record<string, string[]> = {
   production_reader: ['production'],
 }
 
-export const previewRoleCatalog = [
-  { code: 'sales', name: '业务员' },
-  { code: 'quoter', name: '报价员' },
-  { code: 'design_dev', name: '设计开发' },
-  { code: 'boss', name: '老板' },
-  { code: 'purchaser', name: '采购员' },
-  { code: 'order_follower', name: '跟单员' },
-  { code: 'labor_fee_reader', name: '工费审核只读' },
-  { code: 'production_reader', name: '生产数据只读' },
-] as const
+export const previewRoleCatalog = PERSONNEL_ROLES.filter((role) => role.code !== 'super_admin')
 
 const actionLabels: Record<string, string> = {
   'quote.submit_review': '提交审核',
@@ -62,7 +56,7 @@ export function matchesPreviewQuery(query: string, parts: Array<string | null | 
   return parts.some((part) => (part ?? '').toLowerCase().includes(normalized))
 }
 
-export function ownRolePreviewsFor(currentUser: { unionId: string; name: string; avatarUrl?: string | null }): AdminPreviewUser[] {
+export function ownRolePreviewsFor(currentUser: { unionId: string; name: string; avatarUrl?: string | null; workspaceScopes?: PersonnelWorkspaceScopes }): AdminPreviewUser[] {
   return previewRoleCatalog.map((role) => ({
     unionId: currentUser.unionId,
     name: currentUser.name,
@@ -71,6 +65,7 @@ export function ownRolePreviewsFor(currentUser: { unionId: string; name: string;
     previewRoleCode: role.code,
     roles: [{ code: role.code, name: role.name }],
     permissions: [],
+    workspaceScopes: normalizePersonnelWorkspaceScopes(currentUser.workspaceScopes),
   }))
 }
 
@@ -90,14 +85,18 @@ export function showActualIdentityRow(query: string, currentUserName: string) {
 }
 
 export function selectedPermissionItems(previewUser: AdminPreviewUser | null): AdminPreviewPermission[] {
-  if (!previewUser) return []
+  if (!previewUser?.isActive) return []
   if (previewUser.permissions.length) return previewUser.permissions
-  return previewUser.roles.flatMap((role) => (roleWorkspaces[role.code] ?? []).map((workspace) => ({
+  const scopes = normalizePersonnelWorkspaceScopes(previewUser.workspaceScopes)
+  const workspaces = previewUser.roles.flatMap((role) => role.code === 'workspace_reader'
+    ? scopes.read
+    : role.code === 'workspace_editor' ? scopes.edit : roleWorkspaces[role.code] ?? [])
+  return [...new Set(workspaces)].map((workspace) => ({
     workspace,
     actionKey: 'workspace.access',
     fieldKey: null,
     effect: 'allow' as const,
-  })))
+  }))
 }
 
 export function permissionLabel(item: AdminPreviewPermission) {

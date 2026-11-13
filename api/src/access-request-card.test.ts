@@ -18,6 +18,10 @@ test('maps requestable roles and web workspace access', () => {
   assert.equal(hasWebWorkspaceRole(['sales']), true)
   assert.equal(hasWebWorkspaceRole(['labor_fee_reader']), true)
   assert.equal(hasWebWorkspaceRole(['design_dev']), true)
+  assert.equal(hasWebWorkspaceRole(['workspace_reader']), true)
+  assert.equal(hasWebWorkspaceRole(['workspace_editor']), true)
+  assert.equal(requestableRole('labor_fee_reader'), null)
+  assert.equal(requestableRole('production_reader'), null)
 })
 
 test('builds a card 2.0 review payload with approve and reject callbacks', () => {

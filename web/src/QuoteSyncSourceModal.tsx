@@ -4,6 +4,7 @@ import { QuoteSyncCandidatesModal, laborSyncCandidateColumnLabels, laborSyncCand
 export type QuoteSyncSourceType = 'quote' | 'labor'
 
 export function QuoteSyncSourceModal(props: {
+  scope?: string
   quoteId: string
   onSelect: (recordId: string, sourceType: QuoteSyncSourceType) => Promise<void>
   onClose: () => void

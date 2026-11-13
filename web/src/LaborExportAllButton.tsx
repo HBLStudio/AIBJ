@@ -6,7 +6,7 @@ import { downloadBlob } from './downloadFile'
 import { useOperationCenter } from './OperationCenter'
 import { UiButton } from './UiButton'
 
-export function LaborExportAllButton({ enabled }: { enabled: boolean }) {
+export function LaborExportAllButton({ enabled, scope }: { enabled: boolean; scope?: string }) {
   const startOperation = useOperationCenter()
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
@@ -25,7 +25,7 @@ export function LaborExportAllButton({ enabled }: { enabled: boolean }) {
       execute: async ({ setStage }) => {
         try {
           setStage('process')
-          const result = await requestBlob(LABOR_LIST_EXPORT_PATH, {
+          const result = await requestBlob(LABOR_LIST_EXPORT_PATH + (scope === 'test' ? '?scope=test' : ''), {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({}),
@@ -40,5 +40,5 @@ export function LaborExportAllButton({ enabled }: { enabled: boolean }) {
     })
   }
 
-  return <UiButton icon={FileOutput} disabled={busy} aria-busy={busy} title="导出全部有权查看的工费，包含产品图，不受勾选、分页、搜索、筛选或隐藏列影响" onClick={run}>{busy ? '正在导出全部…' : '一键导出全部'}</UiButton>
+  return <UiButton icon={FileOutput} disabled={busy} aria-busy={busy} title="导出当前正式或测试范围全部有权查看的工费，包含产品图，不受勾选、分页、搜索、筛选或隐藏列影响" onClick={run}>{busy ? '正在导出全部…' : '一键导出全部'}</UiButton>
 }

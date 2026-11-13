@@ -2,16 +2,18 @@ import crypto from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
-import { canBatchUpdateLaborFinalResults, contractStatusAfterFinalAmountChange } from '../../shared/labor-actions.js'
+import { canBatchUpdateLaborFinalResults, contractStatusAfterFinalAmountChange, laborWithinJobScope } from '../../shared/labor-actions.js'
 import { laborBatchResult, type LaborBatchResultItem } from './labor-batch-result.js'
 import { getSessionUser } from './feishu-auth.js'
 import { hasPolicyAction } from './permission-policies.js'
+import { testRecordAccessibleSql } from './test-record-scope.js'
 import { moneyText, parseLaborConfirmationAmounts, parseLaborMoney } from './labor-money.js'
 import { insertLaborSaveRecord } from './labor-save-records.js'
 import { insertLaborFeishuUpdate } from './labor-outbox.js'
+import { canAccessTestRecord } from './test-record-scope.js'
 import {
   ensureLaborBatchFinalRequest, insertLaborBatchFinalReceipt, lockLaborBatchFinalReceipt,
-  readLaborBatchFinalReceipt, type LaborBatchFinalRequest,
+  type LaborBatchFinalRequest,
 } from './labor-batch-final-requests.js'
 import {
   getWorkspaceRoles,
@@ -116,7 +118,7 @@ export function parseLaborBatchFinalResultsBody(body: unknown):
 export async function applyLaborBatchFinalResult(
   pool: Pool,
   row: LaborQueryRow,
-  session: { userId: string },
+  session: { userId: string; unionId?: string; actingAsRole?: string | null },
   amounts: BatchFinalAmounts,
   operation: LaborBatchFinalOperation = 'set',
   roles: Iterable<string> = ['boss'],
@@ -125,13 +127,10 @@ export async function applyLaborBatchFinalResult(
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
+    let receipt: LaborBatchResultItem | null = null
     if (request) {
       await ensureLaborBatchFinalRequest(client, request, amounts, operation)
-      const receipt = await lockLaborBatchFinalReceipt(client, request.requestId, row.id)
-      if (receipt) {
-        await client.query('COMMIT')
-        return receipt
-      }
+      receipt = await lockLaborBatchFinalReceipt(client, request.requestId, row.id)
     }
     const locked = await client.query<{
       labor_status: string | null
@@ -140,17 +139,32 @@ export async function applyLaborBatchFinalResult(
       production_quote_id: string
       final_price: string | number | null
       final_plate_fee: string | number | null
+      quoter_union_id: string | null
+      payload: unknown
     }>(
       `SELECT pq.labor_status, pq.contract_status, pq.feishu_record_id, pq.id AS production_quote_id,
-              l.final_price, l.final_plate_fee
+              l.final_price, l.final_plate_fee, pq.effective_quoter_union_id AS quoter_union_id, pq.payload
          FROM labor_fee_confirmations l
          JOIN production_quotes pq ON pq.id = l.production_quote_id
         WHERE l.id = $1 AND l.deleted_at IS NULL AND pq.deleted_at IS NULL
+          ${session.unionId ? `AND ${testRecordAccessibleSql('pq', session.unionId)}` : ''}
         FOR UPDATE OF pq, l`,
       [row.id],
     )
     const current = locked.rows[0]
-    if (!current) throw new Error('labor_not_found')
+    if (!current || !canAccessTestRecord(current, session.unionId ?? '')) throw new Error('labor_not_found')
+    if (receipt) {
+      await client.query('COMMIT')
+      return receipt
+    }
+    if (session.unionId) {
+      roles = await getWorkspaceRoles(client as unknown as Pool, session)
+      if (!await hasPolicyAction(client as unknown as Pool, session, 'labor', 'labor.save')) throw new Error('labor_edit_forbidden')
+      const assigned = new Set(roles)
+      if (!assigned.has('workspace_editor') && !laborWithinJobScope(assigned, current.labor_status, {
+        actorUnionId: session.unionId, assignedQuoterUnionId: current.quoter_union_id,
+      })) throw new Error('labor_edit_forbidden')
+    }
     if (!canBatchUpdateLaborFinalResults(roles, current.labor_status)) throw new Error('labor_edit_forbidden')
     const resolved = resolveLaborBatchFinalAmounts(current, amounts, operation)
     if (!resolved.ok) throw new Error(resolved.error)
@@ -179,6 +193,17 @@ export async function applyLaborBatchFinalResult(
         nextAmounts.finalPlateFee ?? null,
       ],
     )
+    const clears = {
+      ...(nextAmounts.finalPrice === null ? { 最终价格: null } : {}),
+      ...(nextAmounts.finalPlateFee === null ? { 最终版费: null } : {}),
+    }
+    if (Object.keys(clears).length) {
+      await client.query(
+        `UPDATE production_quotes SET payload = jsonb_set(COALESCE(payload, '{}'::jsonb), '{fields}',
+          COALESCE(payload->'fields', '{}'::jsonb) || $2::jsonb, true) WHERE id = $1`,
+        [current.production_quote_id, JSON.stringify(clears)],
+      )
+    }
     if (contractWasChanged) {
       const fields = { 合同状态: '已变更' }
       await client.query(
@@ -259,17 +284,12 @@ export async function registerLaborBatchFinalResultsRoutes(app: FastifyInstance,
       for (const id of parsed.recordIds) {
         let row: LaborQueryRow | null = null
         try {
-          const receipt = batchRequest ? await readLaborBatchFinalReceipt(pool, batchRequest.requestId, id) : null
-          if (receipt) {
-            results.push({ ...receipt, recordId: id })
-            continue
-          }
           row = await loadVisibleLaborRow(pool, id, roles, session.unionId)
           if (!row) {
             results.push(laborBatchResult(null, id, { ok: false, error: 'labor_not_found' }))
             continue
           }
-          const result = await applyLaborBatchFinalResult(pool, row, { userId: session.userId }, parsed.amounts, parsed.operation, roles,
+          const result = await applyLaborBatchFinalResult(pool, row, { ...session, userId: session.userId }, parsed.amounts, parsed.operation, roles,
             batchRequest ? { ...batchRequest, recordId: id } : undefined)
           results.push({ ...result, recordId: id })
         } catch (error) {

@@ -6,6 +6,8 @@ import { getSessionUser } from './feishu-auth.js'
 import { applyContractVisibility } from './contract-access.js'
 import { contractChangedSql, contractUnassignedPurchaserSql } from './contract-list-category.js'
 import { contractListStatusSql as effectiveContractStatusSql, contractVoidedSql } from './contract-void-status.js'
+import { testRecordListSql, testRecordScopeError } from './test-record-scope.js'
+import { loadWorkspaceTestTotal } from './workspace-test-record-count.js'
 import {
   applyLaborVisibility,
   contractSelect,
@@ -62,6 +64,8 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
       const roles = await getWorkspaceRoles(pool, session)
       if (!hasLaborWorkspaceAccess(roles)) return reply.code(403).send({ error: 'labor_workspace_forbidden' })
+      const scopeError = testRecordScopeError(request.query.scope, session.unionId)
+      if (scopeError) return reply.code(scopeError.statusCode).send({ error: scopeError.error })
       const status = request.query.status?.trim() ?? ''
       if (status && !laborStatuses.has(status)) return reply.code(400).send({ error: 'invalid_labor_status' })
       const category = request.query.category?.trim() ?? ''
@@ -71,7 +75,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       const sortField = parseSortField<LaborColumnFilterField>(request.query.sortField, laborSortExpressions)
       if (sortField === null) return reply.code(400).send({ error: 'invalid_labor_sort_field' })
       const { page, pageSize } = parseListPage(request.query)
-      const conditions = ['pq.deleted_at IS NULL', 'l.deleted_at IS NULL']
+      const conditions = ['pq.deleted_at IS NULL', 'l.deleted_at IS NULL', testRecordListSql('pq', request.query.scope)]
       const values: Array<string | number | string[]> = []
       const addValue = (value: string | number | string[]) => { values.push(value); return `$${values.length}` }
       applyLaborVisibility(conditions, values, roles, session.unionId)
@@ -161,7 +165,12 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         request.log.warn({ err: error }, 'Labor list people profile resolution failed')
       })
       const lastRow = rows.rows[0] && rows.rows[rows.rows.length - 1]
+      const testTotal = await loadWorkspaceTestTotal(pool, {
+        alias: 'pq', unionId: session.unionId, scope: request.query.scope,
+        conditions: categoryConditions, values: categoryValues, fromSql: laborFromSql,
+      })
       return {
+        ...(testTotal === undefined ? {} : { testTotal }),
         records,
         total,
         page,
@@ -196,18 +205,20 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
       const roles = await getContractWorkspaceRoles(pool, session)
       if (!hasContractWorkspaceAccess(roles)) return reply.code(403).send({ error: 'contract_workspace_forbidden' })
+      const scopeError = testRecordScopeError(request.query.scope, session.unionId)
+      if (scopeError) return reply.code(scopeError.statusCode).send({ error: scopeError.error })
       const status = request.query.status?.trim() ?? ''
       if (status && !contractStatuses.has(status)) return reply.code(400).send({ error: 'invalid_contract_status' })
       const category = request.query.category?.trim() ?? ''
       if (category && !['changed', 'unassigned-purchaser', 'voided'].includes(category)) return reply.code(400).send({ error: 'invalid_contract_category' })
-      const canViewUnassignedPurchaser = roles.has('super_admin')
+      const canViewUnassignedPurchaser = roles.has('super_admin') || roles.has('workspace_reader') || roles.has('workspace_editor')
       if (category === 'unassigned-purchaser' && !canViewUnassignedPurchaser) return reply.code(403).send({ error: 'contract_unassigned_purchaser_forbidden' })
       const columnFilters = parseContractColumnFilters(request.query.columnFilters)
       if (!columnFilters) return reply.code(400).send({ error: 'invalid_contract_column_filters' })
       const sortField = parseSortField<ContractColumnFilterField>(request.query.sortField, contractSortExpressions)
       if (sortField === null) return reply.code(400).send({ error: 'invalid_contract_sort_field' })
       const { page, pageSize } = parseListPage(request.query)
-      const conditions = ['pq.deleted_at IS NULL', 'c.deleted_at IS NULL', CONTRACT_WORKSPACE_VISIBLE_SQL]
+      const conditions = ['pq.deleted_at IS NULL', 'c.deleted_at IS NULL', CONTRACT_WORKSPACE_VISIBLE_SQL, testRecordListSql('pq', request.query.scope)]
       const values: Array<string | number | string[]> = []
       const addValue = (value: string | number | string[]) => { values.push(value); return `$${values.length}` }
       applyContractVisibility(conditions, values, roles, session.unionId)
@@ -216,6 +227,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       const facetValues: Array<string | number | string[]> = [...values]
       conditions.push(...columnFilterSqlConditions(columnFilters, contractColumnFilterExpressions, addValue))
       const summaryValues = [...values]
+      const summaryConditions = [...conditions]
       const summaryWhere = conditions.join(' AND ')
       if (category === 'changed') {
         conditions.push(contractChangedSql)
@@ -292,7 +304,8 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
              FROM supplier_contracts c
              JOIN production_quotes pq ON pq.id = c.production_quote_id
             WHERE pq.deleted_at IS NULL AND c.deleted_at IS NULL
-              AND ${CONTRACT_WORKSPACE_VISIBLE_SQL} AND ${contractUnassignedPurchaserSql}`,
+              AND ${CONTRACT_WORKSPACE_VISIBLE_SQL} AND ${contractUnassignedPurchaserSql}
+              AND ${testRecordListSql('pq')}`,
         ),
         loadSelectColumnFilterFields(pool, {
           fromSql: contractFromSql,
@@ -305,8 +318,15 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       const { totalResult, allCountResult, summaryResult, categoryResult } = counts
       const total = Number(totalResult.rows[0]?.total ?? 0)
       const lastRow = rows.rows[0] && rows.rows[rows.rows.length - 1]
+      const testTotal = await loadWorkspaceTestTotal(pool, {
+        alias: 'pq', unionId: session.unionId, scope: request.query.scope,
+        conditions: summaryConditions, values: summaryValues, fromSql: contractFromSql,
+      })
       return {
+        ...(testTotal === undefined ? {} : { testTotal }),
         records: rows.rows.map(mapContractList),
+        canIssueContracts: roles.has('super_admin') || roles.has('purchaser'),
+        canViewUnassignedPurchaser,
         total,
         page,
         pageSize,

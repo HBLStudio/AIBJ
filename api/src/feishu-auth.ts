@@ -8,6 +8,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { z } from 'zod'
+import { isScopedWorkspaceRole, normalizePersonnelWorkspaceScopes, workspaceScopeAllowsRole } from '../../shared/workspace-scopes.js'
+import { personnelWorkspaceScopesSql } from './personnel-workspace-scopes.js'
 import { parseFeishuJson } from './feishu-json.js'
 
 export { getTenantAccessToken, invalidateTenantAccessToken } from './feishu-tenant-token.js'
@@ -25,7 +27,7 @@ export type FeishuUser = {
   avatarUrl?: string
 }
 
-const SWITCHABLE_ROLE_CODES = new Set(['sales', 'quoter', 'design_dev', 'boss', 'purchaser', 'order_follower', 'labor_fee_reader', 'production_reader'])
+const SWITCHABLE_ROLE_CODES = new Set(['sales', 'quoter', 'design_dev', 'boss', 'purchaser', 'order_follower', 'workspace_reader', 'workspace_editor'])
 const oauthQuerySchema = z.object({ code: z.string().max(2_000).optional(), state: z.string().max(200).optional(), error: z.string().max(200).optional() })
 const actingRoleSchema = z.object({ roleCode: z.string().max(80).nullable().optional() })
 
@@ -236,8 +238,9 @@ export async function registerFeishuAuth(app: FastifyInstance, config: AppConfig
       )).rows[0]
       : undefined
     if (!user) return reply.code(401).send({ error: 'unauthenticated' })
-    const roles = await pool.query<{ code: string; name: string; workspace: string | null; action_key: string | null; field_key: string | null; effect: 'allow' | 'deny' | null }>(
-      `SELECT DISTINCT r.code, r.name, p.workspace, p.action_key, p.field_key, p.effect
+    const roles = await pool.query<{ code: string; name: string; workspace: string | null; action_key: string | null; field_key: string | null; effect: 'allow' | 'deny' | null; workspace_scopes?: unknown }>(
+      `SELECT DISTINCT r.code, r.name, p.workspace, p.action_key, p.field_key, p.effect,
+         ${personnelWorkspaceScopesSql('u.id')} AS workspace_scopes
        FROM role_assignments ra
        JOIN users u ON u.id = ra.user_id AND u.feishu_union_id = $1 AND u.is_active = true
        JOIN roles r ON r.id = ra.role_id
@@ -262,9 +265,15 @@ export async function registerFeishuAuth(app: FastifyInstance, config: AppConfig
     )
     const roleItems: Array<{ code: string; name: string }> = []
     const permissions: Array<{ workspace: string; actionKey: string | null; fieldKey: string | null; effect: 'allow' }> = []
+    const workspaceScopes = normalizePersonnelWorkspaceScopes(roles.rows[0]?.workspace_scopes)
     for (const row of roles.rows) {
       if (row.code && row.name && !roleItems.some((item) => item.code === row.code)) roleItems.push({ code: row.code, name: row.name })
       if (!user.gray_enabled && row.workspace === 'production' && ['design_dev', 'quoter'].includes(user.acting_as_role || row.code)) continue
+      const effectiveRole = user.acting_as_role || row.code
+      if (isScopedWorkspaceRole(effectiveRole) && (
+        !roles.rows.some((assigned) => assigned.code === effectiveRole)
+        || !workspaceScopeAllowsRole(workspaceScopes, effectiveRole, row.workspace)
+      )) continue
       if (row.workspace && !permissions.some((item) => item.workspace === row.workspace && item.actionKey === row.action_key && item.fieldKey === row.field_key)) {
         permissions.push({ workspace: row.workspace, actionKey: row.action_key, fieldKey: row.field_key, effect: 'allow' })
       }
@@ -272,7 +281,7 @@ export async function registerFeishuAuth(app: FastifyInstance, config: AppConfig
     const tablePermissions = await getDataTablePermissions(pool, { unionId: user.union_id, actingAsRole: user.acting_as_role })
     const effectivePermissions = permissions.filter((item) => !(item.workspace === 'data' && item.actionKey === 'workspace.access'))
     if ([...tablePermissions.values()].some((item) => item.canRead)) effectivePermissions.push({ workspace: 'data', actionKey: 'workspace.access', fieldKey: null, effect: 'allow' })
-    return { user: { unionId: user.union_id, name: user.name, enName: user.en_name, email: user.email, avatarUrl: user.avatar_url, grayEnabled: user.gray_enabled, roles: roleItems, permissions: effectivePermissions, actingRoleCode: user.acting_as_role } }
+    return { user: { unionId: user.union_id, name: user.name, enName: user.en_name, email: user.email, avatarUrl: user.avatar_url, grayEnabled: user.gray_enabled, roles: roleItems, workspaceScopes, permissions: effectivePermissions, actingRoleCode: user.acting_as_role } }
   })
 
   app.post<{ Body: { roleCode?: string | null } }>('/api/auth/acting-role', async (request, reply) => {

@@ -3,9 +3,11 @@ import { ApiError, RequestConnectionError, RequestTimeoutError, ResponseBodyTooL
 import { IMAGE_TOO_SMALL_MESSAGE } from './uploadLimits'
 
 const apiErrorMessages: Record<string, string> = {
+  test_record_scope_forbidden: '仅本人账号可以查看测试资料，请返回正式视图。',
+  invalid_test_record_scope: '资料范围无效，请重新选择正式或测试视图。',
   supplier_import_invalid: '导入内容无效，请检查供应商名称和采购员。',
   supplier_import_unavailable: '导入服务暂不可用，请稍后重试；已保存的记录会保留。',
-  production_order_read_only: '当前身份为生产数据只读，只能查看，不能修改或评论。',
+  production_order_read_only: '当前身份仅可阅读生产数据，不能执行本次修改或评论。',
   production_handler_assignment_failed: '跟单员保存失败，请刷新核对后重试。',
   production_assignment_draft_failed: '业务指派资料保存失败，请重试。',
   production_inventory_export_invalid: '请选择 1–5000 条生产单后导出。',
@@ -24,7 +26,7 @@ const apiErrorMessages: Record<string, string> = {
   data_table_edit_forbidden: '当前账号没有此表的编辑权限，请联系权限管理者。',
   data_table_manage_forbidden: '只有指定管理者可以配置表权限；身份预览中不能配置权限。',
   data_table_permission_invalid: '权限设置无效，请刷新后重试。',
-  supplier_roster_sales_forbidden: '供应商花名册不能授权给具有业务员身份的账号，请选择其他人员。',
+  supplier_roster_sales_forbidden: '该人员具有业务员身份且没有有效超级管理员身份，不能授予供应商花名册权限。',
   data_table_person_inactive: '所选人员不存在或已离职，不能添加权限。',
   data_table_permission_save_failed: '权限保存失败，请重试。',
   data_table_permissions_moved: '汇率维护人员已统一到表的权限配置，请刷新页面。',
@@ -389,6 +391,7 @@ const apiErrorMessages: Record<string, string> = {
   feishu_oauth_failed: '飞书登录失败，请稍后重试。',
   admin_users_failed: '无法读取用户权限，请稍后重试。',
   admin_role_invalid: '所选角色无效，请重新选择。',
+  admin_workspace_scopes_invalid: '工作台权限范围无效，请重新选择后保存。',
   admin_user_not_found: '该人员尚未写入本地用户表，无法保存人员配置。',
   last_super_admin: '不能取消最后一个超级管理员。',
   contact_sync_unavailable: '通讯录同步暂时不可用，请稍后重试。',

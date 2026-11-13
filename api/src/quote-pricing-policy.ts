@@ -73,7 +73,7 @@ export function normalizeLinks(value: string[]) {
 }
 
 export function canEditQuotePricing(scope: QuoteScope) {
-  return scope.isSuperAdmin || scope.hasSalesRole || scope.hasQuoterRole;
+  return scope.isSuperAdmin || scope.hasSalesRole || scope.hasQuoterRole || Boolean(scope.hasWorkspaceEditor);
 }
 
 export function canManageSilverPrice(scope: QuoteScope) {
@@ -86,9 +86,9 @@ export function quoteFollowsActiveSilverPrice(status?: string, source?: string) 
 
 export function getPricingPermissions(scope: QuoteScope, quoteWritable: boolean) {
   const canEdit = canEditQuotePricing(scope) && quoteWritable;
-  const canEditLinks = canEdit && (scope.isSuperAdmin || scope.hasQuoterRole);
+  const canEditLinks = canEdit && (scope.isSuperAdmin || scope.hasQuoterRole || Boolean(scope.hasWorkspaceEditor));
   const canEditGoldPrice = canEditLinks;
   const canEditSilverPrice = canEditLinks;
-  const showLinks = scope.isSuperAdmin || scope.hasQuoterRole;
+  const showLinks = scope.isSuperAdmin || scope.hasQuoterRole || Boolean(scope.hasWorkspaceEditor);
   return { canEdit, canEditLinks, canEditGoldPrice, canEditSilverPrice, showLinks, canManageSilverPrice: canManageSilverPrice(scope) };
 }

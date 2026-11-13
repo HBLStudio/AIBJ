@@ -13,7 +13,7 @@ test('selects latest approved design sample and keeps bulk operational fields', 
         final_amount: '18.50', final_price: '12.00', approved_at: '2026-11-05T01:00:00.000Z',
       }] as unknown as T[] }
     },
-  }, { sku: 'SKU-1', salespersonUnionId: 'sales-1', orderType: '大货', material: 'S925' })
+  }, { sku: 'SKU-1', salespersonUnionId: 'sales-1', orderType: '大货', material: 'S925', recordScope: 'regular' })
   assert.equal(match?.sampleLaborId, 'sample-labor')
   assert.match(calls[0]?.sql ?? '', /labor\.approve/)
   assert.deepEqual(applyDesignSampleLaborMatch({
@@ -31,10 +31,19 @@ test('does not query for samples when order is not bulk or is stainless steel', 
   assert.equal(count, 0)
 })
 
+test('creates normally without sample copying when the final target scope is unavailable', async () => {
+  let queries = 0
+  const client = { query: async <T extends Record<string, unknown>>() => { queries++; return { rows: [] as T[] } } }
+  assert.equal(await findLatestDesignSampleLabor(client, {
+    sku: 'SKU', salespersonUnionId: 'on-sales', orderType: '大货', material: 'S925',
+  }), null)
+  assert.equal(queries, 0)
+})
+
 test('accepts Feishu bulk option arrays and preserves record ids, approval dates and assigned people', async () => {
   let calls = 0
   const result = await findLatestDesignSampleLabor({ query: async <T extends Record<string, unknown>>() => { calls++; return { rows: [] as T[] } } }, {
-    sku: 'SKU', salespersonUnionId: 'on-sales', orderType: [{ id: 'opt8j6VRYm' }], material: null,
+    sku: 'SKU', salespersonUnionId: 'on-sales', orderType: [{ id: 'opt8j6VRYm' }], material: null, recordScope: 'regular',
   })
   assert.equal(calls, 1)
   assert.equal(result, null)

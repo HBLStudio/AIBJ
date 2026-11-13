@@ -42,17 +42,20 @@ import {
 import { shouldCanonicalizeDetailId } from './detailRecordId'
 import { useProductionDetailAttachments } from './useProductionDetailAttachments'
 import { productionFinalConfirmationImagesError } from './productionFinalConfirmationImages'
+import { ProductionScopedFields, type ProductionScopedFieldsHandle } from './ProductionScopedFields'
 
 export function ProductionDetailPage({
   onRecordIdChange,
   canSalesAct = false,
   canFollowAct = false,
   canComment = false,
+  canEditFields = false,
 }: {
   onRecordIdChange: (recordId: string | null) => void
   canSalesAct?: boolean
   canFollowAct?: boolean
   canComment?: boolean
+  canEditFields?: boolean
 }) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -65,6 +68,7 @@ export function ProductionDetailPage({
   const [actionRefreshing, setActionRefreshing] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const actionInFlight = useRef(false)
+  const scopedFields = useRef<ProductionScopedFieldsHandle>(null)
   const [sku, setSku] = useState('')
   const [productionRequirements, setProductionRequirements] = useState('')
   const [followerSku, setFollowerSku] = useState('')
@@ -92,12 +96,13 @@ export function ProductionDetailPage({
       body: JSON.stringify(body),
     }),
   })
-  const detail = useMemo(() => !detailQuery.data ? null : canSalesAct || canFollowAct ? detailQuery.data : { ...detailQuery.data, canEditSalesFields: false, canEditFollowerFields: false, canEditAcrossWorkflow: false, canEditMabangOrder: false, actions: [] }, [detailQuery.data, canSalesAct, canFollowAct])
+  const detail = useMemo(() => !detailQuery.data ? null : canSalesAct || canFollowAct || canEditFields ? detailQuery.data : { ...detailQuery.data, workspaceEditor: false, canEditSalesFields: false, canEditFollowerFields: false, canEditAcrossWorkflow: false, canEditMabangOrder: false, actions: [] }, [detailQuery.data, canSalesAct, canFollowAct, canEditFields])
   const pageError = detailQuery.error && !isDetailUnavailableError(detailQuery.error)
     ? readableApiError(detailQuery.error, DETAIL_UNAVAILABLE_MESSAGE)
     : null
-  const canEditSalesFields = (canSalesAct || canFollowAct) && (detail?.canEditSalesFields ?? canSalesAct)
-  const canEditFollowerFields = (canSalesAct || canFollowAct) && (detail?.canEditFollowerFields ?? canFollowAct)
+  const canEditSalesFields = !detail?.workspaceEditor && (canSalesAct || canFollowAct) && (detail?.canEditSalesFields ?? canSalesAct)
+  const canEditFollowerFields = !detail?.workspaceEditor && (canSalesAct || canFollowAct) && (detail?.canEditFollowerFields ?? canFollowAct)
+  const canSaveLegacyFields = canEditSalesFields || canEditFollowerFields || Boolean(detail?.workspaceEditor && (canSalesAct || canFollowAct))
   useEffect(() => { if (detail?.designSourceSync) { setFollowerSku(sku); setFollowerRequirements(productionRequirements) } }, [detail?.designSourceSync, sku, productionRequirements])
   const assignmentDraft = useProductionAssignmentDetails(detail, canEditSalesFields && Boolean(detail?.canEditAcrossWorkflow || detail?.status === '待指派跟单员'))
   const mobileClient = useMemo(() => typeof navigator !== 'undefined' && isMobileProductionClient(navigator.userAgent, navigator.platform, navigator.maxTouchPoints), [])
@@ -144,17 +149,17 @@ export function ProductionDetailPage({
   )
 
   const dirty = Boolean(detail && (!detail.voided || detail.canEditAcrossWorkflow) && (
-    sku !== (detail.sku || '')
+    attachments.dirty
+    || !detail.workspaceEditor && (sku !== (detail.sku || '')
     || productionRequirements !== (detail.productionRequirements || '')
     || followerSku !== productionPayloadText(detail.payload, 'followerSku')
     || followerRequirements !== productionPayloadText(detail.payload, 'followerRequirements')
-    || attachments.dirty
-    || assignmentDraft.dirty
+    || assignmentDraft.dirty)
   ))
   const busy = actionRefreshing || saveMutation.isPending || actionMutation.isPending
   const leaveWarning = useUnsavedChangesWarning((dirty || supplierDetailsDirty) && !busy)
   useDetailSaveShortcut({
-    canInvoke: !busy && dirty && (canEditSalesFields || canEditFollowerFields),
+    canInvoke: !busy && dirty && canSaveLegacyFields,
     onSave: () => { void saveFields() },
   })
 
@@ -224,31 +229,34 @@ export function ProductionDetailPage({
     actionInFlight.current = true
     try {
       if (!orderId) return false
+      if (scopedFields.current && !await scopedFields.current.save()) return false
       let savedBeforeValidation = false
       if (body.action === 'confirm_supplier') {
         if (detail?.designSourceSync && dirty) {
           if (!(await saveFields(false))) return false
           savedBeforeValidation = true
         }
-        if (!followerSku.trim()) {
+        let latest: ProductionDetail
+        setActionRefreshing(true)
+        try { latest = await requestJson<ProductionDetail>(`/api/production-workspace/${encodeURIComponent(orderId)}`) }
+        catch (cause) { setActionError(readableApiError(cause, '读取最新生产资料失败，请重试。')); return false }
+        finally { setActionRefreshing(false) }
+        const currentFollowerSku = detail?.workspaceEditor ? productionPayloadText(latest.payload, 'followerSku') : followerSku
+        const currentFollowerRequirements = detail?.workspaceEditor ? productionPayloadText(latest.payload, 'followerRequirements') : followerRequirements
+        if (!currentFollowerSku.trim()) {
           const message = detail?.designSourceSync ? '请填写业务 SKU，保存后将自动同步跟单 SKU。' : '请填写跟单 SKU。'
           setActionError(message)
           notify('failure', '操作失败', message)
           focusFollowerField('followerSku')
           return false
         }
-        if (!followerRequirements.trim()) {
+        if (!currentFollowerRequirements.trim()) {
           const message = detail?.designSourceSync ? '请填写业务生产要求，保存后将自动同步跟单生产要求。' : '请填写跟单生产要求。'
           setActionError(message)
           notify('failure', '操作失败', message)
           focusFollowerField('followerRequirements')
           return false
         }
-        let latest: ProductionDetail
-        setActionRefreshing(true)
-        try { latest = await requestJson<ProductionDetail>(`/api/production-workspace/${encodeURIComponent(orderId)}`) }
-        catch (cause) { setActionError(readableApiError(cause, '读取最新生产资料失败，请重试。')); return false }
-        finally { setActionRefreshing(false) }
         const imageError = productionFinalConfirmationImagesError(latest.finalConfirmationImages ?? [], finalFiles, latest.finalConfirmationFromCad || latest.designSourceSync)
         if (imageError) { setActionError(imageError); notify('failure', '操作失败', imageError); return false }
       }
@@ -301,14 +309,14 @@ export function ProductionDetailPage({
     setImageTab(tab)
   }
   const action = task.primaryAction && allowed.has(task.primaryAction) ? task.primaryAction : null
-  const cadUpload = detail && canEditFollowerFields && (detail.canEditAcrossWorkflow || (!detail.voided && !detail.complete && productionFollowerFieldsEditableBeforeLabor(detail.status)))
+  const cadUpload = detail && !detail.workspaceEditor && canEditFollowerFields && (detail.canEditAcrossWorkflow || (!detail.voided && !detail.complete && productionFollowerFieldsEditableBeforeLabor(detail.status)))
     ? <ProductionDetailCadUpload files={cadFiles} disabled={busy || (detail.voided && !detail.canEditAcrossWorkflow)} hasSavedFiles={Boolean(detail.cadImages?.length)} onAdd={addCad} onRemove={(index) => setCadFiles((current) => current.filter((_, item) => item !== index))} /> : null
   const workflowActions = detail && (allowed.has('void') || allowed.has('withdraw_submission') || (action && !(['submit_sample_photos', 'submit_mold_photos'].includes(action) && !mobileClient))) ? (
     <ProductionDetailActions key={orderId} detail={detail} action={action} locked={locked} error={actionError} mobileClient={mobileClient} hasUnsavedChanges={dirty}
       ready={{ cad: cadReady, samplePhoto: samplePhotoReady, sampleVideo: sampleVideoReady, moldPhoto: moldPhotoReady, moldVideo: moldVideoReady }}
       onAction={runAction} onOpen={() => setActionError(null)} />
   ) : null
-  const saveAction = (canEditSalesFields || canEditFollowerFields) && (!detail?.voided || detail.canEditAcrossWorkflow) && dirty ? (
+  const saveAction = canSaveLegacyFields && (!detail?.voided || detail.canEditAcrossWorkflow) && dirty ? (
     <UiButton
       icon={Save}
       aria-label="保存资料"
@@ -344,7 +352,7 @@ export function ProductionDetailPage({
         : null
   const isMobileSampleWorkspace = mobileClient && (action === 'submit_sample_photos' || action === 'submit_mold_photos')
   const WorkflowWorkspace = isMobileSampleWorkspace ? ProductionMobileSampleWorkspace : ProductionWorkflowWorkspace
-  const productInfo = detail && !(action === 'confirm_order' && canEditSalesFields) ? (
+  const productInfo = detail?.workspaceEditor ? <ProductionScopedFields ref={scopedFields} key={detail.id} detail={detail} onSaved={refreshDetail} disabled={busy} /> : detail && !(action === 'confirm_order' && canEditSalesFields) ? (
     <ProductionDetailProductInfo
       detail={detail} businessDraft={assignmentDraft}
       sku={sku}

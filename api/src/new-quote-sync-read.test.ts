@@ -15,7 +15,7 @@ function fixture(t: TestContext, data: unknown, existingFields: Record<string, u
   const queries: Array<{ sql: string; params?: unknown[] }> = []
   let released = false
   let locked = false
-  t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+  t.mock.method(globalThis, 'fetch', async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     const url = new URL(String(input))
     if (url.pathname.includes('/auth/')) return Response.json({ tenant_access_token: 'test-token' })
     requests.push({ url, init })

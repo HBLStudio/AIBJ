@@ -26,7 +26,7 @@ for (const role of ['sales', 'order_follower']) test(`header colors describe fie
   }
   const readonlyHeader = page.locator('th[data-workspace-column="status"]')
   await readonlyHeader.scrollIntoViewIfNeeded()
-  await readonlyHeader.getByLabel('流程状态字段说明', { exact: true }).hover()
+  await readonlyHeader.getByLabel('状态字段说明', { exact: true }).hover()
   await expect(page.getByRole('tooltip')).toContainText('双方均不可编辑')
   await page.keyboard.press('Escape')
   const scroller = page.locator('.production-workspace-table').locator('..')

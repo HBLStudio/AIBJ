@@ -138,6 +138,7 @@ test('assignPersonnelRole rejects invalid roles and the last super admin', async
     if (sql.includes('FROM users WHERE feishu_union_id')) return { rows: [{ id: 'admin-id', name: '管理员', is_active: true }] }
     if (sql.includes('ra.user_id = $1')) return { rows: [{ code: 'super_admin', name: '超级管理员' }] }
     if (sql.includes('count(*)::text AS total')) return { rows: [{ total: '1' }] }
+    if (sql === 'BEGIN' || sql === 'ROLLBACK') return { rows: [] }
     throw new Error(`Unexpected query: ${sql}`)
   })
   await assert.rejects(
@@ -148,6 +149,36 @@ test('assignPersonnelRole rejects invalid roles and the last super admin', async
     }),
     (error: unknown) => error instanceof PersonnelRoleError && error.code === 'last_super_admin',
   )
+})
+
+test('personnel scope changes save even when the selected role does not change', async () => {
+  const scopes: Array<{ role_code: string; workspace: string }> = [{ role_code: 'workspace_reader', workspace: 'production' }]
+  const queries: string[] = []
+  const pool = mockPool(async (sql, params) => {
+    queries.push(sql)
+    if (sql.includes('FROM users WHERE feishu_union_id')) return { rows: [{ id: 'reader-id', name: '阅读人员', is_active: true }] }
+    if (sql.includes('FROM role_assignments ra')) return { rows: [{ code: 'workspace_reader', name: '仅阅读' }] }
+    if (sql.startsWith('SELECT role_code, workspace FROM personnel_workspace_scopes')) return { rows: [...scopes] }
+    if (sql.startsWith('DELETE FROM personnel_workspace_scopes')) { scopes.length = 0; return { rows: [] } }
+    if (sql.startsWith('INSERT INTO personnel_workspace_scopes')) {
+      scopes.push({ role_code: String(params?.[1]), workspace: String(params?.[2]) }); return { rows: [] }
+    }
+    if (sql.includes('SELECT id, code, name FROM roles')) return { rows: [{ id: 'reader-role', code: 'workspace_reader', name: '仅阅读' }] }
+    return { rows: [] }
+  })
+  const saved = await assignPersonnelRole(pool as never, {
+    unionId: 'on_reader', roleCodes: ['workspace_reader'], actorUserId: 'admin',
+    workspaceScopes: { read: ['labor', 'contract'], edit: [] },
+  } as Parameters<typeof assignPersonnelRole>[1])
+  assert.deepEqual(scopes, [
+    { role_code: 'workspace_reader', workspace: 'labor' },
+    { role_code: 'workspace_reader', workspace: 'contract' },
+  ])
+  assert.deepEqual((saved as { workspaceScopes?: unknown }).workspaceScopes, { read: ['labor', 'contract'], edit: [] })
+  assert.ok(queries.indexOf('BEGIN') < queries.findIndex((sql) => sql.startsWith('DELETE FROM personnel_workspace_scopes')))
+  assert.ok(queries.includes('COMMIT'))
+  assert.ok(queries.some((sql) => sql.includes('INSERT INTO audit_logs')))
+  assert.equal(queries.some((sql) => sql.includes('DELETE FROM role_assignments')), false)
 })
 
 test('setPersonnelEmployment deactivates local user and sessions without writing Feishu', async () => {

@@ -1,3 +1,4 @@
+import { laborConfirmationFallback } from './labor-confirmation-values.js'
 import type { Pool } from 'pg'
 import {
   fieldDisplayTime,
@@ -147,10 +148,10 @@ export function mapLaborList(row: LaborQueryRow, imageBase = '/api/labor-fee-con
     quoter: personDto(row.quoter_union_id, row.quoter_name),
     salesperson: firstAssignedPerson(row.list_salesperson, fields.业务员),
     purchaser: personDto(row.purchaser_union_id, row.purchaser_name),
-    finalAmount: numericOrNull(row.final_price) ?? payloadNumber(fields.工费),
+    finalAmount: numericOrNull(row.final_price) ?? payloadNumber(laborConfirmationFallback(fields, '最终价格')),
     purchaseCost: numericOrNull(row.purchase_cost) ?? quoteInfoPurchaseCost(fields.报价信息),
     plateFee: payloadNumber(fields.业务报给客户的版费),
-    finalPlateFee: row.legacy_labor_id ? numericOrNull(row.final_plate_fee) : numericOrNull(row.final_plate_fee) ?? payloadNumber(fields.给供应商的版费),
+    finalPlateFee: row.legacy_labor_id ? numericOrNull(row.final_plate_fee) : numericOrNull(row.final_plate_fee) ?? payloadNumber(laborConfirmationFallback(fields, '最终版费')),
     syncStatus: row.sync_status,
     createdAt: row.created_at ?? null,
     updatedAt: row.updated_at,
@@ -173,8 +174,8 @@ export function mapContractList(row: LaborQueryRow) {
     ...mapLaborList(row, '/api/supplier-contracts'),
     laborType: effectiveLaborType(row.labor_type),
     contractStatus: effectiveContractStatus(row.contract_status),
-    finalPrice: numericOrNull(row.final_price) ?? payloadNumber(fields.工费),
-    finalPlateFee: row.legacy_labor_id ? numericOrNull(row.final_plate_fee) : numericOrNull(row.final_plate_fee) ?? payloadNumber(fields.给供应商的版费),
+    finalPrice: numericOrNull(row.final_price) ?? payloadNumber(laborConfirmationFallback(fields, '最终价格')),
+    finalPlateFee: row.legacy_labor_id ? numericOrNull(row.final_plate_fee) : numericOrNull(row.final_plate_fee) ?? payloadNumber(laborConfirmationFallback(fields, '最终版费')),
     ownerConfirmedAt: row.owner_confirmed_at instanceof Date
       ? row.owner_confirmed_at.toISOString()
       : fieldDisplayTime(row.owner_confirmed_at),
@@ -198,6 +199,7 @@ export function mapLaborDetail(row: LaborQueryRow, related?: RelatedQuoteSnapsho
   const materialStyle = laborWorkingMaterialStyle({ payloadFields: fields, relatedFields, calculationFields })
   return {
     ...mapLaborList(row, imageBase),
+    recordScope: row.record_scope ?? 'regular',
     salesperson: firstAssignedPerson(relatedFields.业务员, fields.业务员),
     follower: firstAssignedPerson(fields.跟单员, relatedFields.跟单员),
     purchaser: personDto(row.purchaser_union_id, row.purchaser_name) ?? firstAssignedPerson(fields.采购员),
@@ -210,8 +212,8 @@ export function mapLaborDetail(row: LaborQueryRow, related?: RelatedQuoteSnapsho
     quoteLink: quoteValue('链接') ?? quoteValue('报价链接'),
     salesPrice: systemProduction ? payloadFieldText(production.salePriceRmb) ?? payloadFieldText(production.salePrice) : quoteValue('销售价格'),
     customerPlateFee: systemProduction ? payloadFieldText(production.customerVersionFee) : quoteValue('业务报给客户的版费'),
-    finalPrice: moneyText(row.final_price) ?? payloadFieldText(fields.工费),
-    finalPlateFee: row.legacy_labor_id ? moneyText(row.final_plate_fee) : moneyText(row.final_plate_fee) ?? payloadFieldText(fields.给供应商的版费),
+    finalPrice: moneyText(row.final_price) ?? payloadFieldText(laborConfirmationFallback(fields, '最终价格')),
+    finalPlateFee: row.legacy_labor_id ? moneyText(row.final_plate_fee) : moneyText(row.final_plate_fee) ?? payloadFieldText(laborConfirmationFallback(fields, '最终版费')),
     modifiedSupplier: payloadFieldText(fields.修改供应商),
     laborFee: value('工费'),
     supplierPlateFee: value('给供应商的版费'),

@@ -1,4 +1,5 @@
 import type { Pool } from 'pg'
+import { canAccessTestRecord } from './test-record-scope.js'
 import { assertProductionLaborReady, lockProductionLaborOrder } from './production-labor-entry.js'
 import { laborActionAllowed, laborActionExpectedStatuses, laborFeishuFields, laborTransition, laborUrgentTooSoon } from '../../shared/labor-actions.js'
 import { CONTRACT_WORKSPACE_ENTERED_AT_FIELD, LABOR_OWNER_CONFIRMED_AT_FIELD, laborStatusOccurrenceId } from './labor-fields.js'
@@ -6,7 +7,8 @@ import { insertLaborFeishuStatus } from './labor-outbox.js'
 import { insertLaborSaveRecord } from './labor-save-records.js'
 import { enqueueProductionOrderFieldUpdate, revertProductionContractExportStatus, setProductionWorkflowStatusByRecordId } from './production-order-actions.js'
 import { productionProcurementOrderedAtFields } from './production-order-fields.js'
-import type { LaborQueryRow } from './labor-workspace-access.js'
+import { getWorkspaceRoles, laborJobRoles, type LaborQueryRow } from './labor-workspace-access.js'
+import { hasPolicyAction } from './permission-policies.js'
 import { payloadFields } from './new-quote-fields.js'
 import { laborRequirementsSnapshot } from './labor-requirements.js'
 
@@ -92,11 +94,22 @@ export async function applyLaborAction(
     )
     const current = locked.rows[0]
     if (!current) throw new Error('invalid_labor_action')
+    if (!canAccessTestRecord(current, session.unionId)) throw new Error('labor_not_found')
     current.feishu_record_id = current.feishu_record_id?.trim() || null
     if (!laborActionExpectedStatuses(action).includes(current.labor_status ?? '')) throw new Error('invalid_labor_action')
-    if (action === 'update_labor' && !laborActionAllowed(options?.roles ?? [], action, current.labor_status, {
+    if (action !== 'urgent') {
+      await client.query(
+        'SELECT id FROM supplier_contracts WHERE production_quote_id = $1 AND deleted_at IS NULL ORDER BY id FOR UPDATE',
+        [current.production_quote_id],
+      )
+    }
+    const currentRoles = laborJobRoles(await getWorkspaceRoles(client as unknown as Pool, session))
+    if (!await hasPolicyAction(client as unknown as Pool, session, 'labor', `labor.${action}`)
+      || !laborActionAllowed(currentRoles, action, current.labor_status, {
       actorUnionId: session.unionId, assignedQuoterUnionId: current.effective_quoter_union_id,
-    })) throw new Error('labor_action_forbidden')
+    })) {
+      throw new Error('labor_action_forbidden')
+    }
     if (action === 'submit_review' || action === 'approve' || action === 'return_to_follower') {
       await assertProductionLaborReady(client, current.production_quote_id, action !== 'return_to_follower')
     }

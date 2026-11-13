@@ -4,7 +4,7 @@ import type { AppConfig } from '../../shared/config.js'
 import { MAX_IMAGE_UPLOAD_TOTAL_BYTES } from '../../shared/upload-limits.js'
 import type { BaseImage } from './feishu-base.js'
 import { getSessionUser } from './feishu-auth.js'
-import { getQuoteScope, quoteBelongsToScope, quoteCanCopy, quoteCanDelete, quoteCanEditImages, quoteCanWrite } from './quote-access.js'
+import { getQuoteScope, quoteBelongsToScope, quoteCanCopy, quoteCanDelete, quoteCanEditImages, quoteCanWrite, quoteWorkflowScope } from './quote-access.js'
 import {
   applyQuoteProductImages,
   parseQuoteImageInsertAt,
@@ -21,10 +21,10 @@ export async function registerQuoteImageRoutes(app: FastifyInstance, config: App
     if (!request.isMultipart()) return reply.code(400).send({ error: 'multipart_required' })
     const quote = await getQuoteByIdOrFeishu(pool, request.params.recordId)
     if (!quote) return reply.code(404).send({ error: 'quote_not_found' })
-    const scope = await getQuoteScope(pool, session)
+    let scope = await getQuoteScope(pool, session)
     if (!await quoteBelongsToScope(pool, scope, quote)) return reply.code(404).send({ error: 'quote_not_found' })
     if (!await quoteCanWrite(pool, scope, quote)) return reply.code(403).send({ error: 'quote_read_only' })
-    if (!quoteCanEditImages(quote)) return reply.code(403).send({ error: 'quote_images_not_editable' })
+    if (!quoteCanEditImages(quote, scope)) return reply.code(403).send({ error: 'quote_images_not_editable' })
 
     let keepRaw: string | undefined
     let insertAtRaw: string | undefined
@@ -60,10 +60,11 @@ export async function registerQuoteImageRoutes(app: FastifyInstance, config: App
         [quote.id],
       )
       if (!locked.rowCount) throw new Error('quote_not_found')
+      scope = await getQuoteScope(client, session)
       const lockedQuote = { ...quote, status: locked.rows[0]!.status, payload: locked.rows[0]!.payload, owner_id: locked.rows[0]!.owner_id }
       if (!await quoteBelongsToScope(client, scope, lockedQuote)) throw new Error('quote_not_found')
       if (!await quoteCanWrite(client, scope, lockedQuote)) throw new Error('quote_read_only')
-      if (!quoteCanEditImages(lockedQuote)) throw new Error('quote_images_not_editable')
+      if (!quoteCanEditImages(lockedQuote, scope)) throw new Error('quote_images_not_editable')
       await applyQuoteProductImages(client, config, {
         quoteId: quote.id,
         actorId: session.userId,
@@ -95,7 +96,10 @@ export async function registerQuoteImageRoutes(app: FastifyInstance, config: App
     return {
       ...mapped,
       canEdit,
-      canEditImages: canEdit && quoteCanEditImages(updated),
+      canAccessForWorkflow: await quoteBelongsToScope(pool, quoteWorkflowScope(scope), updated),
+      canEditForWorkflow: await quoteCanWrite(pool, quoteWorkflowScope(scope), updated),
+      hasWorkspaceEditor: Boolean(scope.hasWorkspaceEditor),
+      canEditImages: canEdit && quoteCanEditImages(updated, scope),
       canCopy: quoteCanCopy(scope, updated),
       canDelete: quoteCanDelete(scope, updated),
       recognitionDetails: await resolveRecognitionDetails(pool, mapped.recognitionResult, mapped.material, mapped.style),

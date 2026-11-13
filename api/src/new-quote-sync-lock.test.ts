@@ -17,7 +17,7 @@ test('inbound reads Feishu while holding the same record lock used by outbound d
     },
     release: () => { released = true },
   }
-  t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
+  t.mock.method(globalThis, 'fetch', async (input: Parameters<typeof fetch>[0]) => {
     if (String(input).includes('/auth/v3/tenant_access_token/internal')) {
       return new Response(JSON.stringify({ tenant_access_token: 'synthetic-inbound-token' }))
     }

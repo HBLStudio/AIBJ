@@ -5,6 +5,7 @@ import { getProductionWorkspaceRoles, hasProductionWorkspaceAccess } from './pro
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Pool } from 'pg'
+import { testRecordAccessibleSql } from './test-record-scope.js'
 import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
 import { mapWithConcurrency } from './async-map.js'
@@ -155,7 +156,7 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
   let createdResult: { orderId: string; quoteId: string; status: string; syncStatus: string } | null = null
   try {
     await client.query('BEGIN')
-    const locked = await client.query<{ version: number; status: string }>('SELECT version, status FROM quotes WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [quote.id])
+    const locked = await client.query<{ version: number; status: string }>(`SELECT version, status FROM quotes WHERE id = $1 AND deleted_at IS NULL AND ${testRecordAccessibleSql('quotes', session.unionId)} FOR UPDATE`, [quote.id])
     if (!locked.rows[0] || locked.rows[0].status !== 'approved') throw Object.assign(new Error('production_order_quote_not_approved'), { statusCode: 409 })
     if (idempotency) {
       const claimed = await client.query<{ quote_id: string; owner_union_id: string; request_fingerprint: string; order_id: string | null }>(

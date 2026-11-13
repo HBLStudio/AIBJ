@@ -10,6 +10,7 @@ import {
   cardActionResponse,
   parseCardActionTrigger,
   requestableRole,
+  requestableRoleName,
 } from './access-request-card.js'
 import {
   applicantHasWebWorkspace,
@@ -23,14 +24,14 @@ import {
 } from './access-request-store.js'
 
 const createBodySchema = z.object({
-  roleCode: z.enum(['sales', 'quoter', 'boss', 'purchaser', 'labor_fee_reader', 'production_reader']),
+  roleCode: z.enum(['sales', 'quoter', 'boss', 'purchaser']),
 })
 
 function publicRequest(row: AccessRequestRow) {
   return {
     id: row.id,
     roleCode: row.role_code,
-    roleName: row.role_name,
+    roleName: requestableRoleName(row.role_code) ?? row.role_name,
     status: row.status,
     grantStatus: row.grant_status,
     createdAt: row.created_at,
@@ -42,7 +43,7 @@ function resultCard(row: AccessRequestRow, decision: 'approved' | 'rejected') {
   return buildAccessRequestResultCard({
     requestId: row.id,
     applicantName: row.applicant_name,
-    roleName: row.role_name,
+    roleName: requestableRoleName(row.role_code) ?? row.role_name,
     createdAt: row.created_at,
     decision,
     reviewerName: row.reviewer_name,
@@ -67,7 +68,7 @@ export async function applyAccessRequestDecision(
           SET status = $2,
               reviewer_union_id = $3,
               reviewer_name = $4,
-              reviewed_at = now(),
+              reviewed_at = clock_timestamp(),
               grant_status = CASE WHEN $2 = 'approved' THEN 'pending' ELSE grant_status END
         WHERE id = $1 AND status = 'pending'
         RETURNING id, applicant_union_id, applicant_name, role_code, role_name, status,

@@ -14,10 +14,12 @@ import { buildLaborOrderCreatedCard, buildLaborOutcomeCard, buildLaborReviewCard
 import { quotePayloadFields } from './quote-payload.js'
 import { shouldSuppressLaborOrderCreatedNotification } from './labor-notifications.js'
 import { loadLaborReviewImage } from './labor-review-image.js'
+import { suppressTestRecordDelivery, testRecordNotificationDeliverySql } from './test-record-notification-delivery.js'
 export { buildLaborOrderCreatedCard, buildLaborOutcomeCard, buildLaborReviewCard, laborOutcomeNotificationTypes } from './labor-notification-cards.js'
 export type { LaborOutcomeNotificationType } from './labor-notification-cards.js'
 
 type LaborReviewNotification = {
+  test_record_delivery_allowed?: boolean
   id: string
   title?: string | null
   recipient_union_id: string
@@ -86,7 +88,8 @@ export async function sendLaborSubmitReviewNotification(
   options?: { urgent?: boolean },
 ) {
   const result = await pool.query<LaborReviewNotification>(
-    `SELECT n.id, n.title, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key, n.created_at,
+    `SELECT ${testRecordNotificationDeliverySql('n')} AS test_record_delivery_allowed,
+            n.id, n.title, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key, n.created_at,
             l.id AS labor_id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, pq.feishu_record_id,
             pq.source_base_token, pq.source_table_id, pq.payload AS quote_payload, quoter.name AS quoter_name
        FROM notifications n
@@ -98,6 +101,7 @@ export async function sendLaborSubmitReviewNotification(
   )
   const notification = result.rows[0]
   if (!notification) throw new Error('notification_not_found')
+  if (await suppressTestRecordDelivery(pool, notificationId, notification.test_record_delivery_allowed)) return null
   const urgent = laborNotificationIsUrgent(notification.title, options?.urgent)
   let messageId = notification.feishu_message_id
   if (!messageId) {
@@ -111,7 +115,8 @@ export async function sendLaborSubmitReviewNotification(
 
 export async function sendLaborUrgentNotification(pool: Pool, config: AppConfig, notificationId: string) {
   const result = await pool.query<LaborReviewNotification>(
-    `SELECT n.id, n.title, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key, n.created_at,
+    `SELECT ${testRecordNotificationDeliverySql('n')} AS test_record_delivery_allowed,
+            n.id, n.title, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key, n.created_at,
             l.id AS labor_id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, pq.feishu_record_id,
             pq.source_base_token, pq.source_table_id, pq.payload AS quote_payload, quoter.name AS quoter_name
        FROM notifications n
@@ -123,6 +128,7 @@ export async function sendLaborUrgentNotification(pool: Pool, config: AppConfig,
   )
   const notification = result.rows[0]
   if (!notification) throw new Error('notification_not_found')
+  if (await suppressTestRecordDelivery(pool, notificationId, notification.test_record_delivery_allowed)) return null
   let messageId = notification.feishu_message_id
   if (!messageId) {
     const existing = await pool.query<{ feishu_message_id: string }>(
@@ -150,7 +156,8 @@ export async function sendLaborUrgentNotification(pool: Pool, config: AppConfig,
 
 export async function sendLaborOrderCreatedNotification(pool: Pool, config: AppConfig, notificationId: string) {
   const result = await pool.query<LaborReviewNotification>(
-    `SELECT n.id, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key, n.created_at,
+    `SELECT ${testRecordNotificationDeliverySql('n')} AS test_record_delivery_allowed,
+            n.id, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key, n.created_at,
             l.id AS labor_id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, pq.feishu_record_id,
             pq.source_base_token, pq.source_table_id, pq.payload AS quote_payload,
             pq.labor_status, l.status AS labor_confirmation_status,
@@ -166,6 +173,7 @@ export async function sendLaborOrderCreatedNotification(pool: Pool, config: AppC
   )
   const notification = result.rows[0]
   if (!notification) throw new Error('notification_not_found')
+  if (await suppressTestRecordDelivery(pool, notificationId, notification.test_record_delivery_allowed)) return null
   if (notification.feishu_message_id) {
     return notification.feishu_message_id
   }
@@ -242,7 +250,8 @@ function reasonFromNotificationBody(body: string) {
 
 export async function sendLaborOutcomeNotification(pool: Pool, config: AppConfig, notificationId: string) {
   const result = await pool.query<LaborReviewNotification & { notification_type: string; body: string; actor_name: string | null }>(
-    `SELECT n.id, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key, n.created_at,
+    `SELECT ${testRecordNotificationDeliverySql('n')} AS test_record_delivery_allowed,
+            n.id, n.recipient_union_id, n.action_url, n.feishu_message_id, n.feishu_image_key, n.created_at,
             n.notification_type, n.body,
             l.id AS labor_id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, pq.feishu_record_id,
             pq.source_base_token, pq.source_table_id, pq.payload AS quote_payload, quoter.name AS quoter_name,
@@ -268,6 +277,7 @@ export async function sendLaborOutcomeNotification(pool: Pool, config: AppConfig
   )
   const notification = result.rows[0]
   if (!notification || !isLaborOutcomeType(notification.notification_type)) throw new Error('notification_not_found')
+  if (await suppressTestRecordDelivery(pool, notificationId, notification.test_record_delivery_allowed)) return null
   if (notification.feishu_message_id) {
     return notification.feishu_message_id
   }

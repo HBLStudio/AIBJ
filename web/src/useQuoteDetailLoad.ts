@@ -8,6 +8,7 @@ import { useOperationNotify } from './OperationCenter'
 import { isQuoteRecognizing, QUOTE_RECOGNITION_BLOCKED_MESSAGE, quoteListReturnPath } from './quoteRecognitionUi'
 import type { QuoteRow } from './quoteTypes'
 import { DETAIL_UNAVAILABLE_MESSAGE, isDetailUnavailableError } from './workspaceReturnPath'
+import { withWorkspaceRecordScope } from './workspaceRecordScope'
 
 export function useQuoteDetailLoad({ quoteId, markRecognitionViewed, resetDraft, onRecordIdChange, onLegacyQuoteChange, onUrgentChange }: {
   quoteId: string | null
@@ -18,6 +19,8 @@ export function useQuoteDetailLoad({ quoteId, markRecognitionViewed, resetDraft,
   onUrgentChange?: (urgent: boolean) => void
 }) {
   const location = useLocation()
+  const locationStateRef = useRef(location.state)
+  locationStateRef.current = location.state
   const navigate = useNavigate()
   const notify = useOperationNotify()
   const notifyRef = useRef(notify)
@@ -32,7 +35,7 @@ export function useQuoteDetailLoad({ quoteId, markRecognitionViewed, resetDraft,
   useEffect(() => {
     if (!quoteId) {
       notifyRef.current('info', DETAIL_UNAVAILABLE_MESSAGE)
-      navigate(quoteListReturnPath(location.state), { replace: true })
+      navigate(quoteListReturnPath(locationStateRef.current), { replace: true })
       return
     }
     let cancelled = false
@@ -49,7 +52,11 @@ export function useQuoteDetailLoad({ quoteId, markRecognitionViewed, resetDraft,
         if (cancelled) return
         if (isQuoteRecognizing(nextQuote)) {
           notifyRef.current('info', QUOTE_RECOGNITION_BLOCKED_MESSAGE)
-          navigate(quoteListReturnPath(location.state), { replace: true })
+          navigate(quoteListReturnPath(locationStateRef.current), { replace: true })
+          return
+        }
+        if (shouldCanonicalizeDetailId(quoteId, nextQuote.businessId ?? nextQuote.feishuRecordId)) {
+          navigate(withWorkspaceRecordScope(quoteDetailPath((nextQuote.businessId ?? nextQuote.feishuRecordId)!), nextQuote.recordScope), { replace: true, state: locationStateRef.current })
           return
         }
         setQuote(nextQuote)
@@ -59,10 +66,6 @@ export function useQuoteDetailLoad({ quoteId, markRecognitionViewed, resetDraft,
         const legacyId = nextQuote.legacySystemId?.trim() ?? ''
         const legacyUrl = nextQuote.legacyQuoteUrl?.trim() ?? ''
         onLegacyQuoteChange?.(legacyId && legacyUrl ? { id: legacyId, url: legacyUrl } : null)
-        if (shouldCanonicalizeDetailId(quoteId, nextQuote.businessId ?? nextQuote.feishuRecordId)) {
-          navigate(quoteDetailPath((nextQuote.businessId ?? nextQuote.feishuRecordId)!), { replace: true, state: location.state })
-          return
-        }
         if (markRecognitionViewed && nextQuote.recognitionStatus === '识别成功') {
           void requestJson(`/api/quotes/${encodeURIComponent(quoteId)}/recognition-view`, { method: 'POST' }).catch(() => undefined)
         }
@@ -73,7 +76,7 @@ export function useQuoteDetailLoad({ quoteId, markRecognitionViewed, resetDraft,
         if (cancelled) return
         if (isDetailUnavailableError(reason)) {
           notifyRef.current('info', DETAIL_UNAVAILABLE_MESSAGE)
-          navigate(quoteListReturnPath(location.state), { replace: true })
+          navigate(quoteListReturnPath(locationStateRef.current), { replace: true })
           return
         }
         setError(readableApiError(reason, '无法连接报价服务'))
@@ -87,7 +90,7 @@ export function useQuoteDetailLoad({ quoteId, markRecognitionViewed, resetDraft,
       onLegacyQuoteChange?.(null)
       onUrgentChange?.(false)
     }
-  }, [quoteId, onRecordIdChange, onLegacyQuoteChange, onUrgentChange, markRecognitionViewed, location.state, navigate])
+  }, [quoteId, onRecordIdChange, onLegacyQuoteChange, onUrgentChange, markRecognitionViewed, navigate])
 
   return { quote, setQuote, loading, error, persistedMaterialStyle, setPersistedMaterialStyle }
 }

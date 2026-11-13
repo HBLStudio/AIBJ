@@ -19,6 +19,7 @@ const laborTypeOptions = ['原始工费', '更新工费', '涨价工费'] as con
 const syncStatusOptions = ['synced', 'pending', 'failed'] as const
 
 export type WorkspaceListQuery = {
+  scope?: string
   page?: string
   pageSize?: string
   afterCreatedAt?: string
@@ -133,9 +134,9 @@ const styleText = laborListStyleSql
 const materialStyleText = `CONCAT_WS('·', NULLIF(BTRIM(${materialText}), ''), NULLIF(BTRIM(${styleText}), ''))`
 const laborImagePresence = payloadImagePresenceSql('pq.payload', '产品图')
 const laborQuantityNumeric = payloadNumericSql('pq.payload', '数量')
-export const laborConfirmedAmountSql = `COALESCE(l.final_price, ${payloadNumericSql('pq.payload', '工费')})`
+export const laborConfirmedAmountSql = `CASE WHEN pq.payload->'fields' ? '最终价格' THEN l.final_price ELSE COALESCE(l.final_price, ${payloadNumericSql('pq.payload', '工费')}) END`
 export const laborPlateFeeSql = payloadNumericSql('pq.payload', '业务报给客户的版费')
-export const laborFinalPlateFeeSql = `CASE WHEN NULLIF(BTRIM(l.legacy_labor_id), '') IS NOT NULL THEN l.final_plate_fee ELSE COALESCE(l.final_plate_fee, ${payloadNumericSql('pq.payload', '给供应商的版费')}) END`
+export const laborFinalPlateFeeSql = `CASE WHEN NULLIF(BTRIM(l.legacy_labor_id), '') IS NOT NULL OR pq.payload->'fields' ? '最终版费' THEN l.final_plate_fee ELSE COALESCE(l.final_plate_fee, ${payloadNumericSql('pq.payload', '给供应商的版费')}) END`
 export const laborQuoteInfoPurchaseCostSql = `NULLIF(substring(COALESCE(${payloadFieldTextSql('pq.payload', '报价信息')}, '') from '采购成本[:：][[:space:]]*([0-9]+(?:\\.[0-9]+)?)'), '')::numeric`
 export const laborPurchaseCostSql = `COALESCE(
   (

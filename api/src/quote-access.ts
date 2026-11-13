@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from 'pg'
 import { getPolicyRoles } from './permission-policies.js'
 import { quotePayloadFields } from './quote-payload.js'
 import { personUnionId, personUnionIdSql } from './quote-store-records.js'
+import { canAccessTestRecord, testRecordAccessibleSql } from './test-record-scope.js'
 
 export type QuoteSession = {
   userId: string | null
@@ -13,16 +14,28 @@ export type QuoteScope = QuoteSession & {
   isSuperAdmin: boolean
   hasSalesRole: boolean
   hasQuoterRole: boolean
+  hasWorkspaceReader?: boolean
+  hasWorkspaceEditor?: boolean
 }
 
-export async function getQuoteScope(pool: Pool, session: QuoteSession): Promise<QuoteScope> {
-  const roles = await getPolicyRoles(pool, session, ['quotation'])
+export async function getQuoteScope(pool: Pick<Pool, 'query'>, session: QuoteSession): Promise<QuoteScope> {
+  const roles = await getPolicyRoles(pool as Pool, session, ['quotation'])
+  const canEditWorkspace = roles.has('workspace_editor')
+    && (await getPolicyRoles(pool as Pool, session, ['quotation'], 'quote.edit', ['workspace_editor'])).has('workspace_editor')
   return {
     ...session,
     isSuperAdmin: roles.has('super_admin'),
     hasSalesRole: roles.has('sales'),
     hasQuoterRole: roles.has('quoter'),
+    hasWorkspaceReader: roles.has('workspace_reader') || roles.has('workspace_editor'),
+    hasWorkspaceEditor: canEditWorkspace,
   }
+}
+
+// Flow actions and existing job permissions must never inherit the wider
+// visibility or field-editing scope of either workspace role.
+export function quoteWorkflowScope(scope: QuoteScope): QuoteScope {
+  return { ...scope, hasWorkspaceReader: false, hasWorkspaceEditor: false }
 }
 
 export function canCreateQuote(scope: QuoteScope) {
@@ -34,15 +47,16 @@ export function quoteCanSync(scope: QuoteScope) {
 }
 
 export function quoteCanSelectKGoldPlainChain(scope: QuoteScope) {
-  return scope.isSuperAdmin || scope.hasQuoterRole
+  return scope.isSuperAdmin || scope.hasQuoterRole || Boolean(scope.hasWorkspaceEditor)
 }
 
 export function quoteCanEditMaterialStyle(scope: QuoteScope) {
-  return scope.isSuperAdmin || scope.hasQuoterRole || scope.hasSalesRole
+  return scope.isSuperAdmin || scope.hasQuoterRole || scope.hasSalesRole || Boolean(scope.hasWorkspaceEditor)
 }
 
 export function quoteScopeCondition(scope: QuoteScope, addValue: (value: string) => string) {
-  if (scope.isSuperAdmin) return null
+  const testAccess = testRecordAccessibleSql('q', scope.unionId)
+  if (scope.isSuperAdmin || scope.hasWorkspaceReader || scope.hasWorkspaceEditor) return testAccess === 'TRUE' ? null : testAccess
   const conditions: string[] = []
   if (scope.hasSalesRole) {
     const owner = scope.userId ? `q.owner_id = ${addValue(scope.userId)}` : 'false'
@@ -53,7 +67,7 @@ export function quoteScopeCondition(scope: QuoteScope, addValue: (value: string)
     const assignedQuoter = `${personUnionIdSql('报价员')} = ${addValue(scope.unionId)}`
     conditions.push(`((q.status <> 'business_confirmation' AND EXISTS (SELECT 1 FROM quote_quoter_access qqa WHERE qqa.quote_id = q.id AND qqa.quoter_union_id = ${addValue(scope.unionId)})) OR (q.status = 'quote_review' AND ${assignedQuoter}))`)
   }
-  return conditions.length ? `(${conditions.join(' OR ')})` : 'false'
+  return conditions.length ? `(${testAccess} AND (${conditions.join(' OR ')}))` : 'false'
 }
 
 function quoteAssignedToQuoter(scope: QuoteScope, quote: { status?: string; payload?: unknown }) {
@@ -63,6 +77,7 @@ function quoteAssignedToQuoter(scope: QuoteScope, quote: { status?: string; payl
 }
 
 export function quoteBelongsToSalesScope(scope: QuoteScope, quote: { owner_id?: string | null; payload?: unknown }) {
+  if (!canAccessTestRecord(quote, scope.unionId)) return false
   if (!scope.hasSalesRole) return false
   if (scope.userId && quote.owner_id === scope.userId) return true
   const fields = quotePayloadFields(quote.payload)
@@ -70,6 +85,7 @@ export function quoteBelongsToSalesScope(scope: QuoteScope, quote: { owner_id?: 
 }
 
 export function quoteCanCopy(scope: QuoteScope, quote: { owner_id?: string | null; payload?: unknown }) {
+  if (!canAccessTestRecord(quote, scope.unionId)) return false
   return scope.isSuperAdmin || (scope.hasSalesRole && quoteBelongsToSalesScope(scope, quote))
 }
 
@@ -78,7 +94,8 @@ export function quoteCanDelete(scope: QuoteScope, quote: { status?: string; owne
 }
 
 export async function quoteBelongsToScope(pool: Pick<PoolClient, 'query'>, scope: QuoteScope, quote: { id: string; status?: string; owner_id?: string | null; payload?: unknown }) {
-  if (scope.isSuperAdmin || quoteBelongsToSalesScope(scope, quote) || quoteAssignedToQuoter(scope, quote)) return true
+  if (!canAccessTestRecord(quote, scope.unionId)) return false
+  if (scope.isSuperAdmin || scope.hasWorkspaceReader || scope.hasWorkspaceEditor || quoteBelongsToSalesScope(scope, quote) || quoteAssignedToQuoter(scope, quote)) return true
   if (!scope.hasQuoterRole || quote.status === 'business_confirmation') return false
   const result = await pool.query(
     'SELECT 1 FROM quote_quoter_access WHERE quote_id = $1 AND quoter_union_id = $2',
@@ -88,6 +105,8 @@ export async function quoteBelongsToScope(pool: Pick<PoolClient, 'query'>, scope
 }
 
 export async function quoteCanWrite(pool: Pick<PoolClient, 'query'>, scope: QuoteScope, quote: { id: string; status?: string; owner_id?: string | null; payload?: unknown }) {
+  if (!canAccessTestRecord(quote, scope.unionId)) return false
+  if (scope.hasWorkspaceEditor) return true
   if (quote.status === 'approved') {
     const ordered = await pool.query('SELECT 1 FROM production_orders WHERE quote_id = $1 LIMIT 1', [quote.id])
     if (ordered.rows[0]) return false
@@ -103,6 +122,6 @@ export async function quoteCanWrite(pool: Pick<PoolClient, 'query'>, scope: Quot
   return Boolean(result.rows[0])
 }
 
-export function quoteCanEditImages(quote: { status?: string }) {
-  return quote.status === 'business_confirmation' || quote.status === 'returned'
+export function quoteCanEditImages(quote: { status?: string }, scope?: Pick<QuoteScope, 'hasWorkspaceEditor'>) {
+  return Boolean(scope?.hasWorkspaceEditor) || quote.status === 'business_confirmation' || quote.status === 'returned'
 }

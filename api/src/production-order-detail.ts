@@ -55,12 +55,13 @@ export function productionDetailFieldPermissions(input: {
   isSalesOwner: boolean
   isAssignedFollower: boolean
   sameOwnerFollower?: boolean
+  workspaceEditor?: boolean
   workflowStatus: string | null
 }) {
   const sameOwnerFollower = input.sameOwnerFollower ?? (input.isSalesOwner && input.isAssignedFollower)
   return {
-    canEditSalesFields: input.salesPolicy && (input.isSuperAdmin || input.isSalesOwner) && (sameOwnerFollower || input.workflowStatus === '待指派跟单员'),
-    canEditFollowerFields: input.followerPolicy && (input.isSuperAdmin || input.isAssignedFollower) && (sameOwnerFollower || productionFollowerFieldsEditableBeforeLabor(input.workflowStatus)),
+    canEditSalesFields: input.salesPolicy && (input.workspaceEditor || (input.isSuperAdmin || input.isSalesOwner) && (sameOwnerFollower || input.workflowStatus === '待指派跟单员')),
+    canEditFollowerFields: input.followerPolicy && (input.workspaceEditor || (input.isSuperAdmin || input.isAssignedFollower) && (sameOwnerFollower || productionFollowerFieldsEditableBeforeLabor(input.workflowStatus))),
   }
 }
 
@@ -97,6 +98,7 @@ export function assertProductionAttachmentsEditable(input: {
   isSalesOwner?: boolean
   isAssignedFollower: boolean
   sameOwnerFollower?: boolean
+  workspaceEditor?: boolean
   workflowStatus: string | null
 }, slots: Iterable<ProductionAttachmentSlot>) {
   const status = normalizeProductionStatus(input.workflowStatus ?? '')
@@ -104,6 +106,10 @@ export function assertProductionAttachmentsEditable(input: {
   const canFollowerUpload = input.followerPolicy && (input.isSuperAdmin || input.isAssignedFollower)
   const canSalesUpload = input.salesPolicy && (input.isSuperAdmin || input.isSalesOwner)
   const allowed = new Set<ProductionAttachmentSlot>()
+  if (input.workspaceEditor) {
+    if (input.salesPolicy) for (const slot of ['productImages', 'customerLogos', 'dxfFiles'] as const) allowed.add(slot)
+    if (input.followerPolicy) for (const slot of ['cadImages', 'finalConfirmationImages'] as const) allowed.add(slot)
+  }
   if (canFollowerUpload) allowed.add('finalConfirmationImages')
   if ((sameOwnerFollower || status === '待指派跟单员') && canSalesUpload) {
     allowed.add('productImages')

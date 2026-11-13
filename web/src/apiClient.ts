@@ -241,7 +241,7 @@ export async function requestJson<T>(input: RequestInfo | URL, init: RequestInit
   }
   if (!response.ok) {
     if (response.status === 401 && isProtectedBusinessRequest(input) && typeof payload?.requestId === 'string') {
-      sessionRecovery.expire(sessionGeneration, responseRequestId(response, payload.requestId))
+      sessionRecovery.expire(sessionGeneration, responseRequestId(response, payload.requestId), true)
     }
     const code = typeof payload?.error === 'string' ? payload.error : null
     // The API emits server_draining from onRequest, before any business handler runs.
@@ -305,7 +305,7 @@ export async function requestBlob(input: RequestInfo | URL, init: RequestInit = 
     }
     const code = typeof payload?.error === 'string' ? payload.error : null
     if (response.status === 401 && isProtectedBusinessRequest(input) && typeof payload?.requestId === 'string') {
-      sessionRecovery.expire(sessionGeneration, responseRequestId(response, payload.requestId))
+      sessionRecovery.expire(sessionGeneration, responseRequestId(response, payload.requestId), true)
     }
     throw new ApiError(code || `请求失败（${response.status}）`, response.status, code, responseRequestId(response, payload?.requestId), typeof payload?.details === 'string' ? payload.details : null)
   }

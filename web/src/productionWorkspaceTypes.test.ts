@@ -54,14 +54,14 @@ test('retired production supplier note cannot reappear through saved filters or 
   assert.deepEqual(normalizeProductionColumnFilters([{ field: 'supplierNote', values: ['旧说明'] }, { field: 'remark', values: ['业务说明'] }]), [{ field: 'remark', values: ['业务说明'] }])
 })
 
-test('production field config includes 产品图 through 记录编号 and default visible columns', () => {
-  assert.equal(productionFields[0]?.label, '产品图')
+test('production field config starts with 状态 and includes 产品图 through 记录编号', () => {
+  assert.equal(productionFields[0]?.label, '状态')
   for (const [id, label] of Object.entries({ sampleResult: '产品确认结果', supplierUnitPrice: '供应商单价（参考）', pushedAt: '业务指派跟单时间', updatedAt: '更新时间', recordId: '记录编号' })) {
     assert.equal(productionFieldById.get(id)?.label, label)
   }
   assert.equal(productionFieldById.get('createdAt')?.label, '创建时间')
   assert.deepEqual(defaultProductionVisibleFields, productionFields.map((field) => field.id))
-  assert.equal(productionFieldById.get('orderStatus')?.label, '下单状态')
+  assert.equal(productionFieldById.has('orderStatus'), false)
   assert.equal(productionFieldById.get('mabangOrder')?.label, '马帮单号')
   assert.equal(defaultProductionVisibleFields.includes('mabangOrder'), true)
   assert.equal(productionFieldValue('mabangOrder', record), 'MB-20261021-001')

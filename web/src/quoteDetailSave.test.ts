@@ -35,6 +35,28 @@ function fixture(overrides: Partial<SaveContext> = {}) {
   return { context, state }
 }
 
+test('applies a test sync draft with its scope and preserves the draft on rejection for retry', async (t) => {
+  const { context, state } = fixture({ scope: 'test' })
+  let attempts = 0
+  t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input, 'https://local.invalid')
+    if (url.pathname.endsWith('/sync-drafts/apply')) {
+      attempts++
+      if (url.searchParams.get('scope') !== 'test') return Response.json({ error: 'test_record_scope_forbidden' }, { status: 403 })
+      assert.equal(new Headers(init.headers).get('Idempotency-Key'), 'sync-draft')
+      return attempts === 1
+        ? Response.json({ error: 'sync_draft_apply_failed' }, { status: 400 })
+        : Response.json({ applied: true })
+    }
+    return Response.json(quote)
+  })
+  await assert.rejects(saveQuoteDetailChanges(context))
+  assert.equal(state.draftId, 'sync-draft')
+  assert.equal(await saveQuoteDetailChanges(context), true)
+  assert.equal(state.draftId, null)
+  assert.equal(attempts, 2)
+})
+
 test('persists pending gold price before applying sync and saving product/detail changes', async (t) => {
   const writes: string[] = []
   const { context, state } = fixture({

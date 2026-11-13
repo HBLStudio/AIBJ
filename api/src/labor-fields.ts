@@ -170,7 +170,7 @@ export function mergeInboundNewQuotePayload(
   if (options.localLaborStatus === '审核通过') {
     merged.生产要求 = localFields.生产要求 ?? null
   }
-  for (const key of [...LABOR_LOCAL_PAYLOAD_FIELDS, ...LABOR_LOCAL_SYSTEM_FIELDS, ...LABOR_LOCAL_IMAGE_FIELDS]) {
+  for (const key of [...LABOR_LOCAL_PAYLOAD_FIELDS, ...LABOR_LOCAL_SYSTEM_FIELDS, ...LABOR_LOCAL_IMAGE_FIELDS, ...LABOR_CONFIRMATION_AMOUNT_FIELDS]) {
     if (Object.prototype.hasOwnProperty.call(localFields, key)) merged[key] = localFields[key]
   }
   if (options.localPending || options.increaseLabor) {

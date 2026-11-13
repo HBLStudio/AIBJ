@@ -75,10 +75,10 @@ test('production role labels and pipe separators preserve canonical status filte
   }
   await expect(page.locator('[data-production-actions]')).toHaveCount(1)
   await stats.getByRole('button', { name: /全部/ }).click()
-  const trigger = page.getByRole('button', { name: /筛选流程状态/ })
+  const trigger = page.getByRole('button', { name: /筛选状态/ })
   await trigger.scrollIntoViewIfNeeded()
   await trigger.click()
-  const menu = page.getByRole('dialog', { name: '列筛选' })
+  const menu = page.getByRole('dialog', { name: '状态筛选' })
   await expect(menu.getByLabel('跟单确认是否重做', { exact: true })).toBeVisible()
   await menu.getByLabel('跟单确认是否重做', { exact: true }).check()
   await menu.getByRole('button', { name: '应用', exact: true }).click()

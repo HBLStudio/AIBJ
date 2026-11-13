@@ -21,7 +21,7 @@ productionNextStatus,
 type ProductionAction,
 } from '../../shared/production-order-workflow.js'
 import { getProductionRecordFieldAccess, getProductionFieldActionKeys, getProductionSameOwnerPolicy, productionPolicyReader } from './production-same-owner-access.js'
-import { getProductionWorkspaceRoles, hasProductionWorkspaceAccess, productionAssignmentSubmitted, productionSeesAll } from './production-order-access.js'
+import { getProductionWorkspaceRoles, hasProductionWorkspaceAccess, productionAssignmentSubmitted, canActOnProductionOrder } from './production-order-access.js'
 import { productionHasAttachment, productionUpdateFields } from './production-order-fields.js'
 import { SKIP_LABOR_CONFIRMATION_KEY } from './production-order-skip-labor.js'
 import { enqueueProductionUpdate } from './production-order-updates.js'
@@ -35,6 +35,7 @@ import { assertProductionReturnTarget, clearProductionCadForReassignment } from 
 import { productionDesignSyncActive, syncProductionDesignSources } from './production-design-sync.js'
 import { productionFinalCadActive, productionFinalFromCadSql, syncProductionFinalCad } from './production-final-cad.js'
 import { productionDesignSalespersonSql } from './production-order-resubmit.js'
+import { canAccessTestRecord } from './test-record-scope.js'
 export { applyProductionContractExportStatus, enqueueProductionOrderFieldUpdate, enqueueProductionUpdate, resolveBossUnionId, revertProductionContractExportStatus, revertProductionContractIssueStatus, setProductionWorkflowStatusByRecordId } from './production-order-updates.js'
 
 function productionCommentApprovalAction(action: ProductionAction, extra?: string) {
@@ -84,6 +85,7 @@ export async function applyProductionAction(
 ) {
   let roles: Set<string> = await getProductionWorkspaceRoles(pool, session)
   if (!hasProductionWorkspaceAccess(roles)) throw Object.assign(new Error('production_workspace_forbidden'), { statusCode: 403 })
+  if (!canActOnProductionOrder(roles)) throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
   const currentKeys = await getProductionFieldActionKeys(pool, session, action)
   if (!currentKeys.has(`production.${action}`)
     && !(await getProductionSameOwnerPolicy(pool, session, roles, currentKeys))?.actionKeys.has(`production.${action}`)) {
@@ -133,7 +135,7 @@ export async function applyProductionAction(
       [orderId, testOnly],
     )
     const row = locked.rows[0]
-    if (!row) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
+    if (!row || !canAccessTestRecord(row, session.unionId)) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
     const access = await getProductionRecordFieldAccess(productionPolicyReader(client.query.bind(client)), session, roles,
       row.salesperson_union_id, row.handler_union_id || payloadRecord(row.payload).handlerId as string | undefined, currentKeys)
     roles = access.roles
@@ -144,7 +146,7 @@ export async function applyProductionAction(
         throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
       }
     }
-    if (!productionSeesAll(roles)) {
+    if (!roles.has('super_admin')) {
       const handlerId = row.handler_union_id || (payloadRecord(row.payload).handlerId as string | undefined)
       const isSales = hasProductionOwnerRole(roles) && row.salesperson_union_id === session.unionId
       const isFollower = hasProductionFollowerRole(roles) && handlerId === session.unionId && productionAssignmentSubmitted(row.workflow_status, row.salesperson_union_id, handlerId)

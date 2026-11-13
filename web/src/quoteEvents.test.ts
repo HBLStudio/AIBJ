@@ -13,6 +13,27 @@ class FakeEventSource extends EventTarget {
   send(name: string) { this.dispatchEvent(new MessageEvent(name, { data: '{}' })) }
 }
 
+test('delivers anonymous scope invalidations without treating them as quote payloads', (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'EventSource')
+  Object.defineProperty(globalThis, 'EventSource', { configurable: true, value: FakeEventSource })
+  FakeEventSource.instances = []
+  let invalidations = 0
+  let updates = 0
+  const close = connectQuoteEventStream({
+    url: '/scope-events?scope=test',
+    onUpdate: () => updates++,
+    onScopeChange: () => invalidations++,
+  })
+  t.after(() => {
+    close()
+    if (original) Object.defineProperty(globalThis, 'EventSource', original)
+    else Reflect.deleteProperty(globalThis, 'EventSource')
+  })
+  FakeEventSource.instances[0].send('quote.scope_changed')
+  assert.equal(invalidations, 1)
+  assert.equal(updates, 0)
+})
+
 test('shares one stream while independently subscribing and disposing event handlers', (t) => {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'EventSource')
   Object.defineProperty(globalThis, 'EventSource', { configurable: true, value: FakeEventSource })

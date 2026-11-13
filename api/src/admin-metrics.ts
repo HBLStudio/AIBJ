@@ -9,6 +9,7 @@ import {
 import { jobErrorLabel, jobTypeLabel, publicRecordLabel } from '../../shared/job-labels.js'
 import { DUE_QUEUE_JOB_SQL, residualInboundEventSql, summarizeOperationsHealth } from '../../shared/operations-health.js'
 import { JOB_ID_RE, parseLimit, parsePage, requireSuperAdmin, sendAdminAccessError } from './admin-access.js'
+import { adminJobVisibleSql } from './test-record-admin-job-sql.js'
 
 type StatusAggregate = {
   status: string
@@ -73,7 +74,7 @@ export async function registerAdminMetricsRoutes(app: FastifyInstance, config: A
           `SELECT job_type, error_summary, count(*)::text AS count, min(dead_lettered_at) AS oldest_dead_lettered_at, max(dead_lettered_at) AS latest_dead_lettered_at
            FROM (
              SELECT job_type, COALESCE(NULLIF(left(last_error, 160), ''), 'unknown_error') AS error_summary, dead_lettered_at
-             FROM jobs WHERE status = 'dead_letter'
+             FROM jobs WHERE status = 'dead_letter' AND ${adminJobVisibleSql('jobs')}
            ) dead_letters
            GROUP BY job_type, error_summary
            ORDER BY count(*) DESC, max(dead_lettered_at) DESC NULLS LAST, min(dead_lettered_at) ASC NULLS LAST, job_type, error_summary
@@ -175,7 +176,7 @@ export async function registerAdminMetricsRoutes(app: FastifyInstance, config: A
     try {
       const pageSize = parseLimit(request.query.limit)
       const requestedPage = parsePage(request.query.page)
-      const count = await pool!.query<{ total: string }>(`SELECT count(*)::text AS total FROM jobs WHERE status = 'dead_letter'`)
+      const count = await pool!.query<{ total: string }>(`SELECT count(*)::text AS total FROM jobs WHERE status = 'dead_letter' AND ${adminJobVisibleSql('jobs')}`)
       const total = Number(count.rows[0]?.total ?? 0)
       const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / pageSize)))
       const result = await pool!.query<{
@@ -200,7 +201,7 @@ export async function registerAdminMetricsRoutes(app: FastifyInstance, config: A
                 q.feishu_record_id AS quote_record_id
          FROM jobs j
          LEFT JOIN quotes q ON q.id::text = j.payload->>'quoteId'
-         WHERE j.status = 'dead_letter'
+         WHERE j.status = 'dead_letter' AND ${adminJobVisibleSql('j')}
          ORDER BY j.dead_lettered_at DESC NULLS LAST, j.created_at DESC, j.id DESC
          LIMIT $1 OFFSET $2`,
         [pageSize, (page - 1) * pageSize],
@@ -250,7 +251,7 @@ export async function registerAdminMetricsRoutes(app: FastifyInstance, config: A
       const result = await pool!.query<{ status: string; outbox_status: string | null }>(
         `SELECT j.status, o.status AS outbox_status
          FROM jobs j LEFT JOIN outbox_messages o ON o.id::text = j.payload->>'outboxId'
-         WHERE j.id = $1::uuid`,
+         WHERE j.id = $1::uuid AND ${adminJobVisibleSql('j')}`,
         [request.params.jobId],
       )
       const row = result.rows[0]

@@ -87,8 +87,8 @@ function PermissionDialog({ category, onClose, onChanged }: { category: string; 
         <h2 id="table-permission-title" className="font-semibold">{category} · 权限配置</h2>
         <button type="button" aria-label="关闭权限配置" disabled={busy} onClick={onClose}><X size={18} /></button>
       </header>
-      <p className="mb-3 text-xs leading-5 text-[#607078]">可编辑自动包含阅读。{category === '供应商花名册' ? '无业务员身份的管理者可阅读本表' : '管理者始终可读所有表'}，只有加入本表可编辑名单后才能修改数据。</p>
-      {category === '供应商花名册' && <p className="mb-3 text-xs leading-5 text-[#a94a36]">具有业务员身份的账号不能获得本表权限，兼有其他身份或管理资格也不例外；已有授权不再生效。</p>}
+      <p className="mb-3 text-sm leading-5 text-[#607078]">可编辑自动包含阅读。{category === '供应商花名册' ? '符合本表身份要求的管理者可阅读本表' : '管理者始终可读所有表'}，只有加入本表可编辑名单后才能修改数据。</p>
+      {category === '供应商花名册' && <p className="mb-3 text-sm leading-5 text-[#a94a36]">具有业务员身份且没有有效超级管理员身份的账号不能获得本表权限，已有授权不再生效。超级管理员沿用本表授权；模拟业务员时不可查看。</p>}
       <div className="mb-3 flex gap-2" role="tablist" aria-label="权限组">
         {(['read', 'edit'] as const).map((key) => <button key={key} type="button" role="tab" aria-selected={key === group} disabled={busy} onClick={() => setGroup(key)} className={`rounded-md px-3 py-2 text-sm ${key === group ? 'bg-[#eaf5ef] font-medium text-[#087f68]' : 'text-[#607078]'}`}>{key === 'read' ? '可阅读' : '可编辑'}（{members ? (key === 'read' ? members.readers : members.editors).length : '…'}）</button>)}
       </div>
@@ -98,7 +98,7 @@ function PermissionDialog({ category, onClose, onChanged }: { category: string; 
           <button type="button" disabled={busy} onClick={() => void change(person, false)} className="shrink-0 text-[#a94a36] disabled:opacity-50" aria-label={`移除${person.name}的${group === 'read' ? '阅读' : '编辑'}权限`}>移除</button>
         </div>) : <p className="py-3 text-sm text-[#607078]">暂无单独授权人员</p>}
       </div>
-      {group === 'read' && <p className="mt-2 text-xs text-[#607078]">此处为单独授予的阅读权；移除后，{category === '供应商花名册' ? '非业务员如仍有编辑权或管理权，仍可阅读。' : '如仍有编辑权或管理权，仍可阅读。'}</p>}
+      {group === 'read' && <p className="mt-2 text-xs text-[#607078]">此处为单独授予的阅读权；移除后，{category === '供应商花名册' ? '如仍符合本表身份要求且有编辑权或管理权，仍可阅读。' : '如仍有编辑权或管理权，仍可阅读。'}</p>}
       <label className="mt-4 text-sm" htmlFor="permission-person-search">添加{group === 'read' ? '可阅读' : '可编辑'}人员</label>
       <input id="permission-person-search" ref={inputRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索在职人员姓名" className="mt-2 rounded-md border border-[#dce5e6] px-3 py-2 text-sm outline-[#087f68]" />
       <div className="mt-2 max-h-44 shrink-0 overflow-y-auto" aria-live="polite">

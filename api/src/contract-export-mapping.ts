@@ -1,3 +1,4 @@
+import { laborConfirmationFallback } from './labor-confirmation-values.js'
 import { contractExportImageGroups } from './contract-export-creation-images.js'
 import { contractExportFollowerName } from './contract-export-people.js'
 import type { ContractExportImageRef, ContractExportRecord } from './contract-export-workbook.js'
@@ -57,8 +58,8 @@ export function toContractExportRecord(
 ): ContractExportRecord {
   const fields = payloadFields(row.fields)
   const detail = mapLaborDetail(row, related)
-  const laborFee = numberOrZero(row.final_price, payloadNumber(fields.工费))
-  const versionFee = numberOrZero(row.final_plate_fee, row.legacy_labor_id ? null : payloadNumber(fields.给供应商的版费))
+  const laborFee = numberOrZero(row.final_price, payloadNumber(laborConfirmationFallback(fields, '最终价格')))
+  const versionFee = numberOrZero(row.final_plate_fee, row.legacy_labor_id ? null : payloadNumber(laborConfirmationFallback(fields, '最终版费')))
   const quantity = numberOrZero(payloadNumber(fields.数量), payloadFieldText(fields.数量))
   const finalConfirmationImages = systemProductionFinalConfirmationImages(row)
   return {
@@ -173,7 +174,7 @@ export function toPurchaseExportRecord(
     quantity: base.quantity,
     silverPrice: numberOrEmpty(detail.silverPrice, calculationFields.银价),
     // Purchase templates must distinguish an unpriced item from an explicitly free one.
-    laborFee: numberOrEmpty(row.final_price, payloadNumber(fields.工费)),
+    laborFee: numberOrEmpty(row.final_price, payloadNumber(laborConfirmationFallback(fields, '最终价格'))),
     handler: contractExportFollowerName(row, 'purchase', followerNames),
     quoteNotes: withSilverInventoryRemark(
       row.labor_status === '审核通过' ? detail.productionRequirements : purchaseFollowerRequirements(fields, productionFields),

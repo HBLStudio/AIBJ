@@ -3,6 +3,7 @@ import { productionFollowerFieldsEditableBeforeLabor } from '../../shared/produc
 import { productionSalesEditableFields, productionAssignmentEditableFields } from './productionColumnOwnership'
 import { productionRecordAccess } from './productionRecordAccess'
 import { productionDesignSyncedFields } from '../../shared/production-design-sync'
+import { workspaceStatusText } from './workspaceStatusColumn'
 
 export type ProductionTableAccess = { permissions: ProductionListResponse['permissions']; roleCodes: string[]; unionId?: string | null; choices?: ProductionTableChoices }
 export type ProductionTableChoices = { handlers: Array<{ unionId: string; name: string; avatarUrl?: string | null }>; quoters: Array<{ unionId: string; name: string; avatarUrl?: string | null }>; suppliers: Array<{ name: string; purchaserUnionId: string; purchaserName: string }> }
@@ -16,30 +17,31 @@ export function productionCellEditor(field: string, record: ProductionListRecord
   if (field === 'mabangOrder') return ability.sales
     ? { key: 'mabangOrder', kind: 'text', endpoint: 'details', maxLength: 200 } : null
   const sameOwnerFollower = ability.sameOwner
-  if (!sameOwnerFollower && (record.voided || record.complete)) return null
-  const sales = ability.sales && (sameOwnerFollower || record.status === '待指派跟单员')
-  const follow = ability.follower && (sameOwnerFollower || productionFollowerFieldsEditableBeforeLabor(record.status))
+  const workspaceEditor = ability.workspaceEditor
+  if (!workspaceEditor && !sameOwnerFollower && (record.voided || record.complete)) return null
+  const sales = ability.sales && (workspaceEditor || sameOwnerFollower || record.status === '待指派跟单员')
+  const follow = ability.follower && (workspaceEditor || sameOwnerFollower || productionFollowerFieldsEditableBeforeLabor(record.status))
   const target = field
   if (target === 'handler') {
-    if (!sales || (!sameOwnerFollower && record.status !== '待指派跟单员') || !ability.actions.includes('confirm_order')) return null
+    if (!sales || !workspaceEditor && ((!sameOwnerFollower && record.status !== '待指派跟单员') || !ability.actions.includes('confirm_order'))) return null
     const people = access.choices?.handlers ?? []
     return { key: 'handlerId', kind: 'select', endpoint: 'handler', allowEmpty: true, options: people.map((person) => person.unionId), optionLabels: Object.fromEntries(people.map((person) => [person.unionId, person.name])) }
   }
   if (target === 'supplier' || target === 'quoter') {
-    if (record.relatedQuoteAmbiguous || record.orderStatus || !follow || (!sameOwnerFollower && record.status !== '待确认供应商') || !ability.actions.includes('confirm_supplier')) return null
+    if (record.relatedQuoteAmbiguous || record.orderStatus || !follow || !workspaceEditor && ((!sameOwnerFollower && record.status !== '待确认供应商') || !ability.actions.includes('confirm_supplier'))) return null
     const people = access.choices?.quoters ?? []
     return target === 'supplier'
       ? { key: 'supplier', kind: 'select', endpoint: 'supplier', options: access.choices?.suppliers.map((item) => item.name) ?? [] }
       : { key: 'quoterUnionId', kind: 'select', endpoint: 'supplier', allowEmpty: true, options: people.map((person) => person.unionId), optionLabels: Object.fromEntries(people.map((person) => [person.unionId, person.name])) }
   }
   if (target === 'laborFlow') {
-    if (record.relatedQuoteAmbiguous || record.orderStatus || !follow || (!sameOwnerFollower && record.status !== '待确认供应商') || !ability.actions.includes('confirm_supplier')) return null
+    if (record.relatedQuoteAmbiguous || record.orderStatus || !follow || !workspaceEditor && ((!sameOwnerFollower && record.status !== '待确认供应商') || !ability.actions.includes('confirm_supplier'))) return null
     return { key: 'needLaborConfirmation', kind: 'select', endpoint: 'supplier', options: ['是', '否'] }
   }
   if (target === 'followerRequirements') return follow ? { key: target, kind: 'textarea', endpoint: 'details', maxLength: 8000 } : null
   const assignment = productionAssignmentEditableFields.has(target)
   if (assignment) {
-    if (!sales || (!sameOwnerFollower && record.status !== '待指派跟单员') || !ability.actions.includes('confirm_order')) return null
+    if (!sales || !workspaceEditor && ((!sameOwnerFollower && record.status !== '待指派跟单员') || !ability.actions.includes('confirm_order'))) return null
     if (target === 'needsMold' && record.orderType !== '大货') return null
   } else if (target === 'followerSku' ? !follow : !sales || !productionSalesEditableFields.has(target)) return null
   const definition = productionFieldById.get(target)
@@ -50,6 +52,7 @@ export function productionCellEditor(field: string, record: ProductionListRecord
 
 export function productionCellInputValue(field: string, record: ProductionListRecord) {
   if (field === 'handler' || field === 'quoter') return record[field]?.unionId ?? ''
+  if (field === 'status') return workspaceStatusText(productionFieldValue(field, record), record.relatedQuoteAmbiguous ? '关联工费记录不唯一' : record.orderStatus)
   return productionFieldValue(field, record)
 }
 

@@ -1,3 +1,4 @@
+import { laborJobRoles } from './labor-workspace-access.js'
 import fs from 'node:fs/promises'
 import type { FastifyInstance } from 'fastify'
 import type { Pool, PoolClient } from 'pg'
@@ -145,7 +146,7 @@ export function registerLaborCommentMutateRoutes(app: FastifyInstance, config: A
     } catch {
       return reply.code(400).send({ error: 'quote_comment_idempotency_key_invalid' })
     }
-    const roles = await getWorkspaceRoles(pool, sessionUser)
+    const roles = laborJobRoles(await getWorkspaceRoles(pool, sessionUser))
     if (!hasLaborWorkspaceAccess(roles)) return reply.code(403).send({ error: 'labor_workspace_forbidden' })
     if (!laborCanWriteComments(roles)) return reply.code(403).send({ error: 'labor_comment_forbidden' })
     const row = await loadVisibleLaborRow(pool, request.params.recordId, roles, sessionUser.unionId)
@@ -260,7 +261,7 @@ export function registerLaborCommentMutateRoutes(app: FastifyInstance, config: A
     const sessionUser = await getSessionUser(request, config, pool)
     if (!sessionUser) return reply.code(401).send({ error: 'unauthenticated' })
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
-    const roles = await getWorkspaceRoles(pool, sessionUser)
+    const roles = laborJobRoles(await getWorkspaceRoles(pool, sessionUser))
     if (!hasLaborWorkspaceAccess(roles)) return reply.code(403).send({ error: 'labor_workspace_forbidden' })
     if (!laborCanWriteComments(roles)) return reply.code(403).send({ error: 'labor_comment_forbidden' })
     const row = await loadVisibleLaborRow(pool, request.params.recordId, roles, sessionUser.unionId)

@@ -13,13 +13,21 @@ test('notification migration, unread/search, stable pages and actor persistence 
   await client.connect()
   t.after(async () => { await client.query('ROLLBACK'); await client.end() })
   await client.query('BEGIN')
+  await client.query('SET LOCAL search_path TO pg_temp')
   await client.query(`CREATE TEMP TABLE notifications (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(), recipient_union_id text NOT NULL, notification_type text NOT NULL,
     title text NOT NULL, body text DEFAULT '', entity_type text, entity_id uuid, action_url text, source text,
     delivery_channel text, feishu_status text, dedupe_key text, read_at timestamptz, created_at timestamptz DEFAULT now());
     CREATE UNIQUE INDEX ON notifications(recipient_union_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
     CREATE TEMP TABLE users (id uuid, feishu_union_id text, name text);
-    CREATE TEMP TABLE business_record_ids (module text, record_id uuid, business_id text);`)
+    CREATE TEMP TABLE business_record_ids (module text, record_id uuid, business_id text);
+    CREATE TEMP TABLE roles (id uuid, code text);
+    CREATE TEMP TABLE role_assignments (role_id uuid, user_id uuid, is_active boolean);
+    CREATE TEMP TABLE quotes (id uuid, payload jsonb);
+    CREATE TEMP TABLE production_orders (id uuid, payload jsonb);
+    CREATE TEMP TABLE production_quotes (id uuid, payload jsonb);
+    CREATE TEMP TABLE labor_fee_confirmations (id uuid, snapshot jsonb, production_quote_id uuid);
+    CREATE TEMP TABLE supplier_contracts (id uuid, payload jsonb, production_quote_id uuid);`)
   await client.query(await readFile(new URL('../../db/migrations/126_notification_actor.sql', import.meta.url), 'utf8'))
   await client.query(`INSERT INTO notifications(id, recipient_union_id, notification_type, title, entity_type, entity_id, read_at, created_at)
     SELECT ('00000000-0000-4000-8000-' || lpad(i::text,12,'0'))::uuid, 'recipient', 'production.submit_cad', 'CAD图待确认', 'production_order',

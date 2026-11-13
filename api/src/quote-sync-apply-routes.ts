@@ -5,7 +5,7 @@ import { validateQuoteCalculationInputs } from '../../shared/quote-calculation.j
 import { jsonbParam } from '../../shared/json.js'
 import { resolveQuotePricing } from './quote-pricing.js'
 import { getSessionUser } from './feishu-auth.js'
-import { getQuoteScope, quoteBelongsToScope, quoteCanSync, quoteCanWrite } from './quote-access.js'
+import { getQuoteScope, quoteBelongsToScope, quoteCanSync, quoteCanWrite, quoteWorkflowScope } from './quote-access.js'
 import { getQuoteByIdOrFeishu } from './quote-store.js'
 import { parseQuotePayload } from './quote-payload.js'
 import { quoteFieldText, quoteSyncPairError, mergeQuoteSyncStoredRows } from './quote-sync-utils.js'
@@ -14,19 +14,25 @@ import { enqueueQuoteProductUpdate, insertQuoteSaveRecord } from './quote-save-r
 import { castingFeeSuppressedFromRows, ensureCastingFeeRow } from './quote-detail-rows.js'
 import { quoteSyncFields } from './quote-sync-fields.js'
 import { copySyncNotes, loadSyncNotes, syncNoteViewer } from './quote-sync-notes.js'
+import { testRecordScopeError } from './test-record-scope.js'
+import { assertQuoteSyncSourceRange, quoteRecordRangeError } from './quote-test-record-scope.js'
 
 export function registerQuoteSyncApplyRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
-  app.post<{ Params: { recordId: string }; Body: unknown }>('/api/quotes/:recordId/sync-drafts/apply', async (request, reply) => {
+  app.post<{ Params: { recordId: string }; Querystring: { scope?: string }; Body: unknown }>('/api/quotes/:recordId/sync-drafts/apply', async (request, reply) => {
     const session = await getSessionUser(request, config, pool)
     if (!session) return reply.code(401).send({ error: 'unauthenticated' })
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+    const scopeError = testRecordScopeError(request.query.scope, session.unionId)
+    if (scopeError) return reply.code(scopeError.statusCode).send({ error: scopeError.error })
     const body = request.body && typeof request.body === 'object' ? request.body as Record<string, unknown> : {}
     const draftId = typeof body.draftId === 'string' ? body.draftId.trim() : ''
     if (!draftId) return reply.code(400).send({ error: 'sync_draft_required' })
-    const scope = await getQuoteScope(pool, session)
+    const scope = quoteWorkflowScope(await getQuoteScope(pool, session))
     if (!quoteCanSync(scope)) return reply.code(403).send({ error: 'quote_sync_forbidden' })
     const target = await getQuoteByIdOrFeishu(pool, request.params.recordId)
     if (!target || !await quoteBelongsToScope(pool, scope, target)) return reply.code(404).send({ error: 'quote_not_found' })
+    const rangeError = quoteRecordRangeError(request.query.scope, session.unionId, target)
+    if (rangeError) return reply.code(rangeError.statusCode).send({ error: rangeError.error })
     const noteViewers = { quote: await syncNoteViewer(pool, session, 'quote'), labor: await syncNoteViewer(pool, session, 'labor') }
     const client = await pool.connect()
     try {
@@ -40,6 +46,7 @@ export function registerQuoteSyncApplyRoutes(app: FastifyInstance, config: AppCo
       if (!draftResult.rowCount) throw new Error('sync_draft_not_found')
       if (draftResult.rows[0]!.created_by && draftResult.rows[0]!.created_by !== session.userId && !scope.isSuperAdmin) throw new Error('sync_draft_forbidden')
       const draft = draftResult.rows[0]!
+      await assertQuoteSyncSourceRange(client, { ...draft, unionId: session.unionId, scope: request.query.scope })
       if (draft.applied_at) {
         if (draft.applied_version === null) throw new Error('sync_draft_already_applied')
         await client.query('COMMIT')
@@ -50,6 +57,7 @@ export function registerQuoteSyncApplyRoutes(app: FastifyInstance, config: AppCo
       if (!locked.rowCount) throw new Error('quote_not_found')
       const currentTarget = { ...target, ...locked.rows[0]! }
       if (!await quoteBelongsToScope(client, scope, currentTarget) || !await quoteCanWrite(client, scope, currentTarget)) throw new Error('quote_read_only')
+      if (quoteRecordRangeError(request.query.scope, session.unionId, currentTarget)) throw new Error('sync_record_scope_mismatch')
       const currentPayload = parseQuotePayload(locked.rows[0]!.payload)
       const previousFields = { ...currentPayload.fields }
       const currentFields = quoteSyncFields(currentPayload.fields, draft.source_fields)
@@ -125,6 +133,7 @@ export function registerQuoteSyncApplyRoutes(app: FastifyInstance, config: AppCo
       if (code === 'sync_draft_not_found') return reply.code(404).send({ error: code })
       if (code === 'sync_draft_forbidden') return reply.code(403).send({ error: code })
       if (code === 'sync_draft_already_applied') return reply.code(409).send({ error: code })
+      if (code === 'sync_record_scope_mismatch') return reply.code(409).send({ error: code })
       if (code === 'quote_read_only') return reply.code(403).send({ error: code })
       if (code === 'quote_stone_weight_required' || code === 'quote_casting_weight_invalid') return reply.code(400).send({ error: code })
       if (code === 'sync_material_style_mismatch' || code === 'sync_material_not_allowed' || code === 'sync_material_group_mismatch') return reply.code(409).send({ error: code })

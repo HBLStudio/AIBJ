@@ -19,29 +19,18 @@ test('real local and external increases retain their routes, full records, updat
   url.searchParams.set('options', '-c search_path=' + schema)
   const db = new Pool({ connectionString: url.href, max: 3 })
   t.after(() => db.end())
-  await db.query(`CREATE TABLE production_orders(id uuid PRIMARY KEY,quote_id uuid,quote_version bigint,created_by uuid,
-    handler_union_id text,payload jsonb,create_method text,salesperson_union_id text,sku text,order_type text,
-    cad_result text,cad_confirmed_at timestamptz,source_production_order_id uuid REFERENCES production_orders(id),
-    sync_status text,workflow_status text,feishu_record_id text,deleted_at timestamptz,created_at timestamptz DEFAULT now());
-    CREATE TABLE production_quotes(id uuid PRIMARY KEY,source_base_token text,source_table_id text,feishu_record_id text,
-    production_record_id text,status text,labor_type text,labor_status text,contract_status text,
-    primary_quoter_union_id text,backup_quoter_union_id text,effective_quoter_union_id text,purchaser_union_id text,
-    supplier_name text,final_amount numeric,payload jsonb,source_revision text,sync_status text,
-    source_production_quote_id uuid REFERENCES production_quotes(id),production_order_id uuid REFERENCES production_orders(id),deleted_at timestamptz);
-    CREATE TABLE labor_fee_confirmations(id uuid PRIMARY KEY,production_quote_id uuid REFERENCES production_quotes(id),
-    status text,owner_id uuid,final_amount numeric,snapshot jsonb,sync_status text,final_price numeric,final_plate_fee numeric,
-    quote_id uuid,deleted_at timestamptz,version bigint DEFAULT 1,urgent_at timestamptz);
-    CREATE TABLE labor_detail_sets(labor_fee_confirmation_id uuid REFERENCES labor_fee_confirmations(id),version bigint,rows jsonb,updated_by uuid);
-    CREATE TABLE supplier_contracts(production_quote_id uuid REFERENCES production_quotes(id),status text,supplier_name text,
-    owner_id uuid,final_amount numeric,payload jsonb,sync_status text,deleted_at timestamptz);
-    CREATE TABLE audit_logs(actor_id uuid,acting_as_role text,action text,entity_type text,entity_id uuid,
-    before_value jsonb,after_value jsonb,source text);
-    CREATE TABLE labor_save_records(id uuid,labor_fee_confirmation_id uuid,actor_id uuid,action text,version bigint,before_value jsonb,after_value jsonb);
-    CREATE TABLE outbox_messages(id uuid DEFAULT gen_random_uuid(),topic text,aggregate_type text,aggregate_id uuid,payload jsonb,idempotency_key text,status text DEFAULT 'pending');
-    CREATE UNIQUE INDEX outbox_key ON outbox_messages(idempotency_key) WHERE idempotency_key IS NOT NULL;
-    CREATE TABLE jobs(job_type text,payload jsonb,idempotency_key text,available_at timestamptz);
-    CREATE UNIQUE INDEX jobs_key ON jobs(idempotency_key) WHERE idempotency_key IS NOT NULL;`)
+  for (const table of [
+    'production_orders', 'production_quotes', 'labor_fee_confirmations', 'labor_detail_sets', 'supplier_contracts',
+    'audit_logs', 'labor_save_records', 'outbox_messages', 'jobs', 'roles', 'role_assignments', 'permission_policies',
+  ]) await db.query(`CREATE TABLE ${table} (LIKE public.${table} INCLUDING DEFAULTS INCLUDING INDEXES)`)
   const actor = { userId: randomUUID(), unionId: 'quoter', name: '报价员' }
+  const roleId = randomUUID()
+  await db.query("INSERT INTO roles (id, code, name) VALUES ($1, 'quoter', 'quoter')", [roleId])
+  await db.query('INSERT INTO role_assignments (user_id, role_id, is_active) VALUES ($1, $2, true)', [actor.userId, roleId])
+  for (const action of ['workspace.access', 'labor.increase_labor', 'labor.update_labor']) {
+    await db.query(`INSERT INTO permission_policies (role_code, workspace, action_key, effect, is_published)
+      VALUES ('quoter', 'labor', $1, 'allow', true)`, [action])
+  }
   const picture = { asset_id: randomUUID(), name: '原图.png' }
   const originalJewelryQuote = randomUUID()
   async function seed(external: boolean, hasOrder: boolean, origin: string) {
@@ -61,11 +50,11 @@ test('real local and external increases retain their routes, full records, updat
     await db.query(`INSERT INTO production_quotes(id,source_base_token,source_table_id,feishu_record_id,production_record_id,
       status,labor_type,labor_status,contract_status,primary_quoter_union_id,effective_quoter_union_id,purchaser_union_id,
       supplier_name,payload,sync_status,production_order_id) VALUES($1,'source','table',$2,$3,'审核通过','原始工费','审核通过','已下发',
-      'quoter','quoter','buyer','供应商',$4,'synced',$5)`,[quoteId,external?'rec'+laborId.replaceAll('-',''):'',productionRecordId,payload,orderId])
+      'quoter','quoter','buyer','供应商',$4,'synced',$5)`,[quoteId,external?'rec'+laborId.replaceAll('-',''):null,productionRecordId,payload,orderId])
     await db.query(`INSERT INTO labor_fee_confirmations(id,production_quote_id,status,owner_id,final_amount,snapshot,sync_status,final_price,final_plate_fee,quote_id)
       VALUES($1,$2,'审核通过',$3,0,$4,'synced',0,0,$5)`,[laborId,quoteId,actor.userId,{ fields },originalJewelryQuote])
     await db.query('INSERT INTO labor_detail_sets VALUES($1,2,$2,$3)',[laborId,JSON.stringify([{ description: '石头', quantity: 0, subtotal: 0, note: '' }]),actor.userId])
-    await db.query(`INSERT INTO supplier_contracts VALUES($1,'已下发','供应商',$2,0,$3,'synced',NULL)`,[quoteId,actor.userId,{ fields }])
+    await db.query(`INSERT INTO supplier_contracts (production_quote_id,status,supplier_name,owner_id,final_amount,payload,sync_status,deleted_at) VALUES($1,'已下发','供应商',$2,0,$3,'synced',NULL)`,[quoteId,actor.userId,{ fields }])
     return { row: { id: laborId, production_quote_id: quoteId } as LaborQueryRow, orderId, fields, orderPayload }
   }
   async function snapshot(id: string) {

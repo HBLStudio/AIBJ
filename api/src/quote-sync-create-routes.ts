@@ -4,11 +4,13 @@ import type { Pool, PoolClient } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { jsonbParam } from '../../shared/json.js'
 import { getSessionUser } from './feishu-auth.js'
-import { getQuoteScope, quoteBelongsToScope, quoteCanSync, quoteCanWrite } from './quote-access.js'
+import { getQuoteScope, quoteBelongsToScope, quoteCanSync, quoteCanWrite, quoteWorkflowScope } from './quote-access.js'
 import { getQuoteByIdOrFeishu } from './quote-store.js'
 import { mergeQuoteSyncStoredRows, quoteFieldText, quoteFieldsOf, quoteSyncPairError } from './quote-sync-utils.js'
 import { quoteSyncDraftPreview } from './quote-sync-preview.js'
 import { loadQuoteSyncLaborSource } from './quote-sync-labor-source.js'
+import { testRecordScopeError } from './test-record-scope.js'
+import { assertQuoteSyncSnapshotRange, quoteRecordRangeError, quoteSyncSourceSnapshot } from './quote-test-record-scope.js'
 
 function detailSetRows(value: unknown) {
   return Array.isArray(value) ? value : []
@@ -21,13 +23,15 @@ export function readSyncDraftCreationIdempotencyKey(value: string | string[] | u
 }
 
 export function registerQuoteSyncCreateRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
-  app.post<{ Params: { recordId: string }; Body: unknown }>('/api/quotes/:recordId/sync-drafts', async (request, reply) => {
+  app.post<{ Params: { recordId: string }; Querystring: { scope?: string }; Body: unknown }>('/api/quotes/:recordId/sync-drafts', async (request, reply) => {
     let client: PoolClient | null = null
     let transactionOpen = false
     try {
       const session = await getSessionUser(request, config, pool)
       if (!session) return reply.code(401).send({ error: 'unauthenticated' })
       if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+      const scopeError = testRecordScopeError(request.query.scope, session.unionId)
+      if (scopeError) return reply.code(scopeError.statusCode).send({ error: scopeError.error })
       let idempotencyKey: string | null
       try {
         idempotencyKey = readSyncDraftCreationIdempotencyKey(request.headers['idempotency-key'])
@@ -39,7 +43,7 @@ export function registerQuoteSyncCreateRoutes(app: FastifyInstance, config: AppC
       if (body.sourceType !== undefined && body.sourceType !== 'quote' && body.sourceType !== 'labor') return reply.code(400).send({ error: 'sync_source_type_invalid' })
       const sourceType = body.sourceType === 'labor' ? 'labor' : 'quote'
       if (!sourceRecordId || sourceRecordId.length > 200) return reply.code(400).send({ error: 'sync_source_required' })
-      const scope = await getQuoteScope(pool, session)
+      const scope = quoteWorkflowScope(await getQuoteScope(pool, session))
       if (!quoteCanSync(scope)) return reply.code(403).send({ error: 'quote_sync_forbidden' })
       client = await pool.connect()
       await client.query('BEGIN')
@@ -51,12 +55,17 @@ export function registerQuoteSyncCreateRoutes(app: FastifyInstance, config: AppC
       )
       const target = await getQuoteByIdOrFeishu(client, request.params.recordId)
       if (!target || !await quoteBelongsToScope(client, scope, target)) return reply.code(404).send({ error: 'quote_not_found' })
+      const targetRangeError = quoteRecordRangeError(request.query.scope, session.unionId, target)
+      if (targetRangeError) return reply.code(targetRangeError.statusCode).send({ error: targetRangeError.error })
       if (!await quoteCanWrite(client, scope, target)) return reply.code(403).send({ error: 'quote_read_only' })
-      const labor = sourceType === 'labor' ? await loadQuoteSyncLaborSource(client, sourceRecordId) : null
+      const labor = sourceType === 'labor' ? await loadQuoteSyncLaborSource(client, sourceRecordId, { unionId: session.unionId, scope: request.query.scope }) : null
       const source = sourceType === 'labor' ? labor : await getQuoteByIdOrFeishu(client, sourceRecordId)
       if (!source || (sourceType === 'quote' && !await quoteBelongsToScope(client, scope, source))) return reply.code(404).send({ error: 'quote_not_found' })
+      const sourceRangeError = quoteRecordRangeError(request.query.scope, session.unionId, source)
+      if (sourceRangeError) return reply.code(sourceRangeError.statusCode).send({ error: sourceRangeError.error })
       const targetFields = quoteFieldsOf(target).fields
       const sourceFields = labor?.fields ?? quoteFieldsOf(source).fields
+      const sourceSnapshot = quoteSyncSourceSnapshot(sourceFields, request.query.scope)
       const sourceQuoteId = sourceType === 'quote' ? source.id : null
       const sourceLaborId = labor?.id ?? null
       const material = quoteFieldText(targetFields.材质)
@@ -95,6 +104,7 @@ export function registerQuoteSyncCreateRoutes(app: FastifyInstance, config: AppC
           )
           const draft = draftResult.rows[0]
           if (!draft) throw new Error('sync_draft_creation_replay_unavailable')
+          assertQuoteSyncSnapshotRange(draft.source_fields, request.query.scope)
           await transactionClient.query('COMMIT')
           transactionOpen = false
           transactionClient.release()
@@ -116,7 +126,7 @@ export function registerQuoteSyncCreateRoutes(app: FastifyInstance, config: AppC
         await transactionClient.query(
           `INSERT INTO quote_sync_drafts (id, target_quote_id, source_quote_id, source_version, material, style, source_fields, source_rows, created_by, source_labor_id)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-          [draftId, target.id, sourceQuoteId, Number(source.version ?? 1), material, style, sourceFields, jsonbParam(sourceRows), session.userId, sourceLaborId],
+          [draftId, target.id, sourceQuoteId, Number(source.version ?? 1), material, style, sourceSnapshot, jsonbParam(sourceRows), session.userId, sourceLaborId],
         )
         await transactionClient.query('UPDATE quote_sync_draft_requests SET draft_id = $2 WHERE idempotency_key = $1', [idempotencyKey, draftId])
         await transactionClient.query('COMMIT')
@@ -128,7 +138,7 @@ export function registerQuoteSyncCreateRoutes(app: FastifyInstance, config: AppC
         await client.query(
           `INSERT INTO quote_sync_drafts (id, target_quote_id, source_quote_id, source_version, material, style, source_fields, source_rows, created_by, source_labor_id)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-          [draftId, target.id, sourceQuoteId, Number(source.version ?? 1), material, style, sourceFields, jsonbParam(sourceRows), session.userId, sourceLaborId],
+          [draftId, target.id, sourceQuoteId, Number(source.version ?? 1), material, style, sourceSnapshot, jsonbParam(sourceRows), session.userId, sourceLaborId],
         )
         await client.query('COMMIT')
         transactionOpen = false
@@ -149,6 +159,7 @@ export function registerQuoteSyncCreateRoutes(app: FastifyInstance, config: AppC
       request.log.error({ err: error, quoteId: request.params.recordId }, 'Sync draft creation failed')
       const code = error instanceof Error ? error.message : ''
       if (code === 'sync_source_details_empty') return reply.code(409).send({ error: code })
+      if (code === 'sync_record_scope_mismatch') return reply.code(409).send({ error: code })
       if (code === 'sync_material_style_mismatch' || code === 'sync_material_not_allowed' || code === 'sync_material_group_mismatch') return reply.code(409).send({ error: code })
       if (code === 'sync_draft_creation_idempotency_key_invalid' || code === 'sync_draft_creation_idempotency_key_reused' || code === 'sync_draft_creation_in_progress') return reply.code(409).send({ error: code })
       if (code === 'sync_draft_creation_replay_unavailable') return reply.code(409).send({ error: code })

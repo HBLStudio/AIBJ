@@ -67,10 +67,11 @@ test('inserts newly added quote columns after their default neighbors', () => {
   assert.deepEqual(mergeQuoteColumnOrder([]), defaultQuoteColumnOrder)
   assert.deepEqual(
     mergeQuoteColumnOrder(['image', 'materialStyle', 'description', 'customer', 'status']),
-    ['image', 'materialStyle', 'sku', 'legacySystemId', 'description', 'customer', 'status', 'orderStatus', 'salesperson', 'quoter', 'progress', 'submittedAt', 'reviewSubmittedAt', 'approvedAt', 'totalWeight', 'metalPrice', 'purchaseCost', 'designFees'],
+    ['status', 'image', 'materialStyle', 'sku', 'legacySystemId', 'description', 'customer', 'salesperson', 'quoter', 'progress', 'submittedAt', 'reviewSubmittedAt', 'approvedAt', 'totalWeight', 'metalPrice', 'purchaseCost', 'designFees'],
   )
   assert.equal(quoteTableColumns.find((column) => column.id === 'legacySystemId')?.label, '旧报价ID')
-  assert.equal(quoteTableColumns.find((column) => column.id === 'orderStatus')?.label, '下单状态')
+  assert.equal(quoteTableColumns.find((column) => column.id === 'status')?.label, '状态')
+  assert.equal(quoteTableColumns.some((column) => column.id === 'orderStatus'), false)
   assert.equal(quoteTableColumns.find((column) => column.id === 'quoter')?.label, '报价员')
   assert.equal(quoteTableColumns.find((column) => column.id === 'quoter')?.type, 'person')
   assert.ok(defaultQuoteColumnOrder.indexOf('quoter') === defaultQuoteColumnOrder.indexOf('salesperson') + 1)

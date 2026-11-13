@@ -38,7 +38,8 @@ for (const afterAction of ['submit_review', 'approve']) {
         if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'super_admin' }] }
         if (sql.includes('FROM labor_fee_confirmations l') && sql.includes('LIMIT 1')) {
           assert.match(sql, /module = 'labor'/)
-          assert.match(sql, /COALESCE\(\(SELECT bri\.business_id[^\n]+bri\.record_id = l\.id\), ''\) <> \$\d+/)
+          assert.match(sql, /OR \(SELECT bri\.business_id[^\n]+bri\.record_id = l\.id\) = \$\d+/)
+          assert.match(sql, /l\.id <> current_labor\.id/)
           assert.match(sql, /SELECT COALESCE\(\(SELECT bri\.business_id/)
           assert.ok(values?.includes('GF202610290001'))
           return { rows: [{ record_id: 'GF202610290002' }] }

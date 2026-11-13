@@ -49,7 +49,8 @@ export class ProductionCustomExportError extends Error {
 }
 
 export function productionCustomExportAccess(roles: Iterable<string>) {
-  const canSeeSupplier = new Set(roles).has('super_admin')
+  const assigned = new Set(roles)
+  const canSeeSupplier = assigned.has('super_admin') || assigned.has('workspace_reader') || assigned.has('workspace_editor')
   return { canSeeSupplier, canSeeConfirmedLaborFee: canSeeSupplier && canSeeProductionConfirmedLaborFee(roles) }
 }
 

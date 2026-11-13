@@ -959,7 +959,7 @@ test('admin user preview is restricted and groups roles and permissions', async 
   const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool)
   const response = await app.inject({ method: 'GET', url: '/api/admin/users', headers: { cookie: 'test_session=session-test' } })
   assert.equal(response.statusCode, 200)
-  assert.deepEqual(response.json(), { total: 1, page: 1, pageSize: 1, users: [{ unionId: 'on_sales', name: '业务员甲', avatarUrl: null, isActive: true, defaultQuoter: null, roles: [{ code: 'sales', name: '业务员' }], permissions: [
+  assert.deepEqual(response.json(), { total: 1, page: 1, pageSize: 1, users: [{ unionId: 'on_sales', name: '业务员甲', avatarUrl: null, isActive: true, defaultQuoter: null, roles: [{ code: 'sales', name: '业务员' }], workspaceScopes: { read: [], edit: [] }, permissions: [
     { workspace: 'quotation', actionKey: 'workspace.access', fieldKey: null, effect: 'allow' },
     { workspace: 'quotation', actionKey: 'quote.edit', fieldKey: '产品描述', effect: 'allow' },
   ] }], defaultQuoterOptions: [] })

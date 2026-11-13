@@ -12,9 +12,9 @@ import { summarizeSupplierDuplicates } from './supplier-roster-duplicates.js'
 
 const roster='供应商花名册'
 const base='/api/data/tables/'+encodeURIComponent(roster)
-test('an active sales assignment blocks old roster grants and manager fallback under every current identity',async()=>{
+test('an ordinary active sales assignment blocks old roster grants and manager fallback under every current identity',async()=>{
   for(const actingAsRole of [null,'sales','quoter','order_follower','super_admin']) {
-    const pool={query:async()=>({rows:[{category:roster,permission:'edit',manager:true,is_sales:true}]})} as never
+    const pool={query:async()=>({rows:[{category:roster,permission:'edit',manager:true,roster_blocked:true}]})} as never
     const permissions=await getDataTablePermissions(pool,{unionId:'person',actingAsRole})
     assert.deepEqual(permissions.get(roster),{canRead:false,canEdit:false,canManage:false},String(actingAsRole))
     assert.equal(permissions.get('石头表')?.canRead,true)
@@ -23,7 +23,7 @@ test('an active sales assignment blocks old roster grants and manager fallback u
 
 test('role changes immediately revoke old roster grants; inactive sales assignments do not block other staff', async () => {
   let isSales = false
-  const pool = { query: async () => ({ rows: [{ category: roster, permission: 'edit', manager: false, is_sales: isSales }] }) } as never
+  const pool = { query: async () => ({ rows: [{ category: roster, permission: 'edit', manager: false, roster_blocked: isSales }] }) } as never
   assert.equal((await getDataTablePermissions(pool, { unionId: 'person' })).get(roster)?.canEdit, true)
   isSales = true
   assert.deepEqual((await getDataTablePermissions(pool, { unionId: 'person' })).get(roster), { canRead: false, canEdit: false, canManage: false })
@@ -36,15 +36,15 @@ async function fixture(t:test.TestContext, sales=false) {
   const state={targetSales:true,targetActive:true,writes:[] as string[],dataReads:0,candidateSql:''}
   const query=async(sql:string)=>{
     if(sql.includes('FROM auth_sessions')) return {rows:[{union_id:'actor',user_id:'actor-user',name:'管理者'}]}
-    if(sql.includes('LEFT JOIN data_table_grants')) return {rows:[{category:roster,permission:'edit',manager:true,is_sales:sales}]}
+    if(sql.includes('LEFT JOIN data_table_grants')) return {rows:[{category:roster,permission:'edit',manager:true,roster_blocked:sales}]}
     if(sql.includes('FROM reference_records')) {state.dataReads++;return {rows:[]}}
     if(sql.includes('strpos(lower(name)')) {state.candidateSql=sql;return {rows:[]}}
     return {rows:[]}
   }
   const client={query:async(sql:string)=>{
     state.writes.push(sql)
-    if(sql.includes('SELECT is_active')) return {rows:[{is_active:state.targetActive,is_sales:state.targetSales}]}
-    if(sql.includes('AS is_sales FROM users u')) return {rows:[{is_sales:state.targetSales}]}
+    if(sql.includes('SELECT is_active')) return {rows:[{is_active:state.targetActive}]}
+    if(sql.includes('AS roster_blocked FROM users u')) return {rows:[{roster_blocked:state.targetSales}]}
     if(sql.includes('RETURNING union_id')) return {rows:[{union_id:'target'}]}
     return {rows:[]}
   },release(){}}
@@ -102,7 +102,7 @@ test('queued roster notices recheck permissions at delivery and never send to sa
     const writes: string[] = []
     const pool = { query: async (sql: string) => {
       if (sql.includes('FROM notifications')) return { rows: [{ notification_type: type, recipient_union_id: 'sales', feishu_message_id: null }] }
-      if (sql.includes('LEFT JOIN data_table_grants')) return { rows: [{ category: roster, permission: 'edit', manager: true, is_sales: true }] }
+      if (sql.includes('LEFT JOIN data_table_grants')) return { rows: [{ category: roster, permission: 'edit', manager: true, roster_blocked: true }] }
       writes.push(sql)
       return { rows: [] }
     } } as unknown as Pool
@@ -122,7 +122,7 @@ test('authorized non-sales roster staff still receive a queued notice once', asy
   const pool = { query: async (sql: string) => {
     if (sql.includes('FROM notifications')) return { rows: [{ notification_type: 'supplier.roster.duplicates', recipient_union_id: 'staff',
       title: '供应商重复归属预警', body: '请核对资料', created_at: '2026-11-12T01:00:00Z', feishu_message_id: receipt }] }
-    if (sql.includes('LEFT JOIN data_table_grants')) return { rows: [{ category: roster, permission: 'edit', manager: false, is_sales: false }] }
+    if (sql.includes('LEFT JOIN data_table_grants')) return { rows: [{ category: roster, permission: 'edit', manager: false, roster_blocked: false }] }
     if (sql.includes('UPDATE notifications')) receipt = 'fixture-receipt'
     return { rows: [] }
   } } as unknown as Pool
@@ -145,6 +145,6 @@ test('duplicate roster reminders use the active non-sales editor audience', asyn
     { WEB_BASE_URL: 'https://example.test' }, { summaryDate: '2026-11-12' })
   assert.equal(result.duplicates.length, 1)
   assert.equal(writes, 0)
-  assert.match(audienceSql, /AND NOT EXISTS/)
+  assert.match(audienceSql, /AND NOT \(EXISTS/)
   assert.match(audienceSql, /ra\.is_active = true AND r\.code = 'sales'/)
 })

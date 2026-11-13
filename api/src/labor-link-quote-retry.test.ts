@@ -17,6 +17,9 @@ async function fixture(change?: 'approved' | 'reassigned' | 'deleted') {
     if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on-test', user_id: 'user-test' }] }
     if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: [{ action_key: 'labor.related_quote.link' }] }
     if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'quoter' }] }
+    if (sql.includes('FROM quotes WHERE') && sql.includes('FOR SHARE')) {
+      return { rows: [{ payload: {}, feishu_record_id: String(params[0]).replace('local-', '') }] }
+    }
     if (sql.includes('FROM quotes q')) return { rows: [{ id: `local-${params[0]}`, feishu_record_id: params[0] }] }
     if (sql.startsWith('SELECT') && sql.includes('FOR UPDATE') && sql.includes('production_quotes')) {
       if (change === 'deleted' || change === 'reassigned') return { rows: [] }

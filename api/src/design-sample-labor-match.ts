@@ -1,4 +1,5 @@
 import { displayProductionOrderType, payloadFieldText } from './new-quote-fields.js'
+import { testRecordListSql, type TestRecordScope } from './test-record-scope.js'
 
 type Queryable = {
   query<T extends Record<string, unknown> = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>
@@ -9,6 +10,7 @@ type MatchInput = {
   salespersonUnionId: string | null
   orderType: unknown
   material: string | null
+  recordScope?: TestRecordScope
 }
 
 type SampleRow = {
@@ -68,8 +70,11 @@ export async function findLatestDesignSampleLabor(
   if (!sku || !salesperson || salesperson.startsWith('ou_') || displayProductionOrderType(input.orderType) !== '大货') return null
   const material = text(input.material)
   if (material && /不锈钢/i.test(material.replace(/\s+/g, ''))) return null
+  // A caller without the final persisted target range must create normally
+  // without copying sample prices or details.
+  if (!input.recordScope) return null
 
-  const result = await client.query<SampleRow & { approved_at: string | null }>(
+  const select = (laborId?: string) => client.query<SampleRow & { approved_at: string | null }>(
     `SELECT l.id AS labor_id, pq.id AS production_quote_id,
             f.fields, l.final_amount, l.final_price, l.final_plate_fee,
             (SELECT d.rows FROM labor_detail_sets d
@@ -84,6 +89,8 @@ export async function findLatestDesignSampleLabor(
        LEFT JOIN audit_logs a ON a.entity_type = 'labor_fee_confirmation'
                              AND a.entity_id = l.id AND a.action = 'labor.approve'
       WHERE l.deleted_at IS NULL AND l.status = '审核通过' AND pq.labor_status = '审核通过'
+        AND ${testRecordListSql('pq', input.recordScope)}
+        ${laborId ? 'AND l.id::text = $3' : ''}
         AND ${fieldTextSql('SKU')} = $1
         AND COALESCE(${salespersonSql}->>'union_id', ${salespersonSql}->>'id') = $2
         AND COALESCE(${salespersonSql}->>'id_type', ${salespersonSql}->>'idType', 'union_id') = 'union_id'
@@ -92,9 +99,19 @@ export async function findLatestDesignSampleLabor(
       GROUP BY l.id, pq.id, f.fields
       ORDER BY ${approvalTimeSql} DESC, l.updated_at DESC, l.id DESC
       LIMIT 1`,
-    [sku, salesperson],
+    [sku, salesperson, ...(laborId ? [laborId] : [])],
   )
-  const row = result.rows[0]
+  const candidate = (await select()).rows[0]
+  if (!candidate) return null
+  // Aggregate selection cannot lock rows. Hold both live source rows, then
+  // rerun the business and range conditions after any concurrent writer.
+  const locked = await client.query(
+    `SELECT pq.id FROM production_quotes pq JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id
+      WHERE pq.id::text = $1 AND l.id::text = $2 AND pq.deleted_at IS NULL AND l.deleted_at IS NULL
+      FOR SHARE OF pq, l`, [candidate.production_quote_id, candidate.labor_id],
+  )
+  if (!locked.rows.length) return null
+  const row = (await select(candidate.labor_id)).rows[0]
   if (!row) return null
   const detailRows = Array.isArray(row.detail_rows) ? row.detail_rows : null
   return {

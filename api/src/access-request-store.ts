@@ -1,4 +1,5 @@
 import type { Pool } from 'pg'
+import { loadActivePersonnelScopePairs, loadPersonnelWorkspaceScopes } from './personnel-workspace-scopes.js'
 import {
   ACCESS_REQUEST_CONTACT_NAMES,
   ACCESS_REQUEST_REVIEWER_NAME,
@@ -62,7 +63,11 @@ export async function loadApplicantRoleCodes(client: Queryable, unionId: string)
        FROM users u
        JOIN role_assignments ra ON ra.user_id = u.id AND ra.is_active = true
        JOIN roles r ON r.id = ra.role_id
-      WHERE u.feishu_union_id = $1`,
+      WHERE u.feishu_union_id = $1
+        AND (r.code NOT IN ('workspace_reader', 'workspace_editor') OR EXISTS (
+          SELECT 1 FROM personnel_workspace_scopes scope
+           WHERE scope.user_id = u.id AND scope.role_code = r.code
+        ))`,
     [unionId],
   )
   return result.rows.map((row) => row.code)
@@ -128,6 +133,8 @@ export async function operatorMayReview(client: Queryable, operatorUnionId: stri
 }
 
 export async function assignLocalRole(client: Queryable, unionId: string, roleCode: string) {
+  const legacyWorkspace = roleCode === 'labor_fee_reader' ? 'labor' : roleCode === 'production_reader' ? 'production' : null
+  if (legacyWorkspace) roleCode = 'workspace_reader'
   const existing = await client.query<{ id: string }>(
     `SELECT ra.id
        FROM role_assignments ra
@@ -142,20 +149,92 @@ export async function assignLocalRole(client: Queryable, unionId: string, roleCo
       `UPDATE role_assignments SET is_active = true WHERE id = $1 AND is_active IS DISTINCT FROM true`,
       [existing.rows[0].id],
     )
-    return
+  } else {
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO role_assignments (user_id, role_id, is_active)
+       SELECT u.id, r.id, true
+         FROM users u
+         JOIN roles r ON r.code = $2
+        WHERE u.feishu_union_id = $1
+       RETURNING id`,
+      [unionId, roleCode],
+    )
+    if (!inserted.rows[0]) throw new Error('access_request_user_or_role_missing')
   }
-  const inserted = await client.query<{ id: string }>(
-    `INSERT INTO role_assignments (user_id, role_id, is_active)
-     SELECT u.id, r.id, true
-       FROM users u
-       JOIN roles r ON r.code = $2
-      WHERE u.feishu_union_id = $1
-     RETURNING id`,
-    [unionId, roleCode],
-  )
-  if (!inserted.rows[0]) throw new Error('access_request_user_or_role_missing')
+  if (legacyWorkspace) {
+    await client.query(
+      `INSERT INTO personnel_workspace_scopes (user_id, role_code, workspace)
+       SELECT u.id, 'workspace_reader', $2 FROM users u WHERE u.feishu_union_id = $1
+       ON CONFLICT DO NOTHING`, [unionId, legacyWorkspace],
+    )
+  }
 }
 
 export async function grantRequestedRole(pool: Pool, request: AccessRequestRow) {
-  await assignLocalRole(pool, request.applicant_union_id, request.role_code)
+  const legacyRange = request.role_code === 'labor_fee_reader' ? 'labor' : request.role_code === 'production_reader' ? 'production' : null
+  if (!legacyRange) {
+    await assignLocalRole(pool, request.applicant_union_id, request.role_code)
+    return true
+  }
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    const user = (await client.query<{ id: string; is_active: boolean }>(
+      'SELECT u.id, u.is_active FROM users u WHERE u.feishu_union_id = $1 FOR UPDATE OF u',
+      [request.applicant_union_id],
+    )).rows[0]
+    if (!user?.is_active) throw new Error('access_request_user_inactive')
+    const current = (await client.query<AccessRequestRow>(
+      `SELECT ${ACCESS_REQUEST_COLUMNS} FROM access_requests WHERE id = $1 FOR UPDATE`, [request.id],
+    )).rows[0]
+    if (!current || current.status !== 'approved' || current.role_code !== request.role_code) {
+      await client.query('COMMIT')
+      return false
+    }
+    const superseded = await client.query(
+      `SELECT 1 FROM audit_logs
+       WHERE entity_type = 'user' AND entity_id = $1
+         AND action IN ('admin.user.role', 'admin.user.employment')
+         AND created_at >= $2::timestamptz LIMIT 1`,
+      [user.id, current.reviewed_at ?? current.created_at],
+    )
+    if (superseded.rows.length) {
+      if (current.grant_status !== 'succeeded') {
+        await client.query("UPDATE access_requests SET grant_status = 'failed' WHERE id = $1", [current.id])
+      }
+      await client.query('COMMIT')
+      return false
+    }
+    if (current.grant_status === 'succeeded') {
+      const activeScopes = await loadActivePersonnelScopePairs(client, user.id)
+      await client.query('COMMIT')
+      return activeScopes.has(`workspace_reader:${legacyRange}`)
+    }
+    const before = await loadPersonnelWorkspaceScopes(client, user.id)
+    const readerActive = (await client.query(
+      `SELECT 1 FROM role_assignments ra JOIN roles r ON r.id = ra.role_id
+        WHERE ra.user_id = $1 AND ra.is_active = true AND r.code = 'workspace_reader'`,
+      [user.id],
+    )).rows.length > 0
+    // Activating a formerly disabled role must not activate its parked ranges.
+    if (!readerActive) {
+      await client.query("DELETE FROM personnel_workspace_scopes WHERE user_id = $1 AND role_code = 'workspace_reader'", [user.id])
+    }
+    await assignLocalRole(client, current.applicant_union_id, current.role_code)
+    const after = await loadPersonnelWorkspaceScopes(client, user.id)
+    await client.query(
+      `INSERT INTO audit_logs (action, entity_type, entity_id, before_value, after_value, source)
+       VALUES ('access_request.scope.grant', 'user', $1, $2::jsonb, $3::jsonb, 'web')`,
+      [user.id, JSON.stringify({ readerActive, workspaceScopes: before }),
+        JSON.stringify({ requestId: current.id, readerActive: true, workspaceScopes: after })],
+    )
+    await client.query("UPDATE access_requests SET grant_status = 'succeeded' WHERE id = $1", [current.id])
+    await client.query('COMMIT')
+    return true
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined)
+    throw error
+  } finally {
+    client.release()
+  }
 }

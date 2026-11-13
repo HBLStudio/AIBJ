@@ -154,6 +154,7 @@ export function AccessDeniedPage({ userName, previewing, onAccessGranted }: Acce
         <p className="mt-2 text-sm leading-6 text-[#405049]">
           请在飞书联系 <span className="font-semibold text-[#1f3038]">{contacts.join('、')}</span> 开通权限，
           或在本页提交申请。申请会发给黄彬琳，她在飞书卡片里同意后会自动开通。
+          如需「仅阅读」或「可编辑」，请联系管理员配置具体工作台范围。
         </p>
       </div>
 

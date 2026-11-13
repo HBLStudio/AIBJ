@@ -33,6 +33,7 @@ import { useQuoteDetailLoad } from './useQuoteDetailLoad'
 import { useUnsavedChangesWarning } from './useUnsavedChangesWarning'
 import { quoteUnsavedLabels } from './quoteUnsavedLabels'
 import { useDetailSaveFeedback } from './useDetailSaveFeedback'
+import { useAuthorizedRecordScope, withWorkspaceRecordScope } from './workspaceRecordScope'
 
 export { getQuoteDetailId }
 
@@ -71,12 +72,13 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
     quoteId, markRecognitionViewed, onRecordIdChange, onLegacyQuoteChange, onUrgentChange,
     resetDraft: () => { setCatalogPick(null); setCalculationFieldOverrides({}) },
   })
+  const recordScope = useAuthorizedRecordScope(quote, '/quotes')
 
   useResolveFeishuRecordId({
     enabled: Boolean(quoteId && looksLikeLocalUuid(quoteId) && quote && !quote.businessId && !quote.feishuRecordId),
     routeId: quoteId,
     fetcher: async (id) => { const record = await requestJson<QuoteRow>(`/api/quotes/${encodeURIComponent(id)}`); return detailPublicRecordId(record.businessId, record.feishuRecordId) },
-    onResolved: (id) => navigate(quoteDetailPath(id), { replace: true, state: location.state }),
+    onResolved: (id) => navigate(withWorkspaceRecordScope(quoteDetailPath(id), recordScope), { replace: true, state: location.state }),
   })
 
   useEffect(() => {
@@ -94,10 +96,10 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
   const productImages = imagesForPreview(quote?.images, quote?.image, '产品图片')
   const productImageIndex = Math.min(selectedProductImageIndex, Math.max(productImages.length - 1, 0))
   const canEditQuote = Boolean(quote?.canEdit)
-  const isSalesView = isSalesQuoteView(workflowRoles)
-  const canSyncQuote = canEditQuote && !isSalesView && isQuoteSyncMaterial(quote?.material)
+  const isSalesView = isSalesQuoteView(workflowRoles) && !quote?.hasWorkspaceEditor
+  const canSyncQuote = (quote?.canEditForWorkflow ?? canEditQuote) && (workflowRoles.includes('super_admin') || workflowRoles.includes('quoter')) && isQuoteSyncMaterial(quote?.material)
   const canMarkQuoterComment = isQuoterQuoteView(workflowRoles)
-  const canEditCurrentDescription = canEditDescription && canEditQuote
+  const canEditCurrentDescription = (canEditDescription || Boolean(quote?.hasWorkspaceEditor)) && canEditQuote
   const canEditProductFields = canEditQuote
   const canEditMaterialStyle = canEditQuote
   const handleDetailSaveStateChange = useCallback((state: QuoteDetailSaveState) => setDetailSave(state), [])
@@ -184,7 +186,7 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
   }
 
   const createSyncDraft = async (sourceRecordId: string, sourceType: QuoteSyncSourceType) => {
-    const preview = await requestJsonWithIdempotency<QuoteSyncPreview>(`/api/quotes/${encodeURIComponent(titleId)}/sync-drafts`, {
+    const preview = await requestJsonWithIdempotency<QuoteSyncPreview>(withWorkspaceRecordScope(`/api/quotes/${encodeURIComponent(titleId)}/sync-drafts`, recordScope), {
       method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': globalThis.crypto.randomUUID() }, body: JSON.stringify({ sourceRecordId, sourceType }),
     })
     setSyncPreview(preview)
@@ -254,6 +256,7 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
     syncDraft: Boolean(syncDraftId),
   })
   const saveAll = () => globalSaving ? Promise.resolve(false) : saveFeedback.track(() => saveQuoteDetailChanges({
+    scope: recordScope,
     globalSaving,
     globalCanSave,
     setGlobalSaving,
@@ -389,12 +392,12 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
               onCalculationChange={handleCalculationChange}
             />
 
-            {syncCandidatesOpen && titleId && canSyncQuote && <QuoteSyncSourceModal quoteId={titleId} description={quoteSyncCandidatesDescription(quote?.material)} onSelect={createSyncDraft} onClose={() => setSyncCandidatesOpen(false)} />}
+            {syncCandidatesOpen && titleId && canSyncQuote && <QuoteSyncSourceModal scope={recordScope} quoteId={titleId} description={quoteSyncCandidatesDescription(quote?.material)} onSelect={createSyncDraft} onClose={() => setSyncCandidatesOpen(false)} />}
           </>
         )}
       </div>
 
-      {quote && quoteId ? <QuoteCommentPanel recordId={quoteId} canEdit={Boolean(quote)} canMarkQuoterComment={canMarkQuoterComment} refreshKey={operationRecordsRefreshKey} /> : null}
+      {quote && quoteId ? <QuoteCommentPanel recordId={quoteId} canEdit={quote.canAccessForWorkflow ?? true} canMarkQuoterComment={canMarkQuoterComment} refreshKey={operationRecordsRefreshKey} /> : null}
       {leaveWarning && <UnsavedChangesDialog warning={leaveWarning} details={unsavedDetails} />}
     </section></DetailErrorNotifications>
   )

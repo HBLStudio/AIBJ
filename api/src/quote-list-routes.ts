@@ -25,6 +25,7 @@ import {
 } from './quote-list-query.js'
 import { quoteCategorySummarySql, quoteHasProductionOrderSql, quoteOrderStatusSql } from './related-order-status.js'
 import { quoteDesignSalespersonSql } from './quote-design-view.js'
+import { canViewTestRecords, testRecordListSql, testRecordScopeError, testRecordSql } from './test-record-scope.js'
 
 function quoteColumnFilterConditions(filters: QuoteColumnFilter[], addValue: (value: string | string[]) => string) {
   return columnFilterSqlConditions(filters, quoteColumnFilterExpressions, addValue)
@@ -36,6 +37,8 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
       const session = await getSessionUser(request, config, pool)
       if (!session) return reply.code(401).send({ error: 'unauthenticated' })
       if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+      const scopeError = testRecordScopeError(request.query.scope, session.unionId)
+      if (scopeError) return reply.code(scopeError.statusCode).send({ error: scopeError.error })
       const scope = await getQuoteScope(pool, session)
       const query = request.query
     const page = parsePositiveInt(query.page, 1, 100000)
@@ -69,6 +72,13 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
       return `${field.expression} ${rule.operator === 'contains' ? 'ILIKE' : 'NOT ILIKE'} ${addValue(`%${value}%`)}`
     })
     if (viewConditions.length) conditions.push(`(${viewConditions.join(` ${view.filterLogic} `)})`)
+    const testCountConditions = [...conditions, testRecordSql('q')]
+    const testCountValues = [...values]
+    testCountConditions.push(...quoteColumnFilterConditions(columnFilters, (value) => {
+      testCountValues.push(value)
+      return `$${testCountValues.length}`
+    }))
+    conditions.push(testRecordListSql('q', query.scope))
     const candidateBaseConditions = [...conditions]
     const candidateBaseValues = [...values]
     conditions.push(...quoteColumnFilterConditions(columnFilters, addValue))
@@ -185,7 +195,10 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
       baseConditions: facetConditions,
       baseValues: facetValues,
     })
-    const [rows, totalResult, categorySummaryResult, filterFields] = await Promise.all([list, count, categorySummary, columnFilterFields])
+    const testCount = canViewTestRecords(session.unionId)
+      ? pool.query<{ test_total: string }>(`SELECT COUNT(*)::text AS test_total FROM quotes q WHERE ${testCountConditions.join(' AND ')}`, testCountValues)
+      : Promise.resolve(null)
+    const [rows, totalResult, categorySummaryResult, filterFields, testCountResult] = await Promise.all([list, count, categorySummary, columnFilterFields, testCount])
     const summaryByCategory = categorySummaryResult.rows[0] ?? {}
     const summaryByStatus = Object.fromEntries(Object.entries(summaryByCategory.status_counts ?? {}).map(([status, total]) => [status, Number(total)]))
       // Pricing inputs are read-only for sales users, but must remain visible
@@ -200,6 +213,7 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
       return {
         quotes: mappedQuotes,
         total,
+        ...(testCountResult ? { testTotal: Number(testCountResult.rows[0]?.test_total ?? 0) } : {}),
         page,
         pageSize,
         nextCursor: null,

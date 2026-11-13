@@ -68,6 +68,28 @@ test('workflow next rejects invalid query with stable error codes', async () => 
   await app.close()
 })
 
+for (const recordType of ['quote', 'laborFee']) {
+  test(`${recordType} next rejects test scope for another administrator before selecting records`, async () => {
+    const pool = sessionPool('on_other', 'admin-id', ['super_admin'], sql =>
+      sql.includes('FROM quotes q') || sql.includes('FROM labor_fee_confirmations l') ? { rows: [] } : null)
+    const app = await buildApp(loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session' }), pool)
+    try {
+      const response = await app.inject({
+        url: `/api/workflow/next?recordType=${recordType}&currentRecordId=rec-current&afterAction=approve&scope=test`,
+        headers: { cookie: 'test_session=s' },
+      })
+      assert.equal(response.statusCode, 403)
+      assert.deepEqual(response.json(), { error: 'test_record_scope_forbidden' })
+      const invalid = await app.inject({
+        url: `/api/workflow/next?recordType=${recordType}&currentRecordId=rec-current&afterAction=approve&scope=all`,
+        headers: { cookie: 'test_session=s' },
+      })
+      assert.equal(invalid.statusCode, 400)
+      assert.deepEqual(invalid.json(), { error: 'invalid_test_record_scope' })
+    } finally { await app.close() }
+  })
+}
+
 test('salesperson workflow next returns a previous pending quote they can submit', async () => {
   const seen: Array<{ sql: string; values?: unknown[] }> = []
   const pool = sessionPool('on_sales', 'sales-id', ['sales'], (sql, values) => {

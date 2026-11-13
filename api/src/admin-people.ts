@@ -3,9 +3,12 @@ import type { Pool } from 'pg'
 import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
 import { isPersonnelRoleCode, type PersonnelRoleCode } from '../../shared/roles.js'
+import { isScopedWorkspaceRole, normalizePersonnelWorkspaceScopes, workspaceScopeAllowsRole, type PersonnelWorkspaceScopes } from '../../shared/workspace-scopes.js'
+import { personnelWorkspaceScopesSql } from './personnel-workspace-scopes.js'
 import { DATA_WORKSPACE_TABLE_NAMES, SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config.js'
-import { activeSalesAssignmentSql } from './supplier-roster-sales-policy.js'
+import { supplierRosterSalesBlockedSql } from './supplier-roster-sales-policy.js'
 import { applyAccessRequestDecision } from './access-requests.js'
+import { requestableRoleName } from './access-request-card.js'
 import { loadAccessRequest, type AccessRequestRow } from './access-request-store.js'
 import { escapeLike, JOB_ID_RE, parseLimit, parsePage, requireSuperAdmin, sendAdminAccessError } from './admin-access.js'
 import { assignPersonnelRole, listAssignableDefaultQuoters, PersonnelRoleError, setPersonnelDefaultQuoter, setPersonnelEmployment, setPersonnelGrayEnabled } from './personnel-role.js'
@@ -26,6 +29,8 @@ type AdminUserRow = {
   effect: 'allow' | 'deny' | null
   gray_enabled: boolean
   data_can_read: boolean
+  workspace_scopes?: unknown
+  assignment_active?: boolean
 }
 
 const reviewBodySchema = z.object({
@@ -36,6 +41,10 @@ const UNION_ID_RE = /^[A-Za-z0-9_.:-]{4,128}$/
 
 const roleBodySchema = z.object({
   roleCodes: z.array(z.string().max(80)).max(20),
+  workspaceScopes: z.object({
+    read: z.array(z.enum(['quotation', 'production', 'labor', 'contract'])).max(8),
+    edit: z.array(z.enum(['quotation', 'production', 'labor', 'contract'])).max(8),
+  }).strict().optional(),
 })
 
 const employmentBodySchema = z.object({
@@ -53,7 +62,7 @@ const PEOPLE_PAGE_SIZE = 20
 function personnelRoleHttpError(error: unknown) {
   if (error instanceof PersonnelRoleError) {
     if (error.code === 'admin_user_not_found') return { status: 404 as const, error: error.code }
-    if (error.code === 'admin_role_invalid' || error.code === 'admin_default_quoter_invalid') return { status: 400 as const, error: error.code }
+    if (error.code === 'admin_role_invalid' || error.code === 'admin_default_quoter_invalid' || error.code === 'admin_workspace_scopes_invalid') return { status: 400 as const, error: error.code }
     if (error.code === 'last_super_admin') return { status: 409 as const, error: error.code }
     if (error.code === 'admin_role_save_failed' || error.code === 'admin_employment_save_failed' || error.code === 'admin_default_quoter_save_failed' || error.code === 'admin_gray_enabled_save_failed') {
       return { status: 503 as const, error: error.code }
@@ -87,7 +96,7 @@ function publicAccessRequest(row: AccessRequestRow) {
     applicantUnionId: row.applicant_union_id,
     applicantName: row.applicant_name,
     roleCode: row.role_code,
-    roleName: row.role_name,
+    roleName: requestableRoleName(row.role_code) ?? row.role_name,
     status: row.status,
     grantStatus: row.grant_status,
     reviewerUnionId: row.reviewer_union_id,
@@ -126,12 +135,13 @@ export async function registerAdminPeopleRoutes(app: FastifyInstance, config: Ap
       const rows = await pool!.query<AdminUserRow>(
         `SELECT u.feishu_union_id AS union_id, u.name, u.avatar_url, u.is_active,
                 u.default_quoter_union_id, dq.name AS default_quoter_name, dq.avatar_url AS default_quoter_avatar_url,
-                u.gray_enabled,
+                u.gray_enabled, ra.is_active AS assignment_active,
+                ${personnelWorkspaceScopesSql('u.id')} AS workspace_scopes,
                 u.is_active AND (
                   EXISTS (SELECT 1 FROM data_permission_managers m WHERE m.union_id = u.feishu_union_id)
                   OR EXISTS (SELECT 1 FROM data_table_grants g
                     WHERE g.union_id = u.feishu_union_id AND g.category = ANY($6::text[])
-                      AND (g.category <> '${SUPPLIER_ROSTER_TABLE}' OR NOT ${activeSalesAssignmentSql('u.id')}))
+                      AND (g.category <> '${SUPPLIER_ROSTER_TABLE}' OR NOT ${supplierRosterSalesBlockedSql('u.id')}))
                 ) AS data_can_read,
                 r.code AS role_code, r.name AS role_name,
                 p.workspace, p.action_key, p.field_key, p.effect
@@ -149,7 +159,7 @@ export async function registerAdminPeopleRoutes(app: FastifyInstance, config: Ap
            LIMIT $4 OFFSET $5
          ) u
          LEFT JOIN users dq ON dq.feishu_union_id = u.default_quoter_union_id
-         LEFT JOIN role_assignments ra ON ra.user_id = u.id
+         LEFT JOIN role_assignments ra ON ra.user_id = u.id AND (ra.is_active = true OR u.is_active = false)
          LEFT JOIN roles r ON r.id = ra.role_id
          LEFT JOIN permission_policies p ON p.role_code = r.code AND p.is_published = true
          ORDER BY u.name, u.feishu_union_id, r.code, p.workspace, p.action_key, p.field_key`,
@@ -163,6 +173,7 @@ export async function registerAdminPeopleRoutes(app: FastifyInstance, config: Ap
         isActive: boolean
         defaultQuoter: { unionId: string; name: string; avatarUrl: string | null } | null
         grayEnabled: boolean
+        workspaceScopes: PersonnelWorkspaceScopes
         roles: Array<{ code: string; name: string }>
         permissions: Array<{ workspace: string; actionKey: string | null; fieldKey: string | null; effect: 'allow' | 'deny' }>
       }>()
@@ -176,13 +187,15 @@ export async function registerAdminPeopleRoutes(app: FastifyInstance, config: Ap
             ? { unionId: row.default_quoter_union_id, name: row.default_quoter_name || '未知报价员', avatarUrl: row.default_quoter_avatar_url ?? null }
             : null,
           grayEnabled: row.gray_enabled,
+          workspaceScopes: normalizePersonnelWorkspaceScopes(row.workspace_scopes),
           roles: [],
           permissions: [],
         }
         if (row.role_code && row.role_name && !user.roles.some((role) => role.code === row.role_code)) {
           user.roles.push({ code: row.role_code, name: row.role_name })
         }
-        if (row.workspace && row.effect && !(row.workspace === 'data' && row.action_key === 'workspace.access') && !user.permissions.some((item) => item.workspace === row.workspace && item.actionKey === row.action_key && item.fieldKey === row.field_key && item.effect === row.effect)) {
+        const roleScopeAllowed = !isScopedWorkspaceRole(row.role_code) || workspaceScopeAllowsRole(user.workspaceScopes, row.role_code, row.workspace)
+        if (row.workspace && row.effect && user.isActive && row.assignment_active !== false && roleScopeAllowed && !(row.workspace === 'data' && row.action_key === 'workspace.access') && !user.permissions.some((item) => item.workspace === row.workspace && item.actionKey === row.action_key && item.fieldKey === row.field_key && item.effect === row.effect)) {
           user.permissions.push({ workspace: row.workspace, actionKey: row.action_key, fieldKey: row.field_key, effect: row.effect })
         }
         if (row.data_can_read && !user.permissions.some((item) => item.workspace === 'data' && item.actionKey === 'workspace.access')) {
@@ -214,6 +227,7 @@ export async function registerAdminPeopleRoutes(app: FastifyInstance, config: Ap
       const user = await assignPersonnelRole(pool!, {
         unionId: request.params.unionId,
         roleCodes: parsed.data.roleCodes,
+        workspaceScopes: parsed.data.workspaceScopes,
         actorUserId: access.session.userId,
       })
       return { user }

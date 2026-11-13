@@ -12,8 +12,10 @@ import type { BatchSubmitReviewAssignee, BatchSubmitReviewItem, BatchSubmitRevie
 import type { BatchQuoteReviewAction, BatchQuoteReviewAssignee, BatchQuoteReviewItem, BatchQuoteReviewResult } from './QuoteBatchReviewDialog'
 import type { BatchSyncResult, BatchSyncTarget } from './QuoteBatchSyncConfirmDialog'
 import type { QuoteSyncSourceType } from './QuoteSyncSourceModal'
+import { withWorkspaceRecordScope } from './workspaceRecordScope'
 
 export function useQuoteWorkspaceActions({
+  scope,
   canSubmitReview,
   canReviewQuotes,
   canCreateProductionOrder,
@@ -24,6 +26,7 @@ export function useQuoteWorkspaceActions({
   reloadQuoteList,
   setBatchSubmitError,
 }: {
+  scope?: string
   canSubmitReview: boolean
   canReviewQuotes: boolean
   canCreateProductionOrder: boolean
@@ -183,7 +186,7 @@ export function useQuoteWorkspaceActions({
     setBatchSubmitError(null)
     setBatchSyncPreviewing(true)
     try {
-      const preview = await requestJson<{ candidateQuoteId?: string; material?: string; style?: string; targets?: BatchSyncTarget[] }>('/api/quotes/batch-sync/preview', {
+      const preview = await requestJson<{ candidateQuoteId?: string; material?: string; style?: string; targets?: BatchSyncTarget[] }>(withWorkspaceRecordScope('/api/quotes/batch-sync/preview', scope), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ recordIds: [...selectedQuoteIds] }),
@@ -205,11 +208,11 @@ export function useQuoteWorkspaceActions({
     const failures: BatchSyncResult['failures'] = []
     for (const target of targets) {
       try {
-        const draft = await requestJsonWithIdempotency<{ draftId?: string }>(`/api/quotes/${encodeURIComponent(target.recordId)}/sync-drafts`, {
+        const draft = await requestJsonWithIdempotency<{ draftId?: string }>(withWorkspaceRecordScope(`/api/quotes/${encodeURIComponent(target.recordId)}/sync-drafts`, scope), {
           method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': globalThis.crypto.randomUUID() }, body: JSON.stringify({ sourceRecordId, sourceType: batchSyncSourceType }),
         })
         if (!draft.draftId) throw new Error('同步草稿创建失败，请刷新后重试。')
-        await requestJsonWithIdempotency(`/api/quotes/${encodeURIComponent(target.recordId)}/sync-drafts/apply`, {
+        await requestJsonWithIdempotency(withWorkspaceRecordScope(`/api/quotes/${encodeURIComponent(target.recordId)}/sync-drafts/apply`, scope), {
           method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': draft.draftId }, body: JSON.stringify({ draftId: draft.draftId }),
         })
         syncedIds.push(target.recordId)
@@ -330,7 +333,7 @@ export function useQuoteWorkspaceActions({
       recordIds: ids,
       execute: async ({ setStage }) => {
         setStage('process')
-        const result = await requestBlob('/api/quotes/export', {
+        const result = await requestBlob(withWorkspaceRecordScope('/api/quotes/export', scope), {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ recordIds: ids }),

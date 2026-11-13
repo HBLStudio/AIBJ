@@ -3,6 +3,7 @@ export type QuoteEventStreamStatus = 'connected' | 'reconnecting' | null
 type Subscription = {
   url: string
   onUpdate: (event: MessageEvent<string>) => void
+  onScopeChange?: () => void
   onStatus?: (status: QuoteEventStreamStatus) => void
   onReconnect?: () => void
   extraEvents?: Record<string, (event: MessageEvent<string>) => void>
@@ -12,7 +13,7 @@ const streams = new Map<string, ReturnType<typeof createStream>>()
 
 function createStream(url: string) {
   const subscribers = new Set<Subscription>()
-  const eventNames = new Set(['quote.updated'])
+  const eventNames = new Set(['quote.updated', 'quote.scope_changed'])
   let closed = false
   let source: EventSource | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -30,6 +31,7 @@ function createStream(url: string) {
       if (closed || source !== connection) return
       for (const subscriber of subscribers) {
         if (name === 'quote.updated') subscriber.onUpdate(event as MessageEvent<string>)
+        if (name === 'quote.scope_changed') subscriber.onScopeChange?.()
         subscriber.extraEvents?.[name]?.(event as MessageEvent<string>)
       }
     })

@@ -2,7 +2,7 @@ import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config.js'
 import { enqueueJob } from './job-enqueue.js'
-import { activeSalesAssignmentSql } from './supplier-roster-sales-policy.js'
+import { supplierRosterSalesBlockedSql } from './supplier-roster-sales-policy.js'
 
 export const SUPPLIER_DUPLICATE_JOB = 'supplier.roster.duplicates.check'
 export const SUPPLIER_DUPLICATE_NOTICE = 'supplier.roster.duplicates'
@@ -71,7 +71,7 @@ export async function summarizeSupplierDuplicates(
           WHERE u.is_active = true AND u.feishu_union_id IS NOT NULL
             AND EXISTS (SELECT 1 FROM data_table_grants g WHERE g.union_id = u.feishu_union_id
                          AND g.category = $1 AND g.permission = 'edit')
-            AND NOT ${activeSalesAssignmentSql('u.id')}`, [SUPPLIER_ROSTER_TABLE])
+            AND NOT ${supplierRosterSalesBlockedSql('u.id')}`, [SUPPLIER_ROSTER_TABLE])
       const actionUrl = new URL('/data', config.PUBLIC_BASE_URL ?? config.WEB_BASE_URL)
       actionUrl.searchParams.set('table', SUPPLIER_ROSTER_TABLE)
       const detail = duplicates.slice(0, 20).map((item) => `• ${item.supplier}：${item.purchasers.join('、')}（${item.rows} 条记录）`).join('\n')

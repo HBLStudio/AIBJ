@@ -10,7 +10,7 @@ function HelpBadge({ children, muted = false }: { children: string; muted?: bool
   return <span data-help-badge className={`inline-flex max-w-full items-center rounded border px-2 py-0.5 text-[13px] leading-5 ${muted ? 'border-border bg-canvas text-muted' : 'border-brand/20 bg-brand/5 text-brand'}`}>{children}</span>
 }
 
-export function ProductionColumnHelpTooltip({ field, wrap = false }: { field: WorkspaceField; records: ProductionListRecord[]; access: ProductionTableAccess; wrap?: boolean }) {
+export function ProductionColumnHelpTooltip({ field, access, wrap = false }: { field: WorkspaceField; records: ProductionListRecord[]; access: ProductionTableAccess; wrap?: boolean }) {
   const id = useId()
   const trigger = useRef<HTMLSpanElement>(null)
   const card = useRef<HTMLDivElement>(null)
@@ -54,7 +54,9 @@ export function ProductionColumnHelpTooltip({ field, wrap = false }: { field: Wo
     window.addEventListener('pointerdown', close)
     return () => { window.removeEventListener('keydown', escape); window.removeEventListener('scroll', scroll, true); window.removeEventListener('resize', close); window.removeEventListener('pointerdown', close) }
   }, [position, close])
-  const help = productionColumnHelpSummary(field.id)
+  const baseHelp = productionColumnHelpSummary(field.id)
+  const scopedEditor = access.roleCodes.includes('workspace_editor') && (baseHelp?.owner === 'sales' ? access.permissions?.editSalesFields : access.permissions?.editFollowerFields)
+  const help = scopedEditor ? productionColumnHelpSummary(field.id, true) : baseHelp
   if (!help) return <span className={wrap ? 'whitespace-normal break-words leading-tight' : undefined}>{field.label}</span>
   return <>
     <span ref={trigger} tabIndex={0} aria-label={field.label + '字段说明'} aria-describedby={position ? id : undefined} onMouseEnter={open} onMouseLeave={leave} onFocus={open} onBlur={close} onPointerDown={close} onClick={close} className={`block min-w-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-brand ${wrap ? 'whitespace-normal break-words leading-tight' : 'truncate'}`}>{field.label}</span>

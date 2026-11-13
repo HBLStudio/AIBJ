@@ -55,6 +55,7 @@ export function hasLaborQuoterPowers(roles: Iterable<string>) {
 
 export function canBatchUpdateLaborFinalResults(roles: Iterable<string>, status?: string | null) {
   const assigned = roleSet(roles)
+  if (assigned.has('workspace_editor')) return true
   if (assigned.has('super_admin')) return status == null || status === '老板审核' || status === '报价处理'
   if (status == null) return assigned.has('boss') || assigned.has('quoter')
   return (assigned.has('boss') && status === '老板审核') || (assigned.has('quoter') && status === '报价处理')
@@ -81,8 +82,9 @@ export function laborCanMarkQuoterNotes(roles: Iterable<string>) {
 export function laborCanLinkRelatedQuote(
   roles: Iterable<string>,
   status: string | null | undefined,
+  options?: { actorUnionId?: string | null; assignedQuoterUnionId?: string | null },
 ) {
-  return hasLaborQuoterPowers(roles) && quoterEditStatuses.has(status ?? '')
+  return hasLaborQuoterPowers(roles) && laborWithinJobScope(roles, status, options) && quoterEditStatuses.has(status ?? '')
 }
 
 export function laborEditAllowed(
@@ -90,6 +92,8 @@ export function laborEditAllowed(
   status: string | null | undefined,
   options?: { actorUnionId?: string | null; assignedQuoterUnionId?: string | null; legacyLaborId?: string | null },
 ) {
+  if (roleSet(roles).has('workspace_editor')) return true
+  if (!laborWithinJobScope(roles, status, options)) return false
   if (laborActionAllowed(roles, 'save', status ?? null, options)) return true
   return Boolean(options?.legacyLaborId && hasLaborQuoterPowers(roles))
 }
@@ -103,7 +107,27 @@ export function laborRequirementsEditAllowed(
   status: string | null | undefined,
   options?: Parameters<typeof laborEditAllowed>[2],
 ) {
+  if (roleSet(roles).has('workspace_editor')) return true
+  if (!laborWithinJobScope(roles, status, options)) return false
   return hasLaborQuoterPowers(roles) && (status === '审核通过' || laborEditAllowed(roles, status, options))
+}
+
+// Expanded reading must not substitute for the old job's record visibility.
+// Callers with a real record pass the actor and current assignment, including after locking.
+export function laborWithinJobScope(
+  roles: Iterable<string>,
+  status: string | null | undefined,
+  options?: { actorUnionId?: string | null; assignedQuoterUnionId?: string | null },
+) {
+  const assigned = roleSet(roles)
+  if (assigned.has('super_admin')) return true
+  const quoter = hasLaborQuoterRole(assigned)
+  const boss = assigned.has('boss')
+  if (quoter && !boss && options && 'actorUnionId' in options) {
+    return Boolean(options.actorUnionId && options.actorUnionId === options.assignedQuoterUnionId)
+  }
+  if (boss && !quoter) return status !== '报价处理'
+  return quoter || boss
 }
 
 export function laborFieldsSaveAllowed(
@@ -157,6 +181,8 @@ export function laborActionAllowed(
   options?: { actorUnionId?: string | null; assignedQuoterUnionId?: string | null },
 ) {
   const assigned = roleSet(roles)
+  if (action === 'save' && assigned.has('workspace_editor')) return true
+  if (!laborWithinJobScope(assigned, status, options)) return false
   const isSuper = assigned.has('super_admin')
   const isQuoter = hasLaborQuoterPowers(assigned)
   const isBoss = isSuper || assigned.has('boss')

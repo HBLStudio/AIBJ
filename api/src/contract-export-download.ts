@@ -5,6 +5,7 @@ import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { CONTRACT_EXPORT_XLSX_TYPE } from './contract-export-records.js'
 import { requireVisibleContract } from './contract-read.js'
+import { canDownloadContractArchive } from './contract-export-isolation.js'
 
 const EXPORT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -47,6 +48,9 @@ export async function registerContractExportDownloadRoute(app: FastifyInstance, 
         )
         const row = result.rows[0]
         if (!row) return reply.code(404).send({ error: 'export_not_found' })
+        if (!await canDownloadContractArchive(loaded.pool, exportId, loaded.session.unionId)) {
+          return reply.code(404).send({ error: 'export_not_found' })
+        }
         if (!row.storage_path) return reply.code(409).send({ error: 'export_file_missing' })
         const absolute = resolveBusinessFile(config.BUSINESS_DATA_DIR, row.storage_path)
         if (!absolute) return reply.code(409).send({ error: 'export_file_missing' })

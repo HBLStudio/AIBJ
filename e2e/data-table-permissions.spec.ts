@@ -8,6 +8,10 @@ const image = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><r
 
 async function setup(page: Page, isManager: boolean, tableCategory = category) {
   const category = tableCategory
+  const isRoster = category === '供应商花名册'
+  const idField = isRoster ? '序号' : '石头ID'
+  const displayField = isRoster ? '供应商名称' : '石头规格'
+  const displayValue = isRoster ? '供应商样本' : '4*6'
   let canEdit = false
   let editors = [colleague]
   const writes: unknown[] = []
@@ -17,12 +21,15 @@ async function setup(page: Page, isManager: boolean, tableCategory = category) {
     permissions: [{ workspace: 'data', actionKey: 'workspace.access', fieldKey: null, effect: 'allow' }],
   } } }))
   await page.route('**/api/users/*/avatar', (route) => route.fulfill({ contentType: 'image/svg+xml', body: image }))
-  await page.route('**/api/data/tables', (route) => route.fulfill({ json: { tables: [{ category, idField: '石头ID', total: 1, pending: 0, permissions: { canRead: true, canEdit, canManage: isManager } }] } }))
+  await page.route('**/api/data/tables', (route) => route.fulfill({ json: { tables: [{ category, idField, total: 1, pending: 0, permissions: { canRead: true, canEdit, canManage: isManager } }] } }))
   await page.route(/\/api\/data\/tables\/[^/]+\/views(?:\/[^/]+)?(?:\?.*)?$/, (route) => route.fulfill({ json: { views: [] } }))
   await page.route('**/api/data/tables/*/records?*', (route) => route.fulfill({ json: {
-    category, idField: '石头ID', records: [{ id: '00000000-0000-4000-8000-000000000001', category, businessId: 'ST-00001', sourceVersion: 1,
-      syncStatus: 'synced', lastSyncError: null, feishuRecordId: null, values: { 石头ID: 'ST-00001', 石头规格: '4*6', '单价(CNY)': '0.05' }, images: [] }],
-    columns: ['石头ID', '石头规格', '单价(CNY)', '图片'], filterFields: [], page: 1, pageSize: 200, total: 1, hasMore: false,
+    category, idField, records: [{ id: '00000000-0000-4000-8000-000000000001', category, businessId: isRoster ? '1' : 'ST-00001', sourceVersion: 1,
+      syncStatus: 'synced', lastSyncError: null, feishuRecordId: null,
+      values: isRoster ? { 序号: '1', 供应商名称: displayValue, 采购员: '采购员样本', 货期: 10 }
+        : { 石头ID: 'ST-00001', 石头规格: displayValue, '单价(CNY)': '0.05' }, images: [] }],
+    columns: isRoster ? ['序号', '供应商名称', '采购员', '货期'] : ['石头ID', '石头规格', '单价(CNY)', '图片'],
+    filterFields: [], page: 1, pageSize: 200, total: 1, hasMore: false,
   } }))
   await page.route('**/api/data/tables/*/permissions', async (route) => {
     if (route.request().method() === 'PUT') {
@@ -37,7 +44,7 @@ async function setup(page: Page, isManager: boolean, tableCategory = category) {
   })
   await page.route('**/api/data/permission-people?*', (route) => route.fulfill({ json: { users: [manager] } }))
   await page.goto('/data?table=' + encodeURIComponent(category))
-  await expect(page.locator('[data-workspace-cell][data-column="石头规格"]')).toHaveText('4*6')
+  await expect(page.locator(`[data-workspace-cell][data-column="${displayField}"]`)).toHaveText(displayValue)
   return writes
 }
 
@@ -122,7 +129,7 @@ test('supplier roster excludes sales candidates and marks old grants invalid whi
       retained = false
       return route.fulfill({ json: { ok: true } })
     }
-    return route.fulfill({ json: { readers: retained ? [oldSales] : [], editors: [], managers: [{ ...manager, authorizationBlocked: true }, managerW] } })
+    return route.fulfill({ json: { readers: retained ? [oldSales] : [], editors: [], managers: [manager, { ...colleague, authorizationBlocked: true }] } })
   })
   let searchedCategory: string | null = null
   await page.route('**/api/data/permission-people?*', route => {
@@ -134,6 +141,8 @@ test('supplier roster excludes sales candidates and marks old grants invalid whi
   await expect(dialog.getByText('业务员，授权已失效', { exact: true })).toBeVisible()
   await expect(dialog.getByText('业务员，本表无权限', { exact: true })).toBeVisible()
   await expect(dialog).toContainText('已有授权不再生效')
+  await expect(dialog).toContainText('超级管理员沿用本表授权')
+  await expect(dialog).toContainText('模拟业务员时不可查看')
   await expect(dialog).not.toContainText('管理者始终可读所有表')
   await dialog.getByPlaceholder('搜索在职人员姓名').fill('徐')
   await expect(dialog.getByText('没有可添加的匹配人员')).toBeVisible()
@@ -148,4 +157,24 @@ test('supplier roster excludes sales candidates and marks old grants invalid whi
   await expect(remove).toHaveCount(0)
   await expect(dialog.getByText('暂无单独授权人员')).toBeVisible()
   expect(writes).toEqual(Array(2).fill({ unionId: colleague.unionId, permission: 'read', enabled: false }))
+})
+
+test('a granted super administrator keeps the roster entry while previewing the follower identity', async ({ page }) => {
+  const roster = '供应商花名册'
+  await setup(page, true, roster)
+  await page.route('**/api/auth/me', route => route.fulfill({ json: { user: {
+    unionId: manager.unionId, name: manager.name,
+    roles: [{ code: 'super_admin', name: '超级管理员' }, { code: 'sales', name: '业务员' }, { code: 'order_follower', name: '跟单员' }],
+    actingRoleCode: 'order_follower',
+    permissions: [{ workspace: 'data', actionKey: 'workspace.access', fieldKey: null, effect: 'allow' }],
+  } } }))
+  await page.route('**/api/data/tables', route => route.fulfill({ json: { tables: [
+    { category: roster, idField: '序号', total: 1, pending: 0, permissions: { canRead: true, canEdit: true, canManage: false } },
+  ] } }))
+  await page.reload()
+  await expect(page.locator('[data-workspace-cell][data-column="供应商名称"]')).toHaveText('供应商样本')
+  await expect(page.getByRole('button', { name: '新增', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: '权限配置', exact: true })).toHaveCount(0)
+  await expect(page.getByText('只读', { exact: true })).toHaveCount(0)
+  await page.screenshot({ path: `outputs/supplier-roster-admin-follower-${test.info().project.name}.png`, fullPage: true })
 })

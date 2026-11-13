@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg'
 import { lockProductionLaborOrder } from './production-labor-entry.js'
 import { applyLaborVisibility, type LaborQueryRow, type WorkspaceRole } from './labor-workspace-access.js'
+import { canAccessTestRecord } from './test-record-scope.js'
 
 // All detail writers take the same locks, including when no detail set exists.
 export async function lockLaborDetailTarget(
@@ -27,6 +28,6 @@ export async function lockLaborDetailTarget(
     values,
   )
   const target = current.rows[0]
-  if (!target) throw new Error('labor_status_changed')
+  if (!target || !canAccessTestRecord(target, unionId)) throw new Error('labor_status_changed')
   return target
 }

@@ -4,7 +4,7 @@ import type { Pool } from 'pg'
 import { increaseLaborFee } from './labor-increase.js'
 import type { LaborQueryRow } from './labor-workspace-access.js'
 
-function fixture(options: { origin?: string; externalId?: string | null; orderId?: string | null; status?: string; failAudit?: boolean; orderMissing?: boolean; syncTarget?: string; assignedQuoter?: string; roles?: string[]; actingAsRole?: string }) {
+function fixture(options: { origin?: string; externalId?: string | null; orderId?: string | null; status?: string; failAudit?: boolean; orderMissing?: boolean; syncTarget?: string; assignedQuoter?: string; roles?: string[]; actingAsRole?: string; revoked?: boolean; actionDenied?: boolean }) {
   const queries: Array<{ sql: string; params?: unknown[] }> = []
   const fields = {
     SKU: '0', 数量: 0, 下单数量: 0, 工费: 0, 业务备注: '', 生产要求: '原生产要求\n第二行',
@@ -27,6 +27,11 @@ function fixture(options: { origin?: string; externalId?: string | null; orderId
   const client = {
     async query(sql: string, params?: unknown[]) {
       queries.push({ sql, params })
+      if (sql.includes('FROM role_assignments') || sql.includes('FROM permission_policies p')) {
+        assert.ok(queries.some(q => q.sql.includes('FROM production_orders') && q.sql.includes('FOR UPDATE')))
+        const codes = options.revoked || (options.actionDenied && params?.[2] === 'labor.increase_labor') ? [] : options.roles ?? ['quoter']
+        return { rows: codes.map(code => ({ code, role_code: code, workspace: 'labor' })) }
+      }
       if (sql.includes('FROM production_quotes') && sql.includes('FOR UPDATE')) return { rows: [source] }
       if (sql.includes('SELECT DISTINCT po.id')) return { rows: [] }
       if (sql.includes('FROM production_orders')) {
@@ -51,6 +56,12 @@ function fixture(options: { origin?: string; externalId?: string | null; orderId
   }, options.roles ?? ['quoter'])
   return { queries, run, source, fields, order }
 }
+
+for (const revoked of ['job', 'policy'] as const) test(`price increase rejects ${revoked} revocation after all source locks`, async () => {
+  const f = fixture({ revoked: revoked === 'job', actionDenied: revoked === 'policy' })
+  await assert.rejects(f.run(), /labor_action_forbidden/)
+  assert.equal(f.queries.some(q => q.sql.startsWith('INSERT') || q.sql === 'COMMIT'), false)
+})
 
 for (const origin of ['local_production_order', 'local_labor_entry', 'legacy_labor_import']) {
   test(`price increase stays local for ${origin} and preserves blank and zero values`, async () => {

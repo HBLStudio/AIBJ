@@ -1,7 +1,7 @@
 import type { Pool } from 'pg'
 import { businessRecordIdPrefixSql, businessRecordIdSql } from './business-record-ids.js'
 import { matchingDetailRows } from '../../shared/detail-row-match.js'
-import { hasLaborQuoterPowers, laborActionAllowed } from '../../shared/labor-actions.js'
+import { hasLaborQuoterPowers, laborActionAllowed, laborWithinJobScope } from '../../shared/labor-actions.js'
 import { quoteSyncCastingWeight } from './quote-sync-fields.js'
 import { laborFromSql, laborListMaterialSql, laborListRequirementsSql, laborListStyleSql, payloadFieldTextSql } from './labor-list-query.js'
 import { laborRelatedCalculationFields, laborWorkingMaterialStyle } from './labor-material.js'
@@ -23,6 +23,7 @@ export function laborCanSync(
   const assigned = roles instanceof Set ? roles : new Set(roles)
   if (!hasLaborQuoterPowers(assigned)) return false
   if (!LABOR_SYNC_STATUSES.has(laborStatus ?? '')) return false
+  if (!laborWithinJobScope(assigned, laborStatus, options)) return false
   return laborActionAllowed(assigned, 'save', laborStatus, options)
 }
 

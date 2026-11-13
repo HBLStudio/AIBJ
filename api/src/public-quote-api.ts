@@ -7,6 +7,7 @@ import { createLocalQuotes, getQuoteByIdOrFeishu, quoteRowFromDb, type LocalQuot
 import { parseProductsInput, quoteCreationFingerprint, readQuoteCreationIdempotencyKey } from './quote-create-routes.js'
 import type { BaseImage } from './feishu-base.js'
 import { canCreateQuote, getQuoteScope } from './quote-access.js'
+import { canAccessTestRecord } from './test-record-scope.js'
 
 type ExternalToken = { app: string; token: string; unionId: string }
 
@@ -122,7 +123,7 @@ export async function registerPublicQuoteApi(app: FastifyInstance, config: AppCo
     const records = []
     for (const localId of localIds) {
       const row = await getQuoteByIdOrFeishu(pool, localId)
-      if (!row) continue
+      if (!row || !canAccessTestRecord(row, identity.user.unionId)) continue
       const mapped = quoteRowFromDb(row)
       records.push({ recordId: mapped.feishuRecordId, localId: mapped.localId, status: mapped.recognitionStatus, startedAt: mapped.recognitionStartedAt, completedAt: mapped.recognitionCompletedAt, result: mapped.recognitionResult, quote: mapped })
     }

@@ -55,6 +55,8 @@ import { listSupplierRoster } from './purchaser-users.js'
 import { mapProductionListRow, type ProductionListRow } from './production-order-list-map.js'
 import { getProductionSameOwnerPolicy, productionRecordAccess } from './production-same-owner-access.js'
 import { productionVisibleListExpressions, productionSameOwnerTodoSql } from './production-same-owner-list-policy.js'
+import { testRecordAccessibleSql, testRecordListSql, testRecordScopeError } from './test-record-scope.js'
+import { loadWorkspaceTestTotal } from './workspace-test-record-count.js'
 
 export async function registerProductionListRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
 
@@ -87,13 +89,14 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     const roles = await getProductionWorkspaceRoles(pool, session)
     if (!hasProductionWorkspaceAccess(roles)) return reply.code(403).send({ error: 'production_workspace_forbidden' })
-    if (roles.has('sales') && !roles.has('super_admin')) {
+    if (roles.has('sales') && !roles.has('super_admin') && !roles.has('workspace_reader') && !roles.has('workspace_editor')) {
       const actionKeys = await getPolicyActionKeys(pool, session, 'production')
       const policy = await getProductionSameOwnerPolicy(pool, session, roles, actionKeys)
       const own = await pool.query<{ salesperson_union_id: string; handler_union_id: string }>(`SELECT po.salesperson_union_id,
         COALESCE(NULLIF(po.handler_union_id, ''), NULLIF(po.payload->>'handlerId', '')) AS handler_union_id
         FROM production_orders po WHERE po.deleted_at IS NULL
         AND ${productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY)}
+        AND ${testRecordAccessibleSql('po', session.unionId)}
         AND po.salesperson_union_id = $1 AND COALESCE(NULLIF(po.handler_union_id, ''), NULLIF(po.payload->>'handlerId', '')) = $1 LIMIT 1`, [session.unionId])
       const row = own.rows[0]
       const access = row && productionRecordAccess(roles, actionKeys, session.unionId, row.salesperson_union_id, row.handler_union_id, policy)
@@ -112,12 +115,13 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const actionKeys = await getPolicyActionKeys(pool, session, 'production')
     const creationRoles = session.grayEnabled === true ? productionWorkspaceCreationRoles(roles, await getPolicyRoles(pool, session, ['production'], 'production.order.create', [...roles])) : []
     const sameOwnerPolicy = await getProductionSameOwnerPolicy(pool, session, roles, actionKeys)
-    const baseCanSeeSupplier = roles.has('super_admin') || !roles.has('sales')
+    const baseCanSeeSupplier = roles.has('super_admin') || roles.has('workspace_reader') || roles.has('workspace_editor') || !roles.has('sales')
     const canUseSameOwnerFields = Boolean(sameOwnerPolicy) || canCreateProductionOrder(roles) && canFollowProductionOrder(roles)
       && actionKeys.has('production.order.edit_sales') && actionKeys.has('production.order.edit_follower')
     const canSeeSupplier = baseCanSeeSupplier || canUseSameOwnerFields
     const canSeeConfirmedLaborFee = canSeeProductionConfirmedLaborFee(roles)
     const query = request.query as {
+      scope?: string
       view?: string
       category?: string
       query?: string
@@ -131,6 +135,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       afterId?: string
       sortScope?: string
     }
+    const scopeError = testRecordScopeError(query.scope, session.unionId)
+    if (scopeError) return reply.code(scopeError.statusCode).send({ error: scopeError.error })
     const view = query.view?.trim() || 'all'
     if (!isProductionView(view)) return reply.code(400).send({ error: 'invalid_production_view' })
     const rawCategory = query.category?.trim() || ''
@@ -146,7 +152,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     }
     const sortDirection = query.sortDirection === 'asc' ? 'ASC' : 'DESC'
     const testOnly = config.PRODUCTION_WORKSPACE_TEST_ONLY
-    const conditions = ['po.deleted_at IS NULL', productionWorkspaceVisibleSql('po', testOnly)]
+    const conditions = ['po.deleted_at IS NULL', productionWorkspaceVisibleSql('po', testOnly), testRecordListSql('po', query.scope)]
     const values: Array<string | number | string[]> = []
     const addValue = (value: string | number | string[]) => { values.push(value); return `$${values.length}` }
     applyProductionVisibility(conditions, values, roles, session.unionId)
@@ -305,7 +311,12 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const byView = Object.fromEntries(counts.rows.map((row) => [row.view, Number(row.count)]))
     const byCategory = Object.fromEntries(categoryCounts.rows.map((row) => [row.view, Number(row.count)]))
     const records = list.rows.map((row) => mapProductionListRow(row, { roles, actionKeys, unionId: session.unionId, canSeeSupplier: baseCanSeeSupplier, canSeeConfirmedLaborFee, sameOwnerPolicy }))
+    const testTotal = await loadWorkspaceTestTotal(pool, {
+      alias: 'po', unionId: session.unionId, scope: query.scope,
+      conditions: categorySummaryConditions, values: categorySummaryValues, fromSql: productionListFromSqlFor,
+    })
     return {
+      ...(testTotal === undefined ? {} : { testTotal }),
       view,
       category: category || null,
       page,

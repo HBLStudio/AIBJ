@@ -9,8 +9,13 @@ export const productionTableAttachmentSlots = { image: 'productImages', customer
 export function productionTableUploadSlot(field: string, record: ProductionListRecord, access: ProductionTableAccess) {
   if (record.finalConfirmationFromCad && field === 'finalConfirmationImages') return null
   if (record.designSourceSync && productionDesignSyncedFields.has(field)) return null
-  const { sales, follower, sameOwner: sameOwnerFollower } = productionRecordAccess(record, access)
+  const { sales, follower, sameOwner: sameOwnerFollower, workspaceEditor } = productionRecordAccess(record, access)
   if (follower && field === 'finalConfirmationImages') return 'finalConfirmationImages'
+  if (workspaceEditor) {
+    if (sales && productionSalesUploadFields.has(field)) return productionTableAttachmentSlots[field as 'image' | 'customerLogos' | 'dxfFiles']
+    if (follower && field === 'cadImages') return 'cadImages'
+    return null
+  }
   if (!sameOwnerFollower && (record.complete || record.voided)) return null
   if ((sameOwnerFollower || record.status === '待指派跟单员') && sales && productionSalesUploadFields.has(field)) return productionTableAttachmentSlots[field as 'image' | 'customerLogos' | 'dxfFiles']
   if ((sameOwnerFollower || productionFollowerFieldsEditableBeforeLabor(record.status)) && follower && field === 'cadImages') return 'cadImages'
@@ -44,7 +49,7 @@ export function productionTableReadOnlyReason(field: string, record: ProductionL
     createMethod: '创建方式由系统记录。', createdAt: '创建时间由系统记录。', updatedAt: '更新时间由系统记录，不能手动修改。', pushedAt: '业务首次完成指派跟单流程的时间，由系统记录，后续改派不刷新，不能手动修改。', recordId: '记录编号由系统生成或关联。',
     cadResult: 'CAD 结果通过原 CAD 确认操作产生；点击查看当前可办理操作。',
     sampleResult: '产品确认结果通过样品或大货确认操作产生；点击查看当前可办理操作。',
-    status: '流程状态由流程操作更新；点击查看当前可办理操作。',
+    status: '状态包含生产流程与合同下单进展，由对应流程操作更新。',
     orderStatus: '下单状态来自关联合同的下发、变更或撤回操作。',
   }
   if (['supplier', 'quoter'].includes(field) && (record.relatedQuoteAmbiguous || record.orderStatus)) return '已生成关联工费或合同，人员与供应商由原报价流程维护。'

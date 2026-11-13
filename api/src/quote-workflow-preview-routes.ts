@@ -5,10 +5,11 @@ import type { AppConfig } from '../../shared/config.js'
 import { getSessionUser } from './feishu-auth.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { listAssignableDefaultQuoters } from './personnel-role.js'
-import { getQuoteScope, quoteBelongsToScope, quoteCanWrite } from './quote-access.js'
+import { getQuoteScope, quoteBelongsToScope, quoteCanWrite, quoteWorkflowScope } from './quote-access.js'
 import { personUnionIdSql } from './quote-store-records.js'
 import { parseQuotePayload } from './quote-payload.js'
 import { getQuoteByIdOrFeishu, quoteRowFromDb } from './quote-store.js'
+import { testRecordListSql } from './test-record-scope.js'
 import {
 readQuoteUrgentQuota
 } from './quote-urgent.js'
@@ -42,6 +43,7 @@ export async function listQuoteAssignees(pool: Pool) {
     `SELECT ${personUnionIdSql('报价员')} AS union_id, count(*)::text AS review_count
        FROM quotes q
       WHERE q.deleted_at IS NULL AND q.status = 'quote_review'
+        AND ${testRecordListSql('q')}
         AND ${personUnionIdSql('报价员')} IS NOT NULL
       GROUP BY 1`,
   )
@@ -92,7 +94,7 @@ export async function registerQuoteWorkflowPreviewRoutes(app: FastifyInstance, c
     const transition = transitions.submit_review
     if (!await hasPolicyAction(pool, session, 'quotation', transition.policy)) return reply.code(403).send({ error: 'quote_action_forbidden' })
 
-    const quoteScope = await getQuoteScope(pool, session)
+    const quoteScope = quoteWorkflowScope(await getQuoteScope(pool, session))
     const assignableQuoters = await listAssignableDefaultQuoters(pool)
     const quotersByUnionId = new Map(assignableQuoters.map((user) => [user.unionId, user]))
     const defaultTargets = new Map<string, string | null>()
@@ -146,7 +148,7 @@ export async function registerQuoteWorkflowPreviewRoutes(app: FastifyInstance, c
     const canApprove = await hasPolicyAction(pool, session, 'quotation', 'quote.approve')
     const canReturn = await hasPolicyAction(pool, session, 'quotation', 'quote.return')
     if (!canApprove && !canReturn) return reply.code(403).send({ error: 'quote_action_forbidden' })
-    const scope = await getQuoteScope(pool, session)
+    const scope = quoteWorkflowScope(await getQuoteScope(pool, session))
     const recordIds = [...new Set(parsedBody.data.recordIds)]
     const eligible: Array<{ recordId: string; item: string; customer: string; style: string; material: string; status: string }> = []
     for (const recordId of recordIds) {

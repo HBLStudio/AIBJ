@@ -1,7 +1,8 @@
 import type { PoolClient } from 'pg'
 import { CONTRACT_WORKSPACE_ENTERED_AT_FIELD } from './labor-fields.js'
-import { applyDesignSampleLaborMatch, copyDesignSampleLaborDetails, findLatestDesignSampleLabor, matchedSupplierName } from './design-sample-labor-match.js'
+import { copyDesignSampleLaborDetails } from './design-sample-labor-match.js'
 import { payloadFieldText } from './new-quote-fields.js'
+import { matchLocalLaborSample } from './local-labor-sample.js'
 
 type ProductionOrderInput = {
   id: string
@@ -113,19 +114,6 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
   const relatedRecordId = savedRelatedId || relatedQuote?.feishu_record_id?.trim()
   const creationRole = objectValue(input.order.payload).creationRole
   let effectiveSupplierName = input.supplierName
-  let sampleMatch = null
-  if (!existingQuote) {
-    sampleMatch = await findLatestDesignSampleLabor(client, {
-      sku: fields.SKU as string,
-      salespersonUnionId: input.order.salespersonUnionId,
-      orderType: fields.订单类型,
-      material: fields.材质 as string,
-    })
-    if (sampleMatch) {
-      fields = applyDesignSampleLaborMatch(fields, sampleMatch)
-      effectiveSupplierName = matchedSupplierName(fields, input.supplierName)
-    }
-  }
   let contractFields: Record<string, unknown> | undefined
   const draftKeys = ['建单身份', '工费', '克重', '倒模重量', '包装图', '设计开发上传', '业务备注']
   const refreshedSubmissionKeys = ['SKU', '材质', '款式', '生产要求', '供应商', '修改供应商', '数量', '下单数量', '订单类型', '产品图', 'CAD图', '跟单员', '业务员', '报价员', '采购员', '确认工费状态', '合同状态']
@@ -159,11 +147,10 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
     fields[CONTRACT_WORKSPACE_ENTERED_AT_FIELD] = enteredAt
     contractFields[CONTRACT_WORKSPACE_ENTERED_AT_FIELD] = enteredAt
   }
-  const payload = {
+  let payload: Record<string, unknown> = {
     source: {
       origin: 'local_production_order', production_order_id: input.order.id,
       ...(objectValue(input.order.payload).workflowEntry === 'labor' ? { workflow_entry: 'labor' } : {}),
-      ...(sampleMatch ? { design_sample_match: { labor_id: sampleMatch.sampleLaborId, production_quote_id: sampleMatch.sampleProductionQuoteId, approved_at: sampleMatch.approvedAt } } : {}),
     },
     fields,
   }
@@ -198,6 +185,17 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
     productionQuoteId = inserted.rows[0]?.id
   }
   if (!productionQuoteId) throw new Error('local_labor_record_create_failed')
+  const matched = !existingQuote ? await matchLocalLaborSample(client, {
+    productionQuoteId, sku: fields.SKU as string, salespersonUnionId: input.order.salespersonUnionId,
+    orderType: fields.订单类型, material: fields.材质 as string,
+  }) : null
+  const sampleMatch = matched?.match
+  if (matched) {
+    fields = matched.fields
+    contractFields = { ...fields }
+    payload = matched.payload
+    effectiveSupplierName = matched.supplierName
+  }
 
   if (input.needLaborConfirmation && !laborId) {
     const inserted = await client.query<{ id: string }>(

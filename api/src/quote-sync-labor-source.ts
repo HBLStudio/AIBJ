@@ -3,12 +3,15 @@ import { laborSyncWorkingPair, loadLaborSyncSourceRows } from './labor-sync-util
 import { laborBusinessIdJoinSql, laborSelect, relatedQuoteBusinessJoinSql, type LaborQueryRow } from './labor-workspace-access.js'
 import { laborRelatedQuoteId } from './labor-workspace-map.js'
 import { payloadFields } from './new-quote-fields.js'
+import { testRecordListSql, testRecordScopeError } from './test-record-scope.js'
 
 // This is a quote-sync source read, explicitly shared across all quoters/statuses.
 // It does not grant access to labor editing, approval, or confirmed prices.
-export async function loadQuoteSyncLaborSource(client: Pick<PoolClient, 'query'>, recordId: string) {
-  const result = await client.query<LaborQueryRow & { version: number }>(
-    `SELECT ${laborSelect}, COALESCE((SELECT ds.version FROM labor_detail_sets ds WHERE ds.labor_fee_confirmation_id = l.id), 0) AS version
+export async function loadQuoteSyncLaborSource(client: Pick<PoolClient, 'query'>, recordId: string, input: { unionId: string; scope?: unknown }) {
+  const scopeError = testRecordScopeError(input.scope, input.unionId)
+  if (scopeError) throw new Error(scopeError.error)
+  const result = await client.query<LaborQueryRow & { version: number; payload: unknown }>(
+    `SELECT ${laborSelect}, pq.payload, COALESCE((SELECT ds.version FROM labor_detail_sets ds WHERE ds.labor_fee_confirmation_id = l.id), 0) AS version
        FROM labor_fee_confirmations l
        JOIN production_quotes pq ON pq.id = l.production_quote_id
        LEFT JOIN users quoter ON quoter.feishu_union_id = pq.effective_quoter_union_id
@@ -16,6 +19,7 @@ export async function loadQuoteSyncLaborSource(client: Pick<PoolClient, 'query'>
        ${laborBusinessIdJoinSql}
        ${relatedQuoteBusinessJoinSql}
       WHERE l.deleted_at IS NULL AND pq.deleted_at IS NULL
+        AND ${testRecordListSql('pq', input.scope)}
         AND (l.id::text = $1 OR pq.id::text = $1 OR pq.feishu_record_id = $1)
       LIMIT 1 FOR SHARE OF pq, l`, [recordId],
   )

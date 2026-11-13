@@ -1,4 +1,5 @@
 import { LoadingStatus } from './LoadingStatus'
+import { useWorkspaceTestScope } from './useWorkspaceTestScope'
 import { WorkspaceStatusBar } from './WorkspaceStatusBar'
 import { ContractReadOnlyTable } from './ContractReadOnlyTable'
 import { useContractTableColumns } from './useContractTableColumns'
@@ -58,6 +59,9 @@ import {
 } from './workspaceListViewState'
 
 type QueueResponse = {
+  canIssueContracts?: boolean
+  canViewUnassignedPurchaser?: boolean
+  testTotal?: number
   records: ContractListRecord[]
   summary: { total: number; byStatus: Record<string, number>; byCategory?: { changed: number; unassignedPurchaser?: number; voided?: number } }
   total?: number
@@ -68,7 +72,9 @@ type QueueResponse = {
 }
 type ColumnMenuState = { field: string; rect: DOMRect } | null
 
-export function ContractWorkspace({ canViewUnassignedPurchaser = false }: { canViewUnassignedPurchaser?: boolean }) {
+export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUnassigned = false, canViewTestRecords = false }: { canViewUnassignedPurchaser?: boolean; canViewTestRecords?: boolean }) {
+  const [canIssueContracts, setCanIssueContracts] = useState(false)
+  const [canViewUnassignedPurchaser, setCanViewUnassignedPurchaser] = useState(initialCanViewUnassigned)
   const location = useLocation()
   const navigate = useNavigate()
   const openInNewTab = useOpenRecordsInNewTab()
@@ -76,18 +82,24 @@ export function ContractWorkspace({ canViewUnassignedPurchaser = false }: { canV
   const rowHeight = workspaceListRowHeight(useWorkspaceListDensity())
   const listLayout = workspaceListFillClasses(listPageVerticalScroll)
   const startOperation = useOperationCenter()
-  const [initialListView] = useState(() => resolveWorkspaceListView('contract', location.search, emptyWorkspaceListView()))
-  const [records, setRecords] = useState<ContractListRecord[]>([])
-  const [summary, setSummary] = useState<QueueResponse['summary']>({ total: 0, byStatus: {} })
-  const [total, setTotal] = useState(0)
+  const [initialListView] = useState(() => resolveWorkspaceListView('contract', location.search, emptyWorkspaceListView(), canViewTestRecords))
+  const [storedRecords, setRecords] = useState<ContractListRecord[]>([])
+  const [storedSummary, setSummary] = useState<QueueResponse['summary']>({ total: 0, byStatus: {} })
+  const [storedTotal, setTotal] = useState(0)
+  const [testTotal, setTestTotal] = useState<number | undefined>(undefined)
+  const [resultUrl, setResultUrl] = useState<string | null>(null)
   const [page, setPage] = useState(initialListView.page)
-  const [columnFilterFields, setColumnFilterFields] = useState<QueueResponse['columnFilterFields']>([])
+  const [storedColumnFilterFields, setColumnFilterFields] = useState<QueueResponse['columnFilterFields']>([])
   const [category, setCategory] = useState(initialListView.category === 'changed' || initialListView.category === 'voided' || (initialListView.category === 'unassigned-purchaser' && canViewUnassignedPurchaser) ? initialListView.category : '')
   const [status, setStatus] = useState(category ? '' : initialListView.status)
   const [query, setQuery] = useState(initialListView.query)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(initialListView.selectedIds))
+  const testScope = useWorkspaceTestScope(canViewTestRecords, initialListView.scope, () => {
+    setSelectedIds(new Set()); setPage(1); setPageCursors({}); setStatus(''); setCategory('')
+  })
+  const { scope } = testScope
   const columns = useContractTableColumns()
   const { order: columnOrder, visible: visibleFieldIds, frozen: frozenFieldIds } = columns
   const [filters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
@@ -99,7 +111,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser = false }: { canV
   const [pageCursors, setPageCursors] = useState<Record<number, WorkspaceListTimeCursor>>({})
   const { tableRef, onTableScroll, persistNow } = useWorkspaceListViewPersistence(
     'contract',
-    { page, pageSize, query, status, category, filters, sort, selectedIds: [...selectedIds] },
+    { page, pageSize, query, status, category, scope, filters, sort, selectedIds: [...selectedIds] },
     { scrollLeft: initialListView.scrollLeft, scrollTop: initialListView.scrollTop },
     !loading,
     listPageVerticalScroll,
@@ -113,13 +125,21 @@ export function ContractWorkspace({ canViewUnassignedPurchaser = false }: { canV
   useResetPageWhenFiltersChange({ query, status, category, filters, sort, pageSize }, resetListPage)
 
   const listCursor = !sort && page > 1 ? pageCursors[page] ?? null : null
-  const listUrl = `/api/supplier-contracts?${workspaceListSearchParams({ page, pageSize, query, status, category, filters, sort, cursor: listCursor })}`
+  const listUrl = `/api/supplier-contracts?${workspaceListSearchParams({ page, pageSize, query, status, category, scope, filters, sort, cursor: listCursor })}`
+  const records = useMemo(() => resultUrl === listUrl ? storedRecords : [], [resultUrl, listUrl, storedRecords])
+  const columnFilterFields = useMemo(() => resultUrl === listUrl ? storedColumnFilterFields : [], [resultUrl, listUrl, storedColumnFilterFields])
+  const summary = resultUrl === listUrl ? storedSummary : { total: 0, byStatus: {} as Record<string, number>, byCategory: undefined }
+  const total = resultUrl === listUrl ? storedTotal : 0
   const load = useWorkspaceListRequest<QueueResponse>({
     supplierRosterUpdates: true,
     url: listUrl, reloadKey: listReloadKey, setLoading, setError,
     errorMessage: '合同下单队列暂时不可用，请稍后重试。',
     onData(next) {
+      setCanIssueContracts(next.canIssueContracts === true)
+      setCanViewUnassignedPurchaser(next.canViewUnassignedPurchaser ?? initialCanViewUnassigned)
       setRecords(next.records)
+      setResultUrl(listUrl)
+      setTestTotal(next.testTotal)
       setSummary(next.summary)
       setTotal(next.total ?? next.records.length)
       setColumnFilterFields(next.columnFilterFields ?? [])
@@ -148,8 +168,8 @@ export function ContractWorkspace({ canViewUnassignedPurchaser = false }: { canV
   const locateColumn = useProductionColumnNavigation(tableRef, visibleColumns.map((field) => field.id), (id) => columns.setVisible((current) => current.includes(id) ? current : [...current, id]), records.map((record) => record.id))
   const pageIds = useMemo(() => records.map((record) => record.id), [records])
   const idsUrl = useMemo(
-    () => workspaceListIdsUrl(`/api/supplier-contracts?${workspaceListSearchParams({ page, pageSize, query, status, category, filters, sort }).toString()}`),
-    [category, filters, page, pageSize, query, sort, status],
+    () => workspaceListIdsUrl(`/api/supplier-contracts?${workspaceListSearchParams({ page, pageSize, query, status, category, scope, filters, sort }).toString()}`),
+    [category, scope, filters, page, pageSize, query, sort, status],
   )
   const headerSelection = useWorkspaceHeaderSelection({
     pageIds,
@@ -165,7 +185,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser = false }: { canV
     .map((record) => contractExportDenial(record.laborStatus, record.contractStatus)).find(Boolean)
   const exportDisabledReason = exportDenial
     ? readableApiError(new ApiError(exportDenial, 403, exportDenial, null), '所选合同当前不能导出。') : undefined
-  const canExport = selectedIds.size > 0 && !exportTooMany && !exportDenial
+  const canExport = canIssueContracts && selectedIds.size > 0 && !exportTooMany && !exportDenial
   const toggleOne = (id: string) => setSelectedIds((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const openFilter = (event: React.MouseEvent<HTMLButtonElement>, field: string) => { const rect = event.currentTarget.getBoundingClientRect(); setOpenMenu((current) => current?.field === field ? null : { field, rect }) }
   const openDetail = (recordId: string) => {
@@ -173,7 +193,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser = false }: { canV
     openAppRecord(`/supplier-contracts/${encodeURIComponent(recordId)}`, navigate, openInNewTab)
   }
   const runExport = () => {
-    if (!selectedIds.size) return
+    if (!canIssueContracts || !selectedIds.size) return
     if (exportDenial) {
       setError(exportDisabledReason ?? '所选合同当前不能导出。')
       return
@@ -206,6 +226,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser = false }: { canV
   return <>
     <div className={listLayout.root}>
     <WorkspaceStatusBar
+      testScope={testScope.tab(testTotal)}
       countsUnavailable={!records.length && (loading || Boolean(error))}
       label="合同工作台分类筛选"
       selected={category ? `category:${category}` : status}
@@ -239,7 +260,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser = false }: { canV
         leading={<WorkspaceListConditions filters={filters} sort={sort} fieldLabel={(field) => contractFieldById.get(field)?.label ?? field} valueLabel={(filter) => columnFilterValueLabel(filter, filterMetaById.get(filter.field)?.type)} onRemoveFilter={(field) => setFilters((current) => current.filter((item) => item.field !== field))} onClearSort={() => setSort(null)} onClearAll={() => { setFilters([]); setSort(null) }} />}
       />
       <WorkspaceBatchBar label="批量供应商合同操作">
-        <UiButton disabled={!canExport} title={exportDisabledReason} icon={FileOutput} onClick={() => void runExport()}>导出供应商合同</UiButton>
+        {canIssueContracts && <UiButton disabled={!canExport} title={exportDisabledReason} icon={FileOutput} onClick={() => void runExport()}>导出供应商合同</UiButton>}
         <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} progress={headerSelection.progress} extra={exportTooMany ? `，一次最多 ${MAX_CONTRACT_EXPORT_RECORDS} 条` : undefined} onClear={headerSelection.clear} />
       </WorkspaceBatchBar>
       {error && <div role="alert" className="mt-4 flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span className="inline-flex min-w-0 items-center gap-2"><CircleAlert size={15} />{workspaceRefreshMessage(error, records.length > 0)}</span><button type="button" onClick={() => { setError(null); setListReloadKey((value) => value + 1) }} className="shrink-0 rounded-md border border-[#e6aa9c] bg-white px-3 py-1 text-xs font-semibold hover:bg-[#fff7f5]">重试</button></div>}

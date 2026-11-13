@@ -1,4 +1,6 @@
 import type { Pool } from 'pg'
+import { isScopedWorkspaceRole } from '../../shared/workspace-scopes.js'
+import { loadActivePersonnelScopePairs } from './personnel-workspace-scopes.js'
 export type PermissionSession = { userId: string | null; unionId?: string; name?: string; avatarUrl?: string | null; actingAsRole?: string | null } | null
 
 export async function getPolicyRoles(
@@ -12,7 +14,7 @@ export async function getPolicyRoles(
   const codes = roleCodes.length ? roleCodes : null
   if (session.actingAsRole) {
     const result = await pool.query<{ role_code: string }>(
-      `SELECT p.role_code
+      `SELECT p.role_code, p.workspace
          FROM permission_policies p
         WHERE p.workspace = ANY($1::text[])
           AND p.role_code = $2
@@ -31,14 +33,18 @@ export async function getPolicyRoles(
                AND deny.is_published = true
           )
           AND ($4::text[] IS NULL OR p.role_code = ANY($4::text[]))
-        LIMIT 1`,
+        `,
       [workspaces, session.actingAsRole, actionKey, codes],
     )
-    return result.rows.length ? new Set([session.actingAsRole]) : new Set<string>()
+    if (!result.rows.length) return new Set<string>()
+    if (!isScopedWorkspaceRole(session.actingAsRole)) return new Set([session.actingAsRole])
+    const scopes = await loadActivePersonnelScopePairs(pool, session.userId)
+    return result.rows.some((row) => scopes.has(`${session.actingAsRole}:${(row as { workspace?: string }).workspace}`))
+      ? new Set([session.actingAsRole]) : new Set<string>()
   }
   if (!session.userId) return new Set<string>()
-  const result = await pool.query<{ code: string }>(
-    `SELECT DISTINCT r.code
+  const result = await pool.query<{ code: string; workspace: string }>(
+    `SELECT DISTINCT r.code, p.workspace
        FROM role_assignments ra
        JOIN roles r ON r.id = ra.role_id
        JOIN permission_policies p ON p.role_code = r.code
@@ -61,7 +67,10 @@ export async function getPolicyRoles(
         )`,
     [session.userId, workspaces, actionKey, codes],
   )
-  return new Set(result.rows.map((row) => row.code).filter(Boolean))
+  const scoped = result.rows.some((row) => isScopedWorkspaceRole(row.code))
+    ? await loadActivePersonnelScopePairs(pool, session.userId) : new Set<string>()
+  return new Set(result.rows.filter((row) => !isScopedWorkspaceRole(row.code) || scoped.has(`${row.code}:${row.workspace}`))
+    .map((row) => row.code).filter(Boolean))
 }
 
 export async function hasPolicyAction(pool: Pool, session: PermissionSession, workspace: string, actionKey: string) {
@@ -71,8 +80,8 @@ export async function hasPolicyAction(pool: Pool, session: PermissionSession, wo
 export async function getPolicyActionKeys(pool: Pool, session: PermissionSession, workspace: string) {
   if (!session) return new Set<string>()
   const result = session.actingAsRole
-    ? await pool.query<{ action_key: string }>(
-      `SELECT DISTINCT p.action_key
+    ? await pool.query<{ action_key: string; role_code?: string }>(
+      `SELECT DISTINCT p.action_key, p.role_code
          FROM permission_policies p
         WHERE p.workspace = $1 AND p.role_code = $2
           AND p.effect = 'allow' AND p.is_published = true
@@ -88,8 +97,8 @@ export async function getPolicyActionKeys(pool: Pool, session: PermissionSession
       [workspace, session.actingAsRole],
     )
     : session.userId
-      ? await pool.query<{ action_key: string }>(
-        `SELECT DISTINCT p.action_key
+      ? await pool.query<{ action_key: string; role_code?: string }>(
+        `SELECT DISTINCT p.action_key, p.role_code
            FROM role_assignments ra
            JOIN roles r ON r.id = ra.role_id
            JOIN permission_policies p ON p.role_code = r.code
@@ -106,6 +115,10 @@ export async function getPolicyActionKeys(pool: Pool, session: PermissionSession
             )`,
         [session.userId, workspace],
       )
-      : { rows: [] as Array<{ action_key: string }> }
-  return new Set(result.rows.map((row) => row.action_key).filter(Boolean))
+      : { rows: [] as Array<{ action_key: string; role_code?: string }> }
+  const scopes = result.rows.some((row) => isScopedWorkspaceRole(row.role_code))
+    ? await loadActivePersonnelScopePairs(pool, session.userId) : new Set<string>()
+  return new Set(result.rows
+    .filter((row) => !isScopedWorkspaceRole(row.role_code) || scopes.has(`${row.role_code}:${workspace}`))
+    .map((row) => row.action_key).filter(Boolean))
 }

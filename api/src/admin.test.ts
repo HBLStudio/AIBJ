@@ -199,6 +199,8 @@ test('admin can assign a personnel role immediately', async () => {
     throw new Error(`Unexpected query: ${sql}`)
   }, async (sql) => {
     if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] }
+    if (sql.includes('FROM users WHERE feishu_union_id') && sql.includes('FOR UPDATE')) return { rows: [{ id: 'user-1', name: '业务员甲', is_active: true }] }
+    if (sql.includes('ra.user_id = $1')) return { rows: [{ code: 'sales', name: '业务员' }] }
     if (sql.includes('DELETE FROM role_assignments')) return { rows: [] }
     if (sql.includes('SELECT id, code, name FROM roles')) return { rows: [{ id: 'role-quoter', code: 'quoter', name: '报价员' }] }
     if (sql.includes('INSERT INTO role_assignments')) return { rows: [] }

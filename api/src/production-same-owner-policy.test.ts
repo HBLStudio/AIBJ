@@ -68,6 +68,7 @@ async function fixture(t: test.TestContext, role: Role = 'sales', extra: Policy[
     if (sql.startsWith('SELECT id, name FROM users')) return { rows: [{ id: 'quoter-id', name: '报价员' }] }
     if (sql.includes('FROM reference_records r')) return { rows: [{ payload: { fields: { 供应商名称: '供应商' } }, purchaser_union_id: 'purchaser', purchaser_name: '采购员' }] }
     if (sql.includes('INSERT INTO production_quotes')) return { rows: [{ id: 'local-quote' }] }
+    if (sql.includes('SELECT payload, supplier_name FROM production_quotes')) return { rows: [{ payload: { fields: {} }, supplier_name: '供应商' }] }
     if (sql.includes('INSERT INTO labor_fee_confirmations')) return { rows: [{ id: 'local-labor' }] }
     return { rows: [] }
   }

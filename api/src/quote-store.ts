@@ -6,6 +6,7 @@ import { legacyReadDetailUrl } from './legacy-record-links.js'
 import { calculateCastingWeight, calculateSemiFinishedWeight, normalizeStoredCalculation, parseStoredCalculation, quoteRowAmount } from '../../shared/quote-calculation.js'
 import { quoteCastingWeightValue } from '../../shared/quote-casting-weight.js'
 import { quoteProductFieldValue } from '../../shared/quote-product-fields.js'
+import { isTestRecord } from '../../shared/test-records.js'
 import { GROUP_ALIASES } from './quote-detail-rows.js'
 import { quotePayloadFields } from './quote-payload.js'
 import { asIso, productImages, text } from './quote-store-formatters.js'
@@ -64,6 +65,7 @@ export function quoteRowFromDb(row: { business_id?: string | null; feishu_record
     return groupRows.reduce((sum, item) => sum + quoteRowAmount(item, calculationMaterial, sourceFields), 0)
   }
   const mapped = {
+    recordScope: isTestRecord(row) ? 'test' as const : 'regular' as const,
     businessId: row.business_id ?? null,
     feishuRecordId: row.feishu_record_id,
     localId: row.id,

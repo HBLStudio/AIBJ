@@ -180,7 +180,7 @@ test('labor and contract lists reject invalid filters and sort fields with dedic
 })
 
 test('labor field save and actions notify after COMMIT, not inside applyLaborAction', () => {
-  const source = ['new-quote-workspaces.ts', 'labor-workspace-action-routes.ts']
+  const source = ['new-quote-workspaces.ts', 'labor-field-save.ts', 'labor-workspace-action-routes.ts']
     .map((file) => fs.readFileSync(new URL(`./${file}`, import.meta.url), 'utf8')).join('\n')
   assert.match(source, /await client\.query\('COMMIT'\)/)
   assert.match(source, /notifyLaborResult/)

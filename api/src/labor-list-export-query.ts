@@ -16,6 +16,7 @@ import { resolveLaborListPeople } from './labor-list-people.js'
 import { mapLaborList } from './labor-workspace-map.js'
 import { payloadFields } from './new-quote-fields.js'
 import { laborImageAttachmentRefs, type LaborImageDownloadRef } from './labor-image-download-context.js'
+import { testRecordListSql, testRecordScopeError } from './test-record-scope.js'
 
 export type LaborListExportImageRef = LaborImageDownloadRef
 
@@ -31,13 +32,15 @@ function listImageRef(row: LaborQueryRow, image: string | null): LaborListExport
   throw new Error('labor_list_export_image_unavailable')
 }
 
-export async function loadLaborListExportRows(pool: Pool, input: { roles: Set<WorkspaceRole>; unionId: string }) {
+export async function loadLaborListExportRows(pool: Pool, input: { roles: Set<WorkspaceRole>; unionId: string; scope?: unknown }) {
   if (!laborCanReaderExport(input.roles)) throw new Error('labor_list_export_forbidden')
+  const scopeError = testRecordScopeError(input.scope, input.unionId)
+  if (scopeError) throw new Error(scopeError.error)
   const client = await pool.connect()
   try {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
     await client.query("SET LOCAL statement_timeout = '60s'")
-    const conditions = ['pq.deleted_at IS NULL', 'l.deleted_at IS NULL']
+    const conditions = ['pq.deleted_at IS NULL', 'l.deleted_at IS NULL', testRecordListSql('pq', input.scope)]
     const values: Array<string | number | string[]> = []
     applyLaborVisibility(conditions, values, input.roles, input.unionId)
     const where = conditions.join(' AND ')

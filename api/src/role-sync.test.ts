@@ -5,7 +5,9 @@ import { roleCodesFromRecordFields, syncRoleFromEvent } from './role-sync.js'
 
 test('maps every configured Base role label', () => {
   assert.deepEqual(roleCodesFromRecordFields({ 角色: ['超级管理员', '业务员'] }), ['super_admin', 'sales'])
-  assert.deepEqual(roleCodesFromRecordFields({ 角色: ['确认工费只读'] }), ['labor_fee_reader'])
+  assert.deepEqual(roleCodesFromRecordFields({ 角色: ['确认工费只读'] }), ['workspace_reader'])
+  assert.deepEqual(roleCodesFromRecordFields({ 角色: ['工费审核只读'] }), ['workspace_reader'])
+  assert.deepEqual(roleCodesFromRecordFields({ 角色: ['生产数据只读'] }), ['workspace_reader'])
   assert.throws(() => roleCodesFromRecordFields({ 角色: ['未知角色'] }), /未映射的 Base 角色/)
 })
 

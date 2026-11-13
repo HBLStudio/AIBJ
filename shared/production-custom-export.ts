@@ -6,6 +6,7 @@ export const MAX_PRODUCTION_CUSTOM_EXPORT_RECORDS = 5000
 
 /** Labels match the production list. Images are embedded in their selected columns; other files keep their names. */
 export const PRODUCTION_CUSTOM_EXPORT_FIELDS = [
+  { id: 'status', label: '状态' },
   { id: 'image', label: '产品图' },
   { id: 'mabangOrder', label: '马帮单号' },
   { id: 'sku', label: 'SKU' },
@@ -21,8 +22,6 @@ export const PRODUCTION_CUSTOM_EXPORT_FIELDS = [
   { id: 'expectedQuantity', label: '预计大货数量' },
   { id: 'needsCadConfirmation', label: '需要确认CAD' },
   { id: 'needsMold', label: '需要确认版种' },
-  { id: 'status', label: '流程状态' },
-  { id: 'orderStatus', label: '下单状态' },
   { id: 'salePrice', label: '售价（原币）' },
   { id: 'saleCurrency', label: '售价单位' },
   { id: 'saleExchangeRate', label: '汇率' },
@@ -60,7 +59,8 @@ export type ProductionCustomExportFieldId = (typeof PRODUCTION_CUSTOM_EXPORT_FIE
 const fieldLabels = new Map(PRODUCTION_CUSTOM_EXPORT_FIELDS.map((field) => [field.id, field.label]))
 
 export function canUseProductionCustomExport(roles: Iterable<string>) {
-  return new Set(roles).has('sales')
+  const assigned = new Set(roles)
+  return assigned.has('sales') || assigned.has('workspace_reader') || assigned.has('workspace_editor')
 }
 
 export function productionCustomExportFields(canSeeSupplier: boolean, canSeeConfirmedLaborFee = canSeeSupplier) {

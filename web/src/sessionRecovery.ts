@@ -1,9 +1,12 @@
+import { normalizePersonnelWorkspaceScopes, type PersonnelWorkspaceScopes } from '../../shared/workspace-scopes'
+
 export type SessionIdentity = {
   unionId: string
   name: string
   roles: Array<{ code: string; name: string }>
   actingRoleCode?: string | null
   grayEnabled?: boolean
+  workspaceScopes?: PersonnelWorkspaceScopes
   permissions?: Array<{ workspace: string; actionKey: string | null; fieldKey: string | null; effect: 'allow' | 'deny' }>
 }
 
@@ -11,6 +14,7 @@ function permissionSignature(user: SessionIdentity) {
   return JSON.stringify([
     user.unionId, user.actingRoleCode ?? null, Boolean(user.grayEnabled),
     user.roles.map((role) => role.code).sort(),
+    normalizePersonnelWorkspaceScopes(user.workspaceScopes),
     user.permissions?.map((permission) => JSON.stringify([
       permission.workspace, permission.actionKey, permission.fieldKey, permission.effect,
     ])).sort() ?? null,
@@ -31,10 +35,10 @@ export function createSessionRecovery() {
     getSnapshot: () => expired,
     generation: () => generation,
     identify: (user: SessionIdentity) => { identity = user; generation++ },
-    expire: (requestGeneration: number, requestId: string | null) => {
+    expire: (requestGeneration: number, requestId: string | null, preferRequestId = false) => {
       if (!identity || requestGeneration !== generation) return
       if (expired) {
-        if (!expired.requestId && requestId) {
+        if (requestId && (preferRequestId || !expired.requestId)) {
           expired = { ...expired, requestId }
           listeners.forEach((listener) => listener())
         }

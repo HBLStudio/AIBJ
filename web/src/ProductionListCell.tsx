@@ -2,7 +2,7 @@ import { ProductionListExtraCell } from './ProductionListExtraCell'
 import { ProductionListProductImage, type ProductionAttachmentCellEdit } from './ProductionListAttachments'
 import { formatBeijingDateTime } from './dateTime'
 import { ProductionPersonValue } from './ProductionPersonValue'
-import { StatusBadge } from './StatusBadge'
+import { WorkspaceStatusCell } from './WorkspaceStatusCell'
 import { DataWorkspaceSelectTag } from './DataWorkspaceSelectTag'
 import { productionStatusDisplayLabel } from '../../shared/production-order-workflow'
 import { workspaceListTextClampStyle } from './workspaceListDensity'
@@ -22,8 +22,7 @@ export function productionCell(field: string, record: ProductionListRecord, atta
   if (field === 'productionRequirements') return <p className="line-clamp-3 whitespace-normal leading-5" style={workspaceListTextClampStyle}>{record.productionRequirements || '未填写'}</p>
   if (field === 'followerRequirements') return <p className="line-clamp-3 whitespace-normal leading-5" style={workspaceListTextClampStyle}>{record.followerRequirements || '未填写'}</p>
   if (field === 'orderType') return record.orderType ? <DataWorkspaceSelectTag value={record.orderType} /> : '—'
-  if (field === 'status') return <StatusBadge status={record.outcome ?? record.status}>{productionStatusDisplayLabel(record.outcome ?? record.status, record.orderType, record.laborStatus)}</StatusBadge>
-  if (field === 'orderStatus') return record.relatedQuoteAmbiguous ? <StatusBadge>关联工费记录不唯一</StatusBadge> : record.orderStatus ? <StatusBadge>{record.orderStatus}</StatusBadge> : '—'
+  if (field === 'status') return <WorkspaceStatusCell tone={record.outcome ?? record.status} workflow={productionStatusDisplayLabel(record.outcome ?? record.status, record.orderType, record.laborStatus)} order={record.relatedQuoteAmbiguous ? '关联工费记录不唯一' : record.orderStatus} />
   if (field === 'salePrice') return record.salePrice ? <span className="font-medium">{record.salePrice.amount}</span> : '—'
   if (field === 'saleCurrency') return productionFieldValue(field, record) ? <DataWorkspaceSelectTag value={productionFieldValue(field, record)} /> : '—'
   if (field === 'saleExchangeRate') {

@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { Pool } from 'pg'
+import { testRecordScopeError } from './test-record-scope.js'
 import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
 import { getSessionUser } from './feishu-auth.js'
@@ -92,7 +93,10 @@ export function toLaborReaderExportSource(row: LaborQueryRow, sequence: number, 
     finalPlateFee: row.final_plate_fee,
     legacyLaborId: row.legacy_labor_id,
     quoterName: row.quoter_name,
-    fields,
+    fields: { ...fields,
+      ...(Object.hasOwn(fields, '最终价格') ? { 工费: null } : {}),
+      ...(Object.hasOwn(fields, '最终版费') ? { 给供应商的版费: null } : {}),
+    },
     related,
     calculation,
     attachments: attachmentRefs(fields.产品图, row, '产品图'),
@@ -135,6 +139,7 @@ export async function exportLaborReaderRecords(
     unionId: string
     userId: string | null
     actingAsRole?: string | null
+    scope?: unknown
     createWorkbook?: typeof createLaborReaderExportWorkbook
     loadImage?: (attachment: LaborReaderExportImageRef) => Promise<LaborReaderExportImage | null>
   },
@@ -143,8 +148,10 @@ export async function exportLaborReaderRecords(
   if (!ids.length) throw new LaborReaderExportError('labor_reader_export_empty', 400)
   if (ids.length > MAX_LABOR_READER_EXPORT_RECORDS) throw new LaborReaderExportError('labor_reader_export_too_many', 400)
   if (!laborCanReaderExport(input.roles)) throw new LaborReaderExportError('labor_reader_export_forbidden', 403)
+  const scopeError = testRecordScopeError(input.scope, input.unionId)
+  if (scopeError) throw new LaborReaderExportError(scopeError.error, scopeError.statusCode)
 
-  const visible = await loadVisibleLaborRows(pool, ids, input.roles, input.unionId)
+  const visible = await loadVisibleLaborRows(pool, ids, input.roles, input.unionId, input.scope)
   const resolved = resolveLaborRowsByRequestIds(visible, ids)
   if (!resolved) throw new LaborReaderExportError('labor_reader_export_record_forbidden', 403)
 
@@ -197,6 +204,9 @@ export async function registerLaborReaderExportRoute(app: FastifyInstance, confi
     if (!await hasPolicyAction(pool, session, 'labor', 'labor.reader_export')) {
       return reply.code(403).send({ error: 'labor_reader_export_forbidden' })
     }
+    const scope = (request.query as { scope?: unknown }).scope
+    const scopeError = testRecordScopeError(scope, session.unionId)
+    if (scopeError) return reply.code(scopeError.statusCode).send({ error: scopeError.error })
     let recordIds: string[]
     try {
       recordIds = parseLaborReaderExportBody(request.body)
@@ -211,6 +221,7 @@ export async function registerLaborReaderExportRoute(app: FastifyInstance, confi
         unionId: session.unionId,
         userId: session.userId,
         actingAsRole: session.actingAsRole,
+        scope,
       })
       return reply
         .type(LABOR_READER_EXPORT_XLSX_TYPE)

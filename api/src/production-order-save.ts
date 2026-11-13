@@ -9,6 +9,7 @@ import type { Pool } from 'pg'
 import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
 import { getSessionUser } from './feishu-auth.js'
+import { canAccessTestRecord } from './test-record-scope.js'
 import { enqueueProductionUpdate } from './production-order-actions.js'
 import {
   getProductionWorkspaceRoles,
@@ -226,8 +227,8 @@ async function saveProductionWorkspaceRecord(
       [orderId, config.PRODUCTION_WORKSPACE_TEST_ONLY],
     )
     const row = locked.rows[0]
-    if (!row) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
-    if (input.attachmentMutationId) {
+    if (!row || !canAccessTestRecord(row, session.unionId)) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
+    {
       // The policy readers use only query(); bind them to this transaction
       // rather than borrowing another pool connection while holding the row.
       const policyReader = { query: client.query.bind(client) } as Pool
@@ -248,6 +249,7 @@ async function saveProductionWorkspaceRecord(
     const sameOwnerPolicy = await getProductionSameOwnerPolicy(productionPolicyReader(client.query.bind(client)), session, roles, currentKeys)
     const access = productionRecordAccess(roles, currentKeys, session.unionId, row.salesperson_union_id, handler, sameOwnerPolicy)
     roles = access.roles
+    const workspaceEditor = roles.has('workspace_editor')
     input.canSales = access.actionKeys.has('production.order.edit_sales')
     input.canFollow = access.actionKeys.has('production.order.edit_follower')
     if (!productionSeesAll(roles)) {
@@ -279,14 +281,14 @@ async function saveProductionWorkspaceRecord(
       // restoration of the old result occur.
       for (const slot of attachmentSlots) {
         const allowed = isSalesAttachment(slot)
-          ? input.canSales && (roles.has('super_admin') || isSalesOwner)
-          : input.canFollow && (roles.has('super_admin') || isAssignedFollower)
+          ? input.canSales && (workspaceEditor || roles.has('super_admin') || isSalesOwner)
+          : input.canFollow && (workspaceEditor || roles.has('super_admin') || isAssignedFollower)
         if (!allowed) throw Object.assign(new Error('production_order_attachment_locked'), { statusCode: 409 })
       }
       await client.query('COMMIT')
       return
     }
-    if (!mabangOnly && !sameOwnerFollower && (row.void_status === '作废' || row.remake_result === '确认退货')) {
+    if (!workspaceEditor && !mabangOnly && !sameOwnerFollower && (row.void_status === '作废' || row.remake_result === '确认退货')) {
       throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 409 })
     }
     const fieldPermissions = productionDetailFieldPermissions({
@@ -296,9 +298,10 @@ async function saveProductionWorkspaceRecord(
       isSalesOwner,
       isAssignedFollower,
       sameOwnerFollower,
+      workspaceEditor,
       workflowStatus,
     })
-    if (input.mabangOrder !== undefined && !productionMabangNumberEditable({ salesPolicy: input.canSales, isSuperAdmin: roles.has('super_admin'), isSalesOwner })) {
+    if (input.mabangOrder !== undefined && !productionMabangNumberEditable({ salesPolicy: input.canSales, isSuperAdmin: roles.has('super_admin') || workspaceEditor, isSalesOwner })) {
       throw Object.assign(new Error('production_order_sales_fields_locked'), { statusCode: 409 })
     }
     const hasSalesFields = input.sku !== undefined || input.productionRequirements !== undefined || hasAssignmentDetails({ ...input, mabangOrder: undefined })
@@ -311,6 +314,7 @@ async function saveProductionWorkspaceRecord(
       isSalesOwner,
       isAssignedFollower,
       sameOwnerFollower,
+      workspaceEditor,
       workflowStatus,
     }, attachmentSlots)
     const removed = planAttachmentMutation(payload, input, input.removeAttachments ?? [])

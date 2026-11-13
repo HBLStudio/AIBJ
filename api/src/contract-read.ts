@@ -30,6 +30,8 @@ import { MERGED_SAVE_ACTIONS, mapOperationRecords, parseOperationRecordCursor, p
 import { resolveRecognitionDetails } from './quote-reference-recognition.js'
 import { resolveLocalPeople } from './user-profiles.js'
 import { CONTRACT_APPROVAL_HISTORY_ACTIONS, contractFinalAmountChangedSql, mapContractHistory } from './contract-history.js'
+import { CONTRACT_MAINTAINABLE_FIELDS, contractFieldSaveToken } from './contract-field-policy.js'
+import { hasPolicyAction } from './permission-policies.js'
 
 const IMAGE_BASE = '/api/supplier-contracts'
 
@@ -112,6 +114,9 @@ export async function registerContractReadRoutes(app: FastifyInstance, config: A
     await resolveLocalPeople(loaded.pool, [detail.salesperson, detail.follower, detail.purchaser, detail.quoter])
     return {
       ...detail,
+      editableFields: loaded.roles.has('workspace_editor') && await hasPolicyAction(loaded.pool, loaded.session, 'contract', 'contract.save')
+        ? [...CONTRACT_MAINTAINABLE_FIELDS] : [],
+      fieldSaveToken: contractFieldSaveToken(loaded.row),
       bitableRecordUrl: feishuBitableRecordUrl(config.FEISHU_LABOR_CONTRACT_BASE_TOKEN, config.FEISHU_NEW_QUOTE_TABLE_ID, detail.feishuRecordId),
     }
   })

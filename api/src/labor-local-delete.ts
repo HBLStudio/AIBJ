@@ -5,6 +5,7 @@ import { canDeleteDesignDevLabor } from '../../shared/labor-local-delete.js'
 import { getSessionUser } from './feishu-auth.js'
 import { getWorkspaceRoles, hasLaborWorkspaceAccess, loadVisibleLaborRow, MAX_RECORD_ID_LENGTH, type LaborQueryRow } from './labor-workspace-access.js'
 import { isDirectDesignDevLaborEntry } from './labor-local-delete-policy.js'
+import { canAccessTestRecord } from './test-record-scope.js'
 
 export async function registerLaborLocalDeleteRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
   app.delete<{ Params: { recordId: string } }>('/api/labor-fee-confirmations/:recordId', async (request, reply) => {
@@ -27,8 +28,8 @@ export async function registerLaborLocalDeleteRoutes(app: FastifyInstance, confi
       const client = await pool.connect()
       try {
         await client.query('BEGIN')
-        const result = await client.query<LaborQueryRow & { status: string; version: number }>(
-          `SELECT l.id, pq.id AS production_quote_id, pq.payload->'fields' AS fields,
+        const result = await client.query<LaborQueryRow & { status: string; version: number; payload: unknown }>(
+          `SELECT l.id, pq.id AS production_quote_id, pq.payload->'fields' AS fields, pq.payload,
                   pq.payload #>> '{source,origin}' AS production_source_origin,
                   pq.feishu_record_id, l.legacy_labor_id,
                   COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
@@ -40,7 +41,7 @@ export async function registerLaborLocalDeleteRoutes(app: FastifyInstance, confi
           [row.id, row.production_quote_id],
         )
         const current = result.rows[0]
-        if (!current || !allowed(current) || current.status !== '报价处理') {
+        if (!current || !canAccessTestRecord(current, session.unionId) || !allowed(current) || current.status !== '报价处理') {
           await client.query('ROLLBACK')
           return reply.code(409).send({ error: 'labor_local_delete_changed' })
         }

@@ -5,6 +5,8 @@ import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { JOB_ID_RE, escapeLike, parseLimit, parsePage, requireSuperAdmin, sendAdminAccessError } from './admin-access.js'
 import { CONTRACT_EXPORT_XLSX_TYPE } from './contract-export-records.js'
+import { archiveTestRecordSql } from './test-record-bypass-sql.js'
+import { canViewTestRecords } from './test-record-scope.js'
 
 type ExportRow = {
   id: string
@@ -67,7 +69,7 @@ export async function registerAdminExportRoutes(app: FastifyInstance, config: Ap
          FROM contract_export_records e
          LEFT JOIN users u ON u.id = e.actor_id
          LEFT JOIN contract_export_items i ON i.export_id = e.id
-         WHERE ($1::text IS NULL
+         WHERE NOT (${archiveTestRecordSql('e.id')}) AND ($1::text IS NULL
             OR e.file_name ILIKE $1 ESCAPE '\\'
             OR u.name ILIKE $1 ESCAPE '\\'
             OR i.feishu_record_id ILIKE $1 ESCAPE '\\')
@@ -88,7 +90,7 @@ export async function registerAdminExportRoutes(app: FastifyInstance, config: Ap
            FROM contract_export_records e
            LEFT JOIN users u ON u.id = e.actor_id
            LEFT JOIN contract_export_items i ON i.export_id = e.id
-           WHERE ($1::text IS NULL
+           WHERE NOT (${archiveTestRecordSql('e.id')}) AND ($1::text IS NULL
               OR e.file_name ILIKE $1 ESCAPE '\\'
               OR u.name ILIKE $1 ESCAPE '\\'
               OR i.feishu_record_id ILIKE $1 ESCAPE '\\')
@@ -119,7 +121,8 @@ export async function registerAdminExportRoutes(app: FastifyInstance, config: Ap
         `SELECT e.file_name, a.storage_path, a.content_type, a.original_name
          FROM contract_export_records e
          LEFT JOIN file_assets a ON a.id = e.file_asset_id AND a.deleted_at IS NULL
-         WHERE e.id = $1`,
+         WHERE e.id = $1
+           AND ${canViewTestRecords(access.session.unionId) ? 'TRUE' : `NOT (${archiveTestRecordSql('e.id')})`}`,
         [id],
       )
       const row = result.rows[0]
@@ -135,6 +138,13 @@ export async function registerAdminExportRoutes(app: FastifyInstance, config: Ap
         throw error
       }
       if (!buffer.length) return reply.code(409).send({ error: 'export_file_missing' })
+      if (!canViewTestRecords(access.session.unionId)) {
+        const current = await pool!.query(
+          `SELECT e.id FROM contract_export_records e
+           WHERE e.id = $1 AND NOT (${archiveTestRecordSql('e.id')})`, [id],
+        )
+        if (!current.rows.length) return reply.code(404).send({ error: 'export_not_found' })
+      }
       const fileName = row.original_name?.trim() || row.file_name
       return reply
         .type(row.content_type || CONTRACT_EXPORT_XLSX_TYPE)

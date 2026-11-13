@@ -9,7 +9,7 @@ const laborRow = {
   production_quote_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   feishu_record_id: 'rec_labor',
   production_record_id: 'prod-1',
-  fields: { SKU: 'GSR1546-S-7' },
+  fields: { SKU: 'GSR1546-S-7' } as Record<string, unknown>,
   supplier_name: null,
   labor_type: '原始工费',
   labor_status: '报价处理',
@@ -61,6 +61,10 @@ function mockPool(options: {
     if (sql.includes('FROM auth_sessions')) return { rows: [sessionRow(options.role, options.actingAsRole ?? null)] }
     if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: policyActions.map((action_key) => ({ action_key })) }
     if (sql.includes('FROM role_assignments')) return { rows: options.role ? [{ code: options.role }] : [] }
+    if (sql.includes('FROM quotes WHERE') && sql.includes('FOR SHARE')) {
+      const quote = options.quote === undefined ? quoteRow : options.quote
+      return { rows: quote ? [quote] : [] }
+    }
     if (sql.includes('SELECT COUNT(*)::text AS total')) {
       capturedSql.push(sql)
       return { rows: [{ total: String(options.candidates?.length ?? 0) }] }

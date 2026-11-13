@@ -7,7 +7,7 @@ import { enqueueQuoteCommentArchive } from './quote-save-records.js'
 import { QUOTE_MENTION_ROLE_CODES, allowedMentionNames, validMentionUnionIds } from './comment-mentions.js'
 import { commentBroadcasts } from './comment-privacy.js'
 import { getSessionUser } from './feishu-auth.js'
-import { getQuoteScope, quoteBelongsToScope } from './quote-access.js'
+import { getQuoteScope, quoteBelongsToScope, quoteWorkflowScope } from './quote-access.js'
 import {
   commentArchiveRevision,
   commentEditFingerprint,
@@ -37,6 +37,7 @@ export function registerQuoteCommentMutateRoutes(app: FastifyInstance, config: A
     if (!quote) return reply.code(404).send({ error: 'quote_not_found' })
     const scope = await getQuoteScope(pool, sessionUser)
     if (!await quoteBelongsToScope(pool, scope, quote)) return reply.code(404).send({ error: 'quote_not_found' })
+    if (!await quoteBelongsToScope(pool, quoteWorkflowScope(scope), quote)) return reply.code(403).send({ error: 'quote_read_only' })
 
     let body = ''
     let mentions: MentionInput[] = []
@@ -160,6 +161,7 @@ export function registerQuoteCommentMutateRoutes(app: FastifyInstance, config: A
     if (!quote) return reply.code(404).send({ error: 'quote_not_found' })
     const scope = await getQuoteScope(pool, sessionUser)
     if (!await quoteBelongsToScope(pool, scope, quote)) return reply.code(404).send({ error: 'quote_not_found' })
+    if (!await quoteBelongsToScope(pool, quoteWorkflowScope(scope), quote)) return reply.code(403).send({ error: 'quote_read_only' })
     const withdrawn = await withdrawOwnedComment(pool, {
       table: 'quote_comments',
       recordColumn: 'quote_id',

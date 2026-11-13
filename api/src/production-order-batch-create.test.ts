@@ -10,8 +10,9 @@ import { loadConfig } from '../../shared/config.js'
 import { registerProductionOrderRoutes } from './production-orders.js'
 import { registerProductionWorkspaceRoutes } from './production-order-workspace.js'
 import { productionListExtraValues } from './production-order-list-extra-fields.js'
+import { testRecordListSql } from './test-record-scope.js'
 
-async function fixture(grayEnabled = true, directory?: string, designDeveloper = false, handlerEligible = true) {
+async function fixture(grayEnabled = true, directory?: string, designDeveloper = false, handlerEligible = true, markedBeforeLock = false) {
   const quotes = new Map<string, Record<string, unknown>>([
     ['quote-1', { id: 'quote-1', owner_id: 'sales-user', status: 'approved', payload: { fields: { SKU: 'FIRST-SKU', 款式: '戒指', 材质: 'S925', 产品描述: '第一条生产要求', 产品图片: [{ asset_id: 'image-1' }], CAD图: [{ asset_id: 'cad-1', name: 'quote-cad.png' }] } } }],
     ['quote-2', { id: 'quote-2', owner_id: 'sales-user', status: 'approved', payload: { fields: { SKU: [{ text: 'SECOND-SKU' }], 款式: '耳钉', 材质: '14K', 产品描述: [{ text: '第二条生产要求' }] } } }],
@@ -32,7 +33,7 @@ async function fixture(grayEnabled = true, directory?: string, designDeveloper =
     if (sql.startsWith('SELECT gray_enabled')) return { rows: [{ gray_enabled: grayEnabled, is_design_developer: designDeveloper }] }
     if (sql.startsWith('SELECT q.id, q.owner_id')) return { rows: quotes.has(String(params[0])) ? [quotes.get(String(params[0]))!] : [] }
     if (sql.startsWith('SELECT calculation.inputs')) return { rows: [{ calculationInputs: null, calculationResult: params[0] === 'quote-1' ? '12' : '28', approvedAt: '2026-10-27T08:00:00Z', quoterName: '报价员' }] }
-    if (sql.startsWith('SELECT version, status FROM quotes')) return { rows: [{ version: 1, status: quotes.get(String(params[0]))?.status }] }
+    if (sql.startsWith('SELECT version, status FROM quotes')) return { rows: markedBeforeLock && sql.includes(testRecordListSql('quotes')) ? [] : [{ version: 1, status: quotes.get(String(params[0]))?.status }] }
     if (sql.includes('INSERT INTO production_order_requests')) {
       const key = String(params[0])
       if (claims.has(key)) return { rows: [] }
@@ -72,6 +73,16 @@ async function fixture(grayEnabled = true, directory?: string, designDeveloper =
   const post = (url: string, payload: Record<string, unknown>, key?: string) => app.inject({ method: 'POST', url, headers: { cookie: 'test_session=test', ...(key ? { 'idempotency-key': key } : {}) }, payload })
   return { app, orders, queries, post, setAuthenticated: (value: boolean) => { authenticated = value }, setRole: (value: string) => { role = value } }
 }
+
+test('production creation rechecks a source marked as test after the initial quotation read', async t => {
+  const f = await fixture(true, undefined, false, true, true)
+  t.after(() => f.app.close())
+  const response = await f.post('/api/quotes/quote-1/production-orders', { orderType: ['样品'], needsCadConfirmation: true }, 'marked-source')
+  assert.equal(response.statusCode, 409, response.body)
+  assert.equal(f.orders.size, 0)
+  assert.ok(f.queries.some(({ sql }) => sql.includes('FOR UPDATE') && sql.includes(testRecordListSql('quotes'))))
+  assert.ok(f.queries.some(({ sql }) => sql === 'ROLLBACK'))
+})
 
 test('design developer quote order initializes follower fields from submitted business fields and advances to supplier', async t => {
   const f = await fixture(true, undefined, true)

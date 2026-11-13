@@ -3,6 +3,7 @@ import type { AppConfig } from '../../shared/config.js'
 import { DEFAULT_FEISHU_NOTIFICATION_TABLE_ID, DEFAULT_FEISHU_NOTIFICATION_TYPE_TABLE_ID } from '../../shared/config.js'
 import { createBitableRecord, findBitableRecordByField, updateBitableRecord } from './feishu-base.js'
 import { personUnionIdSql } from './quote-store-records.js'
+import { notificationTestRecordSql, unscopedNotificationAlertSql } from './test-record-bypass-sql.js'
 
 
 export const notificationTypeDefinitions: Record<string, { name: string; startRole: string; receiveRole: string; template: string; relatedRecordType?: string }> = {
@@ -29,6 +30,7 @@ export const notificationTypeDefinitions: Record<string, { name: string; startRo
 
 
 export type NotificationProjection = {
+  testRecord?: boolean
   notificationId: string
   notificationType: string
   typeName: string
@@ -78,8 +80,11 @@ export async function loadNotificationProjection(pool: Pool, notificationId: str
     id: string; notification_type: string; recipient_union_id: string; body: string; entity_id: string; created_at: Date; dedupe_key: string | null;
     quote_payload: { fields?: Record<string, unknown> } | null; feishu_record_id: string | null; salesperson_union_id: string | null;
     labor_feishu_record_id: string | null; labor_quoter_union_id: string | null;
+    test_record?: boolean;
   }>(
-    `SELECT n.id, n.notification_type, n.recipient_union_id, n.body, n.entity_id, n.created_at, n.dedupe_key,
+    `SELECT (${notificationTestRecordSql('n.entity_type', 'n.entity_id')}
+              OR ${unscopedNotificationAlertSql('n')}) AS test_record,
+            n.id, n.notification_type, n.recipient_union_id, n.body, n.entity_id, n.created_at, n.dedupe_key,
             q.payload AS quote_payload, q.feishu_record_id,
             salesperson.feishu_union_id AS salesperson_union_id,
             pq.feishu_record_id AS labor_feishu_record_id,
@@ -151,6 +156,7 @@ export async function loadNotificationProjection(pool: Pool, notificationId: str
     senderUnionId = quoter.rows[0]?.union_id ?? senderUnionId
   }
   return {
+    ...(row.test_record ? { testRecord: true } : {}),
     notificationId: row.id,
     notificationType: row.notification_type,
     typeName: definition.name,
@@ -172,6 +178,7 @@ export async function projectNotificationToFeishu(pool: Pool, config: AppConfig,
   const tableId = config.FEISHU_NOTIFICATION_TABLE_ID ?? DEFAULT_FEISHU_NOTIFICATION_TABLE_ID
   if (!baseToken) throw new Error('feishu_notification_base_not_configured')
   const projection = await loadNotificationProjection(pool, notificationId)
+  if (projection.testRecord) return null
   await ensureNotificationType(config, projection.notificationType)
   const fields = {
     通知记录ID: projection.notificationId,

@@ -19,6 +19,7 @@ import { quoteDesignSalespersonSql } from './quote-design-view.js'
 const quoteRecognitionStatusOptions = ['识别中', '识别成功', '识别失败'] as const
 
 export type QuoteListQuery = {
+  scope?: string
   page?: string
   pageSize?: string
   afterId?: string

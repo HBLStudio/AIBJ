@@ -15,6 +15,7 @@ const salesUpload = '业务负责人或超级管理员在待指派跟单员时�
 const sourceOnly = '列表只读，由来源资料或系统维护。'
 
 export const productionColumnHelp: Record<string, FieldHelp> = {
+  status: { meaning: '同时显示生产流程与合同下单进展，流程在前、下单在后。', values: '两项以“·”连接，列宽不足时上下显示；固定在第一项业务字段并冻结。流程使用本单当前办理阶段，下单使用关联合同的下发、变更或撤回状态，缺失显示“—”；关联工费不唯一时保留异常提示。', edit: '列表只读，由流程办理和关联合同操作更新。' },
   image: { meaning: '用于识别产品的生产单图片。', values: '图片附件，可预览和下载；新增图片每类最多 10 个，单文件及本次新增附件合计不超过 1024MB。', edit: salesUpload },
   mabangOrder: { meaning: '生产单关联的马帮单号。', values: '文本，最多 200 字，可清空；文字“0”按单号保留。', edit: '本单业务负责人（业务员、设计开发或报价员）或超级管理员具备业务资料编辑权限时，可随时修改，包括已完成或已作废的生产单。' },
   sku: { meaning: '仅在生产列表上下对照两项 SKU；蓝色内容标签为业务、绿色内容标签为跟单。', values: '上方业务 SKU、下方跟单 SKU，各自换行，标签只显示编码内容；工费审核、合同下单及导出仍使用原有单个 SKU。仍按当前阅读权限及下单状态控制可见范围。暂不可阅读且跟单 SKU 已填写时，下方显示 ******；未填写显示 —，文字“0”保留。', edit: '此列只读，不支持直接编辑、粘贴、清空或填充；维护来源资料请使用具备权限的「业务 SKU」或「跟单 SKU」字段。' },
@@ -30,8 +31,6 @@ export const productionColumnHelp: Record<string, FieldHelp> = {
   expectedQuantity: { meaning: '业务预计的大货数量，供后续生产参考。', edit: salesEdit },
   needsCadConfirmation: { meaning: '是否经过跟单提交 CAD、业务确认 CAD 环节。', edit: assignmentEdit },
   needsMold: { meaning: '大货是否需要由跟单提交版种影像、再由业务确认；样品不适用。', edit: assignmentEdit + '仅大货可修改。' },
-  status: { meaning: '生产单当前所在流程环节，由已提交的流程动作决定。', edit: '列表只读；具备当前环节操作权限的负责人通过右侧环节按钮办理，服务端重新校验状态与权限。' },
-  orderStatus: { meaning: '关联合同的下发、变更或撤回状态。', edit: '列表只读，由合同下单流程更新。' },
   salePrice: { meaning: '按售价单位计价的销售单价，尚未换算人民币。', edit: salesEdit },
   saleCurrency: { meaning: '原币售价使用的币种。', edit: salesEdit },
   saleExchangeRate: { meaning: '订单创建月份对应币种的人民币汇率快照。', values: '1 单位原币对应的人民币金额；由月份与币种自动取得。', edit: '列表只读，由汇率配置自动取得。' },
@@ -68,11 +67,11 @@ export function productionColumnHelpDetails(field: WorkspaceField, records: Prod
   const help = productionColumnHelp[field.id]
   if (!help) return null
   const statusValues = field.id === 'status' ? [...new Set([...(field.options ?? []).map((value) => productionStatusDisplayLabel(value, null, null)), '业务确认样品', '业务确认大货', '报价处理工费', '老板审核工费'])].join('、') : null
-  const values = help.values ?? statusValues ?? (field.options?.length ? field.options.join('、') : field.type === 'number' ? '不小于 0 的数字，可为空；明确的 0 保留。' : '文本，可为空。')
+  const values = statusValues ? [help.values, statusValues].filter(Boolean).join(' ') : help.values ?? (field.options?.length ? field.options.join('、') : field.type === 'number' ? '不小于 0 的数字，可为空；明确的 0 保留。' : '文本，可为空。')
   const baseRead = productionListRestrictedFields.has(field.id)
-    ? '具备工作台访问权限的超级管理员、跟单员、设计开发、报价员、生产数据只读身份可阅读，仍受生产单可见范围限制；含普通业务员角色且非超级管理员时不可见。'
-    : '有生产数据工作台访问权限且记录可见的用户可阅读；业务负责人看本人归属、跟单员看本人负责，超级管理员和生产数据只读角色可看全部。'
-  const read = baseRead + (['sku', 'followerSku'].includes(field.id) ? '含普通业务员角色且非超级管理员时，除本单业务跟单为本人兼任且沿用既有阅读权限外，跟单 SKU 在合同已下发或已变更后才可阅读；此前已填写的跟单 SKU 以 ****** 遮挡，跟单 SKU 列换行红字提示「待下单后显示」。' : '')
+    ? '具备工作台访问权限的超级管理员、跟单员、设计开发、报价员可在生产单可见范围内阅读；仅阅读、可编辑已配置生产数据范围时可读全部。未配置上述范围时，含普通业务员角色且非超级管理员时不可见。'
+    : '有生产数据工作台访问权限且记录可见的用户可阅读；业务负责人看本人归属、跟单员看本人负责，超级管理员及已配置生产数据范围的仅阅读、可编辑可看全部。'
+  const read = baseRead + (['sku', 'followerSku'].includes(field.id) ? '未配置上述范围且含普通业务员角色且非超级管理员时，除本单业务跟单为本人兼任且沿用既有阅读权限外，跟单 SKU 在合同已下发或已变更后才可阅读；此前已填写的跟单 SKU 以 ****** 遮挡，跟单 SKU 列换行红字提示「待下单后显示」。' : '')
   const editable = records.some((record) => productionCellEditor(field.id, record, access) || productionTableUploadSlot(field.id, record, access))
   const current = !access.permissions ? '正在加载当前身份权限。' : !records.length ? '当前页暂无记录可编辑。' : editable ? field.id === 'mabangOrder' ? '当前页有可编辑记录；按本单业务归属和业务资料编辑权限校验，不受流程阶段限制。' : field.id === 'finalConfirmationImages' ? '当前页有可编辑记录；权限依据当前跟单归属和跟单资料编辑权限校验。' : '当前页有可编辑记录；逐条校验归属与角色权限，本单业务员和跟单员为同一人时，本人编辑不受流程阶段限制。' : '当前页该字段为只读。' + (['status', 'orderStatus', 'sampleResult', 'laborFlow'].includes(field.id) ? '流程字段请通过当前环节办理。' : '')
   const sameOwnerRule = productionColumnOwnership(field.id) !== 'readonly' ? '本单业务员和跟单员为同一人时，本人维护此字段不受流程阶段限制，包括已完成、已作废及退货；仍需具备当前角色的字段编辑及相应办理权限，已有工费或合同的关联保护继续生效。' : ''

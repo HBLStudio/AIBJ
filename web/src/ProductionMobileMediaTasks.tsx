@@ -6,14 +6,15 @@ import { requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
 import { LoadingStatus } from './LoadingStatus'
 import { UiButton } from './UiButton'
+import { withWorkspaceRecordScope } from './workspaceRecordScope'
 
 const labels: Record<ProductionMediaKind, string> = { all: '全部影像', product: '产品影像', mold: '版种影像' }
 
-function MediaTaskCard({ task, returnTo }: { task: ProductionMediaTask; returnTo: string }) {
+function MediaTaskCard({ task, returnTo, scope }: { task: ProductionMediaTask; returnTo: string; scope: string }) {
   const product = task.kind === 'mold' ? '版种' : task.orderType === '大货' ? '大货' : task.orderType === '样品' ? '样品' : '产品'
   const [imageFailed, setImageFailed] = useState(false)
   return <li className="overflow-hidden rounded-panel border border-border bg-surface shadow-card">
-    <Link to={'/production-orders/' + encodeURIComponent(task.businessId || task.id)} state={{ returnTo }} aria-label={'提交' + product + '影像 ' + (task.sku || task.businessId || task.id)} className="block p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus active:bg-brand-surface">
+    <Link to={withWorkspaceRecordScope('/production-orders/' + encodeURIComponent(task.businessId || task.id), scope)} state={{ returnTo }} aria-label={'提交' + product + '影像 ' + (task.sku || task.businessId || task.id)} className="block p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus active:bg-brand-surface">
       <div className="flex min-w-0 items-start gap-3">
         <div className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-card bg-brand-surface text-brand">
           {task.image && !imageFailed ? <img src={task.image} alt="产品图" loading="lazy" decoding="async" onError={() => setImageFailed(true)} className="size-full object-contain" /> : <Gem size={28} aria-hidden="true" />}
@@ -34,9 +35,10 @@ function MediaTaskCard({ task, returnTo }: { task: ProductionMediaTask; returnTo
   </li>
 }
 
-export function ProductionMobileMediaTasks() {
+export function ProductionMobileMediaTasks({ canViewTestRecords = false }: { canViewTestRecords?: boolean }) {
   const location = useLocation()
   const initial = new URLSearchParams(location.search)
+  const scope = canViewTestRecords && initial.get('scope') === 'test' ? 'test' : ''
   const [query, setQuery] = useState(initial.get('mediaSearch') || '')
   const [kind, setKind] = useState<ProductionMediaKind>(() => PRODUCTION_MEDIA_KINDS.find((value) => value === initial.get('mediaKind')) || 'all')
   const [page, setPage] = useState(1)
@@ -48,8 +50,8 @@ export function ProductionMobileMediaTasks() {
   const input = useRef<HTMLInputElement>(null)
   const search = new URLSearchParams({ mediaKind: kind })
   if (query) search.set('mediaSearch', query)
-  const returnTo = '/production-orders?' + search
-  const searchKey = kind + ':' + query.trim()
+  const returnTo = withWorkspaceRecordScope('/production-orders?' + search, scope)
+  const searchKey = scope + ':' + kind + ':' + query.trim()
 
   useEffect(() => {
     if (composing) return
@@ -58,7 +60,7 @@ export function ProductionMobileMediaTasks() {
     setError(null)
     const timer = window.setTimeout(() => {
       const params = new URLSearchParams({ kind, query: query.trim(), page: String(page), pageSize: '20' })
-      void requestJson<ProductionMediaTaskResponse>('/api/production-media-tasks?' + params, { signal: controller.signal })
+      void requestJson<ProductionMediaTaskResponse>(withWorkspaceRecordScope('/api/production-media-tasks?' + params, scope), { signal: controller.signal })
         .then((result) => {
           if (controller.signal.aborted) return
           setData((previous) => ({ ...result, searchKey, hasMore: result.records.length === result.pageSize && result.page * result.pageSize < result.total, records: page === 1 || previous?.searchKey !== searchKey ? result.records : [...previous.records, ...result.records.filter((task) => !previous.records.some((item) => item.id === task.id))] }))
@@ -67,7 +69,7 @@ export function ProductionMobileMediaTasks() {
         .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     }, query ? 250 : 0)
     return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [kind, query, page, retry, composing, searchKey])
+  }, [scope, kind, query, page, retry, composing, searchKey])
 
   const changeSearch = (value: string) => { setQuery(value); setPage(1) }
   const currentData = data?.searchKey === searchKey ? data : null
@@ -75,7 +77,7 @@ export function ProductionMobileMediaTasks() {
   return <section aria-label="移动端影像待办" className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col overflow-y-auto overscroll-contain pb-[max(16px,env(safe-area-inset-bottom))]">
     <div className="sticky top-0 z-10 bg-canvas pb-3">
       <div className="mb-3 flex items-center justify-between gap-3">
-        <div><h1 className="text-xl font-semibold text-ink">待提交影像</h1><p className="mt-1 text-xs text-muted">只显示当前身份可提交的任务</p></div>
+        <div><h1 className="text-xl font-semibold text-ink">待提交影像{scope === 'test' ? '（测试）' : ''}</h1><p className="mt-1 text-xs text-muted">只显示当前身份可提交的任务</p></div>
         <UiButton aria-label="刷新影像任务" icon={RefreshCw} disabled={loading} className="min-h-11" onClick={() => { setPage(1); setRetry((value) => value + 1) }}>刷新</UiButton>
       </div>
       <p role="note" className="mb-3 rounded-control border border-border bg-surface px-3 py-2 text-xs leading-5 text-muted">这里是现场采集用的影像待办，仅列出待提交产品或版种影像的任务，不包含全部生产单。查进度、确认产品及其他办理请使用桌面生产工作台。</p>
@@ -88,7 +90,7 @@ export function ProductionMobileMediaTasks() {
     </div>
     {error && <div role="alert" className="mb-3 rounded-control border border-danger-border bg-danger-surface p-3 text-sm text-danger"><p>{error}</p><UiButton className="mt-2 min-h-11" onClick={() => setRetry((value) => value + 1)}>重试</UiButton></div>}
     <p role="status" aria-live="polite" className="mb-3 text-xs text-muted">{loading ? <LoadingStatus>正在加载影像任务…</LoadingStatus> : '共 ' + (currentData?.total || 0) + ' 条待提交影像'}</p>
-    <ul aria-label="影像任务列表" aria-busy={loading} className="space-y-3">{tasks.map((task) => <MediaTaskCard key={task.id} task={task} returnTo={returnTo} />)}</ul>
+    <ul aria-label="影像任务列表" aria-busy={loading} className="space-y-3">{tasks.map((task) => <MediaTaskCard key={task.id} task={task} returnTo={returnTo} scope={scope} />)}</ul>
     {!loading && !error && !tasks.length && <div className="rounded-panel border border-dashed border-border bg-surface px-5 py-12 text-center"><Camera size={32} aria-hidden="true" className="mx-auto mb-3 text-subtle" /><p className="font-medium text-text">{query.trim() ? '没有匹配的影像任务' : '目前没有待提交影像'}</p><p className="mt-2 text-sm text-muted">{query.trim() ? '试试其他 SKU、编号或生产要求。' : '产品或版种进入影像环节后会显示在这里。'}</p></div>}
     {!!tasks.length && currentData?.hasMore && <UiButton className="mt-4 min-h-12 w-full shrink-0" disabled={loading || !!error} onClick={() => setPage((value) => value + 1)}>加载更多</UiButton>}
   </section>

@@ -1,6 +1,8 @@
 import { personUnionIdSql } from './quote-store-records.js'
+import { testRecordListSql } from './test-record-scope.js'
+import { overviewRegularLaborSql } from './business-overview-test-scope.js'
 
-const notDeletedQuote = `q.deleted_at IS NULL AND COALESCE(q.payload #>> '{fields,删除标记}', '') IS DISTINCT FROM '已删除'`
+const notDeletedQuote = `q.deleted_at IS NULL AND ${testRecordListSql('q')} AND COALESCE(q.payload #>> '{fields,删除标记}', '') IS DISTINCT FROM '已删除'`
 
 function overviewPersonUnionSql(expr: string) {
   return `CASE WHEN ${expr} LIKE 'ou_%' THEN NULL ELSE NULLIF(BTRIM(${expr}), '') END`
@@ -46,7 +48,7 @@ export const overviewLaborCreatedSql = `
   SELECT to_char((l.created_at AT TIME ZONE 'Asia/Shanghai')::date, 'YYYY-MM-DD') AS day,
          COUNT(*)::int AS labor_created
     FROM labor_fee_confirmations l
-   WHERE l.deleted_at IS NULL
+   WHERE l.deleted_at IS NULL AND ${overviewRegularLaborSql()}
      AND (l.created_at AT TIME ZONE 'Asia/Shanghai')::date BETWEEN $1::date AND $2::date
    GROUP BY 1`
 
@@ -61,11 +63,12 @@ export const overviewOrdersSql = `
          )) AS name,
          COUNT(*)::int AS orders_created
     FROM production_orders p
-    LEFT JOIN quotes q ON q.id = p.quote_id
+    LEFT JOIN quotes q ON q.id = p.quote_id AND ${testRecordListSql('q')}
     LEFT JOIN users creator ON creator.id = p.created_by
     LEFT JOIN users u ON u.feishu_union_id = ${quoteSalesUnionSql}
     LEFT JOIN users uploader ON uploader.feishu_union_id = ${orderUploaderUnionSql}
-   WHERE (p.created_at AT TIME ZONE 'Asia/Shanghai')::date BETWEEN $1::date AND $2::date
+   WHERE ${testRecordListSql('p')}
+     AND (p.created_at AT TIME ZONE 'Asia/Shanghai')::date BETWEEN $1::date AND $2::date
    GROUP BY 1, 2`
 
 export const overviewAvgApproveSql = trimmedMeanSql(`
@@ -82,7 +85,7 @@ export const overviewAvgApproveSql = trimmedMeanSql(`
 export const overviewLaborAvgApproveSql = trimmedMeanSql(`
   SELECT GREATEST(EXTRACT(EPOCH FROM (MIN(a.created_at) - l.created_at)) / 3600.0, 0) AS hours
     FROM audit_logs a
-    JOIN labor_fee_confirmations l ON l.id = a.entity_id AND l.deleted_at IS NULL
+    JOIN labor_fee_confirmations l ON l.id = a.entity_id AND l.deleted_at IS NULL AND ${overviewRegularLaborSql()}
    WHERE a.entity_type = 'labor_fee_confirmation'
      AND a.action = 'labor.approve'
      AND (a.created_at AT TIME ZONE 'Asia/Shanghai')::date BETWEEN $1::date AND $2::date

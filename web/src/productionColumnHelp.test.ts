@@ -68,7 +68,7 @@ test('attachments, SKU responsibility and source-only columns reuse actual edit/
 test('sensitive columns describe sales restriction and attachment/empty-value boundaries are explicit', () => {
   for (const id of ['supplier', 'supplierUnitPrice', 'importedTotal']) assert.match(details(id).read, /普通业务员角色且非超级管理员时不可见/)
   assert.match(details('businessSku').read, /本人归属/)
-  assert.match(details('businessSku').read, /生产数据只读/)
+  assert.match(details('businessSku').read, /仅阅读.*可编辑/)
   assert.match(details('followerSku').read, /合同已下发或已变更后才可阅读/)
   assert.match(details('sku').meaning, /仅在生产列表.*蓝色内容标签为业务、绿色内容标签为跟单/)
   assert.match(details('sku').values, /标签只显示编码内容/)

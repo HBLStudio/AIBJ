@@ -14,7 +14,7 @@ test('final price can display three decimals without changing other amounts', ()
 })
 
 test('sizes labor list columns so headers stay on one line', () => {
-  assert.deepEqual(orderStatusOptions, ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核'])
+  assert.deepEqual(orderStatusOptions, ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核', '已作废'])
   for (const field of laborFields) {
     assert.ok(field.width, `${field.label} is missing a width`)
     assert.ok(
@@ -25,7 +25,8 @@ test('sizes labor list columns so headers stay on one line', () => {
   assert.equal(laborFields.find((field) => field.id === 'updatedAt')?.width, WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH)
   assert.ok((laborFields.find((field) => field.id === 'laborType')?.width ?? 0) >= workspaceColumnHeaderMinWidth('工费类型'))
   assert.ok((laborFields.find((field) => field.id === 'laborStatus')?.width ?? 0) >= workspaceColumnHeaderMinWidth('流程状态'))
-  assert.equal(laborFields.find((field) => field.id === 'orderStatus')?.label, '下单状态')
+  assert.equal(laborFields.find((field) => field.id === 'laborStatus')?.label, '状态')
+  assert.equal(laborFields.some((field) => field.id === 'orderStatus'), false)
   assert.ok((laborFields.find((field) => field.id === 'finalAmount')?.width ?? 0) >= workspaceColumnHeaderMinWidth('最终价格'))
   assert.equal(laborFields.find((field) => field.id === 'finalAmount')?.label, '最终价格')
   assert.equal(laborFields.find((field) => field.id === 'purchaseCost')?.label, '采购成本')
@@ -39,7 +40,7 @@ test('sizes labor list columns so headers stay on one line', () => {
   assert.equal(laborFields.find((field) => field.id === 'salesperson')?.label, '业务员')
   assert.equal(laborFields.find((field) => field.id === 'salesperson')?.type, 'person')
   assert.ok(defaultLaborVisibleFields.includes('salesperson'))
-  assert.deepEqual(defaultLaborVisibleFields.slice(0, 2), ['image', 'materialStyle'])
+  assert.deepEqual(defaultLaborVisibleFields.slice(0, 3), ['laborStatus', 'image', 'materialStyle'])
   assert.deepEqual(
     defaultLaborVisibleFields.slice(defaultLaborVisibleFields.indexOf('finalAmount')),
     ['finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee', 'createdAt', 'updatedAt'],

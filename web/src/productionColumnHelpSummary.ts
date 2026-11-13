@@ -25,7 +25,7 @@ const allStages = ['全部状态（含结束）']
 const stageLabels = (values: string[]) => values.map((status) => productionStatusDisplayLabel(status))
 
 /** Only the three facts needed in the header card; editability stays in the existing field policy. */
-export function productionColumnHelpSummary(field: string): ProductionHelpSummary | null {
+export function productionColumnHelpSummary(field: string, workspaceEditor = false): ProductionHelpSummary | null {
   const help = productionColumnHelp[field]
   if (!help) return null
   const owner = productionColumnOwnership(field)
@@ -37,8 +37,8 @@ export function productionColumnHelpSummary(field: string): ProductionHelpSummar
   const sales = owner === 'sales'
   const summary: ProductionHelpSummary = {
     meaning, owner,
-    editors: [sales ? '本单业务负责人' : '本单跟单员', '超级管理员'],
-    permission: sales ? '需业务资料编辑权限' : '需跟单资料编辑权限',
+    editors: workspaceEditor ? ['可编辑'] : [sales ? '本单业务负责人' : '本单跟单员', '超级管理员'],
+    permission: workspaceEditor ? '已配置生产数据编辑范围' : sales ? '需业务资料编辑权限' : '需跟单资料编辑权限',
     conditions: [],
     stages: [],
   }
@@ -50,10 +50,10 @@ export function productionColumnHelpSummary(field: string): ProductionHelpSummar
   const assignment = productionAssignmentEditableFields.has(field) || field === 'handler'
   const supplier = ['supplier', 'quoter', 'laborFlow'].includes(field)
   const normalStates = sales ? ['待指派跟单员'] : supplier ? ['待确认供应商'] : ['待提交CAD', '待确认CAD', '待确认供应商']
-  summary.stages = [{ states: stageLabels(normalStates) }]
-  if (assignment) summary.permission = '需业务资料编辑及指派权限'
+  summary.stages = [{ states: workspaceEditor ? allStages : stageLabels(normalStates) }]
+  if (assignment && !workspaceEditor) summary.permission = '需业务资料编辑及指派权限'
   if (supplier) {
-    summary.permission = '需跟单资料编辑及确认供应商权限'
+    if (!workspaceEditor) summary.permission = '需跟单资料编辑及确认供应商权限'
     summary.conditions = ['无关联合同', '关联工费无冲突']
   }
   if (field === 'needsMold') summary.conditions.push('仅大货')

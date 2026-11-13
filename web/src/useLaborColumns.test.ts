@@ -5,7 +5,7 @@ import { loadLaborColumns } from './useLaborColumns'
 
 test('old labor layouts gain creation time and preserve hidden update time and later choices', () => {
   const loaded = loadLaborColumns(() => JSON.stringify({ order: ['sku', 'updatedAt'], hidden: ['updatedAt'] }))
-  assert.deepEqual(loaded.order.slice(0, 2), ['sku', 'updatedAt'])
+  assert.deepEqual(loaded.order.slice(0, 3), ['laborStatus', 'sku', 'updatedAt'])
   assert.ok(loaded.visible.includes('createdAt'))
   assert.ok(!loaded.visible.includes('updatedAt'))
   const reloaded = loadLaborColumns(() => JSON.stringify({ order: loaded.order, hidden: ['createdAt', 'updatedAt'] }))
@@ -16,7 +16,7 @@ test('old labor layouts gain creation time and preserve hidden update time and l
 test('old saved labor layouts gain the new salesperson column without losing existing order or hidden columns', () => {
   const saved = JSON.stringify({ order: ['sku', 'quoter'], hidden: ['quoter'] })
   const loaded = loadLaborColumns(() => saved)
-  assert.deepEqual(loaded.order.slice(0, 2), ['sku', 'quoter'])
+  assert.deepEqual(loaded.order.slice(0, 3), ['laborStatus', 'sku', 'quoter'])
   assert.ok(loaded.visible.includes('salesperson'))
   assert.ok(!loaded.visible.includes('quoter'))
 })
@@ -30,7 +30,7 @@ test('old labor layouts gain supplier notes while explicit hiding survives reloa
   const saved = JSON.stringify({ order: ['sku', 'supplier'], hidden: ['sku'] })
   const loaded = loadLaborColumns(() => saved)
   assert.ok(loaded.visible.includes('supplierNotes'))
-  assert.deepEqual(loaded.order.slice(0, 2), ['sku', 'supplier'])
+  assert.deepEqual(loaded.order.slice(0, 3), ['laborStatus', 'sku', 'supplier'])
   assert.ok(!loaded.visible.includes('sku'))
   assert.ok(!loadLaborColumns(() => JSON.stringify({
     order: loaded.order, hidden: ['supplierNotes'],

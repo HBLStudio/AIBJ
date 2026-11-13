@@ -5,6 +5,7 @@ import type { ProductionCategory } from '../../shared/production-workspace-views
 import type { ProductionView } from '../../shared/production-order-workflow'
 import type { ProductionListResponse } from './productionWorkspaceTypes'
 import { productionWorkflowOwnership } from './productionColumnOwnership'
+import type { WorkspaceTestScope } from './useWorkspaceTestScope'
 
 const overviewViews = [
   ['all', '全部', ClipboardList],
@@ -47,7 +48,7 @@ const categoryViews = [
   ['system', '系统创建'],
 ] as const satisfies ReadonlyArray<readonly [ProductionCategory, string]>
 
-export function ProductionStatusFilters({ summary, categories, view, category, roleCodes, onChange, onCategoryChange, action, personalSlot, personalSelectedId, onPersonalSelected, onRequestChange, countsUnavailable }: {
+export function ProductionStatusFilters({ summary, categories, view, category, roleCodes, onChange, onCategoryChange, action, personalSlot, personalSelectedId, onPersonalSelected, onRequestChange, countsUnavailable, testScope }: {
   summary: ProductionListResponse['summary']
   categories: ProductionListResponse['categories']
   view: ProductionView
@@ -61,10 +62,12 @@ export function ProductionStatusFilters({ summary, categories, view, category, r
   onRequestChange?: (run: () => void) => void
   onPersonalSelected?: (id: string | null) => void
   countsUnavailable?: boolean
+  testScope?: WorkspaceTestScope
 }) {
   const followerFirst = roleCodes.includes('order_follower') && !roleCodes.includes('sales')
   const workflowViews = followerFirst ? followerWorkflowViews : businessWorkflowViews
   return <WorkspaceStatusBar
+    testScope={testScope}
     className="production-status-filters"
     compactSecondary
     countsUnavailable={countsUnavailable}

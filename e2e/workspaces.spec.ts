@@ -171,7 +171,7 @@ test('shows the labor confirmation workspace for a permitted role', async ({ pag
   for (const name of ['报价处理', '老板审核', '审核通过', '退回报价', '退回跟单']) {
     await expect(statusBar.getByRole('button', { name: new RegExp(`^${name}\\s*0$`) })).toBeVisible()
   }
-  const statusHeader = page.getByRole('columnheader', { name: '流程状态 筛选流程状态', exact: true })
+  const statusHeader = page.getByRole('columnheader', { name: '状态 筛选状态', exact: true })
   await statusHeader.scrollIntoViewIfNeeded()
   await expect(statusHeader).toBeVisible()
   await expect(page.getByPlaceholder('搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔')).toBeVisible()
@@ -218,7 +218,7 @@ test('shows the production workspace for an order follower and hides create', as
   await expect(page).toHaveURL(/\/production-orders$/)
   await expect(page).toHaveTitle('AIBJ2.0 | 生产数据')
   await expect(page.getByRole('region', { name: '生产状态筛选' }).getByText('流程状态', { exact: true })).toBeVisible()
-  await expect(page.getByRole('columnheader', { name: '流程状态 筛选流程状态', exact: true })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: '状态 筛选状态', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /全部/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /跟单提交CAD/ }).filter({ has: page.locator('strong') })).toBeVisible()
   await expect(page.getByRole('button', { name: '新建生产单' })).toHaveCount(0)
@@ -2157,6 +2157,7 @@ test('contract list sends page, pageSize, sort and columnFilters to the server',
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
+        canIssueContracts: true,
         records: [{ ...contractRecord, contractStatus: issued ? '已下发' : '未下发' }],
         summary: { total: 1, byStatus: issued ? { 已下发: 1 } : { 未下发: 1 } },
         total: 1,

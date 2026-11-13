@@ -5,7 +5,8 @@ import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { getSessionUser } from './feishu-auth.js'
-import { getQuoteScope, quoteBelongsToScope } from './quote-access.js'
+import { getQuoteScope, quoteBelongsToScope, quoteWorkflowScope } from './quote-access.js'
+import { canAccessTestRecord } from './test-record-scope.js'
 import { MAX_IMAGE_UPLOAD_TOTAL_BYTES } from '../../shared/upload-limits.js'
 import { enqueueQuoteCommentArchive } from './quote-save-records.js'
 import { enqueueCommentFeishuNotifications, quoteCommentRelatedRecipients } from './comment-notifications.js'
@@ -51,7 +52,7 @@ export async function registerQuoteCommentRoutes(app: FastifyInstance, config: A
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     const scope = await getQuoteScope(pool, session)
     const quote = await findQuoteCommentQuote(pool, request.params.recordId)
-    if (!quote) return reply.code(404).send({ error: 'quote_not_found' })
+    if (!quote || !canAccessTestRecord(quote, session.unionId)) return reply.code(404).send({ error: 'quote_not_found' })
     const canReadAllComments = await canReadPrivateCommentsAcrossScope(pool, session, 'quotation')
     if (!canReadAllComments && !await quoteBelongsToScope(pool, scope, quote)) return reply.code(404).send({ error: 'quote_not_found' })
     const result = await pool.query<QuoteCommentRow>(
@@ -90,6 +91,7 @@ export async function registerQuoteCommentRoutes(app: FastifyInstance, config: A
     if (!quote) return reply.code(404).send({ error: 'quote_not_found' })
     const scope = await getQuoteScope(pool, sessionUser)
     if (!await quoteBelongsToScope(pool, scope, quote)) return reply.code(404).send({ error: 'quote_not_found' })
+    if (!await quoteBelongsToScope(pool, quoteWorkflowScope(scope), quote)) return reply.code(403).send({ error: 'quote_read_only' })
 
     let body = ''
     let commentType: CommentType = 'general'
@@ -237,6 +239,7 @@ export async function registerQuoteCommentRoutes(app: FastifyInstance, config: A
     if (!quote) return reply.code(404).send({ error: 'quote_not_found' })
     const scope = await getQuoteScope(pool, sessionUser)
     if (!await quoteBelongsToScope(pool, scope, quote)) return reply.code(404).send({ error: 'quote_not_found' })
+    if (!await quoteBelongsToScope(pool, quoteWorkflowScope(scope), quote)) return reply.code(403).send({ error: 'quote_read_only' })
     const updated = await updateOwnedCommentType(pool, {
       table: 'quote_comments',
       recordColumn: 'quote_id',
@@ -258,7 +261,7 @@ export async function registerQuoteCommentRoutes(app: FastifyInstance, config: A
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     const scope = await getQuoteScope(pool, session)
     const quote = await findQuoteCommentQuote(pool, request.params.recordId)
-    if (!quote) return reply.code(404).send({ error: 'comment_asset_not_found' })
+    if (!quote || !canAccessTestRecord(quote, session.unionId)) return reply.code(404).send({ error: 'comment_asset_not_found' })
     const canReadAllComments = await canReadPrivateCommentsAcrossScope(pool, session, 'quotation')
     if (!canReadAllComments && !await quoteBelongsToScope(pool, scope, quote)) return reply.code(404).send({ error: 'comment_asset_not_found' })
     const result = await pool.query<{ storage_path: string; content_type: string | null; original_name: string }>(

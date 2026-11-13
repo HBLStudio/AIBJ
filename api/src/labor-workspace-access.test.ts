@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { testRecordListSql } from './test-record-scope.js'
 import {
   applyLaborVisibility,
   CONTRACT_WORKSPACE_VISIBLE_SQL,
@@ -48,9 +49,9 @@ test('visibility: reader and super_admin see all records', () => {
   const conditions: string[] = []
   const values: Array<string | number | string[]> = []
   applyLaborVisibility(conditions, values, new Set<WorkspaceRole>(['labor_fee_reader']), 'on-reader')
-  assert.deepEqual(conditions, [])
+  assert.deepEqual(conditions, [testRecordListSql('pq')])
   applyLaborVisibility(conditions, values, new Set<WorkspaceRole>(['super_admin']), 'on-admin')
-  assert.deepEqual(conditions, [])
+  assert.deepEqual(conditions, [testRecordListSql('pq'), testRecordListSql('pq')])
 })
 
 test('visibility: quoter-only is assigned records, boss-only hides 报价处理', () => {
@@ -68,11 +69,11 @@ test('visibility: quoter-only is assigned records, boss-only hides 报价处理'
 
   const bossConditions: string[] = []
   applyLaborVisibility(bossConditions, [], new Set<WorkspaceRole>(['boss']), 'on-boss')
-  assert.deepEqual(bossConditions, [`pq.labor_status <> '报价处理'`])
+  assert.deepEqual(bossConditions, [testRecordListSql('pq'), `pq.labor_status <> '报价处理'`])
 
   const bothConditions: string[] = []
   applyLaborVisibility(bothConditions, [], new Set<WorkspaceRole>(['quoter', 'boss']), 'on-both')
-  assert.deepEqual(bothConditions, [])
+  assert.deepEqual(bothConditions, [testRecordListSql('pq')])
 })
 
 test('contract select coalesces blank status to 未下发 and blank labor type to 原始工费', () => {

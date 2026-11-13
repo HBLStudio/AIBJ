@@ -5,14 +5,18 @@ import { laborSyncCandidateExpressions as expressions, laborSyncCandidateFromSql
 import { parsePositiveInt, parseQuoteSearchTerms } from './quote-list-query.js'
 import { syncCandidateFilterConditions } from './quote-sync-utils.js'
 import type { parseSyncCandidateColumnFilters, SyncCandidateColumn } from './sync-candidate-query.js'
+import { testRecordListSql, testRecordScopeError } from './test-record-scope.js'
 
 export async function quoteSyncLaborCandidates(pool: Pool, input: {
   material: string
   style: string
-  query: { page?: string; pageSize?: string; sortField?: string; sortDirection?: string; query?: string }
+  query: { scope?: string; page?: string; pageSize?: string; sortField?: string; sortDirection?: string; query?: string }
+  unionId: string
   filters: NonNullable<ReturnType<typeof parseSyncCandidateColumnFilters>>
 }) {
   const { query } = input
+  const scopeError = testRecordScopeError(query.scope, input.unionId)
+  if (scopeError) throw new Error(scopeError.error)
   const page = parsePositiveInt(query.page, 1, 10_000)
   const pageSize = parsePositiveInt(query.pageSize, 20, 100)
   const sortField = query.sortField && Object.hasOwn(expressions, query.sortField) ? query.sortField as SyncCandidateColumn : '最后修改'
@@ -21,6 +25,7 @@ export async function quoteSyncLaborCandidates(pool: Pool, input: {
   const addValue = (value: string) => { values.push(value); return `$${values.length}` }
   const conditions = [
     'l.deleted_at IS NULL', 'pq.deleted_at IS NULL',
+    testRecordListSql('pq', query.scope),
     `${laborSyncCandidateStyleSql} = $1`,
     `${laborSyncCandidateMaterialSql} IN (${quoteSyncMaterialsFor(input.material).map(addValue).join(', ')})`,
     ...syncCandidateFilterConditions(input.filters, addValue, expressions),

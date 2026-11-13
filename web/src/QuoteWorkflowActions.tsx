@@ -16,12 +16,14 @@ type WorkflowAction = 'submit_review' | 'approve' | 'return' | 'transfer'
 type QuoteUrgentQuota = { limit: number; used: number; remaining: number }
 
 type QuoteWorkflowActionsProps = {
+  scope?: string
   recordId: string
   recordTitle?: string | null
   status: string
   roles: string[]
   enabled: boolean
   canEdit: boolean
+  canAccess?: boolean
   compact?: boolean
   beforeAction?: () => Promise<boolean>
   onCompleted: () => void
@@ -31,7 +33,7 @@ function actionAllowed(roles: string[], action: 'submit_review' | 'approve') {
   return roles.includes('super_admin') || (action === 'submit_review' ? roles.includes('sales') : roles.includes('quoter'))
 }
 
-export function QuoteWorkflowActions({ recordId, recordTitle, status, roles, enabled, canEdit, compact = false, beforeAction, onCompleted }: QuoteWorkflowActionsProps) {
+export function QuoteWorkflowActions({ scope, recordId, recordTitle, status, roles, enabled, canEdit, canAccess = true, compact = false, beforeAction, onCompleted }: QuoteWorkflowActionsProps) {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [selectedAction, setSelectedAction] = useState<WorkflowAction>('approve')
   const [targetUnionId, setTargetUnionId] = useState('')
@@ -52,7 +54,7 @@ export function QuoteWorkflowActions({ recordId, recordTitle, status, roles, ena
   const previousFocusRef = useRef<HTMLElement | null>(null)
   const canSubmit = actionAllowed(roles, 'submit_review')
   const visibleSubmit = canEdit && canSubmit && ['业务确认', '退回业务'].includes(status)
-  const visibleUrgent = canSubmit && status === '报价审核'
+  const visibleUrgent = canAccess && canSubmit && status === '报价审核'
   const visibleReview = canEdit && actionAllowed(roles, 'approve') && status === '报价审核'
   const remaining = quota?.remaining ?? 1
   const urgentDisabledReason = remaining <= 0
@@ -168,6 +170,7 @@ export function QuoteWorkflowActions({ recordId, recordTitle, status, roles, ena
         await requestJson<QuoteUrgentQuota>('/api/quote-urgent-quota').then(setQuota).catch(() => setQuota(null))
       }
       const advanced = await advanceToNextWorkflowRecord({
+        scope,
         recordType: 'quote',
         currentRecordId: recordId,
         afterAction: action,

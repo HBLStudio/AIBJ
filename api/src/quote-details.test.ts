@@ -195,9 +195,11 @@ test("opening an initialized detail set persists a repaired casting-fee row and 
   const client = {
     query: async <T>(sql: string) => {
       calls.push(sql);
-      if (sql.includes("SELECT payload, version, status FROM quotes")) {
+      if (sql.includes("SELECT payload, version, status, owner_id FROM quotes")) {
         return { rows: [{ payload: { fields: { 材质: "S925", 款式: "耳夹", 倒模重量: "1.5", 银价: "14.5" } }, version: 8, status: "draft" }] as T[], rowCount: 1 };
       }
+      if (sql.includes("FROM role_assignments")) return { rows: [{ code: "quoter" }] as T[], rowCount: 1 };
+      if (sql.includes("FROM quote_quoter_access")) return { rows: [{}] as T[], rowCount: 1 };
       if (sql.includes("SELECT rows, version, casting_fee_suppressed FROM quote_detail_sets")) {
         return { rows: [{ rows: storedRows, version: 8, casting_fee_suppressed: false }] as T[], rowCount: 1 };
       }
@@ -223,7 +225,7 @@ test("opening an initialized detail set persists a repaired casting-fee row and 
     version: 8,
     status: "draft",
     payload: { fields: { 材质: "S925", 款式: "耳夹", 倒模重量: "1.5", 银价: "14.5" } },
-  }, { autoRepairCastingFee: true, actor: { userId: "user-id", unionId: "on-user", name: "测试用户" } });
+  }, { autoRepairCastingFee: true, session: { userId: "user-id", unionId: "on-user" } });
   assert.equal(loaded.castingFeeRepaired, true);
   assert.equal(loaded.rows.find((item) => item.groupKey === "倒模费")?.subtotal, "0.6");
   assert.equal(calls.some((sql) => sql.includes("INSERT INTO quote_detail_sets")), true);
@@ -298,7 +300,9 @@ test("automatic casting-fee repair rolls back when persistence fails", async () 
   const client = {
     query: async <T>(sql: string) => {
       calls.push(sql);
-      if (sql.includes("SELECT payload, version, status FROM quotes")) return { rows: [{ payload: { fields: { 材质: "S925", 款式: "耳夹", 倒模重量: "1.5", 银价: "14.5" } }, version: 8, status: "draft" }] as T[], rowCount: 1 };
+      if (sql.includes("SELECT payload, version, status, owner_id FROM quotes")) return { rows: [{ payload: { fields: { 材质: "S925", 款式: "耳夹", 倒模重量: "1.5", 银价: "14.5" } }, version: 8, status: "draft" }] as T[], rowCount: 1 };
+      if (sql.includes("FROM role_assignments")) return { rows: [{ code: "quoter" }] as T[], rowCount: 1 };
+      if (sql.includes("FROM quote_quoter_access")) return { rows: [{}] as T[], rowCount: 1 };
       if (sql.includes("SELECT rows, version, casting_fee_suppressed FROM quote_detail_sets")) return { rows: [{ rows: [row("执抛费")], version: 8, casting_fee_suppressed: false }] as T[], rowCount: 1 };
       if (sql.includes("INSERT INTO quote_detail_sets")) throw new Error("write_failed");
       if (sql.includes("FROM silver_price_periods")) return { rows: [] as T[], rowCount: 0 };
@@ -313,7 +317,8 @@ test("automatic casting-fee repair rolls back when persistence fails", async () 
     connect: async () => client,
   } as never;
   await assert.rejects(
-    loadQuoteDetailRows(pool, { id: "quote-id", version: 8, payload: { fields: { 材质: "S925", 款式: "耳夹", 倒模重量: "1.5", 银价: "14.5" } } }, { autoRepairCastingFee: true }),
+    loadQuoteDetailRows(pool, { id: "quote-id", version: 8, payload: { fields: { 材质: "S925", 款式: "耳夹", 倒模重量: "1.5", 银价: "14.5" } } },
+      { autoRepairCastingFee: true, session: { userId: "user-id", unionId: "on-user" } }),
     /write_failed/,
   );
   assert.equal(calls.includes("ROLLBACK"), true);

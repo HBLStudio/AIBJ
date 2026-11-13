@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import { ArrowLeft, ChevronRight, Menu, Settings, Sparkles } from 'lucide-react'
 import { Link } from 'react-router'
-import { PersonAvatar } from './PersonBadge'
+import { HeaderIdentitySummary } from './HeaderIdentitySummary'
 import type { AdminPreviewUser } from './AdminUserSwitcher'
 import { QuoteLegacySystemIdLink } from './QuoteLegacySystemIdLink'
 import { LegacyRecordLink } from './LegacyRecordLink'
@@ -44,6 +44,7 @@ export function AppHeader(props: AppHeaderProps) {
   const { fillViewport, isDetailPage, onReturnToList, activeWorkspace, visibleWorkspaces, currentUser, previewUser, currentRecordId, currentSystemId, currentBitableRecord, currentLaborLocalId, currentSku, currentLegacyQuote, currentLegacyLabor } = props
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const mobileProduction = activeWorkspace === 'production' && typeof navigator !== 'undefined' && isMobileProductionClient(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)
+  const collapseHeaderNav = visibleWorkspaces.filter((item) => item.id !== 'settings' && item.id !== 'workflow').length >= 4
   return (
     <header className={`${fillViewport ? 'shrink-0 ' : ''}sticky top-0 z-30 border-b border-border bg-canvas/90 backdrop-blur`}>
       <div data-app-header-bar className={`flex h-[68px] items-center justify-between ${PAGE_SHELL_X}`}>
@@ -72,7 +73,7 @@ export function AppHeader(props: AppHeaderProps) {
             </>
           ) : (
             <>
-              <button type="button" aria-label="打开工作台导航" title="打开工作台导航" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)} className="grid size-9 shrink-0 place-items-center rounded-control border border-border-strong bg-surface text-text md:hidden"><Menu size={18} aria-hidden="true" /></button>
+              <button type="button" aria-label="打开工作台导航" title="打开工作台导航" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)} className={`grid size-9 shrink-0 place-items-center rounded-control border border-border-strong bg-surface text-text ${collapseHeaderNav ? 'xl:hidden' : 'md:hidden'}`}><Menu size={18} aria-hidden="true" /></button>
               <div className="flex shrink-0 items-center gap-2.5 px-1 py-1">
                 <div className="grid size-9 place-items-center rounded-card bg-brand-deep text-brand-accent"><Sparkles size={17} strokeWidth={2.5} /></div>
                 <div className="hidden sm:block">
@@ -80,7 +81,7 @@ export function AppHeader(props: AppHeaderProps) {
                   <p className="mt-1 text-[9px] tracking-[0.15em] text-muted">JEWELRY OPERATIONS</p>
                 </div>
               </div>
-              {visibleWorkspaces.length > 0 && (mobileProduction ? <span className="text-sm font-semibold">生产数据</span> : <WorkspaceNav workspaces={visibleWorkspaces} activeId={activeWorkspace} />)}
+              {visibleWorkspaces.length > 0 && (mobileProduction ? <span className="text-sm font-semibold">生产数据</span> : <WorkspaceNav workspaces={visibleWorkspaces} activeId={activeWorkspace} collapseBelowXL={collapseHeaderNav} />)}
             </>
           )}
         </div>
@@ -108,13 +109,7 @@ export function AppHeader(props: AppHeaderProps) {
           <Suspense fallback={<span aria-hidden="true" className="size-10" />}><HeaderInbox /></Suspense>
           <div className="hidden h-8 w-px bg-border sm:block" />
           {!mobileProduction && visibleWorkspaces.some((item) => item.id === 'settings') && <Link to="/settings" aria-label="操作设置" title="操作设置" className="grid size-10 place-items-center rounded-control border border-border-strong bg-surface text-muted transition hover:border-brand/50 hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"><Settings size={18} /></Link>}
-          <div className="flex items-center gap-2">
-            <PersonAvatar person={{ name: currentUser?.name ?? '未登录', avatarUrl: currentUser?.avatarUrl }} size="md" />
-            <div className="hidden max-w-44 sm:block">
-              <p className="truncate text-sm font-medium">{currentUser?.name}</p>
-              <p className="truncate text-[11px] text-muted">{previewUser ? `当前：${previewUser.name}${previewUser.roles[0] ? ` · ${previewUser.roles[0].name}` : ''}` : currentUser?.roles.length ? currentUser.roles.map((item) => item.name).join('、') : '未分配角色'}</p>
-            </div>
-          </div>
+          <HeaderIdentitySummary user={currentUser} preview={previewUser} />
         </div>
       </div>
       <MobileWorkspaceNav open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} workspaces={visibleWorkspaces} activeId={activeWorkspace} />

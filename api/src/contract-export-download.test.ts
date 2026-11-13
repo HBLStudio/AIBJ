@@ -5,6 +5,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { loadConfig } from '../../shared/config.js'
 import { buildApp } from './app.js'
+import { TEST_RECORD_OWNER_UNION_ID } from '../../shared/test-records.js'
 
 const exportId = '22222222-2222-4222-8222-222222222222'
 const missingFileExportId = '33333333-3333-4333-8333-333333333333'
@@ -35,6 +36,7 @@ test('purchasers can download an export only through a visible contract that con
         }
         return { rows: [] }
       }
+      if (sql.includes('FROM contract_export_items archive_item')) return { rows: [{ contract_id: 'visible-contract-id', payload: {}, production_quote_payload: {} }] }
       throw new Error(`Unexpected query: ${sql}`)
     },
   }
@@ -62,4 +64,71 @@ test('purchasers can download an export only through a visible contract that con
   const missing = await app.inject({ method: 'GET', url: `/api/supplier-contracts/recVISIBLE/exports/${missingFileExportId}/file`, headers })
   assert.equal(missing.statusCode, 409)
   assert.equal(missing.json().error, 'export_file_missing')
+})
+
+test('historical mixed archives deny other admins and purchasers even when the test contract was deleted', async t => {
+  const businessDataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-contract-mixed-'))
+  await fs.writeFile(path.join(businessDataDir, 'archive.xlsx'), exportContent)
+  t.after(() => fs.rm(businessDataDir, { recursive: true, force: true }))
+  for (const role of ['super_admin', 'purchaser']) {
+    for (const unionId of ['on-other', TEST_RECORD_OWNER_UNION_ID]) {
+      const captured: string[] = []
+      const query = async (sql: string) => {
+        captured.push(sql)
+        if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: unionId, user_id: 'user-id', name: '用户' }] }
+        if (sql.includes('SELECT DISTINCT r.code')) return { rows: [{ code: role }] }
+        if (sql.includes('FROM supplier_contracts c')) return { rows: [{ id: 'visible-contract-id' }] }
+        if (sql.includes('FROM contract_export_records e')) return { rows: [{
+          file_name: '归档合同.xlsx', storage_path: 'archive.xlsx', content_type: xlsxType,
+        }] }
+        if (sql.includes('FROM contract_export_items archive_item')) return { rows: [
+          { contract_id: 'visible-contract-id', payload: {}, production_quote_payload: {} },
+          { contract_id: 'deleted-test-contract', payload: { business: 'original' }, production_quote_payload: { testRecordOwnerUnionId: TEST_RECORD_OWNER_UNION_ID }, deleted_at: new Date() },
+        ] }
+        return { rows: [] }
+      }
+      const app = await buildApp(loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', BUSINESS_DATA_DIR: businessDataDir }), { query } as never)
+      t.after(() => app.close())
+      const response = await app.inject({ url: `/api/supplier-contracts/visible/exports/${exportId}/file`, headers: { cookie: 'test_session=test' } })
+      assert.equal(response.statusCode, unionId === TEST_RECORD_OWNER_UNION_ID ? 200 : 404, response.body)
+      if (unionId !== TEST_RECORD_OWNER_UNION_ID) {
+        const archive = captured.find(sql => sql.includes('FROM contract_export_items archive_item'))
+        assert.ok(archive)
+        assert.doesNotMatch(archive, /deleted_at IS NULL/, 'deleted test contracts remain part of the original file')
+      } else assert.deepEqual(response.rawPayload, exportContent)
+    }
+  }
+  assert.deepEqual(await fs.readFile(path.join(businessDataDir, 'archive.xlsx')), exportContent)
+})
+
+test('contract scoped readers and editors download existing archives with access only and no issue policy or writes', async t => {
+  const businessDataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-contract-scoped-archive-'))
+  await fs.writeFile(path.join(businessDataDir, 'archive.xlsx'), exportContent)
+  t.after(() => fs.rm(businessDataDir, { recursive: true, force: true }))
+  for (const role of ['workspace_reader', 'workspace_editor']) {
+    const calls: Array<{ sql: string; params?: unknown[] }> = []
+    let revoked = false
+    const query = async (sql: string, params?: unknown[]) => {
+      calls.push({ sql, params })
+      if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'scoped-user', user_id: 'user', name: '合同阅读' }] }
+      if (sql.includes('FROM personnel_workspace_scopes')) return { rows: revoked ? [] : [{ role_code: role, workspace: 'contract' }] }
+      if (sql.includes('FROM role_assignments')) return { rows: [{ code: role, workspace: 'contract' }] }
+      if (sql.includes('FROM supplier_contracts c')) return { rows: [{ id: 'visible-contract' }] }
+      if (sql.includes('FROM contract_export_records e')) return { rows: [{ file_name: '归档合同.xlsx', storage_path: 'archive.xlsx', content_type: xlsxType }] }
+      if (sql.includes('FROM contract_export_items archive_item')) return { rows: [{ contract_id: 'visible-contract', payload: {}, production_quote_payload: {} }] }
+      throw new Error(`Unexpected scoped archive query: ${sql}`)
+    }
+    const app = await buildApp(loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', BUSINESS_DATA_DIR: businessDataDir }), { query } as never)
+    t.after(() => app.close())
+    const download = () => app.inject({
+      url: `/api/supplier-contracts/visible/exports/${exportId}/file`, headers: { cookie: 'test_session=test' },
+    })
+    const response = await download()
+    assert.equal(response.statusCode, 200, response.body)
+    assert.deepEqual(response.rawPayload, exportContent)
+    assert.equal(calls.some(call => /^\s*(?:UPDATE|INSERT|DELETE)/.test(call.sql)), false)
+    assert.equal(calls.some(call => call.params?.includes('contract.export')), false)
+    revoked = true
+    assert.equal((await download()).statusCode, 403)
+  }
 })

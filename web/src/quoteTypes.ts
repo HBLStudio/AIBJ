@@ -3,6 +3,7 @@ import type { QuoteCalculation } from '../../shared/quote-calculation'
 export const MAX_QUOTE_EXPORT_RECORDS = 100
 
 export type QuoteRow = {
+  recordScope?: 'regular' | 'test'
   businessId?: string | null
   feishuRecordId: string | null
   bitableRecordUrl?: string | null
@@ -64,6 +65,9 @@ export type QuoteRow = {
     imageUrl?: string
   }>
   canEdit?: boolean
+  hasWorkspaceEditor?: boolean
+  canAccessForWorkflow?: boolean
+  canEditForWorkflow?: boolean
   canEditImages?: boolean
   canCopy?: boolean
   canDelete?: boolean
