@@ -25,13 +25,16 @@ test('final price migration preserves old values and stores three decimal saves 
   await client.query(await readFile(new URL('../../db/migrations/125_labor_final_price_precision.sql', import.meta.url), 'utf8'))
   const after = (await client.query('SELECT id, final_price::text FROM labor_fee_confirmations ORDER BY id')).rows
   assert.deepEqual(after, before.map(row => ({ ...row, final_price: row.final_price === null ? null : `${row.final_price}0` })))
-  for (const input of ['3.547', '0.001', '0', '']) {
+  for (const [input, expected] of [
+    ['3.547', '3.547'], ['0.001', '0.001'], ['0.01667', '0.017'],
+    ['1.23449', '1.234'], ['1.23450', '1.235'], ['0.00001', '0.000'], ['0', '0.000'], ['', null],
+  ] as const) {
     const parsed = parseLaborConfirmationAmounts({ 最终价格: input })
     assert.equal(parsed.ok, true)
     if (!parsed.ok) throw new Error(parsed.error)
     await client.query('UPDATE labor_fee_confirmations SET final_price = $1 WHERE id = 1', [parsed.finalPrice])
     const current = (await client.query('SELECT final_price, final_plate_fee FROM labor_fee_confirmations WHERE id = 1')).rows[0]
-    assert.equal(current.final_price, input === '' ? null : Number(input).toFixed(3))
+    assert.equal(current.final_price, expected)
     assert.equal(current.final_plate_fee, '2.34')
   }
   await client.query("UPDATE labor_fee_confirmations SET final_price = '3.547' WHERE id = 1")

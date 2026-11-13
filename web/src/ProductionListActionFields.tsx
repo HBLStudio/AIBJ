@@ -28,7 +28,12 @@ export function ProductionListActionFields({ detail, action, busy, files, onFile
   const [reason, setReason] = useState('')
   const [quantity, setQuantity] = useState('')
   const payload = detail.payload && typeof detail.payload === 'object' && !Array.isArray(detail.payload) ? detail.payload as Record<string, unknown> : {}
-  if (action === 'void' && detail.status === '待指派跟单员') return <ProductionDirectVoidNotice busy={busy} onCancel={onCancel} onSubmit={() => onPrepare({ action })} />
+  if (action === 'resubmit') return <div className="space-y-4 text-sm leading-6">
+    <p>将保留原单的全部业务资料和附件，创建一条新生产单。原作废单及历史记录保留。</p>
+    <p>{detail.designSalesperson ? '新单由设计开发本人跟单，从「跟单确认供应商」重新办理。' : '新单从「业务指派跟单」重新办理。'}工费审核、合同下单及后续流程均须重新办理。</p>
+    <div className="flex justify-end gap-2"><UiButton disabled={busy} onClick={onCancel}>取消</UiButton><UiButton variant="primary" disabled={busy} onClick={() => onPrepare({ action })}>{busy ? '正在再次提交…' : '再次提交'}</UiButton></div>
+  </div>
+  if (action === 'void' && detail.status === '待指派跟单员' && !detail.designSalesperson) return <ProductionDirectVoidNotice busy={busy} onCancel={onCancel} onSubmit={() => onPrepare({ action })} />
   if (action === 'confirm_order') return <ProductionConfirmOrderDialog count={1} busy={busy}
     deferredWorkflowChoices={payload.workflowChoicesDeferred === true}
     initialValues={{ orderType: detail.orderType, urgency: detail.urgency, orderQuantity: productionPayloadText(detail.payload, 'orderQuantity') || detail.orderQuantity, handlerId: detail.handler?.unionId, ...assignmentWorkflowValues(detail.payload) }}
@@ -54,9 +59,10 @@ export function ProductionListActionFields({ detail, action, busy, files, onFile
     : action === 'submit_mold_photos' ? detail.moldImages ?? []
     : ['confirm_sample', 'confirm_remake'].includes(action) ? [...(detail.sampleImages ?? []), ...(detail.moldImages ?? [])] : action === 'submit_sample_photos' ? detail.sampleImages ?? [] : []
   const media = action === 'submit_sample_photos' || action === 'submit_mold_photos'
-  const voidRequest = action === 'void' && detail.status !== '待指派跟单员'
+  const voidRequest = action === 'void' && (detail.designSalesperson || detail.status !== '待指派跟单员')
   const submitLabel = action === 'confirm_mold' ? '确认版种影像' : action === 'submit_cad' ? '提交 CAD' : media ? '提交影像' : action === 'withdraw_submission' ? '确认撤回' : action === 'void' || action === 'confirm_void' ? '确认作废' : options.length > 0 ? result ? `提交：${result}` : '提交处理结果' : '提交'
   return <div className="space-y-4">
+    {action === 'void' && detail.designSalesperson && <p className="rounded-control bg-danger-surface p-3 text-sm text-danger">确认后立即作废，无需跟单再次确认。原单资料、工费和合同记录保留。</p>}
     {action === 'confirm_mold' && <ProductionMoldConfirmation detail={detail} />}
     {voidRequest && <label className="block space-y-2 text-sm">作废原因 <span className="text-danger">*</span><textarea aria-label="作废原因" value={reason} onChange={(event) => setReason(event.target.value)} className="block min-h-24 w-full rounded-control border border-border p-3" /></label>}
     {action === 'withdraw_submission' && <label className="block space-y-2 text-sm">撤回理由 <span className="text-danger">*</span><textarea aria-label="撤回理由" maxLength={4000} value={reason} onChange={(event) => setReason(event.target.value)} className="block min-h-24 w-full rounded-control border border-border p-3" /></label>}

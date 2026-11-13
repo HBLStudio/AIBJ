@@ -51,6 +51,7 @@ export type ProductionOrderType = (typeof PRODUCTION_ORDER_TYPES)[number]
 export type ProductionAction = (typeof PRODUCTION_ACTIONS)[number]
 
 export type ProductionWorkflowState = {
+  designSalesperson?: boolean
   salespersonUnionId?: string | null
   createMethod: string | null
   orderType: string | null

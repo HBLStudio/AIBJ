@@ -112,6 +112,27 @@ test('explicit CAD append retains effective historical originals and syncs the f
   assert.deepEqual((f.outboxes()[0][1] as { fields: Record<string, unknown> }).fields.CAD图, f.row.payload.cadImages)
 })
 
+test('cleared final confirmation images never resurrect historical aliases or cause a false conflict on repaste', async t => {
+  const f = await fixture(); t.after(f.cleanup)
+  Object.assign(f.row.payload.fields as Record<string, unknown>, { finalConfirmationImages: structuredClone(originals), 最终确认图片: structuredClone(originals) })
+  const removed = await f.send({ removeAttachments: originals.map(image => ({ slot: 'finalConfirmationImages', fileToken: 'file_token' in image ? image.file_token : image.asset_id })) })
+  assert.equal(removed.statusCode, 200, removed.body)
+  assert.deepEqual(f.row.payload.finalConfirmationImages, [])
+  assert.deepEqual((f.row.payload.fields as Record<string, unknown>).finalConfirmationImages, [])
+  assert.deepEqual((f.row.payload.fields as Record<string, unknown>).最终确认图片, [])
+  // Reproduce already-saved records that still contain stale historical aliases.
+  Object.assign(f.row.payload.fields as Record<string, unknown>, { finalConfirmationImages: structuredClone(originals), 最终确认图片: structuredClone(originals) })
+  assert.deepEqual(productionAttachmentImages('order-1', f.row.payload, 'finalConfirmationImages', 'finalConfirmationImages', '最终确认图片'), [])
+  const saved = await f.send(intent('finalConfirmationImages', 'replace', []), [{ slot: 'finalConfirmationImages' }])
+  assert.equal(saved.statusCode, 200, saved.body)
+  const next = f.row.payload.finalConfirmationImages as unknown[]
+  assert.equal(next.length, 1)
+  assert.deepEqual((f.row.payload.fields as Record<string, unknown>).最终确认图片, next)
+  const changed = await f.send(intent('finalConfirmationImages', 'replace', []), [{ slot: 'finalConfirmationImages' }])
+  assert.equal(changed.statusCode, 409, changed.body)
+  assert.deepEqual(f.row.payload.finalConfirmationImages, next)
+})
+
 test('baseline conflict rejects the entire mixed update before permanent file writes', async t => {
   const f = await fixture(); t.after(f.cleanup)
   const response = await f.send({ ...intent('productImages', 'replace', ['old-a']), sku: 'CHANGED' }, [{ slot: 'productImages' }])
@@ -120,6 +141,21 @@ test('baseline conflict rejects the entire mixed update before permanent file wr
   assert.deepEqual(f.row.payload.productImages, originals)
   assert.equal(f.assets().length, 0); assert.equal(f.audits.size, 0); assert.equal(f.outboxes().length, 0)
   assert.equal((await fs.readdir(f.directory)).length, 0)
+})
+
+test('append after clearing final confirmation images keeps only new images despite stale historical copies', async t => {
+  const f = await fixture(); t.after(f.cleanup)
+  f.row.payload.finalConfirmationImages = []
+  f.row.payload.fields = { finalConfirmationImages: structuredClone(originals), 最终确认图片: structuredClone(originals) }
+  const response = await f.send(intent('finalConfirmationImages', 'append', []), [{ slot: 'finalConfirmationImages' }])
+  assert.equal(response.statusCode, 200, response.body)
+  const images = f.row.payload.finalConfirmationImages as Array<{ asset_id: string }>
+  assert.equal(images.length, 1)
+  assert.ok(images[0].asset_id)
+  assert.deepEqual((f.row.payload.fields as Record<string, unknown>).finalConfirmationImages, images)
+  assert.deepEqual((f.row.payload.fields as Record<string, unknown>).最终确认图片, images)
+  const audit = [...f.audits.values()][0]
+  assert.equal(productionHistoryAttachment(audit as never, 'finalConfirmationImages', 'before', 0), null)
 })
 
 test('identical retry succeeds without duplicate assets, audit, or outbox even with stale baseline', async t => {

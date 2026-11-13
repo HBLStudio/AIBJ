@@ -1,4 +1,5 @@
 import { hasProductionFollowerRole } from '../../shared/production-following.js'
+import { productionCanResubmit, productionDesignSalespersonSql, registerProductionResubmitRoute } from './production-order-resubmit.js'
 import { productionDesignSyncActive } from './production-design-sync.js'
 import { productionFinalCadActive, productionFinalCadReadPayload, productionFinalFromCadSql } from './production-final-cad.js'
 import { productionListExtraValues } from './production-order-list-extra-fields.js'
@@ -58,6 +59,7 @@ import { getProductionSameOwnerPolicy, productionRecordAccess } from './producti
 const actionSchema = z.object({
   action: z.string().trim().min(1).max(40),
   reason: z.string().trim().max(4000).optional(),
+  expectedVoidMode: z.enum(['direct', 'request', 'confirm', 'design']).optional(),
   returnToStatus: z.string().trim().max(40).optional(),
   cadResult: z.string().trim().max(20).optional(),
   sampleResult: z.string().trim().max(20).optional(),
@@ -79,6 +81,7 @@ function statusCode(error: unknown) {
 }
 
 export async function registerProductionWorkspaceRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
+  registerProductionResubmitRoute(app, config, pool)
   await registerProductionListRoutes(app, config, pool)
   await registerProductionMediaTaskRoutes(app, config, pool)
   await registerProductionHandlerAssignmentRoute(app, config, pool)
@@ -102,6 +105,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     const result = await pool.query(
       `SELECT po.id, po.feishu_record_id, ${businessRecordIdSql('production', 'po.id')} AS business_id, po.sku, po.create_method, po.order_type, po.cad_result, po.cad_confirmed_at::text,
               sku_quote.payload #>> '{fields,SKU}' AS quote_sku,
+              ${productionDesignSalespersonSql()} AS design_salesperson,
               COALESCE(NULLIF(BTRIM(po.payload->>'material'), ''), NULLIF(BTRIM(po.payload #>> '{fields,材质}'), ''),
                 NULLIF(BTRIM(sku_quote.payload #>> '{fields,材质}'), ''), (
                   SELECT NULLIF(BTRIM(pq.payload #>> '{fields,材质}'), '') FROM production_quotes pq
@@ -205,6 +209,8 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     }).filter((action) => actionKeys.has(`production.${action}`))
     return {
       id: row.id,
+      designSalesperson: row.design_salesperson === true,
+      canResubmit: productionCanResubmit({ roles, actionKeys, unionId: session.unionId, salespersonUnionId: row.salesperson_union_id, voided, remakeResult: row.remake_result }),
       designSourceSync: productionDesignSyncActive(payload, row.salesperson_union_id, handlerId),
       finalConfirmationFromCad: finalFromCad,
       ...productionListExtraValues(row.id, payload, canSeeSupplier, canSeeProductionConfirmedLaborFee(roles)),

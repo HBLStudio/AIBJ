@@ -4,6 +4,12 @@ import { productionListActionAllowed, productionRowActionLabel, productionRowAct
 
 const record = { status: '待确认CAD', orderType: '样品', complete: false, voided: false, actions: ['confirm_cad'] }
 
+test('voided owner replaces void control with resubmit and design void confirms immediately', () => {
+  assert.deepEqual(productionRowActions({ ...record, status: '已作废', voided: true, canResubmit: true }).void, { action: 'resubmit', label: '再次提交' })
+  assert.equal(productionRowActions({ ...record, status: '已作废', voided: true, canResubmit: false }).void, null)
+  assert.deepEqual(productionRowActions({ ...record, status: '待确认供应商', actions: ['void'], designSalesperson: true }).void, { action: 'void', label: '确认作废' })
+})
+
 test('current action labels match the shared workflow for every actionable stage', () => {
   for (const [status, action, label] of [
     ['待指派跟单员', 'confirm_order', '业务指派跟单'],

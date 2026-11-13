@@ -55,7 +55,7 @@ import { registerBusinessOverviewRoutes } from './business-overview-routes.js'
 import { registerExchangeRateRoutes } from './exchange-rates.js'
 import { registerPublicQuoteApi } from './public-quote-api.js'
 import { MAX_IMAGE_UPLOAD_BYTES, MAX_IMAGE_UPLOAD_FILES, multipartLimitError } from '../../shared/upload-limits.js'
-import { randomUUID } from 'node:crypto'
+import { requestCorrelationId } from '../../shared/request-correlation.js'
 import { serializeError, serializeRequest } from './log-safety.js'
 
 type AppLifecycle = {
@@ -106,7 +106,7 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
   }
   const app = Fastify({
     bodyLimit: 2 * 1024 * 1024,
-    genReqId: () => randomUUID(),
+    genReqId: (request) => requestCorrelationId(request.headers['x-aibj-request-id']),
     logger: {
       level: config.NODE_ENV === 'production' ? 'info' : 'debug',
       serializers: {

@@ -1,6 +1,6 @@
 import type { Pool } from 'pg'
 import { assertProductionLaborReady, lockProductionLaborOrder } from './production-labor-entry.js'
-import { laborActionExpectedStatuses, laborFeishuFields, laborTransition, laborUrgentTooSoon } from '../../shared/labor-actions.js'
+import { laborActionAllowed, laborActionExpectedStatuses, laborFeishuFields, laborTransition, laborUrgentTooSoon } from '../../shared/labor-actions.js'
 import { CONTRACT_WORKSPACE_ENTERED_AT_FIELD, LABOR_OWNER_CONFIRMED_AT_FIELD, laborStatusOccurrenceId } from './labor-fields.js'
 import { insertLaborFeishuStatus } from './labor-outbox.js'
 import { insertLaborSaveRecord } from './labor-save-records.js'
@@ -62,7 +62,7 @@ export async function applyLaborAction(
   session: LaborActor | null,
   action: string,
   reason: string,
-  options?: { urgent?: boolean },
+  options?: { urgent?: boolean; roles?: Iterable<string> },
 ): Promise<LaborActionResult> {
   if (!session) throw new Error('invalid_labor_action')
   const client = await pool.connect()
@@ -76,13 +76,14 @@ export async function applyLaborAction(
       feishu_record_id: string | null
       production_record_id: string | null
       production_quote_id: string
+      effective_quoter_union_id: string | null
       urgent_at: Date | string | null
       version: string | number
       payload: unknown
     }>(
       `SELECT pq.labor_status, pq.labor_type, pq.contract_status, pq.feishu_record_id,
               COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
-              pq.id AS production_quote_id, l.urgent_at, l.version, pq.payload
+              pq.id AS production_quote_id, pq.effective_quoter_union_id, l.urgent_at, l.version, pq.payload
          FROM labor_fee_confirmations l
          JOIN production_quotes pq ON pq.id = l.production_quote_id
         WHERE l.id = $1 AND l.deleted_at IS NULL
@@ -91,7 +92,11 @@ export async function applyLaborAction(
     )
     const current = locked.rows[0]
     if (!current) throw new Error('invalid_labor_action')
+    current.feishu_record_id = current.feishu_record_id?.trim() || null
     if (!laborActionExpectedStatuses(action).includes(current.labor_status ?? '')) throw new Error('invalid_labor_action')
+    if (action === 'update_labor' && !laborActionAllowed(options?.roles ?? [], action, current.labor_status, {
+      actorUnionId: session.unionId, assignedQuoterUnionId: current.effective_quoter_union_id,
+    })) throw new Error('labor_action_forbidden')
     if (action === 'submit_review' || action === 'approve' || action === 'return_to_follower') {
       await assertProductionLaborReady(client, current.production_quote_id, action !== 'return_to_follower')
     }
@@ -167,7 +172,7 @@ export async function applyLaborAction(
                 COALESCE(payload->'fields', '{}'::jsonb) || $5::jsonb,
                 true
               ),
-              sync_status = CASE WHEN feishu_record_id IS NULL THEN sync_status ELSE 'pending' END
+              sync_status = CASE WHEN NULLIF(BTRIM(feishu_record_id), '') IS NULL THEN sync_status ELSE 'pending' END
         WHERE id = $1`,
       [current.production_quote_id, transition.laborStatus, transition.laborType ?? null, transition.contractStatus ?? null, JSON.stringify(localFields)],
     )

@@ -43,6 +43,7 @@ export type ContractListRecord = Omit<LaborListRecord, 'laborStatus' | 'finalAmo
   finalPlateFee: number | null
   ownerConfirmedAt: string | null
   exportedAt: string | null
+  voidedAt?: string | null
 }
 
 function contractField(id: string, label: string, type: WorkspaceField['type'], width: number, extra?: Partial<WorkspaceField>): WorkspaceField {
@@ -64,6 +65,7 @@ export const contractFields: WorkspaceField[] = [
   contractField('contractStatus', '流程状态', 'status', 128, { options: contractStatusOptions }),
   contractField('ownerConfirmedAt', '下发时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   contractField('exportedAt', '导出时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
+  contractField('voidedAt', '作废时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   contractField('updatedAt', '更新时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   contractField('recordId', '记录 ID', 'text', 168),
   contractField('syncStatus', '同步状态', 'status', 128, { options: ['synced', 'pending', 'failed'] }),
@@ -72,7 +74,7 @@ export const contractFields: WorkspaceField[] = [
 export const defaultContractColumnOrder = contractFields.map((field) => field.id)
 export const defaultContractVisibleFields = [
   'image', 'materialStyle', 'sku', 'productionRequirements', 'supplier', 'quoter', 'purchaser',
-  'laborType', 'quantity', 'finalPrice', 'finalPlateFee', 'contractStatus', 'ownerConfirmedAt', 'exportedAt',
+  'laborType', 'quantity', 'finalPrice', 'finalPlateFee', 'contractStatus', 'ownerConfirmedAt', 'exportedAt', 'voidedAt',
 ]
 export const contractColumnStorageKey = 'aibj.contract-table-columns.v2'
 export const contractFieldById = new Map(contractFields.map((field) => [field.id, field]))
@@ -111,6 +113,7 @@ export function contractFieldValue(field: string, record: ContractListRecord): s
   if (field === 'contractStatus') return displayContractStatus(record.contractStatus)
   if (field === 'ownerConfirmedAt') return record.ownerConfirmedAt ?? ''
   if (field === 'exportedAt') return record.exportedAt ?? ''
+  if (field === 'voidedAt') return record.voidedAt ?? ''
   if (field === 'updatedAt') return record.updatedAt ?? ''
   if (field === 'recordId') return record.businessId || record.feishuRecordId || record.id
   return record.syncStatus ?? ''

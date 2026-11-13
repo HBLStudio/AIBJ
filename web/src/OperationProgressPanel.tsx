@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { Activity, CircleAlert } from 'lucide-react'
 import { formatBeijingDateTime } from './dateTime'
+import { CopyRequestErrorButton } from './CopyRequestErrorButton'
 import {
   formatOperationDuration,
   inboxAttentionOperations,
@@ -47,6 +48,7 @@ export function OperationAttentionStrip({
             <p className={`mt-0.5 text-xs leading-5 ${failed ? 'text-[#a94a36]' : 'text-[#607078]'}`} {...(failed ? { role: 'alert' } : {})}>
               {operationStatusDetail(operation)}
               {operation.requestId ? <span className="mt-0.5 block">请求 ID：<code className="select-text">{operation.requestId}</code></span> : null}
+              {failed && <CopyRequestErrorButton text={`${operation.label} · ${recordLabel}：${operationStatusDetail(operation)}${operation.requestId ? ` 请求 ID：${operation.requestId}` : ''}`} />}
             </p>
           </div>
           <time className="shrink-0 text-[11px] tabular-nums text-[#607078]" dateTime={new Date(operation.finishedAt ?? operation.startedAt).toISOString()}>{formatBeijingDateTime(operation.finishedAt ?? operation.startedAt)}</time>

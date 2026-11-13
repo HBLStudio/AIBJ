@@ -1,4 +1,5 @@
 import { conditionalCountsSql } from './list-conditional-counts.js'
+import { productionDesignSalespersonSql } from './production-order-resubmit.js'
 import { businessRecordIdJoin } from './business-record-ids.js'
 import { productionRoleDefaultOrderSql, productionPushedAtSql } from './production-pushed-at.js'
 import { canSeeProductionConfirmedLaborFee, productionListFieldVisible, productionListRestrictedFields } from '../../shared/production-list-fields.js'
@@ -226,6 +227,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
               ${productionSaleExchangeRateSql} AS sale_exchange_rate,
               ${productionSaleExchangeRateMonthSql} AS sale_exchange_rate_month,
               ${productionSalePriceRmbSql} AS sale_price_rmb,
+              ${productionDesignSalespersonSql()} AS design_salesperson,
               po.create_method, po.order_type, po.cad_result, po.sample_result,
               po.shipped, po.void_status, po.remake_result, po.workflow_status,
               COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) AS handler_union_id,

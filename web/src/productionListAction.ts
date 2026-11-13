@@ -24,7 +24,7 @@ export function assertProductionListAction(detail: ProductionDetail, action: str
 export function validateProductionListAction(detail: ProductionDetail, input: ProductionListActionInput, follower: { followerSku: string; followerRequirements: string }, files: File[], mobile: boolean) {
   const action = input.action
   const media = action === 'submit_sample_photos' || action === 'submit_mold_photos'
-  if (action === 'void' && detail.status !== '待指派跟单员' && !String(input.reason ?? '').trim()) return '请填写作废原因。'
+  if (action === 'void' && (detail.designSalesperson || detail.status !== '待指派跟单员') && !String(input.reason ?? '').trim()) return '请填写作废原因。'
   if (action === 'return_to_step') {
     if (!String(input.returnToStatus ?? '').trim()) return '请选择退回节点。'
     if (!productionDetailWorkflowReturnTargets(detail).some((target) => target.status === input.returnToStatus)) return '所选退回节点已不适用于当前流程，请刷新后重试。'
@@ -69,7 +69,8 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
   return null
 }
 
-export function productionListActionSummary(input: ProductionListActionInput, detail?: Pick<ProductionDetail, 'status'>) {
+export function productionListActionSummary(input: ProductionListActionInput, detail?: Pick<ProductionDetail, 'status' | 'designSalesperson'>) {
+  if (input.action === 'void' && detail?.designSalesperson) return '确认后立即作废，无需跟单再次确认；原单资料、工费和合同记录保留。'
   if (input.action === 'confirm_mold') return '确认版种影像后进入「跟单提交产品影像」，由本单跟单员提交产品照片和视频。'
   if (input.action === 'return_to_step') return '退回至「业务指派跟单」，原因：' + String(input.reason ?? '') + '。原 CAD 及本轮提交、确认信息将清空，重新指派后由新跟单员重新提交 CAD。'
   if (input.action === 'void') return detail?.status === '待指派跟单员' ? '当前为业务指派跟单步骤，确认后将直接作废并删除此生产单，无需跟单员同意。' : `提交作废申请，等待本单跟单员确认。原因：${input.reason}。已产生的工费和合同记录保留。`

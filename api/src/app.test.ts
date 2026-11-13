@@ -15,6 +15,22 @@ test('healthz stays live without a database connection', async () => {
   await app.close()
 })
 
+test('valid browser attempt IDs match the response and malformed IDs are replaced', async () => {
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791' }), null)
+  try {
+    const id = '2c6727f4-7877-46fe-a596-03cc8a7263a9'
+    const response = await app.inject({ url: '/healthz', headers: { 'x-aibj-request-id': id } })
+    assert.equal(response.headers['x-request-id'], id)
+    const missing = await app.inject({ url: '/api/trace-missing-route', headers: { 'x-aibj-request-id': id } })
+    assert.equal(missing.statusCode, 404)
+    assert.equal(missing.headers['x-request-id'], id)
+    assert.equal(missing.json().requestId, id)
+    const invalid = await app.inject({ url: '/healthz', headers: { 'x-aibj-request-id': 'invalid-log-content' } })
+    assert.match(String(invalid.headers['x-request-id']), /^[0-9a-f-]{36}$/)
+    assert.notEqual(invalid.headers['x-request-id'], 'invalid-log-content')
+  } finally { await app.close() }
+})
+
 test('production does not expose the Swagger documentation route', async () => {
   const app = await buildApp(loadConfig({ NODE_ENV: 'production', API_HOST: '127.0.0.1', API_PORT: '8791' }), null)
   const response = await app.inject({ method: 'GET', url: '/docs/' })

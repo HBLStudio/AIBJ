@@ -7,7 +7,6 @@ export type ProductionImagePasteTarget = { record: ProductionListRecord; field: 
 export type ProductionAttachmentSnapshot = Record<string, ProductionAttachmentDraft>
 
 export function productionAttachmentSaveDrafts(drafts: ProductionAttachmentDraft[]): ProductionAttachmentDraft[] {
-  if (!drafts.some((draft) => draft.pasteMode)) return drafts
   return drafts.map((draft) => {
     if (draft.pasteMode || !['productImages', 'customerLogos', 'cadImages', 'finalConfirmationImages'].includes(draft.slot)) return draft
     const originals = productionAttachmentFiles(draft.record, draft.field)

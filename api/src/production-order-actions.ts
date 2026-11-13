@@ -28,11 +28,13 @@ import { enqueueProductionUpdate } from './production-order-updates.js'
 import { enqueueJob } from './job-enqueue.js'
 import { assignProductionHandler } from './production-order-assignment.js'
 import { deleteDirectlyVoidedProductionOrder } from './production-order-direct-void.js'
+import { assertProductionVoidMode } from './production-order-void-validation.js'
 import { hasProductionOwnerRole, productionNeedsCadConfirmation } from '../../shared/production-entry.js'
 import { productionSourceSkipLaborSql, productionWorkflowEventsSql } from './production-workflow-events.js'
 import { assertProductionReturnTarget, clearProductionCadForReassignment } from './production-order-return.js'
 import { productionDesignSyncActive, syncProductionDesignSources } from './production-design-sync.js'
 import { productionFinalCadActive, productionFinalFromCadSql, syncProductionFinalCad } from './production-final-cad.js'
+import { productionDesignSalespersonSql } from './production-order-resubmit.js'
 export { applyProductionContractExportStatus, enqueueProductionOrderFieldUpdate, enqueueProductionUpdate, resolveBossUnionId, revertProductionContractExportStatus, revertProductionContractIssueStatus, setProductionWorkflowStatusByRecordId } from './production-order-updates.js'
 
 function productionCommentApprovalAction(action: ProductionAction, extra?: string) {
@@ -61,6 +63,7 @@ export async function applyProductionAction(
   action: ProductionAction,
   input: {
     reason?: string
+    expectedVoidMode?: 'direct' | 'request' | 'confirm' | 'design'
     cadResult?: string
     sampleResult?: string
     shipped?: string
@@ -92,10 +95,11 @@ export async function applyProductionAction(
   try {
     await client.query('BEGIN')
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))', [orderId])
-    const locked = await client.query<OrderRow & { contract_previously_issued?: boolean }>(
+    const locked = await client.query<OrderRow & { contract_previously_issued?: boolean; design_salesperson?: boolean }>(
       `SELECT po.id, po.feishu_record_id, po.quote_id, po.quote_version, po.created_by, po.create_method, po.order_type, po.void_status, po.cad_result,
               po.sample_result, po.remake_result, po.shipped, po.handler_union_id, po.salesperson_union_id, po.payload,
               po.workflow_status, ${productionFinalFromCadSql()} AS final_confirmation_from_cad,
+              ${productionDesignSalespersonSql()} AS design_salesperson,
               ${action === 'withdraw_submission' ? `current_pq.labor_status, ${productionLaborReviewSubmittedSql} AS labor_review_submitted, COALESCE(current_pq.ambiguous, false) AS related_quote_ambiguous` : `NULL::text AS labor_status, false AS labor_review_submitted, false AS related_quote_ambiguous`},
               ${action === 'return_to_step' ? productionWorkflowEventsSql('po') : 'NULL'} AS workflow_events,
               ${action === 'return_to_step' ? productionSourceSkipLaborSql('po') : 'NULL'} AS source_skip_labor_confirmation,
@@ -166,6 +170,7 @@ export async function applyProductionAction(
     }
     const historyBefore = structuredClone({ ...payload, handler_union_id: row.handler_union_id || payload.handlerId || null, cadResult: row.cad_result, sampleResult: row.sample_result, voidStatus: row.void_status, orderType: row.order_type, status: row.workflow_status, remakeResult: row.remake_result, shipped: row.shipped })
     const state = {
+      designSalesperson: row.design_salesperson === true,
       createMethod: row.create_method,
       orderType: row.order_type,
       voidStatus: row.void_status,
@@ -209,10 +214,7 @@ export async function applyProductionAction(
               : undefined
     if (!productionActionAllowed(state, action)) throw Object.assign(new Error(action === 'withdraw_submission' ? 'production_order_withdrawal_not_allowed' : 'production_order_action_forbidden'), { statusCode: 409 })
     if (action === 'return_to_step') assertProductionReturnTarget(row, input.returnToStatus)
-    if ((action === 'void' || (action === 'confirm_cad' && extra === '作废')) && !productionCanDirectVoid(state)
-      && !row.handler_union_id?.trim() && !(typeof payload.handlerId === 'string' && payload.handlerId.trim())) {
-      throw Object.assign(new Error('production_order_void_handler_required'), { statusCode: 409 })
-    }
+    assertProductionVoidMode(state, action, input, typeof payload.handlerId === 'string' ? payload.handlerId : undefined)
     if (action === 'void' && productionCanDirectVoid(state)) {
       const result = await deleteDirectlyVoidedProductionOrder(client, row, session)
       await client.query('COMMIT')
@@ -292,7 +294,11 @@ export async function applyProductionAction(
       }
       if (input.sampleResult === '重新做') clearProductionSampleMedia(payload, patch)
     } else if (action === 'void') {
-      // Later-stage requests wait for the assigned follower to confirm.
+      if (state.designSalesperson) {
+        column.void_status = '作废'
+        column.void_confirmed_at = now
+        Object.assign(patch, productionUpdateFields({ voidStatus: '作废' }))
+      }
     } else if (action === 'mark_shipped') {
       const shipped = input.shipped || '已发货'
       if (!isProductionShipped(shipped)) throw Object.assign(new Error('production_order_shipped_invalid'), { statusCode: 400 })
@@ -339,7 +345,7 @@ export async function applyProductionAction(
     } else {
       throw Object.assign(new Error('production_order_action_invalid'), { statusCode: 400 })
     }
-    const nextStatus = action === 'confirm_order' && row.workflow_status !== '待指派跟单员'
+    const nextStatus = action === 'void' && state.designSalesperson ? '已作废' : action === 'confirm_order' && row.workflow_status !== '待指派跟单员'
         ? row.workflow_status
         : productionNextStatus(action, extra, typeof column.order_type === 'string' ? column.order_type : row.order_type, productionHasAttachment(payload, 'cadImages', 'CAD图'), productionNeedsCadConfirmation(payload))
     if (nextStatus) column.workflow_status = productionSameOwnerSupplierStep(nextStatus, row.salesperson_union_id, typeof column.handler_union_id === 'string' ? column.handler_union_id : state.handlerUnionId) ? '待确认供应商' : nextStatus

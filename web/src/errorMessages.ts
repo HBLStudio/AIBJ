@@ -1,5 +1,5 @@
 import { imageTooManyMessage } from '../../shared/upload-limits'
-import { ApiError, RequestTimeoutError, ResponseBodyTooLargeError } from './apiClient'
+import { ApiError, RequestConnectionError, RequestTimeoutError, ResponseBodyTooLargeError } from './apiClient'
 import { IMAGE_TOO_SMALL_MESSAGE } from './uploadLimits'
 
 const apiErrorMessages: Record<string, string> = {
@@ -70,6 +70,7 @@ const apiErrorMessages: Record<string, string> = {
   admin_gray_enabled_save_failed: '灰度配置保存失败，请稍后重试。',
   production_order_handler_required: '请选择跟单员。',
   production_order_void_handler_required: '请先指派跟单员，再提交作废申请。',
+  production_order_void_mode_changed: '作废处理方式已变化，本次未办理。请重新核对清单。',
   production_order_cad_required: '请先上传 CAD 图再提交。',
   production_order_sample_photo_required: '请先上传产品照片再提交。',
   production_order_sample_video_required: '请至少拍摄或上传一段产品视频后再提交。',
@@ -457,7 +458,7 @@ const apiErrorMessages: Record<string, string> = {
 }
 
 export function readableApiError(reason: unknown, fallback: string): string {
-  if (reason instanceof RequestTimeoutError) return `${reason.message}${reason.requestId ? ` 请求 ID：${reason.requestId}` : ''}`
+  if (reason instanceof RequestTimeoutError || reason instanceof RequestConnectionError) return `${reason.message}${reason.requestId ? ` 请求 ID：${reason.requestId}` : ''}`
   if (reason instanceof ResponseBodyTooLargeError) return `${reason.message}${reason.requestId ? ` 请求 ID：${reason.requestId}` : ''}`
   if (reason instanceof TypeError && /failed to fetch|networkerror|load failed/i.test(reason.message)) return '网络连接中断，请检查网络后重试。'
   const message = reason instanceof ApiError

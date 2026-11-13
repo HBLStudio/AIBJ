@@ -16,10 +16,12 @@ export function useProductionListAction(record: ProductionListRecord, action: st
   const lock = useRef(false)
   const savedFollower = useRef('')
   const savedAttachments = useRef(false)
+  const resubmissionKey = useRef(crypto.randomUUID())
   const readLatest = async () => {
     const result = await query.refetch()
     if (result.error || !result.data) throw result.error ?? new Error('读取生产单失败，请重试。')
     assertProductionListAction(result.data, action, record.status)
+    if (action === 'void' && Boolean(result.data.designSalesperson) !== Boolean(record.designSalesperson)) throw new Error('本单业务员身份已变化，请关闭弹窗并重新核对。')
     return result.data
   }
   const submit = async (follower: { followerSku: string; followerRequirements: string }, input: ProductionListActionInput) => {
@@ -45,7 +47,11 @@ export function useProductionListAction(record: ProductionListRecord, action: st
         if (files.length) savedAttachments.current = true
         setFiles([])
       }
-      await requestJson(url + '/actions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(mobile ? { 'x-aibj-mobile-production': '1' } : {}) }, body: JSON.stringify(input) })
+      if (action === 'resubmit') {
+        await requestJson(url + '/resubmit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idempotencyKey: resubmissionKey.current }) })
+      } else {
+        await requestJson(url + '/actions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(mobile ? { 'x-aibj-mobile-production': '1' } : {}) }, body: JSON.stringify({ ...input, ...(action === 'void' && latest.designSalesperson ? { expectedVoidMode: 'design' } : {}) }) })
+      }
     } catch (cause) {
       setError((saved || savedAttachments.current || savedFollower.current ? '资料已保存，流程尚未确认成功；可重试办理。' : '') + readableProductionOrderError(cause, '操作失败，请稍后重试。'))
       // Refresh the list even if the workflow action failed after saving fields.

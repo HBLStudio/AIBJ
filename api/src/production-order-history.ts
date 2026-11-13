@@ -70,6 +70,7 @@ const labels: Record<string, string> = {
   'production_order.confirm_remake': '跟单确认是否重做',
   'production_order.void': '申请作废',
   'production_order.confirm_void': '确认作废',
+  'production_order.resubmit': '作废单再次提交',
   'production_order.mark_shipped': '确认发货',
   'production_order.withdraw_submission': '撤回提交',
   'production_order.return_to_step': '退回前置节点',
@@ -182,6 +183,7 @@ export function mapProductionHistoryEntry(row: HistoryAuditRow, access: Access, 
   const label = row.action === 'production_order.submit_mold_photos'
     ? moldSubmissionStatus === '待确认模具影像' ? '跟单提交版种影像'
       : moldSubmissionStatus === '待确认样品' ? '业务提交版种影像' : '提交版种影像（历史记录）'
+    : row.action === 'production_order.void' && after.workflow_status === '已作废' ? '确认作废'
     : labels[row.action] ?? '历史操作'
   return {
     id: row.id, kind: change ? 'change' : 'workflow', label,

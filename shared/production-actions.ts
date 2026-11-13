@@ -69,7 +69,7 @@ export function productionCanVoid(state: ProductionWorkflowState) {
 }
 
 export function productionCanDirectVoid(state: ProductionWorkflowState) {
-  return productionCanVoid(state) && resolvedStatus(state) === '待指派跟单员'
+  return productionCanVoid(state) && state.designSalesperson !== true && resolvedStatus(state) === '待指派跟单员'
 }
 
 export function productionCanConfirmVoid(state: ProductionWorkflowState) {

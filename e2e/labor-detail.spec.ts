@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { parseLaborConfirmationAmounts } from '../api/src/labor-money'
 import { expectFieldOptions, expectFieldValue, selectFieldValue } from './fieldSelect'
 import { openHeaderInbox } from './headerInbox'
 import { expectDockedCommentPanel } from './mockComments'
@@ -313,6 +314,114 @@ test('labor field save failure shows mapped error and request id', async ({ page
   await expect(progress).toBeVisible()
   await expect(progress).toContainText('工费审核保存失败，请稍后重试。')
   await expect(progress).toContainText('0b149bf7-2546-48cb-ac34-db0da3c61585')
+})
+
+test('long decimal final price keeps entered text and reloads the saved three-decimal value', async ({ page }) => {
+  await mockLaborAuth(page)
+  await page.route('**/api/notifications?*', route => route.fulfill({ json: { notifications: [], unreadCount: 0, nextCursor: null } }))
+  await page.route('**/api/labor-fee-confirmations/e2e-labor-001/operation-records?*', route => route.fulfill({ json: { records: [], total: 0 } }))
+  const attempts: Array<{ fields: Record<string, string | number | null>; requestId: string }> = []
+  let savedFinalPrice: string | null = null
+  await page.route('**/api/labor-fee-confirmations/e2e-labor-001', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { ...laborDetail, finalPrice: savedFinalPrice } })
+    if (route.request().method() !== 'PUT') return route.fallback()
+    const fields = (route.request().postDataJSON() as { fields: Record<string, string | number | null> }).fields
+    const requestId = route.request().headers()['x-aibj-request-id'] ?? ''
+    attempts.push({ fields, requestId })
+    // Keep the actual amount parser at the simulated HTTP boundary; no database or live API is used.
+    const amounts = parseLaborConfirmationAmounts(fields)
+    if (!amounts.ok) return route.fulfill({ status: 400, headers: { 'x-request-id': requestId }, json: { error: amounts.error, requestId } })
+    savedFinalPrice = amounts.finalPrice == null ? null : amounts.finalPrice.toFixed(3)
+    return route.fulfill({ headers: { 'x-request-id': requestId }, json: { ok: true } })
+  })
+
+  await page.goto('/labor-fee/e2e-labor-001')
+  const price = page.getByLabel('最终价格', { exact: true })
+  await price.fill('0.01667')
+  await price.blur()
+  await expect(price).toHaveValue('0.01667')
+  await expect(page.getByRole('status', { name: '保存状态' })).toContainText('有未保存修改')
+  expect(attempts).toHaveLength(0)
+  await page.locator('section[aria-labelledby="labor-fee-confirmation-title"]').screenshot({ path: test.info().outputPath('long-decimal-entered.png') })
+
+  await page.locator('#labor-product-info').getByRole('button', { name: '保存', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: '保存工费已完成' })).toBeVisible()
+  await expect(page.getByRole('status', { name: '保存状态' })).toContainText('已保存到系统')
+  expect(attempts).toHaveLength(1)
+  expect(attempts[0].fields.最终价格).toBe('0.01667')
+  expect(attempts[0].requestId).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i)
+  expect(savedFinalPrice).toBe('0.017')
+  // Existing detail behavior keeps the entry text until the next read.
+  await expect(price).toHaveValue('0.01667')
+
+  await page.reload()
+  await expect(price).toHaveValue('0.017')
+  await expect(page.getByRole('status', { name: '保存状态' })).not.toContainText('保存未完成')
+  expect(attempts).toHaveLength(1)
+  await page.locator('section[aria-labelledby="labor-fee-confirmation-title"]').screenshot({ path: test.info().outputPath('long-decimal-reloaded.png') })
+})
+
+test('long decimal final price draft survives a separate plate-fee rejection and manual retry', async ({ page }) => {
+  await mockLaborAuth(page)
+  await page.route('**/api/notifications?*', route => route.fulfill({ json: { notifications: [], unreadCount: 0, nextCursor: null } }))
+  await page.route('**/api/labor-fee-confirmations/e2e-labor-001/operation-records?*', route => route.fulfill({ json: { records: [], total: 0 } }))
+  const attempts: Array<{ fields: Record<string, string | number | null>; requestId: string }> = []
+  let savedFinalPrice: string | null = null
+  let savedFinalPlateFee: string | null = null
+  await page.route('**/api/labor-fee-confirmations/e2e-labor-001', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { ...laborDetail, finalPrice: savedFinalPrice, finalPlateFee: savedFinalPlateFee } })
+    if (route.request().method() !== 'PUT') return route.fallback()
+    const fields = (route.request().postDataJSON() as { fields: Record<string, string | number | null> }).fields
+    const requestId = route.request().headers()['x-aibj-request-id'] ?? ''
+    attempts.push({ fields, requestId })
+    // This separate, deliberate plate-fee validation failure tests recovery, not the reported final-price fault.
+    const amounts = parseLaborConfirmationAmounts(fields)
+    if (!amounts.ok) return route.fulfill({ status: 400, headers: { 'x-request-id': requestId }, json: { error: amounts.error, requestId } })
+    savedFinalPrice = amounts.finalPrice == null ? null : amounts.finalPrice.toFixed(3)
+    savedFinalPlateFee = amounts.finalPlateFee == null ? null : amounts.finalPlateFee.toFixed(2)
+    return route.fulfill({ headers: { 'x-request-id': requestId }, json: { ok: true } })
+  })
+
+  await page.goto('/labor-fee/e2e-labor-001')
+  const price = page.getByLabel('最终价格', { exact: true })
+  const plateFee = page.getByLabel('最终版费', { exact: true })
+  await price.fill('0.01667')
+  await plateFee.fill('1.23456')
+  await page.locator('#labor-product-info').getByRole('button', { name: '保存', exact: true }).click()
+  const failure = page.getByRole('alert').filter({ hasText: '保存工费失败' })
+  await expect(failure).toBeVisible()
+  await expect(failure).toContainText('最终版费必须是不小于 0 的数字')
+  expect(attempts).toHaveLength(1)
+  const failedRequestId = attempts[0].requestId
+  expect(failedRequestId).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i)
+  await expect(failure).toContainText(failedRequestId)
+  await expect(page.getByRole('status', { name: '保存状态' })).toContainText('保存未完成，请重试')
+  await expect(price).toHaveValue('0.01667')
+  await expect(plateFee).toHaveValue('1.23456')
+  expect(savedFinalPrice).toBeNull()
+  const progress = await openHeaderInbox(page)
+  await expect(progress).toContainText(failedRequestId)
+  await expect(progress).toContainText('最终版费必须是不小于 0 的数字')
+  await page.screenshot({ path: test.info().outputPath('long-decimal-separate-400.png'), animations: 'disabled' })
+  await page.getByRole('button', { name: '通知', exact: true }).click()
+  await expect(progress).toHaveCount(0)
+  await page.waitForTimeout(1200)
+  expect(attempts).toHaveLength(1)
+
+  await plateFee.fill('1.23')
+  await page.locator('#labor-product-info').getByRole('button', { name: '保存', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: '保存工费已完成' })).toBeVisible()
+  expect(attempts).toHaveLength(2)
+  expect(attempts[1].fields.最终价格).toBe('0.01667')
+  expect(attempts[1].fields.最终版费).toBe('1.23')
+  expect(attempts[1].requestId).not.toBe(failedRequestId)
+  expect(savedFinalPrice).toBe('0.017')
+  expect(savedFinalPlateFee).toBe('1.23')
+  await page.reload()
+  await expect(price).toHaveValue('0.017')
+  await expect(plateFee).toHaveValue('1.23')
+  expect(attempts).toHaveLength(2)
+  await page.locator('section[aria-labelledby="labor-fee-confirmation-title"]').screenshot({ path: test.info().outputPath('long-decimal-retry-reloaded.png') })
 })
 
 test('does not auto-save labor edits until the operation setting is turned on', async ({ page }) => {

@@ -10,6 +10,7 @@ import cookie from '@fastify/cookie'
 import multipart from '@fastify/multipart'
 import { loadConfig } from '../../shared/config.js'
 import { registerProductionOrderSaveRoute } from './production-order-save.js'
+import { productionExtraColumnExpressions, productionListExtraPayloadSql, productionListExtraValues } from './production-order-list-extra-fields.js'
 
 const connectionString = process.env.TEST_DATABASE_URL
 test('attachment saves execute real PostgreSQL transactions using connection-private temporary tables', { skip: !connectionString }, async t => {
@@ -21,6 +22,9 @@ test('attachment saves execute real PostgreSQL transactions using connection-pri
   t.after(() => db.end())
   await db.query(`
     SET search_path TO pg_temp;
+    CREATE TEMP TABLE users (id uuid, feishu_union_id text, is_active boolean);
+    CREATE TEMP TABLE roles (id uuid, code text);
+    CREATE TEMP TABLE role_assignments (user_id uuid, role_id uuid, is_active boolean);
     CREATE TEMP TABLE production_orders (
       id uuid PRIMARY KEY, feishu_record_id text, create_method text, cad_result text, void_status text, remake_result text,
       handler_union_id text, salesperson_union_id text, workflow_status text, payload jsonb, sku text,
@@ -65,10 +69,10 @@ test('attachment saves execute real PostgreSQL transactions using connection-pri
     }),
   } as never
   await registerProductionOrderSaveRoute(app, loadConfig({ NODE_ENV: 'test', BUSINESS_DATA_DIR: directory }), pool)
-  const send = (id: string, baseline: string[], bytes = 'new-image', mode = 'append') => {
-    const payload = { attachmentModes: { cadImages: mode }, expectedAttachments: { cadImages: baseline }, attachmentMutationId: id }
+  const send = (id: string, baseline: string[], bytes = 'new-image', mode = 'append', slot = 'cadImages') => {
+    const payload = { attachmentModes: { [slot]: mode }, expectedAttachments: { [slot]: baseline }, attachmentMutationId: id }
     return app.inject({ method: 'PATCH', url: `/api/production-workspace/${orderId}`, headers: { cookie: 'aibj_session=test', 'content-type': 'multipart/form-data; boundary=pg-test' },
-      payload: Buffer.from(`--pg-test\r\nContent-Disposition: form-data; name="payload"\r\n\r\n${JSON.stringify(payload)}\r\n--pg-test\r\nContent-Disposition: form-data; name="cadImages"; filename="cad.png"\r\nContent-Type: image/png\r\n\r\n${bytes}\r\n--pg-test--\r\n`) })
+      payload: Buffer.from(`--pg-test\r\nContent-Disposition: form-data; name="payload"\r\n\r\n${JSON.stringify(payload)}\r\n--pg-test\r\nContent-Disposition: form-data; name="${slot}"; filename="cad.png"\r\nContent-Type: image/png\r\n\r\n${bytes}\r\n--pg-test--\r\n`) })
   }
   const counts = async () => (await db.query(`SELECT (SELECT count(*)::int FROM file_assets) AS assets,
     (SELECT count(*)::int FROM audit_logs) AS audits, (SELECT count(*)::int FROM outbox_messages) AS outboxes,
@@ -109,10 +113,33 @@ test('attachment saves execute real PostgreSQL transactions using connection-pri
   })
   await t.test('locked stage blocks a new mutation and preserves the existing images', async () => {
     const before = await read()
-    await db.query("UPDATE production_orders SET workflow_status = '已完成' WHERE id = $1", [orderId])
+    await db.query("UPDATE production_orders SET workflow_status = '已完成', handler_union_id = 'on-other' WHERE id = $1", [orderId])
     const result = await send(crypto.randomUUID(), before.cadImages.map((item: { asset_id?: string; file_token?: string }) => item.asset_id ?? item.file_token))
     assert.equal(result.statusCode, 409, result.body)
     assert.deepEqual(await read(), before)
     assert.deepEqual(await counts(), { assets: 1, audits: 1, outboxes: 1, jobs: 1 })
+  })
+  await t.test('final confirmation SQL list and filter agree with cleared and missing historical sources, then permit repaste', async () => {
+    const historical = [{ file_token: 'historical-final', name: '历史确认图.png' }]
+    for (const payload of [
+      { fields: { finalConfirmationImages: historical } },
+      { fields: { 最终确认图片: historical } },
+      { finalConfirmationImages: [], fields: { finalConfirmationImages: historical, 最终确认图片: historical } },
+    ]) {
+      await db.query("UPDATE production_orders SET workflow_status = '待提交CAD', handler_union_id = 'on-self', payload = $2 WHERE id = $1", [orderId, { origin: 'test', ...payload }])
+      const result = (await db.query(`SELECT ${productionListExtraPayloadSql(true)} AS projected,
+        ${productionExtraColumnExpressions.finalConfirmationImages.expression} AS has_image FROM production_orders po CROSS JOIN (SELECT '{}'::jsonb AS payload) q WHERE po.id = $1`, [orderId])).rows[0]
+      const cleared = 'finalConfirmationImages' in payload
+      const displayed = productionListExtraValues(orderId, result.projected, true).finalConfirmationImages as Array<{ fileToken: string }>
+      assert.equal(displayed.length, cleared ? 0 : 1)
+      assert.equal(result.has_image, cleared ? '' : '1')
+    }
+    const result = await send(crypto.randomUUID(), [], 'repasted', 'replace', 'finalConfirmationImages')
+    assert.equal(result.statusCode, 200, result.body)
+    const saved = await read()
+    assert.equal(saved.finalConfirmationImages.length, 1)
+    assert.deepEqual(saved.fields.最终确认图片, saved.finalConfirmationImages)
+    assert.equal((await send(crypto.randomUUID(), [], 'changed', 'replace', 'finalConfirmationImages')).statusCode, 409)
+    assert.deepEqual(await read(), saved)
   })
 })

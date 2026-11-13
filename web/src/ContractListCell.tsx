@@ -37,6 +37,7 @@ export function contractCell(field: string, record: ContractListRecord) {
   if (field === 'contractStatus') return <StatusBadge>{displayContractStatus(record.contractStatus)}</StatusBadge>
   if (field === 'ownerConfirmedAt') return formatBeijingDateTime(record.ownerConfirmedAt) || '—'
   if (field === 'exportedAt') return formatBeijingDateTime(record.exportedAt) || '—'
+  if (field === 'voidedAt') return formatBeijingDateTime(record.voidedAt) || '—'
   if (field === 'updatedAt') return formatBeijingDateTime(record.updatedAt) || '—'
   if (field === 'recordId') return <AppRecordLink to={detailHref}>{record.businessId || record.feishuRecordId || record.id}</AppRecordLink>
   return record.syncStatus

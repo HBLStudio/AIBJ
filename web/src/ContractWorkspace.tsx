@@ -10,7 +10,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { openAppRecord } from './openAppTab'
 import { useListPageVerticalScroll, useOpenRecordsInNewTab, useWorkspaceListDensity } from './operationSettings'
 import { workspaceListRowHeight } from './workspaceListDensity'
-import { CheckCircle2, CircleAlert, Clock3, FileOutput, FileText, History, Undo2, UserRoundX } from 'lucide-react'
+import { Ban, CheckCircle2, CircleAlert, Clock3, FileOutput, FileText, History, Undo2, UserRoundX } from 'lucide-react'
 import { UiButton } from './UiButton'
 import { workspaceRefreshMessage } from './workspaceRefreshMessage'
 import { contractExportDenial } from '../../shared/contract-export-access'
@@ -59,7 +59,7 @@ import {
 
 type QueueResponse = {
   records: ContractListRecord[]
-  summary: { total: number; byStatus: Record<string, number>; byCategory?: { changed: number; unassignedPurchaser?: number } }
+  summary: { total: number; byStatus: Record<string, number>; byCategory?: { changed: number; unassignedPurchaser?: number; voided?: number } }
   total?: number
   page?: number
   pageSize?: number
@@ -82,7 +82,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser = false }: { canV
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(initialListView.page)
   const [columnFilterFields, setColumnFilterFields] = useState<QueueResponse['columnFilterFields']>([])
-  const [category, setCategory] = useState(initialListView.category === 'changed' || (initialListView.category === 'unassigned-purchaser' && canViewUnassignedPurchaser) ? initialListView.category : '')
+  const [category, setCategory] = useState(initialListView.category === 'changed' || initialListView.category === 'voided' || (initialListView.category === 'unassigned-purchaser' && canViewUnassignedPurchaser) ? initialListView.category : '')
   const [status, setStatus] = useState(category ? '' : initialListView.status)
   const [query, setQuery] = useState(initialListView.query)
   const [loading, setLoading] = useState(true)
@@ -210,7 +210,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser = false }: { canV
       label="合同工作台分类筛选"
       selected={category ? `category:${category}` : status}
       onChange={(value) => {
-        if (value === 'category:changed' || (value === 'category:unassigned-purchaser' && canViewUnassignedPurchaser)) {
+        if (value === 'category:changed' || value === 'category:voided' || (value === 'category:unassigned-purchaser' && canViewUnassignedPurchaser)) {
           setCategory(value.slice('category:'.length))
           setStatus('')
         } else {
@@ -223,12 +223,14 @@ export function ContractWorkspace({ canViewUnassignedPurchaser = false }: { canV
         { value: '', label: '全部', count: summary.total, icon: FileText },
         { value: 'category:changed', label: '变更', count: summary.byCategory?.changed ?? 0, icon: History },
         { value: 'category:unassigned-purchaser', label: '未分配采购员', count: summary.byCategory?.unassignedPurchaser ?? 0, icon: UserRoundX, disabled: !canViewUnassignedPurchaser, title: canViewUnassignedPurchaser ? undefined : '仅管理员可查看列表，采购员仅显示计数' },
+        { value: 'category:voided', label: '作废', count: summary.byCategory?.voided ?? 0, icon: Ban },
       ]}
       secondary={[
         { value: '未下发', label: '未下发', count: summary.byStatus.未下发 ?? 0, icon: Clock3 },
         { value: '已下发', label: '已下发', count: summary.byStatus.已下发 ?? 0, icon: CheckCircle2 },
         { value: '已变更', label: '已变更未下发', count: summary.byStatus.已变更 ?? 0, icon: Clock3 },
         { value: '已撤回', label: '已撤回', count: summary.byStatus.已撤回 ?? 0, icon: Undo2 },
+        { value: '已作废', label: '已作废', count: summary.byStatus.已作废 ?? 0, icon: Ban },
       ]}
     />
     <section className={listLayout.section}>

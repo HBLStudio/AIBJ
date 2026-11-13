@@ -42,7 +42,8 @@ test('inserts newly added contract columns after their default predecessor', () 
   const saved = ['image', 'materialStyle', 'laborType', 'quantity', 'finalPrice', 'finalPlateFee', 'contractStatus', 'ownerConfirmedAt', 'updatedAt', 'recordId', 'syncStatus']
   const merged = mergeContractColumnOrder(saved)
   assert.equal(merged[merged.indexOf('ownerConfirmedAt') + 1], 'exportedAt')
-  assert.equal(merged.indexOf('exportedAt') + 1, merged.indexOf('updatedAt'))
+  assert.equal(merged.indexOf('exportedAt') + 1, merged.indexOf('voidedAt'))
+  assert.equal(merged.indexOf('voidedAt') + 1, merged.indexOf('updatedAt'))
   assert.equal(merged.filter((id) => id === 'exportedAt').length, 1)
   for (const id of defaultContractColumnOrder) assert.equal(merged.includes(id), true)
 })
@@ -52,7 +53,7 @@ test('hides updatedAt and record identity columns by default', () => {
   assert.equal(defaultContractVisibleFields.includes('recordId'), false)
   assert.equal(defaultContractVisibleFields.includes('syncStatus'), false)
   assert.deepEqual(
-    ['image', 'materialStyle', 'sku', 'productionRequirements', 'supplier', 'quoter', 'purchaser', 'laborType', 'quantity', 'finalPrice', 'finalPlateFee', 'contractStatus', 'ownerConfirmedAt', 'exportedAt'],
+    ['image', 'materialStyle', 'sku', 'productionRequirements', 'supplier', 'quoter', 'purchaser', 'laborType', 'quantity', 'finalPrice', 'finalPlateFee', 'contractStatus', 'ownerConfirmedAt', 'exportedAt', 'voidedAt'],
     defaultContractVisibleFields,
   )
   assert.equal(MAX_CONTRACT_EXPORT_RECORDS, 100)
@@ -92,7 +93,8 @@ test('contract list displays empty labor type as 原始工费 and empty status a
   assert.equal(displayContractStatus('已下发'), '已下发供应商')
   assert.equal(displayContractStatus('已变更'), '合同已变更')
   assert.equal(displayContractStatus('已撤回'), '撤回工费审核')
-  assert.deepEqual(contractStatusOptions, ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核'])
+  assert.deepEqual(contractStatusOptions, ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核', '已作废'])
+  assert.equal(displayContractStatus('已作废'), '已作废')
   assert.equal(isWithdrawnContract('已撤回'), true)
   assert.equal(isWithdrawnContract(' 已撤回 '), true)
   assert.equal(isWithdrawnContract('未下发'), false)

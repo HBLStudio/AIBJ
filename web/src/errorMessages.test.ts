@@ -712,7 +712,7 @@ test('maps acting-role failures with request ids', () => {
 test('keeps request ids on response-body timeout messages', () => {
   assert.equal(
     readableApiError(new ResponseBodyTimeoutError('body-timeout-1'), '加载失败'),
-    '请求超时，请检查网络后重试。 请求 ID：body-timeout-1',
+    '等待服务响应超时，结果尚未确认，请保留未保存内容后重试。 请求 ID：body-timeout-1',
   )
 })
 

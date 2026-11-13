@@ -1,4 +1,5 @@
 import { productionRowHeight } from '../../shared/production-row-height.js'
+import { productionCanResubmit } from './production-order-resubmit.js'
 import { productionCreateMethodLabel, productionIsComplete, productionIsVoid } from '../../shared/production-order-workflow.js'
 import { listProductionImages, productionListSku, productionListOutcome, productionListStatus } from './production-order-fields.js'
 import { productionListExtraValues } from './production-order-list-extra-fields.js'
@@ -8,6 +9,7 @@ import { productionDesignSyncActive } from './production-design-sync.js'
 import { productionPayloadObject } from './production-order-fields.js'
 
 export type ProductionListRow = {
+  design_salesperson?: boolean
   id: string
   business_id?: string | null
   row_height?: number | null
@@ -108,6 +110,8 @@ export function mapProductionListRow(row: ProductionListRow, input: { roles: Set
     finalConfirmationFromCad: productionPayloadObject(row.list_payload).finalConfirmationFromCad === true,
     ...(access.sameOwnerAccess ? { sameOwnerAccess: access.sameOwnerAccess } : {}),
     id: row.id,
+    designSalesperson: row.design_salesperson === true,
+    canResubmit: productionCanResubmit({ roles, actionKeys, unionId, salespersonUnionId: row.salesperson_union_id, voided, remakeResult: row.remake_result }),
     rowHeight: productionRowHeight(row.row_height),
     actions: productionListActions(state, { roles, actionKeys, unionId, salespersonUnionId: row.salesperson_union_id }),
     businessId: row.business_id ?? null,

@@ -113,6 +113,20 @@ test('batch final price set and deltas preserve the third decimal', () => {
   ), { ok: false, error: 'labor_final_price_invalid' })
 })
 
+test('batch final price accepts the same long decimal text as a single save', () => {
+  for (const operation of ['set', 'add', 'sub']) {
+    assert.deepEqual(parseLaborBatchFinalResultsBody({ recordIds: ['labor-1'], finalPrice: '0.01667', operation }), {
+      ok: true, recordIds: ['labor-1'], amounts: { finalPrice: 0.017 }, operation,
+    })
+  }
+  assert.deepEqual(resolveLaborBatchFinalAmounts(
+    { final_price: '1.234', final_plate_fee: '2.00' }, { finalPrice: 0.017 }, 'add',
+  ), { ok: true, amounts: { finalPrice: 1.251 } })
+  assert.deepEqual(resolveLaborBatchFinalAmounts(
+    { final_price: '1.234', final_plate_fee: '2.00' }, { finalPrice: 0.017 }, 'sub',
+  ), { ok: true, amounts: { finalPrice: 1.217 } })
+})
+
 test('batch final results follows role-specific statuses', () => {
   assert.equal(canBatchUpdateLaborFinalResults(['boss']), true)
   assert.equal(canBatchUpdateLaborFinalResults(['super_admin']), true)

@@ -76,7 +76,7 @@ function ProcessGuideDialog({ onClose }: { onClose: () => void }) {
           <li>样品选择「重新做」 → 跟单选择<span className="font-medium">处理结果 <span className="text-danger">*</span></span>：可以重新提供样品 → 重新提交产品影像；确认退货 → 填写<span className="font-medium">原因 <span className="text-danger">*</span></span>后结束。</li>
           <li>跟单退回重新指派 → 填写<span className="font-medium">退回原因 <span className="text-danger">*</span></span>；仅适用仍在提交 CAD 且允许重新指派的单据。</li>
           <li>跟单撤回供应商提交 → 填写<span className="font-medium">撤回理由 <span className="text-danger">*</span></span>；仅适用本地工费仍为报价处理、合同未下发的单据。</li>
-          <li>业务申请作废 → 填写<span className="font-medium">作废原因 <span className="text-danger">*</span></span> → 跟单确认；仍在业务指派跟单时，确认后直接作废并删除，无需跟单同意或填写原因。</li>
+          <li>设计开发填写作废原因后确认即作废，原单保留，无需跟单再次确认。普通业务员申请作废 → 填写<span className="font-medium">作废原因 <span className="text-danger">*</span></span> → 跟单确认；仍在业务指派跟单时，确认后直接作废并删除，无需跟单同意或填写原因。已作废单可由本单业务员通过「再次提交」保留资料新建，重新走流程。</li>
         </ul></details>
       </div>
       <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-border bg-surface px-4 py-3 text-sm sm:px-6"><p className="text-muted">办理入口按本单当前环节、归属及权限开放。</p><UiButton onClick={onClose}>关闭</UiButton></footer>

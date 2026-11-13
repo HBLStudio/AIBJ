@@ -4,7 +4,7 @@ import type { PoolClient } from 'pg'
 import { z } from 'zod'
 import type { ProductionWorkspaceUpload } from './production-workspace-uploads.js'
 import { removeProductionWorkspaceAttachments, type AttachmentRemoval } from './production-workspace-attachments.js'
-import { listProductionImages } from './production-order-fields.js'
+import { listProductionImages, productionFinalConfirmationImageSource } from './production-order-fields.js'
 
 export const PASTE_ATTACHMENT_SLOTS = ['productImages', 'customerLogos', 'cadImages', 'finalConfirmationImages'] as const
 type PasteSlot = typeof PASTE_ATTACHMENT_SLOTS[number]
@@ -33,6 +33,7 @@ const aliases: Record<PasteSlot, string[]> = {
 // or names as identities, and never silently discard an unidentifiable original.
 function effectiveAttachments(payload: Record<string, unknown>, slot: PasteSlot) {
   const local = payload[slot]
+  if (slot === 'finalConfirmationImages') return productionFinalConfirmationImageSource(payload)
   if (Array.isArray(local) && local.length) return local
   const fields = object(payload.fields)
   const remote = aliases[slot].map(key => fields[key]).find(value => Array.isArray(value) && value.length)

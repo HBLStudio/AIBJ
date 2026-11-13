@@ -3,6 +3,7 @@ import type { Pool } from 'pg'
 import { hasLaborQuoterRole } from '../../shared/labor-actions.js'
 import { getSessionUser } from './feishu-auth.js'
 import { getPolicyRoles } from './permission-policies.js'
+import { contractListStatusSql, contractVoidedAtSql } from './contract-void-status.js'
 
 export type WorkspaceRole = 'super_admin' | 'boss' | 'quoter' | 'design_dev' | 'purchaser' | 'labor_fee_reader'
 export type QueueRow = {
@@ -49,13 +50,14 @@ export type LaborQueryRow = Omit<QueueRow, 'sku' | 'quantity'> & {
   list_production_requirements?: string | null
   list_supplier_notes?: string | null
   owner_confirmed_at?: Date | string | null
+  voided_at?: Date | string | null
 }
 
 export const MAX_ROWS = 200
 export const MAX_RECORD_ID_LENGTH = 200
 export const MAX_IMAGE_TOKEN_LENGTH = 500
 export const laborStatuses = new Set(['报价处理', '老板审核', '审核通过', '退回报价', '退回跟单'])
-export const contractStatuses = new Set(['未下发', '已下发', '已变更', '已撤回'])
+export const contractStatuses = new Set(['未下发', '已下发', '已变更', '已撤回', '已作废'])
 export const effectiveContractStatusSql = `COALESCE(NULLIF(BTRIM(pq.contract_status), ''), '未下发')`
 export const CONTRACT_WORKSPACE_VISIBLE_SQL = `(pq.labor_status = '审核通过' OR (pq.labor_status = '老板审核' AND pq.contract_status = '已撤回'))`
 export const effectiveLaborTypeSql = `COALESCE(NULLIF(BTRIM(pq.labor_type), ''), '原始工费')`
@@ -91,7 +93,8 @@ export const contractSelect = `c.id, contract_business.business_id AS business_i
               production_order.production_order_payload,
               production_order.production_order_quote_record_id,
               COALESCE((production_order.production_order_payload->>'skipLaborConfirmation')::boolean, false) AS skip_labor_confirmation,
-              NULLIF(pq.supplier_name, '') AS supplier_name, ${effectiveLaborTypeSql} AS labor_type, pq.labor_status, ${effectiveContractStatusSql} AS contract_status,
+              NULLIF(pq.supplier_name, '') AS supplier_name, ${effectiveLaborTypeSql} AS labor_type, pq.labor_status, ${contractListStatusSql} AS contract_status,
+              (${contractVoidedAtSql})::text AS voided_at,
               pq.effective_quoter_union_id AS quoter_union_id, quoter.name AS quoter_name,
               pq.purchaser_union_id, purchaser.name AS purchaser_name,
               COALESCE(l.final_amount, c.final_amount) AS final_amount,
@@ -101,6 +104,10 @@ export const contractSelect = `c.id, contract_business.business_id AS business_i
 
 export const contractProductionOrderJoin = `LEFT JOIN LATERAL (
              SELECT po.id AS production_order_id, po.payload AS production_order_payload,
+                    po.workflow_status AS production_order_workflow_status,
+                    po.void_status AS production_order_void_status,
+                    po.void_confirmed_at AS production_order_void_confirmed_at,
+                    po.remake_result AS production_order_remake_result,
                     source_quote.feishu_record_id AS production_order_quote_record_id
                FROM production_orders po
                LEFT JOIN quotes source_quote ON source_quote.id = po.quote_id AND source_quote.deleted_at IS NULL

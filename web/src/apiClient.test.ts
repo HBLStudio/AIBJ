@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ApiError, BLOB_REQUEST_TIMEOUT_MS, fetchWithTimeout, JSON_REQUEST_TIMEOUT_MS, MAX_API_BLOB_BYTES, MAX_API_RESPONSE_BYTES, MULTIPART_REQUEST_TIMEOUT_MS, parseContentDispositionFileName, readResponseBytesWithLimit, requestBlob, requestJson, requestJsonWithIdempotency, requestTimeoutMs, RequestTimeoutError, ResponseBodyTimeoutError, ResponseBodyTooLargeError } from './apiClient'
+import { ApiError, BLOB_REQUEST_TIMEOUT_MS, fetchWithTimeout, JSON_REQUEST_TIMEOUT_MS, MAX_API_BLOB_BYTES, MAX_API_RESPONSE_BYTES, MULTIPART_REQUEST_TIMEOUT_MS, parseContentDispositionFileName, readResponseBytesWithLimit, requestBlob, requestJson, requestJsonWithIdempotency, requestTimeoutMs, RequestConnectionError, RequestTimeoutError, ResponseBodyTimeoutError, ResponseBodyTooLargeError } from './apiClient'
 
 function replaceFetch(t: test.TestContext, implementation: typeof fetch) {
   const originalFetch = globalThis.fetch
@@ -91,7 +91,7 @@ test('requestJson never replays a write after a transport failure', async (t) =>
     calls += 1
     throw new TypeError('connection reset')
   }) as typeof fetch)
-  await assert.rejects(requestJson('/api/example', { method: 'POST' }), /connection reset/)
+  await assert.rejects(requestJson('/api/example', { method: 'POST' }), RequestConnectionError)
   assert.equal(calls, 1)
 })
 
@@ -350,6 +350,46 @@ test('fetchWithTimeout rejects slow requests with a readable timeout error', asy
   })) as typeof fetch)
 
   await assert.rejects(fetchWithTimeout('/api/slow', {}, 1), RequestTimeoutError)
+})
+
+test('production attempts retain a caller correlation ID even when no response headers arrive', async t => {
+  let sent = ''
+  replaceFetch(t, (async (_input, init) => {
+    sent = new Headers(init?.headers).get('x-aibj-request-id') ?? ''
+    return new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))))
+  }) as typeof fetch)
+  await assert.rejects(fetchWithTimeout('/api/production-workspace/order-1', { method: 'PATCH' }, 1), reason => reason instanceof RequestTimeoutError && reason.requestId === sent && /^[0-9a-f-]{36}$/.test(sent))
+  let externalHeaders: Headers | undefined
+  globalThis.fetch = (async (_input, init) => { externalHeaders = new Headers(init?.headers); return new Response('{}') }) as typeof fetch
+  await fetchWithTimeout('https://unrelated.example/api/production-workspace/order-1')
+  assert.equal(externalHeaders?.has('x-aibj-request-id'), false)
+})
+
+test('all local business requests retain their attempt ID on connection loss, including the final read retry', async t => {
+  const ids: string[] = []
+  replaceFetch(t, (async (_input, init) => {
+    ids.push(new Headers(init?.headers).get('x-aibj-request-id') ?? '')
+    throw new TypeError('connection reset')
+  }) as typeof fetch)
+  await assert.rejects(requestJson('/api/quotes'), reason => reason instanceof RequestConnectionError && reason.requestId === ids.at(-1))
+  assert.equal(ids.length, 3)
+  assert.equal(new Set(ids).size, 3)
+  assert.ok(ids.every(id => /^[0-9a-f-]{36}$/.test(id)))
+})
+
+test('a gateway without request headers or a broken response body retains the locally sent attempt ID', async t => {
+  let sent = ''
+  replaceFetch(t, (async (_input, init) => {
+    sent = new Headers(init?.headers).get('x-aibj-request-id') ?? ''
+    return new Response('<html>gateway unavailable</html>', { status: 502 })
+  }) as typeof fetch)
+  await assert.rejects(requestJson('/api/production-workspace/order-1', { method: 'PATCH' }), reason => reason instanceof ApiError && !!sent && reason.requestId === sent)
+  globalThis.fetch = (async (_input, init) => {
+    sent = new Headers(init?.headers).get('x-aibj-request-id') ?? ''
+    return new Response(new ReadableStream({ start(controller) { controller.error(new TypeError('body connection reset')) } }))
+  }) as typeof fetch
+  await assert.rejects(requestJson('/api/production-workspace/order-1', { method: 'PATCH' }), reason => reason instanceof RequestConnectionError && reason.requestId === sent)
+  await assert.rejects(requestBlob('/api/supplier-contracts/export', { method: 'POST' }), reason => reason instanceof RequestConnectionError && reason.requestId === sent)
 })
 
 test('parseContentDispositionFileName prefers RFC 5987 UTF-8 names', () => {

@@ -244,6 +244,13 @@ export function listProductionImages(
   return listed
 }
 
+export function productionFinalConfirmationImageSource(payload: Record<string, unknown>): unknown[] {
+  if (Array.isArray(payload.finalConfirmationImages)) return payload.finalConfirmationImages
+  const fields = asRecord(payload.fields)
+  if (Array.isArray(fields.finalConfirmationImages)) return fields.finalConfirmationImages
+  return Array.isArray(fields.最终确认图片) ? fields.最终确认图片 : []
+}
+
 export function productionAttachmentImages(
   orderId: string,
   payload: unknown,
@@ -253,6 +260,7 @@ export function productionAttachmentImages(
 ) {
   const record = productionPayloadObject(payload)
   const local = listProductionImages(orderId, record[localKey], fallbackName)
+  if (localKey === 'finalConfirmationImages') return listProductionImages(orderId, productionFinalConfirmationImageSource(record), fallbackName)
   if ((record.designSourceSync === true || record.finalConfirmationFromCad === true) && ['cadImages', 'finalConfirmationImages'].includes(localKey) && Object.hasOwn(record, localKey)) return local
   if (local.length) return local
   return listProductionImages(orderId, asRecord(record.fields)[feishuKey], fallbackName)

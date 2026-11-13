@@ -3,6 +3,7 @@ import { isProductionAction, productionStatusDisplayLabel } from '../../shared/p
 import type { ProductionDetail } from './productionWorkspaceTypes'
 
 export function productionActionOutcome(detail: ProductionDetail, action: string, result = '') {
+  if (action === 'void' && detail.designSalesperson) return '确认后立即作废，无需跟单再次确认；原单资料、工费和合同记录保留。'
   if (action === 'void') return detail.status === '待指派跟单员' ? '本单直接作废并删除，从列表移除；无需跟单员确认。' : '本单进入待确认作废，由本单跟单员确认；已产生的工费和合同记录保留。'
   if (action === 'return_to_step') return '退回业务重新指派跟单员；本单原 CAD 文件及本轮提交、确认信息清空。工费和合同记录保留。'
   if (action === 'withdraw_submission') return '本单回到跟单确认供应商，由本单跟单员重新办理；原工费审核记录保留。'

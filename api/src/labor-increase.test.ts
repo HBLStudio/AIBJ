@@ -63,6 +63,7 @@ test('increaseLaborFee copies a new local row and does not mutate the source quo
             id: 'pq-source',
             source_base_token: 'base',
             source_table_id: 'tbl',
+            feishu_record_id: 'rec-source',
             production_record_id: 'prod-rec-1',
             primary_quoter_union_id: 'on-quoter',
             backup_quoter_union_id: null,
@@ -108,7 +109,7 @@ test('increaseLaborFee copies a new local row and does not mutate the source quo
     userId: 'user-quoter',
     unionId: 'on-quoter',
     name: '报价员',
-  })
+  }, ['quoter'])
   assert.match(result.laborId, /^[0-9a-f-]{36}$/)
   assert.match(result.productionQuoteId, /^[0-9a-f-]{36}$/)
   assert.notEqual(result.laborId, 'labor-source')
@@ -161,5 +162,5 @@ test('increaseLaborFee copies a new local row and does not mutate the source quo
 
 test('increaseLaborFee requires a signed-in actor', async () => {
   const pool = { connect: async () => { throw new Error('should_not_connect') } } as unknown as Pool
-  await assert.rejects(increaseLaborFee(pool, laborRow(), null), /invalid_labor_action/)
+  await assert.rejects(increaseLaborFee(pool, laborRow(), null, ['quoter']), /invalid_labor_action/)
 })

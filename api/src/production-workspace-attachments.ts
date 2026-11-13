@@ -1,6 +1,6 @@
 import type { ProductionAttachmentSlot as Slot } from './production-order-detail.js'
 import type { AttachmentModes } from './production-attachment-mutations.js'
-import { listProductionImages } from './production-order-fields.js'
+import { listProductionImages, productionFinalConfirmationImageSource } from './production-order-fields.js'
 
 export type AttachmentRemoval = { slot: 'cadImages' | 'productImages' | 'customerLogos' | 'dxfFiles' | 'finalConfirmationImages'; fileToken: string }
 
@@ -25,7 +25,7 @@ export function mergeProductionWorkspaceAttachments(
       : existingCadImages,
     sampleImages: [...existingSampleImages, ...(uploadedMeta.sampleImages ?? [])],
     moldImages: [...existingMoldImages, ...(uploadedMeta.moldImages ?? [])],
-    finalConfirmationImages: [...(Array.isArray(payload.finalConfirmationImages) ? payload.finalConfirmationImages : []), ...(uploadedMeta.finalConfirmationImages ?? [])],
+    finalConfirmationImages: [...productionFinalConfirmationImageSource(payload), ...(uploadedMeta.finalConfirmationImages ?? [])],
     customerLogos: [...existingAssignmentAttachments(payload, 'customerLogos'), ...(uploadedMeta.customerLogos ?? [])],
     dxfFiles: [...existingAssignmentAttachments(payload, 'dxfFiles'), ...(uploadedMeta.dxfFiles ?? [])],
   }
@@ -60,6 +60,7 @@ export function removeProductionWorkspaceAttachments(payload: Record<string, unk
   for (const [slot, tokens] of grouped) {
     const current = slot === 'productImages' || slot === 'customerLogos' || slot === 'dxfFiles'
       ? existingAssignmentAttachments(payload, slot)
+      : slot === 'finalConfirmationImages' ? productionFinalConfirmationImageSource(payload)
       : slot === 'cadImages' && (!Array.isArray(payload.cadImages) || !payload.cadImages.length) && Array.isArray(fields.CAD图) ? fields.CAD图
       : Array.isArray(payload[slot]) ? payload[slot] as unknown[] : []
     const removed = current.filter((item) => { const token = attachmentReferenceToken(item); return token !== null && tokens.has(token) })
@@ -68,7 +69,7 @@ export function removeProductionWorkspaceAttachments(payload: Record<string, unk
     next[slot] = remaining
     removedBySlot[slot] = removed
     const fieldNames: Partial<Record<Slot, string[]>> = {
-      productImages: ['产品图片', '产品图'], customerLogos: ['客户logo'], dxfFiles: ['镭射DXF文件'], cadImages: ['CAD图'],
+      productImages: ['产品图片', '产品图'], customerLogos: ['客户logo'], dxfFiles: ['镭射DXF文件'], cadImages: ['CAD图'], finalConfirmationImages: ['finalConfirmationImages', '最终确认图片'],
     }
     for (const name of fieldNames[slot] ?? []) fields[name] = remaining
   }

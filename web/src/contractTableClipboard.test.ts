@@ -38,3 +38,9 @@ test('empty or stale contract selections copy no data', () => {
     assert.deepEqual(contractRangeClipboard(selection, records, fields), { text: '', html: '' })
   }
 })
+
+test('void time copies Beijing seconds and leaves missing historical time empty', () => {
+  const records = [{ ...rows[0], voidedAt: '2026-11-13T01:02:03Z' }, rows[1]]
+  const copied = contractRangeClipboard({ anchor: { row: 'one', field: 'voidedAt' }, focus: { row: 'two', field: 'voidedAt' } }, records, ['voidedAt'])
+  assert.equal(copied.text, '2026-11-13 09:02:03\n')
+})

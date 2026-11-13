@@ -37,7 +37,8 @@ export function parseLaborMoney(value: unknown, places = 2): { ok: true; value: 
   const trimmed = value.trim()
   if (!trimmed) return { ok: true, value: null }
   const normalized = trimmed.replace(/,/g, '')
-  if (!/^(?:0|[1-9]\d*)(?:\.\d{1,4})?$/.test(normalized)) return { ok: false }
+  const decimalPattern = places === 3 ? /^(?:0|[1-9]\d*)(?:\.\d+)?$/ : /^(?:0|[1-9]\d*)(?:\.\d{1,4})?$/
+  if (!decimalPattern.test(normalized)) return { ok: false }
   const amount = Number(normalized)
   if (!Number.isFinite(amount) || amount < 0 || amount >= MAX_MONEY) return { ok: false }
   return roundedLaborMoney(amount, places)

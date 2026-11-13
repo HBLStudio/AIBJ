@@ -3,7 +3,7 @@ import type { ProductionCellRange } from './productionCellSelection'
 import { productionCellEditor, productionCellInputValue, productionCellPatch, type ProductionTableAccess } from './productionTableEditing'
 import type { ProductionFillTarget } from './productionTableFill'
 import { productionFieldById, type ProductionListRecord } from './productionWorkspaceTypes'
-import { productionTableUploadSlot } from './productionTableFieldPolicy'
+import { productionTableAttachmentSlots, productionTableReadOnlyReason, productionTableUploadSlot } from './productionTableFieldPolicy'
 import type { ProductionImagePasteTarget } from './productionAttachmentPaste'
 
 export type ProductionPasteIssue = { sourceRow: number; sourceColumn: number; targetRow: number; recordLabel: string; fieldLabel: string; reason: string }
@@ -56,12 +56,18 @@ export function planProductionCellPaste(range: ProductionCellRange | null, recor
       if (imageFiles?.length) {
         if (scalar && (rowOffset || colOffset)) { issue('单张图片不自动铺满选区，已保留此格原内容'); continue }
         const slot = record && field ? productionTableUploadSlot(field, record, access) : null
-        if (!record || !field || !slot) { issue(!record ? '超出当前页，不跨页写入' : !field ? '超出当前可见列' : '当前角色或流程状态下图片不可编辑'); continue }
+        if (!record || !field || !slot) { issue(!record ? '超出当前页，不跨页写入' : !field ? '超出当前可见列' : productionTableReadOnlyReason(field, record)); continue }
         if (!['productImages', 'customerLogos', 'cadImages', 'finalConfirmationImages', 'dxfFiles'].includes(slot)) { issue('当前列不支持图片粘贴'); continue }
         imageTargets.push({ record, field, label: productionFieldById.get(field)?.label ?? field, slot, files: imageFiles, mode: scalar && !multiTarget ? data.imageMode ?? 'replace' : 'replace' })
         continue
       }
       if (unsupportedReason) { issue(unsupportedReason); continue }
+      if (record && field && field in productionTableAttachmentSlots) {
+        issue(productionTableUploadSlot(field, record, access)
+          ? '本次剪贴板没有可读取的图片或附件；请复制图片内容后重新粘贴，或点击添加上传。原内容已保留。'
+          : productionTableReadOnlyReason(field, record))
+        continue
+      }
       if (!record || !field || !editor) { issue(!record ? '超出当前页，不跨页写入' : !field ? '超出当前可见列' : '当前角色或流程状态下只读'); continue }
       const label = productionFieldById.get(field)?.label ?? field
       let value = editor.kind === 'number' ? numbers?.[rowOffset]?.[colOffset] ?? raw : raw

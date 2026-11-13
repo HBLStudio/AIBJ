@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react'
 import { requestJson } from './apiClient'
-import { readableProductionOrderError } from './productionOrderErrors'
-import type { ProductionAttachment, ProductionDetail, ProductionListRecord } from './productionWorkspaceTypes'
+import { productionAttachmentSaveError } from './productionAttachmentSaveError'
+import type { ProductionAttachment, ProductionListRecord } from './productionWorkspaceTypes'
 import { productionAttachmentError, PRODUCTION_ATTACHMENT_MAX_BYTES, type ProductionUploadSlot } from './productionTableAttachments'
-import { clearProductionAttachmentDraft, restoreProductionAttachmentDraft } from './productionAttachmentClear'
+import { clearProductionAttachmentDraft, productionAttachmentFiles, restoreProductionAttachmentDraft } from './productionAttachmentClear'
 import { productionAttachmentSaveDrafts, stageProductionAttachmentPaste, type ProductionImagePasteTarget, type ProductionAttachmentSnapshot } from './productionAttachmentPaste'
 
 export type ProductionAttachmentDraft = { record: ProductionListRecord; field: string; label: string; slot: ProductionUploadSlot; files: File[]; removals: ProductionAttachment[]; error?: string; pasteMode?: 'replace' | 'append'; expectedAttachments?: string[]; clearUndo?: { files: File[]; removals: ProductionAttachment[] } }
@@ -79,9 +79,8 @@ export function useProductionTableAttachments(onChange?: (before: ProductionAtta
           try {
             const normalized = productionAttachmentSaveDrafts(entries.map(([, draft]) => draft))
             const prepared = entries.map(([key], index) => [key, normalized[index]!] as const)
-            const detail = await requestJson<ProductionDetail>('/api/production-workspace/' + encodeURIComponent(id))
             for (const [, draft] of prepared) {
-              const existing = draft.pasteMode === 'replace' ? 0 : draft.pasteMode ? (draft.expectedAttachments ?? []).filter((token) => !draft.removals.some((removed) => removed.fileToken === token)).length : Math.max(0, (detail[draft.slot]?.length ?? 0) - draft.removals.length)
+              const existing = draft.pasteMode === 'replace' ? 0 : draft.pasteMode ? (draft.expectedAttachments ?? []).filter((token) => !draft.removals.some((removed) => removed.fileToken === token)).length : Math.max(0, productionAttachmentFiles(draft.record, draft.field).length - draft.removals.length)
               const error = productionAttachmentError(draft.slot, draft.files, draft.pasteMode ? 0 : existing)
               if (error) throw new Error(error)
               if (draft.pasteMode && draft.files.length + existing > 10) throw new Error('每个附件栏最多保存 10 个文件。')
@@ -103,7 +102,7 @@ export function useProductionTableAttachments(onChange?: (before: ProductionAtta
             mutationIds.current.delete(id)
             savedCount += entries.length
           } catch (reason) {
-            const error = reason instanceof Error && !('status' in reason) ? reason.message : readableProductionOrderError(reason, '附件保存失败，文件已保留，请点击保存重试。')
+            const error = productionAttachmentSaveError(reason)
             const next = { ...draftRef.current }
             for (const [key, draft] of entries) next[key] = { ...draft, error }
             update(next, false)

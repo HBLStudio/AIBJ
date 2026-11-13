@@ -50,7 +50,7 @@ test('contract change category counts include reissued and withdrawn contracts i
       ? { 已下发: 2, 已变更: 1, 已撤回: 1 }
       : { 未下发: 2, 已下发: 5, 已变更: 1, 已撤回: 1 }
     assert.deepEqual(response.json().summary, {
-      total: 9, byStatus: expectedByStatus, byCategory: { changed: 4, unassignedPurchaser: 3 },
+      total: 9, byStatus: expectedByStatus, byCategory: { changed: 4, unassignedPurchaser: 3, voided: 0 },
     })
     const counts = captured.find(({ sql }) => sql.includes('WITH list_facets AS MATERIALIZED'))
     assert.ok(counts)

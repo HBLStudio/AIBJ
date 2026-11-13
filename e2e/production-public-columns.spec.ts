@@ -50,7 +50,7 @@ test('personal snapshots preserve filters and layout without overwriting shared 
   await expect(notice(page)).toHaveCount(0)
   const personalWidth = await page.locator('th[data-workspace-column="sku"]').evaluate((element) => getComputedStyle(element).width)
   expect(Number.parseFloat(personalWidth)).toBeGreaterThan(publicWidth)
-  await page.getByRole('button', { name: /^全部/ }).click()
+  await page.getByRole('region', { name: '生产状态筛选' }).getByRole('button', { name: /^全部\s+\d+$/ }).click()
   await expect(search(page)).toHaveValue('')
   await expect(page.getByLabel('已应用筛选和排序')).toContainText('暂无筛选或排序')
   await expect(page.locator('th[data-workspace-column="sku"]')).toHaveCSS('width', publicWidth + 'px')
@@ -131,11 +131,18 @@ test('failed public autosave keeps the layout and exposes a retry without busine
   const f = await fixture(page)
   await expect.poll(() => f.publicColumns()?.order).toBeTruthy()
   let fail = true
-  await page.route('**/api/production-workspace/public-columns', (route) => route.request().method() === 'PUT' && fail ? route.fulfill({ status: 503, json: { error: 'service_unavailable' } }) : route.fallback())
+  let failedId = ''
+  await page.route('**/api/production-workspace/public-columns', (route) => {
+    if (route.request().method() !== 'PUT' || !fail) return route.fallback()
+    failedId = route.request().headers()['x-aibj-request-id'] ?? ''
+    return route.fulfill({ status: 503, json: { error: 'service_unavailable' } })
+  })
   const tableTop = (await page.locator('table.production-workspace-table').boundingBox())!.y
   await page.locator('[data-column-resize="sku"]').press('ArrowRight')
   const errorToast = page.locator('[data-operation-toast]').getByRole('alert')
   await expect(errorToast).toContainText('字段配置自动保存失败')
+  expect(failedId).toMatch(/^[0-9a-f-]{36}$/)
+  await expect(errorToast).toContainText('请求 ID：' + failedId)
   await expect(errorToast.getByRole('button', { name: '重试字段配置保存' })).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(1)
   await expect.poll(async () => (await page.locator('table.production-workspace-table').boundingBox())!.y).toBe(tableTop)

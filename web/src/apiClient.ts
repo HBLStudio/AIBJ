@@ -1,4 +1,5 @@
 import { isProtectedBusinessRequest, sessionRecovery } from './sessionRecovery'
+import { localRequestTrace, rememberResponseAttempt, responseRequestId } from './requestTrace'
 
 export class ApiError extends Error {
   readonly status: number
@@ -20,9 +21,16 @@ export class RequestTimeoutError extends Error {
   readonly requestId: string | null
 
   constructor(requestId: string | null = null) {
-    super('请求超时，请检查网络后重试。')
+    super('等待服务响应超时，结果尚未确认，请保留未保存内容后重试。')
     this.name = 'RequestTimeoutError'
     this.requestId = requestId
+  }
+}
+
+export class RequestConnectionError extends Error {
+  constructor(readonly requestId: string) {
+    super('未能连接服务，请保留未保存内容后重试。')
+    this.name = 'RequestConnectionError'
   }
 }
 
@@ -190,7 +198,7 @@ export async function requestJson<T>(input: RequestInfo | URL, init: RequestInit
     }
     throw error
   }
-  const requestId = response.headers.get('x-request-id')
+  const requestId = responseRequestId(response)
   if (response.status === 204) return undefined as T
   let payload: (T & ErrorPayload) | null = null
   let responseBytes: Uint8Array
@@ -216,6 +224,7 @@ export async function requestJson<T>(input: RequestInfo | URL, init: RequestInit
       }
       throw new ApiError(`请求失败（${response.status}）`, response.status, null, requestId)
     }
+    if (requestId && error instanceof TypeError) throw new RequestConnectionError(requestId)
     throw error
   }
   try {
@@ -232,7 +241,7 @@ export async function requestJson<T>(input: RequestInfo | URL, init: RequestInit
   }
   if (!response.ok) {
     if (response.status === 401 && isProtectedBusinessRequest(input) && typeof payload?.requestId === 'string') {
-      sessionRecovery.expire(sessionGeneration, payload.requestId)
+      sessionRecovery.expire(sessionGeneration, responseRequestId(response, payload.requestId))
     }
     const code = typeof payload?.error === 'string' ? payload.error : null
     // The API emits server_draining from onRequest, before any business handler runs.
@@ -247,7 +256,7 @@ export async function requestJson<T>(input: RequestInfo | URL, init: RequestInit
       await waitForTransportRetry(transportRetries, init.signal ?? undefined)
       return requestJson<T>(input, cloneRequestInitForRetry(init), drainRetries, transportRetries + 1, allowIdempotentWriteRetry)
     }
-    throw new ApiError(code || `请求失败（${response.status}）`, response.status, code, typeof payload?.requestId === 'string' ? payload.requestId : requestId, typeof payload?.details === 'string' ? payload.details : null)
+    throw new ApiError(code || `请求失败（${response.status}）`, response.status, code, responseRequestId(response, payload?.requestId), typeof payload?.details === 'string' ? payload.details : null)
   }
   if (payload === null) {
     if (allowIdempotentWriteRetry && canRetryIdempotentWrite(init) && canRetryIdempotentResponse(response.status) && transportRetries < 2) {
@@ -282,7 +291,7 @@ export function parseContentDispositionFileName(header: string | null) {
 export async function requestBlob(input: RequestInfo | URL, init: RequestInit = {}, timeoutMs = BLOB_REQUEST_TIMEOUT_MS): Promise<{ blob: Blob; fileName: string | null; contentType: string | null }> {
   const sessionGeneration = sessionRecovery.generation()
   const response = await fetchWithTimeout(input, init, timeoutMs)
-  const requestId = response.headers.get('x-request-id')
+  const requestId = responseRequestId(response)
   if (!response.ok) {
     let payload: ErrorPayload | null = null
     try {
@@ -292,12 +301,13 @@ export async function requestBlob(input: RequestInfo | URL, init: RequestInit = 
       if (error instanceof ResponseBodyTimeoutError) throw new ResponseBodyTimeoutError(requestId)
       if (error instanceof ResponseBodyTooLargeError) throw new ResponseBodyTooLargeError(error.maxBytes, requestId)
       if (error instanceof RequestTimeoutError) throw error
+      if (requestId && error instanceof TypeError) throw new RequestConnectionError(requestId)
     }
     const code = typeof payload?.error === 'string' ? payload.error : null
     if (response.status === 401 && isProtectedBusinessRequest(input) && typeof payload?.requestId === 'string') {
-      sessionRecovery.expire(sessionGeneration, payload.requestId)
+      sessionRecovery.expire(sessionGeneration, responseRequestId(response, payload.requestId))
     }
-    throw new ApiError(code || `请求失败（${response.status}）`, response.status, code, typeof payload?.requestId === 'string' ? payload.requestId : requestId, typeof payload?.details === 'string' ? payload.details : null)
+    throw new ApiError(code || `请求失败（${response.status}）`, response.status, code, responseRequestId(response, payload?.requestId), typeof payload?.details === 'string' ? payload.details : null)
   }
   try {
     const blob = await readResponseBlobWithLimit(response, MAX_API_BLOB_BYTES, timeoutMs)
@@ -309,6 +319,7 @@ export async function requestBlob(input: RequestInfo | URL, init: RequestInit = 
   } catch (error) {
     if (error instanceof ResponseBodyTimeoutError) throw new ResponseBodyTimeoutError(requestId)
     if (error instanceof ResponseBodyTooLargeError) throw new ResponseBodyTooLargeError(error.maxBytes, requestId)
+    if (requestId && error instanceof TypeError) throw new RequestConnectionError(requestId)
     throw error
   }
 }
@@ -318,6 +329,8 @@ export async function fetchWithTimeout(input: RequestInfo | URL, init: RequestIn
   const expired = sessionRecovery.getSnapshot()
   if (protectedRequest && expired) throw new ApiError('unauthenticated', 401, 'unauthenticated', expired.requestId)
   const generation = sessionRecovery.generation()
+  const trace = localRequestTrace(input, init)
+  const requestId = trace?.id ?? null
   const controller = new AbortController()
   const externalSignal = init.signal
   let timedOut = false
@@ -329,11 +342,13 @@ export async function fetchWithTimeout(input: RequestInfo | URL, init: RequestIn
     controller.abort()
   }, timeoutMs) : undefined
   try {
-    const response = await fetch(input, { ...init, signal: controller.signal })
-    if (protectedRequest && response.status === 401) sessionRecovery.expire(generation, response.headers.get('x-request-id'))
+    const response = await fetch(input, { ...init, ...(trace ? { headers: trace.headers } : {}), signal: controller.signal })
+    rememberResponseAttempt(response, trace?.id)
+    if (protectedRequest && response.status === 401) sessionRecovery.expire(generation, responseRequestId(response))
     return response
   } catch (reason) {
-    if (timedOut) throw new RequestTimeoutError()
+    if (timedOut) throw new RequestTimeoutError(requestId)
+    if (requestId && !externalSignal?.aborted && reason instanceof TypeError) throw new RequestConnectionError(requestId)
     throw reason
   } finally {
     globalThis.clearTimeout(timer)

@@ -18,7 +18,8 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
 }) {
   const [dialog, setDialog] = useState<'remake' | 'return' | 'void' | 'confirm-void' | 'withdraw-submission' | 'bulk' | null>(null)
   const [bulkQuantity, setBulkQuantity] = useState('')
-  const directVoid = detail.status === '待指派跟单员'
+  const designVoid = detail.designSalesperson === true
+  const directVoid = !designVoid && detail.status === '待指派跟单员'
   const canVoid = Boolean(detail.actions?.includes('void')) && !detail.complete && !detail.voided && !['待确认作废', '已完成', '已作废'].includes(detail.status)
   const canWithdrawSubmission = Boolean(detail.actions?.includes('withdraw_submission'))
   const open = (next: typeof dialog) => { onOpen(); setDialog(next) }
@@ -51,10 +52,10 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
     </>}
     {action === 'confirm_void' && <UiButton variant="danger" disabled={locked} onClick={() => open('confirm-void')}>确认作废</UiButton>}
     {canWithdrawSubmission && <UiButton variant="warning" disabled={locked} onClick={() => open('withdraw-submission')}>撤回提交</UiButton>}
-    {canVoid && <UiButton variant={directVoid ? 'danger' : 'warning'} disabled={locked} onClick={() => open('void')}>{directVoid ? '直接作废' : '申请作废'}</UiButton>}
+    {canVoid && <UiButton variant={directVoid ? 'danger' : 'warning'} disabled={locked} onClick={() => open('void')}>{designVoid ? '确认作废' : directVoid ? '直接作废' : '申请作废'}</UiButton>}
     {dialog === 'void' && canVoid && <ConfirmDialog
-      title={directVoid ? '作废生产单' : '申请作废'} confirmLabel={directVoid ? '确认作废' : '提交申请'}
-      message={(directVoid ? '当前为业务指派跟单步骤，确认后将直接作废并删除此生产单，无需填写原因，无需跟单员同意。' : '填写原因后提交给跟单员，同意后生产单才会作废。已产生的工费和合同记录保留。') + (hasUnsavedChanges ? '当前未保存的资料修改不会保存。' : '')}
+      title={designVoid ? '确认作废' : directVoid ? '作废生产单' : '申请作废'} confirmLabel={directVoid || designVoid ? '确认作废' : '提交申请'}
+      message={(designVoid ? '确认后立即作废，无需跟单再次确认。原单资料、工费和合同记录保留。' : directVoid ? '当前为业务指派跟单步骤，确认后将直接作废并删除此生产单，无需填写原因，无需跟单员同意。' : '填写原因后提交给跟单员，同意后生产单才会作废。已产生的工费和合同记录保留。') + (hasUnsavedChanges ? '当前未保存的资料修改不会保存。' : '')}
       reasonRequired={!directVoid} reasonLabel="作废原因" busy={locked} error={error} variant={directVoid ? 'danger' : 'warning'}
       onCancel={close} onConfirm={(reason) => { void confirm(directVoid ? { action: 'void' } : { action: 'void', reason }) }}
     />}

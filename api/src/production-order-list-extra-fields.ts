@@ -13,7 +13,10 @@ function workflowAttachmentSql(field: string) {
 const textSql = (field: string) => `NULLIF(BTRIM(po.payload->>'${field}'), '')`
 const laborFlowSql = `CASE WHEN po.payload->>'skipLaborConfirmation' = 'true' THEN '否' WHEN po.payload->>'skipLaborConfirmation' = 'false' THEN '是' WHEN po.payload->>'laborFlow' IN ('直接合同下单', '否') THEN '否' ELSE '是' END`
 const cadSourceSql = `CASE WHEN po.payload ? 'cadImages' THEN po.payload->'cadImages' ELSE po.payload #> '{fields,CAD图}' END`
-const finalSourceSql = `CASE WHEN ${productionFinalFromCadSql()} THEN (${cadSourceSql}) ELSE po.payload->'finalConfirmationImages' END`
+const finalSavedSourceSql = `CASE WHEN jsonb_typeof(po.payload->'finalConfirmationImages') = 'array' THEN po.payload->'finalConfirmationImages'
+  WHEN jsonb_typeof(po.payload #> '{fields,finalConfirmationImages}') = 'array' THEN po.payload #> '{fields,finalConfirmationImages}'
+  ELSE po.payload #> '{fields,最终确认图片}' END`
+const finalSourceSql = `CASE WHEN ${productionFinalFromCadSql()} THEN (${cadSourceSql}) ELSE (${finalSavedSourceSql}) END`
 
 // Quote-created production orders keep the product fields on the related quote
 // rather than copying them into the production payload. Prefer an explicit
@@ -53,6 +56,7 @@ export function productionListExtraPayloadSql(canSeeSupplier: boolean, canSeeCon
     .filter((field) => productionListFieldVisible(field, canSeeSupplier, canSeeConfirmedLaborFee))
   return `jsonb_build_object('designSourceSync', po.payload->'designSourceSync', 'finalConfirmationFromCad', (${productionFinalFromCadSql()}), ${fields.map((field) => {
     if (field === 'cadImages') return `'cadImages', CASE WHEN ${productionFinalFromCadSql()} THEN (${cadSourceSql}) ELSE po.payload->'cadImages' END`
+    if (field === 'finalConfirmationImages') return `'finalConfirmationImages', (${finalSourceSql})`
     if (Object.hasOwn(workflowAttachmentLabels, field)) return "'" + field + "', " + workflowAttachmentSql(field)
     if (field === 'laborFlow') return `'laborFlow', to_jsonb(${laborFlowSql})`
     if (field === 'style') return `'style', to_jsonb(${productionListStyleSql})`

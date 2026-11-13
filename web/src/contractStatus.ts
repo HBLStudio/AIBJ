@@ -1,4 +1,4 @@
-export const contractStatusOptions = ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核']
+export const contractStatusOptions = ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核', '已作废']
 
 export function displayContractStatus(value: string | null | undefined) {
   const status = value?.trim() || '未下发'

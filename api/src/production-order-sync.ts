@@ -163,6 +163,7 @@ export async function pushProductionOrderToFeishu(pool: Pool, config: AppConfig,
   const order = result.rows[0]
   if (!order) throw new Error('production_order_not_found')
   const fields = payloadObject(order.payload)
+  if (fields.increaseSyncTarget === 'local') throw new Error('local_labor_sync_forbidden')
   const excelNoQuote = isExcelNoQuoteProductionOrder(fields)
   if (order.feishu_record_id && (!excelNoQuote || productionOrderQuoterAssigned(fields))) return order.feishu_record_id
   if (order.feishu_record_id && excelNoQuote) {

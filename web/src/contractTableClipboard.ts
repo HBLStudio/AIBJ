@@ -21,7 +21,7 @@ export function contractRangeClipboard(range: ContractCellRange | null, rows: Co
   if (!bounds) return { text: '', html: '' }
   const selectedFields = fields.slice(bounds.left, bounds.right + 1)
   const values = rows.slice(bounds.top, bounds.bottom + 1).map((record) => selectedFields.map((field) => {
-    if (field === 'ownerConfirmedAt' || field === 'exportedAt' || field === 'updatedAt') return formatBeijingDateTime(contractFieldValue(field, record)) || ''
+    if (contractFieldById.get(field)?.type === 'time') return formatBeijingDateTime(contractFieldValue(field, record)) || ''
     return contractFieldValue(field, record)
   }))
   const text = values.map((row) => row.map(tsv).join('\t')).join('\n')

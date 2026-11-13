@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import test from 'node:test'
+import Fastify from 'fastify'
+import cookie from '@fastify/cookie'
+import { loadConfig } from '../../shared/config.js'
 import { listDescTimeIdKeysetSql, nextListTimeCursor, normalizeTimestamptzCursor, parseListTimeCursor, timestamptzCursorSql, withListKeyset } from './list-keyset.js'
+import { registerLaborListRoutes } from './labor-list-routes.js'
 
 test('parseListTimeCursor requires both timestamp and uuid', () => {
   assert.equal(parseListTimeCursor(), null)
@@ -100,13 +103,64 @@ test('withListKeyset copies values so COUNT and facets keep the original binds',
   assert.deepEqual(scopeValues, ['union-a'])
 })
 
-test('labor and contract lists bind keyset params on a copy of values', () => {
-  const labor = fs.readFileSync(new URL('./labor-list-routes.ts', import.meta.url), 'utf8')
-  assert.match(labor, /withListKeyset/)
-  assert.match(labor, /WHERE \$\{keyedWhere\}/)
-  assert.match(labor, /FROM \$\{laborFromSql\} WHERE \$\{listWhere\}`, values\)/)
-  assert.match(labor, /FROM \$\{contractFromSql\} WHERE \$\{listWhere\}`, values\)/)
-  assert.match(labor, /nullsLast: true/)
+test('labor and contract lists bind keyset params on a copy of values', async () => {
+  const afterCreatedAt = '2026-09-17T01:00:00.123456Z'
+  const afterId = '11111111-1111-4111-8111-111111111111'
+  for (const { path, status, otherStatus } of [
+    { path: '/api/labor-fee-confirmations', status: '审核通过', otherStatus: '报价处理' },
+    { path: '/api/supplier-contracts', status: '已下发', otherStatus: '未下发' },
+  ]) {
+    const captured: Array<{ sql: string; params: unknown[] }> = []
+    const pool = { query: async (sql: string, params: unknown[] = []) => {
+      captured.push({ sql, params })
+      const indexes = [...sql.matchAll(/\$(\d+)/g)].map((match) => Number(match[1]))
+      assert.equal(params.length, indexes.length ? Math.max(...indexes) : 0, sql)
+      if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on-admin', name: '管理员', user_id: 'admin-id', acting_as_role: null }] }
+      if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'super_admin' }] }
+      if (sql.includes(' AS in_category')) return { rows: [
+        { status, in_category: true, total: '23' },
+        { status: otherStatus, in_category: true, total: '9' },
+      ] }
+      return { rows: [] }
+    } } as never
+    const app = Fastify()
+    await app.register(cookie)
+    await registerLaborListRoutes(app, loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session' }), pool)
+    try {
+      for (const keyset of [false, true]) {
+        captured.length = 0
+        const query = new URLSearchParams({
+          query: 'ring', status, page: '3', pageSize: '7',
+          columnFilters: JSON.stringify([{ field: 'sku', values: ['ABC'] }]),
+        })
+        if (keyset) {
+          query.set('afterCreatedAt', afterCreatedAt)
+          query.set('afterId', afterId)
+        }
+        const response = await app.inject({
+          method: 'GET', url: `${path}?${query}`, headers: { cookie: 'test_session=session-test' },
+        })
+        assert.equal(response.statusCode, 200, response.body)
+        assert.equal(response.json().total, 23)
+        assert.equal(response.json().summary.total, 32)
+        assert.deepEqual(response.json().summary.byStatus, { [status]: 23, [otherStatus]: 9 })
+        const list = captured.find(({ sql }) => sql.startsWith('SELECT l.id,') || sql.startsWith('SELECT c.id,'))
+        const counts = captured.find(({ sql }) => sql.includes(' AS in_category'))
+        assert.ok(list)
+        assert.ok(counts)
+        assert.deepEqual(list.params, keyset
+          ? ['%ring%', '%ABC%', status, afterCreatedAt, afterId, 7, 0]
+          : ['%ring%', '%ABC%', status, 7, 14])
+        assert.deepEqual(counts.params, ['%ring%', '%ABC%'])
+        assert.notEqual(list.params, counts.params)
+        if (keyset) assert.match(list.sql, /\$4::timestamptz, \$5::uuid/)
+        else assert.doesNotMatch(list.sql, /\$\d+::timestamptz/)
+        assert.doesNotMatch(counts.sql, /\$\d+::timestamptz|\$\d+::uuid|\bLIMIT \$\d+|\bOFFSET \$\d+/)
+      }
+    } finally {
+      await app.close()
+    }
+  }
 })
 
 test('nextListTimeCursor only appears when a full page has more rows', () => {

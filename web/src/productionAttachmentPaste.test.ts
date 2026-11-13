@@ -9,6 +9,17 @@ const record = { id: 'one', productImages: [old], cadImages: [old] } as Producti
 const file = (name: string) => new File([name], name, { type: 'image/png' })
 const target = (mode: 'replace' | 'append', files: File[], field = 'image') => ({ record, field, label: field === 'image' ? '产品图' : 'CAD图', slot: field === 'image' ? 'productImages' as const : 'cadImages' as const, files, mode })
 
+test('ordinary image uploads and removals carry a locked baseline without requiring a detail read', () => {
+  for (const [field, slot] of [['image', 'productImages'], ['customerLogos', 'customerLogos'], ['cadImages', 'cadImages'], ['finalConfirmationImages', 'finalConfirmationImages']] as const) {
+    const current = { ...record, [slot]: [old] }
+    const draft = { record: current, field, label: field, slot, files: [file('新图.png')], removals: [] }
+    const normalized = productionAttachmentSaveDrafts([draft])[0]!
+    assert.equal(normalized.pasteMode, slot === 'cadImages' ? 'replace' : 'append')
+    assert.deepEqual(normalized.expectedAttachments, ['old'])
+    assert.equal('pasteMode' in draft, false)
+  }
+})
+
 test('the 1024MB save budget is shared across fields on the same production order', () => {
   const sized = (size: number) => Object.defineProperty(file('大图.png'), 'size', { value: size })
   const half = 512 * 1024 * 1024

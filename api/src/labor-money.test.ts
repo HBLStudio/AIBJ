@@ -64,3 +64,32 @@ test('tiny numeric prices round to finite zero and unrepresentable maximums are 
     assert.deepEqual(parseLaborConfirmationAmounts({ 最终价格: value }), { ok: false, error: 'labor_final_price_invalid' })
   }
 })
+
+test('final price accepts pasted decimal text beyond four places and rounds it to three', () => {
+  for (const [input, expected] of [
+    ['0.01667', 0.017],
+    ['1.23449', 1.234],
+    ['1.23450', 1.235],
+    ['0.00001', 0],
+    ['0.00050', 0.001],
+    ['0.000000000000000000000000001', 0],
+    [' 1,234.56789 ', 1234.568],
+  ] as const) {
+    assert.deepEqual(parseLaborConfirmationAmounts({ 最终价格: input }), { ok: true, finalPrice: expected })
+    assert.deepEqual(parseLaborConfirmationAmounts({ 最终价格: Number(input.trim().replaceAll(',', '')) }), {
+      ok: true, finalPrice: expected,
+    })
+  }
+})
+
+test('long decimal final price input retains invalid value protection and other amount rules', () => {
+  for (const input of ['-0.01667', '0.01.667', '0.01667元', '1e-5', 'Infinity', '9999999999999999.99999']) {
+    assert.deepEqual(parseLaborConfirmationAmounts({ 最终价格: input }), { ok: false, error: 'labor_final_price_invalid' })
+  }
+  assert.deepEqual(parseLaborConfirmationAmounts({ 最终价格: '0.01667', 最终版费: '1.234' }), {
+    ok: true, finalPrice: 0.017, finalPlateFee: 1.23,
+  })
+  assert.deepEqual(parseLaborConfirmationAmounts({ 最终版费: '0.01667' }), {
+    ok: false, error: 'labor_final_plate_fee_invalid',
+  })
+})

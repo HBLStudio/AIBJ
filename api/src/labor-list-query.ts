@@ -13,6 +13,7 @@ import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-opti
 import { storedMaterialSql } from './stored-material-sql.js'
 import { CONTRACT_WORKSPACE_ENTERED_AT_FIELD } from './labor-fields.js'
 import { laborSupplierNotesSql } from './labor-list-supplier-notes.js'
+import { contractListDisplayStatusSql, contractListStatusOptions, contractVoidedAtSql } from './contract-void-status.js'
 
 const laborTypeOptions = ['原始工费', '更新工费', '涨价工费'] as const
 const syncStatusOptions = ['synced', 'pending', 'failed'] as const
@@ -249,9 +250,10 @@ export const contractColumnFilterExpressions = {
   quantity: { expression: laborQuantityNumeric, type: 'number' },
   finalPrice: { expression: laborConfirmedAmountSql, type: 'number' },
   finalPlateFee: { expression: laborFinalPlateFeeSql, type: 'number' },
-  contractStatus: { expression: relatedContractStatusSql, type: 'select', options: relatedContractStatusOptions },
+  contractStatus: { expression: contractListDisplayStatusSql, type: 'select', options: contractListStatusOptions },
   ownerConfirmedAt: { expression: `(${ownerConfirmedAtSql} AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
   exportedAt: { expression: `(${exportedAtSql} AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
+  voidedAt: { expression: `((${contractVoidedAtSql}) AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
   recordId: { expression: `${businessRecordIdSql('contract', 'c.id')}`, type: 'text' },
   syncStatus: { expression: `COALESCE(c.sync_status, pq.sync_status, '')`, type: 'select', options: syncStatusOptions },
   updatedAt: { expression: `(c.updated_at AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
@@ -271,9 +273,10 @@ export const contractSortExpressions: Record<keyof typeof contractColumnFilterEx
   quantity: laborQuantityNumeric,
   finalPrice: laborConfirmedAmountSql,
   finalPlateFee: laborFinalPlateFeeSql,
-  contractStatus: relatedContractStatusSql,
+  contractStatus: contractListDisplayStatusSql,
   ownerConfirmedAt: ownerConfirmedAtSql,
   exportedAt: exportedAtSql,
+  voidedAt: contractVoidedAtSql,
   recordId: `${businessRecordIdSql('contract', 'c.id')}`,
   syncStatus: `COALESCE(c.sync_status, pq.sync_status, '')`,
   updatedAt: 'c.updated_at',

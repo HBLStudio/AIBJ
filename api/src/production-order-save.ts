@@ -166,6 +166,8 @@ export async function registerProductionOrderSaveRoute(app: FastifyInstance, con
         })
         return { ok: true }
       } catch (error) {
+        request.log.warn({ phase: 'save_attachments', statusCode: statusCode(error), err: error,
+          uploadedCount: uploadedFiles.length, removalCount: parsed.data.removeAttachments?.length ?? 0 }, 'Production order save rejected')
         if (statusCode(error) >= 500) request.log.error({ err: error }, 'Production order field save failed')
         return reply.code(statusCode(error)).send({ error: error instanceof Error ? error.message : 'production_order_save_failed' })
       }

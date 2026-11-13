@@ -1,5 +1,6 @@
 import { ProductionTableBody } from './ProductionTableBody'
 import { ProductionBatchSubmitButton } from './ProductionBatchSubmitButton'
+import { ProductionBatchVoidButton } from './ProductionBatchVoidButton'
 import { ProductionCopyDialog } from './ProductionCopyDialog'
 import { useProductionNotificationNavigation } from './useProductionNotificationNavigation'
 import { ProductionNotificationNotice } from './ProductionNotificationNotice'
@@ -285,6 +286,7 @@ function DesktopProductionWorkspace({
             {canUseProductionCustomExport(roleCodes) && <div data-production-onboarding="custom-export"><ProductionCustomExportButton ready={Boolean(data)} selectedIds={selectedIds} selecting={headerSelection.busy} visibleFieldIds={visibleColumns.map((field) => field.id)} canSeeSupplier={canSeeSupplier} canSeeConfirmedLaborFee={canSeeConfirmedLaborFee} /></div>}
             {canSeeSupplier && canExportProductionInventory(roleCodes) && <ProductionInventoryExportButton selectedIds={selectedIds} selecting={headerSelection.busy} />}
             <ProductionBatchSubmitButton selectedIds={selectedIds} disabled={loading || headerSelection.busy || editing.batchSaving || editing.saving > 0} onRequestOpen={run => transition.request(run, 'action')} onSaved={async () => { setCommentsRefreshKey(value => value + 1); await reload() }} />
+            <ProductionBatchVoidButton selectedIds={selectedIds} disabled={loading || headerSelection.busy || editing.batchSaving || editing.saving > 0} onRequestOpen={run => transition.request(run, 'action')} onSaved={async () => { setCommentsRefreshKey(value => value + 1); await reload() }} />
             <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} progress={headerSelection.progress} onClear={headerSelection.clear} />
             </ProductionToolbarActions>
             <ProductionDraftBar editing={editing} />

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { CheckCircle2, CircleAlert, LoaderCircle, X } from 'lucide-react'
-import { ApiError, RequestTimeoutError } from './apiClient'
+import { CopyRequestErrorButton } from './CopyRequestErrorButton'
+import { errorRequestId } from './requestTrace'
 import { readableApiErrorAsync } from './readableApiErrorAsync'
 import {
   loadStoredOperations,
@@ -109,8 +110,8 @@ export function OperationCenterProvider({ children }: { children: ReactNode }) {
       notifyBell()
     }).catch(async (reason: unknown) => {
       const now = Date.now()
-      const requestId = requestIdFrom(reason)
-      const error = (await readableApiErrorAsync(reason, `${label}失败，请稍后重试。`)).replace(/\s*请求 ID：[0-9a-f-]{16,}/gi, '').trim()
+      const requestId = errorRequestId(reason)
+      const error = (await readableApiErrorAsync(reason, `${label}失败，请稍后重试。`)).replace(/\s*请求 ID：\S+\s*$/i, '').trim()
       setOperations((current) => current.map((item) => item.id === id ? {
         ...item,
         status: 'failure' as const,
@@ -166,14 +167,8 @@ function ToastViewport({ toasts, onDismiss }: { toasts: OperationToast[]; onDism
       onClick={opensInbox ? () => { window.dispatchEvent(new Event(OPEN_INBOX_EVENT)); onDismiss(toast.id) } : undefined}
     >
       <Icon size={18} className={`mt-0.5 shrink-0 ${toast.tone === 'info' ? 'animate-spin' : ''}`} aria-hidden="true" />
-      <div className="min-w-0 flex-1"><strong className="block text-sm font-semibold leading-5">{toast.title}</strong>{toast.detail ? <span className="mt-0.5 block text-xs leading-5 opacity-90">{toast.detail}</span> : null}{toast.action && <button type="button" onClick={(event) => { event.stopPropagation(); toast.action?.onClick() }} className="mt-1 rounded px-1 py-0.5 text-xs underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{toast.action.label}</button>}</div>
+      <div className="min-w-0 flex-1"><strong className="block text-sm font-semibold leading-5">{toast.title}</strong>{toast.detail ? <span className="mt-0.5 block break-words text-xs leading-5 opacity-90 [overflow-wrap:anywhere]">{toast.detail}</span> : null}{toast.tone === 'failure' && <span onClick={event => event.stopPropagation()}><CopyRequestErrorButton text={`${toast.title}：${toast.detail ?? ''}`} /></span>}{toast.action && <button type="button" onClick={(event) => { event.stopPropagation(); toast.action?.onClick() }} className="mt-1 rounded px-1 py-0.5 text-xs underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{toast.action.label}</button>}</div>
       <button type="button" aria-label="关闭提示" title="关闭提示" onClick={(event) => { event.stopPropagation(); onDismiss(toast.id) }} className="shrink-0 text-current/60 hover:text-current"><X size={15} /></button>
     </section>
   })}</div>
-}
-
-function requestIdFrom(reason: unknown) {
-  if (reason instanceof ApiError || reason instanceof RequestTimeoutError) return reason.requestId
-  const message = reason instanceof Error ? reason.message : String(reason)
-  return message.match(/请求 ID：([0-9a-f-]{16,})/i)?.[1] ?? null
 }

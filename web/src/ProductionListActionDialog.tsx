@@ -57,7 +57,7 @@ export default function ProductionListActionDialog({ record, task, onClose, onSa
   }
   const available = detail && detail.status === record.status && productionListActionAllowed(detail, task.action)
   const returnAction = task.action === 'return_to_step'
-  const directVoid = task.action === 'void' && record.status === '待指派跟单员'
+  const directVoid = task.action === 'void' && !record.designSalesperson && record.status === '待指派跟单员'
   return <ImagePreviewProvider hoverZIndex={110} viewerZIndex={120}>{createPortal(<>
     <div className="ui-overlay fixed inset-0 z-[100] grid place-items-center p-3 sm:p-5" onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) close() }}>
       <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={title} tabIndex={-1} onKeyDown={trap} className={`flex max-h-[90dvh] w-full ${directVoid ? 'max-w-xl overflow-hidden' : returnAction ? 'max-w-2xl' : 'max-w-4xl'} flex-col rounded-panel border border-border bg-surface shadow-panel outline-none`}>

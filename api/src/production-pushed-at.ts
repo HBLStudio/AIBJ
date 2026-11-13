@@ -23,7 +23,7 @@ export const productionPushTimeJoinsSql = `LEFT JOIN (
          AND a.before_value->>'status' = '待指派跟单员'
          AND a.after_value->>'workflow_status' IN ('待提交CAD', '待确认CAD', '待确认供应商')
          AND NULLIF(BTRIM(a.after_value->>'handler_union_id'), '') IS NOT NULL)
-       OR (a.action IN ('production_order.create', 'production_order.create_manual', 'production_order.manual_create')
+       OR (a.action IN ('production_order.create', 'production_order.create_manual', 'production_order.manual_create', 'production_order.resubmit')
          AND (a.after_value->>'assignmentCompleted' = 'true'
            OR (a.after_value #>> '{payload,designSourceSync}' = 'true'
              AND NULLIF(BTRIM(a.after_value #>> '{payload,handlerId}'), '') IS NOT NULL)))

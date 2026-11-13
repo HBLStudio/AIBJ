@@ -14,6 +14,8 @@ export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(t
   id: string
   rowHeight?: number
   actions?: string[]
+  designSalesperson?: boolean
+  canResubmit?: boolean
   sameOwnerAccess?: ProductionSameOwnerAccess
   designSourceSync?: boolean
   finalConfirmationFromCad?: boolean

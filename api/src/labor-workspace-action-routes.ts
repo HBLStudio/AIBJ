@@ -43,7 +43,7 @@ export async function registerLaborWorkspaceActionRoutes(app: FastifyInstance, c
       : action in laborActionLabels ? laborActionLabels[action as keyof typeof laborActionLabels] : action
     try {
       if (action === 'increase_labor') {
-        const result = await increaseLaborFee(pool, row, { ...session, userId: session.userId })
+        const result = await increaseLaborFee(pool, row, { ...session, userId: session.userId }, roles)
         await notifyLaborResult(pool, {
           operatorUnionId: session.unionId,
           action,
@@ -54,7 +54,7 @@ export async function registerLaborWorkspaceActionRoutes(app: FastifyInstance, c
         })
         return { ok: true, status: result.status, laborType: result.laborType, contractStatus: result.contractStatus, laborId: result.laborId, productionQuoteId: result.productionQuoteId }
       }
-      const result = await applyLaborAction(pool, row, { ...session, userId: session.userId }, action, reason, { urgent })
+      const result = await applyLaborAction(pool, row, { ...session, userId: session.userId }, action, reason, { urgent, roles })
       const recordId = row.feishu_record_id || row.id
       if (action === 'urgent') {
         await enqueueLaborUrgentNotifications(pool, {
@@ -90,6 +90,7 @@ export async function registerLaborWorkspaceActionRoutes(app: FastifyInstance, c
       const code = error instanceof Error ? error.message : ''
       if (code === 'labor_boss_already_saved') return reply.code(409).send({ error: 'labor_boss_already_saved' })
       if (code === 'labor_urgent_too_soon') return reply.code(409).send({ error: 'labor_urgent_too_soon' })
+      if (code === 'labor_action_forbidden') return reply.code(403).send({ error: code })
       if (code === 'invalid_labor_action') return reply.code(400).send({ error: 'invalid_labor_action' })
       if (code.startsWith('production_order_')) return reply.code(409).send({ error: code })
       request.log.error({ err: error }, 'Labor action failed')
@@ -137,7 +138,7 @@ export async function registerLaborWorkspaceActionRoutes(app: FastifyInstance, c
           results.push(laborBatchResult(row, id, { ok: false, error: denial }))
           continue
         }
-        const result = await applyLaborAction(pool, row, { ...session, userId: session.userId }, action, reason, { urgent })
+        const result = await applyLaborAction(pool, row, { ...session, userId: session.userId }, action, reason, { urgent, roles })
         results.push({
           ...laborBatchResult(row, id, { ok: true, status: result.status }),
           laborId: row.id,

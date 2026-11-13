@@ -64,6 +64,19 @@ test('workflow media keep legacy field attachments, permissions and matching fil
   }
 })
 
+test('final confirmation list and filters retain missing-field history but respect explicit empty arrays', () => {
+  const old = [{ asset_id: 'historical', name: '历史确认图.png' }]
+  for (const fields of [{ finalConfirmationImages: old }, { 最终确认图片: old }]) {
+    const historical = productionListExtraValues('order', { fields }, true).finalConfirmationImages as Array<{ fileToken: string }>
+    assert.equal(historical[0]?.fileToken, 'historical')
+    assert.deepEqual(productionListExtraValues('order', { fields, finalConfirmationImages: [] }, true).finalConfirmationImages, [])
+  }
+  for (const sql of [productionListExtraPayloadSql(true), productionExtraColumnExpressions.finalConfirmationImages.expression]) {
+    assert.match(sql, /jsonb_typeof\(po.payload->'finalConfirmationImages'\) = 'array'/)
+    assert.match(sql, /fields,最终确认图片/)
+  }
+})
+
 test('SQL projection and response mapping both exclude procurement-sensitive values without permission', () => {
   const payload = Object.fromEntries([...productionListRestrictedFields].map((field) => [field, 'private']))
   const result = productionListExtraValues('order-1', payload, false)

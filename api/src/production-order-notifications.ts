@@ -61,7 +61,7 @@ export function productionNotifyCopy(action: ProductionAction, extra?: string, r
   if (action === 'submit_cad') return copy('CAD 图待确认', '跟单已提交 CAD 图，等待业务确认。', '请查看图纸并选择可生产、退回重画或申请作废；退回或作废需填写原因。', 'salesperson')
   if (action === 'confirm_cad' && extra === '重画') return copy('CAD 已退回重画', '业务已退回 CAD 图，当前需重新提交。', '请根据原因修改图纸，重新上传并提交业务确认。', 'follower')
   if (action === 'confirm_cad' && extra === '可生产') return copy('待确认供应商', '业务已确认 CAD 可生产，流程进入供应商确认。', '请完善跟单 SKU 和生产要求，确认供应商、报价员及工费审核路径。', 'follower')
-  if (action === 'void' && workflowStatus === '已作废') return copy('生产单已作废', '业务已在指派跟单步骤直接作废生产单，无需跟单确认。', '可查看作废原因；已产生的工费和合同记录保留。', 'salesperson')
+  if (action === 'void' && workflowStatus === '已作废') return copy('生产单已作废', '业务已确认作废生产单，流程已结束，无需跟单再次确认。', '可查看作废原因；已产生的工费和合同记录保留。', 'salesperson')
   if ((action === 'confirm_cad' && extra === '作废') || action === 'void') return copy('生产单待确认作废', '业务已申请作废生产单，等待跟单确认。', '请查看申请原因并确认是否作废；申请阶段尚未终止流程。', 'follower')
   if (action === 'confirm_void') return copy('生产单已作废', '跟单已确认作废，该生产流程已终止。', '可查看详情核对作废结果；本单无需继续处理。', 'salesperson')
   if (action === 'confirm_sample' && extra === '入库发货') return copy(`${product}流程已完成`, `业务已确认${product}入库发货，该生产流程已完成。`, '可查看详情核对处理结果；本单无需继续审批。', 'follower')

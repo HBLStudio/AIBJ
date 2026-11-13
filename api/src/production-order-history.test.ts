@@ -8,6 +8,11 @@ const entry = (before: unknown, after: unknown, action = 'production_order.field
 })
 const access = { canSeeSupplier: true, canSeeFollowerSku: true }
 
+test('first-step final void history is confirmation and resubmission is a new action', () => {
+  assert.equal(mapProductionHistoryEntry(entry({ status: '待确认供应商' }, { workflow_status: '已作废' }, 'production_order.void'), access).label, '确认作废')
+  assert.equal(mapProductionHistoryEntry(entry({}, {}, 'production_order.resubmit'), access).label, '作废单再次提交')
+})
+
 test('assignment time backfill is an explicit change with Beijing time and reason, never a workflow replay', () => {
   const row = entry({ assignedAt: null }, { assignedAt: '2026-11-01T01:02:03.123456+08:00', reason: '按用户要求使用创建时间补录', workflow_status: '待确认供应商' }, 'production_order.assignment_time_backfill')
   const result = mapProductionHistoryEntry(row, access)

@@ -180,6 +180,9 @@ export async function createNewQuoteInFeishu(pool: Pool, config: AppConfig, prod
   )
   const row = result.rows[0]
   if (!row) throw new Error('production_quote_not_found')
+  if (isRecord(row.payload) && isRecord(row.payload.source) && row.payload.source.increase_sync_target === 'local') {
+    throw new Error('local_labor_sync_forbidden')
+  }
   if (row.feishu_record_id) return row.feishu_record_id
   await pool.query(`UPDATE production_quotes SET sync_status = 'running', last_sync_error = NULL WHERE id = $1`, [productionQuoteId])
   try {
@@ -191,6 +194,9 @@ export async function createNewQuoteInFeishu(pool: Pool, config: AppConfig, prod
       [productionQuoteId],
     )
     const current = latest.rows[0] ?? row
+    if (isRecord(current.payload) && isRecord(current.payload.source) && current.payload.source.increase_sync_target === 'local') {
+      throw new Error('local_labor_sync_forbidden')
+    }
     if (current.feishu_record_id) return current.feishu_record_id
     const created = await createBitableRecord(config, baseToken, tableId, newQuoteCreateFields(current))
     const recordId = created.record_id

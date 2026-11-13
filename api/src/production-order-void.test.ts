@@ -6,6 +6,43 @@ import { productionCanVoid, productionActionsFor, productionActionAllowed, PRODU
 const orderId = '22222222-2222-4222-8222-222222222222'
 const activeStatuses = ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '工费确认中', '待合同下单', '待提交模具影像', '待提交样品图', '待确认样品', '待重新做判断']
 
+test('design void finishes on first confirmation and keeps source data at every active step', async () => {
+  for (const status of activeStatuses) {
+    const f = fixture(status, ['sales'], { design_salesperson: true, handler_union_id: null, payload: { sku: '0', remark: '', productImages: [{ asset_id: 'keep' }] } })
+    const result = await applyProductionAction(f.pool, orderId, { userId: 'owner', unionId: 'on-sales' }, 'void', { reason: '设计取消', expectedVoidMode: 'design' })
+    assert.equal(result.workflow_status, '已作废', status)
+    assert.equal(result.void_status, '作废')
+    assert.equal(result.deleted, false)
+    assert.equal(f.row.deleted_at, null)
+    assert.equal(f.queries.some(q => /^(UPDATE|DELETE FROM|INSERT INTO) (production_quotes|supplier_contracts)/.test(q.sql)), false)
+    await assert.rejects(applyProductionAction(f.pool, orderId, { userId: 'owner', unionId: 'on-sales' }, 'void', { reason: '重复' }))
+  }
+})
+
+test('batch void locks and rejects a changed direct/application mode without any write', async () => {
+  for (const [status, expectedVoidMode] of [['待指派跟单员', 'request'], ['待确认CAD', 'direct']] as const) {
+    const { pool, queries } = fixture(status)
+    await assert.rejects(applyProductionAction(pool, orderId, { userId: 'admin', unionId: 'admin' }, 'void', { reason: '客户取消', expectedVoidMode }), /production_order_void_mode_changed/)
+    assert.equal(queries.some(({ sql }) => /^(UPDATE|INSERT INTO|DELETE FROM)/.test(sql)), false)
+    assert.equal(queries.at(-1)?.sql, 'ROLLBACK')
+    assert.ok(queries.some(({ sql }) => sql.includes('FOR UPDATE OF po')))
+  }
+})
+
+test('batch void mode guard preserves all three existing transactional actions', async () => {
+  for (const [status, expectedVoidMode, action, after] of [
+    ['待指派跟单员', 'direct', 'void', '已作废'],
+    ['待确认CAD', 'request', 'void', '待确认作废'],
+    ['待确认作废', 'confirm', 'confirm_void', '已作废'],
+  ] as const) {
+    const { pool, row, queries } = fixture(status)
+    await applyProductionAction(pool, orderId, { userId: 'admin', unionId: 'admin' }, action, { expectedVoidMode, reason: '客户取消' })
+    assert.equal(row.workflow_status, after)
+    assert.equal(queries.at(-1)?.sql, 'COMMIT')
+    assert.equal(queries.some(({ sql }) => /^(UPDATE|DELETE FROM) (production_quotes|supplier_contracts)/.test(sql)), false)
+  }
+})
+
 function fixture(status: string, roles = ['super_admin'], overrides: Record<string, unknown> = {}, failSql?: RegExp) {
   const row = {
     id: orderId, feishu_record_id: 'rec-void', create_method: 'manual', order_type: '样品', deleted_at: null as Date | null,
