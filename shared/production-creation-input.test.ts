@@ -20,6 +20,13 @@ test('business CAD choice and common required data remain mandatory', () => {
   assert.equal(productionCreationInputSchema.safeParse({ ...common, creationRole: 'quoter', material: '' }).success, false)
   assert.equal(productionCreationInputSchema.safeParse({ ...common, creationRole: 'design_dev', supplierUnitPrice: '-1' }).success, false)
 })
+
+test('串珠款 creation skips CAD and mold choices', () => {
+  const bead = productionCreationInputSchema.parse({ ...common, orderType: '串珠款', creationRole: 'sales' })
+  assert.equal(bead.orderType, '串珠款')
+  assert.equal(bead.needsCadConfirmation, false)
+  assert.equal(bead.needsMold, false)
+})
 test('hidden fields cannot cross identities or disclose procurement information', () => {
   assert.equal(productionCreationInputSchema.safeParse({ ...common, creationRole: 'sales', needsCadConfirmation: true, supplierUnitPrice: '1' }).success, false)
   assert.equal(productionCreationInputSchema.safeParse({ ...common, creationRole: 'design_dev', confirmedLaborFee: '1' }).success, false)

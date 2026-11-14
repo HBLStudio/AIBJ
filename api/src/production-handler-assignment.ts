@@ -44,8 +44,10 @@ export async function registerProductionHandlerAssignmentRoute(app: FastifyInsta
       const payload = { ...(row.payload ?? {}) }
       const assignment = await assignProductionHandler(client, request.params.orderId, payload, { handlerId: parsed.data.handlerId }, true, session.unionId)
       const supplierStep = !workspaceEditor && productionSameOwnerSupplierStep(row.workflow_status, row.salesperson_union_id, parsed.data.handlerId)
-      await client.query("UPDATE production_orders SET handler_union_id = $2, payload = $3" + (supplierStep ? ', workflow_status = $4' : '') + ", sync_status = CASE WHEN feishu_record_id IS NOT NULL THEN 'pending' ELSE sync_status END WHERE id = $1", [request.params.orderId, parsed.data.handlerId, payload, ...(supplierStep ? ['待确认供应商'] : [])])
-      await client.query("INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source) VALUES ($1, $2, 'production_order.save_handler', 'production_order', $3, $4, $5, 'web')", [session.userId, session.actingAsRole ?? null, request.params.orderId, { handler_union_id: row.handler_union_id, workflow_status: row.workflow_status }, { handler_union_id: parsed.data.handlerId, workflow_status: supplierStep ? '待确认供应商' : row.workflow_status }])
+      const beadStep = row.order_type === '串珠款' && parsed.data.handlerId ? '待跟单填写SKU' : null
+      const nextWorkflowStatus = beadStep || (supplierStep ? '待确认供应商' : null)
+      await client.query("UPDATE production_orders SET handler_union_id = $2, payload = $3" + (nextWorkflowStatus ? ', workflow_status = $4' : '') + ", sync_status = CASE WHEN feishu_record_id IS NOT NULL THEN 'pending' ELSE sync_status END WHERE id = $1", [request.params.orderId, parsed.data.handlerId, payload, ...(nextWorkflowStatus ? [nextWorkflowStatus] : [])])
+      await client.query("INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source) VALUES ($1, $2, 'production_order.save_handler', 'production_order', $3, $4, $5, 'web')", [session.userId, session.actingAsRole ?? null, request.params.orderId, { handler_union_id: row.handler_union_id, workflow_status: row.workflow_status }, { handler_union_id: parsed.data.handlerId, workflow_status: nextWorkflowStatus || row.workflow_status }])
       await enqueueProductionUpdate(client, request.params.orderId, row.feishu_record_id, assignment.patch)
       await client.query('COMMIT')
       return { id: request.params.orderId, saved: true }

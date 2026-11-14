@@ -168,3 +168,92 @@ test('reuses an existing local quote and confirmation instead of duplicating rec
   assert.equal(laborUpdate?.params?.[1] && JSON.parse(String(laborUpdate.params[1])).fields?.确认工费状态, '报价处理')
   assert.equal(queries.some((item) => item.sql.includes('INSERT INTO supplier_contracts')), true)
 })
+
+test('reuses the original local labor after an issued contract and merges later duplicate chains', async () => {
+  const queries: Array<{ sql: string; params?: unknown[] }> = []
+  const result = await ensureLocalLaborRecord(
+    mockClient({
+      query: async (sql, params) => {
+        queries.push({ sql, params })
+        if (sql.includes('SELECT id, name FROM users')) return { rows: [{ id: 'user-quoter', name: '报价员' }] }
+        if (sql.includes('pg_advisory_xact_lock')) return { rows: [] }
+        // The old implementation excluded issued contracts and therefore sees
+        // no existing row. The fixed implementation must inspect the complete
+        // local chain and choose the earliest quote.
+        if (sql.includes("COALESCE(pq.contract_status, '') NOT IN ('已下发', '已变更')")) return { rows: [] }
+        if (sql.includes('FROM production_quotes pq') && sql.includes('production_order_id = $1')) return {
+          rows: [
+            {
+              id: 'pq-original', labor_id: 'labor-original', contract_id: 'contract-original',
+              contract_status: '已下发', created_at: '2026-11-09T00:00:00.000Z',
+              quote_payload: { fields: { 工费: 46, 报价备注: '原报价' } },
+              labor_snapshot: { fields: { 工费: 46, 确认工费状态: '退回跟单' } },
+              contract_payload: { fields: { 工费: 46, 合同状态: '已下发' } },
+            },
+            {
+              id: 'pq-duplicate', labor_id: 'labor-duplicate', contract_id: 'contract-duplicate',
+              contract_status: '已下发', created_at: '2026-11-12T00:00:00.000Z',
+              quote_payload: { fields: { 工费: 43, 报价备注: '重复报价' } },
+              labor_snapshot: { fields: { 工费: 43, 确认工费状态: '审核通过' } },
+              contract_payload: { fields: { 工费: 43, 合同状态: '已下发' } },
+            },
+          ],
+        }
+        return { rows: [] }
+      },
+    }),
+    {
+      ...input,
+      order: {
+        ...input.order,
+        payload: { ...input.order.payload, workflowEntry: 'labor', followerSku: 'NEW-FOLLOWER-SKU', followerRequirements: '重新提交的生产要求' },
+      },
+      preserveSavedDrafts: true,
+    },
+  )
+
+  assert.deepEqual(result, { productionQuoteId: 'pq-original', laborId: 'labor-original' })
+  assert.equal(queries.some((item) => item.sql.includes('INSERT INTO production_quotes')), false)
+  assert.equal(queries.some((item) => item.sql.includes('UPDATE production_quotes') && item.params?.[0] === 'pq-original'), true)
+  assert.equal(queries.some((item) => item.sql.includes('UPDATE production_quotes') && item.params?.[0] === 'pq-duplicate'), true)
+  assert.equal(queries.some((item) => item.sql.includes('UPDATE labor_fee_confirmations') && item.params?.[0] === 'labor-duplicate'), true)
+  assert.equal(queries.some((item) => item.sql.includes('UPDATE supplier_contracts') && item.params?.[0] === 'contract-duplicate'), true)
+  const quoteUpdate = queries.find((item) => item.sql.includes('UPDATE production_quotes') && item.sql.includes('effective_quoter_union_id'))
+  const fields = JSON.parse(String(quoteUpdate?.params?.[4])) as Record<string, unknown>
+  assert.equal(fields.工费, 46)
+  assert.equal(fields.报价备注, '原报价')
+  assert.equal(fields.SKU, 'NEW-FOLLOWER-SKU')
+  assert.equal(fields.生产要求, '重新提交的生产要求')
+  assert.equal(fields.供应商, input.supplierName)
+})
+
+test('marks the original labor confirmation void when the follower skips labor after a return', async () => {
+  const queries: Array<{ sql: string; params?: unknown[] }> = []
+  const result = await ensureLocalLaborRecord(
+    mockClient({
+      query: async (sql, params) => {
+        queries.push({ sql, params })
+        if (sql.includes('SELECT id, name FROM users')) return { rows: [{ id: 'user-quoter', name: '报价员' }] }
+        if (sql.includes('pg_advisory_xact_lock')) return { rows: [] }
+        if (sql.includes('FROM production_quotes pq') && sql.includes('production_order_id = $1')) return {
+          rows: [{
+            id: 'pq-original', labor_id: 'labor-original', contract_id: 'contract-original',
+            contract_status: '已下发', created_at: '2026-11-09T00:00:00.000Z',
+            quote_payload: { fields: { 工费: 46 } },
+            labor_snapshot: { fields: { 工费: 46, 确认工费状态: '退回跟单' } },
+            contract_payload: { fields: { 合同状态: '已下发' } },
+          }],
+        }
+        return { rows: [] }
+      },
+    }),
+    { ...input, needLaborConfirmation: false, preserveSavedDrafts: true },
+  )
+
+  assert.deepEqual(result, { productionQuoteId: 'pq-original', laborId: null })
+  assert.equal(queries.some((item) => item.sql.includes('INSERT INTO production_quotes')), false)
+  const voidLabor = queries.find((item) => item.sql.includes('UPDATE labor_fee_confirmations') && item.sql.includes('deleted_at'))
+  assert.equal(voidLabor?.params?.[0], 'labor-original')
+  assert.match(String(voidLabor?.sql), /status = '作废'/)
+  assert.equal(queries.some((item) => item.sql.includes('INSERT INTO supplier_contracts')), true)
+})

@@ -9,13 +9,21 @@ import { registerProductionOrderSaveRoute } from './production-order-save.js'
 
 const id = '8dbd52ce-798c-4a92-9cf8-44a57bdf11e1'
 
-async function fixture(t: test.TestContext, createMethod: 'manual' | 'quote_system', status = '待提交CAD', role = 'order_follower', handler = 'follower-union') {
+async function fixture(
+  t: test.TestContext,
+  createMethod: 'manual' | 'quote_system',
+  status = '待提交CAD',
+  role = 'order_follower',
+  handler = 'follower-union',
+  orderType = '大货',
+  payloadOverrides: Record<string, unknown> = {},
+) {
   const queries: Array<{ sql: string; values?: unknown[] }> = []
   const row = {
     id, feishu_record_id: createMethod === 'quote_system' ? 'remote-record' : null, create_method: createMethod,
     cad_result: null, void_status: null, remake_result: null, handler_union_id: handler,
-    salesperson_union_id: 'sales-union', workflow_status: status, sku: 'BUSINESS-SKU', created_at: '2026-10-30T00:00:00Z',
-    payload: { origin: 'test', needsCadConfirmation: true, followerSku: 'FOLLOWER-SKU', followerRequirements: '原要求', remark: '保留业务备注' },
+    salesperson_union_id: 'sales-union', workflow_status: status, order_type: orderType, sku: 'BUSINESS-SKU', created_at: '2026-10-30T00:00:00Z',
+    payload: { origin: 'test', needsCadConfirmation: true, followerSku: 'FOLLOWER-SKU', followerRequirements: '原要求', remark: '保留业务备注', ...payloadOverrides },
   }
   const query = async (sql: string, values?: unknown[]) => {
     queries.push({ sql, values })
@@ -31,7 +39,13 @@ async function fixture(t: test.TestContext, createMethod: 'manual' | 'quote_syst
   await app.register(multipart)
   await registerProductionOrderSaveRoute(app, loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', PRODUCTION_WORKSPACE_TEST_ONLY: 'true' }), pool)
   t.after(() => app.close())
-  return { queries, row, save: () => app.inject({ method: 'PATCH', url: '/api/production-workspace/' + id, headers: { cookie: 'test_session=test' }, payload: { followerRequirements: '修改后的跟单要求' } }) }
+  return {
+    queries,
+    row,
+    save: (body: unknown = { followerRequirements: '修改后的跟单要求' }) => app.inject({
+      method: 'PATCH', url: '/api/production-workspace/' + id, headers: { cookie: 'test_session=test' }, payload: body,
+    }),
+  }
 }
 
 for (const handler of ['follower-union', 'other-follower']) {
@@ -71,4 +85,21 @@ test('requirements PATCH still rejects a record that already entered labor confi
   assert.equal(response.json().error, 'production_order_follower_fields_locked')
   assert.ok(f.queries.some(({ sql }) => sql === 'ROLLBACK'))
   assert.ok(!f.queries.some(({ sql }) => sql.startsWith('UPDATE production_orders') || sql === 'COMMIT'))
+})
+
+test('串珠款 follower SKU save completes the order and skips every later workflow node', async (t) => {
+  const f = await fixture(t, 'manual', '待跟单填写SKU', 'order_follower', 'follower-union', '串珠款', {
+    followerSku: '',
+    followerRequirements: '',
+    needsCadConfirmation: false,
+    needsMold: false,
+  })
+  const response = await f.save({ followerSku: 'BEAD-001' })
+  assert.equal(response.statusCode, 200, response.body)
+  const update = f.queries.find(({ sql }) => sql.startsWith('UPDATE production_orders'))!
+  const payload = update.values?.[1] as Record<string, unknown>
+  assert.equal(payload.followerSku, 'BEAD-001')
+  assert.ok(update.sql.includes('workflow_status'))
+  assert.ok(update.values?.includes('已完成'))
+  assert.ok(f.queries.some(({ sql }) => sql === 'COMMIT'))
 })

@@ -23,6 +23,11 @@ export function productionActionReasonRequired(action: ProductionAction, extra?:
 }
 
 function resolvedStatus(state: ProductionWorkflowState): ProductionWorkflowStatus {
+  if (state.orderType === '串珠款') {
+    if (!state.handlerUnionId?.trim()) return '待指派跟单员'
+    if (state.hasFollowerSku) return '已完成'
+    return state.workflowStatus === '已完成' ? '已完成' : '待跟单填写SKU'
+  }
   if (productionSameOwnerSupplierStep(state.workflowStatus, state.salespersonUnionId, state.handlerUnionId)) return '待确认供应商'
   if (state.createMethod !== 'sample_to_bulk' && state.workflowStatus === '待确认供应商' && state.needsCadConfirmation !== false && !state.cadResult?.trim()) return '待提交CAD'
   const normalized = normalizeProductionStatus(state.workflowStatus ?? '')
@@ -124,7 +129,10 @@ export function productionNextStatus(action: ProductionAction, extra?: string, o
   if (action === 'mark_shipped') return '已完成'
   // 指派跟单后必须先经过 CAD 提交和业务确认；是否已有附件不改变流程节点。
   // `sample_to_bulk` 复制单不经过此动作，它在创建时已沿用已确认的 CAD 结果。
-  if (action === 'confirm_order') return orderType ? needsCadConfirmation ? '待提交CAD' : '待确认供应商' : null
+  if (action === 'confirm_order') {
+    if (orderType === '串珠款') return '待跟单填写SKU'
+    return orderType ? needsCadConfirmation ? '待提交CAD' : '待确认供应商' : null
+  }
   return null
 }
 

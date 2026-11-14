@@ -130,6 +130,7 @@ export const productionSalePriceRmbNumberSql = productionNumericSql(productionSa
 
 export const productionListOrderTypeSql = `COALESCE(po.order_type,
     CASE
+      WHEN po.payload->'orderType' @> '"串珠款"'::jsonb OR po.payload->'orderType' @> '["串珠款"]'::jsonb THEN '串珠款'
       WHEN po.payload->'orderType' @> '"大货"'::jsonb OR po.payload->'orderType' @> '["大货"]'::jsonb THEN '大货'
       WHEN po.payload->'orderType' @> '"样品"'::jsonb OR po.payload->'orderType' @> '["样品"]'::jsonb THEN '样品'
     END, '')`

@@ -72,6 +72,7 @@ export function mapProductionListRow(row: ProductionListRow, input: { roles: Set
   const visibleFollowerSku = canSeeFollowerSku ? row.follower_sku : null
   const orderType = row.order_type
     || (Array.isArray(row.payload_order_type) && row.payload_order_type.includes('大货') ? '大货' : null)
+    || (Array.isArray(row.payload_order_type) && row.payload_order_type.includes('串珠款') ? '串珠款' : null)
     || (Array.isArray(row.payload_order_type) && row.payload_order_type.includes('样品') ? '样品' : null)
   const state = {
     createMethod: row.create_method,
@@ -84,6 +85,7 @@ export function mapProductionListRow(row: ProductionListRow, input: { roles: Set
     contractExportedAt: row.contract_status === '已下发' || row.contract_status === '已变更' ? row.created_at : null,
     contractPreviouslyIssued: row.contract_previously_issued,
     isLocalProduction: row.feishu_record_id == null,
+    hasFollowerSku: Boolean(row.follower_sku?.trim()),
     relatedQuoteAmbiguous: row.related_quote_ambiguous,
     handlerUnionId: row.handler_union_id,
     salespersonUnionId: row.salesperson_union_id,

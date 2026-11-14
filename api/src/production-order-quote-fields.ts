@@ -15,7 +15,7 @@ export const quoteOrderFieldsSchema = z.object({
   mabangOrder: z.string().trim().max(200).optional().default(''),
   sku: z.string().trim().max(200).optional().default(''),
   productionRequirements: z.string().trim().max(8_000).optional().default(''),
-  orderType: z.array(z.enum(['样品', '大货'])).max(1).optional().default([]),
+  orderType: z.array(z.enum(['样品', '大货', '串珠款'])).max(1).optional().default([]),
   needsCadConfirmation: z.boolean().optional(),
   needsMold: z.boolean().optional(),
   urgency: z.enum(['紧急', '正常交期']).or(z.literal('')).optional().default(''),
@@ -37,7 +37,7 @@ export const orderSchema = quoteOrderFieldsSchema.superRefine((input, context) =
   if (!input.orderType.length) {
     context.addIssue({ code: 'custom', path: ['orderType'], message: 'production_order_type_required' })
   }
-  if (input.orderType[0] && input.needsCadConfirmation === undefined) {
+  if (input.orderType[0] && input.orderType[0] !== '串珠款' && input.needsCadConfirmation === undefined) {
     context.addIssue({ code: 'custom', path: ['needsCadConfirmation'], message: 'production_order_needs_cad_confirmation_required' })
   }
   if (input.orderType[0] === '大货' && input.needsMold === undefined) {
@@ -45,7 +45,7 @@ export const orderSchema = quoteOrderFieldsSchema.superRefine((input, context) =
   }
 }).transform((input) => ({
   ...input,
-  needsCadConfirmation: input.needsCadConfirmation ?? true,
+  needsCadConfirmation: input.orderType[0] === '串珠款' ? false : input.needsCadConfirmation ?? true,
   needsMold: input.orderType[0] === '样品' ? false : input.needsMold ?? false,
 }))
 

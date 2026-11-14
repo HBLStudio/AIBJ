@@ -154,6 +154,7 @@ export function productionCustomExportCells(
     shipped: source.shipped,
     contractExportedAt: issued ? source.createdAt : null,
     handlerUnionId: source.handlerUnionId,
+    hasFollowerSku: Boolean(source.followerSku?.trim()),
     orderQuantity: null,
     workflowStatus: source.workflowStatus,
     laborStatus: source.laborStatus,

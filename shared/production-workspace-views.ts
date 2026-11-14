@@ -3,14 +3,14 @@ import { productionSameOwnerSupplierStepSql } from './production-field-editing.j
 export const PRODUCTION_VIEWS = ['all', 'todo', 'assign', 'cad_submit', 'cad', 'supplier', 'sample', 'follow', 'product_media', 'mold_media', 'mold_confirm', 'remake', 'done', 'inbound', 'returned', 'void'] as const
 export type ProductionView = (typeof PRODUCTION_VIEWS)[number]
 
-export const PRODUCTION_CATEGORIES = ['bulk', 'sample_order', 'manual', 'system'] as const
+export const PRODUCTION_CATEGORIES = ['bulk', 'sample_order', 'bead', 'manual', 'system'] as const
 export type ProductionCategory = (typeof PRODUCTION_CATEGORIES)[number]
 
 export const productionViewStatuses: Record<Exclude<ProductionView, 'all'>, readonly string[]> = {
   // The role-aware predicate for this view is added by the API route. This
   // union keeps the shared view helpers total for callers that only have a
   // workflow state and no current-user role context.
-  todo: ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '待提交模具影像', '待确认模具影像', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废'],
+  todo: ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '待跟单填写SKU', '待提交模具影像', '待确认模具影像', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废'],
   assign: ['待指派跟单员'],
   cad_submit: ['待提交CAD'],
   cad: ['待确认CAD'],
@@ -42,6 +42,7 @@ export function productionStatusDisplayLabel(status: string, orderType?: string 
     待提交CAD: '跟单提交CAD',
     待确认CAD: '业务确认CAD',
     待确认供应商: '跟单确认供应商',
+    待跟单填写SKU: '跟单填写SKU',
     工费确认中: '等待工费审核',
     待合同下单: '等待合同下单',
     待重新做判断: '跟单确认是否重做',
@@ -68,6 +69,8 @@ export function productionVoidSql(alias = 'po') {
 
 export function productionDoneSql(alias = 'po') {
   return `(COALESCE(${alias}.workflow_status, '') = '已完成' OR (NOT ${productionVoidSql(alias)} AND (
+  (${alias}.order_type = '串珠款' AND NULLIF(BTRIM(COALESCE(${alias}.payload->>'followerSku', ${alias}.payload #>> '{fields,SKU(跟单提供)}', '')), '') IS NOT NULL)
+  OR
   (${alias}.order_type = '大货' AND EXISTS (
      SELECT 1 FROM production_quotes pq
       WHERE pq.production_record_id = ${alias}.feishu_record_id AND pq.deleted_at IS NULL
@@ -103,6 +106,13 @@ export function isProductionCategory(value: string): value is ProductionCategory
 
 /** Category filters used by the production workspace; Excel-created rows are already hidden from this workspace. */
 export function productionCategorySql(category: ProductionCategory, alias = 'po') {
+  if (category === 'bead') {
+    return `(COALESCE(${alias}.order_type, CASE
+      WHEN ${alias}.payload->'orderType' @> '"串珠款"'::jsonb OR ${alias}.payload->'orderType' @> '["串珠款"]'::jsonb THEN '串珠款'
+      WHEN ${alias}.payload->'orderType' @> '"大货"'::jsonb OR ${alias}.payload->'orderType' @> '["大货"]'::jsonb THEN '大货'
+      WHEN ${alias}.payload->'orderType' @> '"样品"'::jsonb OR ${alias}.payload->'orderType' @> '["样品"]'::jsonb THEN '样品'
+    END, '') = '串珠款')`
+  }
   if (category === 'bulk') {
     return `(COALESCE(${alias}.order_type, CASE
       WHEN ${alias}.payload->'orderType' @> '"大货"'::jsonb OR ${alias}.payload->'orderType' @> '["大货"]'::jsonb THEN '大货'

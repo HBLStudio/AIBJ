@@ -77,7 +77,8 @@
     "db:import-k-gold-plain-chains": "tsx scripts/import-k-gold-plain-chains.ts",
     "db:sync-notifications": "tsx scripts/sync-feishu-notifications.ts",
     "db:sync-feishu-sync-events": "tsx scripts/sync-feishu-sync-events.ts",
-    "db:seed-test-quote": "tsx scripts/seed-test-quote.ts"
+    "db:seed-test-quote": "tsx scripts/seed-test-quote.ts",
+    "db:merge-local-labor-chains": "tsx scripts/merge-local-labor-chains-20261113.ts"
   },
   "dependencies": {
     "dotenv": "^17.2.1",

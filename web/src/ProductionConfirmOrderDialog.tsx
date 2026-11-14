@@ -28,8 +28,8 @@ export function ProductionConfirmOrderDialog({
   busy: boolean
   actionError?: string | null
   onCancel?: () => void
-  onConfirm: (input: { orderType: '样品' | '大货'; orderQuantity: number; handlerId: string; urgency: '紧急' | '正常交期'; needsCadConfirmation?: boolean; needsMold?: boolean }) => void | Promise<void>
-  onSaveDraft?: (input: { orderType: '样品' | '大货'; orderQuantity: number; urgency: '紧急' | '正常交期'; needsCadConfirmation?: boolean; needsMold?: boolean }) => void | Promise<void>
+  onConfirm: (input: { orderType: '样品' | '大货' | '串珠款'; orderQuantity: number; handlerId: string; urgency: '紧急' | '正常交期'; needsCadConfirmation?: boolean; needsMold?: boolean }) => void | Promise<void>
+  onSaveDraft?: (input: { orderType: '样品' | '大货' | '串珠款'; orderQuantity: number; urgency: '紧急' | '正常交期'; needsCadConfirmation?: boolean; needsMold?: boolean }) => void | Promise<void>
   actionHost?: HTMLElement | null
   assignmentOnly?: boolean
   deferredWorkflowChoices?: boolean
@@ -38,7 +38,7 @@ export function ProductionConfirmOrderDialog({
 }) {
   const [handlers, setHandlers] = useState<Handler[]>([])
   const [handlerId, setHandlerId] = useState(() => initialValues.handlerId ?? '')
-  const [orderType, setOrderType] = useState<'' | '样品' | '大货'>(() => initialValues.orderType === '样品' || initialValues.orderType === '大货' ? initialValues.orderType : deferredWorkflowChoices ? '' : '样品')
+  const [orderType, setOrderType] = useState<'' | '样品' | '大货' | '串珠款'>(() => initialValues.orderType === '样品' || initialValues.orderType === '大货' || initialValues.orderType === '串珠款' ? initialValues.orderType : deferredWorkflowChoices ? '' : '样品')
   const [needsCadConfirmation, setNeedsCadConfirmation] = useState<boolean | null>(() => initialValues.needsCadConfirmation ?? (deferredWorkflowChoices ? null : true))
   const [needsMold, setNeedsMold] = useState<boolean | null>(() => initialValues.needsMold ?? (deferredWorkflowChoices ? null : false))
   const [urgency, setUrgency] = useState<'紧急' | '正常交期'>(() => initialValues.urgency === '紧急' ? '紧急' : '正常交期')
@@ -46,7 +46,7 @@ export function ProductionConfirmOrderDialog({
   const [error, setError] = useState('')
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [loadFailed, setLoadFailed] = useState(false)
-  useProductionWorkflowPreview(assignmentOnly ? null : { orderType: orderType || null, needsCadConfirmation, needsMold: orderType === '大货' ? needsMold : false })
+  useProductionWorkflowPreview(assignmentOnly || orderType === '串珠款' ? null : { orderType: orderType || null, needsCadConfirmation, needsMold: orderType === '大货' ? needsMold : false })
 
   useEffect(() => {
     let active = true
@@ -63,13 +63,13 @@ export function ProductionConfirmOrderDialog({
     if (invalidQuantity) { setError('数量必须是有效的非负数字。'); return }
     if (!draft && !handlers.some((person) => person.unionId === handlerId)) { setError('请选择有效的跟单员。'); return }
     if (!orderType) { setError(manualProductionErrorMessages.production_order_type_required); return }
-    if (!assignmentOnly) {
+    if (!assignmentOnly && orderType !== '串珠款') {
       if (needsCadConfirmation === null) { setError(manualProductionErrorMessages.production_order_needs_cad_confirmation_required); return }
       if (orderType === '大货' && needsMold === null) { setError(manualProductionErrorMessages.production_order_needs_mold_required); return }
     }
     setError('')
     const input = { orderType, orderQuantity: Number(orderQuantity), handlerId, urgency,
-      ...(!assignmentOnly ? { needsCadConfirmation: needsCadConfirmation!, needsMold: orderType === '大货' ? needsMold! : false } : {}),
+      ...(!assignmentOnly ? { needsCadConfirmation: orderType === '串珠款' ? false : needsCadConfirmation!, needsMold: orderType === '大货' ? needsMold! : false } : {}),
     }
     if (draft) void onSaveDraft?.(input)
     else void onConfirm(input)
@@ -85,13 +85,13 @@ export function ProductionConfirmOrderDialog({
           </UiButton></>)
 
   const required = [Boolean(orderType), !invalidQuantity, Boolean(handlerId)]
-  if (!assignmentOnly) { required.push(needsCadConfirmation !== null); if (orderType === '大货') required.push(needsMold !== null) }
+  if (!assignmentOnly && orderType !== '串珠款') { required.push(needsCadConfirmation !== null); if (orderType === '大货') required.push(needsMold !== null) }
   const fields: ProductionAssignmentFields = {
-    orderType: <fieldset className="min-w-0 text-sm text-[#52645c]"><legend>订单类型 <span className="text-danger">*</span></legend><ChoiceGroup ariaLabel="订单类型" value={orderType || null} options={[{ label: '样品', value: '样品' }, { label: '大货', value: '大货' }]} onChange={(value) => { setOrderType(value); if (deferredWorkflowChoices) setNeedsMold(null); setError('') }} /></fieldset>,
+    orderType: <fieldset className="min-w-0 text-sm text-[#52645c]"><legend>订单类型 <span className="text-danger">*</span></legend><ChoiceGroup ariaLabel="订单类型" value={orderType || null} options={[{ label: '样品', value: '样品' }, { label: '大货', value: '大货' }, { label: '串珠款', value: '串珠款' }]} onChange={(value) => { setOrderType(value); if (deferredWorkflowChoices || value === '串珠款') setNeedsMold(null); if (value === '串珠款') setNeedsCadConfirmation(false); else if (deferredWorkflowChoices) setNeedsCadConfirmation(null); setError('') }} /></fieldset>,
     urgency: <fieldset className="min-w-0 text-sm text-[#52645c]"><legend>紧急程度</legend><ChoiceGroup ariaLabel="紧急程度" value={urgency} options={[{ label: '紧急', value: '紧急' }, { label: '正常交期', value: '正常交期' }]} onChange={setUrgency} /></fieldset>,
     quantity: <label className="block min-w-0 text-sm text-[#52645c]">下单数量 <span className="text-danger">*</span><input aria-label="下单数量" type="number" min="0" step="any" value={orderQuantity} onChange={(event) => setOrderQuantity(event.target.value)} className="mt-2 h-11 w-full rounded-lg border border-[#cbdad5] bg-white px-3 text-sm text-[#30434a] outline-none focus:border-[#087f68] focus:ring-2 focus:ring-[#087f68]/10" /></label>,
     handler: <div className="min-w-0 text-sm text-[#52645c]"><span className="mb-2 block">跟单员 <span className="text-danger">*</span></span><PersonPicker disabled={busy} options={handlers} value={handlerId} onChange={setHandlerId} ariaLabel="跟单员" emptyLabel="请选择跟单员" zIndex={140} /></div>,
-    cad: <fieldset disabled={busy} className="min-w-0 text-sm text-[#52645c]"><legend>需要确认 CAD <span className="text-danger">*</span></legend><ChoiceGroup ariaLabel="需要确认 CAD" value={needsCadConfirmation} options={[{ label: '需要', value: true }, { label: '不需要', value: false }]} onChange={(value) => { setNeedsCadConfirmation(value); setError('') }} /></fieldset>,
+    cad: orderType === '串珠款' ? <p className="min-w-0 rounded-md bg-[#f1faf6] px-3 py-2 text-sm leading-6 text-[#426156]">串珠款无需 CAD 和版种流程，跟单填写 SKU 后结束。</p> : <fieldset disabled={busy} className="min-w-0 text-sm text-[#52645c]"><legend>需要确认 CAD <span className="text-danger">*</span></legend><ChoiceGroup ariaLabel="需要确认 CAD" value={needsCadConfirmation} options={[{ label: '需要', value: true }, { label: '不需要', value: false }]} onChange={(value) => { setNeedsCadConfirmation(value); setError('') }} /></fieldset>,
     mold: orderType === '大货' ? <fieldset disabled={busy} className="min-w-0 text-sm text-[#52645c]"><legend>需要确认版种 <span className="text-danger">*</span></legend><ChoiceGroup ariaLabel="需要确认版种" value={needsMold} options={[{ label: '需要', value: true }, { label: '不需要', value: false }]} onChange={(value) => { setNeedsMold(value); setError('') }} /></fieldset> : null,
     completed: required.filter(Boolean).length, total: required.length,
   }

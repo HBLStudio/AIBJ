@@ -179,6 +179,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       contractExportedAt: row.contract_exported_at,
       contractPreviouslyIssued: row.contract_previously_issued,
       isLocalProduction: row.feishu_record_id == null,
+      hasFollowerSku: Boolean(typeof payload.followerSku === 'string' && payload.followerSku.trim()),
       relatedQuoteAmbiguous: row.related_quote_ambiguous,
       handlerUnionId: row.handler_union_id || (typeof payload.handlerId === 'string' ? payload.handlerId : null),
       salespersonUnionId: row.salesperson_union_id,

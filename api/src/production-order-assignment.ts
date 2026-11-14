@@ -25,7 +25,13 @@ export async function assignProductionHandler(
   if (!assignmentOnly) {
     if (!input.orderType || !isProductionOrderType(input.orderType)) throw Object.assign(new Error('production_order_type_invalid'), { statusCode: 400 })
     if (input.urgency && !isProductionUrgency(input.urgency)) throw Object.assign(new Error('production_order_urgency_invalid'), { statusCode: 400 })
-    updateProductionAssignmentWorkflow(payload, input)
+    if (input.orderType === '串珠款') {
+      payload.needsCadConfirmation = false
+      payload.needsMold = false
+      delete payload.workflowChoicesDeferred
+    } else {
+      updateProductionAssignmentWorkflow(payload, input)
+    }
     column.order_type = input.orderType
     payload.orderType = [input.orderType]
     payload.urgency = input.urgency || payload.urgency

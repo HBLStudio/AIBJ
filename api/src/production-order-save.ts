@@ -208,6 +208,7 @@ async function saveProductionWorkspaceRecord(
       id: string
       feishu_record_id: string | null
       create_method: string
+      order_type: string | null
       cad_result: string | null
       void_status: string | null
       remake_result: string | null
@@ -219,7 +220,7 @@ async function saveProductionWorkspaceRecord(
       created_at: string | Date
       final_confirmation_from_cad?: boolean
     }>(
-      `SELECT po.id, po.feishu_record_id, po.create_method, po.cad_result, po.void_status, po.remake_result, po.handler_union_id, po.salesperson_union_id, po.workflow_status, po.payload, po.sku, po.created_at, ${productionFinalFromCadSql()} AS final_confirmation_from_cad
+      `SELECT po.id, po.feishu_record_id, po.create_method, po.order_type, po.cad_result, po.void_status, po.remake_result, po.handler_union_id, po.salesperson_union_id, po.workflow_status, po.payload, po.sku, po.created_at, ${productionFinalFromCadSql()} AS final_confirmation_from_cad
          FROM production_orders po
         WHERE po.id = $1 AND po.deleted_at IS NULL AND po.create_method <> 'excel'
           AND (NOT $2::boolean OR po.payload->>'origin' = 'test')
@@ -349,6 +350,10 @@ async function saveProductionWorkspaceRecord(
     if (input.mabangOrder !== undefined) removed.payload.fields = { ...payloadRecord(removed.payload.fields), 马帮订单: input.mabangOrder }
     const nextPayload = mergeProductionWorkspaceAttachments(removed.payload, uploadedMeta, input.attachmentModes)
     mirrorExplicitAttachmentFields(nextPayload, input.attachmentModes)
+    const nextPayloadRecord = payloadRecord(nextPayload)
+    const beadCompleted = row.order_type === '串珠款'
+      && typeof nextPayloadRecord.followerSku === 'string'
+      && nextPayloadRecord.followerSku.trim().length > 0
     const feishuFields = { ...patch.fields, ...businessPatch.fields }
     Object.assign(feishuFields, syncProductionDesignSources(nextPayload, sourceSync, row.sku))
     Object.assign(feishuFields, syncProductionFinalCad(nextPayload, finalFromCad))
@@ -363,12 +368,16 @@ async function saveProductionWorkspaceRecord(
       values.push(input.sku)
       assignments.push(`sku = $${values.length}`)
     }
+    if (beadCompleted) {
+      values.push('已完成')
+      assignments.push(`workflow_status = $${values.length}`)
+    }
     await client.query(`UPDATE production_orders SET ${assignments.join(', ')} WHERE id = $1`, values)
     await client.query(
       `INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source, id)
        VALUES ($1, $2, 'production_order.fields.save', 'production_order', $3, $4, $5, 'web', COALESCE($6::uuid, gen_random_uuid()))`,
       [session.userId, session.actingAsRole ?? null, orderId, { ...removed.beforePayload, sku: row.sku },
-        { ...nextPayload, sku: input.sku ?? row.sku, ...(input.mutation ? { _attachmentMutation: input.mutation } : {}) },
+        { ...nextPayload, sku: input.sku ?? row.sku, ...(beadCompleted ? { workflowStatus: '已完成' } : {}), ...(input.mutation ? { _attachmentMutation: input.mutation } : {}) },
         input.attachmentMutationId ?? null],
     )
     await enqueueProductionUpdate(client, orderId, row.feishu_record_id, feishuFields)

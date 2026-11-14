@@ -24,6 +24,18 @@ type LocalLaborInput = {
   preserveSavedDrafts?: boolean
 }
 
+type LocalLaborChainRow = {
+  id: string
+  labor_id: string | null
+  contract_id: string | null
+  linked_quote_id?: string | null
+  contract_status: string | null
+  created_at: Date | string
+  quote_payload?: unknown
+  labor_snapshot?: unknown
+  contract_payload?: unknown
+}
+
 function objectValue(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? { ...value as Record<string, unknown> } : {}
 }
@@ -79,6 +91,54 @@ function localFields(input: LocalLaborInput, quoterName: string | null) {
   }
 }
 
+async function mergeDuplicateLocalLaborChains(
+  client: Pick<PoolClient, 'query'>,
+  orderId: string,
+  primary: LocalLaborChainRow,
+  duplicates: LocalLaborChainRow[],
+) {
+  if (!duplicates.length) return
+  for (const duplicate of duplicates) {
+    if (duplicate.labor_id) {
+      await client.query(
+        `UPDATE labor_fee_confirmations
+            SET deleted_at = now()
+          WHERE id = $1 AND deleted_at IS NULL`,
+        [duplicate.labor_id],
+      )
+    }
+    if (duplicate.contract_id) {
+      await client.query(
+        `UPDATE supplier_contracts
+            SET deleted_at = now()
+          WHERE id = $1 AND deleted_at IS NULL`,
+        [duplicate.contract_id],
+      )
+    }
+    await client.query(
+      `UPDATE production_quotes
+          SET deleted_at = now()
+        WHERE id = $1 AND deleted_at IS NULL`,
+      [duplicate.id],
+    )
+  }
+  await client.query(
+    `INSERT INTO audit_logs
+      (action, entity_type, entity_id, before_value, after_value, source)
+     VALUES ('local_labor.merge', 'production_order', $1, $2, $3, 'system')`,
+    [
+      orderId,
+      JSON.stringify({
+        primaryQuoteId: primary.id,
+        duplicateQuoteIds: duplicates.map((row) => row.id),
+        duplicateLaborIds: duplicates.map((row) => row.labor_id).filter(Boolean),
+        duplicateContractIds: duplicates.map((row) => row.contract_id).filter(Boolean),
+      }),
+      JSON.stringify({ currentQuoteId: primary.id, mergedAt: new Date().toISOString() }),
+    ],
+  )
+}
+
 export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, input: LocalLaborInput) {
   const quoter = await client.query<{ id: string; name: string | null }>(
     'SELECT id, name FROM users WHERE feishu_union_id = $1 AND is_active = true LIMIT 1',
@@ -87,19 +147,23 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
   let fields: Record<string, unknown> = localFields(input, quoter.rows[0]?.name ?? null)
   const laborStatus = input.needLaborConfirmation ? '报价处理' : '审核通过'
   await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [input.order.id])
-  const existing = await client.query<{ id: string; labor_id: string | null; linked_quote_id?: string | null; contract_status: string | null; quote_payload?: unknown; labor_snapshot?: unknown; contract_payload?: unknown }>(
-    `SELECT pq.id, l.id AS labor_id, l.quote_id AS linked_quote_id, pq.contract_status, pq.payload AS quote_payload, l.snapshot AS labor_snapshot, c.payload AS contract_payload
+  const existing = await client.query<LocalLaborChainRow>(
+    `SELECT pq.id, l.id AS labor_id, c.id AS contract_id, l.quote_id AS linked_quote_id,
+            pq.contract_status, pq.created_at, pq.payload AS quote_payload,
+            l.snapshot AS labor_snapshot, c.payload AS contract_payload
        FROM production_quotes pq
        LEFT JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id AND l.deleted_at IS NULL
        LEFT JOIN supplier_contracts c ON c.production_quote_id = pq.id AND c.deleted_at IS NULL
       WHERE pq.production_order_id = $1 AND pq.deleted_at IS NULL
-        AND COALESCE(pq.contract_status, '') NOT IN ('已下发', '已变更')
-      ORDER BY pq.updated_at DESC, pq.id DESC
-      LIMIT 1
+        AND pq.source_base_token = 'local'
+        AND pq.source_table_id = 'production_orders'
+        AND pq.feishu_record_id IS NULL
+      ORDER BY pq.created_at ASC, pq.id ASC
       FOR UPDATE OF pq`,
     [input.order.id],
   )
   const existingQuote = existing.rows[0]
+  if (existingQuote) await mergeDuplicateLocalLaborChains(client, input.order.id, existingQuote, existing.rows.slice(1))
   const savedRelatedId = payloadFieldText(objectValue(objectValue(existingQuote?.quote_payload).fields).关联报价ID)?.trim()
     || payloadFieldText(objectValue(objectValue(existingQuote?.labor_snapshot).fields).关联报价ID)?.trim()
   const quoteLookupId = savedRelatedId || input.order.quoteId?.trim()
@@ -217,10 +281,11 @@ export async function ensureLocalLaborRecord(client: Pick<PoolClient, 'query'>, 
   } else if (!input.needLaborConfirmation && laborId) {
     await client.query(
       `UPDATE labor_fee_confirmations
-          SET status = '审核通过', snapshot = $2, owner_id = $3, quote_id = $4, version = version + 1, urgent_at = NULL, sync_status = 'synced'
+          SET status = '作废', deleted_at = now(), version = version + 1, urgent_at = NULL
         WHERE id = $1 AND deleted_at IS NULL`,
-      [laborId, JSON.stringify({ fields }), quoter.rows[0]?.id ?? null, linkedQuoteId],
+      [laborId],
     )
+    laborId = null
   }
   if (sampleMatch && productionQuoteId) {
     await client.query(

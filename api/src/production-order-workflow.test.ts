@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { productionColumnFilterExpressions, productionCreateMethodLabelSql, productionStatusFilterOptions, productionStatusFilterSql } from './production-order-list-query.js'
 import {
+  PRODUCTION_CATEGORIES,
   exclusiveOrderType,
   inferProductionCreateMethod,
   inferProductionWorkflowStatus,
@@ -28,6 +29,7 @@ import {
   productionViewActions,
   productionWorkspaceVisibleSql,
 } from '../../shared/production-order-workflow.js'
+import { productionCategorySql } from '../../shared/production-workspace-views.js'
 
 const openCad: Parameters<typeof inferProductionWorkflowStatus>[0] = {
   createMethod: 'quote_system',
@@ -59,6 +61,12 @@ test('order type is exclusive 样品 or 大货', () => {
   assert.equal(exclusiveOrderType(null), null)
 })
 
+test('串珠款 is a supported order type with a dedicated category', () => {
+  assert.equal(exclusiveOrderType(['串珠款']), '串珠款')
+  assert.equal((PRODUCTION_CATEGORIES as readonly string[]).includes('bead'), true)
+  assert.match(productionCategorySql('bead' as never, 'orders'), /orders\.order_type.*串珠款/s)
+})
+
 test('new quote/manual orders wait for handler assignment; excel and price increase skip CAD', () => {
   assert.equal(productionInitialWorkflowStatus('manual'), '待指派跟单员')
   assert.equal(productionInitialWorkflowStatus('quote_system'), '待指派跟单员')
@@ -80,6 +88,21 @@ test('infers linear CAD statuses from files and results', () => {
   }), '待合同下单')
   assert.equal(inferProductionWorkflowStatus({ ...openCad, needsCadConfirmation: false }), '待确认供应商')
   assert.equal(productionCreateMethodLabel('manual'), '人工创建')
+})
+
+test('串珠款 waits only for the follower SKU and then completes', () => {
+  const state = {
+    ...openCad,
+    orderType: '串珠款',
+    workflowStatus: '待跟单填写SKU',
+    needsCadConfirmation: false,
+    needsMold: false,
+    hasFollowerSku: false,
+  }
+  assert.equal(inferProductionWorkflowStatus(state), '待跟单填写SKU')
+  assert.equal(inferProductionWorkflowStatus({ ...state, hasFollowerSku: true }), '已完成')
+  assert.equal(productionIsComplete(state), false)
+  assert.equal(productionIsComplete({ ...state, workflowStatus: '已完成', hasFollowerSku: true }), true)
 })
 
 test('uses 人工创建 and 系统创建 consistently in production source labels and filter options', () => {

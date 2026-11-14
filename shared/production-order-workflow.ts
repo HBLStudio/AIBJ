@@ -8,6 +8,7 @@ export const PRODUCTION_WORKFLOW_STATUSES = [
   '待提交CAD',
   '待确认CAD',
   '待确认供应商',
+  '待跟单填写SKU',
   '工费确认中',
   '待合同下单',
   '待提交模具影像',
@@ -22,7 +23,7 @@ export const PRODUCTION_WORKFLOW_STATUSES = [
 export const PRODUCTION_CAD_RESULTS = ['可生产', '重画', '作废'] as const
 export const PRODUCTION_SAMPLE_RESULTS = ['入库发货', '确认做大货', '重新做'] as const
 export const PRODUCTION_REMAKE_RESULTS = ['可以重新提供样品', '确认退货'] as const
-export const PRODUCTION_ORDER_TYPES = ['样品', '大货'] as const
+export const PRODUCTION_ORDER_TYPES = ['样品', '大货', '串珠款'] as const
 export const PRODUCTION_URGENCY = ['紧急', '正常交期'] as const
 export const PRODUCTION_SHIPPED = ['已发货', '未发货'] as const
 export const PRODUCTION_ACTIONS = [
@@ -65,6 +66,7 @@ export type ProductionWorkflowState = {
   isLocalProduction?: boolean
   relatedQuoteAmbiguous?: boolean
   handlerUnionId: string | null
+  hasFollowerSku?: boolean
   orderQuantity: number | string | null
   workflowStatus?: string | null
   laborStatus?: string | null
@@ -156,7 +158,9 @@ export function productionOrderTypeFromValue(value: unknown): ProductionOrderTyp
     if (item && typeof item === 'object' && 'name' in item && typeof item.name === 'string') return item.name.trim()
     return ''
   }).filter(Boolean)
+  if (labels.includes('串珠款') && !labels.includes('样品') && !labels.includes('大货')) return '串珠款'
   if (labels.includes('大货') && !labels.includes('样品')) return '大货'
+  if (labels.includes('串珠款')) return '串珠款'
   if (labels.includes('样品') && !labels.includes('大货')) return '样品'
   if (labels.includes('大货')) return '大货'
   if (labels.includes('样品')) return '样品'
@@ -181,6 +185,7 @@ export function productionIsVoid(state: Pick<ProductionWorkflowState, 'voidStatu
 export function productionIsComplete(state: ProductionWorkflowState) {
   if (state.workflowStatus === '已完成') return true
   if (productionIsVoid(state)) return false
+  if (state.orderType === '串珠款') return state.hasFollowerSku === true
   if (state.orderType === '大货') return Boolean(state.contractExportedAt && state.shipped === '已发货')
   if (state.orderType === '样品') return state.shipped === '已发货' || state.sampleResult === '入库发货'
   return false
@@ -198,6 +203,10 @@ function hasStamp(value: Date | string | null | undefined) {
 export function inferProductionWorkflowStatus(state: ProductionWorkflowState): ProductionWorkflowStatus {
   if (state.voidStatus === '作废' || state.remakeResult === '确认退货') return '已作废'
   if (productionIsComplete({ ...state, workflowStatus: null })) return '已完成'
+  if (state.orderType === '串珠款') {
+    if (!hasText(state.handlerUnionId)) return '待指派跟单员'
+    return '待跟单填写SKU'
+  }
   if (state.createMethod === 'excel' || state.createMethod === 'price_increase') return '工费确认中'
   if (!hasText(state.handlerUnionId)) return '待指派跟单员'
   if (productionSameOwnerSupplierStep(state.workflowStatus, state.salespersonUnionId, state.handlerUnionId)) return '待确认供应商'

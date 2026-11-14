@@ -283,6 +283,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         conditionalCountsSql({
           'category:bulk': productionCategorySql('bulk', 'po'),
           'category:sample_order': productionCategorySql('sample_order', 'po'),
+          'category:bead': productionCategorySql('bead', 'po'),
           'category:manual': productionCategorySql('manual', 'po'),
           'category:system': productionCategorySql('system', 'po'),
         }, categorySummaryWhere, productionListFromSqlFor),
@@ -354,6 +355,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       categories: {
         bulk: byCategory['category:bulk'] ?? 0,
         sample_order: byCategory['category:sample_order'] ?? 0,
+        bead: byCategory['category:bead'] ?? 0,
         manual: byCategory['category:manual'] ?? 0,
         system: byCategory['category:system'] ?? 0,
       },

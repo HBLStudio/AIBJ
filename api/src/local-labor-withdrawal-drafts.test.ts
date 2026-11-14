@@ -21,7 +21,7 @@ for (const needLaborConfirmation of [true, false]) test('withdrawal keeps saved 
     supplierName: '新供应商', quoterUnionId: 'on-new-quoter', purchaserUnionId: 'on-new-purchaser', purchaserName: '新采购员',
     needLaborConfirmation, preserveSavedDrafts: true,
   })
-  assert.deepEqual(result, { productionQuoteId: 'same-pq', laborId: 'same-labor' })
+  assert.deepEqual(result, { productionQuoteId: 'same-pq', laborId: needLaborConfirmation ? 'same-labor' : null })
   assert.equal(calls.some(({ sql }) => sql.includes('INSERT INTO production_quotes')), false)
   assert.equal(calls.some(({ sql }) => sql.includes('INSERT INTO labor_fee_confirmations')), false)
   const quote = calls.find(({ sql }) => sql.includes('UPDATE production_quotes'))!
@@ -38,10 +38,17 @@ for (const needLaborConfirmation of [true, false]) test('withdrawal keeps saved 
   assert.equal(fields.供应商, '新供应商')
   assert.deepEqual(fields.报价员, [{ id: 'on-new-quoter', id_type: 'union_id', name: '新报价员' }])
   assert.equal(quote.params?.[6], true)
-  const labor = calls.find(({ sql }) => sql.includes('UPDATE labor_fee_confirmations'))!
-  assert.equal(labor.params?.[2], 'new-quoter-user')
-  assert.equal(JSON.parse(String(labor.params?.[1])).fields.确认工费状态, fields.确认工费状态)
-  assert.equal(labor.sql.includes('version = version + 1'), true)
+  const labor = calls.find(({ sql }) => sql.includes('UPDATE labor_fee_confirmations'))
+  if (needLaborConfirmation) {
+    assert.ok(labor)
+    assert.equal(labor.params?.[2], 'new-quoter-user')
+    assert.equal(JSON.parse(String(labor.params?.[1])).fields.确认工费状态, fields.确认工费状态)
+    assert.equal(labor.sql.includes('version = version + 1'), true)
+  } else {
+    assert.ok(labor)
+    assert.match(labor.sql, /status = '作废'/)
+    assert.match(labor.sql, /deleted_at = now\(\)/)
+  }
   const contract = calls.find(({ sql }) => sql.includes('INSERT INTO supplier_contracts'))!
   const contractFields = JSON.parse(String(contract.params?.[2])).fields
   assert.equal(contractFields.工费, 19)

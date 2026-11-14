@@ -207,8 +207,15 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
       cadImages: [...payload.cadImages, ...uploadedMeta.cadImages],
     }
     const payloadWithFiles = { ...orderFiles, ...(designDeveloper ? productionQuoteDesignDefaults(orderFiles) : {}) }
-    const orderType = [...new Set(input.orderType)][0] === '大货' ? '大货' : input.orderType.includes('样品') ? '样品' : null
-    const workflowStatus = designDeveloper ? '待确认供应商' : !input.orderType.length ? '待指派跟单员' : localFlow
+    const orderType = [...new Set(input.orderType)][0] === '大货'
+      ? '大货'
+      : input.orderType.includes('串珠款')
+        ? '串珠款'
+        : input.orderType.includes('样品') ? '样品' : null
+    const workflowStatus = orderType === '串珠款'
+      ? handlerId ? '待跟单填写SKU' : '待指派跟单员'
+      : designDeveloper ? '待确认供应商' : !input.orderType.length
+        ? '待指派跟单员' : localFlow
       ? input.handlerId
         ? input.needsCadConfirmation ? '待提交CAD' : '待确认供应商'
         : '待指派跟单员'

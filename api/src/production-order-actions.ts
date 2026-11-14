@@ -190,6 +190,7 @@ export async function applyProductionAction(
       relatedQuoteAmbiguous: row.related_quote_ambiguous === true,
       contractPreviouslyIssued: row.contract_previously_issued,
       isLocalProduction: row.feishu_record_id == null,
+      hasFollowerSku: Boolean(typeof payload.followerSku === 'string' && payload.followerSku.trim()),
       supplier: typeof payload.supplier === 'string' ? payload.supplier : null,
       quoterUnionId: typeof payload.quoterUnionId === 'string' ? payload.quoterUnionId : null,
       skipLaborConfirmation: payload[SKIP_LABOR_CONFIRMATION_KEY] === true,

@@ -89,7 +89,10 @@ export async function confirmProductionSupplier(
       purchaserUnionId: roster.purchaserUnionId,
       purchaserName: roster.purchaserName,
       needLaborConfirmation: input.needLaborConfirmation,
-      preserveSavedDrafts: payload.withdrawalPending === true,
+      // Reopening the supplier step after a local labor return must reuse the
+      // saved labor/contract fields. The initial confirmation has no existing
+      // local chain, so applying this flag there is harmless.
+      preserveSavedDrafts: payload.withdrawalPending === true || row.workflow_status === '待确认供应商',
     })
     delete payload.withdrawalPending
   }

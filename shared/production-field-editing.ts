@@ -1,4 +1,4 @@
-const beforeLaborSubmission = new Set(['待提交CAD', '待确认CAD', '待确认供应商'])
+const beforeLaborSubmission = new Set(['待提交CAD', '待确认CAD', '待确认供应商', '待跟单填写SKU'])
 
 export function productionActorOwnsBothFields(salespersonUnionId: string | null | undefined, handlerUnionId: string | null | undefined, actorUnionId: string | null | undefined) {
   return Boolean(actorUnionId && salespersonUnionId === actorUnionId && handlerUnionId === actorUnionId)

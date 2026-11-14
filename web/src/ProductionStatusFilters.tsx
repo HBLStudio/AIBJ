@@ -44,6 +44,7 @@ const followerWorkflowViews: WorkflowView[] = [
 const categoryViews = [
   ['bulk', '大货'],
   ['sample_order', '样品'],
+  ['bead', '串珠款'],
   ['manual', '人工创建'],
   ['system', '系统创建'],
 ] as const satisfies ReadonlyArray<readonly [ProductionCategory, string]>

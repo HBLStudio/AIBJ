@@ -141,7 +141,7 @@ export const productionFields: WorkspaceField[] = [
   productionField('followerSku', '跟单 SKU', 'text', 160),
   productionField('productionRequirements', '业务生产要求', 'text', 300),
   productionField('followerRequirements', '跟单生产要求', 'text', 300),
-  productionField('orderType', '订单类型', 'status', 96, { options: ['样品', '大货'] }),
+  productionField('orderType', '订单类型', 'status', 96, { options: ['样品', '大货', '串珠款'] }),
   productionField('urgency', '紧急程度', 'status', 116, { options: ['紧急', '正常交期'] }),
   productionField('orderQuantity', '下单数量', 'number', 112),
   productionField('style', '款式', 'status', 128, { options: [...STYLE_OPTIONS] }),

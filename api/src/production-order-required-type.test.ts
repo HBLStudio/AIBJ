@@ -18,3 +18,17 @@ test('batch creation takes only quote IDs and defers workflow choices to assignm
     if (parsed.success) assert.deepEqual(parsed.data, { recordIds: ['quote-1'] })
   }
 })
+
+test('quote production order input accepts 串珠款 without CAD or mold choices', () => {
+  const parsed = parseProductionOrderInput({
+    orderType: ['串珠款'],
+    orderQuantity: '1',
+    urgency: '正常交期',
+  })
+  assert.equal(parsed.success, true)
+  if (parsed.success) {
+    assert.equal(parsed.data.orderType[0], '串珠款')
+    assert.equal(parsed.data.needsCadConfirmation, false)
+    assert.equal(parsed.data.needsMold, false)
+  }
+})

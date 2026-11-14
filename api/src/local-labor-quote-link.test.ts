@@ -139,3 +139,42 @@ test('supplier confirmation passes the persisted source quote instead of payload
   assert.equal(writtenFields(calls).fields.关联报价ID, 'rec-source')
   assert.deepEqual(calls.find(({ sql }) => sql.includes('FROM quotes'))?.params, ['source-quote'])
 })
+
+test('supplier reconfirmation after a local labor return keeps the saved labor and contract information', async () => {
+  const { client, calls } = fixture({
+    existing: {
+      id: 'production-quote', labor_id: 'labor', contract_id: 'contract', contract_status: '已下发',
+      quote_payload: { fields: { 工费: 88, 报价备注: '原报价' } },
+      labor_snapshot: { fields: { 工费: 99, 工费明细: [{ 费用: 3 }], 确认工费状态: '退回跟单' } },
+      contract_payload: { fields: { 工费: 100, 合同备注: '原合同资料' } },
+    },
+  })
+  const query = client.query.bind(client)
+  client.query = (async (sql: string, params?: unknown[]) => {
+    if (sql.includes('FROM reference_records r')) return { rows: [{
+      payload: { fields: { [SUPPLIER_ROSTER_NAME_FIELD]: '供应商' } },
+      purchaser_union_id: 'on-purchaser', purchaser_name: '采购员',
+    }] }
+    if (sql.includes('SELECT 1 FROM users')) return { rows: [{}] }
+    return query(sql, params)
+  }) as typeof client.query
+
+  await confirmProductionSupplier(client, {
+    id: 'production-order', quote_id: 'source-quote', feishu_record_id: null,
+    order_type: '样品', handler_union_id: 'on-follower', salesperson_union_id: 'on-sales',
+    workflow_status: '待确认供应商',
+  } as Parameters<typeof confirmProductionSupplier>[1], {
+    ...input.order.payload, followerSku: 'FOLLOWER-RESUBMITTED',
+    followerRequirements: '重新提交的生产要求',
+    finalConfirmationImages: [{ asset_id: 'supplier-final-image', name: '最终确认.jpg', content_type: 'image/jpeg' }],
+  }, { supplier: '供应商', quoterUnionId: 'on-quoter', needLaborConfirmation: true }, 'on-follower')
+
+  const written = writtenFields(calls)
+  assert.equal(written.fields.工费, 99)
+  assert.deepEqual(written.fields.工费明细, [{ 费用: 3 }])
+  assert.equal(written.fields.报价备注, '原报价')
+  assert.equal(written.fields.SKU, 'FOLLOWER-RESUBMITTED')
+  assert.equal(written.fields.生产要求, '重新提交的生产要求')
+  assert.equal(written.contract.工费, 100)
+  assert.equal(written.contract.合同备注, '原合同资料')
+})

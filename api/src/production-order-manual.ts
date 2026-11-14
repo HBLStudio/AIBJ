@@ -200,7 +200,9 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
         cadImages: uploadedMeta.cadImages,
       }
       const workflowStatus = laborEntryRole ? '工费确认中' : parsed.data.handlerId
-        ? productionSameOwnerSupplierStep('待指派跟单员', session.unionId, parsed.data.handlerId) || !parsed.data.needsCadConfirmation ? '待确认供应商' : '待提交CAD'
+        ? parsed.data.orderType === '串珠款'
+          ? '待跟单填写SKU'
+          : productionSameOwnerSupplierStep('待指派跟单员', session.unionId, parsed.data.handlerId) || !parsed.data.needsCadConfirmation ? '待确认供应商' : '待提交CAD'
         : '待指派跟单员'
       await client.query(
         `INSERT INTO production_orders (
