@@ -11,6 +11,7 @@ import { getWorkspaceRoles, laborJobRoles, type LaborQueryRow } from './labor-wo
 import { hasPolicyAction } from './permission-policies.js'
 import { payloadFields } from './new-quote-fields.js'
 import { laborRequirementsSnapshot } from './labor-requirements.js'
+import { ensureApprovedLaborContract } from './labor-approved-contract.js'
 
 type LaborActor = {
   userId: string
@@ -88,7 +89,7 @@ export async function applyLaborAction(
               pq.id AS production_quote_id, pq.effective_quoter_union_id, l.urgent_at, l.version, pq.payload
          FROM labor_fee_confirmations l
          JOIN production_quotes pq ON pq.id = l.production_quote_id
-        WHERE l.id = $1 AND l.deleted_at IS NULL
+        WHERE l.id = $1 AND l.deleted_at IS NULL AND pq.deleted_at IS NULL
         FOR UPDATE OF pq, l`,
       [row.id],
     )
@@ -99,7 +100,7 @@ export async function applyLaborAction(
     if (!laborActionExpectedStatuses(action).includes(current.labor_status ?? '')) throw new Error('invalid_labor_action')
     if (action !== 'urgent') {
       await client.query(
-        'SELECT id FROM supplier_contracts WHERE production_quote_id = $1 AND deleted_at IS NULL ORDER BY id FOR UPDATE',
+        'SELECT id FROM supplier_contracts WHERE production_quote_id = $1 ORDER BY id FOR UPDATE',
         [current.production_quote_id],
       )
     }
@@ -208,6 +209,9 @@ export async function applyLaborAction(
         `UPDATE supplier_contracts SET status = $2, sync_status = CASE WHEN $3::boolean THEN 'pending' ELSE sync_status END WHERE production_quote_id = $1 AND deleted_at IS NULL`,
         [current.production_quote_id, transition.contractStatus, Boolean(current.feishu_record_id)],
       )
+    }
+    if (action === 'approve') {
+      await ensureApprovedLaborContract(client, row.id, current.production_quote_id)
     }
     if (transition.laborStatus === '审核通过') {
       await setProductionWorkflowStatusByRecordId(client, current.production_record_id, '待合同下单')

@@ -193,6 +193,9 @@ function mockPool(row: LaborQueryRow, options?: { bossSaved?: boolean; withdrawn
       queries.push({ sql, params })
       if (sql.includes('FROM role_assignments')) return { rows: (options?.currentRoles ?? ['super_admin']).map(code => ({ code, workspace: 'labor' })) }
       if (sql.includes('FROM permission_policies p')) return { rows: [{ role_code: params?.[1], workspace: 'labor' }] }
+      // These cases exercise state changes on the existing contract. Missing
+      // contracts and source invalidation use the dedicated approval fixtures.
+      if (sql.includes('AS has_contract')) return { rows: [{ has_contract: true }] }
       if (sql.includes('FOR UPDATE OF pq, l')) {
         return {
           rows: [{

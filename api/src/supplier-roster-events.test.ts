@@ -17,6 +17,7 @@ test('committed roster invalidation reaches authenticated workspaces without exp
     query: async (sql: string) => {
       if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on-test', name: '采购员', user_id: 'test-user', avatar_url: null, acting_as_role: null }] }
       if (sql.includes('FROM role_assignments')) return { rows: [] }
+      if (sql.includes('SELECT q.id, q.feishu_record_id FROM quotes q')) return { rows: [] }
       throw new Error(`Unexpected query: ${sql}`)
     },
   } as never
