@@ -62,7 +62,7 @@ test('coalesces a burst of created events into one fresh list request', async ({
   expect(requests).toBe(before + 1)
 })
 
-test('refetches after an event invalidates an in-flight refresh', async ({ page }) => {
+test('rechecks messages received during a refresh after that read completes', async ({ page }) => {
   let requests = 0
   let baseline: number | null = null
   let release!: () => void
@@ -80,7 +80,6 @@ test('refetches after an event invalidates an in-flight refresh', async ({ page 
     await page.evaluate(() => window.__quoteStream.emit({ recordId: 'new-record', action: 'created' }))
     await expect.poll(() => requests).toBe(baseline + 1)
     await page.evaluate((quote) => window.__quoteStream.emit({ recordId: quote.feishuRecordId, quote: { ...quote, customer: '临时增量客户' } }), row)
-    await expect(page.getByText('完整刷新客户', { exact: true })).toBeVisible()
     release()
     await expect(page.getByText('完整刷新客户', { exact: true })).toBeVisible()
     expect(requests).toBe(baseline + 2)

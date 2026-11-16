@@ -8,6 +8,8 @@ import { subscribePreRecognitionEvents, type PreRecognitionEvent } from './pre-r
 import { subscribeQuoteEvents, type QuoteEvent } from './quote-events.js'
 import { createAsyncTaskLimiter, createCoalescingEventQueue } from './quote-sse-queue.js'
 import { loadQuoteSsePayload, quoteScopeChanged } from './quote-sse.js'
+import { loadQuoteSseVisibility } from './quote-sse-visibility.js'
+import { registerQuoteListVisibility } from './quote-list-visibility.js'
 import { testRecordScopeError } from './test-record-scope.js'
 
 export async function registerQuoteEventRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
@@ -22,7 +24,7 @@ export async function registerQuoteEventRoutes(app: FastifyInstance, config: App
     const scope = await getQuoteScope(pool, session)
     reply.hijack()
     reply.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
-    reply.raw.write('event: ready\ndata: {"ok":true}\n\n')
+    reply.raw.flushHeaders()
     const sseConnection = { end: () => reply.raw.end() }
     const lifecycle = app as FastifyInstance & {
       __aibjSseConnections?: Set<{ end: () => void }>
@@ -30,8 +32,12 @@ export async function registerQuoteEventRoutes(app: FastifyInstance, config: App
     }
     const connectionRegistry = lifecycle.__aibjSseConnections
     let closed = false
+    let visibility: Awaited<ReturnType<typeof loadQuoteSseVisibility>> | undefined
+    let finishInitialization!: (ready: boolean) => void
+    const initialized = new Promise<boolean>(resolve => { finishInitialization = resolve })
     let unsubscribeQuote: () => void = () => undefined
     let unsubscribePreRecognition: () => void = () => undefined
+    let unregisterVisibility: () => void = () => undefined
     let heartbeat: NodeJS.Timeout | null = null
     let permissionCheck: NodeJS.Timeout | null = null
     let quoteQueue: ReturnType<typeof createCoalescingEventQueue<QuoteEvent>> | null = null
@@ -39,6 +45,9 @@ export async function registerQuoteEventRoutes(app: FastifyInstance, config: App
     const cleanup = () => {
       if (closed) return
       closed = true
+      finishInitialization(false)
+      visibility?.clear()
+      unregisterVisibility()
       if (heartbeat) clearInterval(heartbeat)
       if (permissionCheck) clearInterval(permissionCheck)
       quoteQueue?.stop()
@@ -67,6 +76,7 @@ export async function registerQuoteEventRoutes(app: FastifyInstance, config: App
       }
     }
     const send = async (event: QuoteEvent) => {
+      if (!await initialized) return
       if (closed || reply.raw.writableEnded || reply.raw.destroyed) return
       if (event.action === 'supplier_roster_changed') {
         if (await revalidate()) reply.raw.write('event: supplier_roster.updated\ndata: {}\n\n')
@@ -77,9 +87,14 @@ export async function registerQuoteEventRoutes(app: FastifyInstance, config: App
           if (closed || reply.raw.writableEnded || reply.raw.destroyed) return
           const payload = await loadQuoteSsePayload(pool, scope, event, request.query.scope)
           if (await revalidate()) {
-            if (payload) reply.raw.write(`event: quote.updated\ndata: ${JSON.stringify(payload)}\n\n`)
-            // A visible row may have just become hidden. Do not disclose its identity.
-            else reply.raw.write('event: quote.scope_changed\ndata: {}\n\n')
+            if (payload) {
+              if (payload.action === 'deleted') visibility?.forget(payload)
+              else visibility?.remember(payload)
+              reply.raw.write(`event: quote.updated\ndata: ${JSON.stringify(payload)}\n\n`)
+            } else if (visibility?.forget(event)) {
+              // Only a previously visible row invalidates this connection; disclose no identity.
+              reply.raw.write('event: quote.scope_changed\ndata: {}\n\n')
+            }
           }
         })
       } catch (error) {
@@ -87,6 +102,7 @@ export async function registerQuoteEventRoutes(app: FastifyInstance, config: App
       }
     }
     const sendPreRecognition = async (event: PreRecognitionEvent) => {
+      if (!await initialized) return
       if (closed || reply.raw.writableEnded || reply.raw.destroyed) return
       if (event.salespersonUnionId !== session.unionId) return
       try {
@@ -114,6 +130,28 @@ export async function registerQuoteEventRoutes(app: FastifyInstance, config: App
       )
       unsubscribeQuote = subscribeQuoteEvents((event) => quoteQueue?.enqueue(event))
       unsubscribePreRecognition = subscribePreRecognitionEvents((event) => preRecognitionQueue?.enqueue(event))
+    }
+    if (!closed && !lifecycle.__aibjIsDraining?.()) {
+      try {
+        // Subscribe first. Queues wait outside the limiter so snapshot reads cannot deadlock.
+        await realtimeReadLimiter.run(async () => {
+          if (closed || reply.raw.writableEnded || reply.raw.destroyed) return
+          const snapshot = await loadQuoteSseVisibility(pool, scope, request.query.scope)
+          if (!await revalidate()) { snapshot.clear(); return }
+          visibility = snapshot
+          unregisterVisibility = registerQuoteListVisibility(app, {
+            scope, visibility,
+            invalidate: () => {
+              if (!closed && !reply.raw.writableEnded && !reply.raw.destroyed) reply.raw.write('event: quote.scope_changed\ndata: {}\n\n')
+            },
+          }, request.query.scope)
+          reply.raw.write('event: ready\ndata: {"ok":true}\n\n')
+          finishInitialization(true)
+        })
+      } catch (error) {
+        request.log.warn({ err: error }, 'Quote SSE visibility initialization failed')
+        cleanup()
+      }
     }
     if (!closed && !lifecycle.__aibjIsDraining?.()) {
       heartbeat = setInterval(() => {

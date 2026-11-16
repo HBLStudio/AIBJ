@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { requestJson } from './apiClient'
+import { ApiError, requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
 import { applyQuoteListSseEvent, parseQuoteListSseEvent } from './quoteListEventPatch'
 import { connectQuoteEventStream } from './quoteEvents'
@@ -68,16 +68,24 @@ export function useQuoteWorkspaceListData({
   const [selectionResetKey, setSelectionResetKey] = useState(0)
   const activeControllerRef = useRef<AbortController | null>(null)
   const requestPendingRef = useRef(false)
+  const refreshRequestedRef = useRef(false)
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const scheduleRefresh = useCallback(() => {
-    requestPendingRef.current = true
-    activeControllerRef.current?.abort()
-    if (refreshTimerRef.current !== null) return
+    refreshRequestedRef.current = true
+    if (requestPendingRef.current || refreshTimerRef.current !== null) return
     refreshTimerRef.current = setTimeout(() => {
       refreshTimerRef.current = null
+      refreshRequestedRef.current = false
+      requestPendingRef.current = true
       setReloadKey((value) => value + 1)
     }, 80)
   }, [])
+  const restartRefresh = useCallback(() => {
+    activeControllerRef.current?.abort()
+    activeControllerRef.current = null
+    requestPendingRef.current = false
+    scheduleRefresh()
+  }, [scheduleRefresh])
 
   const listUrl = useMemo(() => {
     const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), query, status })
@@ -97,11 +105,11 @@ export function useQuoteWorkspaceListData({
     const controller = new AbortController()
     activeControllerRef.current = controller
     requestPendingRef.current = true
+    refreshRequestedRef.current = false
     setQuoteListLoading(true)
     setQuoteListError(null)
     void requestJson<{ quotes: QuoteRow[]; total?: number; testTotal?: number; summary?: QuoteWorkspaceSummary; columnFilterFields?: QuoteListColumnFilterMeta[] }>(listUrl, { signal: controller.signal }).then((payload) => {
       if (controller.signal.aborted) return
-      requestPendingRef.current = false
       setQuoteRows(payload.quotes)
       setResultUrl(listUrl)
       setTestTotal(payload.testTotal)
@@ -113,13 +121,28 @@ export function useQuoteWorkspaceListData({
       setQuoteListLoading(false)
     }).catch((error) => {
       if (controller.signal.aborted) return
-      requestPendingRef.current = false
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        setResultUrl(null)
+        setQuoteRows([])
+        setQuoteTotal(0)
+        setTestTotal(undefined)
+        setQuoteSummary(emptyQuoteWorkspaceSummary)
+        setColumnFilterFields([])
+        listViewRef.current = { ...listViewRef.current, rows: [], summary: emptyQuoteWorkspaceSummary }
+        setSelectedQuoteIds(new Set())
+        setSelectionResetKey((value) => value + 1)
+      }
       setQuoteListError(readableApiError(error, '报价列表加载失败，请重试。'))
       setErrorUrl(listUrl)
       setQuoteListLoading(false)
+    }).finally(() => {
+      if (controller.signal.aborted || activeControllerRef.current !== controller) return
+      activeControllerRef.current = null
+      requestPendingRef.current = false
+      if (refreshRequestedRef.current) scheduleRefresh()
     })
     return () => { controller.abort() }
-  }, [listUrl, reloadKey])
+  }, [listUrl, reloadKey, scheduleRefresh, setSelectedQuoteIds])
 
   useEffect(() => {
     const refresh = (event: MessageEvent<string>) => {
@@ -129,15 +152,22 @@ export function useQuoteWorkspaceListData({
       if (result.type === 'ignore') return
       if (result.type === 'reload' && result.deselectIds) {
         const deselectIds = result.deselectIds
+        const invalidated = new Set(deselectIds)
+        const rows = listViewRef.current.rows.filter((row) => !invalidated.has(row.localId ?? '') && !invalidated.has(row.feishuRecordId ?? ''))
+        listViewRef.current = { ...listViewRef.current, rows }
+        setQuoteRows(rows)
+        setQuoteListLoading(true)
+        setSelectionResetKey((value) => value + 1)
         setSelectedQuoteIds((current) => {
           if (!deselectIds.some((id) => current.has(id))) return current
           const next = new Set(current)
           for (const id of deselectIds) next.delete(id)
           return next
         })
+        restartRefresh()
+        return
       }
       if (result.type === 'reload' || requestPendingRef.current) {
-        setResultUrl(null)
         scheduleRefresh()
         return
       }
@@ -152,17 +182,22 @@ export function useQuoteWorkspaceListData({
         setSelectedQuoteIds(new Set())
         setSelectionResetKey((value) => value + 1)
         setResultUrl(null)
-        scheduleRefresh()
+        listViewRef.current = { ...listViewRef.current, rows: [] }
+        setQuoteRows([])
+        restartRefresh()
       },
       onStatus: setEventStreamStatus,
       onReconnect: scheduleRefresh,
+      // The server subscribes before initializing its visibility snapshot. Re-read
+      // after ready so an earlier list response cannot miss an initialization change.
+      extraEvents: { ready: restartRefresh },
     })
     return () => {
       if (refreshTimerRef.current !== null) clearTimeout(refreshTimerRef.current)
       refreshTimerRef.current = null
       closeEvents()
     }
-  }, [scope, scheduleRefresh, setSelectedQuoteIds])
+  }, [scope, scheduleRefresh, restartRefresh, setSelectedQuoteIds])
 
   return {
     quoteRows: resultUrl === listUrl ? quoteRows : [],

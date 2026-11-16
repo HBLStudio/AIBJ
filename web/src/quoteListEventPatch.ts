@@ -111,16 +111,32 @@ export function applyQuoteListSseEvent(state: QuoteListViewState, event: QuoteLi
   const ids = eventIds(event)
   if (!ids.length) return { type: 'ignore' }
   if (event.action === 'deleted') return { type: 'reload', deselectIds: ids }
-  // Live events cannot prove scope membership, including off-page selections.
-  if (state.scope !== undefined) return { type: 'reload', deselectIds: ids }
+  const nextRow = event.quote
+  const index = state.rows.findIndex((row) => ids.some((id) => row.localId === id || row.feishuRecordId === id))
+  const existing = state.rows[index]
+  if (state.scope !== undefined) {
+    const scopeChanged = nextRow?.recordScope !== undefined
+      && nextRow.recordScope !== (state.scope === 'test' ? 'test' : 'regular')
+    const personnelChanged = existing && nextRow
+      && (existing.salespersonUnionId !== nextRow.salespersonUnionId
+        || existing.salesperson !== nextRow.salesperson || existing.quoterUnionId !== nextRow.quoterUnionId)
+    const leavesStatusCard = nextRow && (
+      (summaryKey(state.status) !== null && nextRow.status !== state.status)
+      || (state.status === 'recognizing' && nextRow.recognitionStatus !== undefined && nextRow.recognitionStatus !== '识别中')
+      || (state.status === 'sent' && hasOrderCategoryFacts(nextRow) && nextRow.orderStatus !== '已下发供应商')
+      || (state.status === 'legacy_import' && nextRow.legacySystemId !== undefined && !nextRow.legacySystemId?.trim())
+      || (state.status === 'production_ordered' && typeof nextRow.hasProductionOrder === 'boolean' && !nextRow.hasProductionOrder)
+    )
+    // Re-query authoritative scope, retaining valid rows and selections for ordinary updates.
+    return scopeChanged || personnelChanged || leavesStatusCard
+      ? { type: 'reload', deselectIds: ids }
+      : { type: 'reload' }
+  }
   if (event.action === 'created' || state.columnFilters.length || state.query.trim() || state.sortField) return { type: 'reload' }
   // The live row has no authoritative personnel-role membership. Re-query it.
   if (state.status === 'design') return { type: 'reload' }
 
-  const nextRow = event.quote
   if (!nextRow) return { type: 'reload' }
-  const index = state.rows.findIndex((row) => ids.some((id) => row.localId === id || row.feishuRecordId === id))
-  const existing = state.rows[index]
   // An off-page update may change urgency or membership in the current result.
   if (!existing) return { type: 'reload' }
   if (existing.salespersonUnionId !== nextRow.salespersonUnionId || existing.salesperson !== nextRow.salesperson

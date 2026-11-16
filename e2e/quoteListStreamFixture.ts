@@ -2,7 +2,13 @@ import type { Page, Route } from '@playwright/test'
 
 declare global {
   interface Window {
-    __quoteStream: { created: number; active: number; emit: (payload: unknown) => void }
+    __quoteStream: {
+      created: number
+      active: number
+      emit: (payload: unknown) => void
+      scopeChanged: () => void
+      ready: () => void
+    }
   }
 }
 
@@ -16,6 +22,12 @@ export async function mockQuoteListStream(page: Page, handler: (route: Route) =>
       get active() { return active.size },
       emit: (payload: unknown) => {
         for (const source of active) source.dispatchEvent(new MessageEvent('quote.updated', { data: JSON.stringify(payload) }))
+      },
+      scopeChanged: () => {
+        for (const source of active) source.dispatchEvent(new MessageEvent('quote.scope_changed', { data: '{}' }))
+      },
+      ready: () => {
+        for (const source of active) source.dispatchEvent(new MessageEvent('ready', { data: '{"ok":true}' }))
       },
     }
     window.__quoteStream = control

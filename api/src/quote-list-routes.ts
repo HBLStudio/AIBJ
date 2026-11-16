@@ -7,7 +7,8 @@ import { getQuoteScope, quoteScopeCondition, quoteCanCopy, quoteCanDelete } from
 import { quoteRowFromDb } from './quote-store.js'
 import { personUnionIdSql } from './quote-store-records.js'
 import { columnFilterSqlConditions, loadSelectColumnFilterFields } from './list-column-filters.js'
-import { loadListSelectionIds, parseIdsOnly, parseIdsPageSize } from './list-select-ids.js'
+import { parseIdsOnly, parseIdsPageSize } from './list-select-ids.js'
+import { beginQuoteListVisibilityRead, loadQuoteSelectionWithAliases } from './quote-list-visibility.js'
 import { quoteAllDefaultOrderSql, quoteListOrdinaryGroupSql, quoteListPinsUrgent, quoteReviewSubmittedAtSql } from './quote-list-order.js'
 import {
   buildQuoteStatusWheres,
@@ -33,6 +34,7 @@ function quoteColumnFilterConditions(filters: QuoteColumnFilter[], addValue: (va
 
 export async function registerQuoteListRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
   app.get<{ Querystring: QuoteListQuery }>('/api/quotes', async (request, reply) => {
+    let visibilityRead: ReturnType<typeof beginQuoteListVisibilityRead> | undefined
     try {
       const session = await getSessionUser(request, config, pool)
       if (!session) return reply.code(401).send({ error: 'unauthenticated' })
@@ -95,10 +97,11 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
     }
     const sortField = query.sortField && query.sortField in quoteSortExpressions ? query.sortField as keyof typeof quoteSortExpressions : null
     if (query.sortField && !sortField) return reply.code(400).send({ error: 'invalid_quote_sort_field' })
+    visibilityRead = beginQuoteListVisibilityRead(app, scope, query.scope, request, reply)
     if (parseIdsOnly(query.idsOnly)) {
       const idsPageSize = parseIdsPageSize(query.idsPageSize)
       if (idsPageSize === null) return reply.code(400).send({ error: 'invalid_ids_page_size' })
-      const result = await loadListSelectionIds(pool, {
+      const { result, aliases } = await loadQuoteSelectionWithAliases(pool, {
         idSql: `COALESCE(NULLIF(BTRIM(q.feishu_record_id), ''), q.id::text)`,
         cursorIdSql: 'q.id',
         fromSql: 'quotes q',
@@ -108,6 +111,7 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
         pageSize: idsPageSize,
       })
       if (!result.ok) return reply.code(400).send({ error: result.error })
+      visibilityRead.finish(aliases)
       return { ids: result.ids, total: result.total, nextAfterId: result.nextAfterId }
     }
     const listValues = [...values, session.unionId, pageSize, (page - 1) * pageSize]
@@ -210,6 +214,7 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
         canDelete: quoteCanDelete(scope, row),
       }))
       const total = Number(totalResult.rows[0]?.total ?? 0)
+      visibilityRead.finish(rows.rows.map(row => ({ localId: row.id, recordId: row.feishu_record_id ?? undefined })))
       return {
         quotes: mappedQuotes,
         total,
@@ -234,6 +239,8 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
     } catch (error) {
       request.log.error({ err: error }, 'Quote list request failed')
       return reply.code(503).send({ error: 'quote_list_unavailable', requestId: request.id })
+    } finally {
+      visibilityRead?.dispose()
     }
   })
 }

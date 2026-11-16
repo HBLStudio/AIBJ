@@ -36,6 +36,45 @@ function view(overrides: Partial<QuoteListViewState> = {}): QuoteListViewState {
 }
 
 describe('quote list SSE patch', () => {
+  it('preserves valid scoped selections while rechecking ordinary on-page and off-page updates', () => {
+    for (const scope of ['', 'test']) {
+      const existing = row({ recordScope: scope === 'test' ? 'test' : 'regular' })
+      for (const next of [existing, { ...existing, localId: 'off-page-local', feishuRecordId: 'off-page' }]) {
+        assert.deepEqual(applyQuoteListSseEvent(view({ scope, rows: [existing] }), {
+          action: 'updated', quote: { ...next, customer: '更新客户' },
+        }), { type: 'reload' })
+      }
+    }
+  })
+
+  it('invalidates the affected scoped record when its personnel or authoritative scope changes', () => {
+    const existing = row({ recordScope: 'regular', salespersonUnionId: 'sales-union', quoterUnionId: 'quoter-union' })
+    for (const changes of [{ salespersonUnionId: 'other-sales' }, { quoterUnionId: 'other-quoter' }, { recordScope: 'test' as const }]) {
+      assert.deepEqual(applyQuoteListSseEvent(view({ scope: '', rows: [existing] }), {
+        action: 'updated', quote: { ...existing, ...changes },
+      }), { type: 'reload', deselectIds: ['e2e-local-001', 'e2e-quote-001'] })
+    }
+  })
+
+  it('deselects scoped records that explicitly leave the current status card, including off-page selections', () => {
+    for (const scope of ['', 'test']) {
+      for (const offPage of [false, true]) {
+        for (const [status, before, after] of [
+          ['业务确认', { status: '业务确认' }, { status: '报价审核' }],
+          ['recognizing', { recognitionStatus: '识别中' }, { recognitionStatus: '识别成功' }],
+          ['sent', { orderStatus: '已下发供应商' }, { orderStatus: '合同已变更' }],
+          ['legacy_import', { legacySystemId: '旧系统-1' }, { legacySystemId: '' }],
+          ['production_ordered', { hasProductionOrder: true }, { hasProductionOrder: false }],
+        ] as const) {
+          const existing = row({ ...before, recordScope: scope === 'test' ? 'test' : 'regular' })
+          assert.deepEqual(applyQuoteListSseEvent(view({ scope, status, rows: offPage ? [] : [existing] }), {
+            quote: { ...existing, ...after },
+          }), { type: 'reload', deselectIds: ['e2e-local-001', 'e2e-quote-001'] })
+        }
+      }
+    }
+  })
+
   it('applies unordered progress and counts production membership only after an order exists', () => {
     const existing = row()
     const updated = { ...existing, customer: '更新客户' }
