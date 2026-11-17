@@ -8,6 +8,7 @@ import { quoteBelongsToScope, getQuoteScope } from './quote-access.js'
 import { readLocalReferenceAsset } from './reference-data-images.js'
 import { resolveReferenceImageDownload } from './stone-shape-catalog.js'
 import { quotePayloadFields } from './quote-payload.js'
+import { sendAuthorizedImage } from './authorized-image-response.js'
 
 const MAX_QUOTE_IMAGE_CANDIDATES = 400
 const MAX_IMAGE_TOKEN_LENGTH = 500
@@ -31,18 +32,17 @@ export async function registerQuoteMediaRoutes(app: FastifyInstance, config: App
     const quote = await getQuoteByIdOrFeishu(pool, request.params.recordId)
     if (!quote || !await quoteBelongsToScope(pool, scope, quote)) return reply.code(404).send({ error: 'feishu_attachment_not_found' })
 
-    const local = await readLocalQuoteAsset(pool, config, request.params.recordId, request.params.fileToken)
+    const sourceStartedAt = performance.now()
+    const local = await readLocalQuoteAsset(pool, config, quote.id, request.params.fileToken, quote)
     if (local) {
-      reply.header('cache-control', 'private, max-age=300').type(local.contentType)
-      return reply.send(local.buffer)
+      return sendAuthorizedImage(request, reply, config, local, 'private, max-age=300', sourceStartedAt)
     }
 
     const fields = quotePayloadFields(quote.payload)
     if (![fields.产品图片, fields.CAD图].some((images) => quoteImagePayloadContainsToken(images, request.params.fileToken))) return reply.code(404).send({ error: 'feishu_attachment_not_found' })
     try {
       const media = await downloadCachedFeishuMedia(config, request.params.fileToken)
-      reply.header('cache-control', FEISHU_MEDIA_CACHE_CONTROL).type(media.contentType)
-      return reply.send(media.buffer)
+      return sendAuthorizedImage(request, reply, config, media, FEISHU_MEDIA_CACHE_CONTROL, sourceStartedAt)
     } catch (error) {
       request.log.error({ err: error, recordId: request.params.recordId }, 'Quote image download failed')
       return reply.code(404).send({ error: 'feishu_attachment_not_found' })
@@ -58,16 +58,15 @@ export async function registerQuoteMediaRoutes(app: FastifyInstance, config: App
       return reply.code(404).send({ error: 'reference_image_not_found' })
     }
     try {
+      const sourceStartedAt = performance.now()
       if ('assetId' in resolved.download) {
         const local = await readLocalReferenceAsset(pool, config, resolved.category, resolved.businessId, resolved.download.assetId)
         if (!local) return reply.code(404).send({ error: 'reference_image_not_found' })
-        reply.header('cache-control', 'private, max-age=300').type(local.contentType)
-        return reply.send(local.buffer)
+        return sendAuthorizedImage(request, reply, config, local, 'private, max-age=300', sourceStartedAt)
       }
       const media = await readCachedFeishuMediaIfPresent(config, resolved.download.token, resolved.download.extra)
       if (!media) return reply.code(404).send({ error: 'reference_image_not_found' })
-      reply.header('cache-control', FEISHU_MEDIA_CACHE_CONTROL).type(media.contentType)
-      return reply.send(media.buffer)
+      return sendAuthorizedImage(request, reply, config, media, FEISHU_MEDIA_CACHE_CONTROL, sourceStartedAt)
     } catch (error) {
       request.log.error({ err: error, category: request.params.category, businessId: request.params.businessId }, 'Reference image download failed')
       return reply.code(404).send({ error: 'reference_image_not_found' })

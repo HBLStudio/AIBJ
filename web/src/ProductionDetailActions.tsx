@@ -18,6 +18,7 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
 }) {
   const [dialog, setDialog] = useState<'remake' | 'return' | 'void' | 'confirm-void' | 'withdraw-submission' | 'bulk' | null>(null)
   const [bulkQuantity, setBulkQuantity] = useState('')
+  const [bulkNeedsMold, setBulkNeedsMold] = useState<boolean | null>(null)
   const designVoid = detail.designSalesperson === true
   const directVoid = !designVoid && detail.status === '待指派跟单员'
   const canVoid = Boolean(detail.actions?.includes('void')) && !detail.complete && !detail.voided && !['待确认作废', '已完成', '已作废'].includes(detail.status)
@@ -38,7 +39,7 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
         : <UiSplitButton variant="primary" label="入库发货" menuAriaLabel="样品确认其他操作" disabled={locked}
           onClick={() => { void onAction({ action: 'confirm_sample', sampleResult: '入库发货' }) }}
           items={[
-            { label: '确认做大货', onSelect: () => { setBulkQuantity(''); open('bulk') } },
+            { label: '确认做大货', onSelect: () => { setBulkQuantity(''); setBulkNeedsMold(null); open('bulk') } },
             { label: '重新做', variant: 'warning', onSelect: () => { void onAction({ action: 'confirm_sample', sampleResult: '重新做' }) } },
           ]}
         />}
@@ -81,7 +82,8 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
     />}
     {dialog === 'bulk' && <ProductionBulkQuantityDialog
       value={bulkQuantity} busy={locked} error={error} onChange={setBulkQuantity} onCancel={close}
-      onConfirm={() => { const quantity = Number(bulkQuantity); if (Number.isSafeInteger(quantity) && quantity > 0) void confirm({ action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: quantity }) }}
+      needsMold={bulkNeedsMold} onNeedsMoldChange={setBulkNeedsMold}
+      onConfirm={() => { const quantity = Number(bulkQuantity); if (Number.isSafeInteger(quantity) && quantity > 0 && typeof bulkNeedsMold === 'boolean') void confirm({ action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: quantity, needsMold: bulkNeedsMold }) }}
     />}
   </>
 }

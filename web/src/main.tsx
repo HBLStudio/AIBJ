@@ -9,10 +9,12 @@ import { installNumberInputKeyboardOnly } from './numberInputKeyboardOnly'
 import { OperationCenterProvider } from './OperationCenter'
 import { SessionRecoveryBoundary, SessionRecoveryComplete } from './SessionRecoveryBoundary'
 import { WorkspaceLoading } from './WorkspaceLoading'
+import { installBrowserResourceTimings } from './browserResourceTiming'
 
 const LegacyRecordPage = lazy(() => import('./LegacyRecordPage'))
 
 installNumberInputKeyboardOnly()
+installBrowserResourceTimings()
 
 const router = createBrowserRouter([{
   path: '*',

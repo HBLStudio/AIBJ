@@ -5,6 +5,7 @@ import { bindImageHover, useImagePreview } from './ImagePreview'
 import { ListUrgentMark } from './ListUrgentMark'
 import { quoteRecognitionOverlayLabel } from './quoteRecognitionUi'
 import type { QuoteRow } from './quoteTypes'
+import { DisplayImage } from './DisplayImage'
 
 export function QuoteListProductThumb({
   quote,
@@ -22,7 +23,7 @@ export function QuoteListProductThumb({
       <div data-quote-list-thumb className="relative grid size-14 place-items-center overflow-hidden rounded-md bg-[#eaf8f3] text-[#087f68]">
         {images[0] ? (
           <button type="button" aria-label={`放大查看 ${quote.item} 产品图`} onClick={(event) => { event.stopPropagation(); preview.open(images, 0) }} {...bindImageHover(preview, images[0])} className="size-full cursor-zoom-in">
-            <img src={images[0].url} alt={`${quote.item} 产品图`} loading="lazy" decoding="async" className="size-full object-cover" />
+            <DisplayImage src={images[0].url} size="thumb" alt={`${quote.item} 产品图`} loading="lazy" decoding="async" className="size-full object-cover" />
           </button>
         ) : <Gem size={24} />}
         {overlay ? (

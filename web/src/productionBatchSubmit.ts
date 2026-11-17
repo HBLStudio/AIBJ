@@ -31,15 +31,18 @@ export function productionBatchSubmitPlan(detail: ProductionDetail, mode: Produc
 }
 
 export type ProductionBatchSubmitPlan = ReturnType<typeof productionBatchSubmitPlan>
-export type ProductionBatchSubmitItem = { id: string; resubmissionKey: string; resubmissionPending?: boolean; businessId?: string | null; sku?: string | null; plan?: ProductionBatchSubmitPlan; error?: string; result: string; reason: string; quantity: string; state: 'pending' | 'success' | 'failed' }
+export type ProductionBatchSubmitItem = { id: string; resubmissionKey: string; resubmissionPending?: boolean; businessId?: string | null; sku?: string | null; plan?: ProductionBatchSubmitPlan; error?: string; result: string; reason: string; quantity: string; needsMold?: boolean | null; state: 'pending' | 'success' | 'failed' }
 
-export function productionBatchSubmitInput(plan: ProductionBatchSubmitPlan, result = '', reason = '', quantity = '') {
+export function productionBatchSubmitInput(plan: ProductionBatchSubmitPlan, result = '', reason = '', quantity = '', needsMold: boolean | null = null) {
   const input = { ...plan.input }
   if (plan.options.length) {
     const key = plan.task.action === 'confirm_cad' ? 'cadResult' : plan.task.action === 'confirm_remake' ? 'remakeResult' : 'sampleResult'
     input[key] = result
     if (result === '重画' || result === '确认退货') input.reason = reason.trim()
-    if (result === '确认做大货') input.orderQuantity = quantity.trim() ? Number(quantity) : undefined
+    if (result === '确认做大货') {
+      input.orderQuantity = quantity.trim() ? Number(quantity) : undefined
+      input.needsMold = needsMold
+    }
   }
   return input
 }

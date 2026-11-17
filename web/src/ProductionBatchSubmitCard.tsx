@@ -3,12 +3,13 @@ import { productionBatchSubmitInput, validateProductionBatchSubmit, type Product
 import { productionListActionSummary } from './productionListAction'
 import { ProductionListAttachments } from './ProductionListAttachments'
 import { UiButton } from './UiButton'
+import { ProductionBulkMoldChoice } from './ProductionBulkMoldChoice'
 
 export function ProductionBatchSubmitCard({ item, busy, onChange, onOpen }: {
   item: ProductionBatchSubmitItem; busy: boolean; onChange: (patch: Partial<ProductionBatchSubmitItem>) => void; onOpen: () => void
 }) {
   const plan = item.plan
-  const input = plan ? productionBatchSubmitInput(plan, item.result, item.reason, item.quantity) : null
+  const input = plan ? productionBatchSubmitInput(plan, item.result, item.reason, item.quantity, item.needsMold ?? null) : null
   const validation = plan ? validateProductionBatchSubmit(plan, input!) : null
   const message = item.error || (plan && !plan.options.length ? validation : null)
   const success = item.state === 'success'
@@ -41,9 +42,10 @@ export function ProductionBatchSubmitCard({ item, busy, onChange, onOpen }: {
         </div>
       </div>
       {plan && !success && <fieldset disabled={busy} className="space-y-3">
-        {plan.options.length > 0 && <label className="flex flex-wrap items-center gap-3 text-sm font-medium text-ink">确认结果<select aria-label={'确认结果 ' + (plan.detail.businessId || item.id)} value={item.result} onChange={event => onChange({ result: event.target.value, error: undefined })} className="h-10 min-w-40 rounded-control border border-border bg-surface px-3 font-normal"><option value="">请选择</option>{plan.options.map(option => <option key={option}>{option}</option>)}</select></label>}
+        {plan.options.length > 0 && <label className="flex flex-wrap items-center gap-3 text-sm font-medium text-ink">确认结果<select aria-label={'确认结果 ' + (plan.detail.businessId || item.id)} value={item.result} onChange={event => onChange({ result: event.target.value, needsMold: null, error: undefined })} className="h-10 min-w-40 rounded-control border border-border bg-surface px-3 font-normal"><option value="">请选择</option>{plan.options.map(option => <option key={option}>{option}</option>)}</select></label>}
         {['重画', '确认退货'].includes(item.result) && <label className="block text-sm">原因<textarea aria-label={'原因 ' + (plan.detail.businessId || item.id)} maxLength={4000} value={item.reason} onChange={event => onChange({ reason: event.target.value })} className="mt-1.5 block w-full rounded-control border border-border p-2" /></label>}
         {item.result === '确认做大货' && <label className="flex flex-wrap items-center gap-3 text-sm">大货数量<input aria-label={'大货数量 ' + (plan.detail.businessId || item.id)} type="number" min="1" step="1" value={item.quantity} onChange={event => onChange({ quantity: event.target.value })} className="h-10 w-40 rounded-control border border-border px-3" /></label>}
+        {item.result === '确认做大货' && <ProductionBulkMoldChoice value={item.needsMold ?? null} busy={busy} onChange={value => onChange({ needsMold: value, error: undefined })} />}
         <div className="flex items-center justify-between gap-3 border-t border-border/70 pt-3"><span className="text-xs leading-5 text-muted">{resubmit && needsInput ? '同次重试会核对已生成的新单' : needsInput ? '可直接打开本单，补齐资料并提交' : '沿用本单已保存资料'}</span><UiButton size="sm" className="shrink-0" onClick={onOpen}>{resubmit && needsInput ? '单独重试' : needsInput ? '补充并提交' : '单独办理'}<ChevronRight size={14} /></UiButton></div>
       </fieldset>}
     </div>

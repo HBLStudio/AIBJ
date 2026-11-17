@@ -357,9 +357,10 @@ test('sample confirmation requires a valid bulk quantity before creating bulk', 
   await dialog.getByRole('button', { name: '提交：确认做大货', exact: true }).click()
   await expect(dialog.getByRole('alert')).toContainText('大于 0')
   await quantity.fill('30')
+  await dialog.getByRole('radio', { name: '不需要', exact: true }).click()
   await dialog.getByRole('button', { name: '提交：确认做大货', exact: true }).click()
   await expect(dialog).toHaveCount(0)
-  expect(JSON.parse(f.writes[0].body)).toMatchObject({ action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: 30 })
+  expect(JSON.parse(f.writes[0].body)).toMatchObject({ action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: 30, needsMold: false })
 })
 
 test('remake return requires a reason and confirms the irreversible outcome', async ({ page }) => {

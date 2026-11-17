@@ -299,8 +299,11 @@ export async function updateLocalQuoteStatusInFeishu(pool: Pool, config: AppConf
 }
 
 
-export async function readLocalQuoteAsset(pool: Pool, config: AppConfig, quoteId: string, assetId: string) {
-  const quote = await getQuoteByIdOrFeishu(pool, quoteId)
+export async function readLocalQuoteAsset(
+  pool: Pool, config: AppConfig, quoteId: string, assetId: string,
+  knownQuote?: { id: string; payload: unknown },
+) {
+  const quote = knownQuote?.id === quoteId ? knownQuote : await getQuoteByIdOrFeishu(pool, quoteId)
   if (!quote) return null
   const fields = quotePayloadFields(quote.payload)
   const imageList = [...normalizeQuoteImageMetadata(fields.产品图片), ...normalizeQuoteImageMetadata(fields.CAD图)]

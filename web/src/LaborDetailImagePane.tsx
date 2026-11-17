@@ -21,7 +21,7 @@ export function LaborDetailImagePane({
   return (
     <div className="flex min-h-[320px] flex-col">
       <div className="relative min-h-[280px] flex-1">
-        {tabs.map((tab) => {
+        {tabs.filter((tab) => tab.id === imageTab).map((tab) => {
           const tabImages = laborImagesFor(detail, tab.id)
           const selected = imageTab === tab.id
           return (

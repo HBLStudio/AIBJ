@@ -22,6 +22,11 @@ function dispatchPreRecognitionUpdated(event: PreRecognitionEvent) {
   subscribers.forEach((subscriber) => subscriber(event))
 }
 
+export function receivePreRecognitionNotification(payload: unknown) {
+  const event = parsePreRecognitionNotifyPayload(payload)
+  if (event) dispatchPreRecognitionUpdated(event)
+}
+
 export function parsePreRecognitionNotifyPayload(payload: unknown): PreRecognitionEvent | null {
   const event = parseJsonObject(payload)
   if (!event) return null

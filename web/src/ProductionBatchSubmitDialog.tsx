@@ -107,7 +107,7 @@ export default function ProductionBatchSubmitDialog({ ids, mode, resubmissionAtt
   const run = async () => {
     if (lock.current || loading) return
     const pending = items.filter(item => item.plan && item.state !== 'success')
-    if (pending.length && pending.every(item => validateProductionBatchSubmit(item.plan!, productionBatchSubmitInput(item.plan!, item.result, item.reason, item.quantity)))) {
+    if (pending.length && pending.every(item => validateProductionBatchSubmit(item.plan!, productionBatchSubmitInput(item.plan!, item.result, item.reason, item.quantity, item.needsMold ?? null)))) {
       openItem(pending[0]); return
     }
     lock.current = true; setBusy(true); setAttempted(true); setRefreshError('')
@@ -116,7 +116,7 @@ export default function ProductionBatchSubmitDialog({ ids, mode, resubmissionAtt
       for (const item of items) {
         if (!item.plan || item.state === 'success') continue
         const plan = item.plan
-        const input = productionBatchSubmitInput(plan, item.result, item.reason, item.quantity)
+        const input = productionBatchSubmitInput(plan, item.result, item.reason, item.quantity, item.needsMold ?? null)
         try {
           const validation = validateProductionBatchSubmit(plan, input)
           if (validation) throw new Error(validation)
@@ -148,7 +148,7 @@ export default function ProductionBatchSubmitDialog({ ids, mode, resubmissionAtt
   }
   const succeeded = items.filter(item => item.state === 'success').length
   const remaining = items.filter(item => item.plan && item.state !== 'success').length
-  const ready = items.filter(item => item.plan && item.state !== 'success' && !validateProductionBatchSubmit(item.plan, productionBatchSubmitInput(item.plan, item.result, item.reason, item.quantity))).length
+  const ready = items.filter(item => item.plan && item.state !== 'success' && !validateProductionBatchSubmit(item.plan, productionBatchSubmitInput(item.plan, item.result, item.reason, item.quantity, item.needsMold ?? null))).length
   if (editingItem?.plan) return <Suspense fallback={<div role="status" className="ui-overlay fixed inset-0 z-[100] grid place-items-center bg-surface/80">正在打开本单办理…</div>}><ProductionListActionDialog record={editingItem.plan.detail} task={editingItem.plan.task} resubmission={mode === 'resubmit' ? { key: editingItem.resubmissionKey, assertLatest: latest => assertProductionBatchSubmitLatest(editingItem.plan!, latest), onAttempt: () => { resubmissionAttempts.set(editingItem.id, editingItem.resubmissionKey); update(editingItem.id, { resubmissionPending: true }) } } : undefined} onClose={closeItem} onSaved={onSaved} onSubmitted={() => { inlineSubmitted.current = true; resubmissionAttempts.delete(editingItem.id); setAttempted(true); update(editingItem.id, { state: 'success', error: undefined }) }} /></Suspense>
   return <ImagePreviewProvider hoverZIndex={110} viewerZIndex={120}>{createPortal(<div className="ui-overlay fixed inset-0 z-[100] grid place-items-center p-3 sm:p-5" onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget) close() }}>
     <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={title} tabIndex={-1} onKeyDown={trap} className="flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-panel outline-none">

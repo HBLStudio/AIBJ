@@ -89,7 +89,12 @@ test('decisions validate reasons, quantities and sample versus bulk outcomes', (
   assert.equal(validate({ action: 'confirm_cad', cadResult: '重画', reason: '修正尺寸' }), null)
   assert.match(validate({ action: 'confirm_remake', remakeResult: '确认退货' })!, /原因/)
   for (const orderQuantity of [0, -1, 1.5, NaN]) assert.match(validate({ action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity })!, /大货数量/)
-  assert.equal(validate({ action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: 10 }), null)
+  assert.match(validate({ action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: 10 }, { payload: { needsMold: true } })!, /请选择是否需要确认版种/)
+  for (const needsMold of [true, false]) {
+    const input = { action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: 10, needsMold }
+    assert.equal(validate(input, { payload: { needsMold: !needsMold } }), null)
+    assert.match(productionListActionSummary(input), new RegExp(needsMold ? '需要确认版种' : '无需确认版种'))
+  }
   assert.match(validate({ action: 'confirm_sample', sampleResult: '重新做' }, { orderType: '大货' })!, /确认结果/)
   assert.match(validate({ action: 'confirm_order', orderType: '大货', handlerId: 'follower', orderQuantity: 0, needsCadConfirmation: false })!, /版种/)
   assert.equal(validate({ action: 'confirm_order', orderType: '大货', handlerId: 'follower', orderQuantity: 0, needsCadConfirmation: false, needsMold: false }), null)

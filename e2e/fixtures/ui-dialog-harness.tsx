@@ -43,6 +43,7 @@ function NestedDialog({ onClose }: { onClose: () => void }) {
 function Harness() {
   const [open, setOpen] = useState(false)
   const [value, setValue] = useState('12')
+  const [needsMold, setNeedsMold] = useState<boolean | null>(null)
   const [confirmed, setConfirmed] = useState(0)
   const [cancelled, setCancelled] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -59,7 +60,7 @@ function Harness() {
     <output data-testid="cancelled">{cancelled}</output>
     <output data-testid="link-count">{links.length}</output>
     {scenario === 'links' && <QuoteLinkField links={links} canEdit={params.get('readonly') !== '1'} disabled={busy} inputClass="h-10 w-72 border px-3" onChange={setLinks} />}
-    {open && scenario === 'bulk' && <ProductionBulkQuantityDialog value={value} busy={busy} onChange={setValue} onCancel={close} onConfirm={() => setConfirmed((n) => n + 1)} />}
+    {open && scenario === 'bulk' && <ProductionBulkQuantityDialog value={value} busy={busy} onChange={setValue} needsMold={needsMold} onNeedsMoldChange={setNeedsMold} onCancel={close} onConfirm={() => setConfirmed((n) => n + 1)} />}
     {open && scenario === 'contract' && <ContractHistoryDialog recordId="fixture" recordLabel="合成合同" onClose={close} />}
     {open && scenario === 'nested' && <NestedDialog onClose={close} />}
     {open && scenario === 'legacy-create' && <ImagePreviewProvider><NewQuoteModal onClose={close} onSubmit={async () => { setConfirmed((count) => count + 1); throw new Error('不应提交') }} /></ImagePreviewProvider>}

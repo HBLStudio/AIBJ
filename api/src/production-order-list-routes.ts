@@ -17,7 +17,8 @@ productionWorkspaceVisibleSql
 } from '../../shared/production-order-workflow.js'
 import { getSessionUser } from './feishu-auth.js'
 import { parseListPage, parseSortField, parseWorkspaceSearchTerms } from './labor-list-query.js'
-import { columnFilterSqlConditions, loadSelectColumnFilterFields, parseColumnFilters } from './list-column-filters.js'
+import { columnFilterSqlConditions, parseColumnFilters } from './list-column-filters.js'
+import { createProductionCandidateLoader, productionCandidateVersionFromRow } from './production-list-candidates.js'
 import { loadListSelectionIds, parseIdsOnly, parseIdsPageSize } from './list-select-ids.js'
 import { getPolicyActionKeys, getPolicyRoles } from './permission-policies.js'
 import { productionWorkspaceCreationRoles } from '../../shared/production-creation-role.js'
@@ -59,6 +60,7 @@ import { testRecordAccessibleSql, testRecordListSql, testRecordScopeError } from
 import { loadWorkspaceTestTotal } from './workspace-test-record-count.js'
 
 export async function registerProductionListRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
+  const loadCandidates = createProductionCandidateLoader()
 
   app.get('/api/production-workspace/quoters', async (request, reply) => {
     const session = await getSessionUser(request, config, pool)
@@ -257,6 +259,12 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
       [...values, pageSize, (page - 1) * pageSize],
     )
+    const filteredTotalPromise = pool.query<{ count: string; version: string; recovery: boolean }>(
+      `SELECT COUNT(*)::text AS count, pg_current_snapshot()::text AS version, pg_is_in_recovery() AS recovery
+         FROM ${productionListFromSqlFor(`${filteredWhere} AND ${selectedViewSql}`)}
+        WHERE ${filteredWhere} AND ${selectedViewSql}`,
+      values,
+    )
     const [list, counts, categoryCounts, allCount, filteredTotal, columnFilterFields] = await Promise.all([
       listPromise,
       pool.query<{ view: string; count: string }>(
@@ -293,13 +301,13 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         `SELECT COUNT(*)::text AS all_count FROM ${productionListFromSqlFor(categorySummaryWhere)} WHERE ${categorySummaryWhere} AND ${productionViewSql('all', 'po', testOnly)}`,
         categorySummaryValues,
       ),
-      pool.query<{ count: string }>(
-      `SELECT COUNT(*)::text AS count
-         FROM ${productionListFromSqlFor(`${filteredWhere} AND ${selectedViewSql}`)}
-        WHERE ${filteredWhere} AND ${selectedViewSql}`,
-      values,
-      ),
-      loadSelectColumnFilterFields(pool, {
+      filteredTotalPromise,
+      loadCandidates(pool, {
+        session, roles: [...roles].sort(), actionKeys: [...actionKeys].sort(),
+        sameOwnerPolicy: sameOwnerPolicy ? { role: sameOwnerPolicy.role, actionKeys: [...sameOwnerPolicy.actionKeys].sort() } : null,
+        canSeeSupplier, canSeeConfirmedLaborFee, baseCanSeeSupplier, canUseSameOwnerFields,
+        scope: query.scope ?? '', testOnly, view, category, search: query.query ?? '', columnFilters,
+      }, {
       fromSql: productionListFromSql,
       fromSqlFor: productionListFromSqlFor,
       expressions: Object.fromEntries(Object.entries(columnExpressions).filter(([field]) => productionListFieldVisible(field, canSeeSupplier, canSeeConfirmedLaborFee))),
@@ -307,7 +315,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       baseConditions: category ? [...baseConditions, productionCategorySql(category, 'po')] : baseConditions,
       baseValues,
       extraConditions: [selectedViewSql],
-      }),
+      }, filteredTotalPromise.then(result => productionCandidateVersionFromRow(result.rows[0]))),
     ])
     const byView = Object.fromEntries(counts.rows.map((row) => [row.view, Number(row.count)]))
     const byCategory = Object.fromEntries(categoryCounts.rows.map((row) => [row.view, Number(row.count)]))

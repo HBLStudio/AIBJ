@@ -582,6 +582,16 @@ img { display: block; }
     left: auto !important;
     box-shadow: none !important;
   }
+
+  .production-workspace-table:not([data-production-custom-frozen='true']) thead [data-workspace-column='sku'],
+  .production-workspace-table:not([data-production-custom-frozen='true']) thead [data-workspace-column='image'] {
+    z-index: 3 !important;
+  }
+
+  .production-workspace-table:not([data-production-custom-frozen='true']) tbody [data-production-field='sku'],
+  .production-workspace-table:not([data-production-custom-frozen='true']) tbody [data-production-field='image'] {
+    z-index: auto !important;
+  }
 }
 
 /* Cell base < row hover < row selection < focus/range < active cell. */

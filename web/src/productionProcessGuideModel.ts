@@ -96,8 +96,8 @@ export const productionGuideSteps: ProductionGuideStep[] = [
   {
     id: 'product-review', role: 'sales', title: '业务确认产品', icon: 'package', where: '生产数据 → 操作 → 确认样品／确认大货',
     action: '查看产品影像，选择后续处理结果。',
-    fields: [required('处理结果'), required('大货数量', '样品选择确认做大货')], check: ['产品影像'],
-    tip: '样品：入库发货 → 完成；确认做大货 → 创建大货单，从供应商确认继续；重新做 → 跟单判断。大货：选择入库发货后完成。大货数量须为大于 0 的整数。',
+    fields: [required('处理结果'), required('大货数量', '样品选择确认做大货'), required('需要确认版种', '样品选择确认做大货')], check: ['产品影像'],
+    tip: '样品：入库发货 → 完成；确认做大货 → 重新选择是否需要确认版种，创建大货单，从供应商确认继续；重新做 → 跟单判断。选择需要版种时，合同下发后先提交、确认版种影像。大货数量须为大于 0 的整数。',
   },
 ]
 

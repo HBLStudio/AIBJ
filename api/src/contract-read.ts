@@ -5,6 +5,7 @@ import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { feishuBitableRecordUrl } from './feishu-sync-events.js'
 import { downloadCachedFeishuMedia, FEISHU_MEDIA_CACHE_CONTROL } from './feishu-media-cache.js'
+import { sendAuthorizedImage } from './authorized-image-response.js'
 import { ResponseBodyTooLargeError } from './response-body.js'
 import { readStoredFileAsset } from './stored-file-asset.js'
 import { getSessionUser } from './feishu-auth.js'
@@ -79,15 +80,14 @@ export async function registerContractReadRoutes(app: FastifyInstance, config: A
       return reply.code(404).send({ error: 'feishu_attachment_not_found' })
     }
     try {
+      const sourceStartedAt = performance.now()
       const local = await readStoredFileAsset(loaded.pool, config, fileToken)
       if (local) {
-        reply.header('cache-control', 'private, max-age=300').type(local.contentType)
-        return reply.send(local.buffer)
+        return sendAuthorizedImage(request, reply, config, local, 'private, max-age=300', sourceStartedAt)
       }
       const extra = await resolveLaborImageDownloadExtra(config, attachment)
       const media = await downloadCachedFeishuMedia(config, attachment.fileToken, extra)
-      reply.header('cache-control', FEISHU_MEDIA_CACHE_CONTROL).type(media.contentType)
-      return reply.send(media.buffer)
+      return sendAuthorizedImage(request, reply, config, media, FEISHU_MEDIA_CACHE_CONTROL, sourceStartedAt)
     } catch (error) {
       request.log.error({ err: error, recordId: loaded.recordId }, 'Contract image download failed')
       if (error instanceof ResponseBodyTooLargeError) return reply.code(413).send({ error: 'image_too_large' })

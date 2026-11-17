@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { isProductionVideoAttachment } from '../../shared/production-media'
 import { bindImageHover, useImagePreview } from './ImagePreview'
 import type { ProductionAttachment } from './productionWorkspaceTypes'
+import { DisplayImage } from './DisplayImage'
 
 function isImage(item: ProductionAttachment) {
   return item.contentType?.startsWith('image/') || /\.(jpe?g|png|gif|webp|avif|heic)$/i.test(item.name)
@@ -39,7 +40,7 @@ export function ProductionAttachmentGallery({
             <img src={current.url} alt={current.name || label} onError={() => setFailedUrl(current.url)} className="max-h-[min(65vh,640px)] max-w-full object-contain" />
           ) : isImage(current) ? (
             <button type="button" aria-label={`放大查看 ${current.name || label}`} onClick={() => preview.open(images.filter(isImage).map((item) => ({ url: item.url, name: item.name })), images.filter(isImage).findIndex((item) => item.fileToken === current.fileToken))} {...bindImageHover(preview, { url: current.url, name: current.name })} className="group relative grid size-full min-h-[280px] place-items-center cursor-zoom-in">
-              <img src={current.url} alt={current.name || label} className="max-h-[min(65vh,640px)] max-w-full object-contain" />
+              <DisplayImage src={current.url} size="detail" alt={current.name || label} onError={() => setFailedUrl(current.url)} className="max-h-[min(65vh,640px)] max-w-full object-contain" />
               <span className="absolute inset-0 grid place-items-center bg-[#1f3038]/0 text-white opacity-0 transition group-hover:bg-[#1f3038]/20 group-hover:opacity-100"><Eye size={26} /></span>
             </button>
           ) : (

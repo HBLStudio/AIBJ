@@ -1,19 +1,20 @@
 import { CircleAlert, RefreshCw } from 'lucide-react'
 import { LoadingStatus } from './LoadingStatus'
 
-export function LaborListFeedback({ loading, failed, phase, onRetry }: {
+export function LaborListFeedback({ loading, failed, phase, error, onRetry }: {
   loading: boolean
   failed: boolean
   phase: 'initial' | 'refresh' | 'query'
+  error?: string | null
   onRetry: () => void
 }) {
   if (!failed && (!loading || phase === 'initial')) return null
   const message = failed
-    ? phase === 'refresh'
+    ? error || (phase === 'refresh'
       ? '刷新未完成，当前内容未更新，请重试。'
       : phase === 'query'
         ? '当前条件查询失败，请重试。'
-        : '工费列表加载失败，请重试。'
+        : '工费列表加载失败，请重试。')
     : phase === 'refresh' ? '正在刷新工费列表…' : '正在查询工费列表…'
   return <div aria-label="工费列表加载反馈" role={failed ? 'alert' : undefined}
     className={`flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-sm ${failed ? 'border-[#f4c8be] bg-[#fff7f5] text-[#a94a36]' : 'border-[#edf1f2] bg-[#f5faf8] text-[#607078]'}`}>

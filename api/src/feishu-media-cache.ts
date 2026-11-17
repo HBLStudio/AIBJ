@@ -1,10 +1,12 @@
 import crypto from 'node:crypto'
+import type { BigIntStats } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { AppConfig } from '../../shared/config.js'
 import { MAX_FEISHU_MEDIA_DOWNLOAD_BYTES } from '../../shared/upload-limits.js'
 import { downloadQuoteImage } from './feishu-base.js'
 import { readResponseBufferWithLimit } from './response-body.js'
+import { entryLease, isLeaseStorageError, readWithoutEntryLease, removeDeadEntryLeases, sameFileVersion } from './feishu-media-cache-lease.js'
 
 export const FEISHU_MEDIA_CACHE_CONTROL = 'private, max-age=86400, immutable'
 export const FEISHU_MEDIA_CACHE_DIR = 'feishu-media-cache'
@@ -19,6 +21,7 @@ const DISK_ENFORCE_INTERVAL_MS = 60_000
 
 export type CachedFeishuMedia = { buffer: Buffer; contentType: string }
 type MediaLoader = () => Promise<CachedFeishuMedia>
+type DiskFile = { name: string; stat: BigIntStats }
 
 const caches = new Map<string, FeishuMediaCache>()
 
@@ -45,6 +48,12 @@ export class FeishuMediaCache {
   private memoryBytes = 0
   private enforceTask: Promise<void> | null = null
   private lastEnforceAt = 0
+  private maintenanceTimer: NodeJS.Timeout | undefined
+  private writtenEntries = 0
+  private writtenBytes = 0
+  private readonly activeIds = new Map<string, number>()
+  private maintenanceDeferred = false
+  private readonly counts = { memoryHits: 0, diskHits: 0, misses: 0, joined: 0, evicted: 0 }
 
   constructor(
     private readonly directory: string,
@@ -54,12 +63,17 @@ export class FeishuMediaCache {
     private readonly maxDiskEntries = FEISHU_MEDIA_MAX_DISK_ENTRIES,
   ) {}
 
+  statsSnapshot() {
+    return { ...this.counts, memoryEntries: this.memory.size, memoryBytes: this.memoryBytes }
+  }
+
   async peek(fileToken: string, extra?: string): Promise<CachedFeishuMedia | null> {
     const key = cacheKey(fileToken, extra)
     const hit = this.takeMemory(key)
     if (hit) return hit
     const disk = await this.readDisk(key)
     if (disk) {
+      this.counts.diskHits += 1
       this.rememberMemory(key, disk)
       this.scheduleDiskEnforce()
       return disk
@@ -72,7 +86,7 @@ export class FeishuMediaCache {
     const hit = this.takeMemory(key)
     if (hit) return hit
     const pending = this.inflight.get(key)
-    if (pending) return pending
+    if (pending) { this.counts.joined += 1; return pending }
     const task = this.loadMiss(key, loader)
     this.inflight.set(key, task)
     try {
@@ -85,6 +99,7 @@ export class FeishuMediaCache {
   private takeMemory(key: string) {
     const hit = this.memory.get(key)
     if (!hit) return null
+    this.counts.memoryHits += 1
     this.memory.delete(key)
     this.memory.set(key, hit)
     return hit
@@ -93,16 +108,21 @@ export class FeishuMediaCache {
   private async loadMiss(key: string, loader: MediaLoader) {
     const disk = await this.readDisk(key)
     if (disk) {
+      this.counts.diskHits += 1
       this.rememberMemory(key, disk)
       this.scheduleDiskEnforce()
       return disk
     }
+    this.counts.misses += 1
     const media = await loader()
     if (!media.buffer.byteLength || !isUsableContentType(media.contentType)) return media
     this.rememberMemory(key, media)
     try {
-      await this.writeDisk(key, media)
-      await this.enforceDiskBudget()
+      if (await this.writeDisk(key, media)) {
+        this.writtenEntries += 1
+        this.writtenBytes += media.buffer.length
+        this.scheduleDiskEnforce()
+      }
     } catch {
       // Disk cache is a speed hint; a failed write must not block the response.
     }
@@ -127,28 +147,48 @@ export class FeishuMediaCache {
     this.memoryBytes += media.buffer.byteLength
   }
 
-  private async readDisk(key: string): Promise<CachedFeishuMedia | null> {
-    const id = fileId(key)
+  private async withDiskActivity<T>(id: string, mode: 'read' | 'write', run: (readOnly?: boolean) => Promise<T>) {
+    if (mode === 'write' && this.activeIds.has(id)) return null
+    this.activeIds.set(id, (this.activeIds.get(id) ?? 0) + 1)
+    let release: (() => Promise<void>) | null = null
     try {
-      const meta = JSON.parse(await fs.readFile(path.join(this.directory, `${id}.json`), 'utf8')) as { contentType?: unknown }
-      if (!isUsableContentType(meta.contentType)) return null
-      const buffer = await fs.readFile(path.join(this.directory, `${id}.bin`))
-      if (!buffer.byteLength) return null
-      await this.touchDisk(id)
-      return { buffer, contentType: meta.contentType }
-    } catch {
-      return null
+      try { release = await entryLease(this.directory, id, mode) } catch (error) {
+        return mode === 'read' && isLeaseStorageError(error)
+          ? await readWithoutEntryLease(this.directory, id, () => run(true)) : null
+      }
+      return release ? await run() : null
+    } finally {
+      await release?.()
+      const count = (this.activeIds.get(id) ?? 1) - 1
+      if (count) this.activeIds.set(id, count)
+      else this.activeIds.delete(id)
     }
   }
 
-  private async writeDisk(key: string, media: CachedFeishuMedia) {
-    await fs.mkdir(this.directory, { recursive: true })
+  private async readDisk(key: string): Promise<CachedFeishuMedia | null> {
     const id = fileId(key)
-    const tmp = path.join(this.directory, `${id}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`)
-    await fs.writeFile(tmp, media.buffer)
-    await fs.writeFile(`${tmp}.json`, JSON.stringify({ contentType: media.contentType }))
-    await replaceFile(tmp, path.join(this.directory, `${id}.bin`))
-    await replaceFile(`${tmp}.json`, path.join(this.directory, `${id}.json`))
+    return this.withDiskActivity(id, 'read', async (readOnly) => {
+      try {
+        const meta = JSON.parse(await fs.readFile(path.join(this.directory, `${id}.json`), 'utf8')) as { contentType?: unknown }
+        if (!isUsableContentType(meta.contentType)) return null
+        const buffer = await fs.readFile(path.join(this.directory, `${id}.bin`))
+        if (!buffer.byteLength) return null
+        if (!readOnly) await this.touchDisk(id)
+        return { buffer, contentType: meta.contentType }
+      } catch { return null }
+    })
+  }
+
+  private async writeDisk(key: string, media: CachedFeishuMedia) {
+    const id = fileId(key)
+    return this.withDiskActivity(id, 'write', async () => {
+      const tmp = path.join(this.directory, `${id}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`)
+      await fs.writeFile(tmp, media.buffer)
+      await fs.writeFile(`${tmp}.json`, JSON.stringify({ contentType: media.contentType }))
+      await replaceFile(tmp, path.join(this.directory, `${id}.bin`))
+      await replaceFile(`${tmp}.json`, path.join(this.directory, `${id}.json`))
+      return true
+    })
   }
 
   private async touchDisk(id: string) {
@@ -162,15 +202,59 @@ export class FeishuMediaCache {
   private scheduleDiskEnforce() {
     if (this.maxDiskBytes <= 0 && this.maxDiskEntries <= 0) return
     if (this.enforceTask) return
-    if (this.lastEnforceAt && Date.now() - this.lastEnforceAt < DISK_ENFORCE_INTERVAL_MS) return
-    this.enforceTask = this.enforceDiskBudget().finally(() => {
-      this.enforceTask = null
-    })
+    const remaining = DISK_ENFORCE_INTERVAL_MS - (Date.now() - this.lastEnforceAt)
+    const writeLimit = Math.max(1, Math.min(16 * 1024 * 1024, this.maxDiskBytes > 0 ? this.maxDiskBytes / 4 : Infinity))
+    if (this.lastEnforceAt && remaining > 0 && this.writtenEntries < 16 && this.writtenBytes < writeLimit) {
+      if (!this.maintenanceTimer && (this.writtenEntries > 0 || this.maintenanceDeferred)) {
+        this.maintenanceTimer = setTimeout(() => {
+          this.maintenanceTimer = undefined
+          this.scheduleDiskEnforce()
+        }, remaining)
+        this.maintenanceTimer.unref()
+      }
+      return
+    }
+    if (this.maintenanceTimer) clearTimeout(this.maintenanceTimer)
+    this.maintenanceTimer = undefined
+    this.enforceTask = new Promise<void>(resolve => setImmediate(resolve))
+      .then(() => {
+        this.lastEnforceAt = Date.now()
+        this.writtenEntries = 0
+        this.writtenBytes = 0
+        return this.enforceDiskBudget()
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        this.enforceTask = null
+        if (this.writtenEntries > 0 || this.maintenanceDeferred) this.scheduleDiskEnforce()
+      })
+  }
+
+  private async removeUnchanged(id: string, files: DiskFile[]) {
+    const release = this.activeIds.has(id) ? null : await entryLease(this.directory, id, 'write')
+    let removed = false
+    try {
+      if (!release) return false
+      for (const file of files) {
+        const current = await fs.stat(path.join(this.directory, file.name), { bigint: true })
+        if (!sameFileVersion(current, file.stat)) return false
+      }
+      const deletions = await Promise.allSettled(files.map(file => fs.rm(path.join(this.directory, file.name), { force: true })))
+      if (deletions.some(result => result.status === 'rejected')) return false
+      removed = true
+      return true
+    } catch { return false } finally {
+      await release?.()
+      if (!removed) this.maintenanceDeferred = true
+    }
   }
 
   async enforceDiskBudget() {
     if (this.maxDiskBytes <= 0 && this.maxDiskEntries <= 0) return
     this.lastEnforceAt = Date.now()
+    this.writtenEntries = 0
+    this.writtenBytes = 0
+    this.maintenanceDeferred = false
     let names: string[]
     try {
       names = await fs.readdir(this.directory)
@@ -178,15 +262,19 @@ export class FeishuMediaCache {
       return
     }
     const now = Date.now()
-    type Pair = { id: string; bytes: number; mtimeMs: number }
-    const bins = new Map<string, { bytes: number; mtimeMs: number; name: string }>()
-    const jsons = new Map<string, { bytes: number; mtimeMs: number; name: string }>()
+    type Pair = { id: string; bytes: number; mtimeMs: number; files: DiskFile[] }
+    const bins = new Map<string, DiskFile>()
+    const jsons = new Map<string, DiskFile>()
     for (const name of names) {
       const full = path.join(this.directory, name)
+      if (name.endsWith('.leases')) {
+        await removeDeadEntryLeases(full)
+        continue
+      }
       if (name.includes('.tmp')) {
         try {
-          const stat = await fs.stat(full)
-          if (now - stat.mtimeMs > TMP_MAX_AGE_MS) await fs.rm(full, { force: true })
+          const stat = await fs.stat(full, { bigint: true })
+          if (now - Number(stat.mtimeMs) > TMP_MAX_AGE_MS) await this.removeUnchanged(name.split('.')[0], [{ name, stat }])
         } catch {
           // leftover temp files are best-effort
         }
@@ -197,8 +285,8 @@ export class FeishuMediaCache {
       if (!isBin && !isJson) continue
       const id = name.slice(0, isBin ? -4 : -5)
       try {
-        const stat = await fs.stat(full)
-        const meta = { bytes: stat.size, mtimeMs: stat.mtimeMs, name }
+        const stat = await fs.stat(full, { bigint: true })
+        const meta = { stat, name }
         if (isBin) bins.set(id, meta)
         else jsons.set(id, meta)
       } catch {
@@ -209,34 +297,37 @@ export class FeishuMediaCache {
     for (const [id, bin] of bins) {
       const json = jsons.get(id)
       if (!json) {
-        await fs.rm(path.join(this.directory, bin.name), { force: true }).catch(() => undefined)
+        if (now - Number(bin.stat.mtimeMs) > TMP_MAX_AGE_MS) await this.removeUnchanged(id, [bin])
         continue
       }
       jsons.delete(id)
       pairs.push({
         id,
-        bytes: bin.bytes + json.bytes,
-        mtimeMs: Math.max(bin.mtimeMs, json.mtimeMs),
+        bytes: Number(bin.stat.size + json.stat.size),
+        mtimeMs: Math.max(Number(bin.stat.mtimeMs), Number(json.stat.mtimeMs)),
+        files: [bin, json],
       })
     }
-    for (const json of jsons.values()) {
-      await fs.rm(path.join(this.directory, json.name), { force: true }).catch(() => undefined)
+    for (const [id, json] of jsons) {
+      if (now - Number(json.stat.mtimeMs) > TMP_MAX_AGE_MS) await this.removeUnchanged(id, [json])
     }
     pairs.sort((left, right) => left.mtimeMs - right.mtimeMs)
     let totalBytes = pairs.reduce((sum, pair) => sum + pair.bytes, 0)
+    let remainingEntries = pairs.length
     while (
       pairs.length > 0
-      && ((this.maxDiskEntries > 0 && pairs.length > this.maxDiskEntries)
+      && ((this.maxDiskEntries > 0 && remainingEntries > this.maxDiskEntries)
         || (this.maxDiskBytes > 0 && totalBytes > this.maxDiskBytes))
     ) {
       const oldest = pairs.shift()
       if (!oldest) break
-      totalBytes -= oldest.bytes
-      await Promise.all([
-        fs.rm(path.join(this.directory, `${oldest.id}.bin`), { force: true }),
-        fs.rm(path.join(this.directory, `${oldest.id}.json`), { force: true }),
-      ]).catch(() => undefined)
+      if (await this.removeUnchanged(oldest.id, oldest.files)) {
+        this.counts.evicted += 1
+        totalBytes -= oldest.bytes
+        remainingEntries -= 1
+      }
     }
+    if (this.maintenanceDeferred) this.scheduleDiskEnforce()
   }
 }
 

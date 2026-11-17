@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { handleSearchInputEscape } from './focusSearchShortcut'
 import { workspaceSearchCommitDelayMs } from './workspaceListModel'
 
-export function useWorkspaceSearch(query: string, onQueryChange: (value: string) => void) {
+export function useWorkspaceSearch(query: string, onQueryChange: (value: string) => void, debounceMs?: number) {
   const [draftQuery, setDraftQuery] = useState(query)
   const [composing, setComposing] = useState(false)
   const compositionRef = useRef(false)
@@ -37,9 +37,9 @@ export function useWorkspaceSearch(query: string, onQueryChange: (value: string)
         lastSent.current = value
         onQueryChange(value)
       }
-    }, delay)
+    }, delay > 0 ? debounceMs ?? delay : delay)
     return () => { if (timer.current !== null) clearTimeout(timer.current); timer.current = null }
-  }, [draftQuery, query, composing, onQueryChange])
+  }, [draftQuery, query, composing, onQueryChange, debounceMs])
   return {
     draftQuery,
     setDraftQuery: (value: string) => {

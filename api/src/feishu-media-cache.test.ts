@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
+import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import os from 'node:os'
@@ -146,3 +147,365 @@ test('removes stale temp files while enforcing the disk budget', async () => {
     resetFeishuMediaCachesForTests()
   }
 })
+
+test('a cache miss can respond without waiting for disk budget scanning', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-media-maintenance-'))
+  let release!: () => void
+  let started!: () => void
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  const scanning = new Promise<void>((resolve) => { started = resolve })
+  class SlowMaintenanceCache extends FeishuMediaCache {
+    override async enforceDiskBudget() { started(); await gate }
+  }
+  const cache = new SlowMaintenanceCache(directory)
+  let responded = false
+  const pending = cache.load('new-image', undefined, async () => ({ buffer: Buffer.from('image'), contentType: 'image/png' }))
+    .then(() => { responded = true })
+  try {
+    await scanning
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    assert.equal(responded, true, 'image delivery must not wait behind cache directory scanning')
+  } finally {
+    release()
+    await pending
+    await fs.rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('maintenance retains new partial writes and removes only stale orphan files', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-media-orphans-'))
+  try {
+    const recent = path.join(directory, 'writing.bin')
+    const stale = path.join(directory, 'orphan.json')
+    await fs.writeFile(recent, 'in progress')
+    await fs.writeFile(stale, '{}')
+    const at = new Date(Date.now() - 11 * 60_000)
+    await fs.utimes(stale, at, at)
+    const cache = new FeishuMediaCache(directory)
+    await cache.enforceDiskBudget()
+    assert.equal(await fs.readFile(recent, 'utf8'), 'in progress')
+    assert.equal(await fs.access(stale).then(() => true, () => false), false)
+  } finally {
+    await fs.rm(directory, { recursive: true, force: true })
+  }
+})
+
+function gate() {
+  let resolve!: () => void
+  const promise = new Promise<void>((done) => { resolve = done })
+  return { promise, resolve }
+}
+
+async function seed(directory: string, token: string, contentType: string | null = 'image/png') {
+  const id = crypto.createHash('sha256').update(token).digest('hex')
+  await fs.writeFile(path.join(directory, `${id}.bin`), 'old')
+  await fs.writeFile(path.join(directory, `${id}.json`), JSON.stringify({ contentType }))
+  return id
+}
+
+for (const separateInstance of [false, true]) {
+  test(`maintenance skips an active disk read (${separateInstance ? 'independent' : 'same'} instance)`, { timeout: 10_000 }, async (t) => {
+    await withTempCache(async (directory) => {
+      const id = await seed(directory, 'reading')
+      const cleaner = new FeishuMediaCache(directory, 2, 16, 1, 8)
+      const reader = separateInstance ? new FeishuMediaCache(directory, 2, 16, 0, 0) : cleaner
+      const started = gate()
+      const resume = gate()
+      const readFile = fs.readFile
+      const mock = t.mock.method(fs, 'readFile', async (...args: Parameters<typeof fs.readFile>) => {
+        if (String(args[0]) === path.join(directory, `${id}.bin`)) {
+          started.resolve()
+          await resume.promise
+        }
+        return readFile(...args)
+      })
+      const reading = reader.peek('reading')
+      try {
+        await started.promise
+        await cleaner.enforceDiskBudget()
+        assert.equal(await fs.readFile(path.join(directory, `${id}.json`), 'utf8').catch(() => null), '{"contentType":"image/png"}')
+        assert.equal(cleaner.statsSnapshot().evicted, 0)
+      } finally {
+        resume.resolve()
+        await reading
+        mock.mock.restore()
+      }
+      assert.equal((await reading)?.buffer.toString(), 'old')
+      await cleaner.enforceDiskBudget()
+      assert.equal(await fs.access(path.join(directory, `${id}.bin`)).then(() => true, () => false), false)
+      assert.equal(cleaner.statsSnapshot().evicted, 1)
+    })
+  })
+}
+
+test('maintenance skips a writer between installing the body and metadata', { timeout: 10_000 }, async (t) => {
+  await withTempCache(async (directory) => {
+    const id = await seed(directory, 'writing', null)
+    const installed = gate()
+    const resume = gate()
+    const rename = fs.rename
+    const mock = t.mock.method(fs, 'rename', async (...args: Parameters<typeof fs.rename>) => {
+      await rename(...args)
+      if (String(args[1]) === path.join(directory, `${id}.bin`)) {
+        installed.resolve()
+        await resume.promise
+      }
+    })
+    const writer = new FeishuMediaCache(directory, 2, 16, 0, 0)
+    const writing = writer.load('writing', undefined, async () => ({ buffer: Buffer.from('new'), contentType: 'image/jpeg' }))
+    try {
+      await installed.promise
+      await new FeishuMediaCache(directory, 2, 16, 1, 8).enforceDiskBudget()
+      assert.equal(await fs.readFile(path.join(directory, `${id}.bin`), 'utf8').catch(() => null), 'new')
+      assert.equal(await fs.readFile(path.join(directory, `${id}.json`), 'utf8'), '{"contentType":null}')
+    } finally {
+      resume.resolve()
+      await writing
+      mock.mock.restore()
+    }
+    const read = await new FeishuMediaCache(directory, 2, 16, 0, 0).peek('writing')
+    assert.equal(read?.contentType, 'image/jpeg')
+    assert.equal(read?.buffer.toString(), 'new')
+  })
+})
+
+test('maintenance retains an active writer temporary file even beyond the orphan age', { timeout: 10_000 }, async (t) => {
+  await withTempCache(async (directory) => {
+    const started = gate()
+    const resume = gate()
+    const writeFile = fs.writeFile
+    let temporary = ''
+    const mock = t.mock.method(fs, 'writeFile', async (...args: Parameters<typeof fs.writeFile>) => {
+      await writeFile(...args)
+      if (String(args[0]).endsWith('.tmp')) {
+        temporary = String(args[0])
+        const old = new Date(Date.now() - 11 * 60_000)
+        await fs.utimes(temporary, old, old)
+        started.resolve()
+        await resume.promise
+      }
+    })
+    const writing = new FeishuMediaCache(directory, 2, 16, 0, 0).load('slow-write', undefined,
+      async () => ({ buffer: Buffer.from('new'), contentType: 'image/png' }))
+    try {
+      await started.promise
+      await new FeishuMediaCache(directory).enforceDiskBudget()
+      assert.equal(await fs.readFile(temporary, 'utf8').catch(() => null), 'new')
+    } finally {
+      resume.resolve()
+      await writing
+      mock.mock.restore()
+    }
+    assert.equal((await new FeishuMediaCache(directory, 2, 16, 0, 0).peek('slow-write'))?.buffer.toString(), 'new')
+  })
+})
+
+for (const kind of ['pair', 'temporary', 'orphan'] as const) {
+  test(`maintenance rechecks a ${kind} replaced after its scan`, { timeout: 10_000 }, async (t) => {
+    await withTempCache(async (directory) => {
+      const id = kind === 'pair' ? await seed(directory, 'replaced', null) : 'replaced'
+      const target = path.join(directory, `${id}.${kind === 'pair' ? 'json' : kind === 'temporary' ? '123.abcd.tmp' : 'bin'}`)
+      if (kind !== 'pair') await fs.writeFile(target, 'old')
+      const old = new Date(Date.now() - 11 * 60_000)
+      await fs.utimes(target, old, old)
+      const scanned = gate()
+      const resume = gate()
+      const stat = fs.stat
+      let paused = false
+      const mock = t.mock.method(fs, 'stat', async (...args: Parameters<typeof fs.stat>) => {
+        const snapshot = await stat(...args)
+        if (!paused && String(args[0]) === target) {
+          paused = true
+          scanned.resolve()
+          await resume.promise
+        }
+        return snapshot
+      })
+      const cleaning = new FeishuMediaCache(directory, 2, 16, 1, 8).enforceDiskBudget()
+      try {
+        await scanned.promise
+        if (kind === 'pair') {
+          await new FeishuMediaCache(directory, 2, 16, 0, 0).load('replaced', undefined,
+            async () => ({ buffer: Buffer.from('replacement'), contentType: 'image/jpeg' }))
+        } else {
+          await fs.rm(target)
+          await fs.writeFile(target, 'replacement')
+        }
+      } finally {
+        resume.resolve()
+        await cleaning
+        mock.mock.restore()
+      }
+      assert.equal(await fs.readFile(kind === 'pair' ? path.join(directory, `${id}.bin`) : target, 'utf8').catch(() => null), 'replacement')
+      if (kind === 'pair') assert.equal(await fs.readFile(target, 'utf8'), '{"contentType":"image/jpeg"}')
+    })
+  })
+}
+
+for (const crashed of [false, true]) {
+  test(`another process protects active reads and releases ${crashed ? 'crashed' : 'completed'} activity`, { timeout: 15_000 }, async () => {
+    await withTempCache(async (directory) => {
+      const id = await seed(directory, 'process-read')
+      const ready = gate()
+      const child = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '--eval', `
+        import fs from 'node:fs/promises'
+        import { FeishuMediaCache } from ${JSON.stringify(new URL('./feishu-media-cache.ts', import.meta.url).href)}
+        const readFile = fs.readFile
+        fs.readFile = async (...args) => {
+          if (String(args[0]).endsWith('.bin')) {
+            process.send('reading')
+            await new Promise(resolve => process.once('message', resolve))
+          }
+          return readFile(...args)
+        }
+        const hit = await new FeishuMediaCache(process.argv[1], 2, 16, 0, 0).peek('process-read')
+        process.send({ body: hit?.buffer.toString() })
+        process.disconnect()
+      `, directory], { stdio: ['ignore', 'ignore', 'pipe', 'ipc'], windowsHide: true })
+      let body: string | undefined
+      let errors = ''
+      child.stderr?.on('data', (chunk) => { errors += String(chunk) })
+      child.on('message', (message) => {
+        if (message === 'reading') ready.resolve()
+        else if (message && typeof message === 'object' && 'body' in message) body = String(message.body)
+      })
+      const exited = new Promise<void>((resolve, reject) => {
+        child.once('error', reject)
+        child.once('exit', () => { ready.resolve(); resolve() })
+      })
+      const cleaner = new FeishuMediaCache(directory, 2, 16, 1, 8)
+      try {
+        await ready.promise
+        assert.equal(child.exitCode, null, errors)
+        await cleaner.enforceDiskBudget()
+        assert.equal(await fs.access(path.join(directory, `${id}.bin`)).then(() => true, () => false), true)
+        if (crashed) child.kill()
+        else child.send('resume')
+        await exited
+        if (!crashed) assert.equal(body, 'old', errors)
+        await cleaner.enforceDiskBudget()
+        assert.equal(await fs.access(path.join(directory, `${id}.bin`)).then(() => true, () => false), false)
+        assert.deepEqual(await fs.readdir(directory), [], 'completed and dead owners must not leave lease files')
+      } finally {
+        if (child.exitCode === null && child.signalCode === null) child.kill()
+        await exited
+      }
+    })
+  })
+}
+
+test('failed paired deletion keeps protection until every pending removal has settled', { timeout: 10_000 }, async (t) => {
+  await withTempCache(async (directory) => {
+    const id = await seed(directory, 'partial-delete', null)
+    const removing = gate()
+    const resume = gate()
+    const rm = fs.rm
+    const mock = t.mock.method(fs, 'rm', async (...args: Parameters<typeof fs.rm>) => {
+      if (String(args[0]) === path.join(directory, `${id}.bin`)) throw new Error('injected disk error')
+      if (String(args[0]) === path.join(directory, `${id}.json`)) {
+        removing.resolve()
+        await resume.promise
+      }
+      return rm(...args)
+    })
+    const cleaner = new FeishuMediaCache(directory, 2, 16, 1, 8)
+    const cleaning = cleaner.enforceDiskBudget()
+    try {
+      await removing.promise
+      assert.equal(await Promise.race([
+        cleaning.then(() => 'finished'),
+        new Promise<string>((resolve) => setTimeout(() => resolve('pending'), 100)),
+      ]), 'pending', 'maintenance must await both removals, including after a sibling fails')
+      const delivered = await new FeishuMediaCache(directory, 2, 16, 0, 0).load('partial-delete', undefined,
+        async () => ({ buffer: Buffer.from('replacement'), contentType: 'image/jpeg' }))
+      assert.equal(delivered.buffer.toString(), 'replacement', 'contention must still allow source delivery')
+      assert.equal(await fs.readFile(path.join(directory, `${id}.bin`), 'utf8'), 'old',
+        'a pending delete must still exclude a replacement writer')
+    } finally {
+      resume.resolve()
+      await cleaning
+      mock.mock.restore()
+    }
+    assert.equal(cleaner.statsSnapshot().evicted, 0, 'partial deletion is not a complete eviction')
+  })
+})
+
+test('shared readers retain protection until the last read and busy entries still count toward the cap', { timeout: 10_000 }, async (t) => {
+  await withTempCache(async (directory) => {
+    const id = await seed(directory, 'shared-read')
+    for (const [token, age] of [['shared-read', 30_000], ['idle-a', 20_000], ['idle-b', 10_000]] as const) {
+      const entry = token === 'shared-read' ? id : await seed(directory, token)
+      const at = new Date(Date.now() - age)
+      await Promise.all(['bin', 'json'].map(ext => fs.utimes(path.join(directory, `${entry}.${ext}`), at, at)))
+    }
+    const started = gate()
+    const resumes = [gate(), gate()]
+    const readFile = fs.readFile
+    let paused = 0
+    const mock = t.mock.method(fs, 'readFile', async (...args: Parameters<typeof fs.readFile>) => {
+      if (String(args[0]) === path.join(directory, `${id}.bin`) && paused < 2) {
+        const index = paused++
+        if (paused === 2) started.resolve()
+        await resumes[index].promise
+      }
+      return readFile(...args)
+    })
+    const cache = new FeishuMediaCache(directory, 2, 16, 0, 0)
+    const cleaner = new FeishuMediaCache(directory, 2, 16, 0, 1)
+    const reads = [cache.peek('shared-read'), cache.peek('shared-read')]
+    try {
+      await started.promise
+      resumes[0].resolve()
+      // Either call may have acquired its filesystem marker first.
+      assert.equal((await Promise.race(reads))?.buffer.toString(), 'old')
+      const oldest = new Date(Date.now() - 60_000)
+      await Promise.all(['bin', 'json'].map(ext => fs.utimes(path.join(directory, `${id}.${ext}`), oldest, oldest)))
+      await cleaner.enforceDiskBudget()
+      assert.deepEqual((await fs.readdir(directory)).filter(name => name.endsWith('.bin')), [`${id}.bin`])
+      assert.equal(cleaner.statsSnapshot().evicted, 2, 'skipped active entries must not be counted as removed')
+      const shared = await new FeishuMediaCache(directory, 2, 16, 0, 0).peek('shared-read')
+      assert.equal(shared?.buffer.toString(), 'old', 'another reader must be allowed alongside an active read')
+    } finally {
+      resumes.forEach(resume => resume.resolve())
+      await Promise.all(reads)
+      mock.mock.restore()
+    }
+    await new FeishuMediaCache(directory, 2, 16, 1, 8).enforceDiskBudget()
+    assert.deepEqual(await fs.readdir(directory), [])
+  })
+})
+
+for (const failure of ['read', 'write'] as const) {
+  test(`a failed disk ${failure} releases activity for later eviction`, async (t) => {
+    await withTempCache(async (directory) => {
+      const id = await seed(directory, 'disk-failure', failure === 'write' ? null : 'image/png')
+      const cache = new FeishuMediaCache(directory, 2, 16, 0, 0)
+      if (failure === 'read') {
+        const readFile = fs.readFile
+        const mock = t.mock.method(fs, 'readFile', async (...args: Parameters<typeof fs.readFile>) => {
+          if (String(args[0]) === path.join(directory, `${id}.bin`)) throw new Error('injected read failure')
+          return readFile(...args)
+        })
+        try { assert.equal(await cache.peek('disk-failure'), null) } finally { mock.mock.restore() }
+      } else {
+        const rename = fs.rename
+        const mock = t.mock.method(fs, 'rename', async (...args: Parameters<typeof fs.rename>) => {
+          if (String(args[1]) === path.join(directory, `${id}.json`)) throw new Error('injected metadata failure')
+          return rename(...args)
+        })
+        try {
+          assert.equal((await cache.load('disk-failure', undefined,
+            async () => ({ buffer: Buffer.from('new'), contentType: 'image/jpeg' }))).buffer.toString(), 'new')
+        } finally { mock.mock.restore() }
+        // The failed replacement leaves a fresh orphan, whose existing grace period still applies.
+        const old = new Date(Date.now() - 11 * 60_000)
+        await fs.utimes(path.join(directory, `${id}.bin`), old, old)
+      }
+      const cleaner = new FeishuMediaCache(directory, 2, 16, 1, 8)
+      await cleaner.enforceDiskBudget()
+      assert.equal(cleaner.statsSnapshot().evicted, failure === 'read' ? 1 : 0)
+      assert.equal(await fs.access(path.join(directory, `${id}.bin`)).then(() => true, () => false), false)
+      assert.equal((await fs.readdir(directory)).some(name => name.endsWith('.leases')), false)
+    })
+  })
+}

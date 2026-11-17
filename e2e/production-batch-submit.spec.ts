@@ -152,9 +152,10 @@ test('mixed stages require explicit decisions and keep per-row results', async (
   await dialog.getByLabel('原因 ' + f.records[0].businessId, { exact: true }).fill('尺寸需调整')
   await dialog.getByLabel('确认结果 ' + f.records[1].businessId, { exact: true }).selectOption('确认做大货')
   await dialog.getByLabel('大货数量 ' + f.records[1].businessId, { exact: true }).fill('50')
+  await dialog.getByRole('region', { name: '生产单 ' + f.records[1].businessId }).getByRole('radio', { name: '不需要', exact: true }).click()
   await dialog.getByRole('button', { name: '确认批量提交' }).click()
   await expect(dialog).toContainText('已成功 2 条')
-  expect(f.posts.map(item => item.body)).toEqual([{ action: 'confirm_cad', cadResult: '重画', reason: '尺寸需调整' }, { action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: 50 }])
+  expect(f.posts.map(item => item.body)).toEqual([{ action: 'confirm_cad', cadResult: '重画', reason: '尺寸需调整' }, { action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: 50, needsMold: false }])
 })
 
 async function supplierFlow(page: Page) {

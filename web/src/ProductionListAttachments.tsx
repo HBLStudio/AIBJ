@@ -4,6 +4,7 @@ import { isProductionVideoAttachment } from '../../shared/production-media'
 import { bindImageHover, useImagePreview } from './ImagePreview'
 import { ProductionAttachmentGrid } from './ProductionAttachmentGrid'
 import type { ProductionAttachment, ProductionListRecord } from './productionWorkspaceTypes'
+import { DisplayImage } from './DisplayImage'
 
 export type ProductionAttachmentCellEdit = { removedFileTokens: ReadonlySet<string>; disabled: boolean; onToggleRemoval: (file: ProductionAttachment) => void }
 
@@ -13,7 +14,7 @@ function fileTile(file: ProductionAttachment) {
 
 function AttachmentImage({ file }: { file: Pick<ProductionAttachment, 'url' | 'name'> }) {
   const [failedUrl, setFailedUrl] = useState('')
-  return failedUrl === file.url ? <span role="img" aria-label={'无法预览 ' + file.name} className="flex size-full flex-col items-center justify-center gap-1 p-1 text-[#81938c]"><ImageOff size={20} /><span className="max-w-full truncate text-[10px]">预览不可用</span></span> : <img src={file.url} alt={file.name} onError={() => setFailedUrl(file.url)} loading="lazy" decoding="async" className="size-full object-contain" />
+  return failedUrl === file.url ? <span role="img" aria-label={'无法预览 ' + file.name} className="flex size-full flex-col items-center justify-center gap-1 p-1 text-[#81938c]"><ImageOff size={20} /><span className="max-w-full truncate text-[10px]">预览不可用</span></span> : <DisplayImage src={file.url} size="thumb" alt={file.name} onError={() => setFailedUrl(file.url)} loading="lazy" decoding="async" className="size-full object-contain" />
 }
 
 function AttachmentRemovalButton({ file, edit }: { file: ProductionAttachment; edit?: ProductionAttachmentCellEdit }) {

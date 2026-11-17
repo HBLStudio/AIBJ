@@ -62,6 +62,7 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
     const options = detail.orderType === '大货' ? ['入库发货'] : ['入库发货', '确认做大货', '重新做']
     if (!options.includes(String(input.sampleResult))) return '请选择确认结果。'
     if (input.sampleResult === '确认做大货' && (!Number.isSafeInteger(input.orderQuantity) || Number(input.orderQuantity) <= 0)) return '请填写大于 0 的整数作为大货数量。'
+    if (input.sampleResult === '确认做大货' && typeof input.needsMold !== 'boolean') return '请选择是否需要确认版种。'
   }
   if (action === 'confirm_remake' && !['可以重新提供样品', '确认退货'].includes(String(input.remakeResult))) return '请选择处理结果。'
   if (action === 'withdraw_submission' && !String(input.reason ?? '').trim()) return '请填写撤回理由。'
@@ -80,7 +81,7 @@ export function productionListActionSummary(input: ProductionListActionInput, de
   if (input.action === 'confirm_order') return `订单类型：${input.orderType}；数量：${input.orderQuantity}；${input.needsCadConfirmation ? '需要确认 CAD' : '无需确认 CAD'}；${input.needsMold ? '需要确认版种' : '无需确认版种'}。确认后指派跟单并进入下一环节。`
   if (input.action === 'confirm_void' || input.remakeResult === '确认退货') return '确认后该生产单将作废并结束流程，已产生的工费和合同记录保留。'
   if (input.cadResult === '重画') return `确认退回重画。原因：${input.reason}`
-  if (input.sampleResult === '确认做大货') return `确认样品并创建大货单，大货数量：${input.orderQuantity}。`
+  if (input.sampleResult === '确认做大货') return `确认样品并创建大货单，大货数量：${input.orderQuantity}；${input.needsMold ? '需要确认版种' : '无需确认版种'}。`
   if (input.sampleResult === '重新做' || input.remakeResult === '可以重新提供样品') return '确认后将退回跟单，需要重新提交产品照片和视频。'
   if (input.sampleResult === '入库发货') return '确认入库发货并完成当前生产单。'
   return '确认提交当前资料并推进生产流程。'

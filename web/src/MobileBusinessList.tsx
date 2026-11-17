@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowRight, CircleAlert, FileText, Gem, Plus, RefreshCw, Search } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router'
 import { LoadingStatus } from './LoadingStatus'
@@ -10,6 +10,7 @@ import type { ContractListRecord } from './contractTypes'
 import type { LaborListRecord } from './laborTypes'
 import { useMobileWorkspaceListData } from './useMobileWorkspaceListData'
 import { withWorkspaceRecordScope } from './workspaceRecordScope'
+import { useWorkspaceSearch } from './useWorkspaceSearch'
 
 type MobileWorkspace = 'quotation' | 'labor' | 'contract'
 type MobileRecord = QuoteRow | LaborListRecord | ContractListRecord
@@ -48,6 +49,8 @@ export function MobileBusinessList({ workspace, canCreateQuote = false, canViewT
   const [storedScope, setStoredScope] = useState(() => canViewTestRecords && new URLSearchParams(location.search).get('scope') === 'test' ? 'test' : '')
   const scope = canViewTestRecords ? storedScope : ''
   const [page, setPage] = useState(1)
+  const commitQuery = useCallback((value: string) => { setQuery(value); setPage(1) }, [])
+  const search = useWorkspaceSearch(query, commitQuery, 240)
   const [reloadKey, setReloadKey] = useState(0)
   const [newQuoteOpen, setNewQuoteOpen] = useState(false)
   const showQuoteCreate = workspace === 'quotation' && canCreateQuote
@@ -81,7 +84,7 @@ export function MobileBusinessList({ workspace, canCreateQuote = false, canViewT
     <div className="sticky top-0 z-10 bg-canvas pb-3">
       <div className="mb-3 flex items-center justify-between gap-3"><h1 className="text-xl font-semibold text-ink">{config.title}</h1><UiButton aria-label={`刷新${config.title}`} icon={RefreshCw} disabled={loading} className="min-h-11" onClick={() => { setPage(1); setReloadKey((value) => value + 1) }}>刷新</UiButton></div>
       {showQuoteCreate && <UiButton variant="primary" icon={Plus} className="mb-3 min-h-11 w-full" onClick={() => setNewQuoteOpen(true)}>新建报价</UiButton>}
-      <label className="relative block"><Search size={18} aria-hidden="true" className="pointer-events-none absolute left-3 top-3.5 text-muted" /><input type="search" aria-label={`搜索${config.title}`} value={query} onChange={(event) => { setQuery(event.target.value); setPage(1) }} placeholder={config.searchPlaceholder} className="h-12 w-full min-w-0 rounded-control border border-border-strong bg-surface pl-10 pr-3 text-base text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" /></label>
+      <label className="relative block"><Search size={18} aria-hidden="true" className="pointer-events-none absolute left-3 top-3.5 text-muted" /><input type="search" aria-label={`搜索${config.title}`} value={search.draftQuery} onChange={(event) => search.setDraftQuery(event.target.value)} onCompositionStart={search.onCompositionStart} onCompositionEnd={(event) => search.onCompositionEnd(event.currentTarget.value)} onKeyDown={search.onKeyDown} placeholder={config.searchPlaceholder} className="h-12 w-full min-w-0 rounded-control border border-border-strong bg-surface pl-10 pr-3 text-base text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" /></label>
       {canViewTestRecords && <div role="group" aria-label="资料范围" className="mt-3 grid grid-cols-2 gap-2">{[{ value: '', label: '全部' }, { value: 'test', label: `测试 ${testTotal ?? '—'}` }].map(item => <button key={item.value} type="button" aria-pressed={scope === item.value} onClick={() => changeScope(item.value)} className={`min-h-11 rounded-control px-3 text-sm font-medium ${scope === item.value ? 'bg-brand text-white' : 'border border-border bg-surface text-muted'}`}>{item.label}</button>)}</div>}
       <div className="mt-3 flex gap-2 overflow-x-auto pb-1" aria-label="流程状态">{config.statuses.map((item) => <button key={item.value || 'all'} type="button" aria-pressed={status === item.value} onClick={() => { setStatus(item.value); setPage(1) }} className={`min-h-11 shrink-0 rounded-control px-3 text-sm font-medium ${status === item.value ? 'bg-brand text-white' : 'border border-border bg-surface text-muted hover:border-brand/50 hover:text-brand'}`}>{canViewTestRecords && item.label === '全部' ? '全部流程' : item.label}</button>)}</div>
     </div>

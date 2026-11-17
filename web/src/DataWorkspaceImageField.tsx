@@ -3,6 +3,7 @@ import { ClipboardPaste, ImagePlus, Plus, X } from 'lucide-react'
 import { planDataWorkspaceImageAdd, planDataWorkspaceImageDelete, type DataWorkspaceImagePlanOk } from './dataWorkspaceImages'
 import type { DataWorkspaceImage } from './dataWorkspaceRecords'
 import { bindImageHover, useImagePreview } from './ImagePreview'
+import { DisplayImage } from './DisplayImage'
 
 export function DataWorkspaceImageField({
   column,
@@ -103,8 +104,9 @@ export function DataWorkspaceImageField({
                 {broken.has(image.url) ? (
                   <span className="px-1 text-center text-[10px] leading-tight text-[#9a722d]">图片不可用</span>
                 ) : (
-                  <img
+                  <DisplayImage
                     src={image.url}
+                    size="detail"
                     alt={image.name}
                     className="size-full object-cover"
                     onError={() => setBroken((current) => new Set(current).add(image.url))}

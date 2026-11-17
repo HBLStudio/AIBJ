@@ -1,10 +1,9 @@
 import '../../shared/load-env.js'
 import { loadConfig } from '../../shared/config.js'
-import { createDbPool } from '../../shared/db.js'
+import { createApiDbPools, type createDbPool } from '../../shared/db.js'
 import { buildApp } from './app.js'
 import { ensureFeishuQuoteEventSubscription } from './feishu-events.js'
-import { listenForPreRecognitionEvents } from './pre-recognition-events.js'
-import { listenForQuoteEvents } from './quote-events.js'
+import { listenForWorkspaceEvents } from './quote-events.js'
 import { installRuntimeLifecycle } from '../../shared/runtime-lifecycle.js'
 import { registerDesignDevSubmissionRecovery } from './design-dev-submission-recovery.js'
 
@@ -14,20 +13,18 @@ if (process.env.AIBJ_TEST_MODE === '1' || process.env.NODE_ENV === 'test' || pro
 
 const runtime = installRuntimeLifecycle('api')
 let pool: ReturnType<typeof createDbPool> | null = null
+let listenerPool: ReturnType<typeof createDbPool> | null = null
 let app: Awaited<ReturnType<typeof buildApp>> | null = null
 let shutdownDrain: (() => void) | null = null
 let shutdownWaitForDrain: (() => Promise<void>) | null = null
 let stopQuoteEventListener: (() => Promise<void>) | null = null
-let stopPreRecognitionEventListener: (() => Promise<void>) | null = null
 let shuttingDown = false
 
 async function stopEventListeners() {
   const stopQuote = stopQuoteEventListener
-  const stopPreRecognition = stopPreRecognitionEventListener
   stopQuoteEventListener = null
-  stopPreRecognitionEventListener = null
   await cleanup('API quote event listener cleanup failed', async () => { await stopQuote?.() })
-  await cleanup('API pre-recognition event listener cleanup failed', async () => { await stopPreRecognition?.() })
+  await cleanup('API listener database pool cleanup failed', async () => { await listenerPool?.end(); listenerPool = null })
 }
 
 async function cleanup(label: string, action: () => Promise<void>) {
@@ -42,8 +39,15 @@ async function start() {
   try {
     runtime.phase('configuration')
     const config = loadConfig()
-    pool = config.DATABASE_URL ? createDbPool(config.DATABASE_URL, config.DB_POOL_MAX) : null
-    if (pool) runtime.watchPool(pool, 'business')
+    if (config.DATABASE_URL) {
+      const pools = createApiDbPools(config.DATABASE_URL, config.DB_POOL_MAX, sample => {
+        app?.log.warn({ databaseTiming: sample }, 'Slow database phase')
+      })
+      pool = pools.business
+      listenerPool = pools.listener
+    }
+    if (pool && listenerPool) runtime.watchPool(pool, 'business')
+    else if (pool) pool.on('error', () => app?.log.error('Shared database connection lost; reconnecting'))
     runtime.phase('application')
     app = await buildApp(config, pool, {
       registerDrain: (drain) => { shutdownDrain = drain },
@@ -54,8 +58,7 @@ async function start() {
     if (shuttingDown) return
     runtime.phase('event-listeners')
     if (pool) {
-      stopQuoteEventListener = await listenForQuoteEvents(pool, (error) => app?.log.error({ err: error }, 'Quote event listener failed'))
-      stopPreRecognitionEventListener = await listenForPreRecognitionEvents(pool, (error) => app?.log.error({ err: error }, 'Pre-recognition event listener failed'))
+      stopQuoteEventListener = await listenForWorkspaceEvents(listenerPool ?? pool, () => app?.log.error('Workspace event listener failed; reconnecting'))
     }
     if (shuttingDown) return
     runtime.phase('listening')

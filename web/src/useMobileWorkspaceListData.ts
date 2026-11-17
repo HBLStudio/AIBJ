@@ -18,28 +18,26 @@ export function useMobileWorkspaceListData<T extends MobileRecordKey>({
     const controller = new AbortController()
     setPending(true)
     setFailure(null)
-    const timer = window.setTimeout(() => {
-      const params = workspaceListSearchParams({ page, pageSize: 20, query, status, scope })
-      void requestJson<Record<string, unknown>>(`${endpoint}?${params}`, { signal: controller.signal })
-        .then(payload => {
-          if (controller.signal.aborted) return
-          const raw = quotation ? payload.quotes : payload.records
-          const records = Array.isArray(raw) ? raw as T[] : []
-          const total = typeof payload.total === 'number' ? payload.total : records.length
-          setData(current => ({
-            key: searchKey, total,
-            records: page === 1 || current?.key !== searchKey ? records : [
-              ...current.records, ...records.filter(item => !current.records.some(existing => recordKey(existing) === recordKey(item))),
-            ],
-          }))
-          setTestTotal(typeof payload.testTotal === 'number' ? payload.testTotal : undefined)
-        })
-        .catch(cause => {
-          if (!controller.signal.aborted) setFailure({ key: searchKey, message: readableApiError(cause, `${title}加载失败，请稍后重试。`) })
-        })
-        .finally(() => { if (!controller.signal.aborted) setPending(false) })
-    }, query.trim() ? 240 : 0)
-    return () => { controller.abort(); window.clearTimeout(timer) }
+    const params = workspaceListSearchParams({ page, pageSize: 20, query, status, scope })
+    void requestJson<Record<string, unknown>>(`${endpoint}?${params}`, { signal: controller.signal })
+      .then(payload => {
+        if (controller.signal.aborted) return
+        const raw = quotation ? payload.quotes : payload.records
+        const records = Array.isArray(raw) ? raw as T[] : []
+        const total = typeof payload.total === 'number' ? payload.total : records.length
+        setData(current => ({
+          key: searchKey, total,
+          records: page === 1 || current?.key !== searchKey ? records : [
+            ...current.records, ...records.filter(item => !current.records.some(existing => recordKey(existing) === recordKey(item))),
+          ],
+        }))
+        setTestTotal(typeof payload.testTotal === 'number' ? payload.testTotal : undefined)
+      })
+      .catch(cause => {
+        if (!controller.signal.aborted) setFailure({ key: searchKey, message: readableApiError(cause, `${title}加载失败，请稍后重试。`) })
+      })
+      .finally(() => { if (!controller.signal.aborted) setPending(false) })
+    return () => { controller.abort() }
   }, [endpoint, page, query, quotation, reloadKey, scope, searchKey, status, title])
   const current = data?.key === searchKey ? data : null
   const error = failure?.key === searchKey ? failure.message : null

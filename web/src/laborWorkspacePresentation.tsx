@@ -11,6 +11,7 @@ import { QuoteMaterialStyleCell } from './QuoteListControls'
 import { LegacyRecordLink } from './LegacyRecordLink'
 import { laborIsUrgent } from '../../shared/labor-actions'
 import { formatLaborAmount, laborRecordKey, type LaborListRecord } from './laborTypes'
+import { DisplayImage } from './DisplayImage'
 
 export const laborActionLabels = {
   submit_review: '提交审核',
@@ -41,7 +42,7 @@ function LaborListThumb({ record }: { record: LaborListRecord }) {
       <div data-labor-list-thumb className="relative grid size-14 place-items-center overflow-hidden rounded-md bg-[#eaf8f3] text-[#087f68]">
         {image ? (
           <button type="button" aria-label={`放大查看 ${record.sku || record.businessId || record.feishuRecordId} 产品图`} onClick={(event) => { event.stopPropagation(); preview.open(image) }} {...bindImageHover(preview, image)} className="size-full cursor-zoom-in">
-            <img src={image.url} alt={name} loading="lazy" decoding="async" className="size-full object-cover" />
+            <DisplayImage src={image.url} size="thumb" alt={name} loading="lazy" decoding="async" className="size-full object-cover" />
           </button>
         ) : <Gem size={24} />}
         {urgent ? <ListUrgentMark /> : null}

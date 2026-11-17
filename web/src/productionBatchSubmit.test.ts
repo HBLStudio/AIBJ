@@ -43,7 +43,13 @@ test('batch decisions require explicit results, reasons and sample-to-bulk quant
   assert.match(validateProductionBatchSubmit(sample, productionBatchSubmitInput(sample, '确认做大货', '', ''))!, /大货数量/)
   const input = productionBatchSubmitInput(sample, '确认做大货', '', '5')
   assert.equal(input.orderQuantity, 5)
-  assert.equal(validateProductionBatchSubmit(sample, input), null)
+  assert.match(validateProductionBatchSubmit(sample, input)!, /版种/)
+  for (const needsMold of [true, false]) {
+    const selected = productionBatchSubmitInput(sample, '确认做大货', '', '5', needsMold)
+    assert.equal(selected.needsMold, needsMold)
+    assert.equal(validateProductionBatchSubmit(sample, selected), null)
+    assert.equal(productionBatchSubmitInput(sample, '入库发货', '', '', needsMold).needsMold, undefined)
+  }
 })
 
 test('supplier confirmation uses saved per-order supplier, quoter, follower data and final image validation', () => {

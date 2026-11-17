@@ -9,7 +9,7 @@ import { useLaborColumns } from './useLaborColumns'
 import { pinWorkspaceStatusColumn, workspaceStatusFilterLabel } from './workspaceStatusColumn'
 import { WorkspaceStatusFilterMenu } from './WorkspaceStatusFilterMenu'
 import { createPortal } from 'react-dom'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { openAppRecord } from './openAppTab'
 import { useListPageVerticalScroll, useOpenRecordsInNewTab, useSelectOnlyFromCheckboxColumn, useWorkspaceListDensity } from './operationSettings'
@@ -100,6 +100,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
   const [query, setQuery] = useState(initialListView.query)
   const [error, setError] = useState<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(initialListView.selectedIds))
+  const selectionRef = useRef<{ clear: () => void } | null>(null)
   const testScope = useWorkspaceTestScope(canViewTestRecords, initialListView.scope, () => {
     setSelectedIds(new Set()); setPage(1); setStatus(''); setCategory('')
   })
@@ -116,8 +117,10 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
   const [pageSize, setPageSize] = useState(initialListView.pageSize)
   const {
     records, setRecords, summary, total, columnFilterFields, load, loading, failed,
-    phase, hasCurrentResult, resultPage, resultPageSize, testTotal,
-  } = useLaborListQuery({ page, pageSize, query, status, category, scope, filters, sort, reloadKey: listReloadKey, onPageChange: setPage })
+    phase, hasCurrentResult, resultPage, resultPageSize, testTotal, error: listError, accessResetKey, handleAccessDenied,
+  } = useLaborListQuery({ page, pageSize, query, status, category, scope, filters, sort, reloadKey: listReloadKey, onPageChange: setPage,
+    onAccessDenied: () => { selectionRef.current?.clear(); setSelectedIds(new Set()); setOpenMenu(null) },
+  })
   const { tableRef, onTableScroll, persistNow } = useWorkspaceListViewPersistence(
     'labor',
     { page, pageSize, query, status, category, scope, filters, sort, selectedIds: [...selectedIds] },
@@ -160,9 +163,12 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
     selectedIds,
     total,
     idsUrl,
+    resetKey: accessResetKey,
     setSelectedIds,
     onError: (message) => { setError(message) },
+    onRequestError: handleAccessDenied,
   })
+  selectionRef.current = headerSelection
   const menuStyle = openMenu ? columnFilterMenuStyle(openMenu.rect) : undefined
   const showLaborActions = hasLaborQuoterPowers(roleCodes)
   const tableMinWidth = 44 + 52 + visibleColumns.reduce((sum, field) => sum + (field.width ?? 128), 0) + (showLaborActions ? 80 : 0)
@@ -363,7 +369,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
         }} />
       {error && <div role="alert" className="mt-4 flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span className="inline-flex min-w-0 items-center gap-2"><CircleAlert size={15} />{error}</span><button type="button" onClick={() => { setError(null); setListReloadKey((value) => value + 1) }} className="shrink-0 rounded-md border border-[#e6aa9c] bg-white px-3 py-1 text-xs font-semibold hover:bg-[#fff7f5]">重试</button></div>}
       </div>
-      <div className={`${error ? 'mt-4 ' : ''}${listLayout.tableCard}`} aria-busy={loading}><LaborListFeedback loading={loading} failed={failed} phase={phase} onRetry={() => { void load() }} /><WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={listPageVerticalScroll} onScroll={(event) => { onTableScroll(event); setOpenMenu(null) }}><table className="w-full table-fixed text-[13px]" style={{ minWidth: tableMinWidth }}><colgroup><col style={{ width: 44 }} /><col style={{ width: 52 }} />{visibleColumns.map((field) => <col key={field.id} style={{ width: field.width ?? 128 }} />)}{showLaborActions && <col style={{ width: 80 }} />}</colgroup><WorkspaceRecordTableHead combinedStatusField="laborStatus" fields={visibleColumns} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="工费记录" total={total} busy={headerSelection.busy} disabled={!records.length} workspace="labor" checkboxName="选择当前工费记录" onToggle={() => { void headerSelection.cycle() }} />} filters={filters} sort={sort} onOpenFilter={openFilter} frozenColumns={frozenColumns} showActions={showLaborActions} /><tbody>{listWindow.topPad > 0 && <tr aria-hidden="true"><td colSpan={listColSpan} style={{ height: listWindow.topPad, padding: 0 }} /></tr>}{records.slice(listWindow.start, listWindow.end).map((record, offset) => {
+      <div className={`${error ? 'mt-4 ' : ''}${listLayout.tableCard}`} aria-busy={loading}><LaborListFeedback loading={loading} failed={failed} error={listError} phase={phase} onRetry={() => { void load() }} /><WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={listPageVerticalScroll} onScroll={(event) => { onTableScroll(event); setOpenMenu(null) }}><table className="w-full table-fixed text-[13px]" style={{ minWidth: tableMinWidth }}><colgroup><col style={{ width: 44 }} /><col style={{ width: 52 }} />{visibleColumns.map((field) => <col key={field.id} style={{ width: field.width ?? 128 }} />)}{showLaborActions && <col style={{ width: 80 }} />}</colgroup><WorkspaceRecordTableHead combinedStatusField="laborStatus" fields={visibleColumns} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="工费记录" total={total} busy={headerSelection.busy} disabled={!records.length} workspace="labor" checkboxName="选择当前工费记录" onToggle={() => { void headerSelection.cycle() }} />} filters={filters} sort={sort} onOpenFilter={openFilter} frozenColumns={frozenColumns} showActions={showLaborActions} /><tbody>{listWindow.topPad > 0 && <tr aria-hidden="true"><td colSpan={listColSpan} style={{ height: listWindow.topPad, padding: 0 }} /></tr>}{records.slice(listWindow.start, listWindow.end).map((record, offset) => {
       const index = listWindow.start + offset
       const selected = selectedIds.has(record.id)
       const withdrawn = isWithdrawnContract(record.contractStatus)

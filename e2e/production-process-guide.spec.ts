@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
-import { fixture } from './production-table-fixture'
+import { collapseComments, fixture } from './production-table-fixture'
 
 test('process guide groups actual steps by role and distinguishes conditional required fields', async ({ page }, testInfo) => {
   const f = await fixture(page)
@@ -16,6 +16,14 @@ test('process guide groups actual steps by role and distinguishes conditional re
     '跟单 SKU*', '跟单生产要求*', '最终确认图片*', '供应商*', '报价员*', '需要工费审核*',
   ])
   await expect(dialog.locator('[data-guide-step="cad-review"] [data-guide-required]')).toHaveText(['处理结果*', '原因*（选择重画时）'])
+  await expect(dialog.locator('[data-guide-step="product-review"] [data-guide-required]')).toHaveText([
+    '处理结果*', '大货数量*（样品选择确认做大货时）', '需要确认版种*（样品选择确认做大货时）',
+  ])
+  await expect(dialog.locator('[data-guide-step="product-review"]')).toContainText('重新选择是否需要确认版种')
+  const sampleReview = dialog.locator('[data-guide-step="product-review"]')
+  await sampleReview.scrollIntoViewIfNeeded()
+  await sampleReview.screenshot({ path: testInfo.outputPath('sample-review-required.png') })
+  await writeFile(testInfo.outputPath('sample-guide-business-copy.txt'), await dialog.innerText(), 'utf8')
   await expect(dialog.locator('[data-guide-step="review-labor"] [data-guide-required]')).toHaveCount(0)
   await page.getByRole('group', { name: '订单类型', exact: true }).getByRole('button', { name: '大货', exact: true }).click()
   await expect(dialog.locator('[data-guide-step]')).toHaveCount(12)
@@ -49,7 +57,14 @@ test('process guide groups actual steps by role and distinguishes conditional re
 })
 
 test('guide fits normal font sizes, scrolls inside the dialog and restores keyboard focus', async ({ page }, testInfo) => {
-  await fixture(page, 'production_reader')
+  await fixture(page)
+  await page.route('**/api/auth/me', route => route.fulfill({ json: { user: {
+    unionId: 'sales', name: '流程说明阅读测试', grayEnabled: true,
+    roles: [{ code: 'workspace_reader', name: '仅阅读' }],
+    workspaceScopes: { read: ['production'], edit: [] },
+  } } }))
+  await page.reload()
+  await expect(page.locator('tbody tr')).toHaveCount(6)
   const trigger = page.getByRole('button', { name: '流程说明', exact: true })
   await trigger.click()
   const dialog = page.getByRole('dialog', { name: '生产流程说明' })
@@ -86,7 +101,8 @@ test('guide fits normal font sizes, scrolls inside the dialog and restores keybo
 })
 
 test('guide preserves production drafts and remains usable in a small window', async ({ page }) => {
-  const f = await fixture(page)
+  const f = await fixture(page, 'sales', false, false, ['productionRequirements'])
+  await collapseComments(page)
   const cell = page.locator('tbody tr').first().locator('[data-production-field="productionRequirements"]')
   await cell.dblclick()
   const editor = cell.locator('textarea')

@@ -7,6 +7,7 @@ import {
 } from './dataWorkspaceImages'
 import type { DataWorkspaceImage } from './dataWorkspaceRecords'
 import { bindImageHover, useImagePreview } from './ImagePreview'
+import { DisplayImage } from './DisplayImage'
 
 export function DataWorkspaceImageCell({
   column,
@@ -84,8 +85,9 @@ export function DataWorkspaceImageCell({
             {broken.has(image.url) ? (
               <span className="px-0.5 text-center text-[10px] leading-tight text-[#9a722d]">图片不可用</span>
             ) : (
-              <img
+              <DisplayImage
                 src={image.url}
+                size="thumb"
                 alt={image.name}
                 loading="lazy"
                 decoding="async"

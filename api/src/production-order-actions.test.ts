@@ -215,7 +215,7 @@ test(`confirming ${source.name} sample as bulk preserves its flow and completes 
     connect: async () => client,
   } as never
 
-  const result = await applyProductionAction(pool, sourceId, { userId: 'user-1', unionId: 'on-sales' }, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20 }, source.testOnly)
+  const result = await applyProductionAction(pool, sourceId, { userId: 'user-1', unionId: 'on-sales' }, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20, needsMold: false }, source.testOnly)
   assert.match(String(result.copiedOrderId), /^[0-9a-f-]{36}$/)
   const copy = queries.find((item) => item.sql.includes("'sample_to_bulk'"))
   assert.ok(copy)
@@ -225,7 +225,7 @@ test(`confirming ${source.name} sample as bulk preserves its flow and completes 
   assert.equal(copiedPayload.supplier, undefined)
   assert.equal(copiedPayload.sampleImages, undefined)
   assert.equal(copiedPayload.samplePhotosSubmittedAt, undefined)
-  assert.equal(copiedPayload.needsMold, undefined)
+  assert.equal(copiedPayload.needsMold, false)
   assert.equal(copiedPayload.moldImages, undefined)
   assert.equal(copiedPayload.quoterUnionId, undefined)
   assert.equal(copiedPayload.purchaserUnionId, undefined)

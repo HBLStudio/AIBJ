@@ -4,6 +4,7 @@ import { useProductionCellActions } from './useProductionCellActions'
 import { canCopyProduction } from './productionCopy'
 import { ProductionRowActions } from './ProductionRowActions'
 import { ProductionRowHeightResizeHandle } from './ProductionRowHeightResizeHandle'
+import { useProductionVisibleRows } from './useProductionVisibleRows'
 import { workspaceListTextLineCount } from './workspaceListDensity'
 import { workspaceStickyClass, workspaceStickyStyle, workspaceStickyTone } from './workspaceStickyColumns'
 import { focusAdjacentWorkspaceRow, handleWorkspaceRowClick, handleWorkspaceRowKeyDown, handleWorkspaceSelectCellClick } from './workspaceListViewState'
@@ -32,9 +33,21 @@ export function ProductionTableBody({ records, visibleColumns, editAccess, rowHe
   const cellEditing = { ...editing, ...actions.editing, attachments: { ...editing.attachments, ...actions.attachments } }
   const cellFill = { ...fill, ...actions.fill }
   const activeDraft = editing.active ? editing.drafts[editing.active] : undefined
+  const window = useProductionVisibleRows({
+    records, pageSize,
+    layoutKey: JSON.stringify([visibleColumns, actionsExpanded, records.map((record) => rowHeights.heightOf(record))]),
+    needsCompleteRows: Boolean(editing.active || editing.hasUnsaved || editing.attachments.editingKey || cellSelection.focusedCell || cellSelection.range || fill.dragging || fill.applying || focusedRow || selectedIds.size),
+  })
+  const spacer = (height: number, key: string) => height > 0 ? (
+    <tr key={key} aria-hidden="true" data-production-window-spacer style={{ '--production-row-height': `${height}px` } as CSSProperties}>
+      <td colSpan={visibleColumns.length + 3} style={{ height, padding: 0, border: 0 }} />
+    </tr>
+  ) : null
   return (
-              <tbody>
-                {records.map((record, index) => {
+              <tbody ref={window.bodyRef}>
+                {spacer(window.topPad, 'window-top')}
+                {records.slice(window.start, window.end).map((record, visibleIndex) => {
+                  const index = window.start + visibleIndex
                   const rowHeight = rowHeights.heightOf(record)
                   const editingText = activeDraft?.record.id === record.id && activeDraft.editor.kind === 'textarea'
                   const displayRowHeight = editingText ? Math.max(rowHeight, 168) : rowHeight
@@ -65,6 +78,7 @@ export function ProductionTableBody({ records, visibleColumns, editAccess, rowHe
                     </tr>
                   )
                 })}
+                {spacer(window.bottomPad, 'window-bottom')}
               </tbody>
   )
 }

@@ -22,6 +22,7 @@ productionWorkspaceVisibleSql
 } from '../../shared/production-order-workflow.js'
 import { getSessionUser } from './feishu-auth.js'
 import { FEISHU_MEDIA_CACHE_CONTROL, downloadCachedFeishuMedia } from './feishu-media-cache.js'
+import { sendAuthorizedImage } from './authorized-image-response.js'
 import { getPolicyActionKeys } from './permission-policies.js'
 import {
 applyProductionVisibility,
@@ -298,14 +299,13 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     const payload = result.rows[0]?.payload
     if (!payload || !productionImageKeys(payload).has(fileToken)) return reply.code(404).send({ error: 'feishu_attachment_not_found' })
     try {
+      const sourceStartedAt = performance.now()
       const local = await readStoredFileAsset(pool, config, fileToken)
       if (local) {
-        reply.header('cache-control', 'private, max-age=300').type(local.contentType)
-        return reply.send(local.buffer)
+        return sendAuthorizedImage(request, reply, config, local, 'private, max-age=300', sourceStartedAt)
       }
       const media = await downloadCachedFeishuMedia(config, fileToken)
-      reply.header('cache-control', FEISHU_MEDIA_CACHE_CONTROL).type(media.contentType)
-      return reply.send(media.buffer)
+      return sendAuthorizedImage(request, reply, config, media, FEISHU_MEDIA_CACHE_CONTROL, sourceStartedAt)
     } catch (error) {
       request.log.error({ err: error, orderId: request.params.orderId }, 'Production order image download failed')
       return reply.code(404).send({ error: 'feishu_attachment_not_found' })

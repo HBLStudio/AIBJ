@@ -2,6 +2,7 @@ import type { KeyboardEvent } from 'react'
 import { ChevronLeft, ChevronRight, Eye, Gem } from 'lucide-react'
 import { imageCountLabel, wrapImageIndex, type DetailImage } from './detailImageSet'
 import { bindImageHover, useImagePreview } from './ImagePreview'
+import { DisplayImage } from './DisplayImage'
 
 export function DetailImageGallery({
   images,
@@ -24,6 +25,9 @@ export function DetailImageGallery({
   const count = images.length
   const currentIndex = wrapImageIndex(index, count)
   const hasMany = count > 1
+  const loadedIndices = active && count
+    ? [...new Set([currentIndex, wrapImageIndex(currentIndex + 1, count), wrapImageIndex(currentIndex - 1, count)])]
+    : []
 
   const step = (delta: number) => {
     if (!hasMany) return
@@ -49,7 +53,8 @@ export function DetailImageGallery({
       onKeyDown={handleKeyDown}
       className={`group relative h-full w-full overflow-hidden rounded-md border border-[#edf1f2] bg-[#eaf8f3] text-[#087f68] outline-none focus-visible:ring-2 focus-visible:ring-[#087f68] ${compactEmpty ? 'min-h-[220px]' : 'min-h-[280px]'}`}
     >
-      {images.map((image, imageIndex) => {
+      {loadedIndices.map((imageIndex) => {
+        const image = images[imageIndex]
         const selected = imageIndex === currentIndex
         return (
           <div
@@ -65,10 +70,12 @@ export function DetailImageGallery({
               {...bindImageHover(preview, image)}
               className="absolute inset-0 z-[1] cursor-zoom-in"
             >
-              <img
+              <DisplayImage
                 src={image.url}
+                size="detail"
                 alt={active && selected ? (image.name ?? listLabel) : ''}
                 fetchPriority={active && selected ? 'high' : 'low'}
+                decoding="async"
                 className="size-full object-contain"
               />
               {active && selected && (

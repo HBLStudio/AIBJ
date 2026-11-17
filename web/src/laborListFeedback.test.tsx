@@ -8,6 +8,17 @@ import { register } from 'tsx/esm/api'
 const ssr = register({ namespace: 'labor-list-feedback', tsconfig: fileURLToPath(new URL('../tsconfig.app.json', import.meta.url)) })
 after(() => ssr.unregister())
 const { WorkspacePagination } = await ssr.import('./WorkspaceListControls.tsx', import.meta.url) as typeof import('./WorkspaceListControls')
+const { LaborListFeedback } = await ssr.import('./LaborListFeedback.tsx', import.meta.url) as typeof import('./LaborListFeedback')
+
+test('labor failure feedback preserves the readable reason and request identifier', () => {
+  const html = renderToStaticMarkup(h(LaborListFeedback, {
+    loading: false, failed: true, phase: 'refresh', onRetry() {},
+    error: '当前账号没有工费审核权限。 请求 ID：labor-denied-403',
+  }))
+  assert.match(html, /当前账号没有工费审核权限/)
+  assert.match(html, /labor-denied-403/)
+  assert.doesNotMatch(html, /当前内容未更新/)
+})
 
 const base = { page: 2, pageSize: 10, total: 21, onPageChange() {} }
 

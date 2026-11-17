@@ -47,12 +47,14 @@ for (const label of ['取消', '关闭数量弹窗']) {
 
 test('quantity confirm button Enter activates once', async ({ page }) => {
   await openFixture(page, 'bulk')
+  await page.getByRole('radio', { name: '不需要', exact: true }).click()
   await page.getByRole('button', { name: '确认做大货', exact: true }).press('Enter')
   await expect(page.getByTestId('confirmed')).toHaveText('1')
 })
 
 test('holding Enter on quantity confirmation does not submit again', async ({ page }) => {
   await openFixture(page, 'bulk')
+  await page.getByRole('radio', { name: '不需要', exact: true }).click()
   await page.getByRole('button', { name: '确认做大货', exact: true }).focus()
   await page.keyboard.down('Enter')
   await expect(page.getByTestId('confirmed')).toHaveText('1')
@@ -74,6 +76,9 @@ test('quantity input ignores composition and repeated Enter before one valid sub
   await expect(page.getByTestId('confirmed')).toHaveText('0')
   await input.fill('12')
   await input.press('Enter')
+  await expect(page.getByTestId('confirmed')).toHaveText('0')
+  await page.getByRole('radio', { name: '需要', exact: true }).click()
+  await input.press('Enter')
   await expect(page.getByTestId('confirmed')).toHaveText('1')
 })
 
@@ -82,6 +87,8 @@ test('quantity busy state blocks editing, submission and Escape without leaking 
   await toggleBusy(page)
   const input = page.getByRole('spinbutton', { name: '转大货数量' })
   await expect(input).toBeDisabled()
+  await expect(page.getByRole('radio', { name: '需要', exact: true })).toBeDisabled()
+  await expect(page.getByRole('radio', { name: '不需要', exact: true })).toBeDisabled()
   await input.dispatchEvent('keydown', { key: 'Enter', bubbles: true })
   await page.keyboard.press('Escape')
   await page.keyboard.press('Tab')
@@ -98,6 +105,7 @@ for (const scenario of ['bulk', 'contract', 'links']) {
     await openFixture(page, scenario)
     const dialog = page.getByRole('dialog')
     await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+    if (scenario === 'bulk') await page.getByRole('radio', { name: '需要', exact: true }).click()
     const first = dialog.getByRole('button', { name: scenario === 'bulk' ? '关闭数量弹窗' : scenario === 'contract' ? '关闭合同历史' : '关闭链接弹窗', exact: true })
     const last = scenario === 'bulk' ? dialog.getByRole('button', { name: '确认做大货', exact: true })
       : scenario === 'contract' ? dialog.getByRole('button', { name: '关闭', exact: true })

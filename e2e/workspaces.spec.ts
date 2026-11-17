@@ -691,7 +691,10 @@ test('follower confirm supplier requires choosing whether labor confirmation is 
   })
 })
 
-test('sample confirmation offers bulk and remake in a menu and asks quantity in a dialog', async ({ page }) => {
+test('sample confirmation offers bulk and remake in a menu and asks quantity and mold confirmation in a dialog', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', {
+    configurable: true, value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile',
+  }))
   await page.route('**/api/auth/me', async (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -770,9 +773,11 @@ test('sample confirmation offers bulk and remake in a menu and asks quantity in 
   await quantity.fill('2.5')
   await expect(confirm).toBeDisabled()
   await quantity.fill('20')
+  await expect(confirm).toBeDisabled()
+  await dialog.getByRole('radio', { name: '不需要', exact: true }).click()
   await expect(confirm).toBeEnabled()
   await confirm.click()
-  await expect.poll(() => posted).toEqual({ action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: 20 })
+  await expect.poll(() => posted).toEqual({ action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: 20, needsMold: false })
 })
 
 test('opens a production order detail page with inline production details visible', async ({ page }, testInfo) => {

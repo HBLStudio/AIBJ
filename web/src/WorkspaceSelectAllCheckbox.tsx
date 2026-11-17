@@ -93,6 +93,7 @@ export function useWorkspaceHeaderSelection({
   resetKey,
   setSelectedIds,
   onError,
+  onRequestError,
 }: {
   pageIds: string[]
   selectedIds: Set<string>
@@ -101,13 +102,15 @@ export function useWorkspaceHeaderSelection({
   resetKey?: number
   setSelectedIds: Dispatch<SetStateAction<Set<string>>>
   onError: (message: string) => void
+  /** Return true when the workspace handled the structured failure. */
+  onRequestError?: (reason: unknown) => boolean
 }) {
   const snapshot = workspaceHeaderSelectSnapshot({ pageIds, selectedIds, total })
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<WorkspaceSelectionProgress | null>(null)
   const abortRef = useRef<AbortController | null>(null)
-  const latest = useRef({ snapshot, pageIds, total, idsUrl, resetKey, onError })
-  latest.current = { snapshot, pageIds, total, idsUrl, resetKey, onError }
+  const latest = useRef({ snapshot, pageIds, total, idsUrl, resetKey, onError, onRequestError })
+  latest.current = { snapshot, pageIds, total, idsUrl, resetKey, onError, onRequestError }
   useEffect(() => {
     abortRef.current?.abort()
     return () => { abortRef.current?.abort() }
@@ -139,7 +142,9 @@ export function useWorkspaceHeaderSelection({
       setSelectedIds(ids)
     } catch (reason) {
       if (!abort.signal.aborted && latest.current.idsUrl === current.idsUrl && latest.current.resetKey === current.resetKey
-        && !(reason instanceof DOMException && reason.name === 'AbortError')) current.onError(readableApiError(reason, '无法选择全部记录，请重试。'))
+        && !(reason instanceof DOMException && reason.name === 'AbortError')) {
+        if (!current.onRequestError?.(reason)) current.onError(readableApiError(reason, '无法选择全部记录，请重试。'))
+      }
     } finally {
       abortRef.current = null
       setBusy(false)

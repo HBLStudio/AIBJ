@@ -7,13 +7,14 @@ import { DataWorkspaceSelectTag } from './DataWorkspaceSelectTag'
 import { QuoteMaterialStyleCell } from './QuoteListControls'
 import { displayContractLaborType, displayContractStatus, formatLaborAmount, laborRecordKey, type ContractListRecord } from './contractTypes'
 import { formatBeijingDateTime } from './dateTime'
+import { DisplayImage } from './DisplayImage'
 
 function ContractListThumb({ record }: { record: ContractListRecord }) {
   const preview = useImagePreview()
   if (!record.image) return <div className="mx-auto grid size-14 place-items-center overflow-hidden rounded-md bg-[#eaf8f3] text-[#087f68]"><Gem size={24} /></div>
   const name = `${record.sku || '合同记录'} 产品图`
   const image = { url: record.image, name }
-  return <div className="mx-auto grid size-14 place-items-center overflow-hidden rounded-md bg-[#eaf8f3] text-[#087f68]"><button type="button" aria-label={`放大查看 ${record.sku || record.businessId || record.feishuRecordId} 产品图`} onClick={(event) => { event.stopPropagation(); preview.open(image) }} {...bindImageHover(preview, image)} className="size-full cursor-zoom-in"><img src={record.image} alt={name} loading="lazy" decoding="async" className="size-full object-cover" /></button></div>
+  return <div className="mx-auto grid size-14 place-items-center overflow-hidden rounded-md bg-[#eaf8f3] text-[#087f68]"><button type="button" aria-label={`放大查看 ${record.sku || record.businessId || record.feishuRecordId} 产品图`} onClick={(event) => { event.stopPropagation(); preview.open(image) }} {...bindImageHover(preview, image)} className="size-full cursor-zoom-in"><DisplayImage src={record.image} size="thumb" alt={name} loading="lazy" decoding="async" className="size-full object-cover" /></button></div>
 }
 
 export function contractCell(field: string, record: ContractListRecord) {

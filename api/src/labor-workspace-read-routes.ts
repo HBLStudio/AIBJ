@@ -4,6 +4,7 @@ import type { AppConfig } from '../../shared/config.js'
 import { feishuBitableRecordUrl } from './feishu-sync-events.js'
 import { getSessionUser } from './feishu-auth.js'
 import { downloadCachedFeishuMedia, FEISHU_MEDIA_CACHE_CONTROL } from './feishu-media-cache.js'
+import { sendAuthorizedImage } from './authorized-image-response.js'
 import { laborBossSavedAfterSubmit } from './labor-actions.js'
 import { laborRelatedCalculationFields, laborWorkingMaterialStyle } from './labor-material.js'
 import { findLaborImageDownloadRef, laborImageAttachmentRefs, resolveLaborImageDownloadExtra } from './labor-image-download-context.js'
@@ -48,18 +49,17 @@ export async function registerLaborWorkspaceReadRoutes(app: FastifyInstance, con
       return reply.code(404).send({ error: 'feishu_attachment_not_found' })
     }
     try {
+      const sourceStartedAt = performance.now()
       const local = await readStoredFileAsset(pool, config, fileToken)
       if (local) {
-        reply.header('cache-control', 'private, max-age=300').type(local.contentType)
-        return reply.send(local.buffer)
+        return sendAuthorizedImage(request, reply, config, local, 'private, max-age=300', sourceStartedAt)
       }
       const attachment = findLaborImageDownloadRef(row, fileToken)
         ?? laborImageAttachmentRefs(row.production_final_confirmation_images)
           .find(image => (image.assetId || image.fileToken) === fileToken)
       const extra = attachment ? await resolveLaborImageDownloadExtra(config, attachment) : undefined
       const media = await downloadCachedFeishuMedia(config, fileToken, extra)
-      reply.header('cache-control', FEISHU_MEDIA_CACHE_CONTROL).type(media.contentType)
-      return reply.send(media.buffer)
+      return sendAuthorizedImage(request, reply, config, media, FEISHU_MEDIA_CACHE_CONTROL, sourceStartedAt)
     } catch (error) {
       request.log.error({ err: error, recordId }, 'Labor image download failed')
       return reply.code(404).send({ error: 'feishu_attachment_not_found' })

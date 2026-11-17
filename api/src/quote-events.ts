@@ -1,5 +1,7 @@
 import type { Pool, PoolClient } from 'pg'
 import { parseJsonObject } from '../../shared/json.js'
+import { listenForDatabaseChannels } from './database-event-listener.js'
+import { receivePreRecognitionNotification } from './pre-recognition-events.js'
 
 type QuoteEvent = { recordId: string; localId?: string; tableId: string; action: string }
 type Subscriber = (event: QuoteEvent) => void
@@ -28,6 +30,16 @@ export function parseQuoteNotifyPayload(payload: unknown): QuoteEvent | null {
 
 export async function publishQuoteUpdated(pool: Pool, event: QuoteEvent) {
   await pool.query('SELECT pg_notify($1, $2)', [quoteEventChannel, JSON.stringify(event)])
+}
+
+export function listenForWorkspaceEvents(pool: Pool, onError: (error: Error) => void) {
+  return listenForDatabaseChannels(pool, {
+    [quoteEventChannel]: message => {
+      const event = parseQuoteNotifyPayload(message.payload)
+      if (event) dispatchQuoteUpdated(event)
+    },
+    aibj_pre_recognition: message => receivePreRecognitionNotification(message.payload),
+  }, onError)
 }
 
 export async function listenForQuoteEvents(pool: Pool, onError: (error: Error) => void): Promise<() => Promise<void>> {
