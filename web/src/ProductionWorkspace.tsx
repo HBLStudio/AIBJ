@@ -5,6 +5,7 @@ import { ProductionCopyDialog } from './ProductionCopyDialog'
 import { useProductionNotificationNavigation } from './useProductionNotificationNavigation'
 import { ProductionNotificationNotice } from './ProductionNotificationNotice'
 import { WorkspaceListConditions } from './WorkspaceListConditions'
+import { displayContractStatus } from './contractStatus'
 import { ProductionDraftBar } from './ProductionDraftBar'
 import { ProductionToolbarActions } from './ProductionToolbarActions'
 import { useProductionDraftTransition } from './useProductionDraftTransition'
@@ -287,7 +288,7 @@ function DesktopProductionWorkspace({
               filters={filters}
               sort={sort}
               fieldLabel={(field) => workspaceStatusFilterLabel(field) ?? productionFieldById.get(field)?.label ?? field}
-              valueLabel={(filter) => columnFilterValueLabel(filter.field === 'status' ? { ...filter, values: filter.values.map((value) => productionStatusDisplayLabel(value)) } : filter, filterMetaById.get(filter.field)?.type)}
+              valueLabel={(filter) => columnFilterValueLabel(filter.field === 'status' || filter.field === 'orderStatus' ? { ...filter, values: filter.values.map((value) => filter.field === 'status' ? productionStatusDisplayLabel(value) : displayContractStatus(value)) } : filter, filterMetaById.get(filter.field)?.type)}
               onRemoveFilter={(field) => setFilters((current) => current.filter((item) => item.field !== field))}
               onClearSort={() => setSort(null)}
               onClearAll={() => { setFilters([]); setSort(null) }}

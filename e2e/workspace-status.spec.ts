@@ -7,7 +7,7 @@ test.setTimeout(60_000)
 
 type Workspace = 'quote' | 'labor'
 const configs = {
-  quote: { path: '/quotes', api: '/api/quotes', field: 'status', storage: 'aibj.quote-table-columns.v4', configRow: '[data-quote-column-row="status"]', order: '已下生产单' },
+  quote: { path: '/quotes', api: '/api/quotes', field: 'status', storage: 'aibj.quote-table-columns.v4', configRow: '[data-quote-column-row="status"]', order: '已下发供应商' },
   labor: { path: '/labor-fee', api: '/api/labor-fee-confirmations', field: 'laborStatus', storage: 'aibj.labor-table-columns.v2', configRow: '[data-workspace-field="laborStatus"]', order: '已下发供应商' },
 }
 
@@ -112,7 +112,8 @@ for (const workspace of ['quote', 'labor'] as const) {
     expect(state.writes).toHaveLength(0)
   })
 
-  test(`${workspace} retains independent workflow and order filters and sorting`, async ({ page }) => {
+  test(`${workspace} retains independent workflow and order filters and sorting`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: testInfo.project.name === 'desktop' ? 1697 : 900, height: 956 })
     const { config, requests } = await setup(page, workspace)
     await page.getByRole('button', { name: '筛选状态', exact: true }).click()
     let dialog = page.getByRole('dialog', { name: '状态筛选', exact: true })
@@ -122,6 +123,10 @@ for (const workspace of ['quote', 'labor'] as const) {
     await page.getByRole('button', { name: '筛选状态', exact: true }).click()
     dialog = page.getByRole('dialog', { name: '状态筛选', exact: true })
     await dialog.getByRole('button', { name: '下单状态', exact: true }).click()
+    for (const label of ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核']) {
+      await expect(dialog.getByRole('checkbox', { name: label, exact: true })).toBeVisible()
+    }
+    await page.screenshot({ path: testInfo.outputPath('order-status-filter.png') })
     await dialog.getByRole('checkbox', { name: config.order, exact: true }).check()
     await dialog.getByRole('button', { name: '应用', exact: true }).click()
     await expect.poll(() => JSON.parse(requests.at(-1)?.searchParams.get('columnFilters') ?? '[]')).toEqual([
@@ -143,7 +148,7 @@ test('production keeps status fixed in public and personal layouts, wraps and co
   await collapseComments(page)
   Object.assign(f.records[0], { status: '工费确认中', laborStatus: '老板审核', orderStatus: '已下发' })
   await page.reload()
-  await expect(cell(page, 'status')).toContainText('老板审核工费·已下发', { timeout: 20_000 })
+  await expect(cell(page, 'status')).toContainText('老板审核工费·已下发供应商', { timeout: 20_000 })
   await assertFrozenFirst(page, 'status')
   await checkWrapping(page, 'status', testInfo)
   await cell(page, 'status').click()
@@ -152,7 +157,7 @@ test('production keeps status fixed in public and personal layouts, wraps and co
     target.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }))
     return data.getData('text/plain')
   })
-  expect(copied).toBe('老板审核工费·已下发')
+  expect(copied).toBe('老板审核工费·已下发供应商')
   await page.getByRole('button', { name: '字段配置', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '字段配置', exact: true })
   const row = dialog.locator('[data-workspace-field="status"]')
@@ -209,7 +214,7 @@ test('production retains independent workflow and order filters and sorting', as
   await page.getByRole('button', { name: '筛选状态', exact: true }).click()
   dialog = page.getByRole('dialog', { name: '状态筛选', exact: true })
   await dialog.getByRole('button', { name: '下单状态', exact: true }).click()
-  await dialog.getByRole('checkbox', { name: '已下发', exact: true }).check()
+  await dialog.getByRole('checkbox', { name: '已下发供应商', exact: true }).check()
   await dialog.getByRole('button', { name: '应用', exact: true }).click()
   await expect.poll(() => JSON.parse(requests.at(-1)?.searchParams.get('columnFilters') ?? '[]')).toEqual([
     { field: 'status', values: ['待指派跟单员'] }, { field: 'orderStatus', values: ['已下发'] },
@@ -218,17 +223,17 @@ test('production retains independent workflow and order filters and sorting', as
   await page.getByRole('button', { name: '筛选状态', exact: true }).click()
   dialog = page.getByRole('dialog', { name: '状态筛选', exact: true })
   await dialog.getByRole('button', { name: '下单状态', exact: true }).click()
-  await expect(dialog.getByRole('checkbox', { name: '已下发', exact: true })).toBeChecked()
+  await expect(dialog.getByRole('checkbox', { name: '已下发供应商', exact: true })).toBeChecked()
   await dialog.getByRole('button', { name: '升序', exact: true }).click()
   await expect.poll(() => requests.at(-1)?.searchParams.get('sortField')).toBe('orderStatus')
-  await expectWorkspaceCondition(page, '下单状态：已下发')
+  await expectWorkspaceCondition(page, '下单状态：已下发供应商')
   await page.getByRole('button', { name: '创建个人视图', exact: true }).click()
   const create = page.getByRole('dialog', { name: '创建个人视图', exact: true })
   await create.getByRole('textbox', { name: '名称', exact: true }).fill('双状态条件')
   await create.getByRole('button', { name: '创建视图', exact: true }).click()
   await expect(page.getByRole('group', { name: '个人视图', exact: true }).getByRole('button', { name: '双状态条件', exact: true })).toBeVisible()
   await page.reload()
-  await expect(page.locator('.production-workspace-table tbody tr')).toHaveCount(6)
+  await expect(page.locator('.production-workspace-table tbody tr')).toHaveCount(6, { timeout: 20_000 })
   await page.getByRole('group', { name: '个人视图', exact: true }).getByRole('button', { name: '双状态条件', exact: true }).click()
   await expect(page.locator('.production-workspace-table tbody tr')).toHaveCount(3)
   await expect.poll(() => JSON.parse(requests.at(-1)?.searchParams.get('columnFilters') ?? '[]')).toEqual([
@@ -236,6 +241,39 @@ test('production retains independent workflow and order filters and sorting', as
   ])
   await expect.poll(() => requests.at(-1)?.searchParams.get('sortField')).toBe('orderStatus')
   await assertFrozenFirst(page, 'status')
+  expect(f.writes).toHaveLength(0)
+})
+
+test('production uses common supplier status labels while missing and ambiguous links stay explicit', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: testInfo.project.name === 'desktop' ? 1697 : 900, height: 956 })
+  const f = await fixture(page)
+  await collapseComments(page)
+  const statuses = [
+    ['未下发', '未下发供应商'],
+    ['已下发', '已下发供应商'],
+    ['已变更', '合同已变更'],
+    ['已撤回', '撤回工费审核'],
+  ]
+  statuses.forEach(([orderStatus], index) => Object.assign(f.records[index], { orderStatus }))
+  Object.assign(f.records[5], { orderStatus: '已下发', relatedQuoteAmbiguous: true })
+  await page.reload()
+  for (const [index, [, label]] of statuses.entries()) {
+    await expect(cell(page, 'status', index).locator('[data-workspace-order-status]')).toHaveText(label)
+  }
+  await expect(cell(page, 'status', 4).locator('[data-workspace-order-status]')).toHaveText('—')
+  await expect(cell(page, 'status', 5).locator('[data-workspace-order-status]')).toHaveText('关联工费记录不唯一')
+  await page.getByRole('button', { name: '筛选状态', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '状态筛选', exact: true })
+  await dialog.getByRole('button', { name: '下单状态', exact: true }).click()
+  for (const [raw, label] of statuses) {
+    await expect(dialog.getByRole('checkbox', { name: label, exact: true })).toBeVisible()
+    await expect(dialog.getByRole('checkbox', { name: raw, exact: true })).toHaveCount(0)
+  }
+  await page.screenshot({ path: testInfo.outputPath('order-status-labels.png') })
+  await dialog.getByRole('textbox', { name: '搜索候选值', exact: true }).fill('供应商')
+  await expect(dialog.getByRole('checkbox', { name: '未下发供应商', exact: true })).toBeVisible()
+  await expect(dialog.getByRole('checkbox', { name: '已下发供应商', exact: true })).toBeVisible()
+  await expect(dialog.getByRole('checkbox', { name: '合同已变更', exact: true })).toHaveCount(0)
   expect(f.writes).toHaveLength(0)
 })
 

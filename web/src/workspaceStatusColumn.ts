@@ -1,10 +1,16 @@
+import { displayContractStatus } from './contractStatus'
+
 /** Display preferences must never hide, unpin or move the combined status. */
 export function pinWorkspaceStatusColumn<T extends string>(ids: readonly T[], status: T): T[] {
   return [status, ...ids.filter((id) => id !== status && id !== 'orderStatus')]
 }
 
 export function workspaceStatusText(workflow?: string | null, order?: string | null) {
-  return `${workflow?.trim() || '—'}·${order?.trim() || '—'}`
+  return `${workflow?.trim() || '—'}·${workspaceOrderStatusText(order)}`
+}
+
+export function workspaceOrderStatusText(order?: string | null) {
+  return order?.trim() ? displayContractStatus(order) : '—'
 }
 
 export function workspaceStatusFilterLabel(field: string, workflowField = 'status') {

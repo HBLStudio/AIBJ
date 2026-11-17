@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
 import { QuoteListColumnFilterMenu } from './QuoteListColumnFilter'
+import { displayContractStatus } from './contractStatus'
 import type { WorkspaceColumnFilter, WorkspaceColumnFilterMeta } from './workspaceListModel'
 
 export function WorkspaceStatusFilterMenu({ workflowField = 'status', filters, sortField, fieldMeta, style, workflowValueLabel, onFilter, onSort, onClose }: {
@@ -18,8 +19,8 @@ export function WorkspaceStatusFilterMenu({ workflowField = 'status', filters, s
   const fields = [{ id: workflowField, label: '流程状态' }, { id: 'orderStatus', label: '下单状态' }]
   const meta = fieldMeta.get(active)
   const selected = filters.find((filter) => filter.field === active)
-  const label = active === workflowField && workflowValueLabel ? workflowValueLabel : (value: string) => value
-  const rawByLabel = new Map((meta?.options ?? []).map((value) => [label(value), value]))
+  const label = active === 'orderStatus' ? displayContractStatus : workflowValueLabel ?? ((value: string) => value)
+  const rawByLabel = new Map([...(selected?.values ?? []), ...(meta?.options ?? [])].map((value) => [label(value), value]))
   return <section role="dialog" aria-label="状态筛选" data-quote-column-filter-menu style={style} className="fixed z-[70] flex w-[292px] flex-col overflow-hidden rounded-md border border-[#d4e0df] bg-white text-left font-normal shadow-xl shadow-[#17352b]/15" onClick={(event) => event.stopPropagation()}>
     <div className="flex shrink-0 items-center justify-between border-b border-[#edf1f2] px-3 py-2.5">
       <span className="text-sm font-semibold text-[#2a3c45]">状态 · 排序与筛选</span>
