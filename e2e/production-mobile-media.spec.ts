@@ -171,23 +171,25 @@ test('mobile administrator header and capture controls fit a 320px phone', async
   await page.screenshot({ path: testInfo.outputPath('mobile-capture-320.png'), fullPage: true })
 })
 
-test('phone media mold capture uploads photo and video before advancing the task', async ({ page }) => {
-  const state = await mobileFixture(page)
-  await page.getByRole('link', { name: /提交版种影像/ }).click()
-  const submit = page.getByRole('button', { name: '提交', exact: true })
-  await expect(submit).toBeDisabled()
-  await page.getByLabel('拍摄版种照片').setInputFiles({ name: 'mold-photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('photo') })
-  await expect(submit).toBeDisabled()
-  await page.getByLabel('拍摄版种视频').setInputFiles({ name: 'mold-video.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video') })
-  await expect(submit).toBeEnabled()
-  await submit.click()
-  await expect.poll(() => state.submissions).toEqual([{ body: { action: 'submit_mold_photos' }, mobileMarker: '1' }])
-  expect(state.uploads.join('')).toContain('mold-photo.jpg')
-  expect(state.uploads.join('')).toContain('mold-video.mp4')
-  await page.getByRole('button', { name: '返回列表', exact: true }).click()
-  await expect(page.getByRole('link', { name: /提交版种影像/ })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: /提交大货影像/ })).toHaveCount(1)
-})
+for (const [kind, action] of [
+  ['版种', 'submit_mold_photos'],
+  ['大货', 'submit_sample_photos'],
+] as const) {
+  test(`phone ${kind} media capture submits with a photo when video is omitted`, async ({ page }) => {
+    const state = await mobileFixture(page)
+    await page.getByRole('link', { name: new RegExp(`提交${kind}影像`) }).click()
+    const submit = page.getByRole('button', { name: '提交', exact: true })
+    await expect(submit).toBeDisabled()
+    await page.getByLabel(`拍摄${kind}照片`).setInputFiles({ name: `${kind}-photo.jpg`, mimeType: 'image/jpeg', buffer: Buffer.from('photo') })
+    await expect(submit).toBeEnabled()
+    await submit.click()
+    await expect.poll(() => state.submissions).toEqual([{ body: { action }, mobileMarker: '1' }])
+    expect(state.uploads.join('')).toContain(`${kind}-photo.jpg`)
+    expect(state.uploads.join('')).not.toContain('video')
+    await page.getByRole('button', { name: '返回列表', exact: true }).click()
+    await expect(page.getByRole('link', { name: new RegExp(`提交${kind}影像`) })).toHaveCount(0)
+  })
+}
 
 test('phone capture distinguishes selected files from submission and retries a network failure', async ({ page }, testInfo) => {
   const state = await mobileFixture(page)
@@ -220,8 +222,8 @@ for (const kind of ['大货', '版种']) {
     await page.getByLabel(`从相册选择${kind}照片或视频`).setInputFiles(
       Array.from({ length: 11 }, (_, index) => ({ name: `unlimited-${index}.jpg`, mimeType: 'image/jpeg', buffer: Buffer.from('photo') })),
     )
-    await expect(page.getByText('还需要视频', { exact: true })).toBeVisible()
-    await expect(submit).toBeDisabled()
+    await expect(page.getByText('视频可选', { exact: true })).toBeVisible()
+    await expect(submit).toBeEnabled()
     await page.getByLabel(`拍摄${kind}视频`).setInputFiles({ name: 'large-video.mov', mimeType: 'video/quicktime', buffer: Buffer.alloc(16 * 1024 * 1024 + 1, 7) })
     await expect(page.getByText('已添加 12 个文件', { exact: true })).toBeVisible()
     await expect(submit).toBeEnabled()

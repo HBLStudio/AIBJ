@@ -80,18 +80,18 @@ export const productionGuideSteps: ProductionGuideStep[] = [
   },
   {
     id: 'mold-submit', role: 'follower', title: '跟单提交版种影像', icon: 'camera', where: '手机 → 生产数据 → 本单影像办理',
-    action: '使用手机提交版种照片和视频。', condition: '大货且需要确认版种时', bulkOnly: true,
-    fields: [required('版种照片'), required('版种视频')], tip: '照片与视频都需要；已保存的有效影像可参与校验。',
+    action: '使用手机提交版种照片，视频可选。', condition: '大货且需要确认版种时', bulkOnly: true,
+    fields: [required('版种照片'), optional('版种视频（可选）')], tip: '照片必填，视频可选；已保存的有效影像可参与校验。',
   },
   {
     id: 'mold-review', role: 'sales', title: '业务确认版种影像', icon: 'check', where: '生产数据 → 操作 → 确认版种影像',
-    action: '查看版种照片和视频，确认后交跟单提交产品影像。', condition: '大货且需要确认版种时', bulkOnly: true,
-    fields: [], check: ['版种影像（照片和视频）'], tip: '直接确认，无需另填处理结果或文字。',
+    action: '查看版种照片；如有视频一并查看，确认后交跟单提交产品影像。', condition: '大货且需要确认版种时', bulkOnly: true,
+    fields: [], check: ['版种影像（照片必填，视频可选）'], tip: '直接确认，无需另填处理结果或文字。',
   },
   {
     id: 'product-submit', role: 'follower', title: '跟单提交产品影像', icon: 'camera', where: '手机 → 生产数据 → 本单影像办理',
-    action: '使用手机提交本单样品或大货的照片和视频。',
-    fields: [required('产品照片'), required('产品视频')], tip: '照片与视频都需要；桌面端可查看，提交影像请使用手机。',
+    action: '使用手机提交本单样品或大货的照片，视频可选。',
+    fields: [required('产品照片'), optional('产品视频（可选）')], tip: '照片必填，视频可选；桌面端可查看，提交影像请使用手机。',
   },
   {
     id: 'product-review', role: 'sales', title: '业务确认产品', icon: 'package', where: '生产数据 → 操作 → 确认样品／确认大货',

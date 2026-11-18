@@ -1,6 +1,6 @@
 import { PRODUCTION_IMAGE_MAX_BYTES } from '../../shared/production-image-limits'
 import { isGoldMaterial } from '../../shared/quote-calculation'
-import { isProductionImageAttachment, isProductionVideoAttachment } from '../../shared/production-media'
+import { isProductionImageAttachment } from '../../shared/production-media'
 import { productionListActionAllowed } from './productionRowAction'
 import { productionPayloadText, type ProductionDetail } from './productionWorkspaceTypes'
 import { productionDetailWorkflowReturnTargets } from './productionWorkflowPreview'
@@ -52,10 +52,9 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
   }
   if (action === 'submit_cad' && !(detail.cadImages?.length || files.length)) return '请上传 CAD 文件。'
   if (media) {
-    if (!mobile) return '请使用手机提交照片和视频。'
+    if (!mobile) return '请使用手机提交影像。'
     const attachments = [...(action === 'submit_mold_photos' ? detail.moldImages ?? [] : detail.sampleImages ?? []), ...files]
     if (!attachments.some(isProductionImageAttachment)) return '请添加照片。'
-    if (!attachments.some(isProductionVideoAttachment)) return '请添加视频。'
   }
   if (action === 'confirm_cad' && !['可生产', '重画'].includes(String(input.cadResult))) return '请选择 CAD 确认结果。'
   if (action === 'confirm_sample') {
@@ -73,7 +72,7 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
 export function productionListActionSummary(input: ProductionListActionInput, detail?: Pick<ProductionDetail, 'status' | 'designSalesperson'>) {
   if (input.action === 'resubmit') return '保留原作废单及历史记录，沿用全部已保存业务资料和附件创建新生产单；工费审核、合同下单及后续流程须重新办理。'
   if (input.action === 'void' && detail?.designSalesperson) return '确认后立即作废，无需跟单再次确认；原单资料、工费和合同记录保留。'
-  if (input.action === 'confirm_mold') return '确认版种影像后进入「跟单提交产品影像」，由本单跟单员提交产品照片和视频。'
+  if (input.action === 'confirm_mold') return '确认版种影像后进入「跟单提交产品影像」，由本单跟单员提交产品照片，视频可选。'
   if (input.action === 'return_to_step') return '退回至「业务指派跟单」，原因：' + String(input.reason ?? '') + '。原 CAD 及本轮提交、确认信息将清空，重新指派后由新跟单员重新提交 CAD。'
   if (input.action === 'void') return detail?.status === '待指派跟单员' ? '当前为业务指派跟单步骤，确认后将直接作废并删除此生产单，无需跟单员同意。' : `提交作废申请，等待本单跟单员确认。原因：${input.reason}。已产生的工费和合同记录保留。`
   if (input.action === 'withdraw_submission') return `跟单员撤回到「跟单确认供应商」。理由：${String(input.reason ?? '')}。仅工费仍为「报价处理」时可撤回；报价员提交老板后不能撤回，原工费审核记录保留。`
@@ -82,7 +81,7 @@ export function productionListActionSummary(input: ProductionListActionInput, de
   if (input.action === 'confirm_void' || input.remakeResult === '确认退货') return '确认后该生产单将作废并结束流程，已产生的工费和合同记录保留。'
   if (input.cadResult === '重画') return `确认退回重画。原因：${input.reason}`
   if (input.sampleResult === '确认做大货') return `确认样品并创建大货单，大货数量：${input.orderQuantity}；${input.needsMold ? '需要确认版种' : '无需确认版种'}。`
-  if (input.sampleResult === '重新做' || input.remakeResult === '可以重新提供样品') return '确认后将退回跟单，需要重新提交产品照片和视频。'
+  if (input.sampleResult === '重新做' || input.remakeResult === '可以重新提供样品') return '确认后将退回跟单，需要重新提交产品照片，视频可选。'
   if (input.sampleResult === '入库发货') return '确认入库发货并完成当前生产单。'
   return '确认提交当前资料并推进生产流程。'
 }

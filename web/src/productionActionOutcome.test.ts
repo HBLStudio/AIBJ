@@ -9,7 +9,7 @@ test('decision outcomes use the shared flow and identify who handles the next st
   assert.match(productionActionOutcome(detail, 'confirm_cad', '重画'), /跟单.*提交CAD.*跟单员/)
   assert.match(productionActionOutcome(detail, 'confirm_cad', '可生产'), /确认供应商.*跟单员/)
   assert.match(productionActionOutcome(detail, 'submit_cad'), /确认CAD.*业务员/)
-  assert.match(productionActionOutcome(detail, 'confirm_sample', '重新做'), /重做.*跟单员.*影像清空/)
+  assert.match(productionActionOutcome(detail, 'confirm_sample', '重新做'), /重做.*跟单员.*影像清空.*视频可选/)
   assert.match(productionActionOutcome(detail, 'confirm_sample', '确认做大货'), /样品单完成.*另建大货单.*跟单员/)
   assert.match(productionActionOutcome(detail, 'confirm_remake', '确认退货'), /作废.*工费和合同记录保留/)
   assert.match(productionActionOutcome(detail, 'submit_mold_photos'), /确认.*业务员/)

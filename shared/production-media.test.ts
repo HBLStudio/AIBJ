@@ -22,9 +22,9 @@ test('classifies sample photos separately from videos', () => {
   assert.equal(productionHasSampleImage({ sampleImages: [{ name: 'sample.mp4' }] }), false)
 })
 
-test('sample submission requires both a photo and a video', () => {
+test('sample submission requires a photo but allows the video to be omitted', () => {
   assert.equal(missingProductionSampleMedia({ sampleImages: [{ name: 'sample.mp4', content_type: 'video/mp4' }] }), 'photo')
-  assert.equal(missingProductionSampleMedia({ sampleImages: [{ name: 'sample.jpg', content_type: 'image/jpeg' }] }), 'video')
+  assert.equal(missingProductionSampleMedia({ sampleImages: [{ name: 'sample.jpg', content_type: 'image/jpeg' }] }), null)
   assert.equal(missingProductionSampleMedia({ sampleImages: [
     { name: 'sample.jpg', content_type: 'image/jpeg' },
     { name: 'sample.mp4', content_type: 'video/mp4' },

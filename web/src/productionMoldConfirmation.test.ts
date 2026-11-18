@@ -39,3 +39,22 @@ test('desktop field-panel mold confirmation works without mobile capture and kee
   assert.doesNotMatch(render(['confirm_mold']), /退回|退货|重画|处理结果|申请作废/)
   assert.match(render(['confirm_mold', 'void']), />申请作废<\/button>/)
 })
+
+test('mobile media submission enables with a photo even when no video is selected', () => {
+  const render = (action: 'submit_sample_photos' | 'submit_mold_photos') => renderToStaticMarkup(h(ProductionDetailActions, {
+    detail: { ...detail, status: action === 'submit_mold_photos' ? '待提交模具影像' : '待提交样品图', actions: [action] },
+    action,
+    locked: false,
+    error: null,
+    mobileClient: true,
+    hasUnsavedChanges: false,
+    ready: { cad: false, samplePhoto: true, sampleVideo: false, moldPhoto: true, moldVideo: false },
+    onAction: async () => true,
+    onOpen: () => {},
+  }))
+  for (const action of ['submit_sample_photos', 'submit_mold_photos'] as const) {
+    const html = render(action)
+    assert.match(html, />提交<\/button>/)
+    assert.doesNotMatch(html, / disabled=""/)
+  }
+})

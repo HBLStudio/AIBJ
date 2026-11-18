@@ -227,7 +227,12 @@ export async function resolveProductionImageClipboard(data: { text: string; html
     if (html) sources = sourceCells(html, grid)
   } catch (error) { return rejectAll(error instanceof Error ? error.message : '无法解析剪贴板图片位置，请重新复制') }
   if (!sources.length) {
-    if (!files.length) return result
+    // Excel/WPS may expose a bitmap preview together with the text matrix.
+    // The matrix is the authoritative payload when no image node identifies
+    // an attachment cell; do not report that preview as an image failure for
+    // every text cell.
+    const hasTextValue = data.text.replace(/[\t\r\n]/g, '').trim().length > 0
+    if (!files.length || hasTextValue || /<table[\s>]/i.test(html)) return result
     if (grid.length !== 1 || grid[0]?.length !== 1) return rejectAll('浏览器只提供了独立图片，无法确定对应的单元格，请单独复制图片后粘贴')
     try {
       if (files.length > 10) fail('同一单元格最多粘贴 10 张图片')

@@ -105,15 +105,29 @@ for (const [action, status, roles, actor] of [
   })
 }
 
-for (const action of ['submit_mold_photos', 'confirm_mold'] as const) {
-  for (const [attachments, error] of [[[], 'photo'], [[media[0]], 'video']] as const) {
-    test(`${action} requires both photo and video: missing ${error}`, async () => {
-      const f = fixture(action === 'confirm_mold' ? '待确认模具影像' : '待提交模具影像',
-        { moldImages: attachments }, [action === 'confirm_mold' ? 'sales' : 'order_follower'], action === 'confirm_mold' ? 'sales' : 'follower')
-      await assert.rejects(f.run(action), { message: `production_order_sample_${error}_required`, statusCode: 400 })
-      assert.equal(f.writes.some(({ sql }) => sql.startsWith('UPDATE production_orders')), false)
-    })
-  }
+for (const [action, status, payload, roles, actor, expectedStatus] of [
+  ['submit_mold_photos', '待提交模具影像', { moldImages: [media[0]] }, ['order_follower'], 'follower', '待确认模具影像'],
+  ['submit_sample_photos', '待提交样品图', { sampleImages: [media[0]] }, ['order_follower'], 'follower', '待确认样品'],
+  ['confirm_mold', '待确认模具影像', { moldImages: [media[0]] }, ['sales'], 'sales', '待提交样品图'],
+] as const) {
+  test(`${action} accepts a photo without requiring a video`, async () => {
+    const f = fixture(status, payload, roles, actor)
+    const result = await f.run(action)
+    assert.equal(result.workflow_status, expectedStatus)
+    assert.ok(f.writes.some(({ sql }) => sql === 'COMMIT'))
+  })
+}
+
+for (const [action, status, roles, actor] of [
+  ['submit_mold_photos', '待提交模具影像', ['order_follower'], 'follower'],
+  ['submit_sample_photos', '待提交样品图', ['order_follower'], 'follower'],
+  ['confirm_mold', '待确认模具影像', ['sales'], 'sales'],
+] as const) {
+  test(`${action} still requires a photo when only a video is present`, async () => {
+    const f = fixture(status, { moldImages: [media[1]], sampleImages: [media[1]] }, roles, actor)
+    await assert.rejects(f.run(action), { message: 'production_order_sample_photo_required', statusCode: 400 })
+    assert.equal(f.writes.some(({ sql }) => sql.startsWith('UPDATE production_orders')), false)
+  })
 }
 
 test('mold upload is writable only by its follower during submission, then locks for review', () => {

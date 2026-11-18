@@ -113,10 +113,26 @@ export async function registerLaborWorkspaceReadRoutes(app: FastifyInstance, con
     const quoteResult = linkedQuote ? await pool.query<{ id: string }>('SELECT id FROM quotes WHERE feishu_record_id = $1 AND deleted_at IS NULL LIMIT 1', [linkedQuote]) : { rows: [] }
     const quoteId = quoteResult.rows[0]?.id ?? null
     const result = await pool.query<{ id: string; action: string; actor_name: string | null; actor_union_id: string | null; before_value: Record<string, unknown> | null; after_value: Record<string, unknown> | null; created_at: string; total_count: number }>(
-      `WITH operation_records AS (
+      `WITH current_labor AS (
+       SELECT l.id, l.quote_id, pq.production_order_id, pq.production_record_id
+         FROM labor_fee_confirmations l
+         LEFT JOIN production_quotes pq ON pq.id = l.production_quote_id
+        WHERE l.id = $1
+      ), related_labor AS (
+       SELECT DISTINCT l.id
+         FROM labor_fee_confirmations l
+         LEFT JOIN production_quotes pq ON pq.id = l.production_quote_id
+         CROSS JOIN current_labor current_l
+        WHERE l.id = current_l.id
+           OR (current_l.production_order_id IS NOT NULL AND pq.production_order_id = current_l.production_order_id)
+           OR (current_l.production_order_id IS NULL AND current_l.production_record_id IS NOT NULL AND pq.production_record_id = current_l.production_record_id)
+           OR (current_l.production_order_id IS NULL AND current_l.production_record_id IS NULL AND l.quote_id = current_l.quote_id)
+      ), operation_records AS (
        SELECT a.id, a.action, u.name AS actor_name, u.feishu_union_id AS actor_union_id, a.before_value, a.after_value, a.created_at
-         FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id
-        WHERE (a.entity_type = 'labor_fee_confirmation' AND a.entity_id = $1)
+         FROM audit_logs a
+         LEFT JOIN users u ON u.id = a.actor_id
+         LEFT JOIN related_labor rl ON rl.id = a.entity_id
+        WHERE (a.entity_type = 'labor_fee_confirmation' AND rl.id IS NOT NULL)
            OR ($2::uuid IS NOT NULL AND a.entity_type = 'quote' AND a.entity_id = $2)
        UNION ALL
        SELECT s.id, s.action, u.name AS actor_name, u.feishu_union_id AS actor_union_id, s.before_value, s.after_value, s.created_at
@@ -126,7 +142,8 @@ export async function registerLaborWorkspaceReadRoutes(app: FastifyInstance, con
        UNION ALL
        SELECT s.id, s.action, u.name AS actor_name, u.feishu_union_id AS actor_union_id, s.before_value, s.after_value, s.created_at
          FROM labor_save_records s LEFT JOIN users u ON u.id = s.actor_id
-        WHERE s.labor_fee_confirmation_id = $1
+         JOIN related_labor rl ON rl.id = s.labor_fee_confirmation_id
+        WHERE true
           AND NOT (s.action = ANY($6::text[]))
        UNION ALL
        SELECT a.id, a.action, u.name, u.feishu_union_id, a.before_value, a.after_value, a.created_at

@@ -60,7 +60,7 @@ export function WorkflowWorkspace() {
         <Edge d="M974 133 V180 H728 V216" label="是" labelX={805} labelY={172} /><Edge d="M806 245 H870" /><Edge d="M1026 245 H1090" /><Edge d="M948 216 V180 H520 V120" label="退回报价 / 跟单" labelX={720} labelY={172} dashed />
 
         <text x="40" y="358" className="workflow-svg-lane">样品 / 大货后续</text>
-        <Box x={530} y={390} width={160} title="跟单提交产品影像" subtitle="照片 + 视频" /><Box x={750} y={390} width={160} title="业务确认产品" subtitle="入库 / 做大货 / 重做" /><Box x={970} y={390} width={150} title="流程完成" subtitle="已完成" kind="done" />
+        <Box x={530} y={390} width={160} title="跟单提交产品影像" subtitle="照片必填 · 视频可选" /><Box x={750} y={390} width={160} title="业务确认产品" subtitle="入库 / 做大货 / 重做" /><Box x={970} y={390} width={150} title="流程完成" subtitle="已完成" kind="done" />
         <Edge d="M1150 120 V330 H610 V390" label="样品 / 大货" labelX={1070} labelY={320} /><Edge d="M690 419 H750" /><Edge d="M910 419 H970" /><Edge d="M830 390 V340 H610 V390" label="重新制作" labelX={615} labelY={333} dashed /><Edge d="M830 474 V530 H690 V590" label="确认做大货" labelX={755} labelY={522} dashed />
 
         <text x="40" y="564" className="workflow-svg-lane">异常回路</text>

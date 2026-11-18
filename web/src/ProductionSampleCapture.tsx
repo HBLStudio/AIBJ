@@ -76,7 +76,7 @@ export function ProductionSampleCapture({
 
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 py-2 text-xs font-medium" aria-live="polite">
         <span className={photoReady ? 'text-brand' : 'text-warning'}><Camera size={13} className="mr-1 inline" aria-hidden="true" />{photoReady ? '照片已添加' : '还需要照片'}</span>
-        <span className={videoReady ? 'text-brand' : 'text-warning'}><Video size={13} className="mr-1 inline" aria-hidden="true" />{videoReady ? '视频已添加' : '还需要视频'}</span>
+        <span className={videoReady ? 'text-brand' : 'text-muted'}><Video size={13} className="mr-1 inline" aria-hidden="true" />{videoReady ? '视频已添加' : '视频可选'}</span>
         <span className="text-muted">已添加 {attachments.length + files.length} 个文件</span>
       </div>
       {files.length > 0 && <p role="status" className="rounded-control border border-warning-border bg-warning-surface p-3 text-xs leading-5 text-text">{uploadState === 'uploading' ? '正在上传，等待服务器确认。请保持页面打开。' : uploadState === 'failed' ? '上传未成功，所选文件仍保留在当前页面。请查看失败原因，处理后可重试上传，无需重新选择。' : '选择完成，尚未提交。点击底部「提交」后才会上传文件并办理当前环节。'}关闭或刷新页面后需重新选择文件。</p>}

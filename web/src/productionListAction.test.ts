@@ -12,7 +12,7 @@ const validate = (input: { action: string } & Record<string, unknown>, overrides
 test('mold confirmation needs no return decision and clearly hands off to follower product media', () => {
   const mold = { ...detail, status: '待确认模具影像', orderType: '大货', actions: ['confirm_mold'] }
   assert.equal(validate({ action: 'confirm_mold' }, mold), null)
-  assert.equal(productionListActionSummary({ action: 'confirm_mold' }), '确认版种影像后进入「跟单提交产品影像」，由本单跟单员提交产品照片和视频。')
+  assert.equal(productionListActionSummary({ action: 'confirm_mold' }), '确认版种影像后进入「跟单提交产品影像」，由本单跟单员提交产品照片，视频可选。')
   assert.doesNotThrow(() => assertProductionListAction(mold, 'confirm_mold', '待确认模具影像'))
 })
 
@@ -70,7 +70,7 @@ test('CAD keeps attachment limits while mobile media only requires valid photos 
   assert.equal(validate({ action: 'submit_cad' }, {}, [pdf]), null)
   for (const action of ['submit_sample_photos', 'submit_mold_photos']) {
     assert.match(validate({ action }, {}, [photo, video])!, /手机/)
-    assert.match(validate({ action }, {}, [photo], true)!, /视频/)
+    assert.equal(validate({ action }, {}, [photo], true), null)
     assert.match(validate({ action }, {}, [video], true)!, /照片/)
     assert.equal(validate({ action }, {}, [photo, video], true), null)
     assert.equal(validate({ action }, {}, [...Array.from({ length: 101 }, () => photo), video], true), null)

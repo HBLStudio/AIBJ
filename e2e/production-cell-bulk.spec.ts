@@ -102,6 +102,22 @@ test('HTML-only Excel values retain text identifiers, line breaks and numeric ra
   expect(f.writes).toHaveLength(0)
 })
 
+test('text matrix ignores an accompanying standalone bitmap preview', async ({ page }) => {
+  const f = await fixture(page, 'sales', false, false, ['mabangOrder', 'remark'])
+  await cell(page, 'mabangOrder').click({ position: { x: 3, y: 3 } })
+  await paste(page, '100\n测试\n....', '', true)
+  await expect(cell(page, 'mabangOrder')).toHaveText('100')
+  await expect(cell(page, 'mabangOrder', 1)).toHaveText('测试')
+  await expect(cell(page, 'mabangOrder', 2)).toHaveText('....')
+  await cell(page, 'remark').click({ position: { x: 3, y: 3 } })
+  await paste(page, '100\n测试\n....', '<table><tr><td>100</td></tr><tr><td>测试</td></tr><tr><td>....</td></tr></table>', true)
+  await expect(cell(page, 'remark')).toHaveText('100')
+  await expect(cell(page, 'remark', 1)).toHaveText('测试')
+  await expect(cell(page, 'remark', 2)).toHaveText('....')
+  await expect(page.getByLabel('粘贴处理结果', { exact: true })).toHaveCount(0)
+  expect(f.writes).toHaveLength(0)
+})
+
 test('editing pastes tabs and newlines at the caret without changing adjacent rows', async ({ page }) => {
   const f = await fixture(page, 'sales', false, false, ['mabangOrder', 'productionRequirements'])
   const area = await edit(page, 'productionRequirements'); await area.fill('123456')

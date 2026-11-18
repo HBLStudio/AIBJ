@@ -47,13 +47,12 @@ export function productionHasSampleImage(payload: unknown) {
   return productionHasMedia(payload, 'sampleImages', '样品实物图', isProductionImageAttachment)
 }
 
-export function missingProductionMedia(payload: unknown, key: string, fieldKey = ''): 'photo' | 'video' | null {
+export function missingProductionMedia(payload: unknown, key: string, fieldKey = ''): 'photo' | null {
   if (!productionHasMedia(payload, key, fieldKey, isProductionImageAttachment)) return 'photo'
-  if (!productionHasMedia(payload, key, fieldKey, isProductionVideoAttachment)) return 'video'
   return null
 }
 
-export function missingProductionSampleMedia(payload: unknown): 'photo' | 'video' | null {
+export function missingProductionSampleMedia(payload: unknown): 'photo' | null {
   return missingProductionMedia(payload, 'sampleImages', '样品实物图')
 }
 

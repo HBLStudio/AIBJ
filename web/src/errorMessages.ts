@@ -76,7 +76,7 @@ const apiErrorMessages: Record<string, string> = {
   production_order_void_mode_changed: '作废处理方式已变化，本次未办理。请重新核对清单。',
   production_order_cad_required: '请先上传 CAD 图再提交。',
   production_order_sample_photo_required: '请先上传产品照片再提交。',
-  production_order_sample_video_required: '请至少拍摄或上传一段产品视频后再提交。',
+  production_order_sample_video_required: '提交影像只需上传产品照片，视频可选。',
   production_order_mobile_required: '跟单提交产品影像仅限在移动端逐单操作。',
   production_order_input_invalid: '生产单表单内容无效，请检查后重试。',
   production_order_batch_input_invalid: '批量下单参数无效，请重新选择记录。',

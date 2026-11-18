@@ -34,6 +34,13 @@ test('standalone files never get distributed over a multi-cell source grid', asy
   assert.ok(result.issues.every(({ reason }) => /无法确定.*单元格.*保留原图/.test(reason)))
 })
 
+test('standalone bitmap accompanying a text matrix is ignored instead of marking text cells as image issues', async () => {
+  const { resolveProductionImageClipboard } = await parser()
+  const file = new File(['bitmap'], '区域显示.png', { type: 'image/png' })
+  const result = await resolveProductionImageClipboard({ text: '100\n测试\n....', html: '', files: [file] }, [['100'], ['测试'], ['....']])
+  assert.deepEqual(result, { images: [], issues: [] })
+})
+
 test('file references match only one explicitly named real file, never bitmap count or order', async () => {
   const { productionClipboardReferencedFile: match } = await parser()
   const a = new File(['a'], '甲.png', { type: 'image/png' })

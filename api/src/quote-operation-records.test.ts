@@ -42,14 +42,82 @@ test('operation records use user-facing labels', () => {
   assert.equal(operationLabel('labor.update_labor'), '更新工费')
   assert.equal(operationLabel('labor.increase_labor'), '涨价工费')
   assert.equal(operationLabel('labor.local_entry.delete'), '删除设计开发工费单')
-  assert.equal(operationLabel('unrecognized.action'), '保存报价')
+  assert.equal(operationLabel('local_labor.merge'), '合并本地工费链')
+  assert.equal(operationLabel('labor.history_repair.update_labor'), '修正工费历史状态')
+  assert.equal(operationLabel('production_quote.history_repair.update_labor'), '修正报价历史状态')
+  assert.equal(operationLabel('supplier_contract.history_repair.update_labor'), '修正合同历史状态')
+  assert.equal(operationLabel('contract.history_repair.update_labor'), '修正合同历史状态')
+  assert.equal(operationLabel('production_order.history_repair.update_labor'), '修正生产流程历史状态')
   assert.equal(operationLabel('quote.export'), '导出报价')
   assert.equal(operationKind('quote.export'), 'save')
+  assert.equal(operationKind('local_labor.merge'), 'maintenance')
+  assert.equal(operationKind('labor.history_repair.update_labor'), 'maintenance')
+  assert.equal(operationKind('production_order.history_repair.update_labor'), 'maintenance')
+  assert.equal(operationLabel('production_order.confirm_supplier'), '跟单确认供应商')
+  assert.equal(operationKind('production_order.confirm_supplier'), 'approval')
+  assert.equal(operationLabel('production_order.fields.save'), '保存生产资料')
+  assert.equal(operationKind('production_order.fields.save'), 'save')
+  assert.equal(operationLabel('production_order.save_supplier_draft'), '保存供应商资料')
+  assert.equal(operationKind('production_order.save_supplier_draft'), 'save')
 assert.equal(operationLabel('contract.export'), '导出供应商合同')
 assert.equal(operationLabel('contract.export.save'), '导出供应商合同并留档')
   assert.equal(operationKind('contract.export'), 'save')
   assert.equal(operationLabel('labor.reader_export'), '导出工费审核记录')
   assert.equal(operationKind('labor.reader_export'), 'save')
+})
+
+test('operation records reject actions without an explicit business label', () => {
+  assert.throws(() => operationLabel('unrecognized.action'), /操作记录未登记业务动作：unrecognized\.action/)
+  assert.throws(() => operationKind('unrecognized.action'), /操作记录未登记业务动作：unrecognized\.action/)
+  assert.throws(() => mapOperationRecord({
+    id: 'unknown-operation',
+    action: 'unrecognized.action',
+    actor_name: null,
+    actor_union_id: null,
+    before_value: null,
+    after_value: null,
+    created_at: '2026-11-18T08:00:00.000Z',
+  }), /操作记录未登记业务动作：unrecognized\.action/)
+})
+
+test('maintenance actions override a generic saved-record kind', () => {
+  const record = mapOperationRecord({
+    id: 'maintenance-saved-row',
+    kind: 'save',
+    action: 'labor.history_repair.update_labor',
+    actor_name: null,
+    actor_union_id: null,
+    before_value: null,
+    after_value: null,
+    created_at: '2026-11-18T08:00:00.000Z',
+  })
+  assert.equal(record.label, '修正工费历史状态')
+  assert.equal(record.kind, 'maintenance')
+})
+
+test('operation records label every persisted cross-workspace action explicitly', () => {
+  const labels: Record<string, string> = {
+    'quote.product.update': '更新报价产品资料',
+    'quote.detail.auto_repair': '自动修复报价明细',
+    'quote.detail.reference.restore': '恢复报价明细参考关联',
+    'quote.status.sync': '同步报价状态',
+    'quote.sync.repair_create_enqueue': '修复报价同步任务',
+    'labor.create': '创建工费确认记录',
+    'labor.fields.batch_save': '批量保存工费审核记录',
+    'labor.related_quote.link': '关联报价',
+    'labor.requirements.restore': '恢复生产要求',
+    'labor.legacy_product_backfill': '补齐历史工费产品资料',
+    'labor.legacy_final_price.restore': '修正旧确认工费最终价格',
+    'contract.fields.save': '保存供应商合同资料',
+    'contract.legacy_approval_repair': '补建历史供应商合同',
+    'contract.legacy_backfill': '补建历史供应商合同',
+    'production_order.assignment_time_backfill': '补录业务指派跟单时间',
+    'production_order.submit_mold_photos': '提交版种影像',
+    'production_order.restore_automatic_reminder': '恢复生产单自动提醒',
+    'ops.record.test_scope': '标记测试记录范围',
+    'ops.contract.clear_unassigned': '清理未分配采购员合同',
+  }
+  for (const [action, label] of Object.entries(labels)) assert.equal(operationLabel(action), label, action)
 })
 
 test('historical workspace clearing is maintenance rather than quote saving or approval', () => {

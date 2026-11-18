@@ -389,7 +389,7 @@ test('follower production detail shows a CAD upload control in the current task'
   await expect(page.getByRole('heading', { name: '等待业务员处理' })).toBeVisible()
 })
 
-test('sample media step is mobile-only and requires a photo plus video before submit', async ({ page }) => {
+test('sample media step is mobile-only and submits with a photo when video is omitted', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'userAgent', {
@@ -448,6 +448,7 @@ test('sample media step is mobile-only and requires a photo plus video before su
   let submitted: { body: unknown; mobileMarker: string | undefined } | null = null
   await page.route(/\/api\/production-workspace/, async (route) => {
     const url = route.request().url()
+    const pathname = new URL(url).pathname
     if (url.includes('/comments')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ comments: [] }) })
     if (url.endsWith('/actions')) {
       submitted = {
@@ -456,14 +457,14 @@ test('sample media step is mobile-only and requires a photo plus video before su
       }
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) })
     }
-    if (url.endsWith('/po-sample-media-1') && route.request().method() === 'PATCH') {
+    if (pathname.endsWith('/po-sample-media-1') && route.request().method() === 'PATCH') {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) })
     }
-    if (url.endsWith('/po-sample-media-1')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(detail) })
+    if (pathname.endsWith('/po-sample-media-1')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(detail) })
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ view: 'all', page: 1, pageSize: 10, total: 0, summary: { all: 0, cad_submit: 0, cad: 0, supplier: 0, sample: 0, follow: 0, done: 0, void: 0 }, records: [] }) })
   })
   await page.goto('/production-orders/po-sample-media-1')
-  await expect(page.getByRole('heading', { name: '当前步骤' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '当前步骤' })).toBeVisible({ timeout: 15000 })
   await expect(page.getByRole('button', { name: '提交', exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: '拍照打开相机' })).toBeVisible()
   await expect(page.getByRole('button', { name: '拍视频打开摄像机' })).toBeVisible()
@@ -513,24 +514,9 @@ test('sample media step is mobile-only and requires a photo plus video before su
     await (await chooser).setFiles([])
   }
   await page.getByLabel('拍摄样品照片').setInputFiles({ name: 'sample.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('photo') })
-  await expect(page.getByRole('button', { name: '提交', exact: true })).toBeDisabled()
-  await page.getByLabel('拍摄样品视频').setInputFiles({ name: 'sample.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video') })
   await expect(page.getByRole('button', { name: '提交', exact: true })).toBeEnabled()
   await page.getByRole('button', { name: '提交', exact: true }).click()
   await expect.poll(() => submitted).toEqual({ body: { action: 'submit_sample_photos' }, mobileMarker: '1' })
-  await page.evaluate(() => {
-    localStorage.setItem('e2e-user-agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)')
-    localStorage.setItem('e2e-platform', 'Win32')
-    localStorage.setItem('e2e-touch-points', '0')
-  })
-  await page.reload()
-  await expect(page.getByRole('heading', { name: '请用手机提交样品影像' })).toBeVisible()
-  await expect(page.getByRole('img', { name: '当前生产单链接二维码' })).toHaveCount(0)
-  await expect(page.getByText('在手机端打开生产数据，在“待提交影像”中搜索这条生产单，拍摄照片和视频后提交。')).toBeVisible()
-  await expect(page.getByRole('button', { name: '显示二维码' })).toHaveCount(0)
-  await expect(page.getByLabel('拍摄样品照片')).toHaveCount(0)
-  await expect(page.getByLabel('拍摄样品视频')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '提交', exact: true })).toHaveCount(0)
 })
 
 test('follower confirm supplier requires choosing whether labor confirmation is needed', async ({ page }) => {

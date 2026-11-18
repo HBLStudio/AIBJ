@@ -62,7 +62,7 @@ test('production step progress distinguishes a current sample upload from comple
   assert.equal(steps.some((step) => step.key === 'sample-return'), false)
   assert.equal(steps.find((step) => step.key === 'sample-media')?.state, 'current')
   assert.equal(steps.find((step) => step.key === 'sample-review')?.state, 'upcoming')
-  assert.match(productionStepDescription('待提交样品图'), /手机.*照片和视频/)
+  assert.match(productionStepDescription('待提交样品图'), /手机.*照片.*视频可选/)
 })
 
 test('assigned orders without CAD still show the required CAD steps', () => {
@@ -123,7 +123,7 @@ test('bulk orders continue directly through media and confirmation', () => {
   assert.equal(bulk.find((step) => step.key === 'sample-media')?.label, '跟单提交产品影像')
   assert.equal(bulk.find((step) => step.key === 'sample-review')?.label, '业务确认大货')
   assert.deepEqual(bulk.map((step) => step.key), ['handler-assign', 'cad-submit', 'cad-review', 'supplier', 'labor', 'contract', 'sample-media', 'sample-review', 'complete'])
-  assert.match(productionStepDescription('待提交样品图', '大货'), /大货照片和视频/)
+  assert.match(productionStepDescription('待提交样品图', '大货'), /大货照片.*视频可选/)
 })
 
 test('bulk orders needing mold include follower submission then business review', () => {

@@ -80,6 +80,56 @@ const CREATE_OPERATION_ACTIONS = new Set([
   'quote.copy',
   'quote.copy.save',
   LEGACY_QUOTE_IMPORT_ACTION,
+  'labor.create',
+  'labor.design_dev_order.create',
+  'production_order.create',
+  'production_order.manual_create',
+  'production_order.create_manual',
+  'supplier_contract.create',
+])
+
+const PRODUCTION_SAVE_ACTIONS = new Set([
+  'quote.product.update',
+  'quote.product.save',
+  'quote.detail.save',
+  'quote.images.update',
+  'quote.images.save',
+  'quote.pricing.save',
+  'quote.sync.apply',
+  'labor.fields.batch_save',
+  'labor.fields.save',
+  'labor.detail.save',
+  'labor.related_quote.link',
+  'labor.increase_labor',
+  'labor.local_entry.delete',
+  'production_order.fields.save',
+  'production_order.save_assignment_draft',
+  'production_order.save_handler',
+  'production_order.save_supplier_draft',
+  'contract.fields.save',
+  'contract.export',
+  'contract.export.save',
+  'supplier_contract.update',
+  'quote.export',
+  'labor.reader_export',
+])
+
+const MAINTENANCE_ACTIONS = new Set([
+  'ops.production_workspace.clear',
+  'local_labor.merge',
+  'quote.detail.auto_repair',
+  'quote.detail.reference.restore',
+  'quote.status.sync',
+  'quote.sync.repair_create_enqueue',
+  'labor.requirements.restore',
+  'labor.legacy_product_backfill',
+  'labor.legacy_final_price.restore',
+  'contract.legacy_approval_repair',
+  'contract.legacy_backfill',
+  'production_order.assignment_time_backfill',
+  'production_order.restore_automatic_reminder',
+  'ops.record.test_scope',
+  'ops.contract.clear_unassigned',
 ])
 
 const actionLabels: Record<string, string> = {
@@ -99,6 +149,11 @@ const actionLabels: Record<string, string> = {
   'quote.images.save': '保存产品图片',
   'quote.pricing.save': '保存报价计价信息',
   'quote.detail.save': '保存报价明细',
+  'quote.product.update': '更新报价产品资料',
+  'quote.detail.auto_repair': '自动修复报价明细',
+  'quote.detail.reference.restore': '恢复报价明细参考关联',
+  'quote.status.sync': '同步报价状态',
+  'quote.sync.repair_create_enqueue': '修复报价同步任务',
   'quote.sync.apply': '同步报价',
   'quote.cost.reconcile': '按明细重算采购成本',
   'quote.submit_review.save': '提交报价审核并留档',
@@ -106,7 +161,9 @@ const actionLabels: Record<string, string> = {
   'quote.return.save': '报价退回业务并留档',
   'quote.transfer.save': '报价转交报价员并留档',
   'quote.export': '导出报价',
+  'labor.create': '创建工费确认记录',
   'labor.fields.save': '保存工费审核记录',
+  'labor.fields.batch_save': '批量保存工费审核记录',
   'labor.detail.save': '保存工费明细',
   'labor.submit_review': '提交工费审核',
   'labor.urgent': '工费加急',
@@ -118,6 +175,17 @@ const actionLabels: Record<string, string> = {
   'labor.update_labor': '更新工费',
   'labor.increase_labor': '涨价工费',
   'labor.local_entry.delete': '删除设计开发工费单',
+  'labor.design_dev_order.create': '创建设计开发工费单',
+  'labor.related_quote.link': '关联报价',
+  'labor.requirements.restore': '恢复生产要求',
+  'labor.legacy_product_backfill': '补齐历史工费产品资料',
+  'labor.legacy_final_price.restore': '修正旧确认工费最终价格',
+  'local_labor.merge': '合并本地工费链',
+  'labor.history_repair.update_labor': '修正工费历史状态',
+  'production_quote.history_repair.update_labor': '修正报价历史状态',
+  'supplier_contract.history_repair.update_labor': '修正合同历史状态',
+  'contract.history_repair.update_labor': '修正合同历史状态',
+  'production_order.history_repair.update_labor': '修正生产流程历史状态',
   'labor.submit_review.save': '提交工费审核并留档',
   'labor.withdraw_review.save': '撤回工费审核并留档',
   'labor.withdraw_approval.save': '撤回工费审核通过并留档',
@@ -126,14 +194,40 @@ const actionLabels: Record<string, string> = {
   'labor.return_to_follower.save': '工费退回跟单并留档',
   'labor.update_labor.save': '更新工费并留档',
   'labor.reader_export': '导出工费审核记录',
-  'production_order.create': '创建合同下单',
-  'production_order.withdraw_submission': '跟单撤回提交',
-  'production_order.return_to_step': '生产单退回前置节点',
+  'production_order.create': '创建生产单',
+  'production_order.manual_create': '创建生产单',
+  'production_order.create_manual': '创建生产单',
+  'production_order.assignment_time_backfill': '补录业务指派跟单时间',
+  'production_order.confirm_order': '业务指派跟单',
+  'production_order.submit_cad': '跟单提交 CAD',
+  'production_order.confirm_cad': '业务确认 CAD',
+  'production_order.confirm_supplier': '跟单确认供应商',
+  'production_order.fields.save': '保存生产资料',
+  'production_order.save_assignment_draft': '保存业务资料',
+  'production_order.save_handler': '修改跟单员',
+  'production_order.save_supplier_draft': '保存供应商资料',
+  'production_order.confirm_mold': '业务确认版种影像',
+  'production_order.submit_mold_photos': '提交版种影像',
+  'production_order.submit_sample_photos': '跟单提交样品/大货影像',
+  'production_order.confirm_sample': '业务确认样品/大货',
+  'production_order.confirm_remake': '跟单确认是否重做',
+  'production_order.void': '申请作废',
+  'production_order.confirm_void': '确认作废',
+  'production_order.resubmit': '作废单再次提交',
+  'production_order.mark_shipped': '确认发货',
+  'production_order.withdraw_submission': '撤回提交',
+  'production_order.return_to_step': '退回前置节点',
+  'production_order.restore_automatic_reminder': '恢复生产单自动提醒',
   'supplier_contract.create': '创建供应商合同',
   'supplier_contract.update': '更新供应商合同',
+  'contract.fields.save': '保存供应商合同资料',
+  'contract.legacy_approval_repair': '补建历史供应商合同',
+  'contract.legacy_backfill': '补建历史供应商合同',
   'contract.export': '导出供应商合同',
   'contract.export.save': '导出供应商合同并留档',
   'ops.production_workspace.clear': '清理生产工作台',
+  'ops.record.test_scope': '标记测试记录范围',
+  'ops.contract.clear_unassigned': '清理未分配采购员合同',
 }
 
 export const WORKFLOW_SAVE_ACTIONS = ['quote.submit_review.save', 'quote.approve.save', 'quote.return.save', 'quote.transfer.save'] as const
@@ -181,13 +275,17 @@ export function operationStatusLabel(value: unknown) {
 }
 
 export function operationLabel(action: string) {
-  return actionLabels[action] ?? '保存报价'
+  const label = actionLabels[action]
+  if (!label) throw new Error(`操作记录未登记业务动作：${action}`)
+  return label
 }
 
 export function operationKind(action: string): OperationRow['kind'] {
-  if (action === 'ops.production_workspace.clear') return 'maintenance'
+  if (!actionLabels[action]) throw new Error(`操作记录未登记业务动作：${action}`)
+  if (MAINTENANCE_ACTIONS.has(action) || action.includes('.history_repair.')) return 'maintenance'
   if (CREATE_OPERATION_ACTIONS.has(action)) return 'create'
-  if (action === 'contract.export' || action === 'quote.export' || action === 'labor.reader_export' || action.endsWith('.save')) return 'save'
+  if (PRODUCTION_SAVE_ACTIONS.has(action)) return 'save'
+  if (action.endsWith('.save')) return 'save'
   return 'approval'
 }
 
@@ -233,9 +331,10 @@ export function mapOperationRecord(row: {
   after_value: Record<string, unknown> | null
   created_at: Date | string
 }) {
+  const derivedKind = operationKind(row.action)
   return {
     id: row.id,
-    kind: row.kind ?? operationKind(row.action),
+    kind: derivedKind === 'maintenance' ? 'maintenance' : row.kind ?? derivedKind,
     action: row.action,
     label: operationLabel(row.action),
     actorName: row.actor_name ?? '系统',

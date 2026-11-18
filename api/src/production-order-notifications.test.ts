@@ -105,17 +105,17 @@ test('production notification persistence failures are returned for request logg
 test('procurement ordered notifications split sample and bulk recipients', () => {
   assert.deepEqual(productionProcurementNotifyCopy('样品'), {
     title: '样品待提交影像',
-    body: '供应商合同已下发，流程进入样品影像提交。\n下一步：请跟进样品生产，产品就绪后使用手机提交照片和视频。',
+    body: '供应商合同已下发，流程进入样品影像提交。\n下一步：请跟进样品生产，产品就绪后使用手机提交照片（视频可选）。',
     roles: ['follower'],
   })
   assert.deepEqual(productionProcurementNotifyCopy('大货'), {
     title: '大货待提交影像',
-    body: '供应商合同已下发，流程进入大货影像提交。\n下一步：请跟进大货生产，产品就绪后使用手机提交照片和视频。',
+    body: '供应商合同已下发，流程进入大货影像提交。\n下一步：请跟进大货生产，产品就绪后使用手机提交照片（视频可选）。',
     roles: ['follower'],
   })
   assert.deepEqual(productionProcurementNotifyCopy('大货', true), {
     title: '大货待提交版种影像',
-    body: '供应商合同已下发，本次大货需要确认版种。\n下一步：请跟单使用手机提交版种照片和视频，提交后由业务确认版种。',
+    body: '供应商合同已下发，本次大货需要确认版种。\n下一步：请跟单使用手机提交版种照片（视频可选），提交后由业务确认版种。',
     roles: ['follower'],
   })
   assert.equal(productionProcurementNotifyCopy(null), null)
@@ -157,7 +157,7 @@ test('assignment points to the current step and bulk notices do not offer sample
   assert.match(productionNotifyCopy('confirm_order', undefined, undefined, '大货', '待确认供应商')!.body, /工费审核路径/)
   assert.doesNotMatch(productionNotifyCopy('submit_sample_photos', undefined, undefined, '大货')!.body, /确认做大货/)
   assert.match(productionNotifyCopy('submit_sample_photos', undefined, undefined, '样品')!.body, /确认做大货/)
-  assert.match(productionNotifyCopy('submit_mold_photos', undefined, undefined, '大货')!.body, /版种照片和视频/)
+  assert.match(productionNotifyCopy('submit_mold_photos', undefined, undefined, '大货')!.body, /版种照片.*视频可选/)
 })
 
 test('direct void does not ask a follower to approve an already voided order', () => {
@@ -171,7 +171,7 @@ test('mold submission asks sales to confirm the mold without offering final prod
   const copy = productionNotifyCopy('submit_mold_photos', undefined, undefined, '大货')!
   assert.equal(copy.recipient, 'salesperson')
   assert.equal(copy.title, '版种待业务确认')
-  assert.match(copy.body, /版种照片和视频已提交.*业务确认版种/)
+  assert.match(copy.body, /版种照片已提交.*视频可选.*业务确认版种/)
   assert.doesNotMatch(copy.body, /入库发货|重新制作|确认做大货|确认大货|最终结果/)
 })
 
@@ -181,7 +181,7 @@ test('mold confirmation tells the follower to collect product photos and videos'
   assert.equal(copy.recipient, 'follower')
   assert.equal(copy.title, '大货待提交影像')
   assert.match(copy.body, /业务已确认版种/)
-  assert.match(copy.body, /产品就绪后使用手机提交照片和视频/)
+  assert.match(copy.body, /产品就绪后使用手机提交照片.*视频可选/)
   assert.doesNotMatch(copy.body, /流程已完成|入库发货|重新制作/)
 })
 
