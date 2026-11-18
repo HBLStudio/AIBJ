@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { requestJson } from './apiClient'
+import { readableApiError } from './errorMessages'
 import {
   canConfirmLaborBatchFinalResults,
   toggleLaborBatchDelta,
   type LaborBatchDeltaOperation,
   type LaborBatchFinalResultsValues,
 } from './laborBatchFinalResults'
+import { SupplierPicker, type SupplierChoice } from './SupplierPicker'
 import { UiButton } from './UiButton'
 
 export type { LaborBatchFinalResultsValues }
@@ -90,13 +93,41 @@ export function LaborBatchFinalResultsDialog({
   const [finalPlateFee, setFinalPlateFee] = useState('')
   const [priceOperation, setPriceOperation] = useState<LaborBatchDeltaOperation | null>(null)
   const [plateOperation, setPlateOperation] = useState<LaborBatchDeltaOperation | null>(null)
+  const [suppliers, setSuppliers] = useState<SupplierChoice[]>([])
+  const [supplier, setSupplier] = useState('')
+  const [supplierSelected, setSupplierSelected] = useState(false)
+  const [supplierTouched, setSupplierTouched] = useState(false)
+  const [supplierLoading, setSupplierLoading] = useState(true)
+  const [supplierLoadError, setSupplierLoadError] = useState('')
+  const [supplierLoadAttempt, setSupplierLoadAttempt] = useState(0)
+  const [formError, setFormError] = useState('')
+  useEffect(() => {
+    let active = true
+    setSupplierLoading(true)
+    setSupplierLoadError('')
+    void requestJson<{ suppliers?: SupplierChoice[] }>('/api/labor-fee-confirmations/batch/suppliers')
+      .then((response) => {
+        if (!active) return
+        setSuppliers((response.suppliers ?? []).filter((item) => typeof item?.name === 'string' && item.name.trim()))
+      })
+      .catch((cause) => {
+        if (!active) return
+        setSupplierLoadError(readableApiError(cause, '有效供应商列表加载失败，请稍后重试。'))
+        setSuppliers([])
+      })
+      .finally(() => { if (active) setSupplierLoading(false) })
+    return () => { active = false }
+  }, [supplierLoadAttempt])
+  const hasSelectedSupplier = supplierSelected && suppliers.some((item) => item.name === supplier)
   const values: LaborBatchFinalResultsValues = {
+    ...(hasSelectedSupplier && supplier.trim() ? { supplier: supplier.trim() } : {}),
     ...(finalPrice.trim() ? { finalPrice: finalPrice.trim() } : {}),
     ...(finalPlateFee.trim() ? { finalPlateFee: finalPlateFee.trim() } : {}),
     ...(priceOperation ? { finalPriceOperation: priceOperation } : {}),
     ...(plateOperation ? { finalPlateFeeOperation: plateOperation } : {}),
   }
-  const confirmDisabled = !canConfirmLaborBatchFinalResults(values)
+  const invalidSupplierSelection = supplierTouched && !hasSelectedSupplier
+  const confirmDisabled = !canConfirmLaborBatchFinalResults(values) || invalidSupplierSelection
   const hasDelta = Boolean(priceOperation || plateOperation)
   useEffect(() => {
     cancelRef.current?.focus()
@@ -113,6 +144,29 @@ export function LaborBatchFinalResultsDialog({
         </header>
         <div className="space-y-3 px-5 py-5 text-sm leading-6 text-[#52645c]">
           <p>将修改已选的 {count} 条记录。未填写的字段保持原值。右侧 +/- 只选择增加或减少（可先点再填，或先填再点），点「确认修改」后才提交。不选 +/- 时，已填字段写成同一数值。增减时空值按 0，结果不能小于 0。仅 {statusHint} 状态可以修改。</p>
+          <div>
+            <span className="mb-1.5 block text-sm font-medium text-[#40525b]">供应商</span>
+            <SupplierPicker
+              options={suppliers}
+              value={supplier}
+              onChange={(value) => {
+                setSupplierTouched(true)
+                setSupplier(value)
+                setSupplierSelected(Boolean(value.trim() && suppliers.some((item) => item.name === value)))
+                setFormError('')
+              }}
+              disabled={supplierLoading || !suppliers.length}
+            />
+            {supplierLoading && <p className="mt-1.5 text-xs text-[#607078]">正在加载有效供应商…</p>}
+            {!supplierLoading && supplierLoadError && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[#a94a36]">
+                <span>{supplierLoadError}</span>
+                <button type="button" className="font-medium underline underline-offset-2" onClick={() => setSupplierLoadAttempt((value) => value + 1)}>重试</button>
+              </div>
+            )}
+            {!supplierLoading && !supplierLoadError && !suppliers.length && <p className="mt-1.5 text-xs text-[#a94a36]">当前没有可选的有效供应商，供应商修改暂不可用。</p>}
+            {invalidSupplierSelection && <p className="mt-1.5 text-xs text-[#a94a36]">请选择有效的供应商。</p>}
+          </div>
           <AmountField
             label="最终价格"
             value={finalPrice}
@@ -128,13 +182,20 @@ export function LaborBatchFinalResultsDialog({
             onOperation={setPlateOperation}
           />
           {hasDelta ? <p>已选择增加或减少，点「确认修改」后才会提交。</p> : null}
+          {formError && <p role="alert" className="text-sm text-[#a94a36]">{formError}</p>}
         </div>
         <footer className="flex justify-end gap-2 border-t border-[#edf1f2] bg-[#fbfcfc] px-5 py-3">
           <button ref={cancelRef} type="button" onClick={onCancel} className="h-9 rounded-md border border-[#dce5e6] bg-white px-4 text-sm font-medium text-[#52645c] hover:bg-[#f4f7f6]">取消</button>
           <UiButton
             type="button"
             disabled={confirmDisabled}
-            onClick={() => onConfirm(values)}
+            onClick={() => {
+              if (invalidSupplierSelection) {
+                setFormError('请选择有效的供应商。')
+                return
+              }
+              onConfirm(values)
+            }}
             className="px-4"
            variant="primary" size="md">
             确认修改

@@ -26,7 +26,7 @@
 | 事务文件 | `deploy/state.json.transition.json` 存在 = 上次切流未收敛 |
 | 死信基线 | `deploy/sync-health-baseline.json`（gitignore）。当前已审计上限死信 **0**。2026-09-17 已把剩余 19 条按 `remaining` 标为 `archived`，未 DELETE。**禁止静默 SQL DELETE 死信**；已确认的 `archive_or_ignore` 或 `remaining` 走 `db:archive-dead-letters`，归档后下调基线 |
 | 业务文件 | 仓库根 `data\`。发布脚本会把 `BUSINESS_DATA_DIR` 写成该绝对路径 |
-| 磁盘清理 | Publish/Rollback 成功后、Watcher 健康后调用 `Cleanup-AIBJDisk.ps1`（保留最近 3 个 release、清理 7 天外未在用日志）。媒体缓存上限与 `ops.disk.retention` 随新 API/Worker 生效。清理禁止 `Stop-Process` |
+| 磁盘清理 | Publish/Rollback 成功后、Watcher 健康后调用 `Cleanup-AIBJDisk.ps1`（保留最近 3 个 release；7 天外未在用的原始日志先归档、校验再移除）。新启动的 API/Worker 使用大小及总量受限的活动日志，见第 4.3 节。媒体缓存上限与 `ops.disk.retention` 随新 API/Worker 生效。清理禁止 `Stop-Process` |
 
 **当前 release / 端口不要用会话记忆。** 每次发布前读 `deploy/state.json` 的 `releaseId`、`apiPort`。目标端口 = `{8791,8792}` 里不是 `apiPort` 的那个。
 
@@ -124,9 +124,9 @@ New Worker PID: ...
 
 `-ReleaseNotes`（或 `-ReleaseNotesFile`）必填，写本轮用户可见改动，并带 GitHub 提交短 SHA 或提交链接；更新内容必须按 `1、2、3、4` 清晰逐项列出，有超过四项时继续顺序编号。不要写端口、PID、排空或令牌。含单引号时改用 `-ReleaseNotesFile`。脚本在切流成功后把说明写入 `releases\<id>\RELEASE_NOTES.txt`，再向飞书群「报价组流程梳理」发一张卡片（版本、硬刷新、按编号列出的更新内容、GitHub 提交、打开系统）。不再按角色私聊超级管理员、报价员或老板。发信失败只告警，不回滚已切流；只有输出里没有 `Notified` 也没有 `Already notified` 时，才按打印的 `npm.cmd run notify:release -- ...` 重试。同一 release 已有回执时命令不会再向飞书发卡片。**仅当用户明确说不要发通知时**才加 `-SkipNotify`；输出 `Skipped notify of release <id>` 后禁止再跑 `notify:release`。隔离演练不发、不要求说明。回滚不发。AIBJ2.0 机器人必须仍在该群。
 
-脚本会：生产配置检查 → 构建 → 向后兼容迁移 → 严格 `db:verify` → 复制 `releases\<id>` → 在空闲蓝/绿端口起候选 API/Worker → Caddy reload → 连续 3 轮 `/readyz` + `/api/auth/config` + `/` → 提交 `state.json` → 排空旧实例 → 飞书群「报价组流程梳理」提醒。不要手工 `npm run build` 再拷目录，不要改 Caddyfile，不要重启樱花。
+脚本会：生产配置检查 → 构建 → 向后兼容迁移 → 严格 `db:verify` → 准备版本及网页资源清单 → 封存并校验独立运行依赖和 Node → 在空闲蓝/绿端口起候选 API/Worker → Caddy reload → 连续 3 轮 `/readyz` + `/api/auth/config` + `/` → 提交 `state.json` → 排空旧实例 → 飞书群「报价组流程梳理」提醒。不要手工 `npm run build` 再拷目录，不要改 Caddyfile，不要重启樱花。
 
-资源准备由 `scripts/stage-release.mjs` 执行：后端及本次 Web 构建独立复制，历史静态资源在同卷 NTFS 上通过硬链接复用，跨卷或不支持链接时回退复制。旧资源的可用范围不减少；覆盖当前文件前先解除目标链接，禁止原地覆盖历史链接而改坏旧 release。删除旧 release 只移除其目录项，不影响新 release 中的资源。不要手工清理历史 chunk。
+资源准备由 `scripts/stage-release.mjs` 执行：后端及本次 Web 构建独立复制；只继承兼容窗口内的历史资源，同卷 NTFS 通过硬链接复用，跨卷或不支持链接时回退复制。覆盖当前文件前先解除目标链接，禁止原地覆盖历史链接而改坏旧 release。删除旧 release 只移除其目录项，不影响新 release 中的资源；不要手工清理历史 chunk。清单与兼容期限见第 4.2 节。
 
 WPS图片助手安装包随 Web 构建自动生成并进入 `web/dist/downloads/AIBJ-WPS-Image-Helper.zip`，由原有资源准备步骤一并复制，不新增发布入口。打包使用当前Windows Node运行环境，包含对应版本许可、安装脚本和明确绑定的网站配置；首次构建须能取得该版本官方许可，后续复用本地许可缓存，缺失或失败应修复后重试，禁止跳过安装包生成。网站地址变化时同步修改 `scripts/wps-image-helper-config.ts`、提升助手版本并重新分发；不能只改网站后继续使用旧绑定。涉及助手的发布后额外核对安装包下载、文件校验值及正式网站浏览器授权；本机模拟验证不能代替另一台电脑现场粘贴验收。
 
@@ -141,6 +141,100 @@ WPS图片助手安装包随 Web 构建自动生成并进入 `web/dist/downloads/
 - 打印 `.env`、`INTERNAL_DRAIN_TOKEN`、樱花令牌、Cookie、`union_id`
 - 为了过门禁删除或伪造死信
 - `Start-Process -Verb RunAs`、另开管理员 PowerShell 窗口、为读进程命令行而提权
+
+### 4.1 版本运行依赖封存与现有版本保护
+
+`scripts/release-runtime.mjs` 在候选目录完成独立复制与验证后，发布入口才将候选目录改名为正式版本。每个版本新增 `node_modules`、`.runtime/node.exe`、`.runtime/manifest.json`、运行模板及必要日志辅助。运行包来自锁文件中实际安装的非开发依赖，不安装或联网补包，不使用指向仓库的链接；缺少必须包、已安装版本不符或复制期间来源变化时拒绝发布。可选的其他操作系统二进制未安装时允许缺失。
+
+清单记录 Node 版本、系统、架构、依赖版本、锁文件与复制文件摘要，以及固定的非敏感环境约定；不读取或封存 `.env`，不记录进程环境实际值。业务文件、数据库、密钥仍由原持久目录和受保护配置提供；此清单不能代替数据库、业务文件和配置备份，也不能证明数据库契约可逆。
+
+**升级仓库运行依赖前，先保护活动旧版本。** 以下命令仅增加独立副本与清单，不启动入口、不切流、不停服务、不改状态或原有入口。必须在升级前执行；升级后再运行不能倒推出原来的依赖字节。读取状态只用于选定目录，不要打印整份状态：
+
+```powershell
+Set-Location C:\Users\28400\Documents\ChatGPT\AIBJ
+$sealState = Get-Content -Raw -LiteralPath 'deploy\state.json' | ConvertFrom-Json
+& 'C:\Program Files\nodejs\node.exe' 'scripts\release-runtime.mjs' `
+  --project-root 'C:\Users\28400\Documents\ChatGPT\AIBJ' `
+  --release-dir $sealState.releaseDir `
+  --node-exe 'C:\Program Files\nodejs\node.exe'
+if ($LASTEXITCODE -ne 0) { throw '旧版本依赖封存失败，暂停升级运行依赖。' }
+```
+
+成功须有 `ok: true`，且从原 API/Worker 入口解析出的全部直接运行依赖均位于该版本 `node_modules`。验证使用 Node 真实解析器，只解析、不导入业务入口。已有清单只验证，不覆盖；发现未知或不完整的封存目录会拒绝合并，保留现场供核对。
+
+Publish／Rollback／Recover 的启动公共辅助 `scripts/windows/AIBJ-ReleaseRuntime.ps1` 会验证封存摘要和真实入口解析，再使用该版本自己的 Node；损坏时明确拒绝仓库依赖回退。没有清单的历史版本仍按原仓库依赖恢复并警告，须先用上述命令封存才能取得独立恢复保障。先前已经运行的进程不因封存而重新加载已加载模块。
+
+可单独重验（只读封存内容，不连接业务库）：
+
+```powershell
+& 'C:\Program Files\nodejs\node.exe' 'scripts\release-runtime.mjs' --release-dir $sealState.releaseDir --verify
+if ($LASTEXITCODE -ne 0) { throw '旧版本封存校验失败。' }
+```
+
+### 4.2 网页资源清单与旧页面兼容窗口
+
+每个新版本在网页公开目录之外保存 `web-resources.json`，区分本次构建与历史构建，记录各文件的路径和摘要。完整构建输出作为保守的引用闭包，包含延迟模块、下级模块、样式、图片和公共下载，不用启动脚本数量代替全部引用。默认保留旧构建退出活动位置后的 **7 天**；已有历史期限不会因后续发布顺延。
+
+首次接入清单时，为无法准确区分来源的旧资源库存提供一次 7 天窗口；后续继续沿用该固定截止时间。仅新候选目录不再带入已过期资源，不就地删除任何旧版本资源。未到期资源缺失、摘要不符、路径越界或同名脚本／样式内容冲突均拒绝新候选。固定名称公共下载允许随当前版本更新。
+
+窗口内已打开的旧页面可继续请求旧延迟资源；超过窗口的旧页面应刷新后使用，窗口不承诺业务接口的无限兼容。回滚切回的是目标旧版本当时的网页目录，不能承诺回滚前较新页面的资源存在，回滚后须按第 5 节刷新验收；不要通过无限继承掩盖这一边界。
+
+独立浏览器演练 `node scripts/release-web-browser-drill.mjs` 使用临时静态目录及随机端口，实际打开旧页面后切换目录，再验证延迟模块、下级模块、样式及图片；同时验证移除临时旧目录不破坏继承资源，以及截止后新目录不再带入旧资源。该演练不接触正式服务或构建目录。
+
+### 4.3 活动 API/Worker 日志与先归档后清理
+
+新启动的 API/Worker 通过 Node 标准库预加载日志辅助，保留真实业务进程 PID 和既有排空协议。Fastify 的请求、完成及错误日志显式使用同一标准输出流，不依赖 Pino 对预加载写入辅助的自动检测，也不使用直接写文件描述符的日志目标。当前第四版辅助的正常输出保存到启动日志目录的 `managed-v4` 子目录；主目录锁或轮转异常时，启动入口把输出切换到同级的 `managed-v4-fallback` 有界备用目录。旧辅助仍使用 `managed` 或 `managed-v3`，各版本不混用锁协议；正常应用日志单段最多 **16 MiB**，主目录和备用目录各自执行活动日志总量最多 **256 MiB**、归档合计最多 **512 MiB** 的约束。达到限制时先生成压缩归档，实际解压并对比原文字节，持久保存摘要与来源清单后才移除原日志；归档失败保留原文并报告失败。
+
+归档位于每个受管目录的 `archive`，保留最多 **30 天**且压缩文件和清单合计最多 **512 MiB**，先到者生效；达到总量上限时可提前淘汰最老的已验证归档。删除归档前再次校验，损坏或孤立归档保留并报错，不能为了凑容量静默删除。按上限保留不等于承诺保留全部历史故障正文，长期取证资料须另外备份。Watcher 定期清理只管理已经存在的 `managed-v4` 和 `managed-v4-fallback`；旧 `managed`、`managed-v3` 的运行辅助版本无法确证时保留并给维护警告，不能用新版清理程序与旧写入者混用协议。
+
+`Cleanup-AIBJDisk.ps1` 对 7 天外且不再使用的旧原始日志改用 `scripts/log-archive.mjs` 归档和校验，不再直接删除。启动预加载之前的异常及直接写操作系统描述符的原生输出仍进入 `.log.bootstrap`，原有常驻进程也保留原输出方式；这部分不会被宣称已具备活动大小轮转。Caddy／Watcher 的 WinSW 包装日志属于服务配置范围，须由服务身份与主机配置维护方另行落实运行中大小轮转，不能把 API/Worker 的上限当成 WinSW 包装日志的上限。
+
+`node --test scripts/log-fastify-process.test.mjs` 在独立子进程加载真实应用，使用随机本机端口实际发送 600 个请求，触发请求日志与现有错误处理；合成正文超过 16 MiB。服务器尚未退出时核对实际轮转、归档摘要、逐条请求与错误完整性、敏感查询脱敏，以及两个 `.bootstrap` 文件均为空。该项只验证隔离进程，不代表原有正式常驻进程已采用新日志入口。
+
+**已经封存的旧版本补日志辅助时，不覆盖原封存。** 2026-11-17 首批依赖封存早于 Windows 日志锁竞争修复；其中旧辅助仍可能出现 `EPERM`。第二版 `managed-v2-windows-sharing` 解决了共享删除等待，但后续确定性三进程复现发现其失效锁回收可能误删后来取得的同名新锁。第三版 `managed-v3-retained-lock-fallback` 取消在线删除他人锁：死亡持有者或空锁有限等待后失败并保留，不能用忽略 `ENOENT` 掩盖互斥失效。第四版 `managed-v4-bounded-fallback` 保留该锁边界，并把运行入口的降级目标固定为有界备用目录。残锁仅在确认全部写入者停止后的受控维护中处理；本轮不提供运行中删锁入口。
+
+第四版受管写入首次失败后，两个输出流在本进程内共同切换到有界备用目录，记录一次 `managed_logging_degraded` 维护提示；备用目录使用相同的单段、活动总量和归档上限。后续不再逐条尝试主目录写入或等待锁，回调和背压由现有输出接口继续处理；首次失败的完整内容会从已报告的写入进度继续保存，若此前已部分写入主目录，两个目标可能存在重复。只有备用目录也不可用时，才把输出转回原始通道，并仅记录一次 `managed_logging_unbounded`；此时不再承诺受管大小和总量上限。原 `.bootstrap` 文件仍只保存启动前和原生描述符输出。应保留日志并定位磁盘、权限或残锁问题，再在维护后通过正常启动恢复主目录；不能在线删除锁后宣称当前进程已经恢复受管记录。
+
+上述锁和归档只协调遵守本版协议的写入者，不防止具有目录修改权限的外部程序删除锁或在校验与删源之间替换同名文件。运行目录须由受信身份维护，外部归档、改名和残锁处理先确认相关写入者全部停止。真实主机目录权限保护尚属第6项未完成工作，不能把隔离并发通过写成已具备抵御任意外部替换的能力；当前服务和目录未因本轮验证变更。
+
+`scripts/release-logging.mjs` 仅追加第四版独立目录和清单，再原子提交 `active.json` 选择；原 `node_modules`、`.runtime`、第二版和第三版目录以及原运行清单保持不变。新清单绑定原清单的 SHA256，辅助固定版本及摘要由发布方源码校验，重复执行只验证并复用，损坏时失败，不自动回退旧辅助。选择变更前的完整内容保留在 `history`。现存第二版和第三版选择仍按各自固定旧摘要可读，并明确返回已知风险；兼容识别不代表旧锁缺陷已修复，也不把旧目录改写成第四版。
+
+以下命令只准备以后启动时使用的辅助，不启动业务入口、不停服务、不切流、不改活动状态；当前进程不会因追加而重新加载。其他已封存保留版本须按核对后的准确目录逐一执行，不能只保护当前活动版本：
+
+```powershell
+Set-Location 'C:\Users\28400\Documents\ChatGPT\AIBJ'
+$loggingState = Get-Content -Raw -LiteralPath 'deploy\state.json' | ConvertFrom-Json
+& 'C:\Program Files\nodejs\node.exe' 'scripts\release-logging.mjs' `
+  --install --project-root 'C:\Users\28400\Documents\ChatGPT\AIBJ' `
+  --release-dir $loggingState.releaseDir
+if ($LASTEXITCODE -ne 0) { throw '日志辅助追加失败，保留原封存并核对现场。' }
+& 'C:\Program Files\nodejs\node.exe' 'scripts\release-logging.mjs' --select --release-dir $loggingState.releaseDir
+if ($LASTEXITCODE -ne 0) { throw '附加日志辅助选择校验失败。' }
+```
+
+Publish／Rollback／Recover 共用的 `AIBJ-ReleaseRuntime.ps1` 先验证原运行封存，再用封存 Node 验证附加选择并使用第四版日志辅助；附加选择存在但损坏时拒绝启动，不静默使用旧辅助。日志目录由实际将加载的辅助字节决定，覆盖新候选直接封存第四版、旧封存、第二版追加和第三版追加。无日志辅助的旧依赖封存或无封存旧版沿用原兼容入口，但新启动必须明确核验当前仓库辅助的固定摘要后才采用第四版目录；不能用这项新启动选择推断已运行旧进程的版本。
+
+确需回退本次辅助选择时，对准确版本执行 `--use-sealed --project-root <仓库绝对路径> --release-dir <版本绝对路径>`；只改变选择并保留附加版本及历史，不改原封存，也不重启现有进程。若原封存含旧辅助，其旧锁风险随之恢复，不能视为修复。代码目录的受保护权限沿用主机部署策略，不允许服务运行身份改写辅助或选择。
+
+第16项的完成范围是新启动 API/Worker 的活动日志与旧日志先归档。第四版 API/Worker 辅助及备用目录已在隔离进程中验证大小分段、总量限制、完整归档、残锁降级、部分写入续接和单次失败诊断。Caddy／Watcher 由 `Prepare-AIBJWinSWServices.ps1` 生成 Node 包装服务，包装器把子进程输出写入受管主目录和有界备用目录，WinSW XML 同时使用 `roll-by-size` 控制包装器自身输出。当前安装中的两个 WinSW XML 仍是旧的 `log mode="roll"`，没有在主机准入通过前替换；因此不能把生成配置或隔离测试写成当前常驻服务已经切换。
+
+真实安装程序的隔离副本及其日志程序集实验确认：旧配置没有建立无损轮转证据；大小与时间轮转越过阈值发生共享冲突；包装日志在并发改名实验中请求50100条，仅留存50015条，缺失85条。391个原片段及完整缺号和摘要可独立重算，证据位于 `output/winsw-logging-verification/original-loss-evidence.json`。这些是旧运行配置的能力限制及不安全方案的证据，不能替代新包装服务的真实主机切换验收。
+
+不得给旧活动包装日志接入外部改名轮转。切换到新包装服务前仍须在具备主机权限的维护环境中完成可信备份、排空、路径保护、服务账户权限、启动写入、故障降级、停止后归档和恢复验收；当前准入未通过时不替换安装中的 XML、不重启服务。专用诊断不安装或变更服务；正常工程检查校验保留证据和真实组件身份，不重复负向压力实验，重新执行负向能力实验须显式选择。未安装对应组件时明确跳过，组件存在但摘要不符时拒绝执行。
+
+### 4.4 连续演练退出门禁
+
+CI 的连续发布与恢复演练统一调用 `scripts/windows/Invoke-AIBJDeploymentDrills.ps1`，每个外部命令后立即检查退出码。首项失败即结束并返回原失败码，恢复演练不会继续；末项失败同样失败。不要恢复成只靠最后一条原生命令退出码的多行 PowerShell 步骤。
+
+最小验证命令：
+
+```powershell
+node --test scripts/release-runtime.test.mjs scripts/release-runtime-native.test.mjs scripts/log-rotation.test.mjs scripts/stage-release.test.mjs scripts/deployment-ci.test.mjs
+pwsh.exe -NoProfile -File scripts/windows/Invoke-AIBJDeploymentDrills.ps1
+if ($LASTEXITCODE -ne 0) { throw '隔离部署或恢复演练失败。' }
+```
+
+图片依赖验证仅复制当前已安装组件到临时仓库，实际生成和读取图片后，再损坏、移除临时根依赖验证旧入口；不安装依赖、不运行正式入口。完整 PowerShell 演练的每条命令最多等待 10 分钟以覆盖独立 Node 复制与校验，业务排空和就绪断言保持原有严格条件，仍只使用随机端口、临时状态和模拟业务进程。演练通过不代表已经发布或完成正式恢复。
 
 ## 5. 发布后验收（必须）
 
@@ -308,6 +402,55 @@ pwsh.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\Exit-AIBJMai
 脚本会删除 `maintenance.json`，启动 `AIBJ-Caddy`，跑 `Recover-AIBJActiveRelease.ps1`，再启动 `AIBJ-Watcher`。无 `Stop-Process`。
 
 维护标记还在时：Publish/Rollback 直接失败；Recover 跳过启动 API/Worker；Watcher 写 `maintenance` 且不 Recover；预检 `Test-AIBJDeployment.ps1` 失败。
+
+### 9.1 主机权限收紧与独立服务身份（部分实施，迁移入口禁用）
+
+2026-11-17 的主机核对确认：逻辑仓库路径 `C:\Users\28400\Documents\ChatGPT\AIBJ` 指向物理目录 `D:\AIBJ`。逻辑目录的权限不能证明物理根及其源码已经受保护。当前未提权会话修改守护源码访问控制得到 Windows 5 拒绝；`AIBJ-Caddy` 和 `AIBJ-Watcher` 仍为 `LocalSystem`，严格主机策略尚未启用。本节不是普通发布步骤，也不授权提权、借可写服务脚本执行高权限操作或未经排空停止进程。
+
+已生效的范围只有运行配置文件访问权限及私有备份保护。原权限备份另存于 `C:\Users\28400\AIBJ-private-backup-2aa723db901644d69ea65291b1602cac\env-permissions-backup.json`，同目录保存交接凭据；副本与原备份 SHA256 一致。私有目录及其上级路径的权限须一并可信。原 `output` 副本保留取证，但新工具拒绝从可被非受信身份修改的位置恢复。摘要一致不追认旧备份创建时具有独立签名，也不代表曾发现篡改。
+
+`Protect-AIBJHostPermissions.ps1` 默认只读；应用或恢复全量权限前核对完整物理路径、允许范围、备份结构及所有条目，再取得发布维护互斥。必须两个常驻服务完全停止、API／Worker 排空退出且活动接口端口不再监听；第9节的常规进入维护**不会停止 Caddy**，不能据此认为已经满足全量主机维护条件。运行配置单文件例外只能用于明确单文件备份，不能借此恢复其他目录。恢复保留原继承状态，任一失败按整体失败报告，不删除备份。
+
+本机物理项目位于 `D:\AIBJ`，其上级 `D:\` 当前把“经过身份验证的用户”以“修改”权限授予根目录并向下继承。该上级目录承载其他资料和程序，不能直接用全量新 ACL 覆盖。专用 `scripts/windows/Repair-AIBJDriveBoundary.ps1` 默认只读；它只接受与当前 `D:\` 根目录 DACL 完全一致的私有备份，应用时仅把这两条根级“修改”规则降为“读取和执行”，保留其他访问规则，写入后立即重新核对 `D:\AIBJ` 的物理边界。恢复使用同一私有 DACL 备份，备份不匹配或当前令牌不是管理员时均在写入前失败。现场执行示例：
+
+```powershell
+& 'C:\Program Files\PowerShell\7\pwsh.exe' -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\Repair-AIBJDriveBoundary.ps1 `
+  -RootPath 'D:\' -ProjectRoot 'D:\AIBJ' `
+  -BackupPath '<私有备份目录>\drive-root-dacl.json' -Apply
+```
+
+该命令只处理 D 盘根目录的这两条继承来源；执行后必须重新运行管理员准入入口并逐项读取结果。任何 `Ready=false`、未知项或边界验证失败都保留原服务账户和服务状态，不进入迁移。
+
+受管目录区分代码只读、网页只读、运行数据可写。严格策略启用后，Publish 在候选封存完成、改名和启动之前核对新候选，代码不继承运行身份写权限；控制文件放入该版本 `.control`，允许既有原子写入及重命名。策略缺损、内容不可信或候选权限核对失败时拒绝启动，不静默降级；未启用主机保持原有启动机制。不能通过重写旧版本封存来修正候选权限。
+
+`Switch-AIBJServiceIdentity.ps1` 当前只可做状态读取或在既有维护门禁下恢复可信旧备份。**新的 `-Apply` 在主机发现和任何修改之前即拒绝，且没有跳过开关。** 以下只读命令不会切换账号或重启服务：
+
+```powershell
+& 'C:\ProgramData\AIBJ\pwsh\pwsh.exe' -NoProfile -File .\scripts\windows\Switch-AIBJServiceIdentity.ps1
+if ($LASTEXITCODE -ne 0) { throw '主机状态读取失败，保留原服务配置。' }
+```
+
+新增独立只读盘点入口 `Test-AIBJServiceReadiness.ps1`，安全解析已安装服务配置、静态启动参数、版本封存、数据库启动资料和代理配置，按真实物理路径列出所需权限、策略覆盖及未知项；不执行配置表达式，不读取秘密正文，不启动程序或发送代理控制请求。目录扫描有上限，跳过的联接也计预算；条件分支、未调用函数、动态覆盖、重复关键项及恢复配置无法确认时保留未知。互斥检查只读已存在对象，不创建、不取锁或释放锁。
+
+```powershell
+& 'C:\ProgramData\AIBJ\pwsh\pwsh.exe' -NoProfile -File .\scripts\windows\Test-AIBJServiceReadiness.ps1
+if ($LASTEXITCODE -ne 0) { throw '主机准入盘点失败。' }
+```
+
+命令退出成功只代表盘点完成，须另读 `Ready` 和每项状态。当前31项路径中30项已定位，代理实际存储未知；物理根边界和跨身份协调不通过，策略覆盖、完整权限及目标身份能力均未完成。报告持续返回 `Ready=false`、`ApplyEnabled=false`，不解除原迁移入口禁用。新增25项专项及独立复审通过，也不能把前期31项权限检查与本次盘点结果合并称为真实迁移验收。
+
+解除入口禁用前，须先补齐并独立审查：
+
+1. 发布账号和目标守护身份共享的互斥权限策略，验证任一方先创建都能正确协调，已有对象也要核对，不能放宽到所有用户。
+2. 真实 PowerShell、Node、数据库执行程序及依赖目录的读取／执行和防篡改范围。当前 `C:\ProgramData\AIBJ\pwsh` 未纳入完整受管外部目录；只核对一个可执行文件不足以通过。
+3. 网页代理实际配置、控制及存储位置。预设数据目录当前不存在，必须先与真实使用位置一致，不能凭普通账号读取控制接口推定目标身份可保存和重载。
+4. 真实目标身份下的启动、恢复、互斥两种创建顺序、代理重载，以及应用数据库、附件、临时文件、发布状态、事务文件、控制文件和服务日志的写入与重命名。
+
+2026-11-18 已在源码层修复互斥入口。发布、恢复、回滚、进入维护、退出维护及主机权限和服务身份维护统一使用 `AIBJ-HostMaintenance.ps1` 创建 `Global\AIBJ-Publish`。创建时写入显式互斥权限并立即读取校验，`SYSTEM` 与 `Administrators` 为完全控制，发布账号与 `AIBJ-Watcher` 为 `Modify,Synchronize`；已有对象缺少明确授权或含宽泛允许规则时拒绝继续。默认 DACL 的静态失败已由专项回归覆盖，发布账号先创建和守护先创建仍须在维护窗口以真实身份分别验收，源码通过不代替现场验收。
+
+2026-11-18 已补齐 Caddy 存储来源。`deploy/caddy/Caddyfile.template` 和 `deploy/caddy/Caddyfile.bootstrap.template` 的全局块现在明确使用 `C:\ProgramData\AIBJ\caddy-data`，并明确管理地址 `127.0.0.1:2019`；准入盘点器能够识别这两项简单 Caddyfile 全局配置。当前安装中的活动 Caddyfile 尚未替换，目录也尚未创建，不能把模板改动写成现场配置已生效。进入维护后必须先创建并按实际服务账户保护该目录，更新或重载活动配置并验证写入，再重新读取准入结果。
+
+上述准备完成后仍须具备 Windows 服务管理权限的维护环境，按受审查的维护方案验证和实施；当前会话不能执行该迁移。主机权限、实际迁移、退出维护、本机／公网就绪及恢复能力分别留证；任何阶段失败须保留原配置与可信备份，不把仅生成低权限账户配置称为已经迁移。常驻服务包装日志的归档范围另见4.3节，不因账户迁移自动闭环。
 
 ### 掉电 / 重启自启动
 

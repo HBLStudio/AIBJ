@@ -1,4 +1,5 @@
 import { ResponseBodyTooLargeError, readResponseBufferWithLimit } from './response-body.js'
+import { FeishuRequestError } from '../../shared/feishu-request.js'
 
 export const MAX_FEISHU_JSON_RESPONSE_BYTES = 8 * 1024 * 1024
 
@@ -31,7 +32,12 @@ export async function parseFeishuJson<T>(response: Response, options: FeishuJson
   try {
     raw = JSON.parse(text)
   } catch (error) {
+    if (response.status === 429) throw new FeishuRequestError(429, undefined, 'Too Many Requests', response.headers.get('retry-after'))
     throw new Error(invalidResponseCode, { cause: error })
+  }
+  if (response.status === 429) {
+    throw new FeishuRequestError(429, isObject(raw) && typeof raw.code === 'number' ? raw.code : undefined,
+      isObject(raw) && typeof raw.msg === 'string' ? raw.msg : 'Too Many Requests', response.headers.get('retry-after'))
   }
   if (!isObject(raw)) throw new Error(invalidResponseCode)
   const code = raw.code
@@ -39,7 +45,8 @@ export async function parseFeishuJson<T>(response: Response, options: FeishuJson
   if (code !== undefined && typeof code !== 'number') throw new Error(invalidResponseCode)
   if (message !== undefined && typeof message !== 'string') throw new Error(invalidResponseCode)
   if (!response.ok || (typeof code === 'number' && code !== 0)) {
-    throw new Error(message || options.requestFailedCode || `Feishu request failed (${response.status})`)
+    throw new FeishuRequestError(response.status, code as number | undefined,
+      message || options.requestFailedCode || `Feishu request failed (${response.status})`, response.headers.get('retry-after'))
   }
   if (options.topLevel) {
     if (options.dataObject && !isObject(raw)) throw new Error(invalidResponseCode)

@@ -4,10 +4,12 @@ import Fastify from 'fastify'
 import cookie from '@fastify/cookie'
 import type { Pool } from 'pg'
 import { loadConfig } from '../../shared/config.js'
+import { makePng } from '../../shared/test-image-bytes.js'
 import { registerProductionHistoryMediaRoute } from './production-order-history-media.js'
 
 const orderId = '8dbd52ce-798c-4a92-9cf8-44a57bdf11e1'
 const entryId = 'dfbd52ce-798c-4a92-9cf8-44a57bdf11e2'
+const originalImage = makePng(8, 8)
 async function fixture(options: { authenticated?: boolean; role?: string; hidden?: boolean; missing?: boolean; failed?: boolean; after?: unknown } = {}) {
   const queries: Array<{ sql: string; values: unknown[] }> = []
   const reads: string[] = []
@@ -29,7 +31,7 @@ async function fixture(options: { authenticated?: boolean; role?: string; hidden
     readLocal: async (_pool, _config, id) => {
       reads.push('local:' + id)
       if (options.missing) return null
-      return { buffer: Buffer.from('saved-image'), contentType: 'image/png', filename: '原图.png' }
+      return { buffer: originalImage, contentType: 'image/png', filename: '原图.png' }
     },
     downloadRemote: async (_config, token) => {
       reads.push('remote:' + token)
@@ -45,12 +47,14 @@ test('history serves removed local originals and saved remote files from their o
   t.after(() => f.app.close())
   const original = await f.request()
   assert.equal(original.statusCode, 200, original.body)
-  assert.equal(original.body, 'saved-image')
+  assert.deepEqual(original.rawPayload, originalImage)
   assert.equal(original.headers['content-type'], 'image/png')
   assert.equal(original.headers['cache-control'], 'private, max-age=300')
   const updated = await f.request('cadImages/after/0')
   assert.equal(updated.statusCode, 200, updated.body)
-  assert.equal(updated.headers['content-type'], 'application/pdf')
+  assert.equal(updated.headers['content-type'], 'application/octet-stream')
+  assert.match(String(updated.headers['content-disposition']), /^attachment;/)
+  assert.equal(updated.body, 'saved-file')
   assert.ok(String(updated.headers['content-disposition']).includes(encodeURIComponent('图纸.pdf')))
   assert.deepEqual(f.reads, ['local:old-local', 'remote:remote-file'])
   const visibility = f.queries.find(({ sql }) => sql.includes('FROM production_orders po'))!

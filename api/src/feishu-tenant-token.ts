@@ -1,4 +1,4 @@
-import { fetchWithTimeout } from '../../shared/http.js'
+import { fetchFeishuResponse } from '../../shared/feishu-request.js'
 import type { AppConfig } from '../../shared/config.js'
 import { parseFeishuJson } from './feishu-json.js'
 
@@ -31,16 +31,15 @@ export async function getTenantAccessToken(config: AppConfig): Promise<{ tenant_
   if (pending) return pending
 
   const request = (async () => {
-    const response = await fetchWithTimeout(`${FEISHU_API}/auth/v3/tenant_access_token/internal`, {
+    const data = await fetchFeishuResponse(`${FEISHU_API}/auth/v3/tenant_access_token/internal`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ app_id: config.FEISHU_APP_ID, app_secret: config.FEISHU_APP_SECRET }),
-    }, config.EXTERNAL_REQUEST_TIMEOUT_MS)
-    const data = await parseFeishuJson<{ tenant_access_token?: unknown; expire?: unknown }>(response, {
+    }, config.EXTERNAL_REQUEST_TIMEOUT_MS, response => parseFeishuJson<{ tenant_access_token?: unknown; expire?: unknown }>(response, {
       topLevel: true,
       dataObject: true,
       missingDataCode: 'Feishu response did not include expected data',
-    })
+    }))
     if (typeof data.tenant_access_token !== 'string' || !data.tenant_access_token) {
       throw new Error('Feishu response did not include expected data')
     }

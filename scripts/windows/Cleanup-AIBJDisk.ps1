@@ -1,6 +1,7 @@
 param(
   [Parameter(Mandatory = $true)]
   [string]$ProjectRoot,
+  [string]$NodeExe = 'node.exe',
   [ValidateRange(2, 30)]
   [int]$KeepReleases = 3,
   [ValidateRange(1, 90)]
@@ -12,7 +13,7 @@ param(
 $ErrorActionPreference = 'Continue'
 . (Join-Path $PSScriptRoot 'AIBJ-ProcessIdentity.ps1')
 $releaseNamePattern = '^\d{8}-\d{6,9}(?:-[0-9a-f]{8})?$'
-$logNamePattern = '^(?:rollback-|recovery-)?(?:api|worker)-\d{8}-\d{6,9}(?:-[0-9a-f]{8})?\.(?:out|err)\.log$'
+$logNamePattern = '^(?:rollback-|recovery-)?(?:api|worker)-\d{8}-\d{6,9}(?:-[0-9a-f]{8})?\.(?:out|err)\.log(?:\.bootstrap)?$'
 
 function Get-InUseReleaseIds([string]$ReleaseRootFull) {
   $ids = @{}
@@ -51,6 +52,7 @@ try {
   foreach ($directory in $keep) { $keptIds[$directory.Name] = $true }
   foreach ($directory in $releaseDirs) {
     $directoryFull = [IO.Path]::GetFullPath($directory.FullName).TrimEnd('\')
+    if (-not $directoryFull.StartsWith($releaseRootFull, [StringComparison]::OrdinalIgnoreCase) -or (Split-Path -Parent $directoryFull) -ne $releaseRootFull.TrimEnd('\')) { throw 'Cleanup release escaped the release root' }
     if (($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
       Write-Warning "Skipping reparse-point release directory: $($directory.FullName)"
       continue
@@ -81,6 +83,26 @@ try {
       continue
     }
     if (-not (Test-Path -LiteralPath $resolved)) { continue }
+    if (((Get-Item -LiteralPath $resolved).Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { Write-Warning "Skipping reparse-point log directory: $resolved"; continue }
+    # Existing managed directories may still have API/Worker processes that
+    # loaded the immutable v2 helper. The repository helper cannot establish
+    # that those writers use the same lock protocol, so never let Cleanup
+    # mutate or prune the legacy directory automatically. It remains for an
+    # explicit stopped-writer maintenance operation.
+    $legacyManaged = Join-Path $resolved 'managed'
+    if (Test-Path -LiteralPath $legacyManaged) {
+      Write-Warning "Skipping legacy managed log retention because its writer helper version is unknown: $legacyManaged"
+    }
+    # The current helper owns v4 and its bounded fallback store. The older v3
+    # directory remains available for already-started writers but is never
+    # silently treated as current.
+    foreach ($managedDirectoryName in @('managed-v4', 'managed-v4-fallback')) {
+      $managedDirectory = Join-Path $resolved $managedDirectoryName
+      if (Test-Path -LiteralPath $managedDirectory) {
+        & $NodeExe (Join-Path $PSScriptRoot '..\log-archive.mjs') --prune-directory $managedDirectory
+        if ($LASTEXITCODE -ne 0) { Write-Warning "Managed $managedDirectoryName archive retention failed; retained unverified archives." }
+      }
+    }
     $files = @(Get-ChildItem -LiteralPath $resolved -File -ErrorAction SilentlyContinue)
     foreach ($file in $files) {
       if ($file.Name -notmatch $logNamePattern) { continue }
@@ -98,8 +120,10 @@ try {
       if ($keepForRelease) { continue }
       if ($file.LastWriteTime -ge $cutoff) { continue }
       try {
-        Remove-Item -LiteralPath $file.FullName -Force -ErrorAction Stop
-        Write-Host "Removed stale log: $($file.FullName)"
+        $archiveTool = Join-Path $PSScriptRoot '..\log-archive.mjs'
+        & $NodeExe $archiveTool --archive-file $file.FullName
+        if ($LASTEXITCODE -ne 0) { throw 'Log archive verification failed; original retained.' }
+        Write-Host "Archived stale log: $($file.FullName)"
       } catch {
         Write-Warning "Unable to remove stale log $($file.FullName): $($_.Exception.Message)"
       }

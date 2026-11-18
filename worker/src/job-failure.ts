@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg'
 import { persistDeadLetterNotifications, persistRetryingNotification } from './retry-lifecycle.js'
 import { shouldDeadLetter } from './retry-policy.js'
-import { deferSiblingInboundReads, isTransientInboundReadFailure, transientInboundRetryDelayMs } from './inbound-transient-retry.js'
+import { deferRateLimitedInboundReads, deferSiblingInboundReads, inboundRateLimitDelayMs, isTransientInboundReadFailure, transientInboundRetryDelayMs } from './inbound-transient-retry.js'
 
 type FailedJob = {
   id: string
@@ -62,14 +62,17 @@ export async function persistJobFailure(client: Pick<PoolClient, 'query'>, job: 
   const message = error instanceof Error ? error.message : (typeof error === 'string' ? error : 'job_failed')
   const permanent = isPermanentJobError(error)
   const transientRead = isTransientInboundReadFailure(job, message)
+  const rateLimited = transientRead && message === 'feishu_rate_limited'
+  const rateLimitWaitMs = message === 'feishu_rate_limited' ? inboundRateLimitDelayMs(error) : 0
   const deadLetter = !transientRead && shouldDeadLetter(job.attempts, permanent, job.max_attempts)
   const delayMs = transientRead
-    ? transientInboundRetryDelayMs(job.attempts)
-    : Math.min(15 * 60_000, 1_000 * 2 ** Math.max(0, job.attempts - 1))
+    ? Math.max(transientInboundRetryDelayMs(job.attempts), rateLimitWaitMs)
+    : Math.max(rateLimitWaitMs, Math.min(15 * 60_000, 1_000 * 2 ** Math.max(0, job.attempts - 1)))
   const outboxId = readPayloadString(job.payload, 'outboxId')
   const notificationId = readPayloadString(job.payload, 'notificationId')
   await client.query('BEGIN')
   try {
+    if (rateLimited) await client.query("SELECT pg_advisory_xact_lock(hashtextextended('feishu:inbound:rate-limit', 0))")
     const update = await client.query(
       `UPDATE jobs
        SET status = $3,
@@ -85,7 +88,8 @@ export async function persistJobFailure(client: Pick<PoolClient, 'query'>, job: 
       await client.query('ROLLBACK')
       return { updated: false, permanent, deadLetter, outboxUpdated: false, notificationUpdated: false }
     }
-    if (transientRead) await deferSiblingInboundReads(client, job, delayMs, message)
+    if (rateLimited) await deferRateLimitedInboundReads(client, job.id)
+    else if (transientRead) await deferSiblingInboundReads(client, job, delayMs, message)
 
     let outboxUpdated = true
     if (outboxId) {
@@ -144,8 +148,17 @@ export async function persistJobFailure(client: Pick<PoolClient, 'query'>, job: 
         )
       }
     }
-    if (deadLetter) await persistDeadLetterNotifications(client, job, message)
-    else await persistRetryingNotification(client, job, message)
+    await client.query('SAVEPOINT failure_notification')
+    try {
+      if (deadLetter) await persistDeadLetterNotifications(client, job, message)
+      else await persistRetryingNotification(client, job, message)
+      // Notification helpers intentionally swallow errors. PostgreSQL still aborts
+      // the transaction; this probe detects that state before COMMIT can roll back.
+      await client.query('SELECT 1')
+    } catch {
+      await client.query('ROLLBACK TO SAVEPOINT failure_notification')
+    }
+    await client.query('RELEASE SAVEPOINT failure_notification')
     await client.query('COMMIT')
     return { updated: true, permanent, deadLetter, outboxUpdated, notificationUpdated }
   } catch (error) {

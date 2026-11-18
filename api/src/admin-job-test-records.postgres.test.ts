@@ -11,7 +11,6 @@ async function jobFixture(t: TestContext) {
     source_table_id='second-table',source_base_token='second-base' WHERE id=$1`, [uuid(21)])
   await client.query(`DROP TABLE pg_temp.jobs;
     CREATE TEMP TABLE jobs (LIKE public.jobs INCLUDING DEFAULTS);
-    CREATE TEMP TABLE outbox_messages (LIKE public.outbox_messages INCLUDING DEFAULTS);
     CREATE TEMP TABLE inbound_events (LIKE public.inbound_events INCLUDING DEFAULTS);`)
   await client.query("UPDATE quotes SET payload='{\"origin\":\"test\"}' WHERE id=$1", [uuid(12)])
   for (const [n, type, entityType, entityId, source] of [

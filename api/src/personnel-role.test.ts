@@ -53,6 +53,7 @@ test('assignPersonnelRole replaces local assignments without writing Feishu', as
     if (sql.includes('DELETE FROM role_assignments')) return { rows: [] }
     if (sql.includes('SELECT id, code, name FROM roles')) return { rows: [{ id: 'role-quoter', code: 'quoter', name: '报价员' }] }
     if (sql.includes('INSERT INTO role_assignments')) return { rows: [] }
+    if (sql.includes('UPDATE auth_sessions SET acting_as_role = NULL')) return { rows: [], rowCount: 1 }
     if (sql.includes('INSERT INTO audit_logs')) return { rows: [] }
     throw new Error(`Unexpected query: ${sql}`)
   })
@@ -69,6 +70,7 @@ test('assignPersonnelRole replaces local assignments without writing Feishu', as
   assert.equal(feishu.calls, 0)
   assert.equal(queries.some((sql) => sql.includes('DELETE FROM role_assignments')), true)
   assert.equal(queries.some((sql) => sql.includes('INSERT INTO role_assignments')), true)
+  assert.equal(queries.some((sql) => sql.includes('UPDATE auth_sessions SET acting_as_role = NULL')), true)
   assert.equal(queries.some((sql) => sql.includes('INSERT INTO audit_logs')), true)
 })
 
@@ -87,6 +89,7 @@ test('assignPersonnelRole writes multiple local roles and keeps the last super a
       ] }
     }
     if (sql.includes('INSERT INTO role_assignments')) return { rows: [] }
+    if (sql.includes('UPDATE auth_sessions SET acting_as_role = NULL')) return { rows: [], rowCount: 1 }
     if (sql.includes('INSERT INTO audit_logs')) return { rows: [] }
     throw new Error(`Unexpected query: ${sql}`)
   })

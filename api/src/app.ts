@@ -42,6 +42,7 @@ import { registerLaborDetailExportRoute } from './labor-detail-export.js'
 import { registerContractRoutes } from './contract-routes.js'
 import { registerNewQuoteWorkspaceRoutes } from './new-quote-workspaces.js'
 import { registerLaborBatchFinalResultsRoutes } from './labor-batch-final-results.js'
+import { registerLaborBatchSupplierRoutes } from './labor-batch-suppliers.js'
 import { registerLaborCommentRoutes } from './labor-comments.js'
 import { registerLaborSyncRoutes } from './labor-sync-routes.js'
 import { registerLaborLinkQuoteRoutes } from './labor-link-quote.js'
@@ -57,6 +58,7 @@ import { registerPublicQuoteApi } from './public-quote-api.js'
 import { MAX_IMAGE_UPLOAD_BYTES, MAX_IMAGE_UPLOAD_FILES, multipartLimitError } from '../../shared/upload-limits.js'
 import { requestCorrelationId } from '../../shared/request-correlation.js'
 import { serializeError, serializeRequest } from './log-safety.js'
+import { registerSystemMonitoringRoutes } from './system-monitoring-routes.js'
 
 type AppLifecycle = {
   requestShutdown?: () => void | Promise<void>
@@ -109,6 +111,9 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
     genReqId: (request) => requestCorrelationId(request.headers['x-aibj-request-id']),
     logger: {
       level: config.NODE_ENV === 'production' ? 'info' : 'debug',
+      // Always route request child loggers through the managed write hook.
+      // Do not depend on Pino detecting a replaced stdout.write automatically.
+      stream: process.stdout,
       serializers: {
         req: serializeRequest,
         err: serializeError,
@@ -154,6 +159,8 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
   app.addHook('onResponse', async (request) => {
     finishTrackedRequest(request)
   })
+
+  registerSystemMonitoringRoutes(app, config, pool, () => ({ active: activeRequests, sseConnections: sseConnections.size }))
 
   app.addHook('onSend', async (request, _reply, payload) => {
     startedResponses.add(request)
@@ -229,6 +236,7 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
   await registerContractRoutes(app, config, pool)
   await registerNewQuoteWorkspaceRoutes(app, config, pool)
   await registerLaborBatchFinalResultsRoutes(app, config, pool)
+  await registerLaborBatchSupplierRoutes(app, config, pool)
   await registerLaborCommentRoutes(app, config, pool)
   await registerLaborSyncRoutes(app, config, pool)
   registerLaborLinkQuoteRoutes(app, config, pool)

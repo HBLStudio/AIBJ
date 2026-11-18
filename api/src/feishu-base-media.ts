@@ -1,5 +1,6 @@
 import type { AppConfig } from '../../shared/config.js'
 import { fetchWithTimeout } from '../../shared/http.js'
+import { fetchFeishuResponse } from '../../shared/feishu-request.js'
 import { getTenantAccessToken } from './feishu-auth.js'
 import { parseFeishuJson } from './feishu-json.js'
 
@@ -25,16 +26,15 @@ export async function requestBase<T>(config: AppConfig, path: string, init: Requ
   const url = new URL(`${FEISHU_API}${path}`)
   // Feishu person fields default to open_id unless this is set on every record call.
   if (isBitableRecordPath(path)) url.searchParams.set('user_id_type', 'union_id')
-  const response = await fetchWithTimeout(url, {
+  return fetchFeishuResponse(url, {
     ...init,
     headers: { authorization: `Bearer ${tenant_access_token}`, ...(init.headers ?? {}) },
-  }, config.EXTERNAL_REQUEST_TIMEOUT_MS)
-  return parseFeishuJson<T>(response, {
+  }, config.EXTERNAL_REQUEST_TIMEOUT_MS, response => parseFeishuJson<T>(response, {
     dataObject: true,
     missingDataCode: 'feishu_base_response_missing_data',
     invalidResponseCode: `feishu_base_response_invalid_${response.status}`,
     requestFailedCode: `feishu_base_request_failed_${response.status}`,
-  })
+  }))
 }
 
 

@@ -65,6 +65,7 @@ test('quote copy writes source 识别结果 onto the new quote payload', async (
   let savedAfter: { sourceQuoteId?: string; sourceFeishuRecordId?: string | null } | undefined
   const client = {
     query: async (sql: string, params?: unknown[]) => {
+      if (/FROM (auth_sessions|role_assignments)/.test(sql)) return pool.query(sql)
       if (sql.includes('FROM quotes WHERE') && sql.includes('FOR SHARE')) return { rows: [source], rowCount: 1 }
       if (sql.includes('INSERT INTO quotes')) {
         insertedPayload = params?.[2] as { fields?: Record<string, unknown> }
@@ -136,6 +137,7 @@ test('quote copy replay returns the original copy without inserting again', asyn
   const client = {
     query: async (sql: string, params: unknown[] = []) => {
       clientQueries.push(sql)
+      if (/FROM (auth_sessions|role_assignments)/.test(sql)) return pool.query(sql)
       if (sql.includes('FROM quotes WHERE') && sql.includes('FOR SHARE')) return { rows: [source], rowCount: 1 }
       if (sql.includes('FROM quote_copy_requests')) return { rows: [{ source_quote_id: 'source-quote-id', owner_union_id: 'on_admin', copied_quote_id: copiedQuoteId }], rowCount: 1 }
       if (sql.includes('INSERT INTO quotes')) { quoteInsertCount += 1; copiedQuoteId = copied.id; return { rows: [{ id: copied.id }], rowCount: 1 } }
@@ -192,6 +194,8 @@ test('salesperson can delete own returned quotes and preview includes them', asy
   let deleteSql = ''
   const client = {
     query: async (sql: string) => {
+      if (/FROM (auth_sessions|role_assignments)/.test(sql)) return pool.query(sql)
+      if (sql.includes('FROM quotes') && sql.includes('FOR UPDATE')) return { rows: [quote], rowCount: 1 }
       if (sql.includes('UPDATE quotes SET deleted_at')) {
         deleteSql = sql
         return { rows: [], rowCount: 1 }

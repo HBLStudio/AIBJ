@@ -1,6 +1,7 @@
 import { LoadingStatus } from './LoadingStatus'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { RefreshCw, RotateCcw } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
+import { useSearchParams } from 'react-router'
 import { requestJson } from './apiClient'
 import { runMutationWithReadReconciliation } from './mutationReconcile'
 import { readableApiError } from './errorMessages'
@@ -10,6 +11,8 @@ import { OperationsHealthTab, type OperationsMetrics } from './OperationsHealthT
 import { OperationsPeopleTab, PEOPLE_PAGE_SIZE, type ContactSyncStatus, type DefaultQuoterOption, type OperationsAccessRequest, type OperationsUser, type PeopleEmploymentFilter, type PeopleRoleFilter } from './OperationsPeopleTab'
 import { OperationsRecordsTab } from './OperationsRecordsTab'
 import { OperationsSettingsTab } from './OperationsSettingsTab'
+import { OperationsMonitoringNavigation, initialOperationsTab, type OpsTab } from './OperationsMonitoringNavigation'
+import { OperationsMonitoringTab } from './OperationsMonitoringTab'
 import {
   PERSONNEL_BATCH_SAVE_KEY,
   orderedPersonnelSaveSteps,
@@ -17,25 +20,27 @@ import {
   type PersonnelSaveChange,
 } from './operationsPeopleSave'
 
-type OpsTab = 'health' | 'records' | 'people' | 'settings'
-
 type DeadLetterJobsResponse = { jobs: DeadLetterJob[]; total: number; page: number; pageSize: number }
 type AdminJobState = { status: string; outboxStatus: string | null }
 
 const DEAD_LETTER_PAGE_SIZE = 50
-const TABS: Array<{ id: OpsTab; label: string }> = [
-  { id: 'health', label: '同步' },
-  { id: 'records', label: '记录履历' },
-  { id: 'people', label: '人员' },
-  { id: 'settings', label: '系统配置' },
-]
-
 function readableError(reason: unknown) {
   return readableApiError(reason, '运维数据暂时不可用，请稍后重试。')
 }
 
 export function OperationsWorkspace() {
-  const [tab, setTab] = useState<OpsTab>('health')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tab = initialOperationsTab(searchParams.toString())
+  const [visited, setVisited] = useState<Set<OpsTab>>(() => new Set([tab]))
+  const selectTab = (next: OpsTab) => {
+    setSearchParams(current => {
+      const params = new URLSearchParams(current)
+      if (next === 'health') params.delete('view')
+      else params.set('view', next)
+      return params
+    })
+  }
+  useEffect(() => { setVisited(current => current.has(tab) ? current : new Set([...current, tab])) }, [tab])
   const [metrics, setMetrics] = useState<OperationsMetrics | null>(null)
   const [jobs, setJobs] = useState<DeadLetterJob[]>([])
   const [deadLetterTotal, setDeadLetterTotal] = useState(0)
@@ -63,12 +68,17 @@ export function OperationsWorkspace() {
   const retryControllerRef = useRef<AbortController | null>(null)
   const loadRequestVersionRef = useRef(0)
   const mountedRef = useRef(true)
+  const invalidateLoad = useCallback(() => {
+    loadControllerRef.current?.abort()
+    loadRequestVersionRef.current++
+  }, [])
 
   const loadHealth = useCallback(async (signal: AbortSignal) => {
     const [nextMetrics, nextJobs] = await Promise.all([
       requestJson<OperationsMetrics>('/api/admin/metrics', { signal }),
       requestJson<DeadLetterJobsResponse>(`/api/admin/dead-letter-jobs?limit=${DEAD_LETTER_PAGE_SIZE}&page=${deadLetterPage}`, { signal }),
     ])
+    if (signal.aborted || !mountedRef.current) return
     setMetrics(nextMetrics)
     setJobs(nextJobs.jobs)
     setDeadLetterTotal(nextJobs.total)
@@ -88,6 +98,7 @@ export function OperationsWorkspace() {
       requestJson<{ requests: OperationsAccessRequest[] }>('/api/admin/access-requests?limit=50', { signal }),
       requestJson<ContactSyncStatus>('/api/admin/contact-sync', { signal }),
     ])
+    if (signal.aborted || !mountedRef.current) return
     setUsers(nextUsers.users)
     setUserTotal(nextUsers.total)
     setDefaultQuoterOptions(nextUsers.defaultQuoterOptions ?? [])
@@ -102,6 +113,11 @@ export function OperationsWorkspace() {
     loadControllerRef.current = controller
     const requestVersion = ++loadRequestVersionRef.current
     setError(null)
+    if (tab === 'monitor') {
+      setLoading(false)
+      loadControllerRef.current = null
+      return
+    }
     if (tab === 'records') {
       setRecordsRefreshSeq((value) => value + 1)
       if (loadControllerRef.current === controller) loadControllerRef.current = null
@@ -129,8 +145,12 @@ export function OperationsWorkspace() {
 
   useEffect(() => {
     mountedRef.current = true
-    void load()
-  }, [load])
+    // Revisiting personnel rechecks current authorization; its mounted
+    // component keeps independent drafts. Configuration reload stays explicit.
+    if (tab === 'health' || tab === 'people') void load()
+    else setLoading(false)
+    return invalidateLoad
+  }, [load, tab, userPage, userQuery, userRole, userStatus, invalidateLoad])
 
   useEffect(() => () => {
     mountedRef.current = false
@@ -324,18 +344,15 @@ export function OperationsWorkspace() {
   const deadLetterPageCount = Math.max(1, Math.ceil(deadLetterTotal / DEAD_LETTER_PAGE_SIZE))
   const userPageCount = Math.max(1, Math.ceil(userTotal / PEOPLE_PAGE_SIZE))
 
-  return <section className="space-y-5">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="运维功能">
-        {TABS.map((item) => <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} onClick={() => setTab(item.id)} className={`h-9 rounded-md px-3 text-sm font-semibold ${tab === item.id ? 'bg-[#087f68] text-white' : 'border border-[#dce5e6] bg-white text-[#607078] hover:border-[#8fbcb0] hover:text-[#087f68]'}`}>{item.label}</button>)}
-      </div>
-      <button type="button" onClick={() => void load()} disabled={loading} title="刷新运维数据" aria-label="刷新运维数据" className="grid size-9 place-items-center rounded-md border border-[#dce5e6] bg-white text-[#607078] hover:border-[#8fbcb0] hover:text-[#087f68] disabled:cursor-not-allowed disabled:opacity-50"><RefreshCw size={16} className={loading ? 'animate-spin' : ''} /></button>
-    </div>
-    {error && tab !== 'records' && tab !== 'settings' && <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span>{error}</span><button type="button" onClick={() => void load()} title="重试加载" aria-label="重试加载" className="grid size-8 shrink-0 place-items-center rounded-md border border-[#e6aa9c] bg-white hover:bg-[#fff7f5]"><RotateCcw size={14} /></button></div>}
-    {tab === 'health' && (loading && !metrics ? <div className="rounded-lg border border-dashed border-[#cfdcdf] bg-white px-4 py-12 text-center text-sm text-[#607078]"><LoadingStatus>正在加载运维数据...</LoadingStatus></div> : metrics && <OperationsHealthTab metrics={metrics} jobs={jobs} deadLetterTotal={deadLetterTotal} deadLetterPage={deadLetterPage} deadLetterPageCount={deadLetterPageCount} loading={loading} retryingJobId={retryingJobId} onSelectJob={setJobToRetry} onPreviousPage={() => setDeadLetterPage((value) => Math.max(1, value - 1))} onNextPage={() => setDeadLetterPage((value) => Math.min(deadLetterPageCount, value + 1))} />)}
-    {tab === 'records' && <OperationsRecordsTab refreshSeq={recordsRefreshSeq} />}
-    {tab === 'settings' && <OperationsSettingsTab refreshSeq={settingsRefreshSeq} />}
-    {tab === 'people' && <OperationsPeopleTab
+  return <section className="min-w-0 space-y-4" aria-label="运维中心">
+    <OperationsMonitoringNavigation tab={tab} onSelect={selectTab} loading={loading} onRefresh={() => void load()} />
+    {error && (tab === 'health' || tab === 'people') && <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span>{error}</span><button type="button" onClick={() => void load()} title="重试加载" aria-label="重试加载" className="grid size-8 shrink-0 place-items-center rounded-md border border-[#e6aa9c] bg-white hover:bg-[#fff7f5]"><RotateCcw size={14} /></button></div>}
+    <div role="tabpanel" id="operations-panel-health" aria-labelledby="operations-tab-health" hidden={tab !== 'health'}>{tab === 'health' && (loading && !metrics ? <div className="rounded-lg border border-dashed border-[#cfdcdf] bg-white px-4 py-12 text-center text-sm text-[#607078]"><LoadingStatus>正在加载运维数据...</LoadingStatus></div> : metrics && <OperationsHealthTab metrics={metrics} jobs={jobs} deadLetterTotal={deadLetterTotal} deadLetterPage={deadLetterPage} deadLetterPageCount={deadLetterPageCount} loading={loading} retryingJobId={retryingJobId} onSelectJob={setJobToRetry} onPreviousPage={() => setDeadLetterPage((value) => Math.max(1, value - 1))} onNextPage={() => setDeadLetterPage((value) => Math.min(deadLetterPageCount, value + 1))} />)}</div>
+    <div role="tabpanel" id="operations-panel-monitor" aria-labelledby="operations-tab-monitor" hidden={tab !== 'monitor'}>{(visited.has('monitor') || tab === 'monitor') && <OperationsMonitoringTab active={tab === 'monitor'} />}</div>
+    <div role="tabpanel" id="operations-panel-records" aria-labelledby="operations-tab-records" hidden={tab !== 'records'}>{tab === 'records' && <OperationsRecordsTab refreshSeq={recordsRefreshSeq} />}</div>
+    <div role="tabpanel" id="operations-panel-settings" aria-labelledby="operations-tab-settings" hidden={tab !== 'settings'}>{(visited.has('settings') || tab === 'settings') && <OperationsSettingsTab refreshSeq={settingsRefreshSeq} />}</div>
+    <div role="tabpanel" id="operations-panel-people" aria-labelledby="operations-tab-people" hidden={tab !== 'people'}>{(visited.has('people') || tab === 'people') && <OperationsPeopleTab
+      active={tab === 'people'}
       users={users}
       userTotal={userTotal}
       userPage={userPage}
@@ -362,7 +379,7 @@ export function OperationsWorkspace() {
       onUserRoleChange={changeUserRole}
       onUserPreviousPage={() => setUserPage((value) => Math.max(1, value - 1))}
       onUserNextPage={() => setUserPage((value) => Math.min(userPageCount, value + 1))}
-    />}
+    />}</div>
     <RetryDeadLetterDialog job={jobToRetry} retrying={retryingJobId !== null} onClose={() => setJobToRetry(null)} onConfirm={() => void retryJob()} />
   </section>
 }

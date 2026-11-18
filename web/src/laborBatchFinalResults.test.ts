@@ -20,6 +20,8 @@ test('confirm is disabled until a field has a usable value', () => {
   assert.equal(canConfirmLaborBatchFinalResults({ finalPrice: '0.5', finalPriceOperation: 'add' }), true)
   assert.equal(canConfirmLaborBatchFinalResults({ finalPrice: '88' }), true)
   assert.equal(canConfirmLaborBatchFinalResults({ finalPrice: '0' }), true)
+  assert.equal(canConfirmLaborBatchFinalResults({ supplier: '供应商甲' }), true)
+  assert.equal(canConfirmLaborBatchFinalResults({ supplier: ' ' }), false)
 })
 
 test('bodies keep set vs add/sub until confirm, and split mixed field operations', () => {
@@ -51,6 +53,42 @@ test('bodies keep set vs add/sub until confirm, and split mixed field operations
       { recordIds: ids, finalPrice: 0.5, operation: 'add' },
       { recordIds: ids, finalPlateFee: 8 },
     ],
+  )
+  assert.deepEqual(
+    laborBatchFinalResultsBodies({ supplier: '供应商甲' }, ids),
+    [{ recordIds: ids, supplier: '供应商甲' }],
+  )
+  assert.deepEqual(
+    laborBatchFinalResultsBodies({
+      supplier: '供应商甲',
+      finalPrice: '0.5',
+      finalPriceOperation: 'add',
+      finalPlateFee: '1',
+      finalPlateFeeOperation: 'add',
+    }, ids),
+    [{
+      recordIds: ids,
+      supplier: '供应商甲',
+      finalPrice: 0.5,
+      finalPlateFee: 1,
+      operation: 'add',
+    }],
+  )
+  assert.deepEqual(
+    laborBatchFinalResultsBodies({
+      supplier: '供应商甲',
+      finalPrice: '0.5',
+      finalPriceOperation: 'add',
+      finalPlateFee: '8',
+    }, ids),
+    [
+      { recordIds: ids, supplier: '供应商甲', finalPrice: 0.5, operation: 'add' },
+      { recordIds: ids, finalPlateFee: 8 },
+    ],
+  )
+  assert.deepEqual(
+    laborBatchFinalResultsBodies({ supplier: '  ' }, ids),
+    [],
   )
 })
 

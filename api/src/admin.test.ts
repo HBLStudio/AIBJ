@@ -11,15 +11,15 @@ function superAdminPool(
   queryImpl: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[]; rowCount?: number }>,
   connectImpl?: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[]; rowCount?: number }>,
 ) {
-  const query = async (sql: string, params?: unknown[]) => {
+  const authorizedQuery = (fallback: typeof queryImpl) => async (sql: string, params?: unknown[]) => {
     if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_admin', name: '管理员', avatar_url: null, user_id: 'admin-id' }] }
     if (sql.includes('SELECT DISTINCT r.code') && sql.includes('JOIN permission_policies p')) return { rows: [{ code: 'super_admin' }] }
-    return queryImpl(sql, params)
+    return fallback(sql, params)
   }
   return {
-    query,
+    query: authorizedQuery(queryImpl),
     connect: async () => ({
-      query: async (sql: string, params?: unknown[]) => (connectImpl ?? queryImpl)(sql, params),
+      query: authorizedQuery(connectImpl ?? queryImpl),
       release: () => undefined,
     }),
   }
@@ -120,10 +120,10 @@ test('admin record timeline mixes local save, comment and job events', async () 
     if (sql.includes('FROM quote_comments')) {
       return { rows: [{ id: 'comment-1', kind: 'comment', type: 'quoter_note', title: '报价员备注内容', detail: null, actor_name: '报价员', status: null, created_at: new Date('2026-09-13T00:01:00.000Z'), download_id: null }] }
     }
-    if (sql.includes('FROM audit_logs') || sql.includes('FROM notifications') || sql.includes('FROM feishu_sync_records')) return { rows: [] }
-    if (sql.includes('FROM jobs j')) {
+    if (sql.includes("SELECT j.id, 'job'::text AS kind")) {
       return { rows: [{ id: 'job-1', kind: 'job', type: 'feishu.quote.sync', title: null, detail: null, actor_name: null, status: 'completed', created_at: new Date('2026-09-13T00:00:30.000Z'), download_id: null }] }
     }
+    if (sql.includes('FROM audit_logs') || sql.includes('FROM notifications') || sql.includes('FROM feishu_sync_records')) return { rows: [] }
     throw new Error(`Unexpected query: ${sql}`)
   })
   const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool as never)
@@ -143,6 +143,7 @@ test('admin record timeline mixes local save, comment and job events', async () 
 })
 
 test('admin export list and missing file are queryable for super admins', async () => {
+  let archiveChecks = 0
   const pool = superAdminPool(async (sql) => {
     if (sql.includes('FROM contract_export_records e') && sql.includes('array_agg')) {
       return { rows: [{
@@ -159,6 +160,13 @@ test('admin export list and missing file are queryable for super admins', async 
     if (sql.includes('FROM contract_export_records e') && sql.includes('LEFT JOIN file_assets')) {
       return { rows: [{ file_name: '供应商合同.xlsx', storage_path: null, content_type: null, original_name: null }] }
     }
+    if (sql.includes('FROM contract_export_items archive_item')) {
+      archiveChecks++
+      return { rows: [0, 1].map(index => ({
+        contract_id: `contract-${index}`, production_quote_id: `quote-${index}`, current_production_quote_id: `quote-${index}`,
+        payload: {}, production_quote_payload: {}, readable: true, record_count: 2,
+      })) }
+    }
     throw new Error(`Unexpected query: ${sql}`)
   })
   const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool as never)
@@ -169,6 +177,7 @@ test('admin export list and missing file are queryable for super admins', async 
   const missing = await app.inject({ method: 'GET', url: '/api/admin/exports/11111111-1111-4111-8111-111111111111/file', headers })
   assert.equal(missing.statusCode, 409)
   assert.equal(missing.json().error, 'export_file_missing')
+  assert.equal(archiveChecks, 1, 'missing file status is exposed only after the full batch is authorized')
   await app.close()
 })
 
@@ -204,6 +213,7 @@ test('admin can assign a personnel role immediately', async () => {
     if (sql.includes('DELETE FROM role_assignments')) return { rows: [] }
     if (sql.includes('SELECT id, code, name FROM roles')) return { rows: [{ id: 'role-quoter', code: 'quoter', name: '报价员' }] }
     if (sql.includes('INSERT INTO role_assignments')) return { rows: [] }
+    if (sql.includes('UPDATE auth_sessions SET acting_as_role = NULL')) return { rows: [], rowCount: 1 }
     if (sql.includes('INSERT INTO audit_logs')) return { rows: [] }
     throw new Error(`Unexpected query: ${sql}`)
   })
@@ -486,6 +496,7 @@ test('admin dead-letter retry rejects unretryable jobs', async () => {
     if (sql.includes('FOR UPDATE OF j')) {
       return { rowCount: 1, rows: [{ id: 'job-id', job_type: 'feishu.quote.sync', last_error: 'RecordIdNotFound', outbox_id: null, record_id: 'rec123', quote_exists: false }] }
     }
+    if (sql.includes('SELECT j.id FROM jobs j')) return { rows: [{ id: 'job-id' }] }
     return { rowCount: 1, rows: [] }
   })
   const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool as never)

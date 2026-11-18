@@ -10,6 +10,7 @@ param(
   [string]$SiteAddress = ':8780',
   [string]$ServiceAccountUser = '',
   [string]$ServiceAccountPassword = '',
+  [switch]$UseLocalSystem,
   [ValidateRange(90, 3600)]
   [int]$DrainTimeoutSeconds = 90,
   [switch]$Force
@@ -35,6 +36,7 @@ if ($logDirectoryWithSeparator.StartsWith($releaseRoot, [StringComparison]::Ordi
   throw "WinSW service logs must be outside the versioned releases directory: $releaseRoot"
 }
 $watcher = Join-Path $ProjectRoot 'scripts\windows\Watch-AIBJActiveRelease.ps1'
+$serviceLogWrapper = Join-Path $ProjectRoot 'scripts\service-log-wrapper.mjs'
 $officialPwsh = 'C:\Program Files\PowerShell\7\pwsh.exe'
 if ((-not $PSBoundParameters.ContainsKey('PowerShellExe') -or $PowerShellExe -eq 'pwsh.exe') -and (Test-Path -LiteralPath $officialPwsh)) {
   $PowerShellExe = $officialPwsh
@@ -42,8 +44,9 @@ if ((-not $PSBoundParameters.ContainsKey('PowerShellExe') -or $PowerShellExe -eq
 $pwshCommand = Get-Command $PowerShellExe -ErrorAction Stop
 $pwsh = [IO.Path]::GetFullPath($pwshCommand.Source)
 if ([string]::IsNullOrWhiteSpace($ServiceAccountUser) -xor [string]::IsNullOrWhiteSpace($ServiceAccountPassword)) {
-  throw 'Service account XML requires both -ServiceAccountUser and -ServiceAccountPassword. Do not invent a password; omit both to keep LocalSystem.'
+  throw 'Custom service account XML requires both -ServiceAccountUser and -ServiceAccountPassword. Do not invent a password; omit both to use separate virtual service accounts.'
 }
+if ($UseLocalSystem -and $ServiceAccountUser) { throw 'UseLocalSystem cannot be combined with a custom service account.' }
 if ($pwsh -match '\\(?:\.cache|\.codex|AppData\\Local\\OpenAI|Program Files\\WindowsApps)\\') {
   throw "PowerShell executable resolves to an unstable or transient runtime: $pwsh. Pass -PowerShellExe with the deployment machine's stable PowerShell 7 installation path."
 }
@@ -53,7 +56,7 @@ if ($NodeExe -match '\\(?:\.cache|\.codex|AppData\\Local\\OpenAI|Program Files\\
   throw "Node executable resolves to an unstable or transient runtime: $NodeExe. Pass -NodeExe with the deployment machine's stable Node.js installation path."
 }
 
-foreach ($path in @($CaddyExe, $WinSwExe, $CaddyConfigPath, $watcher, $pwsh)) {
+foreach ($path in @($CaddyExe, $WinSwExe, $CaddyConfigPath, $watcher, $serviceLogWrapper, $pwsh, $NodeExe)) {
   if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required service path was not found: $path" }
 }
 
@@ -98,6 +101,13 @@ function Copy-Wrapper([string]$Destination) {
 
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 New-Item -ItemType Directory -Force -Path $LogDirectory | Out-Null
+$caddyLogDirectory = Join-Path $LogDirectory 'caddy'
+$watcherLogDirectory = Join-Path $LogDirectory 'watcher'
+$caddyFallbackLogDirectory = Join-Path $LogDirectory 'caddy-fallback'
+$watcherFallbackLogDirectory = Join-Path $LogDirectory 'watcher-fallback'
+foreach ($directory in @($caddyLogDirectory, $watcherLogDirectory, $caddyFallbackLogDirectory, $watcherFallbackLogDirectory)) {
+  New-Item -ItemType Directory -Force -Path $directory | Out-Null
+}
 
 $caddyWrapper = Join-Path $OutputDirectory 'AIBJ-Caddy.exe'
 $watcherWrapper = Join-Path $OutputDirectory 'AIBJ-Watcher.exe'
@@ -110,8 +120,20 @@ if (-not $Force -and ((Test-Path -LiteralPath $caddyConfig) -or (Test-Path -Lite
 Copy-Wrapper $caddyWrapper
 Copy-Wrapper $watcherWrapper
 
-$caddyArguments = 'run --config ' + (Quote-CommandArgument $CaddyConfigPath) + ' --adapter caddyfile'
-$watcherArguments = '-NoProfile -ExecutionPolicy Bypass -File ' + (Quote-CommandArgument $watcher) +
+$wrapperArgument = Quote-CommandArgument $serviceLogWrapper
+$managedLogPolicyArguments = ' --max-file-bytes 16777216 --max-live-bytes 268435456 --max-archive-bytes 536870912'
+$caddyArguments = $wrapperArgument +
+  ' --log-dir ' + (Quote-CommandArgument $caddyLogDirectory) +
+  ' --fallback-dir ' + (Quote-CommandArgument $caddyFallbackLogDirectory) +
+  ' --out managed.out.log --err managed.err.log --command ' + (Quote-CommandArgument $CaddyExe) +
+  $managedLogPolicyArguments +
+  ' -- run --config ' + (Quote-CommandArgument $CaddyConfigPath) + ' --adapter caddyfile'
+$watcherArguments = $wrapperArgument +
+  ' --log-dir ' + (Quote-CommandArgument $watcherLogDirectory) +
+  ' --fallback-dir ' + (Quote-CommandArgument $watcherFallbackLogDirectory) +
+  ' --out managed.out.log --err managed.err.log --command ' + (Quote-CommandArgument $pwsh) +
+  $managedLogPolicyArguments +
+  ' -- -NoProfile -ExecutionPolicy Bypass -File ' + (Quote-CommandArgument $watcher) +
   ' -CaddyExe ' + (Quote-CommandArgument $CaddyExe) +
   ' -NodeExe ' + (Quote-CommandArgument $NodeExe) +
   ' -CaddyConfigPath ' + (Quote-CommandArgument $CaddyConfigPath) +
@@ -119,13 +141,15 @@ $watcherArguments = '-NoProfile -ExecutionPolicy Bypass -File ' + (Quote-Command
   ' -SiteAddress ' + (Quote-CommandArgument $SiteAddress) +
   ' -DrainTimeoutSeconds ' + $DrainTimeoutSeconds
 $stopTimeout = [Math]::Max(120, $DrainTimeoutSeconds + 30)
-$serviceAccountXml = ''
-if ($ServiceAccountUser -and $ServiceAccountPassword) {
+function Get-ServiceAccountXml([string]$VirtualAccount) {
+  if ($UseLocalSystem) { return '' }
   $nl = [Environment]::NewLine
-  $serviceAccountXml = '  <serviceaccount>' + $nl +
-    '    <username>' + (Escape-Xml $ServiceAccountUser) + '</username>' + $nl +
-    '    <password>' + (Escape-Xml $ServiceAccountPassword) + '</password>' + $nl +
-    '    <allowservicelogon>true</allowservicelogon>' + $nl +
+  $username = if ($ServiceAccountUser) { $ServiceAccountUser } else { $VirtualAccount }
+  $passwordXml = if ($ServiceAccountUser) { '    <password>' + (Escape-Xml $ServiceAccountPassword) + '</password>' + $nl } else { '' }
+  $logonXml = if ($ServiceAccountUser) { '    <allowservicelogon>true</allowservicelogon>' + $nl } else { '' }
+  return '  <serviceaccount>' + $nl +
+    '    <username>' + (Escape-Xml $username) + '</username>' + $nl +
+    $passwordXml + $logonXml +
     '  </serviceaccount>'
 }
 
@@ -134,7 +158,7 @@ $caddyXml = @"
   <id>AIBJ-Caddy</id>
   <name>AIBJ Caddy</name>
   <description>AIBJ reverse proxy and release switcher.</description>
-  <executable>$(Escape-Xml $CaddyExe)</executable>
+  <executable>$(Escape-Xml $NodeExe)</executable>
   <arguments>$(Escape-Xml $caddyArguments)</arguments>
   <workingdirectory>$(Escape-Xml $ProjectRoot)</workingdirectory>
   <startmode>Automatic</startmode>
@@ -142,8 +166,11 @@ $caddyXml = @"
   <stoptimeout>$($stopTimeout)sec</stoptimeout>
   <onfailure action="restart" delay="10 sec" />
   <resetfailure>1 hour</resetfailure>
-  <logpath>$(Escape-Xml (Join-Path $LogDirectory 'caddy'))</logpath>
-  <log mode="roll" />
+  <logpath>$(Escape-Xml $caddyLogDirectory)</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
   <hidewindow>true</hidewindow>
 __SERVICE_ACCOUNT_XML__
 </service>
@@ -154,7 +181,7 @@ $watcherXml = @"
   <id>AIBJ-Watcher</id>
   <name>AIBJ Watcher</name>
   <description>AIBJ guarded active-release recovery watcher.</description>
-  <executable>$(Escape-Xml $pwsh)</executable>
+  <executable>$(Escape-Xml $NodeExe)</executable>
   <arguments>$(Escape-Xml $watcherArguments)</arguments>
   <workingdirectory>$(Escape-Xml $ProjectRoot)</workingdirectory>
   <startmode>Automatic</startmode>
@@ -163,14 +190,17 @@ $watcherXml = @"
   <stoptimeout>$($stopTimeout)sec</stoptimeout>
   <onfailure action="restart" delay="10 sec" />
   <resetfailure>1 hour</resetfailure>
-  <logpath>$(Escape-Xml (Join-Path $LogDirectory 'watcher'))</logpath>
-  <log mode="roll" />
+  <logpath>$(Escape-Xml $watcherLogDirectory)</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
   <hidewindow>true</hidewindow>
 __SERVICE_ACCOUNT_XML__
 </service>
 "@
-$caddyXml = $caddyXml.Replace('__SERVICE_ACCOUNT_XML__', $serviceAccountXml)
-$watcherXml = $watcherXml.Replace('__SERVICE_ACCOUNT_XML__', $serviceAccountXml)
+$caddyXml = $caddyXml.Replace('__SERVICE_ACCOUNT_XML__', (Get-ServiceAccountXml 'NT SERVICE\AIBJ-Caddy'))
+$watcherXml = $watcherXml.Replace('__SERVICE_ACCOUNT_XML__', (Get-ServiceAccountXml 'NT SERVICE\AIBJ-Watcher'))
 
 try {
   [xml]$caddyXml | Out-Null
@@ -185,9 +215,11 @@ Write-Host "Prepared WinSW service bundle: $OutputDirectory"
 Write-Host "Caddy:   $caddyWrapper install"
 Write-Host "Watcher: $watcherWrapper install"
 Write-Host "PowerShell: $pwsh"
-if ($ServiceAccountUser) {
+if ($UseLocalSystem) {
+  Write-Warning 'Service account: LocalSystem was explicitly requested. Prefer the default separate virtual accounts.'
+} elseif ($ServiceAccountUser) {
   Write-Host "Service account: $ServiceAccountUser"
 } else {
-  Write-Host 'Service account: LocalSystem (pass -ServiceAccountUser and -ServiceAccountPassword together to write a dedicated account into XML).'
+  Write-Host 'Service accounts: NT SERVICE\AIBJ-Caddy and NT SERVICE\AIBJ-Watcher (passwordless, separate low-privilege identities).'
 }
-Write-Host 'No service was installed or started. Configure the approved service account before running these commands.'
+Write-Host 'No service was installed or started. Apply and verify host permissions before installing or migrating services.'

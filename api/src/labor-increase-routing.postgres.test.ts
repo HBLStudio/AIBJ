@@ -43,7 +43,8 @@ test('real local and external increases retain their routes, full records, updat
       关联报价ID: 'rec-jewelry-original', 工费类型: '原始工费', 确认工费状态: '审核通过', 合同状态: '已下发' }
     const payload = { source: { origin, ...(orderId ? { production_order_id: orderId } : {}) }, fields }
     const orderPayload = { sku: '0', followerSku: '0', followerRequirements: '', productionRequirements: '生产资料', orderQuantity: 0,
-      productImages: [picture], cadImages: [], finalConfirmationImages: [], salePriceRmb: 0, customerVersionFee: '', supplier: '供应商' }
+      productImages: [picture], cadImages: [], finalConfirmationImages: [], salePriceRmb: 0, customerVersionFee: '', supplier: '供应商',
+      fields: { 采购下单完成的时间: 1760000000000 } }
     if (orderId) await db.query(`INSERT INTO production_orders(id,quote_id,quote_version,handler_union_id,payload,
       salesperson_union_id,sku,order_type,feishu_record_id,workflow_status) VALUES($1,$2,3,'follower',$3,'sales','0','大货',$4,'待合同下单')`,
     [orderId, originalJewelryQuote, orderPayload, productionRecordId])
@@ -103,6 +104,15 @@ test('real local and external increases retain their routes, full records, updat
       assert.deepEqual(tasks.map(r => r.job_type).sort(), external ? ['feishu.new_quote.create','feishu.production_order.create'] : [])
       const updated = await applyLaborAction(db, f.row, actor, 'update_labor', '', { roles: ['quoter'] })
       assert.equal(updated.laborType, '更新工费')
+      const afterUpdate = await snapshot(f.row.production_quote_id)
+      assert.equal(afterUpdate.quote.labor_status, '报价处理')
+      assert.equal(afterUpdate.quote.labor_type, '更新工费')
+      assert.equal(afterUpdate.quote.contract_status, '已撤回')
+      assert.equal(afterUpdate.contract.status, '已撤回')
+      if (hasOrder) {
+        assert.equal(afterUpdate.production.workflow_status, '工费确认中')
+        assert.equal(afterUpdate.production.payload.fields['采购下单完成的时间'], null)
+      }
       const updateJobs = (await db.query(`SELECT job_type FROM jobs WHERE payload->>'laborId'=$1`,[f.row.id])).rows
       assert.deepEqual(updateJobs.map(r=>r.job_type), external ? ['feishu.new_quote.update'] : [])
       assert.equal((await snapshot(f.row.production_quote_id)).quote.production_order_id, f.orderId)

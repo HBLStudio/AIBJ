@@ -8,7 +8,12 @@ COPY package.json package-lock.json ./
 COPY api/package.json api/package.json
 COPY worker/package.json worker/package.json
 COPY web/package.json web/package.json
-RUN npm ci --no-audit --no-fund
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --no-audit --no-fund \
+      --fetch-retries=5 \
+      --fetch-retry-factor=2 \
+      --fetch-retry-mintimeout=20000 \
+      --fetch-retry-maxtimeout=120000
 
 FROM dependencies AS build
 COPY tsconfig.json ./
@@ -17,7 +22,7 @@ COPY api ./api
 COPY worker ./worker
 COPY web ./web
 # Workspace commands avoid the Windows npm.cmd wrappers in the root scripts.
-RUN npm run build --workspace web \
+RUN npm run build:docker --workspace web \
     && npm run build --workspace api \
     && npm run build --workspace worker
 
@@ -28,13 +33,8 @@ COPY db/migrations ./db/migrations
 USER node
 CMD ["node", "node_modules/tsx/dist/cli.mjs", "scripts/migrate.ts"]
 
-FROM ${NODE_IMAGE} AS production-dependencies
-WORKDIR /app
-COPY package.json package-lock.json ./
-COPY api/package.json api/package.json
-COPY worker/package.json worker/package.json
-COPY web/package.json web/package.json
-RUN npm ci --omit=dev --no-audit --no-fund
+FROM dependencies AS production-dependencies
+RUN npm prune --omit=dev --no-audit --no-fund
 
 FROM ${NODE_IMAGE} AS runtime
 WORKDIR /app

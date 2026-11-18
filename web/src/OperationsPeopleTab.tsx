@@ -125,6 +125,7 @@ const employmentFilters: Array<{ id: PeopleEmploymentFilter; label: string }> = 
 ]
 
 export function OperationsPeopleTab({
+  active = true,
   users,
   userTotal,
   userPage,
@@ -152,6 +153,7 @@ export function OperationsPeopleTab({
   onUserPreviousPage,
   onUserNextPage,
 }: {
+  active?: boolean
   users: OperationsUser[]
   userTotal: number
   userPage: number
@@ -282,7 +284,7 @@ export function OperationsPeopleTab({
         return <tr key={user.unionId} className={`border-t border-[#edf1f2] ${dirty ? 'bg-[#f4fbf9]' : ''}`}>
           <td className={`px-4 py-3 ${user.isActive ? '' : 'opacity-60'}`}><PersonBadge person={user} size="xs" /></td>
           <td className="px-4 py-3">
-            <RolePicker
+            {active && <RolePicker
               ariaLabel={`${user.name}的角色`}
               value={draftRoles}
               disabled={saving}
@@ -293,7 +295,7 @@ export function OperationsPeopleTab({
                   [user.unionId]: workspaceScopesForRoles(currentDrafts[user.unionId] ?? user.workspaceScopes, next),
                 }))
               }}
-            />
+            />}
             <button type="button" aria-label={`${user.name}的工作台范围`} disabled={saving}
               onClick={() => setScopeUser(user)}
               className="mt-1.5 max-w-44 rounded px-1 py-1 text-left text-sm text-[#087f68] hover:bg-[#e8f4ef] focus-visible:outline-2 focus-visible:outline-[#087f68] disabled:opacity-50">
@@ -301,7 +303,7 @@ export function OperationsPeopleTab({
             </button>
           </td>
           <td className="px-4 py-3">
-            <PersonPicker
+            {active && <PersonPicker
               ariaLabel={`${user.name}的默认报价员`}
               value={draftQuoter}
               options={quoterOptionsFor(user, defaultQuoterOptions)}
@@ -309,7 +311,7 @@ export function OperationsPeopleTab({
               disabled={saving}
               compact
               onChange={(next) => setQuoterDrafts((currentDrafts) => ({ ...currentDrafts, [user.unionId]: next }))}
-            />
+            />}
           </td>
           <td className="px-4 py-3">
             <label className="inline-flex items-center gap-2 text-xs text-[#607078]"><input type="checkbox" aria-label={`${user.name}灰度启用`} checked={user.grayEnabled} disabled={saving} onChange={(event) => onToggleGrayEnabled(user, event.target.checked)} className="size-4 accent-[#087f68]" /><span>{user.grayEnabled ? '已启用' : '未启用'}</span></label>
@@ -319,14 +321,14 @@ export function OperationsPeopleTab({
       })}</tbody></table></div>}
       {userTotal > 0 && <footer className="flex items-center justify-between border-t border-[#edf1f2] px-4 py-2.5"><span className="text-xs text-[#607078]">共 {userTotal} 人 · 第 {userPage} / {userPageCount} 页{dirtySaves.length ? ` · 本页 ${dirtySaves.length} 人未保存` : ''}</span><div className="flex items-center gap-1"><button type="button" aria-label="上一页人员" disabled={userPage <= 1 || loading || saving} onClick={onUserPreviousPage} className="grid size-8 place-items-center rounded-md border border-[#dce5e6] bg-white text-[#607078] hover:border-[#8fbcb0] hover:text-[#087f68] disabled:cursor-not-allowed disabled:opacity-50"><ChevronLeft size={15} /></button><button type="button" aria-label="下一页人员" disabled={userPage >= userPageCount || loading || saving} onClick={onUserNextPage} className="grid size-8 place-items-center rounded-md border border-[#dce5e6] bg-white text-[#607078] hover:border-[#8fbcb0] hover:text-[#087f68] disabled:cursor-not-allowed disabled:opacity-50"><ChevronRight size={15} /></button></div></footer>}
     </section>
-    {scopeUser && <PersonnelWorkspaceScopeDialog
+    {active && scopeUser && <PersonnelWorkspaceScopeDialog
       name={scopeUser.name}
       roles={roleDrafts[scopeUser.unionId] ?? currentRoleCodes(scopeUser)}
       value={scopeDrafts[scopeUser.unionId] ?? currentWorkspaceScopes(scopeUser)}
       onClose={() => setScopeUser(null)}
       onApply={(value) => { setScopeDrafts((current) => ({ ...current, [scopeUser.unionId]: value })); setScopeUser(null) }}
     />}
-    {pendingSave && <ConfirmDialog
+    {active && pendingSave && <ConfirmDialog
       title={personSaveTitle(pendingSave)}
       message={personSaveMessage(pendingSave, defaultQuoterOptions)}
       confirmLabel="确认保存"
@@ -339,7 +341,7 @@ export function OperationsPeopleTab({
       }}
       onCancel={() => { if (!saving) setPendingSave(null) }}
     />}
-    {pendingDecision && <ConfirmDialog
+    {active && pendingDecision && <ConfirmDialog
       title={pendingDecision.decision === 'approve' ? '同意开通权限' : '拒绝权限申请'}
       message={pendingDecision.decision === 'approve'
         ? `将为 ${pendingDecision.request.applicantName} 开通「${pendingDecision.request.roleName}」，系统会写入本地角色。`

@@ -44,9 +44,8 @@ jobs:
       - name: Run quality gate
         run: npm.cmd run check
       - name: Run isolated publish and recovery drills
-        run: |
-          npm.cmd run drill:deployment:powershell
-          npm.cmd run drill:recovery
+        shell: pwsh
+        run: ./scripts/windows/Invoke-AIBJDeploymentDrills.ps1
 
   database:
     name: Disposable PostgreSQL critical verification
@@ -102,6 +101,8 @@ jobs:
         run: npm.cmd ci
       - name: Install Playwright Chromium
         run: npx.cmd playwright install chromium
+      - name: Verify old web page resources across cutover and expiry
+        run: node scripts/release-web-browser-drill.mjs
       - name: Run browser regression
         run: npm.cmd run test:e2e
       - name: Upload Playwright report

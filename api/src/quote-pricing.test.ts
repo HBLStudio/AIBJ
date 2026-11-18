@@ -657,6 +657,7 @@ test('confirming a silver price immediately replaces the current price and prese
   const client = {
     query: async (sql: string, values?: unknown[]) => {
       transactionQueries.push({ sql, values })
+      if (/FROM (auth_sessions|role_assignments)/.test(sql)) return pool.query(sql)
       if (sql.includes('INSERT INTO silver_price_periods')) {
         return { rows: [{ id: 'silver-price-id', price: '16.200000', effective_at: '2026-09-03T09:00:01.000Z', ended_at: null }], rowCount: 1 }
       }
@@ -698,6 +699,7 @@ test('silver price replay returns the original period without inserting again', 
   const period = { id: 'silver-price-idempotent', price: '16.200000', effective_at: '2026-09-03T09:00:01.000Z', ended_at: null }
   const client = {
     query: async (sql: string) => {
+      if (/FROM (auth_sessions|role_assignments)/.test(sql)) return pool.query(sql)
       if (sql.includes('FROM silver_price_requests')) return { rows: [{ owner_union_id: 'on_admin', price: '16.2', period_id: periodId }], rowCount: 1 }
       if (sql.includes('FROM silver_price_periods WHERE id')) return { rows: [period], rowCount: 1 }
       if (sql.includes('INSERT INTO silver_price_periods')) { periodInsertCount += 1; return { rows: [period], rowCount: 1 } }

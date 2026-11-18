@@ -213,7 +213,7 @@ test('backfills a missing target with the assigned or default quoter', () => {
   })
 })
 
-test('product field writeback keeps a quoter assigned after submit during the Feishu update', async () => {
+test('product field writeback reads the latest assigned quoter under the record lock', async () => {
   const originalFetch = globalThis.fetch
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
@@ -236,7 +236,11 @@ test('product field writeback keeps a quoter assigned after submit during the Fe
   let writtenPayload: { fields?: { 报价员?: unknown; 产品描述?: string } } | undefined
   const client = {
     async query(sql: string, values?: unknown[]) {
-      if (sql.includes('FOR UPDATE')) return { rows: [{ payload: latestPayload, version: 5 }], rowCount: 1 }
+      if (sql.includes('FOR UPDATE')) return { rows: [{ payload: latestPayload, version: 5, feishu_record_id: 'rec-copy' }], rowCount: 1 }
+      if (sql.includes('SELECT feishu_record_id, payload, version')) return {
+        rows: [{ payload: latestPayload, version: 5, feishu_record_id: 'rec-copy' }], rowCount: 1,
+      }
+      if (sql.includes('AS pending')) return { rows: [{ pending: false }], rowCount: 1 }
       if (sql.includes('UPDATE quotes SET payload')) {
         writtenPayload = values?.[1] as typeof writtenPayload
         return { rows: [], rowCount: 1 }
@@ -247,7 +251,7 @@ test('product field writeback keeps a quoter assigned after submit during the Fe
   }
   const pool = {
     query: async (sql: string) => {
-      if (sql.includes('SELECT feishu_record_id, payload, version')) {
+      if (sql.includes('SELECT feishu_record_id')) {
         return { rows: [{ feishu_record_id: 'rec-copy', payload: stalePayload, version: 3 }], rowCount: 1 }
       }
       return { rows: [], rowCount: 0 }

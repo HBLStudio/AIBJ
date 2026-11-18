@@ -62,6 +62,28 @@ test('batch final results body requires ids and at least one amount', () => {
     ok: false,
     error: 'invalid_labor_fields',
   })
+  assert.deepEqual(parseLaborBatchFinalResultsBody({ recordIds: ['labor-1'], supplier: '  供应商甲  ' }), {
+    ok: true,
+    recordIds: ['labor-1'],
+    amounts: {},
+    operation: 'set',
+    supplier: '供应商甲',
+  })
+  assert.deepEqual(parseLaborBatchFinalResultsBody({ recordIds: ['labor-1'], supplier: '供应商甲', finalPrice: 88 }), {
+    ok: true,
+    recordIds: ['labor-1'],
+    amounts: { finalPrice: 88 },
+    operation: 'set',
+    supplier: '供应商甲',
+  })
+  assert.deepEqual(parseLaborBatchFinalResultsBody({ recordIds: ['labor-1'], supplier: '  ' }), {
+    ok: false,
+    error: 'labor_batch_supplier_required',
+  })
+  assert.deepEqual(parseLaborBatchFinalResultsBody({ recordIds: ['labor-1'], supplier: null }), {
+    ok: false,
+    error: 'labor_batch_supplier_invalid',
+  })
 })
 
 test('batch final results add/sub adjusts each current amount', () => {
@@ -182,6 +204,185 @@ function mockPool(row: { labor_status: string | null; contract_status?: string |
   }
   return { pool: { connect: async () => client } as unknown as Pool, queries }
 }
+
+type SupplierPoolOptions = {
+  currentSupplier?: string | null
+  currentPurchaser?: string | null
+  laborType?: string | null
+  productionOrder?: 'labor' | 'none'
+  roster?: Array<Record<string, unknown>>
+}
+
+function supplierPool(options: SupplierPoolOptions = {}) {
+  let state = {
+    final_price: 10,
+    final_plate_fee: 2,
+    labor_status: '老板审核',
+    supplier_name: options.currentSupplier ?? '旧供应商',
+    purchaser_union_id: options.currentPurchaser ?? 'old-purchaser',
+    quoteUpdates: 0,
+    orderUpdates: 0,
+    laborSupplierUpdates: 0,
+    contractUpdates: 0,
+    outboxUpdates: 0,
+    audits: 0,
+    saves: 0,
+  }
+  let snapshot = structuredClone(state)
+  const queries: Array<{ sql: string; params?: unknown[] }> = []
+  const client = {
+    async query(sql: string, params: unknown[] = []) {
+      queries.push({ sql, params })
+      if (sql === 'BEGIN') snapshot = structuredClone(state)
+      else if (sql === 'ROLLBACK') state = snapshot
+      else if (sql === 'COMMIT' || sql.includes('pg_advisory_xact_lock')) {
+        // transaction boundary
+      } else if (sql.includes('SELECT DISTINCT po.id::text AS id')) {
+        return {
+          rows: options.productionOrder === 'labor' ? [{ id: 'production-1' }] : [],
+          rowCount: options.productionOrder === 'labor' ? 1 : 0,
+        }
+      } else if (sql.includes('SELECT po.id, po.payload->>\'workflowEntry\'')) {
+        return {
+          rows: options.productionOrder === 'labor' ? [{ id: 'production-1', workflow_entry: 'labor' }] : [],
+          rowCount: options.productionOrder === 'labor' ? 1 : 0,
+        }
+      } else if (sql.includes('SELECT id FROM production_orders WHERE id = $1 FOR UPDATE')) {
+        return { rows: [], rowCount: 1 }
+      } else if (sql.includes('FROM reference_records r')) {
+        return { rows: options.roster ?? [{
+          payload: { fields: { 供应商名称: '新供应商', 采购员: 'new-purchaser' } },
+          purchaser_union_id: 'new-purchaser',
+          purchaser_name: '新采购员',
+        }] }
+      } else if (sql.includes('FOR UPDATE OF pq, l')) {
+        return {
+          rows: [{
+            labor_status: state.labor_status,
+            labor_type: options.laborType ?? '原始工费',
+            contract_status: '未下发',
+            feishu_record_id: 'rec-labor-1',
+            production_quote_id: 'pq-1',
+            supplier_name: state.supplier_name,
+            purchaser_union_id: state.purchaser_union_id,
+            final_price: state.final_price,
+            final_plate_fee: state.final_plate_fee,
+            quoter_union_id: null,
+            payload: {},
+          }],
+          rowCount: 1,
+        }
+      } else if (sql.startsWith('UPDATE production_quotes')) {
+        state.quoteUpdates++
+        state.supplier_name = String(params[1])
+        state.purchaser_union_id = params[2] == null ? null : String(params[2])
+      } else if (sql.startsWith('UPDATE production_orders')) {
+        state.orderUpdates++
+      } else if (sql.includes('UPDATE labor_fee_confirmations SET snapshot')) {
+        state.laborSupplierUpdates++
+      } else if (sql.startsWith('UPDATE supplier_contracts')) {
+        state.contractUpdates++
+      } else if (sql.includes('UPDATE labor_fee_confirmations') && sql.includes('final_price = CASE')) {
+        if (params[1]) state.final_price = Number(params[2])
+        if (params[3]) state.final_plate_fee = Number(params[4])
+      } else if (sql.includes('INSERT INTO outbox_messages')) {
+        state.outboxUpdates++
+        return { rows: [{ id: 'outbox-1' }], rowCount: 1 }
+      } else if (sql.includes('INSERT INTO jobs')) {
+        return { rows: [], rowCount: 1 }
+      } else if (sql.includes('FOR UPDATE OF l')) {
+        return { rows: [{ feishu_record_id: 'rec-labor-1' }], rowCount: 1 }
+      } else if (sql.includes('COALESCE(MAX(version)')) {
+        return { rows: [{ version: state.saves + 1 }], rowCount: 1 }
+      } else if (sql.includes('INSERT INTO audit_logs')) {
+        state.audits++
+      } else if (sql.includes('INSERT INTO labor_save_records')) {
+        state.saves++
+      } else {
+        throw new Error(`Unexpected SQL: ${sql}`)
+      }
+      return { rows: [], rowCount: 1 }
+    },
+    release() {},
+  }
+  return {
+    pool: { connect: async () => client } as unknown as Pool,
+    state: () => state,
+    queries,
+  }
+}
+
+function supplierChange(amounts: { finalPrice?: number | null; finalPlateFee?: number | null } = {}, supplier = '新供应商') {
+  return { amounts, supplier } as never
+}
+
+test('batch supplier-only change updates all accurate linked labor data', async () => {
+  const db = supplierPool({ productionOrder: 'labor' })
+  await applyLaborBatchFinalResult(db.pool, laborRow(), { userId: 'user-boss' }, supplierChange())
+  assert.equal(db.state().quoteUpdates, 1)
+  assert.equal(db.state().orderUpdates, 1)
+  assert.equal(db.state().laborSupplierUpdates, 1)
+  assert.equal(db.state().contractUpdates, 1)
+  assert.equal(db.state().outboxUpdates, 1)
+  assert.equal(db.state().final_price, 10)
+  assert.equal(db.state().saves, 1)
+})
+
+test('batch supplier change without a production order still updates quote, labor and contract', async () => {
+  const db = supplierPool({ productionOrder: 'none' })
+  await applyLaborBatchFinalResult(db.pool, laborRow(), { userId: 'user-boss' }, supplierChange())
+  assert.equal(db.state().quoteUpdates, 1)
+  assert.equal(db.state().orderUpdates, 0)
+  assert.equal(db.state().laborSupplierUpdates, 1)
+  assert.equal(db.state().contractUpdates, 1)
+  assert.equal(db.state().outboxUpdates, 1)
+})
+
+test('same supplier skips duplicate supplier and outbox writes while amount still changes', async () => {
+  const db = supplierPool({ currentSupplier: '新供应商', productionOrder: 'labor' })
+  await applyLaborBatchFinalResult(
+    db.pool,
+    laborRow({ supplier_name: '新供应商' }),
+    { userId: 'user-boss' },
+    supplierChange({ finalPrice: 88 }),
+  )
+  assert.equal(db.state().quoteUpdates, 0)
+  assert.equal(db.state().orderUpdates, 0)
+  assert.equal(db.state().laborSupplierUpdates, 0)
+  assert.equal(db.state().contractUpdates, 0)
+  assert.equal(db.state().outboxUpdates, 0)
+  assert.equal(db.state().final_price, 88)
+})
+
+test('涨价工费 rejects batch supplier change before linked updates', async () => {
+  const db = supplierPool({ laborType: '涨价工费', productionOrder: 'labor' })
+  await assert.rejects(
+    () => applyLaborBatchFinalResult(db.pool, laborRow({ labor_type: '涨价工费' }), { userId: 'user-boss' }, supplierChange()),
+    /labor_batch_supplier_forbidden/,
+  )
+  assert.equal(db.state().quoteUpdates, 0)
+  assert.equal(db.state().orderUpdates, 0)
+  assert.equal(db.state().laborSupplierUpdates, 0)
+  assert.equal(db.state().contractUpdates, 0)
+  assert.equal(db.state().outboxUpdates, 0)
+  assert.equal(db.state().saves, 0)
+})
+
+test('invalid batch supplier rolls back the whole record', async () => {
+  const db = supplierPool({ productionOrder: 'labor', roster: [] })
+  await assert.rejects(
+    () => applyLaborBatchFinalResult(db.pool, laborRow(), { userId: 'user-boss' }, supplierChange({ finalPrice: 88 })),
+    /labor_batch_supplier_invalid/,
+  )
+  assert.equal(db.state().supplier_name, '旧供应商')
+  assert.equal(db.state().final_price, 10)
+  assert.equal(db.state().quoteUpdates, 0)
+  assert.equal(db.state().orderUpdates, 0)
+  assert.equal(db.state().laborSupplierUpdates, 0)
+  assert.equal(db.state().contractUpdates, 0)
+  assert.equal(db.state().outboxUpdates, 0)
+  assert.equal(db.state().saves, 0)
+})
 
 test('batch final results updates only provided local confirmation amounts', async () => {
   const { pool, queries } = mockPool({ labor_status: '老板审核', final_price: '10', final_plate_fee: '2' })

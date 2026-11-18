@@ -85,7 +85,7 @@ export async function applyProductionAction(
   let roles: Set<string> = await getProductionWorkspaceRoles(pool, session)
   if (!hasProductionWorkspaceAccess(roles)) throw Object.assign(new Error('production_workspace_forbidden'), { statusCode: 403 })
   if (!canActOnProductionOrder(roles)) throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
-  const currentKeys = await getProductionFieldActionKeys(pool, session, action)
+  let currentKeys = await getProductionFieldActionKeys(pool, session, action)
   if (!currentKeys.has(`production.${action}`)
     && !(await getProductionSameOwnerPolicy(pool, session, roles, currentKeys))?.actionKeys.has(`production.${action}`)) {
     throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
@@ -135,8 +135,17 @@ export async function applyProductionAction(
     )
     const row = locked.rows[0]
     if (!row || !canAccessTestRecord(row, session.unionId)) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
-    const access = await getProductionRecordFieldAccess(productionPolicyReader(client.query.bind(client)), session, roles,
-      row.salesperson_union_id, row.handler_union_id || payloadRecord(row.payload).handlerId as string | undefined, currentKeys)
+    const reader = productionPolicyReader(client.query.bind(client))
+    const authorizeLocked = async () => {
+      const currentRoles = await getProductionWorkspaceRoles(reader, session)
+      if (!hasProductionWorkspaceAccess(currentRoles) || !canActOnProductionOrder(currentRoles)) throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
+      currentKeys = await getProductionFieldActionKeys(reader, session, action)
+      const current = await getProductionRecordFieldAccess(reader, session, currentRoles,
+        row.salesperson_union_id, row.handler_union_id || payloadRecord(row.payload).handlerId as string | undefined, currentKeys)
+      if (!current.actionKeys.has(`production.${action}`)) throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
+      return current
+    }
+    const access = await authorizeLocked()
     roles = access.roles
     if (!access.actionKeys.has(`production.${action}`)) throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
     if (action === 'withdraw_submission' && !roles.has('super_admin')) {
@@ -219,6 +228,7 @@ export async function applyProductionAction(
     assertProductionVoidMode(state, action, input, typeof payload.handlerId === 'string' ? payload.handlerId : undefined)
     if (action === 'void' && productionCanDirectVoid(state)) {
       const result = await deleteDirectlyVoidedProductionOrder(client, row, session)
+      await authorizeLocked()
       await client.query('COMMIT')
       return result
     }
@@ -359,6 +369,7 @@ export async function applyProductionAction(
         throw Object.assign(new Error('production_order_notification_failed', { cause }), { statusCode: 503 })
       }
     }
+    await authorizeLocked()
     await client.query('COMMIT')
     return { id: orderId, deleted: false, ...column, ...(copiedOrderId ? { copiedOrderId } : {}) }
   } catch (error) {

@@ -2,12 +2,14 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Pool } from 'pg'
 import { applyLaborBatchFinalResult, parseLaborBatchFinalResultsBody } from './labor-batch-final-results.js'
+import { ensureLaborBatchFinalRequest } from './labor-batch-final-requests.js'
 import type { LaborQueryRow } from './labor-workspace-access.js'
 
 // Only SQL persistence is simulated; amount calculation, transactions, audit and receipts run production code.
 function database() {
   let state = {
     final_price: 10, final_plate_fee: 2, labor_status: '老板审核',
+    supplier_name: '旧供应商', supplier_writes: 0, outbox_writes: 0,
     requests: {} as Record<string, { actor_union_id: string; request_hash: string }>,
     receipts: {} as Record<string, unknown>, audits: 0, saves: 0,
   }
@@ -19,6 +21,8 @@ function database() {
       if (sql === 'BEGIN') snapshot = structuredClone(state)
       else if (sql === 'ROLLBACK') state = snapshot
       else if (sql === 'COMMIT' || sql.includes('pg_advisory_xact_lock')) { /* transaction boundary */ }
+      else if (sql.includes('SELECT DISTINCT po.id::text AS id')) return { rows: [] }
+      else if (sql.includes('SELECT po.id, po.payload->>\'workflowEntry\'')) return { rows: [] }
       else if (sql.includes('INSERT INTO labor_batch_final_requests')) {
         state.requests[String(params[0])] ??= { actor_union_id: String(params[1]), request_hash: String(params[2]) }
       } else if (sql.includes('FROM labor_batch_final_requests')) {
@@ -29,7 +33,38 @@ function database() {
         const result = state.receipts[`${params[0]}:${params[1]}`]
         return { rows: result ? [{ result }] : [] }
       } else if (sql.includes('FOR UPDATE OF pq, l')) {
-        return { rows: [{ ...state, production_quote_id: 'pq-1', contract_status: '未下发', feishu_record_id: null }] }
+        return {
+          rows: [{
+            ...state,
+            production_quote_id: 'pq-1',
+            contract_status: '未下发',
+            labor_type: '原始工费',
+            purchaser_union_id: 'old-purchaser',
+            feishu_record_id: 'rec-labor-1',
+          }],
+        }
+      } else if (sql.includes('FROM reference_records r')) {
+        return {
+          rows: [{
+            payload: { fields: { 供应商名称: '供应商甲', 采购员: 'new-purchaser' } },
+            purchaser_union_id: 'new-purchaser',
+            purchaser_name: '新采购员',
+          }],
+        }
+      } else if (sql.startsWith('UPDATE production_quotes')) {
+        state.supplier_name = String(params[1])
+        state.supplier_writes++
+      } else if (sql.includes('UPDATE production_orders')) {
+        // This fixture has no production order.
+      } else if (sql.includes('UPDATE labor_fee_confirmations SET snapshot')) {
+        state.supplier_writes++
+      } else if (sql.includes('UPDATE supplier_contracts')) {
+        state.supplier_writes++
+      } else if (sql.includes('INSERT INTO outbox_messages')) {
+        state.outbox_writes++
+        return { rows: [{ id: 'outbox-1' }], rowCount: 1 }
+      } else if (sql.includes('INSERT INTO jobs')) {
+        return { rows: [], rowCount: 1 }
       } else if (sql.includes('UPDATE labor_fee_confirmations')) {
         if (params[1]) state.final_price = Number(params[2])
         if (params[3]) state.final_plate_fee = Number(params[4])
@@ -51,7 +86,7 @@ function database() {
   }
 }
 
-const row = { id: 'labor-1', fields: {}, labor_status: '老板审核' } as LaborQueryRow
+const row = { id: 'labor-1', production_quote_id: 'pq-1', fields: {}, labor_status: '老板审核' } as LaborQueryRow
 const session = { userId: 'user-1', unionId: 'union-1' }
 const request = { requestId: 'batch-operation-1', recordIds: ['labor-1'], unionId: 'union-1' }
 
@@ -112,6 +147,48 @@ test('request key is validated while old unkeyed requests remain accepted', () =
     })
   }
   assert.equal(parseLaborBatchFinalResultsBody({ recordIds: ['labor-1'], finalPrice: 1 }).ok, true)
+})
+
+test('supplier participates in the request hash and changed supplier is rejected before a second write', async () => {
+  const stored = new Map<string, { actor_union_id: string; request_hash: string }>()
+  const inserts: unknown[][] = []
+  const client = {
+    async query(sql: string, params: unknown[] = []) {
+      if (sql.includes('INSERT INTO labor_batch_final_requests')) {
+        inserts.push(params)
+        const requestId = String(params[0])
+        if (!stored.has(requestId)) stored.set(requestId, { actor_union_id: String(params[1]), request_hash: String(params[2]) })
+      }
+      if (sql.includes('FROM labor_batch_final_requests')) {
+        const value = stored.get(String(params[0]))
+        return { rows: value ? [value] : [] }
+      }
+      return { rows: [] }
+    },
+  }
+  const request = { requestId: 'supplier-hash-1', recordIds: ['labor-1'], unionId: 'union-1' }
+  await ensureLaborBatchFinalRequest(client, request, {}, 'set', '供应商甲')
+  await assert.rejects(
+    () => ensureLaborBatchFinalRequest(client, request, {}, 'set', '供应商乙'),
+    /labor_batch_request_conflict/,
+  )
+  assert.equal(inserts.length, 2)
+  assert.notEqual(inserts[0]?.[2], inserts[1]?.[2])
+})
+
+test('replaying the same supplier body returns the original receipt without repeating linked writes', async () => {
+  const db = database()
+  const supplierRequest = { ...request, requestId: 'supplier-replay-1' }
+  const change = { amounts: {}, supplier: '供应商甲' } as never
+  const first = await applyLaborBatchFinalResult(db.pool, row, session, change, 'set', ['boss'], supplierRequest)
+  db.state().labor_status = '审核通过'
+  const second = await applyLaborBatchFinalResult(db.pool, row, session, change, 'set', ['boss'], supplierRequest)
+  assert.deepEqual(second, first)
+  assert.equal(db.state().supplier_name, '供应商甲')
+  assert.equal(db.state().supplier_writes, 3)
+  assert.equal(db.state().outbox_writes, 1)
+  assert.equal(db.state().audits, 1)
+  assert.equal(db.state().saves, 1)
 })
 
 test('a keyed alias preserves the caller record ID while deduplicating on the canonical labor row', async () => {

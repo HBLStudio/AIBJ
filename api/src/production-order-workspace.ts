@@ -21,8 +21,7 @@ productionIsVoid,
 productionWorkspaceVisibleSql
 } from '../../shared/production-order-workflow.js'
 import { getSessionUser } from './feishu-auth.js'
-import { FEISHU_MEDIA_CACHE_CONTROL, downloadCachedFeishuMedia } from './feishu-media-cache.js'
-import { sendAuthorizedImage } from './authorized-image-response.js'
+import { registerProductionMediaRoute } from './production-order-media.js'
 import { getPolicyActionKeys } from './permission-policies.js'
 import {
 applyProductionVisibility,
@@ -35,7 +34,6 @@ import { applyProductionAction } from './production-order-actions.js'
 import {
 firstProductionImage,
 productionAttachmentImages,
-productionImageKeys,
 productionListSku,
 productionListOutcome,
 productionListStatus,
@@ -43,7 +41,6 @@ productionListStatus,
 import { registerProductionListRoutes } from './production-order-list-routes.js'
 import { registerProductionMediaTaskRoutes } from './production-media-tasks.js'
 import { notifyProductionAction } from './production-order-notifications.js'
-import { readStoredFileAsset } from './stored-file-asset.js'
 import { productionDetailActionCapabilities, productionDetailFieldPermissions, productionDetailPayloadForRole } from './production-order-detail.js'
 import { productionActorOwnsBothFields, productionMabangNumberEditable } from '../../shared/production-field-editing.js'
 import { canSeeProductionConfirmedLaborFee } from '../../shared/production-list-fields.js'
@@ -281,36 +278,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     }
   })
 
-  app.get<{ Params: { orderId: string; fileToken: string } }>('/api/production-workspace/:orderId/images/:fileToken', async (request, reply) => {
-    const session = await getSessionUser(request, config, pool)
-    if (!session) return reply.code(401).send({ error: 'unauthenticated' })
-    if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
-    const roles = await getProductionWorkspaceRoles(pool, session)
-    if (!hasProductionWorkspaceAccess(roles)) return reply.code(403).send({ error: 'production_workspace_forbidden' })
-    const fileToken = request.params.fileToken?.trim() ?? ''
-    if (!fileToken || fileToken.length > 500) return reply.code(404).send({ error: 'feishu_attachment_not_found' })
-    const conditions = ['po.deleted_at IS NULL', 'po.id = $1', productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY)]
-    const values: Array<string | number | string[]> = [request.params.orderId]
-    applyProductionVisibility(conditions, values, roles, session.unionId)
-    const result = await pool.query<{ payload: unknown }>(
-      `SELECT po.payload FROM production_orders po WHERE ${conditions.join(' AND ')} LIMIT 1`,
-      values,
-    )
-    const payload = result.rows[0]?.payload
-    if (!payload || !productionImageKeys(payload).has(fileToken)) return reply.code(404).send({ error: 'feishu_attachment_not_found' })
-    try {
-      const sourceStartedAt = performance.now()
-      const local = await readStoredFileAsset(pool, config, fileToken)
-      if (local) {
-        return sendAuthorizedImage(request, reply, config, local, 'private, max-age=300', sourceStartedAt)
-      }
-      const media = await downloadCachedFeishuMedia(config, fileToken)
-      return sendAuthorizedImage(request, reply, config, media, FEISHU_MEDIA_CACHE_CONTROL, sourceStartedAt)
-    } catch (error) {
-      request.log.error({ err: error, orderId: request.params.orderId }, 'Production order image download failed')
-      return reply.code(404).send({ error: 'feishu_attachment_not_found' })
-    }
-  })
+  await registerProductionMediaRoute(app, config, pool)
 
   app.post<{ Params: { orderId: string }; Body: unknown }>('/api/production-workspace/:orderId/actions', async (request, reply) => {
     const session = await getSessionUser(request, config, pool)

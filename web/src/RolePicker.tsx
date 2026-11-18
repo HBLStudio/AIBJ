@@ -35,7 +35,7 @@ export function RolePicker({
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { setOpen(false); triggerRef.current?.focus() } }
     window.addEventListener('mousedown', close)
     window.addEventListener('keydown', escape)
-    menuRef.current?.querySelector<HTMLInputElement>('input')?.focus()
+    menuRef.current?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true })
     return () => { window.removeEventListener('mousedown', close); window.removeEventListener('keydown', escape) }
   }, [open])
   useLayoutEffect(() => {

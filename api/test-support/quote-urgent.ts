@@ -81,7 +81,14 @@ export async function createQuoteUrgentFixture(t: TestContext, connectionString:
       if (sql.includes('FROM permission_policies')) return { rows: allowed ? [{ '?column?': 1 }] : [] }
       return db.query(sql, values)
     },
-    connect: () => db.connect(),
+    connect: async () => {
+      const client = await db.connect()
+      return {
+        query: (sql: string, values?: unknown[]) => /FROM (auth_sessions|role_assignments|permission_policies)/.test(sql)
+          ? pool.query(sql, values) : client.query(sql, values),
+        release: () => client.release(),
+      }
+    },
   } as unknown as Pool
   const app = await buildApp(loadConfig({
     NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8790', AUTH_SESSION_COOKIE: 'test_session',

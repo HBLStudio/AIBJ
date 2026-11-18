@@ -20,6 +20,7 @@ function fixture(options: {
   const calls: Array<{ sql: string; params?: unknown[] }> = []
   const client = { query: async (sql: string, params?: unknown[]) => {
     calls.push({ sql, params })
+    if (sql.includes('SELECT DISTINCT r.code')) return { rows: [{ code: options.role ?? 'order_follower' }] }
     if (sql.includes('SELECT po.id, po.feishu_record_id')) return { rows: [{ ...order, ...options.order, labor_status: options.laborStatus ?? options.order?.labor_status ?? '报价处理', labor_review_submitted: options.laborReviewSubmitted ?? options.order?.labor_review_submitted ?? false }] }
     if (sql.includes('SELECT pq.id, pq.labor_status')) return { rows: Array.from({ length: options.quoteCount ?? 1 }, (_, i) => ({
       id: 'pq-' + i, labor_status: options.lockedLaborStatus ?? options.laborStatus ?? options.order?.labor_status as string | undefined ?? '报价处理', contract_status: options.contractStatus ?? '未下发',

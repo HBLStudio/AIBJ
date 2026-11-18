@@ -29,5 +29,11 @@ export async function lockLaborDetailTarget(
   )
   const target = current.rows[0]
   if (!target || !canAccessTestRecord(target, unionId)) throw new Error('labor_status_changed')
+  // Detail writers authorize after this helper. Include the final detail lock
+  // so no later wait can outlive that authorization decision.
+  await client.query(
+    'SELECT labor_fee_confirmation_id FROM labor_detail_sets WHERE labor_fee_confirmation_id = $1 FOR UPDATE',
+    [row.id],
+  )
   return target
 }

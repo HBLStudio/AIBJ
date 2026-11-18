@@ -1,6 +1,6 @@
 param(
   [string]$ProjectRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
-  [string]$ServiceAccount = '.\\AIBJService',
+  [string]$ServiceAccount = '',
   [string]$CaddyExe = 'caddy.exe',
   [string]$NodeExe = 'node.exe',
   [string]$PowerShellExe = 'pwsh.exe',
@@ -51,7 +51,9 @@ Write-Host 'Review these production commands before registering services with yo
 Write-Host "Build:  $npmCommand run build      (working directory: $ProjectRoot)"
 Write-Host "Caddy:  $caddyCommand run --config $caddyConfigArgument --adapter caddyfile"
 Write-Host "Watch:  $pwshCommand -NoProfile -ExecutionPolicy Bypass -File $watcherArgument -CaddyExe $caddyCommand -NodeExe $nodeArgument -CaddyConfigPath $caddyConfigArgument -LogDirectory $logDirectoryArgument -SiteAddress $siteAddressCommand -DrainTimeoutSeconds $DrainTimeoutSeconds"
-Write-Host "Service account: $ServiceAccount"
+if ($ServiceAccount) { Write-Host "Explicit custom service account: $ServiceAccount" }
+else { Write-Host 'Default separate virtual accounts: NT SERVICE\AIBJ-Caddy and NT SERVICE\AIBJ-Watcher.' }
+Write-Host 'Prepare-AIBJWinSWServices.ps1 writes these passwordless accounts by default. Back up and verify host access with Protect-AIBJHostPermissions.ps1 before migration.'
 Write-Host "Service log directory: $logDirectory"
 Write-Host 'The watcher only invokes guarded active-release recovery; Publish-AIBJ.ps1 remains the only release cutover entrypoint.'
 Write-Host 'The API is configured to listen on 127.0.0.1 only. Configure Sakura FRP separately.'

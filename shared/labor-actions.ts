@@ -220,7 +220,14 @@ export function laborTransition(
   }
   if (action === 'return') return { laborStatus: '退回报价' }
   if (action === 'return_to_follower') return { laborStatus: '退回跟单' }
-  if (action === 'update_labor') return { laborStatus: '报价处理', laborType: '更新工费' }
+  if (action === 'update_labor') {
+    return {
+      laborStatus: '报价处理',
+      laborType: '更新工费',
+      contractStatus: '已撤回',
+      clearExportedAt: true,
+    }
+  }
   return null
 }
 

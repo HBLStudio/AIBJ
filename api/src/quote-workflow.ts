@@ -1,6 +1,6 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { randomUUID } from 'node:crypto'
-import type { Pool } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
 import { quotePublicRef } from '../../shared/job-labels.js'
@@ -34,12 +34,37 @@ function clean(value: unknown, max = 2000) {
   return typeof value === 'string' ? value.trim().slice(0, max) : ''
 }
 
+class WorkflowAccessError extends Error {
+  constructor(message: string, readonly statusCode: number) { super(message) }
+}
+
+async function authorizeLockedWorkflow(
+  client: PoolClient, request: FastifyRequest, config: AppConfig,
+  previous: NonNullable<Awaited<ReturnType<typeof getSessionUser>>>,
+  quote: Parameters<typeof quoteBelongsToScope>[2] | null, action: WorkflowAction, policy: string,
+  checkWriteAccess = true,
+) {
+  const session = await getSessionUser(request, config, client)
+  if (!session || session.userId !== previous.userId || session.unionId !== previous.unionId) {
+    throw new WorkflowAccessError('unauthenticated', 401)
+  }
+  if (!await hasPolicyAction(client as unknown as Pool, session, 'quotation', policy)) {
+    throw new WorkflowAccessError('quote_action_forbidden', 403)
+  }
+  const scope = quoteWorkflowScope(await getQuoteScope(client, session))
+  if (quote && !await quoteBelongsToScope(client, scope, quote)) throw new WorkflowAccessError('quote_not_found', 404)
+  if (checkWriteAccess && quote && action !== 'submit_review' && action !== 'urgent' && !await quoteCanWrite(client, scope, quote)) {
+    throw new WorkflowAccessError('quote_action_read_only', 403)
+  }
+  return session
+}
+
 export async function registerQuoteWorkflowRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
   await registerQuoteWorkflowPreviewRoutes(app, config, pool)
 
 
   app.post<{ Params: { recordId: string }; Body: ActionBody }>('/api/quotes/:recordId/actions', async (request, reply) => {
-    const session = await getSessionUser(request, config, pool)
+    let session = await getSessionUser(request, config, pool)
     if (!session) return reply.code(401).send({ error: 'unauthenticated' })
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     const parsedBody = actionBodySchema.safeParse(request.body ?? {})
@@ -64,10 +89,15 @@ export async function registerQuoteWorkflowRoutes(app: FastifyInstance, config: 
     const commentId = reason ? randomUUID() : null
     try {
       await client.query('BEGIN')
-      const locked = await client.query<{ status: string; payload: Record<string, unknown>; version: number; urgent_at: Date | string | null }>(
-        'SELECT status, payload, version, urgent_at FROM quotes WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [quote.id],
+      const locked = await client.query<{ status: string; payload: Record<string, unknown>; version: number; urgent_at: Date | string | null; owner_id: string | null }>(
+        'SELECT status, payload, version, urgent_at, owner_id FROM quotes WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [quote.id],
       )
       const current = locked.rows[0]
+      if (current && action !== 'submit_review' && action !== 'urgent') {
+        await client.query('SELECT quoter_union_id FROM quote_quoter_access WHERE quote_id = $1 FOR UPDATE', [quote.id])
+      }
+      const currentQuote = current ? { ...quote, ...current } : null
+      session = await authorizeLockedWorkflow(client, request, config, session, currentQuote, action, transition.policy)
       if (current && !canAccessTestRecord(current, session.unionId)) {
         await client.query('ROLLBACK')
         return reply.code(404).send({ error: 'quote_not_found' })
@@ -102,6 +132,7 @@ export async function registerQuoteWorkflowRoutes(app: FastifyInstance, config: 
         }
       }
       if (action === 'urgent') {
+        session = await authorizeLockedWorkflow(client, request, config, session, currentQuote, action, transition.policy)
         await client.query('UPDATE quotes SET urgent_at = now(), updated_at = now() WHERE id = $1', [quote.id])
         await client.query(
           `INSERT INTO audit_logs (id, actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source)
@@ -121,6 +152,7 @@ export async function registerQuoteWorkflowRoutes(app: FastifyInstance, config: 
           tableId: config.FEISHU_QUOTE_TABLE_ID ?? '',
           action: 'updated',
         })])
+        session = await authorizeLockedWorkflow(client, request, config, session, currentQuote, action, transition.policy)
         await client.query('COMMIT')
         const recipientUnionId = quote.quoter_union_id || personUnionId(parseQuotePayload(current.payload).fields.报价员)
         await enqueueQuoteUrgentNotifications(pool, {
@@ -188,6 +220,10 @@ export async function registerQuoteWorkflowRoutes(app: FastifyInstance, config: 
         await snapshotAutoSilverPriceIfNeeded(client, payload.fields)
         await snapshotGoldPriceIfNeeded(client, quote.id, payload.fields)
       }
+      // Return/transfer deliberately revoke the actor's old write grant. Its row
+      // was locked and validated before those changes; keep checking live
+      // identity/action/scope without rejecting that action's own grant update.
+      session = await authorizeLockedWorkflow(client, request, config, session, currentQuote, action, transition.policy, false)
       payload.fields = { ...payload.fields, 业务状态: quoteStatusLabels[transition.to] ?? '业务确认' }
       const reviewSubmittedSql = action === 'submit_review' ? ', review_submitted_at = now()' : ''
       await client.query(
@@ -292,10 +328,12 @@ export async function registerQuoteWorkflowRoutes(app: FastifyInstance, config: 
         tableId: config.FEISHU_QUOTE_TABLE_ID ?? '',
         action: 'updated',
       })])
+      session = await authorizeLockedWorkflow(client, request, config, session, currentQuote, action, transition.policy, false)
       await client.query('COMMIT')
       return { ok: true, action, status: transition.to, commentId, auditId, saveRecordId }
     } catch (error) {
       await client.query('ROLLBACK').catch((rollbackError) => request.log.error({ err: rollbackError, quoteId: quote.id, action }, 'Quote workflow rollback failed'))
+      if (error instanceof WorkflowAccessError) return reply.code(error.statusCode).send({ error: error.message })
       request.log.error({ err: error, quoteId: quote.id, action }, 'Quote workflow action failed')
       return reply.code(500).send({ error: 'quote_action_failed' })
     } finally {

@@ -124,6 +124,8 @@ test('labor transitions and Feishu fields never include final prices', () => {
   assert.deepEqual(laborTransition('update_labor', { laborStatus: '审核通过', laborType: '原始工费' }), {
     laborStatus: '报价处理',
     laborType: '更新工费',
+    contractStatus: '已撤回',
+    clearExportedAt: true,
   })
   assert.equal(laborTransition('save', { laborStatus: '报价处理' }), null)
   assert.equal(laborTransition('increase_labor', { laborStatus: '审核通过' }), null)
@@ -186,7 +188,13 @@ function laborRow(overrides: Partial<LaborQueryRow> = {}): LaborQueryRow {
   }
 }
 
-function mockPool(row: LaborQueryRow, options?: { bossSaved?: boolean; withdrawnFrom?: string; lockedQuoterUnionId?: string; currentRoles?: string[] }) {
+function mockPool(row: LaborQueryRow, options?: {
+  bossSaved?: boolean
+  withdrawnFrom?: string
+  previouslyIssued?: boolean
+  lockedQuoterUnionId?: string
+  currentRoles?: string[]
+}) {
   const queries: Array<{ sql: string; params?: unknown[] }> = []
   const client = {
     async query(sql: string, params?: unknown[]) {
@@ -220,8 +228,9 @@ function mockPool(row: LaborQueryRow, options?: { bossSaved?: boolean; withdrawn
       }
       if (sql.includes('SELECT EXISTS')) return { rows: [{ saved: options?.bossSaved === true }], rowCount: 1 }
       if (sql.includes('FROM labor_fee_confirmations l') && sql.includes('LIMIT 1')) return { rows: [row] }
-      if (sql.includes("action = 'labor.withdraw_approval'")) {
-        return { rows: options?.withdrawnFrom ? [{ contract_status: options.withdrawnFrom }] : [], rowCount: options?.withdrawnFrom ? 1 : 0 }
+      if (sql.includes("action IN ('labor.withdraw_approval', 'labor.update_labor')")) {
+        const contractStatus = options?.withdrawnFrom ?? (options?.previouslyIssued ? '已下发' : null)
+        return { rows: contractStatus ? [{ contract_status: contractStatus }] : [], rowCount: contractStatus ? 1 : 0 }
       }
       if (sql.includes('FOR UPDATE OF l')) return { rows: [{ feishu_record_id: row.feishu_record_id }], rowCount: 1 }
       if (sql.includes('FROM production_orders') && sql.includes('feishu_record_id')) {
@@ -310,7 +319,7 @@ test('approve of a dispatched contract marks 已变更', async () => {
   assert.equal(typeof fields['老板已确认的时间'], 'number')
 })
 
-test('update_labor returns the original record to 报价处理 as 更新工费', async () => {
+test('update_labor returns the original record to 报价处理 as 更新工费 and marks the contract withdrawn', async () => {
   const row = laborRow({ labor_status: '审核通过', labor_type: '原始工费' })
   const { pool, queries } = mockPool(row)
   const result = await applyLaborAction(
@@ -321,15 +330,41 @@ test('update_labor returns the original record to 报价处理 as 更新工费',
     '',
     { roles: ['quoter'] },
   )
-  assert.deepEqual(result, { status: '报价处理', laborType: '更新工费', contractStatus: '未下发', urgentAt: null })
+  assert.deepEqual(result, { status: '报价处理', laborType: '更新工费', contractStatus: '已撤回', urgentAt: null })
   const productionUpdate = queries.find(({ sql }) => sql.includes('UPDATE production_quotes'))
   assert.equal(productionUpdate?.params?.[1], '报价处理')
   assert.equal(productionUpdate?.params?.[2], '更新工费')
   const fields = JSON.parse(String(productionUpdate?.params?.[4] ?? '{}')) as Record<string, string | number>
-  assert.deepEqual(fields, { 确认工费状态: '报价处理', 工费类型: '更新工费' })
+  assert.deepEqual(fields, { 确认工费状态: '报价处理', 工费类型: '更新工费', 合同状态: '已撤回', 合同导出时间: null })
   assert.equal('老板已确认的时间' in fields, false)
+  assert.equal(queries.some(({ sql, params }) => sql.includes('UPDATE supplier_contracts') && params?.[1] === '已撤回'), true)
+  assert.equal(
+    queries.some(({ sql, params }) => sql.includes('UPDATE production_orders') && sql.includes('SET workflow_status = $2') && params?.[1] === '工费确认中'),
+    true,
+  )
+  assert.equal(
+    JSON.parse(String(queries.find(({ sql }) => sql.includes('UPDATE production_orders') && sql.includes("'{fields}'"))?.params?.[1] ?? '{}'))['采购下单完成的时间'],
+    null,
+  )
   const outbox = queries.find(({ sql }) => sql.includes('INSERT INTO outbox_messages'))
   assert.match(String(outbox?.params?.[3]), /^feishu\.new_quote\.status:labor-1:update_labor:审核通过:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+})
+
+test('approve after update_labor of an issued contract marks it 已变更', async () => {
+  const row = laborRow({ labor_status: '老板审核', contract_status: '已撤回' })
+  const { pool, queries } = mockPool(row, { previouslyIssued: true })
+  const result = await applyLaborAction(
+    pool,
+    row,
+    { userId: 'user-boss', unionId: 'on-boss', name: '老板' },
+    'approve',
+    '',
+  )
+  assert.equal(result.contractStatus, '已变更')
+  assert.equal(
+    queries.some(({ sql }) => sql.includes("action IN ('labor.withdraw_approval', 'labor.update_labor')")),
+    true,
+  )
 })
 
 for (const externalId of [null, '', '   ']) test(`updating local labor with ${JSON.stringify(externalId)} external link reuses the original record without external work`, async () => {

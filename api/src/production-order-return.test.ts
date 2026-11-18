@@ -28,6 +28,7 @@ function fixture(options: { role?: string; order?: Record<string, unknown>; fail
   const client = {
     async query(sql: string, params?: unknown[]) {
       calls.push({ sql, params })
+      if (sql.includes('SELECT DISTINCT r.code')) return { rows: params?.[2] !== 'production.return_to_step' || role !== 'production_reader' ? [{ code: role }] : [] }
       if (sql.includes('SELECT po.id, po.feishu_record_id')) return { rows: [order] }
       if (options.failUpdate && sql.startsWith('UPDATE production_orders')) throw new Error('database_temporarily_unavailable')
       if (sql.includes('INSERT INTO audit_logs')) return { rows: [{ id: 'audit-return' }] }

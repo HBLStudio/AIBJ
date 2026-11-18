@@ -29,6 +29,14 @@ export default tseslint.config(
     },
   },
   {
+    files: ['scripts/log-archive.mjs'],
+    rules: {
+      // The log file may disappear between a failed append and the partial-size probe.
+      // In that race, zero partial bytes is the intentional result.
+      'no-empty': ['error', { allowEmptyCatch: true }],
+    },
+  },
+  {
     files: ['**/*.{ts,tsx}'],
     rules: {
       'no-undef': 'off',

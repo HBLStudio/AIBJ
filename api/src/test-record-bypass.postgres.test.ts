@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createHash } from 'node:crypto'
 import multipart from '@fastify/multipart'
 import { makePng } from '../../shared/test-image-bytes.js'
 import { registerLegacyRecordRoutes } from './legacy-record-routes.js'
@@ -12,6 +13,23 @@ import { sendLaborSubmitReviewNotification, sendLaborUrgentNotification, sendLab
 import { writeNotification } from './notification-writer.js'
 import { handleNotificationJob } from '../../worker/src/notification-jobs.js'
 import { bypassFixture, marked, other, owner, postgresOnly, seedExports, seedRecords, uuid } from '../test-helpers/test-record-bypass.js'
+
+async function grantArchiveRead(client: Parameters<typeof seedRecords>[0]) {
+  // These cases test isolation after ordinary reading access is authorized.
+  // Operations permission alone no longer authorizes the saved business file.
+  await client.query(`INSERT INTO permission_policies(role_code,workspace,action_key,effect)
+    VALUES('super_admin','contract','workspace.access','allow')`)
+  await client.query("UPDATE production_quotes SET labor_status='审核通过'")
+  // The shared legacy fixture predates archive content identity checks. Clone
+  // the migrated asset structure locally rather than inventing a new column.
+  await client.query(`ALTER TABLE file_assets RENAME TO old_archive_file_assets;
+    CREATE TEMP TABLE file_assets (LIKE public.file_assets INCLUDING DEFAULTS)`)
+  const bytes = Buffer.from('private-test-archive')
+  await client.query(`INSERT INTO file_assets(id,storage_path,content_type,original_name,byte_size,sha256,access_scope,deleted_at)
+    SELECT id,storage_path,COALESCE(content_type,'application/octet-stream'),COALESCE(original_name,'归档.xlsx'),
+      $1,$2,'contract_export',deleted_at FROM old_archive_file_assets`,
+  [bytes.length, createHash('sha256').update(bytes).digest('hex')])
+}
 
 test('ordinary operations searches exclude marked quotes, labor and contracts even for the owner', postgresOnly, async t => {
   const { client, request } = await bypassFixture(t)
@@ -57,6 +75,7 @@ test('archive list totals, pages and searches exclude a whole mixed batch for ev
 test('direct archive bytes are available only to the real owner when any item is test, including deleted contracts', postgresOnly, async t => {
   const { client, request } = await bypassFixture(t)
   await seedRecords(client); await seedExports(client)
+  await grantArchiveRead(client)
   assert.equal((await request(`/api/admin/exports/${uuid(61)}/file`)).statusCode, 404)
   const mine = await request(`/api/admin/exports/${uuid(61)}/file`, owner)
   assert.equal(mine.statusCode, 200, mine.body)
@@ -77,6 +96,7 @@ test('a formal contract timeline cannot reveal a mixed test archive or its downl
 for (const entry of ['timeline', 'archive']) test(`${entry} requests recheck records that become test while the response is being prepared`, postgresOnly, async t => {
   const { client, pool, request } = await bypassFixture(t)
   await seedRecords(client); await seedExports(client)
+  if (entry === 'archive') await grantArchiveRead(client)
   const query = pool.query.bind(pool)
   let timelineChanged = false
   let archiveChanged = false
@@ -99,6 +119,7 @@ for (const entry of ['timeline', 'archive']) test(`${entry} requests recheck rec
 test('parent markers, duplicate display names and missing operations permission never bypass ownership', postgresOnly, async t => {
   const { client, request } = await bypassFixture(t)
   await seedRecords(client); await seedExports(client)
+  await grantArchiveRead(client)
   await client.query('UPDATE production_quotes SET payload=$1 WHERE id=$2', [marked, uuid(20)])
   await client.query("UPDATE users SET name='黄彬琳' WHERE feishu_union_id=$1", [other])
   for (const kind of ['labor', 'contract']) assert.equal((await request(`/api/admin/records/${kind}/recBypass10/timeline`)).statusCode, 404)
@@ -142,6 +163,7 @@ test('migrated labor schema has snapshot but no payload, and isolation follows o
   assert.ok(columns.rows.some(row => row.attname === 'snapshot'))
   assert.ok(columns.rows.every(row => row.attname !== 'payload'))
   await seedRecords(client); await seedExports(client)
+  await grantArchiveRead(client)
   await client.query('UPDATE labor_fee_confirmations SET snapshot=$1 WHERE id=$2', [marked, uuid(40)])
   await client.query('UPDATE supplier_contracts SET payload=$1 WHERE id=$2', [marked, uuid(50)])
   const found = await request('/api/admin/records?q=recBypass10')
@@ -298,7 +320,8 @@ test('test notification projection never writes private content into the shared 
 test('actual worker dispatch suppresses every test business notification without removing notices, jobs or outbox records', postgresOnly, async t => {
   const { client, pool, config } = await bypassFixture(t)
   await seedRecords(client)
-  await client.query(`CREATE TEMP TABLE outbox_messages(id uuid PRIMARY KEY,status text,last_error text,processed_at timestamptz)`)
+  await client.query(`DROP TABLE pg_temp.outbox_messages;
+    CREATE TEMP TABLE outbox_messages(id uuid PRIMARY KEY,status text,last_error text,processed_at timestamptz)`)
   let externalCalls = 0
   t.mock.method(globalThis, 'fetch', async () => { externalCalls++; throw new Error('external_dispatch_must_not_happen') })
   const cases = [

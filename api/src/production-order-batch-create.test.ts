@@ -33,7 +33,7 @@ async function fixture(grayEnabled = true, directory?: string, designDeveloper =
     if (sql.startsWith('SELECT gray_enabled')) return { rows: [{ gray_enabled: grayEnabled, is_design_developer: designDeveloper }] }
     if (sql.startsWith('SELECT q.id, q.owner_id')) return { rows: quotes.has(String(params[0])) ? [quotes.get(String(params[0]))!] : [] }
     if (sql.startsWith('SELECT calculation.inputs')) return { rows: [{ calculationInputs: null, calculationResult: params[0] === 'quote-1' ? '12' : '28', approvedAt: '2026-10-27T08:00:00Z', quoterName: '报价员' }] }
-    if (sql.startsWith('SELECT version, status FROM quotes')) return { rows: markedBeforeLock && sql.includes(testRecordListSql('quotes')) ? [] : [{ version: 1, status: quotes.get(String(params[0]))?.status }] }
+    if (sql.startsWith('SELECT version, status, payload, owner_id FROM quotes')) return { rows: markedBeforeLock && sql.includes(testRecordListSql('quotes')) ? [] : [{ ...quotes.get(String(params[0])), version: 1 }] }
     if (sql.includes('INSERT INTO production_order_requests')) {
       const key = String(params[0])
       if (claims.has(key)) return { rows: [] }

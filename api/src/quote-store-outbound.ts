@@ -4,12 +4,11 @@ import path from 'node:path'
 import type { Pool, PoolClient } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { legacyQuoteFeishuWriteFields } from '../../shared/legacy-quote.js'
-import { createQuoteRecord, findQuoteRecordByLocalId, markQuoteRecordDeleted, updateQuoteRecord, uploadBitableImage, type BaseImage, type QuoteCreateExtraFields } from './feishu-base.js'
-import { resolveQuoteImageFileTokens } from './quote-image-write.js'
-import { parseQuotePayload, quotePayloadFields, quoteShouldTriggerRecognition, type QuotePayload } from './quote-payload.js'
+import { createQuoteRecord, findQuoteRecordByLocalId, markQuoteRecordDeleted, updateQuoteRecord, type BaseImage, type QuoteCreateExtraFields } from './feishu-base.js'
+import { quotePayloadFields, quoteShouldTriggerRecognition, type QuotePayload } from './quote-payload.js'
 import { attachQuoteCreateFollowup, bindCreatedQuoteRecord, completeQuoteCreateOutbox } from './quote-save-records.js'
-import { applyUploadedImageTokens, normalizeQuoteImageMetadata, text } from './quote-store-formatters.js'
-import { personName, personUnionId, personUnionIdSql, quoteReturnMarker, quoteStatusLabels, quoteStatusSyncFields } from './quote-store-records.js'
+import { normalizeQuoteImageMetadata } from './quote-store-formatters.js'
+import { personName, personUnionId, personUnionIdSql } from './quote-store-records.js'
 
 
 export function quoteCreateFeishuExtraFields(fields: Record<string, unknown>): QuoteCreateExtraFields {
@@ -209,98 +208,11 @@ export async function getQuoteByIdOrFeishu(pool: Pick<Pool, 'query'>, id: string
 }
 
 
-export async function updateLocalQuoteFieldsInFeishu(pool: Pool, config: AppConfig, quoteId: string, options?: { syncProductImages?: boolean }) {
-  const { FEISHU_QUOTE_BASE_TOKEN: appToken } = config
-  if (!appToken) throw new Error('feishu_quote_base_not_configured')
-  const result = await pool.query<{ feishu_record_id: string | null; payload: QuotePayload; version: number }>(
-    'SELECT feishu_record_id, payload, version FROM quotes WHERE id = $1 AND deleted_at IS NULL',
-    [quoteId],
-  )
-  const quote = result.rows[0]
-  if (!quote) throw new Error('quote_not_found')
-  if (!quote.feishu_record_id) throw new Error('quote_feishu_record_missing')
-  const fields = quotePayloadFields(quote.payload)
-  const currentImages = normalizeQuoteImageMetadata(fields.产品图片)
-  const updateFields: Record<string, unknown> = {
-    产品描述: String(fields.产品描述 ?? ''),
-    客户名称: fields.客户名称 ?? '',
-    材质: text(fields.材质),
-    款式: text(fields.款式),
-    识别结果: String(fields.识别结果 ?? ''),
-    报价ID: quote.feishu_record_id,
-    本地版本: Number(quote.version),
-    ...legacyQuoteFeishuWriteFields(fields),
-  }
-  let nextImages = currentImages
-  const needsImageUpload = currentImages.some((image) => !text(image.file_token) && Boolean(text(image.asset_id)))
-  if (currentImages.length && (options?.syncProductImages || needsImageUpload)) {
-    const resolved = await resolveQuoteImageFileTokens(
-      currentImages,
-      async (assetId) => readLocalQuoteAsset(pool, config, quoteId, assetId),
-      async (image) => uploadBitableImage(config, image, appToken),
-    )
-    nextImages = resolved.images
-    updateFields.产品图片 = resolved.tokens.map((file_token) => ({ file_token }))
-  }
-  await updateQuoteRecord(config, quote.feishu_record_id, updateFields)
-  const client = await pool.connect()
-  try {
-    await client.query('BEGIN')
-    const latest = await client.query<{ payload: QuotePayload; version: number }>(
-      'SELECT payload, version FROM quotes WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
-      [quoteId],
-    )
-    const current = latest.rows[0]
-    if (!current) {
-      await client.query('ROLLBACK')
-      return quote.feishu_record_id
-    }
-    const currentPayload = parseQuotePayload(current.payload)
-    const currentFields = quotePayloadFields(currentPayload)
-    currentPayload.fields = {
-      ...currentFields,
-      产品图片: applyUploadedImageTokens(currentFields.产品图片, nextImages),
-      报价ID: quote.feishu_record_id,
-      本地版本: Number(current.version),
-    }
-    await client.query("UPDATE quotes SET payload = $2, sync_status = 'synced' WHERE id = $1", [quoteId, currentPayload])
-    await client.query('COMMIT')
-  } catch (error) {
-    try { await client.query('ROLLBACK') } catch { /* preserve original failure */ }
-    throw error
-  } finally {
-    client.release()
-  }
-  return quote.feishu_record_id
-}
-
-
-export async function updateLocalQuoteStatusInFeishu(pool: Pool, config: AppConfig, quoteId: string) {
-  const result = await pool.query<{ feishu_record_id: string | null; status: string; version: number; payload: { fields?: Record<string, unknown> } | null; has_return_history: boolean }>(
-    `SELECT feishu_record_id, status, version, payload,
-            EXISTS (
-              SELECT 1 FROM audit_logs a
-              WHERE a.entity_type = 'quote' AND a.entity_id = quotes.id AND a.action = 'quote.return'
-            ) AS has_return_history
-     FROM quotes WHERE id = $1 AND deleted_at IS NULL`, [quoteId],
-  )
-  const quote = result.rows[0]
-  if (!quote) throw new Error('quote_not_found')
-  if (!quote.feishu_record_id) throw new Error('quote_feishu_record_missing')
-  const label = quoteStatusLabels[quote.status]
-  if (!label) throw new Error('quote_status_invalid')
-  const fields = quotePayloadFields(quote.payload)
-  const payload = quote.has_return_history && !text(fields.退回标记)
-    ? { fields: { ...fields, 退回标记: quoteReturnMarker } }
-    : quote.payload
-  await updateQuoteRecord(config, quote.feishu_record_id, quoteStatusSyncFields({ ...quote, payload }, quote.feishu_record_id))
-  await pool.query('UPDATE quotes SET sync_status = \'synced\' WHERE id = $1', [quoteId])
-  return quote.feishu_record_id
-}
+export { updateLocalQuoteFieldsInFeishu, updateLocalQuoteStatusInFeishu } from './quote-sync-outbound.js'
 
 
 export async function readLocalQuoteAsset(
-  pool: Pool, config: AppConfig, quoteId: string, assetId: string,
+  pool: Pick<Pool, 'query'>, config: AppConfig, quoteId: string, assetId: string,
   knownQuote?: { id: string; payload: unknown },
 ) {
   const quote = knownQuote?.id === quoteId ? knownQuote : await getQuoteByIdOrFeishu(pool, quoteId)

@@ -56,6 +56,7 @@ function fixture(status: string, roles = ['super_admin'], overrides: Record<stri
   const client = {
     query: async (sql: string, params?: unknown[]) => {
       queries.push({ sql, params })
+      if (sql.includes('SELECT DISTINCT r.code')) return { rows: roles.map(code => ({ code })) }
       if (failSql?.test(sql)) throw new Error('transaction_write_failed')
       if (sql.includes('SELECT po.id, po.feishu_record_id')) return { rows: row.deleted_at ? [] : [row] }
       if (sql.startsWith('UPDATE production_orders SET')) {

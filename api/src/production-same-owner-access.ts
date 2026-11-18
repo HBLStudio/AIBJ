@@ -3,7 +3,7 @@ import { hasProductionOwnerRole } from '../../shared/production-entry.js'
 import { hasProductionFollowerRole } from '../../shared/production-following.js'
 import { FOLLOWER_PRODUCTION_ACTIONS, SALES_PRODUCTION_ACTIONS } from '../../shared/production-actions.js'
 import { productionActorOwnsBothFields } from '../../shared/production-field-editing.js'
-import { getPolicyActionKeys, hasPolicyAction, type PermissionSession } from './permission-policies.js'
+import { getPublishedRoleActionKeys, hasPolicyAction, type PermissionSession } from './permission-policies.js'
 
 export type ProductionSameOwnerPolicy = { role: 'sales' | 'order_follower'; actionKeys: Set<string> } | null
 
@@ -17,7 +17,7 @@ export async function getProductionSameOwnerPolicy(pool: Pool, session: Permissi
   const sourceKey = sales ? 'production.order.edit_sales' : 'production.order.edit_follower'
   if (!actionKeys.has(sourceKey)) return null
   const role = sales ? 'order_follower' : 'sales'
-  const target = await getPolicyActionKeys(pool, { ...session, actingAsRole: role }, 'production')
+  const target = await getPublishedRoleActionKeys(pool, 'production', role)
   const denied = await pool.query<{ action_key: string }>(
     `SELECT DISTINCT deny.action_key FROM permission_policies deny
       WHERE deny.workspace = $1 AND deny.role_code = ANY($2::text[])

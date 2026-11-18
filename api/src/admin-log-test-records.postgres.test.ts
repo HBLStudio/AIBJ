@@ -77,7 +77,9 @@ test('sync log isolation uses source record and table rather than the projected 
   await seedRecords(client)
   await client.query(`INSERT INTO feishu_record_links(entity_type,entity_id,app_token,table_id,record_id)
     VALUES('quote',$1,'isolated-base','quote-table','recLinkedFormal'),
-          ('quote',$2,'isolated-base','quote-table','recLinkedTest')`, [uuid(10), uuid(11)])
+          ('quote',$2,'isolated-base','quote-table','recLinkedTest'),
+          ('quote',$1,'isolated-base','quote-table','recBypass10'),
+          ('quote',$2,'isolated-base','quote-table','recBypass11')`, [uuid(10), uuid(11)])
   const cases = [
     ['quotes', 'recBypass10', 'quote-table', 'quote.record.updated', true],
     ['quotes', 'recBypass11', 'quote-table', 'quote.record.updated', false],
@@ -126,6 +128,8 @@ test('operations role previews and missing permission cannot bypass ordinary log
 test('a formal timeline cannot pull a test sync body through a projected log id or another business source with the same record id', postgresOnly, async t => {
   const { client, request } = await bypassFixture(t)
   await seedRecords(client)
+  await client.query(`INSERT INTO feishu_record_links(entity_type,entity_id,app_token,table_id,record_id)
+    VALUES('quote',$1,'isolated-base','isolated-table','recBypass10')`, [uuid(10)])
   await client.query('UPDATE production_quotes SET payload=$1 WHERE id=$2', [{ testRecordOwnerUnionId: owner }, uuid(20)])
   for (const [n, table, recordId] of [[700, 'quotes', 'recBypass10'], [701, 'labor_fee_confirmations', 'recBypass10'], [702, 'quotes', 'recBypass11']] as const) {
     await client.query(`INSERT INTO feishu_sync_records(id,sync_type_id,event_name,source_table_name,local_table_name,
@@ -173,6 +177,7 @@ test('actual aggregate generation retains notices and jobs but no recipient can 
   await client.query(`CREATE TEMP TABLE alert_aggregates (LIKE public.alert_aggregates INCLUDING DEFAULTS);
     DROP TABLE pg_temp.jobs;
     CREATE TEMP TABLE jobs (LIKE public.jobs INCLUDING ALL);
+    DROP TABLE pg_temp.outbox_messages;
     CREATE TEMP TABLE outbox_messages (LIKE public.outbox_messages INCLUDING ALL);`)
   await client.query("UPDATE users SET name='王沈翔' WHERE feishu_union_id=$1", [other])
   await client.query(`INSERT INTO alert_aggregates(id,operation_type,feishu_table,error_code,window_started_at,window_ends_at,

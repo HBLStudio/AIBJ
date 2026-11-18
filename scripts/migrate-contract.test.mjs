@@ -42,6 +42,7 @@ test('migration concurrency probe runs the real migrator only in an isolated sch
 test('existing databases reject destructive migrations during a blue-green publish', async () => {
   const source = await readFile(path.join(root, 'scripts/migrate.ts'), 'utf8')
   const publish = await readFile(path.join(root, 'scripts/windows/Publish-AIBJ.ps1'), 'utf8')
+  const publishSupport = await readFile(path.join(root, 'scripts/windows/AIBJ-PublishSupport.ps1'), 'utf8')
   assert.match(source, /requiresExclusiveMigrationWindow/)
   assert.match(source, /const isFreshDatabase = applied\.size === 0/)
   assert.match(source, /assertMigrationLedgerConsistency\(applied\)/)
@@ -53,8 +54,10 @@ test('existing databases reject destructive migrations during a blue-green publi
   assert.match(source, /CREATE\\s\+\(\?:UNIQUE\\s\+\)\?INDEX\(\?!\\s\+CONCURRENTLY\)/)
   assert.match(source, /RENAME\\s\+COLUMN/)
   assert.match(source, /requires an exclusive maintenance window/)
-  assert.match(publish, /function Invoke-BackwardCompatibleMigrations/)
-  assert.match(publish, /SetEnvironmentVariable\('AIBJ_ALLOW_DESTRUCTIVE_MIGRATIONS', '0', 'Process'\)/)
+  assert.match(publish, /\. \(Join-Path \$PSScriptRoot 'AIBJ-PublishSupport\.ps1'\)/)
+  assert.match(publishSupport, /function Invoke-BackwardCompatibleMigrations/)
+  assert.match(publishSupport, /SetEnvironmentVariable\('AIBJ_ALLOW_DESTRUCTIVE_MIGRATIONS', '0', 'Process'\)/)
+  assert.match(publishSupport, /Invoke-Checked \$npmPath @\('run', 'db:migrate'\)/)
   assert.match(publish, /Invoke-BackwardCompatibleMigrations/)
 })
 

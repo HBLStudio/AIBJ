@@ -101,6 +101,9 @@ services:
     volumes:
       - caddy_data:/data
       - caddy_config:/config
+    networks:
+      - default
+      - edge
     depends_on:
       api:
         condition: service_healthy
@@ -119,6 +122,8 @@ services:
 networks:
   default:
     internal: true
+  edge:
+    driver: bridge
 
 volumes:
   postgres:

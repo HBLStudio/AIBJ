@@ -2,9 +2,13 @@ import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Pool } from 'pg'
+import type { FastifyRequest } from 'fastify'
 import type { AppConfig } from '../../shared/config.js'
 import type { BaseImage } from './feishu-base.js'
-import type { getSessionUser } from './feishu-auth.js'
+import { getSessionUser } from './feishu-auth.js'
+import { getWorkspaceRoles, hasLaborWorkspaceAccess } from './labor-workspace-access.js'
+import { hasPolicyAction } from './permission-policies.js'
+import { canCreateExcelProductionOrders, excelProductionOrderOriginsForRoles } from '../../shared/labor-actions.js'
 import type { PreparedOrder } from './design-dev-orders.js'
 import { findSupplierRoster, listSupplierRosterNames } from './purchaser-users.js'
 import { parseQuoterProductionRequirements, insertDesignDevSupplierNote } from './design-dev-inbound.js'
@@ -77,6 +81,7 @@ export async function createLocalLaborEntries(
   config: AppConfig,
   session: SessionUser,
   orders: PreparedOrder[],
+  request: FastifyRequest,
   idempotency?: { key: string; fingerprint: string },
 ) {
   if (!session.userId) throw Object.assign(new Error('design_dev_order_create_failed'), { statusCode: 500 })
@@ -84,6 +89,20 @@ export async function createLocalLaborEntries(
   const writtenPaths: string[] = []
   try {
     await client.query('BEGIN')
+    const authorizeCurrent = async () => {
+      const current = await getSessionUser(request, config, client)
+      if (!current || current.userId !== session.userId) throw Object.assign(new Error('design_dev_order_forbidden'), { statusCode: 403 })
+      const authorizationPool = client as unknown as Pool
+      const roles = await getWorkspaceRoles(authorizationPool, current)
+      const origins = excelProductionOrderOriginsForRoles(roles)
+      if (!hasLaborWorkspaceAccess(roles) || !canCreateExcelProductionOrders(roles)
+        || !await hasPolicyAction(authorizationPool, current, 'labor', 'labor.design_dev_order.create')
+        || orders.some(order => !origins.includes(order.origin))) {
+        throw Object.assign(new Error('design_dev_order_forbidden'), { statusCode: 403 })
+      }
+      session = current
+    }
+    await authorizeCurrent()
     if (idempotency) {
       const claimed = await client.query<{ owner_union_id: string; request_fingerprint: string; order_ids: string[] }>(
         `INSERT INTO design_dev_order_requests (idempotency_key, owner_union_id, request_fingerprint)
@@ -107,12 +126,14 @@ export async function createLocalLaborEntries(
       if (existing.order_ids?.length) {
         const records = await loadExistingOrders(client, existing.order_ids)
         if (records.length !== existing.order_ids.length) throw Object.assign(new Error('design_dev_order_idempotency_key_reused'), { statusCode: 409 })
+        await authorizeCurrent()
         await client.query('COMMIT')
         return { created: records.length, records }
       }
       if (!inserted) throw Object.assign(new Error('design_dev_order_idempotency_in_progress'), { statusCode: 409 })
     }
 
+    await authorizeCurrent()
     await assertDesignDevSuppliersInRoster(client, orders)
 
     const records: Array<{ orderId: string; status: string; syncStatus: string }> = []
@@ -199,6 +220,7 @@ export async function createLocalLaborEntries(
         [idempotency.key, records.map((item) => item.orderId)],
       )
     }
+    await authorizeCurrent()
     await client.query('COMMIT')
     return { created: records.length, records }
   } catch (error) {

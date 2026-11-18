@@ -37,6 +37,7 @@ test('persists a required action reason as a production comment in the same tran
   const client = {
     query: async (sql: string, params?: unknown[]) => {
       queries.push({ sql, params })
+      if (sql.includes('SELECT DISTINCT r.code')) return { rows: [{ code: 'super_admin' }] }
       if (sql.includes('SELECT po.id, po.feishu_record_id')) {
         return {
           rows: [{
@@ -98,6 +99,7 @@ test('void request during CAD confirmation waits for follower confirmation', asy
   const client = {
     query: async (sql: string, params?: unknown[]) => {
       queries.push({ sql, params })
+      if (sql.includes('SELECT DISTINCT r.code')) return { rows: [{ code: 'super_admin' }] }
       if (sql.includes('SELECT po.id, po.feishu_record_id')) {
         return { rows: [{
           id: orderId,
@@ -141,6 +143,7 @@ test('void request is allowed after CAD confirmation', async () => {
   const client = {
     query: async (sql: string) => {
       queries.push(sql)
+      if (sql.includes('SELECT DISTINCT r.code')) return { rows: [{ code: 'super_admin' }] }
       if (sql.includes('SELECT po.id, po.feishu_record_id')) {
         return { rows: [{
           id: '33333333-3333-4333-8333-333333333333',
@@ -184,6 +187,7 @@ test(`confirming ${source.name} sample as bulk preserves its flow and completes 
   const client = {
     query: async (sql: string, params?: unknown[]) => {
       queries.push({ sql, params })
+      if (sql.includes('SELECT DISTINCT r.code')) return { rows: [{ code: 'super_admin' }] }
       if (sql.includes('SELECT po.id, po.feishu_record_id')) {
         return { rows: [{
           id: sourceId,

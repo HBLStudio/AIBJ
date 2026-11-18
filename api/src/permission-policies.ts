@@ -1,6 +1,7 @@
 import type { Pool } from 'pg'
 import { isScopedWorkspaceRole } from '../../shared/workspace-scopes.js'
 import { loadActivePersonnelScopePairs } from './personnel-workspace-scopes.js'
+import { currentSuperAdminSql } from './session-authorization.js'
 export type PermissionSession = { userId: string | null; unionId?: string; name?: string; avatarUrl?: string | null; actingAsRole?: string | null } | null
 
 export async function getPolicyRoles(
@@ -10,7 +11,7 @@ export async function getPolicyRoles(
   actionKey = 'workspace.access',
   roleCodes: string[] = [],
 ) {
-  if (!session) return new Set<string>()
+  if (!session?.userId) return new Set<string>()
   const codes = roleCodes.length ? roleCodes : null
   if (session.actingAsRole) {
     const result = await pool.query<{ role_code: string }>(
@@ -33,8 +34,9 @@ export async function getPolicyRoles(
                AND deny.is_published = true
           )
           AND ($4::text[] IS NULL OR p.role_code = ANY($4::text[]))
+          AND ${currentSuperAdminSql('$5')}
         `,
-      [workspaces, session.actingAsRole, actionKey, codes],
+      [workspaces, session.actingAsRole, actionKey, codes, session.userId],
     )
     if (!result.rows.length) return new Set<string>()
     if (!isScopedWorkspaceRole(session.actingAsRole)) return new Set([session.actingAsRole])
@@ -77,11 +79,9 @@ export async function hasPolicyAction(pool: Pool, session: PermissionSession, wo
   return (await getPolicyRoles(pool, session, [workspace], actionKey)).size > 0
 }
 
-export async function getPolicyActionKeys(pool: Pool, session: PermissionSession, workspace: string) {
-  if (!session) return new Set<string>()
-  const result = session.actingAsRole
-    ? await pool.query<{ action_key: string; role_code?: string }>(
-      `SELECT DISTINCT p.action_key, p.role_code
+async function loadPublishedRoleActionRows(pool: Pool, workspace: string, roleCode: string, simulatedUserId?: string) {
+  return pool.query<{ action_key: string; role_code?: string }>(
+    `SELECT DISTINCT p.action_key, p.role_code
          FROM permission_policies p
         WHERE p.workspace = $1 AND p.role_code = $2
           AND p.effect = 'allow' AND p.is_published = true
@@ -93,9 +93,22 @@ export async function getPolicyActionKeys(pool: Pool, session: PermissionSession
                AND deny.work_identity IS NOT DISTINCT FROM p.work_identity
                AND deny.record_status IS NOT DISTINCT FROM p.record_status
                AND deny.effect = 'deny' AND deny.is_published = true
-          )`,
-      [workspace, session.actingAsRole],
-    )
+          )
+          ${simulatedUserId === undefined ? '' : `AND ${currentSuperAdminSql('$3')}`}`,
+    simulatedUserId === undefined ? [workspace, roleCode] : [workspace, roleCode, simulatedUserId],
+  )
+}
+
+/** Policy definitions only: callers must separately enforce identity and record ownership. */
+export async function getPublishedRoleActionKeys(pool: Pool, workspace: string, roleCode: string) {
+  const result = await loadPublishedRoleActionRows(pool, workspace, roleCode)
+  return new Set(result.rows.map(row => row.action_key).filter(Boolean))
+}
+
+export async function getPolicyActionKeys(pool: Pool, session: PermissionSession, workspace: string) {
+  if (!session?.userId) return new Set<string>()
+  const result = session.actingAsRole
+    ? await loadPublishedRoleActionRows(pool, workspace, session.actingAsRole, session.userId)
     : session.userId
       ? await pool.query<{ action_key: string; role_code?: string }>(
         `SELECT DISTINCT p.action_key, p.role_code

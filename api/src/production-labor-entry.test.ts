@@ -37,7 +37,7 @@ test('supplier completion updates the same production, labor and contract with r
   const queries: Array<{ sql: string; params?: unknown[] }> = []
   const client = { query: async (sql: string, params?: unknown[]) => {
     queries.push({ sql, params })
-    if (sql.includes('SELECT po.id')) return { rows: [{ id: 'production' }] }
+    if (sql.includes('SELECT po.id')) return { rows: [{ id: 'production', workflow_entry: 'labor' }] }
     if (sql.includes('FROM reference_records r')) return { rows: [{ payload: { fields: { [SUPPLIER_ROSTER_NAME_FIELD]: '花名册供应商', [SUPPLIER_ROSTER_PURCHASER_FIELD]: 'on-purchaser' } }, purchaser_union_id: 'on-purchaser', purchaser_name: '采购员' }] }
     return { rows: [] }
   } } as never
@@ -53,9 +53,63 @@ test('supplier completion updates the same production, labor and contract with r
   assert.equal(queries.find(({ sql }) => sql.includes('UPDATE production_quotes'))?.params?.[2], null)
 })
 
+test('supplier completion updates quote, labor and contract even without a labor production order', async () => {
+  const queries: Array<{ sql: string; params?: unknown[] }> = []
+  const client = { query: async (sql: string, params?: unknown[]) => {
+    queries.push({ sql, params })
+    if (sql.includes('SELECT po.id')) return { rows: [] }
+    if (sql.includes('FROM reference_records r')) {
+      return {
+        rows: [{
+          payload: { fields: { [SUPPLIER_ROSTER_NAME_FIELD]: '无生产单供应商', [SUPPLIER_ROSTER_PURCHASER_FIELD]: 'on-purchaser' } },
+          purchaser_union_id: 'on-purchaser',
+          purchaser_name: '采购员',
+        }],
+      }
+    }
+    return { rows: [] }
+  } } as never
+
+  await syncProductionLaborSupplier(client, 'pq-without-order', { 修改供应商: '无生产单供应商' })
+
+  assert.equal(queries.some(({ sql }) => sql.startsWith('UPDATE production_orders')), false)
+  assert.equal(queries.filter(({ sql }) => sql.startsWith('UPDATE')).length, 3)
+  assert.equal(queries.some(({ sql }) => sql.includes('UPDATE production_quotes')), true)
+  assert.equal(queries.some(({ sql }) => sql.includes('UPDATE labor_fee_confirmations')), true)
+  assert.equal(queries.some(({ sql }) => sql.includes('UPDATE supplier_contracts')), true)
+})
+
+test('supplier completion rejects conflicting roster assignment before any linked update', async () => {
+  const queries: Array<{ sql: string; params?: unknown[] }> = []
+  const client = { query: async (sql: string, params?: unknown[]) => {
+    queries.push({ sql, params })
+    if (sql.includes('SELECT po.id')) return { rows: [{ id: 'production', workflow_entry: 'labor' }] }
+    if (sql.includes('FROM reference_records r')) {
+      return {
+        rows: [
+          { payload: { fields: { [SUPPLIER_ROSTER_NAME_FIELD]: '冲突供应商', [SUPPLIER_ROSTER_PURCHASER_FIELD]: 'on-a' } }, purchaser_union_id: 'on-a', purchaser_name: '采购员甲' },
+          { payload: { fields: { [SUPPLIER_ROSTER_NAME_FIELD]: '冲突供应商', [SUPPLIER_ROSTER_PURCHASER_FIELD]: 'on-b' } }, purchaser_union_id: 'on-b', purchaser_name: '采购员乙' },
+        ],
+      }
+    }
+    return { rows: [] }
+  } } as never
+
+  await assert.rejects(
+    syncProductionLaborSupplier(client, 'pq-conflicting-supplier', { 修改供应商: '冲突供应商' }),
+    /production_order_supplier_invalid/,
+  )
+  assert.equal(queries.some(({ sql }) => sql.startsWith('UPDATE')), false)
+})
+
 test('normal labor records do not change production supplier assignment', async () => {
   let count = 0
-  await syncProductionLaborSupplier({ query: async () => { count++; return { rows: [] } } } as never, 'normal-pq', { 修改供应商: '供应商' })
+  await syncProductionLaborSupplier({
+    query: async (sql: string) => {
+      count++
+      return sql.includes('SELECT po.id') ? { rows: [{ id: 'normal-production', workflow_entry: 'normal' }] } : { rows: [] }
+    },
+  } as never, 'normal-pq', { 修改供应商: '供应商' })
   assert.equal(count, 1)
 })
 
@@ -63,6 +117,7 @@ for (const role of ['design_dev', 'quoter']) test(role + ' supplements a followe
   const queries: Array<{ sql: string; params?: unknown[] }> = []
   const client = { query: async (sql: string, params?: unknown[]) => {
     queries.push({ sql, params })
+    if (sql.includes('SELECT DISTINCT r.code')) return { rows: [{ code: role }] }
     if (sql.includes('SELECT po.id, po.feishu_record_id')) return { rows: [{ id: 'production', feishu_record_id: null, create_method: 'manual', order_type: '大货', void_status: null, cad_result: null, sample_result: null, remake_result: null, shipped: null, contract_exported_at: null, handler_union_id: null, salesperson_union_id: 'on-creator', workflow_status: '工费确认中', payload: { workflowEntry: 'labor', needsCadConfirmation: true, sku: 'NORMAL-SKU', orderQuantity: 100, needsMold: true } }] }
     if (sql.includes('SELECT u.name FROM users u')) return { rows: [{ name: '跟单员' }] }
     return { rows: [] }

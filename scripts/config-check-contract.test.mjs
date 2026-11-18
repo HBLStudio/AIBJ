@@ -21,9 +21,12 @@ test('CI runs the production OAuth fail-closed configuration check', async () =>
 
 test('CI runs isolated publish and recovery drills after the quality gate', async () => {
   const workflow = await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.github', 'workflows', 'quality.yml'), 'utf8')
+  const drills = await readFile(path.join(root, 'scripts/windows/Invoke-AIBJDeploymentDrills.ps1'), 'utf8')
   assert.match(workflow, /Run isolated publish and recovery drills/)
-  assert.match(workflow, /npm\.cmd run drill:deployment:powershell/)
-  assert.match(workflow, /npm\.cmd run drill:recovery/)
+  assert.match(workflow, /run: \.\/scripts\/windows\/Invoke-AIBJDeploymentDrills\.ps1/)
+  assert.match(drills, /'drill:deployment:powershell', 'drill:recovery'/)
+  assert.match(drills, /& \$NpmExe run \$drill/)
+  assert.match(drills, /if \(\$LASTEXITCODE -ne 0\) \{ exit \$LASTEXITCODE \}/)
   assert.ok(workflow.indexOf('Run quality gate') < workflow.indexOf('Run isolated publish and recovery drills'))
 })
 

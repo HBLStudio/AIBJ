@@ -15,7 +15,11 @@ function declaredContentLength(response: Response) {
 export async function readResponseBufferWithLimit(response: Response, maxBytes: number) {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new RangeError('response_body_limit_invalid')
   const declaredBytes = declaredContentLength(response)
-  if (declaredBytes !== null && declaredBytes > maxBytes) throw new ResponseBodyTooLargeError(maxBytes)
+  if (declaredBytes !== null && declaredBytes > maxBytes) {
+    // Rejecting before getReader must still release the underlying transport.
+    await response.body?.cancel().catch(() => undefined)
+    throw new ResponseBodyTooLargeError(maxBytes)
+  }
   const reader = response.body?.getReader()
   if (!reader) return Buffer.alloc(0)
   const chunks: Uint8Array[] = []

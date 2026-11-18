@@ -8,6 +8,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { candidatePermissionFixture } from './deployment-candidate-permission-fixture.mjs'
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const publishScript = path.join(projectRoot, 'scripts', 'windows', 'Publish-AIBJ.ps1')
@@ -33,7 +34,7 @@ async function freePort() {
   return port
 }
 
-function run(file, args, env, timeoutMs = 60_000) {
+function run(file, args, env, timeoutMs = 600_000) {
   const fileIndex = args.indexOf('-File')
   const label = fileIndex >= 0 ? path.basename(args[fileIndex + 1]) : path.basename(file)
   console.info(`[drill] ${label} started`)
@@ -288,6 +289,7 @@ async function main() {
     await mkdir(path.dirname(inUseEntry), { recursive: true })
     await mkdir(staleReleaseDir, { recursive: true })
     await writeFile(path.join(tempRoot, 'package.json'), JSON.stringify({ type: 'module', scripts: { 'check:config': 'node drill-check-config.mjs', 'db:verify': 'node drill-db-verify.mjs' } }), 'utf8')
+    await writeFile(path.join(tempRoot, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3, packages: { '': {} } }), 'utf8')
     await writeFile(path.join(tempRoot, 'drill-check-config.mjs'), 'process.exit(0)\n', 'utf8')
     await writeFile(path.join(tempRoot, 'drill-db-verify.mjs'), 'process.exit(0)\n', 'utf8')
     await writeFile(path.join(distApiDir, 'index.js'), apiSource.trimStart(), 'utf8')
@@ -300,6 +302,13 @@ async function main() {
     await copyFile(recoveryScript, path.join(windowsScriptsDir, 'Recover-AIBJActiveRelease.ps1'))
     await copyFile(path.join(projectRoot, 'scripts/windows/AIBJ-ProcessIdentity.ps1'), path.join(windowsScriptsDir, 'AIBJ-ProcessIdentity.ps1'))
     await copyFile(path.join(projectRoot, 'scripts/windows/AIBJ-WorkerStop.ps1'), path.join(windowsScriptsDir, 'AIBJ-WorkerStop.ps1'))
+    for (const name of ['Publish-AIBJ.ps1', 'AIBJ-PublishSupport.ps1', 'AIBJ-PublishTiming.ps1', 'Cleanup-AIBJDisk.ps1', 'AIBJ-RecoverSupport.ps1', 'AIBJ-ReleaseRuntime.ps1']) {
+      await copyFile(path.join(projectRoot, 'scripts/windows', name), path.join(windowsScriptsDir, name))
+    }
+    await writeFile(path.join(windowsScriptsDir, 'AIBJ-HostCandidatePermissions.ps1'), candidatePermissionFixture)
+    for (const name of ['stage-release.mjs', 'release-web-resources.mjs', 'release-runtime.mjs', 'release-runtime-files.mjs', 'release-logging.mjs', 'release-logging-versions.mjs', 'log-sink.mjs', 'log-archive.mjs']) {
+      await copyFile(path.join(projectRoot, 'scripts', name), path.join(tempRoot, 'scripts', name))
+    }
     await writeFakeTools(binDir)
 
     const bluePort = await freePort()
@@ -326,18 +335,26 @@ async function main() {
     const mutexName = `Local\\AIBJ-Publish-Drill-${process.pid}-${Date.now()}`
     const siteAddress = 'quote.drill.test'
     const common = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File']
-    const publishArgs = [...common, publishScript, '-ProjectRoot', tempRoot, '-CaddyExe', caddy, '-SiteAddress', siteAddress, '-StatePath', statePath, '-ProxyHealthUrl', `http://127.0.0.1:${proxyPort}/readyz`, '-BluePort', String(bluePort), '-GreenPort', String(greenPort), '-ReadyTimeoutSeconds', '10', '-DrainTimeoutSeconds', '5', '-KeepReleases', '2', '-SkipBuild', '-SkipMigration', '-SkipPreflight', '-AllowShortDrainForDrill', '-MutexName', mutexName]
+    const publishArgs = [...common, path.join(windowsScriptsDir, path.basename(publishScript)), '-ProjectRoot', tempRoot, '-CaddyExe', caddy, '-SiteAddress', siteAddress, '-StatePath', statePath, '-ProxyHealthUrl', `http://127.0.0.1:${proxyPort}/readyz`, '-BluePort', String(bluePort), '-GreenPort', String(greenPort), '-ReadyTimeoutSeconds', '10', '-DrainTimeoutSeconds', '5', '-KeepReleases', '2', '-SkipBuild', '-SkipMigration', '-SkipPreflight', '-AllowShortDrainForDrill', '-MutexName', mutexName]
     const rollbackBase = [...common, rollbackScript, '-ProjectRoot', tempRoot, '-CaddyExe', caddy, '-SiteAddress', siteAddress, '-StatePath', statePath, '-ProxyHealthUrl', `http://127.0.0.1:${proxyPort}/readyz`, '-BluePort', String(bluePort), '-GreenPort', String(greenPort), '-ReadyTimeoutSeconds', '10', '-DrainTimeoutSeconds', '5', '-SkipPreflight', '-AllowShortDrainForDrill', '-MutexName', mutexName]
     const recoveryBase = [...common, recoveryScript, '-ProjectRoot', tempRoot, '-CaddyExe', caddy, '-CaddyConfigPath', path.join(tempRoot, 'deploy', 'caddy', 'Caddyfile'), '-StatePath', statePath, '-ProxyHealthUrl', `http://127.0.0.1:${proxyPort}/readyz`, '-BluePort', String(bluePort), '-GreenPort', String(greenPort), '-ReadyTimeoutSeconds', '10', '-DrainTimeoutSeconds', '5', '-AllowShortDrainForDrill', '-MutexName', mutexName]
     const watcherBase = [...common, watcherScript, '-ProjectRoot', tempRoot, '-StatePath', statePath, '-CaddyExe', caddy, '-CaddyConfigPath', path.join(tempRoot, 'deploy', 'caddy', 'Caddyfile'), '-ProxyHealthUrl', `http://127.0.0.1:${proxyPort}/readyz`, '-BluePort', String(bluePort), '-GreenPort', String(greenPort), '-ReadyTimeoutSeconds', '10', '-DrainTimeoutSeconds', '5', '-AllowShortDrainForDrill', '-MutexName', mutexName, '-Once']
 
-    const firstPublish = await run(pwsh, publishArgs, env)
+    const rejectedCandidate = await run(pwsh, publishArgs, { ...env, AIBJ_DRILL_REJECT_CANDIDATE: '1' })
+    assert.notEqual(rejectedCandidate.code, 0)
+    assert.match(rejectedCandidate.stderr, /injected_candidate_permissions_failure/)
+    assert.equal(await readFile(statePath, 'utf8').catch(() => null), null)
+    assert.equal(await readFile(eventFile, 'utf8'), '', 'a rejected candidate must not start API or Worker')
+    const firstPublish = await run(pwsh, publishArgs, { ...env, AIBJ_DRILL_STRICT_CANDIDATE: '1' })
     assert.equal(firstPublish.code, 0, `${firstPublish.stdout}\n${firstPublish.stderr}`)
     const firstState = JSON.parse(await readFile(statePath, 'utf8'))
     knownPids.add(firstState.apiPid)
     knownPids.add(firstState.workerPid)
     assert.equal(firstState.apiPort, greenPort)
     assert.equal(firstState.siteAddress, siteAddress)
+    assert.equal(firstState.workerStopFile, path.join(firstState.releaseDir, '.control', 'worker.stop'))
+    assert.equal(firstState.workerReadyFile, path.join(firstState.releaseDir, '.control', 'worker.ready'))
+    assert.equal((await readFile(firstState.workerReadyFile, 'utf8')).trim(), String(firstState.workerPid))
     assert.equal(Number((await readFile(caddyStatePath, 'utf8')).trim()), greenPort)
     assert.equal(await stat(inUseReleaseDir).then(() => true).catch(() => false), true)
     assert.equal(await stat(staleReleaseDir).then(() => true).catch(() => false), false)
@@ -399,6 +416,8 @@ async function main() {
     assert.notEqual(secondState.releaseId, firstState.releaseId)
     assert.equal(secondState.apiPort, bluePort)
     assert.equal(secondState.siteAddress, siteAddress)
+    assert.equal(secondState.workerStopFile, path.join(secondState.releaseDir, 'worker.stop'))
+    assert.equal(secondState.workerReadyFile, path.join(secondState.releaseDir, 'worker.ready'))
     assert.equal(Number((await readFile(caddyStatePath, 'utf8')).trim()), bluePort)
     assert.equal(await stat(inUseReleaseDir).then(() => true).catch(() => false), true)
     assert.ok(await readFile(`${statePath}.transition.json`, 'utf8'))
@@ -627,6 +646,8 @@ async function main() {
     assert.equal(rollbackState.releaseId, firstState.releaseId)
     assert.equal(rollbackState.apiPort, greenPort)
     assert.equal(rollbackState.siteAddress, siteAddress)
+    assert.equal(rollbackState.workerStopFile, path.join(firstState.releaseDir, '.control', 'worker.stop'))
+    assert.equal(rollbackState.workerReadyFile, path.join(firstState.releaseDir, '.control', 'worker.ready'))
     assert.equal(Number((await readFile(caddyStatePath, 'utf8')).trim()), greenPort)
     assert.ok(await readFile(`${statePath}.transition.json`, 'utf8'))
     await waitForPortReady(preRollbackState.apiPort, preRollbackState.releaseId)

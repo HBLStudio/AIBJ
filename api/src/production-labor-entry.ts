@@ -1,7 +1,14 @@
 import type { PoolClient } from 'pg'
-import { findSupplierRoster } from './purchaser-users.js'
+import { findValidSupplierRoster } from './purchaser-users.js'
 
 type Client = Pick<PoolClient, 'query'>
+
+export type ProductionLaborSupplierSync = {
+  supplierName: string
+  purchaserUnionId: string | null
+  purchaserName: string | null
+  purchaserPeople: Array<{ id: string; id_type: 'union_id'; name: string }>
+}
 
 export async function lockProductionOrdersByQuoteIds(client: Client, quoteIds: string[]) {
   const ids = [...new Set(quoteIds.map((id) => id.trim()).filter(Boolean))]
@@ -26,29 +33,37 @@ export async function lockProductionLaborOrder(client: Client, quoteId: string) 
   await lockProductionOrdersByQuoteIds(client, [quoteId])
 }
 
-export async function syncProductionLaborSupplier(client: Client, quoteId: string, fields: Record<string, unknown>) {
-  if (typeof fields.修改供应商 !== 'string') return
-  const order = await client.query<{ id: string }>(
-    `SELECT po.id FROM production_orders po JOIN production_quotes pq ON pq.production_order_id = po.id
-      WHERE pq.id = $1 AND pq.deleted_at IS NULL AND po.deleted_at IS NULL
-        AND po.payload->>'workflowEntry' = 'labor'`, [quoteId],
-  )
-  if (!order.rows[0]) return
+export async function syncProductionLaborSupplier(client: Client, quoteId: string, fields: Record<string, unknown>): Promise<ProductionLaborSupplierSync | null> {
+  if (typeof fields.修改供应商 !== 'string') return null
   const name = fields.修改供应商.trim()
-  const supplier = name ? await findSupplierRoster(client, name) : null
+  const order = await client.query<{ id: string; workflow_entry: string | null }>(
+    `SELECT po.id, po.payload->>'workflowEntry' AS workflow_entry
+       FROM production_orders po JOIN production_quotes pq ON pq.production_order_id = po.id
+      WHERE pq.id = $1 AND pq.deleted_at IS NULL AND po.deleted_at IS NULL
+      ORDER BY po.updated_at DESC, po.id DESC
+      LIMIT 1`, [quoteId],
+  )
+  if (order.rows[0] && order.rows[0].workflow_entry !== 'labor') return null
+  const supplier = name ? await findValidSupplierRoster(client, name) : null
   if (name && !supplier) throw new Error('production_order_supplier_invalid')
   if (supplier && !supplier.purchaserUnionId) throw new Error('production_order_purchaser_missing')
-  const people = supplier ? [{ id: supplier.purchaserUnionId, id_type: 'union_id', name: supplier.purchaserName }] : []
+  const purchaserUnionId = supplier?.purchaserUnionId ?? null
+  const purchaserName = supplier?.purchaserName ?? null
+  const people = supplier && purchaserUnionId
+    ? [{ id: purchaserUnionId, id_type: 'union_id' as const, name: supplier.purchaserName }]
+    : []
   const updates = JSON.stringify({ 供应商: name, 修改供应商: name, 采购员: people })
   await client.query(
     `UPDATE production_quotes SET supplier_name = $2, purchaser_union_id = $3,
        payload = jsonb_set(payload, '{fields}', COALESCE(payload->'fields', '{}'::jsonb) || $4::jsonb, true) WHERE id = $1`,
-    [quoteId, name, supplier?.purchaserUnionId ?? null, updates],
+    [quoteId, name, purchaserUnionId, updates],
   )
-  await client.query(
-    `UPDATE production_orders SET payload = payload || $2::jsonb WHERE id = $1`,
-    [order.rows[0].id, JSON.stringify({ supplier: name, purchaserUnionId: supplier?.purchaserUnionId ?? null, purchaserName: supplier?.purchaserName ?? null })],
-  )
+  if (order.rows[0]) {
+    await client.query(
+      `UPDATE production_orders SET payload = payload || $2::jsonb WHERE id = $1`,
+      [order.rows[0].id, JSON.stringify({ supplier: name, purchaserUnionId, purchaserName })],
+    )
+  }
   await client.query(
     `UPDATE labor_fee_confirmations SET snapshot = jsonb_set(COALESCE(snapshot, '{}'::jsonb), '{fields}',
        COALESCE(snapshot->'fields', '{}'::jsonb) || $2::jsonb, true) WHERE production_quote_id = $1 AND deleted_at IS NULL`,
@@ -59,8 +74,9 @@ export async function syncProductionLaborSupplier(client: Client, quoteId: strin
        owner_id = (SELECT id FROM users WHERE feishu_union_id = $3 AND is_active = true LIMIT 1),
        payload = jsonb_set(COALESCE(payload, '{}'::jsonb), '{fields}', COALESCE(payload->'fields', '{}'::jsonb) || $4::jsonb, true)
      WHERE production_quote_id = $1 AND deleted_at IS NULL`,
-    [quoteId, name, supplier?.purchaserUnionId ?? null, updates],
+    [quoteId, name, purchaserUnionId, updates],
   )
+  return { supplierName: name, purchaserUnionId, purchaserName, purchaserPeople: people }
 }
 
 export async function assertProductionLaborReady(client: Client, quoteId: string, requireSupplier: boolean) {

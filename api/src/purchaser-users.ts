@@ -89,3 +89,31 @@ export async function findSupplierRoster(pool: Queryable, supplierName: string):
   const rows = await listSupplierRoster(pool)
   return rows.find((row) => row.name === name) ?? null
 }
+
+export async function listValidSupplierRoster(pool: Queryable): Promise<SupplierRosterRow[]> {
+  const rows = await listSupplierRoster(pool)
+  const grouped = new Map<string, SupplierRosterRow[]>()
+  for (const row of rows) {
+    const name = row.name.trim()
+    const purchaserUnionId = row.purchaserUnionId.trim()
+    if (!name || !purchaserUnionId) continue
+    const group = grouped.get(name) ?? []
+    group.push({ ...row, name, purchaserUnionId })
+    grouped.set(name, group)
+  }
+  const valid: SupplierRosterRow[] = []
+  for (const rowsForName of grouped.values()) {
+    const purchaserIds = new Set(rowsForName.map((row) => row.purchaserUnionId))
+    if (purchaserIds.size !== 1) continue
+    const first = rowsForName[0]
+    if (first) valid.push(first)
+  }
+  return valid
+}
+
+export async function findValidSupplierRoster(pool: Queryable, supplierName: string): Promise<SupplierRosterRow | null> {
+  const name = supplierName.trim()
+  if (!name) return null
+  const rows = await listValidSupplierRoster(pool)
+  return rows.find((row) => row.name === name) ?? null
+}

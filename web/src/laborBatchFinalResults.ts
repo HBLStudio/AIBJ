@@ -3,6 +3,7 @@ import type { LaborBatchResultItem } from './laborBatchResults'
 export type LaborBatchDeltaOperation = 'add' | 'sub'
 
 export type LaborBatchFinalResultsValues = {
+  supplier?: string
   finalPrice?: string
   finalPlateFee?: string
   finalPriceOperation?: LaborBatchDeltaOperation
@@ -11,6 +12,7 @@ export type LaborBatchFinalResultsValues = {
 
 export type LaborBatchFinalResultsBody = {
   recordIds: string[]
+  supplier?: string
   finalPrice?: number
   finalPlateFee?: number
   operation?: LaborBatchDeltaOperation
@@ -44,33 +46,37 @@ export function laborBatchFinalResultsBodies(
   recordIds: string[],
 ): LaborBatchFinalResultsBody[] {
   if (!recordIds.length) return []
+  const supplier = values.supplier?.trim() || null
   const price = parsedField(values.finalPrice, values.finalPriceOperation)
   const plate = parsedField(values.finalPlateFee, values.finalPlateFeeOperation)
-  if (!price && !plate) return []
+  if (!price && !plate) return supplier ? [{ recordIds, supplier }] : []
   const sameOperation = (price?.operation ?? undefined) === (plate?.operation ?? undefined)
+  let bodies: LaborBatchFinalResultsBody[]
   if (price && plate && sameOperation) {
-    return [{
+    bodies = [{
       recordIds,
       finalPrice: price.amount,
       finalPlateFee: plate.amount,
       ...(price.operation ? { operation: price.operation } : {}),
     }]
+  } else {
+    bodies = []
+    if (price) {
+      bodies.push({
+        recordIds,
+        finalPrice: price.amount,
+        ...(price.operation ? { operation: price.operation } : {}),
+      })
+    }
+    if (plate) {
+      bodies.push({
+        recordIds,
+        finalPlateFee: plate.amount,
+        ...(plate.operation ? { operation: plate.operation } : {}),
+      })
+    }
   }
-  const bodies: LaborBatchFinalResultsBody[] = []
-  if (price) {
-    bodies.push({
-      recordIds,
-      finalPrice: price.amount,
-      ...(price.operation ? { operation: price.operation } : {}),
-    })
-  }
-  if (plate) {
-    bodies.push({
-      recordIds,
-      finalPlateFee: plate.amount,
-      ...(plate.operation ? { operation: plate.operation } : {}),
-    })
-  }
+  if (supplier && bodies[0]) bodies[0] = { ...bodies[0], supplier }
   return bodies
 }
 

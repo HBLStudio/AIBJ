@@ -292,6 +292,23 @@ export async function registerAdminMetricsRoutes(app: FastifyInstance, config: A
         await client.query('ROLLBACK')
         return reply.code(404).send({ error: 'dead_letter_job_not_found' })
       }
+      // Lock every row that the retry may wait on before checking current scope.
+      if (job.outbox_id) {
+        await client.query('SELECT id FROM outbox_messages WHERE id::text = $1 FOR UPDATE', [job.outbox_id])
+      }
+      const refreshedAccess = await requireSuperAdmin(request, config, client as unknown as Pool)
+      if (refreshedAccess.status !== 200) {
+        await client.query('ROLLBACK')
+        return sendAdminAccessError(request, reply, refreshedAccess.status)
+      }
+      const visible = await client.query(
+        `SELECT j.id FROM jobs j WHERE j.id = $1 AND ${adminJobVisibleSql('j')}`,
+        [request.params.jobId],
+      )
+      if (!visible.rows.length) {
+        await client.query('ROLLBACK')
+        return reply.code(404).send({ error: 'dead_letter_job_not_found' })
+      }
       const recommendation = classifyDeadLetter({
         jobType: job.job_type,
         errorSummary: job.last_error,

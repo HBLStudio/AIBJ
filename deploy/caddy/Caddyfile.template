@@ -1,3 +1,8 @@
+{
+    storage file_system "C:/ProgramData/AIBJ/caddy-data"
+    admin 127.0.0.1:2019
+}
+
 {{SITE_ADDRESS}} {
     encode zstd gzip
 

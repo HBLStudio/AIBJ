@@ -21,19 +21,14 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -lt 7) { throw 'Exit-AIBJMaintenance.ps1 requires PowerShell 7 (pwsh.exe)' }
+. (Join-Path $PSScriptRoot 'AIBJ-HostMaintenance.ps1')
 $ProjectRoot = (Resolve-Path $ProjectRoot).Path
 if (-not $StatePath) { $StatePath = Join-Path $ProjectRoot 'deploy\state.json' }
 $StatePath = [IO.Path]::GetFullPath($StatePath)
 $maintenancePath = [IO.Path]::GetFullPath((Join-Path $ProjectRoot 'deploy\maintenance.json'))
 if (-not (Test-Path -LiteralPath $maintenancePath)) { throw "No active AIBJ maintenance window at $maintenancePath" }
 
-$mutex = [Threading.Mutex]::new($false, $MutexName)
-try {
-  $mutexAcquired = $mutex.WaitOne(0)
-} catch [Threading.AbandonedMutexException] {
-  $mutexAcquired = $true
-}
-if (-not $mutexAcquired) { $mutex.Dispose(); throw 'Another AIBJ publish, rollback, recovery or maintenance is already running' }
+$mutex = Enter-AibjHostMutex -Name $MutexName -ProjectRoot $ProjectRoot
 trap {
   if ($mutex) {
     try { $mutex.ReleaseMutex() } catch { }

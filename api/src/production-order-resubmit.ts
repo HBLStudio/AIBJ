@@ -66,17 +66,20 @@ export async function resubmitProductionOrder(pool: Pool, orderId: string, actor
     await client.query('BEGIN')
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))', [orderId])
     const reader = client as unknown as Pool
-    const roles = await getProductionWorkspaceRoles(reader, actor)
-    const actionKeys = await getPolicyActionKeys(reader, actor, 'production')
-    if (!hasProductionWorkspaceAccess(roles)) throw Object.assign(new Error('production_workspace_forbidden'), { statusCode: 403 })
     const result = await client.query(`SELECT po.*, ${productionDesignSalespersonSql()} AS design_salesperson
       FROM production_orders po WHERE po.id = $1 AND po.deleted_at IS NULL
       AND ${productionWorkspaceVisibleSql('po', testOnly)} FOR UPDATE OF po`, [orderId])
     const row = result.rows[0]
-    if (!row || !canAccessTestRecord(row, actor.unionId) || !productionCanResubmit({ roles, actionKeys, unionId: actor.unionId, salespersonUnionId: row.salesperson_union_id,
-      voided: row.void_status === '作废' || row.workflow_status === '已作废', remakeResult: row.remake_result })) {
-      throw Object.assign(new Error('production_order_resubmit_forbidden'), { statusCode: 403 })
+    const authorizeLocked = async () => {
+      const roles = await getProductionWorkspaceRoles(reader, actor)
+      const actionKeys = await getPolicyActionKeys(reader, actor, 'production')
+      if (!hasProductionWorkspaceAccess(roles) || !row || !canAccessTestRecord(row, actor.unionId)
+        || !productionCanResubmit({ roles, actionKeys, unionId: actor.unionId, salespersonUnionId: row.salesperson_union_id,
+          voided: row.void_status === '作废' || row.workflow_status === '已作废', remakeResult: row.remake_result })) {
+        throw Object.assign(new Error('production_order_resubmit_forbidden'), { statusCode: 403 })
+      }
     }
+    await authorizeLocked()
     const request = {
       key: `production_order.resubmit:${orderId}:${key}`,
       ownerUnionId: actor.unionId,
@@ -106,6 +109,7 @@ export async function resubmitProductionOrder(pool: Pool, orderId: string, actor
         AND deleted_at IS NULL AND workflow_status IS DISTINCT FROM '已作废'
         AND void_status IS DISTINCT FROM '作废' AND remake_result IS DISTINCT FROM '确认退货'
       ORDER BY created_at, id LIMIT 1 FOR UPDATE`, [orderId])
+    await authorizeLocked()
     if (effective.rows[0]) return await saveResubmissionResult(client, request, effective.rows[0].id, false)
     const payload = resubmittedProductionPayload(row.payload, row.id, key)
     if (!Object.hasOwn(payload, 'sku')) payload.sku = row.sku

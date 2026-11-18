@@ -28,6 +28,7 @@ test('repeated urgent returns success without another quota charge or side effec
     },
     connect: async () => ({
       query: async (sql: string) => {
+        if (/FROM (auth_sessions|role_assignments|permission_policies)/.test(sql)) return pool.query(sql)
         if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] }
         if (sql.includes('SELECT status, payload, version')) return { rows: [{ ...quote, urgent_at: urgentAt }] }
         if (sql.includes('SELECT value FROM system_settings')) return { rows: [{ value: 2 }] }

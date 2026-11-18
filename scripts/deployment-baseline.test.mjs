@@ -1,11 +1,28 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile as rawReadFile, readdir, rm, utimes, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import process from 'node:process'
 import test from 'node:test'
+import { gunzipSync } from 'node:zlib'
 
 const root = path.resolve(import.meta.dirname, '..')
+
+async function readFile(file, encoding) {
+  const source = await rawReadFile(file, encoding)
+  const support = {
+    'Publish-AIBJ.ps1': 'AIBJ-PublishSupport.ps1',
+    'Rollback-AIBJ.ps1': 'AIBJ-RollbackSupport.ps1',
+    'Recover-AIBJActiveRelease.ps1': 'AIBJ-RecoverSupport.ps1',
+  }[path.basename(file)]
+  if (!support) return source
+  // Assertions cover the functions actually dot-sourced by the entry script.
+  for (const name of [support, 'AIBJ-ReleaseRuntime.ps1']) {
+    assert.ok(source.includes(`. (Join-Path $PSScriptRoot '${name}')`), `missing helper wiring: ${name}`)
+  }
+  return [source, ...await Promise.all([support, 'AIBJ-ReleaseRuntime.ps1'].map(name => rawReadFile(path.join(path.dirname(file), name), encoding)))].join('\n')
+}
 
 test('blue-green publish script keeps the cutover guarded and drain-aware', async () => {
   const source = (await Promise.all(['Publish-AIBJ.ps1', 'AIBJ-WorkerStop.ps1'].map((name) => readFile(path.join(root, 'scripts/windows', name), 'utf8')))).join('\n')
@@ -163,6 +180,15 @@ test('Cleanup-AIBJDisk.ps1 keeps newest and protected releases and expires unuse
     const logs = path.join(tmp, 'logs')
     await mkdir(releases, { recursive: true })
     await mkdir(logs, { recursive: true })
+    const managed = path.join(logs, 'managed')
+    const managedV3 = path.join(logs, 'managed-v3')
+    const managedV4 = path.join(logs, 'managed-v4')
+    const managedV4Fallback = path.join(logs, 'managed-v4-fallback')
+    await mkdir(managed)
+    await mkdir(managedV3)
+    await mkdir(managedV4)
+    await mkdir(managedV4Fallback)
+    await writeFile(path.join(managed, '.rotation-lock'), 'legacy-owner')
     const ids = [
       '20260910-010000000',
       '20260911-010000000',
@@ -195,17 +221,23 @@ test('Cleanup-AIBJDisk.ps1 keeps newest and protected releases and expires unuse
       await utimes(file, at, at)
     }
     const cleanupScript = path.join(root, 'scripts/windows/Cleanup-AIBJDisk.ps1')
-    execFileSync('pwsh.exe', [
+    const exists = async (target) => readFile(target).then(() => true, () => false)
+    const cleanupOutput = execFileSync('pwsh.exe', [
       '-NoProfile',
       '-ExecutionPolicy', 'Bypass',
       '-File', cleanupScript,
       '-ProjectRoot', tmp,
       '-KeepReleases', '3',
       '-LogRetentionDays', '7',
+      '-NodeExe', process.execPath,
       '-ProtectedReleaseDirs', path.join(releases, '20260910-010000000'),
       '-LogDirectories', logs,
     ], { encoding: 'utf8', windowsHide: true, timeout: 60_000 })
-    const exists = async (target) => readFile(target).then(() => true, () => false)
+    assert.match(cleanupOutput, /Skipping legacy managed log retention/)
+    assert.equal(await exists(path.join(managed, '.rotation-lock')), true)
+    assert.deepEqual(await readdir(managedV3), [])
+    assert.deepEqual(await readdir(managedV4), [])
+    assert.deepEqual(await readdir(managedV4Fallback), [])
     assert.equal(await exists(path.join(releases, '20260914-010000000', 'marker.txt')), true)
     assert.equal(await exists(path.join(releases, '20260913-010000000', 'marker.txt')), true)
     assert.equal(await exists(path.join(releases, '20260912-010000000', 'marker.txt')), true)
@@ -220,6 +252,18 @@ test('Cleanup-AIBJDisk.ps1 keeps newest and protected releases and expires unuse
     assert.equal(await exists(path.join(logs, 'api-20260911-010000000.err.log')), false)
     assert.equal(await exists(path.join(logs, 'rollback-api-20260911-010000000.out.log')), false)
     assert.equal(await exists(path.join(logs, 'recovery-worker-20260911-010000000.err.log')), false)
+    const archiveDir = path.join(logs, 'archive')
+    const archives = (await readdir(archiveDir)).filter(name => name.endsWith('.gz'))
+    const restored = await Promise.all(archives.map(async name => {
+      const bytes = gunzipSync(await readFile(path.join(archiveDir, name)))
+      const metadata = JSON.parse(await readFile(path.join(archiveDir, `${name}.json`), 'utf8'))
+      assert.equal(bytes.length, metadata.bytes)
+      return bytes.toString('utf8')
+    }))
+    assert.deepEqual(restored.sort(), [
+      'api-20260911-010000000.out.log', 'api-20260911-010000000.err.log',
+      'rollback-api-20260911-010000000.out.log', 'recovery-worker-20260911-010000000.err.log',
+    ].sort())
   } finally {
     await rm(tmp, { recursive: true, force: true })
   }
@@ -227,6 +271,8 @@ test('Cleanup-AIBJDisk.ps1 keeps newest and protected releases and expires unuse
 
 test('caddy template exposes backend health through the proxy', async () => {
   const source = await readFile(path.join(root, 'deploy/caddy/Caddyfile.template'), 'utf8')
+  assert.match(source, /storage file_system "C:\/ProgramData\/AIBJ\/caddy-data"/)
+  assert.match(source, /admin 127\.0\.0\.1:2019/)
   assert.match(source, /@health path \/healthz \/readyz/)
   assert.match(source, /handle @health/)
   assert.match(source, /@api path \/api \/api\/\*/)
@@ -546,7 +592,8 @@ test('active release recovery only starts missing state-owned processes', async 
   assert.match(source, /State Worker control files are outside the active release directory/)
   assert.match(source, /\[string\]\$LogDirectory = ''/)
   assert.match(source, /Recovery logs must be outside the versioned releases directory/)
-  assert.match(source, /RedirectStandardOutput.*\$LogDirectory/)
+  assert.match(source, /Start-AibjManagedProcess.*\$LogDirectory/)
+  assert.match(source, /-RedirectStandardOutput \$bootstrapOut -RedirectStandardError \$bootstrapErr/)
   assert.match(source, /State API port is outside the blue\/green pair/)
   assert.match(source, /State API PID .*does not match the active release entrypoint/)
   assert.match(source, /State Worker PID .*does not match the active release entrypoint/)
@@ -569,7 +616,8 @@ test('active release recovery only starts missing state-owned processes', async 
   assert.match(source, /\$stream\.Flush\(\$true\)/)
   assert.match(source, /\[string\]\$NodeExe = 'node\.exe'/)
   assert.match(source, /Node executable resolves to an unstable or transient runtime/)
-  assert.match(source, /\$node = \$NodeExe/)
+  assert.match(source, /Get-AibjReleaseRuntime \$EntryPoint/)
+  assert.match(source, /Start-Process -FilePath \$runtime.Node/)
   assert.match(source, /Request-AibjWorkerStop \$workerPid \(\[string\]\$releaseState\.workerStopFile\) \$DrainTimeoutSeconds \$workerEntry/)
   assert.match(source, /exited before release .* became ready/)
   assert.match(source, /exited before becoming ready for release/)
@@ -704,6 +752,8 @@ test('caddy bootstrap is validated and cannot replace an active config by defaul
   assert.match(source, /Move-Item -Force \$candidatePath \$CaddyConfigPath/)
   assert.match(source, /\$stream\.Flush\(\$true\)/)
   assert.match(template, /\{\{SITE_ADDRESS\}\}/)
+  assert.match(template, /storage file_system "C:\/ProgramData\/AIBJ\/caddy-data"/)
+  assert.match(template, /admin 127\.0\.0\.1:2019/)
   assert.match(template, /respond "AIBJ has no active release" 503/)
 })
 
@@ -883,9 +933,18 @@ test('publication scripts retain the production mutex default while drills use i
     assert.match(source, /ValidatePattern\('\^\(Local\|Global\)\\\\\[A-Za-z0-9\._-\]\+\$'\)/)
     assert.match(source, /ValidatePattern\(/)
   }
-  assert.match(sources[0], /Threading\.Mutex\]::new\(\$false, \$MutexName\)/)
-  assert.match(sources[1], /Threading\.Mutex\]::new\(\$false, \$MutexName\)/)
-  assert.match(sources[2], /Threading\.Mutex\]::new\(\$false, \$MutexName\)/)
+  assert.match(sources[0], /AIBJ-HostMaintenance\.ps1/)
+  assert.match(sources[1], /AIBJ-HostMaintenance\.ps1/)
+  assert.match(sources[2], /AIBJ-HostMaintenance\.ps1/)
+  assert.match(sources[0], /Enter-AibjHostMutex -Name \$MutexName -ProjectRoot \$ProjectRoot/)
+  assert.match(sources[1], /Enter-AibjHostMutex -Name \$MutexName -ProjectRoot \$ProjectRoot/)
+  assert.match(sources[2], /Enter-AibjHostMutex -Name \$MutexName -ProjectRoot \$ProjectRoot/)
+  assert.doesNotMatch(sources[0], /Threading\.Mutex\]::new\(\$false, \$MutexName\)/)
+  assert.doesNotMatch(sources[1], /Threading\.Mutex\]::new\(\$false, \$MutexName\)/)
+  assert.doesNotMatch(sources[2], /Threading\.Mutex\]::new\(\$false, \$MutexName\)/)
+  const mutex = await readFile(path.join(root, 'scripts/windows/AIBJ-HostMaintenance.ps1'), 'utf8')
+  assert.match(mutex, /Threading\.MutexAcl\]::Create\(\$false, \$Name, \[ref\]\$createdNew, \$security\)/)
+  assert.match(mutex, /Assert-AibjHostMutexPolicy/)
   const recoveryDrill = await readFile(path.join(root, 'scripts/recovery-drill.mjs'), 'utf8')
   assert.match(recoveryDrill, /Local\\\\AIBJ-Recovery-Drill-/)
   assert.match(recoveryDrill, /'-MutexName', mutexName/)

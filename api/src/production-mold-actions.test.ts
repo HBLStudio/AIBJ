@@ -18,6 +18,7 @@ function fixture(status = '待提交模具影像', payload: Record<string, unkno
   const client = {
     query: async (sql: string, params: unknown[] = []) => {
       writes.push({ sql, params })
+      if (sql.includes('SELECT DISTINCT r.code')) return { rows: roles.map(code => ({ code })) }
       if (sql.includes('FOR UPDATE OF po')) return { rows: [row] }
       if (sql.includes('INSERT INTO audit_logs')) return { rows: [{ id: 'audit-mold' }] }
       return { rows: [] }

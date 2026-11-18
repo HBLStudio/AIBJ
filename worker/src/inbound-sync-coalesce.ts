@@ -25,7 +25,7 @@ export async function completeSiblingInboundSyncJobs(
       WHERE job_type = $4
         AND (status IN ('pending', 'retrying')
           OR (job_type IN ('feishu.quote.sync', 'feishu.new_quote.sync') AND status = 'dead_letter'
-            AND last_error IN ('Data not ready, please try again later', 'external_request_timeout')
+            AND last_error IN ('Data not ready, please try again later', 'external_request_timeout', 'feishu_rate_limited', 'feishu_rate_cooldown')
             AND COALESCE(payload->>'action', 'changed') IN ('added', 'changed')))
         AND (leased_until IS NULL OR leased_until < now())
         AND available_at <> 'infinity'::timestamptz
@@ -34,7 +34,7 @@ export async function completeSiblingInboundSyncJobs(
         AND created_at <= $3
         AND (available_at <= $3
           OR (job_type IN ('feishu.quote.sync', 'feishu.new_quote.sync')
-            AND last_error IN ('Data not ready, please try again later', 'external_request_timeout')
+            AND last_error IN ('Data not ready, please try again later', 'external_request_timeout', 'feishu_rate_limited', 'feishu_rate_cooldown')
             AND COALESCE(payload->>'reason', '') <> 'formula_refresh'))
         AND COALESCE(payload->>'outboxId', '') = ''
         AND ($5::boolean IS NOT TRUE OR COALESCE(payload->>'action', '') <> 'deleted')

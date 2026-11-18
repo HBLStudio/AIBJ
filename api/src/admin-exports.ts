@@ -6,7 +6,9 @@ import type { AppConfig } from '../../shared/config.js'
 import { JOB_ID_RE, escapeLike, parseLimit, parsePage, requireSuperAdmin, sendAdminAccessError } from './admin-access.js'
 import { CONTRACT_EXPORT_XLSX_TYPE } from './contract-export-records.js'
 import { archiveTestRecordSql } from './test-record-bypass-sql.js'
-import { canViewTestRecords } from './test-record-scope.js'
+import { canDownloadContractArchive } from './contract-export-isolation.js'
+import { getContractWorkspaceRoles, hasContractWorkspaceAccess } from './labor-workspace-access.js'
+import { loadContractArchiveFile, sameContractArchiveFile } from './contract-export-file.js'
 
 type ExportRow = {
   id: string
@@ -17,13 +19,6 @@ type ExportRow = {
   file_asset_id: string | null
   related_record_ids: string[] | null
   total: string
-}
-
-type ExportFileRow = {
-  file_name: string
-  storage_path: string | null
-  content_type: string | null
-  original_name: string | null
 }
 
 function contentDisposition(fileName: string) {
@@ -117,15 +112,12 @@ export async function registerAdminExportRoutes(app: FastifyInstance, config: Ap
     const id = String(request.params.id ?? '').trim()
     if (!JOB_ID_RE.test(id)) return reply.code(400).send({ error: 'export_not_found' })
     try {
-      const result = await pool!.query<ExportFileRow>(
-        `SELECT e.file_name, a.storage_path, a.content_type, a.original_name
-         FROM contract_export_records e
-         LEFT JOIN file_assets a ON a.id = e.file_asset_id AND a.deleted_at IS NULL
-         WHERE e.id = $1
-           AND ${canViewTestRecords(access.session.unionId) ? 'TRUE' : `NOT (${archiveTestRecordSql('e.id')})`}`,
-        [id],
-      )
-      const row = result.rows[0]
+      const roles = await getContractWorkspaceRoles(pool!, access.session)
+      if (!hasContractWorkspaceAccess(roles)) return reply.code(403).send({ error: 'contract_workspace_forbidden' })
+      if (!await canDownloadContractArchive(pool!, id, access.session.unionId, roles)) {
+        return reply.code(404).send({ error: 'export_not_found' })
+      }
+      const row = await loadContractArchiveFile(pool!, id)
       if (!row) return reply.code(404).send({ error: 'export_not_found' })
       if (!row.storage_path) return reply.code(409).send({ error: 'export_file_missing' })
       const absolute = resolveBusinessFile(config.BUSINESS_DATA_DIR, row.storage_path)
@@ -138,15 +130,17 @@ export async function registerAdminExportRoutes(app: FastifyInstance, config: Ap
         throw error
       }
       if (!buffer.length) return reply.code(409).send({ error: 'export_file_missing' })
-      if (!canViewTestRecords(access.session.unionId)) {
-        const current = await pool!.query(
-          `SELECT e.id FROM contract_export_records e
-           WHERE e.id = $1 AND NOT (${archiveTestRecordSql('e.id')})`, [id],
-        )
-        if (!current.rows.length) return reply.code(404).send({ error: 'export_not_found' })
+      const current = await requireSuperAdmin(request, config, pool)
+      if (current.status !== 200) return sendAdminAccessError(request, reply, current.status)
+      const currentRoles = await getContractWorkspaceRoles(pool!, current.session)
+      if (!hasContractWorkspaceAccess(currentRoles)) return reply.code(403).send({ error: 'contract_workspace_forbidden' })
+      if (!await canDownloadContractArchive(pool!, id, current.session.unionId, currentRoles)
+        || !sameContractArchiveFile(row, await loadContractArchiveFile(pool!, id))) {
+        return reply.code(404).send({ error: 'export_not_found' })
       }
       const fileName = row.original_name?.trim() || row.file_name
       return reply
+        .header('cache-control', 'private, no-store')
         .type(row.content_type || CONTRACT_EXPORT_XLSX_TYPE)
         .header('content-disposition', contentDisposition(fileName))
         .send(buffer)

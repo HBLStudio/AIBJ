@@ -148,6 +148,9 @@ export async function assignPersonnelRole(
       throw new PersonnelRoleError('last_super_admin')
     }
     const roles = sameRoles(currentRoles, nextCodes) ? currentRoles : await replaceLocalRoles(client, user, nextCodes)
+    if (!nextCodes.includes('super_admin')) {
+      await client.query('UPDATE auth_sessions SET acting_as_role = NULL WHERE union_id = $1 AND acting_as_role IS NOT NULL', [input.unionId])
+    }
     if (scoped) await replacePersonnelWorkspaceScopes(client, user.id, workspaceScopes)
     await client.query(
       `INSERT INTO audit_logs (actor_id, action, entity_type, entity_id, before_value, after_value, source, created_at)

@@ -125,7 +125,7 @@ function Invoke-AibjDiskCleanupIfDue {
     } catch { }
   }
   try {
-    & $cleanupScript -ProjectRoot $ProjectRoot -KeepReleases $KeepReleases -LogRetentionDays 7 -ProtectedReleaseDirs $protected -LogDirectories $logDirs
+    & $cleanupScript -ProjectRoot $ProjectRoot -NodeExe $NodeExe -KeepReleases $KeepReleases -LogRetentionDays 7 -ProtectedReleaseDirs $protected -LogDirectories $logDirs
   } catch {
     Write-Warning "AIBJ disk cleanup failed: $($_.Exception.Message)"
   }

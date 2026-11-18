@@ -45,8 +45,9 @@ function pricingResponse(pricing: Awaited<ReturnType<typeof resolveQuotePricing>
   return { ...pricing, ...permissions, links: permissions.showLinks ? pricing.links : [] };
 }
 
-async function replaceActiveSilverPrice(client: PoolClient, userId: string) {
+async function replaceActiveSilverPrice(client: PoolClient, userId: string, authorizeLocked: () => Promise<void>) {
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended('aibj.silver_price_periods', 0))");
+  await authorizeLocked();
   await client.query(
     `UPDATE silver_price_periods
      SET ended_at = clock_timestamp(), updated_by = $1
@@ -220,6 +221,13 @@ export async function registerQuotePricingRoutes(app: FastifyInstance, config: A
       return reply.code(400).send({ error: 'silver_price_idempotency_key_invalid' });
     }
     const client = await pool.connect();
+    const authorizeLocked = async () => {
+      const current = await getSessionUser(request, config, client);
+      if (!current || current.userId !== session.userId
+        || !canManageSilverPrice(await getQuoteScope(client, current))) {
+        throw new Error('silver_price_forbidden');
+      }
+    };
     try {
       await client.query("BEGIN");
       if (idempotencyKey) {
@@ -236,6 +244,7 @@ export async function registerQuotePricingRoutes(app: FastifyInstance, config: A
         if (!requestRow) throw new Error('silver_price_idempotency_in_progress');
         if (requestRow.owner_union_id !== session.unionId || requestRow.price !== parsed.data.price) throw new Error('silver_price_idempotency_key_reused');
         if (requestRow.period_id) {
+          await authorizeLocked();
           const existing = await client.query<{ id: string; price: string; effective_at: string; ended_at: string | null }>(
             `SELECT id, price::text, effective_at::text, ended_at::text FROM silver_price_periods WHERE id = $1`,
             [requestRow.period_id],
@@ -245,7 +254,7 @@ export async function registerQuotePricingRoutes(app: FastifyInstance, config: A
           return existing.rows[0];
         }
       }
-      await replaceActiveSilverPrice(client, session.userId);
+      await replaceActiveSilverPrice(client, session.userId, authorizeLocked);
       const created = await client.query<{ id: string; price: string; effective_at: string; ended_at: string | null }>(
         `INSERT INTO silver_price_periods (price, effective_at, created_by, updated_by)
          VALUES ($1, clock_timestamp(), $2, $2)
@@ -259,6 +268,7 @@ export async function registerQuotePricingRoutes(app: FastifyInstance, config: A
       await client.query("ROLLBACK").catch((rollbackError) => request.log.error({ err: rollbackError }, "Silver price creation rollback failed"));
       request.log.error({ err: error }, "Silver price creation failed");
       const code = error instanceof Error ? error.message : "silver_price_save_failed";
+      if (code === 'silver_price_forbidden') return reply.code(403).send({ error: code });
       if (code === 'silver_price_idempotency_key_reused' || code === 'silver_price_idempotency_in_progress') return reply.code(409).send({ error: code });
       return reply.code(500).send({ error: "silver_price_save_failed", requestId: request.id });
     } finally {

@@ -900,14 +900,14 @@ test('auth me does not upsert users from the personnel table snapshot', () => {
 
 test('acting role requires an actual super administrator', async () => {
   const queries: Array<{ sql: string; values?: unknown[] }> = []
-  const pool = {
-    query: async (sql: string, values?: unknown[]) => {
+  const query = async (sql: string, values?: unknown[]) => {
       queries.push({ sql, values })
+      if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql) || sql.includes('FROM users WHERE id = $1 FOR UPDATE')) return { rows: [] }
       if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_user', name: '普通用户', avatar_url: null, acting_as_role: null, user_id: 'user-id' }] }
       if (sql.includes("r.code = 'super_admin'")) return { rows: [] }
       throw new Error(`Unexpected query: ${sql}`)
-    },
-  } as never
+  }
+  const pool = { query, connect: async () => ({ query, release() {} }) } as never
   const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool)
   const response = await app.inject({ method: 'POST', url: '/api/auth/acting-role', headers: { cookie: 'test_session=session-test' }, payload: { roleCode: 'sales' } })
   assert.equal(response.statusCode, 403)
@@ -918,21 +918,22 @@ test('acting role requires an actual super administrator', async () => {
 
 test('super administrator can act as any configured business role', async () => {
   const queries: Array<{ sql: string; values?: unknown[] }> = []
-  const pool = {
-    query: async (sql: string, values?: unknown[]) => {
+  const query = async (sql: string, values?: unknown[]) => {
       queries.push({ sql, values })
+      if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql) || sql.includes('FROM users WHERE id = $1 FOR UPDATE')) return { rows: [] }
       if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_admin', name: '管理员', avatar_url: null, acting_as_role: null, user_id: 'admin-id' }] }
       if (sql.includes("r.code = 'super_admin'")) return { rows: [{ '?column?': 1 }] }
-      if (sql.includes('UPDATE auth_sessions SET acting_as_role')) return { rows: [] }
+      if (sql.includes('UPDATE auth_sessions SET acting_as_role')) return { rows: [], rowCount: 1 }
       if (sql.includes('INSERT INTO audit_logs')) return { rows: [] }
       throw new Error(`Unexpected query: ${sql}`)
-    },
-  } as never
+  }
+  const pool = { query, connect: async () => ({ query, release() {} }) } as never
   const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool)
   const response = await app.inject({ method: 'POST', url: '/api/auth/acting-role', headers: { cookie: 'test_session=session-test' }, payload: { roleCode: 'order_follower' } })
   assert.equal(response.statusCode, 200)
   assert.deepEqual(response.json(), { actingRoleCode: 'order_follower' })
-  assert.deepEqual(queries.find(({ sql }) => sql.includes('UPDATE auth_sessions SET acting_as_role'))?.values, ['session-test', 'order_follower'])
+  assert.deepEqual(queries.find(({ sql }) => sql.includes('UPDATE auth_sessions SET acting_as_role'))?.values, ['session-test', 'order_follower', 'on_admin'])
+  assert.equal(queries.at(-1)?.sql, 'COMMIT')
   assert.equal(queries.some(({ sql }) => sql.includes('INSERT INTO audit_logs') && sql.includes('auth.acting_role')), true)
   assert.equal(queries.some(({ sql }) => sql.includes('r.code = $2')), false)
   await app.close()
@@ -1032,6 +1033,9 @@ test('admin operations exposes queue metrics and retries a dead-letter job trans
     connect: async () => ({
       query: async (sql: string) => {
         clientQueries.push(sql)
+        if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_admin', name: '管理员', user_id: 'admin-id' }] }
+        if (sql.includes('SELECT DISTINCT r.code')) return { rows: [{ code: 'super_admin' }] }
+        if (sql.includes('SELECT j.id FROM jobs j')) return { rows: [{ id: 'job-id' }] }
         if (sql.includes('FOR UPDATE OF j')) return { rowCount: 1, rows: [{ id: 'job-id', job_type: 'feishu.reference.sync', last_error: 'reference_sync_revision_missing', outbox_id: 'outbox-id', record_id: 'recRef', quote_exists: false }] }
         if (sql.includes('RETURNING id')) return { rowCount: 1, rows: [{ id: 'job-id', outbox_id: 'outbox-id' }] }
         return { rowCount: 1, rows: [] }
@@ -1075,9 +1079,9 @@ test('admin operations exposes queue metrics and retries a dead-letter job trans
   assert.deepEqual(retried.json(), { retried: true, jobId: 'job-id' })
   assert.equal(clientQueries[0], 'BEGIN')
   assert.equal(clientQueries[1]?.includes('FOR UPDATE OF j'), true)
-  assert.equal(clientQueries[2]?.includes('UPDATE jobs'), true)
-  assert.equal(clientQueries[3]?.includes('UPDATE outbox_messages'), true)
-  assert.equal(clientQueries[4], 'COMMIT')
+  assert.ok(clientQueries.findIndex(sql => sql.includes('UPDATE jobs')) > clientQueries.findIndex(sql => sql.includes('SELECT j.id FROM jobs j')))
+  assert.ok(clientQueries.findIndex(sql => sql.includes('UPDATE outbox_messages')) > clientQueries.findIndex(sql => sql.includes('UPDATE jobs')))
+  assert.equal(clientQueries.at(-1), 'COMMIT')
   await app.close()
 })
 
@@ -1151,6 +1155,9 @@ test('admin dead-letter retry rolls back when the associated outbox is no longer
     connect: async () => ({
       query: async (sql: string) => {
         clientQueries.push(sql)
+        if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_admin', name: '管理员', user_id: 'admin-id' }] }
+        if (sql.includes('SELECT DISTINCT r.code')) return { rows: [{ code: 'super_admin' }] }
+        if (sql.includes('SELECT j.id FROM jobs j')) return { rows: [{ id: 'job-id' }] }
         if (sql.includes('FOR UPDATE OF j')) return { rowCount: 1, rows: [{ id: 'job-id', job_type: 'feishu.reference.sync', last_error: 'reference_sync_revision_missing', outbox_id: 'outbox-id', record_id: 'recRef', quote_exists: false }] }
         if (sql.includes('UPDATE jobs')) return { rowCount: 1, rows: [{ id: 'job-id', outbox_id: 'outbox-id' }] }
         if (sql.includes('UPDATE outbox_messages')) return { rowCount: 0, rows: [] }
@@ -1169,9 +1176,9 @@ test('admin dead-letter retry rolls back when the associated outbox is no longer
   assert.deepEqual(response.json(), { error: 'dead_letter_outbox_not_retryable' })
   assert.equal(clientQueries[0], 'BEGIN')
   assert.equal(clientQueries[1]?.includes('FOR UPDATE OF j'), true)
-  assert.equal(clientQueries[2]?.includes('UPDATE jobs'), true)
-  assert.equal(clientQueries[3]?.includes('UPDATE outbox_messages'), true)
-  assert.equal(clientQueries[4], 'ROLLBACK')
+  assert.ok(clientQueries.some(sql => sql.includes('UPDATE jobs')))
+  assert.ok(clientQueries.some(sql => sql.includes('UPDATE outbox_messages')))
+  assert.equal(clientQueries.at(-1), 'ROLLBACK')
   assert.equal(clientQueries.includes('COMMIT'), false)
   await app.close()
 })
@@ -1500,6 +1507,7 @@ test('quote workflow approves an assigned quote in one transaction', async () =>
     connect: async () => ({
       query: async (sql: string, values?: unknown[]) => {
         clientQueries.push(sql)
+        if (/FROM (auth_sessions|role_assignments|permission_policies)/.test(sql)) return pool.query(sql)
         if (sql.includes('SELECT status, payload, version')) return { rows: [{ status: quote.status, payload: quote.payload, version: quote.version, urgent_at: urgentAt }] }
         if (sql.includes('INSERT INTO audit_logs')) auditBefore = values?.[5]
         if (sql.includes('SELECT feishu_record_id FROM quotes')) return { rows: [{ feishu_record_id: quote.feishu_record_id }], rowCount: 1 }
@@ -1549,7 +1557,9 @@ test('quote workflow rolls back when the locked quote status changes', async () 
     connect: async () => ({
       query: async (sql: string) => {
         clientQueries.push(sql)
+        if (/FROM (auth_sessions|role_assignments|permission_policies)/.test(sql)) return pool.query(sql)
         if (sql.includes('SELECT status, payload, version')) return { rows: [{ status: 'approved', payload: quote.payload, version: 4 }] }
+        if (sql.includes('FROM quote_quoter_access')) return { rows: [{ can_write: true }], rowCount: 1 }
         return { rows: [], rowCount: 1 }
       },
       release: () => undefined,
@@ -1583,6 +1593,7 @@ test('quote workflow rolls back when the target quoter is not active', async () 
     connect: async () => ({
       query: async (sql: string) => {
         clientQueries.push(sql)
+        if (/FROM (auth_sessions|role_assignments|permission_policies)/.test(sql)) return pool.query(sql)
         if (sql.includes('SELECT status, payload, version')) return { rows: [{ status: quote.status, payload: quote.payload, version: quote.version }] }
         if (sql.includes('SELECT u.feishu_union_id, u.name')) return { rows: [] }
         return { rows: [], rowCount: 1 }
@@ -1619,6 +1630,7 @@ test('quote workflow submits a sales quote and enqueues the reviewer notificatio
     connect: async () => ({
       query: async (sql: string, values?: unknown[]) => {
         clientQueries.push(sql)
+        if (/FROM (auth_sessions|role_assignments|permission_policies)/.test(sql)) return pool.query(sql)
         if (values) clientValues.push(values)
         if (sql.includes('SELECT status, payload, version')) return { rows: [{ status: quote.status, payload: quote.payload, version: quote.version }] }
         if (sql.includes('SELECT feishu_record_id FROM quotes')) return { rows: [{ feishu_record_id: quote.feishu_record_id }], rowCount: 1 }
@@ -1661,6 +1673,7 @@ test('quote workflow rejects submit_review when the locked quote is still recogn
     connect: async () => ({
       query: async (sql: string) => {
         clientQueries.push(sql)
+        if (/FROM (auth_sessions|role_assignments|permission_policies)/.test(sql)) return pool.query(sql)
         if (sql.includes('SELECT status, payload, version')) return { rows: [{ status: quote.status, payload: { fields: { 识别状态: '识别中' } }, version: quote.version }] }
         return { rows: [], rowCount: 1 }
       },
@@ -1700,6 +1713,7 @@ test('quote workflow persists return and transfer actions with comments and acce
       connect: async () => ({
         query: async (sql: string, values?: unknown[]) => {
           clientQueries.push(sql)
+          if (/FROM (auth_sessions|role_assignments|permission_policies)/.test(sql)) return pool.query(sql)
           if (values) clientValues.push(values)
           if (sql.includes('SELECT status, payload, version')) return { rows: [{ status: quote.status, payload: quote.payload, version: '3' }] }
           if (sql.includes('SELECT feishu_record_id FROM quotes')) return { rows: [{ feishu_record_id: quote.feishu_record_id }], rowCount: 1 }
@@ -1756,6 +1770,7 @@ test('quote workflow allows resubmitting a returned quote to a different quoter'
       connect: async () => ({
         query: async (sql: string, values?: unknown[]) => {
           clientQueries.push(sql)
+          if (/FROM (auth_sessions|role_assignments|permission_policies)/.test(sql)) return pool.query(sql)
           if (values) clientValues.push(values)
           if (sql.includes('SELECT status, payload, version')) return { rows: [{ status: quote.status, payload: quote.payload, version: quote.version }] }
           if (sql.includes('SELECT feishu_record_id FROM quotes')) return { rows: [{ feishu_record_id: quote.feishu_record_id }], rowCount: 1 }
@@ -1795,7 +1810,8 @@ test('quote workflow rejects transferring a quote to the current quoter', async 
     connect: async () => ({
       query: async (sql: string) => {
         clientQueries.push(sql)
-        if (sql.includes('SELECT status, payload, version')) return { rows: [{ status: 'quote_review', payload: { fields: {} }, version: 2 }] }
+        if (/FROM (auth_sessions|role_assignments|permission_policies)/.test(sql)) return pool.query(sql)
+        if (sql.includes('SELECT status, payload, version')) return { rows: [{ status: 'quote_review', payload: { fields: { 报价员: [{ id: 'on_quoter' }] } }, version: 2 }] }
         if (sql.includes('SELECT u.feishu_union_id, u.name')) return { rows: [{ feishu_union_id: 'on_quoter', name: '报价员' }] }
         return { rows: [], rowCount: 1 }
       },
@@ -1846,8 +1862,9 @@ test('quote workflow rolls back and returns a stable error when persistence fail
     connect: async () => ({
       query: async (sql: string) => {
         clientQueries.push(sql)
+        if (/FROM (auth_sessions|role_assignments|permission_policies)/.test(sql)) return pool.query(sql)
         if (sql === 'BEGIN') return { rows: [] }
-        if (sql.includes('SELECT status, payload, version')) return { rows: [{ status: 'quote_review', payload: { fields: {} }, version: 2 }] }
+        if (sql.includes('SELECT status, payload, version')) return { rows: [{ status: 'quote_review', payload: { fields: { 报价员: [{ id: 'on_quoter' }] } }, version: 2 }] }
         if (sql.includes('UPDATE quote_quoter_access')) throw new Error('database_connection_lost')
         return { rows: [], rowCount: 1 }
       },
@@ -1907,6 +1924,7 @@ test('quote workflow lets a salesperson urgent a read-only quote_review record a
     connect: async () => ({
       query: async (sql: string) => {
         clientQueries.push(sql)
+        if (/FROM (auth_sessions|role_assignments|permission_policies)/.test(sql)) return pool.query(sql)
         if (sql.includes('SELECT status, payload, version')) return { rows: [{ status: quote.status, payload: quote.payload, version: quote.version, urgent_at: null }] }
         if (sql.includes('SELECT value FROM system_settings')) return { rows: [{ value: 2 }] }
         if (sql.includes('INSERT INTO quote_urgent_daily_usage')) return { rows: [{ used_count: '1' }] }
@@ -1953,6 +1971,7 @@ test('quote workflow submit_review with urgent consumes quota and marks the revi
     connect: async () => ({
       query: async (sql: string, values?: unknown[]) => {
         clientQueries.push(sql)
+        if (/FROM (auth_sessions|role_assignments|permission_policies)/.test(sql)) return pool.query(sql)
         if (values) clientValues.push(values)
         if (sql.includes('SELECT status, payload, version')) return { rows: [{ status: quote.status, payload: quote.payload, version: quote.version, urgent_at: null }] }
         if (sql.includes('SELECT value FROM system_settings')) return { rows: [{ value: 2 }] }
@@ -1997,6 +2016,7 @@ test('quote workflow returns quote_urgent_daily_limit when the daily quota is ex
     connect: async () => ({
       query: async (sql: string) => {
         clientQueries.push(sql)
+        if (/FROM (auth_sessions|role_assignments|permission_policies)/.test(sql)) return pool.query(sql)
         if (sql.includes('SELECT status, payload, version')) return { rows: [{ status: quote.status, payload: quote.payload, version: quote.version, urgent_at: null }] }
         if (sql.includes('SELECT value FROM system_settings')) return { rows: [{ value: 2 }] }
         if (sql.includes('INSERT INTO quote_urgent_daily_usage')) return { rows: [] }
@@ -2034,6 +2054,7 @@ test('quote workflow rejects urgent when the configured daily limit is zero', as
     connect: async () => ({
       query: async (sql: string) => {
         clientQueries.push(sql)
+        if (/FROM (auth_sessions|role_assignments|permission_policies)/.test(sql)) return pool.query(sql)
         if (sql.includes('SELECT status, payload, version')) return { rows: [{ status: quote.status, payload: quote.payload, version: quote.version, urgent_at: null }] }
         if (sql.includes('SELECT value FROM system_settings')) return { rows: [{ value: 0 }] }
         return { rows: [], rowCount: 1 }

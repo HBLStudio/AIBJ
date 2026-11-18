@@ -6,15 +6,9 @@ import type { AppConfig } from '../../shared/config.js'
 import { CONTRACT_EXPORT_XLSX_TYPE } from './contract-export-records.js'
 import { requireVisibleContract } from './contract-read.js'
 import { canDownloadContractArchive } from './contract-export-isolation.js'
+import { loadContractArchiveFile, sameContractArchiveFile } from './contract-export-file.js'
 
 const EXPORT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
-
-type ExportFileRow = {
-  file_name: string
-  storage_path: string | null
-  content_type: string | null
-  original_name: string | null
-}
 
 function resolveBusinessFile(rootDir: string, storagePath: string) {
   const root = path.resolve(rootDir)
@@ -37,18 +31,9 @@ export async function registerContractExportDownloadRoute(app: FastifyInstance, 
       const exportId = request.params.exportId.trim()
       if (!EXPORT_ID_RE.test(exportId)) return reply.code(404).send({ error: 'export_not_found' })
       try {
-        const result = await loaded.pool.query<ExportFileRow>(
-          `SELECT e.file_name, a.storage_path, a.content_type, a.original_name
-             FROM contract_export_records e
-             JOIN contract_export_items i ON i.export_id = e.id AND i.contract_id = $2
-             LEFT JOIN file_assets a ON a.id = e.file_asset_id AND a.deleted_at IS NULL
-            WHERE e.id = $1
-            LIMIT 1`,
-          [exportId, loaded.row.id],
-        )
-        const row = result.rows[0]
+        const row = await loadContractArchiveFile(loaded.pool, exportId, loaded.row.id)
         if (!row) return reply.code(404).send({ error: 'export_not_found' })
-        if (!await canDownloadContractArchive(loaded.pool, exportId, loaded.session.unionId)) {
+        if (!await canDownloadContractArchive(loaded.pool, exportId, loaded.session.unionId, loaded.roles)) {
           return reply.code(404).send({ error: 'export_not_found' })
         }
         if (!row.storage_path) return reply.code(409).send({ error: 'export_file_missing' })
@@ -62,6 +47,16 @@ export async function registerContractExportDownloadRoute(app: FastifyInstance, 
           throw error
         }
         if (!buffer.length) return reply.code(409).send({ error: 'export_file_missing' })
+        // Disk reads may wait. Re-read the session, current roles and every
+        // contract's scope before returning any of the saved batch's bytes.
+        const current = await requireVisibleContract(request, reply, config, pool)
+        if (!current) return
+        if (!await canDownloadContractArchive(current.pool, exportId, current.session.unionId, current.roles)) {
+          return reply.code(404).send({ error: 'export_not_found' })
+        }
+        if (!sameContractArchiveFile(row, await loadContractArchiveFile(current.pool, exportId, current.row.id))) {
+          return reply.code(404).send({ error: 'export_not_found' })
+        }
         return reply
           .header('cache-control', 'private, no-store')
           .type(row.content_type || CONTRACT_EXPORT_XLSX_TYPE)

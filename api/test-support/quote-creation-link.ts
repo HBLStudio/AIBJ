@@ -32,34 +32,11 @@ export async function createQuoteCreationFixture(t: TestContext, connectionStrin
     await admin.end()
     await rm(dataDir, { recursive: true, force: true })
   })
-  await pool.query(`
-    CREATE TABLE quotes (
-      id uuid PRIMARY KEY, feishu_record_id text UNIQUE, version bigint NOT NULL DEFAULT 1,
-      status text NOT NULL DEFAULT 'business_confirmation', owner_id uuid, payload jsonb NOT NULL,
-      sync_status text NOT NULL DEFAULT 'pending', deleted_at timestamptz, review_submitted_at timestamptz,
-      created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now()
-    );
-    CREATE TABLE users (id uuid, feishu_union_id text, name text);
-    CREATE TABLE audit_logs (entity_type text, entity_id uuid, action text);
-    CREATE TABLE quote_snapshots (quote_id uuid, version bigint, payload jsonb, UNIQUE(quote_id,version));
-    CREATE TABLE feishu_record_links (
-      entity_type text, entity_id uuid, app_token text, table_id text, record_id text,
-      last_seen_revision bigint, last_sync_error text, last_event_at timestamptz, updated_at timestamptz,
-      UNIQUE(entity_type,entity_id), UNIQUE(app_token,table_id,record_id)
-    );
-    CREATE TABLE quote_quoter_access (quote_id uuid, quoter_union_id text, can_write bool, is_original bool, updated_at timestamptz);
-    CREATE TABLE file_assets (id uuid, storage_path text, original_name text, content_type text, deleted_at timestamptz);
-    CREATE TABLE outbox_messages (
-      id uuid DEFAULT gen_random_uuid(), aggregate_id uuid, topic text, aggregate_type text,
-      status text DEFAULT 'pending', payload jsonb, idempotency_key text,
-      last_error text, processed_at timestamptz, created_at timestamptz DEFAULT now()
-    );
-    CREATE UNIQUE INDEX outbox_key ON outbox_messages(idempotency_key) WHERE idempotency_key IS NOT NULL;
-    CREATE TABLE jobs (
-      job_type text, payload jsonb, idempotency_key text, available_at timestamptz, status text DEFAULT 'pending'
-    );
-    CREATE UNIQUE INDEX jobs_key ON jobs(idempotency_key) WHERE idempotency_key IS NOT NULL;
-  `)
+  // Every PostgreSQL fixture copies the actual migrated definitions, not guessed columns.
+  for (const table of ['quotes', 'users', 'audit_logs', 'quote_snapshots', 'feishu_record_links',
+    'quote_quoter_access', 'file_assets', 'outbox_messages', 'jobs', 'business_record_ids']) {
+    await pool.query(`CREATE TABLE ${schema}.${table} (LIKE public.${table} INCLUDING ALL)`)
+  }
 
   const remote = new Map<string, Record<string, unknown>>()
   let creates = 0
@@ -70,7 +47,7 @@ export async function createQuoteCreationFixture(t: TestContext, connectionStrin
   let beforeRemoteWrite: (() => Promise<void>) | null = null
   let beforeRemoteRead: (() => Promise<void>) | null = null
   const remoteWrites: Array<{ id: string; fields: Record<string, unknown>; bound: boolean }> = []
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     const url = new URL(String(input))
     if (url.pathname.includes('/auth/v3/tenant_access_token/internal')) return Response.json({ tenant_access_token: 'test-token', expire: 3600 })
     if (url.pathname.endsWith('/medias/upload_all')) return Response.json({ code: 0, data: { file_token: `test-image-${++uploads}` } })
@@ -115,8 +92,8 @@ export async function createQuoteCreationFixture(t: TestContext, connectionStrin
     const id = randomUUID()
     const fields = { 产品描述: '客户寄样耳钉', 材质: '铜', 款式: '耳钉', 客户名称: '测试客户',
       产品图片: [], CAD图: [], 业务状态: '业务确认', 触发识别: false, ...overrides }
-    await pool.query('INSERT INTO quotes(id,payload) VALUES($1,$2)', [id, { fields }])
-    await pool.query(`INSERT INTO outbox_messages(aggregate_id,topic,payload) VALUES($1,'feishu.quote.create',$2)`, [id, { quoteId: id }])
+    await pool.query("INSERT INTO quotes(id,payload,status) VALUES($1,$2,'business_confirmation')", [id, { fields }])
+    await pool.query(`INSERT INTO outbox_messages(aggregate_id,aggregate_type,topic,payload) VALUES($1,'quote','feishu.quote.create',$2)`, [id, { quoteId: id }])
     return { id, fields }
   }
   const inbound = (recordId: string) => applyQuoteRecordFromFeishu(pool, config, { record_id: recordId, fields: structuredClone(remote.get(recordId)!) })

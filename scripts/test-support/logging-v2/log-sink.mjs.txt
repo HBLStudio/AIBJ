@@ -1,0 +1,25 @@
+/* global Buffer, process, queueMicrotask */
+import path from 'node:path'
+import { appendManagedLog } from './log-archive.mjs'
+
+// Loaded before the real API/Worker entry using --import. The business process
+// retains its PID, signal handling and release-owned drain/stop protocol.
+const directory = process.env.AIBJ_MANAGED_LOG_DIR
+if (directory) {
+  for (const [stream, key] of [[process.stdout, 'AIBJ_MANAGED_LOG_OUT'], [process.stderr, 'AIBJ_MANAGED_LOG_ERR']]) {
+    const name = process.env[key]
+    if (!name || path.basename(name) !== name) throw new Error('managed_log_configuration_invalid')
+    stream.write = function (chunk, encoding, callback) {
+      if (typeof encoding === 'function') { callback = encoding; encoding = undefined }
+      const bytes = Buffer.isBuffer(chunk) || chunk instanceof Uint8Array ? Buffer.from(chunk) : Buffer.from(chunk, encoding)
+      try {
+        appendManagedLog(directory, name, bytes)
+        if (callback) queueMicrotask(() => callback())
+      } catch (error) {
+        if (callback) queueMicrotask(() => callback(error))
+        else throw error
+      }
+      return true
+    }
+  }
+}

@@ -169,6 +169,30 @@ test('maps labor batch final results errors to readable messages', () => {
     readableApiError(new ApiError('labor_batch_delta_invalid', 400, 'labor_batch_delta_invalid', 'labor-batch-4'), '批量修改失败'),
     '增减金额必须大于 0。 请求 ID：labor-batch-4',
   )
+  assert.equal(
+    readableApiError(new ApiError('labor_batch_supplier_required', 400, 'labor_batch_supplier_required', 'labor-batch-5'), '批量修改失败'),
+    '请选择有效的供应商。 请求 ID：labor-batch-5',
+  )
+  assert.equal(
+    readableApiError(new ApiError('labor_batch_suppliers_load_failed', 503, 'labor_batch_suppliers_load_failed', 'labor-batch-5b'), '批量修改失败'),
+    '有效供应商列表加载失败，请稍后重试。 请求 ID：labor-batch-5b',
+  )
+  assert.equal(
+    readableApiError(new ApiError('labor_batch_supplier_invalid', 400, 'labor_batch_supplier_invalid', 'labor-batch-6'), '批量修改失败'),
+    '供应商不在有效的供应商花名册中，请刷新后重试。 请求 ID：labor-batch-6',
+  )
+  assert.equal(
+    readableApiError(new ApiError('labor_batch_supplier_ambiguous', 400, 'labor_batch_supplier_ambiguous', 'labor-batch-7'), '批量修改失败'),
+    '供应商花名册中存在重复或冲突记录，请先核对供应商。 请求 ID：labor-batch-7',
+  )
+  assert.equal(
+    readableApiError(new ApiError('labor_batch_purchaser_missing', 400, 'labor_batch_purchaser_missing', 'labor-batch-8'), '批量修改失败'),
+    '该供应商未配置有效采购员，请先维护供应商花名册。 请求 ID：labor-batch-8',
+  )
+  assert.equal(
+    readableApiError(new ApiError('labor_batch_supplier_forbidden', 400, 'labor_batch_supplier_forbidden', 'labor-batch-9'), '批量修改失败'),
+    '涨价工费不能通过批量修改供应商。 请求 ID：labor-batch-9',
+  )
 })
 
 test('maps comment edit and withdraw errors to readable messages', () => {

@@ -148,12 +148,14 @@ export async function applyLaborAction(
       const withdrawal = await client.query<{ contract_status: string | null }>(
         `SELECT before_value->>'contractStatus' AS contract_status
            FROM audit_logs
-          WHERE entity_type = 'labor_fee_confirmation' AND entity_id = $1 AND action = 'labor.withdraw_approval'
+          WHERE entity_type = 'labor_fee_confirmation' AND entity_id = $1
+            AND action IN ('labor.withdraw_approval', 'labor.update_labor')
+            AND before_value->>'contractStatus' IN ('已下发', '已变更')
           ORDER BY created_at DESC, id DESC
           LIMIT 1`,
         [row.id],
       )
-      previouslyIssued = ['已下发', '已变更'].includes(withdrawal.rows[0]?.contract_status ?? '')
+      previouslyIssued = Boolean(withdrawal.rows[0]?.contract_status)
     }
     const transition = laborTransition(action, {
       laborStatus: current.labor_status,
@@ -215,6 +217,8 @@ export async function applyLaborAction(
     }
     if (transition.laborStatus === '审核通过') {
       await setProductionWorkflowStatusByRecordId(client, current.production_record_id, '待合同下单')
+    } else if (action === 'update_labor') {
+      await setProductionWorkflowStatusByRecordId(client, current.production_record_id, '工费确认中')
     } else if (action === 'return_to_follower' && !current.feishu_record_id) {
       // Local production orders must reopen the supplier step so the follower can resubmit.
       await setProductionWorkflowStatusByRecordId(client, current.production_record_id, '待确认供应商')
@@ -243,7 +247,9 @@ export async function applyLaborAction(
         fields: productionProcurementOrderedAtFields(null),
         idempotencyKey: `feishu.production_order.labor:${row.id}:v${Number(current.version) + 1}:withdraw`,
       })
-      await revertProductionContractExportStatus(client, current.production_record_id)
+      if (action !== 'update_labor') {
+        await revertProductionContractExportStatus(client, current.production_record_id)
+      }
     }
     const beforeValue = { status: current.labor_status, laborType: current.labor_type, contractStatus: current.contract_status }
     const afterValue = { status: transition.laborStatus, laborType: nextLaborType, contractStatus: nextContractStatus, reason: reason || null,

@@ -194,6 +194,7 @@ export async function registerDesignDevOrderRoutes(app: FastifyInstance, config:
         config,
         session,
         normalized,
+        request,
         idempotencyKey ? { key: idempotencyKey, fingerprint } : undefined,
       )
     } catch (error) {
@@ -211,6 +212,7 @@ export async function registerDesignDevOrderRoutes(app: FastifyInstance, config:
           || code === 'design_dev_order_unit_price_invalid'
           || code === 'design_dev_order_casting_weight_invalid'
           || code === 'design_dev_supplier_not_in_roster'
+          || code === 'design_dev_order_forbidden'
           ? code
           : 'design_dev_order_create_failed',
         ...(supplierName ? { supplier: supplierName } : {}),

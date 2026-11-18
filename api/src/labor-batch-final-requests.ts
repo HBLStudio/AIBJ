@@ -11,12 +11,14 @@ export async function ensureLaborBatchFinalRequest(
   request: LaborBatchFinalRequest,
   amounts: { finalPrice?: number | null; finalPlateFee?: number | null },
   operation: 'set' | 'add' | 'sub',
+  supplier?: string,
 ) {
   const hash = createHash('sha256').update(JSON.stringify({
     recordIds: [...new Set(request.recordIds)].sort(),
     operation,
     finalPrice: amounts.finalPrice,
     finalPlateFee: amounts.finalPlateFee,
+    ...(supplier !== undefined ? { supplier } : {}),
   })).digest('hex')
   await client.query(
     `INSERT INTO labor_batch_final_requests (request_id, actor_union_id, request_hash)

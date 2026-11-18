@@ -54,6 +54,7 @@ export async function bypassFixture(t: TestContext) {
     CREATE TEMP TABLE labor_comments (LIKE public.labor_comments INCLUDING DEFAULTS);
     CREATE TEMP TABLE audit_logs (LIKE public.audit_logs INCLUDING DEFAULTS);
     CREATE TEMP TABLE jobs (id uuid, job_type text, last_error text, status text, created_at timestamptz, payload jsonb);
+    CREATE TEMP TABLE outbox_messages (LIKE public.outbox_messages INCLUDING DEFAULTS);
     CREATE TEMP TABLE feishu_record_links (LIKE public.feishu_record_links INCLUDING DEFAULTS);
     CREATE TEMP TABLE feishu_sync_records (LIKE public.feishu_sync_records INCLUDING DEFAULTS);`)
   for (const [index, unionId] of [owner, other].entries()) {

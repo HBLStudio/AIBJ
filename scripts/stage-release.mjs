@@ -4,6 +4,7 @@ import process from 'node:process'
 import console from 'node:console'
 import { performance } from 'node:perf_hooks'
 import { fileURLToPath } from 'node:url'
+import { planWebResources, resourcePath, writeWebResources } from './release-web-resources.mjs'
 
 const linkFallbackErrors = new Set(['EXDEV', 'EPERM', 'EACCES', 'ENOTSUP', 'ENOSYS', 'EMLINK'])
 
@@ -24,7 +25,7 @@ function walkFiles(source, destination, copy) {
   }
 }
 
-export function stageRelease({ backendDir, webDir, previousWebDir, stagingDir, linkFile = linkSync }) {
+export function stageRelease({ backendDir, webDir, previousWebDir, stagingDir, linkFile = linkSync, now, compatibilityDays }) {
   let ancestor = path.resolve(stagingDir)
   const suffix = []
   while (!existsSync(ancestor)) { suffix.unshift(path.basename(ancestor)); ancestor = path.dirname(ancestor) }
@@ -34,6 +35,7 @@ export function stageRelease({ backendDir, webDir, previousWebDir, stagingDir, l
     if (overlaps(source, target) || overlaps(target, source)) throw new Error('Release inputs and staging directory must not overlap')
   }
   if (existsSync(target) && readdirSync(target).length) throw new Error('Release staging directory must be empty')
+  const resources = planWebResources({ webDir, previousWebDir, now, compatibilityDays })
   mkdirSync(target, { recursive: true })
   const result = { backendFiles: 0, currentWebFiles: 0, hardlinked: 0, copiedHistorical: 0 }
   walkFiles(backendDir, path.join(target, 'dist'), (from, to) => {
@@ -42,7 +44,10 @@ export function stageRelease({ backendDir, webDir, previousWebDir, stagingDir, l
   })
   const stagedWeb = path.join(target, 'web')
   if (previousWebDir) {
-    walkFiles(previousWebDir, stagedWeb, (from, to) => {
+    for (const file of resources.required) {
+      const from = resourcePath(previousWebDir, file.path)
+      const to = resourcePath(stagedWeb, file.path)
+      mkdirSync(path.dirname(to), { recursive: true })
       try {
         linkFile(from, to)
         result.hardlinked++
@@ -51,7 +56,7 @@ export function stageRelease({ backendDir, webDir, previousWebDir, stagingDir, l
         copyFileSync(from, to)
         result.copiedHistorical++
       }
-    })
+    }
   }
   walkFiles(webDir, stagedWeb, (from, to) => {
     // Historical files share an inode with the older release. Unlink before
@@ -60,6 +65,7 @@ export function stageRelease({ backendDir, webDir, previousWebDir, stagingDir, l
     copyFileSync(from, to)
     result.currentWebFiles++
   })
+  writeWebResources(target, resources)
   return result
 }
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import test from 'node:test'
@@ -211,8 +211,10 @@ test('quote creation and inbound linking use one original on isolated PostgreSQL
     const images = [{ asset_id: randomUUID(), name: 'a.png', content_type: 'image/png' },
       { asset_id: randomUUID(), name: 'b.png', content_type: 'image/png' }]
     for (const image of images) {
-      await writeFile(path.join(dataDir, image.name), Buffer.from(`test-image-${image.name}`))
-      await pool.query(`INSERT INTO file_assets(id,storage_path,original_name,content_type) VALUES($1,$2,$2,'image/png')`, [image.asset_id, image.name])
+      const content = Buffer.from(`test-image-${image.name}`)
+      await writeFile(path.join(dataDir, image.name), content)
+      await pool.query(`INSERT INTO file_assets(id,storage_path,original_name,content_type,byte_size,sha256,access_scope)
+        VALUES($1,$2,$2,'image/png',$3,$4,'private')`, [image.asset_id, image.name, content.byteLength, createHash('sha256').update(content).digest('hex')])
     }
     const { id } = await seed({ 产品图片: images })
     assert.equal(await pushLocalQuoteToFeishu(pool, config, id), 'rec-test-1')
@@ -288,7 +290,7 @@ test('quote creation and inbound linking use one original on isolated PostgreSQL
     await assertOne(id, 'rec-test-1')
   })
 
-  await t.test('a callback waiting for creation refreshes after a newer product delivery has finished', async () => {
+  await t.test('a callback waiting for creation protects newer pending edits until the serialized product delivery finishes', async () => {
     await reset()
     const { id } = await seed()
     let callback: Promise<unknown> | undefined
@@ -301,19 +303,21 @@ test('quote creation and inbound linking use one original on isolated PostgreSQL
       await pool.query(`UPDATE quotes SET version=2,sync_status='pending',
         payload=jsonb_set(payload,'{fields,产品描述}','"创建并发的新描述"') WHERE id=$1`, [id])
     }
+    let delivery: Promise<unknown> | undefined
     fixture.beforeRemoteWrite = async () => {
       fixture.beforeRemoteWrite = null
-      await updateLocalQuoteFieldsInFeishu(pool, config, id)
-      await pool.query("UPDATE outbox_messages SET status='completed' WHERE topic='feishu.quote.product.update'")
+      // Do not await a second holder from inside the first holder's mock transport.
+      delivery = updateLocalQuoteFieldsInFeishu(pool, config, id)
     }
     await pushLocalQuoteToFeishu(pool, config, id)
     await callback
+    await delivery
     assert.equal(remote.get('rec-test-1')!.产品描述, '创建并发的新描述')
     assert.equal((await pool.query('SELECT payload FROM quotes')).rows[0].payload.fields.产品描述, '创建并发的新描述')
     await assertOne(id, 'rec-test-1')
   })
 
-  await t.test('a product delivery completing during the refreshed read cannot revert local product fields', async () => {
+  await t.test('a product delivery waits for a refreshed read without reverting pending local product fields', async () => {
     await reset()
     const { id } = await seed()
     fixture.beforeBinding = async () => {
@@ -322,12 +326,13 @@ test('quote creation and inbound linking use one original on isolated PostgreSQL
     }
     fixture.failFinalize = true
     await assert.rejects(pushLocalQuoteToFeishu(pool, config, id), /simulated_finalize_failure/)
+    let delivery: Promise<unknown> | undefined
     fixture.beforeRemoteRead = async () => {
       fixture.beforeRemoteRead = null
-      await updateLocalQuoteFieldsInFeishu(pool, config, id)
-      await pool.query("UPDATE outbox_messages SET status='completed' WHERE topic='feishu.quote.product.update'")
+      delivery = updateLocalQuoteFieldsInFeishu(pool, config, id)
     }
     await inbound('rec-test-1')
+    await delivery
     assert.equal(remote.get('rec-test-1')!.产品描述, '刷新请求期间完成的新描述')
     assert.equal((await pool.query('SELECT payload FROM quotes')).rows[0].payload.fields.产品描述, '刷新请求期间完成的新描述')
   })
@@ -343,19 +348,21 @@ test('quote creation and inbound linking use one original on isolated PostgreSQL
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM quotes')).rows[0].n, 1)
   })
 
-  await t.test('a new edit saved and delivered during reading is protected by its changed local version', async () => {
+  await t.test('a new edit saved during reading is protected until its serialized delivery completes', async () => {
     await reset()
     const { id } = await seed()
     fixture.failFinalize = true
     await assert.rejects(pushLocalQuoteToFeishu(pool, config, id), /simulated_finalize_failure/)
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM outbox_messages WHERE topic='feishu.quote.product.update'")).rows[0].n, 0)
+    let delivery: Promise<unknown> | undefined
     fixture.beforeRemoteRead = async () => {
       fixture.beforeRemoteRead = null
       await pool.query(`UPDATE quotes SET version=version+1,sync_status='pending',
         payload=jsonb_set(payload,'{fields,产品描述}','"读取期间新增并已同步的修改"') WHERE id=$1`, [id])
-      await updateLocalQuoteFieldsInFeishu(pool, config, id)
+      delivery = updateLocalQuoteFieldsInFeishu(pool, config, id)
     }
     await inbound('rec-test-1')
+    await delivery
     assert.equal(remote.get('rec-test-1')!.产品描述, '读取期间新增并已同步的修改')
     assert.equal((await pool.query('SELECT payload FROM quotes')).rows[0].payload.fields.产品描述, '读取期间新增并已同步的修改')
   })

@@ -11,6 +11,7 @@ import { z } from 'zod'
 import { isScopedWorkspaceRole, normalizePersonnelWorkspaceScopes, workspaceScopeAllowsRole } from '../../shared/workspace-scopes.js'
 import { personnelWorkspaceScopesSql } from './personnel-workspace-scopes.js'
 import { parseFeishuJson } from './feishu-json.js'
+import { currentSuperAdminSql, hasCurrentSuperAdminRole } from './session-authorization.js'
 
 export { getTenantAccessToken, invalidateTenantAccessToken } from './feishu-tenant-token.js'
 
@@ -68,7 +69,7 @@ export async function getSessionUnionId(request: FastifyRequest, config: AppConf
   return user?.unionId ?? null
 }
 
-export async function getSessionUser(request: FastifyRequest, config: AppConfig, pool: Pool | null) {
+export async function getSessionUser(request: FastifyRequest, config: AppConfig, pool: Pick<Pool, 'query'> | null) {
   if (!pool) return null
   const sessionId = request.cookies?.[config.AUTH_SESSION_COOKIE]
   if (!sessionId) return null
@@ -83,7 +84,8 @@ export async function getSessionUser(request: FastifyRequest, config: AppConfig,
     `SELECT s.union_id, s.name, s.avatar_url, s.acting_as_role, u.id AS user_id, u.gray_enabled
      FROM auth_sessions s
      JOIN users u ON u.feishu_union_id = s.union_id AND u.is_active = true
-     WHERE s.id = $1 AND s.expires_at > now()`,
+     WHERE s.id = $1 AND s.expires_at > clock_timestamp()
+       AND (NULLIF(s.acting_as_role, '') IS NULL OR ${currentSuperAdminSql('u.id')})`,
     [sessionId],
   )
   const row = result.rows[0]
@@ -230,11 +232,12 @@ export async function registerFeishuAuth(app: FastifyInstance, config: AppConfig
     if (!pool) return reply.code(503).send({ error: 'auth_not_ready' })
     const sessionId = request.cookies?.[config.AUTH_SESSION_COOKIE]
     const user = sessionId
-      ? (await pool.query<{ union_id: string; name: string; en_name: string | null; email: string | null; avatar_url: string | null; acting_as_role: string | null; gray_enabled: boolean }>(
-        `SELECT s.union_id, s.name, s.en_name, s.email, s.avatar_url, s.acting_as_role, u.gray_enabled
+      ? (await pool.query<{ union_id: string; user_id: string | null; name: string; en_name: string | null; email: string | null; avatar_url: string | null; acting_as_role: string | null; gray_enabled: boolean }>(
+        `SELECT s.union_id, u.id AS user_id, s.name, s.en_name, s.email, s.avatar_url, s.acting_as_role, u.gray_enabled
          FROM auth_sessions s
          JOIN users u ON u.feishu_union_id = s.union_id AND u.is_active = true
-         WHERE s.id = $1 AND s.expires_at > now()`, [sessionId],
+         WHERE s.id = $1 AND s.expires_at > clock_timestamp()
+           AND (NULLIF(s.acting_as_role, '') IS NULL OR ${currentSuperAdminSql('u.id')})`, [sessionId],
       )).rows[0]
       : undefined
     if (!user) return reply.code(401).send({ error: 'unauthenticated' })
@@ -294,24 +297,37 @@ export async function registerFeishuAuth(app: FastifyInstance, config: AppConfig
     if (roleCode !== null && (typeof roleCode !== 'string' || !SWITCHABLE_ROLE_CODES.has(roleCode))) {
       return reply.code(400).send({ error: 'invalid_acting_role' })
     }
-    const actualSuperAdmin = await pool.query(
-      `SELECT 1
-       FROM role_assignments ra
-       JOIN roles r ON r.id = ra.role_id AND r.code = 'super_admin'
-       WHERE ra.user_id = $1 AND ra.is_active = true
-       LIMIT 1`,
-      [session.userId],
-    )
-    if (!actualSuperAdmin.rows[0]) return reply.code(403).send({ error: 'super_admin_required' })
-    await pool.query('UPDATE auth_sessions SET acting_as_role = $2 WHERE id = $1', [request.cookies?.[config.AUTH_SESSION_COOKIE], roleCode])
-    if (session.userId) {
-      await pool.query(
+    const client = await pool.connect()
+    try {
+      await client.query('BEGIN')
+      await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [session.userId])
+      const current = await getSessionUser(request, config, client)
+      if (!current || current.userId !== session.userId || !await hasCurrentSuperAdminRole(client, current.userId)) {
+        await client.query('ROLLBACK')
+        return reply.code(403).send({ error: 'super_admin_required' })
+      }
+      const changed = await client.query(
+        'UPDATE auth_sessions SET acting_as_role = $2 WHERE id = $1 AND union_id = $3 AND expires_at > clock_timestamp()',
+        [request.cookies?.[config.AUTH_SESSION_COOKIE], roleCode, current.unionId],
+      )
+      if (changed.rowCount !== 1) {
+        await client.query('ROLLBACK')
+        return reply.code(401).send({ error: 'unauthenticated' })
+      }
+      await client.query(
         `INSERT INTO audit_logs (id, actor_id, action, entity_type, entity_id, before_value, after_value, source)
          VALUES (gen_random_uuid(), $1, 'auth.acting_role', 'user', $2, $3, $4, 'web')`,
-        [session.userId, session.userId, { actingAsRole: session.actingAsRole ?? null }, { actingAsRole: roleCode }],
+        [current.userId, current.userId, { actingAsRole: current.actingAsRole ?? null }, { actingAsRole: roleCode }],
       )
+      await client.query('COMMIT')
+      return { actingRoleCode: roleCode }
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined)
+      request.log.error({ err: error }, 'Role simulation save failed')
+      return reply.code(503).send({ error: 'acting_role_unavailable' })
+    } finally {
+      client.release()
     }
-    return { actingRoleCode: roleCode }
   })
 
   app.post('/api/auth/logout', async (request, reply) => {

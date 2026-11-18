@@ -63,6 +63,8 @@ export function restoreLaborBatchFinalAttempt(raw: string | null): LaborBatchFin
     for (const { body, results } of attempt.operations) {
       if (!body || typeof body.requestId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(body.requestId)
         || !Array.isArray(body.recordIds) || !body.recordIds.length || body.recordIds.some((id) => typeof id !== 'string')
+        || (Object.prototype.hasOwnProperty.call(body, 'supplier')
+          && (typeof body.supplier !== 'string' || !body.supplier.trim()))
         || !Array.isArray(results) || results.some((item) => !item || typeof item.recordId !== 'string' || typeof item.ok !== 'boolean')) return null
     }
     return attempt

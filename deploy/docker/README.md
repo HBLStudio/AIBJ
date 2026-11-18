@@ -1,6 +1,14 @@
 # Docker 本机隔离部署
 
-日期：2026-11-06。当前状态：Docker CLI/Compose 已安装，配置静态校验通过；Docker Desktop/Engine 因 Windows 前置条件缺失而未安装成功，尚未构建镜像或启动容器。
+## 当前状态（2026-11-18）
+
+Docker Engine 已可用，`docker info` 返回 `linux 29.9.2`。本轮已完成 Compose 项目 `aibj-docker-local` 的 Linux 镜像构建、容器启动、空库迁移、健康检查和命名卷重建持久化验收。
+
+当前隔离入口为 `http://127.0.0.1:18780`，只绑定本机；`/readyz` 返回 `status=ready`、`releaseId=docker-local`。PostgreSQL、API、Worker 和 Web 均为健康状态，迁移容器以退出码 0 结束。
+
+本轮没有导入正式数据库、正式业务附件或飞书凭据，没有修改 FRP，也没有把 Docker 入口切到公网。原 Windows 正式服务 `AIBJ-Caddy`、`AIBJ-Watcher` 仍在运行，正式入口 `8780` 和活动 API `8791` 仍由原版本提供服务。Docker 入口与正式入口并行存在，不能把本机隔离验收写成正式切流完成。
+
+首次记录（2026-11-06）：Docker CLI/Compose 已安装，配置静态校验通过；Docker Desktop/Engine 因 Windows 前置条件缺失而未安装成功，尚未构建镜像或启动容器。
 
 本配置用于先验证本项目的 Linux 容器运行环境。真实业务库、业务文件迁移和双机接管按 [Docker 迁移与局域网双机容灾方案](../../docs/Docker迁移与局域网双机容灾方案-20261106.md) 分阶段执行。公网更新仍以 [更新发布 SOP](../../docs/更新发布SOP.md) 为准。
 
@@ -11,7 +19,7 @@
 | Docker CLI 29.9.3 | 已安装：`D:\Apps\DockerCli\docker.exe`；已加入当前用户 PATH，新终端生效 |
 | Docker Compose v5.7.0 | 已安装：`C:\Users\28400\.docker\cli-plugins\docker-compose.exe` |
 | Docker Desktop 4.98.0 | 官方安装包已下载并校验：`D:\AIBJ\.tmp\docker-install\Docker-Desktop-4.98.0-Installer.exe`；用户安装退出码 1 |
-| Docker Engine | 尚不可用；本机 `docker_engine` 命名管道不存在 |
+| Docker Engine | 2026-11-18 已确认可用；Linux Engine 版本 `29.9.2` |
 | Windows 前置条件 | BIOS 虚拟化已启用；`VirtualMachinePlatform` 未启用，WSL 未安装 |
 
 安装日志：`C:\Users\28400\AppData\Local\Docker\install-log.txt`。日志明确说明用户安装无法启用 `VirtualMachinePlatform`，需要管理员先完成 Windows 功能启用。
@@ -91,6 +99,8 @@ Compose 项目名为 `aibj-docker-local`：
 
 `.dockerignore` 仅放行构建输入；依赖在 Linux 镜像内按 lockfile 安装，不复制 Windows `node_modules`。正式迁移前再固定验收过的镜像 digest，不把当前可变基础镜像标签当成生产版本锁定。
 
+2026-11-18 实际构建中，Docker Hub 的首次 BuildKit 前端拉取遇到网络超时；重试后构建完成，镜像为 `aibj-local-runtime:docker`、`aibj-local-tools:docker` 和 `aibj-local-web:docker`。Web 同时加入内部网络和独立桥接网络，以便仅向宿主机发布 `127.0.0.1:18780`；API、Worker 和数据库仍不发布宿主端口。
+
 ## 4. 验收与排查
 
 ```powershell
@@ -102,7 +112,7 @@ Invoke-RestMethod http://127.0.0.1:18780/readyz
 
 应看到 `migrate` 以 0 退出、`db/api/worker/web` 均为 healthy，`/readyz` 返回 `status: ready` 与 `releaseId: docker-local`，首页返回 200。还要实际核验页面引用的静态资源、下载模板及不存在的静态资源返回 404，不能以首页 200 替代完整检查。
 
-后续必须在隔离库写入验证记录、在业务卷写入测试附件，再重建容器并回读核对；该持久化验证目前未执行。实际 Linux 构建、镜像内原生依赖加载、全量空库迁移、容器健康和重建持久化均须在 Engine 可用后通过，静态检查无法替代这些结果。
+2026-11-18 已完成隔离持久化验收：在业务卷写入临时标记，重建数据库、迁移、API、Worker 和 Web 容器后成功回读并清理；`schema_migrations` 重建前后均为 131 条。该结果只证明隔离卷可持久化，不构成正式数据库或业务附件迁移验收。
 
 2026-11-06 已额外用独立临时 Windows Caddy 验证路由：缺失 `.xlsx` 和 `/assets/*.js` 返回 404、现有模板以附件形式返回原字节、前端路由回退首页。该检查没有加载正式 Caddy 配置，也不替代 Linux 镜像的实际静态资源检查。
 

@@ -235,20 +235,13 @@ export async function handleJob(pool: Pool, config: AppConfig, job: Job, log: Jo
   }
   if (job.job_type === 'feishu.quote.description.update' || job.job_type === 'feishu.quote.product.update') {
     const quoteId = requiredPayloadString(payload, 'quoteId', 'quote_product_update_id_missing')
-    await updateLocalQuoteFieldsInFeishu(pool, config, quoteId, { syncProductImages: payload.syncProductImages === true })
-    const outboxId = optionalPayloadString(payload, 'outboxId')
-    if (outboxId) {
-      await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])
-    }
+    await updateLocalQuoteFieldsInFeishu(pool, config, quoteId, { syncProductImages: payload.syncProductImages === true,
+      outboxId: optionalPayloadString(payload, 'outboxId'), jobId: job.id })
     return
   }
   if (job.job_type === 'feishu.quote.status.update') {
     const quoteId = requiredPayloadString(payload, 'quoteId', 'quote_status_update_id_missing')
-    await updateLocalQuoteStatusInFeishu(pool, config, quoteId)
-    const outboxId = optionalPayloadString(payload, 'outboxId')
-    if (outboxId) {
-      await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])
-    }
+    await updateLocalQuoteStatusInFeishu(pool, config, quoteId, { outboxId: optionalPayloadString(payload, 'outboxId'), jobId: job.id })
     return
   }
   if (job.job_type === 'feishu.production_order.update') {

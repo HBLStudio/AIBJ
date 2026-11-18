@@ -2,11 +2,11 @@
 
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const recoveryScript = path.join(projectRoot, 'scripts', 'windows', 'Recover-AIBJActiveRelease.ps1')
@@ -235,6 +235,6 @@ export async function runRecoveryDrill({ pwsh = process.env.AIBJ_PWSH_EXE ?? 'pw
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && await realpath(process.argv[1]) === fileURLToPath(import.meta.url)) {
   console.info(JSON.stringify(await runRecoveryDrill()))
 }

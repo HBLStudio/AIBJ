@@ -20,7 +20,9 @@ import {
 } from './admin-lookup.js'
 import { operationLabel, operationStatusLabel } from './quote-operation-records.js'
 import { canViewTestRecords } from './test-record-scope.js'
-import { archiveTestRecordSql } from './test-record-bypass-sql.js'
+import { archiveTestRecordSql, unscopedNotificationAlertSql } from './test-record-bypass-sql.js'
+import { adminJobRecordMatchSql, adminJobVisibleSql } from './test-record-admin-job-sql.js'
+import { operationsSyncRecordMatchSql, operationsSyncRecordVisibleSql } from './test-record-operations-log-sql.js'
 
 const TIMELINE_LIMIT = 200
 const JOB_LIMIT = 50
@@ -74,7 +76,6 @@ function publicTimelineEvent(row: TimelineRow) {
 
 async function loadTimeline(pool: Pool, kind: AdminRecordKind, record: { id: string; feishu_record_id: string | null }, unionId: string) {
   const localId = record.id
-  const recordId = record.feishu_record_id
   const approvalActions = Object.keys(APPROVAL_TYPE_LABELS)
   const [saves, comments, approvals, notifications, jobs, syncs, exports] = await Promise.all([
     kind === 'quote'
@@ -163,6 +164,7 @@ async function loadTimeline(pool: Pool, kind: AdminRecordKind, record: { id: str
        FROM notifications n
        LEFT JOIN users u ON u.feishu_union_id = n.recipient_union_id
        WHERE n.entity_id = $1 AND n.entity_type = $2
+         AND NOT (${unscopedNotificationAlertSql('n')})
        ORDER BY n.created_at DESC, n.id DESC
        LIMIT $3`,
       [
@@ -176,25 +178,23 @@ async function loadTimeline(pool: Pool, kind: AdminRecordKind, record: { id: str
               left(COALESCE(j.last_error, ''), 240) AS detail, NULL::text AS actor_name,
               j.status, j.created_at, NULL::text AS download_id
        FROM jobs j
-       WHERE j.payload->>'quoteId' = $1
-          OR j.payload->>'laborFeeConfirmationId' = $1
-          OR j.payload->>'contractId' = $1
-          OR ($2::text IS NOT NULL AND j.payload->>'recordId' = $2)
+       WHERE ${adminJobRecordMatchSql('j', kind, '$1')}
+         AND ${adminJobVisibleSql('j')}
        ORDER BY j.created_at DESC, j.id DESC
-       LIMIT $3`,
-      [localId, recordId, JOB_LIMIT],
+       LIMIT $2`,
+      [localId, JOB_LIMIT],
     ),
     pool.query<TimelineRow>(
       `SELECT s.id, 'sync'::text AS kind, s.sync_type_id AS type, s.event_name AS title,
               left(COALESCE(s.last_error, ''), 240) AS detail, NULL::text AS actor_name,
               s.status, s.started_at AS created_at, NULL::text AS download_id
        FROM feishu_sync_records s
-       WHERE s.local_table_name = $4
-         AND (($1::text IS NOT NULL AND s.record_id = $1)
-          OR ($2::text IS NOT NULL AND s.record_id = $2))
+       WHERE s.local_table_name = $3
+         AND ${operationsSyncRecordVisibleSql('s')}
+         AND ${operationsSyncRecordMatchSql('s', kind, '$1')}
        ORDER BY s.started_at DESC, s.id DESC
-       LIMIT $3`,
-      [recordId, localId, TIMELINE_LIMIT, kind === 'quote' ? 'quotes' : kind === 'labor' ? 'labor_fee_confirmations' : 'supplier_contracts'],
+       LIMIT $2`,
+      [localId, TIMELINE_LIMIT, kind === 'quote' ? 'quotes' : kind === 'labor' ? 'labor_fee_confirmations' : 'supplier_contracts'],
     ),
     kind === 'contract'
       ? pool.query<TimelineRow>(

@@ -1,5 +1,5 @@
 import { productionHandlerEligibilitySql } from './production-handler-eligibility.js'
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import crypto from 'node:crypto'
 import { getProductionWorkspaceRoles, hasProductionWorkspaceAccess } from './production-order-access.js'
 import fs from 'node:fs/promises'
@@ -91,7 +91,7 @@ async function resolveQuote(pool: Pool, scope: Awaited<ReturnType<typeof getQuot
   return quote
 }
 
-async function createOne(pool: Pool, config: AppConfig, session: { userId: string | null; unionId: string; actingAsRole?: string | null }, recordId: string, input: OrderInput, uploadedFiles: UploadedOrderFile[] = [], idempotency?: ProductionOrderIdempotency) {
+async function createOne(pool: Pool, config: AppConfig, session: { userId: string | null; unionId: string; actingAsRole?: string | null }, recordId: string, input: OrderInput, request: FastifyRequest, uploadedFiles: UploadedOrderFile[] = [], idempotency?: ProductionOrderIdempotency) {
   const { localFlow, designDeveloper } = await productionQuoteCreatorMode(pool, session.unionId)
   const handlerId = designDeveloper ? session.unionId : input.handlerId || null
   const scope = await getQuoteScope(pool, session)
@@ -156,8 +156,19 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
   let createdResult: { orderId: string; quoteId: string; status: string; syncStatus: string } | null = null
   try {
     await client.query('BEGIN')
-    const locked = await client.query<{ version: number; status: string }>(`SELECT version, status FROM quotes WHERE id = $1 AND deleted_at IS NULL AND ${testRecordAccessibleSql('quotes', session.unionId)} FOR UPDATE`, [quote.id])
+    const locked = await client.query<{ version: number; status: string; payload: unknown; owner_id: string | null }>(`SELECT version, status, payload, owner_id FROM quotes WHERE id = $1 AND deleted_at IS NULL AND ${testRecordAccessibleSql('quotes', session.unionId)} FOR UPDATE`, [quote.id])
     if (!locked.rows[0] || locked.rows[0].status !== 'approved') throw Object.assign(new Error('production_order_quote_not_approved'), { statusCode: 409 })
+    const authorizeLocked = async () => {
+      const currentSession = await getSessionUser(request, config, client)
+      if (!currentSession || currentSession.userId !== session.userId) throw Object.assign(new Error('production_order_forbidden'), { statusCode: 403 })
+      const currentScope = await getQuoteScope(client, currentSession)
+      if (!currentScope.hasSalesRole && !currentScope.isSuperAdmin) throw Object.assign(new Error('production_order_forbidden'), { statusCode: 403 })
+      if (!currentScope.isSuperAdmin && !quoteBelongsToSalesScope(currentScope, { ...quote, ...locked.rows[0] })) {
+        throw Object.assign(new Error('quote_not_found'), { statusCode: 404 })
+      }
+      session = currentSession
+    }
+    await authorizeLocked()
     if (idempotency) {
       const claimed = await client.query<{ quote_id: string; owner_union_id: string; request_fingerprint: string; order_id: string | null }>(
         `INSERT INTO production_order_requests (idempotency_key, quote_id, owner_union_id, request_fingerprint)
@@ -177,6 +188,7 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
       if (!existing) throw new Error('production_order_idempotency_claim_missing')
       if (existing.quote_id !== quote.id || existing.owner_union_id !== session.unionId || existing.request_fingerprint !== idempotency.fingerprint) throw new Error('production_order_idempotency_key_reused')
       if (existing.order_id) {
+        await authorizeLocked()
         const existingOrder = await client.query<{ status: string; sync_status: string }>('SELECT status, sync_status FROM production_orders WHERE id = $1', [existing.order_id])
         if (!existingOrder.rows[0]) throw new Error('production_order_idempotency_order_missing')
         await client.query('COMMIT')
@@ -184,6 +196,7 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
       }
       if (!inserted) throw new Error('production_order_idempotency_in_progress')
     }
+    await authorizeLocked()
     for (const file of uploadedFiles) {
       const assetId = crypto.randomUUID()
       const safeName = file.filename.replace(/[^\w.-]+/g, '_') || 'attachment.bin'
@@ -242,6 +255,7 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
     )
     if (outbox) await enqueueJob(client, 'feishu.production_order.create', { orderId, outboxId: outbox.rows[0]?.id })
     if (idempotency) await client.query('UPDATE production_order_requests SET order_id = $2 WHERE idempotency_key = $1', [idempotency.key, orderId])
+    await authorizeLocked()
     await client.query('COMMIT')
     createdResult = { orderId, quoteId: quote.id, status: 'created', syncStatus: localFlow ? 'synced' : 'pending' }
   } catch (error) {
@@ -333,7 +347,7 @@ export async function registerProductionOrderRoutes(app: FastifyInstance, config
     if (!scope.hasSalesRole && !scope.isSuperAdmin) return reply.code(403).send({ error: 'production_order_forbidden' })
     try {
       const idempotency = idempotencyKey ? { key: idempotencyKey, fingerprint: productionOrderFingerprint(parsed.data, uploadedFiles) } : undefined
-      return await createOne(pool, config, session, request.params.recordId, parsed.data, uploadedFiles, idempotency)
+      return await createOne(pool, config, session, request.params.recordId, parsed.data, request, uploadedFiles, idempotency)
     } catch (error) {
       const status = (error as { statusCode?: number }).statusCode ?? 500
       const code = error instanceof Error ? error.message : ''
@@ -362,7 +376,7 @@ export async function registerProductionOrderRoutes(app: FastifyInstance, config
     const results = await mapWithConcurrency(uniqueProductionOrderRecordIds(parsed.data.recordIds), PRODUCTION_ORDER_BATCH_CONCURRENCY, async (recordId) => {
       try {
         const idempotency = idempotencyKey ? { key: batchProductionOrderKey(idempotencyKey, recordId), fingerprint } : undefined
-        return { recordId, ok: true, ...(await createOne(pool, config, session, recordId, order, [], idempotency)) }
+        return { recordId, ok: true, ...(await createOne(pool, config, session, recordId, order, request, [], idempotency)) }
       } catch (error) {
         return { recordId, ok: false, error: error instanceof Error ? error.message : 'production_order_create_failed' }
       }

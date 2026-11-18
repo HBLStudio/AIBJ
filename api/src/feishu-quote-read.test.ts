@@ -53,11 +53,15 @@ test('empty source cells and explicit zero values are not replaced by invented v
 })
 
 test('missing records fail before opening a business write transaction', async () => {
-  let opened = false
-  const pool = { connect: async () => { opened = true; throw new Error('unexpected_business_write') } } as unknown as Pool
+  const calls: string[] = []
+  const pool = { connect: async () => ({
+    query: async (sql: string) => { calls.push(sql); return { rows: [] } }, release() {},
+  }) } as unknown as Pool
   await withResponse({ records: [] }, async () => {
     await assert.rejects(syncQuoteFromFeishu(pool, config, 'rec-1'), /feishu_base_record_invalid/)
-    assert.equal(opened, false)
+    assert.ok(calls.some(sql => sql.includes('pg_advisory_lock')))
+    assert.ok(!calls.includes('BEGIN'))
+    assert.ok(!calls.some(sql => /^(INSERT|UPDATE|DELETE)/.test(sql)))
   })
 })
 

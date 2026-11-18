@@ -8,6 +8,7 @@ import cookie from '@fastify/cookie'
 import multipart from '@fastify/multipart'
 import type { Pool } from 'pg'
 import { loadConfig } from '../../shared/config.js'
+import { makePng } from '../../shared/test-image-bytes.js'
 import { registerProductionWorkspaceRoutes } from './production-order-workspace.js'
 import { registerProductionOrderSaveRoute } from './production-order-save.js'
 import { getProductionSameOwnerPolicy, productionRecordAccess } from './production-same-owner-access.js'
@@ -170,25 +171,31 @@ test('design CAD replacement and append synchronize original assets, readable by
   const f = await fixture(t, 'sales')
   f.row.payload.designSourceSync = true
   f.row.payload.cadImages = [{ asset_id: 'old', name: '旧图.png', content_type: 'image/png' }]
-  const upload = (input: Record<string, unknown>, contents: string[]) => {
+  const originals = [makePng(8, 8, [20, 40, 60]), makePng(9, 8, [40, 60, 80]), makePng(10, 8, [60, 80, 100])]
+  const upload = (input: Record<string, unknown>, contents: Buffer[]) => {
     const boundary = 'cad-sync-boundary'
-    const files = contents.map((content, index) => `--${boundary}\r\nContent-Disposition: form-data; name="cadImages"; filename="CAD-${index}.png"\r\nContent-Type: image/png\r\n\r\n${content}\r\n`).join('')
+    const files = contents.flatMap((content, index) => [
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="cadImages"; filename="CAD-${index}.png"\r\nContent-Type: image/png\r\n\r\n`),
+      content, Buffer.from('\r\n'),
+    ])
     return f.app.inject({ method: 'PATCH', url: '/api/production-workspace/' + id,
       headers: { cookie: 'test_session=test', 'content-type': 'multipart/form-data; boundary=' + boundary },
-      payload: Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="payload"\r\n\r\n${JSON.stringify(input)}\r\n${files}--${boundary}--\r\n`) })
+      payload: Buffer.concat([Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="payload"\r\n\r\n${JSON.stringify(input)}\r\n`),
+        ...files, Buffer.from(`--${boundary}--\r\n`)]) })
   }
-  const replaced = await upload({}, ['original-image-A', 'original-image-B'])
+  const replaced = await upload({}, originals.slice(0, 2))
   assert.equal(replaced.statusCode, 200, replaced.body)
   assert.equal(f.row.payload.cadImages.length, 2)
   assert.deepEqual(f.row.payload.finalConfirmationImages, f.row.payload.cadImages)
   for (const [index, image] of f.row.payload.finalConfirmationImages.entries()) {
     const response = await f.request('/' + id + '/images/' + (image as { asset_id: string }).asset_id)
     assert.equal(response.statusCode, 200)
-    assert.equal(response.body, index === 0 ? 'original-image-A' : 'original-image-B')
+    assert.equal(response.headers['content-type'], 'image/png')
+    assert.deepEqual(response.rawPayload, originals[index])
   }
   const imageIds = f.row.payload.cadImages.map(image => (image as { asset_id: string }).asset_id)
   const appended = await upload({ attachmentModes: { cadImages: 'append' }, expectedAttachments: { cadImages: imageIds },
-    attachmentMutationId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' }, ['original-image-C'])
+    attachmentMutationId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' }, [originals[2]])
   assert.equal(appended.statusCode, 200, appended.body)
   assert.equal(f.row.payload.cadImages.length, 3)
   assert.deepEqual(f.row.payload.finalConfirmationImages, f.row.payload.cadImages)
@@ -263,7 +270,11 @@ for (const role of ['sales', 'order_follower']) {
   test(`${role}: saved final image is uploadable and readable; failure and changed ownership never allow a forbidden save`, async t => {
     const f = await fixture(t, role)
     const boundary = 'same-owner-boundary'
-    const payload = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="payload"\r\n\r\n{"followerSku":"NEW","remark":"新备注"}\r\n--${boundary}\r\nContent-Disposition: form-data; name="finalConfirmationImages"; filename="final.png"\r\nContent-Type: image/png\r\n\r\nimage bytes\r\n--${boundary}--\r\n`)
+    const original = makePng(8, 8)
+    const payload = Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="payload"\r\n\r\n{"followerSku":"NEW","remark":"新备注"}\r\n--${boundary}\r\nContent-Disposition: form-data; name="finalConfirmationImages"; filename="final.png"\r\nContent-Type: image/png\r\n\r\n`),
+      original, Buffer.from(`\r\n--${boundary}--\r\n`),
+    ])
     const response = await f.app.inject({ method: 'PATCH', url: '/api/production-workspace/' + id, headers: { cookie: 'test_session=test', 'content-type': 'multipart/form-data; boundary=' + boundary }, payload })
     assert.equal(response.statusCode, 200, response.body)
     assert.equal(f.row.payload.followerSku, 'NEW')
@@ -273,7 +284,7 @@ for (const role of ['sales', 'order_follower']) {
     const read = await f.request('/' + id + '/images/' + assetId)
     assert.equal(read.statusCode, 200)
     assert.equal(read.headers['content-type'], 'image/png')
-    assert.equal(read.body, 'image bytes')
+    assert.deepEqual(read.rawPayload, original)
     f.row.handler_union_id = 'other'
     const result = await f.request('/' + id, 'PATCH', { followerSku: 'FORBIDDEN', remark: '拒绝夹带' })
     assert.ok([403, 404, 409].includes(result.statusCode), result.body)

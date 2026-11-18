@@ -12,6 +12,7 @@ import { keepLocalQuotePricingFields } from './quote-pricing-policy.js'
 import { applyRecognizedQuoteQuantity } from '../../shared/quote-quantity.js'
 import { syncRecognitionWatch } from './recognition-watch.js'
 import { keepPendingQuoteProductFields, linkQuoteCreationInbound, quoteCreationOriginId, quoteCreationReadState } from './quote-creation-inbound-link.js'
+import { quotePendingWriteSql } from './quote-sync-pending.js'
 
 async function enqueueRecognitionSuccessNotification(
   client: PoolClient,
@@ -56,8 +57,7 @@ async function enqueueRecognitionSuccessNotification(
 export type QuoteInboundSyncResult = { applied: boolean }
 
 export async function syncQuoteFromFeishu(pool: Pool, config: AppConfig, recordId: string, eventRevision?: string): Promise<QuoteInboundSyncResult> {
-  const record = await getQuoteRecord(config, recordId)
-  return applyQuoteRecordFromFeishu(pool, config, record, eventRevision)
+  return applyQuoteRecordFromFeishu(pool, config, { record_id: recordId, fields: {} }, eventRevision)
 }
 
 export async function applyQuoteRecordFromFeishu(
@@ -78,9 +78,15 @@ export async function applyQuoteRecordFromFeishu(
   const client = await pool.connect()
   let creationLock: string | null = null
   let beforeCreationRead: Awaited<ReturnType<typeof quoteCreationReadState>> = null
+  let discard = false
   try {
     await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [recordId])
-    const originId = quoteCreationOriginId(fields)
+    // Observe before the remote read: local saves do not take the delivery lock.
+    const beforeRead = await client.query<{ version: number | string }>(
+      'SELECT version FROM quotes WHERE feishu_record_id = $1', [recordId])
+    const hintedOrigin = quoteCreationOriginId(fields)
+    if (!hintedOrigin) fields = { ...((await getQuoteRecord(config, recordId)).fields ?? {}) }
+    const originId = hintedOrigin ?? quoteCreationOriginId(fields)
     if (originId) {
       await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [originId])
       creationLock = originId
@@ -91,20 +97,18 @@ export async function applyQuoteRecordFromFeishu(
       const finalizedSource = text(fields.报价ID).trim() === recordId
         && (!beforeCreationRead || beforeCreationRead.feishu_record_id === recordId)
       if (refreshedOrigin !== originId && !finalizedSource) throw new Error('quote_creation_record_conflict')
-      deletedInFeishu = text(fields.删除标记) === quoteDeleteMarker
     }
+    deletedInFeishu = text(fields.删除标记) === quoteDeleteMarker
     await client.query('BEGIN')
     if (creationLock) {
       await linkQuoteCreationInbound(client, { quoteId: creationLock, recordId, appToken, tableId, fields })
     }
-    const existing = await client.query<{ id: string; version: number; status: string; sync_status: string; payload: QuotePayload; last_seen_revision: number | null; owner_union_id: string | null; has_return_history: boolean; has_pending_product_write: boolean }>(
+    const existing = await client.query<{ id: string; version: number; status: string; sync_status: string; payload: QuotePayload; last_seen_revision: number | null; owner_union_id: string | null; has_return_history: boolean; has_pending_product_write: boolean; has_pending_description_write: boolean; has_pending_status_write: boolean }>(
       `SELECT q.id, q.version, q.status, q.sync_status, q.payload, l.last_seen_revision,
               owner.feishu_union_id AS owner_union_id,
-              EXISTS (
-                SELECT 1 FROM outbox_messages o
-                WHERE o.aggregate_id = q.id AND o.topic = 'feishu.quote.product.update'
-                  AND o.status IN ('pending', 'retrying', 'running')
-              ) AS has_pending_product_write,
+              ${quotePendingWriteSql('q.id', 'product')} AS has_pending_product_write,
+              ${quotePendingWriteSql('q.id', 'description')} AS has_pending_description_write,
+              ${quotePendingWriteSql('q.id', 'status')} AS has_pending_status_write,
               EXISTS (
                 SELECT 1 FROM audit_logs a
                 WHERE a.entity_type = 'quote' AND a.entity_id = q.id AND a.action = 'quote.return'
@@ -117,7 +121,13 @@ export async function applyQuoteRecordFromFeishu(
       [recordId],
     )
     if (existing.rowCount && Number.isFinite(incomingRevision) && existing.rows[0].last_seen_revision != null && incomingRevision <= Number(existing.rows[0].last_seen_revision) && existing.rows[0].sync_status === 'synced') {
-      await client.query('ROLLBACK')
+      const stale = existing.rows[0]
+      if (stale.has_pending_product_write || stale.has_pending_description_write || stale.has_pending_status_write) {
+        // Repair an old false-success flag without applying an already-seen
+        // remote revision or changing the local business version/content.
+        await client.query("UPDATE quotes SET sync_status = 'pending' WHERE id = $1", [stale.id])
+        await client.query('COMMIT')
+      } else await client.query('ROLLBACK')
       return { applied: false }
     }
 
@@ -148,7 +158,8 @@ export async function applyQuoteRecordFromFeishu(
       await client.query('COMMIT')
       try {
         await updateQuoteRecord(config, recordId, { 报价ID: recordId, 本地版本: 1 })
-        await client.query("UPDATE quotes SET sync_status = 'synced' WHERE id = $1", [quoteId])
+        await client.query(`UPDATE quotes SET sync_status = CASE WHEN ${quotePendingWriteSql('quotes.id')}
+          THEN 'pending' ELSE 'synced' END WHERE id = $1 AND version = $2`, [quoteId, 1])
       } catch (error) {
         await client.query('UPDATE feishu_record_links SET last_sync_error = $2 WHERE entity_type = \'quote\' AND entity_id = $1', [quoteId, error instanceof Error ? error.message : String(error)])
         throw error
@@ -162,10 +173,13 @@ export async function applyQuoteRecordFromFeishu(
     const quote = existing.rows[0]!
     const incomingStatus = quoteStatus(fields)
     const previousFields = quotePayloadFields(quote.payload)
-    const productWritePending = quote.has_pending_product_write
-    const productChangedDuringRead = beforeCreationRead
-      && (beforeCreationRead.has_pending_product_write || Number(beforeCreationRead.version) !== Number(quote.version))
-    if (productWritePending || productChangedDuringRead) keepPendingQuoteProductFields(fields, previousFields)
+    const productChangedDuringRead = (beforeRead.rows[0] && Number(beforeRead.rows[0].version) !== Number(quote.version))
+      || (beforeCreationRead
+        && (beforeCreationRead.has_pending_product_write || Number(beforeCreationRead.version) !== Number(quote.version)))
+    const productWritePending = quote.has_pending_product_write || Boolean(productChangedDuringRead)
+    const writePending = productWritePending || quote.has_pending_description_write || quote.has_pending_status_write
+    if (productWritePending) keepPendingQuoteProductFields(fields, previousFields)
+    else if (quote.has_pending_description_write && Object.hasOwn(previousFields, '产品描述')) fields.产品描述 = previousFields.产品描述
     const previousRecognitionStatus = text(previousFields.识别状态)
     if (!text(fields.识别状态) && previousRecognitionStatus === '识别中') {
       fields.识别状态 = previousFields.识别状态
@@ -175,7 +189,7 @@ export async function applyQuoteRecordFromFeishu(
     }
     const incomingRecognitionStatus = text(fields.识别状态)
     const incomingVersion = Number(text(fields.本地版本))
-    if (incomingStatus !== quote.status && (quote.status !== 'business_confirmation' || (Number.isFinite(incomingVersion) && incomingVersion <= Number(quote.version)))) {
+    if (quote.has_pending_status_write || (incomingStatus !== quote.status && (quote.status !== 'business_confirmation' || (Number.isFinite(incomingVersion) && incomingVersion <= Number(quote.version))))) {
       fields.业务状态 = [quoteStatusLabels[quote.status] ?? '业务确认']
     }
     if (previousRecognitionStatus === '识别成功' && incomingRecognitionStatus === '识别中') {
@@ -228,7 +242,7 @@ export async function applyQuoteRecordFromFeishu(
       source: { app_token: appToken, table_id: tableId, record_id: recordId },
       fields,
     }
-    await client.query(`UPDATE quotes SET status = $2, version = $3, payload = $4, sync_status = $6, deleted_at = CASE WHEN $5 THEN COALESCE(deleted_at, now()) ELSE deleted_at END WHERE id = $1`, [quote.id, quoteStatus(fields), version, payload, deletedInFeishu, productWritePending ? 'pending' : 'synced'])
+    await client.query(`UPDATE quotes SET status = $2, version = $3, payload = $4, sync_status = $6, deleted_at = CASE WHEN $5 THEN COALESCE(deleted_at, now()) ELSE deleted_at END WHERE id = $1`, [quote.id, quoteStatus(fields), version, payload, deletedInFeishu, writePending ? 'pending' : 'synced'])
     await client.query('INSERT INTO quote_snapshots (quote_id, version, payload) VALUES ($1, $2, $3)', [quote.id, version, payload])
     await client.query(`UPDATE feishu_record_links SET last_seen_revision = COALESCE($2, last_seen_revision), last_event_at = now(), last_sync_error = NULL WHERE entity_type = 'quote' AND entity_id = $1`, [quote.id, Number.isFinite(incomingRevision) ? incomingRevision : null])
     if (
@@ -242,10 +256,11 @@ export async function applyQuoteRecordFromFeishu(
     }
     await syncRecognitionWatch(client, { quoteId: quote.id, recordId, fields, deleted: deletedInFeishu })
     await client.query('COMMIT')
-    if (quote.sync_status === 'pending' && !productWritePending) {
+    if (quote.sync_status === 'pending' && !writePending) {
       try {
         await updateQuoteRecord(config, recordId, { 报价ID: recordId, 本地版本: version })
-        await client.query("UPDATE quotes SET sync_status = 'synced' WHERE id = $1", [quote.id])
+        await client.query(`UPDATE quotes SET sync_status = CASE WHEN ${quotePendingWriteSql('quotes.id')}
+          THEN 'pending' ELSE 'synced' END WHERE id = $1 AND version = $2`, [quote.id, version])
       } catch (error) {
         await client.query("UPDATE quotes SET sync_status = 'pending' WHERE id = $1", [quote.id])
         await client.query('UPDATE feishu_record_links SET last_sync_error = $2 WHERE entity_type = \'quote\' AND entity_id = $1', [quote.id, error instanceof Error ? error.message : String(error)])
@@ -258,8 +273,8 @@ export async function applyQuoteRecordFromFeishu(
     try { await client.query('ROLLBACK') } catch { /* preserve original failure */ }
     throw error
   } finally {
-    if (creationLock) await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [creationLock]).catch(() => undefined)
-    await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [recordId]).catch(() => undefined)
-    client.release()
+    if (creationLock) await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [creationLock]).catch(() => { discard = true })
+    await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [recordId]).catch(() => { discard = true })
+    client.release(discard)
   }
 }

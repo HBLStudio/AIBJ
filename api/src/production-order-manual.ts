@@ -30,7 +30,7 @@ function optionalNumber(value: string) {
 
 export async function registerProductionManualCreateRoute(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
   app.post('/api/production-workspace', async (request, reply) => {
-    const session = await getSessionUser(request, config, pool)
+    let session = await getSessionUser(request, config, pool)
     if (!session) return reply.code(401).send({ error: 'unauthenticated' })
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     if (!session.grayEnabled) return reply.code(423).send({ error: 'production_gray_required' })
@@ -124,6 +124,18 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
+      const authorizeCurrent = async () => {
+        const current = await getSessionUser(request, config, client)
+        if (!current || current.userId !== session!.userId || !current.grayEnabled) throw Object.assign(new Error('production_order_manual_sales_only'), { statusCode: 403 })
+        const authorizationPool = client as unknown as Pool
+        const currentRoles = await getProductionWorkspaceRoles(authorizationPool, current)
+        const currentCreateRoles = await getPolicyRoles(authorizationPool, current, ['production'], 'production.order.create', [...currentRoles])
+        if (!canCreateProductionOrder(currentRoles) || !productionWorkspaceCreationRoles(currentRoles, currentCreateRoles).includes(creationRole)) {
+          throw Object.assign(new Error('production_order_manual_sales_only'), { statusCode: 403 })
+        }
+        session = current
+      }
+      await authorizeCurrent()
       if (idempotencyKey) {
         const key = idempotencyKey.trim()
         const claimed = await client.query<{ order_ids: string[]; request_fingerprint: string; owner_union_id: string }>(
@@ -138,12 +150,14 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
           const prior = existing.rows[0]
           if (!prior || prior.owner_union_id !== session.unionId || prior.request_fingerprint !== fingerprint) throw Object.assign(new Error('production_order_idempotency_key_reused'), { statusCode: 409 })
           if (prior.order_ids?.[0]) {
+            await authorizeCurrent()
             await client.query('COMMIT')
             return reply.code(201).send({ orderId: prior.order_ids[0], status: 'created', syncStatus: 'synced', replayed: true })
           }
           throw Object.assign(new Error('production_order_idempotency_in_progress'), { statusCode: 409 })
         }
       }
+      await authorizeCurrent()
       for (const file of uploadedFiles) {
         const assetId = crypto.randomUUID()
         const safeName = file.filename.replace(/[^\w.-]+/g, '_') || 'attachment.bin'
@@ -227,13 +241,14 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
         [session.userId, session.actingAsRole ?? null, orderId, { createMethod: 'manual', sku: parsed.data.sku, assignmentCompleted: Boolean(!laborEntryRole && parsed.data.handlerId), ...(laborEntryRole ? { workflowEntry: 'labor', creationRole: laborEntryRole } : {}) }],
       )
       if (idempotencyKey) await client.query('UPDATE manual_production_order_import_requests SET order_ids = $2 WHERE idempotency_key = $1', [idempotencyKey.trim(), [orderId]])
+      await authorizeCurrent()
       await client.query('COMMIT')
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined)
       await Promise.all(writtenPaths.map(async (filePath) => fs.unlink(filePath).catch(() => undefined)))
       request.log.error({ err: error }, 'Manual production order creation failed')
       const statusCode = error && typeof error === 'object' && 'statusCode' in error ? Number((error as { statusCode: unknown }).statusCode) : 500
-      if (statusCode === 409) return reply.code(409).send({ error: (error as Error).message })
+      if (statusCode === 409 || statusCode === 403) return reply.code(statusCode).send({ error: (error as Error).message })
       return reply.code(500).send({ error: 'production_order_create_failed' })
     } finally {
       client.release()

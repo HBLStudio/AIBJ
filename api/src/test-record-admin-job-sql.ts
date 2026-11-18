@@ -1,5 +1,5 @@
 import { unscopedNotificationAlertSql } from './test-record-bypass-sql.js'
-import { operationsSyncRecordVisibleSql } from './test-record-operations-log-sql.js'
+import { operationsSyncRecordVisibleSql, sourceRecordMatchSql } from './test-record-operations-log-sql.js'
 import { testRecordListSql } from './test-record-scope.js'
 
 function operationalJobSql(type: string) {
@@ -15,18 +15,12 @@ function allMatchesFormalSql(table: string, alias: string, match: string) {
 }
 
 function businessReferenceSql(type: string, id: string, table = 'NULL::text', base = 'NULL::text') {
-  const quoteMatch = `(job_q.id::text = ${id} OR (job_q.feishu_record_id = ${id}
-    AND (${table} IS NULL OR EXISTS (SELECT 1 FROM feishu_record_links job_link
-      WHERE job_link.entity_type = 'quote' AND job_link.entity_id = job_q.id
-        AND job_link.record_id = ${id} AND job_link.table_id = ${table}
-        AND (${base} IS NULL OR job_link.app_token = ${base})))))`
-  const productionQuoteMatch = `(job_pq.id::text = ${id}
-    OR (job_pq.feishu_record_id = ${id} AND (${table} IS NULL OR job_pq.source_table_id = ${table})
-      AND (${base} IS NULL OR job_pq.source_base_token = ${base})))`
+  const quoteMatch = sourceRecordMatchSql('quote', 'job_q', id, table, base)
+  const productionQuoteMatch = sourceRecordMatchSql('production_quote', 'job_pq', id, table, base)
   return `CASE ${type}
     WHEN 'quote' THEN ${allMatchesFormalSql('quotes', 'job_q', quoteMatch)}
     WHEN 'production_order' THEN ${allMatchesFormalSql('production_orders', 'job_po',
-      `(job_po.id::text = ${id} OR job_po.feishu_record_id = ${id})`)}
+      sourceRecordMatchSql('production_order', 'job_po', id, table, base))}
     WHEN 'production_quote' THEN ${allMatchesFormalSql('production_quotes', 'job_pq', productionQuoteMatch)}
     WHEN 'labor_fee_confirmation' THEN EXISTS (
       SELECT 1 FROM labor_fee_confirmations job_l JOIN production_quotes job_pq ON job_pq.id = job_l.production_quote_id
@@ -35,6 +29,37 @@ function businessReferenceSql(type: string, id: string, table = 'NULL::text', ba
       SELECT 1 FROM supplier_contracts job_c JOIN production_quotes job_pq ON job_pq.id = job_c.production_quote_id
       WHERE job_c.id::text = ${id} AND ${testRecordListSql('job_pq')})
     ELSE FALSE END`
+}
+
+function jobReferencesSql(alias: string) {
+  const type = `${alias}.job_type`
+  const payload = `${alias}.payload`
+  return `${payloadReferencesSql(payload, type)}
+    UNION ALL
+    SELECT CASE WHEN ${operationalJobSql(type)}
+      AND job_o.aggregate_type IN ('reference','reference_record','user','role','access_request','service_health','database')
+      THEN 'non_business' ELSE job_o.aggregate_type END, job_o.aggregate_id::text, NULL::text, NULL::text
+      FROM outbox_messages job_o WHERE job_o.id::text = ${payload}->>'outboxId'
+    UNION ALL
+    SELECT nested.kind, nested.id, nested.table_id, nested.app_token FROM outbox_messages job_o
+      CROSS JOIN LATERAL (${payloadReferencesSql('job_o.payload', type)}) nested
+      WHERE job_o.id::text = ${payload}->>'outboxId'`
+}
+
+/** Timeline membership is typed; a quotation and a production source may share an external number. */
+export function adminJobRecordMatchSql(alias: string, kind: 'quote' | 'labor' | 'contract', localId: string) {
+  const ref = 'timeline_ref'
+  const quote = sourceRecordMatchSql('quote', 'timeline_q', `${ref}.id`, `${ref}.table_id`, `${ref}.app_token`)
+  const production = sourceRecordMatchSql('production_quote', 'timeline_pq', `${ref}.id`, `${ref}.table_id`, `${ref}.app_token`)
+  const match = kind === 'quote'
+    ? `(${ref}.kind = 'quote' AND EXISTS (SELECT 1 FROM quotes timeline_q
+        WHERE timeline_q.id::text = ${localId} AND ${quote}))`
+    : `(${ref}.kind = '${kind === 'labor' ? 'labor_fee_confirmation' : 'supplier_contract'}' AND ${ref}.id = ${localId})
+      OR (${ref}.kind = 'production_quote' AND EXISTS (
+        SELECT 1 FROM ${kind === 'labor' ? 'labor_fee_confirmations' : 'supplier_contracts'} timeline_record
+        JOIN production_quotes timeline_pq ON timeline_pq.id = timeline_record.production_quote_id
+        WHERE timeline_record.id::text = ${localId} AND ${production}))`
+  return `EXISTS (SELECT 1 FROM (${jobReferencesSql(alias)}) ${ref} WHERE ${match})`
 }
 
 function payloadReferencesSql(payload: string, jobType: string) {
@@ -65,7 +90,6 @@ function payloadReferencesSql(payload: string, jobType: string) {
  */
 export function adminJobVisibleSql(alias: string) {
   const type = `${alias}.job_type`
-  const payload = `${alias}.payload`
   const notificationBusiness = businessReferenceSql('job_n.entity_type', 'job_n.entity_id::text')
   const business = businessReferenceSql('job_ref.kind', 'job_ref.id', 'job_ref.table_id', 'job_ref.app_token')
   return `(SELECT (count(*) > 0 OR ${operationalJobSql(type)})
@@ -88,15 +112,6 @@ export function adminJobVisibleSql(alias: string) {
             WHERE job_i.export_id = job_e.id AND (job_pq.id IS NULL OR NOT (${testRecordListSql('job_pq')}))))
       ELSE ${business} END), TRUE)
     FROM (
-      ${payloadReferencesSql(payload, type)}
-      UNION ALL
-      SELECT CASE WHEN ${operationalJobSql(type)}
-        AND job_o.aggregate_type IN ('reference','reference_record','user','role','access_request','service_health','database')
-        THEN 'non_business' ELSE job_o.aggregate_type END, job_o.aggregate_id::text, NULL::text, NULL::text
-        FROM outbox_messages job_o WHERE job_o.id::text = ${payload}->>'outboxId'
-      UNION ALL
-      SELECT nested.kind, nested.id, nested.table_id, nested.app_token FROM outbox_messages job_o
-        CROSS JOIN LATERAL (${payloadReferencesSql('job_o.payload', type)}) nested
-        WHERE job_o.id::text = ${payload}->>'outboxId'
+      ${jobReferencesSql(alias)}
     ) job_ref WHERE NULLIF(BTRIM(job_ref.id), '') IS NOT NULL)`
 }

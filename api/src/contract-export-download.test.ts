@@ -36,7 +36,10 @@ test('purchasers can download an export only through a visible contract that con
         }
         return { rows: [] }
       }
-      if (sql.includes('FROM contract_export_items archive_item')) return { rows: [{ contract_id: 'visible-contract-id', payload: {}, production_quote_payload: {} }] }
+      if (sql.includes('FROM contract_export_items archive_item')) return { rows: [{
+        contract_id: 'visible-contract-id', production_quote_id: 'quote', current_production_quote_id: 'quote',
+        payload: {}, production_quote_payload: {}, readable: true, record_count: 1,
+      }] }
       throw new Error(`Unexpected query: ${sql}`)
     },
   }
@@ -82,8 +85,8 @@ test('historical mixed archives deny other admins and purchasers even when the t
           file_name: '归档合同.xlsx', storage_path: 'archive.xlsx', content_type: xlsxType,
         }] }
         if (sql.includes('FROM contract_export_items archive_item')) return { rows: [
-          { contract_id: 'visible-contract-id', payload: {}, production_quote_payload: {} },
-          { contract_id: 'deleted-test-contract', payload: { business: 'original' }, production_quote_payload: { testRecordOwnerUnionId: TEST_RECORD_OWNER_UNION_ID }, deleted_at: new Date() },
+          { contract_id: 'visible-contract-id', production_quote_id: 'quote', current_production_quote_id: 'quote', payload: {}, production_quote_payload: {}, readable: true, record_count: 2 },
+          { contract_id: 'deleted-test-contract', production_quote_id: 'test-quote', current_production_quote_id: 'test-quote', payload: { business: 'original' }, production_quote_payload: { testRecordOwnerUnionId: TEST_RECORD_OWNER_UNION_ID }, deleted_at: new Date(), readable: true, record_count: 2 },
         ] }
         return { rows: [] }
       }
@@ -115,7 +118,10 @@ test('contract scoped readers and editors download existing archives with access
       if (sql.includes('FROM role_assignments')) return { rows: [{ code: role, workspace: 'contract' }] }
       if (sql.includes('FROM supplier_contracts c')) return { rows: [{ id: 'visible-contract' }] }
       if (sql.includes('FROM contract_export_records e')) return { rows: [{ file_name: '归档合同.xlsx', storage_path: 'archive.xlsx', content_type: xlsxType }] }
-      if (sql.includes('FROM contract_export_items archive_item')) return { rows: [{ contract_id: 'visible-contract', payload: {}, production_quote_payload: {} }] }
+      if (sql.includes('FROM contract_export_items archive_item')) return { rows: [{
+        contract_id: 'visible-contract', production_quote_id: 'quote', current_production_quote_id: 'quote',
+        payload: {}, production_quote_payload: {}, readable: true, record_count: 1,
+      }] }
       throw new Error(`Unexpected scoped archive query: ${sql}`)
     }
     const app = await buildApp(loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', BUSINESS_DATA_DIR: businessDataDir }), { query } as never)
@@ -131,4 +137,28 @@ test('contract scoped readers and editors download existing archives with access
     revoked = true
     assert.equal((await download()).statusCode, 403)
   }
+})
+
+test('archive reading permission is checked again after loading file bytes before any download is sent', async t => {
+  const businessDataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-contract-download-recheck-'))
+  await fs.writeFile(path.join(businessDataDir, 'archive.xlsx'), exportContent)
+  t.after(() => fs.rm(businessDataDir, { recursive: true, force: true }))
+  let checks = 0
+  const query = async (sql: string) => {
+    if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'buyer', user_id: 'buyer', name: '采购员' }] }
+    if (sql.includes('SELECT DISTINCT r.code')) return { rows: [{ code: 'purchaser' }] }
+    if (sql.includes('FROM supplier_contracts c')) return { rows: [{ id: 'visible-contract' }] }
+    if (sql.includes('FROM contract_export_records e')) return { rows: [{ file_name: '归档.xlsx', storage_path: 'archive.xlsx' }] }
+    if (sql.includes('FROM contract_export_items archive_item')) return { rows: [{
+      contract_id: 'visible-contract', production_quote_id: 'quote', current_production_quote_id: 'quote',
+      payload: {}, production_quote_payload: {}, readable: ++checks === 1, record_count: 1,
+    }] }
+    throw new Error(`Unexpected recheck query: ${sql}`)
+  }
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', BUSINESS_DATA_DIR: businessDataDir }), { query } as never)
+  t.after(() => app.close())
+  const response = await app.inject({ url: `/api/supplier-contracts/visible/exports/${exportId}/file`, headers: { cookie: 'test_session=test' } })
+  assert.equal(response.statusCode, 404, 'a changed scope during file loading must not return the old authorized bytes')
+  assert.equal(response.json().error, 'export_not_found')
+  assert.deepEqual(await fs.readFile(path.join(businessDataDir, 'archive.xlsx')), exportContent)
 })

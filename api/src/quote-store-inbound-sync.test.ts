@@ -886,11 +886,10 @@ test('keeps local K-gold plain-chain catalog fields and does not re-enable 触�
   }
 })
 
-test('applies a prefetched Feishu record without GET', async () => {
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    throw new Error(`unexpected_feishu_request:${String(input)}`)
-  }) as typeof fetch
+test('refreshes a prefetched Feishu record under the record lock before applying', async () => {
+  const restore = installFeishuFetch('rec-prefetched', {
+    识别状态: '识别成功', 识别结果: '{"style":"手链"}', 材质: 'S925', 款式: '石位链-手链',
+  })
   const calls: QueryCall[] = []
   const client = makeClient({
     id: 'quote-prefetched',
@@ -913,11 +912,12 @@ test('applies a prefetched Feishu record without GET', async () => {
     assert.equal(payload?.fields?.识别状态, '识别成功')
     assert.equal(payload?.fields?.识别结果, '{"style":"手链"}')
   } finally {
-    globalThis.fetch = originalFetch
+    restore()
   }
 })
 
-test('inbound recognition remains a fallback when no current weight exists', async () => {
+test('inbound recognition remains a fallback when no current weight exists', async t => {
+  t.after(installFeishuFetch('rec-weight', { 业务状态: '报价审核', 识别结果: '{"倒模重量":"23.5g"}' }))
   const calls: QueryCall[] = []
   const client = makeClient({
     id: 'quote-weight', version: 2, status: 'quote_review', sync_status: 'synced',
@@ -932,7 +932,8 @@ test('inbound recognition remains a fallback when no current weight exists', asy
   assert.equal(payload.fields.识别结果, '{"倒模重量":"23.5g"}')
 })
 
-test('inbound updates preserve the locally edited weight, including an explicit clearing', async () => {
+test('inbound updates preserve the locally edited weight, including an explicit clearing', async t => {
+  t.after(installFeishuFetch('rec-weight', { 业务状态: '报价审核', 识别结果: '{"倒模重量":"20"}' }))
   for (const weight of ['23.5', '', '0']) {
     const calls: QueryCall[] = []
     const client = makeClient({

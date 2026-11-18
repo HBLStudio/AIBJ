@@ -146,6 +146,11 @@ export function registerLaborLinkQuoteRoutes(app: FastifyInstance, config: AppCo
           values,
         )
         const target = current.rows[0]
+        roles = laborJobRoles(await getWorkspaceRoles(client as unknown as Pool, session))
+        if (!await hasPolicyAction(client as unknown as Pool, session, 'labor', 'labor.related_quote.link')
+          || !await loadVisibleLaborRow(client as unknown as Pool, row.id, roles, session.unionId)) {
+          throw new Error('labor_status_changed')
+        }
         if (!target || !laborCanLinkRelatedQuote(roles, target.labor_status)) throw new Error('labor_status_changed')
         assertTransferScope(isTestRecord(target) ? 'test' : 'regular', source.rows[0], session.unionId)
         const payload = target.payload && typeof target.payload === 'object' ? target.payload : {}
