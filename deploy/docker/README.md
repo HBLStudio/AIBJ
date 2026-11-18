@@ -1,16 +1,20 @@
 # Docker 本机隔离部署
 
-## 当前状态（2026-11-18）
+## 当前状态（2026-11-19）
 
-Docker Engine 已可用，`docker info` 返回 `linux 29.9.2`。本轮已完成 Compose 项目 `aibj-docker-local` 的 Linux 镜像构建、容器启动、空库迁移、健康检查和命名卷重建持久化验收。
+Docker 已完成正式单机接管。正式 Compose 项目为 `aibj-docker-prod`，release 为 `docker-prod-20261119-000744`，Web 绑定本机 `127.0.0.1:8780`，原公网入口继续通过既有 FRP 访问；本次没有修改 FRP，也没有把结果写成双机高可用或零丢失容灾。
 
-当前隔离入口为 `http://127.0.0.1:18780`，只绑定本机；`/readyz` 返回 `status=ready`、`releaseId=docker-local`。PostgreSQL、API、Worker 和 Web 均为健康状态，迁移容器以退出码 0 结束。
+正式数据库和业务文件已从最终停写快照恢复。快照目录为 `C:\Users\28400\AIBJ-private-docker-migration-20261118\final-snapshot-20261118-233827`；数据库恢复后公共表88张、`schema_migrations` 132条、报价记录8993条，数据库约1494MB。业务卷与快照逐路径、逐文件大小核对为30,105个文件、总大小12,197,188,378字节，缺失0、额外0、大小不一致0。
 
-本轮没有导入正式数据库、正式业务附件或飞书凭据，没有修改 FRP，也没有把 Docker 入口切到公网。原 Windows 正式服务 `AIBJ-Caddy`、`AIBJ-Watcher` 仍在运行，正式入口 `8780` 和活动 API `8791` 仍由原版本提供服务。Docker 入口与正式入口并行存在，不能把本机隔离验收写成正式切流完成。
+正式容器状态为 PostgreSQL、API、Worker、Web healthy，迁移容器退出码为0，Worker ready值为8。本机 `http://127.0.0.1:8780/readyz` 和公网 `https://mongo.u622068.nyat.app:19092/readyz` 均HTTP 200并返回 `status=ready` 与上述 release；本机和公网首页均HTTP 200，首页引用的17个JS/CSS资源全部HTTP 200。
+
+Windows 正式服务 `AIBJ-Caddy`、`AIBJ-Watcher`、API和Worker保持停止，`D:\AIBJ\deploy\maintenance.json` 保留，原因是 `docker-production-migration`。不要运行 `Exit-AIBJMaintenance.ps1`，否则会尝试重新启动 Windows 服务并与 Docker 的8780冲突。
+
+隔离项目 `aibj-docker-local` 仍保留，入口为 `http://127.0.0.1:18780`，继续用于本机验证。正式切换、回滚或停机维护都必须按停写、快照、迁移、核对、切流和回滚验收流程执行。
 
 首次记录（2026-11-06）：Docker CLI/Compose 已安装，配置静态校验通过；Docker Desktop/Engine 因 Windows 前置条件缺失而未安装成功，尚未构建镜像或启动容器。
 
-本配置用于先验证本项目的 Linux 容器运行环境。真实业务库、业务文件迁移和双机接管按 [Docker 迁移与局域网双机容灾方案](../../docs/Docker迁移与局域网双机容灾方案-20261106.md) 分阶段执行。公网更新仍以 [更新发布 SOP](../../docs/更新发布SOP.md) 为准。
+本配置同时记录隔离验证和正式单机运行方式。双机迁移与容灾按 [Docker 迁移与局域网双机容灾方案](../../docs/Docker迁移与局域网双机容灾方案-20261106.md) 另行实施；公网更新仍以 [更新发布 SOP](../../docs/更新发布SOP.md) 为准。
 
 ## 1. 本机安装状态
 
@@ -131,3 +135,42 @@ PostgreSQL 和业务附件分别存放在 `aibj-docker-local_postgres`、`aibj-d
 不要执行 `down -v`、`docker volume prune` 或 Docker Desktop 数据重置。命名卷仅提供容器重建后的持久化，不构成异机备份。正式业务数据接入之前，必须先完成独立备份、还原和数据库/附件一致性验收。
 
 容器给 API/Worker 120 秒退出宽限；真实生产切换仍需既有应用排空与任务状态核验，不能把超时强制停止当作数据安全的停机流程。不要用本文件的 Compose 命令操作现有 Windows 正式服务。
+
+## 6. 正式单机运行与迁移记录
+
+正式 Compose 配置由仓库内基础文件和用户私有的生产覆盖层组成。`compose.production.yaml` 只覆盖正式环境变量、卷和端口，不能单独作为 Compose 项目使用；单独加载它会因为缺少基础服务定义而报 `worker has neither an image nor a build context specified`。
+
+当前正式文件位置：
+
+```text
+C:\Users\28400\AIBJ-private-docker-migration-20261118\compose.production.yaml
+C:\Users\28400\AIBJ-private-docker-migration-20261118\compose.production.env
+C:\Users\28400\AIBJ-private-docker-migration-20261118\docker-production-app.env
+```
+
+正式项目的只读核验命令如下。`config --quiet` 不输出展开后的凭据；不要把私有 `.env` 内容写入仓库、日志或聊天。
+
+```powershell
+Set-Location D:\AIBJ
+$dockerExe = 'D:\Apps\DockerCli\docker.exe'
+$prodDir = 'C:\Users\28400\AIBJ-private-docker-migration-20261118'
+$prodArgs = @(
+  'compose',
+  '--project-name', 'aibj-docker-prod',
+  '--env-file', (Join-Path $prodDir 'compose.production.env'),
+  '-f', 'deploy/docker/compose.yaml',
+  '-f', (Join-Path $prodDir 'compose.production.yaml')
+)
+
+& $dockerExe @prodArgs config --quiet
+if ($LASTEXITCODE -ne 0) { throw 'Production Compose configuration failed' }
+& $dockerExe @prodArgs ps -a
+```
+
+2026-11-19 已完成正式数据迁移。最终停写快照为 `C:\Users\28400\AIBJ-private-docker-migration-20261118\final-snapshot-20261118-233827`，数据库 dump 约237,229,177字节；数据库恢复后公共表88张、`schema_migrations` 132条、报价记录8993条，数据库约1494MB。业务文件卷 `aibj-docker-prod_prod_business` 与快照逐路径、逐文件大小核对为30,105个文件、总大小12,197,188,378字节，缺失0、额外0、大小不一致0。
+
+正式 release 为 `docker-prod-20261119-000744`。PostgreSQL、API、Worker、Web均健康，迁移容器退出码为0，Worker ready值为8。本机 `http://127.0.0.1:8780/readyz` 和公网 `https://mongo.u622068.nyat.app:19092/readyz` 均HTTP 200并返回该 release；本机和公网首页均HTTP 200，首页引用的17个JS/CSS资源全部HTTP 200。
+
+Windows 服务 `AIBJ-Caddy`、`AIBJ-Watcher`、API和Worker保持停止，维护标记 `D:\AIBJ\deploy\maintenance.json` 保留。不要执行 `Exit-AIBJMaintenance.ps1`，不要直接启动 Windows Caddy 或 Watcher；恢复 Windows 入口前必须先停止 Docker Web 并确认 `8780` 已释放。
+
+本次完成的是单机 Docker 正式切换。数据库和业务卷仍需纳入独立备份、恢复演练、容量监控和后续容灾建设；命名卷本身不能代替异机备份。
