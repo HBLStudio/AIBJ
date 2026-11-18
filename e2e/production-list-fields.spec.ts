@@ -43,7 +43,7 @@ async function mockWorkspace(page: Page, sales = false) {
 }
 
 function header(page: Page, label: string) {
-  return page.locator('.production-workspace-table thead th').filter({ has: page.getByRole('button', { name: '筛选' + label, exact: true }) })
+  return page.locator('.production-workspace-table thead th[data-workspace-column]').filter({ hasText: label })
 }
 
 test('business remark field uses its new label and keeps the existing remark value', async ({ page }, testInfo) => {

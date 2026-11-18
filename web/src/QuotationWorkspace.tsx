@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router'
 import {
   ArrowLeftRight,
@@ -24,12 +23,13 @@ import { UiSplitButton } from './UiSplitButton'
 import { MAX_QUOTE_EXPORT_RECORDS, type QuoteRow } from './quoteTypes'
 import { parseJsonObject } from '../../shared/json'
 import { QuoteListControls, defaultQuoteColumnOrder, mergeQuoteColumnOrder, quoteTableColumns, type QuoteColumnId } from './QuoteListControls'
-import { applyWorkspaceColumnFilter, columnFilterMenuStyle, WorkspaceListConditions, WorkspaceBatchBar, WorkspaceToolbar } from './WorkspaceListControls'
+import { WorkspaceBatchBar, WorkspaceToolbar } from './WorkspaceListControls'
 import { isWorkspaceFrozenDataColumn, pinWorkspaceFrozenColumns, workspaceFrozenColumnLefts } from './workspaceStickyColumns'
 import { pinWorkspaceStatusColumn, workspaceStatusFilterLabel } from './workspaceStatusColumn'
-import { WorkspaceStatusFilterMenu } from './WorkspaceStatusFilterMenu'
-import { canFilterQuoteColumn, columnFilterValueLabel, materialStyleFilterMeta, mergeFilterOptions, QuoteListColumnFilterMenu, type QuoteListColumnFilter, type QuoteListColumnFilterField, type QuoteListColumnFilterType } from './QuoteListColumnFilter'
-import { isQuoteProgressFilterField, QuoteProgressFilterMenu } from './QuoteProgressFilterMenu'
+import { canFilterQuoteColumn, columnFilterValueLabel, materialStyleFilterMeta, mergeFilterOptions, type QuoteListColumnFilter, type QuoteListColumnFilterField, type QuoteListColumnFilterType } from './QuoteListColumnFilter'
+import { QUOTE_PROGRESS_FILTER_FIELDS } from './QuoteProgressFilterMenu'
+import { WorkspaceFilterFieldEditor, WorkspaceFilterSortControl } from './WorkspaceFilterSortControl'
+import { displayContractStatus } from './contractStatus'
 import { QuoteBatchSubmitReviewDialog } from './QuoteBatchSubmitReviewDialog'
 import { QuoteBatchReviewDialog } from './QuoteBatchReviewDialog'
 import { QuoteBatchSyncConfirmDialog } from './QuoteBatchSyncConfirmDialog'
@@ -72,20 +72,10 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
   const [columnFilters, setColumnFilters] = useState<QuoteListColumnFilter[]>(initialListView.filters)
   const [sortField, setSortField] = useState<QuoteListColumnFilterField | ''>(initialListView.sort?.field ?? '')
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>(initialListView.sort?.direction ?? 'asc')
-  const [openColumnFilter, setOpenColumnFilter] = useState<{ field: QuoteListColumnFilterField; rect: DOMRect } | null>(null)
   const [newQuoteOpen, setNewQuoteOpen] = useState(false)
   const [page, setPage] = useState(initialListView.page)
   const [pageSize, setPageSize] = useState(initialListView.pageSize)
 
-  useEffect(() => {
-    if (!openColumnFilter) return
-    const close = (event: PointerEvent) => {
-      if (event.target instanceof Element && event.target.closest('[data-quote-column-filter-menu], [data-quote-progress-filter-menu], [data-quote-column-filter-trigger]')) return
-      setOpenColumnFilter(null)
-    }
-    document.addEventListener('pointerdown', close, true)
-    return () => document.removeEventListener('pointerdown', close, true)
-  }, [openColumnFilter])
   const [selectedQuoteIds, setSelectedQuoteIds] = useState<Set<string>>(() => new Set(initialListView.selectedIds))
   const testScope = useWorkspaceTestScope(canViewTestRecords, initialListView.scope, () => {
     setSelectedQuoteIds(new Set()); setPage(1); setStatus('all')
@@ -211,9 +201,25 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
       type: 'select',
       options: mergeFilterOptions(quoteStatusOptions, statusMeta?.options ?? []),
     })
+    for (const item of QUOTE_PROGRESS_FILTER_FIELDS) {
+      if (map.has(item.field)) continue
+      map.set(item.field, {
+        field: item.field,
+        type: item.field.endsWith('At') ? 'date' : 'select',
+        options: [],
+      })
+    }
     return map
   }, [columnFilterFields])
-  const openColumnFilterStyle = openColumnFilter ? columnFilterMenuStyle(openColumnFilter.rect, openColumnFilter.field === 'progress' ? 360 : 292) : undefined
+  const quoteFilterFields = useMemo(() => {
+    const progressLabels = new Map<string, string>(QUOTE_PROGRESS_FILTER_FIELDS.map((item) => [item.field, item.label]))
+    return [...columnFilterFieldMap.keys()]
+      .filter((field) => field !== 'progress')
+      .map((field) => ({
+        field,
+        label: progressLabels.get(field) ?? workspaceStatusFilterLabel(field) ?? quoteTableColumns.find((item) => item.id === field)?.label ?? field,
+      }))
+  }, [columnFilterFieldMap])
   const showQuoteActions = canCreateQuote
   const quoteTableMinWidth = 44 + 52 + visibleColumns.reduce((total, id) => total + (quoteTableColumns.find((column) => column.id === id)?.width ?? 0), 0) + (showQuoteActions ? 96 : 0)
   const exportTooMany = selectedQuoteIds.size > MAX_QUOTE_EXPORT_RECORDS
@@ -285,7 +291,20 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
     <section className={listLayout.section}>
       <div className="shrink-0">
       <WorkspaceToolbar placeholder="搜索记录 ID、旧系统ID、SKU、客户名称、产品描述、款式或材质；多个关键词用空格分隔" query={query} onQueryChange={setQuery} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setStatus('all'); setColumnFilters([]); setSortField(''); setSortDirection('asc') }} action={<QuoteListControls compact columnOrder={columnOrder.filter((id) => availableColumnIds.includes(id))} visibleColumnIds={visibleColumnIds.filter((id) => availableColumnIds.includes(id))} onToggleColumn={toggleColumn} onReorderColumns={reorderColumns} onResetColumns={resetColumns} />}
-        leading={<WorkspaceListConditions filters={columnFilters} sort={sortField ? { field: sortField, direction: sortDirection } : null} fieldLabel={(field) => workspaceStatusFilterLabel(field) ?? quoteTableColumns.find((item) => item.id === field)?.label ?? field} valueLabel={(filter) => columnFilterValueLabel(filter, columnFilterFieldMap.get(filter.field)?.type ?? quoteTableColumns.find((item) => item.id === filter.field)?.type)} onRemoveFilter={(field) => setColumnFilters((current) => current.filter((item) => item.field !== field))} onClearSort={() => { setSortField(''); setSortDirection('asc') }} onClearAll={() => { setColumnFilters([]); setSortField(''); setSortDirection('asc') }} />}
+        leading={<WorkspaceFilterSortControl
+          fields={quoteFilterFields}
+          filters={columnFilters}
+          sort={sortField ? { field: sortField, direction: sortDirection } : null}
+          filterMeta={columnFilterFieldMap}
+          fieldLabel={(field) => quoteFilterFields.find((item) => item.field === field)?.label ?? field}
+          valueLabel={(filter) => columnFilterValueLabel(filter, columnFilterFieldMap.get(filter.field)?.type ?? quoteTableColumns.find((item) => item.id === filter.field)?.type)}
+          onApply={(nextFilters, nextSort) => {
+            setColumnFilters(nextFilters as QuoteListColumnFilter[])
+            setSortField((nextSort?.field as QuoteListColumnFilterField | undefined) ?? '')
+            setSortDirection(nextSort?.direction ?? 'asc')
+          }}
+          renderFilterEditor={(args) => <WorkspaceFilterFieldEditor {...args} displayValue={args.field === 'orderStatus' ? displayContractStatus : undefined} />}
+        />}
       />
       {eventStreamStatus === 'reconnecting' && <div role="status" className="mt-3 flex items-center justify-between gap-3 rounded-md border border-[#f1d8a8] bg-[#fffaf0] px-3 py-2 text-sm text-[#8a5b13]"><span className="inline-flex min-w-0 items-center gap-2"><WifiOff size={15} />实时更新连接中断，正在重连。</span><button type="button" onClick={reloadQuoteList} title="刷新报价列表" aria-label="刷新报价列表" className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#e7c98f] bg-white px-2.5 py-1 text-xs font-semibold hover:bg-[#fff4d9]"><RefreshCw size={13} />刷新列表</button></div>}
       {pageRecognizingCount > 0 && <div role="status" data-quote-recognition-banner className="mt-3 rounded-md border border-[#f1d8a8] bg-[#fffaf0] px-3 py-2 text-sm text-[#8a5b13]">本页 {pageRecognizingCount} 条正在识别</div>}
@@ -321,13 +340,9 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
           rowHeight={rowHeight}
           nowMs={nowMs}
           selectedQuoteIds={selectedQuoteIds}
-          columnFilters={columnFilters}
-          sortField={sortField}
-          openColumnFilterField={openColumnFilter?.field ?? null}
           quoteListLoading={quoteListLoading}
           quoteListError={quoteListError}
           selectOnlyFromCheckboxColumn={selectOnlyFromCheckboxColumn}
-          onOpenColumnFilter={setOpenColumnFilter}
           onToggleSelection={toggleQuoteSelection}
           onOpenQuote={openQuoteRow}
           onActivateQuote={activateQuoteRow}
@@ -340,7 +355,6 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
       </div>
     </section>
     </div>
-    {openColumnFilter && openColumnFilterStyle && createPortal(openColumnFilter.field === 'status' ? <WorkspaceStatusFilterMenu filters={columnFilters} sortField={sortField} fieldMeta={columnFilterFieldMap} style={openColumnFilterStyle} onFilter={(field, filter) => setColumnFilters((current) => applyWorkspaceColumnFilter(current, field, filter))} onSort={(field, direction) => { setSortField(direction ? field : ''); setSortDirection(direction ?? 'asc'); setOpenColumnFilter(null) }} onClose={() => setOpenColumnFilter(null)} /> : openColumnFilter.field === 'progress' ? <QuoteProgressFilterMenu filters={columnFilters} sortField={sortField} fieldMeta={columnFilterFieldMap} style={openColumnFilterStyle} onFilter={(field, filter) => setColumnFilters((current) => applyWorkspaceColumnFilter(current, field, filter))} onSort={(field, direction) => { setSortField(direction ? field : ''); setSortDirection(direction ?? 'asc') }} onClearAll={() => { setColumnFilters((current) => current.filter((item) => !isQuoteProgressFilterField(String(item.field)))); if (isQuoteProgressFilterField(String(sortField))) { setSortField(''); setSortDirection('asc') } }} onClose={() => setOpenColumnFilter(null)} /> : <QuoteListColumnFilterMenu field={openColumnFilter.field} meta={columnFilterFieldMap.get(openColumnFilter.field)} selectedFilter={columnFilters.find((filter) => filter.field === openColumnFilter.field)} sortField={sortField} style={openColumnFilterStyle} onFilter={(filter) => setColumnFilters((current) => applyWorkspaceColumnFilter(current, openColumnFilter.field, filter))} onSort={(direction) => { setSortField(direction ? openColumnFilter.field : ''); setSortDirection(direction ?? 'asc') }} onClose={() => setOpenColumnFilter(null)} />, document.body)}
     {batchSubmitPreview && <QuoteBatchSubmitReviewDialog items={batchSubmitPreview.items} assignees={batchSubmitPreview.assignees} defaultUnionId={batchSubmitPreview.defaultUnionId} excludedCount={batchSubmitPreview.excludedCount} urgent={batchSubmitPreview.urgent} onClose={() => setBatchSubmitPreview(null)} onSubmit={submitBatchReview} />}
     {batchReviewPreview && <QuoteBatchReviewDialog items={batchReviewPreview.items} excludedCount={batchReviewPreview.excludedCount} assignees={batchReviewPreview.assignees} defaultUnionId={batchReviewPreview.defaultUnionId} onClose={() => setBatchReviewPreview(null)} onSubmit={submitBatchQuoteReview} />}
     {batchSyncCandidatesOpen && batchSyncPreview && <QuoteSyncSourceModal scope={scope} quoteId={batchSyncPreview.candidateQuoteId} excludedRecordIds={batchSyncPreview.targets.map((target) => target.recordId)} title="选择批量同步来源" description={quoteSyncCandidatesDescription(batchSyncPreview.material, batchSyncPreview.targets.length)} onSelect={async (sourceRecordId, sourceType) => { setBatchSyncSourceRecordId(sourceRecordId); setBatchSyncSourceType(sourceType) }} onClose={() => setBatchSyncCandidatesOpen(false)} />}

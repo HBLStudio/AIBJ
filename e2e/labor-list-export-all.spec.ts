@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
-import { scrollWorkspaceFilterTriggerIntoView } from './workspaceFreeze'
+import { openWorkspaceFieldFilter } from './workspace-condition-assertions'
 
 const exportPath = '/api/labor-fee-confirmations/list-export-all'
 const fileName = '工费审核全部_20261111.xlsx'
@@ -123,12 +123,10 @@ test('all export on another page ignores search, status, column filters and hidd
   await page.getByRole('button', { name: /^审核通过/ }).click()
   await expect.poll(() => listUrls.some(url => url.searchParams.get('status') === '审核通过')).toBe(true)
   await expect(page.locator('[aria-busy="false"]').filter({ has: page.locator('[data-workspace-table-scroll]') })).toBeVisible()
-  const typeTrigger = page.getByRole('button', { name: '筛选工费类型', exact: true })
-  await scrollWorkspaceFilterTriggerIntoView(typeTrigger)
-  await typeTrigger.click()
-  const filter = page.getByRole('dialog', { name: '列筛选' })
-  await filter.getByRole('checkbox', { name: '原始工费', exact: true }).check()
-  await filter.getByRole('button', { name: '应用', exact: true }).click()
+  const opened = await openWorkspaceFieldFilter(page, '工费类型')
+  await opened.row.getByRole('checkbox', { name: '原始工费', exact: true }).check()
+  await opened.row.getByRole('button', { name: '应用', exact: true }).click()
+  await opened.panel.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect.poll(() => listUrls.some(url => url.searchParams.get('columnFilters')?.includes('laborType'))).toBe(true)
   await page.getByRole('button', { name: '下一页', exact: true }).click()
   await expect(page.getByText('EXPORT-SKU-11', { exact: true })).toBeVisible()

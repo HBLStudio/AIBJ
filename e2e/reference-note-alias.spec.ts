@@ -1,4 +1,4 @@
-import { expectWorkspaceCondition } from './workspace-condition-assertions'
+import { expectWorkspaceCondition, openWorkspaceFieldFilter, openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
 import { expect, test, type Page } from '@playwright/test'
 import { emptyDataWorkspaceViewState, type DataWorkspaceViewState } from '../web/src/dataWorkspaceViewStore'
 
@@ -85,13 +85,16 @@ for (const category of ['珍珠费表', '石位链工费表']) {
     await expect(noteCell).toHaveText('已修改参考说明')
     await expect.poll(() => state.writes).toEqual([{ method: 'PUT', body: { fields: { 备注: '已修改参考说明' }, sourceVersion: 1 } }])
 
-    await page.getByRole('button', { name: '筛选参考数据备注', exact: true }).click()
-    await page.getByRole('button', { name: '降序', exact: true }).click()
+    const sortPanel = await openWorkspaceFilterSortPanel(page)
+    await sortPanel.getByLabel('排序字段').selectOption({ label: '参考数据备注' })
+    await sortPanel.getByRole('button', { name: '降序', exact: true }).click()
+    await sortPanel.getByRole('button', { name: '应用', exact: true }).click()
     await expect.poll(() => state.queries.at(-1)?.get('sortField')).toBe('备注')
     await expectWorkspaceCondition(page, '参考数据备注')
-    await page.getByRole('button', { name: '筛选参考数据备注', exact: true }).click()
-    await page.getByPlaceholder('输入要查找的内容').fill('修改')
-    await page.getByRole('button', { name: '应用', exact: true }).click()
+    const noteFilter = await openWorkspaceFieldFilter(page, '参考数据备注')
+    await noteFilter.row.getByPlaceholder('输入要查找的内容').fill('修改')
+    await noteFilter.row.getByRole('button', { name: '应用', exact: true }).click()
+    await noteFilter.panel.getByRole('button', { name: '应用', exact: true }).last().click()
     await expect.poll(() => state.queries.at(-1)?.get('columnFilters')).toBe('[{"field":"备注","values":["修改"]}]')
     await page.getByRole('button', { name: '保存视图设置', exact: true }).click()
     await expect.poll(() => state.viewWrites.length).toBe(1)

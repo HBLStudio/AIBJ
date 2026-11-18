@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { mockUiWorkspaces } from './ui-workspace-fixtures'
 import { emptyDataWorkspaceViewState } from '../web/src/dataWorkspaceViewStore'
+import { openWorkspaceFieldFilter, openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
 
 test('data management keeps filter, sort and grouping summaries bounded and independently removable', async ({ page }, info) => {
   if (info.project.name === 'desktop') await page.setViewportSize({ width: 1697, height: 956 })
@@ -20,7 +21,7 @@ test('data management keeps filter, sort and grouping summaries bounded and inde
   await page.goto('/data')
   const conditions = page.getByRole('group', { name: '已应用筛选和排序', exact: true })
   await expect(conditions).toContainText('暂无筛选或排序')
-  await expect(page.getByRole('button', { name: '筛选商品名', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '筛选商品名', exact: true })).toHaveCount(0)
   const empty = (await conditions.boundingBox())!
   const head = page.locator('thead').first()
   const baseline = (await head.boundingBox())!.y
@@ -29,12 +30,14 @@ test('data management keeps filter, sort and grouping summaries bounded and inde
   await page.getByRole('button', { name: '分组', exact: true }).click()
   await page.getByRole('dialog', { name: '选择分组字段' }).getByRole('button', { name: '商品名', exact: true }).click()
   await expect(conditions).toContainText('分组：商品名')
-  await page.getByRole('button', { name: '筛选商品名', exact: true }).click()
-  const menu = page.getByRole('dialog', { name: '列筛选', exact: true })
-  await menu.getByRole('checkbox', { name: '测试珍珠', exact: true }).check()
-  await menu.getByRole('button', { name: '应用', exact: true }).click()
-  await page.getByRole('button', { name: '筛选整条单价', exact: true }).click()
-  await menu.getByRole('button', { name: '降序', exact: true }).click()
+  const filter = await openWorkspaceFieldFilter(page, '商品名')
+  await filter.row.getByRole('checkbox', { name: '测试珍珠', exact: true }).check()
+  await filter.row.getByRole('button', { name: '应用', exact: true }).click()
+  await filter.panel.getByRole('button', { name: '应用', exact: true }).last().click()
+  const sort = await openWorkspaceFilterSortPanel(page)
+  await sort.getByLabel('排序字段').selectOption({ label: '整条单价' })
+  await sort.getByRole('button', { name: '降序', exact: true }).click()
+  await sort.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect(conditions.getByRole('button', { name: '查看全部3项条件' })).toBeVisible()
   expect((await conditions.boundingBox())!.width).toBe(empty.width)
   expect((await conditions.boundingBox())!.height).toBe(empty.height)

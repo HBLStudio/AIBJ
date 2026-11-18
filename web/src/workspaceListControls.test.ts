@@ -97,11 +97,11 @@ test('empty personnel master data never falls back to people on the current page
   }
 })
 
-test('sizes workspace column headers for icon, label and filter button', () => {
-  assert.equal(WORKSPACE_COLUMN_HEADER_CHROME, 68)
+test('sizes workspace column headers for icon and label', () => {
+  assert.equal(WORKSPACE_COLUMN_HEADER_CHROME, 35)
   assert.equal(WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH, 168)
-  assert.equal(workspaceColumnHeaderMinWidth('工费类型'), 68 + 13 * 4)
-  assert.ok(workspaceColumnHeaderMinWidth('工费类型') > 112)
+  assert.equal(workspaceColumnHeaderMinWidth('工费类型'), 35 + 13 * 4)
+  assert.ok(workspaceColumnHeaderMinWidth('工费类型') > 80)
 })
 
 test('workspace lists share search debounce and page size options', () => {

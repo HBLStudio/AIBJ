@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
 
 test('contract entry time displays for approved, skipped and reentered records', async ({ page }) => {
   const listUrls: URL[] = []
@@ -40,8 +41,10 @@ test('contract entry time displays for approved, skipped and reentered records',
   await expect(page.getByText('2026-10-28 14:01:42', { exact: true })).toHaveCount(3)
   await expect(page.getByRole('columnheader', { name: /工费审核通过时间|老板已确认时间/ })).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('contract-entry-time.png'), fullPage: true })
-  await page.getByRole('button', { name: '筛选下发时间', exact: true }).click()
-  await page.getByRole('dialog', { name: '列筛选' }).getByRole('button', { name: '升序', exact: true }).click()
+  const panel = await openWorkspaceFilterSortPanel(page)
+  await panel.getByLabel('排序字段').selectOption({ label: '下发时间' })
+  await panel.getByRole('button', { name: '升序', exact: true }).click()
+  await panel.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect.poll(() => listUrls.some((url) => url.searchParams.get('sortField') === 'ownerConfirmedAt')).toBe(true)
   expect(writes.filter((path) => path.startsWith('/api/supplier-contracts'))).toEqual([])
 })

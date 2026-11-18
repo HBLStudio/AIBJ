@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import ExcelJS from 'exceljs'
+import { openWorkspaceFieldFilter } from './workspace-condition-assertions'
 
 const category = '供应商花名册'
 const people = [{ unionId: 'on_a', name: '采购甲', avatarUrl: null }, { unionId: 'on_b', name: '采购乙', avatarUrl: null }]
@@ -137,9 +138,10 @@ test('empty purchaser filter clears previous rows while loading and shows the em
     await pending
     await route.fulfill({ json: { category, idField: '序号', columns: ['供应商名称', '采购员'], records: [], filterFields: [], page: 1, pageSize: 200, total: 0, hasMore: false } })
   })
-  await page.getByRole('button', { name: '筛选采购员', exact: true }).click()
-  await page.getByRole('button', { name: '为空', exact: true }).click()
-  await page.getByRole('button', { name: '应用', exact: true }).click()
+  const purchaserFilter = await openWorkspaceFieldFilter(page, '采购员')
+  await purchaserFilter.row.getByRole('button', { name: '为空', exact: true }).click()
+  await purchaserFilter.row.getByRole('button', { name: '应用', exact: true }).click()
+  await purchaserFilter.panel.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect.poll(() => filteredRequested).toBe(true)
   try {
     await expect(page.locator('[data-workspace-cell][data-column="供应商名称"]')).toHaveCount(0)

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { laborColumnStorageKey, laborFields } from '../web/src/laborTypes'
-import { scrollWorkspaceFilterTriggerIntoView } from './workspaceFreeze'
+import { openWorkspaceFieldFilter, openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
 
 test('labor time search offers both timestamps with old layouts, Beijing display, filtering sorting and persistent hiding', async ({ page }, info) => {
   const urls: string[] = []
@@ -29,8 +29,8 @@ test('labor time search offers both timestamps with old layouts, Beijing display
     localStorage.setItem('labor-time-layout-seeded', 'true')
   }, { key: laborColumnStorageKey, order: laborFields.map((field) => field.id).filter((id) => id !== 'createdAt') })
   await page.goto('/labor-fee')
-  const created = page.getByRole('columnheader', { name: '创建时间 筛选创建时间', exact: true })
-  const updated = page.getByRole('columnheader', { name: '更新时间 筛选更新时间', exact: true })
+  const created = page.locator('th[data-workspace-column="createdAt"]')
+  const updated = page.locator('th[data-workspace-column="updatedAt"]')
   await expect(created).toBeVisible()
   await expect(updated).toBeVisible()
   const row = page.locator('tbody tr').first()
@@ -44,18 +44,16 @@ test('labor time search offers both timestamps with old layouts, Beijing display
   }
 
   for (const [field, label] of [['createdAt', '创建时间'], ['updatedAt', '更新时间']]) {
-    const filter = page.getByRole('button', { name: `筛选${label}`, exact: true })
-    await scrollWorkspaceFilterTriggerIntoView(filter)
-    await filter.click()
-    let dialog = page.getByRole('dialog', { name: '列筛选', exact: true })
-    await dialog.getByRole('button', { name: '升序', exact: true }).click()
+    let panel = await openWorkspaceFilterSortPanel(page)
+    await panel.getByLabel('排序字段').selectOption({ label })
+    await panel.getByRole('button', { name: '升序', exact: true }).click()
+    await panel.getByRole('button', { name: '应用', exact: true }).last().click()
     await expect.poll(() => urls.some((url) => new URL(url).searchParams.get('sortField') === field)).toBe(true)
-    await scrollWorkspaceFilterTriggerIntoView(filter)
-    await filter.click()
-    dialog = page.getByRole('dialog', { name: '列筛选', exact: true })
-    await dialog.getByRole('button', { name: '选择开始日期', exact: true }).click()
-    await dialog.getByRole('button', { name: '今天', exact: true }).click()
-    await dialog.getByRole('button', { name: '应用', exact: true }).click()
+    const opened = await openWorkspaceFieldFilter(page, label)
+    await opened.row.getByRole('button', { name: '选择开始日期', exact: true }).click()
+    await opened.row.getByRole('button', { name: '今天', exact: true }).click()
+    await opened.row.getByRole('button', { name: '应用', exact: true }).click()
+    await opened.panel.getByRole('button', { name: '应用', exact: true }).last().click()
     await expect.poll(() => urls.some((url) => {
       const filters = JSON.parse(new URL(url).searchParams.get('columnFilters') || '[]') as Array<{ field: string; operator: string }>
       return filters.some((item) => item.field === field && item.operator === 'between')

@@ -1,15 +1,15 @@
 import { Eye, History } from 'lucide-react'
-import { useEffect, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { contractCell, contractLeftAligned, contractRightAligned } from './ContractListCell'
 import { isWithdrawnContract, withdrawnContractAccentClass, withdrawnListRowTone, type ContractListRecord } from './contractTypes'
 import { ProductionColumnResizeHandle } from './ProductionColumnResizeHandle'
 import { useContractCellSelection } from './useContractCellSelection'
 import { contractMinColumnWidth, type useContractTableColumns } from './useContractTableColumns'
 import { WorkspaceRecordTableHead } from './WorkspaceRecordTableHead'
-import type { WorkspaceColumnFilter, WorkspaceField, WorkspaceSort } from './workspaceListModel'
+import type { WorkspaceField } from './workspaceListModel'
 import { workspaceStickyClass, workspaceStickyStyle, workspaceStickyTone, type workspaceFrozenColumnLefts } from './workspaceStickyColumns'
 
-export function ContractReadOnlyTable({ records, fields, columns, viewport, frozenColumns, selectedIds, page, pageSize, rowHeight, checkbox, filters, sort, onOpenFilter, onToggle, onClearRows, onOpenDetail, onHistory }: {
+export function ContractReadOnlyTable({ records, fields, columns, viewport, frozenColumns, selectedIds, page, pageSize, rowHeight, checkbox, onToggle, onClearRows, onOpenDetail, onHistory }: {
   records: ContractListRecord[]
   fields: WorkspaceField[]
   columns: ReturnType<typeof useContractTableColumns>
@@ -18,8 +18,6 @@ export function ContractReadOnlyTable({ records, fields, columns, viewport, froz
   selectedIds: ReadonlySet<string>
   page: number; pageSize: number; rowHeight: number
   checkbox: ReactNode
-  filters: WorkspaceColumnFilter[]; sort: WorkspaceSort | null
-  onOpenFilter: (event: MouseEvent<HTMLButtonElement>, field: string) => void
   onToggle: (id: string) => void
   onClearRows: () => void
   onOpenDetail: (record: ContractListRecord) => void
@@ -46,7 +44,7 @@ export function ContractReadOnlyTable({ records, fields, columns, viewport, froz
         {fields.map((field) => <col key={field.id} style={{ width: columns.widthOf(field.id, field.width ?? 128) }} />)}
         <col style={{ width: columns.widthOf('__actions', 96) }} />
       </colgroup>
-      <WorkspaceRecordTableHead fields={fields} checkbox={<span onPointerDown={selection.clear}>{checkbox}</span>} filters={filters} sort={sort} onOpenFilter={onOpenFilter} frozenColumns={frozenColumns} onSelectColumn={selection.selectColumn} renderColumnResize={(field) => resize(field.id, field.label, field.width ?? 128)} actionsResizeHandle={resize('__actions', '操作', 96)} showActions />
+      <WorkspaceRecordTableHead fields={fields} checkbox={<span onPointerDown={selection.clear}>{checkbox}</span>} frozenColumns={frozenColumns} onSelectColumn={selection.selectColumn} renderColumnResize={(field) => resize(field.id, field.label, field.width ?? 128)} actionsResizeHandle={resize('__actions', '操作', 96)} showActions />
       <tbody>
         {records.map((record, index) => {
           const selected = selectedIds.has(record.id)

@@ -24,6 +24,6 @@ test('labor final prices display three decimals and distinguish zero and missing
     await expect(row.getByText('¥1.23', { exact: true })).toHaveCount(1)
     await expect(row.getByText('¥3.45', { exact: true })).toHaveCount(1)
   }
-  await page.getByRole('button', { name: '筛选最终价格', exact: true }).scrollIntoViewIfNeeded()
+  await expect(page.locator('[data-workspace-filter-sort-trigger]')).toBeVisible()
   await page.screenshot({ path: `test-results/labor-final-price-${test.info().project.name}.png` })
 })

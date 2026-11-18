@@ -118,6 +118,28 @@ test('text matrix ignores an accompanying standalone bitmap preview', async ({ p
   expect(f.writes).toHaveLength(0)
 })
 
+test('text matrix keeps its values when WPS embeds a preview image in a text cell', async ({ page }) => {
+  const f = await fixture(page, 'sales', false, false, ['mabangOrder'])
+  await cell(page, 'mabangOrder').click({ position: { x: 3, y: 3 } })
+  await paste(page, '100\n测试\n....', '<table><tr><td>100<img src="data:image/png;base64,AQID"></td></tr><tr><td>测试</td></tr><tr><td>....</td></tr></table>')
+  await expect(cell(page, 'mabangOrder')).toHaveText('100')
+  await expect(cell(page, 'mabangOrder', 1)).toHaveText('测试')
+  await expect(cell(page, 'mabangOrder', 2)).toHaveText('....')
+  await expect(page.getByLabel('粘贴处理结果', { exact: true })).toHaveCount(0)
+  expect(f.writes).toHaveLength(0)
+})
+
+test('text matrix ignores WPS original-image references embedded beside text', async ({ page }) => {
+  const f = await fixture(page, 'sales', false, false, ['mabangOrder'])
+  await cell(page, 'mabangOrder').click({ position: { x: 3, y: 3 } })
+  await paste(page, '100\n测试\n....', '<table><tr><td>100<img src="file:///C:/Temp/ksohtml/clip_cell_image1.png"></td></tr><tr><td>测试</td></tr><tr><td>....</td></tr></table>')
+  await expect(cell(page, 'mabangOrder')).toHaveText('100')
+  await expect(cell(page, 'mabangOrder', 1)).toHaveText('测试')
+  await expect(cell(page, 'mabangOrder', 2)).toHaveText('....')
+  await expect(page.getByRole('dialog', { name: '图片助手' })).toHaveCount(0)
+  expect(f.writes).toHaveLength(0)
+})
+
 test('editing pastes tabs and newlines at the caret without changing adjacent rows', async ({ page }) => {
   const f = await fixture(page, 'sales', false, false, ['mabangOrder', 'productionRequirements'])
   const area = await edit(page, 'productionRequirements'); await area.fill('123456')

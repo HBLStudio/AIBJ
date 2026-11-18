@@ -42,6 +42,26 @@ test('production paste preserves multiline text and allows clearing optional tex
   assert.equal(planProductionCellPaste(textRange, [row('one')], ['remark'], '', access)!.targets[0]!.value, '')
 })
 
+test('text cells remain writable when WPS adds an image preview to the same clipboard cell', () => {
+  const mabangRange = { anchor: { row: 'one', field: 'mabangOrder' }, focus: { row: 'one', field: 'mabangOrder' } }
+  const plan = planProductionCellPaste(mabangRange, [row('one'), row('two'), row('three')], ['mabangOrder'], {
+    cells: [['100'], ['测试'], ['....']],
+    images: [{ row: 0, column: 0, files: [new File(['bitmap'], '区域预览.png', { type: 'image/png' })] }],
+  }, access)!
+  assert.deepEqual(plan.targets.map((target) => target.value), ['100', '测试', '....'])
+  assert.equal(plan.skipped, 0)
+})
+
+test('image-only paste into a text field reports the unsupported image instead of a misleading edit explanation', () => {
+  const mabangRange = { anchor: { row: 'one', field: 'mabangOrder' }, focus: { row: 'one', field: 'mabangOrder' } }
+  const plan = planProductionCellPaste(mabangRange, [row('one')], ['mabangOrder'], {
+    cells: [['']],
+    images: [{ row: 0, column: 0, files: [new File(['bitmap'], '图片.png', { type: 'image/png' })] }],
+  }, access)!
+  assert.equal(plan.targets.length, 0)
+  assert.equal(plan.issues[0]!.reason, '当前字段「马帮单号」不支持图片粘贴；请将图片粘贴到附件字段，或复制文字。')
+})
+
 test('production paste resolves displayed person names and enforces the row limit', () => {
   const peopleAccess = { ...access, choices: { handlers: [{ unionId: 'new', name: '新跟单员' }], quoters: [], suppliers: [] } }
   const personRange = { anchor: { row: 'one', field: 'handler' }, focus: { row: 'one', field: 'handler' } }

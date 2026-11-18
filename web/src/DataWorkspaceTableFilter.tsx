@@ -4,11 +4,19 @@ import { applyReferenceColumnFilter } from './quote-detail-model'
 import { ColumnFilterMenu } from './ReferencePickerModal'
 import { columnFilterMenuStyle } from './WorkspaceListControls'
 import type { DataWorkspaceTableProps } from './DataWorkspaceTable.types'
+import type { ReferenceColumnFilter } from './quote-detail-model'
 
-export function DataWorkspaceTableFilter({ open, filterFields, columnFilters, sortField, onColumnFiltersChange, onSort, onClose }: Pick<DataWorkspaceTableProps, 'filterFields' | 'columnFilters' | 'sortField' | 'onColumnFiltersChange' | 'onSort'> & {
+type DataWorkspaceTableFilterProps = {
+  filterFields: DataWorkspaceTableProps['filterFields']
+  columnFilters: ReferenceColumnFilter[]
+  sortField: string
+  onColumnFiltersChange: (filters: ReferenceColumnFilter[]) => void
+  onSort: (field: string, direction: 'asc' | 'desc' | null) => void
   open: { column: string; rect: DOMRect } | null
   onClose: () => void
-}) {
+}
+
+export function DataWorkspaceTableFilter({ open, filterFields, columnFilters, sortField, onColumnFiltersChange, onSort, onClose }: DataWorkspaceTableFilterProps) {
   if (!open) return null
   const meta = filterFields.find((item) => item.label === open.column)
   return createPortal(

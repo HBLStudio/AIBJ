@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { laborFields, laborColumnStorageKey } from '../web/src/laborTypes'
-import { scrollWorkspaceFilterTriggerIntoView } from './workspaceFreeze'
+import { openWorkspaceFieldFilter, openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
 
 test('labor supplier notes appear in old layouts, show full text and support filtering sorting and hiding', async ({ page }, info) => {
   const text = '报价备注：保留内圈字样。\n工费备注：检查电镀颜色。\n第三条备注：出货前复核包装。\n第四条备注：按最终确认图片制作。'
@@ -30,7 +30,7 @@ test('labor supplier notes appear in old layouts, show full text and support fil
     localStorage.setItem('supplier-note-layout-seeded', 'true')
   }, { key: laborColumnStorageKey, order: laborFields.map((field) => field.id).filter((id) => id !== 'supplierNotes') })
   await page.goto('/labor-fee')
-  const header = page.getByRole('columnheader', { name: '供应商备注 筛选供应商备注', exact: true })
+  const header = page.locator('th[data-workspace-column="supplierNotes"]')
   const firstNote = page.locator('tbody tr').first().getByTitle(text, { exact: true })
   await expect(header).toBeVisible()
   await firstNote.scrollIntoViewIfNeeded()
@@ -40,21 +40,19 @@ test('labor supplier notes appear in old layouts, show full text and support fil
   expect(await firstNote.evaluate((element) => element.getBoundingClientRect().height)).toBeLessThanOrEqual(60)
   await expect(page.locator('tbody tr').nth(1).locator('td').last().locator('..')).toContainText('未填写')
   await expect(page.locator('tbody tr').nth(2)).toContainText('未填写')
-  await expect(page.getByRole('columnheader', { name: 'SKU 筛选SKU', exact: true })).toHaveCount(0)
+  await expect(page.locator('th[data-workspace-column="sku"]')).toHaveCount(0)
   await expect(firstNote.locator('input, textarea, [contenteditable="true"]')).toHaveCount(0)
   await page.screenshot({ path: info.outputPath('labor-supplier-notes.png') })
 
-  const filter = page.getByRole('button', { name: '筛选供应商备注', exact: true })
-  await scrollWorkspaceFilterTriggerIntoView(filter)
-  await filter.click()
-  let dialog = page.getByRole('dialog', { name: '列筛选', exact: true })
-  await dialog.getByRole('button', { name: '升序', exact: true }).click()
+  let panel = await openWorkspaceFilterSortPanel(page)
+  await panel.getByLabel('排序字段').selectOption({ label: '供应商备注' })
+  await panel.getByRole('button', { name: '升序', exact: true }).click()
+  await panel.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect.poll(() => urls.some((url) => new URL(url).searchParams.get('sortField') === 'supplierNotes')).toBe(true)
-  await scrollWorkspaceFilterTriggerIntoView(filter)
-  await filter.click()
-  dialog = page.getByRole('dialog', { name: '列筛选', exact: true })
-  await dialog.getByRole('textbox').fill('保留内圈')
-  await dialog.getByRole('button', { name: '应用', exact: true }).click()
+  const opened = await openWorkspaceFieldFilter(page, '供应商备注')
+  await opened.row.getByRole('textbox', { name: '包含文本', exact: true }).fill('保留内圈')
+  await opened.row.getByRole('button', { name: '应用', exact: true }).click()
+  await opened.panel.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect.poll(() => urls.some((url) => {
     const params = new URL(url).searchParams
     return params.get('sortDirection') === 'asc' && params.get('columnFilters')?.includes('保留内圈')
@@ -69,6 +67,6 @@ test('labor supplier notes appear in old layouts, show full text and support fil
   await page.reload()
   await expect(page.locator('tbody tr')).toHaveCount(3)
   await expect(header).toHaveCount(0)
-  await expect(page.getByRole('columnheader', { name: 'SKU 筛选SKU', exact: true })).toHaveCount(0)
+  await expect(page.locator('th[data-workspace-column="sku"]')).toHaveCount(0)
   expect(writes).toEqual([])
 })

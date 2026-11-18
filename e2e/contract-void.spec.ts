@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { contractColumnStorageKey } from '../web/src/contractTypes'
+import { openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
 
 async function fixture(page: Page) {
   const requests: URL[] = []
@@ -67,8 +68,10 @@ test('void view and status share scope; migrated time column stays readable and 
   await expect(time).toHaveAttribute('aria-readonly', 'true')
   await expect(page.locator('[data-production-record="missing"] [data-production-field="voidedAt"]')).toHaveText('—')
   await page.screenshot({ path: test.info().outputPath('contract-void-view.png'), fullPage: true })
-  await page.getByRole('button', { name: '筛选作废时间', exact: true }).click()
-  await page.getByRole('dialog', { name: '列筛选' }).getByRole('button', { name: '降序', exact: true }).click()
+  const filterSort = await openWorkspaceFilterSortPanel(page)
+  await filterSort.getByLabel('排序字段').selectOption({ label: '作废时间' })
+  await filterSort.getByRole('button', { name: '降序', exact: true }).click()
+  await filterSort.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect.poll(() => f.requests.at(-1)?.searchParams.get('sortField')).toBe('voidedAt')
   await status.click()
   await expect(status).toHaveAttribute('aria-pressed', 'true')

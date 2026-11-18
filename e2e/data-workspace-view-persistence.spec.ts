@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { emptyDataWorkspaceViewState, type DataWorkspaceViewState, type DataWorkspaceNamedView } from '../web/src/dataWorkspaceViewStore'
+import { openWorkspaceFieldFilter } from './workspace-condition-assertions'
 
 const category = '供应商花名册'
 const viewId = '00000000-0000-4000-8000-000000000011'
@@ -98,9 +99,10 @@ test('duplicate keys grouping and non-empty filter persist only after explicit s
   await page.getByRole('button', { name: '重复判断', exact: true }).click()
   await page.getByRole('dialog', { name: '选择重复判断列' }).getByRole('button', { name: '供应商名称', exact: true }).click()
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: '筛选重复判断', exact: true }).click()
-  await page.getByRole('button', { name: '不为空', exact: true }).click()
-  await page.getByRole('button', { name: '应用', exact: true }).click()
+  const duplicateFilter = await openWorkspaceFieldFilter(page, '重复判断')
+  await duplicateFilter.row.getByRole('button', { name: '不为空', exact: true }).click()
+  await duplicateFilter.row.getByRole('button', { name: '应用', exact: true }).click()
+  await duplicateFilter.panel.getByRole('button', { name: '应用', exact: true }).last().click()
   await saveButton(page).click()
   await expect(saveButton(page)).toHaveCount(0)
   expect(store.views[0].state.duplicateKeyFields).toEqual(['供应商名称'])
@@ -108,7 +110,7 @@ test('duplicate keys grouping and non-empty filter persist only after explicit s
   await page.reload()
   await expect(page.getByRole('button', { name: '重复判断 · 1列', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '分组 · 供应商名称', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '重复判断：不为空', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '清除重复判断：不为空', exact: true })).toBeVisible()
 })
 
 test('switch offers save or discard and restore returns to shared baseline', async ({ page }) => {

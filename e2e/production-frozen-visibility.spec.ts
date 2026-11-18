@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test'
 import { cell, collapseComments, fixture } from './production-table-fixture'
+import { openWorkspaceFieldFilter } from './workspace-condition-assertions'
 
 const table = (page: Page) => page.locator('.production-workspace-table')
 const header = (page: Page, field: string) => table(page).locator(`th[data-workspace-column="${field}"]`)
@@ -191,9 +192,9 @@ for (const pageScroll of [true, false]) {
     await assertVisible(page, info, `${mode}-纵横滚动后`, 1)
     await page.screenshot({ path: info.outputPath(`production-frozen-${mode}-纵横滚动.png`) })
     await openStatusAtFirstCharacter(page, 1, f.records[1].businessId)
-    await header(page, 'status').getByRole('button', { name: '筛选状态', exact: true }).click()
-    await expect(page.getByRole('dialog', { name: '状态筛选', exact: true })).toBeVisible()
-    await page.getByRole('button', { name: '关闭状态筛选', exact: true }).click()
+    const opened = await openWorkspaceFieldFilter(page, '流程状态')
+    await expect(opened.row.getByRole('button', { name: '候选值' })).toBeVisible()
+    await opened.panel.getByRole('button', { name: '取消', exact: true }).click()
     expect(f.writes).toEqual([])
   })
 

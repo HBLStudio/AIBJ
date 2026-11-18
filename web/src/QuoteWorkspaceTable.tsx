@@ -1,6 +1,6 @@
 import { LoadingStatus } from './LoadingStatus'
 import { WorkspaceHeaderCell, WorkspaceTableHead } from './WorkspaceTableHead'
-import { Copy, Eye, Filter, Send, Trash2 } from 'lucide-react'
+import { Copy, Eye, Send, Trash2 } from 'lucide-react'
 import type { RefObject, UIEvent } from 'react'
 import { useWorkspaceTableWindow } from './tableWindow'
 import { workspaceListRowHeightClass } from './workspaceListDensity'
@@ -9,8 +9,6 @@ import { QuoteTypeIcon, quoteTableColumns, type QuoteColumnId } from './QuoteLis
 import { WorkspacePagination } from './WorkspaceListControls'
 import { WorkspaceTableScroller } from './WorkspaceTableScroller'
 import { workspaceFrozenColumnLefts, workspaceStickyClass, workspaceStickyStyle, workspaceStickyTone } from './workspaceStickyColumns'
-import { canFilterQuoteColumn, type QuoteListColumnFilter, type QuoteListColumnFilterField } from './QuoteListColumnFilter'
-import { quoteProgressFilterActive } from './QuoteProgressFilterMenu'
 import { WorkspaceSelectAllCheckbox, useWorkspaceHeaderSelection } from './WorkspaceSelectAllCheckbox'
 import {
   focusAdjacentWorkspaceRow,
@@ -23,7 +21,6 @@ import { isQuoteRecognizing, QUOTE_RECOGNITION_BLOCKED_MESSAGE, quoteListRowTone
 import { renderQuoteCell } from './quoteWorkspaceUi'
 import { quoteIsUrgent } from '../../shared/quote-urgent'
 import { urgentListAccentClass } from './workspaceUrgentRow'
-import { workspaceStatusFilterActive } from './workspaceStatusColumn'
 
 export function QuoteWorkspaceTable({
   tableRef,
@@ -43,13 +40,9 @@ export function QuoteWorkspaceTable({
   rowHeight,
   nowMs,
   selectedQuoteIds,
-  columnFilters,
-  sortField,
-  openColumnFilterField,
   quoteListLoading,
   quoteListError,
   selectOnlyFromCheckboxColumn,
-  onOpenColumnFilter,
   onToggleSelection,
   onOpenQuote,
   onActivateQuote,
@@ -76,13 +69,9 @@ export function QuoteWorkspaceTable({
   rowHeight: number
   nowMs: number
   selectedQuoteIds: Set<string>
-  columnFilters: QuoteListColumnFilter[]
-  sortField: QuoteListColumnFilterField | ''
-  openColumnFilterField: QuoteListColumnFilterField | null
   quoteListLoading: boolean
   quoteListError?: string | null
   selectOnlyFromCheckboxColumn: boolean
-  onOpenColumnFilter: (next: { field: QuoteListColumnFilterField; rect: DOMRect } | null) => void
   onToggleSelection: (id: string) => void
   onOpenQuote: (quote: QuoteRow) => void
   onActivateQuote: (quote: QuoteRow) => void
@@ -101,7 +90,7 @@ export function QuoteWorkspaceTable({
   const quoteColSpan = 2 + visibleColumns.length + (showQuoteActions ? 1 : 0)
   return (
     <>
-      <WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={pageVerticalScroll} onScroll={(event) => { onTableScroll(event); onOpenColumnFilter(null) }}>
+      <WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={pageVerticalScroll} onScroll={onTableScroll}>
         <table className="w-full table-fixed text-[13px]" style={{ minWidth: quoteTableMinWidth }}>
           <colgroup>
             <col style={{ width: 44 }} />
@@ -116,10 +105,6 @@ export function QuoteWorkspaceTable({
               <WorkspaceHeaderCell scope="col" style={workspaceStickyStyle(frozenColumns.lefts.get('__index'))} className={`${workspaceStickyClass({ header: true, last: frozenColumns.lastFrozenId === '__index' })} h-[42px] border-b border-[#dce5e6] px-2 text-center text-xs font-[650] text-[#607078]`}>#</WorkspaceHeaderCell>
               {visibleColumns.map((columnId) => {
                 const column = quoteTableColumns.find((item) => item.id === columnId)!
-                const filterable = canFilterQuoteColumn(columnId)
-                const active = filterable && (columnId === 'status' ? workspaceStatusFilterActive(columnFilters, sortField) : columnId === 'progress'
-                  ? quoteProgressFilterActive(columnFilters, sortField)
-                  : columnFilters.some((filter) => filter.field === columnId) || sortField === columnId)
                 const frozenLeft = frozenColumns.lefts.get(columnId)
                 const headerClassName = `${frozenLeft == null ? 'sticky top-0 z-[3] bg-[#f8fafb]' : workspaceStickyClass({ header: true, last: frozenColumns.lastFrozenId === columnId })} h-[42px] whitespace-nowrap border-b border-[#dce5e6] px-2 text-center text-xs font-[650] text-[#607078]`
                 return (
@@ -127,14 +112,6 @@ export function QuoteWorkspaceTable({
                     <div className="inline-flex items-center justify-center gap-[5px]">
                       <span className="shrink-0 text-muted"><QuoteTypeIcon column={column} size={14} /></span>
                       <span className="whitespace-nowrap">{column.label}</span>
-                      {filterable && (
-                        <button type="button" data-quote-column-filter-trigger aria-label={`筛选${column.label}`} title={`筛选${column.label}`} onClick={(event) => {
-                          const rect = event.currentTarget.getBoundingClientRect()
-                          onOpenColumnFilter(openColumnFilterField === columnId ? null : { field: columnId, rect })
-                        }} className={`grid size-7 shrink-0 place-items-center rounded ${active ? 'bg-[#eaf8f3] text-[#087f68]' : 'text-muted hover:bg-brand-surface hover:text-brand'}`}>
-                          <Filter size={13} />
-                        </button>
-                      )}
                     </div>
                   </WorkspaceHeaderCell>
                 )

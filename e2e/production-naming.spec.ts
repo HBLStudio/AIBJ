@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { fixture } from './production-table-fixture'
+import { openWorkspaceFieldFilter } from './workspace-condition-assertions'
 
 test('production role labels and pipe separators preserve canonical status filters', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: testInfo.project.name === 'desktop' ? 1697 : 1280, height: 956 })
@@ -75,13 +76,11 @@ test('production role labels and pipe separators preserve canonical status filte
   }
   await expect(page.locator('[data-production-actions]')).toHaveCount(1)
   await stats.getByRole('button', { name: /全部/ }).click()
-  const trigger = page.getByRole('button', { name: /筛选状态/ })
-  await trigger.scrollIntoViewIfNeeded()
-  await trigger.click()
-  const menu = page.getByRole('dialog', { name: '状态筛选' })
-  await expect(menu.getByLabel('跟单确认是否重做', { exact: true })).toBeVisible()
-  await menu.getByLabel('跟单确认是否重做', { exact: true }).check()
-  await menu.getByRole('button', { name: '应用', exact: true }).click()
+  const opened = await openWorkspaceFieldFilter(page, '流程状态')
+  await expect(opened.row.getByLabel('跟单确认是否重做', { exact: true })).toBeVisible()
+  await opened.row.getByLabel('跟单确认是否重做', { exact: true }).check()
+  await opened.row.getByRole('button', { name: '应用', exact: true }).click()
+  await opened.panel.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect.poll(() => requests.at(-1)?.searchParams.get('columnFilters')).toContain('待重新做判断')
   await expect(page.locator('tbody tr')).toHaveCount(1)
   await expect(page.getByRole('button', { name: /状态：跟单确认是否重做/ })).toBeVisible()

@@ -1,7 +1,7 @@
 import { expectWorkspaceCondition } from './workspace-condition-assertions'
 import { expect, test, type Page } from '@playwright/test'
 import { mockQuoteListStream } from './quoteListStreamFixture'
-import { scrollWorkspaceFilterTriggerIntoView } from './workspaceFreeze'
+import { openWorkspaceFieldFilter } from './workspace-condition-assertions'
 
 const baseRow = {
   feishuRecordId: 'rec-order-status', localId: 'local-order-status', sku: 'MOB24-P-7.5',
@@ -34,13 +34,10 @@ test('unordered quotes have a distinct filter and leave it after production crea
   await expect(page.locator('[data-workspace-order-status][data-status="未下生产单"]')).toBeVisible()
   await expect(page.locator('[data-workspace-order-status][data-status="未下发供应商"]')).toHaveCount(0)
   await expect(category(page, '已下生产单')).toHaveText('已下生产单0')
-  const trigger = page.getByRole('button', { name: '筛选状态' })
-  await scrollWorkspaceFilterTriggerIntoView(trigger)
-  await trigger.click()
-  const dialog = page.getByRole('dialog', { name: '状态筛选' })
-  await dialog.getByRole('button', { name: '下单状态', exact: true }).click()
-  await dialog.getByRole('checkbox', { name: '未下生产单', exact: true }).check()
-  await dialog.getByRole('button', { name: '应用', exact: true }).click()
+  const opened = await openWorkspaceFieldFilter(page, '下单状态')
+  await opened.row.getByRole('checkbox', { name: '未下生产单', exact: true }).check()
+  await opened.row.getByRole('button', { name: '应用', exact: true }).click()
+  await opened.panel.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect.poll(() => JSON.parse(requests.at(-1)?.searchParams.get('columnFilters') || '[]')).toEqual([
     { field: 'orderStatus', values: ['未下生产单'] },
   ])
@@ -114,13 +111,10 @@ test('production category and order-status filter retain sent contracts and refr
   await expect(page.locator('[data-workspace-order-status][data-status="已下发供应商"]')).toBeVisible()
   await expect(category(page, '已下生产单')).toHaveAttribute('aria-pressed', 'true')
 
-  const trigger = page.getByRole('button', { name: '筛选状态' })
-  await scrollWorkspaceFilterTriggerIntoView(trigger)
-  await trigger.click()
-  const filterDialog = page.getByRole('dialog', { name: '状态筛选' })
-  await filterDialog.getByRole('button', { name: '下单状态', exact: true }).click()
-  await filterDialog.getByRole('checkbox', { name: '已下发供应商', exact: true }).check()
-  await filterDialog.getByRole('button', { name: '应用', exact: true }).click()
+  const opened = await openWorkspaceFieldFilter(page, '下单状态')
+  await opened.row.getByRole('checkbox', { name: '已下发供应商', exact: true }).check()
+  await opened.row.getByRole('button', { name: '应用', exact: true }).click()
+  await opened.panel.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect.poll(() => JSON.parse(requests.at(-1)?.searchParams.get('columnFilters') || '[]')).toEqual([
     { field: 'orderStatus', values: ['已下发供应商'] },
   ])

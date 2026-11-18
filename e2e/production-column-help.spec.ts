@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { fixture } from './production-table-fixture'
+import { openWorkspaceFieldFilter } from './workspace-condition-assertions'
 
 test('production header help shows only three compact visual groups without changing data', async ({ page }) => {
   const f = await fixture(page)
@@ -29,7 +30,7 @@ test('production header help shows only three compact visual groups without chan
   expect(f.writes).toHaveLength(0)
 })
 
-test('header help preserves column selection, filter and resize behavior', async ({ page }) => {
+test('header help preserves column selection and resize while filters stay in the toolbar', async ({ page }) => {
   const f = await fixture(page)
   const label = page.getByLabel('SKU字段说明', { exact: true })
   const header = page.locator('th[data-workspace-column="sku"]')
@@ -45,9 +46,10 @@ test('header help preserves column selection, filter and resize behavior', async
     return data.getData('text/plain')
   })
   expect(copied.split('\n')).toEqual(f.records.map((record) => record.sku))
-  await header.getByRole('button', { name: '筛选SKU', exact: true }).click()
-  await expect(page.getByText('排序与筛选', { exact: true })).toBeVisible()
-  await page.keyboard.press('Escape')
+  await expect(header.getByRole('button', { name: '筛选SKU', exact: true })).toHaveCount(0)
+  const opened = await openWorkspaceFieldFilter(page, 'SKU')
+  await expect(opened.row.getByRole('textbox', { name: '包含文本', exact: true })).toBeVisible()
+  await opened.panel.getByRole('button', { name: '取消', exact: true }).click()
   const handle = page.getByRole('separator', { name: '调整SKU列宽', exact: true })
   const width = Number(await handle.getAttribute('aria-valuenow'))
   await handle.focus()

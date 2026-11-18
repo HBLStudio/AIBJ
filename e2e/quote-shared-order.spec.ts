@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { QuoteRow } from '../web/src/quoteTypes'
 import { mockQuoteListStream } from './quoteListStreamFixture'
+import { openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
 
 const sales = { unionId: 'stream-sales-union', name: '测试业务员', roles: [{ code: 'sales', name: '业务员' }] }
 const quoter = { unionId: 'stream-quoter-union', name: '测试报价员', roles: [{ code: 'quoter', name: '报价员' }] }
@@ -171,11 +172,15 @@ test('keeps urgent quotes in shared order, copies into the normal group and rest
   await emit(page, 'updated', first)
   await expectPage(page, 1, ['BJ-D', 'BJ-B', 'BJ-C', 'BJ-B-副本', 'BJ-A'])
 
-  await page.getByRole('button', { name: '筛选SKU', exact: true }).click()
-  await page.getByRole('dialog', { name: '列筛选' }).getByRole('button', { name: '降序', exact: true }).click()
+  const panel = await openWorkspaceFilterSortPanel(page)
+  await panel.getByLabel('排序字段').selectOption({ label: 'SKU' })
+  await panel.getByRole('button', { name: '降序', exact: true }).click()
+  await panel.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect.poll(() => requests.at(-1)?.get('sortField')).toBe('sku')
   await expectPage(page, 1, ['BJ-D', 'BJ-C', 'BJ-B-副本', 'BJ-B', 'BJ-A'])
-  await page.getByTitle('清除SKU排序', { exact: true }).click()
+  const cleared = await openWorkspaceFilterSortPanel(page)
+  await cleared.getByRole('button', { name: '清除排序', exact: true }).click()
+  await cleared.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect.poll(() => requests.at(-1)?.get('sortField')).toBeNull()
   await expectPage(page, 1, ['BJ-D', 'BJ-B', 'BJ-C', 'BJ-B-副本', 'BJ-A'])
 })

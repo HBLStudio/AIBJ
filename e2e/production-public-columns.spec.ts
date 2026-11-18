@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { fixture } from './production-table-fixture'
+import { openWorkspaceFieldFilter } from './workspace-condition-assertions'
 
 const search = (page: Page) => page.getByPlaceholder('搜索 SKU、记录编号、业务生产要求或跟单生产要求；多个关键词用空格分隔')
 const notice = (page: Page) => page.getByRole('group', { name: '未保存的视图调整' })
@@ -39,10 +40,10 @@ test('personal snapshots preserve filters and layout without overwriting shared 
   await page.getByRole('button', { name: /^入库发货/ }).click()
   await search(page).fill('已存筛选')
   await search(page).press('Tab')
-  await page.getByRole('button', { name: '筛选SKU', exact: true }).click()
-  const columnFilter = page.getByRole('dialog', { name: '列筛选', exact: true })
-  await columnFilter.getByPlaceholder('输入要查找的内容').fill('个人SKU条件')
-  await columnFilter.getByRole('button', { name: '应用', exact: true }).click()
+  const opened = await openWorkspaceFieldFilter(page, 'SKU')
+  await opened.row.getByPlaceholder('输入要查找的内容').fill('个人SKU条件')
+  await opened.row.getByRole('button', { name: '应用', exact: true }).click()
+  await opened.panel.getByRole('button', { name: '应用', exact: true }).last().click()
   await createView(page, '已完成和字段配置')
   await expect(notice(page)).toHaveCount(0)
   await page.locator('[data-column-resize="sku"]').press('ArrowRight')

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { scrollWorkspaceFilterTriggerIntoView } from './workspaceFreeze'
+import { openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
 
 test('shows labor orderType by default and supports filtering, sorting and column preferences', async ({ page }, testInfo) => {
   const listUrls: string[] = []
@@ -27,20 +27,24 @@ test('shows labor orderType by default and supports filtering, sorting and colum
   await page.goto('/labor-fee')
   const header = page.locator('th[data-workspace-column="orderType"]')
   await expect(header).toContainText('订单类型')
-  await scrollWorkspaceFilterTriggerIntoView(page.getByRole('button', { name: '筛选订单类型', exact: true }))
   await page.locator('[data-workspace-table-scroll]').evaluate((element) => { element.scrollLeft = Math.max(0, element.scrollLeft - 140) })
   const index = await header.evaluate((element) => (element as HTMLTableCellElement).cellIndex)
   await expect(page.locator('tbody tr').nth(0).locator('td').nth(index)).toContainText('大货')
   await expect(page.locator('tbody tr').nth(1).locator('td').nth(index)).toHaveText('未填写')
   await page.screenshot({ path: testInfo.outputPath('labor-orderType.png') })
 
-  await page.getByRole('button', { name: '筛选订单类型', exact: true }).click()
-  const filter = page.getByRole('dialog', { name: '列筛选' })
-  await filter.getByText('大货', { exact: true }).click()
-  await filter.getByRole('button', { name: '应用', exact: true }).click()
+  let panel = await openWorkspaceFilterSortPanel(page)
+  await panel.getByRole('button', { name: '添加条件', exact: true }).click()
+  const row = panel.locator('[data-workspace-filter-row]').last()
+  await row.getByRole('combobox').selectOption({ label: '订单类型' })
+  await row.getByText('大货', { exact: true }).click()
+  await row.getByRole('button', { name: '应用', exact: true }).click()
+  await panel.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect.poll(() => listUrls.some((url) => new URL(url).searchParams.get('columnFilters')?.includes('orderType'))).toBe(true)
-  await page.getByRole('button', { name: '筛选订单类型', exact: true }).click()
-  await filter.getByRole('button', { name: '升序', exact: true }).click()
+  panel = await openWorkspaceFilterSortPanel(page)
+  await panel.getByLabel('排序字段').selectOption({ label: '订单类型' })
+  await panel.getByRole('button', { name: '升序', exact: true }).click()
+  await panel.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect.poll(() => listUrls.some((url) => new URL(url).searchParams.get('sortField') === 'orderType')).toBe(true)
 
   await page.getByRole('button', { name: '字段配置', exact: true }).click()

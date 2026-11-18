@@ -7,8 +7,6 @@ import { useLaborListQuery } from './useLaborListQuery'
 import { LaborListFeedback, LaborListRefreshButton } from './LaborListFeedback'
 import { useLaborColumns } from './useLaborColumns'
 import { pinWorkspaceStatusColumn, workspaceStatusFilterLabel } from './workspaceStatusColumn'
-import { WorkspaceStatusFilterMenu } from './WorkspaceStatusFilterMenu'
-import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { openAppRecord } from './openAppTab'
@@ -49,11 +47,7 @@ import {
 } from './laborTypes'
 import { columnFilterValueLabel, materialStyleFilterMeta } from './QuoteListColumnFilter'
 import {
-  applyWorkspaceColumnFilter,
-  columnFilterMenuStyle,
   mergeWorkspaceFilterMeta,
-  WorkspaceListConditions,
-  WorkspaceColumnFilterMenu,
   WorkspaceFieldControls,
   WorkspacePagination,
   WorkspaceToolbar,
@@ -61,6 +55,8 @@ import {
   type WorkspaceColumnFilter,
   type WorkspaceSort,
 } from './WorkspaceListControls'
+import { WorkspaceFilterFieldEditor, WorkspaceFilterSortControl } from './WorkspaceFilterSortControl'
+import { displayContractStatus } from './contractStatus'
 import { useWorkspaceTableWindow } from './tableWindow'
 import { WorkspaceTableScroller } from './WorkspaceTableScroller'
 import { isWorkspaceFrozenDataColumn, pinWorkspaceFrozenColumns, workspaceFrozenColumnLefts, workspaceStickyClass, workspaceStickyStyle, workspaceStickyTone } from './workspaceStickyColumns'
@@ -78,8 +74,6 @@ import {
   workspaceListFillClasses,
   workspaceListViewReturnTo,
 } from './workspaceListViewState'
-
-type ColumnMenuState = { field: string; rect: DOMRect } | null
 
 const moneyColumns = new Set(['finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee'])
 const leftAligned = new Set(['productionRequirements', 'supplier', 'salesperson', 'quoter', 'relatedQuoteId'])
@@ -108,7 +102,6 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
   const { columnOrder, setColumnOrder, visibleFieldIds, setVisibleFieldIds } = useLaborColumns()
   const [filters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
   const [sort, setSort] = useState<WorkspaceSort | null>(initialListView.sort)
-  const [openMenu, setOpenMenu] = useState<ColumnMenuState>(null)
   const [batchReasonAction, setBatchReasonAction] = useState<LaborBatchReasonAction | null>(null)
   const [batchStatusWarning, setBatchStatusWarning] = useState<{ action: LaborBatchAction; urgent?: boolean } | null>(null)
   const [batchFinalOpen, setBatchFinalOpen] = useState(false)
@@ -119,7 +112,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
     records, setRecords, summary, total, columnFilterFields, load, loading, failed,
     phase, hasCurrentResult, resultPage, resultPageSize, testTotal, error: listError, accessResetKey, handleAccessDenied,
   } = useLaborListQuery({ page, pageSize, query, status, category, scope, filters, sort, reloadKey: listReloadKey, onPageChange: setPage,
-    onAccessDenied: () => { selectionRef.current?.clear(); setSelectedIds(new Set()); setOpenMenu(null) },
+    onAccessDenied: () => { selectionRef.current?.clear(); setSelectedIds(new Set()) },
   })
   const { tableRef, onTableScroll, persistNow } = useWorkspaceListViewPersistence(
     'labor',
@@ -135,16 +128,6 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
 
   useResetPageWhenFiltersChange({ query, status, filters, sort, pageSize }, resetListPage)
   useEffect(() => { resetListPage() }, [category, resetListPage])
-
-  useEffect(() => {
-    if (!openMenu) return
-    const close = (event: PointerEvent) => {
-      if (event.target instanceof Element && event.target.closest('[data-quote-column-filter-menu], [data-quote-column-filter-trigger]')) return
-      setOpenMenu(null)
-    }
-    document.addEventListener('pointerdown', close, true)
-    return () => document.removeEventListener('pointerdown', close, true)
-  }, [openMenu])
 
   const filterMetaById = useMemo(() => {
     const merged = mergeWorkspaceFilterMeta(laborFilterFields, columnFilterFields, (field) => records.map((record) => laborFieldValue(field, record)))
@@ -169,7 +152,6 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
     onRequestError: handleAccessDenied,
   })
   selectionRef.current = headerSelection
-  const menuStyle = openMenu ? columnFilterMenuStyle(openMenu.rect) : undefined
   const showLaborActions = hasLaborQuoterPowers(roleCodes)
   const tableMinWidth = 44 + 52 + visibleColumns.reduce((sum, field) => sum + (field.width ?? 128), 0) + (showLaborActions ? 80 : 0)
   const listWindow = useWorkspaceTableWindow({
@@ -182,7 +164,6 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
   const reorder = (source: string, target: string, after: boolean) => setColumnOrder((current) => { if (source === 'laborStatus' || target === 'laborStatus' && !after) return current; const next = current.filter((id) => id !== source); const targetIndex = next.indexOf(target); next.splice(targetIndex + (after ? 1 : 0), 0, source); return pinWorkspaceStatusColumn(next, 'laborStatus') })
   const toggleColumn = (id: string) => { if (id === 'laborStatus') return; setVisibleFieldIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]) }
   const toggleOne = (id: string) => setSelectedIds((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })
-  const openFilter = (event: React.MouseEvent<HTMLButtonElement>, field: string) => { const rect = event.currentTarget.getBoundingClientRect(); setOpenMenu((current) => current?.field === field ? null : { field, rect }) }
   const canQuoterBatch = hasLaborQuoterPowers(roleCodes)
   const allowedExcelOrigins = excelProductionOrderOriginsForRoles(roleCodes)
   const canCreateLaborEntry = canCreateExcelProductionOrders(roleCodes)
@@ -355,7 +336,19 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
     <section className={listLayout.section}>
       <div className="shrink-0">
       <WorkspaceToolbar placeholder="搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔" query={query} onQueryChange={setQuery} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setStatus(''); setCategory(''); setFilters([]); setSort(null); setListReloadKey((value) => value + 1) }} action={<><LaborListRefreshButton loading={loading} onRefresh={() => { void load() }} /><WorkspaceFieldControls lockedFieldIds={['laborStatus']} fields={laborFields} columnOrder={columnOrder} visibleFieldIds={visibleFieldIds} onToggle={toggleColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultLaborColumnOrder); setVisibleFieldIds(defaultLaborVisibleFields) }} /></>}
-        leading={<WorkspaceListConditions filters={filters} sort={sort} fieldLabel={(field) => workspaceStatusFilterLabel(field, 'laborStatus') ?? laborFieldById.get(field)?.label ?? field} valueLabel={(filter) => columnFilterValueLabel(filter, filterMetaById.get(filter.field)?.type)} onRemoveFilter={(field) => setFilters((current) => current.filter((item) => item.field !== field))} onClearSort={() => setSort(null)} onClearAll={() => { setFilters([]); setSort(null) }} />}
+        leading={<WorkspaceFilterSortControl
+          fields={laborFilterFields.map((field) => ({
+            field: field.id,
+            label: field.id === 'laborStatus' ? '流程状态' : field.id === 'orderStatus' ? '下单状态' : field.label,
+          }))}
+          filters={filters}
+          sort={sort}
+          filterMeta={filterMetaById}
+          fieldLabel={(field) => field === 'laborStatus' ? '流程状态' : workspaceStatusFilterLabel(field) ?? laborFieldById.get(field)?.label ?? field}
+          valueLabel={(filter) => columnFilterValueLabel(filter, filterMetaById.get(filter.field)?.type)}
+          onApply={(nextFilters, nextSort) => { setFilters(nextFilters); setSort(nextSort) }}
+          renderFilterEditor={(args) => <WorkspaceFilterFieldEditor {...args} displayValue={args.field === 'orderStatus' ? displayContractStatus : undefined} />}
+        />}
       />
       <LaborWorkspaceBatchBar scope={scope} selectedIds={selectedIds} selection={headerSelection}
         permissions={{ canQuoterDetailExport, canReaderExport, canBatchFinalResults, canQuoterBatch, canBossBatch, canCreateLaborEntry }}
@@ -369,7 +362,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
         }} />
       {error && <div role="alert" className="mt-4 flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span className="inline-flex min-w-0 items-center gap-2"><CircleAlert size={15} />{error}</span><button type="button" onClick={() => { setError(null); setListReloadKey((value) => value + 1) }} className="shrink-0 rounded-md border border-[#e6aa9c] bg-white px-3 py-1 text-xs font-semibold hover:bg-[#fff7f5]">重试</button></div>}
       </div>
-      <div className={`${error ? 'mt-4 ' : ''}${listLayout.tableCard}`} aria-busy={loading}><LaborListFeedback loading={loading} failed={failed} error={listError} phase={phase} onRetry={() => { void load() }} /><WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={listPageVerticalScroll} onScroll={(event) => { onTableScroll(event); setOpenMenu(null) }}><table className="w-full table-fixed text-[13px]" style={{ minWidth: tableMinWidth }}><colgroup><col style={{ width: 44 }} /><col style={{ width: 52 }} />{visibleColumns.map((field) => <col key={field.id} style={{ width: field.width ?? 128 }} />)}{showLaborActions && <col style={{ width: 80 }} />}</colgroup><WorkspaceRecordTableHead combinedStatusField="laborStatus" fields={visibleColumns} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="工费记录" total={total} busy={headerSelection.busy} disabled={!records.length} workspace="labor" checkboxName="选择当前工费记录" onToggle={() => { void headerSelection.cycle() }} />} filters={filters} sort={sort} onOpenFilter={openFilter} frozenColumns={frozenColumns} showActions={showLaborActions} /><tbody>{listWindow.topPad > 0 && <tr aria-hidden="true"><td colSpan={listColSpan} style={{ height: listWindow.topPad, padding: 0 }} /></tr>}{records.slice(listWindow.start, listWindow.end).map((record, offset) => {
+      <div className={`${error ? 'mt-4 ' : ''}${listLayout.tableCard}`} aria-busy={loading}><LaborListFeedback loading={loading} failed={failed} error={listError} phase={phase} onRetry={() => { void load() }} /><WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={listPageVerticalScroll} onScroll={onTableScroll}><table className="w-full table-fixed text-[13px]" style={{ minWidth: tableMinWidth }}><colgroup><col style={{ width: 44 }} /><col style={{ width: 52 }} />{visibleColumns.map((field) => <col key={field.id} style={{ width: field.width ?? 128 }} />)}{showLaborActions && <col style={{ width: 80 }} />}</colgroup><WorkspaceRecordTableHead fields={visibleColumns} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="工费记录" total={total} busy={headerSelection.busy} disabled={!records.length} workspace="labor" checkboxName="选择当前工费记录" onToggle={() => { void headerSelection.cycle() }} />} frozenColumns={frozenColumns} showActions={showLaborActions} /><tbody>{listWindow.topPad > 0 && <tr aria-hidden="true"><td colSpan={listColSpan} style={{ height: listWindow.topPad, padding: 0 }} /></tr>}{records.slice(listWindow.start, listWindow.end).map((record, offset) => {
       const index = listWindow.start + offset
       const selected = selectedIds.has(record.id)
       const withdrawn = isWithdrawnContract(record.contractStatus)
@@ -380,7 +373,6 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
     })}{listWindow.bottomPad > 0 && <tr aria-hidden="true"><td colSpan={listColSpan} style={{ height: listWindow.bottomPad, padding: 0 }} /></tr>}</tbody></table>{!records.length && !error && !failed && (phase === 'initial' || hasCurrentResult) && <p className="px-4 py-14 text-center text-sm text-[#607078]">{loading && !hasCurrentResult ? <LoadingStatus>正在加载工费队列...</LoadingStatus> : '当前没有符合条件的工费记录。'}</p>}</WorkspaceTableScroller><WorkspacePagination page={resultPage} pageSize={resultPageSize} total={total} separateFeedback unavailable={!hasCurrentResult} disabled={loading} onPageChange={setPage} onPageSizeChange={setPageSize} /></div>
     </section>
     </div>
-    {openMenu && menuStyle && createPortal(openMenu.field === 'laborStatus' ? <WorkspaceStatusFilterMenu workflowField="laborStatus" filters={filters} sortField={sort?.field ?? ''} fieldMeta={filterMetaById} style={menuStyle} onFilter={(field, next) => setFilters((current) => applyWorkspaceColumnFilter(current, field, next))} onSort={(field, direction) => { setSort(direction ? { field, direction } : null); setOpenMenu(null) }} onClose={() => setOpenMenu(null)} /> : <WorkspaceColumnFilterMenu field={openMenu.field} meta={filterMetaById.get(openMenu.field)} selectedFilter={filters.find((filter) => filter.field === openMenu.field)} sortField={sort?.field === openMenu.field ? openMenu.field : ''} style={menuStyle} onFilter={(next) => setFilters((current) => applyWorkspaceColumnFilter(current, openMenu.field, next))} onSort={(direction) => { setSort(direction ? { field: openMenu.field, direction } : null); setOpenMenu(null) }} onClose={() => setOpenMenu(null)} />, document.body)}
     {batchStatusWarning && <ConfirmDialog title="部分记录状态不允许此操作" message={formatLaborStatusMismatchWarning(batchStatusWarning.urgent && batchStatusWarning.action === 'submit_review' ? '加急提交' : laborActionLabels[batchStatusWarning.action], selectedLaborStatusMismatches(records, selectedIds, batchStatusWarning.action), selectedIds.size)} confirmLabel="仍要继续" variant="danger" busy={false} onCancel={() => setBatchStatusWarning(null)} onConfirm={confirmBatchStatusWarning} />}
     {batchReasonAction && <ConfirmDialog title={batchReasonCopy[batchReasonAction].title} message={batchReasonCopy[batchReasonAction].message} confirmLabel={batchReasonCopy[batchReasonAction].confirmLabel} variant="warning" reasonRequired busy={false} onCancel={() => setBatchReasonAction(null)} onConfirm={(reason) => { const action = batchReasonAction; setBatchReasonAction(null); runBatch(action, reason ?? '') }} />}
     {batchFinalOpen && <LaborBatchFinalResultsDialog count={selectedIds.size} statusHint={batchFinalResultsStatusHint} onCancel={() => setBatchFinalOpen(false)} onConfirm={(values) => { setBatchFinalOpen(false); batchFinal.submit(values, [...selectedIds]) }} />}

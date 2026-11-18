@@ -2,7 +2,6 @@ import { DataWorkspaceTableEmptyState, DataWorkspaceTableStatus } from './DataWo
 import type { CellEdit, DataWorkspaceTableProps } from './DataWorkspaceTable.types'
 import { DataWorkspaceTableHead } from './DataWorkspaceTableHead'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { DataWorkspaceTableFilter } from './DataWorkspaceTableFilter'
 import {
   dataWorkspaceCellKind,
   dataWorkspaceColumnWidth,
@@ -52,14 +51,9 @@ export function DataWorkspaceTable({
   hasMore,
   total,
   filterFields,
-  columnFilters,
   groupFields = [],
-  sortField,
-  sortDirection,
   savingRecordIds,
   filling,
-  onColumnFiltersChange,
-  onSort,
   onLoadMore,
   onSaveCell,
   onSaveFill,
@@ -80,7 +74,6 @@ export function DataWorkspaceTable({
   const [collapsedKeys, setCollapsedKeys] = useState<ReadonlySet<string>>(() => new Set())
   const [scrollTop, setScrollTop] = useState(0)
   const [viewportHeight, setViewportHeight] = useState(480)
-  const [openFilter, setOpenFilter] = useState<{ column: string; rect: DOMRect } | null>(null)
   const [extraOptions, setExtraOptions] = useState<Record<string, string[]>>({})
   const [editing, setEditing] = useState<CellEdit | null>(null)
   const [fill, setFill] = useState<DataWorkspaceFillDrag | null>(null)
@@ -191,7 +184,6 @@ export function DataWorkspaceTable({
   const handleScroll = () => {
     const node = scrollRef.current
     if (!node) return
-    setOpenFilter(null)
     finishScrolledEdit()
     setScrollTop(node.scrollTop)
     setViewportHeight(node.clientHeight)
@@ -321,7 +313,7 @@ export function DataWorkspaceTable({
             <col style={{ width: DATA_WORKSPACE_SYNC_COLUMN_WIDTH }} />
             <col style={{ width: actionWidth }} />
           </colgroup>
-          <DataWorkspaceTableHead category={category} columns={columns} idField={idField} columnFilters={columnFilters} sortField={sortField} sortDirection={sortDirection} onOpenFilter={(column, rect) => setOpenFilter((current) => current?.column === column ? null : { column, rect })} />
+          <DataWorkspaceTableHead category={category} columns={columns} idField={idField} />
           <tbody>
             {records.length === 0 ? (
               <DataWorkspaceTableEmptyState loading={loading} colSpan={colSpan} />
@@ -397,7 +389,6 @@ export function DataWorkspaceTable({
         </table>
       </div>
       <DataWorkspaceTableStatus loaded={records.length} total={total} loadingMore={loadingMore} fillCount={fill ? fillCount : null} selectedCount={selectedCount} />
-      <DataWorkspaceTableFilter open={openFilter} filterFields={filterFields} columnFilters={columnFilters} sortField={sortField} onColumnFiltersChange={onColumnFiltersChange} onSort={onSort} onClose={() => setOpenFilter(null)} />
     </div>
   )
 }

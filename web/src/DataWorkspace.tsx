@@ -33,9 +33,10 @@ import {
 import { columnFilterValueLabel } from './QuoteListColumnFilter'
 import type { ReferenceColumnFilter } from './quote-detail-model'
 import type { ReferenceTableFilterField } from './ReferenceTableFilters'
-import { WorkspaceListConditions } from './WorkspaceListConditions'
+import { WorkspaceFilterSortControl } from './WorkspaceFilterSortControl'
 import { handleSearchInputEscape, useFocusSearchOnFind } from './focusSearchShortcut'
 import { referenceColumnFilterType } from '../../shared/reference-field-types'
+import type { WorkspaceColumnFilter, WorkspaceColumnFilterMeta } from './workspaceListModel'
 import { DataTablePermissions } from './DataTablePermissions'
 import { referenceColumnDisplayLabel } from '../../shared/reference-config'
 
@@ -193,6 +194,16 @@ export function DataWorkspace() {
     ...dataWorkspaceField(column, filterFields),
     label: referenceColumnDisplayLabel(category, column),
   }))
+  const dataFilterFields = fieldControls.map((field) => ({ field: field.id, label: field.label }))
+  const dataFilterMeta = useMemo(() => new Map<string, WorkspaceColumnFilterMeta>(fieldControls.map((field) => {
+    const detected = filterFields.find((item) => item.label === field.id)
+    return [field.id, {
+      field: field.id,
+      type: referenceColumnFilterType(field.id, detected?.type),
+      options: detected?.options ?? [],
+    }]
+  })), [fieldControls, filterFields])
+  const dataFieldLabel = (field: string) => dataFilterFields.find((item) => item.field === field)?.label ?? referenceColumnDisplayLabel(category, field)
   const searchPlaceholder = currentTable
     ? `搜索${currentTable.idField}或其他字段，多个关键词用空格分隔`
     : '搜索参考记录，多个关键词用空格分隔'
@@ -243,19 +254,24 @@ export function DataWorkspace() {
             <DataWorkspaceControls category={category} allColumns={allColumns} viewState={viewState} setViewState={setViewState} changeLogCollapsed={changeLogCollapsed} changeLog={changeLog} setChangeLog={setChangeLog} toggleChangeLog={toggleChangeLog} fieldControls={fieldControls} orderedColumns={orderedColumns} visibleFieldIds={visibleFieldIds} />
           </div>
         </div>
-        <div data-workspace-condition-toolbar className="mb-2 grid shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 md:grid-cols-[minmax(210px,0.9fr)_minmax(0,1.1fr)_auto_auto]">
-          <div className="col-span-3 min-w-0 md:col-span-1">
-            <WorkspaceListConditions
-              height="compact"
-              filters={viewState.columnFilters}
+        <div data-workspace-condition-toolbar className="mb-2 grid shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 md:grid-cols-[minmax(300px,0.9fr)_minmax(0,1.1fr)_auto_auto]">
+          <div className="col-span-3 flex min-w-0 items-center gap-2 md:col-span-1">
+            <WorkspaceFilterSortControl
+              compact
+              fields={dataFilterFields}
+              filters={viewState.columnFilters as WorkspaceColumnFilter[]}
               sort={viewState.sortField ? { field: viewState.sortField, direction: viewState.sortDirection } : null}
-              group={viewState.duplicateKeyFields.length ? null : (viewState.groupField || null)}
-              fieldLabel={(field) => referenceColumnDisplayLabel(category, field)}
+              group={!viewState.duplicateKeyFields.length ? viewState.groupField : null}
+              filterMeta={dataFilterMeta}
+              fieldLabel={dataFieldLabel}
               valueLabel={(filter) => columnFilterValueLabel(filter, referenceColumnFilterType(filter.field, filterFields.find((item) => item.label === filter.field)?.type))}
-              onRemoveFilter={(field) => setViewState((current) => ({ ...current, columnFilters: current.columnFilters.filter((item) => item.field !== field) }))}
-              onClearSort={() => setViewState((current) => ({ ...current, sortField: '', sortDirection: 'asc' }))}
+              onApply={(nextFilters, nextSort) => setViewState((current) => ({
+                ...current,
+                columnFilters: nextFilters as ReferenceColumnFilter[],
+                sortField: nextSort?.field ?? '',
+                sortDirection: nextSort?.direction ?? 'asc',
+              }))}
               onClearGroup={() => setViewState((current) => ({ ...current, groupField: '' }))}
-              onClearAll={() => setViewState((current) => ({ ...current, columnFilters: [], sortField: '', sortDirection: 'asc', groupField: '' }))}
             />
           </div>
           <label className="relative min-w-0">
@@ -329,14 +345,9 @@ export function DataWorkspace() {
           hasMore={Boolean(activeList?.hasMore)}
           total={activeList?.total ?? 0}
           filterFields={filterFields}
-          columnFilters={viewState.columnFilters}
           groupFields={dataWorkspaceActiveGroupFields(viewState.groupField, viewState.duplicateKeyFields)}
-          sortField={viewState.sortField}
-          sortDirection={viewState.sortDirection}
           savingRecordIds={savingRecordIds}
           filling={filling}
-          onColumnFiltersChange={(columnFilters: ReferenceColumnFilter[]) => setViewState((current) => ({ ...current, columnFilters }))}
-          onSort={(field, direction) => setViewState((current) => ({ ...current, sortField: field, sortDirection: direction ?? 'asc' }))}
           onLoadMore={() => {
             if (!category || loadingMore || !activeList?.hasMore) return
             void load(category, pageRef.current + 1, viewState, true)

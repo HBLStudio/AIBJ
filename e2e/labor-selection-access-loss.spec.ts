@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mockTestScopes, scopeWorkspaces } from './test-record-scope-fixture'
-import { scrollWorkspaceFilterTriggerIntoView } from './workspaceFreeze'
+import { openWorkspaceFieldFilter } from './workspace-condition-assertions'
 
 const workspace = scopeWorkspaces.find(item => item.key === 'labor')!
 const first = (page: Page) => page.getByRole('checkbox', { name: '选择工费记录 formal-1', exact: true })
@@ -37,10 +37,7 @@ async function setup(page: Page, status: number) {
 }
 
 async function supplierCandidates(page: Page) {
-  const trigger = page.getByRole('button', { name: '筛选供应商', exact: true })
-  await scrollWorkspaceFilterTriggerIntoView(trigger)
-  await trigger.click()
-  return page.getByRole('dialog', { name: '列筛选' })
+  return (await openWorkspaceFieldFilter(page, '供应商')).panel
 }
 
 for (const status of [401, 403]) {

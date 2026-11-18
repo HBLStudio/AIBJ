@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { mockUiWorkspaces } from './ui-workspace-fixtures'
+import { openWorkspaceFieldFilter, openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
 
 const endpoint = '/api/labor-fee-confirmations'
 test.setTimeout(60_000)
@@ -192,14 +193,16 @@ test('status, column sort and page size switches do not expose the previous resu
   for (const change of [
     () => page.getByRole('button', { name: /^老板审核/ }).click(),
     async () => {
-      await page.getByRole('button', { name: '筛选SKU', exact: true }).click()
-      const menu = page.getByRole('dialog', { name: '列筛选' })
-      await menu.getByRole('textbox', { name: '包含文本', exact: true }).fill('原结果')
-      await menu.getByRole('button', { name: '应用', exact: true }).click()
+      const opened = await openWorkspaceFieldFilter(page, 'SKU')
+      await opened.row.getByRole('textbox', { name: '包含文本', exact: true }).fill('原结果')
+      await opened.row.getByRole('button', { name: '应用', exact: true }).click()
+      await opened.panel.getByRole('button', { name: '应用', exact: true }).last().click()
     },
     async () => {
-      await page.getByRole('button', { name: '筛选SKU', exact: true }).click()
-      await page.getByRole('button', { name: /升序/ }).click()
+      const panel = await openWorkspaceFilterSortPanel(page)
+      await panel.getByLabel('排序字段').selectOption({ label: 'SKU' })
+      await panel.getByRole('button', { name: '升序' }).click()
+      await panel.getByRole('button', { name: '应用', exact: true }).last().click()
     },
     () => page.getByRole('combobox', { name: '每页条数', exact: true }).selectOption('20'),
   ]) {

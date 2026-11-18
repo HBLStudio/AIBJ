@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
-import { AlignLeft, CalendarDays, ChevronLeft, ChevronRight, CircleDot, Columns3, Eye, EyeOff, Filter, GripVertical, Hash, Image as ImageIcon, Pin, PinOff, RotateCcw, Search, UserRound } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { AlignLeft, CalendarDays, ChevronLeft, ChevronRight, CircleDot, Columns3, Eye, EyeOff, GripVertical, Hash, Image as ImageIcon, Pin, PinOff, RotateCcw, Search, UserRound } from 'lucide-react'
 import { useWorkspaceSearch } from './useWorkspaceSearch'
 import { useFocusSearchOnFind } from './focusSearchShortcut'
 import { WorkspaceHeaderCell } from './WorkspaceTableHead'
@@ -175,10 +175,8 @@ export function WorkspacePagination({
   )
 }
 
-export function WorkspaceColumnHeader({ field, active, onOpenFilter, onSelectColumn, className = 'sticky top-0 z-[3] bg-surface-muted', style, resizeHandle, fieldLabel, align, wrapLabel = false }: {
+export function WorkspaceColumnHeader({ field, onSelectColumn, className = 'sticky top-0 z-[3] bg-surface-muted', style, resizeHandle, fieldLabel, align, wrapLabel = false }: {
   field: WorkspaceField
-  active: boolean
-  onOpenFilter: (event: ReactMouseEvent<HTMLButtonElement>, field: string) => void
   onSelectColumn?: (field: string) => void
   className?: string
   style?: { left?: number }
@@ -192,7 +190,6 @@ export function WorkspaceColumnHeader({ field, active, onOpenFilter, onSelectCol
     <div className={`${wrapLabel ? 'flex w-full' : 'inline-flex'} items-center gap-[5px] ${resizeHandle ? 'max-w-full' : ''} ${startAligned ? 'justify-start' : 'justify-center'}`}>
       <span className="shrink-0 text-muted"><WorkspaceFieldIcon field={field} size={14} /></span>
       <span title={fieldLabel ? undefined : field.label} className={wrapLabel ? 'min-w-0 flex-1 whitespace-normal break-words text-center leading-tight' : resizeHandle ? 'min-w-0 truncate' : 'whitespace-nowrap'}>{fieldLabel ?? field.label}</span>
-      <button type="button" data-quote-column-filter-trigger aria-label={`筛选${field.label}`} title={`筛选${field.label}`} onClick={(event) => { event.stopPropagation(); onOpenFilter(event, field.id) }} className={`grid size-7 shrink-0 place-items-center rounded ${active ? 'bg-brand-surface text-brand' : 'text-muted hover:bg-brand-surface hover:text-brand'}`}><Filter size={13} /></button>
     </div>
     {resizeHandle}
   </WorkspaceHeaderCell>

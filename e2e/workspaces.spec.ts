@@ -1,6 +1,6 @@
-import { expectWorkspaceCondition } from './workspace-condition-assertions'
+import { expectWorkspaceCondition, openWorkspaceFieldFilter, openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
 import { expect, test, type Page } from '@playwright/test'
-import { expectMaterialStyleCell, expectWorkspaceIdentityColumnsFrozen, scrollWorkspaceFilterTriggerIntoView } from './workspaceFreeze'
+import { expectMaterialStyleCell, expectWorkspaceIdentityColumnsFrozen } from './workspaceFreeze'
 
 const adminPayload = {
   user: {
@@ -171,9 +171,11 @@ test('shows the labor confirmation workspace for a permitted role', async ({ pag
   for (const name of ['报价处理', '老板审核', '审核通过', '退回报价', '退回跟单']) {
     await expect(statusBar.getByRole('button', { name: new RegExp(`^${name}\\s*0$`) })).toBeVisible()
   }
-  const statusHeader = page.getByRole('columnheader', { name: '状态 筛选状态', exact: true })
+  const statusHeader = page.locator('thead [data-workspace-column="laborStatus"]')
   await statusHeader.scrollIntoViewIfNeeded()
   await expect(statusHeader).toBeVisible()
+  await expect(statusHeader).toContainText('状态')
+  await expect(statusHeader.getByRole('button')).toHaveCount(0)
   await expect(page.getByPlaceholder('搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔')).toBeVisible()
   await expect(page.getByRole('button', { name: '重置筛选' })).toBeVisible()
   await expect(page.getByText('当前没有符合条件的工费记录。')).toBeVisible()
@@ -218,7 +220,10 @@ test('shows the production workspace for an order follower and hides create', as
   await expect(page).toHaveURL(/\/production-orders$/)
   await expect(page).toHaveTitle('AIBJ2.0 | 生产数据')
   await expect(page.getByRole('region', { name: '生产状态筛选' }).getByText('流程状态', { exact: true })).toBeVisible()
-  await expect(page.getByRole('columnheader', { name: '状态 筛选状态', exact: true })).toBeVisible()
+  const statusHeader = page.locator('thead [data-workspace-column="status"]')
+  await expect(statusHeader).toBeVisible()
+  await expect(statusHeader).toContainText('状态')
+  await expect(statusHeader.getByRole('button')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /全部/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /跟单提交CAD/ }).filter({ has: page.locator('strong') })).toBeVisible()
   await expect(page.getByRole('button', { name: '新建生产单' })).toHaveCount(0)
@@ -1424,7 +1429,7 @@ test('shows the data workspace for a quoter and lets them edit a record in the t
   await expect(page.getByRole('navigation', { name: '参考表' }).getByRole('button', { name: /^珍珠费表/ })).toBeVisible()
   await expect(page.getByPlaceholder('筛选表名')).toBeVisible()
   await expect(page.getByPlaceholder(/珍珠费ID/)).toBeVisible()
-  await expect(page.getByRole('button', { name: '筛选珍珠费ID' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '筛选珍珠费ID' })).toHaveCount(0)
   await expect(page.getByRole('tab', { name: '表格' })).toBeVisible()
   await expect(page.getByRole('button', { name: '添加视图' })).toBeVisible()
   await page.getByRole('button', { name: '添加视图' }).click()
@@ -1470,12 +1475,14 @@ test('shows the data workspace for a quoter and lets them edit a record in the t
   await expect(page.getByRole('button', { name: '编辑商品名' })).toHaveCount(1)
   await page.getByRole('button', { name: '展开分组淡水珠' }).click()
   await expect(page.getByRole('button', { name: '编辑商品名' })).toHaveCount(2)
-  await page.getByRole('button', { name: '筛选商品名' }).click()
-  const nameFilter = page.getByRole('dialog', { name: '列筛选' })
-  await nameFilter.getByRole('checkbox', { name: '测试珍珠', exact: true }).check()
-  await nameFilter.getByRole('button', { name: '应用' }).click()
-  await page.getByRole('button', { name: '筛选整条单价' }).click()
-  await page.getByRole('dialog', { name: '列筛选' }).getByRole('button', { name: '降序' }).click()
+  const nameFilter = await openWorkspaceFieldFilter(page, '商品名')
+  await nameFilter.row.getByRole('checkbox', { name: '测试珍珠', exact: true }).check()
+  await nameFilter.row.getByRole('button', { name: '应用' }).click()
+  await nameFilter.panel.getByRole('button', { name: '应用', exact: true }).last().click()
+  const priceSort = await openWorkspaceFilterSortPanel(page)
+  await priceSort.getByLabel('排序字段').selectOption({ label: '整条单价' })
+  await priceSort.getByRole('button', { name: '降序' }).click()
+  await priceSort.getByRole('button', { name: '应用', exact: true }).last().click()
   await expectWorkspaceCondition(page, '商品名：测试珍珠')
   await expectWorkspaceCondition(page, '整条单价：降序')
   await expectWorkspaceCondition(page, '分组：商品名')
@@ -1835,10 +1842,11 @@ test('hides stone quote-matching alias fields in the data workspace', async ({ p
   })
 
   await page.goto('/data')
-  await expect(page.getByRole('button', { name: '筛选石头规格' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '筛选石头等级' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '筛选石头颜色' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '筛选单价(CNY)' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '筛选和排序', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '筛选石头规格' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '筛选石头等级' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '筛选石头颜色' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '筛选单价(CNY)' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '筛选规格', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '筛选等级' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '筛选颜色', exact: true })).toHaveCount(0)
@@ -1926,20 +1934,16 @@ test('filters data workspace creators and modifiers as people, not text', async 
   })
 
   await page.goto('/data')
-  await scrollWorkspaceFilterTriggerIntoView(page.getByRole('button', { name: '筛选最后修改人' }))
-  await page.getByRole('button', { name: '筛选最后修改人' }).click()
-  const personFilter = page.getByRole('dialog', { name: '列筛选' })
-  await expect(personFilter.getByRole('button', { name: '候选值' })).toBeVisible()
-  await expect(personFilter.getByRole('checkbox', { name: '黄彬琳' })).toBeVisible()
-  await expect(personFilter.getByText('包含文本')).toHaveCount(0)
-  await personFilter.getByRole('button', { name: '取消' }).click()
+  const personFilter = await openWorkspaceFieldFilter(page, '最后修改人')
+  await expect(personFilter.row.getByRole('button', { name: '候选值' })).toBeVisible()
+  await expect(personFilter.row.getByRole('checkbox', { name: '黄彬琳' })).toBeVisible()
+  await expect(personFilter.row.getByText('包含文本')).toHaveCount(0)
+  await personFilter.panel.getByRole('button', { name: '取消', exact: true }).click()
 
-  await scrollWorkspaceFilterTriggerIntoView(page.getByRole('button', { name: '筛选创建时间' }))
-  await page.getByRole('button', { name: '筛选创建时间' }).click()
-  const dateFilter = page.getByRole('dialog', { name: '列筛选' })
-  await expect(dateFilter.getByRole('button', { name: '日期范围' })).toBeVisible()
-  await expect(dateFilter.getByLabel('选择开始日期')).toBeVisible()
-  await expect(dateFilter.getByText('包含文本')).toHaveCount(0)
+  const dateFilter = await openWorkspaceFieldFilter(page, '创建时间')
+  await expect(dateFilter.row.getByRole('button', { name: '日期范围' })).toBeVisible()
+  await expect(dateFilter.row.getByLabel('选择开始日期')).toBeVisible()
+  await expect(dateFilter.row.getByText('包含文本')).toHaveCount(0)
 })
 
 test('shows data workspace change logs for the table and a single record', async ({ page }) => {
@@ -2169,18 +2173,16 @@ test('contract list sends page, pageSize, sort and columnFilters to the server',
   const first = new URL(listUrls[0]!)
   expect(first.searchParams.get('page')).toBe('1')
   expect(first.searchParams.get('pageSize')).toBe('10')
-  const sortTrigger = page.getByRole('button', { name: '筛选下发时间' })
-  await scrollWorkspaceFilterTriggerIntoView(sortTrigger)
-  await sortTrigger.click()
-  await page.getByRole('dialog', { name: '列筛选' }).getByRole('button', { name: '升序' }).click()
+  const sortPanel = await openWorkspaceFilterSortPanel(page)
+  await sortPanel.getByLabel('排序字段').selectOption({ label: '下发时间' })
+  await sortPanel.getByRole('button', { name: '升序', exact: true }).click()
+  await sortPanel.getByRole('button', { name: '应用', exact: true }).click()
   await expect.poll(() => listUrls.some((url) => new URL(url).searchParams.get('sortField') === 'ownerConfirmedAt')).toBe(true)
-  const typeTrigger = page.getByRole('button', { name: '筛选工费类型' })
-  await scrollWorkspaceFilterTriggerIntoView(typeTrigger)
-  await typeTrigger.click()
-  const dialog = page.getByRole('dialog', { name: '列筛选' })
-  await expect(dialog).toBeVisible()
-  await dialog.getByRole('checkbox', { name: '原始工费' }).click()
-  await dialog.getByRole('button', { name: '应用' }).click()
+  const typeFilter = await openWorkspaceFieldFilter(page, '工费类型')
+  await expect(typeFilter.panel).toBeVisible()
+  await typeFilter.row.getByRole('checkbox', { name: '原始工费' }).click()
+  await typeFilter.row.getByRole('button', { name: '应用', exact: true }).click()
+  await typeFilter.panel.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect.poll(() => listUrls.some((url) => {
     const filters = new URL(url).searchParams.get('columnFilters')
     return Boolean(filters && filters.includes('laborType') && filters.includes('原始工费'))
@@ -2191,10 +2193,19 @@ test('contract list sends page, pageSize, sort and columnFilters to the server',
   await page.keyboard.press('Escape')
   await expect(page.getByPlaceholder('搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔')).toBeVisible()
   await expect(page.getByRole('button', { name: '重置筛选' })).toBeVisible()
-  for (const name of ['材质·款式', '工费', '给供应商的版费', '流程状态', '下发时间', '导出时间']) {
-    const header = page.getByRole('columnheader').filter({ has: page.getByRole('button', { name: `筛选${name}`, exact: true }) })
+  const contractHeaders = [
+    ['materialStyle', '材质·款式'],
+    ['finalPrice', '工费'],
+    ['finalPlateFee', '给供应商的版费'],
+    ['contractStatus', '流程状态'],
+    ['ownerConfirmedAt', '下发时间'],
+    ['exportedAt', '导出时间'],
+  ] as const
+  for (const [fieldId, name] of contractHeaders) {
+    const header = page.locator(`th[data-workspace-column="${fieldId}"]`)
     await header.scrollIntoViewIfNeeded()
     await expect(header.getByText(name, { exact: true })).toBeVisible()
+    await expect(header.locator('button[aria-label^="筛选"]')).toHaveCount(0)
     expect(await header.evaluate((el) => {
       const inner = el.firstElementChild as HTMLElement | null
       if (!inner) return false
@@ -2217,12 +2228,9 @@ test('contract list sends page, pageSize, sort and columnFilters to the server',
   expect(tableBox).toBeTruthy()
   expect(tableBox!.y - (batchBox!.y + batchBox!.height)).toBeLessThan(20)
 
-  const feeTrigger = page.getByRole('button', { name: '筛选工费', exact: true })
-  await scrollWorkspaceFilterTriggerIntoView(feeTrigger)
-  await feeTrigger.click()
-  const numberFilter = page.getByRole('dialog', { name: '列筛选' })
-  await expect(numberFilter.getByRole('button', { name: '按数值' })).toBeVisible()
-  await numberFilter.getByRole('button', { name: '取消' }).click()
+  const feeFilter = await openWorkspaceFieldFilter(page, '工费')
+  await expect(feeFilter.row.getByRole('button', { name: '按数值', exact: true })).toBeVisible()
+  await feeFilter.panel.getByRole('button', { name: '取消', exact: true }).click()
 
   await page.getByRole('checkbox', { name: '选择合同记录 recvContract1' }).check()
   await expect(batch).toBeEnabled()

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { mockQuoteListStream } from './quoteListStreamFixture'
+import { openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
 
 test('design view sits after production orders, persists across refresh and clears sorting to its own default', async ({ page }, testInfo) => {
   const requests: URLSearchParams[] = []
@@ -32,10 +33,14 @@ test('design view sits after production orders, persists across refresh and clea
   await expect.poll(() => requests.at(-1)?.get('status')).toBe('design')
   await expect(design).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('checkbox', { name: '选择报价 BJ-设计部', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '筛选SKU', exact: true }).click()
-  await page.getByRole('dialog', { name: '列筛选' }).getByRole('button', { name: '降序', exact: true }).click()
+  const panel = await openWorkspaceFilterSortPanel(page)
+  await panel.getByLabel('排序字段').selectOption({ label: 'SKU' })
+  await panel.getByRole('button', { name: '降序', exact: true }).click()
+  await panel.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect.poll(() => requests.at(-1)?.get('sortField')).toBe('sku')
-  await page.getByTitle('清除SKU排序', { exact: true }).click()
+  const cleared = await openWorkspaceFilterSortPanel(page)
+  await cleared.getByRole('button', { name: '清除排序', exact: true }).click()
+  await cleared.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect.poll(() => requests.at(-1)?.get('sortField')).toBeNull()
   expect(requests.at(-1)?.get('status')).toBe('design')
   await page.reload()

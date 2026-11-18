@@ -5,8 +5,7 @@ import { ContractReadOnlyTable } from './ContractReadOnlyTable'
 import { useContractTableColumns } from './useContractTableColumns'
 import { useProductionColumnNavigation } from './useProductionColumnNavigation'
 import { useWorkspaceListRequest } from './useWorkspaceListRequest'
-import { createPortal } from 'react-dom'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { openAppRecord } from './openAppTab'
 import { useListPageVerticalScroll, useOpenRecordsInNewTab, useWorkspaceListDensity } from './operationSettings'
@@ -32,12 +31,8 @@ import { workspaceListIdsUrl } from './workspaceListSelection'
 import { useOperationCenter } from './OperationCenter'
 import { columnFilterValueLabel, materialStyleFilterMeta } from './QuoteListColumnFilter'
 import {
-  applyWorkspaceColumnFilter,
-  columnFilterMenuStyle,
   mergeWorkspaceFilterMeta,
-  WorkspaceListConditions,
   WorkspaceBatchBar,
-  WorkspaceColumnFilterMenu,
   WorkspaceFieldControls,
   WorkspacePagination,
   WorkspaceToolbar,
@@ -48,6 +43,7 @@ import {
   type WorkspaceListTimeCursor,
   type WorkspaceSort,
 } from './WorkspaceListControls'
+import { WorkspaceFilterSortControl } from './WorkspaceFilterSortControl'
 import { WorkspaceTableScroller } from './WorkspaceTableScroller'
 import { pinWorkspaceFrozenColumns, workspaceFrozenColumnLefts } from './workspaceStickyColumns'
 import {
@@ -70,8 +66,6 @@ type QueueResponse = {
   nextCursor?: WorkspaceListTimeCursor | null
   columnFilterFields?: Array<{ field: string; type?: string; options?: string[] }>
 }
-type ColumnMenuState = { field: string; rect: DOMRect } | null
-
 export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUnassigned = false, canViewTestRecords = false }: { canViewUnassignedPurchaser?: boolean; canViewTestRecords?: boolean }) {
   const [canIssueContracts, setCanIssueContracts] = useState(false)
   const [canViewUnassignedPurchaser, setCanViewUnassignedPurchaser] = useState(initialCanViewUnassigned)
@@ -104,7 +98,6 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   const { order: columnOrder, visible: visibleFieldIds, frozen: frozenFieldIds } = columns
   const [filters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
   const [sort, setSort] = useState<WorkspaceSort | null>(initialListView.sort)
-  const [openMenu, setOpenMenu] = useState<ColumnMenuState>(null)
   const [listReloadKey, setListReloadKey] = useState(0)
   const [historyRecord, setHistoryRecord] = useState<ContractListRecord | null>(null)
   const [pageSize, setPageSize] = useState(initialListView.pageSize)
@@ -147,16 +140,6 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
     },
   })
 
-  useEffect(() => {
-    if (!openMenu) return
-    const close = (event: PointerEvent) => {
-      if (event.target instanceof Element && event.target.closest('[data-quote-column-filter-menu], [data-quote-column-filter-trigger]')) return
-      setOpenMenu(null)
-    }
-    document.addEventListener('pointerdown', close, true)
-    return () => document.removeEventListener('pointerdown', close, true)
-  }, [openMenu])
-
   const filterMetaById = useMemo(() => {
     const merged = mergeWorkspaceFilterMeta(contractFields, columnFilterFields, (field) => records.map((record) => contractFieldValue(field, record)))
     merged.set('materialStyle', materialStyleFilterMeta(columnFilterFields ?? []))
@@ -179,7 +162,6 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
     setSelectedIds,
     onError: (message) => { setError(message) },
   })
-  const menuStyle = openMenu ? columnFilterMenuStyle(openMenu.rect) : undefined
   const exportTooMany = selectedIds.size > MAX_CONTRACT_EXPORT_RECORDS
   const exportDenial = records.filter((record) => selectedIds.has(record.id))
     .map((record) => contractExportDenial(record.laborStatus, record.contractStatus)).find(Boolean)
@@ -187,7 +169,6 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
     ? readableApiError(new ApiError(exportDenial, 403, exportDenial, null), '所选合同当前不能导出。') : undefined
   const canExport = canIssueContracts && selectedIds.size > 0 && !exportTooMany && !exportDenial
   const toggleOne = (id: string) => setSelectedIds((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })
-  const openFilter = (event: React.MouseEvent<HTMLButtonElement>, field: string) => { const rect = event.currentTarget.getBoundingClientRect(); setOpenMenu((current) => current?.field === field ? null : { field, rect }) }
   const openDetail = (recordId: string) => {
     persistNow()
     openAppRecord(`/supplier-contracts/${encodeURIComponent(recordId)}`, navigate, openInNewTab)
@@ -257,7 +238,15 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
     <section className={listLayout.section}>
       <div className="shrink-0">
       <WorkspaceToolbar placeholder="搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔" query={query} onQueryChange={setQuery} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setStatus(''); setCategory(''); setFilters([]); setSort(null); setListReloadKey((value) => value + 1) }} action={<WorkspaceFieldControls fields={contractFields} columnOrder={availableColumnOrder} visibleFieldIds={visibleFieldIds} frozenFieldIds={frozenFieldIds} onToggle={columns.toggle} onToggleFrozen={columns.toggleFrozen} onLocate={locateColumn} onReorder={columns.reorder} onReset={columns.reset} />}
-        leading={<WorkspaceListConditions filters={filters} sort={sort} fieldLabel={(field) => contractFieldById.get(field)?.label ?? field} valueLabel={(filter) => columnFilterValueLabel(filter, filterMetaById.get(filter.field)?.type)} onRemoveFilter={(field) => setFilters((current) => current.filter((item) => item.field !== field))} onClearSort={() => setSort(null)} onClearAll={() => { setFilters([]); setSort(null) }} />}
+        leading={<WorkspaceFilterSortControl
+          fields={contractFields.map((field) => ({ field: field.id, label: field.label }))}
+          filters={filters}
+          sort={sort}
+          filterMeta={filterMetaById}
+          fieldLabel={(field) => contractFieldById.get(field)?.label ?? field}
+          valueLabel={(filter) => columnFilterValueLabel(filter, filterMetaById.get(filter.field)?.type)}
+          onApply={(nextFilters, nextSort) => { setFilters(nextFilters); setSort(nextSort) }}
+        />}
       />
       <WorkspaceBatchBar label="批量供应商合同操作">
         {canIssueContracts && <UiButton disabled={!canExport} title={exportDisabledReason} icon={FileOutput} onClick={() => void runExport()}>导出供应商合同</UiButton>}
@@ -265,10 +254,9 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
       </WorkspaceBatchBar>
       {error && <div role="alert" className="mt-4 flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span className="inline-flex min-w-0 items-center gap-2"><CircleAlert size={15} />{workspaceRefreshMessage(error, records.length > 0)}</span><button type="button" onClick={() => { setError(null); setListReloadKey((value) => value + 1) }} className="shrink-0 rounded-md border border-[#e6aa9c] bg-white px-3 py-1 text-xs font-semibold hover:bg-[#fff7f5]">重试</button></div>}
       </div>
-      <div className={`${error ? 'mt-4 ' : ''}${listLayout.tableCard}`}><WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={listPageVerticalScroll} onScroll={(event) => { onTableScroll(event); setOpenMenu(null) }}><ContractReadOnlyTable records={records} fields={visibleColumns} columns={columns} viewport={tableRef} frozenColumns={frozenColumns} selectedIds={selectedIds} page={page} pageSize={pageSize} rowHeight={rowHeight} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="合同记录" total={total} busy={headerSelection.busy} disabled={loading || !records.length} workspace="contract" checkboxName="选择当前合同记录" onToggle={() => { void headerSelection.cycle() }} />} filters={filters} sort={sort} onOpenFilter={openFilter} onToggle={toggleOne} onClearRows={headerSelection.clear} onOpenDetail={(record) => openDetail(laborRecordKey(record))} onHistory={setHistoryRecord} />{!records.length && !error && <p className="px-4 py-14 text-center text-sm text-[#607078]">{loading ? <LoadingStatus>正在加载合同队列...</LoadingStatus> : '当前没有符合条件的合同记录。'}</p>}</WorkspaceTableScroller><WorkspacePagination page={page} pageSize={pageSize} total={total} loading={loading} error={error} onPageChange={setPage} onPageSizeChange={setPageSize} /></div>
+      <div className={`${error ? 'mt-4 ' : ''}${listLayout.tableCard}`}><WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={listPageVerticalScroll} onScroll={onTableScroll}><ContractReadOnlyTable records={records} fields={visibleColumns} columns={columns} viewport={tableRef} frozenColumns={frozenColumns} selectedIds={selectedIds} page={page} pageSize={pageSize} rowHeight={rowHeight} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="合同记录" total={total} busy={headerSelection.busy} disabled={loading || !records.length} workspace="contract" checkboxName="选择当前合同记录" onToggle={() => { void headerSelection.cycle() }} />} onToggle={toggleOne} onClearRows={headerSelection.clear} onOpenDetail={(record) => openDetail(laborRecordKey(record))} onHistory={setHistoryRecord} />{!records.length && !error && <p className="px-4 py-14 text-center text-sm text-[#607078]">{loading ? <LoadingStatus>正在加载合同队列...</LoadingStatus> : '当前没有符合条件的合同记录。'}</p>}</WorkspaceTableScroller><WorkspacePagination page={page} pageSize={pageSize} total={total} loading={loading} error={error} onPageChange={setPage} onPageSizeChange={setPageSize} /></div>
     </section>
     </div>
-    {openMenu && menuStyle && createPortal(<WorkspaceColumnFilterMenu field={openMenu.field} meta={filterMetaById.get(openMenu.field)} selectedFilter={filters.find((filter) => filter.field === openMenu.field)} sortField={sort?.field === openMenu.field ? openMenu.field : ''} style={menuStyle} onFilter={(next) => setFilters((current) => applyWorkspaceColumnFilter(current, openMenu.field, next))} onSort={(direction) => { setSort(direction ? { field: openMenu.field, direction } : null); setOpenMenu(null) }} onClose={() => setOpenMenu(null)} />, document.body)}
     {historyRecord && <ContractHistoryDialog recordId={laborRecordKey(historyRecord)} recordLabel={[historyRecord.sku, historyRecord.supplierName].filter(Boolean).join(' · ') || historyRecord.businessId || historyRecord.feishuRecordId || historyRecord.id} onClose={() => setHistoryRecord(null)} />}
   </>
 }

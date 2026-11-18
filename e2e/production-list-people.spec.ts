@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openWorkspaceFieldFilter, openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
 
 async function mockWorkspace(page: Page, role: string, canSeeSupplier: boolean) {
   const requests: URL[] = []
@@ -52,7 +53,7 @@ for (const role of ['super_admin', 'order_follower', 'sales']) {
     await page.goto('/production-orders?' + params)
     await expect(page.locator('tbody tr')).toHaveCount(2)
     for (const label of ['报价员', '采购员']) {
-      const header = page.getByRole('columnheader', { name: label + ' 筛选' + label, exact: true })
+      const header = page.locator('th[data-workspace-column]').filter({ hasText: label }).first()
       await header.scrollIntoViewIfNeeded()
       await expect(header).toBeVisible()
     }
@@ -60,7 +61,7 @@ for (const role of ['super_admin', 'order_follower', 'sales']) {
     await expect(populated).toContainText('报价甲')
     await expect(populated).toContainText('采购甲')
     await expect(page.locator('tbody tr').nth(1)).toContainText('未分配')
-    const supplierHeader = page.getByRole('columnheader', { name: '供应商 筛选供应商', exact: true })
+    const supplierHeader = page.locator('th[data-workspace-column="supplier"]')
     if (canSeeSupplier) {
       await supplierHeader.scrollIntoViewIfNeeded()
       await expect(supplierHeader).toBeVisible()
@@ -79,7 +80,7 @@ for (const role of ['super_admin', 'order_follower', 'sales']) {
     for (const label of ['报价员', '采购员']) await expect(fields.getByRole('button', { name: '隐藏' + label, exact: true })).toBeVisible()
     await expect(fields.getByRole('button', { name: '隐藏供应商', exact: true })).toHaveCount(canSeeSupplier ? 1 : 0)
     await fields.getByRole('button', { name: '隐藏报价员', exact: true }).click()
-    await expect(page.getByRole('columnheader', { name: '报价员 筛选报价员', exact: true })).toHaveCount(0)
+    await expect(page.locator('th[data-workspace-column="quoter"]')).toHaveCount(0)
     await fields.getByRole('button', { name: '显示报价员', exact: true }).click()
     await page.keyboard.press('Escape')
     await page.screenshot({ path: testInfo.outputPath('production-people-' + role + '.png'), fullPage: true })
@@ -91,15 +92,15 @@ test('production list new columns filter and sort through the API', async ({ pag
   await page.goto('/production-orders')
   await expect(page.locator('tbody tr')).toHaveCount(2)
   for (const [field, label, value] of [['quoter', '报价员', '报价甲'], ['purchaser', '采购员', '采购甲'], ['supplier', '供应商', '供应商甲']]) {
-    const trigger = page.getByRole('button', { name: '筛选' + label, exact: true })
-    await trigger.scrollIntoViewIfNeeded()
-    await trigger.click()
-    const menu = page.getByRole('dialog', { name: '列筛选', exact: true })
-    await menu.getByLabel(value!, { exact: true }).check()
-    await menu.getByRole('button', { name: '应用', exact: true }).click()
+    const opened = await openWorkspaceFieldFilter(page, label)
+    await opened.row.getByLabel(value!, { exact: true }).check()
+    await opened.row.getByRole('button', { name: '应用', exact: true }).click()
+    await opened.panel.getByRole('button', { name: '应用', exact: true }).last().click()
     await expect.poll(() => requests.at(-1)?.searchParams.get('columnFilters') ?? '').toContain(field!)
-    await trigger.click()
-    await menu.getByRole('button', { name: '升序', exact: true }).click()
+    const sortPanel = await openWorkspaceFilterSortPanel(page)
+    await sortPanel.getByLabel('排序字段').selectOption({ label })
+    await sortPanel.getByRole('button', { name: '升序', exact: true }).click()
+    await sortPanel.getByRole('button', { name: '应用', exact: true }).last().click()
     await expect.poll(() => requests.at(-1)?.searchParams.get('sortField')).toBe(field)
     await expect.poll(() => requests.at(-1)?.searchParams.get('sortDirection')).toBe('asc')
   }

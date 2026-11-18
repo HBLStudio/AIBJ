@@ -242,6 +242,14 @@ export async function resolveProductionImageClipboard(data: { text: string; html
     } catch (error) { issue(0, 0, error instanceof Error ? error.message : '图片读取失败') }
     return result
   }
+  // WPS may attach its private cell-image reference to the text cell that
+  // carries the copied matrix. Text is the authoritative payload there; do
+  // not wake the image helper or turn the text cell into an image target.
+  sources = sources.filter((cell) => {
+    const text = grid[cell.row]?.[cell.column]?.trim()
+    const wpsOnly = cell.groups.length > 0 && cell.groups.every((group) => group.sources.length > 0 && group.sources.every(isWpsOriginalReference))
+    return !(text && wpsOnly)
+  })
   if (sources.reduce((sum, cell) => sum + cell.groups.length, 0) > 1000) return rejectAll('一次最多提取 1000 张图片，请分批复制')
   let remaining = MAX_BYTES
   let index = 0

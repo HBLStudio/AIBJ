@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { cell, edit, fixture, saveChanges } from './production-table-fixture'
+import { openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
 
 const handle = (page: Page, label: string) => page.getByRole('separator', { name: '调整' + label + '列宽', exact: true })
 const header = (page: Page, field: string) => page.locator('th[data-workspace-column="' + field + '"]')
@@ -75,6 +76,8 @@ test('operation column is resizable and narrow widths cannot hide the resize han
   await expect(sku).toBeVisible()
   await sku.press('ArrowRight')
   await expect(sku).toHaveAttribute('aria-valuenow', '90')
-  await page.getByRole('button', { name: '筛选SKU', exact: true }).click()
-  await expect(page.getByRole('button', { name: /升序/ }).first()).toBeVisible()
+  const panel = await openWorkspaceFilterSortPanel(page)
+  await panel.getByLabel('排序字段').selectOption({ label: 'SKU' })
+  await expect(panel.getByRole('button', { name: '升序' }).first()).toBeVisible()
+  await panel.getByRole('button', { name: '取消', exact: true }).click()
 })

@@ -4,7 +4,6 @@ import { ProductionBatchVoidButton } from './ProductionBatchVoidButton'
 import { ProductionCopyDialog } from './ProductionCopyDialog'
 import { useProductionNotificationNavigation } from './useProductionNotificationNavigation'
 import { ProductionNotificationNotice } from './ProductionNotificationNotice'
-import { WorkspaceListConditions } from './WorkspaceListConditions'
 import { displayContractStatus } from './contractStatus'
 import { ProductionDraftBar } from './ProductionDraftBar'
 import { ProductionToolbarActions } from './ProductionToolbarActions'
@@ -53,7 +52,6 @@ import { workspaceRefreshMessage } from './workspaceRefreshMessage'
 import { pinWorkspaceFrozenColumns, workspaceFrozenColumnLefts } from './workspaceStickyColumns'
 import { useProductionListQuery } from './useProductionListQuery'
 import { productionListConditions } from './productionListConditions'
-import { createPortal } from 'react-dom'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useLocation } from 'react-router'
 import { MessageSquareText, Plus } from 'lucide-react'
@@ -62,16 +60,13 @@ import { useProductionRowHeights } from './useProductionRowHeights'
 import { ProductionStatusFilters } from './ProductionStatusFilters'
 import { UiButton } from './UiButton'
 import { ProductionManualDialog } from './ProductionManualDialog'
-import { ProductionColumnFilterMenu } from './ProductionColumnFilterMenu'
-import { WorkspaceStatusFilterMenu } from './WorkspaceStatusFilterMenu'
-import { workspaceStatusFilterLabel } from './workspaceStatusColumn'
 import { ProductionListCommentDrawer, PRODUCTION_LIST_COMMENT_WIDTH } from './ProductionListCommentDrawer'
 import { columnFilterValueLabel } from './QuoteListColumnFilter'
+import { WorkspaceFilterFieldEditor, WorkspaceFilterSortControl } from './WorkspaceFilterSortControl'
 import { isProductionView, productionStatusDisplayLabel } from '../../shared/production-order-workflow'
 import { isProductionCategory } from '../../shared/production-workspace-views'
+import { workspaceStatusFilterLabel } from './workspaceStatusColumn'
 import {
-  applyWorkspaceColumnFilter,
-  columnFilterMenuStyle,
   mergeWorkspaceFilterMeta,
   WorkspaceBatchBar,
   WorkspaceFieldControls,
@@ -147,7 +142,6 @@ function DesktopProductionWorkspace({
   const { order: columnOrder, setOrder: setColumnOrder, visible: visibleFieldIds, setVisible: setVisibleFieldIds, frozen: frozenFieldIds, setFrozen: setFrozenFieldIds, columnWidths } = columns
   const [storedFilters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
   const [storedSort, setSort] = useState<WorkspaceSort | null>(initialListView.sort)
-  const [openMenu, setOpenMenu] = useState<{ field: string; rect: DOMRect } | null>(null)
   const listQuery = useProductionListQuery((previous) => {
     const conditions = productionListConditions(storedFilters, storedSort, previous?.permissions, roleCodes)
     const params = workspaceListSearchParams({ page, pageSize, query, scope, status: view, ...conditions })
@@ -243,6 +237,13 @@ function DesktopProductionWorkspace({
     () => mergeWorkspaceFilterMeta([...availableFields, productionOrderStatusFilterField], data?.columnFilterFields ?? [], (field) => records.map((record) => productionFieldValue(field, record))),
     [availableFields, data?.columnFilterFields, records],
   )
+  const productionFilterFields = useMemo(
+    () => [...availableFields, productionOrderStatusFilterField].map((field) => ({
+      field: field.id,
+      label: field.id === 'status' ? '流程状态' : field.id === 'orderStatus' ? '下单状态' : field.label,
+    })),
+    [availableFields],
+  )
   const reorder = (source: string, target: string, after: boolean) => {
     const next = reorderProductionListColumns(columnOrder, frozenFieldIds, source, target, after)
     if (next.order === columnOrder) return
@@ -251,20 +252,6 @@ function DesktopProductionWorkspace({
   }
   const toggleColumn = (id: string) => { if (id === 'status') return; setVisibleFieldIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]) }
   const toggleFrozenField = (id: string) => { if (id === 'status') return; setFrozenFieldIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]) }
-  const openFilter = (event: React.MouseEvent<HTMLButtonElement>, field: string) => {
-    setOpenMenu({ field, rect: event.currentTarget.getBoundingClientRect() })
-  }
-  useEffect(() => {
-    if (!openMenu) return
-    const close = (event: PointerEvent) => {
-      if (event.target instanceof Element && event.target.closest('[data-quote-column-filter-menu], [data-quote-column-filter-trigger]')) return
-      setOpenMenu(null)
-    }
-    document.addEventListener('pointerdown', close, true)
-    return () => document.removeEventListener('pointerdown', close, true)
-  }, [openMenu])
-
-  const menuStyle = openMenu ? columnFilterMenuStyle(openMenu.rect) : null
   return (
     <div ref={commentAnchorRef} className={`${listLayout.root ?? ''} production-workbench production-comment-list-space`} style={{ '--production-comment-width': commentsCollapsed ? '0px' : `${PRODUCTION_LIST_COMMENT_WIDTH}px` } as CSSProperties}>
       <div data-production-onboarding="status">
@@ -283,15 +270,21 @@ function DesktopProductionWorkspace({
             status={view}
             onStatusChange={() => undefined}
             onReset={() => { setQuery(''); setFilters([]); setSort(null); setPage(1) }}
-            leading={<WorkspaceListConditions
-              height="compact"
+            leading={<WorkspaceFilterSortControl
+              compact
+              fields={productionFilterFields}
               filters={filters}
               sort={sort}
-              fieldLabel={(field) => workspaceStatusFilterLabel(field) ?? productionFieldById.get(field)?.label ?? field}
-              valueLabel={(filter) => columnFilterValueLabel(filter.field === 'status' || filter.field === 'orderStatus' ? { ...filter, values: filter.values.map((value) => filter.field === 'status' ? productionStatusDisplayLabel(value) : displayContractStatus(value)) } : filter, filterMetaById.get(filter.field)?.type)}
-              onRemoveFilter={(field) => setFilters((current) => current.filter((item) => item.field !== field))}
-              onClearSort={() => setSort(null)}
-              onClearAll={() => { setFilters([]); setSort(null) }}
+              filterMeta={filterMetaById}
+              fieldLabel={(field) => workspaceStatusFilterLabel(field) ?? productionFilterFields.find((item) => item.field === field)?.label ?? field}
+              valueLabel={(filter) => columnFilterValueLabel(
+                filter.field === 'status' || filter.field === 'orderStatus'
+                  ? { ...filter, values: filter.values.map((value) => filter.field === 'status' ? productionStatusDisplayLabel(value) : displayContractStatus(value)) }
+                  : filter,
+                filterMetaById.get(filter.field)?.type,
+              )}
+              onApply={(nextFilters, nextSort) => { setFilters(nextFilters); setSort(nextSort) }}
+              renderFilterEditor={(args) => <WorkspaceFilterFieldEditor {...args} displayValue={args.field === 'status' ? productionStatusDisplayLabel : args.field === 'orderStatus' ? displayContractStatus : undefined} />}
             />}
             action={<div data-production-onboarding="fields" className="production-field-controls flex items-center gap-2"><WorkspaceFieldControls lockedFieldIds={['status']} fieldClassName={productionColumnHeaderClassName} fields={availableFields} columnOrder={availableColumnOrder} visibleFieldIds={visibleFieldIds} frozenFieldIds={frozenFieldIds} onToggle={toggleColumn} onToggleFrozen={toggleFrozenField} onLocate={locateColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultProductionColumnOrder); setVisibleFieldIds(defaultProductionVisibleFields); setFrozenFieldIds([...defaultProductionFrozenFieldIds]); columnWidths.reset() }} /></div>}
           />
@@ -324,7 +317,7 @@ function DesktopProductionWorkspace({
                 {visibleColumns.map((field) => <col key={field.id} style={{ width: columnWidths.widthOf(field.id, field.width ?? 128) }} />)}
                 <col style={{ width: actionColumnWidth }} />
               </colgroup>
-              <WorkspaceRecordTableHead combinedStatusField="status" fieldHeaderClassName={productionColumnHeaderClassName} columnAlignment={() => 'center'} wrapFieldLabels renderFieldLabel={(field) => <ProductionColumnHelpTooltip field={field} records={records} access={editAccess} wrap />} fields={visibleColumns} onSelectColumn={selectColumn} focusedField={focusedCell?.field} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="生产单" total={total} busy={headerSelection.busy} disabled={loading || !records.length} workspace="production" checkboxName="选择当前生产单" onToggle={selectAllRows} />} filters={filters} sort={sort} onOpenFilter={openFilter} frozenColumns={frozenColumns} renderColumnResize={(field) => <ProductionColumnResizeHandle field={field.id} label={field.label} width={columnWidths.widthOf(field.id, field.width ?? 128)} onChange={columnWidths.change} onReset={columnWidths.reset} />} actionsLabel={<ProductionActionColumnToggle expanded={actionColumn.expanded} onToggle={actionColumn.toggle} />} actionsResizeHandle={actionColumn.expanded ? <ProductionColumnResizeHandle field="__actions" label="操作" width={actionColumnWidth} onChange={columnWidths.change} onReset={columnWidths.reset} /> : undefined} showActions />
+              <WorkspaceRecordTableHead fieldHeaderClassName={productionColumnHeaderClassName} columnAlignment={() => 'center'} wrapFieldLabels renderFieldLabel={(field) => <ProductionColumnHelpTooltip field={field} records={records} access={editAccess} wrap />} fields={visibleColumns} onSelectColumn={selectColumn} focusedField={focusedCell?.field} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="生产单" total={total} busy={headerSelection.busy} disabled={loading || !records.length} workspace="production" checkboxName="选择当前生产单" onToggle={selectAllRows} />} frozenColumns={frozenColumns} renderColumnResize={(field) => <ProductionColumnResizeHandle field={field.id} label={field.label} width={columnWidths.widthOf(field.id, field.width ?? 128)} onChange={columnWidths.change} onReset={columnWidths.reset} />} actionsLabel={<ProductionActionColumnToggle expanded={actionColumn.expanded} onToggle={actionColumn.toggle} />} actionsResizeHandle={actionColumn.expanded ? <ProductionColumnResizeHandle field="__actions" label="操作" width={actionColumnWidth} onChange={columnWidths.change} onReset={columnWidths.reset} /> : undefined} showActions />
               <ProductionTableBody records={records} visibleColumns={visibleColumns} editAccess={editAccess} rowHeights={rowHeights} cellSelection={cellSelection} editing={editing} fill={fill} frozenColumns={frozenColumns} selectedIds={selectedIds} focusedRow={focusedCell?.record.id} focusedField={focusedCell?.field} page={page} pageSize={pageSize} selectOnlyFromCheckboxColumn={selectOnlyFromCheckboxColumn} selectCommentRecord={selectCommentRecord} toggleOne={toggleOne} showManualCreate={showManualCreate} roleCodes={roleCodes} currentUnionId={currentUnionId} actionsExpanded={actionColumn.expanded} onCopy={(id) => transition.request(() => setCopyId(id), 'action')} onAction={(record, task) => transition.request(() => setActionRecord({ record, task }), 'action')} />
             </table>
             {!records.length && !error && <p className="px-4 py-14 text-center text-sm text-[#607078]">{loading ? <LoadingStatus>正在加载生产单...</LoadingStatus> : '当前没有符合条件的生产单。'}</p>}
@@ -337,19 +330,6 @@ function DesktopProductionWorkspace({
       {actionRecord && <Suspense fallback={<div role="status" className="fixed bottom-5 right-5 z-50 rounded-lg border bg-white p-4 shadow-lg">正在加载办理弹窗…</div>}><ProductionListActionDialog record={actionRecord.record} task={actionRecord.task} onClose={() => setActionRecord(null)} onSaved={async () => { setCommentsRefreshKey((value) => value + 1); await reload() }} /></Suspense>}
       {copyId && <ProductionCopyDialog id={copyId} roles={roleCodes} unionId={currentUnionId} onClose={() => setCopyId(null)} onCreated={() => { setCopyId(null); void reload() }} />}
       {createOpen && <ProductionManualDialog roleCodes={roleCodes} currentUnionId={currentUnionId} authorizedRoles={data?.permissions?.creationRoles} onClose={() => setCreateOpen(false)} onCreated={() => { setCreateOpen(false); void reload() }} />}
-      {openMenu && menuStyle && availableFieldIds.has(openMenu.field) && createPortal(
-        openMenu.field === 'status' ? <WorkspaceStatusFilterMenu filters={filters} sortField={sort?.field ?? ''} fieldMeta={filterMetaById} style={menuStyle} workflowValueLabel={productionStatusDisplayLabel} onFilter={(field, next) => setFilters((current) => applyWorkspaceColumnFilter(current, field, next))} onSort={(field, direction) => { setSort(direction ? { field, direction } : null); setOpenMenu(null) }} onClose={() => setOpenMenu(null)} /> : <ProductionColumnFilterMenu
-          field={openMenu.field}
-          meta={filterMetaById.get(openMenu.field)}
-          selectedFilter={filters.find((filter) => filter.field === openMenu.field)}
-          sortField={sort?.field === openMenu.field ? openMenu.field : ''}
-          style={menuStyle}
-          onFilter={(next) => setFilters((current) => applyWorkspaceColumnFilter(current, openMenu.field, next))}
-          onSort={(direction) => { setSort(direction ? { field: openMenu.field, direction } : null); setOpenMenu(null) }}
-          onClose={() => setOpenMenu(null)}
-        />,
-        document.body,
-      )}
       {!commentsCollapsed && <ProductionListCommentDrawer anchorRef={commentAnchorRef} record={commentRecord} canEdit={roleCodes.some((role) => ['sales', 'super_admin', 'order_follower', 'design_dev', 'quoter'].includes(role))} refreshKey={commentsRefreshKey} onToggleCollapsed={comments.toggle} />}
     </div>
   )

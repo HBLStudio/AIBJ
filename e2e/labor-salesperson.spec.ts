@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { scrollWorkspaceFilterTriggerIntoView } from './workspaceFreeze'
+import { openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
 
 test('shows labor salesperson by default and supports filtering, sorting and column preferences', async ({ page }, testInfo) => {
   const listUrls: string[] = []
@@ -28,7 +28,6 @@ test('shows labor salesperson by default and supports filtering, sorting and col
   await page.goto('/labor-fee')
   const header = page.locator('th[data-workspace-column="salesperson"]')
   await expect(header).toContainText('业务员')
-  await scrollWorkspaceFilterTriggerIntoView(page.getByRole('button', { name: '筛选业务员', exact: true }))
   await page.locator('[data-workspace-table-scroll]').evaluate((element) => { element.scrollLeft = Math.max(0, element.scrollLeft - 140) })
   const index = await header.evaluate((element) => (element as HTMLTableCellElement).cellIndex)
   await expect(page.locator('tbody tr').nth(0).locator('td').nth(index)).toContainText('业务员甲')
@@ -48,13 +47,18 @@ test('shows labor salesperson by default and supports filtering, sorting and col
   expect(geometry.nameScrollWidth).toBeGreaterThan(geometry.nameWidth)
   await page.screenshot({ path: testInfo.outputPath('labor-salesperson.png') })
 
-  await page.getByRole('button', { name: '筛选业务员', exact: true }).click()
-  const filter = page.getByRole('dialog', { name: '列筛选' })
-  await filter.getByText('业务员甲', { exact: true }).click()
-  await filter.getByRole('button', { name: '应用', exact: true }).click()
+  let panel = await openWorkspaceFilterSortPanel(page)
+  await panel.getByRole('button', { name: '添加条件', exact: true }).click()
+  const row = panel.locator('[data-workspace-filter-row]').last()
+  await row.getByRole('combobox').selectOption({ label: '业务员' })
+  await row.getByText('业务员甲', { exact: true }).click()
+  await row.getByRole('button', { name: '应用', exact: true }).click()
+  await panel.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect.poll(() => listUrls.some((url) => new URL(url).searchParams.get('columnFilters')?.includes('salesperson'))).toBe(true)
-  await page.getByRole('button', { name: '筛选业务员', exact: true }).click()
-  await filter.getByRole('button', { name: '升序', exact: true }).click()
+  panel = await openWorkspaceFilterSortPanel(page)
+  await panel.getByLabel('排序字段').selectOption({ label: '业务员' })
+  await panel.getByRole('button', { name: '升序', exact: true }).click()
+  await panel.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect.poll(() => listUrls.some((url) => new URL(url).searchParams.get('sortField') === 'salesperson')).toBe(true)
 
   await page.getByRole('button', { name: '字段配置', exact: true }).click()

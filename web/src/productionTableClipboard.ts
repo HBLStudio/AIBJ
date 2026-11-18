@@ -53,15 +53,25 @@ export function planProductionCellPaste(range: ProductionCellRange | null, recor
       const issue = (reason: string) => { skipped++; issues.push({ sourceRow: rowOffset + 1, sourceColumn: colOffset + 1, targetRow: rowStart + rowOffset + 1, recordLabel: record?.businessId || record?.sku || record?.id || '当前页外', fieldLabel: field ? productionFieldById.get(field)?.label ?? field : '可见列外', reason }) }
       const unsupportedReason = unsupported.get(scalar ? '0:0' : rowOffset + ':' + colOffset)
       const imageFiles = images.get(scalar ? '0:0' : rowOffset + ':' + colOffset)
+      const hasTextValue = raw.trim().length > 0
+      const attachmentField = Boolean(field && field in productionTableAttachmentSlots)
       if (imageFiles?.length) {
         if (scalar && (rowOffset || colOffset)) { issue('单张图片不自动铺满选区，已保留此格原内容'); continue }
         const slot = record && field ? productionTableUploadSlot(field, record, access) : null
-        if (!record || !field || !slot) { issue(!record ? '超出当前页，不跨页写入' : !field ? '超出当前可见列' : productionTableReadOnlyReason(field, record)); continue }
-        if (!['productImages', 'customerLogos', 'cadImages', 'finalConfirmationImages', 'dxfFiles'].includes(slot)) { issue('当前列不支持图片粘贴'); continue }
-        imageTargets.push({ record, field, label: productionFieldById.get(field)?.label ?? field, slot, files: imageFiles, mode: scalar && !multiTarget ? data.imageMode ?? 'replace' : 'replace' })
-        continue
+        if (!hasTextValue || attachmentField) {
+          if (!record || !field || !slot) {
+            const label = field ? productionFieldById.get(field)?.label ?? field : '当前字段'
+            issue(!record ? '超出当前页，不跨页写入' : !field ? '超出当前可见列' : attachmentField
+              ? productionTableReadOnlyReason(field, record)
+              : `当前字段「${label}」不支持图片粘贴；请将图片粘贴到附件字段，或复制文字。`)
+            continue
+          }
+          if (!['productImages', 'customerLogos', 'cadImages', 'finalConfirmationImages', 'dxfFiles'].includes(slot)) { issue('当前列不支持图片粘贴'); continue }
+          imageTargets.push({ record, field, label: productionFieldById.get(field)?.label ?? field, slot, files: imageFiles, mode: scalar && !multiTarget ? data.imageMode ?? 'replace' : 'replace' })
+          continue
+        }
       }
-      if (unsupportedReason) { issue(unsupportedReason); continue }
+      if (unsupportedReason && (!hasTextValue || attachmentField)) { issue(unsupportedReason); continue }
       if (record && field && field in productionTableAttachmentSlots) {
         issue(productionTableUploadSlot(field, record, access)
           ? '本次剪贴板没有可读取的图片或附件；请复制图片内容后重新粘贴，或点击添加上传。原内容已保留。'

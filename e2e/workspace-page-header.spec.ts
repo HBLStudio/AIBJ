@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { fixture } from './production-table-fixture'
 import { mockUiWorkspaces, uiAuditQuote } from './ui-workspace-fixtures'
+import { openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
 
 const appHeader = (page: Page) => page.locator('main > header')
 
@@ -47,8 +48,8 @@ test('production page scrolling pins real column headers and preserves horizonta
   await page.mouse.up()
   await expect.poll(async () => (await frozenHeader.boundingBox())!.width).toBeCloseTo(originalWidth + 24, 0)
   await expectPinned(page, frozenHeader)
-  await header.getByRole('button', { name: '筛选SKU', exact: true }).click()
-  await expect(page.getByRole('button', { name: '升序', exact: true })).toBeVisible()
+  const filterPanel = await openWorkspaceFilterSortPanel(page)
+  await expect(filterPanel.getByRole('button', { name: '添加条件', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await page.screenshot({ path: test.info().outputPath('production-page-frozen-header.png') })
   await page.evaluate(() => window.scrollTo(0, 0))
@@ -144,7 +145,7 @@ for (const [path, api] of [
       await viewport.evaluate((element) => { element.scrollLeft = 300 })
       await expectPinned(page, header)
       expect((await header.boundingBox())!.x).toBeCloseTo(originalLeft, 0)
-      const ordinaryHeader = table.locator('thead th').filter({ has: page.locator('[data-quote-column-filter-trigger]') }).last()
+      const ordinaryHeader = table.locator('thead th[data-workspace-column]').last()
       await expect.poll(async () => Math.abs((await ordinaryHeader.boundingBox())!.y - (await header.boundingBox())!.y)).toBeLessThanOrEqual(1)
       await viewport.evaluate((element) => { element.scrollLeft = 0 })
     }

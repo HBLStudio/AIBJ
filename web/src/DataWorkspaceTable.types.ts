@@ -1,4 +1,3 @@
-import type { ReferenceColumnFilter } from './quote-detail-model'
 import type { ReferenceTableFilterField } from './ReferenceTableFilters'
 import type { DataWorkspaceRow } from './dataWorkspaceRecords'
 import type { DataWorkspaceImagePlanOk } from './dataWorkspaceImages'
@@ -15,14 +14,9 @@ export type DataWorkspaceTableProps = {
   hasMore: boolean
   total: number
   filterFields: ReferenceTableFilterField[]
-  columnFilters: ReferenceColumnFilter[]
   groupFields?: readonly string[]
-  sortField: string
-  sortDirection: 'asc' | 'desc'
   savingRecordIds: ReadonlySet<string>
   filling?: boolean
-  onColumnFiltersChange: (filters: ReferenceColumnFilter[]) => void
-  onSort: (field: string, direction: 'asc' | 'desc' | null) => void
   onLoadMore: () => void
   onSaveCell: (record: DataWorkspaceRow, column: string, value: string) => Promise<DataWorkspaceRow | null>
   onSaveFill: (records: DataWorkspaceRow[], column: string, value: string) => Promise<void>

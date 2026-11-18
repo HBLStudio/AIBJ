@@ -15,8 +15,8 @@ export type WorkspaceDateOperator = QuoteListColumnDateOperator
 export type WorkspaceColumnFilter = { field: string; values: string[]; secondaryValues?: string[]; empty?: 'empty' | 'not_empty'; operator?: WorkspaceDateOperator | QuoteListColumnNumberOperator }
 export type WorkspaceColumnFilterMeta = { field: string; type: 'select' | 'text' | 'date' | 'number' | 'image' | 'materialStyle' | 'dualSelect'; options: string[]; secondaryOptions?: string[] }
 
-/** th padding + type icon + two flex gaps + filter button */
-export const WORKSPACE_COLUMN_HEADER_CHROME = 16 + 14 + 5 + 5 + 28
+/** th padding + type icon + label gap */
+export const WORKSPACE_COLUMN_HEADER_CHROME = 16 + 14 + 5
 export const WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH = 168
 
 export function workspaceColumnHeaderMinWidth(label: string) {

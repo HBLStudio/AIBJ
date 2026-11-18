@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { cell, edit, fixture, saveChanges } from './production-table-fixture'
+import { openWorkspaceFilterSortPanel, openWorkspaceFieldFilter } from './workspace-condition-assertions'
 test.setTimeout(60_000)
 
 async function paste(page: Page, text: string) {
@@ -157,14 +158,15 @@ async function pagedFixture(page: Page) {
 
 test('sorted and filtered current records receive paste in visible columns without touching hidden rows', async ({ page }) => {
   const f = await pagedFixture(page)
-  const filter = page.getByRole('button', { name: '筛选马帮单号', exact: true })
-  await filter.click()
-  await page.getByRole('dialog', { name: '列筛选', exact: true }).getByRole('button', { name: '降序', exact: true }).click()
+  let panel = await openWorkspaceFilterSortPanel(page)
+  await panel.getByLabel('排序字段').selectOption({ label: '马帮单号' })
+  await panel.getByRole('button', { name: '降序', exact: true }).click()
+  await panel.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect(cell(page, 'mabangOrder')).toHaveText('M042')
-  await filter.click()
-  const menu = page.getByRole('dialog', { name: '列筛选', exact: true })
-  await menu.getByRole('textbox', { name: '包含文本', exact: true }).fill('M040')
-  await menu.getByRole('button', { name: '应用', exact: true }).click()
+  const opened = await openWorkspaceFieldFilter(page, '马帮单号')
+  await opened.row.getByRole('textbox', { name: '包含文本', exact: true }).fill('M040')
+  await opened.row.getByRole('button', { name: '应用', exact: true }).click()
+  await opened.panel.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect(page.locator('.production-workspace-table tbody tr')).toHaveCount(1)
   await expect(cell(page, 'mabangOrder')).toHaveText('M040')
   await expect(page.locator('[data-production-field="urgency"]')).toHaveCount(0)
