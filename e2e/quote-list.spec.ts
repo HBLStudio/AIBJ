@@ -1487,12 +1487,19 @@ for (const count of [30, 100]) {
     })
 
     await page.goto('/quotes')
-    const header = page.locator('[data-workspace-select-all="quote"]')
-    await expect(header).toBeEnabled()
-    await header.click()
-    await expect(header).toHaveAttribute('data-select-state', 'page')
-    await header.click()
-    await expect(page.getByText(`已选择 ${count} 条（全部）`)).toBeVisible()
+    const pageCount = Math.ceil(count / 10)
+    for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
+      const rowCheckboxes = page.locator('tbody input[type="checkbox"]')
+      await expect(rowCheckboxes).toHaveCount(Math.min(10, count - (pageNumber - 1) * 10))
+      for (let rowIndex = 0; rowIndex < Math.min(10, count - (pageNumber - 1) * 10); rowIndex += 1) {
+        await rowCheckboxes.nth(rowIndex).check()
+      }
+      if (pageNumber < pageCount) {
+        await page.getByRole('button', { name: '下一页', exact: true }).click()
+        await expect(page.getByRole('textbox', { name: '页码', exact: true })).toHaveValue(String(pageNumber + 1))
+      }
+    }
+    await expect(page.getByText(new RegExp(`^已选择 ${count} 条`))).toBeVisible()
     const confirm = page.getByRole('dialog', { name: '确认批量提交审核' })
     const result = page.getByRole('dialog', { name: '批量提交结果' })
     await page.getByRole('button', { name: '提交审核', exact: true }).click()
@@ -1832,7 +1839,7 @@ test('restores list slice, page, filters and sort when returning home from a quo
   await expect.poll(() => table.evaluate((el) => el.scrollLeft)).toBeGreaterThan(100)
 })
 
-test('header checkbox cycles current page, all matching rows, then none, and can clear leftover off-page ids', async ({ page }) => {
+test('header checkbox only toggles the current page and keeps off-page ids separate', async ({ page }) => {
   const page1 = Array.from({ length: 10 }, (_, index) => ({
     ...quotePayload.quotes[0],
     feishuRecordId: `e2e-quote-${String(index + 1).padStart(3, '0')}`,
@@ -1848,9 +1855,11 @@ test('header checkbox cycles current page, all matching rows, then none, and can
     description: '报价列表交互测试记录 11',
   }]
   const allIds = [...page1, ...page2].map((quote) => quote.feishuRecordId)
+  let idsRequestCount = 0
   await mockAuthenticatedList(page, async (route) => {
     const url = new URL(route.request().url())
     if (url.searchParams.get('idsOnly') === '1') {
+      idsRequestCount += 1
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ids: allIds, total: 11 }) })
       return
     }
@@ -1876,12 +1885,11 @@ test('header checkbox cycles current page, all matching rows, then none, and can
   await expect(page.getByText('已选择 10 条（当前页）')).toBeVisible()
   await expect(page.getByRole('button', { name: '取消选择' })).toBeVisible()
   await header.click()
-  await expect(header).toHaveAttribute('data-select-state', 'all')
-  await expect(header).toHaveCSS('background-color', 'rgb(8, 127, 104)')
-  await expect(page.getByText('已选择 11 条（全部）')).toBeVisible()
-  await header.click()
   await expect(header).toHaveAttribute('data-select-state', 'none')
+  await expect(header).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(page.getByText('已选择', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '取消选择' })).toHaveCount(0)
+  expect(idsRequestCount).toBe(0)
 
   await page.getByRole('checkbox', { name: '选择报价 e2e-quote-001' }).check()
   await page.getByRole('button', { name: '下一页' }).click()

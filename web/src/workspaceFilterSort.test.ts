@@ -3,8 +3,12 @@ import test from 'node:test'
 import {
   clearWorkspaceFilterSortDraft,
   createWorkspaceFilterSortDraft,
+  applyWorkspaceHeaderFilter,
+  applyWorkspaceHeaderSort,
   removeWorkspaceFilterDraft,
   updateWorkspaceFilterDraft,
+  workspaceFilterOperatorOptions,
+  workspaceFilterPanelGeometry,
   workspaceFilterSortCount,
 } from './workspaceFilterSort'
 
@@ -61,4 +65,29 @@ test('clears all draft filters and sorting', () => {
     sorts: [{ field: '创建时间', direction: 'asc' }],
   })
   assert.deepEqual(clearWorkspaceFilterSortDraft(draft), { filters: [], filterLogic: 'and', sorts: [] })
+})
+
+test('offers the multidimensional table operator set for each field type', () => {
+  assert.deepEqual(workspaceFilterOperatorOptions('select').map((item) => item.value), [
+    'equals', 'notEquals', 'contains', 'notContains', 'empty', 'not_empty',
+  ])
+  assert.deepEqual(workspaceFilterOperatorOptions('number').map((item) => item.value), [
+    'equals', 'notEquals', 'greaterThan', 'greaterOrEqual', 'lessThan', 'lessOrEqual', 'between', 'empty', 'not_empty',
+  ])
+  assert.deepEqual(workspaceFilterOperatorOptions('image').map((item) => item.value), ['empty', 'not_empty'])
+})
+
+test('keeps the filter and sort panels compact like a multidimensional table', () => {
+  assert.deepEqual(workspaceFilterPanelGeometry('filter'), { width: 480, rowHeight: 32 })
+  assert.deepEqual(workspaceFilterPanelGeometry('sort'), { width: 400, rowHeight: 32 })
+})
+
+test('keeps header mode compatible with one filter per field and one active sort', () => {
+  assert.deepEqual(
+    applyWorkspaceHeaderFilter([{ field: '材质', values: ['S925'] }, { field: 'SKU', values: ['A'] }], '材质', { values: ['K金'] }),
+    [{ field: 'SKU', values: ['A'] }, { field: '材质', values: ['K金'] }],
+  )
+  assert.deepEqual(applyWorkspaceHeaderFilter([{ field: '材质', values: ['S925'] }], '材质', { values: [] }), [])
+  assert.deepEqual(applyWorkspaceHeaderSort([{ field: 'SKU', direction: 'asc' }], '创建时间', 'desc'), [{ field: '创建时间', direction: 'desc' }])
+  assert.deepEqual(applyWorkspaceHeaderSort([{ field: '创建时间', direction: 'desc' }], '创建时间', null), [])
 })

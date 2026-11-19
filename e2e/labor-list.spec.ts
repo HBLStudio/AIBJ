@@ -44,7 +44,8 @@ const readerPayload = {
     enName: null,
     email: 'reader@example.com',
     avatarUrl: null,
-    roles: [{ code: 'labor_fee_reader', name: '确认工费只读' }],
+    roles: [{ code: 'workspace_reader', name: '确认工费只读' }],
+    workspaceScopes: { read: ['labor'], edit: [] },
   },
 }
 
@@ -424,7 +425,7 @@ test('lets a labor fee reader export selected records with the confirmation temp
   await expect(page.getByText('已选择 1 条')).toBeVisible()
 })
 
-test('lets a labor fee reader export all cross-page records in one image-free workbook request', async ({ page }) => {
+test('lets a labor fee reader export only the selected current-page records', async ({ page }) => {
   const records = Array.from({ length: 101 }, (_, index) => ({
     ...approvedRecord,
     id: `labor-approved-${index + 1}`,
@@ -455,14 +456,16 @@ test('lets a labor fee reader export all cross-page records in one image-free wo
   await headerCheckbox.click()
   await expect(page.getByText('已选择 10 条（当前页）')).toBeVisible()
   await headerCheckbox.click()
-  await expect(page.getByText('已选择 101 条（全部）')).toBeVisible()
+  await expect(page.getByText('已选择', { exact: true })).toHaveCount(0)
+  await headerCheckbox.click()
+  await expect(page.getByText('已选择 10 条（当前页）')).toBeVisible()
   const exportButton = page.getByLabel('批量工费操作').getByRole('button', { name: '批量导出' })
   await expect(exportButton).toBeEnabled()
   const downloadPromise = page.waitForEvent('download')
   await exportButton.click()
   await downloadPromise
   await expect.poll(() => exportBodies.length).toBe(1)
-  expect(exportBodies[0]?.recordIds).toHaveLength(101)
+  expect(exportBodies[0]?.recordIds).toHaveLength(10)
 })
 
 test('labor list sends page, pageSize, sort and columnFilters to the server', async ({ page }) => {

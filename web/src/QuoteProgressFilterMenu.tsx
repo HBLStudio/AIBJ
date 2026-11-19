@@ -6,6 +6,7 @@ import {
   type QuoteListColumnFilter,
   type QuoteListColumnFilterMeta,
   type QuoteListColumnNumberOperator,
+  type QuoteListColumnTextOperator,
 } from './QuoteListColumnFilter'
 
 export const QUOTE_PROGRESS_FILTER_FIELDS = [
@@ -23,7 +24,7 @@ type ProgressFilterValue = {
   values: string[]
   secondaryValues?: string[]
   empty?: 'empty' | 'not_empty'
-  operator?: QuoteListColumnDateOperator | QuoteListColumnNumberOperator
+  operator?: QuoteListColumnDateOperator | QuoteListColumnNumberOperator | QuoteListColumnTextOperator
 }
 
 export function isQuoteProgressFilterField(field: string): field is QuoteProgressFilterField {

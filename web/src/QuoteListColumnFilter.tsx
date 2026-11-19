@@ -8,13 +8,14 @@ import { UiButton } from './UiButton'
 export type QuoteListColumnFilterField = QuoteColumnId | string
 export type QuoteListColumnDateOperator = 'equals' | 'before' | 'after' | 'onOrBefore' | 'onOrAfter' | 'between'
 export type QuoteListColumnNumberOperator = 'equals' | 'notEquals' | 'greaterThan' | 'greaterOrEqual' | 'lessThan' | 'lessOrEqual' | 'between'
+export type QuoteListColumnTextOperator = 'equals' | 'notEquals' | 'contains' | 'notContains'
 export type QuoteListColumnFilterType = 'select' | 'text' | 'date' | 'number' | 'image' | 'materialStyle' | 'dualSelect'
 export type QuoteListColumnFilter = {
   field: QuoteListColumnFilterField
   values: string[]
   secondaryValues?: string[]
   empty?: 'empty' | 'not_empty'
-  operator?: QuoteListColumnDateOperator | QuoteListColumnNumberOperator
+  operator?: QuoteListColumnDateOperator | QuoteListColumnNumberOperator | QuoteListColumnTextOperator
 }
 export type QuoteListColumnFilterMeta = {
   field: QuoteListColumnFilterField
@@ -234,7 +235,7 @@ export function QuoteListColumnFilterMenu({ field, meta, selectedFilter, sortFie
   selectedFilter: QuoteListColumnFilter | undefined
   sortField: string
   style?: { left: number; top: number; maxHeight?: number }
-  onFilter: (filter: { values: string[]; secondaryValues?: string[]; empty?: 'empty' | 'not_empty'; operator?: QuoteListColumnDateOperator | QuoteListColumnNumberOperator }) => void
+  onFilter: (filter: { values: string[]; secondaryValues?: string[]; empty?: 'empty' | 'not_empty'; operator?: QuoteListColumnDateOperator | QuoteListColumnNumberOperator | QuoteListColumnTextOperator }) => void
   onSort: (direction: 'asc' | 'desc' | null) => void
   onClose: () => void
   embedded?: boolean

@@ -22,6 +22,9 @@ x-application: &application
     AIBJ_RELEASE_ID: docker-local
   volumes:
     - business:/app/data
+  networks:
+    - default
+    - egress
   depends_on:
     db:
       condition: service_healthy
@@ -122,6 +125,8 @@ services:
 networks:
   default:
     internal: true
+  egress:
+    driver: bridge
   edge:
     driver: bridge
 

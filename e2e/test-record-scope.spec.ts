@@ -9,7 +9,7 @@ test.use({ trace: 'off' })
 const expect = baseExpect.configure({ timeout: 15_000 })
 
 for (const workspace of scopeWorkspaces) {
-  test(`${workspace.key}: test scope owns its top tab, workflow, pagination and all-selection`, async ({ page }, info) => {
+  test(`${workspace.key}: test scope owns its top tab, workflow, pagination and current-page selection`, async ({ page }, info) => {
     const state = await mockTestScopes(page, workspace)
     await page.goto(workspace.path)
     const bar = page.getByRole('region', { name: workspace.region, exact: true })
@@ -38,9 +38,9 @@ for (const workspace of scopeWorkspaces) {
     await expect(page.locator('tbody')).toContainText('test-SKU-11')
     const select = page.locator(`[data-workspace-select-all="${workspace.checkbox}"]`)
     await select.click()
-    await select.click()
-    await expect.poll(() => state.requests.some(url => url.searchParams.get('idsOnly') === '1' && url.searchParams.get('scope') === 'test')).toBe(true)
-    await expect(page.getByText('已选择 12 条（全部）', { exact: true })).toBeVisible()
+    await expect(select).toHaveAttribute('data-select-state', 'page')
+    await expect(page.getByText('已选择 2 条（当前页）', { exact: true })).toBeVisible()
+    await expect.poll(() => state.requests.some(url => url.searchParams.get('idsOnly') === '1')).toBe(false)
     await expect(bar).toHaveCSS('font-size', '16px')
     expect((await bar.boundingBox())!.height).toBe(height)
     if (workspace.key === 'production' && page.viewportSize()!.width === 900) {
@@ -86,16 +86,13 @@ for (const workspace of scopeWorkspaces) {
     await expect(testTab).toHaveAttribute('aria-pressed', 'true')
   })
 
-  test(`${workspace.key}: slow scope change hides old rows and rejects a late select-all result`, async ({ page }) => {
+  test(`${workspace.key}: slow scope change hides old rows and clears current-page selection`, async ({ page }) => {
     const state = await mockTestScopes(page, workspace)
     await page.goto(workspace.path)
     await expect(page.locator('tbody')).toContainText('formal-SKU-1')
-    let releaseIds!: () => void, releaseList!: () => void
-    state.delayIds = new Promise<void>(resolve => { releaseIds = resolve })
+    let releaseList!: () => void
     const select = page.locator(`[data-workspace-select-all="${workspace.checkbox}"]`)
     await select.click()
-    await select.click()
-    await expect.poll(() => state.requests.some(url => url.searchParams.has('idsOnly'))).toBe(true)
     state.delay = new Promise<void>(resolve => { releaseList = resolve })
     try {
       await page.getByRole('region', { name: workspace.region }).getByRole('button', { name: /^测试\s/ }).click()
@@ -109,27 +106,26 @@ for (const workspace of scopeWorkspaces) {
       state.delay = null; state.fail = false
       await page.getByRole('button', { name: '重试', exact: true }).first().click()
       await expect(page.locator('tbody')).toContainText('test-SKU-1')
-      releaseIds()
-      await expect(select).not.toHaveAttribute('aria-busy', 'true')
       await expect(page.getByText(/已选择 \d+ 条/)).toHaveCount(0)
-    } finally { releaseIds(); releaseList() }
+    } finally { releaseList() }
   })
 }
 
-test('labor: category participates in full selection and both exports keep the current scope', async ({ page }) => {
+test('labor: category keeps current scope for full export and selected-page export', async ({ page }) => {
   const state = await mockTestScopes(page, scopeWorkspaces[2])
   await page.goto('/labor-fee?scope=test&category=bulk')
   await expect(page.locator('tbody')).toContainText('test-SKU-1')
   const select = page.locator('[data-workspace-select-all=labor]')
-  await select.click(); await select.click()
-  await expect.poll(() => state.requests.some(url => url.searchParams.get('idsOnly') === '1' && url.searchParams.get('category') === 'bulk' && url.searchParams.get('scope') === 'test')).toBe(true)
+  await select.click()
+  await expect(select).toHaveAttribute('data-select-state', 'page')
+  await expect.poll(() => state.requests.some(url => url.searchParams.get('idsOnly') === '1')).toBe(false)
   for (const name of ['一键导出全部', '批量导出']) {
     const download = page.waitForEvent('download')
     await page.getByRole('button', { name, exact: true }).click()
     await download
     expect(state.exports.at(-1)?.url.searchParams.get('scope')).toBe('test')
   }
-  expect(state.exports.at(-1)?.body).toEqual({ recordIds: Array.from({ length: 12 }, (_, i) => `test-${i + 1}`) })
+  expect(state.exports.at(-1)?.body).toEqual({ recordIds: Array.from({ length: 10 }, (_, i) => `test-${i + 1}`) })
 })
 
 for (const actualOwner of [false, true]) {

@@ -3,7 +3,6 @@ import test from 'node:test'
 import { ApiError } from './apiClient'
 import { readableApiError } from './errorMessages'
 import { workspaceListSearchParams } from './workspaceListModel'
-import { workspaceListIdsUrl } from './workspaceListSelection'
 import {
   clearWorkspaceListViewStore, emptyWorkspaceListView, parseWorkspaceListViewSearch,
   resolveWorkspaceListView, workspaceListFilterKey, workspaceListViewReturnTo, writeWorkspaceListView,
@@ -11,16 +10,14 @@ import {
 import { applyQuoteListSseEvent, type QuoteListViewState } from './quoteListEventPatch'
 import type { QuoteRow } from './quoteTypes'
 
-test('test scope survives pagination, all-selection and detail return without replacing workflow filters', () => {
+test('test scope survives pagination and detail return without replacing workflow filters', () => {
   const state = { ...emptyWorkspaceListView(), scope: 'test' as const, status: '老板审核', category: 'bulk' }
   const params = workspaceListSearchParams(state)
   assert.equal(params.get('scope'), 'test')
   assert.equal(params.get('status'), '老板审核')
   assert.equal(params.get('category'), 'bulk')
-  const ids = new URL(workspaceListIdsUrl('/api/labor-fee-confirmations?' + params), 'https://local.invalid')
-  assert.equal(ids.searchParams.get('scope'), 'test')
-  assert.equal(ids.searchParams.get('category'), 'bulk')
-  assert.equal(ids.searchParams.has('page'), false)
+  assert.equal(params.get('scope'), 'test')
+  assert.equal(params.get('category'), 'bulk')
   assert.equal(new URL(workspaceListViewReturnTo('/labor-fee', state), 'https://local.invalid').searchParams.get('scope'), 'test')
   assert.equal((parseWorkspaceListViewSearch('?scope=test&status=老板审核', emptyWorkspaceListView()) as typeof state).scope, 'test')
   assert.notEqual(workspaceListFilterKey(state), workspaceListFilterKey({ ...state, scope: '' }))

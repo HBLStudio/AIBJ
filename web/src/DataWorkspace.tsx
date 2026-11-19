@@ -34,9 +34,12 @@ import { columnFilterValueLabel } from './QuoteListColumnFilter'
 import type { ReferenceColumnFilter } from './quote-detail-model'
 import type { ReferenceTableFilterField } from './ReferenceTableFilters'
 import { WorkspaceFilterSortControl } from './WorkspaceFilterSortControl'
+import { applyWorkspaceHeaderFilter, applyWorkspaceHeaderSort } from './workspaceFilterSort'
+import { useWorkspaceFilterInteractionMode } from './workspaceFilterMode'
 import { handleSearchInputEscape, useFocusSearchOnFind } from './focusSearchShortcut'
 import { referenceColumnFilterType } from '../../shared/reference-field-types'
 import type { WorkspaceColumnFilter, WorkspaceColumnFilterMeta } from './workspaceListModel'
+import type { WorkspaceHeaderFilterConfig } from './WorkspaceListControls'
 import { DataTablePermissions } from './DataTablePermissions'
 import { referenceColumnDisplayLabel } from '../../shared/reference-config'
 
@@ -55,6 +58,7 @@ export function DataWorkspace() {
   const searchRef = useRef<HTMLInputElement>(null)
   useFocusSearchOnFind(searchRef)
   const [viewState, setViewState] = useState<DataWorkspaceViewState>(emptyDataWorkspaceViewState)
+  const [filterInteractionMode, setFilterInteractionMode] = useWorkspaceFilterInteractionMode()
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -204,6 +208,29 @@ export function DataWorkspace() {
     }]
   })), [fieldControls, filterFields])
   const dataFieldLabel = (field: string) => dataFilterFields.find((item) => item.field === field)?.label ?? referenceColumnDisplayLabel(category, field)
+  const renderDataHeaderFilter = (field: string): WorkspaceHeaderFilterConfig | undefined => {
+    if (filterInteractionMode !== 'header') return undefined
+    const selectedSort = viewState.sorts.find((rule) => rule.field === field)
+    return {
+      meta: dataFilterMeta.get(field),
+      selectedFilter: (viewState.columnFilters as WorkspaceColumnFilter[]).find((item) => item.field === field),
+      sortField: selectedSort?.field ?? '',
+      sortDirection: selectedSort?.direction,
+      onFilter: (next) => setViewState((current) => ({
+        ...current,
+        columnFilters: applyWorkspaceHeaderFilter(current.columnFilters as WorkspaceColumnFilter[], field, next) as ReferenceColumnFilter[],
+      })),
+      onSort: (direction) => setViewState((current) => {
+        const nextSorts = applyWorkspaceHeaderSort(current.sorts, field, direction)
+        return {
+          ...current,
+          sorts: nextSorts,
+          sortField: nextSorts[0]?.field ?? '',
+          sortDirection: nextSorts[0]?.direction ?? 'asc',
+        }
+      }),
+    }
+  }
   const searchPlaceholder = currentTable
     ? `搜索${currentTable.idField}或其他字段，多个关键词用空格分隔`
     : '搜索参考记录，多个关键词用空格分隔'
@@ -275,6 +302,8 @@ export function DataWorkspace() {
                 sortDirection: nextSorts[0]?.direction ?? 'asc',
               }))}
               onClearGroup={() => setViewState((current) => ({ ...current, groupField: '' }))}
+              interactionMode={filterInteractionMode}
+              onInteractionModeChange={setFilterInteractionMode}
             />
           </div>
           <label className="relative min-w-0">
@@ -348,6 +377,7 @@ export function DataWorkspace() {
           hasMore={Boolean(activeList?.hasMore)}
           total={activeList?.total ?? 0}
           filterFields={filterFields}
+          renderHeaderFilter={renderDataHeaderFilter}
           groupFields={dataWorkspaceActiveGroupFields(viewState.groupField, viewState.duplicateKeyFields)}
           savingRecordIds={savingRecordIds}
           filling={filling}

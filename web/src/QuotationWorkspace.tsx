@@ -23,13 +23,16 @@ import { UiSplitButton } from './UiSplitButton'
 import { MAX_QUOTE_EXPORT_RECORDS, type QuoteRow } from './quoteTypes'
 import { parseJsonObject } from '../../shared/json'
 import { QuoteListControls, defaultQuoteColumnOrder, mergeQuoteColumnOrder, quoteTableColumns, type QuoteColumnId } from './QuoteListControls'
-import { WorkspaceBatchBar, WorkspaceToolbar } from './WorkspaceListControls'
+import { WorkspaceBatchBar, WorkspaceToolbar, type WorkspaceHeaderFilterConfig } from './WorkspaceListControls'
 import type { WorkspaceSortRule } from './workspaceListModel'
 import { isWorkspaceFrozenDataColumn, pinWorkspaceFrozenColumns, workspaceFrozenColumnLefts } from './workspaceStickyColumns'
 import { pinWorkspaceStatusColumn, workspaceStatusFilterLabel } from './workspaceStatusColumn'
 import { canFilterQuoteColumn, columnFilterValueLabel, materialStyleFilterMeta, mergeFilterOptions, type QuoteListColumnFilter, type QuoteListColumnFilterType } from './QuoteListColumnFilter'
 import { QUOTE_PROGRESS_FILTER_FIELDS } from './QuoteProgressFilterMenu'
 import { WorkspaceFilterFieldEditor, WorkspaceFilterSortControl } from './WorkspaceFilterSortControl'
+import { WorkspaceStatusFilterMenu } from './WorkspaceStatusFilterMenu'
+import { applyWorkspaceHeaderFilter, applyWorkspaceHeaderSort } from './workspaceFilterSort'
+import { useWorkspaceFilterInteractionMode } from './workspaceFilterMode'
 import { displayContractStatus } from './contractStatus'
 import { QuoteBatchSubmitReviewDialog } from './QuoteBatchSubmitReviewDialog'
 import { QuoteBatchReviewDialog } from './QuoteBatchReviewDialog'
@@ -37,7 +40,6 @@ import { QuoteBatchSyncConfirmDialog } from './QuoteBatchSyncConfirmDialog'
 import { QuoteSyncSourceModal } from './QuoteSyncSourceModal'
 import { quoteSyncCandidatesDescription } from '../../shared/quote-sync'
 import { WorkspaceSelectionStatus, useWorkspaceHeaderSelection } from './WorkspaceSelectAllCheckbox'
-import { workspaceListIdsUrl } from './workspaceListSelection'
 import { ConfirmDialog } from './ConfirmDialog'
 import { BatchProductionOrderDialog, ProductionOrderDialog } from './ProductionOrderDialog'
 import { useOperationNotify } from './OperationCenter'
@@ -73,6 +75,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
   const [columnFilters, setColumnFilters] = useState<QuoteListColumnFilter[]>(initialListView.filters)
   const [filterLogic, setFilterLogic] = useState<'and' | 'or'>(initialListView.filterLogic ?? 'and')
   const [sorts, setSorts] = useState<WorkspaceSortRule[]>(() => initialListView.sorts ?? (initialListView.sort ? [initialListView.sort] : []))
+  const [filterInteractionMode, setFilterInteractionMode] = useWorkspaceFilterInteractionMode()
   const [newQuoteOpen, setNewQuoteOpen] = useState(false)
   const [page, setPage] = useState(initialListView.page)
   const [pageSize, setPageSize] = useState(initialListView.pageSize)
@@ -116,7 +119,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
   })
   const {
     quoteRows, quoteTotal, quoteSummary, columnFilterFields, quoteListError,
-    quoteListLoading, eventStreamStatus, listUrl, reloadQuoteList, testTotal,
+    quoteListLoading, eventStreamStatus, reloadQuoteList, testTotal,
   } = listData
   const pageQuoteIds = useMemo(
     () => quoteRows.map((quote) => quote.feishuRecordId ?? quote.localId).filter((id): id is string => Boolean(id)),
@@ -141,15 +144,10 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
     openBatchSync, submitBatchSync, closeBatchSync, copyQuote, deleteQuote, openProductionOrder,
     createProductionOrder, openBatchProductionOrder, batchProductionOrder, runQuoteExport, batchCopy, batchDelete,
   } = actions
-  const idsUrl = useMemo(() => workspaceListIdsUrl(listUrl), [listUrl])
   const headerSelection = useWorkspaceHeaderSelection({
     pageIds: pageQuoteIds,
     selectedIds: selectedQuoteIds,
-    total: quoteTotal,
-    idsUrl,
-    resetKey: listData.selectionResetKey,
     setSelectedIds: setSelectedQuoteIds,
-    onError: (message) => { setBatchSubmitError(message) },
   })
   const displayedQuotes = quoteRows
   const pageCount = Math.max(1, Math.ceil(quoteTotal / pageSize))
@@ -221,6 +219,35 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
         label: progressLabels.get(field) ?? workspaceStatusFilterLabel(field) ?? quoteTableColumns.find((item) => item.id === field)?.label ?? field,
       }))
   }, [columnFilterFieldMap])
+  const renderQuoteHeaderFilter = (columnId: QuoteColumnId): WorkspaceHeaderFilterConfig | undefined => {
+    if (filterInteractionMode !== 'header') return undefined
+    const selectedFilter = columnFilters.find((filter) => filter.field === columnId)
+    const statusSort = columnId === 'status'
+      ? sorts.find((rule) => rule.field === 'status' || rule.field === 'orderStatus')
+      : undefined
+    const selectedSort = sorts.find((rule) => rule.field === columnId)
+    return {
+      meta: columnFilterFieldMap.get(columnId),
+      selectedFilter: selectedFilter ?? (statusSort ? columnFilters.find((filter) => filter.field === statusSort.field) : undefined),
+      sortField: statusSort ? columnId : selectedSort?.field ?? '',
+      sortDirection: statusSort?.direction ?? selectedSort?.direction,
+      onFilter: (next) => setColumnFilters((current) => applyWorkspaceHeaderFilter(current, columnId, next) as QuoteListColumnFilter[]),
+      onSort: (direction) => setSorts((current) => applyWorkspaceHeaderSort(current, columnId, direction)),
+      ...(columnId === 'status' ? {
+        renderMenu: (args) => <WorkspaceStatusFilterMenu
+          workflowField="status"
+          filters={columnFilters}
+          sortField={statusSort?.field ?? ''}
+          fieldMeta={columnFilterFieldMap}
+          style={args.style}
+          workflowValueLabel={(value) => value}
+          onFilter={(field, next) => setColumnFilters((current) => applyWorkspaceHeaderFilter(current, field, next) as QuoteListColumnFilter[])}
+          onSort={(field, direction) => setSorts((current) => applyWorkspaceHeaderSort(current, field, direction))}
+          onClose={args.onClose}
+        />,
+      } : {}),
+    }
+  }
   const showQuoteActions = canCreateQuote
   const quoteTableMinWidth = 44 + 52 + visibleColumns.reduce((total, id) => total + (quoteTableColumns.find((column) => column.id === id)?.width ?? 0), 0) + (showQuoteActions ? 96 : 0)
   const exportTooMany = selectedQuoteIds.size > MAX_QUOTE_EXPORT_RECORDS
@@ -306,6 +333,8 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
             setSorts(nextSorts)
           }}
           renderFilterEditor={(args) => <WorkspaceFilterFieldEditor {...args} displayValue={args.field === 'orderStatus' ? displayContractStatus : undefined} />}
+          interactionMode={filterInteractionMode}
+          onInteractionModeChange={setFilterInteractionMode}
         />}
       />
       {eventStreamStatus === 'reconnecting' && <div role="status" className="mt-3 flex items-center justify-between gap-3 rounded-md border border-[#f1d8a8] bg-[#fffaf0] px-3 py-2 text-sm text-[#8a5b13]"><span className="inline-flex min-w-0 items-center gap-2"><WifiOff size={15} />实时更新连接中断，正在重连。</span><button type="button" onClick={reloadQuoteList} title="刷新报价列表" aria-label="刷新报价列表" className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#e7c98f] bg-white px-2.5 py-1 text-xs font-semibold hover:bg-[#fff4d9]"><RefreshCw size={13} />刷新列表</button></div>}
@@ -319,7 +348,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
           {canReviewQuotes && <UiButton disabled={!selectedQuoteIds.size || batchSubmitPreviewing} title={selectedQuoteIds.size ? '批量处理报价' : '请先选择报价记录'} icon={Check} onClick={() => void openBatchQuoteReview()}>{batchSubmitPreviewing ? '正在检查...' : '批量处理'}</UiButton>}
           {canReviewQuotes && <UiButton disabled={!selectedQuoteIds.size || batchSyncPreviewing} title={selectedQuoteIds.size ? '批量同步报价' : '请先选择报价记录'} icon={ArrowLeftRight} onClick={() => void openBatchSync()}>{batchSyncPreviewing ? '正在检查...' : '同步报价'}</UiButton>}
           {canCreateQuote && <><UiButton disabled={!selectedQuoteIds.size || batchMutationBusy} title={!selectedQuoteIds.size ? "请先选择报价记录" : batchMutationBusy ? "正在处理，请稍候" : "复制所选报价"} icon={Copy} onClick={() => void batchCopy()}>复制报价</UiButton><UiButton variant="danger" disabled={!selectedQuoteIds.size || batchMutationBusy} title={!selectedQuoteIds.size ? "请先选择报价记录" : batchMutationBusy ? "正在检查可删除记录，请稍候" : "检查所选报价的删除条件"} icon={Trash2} onClick={() => void batchDelete()}>删除报价</UiButton></>}
-          <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} progress={headerSelection.progress} extra={exportTooMany ? `，一次最多 ${MAX_QUOTE_EXPORT_RECORDS} 条` : undefined} onClear={headerSelection.clear} />
+          <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} extra={exportTooMany ? `，一次最多 ${MAX_QUOTE_EXPORT_RECORDS} 条` : undefined} onClear={headerSelection.clear} />
       </WorkspaceBatchBar>
       {(quoteListError || batchSubmitError) && <div role="alert" className="mt-4 flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span>{workspaceRefreshMessage(quoteListError ?? batchSubmitError ?? '', Boolean(quoteListError && quoteRows.length))}</span><button type="button" onClick={() => { setBatchSubmitError(null); reloadQuoteList() }} className="shrink-0 rounded-md border border-[#e6aa9c] bg-white px-3 py-1 text-xs font-semibold hover:bg-[#fff7f5]">重试</button></div>}
       </div>
@@ -353,6 +382,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
           onDeleteQuote={deleteQuote}
           onPageChange={setPage}
           onPageSizeChange={setPageSize}
+          renderHeaderFilter={renderQuoteHeaderFilter}
         />
       </div>
     </section>

@@ -7,9 +7,10 @@ import { useContractCellSelection } from './useContractCellSelection'
 import { contractMinColumnWidth, type useContractTableColumns } from './useContractTableColumns'
 import { WorkspaceRecordTableHead } from './WorkspaceRecordTableHead'
 import type { WorkspaceField } from './workspaceListModel'
+import type { WorkspaceHeaderFilterConfig } from './WorkspaceListControls'
 import { workspaceStickyClass, workspaceStickyStyle, workspaceStickyTone, type workspaceFrozenColumnLefts } from './workspaceStickyColumns'
 
-export function ContractReadOnlyTable({ records, fields, columns, viewport, frozenColumns, selectedIds, page, pageSize, rowHeight, checkbox, onToggle, onClearRows, onOpenDetail, onHistory }: {
+export function ContractReadOnlyTable({ records, fields, columns, viewport, frozenColumns, selectedIds, page, pageSize, rowHeight, checkbox, onToggle, onClearRows, onOpenDetail, onHistory, renderHeaderFilter }: {
   records: ContractListRecord[]
   fields: WorkspaceField[]
   columns: ReturnType<typeof useContractTableColumns>
@@ -22,6 +23,7 @@ export function ContractReadOnlyTable({ records, fields, columns, viewport, froz
   onClearRows: () => void
   onOpenDetail: (record: ContractListRecord) => void
   onHistory: (record: ContractListRecord) => void
+  renderHeaderFilter?: (field: WorkspaceField) => WorkspaceHeaderFilterConfig | undefined
 }) {
   const selection = useContractCellSelection(records, fields.map((field) => field.id), viewport, onClearRows)
   useEffect(() => {
@@ -44,7 +46,7 @@ export function ContractReadOnlyTable({ records, fields, columns, viewport, froz
         {fields.map((field) => <col key={field.id} style={{ width: columns.widthOf(field.id, field.width ?? 128) }} />)}
         <col style={{ width: columns.widthOf('__actions', 96) }} />
       </colgroup>
-      <WorkspaceRecordTableHead fields={fields} checkbox={<span onPointerDown={selection.clear}>{checkbox}</span>} frozenColumns={frozenColumns} onSelectColumn={selection.selectColumn} renderColumnResize={(field) => resize(field.id, field.label, field.width ?? 128)} actionsResizeHandle={resize('__actions', '操作', 96)} showActions />
+      <WorkspaceRecordTableHead fields={fields} checkbox={<span onPointerDown={selection.clear}>{checkbox}</span>} frozenColumns={frozenColumns} renderHeaderFilter={renderHeaderFilter} onSelectColumn={selection.selectColumn} renderColumnResize={(field) => resize(field.id, field.label, field.width ?? 128)} actionsResizeHandle={resize('__actions', '操作', 96)} showActions />
       <tbody>
         {records.map((record, index) => {
           const selected = selectedIds.has(record.id)

@@ -21,11 +21,10 @@ import { UiButton } from './UiButton'
 type Access = { canSeeSupplier: boolean; canSeeConfirmedLaborFee: boolean }
 
 export function ProductionCustomExportButton({
-  ready, selectedIds, selecting, visibleFieldIds, canSeeSupplier, canSeeConfirmedLaborFee,
+  ready, selectedIds, visibleFieldIds, canSeeSupplier, canSeeConfirmedLaborFee,
 }: {
   ready: boolean
   selectedIds: Set<string>
-  selecting: boolean
   visibleFieldIds: string[]
   canSeeSupplier: boolean
   canSeeConfirmedLaborFee: boolean
@@ -34,15 +33,14 @@ export function ProductionCustomExportButton({
   const [exportIds, setExportIds] = useState<string[]>([])
   return <>
     <UiButton icon={FileOutput} disabled={!ready} title={ready ? '选择字段后导出所选生产单，字段和顺序按账号保存' : '列表加载完成后可以自定义导出'} onClick={() => { setExportIds([...selectedIds]); setOpen(true) }}>自定义导出</UiButton>
-    {open && <ProductionCustomExportDialog exportIds={exportIds} selecting={selecting} visibleFieldIds={visibleFieldIds} canSeeSupplier={canSeeSupplier} canSeeConfirmedLaborFee={canSeeConfirmedLaborFee} onClose={() => setOpen(false)} />}
+    {open && <ProductionCustomExportDialog exportIds={exportIds} visibleFieldIds={visibleFieldIds} canSeeSupplier={canSeeSupplier} canSeeConfirmedLaborFee={canSeeConfirmedLaborFee} onClose={() => setOpen(false)} />}
   </>
 }
 
 function ProductionCustomExportDialog({
-  exportIds, selecting, visibleFieldIds, canSeeSupplier, canSeeConfirmedLaborFee, onClose,
+  exportIds, visibleFieldIds, canSeeSupplier, canSeeConfirmedLaborFee, onClose,
 }: {
   exportIds: string[]
-  selecting: boolean
   visibleFieldIds: string[]
   canSeeSupplier: boolean
   canSeeConfirmedLaborFee: boolean
@@ -160,7 +158,7 @@ function ProductionCustomExportDialog({
   const exportFields = order.filter((id) => selected.includes(id))
   const firstUnselected = order.findIndex((id) => !selected.includes(id))
   const run = () => {
-    if (busy || selecting || phase !== 'ready' || !exportIds.length || tooMany || !exportFields.length) return
+    if (busy || phase !== 'ready' || !exportIds.length || tooMany || !exportFields.length) return
     const ids = [...exportIds]
     const fields = [...exportFields]
     setBusy(true)
@@ -221,7 +219,7 @@ function ProductionCustomExportDialog({
             {saveState === 'error' && <UiButton onClick={() => { void persist(exportFields) }}>重新保存</UiButton>}
             <UiButton disabled={!canPersist.current || phase !== 'ready'} onClick={useCurrentView}>使用当前列表字段</UiButton>
             <UiButton onClick={onClose}>取消</UiButton>
-            <UiButton variant="primary" disabled={busy || selecting || phase !== 'ready' || !exportIds.length || tooMany || !exportFields.length} title={tooMany ? `一次最多导出 ${MAX_PRODUCTION_CUSTOM_EXPORT_RECORDS} 条` : exportIds.length ? '按上面的字段和顺序导出 Excel' : '请先选择生产单'} onClick={run}>{busy ? '正在导出…' : `导出所选 ${exportIds.length} 条`}</UiButton>
+            <UiButton variant="primary" disabled={busy || phase !== 'ready' || !exportIds.length || tooMany || !exportFields.length} title={tooMany ? `一次最多导出 ${MAX_PRODUCTION_CUSTOM_EXPORT_RECORDS} 条` : exportIds.length ? '按上面的字段和顺序导出 Excel' : '请先选择生产单'} onClick={run}>{busy ? '正在导出…' : `导出所选 ${exportIds.length} 条`}</UiButton>
           </div>
         </footer>
       </div>

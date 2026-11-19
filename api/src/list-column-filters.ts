@@ -4,13 +4,14 @@ import { parseJsonArray } from '../../shared/json.js'
 export type ColumnFilterType = 'select' | 'text' | 'date' | 'number' | 'image' | 'dualSelect'
 export type ColumnDateOperator = 'equals' | 'before' | 'after' | 'onOrBefore' | 'onOrAfter' | 'between'
 export type ColumnNumberOperator = 'equals' | 'notEquals' | 'greaterThan' | 'greaterOrEqual' | 'lessThan' | 'lessOrEqual' | 'between'
+export type ColumnTextOperator = 'equals' | 'notEquals' | 'contains' | 'notContains'
 export type ColumnFilterLogic = 'and' | 'or'
 export type ParsedColumnFilter<Field extends string = string> = {
   field: Field
   values: string[]
   secondaryValues?: string[]
   empty?: 'empty' | 'not_empty'
-  operator?: ColumnDateOperator | ColumnNumberOperator
+  operator?: ColumnDateOperator | ColumnNumberOperator | ColumnTextOperator
 }
 export type ColumnFilterExpression = { expression: string; type: ColumnFilterType; secondaryExpression?: string; options?: readonly string[]; optionRoles?: readonly string[]; selectFilterSql?: (valuesSql: string) => string; alwaysNonEmpty?: boolean }
 
@@ -22,9 +23,10 @@ const MAX_COLUMN_FILTER_OPTION_QUERIES = 3
 const numberColumnOperators = new Set<ColumnNumberOperator>(['equals', 'notEquals', 'greaterThan', 'greaterOrEqual', 'lessThan', 'lessOrEqual', 'between'])
 const columnOperators = new Set([
   'equals', 'notEquals', 'before', 'after', 'onOrBefore', 'onOrAfter',
-  'greaterThan', 'greaterOrEqual', 'lessThan', 'lessOrEqual', 'between',
+  'greaterThan', 'greaterOrEqual', 'lessThan', 'lessOrEqual', 'between', 'contains', 'notContains',
 ])
 const dateColumnOperators = new Set(['equals', 'before', 'after', 'onOrBefore', 'onOrAfter', 'between'])
+const textColumnOperators = new Set<ColumnTextOperator>(['equals', 'notEquals', 'contains', 'notContains'])
 
 export function isIsoDateValue(value: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(new Date(`${value}T00:00:00Z`).getTime())
@@ -75,7 +77,7 @@ export function parseColumnFilters<Field extends string>(
     const trimmedValues = item.values.map((entry) => entry.trim()).filter(Boolean)
     // Date/number `between` may repeat the same bound (one calendar day or an exact amount).
     const values = type === 'date' || type === 'number' ? trimmedValues : [...new Set(trimmedValues)]
-    const operator = item.operator as ColumnDateOperator | ColumnNumberOperator | undefined
+    const operator = item.operator as ColumnDateOperator | ColumnNumberOperator | ColumnTextOperator | undefined
     if (type === 'dualSelect') {
       if (item.secondaryValues !== undefined && (!Array.isArray(item.secondaryValues) || item.secondaryValues.length > MAX_LIST_COLUMN_FILTER_VALUES || !item.secondaryValues.every((entry) => typeof entry === 'string' && entry.length <= MAX_LIST_FILTER_VALUE_LENGTH))) return null
       const secondaryValues = [...new Set(((item.secondaryValues as string[] | undefined) ?? []).map((entry) => entry.trim()).filter(Boolean))]
@@ -113,6 +115,15 @@ export function parseColumnFilters<Field extends string>(
       if (!empty || values.length || operator) return null
       filters.push({ field, values: [], empty })
       continue
+    } else if (type === 'select' || type === 'text') {
+      if (empty) {
+        if (values.length || operator) return null
+        filters.push({ field, values: [], empty })
+        continue
+      }
+      if (operator && !textColumnOperators.has(operator as ColumnTextOperator)) return null
+      filters.push({ field, values, ...(operator ? { operator: operator as ColumnTextOperator } : {}) })
+      continue
     } else if (operator) return null
     filters.push({ field, values, ...(empty ? { empty } : {}), ...(operator ? { operator } : {}) })
   }
@@ -143,9 +154,18 @@ export function columnFilterSqlConditions(
     if (filter.empty === 'empty') return `NOT (${nonEmpty})`
     if (filter.empty === 'not_empty') return nonEmpty
     if (field.type === 'select') {
-      if (field.alwaysNonEmpty && field.options?.length && filter.values.length === field.options.length && field.options.every((option) => filter.values.includes(option))) return 'TRUE'
-      if (field.selectFilterSql) return field.selectFilterSql(addValue(filter.values))
-      return `${field.expression} = ANY(${addValue(filter.values)}::text[])`
+      const operator = filter.operator ?? 'equals'
+      if (operator === 'equals' && field.alwaysNonEmpty && field.options?.length && filter.values.length === field.options.length && field.options.every((option) => filter.values.includes(option))) return 'TRUE'
+      if (operator === 'equals' && field.selectFilterSql) return field.selectFilterSql(addValue(filter.values))
+      if (operator === 'equals') return `${field.expression} = ANY(${addValue(filter.values)}::text[])`
+      if (operator === 'notEquals') return `NOT (${field.expression} = ANY(${addValue(filter.values)}::text[]))`
+      const patterns = filter.values.map((value) => `%${value}%`)
+      if (patterns.length === 1) {
+        const patternSql = `${field.expression} ILIKE ${addValue(patterns[0]!)}`
+        return operator === 'notContains' ? `NOT (${patternSql})` : patternSql
+      }
+      const patternSql = `${field.expression} ILIKE ANY(${addValue(patterns)}::text[])`
+      return operator === 'notContains' ? `NOT (${patternSql})` : patternSql
     }
     if (field.type === 'date') {
       const operator = filter.operator ?? 'equals'
@@ -159,7 +179,18 @@ export function columnFilterSqlConditions(
       const comparison = operator === 'notEquals' ? '<>' : operator === 'greaterThan' ? '>' : operator === 'greaterOrEqual' ? '>=' : operator === 'lessThan' ? '<' : operator === 'lessOrEqual' ? '<=' : '='
       return `${field.expression} ${comparison} ${addValue(filter.values[0]!)}::numeric`
     }
-    return `(${filter.values.map((value) => `${field.expression} ILIKE ${addValue(`%${value}%`)}`).join(' OR ')})`
+    const operator = filter.operator ?? 'contains'
+    if (operator === 'equals' && filter.values.length === 1) return `${field.expression} ILIKE ${addValue(filter.values[0]!)}`
+    if (operator === 'notEquals' && filter.values.length === 1) return `NOT (${field.expression} ILIKE ${addValue(filter.values[0]!)})`
+    if (operator === 'equals') return `${field.expression} ILIKE ANY(${addValue(filter.values)}::text[])`
+    if (operator === 'notEquals') return `NOT (${field.expression} ILIKE ANY(${addValue(filter.values)}::text[]))`
+    const patterns = filter.values.map((value) => `%${value}%`)
+    if (patterns.length === 1) {
+      const patternSql = `${field.expression} ILIKE ${addValue(patterns[0]!)}`
+      return operator === 'notContains' ? `NOT (${patternSql})` : patternSql
+    }
+    const patternSql = `${field.expression} ILIKE ANY(${addValue(patterns)}::text[])`
+    return operator === 'notContains' ? `NOT (${patternSql})` : patternSql
   })
 }
 

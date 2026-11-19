@@ -24,35 +24,23 @@ for (const scope of ['regular', 'test'] as const) {
     await expect(page.getByText(/已选择 \d+ 条/)).toHaveCount(0)
   })
 
-  test(`${scope}: a scope event rejects a pending select-all from before the change`, async ({ page }) => {
+  test(`${scope}: header selection never requests all matching rows`, async ({ page }) => {
     const state = await mockTestScopes(page, scopeWorkspaces[0])
     const prefix = scope === 'test' ? 'test' : 'formal'
-    let release!: () => void
-    let requested = false
-    const delayed = new Promise<void>(resolve => { release = resolve })
+    let idsRequestCount = 0
     await page.route('**/api/quotes?**', async route => {
-      if (new URL(route.request().url()).searchParams.get('idsOnly') !== '1') return route.fallback()
-      requested = true
-      await delayed
-      return route.fulfill({ json: { ids: Array.from({ length: 12 }, (_, i) => `${prefix}-${i + 1}`), total: 12 } })
+      if (new URL(route.request().url()).searchParams.get('idsOnly') === '1') idsRequestCount += 1
+      return route.fallback()
     })
     await page.goto('/quotes' + (scope === 'test' ? '?scope=test' : ''))
     await expect(page.locator('tbody')).toContainText(`${prefix}-SKU-1`)
     const select = page.locator('[data-workspace-select-all=quote]')
     await select.click()
     await select.click()
-    await expect.poll(() => requested).toBe(true)
-    try {
-      const before = state.requests.length
-      if (scope === 'test') state.testCount = 0
-      else state.formalCount = 0
-      await page.evaluate(() => (window as unknown as { emitScopeQuote: (data: unknown, name: string) => void }).emitScopeQuote({}, 'quote.scope_changed'))
-      await expect.poll(() => state.requests.length).toBeGreaterThan(before)
-      await expect(page.locator('tbody')).not.toContainText(`${prefix}-SKU`)
-      release()
-      await expect(select).not.toHaveAttribute('aria-busy', 'true')
-      await expect(page.getByText(/已选择 \d+ 条/)).toHaveCount(0)
-    } finally { release() }
+    await expect(select).toHaveAttribute('data-select-state', 'none')
+    await expect(page.getByText(/已选择 \d+ 条/)).toHaveCount(0)
+    expect(idsRequestCount).toBe(0)
+    expect(state.requests.some(url => url.searchParams.get('idsOnly') === '1')).toBe(false)
   })
 
   for (const sourceType of ['quote', 'labor'] as const) {

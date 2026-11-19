@@ -27,7 +27,6 @@ import {
 import { readableApiError } from './errorMessages'
 import { ContractHistoryDialog } from './ContractHistoryDialog'
 import { WorkspaceSelectAllCheckbox, WorkspaceSelectionStatus, useWorkspaceHeaderSelection } from './WorkspaceSelectAllCheckbox'
-import { workspaceListIdsUrl } from './workspaceListSelection'
 import { useOperationCenter } from './OperationCenter'
 import { columnFilterValueLabel, materialStyleFilterMeta } from './QuoteListColumnFilter'
 import {
@@ -39,11 +38,14 @@ import {
   parseWorkspaceListTimeCursor,
   rememberWorkspaceListPageCursor,
   workspaceListSearchParams,
+  type WorkspaceHeaderFilterConfig,
   type WorkspaceColumnFilter,
   type WorkspaceListTimeCursor,
 } from './WorkspaceListControls'
 import type { WorkspaceFilterLogic, WorkspaceSortRule } from './workspaceListModel'
 import { WorkspaceFilterSortControl } from './WorkspaceFilterSortControl'
+import { applyWorkspaceHeaderFilter, applyWorkspaceHeaderSort } from './workspaceFilterSort'
+import { useWorkspaceFilterInteractionMode } from './workspaceFilterMode'
 import { WorkspaceTableScroller } from './WorkspaceTableScroller'
 import { pinWorkspaceFrozenColumns, workspaceFrozenColumnLefts } from './workspaceStickyColumns'
 import {
@@ -99,6 +101,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   const [filters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
   const [filterLogic, setFilterLogic] = useState<WorkspaceFilterLogic>(initialListView.filterLogic ?? 'and')
   const [sorts, setSorts] = useState<WorkspaceSortRule[]>(() => initialListView.sorts ?? (initialListView.sort ? [initialListView.sort] : []))
+  const [filterInteractionMode, setFilterInteractionMode] = useWorkspaceFilterInteractionMode()
   const [listReloadKey, setListReloadKey] = useState(0)
   const [historyRecord, setHistoryRecord] = useState<ContractListRecord | null>(null)
   const [pageSize, setPageSize] = useState(initialListView.pageSize)
@@ -148,20 +151,25 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   }, [columnFilterFields, records])
   const availableColumnOrder = pinWorkspaceFrozenColumns(columnOrder, frozenFieldIds)
   const visibleColumns = availableColumnOrder.filter((id) => visibleFieldIds.includes(id)).map((id) => contractFieldById.get(id)!).filter(Boolean)
+  const renderContractHeaderFilter = (field: typeof visibleColumns[number]): WorkspaceHeaderFilterConfig | undefined => {
+    if (filterInteractionMode !== 'header') return undefined
+    const selectedSort = sorts.find((rule) => rule.field === field.id)
+    return {
+      meta: filterMetaById.get(field.id),
+      selectedFilter: filters.find((item) => item.field === field.id),
+      sortField: selectedSort?.field ?? '',
+      sortDirection: selectedSort?.direction,
+      onFilter: (next) => setFilters((current) => applyWorkspaceHeaderFilter(current, field.id, next)),
+      onSort: (direction) => setSorts((current) => applyWorkspaceHeaderSort(current, field.id, direction)),
+    }
+  }
   const frozenColumns = workspaceFrozenColumnLefts(visibleColumns.map((field) => field.id), (id) => columns.widthOf(id, contractFieldById.get(id)?.width ?? 128), frozenFieldIds)
   const locateColumn = useProductionColumnNavigation(tableRef, visibleColumns.map((field) => field.id), (id) => columns.setVisible((current) => current.includes(id) ? current : [...current, id]), records.map((record) => record.id))
   const pageIds = useMemo(() => records.map((record) => record.id), [records])
-  const idsUrl = useMemo(
-    () => workspaceListIdsUrl(`/api/supplier-contracts?${workspaceListSearchParams({ page, pageSize, query, status, category, scope, filters, filterLogic, sorts }).toString()}`),
-    [category, scope, filters, filterLogic, page, pageSize, query, sorts, status],
-  )
   const headerSelection = useWorkspaceHeaderSelection({
     pageIds,
     selectedIds,
-    total,
-    idsUrl,
     setSelectedIds,
-    onError: (message) => { setError(message) },
   })
   const exportTooMany = selectedIds.size > MAX_CONTRACT_EXPORT_RECORDS
   const exportDenial = records.filter((record) => selectedIds.has(record.id))
@@ -248,15 +256,17 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
           fieldLabel={(field) => contractFieldById.get(field)?.label ?? field}
           valueLabel={(filter) => columnFilterValueLabel(filter, filterMetaById.get(filter.field)?.type)}
           onApply={(nextFilters, nextLogic, nextSorts) => { setFilters(nextFilters); setFilterLogic(nextLogic); setSorts(nextSorts) }}
+          interactionMode={filterInteractionMode}
+          onInteractionModeChange={setFilterInteractionMode}
         />}
       />
       <WorkspaceBatchBar label="批量供应商合同操作">
         {canIssueContracts && <UiButton disabled={!canExport} title={exportDisabledReason} icon={FileOutput} onClick={() => void runExport()}>导出供应商合同</UiButton>}
-        <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} progress={headerSelection.progress} extra={exportTooMany ? `，一次最多 ${MAX_CONTRACT_EXPORT_RECORDS} 条` : undefined} onClear={headerSelection.clear} />
+        <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} extra={exportTooMany ? `，一次最多 ${MAX_CONTRACT_EXPORT_RECORDS} 条` : undefined} onClear={headerSelection.clear} />
       </WorkspaceBatchBar>
       {error && <div role="alert" className="mt-4 flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span className="inline-flex min-w-0 items-center gap-2"><CircleAlert size={15} />{workspaceRefreshMessage(error, records.length > 0)}</span><button type="button" onClick={() => { setError(null); setListReloadKey((value) => value + 1) }} className="shrink-0 rounded-md border border-[#e6aa9c] bg-white px-3 py-1 text-xs font-semibold hover:bg-[#fff7f5]">重试</button></div>}
       </div>
-      <div className={`${error ? 'mt-4 ' : ''}${listLayout.tableCard}`}><WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={listPageVerticalScroll} onScroll={onTableScroll}><ContractReadOnlyTable records={records} fields={visibleColumns} columns={columns} viewport={tableRef} frozenColumns={frozenColumns} selectedIds={selectedIds} page={page} pageSize={pageSize} rowHeight={rowHeight} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="合同记录" total={total} busy={headerSelection.busy} disabled={loading || !records.length} workspace="contract" checkboxName="选择当前合同记录" onToggle={() => { void headerSelection.cycle() }} />} onToggle={toggleOne} onClearRows={headerSelection.clear} onOpenDetail={(record) => openDetail(laborRecordKey(record))} onHistory={setHistoryRecord} />{!records.length && !error && <p className="px-4 py-14 text-center text-sm text-[#607078]">{loading ? <LoadingStatus>正在加载合同队列...</LoadingStatus> : '当前没有符合条件的合同记录。'}</p>}</WorkspaceTableScroller><WorkspacePagination page={page} pageSize={pageSize} total={total} loading={loading} error={error} onPageChange={setPage} onPageSizeChange={setPageSize} /></div>
+      <div className={`${error ? 'mt-4 ' : ''}${listLayout.tableCard}`}><WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={listPageVerticalScroll} onScroll={onTableScroll}><ContractReadOnlyTable records={records} fields={visibleColumns} columns={columns} viewport={tableRef} frozenColumns={frozenColumns} renderHeaderFilter={renderContractHeaderFilter} selectedIds={selectedIds} page={page} pageSize={pageSize} rowHeight={rowHeight} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="合同记录" disabled={loading || !records.length} workspace="contract" checkboxName="选择当前合同记录" onToggle={headerSelection.cycle} />} onToggle={toggleOne} onClearRows={headerSelection.clear} onOpenDetail={(record) => openDetail(laborRecordKey(record))} onHistory={setHistoryRecord} />{!records.length && !error && <p className="px-4 py-14 text-center text-sm text-[#607078]">{loading ? <LoadingStatus>正在加载合同队列...</LoadingStatus> : '当前没有符合条件的合同记录。'}</p>}</WorkspaceTableScroller><WorkspacePagination page={page} pageSize={pageSize} total={total} loading={loading} error={error} onPageChange={setPage} onPageSizeChange={setPageSize} /></div>
     </section>
     </div>
     {historyRecord && <ContractHistoryDialog recordId={laborRecordKey(historyRecord)} recordLabel={[historyRecord.sku, historyRecord.supplierName].filter(Boolean).join(' · ') || historyRecord.businessId || historyRecord.feishuRecordId || historyRecord.id} onClose={() => setHistoryRecord(null)} />}

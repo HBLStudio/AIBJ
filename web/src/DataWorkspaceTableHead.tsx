@@ -1,10 +1,12 @@
 import { WorkspaceHeaderCell, WorkspaceTableHead } from './WorkspaceTableHead'
+import { WorkspaceHeaderFilterButton, type WorkspaceHeaderFilterConfig } from './WorkspaceListControls'
 import { referenceColumnDisplayLabel } from '../../shared/reference-config'
 
-export function DataWorkspaceTableHead({ category, columns, idField }: {
+export function DataWorkspaceTableHead({ category, columns, idField, renderHeaderFilter }: {
   category: string
   columns: string[]
   idField: string
+  renderHeaderFilter?: (field: string) => WorkspaceHeaderFilterConfig | undefined
 }) {
   return (
     <WorkspaceTableHead>
@@ -13,6 +15,7 @@ export function DataWorkspaceTableHead({ category, columns, idField }: {
         return <WorkspaceHeaderCell key={column} align="left" className={`sticky top-0 border-r border-border bg-surface-muted ${column === idField ? 'left-0 z-[4]' : 'z-[3]'}`}>
           <div className="inline-flex items-center gap-1.5">
             <span>{label}</span>
+            {renderHeaderFilter?.(column) && <WorkspaceHeaderFilterButton field={column} {...renderHeaderFilter(column)!} />}
           </div>
         </WorkspaceHeaderCell>
       })}

@@ -6,13 +6,13 @@ import { downloadBlob } from './downloadFile'
 import { useOperationCenter } from './OperationCenter'
 import { UiButton } from './UiButton'
 
-export function ProductionInventoryExportButton({ selectedIds, selecting }: { selectedIds: Set<string>; selecting: boolean }) {
+export function ProductionInventoryExportButton({ selectedIds }: { selectedIds: Set<string> }) {
   const startOperation = useOperationCenter()
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
   const tooMany = selectedIds.size > MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS
   const run = () => {
-    if (busyRef.current || selecting || !selectedIds.size || tooMany) return
+    if (busyRef.current || !selectedIds.size || tooMany) return
     const ids = [...selectedIds]
     busyRef.current = true
     setBusy(true)
@@ -36,5 +36,5 @@ export function ProductionInventoryExportButton({ selectedIds, selecting }: { se
       },
     })
   }
-  return <UiButton icon={FileOutput} disabled={busy || selecting || !selectedIds.size || tooMany} title={tooMany ? `一次最多导出 ${MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS} 条` : '按库存 SKU 模板导出所选生产单'} onClick={run}>{busy ? '正在导出…' : '批量导出'}</UiButton>
+  return <UiButton icon={FileOutput} disabled={busy || !selectedIds.size || tooMany} title={tooMany ? `一次最多导出 ${MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS} 条` : '按库存 SKU 模板导出所选生产单'} onClick={run}>{busy ? '正在导出…' : '批量导出'}</UiButton>
 }

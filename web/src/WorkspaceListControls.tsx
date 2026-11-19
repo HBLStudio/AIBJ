@@ -1,5 +1,6 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { AlignLeft, CalendarDays, ChevronLeft, ChevronRight, CircleDot, Columns3, Eye, EyeOff, GripVertical, Hash, Image as ImageIcon, Pin, PinOff, RotateCcw, Search, UserRound } from 'lucide-react'
+import { AlignLeft, ArrowDown, ArrowUp, CalendarDays, ChevronLeft, ChevronRight, CircleDot, Columns3, Eye, EyeOff, Filter, GripVertical, Hash, Image as ImageIcon, Pin, PinOff, RotateCcw, Search, UserRound } from 'lucide-react'
 import { useWorkspaceSearch } from './useWorkspaceSearch'
 import { useFocusSearchOnFind } from './focusSearchShortcut'
 import { WorkspaceHeaderCell } from './WorkspaceTableHead'
@@ -16,6 +17,27 @@ import {
 
 export * from './workspaceListModel'
 export { WorkspaceListConditions } from './WorkspaceListConditions'
+
+export type WorkspaceHeaderFilterMenuArgs = {
+  field: string
+  meta: WorkspaceColumnFilterMeta | undefined
+  selectedFilter: WorkspaceColumnFilter | undefined
+  sortField: string
+  style: { left: number; top: number; maxHeight?: number }
+  onFilter: (filter: Omit<WorkspaceColumnFilter, 'field'>) => void
+  onSort: (direction: 'asc' | 'desc' | null) => void
+  onClose: () => void
+}
+
+export type WorkspaceHeaderFilterConfig = {
+  meta: WorkspaceColumnFilterMeta | undefined
+  selectedFilter: WorkspaceColumnFilter | undefined
+  sortField: string
+  sortDirection?: 'asc' | 'desc'
+  onFilter: (filter: Omit<WorkspaceColumnFilter, 'field'>) => void
+  onSort: (direction: 'asc' | 'desc' | null) => void
+  renderMenu?: (args: WorkspaceHeaderFilterMenuArgs) => ReactNode
+}
 
 export function WorkspaceToolbar({
   placeholder,
@@ -175,9 +197,10 @@ export function WorkspacePagination({
   )
 }
 
-export function WorkspaceColumnHeader({ field, onSelectColumn, className = 'sticky top-0 z-[3] bg-surface-muted', style, resizeHandle, fieldLabel, align, wrapLabel = false }: {
+export function WorkspaceColumnHeader({ field, onSelectColumn, headerFilter, className = 'sticky top-0 z-[3] bg-surface-muted', style, resizeHandle, fieldLabel, align, wrapLabel = false }: {
   field: WorkspaceField
   onSelectColumn?: (field: string) => void
+  headerFilter?: WorkspaceHeaderFilterConfig
   className?: string
   style?: { left?: number }
   resizeHandle?: ReactNode
@@ -190,9 +213,98 @@ export function WorkspaceColumnHeader({ field, onSelectColumn, className = 'stic
     <div className={`${wrapLabel ? 'flex w-full' : 'inline-flex'} items-center gap-[5px] ${resizeHandle ? 'max-w-full' : ''} ${startAligned ? 'justify-start' : 'justify-center'}`}>
       <span className="shrink-0 text-muted"><WorkspaceFieldIcon field={field} size={14} /></span>
       <span title={fieldLabel ? undefined : field.label} className={wrapLabel ? 'min-w-0 flex-1 whitespace-normal break-words text-center leading-tight' : resizeHandle ? 'min-w-0 truncate' : 'whitespace-nowrap'}>{fieldLabel ?? field.label}</span>
+      {headerFilter && <WorkspaceHeaderFilterButton field={field.id} {...headerFilter} />}
     </div>
     {resizeHandle}
   </WorkspaceHeaderCell>
+}
+
+export function WorkspaceHeaderFilterButton({
+  field,
+  meta,
+  selectedFilter,
+  sortField,
+  sortDirection,
+  onFilter,
+  onSort,
+  renderMenu,
+}: { field: string } & WorkspaceHeaderFilterConfig) {
+  const [open, setOpen] = useState(false)
+  const [style, setStyle] = useState<{ left: number; top: number; maxHeight?: number }>()
+  const rootRef = useRef<HTMLSpanElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const hasFilter = Boolean(selectedFilter?.empty || selectedFilter?.values.length || selectedFilter?.secondaryValues?.length)
+
+  useEffect(() => {
+    if (!open) return
+    const updatePosition = () => {
+      const rect = buttonRef.current?.getBoundingClientRect()
+      if (!rect) return
+      setStyle(columnFilterMenuPosition(
+        { left: rect.left, bottom: rect.bottom },
+        { width: window.innerWidth, height: window.innerHeight },
+        292,
+      ))
+    }
+    const close = (event: PointerEvent) => {
+      const target = event.target
+      if (rootRef.current?.contains(target as Node)) return
+      if (target instanceof Element && target.closest('[data-workspace-header-filter-menu]')) return
+      setOpen(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      setOpen(false)
+      buttonRef.current?.focus({ preventScroll: true })
+    }
+    updatePosition()
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', updatePosition, true)
+    document.addEventListener('pointerdown', close, true)
+    document.addEventListener('keydown', escape)
+    return () => {
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', updatePosition, true)
+      document.removeEventListener('pointerdown', close, true)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [open])
+
+  const menuArgs: WorkspaceHeaderFilterMenuArgs = {
+    field,
+    meta,
+    selectedFilter,
+    sortField,
+    style: style ?? { left: 0, top: 0 },
+    onFilter,
+    onSort,
+    onClose: () => setOpen(false),
+  }
+  const menu = renderMenu?.(menuArgs) ?? <WorkspaceColumnFilterMenu {...menuArgs} />
+
+  return (
+    <span ref={rootRef} className="relative inline-flex shrink-0" data-workspace-header-filter-trigger>
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-label={`打开${field}表头筛选和排序`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        title="筛选和排序"
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => { event.stopPropagation(); setOpen((current) => !current) }}
+        className={`grid size-5 place-items-center rounded text-[11px] transition-colors ${open || hasFilter || sortField === field ? 'text-[#087f68]' : 'text-[#7d8d92] hover:bg-[#eaf5f1] hover:text-[#087f68]'}`}
+      >
+        {sortField === field
+          ? sortDirection === 'asc'
+            ? <ArrowUp size={12} aria-hidden="true" />
+            : <ArrowDown size={12} aria-hidden="true" />
+          : <Filter size={12} aria-hidden="true" />}
+      </button>
+      {open && style && createPortal(<div data-workspace-header-filter-menu>{menu}</div>, document.body)}
+    </span>
+  )
 }
 
 export function WorkspaceFieldIcon({ field, size = 14 }: { field: WorkspaceField; size?: number }) {

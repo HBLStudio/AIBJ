@@ -1,6 +1,7 @@
 import type { ReferenceTableFilterField } from './ReferenceTableFilters'
 import type { DataWorkspaceRow } from './dataWorkspaceRecords'
 import type { DataWorkspaceImagePlanOk } from './dataWorkspaceImages'
+import type { WorkspaceHeaderFilterConfig } from './WorkspaceListControls'
 
 export type CellEdit = { recordId: string; column: string; value: string }
 export type DataWorkspaceTableProps = {
@@ -14,6 +15,7 @@ export type DataWorkspaceTableProps = {
   hasMore: boolean
   total: number
   filterFields: ReferenceTableFilterField[]
+  renderHeaderFilter?: (field: string) => WorkspaceHeaderFilterConfig | undefined
   groupFields?: readonly string[]
   savingRecordIds: ReadonlySet<string>
   filling?: boolean

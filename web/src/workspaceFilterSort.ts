@@ -1,4 +1,43 @@
-import type { WorkspaceColumnFilter, WorkspaceFilterLogic, WorkspaceSortRule } from './workspaceListModel'
+import type { WorkspaceColumnFilter, WorkspaceColumnFilterMeta, WorkspaceFilterLogic, WorkspaceSortRule } from './workspaceListModel'
+
+export type WorkspaceFilterOperator = NonNullable<WorkspaceColumnFilter['operator']> | 'empty' | 'not_empty'
+export type WorkspaceFilterOperatorOption = { value: WorkspaceFilterOperator; label: string }
+
+const FILTER_OPERATOR_LABELS: Record<WorkspaceFilterOperator, string> = {
+  equals: '等于',
+  notEquals: '不等于',
+  contains: '包含',
+  notContains: '不包含',
+  before: '早于',
+  after: '晚于',
+  onOrBefore: '早于或等于',
+  onOrAfter: '晚于或等于',
+  greaterThan: '大于',
+  greaterOrEqual: '大于等于',
+  lessThan: '小于',
+  lessOrEqual: '小于等于',
+  between: '介于',
+  empty: '为空',
+  not_empty: '不为空',
+}
+
+const FILTER_OPERATOR_ORDER: Record<WorkspaceColumnFilterMeta['type'], readonly WorkspaceFilterOperator[]> = {
+  select: ['equals', 'notEquals', 'contains', 'notContains', 'empty', 'not_empty'],
+  text: ['equals', 'notEquals', 'contains', 'notContains', 'empty', 'not_empty'],
+  date: ['equals', 'before', 'after', 'onOrBefore', 'onOrAfter', 'between', 'empty', 'not_empty'],
+  number: ['equals', 'notEquals', 'greaterThan', 'greaterOrEqual', 'lessThan', 'lessOrEqual', 'between', 'empty', 'not_empty'],
+  image: ['empty', 'not_empty'],
+  materialStyle: ['equals', 'notEquals', 'contains', 'notContains', 'empty', 'not_empty'],
+  dualSelect: ['equals', 'notEquals', 'contains', 'notContains', 'empty', 'not_empty'],
+}
+
+export function workspaceFilterOperatorOptions(type: WorkspaceColumnFilterMeta['type'] = 'text'): WorkspaceFilterOperatorOption[] {
+  return FILTER_OPERATOR_ORDER[type].map((value) => ({ value, label: FILTER_OPERATOR_LABELS[value] }))
+}
+
+export function workspaceFilterPanelGeometry(mode: 'filter' | 'sort') {
+  return { width: mode === 'filter' ? 480 : 400, rowHeight: 32 as const }
+}
 
 export type WorkspaceFilterSortDraft = {
   filters: WorkspaceColumnFilter[]
@@ -85,4 +124,23 @@ export function clearWorkspaceFilterSortDraft(_draft: WorkspaceFilterSortDraft):
 
 export function workspaceFilterSortCount(draft: WorkspaceFilterSortDraft): number {
   return draft.filters.length + draft.sorts.length
+}
+
+export function applyWorkspaceHeaderFilter(
+  filters: readonly WorkspaceColumnFilter[],
+  field: string,
+  next: Omit<WorkspaceColumnFilter, 'field'>,
+) {
+  const remaining = filters.filter((filter) => filter.field !== field)
+  return next.empty || next.values.length || next.secondaryValues?.length
+    ? [...remaining, { field, ...next, values: [...next.values], ...(next.secondaryValues ? { secondaryValues: [...next.secondaryValues] } : {}) }]
+    : remaining
+}
+
+export function applyWorkspaceHeaderSort(
+  _sorts: readonly WorkspaceSortRule[],
+  field: string,
+  direction: 'asc' | 'desc' | null,
+) {
+  return direction ? [{ field, direction }] : []
 }

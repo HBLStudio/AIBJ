@@ -61,6 +61,30 @@ test('joins column filter conditions with explicit OR logic as one grouped predi
   assert.deepEqual(values, [['已完成'], '%ABC%'])
 })
 
+test('supports multidimensional table operators for text and select fields', () => {
+  const expressions = {
+    status: { expression: 'status', type: 'select' as const },
+    sku: { expression: 'sku', type: 'text' as const },
+  }
+  const fieldTypes = fieldTypesFromExpressions(expressions)
+  const parsed = parseColumnFilters(JSON.stringify([
+    { field: 'status', values: ['待处理'], operator: 'notEquals' },
+    { field: 'sku', values: ['ABC'], operator: 'notContains' },
+  ]), fieldTypes)
+  assert.deepEqual(parsed, [
+    { field: 'status', values: ['待处理'], operator: 'notEquals' },
+    { field: 'sku', values: ['ABC'], operator: 'notContains' },
+  ])
+  const values: Array<string | string[]> = []
+  const sql = columnFilterSqlConditions(parsed!, expressions, (value) => {
+    values.push(value)
+    return `$${values.length}`
+  })
+  assert.match(sql[0]!, /NOT \(/)
+  assert.match(sql[1]!, /NOT \(/)
+  assert.deepEqual(values, [['待处理'], '%ABC%'])
+})
+
 test('parses multiple sort rules and preserves their priority', () => {
   const expressions = { createdAt: 'created_at', sku: 'sku', status: 'status' }
   assert.deepEqual(

@@ -13,7 +13,7 @@ export type ScopeWorkspace = typeof scopeWorkspaces[number]
 export async function mockTestScopes(page: Page, workspace: ScopeWorkspace, unionId = owner) {
   const state = {
     requests: [] as URL[], exports: [] as { url: URL; body: unknown }[],
-    delay: null as Promise<void> | null, delayIds: null as Promise<void> | null,
+    delay: null as Promise<void> | null,
     fail: false, emptyTest: false, testCount: 12, formalCount: 12, personal: false,
   }
   await page.addInitScript(({ key, version }) => {
@@ -60,7 +60,6 @@ export async function mockTestScopes(page: Page, workspace: ScopeWorkspace, unio
       state.requests.push(url)
       const scope = url.searchParams.get('scope') === 'test' ? 'test' : 'formal'
       const ids = url.searchParams.get('idsOnly') === '1'
-      if (ids && state.delayIds) await state.delayIds
       if (!ids && state.delay) await state.delay
       if (scope === 'test' && unionId !== owner) return route.fulfill({ status: 403, json: { error: 'test_record_scope_forbidden' } })
       if (state.fail) return route.fulfill({ status: 503, json: { error: 'service_unavailable' } })

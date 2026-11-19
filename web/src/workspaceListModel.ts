@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import type { QuoteListColumnDateOperator, QuoteListColumnNumberOperator } from './QuoteListColumnFilter'
+import type { QuoteListColumnDateOperator, QuoteListColumnNumberOperator, QuoteListColumnTextOperator } from './QuoteListColumnFilter'
 
 export type WorkspaceField = {
   id: string
@@ -14,7 +14,7 @@ export type WorkspaceFilterLogic = 'and' | 'or'
 export type WorkspaceSort = { field: string; direction: 'asc' | 'desc' }
 export type WorkspaceSortRule = WorkspaceSort
 export type WorkspaceDateOperator = QuoteListColumnDateOperator
-export type WorkspaceColumnFilter = { field: string; values: string[]; secondaryValues?: string[]; empty?: 'empty' | 'not_empty'; operator?: WorkspaceDateOperator | QuoteListColumnNumberOperator }
+export type WorkspaceColumnFilter = { field: string; values: string[]; secondaryValues?: string[]; empty?: 'empty' | 'not_empty'; operator?: WorkspaceDateOperator | QuoteListColumnNumberOperator | QuoteListColumnTextOperator }
 export type WorkspaceColumnFilterMeta = { field: string; type: 'select' | 'text' | 'date' | 'number' | 'image' | 'materialStyle' | 'dualSelect'; options: string[]; secondaryOptions?: string[] }
 
 /** th padding + type icon + label gap */

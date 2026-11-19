@@ -43,7 +43,7 @@ async function mockWorkspace(page: Page, role = 'order_follower', exportFailure 
   return { exports, selections, recover: () => { fail = false } }
 }
 
-test('production selection cycles page/all/clear and exports filtered cross-page IDs', async ({ page }, testInfo) => {
+test('production selection stays on the current page and exports only selected rows', async ({ page }, testInfo) => {
   const fixture = await mockWorkspace(page)
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -52,23 +52,20 @@ test('production selection cycles page/all/clear and exports filtered cross-page
   const button = page.getByRole('button', { name: '批量导出', exact: true })
   await expect(button).toBeDisabled()
   const selectAll = page.locator('[data-workspace-select-all="production"]')
+  await expect(selectAll).toBeEnabled()
   await selectAll.click()
   await expect(selectAll).toHaveAttribute('data-select-state', 'page')
   await expect(page.getByText('已选择 10 条（当前页）', { exact: true })).toBeVisible()
   await selectAll.click()
-  await expect(selectAll).toHaveAttribute('data-select-state', 'all')
-  await expect(page.getByText('已选择 12 条（全部）', { exact: true })).toBeVisible()
-  expect(fixture.selections).toHaveLength(2)
-  for (const url of fixture.selections) {
-    expect(url.searchParams.get('query')).toBe('FOLLOW')
-    expect(url.searchParams.get('category')).toBe('bulk')
-    expect(url.searchParams.get('view')).toBe('all')
-    expect(url.searchParams.has('page')).toBe(false)
-  }
+  await expect(selectAll).toHaveAttribute('data-select-state', 'none')
+  await expect(page.getByText('已选择', { exact: true })).toHaveCount(0)
+  expect(fixture.selections).toHaveLength(0)
+  await selectAll.click()
+  await expect(selectAll).toHaveAttribute('data-select-state', 'page')
   const download = page.waitForEvent('download')
   await button.click()
   expect((await download).suggestedFilename()).toBe('inventory-sku.xlsx')
-  expect(fixture.exports).toEqual([Array.from({ length: 12 }, (_, index) => 'inventory-order-' + index)])
+  expect(fixture.exports).toEqual([Array.from({ length: 10 }, (_, index) => 'inventory-order-' + index)])
   await expect(button).toBeDisabled()
   await expect(page).toHaveURL(/production-orders/)
   await page.screenshot({ path: testInfo.outputPath('production-selected-export.png') })
@@ -144,22 +141,21 @@ test('page-number jumps and page-size changes retain selected production records
   expect(fixture.exports).toEqual([['inventory-order-0', 'inventory-order-10']])
 })
 
-test('select-all retains all matching production records while paging and exports them all', async ({ page }) => {
+test('header selection does not select matching records on other pages', async ({ page }) => {
   const fixture = await mockWorkspace(page)
   await page.goto('/production-orders')
   const selectAll = page.locator('[data-workspace-select-all="production"]')
   await selectAll.click()
+  await expect(selectAll).toHaveAttribute('data-select-state', 'page')
   await selectAll.click()
-  await expect(selectAll).toHaveAttribute('data-select-state', 'all')
+  await expect(selectAll).toHaveAttribute('data-select-state', 'none')
   await page.getByRole('button', { name: '下一页', exact: true }).click()
   await expect(page.locator('tbody tr')).toHaveCount(2)
-  await expect(page.getByRole('checkbox', { name: /^选择生产单 /, checked: true })).toHaveCount(2)
-  await expect(selectAll).toHaveAttribute('data-select-state', 'all')
-  await expect(page.getByText('已选择 12 条（全部）', { exact: true })).toBeVisible()
-  const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: '批量导出', exact: true }).click()
-  await download
-  expect(fixture.exports).toEqual([Array.from({ length: 12 }, (_, index) => 'inventory-order-' + index)])
+  await expect(page.getByRole('checkbox', { name: /^选择生产单 /, checked: true })).toHaveCount(0)
+  await expect(selectAll).toHaveAttribute('data-select-state', 'none')
+  await expect(page.getByText('已选择', { exact: true })).toHaveCount(0)
+  expect(fixture.selections).toHaveLength(0)
+  expect(fixture.exports).toEqual([])
 })
 
 test('production row selection follows existing click and keyboard preference', async ({ page }) => {

@@ -6,7 +6,7 @@ import { useWorkspaceTableWindow } from './tableWindow'
 import { workspaceListRowHeightClass } from './workspaceListDensity'
 import type { QuoteRow } from './quoteTypes'
 import { QuoteTypeIcon, quoteTableColumns, type QuoteColumnId } from './QuoteListControls'
-import { WorkspacePagination } from './WorkspaceListControls'
+import { WorkspaceHeaderFilterButton, WorkspacePagination, type WorkspaceHeaderFilterConfig } from './WorkspaceListControls'
 import { WorkspaceTableScroller } from './WorkspaceTableScroller'
 import { workspaceFrozenColumnLefts, workspaceStickyClass, workspaceStickyStyle, workspaceStickyTone } from './workspaceStickyColumns'
 import { WorkspaceSelectAllCheckbox, useWorkspaceHeaderSelection } from './WorkspaceSelectAllCheckbox'
@@ -51,6 +51,7 @@ export function QuoteWorkspaceTable({
   onDeleteQuote,
   onPageChange,
   onPageSizeChange,
+  renderHeaderFilter,
 }: {
   tableRef: RefObject<HTMLDivElement | null>
   pageVerticalScroll: boolean
@@ -80,6 +81,7 @@ export function QuoteWorkspaceTable({
   onDeleteQuote: (detailId: string) => void
   onPageChange: (page: number) => void
   onPageSizeChange: (pageSize: number) => void
+  renderHeaderFilter?: (field: QuoteColumnId) => WorkspaceHeaderFilterConfig | undefined
 }) {
   const listWindow = useWorkspaceTableWindow({
     scrollerRef: tableRef,
@@ -100,7 +102,7 @@ export function QuoteWorkspaceTable({
           </colgroup>
           <WorkspaceTableHead>
               <WorkspaceHeaderCell scope="col" style={workspaceStickyStyle(frozenColumns.lefts.get('__checkbox'))} className={`${workspaceStickyClass({ header: true, last: frozenColumns.lastFrozenId === '__checkbox' })} h-[42px] border-b border-[#dce5e6] px-2 text-center`}>
-                <WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="报价" total={quoteTotal} busy={headerSelection.busy} disabled={pageQuoteIds.length === 0} workspace="quote" checkboxName="选择当前页报价" onToggle={() => { void headerSelection.cycle() }} />
+                <WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="报价" disabled={pageQuoteIds.length === 0} workspace="quote" checkboxName="选择当前页报价" onToggle={headerSelection.cycle} />
               </WorkspaceHeaderCell>
               <WorkspaceHeaderCell scope="col" style={workspaceStickyStyle(frozenColumns.lefts.get('__index'))} className={`${workspaceStickyClass({ header: true, last: frozenColumns.lastFrozenId === '__index' })} h-[42px] border-b border-[#dce5e6] px-2 text-center text-xs font-[650] text-[#607078]`}>#</WorkspaceHeaderCell>
               {visibleColumns.map((columnId) => {
@@ -112,6 +114,7 @@ export function QuoteWorkspaceTable({
                     <div className="inline-flex items-center justify-center gap-[5px]">
                       <span className="shrink-0 text-muted"><QuoteTypeIcon column={column} size={14} /></span>
                       <span className="whitespace-nowrap">{column.label}</span>
+                      {renderHeaderFilter?.(columnId) && <WorkspaceHeaderFilterButton field={columnId} {...renderHeaderFilter(columnId)!} />}
                     </div>
                   </WorkspaceHeaderCell>
                 )

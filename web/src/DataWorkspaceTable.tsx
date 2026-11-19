@@ -51,6 +51,7 @@ export function DataWorkspaceTable({
   hasMore,
   total,
   filterFields,
+  renderHeaderFilter,
   groupFields = [],
   savingRecordIds,
   filling,
@@ -313,7 +314,7 @@ export function DataWorkspaceTable({
             <col style={{ width: DATA_WORKSPACE_SYNC_COLUMN_WIDTH }} />
             <col style={{ width: actionWidth }} />
           </colgroup>
-          <DataWorkspaceTableHead category={category} columns={columns} idField={idField} />
+          <DataWorkspaceTableHead category={category} columns={columns} idField={idField} renderHeaderFilter={renderHeaderFilter} />
           <tbody>
             {records.length === 0 ? (
               <DataWorkspaceTableEmptyState loading={loading} colSpan={colSpan} />

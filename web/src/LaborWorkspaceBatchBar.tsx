@@ -50,6 +50,6 @@ export function LaborWorkspaceBatchBar({
     {canBossBatch && <UiButton variant="warning" disabled={!selectedIds.size} title={actionHint('退回所选工费，需填写原因')} icon={RotateCcw} onClick={() => onBatch('return')}>工费退回报价</UiButton>}
     {canQuoterBatch && <UiButton variant="warning" disabled={!selectedIds.size} title={actionHint('检查所选记录是否允许撤回审核')} icon={Undo2} onClick={() => onBatch('withdraw_review')}>撤回审核</UiButton>}
     {canBossBatch && <UiButton variant="warning" disabled={!selectedIds.size} title={actionHint('检查所选记录是否允许撤回通过结果')} icon={Undo2} onClick={() => onBatch('withdraw_approval')}>{canQuoterBatch ? '撤回工费审核通过' : '撤回工费审核'}</UiButton>}
-    <WorkspaceSelectionStatus snapshot={selection.snapshot} progress={selection.progress} extra={canReaderExport && readerExportTooMany ? `，一次最多 ${MAX_LABOR_READER_EXPORT_RECORDS} 条` : undefined} onClear={selection.clear} />
+    <WorkspaceSelectionStatus snapshot={selection.snapshot} extra={canReaderExport && readerExportTooMany ? `，一次最多 ${MAX_LABOR_READER_EXPORT_RECORDS} 条` : undefined} onClear={selection.clear} />
   </WorkspaceBatchBar>
 }

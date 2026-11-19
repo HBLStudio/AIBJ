@@ -99,7 +99,7 @@ Compose 项目名为 `aibj-docker-local`：
 | `worker` | 异步任务 | 并发 1，与 API 共用业务文件卷 |
 | `web` | Caddy + 静态页面 | 仅本机 `127.0.0.1:18780` |
 
-网络设置为 `internal: true`，没有注入飞书应用凭据，使用独立空库及 `NODE_ENV=development`。此阶段可验容器启动、数据库迁移、首页及就绪接口；真实飞书登录、同步、识别和完整业务操作尚不可用，也不算完成线上替换。不得为方便验证而把正式 `.env` 或生产目录直接挂入容器。
+数据库所在的 `default` 网络设置为 `internal: true`，API 和 Worker 另外加入独立的 `egress` 桥接网络，以便访问飞书等外部依赖；Web 只加入 `default` 和 `edge`，数据库不接出站网络。隔离环境没有注入飞书应用凭据，使用独立空库及 `NODE_ENV=development`。此阶段可验容器启动、数据库迁移、首页及就绪接口；真实飞书登录、同步、识别和完整业务操作尚不可用，也不算完成线上替换。不得为方便验证而把正式 `.env` 或生产目录直接挂入容器。
 
 `.dockerignore` 仅放行构建输入；依赖在 Linux 镜像内按 lockfile 安装，不复制 Windows `node_modules`。正式迁移前再固定验收过的镜像 digest，不把当前可变基础镜像标签当成生产版本锁定。
 
