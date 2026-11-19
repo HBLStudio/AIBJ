@@ -17,11 +17,13 @@ async function readFile(file, encoding) {
     'Recover-AIBJActiveRelease.ps1': 'AIBJ-RecoverSupport.ps1',
   }[path.basename(file)]
   if (!support) return source
+  const helpers = [support, 'AIBJ-ReleaseRuntime.ps1']
+  if (support === 'AIBJ-RecoverSupport.ps1') helpers.push('AIBJ-RecoverActiveRuntime.ps1')
   // Assertions cover the functions actually dot-sourced by the entry script.
-  for (const name of [support, 'AIBJ-ReleaseRuntime.ps1']) {
+  for (const name of helpers) {
     assert.ok(source.includes(`. (Join-Path $PSScriptRoot '${name}')`), `missing helper wiring: ${name}`)
   }
-  return [source, ...await Promise.all([support, 'AIBJ-ReleaseRuntime.ps1'].map(name => rawReadFile(path.join(path.dirname(file), name), encoding)))].join('\n')
+  return [source, ...await Promise.all(helpers.map(name => rawReadFile(path.join(path.dirname(file), name), encoding)))].join('\n')
 }
 
 test('blue-green publish script keeps the cutover guarded and drain-aware', async () => {
@@ -587,6 +589,7 @@ test('first publish only skips proxy checks when state and Caddy config are both
 
 test('active release recovery only starts missing state-owned processes', async () => {
   const source = await readFile(path.join(root, 'scripts/windows/Recover-AIBJActiveRelease.ps1'), 'utf8')
+  const restore = await rawReadFile(path.join(root, 'scripts/windows/AIBJ-RecoverActiveRuntime.ps1'), 'utf8')
   assert.match(source, /Global\\AIBJ-Publish/)
   assert.match(source, /State releaseDir is outside the releases directory/)
   assert.match(source, /State Worker control files are outside the active release directory/)
@@ -603,10 +606,10 @@ test('active release recovery only starts missing state-owned processes', async 
   assert.match(source, /New active-release processes are recorded immediately/)
   assert.doesNotMatch(source, /\$started(?:Api|Worker)Process/)
   assert.doesNotMatch(source, /Stop-Process -InputObject \$startedProcess/)
-  assert.ok(source.indexOf('Write-RecoveredState $state') > source.indexOf('$state.apiPid = $apiProcess.Id'))
-  assert.ok(source.indexOf('Write-RecoveredState $state', source.indexOf('$state.workerPid = $workerProcess.Id')) > source.indexOf('$state.workerPid = $workerProcess.Id'))
+  assert.ok(restore.indexOf('Write-RecoveredState $state') > restore.indexOf('$state.apiPid = $apiProcess.Id'))
+  assert.ok(restore.indexOf('Write-RecoveredState $state', restore.indexOf('$state.workerPid = $workerProcess.Id')) > restore.indexOf('$state.workerPid = $workerProcess.Id'))
   assert.match(source, /Wait-ApiReady \$apiPort/)
-  assert.ok(source.indexOf('Wait-ApiReady $apiPort ([string]$state.releaseId)') > source.indexOf('$apiProcess = Start-AibjProcess $apiEntry \'api\''))
+  assert.ok(restore.indexOf('Wait-ApiReady $apiPort ([string]$state.releaseId)') > restore.indexOf('$apiProcess = Start-AibjProcess $apiEntry \'api\''))
   assert.match(source, /Wait-WorkerReady \$workerProcess \$workerReadyFile/)
   assert.match(source, /function Get-AibjLogTail/)
   assert.match(source, /Add-Member -NotePropertyName ErrorLogPath/)

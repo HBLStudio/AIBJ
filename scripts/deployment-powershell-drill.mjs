@@ -85,7 +85,7 @@ if (command === 'validate') {
 if (command === 'reload') {
   if (process.env.AIBJ_DRILL_CADDY_FAIL_RELOAD === '1') process.exit(1)
   const config = readFileSync(configPath, 'utf8')
-  const match = config.match(/127\\.0\\.0\\.1:(\\d+)/)
+  const match = config.match(/reverse_proxy\\s+127\\.0\\.0\\.1:(\\d+)/)
   if (!match) process.exit(1)
   writeFileSync(process.env.AIBJ_DRILL_CADDY_STATE, match[1], 'utf8')
   process.exit(0)
@@ -302,7 +302,7 @@ async function main() {
     await copyFile(recoveryScript, path.join(windowsScriptsDir, 'Recover-AIBJActiveRelease.ps1'))
     await copyFile(path.join(projectRoot, 'scripts/windows/AIBJ-ProcessIdentity.ps1'), path.join(windowsScriptsDir, 'AIBJ-ProcessIdentity.ps1'))
     await copyFile(path.join(projectRoot, 'scripts/windows/AIBJ-WorkerStop.ps1'), path.join(windowsScriptsDir, 'AIBJ-WorkerStop.ps1'))
-    for (const name of ['Publish-AIBJ.ps1', 'AIBJ-PublishSupport.ps1', 'AIBJ-PublishTiming.ps1', 'Cleanup-AIBJDisk.ps1', 'AIBJ-RecoverSupport.ps1', 'AIBJ-ReleaseRuntime.ps1']) {
+    for (const name of ['Publish-AIBJ.ps1', 'AIBJ-PublishSupport.ps1', 'AIBJ-PublishTiming.ps1', 'Cleanup-AIBJDisk.ps1', 'AIBJ-RecoverSupport.ps1', 'AIBJ-RecoverActiveRuntime.ps1', 'AIBJ-ReleaseRuntime.ps1', 'AIBJ-HostMaintenance.ps1']) {
       await copyFile(path.join(projectRoot, 'scripts/windows', name), path.join(windowsScriptsDir, name))
     }
     await writeFile(path.join(windowsScriptsDir, 'AIBJ-HostCandidatePermissions.ps1'), candidatePermissionFixture)

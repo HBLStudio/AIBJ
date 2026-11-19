@@ -327,6 +327,7 @@ pwsh.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\Rollback-AIB
 | 发布已切流却报旧 Worker PID 身份变化 | 以 `deploy/state.json` 和公网 `/readyz` 为准；脚本先保留并校验旧 Worker 进程句柄，再等待原进程退出，PID 复用不会误判或触碰新进程；日志中的 `[publish] ... finished in ...s` 用于定位真正慢的阶段 | 立刻整套重跑 Publish；不要对复用 PID 写 stop 文件或强杀 |
 | 已切流后旧 Worker WaitForExit 报 Windows 拒绝访问 | 2026-10-29 发布/回滚/恢复共用查询权限句柄监控；句柄仍拒绝时用 CIM 的 PID 与创建时间观察原进程，不把查询失败视为退出。stop 文件通过持久化临时文件原子替换，避免与 Worker 读取冲突。旧脚本遇到此故障时，核对磁盘及本机/公网 readyz，按下方 Recover 收敛事务；通知前中断时，仅在确认没有成功/跳过通知输出及回执后补跑一次 notify:release | 重跑整套 Publish、提权等待、强杀进程、手删事务或重复通知 |
 | 发布失败且事务留下、代理状态不清 | 恢复脚本。结果不明就保持现场 | 猜应该切到哪一版 |
+| 持久活动状态已选中事务目标，但后台或同步进程退出、代理502 | 原恢复入口先核对活动状态与事务目标的版本、端口、目录及两项同步控制文件一致，再在原全局锁内恢复缺失的当前进程并持久保存新编号，然后处理代理验证及旧实例排空；仅同步进程缺失时先确认后台就绪。存活的排空目标沿原回退分支续办，不在入口强等就绪。当前进程恢复后，旧排空失败仍保留它们及事务；先确认服务可用，再分别核对守护健康与事务收尾 | 绕过原互斥、选择未提交候选、用旧事务编号覆盖新进程、删事务或重跑Publish |
 | 旧 API 已 shutdown、端口无监听，但 PID 仍在 | 跑 `Recover-AIBJActiveRelease.ps1`。恢复器确认 drain 连接被拒且端口不再 Listen 后等待退出；仍不退出则保留该孤儿进程、继续停旧 Worker 并提交事务 | 强制结束该 PID；删事务文件再 Publish |
 | 旧 API 仍 Listen、无 Established、`activeRequests>0` 排空永不归零 | 这是计数泄漏（列表 keyset 绑错参数 + `send` 后切流跳过 `onResponse`）。源码必须扫掉已写出响应且套接字已死的请求，使计数归零后 Recover 才能 shutdown。Publish/Recover/Watch/Exit **仍然禁止**强杀仍在 Listen 的 API。2026-09-17 用户明确授权结束 PID 33200 是一次性例外，不得写成常规步骤 | 把强杀写进发布/恢复脚本；删事务再 Publish；杀 Watcher 抢锁 |
 
@@ -341,6 +342,8 @@ pwsh.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\Recover-AIBJ
 ```
 
 补充故障：Watcher 恢复报 AibjQueryOnlyProcess 缺少 IsExited 时，检查常驻进程缓存旧 Add-Type 类的兼容性。WorkerStop 辅助脚本应为旧实例适配 IsExited，保留原查询句柄；运行旧类缓存和真实退出回归后，等待 Watcher 下一轮加载并确认事务消失、healthy 且连续失败归零。若手动 Recover 访问 Global 互斥锁被拒、但 Watcher 已在恢复，应让其完成；不得重启或强杀 Watcher 抢锁、改 Local 锁、提权或跳过原进程身份验证。
+
+2026-11-19故障恢复补充：服务显示Running不代表只有一个守护进程。排查重复或孤立守护时分别核对服务当前进程树、原父进程、准确入口与创建时间，并保留现场；权限拒绝不等于已有安全结束权限。用户本次单独授权的孤立进程清理、管理员确认及旧实例结束属于一次性现场处置，不是常规发布或恢复步骤，不写进Publish／Recover／Watch自动强杀逻辑。活动后台或同步进程最初为何退出，以及排空计数为何不归零，均须独立取证，不因恢复成功倒推唯一原因。
 
 ## 8. 发完写文档
 

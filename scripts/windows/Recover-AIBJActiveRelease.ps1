@@ -22,6 +22,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'AIBJ-RecoverSupport.ps1')
 . (Join-Path $PSScriptRoot 'AIBJ-ReleaseRuntime.ps1')
+. (Join-Path $PSScriptRoot 'AIBJ-RecoverActiveRuntime.ps1')
 if ($PSVersionTable.PSVersion.Major -lt 7) { throw 'Recover-AIBJActiveRelease.ps1 requires PowerShell 7 (pwsh.exe)' }
 . (Join-Path $PSScriptRoot 'AIBJ-ProcessIdentity.ps1')
 . (Join-Path $PSScriptRoot 'AIBJ-WorkerStop.ps1')
@@ -80,6 +81,7 @@ if (Test-Path $transitionPath) {
   }
   Assert-TransitionState $transition.targetState 'target'
   if ($transition.previousState) { Assert-TransitionState $transition.previousState 'previous' | Out-Null }
+  Restore-AibjCommittedTransitionRuntime $transition
   $targetReleaseId = [string]$transition.targetState.releaseId
   if (Test-ProxyReleaseStable $targetReleaseId) {
     $targetBusinessRoutesReady = $true
@@ -121,53 +123,12 @@ if (Test-Path $transitionPath) {
 if (-not (Test-Path $StatePath)) { throw "Published state file was not found: $StatePath" }
 $state = Get-Content -Raw $StatePath | ConvertFrom-Json -AsHashtable
 
-foreach ($key in @('releaseDir', 'releaseId', 'apiPort', 'workerStopFile', 'workerReadyFile')) {
-  if (-not $state[$key]) { throw "State file must contain $key for recovery" }
-}
-$releaseDir = [IO.Path]::GetFullPath([string]$state.releaseDir)
-$releaseDirFull = $releaseDir.TrimEnd('\') + '\'
-if (-not $releaseDirFull.StartsWith($releaseRootFull, [StringComparison]::OrdinalIgnoreCase)) {
-  throw "State releaseDir is outside the releases directory: $($state.releaseDir)"
-}
-$workerStopFile = [IO.Path]::GetFullPath([string]$state.workerStopFile)
-$workerReadyFile = [IO.Path]::GetFullPath([string]$state.workerReadyFile)
-if (-not $workerStopFile.StartsWith($releaseDirFull, [StringComparison]::OrdinalIgnoreCase) -or -not $workerReadyFile.StartsWith($releaseDirFull, [StringComparison]::OrdinalIgnoreCase)) {
-  throw 'State Worker control files are outside the active release directory'
-}
+$activeRuntime = Restore-AibjActiveRuntime $state
+$releaseDir = $activeRuntime.ReleaseDir
 $apiPort = [int]$state.apiPort
-if ($apiPort -notin @($BluePort, $GreenPort)) { throw "State API port is outside the blue/green pair: $apiPort" }
 $activeSiteAddress = if ($state.siteAddress) { [string]$state.siteAddress } else { $SiteAddress }
-$apiEntry = Join-Path $releaseDir 'dist\api\src\index.js'
-$workerEntry = Join-Path $releaseDir 'dist\worker\src\index.js'
-if (-not (Test-Path $apiEntry) -or -not (Test-Path $workerEntry)) { throw "Published release is missing API or Worker entrypoint: $releaseDir" }
-
-$apiProcess = $null
-$apiPid = if ($state.apiPid) { [int]$state.apiPid } else { 0 }
-if ($apiPid -gt 0 -and (Get-Process -Id $apiPid -ErrorAction SilentlyContinue)) {
-  if (-not (Test-AibjProcessIdentity $apiPid $apiEntry)) { throw "State API PID $apiPid does not match the active release entrypoint" }
-  $apiProcess = Get-Process -Id $apiPid -ErrorAction Stop
-} else {
-  Assert-PortAvailable $apiPort
-  $apiProcess = Start-AibjProcess $apiEntry 'api'
-  $state.apiPid = $apiProcess.Id
-  Write-RecoveredState $state
-}
-Wait-ApiReady $apiPort ([string]$state.releaseId) $apiProcess
-
-$workerProcess = $null
-$workerPid = if ($state.workerPid) { [int]$state.workerPid } else { 0 }
-if ($workerPid -gt 0 -and (Get-Process -Id $workerPid -ErrorAction SilentlyContinue)) {
-  if (-not (Test-AibjProcessIdentity $workerPid $workerEntry)) { throw "State Worker PID $workerPid does not match the active release entrypoint" }
-  $workerProcess = Get-Process -Id $workerPid -ErrorAction Stop
-  Wait-WorkerReady $workerProcess $workerReadyFile
-} else {
-  if (Test-Path $workerStopFile) { Remove-Item -Force $workerStopFile }
-  if (Test-Path $workerReadyFile) { Remove-Item -Force $workerReadyFile }
-  $workerProcess = Start-AibjProcess $workerEntry 'worker'
-  $state.workerPid = $workerProcess.Id
-  Write-RecoveredState $state
-  Wait-WorkerReady $workerProcess $workerReadyFile
-}
+$apiProcess = $activeRuntime.ApiProcess
+$workerProcess = $activeRuntime.WorkerProcess
 
 if (-not $SkipProxyCheck) {
   $activeConfigMatchesState = Test-ActiveCaddyConfigTargets
