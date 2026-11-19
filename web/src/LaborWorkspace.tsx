@@ -53,8 +53,8 @@ import {
   WorkspaceToolbar,
   workspaceListSearchParams,
   type WorkspaceColumnFilter,
-  type WorkspaceSort,
 } from './WorkspaceListControls'
+import type { WorkspaceFilterLogic, WorkspaceSortRule } from './workspaceListModel'
 import { WorkspaceFilterFieldEditor, WorkspaceFilterSortControl } from './WorkspaceFilterSortControl'
 import { displayContractStatus } from './contractStatus'
 import { useWorkspaceTableWindow } from './tableWindow'
@@ -101,7 +101,8 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
   const { scope } = testScope
   const { columnOrder, setColumnOrder, visibleFieldIds, setVisibleFieldIds } = useLaborColumns()
   const [filters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
-  const [sort, setSort] = useState<WorkspaceSort | null>(initialListView.sort)
+  const [filterLogic, setFilterLogic] = useState<WorkspaceFilterLogic>(initialListView.filterLogic ?? 'and')
+  const [sorts, setSorts] = useState<WorkspaceSortRule[]>(() => initialListView.sorts ?? (initialListView.sort ? [initialListView.sort] : []))
   const [batchReasonAction, setBatchReasonAction] = useState<LaborBatchReasonAction | null>(null)
   const [batchStatusWarning, setBatchStatusWarning] = useState<{ action: LaborBatchAction; urgent?: boolean } | null>(null)
   const [batchFinalOpen, setBatchFinalOpen] = useState(false)
@@ -111,12 +112,12 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
   const {
     records, setRecords, summary, total, columnFilterFields, load, loading, failed,
     phase, hasCurrentResult, resultPage, resultPageSize, testTotal, error: listError, accessResetKey, handleAccessDenied,
-  } = useLaborListQuery({ page, pageSize, query, status, category, scope, filters, sort, reloadKey: listReloadKey, onPageChange: setPage,
+  } = useLaborListQuery({ page, pageSize, query, status, category, scope, filters, filterLogic, sorts, reloadKey: listReloadKey, onPageChange: setPage,
     onAccessDenied: () => { selectionRef.current?.clear(); setSelectedIds(new Set()) },
   })
   const { tableRef, onTableScroll, persistNow } = useWorkspaceListViewPersistence(
     'labor',
-    { page, pageSize, query, status, category, scope, filters, sort, selectedIds: [...selectedIds] },
+    { page, pageSize, query, status, category, scope, filters, filterLogic, sorts, sort: sorts[0] ?? null, selectedIds: [...selectedIds] },
     { scrollLeft: initialListView.scrollLeft, scrollTop: initialListView.scrollTop },
     !loading,
     listPageVerticalScroll,
@@ -126,7 +127,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
     setSelectedIds(new Set())
   }, [])
 
-  useResetPageWhenFiltersChange({ query, status, filters, sort, pageSize }, resetListPage)
+  useResetPageWhenFiltersChange({ query, status, filters, filterLogic, sorts, sort: sorts[0] ?? null, pageSize }, resetListPage)
   useEffect(() => { resetListPage() }, [category, resetListPage])
 
   const filterMetaById = useMemo(() => {
@@ -138,8 +139,8 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
   const frozenColumns = workspaceFrozenColumnLefts(visibleColumns.map((field) => field.id), (id) => laborFieldById.get(id)?.width ?? 128, pinWorkspaceStatusColumn(visibleColumns.map((field) => field.id).filter(isWorkspaceFrozenDataColumn), 'laborStatus'))
   const pageIds = useMemo(() => records.map((record) => record.id), [records])
   const idsUrl = useMemo(
-    () => workspaceListIdsUrl(`/api/labor-fee-confirmations?${workspaceListSearchParams({ page, pageSize, query, status, category, scope, filters, sort }).toString()}`),
-    [category, scope, filters, page, pageSize, query, sort, status],
+    () => workspaceListIdsUrl(`/api/labor-fee-confirmations?${workspaceListSearchParams({ page, pageSize, query, status, category, scope, filters, filterLogic, sorts }).toString()}`),
+    [category, scope, filters, filterLogic, page, pageSize, query, sorts, status],
   )
   const headerSelection = useWorkspaceHeaderSelection({
     pageIds,
@@ -176,7 +177,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
     : roleCodes.includes('boss') && !roleCodes.includes('quoter') && !roleCodes.includes('super_admin')
       ? '老板审核'
       : '报价处理或老板审核'
-  const returnTo = workspaceListViewReturnTo(location.pathname, { page, pageSize, query, status, category, scope, filters, sort })
+  const returnTo = workspaceListViewReturnTo(location.pathname, { page, pageSize, query, status, category, scope, filters, filterLogic, sorts, sort: sorts[0] ?? null })
   const openDetail = (recordId: string) => {
     persistNow()
     openAppRecord(`/labor-fee/${encodeURIComponent(recordId)}`, navigate, openInNewTab)
@@ -335,18 +336,19 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
     />
     <section className={listLayout.section}>
       <div className="shrink-0">
-      <WorkspaceToolbar placeholder="搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔" query={query} onQueryChange={setQuery} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setStatus(''); setCategory(''); setFilters([]); setSort(null); setListReloadKey((value) => value + 1) }} action={<><LaborListRefreshButton loading={loading} onRefresh={() => { void load() }} /><WorkspaceFieldControls lockedFieldIds={['laborStatus']} fields={laborFields} columnOrder={columnOrder} visibleFieldIds={visibleFieldIds} onToggle={toggleColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultLaborColumnOrder); setVisibleFieldIds(defaultLaborVisibleFields) }} /></>}
+      <WorkspaceToolbar placeholder="搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔" query={query} onQueryChange={setQuery} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setStatus(''); setCategory(''); setFilters([]); setFilterLogic('and'); setSorts([]); setListReloadKey((value) => value + 1) }} action={<><LaborListRefreshButton loading={loading} onRefresh={() => { void load() }} /><WorkspaceFieldControls lockedFieldIds={['laborStatus']} fields={laborFields} columnOrder={columnOrder} visibleFieldIds={visibleFieldIds} onToggle={toggleColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultLaborColumnOrder); setVisibleFieldIds(defaultLaborVisibleFields) }} /></>}
         leading={<WorkspaceFilterSortControl
           fields={laborFilterFields.map((field) => ({
             field: field.id,
             label: field.id === 'laborStatus' ? '流程状态' : field.id === 'orderStatus' ? '下单状态' : field.label,
           }))}
           filters={filters}
-          sort={sort}
+          filterLogic={filterLogic}
+          sorts={sorts}
           filterMeta={filterMetaById}
           fieldLabel={(field) => field === 'laborStatus' ? '流程状态' : workspaceStatusFilterLabel(field) ?? laborFieldById.get(field)?.label ?? field}
           valueLabel={(filter) => columnFilterValueLabel(filter, filterMetaById.get(filter.field)?.type)}
-          onApply={(nextFilters, nextSort) => { setFilters(nextFilters); setSort(nextSort) }}
+          onApply={(nextFilters, nextLogic, nextSorts) => { setFilters(nextFilters); setFilterLogic(nextLogic); setSorts(nextSorts) }}
           renderFilterEditor={(args) => <WorkspaceFilterFieldEditor {...args} displayValue={args.field === 'orderStatus' ? displayContractStatus : undefined} />}
         />}
       />

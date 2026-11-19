@@ -11,14 +11,17 @@ import {
 test('creates an isolated draft so canceling does not mutate applied conditions', () => {
   const applied = {
     filters: [{ field: 'SKU', values: ['A-001'] }],
-    sort: { field: '创建时间', direction: 'desc' as const },
+    filterLogic: 'and' as const,
+    sorts: [{ field: '创建时间', direction: 'desc' as const }],
   }
   const draft = createWorkspaceFilterSortDraft(applied)
   draft.filters[0]!.values[0] = 'B-002'
-  draft.sort = null
+  draft.filterLogic = 'or'
+  draft.sorts[0]!.direction = 'asc'
   assert.deepEqual(applied, {
     filters: [{ field: 'SKU', values: ['A-001'] }],
-    sort: { field: '创建时间', direction: 'desc' },
+    filterLogic: 'and',
+    sorts: [{ field: '创建时间', direction: 'desc' }],
   })
 })
 
@@ -43,17 +46,19 @@ test('removes only the selected condition and counts filters plus sorting', () =
       { field: 'SKU', values: ['A-001'] },
       { field: '材质', values: ['S925'] },
     ],
-    sort: { field: '创建时间', direction: 'asc' },
+    filterLogic: 'and',
+    sorts: [{ field: '创建时间', direction: 'asc' }, { field: 'SKU', direction: 'desc' }],
   })
   const next = removeWorkspaceFilterDraft(draft, 'SKU')
   assert.deepEqual(next.filters, [{ field: '材质', values: ['S925'] }])
-  assert.equal(workspaceFilterSortCount(next), 2)
+  assert.equal(workspaceFilterSortCount(next), 3)
 })
 
 test('clears all draft filters and sorting', () => {
   const draft = createWorkspaceFilterSortDraft({
     filters: [{ field: 'SKU', values: ['A-001'] }],
-    sort: { field: '创建时间', direction: 'asc' },
+    filterLogic: 'or',
+    sorts: [{ field: '创建时间', direction: 'asc' }],
   })
-  assert.deepEqual(clearWorkspaceFilterSortDraft(draft), { filters: [], sort: null })
+  assert.deepEqual(clearWorkspaceFilterSortDraft(draft), { filters: [], filterLogic: 'and', sorts: [] })
 })

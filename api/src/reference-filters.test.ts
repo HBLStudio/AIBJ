@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { formatReferenceFieldValue, isReferenceDateField, isReferenceImageField, isReferenceNumericField, isUnitWeightField, referenceColumnFilterType, storedSpecificationFilterValue } from '../../shared/reference-field-types.js'
-import { parseReferenceCascadeFilters, parseReferenceColumnFilters } from './reference-filters.js'
+import { parseReferenceCascadeFilters, parseReferenceColumnFilters, parseReferenceSortRules } from './reference-filters.js'
 
 test('parses bounded reference cascade filters and normalizes strings', () => {
   assert.deepEqual(parseReferenceCascadeFilters('[{"field":" 材质 ","value":" 银 "}]'), [{ field: '材质', value: '银' }])
@@ -20,6 +20,21 @@ test('rejects malformed or duplicate reference cascade filters', () => {
 test('parses and deduplicates bounded reference column filters', () => {
   assert.deepEqual(parseReferenceColumnFilters('[{"field":"材质","values":[" 银 ","银"],"empty":"not_empty"}]'), [{ field: '材质', values: ['银'], empty: 'not_empty' }])
   assert.deepEqual(parseReferenceColumnFilters('[{"field":"规格","values":[],"empty":"empty"}]'), [{ field: '规格', values: [], empty: 'empty' }])
+})
+
+test('allows repeated reference fields for ranges and OR conditions', () => {
+  assert.deepEqual(
+    parseReferenceColumnFilters('[{"field":"商品名","values":["珍珠"]},{"field":"商品名","values":["贝珠"]}]'),
+    [{ field: '商品名', values: ['珍珠'] }, { field: '商品名', values: ['贝珠'] }],
+  )
+})
+
+test('parses dynamic reference multi-sort rules and keeps their priority', () => {
+  assert.deepEqual(
+    parseReferenceSortRules('[{"field":"创建时间","direction":"desc"},{"field":"单价(CNY)","direction":"asc"}]'),
+    [{ field: '创建时间', direction: 'desc' }, { field: '单价(CNY)', direction: 'asc' }],
+  )
+  assert.equal(parseReferenceSortRules('[{"field":"创建时间","direction":"asc"},{"field":"创建时间","direction":"desc"}]'), null)
 })
 
 test('strips display-only mm from specification filter values', () => {

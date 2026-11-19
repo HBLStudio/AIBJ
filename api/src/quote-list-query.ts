@@ -31,6 +31,7 @@ export type QuoteListQuery = {
   recognitionStatus?: string
   sortField?: string
   sortDirection?: string
+  columnFilterLogic?: string
   filterLogic?: string
   filterRules?: string
   sortRules?: string

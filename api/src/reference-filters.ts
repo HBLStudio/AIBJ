@@ -12,6 +12,7 @@ import {
 
 export type ReferenceCascadeFilter = { field: string; value: string }
 export type ReferenceColumnFilter = { field: string; values: string[]; empty?: 'empty' | 'not_empty'; operator?: ReferenceColumnOperator }
+export type ReferenceSortRule = { field: string; direction: 'asc' | 'desc' }
 
 const MAX_FILTER_CHARS = 8_000
 const MAX_FIELD_LENGTH = 100
@@ -47,12 +48,11 @@ export function parseReferenceColumnFilters(value: string | undefined): Referenc
   const parsed = parseJsonArray(value, { maxItems: 12, maxChars: MAX_FILTER_CHARS })
   if (!parsed) return null
   const filters: ReferenceColumnFilter[] = []
-  const usedFields = new Set<string>()
   for (const item of parsed) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return null
     const record = item as Record<string, unknown>
     const field = stringValue(record.field, MAX_FIELD_LENGTH)
-    if (!field || usedFields.has(field) || !Array.isArray(record.values) || record.values.length > MAX_FILTER_VALUES) return null
+    if (!field || !Array.isArray(record.values) || record.values.length > MAX_FILTER_VALUES) return null
     if (!record.values.every((entry) => typeof entry === 'string')) return null
     const trimmedValues = record.values.map((entry) => stringValue(entry, MAX_VALUE_LENGTH)).filter((entry): entry is string => Boolean(entry))
     const empty = record.empty === 'empty' || record.empty === 'not_empty' ? record.empty : undefined
@@ -66,14 +66,12 @@ export function parseReferenceColumnFilters(value: string | undefined): Referenc
     if (!values.length && !empty) return null
     if (isReferenceImageField(field) || isDataWorkspaceDuplicateColumn(field)) {
       if (!empty || values.length || numberOperator || dateOperator) return null
-      usedFields.add(field)
       filters.push({ field, values: [], empty })
       continue
     }
     if (isReferenceAuditTimeField(field)) {
       if (empty) {
         if (values.length || record.operator !== undefined) return null
-        usedFields.add(field)
         filters.push({ field, values: [], empty })
         continue
       }
@@ -81,7 +79,6 @@ export function parseReferenceColumnFilters(value: string | undefined): Referenc
       const dateCount = operator === 'between' ? 2 : 1
       if (numberOperator && !dateOperator) return null
       if (values.length !== dateCount || !values.every(isIsoDateValue) || (operator === 'between' && values[0]! > values[1]!)) return null
-      usedFields.add(field)
       filters.push({ field, values, operator })
       continue
     }
@@ -90,19 +87,33 @@ export function parseReferenceColumnFilters(value: string | undefined): Referenc
     if (isReferenceNumericField(field)) {
       if (empty) {
         if (values.length || numberOperator) return null
-        usedFields.add(field)
         filters.push({ field, values: [], empty })
         continue
       }
       const resolvedNumberOperator = numberOperator ?? 'equals'
       const numberCount = resolvedNumberOperator === 'between' ? 2 : 1
       if (values.length !== numberCount || !values.every((value) => Number.isFinite(Number(value))) || (resolvedNumberOperator === 'between' && Number(values[0]) > Number(values[1]))) return null
-      usedFields.add(field)
       filters.push({ field, values, operator: resolvedNumberOperator })
       continue
     }
-    usedFields.add(field)
     filters.push({ field, values, ...(empty ? { empty } : {}) })
   }
   return filters
+}
+
+export function parseReferenceSortRules(value: string | undefined): ReferenceSortRule[] | null {
+  if (value === undefined) return []
+  const parsed = parseJsonArray(value, { maxItems: 3, maxChars: MAX_FILTER_CHARS })
+  if (!parsed) return null
+  const rules: ReferenceSortRule[] = []
+  const usedFields = new Set<string>()
+  for (const item of parsed) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return null
+    const record = item as Record<string, unknown>
+    const field = stringValue(record.field, MAX_FIELD_LENGTH)
+    if (!field || usedFields.has(field)) return null
+    usedFields.add(field)
+    rules.push({ field, direction: record.direction === 'asc' ? 'asc' : 'desc' })
+  }
+  return rules
 }

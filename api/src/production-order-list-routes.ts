@@ -16,8 +16,8 @@ productionViewSql,
 productionWorkspaceVisibleSql
 } from '../../shared/production-order-workflow.js'
 import { getSessionUser } from './feishu-auth.js'
-import { parseListPage, parseSortField, parseWorkspaceSearchTerms } from './labor-list-query.js'
-import { columnFilterSqlConditions, parseColumnFilters } from './list-column-filters.js'
+import { parseListPage, parseWorkspaceSearchTerms } from './labor-list-query.js'
+import { joinColumnFilterSqlConditions, parseColumnFilterLogic, parseColumnFilters, parseColumnSortRules } from './list-column-filters.js'
 import { createProductionCandidateLoader, productionCandidateVersionFromRow } from './production-list-candidates.js'
 import { loadListSelectionIds, parseIdsOnly, parseIdsPageSize } from './list-select-ids.js'
 import { getPolicyActionKeys, getPolicyRoles } from './permission-policies.js'
@@ -131,7 +131,9 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       pageSize?: string
       sortField?: string
       sortDirection?: string
+      sortRules?: string
       columnFilters?: string
+      columnFilterLogic?: string
       idsOnly?: string
       idsPageSize?: string
       afterId?: string
@@ -147,12 +149,12 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const { page, pageSize } = parseListPage(query)
     const columnFilters = parseColumnFilters(query.columnFilters, productionColumnFilterFieldTypes)
     if (!columnFilters) return reply.code(400).send({ error: 'invalid_production_column_filters' })
-    const sortField = parseSortField(query.sortField, productionSortExpressions)
-    if (sortField === null) return reply.code(400).send({ error: 'invalid_production_sort_field' })
-    if (!productionListFieldVisible(sortField ?? '', canSeeSupplier, canSeeConfirmedLaborFee) || columnFilters.some((filter) => !productionListFieldVisible(filter.field, canSeeSupplier, canSeeConfirmedLaborFee))) {
+    const sortRules = parseColumnSortRules(query.sortRules, query.sortField, query.sortDirection, productionSortExpressions)
+    if (sortRules === null) return reply.code(400).send({ error: 'invalid_production_sort_field' })
+    const columnFilterLogic = parseColumnFilterLogic(query.columnFilterLogic)
+    if (sortRules.some((rule) => !productionListFieldVisible(rule.field, canSeeSupplier, canSeeConfirmedLaborFee)) || columnFilters.some((filter) => !productionListFieldVisible(filter.field, canSeeSupplier, canSeeConfirmedLaborFee))) {
       return reply.code(403).send({ error: 'production_supplier_forbidden' })
     }
-    const sortDirection = query.sortDirection === 'asc' ? 'ASC' : 'DESC'
     const testOnly = config.PRODUCTION_WORKSPACE_TEST_ONLY
     const conditions = ['po.deleted_at IS NULL', productionWorkspaceVisibleSql('po', testOnly), testRecordListSql('po', query.scope)]
     const values: Array<string | number | string[]> = []
@@ -169,19 +171,19 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const baseValues = [...values]
     const categorySummaryConditions = [...baseConditions]
     const categorySummaryValues = [...baseValues]
-    categorySummaryConditions.push(...columnFilterSqlConditions(columnFilters, columnExpressions, (value) => {
+    categorySummaryConditions.push(...joinColumnFilterSqlConditions(columnFilters, columnExpressions, (value) => {
       categorySummaryValues.push(value)
       return `$${categorySummaryValues.length}`
-    }))
+    }, columnFilterLogic))
     const categorySummaryWhere = categorySummaryConditions.join(' AND ')
     if (category) conditions.push(productionCategorySql(category, 'po'))
     const statusSummaryConditions = [...conditions]
     const statusSummaryValues = [...values]
-    conditions.push(...columnFilterSqlConditions(columnFilters, columnExpressions, addValue))
-    statusSummaryConditions.push(...columnFilterSqlConditions(columnFilters, columnExpressions, (value) => {
+    conditions.push(...joinColumnFilterSqlConditions(columnFilters, columnExpressions, addValue, columnFilterLogic))
+    statusSummaryConditions.push(...joinColumnFilterSqlConditions(columnFilters, columnExpressions, (value) => {
       statusSummaryValues.push(value)
       return `$${statusSummaryValues.length}`
-    }))
+    }, columnFilterLogic))
     const summaryWhere = statusSummaryConditions.join(' AND ')
     const summaryValues = statusSummaryValues
     const filteredWhere = conditions.join(' AND ')
@@ -210,8 +212,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       if (!result.ok) return reply.code(400).send({ error: result.error })
         return { ids: result.ids, total: result.total, nextAfterId: result.nextAfterId }
     }
-    const orderSql = sortField
-      ? `${!baseCanSeeSupplier && (productionListRestrictedFields.has(sortField) || ['sku', 'followerSku'].includes(sortField)) ? columnExpressions[sortField].expression : productionSortExpressions[sortField]} ${sortDirection} NULLS LAST, po.id ${sortDirection}`
+    const orderSql = sortRules.length
+      ? `${sortRules.map((rule) => `${!baseCanSeeSupplier && (productionListRestrictedFields.has(rule.field) || ['sku', 'followerSku'].includes(rule.field)) ? columnExpressions[rule.field].expression : productionSortExpressions[rule.field]} ${rule.direction === 'asc' ? 'ASC' : 'DESC'} NULLS LAST`).join(', ')}, po.id ${sortRules[sortRules.length - 1]?.direction === 'asc' ? 'ASC' : 'DESC'}`
       : productionRoleDefaultOrderSql(roles, query.sortScope === 'personal')
     const listPromise = pool.query<ProductionListRow>(
       `SELECT po.id, po.feishu_record_id, production_business.business_id AS business_id, ${productionColumnFilterExpressions.mabangOrder.expression} AS mabang_order,
@@ -315,6 +317,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       baseConditions: category ? [...baseConditions, productionCategorySql(category, 'po')] : baseConditions,
       baseValues,
       extraConditions: [selectedViewSql],
+        columnFilterLogic,
       }, filteredTotalPromise.then(result => productionCandidateVersionFromRow(result.rows[0]))),
     ])
     const byView = Object.fromEntries(counts.rows.map((row) => [row.view, Number(row.count)]))

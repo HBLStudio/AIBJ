@@ -88,7 +88,7 @@ test('view adjustment detection compares all persisted preferences and ignores b
   for (const changes of [
     { order: [...baseline.order].reverse() }, { visible: ['sku'] }, { frozen: ['sku'] },
     { widths: { sku: 200 } }, { query: 'changed' }, { status: 'done' }, { category: 'bulk' },
-    { filters: [{ field: 'sku', values: ['x'] }] }, { sort: { field: 'sku', direction: 'asc' } }, { pageSize: 20 },
+    { filters: [{ field: 'sku', values: ['x'] }] }, { sorts: [{ field: 'sku', direction: 'asc' }] }, { pageSize: 20 },
   ]) assert.notEqual(productionViewStateKey({ ...baseline, ...changes }), key)
   assert.equal(productionViewStateKey({ ...baseline, records: [{}], selectedIds: ['row'], page: 2 }), key)
   assert.equal(productionViewStateKey({ ...baseline, widths: { sku: 160 } }), key)

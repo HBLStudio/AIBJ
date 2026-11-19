@@ -25,7 +25,7 @@ import {
   type LaborQueryRow,
 } from './labor-workspace-access.js'
 import { mapContractList, mapLaborList, summaryFromContractCounts, summaryFromCounts } from './labor-workspace-map.js'
-import { buildStatusWheres, columnFilterSqlConditions, loadSelectColumnFilterFields } from './list-column-filters.js'
+import { buildStatusWheres, joinColumnFilterSqlConditions, loadSelectColumnFilterFields, parseColumnFilterLogic, parseColumnSortRules } from './list-column-filters.js'
 import { loadListSelectionIds, parseIdsOnly, parseIdsPageSize } from './list-select-ids.js'
 import { nextListTimeCursor, parseListTimeCursor, withListKeyset } from './list-keyset.js'
 import { resolveLaborListPeople } from './labor-list-people.js'
@@ -49,10 +49,7 @@ import {
   parseContractColumnFilters,
   parseLaborColumnFilters,
   parseListPage,
-  parseSortField,
   parseWorkspaceSearchTerms,
-  type ContractColumnFilterField,
-  type LaborColumnFilterField,
   type WorkspaceListQuery,
 } from './labor-list-query.js'
 
@@ -72,8 +69,15 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       if (category && !laborCategories.includes(category as typeof laborCategories[number])) return reply.code(400).send({ error: 'invalid_labor_category' })
       const columnFilters = parseLaborColumnFilters(request.query.columnFilters)
       if (!columnFilters) return reply.code(400).send({ error: 'invalid_labor_column_filters' })
-      const sortField = parseSortField<LaborColumnFilterField>(request.query.sortField, laborSortExpressions)
-      if (sortField === null) return reply.code(400).send({ error: 'invalid_labor_sort_field' })
+      const sortRules = parseColumnSortRules(
+        request.query.sortRules,
+        request.query.sortField,
+        request.query.sortDirection,
+        laborSortExpressions,
+      )
+      if (sortRules === null) return reply.code(400).send({ error: 'invalid_labor_sort_field' })
+      const columnFilterLogic = parseColumnFilterLogic(request.query.columnFilterLogic)
+      const sortField = sortRules[0]?.field
       const { page, pageSize } = parseListPage(request.query)
       const conditions = ['pq.deleted_at IS NULL', 'l.deleted_at IS NULL', testRecordListSql('pq', request.query.scope)]
       const values: Array<string | number | string[]> = []
@@ -85,11 +89,11 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       if (category) conditions.push(laborCategorySql[category as typeof laborCategories[number]])
       const facetConditions = [...conditions]
       const facetValues: Array<string | number | string[]> = [...values]
-      conditions.push(...columnFilterSqlConditions(columnFilters, laborColumnFilterExpressions, addValue))
-      categoryConditions.push(...columnFilterSqlConditions(columnFilters, laborColumnFilterExpressions, (value) => {
+      conditions.push(...joinColumnFilterSqlConditions(columnFilters, laborColumnFilterExpressions, addValue, columnFilterLogic))
+      categoryConditions.push(...joinColumnFilterSqlConditions(columnFilters, laborColumnFilterExpressions, (value) => {
         categoryValues.push(value)
         return `$${categoryValues.length}`
-      }))
+      }, columnFilterLogic))
       const categoryWhere = categoryConditions.join(' AND ')
       const { listWhere } = buildStatusWheres(conditions, 'pq.labor_status', status || null, (value) => addValue(value))
       if (parseIdsOnly(request.query.idsOnly)) {
@@ -108,8 +112,8 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         return { ids: result.ids, total: result.total, nextAfterId: result.nextAfterId }
       }
       const urgentFirst = !sortField && (status === '老板审核' || !status)
-      const orderBy = sortField
-        ? `${laborSortExpressions[sortField]} ${request.query.sortDirection === 'asc' ? 'ASC' : 'DESC'} NULLS LAST`
+      const orderBy = sortRules.length
+        ? sortRules.map((rule) => `${laborSortExpressions[rule.field]} ${rule.direction === 'asc' ? 'ASC' : 'DESC'} NULLS LAST`).join(', ')
         : urgentFirst
           ? `(l.urgent_at IS NULL) ASC, l.urgent_at DESC, ${laborSortExpressions.updatedAt} DESC NULLS LAST`
           : `${laborSortExpressions.updatedAt} DESC NULLS LAST`
@@ -156,6 +160,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
           columnFilters,
           baseConditions: facetConditions,
           baseValues: facetValues,
+          columnFilterLogic,
         }),
       ])
       const { totalResult, allCountResult, summaryResult, categoryResult } = counts
@@ -215,8 +220,15 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       if (category === 'unassigned-purchaser' && !canViewUnassignedPurchaser) return reply.code(403).send({ error: 'contract_unassigned_purchaser_forbidden' })
       const columnFilters = parseContractColumnFilters(request.query.columnFilters)
       if (!columnFilters) return reply.code(400).send({ error: 'invalid_contract_column_filters' })
-      const sortField = parseSortField<ContractColumnFilterField>(request.query.sortField, contractSortExpressions)
-      if (sortField === null) return reply.code(400).send({ error: 'invalid_contract_sort_field' })
+      const sortRules = parseColumnSortRules(
+        request.query.sortRules,
+        request.query.sortField,
+        request.query.sortDirection,
+        contractSortExpressions,
+      )
+      if (sortRules === null) return reply.code(400).send({ error: 'invalid_contract_sort_field' })
+      const columnFilterLogic = parseColumnFilterLogic(request.query.columnFilterLogic)
+      const sortField = sortRules[0]?.field
       const { page, pageSize } = parseListPage(request.query)
       const conditions = ['pq.deleted_at IS NULL', 'c.deleted_at IS NULL', CONTRACT_WORKSPACE_VISIBLE_SQL, testRecordListSql('pq', request.query.scope)]
       const values: Array<string | number | string[]> = []
@@ -225,7 +237,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       for (const term of parseWorkspaceSearchTerms(request.query.query)) conditions.push(contractSearchCondition(term, addValue))
       const facetConditions = [...conditions]
       const facetValues: Array<string | number | string[]> = [...values]
-      conditions.push(...columnFilterSqlConditions(columnFilters, contractColumnFilterExpressions, addValue))
+      conditions.push(...joinColumnFilterSqlConditions(columnFilters, contractColumnFilterExpressions, addValue, columnFilterLogic))
       const summaryValues = [...values]
       const summaryConditions = [...conditions]
       const summaryWhere = conditions.join(' AND ')
@@ -257,8 +269,8 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         if (!result.ok) return reply.code(400).send({ error: result.error })
         return { ids: result.ids, total: result.total, nextAfterId: result.nextAfterId }
       }
-      const orderBy = sortField
-        ? `${contractSortExpressions[sortField]} ${request.query.sortDirection === 'asc' ? 'ASC' : 'DESC'} NULLS LAST`
+      const orderBy = sortRules.length
+        ? sortRules.map((rule) => `${contractSortExpressions[rule.field]} ${rule.direction === 'asc' ? 'ASC' : 'DESC'} NULLS LAST`).join(', ')
         : `${contractSortExpressions.ownerConfirmedAt} DESC NULLS LAST`
       const cursor = parseListTimeCursor(request.query.afterCreatedAt, request.query.afterId)
       const useKeyset = Boolean(cursor) && !sortField
@@ -313,6 +325,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
           columnFilters,
           baseConditions: facetConditions,
           baseValues: facetValues,
+          columnFilterLogic,
         }),
       ])
       const { totalResult, allCountResult, summaryResult, categoryResult } = counts

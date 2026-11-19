@@ -1,12 +1,17 @@
 import { sanitizeDataWorkspaceDuplicateKeyFields } from '../../shared/data-workspace-duplicate'
 import type { ReferenceColumnFilter } from './quote-detail-model'
+import type { WorkspaceFilterLogic, WorkspaceSortRule } from './workspaceListModel'
 
 export type DataWorkspaceSyncFilter = '' | 'pending' | 'failed'
 
 export type DataWorkspaceViewState = {
   search: string
   columnFilters: ReferenceColumnFilter[]
+  filterLogic: WorkspaceFilterLogic
+  sorts: WorkspaceSortRule[]
+  /** @deprecated Kept for older saved views and API consumers. */
   sortField: string
+  /** @deprecated Kept for older saved views and API consumers. */
   sortDirection: 'asc' | 'desc'
   groupField: string
   syncStatus: DataWorkspaceSyncFilter
@@ -51,6 +56,8 @@ const STORAGE_KEY = 'aibj.dataWorkspace.v1'
 export const emptyDataWorkspaceViewState = (): DataWorkspaceViewState => ({
   search: '',
   columnFilters: [],
+  filterLogic: 'and',
+  sorts: [],
   sortField: '',
   sortDirection: 'asc',
   groupField: '',
@@ -68,6 +75,22 @@ function asStringArray(value: unknown) {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 }
 
+function parseSorts(value: unknown, legacyField: unknown, legacyDirection: unknown): WorkspaceSortRule[] {
+  const source = Array.isArray(value)
+    ? value
+    : typeof legacyField === 'string' && legacyField.trim()
+      ? [{ field: legacyField, direction: legacyDirection }]
+      : []
+  const seen = new Set<string>()
+  return source.flatMap((item): WorkspaceSortRule[] => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return []
+    const rule = item as Record<string, unknown>
+    if (typeof rule.field !== 'string' || !rule.field.trim() || seen.has(rule.field)) return []
+    seen.add(rule.field)
+    return [{ field: rule.field, direction: rule.direction === 'asc' ? 'asc' : 'desc' }]
+  }).slice(0, 3)
+}
+
 function parseViewState(value: unknown): DataWorkspaceViewState | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const record = value as Record<string, unknown>
@@ -79,11 +102,14 @@ function parseViewState(value: unknown): DataWorkspaceViewState | null {
       return typeof filter.field === 'string' && Array.isArray(filter.values)
     })
     : []
+  const sorts = parseSorts(record.sorts, record.sortField, record.sortDirection)
   return {
     search: typeof record.search === 'string' ? record.search : '',
     columnFilters,
-    sortField: typeof record.sortField === 'string' ? record.sortField : '',
-    sortDirection: record.sortDirection === 'desc' ? 'desc' : 'asc',
+    filterLogic: record.filterLogic === 'or' ? 'or' : 'and',
+    sorts,
+    sortField: sorts[0]?.field ?? '',
+    sortDirection: sorts[0]?.direction ?? 'asc',
     groupField: typeof record.groupField === 'string' ? record.groupField : '',
     syncStatus,
     hiddenColumns: asStringArray(record.hiddenColumns),
@@ -201,6 +227,11 @@ export function dataWorkspaceViewStatesEqual(left: DataWorkspaceViewState, right
 }
 
 export function cloneDataWorkspaceViewState(state: DataWorkspaceViewState): DataWorkspaceViewState {
+  const sorts = state.sorts?.length
+    ? state.sorts
+    : state.sortField
+      ? [{ field: state.sortField, direction: state.sortDirection }]
+      : []
   return {
     search: state.search,
     columnFilters: state.columnFilters.map((filter) => ({
@@ -209,8 +240,10 @@ export function cloneDataWorkspaceViewState(state: DataWorkspaceViewState): Data
       ...(filter.empty ? { empty: filter.empty } : {}),
       ...(filter.operator ? { operator: filter.operator } : {}),
     })),
-    sortField: state.sortField,
-    sortDirection: state.sortDirection,
+    filterLogic: state.filterLogic === 'or' ? 'or' : 'and',
+    sorts: sorts.map((rule) => ({ ...rule })),
+    sortField: sorts[0]?.field ?? '',
+    sortDirection: sorts[0]?.direction ?? 'asc',
     groupField: state.groupField,
     syncStatus: state.syncStatus,
     hiddenColumns: [...state.hiddenColumns],

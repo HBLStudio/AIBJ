@@ -130,7 +130,10 @@ test('accepts total-weight presence filters', () => {
   assert.deepEqual(parseQuoteColumnFilters(JSON.stringify([
     { field: 'totalWeight', values: [], empty: 'empty' },
     { field: 'totalWeight', values: [], empty: 'not_empty' },
-  ])), null)
+  ])), [
+    { field: 'totalWeight', values: [], empty: 'empty' },
+    { field: 'totalWeight', values: [], empty: 'not_empty' },
+  ])
   assert.deepEqual(parseQuoteColumnFilters(JSON.stringify([
     { field: 'totalWeight', values: [], empty: 'empty' },
   ])), [{ field: 'totalWeight', values: [], empty: 'empty' }])
@@ -166,10 +169,13 @@ test('rejects malformed or oversized quote column filters', () => {
   assert.equal(parseQuoteColumnFilters(JSON.stringify([{ field: 'material', values: [] }])), null)
   assert.equal(parseQuoteColumnFilters(JSON.stringify([{ field: 'material', values: ['x'.repeat(241)] }])), null)
   assert.equal(parseQuoteColumnFilters(JSON.stringify([{ field: 'material', values: Array.from({ length: 101 }, (_, index) => String(index)) }])), null)
-  assert.equal(parseQuoteColumnFilters(JSON.stringify([
+  assert.deepEqual(parseQuoteColumnFilters(JSON.stringify([
     { field: 'material', values: ['S925'] },
     { field: 'material', values: ['10K'] },
-  ])), null)
+  ])), [
+    { field: 'material', values: ['S925'] },
+    { field: 'material', values: ['10K'] },
+  ])
 })
 
 test('accepts dual-select materialStyle filters and rejects mixed empty or operator values', () => {

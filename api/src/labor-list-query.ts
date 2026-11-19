@@ -29,7 +29,9 @@ export type WorkspaceListQuery = {
   category?: string
   sortField?: string
   sortDirection?: string
+  sortRules?: string
   columnFilters?: string
+  columnFilterLogic?: string
   idsOnly?: string
   idsPageSize?: string
 }

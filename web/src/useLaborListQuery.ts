@@ -5,7 +5,7 @@ import { createLaborListRequest } from './laborListRequest'
 import type { LaborListRecord, LaborQueueResponse } from './laborTypes'
 import {
   parseWorkspaceListTimeCursor, rememberWorkspaceListPageCursor, workspaceListSearchParams,
-  type WorkspaceColumnFilter, type WorkspaceListTimeCursor, type WorkspaceSort,
+  type WorkspaceColumnFilter, type WorkspaceFilterLogic, type WorkspaceListTimeCursor, type WorkspaceSortRule,
 } from './workspaceListModel'
 
 type Options = {
@@ -16,7 +16,10 @@ type Options = {
   category: string
   scope?: string
   filters: WorkspaceColumnFilter[]
-  sort: WorkspaceSort | null
+  filterLogic?: WorkspaceFilterLogic
+  sorts?: WorkspaceSortRule[]
+  /** @deprecated Use sorts. */
+  sort?: WorkspaceSortRule | null
   reloadKey: number
   onPageChange: (page: number) => void
   onAccessDenied?: () => void
@@ -26,11 +29,12 @@ const emptySummary: LaborQueueResponse['summary'] = { total: 0, byStatus: {} }
 
 /** Keep a successful page and its query identity together, including successful empty pages. */
 export function useLaborListQuery(options: Options) {
-  const { page, pageSize, sort } = options
-  const filterKey = workspaceListSearchParams({ ...options, page: 1 }).toString()
+  const sorts = options.sorts ?? (options.sort ? [options.sort] : [])
+  const filterLogic = options.filterLogic ?? 'and'
+  const filterKey = workspaceListSearchParams({ ...options, page: 1, filterLogic, sorts }).toString()
   const [cursors, setCursors] = useState<{ filterKey: string; pages: Record<number, WorkspaceListTimeCursor> }>({ filterKey, pages: {} })
-  const cursor = !sort && page > 1 && cursors.filterKey === filterKey ? cursors.pages[page] ?? null : null
-  const url = `/api/labor-fee-confirmations?${workspaceListSearchParams({ ...options, cursor })}`
+  const cursor = !sorts.length && options.page > 1 && cursors.filterKey === filterKey ? cursors.pages[options.page] ?? null : null
+  const url = `/api/labor-fee-confirmations?${workspaceListSearchParams({ ...options, filterLogic, sorts, cursor })}`
   const latest = useRef({ ...options, url, filterKey })
   latest.current = { ...options, url, filterKey }
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
@@ -108,7 +112,7 @@ export function useLaborListQuery(options: Options) {
     testTotal: snapshot?.data.testTotal,
     total: data ? data.total ?? data.records.length : 0,
     columnFilterFields: data?.columnFilterFields ?? [],
-    resultPage: hasCurrentResult ? snapshot.page : page,
-    resultPageSize: hasCurrentResult ? snapshot.pageSize : pageSize,
+    resultPage: hasCurrentResult ? snapshot.page : options.page,
+    resultPageSize: hasCurrentResult ? snapshot.pageSize : options.pageSize,
   }
 }

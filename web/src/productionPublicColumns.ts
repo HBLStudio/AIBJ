@@ -12,7 +12,7 @@ export function normalizeProductionColumns(raw: unknown): ProductionColumns {
 }
 export const productionColumnsStateKey = (columns: ProductionColumns) => productionViewStateKey(columns)
 export function productionPublicViewBaseline(current: ProductionViewState): ProductionViewState {
-  return normalizeProductionView({ ...current, query: '', filters: [], sort: null })
+  return normalizeProductionView({ ...current, query: '', filters: [], filterLogic: 'and', sorts: [], sort: null })
 }
 export function loadProductionPublicColumns(unionId?: string | null): ProductionColumnsCache {
   try {

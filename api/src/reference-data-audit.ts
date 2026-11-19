@@ -7,7 +7,8 @@ import {
   isReferenceDateOperator,
   type ReferenceFilterFieldType,
 } from '../../shared/reference-field-types.js'
-import { referenceColumnFilters, type ReferenceColumnFilter } from './quote-reference-filters.js'
+import { type ReferenceColumnFilter } from './quote-reference-filters.js'
+import { referenceColumnFilterSql, type ReferenceColumnFilterLogic } from './reference-column-filter-sql.js'
 
 type Queryable = Pick<Pool, 'query'>
 
@@ -145,6 +146,7 @@ export async function loadReferenceAuditFilterFields(
   filtersSql = '',
   filterValues: unknown[] = [],
   columnFilters: ReferenceColumnFilter[] = [],
+  columnFilterLogic: ReferenceColumnFilterLogic = 'and',
 ): Promise<Array<{ label: string; type: ReferenceFilterFieldType; options: string[] }>> {
   const labels = columns.filter((label) => isReferenceAuditPersonField(label) || isReferenceAuditTimeField(label))
   if (!labels.length) return []
@@ -155,14 +157,13 @@ export async function loadReferenceAuditFilterFields(
     const filterIndex = columnFilters.findIndex((filter) => filter.field === label)
     const priorFilters = filterIndex < 0 ? columnFilters : columnFilters.slice(0, filterIndex)
     // $2 occupies the field-key slot used by business option SQL, so shared filtersSql can start at $3.
-    const payloadFilter = referenceColumnFilters(category, null, payloadColumnFilters(priorFilters), 3 + filterValues.length)
-    const auditFilter = referenceAuditColumnFilters(priorFilters, 3 + filterValues.length + payloadFilter.values.length)
+    const columnFilter = referenceColumnFilterSql(category, null, priorFilters, 3 + filterValues.length, null, columnFilterLogic)
     const result = await pool.query<{ options: string[] | null }>(
       `SELECT array_agg(DISTINCT u.name ORDER BY u.name) FILTER (WHERE COALESCE(u.name, '') <> '') AS options
        FROM reference_records
        LEFT JOIN users u ON u.feishu_union_id = ${personColumn}
-      WHERE category = $1 AND deleted_at IS NULL AND $2::text[] IS NOT NULL${filtersSql}${payloadFilter.sql}${auditFilter.sql}`,
-      [category, [], ...filterValues, ...payloadFilter.values, ...auditFilter.values],
+      WHERE category = $1 AND deleted_at IS NULL AND $2::text[] IS NOT NULL${filtersSql}${columnFilter.sql}`,
+      [category, [], ...filterValues, ...columnFilter.values],
     )
     return { label, type: 'select' as const, options: result.rows[0]?.options ?? [] }
   }))

@@ -39,9 +39,16 @@ export function buildRecordsUrl(category: string, page: number, state: DataWorks
   const params = new URLSearchParams({ page: String(page), pageSize: String(LIST_PAGE_SIZE) })
   if (state.search) params.set('search', state.search)
   if (state.columnFilters.length) params.set('columnFilters', JSON.stringify(state.columnFilters))
-  if (state.sortField) {
-    params.set('sortField', state.sortField)
-    params.set('sortDirection', state.sortDirection)
+  if (state.filterLogic === 'or' && state.columnFilters.length) params.set('columnFilterLogic', 'or')
+  const sorts = state.sorts?.length
+    ? state.sorts
+    : state.sortField
+      ? [{ field: state.sortField, direction: state.sortDirection }]
+      : []
+  if (sorts.length) {
+    params.set('sortRules', JSON.stringify(sorts))
+    params.set('sortField', sorts[0]!.field)
+    params.set('sortDirection', sorts[0]!.direction)
   }
   if (state.groupField) params.set('groupField', state.groupField)
   if (state.syncStatus) params.set('syncStatus', state.syncStatus)

@@ -8,7 +8,7 @@ import { registerSupplierRosterImportRoutes } from './supplier-roster-import.js'
 import { uuidSchema, createBodySchema, updateBodySchema, parseFillBody, parsePasteBody, sendError } from './reference-data-route-inputs.js'
 import { listDataWorkspaceTablesWithNavOrder } from './data-workspace-nav-order.js'
 import { parseDuplicateKeyFields } from '../../shared/data-workspace-duplicate.js'
-import { parseReferenceColumnFilters } from './reference-filters.js'
+import { parseReferenceColumnFilters, parseReferenceSortRules } from './reference-filters.js'
 import {
   applyReferenceRecordImages,
   parseReferenceImageInsertAt,
@@ -73,6 +73,8 @@ export async function registerReferenceDataRoutes(app: FastifyInstance, config: 
     filterField?: string
     filterValue?: string
     columnFilters?: string
+    columnFilterLogic?: string
+    sortRules?: string
     sortField?: string
     sortDirection?: string
     groupField?: string
@@ -87,6 +89,10 @@ export async function registerReferenceDataRoutes(app: FastifyInstance, config: 
       if (request.query.columnFilters !== undefined && !parsedColumnFilters) {
         return reply.code(400).send({ error: 'invalid_reference_column_filters', requestId: request.id })
       }
+      const parsedSortRules = parseReferenceSortRules(request.query.sortRules)
+      if (request.query.sortRules !== undefined && !parsedSortRules) {
+        return reply.code(400).send({ error: 'invalid_reference_sort_rules', requestId: request.id })
+      }
       const parsedDuplicateKeys = parseDuplicateKeyFields(request.query.duplicateKeyFields)
       if (request.query.duplicateKeyFields !== undefined && parsedDuplicateKeys == null) {
         return reply.code(400).send({ error: 'invalid_duplicate_key_fields', requestId: request.id })
@@ -99,6 +105,8 @@ export async function registerReferenceDataRoutes(app: FastifyInstance, config: 
           filterField: request.query.filterField,
           filterValue: request.query.filterValue,
           columnFilters: parsedColumnFilters?.length ? parsedColumnFilters : undefined,
+          columnFilterLogic: request.query.columnFilterLogic === 'or' ? 'or' : 'and',
+          sortRules: parsedSortRules ?? undefined,
           sortField: request.query.sortField,
           sortDirection: request.query.sortDirection,
           groupField: request.query.groupField,

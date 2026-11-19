@@ -24,9 +24,10 @@ import { MAX_QUOTE_EXPORT_RECORDS, type QuoteRow } from './quoteTypes'
 import { parseJsonObject } from '../../shared/json'
 import { QuoteListControls, defaultQuoteColumnOrder, mergeQuoteColumnOrder, quoteTableColumns, type QuoteColumnId } from './QuoteListControls'
 import { WorkspaceBatchBar, WorkspaceToolbar } from './WorkspaceListControls'
+import type { WorkspaceSortRule } from './workspaceListModel'
 import { isWorkspaceFrozenDataColumn, pinWorkspaceFrozenColumns, workspaceFrozenColumnLefts } from './workspaceStickyColumns'
 import { pinWorkspaceStatusColumn, workspaceStatusFilterLabel } from './workspaceStatusColumn'
-import { canFilterQuoteColumn, columnFilterValueLabel, materialStyleFilterMeta, mergeFilterOptions, type QuoteListColumnFilter, type QuoteListColumnFilterField, type QuoteListColumnFilterType } from './QuoteListColumnFilter'
+import { canFilterQuoteColumn, columnFilterValueLabel, materialStyleFilterMeta, mergeFilterOptions, type QuoteListColumnFilter, type QuoteListColumnFilterType } from './QuoteListColumnFilter'
 import { QUOTE_PROGRESS_FILTER_FIELDS } from './QuoteProgressFilterMenu'
 import { WorkspaceFilterFieldEditor, WorkspaceFilterSortControl } from './WorkspaceFilterSortControl'
 import { displayContractStatus } from './contractStatus'
@@ -70,8 +71,8 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
   const [status, setStatus] = useState(initialListView.status || 'all')
   const [query, setQuery] = useState(initialListView.query)
   const [columnFilters, setColumnFilters] = useState<QuoteListColumnFilter[]>(initialListView.filters)
-  const [sortField, setSortField] = useState<QuoteListColumnFilterField | ''>(initialListView.sort?.field ?? '')
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>(initialListView.sort?.direction ?? 'asc')
+  const [filterLogic, setFilterLogic] = useState<'and' | 'or'>(initialListView.filterLogic ?? 'and')
+  const [sorts, setSorts] = useState<WorkspaceSortRule[]>(() => initialListView.sorts ?? (initialListView.sort ? [initialListView.sort] : []))
   const [newQuoteOpen, setNewQuoteOpen] = useState(false)
   const [page, setPage] = useState(initialListView.page)
   const [pageSize, setPageSize] = useState(initialListView.pageSize)
@@ -110,7 +111,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
     } catch { /* storage may be disabled; preferences remain available for this session */ }
   }, [columnOrder, visibleColumnIds, columnPreferencesLoaded])
   const listData = useQuoteWorkspaceListData({
-    page, pageSize, query, status, scope, columnFilters, sortField, sortDirection,
+    page, pageSize, query, status, scope, columnFilters, filterLogic, sorts,
     setSelectedQuoteIds,
   })
   const {
@@ -156,10 +157,10 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
   const pageQuotes = displayedQuotes
   const pageRecognizingCount = pageQuotes.filter(isQuoteRecognizing).length
   const needsRecognitionClock = pageQuotes.some((quote) => isQuoteRecognizing(quote) && quote.recognitionStartedAt)
-  const listSort = useMemo(() => (sortField ? { field: sortField, direction: sortDirection } : null), [sortField, sortDirection])
+  const listSort = sorts[0] ?? null
   const { tableRef, onTableScroll, persistNow } = useWorkspaceListViewPersistence(
     'quotation',
-    { page, pageSize, query, status, scope, filters: columnFilters, sort: listSort, selectedIds: [...selectedQuoteIds] },
+    { page, pageSize, query, status, scope, filters: columnFilters, filterLogic, sorts, sort: listSort, selectedIds: [...selectedQuoteIds] },
     { scrollLeft: initialListView.scrollLeft, scrollTop: initialListView.scrollTop },
     !quoteListLoading,
     listPageVerticalScroll,
@@ -171,7 +172,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000)
     return () => window.clearInterval(timer)
   }, [needsRecognitionClock])
-  useResetPageWhenFiltersChange({ query, status, scope, filters: columnFilters, sort: listSort, pageSize }, resetListPage)
+  useResetPageWhenFiltersChange({ query, status, scope, filters: columnFilters, filterLogic, sorts, sort: listSort, pageSize }, resetListPage)
   useEffect(() => {
     if (quoteListLoading) return
     if (page > pageCount) setPage(pageCount)
@@ -290,18 +291,19 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
       />
     <section className={listLayout.section}>
       <div className="shrink-0">
-      <WorkspaceToolbar placeholder="搜索记录 ID、旧系统ID、SKU、客户名称、产品描述、款式或材质；多个关键词用空格分隔" query={query} onQueryChange={setQuery} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setStatus('all'); setColumnFilters([]); setSortField(''); setSortDirection('asc') }} action={<QuoteListControls compact columnOrder={columnOrder.filter((id) => availableColumnIds.includes(id))} visibleColumnIds={visibleColumnIds.filter((id) => availableColumnIds.includes(id))} onToggleColumn={toggleColumn} onReorderColumns={reorderColumns} onResetColumns={resetColumns} />}
+      <WorkspaceToolbar placeholder="搜索记录 ID、旧系统ID、SKU、客户名称、产品描述、款式或材质；多个关键词用空格分隔" query={query} onQueryChange={setQuery} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setStatus('all'); setColumnFilters([]); setFilterLogic('and'); setSorts([]) }} action={<QuoteListControls compact columnOrder={columnOrder.filter((id) => availableColumnIds.includes(id))} visibleColumnIds={visibleColumnIds.filter((id) => availableColumnIds.includes(id))} onToggleColumn={toggleColumn} onReorderColumns={reorderColumns} onResetColumns={resetColumns} />}
         leading={<WorkspaceFilterSortControl
           fields={quoteFilterFields}
           filters={columnFilters}
-          sort={sortField ? { field: sortField, direction: sortDirection } : null}
+          filterLogic={filterLogic}
+          sorts={sorts}
           filterMeta={columnFilterFieldMap}
           fieldLabel={(field) => quoteFilterFields.find((item) => item.field === field)?.label ?? field}
           valueLabel={(filter) => columnFilterValueLabel(filter, columnFilterFieldMap.get(filter.field)?.type ?? quoteTableColumns.find((item) => item.id === filter.field)?.type)}
-          onApply={(nextFilters, nextSort) => {
+          onApply={(nextFilters, nextLogic, nextSorts) => {
             setColumnFilters(nextFilters as QuoteListColumnFilter[])
-            setSortField((nextSort?.field as QuoteListColumnFilterField | undefined) ?? '')
-            setSortDirection(nextSort?.direction ?? 'asc')
+            setFilterLogic(nextLogic)
+            setSorts(nextSorts)
           }}
           renderFilterEditor={(args) => <WorkspaceFilterFieldEditor {...args} displayValue={args.field === 'orderStatus' ? displayContractStatus : undefined} />}
         />}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { columnFilterSqlConditions, loadSelectColumnFilterFields, parseColumnFilters, fieldTypesFromExpressions } from './list-column-filters.js'
+import { columnFilterSqlConditions, joinColumnFilterSqlConditions, loadSelectColumnFilterFields, parseColumnFilters, parseColumnSortRules, fieldTypesFromExpressions } from './list-column-filters.js'
 import { quoteColumnFilterExpressions } from './quote-list-query.js'
 import { laborColumnFilterExpressions, contractColumnFilterExpressions } from './labor-list-query.js'
 import { productionColumnFilterExpressions } from './production-order-list-query.js'
@@ -38,6 +38,51 @@ test('builds dual-select SQL as AND of material and style lists', () => {
   assert.match(sql[0]!, / = ANY\(\$1::text\[\]\) AND /)
   assert.match(sql[0]!, / = ANY\(\$2::text\[\]\)/)
   assert.deepEqual(values, [['S925', '10K'], ['戒指']])
+})
+
+test('joins column filter conditions with explicit OR logic as one grouped predicate', () => {
+  const expressions = {
+    status: { expression: 'status', type: 'select' as const, options: ['待处理', '已完成'] },
+    sku: { expression: 'sku', type: 'text' as const },
+  }
+  const values: unknown[] = []
+  const addValue = (value: string | string[]) => {
+    values.push(value)
+    return `$${values.length}`
+  }
+  const condition = joinColumnFilterSqlConditions(
+    [{ field: 'status', values: ['已完成'] }, { field: 'sku', values: ['ABC'] }],
+    expressions,
+    addValue,
+    'or',
+  )
+  assert.equal(condition.length, 1)
+  assert.match(condition[0]!, /^\(.+ OR .+\)$/)
+  assert.deepEqual(values, [['已完成'], '%ABC%'])
+})
+
+test('parses multiple sort rules and preserves their priority', () => {
+  const expressions = { createdAt: 'created_at', sku: 'sku', status: 'status' }
+  assert.deepEqual(
+    parseColumnSortRules(
+      JSON.stringify([
+        { field: 'createdAt', direction: 'desc' },
+        { field: 'sku', direction: 'asc' },
+      ]),
+      undefined,
+      undefined,
+      expressions,
+      3,
+    ),
+    [
+      { field: 'createdAt', direction: 'desc' },
+      { field: 'sku', direction: 'asc' },
+    ],
+  )
+  assert.deepEqual(parseColumnSortRules(undefined, 'status', 'asc', expressions, 3), [
+    { field: 'status', direction: 'asc' },
+  ])
+  assert.equal(parseColumnSortRules(JSON.stringify([{ field: 'sku', direction: 'asc' }, { field: 'sku', direction: 'desc' }]), undefined, undefined, expressions, 3), null)
 })
 
 test('treats dual-select empty as both material and style blank', () => {

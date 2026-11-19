@@ -3,7 +3,8 @@ import {
   WORKSPACE_PAGE_SIZES,
   workspaceListSearchParams,
   type WorkspaceColumnFilter,
-  type WorkspaceSort,
+  type WorkspaceFilterLogic,
+  type WorkspaceSortRule,
 } from './workspaceListModel'
 
 export type WorkspaceListViewKey = 'quotation' | 'labor' | 'contract' | 'production'
@@ -16,14 +17,17 @@ export type WorkspaceListViewState = {
   category?: string
   scope?: string
   filters: WorkspaceColumnFilter[]
-  sort: WorkspaceSort | null
+  filterLogic?: WorkspaceFilterLogic
+  sorts?: WorkspaceSortRule[]
+  /** @deprecated Use sorts. Kept for older consumers and saved-state tests. */
+  sort: WorkspaceSortRule | null
   scrollLeft: number
   scrollTop: number
   selectedIds: string[]
 }
 
 const STORAGE_PREFIX = 'aibj.workspace-list-view.v1.'
-const LIST_SEARCH_KEYS = ['page', 'pageSize', 'query', 'status', 'category', 'scope', 'columnFilters', 'sortField', 'sortDirection'] as const
+const LIST_SEARCH_KEYS = ['page', 'pageSize', 'query', 'status', 'category', 'scope', 'columnFilters', 'columnFilterLogic', 'sortRules', 'sortField', 'sortDirection'] as const
 const memoryStore = new Map<string, string>()
 
 export function emptyWorkspaceListView(defaults?: Partial<Pick<WorkspaceListViewState, 'status' | 'pageSize'>>): WorkspaceListViewState {
@@ -35,6 +39,8 @@ export function emptyWorkspaceListView(defaults?: Partial<Pick<WorkspaceListView
     status: defaults?.status ?? '',
     category: '',
     filters: [],
+    filterLogic: 'and',
+    sorts: [],
     sort: null,
     scrollLeft: 0,
     scrollTop: 0,
@@ -77,9 +83,22 @@ function parsePageSize(value: unknown, fallback: number) {
   return (WORKSPACE_PAGE_SIZES as readonly number[]).includes(parsed) ? parsed : fallback
 }
 
-function parseSort(field: unknown, direction: unknown): WorkspaceSort | null {
+function parseSort(field: unknown, direction: unknown): WorkspaceSortRule | null {
   if (typeof field !== 'string' || !field.trim()) return null
   return { field, direction: direction === 'desc' ? 'desc' : 'asc' }
+}
+
+function parseSorts(raw: unknown): WorkspaceSortRule[] {
+  if (!Array.isArray(raw)) return []
+  const seen = new Set<string>()
+  return raw.flatMap((item): WorkspaceSortRule[] => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return []
+    const record = item as Record<string, unknown>
+    const sort = parseSort(record.field, record.direction)
+    if (!sort || seen.has(sort.field)) return []
+    seen.add(sort.field)
+    return [sort]
+  }).slice(0, 3)
 }
 
 function parseScroll(value: unknown) {
@@ -193,6 +212,12 @@ export function handleWorkspaceRowKeyDown(
 export function parseWorkspaceListViewState(raw: unknown, fallback: WorkspaceListViewState): WorkspaceListViewState {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fallback
   const record = raw as Record<string, unknown>
+  const fallbackSorts = fallback.sorts ?? (fallback.sort ? [fallback.sort] : [])
+  const sorts = 'sorts' in record
+    ? parseSorts(record.sorts)
+    : 'sort' in record
+      ? parseSorts([record.sort])
+      : fallbackSorts
   return {
     page: parsePositiveInt(record.page, fallback.page),
     pageSize: parsePageSize(record.pageSize, fallback.pageSize),
@@ -201,7 +226,9 @@ export function parseWorkspaceListViewState(raw: unknown, fallback: WorkspaceLis
     category: typeof record.category === 'string' ? record.category : fallback.category,
     ...(typeof record.scope === 'string' ? { scope: record.scope === 'test' ? 'test' : '' } : fallback.scope !== undefined ? { scope: fallback.scope } : {}),
     filters: Array.isArray(record.filters) ? parseWorkspaceColumnFilters(record.filters) : fallback.filters,
-    sort: 'sort' in record ? parseSort((record.sort as { field?: unknown } | null)?.field, (record.sort as { direction?: unknown } | null)?.direction) : fallback.sort,
+    filterLogic: record.filterLogic === 'or' ? 'or' : record.filterLogic === 'and' ? 'and' : fallback.filterLogic ?? 'and',
+    sorts,
+    sort: sorts[0] ?? null,
     scrollLeft: parseScroll(record.scrollLeft),
     scrollTop: parseScroll(record.scrollTop),
     selectedIds: 'selectedIds' in record ? parseWorkspaceSelectedIds(record.selectedIds) : fallback.selectedIds,
@@ -219,6 +246,14 @@ export function parseWorkspaceListViewSearch(search: string, fallback: Workspace
       filters = fallback.filters
     }
   }
+  const fallbackSorts = fallback.sorts ?? (fallback.sort ? [fallback.sort] : [])
+  const sorts = params.has('sortRules')
+    ? (() => {
+      try { return parseSorts(JSON.parse(params.get('sortRules') ?? '[]') as unknown) } catch { return fallbackSorts }
+    })()
+    : params.has('sortField')
+      ? parseSorts([parseSort(params.get('sortField'), params.get('sortDirection'))])
+      : fallbackSorts
   return {
     page: parsePositiveInt(params.get('page'), fallback.page),
     pageSize: parsePageSize(params.get('pageSize'), fallback.pageSize),
@@ -227,7 +262,9 @@ export function parseWorkspaceListViewSearch(search: string, fallback: Workspace
     category: params.has('category') ? (params.get('category') ?? '') : fallback.category,
     ...(params.has('scope') || fallback.scope !== undefined ? { scope: params.get('scope') === 'test' ? 'test' : '' } : {}),
     filters,
-    sort: params.has('sortField') ? parseSort(params.get('sortField'), params.get('sortDirection')) : fallback.sort,
+    filterLogic: params.get('columnFilterLogic') === 'or' ? 'or' : params.get('columnFilterLogic') === 'and' ? 'and' : fallback.filterLogic ?? 'and',
+    sorts,
+    sort: sorts[0] ?? null,
     scrollLeft: fallback.scrollLeft,
     scrollTop: fallback.scrollTop,
     selectedIds: fallback.selectedIds,
@@ -270,7 +307,7 @@ export function readWorkspaceListView(key: WorkspaceListViewKey, fallback: Works
 }
 
 function persistableWorkspaceListView(key: WorkspaceListViewKey, state: WorkspaceListViewState): WorkspaceListViewState {
-  return key === 'production' ? { ...state, query: '', filters: [], sort: null, page: 1, selectedIds: [], scrollTop: 0 } : state
+  return key === 'production' ? { ...state, query: '', filters: [], filterLogic: 'and', sorts: [], sort: null, page: 1, selectedIds: [], scrollTop: 0 } : state
 }
 
 export function writeWorkspaceListView(key: WorkspaceListViewKey, state: WorkspaceListViewState) {
@@ -285,7 +322,7 @@ export function resolveWorkspaceListView(key: WorkspaceListViewKey, search: stri
   return (next.scope || '') !== (stored.scope || '') ? { ...next, selectedIds: [] } : next
 }
 
-export function workspaceListViewReturnTo(pathname: string, state: Pick<WorkspaceListViewState, 'page' | 'pageSize' | 'query' | 'status' | 'category' | 'scope' | 'filters' | 'sort'>): string {
+export function workspaceListViewReturnTo(pathname: string, state: Pick<WorkspaceListViewState, 'page' | 'pageSize' | 'query' | 'status' | 'category' | 'scope' | 'filters' | 'filterLogic' | 'sorts' | 'sort'>): string {
   const query = workspaceListSearchParams({
     page: state.page,
     pageSize: state.pageSize,
@@ -294,7 +331,8 @@ export function workspaceListViewReturnTo(pathname: string, state: Pick<Workspac
     category: state.category,
     scope: state.scope,
     filters: state.filters,
-    sort: state.sort,
+    filterLogic: state.filterLogic ?? 'and',
+    sorts: state.sorts ?? (state.sort ? [state.sort] : []),
   }).toString()
   return query ? `${pathname}?${query}` : pathname
 }
@@ -311,20 +349,21 @@ export function clearWorkspaceListViewStore() {
   }
 }
 
-export function workspaceListFilterKey(view: Pick<WorkspaceListViewState, 'query' | 'status' | 'category' | 'scope' | 'filters' | 'sort' | 'pageSize'>) {
+export function workspaceListFilterKey(view: Pick<WorkspaceListViewState, 'query' | 'status' | 'category' | 'scope' | 'filters' | 'filterLogic' | 'sorts' | 'sort' | 'pageSize'>) {
   return JSON.stringify({
     query: view.query,
     status: view.status,
     category: view.category,
     ...(view.scope ? { scope: view.scope } : {}),
     filters: view.filters,
-    sort: view.sort,
+    filterLogic: view.filterLogic ?? 'and',
+    sorts: view.sorts ?? (view.sort ? [view.sort] : []),
     pageSize: view.pageSize,
   })
 }
 
 export function useResetPageWhenFiltersChange(
-  view: Pick<WorkspaceListViewState, 'query' | 'status' | 'category' | 'scope' | 'filters' | 'sort' | 'pageSize'>,
+  view: Pick<WorkspaceListViewState, 'query' | 'status' | 'category' | 'scope' | 'filters' | 'filterLogic' | 'sorts' | 'sort' | 'pageSize'>,
   resetPage: () => void,
 ) {
   const filterKey = workspaceListFilterKey(view)
@@ -355,7 +394,7 @@ export function useWorkspaceListViewPersistence(
   const selectedIdsKey = view.selectedIds.join('\u0001')
   useEffect(() => {
     writeWorkspaceListView(key, snapshotRef.current)
-  }, [key, selectedIdsKey, view.page, view.pageSize, view.query, view.status, view.category, view.scope, view.filters, view.sort])
+  }, [key, selectedIdsKey, view.page, view.pageSize, view.query, view.status, view.category, view.scope, view.filters, view.filterLogic, view.sorts])
 
   useEffect(() => {
     return () => {

@@ -10,7 +10,9 @@ export type WorkspaceField = {
   width?: number
 }
 
+export type WorkspaceFilterLogic = 'and' | 'or'
 export type WorkspaceSort = { field: string; direction: 'asc' | 'desc' }
+export type WorkspaceSortRule = WorkspaceSort
 export type WorkspaceDateOperator = QuoteListColumnDateOperator
 export type WorkspaceColumnFilter = { field: string; values: string[]; secondaryValues?: string[]; empty?: 'empty' | 'not_empty'; operator?: WorkspaceDateOperator | QuoteListColumnNumberOperator }
 export type WorkspaceColumnFilterMeta = { field: string; type: 'select' | 'text' | 'date' | 'number' | 'image' | 'materialStyle' | 'dualSelect'; options: string[]; secondaryOptions?: string[] }
@@ -101,6 +103,9 @@ export function workspaceListSearchParams(input: {
   category?: string
   scope?: string
   filters?: WorkspaceColumnFilter[]
+  filterLogic?: WorkspaceFilterLogic
+  sorts?: readonly WorkspaceSortRule[]
+  /** @deprecated Use sorts. Kept while old saved links and callers migrate. */
   sort?: WorkspaceSort | null
   cursor?: WorkspaceListTimeCursor | null
 }) {
@@ -110,9 +115,14 @@ export function workspaceListSearchParams(input: {
   if (input.scope === 'test') params.set('scope', 'test')
   if (input.query?.trim()) params.set('query', input.query.trim())
   if (input.filters?.length) params.set('columnFilters', JSON.stringify(input.filters))
-  if (input.sort) {
-    params.set('sortField', input.sort.field)
-    params.set('sortDirection', input.sort.direction)
+  if (input.filterLogic === 'or' && input.filters?.length) params.set('columnFilterLogic', 'or')
+  const sorts = input.sorts ?? (input.sort ? [input.sort] : [])
+  if (sorts.length) {
+    params.set('sortRules', JSON.stringify(sorts))
+    // Keep the first rule in the old shape so older endpoints still receive
+    // a useful single-column ordering during the migration.
+    params.set('sortField', sorts[0]!.field)
+    params.set('sortDirection', sorts[0]!.direction)
   }
   if (input.cursor?.afterCreatedAt && input.cursor.afterId) {
     params.set('afterCreatedAt', input.cursor.afterCreatedAt)

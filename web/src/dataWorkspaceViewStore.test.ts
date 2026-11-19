@@ -46,6 +46,8 @@ test('unique view names keep 表格 then 表格 2', () => {
 test('cloned view state does not share filter arrays', () => {
   const original = emptyDataWorkspaceViewState()
   original.columnFilters.push({ field: '石头形状', values: ['椭圆'] })
+  original.filterLogic = 'or'
+  original.sorts.push({ field: '单价(CNY)', direction: 'desc' })
   original.hiddenColumns.push('图片')
   original.groupField = '石头材质'
   original.duplicateKeyFields.push('石头材质', '石头规格')
@@ -58,6 +60,8 @@ test('cloned view state does not share filter arrays', () => {
   assert.deepEqual(cloned.hiddenColumns, ['图片'])
   assert.equal(cloned.groupField, '石头材质')
   assert.deepEqual(cloned.duplicateKeyFields, ['石头材质', '石头规格'])
+  assert.equal(cloned.filterLogic, 'or')
+  assert.deepEqual(cloned.sorts, [{ field: '单价(CNY)', direction: 'desc' }])
 })
 
 test('saved state comparison ignores JSON object key ordering but preserves field ordering', () => {

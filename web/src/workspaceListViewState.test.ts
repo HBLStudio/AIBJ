@@ -30,6 +30,8 @@ const sample = {
   status: '报价审核',
   category: '',
   filters: [{ field: 'materialStyle', values: ['S925'], secondaryValues: ['戒指'] }],
+  filterLogic: 'and' as const,
+  sorts: [{ field: 'submittedAt', direction: 'desc' as const }],
   sort: { field: 'submittedAt', direction: 'desc' as const },
   scrollLeft: 180,
   scrollTop: 64,
@@ -240,7 +242,7 @@ test('production list view snapshots preserve the active category and workflow v
   clearWorkspaceListViewStore()
   const productionView = { ...sample, status: 'cad', category: 'sample_order' }
   writeWorkspaceListView('production', productionView)
-  assert.deepEqual(readWorkspaceListView('production', emptyWorkspaceListView({ status: 'all' })), { ...productionView, query: '', filters: [], sort: null, page: 1, selectedIds: [], scrollTop: 0 })
+  assert.deepEqual(readWorkspaceListView('production', emptyWorkspaceListView({ status: 'all' })), { ...productionView, query: '', filters: [], filterLogic: 'and', sorts: [], sort: null, page: 1, selectedIds: [], scrollTop: 0 })
 
   const returnTo = workspaceListViewReturnTo('/production-orders', productionView)
   const params = new URL(returnTo, 'http://localhost').searchParams

@@ -41,8 +41,8 @@ import {
   workspaceListSearchParams,
   type WorkspaceColumnFilter,
   type WorkspaceListTimeCursor,
-  type WorkspaceSort,
 } from './WorkspaceListControls'
+import type { WorkspaceFilterLogic, WorkspaceSortRule } from './workspaceListModel'
 import { WorkspaceFilterSortControl } from './WorkspaceFilterSortControl'
 import { WorkspaceTableScroller } from './WorkspaceTableScroller'
 import { pinWorkspaceFrozenColumns, workspaceFrozenColumnLefts } from './workspaceStickyColumns'
@@ -97,14 +97,15 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   const columns = useContractTableColumns()
   const { order: columnOrder, visible: visibleFieldIds, frozen: frozenFieldIds } = columns
   const [filters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
-  const [sort, setSort] = useState<WorkspaceSort | null>(initialListView.sort)
+  const [filterLogic, setFilterLogic] = useState<WorkspaceFilterLogic>(initialListView.filterLogic ?? 'and')
+  const [sorts, setSorts] = useState<WorkspaceSortRule[]>(() => initialListView.sorts ?? (initialListView.sort ? [initialListView.sort] : []))
   const [listReloadKey, setListReloadKey] = useState(0)
   const [historyRecord, setHistoryRecord] = useState<ContractListRecord | null>(null)
   const [pageSize, setPageSize] = useState(initialListView.pageSize)
   const [pageCursors, setPageCursors] = useState<Record<number, WorkspaceListTimeCursor>>({})
   const { tableRef, onTableScroll, persistNow } = useWorkspaceListViewPersistence(
     'contract',
-    { page, pageSize, query, status, category, scope, filters, sort, selectedIds: [...selectedIds] },
+    { page, pageSize, query, status, category, scope, filters, filterLogic, sorts, sort: sorts[0] ?? null, selectedIds: [...selectedIds] },
     { scrollLeft: initialListView.scrollLeft, scrollTop: initialListView.scrollTop },
     !loading,
     listPageVerticalScroll,
@@ -115,10 +116,10 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
     setSelectedIds(new Set())
   }, [])
 
-  useResetPageWhenFiltersChange({ query, status, category, filters, sort, pageSize }, resetListPage)
+  useResetPageWhenFiltersChange({ query, status, category, filters, filterLogic, sorts, sort: sorts[0] ?? null, pageSize }, resetListPage)
 
-  const listCursor = !sort && page > 1 ? pageCursors[page] ?? null : null
-  const listUrl = `/api/supplier-contracts?${workspaceListSearchParams({ page, pageSize, query, status, category, scope, filters, sort, cursor: listCursor })}`
+  const listCursor = !sorts.length && page > 1 ? pageCursors[page] ?? null : null
+  const listUrl = `/api/supplier-contracts?${workspaceListSearchParams({ page, pageSize, query, status, category, scope, filters, filterLogic, sorts, cursor: listCursor })}`
   const records = useMemo(() => resultUrl === listUrl ? storedRecords : [], [resultUrl, listUrl, storedRecords])
   const columnFilterFields = useMemo(() => resultUrl === listUrl ? storedColumnFilterFields : [], [resultUrl, listUrl, storedColumnFilterFields])
   const summary = resultUrl === listUrl ? storedSummary : { total: 0, byStatus: {} as Record<string, number>, byCategory: undefined }
@@ -151,8 +152,8 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   const locateColumn = useProductionColumnNavigation(tableRef, visibleColumns.map((field) => field.id), (id) => columns.setVisible((current) => current.includes(id) ? current : [...current, id]), records.map((record) => record.id))
   const pageIds = useMemo(() => records.map((record) => record.id), [records])
   const idsUrl = useMemo(
-    () => workspaceListIdsUrl(`/api/supplier-contracts?${workspaceListSearchParams({ page, pageSize, query, status, category, scope, filters, sort }).toString()}`),
-    [category, scope, filters, page, pageSize, query, sort, status],
+    () => workspaceListIdsUrl(`/api/supplier-contracts?${workspaceListSearchParams({ page, pageSize, query, status, category, scope, filters, filterLogic, sorts }).toString()}`),
+    [category, scope, filters, filterLogic, page, pageSize, query, sorts, status],
   )
   const headerSelection = useWorkspaceHeaderSelection({
     pageIds,
@@ -237,15 +238,16 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
     />
     <section className={listLayout.section}>
       <div className="shrink-0">
-      <WorkspaceToolbar placeholder="搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔" query={query} onQueryChange={setQuery} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setStatus(''); setCategory(''); setFilters([]); setSort(null); setListReloadKey((value) => value + 1) }} action={<WorkspaceFieldControls fields={contractFields} columnOrder={availableColumnOrder} visibleFieldIds={visibleFieldIds} frozenFieldIds={frozenFieldIds} onToggle={columns.toggle} onToggleFrozen={columns.toggleFrozen} onLocate={locateColumn} onReorder={columns.reorder} onReset={columns.reset} />}
+      <WorkspaceToolbar placeholder="搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔" query={query} onQueryChange={setQuery} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setStatus(''); setCategory(''); setFilters([]); setFilterLogic('and'); setSorts([]); setListReloadKey((value) => value + 1) }} action={<WorkspaceFieldControls fields={contractFields} columnOrder={availableColumnOrder} visibleFieldIds={visibleFieldIds} frozenFieldIds={frozenFieldIds} onToggle={columns.toggle} onToggleFrozen={columns.toggleFrozen} onLocate={locateColumn} onReorder={columns.reorder} onReset={columns.reset} />}
         leading={<WorkspaceFilterSortControl
           fields={contractFields.map((field) => ({ field: field.id, label: field.label }))}
           filters={filters}
-          sort={sort}
+          filterLogic={filterLogic}
+          sorts={sorts}
           filterMeta={filterMetaById}
           fieldLabel={(field) => contractFieldById.get(field)?.label ?? field}
           valueLabel={(filter) => columnFilterValueLabel(filter, filterMetaById.get(filter.field)?.type)}
-          onApply={(nextFilters, nextSort) => { setFilters(nextFilters); setSort(nextSort) }}
+          onApply={(nextFilters, nextLogic, nextSorts) => { setFilters(nextFilters); setFilterLogic(nextLogic); setSorts(nextSorts) }}
         />}
       />
       <WorkspaceBatchBar label="批量供应商合同操作">

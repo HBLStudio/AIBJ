@@ -11,20 +11,20 @@ import {
 import { isStoneSpecificationDimensionField, STONE_SPECIFICATION_DIMENSION_FIELDS } from '../../shared/stone-specification.js'
 import { DATA_WORKSPACE_DUPLICATE_COLUMN, DATA_WORKSPACE_DUPLICATE_MARK, isDataWorkspaceDuplicateColumn, isReferenceImageField, isReferenceNumericField } from '../../shared/reference-field-types.js'
 import { withDataWorkspaceDuplicateColumn } from '../../shared/data-workspace-duplicate.js'
-import { duplicateColumnFilters, referenceDuplicateJoin } from './reference-data-duplicate.js'
+import { referenceDuplicateJoin } from './reference-data-duplicate.js'
 import {
   orderedReferenceColumns,
   referencePayloadFields,
   withReferenceAuditColumns,
 } from '../../shared/reference-data-fields.js'
-import { referenceColumnFilters, referenceFilterKeys, type ReferenceColumnFilter } from './quote-reference-filters.js'
+import { referenceFilterKeys, type ReferenceColumnFilter } from './quote-reference-filters.js'
 import { referenceTableFilterFields } from './quote-reference-filter-fields.js'
 import {
   loadReferenceUserNames,
-  payloadColumnFilters,
-  referenceAuditColumnFilters,
   referenceAuditSortExpression,
 } from './reference-data-audit.js'
+import { referenceColumnFilterSql, type ReferenceColumnFilterLogic } from './reference-column-filter-sql.js'
+import type { ReferenceSortRule } from './reference-filters.js'
 import { ReferenceDataError } from './reference-data-error.js'
 import { overlayStoneListImages } from './stone-shape-catalog.js'
 import { stoneSpecificationDimensionNumberSql, stoneSpecificationDimensionTextSql } from './reference-stone-specification.js'
@@ -55,6 +55,8 @@ export type ReferenceDataListQuery = {
   filterField?: string | null
   filterValue?: string | null
   columnFilters?: ReferenceColumnFilter[]
+  columnFilterLogic?: ReferenceColumnFilterLogic
+  sortRules?: ReferenceSortRule[]
   sortField?: string | null
   sortDirection?: string | null
   groupField?: string | null
@@ -135,7 +137,7 @@ function fieldOrderExpression(
 
 function listOrderClause(
   category: string,
-  query: Pick<ReferenceDataListQuery, 'groupField' | 'sortField' | 'sortDirection' | 'duplicateKeyFields'>,
+  query: Pick<ReferenceDataListQuery, 'groupField' | 'sortField' | 'sortDirection' | 'sortRules' | 'duplicateKeyFields'>,
   startIndex: number,
   duplicateSortSql?: string | null,
 ) {
@@ -147,17 +149,22 @@ function listOrderClause(
     parts.push(expression.sql)
     values.push(...expression.values)
   }
-  const sortField = query.sortField?.trim() ?? ''
+  const userSorts = query.sortRules !== undefined
+    ? query.sortRules
+    : query.sortField?.trim()
+      ? [{ field: query.sortField.trim(), direction: query.sortDirection === 'asc' ? 'asc' as const : 'desc' as const }]
+      : []
+  const sortFields = new Set(userSorts.map((rule) => rule.field.trim()))
   const duplicateFields = [...new Set((query.duplicateKeyFields ?? []).map((field) => field.trim()).filter(Boolean))]
   if (duplicateFields.length) {
     for (const field of duplicateFields) {
-      if (field !== sortField) push(field, 'asc')
+      if (!sortFields.has(field)) push(field, 'asc')
     }
   } else {
     const groupField = query.groupField?.trim() ?? ''
-    if (groupField && groupField !== sortField) push(groupField, 'asc')
+    if (groupField && !sortFields.has(groupField)) push(groupField, 'asc')
   }
-  if (sortField) push(sortField, query.sortDirection)
+  for (const rule of userSorts) push(rule.field, rule.direction)
   parts.push(category === EXCHANGE_RATE_CATEGORY ? 'business_id DESC NULLS LAST, id' : 'business_id NULLS LAST, id')
   return { sql: parts.join(', '), values }
 }
@@ -212,13 +219,18 @@ export async function listReferenceDataRecords(
   if (category === EXCHANGE_RATE_CATEGORY) pool = exchangeRateWorkspaceReader(pool)
   const search = searchFilter(query.search, 2)
   const fieldFilter = fieldContainsFilter(category, query.filterField, query.filterValue, 2 + search.values.length)
-  const columnFilter = referenceColumnFilters(category, null, payloadColumnFilters(query.columnFilters), 2 + search.values.length + fieldFilter.values.length)
-  const auditFilter = referenceAuditColumnFilters(query.columnFilters, 2 + search.values.length + fieldFilter.values.length + columnFilter.values.length)
-  const syncSql = syncStatusSql(query.syncStatus)
   const duplicate = referenceDuplicateJoin(category, query.duplicateKeyFields ?? [])
-  const duplicateFilter = duplicateColumnFilters(query.columnFilters, duplicate.isDuplicateSql)
-  const filterSql = `${search.sql}${fieldFilter.sql}${columnFilter.sql}${auditFilter.sql}${syncSql}${duplicateFilter}`
-  const filterValues = [...search.values, ...fieldFilter.values, ...columnFilter.values, ...auditFilter.values]
+  const columnFilter = referenceColumnFilterSql(
+    category,
+    null,
+    query.columnFilters,
+    2 + search.values.length + fieldFilter.values.length,
+    duplicate.isDuplicateSql,
+    query.columnFilterLogic ?? 'and',
+  )
+  const syncSql = syncStatusSql(query.syncStatus)
+  const filterSql = `${search.sql}${fieldFilter.sql}${columnFilter.sql}${syncSql}`
+  const filterValues = [...search.values, ...fieldFilter.values, ...columnFilter.values]
   const sort = listOrderClause(category, query, 2 + filterValues.length, duplicate.cte ? duplicate.isDuplicateSql : null)
   const fromSql = `FROM reference_records
       ${duplicate.join}
@@ -273,6 +285,7 @@ export async function listReferenceDataRecords(
       `${optionSearch.sql}${optionFieldFilter.sql}${syncSql}`,
       [...optionSearch.values, ...optionFieldFilter.values],
       query.columnFilters ?? [],
+      query.columnFilterLogic ?? 'and',
     )
     : []
   return {

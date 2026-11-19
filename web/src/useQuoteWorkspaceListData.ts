@@ -6,6 +6,7 @@ import { connectQuoteEventStream } from './quoteEvents'
 import { withWorkspaceRecordScope } from './workspaceRecordScope'
 import type { QuoteRow } from './quoteTypes'
 import type { QuoteListColumnFilter, QuoteListColumnFilterField, QuoteListColumnFilterMeta } from './QuoteListColumnFilter'
+import type { WorkspaceFilterLogic, WorkspaceSortRule } from './workspaceListModel'
 
 export type QuoteWorkspaceSummary = {
   all: number
@@ -40,8 +41,8 @@ export function useQuoteWorkspaceListData({
   status,
   scope = '',
   columnFilters,
-  sortField,
-  sortDirection,
+  filterLogic,
+  sorts,
   setSelectedQuoteIds,
 }: {
   page: number
@@ -50,8 +51,8 @@ export function useQuoteWorkspaceListData({
   status: string
   scope?: string
   columnFilters: QuoteListColumnFilter[]
-  sortField: QuoteListColumnFilterField | ''
-  sortDirection: 'asc' | 'desc'
+  filterLogic: WorkspaceFilterLogic
+  sorts: WorkspaceSortRule[]
   setSelectedQuoteIds: Dispatch<SetStateAction<Set<string>>>
 }) {
   const [quoteRows, setQuoteRows] = useState<QuoteRow[]>([])
@@ -91,11 +92,16 @@ export function useQuoteWorkspaceListData({
     const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), query, status })
     if (scope === 'test') params.set('scope', 'test')
     if (columnFilters.length) params.set('columnFilters', JSON.stringify(columnFilters))
-    if (sortField) params.set('sortField', sortField)
-    if (sortField) params.set('sortDirection', sortDirection)
+    if (filterLogic === 'or' && columnFilters.length) params.set('columnFilterLogic', 'or')
+    if (sorts.length) {
+      params.set('sortRules', JSON.stringify(sorts))
+      params.set('sortField', sorts[0]!.field)
+      params.set('sortDirection', sorts[0]!.direction)
+    }
     return `/api/quotes?${params.toString()}`
-  }, [page, pageSize, query, status, scope, columnFilters, sortField, sortDirection])
+  }, [page, pageSize, query, status, scope, columnFilters, filterLogic, sorts])
 
+  const sortField = (sorts[0]?.field as QuoteListColumnFilterField | undefined) ?? ''
   const listViewRef = useRef({ rows: quoteRows, summary: quoteSummary, status, scope, query, columnFilters, sortField })
   listViewRef.current = { rows: quoteRows, summary: quoteSummary, status, scope, query, columnFilters, sortField }
 

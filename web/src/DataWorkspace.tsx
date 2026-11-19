@@ -65,8 +65,8 @@ export function DataWorkspace() {
   const listQueryKey = JSON.stringify({
     search: viewState.search,
     columnFilters: viewState.columnFilters,
-    sortField: viewState.sortField,
-    sortDirection: viewState.sortDirection,
+    filterLogic: viewState.filterLogic,
+    sorts: viewState.sorts,
     groupField: viewState.groupField,
     syncStatus: viewState.syncStatus,
     duplicateKeyFields: viewState.duplicateKeyFields,
@@ -194,7 +194,7 @@ export function DataWorkspace() {
     ...dataWorkspaceField(column, filterFields),
     label: referenceColumnDisplayLabel(category, column),
   }))
-  const dataFilterFields = fieldControls.map((field) => ({ field: field.id, label: field.label }))
+  const dataFilterFields = fieldControls.map((field) => ({ field: field.id, label: field.label, preserveOrder: true }))
   const dataFilterMeta = useMemo(() => new Map<string, WorkspaceColumnFilterMeta>(fieldControls.map((field) => {
     const detected = filterFields.find((item) => item.label === field.id)
     return [field.id, {
@@ -260,16 +260,19 @@ export function DataWorkspace() {
               compact
               fields={dataFilterFields}
               filters={viewState.columnFilters as WorkspaceColumnFilter[]}
-              sort={viewState.sortField ? { field: viewState.sortField, direction: viewState.sortDirection } : null}
+              filterLogic={viewState.filterLogic}
+              sorts={viewState.sorts}
               group={!viewState.duplicateKeyFields.length ? viewState.groupField : null}
               filterMeta={dataFilterMeta}
               fieldLabel={dataFieldLabel}
               valueLabel={(filter) => columnFilterValueLabel(filter, referenceColumnFilterType(filter.field, filterFields.find((item) => item.label === filter.field)?.type))}
-              onApply={(nextFilters, nextSort) => setViewState((current) => ({
+              onApply={(nextFilters, nextLogic, nextSorts) => setViewState((current) => ({
                 ...current,
                 columnFilters: nextFilters as ReferenceColumnFilter[],
-                sortField: nextSort?.field ?? '',
-                sortDirection: nextSort?.direction ?? 'asc',
+                filterLogic: nextLogic,
+                sorts: nextSorts,
+                sortField: nextSorts[0]?.field ?? '',
+                sortDirection: nextSorts[0]?.direction ?? 'asc',
               }))}
               onClearGroup={() => setViewState((current) => ({ ...current, groupField: '' }))}
             />

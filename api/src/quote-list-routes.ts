@@ -6,7 +6,7 @@ import { getSessionUser } from './feishu-auth.js'
 import { getQuoteScope, quoteScopeCondition, quoteCanCopy, quoteCanDelete } from './quote-access.js'
 import { quoteRowFromDb } from './quote-store.js'
 import { personUnionIdSql } from './quote-store-records.js'
-import { columnFilterSqlConditions, loadSelectColumnFilterFields } from './list-column-filters.js'
+import { joinColumnFilterSqlConditions, loadSelectColumnFilterFields, parseColumnFilterLogic } from './list-column-filters.js'
 import { parseIdsOnly, parseIdsPageSize } from './list-select-ids.js'
 import { beginQuoteListVisibilityRead, loadQuoteSelectionWithAliases } from './quote-list-visibility.js'
 import { quoteAllDefaultOrderSql, quoteListOrdinaryGroupSql, quoteListPinsUrgent, quoteReviewSubmittedAtSql } from './quote-list-order.js'
@@ -21,16 +21,11 @@ import {
   quoteSearchCondition,
   quoteSortExpressions,
   quoteStatusValues,
-  type QuoteColumnFilter,
   type QuoteListQuery,
 } from './quote-list-query.js'
 import { quoteCategorySummarySql, quoteHasProductionOrderSql, quoteOrderStatusSql } from './related-order-status.js'
 import { quoteDesignSalespersonSql } from './quote-design-view.js'
 import { canViewTestRecords, testRecordListSql, testRecordScopeError, testRecordSql } from './test-record-scope.js'
-
-function quoteColumnFilterConditions(filters: QuoteColumnFilter[], addValue: (value: string | string[]) => string) {
-  return columnFilterSqlConditions(filters, quoteColumnFilterExpressions, addValue)
-}
 
 export async function registerQuoteListRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
   app.get<{ Querystring: QuoteListQuery }>('/api/quotes', async (request, reply) => {
@@ -49,6 +44,7 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
     if (!view) return reply.code(400).send({ error: 'invalid_list_view' })
     const columnFilters = parseQuoteColumnFilters(query.columnFilters)
     if (!columnFilters) return reply.code(400).send({ error: 'invalid_quote_column_filters' })
+    const columnFilterLogic = parseColumnFilterLogic(query.columnFilterLogic)
     const conditions = ['q.deleted_at IS NULL']
     const values: Array<string | number | string[]> = []
     const addValue = (value: string | number | string[]) => { values.push(value); return `$${values.length}` }
@@ -76,14 +72,14 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
     if (viewConditions.length) conditions.push(`(${viewConditions.join(` ${view.filterLogic} `)})`)
     const testCountConditions = [...conditions, testRecordSql('q')]
     const testCountValues = [...values]
-    testCountConditions.push(...quoteColumnFilterConditions(columnFilters, (value) => {
+    testCountConditions.push(...joinColumnFilterSqlConditions(columnFilters, quoteColumnFilterExpressions, (value) => {
       testCountValues.push(value)
       return `$${testCountValues.length}`
-    }))
+    }, columnFilterLogic))
     conditions.push(testRecordListSql('q', query.scope))
     const candidateBaseConditions = [...conditions]
     const candidateBaseValues = [...values]
-    conditions.push(...quoteColumnFilterConditions(columnFilters, addValue))
+    conditions.push(...joinColumnFilterSqlConditions(columnFilters, quoteColumnFilterExpressions, addValue, columnFilterLogic))
     const summaryValues = [...values]
     const { listWhere: where, summaryWhere } = buildQuoteStatusWheres(conditions, status, (value) => addValue(value))
     const facetConditions = [...candidateBaseConditions]
@@ -95,8 +91,10 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
       facetValues.push(status)
       facetConditions.push(`q.status = $${facetValues.length}`)
     }
-    const sortField = query.sortField && query.sortField in quoteSortExpressions ? query.sortField as keyof typeof quoteSortExpressions : null
-    if (query.sortField && !sortField) return reply.code(400).send({ error: 'invalid_quote_sort_field' })
+    const sortField = query.sortRules === undefined && query.sortField && query.sortField in quoteSortExpressions
+      ? query.sortField as keyof typeof quoteSortExpressions
+      : null
+    if (query.sortRules === undefined && query.sortField && !sortField) return reply.code(400).send({ error: 'invalid_quote_sort_field' })
     visibilityRead = beginQuoteListVisibilityRead(app, scope, query.scope, request, reply)
     if (parseIdsOnly(query.idsOnly)) {
       const idsPageSize = parseIdsPageSize(query.idsPageSize)
@@ -116,7 +114,11 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
     }
     const listValues = [...values, session.unionId, pageSize, (page - 1) * pageSize]
     const recognitionViewerValue = values.length + 1
-    const sortRules = sortField ? [{ field: sortField, direction: query.sortDirection }] : view.sortRules
+    const sortRules = query.sortRules !== undefined
+      ? view.sortRules
+      : sortField
+        ? [{ field: sortField, direction: query.sortDirection === 'asc' ? 'asc' as const : 'desc' as const }]
+        : view.sortRules
     const sort = sortRules.map((rule) => `${quoteSortExpressions[rule.field]} ${rule.direction === 'asc' ? 'ASC' : 'DESC'} NULLS LAST`)
     if (quoteListPinsUrgent({ hasQuoterRole: scope.hasQuoterRole, hasExplicitSort: sort.length > 0, status: query.status })) {
       sort.push(`${quoteListOrdinaryGroupSql()} ASC`)
@@ -198,6 +200,7 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
       columnFilters,
       baseConditions: facetConditions,
       baseValues: facetValues,
+      columnFilterLogic,
     })
     const testCount = canViewTestRecords(session.unionId)
       ? pool.query<{ test_total: string }>(`SELECT COUNT(*)::text AS test_total FROM quotes q WHERE ${testCountConditions.join(' AND ')}`, testCountValues)

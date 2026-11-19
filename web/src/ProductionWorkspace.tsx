@@ -74,8 +74,8 @@ import {
   WorkspaceToolbar,
   workspaceListSearchParams,
   type WorkspaceColumnFilter,
-  type WorkspaceSort,
 } from './WorkspaceListControls'
+import type { WorkspaceFilterLogic, WorkspaceSortRule } from './workspaceListModel'
 import {
   emptyWorkspaceListView,
   resolveWorkspaceListView,
@@ -141,9 +141,10 @@ function DesktopProductionWorkspace({
   const columns = useProductionViewColumns(currentUnionId, activePersonalViewId !== null)
   const { order: columnOrder, setOrder: setColumnOrder, visible: visibleFieldIds, setVisible: setVisibleFieldIds, frozen: frozenFieldIds, setFrozen: setFrozenFieldIds, columnWidths } = columns
   const [storedFilters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
-  const [storedSort, setSort] = useState<WorkspaceSort | null>(initialListView.sort)
+  const [storedFilterLogic, setFilterLogic] = useState<WorkspaceFilterLogic>(initialListView.filterLogic ?? 'and')
+  const [storedSorts, setSorts] = useState<WorkspaceSortRule[]>(() => initialListView.sorts ?? (initialListView.sort ? [initialListView.sort] : []))
   const listQuery = useProductionListQuery((previous) => {
-    const conditions = productionListConditions(storedFilters, storedSort, previous?.permissions, roleCodes)
+    const conditions = productionListConditions(storedFilters, storedFilterLogic, storedSorts, previous?.permissions, roleCodes)
     const params = workspaceListSearchParams({ page, pageSize, query, scope, status: view, ...conditions })
     params.set('view', view)
     if (activePersonalViewId !== null) params.set('sortScope', 'personal')
@@ -160,18 +161,18 @@ function DesktopProductionWorkspace({
   const availableFields = useMemo(() => productionAvailableFields(canSeeSupplier, canSeeConfirmedLaborFee, canUseSameOwnerFields), [canSeeSupplier, canSeeConfirmedLaborFee, canUseSameOwnerFields])
   const availableFieldIds = useMemo(() => new Set(availableFields.map((field) => field.id)), [availableFields])
   const availableColumnOrder = useMemo(() => pinWorkspaceFrozenColumns(columnOrder.filter((id) => availableFieldIds.has(id)), frozenFieldIds), [columnOrder, availableFieldIds, frozenFieldIds])
-  const { filters, sort } = useMemo(() => productionListConditions(storedFilters, storedSort, data?.permissions, roleCodes), [storedFilters, storedSort, data?.permissions, roleCodes])
+  const { filters, filterLogic, sorts } = useMemo(() => productionListConditions(storedFilters, storedFilterLogic, storedSorts, data?.permissions, roleCodes), [storedFilters, storedFilterLogic, storedSorts, data?.permissions, roleCodes])
 
   const { tableRef, onTableScroll } = useWorkspaceListViewPersistence(
     'production',
-    { page, pageSize, query, status: view, category, scope, filters, sort, selectedIds: [...selectedIds] },
+    { page, pageSize, query, status: view, category, scope, filters, filterLogic, sorts, sort: sorts[0] ?? null, selectedIds: [...selectedIds] },
     { scrollLeft: initialListView.scrollLeft, scrollTop: initialListView.scrollTop },
     !loading,
     listPageVerticalScroll,
   )
 
   const resetListPage = useMemo(() => () => { setPage(1) }, [])
-  useResetPageWhenFiltersChange({ query, status: `${view}:${category}`, scope, filters, sort, pageSize }, resetListPage)
+  useResetPageWhenFiltersChange({ query, status: `${view}:${category}`, scope, filters, filterLogic, sorts, sort: sorts[0] ?? null, pageSize }, resetListPage)
 
   const records = useMemo(() => listQuery.hasCurrentResult ? data?.records ?? [] : [], [data, listQuery.hasCurrentResult])
   const comments = useProductionComments(currentUnionId, records)
@@ -180,7 +181,7 @@ function DesktopProductionWorkspace({
   const transition = useProductionDraftTransition(editing)
   useProductionNotificationNavigation(next => transition.request(() => {
     testScope.change(false)
-    setQuery(next.query); setView('all'); setCategory(''); setFilters([]); setSort(null); setPage(1); setSelectedIds(new Set()); setActivePersonalViewId(null)
+    setQuery(next.query); setView('all'); setCategory(''); setFilters([]); setFilterLogic('and'); setSorts([]); setPage(1); setSelectedIds(new Set()); setActivePersonalViewId(null)
   }))
   const leaveWarning = useUnsavedChangesWarning(editing.hasUnsaved)
   const [actionRecord, setActionRecord] = useState<{ record: ProductionListRecord; task: ProductionRowTask } | null>(null)
@@ -200,14 +201,14 @@ function DesktopProductionWorkspace({
   const visibleColumnIds = useMemo(() => availableColumnOrder.filter((id) => visibleFieldIds.includes(id)), [availableColumnOrder, visibleFieldIds])
   const navigationRecordIds = useMemo(() => records.map((record) => record.id), [records])
   const locateColumn = useProductionColumnNavigation(tableRef, visibleColumnIds, (id) => setVisibleFieldIds((current) => current.includes(id) ? current : [...current, id]), navigationRecordIds)
-  const issueNavigation = useProductionIssueNavigation({ records, loading, error, allowedFields: availableFields.map((field) => field.id), locate: locateColumn, search: (id) => { setQuery(id); setView('all'); setCategory(''); setFilters([]); setSort(null); setPage(1) } })
-  const savedViewState: ProductionViewState = { order: columnOrder, visible: visibleFieldIds, frozen: frozenFieldIds, widths: columnWidths.widths, query, status: view, category, filters, sort, pageSize }
+  const issueNavigation = useProductionIssueNavigation({ records, loading, error, allowedFields: availableFields.map((field) => field.id), locate: locateColumn, search: (id) => { setQuery(id); setView('all'); setCategory(''); setFilters([]); setFilterLogic('and'); setSorts([]); setPage(1) } })
+  const savedViewState: ProductionViewState = { order: columnOrder, visible: visibleFieldIds, frozen: frozenFieldIds, widths: columnWidths.widths, query, status: view, category, filters, filterLogic, sorts, sort: sorts[0] ?? null, pageSize }
   const applySavedView = (next: ProductionViewState) => {
     testScope.change(false)
     columns.applyPersonal(next)
-    setQuery(next.query); setView(next.status); setCategory(next.category); setFilters(next.filters); setSort(next.sort); setPageSize(next.pageSize); setPage(1); setSelectedIds(new Set())
+    setQuery(next.query); setView(next.status); setCategory(next.category); setFilters(next.filters); setFilterLogic(next.filterLogic); setSorts(next.sorts); setPageSize(next.pageSize); setPage(1); setSelectedIds(new Set())
   }
-  const selectPublicView = () => { setActivePersonalViewId(null); setQuery(''); setFilters([]); setSort(null); setPage(1); setSelectedIds(new Set()) }
+  const selectPublicView = () => { setActivePersonalViewId(null); setQuery(''); setFilters([]); setFilterLogic('and'); setSorts([]); setPage(1); setSelectedIds(new Set()) }
   const orderedFrozenFieldIds = useMemo(() => frozenFieldIds.filter((id) => availableFieldIds.has(id)), [frozenFieldIds, availableFieldIds])
   const hasCustomFrozenFieldSelection = frozenFieldIds.length !== defaultProductionFrozenFieldIds.length || defaultProductionFrozenFieldIds.some((id) => !frozenFieldIds.includes(id))
   const visibleColumns = useMemo(() => pinWorkspaceFrozenColumns(visibleColumnIds, orderedFrozenFieldIds).map((id) => productionFieldById.get(id)!).filter(Boolean), [visibleColumnIds, orderedFrozenFieldIds])
@@ -269,12 +270,13 @@ function DesktopProductionWorkspace({
             onQueryChange={(value) => { setQuery(value); setPage(1) }}
             status={view}
             onStatusChange={() => undefined}
-            onReset={() => { setQuery(''); setFilters([]); setSort(null); setPage(1) }}
+            onReset={() => { setQuery(''); setFilters([]); setFilterLogic('and'); setSorts([]); setPage(1) }}
             leading={<WorkspaceFilterSortControl
               compact
               fields={productionFilterFields}
               filters={filters}
-              sort={sort}
+              filterLogic={filterLogic}
+              sorts={sorts}
               filterMeta={filterMetaById}
               fieldLabel={(field) => workspaceStatusFilterLabel(field) ?? productionFilterFields.find((item) => item.field === field)?.label ?? field}
               valueLabel={(filter) => columnFilterValueLabel(
@@ -283,7 +285,7 @@ function DesktopProductionWorkspace({
                   : filter,
                 filterMetaById.get(filter.field)?.type,
               )}
-              onApply={(nextFilters, nextSort) => { setFilters(nextFilters); setSort(nextSort) }}
+              onApply={(nextFilters, nextLogic, nextSorts) => { setFilters(nextFilters); setFilterLogic(nextLogic); setSorts(nextSorts) }}
               renderFilterEditor={(args) => <WorkspaceFilterFieldEditor {...args} displayValue={args.field === 'status' ? productionStatusDisplayLabel : args.field === 'orderStatus' ? displayContractStatus : undefined} />}
             />}
             action={<div data-production-onboarding="fields" className="production-field-controls flex items-center gap-2"><WorkspaceFieldControls lockedFieldIds={['status']} fieldClassName={productionColumnHeaderClassName} fields={availableFields} columnOrder={availableColumnOrder} visibleFieldIds={visibleFieldIds} frozenFieldIds={frozenFieldIds} onToggle={toggleColumn} onToggleFrozen={toggleFrozenField} onLocate={locateColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultProductionColumnOrder); setVisibleFieldIds(defaultProductionVisibleFields); setFrozenFieldIds([...defaultProductionFrozenFieldIds]); columnWidths.reset() }} /></div>}

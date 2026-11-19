@@ -2,6 +2,7 @@ import { isProductionView, type ProductionView } from '../../shared/production-o
 import { isProductionCategory, type ProductionCategory } from '../../shared/production-workspace-views'
 import { parseWorkspaceColumnFilters } from './workspaceListViewState'
 import type { WorkspaceColumnFilter, WorkspaceSort } from './WorkspaceListControls'
+import type { WorkspaceFilterLogic, WorkspaceSortRule } from './workspaceListModel'
 import { parseProductionListColumnPreferences } from './productionListColumnPreferences'
 import { parseProductionColumnWidths } from './productionColumnWidths'
 import { defaultProductionColumnOrder, normalizeProductionColumnFilters, productionFieldById } from './productionWorkspaceTypes'
@@ -9,7 +10,7 @@ import { defaultProductionColumnOrder, normalizeProductionColumnFilters, product
 export type ProductionViewState = {
   order: string[]; visible: string[]; frozen: string[]; widths: Record<string, number>
   query: string; status: ProductionView; category: ProductionCategory | ''
-  filters: WorkspaceColumnFilter[]; sort: WorkspaceSort | null; pageSize: number
+  filters: WorkspaceColumnFilter[]; filterLogic: WorkspaceFilterLogic; sorts: WorkspaceSortRule[]; sort: WorkspaceSort | null; pageSize: number
 }
 export type ProductionSavedView = { id: string; name: string; state: ProductionViewState; sortOrder?: number; isDefault?: boolean }
 export const productionSavedViewsKey = (unionId?: string | null) => 'aibj.production-saved-views.v1.' + encodeURIComponent(unionId || 'anonymous')
@@ -18,7 +19,15 @@ export function normalizeProductionView(raw: unknown): ProductionViewState {
   const value = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}
   const visible = Array.isArray(value.visible) ? value.visible.filter((id): id is string => typeof id === 'string') : defaultProductionColumnOrder
   const columns = parseProductionListColumnPreferences(JSON.stringify({ order: value.order, hidden: defaultProductionColumnOrder.filter((id) => !visible.includes(id)), frozen: value.frozen }))
-  const sort = value.sort && typeof value.sort === 'object' ? value.sort as Record<string, unknown> : null
+  const legacySort = value.sort && typeof value.sort === 'object' ? value.sort as Record<string, unknown> : null
+  const rawSorts = Array.isArray(value.sorts) ? value.sorts : legacySort ? [legacySort] : []
+  const sorts = rawSorts.flatMap((item): WorkspaceSortRule[] => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return []
+    const rule = item as Record<string, unknown>
+    if (typeof rule.field !== 'string' || !(productionFieldById.has(rule.field) || rule.field === 'orderStatus')) return []
+    if (rule.direction !== 'asc' && rule.direction !== 'desc') return []
+    return [{ field: rule.field, direction: rule.direction }]
+  }).filter((rule, index, all) => all.findIndex((item) => item.field === rule.field) === index).slice(0, 3)
   return {
     ...columns,
     widths: parseProductionColumnWidths(JSON.stringify(value.widths)),
@@ -28,7 +37,9 @@ export function normalizeProductionView(raw: unknown): ProductionViewState {
       : typeof value.status === 'string' && isProductionView(value.status) && value.status !== 'todo' ? value.status : 'all',
     category: typeof value.category === 'string' && isProductionCategory(value.category) ? value.category : '',
     filters: normalizeProductionColumnFilters(parseWorkspaceColumnFilters(value.filters).filter((item) => productionFieldById.has(item.field) || item.field === 'orderStatus').slice(0, 50)),
-    sort: sort && typeof sort.field === 'string' && (productionFieldById.has(sort.field) || sort.field === 'orderStatus') && (sort.direction === 'asc' || sort.direction === 'desc') ? { field: sort.field, direction: sort.direction } : null,
+    filterLogic: value.filterLogic === 'or' ? 'or' : 'and',
+    sorts,
+    sort: sorts[0] ?? null,
     pageSize: [10, 20, 50].includes(Number(value.pageSize)) ? Number(value.pageSize) : 10,
   }
 }
@@ -65,5 +76,5 @@ export function productionRolePreset(role: 'sales' | 'order_follower' | 'handoff
       : role === 'handoff'
         ? ['sku', 'image', 'status', 'mabangOrder', 'salesperson', 'handler', 'orderType', 'orderQuantity', 'orderStatus', 'finalConfirmationImages', 'sampleImages', 'sampleResult', 'remark', 'updatedAt']
         : [...defaultProductionColumnOrder]
-  return normalizeProductionView({ order: [...visible, ...defaultProductionColumnOrder], visible, frozen: ['sku', 'image'] })
+  return normalizeProductionView({ order: [...visible, ...defaultProductionColumnOrder], visible, frozen: ['sku', 'image'], filterLogic: 'and', sorts: [] })
 }

@@ -4,6 +4,7 @@ import { parseJsonArray } from '../../shared/json.js'
 export type ColumnFilterType = 'select' | 'text' | 'date' | 'number' | 'image' | 'dualSelect'
 export type ColumnDateOperator = 'equals' | 'before' | 'after' | 'onOrBefore' | 'onOrAfter' | 'between'
 export type ColumnNumberOperator = 'equals' | 'notEquals' | 'greaterThan' | 'greaterOrEqual' | 'lessThan' | 'lessOrEqual' | 'between'
+export type ColumnFilterLogic = 'and' | 'or'
 export type ParsedColumnFilter<Field extends string = string> = {
   field: Field
   values: string[]
@@ -61,11 +62,10 @@ export function parseColumnFilters<Field extends string>(
   const rawFilters = parseListJsonArray(value, 12)
   if (!rawFilters) return null
   const filters: ParsedColumnFilter<Field>[] = []
-  const usedFields = new Set<string>()
   for (const raw of rawFilters) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
     const item = raw as Record<string, unknown>
-    if (typeof item.field !== 'string' || !(item.field in fieldTypes) || usedFields.has(item.field)) return null
+    if (typeof item.field !== 'string' || !(item.field in fieldTypes)) return null
     if (!Array.isArray(item.values) || item.values.length > MAX_LIST_COLUMN_FILTER_VALUES || !item.values.every((entry) => typeof entry === 'string' && entry.length <= MAX_LIST_FILTER_VALUE_LENGTH)) return null
     if (item.empty !== undefined && item.empty !== 'empty' && item.empty !== 'not_empty') return null
     if (item.operator !== undefined && !columnOperators.has(item.operator as string)) return null
@@ -82,12 +82,10 @@ export function parseColumnFilters<Field extends string>(
       if (operator) return null
       if (empty) {
         if (values.length || secondaryValues.length) return null
-        usedFields.add(item.field)
         filters.push({ field, values: [], empty })
         continue
       }
       if (!values.length && !secondaryValues.length) return null
-      usedFields.add(item.field)
       filters.push({ field, values, ...(secondaryValues.length ? { secondaryValues } : {}) })
       continue
     }
@@ -96,7 +94,6 @@ export function parseColumnFilters<Field extends string>(
     if (type === 'date') {
       if (empty) {
         if (values.length || operator) return null
-        usedFields.add(item.field)
         filters.push({ field, values: [], empty })
         continue
       }
@@ -105,25 +102,25 @@ export function parseColumnFilters<Field extends string>(
     } else if (type === 'number') {
       if (empty) {
         if (values.length || operator) return null
-        usedFields.add(item.field)
         filters.push({ field, values: [], empty })
         continue
       }
       const numberCount = operator === 'between' ? 2 : 1
       if ((operator && !numberColumnOperators.has(operator as ColumnNumberOperator)) || values.length !== numberCount || !values.every((entry) => entry !== '' && Number.isFinite(Number(entry))) || (operator === 'between' && Number(values[0]) > Number(values[1]))) return null
-      usedFields.add(item.field)
       filters.push({ field, values, ...(operator ? { operator } : {}) })
       continue
     } else if (type === 'image') {
       if (!empty || values.length || operator) return null
-      usedFields.add(item.field)
       filters.push({ field, values: [], empty })
       continue
     } else if (operator) return null
-    usedFields.add(item.field)
     filters.push({ field, values, ...(empty ? { empty } : {}), ...(operator ? { operator } : {}) })
   }
   return filters
+}
+
+export function parseColumnFilterLogic(value: string | undefined): ColumnFilterLogic {
+  return value === 'or' ? 'or' : 'and'
 }
 
 export function columnFilterSqlConditions(
@@ -166,6 +163,48 @@ export function columnFilterSqlConditions(
   })
 }
 
+export function joinColumnFilterSqlConditions(
+  filters: ParsedColumnFilter[],
+  expressions: Record<string, ColumnFilterExpression>,
+  addValue: (value: string | string[]) => string,
+  logic: ColumnFilterLogic = 'and',
+) {
+  const conditions = columnFilterSqlConditions(filters, expressions, addValue)
+  if (conditions.length <= 1 || logic === 'and') return conditions
+  return [`(${conditions.join(' OR ')})`]
+}
+
+export type ParsedColumnSortRule<Field extends string = string> = {
+  field: Field
+  direction: 'asc' | 'desc'
+}
+
+export function parseColumnSortRules<Field extends string>(
+  rawSortRules: string | undefined,
+  legacySortField: string | undefined,
+  legacySortDirection: string | undefined,
+  expressions: Record<Field, string>,
+  maximum = 3,
+): ParsedColumnSortRule<Field>[] | null {
+  const rawRules = rawSortRules === undefined ? [] : parseListJsonArray(rawSortRules, maximum)
+  if (!rawRules) return null
+  if (rawSortRules === undefined && legacySortField) {
+    if (!(legacySortField in expressions)) return null
+    return [{ field: legacySortField as Field, direction: legacySortDirection === 'asc' ? 'asc' : 'desc' }]
+  }
+  const rules: ParsedColumnSortRule<Field>[] = []
+  const usedFields = new Set<string>()
+  for (const raw of rawRules) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+    const item = raw as Record<string, unknown>
+    if (typeof item.field !== 'string' || !(item.field in expressions) || usedFields.has(item.field)) return null
+    if (item.direction !== undefined && item.direction !== 'asc' && item.direction !== 'desc') return null
+    usedFields.add(item.field)
+    rules.push({ field: item.field as Field, direction: item.direction === 'asc' ? 'asc' : 'desc' })
+  }
+  return rules
+}
+
 export async function loadSelectColumnFilterFields(
   pool: { query: <T extends Record<string, unknown>>(sql: string, values: unknown[]) => Promise<{ rows: T[] }> },
   input: {
@@ -174,6 +213,7 @@ export async function loadSelectColumnFilterFields(
     columnFilters: ParsedColumnFilter[]
     baseConditions: string[]
     baseValues: Array<string | number | string[]>
+    columnFilterLogic?: ColumnFilterLogic
     extraConditions?: string[]
     fromSqlFor?: (predicate: string) => string
   },
@@ -211,6 +251,7 @@ async function loadColumnFilterFieldOptions(
     columnFilters: ParsedColumnFilter[]
     baseConditions: string[]
     baseValues: Array<string | number | string[]>
+    columnFilterLogic?: ColumnFilterLogic
     extraConditions?: string[]
     fromSqlFor?: (predicate: string) => string
   },
@@ -240,7 +281,7 @@ async function loadColumnFilterFieldOptions(
       candidateValues.push(value)
       return `$${candidateValues.length}`
     }
-    candidateConditions.push(...columnFilterSqlConditions(priorFilters, input.expressions, addCandidateValue))
+    candidateConditions.push(...joinColumnFilterSqlConditions(priorFilters, input.expressions, addCandidateValue, input.columnFilterLogic))
     const predicate = [field.expression, ...candidateConditions].join('\n')
     const fromSql = input.fromSqlFor ? input.fromSqlFor(predicate) : input.fromSql
     const result = await pool.query<{ value: string }>(
