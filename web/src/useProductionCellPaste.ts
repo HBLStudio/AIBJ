@@ -12,7 +12,7 @@ import type { ProductionCellRange } from './productionCellSelection'
 import type { ProductionListRecord } from './productionWorkspaceTypes'
 import { resolveProductionImageClipboard } from './productionImageClipboard'
 import { productionClipboardFiles } from './productionTableAttachments'
-import { productionTableUploadSlot } from './productionTableFieldPolicy'
+import { productionTableAttachmentSlots, productionTableUploadSlot } from './productionTableFieldPolicy'
 import { productionFieldById } from './productionWorkspaceTypes'
 import { productionAttachmentFiles } from './productionAttachmentClear'
 import { useWpsOriginalImages } from './useWpsOriginalImages'
@@ -132,7 +132,10 @@ export function useProductionCellPaste(rows: ProductionListRecord[], fields: str
       let handedOff = false
       try {
         const data = parseProductionClipboardData(text, html)
-        const resolvedImages = await resolveProductionImageClipboard({ text, html, files, resolveWpsOriginals: references => wpsOriginals.resolve(references, files) }, data.cells)
+        const resolved = productionPasteDestination(originalDestination, point, rows, fields, data)
+        const firstColumn = Math.min(fields.indexOf(resolved.destination.anchor.field), fields.indexOf(resolved.destination.focus.field))
+        const attachmentColumns = fields.slice(firstColumn).flatMap((field, column) => field in productionTableAttachmentSlots ? [column] : [])
+        const resolvedImages = await resolveProductionImageClipboard({ text, html, files, attachmentColumns, resolveWpsOriginals: references => wpsOriginals.resolve(references, files) }, data.cells)
         if (signature() !== originalSignature) throw new Error('读取图片期间列表行列已变化，请重新选择目标。')
         if (interaction() !== originalInteraction) throw new Error('读取期间目标选区或编辑方式已变化，请在当前目标重新粘贴。')
         const resolvedKeys = new Set(resolvedImages.images.map((image) => image.row + ':' + image.column))
@@ -140,7 +143,6 @@ export function useProductionCellPaste(rows: ProductionListRecord[], fields: str
         data.unsupported = [...(data.unsupported ?? []).filter((issue) => !resolvedKeys.has(issue.row + ':' + issue.column) && !errorKeys.has(issue.row + ':' + issue.column)), ...resolvedImages.issues]
         data.images = resolvedImages.images
         data.imageMode = imageMode
-        const resolved = productionPasteDestination(originalDestination, point, rows, fields, data)
         const plan = planFor(resolved.destination, data)
         if (!plan) return
         busy.current = false

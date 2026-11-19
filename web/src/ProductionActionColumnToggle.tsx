@@ -5,7 +5,7 @@ export const PRODUCTION_COMPACT_ACTION_WIDTH = 100
 
 export function useProductionActionColumn(unionId?: string | null) {
   const key = 'aibj.production-actions-expanded.v1:' + encodeURIComponent(unionId || 'anonymous')
-  const read = () => { try { return localStorage.getItem(key) === 'true' } catch { return false } }
+  const read = () => { try { return localStorage.getItem(key) !== 'false' } catch { return true } }
   const [state, setState] = useState(() => ({ key, expanded: read() }))
   const expanded = state.key === key ? state.expanded : read()
   const toggle = () => {

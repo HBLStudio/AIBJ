@@ -209,7 +209,7 @@ function sourceCells(html: string, cells: string[][]): SourceCell[] {
  * Positions are zero based and match parseProductionClipboardData's occupied merge grid.
  * An issue makes that entire source cell ineligible for replacement, even if other pictures read.
  */
-export async function resolveProductionImageClipboard(data: { text: string; html: string; files: File[]; resolveWpsOriginals?: (sources: string[]) => Promise<File[]> }, cells: string[][]): Promise<ProductionImageClipboardResult> {
+export async function resolveProductionImageClipboard(data: { text: string; html: string; files: File[]; attachmentColumns?: readonly number[]; resolveWpsOriginals?: (sources: string[]) => Promise<File[]> }, cells: string[][]): Promise<ProductionImageClipboardResult> {
   const files = [...data.files]
   const grid = cells.map((row) => [...row])
   const html = data.html
@@ -242,13 +242,13 @@ export async function resolveProductionImageClipboard(data: { text: string; html
     } catch (error) { issue(0, 0, error instanceof Error ? error.message : '图片读取失败') }
     return result
   }
-  // WPS may attach its private cell-image reference to the text cell that
-  // carries the copied matrix. Text is the authoritative payload there; do
-  // not wake the image helper or turn the text cell into an image target.
+  // Ignore WPS previews beside text only when the destination is a text
+  // column. Attachment cells may carry filenames or captions beside the
+  // image reference and still need their original image bytes.
   sources = sources.filter((cell) => {
     const text = grid[cell.row]?.[cell.column]?.trim()
     const wpsOnly = cell.groups.length > 0 && cell.groups.every((group) => group.sources.length > 0 && group.sources.every(isWpsOriginalReference))
-    return !(text && wpsOnly)
+    return !(text && wpsOnly && !data.attachmentColumns?.includes(cell.column))
   })
   if (sources.reduce((sum, cell) => sum + cell.groups.length, 0) > 1000) return rejectAll('一次最多提取 1000 张图片，请分批复制')
   let remaining = MAX_BYTES

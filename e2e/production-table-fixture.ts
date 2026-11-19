@@ -29,7 +29,7 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
     gramWeight: '1.2', castingWeight: '2.3', supplier: '', quoter: null as { unionId: string; name: string } | null, purchaser: null as { unionId: string; name: string } | null, followerRequirements: '按供应商确认要求制作', customerLogos: [], dxfFiles: [], packagingImages: [], cadImages: [],
     createdAt: '2026-10-28T01:00:00Z',
   }))
-  const permissions: NonNullable<ProductionListResponse['permissions']> = { createManual, editSalesFields: role === 'sales' || role === 'design_dev', editFollowerFields: role === 'order_follower' || role === 'design_dev', canSeeSupplier: role !== 'sales', actions: role === 'design_dev' ? ['confirm_order', 'submit_cad', 'confirm_supplier'] : role === 'order_follower' ? ['confirm_supplier'] : ['confirm_order'] }
+  const permissions: NonNullable<ProductionListResponse['permissions']> = { createManual, editSalesFields: role === 'sales' || role === 'design_dev', editFollowerFields: role === 'order_follower' || role === 'design_dev', canSeeSupplier: role !== 'sales', actions: role === 'design_dev' ? ['confirm_order', 'submit_cad', 'confirm_supplier'] : role === 'order_follower' ? ['confirm_supplier'] : role === 'workspace_reader' ? [] : ['confirm_order'] }
   records[4].salesperson = { unionId: 'other', name: '其他业务员' }
   records[5].status = '待确认供应商'
   records[5].followerSku = 'FOLLOW-6'
@@ -46,7 +46,7 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
     if (url.pathname.startsWith('/api/users/') && url.pathname.endsWith('/avatar')) return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>' })
-    if (url.pathname === '/api/auth/me') return route.fulfill({ json: { user: { unionId: role === 'order_follower' ? 'follower' : 'sales', name: '交互预览用户', grayEnabled: true, roles: [{ code: role, name: role === 'order_follower' ? '跟单员' : '业务员' }] } } })
+    if (url.pathname === '/api/auth/me') return route.fulfill({ json: { user: { unionId: role === 'order_follower' ? 'follower' : 'sales', name: '交互预览用户', grayEnabled: true, roles: [{ code: role, name: role === 'order_follower' ? '跟单员' : role === 'workspace_reader' ? '仅阅读' : '业务员' }], ...(role === 'workspace_reader' ? { workspaceScopes: { read: ['production'], edit: [] } } : {}) } } })
     // An empty 200 event stream repeatedly reconnects and refreshes the list.
     // No live events are required in these isolated table editing tests.
     if (url.pathname === '/api/quotes/events') return route.fulfill({ status: 204 })
