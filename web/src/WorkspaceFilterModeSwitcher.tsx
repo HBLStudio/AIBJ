@@ -21,7 +21,7 @@ export function WorkspaceFilterModeSwitcher({
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
     }
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) {
         event.preventDefault()
         setOpen(false)
       }
@@ -40,7 +40,7 @@ export function WorkspaceFilterModeSwitcher({
   }
 
   return (
-    <div ref={rootRef} data-workspace-filter-interaction-mode={mode} className="relative shrink-0">
+    <div ref={rootRef} data-workspace-filter-interaction-mode={mode} className="relative min-w-0 shrink">
       <button
         type="button"
         aria-haspopup="menu"
@@ -48,11 +48,11 @@ export function WorkspaceFilterModeSwitcher({
         aria-label="切换筛选和排序方式"
         title={`当前方式：${label}。点击切换`}
         onClick={() => setOpen((current) => !current)}
-        className={`inline-flex ${compact ? 'h-8 px-2' : 'h-9 px-2.5'} items-center gap-1.5 rounded-control border text-[13px] transition-colors ${open ? 'border-[#8fc8b9] bg-[#f4fcf8] text-[#087f68]' : 'border-border bg-surface text-muted hover:border-border-strong hover:text-brand'}`}
+        className={`inline-flex w-full min-w-0 ${compact ? 'h-8 px-2' : 'h-9 px-2.5'} items-center gap-1.5 rounded-control border text-[13px] transition-colors ${open ? 'border-[#8fc8b9] bg-[#f4fcf8] text-[#087f68]' : 'border-border bg-surface text-muted hover:border-border-strong hover:text-brand'}`}
       >
-        {mode === 'header' ? <TableProperties size={14} aria-hidden="true" /> : <SlidersHorizontal size={14} aria-hidden="true" />}
-        <span>{label}</span>
-        <ChevronDown size={12} className={`transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        {mode === 'header' ? <TableProperties size={14} className="shrink-0" aria-hidden="true" /> : <SlidersHorizontal size={14} className="shrink-0" aria-hidden="true" />}
+        <span className="truncate">{label}</span>
+        <ChevronDown size={12} className={`shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
       {open && (
         <div role="menu" aria-label="筛选和排序方式" className="ui-menu absolute left-0 top-[calc(100%+6px)] z-[90] w-[220px] rounded-lg border border-[#d4e0df] bg-white p-1.5 text-left shadow-xl shadow-[#17352b]/15">
