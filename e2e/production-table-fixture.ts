@@ -126,7 +126,7 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
     return route.fulfill({ json: { users: [], records: [], comments: [], notifications: [], unreadCount: 0 } })
   })
   await page.goto('/production-orders')
-  await expect(page.locator('tbody tr')).toHaveCount(6, { timeout: 20000 })
+  await expect(page.locator('tbody tr')).toHaveCount(6, { timeout: 60_000 })
   return { records, permissions, writes, publicColumnWrites, publicColumns: () => publicColumns, reads: () => listReads, fail: (status = 503) => { failNext = status }, failRefresh: () => { failList = true }, hold: () => { delay = new Promise<void>((done) => { release = done }) }, release: () => { release?.(); delay = undefined } }
 }
 

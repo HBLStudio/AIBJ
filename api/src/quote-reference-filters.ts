@@ -1,10 +1,12 @@
 import { referenceDisplayFieldsFor, referenceDisplayFieldsForTable, type ReferenceComponentConfig } from '../../shared/reference-config.js'
 import { chainMaterialsForQuote } from '../../shared/detail-row-match.js'
 import { normalizeStoredMaterial } from '../../shared/quote-product-options.js'
-import { isDataWorkspaceDuplicateColumn, isReferenceDateField, isReferenceDateOperator, isReferenceImageField, isReferenceNumericField, storedSpecificationFilterValue, type ReferenceColumnOperator } from '../../shared/reference-field-types.js'
+import { isDataWorkspaceDuplicateColumn, isReferenceDateField, isReferenceImageField, isReferenceNumericField, storedSpecificationFilterValue } from '../../shared/reference-field-types.js'
 import { stoneSpecificationDimensionTextSql } from './reference-stone-specification.js'
+import { isReferenceTextOperator, referenceTextItemsSql, referenceTextMatch, referenceTextValueSql } from './reference-text-filter.js'
+import type { ReferenceColumnFilter } from './reference-filters.js'
 
-export type ReferenceColumnFilter = { field: string; values: string[]; empty?: 'empty' | 'not_empty'; operator?: ReferenceColumnOperator }
+export type { ReferenceColumnFilter } from './reference-filters.js'
 
 const GOLD_CHAIN_MATERIALS = ['18K', '14K', '10K', '9K', '24K', 'PT950', 'PT900'] as const
 const STYLE_FILTER_CATEGORIES = new Set([
@@ -165,14 +167,22 @@ export function referenceColumnFilters(key: string, material: string | null | un
     }
     const keys = referenceFilterKeys(key, material, label)
     const fieldIndex = parameterIndex + values.length
-    const nonEmpty = `NULLIF(BTRIM(COALESCE(payload->'fields'->>reference_field.field_key, '')), '') IS NOT NULL AND COALESCE(payload->'fields'->reference_field.field_key, 'null'::jsonb) <> '[]'::jsonb`
+    const textField = !isReferenceNumericField(label) && !isReferenceDateField(label) && !isReferenceImageField(label)
+    const nonEmpty = textField
+      ? `EXISTS (SELECT 1 FROM ${referenceTextItemsSql} WHERE NULLIF(${referenceTextValueSql}, '') IS NOT NULL)`
+      : `NULLIF(BTRIM(COALESCE(payload->'fields'->>reference_field.field_key, '')), '') IS NOT NULL AND COALESCE(payload->'fields'->reference_field.field_key, 'null'::jsonb) <> '[]'::jsonb`
     if (emptyMode === 'empty') {
       sql.push(`\n         AND NOT EXISTS (SELECT 1 FROM unnest($${fieldIndex}::text[]) AS reference_field(field_key) WHERE ${nonEmpty})`)
       values.push(keys)
     } else if (emptyMode === 'not_empty') {
       sql.push(`\n         AND EXISTS (SELECT 1 FROM unnest($${fieldIndex}::text[]) AS reference_field(field_key) WHERE ${nonEmpty})`)
       values.push(keys)
-    } else if (isReferenceDateField(label) || isReferenceDateOperator(operator)) {
+    } else if (textField && isReferenceTextOperator(operator)) {
+      const match = referenceTextMatch(referenceTextValueSql, operator, selected, fieldIndex + 1)
+      const negate = operator === 'notEquals' || operator === 'notContains'
+      sql.push(`\n         AND ${negate ? 'NOT ' : ''}EXISTS (SELECT 1 FROM unnest($${fieldIndex}::text[]) AS reference_field(field_key) CROSS JOIN LATERAL ${referenceTextItemsSql} WHERE ${match.sql})`)
+      values.push(keys, match.values)
+    } else if (isReferenceDateField(label)) {
       const dateValue = `CASE
            WHEN jsonb_typeof(payload->'fields'->reference_field.field_key) = 'number'
              THEN to_timestamp((payload->'fields'->>reference_field.field_key)::double precision / 1000.0)

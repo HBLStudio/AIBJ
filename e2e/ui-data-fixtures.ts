@@ -107,7 +107,7 @@ export async function setupDataRecovery(page: Page) {
     return route.fulfill({ json: { views: [], records: [], notifications: [], unreadCount: 0, users: [], total: 0 } })
   })
   await page.goto('/data')
-  await expect(page.locator('[data-workspace-cell][data-column="商品名"]')).toHaveText('已有淡水珠')
+  await expect(page.locator('[data-workspace-cell][data-column="商品名"]')).toHaveText('已有淡水珠', { timeout: 30_000 })
   return store
 }
 

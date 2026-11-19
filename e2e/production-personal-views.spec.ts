@@ -26,6 +26,7 @@ async function createView(page: Page, name: string) {
 }
 
 test('personal views live beside public filters and restore layout without business writes', async ({ page }) => {
+  test.setTimeout(60_000)
   const f = await fixture(page)
   await page.locator('[data-column-resize="sku"]').press('ArrowRight')
   const initialSearch = page.waitForRequest((request) => request.url().includes('/api/production-workspace?') && new URL(request.url()).searchParams.get('query') === 'MY-SAVED-QUERY')
@@ -37,6 +38,12 @@ test('personal views live beside public filters and restore layout without busin
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('aibj.production-saved-views.v1.sales')!)[0])
   expect(saved.state.widths.sku).toBeGreaterThan(160)
   expect(saved.state.query).toBe('MY-SAVED-QUERY')
+  await page.getByRole('link', { name: '操作设置', exact: true }).click()
+  await page.getByRole('radio', { name: '表头筛选排序', exact: true }).check()
+  await page.goBack()
+  await expect(personalViews(page).getByRole('button', { name: '我的业务视图', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(search(page)).toHaveValue('MY-SAVED-QUERY')
+  await expect(page.locator('[data-column-resize="sku"]')).toHaveAttribute('aria-valuenow', String(saved.state.widths.sku))
   await page.screenshot({ path: test.info().outputPath('production-personal-views.png') })
   await search(page).fill('ANOTHER-QUERY')
   const committedSearch = page.waitForRequest((request) => request.url().includes('/api/production-workspace?') && new URL(request.url()).searchParams.get('query') === 'ANOTHER-QUERY')

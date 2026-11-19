@@ -6,7 +6,7 @@ import { WorkspaceRecordTableHead } from './WorkspaceRecordTableHead'
 import { useLaborListQuery } from './useLaborListQuery'
 import { LaborListFeedback, LaborListRefreshButton } from './LaborListFeedback'
 import { useLaborColumns } from './useLaborColumns'
-import { pinWorkspaceStatusColumn, workspaceStatusFilterLabel } from './workspaceStatusColumn'
+import { pinWorkspaceStatusColumn } from './workspaceStatusColumn'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { openAppRecord } from './openAppTab'
@@ -44,7 +44,7 @@ import {
   laborRecordKey,
   type LaborListRecord,
 } from './laborTypes'
-import { columnFilterValueLabel, materialStyleFilterMeta } from './QuoteListColumnFilter'
+import { materialStyleFilterMeta } from './QuoteListColumnFilter'
 import {
   mergeWorkspaceFilterMeta,
   WorkspaceFieldControls,
@@ -105,7 +105,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
   const [filters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
   const [filterLogic, setFilterLogic] = useState<WorkspaceFilterLogic>(initialListView.filterLogic ?? 'and')
   const [sorts, setSorts] = useState<WorkspaceSortRule[]>(() => initialListView.sorts ?? (initialListView.sort ? [initialListView.sort] : []))
-  const [filterInteractionMode, setFilterInteractionMode] = useWorkspaceFilterInteractionMode()
+  const [filterInteractionMode] = useWorkspaceFilterInteractionMode()
   const [batchReasonAction, setBatchReasonAction] = useState<LaborBatchReasonAction | null>(null)
   const [batchStatusWarning, setBatchStatusWarning] = useState<{ action: LaborBatchAction; urgent?: boolean } | null>(null)
   const [batchFinalOpen, setBatchFinalOpen] = useState(false)
@@ -368,12 +368,9 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
           filterLogic={filterLogic}
           sorts={sorts}
           filterMeta={filterMetaById}
-          fieldLabel={(field) => field === 'laborStatus' ? '流程状态' : workspaceStatusFilterLabel(field) ?? laborFieldById.get(field)?.label ?? field}
-          valueLabel={(filter) => columnFilterValueLabel(filter, filterMetaById.get(filter.field)?.type)}
           onApply={(nextFilters, nextLogic, nextSorts) => { setFilters(nextFilters); setFilterLogic(nextLogic); setSorts(nextSorts) }}
           renderFilterEditor={(args) => <WorkspaceFilterFieldEditor {...args} displayValue={args.field === 'orderStatus' ? displayContractStatus : undefined} />}
           interactionMode={filterInteractionMode}
-          onInteractionModeChange={setFilterInteractionMode}
         />}
       />
       <LaborWorkspaceBatchBar scope={scope} selectedIds={selectedIds} selection={headerSelection}

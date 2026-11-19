@@ -28,7 +28,7 @@ import { readableApiError } from './errorMessages'
 import { ContractHistoryDialog } from './ContractHistoryDialog'
 import { WorkspaceSelectAllCheckbox, WorkspaceSelectionStatus, useWorkspaceHeaderSelection } from './WorkspaceSelectAllCheckbox'
 import { useOperationCenter } from './OperationCenter'
-import { columnFilterValueLabel, materialStyleFilterMeta } from './QuoteListColumnFilter'
+import { materialStyleFilterMeta } from './QuoteListColumnFilter'
 import {
   mergeWorkspaceFilterMeta,
   WorkspaceBatchBar,
@@ -101,7 +101,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   const [filters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
   const [filterLogic, setFilterLogic] = useState<WorkspaceFilterLogic>(initialListView.filterLogic ?? 'and')
   const [sorts, setSorts] = useState<WorkspaceSortRule[]>(() => initialListView.sorts ?? (initialListView.sort ? [initialListView.sort] : []))
-  const [filterInteractionMode, setFilterInteractionMode] = useWorkspaceFilterInteractionMode()
+  const [filterInteractionMode] = useWorkspaceFilterInteractionMode()
   const [listReloadKey, setListReloadKey] = useState(0)
   const [historyRecord, setHistoryRecord] = useState<ContractListRecord | null>(null)
   const [pageSize, setPageSize] = useState(initialListView.pageSize)
@@ -253,11 +253,8 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
           filterLogic={filterLogic}
           sorts={sorts}
           filterMeta={filterMetaById}
-          fieldLabel={(field) => contractFieldById.get(field)?.label ?? field}
-          valueLabel={(filter) => columnFilterValueLabel(filter, filterMetaById.get(filter.field)?.type)}
           onApply={(nextFilters, nextLogic, nextSorts) => { setFilters(nextFilters); setFilterLogic(nextLogic); setSorts(nextSorts) }}
           interactionMode={filterInteractionMode}
-          onInteractionModeChange={setFilterInteractionMode}
         />}
       />
       <WorkspaceBatchBar label="批量供应商合同操作">

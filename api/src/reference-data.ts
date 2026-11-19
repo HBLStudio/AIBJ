@@ -24,6 +24,7 @@ import {
   referenceAuditSortExpression,
 } from './reference-data-audit.js'
 import { referenceColumnFilterSql, type ReferenceColumnFilterLogic } from './reference-column-filter-sql.js'
+import { validateReferenceFilterFields } from './reference-data-filter-validation.js'
 import type { ReferenceSortRule } from './reference-filters.js'
 import { ReferenceDataError } from './reference-data-error.js'
 import { overlayStoneListImages } from './stone-shape-catalog.js'
@@ -217,6 +218,7 @@ export async function listReferenceDataRecords(
   requireCategory(category)
   const pageSize = Math.min(PAGE_SIZE_MAX, Math.max(PAGE_SIZE_MIN, Math.floor(query.pageSize ?? 50) || 50))
   if (category === EXCHANGE_RATE_CATEGORY) pool = exchangeRateWorkspaceReader(pool)
+  await validateReferenceFilterFields(pool, category, query.columnFilters)
   const search = searchFilter(query.search, 2)
   const fieldFilter = fieldContainsFilter(category, query.filterField, query.filterValue, 2 + search.values.length)
   const duplicate = referenceDuplicateJoin(category, query.duplicateKeyFields ?? [])
@@ -273,8 +275,10 @@ export async function listReferenceDataRecords(
     ...records.flatMap((record) => Object.keys(record.values)),
     ...schema.rows.flatMap((row) => Object.keys(referencePayloadFields(row.payload))),
   ])
-  const optionSearch = searchFilter(query.search, 3)
-  const optionFieldFilter = fieldContainsFilter(category, query.filterField, query.filterValue, 3 + optionSearch.values.length)
+  // Candidate queries reserve $2 for field keys. Reuse the complete list scope,
+  // including OR grouping and duplicate joins, with remaining binds shifted once.
+  const optionScopeSql = `\n AND reference_records.id IN (${duplicate.cte}SELECT id ${fromSql})`
+    .replace(/\$(\d+)/g, (_, index: string) => `$${Number(index) > 1 ? Number(index) + 1 : 1}`)
   const filterFields = page === 1
     ? await referenceTableFilterFields(
       pool,
@@ -282,10 +286,8 @@ export async function listReferenceDataRecords(
       category,
       null,
       columns,
-      `${optionSearch.sql}${optionFieldFilter.sql}${syncSql}`,
-      [...optionSearch.values, ...optionFieldFilter.values],
-      query.columnFilters ?? [],
-      query.columnFilterLogic ?? 'and',
+      optionScopeSql,
+      filterValues,
     )
     : []
   return {

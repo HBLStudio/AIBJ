@@ -138,3 +138,54 @@ test('rejects malformed or oversized reference column filters', () => {
   assert.equal(parseReferenceColumnFilters(`[{"field":"材质","values":["${'x'.repeat(241)}"]}]`), null)
   assert.equal(parseReferenceColumnFilters(`[${Array.from({ length: 13 }, (_, index) => `{"field":"f${index}","values":["x"]}`).join(',')}]`), null)
 })
+
+test('accepts the chain screenshot and stone select operators sent by the workspace', () => {
+  for (const filters of [
+    [
+      { field: '金属材质', values: ['S925'], operator: 'equals' },
+      { field: '链条名称', values: ['40车花十字链'], operator: 'contains' },
+    ],
+    [
+      { field: '石头材质', values: ['锆石'], operator: 'equals' },
+      { field: '石头形状', values: ['圆形'], operator: 'equals' },
+    ],
+  ]) {
+    assert.deepEqual(parseReferenceColumnFilters(JSON.stringify(filters)), filters)
+  }
+})
+
+test('keeps text negation, multiple choices and zero without interpreting them as numbers', () => {
+  for (const operator of ['equals', 'notEquals', 'contains', 'notContains']) {
+    assert.deepEqual(parseReferenceColumnFilters(JSON.stringify([
+      { field: '链条名称', values: [' 0 ', '40车花十字链', '0'], operator },
+    ])), [{ field: '链条名称', values: ['0', '40车花十字链'], operator }])
+  }
+  assert.deepEqual(parseReferenceColumnFilters('[{"field":"单价(CNY)","values":["0"],"operator":"equals"}]'), [
+    { field: '单价(CNY)', values: ['0'], operator: 'equals' },
+  ])
+})
+
+test('still rejects unsupported operators and incomplete workspace conditions', () => {
+  for (const filter of [
+    { field: '', values: ['S925'], operator: 'equals' },
+    { field: '金属材质', values: ['S925'], operator: 'greaterThan' },
+    { field: '金属材质', values: ['S925'], operator: 'before' },
+    { field: '金属材质', values: ['S925'], operator: 'execute' },
+    { field: '金属材质', values: ['   '], operator: 'contains' },
+    { field: '单价(CNY)', values: ['0'], operator: 'contains' },
+    { field: '图片', values: ['x'], operator: 'equals' },
+    { field: '创建时间', values: ['2026-11-19'], operator: 'contains' },
+    { field: '采购日期', values: ['2026-11-19'], operator: 'contains' },
+    { field: '采购日期', values: ['0'], operator: 'equals' },
+    { field: '图片', values: [], empty: 'empty', operator: 'contains' },
+  ]) assert.equal(parseReferenceColumnFilters(JSON.stringify([filter])), null)
+})
+
+test('business dates retain their date comparisons when text operators are supported', () => {
+  assert.deepEqual(parseReferenceColumnFilters('[{"field":"采购日期","values":["2026-11-19"],"operator":"before"}]'), [
+    { field: '采购日期', values: ['2026-11-19'], operator: 'before' },
+  ])
+  assert.deepEqual(parseReferenceColumnFilters('[{"field":"采购日期","values":["2026-11-19","2026-11-19"],"operator":"between"}]'), [
+    { field: '采购日期', values: ['2026-11-19', '2026-11-19'], operator: 'between' },
+  ])
+})

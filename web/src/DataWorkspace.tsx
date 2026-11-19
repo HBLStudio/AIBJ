@@ -30,7 +30,6 @@ import {
   type DataWorkspaceSyncFilter,
   type DataWorkspaceViewState,
 } from './dataWorkspaceViewStore'
-import { columnFilterValueLabel } from './QuoteListColumnFilter'
 import type { ReferenceColumnFilter } from './quote-detail-model'
 import type { ReferenceTableFilterField } from './ReferenceTableFilters'
 import { WorkspaceFilterSortControl } from './WorkspaceFilterSortControl'
@@ -42,10 +41,13 @@ import type { WorkspaceColumnFilter, WorkspaceColumnFilterMeta } from './workspa
 import type { WorkspaceHeaderFilterConfig } from './WorkspaceListControls'
 import { DataTablePermissions } from './DataTablePermissions'
 import { referenceColumnDisplayLabel } from '../../shared/reference-config'
+import { useOperationSettingsReturnState } from './useOperationSettingsReturnState'
+import type { DataWorkspaceNamedView } from './dataWorkspaceViewStore'
 
 const SEARCH_DEBOUNCE_MS = 280
 
 export function DataWorkspace() {
+  const [settingsReturn, settingsReturnRef] = useOperationSettingsReturnState<{ category: string; view: DataWorkspaceNamedView }>()
   const [params, setParams] = useSearchParams()
   const requestedTable = params.get('table')
   const [tables, setTables] = useState<DataTable[]>([])
@@ -58,7 +60,7 @@ export function DataWorkspace() {
   const searchRef = useRef<HTMLInputElement>(null)
   useFocusSearchOnFind(searchRef)
   const [viewState, setViewState] = useState<DataWorkspaceViewState>(emptyDataWorkspaceViewState)
-  const [filterInteractionMode, setFilterInteractionMode] = useWorkspaceFilterInteractionMode()
+  const [filterInteractionMode] = useWorkspaceFilterInteractionMode()
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -77,8 +79,9 @@ export function DataWorkspace() {
   })
   const category = useMemo(() => {
     if (requestedTable && tables.some((item) => item.category === requestedTable)) return requestedTable
+    if (!requestedTable && settingsReturn && tables.some((item) => item.category === settingsReturn.category)) return settingsReturn.category
     return tables[0]?.category ?? null
-  }, [requestedTable, tables])
+  }, [requestedTable, settingsReturn, tables])
   const currentTable = tables.find((item) => item.category === category) ?? null
   const canEdit = Boolean(currentTable?.permissions?.canEdit)
   const visibleTables = tables.filter((item) => !tableQuery.trim() || item.category.includes(tableQuery.trim()))
@@ -95,11 +98,13 @@ export function DataWorkspace() {
     category,
     viewState: { ...viewState, search: searchInput },
     canEdit,
+    settingsReturn,
     onHydrate: (view) => {
       setViewState(view.state)
       setSearchInput(view.state.search)
     },
   })
+  if (category && activeView && !viewsLoading) settingsReturnRef.current = { category, view: { ...activeView, state: { ...viewState, search: searchInput } } }
 
   const { load, refreshDuplicateMarks, cancelLoad, columnsByTable, pageRef } = useDataWorkspaceRecordRequests({
     applyIncomingTables, setList, setLoading, setLoadingMore, setError, setFilterFields,
@@ -143,7 +148,7 @@ export function DataWorkspace() {
   }
 
   const selectTable = (next: string) => {
-    setParams(next === tables[0]?.category ? {} : { table: next })
+    setParams({ table: next })
   }
 
   const toggleNav = (collapsed: boolean) => {
@@ -207,7 +212,6 @@ export function DataWorkspace() {
       options: detected?.options ?? [],
     }]
   })), [fieldControls, filterFields])
-  const dataFieldLabel = (field: string) => dataFilterFields.find((item) => item.field === field)?.label ?? referenceColumnDisplayLabel(category, field)
   const renderDataHeaderFilter = (field: string): WorkspaceHeaderFilterConfig | undefined => {
     if (filterInteractionMode !== 'header') return undefined
     const selectedSort = viewState.sorts.find((rule) => rule.field === field)
@@ -281,7 +285,7 @@ export function DataWorkspace() {
             <DataWorkspaceControls category={category} allColumns={allColumns} viewState={viewState} setViewState={setViewState} changeLogCollapsed={changeLogCollapsed} changeLog={changeLog} setChangeLog={setChangeLog} toggleChangeLog={toggleChangeLog} fieldControls={fieldControls} orderedColumns={orderedColumns} visibleFieldIds={visibleFieldIds} />
           </div>
         </div>
-        <div data-workspace-condition-toolbar className="mb-2 grid shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 md:grid-cols-[minmax(300px,0.9fr)_minmax(0,1.1fr)_auto_auto]">
+        <div data-workspace-condition-toolbar className="mb-2 grid shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 md:grid-cols-[minmax(220px,0.9fr)_minmax(0,1.1fr)_auto_auto]">
           <div className="col-span-3 flex min-w-0 items-center gap-2 md:col-span-1">
             <WorkspaceFilterSortControl
               compact
@@ -289,10 +293,7 @@ export function DataWorkspace() {
               filters={viewState.columnFilters as WorkspaceColumnFilter[]}
               filterLogic={viewState.filterLogic}
               sorts={viewState.sorts}
-              group={!viewState.duplicateKeyFields.length ? viewState.groupField : null}
               filterMeta={dataFilterMeta}
-              fieldLabel={dataFieldLabel}
-              valueLabel={(filter) => columnFilterValueLabel(filter, referenceColumnFilterType(filter.field, filterFields.find((item) => item.label === filter.field)?.type))}
               onApply={(nextFilters, nextLogic, nextSorts) => setViewState((current) => ({
                 ...current,
                 columnFilters: nextFilters as ReferenceColumnFilter[],
@@ -301,9 +302,7 @@ export function DataWorkspace() {
                 sortField: nextSorts[0]?.field ?? '',
                 sortDirection: nextSorts[0]?.direction ?? 'asc',
               }))}
-              onClearGroup={() => setViewState((current) => ({ ...current, groupField: '' }))}
               interactionMode={filterInteractionMode}
-              onInteractionModeChange={setFilterInteractionMode}
             />
           </div>
           <label className="relative min-w-0">

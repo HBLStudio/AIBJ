@@ -9,6 +9,7 @@ import {
 } from '../../shared/reference-field-types.js'
 import { type ReferenceColumnFilter } from './quote-reference-filters.js'
 import { referenceColumnFilterSql, type ReferenceColumnFilterLogic } from './reference-column-filter-sql.js'
+import { isReferenceTextOperator, referenceTextMatch } from './reference-text-filter.js'
 
 type Queryable = Pick<Pool, 'query'>
 
@@ -113,8 +114,10 @@ export function referenceAuditColumnFilters(filters: ReferenceColumnFilter[] | u
     }
     const fieldIndex = startIndex + values.length
     if (personColumn) {
-      sql.push(`\n         AND COALESCE(${auditPersonSql(personColumn)}, '') = ANY($${fieldIndex}::text[])`)
-      values.push(selected)
+      const operator = isReferenceTextOperator(filter.operator) ? filter.operator : 'equals'
+      const match = referenceTextMatch(`COALESCE(${auditPersonSql(personColumn)}, '')`, operator, selected, fieldIndex)
+      sql.push(`\n         AND ${operator === 'notEquals' || operator === 'notContains' ? `NOT (${match.sql})` : match.sql}`)
+      values.push(match.values)
       continue
     }
     if (!timeColumn) continue

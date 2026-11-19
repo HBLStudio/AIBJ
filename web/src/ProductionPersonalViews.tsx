@@ -43,8 +43,10 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
   const applyRef = useRef(onApply)
   const currentRef = useRef(current)
   const dirtyRef = useRef(hasUnsaved)
+  const initialSelection = useRef({ key: cacheKey, id: selectedId })
+  const publicSelectRef = useRef(onPublicSelect)
   const mutationPending = useRef(false)
-  applyRef.current = onApply; currentRef.current = current; dirtyRef.current = hasUnsaved
+  applyRef.current = onApply; currentRef.current = current; dirtyRef.current = hasUnsaved; publicSelectRef.current = onPublicSelect
 
   const cache = useCallback((items: ProductionSavedView[]) => { try { localStorage.setItem(cacheKey, JSON.stringify(items)) } catch { /* cache is optional */ } }, [cacheKey])
   const setList = useCallback((items: ProductionSavedView[]) => {
@@ -59,13 +61,17 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
   useEffect(() => {
     let alive = true
     defaultApplied.current = false; interacted.current = false
-    onActiveChange(null); setOpenId(null); setRenameId(null); setCreating(false); setError(''); setMessage(''); setLoading(true)
+    onActiveChange(initialSelection.current.key === cacheKey ? initialSelection.current.id : null); setOpenId(null); setRenameId(null); setCreating(false); setError(''); setMessage(''); setLoading(true)
     try { setViews(parseProductionSavedViews(localStorage.getItem(cacheKey))) } catch { setViews([]) }
     void (async () => {
       try {
         const items = await fetchList()
         if (!alive) return
         setList(items)
+        const restoredId = initialSelection.current.key === cacheKey ? initialSelection.current.id : null
+        if (restoredId && !items.some((item) => item.id === restoredId)) {
+          onActiveChange(null); publicSelectRef.current()
+        }
         const defaultView = items.find((item) => item.isDefault)
         if (shouldApplyDefault && defaultView && !defaultApplied.current && !interacted.current && !dirtyRef.current) {
           defaultApplied.current = true; onActiveChange(defaultView.id); applyRef.current(normalizeProductionView(defaultView.state))

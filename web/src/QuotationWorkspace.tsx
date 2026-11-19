@@ -27,7 +27,7 @@ import { WorkspaceBatchBar, WorkspaceToolbar, type WorkspaceHeaderFilterConfig }
 import type { WorkspaceSortRule } from './workspaceListModel'
 import { isWorkspaceFrozenDataColumn, pinWorkspaceFrozenColumns, workspaceFrozenColumnLefts } from './workspaceStickyColumns'
 import { pinWorkspaceStatusColumn, workspaceStatusFilterLabel } from './workspaceStatusColumn'
-import { canFilterQuoteColumn, columnFilterValueLabel, materialStyleFilterMeta, mergeFilterOptions, type QuoteListColumnFilter, type QuoteListColumnFilterType } from './QuoteListColumnFilter'
+import { canFilterQuoteColumn, materialStyleFilterMeta, mergeFilterOptions, type QuoteListColumnFilter, type QuoteListColumnFilterType } from './QuoteListColumnFilter'
 import { QUOTE_PROGRESS_FILTER_FIELDS } from './QuoteProgressFilterMenu'
 import { WorkspaceFilterFieldEditor, WorkspaceFilterSortControl } from './WorkspaceFilterSortControl'
 import { WorkspaceStatusFilterMenu } from './WorkspaceStatusFilterMenu'
@@ -75,7 +75,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
   const [columnFilters, setColumnFilters] = useState<QuoteListColumnFilter[]>(initialListView.filters)
   const [filterLogic, setFilterLogic] = useState<'and' | 'or'>(initialListView.filterLogic ?? 'and')
   const [sorts, setSorts] = useState<WorkspaceSortRule[]>(() => initialListView.sorts ?? (initialListView.sort ? [initialListView.sort] : []))
-  const [filterInteractionMode, setFilterInteractionMode] = useWorkspaceFilterInteractionMode()
+  const [filterInteractionMode] = useWorkspaceFilterInteractionMode()
   const [newQuoteOpen, setNewQuoteOpen] = useState(false)
   const [page, setPage] = useState(initialListView.page)
   const [pageSize, setPageSize] = useState(initialListView.pageSize)
@@ -325,8 +325,6 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
           filterLogic={filterLogic}
           sorts={sorts}
           filterMeta={columnFilterFieldMap}
-          fieldLabel={(field) => quoteFilterFields.find((item) => item.field === field)?.label ?? field}
-          valueLabel={(filter) => columnFilterValueLabel(filter, columnFilterFieldMap.get(filter.field)?.type ?? quoteTableColumns.find((item) => item.id === filter.field)?.type)}
           onApply={(nextFilters, nextLogic, nextSorts) => {
             setColumnFilters(nextFilters as QuoteListColumnFilter[])
             setFilterLogic(nextLogic)
@@ -334,7 +332,6 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
           }}
           renderFilterEditor={(args) => <WorkspaceFilterFieldEditor {...args} displayValue={args.field === 'orderStatus' ? displayContractStatus : undefined} />}
           interactionMode={filterInteractionMode}
-          onInteractionModeChange={setFilterInteractionMode}
         />}
       />
       {eventStreamStatus === 'reconnecting' && <div role="status" className="mt-3 flex items-center justify-between gap-3 rounded-md border border-[#f1d8a8] bg-[#fffaf0] px-3 py-2 text-sm text-[#8a5b13]"><span className="inline-flex min-w-0 items-center gap-2"><WifiOff size={15} />实时更新连接中断，正在重连。</span><button type="button" onClick={reloadQuoteList} title="刷新报价列表" aria-label="刷新报价列表" className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#e7c98f] bg-white px-2.5 py-1 text-xs font-semibold hover:bg-[#fff4d9]"><RefreshCw size={13} />刷新列表</button></div>}

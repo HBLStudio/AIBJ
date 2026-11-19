@@ -60,14 +60,12 @@ import { ProductionStatusFilters } from './ProductionStatusFilters'
 import { UiButton } from './UiButton'
 import { ProductionManualDialog } from './ProductionManualDialog'
 import { ProductionListCommentDrawer, PRODUCTION_LIST_COMMENT_WIDTH } from './ProductionListCommentDrawer'
-import { columnFilterValueLabel } from './QuoteListColumnFilter'
 import { WorkspaceFilterFieldEditor, WorkspaceFilterSortControl } from './WorkspaceFilterSortControl'
 import { WorkspaceStatusFilterMenu } from './WorkspaceStatusFilterMenu'
 import { applyWorkspaceHeaderFilter, applyWorkspaceHeaderSort } from './workspaceFilterSort'
 import { useWorkspaceFilterInteractionMode } from './workspaceFilterMode'
 import { isProductionView, productionStatusDisplayLabel } from '../../shared/production-order-workflow'
 import { isProductionCategory } from '../../shared/production-workspace-views'
-import { workspaceStatusFilterLabel } from './workspaceStatusColumn'
 import {
   mergeWorkspaceFilterMeta,
   WorkspaceBatchBar,
@@ -98,6 +96,9 @@ import {
 } from './productionWorkspaceTypes'
 import type { ProductionView } from '../../shared/production-order-workflow'
 import type { ProductionCategory } from '../../shared/production-workspace-views'
+import { useOperationSettingsReturnState } from './useOperationSettingsReturnState'
+import type { WorkspaceListViewState } from './workspaceListViewState'
+import type { ProductionColumns } from './productionPublicColumns'
 
 const ProductionListActionDialog = lazy(() => import('./ProductionListActionDialog'))
 const ProductionMobileMediaTasks = lazy(() => import('./ProductionMobileMediaTasks').then((module) => ({ default: module.ProductionMobileMediaTasks })))
@@ -113,21 +114,22 @@ function DesktopProductionWorkspace({
   roleCodes = ['sales'], currentUnionId, canCreateManual, canViewTestRecords = false,
 }: ProductionWorkspaceProps) {
   const location = useLocation()
+  const [settingsReturn, settingsReturnRef] = useOperationSettingsReturnState<{ list: WorkspaceListViewState; personalViewId: string | null; columns: ProductionColumns }>()
   const notify = useOperationNotify()
   const actionColumn = useProductionActionColumn(currentUnionId)
   const commentAnchorRef = useRef<HTMLDivElement>(null)
   const listPageVerticalScroll = useListPageVerticalScroll()
   const selectOnlyFromCheckboxColumn = useSelectOnlyFromCheckboxColumn()
   const listLayout = workspaceListFillClasses(listPageVerticalScroll)
-  const [initialListView] = useState(() => resolveWorkspaceListView('production', location.search, emptyWorkspaceListView({ status: 'all' }), canViewTestRecords))
-  const [shouldApplyDefaultPersonalView] = useState(() => !initialListView.scope && new URLSearchParams(location.search).size === 0)
+  const [initialListView] = useState(() => settingsReturn?.list ?? resolveWorkspaceListView('production', location.search, emptyWorkspaceListView({ status: 'all' }), canViewTestRecords))
+  const [shouldApplyDefaultPersonalView] = useState(() => !settingsReturn && !initialListView.scope && new URLSearchParams(location.search).size === 0)
   const [view, setView] = useState<ProductionView>(() => initialListView.status === 'done' ? 'inbound' : isProductionView(initialListView.status) ? initialListView.status : 'all')
   const [category, setCategory] = useState<ProductionCategory | ''>(() => isProductionCategory(initialListView.category ?? '') ? initialListView.category as ProductionCategory : '')
   const [query, setQuery] = useState(initialListView.query)
   const [page, setPage] = useState(initialListView.page)
   const [pageSize, setPageSize] = useState(initialListView.pageSize)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(initialListView.selectedIds))
-  const [activePersonalViewId, setActivePersonalViewId] = useState<string | null>(null)
+  const [activePersonalViewId, setActivePersonalViewId] = useState<string | null>(settingsReturn?.personalViewId ?? null)
   const testScope = useWorkspaceTestScope(canViewTestRecords, initialListView.scope, active => {
     setSelectedIds(new Set()); setPage(1); setView('all'); setCategory('')
     if (active) setActivePersonalViewId(null)
@@ -140,12 +142,12 @@ function DesktopProductionWorkspace({
   const [createOpen, setCreateOpen] = useState(false)
   const [copyId, setCopyId] = useState<string | null>(null)
   const [commentsRefreshKey, setCommentsRefreshKey] = useState(0)
-  const columns = useProductionViewColumns(currentUnionId, activePersonalViewId !== null)
+  const columns = useProductionViewColumns(currentUnionId, activePersonalViewId !== null, settingsReturn?.columns)
   const { order: columnOrder, setOrder: setColumnOrder, visible: visibleFieldIds, setVisible: setVisibleFieldIds, frozen: frozenFieldIds, setFrozen: setFrozenFieldIds, columnWidths } = columns
   const [storedFilters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
   const [storedFilterLogic, setFilterLogic] = useState<WorkspaceFilterLogic>(initialListView.filterLogic ?? 'and')
   const [storedSorts, setSorts] = useState<WorkspaceSortRule[]>(() => initialListView.sorts ?? (initialListView.sort ? [initialListView.sort] : []))
-  const [filterInteractionMode, setFilterInteractionMode] = useWorkspaceFilterInteractionMode()
+  const [filterInteractionMode] = useWorkspaceFilterInteractionMode()
   const listQuery = useProductionListQuery((previous) => {
     const conditions = productionListConditions(storedFilters, storedFilterLogic, storedSorts, previous?.permissions, roleCodes)
     const params = workspaceListSearchParams({ page, pageSize, query, scope, status: view, ...conditions })
@@ -163,6 +165,11 @@ function DesktopProductionWorkspace({
   const availableFieldIds = useMemo(() => new Set(availableFields.map((field) => field.id)), [availableFields])
   const availableColumnOrder = useMemo(() => pinWorkspaceFrozenColumns(columnOrder.filter((id) => availableFieldIds.has(id)), frozenFieldIds), [columnOrder, availableFieldIds, frozenFieldIds])
   const { filters, filterLogic, sorts } = useMemo(() => productionListConditions(storedFilters, storedFilterLogic, storedSorts, data?.permissions, roleCodes), [storedFilters, storedFilterLogic, storedSorts, data?.permissions, roleCodes])
+  settingsReturnRef.current = {
+    list: { ...initialListView, page, pageSize, query, status: view, category, scope, filters: storedFilters, filterLogic: storedFilterLogic, sorts: storedSorts, sort: storedSorts[0] ?? null, selectedIds: [...selectedIds] },
+    personalViewId: activePersonalViewId,
+    columns: { order: columnOrder, visible: visibleFieldIds, frozen: frozenFieldIds, widths: columnWidths.widths },
+  }
 
   const { tableRef, onTableScroll } = useWorkspaceListViewPersistence(
     'production',
@@ -307,17 +314,9 @@ function DesktopProductionWorkspace({
               filterLogic={filterLogic}
               sorts={sorts}
               filterMeta={filterMetaById}
-              fieldLabel={(field) => workspaceStatusFilterLabel(field) ?? productionFilterFields.find((item) => item.field === field)?.label ?? field}
-              valueLabel={(filter) => columnFilterValueLabel(
-                filter.field === 'status' || filter.field === 'orderStatus'
-                  ? { ...filter, values: filter.values.map((value) => filter.field === 'status' ? productionStatusDisplayLabel(value) : displayContractStatus(value)) }
-                  : filter,
-                filterMetaById.get(filter.field)?.type,
-              )}
               onApply={(nextFilters, nextLogic, nextSorts) => { setFilters(nextFilters); setFilterLogic(nextLogic); setSorts(nextSorts) }}
               renderFilterEditor={(args) => <WorkspaceFilterFieldEditor {...args} displayValue={args.field === 'status' ? productionStatusDisplayLabel : args.field === 'orderStatus' ? displayContractStatus : undefined} />}
               interactionMode={filterInteractionMode}
-              onInteractionModeChange={setFilterInteractionMode}
             />}
             action={<div data-production-onboarding="fields" className="production-field-controls flex items-center gap-2"><WorkspaceFieldControls lockedFieldIds={['status']} fieldClassName={productionColumnHeaderClassName} fields={availableFields} columnOrder={availableColumnOrder} visibleFieldIds={visibleFieldIds} frozenFieldIds={frozenFieldIds} onToggle={toggleColumn} onToggleFrozen={toggleFrozenField} onLocate={locateColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultProductionColumnOrder); setVisibleFieldIds(defaultProductionVisibleFields); setFrozenFieldIds([...defaultProductionFrozenFieldIds]); columnWidths.reset() }} /></div>}
           />

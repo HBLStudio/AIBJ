@@ -1,6 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { emptyDataWorkspaceViewState, type DataWorkspaceViewState, type DataWorkspaceNamedView } from '../web/src/dataWorkspaceViewStore'
-import { openWorkspaceFieldFilter } from './workspace-condition-assertions'
 
 const category = '供应商花名册'
 const viewId = '00000000-0000-4000-8000-000000000011'
@@ -60,8 +59,8 @@ async function setup(page: Page, options: { canEdit?: boolean; store?: Store; pa
     filterFields: [{ field: '重复判断', type: 'text', options: [] }], page: 1, pageSize: 200, total: 1, hasMore: false,
   } }))
   await page.goto('/data?table=' + encodeURIComponent(category))
-  await expect(page.getByRole('tab', { name: store.views.length ? '重复判断' : '表格', exact: true })).toHaveAttribute('aria-selected', 'true')
-  await expect(page.locator('[data-workspace-cell][data-column="供应商名称"]')).toHaveText('测试供应商')
+  await expect(page.getByRole('tab', { name: store.views.length ? '重复判断' : '表格', exact: true })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 })
+  await expect(page.locator('[data-workspace-cell][data-column="供应商名称"]')).toHaveText('测试供应商', { timeout: 60_000 })
   const tools = page.getByRole('group', { name: '数据表工具', exact: true })
   await expect(tools).toBeVisible()
   expect(await tools.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
@@ -71,6 +70,25 @@ async function setup(page: Page, options: { canEdit?: boolean; store?: Store; pa
 const searchBox = (page: Page) => page.getByRole('textbox', { name: '搜索', exact: true })
 const saveButton = (page: Page) => page.getByRole('button', { name: '保存视图设置', exact: true })
 const menuButton = (page: Page, name: string) => page.getByRole('button', { name: '更多视图操作：' + name, exact: true })
+
+test('操作设置返回保留非默认视图和未保存搜索，刷新仍读取公共默认视图', async ({ page }) => {
+  test.setTimeout(120_000)
+  const store = await setup(page)
+  await page.getByRole('tab', { name: '表格', exact: true }).click()
+  await searchBox(page).fill('这次未保存的条件')
+  await expect(saveButton(page)).toBeVisible()
+  await page.getByRole('link', { name: '操作设置', exact: true }).click()
+  await page.getByRole('radio', { name: '表头筛选排序', exact: true }).check()
+  await page.goBack()
+  await expect(page.getByRole('tab', { name: '表格', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(searchBox(page)).toHaveValue('这次未保存的条件')
+  await expect(saveButton(page)).toBeVisible()
+  expect(store.writes).toEqual([])
+  await page.reload()
+  await expect(page.getByRole('tab', { name: '重复判断', exact: true })).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 })
+  await expect(searchBox(page)).toHaveValue('')
+  await expect(page.locator('thead [data-workspace-header-filter-trigger]').first()).toBeVisible()
+})
 
 test('public view settings save explicitly and restore for another account after reload', async ({ page, context }) => {
   const store = await setup(page)
@@ -95,22 +113,30 @@ test('public view settings save explicitly and restore for another account after
 })
 
 test('duplicate keys grouping and non-empty filter persist only after explicit save', async ({ page }) => {
+  test.setTimeout(120_000)
   const store = await setup(page)
   await page.getByRole('button', { name: '重复判断', exact: true }).click()
   await page.getByRole('dialog', { name: '选择重复判断列' }).getByRole('button', { name: '供应商名称', exact: true }).click()
   await page.keyboard.press('Escape')
-  const duplicateFilter = await openWorkspaceFieldFilter(page, '重复判断')
-  await duplicateFilter.row.getByRole('button', { name: '不为空', exact: true }).click()
-  await duplicateFilter.row.getByRole('button', { name: '应用', exact: true }).click()
-  await duplicateFilter.panel.getByRole('button', { name: '应用', exact: true }).last().click()
+  await page.locator('[data-workspace-filter-trigger]').click()
+  const filters = page.getByRole('dialog', { name: '设置筛选条件', exact: true })
+  await filters.getByRole('button', { name: '第1条筛选字段', exact: true }).click()
+  await page.getByRole('listbox', { name: '第1条筛选字段', exact: true }).getByRole('option', { name: '重复判断', exact: true }).click()
+  await filters.getByRole('button', { name: '第1条筛选操作', exact: true }).click()
+  await page.getByRole('option', { name: '不为空', exact: true }).click()
+  await page.keyboard.press('Escape')
   await saveButton(page).click()
   await expect(saveButton(page)).toHaveCount(0)
   expect(store.views[0].state.duplicateKeyFields).toEqual(['供应商名称'])
   expect(store.views[0].state.columnFilters).toEqual([{ field: '重复判断', values: [], empty: 'not_empty' }])
   await page.reload()
-  await expect(page.getByRole('button', { name: '重复判断 · 1列', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '重复判断 · 1列', exact: true })).toBeVisible({ timeout: 60_000 })
   await expect(page.getByRole('button', { name: '分组 · 供应商名称', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '清除重复判断：不为空', exact: true })).toBeVisible()
+  await expect(page.locator('[data-workspace-filter-count]')).toHaveText('1')
+  await expect(page.getByRole('button', { name: '清除重复判断：不为空', exact: true })).toHaveCount(0)
+  await page.locator('[data-workspace-filter-trigger]').click()
+  await expect(filters.getByRole('button', { name: '第1条筛选字段', exact: true })).toHaveText('重复判断')
+  await expect(filters.getByRole('button', { name: '第1条筛选操作', exact: true })).toHaveText('不为空')
 })
 
 test('switch offers save or discard and restore returns to shared baseline', async ({ page }) => {

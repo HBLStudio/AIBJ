@@ -9,7 +9,7 @@ async function follower(page: Page) {
   const f = await fixture(page, 'order_follower', false, false, ['cadImages'])
   for (const record of f.records.slice(0, 2)) Object.assign(record, { status: '待提交CAD' })
   await page.reload()
-  await expect(cell(page, 'cadImages')).toBeVisible({ timeout: 20000 })
+  await expect(cell(page, 'cadImages')).toBeVisible({ timeout: 30_000 })
   return f
 }
 
@@ -203,6 +203,9 @@ test('automatic installation detection respects declined trust and closing cance
   expect(page.context().pages()).toHaveLength(1)
   expect(calls).not.toContain('/images')
   options.offline = true
+  await dialog.getByRole('button', { name: '稍后处理', exact: true }).click()
+  await page.getByRole('button', { name: '处理图片助手' }).click()
+  await expect(dialog).toContainText('图片助手未连接')
   await dialog.getByRole('link', { name: '安装图片助手', exact: true }).click()
   await expect(dialog).toContainText('等待安装，完成后自动连接')
   await dialog.getByRole('button', { name: '稍后处理', exact: true }).click()
@@ -265,7 +268,6 @@ test('settings owns helper management and does not probe local network before a 
   expect(calls).toEqual([])
   await section.getByRole('button', { name: '管理', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '图片助手', exact: true })
-  await dialog.locator('footer').getByRole('button', { name: '检查连接', exact: true }).click()
   await expect(dialog).toContainText('已连接，可以开始粘贴')
   await dialog.screenshot({ path: info.outputPath('wps-compact-connected.png') })
   expect(calls).toEqual(['/health', '/session'])

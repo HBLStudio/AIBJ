@@ -5,7 +5,7 @@ import { clampProductionColumnWidth } from './productionColumnWidths'
 import { createProductionPublicColumnsStore, loadProductionPublicColumns, normalizeProductionColumns, productionPublicColumnsKey, type ProductionColumns } from './productionPublicColumns'
 
 const endpoint = '/api/production-workspace/public-columns'
-export function useProductionViewColumns(unionId: string | null | undefined, personalSelected: boolean) {
+export function useProductionViewColumns(unionId: string | null | undefined, personalSelected: boolean, initialPersonalColumns?: unknown) {
   const key = productionPublicColumnsKey(unionId)
   const store = useMemo(() => createProductionPublicColumnsStore({
     initial: loadProductionPublicColumns(unionId),
@@ -15,7 +15,7 @@ export function useProductionViewColumns(unionId: string | null | undefined, per
     errorText: (reason) => readableApiError(reason, reason instanceof ApiError && reason.status === 401 ? '登录状态已失效，请刷新后重试字段配置保存。' : '字段配置自动保存失败，当前配置已保留，请重试。'),
   }), [key, unionId])
   const preference = useSyncExternalStore(store.subscribe, store.getSnapshot)
-  const [personal, setPersonal] = useState(() => ({ key, columns: preference.columns }))
+  const [personal, setPersonal] = useState(() => ({ key, columns: initialPersonalColumns ? normalizeProductionColumns(initialPersonalColumns) : preference.columns }))
   const columns = personalSelected && personal.key === key ? personal.columns : preference.columns
   useEffect(() => {
     if (!unionId) return

@@ -2,9 +2,7 @@ import {
   ArrowDownWideNarrow,
   ChevronDown,
   Filter,
-  ListFilter,
   Plus,
-  X,
 } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
@@ -19,7 +17,6 @@ import type {
   WorkspaceSortRule,
 } from './workspaceListModel'
 import {
-  clearWorkspaceFilterSortDraft,
   createWorkspaceFilterSortDraft,
   removeWorkspaceFilterDraft,
   updateWorkspaceFilterDraft,
@@ -33,12 +30,10 @@ import {
   WorkspaceInlineValueEditor,
   WorkspaceSortConditionRow,
 } from './WorkspaceFilterCondition'
-import { WorkspaceFilterModeSwitcher } from './WorkspaceFilterModeSwitcher'
 import type { WorkspaceFilterInteractionMode } from './workspaceFilterMode'
 import {
   isWorkspaceFilterPopoverTarget,
   WorkspaceFilterPanel,
-  WorkspaceFilterPopover,
   WorkspaceFilterPopoverOwner,
 } from './WorkspaceFilterPopover'
 
@@ -51,33 +46,18 @@ type WorkspaceFilterSortControlProps = {
   sorts?: WorkspaceSortRule[]
   /** @deprecated Use filterLogic and sorts. */
   sort?: WorkspaceSortRule | null
-  group?: string | null
   filterMeta: Map<string, WorkspaceColumnFilterMeta>
-  fieldLabel?: (field: string) => string
-  valueLabel?: (filter: WorkspaceColumnFilter) => string
   onApply: (filters: WorkspaceColumnFilter[], filterLogic: WorkspaceFilterLogic, sorts: WorkspaceSortRule[]) => void
-  onClearGroup?: () => void
   renderFilterEditor?: (args: WorkspaceFilterEditorArgs) => ReactNode
   className?: string
   compact?: boolean
   interactionMode?: WorkspaceFilterInteractionMode
-  onInteractionModeChange?: (mode: WorkspaceFilterInteractionMode) => void
 }
 
 type PanelMode = 'filter' | 'sort' | null
 
-function defaultValueLabel(filter: WorkspaceColumnFilter) {
-  if (filter.empty === 'empty') return '为空'
-  if (filter.empty === 'not_empty') return '不为空'
-  return filter.values.join('、') || '未设置'
-}
-
 function filterHasValue(filter: WorkspaceColumnFilter | undefined) {
   return Boolean(filter?.empty || filter?.values.length || filter?.secondaryValues?.length)
-}
-
-function fieldLabelFor(fields: WorkspaceFilterFieldOption[], field: string, fallback?: (field: string) => string) {
-  return fallback?.(field) ?? fields.find((item) => item.field === field)?.label ?? field
 }
 
 function validDraftFilters(draft: WorkspaceFilterSortDraft) {
@@ -86,27 +66,6 @@ function validDraftFilters(draft: WorkspaceFilterSortDraft) {
 
 function validDraftSorts(draft: WorkspaceFilterSortDraft) {
   return draft.sorts.filter((rule) => rule.field)
-}
-
-function filterOperatorLabel(filter: WorkspaceColumnFilter) {
-  if (filter.empty === 'empty') return '为空'
-  if (filter.empty === 'not_empty') return '不为空'
-  const labels: Record<string, string> = {
-    equals: '等于',
-    notEquals: '不等于',
-    contains: '包含',
-    notContains: '不包含',
-    before: '早于',
-    after: '晚于',
-    onOrBefore: '早于或等于',
-    onOrAfter: '晚于或等于',
-    greaterThan: '大于',
-    greaterOrEqual: '大于等于',
-    lessThan: '小于',
-    lessOrEqual: '小于等于',
-    between: '介于',
-  }
-  return filter.operator ? labels[filter.operator] ?? '' : ''
 }
 
 export function WorkspaceFilterFieldEditor({
@@ -145,25 +104,18 @@ export function WorkspaceFilterSortControl({
   filterLogic = 'and',
   sorts,
   sort,
-  group,
   filterMeta,
-  fieldLabel,
-  valueLabel = defaultValueLabel,
   onApply,
-  onClearGroup,
   renderFilterEditor,
   className,
   compact = false,
   interactionMode = 'multidimensional',
-  onInteractionModeChange,
 }: WorkspaceFilterSortControlProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const sortTriggerRef = useRef<HTMLButtonElement>(null)
-  const summaryTriggerRef = useRef<HTMLButtonElement>(null)
   const popoverOwner = useId()
   const [panel, setPanel] = useState<PanelMode>(null)
-  const [summaryOpen, setSummaryOpen] = useState(false)
   const appliedSorts = useMemo(() => sorts ?? (sort ? [sort] : []), [sort, sorts])
   const [draft, setDraft] = useState<WorkspaceFilterSortDraft>(() => createWorkspaceFilterSortDraft({ filters, filterLogic, sorts: appliedSorts }))
   const [draftFields, setDraftFields] = useState<string[]>(() => createInitialFields(filters, fields))
@@ -174,51 +126,18 @@ export function WorkspaceFilterSortControl({
   const sortCount = appliedSorts.length
   const filterGeometry = workspaceFilterPanelGeometry('filter')
   const sortGeometry = workspaceFilterPanelGeometry('sort')
-  const appliedItems = [
-    ...filters.map((filter, index) => {
-      const meta = filterMeta.get(filter.field)
-      const operator = meta && (meta.type === 'number' || meta.type === 'date') && valueLabel !== defaultValueLabel
-        ? ''
-        : filterOperatorLabel(filter)
-      const value = valueLabel(filter)
-      return {
-        key: `filter:${index}:${filter.field}`,
-        kind: filterLogic === 'or' ? '筛选（任一）' : '筛选',
-        label: `${fieldLabelFor(fields, filter.field, fieldLabel)}${operator ? ` ${operator}` : ''}${value ? ` ${value}` : ''}`,
-        removeLabel: `清除${fieldLabelFor(fields, filter.field, fieldLabel)}条件`,
-        remove: () => onApply(filters.filter((_, filterIndex) => filterIndex !== index), filters.length <= 1 ? 'and' : filterLogic, appliedSorts),
-      }
-    }),
-    ...appliedSorts.map((rule, index) => ({
-      key: `sort:${index}:${rule.field}`,
-      kind: `排序 ${index + 1}`,
-      label: `${fieldLabelFor(fields, rule.field, fieldLabel)} ${rule.direction === 'asc' ? '升序' : '降序'}`,
-      removeLabel: `清除第${index + 1}级排序`,
-      remove: () => onApply(filters, filterLogic, appliedSorts.filter((_, sortIndex) => sortIndex !== index)),
-    })),
-    ...(group && onClearGroup ? [{
-      key: 'group',
-      kind: '分组',
-      label: `分组 ${fieldLabelFor(fields, group, fieldLabel)}`,
-      removeLabel: `清除${fieldLabelFor(fields, group, fieldLabel)}分组`,
-      remove: onClearGroup,
-    }] : []),
-  ]
-
   useEffect(() => {
-    if (!panel && !summaryOpen) return
+    if (!panel) return
     const closeOnOutside = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node) && !isWorkspaceFilterPopoverTarget(event.target, popoverOwner)) {
         setPanel(null)
-        setSummaryOpen(false)
       }
     }
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return
       event.preventDefault()
       setPanel(null)
-      setSummaryOpen(false)
-      const trigger = summaryOpen ? summaryTriggerRef : panel === 'sort' ? sortTriggerRef : triggerRef
+      const trigger = panel === 'sort' ? sortTriggerRef : triggerRef
       trigger.current?.focus({ preventScroll: true })
     }
     document.addEventListener('pointerdown', closeOnOutside, true)
@@ -227,12 +146,11 @@ export function WorkspaceFilterSortControl({
       document.removeEventListener('pointerdown', closeOnOutside, true)
       document.removeEventListener('keydown', closeOnEscape)
     }
-  }, [panel, popoverOwner, summaryOpen])
+  }, [panel, popoverOwner])
 
   useEffect(() => {
     if (interactionMode === 'header') {
       setPanel(null)
-      setSummaryOpen(false)
     }
   }, [interactionMode])
 
@@ -243,7 +161,6 @@ export function WorkspaceFilterSortControl({
     draftFieldsRef.current = nextFields
     setDraft(nextDraft)
     setDraftFields(nextFields)
-    setSummaryOpen(false)
     setPanel((current) => current === nextPanel ? null : nextPanel)
   }
 
@@ -262,18 +179,6 @@ export function WorkspaceFilterSortControl({
   }
 
   const clearSorts = () => commitDraft({ ...draftRef.current, sorts: [] })
-
-  const clearAllApplied = () => {
-    onApply([], 'and', [])
-    onClearGroup?.()
-    const nextDraft = clearWorkspaceFilterSortDraft(draftRef.current)
-    draftRef.current = nextDraft
-    draftFieldsRef.current = []
-    setDraft(nextDraft)
-    setDraftFields([])
-    setPanel(null)
-    setSummaryOpen(false)
-  }
 
   const addCondition = () => {
     const currentFields = draftFieldsRef.current
@@ -390,7 +295,7 @@ export function WorkspaceFilterSortControl({
 
   return (
     <WorkspaceFilterPopoverOwner value={popoverOwner}>
-    <div ref={rootRef} className={`relative flex min-w-0 items-center gap-1 ${className ?? ''}`}>
+    <div ref={rootRef} data-workspace-filter-interaction-mode={interactionMode} className={`relative flex min-w-0 items-center gap-1 ${className ?? ''}`}>
       {interactionMode === 'multidimensional' && <>
         <button ref={triggerRef} type="button" data-workspace-filter-sort-trigger data-workspace-filter-trigger aria-haspopup="dialog" aria-expanded={panel === 'filter'} onClick={() => openPanel('filter')} className={`inline-flex ${compact ? 'h-8 px-2' : 'h-9 px-2.5'} shrink-0 items-center gap-1.5 rounded-control border text-[13px] transition-colors ${panel === 'filter' || filterCount ? 'border-[#8fc8b9] bg-[#f4fcf8] text-[#087f68]' : 'border-border bg-surface text-muted hover:border-border-strong hover:text-brand'}`}>
           <Filter size={14} className="shrink-0" aria-hidden="true" /><span>筛选</span>{filterCount > 0 && <span data-workspace-filter-count className="rounded-full bg-[#087f68] px-1.5 text-[10px] font-semibold leading-4 text-white">{filterCount}</span>}
@@ -399,15 +304,6 @@ export function WorkspaceFilterSortControl({
           <ArrowDownWideNarrow size={14} className="shrink-0" aria-hidden="true" /><span>排序</span>{sortCount > 0 && <span data-workspace-sort-count className="rounded-full bg-[#087f68] px-1.5 text-[10px] font-semibold leading-4 text-white">{sortCount}</span>}
         </button>
       </>}
-      {onInteractionModeChange && <WorkspaceFilterModeSwitcher mode={interactionMode} onChange={onInteractionModeChange} compact={compact} />}
-      {appliedItems.length > 0 && <div role="group" aria-label="已应用筛选和排序" data-workspace-filter-sort-summary className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
-        {appliedItems.slice(0, 2).map((item) => <button key={item.key} data-condition-summary type="button" title={item.removeLabel} aria-label={item.removeLabel} onClick={item.remove} className="inline-flex h-6 min-w-0 max-w-[180px] items-center gap-1 rounded border border-[#cfe7df] bg-[#f4fcf8] px-1.5 text-[11px] text-[#087f68] hover:bg-[#e8f7f0]"><span className="min-w-0 truncate">{item.label}</span><X size={11} className="shrink-0" aria-hidden="true" /></button>)}
-        {appliedItems.length > 2 && <button ref={summaryTriggerRef} type="button" aria-label={`查看全部${appliedItems.length}项条件`} aria-haspopup="dialog" aria-expanded={summaryOpen} onClick={() => { setPanel(null); setSummaryOpen((current) => !current) }} className="inline-flex h-7 shrink-0 items-center gap-0.5 rounded px-1 text-xs text-[#087f68] hover:bg-[#eef8f5]">更多 +{appliedItems.length - 2}<ChevronDown size={13} aria-hidden="true" /></button>}
-        {summaryOpen && <WorkspaceFilterPopover anchorRef={rootRef} role="dialog" label="已应用条件" width={380} maxHeight={360} placement="below" kind="summary" className="p-3">
-          <div className="mb-2 flex shrink-0 items-center justify-between gap-2"><span className="inline-flex items-center gap-1.5 text-sm font-semibold"><ListFilter size={15} className="text-[#087f68]" />已应用条件 <span className="text-xs font-normal text-[#7c8b90]">共 {appliedItems.length} 项</span></span><button type="button" onClick={clearAllApplied} className="rounded px-2 py-1 text-xs text-[#a94a36] hover:bg-[#fff7f5]">清除全部</button></div>
-          <div className="min-h-0 space-y-1 overflow-y-auto overscroll-contain">{appliedItems.map((item) => <div key={item.key} className="flex items-start gap-2 rounded bg-[#f8faf9] px-2 py-2"><span className="mt-0.5 shrink-0 rounded bg-white px-1 py-0.5 text-[11px] text-[#7c8b90]">{item.kind}</span><span className="min-w-0 flex-1 whitespace-pre-wrap break-words leading-5 [overflow-wrap:anywhere]">{item.label}</span><button type="button" title={item.removeLabel} aria-label={item.removeLabel} onClick={item.remove} className="grid size-6 shrink-0 place-items-center rounded text-[#7c8b90] hover:bg-white hover:text-[#a94a36]"><X size={13} aria-hidden="true" /></button></div>)}</div>
-        </WorkspaceFilterPopover>}
-      </div>}
       {filterPanel}
       {sortPanel}
     </div>

@@ -3,15 +3,17 @@ import { isIsoDateValue } from './list-column-filters.js'
 import {
   isDataWorkspaceDuplicateColumn,
   isReferenceAuditTimeField,
+  isReferenceDateField,
   isReferenceDateOperator,
   isReferenceImageField,
   isReferenceNumericField,
   isReferenceNumberOperator,
   type ReferenceColumnOperator,
 } from '../../shared/reference-field-types.js'
+import { isReferenceTextOperator, type ReferenceTextOperator } from './reference-text-filter.js'
 
 export type ReferenceCascadeFilter = { field: string; value: string }
-export type ReferenceColumnFilter = { field: string; values: string[]; empty?: 'empty' | 'not_empty'; operator?: ReferenceColumnOperator }
+export type ReferenceColumnFilter = { field: string; values: string[]; empty?: 'empty' | 'not_empty'; operator?: ReferenceColumnOperator | ReferenceTextOperator }
 export type ReferenceSortRule = { field: string; direction: 'asc' | 'desc' }
 
 const MAX_FILTER_CHARS = 8_000
@@ -59,17 +61,20 @@ export function parseReferenceColumnFilters(value: string | undefined): Referenc
     if (record.empty !== undefined && !empty) return null
     const numberOperator = isReferenceNumberOperator(record.operator) ? record.operator : undefined
     const dateOperator = isReferenceDateOperator(record.operator) ? record.operator : undefined
-    if (record.operator !== undefined && !numberOperator && !dateOperator) return null
-    const values = isReferenceAuditTimeField(field) || isReferenceNumericField(field)
+    const textOperator = isReferenceTextOperator(record.operator) ? record.operator : undefined
+    if (record.operator !== undefined && !numberOperator && !dateOperator && !textOperator) return null
+    const dateField = isReferenceAuditTimeField(field) || isReferenceDateField(field)
+    const values = dateField || isReferenceNumericField(field)
       ? trimmedValues
       : [...new Set(trimmedValues)]
     if (!values.length && !empty) return null
     if (isReferenceImageField(field) || isDataWorkspaceDuplicateColumn(field)) {
-      if (!empty || values.length || numberOperator || dateOperator) return null
+      if (!empty || values.length || record.operator !== undefined) return null
       filters.push({ field, values: [], empty })
       continue
     }
-    if (isReferenceAuditTimeField(field)) {
+    if (dateField) {
+      if (record.operator !== undefined && !dateOperator) return null
       if (empty) {
         if (values.length || record.operator !== undefined) return null
         filters.push({ field, values: [], empty })
@@ -82,9 +87,8 @@ export function parseReferenceColumnFilters(value: string | undefined): Referenc
       filters.push({ field, values, operator })
       continue
     }
-    if (dateOperator && !numberOperator) return null
-    if (numberOperator && !isReferenceNumericField(field)) return null
     if (isReferenceNumericField(field)) {
+      if (record.operator !== undefined && !numberOperator) return null
       if (empty) {
         if (values.length || numberOperator) return null
         filters.push({ field, values: [], empty })
@@ -96,7 +100,9 @@ export function parseReferenceColumnFilters(value: string | undefined): Referenc
       filters.push({ field, values, operator: resolvedNumberOperator })
       continue
     }
-    filters.push({ field, values, ...(empty ? { empty } : {}) })
+    if (record.operator !== undefined && !textOperator) return null
+    if (empty && record.operator !== undefined) return null
+    filters.push({ field, values, ...(empty ? { empty } : {}), ...(textOperator ? { operator: textOperator } : {}) })
   }
   return filters
 }

@@ -7,12 +7,15 @@ import {
   setUseGridCreateForms,
   useOperationSettings,
 } from './operationSettings'
-import { CheckCircle2, FilePlus2, Monitor, PanelTop, Save } from 'lucide-react'
+import { CheckCircle2, FilePlus2, Monitor, PanelTop, Save, SlidersHorizontal } from 'lucide-react'
 import './referenceWorkspace.css'
 import { WpsImageSettings } from './WpsImageSettings'
+import { WorkspaceFilterModeSettings } from './WorkspaceFilterModeSettings'
+import { useWorkspaceFilterInteractionMode } from './workspaceFilterMode'
 
 export function OperationSettingsPage() {
   const settings = useOperationSettings()
+  const [filterInteractionMode, setFilterInteractionMode] = useWorkspaceFilterInteractionMode()
 
   return <div data-reference-page className="operation-settings-page mx-auto w-full max-w-4xl pb-8">
     <header className="pb-2">
@@ -27,6 +30,10 @@ export function OperationSettingsPage() {
     </section>
 
     <div className="mt-5 space-y-4">
+      <SettingsSection icon={SlidersHorizontal} title="列表筛选与排序" description="适用于珠宝报价、生产数据、工费审核、合同下单和数据管理；切换后保留当前列表条件。">
+        <div className="py-4"><WorkspaceFilterModeSettings mode={filterInteractionMode} onChange={setFilterInteractionMode} /></div>
+      </SettingsSection>
+
       <SettingsSection icon={FilePlus2} title="新建表格体验" description="选择新建报价的录入方式；生产单和工费单始终使用表格创建。">
         <SettingToggle label="使用新版表格创建报价" description="仅适用于新建报价。支持直接粘贴和编辑表格；关闭后使用原有图片/Excel 导入方式。" checked={settings.useGridCreateForms} onChange={setUseGridCreateForms} />
       </SettingsSection>

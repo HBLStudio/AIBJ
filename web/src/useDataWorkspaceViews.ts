@@ -22,10 +22,12 @@ const viewError = (reason: unknown) => {
   return '公共视图保存失败，当前调整仍保留，请重试。'
 }
 
-export function useDataWorkspaceViews({ category, viewState, canEdit, onHydrate }: {
+export function useDataWorkspaceViews({ category, viewState, canEdit, onHydrate, settingsReturn }: {
   category: string | null; viewState: DataWorkspaceViewState; canEdit: boolean
   onHydrate: (view: DataWorkspaceNamedView) => void
+  settingsReturn?: { category: string; view: DataWorkspaceNamedView }
 }) {
+  const initialSettingsReturn = useRef(settingsReturn)
   const [views, setViews] = useState<DataWorkspaceNamedView[]>([])
   const [activeViewId, setActiveViewId] = useState('')
   const [readyCategory, setReadyCategory] = useState<string | null>(null)
@@ -53,11 +55,14 @@ export function useDataWorkspaceViews({ category, viewState, canEdit, onHydrate 
     if (!category) return
     const controller = new AbortController(), token = ++generation.current
     setReadyCategory(null); setSyncError(null); setViews([]); setActiveViewId('')
-    current.current.onHydrate(fallback())
+    const restore = initialSettingsReturn.current?.category === category ? initialSettingsReturn.current.view : undefined
+    current.current.onHydrate(restore ?? fallback())
     void requestJson<{ views: DataWorkspaceNamedView[] }>(endpoint, { signal: controller.signal }).then((response) => {
       if (controller.signal.aborted || token !== generation.current) return
       const items = listOrder(response.views.length ? response.views : [fallback()])
-      setViews(items); applyView(items.find((item) => item.isDefault) ?? items[0]!); setReadyCategory(category)
+      const selected = (restore && items.find((item) => item.id === restore.id)) || items.find((item) => item.isDefault) || items[0]!
+      setViews(items); applyView(restore && selected.id === restore.id ? { ...selected, state: restore.state } : selected); setReadyCategory(category)
+      initialSettingsReturn.current = undefined
     }).catch((reason) => {
       if (!controller.signal.aborted) setSyncError(reason instanceof ApiError && reason.status === 401 ? '登录状态已失效，请刷新后重试。' : '公共视图加载失败，请重新加载。')
     })

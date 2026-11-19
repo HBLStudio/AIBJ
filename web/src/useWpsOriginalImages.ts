@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { authorizeWpsOriginalImages, checkWpsImageHelper, readWpsOriginalImages, resumeWpsOriginalImages, revokeWpsOriginalImages, WpsHelperError, WpsHelperUpdateRequiredError, WPS_HELPER_TOKEN_KEY } from './productionWpsOriginalImages'
 
 function storedToken() { try { return sessionStorage.getItem(WPS_HELPER_TOKEN_KEY) ?? '' } catch { return '' } }
+const READ_ERROR_KEY = 'aibj-wps-last-read-error'
+function storedReadError() { try { return sessionStorage.getItem(READ_ERROR_KEY) ?? '' } catch { return undefined } }
 const cancelled = () => new Error('操作已取消，请在当前目标重新粘贴。')
 
 export function useWpsOriginalImages() {
@@ -17,6 +19,7 @@ export function useWpsOriginalImages() {
   const [needsTrust, setNeedsTrust] = useState(false)
   const [installedVersion, setInstalledVersion] = useState<string | null>(null)
   const [message, setMessage] = useState('')
+  const [readError, setReadError] = useState(() => storedReadError() ?? '')
   const pending = useRef<AbortController | null>(null)
   const operations = useRef(new Set<AbortController>())
   const generation = useRef(0)
@@ -33,6 +36,10 @@ export function useWpsOriginalImages() {
     setVerified(Boolean(value))
     try { if (value) sessionStorage.setItem(WPS_HELPER_TOKEN_KEY, value); else sessionStorage.removeItem(WPS_HELPER_TOKEN_KEY) } catch { /* Current connection still works without browser storage. */ }
   }, [])
+  const rememberReadError = (value: string) => {
+    setReadError(value)
+    try { if (value) sessionStorage.setItem(READ_ERROR_KEY, value); else sessionStorage.removeItem(READ_ERROR_KEY) } catch { /* Keep the current read result when browser storage is unavailable. */ }
+  }
   useEffect(() => {
     if (!installing) return
     const controller = new AbortController()
@@ -85,9 +92,44 @@ export function useWpsOriginalImages() {
     setAuthorizing(false)
     setChecking(false)
   }
+  const check = async () => {
+    if (pending.current || checking) return
+    installPending.current?.abort()
+    setInstalling(false)
+    const version = generation.current
+    const controller = new AbortController()
+    operations.current.add(controller)
+    setChecking(true)
+    setMessage('')
+    try {
+      const value = await resumeWpsOriginalImages(AbortSignal.any([controller.signal, AbortSignal.timeout(7000)]))
+      if (!current(version, controller)) return
+      suspended.current = false
+      setNeedsTrust(false)
+      setInstalledVersion(null)
+      store(value)
+      // Connectivity never proves that the previously rejected image can be read.
+      setMessage('已连接。返回选中的图片格，直接粘贴即可。')
+    } catch (error) {
+      if (current(version, controller)) {
+        store('')
+        setInstalledVersion(error instanceof WpsHelperUpdateRequiredError ? error.installedVersion : null)
+        setNeedsTrust(error instanceof WpsHelperError && error.status === 401)
+        setMessage(error instanceof Error ? error.message : '图片助手连接失败，请重试。')
+      }
+    } finally {
+      operations.current.delete(controller)
+      if (current(version, controller)) setChecking(false)
+    }
+  }
   return {
-    needed, authorized: Boolean(token) && verified, opened, authorizing, checking, installing, needsTrust, installedVersion, message,
-    open() { setOpened(true) },
+    needed, authorized: Boolean(token) && verified, opened, authorizing, checking, installing, needsTrust, installedVersion, message, readError,
+    open() {
+      setOpened(true)
+      const saved = storedReadError()
+      if (saved !== undefined) setReadError(saved)
+      void check()
+    },
     beginInstall() {
       if (pending.current) return
       setOpened(true)
@@ -108,6 +150,7 @@ export function useWpsOriginalImages() {
       const controller = new AbortController()
       operations.current.add(controller)
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10 * 60_000)])
+      let reading = false
       try {
         if (suspended.current) throw new WpsHelperError('本站连接已暂停，请在图片助手中确认后重新粘贴。', 401)
         let active = tokenRef.current
@@ -115,12 +158,16 @@ export function useWpsOriginalImages() {
         if (active) {
           await checkWpsImageHelper(signal)
           if (!current(version, controller)) throw cancelled()
+          setVerified(true)
         }
         if (!active) {
           active = await resumeWpsOriginalImages(signal)
           if (!current(version, controller)) throw cancelled()
           store(active)
         }
+        setNeedsTrust(false)
+        setInstalledVersion(null)
+        reading = true
         let images: File[]
         try { images = await readWpsOriginalImages(references, files, active, signal) }
         catch (error) {
@@ -137,9 +184,17 @@ export function useWpsOriginalImages() {
         setNeedsTrust(false)
         setInstalledVersion(null)
         setMessage('')
+        rememberReadError('')
         return images
       } catch (error) {
         if (!current(version, controller)) throw cancelled()
+        const connectionError = error instanceof WpsHelperError && (error.status === 401 || error.status === 0)
+        if (reading && !connectionError) {
+          rememberReadError(error instanceof Error ? error.message : '本次图片读取失败，请重新复制后重试。')
+          // The paste report already contains the failure for each target. Keep
+          // the verified connection and selection; do not interrupt it with setup.
+          throw error
+        }
         setInstalledVersion(error instanceof WpsHelperUpdateRequiredError ? error.installedVersion : null)
         if (error instanceof WpsHelperError) {
           if (error.status === 401 || error.status === 0) store('')
@@ -150,35 +205,7 @@ export function useWpsOriginalImages() {
         throw error
       } finally { operations.current.delete(controller) }
     },
-    async check() {
-      if (pending.current || checking) return
-      installPending.current?.abort()
-      setInstalling(false)
-      const version = generation.current
-      const controller = new AbortController()
-      operations.current.add(controller)
-      setChecking(true)
-      setMessage('')
-      try {
-        const value = await resumeWpsOriginalImages(AbortSignal.any([controller.signal, AbortSignal.timeout(7000)]))
-        if (!current(version, controller)) return
-        suspended.current = false
-        setNeedsTrust(false)
-        setInstalledVersion(null)
-        store(value)
-        setMessage('已连接。返回选中的图片格，直接粘贴即可。')
-      } catch (error) {
-        if (current(version, controller)) {
-          store('')
-          setInstalledVersion(error instanceof WpsHelperUpdateRequiredError ? error.installedVersion : null)
-          setNeedsTrust(error instanceof WpsHelperError && error.status === 401)
-          setMessage(error instanceof Error ? error.message : '图片助手连接失败，请重试。')
-        }
-      } finally {
-        operations.current.delete(controller)
-        if (current(version, controller)) setChecking(false)
-      }
-    },
+    check,
     async authorize() {
       if (pending.current) return
       installPending.current?.abort()
