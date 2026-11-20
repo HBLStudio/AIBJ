@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { createHash } from 'node:crypto'
 import ExcelJS from 'exceljs'
 import sharp from 'sharp'
 import { createProductionInventoryWorkbook } from './production-inventory-export-workbook.js'
@@ -51,6 +52,32 @@ test('inventory export embeds every product, CAD and LOGO image separately in it
   assert.deepEqual(sheet.getCell('E1').style, sheet.getCell('D1').style)
   assert.deepEqual(sheet.getCell('E2').style, sheet.getCell('D2').style)
   for (const cell of ['I2', 'J2', 'M2', 'N2', 'BA2', 'BA3', 'AB3', 'AG3', 'AH3', 'CD3', 'A3', 'D2', 'D3', 'E2', 'E3']) assert.equal(sheet.getCell(cell).value, null, cell)
+})
+
+test('inventory export keeps nonconsecutive repeated-image references matched to their SKU rows', async () => {
+  const images = new Map<string, Buffer>([
+    ['first', await sharp({ create: { width: 120, height: 60, channels: 4, background: '#d02020' } }).png().toBuffer()],
+    ['second', await sharp({ create: { width: 120, height: 60, channels: 4, background: '#2040d0' } }).png().toBuffer()],
+    ['last', await sharp({ create: { width: 120, height: 60, channels: 4, background: '#20a060' } }).png().toBuffer()],
+  ])
+  const sequence = ['first', 'second', 'first', 'last', 'last']
+  const result = await createProductionInventoryWorkbook(sequence.map((key, index) => ({
+    sku: `SKU-${index + 1}`, requirements: '', supplier: '', salesperson: '', purchaser: '',
+    productImages: [attachment(key)],
+  })), new Date(), { loadAttachment: async (ref) => images.get(ref.fileToken) ?? null })
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(result.buffer as never)
+  const rawHash = async (buffer: Buffer) => createHash('sha256').update(await sharp(buffer).ensureAlpha().raw().toBuffer()).digest('hex')
+  const actualByRow = await Promise.all(workbook.worksheets[0]!.getImages().map(async (picture) => ({
+    row: picture.range.tl.nativeRow,
+    hash: await rawHash(Buffer.from(workbook.getImage(Number(picture.imageId)).buffer!)),
+  })))
+  const expected = await Promise.all(sequence.map((key) => rawHash(images.get(key)!)))
+  const ordered = actualByRow.sort((a, b) => a.row - b.row)
+  assert.deepEqual(ordered.map((entry) => entry.row), sequence.map((_, index) => index + 1))
+  assert.deepEqual(ordered.map((entry) => entry.hash), expected)
+  assert.deepEqual(sequence.map((_, index) => workbook.worksheets[0]!.getCell(`F${index + 2}`).value), sequence.map((_, index) => `SKU-${index + 1}`))
+  assert.equal(workbook.model.media?.length, 3)
 })
 
 test('inventory export writes zero and decimal order quantities as numbers and leaves cleared values blank', async () => {

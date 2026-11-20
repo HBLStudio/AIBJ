@@ -20,6 +20,7 @@ export type ProductionInventoryExportRow = {
 
 type ImageFailure = { row: number; column: string; name: string }
 type ImageOptions = { loadAttachment?: ProductionInventoryImageLoader; onImageFailure?: (failure: ImageFailure) => void }
+type ImagePlacement = { row: number; column: number; left: number; top: number; width: number; height: number; buffer: Buffer }
 
 const TEMPLATE_COLUMN_COUNT = 77
 const PRODUCT_IMAGE_COLUMN = 1
@@ -56,7 +57,7 @@ export async function createProductionInventoryWorkbook(rows: ProductionInventor
   // Copy the import schema only: row 2 is a mapping example, with sample drawings.
   const workbook = new ExcelJS.Workbook()
   const sheet = workbook.addWorksheet(source.name)
-  const mediaIds = new Map<string, number>()
+  const placementsByImage = new Map<string, ImagePlacement[]>()
   sheet.getRow(1).height = source.getRow(1).height
   for (let column = 1; column <= TEMPLATE_COLUMN_COUNT; column += 1) {
     const targetColumn = column + TEMPLATE_COLUMN_OFFSET
@@ -128,24 +129,27 @@ export async function createProductionInventoryWorkbook(rows: ProductionInventor
       const tileWidth = (cellWidth - 12) / layout.columns
       const tileHeight = (cellHeight - imageTop - 6) / layout.rows
       for (const [imageIndex, image] of group.images.entries()) {
-        const key = createHash('sha256').update(image.buffer).digest('hex')
-        let imageId = mediaIds.get(key)
-        if (imageId === undefined) {
-          imageId = workbook.addImage({ buffer: image.buffer as unknown as NonNullable<ExcelJS.Image['buffer']>, extension: 'png' })
-          mediaIds.set(key, imageId)
-        }
         const scale = Math.min(tileWidth / image.width, tileHeight / image.height) * 0.9
         const width = image.width * scale
         const height = image.height * scale
         const left = 6 + imageIndex % layout.columns * tileWidth + (tileWidth - width) / 2
         const top = imageTop + Math.floor(imageIndex / layout.columns) * tileHeight + (tileHeight - height) / 2
-        sheet.addImage(imageId, {
-          tl: { nativeCol: group.column - 1, nativeColOff: Math.round(left * 9525), nativeRow: index + 1, nativeRowOff: Math.round(top * 9525) },
-          ext: { width, height }, editAs: 'oneCell',
-        } as unknown as Parameters<ExcelJS.Worksheet['addImage']>[1])
+        const key = createHash('sha256').update(image.buffer).digest('hex')
+        const placements = placementsByImage.get(key) ?? []
+        placements.push({ row: index + 1, column: group.column, left, top, width, height, buffer: image.buffer })
+        placementsByImage.set(key, placements)
       }
     }
     // The original AV (库存图片地址) and other unmapped columns stay empty.
+  }
+  for (const placements of placementsByImage.values()) {
+    const imageId = workbook.addImage({ buffer: placements[0]!.buffer as unknown as NonNullable<ExcelJS.Image['buffer']>, extension: 'png' })
+    for (const placement of placements) {
+      sheet.addImage(imageId, {
+        tl: { nativeCol: placement.column - 1, nativeColOff: Math.round(placement.left * 9525), nativeRow: placement.row, nativeRowOff: Math.round(placement.top * 9525) },
+        ext: { width: placement.width, height: placement.height }, editAs: 'oneCell',
+      } as unknown as Parameters<ExcelJS.Worksheet['addImage']>[1])
+    }
   }
   const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(exportedAt).replaceAll('-', '')
   return { buffer: Buffer.from(await workbook.xlsx.writeBuffer()), fileName: `库存SKU_${day}.xlsx` }
