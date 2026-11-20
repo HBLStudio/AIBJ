@@ -23,7 +23,7 @@ export type PurchaseExportRecord = {
   supplier: string
   followerSku: string
   followerRequirements: string
-  quantity: number
+  quantity: number | ''
   silverPrice: number | ''
   laborFee: number | ''
   handler: string
@@ -172,11 +172,12 @@ async function fillSheet(
   }
   const totalRow = nextRowNumber
   const dataRowCount = totalRow - layout.dataRow
-  if (kind === '易发配件') {
-    setTotalFormula(worksheet, totalRow, layout.dataRow, dataRowCount, columns, '数量')
-  } else {
-    setTotalFormula(worksheet, totalRow, layout.dataRow, dataRowCount, columns, '数量')
-    setTotalFormula(worksheet, totalRow, layout.dataRow, dataRowCount, columns, '总金重（g）')
+  const hasCompleteQuantities = records.every(record => typeof record.quantity === 'number')
+  for (const header of kind === '金货' ? ['数量', '总金重（g）'] : ['数量']) {
+    if (hasCompleteQuantities) setTotalFormula(worksheet, totalRow, layout.dataRow, dataRowCount, columns, header)
+    else setCell(worksheet, totalRow, columns, header, '')
+  }
+  if (kind === '金货') {
     setTotalFormula(worksheet, totalRow, layout.dataRow, dataRowCount, columns, '单款总价')
   }
   const lastRow = kind === '金货' ? appendGoldPricingNotes(worksheet, records, totalRow, columns) : totalRow

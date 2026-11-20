@@ -21,6 +21,8 @@ import { legacyReadDetailUrl } from './legacy-record-links.js'
 import { buildQuoteExportRow } from './quote-export-row.js'
 import type { LaborQueryRow, QueueRow } from './labor-workspace-access.js'
 import { isDirectDesignDevLaborEntry } from './labor-local-delete-policy.js'
+import { laborOrderQuantity } from './labor-order-quantity.js'
+export { laborOrderQuantity } from './labor-order-quantity.js'
 
 export type RelatedQuoteSnapshot = {
   payload: unknown
@@ -105,10 +107,6 @@ export function quoteInfoEstimatedCost(value: unknown): number | null {
 
 export function quoteInfoPurchaseCost(value: unknown): number | null {
   return quoteInfoLabeledAmount(value, '采购成本')
-}
-
-export function laborOrderQuantity(fields: Record<string, unknown>) {
-  return payloadFieldText(fields.下单数量) || payloadFieldText(fields.报价数量) || payloadFieldText(fields.数量)
 }
 
 export function mapLaborList(row: LaborQueryRow, imageBase = '/api/labor-fee-confirmations') {

@@ -4,7 +4,7 @@ import { realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 async function mockSave(page: Page, scope: 'quotes' | 'labor-fee-confirmations') {
-  const state = { customer: '原客户', fail: true, writes: 0, hold: null as Promise<void> | null }
+  const state = { customer: '原客户', quantity: '80', fail: true, writes: 0, hold: null as Promise<void> | null }
   const calculation = calculateQuoteCost('S925', { 材质: 'S925', 款式: '石位链-项链' }, [])
   await page.route('**/api/**', async (route) => {
     const request = route.request()
@@ -18,6 +18,7 @@ async function mockSave(page: Page, scope: 'quotes' | 'labor-fee-confirmations')
         if (state.fail) return route.fulfill({ status: 400, json: { error: 'quote_field_invalid', details: '本次保存未完成，请重试。' } })
         const input = request.postDataJSON()
         state.customer = input.customer ?? input.fields?.客户名称 ?? state.customer
+        state.quantity = input.fields?.下单数量 ?? state.quantity
       }
       return route.fulfill({ json: scope === 'quotes' ? {
         localId: 'ui-save-record', feishuRecordId: 'ui-save-record', item: '回归项链',
@@ -28,6 +29,7 @@ async function mockSave(page: Page, scope: 'quotes' | 'labor-fee-confirmations')
         id: 'ui-save-record', feishuRecordId: 'ui-save-record', sku: 'UI-SAVE-1', customerName: state.customer,
         material: 'S925', style: '石位链-项链', laborType: '原始工费', laborStatus: '报价处理',
         contractStatus: '未下发', syncStatus: 'synced', quoter: { unionId: 'ui-quoter', name: '测试报价员' },
+        quantity: state.quantity, quoteQuantity: state.quantity,
         productImages: [], packagingImages: [], logoImages: [], cadImages: [],
       } })
     }
@@ -37,10 +39,35 @@ async function mockSave(page: Page, scope: 'quotes' | 'labor-fee-confirmations')
       goldPrice: '', quoteQuantity: '', activeSilverPrice: { price: '13' },
     } })
     if (path.endsWith('/detail-rows')) return route.fulfill({ json: { initialized: true, rows: [], calculation } })
+    if (path === '/api/workflow/next') return route.fulfill({ json: { recordId: null } })
     return route.fulfill({ json: { records: [], comments: [], active: null, periods: [] } })
   })
   return state
 }
+
+test('labor quantity stays cleared after saving and submitting into read-only review', async ({ page }) => {
+  const state = await mockSave(page, 'labor-fee-confirmations')
+  state.fail = false
+  let actions = 0
+  await page.route('**/api/labor-fee-confirmations/ui-save-record/actions', async route => {
+    expect(route.request().postDataJSON().action).toBe('submit_review')
+    actions++
+    return route.fulfill({ json: { ok: true, status: '老板审核' } })
+  })
+  await page.goto('/labor-fee/ui-save-record')
+  const product = page.locator('#labor-product-info')
+  await expect(product.getByLabel('下单数量', { exact: true })).toHaveValue('80')
+  await product.getByLabel('下单数量', { exact: true }).fill('')
+  await product.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(page.getByRole('status', { name: '保存状态', exact: true })).toContainText('已保存到系统')
+  expect(state.quantity).toBe('')
+  await product.getByRole('button', { name: '提交审核', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: '提交审核已完成' })).toBeVisible()
+  await expect(product.getByLabel('下单数量', { exact: true })).toHaveCount(0)
+  const quantity = product.locator('label').filter({ has: page.getByText('下单数量', { exact: true }) })
+  await expect(quantity).toHaveText('下单数量—')
+  expect(actions).toBe(1)
+})
 
 for (const scope of ['quotes', 'labor-fee-confirmations'] as const) {
   test(`${scope}: original save entry reports dirty, pending, failure and successful retry`, async ({ page }, testInfo) => {

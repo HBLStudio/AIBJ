@@ -4,6 +4,7 @@ import { fixture } from './production-table-fixture'
 test.beforeEach(async ({ page }) => {
   await fixture(page)
   await page.getByRole('button', { name: '筛选', exact: true }).click()
+  await page.getByRole('dialog', { name: '设置筛选条件', exact: true }).getByRole('button', { name: '添加条件', exact: true }).click()
 })
 
 test('中文输入法组合按键不会误选字段或关闭筛选面板', async ({ page }) => {

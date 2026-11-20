@@ -55,6 +55,7 @@ import { registerDataWorkspaceNavOrderRoutes } from './data-workspace-nav-order.
 import { registerBusinessOverviewRoutes } from './business-overview-routes.js'
 import { registerExchangeRateRoutes } from './exchange-rates.js'
 import { registerPublicQuoteApi } from './public-quote-api.js'
+import { registerPublicLaborApi } from './public-labor-api.js'
 import { MAX_IMAGE_UPLOAD_BYTES, MAX_IMAGE_UPLOAD_FILES, multipartLimitError } from '../../shared/upload-limits.js'
 import { requestCorrelationId } from '../../shared/request-correlation.js'
 import { serializeError, serializeRequest } from './log-safety.js'
@@ -207,6 +208,7 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
   await registerLegacyRecordRoutes(app, config, pool)
   await registerQuoteListRoutes(app, config, pool)
   await registerPublicQuoteApi(app, config, pool)
+  await registerPublicLaborApi(app, config, pool)
   await registerQuoteEventRoutes(app, config, pool)
   await registerQuoteCopyDeleteRoutes(app, config, pool)
   await registerQuoteExportRoute(app, config, pool)

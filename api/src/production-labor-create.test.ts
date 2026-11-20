@@ -10,6 +10,7 @@ import { loadConfig } from '../../shared/config.js'
 import { registerProductionManualCreateRoute } from './production-order-manual.js'
 import { registerProductionListRoutes } from './production-order-list-routes.js'
 import { registerDesignDevOrderRoutes } from './design-dev-orders.js'
+import { createLocalLaborEntries } from './local-labor-entry-create.js'
 
 async function fixture(role: string | string[], gray = true, policy = true, createRolePolicy?: string[]) {
   const queries: Array<{ sql: string; params: unknown[] }> = []
@@ -18,10 +19,22 @@ async function fixture(role: string | string[], gray = true, policy = true, crea
   let localLaborClaim: { owner_union_id: string; request_fingerprint: string; order_ids: string[] } | null = null
   let localLaborStatus = '报价处理'
   let failLabor = false
+  let trustedUserActive = true
+  let trustedPolicyAllowed = true
+  let deactivateTrustedAfterLaborInsert = false
+  let revokeTrustedPolicyAfterLaborInsert = false
   const query = async (sql: string, params: unknown[] = []): Promise<{ rows: Record<string, unknown>[] }> => {
     queries.push({ sql, params })
+    if (sql.replace(/\s+/g, ' ').includes('FROM users WHERE id = $1 AND feishu_union_id = $2 AND is_active = true')) {
+      return { rows: trustedUserActive && params[0] === 'creator-id' && params[1] === 'on-creator'
+        ? [{ user_id: 'creator-id', union_id: 'on-creator', name: '创建人', avatar_url: null, gray_enabled: true }]
+        : [] }
+    }
     if (sql.includes('FROM auth_sessions')) return { rows: [{ user_id: 'creator-id', union_id: 'on-creator', gray_enabled: gray }] }
-    if (sql.includes('SELECT DISTINCT r.code')) return { rows: ['production.order.create', 'labor.design_dev_order.create'].includes(String(params[2])) && !policy ? [] : (params[2] === 'production.order.create' && createRolePolicy ? createRolePolicy : Array.isArray(role) ? role : [role]).map((code) => ({ code })) }
+    if (sql.includes('SELECT DISTINCT r.code')) {
+      if (params[2] === 'labor.design_dev_order.create' && !trustedPolicyAllowed) return { rows: [] }
+      return { rows: ['production.order.create', 'labor.design_dev_order.create'].includes(String(params[2])) && !policy ? [] : (params[2] === 'production.order.create' && createRolePolicy ? createRolePolicy : Array.isArray(role) ? role : [role]).map((code) => ({ code })) }
+    }
     if (sql.includes('SELECT DISTINCT p.action_key')) return { rows: policy ? [{ action_key: 'production.order.create' }, { action_key: 'labor.design_dev_order.create' }] : [] }
     if (sql.includes('INSERT INTO manual_production_order_import_requests')) {
       if (claim) return { rows: [] }
@@ -45,6 +58,8 @@ async function fixture(role: string | string[], gray = true, policy = true, crea
     if (sql.includes('INSERT INTO labor_fee_confirmations')) {
       if (failLabor) throw new Error('simulated_labor_failure')
       localLaborStatus = String(params[5])
+      if (deactivateTrustedAfterLaborInsert) trustedUserActive = false
+      if (revokeTrustedPolicyAfterLaborInsert) trustedPolicyAllowed = false
       return { rows: [{ id: 'local-labor-id' }] }
     }
     return { rows: [] }
@@ -57,7 +72,14 @@ async function fixture(role: string | string[], gray = true, policy = true, crea
   await registerProductionManualCreateRoute(app, config, pool)
   await registerProductionListRoutes(app, config, pool)
   await registerDesignDevOrderRoutes(app, config, pool)
-  return { app, queries, directory, fail: (value: boolean) => { failLabor = value }, cleanup: async () => { await app.close(); await fs.rm(directory, { recursive: true, force: true }) } }
+  return {
+    app, queries, directory, pool, config,
+    fail: (value: boolean) => { failLabor = value },
+    trustedUserActive: (value: boolean) => { trustedUserActive = value },
+    deactivateTrustedAfterLaborInsert: () => { deactivateTrustedAfterLaborInsert = true },
+    revokeTrustedPolicyAfterLaborInsert: () => { revokeTrustedPolicyAfterLaborInsert = true },
+    cleanup: async () => { await app.close(); await fs.rm(directory, { recursive: true, force: true }) },
+  }
 }
 
 function orderForm(orderType = '样品', overrides: Record<string, unknown> = {}) {
@@ -67,15 +89,15 @@ function orderForm(orderType = '样品', overrides: Record<string, unknown> = {}
   return { headers: { cookie: 'session=test', 'idempotency-key': 'labor-entry-test', 'content-type': 'multipart/form-data; boundary=' + boundary }, payload: Buffer.from(lines.join(String.fromCharCode(13, 10))) }
 }
 
-function localLaborForm(origin: 'design_dev' | 'quoter', options: { sku?: string; supplier?: string; unitPrice?: string; image?: boolean; orderType?: string } = {}) {
+function localLaborForm(origin: 'design_dev' | 'quoter', options: { sku?: string; supplier?: string; unitPrice?: string; image?: boolean; orderType?: string; customerName?: string; businessNote?: string; remark?: string } = {}) {
   const boundary = 'local-labor-entry'
   const imageFields = origin === 'design_dev' && options.image !== false ? ['labor-product-image'] : []
   const orders = [{
     origin,
     ...(origin === 'design_dev' ? { orderType: options.orderType ?? '样品' } : {}),
     sku: options.sku ?? 'SKU-DIRECT-1',
-    style: '', productionRequirements: '', supplier: options.supplier ?? '', orderQuantity: '', unitPrice: options.unitPrice ?? '',
-    remark: '', gramWeight: '', castingWeight: '', imageFields, packagingImageFields: [], cadImageFields: [],
+    style: '', productionRequirements: '', customerName: options.customerName ?? '', businessNote: options.businessNote ?? '', supplier: options.supplier ?? '', orderQuantity: '', unitPrice: options.unitPrice ?? '',
+    remark: options.remark ?? '', gramWeight: '', castingWeight: '', imageFields, packagingImageFields: [], cadImageFields: [],
   }]
   const body = [
     `--${boundary}`, 'Content-Disposition: form-data; name="orders"', '', JSON.stringify(orders),
@@ -84,6 +106,59 @@ function localLaborForm(origin: 'design_dev' | 'quoter', options: { sku?: string
   ].join('\r\n')
   return { headers: { cookie: 'session=test', 'idempotency-key': `direct-${origin}`, 'content-type': `multipart/form-data; boundary=${boundary}` }, payload: Buffer.from(body) }
 }
+
+async function createTrustedLaborEntry(f: Awaited<ReturnType<typeof fixture>>) {
+  const user = { userId: 'creator-id', unionId: 'on-creator', name: '创建人', avatarUrl: null, actingAsRole: null, grayEnabled: true }
+  const order = {
+    origin: 'design_dev', sku: 'SKU-EXTERNAL-1', orderType: '样品', style: '', productionRequirements: '',
+    customerName: '', businessNote: '', supplier: '', orderQuantity: '', unitPrice: '', remark: '', gramWeight: '', castingWeight: '',
+    imageFields: ['product-image'], packagingImageFields: [], cadImageFields: [],
+    images: [{ filename: 'product.png', mimetype: 'image/png', buffer: Buffer.from('product') }], packagingImages: [], cadImages: [],
+  }
+  return createLocalLaborEntries(
+    f.pool,
+    f.config,
+    user,
+    [order] as never,
+    {} as never,
+    { key: 'trusted-labor-test', fingerprint: 'trusted-labor-test-fingerprint' },
+    { app: 'jewelry-ai', user },
+  )
+}
+
+test('design-development business fields are stored apart from supplier notes', async () => {
+  const f = await fixture('design_dev')
+  try {
+    const response = await f.app.inject({
+      method: 'POST',
+      url: '/api/labor-fee-confirmations/design-dev-orders',
+      ...localLaborForm('design_dev', { customerName: '珠宝客户甲', businessNote: '画图时保留镂空结构', remark: '供应商按此备注加工' }),
+    })
+    assert.equal(response.statusCode, 200, response.body)
+    const quote = f.queries.find(({ sql }) => sql.includes('INSERT INTO production_quotes'))!
+    const labor = f.queries.find(({ sql }) => sql.includes('INSERT INTO labor_fee_confirmations'))!
+    const supplierNote = f.queries.find(({ sql }) => sql.includes("'supplier_note'"))!
+    for (const payload of [quote.params[4], labor.params[4]]) {
+      const fields = JSON.parse(String(payload)).fields as Record<string, unknown>
+      assert.equal(fields.客户名称, '珠宝客户甲')
+      assert.equal(fields.业务备注, '画图时保留镂空结构')
+    }
+    assert.equal(supplierNote.params[3], '供应商按此备注加工')
+  } finally { await f.cleanup() }
+})
+
+for (const revoke of ['deactivate', 'policy'] as const) test(`trusted token identity revoked during transaction by ${revoke} is rolled back`, async () => {
+  const f = await fixture('design_dev')
+  try {
+    if (revoke === 'deactivate') f.deactivateTrustedAfterLaborInsert()
+    else f.revokeTrustedPolicyAfterLaborInsert()
+    await assert.rejects(() => createTrustedLaborEntry(f), (error: unknown) => error instanceof Error && error.message === 'design_dev_order_forbidden')
+    assert.ok(f.queries.some(({ sql }) => sql.replace(/\s+/g, ' ').includes('FROM users WHERE id = $1 AND feishu_union_id = $2 AND is_active = true')))
+    assert.ok(f.queries.some(({ sql }) => sql.includes('INSERT INTO labor_fee_confirmations')))
+    assert.ok(f.queries.some(({ sql }) => sql === 'ROLLBACK'))
+    assert.equal(f.queries.some(({ sql }) => sql === 'COMMIT'), false)
+  } finally { await f.cleanup() }
+})
 
 for (const orderType of ['样品', '大货']) test(`direct design labor saves ${orderType} in labor and contract without creating production`, async () => {
   const f = await fixture('design_dev')

@@ -22,6 +22,8 @@ test('parses design-dev Excel metadata and rejects invalid payloads', () => {
     orderType: '样品',
     style: '戒指',
     productionRequirements: '抛光',
+    customerName: '客户甲',
+    businessNote: '给设计师的说明',
     supplier: '供应商甲',
     orderQuantity: '12',
     unitPrice: '3.5',
@@ -35,6 +37,8 @@ test('parses design-dev Excel metadata and rejects invalid payloads', () => {
     orderType: '样品',
     style: '戒指',
     productionRequirements: '抛光',
+    customerName: '客户甲',
+    businessNote: '给设计师的说明',
     supplier: '供应商甲',
     orderQuantity: '12',
     unitPrice: '3.5',
@@ -91,6 +95,8 @@ test('parses quoter excel metadata without requiring product images', () => {
     sku: 'GSE2690-P-7X11',
     style: '',
     productionRequirements: '耳钉\n材质：925纯银',
+    customerName: '',
+    businessNote: '',
     supplier: '骏娅不锈钢饰品',
     orderQuantity: '40',
     unitPrice: '6.5',
@@ -103,6 +109,8 @@ test('parses quoter excel metadata without requiring product images', () => {
     sku: 'GSE2690-P-7X11',
     style: '',
     productionRequirements: '耳钉\n材质：925纯银',
+    customerName: '',
+    businessNote: '',
     supplier: '骏娅不锈钢饰品',
     orderQuantity: '40',
     unitPrice: '6.5',
@@ -122,6 +130,8 @@ test('design-dev order fingerprint changes when images, cad or unit price change
     orderType: '样品',
     sku: 'SKU-1',
     productionRequirements: '',
+    customerName: '',
+    businessNote: '',
     supplier: '甲',
     orderQuantity: '1',
     unitPrice: '2',
@@ -141,6 +151,11 @@ test('design-dev order fingerprint changes when images, cad or unit price change
   const origin = designDevOrderFingerprint([{ ...order, origin: 'quoter' }])
   const casting = designDevOrderFingerprint([{ ...order, castingWeight: '9.2' }])
   const supplier = designDevOrderFingerprint([{ ...order, supplier: '乙' }])
+  const supplierRemark = designDevOrderFingerprint([{ ...order, remark: '供应商备注变更' }])
+  const customer = designDevOrderFingerprint([{ ...order, customerName: '客户甲' }])
+  const businessNote = designDevOrderFingerprint([{ ...order, businessNote: '改过的业务备注' }])
+  const imageName = designDevOrderFingerprint([{ ...order, images: [{ filename: 'b.png', mimetype: 'image/png', buffer: Buffer.from('a') }] }])
+  const imageType = designDevOrderFingerprint([{ ...order, images: [{ filename: 'a.png', mimetype: 'image/webp', buffer: Buffer.from('a') }] }])
   assert.equal(first, same)
   assert.notEqual(first, price)
   assert.notEqual(first, image)
@@ -149,5 +164,10 @@ test('design-dev order fingerprint changes when images, cad or unit price change
   assert.notEqual(first, origin)
   assert.notEqual(first, casting)
   assert.notEqual(first, supplier)
+  assert.notEqual(first, supplierRemark)
+  assert.notEqual(first, customer)
+  assert.notEqual(first, businessNote)
+  assert.notEqual(first, imageName)
+  assert.notEqual(first, imageType)
   assert.notEqual(first, designDevOrderFingerprint([{ ...order, orderType: '大货' }]))
 })

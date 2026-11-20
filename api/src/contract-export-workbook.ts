@@ -26,7 +26,7 @@ export type ContractExportRecord = {
   supplier: string
   sku: string
   productionRequirements: string
-  quantity: number
+  quantity: number | ''
   laborFee: number
   versionFee: number
   orderType: string
@@ -120,7 +120,7 @@ function setSingleSilverWeightFormula(
   if (
     typeof record.totalSilverWeight !== 'number' ||
     !Number.isFinite(record.totalSilverWeight) ||
-    !Number.isFinite(record.quantity) ||
+    typeof record.quantity !== 'number' || !Number.isFinite(record.quantity) ||
     record.quantity === 0
   ) {
     cell.value = ''
@@ -233,7 +233,7 @@ async function applySheetData(
     const laborFeeColumn = columns.get('工费')
     const versionFeeColumn = columns.get('版费')
     const totalColumn = columns.get('合计')
-    if (quantityColumn && laborFeeColumn && versionFeeColumn && totalColumn) {
+    if (quantityColumn && laborFeeColumn && versionFeeColumn && totalColumn && typeof record.quantity === 'number') {
       const quantityCell = worksheet.getCell(rowNumber, quantityColumn).address
       const laborFeeCell = worksheet.getCell(rowNumber, laborFeeColumn).address
       const versionFeeCell = worksheet.getCell(rowNumber, versionFeeColumn).address
@@ -241,6 +241,8 @@ async function applySheetData(
         formula: `${quantityCell}*${laborFeeCell}+${versionFeeCell}`,
         result: record.quantity * record.laborFee + record.versionFee,
       }
+    } else if (totalColumn) {
+      worksheet.getCell(rowNumber, totalColumn).value = ''
     }
     const rowCount = fitContractExportDataRow(worksheet, rowNumber, CONTRACT_EXPORT_BODY_FONT_SIZE)
     nextRowNumber += rowCount
@@ -250,20 +252,21 @@ async function applySheetData(
   }
   const quantityColumn = columns.get('数量')
   const totalColumn = columns.get('合计')
+  const hasCompleteQuantities = records.every(record => typeof record.quantity === 'number')
   if (quantityColumn) {
-    worksheet.getCell(totalRowNumber, quantityColumn).value = {
+    worksheet.getCell(totalRowNumber, quantityColumn).value = hasCompleteQuantities ? {
       formula: `SUM(${worksheet.getCell(layout.dataRow, quantityColumn).address}:${worksheet.getCell(totalRowNumber - 1, quantityColumn).address})`,
-    }
+    } : ''
   }
   if (totalColumn) {
-    worksheet.getCell(totalRowNumber, totalColumn).value = {
+    worksheet.getCell(totalRowNumber, totalColumn).value = hasCompleteQuantities ? {
       formula: `SUM(${worksheet.getCell(layout.dataRow, totalColumn).address}:${worksheet.getCell(totalRowNumber - 1, totalColumn).address})`,
-    }
+    } : ''
   }
   for (const header of ['银价', '石头重量', '单个银重']) setRowCell(worksheet, totalRowNumber, columns, header, '')
   const totalSilverWeightColumn = columns.get('总银重')
   const hasTotalSilverWeight = records.some((record) => record.totalSilverWeight !== '' && Number.isFinite(Number(record.totalSilverWeight)))
-  if (totalSilverWeightColumn && hasTotalSilverWeight) {
+  if (totalSilverWeightColumn && hasCompleteQuantities && hasTotalSilverWeight) {
     const totalSilverCell = worksheet.getCell(totalRowNumber, totalSilverWeightColumn)
     totalSilverCell.value = {
       formula: `SUM(${worksheet.getCell(layout.dataRow, totalSilverWeightColumn).address}:${worksheet.getCell(totalRowNumber - 1, totalSilverWeightColumn).address})`,

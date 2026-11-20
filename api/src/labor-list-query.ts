@@ -14,6 +14,7 @@ import { storedMaterialSql } from './stored-material-sql.js'
 import { CONTRACT_WORKSPACE_ENTERED_AT_FIELD } from './labor-fields.js'
 import { laborSupplierNotesSql } from './labor-list-supplier-notes.js'
 import { contractListDisplayStatusSql, contractListStatusOptions, contractVoidedAtSql } from './contract-void-status.js'
+import { laborOrderQuantityNumericSql } from './labor-order-quantity.js'
 
 const laborTypeOptions = ['原始工费', '更新工费', '涨价工费'] as const
 const syncStatusOptions = ['synced', 'pending', 'failed'] as const
@@ -135,7 +136,7 @@ const materialText = laborListMaterialSql
 const styleText = laborListStyleSql
 const materialStyleText = `CONCAT_WS('·', NULLIF(BTRIM(${materialText}), ''), NULLIF(BTRIM(${styleText}), ''))`
 const laborImagePresence = payloadImagePresenceSql('pq.payload', '产品图')
-const laborQuantityNumeric = payloadNumericSql('pq.payload', '数量')
+const laborQuantityNumeric = laborOrderQuantityNumericSql('pq.payload')
 export const laborConfirmedAmountSql = `CASE WHEN pq.payload->'fields' ? '最终价格' THEN l.final_price ELSE COALESCE(l.final_price, ${payloadNumericSql('pq.payload', '工费')}) END`
 export const laborPlateFeeSql = payloadNumericSql('pq.payload', '业务报给客户的版费')
 export const laborFinalPlateFeeSql = `CASE WHEN NULLIF(BTRIM(l.legacy_labor_id), '') IS NOT NULL OR pq.payload->'fields' ? '最终版费' THEN l.final_plate_fee ELSE COALESCE(l.final_plate_fee, ${payloadNumericSql('pq.payload', '给供应商的版费')}) END`

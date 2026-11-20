@@ -12,6 +12,7 @@ import { displayProductionOrderType, payloadFieldText, payloadFields } from './n
 import { laborImageAttachmentRefs } from './labor-image-download-context.js'
 import type { LaborQueryRow } from './labor-workspace-access.js'
 import type { PurchaseExportRecord } from './purchase-export-workbook.js'
+import { laborOrderQuantityNumber } from './labor-order-quantity.js'
 
 function uniqueAttachmentRefs(
   groups: Array<{ value: unknown; kind: NonNullable<ContractExportImageRef['kind']> }>,
@@ -60,7 +61,7 @@ export function toContractExportRecord(
   const detail = mapLaborDetail(row, related)
   const laborFee = numberOrZero(row.final_price, payloadNumber(laborConfirmationFallback(fields, '最终价格')))
   const versionFee = numberOrZero(row.final_plate_fee, row.legacy_labor_id ? null : payloadNumber(laborConfirmationFallback(fields, '最终版费')))
-  const quantity = numberOrZero(payloadNumber(fields.数量), payloadFieldText(fields.数量))
+  const quantity = laborOrderQuantityNumber(fields)
   const finalConfirmationImages = systemProductionFinalConfirmationImages(row)
   return {
     material: detail.material ?? '',
@@ -182,7 +183,8 @@ export function toPurchaseExportRecord(
     ),
     cadImages,
     goldWeight: isGoldMaterial(material) ? totalWeight : '',
-    totalGoldWeight: isGoldMaterial(material) && typeof totalWeight === 'number' ? totalWeight * base.quantity : '',
+    totalGoldWeight: isGoldMaterial(material) && typeof totalWeight === 'number' && typeof base.quantity === 'number'
+      ? totalWeight * base.quantity : '',
     fineness: isGoldMaterial(material) ? material : '',
     goldPrice: isGoldMaterial(material) ? numberOrEmpty(detail.goldPrice, calculationFields.足金金价, calculationFields.金价) : '',
     chainLossToGold: isGoldMaterial(material) && fineness != null && loss != null ? fineness * loss : '',

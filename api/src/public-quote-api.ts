@@ -1,4 +1,3 @@
-import { timingSafeEqual } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
@@ -8,62 +7,18 @@ import { parseProductsInput, quoteCreationFingerprint, readQuoteCreationIdempote
 import type { BaseImage } from './feishu-base.js'
 import { canCreateQuote, getQuoteScope } from './quote-access.js'
 import { canAccessTestRecord } from './test-record-scope.js'
-
-type ExternalToken = { app: string; token: string; unionId: string }
-
-function configuredTokens(config: AppConfig): ExternalToken[] | null {
-  if (!config.PUBLIC_QUOTE_API_TOKENS?.trim()) return []
-  try {
-    const parsed: unknown = JSON.parse(config.PUBLIC_QUOTE_API_TOKENS)
-    if (!Array.isArray(parsed)) return null
-    const tokens = parsed.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && !Array.isArray(item)))
-      .map((item) => ({ app: String(item.app ?? '').trim(), token: String(item.token ?? ''), unionId: String(item.unionId ?? '').trim() }))
-    const apps = new Set(tokens.map((item) => item.app))
-    const secrets = new Set(tokens.map((item) => item.token))
-    return tokens.length === parsed.length && apps.size === tokens.length && secrets.size === tokens.length && tokens.every((item) => item.app && item.token.length >= 32 && item.unionId) ? tokens : null
-  } catch {
-    return null
-  }
-}
-
-function sameSecret(left: string, right: string) {
-  const a = Buffer.from(left)
-  const b = Buffer.from(right)
-  return a.length === b.length && timingSafeEqual(a, b)
-}
-
-function bearerToken(value: string | string[] | undefined) {
-  if (Array.isArray(value)) return null
-  const match = /^Bearer\s+([^\s]+)$/i.exec(value ?? '')
-  return match?.[1] ?? null
-}
-
-async function externalIdentity(request: { headers: Record<string, string | string[] | undefined> }, config: AppConfig, pool: Pool) {
-  const tokens = configuredTokens(config)
-  if (tokens === null) return { error: 'public_api_configuration_invalid' as const }
-  const provided = bearerToken(request.headers.authorization)
-  const credential = provided ? tokens.find((item) => sameSecret(item.token, provided)) : undefined
-  if (!credential) return { error: 'invalid_bearer_token' as const }
-  const result = await pool.query<{ id: string; name: string }>(
-    'SELECT id, name FROM users WHERE feishu_union_id = $1 AND is_active = true',
-    [credential.unionId],
-  )
-  const user = result.rows[0]
-  if (!user) return { error: 'api_identity_unavailable' as const }
-  const userIdentity = { userId: user.id, unionId: credential.unionId, name: user.name }
-  const scope = await getQuoteScope(pool, userIdentity)
-  if (!canCreateQuote(scope)) return { error: 'api_identity_not_allowed' as const }
-  return { app: credential.app, user: userIdentity }
-}
+import { resolveExternalApiIdentity } from './public-api-auth.js'
 
 export async function registerPublicQuoteApi(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
   app.post('/api/public/quotes', async (request, reply) => {
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
-    const identity = await externalIdentity(request, config, pool)
+    const identity = await resolveExternalApiIdentity(request, config, pool)
     if ('error' in identity) {
-      const status = identity.error === 'invalid_bearer_token' ? 401 : identity.error === 'api_identity_not_allowed' ? 403 : 503
+      const status = identity.error === 'invalid_bearer_token' ? 401 : 503
       return reply.code(status).send({ error: identity.error, requestId: request.id })
     }
+    const quoteScope = await getQuoteScope(pool, identity.user)
+    if (!canCreateQuote(quoteScope)) return reply.code(403).send({ error: 'api_identity_not_allowed', requestId: request.id })
     if (!request.isMultipart()) return reply.code(400).send({ error: 'multipart_required', requestId: request.id })
     let idempotencyKey: string | null
     try {

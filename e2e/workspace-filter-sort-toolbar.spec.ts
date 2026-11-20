@@ -19,6 +19,7 @@ for (const workspace of [...uiWorkspaces, { path: '/data', api: '' }]) {
     await page.getByRole('button', { name: '筛选', exact: true }).click()
     const filterPanel = page.getByRole('dialog', { name: '设置筛选条件', exact: true })
     await expect(filterPanel).toBeVisible()
+    await filterPanel.getByRole('button', { name: '添加条件', exact: true }).click()
     await filterPanel.getByRole('button', { name: '第1条筛选字段', exact: true }).click()
     await expectUnclipped(page.getByRole('listbox', { name: '第1条筛选字段', exact: true }).getByRole('option').nth(3))
     await page.keyboard.press('Escape')

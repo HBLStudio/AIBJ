@@ -7,6 +7,7 @@ test.describe('生产数据筛选下拉菜单完整可用', () => {
     if (testInfo.project.name === 'desktop') await page.setViewportSize({ width: 1697, height: 956 })
     await fixture(page)
     await page.getByRole('button', { name: '筛选', exact: true }).click()
+    await page.getByRole('dialog', { name: '设置筛选条件', exact: true }).getByRole('button', { name: '添加条件', exact: true }).click()
   })
 
   test('字段菜单首次展开即可看到并选择字段', async ({ page }, testInfo) => {
@@ -59,6 +60,7 @@ test.describe('生产数据筛选下拉菜单完整可用', () => {
     await expect(page.getByRole('button', { name: '筛选', exact: true })).toBeFocused()
 
     await page.getByRole('button', { name: '筛选', exact: true }).click()
+    await panel.getByRole('button', { name: '添加条件', exact: true }).click()
     await field.click()
     await page.getByRole('textbox', { name: '搜索字段' }).fill('马帮')
     await page.keyboard.press('ArrowDown')

@@ -72,13 +72,13 @@ export function WorkspaceToolbar({
     else onStatusChange('all')
   }
   return (
-    <div data-workspace-condition-toolbar={leading ? '' : undefined} className={leading ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-1 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)_auto]' : 'flex flex-col gap-2 py-1 md:flex-row md:flex-wrap md:items-center 2xl:flex-nowrap'}>
-      {leading && <div className="col-span-2 min-w-0 md:col-span-1">{leading}</div>}
+    <div data-workspace-condition-toolbar={leading ? '' : undefined} className={leading ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-1 min-[800px]:grid-cols-[minmax(312px,1fr)_minmax(120px,640px)_minmax(312px,1fr)]' : 'flex flex-col gap-2 py-1 md:flex-row md:flex-wrap md:items-center 2xl:flex-nowrap'}>
+      {leading && <div className="col-span-2 min-w-0 min-[800px]:col-span-1">{leading}</div>}
       <label data-production-onboarding={onboardingTarget} className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-control border border-border bg-surface px-3 text-muted transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand-surface-hover">
         <Search size={16} />
         <input ref={searchRef} value={search.draftQuery} autoComplete="off" aria-label="搜索" onChange={(event) => search.setDraftQuery(event.target.value)} onBlur={() => { if (commitSearchOnBlur) search.flush() }} onCompositionStart={search.onCompositionStart} onCompositionEnd={(event) => search.onCompositionEnd(event.currentTarget.value)} onKeyDown={search.onKeyDown} placeholder={placeholder} className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted" />
       </label>
-      <div className="flex shrink-0 items-center gap-2">
+      <div className={`flex shrink-0 items-center gap-2 ${leading ? 'min-[800px]:justify-self-end' : ''}`}>
         <WorkspaceDisplayControls showRowHeight={showRowHeight} />
         {action}
         <button type="button" aria-label="重置筛选" title="重置筛选" onMouseDown={(event) => event.preventDefault()} onClick={resetFilters} className="grid size-10 place-items-center rounded-control border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:bg-brand-surface hover:text-brand">

@@ -263,7 +263,7 @@ export function WorkspaceInlineValueEditor({
     ...(nextSecondaryValues.length ? { secondaryValues: nextSecondaryValues } : {}),
     ...(isEmptyOperator(operator) ? { empty: operator } : { operator: operator as Exclude<WorkspaceFilterOperator, 'empty' | 'not_empty'> }),
   })
-  if (isEmptyOperator(operator) || type === 'image') return <div className="flex h-8 items-center px-2 text-[11px] text-[#8a989d]">{operator === 'not_empty' ? '显示已填写的记录' : '显示为空的记录'}</div>
+  if (isEmptyOperator(operator) || type === 'image') return null
   if (type === 'select') return <SearchableValuePicker key={field} field={field} label="候选值" values={values} options={meta?.options ?? []} displayValue={displayValue} onChange={(next) => commit(next)} />
   if (type === 'materialStyle' || type === 'dualSelect') return <div className="grid min-w-0 grid-cols-2 gap-1.5"><SearchableValuePicker key={`${field}:material`} field={field} label="材质" values={values} options={meta?.options ?? []} displayValue={displayValue} onChange={(next) => commit(next, secondaryValues)} /><SearchableValuePicker key={`${field}:style`} field={field} label="款式" values={secondaryValues} options={meta?.secondaryOptions ?? []} displayValue={displaySecondaryValue} onChange={(next) => commit(values, next)} secondary /></div>
   if (type === 'number') {
@@ -302,6 +302,7 @@ export function WorkspaceFilterConditionRow({
   const [operator, setOperator] = useState<WorkspaceFilterOperator>(() => selectedOperator(selectedFilter, meta))
   const nextOperator = selectedOperator(selectedFilter, meta)
   useEffect(() => setOperator(nextOperator), [field, nextOperator])
+  const needsValue = !isEmptyOperator(operator) && filterType(meta) !== 'image'
   const valueEditor = renderFilterEditor?.({
     field,
     meta,
@@ -326,10 +327,10 @@ export function WorkspaceFilterConditionRow({
   }
 
   return (
-    <div data-workspace-filter-row className="grid min-w-0 grid-cols-[minmax(118px,1fr)_82px_minmax(150px,1.2fr)_22px] items-center gap-1">
+    <div data-workspace-filter-row className={`grid min-w-0 ${needsValue ? 'grid-cols-[minmax(118px,1fr)_82px_minmax(150px,1.2fr)_22px]' : 'grid-cols-[minmax(118px,1fr)_82px_22px]'} items-center gap-1`}>
       <FieldPicker value={field} fields={fields} filterMeta={filterMeta} onChange={onFieldChange} ariaLabel={`第${index + 1}条筛选字段`} />
       <OperatorPicker value={operator} meta={meta} onChange={changeOperator} ariaLabel={`第${index + 1}条筛选操作`} />
-      <div className="min-w-0">{valueEditor}</div>
+      {needsValue && <div className="min-w-0">{valueEditor}</div>}
       <button type="button" aria-label={`删除第${index + 1}条筛选条件`} title="删除条件" onClick={onRemove} className="grid size-6 place-items-center rounded text-[#8a989d] hover:bg-[#fff7f5] hover:text-[#a94a36]"><X size={14} aria-hidden="true" /></button>
     </div>
   )

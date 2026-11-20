@@ -28,6 +28,8 @@ const orderInputSchema = z.object({
   orderType: z.enum(['样品', '大货']).optional(),
   style: z.union([z.enum(STYLE_OPTIONS), z.literal('')]).optional().default(''),
   productionRequirements: z.string().trim().max(8_000).optional().default(''),
+  customerName: z.string().trim().max(200).optional().default(''),
+  businessNote: z.string().trim().max(8_000).optional().default(''),
   supplier: z.string().trim().max(200).optional().default(''),
   orderQuantity: z.string().trim().max(40).optional().default(''),
   unitPrice: z.string().trim().max(40).optional().default(''),
@@ -92,6 +94,8 @@ export function designDevOrderFingerprint(
     orderType?: string
     style?: string
     productionRequirements: string
+    customerName?: string
+    businessNote?: string
     supplier: string
     orderQuantity: string
     unitPrice: string
@@ -109,6 +113,8 @@ export function designDevOrderFingerprint(
     sku: order.sku,
     style: order.style ?? '',
     productionRequirements: order.productionRequirements,
+    customerName: order.customerName ?? '',
+    businessNote: order.businessNote ?? '',
     supplier: order.supplier,
     orderQuantity: order.orderQuantity,
     unitPrice: order.unitPrice,

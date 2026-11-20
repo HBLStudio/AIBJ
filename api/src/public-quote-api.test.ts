@@ -30,6 +30,19 @@ test('public quote API authenticates its own token and requires multipart payloa
   await app.close()
 })
 
+test('public quote API keeps the quote permission check after shared token authentication', async () => {
+  const pool = {
+    query: async (sql: string) => sql.includes('SELECT id, name FROM users')
+      ? { rows: [{ id: 'user-a', name: '非业务员' }] }
+      : { rows: [] },
+  }
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', PUBLIC_QUOTE_API_TOKENS: JSON.stringify([{ app: 'partner-a', token, unionId: 'u-a' }]) }), pool as never)
+  const response = await app.inject({ method: 'POST', url: '/api/public/quotes', headers: { authorization: `Bearer ${token}` } })
+  assert.equal(response.statusCode, 403)
+  assert.equal(response.json().error, 'api_identity_not_allowed')
+  await app.close()
+})
+
 test('public quote API rejects missing referenced CAD rather than silently dropping it', async () => {
   const pool = { query: async (sql: string) => sql.includes('SELECT id, name FROM users')
     ? { rows: [{ id: 'user-a', name: '业务员甲' }] } : { rows: [{ code: 'sales' }] } }

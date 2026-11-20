@@ -120,6 +120,7 @@ test('duplicate keys grouping and non-empty filter persist only after explicit s
   await page.keyboard.press('Escape')
   await page.locator('[data-workspace-filter-trigger]').click()
   const filters = page.getByRole('dialog', { name: '设置筛选条件', exact: true })
+  await filters.getByRole('button', { name: '添加条件', exact: true }).click()
   await filters.getByRole('button', { name: '第1条筛选字段', exact: true }).click()
   await page.getByRole('listbox', { name: '第1条筛选字段', exact: true }).getByRole('option', { name: '重复判断', exact: true }).click()
   await filters.getByRole('button', { name: '第1条筛选操作', exact: true }).click()

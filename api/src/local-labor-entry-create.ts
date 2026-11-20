@@ -14,6 +14,37 @@ import { findSupplierRoster, listSupplierRosterNames } from './purchaser-users.j
 import { parseQuoterProductionRequirements, insertDesignDevSupplierNote } from './design-dev-inbound.js'
 
 type SessionUser = NonNullable<Awaited<ReturnType<typeof getSessionUser>>>
+export type TrustedExternalLaborIdentity = { app: string; user: SessionUser }
+
+async function loadTrustedExternalLaborUser(
+  client: { query: Pool['query'] },
+  identity: TrustedExternalLaborIdentity,
+): Promise<SessionUser | null> {
+  const { user } = identity
+  if (!user.userId || !user.unionId) return null
+  const result = await client.query<{
+    user_id: string
+    union_id: string
+    name: string
+    avatar_url: string | null
+    gray_enabled: boolean
+  }>(
+    `SELECT id AS user_id, feishu_union_id AS union_id, name, avatar_url, gray_enabled
+       FROM users
+      WHERE id = $1 AND feishu_union_id = $2 AND is_active = true`,
+    [user.userId, user.unionId],
+  )
+  const current = result.rows[0]
+  if (!current) return null
+  return {
+    userId: current.user_id,
+    unionId: current.union_id,
+    name: current.name,
+    avatarUrl: current.avatar_url,
+    actingAsRole: null,
+    grayEnabled: current.gray_enabled,
+  }
+}
 
 export async function assertDesignDevSuppliersInRoster(
   pool: Pick<Pool, 'query'>,
@@ -83,15 +114,23 @@ export async function createLocalLaborEntries(
   orders: PreparedOrder[],
   request: FastifyRequest,
   idempotency?: { key: string; fingerprint: string },
+  trustedExternalIdentity?: TrustedExternalLaborIdentity,
 ) {
   if (!session.userId) throw Object.assign(new Error('design_dev_order_create_failed'), { statusCode: 500 })
+  if (trustedExternalIdentity && (trustedExternalIdentity.user.userId !== session.userId || trustedExternalIdentity.user.unionId !== session.unionId)) {
+    throw Object.assign(new Error('design_dev_order_forbidden'), { statusCode: 403 })
+  }
   const client = await pool.connect()
   const writtenPaths: string[] = []
   try {
     await client.query('BEGIN')
     const authorizeCurrent = async () => {
-      const current = await getSessionUser(request, config, client)
-      if (!current || current.userId !== session.userId) throw Object.assign(new Error('design_dev_order_forbidden'), { statusCode: 403 })
+      const current = trustedExternalIdentity
+        ? await loadTrustedExternalLaborUser(client, trustedExternalIdentity)
+        : await getSessionUser(request, config, client)
+      if (!current || current.userId !== session.userId || current.unionId !== session.unionId) {
+        throw Object.assign(new Error('design_dev_order_forbidden'), { statusCode: 403 })
+      }
       const authorizationPool = client as unknown as Pool
       const roles = await getWorkspaceRoles(authorizationPool, current)
       const origins = excelProductionOrderOriginsForRoles(roles)
@@ -153,6 +192,7 @@ export async function createLocalLaborEntries(
       const initialStatus = '报价处理'
       const fields: Record<string, unknown> = {
         SKU: order.sku,
+        客户名称: order.origin === 'design_dev' ? order.customerName : '',
         款式: order.style || parsedRequirements.style || '',
         材质: order.origin === 'design_dev' ? '不锈钢' : parsedRequirements.material || '',
         生产要求: order.productionRequirements,
@@ -166,7 +206,7 @@ export async function createLocalLaborEntries(
         建单身份: order.origin,
         ...(order.origin === 'design_dev' ? { 订单类型: [order.orderType], 设计开发上传: true, 单价: numericPrice ?? '', 克重: order.gramWeight } : {}),
         ...(order.origin === 'quoter' ? { 工费: numericPrice ?? '', 倒模重量: castingWeight ?? '' } : {}),
-        业务备注: order.origin === 'quoter' ? order.remark : '',
+        业务备注: order.origin === 'design_dev' ? order.businessNote : order.remark,
         业务员: [{ id: session.unionId, id_type: 'union_id', name: session.name }],
         跟单员: [],
         报价员: [{ id: session.unionId, id_type: 'union_id', name: quoter.rows[0]?.name ?? session.name }],

@@ -16,6 +16,7 @@ test('筛选排序在窄窗口不覆盖搜索框且模式切换放在设置内',
   const tableTop = (await table.boundingBox())!.y
   await expectControlsBeforeSearch(page)
   await page.locator('[data-workspace-filter-trigger]').click()
+  await page.getByRole('dialog', { name: '设置筛选条件', exact: true }).getByRole('button', { name: '添加条件', exact: true }).click()
   await page.getByRole('button', { name: '第1条筛选操作', exact: true }).click()
   await page.getByRole('option', { name: '不为空', exact: true }).click()
   await page.keyboard.press('Escape')

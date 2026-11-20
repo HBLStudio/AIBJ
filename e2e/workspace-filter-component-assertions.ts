@@ -9,6 +9,7 @@ export async function expectConditionsInsideComponents(page: Page, textField: st
   const longValue = '较长的筛选内容'.repeat(25)
   await filterTrigger.click()
   const filters = page.getByRole('dialog', { name: '设置筛选条件', exact: true })
+  await filters.getByRole('button', { name: '添加条件', exact: true }).click()
   await filters.getByRole('button', { name: '第1条筛选字段', exact: true }).click()
   const picker = page.getByRole('listbox', { name: '第1条筛选字段', exact: true })
   await picker.getByRole('textbox', { name: '搜索字段' }).fill(textField)

@@ -93,9 +93,8 @@ export function WorkspaceFilterFieldEditor({
   )
 }
 
-function createInitialFields(filters: WorkspaceColumnFilter[], fields: WorkspaceFilterFieldOption[]) {
-  if (filters.length) return filters.map((filter) => filter.field)
-  return fields[0]?.field ? [fields[0].field] : []
+function createInitialFields(filters: WorkspaceColumnFilter[]) {
+  return filters.map((filter) => filter.field)
 }
 
 export function WorkspaceFilterSortControl({
@@ -118,7 +117,7 @@ export function WorkspaceFilterSortControl({
   const [panel, setPanel] = useState<PanelMode>(null)
   const appliedSorts = useMemo(() => sorts ?? (sort ? [sort] : []), [sort, sorts])
   const [draft, setDraft] = useState<WorkspaceFilterSortDraft>(() => createWorkspaceFilterSortDraft({ filters, filterLogic, sorts: appliedSorts }))
-  const [draftFields, setDraftFields] = useState<string[]>(() => createInitialFields(filters, fields))
+  const [draftFields, setDraftFields] = useState<string[]>(() => createInitialFields(filters))
   const draftRef = useRef(draft)
   const draftFieldsRef = useRef(draftFields)
 
@@ -148,15 +147,9 @@ export function WorkspaceFilterSortControl({
     }
   }, [panel, popoverOwner])
 
-  useEffect(() => {
-    if (interactionMode === 'header') {
-      setPanel(null)
-    }
-  }, [interactionMode])
-
   const openPanel = (nextPanel: Exclude<PanelMode, null>) => {
     const nextDraft = createWorkspaceFilterSortDraft({ filters, filterLogic, sorts: appliedSorts })
-    const nextFields = createInitialFields(filters, fields)
+    const nextFields = createInitialFields(filters)
     draftRef.current = nextDraft
     draftFieldsRef.current = nextFields
     setDraft(nextDraft)
@@ -184,7 +177,9 @@ export function WorkspaceFilterSortControl({
     const currentFields = draftFieldsRef.current
     if (!fields.length || currentFields.length >= 12) return
     const used = new Set(currentFields)
-    const nextField = fields.find((field) => !used.has(field.field))?.field ?? fields[0]!.field
+    const nextField = fields.find((field) => !used.has(field.field) && filterMeta.get(field.field)?.type !== 'image')?.field
+      ?? fields.find((field) => filterMeta.get(field.field)?.type !== 'image')?.field
+      ?? fields[0]!.field
     const nextFields = [...currentFields, nextField]
     draftFieldsRef.current = nextFields
     setDraftFields(nextFields)
@@ -244,11 +239,11 @@ export function WorkspaceFilterSortControl({
     commitDraft({ ...currentDraft, sorts: currentDraft.sorts.filter((_, itemIndex) => itemIndex !== index) })
   }
 
-  const filterPanel = interactionMode === 'multidimensional' && panel === 'filter' && (
+  // 2026-11-20：表头筛选排序也须保留集中查看、修改和清除条件的入口，不能按模式隐藏按钮或面板。
+  const filterPanel = panel === 'filter' && (
     <WorkspaceFilterPanel mode="filter" anchorRef={rootRef} width={filterGeometry.width} onClear={filterCount > 0 ? clearFilters : undefined}>
-        <div className="flex items-center gap-1 text-[13px] text-[#52645c]">符合以下 <button type="button" aria-label="选择筛选条件关系" onClick={() => { const currentDraft = draftRef.current; commitDraft({ ...currentDraft, filterLogic: currentDraft.filterLogic === 'and' ? 'or' : 'and' }) }} className="inline-flex h-6 items-center gap-1 rounded border border-[#dce5e6] bg-white px-1.5 text-[13px] text-[#40525b] hover:border-[#9acabc]">{draft.filterLogic === 'and' ? '所有' : '任一'}<ChevronDown size={12} className="text-[#8a989d]" aria-hidden="true" /></button> 条件</div>
-        <div className="mt-2 space-y-2">
-          {draftFields.length === 0 && <div className="rounded-md border border-dashed border-[#dce5e6] px-3 py-4 text-center text-xs text-[#7c8b90]">暂未添加筛选条件</div>}
+        {draft.filters.length > 1 && <div className="mb-2 flex items-center gap-1 text-[13px] text-[#52645c]">符合以下 <button type="button" aria-label="选择筛选条件关系" onClick={() => { const currentDraft = draftRef.current; commitDraft({ ...currentDraft, filterLogic: currentDraft.filterLogic === 'and' ? 'or' : 'and' }) }} className="inline-flex h-6 items-center gap-1 rounded border border-[#dce5e6] bg-white px-1.5 text-[13px] text-[#40525b] hover:border-[#9acabc]">{draft.filterLogic === 'and' ? '所有' : '任一'}<ChevronDown size={12} className="text-[#8a989d]" aria-hidden="true" /></button> 条件</div>}
+        <div className="space-y-2">
           {draftFields.map((field, index) => {
             const occurrence = field ? draftFields.slice(0, index + 1).filter((item) => item === field).length - 1 : 0
             const selectedFilter = field ? draft.filters.filter((item) => item.field === field)[occurrence] : undefined
@@ -266,13 +261,12 @@ export function WorkspaceFilterSortControl({
             />
           })}
         </div>
-        <button type="button" onClick={addCondition} disabled={!fields.length || draftFields.length >= 12} className="mt-2 inline-flex h-7 items-center gap-1 rounded px-1 text-[13px] font-medium text-[#087f68] hover:bg-[#eef8f5] disabled:cursor-not-allowed disabled:opacity-40"><Plus size={13} aria-hidden="true" />添加条件</button>
+        <button type="button" onClick={addCondition} disabled={!fields.length || draftFields.length >= 12} className={`${draftFields.length ? 'mt-2' : ''} inline-flex h-7 items-center gap-1 rounded px-1 text-[13px] font-medium text-[#087f68] hover:bg-[#eef8f5] disabled:cursor-not-allowed disabled:opacity-40`}><Plus size={13} aria-hidden="true" />添加条件</button>
     </WorkspaceFilterPanel>
   )
 
-  const sortPanel = interactionMode === 'multidimensional' && panel === 'sort' && (
+  const sortPanel = panel === 'sort' && (
     <WorkspaceFilterPanel mode="sort" anchorRef={rootRef} width={sortGeometry.width} onClear={sortCount > 0 ? clearSorts : undefined}>
-        {draft.sorts.length === 0 && <div className="rounded-md border border-dashed border-[#dce5e6] px-3 py-4 text-center text-xs text-[#7c8b90]">暂未设置排序，列表使用默认顺序</div>}
         <div className="space-y-2">
           {draft.sorts.map((rule, index) => <WorkspaceSortConditionRow
             key={index}
@@ -289,21 +283,19 @@ export function WorkspaceFilterSortControl({
             canMoveDown={index < draft.sorts.length - 1}
           />)}
         </div>
-        <button type="button" onClick={addSort} disabled={!fields.length || draft.sorts.length >= 3} className="mt-2 inline-flex h-7 items-center gap-1 rounded px-1 text-[13px] font-medium text-[#087f68] hover:bg-[#eef8f5] disabled:cursor-not-allowed disabled:opacity-40"><Plus size={13} aria-hidden="true" />添加排序</button>
+        <button type="button" onClick={addSort} disabled={!fields.length || draft.sorts.length >= 3} className={`${draft.sorts.length ? 'mt-2' : ''} inline-flex h-7 items-center gap-1 rounded px-1 text-[13px] font-medium text-[#087f68] hover:bg-[#eef8f5] disabled:cursor-not-allowed disabled:opacity-40`}><Plus size={13} aria-hidden="true" />添加排序</button>
     </WorkspaceFilterPanel>
   )
 
   return (
     <WorkspaceFilterPopoverOwner value={popoverOwner}>
     <div ref={rootRef} data-workspace-filter-interaction-mode={interactionMode} className={`relative flex min-w-0 items-center gap-1 ${className ?? ''}`}>
-      {interactionMode === 'multidimensional' && <>
         <button ref={triggerRef} type="button" data-workspace-filter-sort-trigger data-workspace-filter-trigger aria-haspopup="dialog" aria-expanded={panel === 'filter'} onClick={() => openPanel('filter')} className={`inline-flex ${compact ? 'h-8 px-2' : 'h-9 px-2.5'} shrink-0 items-center gap-1.5 rounded-control border text-[13px] transition-colors ${panel === 'filter' || filterCount ? 'border-[#8fc8b9] bg-[#f4fcf8] text-[#087f68]' : 'border-border bg-surface text-muted hover:border-border-strong hover:text-brand'}`}>
           <Filter size={14} className="shrink-0" aria-hidden="true" /><span>筛选</span>{filterCount > 0 && <span data-workspace-filter-count className="rounded-full bg-[#087f68] px-1.5 text-[10px] font-semibold leading-4 text-white">{filterCount}</span>}
         </button>
         <button ref={sortTriggerRef} type="button" data-workspace-sort-trigger aria-haspopup="dialog" aria-expanded={panel === 'sort'} onClick={() => openPanel('sort')} className={`inline-flex ${compact ? 'h-8 px-2' : 'h-9 px-2.5'} shrink-0 items-center gap-1.5 rounded-control border text-[13px] transition-colors ${panel === 'sort' || sortCount ? 'border-[#8fc8b9] bg-[#f4fcf8] text-[#087f68]' : 'border-border bg-surface text-muted hover:border-border-strong hover:text-brand'}`}>
           <ArrowDownWideNarrow size={14} className="shrink-0" aria-hidden="true" /><span>排序</span>{sortCount > 0 && <span data-workspace-sort-count className="rounded-full bg-[#087f68] px-1.5 text-[10px] font-semibold leading-4 text-white">{sortCount}</span>}
         </button>
-      </>}
       {filterPanel}
       {sortPanel}
     </div>

@@ -44,7 +44,7 @@ function stoneWeightFromRows(rows: unknown) {
 
 export function contractExportWeightFields(input: {
   material: string
-  quantity: number
+  quantity: number | ''
   castingWeight?: string | number | null
   semiFinishedWeight?: string | number | null
   calculationSemiFinishedWeight?: unknown
@@ -64,6 +64,6 @@ export function contractExportWeightFields(input: {
     silverPrice: '',
     stoneWeight,
     singleSilverWeight,
-    totalSilverWeight: roundWeight(singleSilverWeight * input.quantity),
+    totalSilverWeight: typeof input.quantity === 'number' ? roundWeight(singleSilverWeight * input.quantity) : '',
   }
 }

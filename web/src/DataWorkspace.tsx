@@ -285,8 +285,8 @@ export function DataWorkspace() {
             <DataWorkspaceControls category={category} allColumns={allColumns} viewState={viewState} setViewState={setViewState} changeLogCollapsed={changeLogCollapsed} changeLog={changeLog} setChangeLog={setChangeLog} toggleChangeLog={toggleChangeLog} fieldControls={fieldControls} orderedColumns={orderedColumns} visibleFieldIds={visibleFieldIds} />
           </div>
         </div>
-        <div data-workspace-condition-toolbar className="mb-2 grid shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 md:grid-cols-[minmax(220px,0.9fr)_minmax(0,1.1fr)_auto_auto]">
-          <div className="col-span-3 flex min-w-0 items-center gap-2 md:col-span-1">
+        <div data-workspace-condition-toolbar className="mb-2 grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:grid-cols-[minmax(208px,1fr)_minmax(120px,640px)_minmax(208px,1fr)]">
+          <div className="col-span-2 flex min-w-0 items-center gap-2 md:col-span-1">
             <WorkspaceFilterSortControl
               compact
               fields={dataFilterFields}
@@ -323,7 +323,8 @@ export function DataWorkspace() {
               className="h-9 w-full rounded-control border border-border bg-surface pl-9 pr-3 text-sm outline-none focus:border-focus focus:ring-2 focus:ring-focus"
             />
           </label>
-          <div className="inline-flex rounded-control border border-border bg-surface p-0.5 text-xs" role="group" aria-label="同步状态">
+          <div className="flex min-w-0 items-center justify-end gap-2 md:justify-self-end">
+          <div className="inline-flex shrink-0 rounded-control border border-border bg-surface p-0.5 text-xs" role="group" aria-label="同步状态">
             {([['', '全部'], ['pending', '待同步'], ['failed', '失败']] as const).map(([value, label]) => (
               <button
                 key={value || 'all'}
@@ -339,6 +340,7 @@ export function DataWorkspace() {
           <button type="button" aria-label="重置筛选" title="重置筛选" onClick={resetQuery} className="grid size-9 place-items-center rounded-control border border-border bg-surface text-muted hover:border-focus hover:text-brand">
             <RotateCcw size={16} />
           </button>
+          </div>
         </div>
         {error && (
           <div role="alert" className="mb-2 flex shrink-0 items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-danger-surface px-3 py-2 text-sm text-danger">

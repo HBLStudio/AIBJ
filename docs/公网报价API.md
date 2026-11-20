@@ -1,6 +1,6 @@
 # 公网报价 API
 
-更新日期：2026-11-18。本文面向对接开发人员，接口字段、请求头及错误码保留实际拼写，业务含义使用中文说明。
+更新日期：2026-11-20。本文面向对接开发人员，接口字段、请求头及错误码保留实际拼写，业务含义使用中文说明。
 
 ## Jewelry AI 接入结论与当前状态
 
@@ -16,6 +16,136 @@ Jewelry AI 可由平台后端直接提交文字和图片，替代「浏览器打
 | 专用 Token | 已在服务端私密配置一条 `app=jewelry-ai` 凭据，长度48；真实值不写入本文、聊天、前端或 URL |
 | 业务员归属 | 已绑定黄彬琳启用账号，使用 `union_id`，具备业务员及新建报价权限；对方飞书登录人不会自动成为本单业务员 |
 | 联调边界 | 基础接入不需要重写两边系统；本轮已完成配置、活动版本重载和一条有效测试资料的公网真实联调 |
+| 工费确认创建入口 | 新增本地源码实现 `POST /api/public/labor-fee-confirmations/design-dev-orders`；尚未部署，公网尚不可用，未执行真实公网创建 |
+
+本次新增的工费确认入口不改变已部署版本的报价入口，也不新增数据库迁移。最终契约见下文「工费确认创建」。本地接口测试通过不代表公网已开放。
+
+## 工费确认创建
+
+### 实现状态与业务边界
+
+新增入口：
+
+```http
+POST /api/public/labor-fee-confirmations/design-dev-orders
+```
+
+该路径目前已写入本地 AIBJ 源码并通过本地接口测试，尚未发布，公网没有本次新增路由。没有新增数据库迁移，也没有调用公网创建真实工费确认记录。
+
+该接口每次只接收一个 SKU，并复用现有设计开发建单事务，在工费审核业务中创建「工费确认记录」。它固定使用设计开发建单身份 `design_dev` 和材质「不锈钢」，不会根据 SKU 前缀识别、拦截或改投其他接口；Jewelry AI 负责选择工费接口还是报价接口。该工费入口不创建报价占位记录，也不创建生产单。
+
+成功响应中的 `orderId` 始终是工费记录的本地编号，对应 `labor_fee_confirmations.id`，不是关联资料、报价编号或飞书编号。记录初始状态为「报价处理」。`syncStatus: "synced"` 是现有本地建单流程的状态值，不代表飞书同步、工费审核或合同下发已经完成。HTTP 200 仅表示本地事务已提交，或通过幂等请求取回了原本地记录。
+
+### 鉴权与授权
+
+接口复用服务端配置 `PUBLIC_QUOTE_API_TOKENS`，每条凭据按 `app`、Token 和 `unionId` 绑定一个固定本地用户。`app=jewelry-ai` 的真实凭据不得写入本文、前端、URL、Cookie 或普通日志。接口以该绑定用户作为本单创建人、业务员和报价员；请求不能自行指定提交人，外部系统的飞书登录态不会改变 AIBJ 的固定归属。
+
+绑定用户必须在 AIBJ 中存在且启用，并同时具备工费工作区访问、`design_dev` 来源创建资格及已发布的 `labor.design_dev_order.create` 权限。当前只有符合既有规则的设计开发或超级管理员身份能够创建该来源；Token 不会提升角色。事务开始、幂等回放及写入提交前均会重新按用户 ID 和 `union_id` 检查启用状态与权限。账号停用、角色或策略撤销后，创建和原 Key 重放都会被拒绝。
+
+请求头：
+
+```http
+Authorization: Bearer <AIBJ_API_TOKEN>
+Idempotency-Key: jewelry-ai:labor:550e8400-e29b-41d4-a716-446655440000
+Content-Type: multipart/form-data; boundary=<由HTTP客户端生成>
+```
+
+`Idempotency-Key` 必填，去除首尾空白后限 `A-Z a-z 0-9 - . _ :`，长度为1—200。HTTP客户端负责生成 multipart 分隔符。
+
+### 请求字段与业务映射
+
+multipart 必须恰好包含一个文本字段 `orders`，其内容为只有一项的 JSON 数组。图片使用独立文件字段上传，并由订单对象的 `imageFields` 和可选 `cadImageFields` 按文件字段名引用。
+
+```json
+[
+  {
+    "origin": "design_dev",
+    "sku": "HTKE55-18K-5x7",
+    "orderType": "样品",
+    "material": "不锈钢",
+    "style": "耳圈",
+    "productionRequirements": "316不锈钢，真空18K金电镀",
+    "customerName": "客户甲",
+    "businessNote": "保留镂空结构",
+    "supplierRemark": "按确认图纸加工",
+    "orderQuantity": "2",
+    "unitPrice": "0",
+    "gramWeight": "1.2",
+    "imageFields": ["product_1"],
+    "cadImageFields": ["cad_1"]
+  }
+]
+```
+
+上例同时上传名为 `product_1` 和 `cad_1` 的图片文件。`origin` 可省略，服务端默认并固定为 `design_dev`；如提供则必须为该值。`material` 可省略，提供时只能为「不锈钢」。`orderType` 必须由调用方明确选择「样品」或「大货」，接口不提供默认值。
+
+| 请求字段 | 必填 | 长度及限制 | AIBJ 保存含义 |
+| --- | --- | --- | --- |
+| `sku` | 是 | 去除首尾空白后1—200字符 | 完整保存至工费关联资料的「SKU」；不在 AIBJ 按前缀分流 |
+| `orderType` | 是 | 仅「样品」或「大货」 | 保存至「订单类型」 |
+| `origin` | 否 | 省略默认为 `design_dev`；不接受其他值 | 建单身份固定为设计开发 |
+| `material` | 否 | 省略时固定为「不锈钢」；显式值必须相同 | 服务端保存为「不锈钢」 |
+| `style` | 否 | 使用 AIBJ 现有款式选项，或空字符串；最多100字符 | 保存至「款式」 |
+| `productionRequirements` | 否 | 最多8,000字符 | 完整保存至「生产要求」 |
+| `customerName` | 否 | 最多200字符 | 保存至「客户名称」 |
+| `businessNote` | 否 | 最多8,000字符 | 保存至「业务备注」 |
+| `supplierRemark` | 否 | 最多8,000字符 | 作为供应商可见备注评论保存；不是「业务备注」 |
+| `supplier` | 否 | 最多200字符 | 留空可不指定；非空必须与 AIBJ 供应商名册一致 |
+| `orderQuantity` | 否 | 非负数字字符串，最多40字符；`"0"` 有效 | 保存至「数量」和「下单数量」 |
+| `unitPrice` | 否 | 非负数字字符串，最多40字符；`"0"` 有效 | 沿用 AIBJ 现有含义，保存为「单价」及工费记录的 `final_price` |
+| `gramWeight` | 否 | 最多40字符 | 保存至「克重」 |
+| `imageFields` | 是 | 1—10个唯一文件字段名，每个最多120字符 | 产品图，数组顺序为图片顺序 |
+| `cadImageFields` | 否 | 0—10个唯一文件字段名，每个最多120字符 | CAD图，数组顺序为图片顺序 |
+
+`labor_fee` 不能作为 `unitPrice` 的别名；AIBJ 现有字段的金额口径不同。`plate_fee`、`silver_price`、`moissanite_fee` 没有确认的保存映射。以上字段以及 `remark`、`packagingImageFields` 等未知 JSON 字段都会被严格拒绝，错误为 `unsupported_order_fields`，响应的 `fields` 只列字段名，不含字段值。接口不会静默丢弃金额，也不会把金额并入「生产要求」「单价」或其他金额。
+
+所有文件必须为 `image/*` Content-Type。单张最多16 MiB，总图片内容最多128 MiB；订单最多10张产品图和10张 CAD 图。当前只检查 Content-Type 前缀，不提供图片格式白名单或完整图片解码保证；JPEG、PNG、WebP 应先以实际预览及后续流程样本确认。每个文件字段名必须唯一，且只允许上传被 `imageFields` 或 `cadImageFields` 恰好引用一次的文件。缺少引用文件、重复引用、重复文件字段、未引用文件、缺产品图或多传文本字段都会在进入创建事务前拒绝。
+
+### 成功响应及状态
+
+成功返回 HTTP 200：
+
+```json
+{
+  "app": "jewelry-ai",
+  "requestId": "请求追踪编号",
+  "created": 1,
+  "records": [
+    {
+      "entityType": "labor_fee_confirmation",
+      "orderId": "工费确认记录UUID",
+      "sku": "HTKE55-18K-5x7",
+      "material": "不锈钢",
+      "status": "报价处理",
+      "syncStatus": "synced",
+      "productImageCount": 1,
+      "cadImageCount": 1
+    }
+  ]
+}
+```
+
+`created` 是本次结果中的记录数；同 Key 重放时也会返回原记录数，不代表再次新建。调用方应保存 `requestId` 与 `orderId`，以 `orderId` 在工费确认业务页面核对。此接口不返回报价 `localId`，也不提供识别结果、最终工费或飞书同步状态查询。
+
+### 幂等与错误处理
+
+工费入口复用 `design_dev_order_requests` 持久化 Key 表，Key 在该表的全局键空间中唯一，不按 `app` 隔离，并与已有登录态设计开发建单共用；报价创建入口使用独立的报价幂等记录。当前没有自动过期或定时清理配置，不应假定经过固定时间就可安全复用 Key。服务端比较绑定用户、规范化订单字段以及每张图片的顺序、原文件名、Content-Type 和字节摘要；multipart 边界及 JSON 格式空白不参与比较。同 Key、同用户、同内容返回同一 `orderId`；内容或绑定用户不同返回409。命中重放前仍需通过当前 Token、启用状态及工费权限校验。
+
+| HTTP | `error` | 含义及调用方动作 |
+| --- | --- | --- |
+| 401 | `invalid_bearer_token` | Token 缺失、格式错误或无效；检查服务端密钥配置 |
+| 403 | `labor_api_identity_not_allowed` / `design_dev_order_forbidden` | 绑定用户不满足工费工作区、设计开发来源或创建策略；修复权限后再请求 |
+| 400 | `multipart_required`、`labor_api_idempotency_key_required`、`labor_api_idempotency_key_invalid` | 请求类型或幂等 Key 缺失/无效 |
+| 400 | `single_order_required`、`invalid_orders_json`、`invalid_order_fields`、`unsupported_order_fields` | 订单结构、必填字段或扩展字段不合法；图片引用数组内重复字段名也返回 `invalid_order_fields`；不得把未知费用字段改名后重试 |
+| 400 | `unexpected_multipart_field`、`labor_api_image_references_invalid`、`duplicate_image_file_field`、`image_too_many` | 多余文本字段、缺少或未使用的图片文件、重复文件字段或图片数量不合法 |
+| 400 | `design_dev_order_quantity_invalid`、`design_dev_order_unit_price_invalid`、`design_dev_supplier_not_in_roster` | 数量、单价或供应商不符合当前流程约束 |
+| 413 | `image_too_large` / `image_total_too_large` | 单张图片或总大小超限 |
+| 415 | `image_type_invalid` | 文件 Content-Type 不是 `image/*` |
+| 409 | `design_dev_order_idempotency_key_reused` / `design_dev_order_idempotency_in_progress` | 同 Key 内容/身份冲突，或原请求仍在处理中；等待时使用原 Key 和原始内容重试 |
+| 503 | `public_api_configuration_invalid`、`api_identity_unavailable`、`database_not_configured` | 服务端凭据、绑定用户或数据库不可用 |
+| 500 | `local_labor_create_failed` / `internal_server_error` | 服务端创建失败；网络结果不确定时不得换 Key 补建，应保留原请求核对 |
+
+错误响应可能含 `requestId`。对外排查时提供请求编号、HTTP 状态和错误码，不发送 Token、Cookie、完整 `union_id` 或完整业务资料。
 
 ### 2026-11-18 AIBJ 基础接入清单
 
