@@ -43,6 +43,61 @@ test.describe('生产数据筛选下拉菜单完整可用', () => {
     await expect(page.getByRole('dialog', { name: '设置筛选条件', exact: true })).toBeVisible()
   })
 
+  test('日期快捷范围使用固定区间并可打开日历编辑', async ({ page }, testInfo) => {
+    await page.getByRole('button', { name: '第1条筛选字段', exact: true }).click()
+    const fields = page.getByRole('listbox', { name: '第1条筛选字段', exact: true })
+    await fields.getByRole('textbox', { name: '搜索字段' }).fill('创建时间')
+    await fields.getByRole('option', { name: '创建时间', exact: true }).click()
+
+    await page.getByRole('button', { name: '快捷日期', exact: true }).click()
+    const presets = page.getByRole('listbox', { name: '快捷日期', exact: true })
+    const presetList = presets.locator('[data-date-presets-list]')
+    const lastPreset = presets.getByRole('option', { name: '未来 30 天', exact: true })
+    await presetList.evaluate((element) => { element.scrollTop = element.scrollHeight })
+    await expectUnclipped(lastPreset)
+    await page.screenshot({ path: testInfo.outputPath('date-presets-open.png') })
+    await lastPreset.click()
+    await expect(page.getByRole('button', { name: '第1条筛选操作', exact: true })).toHaveText('介于')
+
+    await page.getByRole('button', { name: '快捷日期', exact: true }).click()
+    const reopenedPresets = page.getByRole('listbox', { name: '快捷日期', exact: true })
+    await reopenedPresets.locator('[data-date-presets-list]').evaluate((element) => { element.scrollTop = 0 })
+    await reopenedPresets.getByRole('option', { name: '过去 7 天', exact: true }).click()
+
+    await expect(page.getByRole('button', { name: '第1条筛选操作', exact: true })).toHaveText('介于')
+    const startDate = page.getByRole('button', { name: '选择开始日期', exact: true })
+    const endDate = page.getByRole('button', { name: '选择结束日期', exact: true })
+    await expect(startDate).toHaveAttribute('data-date-value', /^\d{4}-\d{2}-\d{2}$/)
+    await expect(endDate).toHaveAttribute('data-date-value', /^\d{4}-\d{2}-\d{2}$/)
+    expect((await startDate.getAttribute('data-date-value'))! <= (await endDate.getAttribute('data-date-value'))!).toBe(true)
+
+    await startDate.click()
+    const calendar = page.getByRole('dialog', { name: '选择日期', exact: true })
+    await expect(calendar.getByRole('button', { name: '上个月', exact: true })).toBeVisible()
+    await expect(calendar.locator('[data-calendar-day]')).toHaveCount(42)
+    await page.screenshot({ path: testInfo.outputPath('date-calendar-open.png') })
+    await page.keyboard.press('Escape')
+    await expect(calendar).toHaveCount(0)
+    await expect(startDate).toBeFocused()
+
+    const startValue = (await startDate.getAttribute('data-date-value'))!
+    await page.getByRole('button', { name: '快捷日期', exact: true }).click()
+    await page.getByRole('listbox', { name: '快捷日期', exact: true }).getByRole('option', { name: '具体日期', exact: true }).click()
+    const customCalendar = page.getByRole('dialog', { name: '选择日期', exact: true })
+    const [year, month, day] = startValue.split('-').map(Number)
+    const previousDate = new Date(Date.UTC(year!, month! - 1, day! - 1))
+    const previousLabel = `${previousDate.getUTCFullYear()}年${previousDate.getUTCMonth() + 1}月${previousDate.getUTCDate()}日`
+    await customCalendar.getByRole('button', { name: previousLabel, exact: true }).click()
+    await expect(page.getByRole('button', { name: '第1条筛选操作', exact: true })).toHaveText('等于')
+    const customDate = previousDate.toISOString().slice(0, 10)
+    const singleDate = page.getByRole('button', { name: '选择日期', exact: true })
+    await expect(singleDate).toHaveAttribute('data-date-value', customDate)
+    await singleDate.click()
+    await page.getByRole('dialog', { name: '选择日期', exact: true }).getByRole('button', { name: '清除', exact: true }).click()
+    await expect(page.locator('[data-workspace-filter-count]')).toHaveCount(0)
+    await expect(singleDate).toHaveAttribute('data-date-value', '')
+  })
+
   test('Escape逐层关闭并恢复焦点，搜索结果支持键盘选择', async ({ page }) => {
     const field = page.getByRole('button', { name: '第1条筛选字段', exact: true })
     const panel = page.getByRole('dialog', { name: '设置筛选条件', exact: true })

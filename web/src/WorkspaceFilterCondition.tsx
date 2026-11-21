@@ -22,6 +22,7 @@ import {
 } from './workspaceFilterSort'
 import type { WorkspaceFilterEditorArgs, WorkspaceFilterFieldOption } from './workspaceFilterTypes'
 import { WorkspaceFilterPopover } from './WorkspaceFilterPopover'
+import { WorkspaceDateValuePicker } from './WorkspaceDateValuePicker'
 
 const preferredFieldOrder = [
   'status', 'laborStatus', 'orderStatus',
@@ -106,7 +107,7 @@ export function FieldPicker({
   const Icon = visual.Icon
   const disabledSet = useMemo(() => new Set(disabledFields), [disabledFields])
   const normalized = query.trim().toLocaleLowerCase()
-  const visibleFields = orderedFields.filter((field) => !normalized || field.label.toLocaleLowerCase().includes(normalized) || field.field.toLocaleLowerCase().includes(normalized))
+  const visibleFields = orderedFields.filter((field) => field.selectable !== false && (!normalized || field.label.toLocaleLowerCase().includes(normalized) || field.field.toLocaleLowerCase().includes(normalized)))
 
   return (
     <div className="min-w-0">
@@ -251,6 +252,7 @@ export function WorkspaceInlineValueEditor({
   meta,
   selectedFilter,
   operator,
+  onOperatorChange,
   onFilter,
   displayValue = (value) => value,
   displaySecondaryValue = displayValue,
@@ -271,8 +273,7 @@ export function WorkspaceInlineValueEditor({
     return <div className="grid min-w-0 grid-cols-2 gap-1.5"><ValueInput value={values[0] ?? ''} type="number" label="输入数值" onChange={(next) => commit([next, ...(operator === 'between' ? [end] : [])])} />{operator === 'between' && <ValueInput value={end} type="number" label="输入结束数值" onChange={(next) => commit([values[0] ?? '', next])} />}</div>
   }
   if (type === 'date') {
-    const end = operator === 'between' ? values[1] ?? '' : ''
-    return <div className="grid min-w-0 grid-cols-2 gap-1.5"><ValueInput value={values[0] ?? ''} type="date" label="选择日期" onChange={(next) => commit([next, ...(operator === 'between' ? [end] : [])])} />{operator === 'between' && <ValueInput value={end} type="date" label="选择结束日期" onChange={(next) => commit([values[0] ?? '', next])} />}</div>
+    return <WorkspaceDateValuePicker field={field} operator={operator} values={values} onOperatorChange={onOperatorChange ?? (() => undefined)} onFilter={onFilter} />
   }
   return <ValueInput value={values[0] ?? ''} type="text" label="输入筛选内容" onChange={(next) => commit(next ? [next] : [])} />
 }
@@ -303,15 +304,6 @@ export function WorkspaceFilterConditionRow({
   const nextOperator = selectedOperator(selectedFilter, meta)
   useEffect(() => setOperator(nextOperator), [field, nextOperator])
   const needsValue = !isEmptyOperator(operator) && filterType(meta) !== 'image'
-  const valueEditor = renderFilterEditor?.({
-    field,
-    meta,
-    selectedFilter,
-    operator,
-    onOperatorChange: setOperator,
-    onFilter,
-  }) ?? <WorkspaceInlineValueEditor field={field} meta={meta} selectedFilter={selectedFilter} operator={operator} onFilter={onFilter} />
-
   const changeOperator = (next: WorkspaceFilterOperator) => {
     setOperator(next)
     if (isEmptyOperator(next)) {
@@ -319,12 +311,25 @@ export function WorkspaceFilterConditionRow({
       return
     }
     const values = selectedFilter?.values ?? []
+    const nextValues = filterType(meta) === 'date'
+      ? next === 'between'
+        ? values.length === 2 ? values : []
+        : values.slice(0, 1)
+      : values
     onFilter({
-      values,
+      values: nextValues,
       ...(selectedFilter?.secondaryValues?.length ? { secondaryValues: selectedFilter.secondaryValues } : {}),
-      ...(values.length ? { operator: next as Exclude<WorkspaceFilterOperator, 'empty' | 'not_empty'> } : {}),
+      ...(nextValues.length ? { operator: next as Exclude<WorkspaceFilterOperator, 'empty' | 'not_empty'> } : {}),
     })
   }
+  const valueEditor = renderFilterEditor?.({
+    field,
+    meta,
+    selectedFilter,
+    operator,
+    onOperatorChange: changeOperator,
+    onFilter,
+  }) ?? <WorkspaceInlineValueEditor field={field} meta={meta} selectedFilter={selectedFilter} operator={operator} onOperatorChange={changeOperator} onFilter={onFilter} />
 
   return (
     <div data-workspace-filter-row className={`grid min-w-0 ${needsValue ? 'grid-cols-[minmax(118px,1fr)_82px_minmax(150px,1.2fr)_22px]' : 'grid-cols-[minmax(118px,1fr)_82px_22px]'} items-center gap-1`}>

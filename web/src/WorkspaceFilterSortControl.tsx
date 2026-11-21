@@ -73,6 +73,7 @@ export function WorkspaceFilterFieldEditor({
   meta,
   selectedFilter,
   operator = defaultWorkspaceFilterOperator(meta),
+  onOperatorChange,
   onFilter,
   displayValue = (value) => value,
   displaySecondaryValue = displayValue,
@@ -86,6 +87,7 @@ export function WorkspaceFilterFieldEditor({
       meta={meta}
       selectedFilter={selectedFilter}
       operator={operator}
+      onOperatorChange={onOperatorChange}
       onFilter={onFilter}
       displayValue={displayValue}
       displaySecondaryValue={displaySecondaryValue}
@@ -177,9 +179,11 @@ export function WorkspaceFilterSortControl({
     const currentFields = draftFieldsRef.current
     if (!fields.length || currentFields.length >= 12) return
     const used = new Set(currentFields)
-    const nextField = fields.find((field) => !used.has(field.field) && filterMeta.get(field.field)?.type !== 'image')?.field
-      ?? fields.find((field) => filterMeta.get(field.field)?.type !== 'image')?.field
-      ?? fields[0]!.field
+    const selectableFields = fields.filter((field) => field.selectable !== false)
+    const nextField = selectableFields.find((field) => !used.has(field.field) && filterMeta.get(field.field)?.type !== 'image')?.field
+      ?? selectableFields.find((field) => filterMeta.get(field.field)?.type !== 'image')?.field
+      ?? selectableFields[0]?.field
+    if (!nextField) return
     const nextFields = [...currentFields, nextField]
     draftFieldsRef.current = nextFields
     setDraftFields(nextFields)
@@ -214,7 +218,9 @@ export function WorkspaceFilterSortControl({
     const currentDraft = draftRef.current
     if (currentDraft.sorts.length >= 3 || !fields.length) return
     const used = new Set(currentDraft.sorts.map((rule) => rule.field))
-    const field = fields.find((item) => !used.has(item.field))?.field ?? fields[0]!.field
+    const selectableFields = fields.filter((item) => item.selectable !== false)
+    const field = selectableFields.find((item) => !used.has(item.field))?.field ?? selectableFields[0]?.field
+    if (!field) return
     commitDraft({ ...currentDraft, sorts: [...currentDraft.sorts, { field, direction: 'asc' }] })
   }
 

@@ -26,9 +26,9 @@ import { QuoteListControls, defaultQuoteColumnOrder, mergeQuoteColumnOrder, quot
 import { WorkspaceBatchBar, WorkspaceToolbar, type WorkspaceHeaderFilterConfig } from './WorkspaceListControls'
 import type { WorkspaceSortRule } from './workspaceListModel'
 import { isWorkspaceFrozenDataColumn, pinWorkspaceFrozenColumns, workspaceFrozenColumnLefts } from './workspaceStickyColumns'
-import { pinWorkspaceStatusColumn, workspaceStatusFilterLabel } from './workspaceStatusColumn'
-import { canFilterQuoteColumn, materialStyleFilterMeta, mergeFilterOptions, type QuoteListColumnFilter, type QuoteListColumnFilterType } from './QuoteListColumnFilter'
-import { QUOTE_PROGRESS_FILTER_FIELDS } from './QuoteProgressFilterMenu'
+import { pinWorkspaceStatusColumn } from './workspaceStatusColumn'
+import type { QuoteListColumnFilter } from './QuoteListColumnFilter'
+import { quoteStatusOptions, quoteWorkspaceFieldOptions, quoteWorkspaceFilterMeta } from './quoteWorkspaceFilterFields'
 import { WorkspaceFilterFieldEditor, WorkspaceFilterSortControl } from './WorkspaceFilterSortControl'
 import { WorkspaceStatusFilterMenu } from './WorkspaceStatusFilterMenu'
 import { applyWorkspaceHeaderFilter, applyWorkspaceHeaderSort } from './workspaceFilterSort'
@@ -57,7 +57,6 @@ import { withWorkspaceRecordScope } from './workspaceRecordScope'
 import { useWorkspaceTestScope } from './useWorkspaceTestScope'
 
 const quoteColumnStorageKey = 'aibj.quote-table-columns.v4'
-const quoteStatusOptions = ['业务确认', '报价审核', '审核通过', '退回业务']
 
 export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote = true, canSubmitReview = false, canReviewQuotes = false, canCreateProductionOrder = false, grayEnabled = false }: { canViewTestRecords?: boolean; canCreateQuote?: boolean; canSubmitReview?: boolean; canReviewQuotes?: boolean; canCreateProductionOrder?: boolean; grayEnabled?: boolean }) {
   const location = useLocation()
@@ -177,48 +176,8 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
   }, [page, pageCount, quoteListLoading])
   const visibleColumns = pinWorkspaceStatusColumn(pinWorkspaceFrozenColumns(columnOrder.filter((id) => availableColumnIds.includes(id) && visibleColumnIds.includes(id))), 'status')
   const frozenColumns = workspaceFrozenColumnLefts(visibleColumns, (id) => quoteTableColumns.find((column) => column.id === id)?.width ?? 0, pinWorkspaceStatusColumn(visibleColumns.filter(isWorkspaceFrozenDataColumn), 'status'))
-  const columnFilterFieldMap = useMemo(() => {
-    const map = new Map(columnFilterFields.map((field) => [field.field, field]))
-    map.set('materialStyle', materialStyleFilterMeta(columnFilterFields))
-    for (const column of quoteTableColumns) {
-      if (column.id === 'progress' || map.has(column.id) || !canFilterQuoteColumn(column.id)) continue
-      const type: QuoteListColumnFilterType = column.id === 'totalWeight' || column.type === 'status' || column.type === 'person'
-        ? 'select'
-        : column.type === 'time'
-          ? 'date'
-          : column.type === 'image'
-            ? 'image'
-            : column.type === 'number'
-              ? 'number'
-              : 'text'
-      map.set(column.id, { field: column.id, type, options: column.id === 'status' ? quoteStatusOptions : column.id === 'orderStatus' ? ['未下生产单', '未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核', '工费报价处理中', '工费待审核', '工费审核通过', '工费退回报价', '工费退回跟单', '已下生产单'] : [] })
-    }
-    if (!map.has('orderStatus')) map.set('orderStatus', { field: 'orderStatus', type: 'select', options: ['未下生产单', '未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核', '工费报价处理中', '工费待审核', '工费审核通过', '工费退回报价', '工费退回跟单', '已下生产单'] })
-    const statusMeta = map.get('status')
-    map.set('status', {
-      field: 'status',
-      type: 'select',
-      options: mergeFilterOptions(quoteStatusOptions, statusMeta?.options ?? []),
-    })
-    for (const item of QUOTE_PROGRESS_FILTER_FIELDS) {
-      if (map.has(item.field)) continue
-      map.set(item.field, {
-        field: item.field,
-        type: item.field.endsWith('At') ? 'date' : 'select',
-        options: [],
-      })
-    }
-    return map
-  }, [columnFilterFields])
-  const quoteFilterFields = useMemo(() => {
-    const progressLabels = new Map<string, string>(QUOTE_PROGRESS_FILTER_FIELDS.map((item) => [item.field, item.label]))
-    return [...columnFilterFieldMap.keys()]
-      .filter((field) => field !== 'progress')
-      .map((field) => ({
-        field,
-        label: progressLabels.get(field) ?? workspaceStatusFilterLabel(field) ?? quoteTableColumns.find((item) => item.id === field)?.label ?? field,
-      }))
-  }, [columnFilterFieldMap])
+  const columnFilterFieldMap = useMemo(() => quoteWorkspaceFilterMeta(columnFilterFields), [columnFilterFields])
+  const quoteFilterFields = useMemo(() => quoteWorkspaceFieldOptions(columnFilterFieldMap), [columnFilterFieldMap])
   const renderQuoteHeaderFilter = (columnId: QuoteColumnId): WorkspaceHeaderFilterConfig | undefined => {
     if (filterInteractionMode !== 'header') return undefined
     const selectedFilter = columnFilters.find((filter) => filter.field === columnId)

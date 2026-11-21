@@ -9,6 +9,8 @@ export type WorkspaceFilterFieldOption = {
   icon?: LucideIcon
   /** Keep the source order for schema driven tables such as 数据管理. */
   preserveOrder?: boolean
+  /** Keep an existing condition readable without offering a duplicate field for new conditions. */
+  selectable?: boolean
 }
 
 export type WorkspaceFilterEditorArgs = {
