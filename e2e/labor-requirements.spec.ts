@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-async function mockApprovedLabor(page: Page, role: 'quoter' | 'boss') {
+async function mockLabor(page: Page, role: 'quoter' | 'design_dev' | 'super_admin' | 'boss', options: { legacy?: boolean; status?: string } = {}) {
   const writes: Record<string, string>[] = []
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
@@ -12,8 +12,9 @@ async function mockApprovedLabor(page: Page, role: 'quoter' | 'boss') {
         body = { ok: true }
       } else body = {
         id: 'local-requirements', feishuRecordId: 'recRequirements', productionQuoteId: 'pq-1',
+        legacyLaborId: options.legacy ? 'old-labor' : null,
         sku: 'TEST-14K', quantity: '1', productionRequirements: '电镀0.03微米',
-        laborStatus: '审核通过', laborType: '原始工费', contractStatus: '已下发',
+        laborStatus: options.status ?? '审核通过', laborType: '原始工费', contractStatus: '已下发',
         quoter: { unionId: 'e2e-quoter', name: '报价员' }, syncStatus: 'synced',
         material: '14K', style: '戒指', goldPrice: '800', laborFee: '10',
         productImages: [], cadImages: [], logoImages: [], packagingImages: [],
@@ -29,23 +30,41 @@ async function mockApprovedLabor(page: Page, role: 'quoter' | 'boss') {
   return writes
 }
 
-test('approved requirements unlock only via Edit and save only requirements', async ({ page }) => {
-  const writes = await mockApprovedLabor(page, 'quoter')
+test('requirements remain editable through explicit editing before approval', async ({ page }) => {
+  const writes = await mockLabor(page, 'quoter', { status: '报价处理' })
   const requirements = page.getByPlaceholder('暂无生产要求', { exact: true })
   await expect(requirements).toHaveAttribute('readonly', '')
-  await expect(page.getByRole('button', { name: '保存', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: '编辑', exact: true }).click()
   await expect(requirements).toBeEditable()
-  await expect(page.getByRole('combobox', { name: '材质', exact: true })).toBeDisabled()
   await requirements.fill('电镀0.5微米')
   await page.getByRole('button', { name: '保存', exact: true }).click()
   await expect.poll(() => writes.length).toBeGreaterThan(0)
-  expect(writes).toEqual([{ 生产要求: '电镀0.5微米' }])
+  expect(writes).toEqual([{ 金价: '800', 生产要求: '电镀0.5微米' }])
   await expect(requirements).toHaveValue('电镀0.5微米')
 })
 
+for (const role of ['quoter', 'design_dev', 'super_admin'] as const) {
+  for (const legacy of [false, true]) {
+    test(`${role} cannot unlock approved ${legacy ? 'legacy' : 'new'} production requirements`, async ({ page }) => {
+      const writes = await mockLabor(page, role, { legacy })
+      const requirements = page.getByPlaceholder('暂无生产要求', { exact: true })
+      await expect(requirements).toHaveAttribute('readonly', '')
+      if (legacy) {
+        await page.getByRole('button', { name: '编辑', exact: true }).click()
+        await expect(requirements).toHaveAttribute('readonly', '')
+        await expect(page.getByRole('combobox', { name: '材质', exact: true })).toBeEnabled()
+      } else {
+        await expect(page.getByRole('button', { name: '编辑', exact: true })).toHaveCount(0)
+        await expect(page.getByRole('button', { name: '保存', exact: true })).toHaveCount(0)
+      }
+      await expect(requirements).toHaveValue('电镀0.03微米')
+      expect(writes).toEqual([])
+    })
+  }
+}
+
 test('boss cannot unlock approved requirements', async ({ page }) => {
-  const writes = await mockApprovedLabor(page, 'boss')
+  const writes = await mockLabor(page, 'boss')
   await expect(page.getByPlaceholder('暂无生产要求', { exact: true })).toHaveAttribute('readonly', '')
   await expect(page.getByRole('button', { name: '编辑', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '保存', exact: true })).toHaveCount(0)

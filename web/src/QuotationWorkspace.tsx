@@ -238,6 +238,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
           workflowField="status"
           filters={columnFilters}
           sortField={statusSort?.field ?? ''}
+          sortDirection={statusSort?.direction}
           fieldMeta={columnFilterFieldMap}
           style={args.style}
           workflowValueLabel={(value) => value}

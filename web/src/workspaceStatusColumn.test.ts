@@ -9,6 +9,7 @@ import { normalizeProductionColumns } from './productionPublicColumns'
 import { normalizeProductionView } from './productionSavedViews'
 import { productionCellDisplayValue } from './productionSkuDisplay'
 import { productionCellInputValue } from './productionTableEditing'
+import { applyWorkspaceStatusFilterDraft, workspaceStatusFilterDraft } from './workspaceStatusColumn'
 import type { ProductionListRecord } from './productionWorkspaceTypes'
 
 test('three workspaces expose a single leading status field while contract fields stay independent', () => {
@@ -67,4 +68,37 @@ test('production clipboard includes both statuses and preserves ambiguous order 
     assert.equal(current.orderStatus, orderStatus)
   }
   assert.equal(productionCellDisplayValue('status', { ...record, relatedQuoteAmbiguous: true }), '老板审核工费·关联工费记录不唯一')
+})
+
+test('a combined status filter edits both parts together and preserves unrelated filters', () => {
+  const current = [
+    { field: 'status', values: ['工费确认中'] },
+    { field: 'orderStatus', values: ['已下发'] },
+    { field: 'sku', values: ['SKU-1'] },
+  ]
+
+  assert.deepEqual(workspaceStatusFilterDraft(current, 'status'), { values: ['工费确认中'], empty: undefined })
+  assert.deepEqual(workspaceStatusFilterDraft(current, 'orderStatus'), { values: ['已下发'], empty: undefined })
+  assert.deepEqual(applyWorkspaceStatusFilterDraft(current, 'status', {
+    status: { values: ['老板审核'] },
+    orderStatus: { values: ['合同已变更'], empty: undefined },
+  }), [
+    { field: 'sku', values: ['SKU-1'] },
+    { field: 'status', values: ['老板审核'] },
+    { field: 'orderStatus', values: ['合同已变更'] },
+  ])
+})
+
+test('a combined status filter keeps empty modes and removes both parts when cleared', () => {
+  const current = [
+    { field: 'status', values: ['待确认供应商'] },
+    { field: 'orderStatus', values: [], empty: 'empty' as const },
+    { field: 'createdAt', values: ['2026-11-20'], operator: 'onOrAfter' as const },
+  ]
+
+  assert.deepEqual(workspaceStatusFilterDraft(current, 'orderStatus'), { values: [], empty: 'empty' })
+  assert.deepEqual(applyWorkspaceStatusFilterDraft(current, 'status', {
+    status: { values: [], empty: undefined },
+    orderStatus: { values: [], empty: undefined },
+  }), [{ field: 'createdAt', values: ['2026-11-20'], operator: 'onOrAfter' }])
 })

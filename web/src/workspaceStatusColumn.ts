@@ -1,4 +1,28 @@
 import { displayContractStatus } from './contractStatus'
+import type { WorkspaceColumnFilter } from './workspaceListModel'
+
+export type WorkspaceStatusFilterDraft = { values: string[]; empty?: 'empty' | 'not_empty' }
+
+export function workspaceStatusFilterDraft(filters: readonly WorkspaceColumnFilter[], field: string): WorkspaceStatusFilterDraft {
+  const filter = filters.find((item) => item.field === field)
+  return { values: filter?.values ?? [], empty: filter?.empty }
+}
+
+export function applyWorkspaceStatusFilterDraft(
+  current: readonly WorkspaceColumnFilter[],
+  workflowField: string,
+  draft: Record<string, WorkspaceStatusFilterDraft>,
+): WorkspaceColumnFilter[] {
+  const fields = [workflowField, 'orderStatus']
+  const next = current.filter((item) => !fields.includes(item.field))
+  for (const field of fields) {
+    const filter = draft[field]
+    if (!filter) continue
+    if (filter.empty) next.push({ field, values: [], empty: filter.empty })
+    else if (filter.values.length) next.push({ field, values: filter.values })
+  }
+  return next
+}
 
 /** Display preferences must never hide, unpin or move the combined status. */
 export function pinWorkspaceStatusColumn<T extends string>(ids: readonly T[], status: T): T[] {

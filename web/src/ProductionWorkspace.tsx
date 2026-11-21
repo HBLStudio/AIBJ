@@ -271,6 +271,7 @@ function DesktopProductionWorkspace({
           workflowField="status"
           filters={filters}
           sortField={statusSort?.field ?? ''}
+          sortDirection={statusSort?.direction}
           fieldMeta={filterMetaById}
           style={args.style}
           workflowValueLabel={productionStatusDisplayLabel}

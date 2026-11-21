@@ -130,6 +130,8 @@ test('labor editor saves final confirmation after approval but cannot forge calc
   t.after(() => f.app.close())
   assert.equal((await f.request('PUT', '/api/labor-fee-confirmations/labor', { fields: { 最终价格: '0.12345' } })).statusCode, 200)
   assert.equal(f.state.finalPrice, 0.123)
+  assert.equal((await f.request('PUT', '/api/labor-fee-confirmations/labor', { fields: { 生产要求: '范围编辑维护' } })).statusCode, 200)
+  assert.equal(f.state.fields.生产要求, '范围编辑维护')
   for (const fields of [{ 半成品重量: '100' }, { 合同状态: '已下发' }, { 确认工费状态: '审核通过' }]) {
     const result = await f.request('PUT', '/api/labor-fee-confirmations/labor', { fields })
     assert.equal(result.statusCode, 400, result.body)

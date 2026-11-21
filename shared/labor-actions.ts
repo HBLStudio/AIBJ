@@ -108,8 +108,10 @@ export function laborRequirementsEditAllowed(
   options?: Parameters<typeof laborEditAllowed>[2],
 ) {
   if (roleSet(roles).has('workspace_editor')) return true
+  // Approved requirements are frozen for ordinary jobs, including legacy imports.
+  if (status === '审核通过') return false
   if (!laborWithinJobScope(roles, status, options)) return false
-  return hasLaborQuoterPowers(roles) && (status === '审核通过' || laborEditAllowed(roles, status, options))
+  return hasLaborQuoterPowers(roles) && laborEditAllowed(roles, status, options)
 }
 
 // Expanded reading must not substitute for the old job's record visibility.

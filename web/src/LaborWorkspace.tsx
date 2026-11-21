@@ -158,6 +158,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
           workflowField="laborStatus"
           filters={filters}
           sortField={statusSort?.field ?? ''}
+          sortDirection={statusSort?.direction}
           fieldMeta={filterMetaById}
           style={args.style}
           onFilter={(targetField, next) => setFilters((current) => applyWorkspaceHeaderFilter(current, targetField, next))}
