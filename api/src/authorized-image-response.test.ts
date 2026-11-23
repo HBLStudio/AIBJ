@@ -208,7 +208,7 @@ test('a disconnected response skips conversion storage and releases abort listen
   let sent = false
   const reply = {
     raw: responseRaw, header: () => reply, type: () => reply, code: () => reply,
-    send: () => { sent = true; return reply },
+    send: (payload?: Buffer) => { sent = payload !== undefined; return reply },
   }
   const pending = sendAuthorizedImage({
     query: { preview: 'thumb' }, headers: {}, raw: requestRaw, log: { debug() {}, info() {} },
@@ -269,7 +269,7 @@ function previewResponse(send: Awaited<ReturnType<typeof imageApi>>['sendAuthori
   const reply = {
     raw: responseRaw, header: () => reply, code: () => reply,
     type: (value: string) => { output.contentType = value; return reply },
-    send: () => { output.sent = true; return reply },
+    send: (payload?: Buffer) => { output.sent = payload !== undefined; return reply },
   }
   const pending = send({
     query: { preview: 'thumb' }, headers: {}, raw: requestRaw, log: { debug() {}, info() {} },

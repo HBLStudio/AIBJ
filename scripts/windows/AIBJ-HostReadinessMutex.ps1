@@ -2,7 +2,7 @@ function Get-AibjReadinessMutex {
   param([string]$Name, [string]$ProjectRoot, [string]$PublisherSid, [string]$WatcherSid)
   $report=[ordered]@{ Name=$Name; OpenState='unknown'; WatcherGrant='unknown'; PublisherGrant='unknown'
     Rules=@(); SourcePolicy=@(); CrossIdentityAccess='unknown'
-    RequiredRights='Synchronize,Modify'; RequiredOrders=@('发布账号先创建，守护随后打开','守护先创建，发布账号随后打开')
+    RequiredRights='Synchronize,Modify,ReadPermissions'; RequiredOrders=@('发布账号先创建，守护随后打开','守护先创建，发布账号随后打开')
     Evidence='仅以读取权限打开已存在对象；不创建、不等待、不释放或修改互斥。静态规则不代替两个身份双顺序实测。' }
   foreach ($file in @('Publish-AIBJ.ps1','Recover-AIBJActiveRelease.ps1','Rollback-AIBJ.ps1','AIBJ-HostMaintenance.ps1','Enter-AIBJMaintenance.ps1','Exit-AIBJMaintenance.ps1')) {
     $status='unknown'
@@ -36,7 +36,7 @@ function Get-AibjReadinessMutex {
         if ($rule.AccessControlType -eq 'Allow') { $allow=$allow -bor [int]$rule.MutexRights }
         else { $deny=$deny -bor [int]$rule.MutexRights }
       }
-      $required=[int][Security.AccessControl.MutexRights]'Synchronize,Modify'
+      $required=[int][Security.AccessControl.MutexRights]'Synchronize,Modify,ReadPermissions'
       $report[$pair[0]]=if ($deny -band $required) { 'denyObserved' }
         elseif (($allow -band $required) -eq $required) { 'explicitAllowObserved' } else { 'absent' }
     }

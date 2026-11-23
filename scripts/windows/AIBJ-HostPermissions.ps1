@@ -105,7 +105,7 @@ function Get-AibjPermissionTree([string]$Path, [switch]$RejectLinks, [string]$Al
 function Get-AibjPermissionKind([string]$RelativePath) {
   $relative = $RelativePath.Replace('/', '\').Trim('\')
   if (-not $relative) { return 'Root' }
-  if ($relative -eq '.aibj-host-permissions.json') { return 'Policy' }
+  if ($relative -in @('.aibj-host-permissions.json', '.aibj-publish-identity.json')) { return 'Policy' }
   if ($relative -match '(^|\\)\.env(?:\.|$)') { return 'Secret' }
   if ($relative -match '^(data|logs|backups)(\\|$)') { return 'Runtime' }
   if ($relative -match '^deploy\\caddy(\\|$)') { return 'Configuration' }

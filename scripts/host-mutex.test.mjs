@@ -96,3 +96,61 @@ try {
 `)
   assert.equal(result.rejected, true)
 })
+
+test('an existing policy mutex can be reopened, inspected and acquired without full control', { skip: !windows }, async () => {
+  const result = await fixture(`
+$name = 'Local\\AIBJ-MutexTest-' + [guid]::NewGuid().ToString('N')
+$first = New-AibjHostMutex $name $project
+$second = $null
+try {
+  $second = Enter-AibjHostMutex $name $project
+  @{ reopened=$true; inspected=($null -ne [Threading.ThreadingAclExtensions]::GetAccessControl($second)) } | ConvertTo-Json -Compress
+} finally {
+  if ($second) { $second.ReleaseMutex(); $second.Dispose() }
+  $first.Dispose()
+}
+`)
+  assert.deepEqual(result, { reopened: true, inspected: true })
+})
+
+test('publisher identity persists for a subsequent service caller instead of becoming SYSTEM', { skip: !windows }, async () => {
+  const result = await fixture(`
+$publisher = Get-AibjHostPublisherSid $project
+function Get-AibjHostCurrentSid { return 'S-1-5-18' }
+$serviceView = Get-AibjHostPublisherSid $project
+@{ samePublisher=($publisher -eq $serviceView); serviceIsPublisher=($serviceView -eq 'S-1-5-18'); persisted=(Test-Path (Join-Path $project '.aibj-publish-identity.json')) } | ConvertTo-Json -Compress
+`)
+  assert.deepEqual(result, { samePublisher: true, serviceIsPublisher: false, persisted: true })
+})
+
+test('a service without a configured publisher rejects before creating a mutex', { skip: !windows }, async () => {
+  const result = await fixture(`
+function Get-AibjHostCurrentSid { return 'S-1-5-18' }
+$rejected=$false
+try { Get-AibjHostPublisherSid $project | Out-Null } catch { $rejected=$true }
+@{rejected=$rejected} | ConvertTo-Json -Compress
+`)
+  assert.equal(result.rejected, true)
+})
+
+for (const target of ['file', 'parent', 'initial-parent']) {
+  test(`publisher identity rejects an untrusted writable ${target}`, { skip: !windows }, async () => {
+    const result = await fixture(`
+if ('${target}' -ne 'initial-parent') { Get-AibjHostPublisherSid $project | Out-Null }
+$target = if ('${target}' -eq 'file') { Join-Path $project '.aibj-publish-identity.json' } else { $project }
+$acl=Get-Acl -LiteralPath $target
+$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+  [Security.Principal.SecurityIdentifier]::new('S-1-5-11'), 'Modify', 'Allow'))
+if ('${target}' -eq 'file') {
+  [IO.FileSystemAclExtensions]::SetAccessControl([IO.FileInfo]::new($target),$acl)
+} else {
+  [IO.FileSystemAclExtensions]::SetAccessControl([IO.DirectoryInfo]::new($target),$acl)
+}
+$rejected=$false
+try { Get-AibjHostPublisherSid $project | Out-Null } catch { $rejected=$true }
+@{rejected=$rejected; created=(Test-Path (Join-Path $project '.aibj-publish-identity.json'))} | ConvertTo-Json -Compress
+`)
+    assert.equal(result.rejected, true)
+    assert.equal(result.created, target !== 'initial-parent')
+  })
+}

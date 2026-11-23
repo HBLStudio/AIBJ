@@ -50,3 +50,5 @@ scripts/tmp-*.ts
 /web/public/downloads/AIBJ-WPS-Image-Helper.zip
 /web/public/downloads/AIBJ-WPS-Image-Helper.json
 /web/public/downloads/AIBJ-WPS-Image-Helper-Setup.exe
+.aibj-publish-identity.json
+.aibj-publish-identity.json.*.tmp

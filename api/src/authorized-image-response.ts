@@ -126,7 +126,10 @@ export async function sendAuthorizedImage(
     request.raw.off('aborted', disconnected)
     reply.raw.off('close', disconnected)
   }
-  if (abort.signal.aborted) return reply
+  // Complete Fastify's response lifecycle after this handler's work finishes.
+  // Returning an unsent reply skips onSend/onResponse on a dead socket and
+  // leaves the application's drain counter permanently occupied.
+  if (abort.signal.aborted) return reply.send()
   const previewMs = performance.now() - started
   const media = result.media
   const timings = [`image_preview;dur=${previewMs.toFixed(1)}`]

@@ -1,7 +1,7 @@
 function Get-AibjHostTargets([string]$ProjectRoot, $ExternalRoots = @()) {
   [void](Assert-AibjOrdinaryPath $ProjectRoot)
   [pscustomobject]@{ Path = $ProjectRoot; Kind = 'Root' }
-  $roots = @('.env', '.aibj-host-permissions.json', 'package.json', 'package-lock.json',
+  $roots = @('.env', '.aibj-host-permissions.json', '.aibj-publish-identity.json', 'package.json', 'package-lock.json',
     'api', 'web', 'worker', 'shared', 'scripts', 'dist', 'node_modules', 'data', 'deploy', 'releases', 'logs', 'backups')
   foreach ($name in $roots) {
     $candidate = Join-Path $ProjectRoot $name

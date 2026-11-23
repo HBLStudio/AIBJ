@@ -1,3 +1,7 @@
+if (-not (Get-Command Assert-AibjTrustedFile -ErrorAction SilentlyContinue)) {
+  . (Join-Path $PSScriptRoot 'AIBJ-HostPaths.ps1')
+}
+
 function Get-AibjHostServiceSid([string]$ServiceName) {
   if (Get-Command Get-AibjServiceSid -ErrorAction SilentlyContinue) {
     return Get-AibjServiceSid $ServiceName
@@ -7,21 +11,58 @@ function Get-AibjHostServiceSid([string]$ServiceName) {
   return 'S-1-5-80-' + ($parts -join '-')
 }
 
+function Get-AibjHostCurrentSid {
+  return [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+}
+
 function Get-AibjHostPublisherSid([string]$ProjectRoot) {
-  $currentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+  $currentSid = Get-AibjHostCurrentSid
+  $publisherSid = ''
+  if (-not [string]::IsNullOrWhiteSpace($ProjectRoot)) {
+    $ProjectRoot = Get-AibjPhysicalRoot $ProjectRoot
+    foreach ($file in @('.aibj-host-permissions.json', '.aibj-publish-identity.json')) {
+      $policyPath = Join-Path $ProjectRoot $file
+      if (-not (Test-Path -LiteralPath $policyPath)) { continue }
+      try {
+        $policy = Get-Content -Raw -LiteralPath $policyPath | ConvertFrom-Json
+        if ($policy.SchemaVersion -ne 1) { throw 'Unsupported publisher identity schema.' }
+        $sid = [Security.Principal.SecurityIdentifier]::new([string]$policy.PublisherSid)
+        if (-not $sid.IsAccountSid()) { throw 'Publisher must be a specific Windows account.' }
+        Assert-AibjTrustedFile -Path $policyPath -PublisherSid $sid.Value
+        if ($publisherSid -and $publisherSid -ne $sid.Value) { throw 'Publisher identity policies disagree.' }
+        $publisherSid = $sid.Value
+      } catch {
+        throw "Invalid publish identity policy ${policyPath}: $($_.Exception.Message)"
+      }
+    }
+  }
+  if ($publisherSid) { return $publisherSid }
+  if (-not ([Security.Principal.SecurityIdentifier]::new($currentSid)).IsAccountSid()) {
+    throw 'A fixed publisher identity is required before service recovery. Initialize it from the ordinary publishing account.'
+  }
   if ([string]::IsNullOrWhiteSpace($ProjectRoot)) { return $currentSid }
-  $policyPath = Join-Path $ProjectRoot '.aibj-host-permissions.json'
-  if (-not (Test-Path -LiteralPath $policyPath -PathType Leaf)) { return $currentSid }
+  Assert-AibjTrustedFile -Path $ProjectRoot -PublisherSid $currentSid
+  # Persist the ordinary publishing account before a service can create the
+  # mutex. This is only mutex coordination; it does not enable host migration.
+  $policyPath = Join-Path $ProjectRoot '.aibj-publish-identity.json'
+  $temporaryPath = "$policyPath.$([guid]::NewGuid().ToString('N')).tmp"
   try {
-    $policy = Get-Content -Raw -LiteralPath $policyPath | ConvertFrom-Json
-  } catch {
-    throw "Host permission policy could not be read while preparing the publish mutex: $policyPath"
+    [IO.File]::WriteAllText($temporaryPath, (@{SchemaVersion=1; PublisherSid=$currentSid} | ConvertTo-Json))
+    $acl = [Security.AccessControl.FileSecurity]::new()
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @($currentSid, 'S-1-5-18', 'S-1-5-32-544')) {
+      $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+        [Security.Principal.SecurityIdentifier]::new($sid), 'FullControl', 'Allow'))
+    }
+    $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+      [Security.Principal.SecurityIdentifier]::new((Get-AibjHostServiceSid 'AIBJ-Watcher')), 'Read', 'Allow'))
+    [IO.FileSystemAclExtensions]::SetAccessControl([IO.FileInfo]::new($temporaryPath), $acl)
+    try { [IO.File]::Move($temporaryPath, $policyPath, $false) }
+    catch { if (-not (Test-Path -LiteralPath $policyPath -PathType Leaf)) { throw } }
+    return Get-AibjHostPublisherSid $ProjectRoot
+  } finally {
+    if (Test-Path -LiteralPath $temporaryPath) { Remove-Item -LiteralPath $temporaryPath }
   }
-  $publisherSid = [string]$policy.PublisherSid
-  if ($publisherSid -notmatch '^S-\d-\d+(?:-\d+)+$') {
-    throw "Host permission policy contains an invalid publisher SID: $policyPath"
-  }
-  return $publisherSid
 }
 
 function Assert-AibjHostMutexPolicy {
@@ -32,7 +73,7 @@ function Assert-AibjHostMutexPolicy {
   )
   $security = [Threading.ThreadingAclExtensions]::GetAccessControl($Mutex)
   $rules = @($security.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
-  $requiredCrossIdentityRights = [int][Security.AccessControl.MutexRights]'Modify,Synchronize'
+  $requiredCrossIdentityRights = [int][Security.AccessControl.MutexRights]'Modify,Synchronize,ReadPermissions'
   $requiredEntries = @(
     [pscustomobject]@{ Sid='S-1-5-18'; Rights=[int][Security.AccessControl.MutexRights]::FullControl; Label='SYSTEM' }
     [pscustomobject]@{ Sid='S-1-5-32-544'; Rights=[int][Security.AccessControl.MutexRights]::FullControl; Label='Administrators' }
@@ -80,8 +121,8 @@ function New-AibjHostMutex {
   $entries = @(
     [pscustomobject]@{ Sid='S-1-5-18'; Rights=[Security.AccessControl.MutexRights]::FullControl }
     [pscustomobject]@{ Sid='S-1-5-32-544'; Rights=[Security.AccessControl.MutexRights]::FullControl }
-    [pscustomobject]@{ Sid=$publisherSid; Rights=[Security.AccessControl.MutexRights]'Modify,Synchronize' }
-    [pscustomobject]@{ Sid=$watcherSid; Rights=[Security.AccessControl.MutexRights]'Modify,Synchronize' }
+    [pscustomobject]@{ Sid=$publisherSid; Rights=[Security.AccessControl.MutexRights]'Modify,Synchronize,ReadPermissions' }
+    [pscustomobject]@{ Sid=$watcherSid; Rights=[Security.AccessControl.MutexRights]'Modify,Synchronize,ReadPermissions' }
   )
   foreach ($entry in $entries) {
     $rule = [Security.AccessControl.MutexAccessRule]::new(
@@ -91,8 +132,19 @@ function New-AibjHostMutex {
     )
     [void]$security.AddAccessRule($rule)
   }
-  $createdNew = $false
-  $mutex = [Threading.MutexAcl]::Create($false, $Name, [ref]$createdNew, $security)
+  $rights = [Security.AccessControl.MutexRights]'Modify,Synchronize,ReadPermissions'
+  try {
+    $mutex = [Threading.MutexAcl]::OpenExisting($Name, $rights)
+  } catch [Threading.WaitHandleCannotBeOpenedException] {
+    $createdNew = $false
+    try {
+      $mutex = [Threading.MutexAcl]::Create($false, $Name, [ref]$createdNew, $security)
+    } catch [UnauthorizedAccessException] {
+      # Another identity may have created it between open and create. Never
+      # rewrite its DACL; reopen with the same limited rights and validate it.
+      $mutex = [Threading.MutexAcl]::OpenExisting($Name, $rights)
+    }
+  }
   try {
     [void](Assert-AibjHostMutexPolicy -Mutex $mutex -PublisherSid $publisherSid -WatcherSid $watcherSid)
     return $mutex
