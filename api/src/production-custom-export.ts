@@ -36,12 +36,16 @@ import { createProductionCustomExportWorkbook, ProductionCustomExportTooLargeErr
 import { loadProductionCustomExportAttachment } from './production-custom-export-images.js'
 import { productionCustomExportCells, productionCustomExportSource } from './production-custom-export-values.js'
 import { productionPushedAtSql } from './production-pushed-at.js'
+import { productionExportListOrderSchema, productionExportOrderSql, ProductionExportOrderError } from './production-list-order.js'
+import type { PermissionSession } from './permission-policies.js'
+import type { ProductionExportListOrder } from '../../shared/production-export-order.js'
 
 const fieldSchema = z.array(z.string().trim().min(1).max(100)).min(1).max(PRODUCTION_CUSTOM_EXPORT_FIELDS.length)
 const preferenceSchema = z.object({ fields: fieldSchema }).strict()
 const exportSchema = z.object({
   recordIds: z.array(z.string().trim().min(1).max(200)).min(1).max(MAX_PRODUCTION_CUSTOM_EXPORT_RECORDS),
   fields: fieldSchema,
+  listOrder: productionExportListOrderSchema.optional(),
 })
 
 export class ProductionCustomExportError extends Error {
@@ -69,7 +73,7 @@ export function parseProductionCustomExportBody(body: unknown, roles: Iterable<s
   if (!parsed.success) throw new ProductionCustomExportError('production_custom_export_invalid', 400)
   const recordIds: string[] = []
   for (const id of parsed.data.recordIds) if (!recordIds.includes(id)) recordIds.push(id)
-  return { recordIds, ...parseProductionCustomExportFields(parsed.data.fields, roles) }
+  return { recordIds, ...parseProductionCustomExportFields(parsed.data.fields, roles), listOrder: parsed.data.listOrder }
 }
 
 function storedFields(value: unknown, roles: Iterable<string>) {
@@ -85,7 +89,7 @@ async function authorize(request: FastifyRequest, reply: FastifyReply, config: A
   if (!pool) { reply.code(503).send({ error: 'database_not_configured' }); return null }
   const roles = await getProductionWorkspaceRoles(pool, session)
   if (!canUseProductionCustomExport(roles)) { reply.code(403).send({ error: 'production_custom_export_forbidden' }); return null }
-  return { pool, roles, unionId: session.unionId }
+  return { pool, roles, unionId: session.unionId, session }
 }
 
 function failed(request: FastifyRequest, reply: FastifyReply, error: unknown, fallback: string) {
@@ -100,6 +104,8 @@ export async function loadProductionCustomExportRows(pool: Pool, config: AppConf
   fields: ProductionCustomExportFieldId[]
   roles: Iterable<string>
   unionId: string
+  session?: PermissionSession
+  listOrder?: ProductionExportListOrder
   access: { canSeeSupplier: boolean; canSeeConfirmedLaborFee: boolean }
 }) {
   const conditions = [
@@ -109,6 +115,7 @@ export async function loadProductionCustomExportRows(pool: Pool, config: AppConf
   ]
   const values: Array<string | string[]> = [input.recordIds]
   applyProductionVisibility(conditions, values, input.roles, input.unionId)
+  const orderSql = await productionExportOrderSql({ pool, session: input.session ?? { userId: null, unionId: input.unionId }, roles: input.roles, listOrder: input.listOrder, values })
   const supplierSql = input.access.canSeeSupplier ? productionColumnFilterExpressions.supplier.expression : 'NULL::text'
   const result = await pool.query<Record<string, unknown>>(
     `SELECT po.id::text, production_business.business_id AS business_id, po.feishu_record_id,
@@ -133,12 +140,13 @@ export async function loadProductionCustomExportRows(pool: Pool, config: AppConf
             ${productionListExtraPayloadSql(input.access.canSeeSupplier, input.access.canSeeConfirmedLaborFee)} AS list_payload
        FROM ${productionListFromSql}
        ${businessRecordIdJoin('production_business', 'production', 'po.id')}
-      WHERE ${conditions.join(' AND ')}`,
+      WHERE ${conditions.join(' AND ')}${orderSql ? ` ORDER BY ${orderSql}` : ''}`,
     values,
   )
   const byId = new Map(result.rows.map((row) => [String(row.id), row]))
   if (input.recordIds.some((id) => !byId.has(id))) throw new ProductionCustomExportError('production_custom_export_record_forbidden', 403)
-  return input.recordIds.map((id) => productionCustomExportCells(productionCustomExportSource(byId.get(id)!), input.fields, input.access))
+  const rows = orderSql ? result.rows : input.recordIds.map((id) => byId.get(id)!)
+  return rows.map((row) => productionCustomExportCells(productionCustomExportSource(row), input.fields, input.access))
 }
 
 export async function registerProductionCustomExportRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
@@ -172,7 +180,7 @@ export async function registerProductionCustomExportRoutes(app: FastifyInstance,
     if (!auth) return
     try {
       const parsed = parseProductionCustomExportBody(request.body, auth.roles)
-      const rows = await loadProductionCustomExportRows(auth.pool, config, { ...parsed, roles: auth.roles, unionId: auth.unionId })
+      const rows = await loadProductionCustomExportRows(auth.pool, config, { ...parsed, roles: auth.roles, unionId: auth.unionId, session: auth.session })
       const workbook = await createProductionCustomExportWorkbook({
         fields: parsed.fields, headers: parsed.fields.map(productionCustomExportLabel), rows,
         loadAttachment: (ref) => loadProductionCustomExportAttachment(auth.pool, config, ref),
@@ -183,6 +191,7 @@ export async function registerProductionCustomExportRoutes(app: FastifyInstance,
         .send(workbook.buffer)
     } catch (error) {
       if (error instanceof ProductionCustomExportError) return reply.code(error.status).send({ error: error.code, requestId: request.id })
+      if (error instanceof ProductionExportOrderError) return reply.code(error.status).send({ error: error.code, requestId: request.id })
       if (error instanceof ProductionCustomExportTooLargeError) return reply.code(413).send({ error: 'production_custom_export_too_large', requestId: request.id })
       return failed(request, reply, error, 'production_custom_export_failed')
     }

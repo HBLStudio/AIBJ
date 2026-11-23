@@ -63,7 +63,7 @@ test('sales snapshot the current columns, reorder them, and export the selection
   const downloadPromise = page.waitForEvent('download')
   await dialog.getByRole('button', { name: '导出所选 1 条' }).click()
   await downloadPromise
-  expect(fixture.exports[0]).toEqual({ recordIds: ['custom-order-1'], fields: fixture.saves[1] })
+  expect(fixture.exports[0]).toEqual({ recordIds: ['custom-order-1'], fields: fixture.saves[1], listOrder: { sorts: [], personalView: false } })
 })
 
 test('an existing account preference is reused instead of the current view', async ({ page }) => {
@@ -76,6 +76,25 @@ test('an existing account preference is reused instead of the current view', asy
   await page.waitForTimeout(300)
   expect(fixture.saves).toEqual([])
 })
+
+for (const personalView of [false, true]) {
+  test(`custom export carries ${personalView ? 'personal-view defaults' : 'manual list ordering'}`, async ({ page }) => {
+    const fixture = await mockWorkspace(page, 'sales', ['recordId'])
+    if (personalView) await page.route('**/api/production-workspace/personal-views', (route) => route.fulfill({ json: { views: [{
+      id: '8dbd52ce-798c-4a92-9cf8-44a57bdf11e1', name: '导出顺序验证', sortOrder: 0, isDefault: false,
+      state: { order: ['status', 'sku'], visible: ['status', 'sku'], frozen: ['status'], widths: {}, query: '', status: 'all', category: '', filters: [], sorts: [], sort: null, pageSize: 10 },
+    }], maxViews: 20 } }))
+    await page.goto(personalView ? '/production-orders' : '/production-orders?sortField=createdAt&sortDirection=asc')
+    if (personalView) await page.getByRole('group', { name: '个人视图' }).getByRole('button', { name: '导出顺序验证', exact: true }).click()
+    await page.getByRole('checkbox', { name: '选择生产单 SC202611020001' }).check()
+    await page.getByRole('button', { name: '自定义导出', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '自定义导出' })
+    const download = page.waitForEvent('download')
+    await dialog.getByRole('button', { name: '导出所选 1 条' }).click()
+    await download
+    expect(fixture.exports[0]).toMatchObject({ listOrder: { sorts: personalView ? [] : [{ field: 'createdAt', direction: 'asc' }], personalView } })
+  })
+}
 
 test('order followers do not get custom production export', async ({ page }) => {
   await mockWorkspace(page, 'order_follower')

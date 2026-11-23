@@ -1,4 +1,5 @@
 import { businessRecordIdJoin } from './business-record-ids.js'
+import { WORKSPACE_MAX_PAGE_SIZE } from '../../shared/workspace-pagination.js'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
@@ -39,7 +40,7 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
       const scope = await getQuoteScope(pool, session)
       const query = request.query
     const page = parsePositiveInt(query.page, 1, 100000)
-    const pageSize = parsePositiveInt(query.pageSize, 10, 100)
+    const pageSize = parsePositiveInt(query.pageSize, 10, WORKSPACE_MAX_PAGE_SIZE)
     const view = parseQuoteListViewQuery(query)
     if (!view) return reply.code(400).send({ error: 'invalid_list_view' })
     const columnFilters = parseQuoteColumnFilters(query.columnFilters)

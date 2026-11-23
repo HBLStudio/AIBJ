@@ -110,9 +110,12 @@ test('parseWorkspaceSearchTerms lowercases, slices to 100 characters and keeps a
   ])
 })
 
-test('parseListPage defaults to page 1 and pageSize 10 with a 100-row cap', () => {
+test('parseListPage defaults to page 1 and pageSize 10 with a 500-row cap', () => {
   assert.deepEqual(parseListPage({}), { page: 1, pageSize: 10 })
-  assert.deepEqual(parseListPage({ page: '0', pageSize: '999' }), { page: 1, pageSize: 100 })
+  assert.deepEqual(parseListPage({ page: '0', pageSize: '999' }), { page: 1, pageSize: 500 })
+  for (const pageSize of [100, 200, 500]) {
+    assert.deepEqual(parseListPage({ page: '2', pageSize: String(pageSize) }), { page: 2, pageSize })
+  }
   assert.deepEqual(parseListPage({ page: '3', pageSize: '20' }), { page: 3, pageSize: 20 })
 })
 

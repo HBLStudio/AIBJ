@@ -1,4 +1,5 @@
 import { businessRecordIdPrefixSql, businessRecordIdSql } from './business-record-ids.js'
+import { WORKSPACE_MAX_PAGE_SIZE } from '../../shared/workspace-pagination.js'
 import {
   fieldTypesFromExpressions,
   parseColumnFilters,
@@ -326,7 +327,7 @@ export function parseWorkspaceSearchTerms(value: string | undefined) {
 export function parseListPage(query: Pick<WorkspaceListQuery, 'page' | 'pageSize'>) {
   return {
     page: parsePositiveInt(query.page, 1, 100000),
-    pageSize: parsePositiveInt(query.pageSize, 10, 100),
+    pageSize: parsePositiveInt(query.pageSize, 10, WORKSPACE_MAX_PAGE_SIZE),
   }
 }
 

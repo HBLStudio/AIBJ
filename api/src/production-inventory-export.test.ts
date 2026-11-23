@@ -148,8 +148,21 @@ async function fixture(t: test.TestContext, role: string, options: { rows?: unkn
   await app.register(cookie)
   await registerProductionInventoryExportRoute(app, config, pool)
   t.after(() => app.close())
-  return (payload = { recordIds: ['order-1'] }) => app.inject({ method: 'POST', url: '/api/production-workspace/inventory-export', headers: { cookie: 'test_session=test-only' }, payload })
+  return (payload: unknown = { recordIds: ['order-1'] }) => app.inject({ method: 'POST', url: '/api/production-workspace/inventory-export', headers: { cookie: 'test_session=test-only' }, payload })
 }
+
+test('inventory HTTP export uses list ordering rather than reverse selection order', async (t) => {
+  const request = await fixture(t, 'order_follower', { rows: [
+    { ...row('new'), sku: 'FIRST', payload: {} }, { ...row('old'), sku: 'SECOND', payload: {} },
+  ] })
+  const response = await request({ recordIds: ['old', 'new'], listOrder: { sorts: [], personalView: false } })
+  assert.equal(response.statusCode, 200, response.body)
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(response.rawPayload as never)
+  assert.deepEqual([2, 3].map((index) => workbook.worksheets[0]!.getCell(`F${index}`).value), ['FIRST', 'SECOND'])
+  const invalid = await request({ recordIds: ['old'], listOrder: { sorts: [{ field: 'createdAt', direction: 'sideways' }], personalView: false } })
+  assert.equal(invalid.statusCode, 400)
+})
 
 test('HTTP export authenticates and returns a real XLSX with the template defaults', async (t) => {
   const request = await fixture(t, 'order_follower')

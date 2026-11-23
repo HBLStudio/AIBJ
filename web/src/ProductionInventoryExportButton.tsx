@@ -5,8 +5,9 @@ import { requestBlob } from './apiClient'
 import { downloadBlob } from './downloadFile'
 import { useOperationCenter } from './OperationCenter'
 import { UiButton } from './UiButton'
+import type { ProductionExportListOrder } from '../../shared/production-export-order'
 
-export function ProductionInventoryExportButton({ selectedIds }: { selectedIds: Set<string> }) {
+export function ProductionInventoryExportButton({ selectedIds, listOrder }: { selectedIds: Set<string>; listOrder: ProductionExportListOrder }) {
   const startOperation = useOperationCenter()
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
@@ -24,7 +25,7 @@ export function ProductionInventoryExportButton({ selectedIds }: { selectedIds: 
         try {
           setStage('process')
           const result = await requestBlob('/api/production-workspace/inventory-export', {
-            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ recordIds: ids }),
+            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ recordIds: ids, listOrder }),
           })
           downloadBlob(result.blob, result.fileName || '库存SKU.xlsx')
           setStage('finish')

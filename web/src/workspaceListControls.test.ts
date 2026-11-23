@@ -106,7 +106,7 @@ test('sizes workspace column headers for icon and label', () => {
 
 test('workspace lists share search debounce and page size options', () => {
   assert.equal(WORKSPACE_SEARCH_DEBOUNCE_MS, 280)
-  assert.deepEqual(WORKSPACE_PAGE_SIZES, [10, 20, 50])
+  assert.deepEqual(WORKSPACE_PAGE_SIZES, [10, 20, 50, 100, 200, 500])
 })
 
 test('cleared workspace search commits immediately so refresh cannot restore the old query', () => {

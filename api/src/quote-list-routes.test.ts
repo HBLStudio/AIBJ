@@ -58,6 +58,15 @@ async function captureQuoteList(url: string, listRow: Record<string, unknown> = 
   return { response, list, count, captured }
 }
 
+test('quote list accepts larger page sizes without silently clipping at 100', async () => {
+  for (const pageSize of [100, 200, 500]) {
+    const { response, list } = await captureQuoteList(`/api/quotes?page=2&pageSize=${pageSize}`)
+    assert.equal(response.statusCode, 200)
+    assert.equal(response.json().pageSize, pageSize)
+    assert.deepEqual(list?.params?.slice(-2), [pageSize, pageSize])
+  }
+})
+
 test('design view filters the assigned salesperson identity before pagination, count and selection', async () => {
   const all = await captureQuoteList('/api/quotes?status=all&page=2&pageSize=10&query=戒指')
   const design = await captureQuoteList('/api/quotes?status=design&page=2&pageSize=10&query=戒指')

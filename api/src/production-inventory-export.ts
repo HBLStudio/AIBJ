@@ -12,9 +12,14 @@ import { createProductionInventoryWorkbook, type ProductionInventoryExportRow } 
 import type { ProductionInventoryImageRef } from './production-inventory-export-images.js'
 import { downloadCachedFeishuMedia } from './feishu-media-cache.js'
 import { readStoredFileAsset } from './stored-file-asset.js'
+import { productionPushedAtSql } from './production-pushed-at.js'
+import { productionExportListOrderSchema, productionExportOrderSql, ProductionExportOrderError } from './production-list-order.js'
+import type { PermissionSession } from './permission-policies.js'
+import type { ProductionExportListOrder } from '../../shared/production-export-order.js'
 
 const exportSchema = z.object({
   recordIds: z.array(z.string().trim().min(1).max(200)).min(1).max(MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS),
+  listOrder: productionExportListOrderSchema.optional(),
 })
 
 export class ProductionInventoryExportError extends Error {
@@ -63,7 +68,7 @@ async function loadAttachment(pool: Pool, config: AppConfig, ref: ProductionInve
   }
 }
 
-export async function loadProductionInventoryExportRows(pool: Pool, config: AppConfig, input: { recordIds: string[]; roles: Iterable<string>; unionId: string }): Promise<ProductionInventoryExportRow[]> {
+export async function loadProductionInventoryExportRows(pool: Pool, config: AppConfig, input: { recordIds: string[]; roles: Iterable<string>; unionId: string; session?: PermissionSession; listOrder?: ProductionExportListOrder }): Promise<ProductionInventoryExportRow[]> {
   if (!canExportProductionInventory(input.roles)) throw new ProductionInventoryExportError('production_inventory_export_forbidden', 403)
   const ids = parseProductionInventoryExportBody({ recordIds: input.recordIds })
   const conditions = [
@@ -73,21 +78,22 @@ export async function loadProductionInventoryExportRows(pool: Pool, config: AppC
   ]
   const values: Array<string | number | string[]> = [ids]
   applyProductionVisibility(conditions, values, input.roles, input.unionId)
+  const orderSql = await productionExportOrderSql({ pool, session: input.session ?? { userId: null, unionId: input.unionId }, roles: input.roles, listOrder: input.listOrder, values })
   const result = await pool.query<ExportQueryRow>(
-    `SELECT po.id,
+    `SELECT po.id, ${productionPushedAtSql} AS pushed_at,
             ${productionListSkuSql} AS sku,
             ${productionFollowerRequirementsSql} AS requirements,
             ${productionBusinessRequirementsSql} AS business_requirements,
             ${productionColumnFilterExpressions.supplier.expression} AS supplier,
             sales.name AS salesperson, purchaser.name AS purchaser, po.payload
        FROM ${productionListFromSql}
-      WHERE ${conditions.join(' AND ')}`,
+      WHERE ${conditions.join(' AND ')}${orderSql ? ` ORDER BY ${orderSql}` : ''}`,
     values,
   )
   const byId = new Map(result.rows.map((row) => [row.id, row]))
   // Reject the whole batch if a selected record was deleted or is no longer visible.
   if (ids.some((id) => !byId.has(id))) throw new ProductionInventoryExportError('production_inventory_export_record_forbidden', 403)
-  const resolved = ids.map((id) => byId.get(id)!)
+  const resolved = orderSql ? result.rows : ids.map((id) => byId.get(id)!)
   return resolved.map((row) => ({
     businessRequirements: row.business_requirements?.trim() || '',
     orderQuantity: orderQuantity(row.payload),
@@ -108,7 +114,8 @@ export async function registerProductionInventoryExportRoute(app: FastifyInstanc
       const roles = await getProductionWorkspaceRoles(pool, session)
       if (!canExportProductionInventory(roles)) throw new ProductionInventoryExportError('production_inventory_export_forbidden', 403)
       const recordIds = parseProductionInventoryExportBody(request.body)
-      const rows = await loadProductionInventoryExportRows(pool, config, { recordIds, roles, unionId: session.unionId })
+      const { listOrder } = exportSchema.parse(request.body)
+      const rows = await loadProductionInventoryExportRows(pool, config, { recordIds, roles, unionId: session.unionId, session, listOrder })
       const result = await createProductionInventoryWorkbook(rows, new Date(), {
         loadAttachment: (ref) => loadAttachment(pool, config, ref),
         onImageFailure: (failure) => request.log.warn(failure, 'Production inventory export image unavailable'),
@@ -117,8 +124,8 @@ export async function registerProductionInventoryExportRoute(app: FastifyInstanc
         .header('content-disposition', `attachment; filename="inventory-sku.xlsx"; filename*=UTF-8''${encodeURIComponent(result.fileName)}`)
         .send(result.buffer)
     } catch (error) {
-      if (error instanceof ProductionInventoryExportError) {
-        return reply.code(error.status).send({ error: error.code, details: error.details, requestId: request.id })
+      if (error instanceof ProductionInventoryExportError || error instanceof ProductionExportOrderError) {
+        return reply.code(error.status).send({ error: error.code, details: error instanceof ProductionInventoryExportError ? error.details : undefined, requestId: request.id })
       }
       request.log.error({ err: error }, 'Production inventory export failed')
       return reply.code(500).send({ error: 'production_inventory_export_failed', requestId: request.id })

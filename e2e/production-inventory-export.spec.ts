@@ -3,6 +3,7 @@ import { PRODUCTION_ONBOARDING_VERSION, productionOnboardingStorageKey } from '.
 
 async function mockWorkspace(page: Page, role = 'order_follower', exportFailure = false, blankFields = false) {
   const exports: string[][] = []
+  const listOrders: unknown[] = []
   const selections: URL[] = []
   let fail = exportFailure
   await page.addInitScript(({ key, version }) => {
@@ -37,11 +38,26 @@ async function mockWorkspace(page: Page, role = 'order_follower', exportFailure 
   })
   await page.route('**/api/production-workspace/inventory-export', async (route) => {
     exports.push(route.request().postDataJSON().recordIds)
+    listOrders.push(route.request().postDataJSON().listOrder)
     if (fail) return route.fulfill({ status: 500, json: { error: 'production_inventory_export_failed', requestId: 'inventory-request' } })
     return route.fulfill({ contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers: { 'content-disposition': 'attachment; filename="inventory-sku.xlsx"' }, body: Buffer.from('mock-download') })
   })
-  return { exports, selections, recover: () => { fail = false } }
+  return { exports, selections, listOrders, recover: () => { fail = false } }
 }
+
+test('reverse cross-page selection exports with the current manual list ordering', async ({ page }) => {
+  const fixture = await mockWorkspace(page)
+  await page.goto('/production-orders?sortField=createdAt&sortDirection=asc')
+  await page.getByRole('button', { name: '下一页', exact: true }).click()
+  await page.getByRole('checkbox', { name: '选择生产单 SC202610270012', exact: true }).check()
+  await page.getByRole('button', { name: '上一页', exact: true }).click()
+  await page.getByRole('checkbox', { name: '选择生产单 SC202610270001', exact: true }).check()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: '批量导出', exact: true }).click()
+  await download
+  expect(fixture.exports).toEqual([['inventory-order-11', 'inventory-order-0']])
+  expect(fixture.listOrders).toEqual([{ sorts: [{ field: 'createdAt', direction: 'asc' }], personalView: false }])
+})
 
 test('production selection stays on the current page and exports only selected rows', async ({ page }, testInfo) => {
   const fixture = await mockWorkspace(page)
@@ -66,6 +82,7 @@ test('production selection stays on the current page and exports only selected r
   await button.click()
   expect((await download).suggestedFilename()).toBe('inventory-sku.xlsx')
   expect(fixture.exports).toEqual([Array.from({ length: 10 }, (_, index) => 'inventory-order-' + index)])
+  expect(fixture.listOrders).toEqual([{ sorts: [], personalView: false }])
   await expect(button).toBeDisabled()
   await expect(page).toHaveURL(/production-orders/)
   await page.screenshot({ path: testInfo.outputPath('production-selected-export.png') })

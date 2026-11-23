@@ -17,33 +17,36 @@ import { downloadBlob } from './downloadFile'
 import { readableApiError } from './errorMessages'
 import { useOperationCenter } from './OperationCenter'
 import { UiButton } from './UiButton'
+import type { ProductionExportListOrder } from '../../shared/production-export-order'
 
 type Access = { canSeeSupplier: boolean; canSeeConfirmedLaborFee: boolean }
 
 export function ProductionCustomExportButton({
-  ready, selectedIds, visibleFieldIds, canSeeSupplier, canSeeConfirmedLaborFee,
+  ready, selectedIds, visibleFieldIds, canSeeSupplier, canSeeConfirmedLaborFee, listOrder,
 }: {
   ready: boolean
   selectedIds: Set<string>
   visibleFieldIds: string[]
   canSeeSupplier: boolean
   canSeeConfirmedLaborFee: boolean
+  listOrder: ProductionExportListOrder
 }) {
   const [open, setOpen] = useState(false)
   const [exportIds, setExportIds] = useState<string[]>([])
   return <>
     <UiButton icon={FileOutput} disabled={!ready} title={ready ? '选择字段后导出所选生产单，字段和顺序按账号保存' : '列表加载完成后可以自定义导出'} onClick={() => { setExportIds([...selectedIds]); setOpen(true) }}>自定义导出</UiButton>
-    {open && <ProductionCustomExportDialog exportIds={exportIds} visibleFieldIds={visibleFieldIds} canSeeSupplier={canSeeSupplier} canSeeConfirmedLaborFee={canSeeConfirmedLaborFee} onClose={() => setOpen(false)} />}
+    {open && <ProductionCustomExportDialog exportIds={exportIds} visibleFieldIds={visibleFieldIds} canSeeSupplier={canSeeSupplier} canSeeConfirmedLaborFee={canSeeConfirmedLaborFee} listOrder={listOrder} onClose={() => setOpen(false)} />}
   </>
 }
 
 function ProductionCustomExportDialog({
-  exportIds, visibleFieldIds, canSeeSupplier, canSeeConfirmedLaborFee, onClose,
+  exportIds, visibleFieldIds, canSeeSupplier, canSeeConfirmedLaborFee, listOrder, onClose,
 }: {
   exportIds: string[]
   visibleFieldIds: string[]
   canSeeSupplier: boolean
   canSeeConfirmedLaborFee: boolean
+  listOrder: ProductionExportListOrder
   onClose: () => void
 }) {
   const startOperation = useOperationCenter()
@@ -170,7 +173,7 @@ function ProductionCustomExportDialog({
         try {
           setStage('process')
           const result = await requestBlob(PRODUCTION_CUSTOM_EXPORT_PATH, {
-            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ recordIds: ids, fields }),
+            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ recordIds: ids, fields, listOrder }),
           })
           downloadBlob(result.blob, result.fileName || '生产单自定义导出.xlsx')
           setStage('finish')

@@ -115,6 +115,22 @@ test('export writes the requested columns in selection order and rejects hidden 
   assert(f.queries.filter((query) => query.includes('FROM production_orders po')).every((query) => query.startsWith('SELECT') && query.includes('po.salesperson_union_id')))
 })
 
+test('custom export follows list order instead of reverse click order and rejects invalid ordering', async (t) => {
+  const f = await fixture({ rows: [row('b', 'SC-B'), row('a', 'SC-A')] })
+  t.after(() => f.app.close())
+  const listOrder = { sorts: [{ field: 'createdAt', direction: 'desc' }], personalView: false }
+  const response = await f.request('POST', endpoint, { recordIds: ['a', 'b'], fields: ['recordId'], listOrder })
+  assert.equal(response.statusCode, 200, response.body)
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(response.rawPayload)
+  assert.deepEqual([2, 3].map((index) => workbook.worksheets[0]!.getCell(`A${index}`).value), ['SC-B', 'SC-A'])
+  assert(f.queries.some((query) => query.includes('ORDER BY po.created_at DESC NULLS LAST, po.id DESC')))
+  for (const sorts of [[{ field: 'unknown', direction: 'asc' }], [{ field: 'supplier', direction: 'asc' }]]) {
+    const invalid = await f.request('POST', endpoint, { recordIds: ['a'], fields: ['recordId'], listOrder: { ...listOrder, sorts } })
+    assert.equal(invalid.statusCode, sorts[0]!.field === 'supplier' ? 403 : 400, invalid.body)
+  }
+})
+
 test('custom export rejects an empty selection before querying records', () => {
   assert.throws(() => parseProductionCustomExportBody({ recordIds: [], fields: ['sku'] }, ['sales']), /production_custom_export_invalid/)
   assert.throws(() => parseProductionCustomExportBody({ recordIds: ['order-1'], fields: ['sku'] }, ['super_admin']), /production_custom_export_forbidden/)

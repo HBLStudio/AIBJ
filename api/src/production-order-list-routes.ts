@@ -1,8 +1,9 @@
 import { conditionalCountsSql } from './list-conditional-counts.js'
 import { productionDesignSalespersonSql } from './production-order-resubmit.js'
 import { businessRecordIdJoin } from './business-record-ids.js'
-import { productionRoleDefaultOrderSql, productionPushedAtSql } from './production-pushed-at.js'
-import { canSeeProductionConfirmedLaborFee, productionListFieldVisible, productionListRestrictedFields } from '../../shared/production-list-fields.js'
+import { productionPushedAtSql } from './production-pushed-at.js'
+import { productionListOrderSql } from './production-list-order.js'
+import { canSeeProductionConfirmedLaborFee, productionListFieldVisible } from '../../shared/production-list-fields.js'
 import { productionListExtraPayloadSql } from './production-order-list-extra-fields.js'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
@@ -212,9 +213,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       if (!result.ok) return reply.code(400).send({ error: result.error })
         return { ids: result.ids, total: result.total, nextAfterId: result.nextAfterId }
     }
-    const orderSql = sortRules.length
-      ? `${sortRules.map((rule) => `${!baseCanSeeSupplier && (productionListRestrictedFields.has(rule.field) || ['sku', 'followerSku'].includes(rule.field)) ? columnExpressions[rule.field].expression : productionSortExpressions[rule.field]} ${rule.direction === 'asc' ? 'ASC' : 'DESC'} NULLS LAST`).join(', ')}, po.id ${sortRules[sortRules.length - 1]?.direction === 'asc' ? 'ASC' : 'DESC'}`
-      : productionRoleDefaultOrderSql(roles, query.sortScope === 'personal')
+    const orderSql = productionListOrderSql({ sorts: sortRules, roles, personalView: query.sortScope === 'personal', baseCanSeeSupplier, columns: columnExpressions })
     const listPromise = pool.query<ProductionListRow>(
       `SELECT po.id, po.feishu_record_id, production_business.business_id AS business_id, ${productionColumnFilterExpressions.mabangOrder.expression} AS mabang_order,
               ${productionListExtraPayloadSql(canSeeSupplier, canSeeConfirmedLaborFee)} AS list_payload,

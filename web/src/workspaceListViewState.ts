@@ -1,4 +1,5 @@
 import { useEffect, useRef, type UIEvent } from 'react'
+import { WORKSPACE_MAX_PAGE_SIZE } from '../../shared/workspace-pagination'
 import {
   WORKSPACE_PAGE_SIZES,
   workspaceListSearchParams,
@@ -79,7 +80,7 @@ function parsePositiveInt(value: unknown, fallback: number, max = 10_000) {
 }
 
 function parsePageSize(value: unknown, fallback: number) {
-  const parsed = parsePositiveInt(value, fallback, 50)
+  const parsed = parsePositiveInt(value, fallback, WORKSPACE_MAX_PAGE_SIZE)
   return (WORKSPACE_PAGE_SIZES as readonly number[]).includes(parsed) ? parsed : fallback
 }
 

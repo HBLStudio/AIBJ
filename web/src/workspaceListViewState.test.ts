@@ -79,6 +79,21 @@ test('parseWorkspaceListViewState clamps page and pageSize', () => {
   assert.deepEqual(parsed.selectedIds, [])
 })
 
+test('larger page sizes survive URL, cached state and detail return paths in every paged workspace', () => {
+  clearWorkspaceListViewStore()
+  const fallback = emptyWorkspaceListView()
+  for (const pageSize of [100, 200, 500]) {
+    assert.equal(parseWorkspaceListViewState({ ...sample, pageSize }, fallback).pageSize, pageSize)
+    assert.equal(parseWorkspaceListViewSearch(`?pageSize=${pageSize}`, fallback).pageSize, pageSize)
+    for (const workspace of ['quotation', 'labor', 'contract', 'production'] as const) {
+      writeWorkspaceListView(workspace, { ...sample, pageSize })
+      assert.equal(resolveWorkspaceListView(workspace, '', fallback).pageSize, pageSize)
+      const returnTo = workspaceListViewReturnTo('/quotes', { ...sample, pageSize })
+      assert.equal(resolveWorkspaceListView(workspace, new URL(returnTo, 'http://localhost').search, fallback).pageSize, pageSize)
+    }
+  }
+})
+
 test('parseWorkspaceListViewSearch overlays list params and keeps stored scroll and selection', () => {
   const parsed = parseWorkspaceListViewSearch(
     '?page=2&pageSize=20&status=%E6%8A%A5%E4%BB%B7%E5%AE%A1%E6%A0%B8&columnFilters=%5B%7B%22field%22%3A%22materialStyle%22%2C%22values%22%3A%5B%22S925%22%5D%7D%5D&sortField=submittedAt&sortDirection=desc',

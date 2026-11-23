@@ -95,6 +95,17 @@ test('personal views support create, update, default, reorder, delete and isolat
   assert.equal((await other.request('DELETE', '/api/production-workspace/personal-views/' + id1)).statusCode, 404)
 })
 
+test('personal views save and read back larger page sizes', async (t) => {
+  const f = await fixture()
+  t.after(() => f.app.close())
+  const base = '/api/production-workspace/personal-views'
+  for (const pageSize of [100, 200, 500]) {
+    const response = await f.request('POST', base, { name: `每页${pageSize}条`, state: { ...state, pageSize } })
+    assert.equal(response.statusCode, 201, response.body)
+  }
+  assert.deepEqual((await f.request('GET', base)).json().views.map((view: { state: { pageSize: number } }) => view.state.pageSize), [100, 200, 500])
+})
+
 test('stale browser imports cannot restore deleted views or populate an empty account', async (t) => {
   const f = await fixture()
   t.after(() => f.app.close())

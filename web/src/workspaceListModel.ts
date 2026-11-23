@@ -27,7 +27,7 @@ export function workspaceColumnHeaderMinWidth(label: string) {
 }
 
 export const WORKSPACE_SEARCH_DEBOUNCE_MS = 280
-export const WORKSPACE_PAGE_SIZES = [10, 20, 50] as const
+export { WORKSPACE_PAGE_SIZES } from '../../shared/workspace-pagination'
 
 export function workspaceSearchCommitDelayMs(draftQuery: string, committedQuery: string) {
   if (draftQuery === committedQuery) return null

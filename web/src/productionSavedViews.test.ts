@@ -3,6 +3,12 @@ import test from 'node:test'
 import { normalizeProductionView, parseProductionSavedViews, productionRolePreset, productionSavedViewsKey, productionViewStateKey } from './productionSavedViews'
 import { defaultProductionColumnOrder } from './productionWorkspaceTypes'
 
+test('production views retain all larger page sizes', () => {
+  for (const pageSize of [100, 200, 500]) {
+    assert.equal(normalizeProductionView({ pageSize }).pageSize, pageSize)
+  }
+})
+
 test('legacy layouts reveal both timestamps once and subsequent explicit hiding is retained', () => {
   const order = defaultProductionColumnOrder.filter((id) => id !== 'updatedAt')
   const state = normalizeProductionView({ order, visible: ['sku'], frozen: [] })
