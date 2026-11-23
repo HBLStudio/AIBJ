@@ -1,11 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { CheckCircle2, CircleAlert, LoaderCircle, X } from 'lucide-react'
-import { CopyRequestErrorButton } from './CopyRequestErrorButton'
+import { OperationToastViewport } from './OperationToastViewport'
 import { errorRequestId } from './requestTrace'
 import { readableApiErrorAsync } from './readableApiErrorAsync'
 import {
   loadStoredOperations,
-  OPEN_INBOX_EVENT,
   operationRecordLabel,
   saveStoredOperations,
   type Operation,
@@ -129,7 +127,7 @@ export function OperationCenterProvider({ children }: { children: ReactNode }) {
     return id
   }
   const notify: NotifyToast = (tone, title, detail, duration) => pushToast(tone, title, detail, duration)
-  return <OperationContext.Provider value={{ start: startOperation, notify, feedback, operations }}>{children}<ToastViewport toasts={toasts} onDismiss={dismissToast} /></OperationContext.Provider>
+  return <OperationContext.Provider value={{ start: startOperation, notify, feedback, operations }}>{children}<OperationToastViewport toasts={toasts} onDismiss={dismissToast} /></OperationContext.Provider>
 }
 
 export function useOperationCenter() {
@@ -154,21 +152,4 @@ export function useOperations() {
   const context = useContext(OperationContext)
   if (!context) throw new Error('OperationCenterProvider is missing')
   return context.operations
-}
-
-function ToastViewport({ toasts, onDismiss }: { toasts: OperationToast[]; onDismiss: (id: string) => void }) {
-  return <div data-operation-toast aria-live="polite" aria-atomic="true" className="pointer-events-none fixed bottom-4 right-4 z-[200] flex w-[min(380px,calc(100vw-32px))] flex-col items-end gap-2">{toasts.map((toast) => {
-    const Icon = toast.tone === 'success' ? CheckCircle2 : toast.tone === 'failure' ? CircleAlert : LoaderCircle
-    const opensInbox = toast.tone !== 'success' && !toast.action
-    return <section
-      key={toast.id}
-      role={toast.tone === 'failure' ? 'alert' : 'status'}
-      className={`pointer-events-auto flex w-full items-start gap-3 rounded-lg border px-3 py-2.5 shadow-lg ${toast.tone === 'success' ? 'border-[#bfe5d4] bg-[#f1fbf6] text-[#087f68]' : toast.tone === 'failure' ? 'border-[#f0c4ba] bg-[#fff7f5] text-[#a94a36]' : 'border-[#c8ddd5] bg-white text-[#40525b]'} ${opensInbox ? 'cursor-pointer' : ''}`}
-      onClick={opensInbox ? () => { window.dispatchEvent(new Event(OPEN_INBOX_EVENT)); onDismiss(toast.id) } : undefined}
-    >
-      <Icon size={18} className={`mt-0.5 shrink-0 ${toast.tone === 'info' ? 'animate-spin' : ''}`} aria-hidden="true" />
-      <div className="min-w-0 flex-1"><strong className="block text-sm font-semibold leading-5">{toast.title}</strong>{toast.detail ? <span className="mt-0.5 block break-words text-xs leading-5 opacity-90 [overflow-wrap:anywhere]">{toast.detail}</span> : null}{toast.tone === 'failure' && <span onClick={event => event.stopPropagation()}><CopyRequestErrorButton text={`${toast.title}：${toast.detail ?? ''}`} /></span>}{toast.action && <button type="button" onClick={(event) => { event.stopPropagation(); toast.action?.onClick() }} className="mt-1 rounded px-1 py-0.5 text-xs underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">{toast.action.label}</button>}</div>
-      <button type="button" aria-label="关闭提示" title="关闭提示" onClick={(event) => { event.stopPropagation(); onDismiss(toast.id) }} className="shrink-0 text-current/60 hover:text-current"><X size={15} /></button>
-    </section>
-  })}</div>
 }

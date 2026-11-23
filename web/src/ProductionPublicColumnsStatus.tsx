@@ -6,7 +6,8 @@ export function ProductionPublicColumnsStatus({ preference, onRetry }: { prefere
   const feedback = useOperationFeedback()
   useEffect(() => {
     if (preference.status !== 'error') return
-    return feedback({ tone: 'failure', title: '字段配置同步失败', detail: preference.error, action: { label: '重试字段配置保存', onClick: () => void onRetry() } })
-  }, [feedback, preference.status, preference.error, onRetry])
+    const loading = preference.errorPhase === 'load'
+    return feedback({ tone: 'failure', title: loading ? '字段配置未能加载' : '字段配置保存异常', detail: preference.error, action: { label: loading ? '重新加载' : '重试保存', onClick: () => void onRetry() } })
+  }, [feedback, preference.status, preference.error, preference.errorPhase, onRetry])
   return null
 }

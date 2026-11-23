@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type SetStateAction } from 'react'
-import { ApiError, requestJson } from './apiClient'
-import { readableApiError } from './errorMessages'
+import { requestJson } from './apiClient'
+import { productionColumnsErrorText } from './productionPublicColumnsFeedback'
 import { clampProductionColumnWidth } from './productionColumnWidths'
 import { createProductionPublicColumnsStore, loadProductionPublicColumns, normalizeProductionColumns, productionPublicColumnsKey, type ProductionColumns } from './productionPublicColumns'
 
@@ -12,7 +12,7 @@ export function useProductionViewColumns(unionId: string | null | undefined, per
     load: async (signal) => (await requestJson<{ columns: unknown | null }>(endpoint, { signal })).columns ?? null,
     save: (columns, signal) => requestJson(endpoint, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(columns), signal, keepalive: true }),
     cache: (entry) => localStorage.setItem(key, JSON.stringify(entry)),
-    errorText: (reason) => readableApiError(reason, reason instanceof ApiError && reason.status === 401 ? '登录状态已失效，请刷新后重试字段配置保存。' : '字段配置自动保存失败，当前配置已保留，请重试。'),
+    errorText: productionColumnsErrorText,
   }), [key, unionId])
   const preference = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const [personal, setPersonal] = useState(() => ({ key, columns: initialPersonalColumns ? normalizeProductionColumns(initialPersonalColumns) : preference.columns }))
