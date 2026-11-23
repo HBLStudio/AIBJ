@@ -2,15 +2,21 @@ import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { AppConfig } from '../../shared/config.js'
 import { imageContentType } from '../../shared/image-content-type.js'
 import { sendAuthorizedImage } from './authorized-image-response.js'
+import { sendProductionVideo } from './production-video-response.js'
 import type { CachedFeishuMedia } from './feishu-media-cache.js'
+
+const mp4Brands = new Set(['isom', 'iso2', 'iso3', 'iso4', 'iso5', 'iso6', 'iso7', 'iso8', 'iso9', 'mp41', 'mp42', 'mp71', 'avc1', 'M4V ', 'MSNV', 'dash'])
 
 function videoContentType(bytes: Buffer): string | null {
   if (bytes.length >= 16 && bytes.toString('ascii', 4, 8) === 'ftyp') {
     const length = bytes.readUInt32BE(0)
-    if (length < 16 || length > bytes.length) return null
+    if (length < 16 || length > bytes.length || (length - 16) % 4 !== 0) return null
     const brand = bytes.toString('ascii', 8, 12)
     if (brand === 'qt  ') return 'video/quicktime'
-    if (['isom', 'iso2', 'mp41', 'mp42', 'avc1', 'M4V ', 'MSNV'].includes(brand)) return 'video/mp4'
+    if (mp4Brands.has(brand)) return 'video/mp4'
+    for (let offset = 16; offset + 4 <= length; offset += 4) {
+      if (mp4Brands.has(bytes.toString('ascii', offset, offset + 4))) return 'video/mp4'
+    }
     if (/^3g[p2]/.test(brand)) return 'video/3gpp'
   }
   if (bytes.length >= 16 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'AVI ') return 'video/x-msvideo'
@@ -49,6 +55,7 @@ export function sendProductionAttachment(
   if (imageType) {
     return sendAuthorizedImage(request, reply, config, { ...original, contentType: imageType }, cacheControl, sourceStartedAt)
   }
+  if (contentType) return sendProductionVideo(request, reply, original.buffer, contentType, cacheControl)
   // Active documents (including SVG/PDF) and unknown formats retain their exact
   // bytes, but can only be downloaded, even when a preview was requested.
   return reply.header('cache-control', cacheControl)

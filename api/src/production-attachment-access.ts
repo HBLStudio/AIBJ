@@ -41,13 +41,13 @@ export function sameAttachmentSession(
     && (before.actingAsRole || null) === (after.actingAsRole || null)
 }
 
-/** Route-local onSend runs after disk, remote and preview/cache work, including 304. */
+/** Route-local onSend runs after disk, remote and preview/cache work, including video ranges. */
 export function productionAttachmentResponseGuard() {
   const checks = new WeakMap<FastifyRequest, () => Promise<AttachmentDenial | null>>()
   return {
     remember(request: FastifyRequest, check: () => Promise<AttachmentDenial | null>) { checks.set(request, check) },
     async onSend(request: FastifyRequest, reply: FastifyReply, payload: unknown) {
-      if (reply.statusCode !== 200 && reply.statusCode !== 304) return payload
+      if (![200, 206, 304, 416].includes(reply.statusCode)) return payload
       let denial: AttachmentDenial | null
       try {
         const check = checks.get(request)
@@ -60,6 +60,7 @@ export function productionAttachmentResponseGuard() {
       reply.code(denial.status).type('application/json; charset=utf-8')
         .header('cache-control', 'private, no-store')
         .removeHeader('content-disposition').removeHeader('content-length')
+        .removeHeader('content-range').removeHeader('accept-ranges')
         .removeHeader('etag').removeHeader('server-timing')
       return JSON.stringify({ error: denial.error })
     },

@@ -41,7 +41,7 @@ async function fixture(t: test.TestContext, buffer: Buffer, contentType: string,
     `/api/production-workspace/${orderId}/images/${assetId}`,
     `/api/production-workspace/${orderId}/history/${entryId}/attachments/dxfFiles/before/0`,
   ]
-  const request = (url: string) => app.inject({ url, headers: { cookie: 'attachment_session=fixture' } })
+  const request = (url: string, headers: Record<string, string> = {}) => app.inject({ url, headers: { cookie: 'attachment_session=fixture', ...headers } })
   return { app, urls, request, deny: () => { allowed = false }, reads: () => reads }
 }
 
@@ -100,4 +100,66 @@ test('recognized movie contents retain inline playback without trusting a video 
     assert.equal(response.headers['x-content-type-options'], 'nosniff')
     assert.deepEqual(response.rawPayload, movie)
   }
+})
+
+test('MP4 compatibility brands permit inline playback when the major brand is newer', async t => {
+  const movie = Buffer.alloc(24)
+  movie.writeUInt32BE(movie.length, 0)
+  movie.write('ftyp', 4, 'ascii')
+  movie.write('iso6', 8, 'ascii')
+  movie.writeUInt32BE(0, 12)
+  movie.write('mp42', 16, 'ascii')
+  movie.write('isom', 20, 'ascii')
+  const f = await fixture(t, movie, 'application/octet-stream', '手机视频.mp4')
+  const response = await f.request(f.urls[0])
+  assert.equal(response.headers['content-type'], 'video/mp4')
+  assert.match(String(response.headers['content-disposition']), /^inline;/)
+})
+
+for (const source of [0, 1]) {
+  test(`${source ? 'historical' : 'current'} video supports tail reads and retains full original download`, async t => {
+    const movie = Buffer.concat([Buffer.from('00000018667479706d7034320000000069736f6d6d703432', 'hex'), Buffer.alloc(100, 7)])
+    const f = await fixture(t, movie, 'application/octet-stream', '产品影像.mp4')
+    const response = await f.request(f.urls[source], { range: 'bytes=-24' })
+    assert.equal(response.statusCode, 206)
+    assert.equal(response.headers['content-type'], 'video/mp4')
+    assert.equal(response.headers['content-range'], 'bytes 100-123/124')
+    assert.deepEqual(response.rawPayload, movie.subarray(100))
+    const download = await f.request(f.urls[source])
+    assert.equal(download.statusCode, 200)
+    assert.deepEqual(download.rawPayload, movie)
+  })
+
+  for (const range of ['bytes=-12', 'bytes=200-']) {
+    test(`${source ? 'historical' : 'current'} video rechecks permission after storage read for ${range}`, async t => {
+      const movie = Buffer.from('00000018667479706d7034320000000069736f6d6d703432', 'hex')
+      const f = await fixture(t, movie, 'video/mp4', '产品影像.mp4')
+      const readFile = fs.readFile.bind(fs)
+      t.mock.method(fs, 'readFile', async (...args: Parameters<typeof fs.readFile>) => {
+        const result = await readFile(...args)
+        f.deny()
+        return result
+      })
+      const response = await f.request(f.urls[source], { range })
+      assert.equal(response.statusCode, 404)
+      assert.equal(response.headers['cache-control'], 'private, no-store')
+      assert.equal(response.headers['content-range'], undefined)
+      assert.equal(response.headers['accept-ranges'], undefined)
+      assert.notDeepEqual(response.rawPayload, movie)
+      const reads = f.reads()
+      assert.equal((await f.request(f.urls[source], { range })).statusCode, 404)
+      assert.equal(f.reads(), reads, 'subsequent denied segment never reaches storage')
+    })
+  }
+}
+
+test('a forged video with a range remains an inert full download', async t => {
+  const f = await fixture(t, html, 'video/mp4', '伪装.mp4')
+  const response = await f.request(f.urls[0], { range: 'bytes=0-8' })
+  assert.equal(response.statusCode, 200)
+  assert.equal(response.headers['content-type'], 'application/octet-stream')
+  assert.equal(response.headers['accept-ranges'], undefined)
+  assert.equal(response.headers['content-range'], undefined)
+  assert.match(String(response.headers['content-disposition']), /^attachment;/)
+  assert.deepEqual(response.rawPayload, html)
 })
