@@ -1,6 +1,6 @@
 import type { Pool } from 'pg'
 import { quoteScopeCondition, type QuoteScope } from './quote-access.js'
-import { testRecordListSql } from './test-record-scope.js'
+import { canViewTestRecords, testRecordListSql } from './test-record-scope.js'
 
 export type QuoteAliases = { localId?: string; recordId?: string }
 
@@ -61,10 +61,11 @@ export function createQuoteSseVisibility() {
 
 export async function loadQuoteSseVisibility(pool: Pick<Pool, 'query'>, scope: QuoteScope, recordScope: unknown = '') {
   const values: string[] = []
+  const canDeduplicateTestAccess = recordScope !== 'test' || canViewTestRecords(scope.unionId)
   const scopeCondition = quoteScopeCondition(scope, value => {
     values.push(value)
     return `$${values.length}`
-  })
+  }, { includeTestAccess: !canDeduplicateTestAccess })
   const conditions = ['q.deleted_at IS NULL', testRecordListSql('q', recordScope)]
   if (scopeCondition) conditions.push(scopeCondition)
   const result = await pool.query<{ id: string; feishu_record_id: string | null }>(

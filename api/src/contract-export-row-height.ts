@@ -3,13 +3,28 @@ import { contractExportColumnPixels } from './contract-export-images.js'
 import { preserveContractExportRowMerges } from './contract-export-row-merges.js'
 
 const MAX_ROW_HEIGHT = 409.5
-const VERTICAL_PADDING = 8
+const VERTICAL_PADDING = 4
+const CJK_FONT_RE = /微软雅黑|宋体|黑体|楷体|仿宋|等线|Microsoft YaHei|SimSun|SimHei|DengXian/i
 
 function characterWidth(character: string, fontPixels: number) {
   if (character === '\t') return fontPixels * 2.4
-  if (character === ' ') return fontPixels * 0.4
-  if (/[MW@%]/u.test(character)) return fontPixels
-  return fontPixels * (character.codePointAt(0)! <= 0x7f ? 0.65 : 1.05)
+  if (character === ' ') return fontPixels * 0.34
+  if (/[ilIjtfr1.,:;!'|\-\\/()[\]]/u.test(character)) return fontPixels * 0.42
+  if (/[MW@%]/u.test(character)) return fontPixels * 0.92
+  return fontPixels * (character.codePointAt(0)! <= 0x7f ? 0.6 : 1.01)
+}
+
+function textColumnPixels(worksheet: ExcelJS.Worksheet, column: number, cell: ExcelJS.Cell) {
+  const width = Number(worksheet.getColumn(column).width)
+  const resolved = Number.isFinite(width) ? width : 8.43
+  const isCjkTemplate = cell.font?.charset === 134
+    || CJK_FONT_RE.test(cell.font?.name ?? '')
+    || worksheet.properties.defaultColWidth === 9
+  return isCjkTemplate ? Math.max(1, Math.round(resolved * 8)) : contractExportColumnPixels(worksheet, column)
+}
+
+function lineHeightForFont(size: number) {
+  return Math.ceil((size * 1.3125 + 1.5) * 4) / 4
 }
 
 // Estimate wrapping without changing the original cell text.
@@ -48,8 +63,8 @@ export function fitContractExportDataRow(worksheet: ExcelJS.Worksheet, rowNumber
     if (typeof cell.value !== 'string' || !cell.value) return
     const size = fontSize ?? cell.font?.size ?? 12
     const fontPixels = size * 4 / 3 * (cell.font?.bold ? 1.05 : 1)
-    const width = Math.max(fontPixels, contractExportColumnPixels(worksheet, column) - 12 - (cell.alignment?.indent ?? 0) * fontPixels * 3)
-    const lineHeight = Math.ceil(size * 1.5)
+    const width = Math.max(fontPixels, textColumnPixels(worksheet, column, cell) - 10 - (cell.alignment?.indent ?? 0) * fontPixels * 3)
+    const lineHeight = lineHeightForFont(size)
     const lines = wrappedLines(cell.value, width, fontPixels)
     requiredHeight = Math.max(requiredHeight, lines.length * lineHeight + VERTICAL_PADDING)
     cell.alignment = { ...cell.alignment, wrapText: true, shrinkToFit: false }

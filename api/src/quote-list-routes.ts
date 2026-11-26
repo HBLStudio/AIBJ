@@ -49,7 +49,7 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
     const conditions = ['q.deleted_at IS NULL']
     const values: Array<string | number | string[]> = []
     const addValue = (value: string | number | string[]) => { values.push(value); return `$${values.length}` }
-    const scopeCondition = quoteScopeCondition(scope, (value) => addValue(value))
+    const scopeCondition = quoteScopeCondition(scope, (value) => addValue(value), { includeTestAccess: false })
     if (scopeCondition) conditions.push(scopeCondition)
     const status = quoteStatusValues[query.status ?? 'all']
     if (query.status && status === undefined) return reply.code(400).send({ error: 'invalid_status' })

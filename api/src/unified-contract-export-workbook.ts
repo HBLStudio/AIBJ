@@ -12,11 +12,38 @@ import {
 } from './purchase-export-workbook.js'
 
 type WorkbookResult = { buffer: Buffer; fileName: string }
-type WorksheetModelWithMedia = Omit<WorksheetModel, 'media'> & { media: Array<{ imageId?: number; [key: string]: unknown }> }
+type RowModelForMerge = {
+  cells?: Array<{ type?: number; master?: string; [key: string]: unknown }>
+  [key: string]: unknown
+}
+type WorksheetModelWithMedia = Omit<WorksheetModel, 'media'> & {
+  media: Array<{ imageId?: number; [key: string]: unknown }>
+  merges?: string[]
+  mergeCells?: string[]
+  rows?: RowModelForMerge[]
+}
 type WorkbookModelForMerge = {
   worksheets: WorksheetModelWithMedia[]
   sheets: WorksheetModelWithMedia[]
   media: Media[]
+}
+
+function normalizeWorksheetModelForMerge(worksheet: WorksheetModelWithMedia): WorksheetModelWithMedia {
+  // ExcelJS exports merges as `merges` in get model(), while set model() reads `mergeCells`
+  // and expects slave cells to be Null before mergeCellsWithoutStyle() re-links them.
+  const mergeCells = worksheet.mergeCells ?? worksheet.merges ?? []
+  return {
+    ...worksheet,
+    mergeCells,
+    rows: (worksheet.rows ?? []).map((row) => ({
+      ...row,
+      cells: (row.cells ?? []).map((cell) => (
+        cell.type === ExcelJS.ValueType.Merge
+          ? { ...cell, type: ExcelJS.ValueType.Null, master: undefined }
+          : cell
+      )),
+    })),
+  }
 }
 
 function uniqueWorksheetName(candidate: string, usedNames: Set<string>) {
@@ -39,7 +66,7 @@ function appendWorksheetModels(target: ExcelJS.Workbook, source: ExcelJS.Workboo
   const usedNames = new Set(target.worksheets.map((sheet) => sheet.name.toLowerCase()))
   const nextId = targetModel.worksheets.reduce((max, sheet) => Math.max(max, Number(sheet.id) || 0), 0) + 1
   const appended = sourceModel.worksheets.map((worksheet, index) => ({
-    ...worksheet,
+    ...normalizeWorksheetModelForMerge(worksheet),
     id: nextId + index,
     name: uniqueWorksheetName(worksheet.name, usedNames),
     media: (worksheet.media ?? []).map((medium: { imageId?: number }) => ({
@@ -47,7 +74,7 @@ function appendWorksheetModels(target: ExcelJS.Workbook, source: ExcelJS.Workboo
       ...(typeof medium.imageId === 'number' ? { imageId: medium.imageId + mediaOffset } : {}),
     })),
   }))
-  const mergedWorksheets = [...targetModel.worksheets, ...appended]
+  const mergedWorksheets = [...targetModel.worksheets.map(normalizeWorksheetModelForMerge), ...appended]
   targetModel.worksheets = mergedWorksheets
   targetModel.sheets = mergedWorksheets
   targetModel.media = [...targetModel.media, ...sourceModel.media]

@@ -28,11 +28,11 @@ export function notificationTestRecordSql(typeSql: string, idSql: string) {
       SELECT 1 FROM production_orders test_po WHERE test_po.id = ${idSql} AND ${testRecordSql('test_po')}))
     OR (${typeSql} = 'labor_fee_confirmation' AND EXISTS (
       SELECT 1 FROM labor_fee_confirmations test_l
-      LEFT JOIN production_quotes test_pq ON test_pq.id = test_l.production_quote_id
+      JOIN production_quotes test_pq ON test_pq.id = test_l.production_quote_id
       WHERE test_l.id = ${idSql} AND ${testRecordSql('test_pq')}))
     OR (${typeSql} = 'supplier_contract' AND EXISTS (
       SELECT 1 FROM supplier_contracts test_c
-      LEFT JOIN production_quotes test_pq ON test_pq.id = test_c.production_quote_id
+      JOIN production_quotes test_pq ON test_pq.id = test_c.production_quote_id
       WHERE test_c.id = ${idSql} AND ${testRecordSql('test_pq')}))
   ), false)`
 }

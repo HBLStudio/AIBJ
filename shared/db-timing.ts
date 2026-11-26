@@ -1,4 +1,4 @@
-import { AsyncLocalStorage } from 'node:async_hooks'
+import { AsyncLocalStorage, AsyncResource } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import { performance } from 'node:perf_hooks'
 import type { Pool, PoolClient } from 'pg'
@@ -101,10 +101,11 @@ export function instrumentDbPool(pool: Pool, options: Options = {}) {
     }
     const callback = args[0]
     if (typeof callback === 'function') {
-      return Reflect.apply(connect, this, [function (this: unknown, error: Error | undefined, client: PoolClient, release: unknown) {
+      const wrapped = AsyncResource.bind(function (this: unknown, error: Error | undefined, client: PoolClient, release: unknown) {
         done(!error, client)
         return Reflect.apply(callback, this, [error, client, release])
-      }])
+      })
+      return Reflect.apply(connect, this, [wrapped])
     }
     let result
     try { result = Reflect.apply(connect, this, args) } catch (error) { done(false); throw error }

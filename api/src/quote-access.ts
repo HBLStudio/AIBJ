@@ -54,8 +54,13 @@ export function quoteCanEditMaterialStyle(scope: QuoteScope) {
   return scope.isSuperAdmin || scope.hasQuoterRole || scope.hasSalesRole || Boolean(scope.hasWorkspaceEditor)
 }
 
-export function quoteScopeCondition(scope: QuoteScope, addValue: (value: string) => string) {
-  const testAccess = testRecordAccessibleSql('q', scope.unionId)
+export function quoteScopeCondition(
+  scope: QuoteScope,
+  addValue: (value: string) => string,
+  options?: { includeTestAccess?: boolean },
+) {
+  const includeTestAccess = options?.includeTestAccess ?? true
+  const testAccess = includeTestAccess ? testRecordAccessibleSql('q', scope.unionId) : 'TRUE'
   if (scope.isSuperAdmin || scope.hasWorkspaceReader || scope.hasWorkspaceEditor) return testAccess === 'TRUE' ? null : testAccess
   const conditions: string[] = []
   if (scope.hasSalesRole) {
@@ -64,10 +69,13 @@ export function quoteScopeCondition(scope: QuoteScope, addValue: (value: string)
     conditions.push(`(${owner} OR ${salesperson})`)
   }
   if (scope.hasQuoterRole) {
-    const assignedQuoter = `${personUnionIdSql('报价员')} = ${addValue(scope.unionId)}`
-    conditions.push(`((q.status <> 'business_confirmation' AND EXISTS (SELECT 1 FROM quote_quoter_access qqa WHERE qqa.quote_id = q.id AND qqa.quoter_union_id = ${addValue(scope.unionId)})) OR (q.status = 'quote_review' AND ${assignedQuoter}))`)
+    const quoterAccess = addValue(scope.unionId)
+    const assignedQuoter = `${personUnionIdSql('报价员', 'q_assigned')} = ${addValue(scope.unionId)}`
+    conditions.push(`(q.status <> 'business_confirmation' AND q.id IN (SELECT qqa.quote_id FROM quote_quoter_access qqa WHERE qqa.quoter_union_id = ${quoterAccess} UNION SELECT q_assigned.id FROM quotes q_assigned WHERE q_assigned.deleted_at IS NULL AND q_assigned.status = 'quote_review' AND ${assignedQuoter}))`)
   }
-  return conditions.length ? `(${testAccess} AND (${conditions.join(' OR ')}))` : 'false'
+  if (!conditions.length) return 'false'
+  const roleCondition = `(${conditions.join(' OR ')})`
+  return testAccess === 'TRUE' ? roleCondition : `(${testAccess} AND ${roleCondition})`
 }
 
 function quoteAssignedToQuoter(scope: QuoteScope, quote: { status?: string; payload?: unknown }) {

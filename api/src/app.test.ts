@@ -79,6 +79,89 @@ test('slow SQL timing links a safe fingerprint to its HTTP request without loggi
   } finally { await app.close() }
 })
 
+test('queued pg-pool callback keeps the caller request context when released by another request', async () => {
+  const logs: Array<Record<string, unknown>> = []
+  let busy = false
+  const pending: Array<(err: Error | undefined, client: typeof clientObj, release: () => void) => void> = []
+  let releaseFirst!: () => void
+  const firstInFlight = new Promise<void>((resolve) => { releaseFirst = resolve })
+  const release = () => {
+    const next = pending.shift()
+    if (next) {
+      // Simulate pg-pool invoking a queued callback synchronously during another request's release().
+      next(undefined, clientObj, release)
+      return
+    }
+    busy = false
+  }
+  const clientObj = {
+    query: async (sql: string) => {
+      if (sql === 'SELECT 1 AS readyz_probe') await firstInFlight
+      return { rows: [{ ok: true }] }
+    },
+    release,
+  }
+  const pool = {
+    options: { max: 1, idleTimeoutMillis: 30_000 },
+    connect: function (cb?: (err: Error | undefined, client: typeof clientObj, done: () => void) => void) {
+      if (cb) {
+        if (!busy) {
+          busy = true
+          cb(undefined, clientObj, release)
+        } else {
+          pending.push(cb)
+        }
+        return
+      }
+      return new Promise((resolve) => {
+        const deliver = (_err: Error | undefined, c: typeof clientObj) => resolve(c)
+        if (!busy) {
+          busy = true
+          deliver(undefined, clientObj)
+        } else {
+          pending.push(deliver)
+        }
+      })
+    },
+    query: function (this: { connect: (cb: (err: Error | undefined, client: typeof clientObj, done: () => void) => void) => void }, sql: string) {
+      return new Promise((resolve, reject) => {
+        this.connect((err, client, done) => {
+          if (err) { reject(err); return }
+          client.query(sql).then((res) => { done(); resolve(res) }, (e) => { done(); reject(e) })
+        })
+      })
+    },
+  }
+  const instrumented = instrumentDbPool(pool as never, { slowMs: 0, onSlow: (sample) => logs.push(sample) })
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791' }), instrumented)
+  try {
+    app.get('/api/trace-holder', async () => {
+      await (instrumented as never as { query: (sql: string) => Promise<unknown> }).query('SELECT 1 AS readyz_probe')
+      return { ok: true }
+    })
+    app.get('/api/trace-waiter', async () => {
+      await (instrumented as never as { query: (sql: string) => Promise<unknown> }).query('SELECT 2 AS quote_list_probe')
+      return { ok: true }
+    })
+    const holderId = '11111111-1111-4111-8111-111111111111'
+    const waiterId = '22222222-2222-4222-8222-222222222222'
+    const holderPromise = app.inject({ url: '/api/trace-holder', headers: { 'x-aibj-request-id': holderId } })
+    await new Promise((r) => setTimeout(r, 15))
+    const waiterPromise = app.inject({ url: '/api/trace-waiter', headers: { 'x-aibj-request-id': waiterId } })
+    await new Promise((r) => setTimeout(r, 15))
+    releaseFirst()
+    const [holderRes, waiterRes] = await Promise.all([holderPromise, waiterPromise])
+    assert.equal(holderRes.statusCode, 200)
+    assert.equal(waiterRes.statusCode, 200)
+    const executes = logs.filter((sample) => sample.phase === 'execute')
+    assert.equal(executes.length, 2)
+    assert.equal(executes[0]?.requestId, holderId)
+    assert.equal(executes[0]?.route, '/api/trace-holder')
+    assert.equal(executes[1]?.requestId, waiterId)
+    assert.equal(executes[1]?.route, '/api/trace-waiter')
+  } finally { await app.close() }
+})
+
 test('production does not expose the Swagger documentation route', async () => {
   const app = await buildApp(loadConfig({ NODE_ENV: 'production', API_HOST: '127.0.0.1', API_PORT: '8791' }), null)
   const response = await app.inject({ method: 'GET', url: '/docs/' })
