@@ -113,7 +113,7 @@ export function CommentMessage({
               {...bindImageHover(preview, attachment)}
               className="aspect-square cursor-zoom-in overflow-hidden rounded-md border border-[#dce5e6] bg-[#f8fafb] text-left focus:outline-none focus:ring-2 focus:ring-[#79b8a7]"
             >
-              <img src={attachment.url} alt={attachment.name} className="size-full object-cover" />
+              <img src={attachment.url} alt={attachment.name} loading="lazy" decoding="async" className="size-full object-cover" />
             </button>
           ))}
         </div>

@@ -154,7 +154,7 @@ export function DataRecordEditor({
                     onClick={() => preview.open([{ url: image.url, name: image.name }])}
                     className="overflow-hidden rounded-md border border-[#dce5e6]"
                   >
-                    <img src={image.url} alt={image.name} className="h-16 w-16 object-cover" />
+                    <img src={image.url} alt={image.name} width={64} height={64} loading="lazy" decoding="async" className="h-16 w-16 object-cover" />
                   </button>
                 ))}
               </div>

@@ -12,11 +12,12 @@ export function progressConfigured(config: AppConfig) {
   return config.PRODUCTION_PROGRESS_ENABLED && !!config.FEISHU_PRODUCTION_PROGRESS_CHAT_ID && !!config.PRODUCTION_PROGRESS_REQUIREMENTS_SOURCE
 }
 /** One cheap shared watchdog per worker, including recovery from a startup DB outage. */
-export function progressScheduleMaintainer(db: Pick<Pool, 'query'>, config: AppConfig, intervalMs = 60000) {
+export function progressScheduleMaintainer(db: Pick<Pool, 'query'>, config: AppConfig, intervalMs = 60000, isActive = () => true) {
   let nextAt = 0
   return async (now = new Date()) => {
     if (!progressConfigured(config) || now.getTime() < nextAt) return
     nextAt = now.getTime() + intervalMs
+    if (!isActive()) return
     await ensureProgressSchedule(db, config, now)
   }
 }

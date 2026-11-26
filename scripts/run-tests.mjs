@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
+import { relativeTestFileArgs, testConcurrencyArgs } from './test-runner-args.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const sourceRoot = process.cwd()
@@ -81,10 +82,10 @@ Object.assign(childEnv, {
   BUSINESS_DATA_DIR: path.join(os.tmpdir(), 'aibj-tests', String(process.pid)),
 })
 
-const childArgs = [tsxCli, '--test']
+const childArgs = [tsxCli, '--test', ...testConcurrencyArgs()]
 if (coverage) childArgs.push('--experimental-test-coverage')
 if (minimumLines !== undefined) childArgs.push(`--test-coverage-lines=${minimumLines}`)
-childArgs.push(...files)
+childArgs.push(...relativeTestFileArgs(sourceRoot, files))
 
 const result = spawnSync(process.execPath, childArgs, {
   cwd: sourceRoot,

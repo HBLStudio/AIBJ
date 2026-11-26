@@ -44,7 +44,7 @@ export function ProductionAttachmentGallery({
               <span className="absolute inset-0 grid place-items-center bg-[#1f3038]/0 text-white opacity-0 transition group-hover:bg-[#1f3038]/20 group-hover:opacity-100"><Eye size={26} /></span>
             </button>
           ) : (
-            <a href={current.url} target="_blank" rel="noreferrer" className="flex min-h-[280px] flex-col items-center justify-center gap-2 px-4 text-sm text-[#40525b]">
+            <a href={current.url} target="_blank" rel="noopener noreferrer" className="flex min-h-[280px] flex-col items-center justify-center gap-2 px-4 text-sm text-[#40525b]">
               <FileText size={32} className="text-[#087f68]" /><span>{current.name || label}</span><span className="inline-flex items-center gap-1 text-xs text-[#087f68]"><Download size={13} />打开附件</span>
             </a>
           )}

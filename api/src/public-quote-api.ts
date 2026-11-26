@@ -32,6 +32,7 @@ export async function registerPublicQuoteApi(app: FastifyInstance, config: AppCo
     let imageBytes = 0
     try {
       for await (const part of request.parts()) {
+        if (part.type === 'field' && part.fieldname === 'context') return reply.code(400).send({ error: 'versioned_creation_endpoint_required', requestId: request.id })
         if (part.type === 'field' && part.fieldname === 'products') {
           if (productsFieldSeen) return reply.code(400).send({ error: 'invalid_products_json', requestId: request.id })
           productsFieldSeen = true

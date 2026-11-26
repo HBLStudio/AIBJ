@@ -32,12 +32,20 @@ function matchesPerson(value: unknown, depth = 0): boolean {
     && assignedToTestOwner(person.union_id ?? person.id)
 }
 
-export function isTestRecord(value: unknown): boolean {
+export function isTestRecord(value: unknown, options: { trustRegularCreation?: boolean } = {}): boolean {
   const row = record(value)
   const payload = record(row.payload)
   if (canViewTestRecords(payload[TEST_RECORD_OWNER_FIELD])) return true
+  // Only the database provenance trigger may attach/preserve this proof.
+  if (options.trustRegularCreation !== false && hasTrustedRegularCreation(payload)) return false
   if (columns.some(key => assignedToTestOwner(row[key]))) return true
   if (payloadPeople.some(key => assignedToTestOwner(payload[key]))) return true
   const fields = record(payload.fields)
   return TEST_RECORD_PERSON_FIELDS.some(key => matchesPerson(fields[key]))
+}
+
+export function hasTrustedRegularCreation(payload: unknown): boolean {
+  const proof = record(record(payload).trustedRegularCreation)
+  return proof.app === 'jewelry-ai' && proof.contractVersion === 'project-owner-v1'
+    && typeof proof.creationId === 'string' && proof.creationId.length > 0
 }

@@ -85,7 +85,7 @@ function WpsImageAccessDialog({ state, owner }: { state: WpsOriginalImagesAccess
         </div>}
         {updating && <div className="space-y-2 text-sm leading-6">
           <p>打开下载的安装文件即可更新，无需解压或卸载。旧版仍在运行时，安装窗口会引导退出；更新会保留已有设置。</p>
-          <a href={WPS_HELPER_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-brand underline underline-offset-4">打开旧版助手管理<ExternalLink size={14} aria-hidden="true" /></a>
+          <a href={WPS_HELPER_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-brand underline underline-offset-4">打开旧版助手管理<ExternalLink size={14} aria-hidden="true" /></a>
         </div>}
         <details className="group rounded-card border border-border">
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 font-medium text-ink [&::-webkit-details-marker]:hidden">{connected || state.needsTrust ? '连接管理' : '安装步骤与管理'}<ChevronDown size={16} aria-hidden="true" className="shrink-0 text-muted transition-transform group-open:rotate-180" /></summary>
@@ -94,7 +94,7 @@ function WpsImageAccessDialog({ state, owner }: { state: WpsOriginalImagesAccess
               {['点击“安装图片助手”，打开浏览器下载的安装文件。', '在安装窗口确认安装；开机启动和信任正式网站均可取消。', '安装完成后自动连接。浏览器询问本机网络权限时，请选择允许。'].map((step, index) => <li key={step} className="flex items-start gap-2.5"><span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand-surface text-xs font-semibold text-brand">{index + 1}</span><span>{step}</span></li>)}
             </ol>}
             <div className="space-y-2">
-              <a href={WPS_HELPER_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-brand underline underline-offset-4">打开助手管理<ExternalLink size={14} aria-hidden="true" /></a>
+              <a href={WPS_HELPER_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-brand underline underline-offset-4">打开助手管理<ExternalLink size={14} aria-hidden="true" /></a>
               <p className="text-sm leading-6 text-muted">可管理开机启动、网站信任，或退出助手。</p>
               {connected && <div className="flex flex-wrap gap-x-4 gap-y-2 pt-1">
                 <button type="button" disabled={busy} onClick={() => void state.authorize()} className="text-brand underline underline-offset-4 disabled:opacity-50">重新确认网站</button>

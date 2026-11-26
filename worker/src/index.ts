@@ -15,7 +15,8 @@ import { handleJob, type Job } from './job-handlers.js'
 import { finalizeInboundJobSyncRecord } from '../../api/src/feishu-sync-events.js'
 import { ensureContactSyncSchedule } from '../../api/src/contact-sync.js'
 import { ensureSupplierDuplicateSchedule } from '../../api/src/supplier-roster-duplicates.js'
-import { ensureProgressSchedule, progressScheduleMaintainer } from '../../api/src/production-progress-schedule.js'
+import { progressScheduleMaintainer } from '../../api/src/production-progress-schedule.js'
+import { productionProgressActivation } from './production-progress-activation.js'
 import { ensureDiskRetentionSchedule } from '../../api/src/disk-retention.js'
 import { TRANSIENT_INBOUND_COOLDOWN_SQL } from './inbound-transient-retry.js'
 import { recoverTransientInboundReads } from './inbound-transient-recovery.js'
@@ -49,7 +50,11 @@ async function startWorker() {
   const workerReadyFile = config.WORKER_READY_FILE
   let stopping = false
   const inFlight = new Set<Promise<unknown>>()
-  const maintainProgressSchedule = progressScheduleMaintainer(pool, config)
+  const progressRelease = config.AIBJ_RELEASE_ID
+  const isProgressActive = process.platform === 'win32' && config.NODE_ENV === 'production' && progressRelease && workerReadyFile
+    ? productionProgressActivation(process.cwd(), progressRelease, process.pid)
+    : undefined
+  const maintainProgressSchedule = progressScheduleMaintainer(pool, config, 60000, isProgressActive)
   let heartbeatTimer: NodeJS.Timeout | null = null
 
   function stopRequested() {
@@ -322,7 +327,7 @@ async function startWorker() {
     log.warn('Supplier duplicate schedule ensure failed', { err: error })
   }
   try {
-    await ensureProgressSchedule(pool, config)
+    await maintainProgressSchedule()
   } catch (error) {
     log.warn('Production progress schedule ensure failed', { err: error })
   }

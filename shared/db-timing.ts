@@ -1,6 +1,8 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import { performance } from 'node:perf_hooks'
 import type { Pool, PoolClient } from 'pg'
+import { currentRequestContext } from './request-context.js'
 
 export type DbTiming = {
   phase: 'wait' | 'execute'
@@ -8,9 +10,19 @@ export type DbTiming = {
   ok: boolean
   fingerprint?: string
   operation?: string
+  requestId?: string
+  route?: string
 }
 type Options = { onSlow?: (sample: DbTiming) => void; slowMs?: number }
 const diagnostics = new WeakMap<Pool, { samples: DbTiming[]; count: number; droppedSlowLogs: number }>()
+const queryMetadata = new AsyncLocalStorage<Pick<DbTiming, 'fingerprint' | 'operation'>>()
+
+function getQueryMetadata(query: unknown): Pick<DbTiming, 'fingerprint' | 'operation'> {
+  const text = typeof query === 'string' ? query : (query as { text?: unknown } | null)?.text
+  const operation = typeof text === 'string' ? /^\s*(SELECT|INSERT|UPDATE|DELETE|BEGIN|COMMIT|ROLLBACK|WITH|LISTEN|UNLISTEN)\b/i.exec(text)?.[1]?.toUpperCase() ?? 'OTHER' : 'OTHER'
+  const fingerprint = typeof text === 'string' ? createHash('sha256').update(text).digest('hex').slice(0, 16) : undefined
+  return { operation, fingerprint }
+}
 
 export function getDbTimingSummary(pool: Pool) {
   const state = diagnostics.get(pool)
@@ -47,14 +59,13 @@ export function instrumentDbPool(pool: Pool, options: Options = {}) {
         return Reflect.apply(query, this, args)
       }
       const started = performance.now()
-      const text = typeof args[0] === 'string' ? args[0] : (args[0] as { text?: unknown } | null)?.text
-      const operation = typeof text === 'string' ? /^\s*(SELECT|INSERT|UPDATE|DELETE|BEGIN|COMMIT|ROLLBACK|WITH|LISTEN|UNLISTEN)\b/i.exec(text)?.[1]?.toUpperCase() ?? 'OTHER' : 'OTHER'
-      const fingerprint = typeof text === 'string' ? createHash('sha256').update(text).digest('hex').slice(0, 16) : undefined
+      const { operation, fingerprint } = getQueryMetadata(args[0])
+      const context = currentRequestContext()
       let finished = false
       const finish = (ok: boolean) => {
         if (finished) return
         finished = true
-        record({ phase: 'execute', durationMs: performance.now() - started, ok, operation, fingerprint })
+        record({ phase: 'execute', durationMs: performance.now() - started, ok, operation, fingerprint, ...context })
       }
       const callbackIndex = args.length - 1
       const callback = args[callbackIndex]
@@ -82,8 +93,10 @@ export function instrumentDbPool(pool: Pool, options: Options = {}) {
   const connect = pool.connect
   pool.connect = function (this: Pool, ...args: unknown[]) {
     const started = performance.now()
+    const context = currentRequestContext()
+    const query = queryMetadata.getStore()
     const done = (ok: boolean, client?: PoolClient) => {
-      record({ phase: 'wait', durationMs: performance.now() - started, ok })
+      record({ phase: 'wait', durationMs: performance.now() - started, ok, ...query, ...context })
       if (client) wrapClient(client)
     }
     const callback = args[0]
@@ -97,5 +110,15 @@ export function instrumentDbPool(pool: Pool, options: Options = {}) {
     try { result = Reflect.apply(connect, this, args) } catch (error) { done(false); throw error }
     return result.then((client: PoolClient) => { done(true, client); return client }, (error: unknown) => { done(false); throw error })
   } as Pool['connect']
+  const poolQuery = pool.query
+  pool.query = function (this: Pool, ...args: unknown[]) {
+    if (args[0] && typeof (args[0] as { submit?: unknown }).submit === 'function') {
+      return Reflect.apply(poolQuery, this, args)
+    }
+    const metadata = getQueryMetadata(args[0])
+    return metadata.fingerprint
+      ? queryMetadata.run(metadata, () => Reflect.apply(poolQuery, this, args))
+      : Reflect.apply(poolQuery, this, args)
+  } as Pool['query']
   return pool
 }

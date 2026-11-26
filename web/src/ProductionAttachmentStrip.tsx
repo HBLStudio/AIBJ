@@ -16,7 +16,7 @@ function AttachmentThumbnail({ item }: { item: ProductionAttachment }) {
     </>
   }
   if (isProductionImageAttachment(item) || item.fileToken === 'product') {
-    return <img src={item.url} alt={item.name} loading="lazy" onError={() => setFailed(true)} className="size-full object-contain" />
+    return <img src={item.url} alt={item.name} loading="lazy" decoding="async" onError={() => setFailed(true)} className="size-full object-contain" />
   }
   return <FileText size={28} className="text-brand" />
 }
@@ -36,7 +36,7 @@ function VideoPreview({ item, onClose }: { item: ProductionAttachment; onClose: 
         <button type="button" aria-label="关闭视频预览" onClick={onClose} className="grid size-8 shrink-0 place-items-center rounded-control hover:bg-surface-muted"><X size={18} /></button>
       </div>
       <video src={item.url} controls autoPlay playsInline preload="metadata" aria-label={item.name} onError={() => setFailed(true)} className="max-h-[75vh] w-full bg-black" />
-      {failed && <p role="alert" className="p-4 text-sm text-muted">视频暂时无法播放，<a href={item.url} target="_blank" rel="noreferrer" className="text-brand underline">打开原文件</a>重试。</p>}
+      {failed && <p role="alert" className="p-4 text-sm text-muted">视频暂时无法播放，<a href={item.url} target="_blank" rel="noopener noreferrer" className="text-brand underline">打开原文件</a>重试。</p>}
     </dialog>,
     document.body,
   )
@@ -65,7 +65,7 @@ export function ProductionAttachmentStrip({ detail }: { detail: ProductionDetail
         return <li key={`${item.category}-${item.fileToken}-${index}`} className="w-40 shrink-0">
           {isProductionVideoAttachment(item) ? <button type="button" aria-label={`播放 ${item.name}`} onClick={() => setVideo(item)} className="block w-full text-left">{content}</button>
             : imageIndex >= 0 ? <button type="button" aria-label={`放大查看 ${item.name}`} onClick={() => preview.open(images, imageIndex)} {...bindImageHover(preview, item)} className="block w-full cursor-zoom-in text-left">{content}</button>
-              : <a href={item.url} target="_blank" rel="noreferrer" aria-label={`打开 ${item.name}`} className="block w-full text-left">{content}</a>}
+              : <a href={item.url} target="_blank" rel="noopener noreferrer" aria-label={`打开 ${item.name}`} className="block w-full text-left">{content}</a>}
         </li>
       })}
     </ul> : <div className="flex h-24 items-center justify-center gap-2 rounded-control border border-dashed border-border bg-surface-muted text-sm text-muted"><ImageOff size={20} />暂无图片或视频</div>}

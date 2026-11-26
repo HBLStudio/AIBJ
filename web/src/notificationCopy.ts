@@ -1,4 +1,5 @@
 import { humanizeJobText } from '../../shared/job-labels'
+import { isSafeSameOriginPath, safeExternalHttpUrl } from '../../shared/safe-url'
 
 export type NotificationTone = { color: string; label: string; border: string; icon: 'success' | 'failure' | 'retry' | 'info' }
 
@@ -21,11 +22,18 @@ export function humanizeNotificationBody(body: string) {
 
 export function notificationInAppPath(actionUrl: string | null | undefined) {
   if (!actionUrl) return null
+  const trimmed = actionUrl.trim()
+  if (!trimmed) return null
   try {
-    const url = new URL(actionUrl, typeof window === 'undefined' ? 'https://aibj.local' : window.location.origin)
+    const url = new URL(trimmed, typeof window === 'undefined' ? 'https://aibj.local' : window.location.origin)
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
     if (url.pathname === '/production-orders' || url.pathname.startsWith('/production-orders/') || url.pathname.startsWith('/quotes/') || url.pathname.startsWith('/labor-fee/') || url.pathname.startsWith('/supplier-contracts/')) return `${url.pathname}${url.search}`
   } catch {
-    if (actionUrl.startsWith('/quotes/') || actionUrl.startsWith('/labor-fee/') || actionUrl.startsWith('/supplier-contracts/')) return actionUrl
+    if (isSafeSameOriginPath(trimmed) && (trimmed.startsWith('/quotes/') || trimmed.startsWith('/labor-fee/') || trimmed.startsWith('/supplier-contracts/'))) return trimmed
   }
   return null
+}
+
+export function safeNotificationExternalUrl(actionUrl: string | null | undefined) {
+  return safeExternalHttpUrl(actionUrl)
 }

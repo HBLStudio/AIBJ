@@ -4,7 +4,7 @@ import { requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
 import { runMutationWithReadReconciliation } from './mutationReconcile'
 import { allNotificationsRead, singleNotificationReadCommitted, type NotificationReadResult, type NotificationReadSnapshot } from './notificationReconcile'
-import { notificationInAppPath } from './notificationCopy'
+import { notificationInAppPath, safeNotificationExternalUrl } from './notificationCopy'
 
 export type InboxNotification = {
   id: string; type: string; title: string; body: string; actionUrl: string | null
@@ -143,7 +143,10 @@ export function useNotificationInbox(drawerOpen: boolean) {
     if (path) {
       onNavigateAway?.()
       navigate(path, { state: { notificationId: notification.id } })
-    } else if (notification.actionUrl) window.location.href = notification.actionUrl
+    } else {
+      const externalUrl = safeNotificationExternalUrl(notification.actionUrl)
+      if (externalUrl) window.location.href = externalUrl
+    }
   }
   return { tab, setTab, query, setQuery, notifications, unreadCount, loading, loadingMore, hasMore, error, moreError,
     mutationError, mutationBusy, visibleNotifications: tab === 'unread' ? notifications.filter(item => !item.readAt) : notifications,

@@ -25,10 +25,11 @@ const productsInputSchema = z.array(z.object({
   cadImageFields: z.array(z.string().trim().min(1).max(120)).max(10).optional().default([]),
 })).min(1).max(100)
 
-export function parseProductsInput(value: unknown): ProductInput[] | null {
+export function parseProductsInput(value: unknown, strict = false): ProductInput[] | null {
   if (typeof value !== 'string' || value.length > MAX_PRODUCTS_JSON_CHARS) return null
   try {
-    const result = productsInputSchema.safeParse(JSON.parse(value))
+    const schema = strict ? z.array(productsInputSchema.element.strict()).length(1) : productsInputSchema
+    const result = schema.safeParse(JSON.parse(value))
     return result.success ? result.data : null
   } catch {
     return null

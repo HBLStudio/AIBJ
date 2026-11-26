@@ -56,8 +56,10 @@ import { registerBusinessOverviewRoutes } from './business-overview-routes.js'
 import { registerExchangeRateRoutes } from './exchange-rates.js'
 import { registerPublicQuoteApi } from './public-quote-api.js'
 import { registerPublicLaborApi } from './public-labor-api.js'
+import { registerPublicProjectApi } from './public-project-api.js'
 import { MAX_IMAGE_UPLOAD_BYTES, MAX_IMAGE_UPLOAD_FILES, multipartLimitError } from '../../shared/upload-limits.js'
 import { requestCorrelationId } from '../../shared/request-correlation.js'
+import { runWithRequestContext } from '../../shared/request-context.js'
 import { serializeError, serializeRequest } from './log-safety.js'
 import { registerSystemMonitoringRoutes } from './system-monitoring-routes.js'
 
@@ -136,8 +138,17 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
     drainSweepTimer = undefined
   })
 
+  app.addHook('onRequest', (request, _reply, done) => {
+    runWithRequestContext({
+      requestId: request.id,
+      route: request.routeOptions.url ?? 'unmatched',
+    }, done)
+  })
+
   app.addHook('onRequest', async (request, reply) => {
     reply.header('x-request-id', request.id)
+    reply.header('x-content-type-options', 'nosniff')
+    reply.header('referrer-policy', 'strict-origin-when-cross-origin')
     const path = request.url.split('?', 1)[0]
     const internal = path.startsWith('/internal/')
     if (draining && !internal && path !== '/healthz' && path !== '/readyz') {
@@ -209,6 +220,7 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
   await registerQuoteListRoutes(app, config, pool)
   await registerPublicQuoteApi(app, config, pool)
   await registerPublicLaborApi(app, config, pool)
+  await registerPublicProjectApi(app, config, pool)
   await registerQuoteEventRoutes(app, config, pool)
   await registerQuoteCopyDeleteRoutes(app, config, pool)
   await registerQuoteExportRoute(app, config, pool)

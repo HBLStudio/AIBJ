@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { humanizeNotificationBody, humanizeNotificationTitle, notificationInAppPath, notificationTone } from './notificationCopy'
+import { humanizeNotificationBody, humanizeNotificationTitle, notificationInAppPath, notificationTone, safeNotificationExternalUrl } from './notificationCopy'
 
 test('notification copy humanizes job types and maps in-app paths', () => {
   assert.equal(notificationTone('sync.retrying').label, '重试中')
@@ -14,6 +14,10 @@ test('notification copy humanizes job types and maps in-app paths', () => {
   assert.equal(notificationInAppPath('/supplier-contracts/rec-3'), '/supplier-contracts/rec-3')
   assert.equal(notificationInAppPath('https://aibj.local/quotes/rec-1'), '/quotes/rec-1')
   assert.equal(notificationInAppPath('https://example.com/other'), null)
+  assert.equal(notificationInAppPath('javascript:/quotes/rec-1'), null)
+  assert.equal(safeNotificationExternalUrl('https://open.feishu.cn/x'), 'https://open.feishu.cn/x')
+  assert.equal(safeNotificationExternalUrl('javascript:alert(1)'), null)
+  assert.equal(safeNotificationExternalUrl('data:text/html,xss'), null)
   assert.equal(notificationInAppPath('/production-orders?query=SC202611100015&status=all'), '/production-orders?query=SC202611100015&status=all')
   assert.equal(humanizeNotificationBody('CAD已退回。\n下一步：请重画。\n原因：尺寸不对\n第二行0'), 'CAD已退回。\n下一步：请重画。\n原因：尺寸不对\n第二行0')
 })

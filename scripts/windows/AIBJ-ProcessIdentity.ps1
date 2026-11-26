@@ -92,7 +92,7 @@ function Test-AibjProcessIdentity([int]$ProcessId, [string]$EntryPoint) {
     $listeners = @(Get-NetTCPConnection -State Listen -OwningProcess $ProcessId -ErrorAction Stop | Select-Object -ExpandProperty LocalPort -Unique)
     foreach ($port in $listeners) {
       try {
-        $response = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$port/readyz" -TimeoutSec 1
+        $response = Invoke-WebRequest -NoProxy -UseBasicParsing -Uri "http://127.0.0.1:$port/readyz" -TimeoutSec 5
         $body = $response.Content | ConvertFrom-Json
         if ($response.StatusCode -eq 200 -and [string]$body.releaseId -eq $releaseId) { return $true }
       } catch { }

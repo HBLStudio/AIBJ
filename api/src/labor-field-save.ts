@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import { contractStatusAfterFinalAmountChange, laborFieldsSaveAllowed } from '../../shared/labor-actions.js'
+import { normalizeSafeHttpUrl } from '../../shared/safe-url.js'
 import { lockProductionLaborOrder, syncProductionLaborSupplier } from './production-labor-entry.js'
 import { moneyText, parseLaborConfirmationAmounts, splitLaborSaveFields } from './labor-money.js'
 import { insertLaborFeishuUpdate } from './labor-outbox.js'
@@ -10,6 +11,35 @@ import { hasPolicyAction } from './permission-policies.js'
 import { canAccessTestRecord, testRecordAccessibleSql } from './test-record-scope.js'
 
 type LockedLaborFields = { payload: Record<string, unknown>; labor_status: string | null; contract_status: string | null; quoter_union_id: string | null; legacy_labor_id: string | null; final_price: number | string | null; final_plate_fee: number | string | null; version: number | string }
+
+export function normalizeLaborLinksField(value: string | number | null): string {
+  if (value === null) return ''
+  const raw = String(value).trim()
+  if (!raw) return ''
+  let items: string[]
+  if (raw.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(raw) as unknown
+      if (!Array.isArray(parsed)) throw new Error('quote_links_invalid')
+      items = parsed.map((entry) => {
+        if (typeof entry !== 'string') throw new Error('quote_links_invalid')
+        return entry.trim()
+      }).filter(Boolean)
+    } catch {
+      throw new Error('quote_links_invalid')
+    }
+  } else {
+    items = raw.split(/[\n,，]+/).map((item) => item.trim()).filter(Boolean)
+  }
+  if (items.length > 20) throw new Error('quote_links_invalid')
+  const normalized = items.map((item) => {
+    const safe = normalizeSafeHttpUrl(item)
+    if (!safe) throw new Error('quote_links_invalid')
+    return safe
+  })
+  if (new Set(normalized).size !== normalized.length) throw new Error('quote_links_duplicate')
+  return normalized.length <= 1 ? (normalized[0] ?? '') : JSON.stringify(normalized)
+}
 
 // Contract callers supply a server-only authorization callback for this exact
 // linked record. It replaces labor authorization solely within this transaction.
@@ -25,6 +55,9 @@ export async function saveLaborFields(pool: Pool, input: {
   let { roles } = input
   const saveFieldNames = Object.keys(fields)
     const { feishuFields, localPayloadFields, localConfirmationFields } = splitLaborSaveFields(fields)
+    if (Object.prototype.hasOwnProperty.call(feishuFields, '链接')) {
+      feishuFields.链接 = normalizeLaborLinksField(feishuFields.链接)
+    }
     if (row.labor_type === '涨价工费') delete feishuFields.供应商
     const amounts = parseLaborConfirmationAmounts(localConfirmationFields)
     if (!amounts.ok) throw new Error(amounts.error)

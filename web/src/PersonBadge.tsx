@@ -22,13 +22,14 @@ function avatarSources(person: PersonIdentity) {
 
 export function PersonAvatar({ person, size = 'sm' }: { person: PersonIdentity; size?: 'xs' | 'sm' | 'md' }) {
   const sizeClass = size === 'md' ? 'size-9 text-sm' : size === 'xs' ? 'size-6 text-[10px]' : 'size-7 text-xs'
+  const avatarPx = size === 'md' ? 36 : size === 'xs' ? 24 : 28
   const sources = avatarSources(person)
   const sourceKey = sources.join('\n')
   const [sourceIndex, setSourceIndex] = useState(0)
   useEffect(() => setSourceIndex(0), [sourceKey])
   const avatarSrc = sources[sourceIndex]
   return <span className={`grid shrink-0 place-items-center overflow-hidden rounded-full bg-[#e7ddc8] font-semibold text-[#725d37] ${sizeClass}`} title={person.name}>
-    {avatarSrc ? <img src={avatarSrc} alt={`${person.name}头像`} onError={() => setSourceIndex((index) => index + 1)} className="size-full object-cover" /> : person.name ? initials(person.name) : <UserRound size={size === 'md' ? 16 : 13} />}
+    {avatarSrc ? <img src={avatarSrc} alt={`${person.name}头像`} width={avatarPx} height={avatarPx} loading="lazy" decoding="async" onError={() => setSourceIndex((index) => index + 1)} className="size-full object-cover" /> : person.name ? initials(person.name) : <UserRound size={size === 'md' ? 16 : 13} />}
   </span>
 }
 

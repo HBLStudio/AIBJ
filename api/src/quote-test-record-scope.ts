@@ -1,4 +1,4 @@
-import { isTestRecord, TEST_RECORD_OWNER_UNION_ID } from '../../shared/test-records.js'
+import { hasTrustedRegularCreation, isTestRecord, TEST_RECORD_OWNER_UNION_ID } from '../../shared/test-records.js'
 import type { PoolClient } from 'pg'
 import { canAccessTestRecord, testRecordScopeError } from './test-record-scope.js'
 
@@ -11,22 +11,31 @@ export function quoteRecordRangeError(value: unknown, unionId: string, row: unkn
     : { statusCode: 409, error: 'sync_record_scope_mismatch' } as const
 }
 
-export function quoteSyncSourceSnapshot(fields: Record<string, unknown>, scope: unknown) {
+export function quoteSyncSourceSnapshot(fields: Record<string, unknown>, scope: unknown, source?: { payload?: unknown }) {
+  const values = { ...fields }
+  delete values.trustedRegularCreation
+  const payload = source?.payload as Record<string, unknown> | undefined
   return {
-    ...fields,
+    ...values,
+    ...(hasTrustedRegularCreation(payload) ? { trustedRegularCreation: payload!.trustedRegularCreation } : {}),
     testRecordSourceScope: scope === 'test' ? 'test' : 'regular',
     ...(scope === 'test' ? { testRecordOwnerUnionId: TEST_RECORD_OWNER_UNION_ID } : {}),
   }
 }
 
-export function assertQuoteSyncSnapshotRange(fields: unknown, scope: unknown) {
+export function assertQuoteSyncSnapshotRange(fields: unknown, scope: unknown, source?: { payload?: unknown }) {
   const snapshot = fields && typeof fields === 'object' && !Array.isArray(fields) ? fields as Record<string, unknown> : {}
   const savedScope = snapshot.testRecordSourceScope
   // source_fields is a plain field map, with saved owner marks at its root.
   // Keep historical record/payload shapes readable by the same identity rules.
-  const testSnapshot = isTestRecord(snapshot)
-    || isTestRecord({ payload: snapshot })
-    || isTestRecord({ payload: { fields: snapshot } })
+  const livePayload = source?.payload as Record<string, unknown> | undefined
+  const trusted = hasTrustedRegularCreation(livePayload) && !isTestRecord(source)
+    && JSON.stringify(snapshot.trustedRegularCreation) === JSON.stringify(livePayload!.trustedRegularCreation)
+  const legacyPayload = snapshot.payload && typeof snapshot.payload === 'object' ? snapshot.payload as Record<string, unknown> : {}
+  const persistedTest = snapshot.testRecordOwnerUnionId === TEST_RECORD_OWNER_UNION_ID
+    || legacyPayload.testRecordOwnerUnionId === TEST_RECORD_OWNER_UNION_ID
+  const testSnapshot = persistedTest || (!trusted && [snapshot, { payload: snapshot }, { payload: { fields: snapshot } }]
+    .some(shape => isTestRecord(shape, { trustRegularCreation: false })))
   if ((savedScope !== undefined && savedScope !== (scope === 'test' ? 'test' : 'regular'))
     || (scope !== 'test' && testSnapshot)) throw new Error('sync_record_scope_mismatch')
 }
@@ -36,7 +45,6 @@ export async function assertQuoteSyncSourceRange(
   client: Pick<PoolClient, 'query'>,
   input: { scope?: unknown; unionId: string; source_quote_id: string | null; source_labor_id: string | null; source_fields?: unknown },
 ) {
-  assertQuoteSyncSnapshotRange(input.source_fields, input.scope)
   const labor = Boolean(input.source_labor_id)
   const result = await client.query<{ payload: unknown }>(
     labor
@@ -51,4 +59,5 @@ export async function assertQuoteSyncSourceRange(
   if (!row || !canAccessTestRecord(row, input.unionId)) throw new Error('quote_not_found')
   const rangeError = quoteRecordRangeError(input.scope, input.unionId, row)
   if (rangeError) throw new Error(rangeError.error)
+  assertQuoteSyncSnapshotRange(input.source_fields, input.scope, row)
 }

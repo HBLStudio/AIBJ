@@ -193,10 +193,9 @@ export function useQuoteWorkspaceListData({
         restartRefresh()
       },
       onStatus: setEventStreamStatus,
-      onReconnect: scheduleRefresh,
-      // The server subscribes before initializing its visibility snapshot. Re-read
-      // after ready so an earlier list response cannot miss an initialization change.
-      extraEvents: { ready: restartRefresh },
+      // Re-read after ready without aborting the active request; scheduleRefresh
+      // waits for the server's visibility snapshot and coalesces any pending refresh.
+      extraEvents: { ready: scheduleRefresh },
     })
     return () => {
       if (refreshTimerRef.current !== null) clearTimeout(refreshTimerRef.current)

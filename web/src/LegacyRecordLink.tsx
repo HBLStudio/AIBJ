@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { ExternalLink, X } from 'lucide-react'
+import { safeLegacyRecordHref } from '../../shared/safe-url'
 import { useOpenLegacyRecordsInDialog } from './operationSettings'
 
 type LegacyRecordLinkProps = {
@@ -16,7 +17,7 @@ export function LegacyRecordLink({ id, url, recordType, className, emptyClassNam
   const [dialogOpen, setDialogOpen] = useState(false)
   const closeRef = useRef<HTMLButtonElement>(null)
   const text = id?.trim() ?? ''
-  const href = url?.trim() ?? ''
+  const href = safeLegacyRecordHref(url) ?? ''
 
   useEffect(() => {
     if (!dialogOpen) return

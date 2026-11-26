@@ -23,3 +23,14 @@ test('contract export can prove simultaneous product entry only with prior workf
   assert.equal(reconstructProgressStart([{ ...before, after: { ...before.after, orderType: ['样品'] } }, issue]), issue.at)
   assert.equal(reconstructProgressStart([issue, event('2026-11-20T02:00:00Z', 'production', { status: '待提交样品图' }, { followerRequirements: '改资料' })]), null, 'later edits do not prove when product entry happened')
 })
+
+test('a return and later re-entry uses the latest target-node entry as the new timing start', () => {
+  const events = [
+    event('2026-11-01T02:00:00Z', 'production', { status: '待确认供应商' }, { workflow_status: '待合同下单', orderType: '样品' }),
+    event('2026-11-01T03:00:00Z', 'contract', { status: '未下发' }, { status: '已下发' }),
+    event('2026-11-01T04:00:00Z', 'production', { status: '待合同下单' }, { workflow_status: '待提交样品图', orderType: '样品' }),
+    event('2026-11-04T02:00:00Z', 'production', { status: '待提交样品图' }, { workflow_status: '退回跟单', orderType: '样品' }),
+    event('2026-11-08T02:00:00Z', 'production', { status: '退回跟单' }, { workflow_status: '待提交样品图', orderType: '样品' }),
+  ]
+  assert.equal(reconstructProgressStart(events), '2026-11-08T02:00:00Z')
+})
