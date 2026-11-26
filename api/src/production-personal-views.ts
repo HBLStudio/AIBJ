@@ -22,6 +22,8 @@ const stateSchema = z.object({
   query: z.string().max(1000), status: z.string().max(40).refine((value) => isProductionView(value) && value !== 'todo'),
   category: z.string().max(40).refine((value) => value === '' || isProductionCategory(value)),
   filters: z.array(columnFilterSchema).max(50),
+  filterLogic: z.enum(['and', 'or']).optional(),
+  sorts: z.array(z.object({ field: z.string().trim().min(1).max(100), direction: z.enum(['asc', 'desc']) })).max(3).optional(),
   sort: z.union([z.object({ field: z.string().max(100), direction: z.enum(['asc', 'desc']) }), z.null()]),
   pageSize: z.number().int().refine((value) => (WORKSPACE_PAGE_SIZES as readonly number[]).includes(value)),
 }).strict()

@@ -60,8 +60,8 @@ export function WorkspaceStatusBar({
   const buttonClass = 'inline-flex h-9 shrink-0 items-center gap-2 rounded-control px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2'
   const primaryTabs = testScope ? [...primary, { value: 'scope:test', label: '测试', count: testScope.count ?? 0 }] : primary
   return <section aria-label={label} className={`shrink-0 rounded-card border border-border bg-surface ${className}`}>
-    <div className="flex flex-wrap items-start gap-1 border-b border-border px-3 py-1.5">
-      <div ref={primaryRef} className={'flex min-w-0 items-center gap-1 ' + (compactSecondary ? 'flex-1 flex-nowrap overflow-x-auto lg:flex-initial lg:flex-wrap lg:overflow-visible' : 'flex-wrap')}>
+    <div className={'flex flex-wrap items-start gap-1 border-b border-border px-3 py-1.5 ' + (compactSecondary && personalSlot ? 'lg:flex-nowrap' : '')}>
+      <div ref={primaryRef} className={'flex min-w-0 items-center gap-1 ' + (compactSecondary ? 'flex-1 flex-nowrap overflow-x-auto lg:flex-initial ' + (personalSlot ? '' : 'lg:flex-wrap lg:overflow-visible') : 'flex-wrap')}>
       {primaryTabs.map(({ value, label: tabLabel, count, icon: Icon, disabled, title, tone }) => <button
         key={value}
         type="button"
@@ -84,7 +84,7 @@ export function WorkspaceStatusBar({
         >{(value === 'scope:test' ? testScope?.count === undefined : countsUnavailable) ? '—' : count}</strong>
       </button>)}
       </div>
-      {personalSlot && <div className="order-last flex min-w-0 basis-full items-center lg:order-none lg:flex-1 lg:basis-0">{personalSlot}</div>}
+      {personalSlot && <div className="order-last flex min-w-0 basis-full items-center lg:order-none lg:min-w-80 lg:flex-1 lg:basis-0">{personalSlot}</div>}
       {action && <div className="ml-auto shrink-0">{action}</div>}
     </div>
     {secondary.length > 0 ? <div className="flex items-start gap-3 px-4 py-2">

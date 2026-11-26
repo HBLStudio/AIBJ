@@ -45,6 +45,8 @@ const JOB_TYPE_LABELS: Record<string, string> = {
   'feishu.notification.alert.aggregate.summary': '同步失败汇总通知',
   'feishu.notification.supplier.roster': '供应商花名册提醒',
   'supplier.roster.duplicates.check': '供应商重复归属每日检查',
+  'production.progress.summary': '生产进度每日汇总',
+  'production.progress.deliver': '生产进度提醒发送',
   'feishu.access_request.review_card': '权限申请通知',
   'feishu.access_request.grant': '权限开通',
   'feishu.access_request.notify_decision': '权限申请结果通知',
@@ -54,6 +56,15 @@ const JOB_TYPE_LABELS: Record<string, string> = {
 }
 
 const JOB_ERROR_LABELS: Record<string, string> = {
+  progress_date_invalid: '生产进度提醒的统计日期无效，请核对汇总日期',
+  progress_summary_date_missing: '生产进度汇总缺少统计日期，请核对提醒任务',
+  progress_delivery_id_missing: '生产进度提醒缺少待发汇总，请核对提醒任务',
+  progress_delivery_receipt_uncertain: '提醒发送结果尚未确认，请先核对飞书回执，系统已停止自动补发以免重复',
+  progress_delivery_data_changed: '提醒资料在生成期间发生变化，系统将重新核对后重试',
+  progress_delivery_chat_changed: '提醒接收群已调整，请核对待发汇总的目标群',
+  progress_delivery_before_schedule: '尚未到北京时间早上十点的提醒时间',
+  progress_file_key_missing: '飞书未返回提醒文件凭证',
+  progress_message_id_missing: '飞书未返回提醒消息回执',
   'Data not ready, please try again later': '飞书数据暂未就绪',
   external_request_timeout: '飞书请求超时',
   feishu_rate_limited: '飞书请求过于频繁，系统将按平台要求延后重试',
@@ -89,7 +100,7 @@ const JOB_ERROR_LABELS: Record<string, string> = {
 }
 
 const LOCAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
-const JOB_TYPE_IN_TEXT = /\bfeishu\.[\w.-]+|\bquote\.recognition\.timeout\b|\balert\.aggregate\.summary\b|\bops\.disk\.retention\b/g
+const JOB_TYPE_IN_TEXT = /\bfeishu\.[\w.-]+|\bquote\.recognition\.timeout\b|\balert\.aggregate\.summary\b|\bops\.disk\.retention\b|\bproduction\.progress\.(?:summary|deliver)\b/g
 const LOCAL_UUID_IN_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/gi
 
 export function looksLikeLocalUuid(value: string | null | undefined) {
@@ -121,6 +132,11 @@ export function jobTypeLabel(jobType: string) {
 export function jobErrorLabel(message: string) {
   const trimmed = message.trim()
   if (!trimmed) return '未知原因'
+  const progressResponse = /^progress_(file_invalid|file_upload_failed|send_invalid|send_failed)_(\d{3})$/.exec(trimmed)
+  if (progressResponse) {
+    const descriptions: Record<string, string> = { file_invalid: '提醒文件上传返回内容异常', file_upload_failed: '提醒文件上传失败', send_invalid: '提醒发送返回内容异常', send_failed: '提醒发送失败' }
+    return `${descriptions[progressResponse[1]!]}，飞书返回状态 ${progressResponse[2]}`
+  }
   if (/ErrCode:\s*100290|invalid user resource \(at\/person\)/i.test(trimmed)) return '飞书卡片无法识别人员'
   if (/invalid input syntax for type uuid/i.test(trimmed)) return '人员标识不是有效的 union_id'
   if (/App does not enable bot feature/i.test(trimmed)) return '飞书应用未开通机器人能力'

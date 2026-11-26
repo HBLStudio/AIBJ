@@ -34,14 +34,18 @@ test('common view creation retries without losing its selection and hides protec
   const f = await fixture(page)
   let failed = false
   await page.route('**/api/production-workspace/personal-views', async route => {
-    if (route.request().method() === 'POST' && !failed) { failed = true; return route.fulfill({ status: 400, json: { error: 'invalid_request' } }) }
+    if (route.request().method() === 'POST' && !failed) { failed = true; return route.fulfill({ status: 400, json: { error: 'production_personal_view_invalid', requestId: '11111111-1111-4111-8111-111111111111' } }) }
     return route.fallback()
   })
   await page.getByRole('button', { name: '选择常用字段模板' }).click()
   const dialog = page.getByRole('dialog', { name: '创建个人视图' })
   await dialog.getByRole('button', { name: /^跟单维护/ }).click()
   await dialog.getByRole('button', { name: '创建视图', exact: true }).click()
-  await expect(dialog.getByRole('alert')).toBeVisible()
+  await expect(dialog.getByRole('alert')).toContainText('未通过服务端校验')
+  await expect(dialog.getByRole('alert')).not.toContainText('网络')
+  await expect(dialog.getByRole('alert')).toContainText('11111111-1111-4111-8111-111111111111')
+  expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await dialog.screenshot({ path: test.info().outputPath('view-validation-rejection.png') })
   await expect(dialog.getByRole('textbox', { name: '名称' })).toHaveValue('跟单维护')
   await dialog.getByRole('button', { name: '创建视图', exact: true }).click()
   await expect(page.getByRole('button', { name: '跟单维护', exact: true })).toHaveAttribute('aria-pressed', 'true')

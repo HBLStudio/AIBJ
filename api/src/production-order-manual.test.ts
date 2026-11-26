@@ -99,6 +99,24 @@ function formPayload(fields: Record<string, unknown> = input) {
   }
 }
 
+test('bead creation persists skipped workflow choices and waits only for assignment or follower SKU', async () => {
+  for (const handlerId of ['', 'on-follow']) {
+    const f = await fixture()
+    try {
+      const response = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...formPayload({
+        ...input, orderType: '串珠款', handlerId, needsCadConfirmation: undefined, needsMold: undefined,
+      }) })
+      assert.equal(response.statusCode, 201, response.body)
+      const saved = f.queries.find(({ sql }) => sql.includes('INSERT INTO production_orders'))!
+      assert.equal(saved.params[6], '串珠款')
+      assert.equal(saved.params[7], handlerId ? '待跟单填写SKU' : '待指派跟单员')
+      assert.equal((saved.params[3] as Record<string, unknown>).needsCadConfirmation, false)
+      assert.equal((saved.params[3] as Record<string, unknown>).needsMold, false)
+      assert.equal(f.queries.some(({ sql }) => /INSERT INTO (production_quotes|labor_confirmations|supplier_contracts)/.test(sql)), false)
+    } finally { await f.cleanup() }
+  }
+})
+
 for (const testOnly of [true, false]) {
   for (const gray of [true, false]) {
     for (const policy of [true, false]) {

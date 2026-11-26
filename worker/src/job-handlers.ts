@@ -25,6 +25,8 @@ import { ensureSupplierDuplicateSchedule, summarizeSupplierDuplicates, SUPPLIER_
 import { applyDiskRetention, DISK_RETENTION_JOB_TYPE, persistDiskRetentionResult, scheduleNextDiskRetention } from '../../api/src/disk-retention.js'
 import { handlePreRecognitionCreateJob, handlePreRecognitionSyncJob } from './pre-recognition-jobs.js'
 import { syncPearlPriceFromFeishu } from '../../api/src/pearl-price-sync.js'
+import { PROGRESS_SUMMARY_JOB, PROGRESS_DELIVERY_JOB, summarizeProductionProgress } from '../../api/src/production-progress-schedule.js'
+import { deliverProductionProgress } from '../../api/src/production-progress-delivery.js'
 
 export type Job = {
   id: string
@@ -39,6 +41,14 @@ type JobLog = { info: (message: string, fields?: Record<string, unknown>) => voi
 export async function handleJob(pool: Pool, config: AppConfig, job: Job, log: JobLog) {
   const payload = parseJobPayload(job.job_type, job.payload)
   if (job.job_type === 'noop') return
+  if (job.job_type === PROGRESS_SUMMARY_JOB) {
+    await summarizeProductionProgress(pool, config, requiredPayloadString(payload, 'summaryDate', 'progress_summary_date_missing'))
+    return
+  }
+  if (job.job_type === PROGRESS_DELIVERY_JOB) {
+    await deliverProductionProgress(pool, config, requiredPayloadString(payload, 'deliveryId', 'progress_delivery_id_missing'))
+    return
+  }
   if (isRetiredFeishuLogProjectionJob(job.job_type)) {
     const outboxId = optionalPayloadString(payload, 'outboxId')
     if (outboxId) {

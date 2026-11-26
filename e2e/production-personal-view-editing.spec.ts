@@ -214,6 +214,7 @@ test('new adjustments made during saving remain visible after the earlier save s
 test('save notice follows the active view before another tab or the create button', async ({ page }) => {
   test.setTimeout(60_000)
   const f = await fixture(page)
+  const initialHeaderHeight = await page.getByRole('region', { name: '生产状态筛选' }).evaluate(element => element.getBoundingClientRect().height)
   for (const name of ['视图一', '视图二', '视图三']) await createSelectedView(page, name)
   for (const [index, name] of ['视图一', '视图二', '视图三'].entries()) {
     const tab = views(page).getByRole('button', { name, exact: true })
@@ -222,7 +223,17 @@ test('save notice follows the active view before another tab or the create butto
     const activeItem = views(page).locator('[data-personal-view-item]').filter({ has: page.getByRole('button', { name, exact: true }) })
     await expect(activeItem).toHaveCount(1)
     await expect(activeItem.getByRole('group', { name: '未保存的视图调整' })).toHaveCount(1)
+    const noticeMeasurements = await notice(page).evaluate(element => {
+      const result = []
+      for (let current: Element | null = element; current && result.length < 5; current = current.parentElement) {
+        const rect = current.getBoundingClientRect(), style = getComputedStyle(current)
+        result.push({ role: current.getAttribute('aria-label'), x: rect.x, y: rect.y, width: rect.width, height: rect.height, scrollLeft: current.scrollLeft, clientWidth: current.clientWidth, scrollWidth: current.scrollWidth, overflow: style.overflow, shrink: style.flexShrink })
+      }
+      return result
+    })
+    await test.info().attach(`view-notice-${index}.json`, { contentType: 'application/json', body: JSON.stringify(noticeMeasurements) })
     await expect(notice(page)).toBeInViewport({ ratio: 1 })
+    expect(await page.getByRole('region', { name: '生产状态筛选' }).evaluate(element => element.getBoundingClientRect().height)).toBe(initialHeaderHeight)
     const [actionsBox, noticeBox, nextBox] = await Promise.all([
       views(page).getByRole('button', { name: '更多视图操作：' + name }).boundingBox(),
       notice(page).boundingBox(),

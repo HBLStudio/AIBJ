@@ -10,6 +10,7 @@ import { productionListOrderSql } from './production-list-order.js'
 import { productionListFromSql } from './production-order-list-query.js'
 import { productionPushedAtSql } from './production-pushed-at.js'
 import { productionVisibleListExpressions } from './production-same-owner-list-policy.js'
+import { TEST_RECORD_OWNER_UNION_ID } from '../../shared/test-records.js'
 
 test('real list SQL and both export queries agree across roles, pages, ties, missing assignment times and manual sorts', {
   skip: !process.env.TEST_DATABASE_URL,
@@ -70,7 +71,58 @@ test('real list SQL and both export queries agree across roles, pages, ties, mis
     }
     const inaccessible = { recordIds: [ids[0]!, '22222222-2222-4222-8222-222222222222'], roles: ['order_follower'], unionId: 'tester', listOrder: { sorts: [], personalView: false } }
     await assert.rejects(loadProductionInventoryExportRows(pool, config, inaccessible), /production_inventory_export_record_forbidden/)
-    await assert.rejects(loadProductionCustomExportRows(pool, config, { ...inaccessible, fields: ['recordId'], access: { canSeeSupplier: true, canSeeConfirmedLaborFee: false } }), /production_custom_export_record_forbidden/)
+    await assert.rejects(loadProductionCustomExportRows(pool, config, { ...inaccessible, fields: ['recordId'], access: productionCustomExportAccess(['workspace_reader']) }), /production_custom_export_record_forbidden/)
+  } finally {
+    await client.query('ROLLBACK').catch(() => undefined)
+    await client.end()
+  }
+})
+
+test('real custom export SQL preserves same-owner supplier access, legacy handler fallback and scope isolation', {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async () => {
+  const client = new Client({ connectionString: process.env.TEST_DATABASE_URL })
+  await client.connect()
+  const config = loadConfig({ NODE_ENV: 'test', PRODUCTION_WORKSPACE_TEST_ONLY: 'false' })
+  const ids = Array.from({ length: 5 }, (_, index) => `33333333-3333-4333-8333-${String(index + 1).padStart(12, '0')}`)
+  const actor = 'export-same-owner'
+  const roles = new Set(['sales'])
+  const actionKeys = new Set(['production.order.edit_sales'])
+  const access = productionCustomExportAccess(roles, actionKeys, { role: 'order_follower', actionKeys: new Set(['production.order.edit_follower']) })
+  try {
+    await client.query('BEGIN')
+    for (const table of ['users', 'quotes', 'production_orders', 'production_quotes', 'labor_fee_confirmations', 'supplier_contracts', 'audit_logs', 'business_record_ids']) {
+      await client.query(`CREATE TEMP TABLE ${table} (LIKE public.${table} INCLUDING DEFAULTS) ON COMMIT DROP`)
+    }
+    for (const [index, id] of ids.entries()) {
+      await client.query(`INSERT INTO production_orders (id, quote_version, create_method, sku, order_type, workflow_status, salesperson_union_id, handler_union_id, payload)
+        VALUES ($1, 1, 'manual', $2, '大货', '待确认供应商', $3, $4, $5::jsonb)`, [id, `BUSINESS-${index}`,
+        index === 3 ? 'other-sales' : actor,
+        index === 1 ? 'other-follower' : index === 2 ? '' : actor,
+        JSON.stringify({ handlerId: actor, followerSku: `FOLLOWER-${index}`, supplier: `供应商${index}`,
+          supplierUnitPrice: index === 0 ? 0 : index + 10, importedTotal: index === 0 ? '0' : String(index + 20),
+          ...(index === 4 ? { testRecordOwnerUnionId: TEST_RECORD_OWNER_UNION_ID } : {}),
+        }),
+      ])
+    }
+    const pool = { query: client.query.bind(client) } as unknown as Pool
+    const result = await loadProductionCustomExportRows(pool, config, {
+      recordIds: ids.slice(0, 3), fields: ['sku', 'supplier', 'supplierUnitPrice', 'importedTotal'],
+      roles, unionId: actor, access,
+    })
+    assert.deepEqual(result, [
+      ['FOLLOWER-0', '供应商0', '0', '0'],
+      ['BUSINESS-1', '', '', ''],
+      ['FOLLOWER-2', '供应商2', '12', '22'],
+    ])
+    const dualRoles = new Set(['sales', 'order_follower'])
+    const dualAccess = productionCustomExportAccess(dualRoles, new Set(['production.order.edit_sales', 'production.order.edit_follower']))
+    assert.deepEqual(await loadProductionCustomExportRows(pool, config, {
+      recordIds: [ids[3]!], fields: ['sku', 'supplier', 'supplierUnitPrice'], roles: dualRoles, unionId: actor, access: dualAccess,
+    }), [['BUSINESS-3', '', '']])
+    await assert.rejects(loadProductionCustomExportRows(pool, config, {
+      recordIds: [ids[0]!, ids[4]!], fields: ['supplier'], roles, unionId: actor, access,
+    }), /production_custom_export_record_forbidden/)
   } finally {
     await client.query('ROLLBACK').catch(() => undefined)
     await client.end()

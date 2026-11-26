@@ -28,7 +28,7 @@ export function feishuTextNotificationUuid(notificationType: string, notificatio
 
 export function feishuCreateMessageBody(input: {
   receiveId: string
-  msgType: 'interactive' | 'text'
+  msgType: 'interactive' | 'text' | 'file'
   content: string
   uuid: string
 }) {

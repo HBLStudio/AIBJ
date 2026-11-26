@@ -4,6 +4,7 @@ import Fastify from 'fastify'
 import cookie from '@fastify/cookie'
 import type { Pool } from 'pg'
 import { loadConfig } from '../../shared/config.js'
+import { normalizeProductionView, parseProductionSavedViews, productionRolePreset } from '../../web/src/productionSavedViews.js'
 import { registerProductionPersonalViewRoutes } from './production-personal-views.js'
 
 type Row = { id: string; owner_union_id: string; name: string; name_key: string; state: unknown; sort_order: number; is_default: boolean; created_at: string; updated_at: string }
@@ -104,6 +105,55 @@ test('personal views save and read back larger page sizes', async (t) => {
     assert.equal(response.statusCode, 201, response.body)
   }
   assert.deepEqual((await f.request('GET', base)).json().views.map((view: { state: { pageSize: number } }) => view.state.pageSize), [100, 200, 500])
+})
+
+test('current personal view saves workflow scopes together with OR conditions and three sorting priorities', async (t) => {
+  const f = await fixture()
+  t.after(() => f.app.close())
+  const current = { ...state, status: 'product_media', category: 'system', query: 'MOR', filterLogic: 'or',
+    filters: [{ field: 'handler', values: ['杨智凯'] }, { field: 'followerSku', values: ['MOR'], operator: 'contains' }],
+    sorts: [{ field: 'createdAt', direction: 'desc' }, { field: 'sku', direction: 'asc' }, { field: 'handler', direction: 'asc' }],
+  }
+  const created = await f.request('POST', '/api/production-workspace/personal-views', { id: id1, name: '完整筛选', state: current })
+  assert.equal(created.statusCode, 201, created.body)
+  const edited = { ...current, status: 'mold_media', category: '', query: '' }
+  const saved = await f.request('PATCH', '/api/production-workspace/personal-views/' + id1, { state: edited })
+  assert.equal(saved.statusCode, 200, saved.body)
+  const listed = (await f.request('GET', '/api/production-workspace/personal-views')).json().views
+  assert.deepEqual(listed[0].state, edited)
+  const unchanged = structuredClone(f.store.rows)
+  for (const invalid of [{ filterLogic: 'invalid' }, { sorts: Array.from({ length: 4 }, () => ({ field: 'sku', direction: 'asc' })) }, { sorts: [{ field: 'sku', direction: 'invalid' }] }]) {
+    assert.equal((await f.request('PATCH', '/api/production-workspace/personal-views/' + id1, { state: { ...edited, ...invalid } })).statusCode, 400)
+  }
+  assert.deepEqual(f.store.rows, unchanged)
+})
+
+test('personal view routes accept and round-trip actual frontend serialization, templates, copy and update', async (t) => {
+  const f = await fixture()
+  t.after(() => f.app.close())
+  const base = '/api/production-workspace/personal-views'
+  const complex = normalizeProductionView({
+    status: 'product_media', category: 'system', query: 'MOR',
+    filters: [{ field: 'handler', values: ['杨智凯'] }, { field: 'followerSku', values: ['MOR'], operator: 'contains' }],
+    sorts: [{ field: 'createdAt', direction: 'desc' }, { field: 'sku', direction: 'asc' }, { field: 'handler', direction: 'asc' }], pageSize: 500,
+  })
+  const payloads = [normalizeProductionView({}), ...(['and', 'or'] as const).map(filterLogic => ({ ...complex, filterLogic })),
+    ...(['sales', 'order_follower', 'handoff', 'all'] as const).map(productionRolePreset)]
+  for (const [index, serialized] of payloads.entries()) {
+    const response = await f.request('POST', base, { name: `实际页面${index}`, state: serialized })
+    assert.equal(response.statusCode, 201, response.body)
+    assert.deepEqual(response.json().view.state, serialized)
+  }
+  const list = (await f.request('GET', base)).json()
+  const frontendRead = parseProductionSavedViews(JSON.stringify(list.views))
+  assert.deepEqual(frontendRead.map(item => item.state), payloads)
+  const copy = await f.request('POST', base, { name: '页面复制', state: normalizeProductionView(frontendRead[2].state) })
+  assert.equal(copy.statusCode, 201, copy.body)
+  assert.deepEqual(copy.json().view.state, frontendRead[2].state)
+  const changed = normalizeProductionView({ ...frontendRead[2].state, query: '变更搜索', status: 'mold_media' })
+  const saved = await f.request('PATCH', base + '/' + copy.json().view.id, { state: changed })
+  assert.equal(saved.statusCode, 200, saved.body)
+  assert.deepEqual(saved.json().view.state, changed)
 })
 
 test('stale browser imports cannot restore deleted views or populate an empty account', async (t) => {

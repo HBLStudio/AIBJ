@@ -49,6 +49,7 @@ type WorkspaceFilterSortControlProps = {
   filterMeta: Map<string, WorkspaceColumnFilterMeta>
   onApply: (filters: WorkspaceColumnFilter[], filterLogic: WorkspaceFilterLogic, sorts: WorkspaceSortRule[]) => void
   renderFilterEditor?: (args: WorkspaceFilterEditorArgs) => ReactNode
+  scopeFilters?: { count: number; content: ReactNode; onClear: () => void }
   className?: string
   compact?: boolean
   interactionMode?: WorkspaceFilterInteractionMode
@@ -108,6 +109,7 @@ export function WorkspaceFilterSortControl({
   filterMeta,
   onApply,
   renderFilterEditor,
+  scopeFilters,
   className,
   compact = false,
   interactionMode = 'multidimensional',
@@ -123,7 +125,7 @@ export function WorkspaceFilterSortControl({
   const draftRef = useRef(draft)
   const draftFieldsRef = useRef(draftFields)
 
-  const filterCount = filters.length
+  const filterCount = filters.length + (scopeFilters?.count ?? 0)
   const sortCount = appliedSorts.length
   const filterGeometry = workspaceFilterPanelGeometry('filter')
   const sortGeometry = workspaceFilterPanelGeometry('sort')
@@ -171,6 +173,7 @@ export function WorkspaceFilterSortControl({
     draftFieldsRef.current = []
     setDraftFields([])
     commitDraft(next)
+    scopeFilters?.onClear()
   }
 
   const clearSorts = () => commitDraft({ ...draftRef.current, sorts: [] })
@@ -248,7 +251,8 @@ export function WorkspaceFilterSortControl({
   // 2026-11-20：表头筛选排序也须保留集中查看、修改和清除条件的入口，不能按模式隐藏按钮或面板。
   const filterPanel = panel === 'filter' && (
     <WorkspaceFilterPanel mode="filter" anchorRef={rootRef} width={filterGeometry.width} onClear={filterCount > 0 ? clearFilters : undefined}>
-        {draft.filters.length > 1 && <div className="mb-2 flex items-center gap-1 text-[13px] text-[#52645c]">符合以下 <button type="button" aria-label="选择筛选条件关系" onClick={() => { const currentDraft = draftRef.current; commitDraft({ ...currentDraft, filterLogic: currentDraft.filterLogic === 'and' ? 'or' : 'and' }) }} className="inline-flex h-6 items-center gap-1 rounded border border-[#dce5e6] bg-white px-1.5 text-[13px] text-[#40525b] hover:border-[#9acabc]">{draft.filterLogic === 'and' ? '所有' : '任一'}<ChevronDown size={12} className="text-[#8a989d]" aria-hidden="true" /></button> 条件</div>}
+        {scopeFilters?.content}
+        {draft.filters.length > 1 && <div className="mb-2 flex items-center gap-1 text-[13px] text-[#52645c]">{scopeFilters?.count ? '并符合以下' : '符合以下'} <button type="button" aria-label="选择筛选条件关系" onClick={() => { const currentDraft = draftRef.current; commitDraft({ ...currentDraft, filterLogic: currentDraft.filterLogic === 'and' ? 'or' : 'and' }) }} className="inline-flex h-6 items-center gap-1 rounded border border-[#dce5e6] bg-white px-1.5 text-[13px] text-[#40525b] hover:border-[#9acabc]">{draft.filterLogic === 'and' ? '所有' : '任一'}<ChevronDown size={12} className="text-[#8a989d]" aria-hidden="true" /></button> 条件</div>}
         <div className="space-y-2">
           {draftFields.map((field, index) => {
             const occurrence = field ? draftFields.slice(0, index + 1).filter((item) => item === field).length - 1 : 0

@@ -4,7 +4,6 @@ import { ProductionBatchVoidButton } from './ProductionBatchVoidButton'
 import { ProductionCopyDialog } from './ProductionCopyDialog'
 import { useProductionNotificationNavigation } from './useProductionNotificationNavigation'
 import { ProductionNotificationNotice } from './ProductionNotificationNotice'
-import { displayContractStatus } from './contractStatus'
 import { ProductionDraftBar } from './ProductionDraftBar'
 import { ProductionToolbarActions } from './ProductionToolbarActions'
 import { useProductionDraftTransition } from './useProductionDraftTransition'
@@ -60,7 +59,7 @@ import { ProductionStatusFilters } from './ProductionStatusFilters'
 import { UiButton } from './UiButton'
 import { ProductionManualDialog } from './ProductionManualDialog'
 import { ProductionListCommentDrawer, PRODUCTION_LIST_COMMENT_WIDTH } from './ProductionListCommentDrawer'
-import { WorkspaceFilterFieldEditor, WorkspaceFilterSortControl } from './WorkspaceFilterSortControl'
+import { ProductionFilterSortControl } from './ProductionFilterSortControl'
 import { WorkspaceStatusFilterMenu } from './WorkspaceStatusFilterMenu'
 import { applyWorkspaceHeaderFilter, applyWorkspaceHeaderSort } from './workspaceFilterSort'
 import { useWorkspaceFilterInteractionMode } from './workspaceFilterMode'
@@ -307,16 +306,17 @@ function DesktopProductionWorkspace({
             onQueryChange={(value) => { setQuery(value); setPage(1) }}
             status={view}
             onStatusChange={() => undefined}
-            onReset={() => { setQuery(''); setFilters([]); setFilterLogic('and'); setSorts([]); setPage(1) }}
-            leading={<WorkspaceFilterSortControl
+            onReset={() => { setQuery(''); setView('all'); setCategory(''); setFilters([]); setFilterLogic('and'); setSorts([]); setPage(1) }}
+            leading={<ProductionFilterSortControl
               compact
+              scope={{ view, category, query }}
+              onScopeChange={(next) => { setView(next.view); setCategory(next.category); setQuery(next.query); setPage(1) }}
               fields={productionFilterFields}
               filters={filters}
               filterLogic={filterLogic}
               sorts={sorts}
               filterMeta={filterMetaById}
               onApply={(nextFilters, nextLogic, nextSorts) => { setFilters(nextFilters); setFilterLogic(nextLogic); setSorts(nextSorts) }}
-              renderFilterEditor={(args) => <WorkspaceFilterFieldEditor {...args} displayValue={args.field === 'status' ? productionStatusDisplayLabel : args.field === 'orderStatus' ? displayContractStatus : undefined} />}
               interactionMode={filterInteractionMode}
             />}
             action={<div data-production-onboarding="fields" className="production-field-controls flex items-center gap-2"><WorkspaceFieldControls lockedFieldIds={['status']} fieldClassName={productionColumnHeaderClassName} fields={availableFields} columnOrder={availableColumnOrder} visibleFieldIds={visibleFieldIds} frozenFieldIds={frozenFieldIds} onToggle={toggleColumn} onToggleFrozen={toggleFrozenField} onLocate={locateColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultProductionColumnOrder); setVisibleFieldIds(defaultProductionVisibleFields); setFrozenFieldIds([...defaultProductionFrozenFieldIds]); columnWidths.reset() }} /></div>}

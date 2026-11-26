@@ -165,8 +165,8 @@ for (const kind of ['供应商合同', '易发配件', '金货'] as const) {
         const row = sheet.getRow(rowNumber)
         assert.ok(row.height! <= 409.5, 'every row must fit the Excel height limit')
         assert.equal(row.getCell(textColumn).alignment.wrapText, true)
-        for (const column of [columns.get('序号')!, skuColumn, textColumn, quantityColumn]) {
-          assert.equal(row.getCell(column).master.row, starts[index], 'all item columns must belong to the same merged block')
+        for (let column = 1; column <= sheet.columnCount; column += 1) {
+          assert.equal(row.getCell(column).master.row, starts[index], 'all item columns must belong to the same merged block without a blank gap')
         }
       }
     }

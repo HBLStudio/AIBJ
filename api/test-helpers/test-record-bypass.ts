@@ -46,6 +46,7 @@ export async function bypassFixture(t: TestContext) {
     CREATE UNIQUE INDEX ON notifications (recipient_union_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
     CREATE TEMP TABLE contract_export_records (LIKE public.contract_export_records INCLUDING DEFAULTS);
     CREATE TEMP TABLE contract_export_items (LIKE public.contract_export_items INCLUDING DEFAULTS);
+    CREATE TEMP TABLE production_progress_delivery_items (LIKE public.production_progress_delivery_items INCLUDING DEFAULTS);
     CREATE TEMP TABLE file_assets (id uuid, storage_path text, content_type text, original_name text, deleted_at timestamptz);
     CREATE TEMP TABLE quote_save_records (id uuid, quote_id uuid, action text, version bigint, actor_id uuid, after_value jsonb, created_at timestamptz);
     CREATE TEMP TABLE labor_save_records (id uuid, labor_fee_confirmation_id uuid, action text, version bigint, actor_id uuid, after_value jsonb, created_at timestamptz);
@@ -67,7 +68,10 @@ export async function bypassFixture(t: TestContext) {
     SELECT 'super_admin',workspace,'workspace.access','allow' FROM unnest(ARRAY['operations','quotation','labor']) workspace`)
   let pending = Promise.resolve()
   const query = (sql: string, values?: unknown[]) => {
-    const operation = pending.then(() => client.query(sql, values))
+    const operation = pending.then(() => client.query(sql, values)).catch(error => {
+      t.diagnostic(`Isolated query failed: ${error instanceof Error ? error.message : String(error)}`)
+      throw error
+    })
     pending = operation.then(() => {}, () => {})
     return operation
   }

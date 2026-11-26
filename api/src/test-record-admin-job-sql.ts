@@ -5,7 +5,7 @@ import { testRecordListSql } from './test-record-scope.js'
 function operationalJobSql(type: string) {
   return `(${type} IN ('noop', 'feishu.role.sync', 'feishu.contact.sync', 'feishu.reference.sync',
     'feishu.reference.write', 'feishu.pearl_price.sync', 'supplier.roster.duplicates.check',
-    'ops.disk.retention', 'ops.health.check', 'ops.database.check')
+    'ops.disk.retention', 'ops.health.check', 'ops.database.check', 'production.progress.summary')
     OR ${type} LIKE 'feishu.access_request.%' OR ${type} ~ '^(service|health|database)[.]')`
 }
 
@@ -35,6 +35,10 @@ function jobReferencesSql(alias: string) {
   const type = `${alias}.job_type`
   const payload = `${alias}.payload`
   return `${payloadReferencesSql(payload, type)}
+    UNION ALL
+    SELECT 'production_order', progress_item.production_order_id::text, NULL::text, NULL::text
+      FROM production_progress_delivery_items progress_item
+      WHERE ${type} = 'production.progress.deliver' AND progress_item.delivery_id::text = ${payload}->>'deliveryId'
     UNION ALL
     SELECT CASE WHEN ${operationalJobSql(type)}
       AND job_o.aggregate_type IN ('reference','reference_record','user','role','access_request','service_health','database')

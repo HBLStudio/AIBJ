@@ -37,9 +37,17 @@ test('missing gold amounts do not produce a zero or partial complete total and n
     goldRecord(),
     goldRecord({ followerSku: '金款乙', goldWeight: '', totalGoldWeight: '', goldPrice: '', laborFee: '', supplementFee: '', singleTotalPrice: '' }),
   ])
-  assert.equal(sheet.getCell('N3').value, 100)
-  assert.ok(sheet.getCell('N4').value === '' || sheet.getCell('N4').value === null)
-  assert.equal(sheet.getCell('K4').value, '')
+  const itemRows = new Map<string, number>()
+  sheet.eachRow((row, number) => {
+    if (typeof row.getCell(1).value === 'number') itemRows.set(row.getCell(4).text, number)
+  })
+  const pricedRow = itemRows.get('金款甲')
+  const incompleteRow = itemRows.get('金款乙')
+  assert.ok(pricedRow)
+  assert.ok(incompleteRow)
+  assert.equal(sheet.getCell(`N${pricedRow}`).value, 100)
+  assert.ok(sheet.getCell(`N${incompleteRow}`).value === '' || sheet.getCell(`N${incompleteRow}`).value === null)
+  assert.equal(sheet.getCell(`K${incompleteRow}`).value, '')
   assert.equal(sheet.getCell('N5').value, '待确认')
   assert.equal(sheet.getCell('H5').value, '待确认')
   const visible: string[] = []
@@ -47,7 +55,7 @@ test('missing gold amounts do not produce a zero or partial complete total and n
   const text = visible.join('\n')
   assert.match(text, /单款总价未填写1款/)
   assert.match(text, /金款乙.*金重.*金价.*工费.*补口费.*单款总价/)
-  assert.equal(sheet.getCell('E4').value, '保持原文')
+  assert.equal(sheet.getCell(`E${incompleteRow}`).value, '保持原文')
   assert.match(sheet.pageSetup.printArea ?? '', /[6-9]\d*$/)
 })
 

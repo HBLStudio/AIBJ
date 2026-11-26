@@ -2,6 +2,7 @@ import type { ProductionOrderFile, ProductionOrderInput } from './ProductionOrde
 import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options'
 import { DEFAULT_SALE_CURRENCY, SALE_CURRENCIES } from '../../shared/currencies'
 import type { ProductionCreationRole } from '../../shared/production-creation-role'
+import { PRODUCTION_ORDER_TYPES } from '../../shared/production-order-workflow'
 
 export type GridRow = Omit<ProductionOrderInput, 'needsCadConfirmation' | 'needsMold'> & { needsCadConfirmation: boolean | null; needsMold: boolean | null; importedTotal: string; supplier: string; supplierUnitPrice: string; confirmedLaborFee: string; supplierNote: string; gramWeight: string; castingWeight: string; rowId: string; idempotencyKey: string; result?: string; ok?: boolean }
 export type GridField = 'importedTotal' | 'supplier' | 'supplierUnitPrice' | 'confirmedLaborFee' | 'supplierNote' | 'gramWeight' | 'castingWeight' | 'sku' | 'handlerId' | 'style' | 'material' | 'orderType' | 'needsCadConfirmation' | 'needsMold' | 'urgency' | 'orderQuantity' | 'expectedQuantity' | 'mabangOrder' | 'salePrice' | 'saleCurrency' | 'customerVersionFee' | 'productionRequirements' | 'quoteDetails' | 'remark'
@@ -49,7 +50,7 @@ export const allGridAttachmentColumns = [
   { slot: 'cadImages', label: 'CAD图纸', accept: 'image/*' },
 ] as const
 export function creationGridColumns(role: ProductionCreationRole = 'sales'): GridColumn[] {
-  if (role === 'sales') return gridColumns
+  if (role === 'sales') return gridColumns.map((column) => column.key === 'orderType' ? { ...column, options: [...PRODUCTION_ORDER_TYPES] } : column)
   const common = gridColumns.filter(({ key }) => ['sku', 'orderType', 'needsMold', 'urgency', 'orderQuantity', 'style', 'material', 'productionRequirements'].includes(key))
     .map((column) => column.key === 'sku' ? { ...column, label: 'SKU' } : column)
   const extras = role === 'design_dev' ? ['supplier', 'supplierUnitPrice', 'gramWeight', 'supplierNote', 'importedTotal'] : ['supplier', 'confirmedLaborFee', 'castingWeight']
@@ -110,9 +111,13 @@ export function appendImportedProductionRows(current: GridRow[], imported: GridR
 
 export function updateGridCell(row: GridRow, key: GridField, value: string): GridRow {
   if (row.ok) return row
-  if (key === 'orderType') return { ...row, orderType: value ? [value] : [], needsMold: null, result: undefined }
-  if (key === 'needsCadConfirmation') return { ...row, needsCadConfirmation: value !== '' ? value === '是' : null, result: undefined }
-  if (key === 'needsMold') return { ...row, needsMold: row.orderType[0] === '大货' && value !== '' ? value === '是' : null, result: undefined }
+  if (key === 'orderType') return {
+    ...row, orderType: value ? [value] : [],
+    needsCadConfirmation: value === '串珠款' ? false : row.orderType[0] === '串珠款' ? null : row.needsCadConfirmation,
+    needsMold: value === '串珠款' ? false : null, result: undefined,
+  }
+  if (key === 'needsCadConfirmation') return { ...row, needsCadConfirmation: row.orderType[0] === '串珠款' ? false : value !== '' ? value === '是' : null, result: undefined }
+  if (key === 'needsMold') return { ...row, needsMold: row.orderType[0] === '串珠款' ? false : row.orderType[0] === '大货' && value !== '' ? value === '是' : null, result: undefined }
   return { ...row, [key]: value, result: undefined }
 }
 
@@ -198,7 +203,7 @@ export function pasteGridCells(rows: GridRow[], startRow: number, startColumn: n
       if (normalized && field.options && !field.options.includes(normalized)) throw new Error(`第 ${rowIndex + 1} 行${field.label}须为${field.options.join('或')}。`)
       next[rowIndex] = updateGridCell(next[rowIndex], field.key, normalized)
     })
-    if (next[rowIndex].orderType[0] !== '大货') next[rowIndex] = { ...next[rowIndex], needsMold: null }
+    if (next[rowIndex].orderType[0] !== '大货') next[rowIndex] = { ...next[rowIndex], needsMold: next[rowIndex].orderType[0] === '串珠款' ? false : null }
   })
   return next
 }

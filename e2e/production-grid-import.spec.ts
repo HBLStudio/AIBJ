@@ -54,6 +54,11 @@ test('downloads the current blank template with no DXF column', async ({ page })
   const download = await downloading
   expect(download.suggestedFilename()).toBe(PRODUCTION_GRID_TEMPLATE)
   const bytes = await readFile((await download.path())!)
+  const book = new ExcelJS.Workbook()
+  await book.xlsx.load(bytes as never)
+  for (let row = 2; row <= 101; row++) {
+    expect(book.worksheets[0].getCell(row, headers.indexOf('订单类型') + 1).dataValidation.formulae).toEqual(['"样品,大货,串珠款"'])
+  }
   expect(await readSheet(Uint8Array.from(bytes).buffer)).toEqual([[...headers.filter((label) => label !== '跟单员').flatMap((label) => label === '产品图' ? ['产品图1', '产品图2', '产品图3'] : [label]), '跟单员']])
   expect(headers).not.toContain('DXF')
 })

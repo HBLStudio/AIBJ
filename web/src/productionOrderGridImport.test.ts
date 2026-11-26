@@ -35,6 +35,19 @@ async function workbook(options: { headers?: string[]; count?: number; images?: 
   return Uint8Array.from(new Uint8Array(bytes)).buffer
 }
 
+test('imports bead orders with blank or conflicting workflow choices and preserves images', async () => {
+  for (const choice of ['', '是']) {
+    const [row] = await parseProductionOrderGridBuffer('bead.xlsx', await workbook({
+      headers: [...headers].reverse(), overrides: { 订单类型: '串珠款', 需要确认CAD: choice, 需要确认版种: choice },
+    }))
+    assert.deepEqual(row.orderType, ['串珠款'])
+    assert.equal(row.needsCadConfirmation, false)
+    assert.equal(row.needsMold, false)
+    assert.equal(row.sku, '000123')
+    assert.deepEqual(row.attachments!.map(({ slot }) => slot), ['productImages', 'customerLogos'])
+  }
+})
+
 test('imports existing mold headers using the renamed business field', async () => {
   for (const legacy of ['需要确认模具', '是否需要确认模具', '是否需要模具']) {
     const [row] = await parseProductionOrderGridBuffer('legacy.xlsx', await workbook({

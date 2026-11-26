@@ -17,6 +17,7 @@ import {
 import { detectImageExtension, type ContractExportImage, type ContractExportImageRef } from './contract-export-workbook.js'
 import { toExcelEmbeddableImage } from './excel-export-image.js'
 import { appendGoldPricingNotes } from './purchase-export-pricing.js'
+import { compareContractExportSkus } from './contract-export-sku-order.js'
 
 export type PurchaseExportRecord = {
   material: string
@@ -122,6 +123,9 @@ function groupsByTemplate(records: PurchaseExportRecord[]) {
     const group = groups.get(kind) ?? []
     group.push(record)
     groups.set(kind, group)
+  }
+  for (const group of groups.values()) {
+    group.sort((left, right) => compareContractExportSkus(left.followerSku, right.followerSku))
   }
   return groups
 }

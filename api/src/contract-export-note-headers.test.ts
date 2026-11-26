@@ -143,8 +143,12 @@ for (const kind of ['supplier', 'purchase'] as const) {
       const sheet = workbook.worksheets[0]!
       assertRenamedHeader(sheet, source)
       const column = kind === 'supplier' ? 'P' : 'J'
-      assert.equal(sheet.getCell(`${column}4`).value, notes)
-      assert.equal(sheet.getCell(`${column}5`).value, '')
+      const skuColumn = kind === 'supplier' ? 'C' : 'D'
+      const notesBySku = new Map([4, 5].map(row => [
+        sheet.getCell(`${skuColumn}${row}`).text, sheet.getCell(`${column}${row}`).value,
+      ]))
+      assert.equal(notesBySku.get(kind === 'supplier' ? 'SKU-1' : 'SKU-2'), notes)
+      assert.equal(notesBySku.get('EMPTY'), '')
       assert.deepEqual(imageColumns(sheet), kind === 'supplier' ? [3, 3, 16, 16] : [2, 2])
     } finally {
       await rm(directory, { recursive: true, force: true })

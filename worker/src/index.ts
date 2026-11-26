@@ -15,6 +15,7 @@ import { handleJob, type Job } from './job-handlers.js'
 import { finalizeInboundJobSyncRecord } from '../../api/src/feishu-sync-events.js'
 import { ensureContactSyncSchedule } from '../../api/src/contact-sync.js'
 import { ensureSupplierDuplicateSchedule } from '../../api/src/supplier-roster-duplicates.js'
+import { ensureProgressSchedule, progressScheduleMaintainer } from '../../api/src/production-progress-schedule.js'
 import { ensureDiskRetentionSchedule } from '../../api/src/disk-retention.js'
 import { TRANSIENT_INBOUND_COOLDOWN_SQL } from './inbound-transient-retry.js'
 import { recoverTransientInboundReads } from './inbound-transient-recovery.js'
@@ -48,6 +49,7 @@ async function startWorker() {
   const workerReadyFile = config.WORKER_READY_FILE
   let stopping = false
   const inFlight = new Set<Promise<unknown>>()
+  const maintainProgressSchedule = progressScheduleMaintainer(pool, config)
   let heartbeatTimer: NodeJS.Timeout | null = null
 
   function stopRequested() {
@@ -255,7 +257,10 @@ async function startWorker() {
         await shutdown('control-file')
         break
       }
-      const run = poll().catch((error) => {
+      const run = (async () => {
+        await maintainProgressSchedule().catch(error => log.warn('Production progress schedule recovery failed', { err: error }))
+        return poll()
+      })().catch((error) => {
         log.error('Worker poll failed', error)
         return false
       })
@@ -315,6 +320,11 @@ async function startWorker() {
     await ensureSupplierDuplicateSchedule(pool)
   } catch (error) {
     log.warn('Supplier duplicate schedule ensure failed', { err: error })
+  }
+  try {
+    await ensureProgressSchedule(pool, config)
+  } catch (error) {
+    log.warn('Production progress schedule ensure failed', { err: error })
   }
   if (startupStopReason) { await shutdown(startupStopReason); return }
   markWorkerReady()

@@ -1,21 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Check, Copy, GripVertical, MoreHorizontal, Pencil, Plus, SlidersHorizontal, Star, Trash2 } from 'lucide-react'
-import { ApiError, requestJson, requestJsonWithIdempotency } from './apiClient'
+import { requestJson, requestJsonWithIdempotency } from './apiClient'
 import { normalizeProductionView, parseProductionSavedViews, productionRolePreset, productionSavedViewsKey, productionViewStateKey, type ProductionSavedView, type ProductionViewState } from './productionSavedViews'
 import { ProductionViewRenameInput } from './ProductionViewRenameInput'
 import { ConfirmDialog } from './ConfirmDialog'
 import { productionPublicViewBaseline } from './productionPublicColumns'
+import { productionPersonalViewErrorText } from './productionPersonalViewErrors'
 
 const endpoint = '/api/production-workspace/personal-views'
 type ViewResponse = { views: ProductionSavedView[] }
-const errorText = (reason: unknown) => {
-  if (!(reason instanceof ApiError)) return '个人视图同步失败，请检查网络后重试。'
-  if (reason.status === 401) return '登录状态已失效，请刷新后重试。'
-  if (reason.code === 'production_personal_view_duplicate_name') return '视图名称已存在，请换一个名称。'
-  if (reason.code === 'production_personal_view_limit') return '个人视图最多 20 个，请先删除不再使用的视图。'
-  return '个人视图同步失败，请检查网络后重试。'
-}
-
 export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsaved, selectedId, onApply, onRequestChange, onPublicSelect, onActiveChange, shouldApplyDefault }: {
   unionId?: string | null; roleCodes: string[]; current: ProductionViewState; hasUnsaved: boolean
   selectedId: string | null
@@ -76,7 +69,7 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
         if (shouldApplyDefault && defaultView && !defaultApplied.current && !interacted.current && !dirtyRef.current) {
           defaultApplied.current = true; onActiveChange(defaultView.id); applyRef.current(normalizeProductionView(defaultView.state))
         }
-      } catch (reason) { if (alive) setError(errorText(reason)) }
+      } catch (reason) { if (alive) setError(productionPersonalViewErrorText(reason, 'read')) }
       finally { if (alive) setLoading(false) }
     })()
     return () => { alive = false }
@@ -104,7 +97,7 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
       const apply = () => { onActiveChange(response.view.id); applyRef.current(normalizeProductionView(response.view.state)) }
       if (openAfterCreate) { if (onRequestChange) onRequestChange(apply); else if (!dirtyRef.current) apply() }
       else if (!dirtyRef.current && productionViewStateKey(draft) === productionViewStateKey(currentRef.current)) apply()
-    } catch (reason) { setError(errorText(reason)) } finally { mutationPending.current = false; setBusy(false) }
+    } catch (reason) { setError(productionPersonalViewErrorText(reason, 'write')) } finally { mutationPending.current = false; setBusy(false) }
   }
   const update = async (id: string, changes: { name?: string; state?: ProductionViewState; isDefault?: boolean }) => {
     if (mutationPending.current) return false
@@ -113,7 +106,7 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
       const response = await requestJson<{ view: ProductionSavedView }>(endpoint + '/' + encodeURIComponent(id), { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(changes) })
       setList(views.map((item) => ({ ...item, ...(changes.isDefault ? { isDefault: false } : {}), ...(item.id === id ? response.view : {}) })))
       setMessage(changes.isDefault ? '已设为默认视图' : '个人视图已更新'); return true
-    } catch (reason) { setError(errorText(reason)); return false } finally { mutationPending.current = false; setBusy(false) }
+    } catch (reason) { setError(productionPersonalViewErrorText(reason, 'write')); return false } finally { mutationPending.current = false; setBusy(false) }
   }
   const remove = async (item: ProductionSavedView) => {
     if (mutationPending.current) return
@@ -123,7 +116,7 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
       setList(parseProductionSavedViews(JSON.stringify(response.views ?? [])))
       if (selectedId === item.id) { onActiveChange(null); onPublicSelect() }
       setOpenId(null); setConfirmDelete(null); setMessage('已删除「' + item.name + '」')
-    } catch (reason) { setError(errorText(reason)) } finally { mutationPending.current = false; setBusy(false) }
+    } catch (reason) { setError(productionPersonalViewErrorText(reason, 'write')) } finally { mutationPending.current = false; setBusy(false) }
   }
   const reorder = async (fromId: string, toId: string) => {
     if (!fromId || fromId === toId || busy) return
@@ -132,7 +125,7 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
     ordered.splice(to, 0, ...ordered.splice(from, 1))
     setList(ordered.map((item, index) => ({ ...item, sortOrder: index })))
     try { setList(parseProductionSavedViews(JSON.stringify((await requestJson<ViewResponse>(endpoint + '/order', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids: ordered.map((item) => item.id) }) })).views ?? []))) }
-    catch (reason) { setError(errorText(reason)); try { setList(await fetchList()) } catch { /* preserve order until retry */ } }
+    catch (reason) { setError(productionPersonalViewErrorText(reason, 'write')); try { setList(await fetchList()) } catch { /* preserve order until retry */ } }
   }
   const managed = views.find((item) => item.id === openId)
   const selected = views.find((item) => item.id === selectedId)
