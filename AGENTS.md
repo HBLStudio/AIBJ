@@ -173,6 +173,7 @@
 4. 禁止：改 FRP、把 Vite `5174` 当公网入口、`-SkipPreflight`、静默删除死信、打印令牌或 Cookie、强制结束未排空的 API/Worker、`Start-Process -Verb RunAs`、另开管理员窗口。发布/预检/运行验收必须在当前未提权 `pwsh` 里直接 `-File` 执行；未提权 CIM 命令行为空时用脚本内 NtQuery，不要为此提权。
 5. 独占 `CREATE INDEX` 或破坏性 DDL 走 `Enter-AIBJMaintenance.ps1` / `Exit-AIBJMaintenance.ps1`（SOP 第 9 节）。Enter 仅可在排空等待后对不再监听的孤儿 `Stop-Process -InputObject`。Publish/Rollback/Recover/Watch/Exit 禁止 `Stop-Process`。
 6. 切流后按 SOP 验收本机与公网 `/readyz`，并更新会话记录中的活动 release 与下次目标端口。
+7. GitHub 发布分支：远端默认主分支为 `master`。按本 SOP 完成公网发布后，已验证的发布提交和发布收尾文档直接提交并推送 `master`；协作分支只用于开发、验证和保留未发布改动，不作为发布版本的最终同步目标。除非用户另行明确指定，不创建或使用其他分支替代主分支接收已发布版本。
 
 ## 10. 业务说明与交付验收
 
