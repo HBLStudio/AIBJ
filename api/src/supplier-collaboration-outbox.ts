@@ -226,7 +226,7 @@ export async function loadCollaborationContractData(
             c.supplier_code,
             c.deleted_at,
             c.updated_at,
-            pq.test_record_owner_union_id,
+            NULLIF(BTRIM(pq.payload->>'testRecordOwnerUnionId'), '') AS test_record_owner_union_id,
             NULLIF(BTRIM(COALESCE(sup.payload #>> '{fields,采购员,0}', sup.payload #>> '{fields,采购员}', '')), '') AS purchaser_union_id,
             buyer.name AS purchaser_name,
             sup.payload #>> '{fields,货期}' AS configured_due_days

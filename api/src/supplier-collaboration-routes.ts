@@ -36,6 +36,9 @@ export async function registerSupplierCollaborationRoutes(
       if (!verifyCollaborationSignature(request, collaborationConfig, request.params.contractId)) {
         return reply.code(401).send({ error: 'invalid_collaboration_signature' })
       }
+      if (!z.string().uuid().safeParse(request.params.contractId).success) {
+        return reply.code(404).send({ error: 'contract_not_found' })
+      }
       const loaded = await loadCollaborationContractData(pool, request.params.contractId)
       if (!loaded) return reply.code(404).send({ error: 'contract_not_found' })
       const dataScope = loaded.row.test_record_owner_union_id ? '隔离测试' : '正式业务'
@@ -81,6 +84,9 @@ export async function registerSupplierCollaborationRoutes(
       if (!collaborationConfig) return reply.code(503).send({ error: 'collaboration_not_configured' })
       if (!verifyCollaborationSignature(request, collaborationConfig, request.params.attachmentId)) {
         return reply.code(401).send({ error: 'invalid_collaboration_signature' })
+      }
+      if (!z.string().uuid().safeParse(request.params.contractId).success) {
+        return reply.code(404).send({ error: 'contract_not_found' })
       }
       const loaded = await loadCollaborationContractData(pool, request.params.contractId)
       if (!loaded) return reply.code(404).send({ error: 'contract_not_found' })
