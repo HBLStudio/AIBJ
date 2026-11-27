@@ -4,6 +4,7 @@ import type { Job } from './job-handlers.js'
 import { optionalPayloadString, requiredPayloadString } from './job-payload.js'
 import { sendPendingFeishuTextNotification, sendQuoteCommentNotification, sendQuoteRecognitionSuccessNotification, sendQuoteReviewNotification, sendQuoteStatusNotification, sendQuoteUrgentNotification } from '../../api/src/feishu-notifications.js'
 import { sendLaborOrderCreatedNotification, sendLaborOutcomeNotification, sendLaborSubmitReviewNotification, sendLaborUrgentNotification } from '../../api/src/labor-feishu-notifications.js'
+import { CONTRACT_CHANGE_JOB_TYPE, sendContractChangeNotification } from '../../api/src/contract-change-notifications.js'
 
 export async function handleNotificationJob(pool: Pool, config: AppConfig, job: Pick<Job, 'job_type'>, payload: Record<string, unknown>) {
   if (job.job_type === 'feishu.notification.quote.submit_review') {
@@ -101,6 +102,15 @@ export async function handleNotificationJob(pool: Pool, config: AppConfig, job: 
   ) {
     const notificationId = requiredPayloadString(payload, 'notificationId', 'labor_outcome_notification_id_missing')
     await sendLaborOutcomeNotification(pool, config, notificationId)
+    const outboxId = optionalPayloadString(payload, 'outboxId')
+    if (outboxId) {
+      await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])
+    }
+    return true
+  }
+  if (job.job_type === CONTRACT_CHANGE_JOB_TYPE) {
+    const notificationId = requiredPayloadString(payload, 'notificationId', 'contract_notification_id_missing')
+    await sendContractChangeNotification(pool, config, notificationId)
     const outboxId = optionalPayloadString(payload, 'outboxId')
     if (outboxId) {
       await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])

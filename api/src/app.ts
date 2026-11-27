@@ -40,6 +40,8 @@ import { registerLaborReaderExportRoute } from './labor-reader-export.js'
 import { registerLaborListExportRoute } from './labor-list-export.js'
 import { registerLaborDetailExportRoute } from './labor-detail-export.js'
 import { registerContractRoutes } from './contract-routes.js'
+import { loadCollaborationConfig } from './supplier-collaboration-outbox.js'
+import { registerSupplierCollaborationRoutes } from './supplier-collaboration-routes.js'
 import { registerNewQuoteWorkspaceRoutes } from './new-quote-workspaces.js'
 import { registerLaborBatchFinalResultsRoutes } from './labor-batch-final-results.js'
 import { registerLaborBatchSupplierRoutes } from './labor-batch-suppliers.js'
@@ -248,6 +250,7 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
   await registerLaborListExportRoute(app, config, pool)
   await registerLaborDetailExportRoute(app, config, pool)
   await registerContractRoutes(app, config, pool)
+  await registerSupplierCollaborationRoutes(app, config, pool, loadCollaborationConfig(config))
   await registerNewQuoteWorkspaceRoutes(app, config, pool)
   await registerLaborBatchFinalResultsRoutes(app, config, pool)
   await registerLaborBatchSupplierRoutes(app, config, pool)

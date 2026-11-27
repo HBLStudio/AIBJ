@@ -39,6 +39,7 @@ export type LaborQueryRow = Omit<QueueRow, 'sku' | 'quantity'> & {
   production_source_origin?: string | null
   production_workflow_entry?: string | null
   fields: unknown
+  supplier_code?: string | null
   production_order_payload?: unknown
   production_business_note_payload?: unknown
   production_final_confirmation_images?: unknown
@@ -106,7 +107,7 @@ export const contractSelect = `c.id, contract_business.business_id AS business_i
               COALESCE(l.final_amount, c.final_amount) AS final_amount,
               l.final_price, l.final_plate_fee,
               COALESCE(c.sync_status, pq.sync_status) AS sync_status, c.updated_at::text, c.created_at::text,
-              l.id AS labor_id`
+              l.id AS labor_id, c.supplier_code`
 
 export const contractProductionOrderJoin = `LEFT JOIN LATERAL (
              SELECT po.id AS production_order_id, po.payload AS production_order_payload,

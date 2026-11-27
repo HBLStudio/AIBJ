@@ -26,7 +26,7 @@ function mapNotification(row: {
   business_id?: string | null
   actor_name?: string | null
 }) {
-  const copy = /^(quote|labor|production)\./.test(row.notification_type)
+  const copy = /^(quote|labor|production|contract)\./.test(row.notification_type)
     ? businessNotificationCopy(row.notification_type, row.title, row.body ?? '')
     : null
   return {

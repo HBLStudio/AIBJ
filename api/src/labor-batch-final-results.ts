@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { canBatchUpdateLaborFinalResults, contractStatusAfterFinalAmountChange, laborWithinJobScope } from '../../shared/labor-actions.js'
+import { notifyContractFieldsChanged, type ContractFieldChangeSummary } from './contract-change-notifications.js'
 import { laborBatchResult, type LaborBatchResultItem } from './labor-batch-result.js'
 import { getSessionUser } from './feishu-auth.js'
 import { hasPolicyAction } from './permission-policies.js'
@@ -134,6 +135,7 @@ export async function applyLaborBatchFinalResult(
   operation: LaborBatchFinalOperation = 'set',
   roles: Iterable<string> = ['boss'],
   request?: LaborBatchFinalRequest,
+  onCommit?: (change: ContractFieldChangeSummary) => void,
 ) {
   const change: LaborBatchFinalChange = 'amounts' in changeInput
     ? changeInput
@@ -311,9 +313,10 @@ export async function applyLaborBatchFinalResult(
       } : {}),
       confirmation: confirmationAfter,
     }
+    const auditId = crypto.randomUUID()
     await client.query(
       'INSERT INTO audit_logs (id, actor_id, action, entity_type, entity_id, before_value, after_value, source) VALUES ($1, $2, \'labor.fields.batch_save\', \'labor_fee_confirmation\', $3, $4, $5, \'web\')',
-      [crypto.randomUUID(), session.userId, row.id, beforeValue, afterValue],
+      [auditId, session.userId, row.id, beforeValue, afterValue],
     )
     await insertLaborSaveRecord(client, {
       laborId: row.id,
@@ -325,6 +328,25 @@ export async function applyLaborBatchFinalResult(
     const result = laborBatchResult(row, request?.recordId ?? row.id, { ok: true })
     if (request) await insertLaborBatchFinalReceipt(client, request.requestId, row.id, result)
     await client.query('COMMIT')
+    onCommit?.({
+      laborId: row.id,
+      productionQuoteId: current.production_quote_id,
+      feishuRecordId: current.feishu_record_id ?? row.feishu_record_id ?? null,
+      laborStatus: current.labor_status,
+      beforeContractStatus: current.contract_status,
+      afterContractStatus: contractWasChanged ? '已变更' : current.contract_status,
+      beforeSupplierName: supplierBefore,
+      afterSupplierName: supplierAfter,
+      beforePurchaserUnionId: current.purchaser_union_id,
+      afterPurchaserUnionId: supplierSync ? supplierSync.purchaserUnionId : current.purchaser_union_id,
+      beforeFinalPrice: confirmationBefore.最终价格,
+      afterFinalPrice: confirmationAfter.最终价格,
+      beforeFinalPlateFee: confirmationBefore.最终版费,
+      afterFinalPlateFee: confirmationAfter.最终版费,
+      auditId,
+      actedAt: new Date().toISOString(),
+      sourceAction: 'labor.fields.batch_save',
+    })
     return result
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined)
@@ -372,11 +394,20 @@ export async function registerLaborBatchFinalResultsRoutes(app: FastifyInstance,
             results.push(laborBatchResult(null, id, { ok: false, error: 'labor_not_found' }))
             continue
           }
+          let contractChange: ContractFieldChangeSummary | undefined
           const result = await applyLaborBatchFinalResult(pool, row, { ...session, userId: session.userId }, {
             amounts: parsed.amounts,
             ...(parsed.supplier !== undefined ? { supplier: parsed.supplier } : {}),
           }, parsed.operation, roles,
-            batchRequest ? { ...batchRequest, recordId: id } : undefined)
+            batchRequest ? { ...batchRequest, recordId: id } : undefined,
+            (change) => { contractChange = change })
+          if (contractChange) {
+            await notifyContractFieldsChanged(pool, config, {
+              change: contractChange,
+              operatorUnionId: session.unionId,
+              operatorName: session.name,
+            })
+          }
           results.push({ ...result, recordId: id })
         } catch (error) {
           const code = error instanceof Error ? error.message : ''

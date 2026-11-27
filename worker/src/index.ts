@@ -18,6 +18,7 @@ import { ensureSupplierDuplicateSchedule } from '../../api/src/supplier-roster-d
 import { progressScheduleMaintainer } from '../../api/src/production-progress-schedule.js'
 import { productionProgressActivation } from './production-progress-activation.js'
 import { ensureDiskRetentionSchedule } from '../../api/src/disk-retention.js'
+import { dispatchSupplierCollaborationOutbox, loadCollaborationConfig } from '../../api/src/supplier-collaboration-outbox.js'
 import { TRANSIENT_INBOUND_COOLDOWN_SQL } from './inbound-transient-retry.js'
 import { recoverTransientInboundReads } from './inbound-transient-recovery.js'
 import { installRuntimeLifecycle } from '../../shared/runtime-lifecycle.js'
@@ -55,6 +56,7 @@ async function startWorker() {
     ? productionProgressActivation(process.cwd(), progressRelease, process.pid)
     : undefined
   const maintainProgressSchedule = progressScheduleMaintainer(pool, config, 60000, isProgressActive)
+  const collaborationConfig = loadCollaborationConfig(config)
   let heartbeatTimer: NodeJS.Timeout | null = null
 
   function stopRequested() {
@@ -264,6 +266,11 @@ async function startWorker() {
       }
       const run = (async () => {
         await maintainProgressSchedule().catch(error => log.warn('Production progress schedule recovery failed', { err: error }))
+        if (collaborationConfig) {
+          await dispatchSupplierCollaborationOutbox(pool, collaborationConfig).catch(error =>
+            log.warn('Supplier collaboration outbox dispatch failed', { err: error }),
+          )
+        }
         return poll()
       })().catch((error) => {
         log.error('Worker poll failed', error)

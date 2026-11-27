@@ -39,6 +39,7 @@ const JOB_TYPE_LABELS: Record<string, string> = {
   'feishu.notification.labor.return': '工费退回报价通知',
   'feishu.notification.labor.return_to_follower': '工费退回跟单通知',
   'feishu.notification.labor.supplier_contract': '工费合同下单通知',
+  'feishu.notification.contract.status': '合同变更通知',
   'feishu.notification.quote.recognition_success': '识别成功通知',
   'feishu.notification.quote.status': '报价状态通知',
   'feishu.notification.quote.recognition_timeout': '识别超时通知',

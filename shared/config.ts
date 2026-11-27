@@ -91,6 +91,11 @@ const environment = z.object({
   EXTERNAL_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(15000),
   PRODUCTION_WORKSPACE_TEST_ONLY: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
   INTERNAL_DRAIN_TOKEN: z.string().min(16).optional(),
+  SUPPLIER_COLLABORATION_ENV: z.enum(['开发', '测试', '正式']).optional(),
+  SUPPLIER_COLLABORATION_KEY_ID: z.string().min(1).optional(),
+  SUPPLIER_COLLABORATION_SECRET: z.string().min(16).optional(),
+  SUPPLIER_COLLABORATION_BASE_URL: z.string().url().optional(),
+  SUPPLIER_COLLABORATION_DATA_SCOPE: z.enum(['正式业务', '隔离测试']).optional(),
 })
 
 export type AppConfig = z.infer<typeof environment>

@@ -1,0 +1,297 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import Fastify from 'fastify'
+import { loadConfig } from '../../shared/config.js'
+import {
+  buildCollaborationContractSnapshot,
+  classifyCollaborationContractType,
+  collaborationDigest,
+} from './supplier-collaboration-snapshot.js'
+import {
+  collectCollaborationAttachmentRefs,
+  loadCollaborationConfig,
+  resolveCollaborationAttachments,
+  signCollaborationRequest,
+  verifyCollaborationSignature,
+} from './supplier-collaboration-outbox.js'
+import { registerSupplierCollaborationRoutes } from './supplier-collaboration-routes.js'
+import type { LaborQueryRow } from './labor-workspace-access.js'
+
+function baseRow(overrides: Partial<LaborQueryRow & { supplier_code?: string | null }> = {}): LaborQueryRow & {
+  supplier_code?: string | null
+  purchaser_union_id?: string | null
+  purchaser_name?: string | null
+} {
+  return {
+    id: '11111111-1111-4111-8111-111111111111',
+    labor_id: '22222222-2222-4222-8222-222222222222',
+    production_quote_id: '33333333-3333-4333-8333-333333333333',
+    business_id: 'CG-202611-001',
+    production_record_id: '44444444-4444-4444-8444-444444444444',
+    production_order_quote_record_id: '55555555-5555-4555-8555-555555555555',
+    production_source_origin: 'local_production_order',
+    legacy_labor_id: null,
+    production_order_payload: null,
+    labor_status: '审核通过',
+    contract_status: '已下发',
+    skip_labor_confirmation: false,
+    supplier_name: '军盛白银',
+    supplier_code: 'SUP-00001',
+    purchaser_union_id: 'on_buyer_1',
+    purchaser_name: '采购甲',
+    final_price: '12.5',
+    final_plate_fee: '50',
+    feishu_record_id: null,
+    fields: {
+      SKU: 'S925-R001',
+      材质: 'S925银',
+      款式: '戒指',
+      下单数量: '100',
+      订单类型: '大货',
+      生产要求: '我们提供银胚\n按确认版生产',
+      倒模重量: '2.10',
+    },
+    ...overrides,
+  } as never
+}
+
+test('classifies all 4 contract categories according to export precedence rules', () => {
+  assert.equal(
+    classifyCollaborationContractType({ skipLaborConfirmation: false, supplier: '军盛', material: 'S925银' }),
+    '供应商合同-银',
+  )
+  assert.equal(
+    classifyCollaborationContractType({ skipLaborConfirmation: false, supplier: '金厂', material: '18K金' }),
+    '供应商合同-非银',
+  )
+  assert.equal(
+    classifyCollaborationContractType({ skipLaborConfirmation: true, supplier: '易发配件厂', material: '18K金' }),
+    '易发配件',
+  )
+  assert.equal(
+    classifyCollaborationContractType({ skipLaborConfirmation: true, supplier: '普通配件厂', material: '铜' }),
+    '易发配件',
+  )
+  assert.equal(
+    classifyCollaborationContractType({ skipLaborConfirmation: true, supplier: '金饰厂', material: '18K金' }),
+    '金货',
+  )
+})
+
+test('builds all 4 contract snapshots with template-specific fields and zero-padded dates', () => {
+  const issuedAt = new Date('2026-11-20T02:00:00.000Z')
+  const followerNames = new Map([['u1', '张跟单']])
+
+  // 1. 供应商合同-银
+  const silver = buildCollaborationContractSnapshot({
+    row: baseRow({ fields: { SKU: 'S925-R001', 材质: 'S925银', 款式: '戒指', 下单数量: '100', 订单类型: '大货', 生产要求: '我们提供银胚', 倒模重量: '2.10', 半成品重量: '0.40', 跟单员: 'u1' } }),
+    related: { detail_rows: [{ groupKey: '石头明细', fieldValues: { 石头重量: '0.25', 数量: '2' } }] } as never,
+    followerNames,
+    firstIssuedAt: issuedAt,
+  })
+  assert.equal(silver.合同类型, '供应商合同-银')
+  assert.equal(silver.供应商永久编号, 'SUP-00001')
+  assert.deepEqual(silver.单个银重, { 状态: '有值', 值: '2.50' })
+  assert.deepEqual(silver.总银重, { 状态: '有值', 值: '250.00' })
+  assert.deepEqual(silver.石头重量, { 状态: '有值', 值: '0.50' })
+  assert.deepEqual(silver.银价, { 状态: '不提供' })
+  assert.deepEqual(silver.金重, { 状态: '不提供' })
+  assert.deepEqual(silver.合计, { 状态: '有值', 值: '1300.00' })
+  assert.deepEqual(silver.来源最晚交期, { 状态: '有值', 值: '2026-12-15' })
+  assert.deepEqual(silver.供应商备注, { 状态: '有值', 值: '不消耗银库存' })
+
+  // 2. 供应商合同-非银
+  const nonSilver = buildCollaborationContractSnapshot({
+    row: baseRow({ supplier_name: '佳思不锈钢', fields: { SKU: 'SS-001', 材质: '18K金', 款式: '耳钉', 下单数量: '50', 订单类型: '样品', 生产要求: '抛光' } }),
+    firstIssuedAt: issuedAt,
+  })
+  assert.equal(nonSilver.合同类型, '供应商合同-非银')
+  assert.deepEqual(nonSilver.单个银重, { 状态: '不提供' })
+  assert.deepEqual(nonSilver.总银重, { 状态: '不提供' })
+  assert.deepEqual(nonSilver.来源最晚交期, { 状态: '有值', 值: '2026-11-30' })
+
+  // 3. 易发配件 (skip_labor_confirmation=true + 易发配件)
+  const accessory = buildCollaborationContractSnapshot({
+    row: baseRow({ skip_labor_confirmation: true, supplier_name: '易发配件厂', fields: { SKU: 'YF-001', 材质: '18K金', 下单数量: '200', 生产要求: '按配件图' } }),
+    related: { calculation_inputs: { inputs: { fields: { 银价: '7.5' } } } } as never,
+    firstIssuedAt: issuedAt,
+  })
+  assert.equal(accessory.合同类型, '易发配件')
+  assert.deepEqual(accessory.银价, { 状态: '有值', 值: '7.5' })
+  assert.deepEqual(accessory.订单类型, { 状态: '不提供' })
+  assert.deepEqual(accessory.版费, { 状态: '不提供' })
+  assert.deepEqual(accessory.来源最晚交期, { 状态: '未填写' })
+
+  // 4. 金货 (skip_labor_confirmation=true + non-Yifa + K gold)
+  const gold = buildCollaborationContractSnapshot({
+    row: baseRow({ skip_labor_confirmation: true, supplier_name: '金饰厂', fields: { SKU: 'K18-001', 材质: '18K', 下单数量: '10', 生产要求: '足金标准', 倒模重量: '3.0' } }),
+    related: { final_amount: '2500', calculation_inputs: { inputs: { fields: { 半成品重量: '0.5', 足金金价: '580', 损耗: '1.08', 补口费: '15' } }, breakdown: { 补口费: '20' }, result: '2600' } } as never,
+    firstIssuedAt: issuedAt,
+  })
+  assert.equal(gold.合同类型, '金货')
+  assert.deepEqual(gold.金重, { 状态: '有值', 值: '3.50' })
+  assert.deepEqual(gold.总金重, { 状态: '有值', 值: '35.00' })
+  assert.deepEqual(gold.成色, { 状态: '有值', 值: '18K' })
+  assert.deepEqual(gold.金价, { 状态: '有值', 值: '580' })
+  assert.deepEqual(gold.补口费, { 状态: '有值', 值: '20' })
+  assert.deepEqual(gold.单款总价, { 状态: '有值', 值: '2600.00' })
+  assert.deepEqual(gold.跟单员, { 状态: '不提供' })
+
+  assert.match(collaborationDigest(silver), /^[a-f0-9]{64}$/)
+})
+
+test('HMAC signature helper matches verification contract', () => {
+  const cfg = { env: '开发' as const, keyId: 'k1', secret: 'secret-value' }
+  const timestamp = String(Math.floor(Date.now() / 1000))
+  const headers = signCollaborationRequest({
+    ...cfg,
+    method: 'GET',
+    path: '/api/integrations/supplier-collaboration/contracts/c-1',
+    timestamp,
+    eventId: 'c-1',
+    body: '',
+  })
+  assert.equal(
+    verifyCollaborationSignature(
+      { headers, method: 'GET', url: '/api/integrations/supplier-collaboration/contracts/c-1' },
+      cfg,
+      'c-1',
+    ),
+    true,
+  )
+  assert.equal(
+    verifyCollaborationSignature(
+      { headers, method: 'GET', url: '/api/integrations/supplier-collaboration/contracts/c-2' },
+      cfg,
+      'c-1',
+    ),
+    false,
+  )
+})
+
+test('loadCollaborationConfig, attachment collection, and 接口003/004 signature/scope guards', async () => {
+  const unconfigured = loadConfig({ NODE_ENV: 'test', DATABASE_URL: 'postgres://localhost/test' })
+  assert.equal(loadCollaborationConfig(unconfigured), undefined)
+
+  const configured = loadConfig({
+    NODE_ENV: 'test',
+    DATABASE_URL: 'postgres://localhost/test',
+    SUPPLIER_COLLABORATION_ENV: '开发',
+    SUPPLIER_COLLABORATION_KEY_ID: 'k1',
+    SUPPLIER_COLLABORATION_SECRET: '0123456789abcdef',
+    SUPPLIER_COLLABORATION_DATA_SCOPE: '正式业务',
+  })
+  const collab = loadCollaborationConfig(configured)!
+  assert.equal(collab.env, '开发')
+  assert.equal(collab.dataScope, '正式业务')
+
+  const row = baseRow({
+    fields: {
+      SKU: 'S925-R001',
+      材质: 'S925银',
+      CAD图: [{ file_token: 'tok-cad-1', name: 'cad.png' }],
+    },
+  })
+  const refs = collectCollaborationAttachmentRefs(row, null, [{ fileToken: 'tok-note-1', name: 'note.png' }])
+  assert.deepEqual(
+    refs.map((r) => ({ id: r.attachmentId, category: r.category })),
+    [
+      { id: 'tok-cad-1', category: 'CAD' },
+      { id: 'tok-note-1', category: '供应商备注' },
+    ],
+  )
+
+  const app = Fastify()
+  const fakePool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM supplier_contracts') || sql.includes('supplier_code')) {
+        return { rows: [{ ...row, test_record_owner_union_id: 'on_tester' }] }
+      }
+      return { rows: [] }
+    },
+  } as never
+  await registerSupplierCollaborationRoutes(app, configured, fakePool, collab)
+
+  const badSig = await app.inject({
+    method: 'GET',
+    url: `/api/integrations/supplier-collaboration/contracts/${row.id}`,
+  })
+  assert.equal(badSig.statusCode, 401)
+
+  const timestamp = String(Math.floor(Date.now() / 1000))
+  const contractPath = `/api/integrations/supplier-collaboration/contracts/${row.id}`
+  const goodHeaders = signCollaborationRequest({
+    ...collab,
+    method: 'GET',
+    path: contractPath,
+    timestamp,
+    eventId: row.id,
+    body: '',
+  })
+  const scopeMismatch = await app.inject({
+    method: 'GET',
+    url: contractPath,
+    headers: goodHeaders,
+  })
+  assert.equal(scopeMismatch.statusCode, 403)
+
+  const missingAttachments = await resolveCollaborationAttachments(
+    fakePool,
+    configured,
+    row.id,
+    refs,
+  )
+  assert.equal(missingAttachments.attachmentsComplete, false)
+  assert.deepEqual(missingAttachments.attachments, [])
+
+  await app.close()
+})
+
+test('all 4 AIBJ snapshots and HMAC payloads strictly pass SRM eventSchema and digest validation', async () => {
+  const { pathToFileURL } = await import('node:url')
+  const srmIntegration = await import(pathToFileURL('d:/供应商管理/server/integration.ts').href) as {
+    eventSchema: { parse: (v: unknown) => { 合同快照: unknown } }
+    digest: (v: unknown) => string
+  }
+  const issuedAt = new Date('2026-11-20T02:00:00.000Z')
+  const followerNames = new Map([['u1', '张跟单']])
+  const cases = [
+    buildCollaborationContractSnapshot({
+      row: baseRow({ fields: { SKU: 'S925-R001', 材质: 'S925银', 款式: '戒指', 下单数量: '100', 订单类型: '大货', 生产要求: '我们提供银胚', 倒模重量: '2.10', 半成品重量: '0.40', 跟单员: 'u1' } }),
+      followerNames,
+      firstIssuedAt: issuedAt,
+    }),
+    buildCollaborationContractSnapshot({
+      row: baseRow({ supplier_name: '佳思不锈钢', fields: { SKU: 'SS-001', 材质: '18K金', 款式: '耳钉', 下单数量: '50', 订单类型: '样品', 生产要求: '抛光' } }),
+      firstIssuedAt: issuedAt,
+    }),
+    buildCollaborationContractSnapshot({
+      row: baseRow({ skip_labor_confirmation: true, supplier_name: '易发配件厂', fields: { SKU: 'YF-001', 材质: '18K金', 下单数量: '200', 生产要求: '按配件图' } }),
+      related: { calculation_inputs: { inputs: { fields: { 银价: '7.5' } } } } as never,
+      firstIssuedAt: issuedAt,
+    }),
+    buildCollaborationContractSnapshot({
+      row: baseRow({ skip_labor_confirmation: true, supplier_name: '金饰厂', fields: { SKU: 'K18-001', 材质: '18K', 下单数量: '10', 生产要求: '足金标准', 倒模重量: '3.0' } }),
+      related: { final_amount: '2500', calculation_inputs: { inputs: { fields: { 半成品重量: '0.5', 足金金价: '580', 损耗: '1.08', 补口费: '15' } }, breakdown: { 补口费: '20' }, result: '2600' } } as never,
+      firstIssuedAt: issuedAt,
+    }),
+  ]
+  for (let i = 0; i < cases.length; i++) {
+    const snap = cases[i]!
+    const event = {
+      协议版本: 1 as const,
+      事件编号: `cross-test-${i + 1}`,
+      事件类型: '首次下发' as const,
+      来源系统: 'AIBJ' as const,
+      运行环境: '开发' as const,
+      数据范围: '隔离测试' as const,
+      合同永久编号: snap.合同永久编号,
+      同步序号: i + 1,
+      事件发生时间: issuedAt.toISOString(),
+      内容摘要: collaborationDigest(snap),
+      合同快照: snap,
+    }
+    const parsed = srmIntegration.eventSchema.parse(event)
+    assert.equal(srmIntegration.digest(parsed.合同快照), event.内容摘要)
+  }
+})

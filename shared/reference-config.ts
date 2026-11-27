@@ -162,6 +162,7 @@ export const K_GOLD_PLAIN_CHAIN_TABLE = "上架款K金素链";
 export const K_GOLD_PLAIN_CHAIN_ID_FIELD = "素链ID";
 export const SUPPLIER_ROSTER_TABLE = "供应商花名册";
 export const SUPPLIER_ROSTER_ID_FIELD = "序号";
+export const SUPPLIER_ROSTER_CODE_FIELD = "供应商唯一编号";
 export const SUPPLIER_ROSTER_NAME_FIELD = "供应商名称";
 export const SUPPLIER_ROSTER_PURCHASER_FIELD = "采购员";
 export const SUPPLIER_ROSTER_LEAD_TIME_FIELD = "货期";
@@ -268,6 +269,7 @@ export function referenceDisplayFieldsForTable(category: string): readonly Refer
   }
   if (category === SUPPLIER_ROSTER_TABLE) {
     return [
+      { label: SUPPLIER_ROSTER_CODE_FIELD, keys: [SUPPLIER_ROSTER_CODE_FIELD] },
       { label: SUPPLIER_ROSTER_NAME_FIELD, keys: [SUPPLIER_ROSTER_NAME_FIELD] },
       { label: SUPPLIER_ROSTER_PURCHASER_FIELD, keys: [SUPPLIER_ROSTER_PURCHASER_FIELD] },
       { label: SUPPLIER_ROSTER_LEAD_TIME_FIELD, keys: [SUPPLIER_ROSTER_LEAD_TIME_FIELD] },

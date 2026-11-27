@@ -41,6 +41,7 @@ productionListStatus,
 import { registerProductionListRoutes } from './production-order-list-routes.js'
 import { registerProductionMediaTaskRoutes } from './production-media-tasks.js'
 import { notifyProductionAction } from './production-order-notifications.js'
+import { notifyProductionOrderContractVoided } from './contract-change-notifications.js'
 import { productionDetailActionCapabilities, productionDetailFieldPermissions, productionDetailPayloadForRole } from './production-order-detail.js'
 import { productionActorOwnsBothFields, productionMabangNumberEditable } from '../../shared/production-field-editing.js'
 import { canSeeProductionConfirmedLaborFee } from '../../shared/production-list-fields.js'
@@ -308,6 +309,16 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
         })
         if (notificationError) request.log.error({ err: notificationError, orderId: result.copiedOrderId ?? request.params.orderId, action: parsed.data.action }, 'Production Feishu notification could not be queued')
       }
+      if ((parsed.data.action === 'confirm_void' || parsed.data.action === 'void') && result.workflow_status === '已作废' && !result.deleted) {
+        await notifyProductionOrderContractVoided(pool, config, {
+          orderId: request.params.orderId,
+          action: parsed.data.action,
+          operatorUnionId: session.unionId,
+          operatorName: session.name,
+          reason: parsed.data.reason,
+          actedAt: result.void_confirmed_at instanceof Date || typeof result.void_confirmed_at === 'string' ? result.void_confirmed_at : undefined,
+        })
+      }
       return result
     } catch (error) {
       if (error instanceof Error && error.message === 'production_order_notification_failed') {
@@ -362,6 +373,16 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
           reason: parsed.data.reason,
           actorUnionId: session.unionId,
         })
+        if ((parsed.data.action === 'confirm_void' || parsed.data.action === 'void') && result.workflow_status === '已作废' && !result.deleted) {
+          await notifyProductionOrderContractVoided(pool, config, {
+            orderId: id,
+            action: parsed.data.action,
+            operatorUnionId: session.unionId,
+            operatorName: session.name,
+            reason: parsed.data.reason,
+            actedAt: result.void_confirmed_at instanceof Date || typeof result.void_confirmed_at === 'string' ? result.void_confirmed_at : undefined,
+          })
+        }
         results.push({ id, ok: true })
       } catch (error) {
         results.push({ id, ok: false, error: error instanceof Error ? error.message : 'production_order_action_failed' })

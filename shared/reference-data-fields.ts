@@ -12,6 +12,7 @@ import {
   referenceStorageKey,
   referenceTableCanonicalColumnKeys,
   STONE_TABLE,
+  SUPPLIER_ROSTER_CODE_FIELD,
   SUPPLIER_ROSTER_NAME_FIELD,
   SUPPLIER_ROSTER_LEAD_TIME_FIELD,
   SUPPLIER_ROSTER_PURCHASER_FIELD,
@@ -93,7 +94,7 @@ export function isReferenceWritableField(name: string, category: string, mode: R
   if (category === STONE_TABLE && isStoneSpecificationDimensionField(name)) return false;
   if (category === EXCHANGE_RATE_CATEGORY) return mode === 'create' && EXCHANGE_RATE_COLUMNS.includes(name);
   if (!name.trim() || isDataWorkspaceDuplicateColumn(name) || isReferenceFormulaField(name) || isReferenceImageField(name) || isReferenceInternalField(name) || isReferenceAuditField(name)) return false;
-  if (category === SUPPLIER_ROSTER_TABLE && (name === "ID" || name === "供应商类型")) return false;
+  if (category === SUPPLIER_ROSTER_TABLE && (name === SUPPLIER_ROSTER_CODE_FIELD || name === "ID" || name === "供应商类型")) return false;
   if (name === "自动编号" || name === "本地版本" || name === "record_id") return false;
   if (isPearlUnitPriceReadOnly(category, name)) return false;
   if (category === "链条表" && (name === "单位工费(CNY)" || name === "单位工费")) return false;
@@ -305,7 +306,7 @@ function payloadValueForDisplay(category: string, fields: Record<string, unknown
 
 export function orderedReferenceColumns(category: string, fieldNames: Iterable<string>): string[] {
   if (category === SUPPLIER_ROSTER_TABLE) {
-    return [SUPPLIER_ROSTER_NAME_FIELD, SUPPLIER_ROSTER_PURCHASER_FIELD, SUPPLIER_ROSTER_LEAD_TIME_FIELD]
+    return [SUPPLIER_ROSTER_CODE_FIELD, SUPPLIER_ROSTER_NAME_FIELD, SUPPLIER_ROSTER_PURCHASER_FIELD, SUPPLIER_ROSTER_LEAD_TIME_FIELD]
   }
   const idField = referenceIdFieldFor(category);
   const preferred = referenceTableCanonicalColumnKeys(category);

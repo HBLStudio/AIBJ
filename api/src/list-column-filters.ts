@@ -81,14 +81,19 @@ export function parseColumnFilters<Field extends string>(
     if (type === 'dualSelect') {
       if (item.secondaryValues !== undefined && (!Array.isArray(item.secondaryValues) || item.secondaryValues.length > MAX_LIST_COLUMN_FILTER_VALUES || !item.secondaryValues.every((entry) => typeof entry === 'string' && entry.length <= MAX_LIST_FILTER_VALUE_LENGTH))) return null
       const secondaryValues = [...new Set(((item.secondaryValues as string[] | undefined) ?? []).map((entry) => entry.trim()).filter(Boolean))]
-      if (operator) return null
       if (empty) {
-        if (values.length || secondaryValues.length) return null
+        if (values.length || secondaryValues.length || operator) return null
         filters.push({ field, values: [], empty })
         continue
       }
       if (!values.length && !secondaryValues.length) return null
-      filters.push({ field, values, ...(secondaryValues.length ? { secondaryValues } : {}) })
+      if (operator && !textColumnOperators.has(operator as ColumnTextOperator)) return null
+      filters.push({
+        field,
+        values,
+        ...(secondaryValues.length ? { secondaryValues } : {}),
+        ...(operator ? { operator: operator as ColumnTextOperator } : {}),
+      })
       continue
     }
     if (item.secondaryValues !== undefined) return null
@@ -134,6 +139,18 @@ export function parseColumnFilterLogic(value: string | undefined): ColumnFilterL
   return value === 'or' ? 'or' : 'and'
 }
 
+function selectMatchSql(
+  expression: string,
+  values: string[],
+  mode: 'equals' | 'contains',
+  addValue: (value: string | string[]) => string,
+) {
+  if (mode === 'equals') return `${expression} = ANY(${addValue(values)}::text[])`
+  const patterns = values.map((value) => `%${value}%`)
+  if (patterns.length === 1) return `${expression} ILIKE ${addValue(patterns[0]!)}`
+  return `${expression} ILIKE ANY(${addValue(patterns)}::text[])`
+}
+
 export function columnFilterSqlConditions(
   filters: ParsedColumnFilter[],
   expressions: Record<string, ColumnFilterExpression>,
@@ -146,10 +163,13 @@ export function columnFilterSqlConditions(
       const secondaryNonEmpty = field.secondaryExpression ? `NULLIF(BTRIM(${field.secondaryExpression}), '') IS NOT NULL` : 'FALSE'
       if (filter.empty === 'empty') return `NOT (${nonEmpty} OR ${secondaryNonEmpty})`
       if (filter.empty === 'not_empty') return `(${nonEmpty} OR ${secondaryNonEmpty})`
+      const operator = filter.operator ?? 'equals'
+      const mode = operator === 'contains' || operator === 'notContains' ? 'contains' : 'equals'
       const parts: string[] = []
-      if (filter.values.length) parts.push(`${field.expression} = ANY(${addValue(filter.values)}::text[])`)
-      if (filter.secondaryValues?.length && field.secondaryExpression) parts.push(`${field.secondaryExpression} = ANY(${addValue(filter.secondaryValues)}::text[])`)
-      return parts.join(' AND ')
+      if (filter.values.length) parts.push(selectMatchSql(field.expression, filter.values, mode, addValue))
+      if (filter.secondaryValues?.length && field.secondaryExpression) parts.push(selectMatchSql(field.secondaryExpression, filter.secondaryValues, mode, addValue))
+      const matchSql = parts.join(' AND ')
+      return operator === 'notEquals' || operator === 'notContains' ? `NOT (${matchSql})` : matchSql
     }
     if (filter.empty === 'empty') return `NOT (${nonEmpty})`
     if (filter.empty === 'not_empty') return nonEmpty
@@ -157,15 +177,8 @@ export function columnFilterSqlConditions(
       const operator = filter.operator ?? 'equals'
       if (operator === 'equals' && field.alwaysNonEmpty && field.options?.length && filter.values.length === field.options.length && field.options.every((option) => filter.values.includes(option))) return 'TRUE'
       if (operator === 'equals' && field.selectFilterSql) return field.selectFilterSql(addValue(filter.values))
-      if (operator === 'equals') return `${field.expression} = ANY(${addValue(filter.values)}::text[])`
-      if (operator === 'notEquals') return `NOT (${field.expression} = ANY(${addValue(filter.values)}::text[]))`
-      const patterns = filter.values.map((value) => `%${value}%`)
-      if (patterns.length === 1) {
-        const patternSql = `${field.expression} ILIKE ${addValue(patterns[0]!)}`
-        return operator === 'notContains' ? `NOT (${patternSql})` : patternSql
-      }
-      const patternSql = `${field.expression} ILIKE ANY(${addValue(patterns)}::text[])`
-      return operator === 'notContains' ? `NOT (${patternSql})` : patternSql
+      const matchSql = selectMatchSql(field.expression, filter.values, operator === 'contains' || operator === 'notContains' ? 'contains' : 'equals', addValue)
+      return operator === 'notEquals' || operator === 'notContains' ? `NOT (${matchSql})` : matchSql
     }
     if (field.type === 'date') {
       const operator = filter.operator ?? 'equals'

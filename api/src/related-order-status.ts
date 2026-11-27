@@ -1,5 +1,5 @@
 import { effectiveContractStatusSql } from './labor-workspace-access.js'
-import { quoteDesignSalespersonSql } from './quote-design-view.js'
+import { personUnionIdSql } from './quote-store-records.js'
 
 export const relatedOrderStatusOptions = [
   '未下生产单',
@@ -63,7 +63,7 @@ export function quoteRelatedOrderStatusSql(input: { quoteIdExpr: string; feishuR
 
 export function quoteCategorySummarySql(whereSql: string, includeStatuses = false) {
   return `WITH scoped_quotes AS (
-         SELECT q.id, q.feishu_record_id, q.payload${includeStatuses ? ', q.status' : ''}
+         SELECT q.id, q.feishu_record_id${includeStatuses ? ', q.status' : ''}
            FROM quotes q
           WHERE ${whereSql}
        ), related_status_candidates AS (
@@ -100,18 +100,45 @@ export function quoteCategorySummarySql(whereSql: string, includeStatuses = fals
            FROM production_orders po
           WHERE po.deleted_at IS NULL
             AND po.quote_id IS NOT NULL
+       ), recognizing_quotes AS (
+         SELECT rq.id AS quote_id
+           FROM quotes rq
+          WHERE rq.deleted_at IS NULL
+            AND (rq.payload #>> '{fields,识别状态}') = '识别中'
+       ), legacy_quotes AS (
+         SELECT lq.id AS quote_id
+           FROM quotes lq
+          WHERE lq.deleted_at IS NULL
+            AND NULLIF(BTRIM(lq.payload #>> '{fields,旧系统ID}'), '') IS NOT NULL
+       ), design_salespeople AS (
+         SELECT DISTINCT design_salesperson.feishu_union_id
+           FROM users design_salesperson
+           JOIN role_assignments design_assignment ON design_assignment.user_id = design_salesperson.id
+           JOIN roles design_role ON design_role.id = design_assignment.role_id
+          WHERE design_salesperson.is_active = true
+            AND design_assignment.is_active = true
+            AND design_role.code = 'design_dev'
+            AND design_salesperson.feishu_union_id IS NOT NULL
+       ), design_quotes AS (
+         SELECT dq.id AS quote_id
+           FROM quotes dq
+          WHERE dq.deleted_at IS NULL
+            AND (${personUnionIdSql('业务员', 'dq')}) = ANY(ARRAY(SELECT feishu_union_id FROM design_salespeople))
        )
        SELECT COUNT(*)::text AS all,
-              COUNT(*) FILTER (WHERE q.payload #>> '{fields,识别状态}' = '识别中')::text AS recognizing,
+              COUNT(*) FILTER (WHERE rq.quote_id IS NOT NULL)::text AS recognizing,
               COUNT(*) FILTER (WHERE COALESCE(rs.contract_status, '未下发') = '已下发')::text AS sent,
-              COUNT(*) FILTER (WHERE NULLIF(BTRIM(q.payload #>> '{fields,旧系统ID}'), '') IS NOT NULL)::text AS legacy_import,
+              COUNT(*) FILTER (WHERE lq.quote_id IS NOT NULL)::text AS legacy_import,
               COUNT(*) FILTER (WHERE oq.quote_id IS NOT NULL)::text AS production_ordered,
-              COUNT(*) FILTER (WHERE ${quoteDesignSalespersonSql()})::text AS design${includeStatuses ? `,
+              COUNT(*) FILTER (WHERE dq.quote_id IS NOT NULL)::text AS design${includeStatuses ? `,
               (SELECT COALESCE(jsonb_object_agg(status, total), '{}'::jsonb)
                  FROM (SELECT status, COUNT(*)::text AS total FROM scoped_quotes GROUP BY status) status_counts) AS status_counts` : ''}
          FROM scoped_quotes q
          LEFT JOIN latest_related_status rs ON rs.quote_id = q.id
-         LEFT JOIN ordered_quotes oq ON oq.quote_id = q.id`
+         LEFT JOIN ordered_quotes oq ON oq.quote_id = q.id
+         LEFT JOIN recognizing_quotes rq ON rq.quote_id = q.id
+         LEFT JOIN legacy_quotes lq ON lq.quote_id = q.id
+         LEFT JOIN design_quotes dq ON dq.quote_id = q.id`
 }
 
 // Resolve latest related labor/contract statuses once for the whole quote set.

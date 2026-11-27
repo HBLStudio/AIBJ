@@ -15,6 +15,7 @@ import { contractFromSql } from './labor-list-query.js'
 import { contractBusinessIdJoinSql, contractSelect, getContractWorkspaceRoles, relatedQuoteBusinessJoinSql, type LaborQueryRow } from './labor-workspace-access.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { ContractExportError } from './contract-export-errors.js'
+import { enqueueContractCollaborationIfEnabled } from './supplier-collaboration-outbox.js'
 
 export function sameContractExportSnapshot(previous: LaborQueryRow[], locked: LaborQueryRow[]) {
   if (previous.length !== locked.length) return false
@@ -147,6 +148,12 @@ export async function persistAndIssueContractExport(
         action: 'contract.export.save',
         beforeValue: { status: previousStatus },
         afterValue: { status: nextStatus, exportId, fileName: workbook.fileName },
+      })
+      await enqueueContractCollaborationIfEnabled(client, config, {
+        contractId: row.id,
+        eventType: issue ? '首次下发' : '内容变化',
+        exportBatchId: exportId,
+        issuedAt: exportedAt,
       })
     }
     await client.query('COMMIT')

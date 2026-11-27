@@ -63,7 +63,8 @@ test('quote category summary resolves latest related contract status set-wise', 
 
 test('quote status cards can share the materialized search scope with category cards', () => {
   const sql = quoteCategorySummarySql('q.deleted_at IS NULL AND q.owner_id = $1', true)
-  assert.match(sql, /q\.payload, q\.status/)
+  assert.match(sql, /q\.feishu_record_id, q\.status/)
+  assert.doesNotMatch(sql, /SELECT q\.id, q\.feishu_record_id, q\.payload/)
   assert.match(sql, /FROM scoped_quotes GROUP BY status/)
   assert.equal(sql.match(/FROM quotes q/g)?.length, 1)
   assert.match(sql, /AS status_counts/)

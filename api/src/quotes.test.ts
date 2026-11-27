@@ -178,16 +178,21 @@ test('rejects malformed or oversized quote column filters', () => {
   ])
 })
 
-test('accepts dual-select materialStyle filters and rejects mixed empty or operator values', () => {
+test('accepts dual-select materialStyle filters with text operators and rejects invalid combinations', () => {
   assert.deepEqual(parseQuoteColumnFilters(JSON.stringify([
     { field: 'materialStyle', values: ['S925', '10K'], secondaryValues: ['戒指'] },
   ])), [
     { field: 'materialStyle', values: ['S925', '10K'], secondaryValues: ['戒指'] },
   ])
   assert.deepEqual(parseQuoteColumnFilters(JSON.stringify([
-    { field: 'materialStyle', values: [], secondaryValues: ['戒指'] },
+    { field: 'materialStyle', values: ['S925'], secondaryValues: ['戒指'], operator: 'contains' },
   ])), [
-    { field: 'materialStyle', values: [], secondaryValues: ['戒指'] },
+    { field: 'materialStyle', values: ['S925'], secondaryValues: ['戒指'], operator: 'contains' },
+  ])
+  assert.deepEqual(parseQuoteColumnFilters(JSON.stringify([
+    { field: 'materialStyle', values: [], secondaryValues: ['戒指'], operator: 'notEquals' },
+  ])), [
+    { field: 'materialStyle', values: [], secondaryValues: ['戒指'], operator: 'notEquals' },
   ])
   assert.deepEqual(parseQuoteColumnFilters(JSON.stringify([
     { field: 'materialStyle', values: ['S925'] },
@@ -201,7 +206,8 @@ test('accepts dual-select materialStyle filters and rejects mixed empty or opera
   ])
   assert.equal(parseQuoteColumnFilters(JSON.stringify([{ field: 'materialStyle', values: [] }])), null)
   assert.equal(parseQuoteColumnFilters(JSON.stringify([{ field: 'materialStyle', values: ['S925'], empty: 'empty' }])), null)
-  assert.equal(parseQuoteColumnFilters(JSON.stringify([{ field: 'materialStyle', values: ['S925'], operator: 'equals' }])), null)
+  assert.equal(parseQuoteColumnFilters(JSON.stringify([{ field: 'materialStyle', values: [], empty: 'empty', operator: 'equals' }])), null)
+  assert.equal(parseQuoteColumnFilters(JSON.stringify([{ field: 'materialStyle', values: ['S925'], operator: 'between' }])), null)
   assert.equal(parseQuoteColumnFilters(JSON.stringify([{ field: 'status', values: ['业务确认'], secondaryValues: ['戒指'] }])), null)
 })
 

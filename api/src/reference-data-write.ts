@@ -1,10 +1,12 @@
 import type { Pool, PoolClient } from 'pg'
 import { EXCHANGE_RATE_CATEGORY } from '../../shared/exchange-rate-workspace.js'
 import { createExchangeRateWorkspaceRecord } from './exchange-rate-workspace.js'
+import { assertSupplierCodeUnchanged } from './supplier-identity-fields.js'
 import {
   STONE_SHAPE_CATALOG_TABLE,
   STONE_TABLE,
   SUPPLIER_ROSTER_NAME_FIELD,
+  SUPPLIER_ROSTER_CODE_FIELD,
   SUPPLIER_ROSTER_LEAD_TIME_FIELD,
   SUPPLIER_ROSTER_PURCHASER_FIELD,
   SUPPLIER_ROSTER_TABLE,
@@ -91,6 +93,7 @@ function mergeWritableFields(
   const unfolded = unfoldReferenceDisplayFields(category, incoming)
   const next = category === SUPPLIER_ROSTER_TABLE
     ? {
+        [SUPPLIER_ROSTER_CODE_FIELD]: current[SUPPLIER_ROSTER_CODE_FIELD],
         [SUPPLIER_ROSTER_NAME_FIELD]: current[SUPPLIER_ROSTER_NAME_FIELD],
         [SUPPLIER_ROSTER_PURCHASER_FIELD]: current[SUPPLIER_ROSTER_PURCHASER_FIELD],
         [SUPPLIER_ROSTER_LEAD_TIME_FIELD]: current[SUPPLIER_ROSTER_LEAD_TIME_FIELD],
@@ -148,9 +151,13 @@ async function rejectDuplicateSupplierName(client: Queryable, category: string, 
   if (currentId && currentName === name) return
   const existing = await client.query<{ id: string }>(
     `SELECT id FROM reference_records
-      WHERE category = $1 AND deleted_at IS NULL
+      WHERE category = $1
         AND BTRIM(COALESCE(payload #>> '{fields,${SUPPLIER_ROSTER_NAME_FIELD}}', '')) = $2
         AND ($3::uuid IS NULL OR id <> $3)
+      UNION ALL
+      SELECT i.source_roster_id AS id FROM supplier_identities i
+      JOIN supplier_name_history h ON h.supplier_code = i.supplier_code
+      WHERE h.name = $2 AND ($3::uuid IS NULL OR i.source_roster_id <> $3)
       LIMIT 1`,
     [category, name, currentId ?? null],
   )
@@ -214,6 +221,7 @@ export async function createReferenceDataRecord(
   const category = requireCategory(input.category)
   const idField = referenceIdFieldFor(category)
   const incoming = unfoldReferenceDisplayFields(category, parseIncomingFields(input.fields))
+  assertSupplierCodeUnchanged(category, incoming)
   delete incoming[idField]
   delete incoming['自动编号']
   const selectFields = await selectShapedFieldNames(pool, category, Object.keys(incoming))
@@ -236,7 +244,7 @@ export async function createReferenceDataRecord(
     )
     const row = inserted.rows[0]!
     if (category === STONE_TABLE) await ensureStoneShapeCatalog(client, fields, input.actor.unionId)
-    await enqueueReferenceWrite(client, row.id, input.actor, 'reference.create', {}, payload, { writeToFeishu: writesToFeishu(category) })
+    await enqueueReferenceWrite(client, row.id, input.actor, 'reference.create', {}, row.payload, { writeToFeishu: writesToFeishu(category) })
     const [record] = await overlayStoneListImages(client, category, [await toPublicRecordWithNames(client, row)], [row.payload])
     await client.query('COMMIT')
     return record!
@@ -259,6 +267,9 @@ export async function updateReferenceDataRecord(
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
+    if (category === SUPPLIER_ROSTER_TABLE) {
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`reference-auto:${category}`])
+    }
     const current = await client.query<ReferenceRecordRow>(
       `SELECT ${REFERENCE_RECORD_COLUMNS}
          FROM reference_records
@@ -270,12 +281,15 @@ export async function updateReferenceDataRecord(
     if (!row) fail('reference_record_not_found', 404)
     if (Number(row.source_version) !== input.sourceVersion) fail('reference_version_conflict', 409)
     const source = payloadSource(row.payload)
+    assertSupplierCodeUnchanged(category, incoming, source.fields)
     const selectFields = await selectShapedFieldNames(client, category, Object.keys(incoming))
     const fields = withCatalogSelectShape(category, mergeWritableFields(category, source.fields, incoming, 'update', selectFields))
     assertStoneShapePairFields(category, fields)
     await rejectDuplicateCatalogPair(client, category, fields, row.id)
     await rejectDuplicateSupplierName(client, category, fields, row.id, scalarReferenceValue(source.fields[SUPPLIER_ROSTER_NAME_FIELD]))
-    const payload = { source: { table_id: source.tableId, revision: source.revision }, fields }
+    const previousPayload = row.payload && typeof row.payload === 'object' && !Array.isArray(row.payload)
+      ? row.payload as Record<string, unknown> : {}
+    const payload = { ...previousPayload, source: { table_id: source.tableId, revision: source.revision }, fields }
     const skipFeishuWrite = !writesToFeishu(category)
     const updated = await client.query<ReferenceRecordRow>(
       `UPDATE reference_records
@@ -292,7 +306,7 @@ export async function updateReferenceDataRecord(
     const next = updated.rows[0]
     if (!next) fail('reference_version_conflict', 409)
     if (category === STONE_TABLE) await ensureStoneShapeCatalog(client, fields, input.actor.unionId)
-    await enqueueReferenceWrite(client, next.id, input.actor, 'reference.update', row.payload, payload, { writeToFeishu: writesToFeishu(category) })
+    await enqueueReferenceWrite(client, next.id, input.actor, 'reference.update', row.payload, next.payload, { writeToFeishu: writesToFeishu(category) })
     const [record] = await overlayStoneListImages(client, category, [await toPublicRecordWithNames(client, next)], [next.payload])
     await client.query('COMMIT')
     return record!

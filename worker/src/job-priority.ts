@@ -24,6 +24,7 @@ const HIGH_PRIORITY_JOB_TYPES = [
   'feishu.notification.labor.return',
   'feishu.notification.labor.return_to_follower',
   'feishu.notification.labor.supplier_contract',
+  'feishu.notification.contract.status',
   'feishu.notification.production.text',
   'feishu.notification.quote.recognition_success',
   'feishu.notification.quote.status',

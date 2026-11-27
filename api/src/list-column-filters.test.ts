@@ -23,21 +23,38 @@ test('date empty filters work across workspace date columns without accepting co
   }
 })
 
-test('builds dual-select SQL as AND of material and style lists', () => {
+test('builds dual-select SQL for equals, contains, notEquals, and notContains', () => {
   const values: Array<string | string[]> = []
   const addValue = (value: string | string[]) => {
     values.push(value)
     return `$${values.length}`
   }
-  const sql = columnFilterSqlConditions(
+  const equalsSql = columnFilterSqlConditions(
     [{ field: 'materialStyle', values: ['S925', '10K'], secondaryValues: ['戒指'] }],
     quoteColumnFilterExpressions,
     addValue,
   )
-  assert.equal(sql.length, 1)
-  assert.match(sql[0]!, / = ANY\(\$1::text\[\]\) AND /)
-  assert.match(sql[0]!, / = ANY\(\$2::text\[\]\)/)
+  assert.equal(equalsSql.length, 1)
+  assert.match(equalsSql[0]!, / = ANY\(\$1::text\[\]\) AND /)
+  assert.match(equalsSql[0]!, / = ANY\(\$2::text\[\]\)/)
   assert.deepEqual(values, [['S925', '10K'], ['戒指']])
+
+  const contractValues: Array<string | string[]> = []
+  const addContractValue = (value: string | string[]) => {
+    contractValues.push(value)
+    return `$${contractValues.length}`
+  }
+  const parsed = parseColumnFilters(JSON.stringify([
+    { field: 'materialStyle', values: ['9K'], secondaryValues: ['套链（链条+吊坠）', '素链-项链'], operator: 'contains' },
+    { field: 'materialStyle', values: ['S925'], operator: 'notContains' },
+    { field: 'materialStyle', values: ['18K'], secondaryValues: ['戒指'], operator: 'notEquals' },
+  ]), fieldTypesFromExpressions(contractColumnFilterExpressions))
+  assert.equal(parsed?.length, 3)
+  const sql = columnFilterSqlConditions(parsed!, contractColumnFilterExpressions, addContractValue)
+  assert.match(sql[0]!, / ILIKE \$1 AND .* ILIKE ANY\(\$2::text\[\]\)/s)
+  assert.match(sql[1]!, /^NOT \(.* ILIKE \$3\)$/s)
+  assert.match(sql[2]!, /^NOT \(.* = ANY\(\$4::text\[\]\) AND .* = ANY\(\$5::text\[\]\)\)$/s)
+  assert.deepEqual(contractValues, [['%9K%'][0]!, ['%套链（链条+吊坠）%', '%素链-项链%'], '%S925%', ['18K'], ['戒指']])
 })
 
 test('joins column filter conditions with explicit OR logic as one grouped predicate', () => {

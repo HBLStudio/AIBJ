@@ -4,6 +4,7 @@ import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
 import { laborEditAllowed, laborFieldsSaveAllowed } from '../../shared/labor-actions.js'
 import { getSessionUser } from './feishu-auth.js'
+import { notifyContractFieldsChanged, type ContractFieldChangeSummary } from './contract-change-notifications.js'
 import { LABOR_EDITABLE_FIELDS } from './labor-fields.js'
 import { saveLaborDetailRows } from './labor-detail-save.js'
 import { saveLaborFields } from './labor-field-save.js'
@@ -73,7 +74,21 @@ export async function registerNewQuoteWorkspaceRoutes(app: FastifyInstance, conf
       return reply.code(403).send({ error: 'labor_edit_forbidden' })
     }
     try {
-      await saveLaborFields(pool, { session, roles, row, fields: parsed.data.fields })
+      let contractChange: ContractFieldChangeSummary | undefined
+      await saveLaborFields(pool, {
+        session,
+        roles,
+        row,
+        fields: parsed.data.fields,
+        sourceAction: 'labor.fields.save',
+        config,
+        onCommit: (change) => { contractChange = change },
+      })
+      await notifyContractFieldsChanged(pool, config, {
+        change: contractChange,
+        operatorUnionId: session.unionId,
+        operatorName: session.name,
+      })
       await notifyLaborResult(pool, {
         operatorUnionId: session.unionId,
         action: 'save',

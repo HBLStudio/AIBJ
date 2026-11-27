@@ -23,6 +23,8 @@ export const NOTIFICATION_TYPE_LABELS: Record<string, string> = {
   'labor.return': '工费退回报价',
   'labor.return_to_follower': '工费退回跟单',
   'labor.supplier_contract': '工费进入合同下单',
+  'contract.status_changed': '合同状态变更通知',
+  'contract.voided': '供应商合同作废通知',
   'quote.approved_updated': '已通过报价已更新',
   'quote.recognition_success': '报价识别成功',
   'quote.pre_recognition': '生产要求预识别完成',

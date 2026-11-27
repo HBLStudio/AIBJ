@@ -14,6 +14,8 @@ const TEXT_NOTIFICATION_UUID_PREFIX: Record<string, string> = {
   'quote.pre_recognition': 'aibj-pre-',
   'supplier.roster.purchaser_departed': 'aibj-srd-',
   'supplier.roster.duplicates': 'aibj-sdu-',
+  'contract.status_changed': 'aibj-csc-',
+  'contract.voided': 'aibj-cvd-',
 }
 
 export function feishuTextNotificationUuid(notificationType: string, notificationId: string): string {
