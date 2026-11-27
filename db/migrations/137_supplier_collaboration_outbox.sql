@@ -2,7 +2,7 @@
 -- Per-contract monotonic sync state and transactional outbox for supplier collaboration integration.
 
 CREATE TABLE IF NOT EXISTS supplier_contract_sync_state (
-  contract_id UUID PRIMARY KEY REFERENCES supplier_contracts(id) ON DELETE CASCADE,
+  contract_id UUID PRIMARY KEY REFERENCES supplier_contracts(id),
   last_sync_seq BIGINT NOT NULL DEFAULT 0 CHECK (last_sync_seq >= 0),
   last_snapshot_digest TEXT,
   first_issued_at TIMESTAMPTZ,
@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS supplier_contract_sync_state (
 CREATE TABLE IF NOT EXISTS supplier_collaboration_outbox (
   id UUID PRIMARY KEY,
   event_id TEXT NOT NULL UNIQUE,
-  contract_id UUID NOT NULL REFERENCES supplier_contracts(id) ON DELETE CASCADE,
+  contract_id UUID NOT NULL REFERENCES supplier_contracts(id),
   sync_seq BIGINT NOT NULL CHECK (sync_seq > 0),
   event_type TEXT NOT NULL CHECK (event_type IN ('首次下发', '内容变化', '来源状态变化', '负责关系变化', '历史补推')),
   data_scope TEXT NOT NULL CHECK (data_scope IN ('正式业务', '隔离测试')),
@@ -32,7 +32,3 @@ CREATE TABLE IF NOT EXISTS supplier_collaboration_outbox (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (contract_id, sync_seq)
 );
-
-CREATE INDEX IF NOT EXISTS supplier_collaboration_outbox_dispatch_idx
-  ON supplier_collaboration_outbox (status, next_attempt_at)
-  WHERE status IN ('pending', 'failed');
