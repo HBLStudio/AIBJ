@@ -20,7 +20,3 @@ CREATE TABLE supplier_collaboration_attachment_versions (
   revoked_at timestamptz,
   PRIMARY KEY (contract_id, attachment_id, version)
 );
-
-CREATE INDEX supplier_collaboration_attachment_approval_idx
-  ON supplier_collaboration_attachment_versions (contract_id, supplier_code, data_scope, attachment_id, source_digest)
-  WHERE revoked_at IS NULL;
