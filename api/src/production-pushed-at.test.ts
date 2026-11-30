@@ -22,7 +22,7 @@ test('production endpoint orders before pagination; manual sorting overrides and
     captured.push(sql)
     if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_admin', name: '管理员', user_id: 'admin-id', acting_as_role: null }] }
     if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'super_admin' }] }
-    if (sql.startsWith('SELECT po.id, po.feishu_record_id')) return { rows: [{ id: 'order', create_method: 'manual', pushed_at: new Date('2026-11-12T02:03:04Z') }] }
+    if (sql.includes('SELECT po.id, po.feishu_record_id')) return { rows: [{ id: 'order', create_method: 'manual', pushed_at: new Date('2026-11-12T02:03:04Z') }] }
     if (sql.includes('SELECT COUNT(*)')) return { rows: [{ count: '0' }] }
     return { rows: [] }
   } } as never
@@ -36,8 +36,8 @@ test('production endpoint orders before pagination; manual sorting overrides and
       const response = await app.inject({ method: 'GET', url: `/api/production-workspace?view=all&page=2&pageSize=10${suffix}`, headers: { cookie: 'test_session=test' } })
       assert.equal(response.statusCode, 200, response.body)
       assert.equal(response.json().records[0].pushedAt, '2026-11-12T02:03:04.000Z')
-      const sql = captured.find(value => value.startsWith('SELECT po.id, po.feishu_record_id'))!
-      assert.ok(sql.includes(`ORDER BY ${expected}\n        LIMIT`), sql)
+      const sql = captured.find(value => value.includes('SELECT po.id, po.feishu_record_id'))!
+      assert.ok(sql.includes(`ORDER BY ${expected.replace(/\bpushed_at\b/g, productionPushedAtSql)}\n          LIMIT`), sql)
       assert.ok(sql.includes('AS pushed_at'))
     }
     captured.length = 0
@@ -95,7 +95,7 @@ test('list API applies each working identity before pagination and exempts perso
     if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on-user', user_id: 'user-id', acting_as_role: acting, gray_enabled: true }] }
     if (sql.includes('FROM role_assignments')) return { rows: assigned.map(code => ({ code })) }
     if (sql.includes('FROM permission_policies p')) return { rows: acting ? [{ role_code: acting }] : [] }
-    if (sql.startsWith('SELECT po.id, po.feishu_record_id')) { listSql = sql; return { rows: [] } }
+    if (sql.includes('SELECT po.id, po.feishu_record_id')) { listSql = sql; return { rows: [] } }
     return { rows: [] }
   } } as never
   const app = await buildApp(loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session' }), pool)
@@ -108,7 +108,7 @@ test('list API applies each working identity before pagination and exempts perso
           assert.equal(response.statusCode, 200, response.body)
           const expected = suffix.includes('sortField') ? 'po.created_at ASC NULLS LAST, po.id ASC'
             : suffix ? productionDefaultOrderSql : roles.length === 1 && roles[0] === 'order_follower' ? productionFollowerOrderSql : productionDefaultOrderSql
-          assert.ok(listSql.includes(`ORDER BY ${expected}\n        LIMIT`), roles + ':' + suffix)
+          assert.ok(listSql.includes(`ORDER BY ${expected.replace(/\bpushed_at\b/g, productionPushedAtSql)}\n          LIMIT`), roles + ':' + suffix)
         }
       }
     }
@@ -117,7 +117,8 @@ test('list API applies each working identity before pagination and exempts perso
       acting = role
       const response = await app.inject({ method: 'GET', url: '/api/production-workspace', headers: { cookie: 'test_session=test' } })
       assert.equal(response.statusCode, 200, response.body)
-      assert.ok(listSql.includes(`ORDER BY ${role === 'order_follower' ? productionFollowerOrderSql : productionDefaultOrderSql}\n        LIMIT`), role)
+      const expectedRoleOrder = (role === 'order_follower' ? productionFollowerOrderSql : productionDefaultOrderSql).replace(/\bpushed_at\b/g, productionPushedAtSql)
+      assert.ok(listSql.includes(`ORDER BY ${expectedRoleOrder}\n          LIMIT`), role)
     }
   } finally { await app.close() }
 })

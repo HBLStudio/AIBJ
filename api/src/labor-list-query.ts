@@ -153,12 +153,32 @@ export const laborPurchaseCostSql = `COALESCE(
   ${laborQuoteInfoPurchaseCostSql}
 )`
 
+export function laborFromSqlFor(predicate: string) {
+  const parts = ['labor_fee_confirmations l', 'JOIN production_quotes pq ON pq.id = l.production_quote_id']
+  if (/\bquoter\./.test(predicate)) parts.push('LEFT JOIN users quoter ON quoter.feishu_union_id = pq.effective_quoter_union_id')
+  if (/\bpurchaser\./.test(predicate)) parts.push('LEFT JOIN users purchaser ON purchaser.feishu_union_id = pq.purchaser_union_id')
+  if (/\bproduction_order\./.test(predicate)) parts.push(contractProductionOrderJoin)
+  if (/\brelated_quote\./.test(predicate)) parts.push(laborRelatedQuoteJoins)
+  return parts.join('\n           ')
+}
+
+export function contractFromSqlFor(predicate: string) {
+  const parts = ['supplier_contracts c', 'JOIN production_quotes pq ON pq.id = c.production_quote_id']
+  if (/\bl\./.test(predicate)) parts.push('LEFT JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id AND l.deleted_at IS NULL')
+  if (/\bquoter\./.test(predicate)) parts.push('LEFT JOIN users quoter ON quoter.feishu_union_id = pq.effective_quoter_union_id')
+  if (/\bpurchaser\./.test(predicate)) parts.push('LEFT JOIN users purchaser ON purchaser.feishu_union_id = pq.purchaser_union_id')
+  if (/\bproduction_order\./.test(predicate)) parts.push(contractProductionOrderJoin)
+  if (/\brelated_quote\./.test(predicate)) parts.push(laborRelatedQuoteJoins)
+  return parts.join('\n           ')
+}
+
 export const laborFromSql = `labor_fee_confirmations l
            JOIN production_quotes pq ON pq.id = l.production_quote_id
            LEFT JOIN users quoter ON quoter.feishu_union_id = pq.effective_quoter_union_id
            LEFT JOIN users purchaser ON purchaser.feishu_union_id = pq.purchaser_union_id
            ${contractProductionOrderJoin}
            ${laborRelatedQuoteJoins}`
+export const laborListJoinsSql = laborFromSql.slice('labor_fee_confirmations l'.length)
 
 export const contractFromSql = `supplier_contracts c
            JOIN production_quotes pq ON pq.id = c.production_quote_id
@@ -167,6 +187,7 @@ export const contractFromSql = `supplier_contracts c
            LEFT JOIN users purchaser ON purchaser.feishu_union_id = pq.purchaser_union_id
            ${contractProductionOrderJoin}
            ${laborRelatedQuoteJoins}`
+export const contractListJoinsSql = contractFromSql.slice('supplier_contracts c'.length)
 
 export const laborColumnFilterExpressions = {
   image: { expression: laborImagePresence, type: 'image' },

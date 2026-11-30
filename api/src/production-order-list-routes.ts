@@ -34,6 +34,8 @@ import {
 productionColumnFilterExpressions,
 productionColumnFilterFieldTypes,
 productionListFromSql,
+  productionListJoinsSql,
+  productionViewCountsSql,
   productionLaborReviewSubmittedSql,
   productionListFromSqlFor,
   productionBusinessSkuSql,
@@ -214,8 +216,16 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         return { ids: result.ids, total: result.total, nextAfterId: result.nextAfterId }
     }
     const orderSql = productionListOrderSql({ sorts: sortRules, roles, personalView: query.sortScope === 'personal', baseCanSeeSupplier, columns: columnExpressions })
+    const pagedOrderSql = orderSql.replace(/\bpushed_at\b/g, productionPushedAtSql)
     const listPromise = pool.query<ProductionListRow>(
-      `SELECT po.id, po.feishu_record_id, production_business.business_id AS business_id, ${productionColumnFilterExpressions.mabangOrder.expression} AS mabang_order,
+      `WITH paged_orders AS (
+         SELECT po.id, ROW_NUMBER() OVER (ORDER BY ${pagedOrderSql}) AS _ord
+           FROM ${productionListFromSqlFor(`${openWhere} ${pagedOrderSql}`)}
+          WHERE ${openWhere}
+          ORDER BY ${pagedOrderSql}
+          LIMIT $${values.length + 1} OFFSET $${values.length + 2}
+       )
+       SELECT po.id, po.feishu_record_id, production_business.business_id AS business_id, ${productionColumnFilterExpressions.mabangOrder.expression} AS mabang_order,
               ${productionListExtraPayloadSql(canSeeSupplier, canSeeConfirmedLaborFee)} AS list_payload,
               ${productionRowHeightValueSql} AS row_height,
               po.sku, po.payload->>'sku' AS payload_sku,
@@ -252,12 +262,12 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
               ${productionLaborReviewSubmittedSql} AS labor_review_submitted,
               COALESCE(current_pq.ambiguous, false) AS related_quote_ambiguous,
               ${productionSyncStatusSql} AS sync_status
-         FROM ${productionListFromSql}
+         FROM production_orders po
+         JOIN paged_orders _p ON _p.id = po.id
+         ${productionListJoinsSql}
         ${businessRecordIdJoin('production_business', 'production', 'po.id')}
         ${productionRowHeightJoinSql}
-        WHERE ${openWhere}
-        ORDER BY ${orderSql}
-        LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+        ORDER BY _p._ord`,
       [...values, pageSize, (page - 1) * pageSize],
     )
     const filteredTotalPromise = pool.query<{ count: string; version: string; recovery: boolean }>(
@@ -269,24 +279,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const [list, counts, categoryCounts, allCount, filteredTotal, columnFilterFields] = await Promise.all([
       listPromise,
       pool.query<{ view: string; count: string }>(
-      conditionalCountsSql({
-        todo: `${productionWorkspaceVisibleSql('po', testOnly)} AND ${todoSql()}`,
-        assign: productionViewSql('assign', 'po', testOnly),
-        cad_submit: productionViewSql('cad_submit', 'po', testOnly),
-        cad: productionViewSql('cad', 'po', testOnly),
-        supplier: productionViewSql('supplier', 'po', testOnly),
-        sample: productionViewSql('sample', 'po', testOnly),
-        follow: productionViewSql('follow', 'po', testOnly),
-        product_media: productionViewSql('product_media', 'po', testOnly),
-        mold_media: productionViewSql('mold_media', 'po', testOnly),
-        mold_confirm: productionViewSql('mold_confirm', 'po', testOnly),
-        remake: productionViewSql('remake', 'po', testOnly),
-        done: productionViewSql('done', 'po', testOnly),
-        inbound: productionViewSql('inbound', 'po', testOnly),
-        returned: productionViewSql('returned', 'po', testOnly),
-        void: productionViewSql('void', 'po', testOnly),
-      }, summaryWhere, productionListFromSqlFor),
-      summaryValues,
+        productionViewCountsSql({ todoSql: todoSql(), summaryWhere }),
+        summaryValues,
       ),
       pool.query<{ view: string; count: string }>(
         conditionalCountsSql({

@@ -96,6 +96,41 @@ export function productionListFromSqlFor(predicate: string) {
 }
 
 export const productionListFromSql = productionListFromSqlFor('q. current_pq follower. sales. quoter. purchaser. production_push_')
+export const productionListJoinsSql = productionListFromSql.slice('production_orders po'.length)
+
+/** Single-pass production workspace view counts. Avoids repeating visible/payload predicates per facet. */
+export function productionViewCountsSql(input: { todoSql: string; summaryWhere: string }) {
+  const from = productionListFromSqlFor(`${input.summaryWhere}\n${input.todoSql}`)
+  return `SELECT facet.view, facet.count
+    FROM (
+      SELECT COUNT(*) FILTER (WHERE po.is_todo)::text AS "todo",
+             COUNT(*) FILTER (WHERE po.effective_step = '待指派跟单员')::text AS "assign",
+             COUNT(*) FILTER (WHERE po.effective_step = '待提交CAD')::text AS "cad_submit",
+             COUNT(*) FILTER (WHERE po.effective_step = '待确认CAD')::text AS "cad",
+             COUNT(*) FILTER (WHERE po.effective_step = '待确认供应商')::text AS "supplier",
+             COUNT(*) FILTER (WHERE COALESCE(po.workflow_status, '') = '待确认样品')::text AS "sample",
+             COUNT(*) FILTER (WHERE COALESCE(po.workflow_status, '') IN ('工费确认中', '待合同下单'))::text AS "follow",
+             COUNT(*) FILTER (WHERE COALESCE(po.workflow_status, '') IN ('待提交样品图', '待寄回样品'))::text AS "product_media",
+             COUNT(*) FILTER (WHERE COALESCE(po.workflow_status, '') = '待提交模具影像')::text AS "mold_media",
+             COUNT(*) FILTER (WHERE COALESCE(po.workflow_status, '') = '待确认模具影像')::text AS "mold_confirm",
+             COUNT(*) FILTER (WHERE COALESCE(po.workflow_status, '') = '待重新做判断')::text AS "remake",
+             COUNT(*) FILTER (WHERE NOT po.is_void AND po.remake_result IS DISTINCT FROM '确认退货' AND po.is_done)::text AS "done",
+             COUNT(*) FILTER (WHERE NOT po.is_void AND po.remake_result IS DISTINCT FROM '确认退货' AND po.is_done)::text AS "inbound",
+             COUNT(*) FILTER (WHERE COALESCE(po.remake_result, '') = '确认退货')::text AS "returned",
+             COUNT(*) FILTER (WHERE po.is_void AND COALESCE(po.remake_result, '') <> '确认退货')::text AS "void"
+        FROM (
+          SELECT po.workflow_status,
+                 po.remake_result,
+                 (CASE WHEN ${productionSameOwnerSupplierStepSql('po')} THEN '待确认供应商' ELSE COALESCE(po.workflow_status, '') END) AS effective_step,
+                 (${productionVoidSql('po')}) AS is_void,
+                 (${productionDoneSql('po')}) AS is_done,
+                 (${input.todoSql}) AS is_todo
+            FROM ${from}
+           WHERE ${input.summaryWhere}
+        ) po
+    ) counts
+    CROSS JOIN LATERAL (VALUES ('todo', counts."todo"), ('assign', counts."assign"), ('cad_submit', counts."cad_submit"), ('cad', counts."cad"), ('supplier', counts."supplier"), ('sample', counts."sample"), ('follow', counts."follow"), ('product_media', counts."product_media"), ('mold_media', counts."mold_media"), ('mold_confirm', counts."mold_confirm"), ('remake', counts."remake"), ('done', counts."done"), ('inbound', counts."inbound"), ('returned', counts."returned"), ('void', counts."void")) facet(view, count)`
+}
 
 export const productionRowHeightJoinSql = `LEFT JOIN system_settings production_row_height ON production_row_height.key = 'production_row_height:' || po.id::text`
 export const productionRowHeightValueSql = `production_row_height.value->'rowHeight'`

@@ -32,12 +32,16 @@ import { resolveLaborListPeople } from './labor-list-people.js'
 import {
   contractColumnFilterExpressions,
   contractFromSql,
+  contractFromSqlFor,
+  contractListJoinsSql,
   contractSearchCondition,
   contractSortExpressions,
   laborColumnFilterExpressions,
   laborCategories,
   laborCategorySql,
   laborFromSql,
+  laborFromSqlFor,
+  laborListJoinsSql,
   laborOrderTypeSql,
   laborListMaterialSql,
   laborListRequirementsSql,
@@ -102,7 +106,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         const result = await loadListSelectionIds(pool, {
           idSql: 'l.id::text',
           cursorIdSql: 'l.id',
-          fromSql: laborFromSql,
+          fromSql: laborFromSqlFor(listWhere),
           whereSql: listWhere,
           values,
           afterId: request.query.afterId,
@@ -134,7 +138,14 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       }
       const [rows, counts, columnFilterFields] = await Promise.all([
         pool.query(
-          `SELECT ${laborSelect},
+          `WITH paged_labors AS (
+             SELECT l.id, ROW_NUMBER() OVER (ORDER BY ${orderBy}, l.id DESC) AS _ord
+               FROM ${laborFromSqlFor(`${keyedWhere} ${orderBy}`)}
+              WHERE ${keyedWhere}
+              ORDER BY ${orderBy}, l.id DESC
+              LIMIT $${listValues.length - 1} OFFSET $${listValues.length}
+           )
+           SELECT ${laborSelect},
                   ${laborOrderTypeSql} AS list_order_type,
                   related_quote.payload #> '{fields,业务员}' AS list_salesperson,
                   ${laborPurchaseCostSql} AS purchase_cost,
@@ -142,20 +153,21 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
                   ${laborListStyleSql} AS list_style,
                   ${laborColumnFilterExpressions.supplierNotes.expression} AS list_supplier_notes,
                   ${laborListRequirementsSql} AS list_production_requirements
-             FROM ${laborFromSql}
+             FROM labor_fee_confirmations l
+             JOIN paged_labors _p ON _p.id = l.id
+             ${laborListJoinsSql}
             ${laborBusinessIdJoinSql}
             ${relatedQuoteBusinessJoinSql}
-            WHERE ${keyedWhere}
-            ORDER BY ${orderBy}, l.id DESC
-            LIMIT $${listValues.length - 1} OFFSET $${listValues.length}`,
+            ORDER BY _p._ord`,
           listValues,
         ),
         loadListFacetCounts(pool, {
-          fromSql: laborFromSql, where: categoryWhere, values: categoryValues,
+          fromSql: laborFromSqlFor(`${categoryWhere} pq.labor_status ${Object.values(laborCategorySql).join(' ')}`), where: categoryWhere, values: categoryValues,
           statusSql: 'pq.labor_status', categories: laborCategorySql, category, status,
         }),
         loadSelectColumnFilterFields(pool, {
           fromSql: laborFromSql,
+          fromSqlFor: laborFromSqlFor,
           expressions: laborColumnFilterExpressions,
           columnFilters,
           baseConditions: facetConditions,
@@ -172,7 +184,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       const lastRow = rows.rows[0] && rows.rows[rows.rows.length - 1]
       const testTotal = await loadWorkspaceTestTotal(pool, {
         alias: 'pq', unionId: session.unionId, scope: request.query.scope,
-        conditions: categoryConditions, values: categoryValues, fromSql: laborFromSql,
+        conditions: categoryConditions, values: categoryValues, fromSql: laborFromSqlFor,
       })
       return {
         ...(testTotal === undefined ? {} : { testTotal }),
@@ -260,7 +272,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         const result = await loadListSelectionIds(pool, {
           idSql: 'c.id::text',
           cursorIdSql: 'c.id',
-          fromSql: contractFromSql,
+          fromSql: contractFromSqlFor(listWhere),
           whereSql: listWhere,
           values,
           afterId: request.query.afterId,
@@ -290,21 +302,28 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       }
       const [rows, counts, unassignedResult, columnFilterFields] = await Promise.all([
         pool.query<LaborQueryRow>(
-          `SELECT ${contractSelect},
+          `WITH paged_contracts AS (
+             SELECT c.id, ROW_NUMBER() OVER (ORDER BY ${orderBy}, c.id DESC) AS _ord
+               FROM ${contractFromSqlFor(`${keyedWhere} ${orderBy}`)}
+              WHERE ${keyedWhere}
+              ORDER BY ${orderBy}, c.id DESC
+              LIMIT $${listValues.length - 1} OFFSET $${listValues.length}
+           )
+           SELECT ${contractSelect},
                   ${laborListMaterialSql} AS list_material,
                   ${laborListStyleSql} AS list_style,
                   ${laborListRequirementsSql} AS list_production_requirements,
                   (${ownerConfirmedAtSql})::text AS owner_confirmed_at
-             FROM ${contractFromSql}
+             FROM supplier_contracts c
+             JOIN paged_contracts _p ON _p.id = c.id
+             ${contractListJoinsSql}
             ${contractBusinessIdJoinSql}
             ${relatedQuoteBusinessJoinSql}
-            WHERE ${keyedWhere}
-            ORDER BY ${orderBy}, c.id DESC
-            LIMIT $${listValues.length - 1} OFFSET $${listValues.length}`,
+            ORDER BY _p._ord`,
           listValues,
         ),
         loadListFacetCounts(pool, {
-          fromSql: contractFromSql, where: summaryWhere, values: summaryValues,
+          fromSql: contractFromSqlFor(`${summaryWhere} ${effectiveContractStatusSql} ${contractChangedSql} ${contractUnassignedPurchaserSql} ${contractVoidedSql}`), where: summaryWhere, values: summaryValues,
           statusSql: effectiveContractStatusSql,
           categories: { changed_total: contractChangedSql, unassigned_total: contractUnassignedPurchaserSql, voided_total: contractVoidedSql },
           category: category === 'changed' ? 'changed_total' : category === 'unassigned-purchaser' ? 'unassigned_total' : category === 'voided' ? 'voided_total' : '', status,
@@ -321,6 +340,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         ),
         loadSelectColumnFilterFields(pool, {
           fromSql: contractFromSql,
+          fromSqlFor: contractFromSqlFor,
           expressions: contractColumnFilterExpressions,
           columnFilters,
           baseConditions: facetConditions,
@@ -333,7 +353,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       const lastRow = rows.rows[0] && rows.rows[rows.rows.length - 1]
       const testTotal = await loadWorkspaceTestTotal(pool, {
         alias: 'pq', unionId: session.unionId, scope: request.query.scope,
-        conditions: summaryConditions, values: summaryValues, fromSql: contractFromSql,
+        conditions: summaryConditions, values: summaryValues, fromSql: contractFromSqlFor,
       })
       return {
         ...(testTotal === undefined ? {} : { testTotal }),
