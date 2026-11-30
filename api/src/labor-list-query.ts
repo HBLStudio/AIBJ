@@ -16,6 +16,7 @@ import { storedMaterialSql } from './stored-material-sql.js'
 import { CONTRACT_WORKSPACE_ENTERED_AT_FIELD } from './labor-fields.js'
 import { laborSupplierNotesSql } from './labor-list-supplier-notes.js'
 import { contractListDisplayStatusSql, contractListStatusOptions, contractVoidedAtSql } from './contract-void-status.js'
+import { normalizeContractStatusFilterValue } from '../../shared/contract-export-access.js'
 import { laborOrderQuantityNumericSql } from './labor-order-quantity.js'
 
 const laborTypeOptions = ['原始工费', '更新工费', '涨价工费'] as const
@@ -483,7 +484,9 @@ export function parseLaborColumnFilters(value: string | undefined) {
 }
 
 export function parseContractColumnFilters(value: string | undefined) {
-  return parseColumnFilters(value, contractColumnFilterFieldTypes)
+  return parseColumnFilters(value, contractColumnFilterFieldTypes)?.map((filter) => filter.field === 'contractStatus'
+    ? { ...filter, values: [...new Set(filter.values.map(normalizeContractStatusFilterValue))] }
+    : filter) ?? null
 }
 
 export function parseWorkspaceSearchTerms(value: string | undefined) {

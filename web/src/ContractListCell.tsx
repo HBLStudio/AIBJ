@@ -36,7 +36,7 @@ export function contractCell(field: string, record: ContractListRecord) {
   if (field === 'quantity') return record.quantity || '未填写'
   if (field === 'finalPrice') return formatLaborAmount(record.finalPrice, 3)
   if (field === 'finalPlateFee') return formatLaborAmount(record.finalPlateFee)
-  if (field === 'contractStatus') return <StatusBadge>{displayContractStatus(record.contractStatus)}</StatusBadge>
+  if (field === 'contractStatus') return <StatusBadge status={record.contractStatus ?? '未下发'}>{displayContractStatus(record.contractStatus)}</StatusBadge>
   if (field === 'ownerConfirmedAt') return formatBeijingDateTime(record.ownerConfirmedAt) || '—'
   if (field === 'exportedAt') return formatBeijingDateTime(record.exportedAt) || '—'
   if (field === 'voidedAt') return formatBeijingDateTime(record.voidedAt) || '—'

@@ -1,5 +1,6 @@
 import { effectiveContractStatusSql } from './labor-workspace-access.js'
 import { contractFinalAmountChangedSql } from './contract-history.js'
+import { contractReissuedSql } from './contract-void-status.js'
 
 export const contractUnassignedPurchaserSql = "NULLIF(BTRIM(pq.purchaser_union_id), '') IS NULL"
 
@@ -11,11 +12,7 @@ export const contractChangedSql = `(${effectiveContractStatusSql} = '已变更'
      WHERE change_save.labor_fee_confirmation_id = l.id
        AND ${contractFinalAmountChangedSql('change_save')}
   )
-  OR EXISTS (
-    SELECT 1 FROM contract_export_items change_export
-     WHERE change_export.contract_id = c.id
-       AND change_export.previous_status = '已变更'
-  )
+  OR ${contractReissuedSql}
   OR EXISTS (
     SELECT 1 FROM audit_logs change_audit
      WHERE change_audit.entity_type = 'labor_fee_confirmation'

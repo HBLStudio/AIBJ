@@ -19,7 +19,7 @@ async function requestContracts(query: string, role = 'super_admin') {
         const selected = sql.includes('SELECT status, changed_total AS in_category') ? 'changed' : sql.includes('SELECT status, unassigned_total AS in_category') ? 'unassigned' : ''
         return { rows: [
           { status: '未下发', in_category: selected !== 'changed', total: 2, changed_total: 0, unassigned_total: 2 },
-          { status: '已下发', in_category: true, total: selected === 'unassigned' ? 1 : 2, changed_total: 2, unassigned_total: 1 },
+          { status: '已变更已下发', in_category: true, total: selected === 'unassigned' ? 1 : 2, changed_total: 2, unassigned_total: 1 },
           { status: '已下发', in_category: !selected, total: selected === 'unassigned' ? 4 : 3, changed_total: 0, unassigned_total: 0 },
           { status: '已变更', in_category: selected !== 'unassigned', total: 1, changed_total: 1, unassigned_total: 0 },
           { status: '已撤回', in_category: selected !== 'unassigned', total: 1, changed_total: 1, unassigned_total: 0 },
@@ -47,8 +47,8 @@ test('contract change category counts include reissued and withdrawn contracts i
     const { response, captured } = await requestContracts(query)
     assert.equal(response.statusCode, 200, response.body)
     const expectedByStatus = query.includes('category=changed')
-      ? { 已下发: 2, 已变更: 1, 已撤回: 1 }
-      : { 未下发: 2, 已下发: 5, 已变更: 1, 已撤回: 1 }
+      ? { 已变更已下发: 2, 已变更: 1, 已撤回: 1 }
+      : { 未下发: 2, 已下发: 3, 已变更已下发: 2, 已变更: 1, 已撤回: 1 }
     assert.deepEqual(response.json().summary, {
       total: 9, byStatus: expectedByStatus, byCategory: { changed: 4, unassignedPurchaser: 3, voided: 0 },
     })

@@ -80,6 +80,14 @@ test('operation records reject actions without an explicit business label', () =
   }), /操作记录未登记业务动作：unrecognized\.action/)
 })
 
+test('contract history distinguishes actual issue from earlier downloads', () => {
+  for (const [before, label] of [['未下发', '下发供应商（导出文件）'], ['已变更', '下发供应商（导出文件）'], ['已下发', '导出供应商合同']]) {
+    const record = mapOperationRecord({ id: 'contract-operation', action: 'contract.export', actor_name: '采购员', actor_union_id: null,
+      before_value: { status: before }, after_value: { status: '已下发' }, created_at: '2026-11-30T08:00:00.000Z' })
+    assert.equal(record.label, label)
+  }
+})
+
 test('quote ownership and scope corrections remain readable as maintenance records', () => {
   const actions = [
     ['quote.salesperson.reassign', '转交报价业务员'],

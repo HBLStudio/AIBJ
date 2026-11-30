@@ -1,7 +1,7 @@
 import type { Pool } from 'pg'
 import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
-import { contractExportDenial } from '../../shared/contract-export-access.js'
+import { contractExportDenial, type ContractFileOperation } from '../../shared/contract-export-access.js'
 import { loadContractExportFollowerNames } from './contract-export-people.js'
 import { contractCanExport, contractJobRoles, loadVisibleContractRows, resolveContractRowsByRequestIds } from './contract-access.js'
 import type { LaborQueryRow } from './labor-workspace-access.js'
@@ -15,7 +15,7 @@ import { createPurchaseWorkbook } from './purchase-export-workbook.js'
 import { createUnifiedSupplierContractWorkbook } from './unified-contract-export-workbook.js'
 import { toContractExportRecord, toPurchaseExportRecord } from './contract-export-mapping.js'
 import { loadExportImage } from './contract-export-media.js'
-import { persistAndIssueContractExport } from './contract-export-commit.js'
+import { finalizeContractExport } from './contract-export-commit.js'
 import { ContractExportError } from './contract-export-errors.js'
 export { ContractExportError } from './contract-export-errors.js'
 export { toContractExportRecord, toPurchaseExportRecord } from './contract-export-mapping.js'
@@ -60,6 +60,7 @@ export async function exportSupplierContracts(
     unionId: string
     userId: string
     actingAsRole?: string | null
+    operation?: ContractFileOperation
     createWorkbook?: typeof createSupplierContractWorkbook
     createPurchaseWorkbook?: typeof createPurchaseWorkbook
     createUnifiedWorkbook?: typeof createUnifiedSupplierContractWorkbook
@@ -68,6 +69,7 @@ export async function exportSupplierContracts(
 ) {
   if (!contractCanExport(input.roles)) throw new ContractExportError('contract_export_forbidden', 403)
   input = { ...input, roles: contractJobRoles(input.roles) }
+  const operation = input.operation ?? 'export'
   const ids = [...new Set(input.recordIds.map((id) => id.trim()).filter(Boolean))]
   if (!ids.length) throw new ContractExportError('contract_export_empty', 400)
   if (ids.length > MAX_CONTRACT_EXPORT_RECORDS) throw new ContractExportError('contract_export_too_many', 400)
@@ -75,7 +77,7 @@ export async function exportSupplierContracts(
   const resolved = resolveContractRowsByRequestIds(visible, ids)
   if (!resolved) throw new ContractExportError('contract_export_record_forbidden', 403)
   for (const row of resolved) {
-    const denial = contractExportDenial(row.labor_status, row.contract_status)
+    const denial = contractExportDenial(row.labor_status, row.contract_status, operation)
     if (denial) throw new ContractExportError(denial, 403)
   }
   if (resolved.some((row) => !String(payloadFieldText(payloadFields(row.fields).修改供应商) || row.supplier_name || '').trim())) {
@@ -127,7 +129,7 @@ export async function exportSupplierContracts(
       createPurchaseWorkbook: input.createPurchaseWorkbook,
     },
   )
-  const issuedProductionRecordIds = await persistAndIssueContractExport(pool, config, input, resolved, workbook, exportedAt)
+  const issuedProductionRecordIds = await finalizeContractExport(pool, config, input, resolved, workbook, exportedAt, operation)
   // The transaction connection is returned before notification code uses the pool.
   for (const productionRecordId of issuedProductionRecordIds) {
     await notifyProductionProcurementOrdered(pool, config, {

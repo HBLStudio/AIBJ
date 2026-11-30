@@ -5,7 +5,7 @@ import type { AppConfig } from '../../shared/config.js'
 import { getSessionUser } from './feishu-auth.js'
 import { applyContractVisibility } from './contract-access.js'
 import { contractChangedSql, contractUnassignedPurchaserSql } from './contract-list-category.js'
-import { contractListStatusSql as effectiveContractStatusSql, contractVoidedSql } from './contract-void-status.js'
+import { contractWorkspaceStatusSql as effectiveContractStatusSql, contractVoidedSql } from './contract-void-status.js'
 import { testRecordListSql, testRecordScopeError } from './test-record-scope.js'
 import { loadWorkspaceTestTotal } from './workspace-test-record-count.js'
 import {
@@ -327,6 +327,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
               LIMIT $${listValues.length - 1} OFFSET $${listValues.length}
            )
            SELECT ${contractSelect},
+                  (${effectiveContractStatusSql}) AS workspace_contract_status,
                   ${laborListMaterialSql} AS list_material,
                   ${laborListStyleSql} AS list_style,
                   ${laborListRequirementsSql} AS list_production_requirements,
@@ -374,7 +375,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       })
       return {
         ...(testTotal === undefined ? {} : { testTotal }),
-        records: rows.rows.map(mapContractList),
+        records: rows.rows.map((row) => mapContractList(row, row.workspace_contract_status)),
         canIssueContracts: roles.has('super_admin') || roles.has('purchaser'),
         canViewUnassignedPurchaser,
         total,

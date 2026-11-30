@@ -474,7 +474,7 @@ test('export writes Excel before the database transaction and registers /export 
   const relatedLoad = source.indexOf('await loadRelatedQuotes(')
   const notesLoad = source.indexOf('await loadContractExportSupplierNotes(')
   const workbookCall = source.indexOf('await (input.createUnifiedWorkbook ?? createUnifiedSupplierContractWorkbook)')
-  const begin = source.indexOf('await persistAndIssueContractExport(')
+  const begin = source.indexOf('await finalizeContractExport(')
   assert.ok(relatedLoad >= 0 && relatedLoad < notesLoad && notesLoad < workbookCall && workbookCall < begin)
   const mapping = fs.readFileSync(new URL('./contract-export-mapping.ts', import.meta.url), 'utf8')
   const commit = fs.readFileSync(new URL('./contract-export-commit.ts', import.meta.url), 'utf8')

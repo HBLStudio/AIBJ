@@ -2,10 +2,11 @@ import { expect, test, type Page } from '@playwright/test'
 
 async function mockContracts(page: Page) {
   const requests: URL[] = []
+  const fileRequests: Array<{ action: string; recordIds: string[] }> = []
   let failCategory = false
   const records = [
     { id: 'pending', contractStatus: '已变更', changed: true },
-    { id: 'reissued', contractStatus: '已下发', changed: true },
+    { id: 'reissued', contractStatus: '已变更已下发', changed: true },
     { id: 'withdrawn', contractStatus: '已撤回', changed: true },
     { id: 'unchanged', contractStatus: '已下发', changed: false },
   ].map((record) => ({
@@ -22,6 +23,20 @@ async function mockContracts(page: Page) {
       roles: [{ code: 'purchaser', name: '采购员' }],
     } } })
     if (url.pathname === '/api/quotes/events') return route.fulfill({ contentType: 'text/event-stream', body: '' })
+    const action = url.pathname.split('/').at(-1) ?? ''
+    if (['export-file', 'issue'].includes(action)) {
+      const { recordIds } = route.request().postDataJSON() as { recordIds: string[] }
+      fileRequests.push({ action, recordIds })
+      if (action === 'issue') {
+        const selection = records.filter(record => recordIds.includes(record.id))
+        if (selection.length !== recordIds.length || selection.some(record => !['未下发', '已变更'].includes(record.contractStatus))) {
+          return route.fulfill({ status: 403, json: { error: 'contract_issue_status_forbidden' } })
+        }
+        for (const record of selection) record.contractStatus = record.changed ? '已变更已下发' : '已下发'
+      }
+      return route.fulfill({ contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        headers: { 'content-disposition': 'attachment; filename=contract.xlsx' }, body: Buffer.from('xlsx') })
+    }
     if (url.pathname === '/api/supplier-contracts') {
       requests.push(url)
       if (failCategory && url.searchParams.get('category') === 'changed') {
@@ -32,15 +47,58 @@ async function mockContracts(page: Page) {
         && (!url.searchParams.get('status') || record.contractStatus === url.searchParams.get('status')),
       )
       return route.fulfill({ json: {
+        canIssueContracts: true,
         records: selected, total: selected.length, page: Number(url.searchParams.get('page') || 1), pageSize: 10,
-        summary: { total: 4, byStatus: { 已变更: 1, 已下发: 2, 已撤回: 1 }, byCategory: { changed: 3 } },
+        summary: { total: 4, byStatus: records.reduce<Record<string, number>>((counts, record) => {
+          counts[record.contractStatus] = (counts[record.contractStatus] ?? 0) + 1
+          return counts
+        }, {}), byCategory: { changed: 3 } },
         columnFilterFields: [],
       } })
     }
     return route.fulfill({ json: { users: [], notifications: [], unreadCount: 0, records: [] } })
   })
-  return { requests, failNextCategory: () => { failCategory = true }, recover: () => { failCategory = false } }
+  return { requests, fileRequests, failNextCategory: () => { failCategory = true }, recover: () => { failCategory = false } }
 }
+
+test('contract download and issue are separate and reissue moves to its own tab', async ({ page }) => {
+  const { fileRequests } = await mockContracts(page)
+  await page.goto('/supplier-contracts')
+  const bar = page.getByRole('region', { name: '合同工作台分类筛选' })
+  const issue = page.getByRole('button', { name: '下发供应商（导出文件）', exact: true })
+  const download = page.getByRole('button', { name: '导出合同（不变更状态）', exact: true })
+  const select = (id: string) => page.getByRole('checkbox', { name: `选择合同记录 ${id}`, exact: true })
+  await expect(issue).toBeDisabled()
+  await expect(download).toBeDisabled()
+  const issueBox = (await issue.boundingBox())!
+  const downloadBox = (await download.boundingBox())!
+  expect(issueBox.x + issueBox.width).toBeLessThan(downloadBox.x)
+  expect(issueBox.y).toBe(downloadBox.y)
+  await expect(issue).toHaveClass(/bg-brand/)
+  await expect(download).toHaveClass(/border-border-strong/)
+  await select('reissued').check()
+  await expect(issue).toBeDisabled()
+  await expect(download).toBeEnabled()
+  await select('pending').check()
+  await expect(issue).toBeDisabled()
+  await select('reissued').uncheck()
+  await expect(issue).toBeEnabled()
+  const downloadEvent = page.waitForEvent('download')
+  await download.click()
+  expect((await downloadEvent).suggestedFilename()).toBe('contract.xlsx')
+  await expect(select('pending')).toBeChecked()
+  await expect(bar.getByRole('button', { name: /^已变更未下发 1$/ })).toBeVisible()
+  const issueEvent = page.waitForEvent('download')
+  await issue.click()
+  expect((await issueEvent).suggestedFilename()).toBe('contract.xlsx')
+  expect(fileRequests).toEqual([{ action: 'export-file', recordIds: ['pending'] }, { action: 'issue', recordIds: ['pending'] }])
+  await bar.getByRole('button', { name: /^已变更已下发 2$/ }).click()
+  await expect(select('pending')).toBeVisible()
+  await expect(select('reissued')).toBeVisible()
+  await expect(select('unchanged')).toHaveCount(0)
+  await expect(page.locator('[data-status="已变更已下发"]')).toHaveCount(2)
+  await page.screenshot({ path: test.info().outputPath('contract-separated-actions.png'), fullPage: true })
+})
 
 test('contract change category keeps reissued and withdrawn records and survives refresh', async ({ page }) => {
   const { requests } = await mockContracts(page)

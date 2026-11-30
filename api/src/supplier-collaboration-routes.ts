@@ -47,6 +47,7 @@ export async function registerSupplierCollaborationRoutes(
   const versioned = config.SUPPLIER_COLLABORATION_SNAPSHOT_V2 === 'true'
   const reviewImageInput = (loaded: NonNullable<Awaited<ReturnType<typeof loadCollaborationContractData>>>) => ({
     production: loaded.row.collaboration_production,
+    contract: loaded.row,
     otherRefs: collectCollaborationAttachmentRefs(loaded.row, loaded.related, loaded.notes?.images ?? [])
       .filter(item => item.category === '供应商备注' || item.category === '包装' || item.category === 'LOGO'),
   })

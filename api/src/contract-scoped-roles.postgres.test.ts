@@ -14,7 +14,7 @@ import { laborConfirmedAmountSql, laborFinalPlateFeeSql } from './labor-list-que
 import { TEST_RECORD_OWNER_FIELD, TEST_RECORD_OWNER_UNION_ID } from '../../shared/test-records.js'
 import { setTimeout as delay } from 'node:timers/promises'
 import { applyLaborAction } from './labor-actions.js'
-import { persistAndIssueContractExport } from './contract-export-commit.js'
+import { finalizeContractExport } from './contract-export-commit.js'
 import { increaseLaborFee } from './labor-increase.js'
 
 const connectionString = process.env.TEST_DATABASE_URL
@@ -154,9 +154,9 @@ test('isolated PostgreSQL contract-only editor persists source values, protects 
       await assert.rejects(() => whileWaiting('production_quotes', async () => kind === 'labor'
         ? applyLaborAction(pool, { ...current, id: id(4) }, { ...session, name: '合同编辑' }, 'urgent', '', { roles: ['quoter', 'workspace_reader'] })
         : kind === 'increase' ? increaseLaborFee(pool, { ...current, id: id(4) }, session, ['quoter', 'workspace_reader'])
-          : persistAndIssueContractExport(pool, config,
+          : finalizeContractExport(pool, config,
           { ...session, roles: new Set(['purchaser', 'workspace_reader']) }, [current],
-          { buffer: Buffer.from('isolated contract'), fileName: 'isolated.xlsx' }, new Date()),
+          { buffer: Buffer.from('isolated contract'), fileName: 'isolated.xlsx' }, new Date(), 'issue'),
       () => blocker.query('UPDATE role_assignments SET is_active=false WHERE role_id=$1', [jobId])),
       new RegExp(kind === 'contract' ? 'contract_export_forbidden' : 'labor_action_forbidden'))
       assert.deepEqual((await db.query('SELECT labor_status, contract_status FROM production_quotes')).rows[0], before)

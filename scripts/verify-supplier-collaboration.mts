@@ -210,6 +210,25 @@ try {
     await dispatchSupplierCollaborationOutbox(pool, collaboration, pretendPeer)
     assert.deepEqual(sequences, [1, 2])
   }
+  const historicalQuoteId = randomUUID()
+  const historicalContractId = randomUUID()
+  await pool.query(`INSERT INTO production_quotes(id,source_base_token,source_table_id,payload,production_order_id,purchaser_union_id,supplier_name,labor_status,contract_status)
+    VALUES($1,'isolated','local',$2,$3,$4,$5,'审核通过','已下发')`, [historicalQuoteId, {
+    fields: { 产品图: [{ asset_id: productId }], CAD图: [{ asset_id: assetId }] },
+  }, productionId, buyer, supplier])
+  await pool.query("INSERT INTO supplier_contracts(id,production_quote_id,status,payload,supplier_name) VALUES($1,$2,'已下发','{}',$3)",
+    [historicalContractId, historicalQuoteId, supplier])
+  const historicalReview = await app.inject({ url: `${base}/review/${historicalContractId}`, headers: auth })
+  assert.equal(historicalReview.statusCode, 200, historicalReview.body)
+  const historicalAttachments = historicalReview.json().attachments
+  assert.deepEqual(historicalAttachments.map(item => [item.category, item.sourceDigest]), [['产品', sha256Hex(product)], ['最终确认', sha256Hex(bmp)]])
+  const historical = await app.inject({ method: 'POST', url: `${base}/redeliveries`, headers: auth, payload: {
+    contractId: historicalContractId, mode: 'backfill', expectedSequence: 0, reason: '核对历史 CAD 图', supplierCode: roster.supplier_code,
+    approvedImages: historicalAttachments.map(item => ({ attachmentId: item.attachmentId, sourceDigest: item.sourceDigest })),
+  } })
+  assert.equal(historical.statusCode, 200, historical.body)
+  const historicalManifest = historical.json().payload.合同快照.附件清单
+  assert.deepEqual(historicalManifest.map(item => [item.分类, item.内容摘要]), [['产品', sha256Hex(product)], ['最终确认', sha256Hex(preview.rawPayload)]])
   console.log('Protected review, atomic backfill, stable signed attachment, and ordered dispatch passed')
 } finally {
   await app.close()

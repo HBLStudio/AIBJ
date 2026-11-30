@@ -20,6 +20,7 @@ export type QueueRow = {
   labor_type: string | null
   labor_status: string | null
   contract_status: string | null
+  workspace_contract_status?: string
   quoter_union_id: string | null
   quoter_name: string | null
   purchaser_union_id: string | null
@@ -61,7 +62,7 @@ export const MAX_ROWS = 200
 export const MAX_RECORD_ID_LENGTH = 200
 export const MAX_IMAGE_TOKEN_LENGTH = 500
 export const laborStatuses = new Set(['报价处理', '老板审核', '审核通过', '退回报价', '退回跟单'])
-export const contractStatuses = new Set(['未下发', '已下发', '已变更', '已撤回', '已作废'])
+export const contractStatuses = new Set(['未下发', '已下发', '已变更', '已变更已下发', '已撤回', '已作废'])
 export const effectiveContractStatusSql = `COALESCE(NULLIF(BTRIM(pq.contract_status), ''), '未下发')`
 export const CONTRACT_WORKSPACE_VISIBLE_SQL = `(pq.labor_status = '审核通过' OR (pq.labor_status = '老板审核' AND pq.contract_status = '已撤回'))`
 export const effectiveLaborTypeSql = `COALESCE(NULLIF(BTRIM(pq.labor_type), ''), '原始工费')`

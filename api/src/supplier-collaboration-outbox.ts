@@ -344,7 +344,7 @@ export async function enqueueSupplierCollaborationEvent(
     : undefined
   const imageData = versioned && input.config
     ? await versionCollaborationImages(client, input.config, {
-      contractId: row.id, supplierCode: row.supplier_code, scope, production: row.collaboration_production,
+      contractId: row.id, supplierCode: row.supplier_code, scope, production: row.collaboration_production, contract: row,
       previous: previous?.图片栏状态, approvals: input.imageApprovals, actorId: input.actorId,
       otherRefs: attachmentRefs.filter(item => item.category === '供应商备注' || item.category === '包装' || item.category === 'LOGO'),
     })

@@ -5,6 +5,7 @@ import type { AppConfig } from '../../shared/config.js'
 import { loadExportImage } from './contract-export-media.js'
 import type { ContractExportImageRef } from './contract-export-workbook.js'
 import { laborImageAttachmentRefs } from './labor-image-download-context.js'
+import type { LaborQueryRow } from './labor-workspace-access.js'
 import { decodeLaborListExportBmp } from './labor-list-export-bmp.js'
 import { payloadFields } from './new-quote-fields.js'
 import type { CollaborationAttachment, CollaborationEventPayload, CollaborationImageColumns, CollaborationImageStatus } from './supplier-collaboration-snapshot.js'
@@ -24,34 +25,49 @@ function slot(payload: Record<string, unknown>, key: string, legacyKeys: string[
   return Object.hasOwn(payload, key) ? payload[key] : ownValue(payloadFields(payload), legacyKeys)
 }
 
-export function collaborationImageSources(payload: unknown) {
+type CollaborationImageContract = Pick<LaborQueryRow, 'fields' | 'production_source_origin' | 'legacy_labor_id'
+  | 'feishu_record_id' | 'source_base_token' | 'source_table_id'>
+
+export function collaborationImageSources(payload: unknown, contract: CollaborationImageContract) {
   const production = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload as Record<string, unknown> : {}
+  const fields = payloadFields(contract.fields)
+  if (contract.production_source_origin !== 'local_production_order' || contract.legacy_labor_id) {
+    return {
+      产品图: { value: fields.产品图, refs: laborImageAttachmentRefs(fields.产品图, contract, '产品图') },
+      最终确认图片: { value: fields.CAD图, refs: laborImageAttachmentRefs(fields.CAD图, contract, 'CAD图') },
+    }
+  }
   const finalFromCad = production.designSourceSync === true || production.finalConfirmationFromCad === true
+  const product = slot(production, 'productImages', ['产品图片', '产品图'])
+  const final = finalFromCad
+    ? slot(production, 'cadImages', ['CAD图'])
+    : slot(production, 'finalConfirmationImages', ['finalConfirmationImages', '最终确认图片'])
+  const productRefs = laborImageAttachmentRefs(fields.产品图, contract, '产品图')
   return {
-    产品图: slot(production, 'productImages', ['产品图片', '产品图']),
-    最终确认图片: finalFromCad
-      ? slot(production, 'cadImages', ['CAD图'])
-      : slot(production, 'finalConfirmationImages', ['finalConfirmationImages', '最终确认图片']),
+    产品图: { value: product, refs: laborImageAttachmentRefs(product).map(ref => productRefs.find(candidate =>
+      candidate.fileToken === ref.fileToken && candidate.assetId === ref.assetId && Boolean(candidate.extra)) ?? ref) },
+    最终确认图片: { value: final, refs: laborImageAttachmentRefs(final) },
   }
 }
 
-function imageRefs(production: unknown) {
-  const sources = collaborationImageSources(production)
+function imageRefs(input: CollaborationImageReviewInput) {
+  const sources = collaborationImageSources(input.production, input.contract)
   return [
-    ...laborImageAttachmentRefs(sources.产品图).map(ref => ({ ref, category: '产品' as const })),
-    ...laborImageAttachmentRefs(sources.最终确认图片).map(ref => ({ ref, category: '最终确认' as const })),
+    ...sources.产品图.refs.map(ref => ({ ref, category: '产品' as const })),
+    ...sources.最终确认图片.refs.map(ref => ({ ref, category: '最终确认' as const })),
   ]
 }
 
 type CollaborationImageReviewInput = {
   production: unknown
+  contract: CollaborationImageContract
   otherRefs: { category: CollaborationAttachment['分类']; ref: ContractExportImageRef }[]
 }
 
 function reviewRefs(input: CollaborationImageReviewInput) {
   const seen = new Set<string>()
   const candidates: { attachmentId: string; ref: ContractExportImageRef; category: CollaborationAttachment['分类'] }[] = []
-  for (const { ref, category } of [...imageRefs(input.production), ...input.otherRefs]) {
+  for (const { ref, category } of [...imageRefs(input), ...input.otherRefs]) {
     const attachmentId = attachmentKey(ref, category)
     if (seen.has(attachmentId) || seen.size >= 30) continue
     seen.add(attachmentId)
@@ -103,12 +119,10 @@ export async function versionCollaborationImages(client: PoolClient, config: App
   contractId: string
   supplierCode: string | null | undefined
   scope: Scope
-  production: unknown
-  otherRefs: { category: CollaborationAttachment['分类']; ref: ContractExportImageRef }[]
   previous?: CollaborationImageColumns
   approvals?: CollaborationImageApproval[]
   actorId?: string
-}, loadImage = loadExportImage) {
+} & CollaborationImageReviewInput, loadImage = loadExportImage) {
   const attachments: CollaborationAttachment[] = []
   const imageColumns: CollaborationImageColumns = { 产品图: '未填写', 最终确认图片: '未填写' }
   const approved = new Set(input.approvals?.map(item => `${item.attachmentId}:${item.sourceDigest}`))
@@ -157,9 +171,10 @@ export async function versionCollaborationImages(client: PoolClient, config: App
     stamped.set(attachmentId, true)
     return true
   }
-  for (const [column, source] of Object.entries(collaborationImageSources(input.production)) as [ImageColumn, unknown][]) {
+  const sources = collaborationImageSources(input.production, input.contract)
+  for (const column of Object.keys(sources) as ImageColumn[]) {
     const category = column === '产品图' ? '产品' : '最终确认'
-    const refs = laborImageAttachmentRefs(source)
+    const { value: source, refs } = sources[column]
     if (!refs.length) {
       const previous = input.previous?.[column]
       if (Array.isArray(source) && source.length) imageColumns[column] = '待补'

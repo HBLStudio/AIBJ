@@ -259,13 +259,16 @@ test('contract export stays disabled after withdrawal until boss reapproval', as
     status: 200, contentType: 'application/json',
     body: JSON.stringify({
       records: [{ ...contractRecord, laborStatus, contractStatus }],
+      canIssueContracts: true,
       summary: { total: 1, byStatus: { [contractStatus]: 1 } }, total: 1,
     }),
   }))
   await page.goto('/supplier-contracts')
   await page.getByRole('checkbox', { name: '选择合同记录 e2e-contract-001', exact: true }).check()
-  const exportButton = page.getByRole('button', { name: '导出供应商合同', exact: true })
+  const exportButton = page.getByRole('button', { name: '导出合同（不变更状态）', exact: true })
+  const issueButton = page.getByRole('button', { name: '下发供应商（导出文件）', exact: true })
   await expect(exportButton).toBeDisabled()
+  await expect(issueButton).toBeDisabled()
   await expect(exportButton).toHaveAttribute('title', '老板已撤回审批，需等待老板再次审核通过后才能导出下发合同。')
   await expect(page.getByRole('button', { name: '撤回合同' })).toHaveCount(0)
   await page.screenshot({ path: `.tmp/contract-withdrawn-export-disabled-${testInfo.project.name}.png`, fullPage: true })
@@ -276,4 +279,5 @@ test('contract export stays disabled after withdrawal until boss reapproval', as
   const selection = page.getByRole('checkbox', { name: '选择合同记录 e2e-contract-001', exact: true })
   await selection.check()
   await expect(exportButton).toBeEnabled()
+  await expect(issueButton).toBeEnabled()
 })

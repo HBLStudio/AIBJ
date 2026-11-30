@@ -27,6 +27,7 @@ const statusBadgeTones: Record<string, StatusTone> = {
   未下发: reviewTone,
   已下发: successTone,
   已变更: startTone,
+  已变更已下发: successTone,
   已撤回: warningTone,
   待提交CAD: reviewTone,
   待确认CAD: reviewTone,

@@ -338,14 +338,17 @@ export function mapOperationRecord(row: {
   created_at: Date | string
 }) {
   const derivedKind = operationKind(row.action)
+  const beforeStatus = row.before_value?.status
+  const afterStatus = row.after_value?.status
+  const issued = row.action === 'contract.export' && afterStatus === '已下发' && (beforeStatus === '未下发' || beforeStatus === '已变更')
   return {
     id: row.id,
     kind: derivedKind === 'maintenance' ? 'maintenance' : row.kind ?? derivedKind,
     action: row.action,
-    label: operationLabel(row.action),
+    label: issued ? '下发供应商（导出文件）' : operationLabel(row.action),
     actorName: row.actor_name ?? '系统',
     actorUnionId: row.actor_union_id,
-    ...operationStatusChange(row.before_value?.status, row.after_value?.status),
+    ...operationStatusChange(beforeStatus, afterStatus),
     reason: operationReason(row.action, row.after_value?.reason),
     sourceRecordId: operationSourceRecordId(row.after_value),
     createdAt: row.created_at,

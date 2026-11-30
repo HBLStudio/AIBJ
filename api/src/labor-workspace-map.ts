@@ -166,13 +166,13 @@ export function effectiveLaborType(value: string | null | undefined) {
   return value?.trim() || '原始工费'
 }
 
-export function mapContractList(row: LaborQueryRow) {
+export function mapContractList(row: LaborQueryRow, workspaceStatus = row.contract_status) {
   const fields = payloadFields(row.fields)
   return {
     ...mapLaborList(row, '/api/supplier-contracts'),
     supplierCode: row.supplier_code ?? null,
     laborType: effectiveLaborType(row.labor_type),
-    contractStatus: effectiveContractStatus(row.contract_status),
+    contractStatus: effectiveContractStatus(workspaceStatus),
     finalPrice: numericOrNull(row.final_price) ?? payloadNumber(laborConfirmationFallback(fields, '最终价格')),
     finalPlateFee: row.legacy_labor_id ? numericOrNull(row.final_plate_fee) : numericOrNull(row.final_plate_fee) ?? payloadNumber(laborConfirmationFallback(fields, '最终版费')),
     ownerConfirmedAt: row.owner_confirmed_at instanceof Date

@@ -5,16 +5,16 @@ import { ContractReadOnlyTable } from './ContractReadOnlyTable'
 import { useContractTableColumns } from './useContractTableColumns'
 import { useProductionColumnNavigation } from './useProductionColumnNavigation'
 import { useWorkspaceListRequest } from './useWorkspaceListRequest'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { openAppRecord } from './openAppTab'
 import { useListPageVerticalScroll, useOpenRecordsInNewTab, useWorkspaceListDensity } from './operationSettings'
 import { workspaceListRowHeight } from './workspaceListDensity'
-import { Ban, CheckCircle2, CircleAlert, Clock3, FileOutput, FileText, History, Undo2, UserRoundX } from 'lucide-react'
+import { Ban, CheckCircle2, CircleAlert, Clock3, FileOutput, FileText, History, Send, Undo2, UserRoundX } from 'lucide-react'
 import { UiButton } from './UiButton'
 import { workspaceRefreshMessage } from './workspaceRefreshMessage'
-import { contractExportDenial } from '../../shared/contract-export-access'
-import { ApiError, requestBlob } from './apiClient'
+import { contractExportDenial, normalizeContractStatusFilterValue, type ContractFileOperation } from '../../shared/contract-export-access'
+import { ApiError, RequestConnectionError, RequestTimeoutError, requestBlob } from './apiClient'
 import { downloadBlob } from './downloadFile'
 import {
   MAX_CONTRACT_EXPORT_RECORDS,
@@ -101,7 +101,9 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   const { scope } = testScope
   const columns = useContractTableColumns()
   const { order: columnOrder, visible: visibleFieldIds, frozen: frozenFieldIds } = columns
-  const [filters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
+  const [filters, setFilters] = useState<WorkspaceColumnFilter[]>(() => initialListView.filters.map((filter) => filter.field === 'contractStatus'
+    ? { ...filter, values: [...new Set(filter.values.map(normalizeContractStatusFilterValue))] }
+    : filter))
   const [filterLogic, setFilterLogic] = useState<WorkspaceFilterLogic>(initialListView.filterLogic ?? 'and')
   const [sorts, setSorts] = useState<WorkspaceSortRule[]>(() => initialListView.sorts ?? (initialListView.sort ? [initialListView.sort] : []))
   const [filterInteractionMode] = useWorkspaceFilterInteractionMode()
@@ -130,7 +132,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   const columnFilterFields = useMemo(() => resultUrl === listUrl ? storedColumnFilterFields : [], [resultUrl, listUrl, storedColumnFilterFields])
   const summary = resultUrl === listUrl ? storedSummary : { total: 0, byStatus: {} as Record<string, number>, byCategory: undefined }
   const total = resultUrl === listUrl ? storedTotal : 0
-  const load = useWorkspaceListRequest<QueueResponse>({
+  useWorkspaceListRequest<QueueResponse>({
     supplierRosterUpdates: true,
     url: listUrl, reloadKey: listReloadKey, setLoading, setError,
     errorMessage: '合同下单队列暂时不可用，请稍后重试。',
@@ -174,44 +176,61 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
     selectedIds,
     setSelectedIds,
   })
+  const activeFileOperation = useRef(false)
+  const [fileOperationBusy, setFileOperationBusy] = useState(false)
   const exportTooMany = selectedIds.size > MAX_CONTRACT_EXPORT_RECORDS
-  const exportDenial = records.filter((record) => selectedIds.has(record.id))
-    .map((record) => contractExportDenial(record.laborStatus, record.contractStatus)).find(Boolean)
-  const exportDisabledReason = exportDenial
-    ? readableApiError(new ApiError(exportDenial, 403, exportDenial, null), '所选合同当前不能导出。') : undefined
-  const canExport = canIssueContracts && selectedIds.size > 0 && !exportTooMany && !exportDenial
+  const selectedRecords = records.filter((record) => selectedIds.has(record.id))
+  const disabledReason = (operation: ContractFileOperation) => {
+    const denial = selectedRecords.map((record) => contractExportDenial(record.laborStatus, record.contractStatus, operation)).find(Boolean)
+    return denial ? readableApiError(new ApiError(denial, 403, denial, null), '所选合同当前不能办理。') : undefined
+  }
+  const exportDisabledReason = disabledReason('export')
+  const issueDisabledReason = disabledReason('issue')
+  const canGenerateFile = canIssueContracts && selectedIds.size > 0 && !exportTooMany && !fileOperationBusy
   const toggleOne = (id: string) => setSelectedIds((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const openDetail = (recordId: string) => {
     persistNow()
     openAppRecord(`/supplier-contracts/${encodeURIComponent(recordId)}`, navigate, openInNewTab)
   }
-  const runExport = () => {
-    if (!canIssueContracts || !selectedIds.size) return
-    if (exportDenial) {
-      setError(exportDisabledReason ?? '所选合同当前不能导出。')
-      return
-    }
-    if (selectedIds.size > MAX_CONTRACT_EXPORT_RECORDS) {
-      setError(`一次最多导出 ${MAX_CONTRACT_EXPORT_RECORDS} 条合同。`)
-      return
-    }
+  const runFileOperation = (operation: ContractFileOperation) => {
+    const issue = operation === 'issue'
+    if (!canGenerateFile || activeFileOperation.current || (issue ? issueDisabledReason : exportDisabledReason)) return
     const ids = [...selectedIds]
+    activeFileOperation.current = true
+    setFileOperationBusy(true)
     startOperation({
-      label: `导出供应商合同（${ids.length} 条）`,
+      label: `${issue ? '下发供应商' : '导出合同'}（${ids.length} 条）`,
+      successDetail: issue ? '已更新合同状态并导出文件。' : '已导出文件，合同状态未变更。',
       recordIds: ids,
       entityPath: 'supplier-contracts',
       execute: async ({ setStage }) => {
-        setStage('process')
-        const result = await requestBlob('/api/supplier-contracts/export', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ recordIds: ids }),
-        })
-        downloadBlob(result.blob, result.fileName || '供应商合同.xlsx')
-        setStage('finish')
-        await load()
-        setSelectedIds(new Set())
-        return ids[0]
+        try {
+          setStage('process')
+          const result = await requestBlob(`/api/supplier-contracts/${issue ? 'issue' : 'export-file'}`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ recordIds: ids }),
+          })
+          downloadBlob(result.blob, result.fileName || '供应商合同.xlsx')
+          setStage('finish')
+          if (issue) {
+            setSelectedIds((current) => new Set([...current].filter((id) => !ids.includes(id))))
+            setListReloadKey((value) => value + 1)
+          }
+          return ids[0]
+        } catch (reason) {
+          if (issue && (reason instanceof RequestConnectionError || reason instanceof RequestTimeoutError)) {
+            setListReloadKey((value) => value + 1)
+            throw new ApiError('contract_issue_unconfirmed', 503, 'contract_issue_unconfirmed', reason.requestId)
+          }
+          if (issue && reason instanceof ApiError && ['contract_issue_unconfirmed', 'contract_export_changed', 'contract_issue_status_forbidden'].includes(reason.code ?? '')) {
+            setListReloadKey((value) => value + 1)
+          }
+          throw reason
+        } finally {
+          activeFileOperation.current = false
+          setFileOperationBusy(false)
+        }
       },
     })
   }
@@ -243,6 +262,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
         { value: '未下发', label: '未下发', count: summary.byStatus.未下发 ?? 0, icon: Clock3 },
         { value: '已下发', label: '已下发', count: summary.byStatus.已下发 ?? 0, icon: CheckCircle2 },
         { value: '已变更', label: '已变更未下发', count: summary.byStatus.已变更 ?? 0, icon: Clock3 },
+        { value: '已变更已下发', label: '已变更已下发', count: summary.byStatus.已变更已下发 ?? 0, icon: CheckCircle2 },
         { value: '已撤回', label: '已撤回', count: summary.byStatus.已撤回 ?? 0, icon: Undo2 },
         { value: '已作废', label: '已作废', count: summary.byStatus.已作废 ?? 0, icon: Ban },
       ]}
@@ -261,7 +281,10 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
         />}
       />
       <WorkspaceBatchBar label="批量供应商合同操作">
-        {canIssueContracts && <UiButton disabled={!canExport} title={exportDisabledReason} icon={FileOutput} onClick={() => void runExport()}>导出供应商合同</UiButton>}
+        {canIssueContracts && <>
+          <UiButton variant="primary" disabled={!canGenerateFile || Boolean(issueDisabledReason)} title={issueDisabledReason} icon={Send} onClick={() => runFileOperation('issue')}>下发供应商（导出文件）</UiButton>
+          <UiButton disabled={!canGenerateFile || Boolean(exportDisabledReason)} title={exportDisabledReason} icon={FileOutput} onClick={() => runFileOperation('export')}>导出合同（不变更状态）</UiButton>
+        </>}
         <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} extra={exportTooMany ? `，一次最多 ${MAX_CONTRACT_EXPORT_RECORDS} 条` : undefined} onClear={headerSelection.clear} />
       </WorkspaceBatchBar>
       {error && <div role="alert" className="mt-4 flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span className="inline-flex min-w-0 items-center gap-2"><CircleAlert size={15} />{workspaceRefreshMessage(error, records.length > 0)}</span><button type="button" onClick={() => { setError(null); setListReloadKey((value) => value + 1) }} className="shrink-0 rounded-md border border-[#e6aa9c] bg-white px-3 py-1 text-xs font-semibold hover:bg-[#fff7f5]">重试</button></div>}

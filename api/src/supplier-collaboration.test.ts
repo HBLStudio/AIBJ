@@ -113,13 +113,37 @@ test('new sender reads the saved order type for all categories without changing 
   assert.deepEqual(cleared.订单类型, { 状态: '已清空' })
 })
 
-test('design-development final image uses CAD while product and independent final stay separate', () => {
+test('local and historical collaboration images follow their own source columns and keep explicit clears', () => {
   const product = [{ asset_id: 'product' }]
   const cad = [{ asset_id: 'cad' }]
   const final = [{ asset_id: 'final' }]
-  assert.deepEqual(collaborationImageSources({ productImages: product, cadImages: cad, finalConfirmationImages: final, designSourceSync: true }), { 产品图: product, 最终确认图片: cad })
-  assert.deepEqual(collaborationImageSources({ productImages: product, cadImages: cad, finalConfirmationImages: final }), { 产品图: product, 最终确认图片: final })
-  assert.deepEqual(collaborationImageSources({ productImages: [], fields: { 产品图: product } }).产品图, [])
+  const production = { productImages: product, cadImages: cad, finalConfirmationImages: final }
+  const local = baseRow()
+  assert.equal(collaborationImageSources(production, local).最终确认图片.refs[0]?.assetId, 'final')
+  for (const flag of [{ designSourceSync: true }, { finalConfirmationFromCad: true }]) {
+    assert.equal(collaborationImageSources({ ...production, ...flag }, local).最终确认图片.refs[0]?.assetId, 'cad')
+  }
+  assert.deepEqual(collaborationImageSources({ ...production, productImages: [], fields: { 产品图: product } }, local).产品图.refs, [])
+  assert.deepEqual(collaborationImageSources({ ...production, finalConfirmationImages: [] }, local).最终确认图片.refs, [])
+  const fields = { 产品图: [{ file_token: 'contract-product' }], CAD图: [{ file_token: 'contract-cad' }] }
+  const remote = baseRow({ production_source_origin: null, feishu_record_id: 'rec-contract', source_table_id: 'table-contract', fields })
+  for (const contract of [remote, baseRow({ ...remote, production_source_origin: 'local_production_order', legacy_labor_id: 'old-labor' })]) {
+    const sources = collaborationImageSources(production, contract)
+    assert.equal(sources.产品图.refs[0]?.fileToken, 'contract-product')
+    assert.equal(sources.最终确认图片.refs[0]?.fileToken, 'contract-cad')
+    assert.equal(sources.最终确认图片.refs[0]?.source?.fieldName, 'CAD图')
+  }
+  const emptyCad = collaborationImageSources(production, { ...remote, fields: { ...fields, CAD图: [] } }).最终确认图片
+  assert.deepEqual(emptyCad, { value: [], refs: [] })
+  const missingCad = collaborationImageSources(production, { ...remote, fields: { 产品图: fields.产品图 } }).最终确认图片
+  assert.deepEqual(missingCad, { value: undefined, refs: [] })
+  const localWithSharedFile = baseRow({ feishu_record_id: 'rec-contract', fields: { 产品图: [
+    { file_token: 'shared', extra: 'product-context' }, { file_token: 'different', extra: 'unrelated-context' },
+  ] } })
+  const localRefs = collaborationImageSources({ productImages: [{ file_token: 'shared' }, { file_token: 'local-only' }] }, localWithSharedFile).产品图.refs
+  assert.equal(localRefs[0]?.extra, 'product-context')
+  assert.equal(localRefs[1]?.fileToken, 'local-only')
+  assert.equal(localRefs[1]?.extra, undefined)
 })
 
 test('BMP becomes stable PNG, absent approvals withhold bytes, and only exact reviewed bytes enter history', async () => {
@@ -138,7 +162,7 @@ test('BMP becomes stable PNG, absent approvals withhold bytes, and only exact re
     return { rows: [] }
   } } as unknown as PoolClient
   const config = loadConfig({ NODE_ENV: 'test' })
-  const input = { contractId: baseRow().id, supplierCode: 'SUP-00001', scope: '正式业务' as const, production: {
+  const input = { contractId: baseRow().id, supplierCode: 'SUP-00001', scope: '正式业务' as const, contract: baseRow(), production: {
     designSourceSync: true, cadImages: [{ asset_id: 'cad-one' }, { asset_id: 'cad-one' }], productImages: [{ asset_id: 'product-one' }],
   }, otherRefs: [] }
   const load = async () => ({ buffer: source, contentType: 'image/bmp' })
