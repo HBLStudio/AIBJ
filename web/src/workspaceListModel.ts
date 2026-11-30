@@ -99,6 +99,7 @@ export function workspaceListSearchParams(input: {
   page: number
   pageSize: number
   query?: string
+  searchScope?: string
   status?: string
   category?: string
   scope?: string
@@ -114,6 +115,7 @@ export function workspaceListSearchParams(input: {
   if (input.category) params.set('category', input.category)
   if (input.scope === 'test') params.set('scope', 'test')
   if (input.query?.trim()) params.set('query', input.query.trim())
+  if (input.searchScope && input.searchScope !== 'all') params.set('searchScope', input.searchScope)
   if (input.filters?.length) params.set('columnFilters', JSON.stringify(input.filters))
   if (input.filterLogic === 'or' && input.filters?.length) params.set('columnFilterLogic', 'or')
   const sorts = input.sorts ?? (input.sort ? [input.sort] : [])

@@ -6,6 +6,7 @@ export type DataWorkspaceSyncFilter = '' | 'pending' | 'failed'
 
 export type DataWorkspaceViewState = {
   search: string
+  searchScope?: string
   columnFilters: ReferenceColumnFilter[]
   filterLogic: WorkspaceFilterLogic
   sorts: WorkspaceSortRule[]
@@ -55,6 +56,7 @@ const STORAGE_KEY = 'aibj.dataWorkspace.v1'
 
 export const emptyDataWorkspaceViewState = (): DataWorkspaceViewState => ({
   search: '',
+  searchScope: '',
   columnFilters: [],
   filterLogic: 'and',
   sorts: [],
@@ -105,6 +107,7 @@ function parseViewState(value: unknown): DataWorkspaceViewState | null {
   const sorts = parseSorts(record.sorts, record.sortField, record.sortDirection)
   return {
     search: typeof record.search === 'string' ? record.search : '',
+    searchScope: typeof record.searchScope === 'string' ? record.searchScope : '',
     columnFilters,
     filterLogic: record.filterLogic === 'or' ? 'or' : 'and',
     sorts,
@@ -234,6 +237,7 @@ export function cloneDataWorkspaceViewState(state: DataWorkspaceViewState): Data
       : []
   return {
     search: state.search,
+    searchScope: state.searchScope ?? '',
     columnFilters: state.columnFilters.map((filter) => ({
       field: filter.field,
       values: [...filter.values],

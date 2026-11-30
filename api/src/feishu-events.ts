@@ -3,7 +3,7 @@ import crypto from 'node:crypto'
 import type { Pool } from 'pg'
 import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
-import { pearlPriceBaseToken, pearlPriceTableId, preRecognitionTableId, supplierRosterBaseToken, supplierRosterTableId } from '../../shared/config.js'
+import { pearlPriceBaseToken, pearlPriceTableId, preRecognitionTableId, supplierRosterTableId } from '../../shared/config.js'
 import { parseJsonObject } from '../../shared/json.js'
 import { cardActionResponse } from './access-request-card.js'
 import { handleAccessRequestCardAction } from './access-requests.js'
@@ -109,7 +109,6 @@ export function isAuthorizedBitableEvent(
     { baseToken: config.FEISHU_QUOTE_BASE_TOKEN, tableId: config.FEISHU_QUOTE_TABLE_ID },
     { baseToken: config.FEISHU_QUOTE_BASE_TOKEN, tableId: preRecognitionTableId(config) },
     { baseToken: config.FEISHU_LABOR_CONTRACT_BASE_TOKEN, tableId: config.FEISHU_NEW_QUOTE_TABLE_ID },
-    { baseToken: supplierRosterBaseToken(config), tableId: supplierRosterTableId(config) },
     { baseToken: pearlPriceBaseToken(config), tableId: pearlPriceTableId(config) },
     ...productionOrderBaseTokens(config).map((baseToken) => ({
       baseToken,
@@ -124,7 +123,6 @@ export function resolveFeishuEventJobType(event: ReturnType<typeof normalizeFeis
   if (event.fileToken === config.FEISHU_LABOR_CONTRACT_BASE_TOKEN && event.tableId === config.FEISHU_NEW_QUOTE_TABLE_ID) return 'feishu.new_quote.sync'
   if (event.fileToken === config.FEISHU_QUOTE_BASE_TOKEN && event.tableId === config.FEISHU_QUOTE_TABLE_ID) return 'feishu.quote.sync'
   if (event.fileToken === config.FEISHU_QUOTE_BASE_TOKEN && event.tableId === preRecognitionTableId(config)) return 'feishu.pre_recognition.sync'
-  if (event.fileToken === supplierRosterBaseToken(config) && event.tableId === supplierRosterTableId(config)) return 'feishu.reference.sync'
   if (isPearlPriceTableEvent(event, config)) return 'feishu.pearl_price.sync'
   return null
 }
@@ -287,6 +285,7 @@ export async function registerFeishuEventRoutes(app: FastifyInstance, config: Ap
       }
     }
     if (!isBitableRecordEventType(event.eventType)) return reply.code(403).send({ error: 'invalid_event_source' })
+    if (event.tableId === supplierRosterTableId(config)) return { ok: true }
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     if (isPersonnelTableEvent(event, config)) {
       request.log.info({ eventId: event.eventId, tableId: event.tableId }, 'Ignoring Feishu personnel table event; local roles are source of truth')
@@ -335,7 +334,7 @@ export async function registerFeishuEventRoutes(app: FastifyInstance, config: Ap
     }
     const jobType = resolveFeishuEventJobType(event, config)
     if (!jobType) {
-      if ((event.fileToken === config.FEISHU_QUOTE_BASE_TOKEN || event.fileToken === supplierRosterBaseToken(config)) && await isRegisteredReferenceTable(pool, config, event.tableId)) {
+      if (event.fileToken === config.FEISHU_QUOTE_BASE_TOKEN && await isRegisteredReferenceTable(pool, config, event.tableId)) {
         request.log.info({ eventId: event.eventId, tableId: event.tableId }, 'Ignoring Feishu reference table event; local records are source of truth until explicit full sync')
         return { ok: true }
       }

@@ -80,8 +80,8 @@ test('design view filters the assigned salesperson identity before pagination, c
   }
   assert.deepEqual(design.list?.params, all.list?.params)
   assert.deepEqual(design.response.json().summary, all.response.json().summary)
-  assert.match(design.list?.sql ?? '', /ORDER BY \(q\.status <> 'quote_review' OR q\.urgent_at IS NULL\) ASC, quote_position\.position DESC/)
-  assert.match(design.list?.sql ?? '', /ORDER BY \(q\.status <> 'quote_review' OR q\.urgent_at IS NULL\) ASC, q\.list_position DESC/)
+  assert.match(design.list?.sql ?? '', /ORDER BY \(CASE WHEN .* END\) ASC, \(q\.status <> 'quote_review' OR q\.urgent_at IS NULL\) ASC, quote_position\.position DESC/)
+  assert.match(design.list?.sql ?? '', /ORDER BY q\.search_rank ASC, \(q\.status <> 'quote_review' OR q\.urgent_at IS NULL\) ASC, q\.list_position DESC/)
   const selection = await captureQuoteList('/api/quotes?status=design&idsOnly=true')
   assert.match(selection.captured.find(item => item.sql.includes('AS record_id'))?.sql ?? selection.captured.map(item => item.sql).join('\n'), /design_role\.code = 'design_dev'/)
   const summary = design.captured.find(item => item.sql.includes('WITH scoped_quotes'))

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { ExternalLink, X } from 'lucide-react'
 import { safeLegacyRecordHref } from '../../shared/safe-url'
 import { useOpenLegacyRecordsInDialog } from './operationSettings'
+import { HighlightedText } from './SearchHighlight'
 
 type LegacyRecordLinkProps = {
   id?: string | null
@@ -10,9 +11,10 @@ type LegacyRecordLinkProps = {
   recordType: '报价' | '工费'
   className?: string
   emptyClassName?: string
+  highlightField?: string
 }
 
-export function LegacyRecordLink({ id, url, recordType, className, emptyClassName }: LegacyRecordLinkProps) {
+export function LegacyRecordLink({ id, url, recordType, className, emptyClassName, highlightField }: LegacyRecordLinkProps) {
   const openInDialog = useOpenLegacyRecordsInDialog()
   const [dialogOpen, setDialogOpen] = useState(false)
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -27,8 +29,9 @@ export function LegacyRecordLink({ id, url, recordType, className, emptyClassNam
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [dialogOpen])
 
+  const content = highlightField ? <HighlightedText text={text} field={highlightField} /> : text
   if (!text) return <span className={emptyClassName ?? 'text-[#607078]'}>—</span>
-  if (!href) return <span className={className} title={text}>{text}</span>
+  if (!href) return <span className={className} title={text}>{content}</span>
 
   return (
     <>
@@ -47,7 +50,7 @@ export function LegacyRecordLink({ id, url, recordType, className, emptyClassNam
         onDoubleClick={(event: MouseEvent<HTMLAnchorElement>) => event.stopPropagation()}
         className={className}
       >
-        {text}
+        {content}
       </a>
       {dialogOpen && createPortal(
         <div className="ui-overlay fixed inset-0 z-[130] grid place-items-center p-2 sm:p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialogOpen(false) }}>

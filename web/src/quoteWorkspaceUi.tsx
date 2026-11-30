@@ -8,6 +8,7 @@ import { QuoteListProductThumb } from './QuoteListProductThumb'
 import { QuoteLegacySystemIdLink } from './QuoteLegacySystemIdLink'
 import { QuoteMaterialStyleCell, formatQuoteListMoney, formatQuoteListNumber, type QuoteColumnId } from './QuoteListControls'
 import { QuoteWorkflowProgressBar } from './QuoteWorkflowProgressBar'
+import { HighlightedText } from './SearchHighlight'
 
 export { downloadBlob } from './downloadFile'
 
@@ -40,16 +41,16 @@ export function renderQuoteCell(columnId: QuoteColumnId, quote: QuoteRow, nowMs:
   if (columnId === 'materialStyle') return <QuoteMaterialStyleCell material={quote.material} style={quote.style} />
   if (columnId === 'sku') {
     const text = quote.sku?.trim() ?? ''
-    return <span className="block truncate text-center" title={text || undefined}>{text || '未填写'}</span>
+    return <span className="block truncate text-center" title={text || undefined}>{text ? <HighlightedText text={text} field="sku" /> : '未填写'}</span>
   }
-  if (columnId === 'legacySystemId') return <QuoteLegacySystemIdLink id={quote.legacySystemId} url={quote.legacyQuoteUrl} />
+  if (columnId === 'legacySystemId') return <QuoteLegacySystemIdLink id={quote.legacySystemId} url={quote.legacyQuoteUrl} highlightField="legacySystemId" />
   if (columnId === 'description') {
-    return <p className="line-clamp-3 whitespace-normal leading-5" title={quote.description}>{quote.description || '未填写'}</p>
+    return <p className="line-clamp-3 whitespace-normal leading-5" title={quote.description}>{quote.description ? <HighlightedText text={quote.description} field="description" snippet /> : '未填写'}</p>
   }
-  if (columnId === 'customer') return quote.customer || '未填写'
+  if (columnId === 'customer') return quote.customer ? <HighlightedText text={quote.customer} field="customer" /> : '未填写'
   if (columnId === 'status') return <WorkspaceStatusCell workflow={quote.status} order={quote.orderStatus} />
-  if (columnId === 'salesperson') return quote.salesperson ? <PersonBadge person={{ name: quote.salesperson, unionId: quote.salespersonUnionId, avatarUrl: quote.salespersonAvatarUrl }} /> : <span className="text-[#607078]">未分配</span>
-  if (columnId === 'quoter') return quote.quoter ? <PersonBadge person={{ name: quote.quoter, unionId: quote.quoterUnionId, avatarUrl: quote.quoterAvatarUrl }} /> : <span className="text-[#607078]">未分配</span>
+  if (columnId === 'salesperson') return quote.salesperson ? <PersonBadge person={{ name: quote.salesperson, unionId: quote.salespersonUnionId, avatarUrl: quote.salespersonAvatarUrl }} highlightField="salesperson" /> : <span className="text-[#607078]">未分配</span>
+  if (columnId === 'quoter') return quote.quoter ? <PersonBadge person={{ name: quote.quoter, unionId: quote.quoterUnionId, avatarUrl: quote.quoterAvatarUrl }} highlightField="quoter" /> : <span className="text-[#607078]">未分配</span>
   if (columnId === 'progress') return (
     <QuoteWorkflowProgressBar
       status={quote.status}

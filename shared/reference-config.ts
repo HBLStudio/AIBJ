@@ -177,7 +177,7 @@ export function isPearlUnitPriceField(name: string) {
 export function isPearlUnitPriceReadOnly(category: string, name: string) {
   return category === PEARL_TABLE && isPearlUnitPriceField(name);
 }
-export const LOCAL_ONLY_REFERENCE_TABLES = [STONE_SHAPE_CATALOG_TABLE, K_GOLD_PLAIN_CHAIN_TABLE, EXCHANGE_RATE_CATEGORY] as const;
+export const LOCAL_ONLY_REFERENCE_TABLES = [STONE_SHAPE_CATALOG_TABLE, K_GOLD_PLAIN_CHAIN_TABLE, EXCHANGE_RATE_CATEGORY, SUPPLIER_ROSTER_TABLE] as const;
 export const NO_FEISHU_WRITEBACK_REFERENCE_TABLES = [PEARL_TABLE] as const;
 
 export const DATA_WORKSPACE_TABLE_NAMES = [
@@ -199,7 +199,7 @@ export function writesReferenceToFeishu(category: string): boolean {
 }
 
 export function isFeishuSyncedReferenceTable(category: string): boolean {
-  return REFERENCE_TABLE_NAMES.includes(category) || category === SUPPLIER_ROSTER_TABLE;
+  return REFERENCE_TABLE_NAMES.includes(category);
 }
 
 export function referenceWorkspaceImageColumns(category: string): readonly string[] {

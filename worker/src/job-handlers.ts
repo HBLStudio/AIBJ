@@ -7,7 +7,6 @@ import { markQuoteRecordDeleted } from '../../api/src/feishu-base.js'
 import { handleNewQuoteUpdate } from './new-quote-update.js'
 import { syncRoleFromEvent } from '../../api/src/role-sync.js'
 import { writeReferenceRecordToFeishu } from '../../api/src/reference-data-writeback.js'
-import { syncReferenceFromEvent } from '../../api/src/reference-sync.js'
 import { supplierRosterTableId } from '../../shared/config.js'
 import { syncNewQuoteFromFeishu } from '../../api/src/new-quote-sync.js'
 import { createNewQuoteInFeishu } from '../../api/src/new-quote-create.js'
@@ -124,6 +123,10 @@ export async function handleJob(pool: Pool, config: AppConfig, job: Job, log: Jo
     return
   }
   if (job.job_type === 'feishu.new_quote.sync') {
+    if (payload.reason === 'supplier_roster_changed') {
+      log.info('Ignoring retired supplier roster formula refresh', { jobId: job.id })
+      return
+    }
     const eventId = optionalPayloadString(payload, 'eventId')
     const tableId = requiredPayloadString(payload, 'tableId', 'new_quote_sync_table_id_missing')
     const recordId = requiredPayloadString(payload, 'recordId', 'new_quote_sync_record_id_missing')
@@ -193,7 +196,10 @@ export async function handleJob(pool: Pool, config: AppConfig, job: Job, log: Jo
   }
   if (job.job_type === 'feishu.reference.write') {
     const referenceId = requiredPayloadString(payload, 'referenceId', 'reference_write_id_missing')
-    await writeReferenceRecordToFeishu(pool, config, referenceId)
+    if (await writeReferenceRecordToFeishu(pool, config, referenceId) === 'retired') {
+      log.info('Ignoring retired supplier roster writeback', { jobId: job.id })
+      return
+    }
     const outboxId = optionalPayloadString(payload, 'outboxId')
     if (outboxId) await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])
     return
@@ -228,19 +234,15 @@ export async function handleJob(pool: Pool, config: AppConfig, job: Job, log: Jo
     const eventId = optionalPayloadString(payload, 'eventId')
     const tableId = optionalPayloadString(payload, 'tableId')
     const recordId = optionalPayloadString(payload, 'recordId')
-    if (tableId === supplierRosterTableId(config) && tableId && recordId) {
-      await syncReferenceFromEvent(pool, config, {
-        tableId,
-        recordId,
-        revision: optionalPayloadString(payload, 'revision') ?? undefined,
-        action: inboundSyncReadAction(optionalPayloadString(payload, 'action')),
-      })
+    if (tableId === supplierRosterTableId(config)) {
+      log.info('Ignoring retired supplier roster inbound sync', { jobId: job.id })
+      return
     }
     if (eventId && tableId && recordId) {
       await pool.query(`UPDATE inbound_events SET status = 'processed', processed_at = now(), attempts = attempts + 1 WHERE event_id = $1 AND table_id = $2 AND record_id = $3`, [eventId, tableId, recordId])
     }
     await finalizeInboundJobSyncRecord(pool, job, 'succeeded')
-    log.info(tableId === supplierRosterTableId(config) ? 'Synchronized supplier roster record from Feishu' : 'Ignoring Feishu reference inbound sync for local-only reference table', { jobId: job.id, eventId, tableId, recordId })
+    log.info('Ignoring Feishu reference inbound sync for local-only reference table', { jobId: job.id, eventId, tableId, recordId })
     return
   }
   if (job.job_type === 'feishu.quote.description.update' || job.job_type === 'feishu.quote.product.update') {

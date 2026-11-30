@@ -87,7 +87,7 @@ export function DataWorkspaceImageField({
             <ImagePlus size={22} className="text-[#4aa183]" />
             <ClipboardPaste size={22} className="text-[#4aa183]" />
           </div>
-          <span className="mt-2 text-sm font-semibold text-[#1f5f46]">选择或粘贴图片</span>
+          <span className="mt-2 text-sm font-semibold text-brand">选择或粘贴图片</span>
           <span className="mt-1 text-xs text-[#607078]">点击选择文件，或按 Ctrl+V</span>
         </button>
       ) : (

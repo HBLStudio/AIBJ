@@ -1,7 +1,8 @@
 import { isProductionCategory, type ProductionCategory, type ProductionView } from '../../shared/production-workspace-views'
 import { isProductionView } from '../../shared/production-order-workflow'
+import { normalizeWorkspaceSearchScope, workspaceSearchScopeLabel } from '../../shared/workspace-search'
 
-export type ProductionFilterScopeState = { view: ProductionView; category: ProductionCategory | ''; query: string }
+export type ProductionFilterScopeState = { view: ProductionView; category: ProductionCategory | ''; query: string; searchScope?: string }
 export type ProductionFilterScopeKey = 'view' | 'category' | 'query'
 export type ProductionFilterScope = { key: ProductionFilterScopeKey; label: string; value: string; valueLabel: string }
 
@@ -16,15 +17,17 @@ export const productionCategoryScopeLabels: Record<ProductionCategory, string> =
 }
 
 export function productionFilterScopes(state: ProductionFilterScopeState): ProductionFilterScope[] {
+  const searchScope = normalizeWorkspaceSearchScope('production', state.searchScope)
+  const searchLabel = searchScope === 'all' ? '搜索' : `搜索（${workspaceSearchScopeLabel('production', searchScope)}）`
   return [
     ...(state.view === 'all' ? [] : [{ key: 'view' as const, label: '流程范围', value: state.view, valueLabel: productionViewScopeLabels[state.view] }]),
     ...(state.category ? [{ key: 'category' as const, label: '分类', value: state.category, valueLabel: productionCategoryScopeLabels[state.category] }] : []),
-    ...(state.query.trim() ? [{ key: 'query' as const, label: '搜索', value: state.query, valueLabel: state.query }] : []),
+    ...(state.query.trim() ? [{ key: 'query' as const, label: searchLabel, value: state.query, valueLabel: state.query }] : []),
   ]
 }
 
 export function changeProductionFilterScope(state: ProductionFilterScopeState, key: ProductionFilterScopeKey, value: string): ProductionFilterScopeState {
-  if (key === 'query') return { ...state, query: value }
+  if (key === 'query') return { ...state, query: value, ...(!value.trim() && state.searchScope !== undefined ? { searchScope: 'all' } : {}) }
   if (key === 'view') return value === '' || isProductionView(value) ? { ...state, view: (value || 'all') as ProductionView } : state
   return value === '' || isProductionCategory(value) ? { ...state, category: value as ProductionCategory | '' } : state
 }

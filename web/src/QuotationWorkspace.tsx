@@ -24,6 +24,8 @@ import { MAX_QUOTE_EXPORT_RECORDS, type QuoteRow } from './quoteTypes'
 import { parseJsonObject } from '../../shared/json'
 import { QuoteListControls, defaultQuoteColumnOrder, mergeQuoteColumnOrder, quoteTableColumns, type QuoteColumnId } from './QuoteListControls'
 import { WorkspaceBatchBar, WorkspaceToolbar, type WorkspaceHeaderFilterConfig } from './WorkspaceListControls'
+import { SearchHighlightProvider } from './SearchHighlight'
+import { normalizeWorkspaceSearchScope, workspaceSearchScopeOptions } from '../../shared/workspace-search'
 import type { WorkspaceSortRule } from './workspaceListModel'
 import { isWorkspaceFrozenDataColumn, pinWorkspaceFrozenColumns, workspaceFrozenColumnLefts } from './workspaceStickyColumns'
 import { pinWorkspaceStatusColumn } from './workspaceStatusColumn'
@@ -71,6 +73,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
   const [initialListView] = useState(() => resolveWorkspaceListView('quotation', location.search, emptyWorkspaceListView({ status: 'all' }), canViewTestRecords))
   const [status, setStatus] = useState(initialListView.status || 'all')
   const [query, setQuery] = useState(initialListView.query)
+  const [searchScope, setSearchScope] = useState(() => normalizeWorkspaceSearchScope('quotation', initialListView.searchScope))
   const [columnFilters, setColumnFilters] = useState<QuoteListColumnFilter[]>(initialListView.filters)
   const [filterLogic, setFilterLogic] = useState<'and' | 'or'>(initialListView.filterLogic ?? 'and')
   const [sorts, setSorts] = useState<WorkspaceSortRule[]>(() => initialListView.sorts ?? (initialListView.sort ? [initialListView.sort] : []))
@@ -113,7 +116,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
     } catch { /* storage may be disabled; preferences remain available for this session */ }
   }, [columnOrder, visibleColumnIds, columnPreferencesLoaded])
   const listData = useQuoteWorkspaceListData({
-    page, pageSize, query, status, scope, columnFilters, filterLogic, sorts,
+    page, pageSize, query, searchScope, status, scope, columnFilters, filterLogic, sorts,
     setSelectedQuoteIds,
   })
   const {
@@ -157,7 +160,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
   const listSort = sorts[0] ?? null
   const { tableRef, onTableScroll, persistNow } = useWorkspaceListViewPersistence(
     'quotation',
-    { page, pageSize, query, status, scope, filters: columnFilters, filterLogic, sorts, sort: listSort, selectedIds: [...selectedQuoteIds] },
+    { page, pageSize, query, searchScope, status, scope, filters: columnFilters, filterLogic, sorts, sort: listSort, selectedIds: [...selectedQuoteIds] },
     { scrollLeft: initialListView.scrollLeft, scrollTop: initialListView.scrollTop },
     !quoteListLoading,
     listPageVerticalScroll,
@@ -169,7 +172,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000)
     return () => window.clearInterval(timer)
   }, [needsRecognitionClock])
-  useResetPageWhenFiltersChange({ query, status, scope, filters: columnFilters, filterLogic, sorts, sort: listSort, pageSize }, resetListPage)
+  useResetPageWhenFiltersChange({ query, searchScope, status, scope, filters: columnFilters, filterLogic, sorts, sort: listSort, pageSize }, resetListPage)
   useEffect(() => {
     if (quoteListLoading) return
     if (page > pageCount) setPage(pageCount)
@@ -278,7 +281,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
       />
     <section className={listLayout.section}>
       <div className="shrink-0">
-      <WorkspaceToolbar placeholder="搜索记录 ID、旧系统ID、SKU、客户名称、产品描述、款式或材质；多个关键词用空格分隔" query={query} onQueryChange={setQuery} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setStatus('all'); setColumnFilters([]); setFilterLogic('and'); setSorts([]) }} action={<QuoteListControls compact columnOrder={columnOrder.filter((id) => availableColumnIds.includes(id))} visibleColumnIds={visibleColumnIds.filter((id) => availableColumnIds.includes(id))} onToggleColumn={toggleColumn} onReorderColumns={reorderColumns} onResetColumns={resetColumns} />}
+      <WorkspaceToolbar placeholder="搜索记录编号、旧系统ID、SKU、客户名称、产品描述、款式、材质或人员；多个关键词用空格分隔" query={query} onQueryChange={setQuery} searchScope={searchScope} searchScopeOptions={workspaceSearchScopeOptions('quotation')} onSearchScopeChange={setSearchScope} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setSearchScope('all'); setStatus('all'); setColumnFilters([]); setFilterLogic('and'); setSorts([]) }} action={<QuoteListControls compact columnOrder={columnOrder.filter((id) => availableColumnIds.includes(id))} visibleColumnIds={visibleColumnIds.filter((id) => availableColumnIds.includes(id))} onToggleColumn={toggleColumn} onReorderColumns={reorderColumns} onResetColumns={resetColumns} />}
         leading={<WorkspaceFilterSortControl
           fields={quoteFilterFields}
           filters={columnFilters}
@@ -310,6 +313,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
       {(quoteListError || batchSubmitError) && <div role="alert" className="mt-4 flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span>{workspaceRefreshMessage(quoteListError ?? batchSubmitError ?? '', Boolean(quoteListError && quoteRows.length))}</span><button type="button" onClick={() => { setBatchSubmitError(null); reloadQuoteList() }} className="shrink-0 rounded-md border border-[#e6aa9c] bg-white px-3 py-1 text-xs font-semibold hover:bg-[#fff7f5]">重试</button></div>}
       </div>
       <div className={`${quoteListError || batchSubmitError ? 'mt-4 ' : ''}${listLayout.tableCard}`}>
+        <SearchHighlightProvider query={query} scope={searchScope} module="quotation">
         <QuoteWorkspaceTable
           tableRef={tableRef}
           pageVerticalScroll={listPageVerticalScroll}
@@ -341,6 +345,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
           onPageSizeChange={setPageSize}
           renderHeaderFilter={renderQuoteHeaderFilter}
         />
+        </SearchHighlightProvider>
       </div>
     </section>
     </div>

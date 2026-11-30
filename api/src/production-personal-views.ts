@@ -19,7 +19,7 @@ const columnFilterSchema = z.object({
 const stateSchema = z.object({
   order: z.array(z.string().max(100)).max(100), visible: z.array(z.string().max(100)).max(100),
   frozen: z.array(z.string().max(100)).max(100), widths: z.record(z.string().max(100), z.number().finite().min(40).max(2000)),
-  query: z.string().max(1000), status: z.string().max(40).refine((value) => isProductionView(value) && value !== 'todo'),
+  query: z.string().max(1000), searchScope: z.string().max(40).optional(), status: z.string().max(40).refine((value) => isProductionView(value) && value !== 'todo'),
   category: z.string().max(40).refine((value) => value === '' || isProductionCategory(value)),
   filters: z.array(columnFilterSchema).max(50),
   filterLogic: z.enum(['and', 'or']).optional(),

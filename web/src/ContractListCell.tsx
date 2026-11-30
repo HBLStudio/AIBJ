@@ -8,6 +8,7 @@ import { QuoteMaterialStyleCell } from './QuoteListControls'
 import { displayContractLaborType, displayContractStatus, formatLaborAmount, laborRecordKey, type ContractListRecord } from './contractTypes'
 import { formatBeijingDateTime } from './dateTime'
 import { DisplayImage } from './DisplayImage'
+import { HighlightedText } from './SearchHighlight'
 
 function ContractListThumb({ record }: { record: ContractListRecord }) {
   const preview = useImagePreview()
@@ -21,13 +22,13 @@ export function contractCell(field: string, record: ContractListRecord) {
   const detailHref = `/supplier-contracts/${encodeURIComponent(laborRecordKey(record))}`
   if (field === 'image') return <ContractListThumb record={record} />
   if (field === 'materialStyle') return <QuoteMaterialStyleCell material={record.material} style={record.style} />
-  if (field === 'sku') return <span className="block break-all" title={record.sku ?? undefined}>{record.sku || '未填写'}</span>
+  if (field === 'sku') return <span className="block break-all" title={record.sku ?? undefined}>{record.sku ? <HighlightedText text={record.sku} field="sku" /> : '未填写'}</span>
   if (field === 'productionRequirements') {
-    return <p className="whitespace-pre-wrap break-words leading-5" title={record.productionRequirements ?? undefined}>{record.productionRequirements || '未填写'}</p>
+    return <p className="whitespace-pre-wrap break-words leading-5" title={record.productionRequirements ?? undefined}>{record.productionRequirements ? <HighlightedText text={record.productionRequirements} field="productionRequirements" snippet /> : '未填写'}</p>
   }
-  if (field === 'supplier') return record.supplierName || '未填写'
-  if (field === 'quoter') return record.quoter ? <PersonBadge person={{ name: record.quoter.name, unionId: record.quoter.unionId }} /> : <span className="text-[#607078]">未分配</span>
-  if (field === 'purchaser') return record.purchaser ? <PersonBadge person={{ name: record.purchaser.name, unionId: record.purchaser.unionId }} /> : <span className="text-[#607078]">未分配</span>
+  if (field === 'supplier') return record.supplierName ? <HighlightedText text={record.supplierName} field="supplier" /> : '未填写'
+  if (field === 'quoter') return record.quoter ? <PersonBadge person={{ name: record.quoter.name, unionId: record.quoter.unionId }} highlightField="quoter" /> : <span className="text-[#607078]">未分配</span>
+  if (field === 'purchaser') return record.purchaser ? <PersonBadge person={{ name: record.purchaser.name, unionId: record.purchaser.unionId }} highlightField="purchaser" /> : <span className="text-[#607078]">未分配</span>
   if (field === 'laborType') {
     const laborType = displayContractLaborType(record.laborType)
     return laborType ? <DataWorkspaceSelectTag value={laborType} /> : '—'
@@ -40,7 +41,7 @@ export function contractCell(field: string, record: ContractListRecord) {
   if (field === 'exportedAt') return formatBeijingDateTime(record.exportedAt) || '—'
   if (field === 'voidedAt') return formatBeijingDateTime(record.voidedAt) || '—'
   if (field === 'updatedAt') return formatBeijingDateTime(record.updatedAt) || '—'
-  if (field === 'recordId') return <AppRecordLink to={detailHref}>{record.businessId || record.feishuRecordId || record.id}</AppRecordLink>
+  if (field === 'recordId') return <AppRecordLink to={detailHref}><HighlightedText text={record.businessId || record.feishuRecordId || record.id} field="recordId" /></AppRecordLink>
   return record.syncStatus
 }
 

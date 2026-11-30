@@ -41,6 +41,7 @@ productionListFromSql,
   productionBusinessSkuSql,
   productionFollowerSkuPresentSql,
 productionSearchCondition,
+  productionSearchRankSql,
 productionListSkuSourceSql,
 productionBusinessRequirementsSql,
 productionFollowerRequirementsSql,
@@ -61,6 +62,7 @@ import { getProductionSameOwnerPolicy, productionRecordAccess } from './producti
 import { productionVisibleListExpressions, productionSameOwnerTodoSql } from './production-same-owner-list-policy.js'
 import { testRecordAccessibleSql, testRecordListSql, testRecordScopeError } from './test-record-scope.js'
 import { loadWorkspaceTestTotal } from './workspace-test-record-count.js'
+import { isValidWorkspaceSearchScope, normalizeWorkspaceSearchScope } from '../../shared/workspace-search.js'
 
 export async function registerProductionListRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
   const loadCandidates = createProductionCandidateLoader()
@@ -130,6 +132,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       view?: string
       category?: string
       query?: string
+      searchScope?: string
       page?: string
       pageSize?: string
       sortField?: string
@@ -155,6 +158,9 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const sortRules = parseColumnSortRules(query.sortRules, query.sortField, query.sortDirection, productionSortExpressions)
     if (sortRules === null) return reply.code(400).send({ error: 'invalid_production_sort_field' })
     const columnFilterLogic = parseColumnFilterLogic(query.columnFilterLogic)
+    if (!isValidWorkspaceSearchScope('production', query.searchScope)) return reply.code(400).send({ error: 'invalid_search_scope' })
+    const searchScope = normalizeWorkspaceSearchScope('production', query.searchScope)
+    if (searchScope === 'supplier' && !canSeeSupplier) return reply.code(403).send({ error: 'production_supplier_forbidden' })
     if (sortRules.some((rule) => !productionListFieldVisible(rule.field, canSeeSupplier, canSeeConfirmedLaborFee)) || columnFilters.some((filter) => !productionListFieldVisible(filter.field, canSeeSupplier, canSeeConfirmedLaborFee))) {
       return reply.code(403).send({ error: 'production_supplier_forbidden' })
     }
@@ -167,8 +173,18 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     if (todoOwner) conditions.push(`${todoOwner}::text IS NOT NULL`)
     const sameOwnerSql = todoOwner ? `(po.salesperson_union_id = ${todoOwner} AND COALESCE(NULLIF(po.handler_union_id, ''), NULLIF(po.payload->>'handlerId', '')) = ${todoOwner})` : 'FALSE'
     const columnExpressions = productionVisibleListExpressions(baseCanSeeSupplier, canUseSameOwnerFields ? sameOwnerSql : 'FALSE')
-    for (const term of parseWorkspaceSearchTerms(query.query)) {
-      conditions.push(productionSearchCondition(term, addValue, columnExpressions.sku.expression))
+    const searchOptions = {
+      businessSkuSql: columnExpressions.businessSku.expression,
+      followerSkuSql: columnExpressions.followerSku.expression,
+      supplierSql: canSeeSupplier ? columnExpressions.supplier.expression : null,
+      quoterSql: columnExpressions.quoter.expression,
+      purchaserSql: columnExpressions.purchaser.expression,
+      remarkSql: columnExpressions.remark.expression,
+      searchScope,
+    }
+    const searchTerms = parseWorkspaceSearchTerms(query.query)
+    for (const term of searchTerms) {
+      conditions.push(productionSearchCondition(term, addValue, searchOptions))
     }
     const baseConditions = [...conditions]
     const baseValues = [...values]
@@ -215,7 +231,13 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       if (!result.ok) return reply.code(400).send({ error: result.error })
         return { ids: result.ids, total: result.total, nextAfterId: result.nextAfterId }
     }
-    const orderSql = productionListOrderSql({ sorts: sortRules, roles, personalView: query.sortScope === 'personal', baseCanSeeSupplier, columns: columnExpressions })
+    const listValues: Array<string | number | string[]> = [...values]
+    const addListValue = (value: string | number | string[]) => { listValues.push(value); return `$${listValues.length}` }
+    const searchRankSql = !sortRules.length && searchTerms.length > 0
+      ? productionSearchRankSql(searchTerms, addListValue, searchOptions)
+      : null
+    const baseOrderSql = productionListOrderSql({ sorts: sortRules, roles, personalView: query.sortScope === 'personal', baseCanSeeSupplier, columns: columnExpressions })
+    const orderSql = searchRankSql ? `(${searchRankSql}) ASC, ${baseOrderSql}` : baseOrderSql
     const pagedOrderSql = orderSql.replace(/\bpushed_at\b/g, productionPushedAtSql)
     const listPromise = pool.query<ProductionListRow>(
       `WITH paged_orders AS (
@@ -223,7 +245,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
            FROM ${productionListFromSqlFor(`${openWhere} ${pagedOrderSql}`)}
           WHERE ${openWhere}
           ORDER BY ${pagedOrderSql}
-          LIMIT $${values.length + 1} OFFSET $${values.length + 2}
+          LIMIT $${listValues.length + 1} OFFSET $${listValues.length + 2}
        )
        SELECT po.id, po.feishu_record_id, production_business.business_id AS business_id, ${productionColumnFilterExpressions.mabangOrder.expression} AS mabang_order,
               ${productionListExtraPayloadSql(canSeeSupplier, canSeeConfirmedLaborFee)} AS list_payload,
@@ -268,7 +290,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         ${businessRecordIdJoin('production_business', 'production', 'po.id')}
         ${productionRowHeightJoinSql}
         ORDER BY _p._ord`,
-      [...values, pageSize, (page - 1) * pageSize],
+      [...listValues, pageSize, (page - 1) * pageSize],
     )
     const filteredTotalPromise = pool.query<{ count: string; version: string; recovery: boolean }>(
       `SELECT COUNT(*)::text AS count, pg_current_snapshot()::text AS version, pg_is_in_recovery() AS recovery

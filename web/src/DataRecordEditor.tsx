@@ -111,7 +111,7 @@ export function DataRecordEditor({
                   className="h-8 w-full rounded-md border border-[#dce5e6] bg-[#f7f8f8] px-2.5 text-sm text-[#2a3c45] outline-none"
                 />
                 {mode === 'create' && referenceIdRuleFor(category).withMaterial && (
-                  <span className="mt-1 block text-[11px] text-[#849087]">请填写金属材质，ID 会按「前缀-材质-序号」生成。</span>
+                  <span className="mt-1 block text-[11px] text-muted">请填写金属材质，ID 会按「前缀-材质-序号」生成。</span>
                 )}
               </label>
             )}
@@ -132,7 +132,7 @@ export function DataRecordEditor({
           </div>
           {readonly.length > 0 && (
             <div className="mt-4">
-              <p className="mb-2 text-xs font-semibold tracking-[0.08em] text-[#849087]">只读字段</p>
+              <p className="mb-2 text-xs font-semibold tracking-[0.08em] text-muted">只读字段</p>
               <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {readonly.map((field) => (
                   <div key={field.name} className="rounded-md bg-[#f7f8f8] px-3 py-1.5">
@@ -145,7 +145,7 @@ export function DataRecordEditor({
           )}
           {(record?.images.length ?? 0) > 0 && (
             <div className="mt-4">
-              <p className="mb-2 text-xs font-semibold tracking-[0.08em] text-[#849087]">图片</p>
+              <p className="mb-2 text-xs font-semibold tracking-[0.08em] text-muted">图片</p>
               <div className="flex flex-wrap gap-2">
                 {record!.images.map((image) => (
                   <button

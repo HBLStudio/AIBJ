@@ -7,6 +7,7 @@ import {
   referenceTableCanonicalColumnKeys,
   referenceWorkspaceImageColumns,
   STONE_TABLE,
+  SUPPLIER_ROSTER_TABLE,
 } from '../../shared/reference-config.js'
 import { isStoneSpecificationDimensionField, STONE_SPECIFICATION_DIMENSION_FIELDS } from '../../shared/stone-specification.js'
 import { DATA_WORKSPACE_DUPLICATE_COLUMN, DATA_WORKSPACE_DUPLICATE_MARK, isDataWorkspaceDuplicateColumn, isReferenceImageField, isReferenceNumericField } from '../../shared/reference-field-types.js'
@@ -36,6 +37,7 @@ import {
   type Queryable,
   type ReferenceRecordRow,
 } from './reference-data-shared.js'
+import { escapeLikePattern } from '../../shared/workspace-search.js'
 
 export { enqueueReferenceWrite, toPublicRecord, toPublicRecordWithNames } from './reference-data-shared.js'
 export { createReferenceDataRecord, deleteReferenceDataRecord, updateReferenceDataRecord } from './reference-data-write.js'
@@ -53,6 +55,7 @@ export type ReferenceDataListQuery = {
   page?: number
   pageSize?: number
   search?: string | null
+  searchScope?: string | null
   filterField?: string | null
   filterValue?: string | null
   columnFilters?: ReferenceColumnFilter[]
@@ -74,12 +77,58 @@ function requireCategory(category: string) {
   return category
 }
 
-function searchFilter(search: string | null | undefined, startIndex: number) {
+const referenceFieldTextSql = (jsonExpr: string) => `CASE jsonb_typeof(${jsonExpr})
+  WHEN 'string' THEN ${jsonExpr} #>> '{}'
+  WHEN 'number' THEN ${jsonExpr}::text
+  WHEN 'boolean' THEN ${jsonExpr}::text
+  WHEN 'array' THEN COALESCE((
+    SELECT string_agg(
+      COALESCE(
+        NULLIF(elem->>'text', ''),
+        NULLIF(elem->>'name', ''),
+        CASE WHEN jsonb_typeof(elem) IN ('string', 'number', 'boolean') THEN elem #>> '{}' ELSE NULL END
+      ),
+      ' '
+    )
+    FROM jsonb_array_elements(${jsonExpr}) AS elem
+  ), '')
+  WHEN 'object' THEN COALESCE(NULLIF(${jsonExpr}->>'text', ''), NULLIF(${jsonExpr}->>'name', ''), '')
+  ELSE ''
+END`
+
+function searchFilter(category: string, search: string | null | undefined, searchScope: string | null | undefined, startIndex: number) {
   const terms = (search ?? '').trim().split(/\s+/).filter(Boolean).slice(0, SEARCH_TERM_LIMIT)
-  if (!terms.length) return { sql: '', values: [] as unknown[] }
+  if (!terms.length) return { sql: '', values: [] as unknown[], terms: [] as string[] }
+  const escapedPatterns = terms.map((term) => `%${escapeLikePattern(term)}%`)
+  const scope = searchScope?.trim()
+  if (scope && scope !== 'all' && scope.length <= MAX_FILTER_FIELD) {
+    const derivedStoneValue = category === STONE_TABLE ? stoneSpecificationDimensionTextSql(scope) : null
+    if (derivedStoneValue) {
+      return {
+        sql: escapedPatterns.map((_, index) => `\n         AND ${derivedStoneValue} ILIKE $${startIndex + index} ESCAPE '\\'`).join(''),
+        values: escapedPatterns as unknown[],
+        terms,
+      }
+    }
+    const idField = referenceIdFieldFor(category)
+    const keys = referenceFilterKeys(category, null, scope)
+    const idClause = scope === idField ? `COALESCE(business_id, '') ILIKE $TERM ESCAPE '\\' OR ` : ''
+    return {
+      sql: escapedPatterns.map((_, index) => {
+        const param = `$${startIndex + index + 1}`
+        return `\n         AND (${idClause.replace('$TERM', param)}EXISTS (SELECT 1 FROM unnest($${startIndex}::text[]) AS reference_field(field_key) WHERE ${referenceFieldTextSql(`COALESCE(payload->'fields'->reference_field.field_key, 'null'::jsonb)`)} ILIKE ${param} ESCAPE '\\'))`
+      }).join(''),
+      values: [keys, ...escapedPatterns] as unknown[],
+      terms,
+    }
+  }
   return {
-    sql: terms.map((_, index) => `\n         AND EXISTS (SELECT 1 FROM jsonb_each(COALESCE(payload->'fields', '{}'::jsonb)) AS reference_field(field_key, field_value) WHERE reference_field.field_key NOT IN ('本地版本', '报价ID', '自动编号', '汇总', '分类汇总') AND reference_field.field_key NOT ILIKE '%候选%' AND reference_field.field_key NOT LIKE 'AI%' AND COALESCE(reference_field.field_value, 'null'::jsonb)::text ILIKE $${startIndex + index})`).join(''),
-    values: terms.map((term) => `%${term}%`),
+    sql: escapedPatterns.map((_, index) => {
+      const param = `$${startIndex + index}`
+      return `\n         AND (COALESCE(business_id, '') ILIKE ${param} ESCAPE '\\' OR EXISTS (SELECT 1 FROM jsonb_each(COALESCE(payload->'fields', '{}'::jsonb)) AS reference_field(field_key, field_value) WHERE reference_field.field_key NOT IN ('本地版本', '报价ID', '自动编号', '汇总', '分类汇总') AND reference_field.field_key NOT ILIKE '%候选%' AND reference_field.field_key NOT LIKE 'AI%' AND reference_field.field_key NOT ILIKE '%图片%' AND reference_field.field_key NOT ILIKE '%image%' AND reference_field.field_key NOT ILIKE '%附件%' AND reference_field.field_key NOT ILIKE '%attachment%' AND ${referenceFieldTextSql(`COALESCE(reference_field.field_value, 'null'::jsonb)`)} ILIKE ${param} ESCAPE '\\'))`
+    }).join(''),
+    values: escapedPatterns as unknown[],
+    terms,
   }
 }
 
@@ -87,17 +136,18 @@ function fieldContainsFilter(category: string, field: string | null | undefined,
   const label = field?.trim()
   const query = value?.trim()
   if (!label || !query || label.length > MAX_FILTER_FIELD || query.length > MAX_FILTER_VALUE) return { sql: '', values: [] as unknown[] }
+  const escaped = `%${escapeLikePattern(query)}%`
   const derivedStoneValue = category === STONE_TABLE ? stoneSpecificationDimensionTextSql(label) : null
   if (derivedStoneValue) {
     return {
-      sql: `\n         AND ${derivedStoneValue} ILIKE $${startIndex}`,
-      values: [`%${query}%`] as unknown[],
+      sql: `\n         AND ${derivedStoneValue} ILIKE $${startIndex} ESCAPE '\\'`,
+      values: [escaped] as unknown[],
     }
   }
   const keys = referenceFilterKeys(category, null, label)
   return {
-    sql: `\n         AND EXISTS (SELECT 1 FROM unnest($${startIndex}::text[]) AS reference_field(field_key) WHERE COALESCE(payload->'fields'->reference_field.field_key, 'null'::jsonb)::text ILIKE $${startIndex + 1})`,
-    values: [keys, `%${query}%`] as unknown[],
+    sql: `\n         AND EXISTS (SELECT 1 FROM unnest($${startIndex}::text[]) AS reference_field(field_key) WHERE ${referenceFieldTextSql(`COALESCE(payload->'fields'->reference_field.field_key, 'null'::jsonb)`)} ILIKE $${startIndex + 1} ESCAPE '\\')`,
+    values: [keys, escaped] as unknown[],
   }
 }
 
@@ -138,7 +188,7 @@ function fieldOrderExpression(
 
 function listOrderClause(
   category: string,
-  query: Pick<ReferenceDataListQuery, 'groupField' | 'sortField' | 'sortDirection' | 'sortRules' | 'duplicateKeyFields'>,
+  query: Pick<ReferenceDataListQuery, 'search' | 'groupField' | 'sortField' | 'sortDirection' | 'sortRules' | 'duplicateKeyFields'>,
   startIndex: number,
   duplicateSortSql?: string | null,
 ) {
@@ -166,6 +216,17 @@ function listOrderClause(
     if (groupField && !sortFields.has(groupField)) push(groupField, 'asc')
   }
   for (const rule of userSorts) push(rule.field, rule.direction)
+  const primarySearch = !userSorts.length && !duplicateFields.length && !query.groupField?.trim()
+    ? (query.search ?? '').trim().split(/\s+/).filter(Boolean)[0]
+    : undefined
+  if (primarySearch) {
+    const exactIndex = startIndex + values.length
+    const prefixIndex = exactIndex + 1
+    const containsIndex = exactIndex + 2
+    const escaped = escapeLikePattern(primarySearch)
+    values.push(primarySearch.toLocaleLowerCase(), `${escaped}%`, `%${escaped}%`)
+    parts.push(`CASE WHEN LOWER(COALESCE(business_id, '')) = $${exactIndex} THEN 0 WHEN COALESCE(business_id, '') ILIKE $${prefixIndex} ESCAPE '\\' THEN 1 WHEN COALESCE(business_id, '') ILIKE $${containsIndex} ESCAPE '\\' THEN 2 ELSE 3 END ASC`)
+  }
   parts.push(category === EXCHANGE_RATE_CATEGORY ? 'business_id DESC NULLS LAST, id' : 'business_id NULLS LAST, id')
   return { sql: parts.join(', '), values }
 }
@@ -205,7 +266,7 @@ export async function listReferenceDataTables(pool: Queryable) {
   return DATA_WORKSPACE_TABLE_NAMES.map((category) => ({
     category,
     total: counts.get(category)?.total ?? 0,
-    pending: counts.get(category)?.pending ?? 0,
+    pending: category === SUPPLIER_ROSTER_TABLE ? 0 : counts.get(category)?.pending ?? 0,
     idField: referenceIdFieldFor(category),
   }))
 }
@@ -219,7 +280,7 @@ export async function listReferenceDataRecords(
   const pageSize = Math.min(PAGE_SIZE_MAX, Math.max(PAGE_SIZE_MIN, Math.floor(query.pageSize ?? 50) || 50))
   if (category === EXCHANGE_RATE_CATEGORY) pool = exchangeRateWorkspaceReader(pool)
   await validateReferenceFilterFields(pool, category, query.columnFilters)
-  const search = searchFilter(query.search, 2)
+  const search = searchFilter(category, query.search, query.searchScope, 2)
   const fieldFilter = fieldContainsFilter(category, query.filterField, query.filterValue, 2 + search.values.length)
   const duplicate = referenceDuplicateJoin(category, query.duplicateKeyFields ?? [])
   const columnFilter = referenceColumnFilterSql(
@@ -230,7 +291,7 @@ export async function listReferenceDataRecords(
     duplicate.isDuplicateSql,
     query.columnFilterLogic ?? 'and',
   )
-  const syncSql = syncStatusSql(query.syncStatus)
+  const syncSql = category === SUPPLIER_ROSTER_TABLE ? '' : syncStatusSql(query.syncStatus)
   const filterSql = `${search.sql}${fieldFilter.sql}${columnFilter.sql}${syncSql}`
   const filterValues = [...search.values, ...fieldFilter.values, ...columnFilter.values]
   const sort = listOrderClause(category, query, 2 + filterValues.length, duplicate.cte ? duplicate.isDuplicateSql : null)

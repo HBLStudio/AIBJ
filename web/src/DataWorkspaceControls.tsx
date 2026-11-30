@@ -50,7 +50,7 @@ export function DataWorkspaceControls({ category, allColumns, viewState, setView
                   toggleChangeLog(true)
                 }
               }}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm ${changeLogCollapsed ? 'border-[#dce5e6] bg-white text-[#52645c] hover:border-[#8fbcb0] hover:text-[#087f68]' : 'border-[#8fbcb0] bg-[#edf6ef] font-semibold text-[#1f5f46]'}`}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm ${changeLogCollapsed ? 'border-border bg-surface text-text hover:border-border-strong hover:bg-brand-surface hover:text-brand' : 'border-border-strong bg-brand-surface font-semibold text-brand'}`}
             >
               <History size={15} />修改日志
             </button>

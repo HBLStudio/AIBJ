@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { loadConfig } from '../../shared/config.js'
 import { RETIRED_FEISHU_LOG_PROJECTION_JOBS } from '../../shared/retired-log-projections.js'
 import { handleJob } from './job-handlers.js'
 
@@ -52,4 +53,32 @@ test('leftover Feishu log projection without outboxId does not query', async () 
     { info: () => undefined },
   )
   assert.equal(queries.length, 0)
+})
+
+test('leftover supplier roster jobs skip inbound changes, formula refresh and writeback', async () => {
+  const config = loadConfig({ NODE_ENV: 'test', FEISHU_SUPPLIER_ROSTER_TABLE_ID: 'supplier-table' })
+  const queries: string[] = []
+  const pool = {
+    connect: async () => ({
+      query: async (sql: string) => {
+        queries.push(sql)
+        if (sql.includes('FROM reference_records')) return { rows: [{ category: '供应商花名册', feishu_record_id: 'rec-supplier', deleted_at: new Date() }] }
+        assert.match(sql, /pg_advisory_(?:lock|unlock)/)
+        return { rows: [] }
+      },
+      release: () => undefined,
+    }),
+  } as never
+  const jobs = [
+    { job_type: 'feishu.reference.sync', payload: { tableId: 'supplier-table', recordId: 'rec-supplier', eventId: 'old-event', action: 'deleted' } },
+    { job_type: 'feishu.new_quote.sync', payload: { tableId: 'new-quote-table', recordId: 'rec-quote', reason: 'supplier_roster_changed' } },
+    { job_type: 'feishu.reference.write', payload: { referenceId: 'supplier', outboxId: 'old-outbox' } },
+  ]
+  for (const job of jobs) {
+    const logs: string[] = []
+    queries.length = 0
+    await handleJob(pool, config, { ...job, id: 'old-job', attempts: 1, max_attempts: 5 }, { info: (message) => logs.push(message) })
+    assert.match(logs[0] ?? '', /Ignoring retired supplier roster/)
+    assert.equal(queries.length, job.job_type === 'feishu.reference.write' ? 3 : 0)
+  }
 })

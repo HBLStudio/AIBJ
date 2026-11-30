@@ -98,6 +98,8 @@ import type { ProductionCategory } from '../../shared/production-workspace-views
 import { useOperationSettingsReturnState } from './useOperationSettingsReturnState'
 import type { WorkspaceListViewState } from './workspaceListViewState'
 import type { ProductionColumns } from './productionPublicColumns'
+import { SearchHighlightProvider } from './SearchHighlight'
+import { normalizeWorkspaceSearchScope, workspaceSearchScopeOptions } from '../../shared/workspace-search'
 
 const ProductionListActionDialog = lazy(() => import('./ProductionListActionDialog'))
 const ProductionMobileMediaTasks = lazy(() => import('./ProductionMobileMediaTasks').then((module) => ({ default: module.ProductionMobileMediaTasks })))
@@ -125,6 +127,7 @@ function DesktopProductionWorkspace({
   const [view, setView] = useState<ProductionView>(() => initialListView.status === 'done' ? 'inbound' : isProductionView(initialListView.status) ? initialListView.status : 'all')
   const [category, setCategory] = useState<ProductionCategory | ''>(() => isProductionCategory(initialListView.category ?? '') ? initialListView.category as ProductionCategory : '')
   const [query, setQuery] = useState(initialListView.query)
+  const [searchScope, setSearchScope] = useState(() => normalizeWorkspaceSearchScope('production', initialListView.searchScope))
   const [page, setPage] = useState(initialListView.page)
   const [pageSize, setPageSize] = useState(initialListView.pageSize)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(initialListView.selectedIds))
@@ -149,7 +152,9 @@ function DesktopProductionWorkspace({
   const [filterInteractionMode] = useWorkspaceFilterInteractionMode()
   const listQuery = useProductionListQuery((previous) => {
     const conditions = productionListConditions(storedFilters, storedFilterLogic, storedSorts, previous?.permissions, roleCodes)
-    const params = workspaceListSearchParams({ page, pageSize, query, scope, status: view, ...conditions })
+    const canSearchSupplier = previous ? (previous.permissions?.canSeeSupplier === true || previous.permissions?.canUseSameOwnerFields === true) : !roleCodes.includes('sales') || roleCodes.includes('super_admin')
+    const effectiveScope = normalizeWorkspaceSearchScope('production', searchScope, { canSeeSupplier: canSearchSupplier })
+    const params = workspaceListSearchParams({ page, pageSize, query, searchScope: effectiveScope, scope, status: view, ...conditions })
     params.set('view', view)
     if (activePersonalViewId !== null) params.set('sortScope', 'personal')
     if (category) params.set('category', category)
@@ -159,27 +164,29 @@ function DesktopProductionWorkspace({
   const error = listQuery.error
   const canSeeSupplier = data?.permissions?.canSeeSupplier === true
   const canUseSameOwnerFields = data?.permissions?.canUseSameOwnerFields === true
+  const canSearchSupplier = canSeeSupplier || canUseSameOwnerFields
+  const effectiveSearchScope = normalizeWorkspaceSearchScope('production', searchScope, { canSeeSupplier: canSearchSupplier })
   const canSeeConfirmedLaborFee = canSeeSupplier && canSeeProductionConfirmedLaborFee(roleCodes)
   const availableFields = useMemo(() => productionAvailableFields(canSeeSupplier, canSeeConfirmedLaborFee, canUseSameOwnerFields), [canSeeSupplier, canSeeConfirmedLaborFee, canUseSameOwnerFields])
   const availableFieldIds = useMemo(() => new Set(availableFields.map((field) => field.id)), [availableFields])
   const availableColumnOrder = useMemo(() => pinWorkspaceFrozenColumns(columnOrder.filter((id) => availableFieldIds.has(id)), frozenFieldIds), [columnOrder, availableFieldIds, frozenFieldIds])
   const { filters, filterLogic, sorts } = useMemo(() => productionListConditions(storedFilters, storedFilterLogic, storedSorts, data?.permissions, roleCodes), [storedFilters, storedFilterLogic, storedSorts, data?.permissions, roleCodes])
   settingsReturnRef.current = {
-    list: { ...initialListView, page, pageSize, query, status: view, category, scope, filters: storedFilters, filterLogic: storedFilterLogic, sorts: storedSorts, sort: storedSorts[0] ?? null, selectedIds: [...selectedIds] },
+    list: { ...initialListView, page, pageSize, query, searchScope: effectiveSearchScope, status: view, category, scope, filters: storedFilters, filterLogic: storedFilterLogic, sorts: storedSorts, sort: storedSorts[0] ?? null, selectedIds: [...selectedIds] },
     personalViewId: activePersonalViewId,
     columns: { order: columnOrder, visible: visibleFieldIds, frozen: frozenFieldIds, widths: columnWidths.widths },
   }
 
   const { tableRef, onTableScroll } = useWorkspaceListViewPersistence(
     'production',
-    { page, pageSize, query, status: view, category, scope, filters, filterLogic, sorts, sort: sorts[0] ?? null, selectedIds: [...selectedIds] },
+    { page, pageSize, query, searchScope: effectiveSearchScope, status: view, category, scope, filters, filterLogic, sorts, sort: sorts[0] ?? null, selectedIds: [...selectedIds] },
     { scrollLeft: initialListView.scrollLeft, scrollTop: initialListView.scrollTop },
     !loading,
     listPageVerticalScroll,
   )
 
   const resetListPage = useMemo(() => () => { setPage(1) }, [])
-  useResetPageWhenFiltersChange({ query, status: `${view}:${category}`, scope, filters, filterLogic, sorts, sort: sorts[0] ?? null, pageSize }, resetListPage)
+  useResetPageWhenFiltersChange({ query, searchScope: effectiveSearchScope, status: `${view}:${category}`, scope, filters, filterLogic, sorts, sort: sorts[0] ?? null, pageSize }, resetListPage)
 
   const records = useMemo(() => listQuery.hasCurrentResult ? data?.records ?? [] : [], [data, listQuery.hasCurrentResult])
   const comments = useProductionComments(currentUnionId, records)
@@ -188,7 +195,7 @@ function DesktopProductionWorkspace({
   const transition = useProductionDraftTransition(editing)
   useProductionNotificationNavigation(next => transition.request(() => {
     testScope.change(false)
-    setQuery(next.query); setView('all'); setCategory(''); setFilters([]); setFilterLogic('and'); setSorts([]); setPage(1); setSelectedIds(new Set()); setActivePersonalViewId(null)
+    setQuery(next.query); setSearchScope('all'); setView('all'); setCategory(''); setFilters([]); setFilterLogic('and'); setSorts([]); setPage(1); setSelectedIds(new Set()); setActivePersonalViewId(null)
   }))
   const leaveWarning = useUnsavedChangesWarning(editing.hasUnsaved)
   const [actionRecord, setActionRecord] = useState<{ record: ProductionListRecord; task: ProductionRowTask } | null>(null)
@@ -207,14 +214,14 @@ function DesktopProductionWorkspace({
   const visibleColumnIds = useMemo(() => availableColumnOrder.filter((id) => visibleFieldIds.includes(id)), [availableColumnOrder, visibleFieldIds])
   const navigationRecordIds = useMemo(() => records.map((record) => record.id), [records])
   const locateColumn = useProductionColumnNavigation(tableRef, visibleColumnIds, (id) => setVisibleFieldIds((current) => current.includes(id) ? current : [...current, id]), navigationRecordIds)
-  const issueNavigation = useProductionIssueNavigation({ records, loading, error, allowedFields: availableFields.map((field) => field.id), locate: locateColumn, search: (id) => { setQuery(id); setView('all'); setCategory(''); setFilters([]); setFilterLogic('and'); setSorts([]); setPage(1) } })
-  const savedViewState: ProductionViewState = { order: columnOrder, visible: visibleFieldIds, frozen: frozenFieldIds, widths: columnWidths.widths, query, status: view, category, filters, filterLogic, sorts, sort: sorts[0] ?? null, pageSize }
+  const issueNavigation = useProductionIssueNavigation({ records, loading, error, allowedFields: availableFields.map((field) => field.id), locate: locateColumn, search: (id) => { setQuery(id); setSearchScope('all'); setView('all'); setCategory(''); setFilters([]); setFilterLogic('and'); setSorts([]); setPage(1) } })
+  const savedViewState: ProductionViewState = { order: columnOrder, visible: visibleFieldIds, frozen: frozenFieldIds, widths: columnWidths.widths, query, ...(effectiveSearchScope !== 'all' ? { searchScope: effectiveSearchScope } : {}), status: view, category, filters, filterLogic, sorts, sort: sorts[0] ?? null, pageSize }
   const applySavedView = (next: ProductionViewState) => {
     testScope.change(false)
     columns.applyPersonal(next)
-    setQuery(next.query); setView(next.status); setCategory(next.category); setFilters(next.filters); setFilterLogic(next.filterLogic); setSorts(next.sorts); setPageSize(next.pageSize); setPage(1); setSelectedIds(new Set())
+    setQuery(next.query); setSearchScope(normalizeWorkspaceSearchScope('production', next.searchScope)); setView(next.status); setCategory(next.category); setFilters(next.filters); setFilterLogic(next.filterLogic); setSorts(next.sorts); setPageSize(next.pageSize); setPage(1); setSelectedIds(new Set())
   }
-  const selectPublicView = () => { setActivePersonalViewId(null); setQuery(''); setFilters([]); setFilterLogic('and'); setSorts([]); setPage(1); setSelectedIds(new Set()) }
+  const selectPublicView = () => { setActivePersonalViewId(null); setQuery(''); setSearchScope('all'); setFilters([]); setFilterLogic('and'); setSorts([]); setPage(1); setSelectedIds(new Set()) }
   const orderedFrozenFieldIds = useMemo(() => frozenFieldIds.filter((id) => availableFieldIds.has(id)), [frozenFieldIds, availableFieldIds])
   const hasCustomFrozenFieldSelection = frozenFieldIds.length !== defaultProductionFrozenFieldIds.length || defaultProductionFrozenFieldIds.some((id) => !frozenFieldIds.includes(id))
   const visibleColumns = useMemo(() => pinWorkspaceFrozenColumns(visibleColumnIds, orderedFrozenFieldIds).map((id) => productionFieldById.get(id)!).filter(Boolean), [visibleColumnIds, orderedFrozenFieldIds])
@@ -299,18 +306,21 @@ function DesktopProductionWorkspace({
         <div className="production-workbench-controls shrink-0">
           <WorkspaceToolbar
             showRowHeight={false}
-            placeholder="搜索 SKU、记录编号、业务生产要求或跟单生产要求；多个关键词用空格分隔"
+            placeholder="搜索 SKU、马帮单号、记录编号、生产要求、人员或备注；多个关键词用空格分隔"
             query={query}
+            searchScope={effectiveSearchScope}
+            searchScopeOptions={workspaceSearchScopeOptions('production', { canSeeSupplier: canSearchSupplier })}
+            onSearchScopeChange={(nextScope) => { setSearchScope(nextScope); setPage(1) }}
             commitSearchOnBlur
             onboardingTarget="search"
             onQueryChange={(value) => { setQuery(value); setPage(1) }}
             status={view}
             onStatusChange={() => undefined}
-            onReset={() => { setQuery(''); setView('all'); setCategory(''); setFilters([]); setFilterLogic('and'); setSorts([]); setPage(1) }}
+            onReset={() => { setQuery(''); setSearchScope('all'); setView('all'); setCategory(''); setFilters([]); setFilterLogic('and'); setSorts([]); setPage(1) }}
             leading={<ProductionFilterSortControl
               compact
-              scope={{ view, category, query }}
-              onScopeChange={(next) => { setView(next.view); setCategory(next.category); setQuery(next.query); setPage(1) }}
+              scope={{ view, category, query, searchScope: effectiveSearchScope }}
+              onScopeChange={(next) => { setView(next.view); setCategory(next.category); setQuery(next.query); if (next.searchScope !== undefined) setSearchScope(next.searchScope); setPage(1) }}
               fields={productionFilterFields}
               filters={filters}
               filterLogic={filterLogic}
@@ -351,7 +361,9 @@ function DesktopProductionWorkspace({
                 <col style={{ width: actionColumnWidth }} />
               </colgroup>
               <WorkspaceRecordTableHead fieldHeaderClassName={productionColumnHeaderClassName} columnAlignment={() => 'center'} wrapFieldLabels renderFieldLabel={(field) => <ProductionColumnHelpTooltip field={field} records={records} access={editAccess} wrap />} fields={visibleColumns} renderHeaderFilter={renderProductionHeaderFilter} onSelectColumn={selectColumn} focusedField={focusedCell?.field} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="生产单" disabled={loading || !records.length} workspace="production" checkboxName="选择当前生产单" onToggle={selectAllRows} />} frozenColumns={frozenColumns} renderColumnResize={(field) => <ProductionColumnResizeHandle field={field.id} label={field.label} width={columnWidths.widthOf(field.id, field.width ?? 128)} onChange={columnWidths.change} onReset={columnWidths.reset} />} actionsLabel={<ProductionActionColumnToggle expanded={actionColumn.expanded} onToggle={actionColumn.toggle} />} actionsResizeHandle={actionColumn.expanded ? <ProductionColumnResizeHandle field="__actions" label="操作" width={actionColumnWidth} onChange={columnWidths.change} onReset={columnWidths.reset} /> : undefined} showActions />
+              <SearchHighlightProvider query={query} scope={effectiveSearchScope} module="production">
               <ProductionTableBody records={records} visibleColumns={visibleColumns} editAccess={editAccess} rowHeights={rowHeights} cellSelection={cellSelection} editing={editing} fill={fill} frozenColumns={frozenColumns} selectedIds={selectedIds} focusedRow={focusedCell?.record.id} focusedField={focusedCell?.field} page={page} pageSize={pageSize} selectOnlyFromCheckboxColumn={selectOnlyFromCheckboxColumn} selectCommentRecord={selectCommentRecord} toggleOne={toggleOne} showManualCreate={showManualCreate} roleCodes={roleCodes} currentUnionId={currentUnionId} actionsExpanded={actionColumn.expanded} onCopy={(id) => transition.request(() => setCopyId(id), 'action')} onAction={(record, task) => transition.request(() => setActionRecord({ record, task }), 'action')} />
+              </SearchHighlightProvider>
             </table>
             {!records.length && !error && <p className="px-4 py-14 text-center text-sm text-[#607078]">{loading ? <LoadingStatus>正在加载生产单...</LoadingStatus> : '当前没有符合条件的生产单。'}</p>}
           </WorkspaceTableScroller>

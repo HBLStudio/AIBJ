@@ -96,6 +96,7 @@ const environment = z.object({
   SUPPLIER_COLLABORATION_SECRET: z.string().min(16).optional(),
   SUPPLIER_COLLABORATION_BASE_URL: z.string().url().optional(),
   SUPPLIER_COLLABORATION_DATA_SCOPE: z.enum(['正式业务', '隔离测试']).optional(),
+  SUPPLIER_COLLABORATION_SNAPSHOT_V2: z.enum(['true', 'false']).optional(),
 })
 
 export type AppConfig = z.infer<typeof environment>

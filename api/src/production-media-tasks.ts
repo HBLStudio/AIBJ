@@ -4,7 +4,8 @@ import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { PRODUCTION_MEDIA_KINDS, type ProductionMediaKind } from '../../shared/production-media-tasks.js'
 import { productionVoidSql, productionWorkspaceVisibleSql } from '../../shared/production-workspace-views.js'
-import { businessRecordIdJoin, businessRecordIdPrefixSql } from './business-record-ids.js'
+import { businessRecordIdExactSql, businessRecordIdJoin, businessRecordIdPrefixSql } from './business-record-ids.js'
+import { escapeLikePattern, looksLikeFeishuRecordIdTerm, looksLikeUuidTerm } from '../../shared/workspace-search.js'
 import { getSessionUser } from './feishu-auth.js'
 import { parseListPage, parseWorkspaceSearchTerms } from './labor-list-query.js'
 import { getPolicyActionKeys } from './permission-policies.js'
@@ -62,15 +63,19 @@ export async function registerProductionMediaTaskRoutes(app: FastifyInstance, co
     conditions.push(productionMediaTasksSql({ kind: kind as ProductionMediaKind, roles, actionKeys, me, sameOwnerPolicy }))
     // Keep this owner parameter bound even for admin or a role with no permitted actions.
     conditions.push(`$${values.length}::text IS NOT NULL`)
-    const searchFields = ['po.id::text', `COALESCE(po.feishu_record_id, '')`, productionBusinessSkuSql, followerSkuSql, productionListMabangOrderSql, productionBusinessRequirementsSql, productionFollowerRequirementsSql]
-    for (const term of parseWorkspaceSearchTerms(query.query)) {
-      values.push(`%${term}%`)
+    const searchFields = [productionBusinessSkuSql, followerSkuSql, productionListMabangOrderSql, productionBusinessRequirementsSql, productionFollowerRequirementsSql]
+    const searchTerms = parseWorkspaceSearchTerms(query.query)
+    for (const term of searchTerms) {
+      const escaped = escapeLikePattern(term)
+      values.push(`%${escaped}%`)
       const like = `$${values.length}`
       const businessId = businessRecordIdPrefixSql('production', 'po.id', term, (value) => {
         values.push(value)
         return `$${values.length}`
       })
-      const clauses = searchFields.map((field) => `${field} ILIKE ${like}`)
+      const clauses = searchFields.map((field) => `${field} ILIKE ${like} ESCAPE '\\'`)
+      if (looksLikeUuidTerm(term)) clauses.push(`po.id::text ILIKE ${like} ESCAPE '\\'`)
+      if (looksLikeFeishuRecordIdTerm(term)) clauses.push(`COALESCE(po.feishu_record_id, '') ILIKE ${like} ESCAPE '\\'`)
       if (businessId) clauses.push(businessId)
       conditions.push(`(${clauses.join(' OR ')})`)
     }
@@ -78,6 +83,25 @@ export async function registerProductionMediaTaskRoutes(app: FastifyInstance, co
     const counts = await pool.query<{ count: string }>(`SELECT COUNT(*)::text AS count FROM ${productionListFromSqlFor(whereSql)} WHERE ${whereSql}`, values)
     const total = Number(counts.rows[0]?.count || 0)
     if (!total) return { records: [], total: 0, page, pageSize }
+    const listValues: Array<string | number | string[]> = [...values]
+    const addListValue = (value: string | number | string[]) => { listValues.push(value); return `$${listValues.length}` }
+    const primary = searchTerms[0]
+    let orderBySql = 'po.created_at DESC, po.id DESC'
+    if (primary) {
+      const exact = addListValue(primary)
+      const escaped = escapeLikePattern(primary)
+      const prefix = addListValue(`${escaped}%`)
+      const contains = addListValue(`%${escaped}%`)
+      const exactId = businessRecordIdExactSql('production', 'po.id', primary, addListValue)
+      const prefixId = businessRecordIdPrefixSql('production', 'po.id', primary, addListValue)
+      const rankSql = `CASE
+        WHEN LOWER(${productionBusinessSkuSql}) = ${exact} OR LOWER(${followerSkuSql}) = ${exact} OR LOWER(${productionListMabangOrderSql}) = ${exact}${exactId ? ` OR ${exactId}` : ''} THEN 0
+        WHEN ${productionBusinessSkuSql} ILIKE ${prefix} ESCAPE '\\' OR ${followerSkuSql} ILIKE ${prefix} ESCAPE '\\' OR ${productionListMabangOrderSql} ILIKE ${prefix} ESCAPE '\\'${prefixId ? ` OR ${prefixId}` : ''} THEN 1
+        WHEN ${productionBusinessSkuSql} ILIKE ${contains} ESCAPE '\\' OR ${followerSkuSql} ILIKE ${contains} ESCAPE '\\' OR ${productionListMabangOrderSql} ILIKE ${contains} ESCAPE '\\' THEN 2
+        ELSE 3
+      END`
+      orderBySql = `(${rankSql}) ASC, ${orderBySql}`
+    }
     const result = await pool.query<{ id: string; business_id: string | null; sku: string; business_sku: string; follower_sku: string; mabang_order: string; order_type: string; status: string; product_images: unknown; production_requirements: string; follower_requirements: string; created_at: string }>(
       `SELECT po.id, production_business.business_id AS business_id,
         ${skuSql} AS sku, ${productionBusinessSkuSql} AS business_sku, ${followerSkuSql} AS follower_sku,
@@ -87,8 +111,8 @@ export async function registerProductionMediaTaskRoutes(app: FastifyInstance, co
         FROM ${productionListFromSql}
         ${businessRecordIdJoin('production_business', 'production', 'po.id')}
         WHERE ${conditions.join(' AND ')}
-        ORDER BY po.created_at DESC, po.id DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
-      [...values, pageSize, (page - 1) * pageSize],
+        ORDER BY ${orderBySql} LIMIT $${listValues.length + 1} OFFSET $${listValues.length + 2}`,
+      [...listValues, pageSize, (page - 1) * pageSize],
     )
     return { records: result.rows.map((row) => ({ id: row.id, businessId: row.business_id, sku: row.sku || null, businessSku: row.business_sku || null, followerSku: row.follower_sku || null, mabangOrder: row.mabang_order || null, orderType: row.order_type || null, kind: row.status === '待提交模具影像' ? 'mold' : 'product', image: firstProductionImage(row.id, row.product_images)?.url || null, productionRequirements: row.production_requirements || null, followerRequirements: row.follower_requirements || null, createdAt: row.created_at })), total, page, pageSize }
   })

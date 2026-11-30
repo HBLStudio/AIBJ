@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { Check, ChevronDown, Search, UserRound } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { popupMenuPosition } from './popupMenuPosition'
+import { HighlightedText } from './SearchHighlight'
 
 export type PersonIdentity = {
   unionId?: string | null
@@ -33,10 +34,10 @@ export function PersonAvatar({ person, size = 'sm' }: { person: PersonIdentity; 
   </span>
 }
 
-export function PersonBadge({ person, size = 'sm' }: { person: PersonIdentity; size?: 'xs' | 'sm' | 'md' }) {
+export function PersonBadge({ person, size = 'sm', highlightField }: { person: PersonIdentity; size?: 'xs' | 'sm' | 'md'; highlightField?: string }) {
   return <span className="inline-flex max-w-full min-w-0 items-center gap-2" title={person.name}>
     <PersonAvatar person={person} size={size} />
-    <span className="min-w-0 truncate text-[#40525b]">{person.name || '未分配'}</span>
+    <span className="min-w-0 truncate text-[#40525b]">{person.name ? (highlightField ? <HighlightedText text={person.name} field={highlightField} /> : person.name) : '未分配'}</span>
   </span>
 }
 

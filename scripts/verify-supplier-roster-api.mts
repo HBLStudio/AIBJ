@@ -8,6 +8,7 @@ import { loadConfig } from '../shared/config.js'
 import { registerReferenceDataRoutes } from '../api/src/reference-data-routes.js'
 import { overwriteSupplierRoster } from '../api/src/supplier-roster-overwrite.js'
 import { resolveSupplierIdentity } from '../api/src/supplier-roster-identity.js'
+import { clearDepartedSupplierPurchaser } from '../api/src/supplier-purchaser-departure.js'
 
 // Only the owner-created ephemeral cluster may run this executable. Never load .env.
 const url = process.env.AIBJ_SUPPLIER_IDENTITY_TEST_DATABASE_URL
@@ -28,7 +29,7 @@ const buyerName = `采购验收${suffix}`
 const checks: string[] = []
 const table = encodeURIComponent('供应商花名册')
 let header: { cookie: string }
-const req = (method: 'GET' | 'POST' | 'PUT', endpoint: string, payload?: object) => app.inject({ method, url: endpoint, headers: header, payload })
+const req = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', endpoint: string, payload?: object) => app.inject({ method, url: endpoint, headers: header, payload })
 const importRow = (supplierName: string, supplierCode?: string) => ({ rowNumber: 2, supplierName, purchaser: actor, ...(supplierCode ? { supplierCode } : {}) })
 const create = async (name: string) => {
   const response = await req('POST', `/api/data/tables/${table}/records`, { fields: { 供应商名称: name, 采购员: actor, 货期: 14 } })
@@ -148,6 +149,23 @@ try {
   await client.query("DELETE FROM data_table_grants WHERE union_id=$1 AND category='供应商花名册'", [actor])
   assert.equal((await req('GET', '/api/data/suppliers/export.xlsx')).statusCode, 403)
   checks.push('actual exported Excel reread: all rows code/name stay aligned including deleted identity; grant revocation takes effect')
+
+  await client.query("INSERT INTO data_table_grants(category,union_id,permission) VALUES('供应商花名册',$1,'edit')", [actor])
+  await client.query("UPDATE reference_records SET sync_status='pending', last_sync_error='historical', feishu_record_id='rec-historical' WHERE id=$1", [original.id])
+  const legacyView = await req('GET', `/api/data/tables/${table}/records?syncStatus=pending&search=${code}`)
+  assert.equal(legacyView.statusCode, 200, legacyView.body)
+  assert.deepEqual(legacyView.json().records.map((record: { id: string }) => record.id), [original.id])
+  const deleted = await req('DELETE', `/api/data/tables/${table}/records/${original.id}`)
+  assert.equal(deleted.statusCode, 200, deleted.body)
+  assert.deepEqual((await client.query('SELECT supplier_code, feishu_record_id, last_sync_error, deleted_at IS NOT NULL AS deleted FROM reference_records WHERE id=$1', [original.id])).rows, [
+    { supplier_code: code, feishu_record_id: 'rec-historical', last_sync_error: 'historical', deleted: true },
+  ])
+  await client.query('UPDATE users SET is_active=false WHERE feishu_union_id=$1', [actor])
+  assert.ok(await clearDepartedSupplierPurchaser(pool, config, { unionId: actor, name: buyerName }) > 0)
+  assert.equal((await client.query("SELECT payload #>> '{fields,采购员}' AS purchaser FROM reference_records WHERE id=$1", [importedRecord.id])).rows[0].purchaser, null)
+  assert.equal((await client.query("SELECT 1 FROM jobs WHERE job_type IN ('feishu.reference.write','feishu.reference.sync') OR payload->>'reason'='supplier_roster_changed'")).rowCount, 0)
+  assert.equal((await client.query("SELECT 1 FROM outbox_messages WHERE topic='feishu.reference.write'")).rowCount, 0)
+  checks.push('create, rename, import, overwrite, soft delete and purchaser departure save locally with no Feishu sync tasks')
   console.info(JSON.stringify({ ok: true, checks }))
 } finally {
   await app.close().catch(() => undefined)

@@ -237,7 +237,7 @@ export function DataWorkspaceCreateDialog({
         </header>
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => void submit(event)}>
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
-            {result && <div role="status" className="rounded-md border border-[#9bcfc0] bg-[#f5fcf9] px-3 py-2 text-sm text-[#1f5f46]">
+            {result && <div role="status" className="rounded-md border border-border-strong bg-brand-surface px-3 py-2 text-sm text-brand">
               <p>记录「{result.record.businessId || result.record.values[idField] || result.record.id}」已保存到本地，文本已锁定。飞书同步状态请以列表为准。</p>
               <p className="mt-1">{pendingImageCount ? `还有 ${pendingImageCount} 张图片尚未确认上传成功，可在下方检查并重试；已成功列不会重复上传。` : '待上传图片已移除，可完成并关闭。'}</p>
             </div>}

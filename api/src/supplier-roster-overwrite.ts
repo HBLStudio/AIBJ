@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto'
 import type { Pool } from 'pg'
 import { SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config.js'
 import { applyDerivedReferenceFields, referencePayloadFields } from '../../shared/reference-data-fields.js'
-import { enqueueJob } from './job-enqueue.js'
 
 export type SupplierSourceRow = { rowNumber: number; supplierCode?: string; supplierName: string; purchaser: string }
 type StoredRow = { id: string; business_id: string | null; supplier_code: string | null; source_version: number; payload: Record<string, unknown>; deleted_at: string | null; created_at?: string }
@@ -107,13 +106,9 @@ export async function overwriteSupplierRoster(pool: Pool, rows: SupplierSourceRo
     let inserted = 0, updated = 0, unchanged = 0, deleted = 0
     const changedCodes = new Set<string>()
     const savedCodes = new Map<typeof source[number], string>()
-    const change = async (id: string, before: unknown, after: unknown, action: string, version: number) => {
+    const change = async (id: string, before: unknown, after: unknown, action: string) => {
       await client.query(`INSERT INTO audit_logs (action, entity_type, entity_id, before_value, after_value, source)
         VALUES ($1, 'reference_record', $2, $3::jsonb, $4::jsonb, 'excel_overwrite')`, [action, id, JSON.stringify(before ?? {}), JSON.stringify(after ?? {})])
-      const outbox = await client.query<{ id: string }>(`INSERT INTO outbox_messages (topic, aggregate_type, aggregate_id, payload, idempotency_key)
-        VALUES ('feishu.reference.write', 'reference_record', $1, $2, $3) RETURNING id`,
-      [id, { referenceId: id }, `supplier-overwrite:${options.sourceSha256}:${id}:${version}`])
-      await enqueueJob(client, 'feishu.reference.write', { referenceId: id, outboxId: outbox.rows[0]!.id })
     }
     for (const row of source) {
       const current = row.supplierCode ? byCode.get(row.supplierCode)! : undefined
@@ -127,16 +122,16 @@ export async function overwriteSupplierRoster(pool: Pool, rows: SupplierSourceRo
         unmatched.delete(current.id)
         if (JSON.stringify(previous) === JSON.stringify(payload)) { unchanged++; continue }
         await client.query(`UPDATE reference_records SET business_id = $2, payload = $3, source_version = source_version + 1,
-          sync_status = 'pending', last_sync_error = NULL, updated_at = now(), updated_by_union_id = NULL WHERE id = $1`,
+          updated_at = now(), updated_by_union_id = NULL WHERE id = $1`,
         [current.id, businessId, JSON.stringify(payload)])
-        await change(current.id, previous, payload, 'reference.update', Number(current.source_version) + 1)
+        await change(current.id, previous, payload, 'reference.update')
         if (current.supplier_code) changedCodes.add(current.supplier_code)
         updated++
       } else {
         const result = await client.query<{ id: string; supplier_code: string; payload: Record<string, unknown> }>(`INSERT INTO reference_records
-          (category, business_id, source_version, payload, sync_status) VALUES ($1, $2, 1, $3, 'pending') RETURNING id, supplier_code, payload`,
+          (category, business_id, source_version, payload) VALUES ($1, $2, 1, $3) RETURNING id, supplier_code, payload`,
         [SUPPLIER_ROSTER_TABLE, businessId, JSON.stringify(payload)])
-        await change(result.rows[0]!.id, null, result.rows[0]!.payload, 'reference.create', 1)
+        await change(result.rows[0]!.id, null, result.rows[0]!.payload, 'reference.create')
         if (result.rows[0]!.supplier_code) {
           changedCodes.add(result.rows[0]!.supplier_code)
           savedCodes.set(row, result.rows[0]!.supplier_code)
@@ -148,8 +143,8 @@ export async function overwriteSupplierRoster(pool: Pool, rows: SupplierSourceRo
     for (const id of unmatched) {
       const previous = active.find(row => row.id === id)!
       await client.query(`UPDATE reference_records SET deleted_at = now(), updated_at = now(), source_version = source_version + 1,
-        sync_status = 'pending', last_sync_error = NULL, updated_by_union_id = NULL WHERE id = $1`, [id])
-      await change(id, previous.payload, { ...previous.payload, deleted: true }, 'reference.delete', Number(previous.source_version) + 1)
+        updated_by_union_id = NULL WHERE id = $1`, [id])
+      await change(id, previous.payload, { ...previous.payload, deleted: true }, 'reference.delete')
       deleted++
     }
     const actual = await client.query<{ supplier_code: string; name: string; union_id: string }>(`SELECT supplier_code, BTRIM(payload #>> '{fields,供应商名称}') AS name,

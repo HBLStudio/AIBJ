@@ -16,6 +16,22 @@ import {
 } from './supplier-collaboration-outbox.js'
 import { registerSupplierCollaborationRoutes } from './supplier-collaboration-routes.js'
 import type { LaborQueryRow } from './labor-workspace-access.js'
+import { collaborationImageSources, prepareCollaborationImage, versionCollaborationImages } from './supplier-collaboration-versioned-images.js'
+import type { PoolClient } from 'pg'
+
+function bmpImage() {
+  const image = Buffer.alloc(58)
+  image.write('BM')
+  image.writeUInt32LE(image.length, 2)
+  image.writeUInt32LE(54, 10)
+  image.writeUInt32LE(40, 14)
+  image.writeInt32LE(1, 18)
+  image.writeInt32LE(1, 22)
+  image.writeUInt16LE(1, 26)
+  image.writeUInt16LE(24, 28)
+  image[56] = 255
+  return image
+}
 
 function baseRow(overrides: Partial<LaborQueryRow & { supplier_code?: string | null }> = {}): LaborQueryRow & {
   supplier_code?: string | null
@@ -76,6 +92,72 @@ test('classifies all 4 contract categories according to export precedence rules'
     classifyCollaborationContractType({ skipLaborConfirmation: true, supplier: '金饰厂', material: '18K金' }),
     '金货',
   )
+})
+
+test('new sender reads the saved order type for all categories without changing the legacy payload', () => {
+  const imageColumns = { 产品图: '未填写', 最终确认图片: '未填写' } as const
+  for (const [supplier, material, skip, category] of [
+    ['普通供应商', 'S925银', false, '供应商合同-银'], ['普通供应商', '黄铜', false, '供应商合同-非银'],
+    ['易发配件', 'S925银', true, '易发配件'], ['金饰供应商', '18K金', true, '金货'],
+  ] as const) {
+    const row = baseRow({ supplier_name: supplier, skip_labor_confirmation: skip, fields: { 材质: material, 订单类型: '样品' } })
+    const current = buildCollaborationContractSnapshot({ row, imageColumns })
+    assert.equal(current.合同类型, category)
+    assert.deepEqual(current.订单类型, { 状态: '有值', 值: '样品' })
+    assert.deepEqual(current.图片栏状态, imageColumns)
+    assert.equal(buildCollaborationContractSnapshot({ row }).订单类型.状态, skip ? '不提供' : '有值')
+  }
+  const absent = buildCollaborationContractSnapshot({ row: baseRow({ fields: {} }), imageColumns })
+  const cleared = buildCollaborationContractSnapshot({ row: baseRow({ fields: { 订单类型: '' } }), imageColumns, previousOrderType: { 状态: '有值', 值: '大货' } })
+  assert.deepEqual(absent.订单类型, { 状态: '未填写' })
+  assert.deepEqual(cleared.订单类型, { 状态: '已清空' })
+})
+
+test('design-development final image uses CAD while product and independent final stay separate', () => {
+  const product = [{ asset_id: 'product' }]
+  const cad = [{ asset_id: 'cad' }]
+  const final = [{ asset_id: 'final' }]
+  assert.deepEqual(collaborationImageSources({ productImages: product, cadImages: cad, finalConfirmationImages: final, designSourceSync: true }), { 产品图: product, 最终确认图片: cad })
+  assert.deepEqual(collaborationImageSources({ productImages: product, cadImages: cad, finalConfirmationImages: final }), { 产品图: product, 最终确认图片: final })
+  assert.deepEqual(collaborationImageSources({ productImages: [], fields: { 产品图: product } }).产品图, [])
+})
+
+test('BMP becomes stable PNG, absent approvals withhold bytes, and only exact reviewed bytes enter history', async () => {
+  const source = bmpImage()
+  const original = Buffer.from(source)
+  const first = await prepareCollaborationImage(source)
+  const second = await prepareCollaborationImage(source)
+  assert.deepEqual(first.content, second.content)
+  assert.deepEqual(source, original)
+  assert.equal(first.type, 'image/png')
+  assert.equal(first.content.subarray(1, 4).toString(), 'PNG')
+  await assert.rejects(prepareCollaborationImage(Buffer.from('not an image')))
+  const persisted: unknown[][] = []
+  const client = { query: async (sql: string, values: unknown[]) => {
+    if (sql.startsWith('INSERT')) persisted.push(values)
+    return { rows: [] }
+  } } as unknown as PoolClient
+  const config = loadConfig({ NODE_ENV: 'test' })
+  const input = { contractId: baseRow().id, supplierCode: 'SUP-00001', scope: '正式业务' as const, production: {
+    designSourceSync: true, cadImages: [{ asset_id: 'cad-one' }, { asset_id: 'cad-one' }], productImages: [{ asset_id: 'product-one' }],
+  }, otherRefs: [] }
+  const load = async () => ({ buffer: source, contentType: 'image/bmp' })
+  const pending = await versionCollaborationImages(client, config, input, load)
+  assert.deepEqual(pending.imageColumns, { 产品图: '待补', 最终确认图片: '待补' })
+  assert.equal(persisted.length, 0)
+  const { sha256Hex } = await import('./supplier-collaboration-outbox.js')
+  const approved = await versionCollaborationImages(client, config, { ...input, actorId: 'reviewer', approvals: [
+    { attachmentId: sha256Hex('最终确认\0cad-one'), sourceDigest: sha256Hex(source) },
+  ] }, load)
+  assert.deepEqual(approved.imageColumns, { 产品图: '待补', 最终确认图片: '有值' })
+  assert.equal(approved.attachments.length, 1)
+  assert.equal(approved.attachments[0]?.分类, '最终确认')
+  assert.equal(approved.attachments[0]?.内容摘要, sha256Hex(first.content))
+  assert.equal(persisted.length, 1)
+  assert.deepEqual(persisted[0]?.[7], first.content)
+  await assert.rejects(versionCollaborationImages(client, config, { ...input, actorId: 'reviewer', approvals: [
+    { attachmentId: sha256Hex('最终确认\0cad-one'), sourceDigest: sha256Hex('changed') },
+  ] }, load), /approval_changed/)
 })
 
 test('builds all 4 contract snapshots with template-specific fields and zero-padded dates', () => {

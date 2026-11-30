@@ -6,6 +6,8 @@ import { getSessionUser } from './feishu-auth.js'
 import { getContractWorkspaceRoles } from './labor-workspace-access.js'
 import {
   collectCollaborationAttachmentRefs,
+  collaborationProductionJoin,
+  collaborationScopeSql,
   enqueueSupplierCollaborationEvent,
   loadCollaborationContractData,
   resolveCollaborationAttachments,
@@ -15,10 +17,25 @@ import {
 } from './supplier-collaboration-outbox.js'
 import { loadExportImage } from './contract-export-media.js'
 import { buildCollaborationContractSnapshot, collaborationDigest } from './supplier-collaboration-snapshot.js'
+import type { CollaborationAttachment, CollaborationEventPayload } from './supplier-collaboration-snapshot.js'
+import { listCollaborationImageApprovals, previewCollaborationReviewImage } from './supplier-collaboration-versioned-images.js'
+import { insertContractSaveRecord } from './contract-save-records.js'
+import { canViewTestRecords } from './test-record-scope.js'
+import { lockProductionOrdersByQuoteIds } from './production-labor-entry.js'
+
+const approvedImages = z.array(z.object({
+  attachmentId: z.string().regex(/^[a-f0-9]{64}$/),
+  sourceDigest: z.string().regex(/^[a-f0-9]{64}$/),
+}).strict()).max(30)
 
 const redeliverySchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('resend'), eventId: z.string().min(1).max(200) }),
-  z.object({ mode: z.literal('backfill'), contractId: z.string().uuid() }),
+  z.object({ mode: z.literal('backfill'), contractId: z.string().uuid(),
+    supplierCode: z.string().regex(/^SUP-\d{5,}$/).optional(),
+    expectedSequence: z.number().int().nonnegative().safe().optional(),
+    reason: z.string().trim().min(1).max(500).optional(),
+    approvedImages: approvedImages.optional(),
+  }).strict(),
 ])
 
 export async function registerSupplierCollaborationRoutes(
@@ -27,6 +44,12 @@ export async function registerSupplierCollaborationRoutes(
   pool: Pool | null,
   collaborationConfig?: CollaborationConfig,
 ) {
+  const versioned = config.SUPPLIER_COLLABORATION_SNAPSHOT_V2 === 'true'
+  const reviewImageInput = (loaded: NonNullable<Awaited<ReturnType<typeof loadCollaborationContractData>>>) => ({
+    production: loaded.row.collaboration_production,
+    otherRefs: collectCollaborationAttachmentRefs(loaded.row, loaded.related, loaded.notes?.images ?? [])
+      .filter(item => item.category === '供应商备注' || item.category === '包装' || item.category === 'LOGO'),
+  })
   // 接口003：单合同只读补查
   app.get<{ Params: { contractId: string } }>(
     '/api/integrations/supplier-collaboration/contracts/:contractId',
@@ -39,11 +62,21 @@ export async function registerSupplierCollaborationRoutes(
       if (!z.string().uuid().safeParse(request.params.contractId).success) {
         return reply.code(404).send({ error: 'contract_not_found' })
       }
-      const loaded = await loadCollaborationContractData(pool, request.params.contractId)
+      const loaded = await loadCollaborationContractData(pool, request.params.contractId, versioned)
       if (!loaded) return reply.code(404).send({ error: 'contract_not_found' })
       const dataScope = loaded.row.test_record_owner_union_id ? '隔离测试' : '正式业务'
       if (collaborationConfig.dataScope && collaborationConfig.dataScope !== dataScope) {
         return reply.code(403).send({ error: 'data_scope_mismatch' })
+      }
+      if (versioned) {
+        const last = await pool.query<{ payload: CollaborationEventPayload }>(
+          `SELECT payload FROM supplier_collaboration_outbox WHERE contract_id=$1 AND sync_seq=$2 AND data_scope=$3 AND payload->>'运行环境'=$4`,
+          [loaded.row.id, Number(loaded.syncState?.last_sync_seq ?? 0), dataScope, collaborationConfig.env],
+        )
+        const payload = last.rows[0]?.payload
+        if (!payload) return reply.code(404).send({ error: 'contract_snapshot_not_found' })
+        return reply.send({ 合同永久编号: loaded.row.id, 当前同步序号: payload.同步序号, 数据范围: dataScope,
+          内容摘要: payload.内容摘要, 合同快照: payload.合同快照 })
       }
       const attachmentRefs = collectCollaborationAttachmentRefs(loaded.row, loaded.related, loaded.notes?.images ?? [])
       const { attachments, attachmentsComplete } = await resolveCollaborationAttachments(
@@ -77,7 +110,7 @@ export async function registerSupplierCollaborationRoutes(
   )
 
   // 接口004：单合同获准附件读取
-  app.get<{ Params: { contractId: string; attachmentId: string } }>(
+  app.get<{ Params: { contractId: string; attachmentId: string }; Querystring: { version?: string } }>(
     '/api/integrations/supplier-collaboration/contracts/:contractId/attachments/:attachmentId',
     async (request, reply) => {
       if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
@@ -88,11 +121,34 @@ export async function registerSupplierCollaborationRoutes(
       if (!z.string().uuid().safeParse(request.params.contractId).success) {
         return reply.code(404).send({ error: 'contract_not_found' })
       }
-      const loaded = await loadCollaborationContractData(pool, request.params.contractId)
+      const loaded = await loadCollaborationContractData(pool, request.params.contractId, versioned)
       if (!loaded) return reply.code(404).send({ error: 'contract_not_found' })
       const dataScope = loaded.row.test_record_owner_union_id ? '隔离测试' : '正式业务'
       if (collaborationConfig.dataScope && collaborationConfig.dataScope !== dataScope) {
         return reply.code(403).send({ error: 'data_scope_mismatch' })
+      }
+      if ((versioned || request.query.version !== undefined) && (loaded.row.deleted_at
+        || !['已下发', '合同已变更'].includes(loaded.row.contract_status ?? ''))) {
+        return reply.code(404).send({ error: 'attachment_not_found' })
+      }
+      if (request.query.version !== undefined) {
+        const version = z.string().min(1).max(200).safeParse(request.query.version)
+        if (!version.success || !loaded.row.supplier_code || !loaded.row.purchaser_union_id) {
+          return reply.code(404).send({ error: 'attachment_not_found' })
+        }
+        const result = await pool.query<{ manifest: CollaborationAttachment; content: Buffer }>(
+          `SELECT manifest, content FROM supplier_collaboration_attachment_versions
+           WHERE contract_id=$1 AND attachment_id=$2 AND version=$3 AND supplier_code=$4 AND data_scope=$5 AND revoked_at IS NULL`,
+          [loaded.row.id, request.params.attachmentId, version.data, loaded.row.supplier_code, dataScope],
+        )
+        const file = result.rows[0]
+        if (!file || file.content.length !== file.manifest.字节数 || sha256Hex(file.content) !== file.manifest.内容摘要) {
+          return reply.code(404).send({ error: 'attachment_not_found' })
+        }
+        return reply.header('content-type', file.manifest.实际类型)
+          .header('x-aibj-attachment-digest', file.manifest.内容摘要)
+          .header('x-aibj-attachment-category', encodeURIComponent(file.manifest.分类))
+          .header('cache-control', 'private, no-store').send(file.content)
       }
       const approved = collectCollaborationAttachmentRefs(loaded.row, loaded.related, loaded.notes?.images ?? [])
       const matched = approved.find((item) => item.attachmentId === request.params.attachmentId)
@@ -100,12 +156,65 @@ export async function registerSupplierCollaborationRoutes(
       const image = await loadExportImage(pool, config, matched.ref)
       if (!image?.buffer?.length) return reply.code(404).send({ error: 'attachment_unavailable' })
       const digest = sha256Hex(image.buffer)
+      if (versioned) {
+        const historical = await pool.query<{ manifest: CollaborationAttachment }>(
+          `SELECT attachment AS manifest FROM supplier_collaboration_outbox event
+           CROSS JOIN LATERAL jsonb_array_elements(event.payload #> '{合同快照,附件清单}') attachment
+           WHERE event.contract_id=$1 AND event.data_scope=$2 AND event.payload->>'运行环境'=$3
+             AND NOT ((event.payload->'合同快照') ? '图片栏状态')
+             AND attachment->>'附件编号'=$4 AND attachment->>'内容摘要'=$5
+             AND attachment->>'分类'=$6 AND event.payload #>> '{合同快照,供应商永久编号}' = $7
+           LIMIT 1`,
+          [loaded.row.id, dataScope, collaborationConfig.env, matched.attachmentId, digest, matched.category, loaded.row.supplier_code],
+        )
+        if (!historical.rowCount) return reply.code(404).send({ error: 'attachment_not_found' })
+        return reply.header('content-type', historical.rows[0]!.manifest.实际类型)
+          .header('x-aibj-attachment-digest', digest)
+          .header('x-aibj-attachment-category', encodeURIComponent(matched.category))
+          .header('cache-control', 'private, no-store').send(image.buffer)
+      }
       return reply
         .header('content-type', image.contentType || 'application/octet-stream')
         .header('x-aibj-attachment-digest', digest)
         .header('x-aibj-attachment-category', encodeURIComponent(matched.category))
         .header('cache-control', 'private, no-store')
         .send(image.buffer)
+    },
+  )
+
+  app.get<{ Params: { contractId: string } }>('/api/integrations/supplier-collaboration/review/:contractId', async (request, reply) => {
+    const session = await getSessionUser(request, config, pool)
+    if (!session) return reply.code(401).send({ error: 'unauthenticated' })
+    if (!pool || !collaborationConfig || !versioned) return reply.code(503).send({ error: 'collaboration_not_configured' })
+    if (!(await getContractWorkspaceRoles(pool, session)).has('super_admin')) return reply.code(403).send({ error: 'forbidden' })
+    if (!z.string().uuid().safeParse(request.params.contractId).success) return reply.code(404).send({ error: 'contract_not_found' })
+    const loaded = await loadCollaborationContractData(pool, request.params.contractId, versioned)
+    if (!loaded || loaded.row.deleted_at || !['已下发', '合同已变更'].includes(loaded.row.contract_status ?? '')
+      || (loaded.row.test_record_owner_union_id && !canViewTestRecords(session.unionId))) return reply.code(404).send({ error: 'contract_not_found' })
+    const scope = loaded.row.test_record_owner_union_id ? '隔离测试' : '正式业务'
+    if (collaborationConfig.dataScope !== scope) return reply.code(404).send({ error: 'contract_not_found' })
+    const attachments = await listCollaborationImageApprovals(pool, config, reviewImageInput(loaded))
+    return { contractId: loaded.row.id, expectedSequence: Number(loaded.syncState?.last_sync_seq ?? 0), attachments }
+  })
+
+  app.get<{ Params: { contractId: string; attachmentId: string }; Querystring: { sourceDigest?: string } }>(
+    '/api/integrations/supplier-collaboration/review/:contractId/attachments/:attachmentId', async (request, reply) => {
+      const session = await getSessionUser(request, config, pool)
+      if (!session) return reply.code(401).send({ error: 'unauthenticated' })
+      if (!pool || !collaborationConfig?.dataScope || !versioned) return reply.code(503).send({ error: 'collaboration_not_configured' })
+      if (!(await getContractWorkspaceRoles(pool, session)).has('super_admin')) return reply.code(403).send({ error: 'forbidden' })
+      const { contractId, attachmentId } = request.params
+      const sourceDigest = z.string().regex(/^[a-f0-9]{64}$/).safeParse(request.query.sourceDigest)
+      if (!sourceDigest.success || !z.string().uuid().safeParse(contractId).success) return reply.code(404).send({ error: 'attachment_not_found' })
+      const loaded = await loadCollaborationContractData(pool, contractId, true)
+      const scope = loaded?.row.test_record_owner_union_id ? '隔离测试' : '正式业务'
+      if (!loaded || loaded.row.deleted_at || !['已下发', '合同已变更'].includes(loaded.row.contract_status ?? '')
+        || scope !== collaborationConfig.dataScope || (scope === '隔离测试' && !canViewTestRecords(session.unionId))) {
+        return reply.code(404).send({ error: 'attachment_not_found' })
+      }
+      const preview = await previewCollaborationReviewImage(pool, config, reviewImageInput(loaded), attachmentId, sourceDigest.data)
+      if (!preview) return reply.code(404).send({ error: 'attachment_not_found' })
+      return reply.header('content-type', preview.type).header('cache-control', 'private, no-store').send(preview.content)
     },
   )
 
@@ -123,9 +232,10 @@ export async function registerSupplierCollaborationRoutes(
       const updated = await pool.query<{ event_id: string; sync_seq: string }>(
         `UPDATE supplier_collaboration_outbox
             SET status = 'pending', next_attempt_at = now(), updated_at = now(), last_error = NULL
-          WHERE event_id = $1
+          WHERE event_id = $1 AND ($2::text IS NULL OR payload->>'运行环境'=$2)
+            AND ($3::text IS NULL OR data_scope=$3) AND ($4 OR data_scope='正式业务')
           RETURNING event_id, sync_seq`,
-        [parsed.data.eventId],
+        [parsed.data.eventId, collaborationConfig?.env ?? null, collaborationConfig?.dataScope ?? null, canViewTestRecords(session.unionId)],
       )
       if (!updated.rowCount) return reply.code(404).send({ error: 'event_not_found' })
       return reply.send({ ok: true, mode: 'resend', eventId: updated.rows[0]!.event_id, syncSeq: Number(updated.rows[0]!.sync_seq) })
@@ -134,17 +244,87 @@ export async function registerSupplierCollaborationRoutes(
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
+      const { contractId, supplierCode, expectedSequence, reason, approvedImages } = parsed.data
+      if (versioned) {
+        if (!collaborationConfig?.dataScope || !supplierCode || expectedSequence === undefined || !reason) {
+          await client.query('ROLLBACK')
+          return reply.code(400).send({ error: 'collaboration_backfill_review_required' })
+        }
+        const source = (await client.query<{ production_quote_id: string }>(
+          'SELECT production_quote_id FROM supplier_contracts WHERE id=$1 AND deleted_at IS NULL', [contractId],
+        )).rows[0]
+        if (!source) throw new Error('collaboration_contract_changed')
+        await lockProductionOrdersByQuoteIds(client, [source.production_quote_id])
+        const quote = (await client.query<{
+          purchaser_union_id: string | null; supplier_code: string | null; production_supplier_code: string | null
+          data_scope: '隔离测试' | '正式业务'
+        }>(
+          `SELECT pq.purchaser_union_id, pq.supplier_code, collaboration_source.supplier_code AS production_supplier_code,
+                  (${collaborationScopeSql}) AS data_scope
+             FROM production_quotes pq ${collaborationProductionJoin}
+            WHERE pq.id=$1 AND pq.deleted_at IS NULL FOR UPDATE OF pq`, [source.production_quote_id],
+        )).rows[0]
+        const contract = (await client.query<{ supplier_code: string | null; supplier_name: string; status: string }>(
+          'SELECT supplier_code,supplier_name,status FROM supplier_contracts WHERE id=$1 AND production_quote_id=$2 AND deleted_at IS NULL FOR UPDATE',
+          [contractId, source.production_quote_id],
+        )).rows[0]
+        if (!quote || !contract || !['已下发', '合同已变更'].includes(contract.status)) throw new Error('collaboration_contract_changed')
+        if (quote.data_scope !== collaborationConfig.dataScope || (quote.data_scope === '隔离测试' && !canViewTestRecords(session.unionId))) {
+          throw new Error('collaboration_contract_changed')
+        }
+        const roster = (await client.query<{ purchaser: string }>(
+          `SELECT u.feishu_union_id AS purchaser FROM reference_records r
+           JOIN users u ON u.feishu_union_id=BTRIM(COALESCE(r.payload#>>'{fields,采购员,0}',r.payload#>>'{fields,采购员}')) AND u.is_active
+           JOIN supplier_name_history h ON h.supplier_code=r.supplier_code AND h.name=$2
+           WHERE r.supplier_code=$1 AND r.category='供应商花名册' AND r.deleted_at IS NULL FOR SHARE OF r,u`,
+          [supplierCode, contract.supplier_name],
+        )).rows[0]
+        const existingCodes = [contract.supplier_code, quote.supplier_code, quote.production_supplier_code]
+        if (!roster || roster.purchaser !== quote.purchaser_union_id || existingCodes.some(code => code && code !== supplierCode)) {
+          throw new Error('collaboration_supplier_identity_unavailable')
+        }
+        if (!(await getContractWorkspaceRoles(client as unknown as Pool, session)).has('super_admin')) throw new Error('collaboration_review_forbidden')
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`collab:${contractId}`])
+        const current = (await client.query<{ last_sync_seq: string }>(
+          'SELECT last_sync_seq FROM supplier_contract_sync_state WHERE contract_id=$1', [contractId],
+        )).rows[0]
+        if (Number(current?.last_sync_seq ?? 0) !== expectedSequence) throw new Error('collaboration_contract_changed')
+        if (!contract.supplier_code) {
+          const approval = await client.query(
+            `INSERT INTO supplier_collaboration_identity_approvals (contract_id, supplier_code, purchaser_union_id, approved_by)
+             VALUES ($1,$2,$3,$4) ON CONFLICT (contract_id) DO NOTHING RETURNING supplier_code`,
+            [contractId, supplierCode, roster.purchaser, session.userId],
+          )
+          if (!approval.rowCount && !(await client.query(
+            'SELECT 1 FROM supplier_collaboration_identity_approvals WHERE contract_id=$1 AND supplier_code=$2 AND purchaser_union_id=$3',
+            [contractId, supplierCode, roster.purchaser],
+          )).rowCount) throw new Error('collaboration_supplier_identity_unavailable')
+        }
+      }
       const result = await enqueueSupplierCollaborationEvent(client, {
-        contractId: parsed.data.contractId,
+        contractId,
         env: collaborationConfig?.env ?? '开发',
         eventType: '历史补推',
         config,
+        actorId: versioned ? session.userId ?? undefined : undefined,
+        imageApprovals: versioned ? approvedImages : undefined,
       })
+      if (!result && versioned) throw new Error('collaboration_contract_changed')
+      if (versioned && result && !result.skipped) {
+        await insertContractSaveRecord(client, {
+          contractId, actorId: session.userId, action: 'contract.collaboration.backfill',
+          beforeValue: { 同步序号: expectedSequence },
+          afterValue: { 供应商唯一编号: supplierCode, 新同步序号: result.syncSeq, 核对依据: reason, 获准图片: approvedImages ?? [] },
+        })
+      }
       await client.query('COMMIT')
       if (!result) return reply.code(404).send({ error: 'contract_not_found' })
       return reply.send({ ok: true, mode: 'backfill', ...result })
     } catch (error) {
       await client.query('ROLLBACK')
+      const code = error instanceof Error ? error.message : ''
+      if (code === 'collaboration_review_forbidden') return reply.code(403).send({ error: code })
+      if (['collaboration_contract_changed', 'collaboration_supplier_identity_unavailable', 'collaboration_attachment_approval_changed'].includes(code)) return reply.code(409).send({ error: code })
       throw error
     } finally {
       client.release()
@@ -163,23 +343,16 @@ export async function registerSupplierCollaborationRoutes(
       const status = request.query.status?.trim()
       const limit = Math.min(200, Math.max(1, Number(request.query.limit ?? 50) || 50))
       const validStatuses = ['pending', 'failed', 'dead', 'sent']
-      const rows = status && validStatuses.includes(status)
-        ? await pool.query(
+    const rows = await pool.query(
           `SELECT event_id, contract_id, sync_seq, event_type, data_scope, status, attempts,
                   last_error, receipt_id, business_status, next_attempt_at, sent_at, created_at
              FROM supplier_collaboration_outbox
-            WHERE status = $1
+            WHERE ($1::text IS NULL OR status=$1) AND ($2::text IS NULL OR payload->>'运行环境'=$2)
+              AND ($3::text IS NULL OR data_scope=$3) AND ($4 OR data_scope='正式业务')
             ORDER BY created_at DESC
-            LIMIT $2`,
-          [status, limit],
-        )
-        : await pool.query(
-          `SELECT event_id, contract_id, sync_seq, event_type, data_scope, status, attempts,
-                  last_error, receipt_id, business_status, next_attempt_at, sent_at, created_at
-             FROM supplier_collaboration_outbox
-            ORDER BY created_at DESC
-            LIMIT $1`,
-          [limit],
+            LIMIT $5`,
+          [status && validStatuses.includes(status) ? status : null, collaborationConfig?.env ?? null,
+            collaborationConfig?.dataScope ?? null, canViewTestRecords(session.unionId), limit],
         )
       return reply.send({ items: rows.rows })
     },
@@ -192,6 +365,7 @@ export async function registerSupplierCollaborationRoutes(
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     const roles = await getContractWorkspaceRoles(pool, session)
     if (!roles.has('super_admin')) return reply.code(403).send({ error: 'forbidden' })
+    if (versioned) return reply.code(409).send({ error: 'collaboration_backfill_review_required' })
     const missing = await pool.query<{ contract_id: string }>(
       `SELECT c.id AS contract_id
          FROM supplier_contracts c

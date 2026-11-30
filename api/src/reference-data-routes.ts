@@ -72,6 +72,7 @@ export async function registerReferenceDataRoutes(app: FastifyInstance, config: 
     page?: string
     pageSize?: string
     search?: string
+    searchScope?: string
     filterField?: string
     filterValue?: string
     columnFilters?: string
@@ -104,6 +105,7 @@ export async function registerReferenceDataRoutes(app: FastifyInstance, config: 
           page: Number(request.query.page ?? 1),
           pageSize: Number(request.query.pageSize ?? 50),
           search: request.query.search,
+          searchScope: request.query.searchScope,
           filterField: request.query.filterField,
           filterValue: request.query.filterValue,
           columnFilters: parsedColumnFilters?.length ? parsedColumnFilters : undefined,

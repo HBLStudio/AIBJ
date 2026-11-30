@@ -1,4 +1,5 @@
-import { businessRecordIdPrefixSql, businessRecordIdSql } from './business-record-ids.js'
+import { businessRecordIdExactSql, businessRecordIdPrefixSql, businessRecordIdSql } from './business-record-ids.js'
+import { escapeLikePattern, looksLikeFeishuRecordIdTerm, looksLikeUuidTerm, normalizeWorkspaceSearchScope } from '../../shared/workspace-search.js'
 import { fieldTypesFromExpressions, type ColumnFilterExpression } from './list-column-filters.js'
 import { PRODUCTION_CAD_RESULTS, PRODUCTION_SAMPLE_RESULTS, PRODUCTION_ORDER_TYPES, PRODUCTION_WORKFLOW_STATUSES, productionDoneSql, productionVoidSql } from '../../shared/production-order-workflow.js'
 import { SALE_CURRENCIES } from '../../shared/currencies.js'
@@ -270,16 +271,128 @@ export const productionSortExpressions: Record<string, string> = {
   recordId: `${businessRecordIdSql('production', 'po.id')}`,
 }
 
-export function productionSearchCondition(term: string, addValue: (value: string) => string, skuSql = productionListSkuSql) {
-  const like = addValue(`%${term}%`)
+export type ProductionSearchOptions = {
+  skuSql?: string
+  businessSkuSql?: string
+  followerSkuSql?: string
+  supplierSql?: string | null
+  quoterSql?: string
+  purchaserSql?: string
+  remarkSql?: string
+  searchScope?: string
+}
+
+export function productionSearchCondition(
+  term: string,
+  addValue: (value: string) => string,
+  skuSqlOrOptions: string | ProductionSearchOptions = productionListSkuSql,
+) {
+  const opts: ProductionSearchOptions = typeof skuSqlOrOptions === 'string'
+    ? { skuSql: skuSqlOrOptions }
+    : skuSqlOrOptions
+  const scope = normalizeWorkspaceSearchScope('production', opts.searchScope)
+  const escaped = escapeLikePattern(term)
+  const like = addValue(`%${escaped}%`)
+  const skuExprs = opts.businessSkuSql || opts.followerSkuSql
+    ? [opts.businessSkuSql ?? productionBusinessSkuSql, ...(opts.followerSkuSql ? [opts.followerSkuSql] : [])]
+    : [opts.skuSql ?? productionListSkuSql]
+  const remarkSql = opts.remarkSql ?? productionExtraColumnExpressions.remark.expression
+  const quoterSql = opts.quoterSql ?? `COALESCE(quoter.name, '')`
+  const purchaserSql = opts.purchaserSql ?? `COALESCE(purchaser.name, '')`
+  const supplierSql = opts.supplierSql ?? null
+
+  if (scope === 'sku') {
+    return `(${skuExprs.map((expr) => `${expr} ILIKE ${like} ESCAPE '\\'`).join(' OR ')})`
+  }
+  if (scope === 'id') {
+    const idMatches = [`${productionListMabangOrderSql} ILIKE ${like} ESCAPE '\\'`]
+    if (looksLikeUuidTerm(term)) idMatches.push(`po.id::text ILIKE ${like} ESCAPE '\\'`)
+    if (looksLikeFeishuRecordIdTerm(term)) idMatches.push(`COALESCE(po.feishu_record_id, '') ILIKE ${like} ESCAPE '\\'`)
+    const businessId = businessRecordIdPrefixSql('production', 'po.id', term, addValue, { allowAnyTerm: true })
+    if (businessId) idMatches.push(businessId)
+    return `(${idMatches.join(' OR ')})`
+  }
+  if (scope === 'requirements') {
+    return `(${[
+      `${productionBusinessRequirementsSql} ILIKE ${like} ESCAPE '\\'`,
+      `${productionFollowerRequirementsSql} ILIKE ${like} ESCAPE '\\'`,
+      `${remarkSql} ILIKE ${like} ESCAPE '\\'`,
+    ].join(' OR ')})`
+  }
+  if (scope === 'supplier') {
+    return supplierSql ? `(COALESCE(${supplierSql}, '') ILIKE ${like} ESCAPE '\\')` : 'FALSE'
+  }
+  if (scope === 'person') {
+    return `(${[
+      `COALESCE(follower.name, '') ILIKE ${like} ESCAPE '\\'`,
+      `COALESCE(sales.name, '') ILIKE ${like} ESCAPE '\\'`,
+      `${quoterSql} ILIKE ${like} ESCAPE '\\'`,
+      `${purchaserSql} ILIKE ${like} ESCAPE '\\'`,
+    ].join(' OR ')})`
+  }
+
   const matches = [
-    `po.id::text ILIKE ${like}`,
-    `COALESCE(po.feishu_record_id, '') ILIKE ${like}`,
-    `${skuSql} ILIKE ${like}`,
-    `${productionBusinessRequirementsSql} ILIKE ${like}`,
-    `${productionFollowerRequirementsSql} ILIKE ${like}`,
+    ...skuExprs.map((expr) => `${expr} ILIKE ${like} ESCAPE '\\'`),
+    `${productionListMabangOrderSql} ILIKE ${like} ESCAPE '\\'`,
+    `${productionBusinessRequirementsSql} ILIKE ${like} ESCAPE '\\'`,
+    `${productionFollowerRequirementsSql} ILIKE ${like} ESCAPE '\\'`,
+    `${remarkSql} ILIKE ${like} ESCAPE '\\'`,
+    `COALESCE(follower.name, '') ILIKE ${like} ESCAPE '\\'`,
+    `COALESCE(sales.name, '') ILIKE ${like} ESCAPE '\\'`,
+    `${quoterSql} ILIKE ${like} ESCAPE '\\'`,
+    `${purchaserSql} ILIKE ${like} ESCAPE '\\'`,
   ]
+  if (supplierSql) matches.push(`COALESCE(${supplierSql}, '') ILIKE ${like} ESCAPE '\\'`)
+  if (looksLikeUuidTerm(term)) matches.push(`po.id::text ILIKE ${like} ESCAPE '\\'`)
+  if (looksLikeFeishuRecordIdTerm(term)) matches.push(`COALESCE(po.feishu_record_id, '') ILIKE ${like} ESCAPE '\\'`)
   const businessId = businessRecordIdPrefixSql('production', 'po.id', term, addValue)
   if (businessId) matches.push(businessId)
   return `(${matches.join(' OR ')})`
+}
+
+export function productionSearchRankSql(
+  terms: readonly string[],
+  addValue: (value: string) => string,
+  opts: ProductionSearchOptions = {},
+) {
+  const primary = terms[0]
+  if (!primary) return null
+  const scope = normalizeWorkspaceSearchScope('production', opts.searchScope)
+  if (scope === 'requirements') return null
+  const exact = addValue(primary)
+  const escaped = escapeLikePattern(primary)
+  const prefix = addValue(`${escaped}%`)
+  const contains = addValue(`%${escaped}%`)
+  const skuExprs = opts.businessSkuSql || opts.followerSkuSql
+    ? [opts.businessSkuSql ?? productionBusinessSkuSql, ...(opts.followerSkuSql ? [opts.followerSkuSql] : [])]
+    : [opts.skuSql ?? productionListSkuSql]
+  const supplierSql = opts.supplierSql ?? null
+  const quoterSql = opts.quoterSql ?? `COALESCE(quoter.name, '')`
+  const purchaserSql = opts.purchaserSql ?? `COALESCE(purchaser.name, '')`
+
+  if (scope === 'supplier' && supplierSql) {
+    return `CASE WHEN LOWER(COALESCE(${supplierSql}, '')) = ${exact} THEN 0 WHEN COALESCE(${supplierSql}, '') ILIKE ${prefix} ESCAPE '\\' THEN 1 ELSE 2 END`
+  }
+  const exactId = businessRecordIdExactSql('production', 'po.id', primary, addValue)
+  const prefixId = businessRecordIdPrefixSql('production', 'po.id', primary, addValue, { allowAnyTerm: scope === 'id' })
+  const exactClauses = [
+    ...skuExprs.map((expr) => `LOWER(COALESCE(${expr}, '')) = ${exact}`),
+    `LOWER(${productionListMabangOrderSql}) = ${exact}`,
+    ...(exactId ? [exactId] : []),
+  ]
+  const prefixClauses = [
+    ...skuExprs.map((expr) => `COALESCE(${expr}, '') ILIKE ${prefix} ESCAPE '\\'`),
+    `${productionListMabangOrderSql} ILIKE ${prefix} ESCAPE '\\'`,
+    ...(prefixId ? [prefixId] : []),
+  ]
+  const structuredClauses = [
+    ...skuExprs.map((expr) => `COALESCE(${expr}, '') ILIKE ${contains} ESCAPE '\\'`),
+    `${productionListMabangOrderSql} ILIKE ${contains} ESCAPE '\\'`,
+    ...(supplierSql ? [`COALESCE(${supplierSql}, '') ILIKE ${contains} ESCAPE '\\'`] : []),
+    `COALESCE(follower.name, '') ILIKE ${contains} ESCAPE '\\'`,
+    `COALESCE(sales.name, '') ILIKE ${contains} ESCAPE '\\'`,
+    `${quoterSql} ILIKE ${contains} ESCAPE '\\'`,
+    `${purchaserSql} ILIKE ${contains} ESCAPE '\\'`,
+  ]
+  return `CASE WHEN ${exactClauses.join(' OR ')} THEN 0 WHEN ${prefixClauses.join(' OR ')} THEN 1 WHEN ${structuredClauses.join(' OR ')} THEN 2 ELSE 3 END`
 }

@@ -35,6 +35,7 @@ import {
   contractFromSqlFor,
   contractListJoinsSql,
   contractSearchCondition,
+  contractSearchRankSql,
   contractSortExpressions,
   laborColumnFilterExpressions,
   laborCategories,
@@ -48,6 +49,7 @@ import {
   laborListStyleSql,
   laborPurchaseCostSql,
   laborSearchCondition,
+  laborSearchRankSql,
   laborSortExpressions,
   ownerConfirmedAtSql,
   parseContractColumnFilters,
@@ -56,6 +58,7 @@ import {
   parseWorkspaceSearchTerms,
   type WorkspaceListQuery,
 } from './labor-list-query.js'
+import { isValidWorkspaceSearchScope, normalizeWorkspaceSearchScope } from '../../shared/workspace-search.js'
 
 export async function registerLaborListRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
   app.get<{ Querystring: WorkspaceListQuery }>('/api/labor-fee-confirmations', async (request, reply) => {
@@ -86,8 +89,11 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       const conditions = ['pq.deleted_at IS NULL', 'l.deleted_at IS NULL', testRecordListSql('pq', request.query.scope)]
       const values: Array<string | number | string[]> = []
       const addValue = (value: string | number | string[]) => { values.push(value); return `$${values.length}` }
+      if (!isValidWorkspaceSearchScope('labor', request.query.searchScope)) return reply.code(400).send({ error: 'invalid_search_scope' })
+      const searchScope = normalizeWorkspaceSearchScope('labor', request.query.searchScope)
+      const searchTerms = parseWorkspaceSearchTerms(request.query.query)
       applyLaborVisibility(conditions, values, roles, session.unionId)
-      for (const term of parseWorkspaceSearchTerms(request.query.query)) conditions.push(laborSearchCondition(term, addValue))
+      for (const term of searchTerms) conditions.push(laborSearchCondition(term, addValue, searchScope))
       const categoryConditions = [...conditions]
       const categoryValues: Array<string | number | string[]> = [...values]
       if (category) conditions.push(laborCategorySql[category as typeof laborCategories[number]])
@@ -116,13 +122,14 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         return { ids: result.ids, total: result.total, nextAfterId: result.nextAfterId }
       }
       const urgentFirst = !sortField && (status === '老板审核' || !status)
-      const orderBy = sortRules.length
+      const baseOrderBy = sortRules.length
         ? sortRules.map((rule) => `${laborSortExpressions[rule.field]} ${rule.direction === 'asc' ? 'ASC' : 'DESC'} NULLS LAST`).join(', ')
         : urgentFirst
           ? `(l.urgent_at IS NULL) ASC, l.urgent_at DESC, ${laborSortExpressions.updatedAt} DESC NULLS LAST`
           : `${laborSortExpressions.updatedAt} DESC NULLS LAST`
       const cursor = parseListTimeCursor(request.query.afterCreatedAt, request.query.afterId)
-      const useKeyset = Boolean(cursor) && !sortField && !urgentFirst
+      const hasSearchRanking = !sortField && searchTerms.length > 0
+      const useKeyset = Boolean(cursor) && !sortField && !urgentFirst && !hasSearchRanking
       const { listWhere: keyedWhere, listValues } = withListKeyset({
         whereSql: listWhere,
         values,
@@ -130,6 +137,9 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         timeSql: 'l.updated_at',
         idSql: 'l.id',
       })
+      const addListValue = (value: string | number | string[]) => { listValues.push(value); return `$${listValues.length}` }
+      const searchRankSql = hasSearchRanking ? laborSearchRankSql(searchTerms, addListValue, searchScope) : null
+      const orderBy = searchRankSql ? `(${searchRankSql}) ASC, ${baseOrderBy}` : baseOrderBy
       const offset = useKeyset ? 0 : (page - 1) * pageSize
       listValues.push(pageSize, offset)
       if (status) {
@@ -192,7 +202,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         total,
         page,
         pageSize,
-        nextCursor: !sortField && !urgentFirst
+        nextCursor: !sortField && !urgentFirst && !searchRankSql
           ? nextListTimeCursor({
             lastTime: lastRow?.updated_at,
             lastId: lastRow?.id,
@@ -245,8 +255,11 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       const conditions = ['pq.deleted_at IS NULL', 'c.deleted_at IS NULL', CONTRACT_WORKSPACE_VISIBLE_SQL, testRecordListSql('pq', request.query.scope)]
       const values: Array<string | number | string[]> = []
       const addValue = (value: string | number | string[]) => { values.push(value); return `$${values.length}` }
+      if (!isValidWorkspaceSearchScope('contract', request.query.searchScope)) return reply.code(400).send({ error: 'invalid_search_scope' })
+      const searchScope = normalizeWorkspaceSearchScope('contract', request.query.searchScope)
+      const searchTerms = parseWorkspaceSearchTerms(request.query.query)
       applyContractVisibility(conditions, values, roles, session.unionId)
-      for (const term of parseWorkspaceSearchTerms(request.query.query)) conditions.push(contractSearchCondition(term, addValue))
+      for (const term of searchTerms) conditions.push(contractSearchCondition(term, addValue, searchScope))
       const facetConditions = [...conditions]
       const facetValues: Array<string | number | string[]> = [...values]
       conditions.push(...joinColumnFilterSqlConditions(columnFilters, contractColumnFilterExpressions, addValue, columnFilterLogic))
@@ -281,11 +294,12 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         if (!result.ok) return reply.code(400).send({ error: result.error })
         return { ids: result.ids, total: result.total, nextAfterId: result.nextAfterId }
       }
-      const orderBy = sortRules.length
+      const baseOrderBy = sortRules.length
         ? sortRules.map((rule) => `${contractSortExpressions[rule.field]} ${rule.direction === 'asc' ? 'ASC' : 'DESC'} NULLS LAST`).join(', ')
         : `${contractSortExpressions.ownerConfirmedAt} DESC NULLS LAST`
       const cursor = parseListTimeCursor(request.query.afterCreatedAt, request.query.afterId)
-      const useKeyset = Boolean(cursor) && !sortField
+      const hasSearchRanking = !sortField && searchTerms.length > 0
+      const useKeyset = Boolean(cursor) && !sortField && !hasSearchRanking
       const { listWhere: keyedWhere, listValues } = withListKeyset({
         whereSql: listWhere,
         values,
@@ -294,6 +308,9 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         idSql: 'c.id',
         nullsLast: true,
       })
+      const addListValue = (value: string | number | string[]) => { listValues.push(value); return `$${listValues.length}` }
+      const searchRankSql = hasSearchRanking ? contractSearchRankSql(searchTerms, addListValue, searchScope) : null
+      const orderBy = searchRankSql ? `(${searchRankSql}) ASC, ${baseOrderBy}` : baseOrderBy
       const offset = useKeyset ? 0 : (page - 1) * pageSize
       listValues.push(pageSize, offset)
       if (status) {
@@ -363,7 +380,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         total,
         page,
         pageSize,
-        nextCursor: !sortField
+        nextCursor: !sortField && !searchRankSql
           ? nextListTimeCursor({
             lastTime: lastRow?.owner_confirmed_at,
             lastId: lastRow?.id,

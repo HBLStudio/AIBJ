@@ -4,6 +4,7 @@ import { isDataWorkspaceDuplicateColumn, isReferenceImageField, formatReferenceF
 import { dataWorkspaceDisplayRows, dataWorkspaceGroupKey, dataWorkspaceGroupLabel } from './dataWorkspaceGroup'
 import type { DataWorkspaceRow } from './dataWorkspaceRecords'
 import { referenceColumnDisplayLabel } from '../../shared/reference-config'
+import { HighlightedText } from './SearchHighlight'
 
 const CARD_FIELD_LIMIT = 3
 
@@ -67,14 +68,14 @@ export function DataWorkspaceKanban({
                     {bucket.map((record) => {
                       const title = formatReferenceFieldValue(idField, record.values[idField] || record.businessId) || record.businessId || '未命名记录'
                       return (
-                        <article key={record.id} className="rounded-md border border-[#e3eceb] bg-white px-3 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-                          <p className="truncate text-sm font-medium text-[#2a3c45]">{title}</p>
+                        <article key={record.id} className="rounded-md border border-[#dce5e6] bg-white px-3 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+                          <p className="truncate text-sm font-medium text-[#2a3c45]"><HighlightedText text={title} field={idField} /></p>
                           {cardFields.map((field) => {
                             const value = formatReferenceFieldValue(field, record.values[field])
                             return (
                               <p key={field} className="mt-1 truncate text-xs text-[#607078]">
                                 <span className="text-[#607078]">{referenceColumnDisplayLabel(category, field)}</span>
-                                {value ? ` ${value}` : ' 空'}
+                                {value ? <> <HighlightedText text={value} field={field} /></> : ' 空'}
                               </p>
                             )
                           })}

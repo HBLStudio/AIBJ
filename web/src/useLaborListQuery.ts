@@ -12,6 +12,7 @@ type Options = {
   page: number
   pageSize: number
   query: string
+  searchScope?: string
   status: string
   category: string
   scope?: string

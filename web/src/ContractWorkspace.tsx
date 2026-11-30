@@ -55,6 +55,8 @@ import {
   useWorkspaceListViewPersistence,
   workspaceListFillClasses,
 } from './workspaceListViewState'
+import { SearchHighlightProvider } from './SearchHighlight'
+import { normalizeWorkspaceSearchScope, workspaceSearchScopeOptions } from '../../shared/workspace-search'
 
 type QueueResponse = {
   canIssueContracts?: boolean
@@ -89,6 +91,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   const [category, setCategory] = useState(initialListView.category === 'changed' || initialListView.category === 'voided' || (initialListView.category === 'unassigned-purchaser' && canViewUnassignedPurchaser) ? initialListView.category : '')
   const [status, setStatus] = useState(category ? '' : initialListView.status)
   const [query, setQuery] = useState(initialListView.query)
+  const [searchScope, setSearchScope] = useState(() => normalizeWorkspaceSearchScope('contract', initialListView.searchScope))
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(initialListView.selectedIds))
@@ -108,7 +111,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   const [pageCursors, setPageCursors] = useState<Record<number, WorkspaceListTimeCursor>>({})
   const { tableRef, onTableScroll, persistNow } = useWorkspaceListViewPersistence(
     'contract',
-    { page, pageSize, query, status, category, scope, filters, filterLogic, sorts, sort: sorts[0] ?? null, selectedIds: [...selectedIds] },
+    { page, pageSize, query, searchScope, status, category, scope, filters, filterLogic, sorts, sort: sorts[0] ?? null, selectedIds: [...selectedIds] },
     { scrollLeft: initialListView.scrollLeft, scrollTop: initialListView.scrollTop },
     !loading,
     listPageVerticalScroll,
@@ -119,10 +122,10 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
     setSelectedIds(new Set())
   }, [])
 
-  useResetPageWhenFiltersChange({ query, status, category, filters, filterLogic, sorts, sort: sorts[0] ?? null, pageSize }, resetListPage)
+  useResetPageWhenFiltersChange({ query, searchScope, status, category, filters, filterLogic, sorts, sort: sorts[0] ?? null, pageSize }, resetListPage)
 
-  const listCursor = !sorts.length && page > 1 ? pageCursors[page] ?? null : null
-  const listUrl = `/api/supplier-contracts?${workspaceListSearchParams({ page, pageSize, query, status, category, scope, filters, filterLogic, sorts, cursor: listCursor })}`
+  const listCursor = !sorts.length && !query.trim() && page > 1 ? pageCursors[page] ?? null : null
+  const listUrl = `/api/supplier-contracts?${workspaceListSearchParams({ page, pageSize, query, searchScope, status, category, scope, filters, filterLogic, sorts, cursor: listCursor })}`
   const records = useMemo(() => resultUrl === listUrl ? storedRecords : [], [resultUrl, listUrl, storedRecords])
   const columnFilterFields = useMemo(() => resultUrl === listUrl ? storedColumnFilterFields : [], [resultUrl, listUrl, storedColumnFilterFields])
   const summary = resultUrl === listUrl ? storedSummary : { total: 0, byStatus: {} as Record<string, number>, byCategory: undefined }
@@ -246,7 +249,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
     />
     <section className={listLayout.section}>
       <div className="shrink-0">
-      <WorkspaceToolbar placeholder="搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔" query={query} onQueryChange={setQuery} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setStatus(''); setCategory(''); setFilters([]); setFilterLogic('and'); setSorts([]); setListReloadKey((value) => value + 1) }} action={<WorkspaceFieldControls fields={contractFields} columnOrder={availableColumnOrder} visibleFieldIds={visibleFieldIds} frozenFieldIds={frozenFieldIds} onToggle={columns.toggle} onToggleFrozen={columns.toggleFrozen} onLocate={locateColumn} onReorder={columns.reorder} onReset={columns.reset} />}
+      <WorkspaceToolbar placeholder="搜索记录编号、SKU、供应商、生产要求、款式、材质或人员；多个关键词用空格分隔" query={query} onQueryChange={setQuery} searchScope={searchScope} searchScopeOptions={workspaceSearchScopeOptions('contract')} onSearchScopeChange={setSearchScope} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setSearchScope('all'); setStatus(''); setCategory(''); setFilters([]); setFilterLogic('and'); setSorts([]); setListReloadKey((value) => value + 1) }} action={<WorkspaceFieldControls fields={contractFields} columnOrder={availableColumnOrder} visibleFieldIds={visibleFieldIds} frozenFieldIds={frozenFieldIds} onToggle={columns.toggle} onToggleFrozen={columns.toggleFrozen} onLocate={locateColumn} onReorder={columns.reorder} onReset={columns.reset} />}
         leading={<WorkspaceFilterSortControl
           fields={contractFields.map((field) => ({ field: field.id, label: field.label }))}
           filters={filters}
@@ -263,7 +266,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
       </WorkspaceBatchBar>
       {error && <div role="alert" className="mt-4 flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span className="inline-flex min-w-0 items-center gap-2"><CircleAlert size={15} />{workspaceRefreshMessage(error, records.length > 0)}</span><button type="button" onClick={() => { setError(null); setListReloadKey((value) => value + 1) }} className="shrink-0 rounded-md border border-[#e6aa9c] bg-white px-3 py-1 text-xs font-semibold hover:bg-[#fff7f5]">重试</button></div>}
       </div>
-      <div className={`${error ? 'mt-4 ' : ''}${listLayout.tableCard}`}><WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={listPageVerticalScroll} onScroll={onTableScroll}><ContractReadOnlyTable records={records} fields={visibleColumns} columns={columns} viewport={tableRef} frozenColumns={frozenColumns} renderHeaderFilter={renderContractHeaderFilter} selectedIds={selectedIds} page={page} pageSize={pageSize} rowHeight={rowHeight} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="合同记录" disabled={loading || !records.length} workspace="contract" checkboxName="选择当前合同记录" onToggle={headerSelection.cycle} />} onToggle={toggleOne} onClearRows={headerSelection.clear} onOpenDetail={(record) => openDetail(laborRecordKey(record))} onHistory={setHistoryRecord} />{!records.length && !error && <p className="px-4 py-14 text-center text-sm text-[#607078]">{loading ? <LoadingStatus>正在加载合同队列...</LoadingStatus> : '当前没有符合条件的合同记录。'}</p>}</WorkspaceTableScroller><WorkspacePagination page={page} pageSize={pageSize} total={total} loading={loading} error={error} onPageChange={setPage} onPageSizeChange={setPageSize} /></div>
+      <div className={`${error ? 'mt-4 ' : ''}${listLayout.tableCard}`}><SearchHighlightProvider query={query} scope={searchScope} module="contract"><WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={listPageVerticalScroll} onScroll={onTableScroll}><ContractReadOnlyTable records={records} fields={visibleColumns} columns={columns} viewport={tableRef} frozenColumns={frozenColumns} renderHeaderFilter={renderContractHeaderFilter} selectedIds={selectedIds} page={page} pageSize={pageSize} rowHeight={rowHeight} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="合同记录" disabled={loading || !records.length} workspace="contract" checkboxName="选择当前合同记录" onToggle={headerSelection.cycle} />} onToggle={toggleOne} onClearRows={headerSelection.clear} onOpenDetail={(record) => openDetail(laborRecordKey(record))} onHistory={setHistoryRecord} />{!records.length && !error && <p className="px-4 py-14 text-center text-sm text-[#607078]">{loading ? <LoadingStatus>正在加载合同队列...</LoadingStatus> : '当前没有符合条件的合同记录。'}</p>}</WorkspaceTableScroller></SearchHighlightProvider><WorkspacePagination page={page} pageSize={pageSize} total={total} loading={loading} error={error} onPageChange={setPage} onPageSizeChange={setPageSize} /></div>
     </section>
     </div>
     {historyRecord && <ContractHistoryDialog recordId={laborRecordKey(historyRecord)} recordLabel={[historyRecord.sku, historyRecord.supplierName].filter(Boolean).join(' · ') || historyRecord.businessId || historyRecord.feishuRecordId || historyRecord.id} onClose={() => setHistoryRecord(null)} />}

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import type { AppConfig } from '../../shared/config.js'
-import { pearlPriceBaseToken, supplierRosterBaseToken } from '../../shared/config.js'
+import { pearlPriceBaseToken } from '../../shared/config.js'
 import { fetchWithTimeout } from '../../shared/http.js'
 import { getTenantAccessToken } from './feishu-auth.js'
 import { parseFeishuJson } from './feishu-json.js'
@@ -15,7 +15,6 @@ export async function ensureFeishuQuoteEventSubscription(config: AppConfig, log:
   const baseTokens = [...new Map([
     { name: 'quote', token: config.FEISHU_QUOTE_BASE_TOKEN },
     { name: 'labor-contract', token: config.FEISHU_LABOR_CONTRACT_BASE_TOKEN },
-    { name: 'supplier-roster', token: supplierRosterBaseToken(config) },
     { name: 'production-order', token: config.FEISHU_PRODUCTION_ORDER_BASE_TOKEN },
     { name: 'pearl-price', token: pearlPriceBaseToken(config) },
   ].filter((item): item is { name: string; token: string } => Boolean(item.token)).map((item) => [item.token, item] as const)).values()]

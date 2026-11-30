@@ -14,7 +14,7 @@ export function ProductionFilterSortControl({ scope, onScopeChange, ...props }: 
     scopeFilters={scopes.length ? {
       count: scopes.length,
       content: <ProductionFilterScopeRows scope={scope} scopes={scopes} onChange={onScopeChange} />,
-      onClear: () => onScopeChange({ view: 'all', category: '', query: '' }),
+      onClear: () => onScopeChange({ view: 'all', category: '', query: '', searchScope: 'all' }),
     } : undefined}
     renderFilterEditor={args => <WorkspaceFilterFieldEditor {...args} displayValue={args.field === 'status' ? productionStatusDisplayLabel : args.field === 'orderStatus' ? displayContractStatus : undefined} />}
   />

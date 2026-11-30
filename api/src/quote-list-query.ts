@@ -15,6 +15,8 @@ import {
 import { quoteOrderStatusFilterSql, quoteOrderStatusSql, quoteSentFilterSql, relatedOrderStatusOptions } from './related-order-status.js'
 import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options.js'
 import { quoteDesignSalespersonSql } from './quote-design-view.js'
+import { businessRecordIdExactSql, businessRecordIdPrefixSql } from './business-record-ids.js'
+import { escapeLikePattern, looksLikeFeishuRecordIdTerm, looksLikeUuidTerm, normalizeWorkspaceSearchScope } from '../../shared/workspace-search.js'
 
 const quoteRecognitionStatusOptions = ['识别中', '识别成功', '识别失败'] as const
 
@@ -24,6 +26,7 @@ export type QuoteListQuery = {
   pageSize?: string
   afterId?: string
   query?: string
+  searchScope?: string
   status?: string
   material?: string
   salesperson?: string
@@ -178,18 +181,76 @@ export const quoteSearchExpression = `LOWER(
     )`
 const quoteLegacyIdSearchSql = `LOWER(COALESCE(q.payload #>> '{fields,旧系统ID}', ''))`
 const quoteQuoterSearchSql = `LOWER(COALESCE(COALESCE(q.payload #>> '{fields,报价员,0,name}', q.payload #>> '{fields,报价员}'), ''))`
+const quoteSkuSearchSql = `LOWER(COALESCE(q.payload #>> '{fields,SKU}', ''))`
+const quoteCustomerSearchSql = `LOWER(COALESCE(q.payload #>> '{fields,客户名称}', ''))`
+const quoteDescriptionSearchSql = `LOWER(COALESCE(q.payload #>> '{fields,产品描述}', ''))`
+const quoteMaterialSearchSql = `LOWER(COALESCE(q.payload #>> '{fields,材质}', ''))`
+const quoteStyleSearchSql = `LOWER(COALESCE(q.payload #>> '{fields,款式}', ''))`
+const quoteSalespersonSearchSql = `LOWER(COALESCE(COALESCE(q.payload #>> '{fields,业务员,0,name}', q.payload #>> '{fields,业务员}'), ''))`
+const quoteBusinessTextSearchSql = `LOWER(
+      COALESCE(q.payload #>> '{fields,SKU}', '') || ' ' ||
+      COALESCE(q.payload #>> '{fields,客户名称}', '') || ' ' ||
+      COALESCE(q.payload #>> '{fields,产品描述}', '') || ' ' ||
+      COALESCE(q.payload #>> '{fields,款式}', '') || ' ' ||
+      COALESCE(q.payload #>> '{fields,材质}', '') || ' ' ||
+      COALESCE(COALESCE(q.payload #>> '{fields,业务员,0,name}', q.payload #>> '{fields,业务员}'), '')
+    )`
 
-export function quoteSearchCondition(term: string, addValue: (value: string) => string) {
-  const like = addValue(`%${term}%`)
-  const matches = [
-    `${quoteSearchExpression} LIKE ${like}`,
-    `${quoteLegacyIdSearchSql} LIKE ${like}`,
-    `${quoteQuoterSearchSql} LIKE ${like}`,
-  ]
-  if (/^bj\d{8,12}$/.test(term)) {
-    matches.push(`EXISTS (SELECT 1 FROM business_record_ids bri WHERE bri.module = 'quotation' AND bri.record_id = q.id AND bri.business_id LIKE ${addValue(`${term.toUpperCase()}%`)})`)
+export function quoteSearchCondition(term: string, addValue: (value: string) => string, searchScope = 'all') {
+  const scope = normalizeWorkspaceSearchScope('quotation', searchScope)
+  const escaped = escapeLikePattern(term)
+  const like = addValue(`%${escaped}%`)
+  if (scope === 'sku') return `(${quoteSkuSearchSql} LIKE ${like} ESCAPE '\\')`
+  if (scope === 'customer') return `(${quoteCustomerSearchSql} LIKE ${like} ESCAPE '\\')`
+  if (scope === 'description') return `(${quoteDescriptionSearchSql} LIKE ${like} ESCAPE '\\')`
+  if (scope === 'materialStyle') return `(${quoteMaterialSearchSql} LIKE ${like} ESCAPE '\\' OR ${quoteStyleSearchSql} LIKE ${like} ESCAPE '\\')`
+  if (scope === 'person') return `(${quoteSalespersonSearchSql} LIKE ${like} ESCAPE '\\' OR ${quoteQuoterSearchSql} LIKE ${like} ESCAPE '\\')`
+  if (scope === 'id') {
+    const idMatches = [`${quoteLegacyIdSearchSql} LIKE ${like} ESCAPE '\\'`]
+    if (looksLikeUuidTerm(term)) idMatches.push(`LOWER(q.id::text) LIKE ${like} ESCAPE '\\'`)
+    if (looksLikeFeishuRecordIdTerm(term)) idMatches.push(`LOWER(COALESCE(q.feishu_record_id, '')) LIKE ${like} ESCAPE '\\'`)
+    const businessId = businessRecordIdPrefixSql('quotation', 'q.id', term, addValue, { allowAnyTerm: true })
+    if (businessId) idMatches.push(businessId)
+    return `(${idMatches.join(' OR ')})`
   }
+  const matches = [
+    `(${quoteSearchExpression} LIKE ${like} ESCAPE '\\' AND ${quoteBusinessTextSearchSql} LIKE ${like} ESCAPE '\\')`,
+    `${quoteLegacyIdSearchSql} LIKE ${like} ESCAPE '\\'`,
+    `${quoteQuoterSearchSql} LIKE ${like} ESCAPE '\\'`,
+  ]
+  if (looksLikeUuidTerm(term)) matches.push(`LOWER(q.id::text) LIKE ${like} ESCAPE '\\'`)
+  if (looksLikeFeishuRecordIdTerm(term)) matches.push(`LOWER(COALESCE(q.feishu_record_id, '')) LIKE ${like} ESCAPE '\\'`)
+  const businessId = businessRecordIdPrefixSql('quotation', 'q.id', term, addValue)
+  if (businessId) matches.push(businessId)
   return `(${matches.join(' OR ')})`
+}
+
+export function quoteSearchRankSql(terms: readonly string[], addValue: (value: string) => string, searchScope = 'all') {
+  const primary = terms[0]
+  if (!primary) return null
+  const scope = normalizeWorkspaceSearchScope('quotation', searchScope)
+  const exact = addValue(primary)
+  const escaped = escapeLikePattern(primary)
+  const prefix = addValue(`${escaped}%`)
+  const contains = addValue(`%${escaped}%`)
+  if (scope === 'customer') {
+    return `CASE WHEN ${quoteCustomerSearchSql} = ${exact} THEN 0 WHEN ${quoteCustomerSearchSql} LIKE ${prefix} ESCAPE '\\' THEN 1 ELSE 2 END`
+  }
+  if (scope === 'description') return null
+  const exactId = businessRecordIdExactSql('quotation', 'q.id', primary, addValue)
+  const prefixId = businessRecordIdPrefixSql('quotation', 'q.id', primary, addValue, { allowAnyTerm: scope === 'id' })
+  const exactClauses = [`${quoteSkuSearchSql} = ${exact}`, `${quoteLegacyIdSearchSql} = ${exact}`, ...(exactId ? [exactId] : [])]
+  const prefixClauses = [`${quoteSkuSearchSql} LIKE ${prefix} ESCAPE '\\'`, `${quoteLegacyIdSearchSql} LIKE ${prefix} ESCAPE '\\'`, ...(prefixId ? [prefixId] : [])]
+  const structuredClauses = [
+    `${quoteSkuSearchSql} LIKE ${contains} ESCAPE '\\'`,
+    `${quoteLegacyIdSearchSql} LIKE ${contains} ESCAPE '\\'`,
+    `${quoteCustomerSearchSql} LIKE ${contains} ESCAPE '\\'`,
+    `${quoteSalespersonSearchSql} LIKE ${contains} ESCAPE '\\'`,
+    `${quoteQuoterSearchSql} LIKE ${contains} ESCAPE '\\'`,
+    `${quoteMaterialSearchSql} LIKE ${contains} ESCAPE '\\'`,
+    `${quoteStyleSearchSql} LIKE ${contains} ESCAPE '\\'`,
+  ]
+  return `CASE WHEN ${exactClauses.join(' OR ')} THEN 0 WHEN ${prefixClauses.join(' OR ')} THEN 1 WHEN ${structuredClauses.join(' OR ')} THEN 2 ELSE 3 END`
 }
 
 export function parseQuoteSearchTerms(value: string | undefined) {

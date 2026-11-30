@@ -23,6 +23,8 @@ import {
   type CollaborationAttachment,
   type CollaborationEventPayload,
 } from './supplier-collaboration-snapshot.js'
+import { versionCollaborationImages, type CollaborationImageApproval } from './supplier-collaboration-versioned-images.js'
+import { TEST_RECORD_OWNER_UNION_ID } from '../../shared/test-records.js'
 
 export type CollaborationConfig = {
   env: '开发' | '测试' | '正式'
@@ -200,7 +202,22 @@ type ContractSnapshotDbRow = LaborQueryRow & {
   deleted_at: Date | string | null
   updated_at: Date | string | null
   test_record_owner_union_id: string | null
+  collaboration_production: unknown
 }
+
+export const collaborationProductionJoin = `LEFT JOIN LATERAL (
+  SELECT po.id, po.payload, po.supplier_code, po.deleted_at
+  FROM production_orders po
+  WHERE (pq.production_order_id IS NOT NULL AND pq.production_order_id = po.id
+    AND (NULLIF(pq.production_record_id,'') IS NULL OR po.feishu_record_id = pq.production_record_id))
+    OR (pq.production_order_id IS NULL AND po.feishu_record_id = NULLIF(pq.production_record_id,''))
+  ORDER BY po.id
+  LIMIT 1
+) collaboration_source ON true`
+
+export const collaborationScopeSql = `CASE WHEN aibj_is_test_record(to_jsonb(pq))
+  OR aibj_is_test_record(jsonb_build_object('payload', collaboration_source.payload))
+  THEN '隔离测试' ELSE '正式业务' END`
 
 type SyncStateRow = {
   last_sync_seq: string | number
@@ -220,24 +237,34 @@ function formatDateValue(value: Date | string | null | undefined): string | null
 export async function loadCollaborationContractData(
   db: Pool | PoolClient,
   contractId: string,
+  versioned = false,
 ) {
+  const supplierCode = versioned ? 'COALESCE(c.supplier_code, approved.supplier_code)' : 'c.supplier_code'
   const result = await db.query<ContractSnapshotDbRow>(
     `SELECT ${contractSelect},
-            c.supplier_code,
+            ${supplierCode} AS supplier_code,
             c.deleted_at,
             c.updated_at,
-            NULLIF(BTRIM(pq.payload->>'testRecordOwnerUnionId'), '') AS test_record_owner_union_id,
-            NULLIF(BTRIM(COALESCE(sup.payload #>> '{fields,采购员,0}', sup.payload #>> '{fields,采购员}', '')), '') AS purchaser_union_id,
+            CASE WHEN (${collaborationScopeSql}) = '隔离测试' THEN '${TEST_RECORD_OWNER_UNION_ID}' END AS test_record_owner_union_id,
+            CASE WHEN collaboration_source.deleted_at IS NULL THEN collaboration_source.payload END AS collaboration_production,
+            buyer.feishu_union_id AS purchaser_union_id,
             buyer.name AS purchaser_name,
             sup.payload #>> '{fields,货期}' AS configured_due_days
        FROM ${contractFromSql}
        ${contractBusinessIdJoinSql}
        ${relatedQuoteBusinessJoinSql}
+       ${collaborationProductionJoin}
+       ${versioned ? `LEFT JOIN supplier_collaboration_identity_approvals approved
+         ON approved.contract_id = c.id AND approved.purchaser_union_id = pq.purchaser_union_id
+         AND (pq.supplier_code IS NULL OR pq.supplier_code = approved.supplier_code)
+         AND (collaboration_source.supplier_code IS NULL OR collaboration_source.supplier_code = approved.supplier_code)` : ''}
        LEFT JOIN reference_records sup
          ON sup.category = '供应商花名册'
-        AND sup.supplier_code = c.supplier_code
+        AND sup.supplier_code = ${supplierCode} AND sup.deleted_at IS NULL
        LEFT JOIN users buyer
          ON buyer.feishu_union_id = NULLIF(BTRIM(COALESCE(sup.payload #>> '{fields,采购员,0}', sup.payload #>> '{fields,采购员}', '')), '')
+        AND buyer.is_active
+        ${versioned ? 'AND buyer.feishu_union_id = pq.purchaser_union_id' : ''}
       WHERE c.id = $1
       LIMIT 1`,
     [contractId],
@@ -281,30 +308,47 @@ export async function enqueueSupplierCollaborationEvent(
     issuedAt?: Date
     force?: boolean
     warnings?: string[]
+    actorId?: string
+    imageApprovals?: CollaborationImageApproval[]
   },
 ) {
   await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`collab:${input.contractId}`])
-  const loaded = await loadCollaborationContractData(client, input.contractId)
+  const versioned = input.config?.SUPPLIER_COLLABORATION_SNAPSHOT_V2 === 'true'
+  const loaded = await loadCollaborationContractData(client, input.contractId, versioned)
   if (!loaded) return null
 
   const { row, related, notes, followerNames, syncState, configuredDueDays } = loaded
   const effectiveSupplier = (payloadFieldText(payloadFields(row.fields).修改供应商) || row.supplier_name || '').trim()
   const now = input.issuedAt ?? new Date()
   const isNormal = row.skip_labor_confirmation !== true
-  const firstIssuedAt = syncState?.first_issued_at ? new Date(syncState.first_issued_at) : now
-  const firstLeadDays = syncState?.first_lead_time_days ?? (isNormal ? supplierDueDays(effectiveSupplier, configuredDueDays) : null)
+  const preserveHistoricalDates = versioned && (Boolean(syncState) || input.eventType !== '首次下发')
+  const firstIssuedAt = syncState?.first_issued_at ? new Date(syncState.first_issued_at) : preserveHistoricalDates ? null : now
+  const firstLeadDays = syncState?.first_lead_time_days ?? (isNormal && !preserveHistoricalDates ? supplierDueDays(effectiveSupplier, configuredDueDays) : null)
   const firstDueDate = formatDateValue(syncState?.first_due_date)
-    ?? (isNormal && firstLeadDays != null ? supplierDueDate(firstIssuedAt, effectiveSupplier, firstLeadDays) : null)
+    ?? (isNormal && !preserveHistoricalDates && firstIssuedAt && firstLeadDays != null ? supplierDueDate(firstIssuedAt, effectiveSupplier, firstLeadDays) : null)
   const firstDateBasis = syncState?.first_date_basis
-    ?? (isNormal ? '首次成功下发北京自然日加供应商货期' : '跳过工费确认模板交货时间留空')
+    ?? (preserveHistoricalDates ? '历史首次下发资料缺少可核对依据，保留未知' : isNormal ? '首次成功下发北京自然日加供应商货期' : '跳过工费确认模板交货时间留空')
 
   const attachmentRefs = collectCollaborationAttachmentRefs(row, related, notes?.images ?? [])
-  const { attachments, attachmentsComplete } = await resolveCollaborationAttachments(
-    client,
-    input.config,
-    row.id,
-    attachmentRefs,
-  )
+  const scope: CollaborationEventPayload['数据范围'] = row.test_record_owner_union_id ? '隔离测试' : '正式业务'
+  if (input.config?.SUPPLIER_COLLABORATION_DATA_SCOPE && input.config.SUPPLIER_COLLABORATION_DATA_SCOPE !== scope) return null
+  if (versioned && (!row.supplier_code || !row.purchaser_union_id || !row.purchaser_name)) {
+    if (input.actorId) throw new Error('collaboration_supplier_identity_unavailable')
+    return null
+  }
+  const previous = versioned && syncState?.last_sync_seq
+    ? (await client.query<{ snapshot: CollaborationEventPayload['合同快照'] }>(
+      `SELECT payload->'合同快照' AS snapshot FROM supplier_collaboration_outbox WHERE contract_id=$1 AND sync_seq=$2`,
+      [row.id, syncState.last_sync_seq],
+    )).rows[0]?.snapshot
+    : undefined
+  const imageData = versioned && input.config
+    ? await versionCollaborationImages(client, input.config, {
+      contractId: row.id, supplierCode: row.supplier_code, scope, production: row.collaboration_production,
+      previous: previous?.图片栏状态, approvals: input.imageApprovals, actorId: input.actorId,
+      otherRefs: attachmentRefs.filter(item => item.category === '供应商备注' || item.category === '包装' || item.category === 'LOGO'),
+    })
+    : await resolveCollaborationAttachments(client, input.config, row.id, attachmentRefs)
 
   const snapshot = buildCollaborationContractSnapshot({
     row,
@@ -317,9 +361,10 @@ export async function enqueueSupplierCollaborationEvent(
     firstDueDate,
     firstLeadTimeDays: firstLeadDays,
     firstDateBasis,
+    preserveHistoricalDates,
     exportBatchId: input.exportBatchId ?? '',
-    attachments,
-    attachmentsComplete,
+    ...imageData,
+    previousOrderType: previous?.订单类型,
     warnings: input.warnings,
   })
   const digest = collaborationDigest(snapshot)
@@ -329,7 +374,7 @@ export async function enqueueSupplierCollaborationEvent(
 
   const nextSeq = Number(syncState?.last_sync_seq ?? 0) + 1
   const eventId = `aibj-${input.contractId}-${nextSeq}-${crypto.randomUUID().slice(0, 8)}`
-  const dataScope: '隔离测试' | '正式业务' = row.test_record_owner_union_id ? '隔离测试' : '正式业务'
+  const dataScope = scope
   const payload: CollaborationEventPayload = {
     协议版本: 1,
     事件编号: eventId,
@@ -482,11 +527,19 @@ export async function dispatchSupplierCollaborationOutbox(
     attempts: number
   }>(
     `WITH claimed AS (
-       SELECT id
-         FROM supplier_collaboration_outbox
-        WHERE status IN ('pending', 'failed')
-          AND next_attempt_at <= now()
-        ORDER BY created_at ASC
+       SELECT current_event.id
+         FROM supplier_collaboration_outbox current_event
+        WHERE current_event.status IN ('pending', 'failed')
+          AND current_event.payload->>'运行环境' = $2
+          AND ($3::text IS NULL OR current_event.data_scope = $3)
+          AND current_event.next_attempt_at <= now()
+          AND NOT EXISTS (
+            SELECT 1 FROM supplier_collaboration_outbox earlier
+             WHERE earlier.contract_id = current_event.contract_id AND earlier.sync_seq < current_event.sync_seq
+               AND earlier.payload->>'运行环境' = current_event.payload->>'运行环境'
+               AND earlier.data_scope = current_event.data_scope AND earlier.receipt_id IS NULL AND earlier.status <> 'sent'
+          )
+        ORDER BY current_event.created_at ASC
         LIMIT $1
         FOR UPDATE SKIP LOCKED
      )
@@ -495,7 +548,7 @@ export async function dispatchSupplierCollaborationOutbox(
        FROM claimed
       WHERE o.id = claimed.id
      RETURNING o.id, o.event_id, o.payload, o.attempts`,
-    [limit],
+    [limit, config.env, config.dataScope ?? null],
   )
   let sent = 0
   let failed = 0
@@ -520,6 +573,7 @@ export async function dispatchSupplierCollaborationOutbox(
       })
       if (response.ok) {
         const receipt = (await response.json()) as { 接收凭证?: string; 业务处理状态?: string }
+        if (!receipt.接收凭证) throw new Error('collaboration_receipt_missing')
         await pool.query(
           `UPDATE supplier_collaboration_outbox
               SET status = 'sent', receipt_id = $2, business_status = $3, sent_at = now(), updated_at = now(), last_error = NULL

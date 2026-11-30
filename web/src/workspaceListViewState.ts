@@ -14,6 +14,7 @@ export type WorkspaceListViewState = {
   page: number
   pageSize: number
   query: string
+  searchScope?: string
   status: string
   category?: string
   scope?: string
@@ -28,7 +29,7 @@ export type WorkspaceListViewState = {
 }
 
 const STORAGE_PREFIX = 'aibj.workspace-list-view.v1.'
-const LIST_SEARCH_KEYS = ['page', 'pageSize', 'query', 'status', 'category', 'scope', 'columnFilters', 'columnFilterLogic', 'sortRules', 'sortField', 'sortDirection'] as const
+const LIST_SEARCH_KEYS = ['page', 'pageSize', 'query', 'searchScope', 'status', 'category', 'scope', 'columnFilters', 'columnFilterLogic', 'sortRules', 'sortField', 'sortDirection'] as const
 const memoryStore = new Map<string, string>()
 
 export function emptyWorkspaceListView(defaults?: Partial<Pick<WorkspaceListViewState, 'status' | 'pageSize'>>): WorkspaceListViewState {
@@ -223,6 +224,11 @@ export function parseWorkspaceListViewState(raw: unknown, fallback: WorkspaceLis
     page: parsePositiveInt(record.page, fallback.page),
     pageSize: parsePageSize(record.pageSize, fallback.pageSize),
     query: typeof record.query === 'string' ? record.query : fallback.query,
+    ...(typeof record.searchScope === 'string' && record.searchScope.trim() && record.searchScope !== 'all'
+      ? { searchScope: record.searchScope.trim() }
+      : fallback.searchScope && fallback.searchScope !== 'all'
+        ? { searchScope: fallback.searchScope }
+        : {}),
     status: typeof record.status === 'string' ? record.status : fallback.status,
     category: typeof record.category === 'string' ? record.category : fallback.category,
     ...(typeof record.scope === 'string' ? { scope: record.scope === 'test' ? 'test' : '' } : fallback.scope !== undefined ? { scope: fallback.scope } : {}),
@@ -259,6 +265,14 @@ export function parseWorkspaceListViewSearch(search: string, fallback: Workspace
     page: parsePositiveInt(params.get('page'), fallback.page),
     pageSize: parsePageSize(params.get('pageSize'), fallback.pageSize),
     query: params.has('query') ? (params.get('query') ?? '') : fallback.query,
+    ...(params.has('searchScope')
+      ? (() => {
+        const nextScope = (params.get('searchScope') ?? '').trim()
+        return nextScope && nextScope !== 'all' ? { searchScope: nextScope } : {}
+      })()
+      : fallback.searchScope && fallback.searchScope !== 'all'
+        ? { searchScope: fallback.searchScope }
+        : {}),
     status: params.has('status') ? (params.get('status') ?? '') : fallback.status,
     category: params.has('category') ? (params.get('category') ?? '') : fallback.category,
     ...(params.has('scope') || fallback.scope !== undefined ? { scope: params.get('scope') === 'test' ? 'test' : '' } : {}),
@@ -308,7 +322,10 @@ export function readWorkspaceListView(key: WorkspaceListViewKey, fallback: Works
 }
 
 function persistableWorkspaceListView(key: WorkspaceListViewKey, state: WorkspaceListViewState): WorkspaceListViewState {
-  return key === 'production' ? { ...state, query: '', filters: [], filterLogic: 'and', sorts: [], sort: null, page: 1, selectedIds: [], scrollTop: 0 } : state
+  if (key !== 'production') return state
+  const rest = { ...state }
+  delete rest.searchScope
+  return { ...rest, query: '', filters: [], filterLogic: 'and', sorts: [], sort: null, page: 1, selectedIds: [], scrollTop: 0 }
 }
 
 export function writeWorkspaceListView(key: WorkspaceListViewKey, state: WorkspaceListViewState) {
@@ -323,11 +340,12 @@ export function resolveWorkspaceListView(key: WorkspaceListViewKey, search: stri
   return (next.scope || '') !== (stored.scope || '') ? { ...next, selectedIds: [] } : next
 }
 
-export function workspaceListViewReturnTo(pathname: string, state: Pick<WorkspaceListViewState, 'page' | 'pageSize' | 'query' | 'status' | 'category' | 'scope' | 'filters' | 'filterLogic' | 'sorts' | 'sort'>): string {
+export function workspaceListViewReturnTo(pathname: string, state: Pick<WorkspaceListViewState, 'page' | 'pageSize' | 'query' | 'searchScope' | 'status' | 'category' | 'scope' | 'filters' | 'filterLogic' | 'sorts' | 'sort'>): string {
   const query = workspaceListSearchParams({
     page: state.page,
     pageSize: state.pageSize,
     query: state.query,
+    searchScope: state.searchScope,
     status: state.status,
     category: state.category,
     scope: state.scope,
@@ -350,9 +368,10 @@ export function clearWorkspaceListViewStore() {
   }
 }
 
-export function workspaceListFilterKey(view: Pick<WorkspaceListViewState, 'query' | 'status' | 'category' | 'scope' | 'filters' | 'filterLogic' | 'sorts' | 'sort' | 'pageSize'>) {
+export function workspaceListFilterKey(view: Pick<WorkspaceListViewState, 'query' | 'searchScope' | 'status' | 'category' | 'scope' | 'filters' | 'filterLogic' | 'sorts' | 'sort' | 'pageSize'>) {
   return JSON.stringify({
     query: view.query,
+    ...(view.searchScope && view.searchScope !== 'all' ? { searchScope: view.searchScope } : {}),
     status: view.status,
     category: view.category,
     ...(view.scope ? { scope: view.scope } : {}),
@@ -364,7 +383,7 @@ export function workspaceListFilterKey(view: Pick<WorkspaceListViewState, 'query
 }
 
 export function useResetPageWhenFiltersChange(
-  view: Pick<WorkspaceListViewState, 'query' | 'status' | 'category' | 'scope' | 'filters' | 'filterLogic' | 'sorts' | 'sort' | 'pageSize'>,
+  view: Pick<WorkspaceListViewState, 'query' | 'searchScope' | 'status' | 'category' | 'scope' | 'filters' | 'filterLogic' | 'sorts' | 'sort' | 'pageSize'>,
   resetPage: () => void,
 ) {
   const filterKey = workspaceListFilterKey(view)
@@ -395,7 +414,7 @@ export function useWorkspaceListViewPersistence(
   const selectedIdsKey = view.selectedIds.join('\u0001')
   useEffect(() => {
     writeWorkspaceListView(key, snapshotRef.current)
-  }, [key, selectedIdsKey, view.page, view.pageSize, view.query, view.status, view.category, view.scope, view.filters, view.filterLogic, view.sorts])
+  }, [key, selectedIdsKey, view.page, view.pageSize, view.query, view.searchScope, view.status, view.category, view.scope, view.filters, view.filterLogic, view.sorts])
 
   useEffect(() => {
     return () => {

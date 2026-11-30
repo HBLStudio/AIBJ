@@ -1,6 +1,6 @@
 import { WorkspaceHeaderCell, WorkspaceTableHead } from './WorkspaceTableHead'
 import { WorkspaceHeaderFilterButton, type WorkspaceHeaderFilterConfig } from './WorkspaceListControls'
-import { referenceColumnDisplayLabel } from '../../shared/reference-config'
+import { referenceColumnDisplayLabel, SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config'
 
 export function DataWorkspaceTableHead({ category, columns, idField, renderHeaderFilter }: {
   category: string
@@ -19,7 +19,7 @@ export function DataWorkspaceTableHead({ category, columns, idField, renderHeade
           </div>
         </WorkspaceHeaderCell>
       })}
-      <WorkspaceHeaderCell className="sticky top-0 z-[3] border-r border-border bg-surface-muted">同步</WorkspaceHeaderCell>
+      {category !== SUPPLIER_ROSTER_TABLE && <WorkspaceHeaderCell className="sticky top-0 z-[3] border-r border-border bg-surface-muted">同步</WorkspaceHeaderCell>}
       <WorkspaceHeaderCell className="sticky top-0 right-0 z-[4] bg-surface-muted">操作</WorkspaceHeaderCell>
     </WorkspaceTableHead>
   )

@@ -3,6 +3,7 @@ import { AlignLeft, CalendarDays, CircleDot, Columns3, Eye, EyeOff, GitBranch, G
 import { formatDecimalText, formatMoneyNumber, parseDecimal } from '../../shared/decimal'
 import { WORKSPACE_COLUMN_HEADER_CHROME, WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH, workspaceColumnHeaderMinWidth } from './WorkspaceListControls'
 import { pinWorkspaceStatusColumn } from './workspaceStatusColumn'
+import { HighlightedText } from './SearchHighlight'
 
 export type QuoteColumnType = 'image' | 'text' | 'number' | 'time' | 'status' | 'person' | 'progress'
 export type QuoteColumnId = 'image' | 'materialStyle' | 'sku' | 'legacySystemId' | 'description' | 'customer' | 'status' | 'orderStatus' | 'salesperson' | 'quoter' | 'progress' | 'submittedAt' | 'reviewSubmittedAt' | 'approvedAt' | 'totalWeight' | 'metalPrice' | 'purchaseCost' | 'designFees'
@@ -35,8 +36,8 @@ export function QuoteMaterialStyleCell({ material, style }: { material?: string 
   if (!title) return <span className="text-[#607078]">未填写</span>
   return (
     <span className="block min-w-0 leading-5 text-center" title={title} data-material-style={title}>
-      {materialText ? <span className="block truncate">{materialText}</span> : null}
-      {styleText ? <span className="block truncate">{styleText}</span> : null}
+      {materialText ? <span className="block truncate"><HighlightedText text={materialText} field="material" /></span> : null}
+      {styleText ? <span className="block truncate"><HighlightedText text={styleText} field="style" /></span> : null}
     </span>
   )
 }

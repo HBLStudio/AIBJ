@@ -7,10 +7,11 @@ import type { WorkspaceFilterLogic, WorkspaceSortRule } from './workspaceListMod
 import { parseProductionListColumnPreferences } from './productionListColumnPreferences'
 import { parseProductionColumnWidths } from './productionColumnWidths'
 import { defaultProductionColumnOrder, normalizeProductionColumnFilters, productionFieldById } from './productionWorkspaceTypes'
+import { normalizeWorkspaceSearchScope } from '../../shared/workspace-search'
 
 export type ProductionViewState = {
   order: string[]; visible: string[]; frozen: string[]; widths: Record<string, number>
-  query: string; status: ProductionView; category: ProductionCategory | ''
+  query: string; searchScope?: string; status: ProductionView; category: ProductionCategory | ''
   filters: WorkspaceColumnFilter[]; filterLogic: WorkspaceFilterLogic; sorts: WorkspaceSortRule[]; sort: WorkspaceSort | null; pageSize: number
 }
 export type ProductionSavedView = { id: string; name: string; state: ProductionViewState; sortOrder?: number; isDefault?: boolean }
@@ -29,10 +30,12 @@ export function normalizeProductionView(raw: unknown): ProductionViewState {
     if (rule.direction !== 'asc' && rule.direction !== 'desc') return []
     return [{ field: rule.field, direction: rule.direction }]
   }).filter((rule, index, all) => all.findIndex((item) => item.field === rule.field) === index).slice(0, 3)
+  const searchScope = normalizeWorkspaceSearchScope('production', typeof value.searchScope === 'string' ? value.searchScope : undefined)
   return {
     ...columns,
     widths: parseProductionColumnWidths(JSON.stringify(value.widths)),
     query: typeof value.query === 'string' ? value.query.slice(0, 1000) : '',
+    ...(searchScope !== 'all' ? { searchScope } : {}),
     status: value.status === 'done'
       ? 'inbound'
       : typeof value.status === 'string' && isProductionView(value.status) && value.status !== 'todo' ? value.status : 'all',

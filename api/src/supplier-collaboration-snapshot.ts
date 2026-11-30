@@ -6,7 +6,7 @@ import type { ContractExportImageRef } from './contract-export-workbook.js'
 import { effectiveContractStatus } from './contract-access.js'
 import type { LaborQueryRow } from './labor-workspace-access.js'
 import { mapLaborDetail, type RelatedQuoteSnapshot } from './labor-workspace-map.js'
-import { payloadFieldText, payloadFields } from './new-quote-fields.js'
+import { displayProductionOrderType, payloadFieldText, payloadFields } from './new-quote-fields.js'
 
 export const COLLABORATION_CONTRACT_TYPES = [
   '供应商合同-银',
@@ -24,7 +24,7 @@ export type CollaborationField =
 export type CollaborationAttachment = {
   附件编号: string
   归属合同: string
-  分类: '产品' | 'CAD' | '包装' | 'LOGO' | '供应商备注'
+  分类: '产品' | '最终确认' | 'CAD' | '包装' | 'LOGO' | '供应商备注'
   文件名: string
   实际类型: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'
   字节数: number
@@ -32,6 +32,9 @@ export type CollaborationAttachment = {
   资料版本: string
   可见范围: '供应商可见'
 }
+
+export type CollaborationImageStatus = '有值' | '未填写' | '已清空' | '不提供' | '待补'
+export type CollaborationImageColumns = Record<'产品图' | '最终确认图片', CollaborationImageStatus>
 
 export type CollaborationContractSnapshot = {
   合同永久编号: string
@@ -77,6 +80,7 @@ export type CollaborationContractSnapshot = {
   供应商备注: CollaborationField
   附件清单: CollaborationAttachment[]
   附件资料状态: '完整' | '待补'
+  图片栏状态?: CollaborationImageColumns
   来源更新时间: string
   最近相关导出批次: string
   来源核对警告: string[]
@@ -99,6 +103,14 @@ export type CollaborationEventPayload = {
 const fieldVal = (v: string): CollaborationField => ({ 状态: '有值', 值: v })
 const fieldEmpty: CollaborationField = { 状态: '未填写' }
 const fieldNa: CollaborationField = { 状态: '不提供' }
+
+export function collaborationOrderType(fields: Record<string, unknown>, previous?: CollaborationField): CollaborationField {
+  const saved = displayProductionOrderType(fields.订单类型)
+  if (saved) return fieldVal(saved)
+  if (!Object.hasOwn(fields, '订单类型')) return fieldEmpty
+  if (previous?.状态 === '有值' || previous?.状态 === '已清空') return { 状态: '已清空' }
+  return fieldEmpty
+}
 
 function textField(value: string | null | undefined): CollaborationField {
   const trimmed = (value ?? '').trim()
@@ -169,9 +181,12 @@ export function buildCollaborationContractSnapshot(input: {
   firstDueDate?: string | null
   firstLeadTimeDays?: number | null
   firstDateBasis?: string | null
+  preserveHistoricalDates?: boolean
   exportBatchId?: string
   attachments?: CollaborationAttachment[]
   attachmentsComplete?: boolean
+  imageColumns?: CollaborationImageColumns
+  previousOrderType?: CollaborationField
   warnings?: string[]
 }): CollaborationContractSnapshot {
   const { row, related } = input
@@ -202,9 +217,9 @@ export function buildCollaborationContractSnapshot(input: {
   const laborFeeNum = purchaseRecord ? purchaseRecord.laborFee : normalRecord.laborFee
 
   const issuedAt = input.firstIssuedAt ?? null
-  const leadDays = isNormal ? (input.firstLeadTimeDays ?? supplierDueDays(supplier, input.configuredDueDays)) : null
+  const leadDays = isNormal ? (input.firstLeadTimeDays ?? (input.preserveHistoricalDates ? null : supplierDueDays(supplier, input.configuredDueDays))) : null
   const dueDate = isNormal
-    ? formatIsoDateOnly(input.firstDueDate ?? (issuedAt ? supplierDueDate(issuedAt, supplier, leadDays ?? undefined) : ''))
+    ? formatIsoDateOnly(input.firstDueDate ?? (issuedAt && !input.preserveHistoricalDates ? supplierDueDate(issuedAt, supplier, leadDays ?? undefined) : ''))
     : ''
   const dateBasis = input.firstDateBasis ?? (isNormal ? '首次成功下发北京自然日加供应商货期' : '跳过工费确认模板交货时间留空')
 
@@ -244,7 +259,7 @@ export function buildCollaborationContractSnapshot(input: {
     数量单位: fieldVal('件'),
     数量取值来源: '合同下单数量',
     存在数量冲突: false,
-    订单类型: isNormal ? textField(normalRecord.orderType) : fieldNa,
+    订单类型: input.imageColumns ? collaborationOrderType(fields, input.previousOrderType) : isNormal ? textField(normalRecord.orderType) : fieldNa,
     跟单员: isGold ? fieldNa : textField(purchaseRecord ? purchaseRecord.handler : normalRecord.handler),
     工费: numField(laborFeeNum === '' ? 0 : laborFeeNum),
     版费: isNormal ? numField(normalRecord.versionFee) : fieldNa,
@@ -267,6 +282,7 @@ export function buildCollaborationContractSnapshot(input: {
     供应商备注: notesText ? fieldVal(notesText) : fieldEmpty,
     附件清单: input.attachments ?? [],
     附件资料状态: input.attachmentsComplete === false ? '待补' : '完整',
+    ...(input.imageColumns ? { 图片栏状态: input.imageColumns } : {}),
     来源更新时间: updatedAtIso,
     最近相关导出批次: input.exportBatchId ?? '',
     来源核对警告: [...new Set(warnings)],

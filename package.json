@@ -73,7 +73,6 @@
     "db:backfill-labor-submit-review": "tsx scripts/backfill-labor-submit-review.ts",
     "db:backfill-labor-outcome": "tsx scripts/backfill-labor-outcome.ts",
     "db:sync-references": "tsx scripts/sync-reference-records.ts",
-    "db:sync-supplier-roster": "tsx scripts/sync-supplier-roster.ts",
     "db:localize-reference-images": "tsx scripts/localize-reference-images.ts",
     "db:import-k-gold-plain-chains": "tsx scripts/import-k-gold-plain-chains.ts",
     "db:sync-notifications": "tsx scripts/sync-feishu-notifications.ts",

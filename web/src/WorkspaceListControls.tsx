@@ -43,6 +43,9 @@ export function WorkspaceToolbar({
   placeholder,
   query,
   onQueryChange,
+  searchScope,
+  searchScopeOptions,
+  onSearchScopeChange,
   onStatusChange,
   onReset,
   action,
@@ -54,6 +57,9 @@ export function WorkspaceToolbar({
   placeholder: string
   query: string
   onQueryChange: (value: string) => void
+  searchScope?: string
+  searchScopeOptions?: readonly { value: string; label: string }[]
+  onSearchScopeChange?: (value: string) => void
   status: string
   onStatusChange: (value: string) => void
   onReset?: () => void
@@ -68,16 +74,34 @@ export function WorkspaceToolbar({
   useFocusSearchOnFind(searchRef)
   const resetFilters = () => {
     search.clear()
+    if (onSearchScopeChange && searchScope && searchScope !== 'all') onSearchScopeChange('all')
     if (onReset) onReset()
     else onStatusChange('all')
   }
+  const hasScopePicker = Boolean(searchScopeOptions?.length && onSearchScopeChange)
   return (
     <div data-workspace-condition-toolbar={leading ? '' : undefined} className={leading ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-1 min-[800px]:grid-cols-[minmax(312px,1fr)_minmax(120px,640px)_minmax(312px,1fr)]' : 'flex flex-col gap-2 py-1 md:flex-row md:flex-wrap md:items-center 2xl:flex-nowrap'}>
       {leading && <div className="col-span-2 min-w-0 min-[800px]:col-span-1">{leading}</div>}
-      <label data-production-onboarding={onboardingTarget} className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-control border border-border bg-surface px-3 text-muted transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand-surface-hover">
-        <Search size={16} />
+      <div data-production-onboarding={onboardingTarget} className="flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-control border border-border bg-surface px-2.5 text-muted transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand-surface-hover">
+        {hasScopePicker && (
+          <select
+            aria-label="搜索范围"
+            title="选择搜索范围"
+            value={searchScope || 'all'}
+            onChange={(event) => {
+              onSearchScopeChange?.(event.target.value)
+              searchRef.current?.focus()
+            }}
+            className="h-7 max-w-[88px] shrink-0 cursor-pointer border-r border-border bg-transparent pr-1.5 text-xs font-medium text-text outline-none hover:text-brand focus:text-brand"
+          >
+            {searchScopeOptions!.map((option) => (
+              <option key={option.value} value={option.value}>{option.label}</option>
+            ))}
+          </select>
+        )}
+        <Search size={15} aria-hidden="true" className="shrink-0" />
         <input ref={searchRef} value={search.draftQuery} autoComplete="off" aria-label="搜索" onChange={(event) => search.setDraftQuery(event.target.value)} onBlur={() => { if (commitSearchOnBlur) search.flush() }} onCompositionStart={search.onCompositionStart} onCompositionEnd={(event) => search.onCompositionEnd(event.currentTarget.value)} onKeyDown={search.onKeyDown} placeholder={placeholder} className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted" />
-      </label>
+      </div>
       <div className={`flex shrink-0 items-center gap-2 ${leading ? 'min-[800px]:justify-self-end' : ''}`}>
         <WorkspaceDisplayControls showRowHeight={showRowHeight} />
         {action}
