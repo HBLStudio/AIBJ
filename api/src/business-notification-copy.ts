@@ -29,10 +29,12 @@ export function businessNotificationCopy(type: string, title: string, body: stri
   const isLabor = type.startsWith('labor.')
   const isContract = type.startsWith('contract.')
   const isComment = type.endsWith('.comment')
+  const isWithdrawal = type.endsWith('.comment_withdrawn')
   const scope = isProduction ? '生产流程' : isContract ? '合同下单' : isLabor ? '工费审核' : type.startsWith('quote.') ? '珠宝报价' : '系统提醒'
   const next = isComment ? '请查看完整评论及附件，按需回复或处理。' : nextSteps[type]
   const content = body?.trim() || '有一项业务更新，请查看详情。'
   let tone: NotificationTone = 'info'
+  if (isWithdrawal) tone = 'warning'
   if (['quote.approve', 'quote.recognition_success', 'labor.approve'].includes(type)) tone = 'success'
   if (type === 'production.confirm_sample' && /已完成/.test(title)) tone = 'success'
   if (['quote.return', 'quote.recognition_timeout', 'alert.aggregate.summary', 'labor.return', 'labor.return_to_follower', 'production.void', 'supplier.roster.duplicates', 'supplier.roster.purchaser_departed', 'contract.status_changed'].includes(type)) tone = 'warning'

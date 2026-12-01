@@ -14,10 +14,10 @@ import {
   parseMentionInputs,
   readIdempotencyKey,
   updateOwnedCommentContent,
-  withdrawOwnedComment,
   type CommentFile,
   type MentionInput,
 } from './comment-lifecycle.js'
+import { withdrawCommentAndNotify } from './comment-notifications.js'
 import { enqueueLaborCommentArchive } from './labor-comment-archive.js'
 import {
   findLaborCommentMutationTarget,
@@ -269,31 +269,14 @@ export function registerLaborCommentMutateRoutes(app: FastifyInstance, config: A
     const target = await findLaborCommentMutationTarget(pool, row.id, row.fields, request.params.commentId)
     if (!target) return reply.code(404).send({ error: 'comment_not_found' })
     const tables = laborCommentMutationTables(target)
-    const withdrawn = await withdrawOwnedComment(pool, {
-      table: tables.table,
-      recordColumn: tables.recordColumn,
+    const withdrawn = await withdrawCommentAndNotify(pool, {
+      kind: target.source,
       commentId: request.params.commentId,
       recordId: tables.recordId,
       authorUnionId: sessionUser.unionId,
+      authorName: sessionUser.name,
     })
     if (withdrawn.error) return reply.code(withdrawn.status).send({ error: withdrawn.error })
-    if (commentBroadcasts(withdrawn.commentType) && withdrawn.withdrawnAt) {
-      const client = await pool.connect()
-      try {
-        await client.query('BEGIN')
-        if (target.source === 'quote') {
-          await enqueueQuoteCommentArchive(client, target.quoteId, request.params.commentId, commentArchiveRevision('withdraw', withdrawn.withdrawnAt))
-        } else {
-          await enqueueLaborCommentArchive(client, row.id, request.params.commentId, row.feishu_record_id, commentArchiveRevision('withdraw', withdrawn.withdrawnAt))
-        }
-        await client.query('COMMIT')
-      } catch (error) {
-        await client.query('ROLLBACK').catch((rollbackError) => request.log.error({ err: rollbackError, laborId: row.id }, 'Labor comment withdraw archive rollback failed'))
-        request.log.error({ err: error, laborId: row.id }, 'Labor comment withdraw archive failed')
-      } finally {
-        client.release()
-      }
-    }
     const comment = await loadMappedLaborWorkspaceComment(pool, request.params.commentId, request.params.recordId, target)
     if (!comment) return reply.code(404).send({ error: 'comment_not_found' })
     return { comment }

@@ -20,6 +20,7 @@ import { productionProgressActivation } from './production-progress-activation.j
 import { ensureDiskRetentionSchedule } from '../../api/src/disk-retention.js'
 import { dispatchSupplierCollaborationOutbox, loadCollaborationConfig } from '../../api/src/supplier-collaboration-outbox.js'
 import { TRANSIENT_INBOUND_COOLDOWN_SQL } from './inbound-transient-retry.js'
+import { COMMENT_WITHDRAWAL_READY_SQL } from './notification-jobs.js'
 import { recoverTransientInboundReads } from './inbound-transient-recovery.js'
 import { installRuntimeLifecycle } from '../../shared/runtime-lifecycle.js'
 
@@ -120,6 +121,7 @@ async function startWorker() {
            )
            AND (leased_until IS NULL OR leased_until < now())
            AND ${TRANSIENT_INBOUND_COOLDOWN_SQL}
+           AND ${COMMENT_WITHDRAWAL_READY_SQL}
            -- One Feishu record must have at most one active read/apply cycle.
            -- The handler keeps the record advisory lock while waiting for Feishu;
            -- withholding duplicate leases here prevents lock-wait statement

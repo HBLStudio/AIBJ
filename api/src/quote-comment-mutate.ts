@@ -15,10 +15,10 @@ import {
   parseMentionInputs,
   readIdempotencyKey,
   updateOwnedCommentContent,
-  withdrawOwnedComment,
   type CommentFile,
   type MentionInput,
 } from './comment-lifecycle.js'
+import { withdrawCommentAndNotify } from './comment-notifications.js'
 import { findQuoteCommentQuote, loadMappedQuoteComment } from './quote-comment-query.js'
 
 export function registerQuoteCommentMutateRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
@@ -162,27 +162,14 @@ export function registerQuoteCommentMutateRoutes(app: FastifyInstance, config: A
     const scope = await getQuoteScope(pool, sessionUser)
     if (!await quoteBelongsToScope(pool, scope, quote)) return reply.code(404).send({ error: 'quote_not_found' })
     if (!await quoteBelongsToScope(pool, quoteWorkflowScope(scope), quote)) return reply.code(403).send({ error: 'quote_read_only' })
-    const withdrawn = await withdrawOwnedComment(pool, {
-      table: 'quote_comments',
-      recordColumn: 'quote_id',
+    const withdrawn = await withdrawCommentAndNotify(pool, {
+      kind: 'quote',
       commentId: request.params.commentId,
       recordId: quote.id,
       authorUnionId: sessionUser.unionId,
+      authorName: sessionUser.name,
     })
     if (withdrawn.error) return reply.code(withdrawn.status).send({ error: withdrawn.error })
-    if (commentBroadcasts(withdrawn.commentType) && withdrawn.withdrawnAt) {
-      const client = await pool.connect()
-      try {
-        await client.query('BEGIN')
-        await enqueueQuoteCommentArchive(client, quote.id, request.params.commentId, commentArchiveRevision('withdraw', withdrawn.withdrawnAt))
-        await client.query('COMMIT')
-      } catch (error) {
-        await client.query('ROLLBACK').catch((rollbackError) => request.log.error({ err: rollbackError, quoteId: quote.id }, 'Comment withdraw archive rollback failed'))
-        request.log.error({ err: error, quoteId: quote.id }, 'Comment withdraw archive failed')
-      } finally {
-        client.release()
-      }
-    }
     const comment = await loadMappedQuoteComment(pool, request.params.commentId, request.params.recordId)
     if (!comment) return reply.code(404).send({ error: 'comment_not_found' })
     return { comment }

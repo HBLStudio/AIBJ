@@ -100,6 +100,7 @@ export function CommentMessage({
           {canPrivatize && <button type="button" aria-label="设为仅自己可见" title="设为仅自己可见" disabled={updating} onClick={() => onPrivatize(comment)} className="grid size-6 place-items-center rounded text-[#8a979d] hover:bg-[#f4f6f7] hover:text-[#5b6f78] disabled:opacity-50"><Lock size={13} /></button>}
         </div>
       </div>
+      {comment.withdrawnAt && <p className="mt-1 text-xs text-[#8a650b]">撤回时间：<time dateTime={comment.withdrawnAt}>{formatBeijingDateTime(comment.withdrawnAt)}</time></p>}
       {comment.body && <p data-comment-body className="mt-2 min-w-0 overflow-hidden whitespace-pre-wrap break-all text-sm leading-6 text-[#40525b]">{renderCommentBody(comment)}</p>}
       {comment.attachments.length > 0 && (
         <div className="mt-2 grid grid-cols-3 gap-2">

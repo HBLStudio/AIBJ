@@ -164,7 +164,7 @@ export function commentArchiveRevision(kind: 'edit' | 'withdraw', at: Date | str
 }
 
 export async function withdrawOwnedComment(
-  pool: Pool,
+  pool: Pick<Pool, 'query'>,
   input: {
     table: 'quote_comments' | 'labor_comments' | 'production_order_comments'
     recordColumn: 'quote_id' | 'labor_fee_confirmation_id' | 'production_order_id'
@@ -172,7 +172,7 @@ export async function withdrawOwnedComment(
     recordId: string
     authorUnionId: string
   },
-): Promise<{ status: number; error?: string; withdrawnAt?: Date | null; commentType?: string }> {
+): Promise<{ status: number; error?: string; withdrawnAt?: Date | null; commentType?: string; changed?: boolean; createdAt?: Date }> {
   const result = await pool.query<{
     author_union_id: string
     approval_action: string | null
@@ -196,16 +196,16 @@ export async function withdrawOwnedComment(
   })
   if (error) return { status: error === 'comment_update_forbidden' ? 403 : 400, error }
   if (row.withdrawn_at) return { status: 200, withdrawnAt: row.withdrawn_at, commentType: row.comment_type }
-  const updated = await pool.query<{ withdrawn_at: Date; comment_type: string }>(
+  const updated = await pool.query<{ withdrawn_at: Date; comment_type: string; created_at: Date }>(
     `UPDATE ${input.table}
         SET withdrawn_at = now()
       WHERE id = $1 AND ${input.recordColumn} = $2 AND withdrawn_at IS NULL
-      RETURNING withdrawn_at, comment_type`,
+      RETURNING withdrawn_at, comment_type, created_at`,
     [input.commentId, input.recordId],
   )
   const next = updated.rows[0]
   if (!next) return { status: 200, withdrawnAt: row.withdrawn_at, commentType: row.comment_type }
-  return { status: 200, withdrawnAt: next.withdrawn_at, commentType: next.comment_type }
+  return { status: 200, withdrawnAt: next.withdrawn_at, commentType: next.comment_type, changed: true, createdAt: next.created_at }
 }
 
 export async function replaceCommentAttachments(

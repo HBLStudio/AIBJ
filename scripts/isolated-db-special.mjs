@@ -20,6 +20,7 @@ const checks = [
   ['quote-copy-idempotency', 'verify-quote-copy-idempotency.ts'],
   ['inactive-session', 'verify-inactive-session.ts'],
   ['feishu-event-idempotency', 'verify-feishu-event-idempotency.ts'],
+  ['quote-comment-withdrawal', '../api/src/quote-comment-withdrawal.postgres.test.ts'],
 ]
 
 // Deliberately do not import shared/load-env or copy the calling shell's environment.

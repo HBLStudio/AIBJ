@@ -11,6 +11,7 @@ import { productionNotificationPresentation } from './production-notification-pr
 import { getDataTablePermissions } from './data-table-permissions.js'
 import { SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config.js'
 import { suppressTestRecordDelivery, testRecordNotificationDeliverySql } from './test-record-notification-delivery.js'
+import { commentNotificationConfig, type CommentNotificationKind } from './comment-notifications.js'
 
 type BusinessNotification = {
   test_record_delivery_allowed?: boolean
@@ -31,7 +32,11 @@ function productionNotificationUrl(config: AppConfig, notification: BusinessNoti
     + productionNotificationPath(notification.notification_type, notification.business_id, notification.entity_id)
 }
 
-export async function sendBusinessNotification(pool: Pool, config: AppConfig, notificationId: string, allowedTypes?: string[]) {
+export async function sendBusinessNotification(pool: Pool, config: AppConfig, notificationId: string, allowedTypes?: string[], commentJob?: {
+  kind: CommentNotificationKind
+  commentId: string
+  originalCommentNotificationId?: string
+}) {
   const result = await pool.query<BusinessNotification>(
     `SELECT ${testRecordNotificationDeliverySql('notifications')} AS test_record_delivery_allowed,
        recipient_union_id, title, body, entity_id, created_at, CASE entity_type
@@ -51,13 +56,39 @@ export async function sendBusinessNotification(pool: Pool, config: AppConfig, no
   if (await suppressTestRecordDelivery(pool, notificationId, notification.test_record_delivery_allowed)) return null
   let messageId = notification.feishu_message_id
   if (!messageId) {
+    if (commentJob) {
+      const { notificationType, table, recordColumn } = commentNotificationConfig[commentJob.kind]
+      const originalId = commentJob.originalCommentNotificationId
+      const delivery = originalId
+        ? await pool.query(`SELECT 1 FROM notifications original JOIN notifications withdrawal ON withdrawal.id = $1
+             WHERE original.id = $2 AND original.notification_type = $3 AND original.feishu_message_id IS NOT NULL
+               AND original.entity_type = withdrawal.entity_type AND original.entity_id = withdrawal.entity_id
+               AND original.recipient_union_id = withdrawal.recipient_union_id
+               AND original.dedupe_key = $3 || ':' || $4 || ':' || original.recipient_union_id
+               AND starts_with(withdrawal.dedupe_key, $3 || '_withdrawn:' || original.id::text || ':')`,
+          [notificationId, originalId, notificationType, commentJob.commentId])
+        : await pool.query(`SELECT 1 FROM ${table} comment JOIN notifications original ON original.id = $1
+             WHERE comment.id = $2 AND comment.${recordColumn} = original.entity_id AND comment.withdrawn_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM notifications withdrawal
+                 WHERE withdrawal.recipient_union_id = original.recipient_union_id
+                   AND withdrawal.notification_type = $3 || '_withdrawn'
+                   AND starts_with(withdrawal.dedupe_key, $3 || '_withdrawn:' || original.id::text || ':'))`,
+          [notificationId, commentJob.commentId, notificationType])
+      if (!delivery.rows[0]) {
+        await pool.query("UPDATE notifications SET feishu_status = 'not_applicable' WHERE id = $1", [notificationId])
+        return null
+      }
+      if (originalId) {
+        await pool.query("UPDATE notifications SET feishu_status = 'pending', source = 'comment' WHERE id = $1 AND source = 'comment_withdrawal_waiting'", [notificationId])
+      }
+    }
     if (notification.notification_type.startsWith('supplier.roster.')
       && !(await getDataTablePermissions(pool, { unionId: notification.recipient_union_id })).get(SUPPLIER_ROSTER_TABLE)?.canRead) {
       await pool.query("UPDATE notifications SET feishu_status = 'not_applicable' WHERE id = $1", [notificationId])
       return null
     }
     const copy = businessNotificationCopy(notification.notification_type, notification.title, notification.body)
-    const context = notification.notification_type.startsWith('production.') && notification.entity_id
+    const context = notification.notification_type.startsWith('production.') && !notification.notification_type.endsWith('_withdrawn') && notification.entity_id
       ? (await loadProductionNotificationContexts(pool, config, notification.recipient_union_id, [notification.entity_id])).get(notification.entity_id) : null
     const fields = context ? [...context.fields, ...(notification.actor_name?.trim() ? [{ label: '操作人', value: notification.actor_name.trim() }] : [])] : undefined
     const card = buildBusinessNotificationCard({
