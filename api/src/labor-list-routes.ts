@@ -328,6 +328,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
            )
            SELECT ${contractSelect},
                   (${effectiveContractStatusSql}) AS workspace_contract_status,
+                  ${laborOrderTypeSql} AS list_order_type,
                   ${laborListMaterialSql} AS list_material,
                   ${laborListStyleSql} AS list_style,
                   ${laborListRequirementsSql} AS list_production_requirements,

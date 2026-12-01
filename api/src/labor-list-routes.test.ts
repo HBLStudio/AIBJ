@@ -163,6 +163,12 @@ test('labor and contract list rows select list_production_requirements', () => {
   assert.equal((source.match(/laborListRequirementsSql\} AS list_production_requirements/g) ?? []).length, 2)
 })
 
+test('labor and contract list rows return the saved order type for display', () => {
+  const source = fs.readFileSync(new URL('./labor-list-routes.ts', import.meta.url), 'utf8')
+  assert.match(source, /laborOrderTypeSql\} AS list_order_type/)
+  assert.equal((source.match(/laborOrderTypeSql\} AS list_order_type/g) ?? []).length, 2)
+})
+
 test('labor and contract lists reject invalid filters and sort fields with dedicated error codes', () => {
   const source = fs.readFileSync(new URL('./labor-list-routes.ts', import.meta.url), 'utf8')
   assert.match(source, /invalid_labor_column_filters/)
