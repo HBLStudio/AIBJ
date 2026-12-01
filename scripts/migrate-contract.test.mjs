@@ -68,3 +68,11 @@ test('disk retention migration does not require a maintenance window', async () 
   assert.doesNotMatch(sql, /RENAME\s+COLUMN/i)
   assert.match(sql, /ops\.disk\.retention/)
 })
+
+test('comment withdrawal migration keeps the live notification table available', async () => {
+  const sql = await readFile(path.join(root, 'db/migrations/140_restore_admin_comment_read.sql'), 'utf8')
+  assert.doesNotMatch(sql, /CREATE\s+(?:UNIQUE\s+)?INDEX(?!\s+CONCURRENTLY)/i)
+  assert.doesNotMatch(sql, /DROP\s+(?:COLUMN|TABLE|INDEX)/i)
+  assert.match(sql, /CREATE OR REPLACE TRIGGER notifications_record_comment_trigger/)
+  assert.match(sql, /NEW\.source IS DISTINCT FROM 'comment_withdrawal_waiting'/)
+})

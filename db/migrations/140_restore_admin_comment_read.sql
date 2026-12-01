@@ -11,12 +11,8 @@ WHERE NOT EXISTS (
     AND policy.field_key IS NULL
 );
 
-DROP TRIGGER IF EXISTS notifications_record_comment_trigger ON notifications;
-CREATE TRIGGER notifications_record_comment_trigger
+CREATE OR REPLACE TRIGGER notifications_record_comment_trigger
 AFTER INSERT OR UPDATE OF title, body, entity_type, entity_id, recipient_union_id, source ON notifications
 FOR EACH ROW
 WHEN (NEW.source IS DISTINCT FROM 'comment_withdrawal_waiting')
 EXECUTE FUNCTION sync_notification_record_comment();
-
-CREATE INDEX IF NOT EXISTS notifications_comment_entity_idx ON notifications (entity_type, entity_id, notification_type)
-WHERE source = 'comment' AND delivery_channel = 'feishu';
