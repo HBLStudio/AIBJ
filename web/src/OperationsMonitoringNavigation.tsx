@@ -1,7 +1,7 @@
-import { Activity, History, RefreshCw, Settings2, ShieldCheck, Users, Workflow } from 'lucide-react'
+import { Activity, History, RefreshCw, Send, Settings2, ShieldCheck, Users, Workflow } from 'lucide-react'
 import type { KeyboardEvent } from 'react'
 
-export type OpsTab = 'health' | 'monitor' | 'records' | 'people' | 'settings'
+export type OpsTab = 'health' | 'monitor' | 'records' | 'people' | 'settings' | 'collaboration'
 
 export const operationsTabs = [
   { id: 'health', label: '同步', icon: Workflow, description: '查看同步排队、自动重试与需人工处理的失败。' },
@@ -9,6 +9,7 @@ export const operationsTabs = [
   { id: 'records', label: '记录履历', icon: History, description: '按业务记录追溯操作、审批和同步经过。' },
   { id: 'people', label: '人员', icon: Users, description: '管理在职人员、工作台范围与权限申请。' },
   { id: 'settings', label: '系统配置', icon: Settings2, description: '维护系统运行参数。修改后请在当前页面保存。' },
+  { id: 'collaboration', label: '供应商协作', icon: Send, description: '按授权逐笔回补合同协作资料。' },
 ] satisfies Array<{ id: OpsTab; label: string; icon: typeof Activity; description: string }>
 
 export function initialOperationsTab(search: string): OpsTab {
@@ -36,7 +37,7 @@ export function OperationsMonitoringNavigation({ tab, onSelect, loading, onRefre
         <h1 className="mt-1 text-xl font-semibold text-[#263c43]">{selected.label}</h1>
         <p className="mt-1 text-sm leading-6 text-[#607078]">{selected.description}</p>
       </div>
-      {tab !== 'monitor' && <button type="button" onClick={onRefresh} disabled={loading} title="刷新运维数据" aria-label="刷新运维数据" className="grid size-9 shrink-0 place-items-center rounded-md border border-[#dce5e6] bg-white text-[#607078] hover:border-[#8fbcb0] hover:text-[#087f68] disabled:cursor-not-allowed disabled:opacity-50"><RefreshCw size={16} className={loading ? 'animate-spin' : ''} /></button>}
+      {tab !== 'monitor' && tab !== 'collaboration' && <button type="button" onClick={onRefresh} disabled={loading} title="刷新运维数据" aria-label="刷新运维数据" className="grid size-9 shrink-0 place-items-center rounded-md border border-[#dce5e6] bg-white text-[#607078] hover:border-[#8fbcb0] hover:text-[#087f68] disabled:cursor-not-allowed disabled:opacity-50"><RefreshCw size={16} className={loading ? 'animate-spin' : ''} /></button>}
     </div>
     <div className="overflow-x-auto border-t border-[#edf1f2] px-2 sm:px-3">
       <div role="tablist" aria-label="运维功能" className="flex w-max min-w-full gap-1">

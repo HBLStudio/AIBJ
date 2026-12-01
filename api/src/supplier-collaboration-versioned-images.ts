@@ -122,7 +122,15 @@ export async function versionCollaborationImages(client: PoolClient, config: App
   previous?: CollaborationImageColumns
   approvals?: CollaborationImageApproval[]
   actorId?: string
+  forcePending?: boolean
 } & CollaborationImageReviewInput, loadImage = loadExportImage) {
+  if (input.forcePending) {
+    return {
+      attachments: [] as CollaborationAttachment[],
+      imageColumns: { 产品图: '待补', 最终确认图片: '待补' } as CollaborationImageColumns,
+      attachmentsComplete: false,
+    }
+  }
   const attachments: CollaborationAttachment[] = []
   const imageColumns: CollaborationImageColumns = { 产品图: '未填写', 最终确认图片: '未填写' }
   const approved = new Set(input.approvals?.map(item => `${item.attachmentId}:${item.sourceDigest}`))

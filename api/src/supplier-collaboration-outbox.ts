@@ -310,6 +310,7 @@ export async function enqueueSupplierCollaborationEvent(
     warnings?: string[]
     actorId?: string
     imageApprovals?: CollaborationImageApproval[]
+    forcePendingImages?: boolean
   },
 ) {
   await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`collab:${input.contractId}`])
@@ -346,6 +347,7 @@ export async function enqueueSupplierCollaborationEvent(
     ? await versionCollaborationImages(client, input.config, {
       contractId: row.id, supplierCode: row.supplier_code, scope, production: row.collaboration_production, contract: row,
       previous: previous?.图片栏状态, approvals: input.imageApprovals, actorId: input.actorId,
+      forcePending: input.forcePendingImages,
       otherRefs: attachmentRefs.filter(item => item.category === '供应商备注' || item.category === '包装' || item.category === 'LOGO'),
     })
     : await resolveCollaborationAttachments(client, input.config, row.id, attachmentRefs)

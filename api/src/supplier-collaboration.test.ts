@@ -184,6 +184,35 @@ test('BMP becomes stable PNG, absent approvals withhold bytes, and only exact re
   ] }, load), /approval_changed/)
 })
 
+test('explicit pending image policy neither reads nor stores source images', async () => {
+  let reads = 0
+  let writes = 0
+  const client = { query: async (sql: string) => {
+    if (sql.startsWith('INSERT')) writes += 1
+    return { rows: [] }
+  } } as unknown as PoolClient
+  const result = await versionCollaborationImages(client, loadConfig({ NODE_ENV: 'test' }), {
+    contractId: baseRow().id,
+    supplierCode: 'SUP-00001',
+    scope: '正式业务',
+    contract: baseRow(),
+    production: { productImages: [{ asset_id: 'product' }], cadImages: [{ asset_id: 'cad' }] },
+    otherRefs: [{ ref: { assetId: 'extra' } as never, category: 'LOGO' }],
+    forcePending: true,
+  }, async () => {
+    reads += 1
+    return { buffer: bmpImage(), contentType: 'image/bmp' }
+  })
+
+  assert.deepEqual(result, {
+    attachments: [],
+    imageColumns: { 产品图: '待补', 最终确认图片: '待补' },
+    attachmentsComplete: false,
+  })
+  assert.equal(reads, 0)
+  assert.equal(writes, 0)
+})
+
 test('builds all 4 contract snapshots with template-specific fields and zero-padded dates', () => {
   const issuedAt = new Date('2026-11-20T02:00:00.000Z')
   const followerNames = new Map([['u1', '张跟单']])

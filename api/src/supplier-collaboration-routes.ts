@@ -34,6 +34,7 @@ const redeliverySchema = z.discriminatedUnion('mode', [
     supplierCode: z.string().regex(/^SUP-\d{5,}$/).optional(),
     expectedSequence: z.number().int().nonnegative().safe().optional(),
     reason: z.string().trim().min(1).max(500).optional(),
+    imagePolicy: z.literal('pending').optional(),
     approvedImages: approvedImages.optional(),
   }).strict(),
 ])
@@ -245,11 +246,15 @@ export async function registerSupplierCollaborationRoutes(
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
-      const { contractId, supplierCode, expectedSequence, reason, approvedImages } = parsed.data
+      const { contractId, supplierCode, expectedSequence, reason, approvedImages, imagePolicy } = parsed.data
       if (versioned) {
         if (!collaborationConfig?.dataScope || !supplierCode || expectedSequence === undefined || !reason) {
           await client.query('ROLLBACK')
           return reply.code(400).send({ error: 'collaboration_backfill_review_required' })
+        }
+        if (imagePolicy === 'pending' && approvedImages?.length) {
+          await client.query('ROLLBACK')
+          return reply.code(400).send({ error: 'collaboration_pending_images_cannot_include_approvals' })
         }
         const source = (await client.query<{ production_quote_id: string }>(
           'SELECT production_quote_id FROM supplier_contracts WHERE id=$1 AND deleted_at IS NULL', [contractId],
@@ -309,6 +314,7 @@ export async function registerSupplierCollaborationRoutes(
         config,
         actorId: versioned ? session.userId ?? undefined : undefined,
         imageApprovals: versioned ? approvedImages : undefined,
+        forcePendingImages: versioned && imagePolicy === 'pending',
       })
       if (!result && versioned) throw new Error('collaboration_contract_changed')
       if (versioned && result && !result.skipped) {

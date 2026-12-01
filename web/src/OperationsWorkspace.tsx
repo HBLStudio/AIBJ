@@ -13,6 +13,7 @@ import { OperationsRecordsTab } from './OperationsRecordsTab'
 import { OperationsSettingsTab } from './OperationsSettingsTab'
 import { OperationsMonitoringNavigation, initialOperationsTab, type OpsTab } from './OperationsMonitoringNavigation'
 import { OperationsMonitoringTab } from './OperationsMonitoringTab'
+import { OperationsSupplierCollaborationTab } from './OperationsSupplierCollaborationTab'
 import {
   PERSONNEL_BATCH_SAVE_KEY,
   orderedPersonnelSaveSteps,
@@ -125,6 +126,11 @@ export function OperationsWorkspace() {
     }
     if (tab === 'settings') {
       setSettingsRefreshSeq((value) => value + 1)
+      if (loadControllerRef.current === controller) loadControllerRef.current = null
+      return
+    }
+    if (tab === 'collaboration') {
+      setLoading(false)
       if (loadControllerRef.current === controller) loadControllerRef.current = null
       return
     }
@@ -351,6 +357,7 @@ export function OperationsWorkspace() {
     <div role="tabpanel" id="operations-panel-monitor" aria-labelledby="operations-tab-monitor" hidden={tab !== 'monitor'}>{(visited.has('monitor') || tab === 'monitor') && <OperationsMonitoringTab active={tab === 'monitor'} />}</div>
     <div role="tabpanel" id="operations-panel-records" aria-labelledby="operations-tab-records" hidden={tab !== 'records'}>{tab === 'records' && <OperationsRecordsTab refreshSeq={recordsRefreshSeq} />}</div>
     <div role="tabpanel" id="operations-panel-settings" aria-labelledby="operations-tab-settings" hidden={tab !== 'settings'}>{(visited.has('settings') || tab === 'settings') && <OperationsSettingsTab refreshSeq={settingsRefreshSeq} />}</div>
+    <div role="tabpanel" id="operations-panel-collaboration" aria-labelledby="operations-tab-collaboration" hidden={tab !== 'collaboration'}>{(visited.has('collaboration') || tab === 'collaboration') && <OperationsSupplierCollaborationTab />}</div>
     <div role="tabpanel" id="operations-panel-people" aria-labelledby="operations-tab-people" hidden={tab !== 'people'}>{(visited.has('people') || tab === 'people') && <OperationsPeopleTab
       active={tab === 'people'}
       users={users}
