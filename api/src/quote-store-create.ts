@@ -40,6 +40,17 @@ export type QuoteCreationIdempotency = {
   fingerprint: string
 }
 
+async function assertQuoteCadUploader(client: Pick<Pool, 'query'>, person?: QuoteSubmitter | null) {
+  if (person?.userId && (await client.query(
+    `SELECT u.id FROM users u
+       JOIN role_assignments ra ON ra.user_id = u.id AND ra.is_active = true
+       JOIN roles r ON r.id = ra.role_id AND r.code = 'design_dev'
+      WHERE u.id = $1 AND u.feishu_union_id = $2 AND u.is_active = true
+      FOR SHARE OF u, ra`, [person.userId, person.unionId],
+  )).rows.length) return
+  throw Object.assign(new Error('quote_cad_upload_forbidden'), { statusCode: 403 })
+}
+
 
 export async function createLocalQuotes(pool: Pool, config: AppConfig, products: LocalQuoteProduct[], submitter?: QuoteSubmitter | null, idempotency?: QuoteCreationIdempotency, batch?: QuoteCreationBatch, project?: PublicProjectCreation) {
   if (!Array.isArray(products) || products.length === 0 || products.length > 100) throw new Error('invalid_products')
@@ -96,6 +107,7 @@ export async function createLocalQuotes(pool: Pool, config: AppConfig, products:
       }
       if (!inserted) throw new Error('quote_creation_idempotency_in_progress')
     }
+    if (products.some((product) => product.cadImages?.length)) await assertQuoteCadUploader(client, owner)
     const uploadBatchId = batch?.id ?? crypto.randomUUID()
     const batchTime = batch ? await quoteCreationBatchTime(client, batch, submitter?.userId ?? null) : null
     const catalogMatches = await lookupKGoldPlainChainMatches(client, products)

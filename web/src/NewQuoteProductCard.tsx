@@ -1,9 +1,10 @@
-import { ChangeEvent, useRef, type ButtonHTMLAttributes } from "react";
+import { ChangeEvent, useContext, useRef, type ButtonHTMLAttributes } from "react";
 import { Eye, GripVertical, Plus, Trash2, X } from "lucide-react";
 import { FieldSelect } from "./FieldSelect";
 import { bindImageHover, useImagePreview } from "./ImagePreview";
 import { MATERIAL_OPTIONS, STYLE_OPTIONS, normalizeMaterial, type ImportedProduct } from "./quoteImport";
 import { NewQuoteCadField } from './NewQuoteCadField';
+import { QuoteCadUploadPermission } from './quoteCadUploadPermission';
 
 export type FieldName =
   | "images"
@@ -55,6 +56,7 @@ export function NewQuoteProductCard({
   sorting?: boolean;
 }) {
   const imageInput = useRef<HTMLInputElement>(null);
+  const canUploadCad = useContext(QuoteCadUploadPermission);
   const preview = useImagePreview();
   const singleImage = product.images.length === 1;
   const imageGrid = singleImage
@@ -154,7 +156,7 @@ export function NewQuoteProductCard({
           {errors.images ? (
             <p className="mt-2 text-xs text-[#a94a36]">{errors.images}</p>
           ) : null}
-          <div className="mt-3"><NewQuoteCadField images={product.cadImages ?? []} onChange={(cadImages) => onChange({ cadImages })} /></div>
+          {canUploadCad && <div className="mt-3"><NewQuoteCadField images={product.cadImages ?? []} onChange={(cadImages) => onChange({ cadImages })} /></div>}
         </div>
         <div className="grid h-full gap-3 pr-8 md:grid-cols-[minmax(0,1fr)_minmax(11rem,13rem)_minmax(11rem,13rem)] md:items-stretch">
           <div className="flex min-h-0 flex-col">

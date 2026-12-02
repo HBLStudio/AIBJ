@@ -1,6 +1,8 @@
 import { DetailImageGallery } from './DetailImageGallery'
+import { DetailImageTabs } from './DetailImageTabs'
+import { detailImageTabLabel } from './detailImageSet'
 import type { LaborDetail, LaborImageTab } from './laborTypes'
-import { LABOR_IMAGE_TABS, laborImageTabEnabled, laborImageTabLabel, laborImagesFor } from './laborImageTabs'
+import { LABOR_IMAGE_TABS, laborImagesFor } from './laborImageTabs'
 
 export function LaborDetailImagePane({
   detail,
@@ -34,7 +36,7 @@ export function LaborDetailImagePane({
                 images={tabImages}
                 index={selected ? imageIndex : 0}
                 active={selected}
-                emptyLabel={laborImageTabLabel(tab.label, tabImages)}
+                emptyLabel={detailImageTabLabel(tab.label, tabImages.length)}
                 listLabel={tab.label}
                 onSelect={onSelectImage}
               />
@@ -42,27 +44,7 @@ export function LaborDetailImagePane({
           )
         })}
       </div>
-      <div className="mt-2 flex flex-wrap items-center justify-center gap-1" role="tablist" aria-label="工费图片分类">
-        {tabs.map((tab) => {
-          const tabImages = laborImagesFor(detail, tab.id)
-          const enabled = laborImageTabEnabled(tabImages)
-          const selected = imageTab === tab.id
-          const label = laborImageTabLabel(tab.label, tabImages)
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              disabled={!enabled}
-              onClick={() => { if (enabled) onSelectTab(tab.id) }}
-              className={`h-8 rounded-md px-2.5 text-sm font-medium ${selected ? 'bg-[#eaf8f3] text-[#087f68]' : enabled ? 'text-[#607078] hover:bg-[#f4f7f6]' : 'cursor-not-allowed text-[#b7c3c7]'}`}
-            >
-              {label}
-            </button>
-          )
-        })}
-      </div>
+      <DetailImageTabs label="工费图片分类" tabs={tabs.map((tab) => ({ ...tab, count: laborImagesFor(detail, tab.id).length }))} selected={imageTab} onSelect={onSelectTab} />
     </div>
   )
 }

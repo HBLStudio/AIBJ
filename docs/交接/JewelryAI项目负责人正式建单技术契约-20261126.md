@@ -34,6 +34,8 @@
 
 报价沿用 `description`、`material`、`style`、`customer`、`sku`、`supplierNote`、`imageFields`、`cadImageFields`；每次只允许一项，未知键拒绝。描述、材质、款式、客户、SKU和至少一张产品图必填；其他字段沿用原报价长度与保存规则。
 
+2026-12-02 报价CAD图规则（生效状态以发布记录为准）：新版报价传入非空 `cadImageFields` 时，已获代建授权的项目负责人须在 AIBJ 具有有效的「设计开发」身份。按实际保存为业务员的负责人校验，不按应用凭据绑定人、服务操作人或工费报价员判断。不符合时返回 HTTP 403 `quote_cad_upload_forbidden`，整单不写入，不替换为产品图。未传CAD图的报价沿用原权限；该调整不改变直接新建工费的既有规则。
+
 工费沿用 `origin`、`sku`、`orderType`、`material`、`style`、`productionRequirements`、`customerName`、`businessNote`、`supplierRemark`、`supplier`、`orderQuantity`、`unitPrice`、`gramWeight`、`imageFields`、`cadImageFields`。`origin` 仅支持 `design_dev`，材质仅支持不锈钢；订单类型必填样品或大货；SKU和至少一张产品图必填；数量和单价使用非负数字文本，空值保持原规则，`"0"` 有效。供应商非空时必须在原供应商名册中。
 
 Jewelry AI 沿用既有 ST／HT 到不锈钢工费、其他 SKU 到 S925 报价的选择规则；AIBJ 两个入口不会相互跳转或自动改材质，不扩展旧映射。报价客户、款式等既有必填项仍须由来源提供。

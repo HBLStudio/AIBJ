@@ -5,7 +5,7 @@ import { requestJson } from './apiClient'
 import { compressImageForUpload } from './compressImageForUpload'
 import { ConfirmDialog } from './ConfirmDialog'
 import { DetailImageGallery } from './DetailImageGallery'
-import { QuoteCadPreview } from './QuoteCadPreview'
+import { DetailImageTabs } from './DetailImageTabs'
 import { runMutationWithReadReconciliation } from './mutationReconcile'
 import { useOperationCenter } from './OperationCenter'
 import {
@@ -19,12 +19,14 @@ import {
 } from './quoteProductImages'
 import type { QuoteRow } from './quoteTypes'
 
+type QuoteImageTab = 'product' | 'cad'
+
 export function QuoteProductImagePane({
   quoteId,
   recordId,
   recordTitle,
   images,
-  cadImages,
+  cadImages = [],
   index,
   canEdit,
   onSelect,
@@ -47,8 +49,22 @@ export function QuoteProductImagePane({
   const [error, setError] = useState<string | null>(null)
   const notificationErrors = useDetailErrorNotification(error, '产品图片处理失败')
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const canDelete = canEdit && images.length > 1
-  const canReplace = canEdit && images.length > 0
+  const [imageTab, setImageTab] = useState<QuoteImageTab | null>(null)
+  const [cadIndex, setCadIndex] = useState(0)
+  const defaultTab = images.length || !cadImages.length ? 'product' : 'cad'
+  const selectedTabAvailable = imageTab === 'product' ? Boolean(images.length || canEdit) : imageTab === 'cad' && cadImages.length > 0
+  const activeTab = imageTab && selectedTabAvailable ? imageTab : defaultTab
+  const showingCad = activeTab === 'cad'
+  const canEditProduct = canEdit && !showingCad
+  const canDelete = canEditProduct && images.length > 1
+  const canReplace = canEditProduct && images.length > 0
+  const hasImages = Boolean(images.length || cadImages.length)
+
+  const selectTab = (tab: QuoteImageTab) => {
+    if (tab === activeTab) return
+    setImageTab(tab)
+    setCadIndex(0)
+  }
 
   const commit = (plan: { keepIds: string[]; files: File[]; insertAt: number[]; nextIndex: number; warning?: string | null }) => {
     if (saving) return
@@ -94,13 +110,13 @@ export function QuoteProductImagePane({
   const handleAdd = (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? [])
     event.target.value = ''
-    if (files.length) addFiles(files)
+    if (canEditProduct && files.length) addFiles(files)
   }
 
   const handleReplace = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     event.target.value = ''
-    if (!file) return
+    if (!canReplace || !file) return
     void planQuoteImageReplace(images, index, file).then((plan) => {
       if ('error' in plan) {
         setError(plan.error)
@@ -111,8 +127,9 @@ export function QuoteProductImagePane({
   }
 
   const handleDelete = () => {
-    const plan = planQuoteImageDelete(images, index)
     setConfirmDelete(false)
+    if (!canDelete) return
+    const plan = planQuoteImageDelete(images, index)
     if ('error' in plan) {
       setError(plan.error)
       return
@@ -121,7 +138,7 @@ export function QuoteProductImagePane({
   }
 
   useEffect(() => {
-    if (!canEdit) return
+    if (!canEditProduct) return
     const onPaste = (event: ClipboardEvent) => {
       if (saving || isEditablePasteTarget(event.target)) return
       const files = clipboardImageFiles(event.clipboardData)
@@ -134,15 +151,21 @@ export function QuoteProductImagePane({
   })
 
   return (
-    <div className={`flex flex-col ${images.length ? 'min-h-[320px]' : 'min-h-0'}`}>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm font-medium text-[#40525b]">产品图片</p>
-          <QuoteCadPreview images={cadImages} />
+    <div className={`flex min-w-0 flex-col ${hasImages ? 'min-h-[320px]' : 'min-h-0'}`}>
+      <div className={`relative ${hasImages ? 'min-h-[280px] flex-1' : 'h-[220px]'}`}>
+        <div className="absolute inset-0">
+          <DetailImageGallery images={showingCad ? cadImages : images} index={showingCad ? cadIndex : index} emptyLabel="暂无产品图片" listLabel={showingCad ? 'CAD图' : '产品图片'} compactEmpty={!hasImages} onSelect={showingCad ? setCadIndex : onSelect} />
         </div>
-        {canEdit && (
+      </div>
+      <DetailImageTabs label="报价图片分类" tabs={[
+        { id: 'product', label: '产品图', count: images.length, allowEmpty: canEdit },
+        { id: 'cad', label: 'CAD图', count: cadImages.length },
+      ]} selected={activeTab} onSelect={selectTab} />
+      {canEdit && (
+        <div className={`mt-2 flex flex-wrap items-center justify-between gap-2 ${showingCad ? 'invisible' : ''}`}>
+          <p className="text-xs text-[#8a979d]">可粘贴图片 · 立即保存 · 至少保留一张</p>
           <div className="flex flex-wrap items-center gap-1">
-            <button type="button" aria-label="添加产品图片" disabled={saving} onClick={() => addInput.current?.click()} className="inline-flex h-8 items-center gap-1 rounded-md border border-[#b9d8cf] px-2.5 text-xs font-semibold text-[#087f68] hover:bg-[#eef8f5] disabled:cursor-not-allowed disabled:opacity-50">
+            <button type="button" aria-label="添加产品图片" disabled={saving || !canEditProduct} onClick={() => addInput.current?.click()} className="inline-flex h-8 items-center gap-1 rounded-md border border-[#b9d8cf] px-2.5 text-xs font-semibold text-[#087f68] hover:bg-[#eef8f5] disabled:cursor-not-allowed disabled:opacity-50">
               <Plus size={14} />添加
             </button>
             <button type="button" aria-label="替换当前产品图片" disabled={saving || !canReplace} title={canReplace ? '替换当前图片' : '没有可替换的图片'} onClick={() => replaceInput.current?.click()} className="inline-flex h-8 items-center gap-1 rounded-md border border-[#b9d8cf] px-2.5 text-xs font-semibold text-[#087f68] hover:bg-[#eef8f5] disabled:cursor-not-allowed disabled:opacity-50">
@@ -151,15 +174,11 @@ export function QuoteProductImagePane({
             <button type="button" aria-label="删除当前产品图片" disabled={saving || !canDelete} title={canDelete ? '删除当前图片' : '至少保留一张产品图片'} onClick={() => setConfirmDelete(true)} className="inline-flex h-8 items-center gap-1 rounded-md border border-[#f0c4ba] px-2.5 text-xs font-semibold text-[#a94a36] hover:bg-[#fff7f5] disabled:cursor-not-allowed disabled:opacity-50">
               <Trash2 size={14} />删除
             </button>
-            <input ref={addInput} type="file" accept="image/*" multiple className="hidden" aria-label="添加产品图片文件" disabled={saving} onChange={handleAdd} />
+            <input ref={addInput} type="file" accept="image/*" multiple className="hidden" aria-label="添加产品图片文件" disabled={saving || !canEditProduct} onChange={handleAdd} />
             <input ref={replaceInput} type="file" accept="image/*" className="hidden" aria-label="替换当前产品图片文件" disabled={saving || !canReplace} onChange={handleReplace} />
           </div>
-        )}
-      </div>
-      <div className={`relative ${images.length ? 'min-h-[280px] flex-1' : 'h-[220px]'}`}>
-        <DetailImageGallery images={images} index={index} emptyLabel="暂无产品图片" listLabel="产品图片" compactEmpty={!images.length} onSelect={onSelect} />
-      </div>
-      {canEdit && <p className="mt-2 text-xs text-[#8a979d]">可粘贴图片 · 立即保存 · 至少保留一张</p>}
+        </div>
+      )}
       {!notificationErrors && error && <p className="mt-1 text-xs text-[#a94a36]">{error}</p>}
       {confirmDelete && (
         <ConfirmDialog

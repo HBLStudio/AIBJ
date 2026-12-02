@@ -26,6 +26,7 @@ async function fixture(grayEnabled = true, directory?: string, designDeveloper =
   const queries: Array<{ sql: string; params: unknown[] }> = []
   let authenticated = true
   let role = 'sales'
+  let lockedCad: unknown[] | undefined
   const query = async (sql: string, params: unknown[] = []): Promise<{ rows: Record<string, unknown>[] }> => {
     queries.push({ sql, params })
     if (sql.includes('FROM auth_sessions')) return { rows: authenticated ? [{ union_id: 'on-sales', user_id: 'sales-user', gray_enabled: grayEnabled }] : [] }
@@ -33,7 +34,12 @@ async function fixture(grayEnabled = true, directory?: string, designDeveloper =
     if (sql.startsWith('SELECT gray_enabled')) return { rows: [{ gray_enabled: grayEnabled, is_design_developer: designDeveloper }] }
     if (sql.startsWith('SELECT q.id, q.owner_id')) return { rows: quotes.has(String(params[0])) ? [quotes.get(String(params[0]))!] : [] }
     if (sql.startsWith('SELECT calculation.inputs')) return { rows: [{ calculationInputs: null, calculationResult: params[0] === 'quote-1' ? '12' : '28', approvedAt: '2026-10-27T08:00:00Z', quoterName: '报价员' }] }
-    if (sql.startsWith('SELECT version, status, payload, owner_id FROM quotes')) return { rows: markedBeforeLock && sql.includes(testRecordListSql('quotes')) ? [] : [{ ...quotes.get(String(params[0])), version: 1 }] }
+    if (sql.startsWith('SELECT version, status, payload, owner_id FROM quotes')) {
+      const quote = quotes.get(String(params[0]))!
+      const payload = quote.payload as { fields?: Record<string, unknown> }
+      return { rows: markedBeforeLock && sql.includes(testRecordListSql('quotes')) ? [] : [{ ...quote,
+        ...(lockedCad !== undefined ? { payload: { fields: { ...payload?.fields, CAD图: lockedCad } } } : {}), version: 1 }] }
+    }
     if (sql.includes('INSERT INTO production_order_requests')) {
       const key = String(params[0])
       if (claims.has(key)) return { rows: [] }
@@ -71,8 +77,30 @@ async function fixture(grayEnabled = true, directory?: string, designDeveloper =
   await registerProductionOrderRoutes(app, config, pool)
   await registerProductionWorkspaceRoutes(app, config, pool)
   const post = (url: string, payload: Record<string, unknown>, key?: string) => app.inject({ method: 'POST', url, headers: { cookie: 'test_session=test', ...(key ? { 'idempotency-key': key } : {}) }, payload })
-  return { app, orders, queries, post, setAuthenticated: (value: boolean) => { authenticated = value }, setRole: (value: string) => { role = value } }
+  return { app, orders, queries, post, setLockedCad: (value: unknown[]) => { lockedCad = value }, setAuthenticated: (value: boolean) => { authenticated = value }, setRole: (value: string) => { role = value } }
 }
+
+test('production uses the current locked CAD reference, including design work outside the local flow', async t => {
+  const f = await fixture(false, undefined, true)
+  t.after(() => f.app.close())
+  f.setLockedCad([{ file_token: 'current-cad-token', name: 'current.png' }])
+  const input = { orderType: ['样品'], needsCadConfirmation: false, needsProductImages: false }
+  const invalid = await f.post('/api/quotes/quote-1/production-orders', { ...input, cadImageKeepIds: ['asset:cad-1'] }, 'stale-cad')
+  assert.equal(invalid.statusCode, 400, invalid.body)
+  assert.equal(f.orders.size, 0)
+  const created = await f.post('/api/quotes/quote-1/production-orders', input, 'current-cad')
+  assert.equal(created.statusCode, 200, created.body)
+  const row = f.orders.get(created.json().orderId)!
+  const saved = row.payload as Record<string, unknown>
+  assert.equal(row.sync_status, 'pending')
+  assert.equal(saved.designSourceSync, undefined)
+  assert.deepEqual(saved.cadImages, [{ file_token: 'current-cad-token', name: 'current.png', inheritedQuoteCad: true }])
+  assert.deepEqual(saved.finalConfirmationImages, saved.cadImages)
+  f.setLockedCad([])
+  const replay = await f.post('/api/quotes/quote-1/production-orders', input, 'current-cad')
+  assert.equal(replay.json().orderId, row.id)
+  assert.equal(f.orders.size, 1)
+})
 
 test('production creation rechecks a source marked as test after the initial quotation read', async t => {
   const f = await fixture(true, undefined, false, true, true)
@@ -170,7 +198,8 @@ test('design auto assignment keeps existing user eligibility and quote access ch
   assert.equal(rejected.statusCode, 400, rejected.body)
   assert.equal(rejected.json().error, 'production_order_handler_invalid')
   assert.equal(f.orders.size, 0)
-  assert.ok(!f.queries.some(({ sql }) => sql === 'BEGIN'))
+  assert.ok(f.queries.some(({ sql }) => sql === 'ROLLBACK'))
+  assert.ok(!f.queries.some(({ sql }) => sql.includes('INSERT INTO production_orders')))
   const invisible = await f.post('/api/quotes/quote-other/production-orders', input)
   assert.equal(invisible.statusCode, 404, invisible.body)
   const unapproved = await f.post('/api/quotes/quote-unapproved/production-orders', input)
@@ -194,7 +223,7 @@ test('design empty source stays empty and disabled local rollout keeps the exist
       assert.equal(row.workflow_status, '待确认供应商')
     } else {
       assert.equal(saved.followerSku, undefined)
-      assert.equal(saved.finalConfirmationImages, undefined)
+      assert.deepEqual(saved.finalConfirmationImages, [])
       assert.equal(saved.handlerId, null)
       assert.equal(row.workflow_status, '待提交CAD')
     }

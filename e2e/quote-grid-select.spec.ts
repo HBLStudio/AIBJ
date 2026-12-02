@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 const userPayload = {
-  user: { unionId: 'e2e-sales-union', name: '测试业务员', enName: null, email: 'sales@example.com', avatarUrl: null, roles: [{ code: 'sales', name: '业务员' }] },
+  user: { unionId: 'e2e-sales-union', name: '测试业务员', enName: null, email: 'sales@example.com', avatarUrl: null, roles: [{ code: 'sales', name: '业务员' }, { code: 'design_dev', name: '设计开发' }] },
 }
 
 test.beforeEach(async ({ page }) => {

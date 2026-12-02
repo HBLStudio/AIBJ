@@ -46,7 +46,9 @@ test('labor image query uses the current visible production association for dire
   let captured = ''
   const pool = { query: async (sql: string) => { captured = sql; return { rows: [row] } } }
   await loadVisibleLaborRow(pool as never, row.id, new Set(['quoter']), 'union-quoter')
-  assert.match(captured, /production_order\.production_order_payload\s*->\s*'finalConfirmationImages' AS production_final_confirmation_images/)
+  assert.match(captured, /CASE WHEN production_order\.final_confirmation_from_cad THEN/)
+  assert.match(captured, /WHEN production_order\.production_order_payload \? 'cadImages'/)
+  assert.match(captured, /ELSE production_order\.production_order_payload\s*->\s*'finalConfirmationImages'/)
   assert.match(captured, /pq\.production_order_id = po\.id/)
   assert.match(captured, /pq\.production_record_id = po\.feishu_record_id/)
   assert.match(captured, /po\.deleted_at IS NULL/)

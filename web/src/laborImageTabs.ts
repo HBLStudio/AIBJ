@@ -41,16 +41,6 @@ export function laborWarmPreviewImages(
   return laborAllImages(detail).filter((image) => !shown.has(image.url))
 }
 
-export function laborImageTabLabel(label: string, images: LaborImage[] | undefined | null): string {
-  const count = images?.length ?? 0
-  if (!count) return `${label}（无）`
-  return count > 1 ? `${label} ${count}` : label
-}
-
-export function laborImageTabEnabled(images: LaborImage[] | undefined | null): boolean {
-  return Boolean(images?.length)
-}
-
 export function firstLaborImageTab(detail: LaborImageDetail): LaborImageTab {
   if (detail.productImages?.length) return 'product'
   if (detail.packagingImages?.length) return 'packaging'

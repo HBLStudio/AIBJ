@@ -1,5 +1,6 @@
 import { businessRecordIdJoin, businessRecordIdSql } from './business-record-ids.js'
 import type { Pool } from 'pg'
+import { productionFinalFromCadSql } from './production-final-cad.js'
 import { hasLaborQuoterRole } from '../../shared/labor-actions.js'
 import { getPolicyRoles, type PermissionSession } from './permission-policies.js'
 import { contractListStatusSql, contractVoidedAtSql } from './contract-void-status.js'
@@ -112,6 +113,7 @@ export const contractSelect = `c.id, contract_business.business_id AS business_i
 
 export const contractProductionOrderJoin = `LEFT JOIN LATERAL (
              SELECT po.id AS production_order_id, po.payload AS production_order_payload,
+                    ${productionFinalFromCadSql('po')} AS final_confirmation_from_cad,
                     po.workflow_status AS production_order_workflow_status,
                     po.void_status AS production_order_void_status,
                     po.void_confirmed_at AS production_order_void_confirmed_at,
@@ -180,7 +182,12 @@ export async function loadVisibleLaborRow(pool: Pool, recordId: string, roles: S
     `SELECT ${laborSelect},
               pq.payload #>> '{source,origin}' AS production_source_origin,
               production_order.production_order_payload AS production_business_note_payload,
-              production_order.production_order_payload -> 'finalConfirmationImages' AS production_final_confirmation_images,
+              CASE WHEN production_order.final_confirmation_from_cad THEN
+                CASE WHEN production_order.production_order_payload ? 'cadImages'
+                     THEN production_order.production_order_payload -> 'cadImages'
+                     ELSE production_order.production_order_payload #> '{fields,CAD图}' END
+                ELSE production_order.production_order_payload -> 'finalConfirmationImages'
+              END AS production_final_confirmation_images,
               (SELECT po.payload FROM production_orders po
                 WHERE po.id = pq.production_order_id AND po.deleted_at IS NULL
                   AND pq.payload #>> '{source,origin}' = 'local_production_order'

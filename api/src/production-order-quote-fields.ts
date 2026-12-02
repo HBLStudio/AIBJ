@@ -134,10 +134,13 @@ export function buildProductionOrderQuoteDetails(quote: { payload: unknown }, me
     quoteDetails: lines.join('\n'),
     productionRequirements: firstMeaningful(fields.产品描述),
     productImages: images,
-    cadImages: normalizeQuoteImageMetadata(fields.CAD图).filter((image) => quoteImageIdentity(image)).slice(0, MAX_ORDER_IMAGE_COUNT),
+    cadImages: productionOrderQuoteCadImages(quote.payload),
   }
 }
 
+export function productionOrderQuoteCadImages(payload: unknown) {
+  return normalizeQuoteImageMetadata(quotePayloadFields(payload).CAD图).filter((image) => quoteImageIdentity(image)).slice(0, MAX_ORDER_IMAGE_COUNT)
+}
 
 export function resolveProductionOrderTextFields(
   input: Pick<OrderInput, 'productionRequirements' | 'quoteDetails' | 'sku'>,

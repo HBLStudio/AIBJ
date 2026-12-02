@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { LABOR_IMAGE_TABS, firstLaborImageTab, laborAllImages, laborImageTabEnabled, laborImageTabLabel, laborImagesFor, laborWarmPreviewImages } from './laborImageTabs'
+import { detailImageTabLabel } from './detailImageSet'
+import { LABOR_IMAGE_TABS, firstLaborImageTab, laborAllImages, laborImagesFor, laborWarmPreviewImages } from './laborImageTabs'
 
 const sample = { url: '/img.png', name: 'img.png' }
 const logo = { url: '/logo.png', name: 'logo.png' }
@@ -23,17 +24,14 @@ test('final confirmation pictures support selection, warming and missing older r
   assert.deepEqual(laborWarmPreviewImages(detail, 'finalConfirmation', 0), [extraFinal])
   assert.deepEqual(laborImagesFor(empty, 'finalConfirmation'), [])
   assert.equal(firstLaborImageTab({ ...detail, cadImages: [cad] }), 'cad')
-  assert.equal(laborImageTabLabel('最终确认图片', []), '最终确认图片（无）')
+  assert.equal(detailImageTabLabel('最终确认图片', 0), '最终确认图片（无）')
 })
 
-test('appends （无） only when a labor image tab has no attachments', () => {
-  assert.equal(laborImageTabLabel('CAD图', []), 'CAD图（无）')
-  assert.equal(laborImageTabLabel('CAD图', undefined), 'CAD图（无）')
-  assert.equal(laborImageTabLabel('产品图', [sample]), '产品图')
-  assert.equal(laborImageTabLabel('产品图', [sample, sample]), '产品图 2')
-  assert.equal(laborImageTabEnabled([]), false)
-  assert.equal(laborImageTabEnabled(undefined), false)
-  assert.equal(laborImageTabEnabled([sample]), true)
+test('labels shared detail image tabs for zero, one and multiple attachments', () => {
+  assert.equal(detailImageTabLabel('CAD图', 0), 'CAD图（无）')
+  assert.equal(detailImageTabLabel('CAD图', 1), 'CAD图')
+  assert.equal(detailImageTabLabel('产品图', 1), '产品图')
+  assert.equal(detailImageTabLabel('产品图', 2), '产品图 2')
 })
 
 test('selects the first labor image tab that has attachments', () => {

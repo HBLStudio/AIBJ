@@ -238,6 +238,7 @@ const apiErrorMessages: Record<string, string> = {
   production_order_too_many_cad_images: 'CAD图（含原报价图片）最多 10 张。',
   production_order_cad_images_invalid: '原报价的CAD图已变化，请刷新记录后重新创建生产单。',
   product_cad_images_invalid: 'CAD图附件不完整或超过 10 张，请重新选择后提交。',
+  quote_cad_upload_forbidden: '只有设计开发人员可以在报价阶段上传CAD图。',
   production_order_product_images_invalid: '原报价图片状态已变化，请刷新报价后重试。',
   production_order_idempotency_key_invalid: '生产单请求标识无效，请重新提交。',
   production_order_idempotency_key_reused: '该生产单请求标识已用于其他内容，请重新提交。',

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { makePng } from '../shared/test-image-bytes'
 import { expectFieldValue, selectFieldValue } from './fieldSelect'
 import { closeHeaderInbox, openHeaderInbox } from './headerInbox'
 import { expectDockedCommentPanel, mockEmptyQuoteComments } from './mockComments'
@@ -68,18 +69,109 @@ const quotePayload = {
   calculation,
 }
 
-test('opens saved CAD drawings from quote details separately from the product image', async ({ page }) => {
-  const pixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+const quoteImagePixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+
+test('switches quote product and CAD images under the same preview, like labor details', async ({ page }, testInfo) => {
+  if (testInfo.project.name === 'desktop') await page.setViewportSize({ width: 1600, height: 960 })
+  const pixel = quoteImagePixel
+  const cadSvg = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="520" height="400" viewBox="0 0 520 400"><rect width="520" height="400" fill="#fff"/><g fill="none" stroke="#335c60" stroke-width="2"><circle cx="260" cy="210" r="93"/><circle cx="260" cy="210" r="82"/><path d="M222 130l18-36h40l18 36M167 326h186m-186-8v16m186-16v16m30-217v186m-8-186h16m-16 186h16"/></g><text x="260" y="359" text-anchor="middle" fill="#335c60" font-size="18">⌀ 18 mm</text></svg>')}`
+  let imageWrites = 0
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: userPayload }))
+  await page.route('**/api/quotes/events', (route) => route.fulfill({ contentType: 'text/event-stream', body: '' }))
+  await page.route('**/api/quotes/e2e-quote-001/detail-rows', (route) => route.fulfill({ json: { initialized: true, rows: [] } }))
+  await page.route('**/api/quotes/e2e-quote-001/operation-records?*', (route) => route.fulfill({ json: { records: [] } }))
+  await page.route('**/api/quotes/e2e-quote-001/pricing-inputs**', (route) => route.fulfill({ json: {
+    semiFinishedWeight: '', silverPrice: '', silverPriceSource: 'auto', goldPrice: '', quoteQuantity: '', links: [], activeSilverPrice: null,
+    calculation, canEdit: true, canEditLinks: false, canEditGoldPrice: false, canManageSilverPrice: false, showLinks: true, showSemiFinishedWeight: true, showSilverPrice: true, showGoldPrice: false,
+  } }))
+  await page.route('**/api/quotes/e2e-quote-001/images', (route) => {
+    imageWrites += 1
+    return route.abort()
+  })
   await page.route('**/api/quotes/e2e-quote-001', (route) => route.fulfill({ json: {
-    ...quotePayload, image: pixel, images: [{ url: pixel, name: '产品图.png' }],
-    cadImages: [{ url: `${pixel}#drawing`, name: 'CAD图原件.png' }],
+    ...quotePayload, canEditImages: true, image: pixel, images: [{ url: pixel, name: '产品图.png' }],
+    cadImages: [{ url: `${pixel}#drawing`, name: 'CAD图原件.png' }, { url: cadSvg, name: 'CAD图侧面.svg' }],
   } }))
   await page.goto('/quotes/e2e-quote-001')
-  await page.getByRole('button', { name: '查看CAD图（1张）' }).click()
+  const tabs = page.getByRole('tablist', { name: '报价图片分类' })
+  const productTab = tabs.getByRole('tab', { name: '产品图', exact: true })
+  const cadTab = tabs.getByRole('tab', { name: 'CAD图 2', exact: true })
+  const productPreview = page.getByRole('region', { name: '产品图片预览', exact: true })
+  const cadPreview = page.getByRole('region', { name: 'CAD图预览', exact: true })
   const viewer = page.getByRole('dialog', { name: '图片预览' })
-  await expect(viewer.getByRole('img', { name: 'CAD图原件.png' })).toHaveAttribute('src', `${pixel}#drawing`)
-  await expect(viewer.getByRole('button', { name: '下一张图片' })).toHaveCount(0)
+  await expect(productTab).toHaveAttribute('aria-selected', 'true')
+  await expect(productPreview.getByRole('img', { name: '产品图.png' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '添加产品图片' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /查看CAD图（/ })).toHaveCount(0)
+  await tabs.scrollIntoViewIfNeeded()
+  const productBounds = await productPreview.boundingBox()
+  const tabBounds = await tabs.boundingBox()
+  expect(productBounds).not.toBeNull()
+  expect(tabBounds).not.toBeNull()
+  expect(tabBounds!.y).toBeGreaterThanOrEqual(productBounds!.y + productBounds!.height)
+  expect(tabBounds!.x).toBeCloseTo(productBounds!.x, 0)
+  expect(tabBounds!.width).toBeCloseTo(productBounds!.width, 0)
+  const productCenter = (await productTab.boundingBox())!
+  const cadCenter = (await cadTab.boundingBox())!
+  expect((productCenter.x + cadCenter.x + cadCenter.width) / 2).toBeCloseTo(tabBounds!.x + tabBounds!.width / 2, 0)
+  await cadTab.focus()
+  await page.keyboard.press('Enter')
+  await expect(cadTab).toHaveAttribute('aria-selected', 'true')
+  await expect(viewer).toHaveCount(0)
+  await expect(cadPreview.getByRole('img', { name: 'CAD图原件.png' })).toBeVisible()
+  await expect(productPreview).toHaveCount(0)
+  expect(await cadPreview.boundingBox()).toEqual(productBounds)
+  await expect(page.getByRole('button', { name: '添加产品图片' })).toBeHidden()
+  await expect(page.getByRole('button', { name: '替换当前产品图片' })).toBeHidden()
+  await expect(page.getByRole('button', { name: '删除当前产品图片' })).toBeHidden()
+  const pasteReachedPage = await page.evaluate((bytes) => {
+    const clipboard = new DataTransfer()
+    clipboard.items.add(new File([new Uint8Array(bytes)], 'clipboard.png', { type: 'image/png' }))
+    return document.body.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: clipboard }))
+  }, Array.from(makePng(64, 64)))
+  expect(pasteReachedPage).toBe(true)
+  await cadPreview.getByRole('button', { name: '下一张CAD图' }).click()
+  await cadPreview.getByRole('button', { name: '放大查看CAD图侧面.svg' }).click()
+  await expect(viewer.getByRole('img', { name: 'CAD图侧面.svg' })).toHaveAttribute('src', cadSvg)
+  await expect(viewer.getByRole('img', { name: 'CAD图侧面.svg' })).toHaveJSProperty('naturalWidth', 520)
+  await viewer.getByRole('button', { name: '关闭图片预览' }).click()
+  await page.mouse.move(0, 0)
+  await page.screenshot({ path: testInfo.outputPath('quote-cad-detail.png') })
+  await productTab.click()
+  await expect(productPreview.getByRole('img', { name: '产品图.png' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '添加产品图片' })).toBeEnabled()
+  await cadTab.click()
+  await expect(cadPreview.getByRole('img', { name: 'CAD图原件.png' })).toBeVisible()
+  expect(imageWrites).toBe(0)
+})
+
+test('disables the empty quote CAD tab and selects CAD when it is the only image', async ({ page }) => {
+  const pixel = quoteImagePixel
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: userPayload }))
+  await page.route('**/api/quotes/product-only', (route) => route.fulfill({ json: {
+    ...quotePayload, feishuRecordId: 'product-only', image: pixel, images: [{ url: pixel, name: '产品图.png' }],
+  } }))
+  await page.route('**/api/quotes/cad-only', (route) => route.fulfill({ json: {
+    ...quotePayload, feishuRecordId: 'cad-only', canEditImages: true,
+    cadImages: [{ url: pixel, name: '单张CAD图.png' }],
+  } }))
+  await page.goto('/quotes/product-only')
+  await expect(page.getByRole('tab', { name: '产品图', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'CAD图（无）', exact: true })).toBeDisabled()
+  await page.goto('/quotes/cad-only')
+  await expect(page.getByRole('tab', { name: 'CAD图', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('img', { name: '单张CAD图.png' })).toBeVisible()
+  await page.getByRole('tab', { name: '产品图（无）', exact: true }).click()
+  await expect(page.getByText('暂无产品图片', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '添加产品图片' })).toBeEnabled()
+  await page.setViewportSize({ width: 375, height: 844 })
+  const tabs = page.getByRole('tablist', { name: '报价图片分类' })
+  await tabs.getByRole('tab', { name: 'CAD图', exact: true }).click()
+  await expect(page.getByRole('img', { name: '单张CAD图.png' })).toBeVisible()
+  const bounds = await tabs.boundingBox()
+  expect(bounds).not.toBeNull()
+  expect(bounds!.x).toBeGreaterThanOrEqual(0)
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(375)
 })
 
 test('mobile quote detail keeps the comment panel below content without horizontal overflow', async ({ page }) => {

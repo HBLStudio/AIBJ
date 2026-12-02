@@ -12,14 +12,14 @@ import { testRecordListSql, canAccessTestRecord } from './test-record-scope.js'
 import { testRecordNotificationDeliverySql } from './test-record-notification-delivery.js'
 import { quoteSyncSourceSnapshot, assertQuoteSyncSourceRange } from './quote-test-record-scope.js'
 
-const connectionString = process.env.TEST_DATABASE_URL
+const connectionString = process.env.TEST_DATABASE_URL ?? (process.env.AIBJ_TEST_MODE === '1' && process.env.NODE_ENV === 'test' ? process.env.DATABASE_URL : undefined)
 const token = 'isolated-project-token-00000000000000'
 const paths = { quote: '/api/public/v2/quotes', labor: '/api/public/v2/labor-fee-confirmations/design-dev-orders' }
 
 test('migrated project creation: real routes, ownership, isolation, replay and provenance', { skip: !connectionString }, async t => {
   assert.equal(process.env.AIBJ_TEST_MODE, '1')
   const target = new URL(connectionString!)
-  assert.ok(['127.0.0.1', 'localhost'].includes(target.hostname) && /^\/aibj_ci_/.test(target.pathname), 'only the disposable cluster is eligible')
+  assert.ok(['127.0.0.1', 'localhost'].includes(target.hostname) && /^\/aibj_ci_[0-9a-f]{16}$/.test(target.pathname), 'only the disposable cluster is eligible')
   const pool = new Pool({ connectionString, max: 8, statement_timeout: 10000 })
   t.after(() => pool.end())
   const people = [privateOwner, 'on_project_owner_b', 'on_project_quoter', 'on_project_inactive', 'on_project_ungranted']
@@ -47,17 +47,18 @@ test('migrated project creation: real routes, ownership, isolation, replay and p
   const app = await buildApp(config, requestPool)
   t.after(() => app.close())
   let serial = 0
+  const quoteProduct = { sku: 'GSE20-TEST', description: '隔离业务', material: 'S925', style: '耳圈', customer: '隔离客户', imageFields: ['product'], cadImageFields: ['cad'] }
   async function post(kind: 'quote' | 'labor', options: { key?: string; owner?: string; scope?: string; context?: unknown; extras?: Array<[string, string]>;
-    business?: Record<string, unknown>; image?: Uint8Array; legacy?: boolean; noContext?: boolean } = {}) {
+    business?: Record<string, unknown>; image?: Uint8Array; legacy?: boolean; noContext?: boolean; noCad?: boolean } = {}) {
     const form = new FormData()
     if (!options.noContext) form.append('context', JSON.stringify(options.context ?? { contractVersion: 'project-owner-v1', ownerUnionId: options.owner ?? privateOwner,
       recordScope: options.scope ?? 'regular', sourceProjectId: 'isolated-project' }))
     const business = options.business ?? (kind === 'quote'
-      ? { sku: 'GSE20-TEST', description: '隔离业务', material: 'S925', style: '耳圈', customer: '隔离客户', imageFields: ['product'], cadImageFields: ['cad'] }
+      ? { ...quoteProduct, cadImageFields: options.noCad ? [] : quoteProduct.cadImageFields }
       : { sku: 'HT20-TEST', orderType: '样品', productionRequirements: '隔离要求', orderQuantity: '0', unitPrice: '0', imageFields: ['product'], cadImageFields: ['cad'] })
     form.append(kind === 'quote' ? 'products' : 'orders', JSON.stringify([business]))
     for (const [name, value] of options.extras ?? []) form.append(name, value)
-    for (const field of ['product', 'cad']) form.append(field, new Blob([options.image ?? new Uint8Array(makePng(64, 64))], { type: 'image/png' }), `${field}.png`)
+    for (const field of options.noCad ? ['product'] : ['product', 'cad']) form.append(field, new Blob([options.image ?? new Uint8Array(makePng(field === 'cad' ? 66 : 64, 64))], { type: 'image/png' }), `${field}.png`)
     const request = new Request('http://localhost', { method: 'POST', body: form })
     return app.inject({ method: 'POST', url: options.legacy ? paths[kind].replace('/v2', '') : paths[kind], headers: {
       authorization: `Bearer ${token}`, 'idempotency-key': options.key ?? `isolated-${++serial}`, 'content-type': request.headers.get('content-type')!,
@@ -69,7 +70,7 @@ test('migrated project creation: real routes, ownership, isolation, replay and p
   await t.test('both owners persist through both chains; actual quoter and actor remain separate', async () => {
     for (const kind of ['quote', 'labor'] as const) for (const owner of [privateOwner, 'on_project_owner_b']) {
       const key = `${kind}-${owner}`
-      const response = await post(kind, { owner, key })
+      const response = await post(kind, { owner, key, noCad: kind === 'quote' && owner !== privateOwner })
       assert.equal(response.statusCode, 200, response.body)
       const receipt = response.json()
       assert.equal(receipt.contractVersion, 'project-owner-v1')
@@ -96,6 +97,70 @@ test('migrated project creation: real routes, ownership, isolation, replay and p
       const audit = (await pool.query('SELECT actor_id FROM audit_logs WHERE entity_id=$1 AND action=$2', [id, kind === 'quote' ? 'quote.create' : 'labor.create'])).rows[0]
       assert.equal(audit.actor_id, (await pool.query('SELECT id FROM users WHERE feishu_union_id=$1', [privateOwner])).rows[0].id)
       saved[key] = { id, row }
+    }
+  })
+  await t.test('quote CAD is authorized by the actual owner in v2 and by the credential identity in v1', async () => {
+    const before = await counts()
+    const wrongOwner = await post('quote', { owner: 'on_project_owner_b' })
+    assert.equal(wrongOwner.statusCode, 403, wrongOwner.body)
+    assert.equal(wrongOwner.json().error, 'quote_cad_upload_forbidden')
+    const setDesignActive = (active: boolean) => pool.query(`UPDATE role_assignments ra SET is_active=$2 FROM users u, roles r
+      WHERE ra.user_id=u.id AND ra.role_id=r.id AND u.feishu_union_id=$1 AND r.code='design_dev'`, [privateOwner, active])
+    await setDesignActive(false)
+    try {
+      for (const options of [{}, { legacy: true, noContext: true }]) {
+        const denied = await post('quote', options)
+        assert.equal(denied.statusCode, 403, denied.body)
+        assert.equal(denied.json().error, 'quote_cad_upload_forbidden')
+      }
+      assert.deepEqual(await counts(), before)
+      const replay = await post('quote', { key: `quote-${privateOwner}` })
+      assert.equal(replay.statusCode, 200, replay.body)
+      assert.equal(replay.json().records[0].localId, saved[`quote-${privateOwner}`].id)
+      assert.deepEqual(await counts(), before)
+    } finally { await setDesignActive(true) }
+    const legacy = await post('quote', { legacy: true, noContext: true })
+    assert.equal(legacy.statusCode, 200, legacy.body)
+    assert.equal(legacy.json().records[0].quote.cadImages[0].name, 'cad.png')
+  })
+  await t.test('Jewelry AI quote CAD reaches production and its final confirmation, with the original downloadable', async () => {
+    const source = saved[`quote-${privateOwner}`]
+    await pool.query("INSERT INTO auth_sessions(id,union_id,name,expires_at) VALUES('project-production-session',$1,'隔离人员',now()+interval '1 hour')", [privateOwner])
+    await pool.query("UPDATE quotes SET status='approved' WHERE id=$1", [source.id])
+    await pool.query('UPDATE users SET gray_enabled=true WHERE feishu_union_id=$1', [privateOwner])
+    const headers = { cookie: `${config.AUTH_SESSION_COOKIE}=project-production-session` }
+    const created = await (async () => {
+      try {
+        return await app.inject({ method: 'POST', url: `/api/quotes/${source.id}/production-orders`, headers,
+          payload: { orderType: ['样品'], needsCadConfirmation: false, needsProductImages: false } })
+      } finally { await pool.query('UPDATE users SET gray_enabled=false WHERE feishu_union_id=$1', [privateOwner]) }
+    })()
+    assert.ok([200, 201].includes(created.statusCode), created.body)
+    const { orderId } = created.json()
+    const order = (await pool.query('SELECT payload FROM production_orders WHERE id=$1', [orderId])).rows[0]
+    const parent = source.row.payload as { fields: { CAD图: Array<{ asset_id: string }>; 产品图片: unknown[] } }
+    assert.deepEqual(order.payload.cadImages, parent.fields.CAD图)
+    assert.deepEqual(order.payload.finalConfirmationImages, parent.fields.CAD图)
+    assert.notDeepEqual(order.payload.finalConfirmationImages, parent.fields.产品图片)
+    const original = await app.inject({ url: `/api/production-workspace/${orderId}/images/${parent.fields.CAD图[0].asset_id}`, headers })
+    assert.equal(original.statusCode, 200, original.body)
+    assert.deepEqual(original.rawPayload, makePng(66, 64))
+    const labor = saved['labor-on_project_owner_b']
+    try {
+      await pool.query('UPDATE production_quotes SET production_order_id=$2 WHERE id=$1', [labor.row.id, orderId])
+      const laborUrl = `/api/labor-fee-confirmations/${labor.id}`
+      const detail = await app.inject({ url: laborUrl, headers })
+      assert.equal(detail.statusCode, 200, detail.body)
+      assert.equal(detail.json().finalConfirmationImages[0].fileToken, parent.fields.CAD图[0].asset_id)
+      const imageUrl = detail.json().finalConfirmationImages[0].url
+      assert.deepEqual((await app.inject({ url: imageUrl, headers })).rawPayload, original.rawPayload)
+      await pool.query("UPDATE production_orders SET payload=jsonb_set(payload,'{cadImages}','[]'::jsonb) WHERE id=$1", [orderId])
+      const cleared = await app.inject({ url: laborUrl, headers })
+      assert.equal(cleared.statusCode, 200, cleared.body)
+      assert.deepEqual(cleared.json().finalConfirmationImages, [])
+      assert.equal((await app.inject({ url: imageUrl, headers })).statusCode, 404)
+    } finally {
+      await pool.query('UPDATE production_quotes SET production_order_id=$2 WHERE id=$1', [labor.row.id, labor.row.production_order_id])
     }
   })
   await t.test('context, permissions and identity rejections have no saved business or files', async () => {
@@ -164,7 +229,7 @@ test('migrated project creation: real routes, ownership, isolation, replay and p
     for (const kind of ['quote', 'labor'] as const) {
       afterCommit = async () => { await pool.query("UPDATE users SET is_active=false WHERE feishu_union_id='on_project_owner_b'") }
       try {
-        const response = await post(kind, { owner: 'on_project_owner_b', key: `post-commit-revoke-${kind}` })
+        const response = await post(kind, { owner: 'on_project_owner_b', key: `post-commit-revoke-${kind}`, noCad: kind === 'quote' })
         assert.equal(response.statusCode, 500, response.body)
         assert.equal(response.json().error, 'public_creation_result_unconfirmed')
         assert.equal((await pool.query('SELECT id FROM public_business_creations WHERE entity_type=$1 AND idempotency_key=$2', [kind, `post-commit-revoke-${kind}`])).rowCount, 1)

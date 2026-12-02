@@ -34,6 +34,7 @@ export function QuoteProductInfo({ quote, titleId, workflowRoles, workflowEnable
     </div>
     <div className="grid gap-4 lg:grid-cols-2">
       <QuoteProductImagePane
+        key={titleId}
         quoteId={titleId}
         recordId={quote.feishuRecordId}
         recordTitle={quote.item}

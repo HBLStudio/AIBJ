@@ -27,8 +27,13 @@ test('independent product requests reject one image, save the others in original
   const notes: unknown[][] = []
   let commits = 0
   let outboxCount = 0
+  let design = true
   const client = { query: async (sql: string, values: unknown[] = []) => {
     if (sql === 'COMMIT') commits += 1
+    if (sql.includes('FOR SHARE OF u, ra')) {
+      assert.deepEqual(values, ['sales-user', 'sales-union'])
+      return { rows: design ? [{ id: 'sales-user' }] : [] }
+    }
     if (sql.includes('INSERT INTO quote_creation_requests')) {
       const [key, owner, fingerprint] = values as string[]
       if (requests.has(key)) return { rows: [] }
@@ -71,6 +76,13 @@ test('independent product requests reject one image, save the others in original
     assert.equal(first.json().records[0].quote.cadImages.length, 1)
     assert.equal(first.json().records[0].quote.cadImages[0].name, 'cad.png')
     assert.notEqual(first.json().records[0].quote.images[0].id, first.json().records[0].quote.cadImages[0].id)
+    design = false
+    const denied = await submit(4, makePng(64, 64), 'denied.png', 'image/png', true)
+    assert.equal(denied.statusCode, 403, denied.body)
+    assert.equal(denied.json().error, 'quote_cad_upload_forbidden')
+    assert.equal(quotes.size, 1)
+    assert.equal(assets.length, 2)
+    assert.equal(outboxCount, 1)
     const bad = await submit(2, Buffer.from('invalid image'), 'bad.png', 'image/png')
     assert.equal(bad.statusCode, 415)
     assert.equal(bad.json().details, 'bad.png')

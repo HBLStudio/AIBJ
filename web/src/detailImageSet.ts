@@ -14,6 +14,11 @@ export function imageCountLabel(index: number, length: number): string {
   return `${wrapImageIndex(index, length) + 1} / ${length}`
 }
 
+export function detailImageTabLabel(label: string, count: number): string {
+  if (!count) return `${label}（无）`
+  return count > 1 ? `${label} ${count}` : label
+}
+
 export function imagesForPreview(
   images: DetailImage[] | undefined | null,
   fallbackUrl: string | null | undefined,

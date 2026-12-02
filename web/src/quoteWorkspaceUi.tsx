@@ -39,7 +39,7 @@ export function StatCard({
 
 export function renderQuoteCell(columnId: QuoteColumnId, quote: QuoteRow, nowMs: number) {
   if (columnId === 'image') return <QuoteListProductThumb quote={quote} nowMs={nowMs} />
-  if (columnId === 'cadImages') return <QuoteCadPreview images={quote.cadImages} thumbnail />
+  if (columnId === 'cadImages') return <QuoteCadPreview images={quote.cadImages} />
   if (columnId === 'materialStyle') return <QuoteMaterialStyleCell material={quote.material} style={quote.style} />
   if (columnId === 'sku') {
     const text = quote.sku?.trim() ?? ''
