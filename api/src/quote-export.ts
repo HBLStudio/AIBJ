@@ -68,7 +68,7 @@ async function loadExportSupport(pool: Pick<Pool, 'query'>, quoteIds: string[]):
     pool.query<{ quote_id: string; body: string }>(
       `SELECT DISTINCT ON (quote_id) quote_id, body
          FROM quote_comments
-        WHERE quote_id = ANY($1::uuid[]) AND comment_type = 'quoter_note'
+        WHERE quote_id = ANY($1::uuid[]) AND comment_type = 'quoter_note' AND withdrawn_at IS NULL
         ORDER BY quote_id, created_at DESC, id DESC`,
       [quoteIds],
     ),

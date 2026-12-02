@@ -20,7 +20,10 @@ function fixture(options: { saved?: boolean; approved?: boolean; manual?: boolea
     if (sql.includes('FROM reference_records')) return { rows: [{ business_id: 'ZPF-0045', payload: { fields: { '单价(CNY)': '3' } } }], rowCount: 1 }
     if (sql.includes('FROM quote_calculations')) return { rows: [{ quote_id: quote.id, inputs: null, result_amount: '999' }], rowCount: 1 }
     if (sql.includes('FROM audit_logs')) return { rows: options.approved ? [{ entity_id: quote.id, created_at: new Date('2026-10-20T00:00:00Z') }] : [] }
-    if (sql.includes('FROM quote_comments')) return { rows: [{ quote_id: quote.id, body: '新系统备注' }] }
+    if (sql.includes('FROM quote_comments')) {
+      assert.match(sql, /withdrawn_at IS NULL/)
+      return { rows: [{ quote_id: quote.id, body: '新系统备注' }] }
+    }
     throw new Error('unexpected_query:' + sql)
   } }
   return { quote, pool, calls }
@@ -49,4 +52,24 @@ test('export respects saved empty details and manual or approved silver instead 
     assert.equal(calls.some((sql) => sql.includes('FROM reference_records')), false)
     assert.match(row!.quoteDetails, options.approved ? /报价日期：2026[/]10[/]20/ : /报价日期：-/)
   }
+})
+
+test('quote export excludes withdrawn quoter notes instead of exposing them to business users', async () => {
+  const { quote } = fixture()
+  const pool = { query: async (sql: string) => {
+    if (sql.includes('FROM quote_detail_sets')) return { rows: [], rowCount: 0 }
+    if (sql.includes('FROM silver_price_periods')) return { rows: [{ price: '13.500000' }], rowCount: 1 }
+    if (sql.includes('FROM reference_records')) return { rows: [{ business_id: 'ZPF-0045', payload: { fields: { '单价(CNY)': '3' } } }], rowCount: 1 }
+    if (sql.includes('FROM quote_calculations')) return { rows: [{ quote_id: quote.id, inputs: null, result_amount: '999' }], rowCount: 1 }
+    if (sql.includes('FROM audit_logs')) return { rows: [] }
+    if (sql.includes('FROM quote_comments')) {
+      assert.match(sql, /withdrawn_at IS NULL/)
+      const activeComments = [{ quote_id: quote.id, body: '仍有效的较早备注' }]
+      return { rows: activeComments }
+    }
+    throw new Error('unexpected_query:' + sql)
+  } }
+  const [row] = await loadQuoteExportRows(pool as never, [quote as never])
+  assert.match(row!.quoteDetails, /报价员备注：仍有效的较早备注/)
+  assert.doesNotMatch(row!.quoteDetails, /已撤回/)
 })
