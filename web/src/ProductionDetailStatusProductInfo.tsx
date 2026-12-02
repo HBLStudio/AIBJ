@@ -69,7 +69,7 @@ export function ProductionDetailStatusProductInfo({
   return <section id="production-product-info" aria-label="生产资料" className="pt-2" style={{ scrollMarginTop: '88px' }}>
     <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><ProductionProductInfoHeading detail={detail} /></div>
     <ProductionAttachmentStrip detail={detail} />
-    {detail.designSourceSync && <p className="mt-3 text-sm text-muted">跟单 SKU、跟单生产要求和最终确认图片自动同步，只读；请维护对应的业务 SKU、业务生产要求或 CAD 图。</p>}
+    {detail.designSourceSync && <p className="mt-3 text-sm text-muted">跟单 SKU、跟单生产要求和最终确认图片自动同步，只读；请维护对应的业务 SKU、业务生产要求或CAD图。</p>}
     <div className="mt-4 space-y-4">
       <section aria-label="生产资料对比" className="space-y-4">
         <div className="grid gap-3 md:grid-cols-2">

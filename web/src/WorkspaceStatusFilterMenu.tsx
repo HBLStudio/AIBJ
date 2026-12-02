@@ -1,8 +1,7 @@
 import { ArrowDown, ArrowUp, ChevronDown, RotateCcw, Search, X } from 'lucide-react'
 import { useState } from 'react'
 import type { WorkspaceColumnFilter, WorkspaceColumnFilterMeta } from './workspaceListModel'
-import { displayContractStatus } from './contractStatus'
-import { applyWorkspaceStatusFilterDraft, workspaceStatusFilterDraft, type WorkspaceStatusFilterDraft } from './workspaceStatusColumn'
+import { applyWorkspaceStatusFilterDraft, workspaceOrderStatusText, workspaceStatusFilterDraft, type WorkspaceStatusFilterDraft } from './workspaceStatusColumn'
 import { UiButton } from './UiButton'
 
 function StatusValuePicker({ label, options, value, displayValue, onChange }: {
@@ -59,7 +58,7 @@ export function WorkspaceStatusFilterMenu({ workflowField = 'status', filters, s
   const [sortBy, setSortBy] = useState(sortField === 'orderStatus' ? 'orderStatus' : workflowField)
   const [draft, setDraft] = useState<Record<string, WorkspaceStatusFilterDraft>>(() => Object.fromEntries(fields.map(({ id }) => [id, workspaceStatusFilterDraft(filters, id)])))
   const workflowLabel = workflowValueLabel ?? ((value: string) => value)
-  const displayValue = (field: string) => field === 'orderStatus' ? displayContractStatus : workflowLabel
+  const displayValue = (field: string) => field === 'orderStatus' ? workspaceOrderStatusText : workflowLabel
   const rawValues = (field: string) => {
     const selected = filters.find((filter) => filter.field === field)
     const meta = fieldMeta.get(field)

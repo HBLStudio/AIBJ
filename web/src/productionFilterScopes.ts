@@ -7,7 +7,7 @@ export type ProductionFilterScopeKey = 'view' | 'category' | 'query'
 export type ProductionFilterScope = { key: ProductionFilterScopeKey; label: string; value: string; valueLabel: string }
 
 export const productionViewScopeLabels: Record<ProductionView, string> = {
-  all: '全部', todo: '我的待办', assign: '业务指派跟单', cad_submit: '跟单提交CAD', cad: '业务确认CAD',
+  all: '全部', todo: '我的待办', assign: '业务指派跟单', cad_submit: '跟单提交CAD图', cad: '业务确认CAD图',
   supplier: '跟单确认供应商', sample: '业务确认产品', follow: '工费审核/合同下单',
   product_media: '跟单提交产品影像', mold_media: '跟单提交版种影像', mold_confirm: '业务确认版种影像',
   remake: '跟单确认是否重做', done: '入库发货', inbound: '入库发货', returned: '退货', void: '作废',

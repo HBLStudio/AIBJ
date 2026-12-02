@@ -66,6 +66,7 @@ export async function insertContractExportArchive(
     fileName: string
     recordCount: number
     exportedAt: Date
+    purchaseBatchNo: string
     asset: Pick<ContractExportFileAsset, 'assetId' | 'storagePath' | 'sha256' | 'byteSize'>
   },
 ) {
@@ -83,8 +84,8 @@ export async function insertContractExportArchive(
   )
   await client.query(
     `INSERT INTO contract_export_records
-       (id, actor_id, acting_as_role, file_name, record_count, exported_at, file_asset_id, sync_status)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, 'local')`,
+       (id, actor_id, acting_as_role, file_name, record_count, exported_at, file_asset_id, sync_status, purchase_batch_no)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'local', $8)`,
     [
       input.exportId,
       input.actorId,
@@ -93,6 +94,7 @@ export async function insertContractExportArchive(
       input.recordCount,
       input.exportedAt,
       input.asset.assetId,
+      input.purchaseBatchNo,
     ],
   )
 }

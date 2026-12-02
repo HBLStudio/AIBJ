@@ -4,6 +4,7 @@ import { X } from 'lucide-react'
 import { uiButtonClass } from './UiButton'
 import { useNewQuoteDialogFocus } from './useNewQuoteDialogFocus'
 import { ProductionBulkMoldChoice } from './ProductionBulkMoldChoice'
+import { ProductionProductImagesChoice } from './ProductionProductImagesChoice'
 
 export function ProductionBulkQuantityDialog({
   value,
@@ -12,6 +13,8 @@ export function ProductionBulkQuantityDialog({
   onChange,
   needsMold,
   onNeedsMoldChange,
+  needsProductImages,
+  onNeedsProductImagesChange,
   onCancel,
   onConfirm,
 }: {
@@ -21,11 +24,13 @@ export function ProductionBulkQuantityDialog({
   onChange: (value: string) => void
   needsMold: boolean | null
   onNeedsMoldChange: (value: boolean) => void
+  needsProductImages: boolean | null
+  onNeedsProductImagesChange: (value: boolean) => void
   onCancel: () => void
   onConfirm: () => void
 }) {
   const dialogRef = useRef<HTMLElement>(null)
-  const valid = Number.isSafeInteger(Number(value)) && Number(value) > 0 && typeof needsMold === 'boolean'
+  const valid = Number.isSafeInteger(Number(value)) && Number(value) > 0 && typeof needsMold === 'boolean' && typeof needsProductImages === 'boolean'
   useNewQuoteDialogFocus(dialogRef, busy, onCancel)
 
   return createPortal(
@@ -48,6 +53,7 @@ export function ProductionBulkQuantityDialog({
             }} className="h-10 w-full rounded-control border border-border bg-surface px-3 text-sm text-ink outline-none focus:border-focus disabled:opacity-50" />
           </label>
           <ProductionBulkMoldChoice value={needsMold} busy={busy} onChange={onNeedsMoldChange} />
+          <ProductionProductImagesChoice value={needsProductImages} busy={busy} onChange={onNeedsProductImagesChange} />
           {error && <p role="alert" className="rounded-md border border-danger bg-danger-surface px-3 py-2 text-sm text-danger">{error}</p>}
         </div>
         <footer className="flex shrink-0 justify-end gap-2 border-t border-border bg-surface-muted px-5 py-3">

@@ -41,7 +41,7 @@ async function fixture(options: { gray?: boolean; policy?: boolean; testOnly?: b
 }
 
 const headers = { cookie: 'test_session=test' }
-const input = { handlerId: 'on-follow', sku: 'MANUAL-1', material: 'S925', style: '戒指', productionRequirements: '本地生产要求', orderType: '样品', needsCadConfirmation: true, needsMold: true, urgency: '正常交期', orderQuantity: '1' }
+const input = { handlerId: 'on-follow', sku: 'MANUAL-1', material: 'S925', style: '戒指', productionRequirements: '本地生产要求', orderType: '样品', needsCadConfirmation: true, needsProductImages: true, needsMold: true, urgency: '正常交期', orderQuantity: '1' }
 
 test('manual grid persists product images above 16MB and verifies every uploaded byte', async () => {
   const f = await fixture()

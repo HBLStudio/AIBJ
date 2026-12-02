@@ -57,11 +57,12 @@ export const MAX_API_RESPONSE_BYTES = 8 * 1024 * 1024
 export const MAX_API_BLOB_BYTES = 128 * 1024 * 1024
 export const JSON_REQUEST_TIMEOUT_MS = 15_000
 export const MULTIPART_REQUEST_TIMEOUT_MS = 60_000
+export const PRODUCTION_MEDIA_REQUEST_TIMEOUT_MS = 10 * 60_000
 const RESPONSE_BODY_TIMEOUT_MS = 15_000
 export const BLOB_REQUEST_TIMEOUT_MS = 300_000
 
 export function requestTimeoutMs(init: RequestInit = {}, input?: RequestInfo | URL) {
-  if (init.body instanceof FormData && (init.body.has('sampleImages') || init.body.has('moldImages'))) return 0
+  if (init.body instanceof FormData && (init.body.has('sampleImages') || init.body.has('moldImages'))) return PRODUCTION_MEDIA_REQUEST_TIMEOUT_MS
   const address = typeof input === 'string' ? input : input instanceof URL ? input.href : input?.url
   if (init.body instanceof FormData && address && /(?:^|\/)api\/production-workspace\/[^/?#]+(?:[?#]|$)/.test(address)) return 10 * 60_000
   return init.body instanceof FormData ? MULTIPART_REQUEST_TIMEOUT_MS : JSON_REQUEST_TIMEOUT_MS

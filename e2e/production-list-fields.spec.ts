@@ -113,7 +113,7 @@ test('CAD result column stays removed after stale preferences, reset and reload'
   await expect(page.locator('tbody tr')).toHaveCount(2, { timeout: 20000 })
   await expect(header(page, 'CAD')).toHaveCount(0)
   await expect(page.locator('[data-production-field="cadResult"]')).toHaveCount(0)
-  for (const label of ['样品', 'CAD 图', '需要确认CAD']) await expect(header(page, label)).toHaveCount(1)
+  for (const label of ['样品', 'CAD图', '需要确认CAD图']) await expect(header(page, label)).toHaveCount(1)
   for (const url of requests) {
     expect(url.searchParams.get('sortField')).not.toBe('cadResult')
     expect(JSON.parse(url.searchParams.get('columnFilters') || '[]')).toEqual([{ field: 'sampleResult', values: ['重新做'] }])
@@ -122,7 +122,7 @@ test('CAD result column stays removed after stale preferences, reset and reload'
   const dialog = page.getByRole('dialog', { name: '字段配置', exact: true })
   await dialog.getByRole('textbox', { name: '搜索字段' }).fill('CAD')
   await expect(dialog.getByText('CAD', { exact: true })).toHaveCount(0)
-  await expect(dialog.getByRole('button', { name: '隐藏CAD 图', exact: true })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '隐藏CAD图', exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: '恢复默认', exact: true }).click()
   await expect(header(page, 'CAD')).toHaveCount(0)
   await page.keyboard.press('Escape')
@@ -144,7 +144,7 @@ test('all creation fields show by default, including old hidden preferences, zer
   for (const { slot } of allGridAttachmentColumns) await expect(header(page, productionFields.find((field) => field.id === (slot === 'productImages' ? 'image' : slot))!.label)).toHaveCount(1)
   await expect(await cell(page, '下单数量')).toHaveText('0')
   await expect(await cell(page, '客户版费')).toHaveText('0')
-  await expect(await cell(page, '需要确认CAD')).toHaveText('否')
+  await expect(await cell(page, '需要确认CAD图')).toHaveText('否')
   for (const label of ['下单数量', '紧急程度', '需要确认版种']) await expect(await cell(page, label, 1)).toHaveText('—')
   for (const label of ['供应商备注', '包装图']) {
     const target = await cell(page, label, 1)

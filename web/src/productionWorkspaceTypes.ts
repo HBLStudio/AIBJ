@@ -112,6 +112,7 @@ export type ProductionDetail = ProductionListRecord & {
   moldImages?: ProductionAttachment[]
   workflowEvents?: ProductionWorkflowEvent[]
   sourceSkipLaborConfirmation?: boolean | null
+  sourceNeedsProductImages?: boolean | null
 }
 
 export type ProductionListResponse = {
@@ -147,7 +148,8 @@ export const productionFields: WorkspaceField[] = [
   productionField('style', '款式', 'status', 128, { options: [...STYLE_OPTIONS] }),
   productionField('material', '材质', 'status', 112, { options: [...MATERIAL_OPTIONS] }),
   productionField('expectedQuantity', '预计大货数量', 'number', 132),
-  productionField('needsCadConfirmation', '需要确认CAD', 'status', 164, { options: ['是', '否'] }),
+  productionField('needsCadConfirmation', '需要确认CAD图', 'status', 164, { options: ['是', '否'] }),
+  productionField('needsProductImages', '是否需要提供产品影像', 'status', 196, { options: ['是', '否'] }),
   productionField('needsMold', '需要确认版种', 'status', 164, { options: ['是', '否'] }),
   productionField('salePrice', '售价（原币）', 'number', 116),
   productionField('saleCurrency', '售价单位', 'status', 100, { options: [...SALE_CURRENCIES] }),
@@ -170,7 +172,7 @@ export const productionFields: WorkspaceField[] = [
   productionField('customerLogos', 'LOGO图', 'image', 160),
   productionField('dxfFiles', 'DXF', 'image', 180),
   productionField('packagingImages', '包装图', 'image', 160),
-  productionField('cadImages', 'CAD 图', 'image', 160),
+  productionField('cadImages', 'CAD图', 'image', 160),
   productionField('sampleImages', '产品影像', 'image', 176),
   productionField('moldImages', '版种影像', 'image', 176),
   productionField('finalConfirmationImages', '最终确认图片', 'image', 176),

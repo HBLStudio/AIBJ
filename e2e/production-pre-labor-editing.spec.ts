@@ -28,7 +28,7 @@ test('follower edits SKU, requirements and CAD across all pre-labor list stages'
     await saveChanges(page)
     await expect(cell(page, 'followerSku', row)).toContainText('00012-FOLLOW-' + row)
     await expect(cell(page, 'followerRequirements', row)).toContainText('新跟单生产要求-' + row)
-    await cell(page, 'cadImages', row).getByLabel('选择CAD 图', { exact: true }).setInputFiles({ name: 'cad-' + row + '.png', mimeType: 'image/png', buffer: png })
+    await cell(page, 'cadImages', row).getByLabel('选择CAD图', { exact: true }).setInputFiles({ name: 'cad-' + row + '.png', mimeType: 'image/png', buffer: png })
     await saveChanges(page)
   }
   expect(uploads).toHaveLength(3)
@@ -88,7 +88,7 @@ for (const status of beforeLabor) {
     await page.goto('/production-orders/pre-labor')
     await page.getByRole('textbox', { name: '跟单 SKU', exact: true }).fill('00012-NEW')
     await page.getByRole('textbox', { name: '生产要求（跟单填写）', exact: true }).fill('新跟单生产要求')
-    await page.getByLabel('上传 CAD 文件', { exact: true }).setInputFiles({ name: 'new-cad.png', mimeType: 'image/png', buffer: png })
+    await page.getByLabel('上传CAD图', { exact: true }).setInputFiles({ name: 'new-cad.png', mimeType: 'image/png', buffer: png })
     await page.getByRole('button', { name: '保存资料', exact: true }).click()
     await expect(page.getByRole('alert')).toBeVisible()
     await expect(page.getByRole('textbox', { name: '跟单 SKU', exact: true })).toHaveValue('00012-NEW')
@@ -104,7 +104,7 @@ for (const status of beforeLabor) {
     detail.status = '工费确认中'
     detail.canEditFollowerFields = false
     await page.reload()
-    await expect(page.getByLabel('上传 CAD 文件', { exact: true })).toHaveCount(0)
+    await expect(page.getByLabel('上传CAD图', { exact: true })).toHaveCount(0)
     await expect(page.getByRole('textbox', { name: '跟单 SKU', exact: true })).toHaveCount(0)
     await expect(page.getByRole('textbox', { name: '生产要求（跟单填写）', exact: true })).not.toBeEditable()
   })

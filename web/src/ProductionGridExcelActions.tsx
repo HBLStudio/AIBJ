@@ -24,7 +24,7 @@ export function ProductionGridExcelActions({ creationRole = 'sales', disabled, h
   }
   return <>
     <UiButton icon={Download} disabled={disabled} onClick={() => void run(
-      () => downloadStaticFile(`/${templateName}${creationRole === 'sales' ? '?v=20261125-bead' : ''}`, templateName), '模板下载失败，请重试。',
+      () => downloadStaticFile(`/${templateName}?v=20261202`, templateName), '模板下载失败，请重试。',
     )}>下载 Excel 模板</UiButton>
     <UiButton icon={Upload} disabled={disabled} onClick={() => input.current?.click()}>导入 Excel</UiButton>
     <input ref={input} type="file" accept=".xlsx" aria-label="导入生产单 Excel" className="hidden" disabled={disabled}

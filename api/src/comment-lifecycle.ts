@@ -56,12 +56,12 @@ export function commentApprovalLabel(action: string | null | undefined, source: 
   if (!action) return null
   if (source === 'production') {
     return ({
-      submit_cad: '跟单提交CAD · 提交CAD',
-      confirm_cad: '业务确认CAD · 确认CAD',
-      'confirm_cad:可生产': '业务确认CAD · 确认可生产',
-      'confirm_cad:重画': '业务确认CAD · 退回重画',
-      'confirm_cad:作废': '业务确认CAD · 申请作废',
-      return: '业务确认CAD · 退回重画',
+      submit_cad: '跟单提交CAD图 · 提交CAD图',
+      confirm_cad: '业务确认CAD图 · 确认CAD图',
+      'confirm_cad:可生产': '业务确认CAD图 · 确认可生产',
+      'confirm_cad:重画': '业务确认CAD图 · 退回重画',
+      'confirm_cad:作废': '业务确认CAD图 · 申请作废',
+      return: '业务确认CAD图 · 退回重画',
       return_to_step: '生产单退回 · 退回前置节点',
       void: '生产单作废 · 申请作废',
       'void:direct': '生产单作废 · 直接作废',

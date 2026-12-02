@@ -1,6 +1,7 @@
 import type { ImportedProduct } from './quoteImport'
 import { MATERIAL_OPTIONS, STYLE_OPTIONS } from './quoteImport'
 import { matchFieldSelectClipboard } from './fieldSelectClipboard'
+import { normalizeCadImageHeader } from './cadImageHeader'
 
 export type QuoteGridRow = ImportedProduct & { files: File[] }
 export type QuoteGridField = 'sku' | 'productionRequirement' | 'material' | 'style' | 'customer' | 'supplierNote'
@@ -33,11 +34,11 @@ const pasteHeaderAliases: Record<string, QuoteGridPasteField> = {
   产品图片: 'productImages',
   产品图: 'productImages',
   图片: 'productImages',
-  cad图: 'cadImages', cad图纸: 'cadImages',
 }
 
 export function resolveQuoteGridHeader(value: string): QuoteGridPasteField | undefined {
-  return pasteHeaderAliases[value.trim().replace(/[\s*_：:]/g, '').toLowerCase()]
+  const label = value.trim().replace(/[\s*_：:]/g, '')
+  return normalizeCadImageHeader(label) === 'CAD图' ? 'cadImages' : pasteHeaderAliases[label.toLowerCase()]
 }
 
 export function quoteGridClipboardHasHeaders(cells: string[][]): boolean {

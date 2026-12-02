@@ -53,7 +53,7 @@ test('assignment workflow immediately follows order type CAD and mold choices wi
   await form.getByRole('radiogroup', { name: '订单类型', exact: true }).getByRole('radio', { name: '大货', exact: true }).click()
   await form.getByRole('radiogroup', { name: '需要确认版种', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
   await expectSteps(page, [...start, '跟单提交版种影像', '业务确认版种影像', ...end])
-  const cad = form.getByRole('radiogroup', { name: '需要确认 CAD', exact: true })
+  const cad = form.getByRole('radiogroup', { name: '需要确认CAD图', exact: true })
   await cad.getByRole('radio', { name: '需要', exact: true }).click()
   await expectSteps(page, [start[0], '跟单提交CAD', '业务确认CAD', ...start.slice(1), '跟单提交版种影像', '业务确认版种影像', ...end])
   await cad.getByRole('radio', { name: '不需要', exact: true }).click()

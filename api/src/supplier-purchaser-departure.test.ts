@@ -30,7 +30,7 @@ test('clears departed purchaser assignments and queues deduplicated notices for 
   assert.match(audience, /ra\.is_active = true AND r\.code = 'sales'/)
   const jobs = queries.filter((item) => item.sql.includes('INSERT INTO jobs'))
   assert.equal(jobs.filter((item) => item.params?.[1] === 'feishu.notification.supplier.roster').length, 2)
-  assert.equal(jobs.filter((item) => item.params?.[1] === 'feishu.reference.write').length, 1)
+  assert.equal(jobs.filter((item) => item.params?.[1] === 'feishu.reference.write').length, 0)
   assert.equal(queries.at(-1)?.sql, 'COMMIT')
 })
 

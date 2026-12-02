@@ -62,7 +62,7 @@ for (const role of ['sales', 'order_follower']) test(`${role} mobile same-person
   await page.getByRole('textbox', { name: '业务 SKU', exact: true }).fill('NEW')
   await page.getByRole('textbox', { name: '生产要求（跟单填写）', exact: true }).fill('兼任跟单要求')
   await page.getByRole('textbox', { name: '生产单业务备注', exact: true }).fill('兼任备注')
-  await expect(page.getByLabel('上传 CAD 文件', { exact: true })).toHaveCount(1)
+  await expect(page.getByLabel('上传CAD图', { exact: true })).toHaveCount(1)
   await page.getByRole('button', { name: '保存资料', exact: true }).click()
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(page.getByRole('textbox', { name: '业务 SKU', exact: true })).toHaveValue('NEW')
@@ -74,7 +74,7 @@ for (const role of ['sales', 'order_follower']) test(`${role} mobile same-person
   Object.assign(detail, { status: '已完成', complete: true, voided: false })
   await page.reload()
   await expect(page.getByRole('textbox', { name: '业务 SKU', exact: true })).toBeEditable()
-  await expect(page.getByLabel('上传 CAD 文件', { exact: true })).toHaveCount(1)
+  await expect(page.getByLabel('上传CAD图', { exact: true })).toHaveCount(1)
 })
 
 test('mobile detail retains mixed-role authority but rejects stale capabilities for a pure reader', async ({ page }) => {
@@ -120,7 +120,7 @@ test('mobile detail retains mixed-role authority but rejects stale capabilities 
       await expect(page.getByRole('textbox', { name: '生产要求（跟单填写）', exact: true })).not.toBeEditable()
       await expect(page.getByRole('textbox', { name: '马帮单号', exact: true })).toHaveCount(0)
       await expect(page.getByRole('region', { name: '确认供应商', exact: true })).toHaveCount(0)
-      await expect(page.getByLabel('上传 CAD 文件', { exact: true })).toHaveCount(0)
+      await expect(page.getByLabel('上传CAD图', { exact: true })).toHaveCount(0)
       await expect(page.getByRole('button', { name: '保存资料', exact: true })).toHaveCount(0)
     }
   }

@@ -5,7 +5,7 @@ import type { ProductionDetail } from './productionWorkspaceTypes'
 
 const detail = { id: 'one', status: '待指派跟单员', actions: ['confirm_order'], complete: false, voided: false,
   orderType: '大货', orderQuantity: '0', handler: { unionId: 'follower', name: '跟单员' }, urgency: '正常交期',
-  payload: { needsCadConfirmation: false, needsMold: false }, cadImages: [], finalConfirmationImages: [],
+  payload: { needsCadConfirmation: false, needsProductImages: false, needsMold: false }, cadImages: [], finalConfirmationImages: [],
 } as unknown as ProductionDetail
 
 test('batch assignment preserves individual saved quantities including zero and workflow decisions', () => {
@@ -14,6 +14,7 @@ test('batch assignment preserves individual saved quantities including zero and 
     assert.equal(plan.input.orderQuantity, Number(quantity))
     assert.equal(plan.input.handlerId, 'follower')
     assert.equal(plan.input.needsCadConfirmation, false)
+    assert.equal(plan.input.needsProductImages, false)
     assert.equal(plan.input.needsMold, false)
     assert.equal(validateProductionBatchSubmit(plan, plan.input), null)
   }
@@ -45,7 +46,7 @@ test('batch decisions require explicit results, reasons and sample-to-bulk quant
   assert.equal(input.orderQuantity, 5)
   assert.match(validateProductionBatchSubmit(sample, input)!, /版种/)
   for (const needsMold of [true, false]) {
-    const selected = productionBatchSubmitInput(sample, '确认做大货', '', '5', needsMold)
+    const selected = productionBatchSubmitInput(sample, '确认做大货', '', '5', needsMold, false)
     assert.equal(selected.needsMold, needsMold)
     assert.equal(validateProductionBatchSubmit(sample, selected), null)
     assert.equal(productionBatchSubmitInput(sample, '入库发货', '', '', needsMold).needsMold, undefined)

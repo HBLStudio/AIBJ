@@ -32,7 +32,7 @@ const detail: ProductionDetail = {
 function Assignment() {
   const draft = useProductionAssignmentDetails(detail, true)
   return h(ProductionAssignmentDetails, { draft, detail, busy: false,
-    fields: { orderType: null, urgency: null, quantity: null, handler: null, cad: null, mold: null, completed: 0, total: 0 },
+    fields: { orderType: null, urgency: null, quantity: null, handler: null, cad: null, productImages: null, mold: null, completed: 0, total: 0 },
     sku: '', onSkuChange: noop, productionRequirements: '', onProductionRequirementsChange: noop })
 }
 

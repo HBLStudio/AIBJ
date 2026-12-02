@@ -94,6 +94,7 @@ export function mapProductionListRow(row: ProductionListRow, input: { roles: Set
     laborStatus: row.labor_status,
     laborReviewSubmitted: row.labor_review_submitted,
     needsCadConfirmation: row.payload_needs_cad_confirmation !== 'false',
+    needsProductImages: productionPayloadObject(row.list_payload).needsProductImages !== false,
   }
   const voided = productionIsVoid(state)
   const complete = productionIsComplete(state)
@@ -105,7 +106,7 @@ export function mapProductionListRow(row: ProductionListRow, input: { roles: Set
     quoteSku: explicitSources ? null : row.quote_sku,
   })
   const productImages = listProductionImages(row.id, row.product_images, '产品图')
-  const statusInput = { createMethod: row.create_method, workflowStatus: row.workflow_status, salespersonUnionId: row.salesperson_union_id, handlerUnionId: row.handler_union_id, remakeResult: row.remake_result, voided, complete, cadResult: row.cad_result, orderType, sampleResult: row.sample_result, needsCadConfirmation: row.payload_needs_cad_confirmation !== 'false' }
+  const statusInput = { createMethod: row.create_method, workflowStatus: row.workflow_status, salespersonUnionId: row.salesperson_union_id, handlerUnionId: row.handler_union_id, remakeResult: row.remake_result, voided, complete, cadResult: row.cad_result, orderType, sampleResult: row.sample_result, needsCadConfirmation: row.payload_needs_cad_confirmation !== 'false', needsProductImages: productionPayloadObject(row.list_payload).needsProductImages !== false }
   return {
     ...productionListExtraValues(row.id, row.list_payload, canSeeSupplier, canSeeConfirmedLaborFee),
     designSourceSync: productionDesignSyncActive(productionPayloadObject(row.list_payload), row.salesperson_union_id, row.handler_union_id),

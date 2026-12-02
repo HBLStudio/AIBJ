@@ -39,8 +39,8 @@ export function NotificationPanel({
       {!loading && !error && !visibleNotifications.length && <div className="px-5 py-16 text-center text-sm text-[#607078]">{query.trim() ? '没有匹配的通知' : tab === 'unread' ? '没有未读通知' : '暂无通知'}</div>}
       {!loading && !error && visibleNotifications.map((notification) => {
         const tone = notificationTone(notification.type)
-        const title = humanizeNotificationTitle(notification.title)
-        const body = humanizeNotificationBody(notification.body)
+        const title = humanizeNotificationTitle(notification.title, notification.type)
+        const body = humanizeNotificationBody(notification.body, notification.type)
         return <article key={notification.id} className={`border-b border-[#eef2ef] border-l-4 last:border-b-0 ${notification.readAt ? 'border-l-transparent bg-white' : 'bg-[#f4fbf8]'}`} style={{ borderLeftColor: notification.readAt ? 'transparent' : tone.color }}>
           <button type="button" disabled={mutationBusy !== null} onClick={() => { void openNotification(notification, onNavigateAway) }} className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 px-5 py-4 text-left disabled:cursor-wait">
             <NotificationIcon type={notification.type} />

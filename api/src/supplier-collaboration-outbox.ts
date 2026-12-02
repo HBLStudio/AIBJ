@@ -305,6 +305,7 @@ export async function enqueueSupplierCollaborationEvent(
     eventType: CollaborationEventPayload['事件类型']
     config?: AppConfig
     exportBatchId?: string
+    purchaseBatchNo?: string | null
     issuedAt?: Date
     force?: boolean
     warnings?: string[]
@@ -343,6 +344,18 @@ export async function enqueueSupplierCollaborationEvent(
       [row.id, syncState.last_sync_seq],
     )).rows[0]?.snapshot
     : undefined
+  const latestIssuedExport = await client.query<{ purchase_batch_no: string | null }>(
+    `SELECT e.purchase_batch_no
+       FROM contract_export_items i
+       JOIN contract_export_records e ON e.id = i.export_id
+      WHERE i.contract_id = $1 AND i.next_status = '已下发'
+      ORDER BY e.exported_at DESC, e.created_at DESC, e.id DESC, i.id DESC
+      LIMIT 1`,
+    [row.id],
+  )
+  const purchaseBatchNo = input.purchaseBatchNo !== undefined
+    ? input.purchaseBatchNo
+    : latestIssuedExport.rows.length ? latestIssuedExport.rows[0]!.purchase_batch_no : previous?.采购批次号 ?? null
   const imageData = versioned && input.config
     ? await versionCollaborationImages(client, input.config, {
       contractId: row.id, supplierCode: row.supplier_code, scope, production: row.collaboration_production, contract: row,
@@ -365,6 +378,7 @@ export async function enqueueSupplierCollaborationEvent(
     firstDateBasis,
     preserveHistoricalDates,
     exportBatchId: input.exportBatchId ?? '',
+    purchaseBatchNo,
     ...imageData,
     previousOrderType: previous?.订单类型,
     warnings: input.warnings,
@@ -424,6 +438,7 @@ export async function enqueueContractCollaborationIfEnabled(
     contractId: string
     eventType: CollaborationEventPayload['事件类型']
     exportBatchId?: string
+    purchaseBatchNo?: string | null
     issuedAt?: Date
   },
 ) {
@@ -434,6 +449,7 @@ export async function enqueueContractCollaborationIfEnabled(
     eventType: input.eventType,
     config,
     exportBatchId: input.exportBatchId,
+    purchaseBatchNo: input.purchaseBatchNo,
     issuedAt: input.issuedAt,
   })
 }

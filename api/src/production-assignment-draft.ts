@@ -12,8 +12,9 @@ import { updateProductionAssignmentWorkflow } from './production-assignment-work
 import { inlineAssignmentPayload, productionInlineAssignmentSchema } from './production-assignment-inline.js'
 import { productionActorOwnsBothFields, productionSameOwnerSupplierStep } from '../../shared/production-field-editing.js'
 import { canAccessTestRecord } from './test-record-scope.js'
+import { productionProductImagesChoiceEditable } from '../../shared/production-order-workflow.js'
 
-const schema = z.object({ orderType: z.enum(['样品', '大货']), orderQuantity: z.number().finite().nonnegative(), urgency: z.enum(['紧急', '正常交期']), needsCadConfirmation: z.boolean().optional(), needsMold: z.boolean().optional() })
+const schema = z.object({ orderType: z.enum(['样品', '大货']), orderQuantity: z.number().finite().nonnegative(), urgency: z.enum(['紧急', '正常交期']), needsCadConfirmation: z.boolean().optional(), needsProductImages: z.boolean().optional(), needsMold: z.boolean().optional() })
 
 export async function registerProductionAssignmentDraftRoute(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
   app.patch<{ Params: { orderId: string } }>('/api/production-workspace/:orderId/assignment-draft', async (request, reply) => {
@@ -42,6 +43,8 @@ export async function registerProductionAssignmentDraftRoute(app: FastifyInstanc
       const workflowStatus = productionSameOwnerSupplierStep(row.workflow_status, row.salesperson_union_id, row.handler_union_id || (typeof row.payload?.handlerId === 'string' ? row.payload.handlerId : null)) ? '待确认供应商' : row.workflow_status
       if (!workspaceEditor && !sameOwnerFollower && (workflowStatus !== '待指派跟单员' || row.void_status === '作废' || row.shipped === '已发货' || row.remake_result === '确认退货')) throw Object.assign(new Error('production_order_sales_fields_locked'), { statusCode: 409 })
       const input = parsed.data
+      if (input.needsProductImages !== undefined && (input.orderType ?? row.order_type) === '串珠款') throw Object.assign(new Error('production_order_action_invalid'), { statusCode: 400 })
+      if (input.needsProductImages !== undefined && !productionProductImagesChoiceEditable(workflowStatus)) throw Object.assign(new Error('production_order_sales_fields_locked'), { statusCode: 409 })
       const payload = 'inline' in input ? inlineAssignmentPayload(row.payload ?? {}, input, row.order_type) : { ...(row.payload ?? {}) }
       if (!('inline' in input)) {
         updateProductionAssignmentWorkflow(payload, input)

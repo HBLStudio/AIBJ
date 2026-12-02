@@ -6,7 +6,7 @@ import { pinWorkspaceStatusColumn } from './workspaceStatusColumn'
 import { HighlightedText } from './SearchHighlight'
 
 export type QuoteColumnType = 'image' | 'text' | 'number' | 'time' | 'status' | 'person' | 'progress'
-export type QuoteColumnId = 'image' | 'materialStyle' | 'sku' | 'legacySystemId' | 'description' | 'customer' | 'status' | 'orderStatus' | 'salesperson' | 'quoter' | 'progress' | 'submittedAt' | 'reviewSubmittedAt' | 'approvedAt' | 'totalWeight' | 'metalPrice' | 'purchaseCost' | 'designFees'
+export type QuoteColumnId = 'image' | 'cadImages' | 'materialStyle' | 'sku' | 'legacySystemId' | 'description' | 'customer' | 'status' | 'orderStatus' | 'salesperson' | 'quoter' | 'progress' | 'submittedAt' | 'reviewSubmittedAt' | 'approvedAt' | 'totalWeight' | 'metalPrice' | 'purchaseCost' | 'designFees'
 
 type QuoteColumn = { id: QuoteColumnId; label: string; type: QuoteColumnType; width: number }
 
@@ -46,6 +46,7 @@ export const quoteTableColumns: QuoteColumn[] = [
   { id: 'status', label: '状态', type: 'status', width: 184 },
   { id: 'image', label: '产品图', type: 'image', width: 132 },
   { id: 'materialStyle', label: '材质·款式', type: 'text', width: 176 },
+  { id: 'cadImages', label: 'CAD图', type: 'image', width: 112 },
   { id: 'sku', label: 'SKU', type: 'text', width: 160 },
   { id: 'legacySystemId', label: '旧报价ID', type: 'text', width: 168 },
   { id: 'description', label: '产品描述', type: 'text', width: 300 },

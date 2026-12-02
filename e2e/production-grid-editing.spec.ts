@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../shared/quote-product-options'
 
 async function openGrid(page: Page, copyRecord?: Record<string, unknown>) {
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: {
@@ -18,7 +19,7 @@ async function openGrid(page: Page, copyRecord?: Record<string, unknown>) {
 }
 
 function gridControl(page: Page, label: string) {
-  if (label.includes('需要确认CAD')) return page.getByRole('checkbox', { name: label, exact: true })
+  if (label.includes('需要确认CAD图')) return page.getByRole('checkbox', { name: label, exact: true })
   return page.getByRole('combobox', { name: label, exact: true })
 }
 
@@ -58,7 +59,7 @@ async function pasteText(page: Page, label: string, text: string, html = '') {
 
 test('CAD confirmation is an initially unselected checkbox with explicit yes and no states', async ({ page }) => {
   await openGrid(page)
-  const checkbox = page.getByRole('checkbox', { name: '第1行需要确认CAD', exact: true })
+  const checkbox = page.getByRole('checkbox', { name: '第1行需要确认CAD图', exact: true })
   await expect(checkbox).toHaveAttribute('aria-checked', 'mixed')
   await expect(checkbox).not.toBeChecked()
   await checkbox.evaluate((element: HTMLInputElement) => element.click())
@@ -112,11 +113,11 @@ test('business SKU is optional while material and style remain required', async 
   await expectGridValue(page, '第1行材质', 'S925')
   await expectGridValue(page, '第1行款式', '戒指')
   await material.click()
-  await expect(page.getByRole('option')).toHaveCount(12)
+  await expect(page.getByRole('listbox', { name: '第1行材质', exact: true }).getByRole('option').filter({ hasNotText: /^请选择$/ })).toHaveCount(MATERIAL_OPTIONS.length)
   await expect.poll(async () => (await page.getByRole('listbox', { name: '第1行材质', exact: true }).boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(200)
   await page.keyboard.press('Escape')
   await style.click()
-  await expect(page.getByRole('option')).toHaveCount(15)
+  await expect(page.getByRole('listbox', { name: '第1行款式', exact: true }).getByRole('option').filter({ hasNotText: /^请选择$/ })).toHaveCount(STYLE_OPTIONS.length)
   await page.keyboard.press('Escape')
   await chooseGridOption(page, '第1行订单类型', '大货')
   await chooseGridOption(page, '第1行需要确认CAD', '是')
@@ -147,10 +148,17 @@ test('business SKU is optional while material and style remain required', async 
     await route.fulfill({ status: 201, json: { orderId: 'po-material-style', status: 'created', syncStatus: 'synced' } })
   })
   await page.getByRole('button', { name: '提交生产单', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('请选择是否需要提供产品影像')
+  expect(submitted).toBeUndefined()
+  const productImages = page.getByRole('checkbox', { name: '第1行是否需要提供产品影像', exact: true })
+  await productImages.press('Space')
+  await productImages.press('Space')
+  await page.getByRole('button', { name: '提交生产单', exact: true }).click()
   await expect.poll(() => submitted?.material).toBe('S925')
   expect(submitted?.sku).toBe('')
   expect(submitted?.style).toBe('戒指')
   expect(submitted?.needsMold).toBe(true)
+  expect(submitted?.needsProductImages).toBe(false)
   expect(submitted?.handlerId).toBe('on-grid-follower')
 })
 
@@ -455,7 +463,7 @@ test('pastes Excel cell ranges, fills down by dragging, and rejects overflow wit
 
 test('uses HTML clipboard tables and pastes file attachments into the selected row and slot', async ({ page }, testInfo) => {
   await openGrid(page)
-  await pasteText(page, '第1行 业务SKU', 'plain fallback', '<table><tr><td>SKU</td><td>订单类型</td><td>需要确认CAD</td><td>需要确认版种</td><td>紧急程度</td><td>下单数量</td><td>款式</td><td>材质</td><td>生产要求</td></tr><tr><td>HTML-1</td><td>样品</td><td>否</td><td></td><td>正常交期</td><td>1</td><td>戒指</td><td>S925</td><td>镭射客户 LOGO</td></tr><tr><td>HTML-2</td><td>大货</td><td>是</td><td>是</td><td>紧急</td><td>2</td><td>戒指</td><td>S925</td><td>量产</td></tr></table>')
+  await pasteText(page, '第1行 业务SKU', 'plain fallback', '<table><tr><td>SKU</td><td>订单类型</td><td>需要确认CAD</td><td>是否需要提供产品影像</td><td>需要确认版种</td><td>紧急程度</td><td>下单数量</td><td>款式</td><td>材质</td><td>生产要求</td></tr><tr><td>HTML-1</td><td>样品</td><td>否</td><td>是</td><td></td><td>正常交期</td><td>1</td><td>戒指</td><td>S925</td><td>镭射客户 LOGO</td></tr><tr><td>HTML-2</td><td>大货</td><td>是</td><td>否</td><td>是</td><td>紧急</td><td>2</td><td>戒指</td><td>S925</td><td>量产</td></tr></table>')
   await expect(page.getByLabel('第2行 业务SKU', { exact: true })).toHaveValue('HTML-2')
   for (const [label, name, type, content] of [
     ['产品图', 'product.png', 'image/png', 'product-binary'],

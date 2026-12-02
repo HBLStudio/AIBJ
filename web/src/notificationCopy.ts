@@ -12,12 +12,22 @@ export function notificationTone(type: string): NotificationTone {
   return { color: '#5b6f68', label: '提醒', border: '#d7ddd5', icon: 'info' }
 }
 
-export function humanizeNotificationTitle(title: string) {
-  return humanizeJobText(title)
+function productionCadCopy(text: string, type?: string) {
+  if (!type || !['production.confirm_order', 'production.submit_cad', 'production.confirm_cad', 'production.return_to_step'].includes(type)) return text
+  return text.replace(/\s*\bCAD(?:\s*图(?:片|纸)?|\s*文件)?(?![a-z\d])\s*/gi, 'CAD图')
 }
 
-export function humanizeNotificationBody(body: string) {
-  return body.split(/\r?\n/).map(line => humanizeJobText(line)).join('\n')
+export function humanizeNotificationTitle(title: string, type?: string) {
+  return productionCadCopy(humanizeJobText(title), type)
+}
+
+export function humanizeNotificationBody(body: string, type?: string) {
+  let inReason = false
+  return body.split(/\r?\n/).map(line => {
+    if (/^原因[：:]/.test(line)) inReason = true
+    const copy = humanizeJobText(line)
+    return inReason ? copy : productionCadCopy(copy, type)
+  }).join('\n')
 }
 
 export function notificationInAppPath(actionUrl: string | null | undefined) {

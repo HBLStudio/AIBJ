@@ -620,6 +620,43 @@ test('browses every product image from the quote list thumbnail', async ({ page 
   await expect(viewer.getByRole('img', { name: '侧面.png' })).toBeVisible()
 })
 
+test('shows CAD drawings in a separate configurable column with an existing layout', async ({ page }) => {
+  const pixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+  const quote = quotePayload.quotes[0]
+  await page.addInitScript(() => {
+    const key = 'aibj.quote-table-columns.v4'
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ order: ['status', 'image', 'sku'], hiddenIds: ['customer'] }))
+  })
+  await mockAuthenticatedList(page, async (route) => route.fulfill({ json: {
+    ...quotePayload, total: 2,
+    quotes: [{ ...quote, cadImages: [
+      { url: `${pixel}#cad-front`, name: '正面CAD图.png' },
+      { url: `${pixel}#cad-side`, name: '侧面CAD图.png' },
+    ] }, { ...quote, feishuRecordId: 'e2e-quote-002', localId: 'e2e-local-002', sku: 'GZR-E2E-2', image: pixel }],
+  } }))
+  await page.goto('/quotes')
+  const header = page.getByRole('columnheader', { name: 'CAD图', exact: true })
+  await expect(header).toBeVisible()
+  const headers = await page.locator('thead th').allTextContents()
+  expect(headers.indexOf('CAD图')).toBe(headers.indexOf('材质·款式') + 1)
+  await expect(page.getByRole('columnheader', { name: '客户名称', exact: true })).toHaveCount(0)
+  await expect(page.getByLabel('无CAD图')).toHaveText('—')
+  await expect(page.getByRole('button', { name: /放大查看.*产品图/ })).toHaveCount(1)
+  await page.getByRole('button', { name: '查看CAD图（2张）' }).click()
+  const viewer = page.getByRole('dialog', { name: '图片预览' })
+  await expect(viewer.getByRole('img', { name: '正面CAD图.png' })).toHaveAttribute('src', `${pixel}#cad-front`)
+  await viewer.getByRole('button', { name: '下一张图片' }).click()
+  await expect(viewer.getByRole('img', { name: '侧面CAD图.png' })).toHaveAttribute('src', `${pixel}#cad-side`)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '字段配置' }).click()
+  await page.getByRole('button', { name: '隐藏CAD图' }).click()
+  await page.reload()
+  await expect(header).toHaveCount(0)
+  await page.getByRole('button', { name: '字段配置' }).click()
+  await page.getByRole('button', { name: '显示CAD图' }).click()
+  await expect(header).toBeVisible()
+})
+
 test('zooms the image preview with the mouse wheel without scrolling the page', async ({ page }) => {
   const pixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
   const quotes = Array.from({ length: 10 }, (_, index) => ({
@@ -1168,8 +1205,8 @@ test('gray-enabled quote production order uses the production grid fields and re
   await expect(form.getByLabel('材质')).toHaveValue('S925')
   await expect(form.getByLabel('业务 SKU')).toHaveValue('GZR-E2E-1')
   await form.getByRole('button', { name: '创建生产单', exact: true }).click()
-  await expect(form.getByRole('alert')).toContainText('请选择是否需要确认 CAD')
-  await form.getByRole('radiogroup', { name: '需要确认 CAD', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
+  await expect(form.getByRole('alert')).toContainText('请选择是否需要确认CAD图')
+  await form.getByRole('radiogroup', { name: '需要确认CAD图', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
   await form.getByRole('button', { name: '创建生产单', exact: true }).click()
   await expect(form.getByRole('alert')).toContainText('请选择订单类型')
   await expect(form.getByRole('alert')).toContainText('请选择紧急程度')
@@ -1205,7 +1242,7 @@ test('removes selected original quote images from the production order', async (
   await form.getByRole('button', { name: '删除one.png' }).click()
   await expect(form.getByRole('button', { name: '恢复one.png' })).toBeVisible()
   await form.getByRole('radiogroup', { name: '订单类型', exact: true }).getByRole('radio', { name: '样品', exact: true }).click()
-  await form.getByRole('radiogroup', { name: '需要确认 CAD', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
+  await form.getByRole('radiogroup', { name: '需要确认CAD图', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
   await form.getByRole('button', { name: '创建生产单' }).click()
   await expect.poll(() => submittedPayload).not.toBeNull()
   expect(submittedPayload?.productImageKeepIds).toEqual(['asset:quote-image-2'])
@@ -1310,7 +1347,7 @@ test('sample hides mold confirmation while bulk requires an explicit choice', as
   await expect(sample).toHaveAttribute('aria-checked', 'true')
   await expect(bulk).toHaveAttribute('aria-checked', 'false')
   await expect(form.getByRole('radiogroup', { name: '需要确认版种', exact: true })).toHaveCount(0)
-  const cadChoice = form.getByRole('radiogroup', { name: '需要确认 CAD', exact: true })
+  const cadChoice = form.getByRole('radiogroup', { name: '需要确认CAD图', exact: true })
   const needsCad = cadChoice.getByRole('radio', { name: '需要', exact: true })
   const doesNotNeedCad = cadChoice.getByRole('radio', { name: '不需要', exact: true })
   await expect(needsCad).toHaveAttribute('aria-checked', 'false')
@@ -1324,7 +1361,7 @@ test('sample hides mold confirmation while bulk requires an explicit choice', as
   await expect(needsMold).toHaveAttribute('aria-checked', 'false')
   await expect(doesNotNeedMold).toHaveAttribute('aria-checked', 'false')
   await form.getByRole('button', { name: '创建生产单', exact: true }).click()
-  await expect(form.getByRole('alert')).toContainText('请选择是否需要确认 CAD')
+  await expect(form.getByRole('alert')).toContainText('请选择是否需要确认CAD图')
   await needsCad.click()
   await expect(needsCad).toHaveAttribute('aria-checked', 'true')
   await form.getByRole('button', { name: '创建生产单', exact: true }).click()
@@ -1353,7 +1390,7 @@ test('sample hides mold confirmation while bulk requires an explicit choice', as
   await expect(doesNotNeedMold).toHaveAttribute('aria-checked', 'true')
   await sample.click()
   await expect(form.getByRole('radiogroup', { name: '需要确认版种', exact: true })).toHaveCount(0)
-  await expect(form.getByRole('radiogroup', { name: '需要确认 CAD', exact: true })).toBeVisible()
+  await expect(form.getByRole('radiogroup', { name: '需要确认CAD图', exact: true })).toBeVisible()
 })
 
 test('filters purchase cost with numeric compare instead of text contains', async ({ page }) => {

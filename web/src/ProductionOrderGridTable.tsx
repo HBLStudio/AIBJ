@@ -12,7 +12,7 @@ type Position = { row: number; column: number }
 type FillRange = Position & { endRow: number }
 const pinnedColumns = [{ left: 44 }]
 const fieldWidths: Record<string, number> = {
-  sku: 156, handlerId: 144, orderType: 108, needsCadConfirmation: 160, needsMold: 144, urgency: 124, orderQuantity: 96, expectedQuantity: 112,
+  sku: 156, handlerId: 144, orderType: 108, needsCadConfirmation: 160, needsProductImages: 188, needsMold: 144, urgency: 124, orderQuantity: 96, expectedQuantity: 112,
   style: 180, material: 112, importedTotal: 140, supplier: 156, supplierUnitPrice: 112, confirmedLaborFee: 112, supplierNote: 200, gramWeight: 112, castingWeight: 112,
   mabangOrder: 132, salePrice: 96, saleCurrency: 96, customerVersionFee: 108, productionRequirements: 200, quoteDetails: 180, remark: 180,
 }
@@ -177,10 +177,10 @@ export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, 
             className: `block w-full min-w-0 bg-transparent px-2.5 text-[13px] text-[#2a3c45] outline-none placeholder:text-[#9aa7a8] disabled:text-[#607078] ${col.multiline ? 'resize-none overflow-auto py-2 leading-6 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#087f68]' : 'focus:bg-[#f7fbf8]'} ${['orderQuantity', 'expectedQuantity', 'salePrice', 'customerVersionFee', 'supplierUnitPrice', 'confirmedLaborFee', 'gramWeight', 'castingWeight'].includes(col.key) ? 'text-right' : ''}`,
           }
           return <td key={col.key} {...props} style={{ ...props.style, width: fieldWidths[col.key] }}>
-            {col.key === 'needsCadConfirmation' ? <div className="flex h-full items-center px-2.5">
+            {['needsCadConfirmation', 'needsProductImages'].includes(col.key) ? <div className="flex h-full items-center px-2.5">
               <input type="checkbox" aria-label={`第${index + 1}行${col.label}`} aria-checked={value === '' ? 'mixed' : value === '是'}
                 checked={value === '是'} ref={(element) => { if (element) element.indeterminate = value === '' }} disabled={busy || Boolean(row.ok) || row.orderType[0] === '串珠款'}
-                title={row.orderType[0] === '串珠款' ? '串珠款无需确认CAD' : undefined}
+                title={row.orderType[0] === '串珠款' ? `串珠款无需${col.key === 'needsCadConfirmation' ? '确认CAD图' : '提供产品影像'}` : undefined}
                 onChange={(event) => onUpdate(row.rowId, col.key, event.target.checked ? '是' : '否')}
                 className="size-4 cursor-pointer accent-[#087f68] disabled:cursor-not-allowed" />
             </div> : col.key === 'needsMold' && row.orderType[0] !== '大货' ? <div aria-label={`第${index + 1}行需要确认版种`} aria-disabled="true" className="flex h-full items-center px-2.5 text-[#9aa7a8]">—</div> : col.options ? <div className="flex h-full items-center px-1">

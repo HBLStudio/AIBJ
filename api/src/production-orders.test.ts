@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { buildProductionOrderQuoteDetails, parseProductionOrderBatchInput, parseProductionOrderInput, productionOrderFingerprint, readProductionOrderIdempotencyKey, resolveProductionOrderTextFields, selectProductionOrderQuoteImages, uniqueProductionOrderRecordIds } from './production-orders.js'
 import { quoteOrderFieldsSchema } from './production-order-quote-fields.js'
 
-const sampleOrder = { orderType: ['样品'], needsCadConfirmation: true }
+const sampleOrder = { orderType: ['样品'], needsCadConfirmation: true, needsProductImages: true }
 
 test('quote production order may omit a follower and keeps optional quantity fields', () => {
   const withoutFollower = parseProductionOrderInput({ ...sampleOrder })
@@ -14,6 +14,7 @@ test('quote production order may omit a follower and keeps optional quantity fie
   if (!parsed.success) return
   assert.deepEqual(parsed.data.orderType, ['样品'])
   assert.equal(parsed.data.needsMold, false)
+  assert.equal(parsed.data.needsProductImages, true)
   assert.equal(parsed.data.handlerId, 'on_follower')
   assert.equal(parsed.data.orderQuantity, '')
   assert.equal(parsed.data.expectedQuantity, '')
@@ -43,6 +44,9 @@ test('production order rejects unsupported enum values and oversized attachments
     const cadRequired = parseProductionOrderInput({ ...sampleOrder, orderType: [orderType], needsCadConfirmation: undefined })
     assert.equal(cadRequired.success, false)
     if (!cadRequired.success) assert.ok(cadRequired.error.issues.some((issue) => issue.message === 'production_order_needs_cad_confirmation_required'))
+    const imagesRequired = parseProductionOrderInput({ ...sampleOrder, orderType: [orderType], needsMold: false, needsProductImages: undefined })
+    assert.equal(imagesRequired.success, false)
+    if (!imagesRequired.success) assert.ok(imagesRequired.error.issues.some((issue) => issue.message === 'production_order_needs_product_images_required'))
   }
   assert.equal(parseProductionOrderInput({ ...sampleOrder, needsMold: '是' }).success, false)
   const single = parseProductionOrderInput({ ...sampleOrder, handlerId: 'on_follower', orderType: ['大货'], needsCadConfirmation: true })

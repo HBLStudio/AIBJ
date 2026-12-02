@@ -68,6 +68,20 @@ const quotePayload = {
   calculation,
 }
 
+test('opens saved CAD drawings from quote details separately from the product image', async ({ page }) => {
+  const pixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: userPayload }))
+  await page.route('**/api/quotes/e2e-quote-001', (route) => route.fulfill({ json: {
+    ...quotePayload, image: pixel, images: [{ url: pixel, name: '产品图.png' }],
+    cadImages: [{ url: `${pixel}#drawing`, name: 'CAD图原件.png' }],
+  } }))
+  await page.goto('/quotes/e2e-quote-001')
+  await page.getByRole('button', { name: '查看CAD图（1张）' }).click()
+  const viewer = page.getByRole('dialog', { name: '图片预览' })
+  await expect(viewer.getByRole('img', { name: 'CAD图原件.png' })).toHaveAttribute('src', `${pixel}#drawing`)
+  await expect(viewer.getByRole('button', { name: '下一张图片' })).toHaveCount(0)
+})
+
 test('mobile quote detail keeps the comment panel below content without horizontal overflow', async ({ page }) => {
   for (const width of [320, 375, 390, 430]) {
     const mobilePage = await page.context().newPage()

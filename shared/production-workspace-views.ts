@@ -39,8 +39,8 @@ export function productionStatusDisplayLabel(status: string, orderType?: string 
   }
   const labels: Record<string, string> = {
     待指派跟单员: '业务指派跟单',
-    待提交CAD: '跟单提交CAD',
-    待确认CAD: '业务确认CAD',
+    待提交CAD: '跟单提交CAD图',
+    待确认CAD: '业务确认CAD图',
     待确认供应商: '跟单确认供应商',
     待跟单填写SKU: '跟单填写SKU',
     工费确认中: '等待工费审核',

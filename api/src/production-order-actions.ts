@@ -69,6 +69,7 @@ export async function applyProductionAction(
     shipped?: string
     orderType?: string
     needsCadConfirmation?: boolean
+    needsProductImages?: boolean
     needsMold?: boolean
     orderQuantity?: number | null
     handlerId?: string
@@ -209,6 +210,7 @@ export async function applyProductionAction(
       moldConfirmedAt: typeof payload.moldConfirmedAt === 'string' ? payload.moldConfirmedAt : null,
       needsMold: payload.needsMold === true,
       needsCadConfirmation: productionNeedsCadConfirmation(payload),
+      needsProductImages: payload.needsProductImages !== false,
       sampleReturnedAt: null as Date | string | null,
       cadSubmittedAt: typeof payload.cadSubmittedAt === 'string' ? payload.cadSubmittedAt : null,
     }
@@ -314,7 +316,7 @@ export async function applyProductionAction(
     }
     const nextStatus = action === 'void' && state.designSalesperson ? '已作废' : action === 'confirm_order' && row.workflow_status !== '待指派跟单员'
         ? row.workflow_status
-        : productionNextStatus(action, extra, typeof column.order_type === 'string' ? column.order_type : row.order_type, productionHasAttachment(payload, 'cadImages', 'CAD图'), productionNeedsCadConfirmation(payload))
+        : productionNextStatus(action, extra, typeof column.order_type === 'string' ? column.order_type : row.order_type, productionHasAttachment(payload, 'cadImages', 'CAD图'), productionNeedsCadConfirmation(payload), payload.needsProductImages !== false)
     if (nextStatus) column.workflow_status = productionSameOwnerSupplierStep(nextStatus, row.salesperson_union_id, typeof column.handler_union_id === 'string' ? column.handler_union_id : state.handlerUnionId) ? '待确认供应商' : nextStatus
     Object.assign(patch, syncProductionDesignSources(payload, productionDesignSyncActive(payload, row.salesperson_union_id,
       'handler_union_id' in column ? column.handler_union_id as string | null : row.handler_union_id || payload.handlerId as string | undefined)))

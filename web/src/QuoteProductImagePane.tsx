@@ -5,6 +5,7 @@ import { requestJson } from './apiClient'
 import { compressImageForUpload } from './compressImageForUpload'
 import { ConfirmDialog } from './ConfirmDialog'
 import { DetailImageGallery } from './DetailImageGallery'
+import { QuoteCadPreview } from './QuoteCadPreview'
 import { runMutationWithReadReconciliation } from './mutationReconcile'
 import { useOperationCenter } from './OperationCenter'
 import {
@@ -23,6 +24,7 @@ export function QuoteProductImagePane({
   recordId,
   recordTitle,
   images,
+  cadImages,
   index,
   canEdit,
   onSelect,
@@ -32,6 +34,7 @@ export function QuoteProductImagePane({
   recordId: string | null
   recordTitle: string
   images: QuoteProductImage[]
+  cadImages?: QuoteRow['cadImages']
   index: number
   canEdit: boolean
   onSelect: (index: number) => void
@@ -133,7 +136,10 @@ export function QuoteProductImagePane({
   return (
     <div className={`flex flex-col ${images.length ? 'min-h-[320px]' : 'min-h-0'}`}>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-medium text-[#40525b]">产品图片</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm font-medium text-[#40525b]">产品图片</p>
+          <QuoteCadPreview images={cadImages} />
+        </div>
         {canEdit && (
           <div className="flex flex-wrap items-center gap-1">
             <button type="button" aria-label="添加产品图片" disabled={saving} onClick={() => addInput.current?.click()} className="inline-flex h-8 items-center gap-1 rounded-md border border-[#b9d8cf] px-2.5 text-xs font-semibold text-[#087f68] hover:bg-[#eef8f5] disabled:cursor-not-allowed disabled:opacity-50">

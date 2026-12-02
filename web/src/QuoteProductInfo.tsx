@@ -38,6 +38,7 @@ export function QuoteProductInfo({ quote, titleId, workflowRoles, workflowEnable
         recordId={quote.feishuRecordId}
         recordTitle={quote.item}
         images={productImages}
+        cadImages={quote.cadImages}
         index={productImageIndex}
         canEdit={Boolean(quote.canEditImages)}
         onSelect={onSelectImage}

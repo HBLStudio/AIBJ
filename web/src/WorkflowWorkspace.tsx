@@ -41,13 +41,13 @@ export function WorkflowWorkspace() {
     <section className="overflow-x-auto rounded-panel border border-border bg-surface p-2 shadow-card sm:p-4" aria-label="AIBJ 系统业务流程图">
       <svg viewBox="0 0 1240 720" role="img" aria-labelledby="workflow-svg-title workflow-svg-desc" className="block min-w-[1060px] w-full">
         <title id="workflow-svg-title">AIBJ 系统业务流程图</title>
-        <desc id="workflow-svg-desc">从珠宝报价开始，经过生产数据、CAD 确认、供应商确认、工费审核和合同下单；包含样品后续、重画、退回、作废和退货回路。</desc>
+        <desc id="workflow-svg-desc">从珠宝报价开始，经过生产数据、CAD图确认、供应商确认、工费审核和合同下单；包含样品后续、重画、退回、作废和退货回路。</desc>
         <defs><marker id="workflow-arrow" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#6c8984" /></marker></defs>
 
         <text x="40" y="34" className="workflow-svg-lane">主流程</text>
         <Box x={40} y={62} title="珠宝报价" subtitle="提交审核" kind="primary" />
-        <Box x={240} y={62} title="生产数据" subtitle="指派跟单 / CAD" />
-        <Box x={440} y={62} title="业务确认 CAD" subtitle="可生产 / 重画 / 作废" />
+        <Box x={240} y={62} title="生产数据" subtitle="指派跟单 / CAD图" />
+        <Box x={440} y={62} title="业务确认CAD图" subtitle="可生产 / 重画 / 作废" />
         <Box x={690} y={62} width={158} title="确认供应商" subtitle="供应商 / 报价员" />
         <Diamond x={908} y={49} title="需要工费" subtitle="审核？" />
         <Box x={1090} y={62} width={120} title="合同下单" subtitle="采购员" kind="done" />
@@ -64,7 +64,7 @@ export function WorkflowWorkspace() {
         <Edge d="M1150 120 V330 H610 V390" label="样品 / 大货" labelX={1070} labelY={320} /><Edge d="M690 419 H750" /><Edge d="M910 419 H970" /><Edge d="M830 390 V340 H610 V390" label="重新制作" labelX={615} labelY={333} dashed /><Edge d="M830 474 V530 H690 V590" label="确认做大货" labelX={755} labelY={522} dashed />
 
         <text x="40" y="564" className="workflow-svg-lane">异常回路</text>
-        <Box x={240} y={590} width={160} title="CAD 重画" subtitle="回到提交 CAD" kind="exception" /><Box x={470} y={590} width={160} title="申请作废" subtitle="待跟单确认" kind="exception" /><Box x={700} y={590} width={160} title="退货 / 重新做" subtitle="业务确认" kind="exception" /><Box x={930} y={590} width={160} title="已作废 / 已退货" subtitle="流程终止" kind="danger" />
+        <Box x={240} y={590} width={160} title="CAD图重画" subtitle="回到提交CAD图" kind="exception" /><Box x={470} y={590} width={160} title="申请作废" subtitle="待跟单确认" kind="exception" /><Box x={700} y={590} width={160} title="退货 / 重新做" subtitle="业务确认" kind="exception" /><Box x={930} y={590} width={160} title="已作废 / 已退货" subtitle="流程终止" kind="danger" />
         <Edge d="M511 120 V530 H320 V590" label="重画" labelX={480} labelY={522} dashed /><Edge d="M511 120 V550 H550 V590" label="作废" labelX={555} labelY={542} dashed /><Edge d="M830 474 V550 H780 V590" label="退货" labelX={805} labelY={542} dashed /><Edge d="M860 619 H930" /><Edge d="M630 619 H700" /><Edge d="M400 619 H470" />
       </svg>
     </section>

@@ -32,12 +32,13 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
   }
   if (!media && files.length > 10) return '每次最多上传 10 个附件。'
   if (!media && files.reduce((total, file) => total + file.size, 0) > PRODUCTION_IMAGE_MAX_BYTES) return '本次附件合计不能超过 1024MB。'
-  if (files.some((file) => !file.type.startsWith('image/') && !file.type.startsWith('video/') && !(action === 'submit_cad' && file.type === 'application/pdf'))) return '附件格式不支持，请选择照片、视频或 CAD PDF。'
+  if (files.some((file) => !file.type.startsWith('image/') && !file.type.startsWith('video/') && !(action === 'submit_cad' && file.type === 'application/pdf'))) return '附件格式不支持，请选择照片、视频或 PDF 格式的CAD图。'
   if (action === 'confirm_order') {
     if (!['样品', '大货'].includes(String(input.orderType))) return '请选择订单类型。'
     if (!input.handlerId) return '请选择跟单员。'
     if (!Number.isFinite(input.orderQuantity) || Number(input.orderQuantity) < 0) return '数量必须是有效的非负数字。'
-    if (typeof input.needsCadConfirmation !== 'boolean') return '请选择是否需要确认 CAD。'
+    if (typeof input.needsCadConfirmation !== 'boolean') return '请选择是否需要确认CAD图。'
+    if (typeof input.needsProductImages !== 'boolean') return '请选择是否需要提供产品影像。'
     if (input.orderType === '大货' && typeof input.needsMold !== 'boolean') return '请选择是否需要确认版种。'
   }
   if (action === 'confirm_supplier') {
@@ -50,18 +51,19 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
     if (typeof input.needLaborConfirmation !== 'boolean') return '请选择是否需要工费审核。'
     if (!input.needLaborConfirmation && !String(input.supplier).includes('易发配件') && !isGoldMaterial(detail.material || productionPayloadText(detail.payload, 'material'))) return '仅易发配件或 K 金订单支持直接合同下单，请选择需要工费审核。'
   }
-  if (action === 'submit_cad' && !(detail.cadImages?.length || files.length)) return '请上传 CAD 文件。'
+  if (action === 'submit_cad' && !(detail.cadImages?.length || files.length)) return '请上传CAD图。'
   if (media) {
     if (!mobile) return '请使用手机提交影像。'
     const attachments = [...(action === 'submit_mold_photos' ? detail.moldImages ?? [] : detail.sampleImages ?? []), ...files]
     if (!attachments.some(isProductionImageAttachment)) return '请添加照片。'
   }
-  if (action === 'confirm_cad' && !['可生产', '重画'].includes(String(input.cadResult))) return '请选择 CAD 确认结果。'
+  if (action === 'confirm_cad' && !['可生产', '重画'].includes(String(input.cadResult))) return '请选择CAD图确认结果。'
   if (action === 'confirm_sample') {
     const options = detail.orderType === '大货' ? ['入库发货'] : ['入库发货', '确认做大货', '重新做']
     if (!options.includes(String(input.sampleResult))) return '请选择确认结果。'
     if (input.sampleResult === '确认做大货' && (!Number.isSafeInteger(input.orderQuantity) || Number(input.orderQuantity) <= 0)) return '请填写大于 0 的整数作为大货数量。'
     if (input.sampleResult === '确认做大货' && typeof input.needsMold !== 'boolean') return '请选择是否需要确认版种。'
+    if (input.sampleResult === '确认做大货' && typeof input.needsProductImages !== 'boolean') return '请选择是否需要提供产品影像。'
   }
   if (action === 'confirm_remake' && !['可以重新提供样品', '确认退货'].includes(String(input.remakeResult))) return '请选择处理结果。'
   if (action === 'withdraw_submission' && !String(input.reason ?? '').trim()) return '请填写撤回理由。'
@@ -69,19 +71,21 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
   return null
 }
 
-export function productionListActionSummary(input: ProductionListActionInput, detail?: Pick<ProductionDetail, 'status' | 'designSalesperson'>) {
+export function productionListActionSummary(input: ProductionListActionInput, detail?: Pick<ProductionDetail, 'status' | 'designSalesperson'> & Partial<Pick<ProductionDetail, 'payload'>>) {
+  const skipProductImages = (detail?.payload as Record<string, unknown> | null | undefined)?.needsProductImages === false
   if (input.action === 'resubmit') return '保留原作废单及历史记录，沿用全部已保存业务资料和附件创建新生产单；工费审核、合同下单及后续流程须重新办理。'
   if (input.action === 'void' && detail?.designSalesperson) return '确认后立即作废，无需跟单再次确认；原单资料、工费和合同记录保留。'
-  if (input.action === 'confirm_mold') return '确认版种影像后进入「跟单提交产品影像」，由本单跟单员提交产品照片，视频可选。'
-  if (input.action === 'return_to_step') return '退回至「业务指派跟单」，原因：' + String(input.reason ?? '') + '。原 CAD 及本轮提交、确认信息将清空，重新指派后由新跟单员重新提交 CAD。'
+  if (input.action === 'confirm_mold') return skipProductImages ? '确认版种影像后跳过产品影像，由业务员继续办理大货结果。' : '确认版种影像后进入「跟单提交产品影像」，由本单跟单员提交产品照片，视频可选。'
+  if (input.action === 'return_to_step') return '退回至「业务指派跟单」，原因：' + String(input.reason ?? '') + '。原CAD图及本轮提交、确认信息将清空，重新指派后由新跟单员重新提交CAD图。'
   if (input.action === 'void') return detail?.status === '待指派跟单员' ? '当前为业务指派跟单步骤，确认后将直接作废并删除此生产单，无需跟单员同意。' : `提交作废申请，等待本单跟单员确认。原因：${input.reason}。已产生的工费和合同记录保留。`
   if (input.action === 'withdraw_submission') return `跟单员撤回到「跟单确认供应商」。理由：${String(input.reason ?? '')}。仅工费仍为「报价处理」时可撤回；报价员提交老板后不能撤回，原工费审核记录保留。`
   if (input.action === 'confirm_supplier') return `供应商：${input.supplier}；是否需要工费审核：${input.needLaborConfirmation ? '是' : '否'}。提交后进入${input.needLaborConfirmation ? '工费审核' : '合同下单'}环节。`
-  if (input.action === 'confirm_order') return `订单类型：${input.orderType}；数量：${input.orderQuantity}；${input.needsCadConfirmation ? '需要确认 CAD' : '无需确认 CAD'}；${input.needsMold ? '需要确认版种' : '无需确认版种'}。确认后指派跟单并进入下一环节。`
+  if (input.action === 'confirm_order') return `订单类型：${input.orderType}；数量：${input.orderQuantity}；${input.needsCadConfirmation ? '需要确认CAD图' : '无需确认CAD图'}；${input.needsProductImages ? '需要提供产品影像' : '无需提供产品影像'}；${input.needsMold ? '需要确认版种' : '无需确认版种'}。确认后指派跟单并进入下一环节。`
   if (input.action === 'confirm_void' || input.remakeResult === '确认退货') return '确认后该生产单将作废并结束流程，已产生的工费和合同记录保留。'
   if (input.cadResult === '重画') return `确认退回重画。原因：${input.reason}`
-  if (input.sampleResult === '确认做大货') return `确认样品并创建大货单，大货数量：${input.orderQuantity}；${input.needsMold ? '需要确认版种' : '无需确认版种'}。`
-  if (input.sampleResult === '重新做' || input.remakeResult === '可以重新提供样品') return '确认后将退回跟单，需要重新提交产品照片，视频可选。'
+  if (input.sampleResult === '确认做大货') return `确认样品并创建大货单，大货数量：${input.orderQuantity}；${input.needsMold ? '需要确认版种' : '无需确认版种'}；${input.needsProductImages ? '需要提供产品影像' : '无需提供产品影像'}。`
+  if (input.sampleResult === '重新做') return skipProductImages ? '确认后由跟单员判断是否可以重做。本单不需要提供产品影像。' : '确认后将退回跟单，需要重新提交产品照片，视频可选。'
+  if (input.remakeResult === '可以重新提供样品') return skipProductImages ? '确认可以重做后，由业务员继续办理结果，无需提交产品影像。' : '确认后由跟单员重新提交产品照片，视频可选。'
   if (input.sampleResult === '入库发货') return '确认入库发货并完成当前生产单。'
   return '确认提交当前资料并推进生产流程。'
 }

@@ -67,7 +67,7 @@ test('inserts newly added quote columns after their default neighbors', () => {
   assert.deepEqual(mergeQuoteColumnOrder([]), defaultQuoteColumnOrder)
   assert.deepEqual(
     mergeQuoteColumnOrder(['image', 'materialStyle', 'description', 'customer', 'status']),
-    ['status', 'image', 'materialStyle', 'sku', 'legacySystemId', 'description', 'customer', 'salesperson', 'quoter', 'progress', 'submittedAt', 'reviewSubmittedAt', 'approvedAt', 'totalWeight', 'metalPrice', 'purchaseCost', 'designFees'],
+    ['status', 'image', 'materialStyle', 'cadImages', 'sku', 'legacySystemId', 'description', 'customer', 'salesperson', 'quoter', 'progress', 'submittedAt', 'reviewSubmittedAt', 'approvedAt', 'totalWeight', 'metalPrice', 'purchaseCost', 'designFees'],
   )
   assert.equal(quoteTableColumns.find((column) => column.id === 'legacySystemId')?.label, '旧报价ID')
   assert.equal(quoteTableColumns.find((column) => column.id === 'status')?.label, '状态')

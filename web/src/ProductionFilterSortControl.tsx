@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react'
-import { displayContractStatus } from './contractStatus'
+import { workspaceOrderStatusText } from './workspaceStatusColumn'
 import { productionStatusDisplayLabel } from '../../shared/production-workspace-views'
 import { ProductionFilterScopeRows } from './ProductionFilterScopeRows'
 import { productionFilterScopes, type ProductionFilterScopeState } from './productionFilterScopes'
@@ -16,6 +16,6 @@ export function ProductionFilterSortControl({ scope, onScopeChange, ...props }: 
       content: <ProductionFilterScopeRows scope={scope} scopes={scopes} onChange={onScopeChange} />,
       onClear: () => onScopeChange({ view: 'all', category: '', query: '', searchScope: 'all' }),
     } : undefined}
-    renderFilterEditor={args => <WorkspaceFilterFieldEditor {...args} displayValue={args.field === 'status' ? productionStatusDisplayLabel : args.field === 'orderStatus' ? displayContractStatus : undefined} />}
+    renderFilterEditor={args => <WorkspaceFilterFieldEditor {...args} displayValue={args.field === 'status' ? productionStatusDisplayLabel : args.field === 'orderStatus' ? workspaceOrderStatusText : undefined} />}
   />
 }

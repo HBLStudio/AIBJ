@@ -134,6 +134,7 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
     orderType: [...new Set(input.orderType)],
     ...(!input.orderType.length ? { workflowChoicesDeferred: true } : {}),
     needsCadConfirmation: input.needsCadConfirmation,
+      needsProductImages: input.needsProductImages,
     needsMold: input.needsMold,
     urgency: input.urgency,
     orderQuantity: optionalNumber(input.orderQuantity),

@@ -120,7 +120,7 @@ export default function ProductionTableFieldPanel({ field, label, record, access
       {detail && <>
         <p className="rounded-lg bg-[#f3f7f5] p-3 text-sm leading-6">{uploadSlot ? '可在此上传，成功后立即保存到当前生产单；上传资料不会推进流程。' : reason}</p>
         {kind === 'attachment' && <>
-          {uploadSlot === 'cadImages' && <p className="text-sm text-[#708189]">新上传的 CAD 会作为新版本替换当前 CAD 图纸。</p>}
+          {uploadSlot === 'cadImages' && <p className="text-sm text-[#708189]">新上传的CAD图会作为新版本替换当前CAD图。</p>}
           {attachments.length ? <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">{attachments.map((file) => <li key={file.fileToken}><a href={file.url} target="_blank" rel="noopener noreferrer" className="block rounded-lg border border-[#dfe9e5] p-2 text-sm text-[#087f68] underline">{slot !== 'dxfFiles' && <img src={file.url} alt={file.name} loading="lazy" decoding="async" className="mb-2 h-28 w-full object-contain" />}<span className="block truncate" title={file.name}>{file.name}</span></a></li>)}</ul> : <p className="text-sm text-[#708189]">暂无附件</p>}
           {uploadSlot && <><ProductionTaskUpload label={'选择' + label} accept={uploadSlot === 'dxfFiles' ? undefined : 'image/*'} files={files} disabled={busy} onAdd={addFiles} onRemove={(index) => setFiles((currentFiles) => currentFiles.filter((_, position) => position !== index))} /><UiButton variant="primary" disabled={busy || !files.length} onClick={() => { void upload() }}>{busy ? '正在保存…' : '上传并保存'}</UiButton></>}
         </>}
@@ -133,7 +133,7 @@ export default function ProductionTableFieldPanel({ field, label, record, access
             : action === 'confirm_supplier' ? <ProductionConfirmSupplierDialog finalImages={{ images: detail.finalConfirmationImages ?? [], files, onFiles: setFiles, sourceSynced: detail.finalConfirmationFromCad || detail.designSourceSync }} initialValues={{ supplier: detail.supplier, quoterUnionId: detail.quoter?.unionId, ...(typeof payload.skipLaborConfirmation === 'boolean' ? { needLaborConfirmation: !payload.skipLaborConfirmation } : {}) }} busy={busy} actionError={error} onConfirm={(input) => { void runAction({ action: 'confirm_supplier', ...input }) }} />
               : action && ['confirm_cad', 'confirm_mold', 'confirm_sample', 'confirm_remake', 'confirm_void', 'submit_cad'].includes(action) ? <ProductionDetailActions detail={{ ...detail, actions: [action] }} action={action} locked={busy} error={error} mobileClient={false} hasUnsavedChanges={false} ready={{ cad: Boolean(detail.cadImages?.length), samplePhoto: false, sampleVideo: false, moldPhoto: false, moldVideo: false }} onAction={runAction} onOpen={() => setError(null)} />
                 : <p className="text-sm text-[#708189]">{action === 'submit_sample_photos' || action === 'submit_mold_photos' ? '此环节需使用手机采集照片，视频可选，请在原流程办理。' : '当前环节或身份没有此列的可办理操作。'}</p>}
-          {action === 'submit_cad' && !detail.cadImages?.length && <p className="text-sm text-[#708189]">请先在表格「CAD 图」栏上传图纸。</p>}
+          {action === 'submit_cad' && !detail.cadImages?.length && <p className="text-sm text-[#708189]">请先在表格「CAD图」栏上传附件。</p>}
         </ProductionWorkflowPreviewProvider>}
       </>}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}

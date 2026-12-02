@@ -58,7 +58,7 @@ import { WorkspaceFilterFieldEditor, WorkspaceFilterSortControl } from './Worksp
 import { WorkspaceStatusFilterMenu } from './WorkspaceStatusFilterMenu'
 import { applyWorkspaceHeaderFilter, applyWorkspaceHeaderSort } from './workspaceFilterSort'
 import { useWorkspaceFilterInteractionMode } from './workspaceFilterMode'
-import { displayContractStatus } from './contractStatus'
+import { workspaceOrderStatusText } from './workspaceStatusColumn'
 import { useWorkspaceTableWindow } from './tableWindow'
 import { WorkspaceTableScroller } from './WorkspaceTableScroller'
 import { isWorkspaceFrozenDataColumn, pinWorkspaceFrozenColumns, workspaceFrozenColumnLefts, workspaceStickyClass, workspaceStickyStyle, workspaceStickyTone } from './workspaceStickyColumns'
@@ -373,7 +373,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
           sorts={sorts}
           filterMeta={filterMetaById}
           onApply={(nextFilters, nextLogic, nextSorts) => { setFilters(nextFilters); setFilterLogic(nextLogic); setSorts(nextSorts) }}
-          renderFilterEditor={(args) => <WorkspaceFilterFieldEditor {...args} displayValue={args.field === 'orderStatus' ? displayContractStatus : undefined} />}
+          renderFilterEditor={(args) => <WorkspaceFilterFieldEditor {...args} displayValue={args.field === 'orderStatus' ? workspaceOrderStatusText : undefined} />}
           interactionMode={filterInteractionMode}
         />}
       />

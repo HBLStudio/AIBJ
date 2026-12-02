@@ -74,7 +74,7 @@ test('independent void is visible in every unfinished step and outside the CAD m
     await page.reload()
     await expect(page.getByRole('button', { name: status === '待指派跟单员' ? '直接作废' : '申请作废', exact: true })).toBeVisible()
     if (status === '待确认CAD') {
-      await page.getByRole('button', { name: '确认 CAD 的其他处理' }).click()
+      await page.getByRole('button', { name: '确认CAD图的其他处理' }).click()
       await expect(page.getByRole('menuitem', { name: '退回重画' })).toBeVisible()
       await expect(page.getByRole('menuitem', { name: /作废/ })).toHaveCount(0)
       await page.keyboard.press('Escape')

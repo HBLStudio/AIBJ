@@ -6,7 +6,7 @@ import { notifyProductionAction, notifyProductionProcurementOrdered, productionN
 
 test('production notifications cover CAD void sample remake and supplier branches', () => {
   assert.doesNotMatch(productionNotifyCopy('confirm_order')?.body ?? '', /CAD/)
-  assert.equal(productionNotifyCopy('submit_cad')?.title, 'CAD 图待确认')
+  assert.equal(productionNotifyCopy('submit_cad')?.title, 'CAD图待确认')
   assert.equal(productionNotifyCopy('confirm_cad', '重画', '尺寸不对')?.recipient, 'follower')
   assert.match(productionNotifyCopy('confirm_cad', '重画', '尺寸不对')?.body ?? '', /尺寸不对/)
   assert.equal(productionNotifyCopy('confirm_cad', '可生产')?.title, '待确认供应商')
@@ -121,6 +121,20 @@ test('procurement ordered notifications split sample and bulk recipients', () =>
   assert.equal(productionProcurementNotifyCopy(null), null)
 })
 
+test('skipping product images does not skip mold or notify the follower to upload product photos', () => {
+  for (const orderType of ['样品', '大货']) {
+    const copy = productionProcurementNotifyCopy(orderType, false, false)!
+    assert.deepEqual(copy.roles, ['salesperson'])
+    assert.match(copy.body, new RegExp(`办理${orderType}结果`))
+  }
+  assert.deepEqual(productionProcurementNotifyCopy('大货', true, false)?.roles, ['follower'])
+  const confirmed = productionNotifyCopy('confirm_mold', undefined, undefined, '大货', '待确认样品', false)!
+  assert.equal(confirmed.recipient, 'salesperson')
+  assert.match(confirmed.body, /本单不需要提供产品影像/)
+  const remake = productionNotifyCopy('confirm_remake', '可以重新提供样品', undefined, '样品', '待确认样品', false)!
+  assert.doesNotMatch(remake.body, /等待跟单提交/)
+})
+
 test('follower production actions are distinct from salesperson actions', async () => {
   const { FOLLOWER_PRODUCTION_ACTIONS, SALES_PRODUCTION_ACTIONS } = await import('../../shared/production-order-workflow.js')
   assert.equal(SALES_PRODUCTION_ACTIONS.has('confirm_cad'), true)
@@ -153,7 +167,7 @@ test('notification copy follows real workflow outcomes rather than implying unfi
 })
 
 test('assignment points to the current step and bulk notices do not offer sample conversion', () => {
-  assert.match(productionNotifyCopy('confirm_order', undefined, undefined, '样品', '待提交CAD')!.body, /上传 CAD/)
+  assert.match(productionNotifyCopy('confirm_order', undefined, undefined, '样品', '待提交CAD')!.body, /上传CAD图/)
   assert.match(productionNotifyCopy('confirm_order', undefined, undefined, '大货', '待确认供应商')!.body, /工费审核路径/)
   assert.doesNotMatch(productionNotifyCopy('submit_sample_photos', undefined, undefined, '大货')!.body, /确认做大货/)
   assert.match(productionNotifyCopy('submit_sample_photos', undefined, undefined, '样品')!.body, /确认做大货/)

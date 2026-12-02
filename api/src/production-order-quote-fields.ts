@@ -17,6 +17,7 @@ export const quoteOrderFieldsSchema = z.object({
   productionRequirements: z.string().trim().max(8_000).optional().default(''),
   orderType: z.array(z.enum(['样品', '大货', '串珠款'])).max(1).optional().default([]),
   needsCadConfirmation: z.boolean().optional(),
+  needsProductImages: z.boolean().optional(),
   needsMold: z.boolean().optional(),
   urgency: z.enum(['紧急', '正常交期']).or(z.literal('')).optional().default(''),
   orderQuantity: z.string().trim().max(40).optional().default(''),
@@ -40,12 +41,16 @@ export const orderSchema = quoteOrderFieldsSchema.superRefine((input, context) =
   if (input.orderType[0] && input.orderType[0] !== '串珠款' && input.needsCadConfirmation === undefined) {
     context.addIssue({ code: 'custom', path: ['needsCadConfirmation'], message: 'production_order_needs_cad_confirmation_required' })
   }
+  if (input.orderType[0] && input.orderType[0] !== '串珠款' && input.needsProductImages === undefined) {
+    context.addIssue({ code: 'custom', path: ['needsProductImages'], message: 'production_order_needs_product_images_required' })
+  }
   if (input.orderType[0] === '大货' && input.needsMold === undefined) {
     context.addIssue({ code: 'custom', path: ['needsMold'], message: 'production_order_needs_mold_required' })
   }
 }).transform((input) => ({
   ...input,
   needsCadConfirmation: input.orderType[0] === '串珠款' ? false : input.needsCadConfirmation ?? true,
+  needsProductImages: input.orderType[0] === '串珠款' ? false : input.needsProductImages ?? true,
   needsMold: input.orderType[0] === '样品' ? false : input.needsMold ?? false,
 }))
 

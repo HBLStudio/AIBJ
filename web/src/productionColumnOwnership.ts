@@ -1,5 +1,5 @@
 export const productionSalesEditableFields = new Set(['style', 'material', 'gramWeight', 'castingWeight', 'businessSku', 'mabangOrder', 'productionRequirements', 'expectedQuantity', 'salePrice', 'saleCurrency', 'customerVersionFee', 'quoteDetails', 'remark'])
-export const productionAssignmentEditableFields = new Set(['orderType', 'urgency', 'orderQuantity', 'needsCadConfirmation', 'needsMold'])
+export const productionAssignmentEditableFields = new Set(['orderType', 'urgency', 'orderQuantity', 'needsCadConfirmation', 'needsProductImages', 'needsMold'])
 export const productionSalesUploadFields = new Set(['image', 'customerLogos', 'dxfFiles'])
 
 export const productionColumnOwnershipLabels = {

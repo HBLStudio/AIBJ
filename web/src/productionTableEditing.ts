@@ -4,6 +4,7 @@ import { productionSalesEditableFields, productionAssignmentEditableFields } fro
 import { productionRecordAccess } from './productionRecordAccess'
 import { productionDesignSyncedFields } from '../../shared/production-design-sync'
 import { workspaceStatusText } from './workspaceStatusColumn'
+import { productionProductImagesChoiceEditable } from '../../shared/production-order-workflow'
 
 export type ProductionTableAccess = { permissions: ProductionListResponse['permissions']; roleCodes: string[]; unionId?: string | null; choices?: ProductionTableChoices }
 export type ProductionTableChoices = { handlers: Array<{ unionId: string; name: string; avatarUrl?: string | null }>; quoters: Array<{ unionId: string; name: string; avatarUrl?: string | null }>; suppliers: Array<{ name: string; purchaserUnionId: string; purchaserName: string }> }
@@ -43,6 +44,7 @@ export function productionCellEditor(field: string, record: ProductionListRecord
   if (assignment) {
     if (!sales || !workspaceEditor && ((!sameOwnerFollower && record.status !== '待指派跟单员') || !ability.actions.includes('confirm_order'))) return null
     if (target === 'needsMold' && record.orderType !== '大货') return null
+    if (target === 'needsProductImages' && (record.orderType === '串珠款' || !productionProductImagesChoiceEditable(record.status))) return null
   } else if (target === 'followerSku' ? !follow : !sales || !productionSalesEditableFields.has(target)) return null
   const definition = productionFieldById.get(target)
   if (!definition) return null
@@ -62,6 +64,6 @@ export function productionCellPatch(editor: ProductionCellEditor, raw: string) {
   if (editor.kind === 'number' && value !== '' && (!Number.isFinite(Number(value)) || Number(value) < 0)) throw new Error('请输入不小于 0 的有效数字。')
   if (editor.kind === 'select' && !(editor.allowEmpty && value === '') && !editor.options?.includes(value)) throw new Error('请选择一个有效选项。')
   if (editor.key === 'orderQuantity' && value === '') throw new Error('下单数量不能为空；可以填写 0。')
-  const converted = editor.allowEmpty && value === '' ? null : editor.key === 'needsCadConfirmation' || editor.key === 'needsMold' || editor.key === 'needLaborConfirmation' ? value === '是' : editor.key === 'orderQuantity' ? Number(value) : value
+  const converted = editor.allowEmpty && value === '' ? null : editor.key === 'needsCadConfirmation' || editor.key === 'needsProductImages' || editor.key === 'needsMold' || editor.key === 'needLaborConfirmation' ? value === '是' : editor.key === 'orderQuantity' ? Number(value) : value
   return { ...(editor.endpoint === 'assignment' ? { inline: true } : {}), [editor.key]: converted }
 }

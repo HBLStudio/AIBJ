@@ -3,6 +3,7 @@ import { productionSupplierDetailsMissing } from '../../shared/production-suppli
 import { requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
 import { ChoiceGroup } from './ProductionOrderChoiceGroup'
+import { ProductionProductImagesChoice } from './ProductionProductImagesChoice'
 import { ProductionDetailSection } from './ProductionDetailSection'
 import { UiButton } from './UiButton'
 import type { ProductionDetail } from './productionWorkspaceTypes'
@@ -20,13 +21,15 @@ export function ProductionSupplierOrderDetails({ detail, payload, canEdit, busy,
   const [orderType, setOrderType] = useState<'样品' | '大货' | null>(() => detail.orderType === '样品' || detail.orderType === '大货' ? detail.orderType : null)
   const [quantity, setQuantity] = useState(() => typeof payload.orderQuantity === 'number' || typeof payload.orderQuantity === 'string' ? String(payload.orderQuantity) : '')
   const [needsMold, setNeedsMold] = useState<boolean | null>(() => typeof payload.needsMold === 'boolean' ? payload.needsMold : null)
+  const [needsProductImages, setNeedsProductImages] = useState<boolean | null>(() => typeof payload.needsProductImages === 'boolean' ? payload.needsProductImages : null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const inFlight = useRef(false)
-  const initial = useRef({ orderType, quantity, needsMold }).current
-  const dirty = canEdit && (orderType !== initial.orderType || quantity !== initial.quantity || needsMold !== initial.needsMold)
-  const invalid = productionSupplierDetailsMissing(orderType, { ...payload, orderQuantity: quantity, needsMold })
+  const initial = useRef({ orderType, quantity, needsMold, needsProductImages }).current
+  const dirty = canEdit && (orderType !== initial.orderType || quantity !== initial.quantity || needsMold !== initial.needsMold || needsProductImages !== initial.needsProductImages)
+  const invalid = productionSupplierDetailsMissing(orderType, { ...payload, orderQuantity: quantity, needsMold, needsProductImages })
+  const imagesRequired = payload.workflowChoicesDeferred === true
   const moldRequired = payload.workflowChoicesDeferred === true && orderType === '大货'
 
   useEffect(() => {
@@ -46,7 +49,7 @@ export function ProductionSupplierOrderDetails({ detail, payload, canEdit, busy,
         if (!await beforeSave()) { setError('原有资料保存失败，请保留当前输入并重试。'); return }
         await requestJson(`/api/production-workspace/${encodeURIComponent(detail.id)}/assignment-draft`, {
           method: 'PATCH', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ inline: true, orderType, orderQuantity: Number(quantity), ...(moldRequired ? { needsMold } : {}) }),
+          body: JSON.stringify({ inline: true, orderType, orderQuantity: Number(quantity), ...(moldRequired ? { needsMold } : {}), ...(imagesRequired ? { needsProductImages } : {}) }),
         })
         committed = true
         setSaved(true)
@@ -71,6 +74,7 @@ export function ProductionSupplierOrderDetails({ detail, payload, canEdit, busy,
         <label className="min-w-0 text-sm text-ink">下单数量 <span aria-hidden="true" className="text-danger">*</span>
           <input aria-label="下单数量" aria-required="true" type="number" min="0" step="any" value={quantity} onChange={(event) => setQuantity(event.target.value)} className="mt-2 h-11 w-full min-w-0 rounded-lg border border-border bg-white px-3 text-sm text-ink" />
         </label>
+        {imagesRequired && <ProductionProductImagesChoice value={needsProductImages} busy={busy || saving || saved} onChange={setNeedsProductImages} />}
         {moldRequired && <div className="min-w-0 text-sm text-ink md:col-span-2"><span>需要确认版种 <span aria-hidden="true" className="text-danger">*</span></span>
           <ChoiceGroup ariaLabel="需要确认版种" value={needsMold} options={[{ label: '需要', value: true }, { label: '不需要', value: false }]} onChange={setNeedsMold} />
         </div>}

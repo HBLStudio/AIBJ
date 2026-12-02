@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, RefreshCw, Save } from 'lucide-react'
 import { useDetailSaveShortcut } from './detailSaveShortcut'
 import { useLocation, useNavigate } from 'react-router'
-import { requestJson } from './apiClient'
+import { RequestConnectionError, RequestTimeoutError, requestJson } from './apiClient'
 import { ProductionConfirmOrderDialog } from './ProductionConfirmOrderDialog'
 import { ProductionAssignmentDetails } from './ProductionAssignmentDetails'
 import { assignmentWorkflowValues } from './productionAssignmentValues'
@@ -68,6 +68,7 @@ export function ProductionDetailPage({
   const [actionRefreshing, setActionRefreshing] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const actionInFlight = useRef(false)
+  const pendingUploadMutation = useRef<{ signature: string; id: string } | null>(null)
   const scopedFields = useRef<ProductionScopedFieldsHandle>(null)
   const [sku, setSku] = useState('')
   const [productionRequirements, setProductionRequirements] = useState('')
@@ -115,6 +116,7 @@ export function ProductionDetailPage({
 
   useEffect(() => {
     draftOrderId.current = null
+    pendingUploadMutation.current = null
     setActionError(null)
     setSku('')
     setProductionRequirements('')
@@ -187,12 +189,35 @@ export function ProductionDetailPage({
   const saveFields = async (showToast = true) => {
     if (!(canSalesAct || canFollowAct) || !orderId || !detail || (detail.voided && !detail.canEditAcrossWorkflow) || !dirty) return false
     if (assignmentDraft.dirty && !assignmentDraft.validate()) return false
+    const pendingFiles = [
+      ...cadFiles.map((file) => ['cadImages', file] as const),
+      ...sampleFiles.map((file) => ['sampleImages', file] as const),
+      ...moldFiles.map((file) => ['moldImages', file] as const),
+      ...finalFiles.map((file) => ['finalConfirmationImages', file] as const),
+      ...(['productImages', 'customerLogos', 'dxfFiles'] as const).flatMap((slot) => assignmentDraft.files[slot].map((file) => [slot, file] as const)),
+    ]
+    const uploadMutation = pendingFiles.some(([slot]) => slot === 'sampleImages' || slot === 'moldImages')
+      ? (() => {
+        const signature = JSON.stringify({
+          fields: { sku, productionRequirements, followerSku, followerRequirements, assignment: assignmentDraft.values },
+          files: pendingFiles.map(([slot, file]) => [slot, file.name, file.type, file.size, file.lastModified]),
+        })
+        if (!pendingUploadMutation.current || pendingUploadMutation.current.signature !== signature) {
+          const id = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+          pendingUploadMutation.current = { signature, id }
+        }
+        return pendingUploadMutation.current.id
+      })()
+      : undefined
     try {
       const body = new FormData()
       body.append('payload', JSON.stringify({
         ...(canEditSalesFields ? { sku, productionRequirements } : {}),
         ...(canEditFollowerFields && !detail.designSourceSync ? { followerSku, followerRequirements } : {}),
         ...(assignmentDraft.dirty ? assignmentDraft.values : {}),
+        ...(uploadMutation ? { attachmentMutationId: uploadMutation } : {}),
       }))
       attachments.appendTo(body)
       if (assignmentDraft.dirty) assignmentDraft.appendFiles(body)
@@ -204,6 +229,7 @@ export function ProductionDetailPage({
         ...(canEditFollowerFields ? { payload: { ...(current.payload && typeof current.payload === 'object' && !Array.isArray(current.payload) ? current.payload as Record<string, unknown> : {}), followerSku, followerRequirements } } : {}),
       } : current)
       attachments.reset()
+      pendingUploadMutation.current = null
       setActionError(null)
       try {
         await refreshDetail()
@@ -335,6 +361,11 @@ export function ProductionDetailPage({
   }
   const currentIndex = imageTab === 'cad' ? cadIndex : imageTab === 'sample' ? sampleIndex : imageIndex
   const currentImages = detail ? productionImagesFor(detail, imageTab) : []
+  const uploadState = saveMutation.isPending
+    ? 'uploading'
+    : saveMutation.error instanceof RequestTimeoutError || saveMutation.error instanceof RequestConnectionError
+      ? 'uncertain'
+      : saveMutation.isError ? 'failed' : 'pending'
   const taskContent = detail && action === 'confirm_supplier'
     ? <ProductionSupplierStep detail={detail} canEditSalesFields={canEditSalesFields} beforeSave={async () => !dirty || await saveFields(false)} onRefresh={refreshDetail} onDirtyChange={setSupplierDetailsDirty} busy={locked} actionError={actionError} finalImages={{ images: detail.finalConfirmationImages ?? [], files: finalFiles, onFiles: setFinalFiles }} allowQuantity={detail.sampleResult === '确认做大货'} actionHost={actionHost} onConfirm={async (input) => { await runAction({ action: 'confirm_supplier', ...input }) }} />
     : detail && action === 'confirm_order'
@@ -342,13 +373,13 @@ export function ProductionDetailPage({
     : detail && action === 'submit_cad'
     ? cadUpload
     : detail && action === 'submit_sample_photos'
-      ? <ProductionDetailSection title={detail.orderType === '大货' ? '大货影像' : '样品影像'}><ProductionSampleCapture productLabel={detail.orderType === '大货' ? '大货' : '样品'} attachments={detail.sampleImages ?? []} files={sampleFiles} disabled={locked} uploadState={saveMutation.isPending ? 'uploading' : saveMutation.isError ? 'failed' : 'pending'} onRetry={() => { void runAction({ action: 'submit_sample_photos' }, { 'x-aibj-mobile-production': '1' }) }} onAdd={addSample} onRemove={(index) => setSampleFiles((current) => current.filter((_, item) => item !== index))} /></ProductionDetailSection>
+      ? <ProductionDetailSection title={detail.orderType === '大货' ? '大货影像' : '样品影像'}><ProductionSampleCapture productLabel={detail.orderType === '大货' ? '大货' : '样品'} attachments={detail.sampleImages ?? []} files={sampleFiles} disabled={locked} uploadState={uploadState} onRetry={() => { void runAction({ action: 'submit_sample_photos' }, { 'x-aibj-mobile-production': '1' }) }} onAdd={addSample} onRemove={(index) => setSampleFiles((current) => current.filter((_, item) => item !== index))} /></ProductionDetailSection>
       : detail && action === 'submit_mold_photos'
-        ? <ProductionDetailSection title="版种影像"><ProductionSampleCapture productLabel="版种" attachments={detail.moldImages ?? []} files={moldFiles} disabled={locked} uploadState={saveMutation.isPending ? 'uploading' : saveMutation.isError ? 'failed' : 'pending'} onRetry={() => { void runAction({ action: 'submit_mold_photos' }, { 'x-aibj-mobile-production': '1' }) }} onAdd={(files) => setMoldFiles((current) => [...current, ...files])} onRemove={(index) => setMoldFiles((current) => current.filter((_, item) => item !== index))} /></ProductionDetailSection>
+        ? <ProductionDetailSection title="版种影像"><ProductionSampleCapture productLabel="版种" attachments={detail.moldImages ?? []} files={moldFiles} disabled={locked} uploadState={uploadState} onRetry={() => { void runAction({ action: 'submit_mold_photos' }, { 'x-aibj-mobile-production': '1' }) }} onAdd={(files) => setMoldFiles((current) => [...current, ...files])} onRemove={(index) => setMoldFiles((current) => current.filter((_, item) => item !== index))} /></ProductionDetailSection>
       : detail && action === 'confirm_mold'
         ? <ProductionMoldConfirmation detail={detail} />
       : detail && (action === 'confirm_cad' || action === 'confirm_sample')
-        ? <ProductionDetailSection title={action === 'confirm_cad' ? 'CAD 图纸确认' : (detail.orderType === '大货' ? '大货影像确认' : '样品图确认')}><ProductionDetailImagePane detail={detail} imageTab={imageTab} imageIndex={Math.min(currentIndex, Math.max(currentImages.length - 1, 0))} enableCad={action === 'confirm_cad'} enableSample={action === 'confirm_sample'} sampleLabel={detail.orderType === '大货' ? '大货影像' : '样品图'} onSelectTab={selectTab} onSelectImage={selectImage} /></ProductionDetailSection>
+        ? <ProductionDetailSection title={action === 'confirm_cad' ? 'CAD图确认' : (detail.orderType === '大货' ? '大货影像确认' : '样品图确认')}><ProductionDetailImagePane detail={detail} imageTab={imageTab} imageIndex={Math.min(currentIndex, Math.max(currentImages.length - 1, 0))} enableCad={action === 'confirm_cad'} enableSample={action === 'confirm_sample'} sampleLabel={detail.orderType === '大货' ? '大货影像' : '样品图'} onSelectTab={selectTab} onSelectImage={selectImage} /></ProductionDetailSection>
         : null
   const isMobileSampleWorkspace = mobileClient && (action === 'submit_sample_photos' || action === 'submit_mold_photos')
   const WorkflowWorkspace = isMobileSampleWorkspace ? ProductionMobileSampleWorkspace : ProductionWorkflowWorkspace

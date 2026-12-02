@@ -109,7 +109,7 @@ for (const role of ['design_dev']) for (const gray of [false, true]) {
     for (const label of ['紧急程度', '需要确认版种', '材质', '报价员']) await expect(dialog.getByRole('columnheader', { name: label, exact: true })).toHaveCount(0)
     await expect(dialog.getByLabel(`第1行${role === 'design_dev' ? '单价' : '确认工费'}`, { exact: true })).toBeAttached()
     await expect(dialog.getByRole('columnheader', { name: role === 'design_dev' ? '倒模重量' : '克重', exact: true })).toHaveCount(0)
-    await expect(dialog.getByRole('columnheader', { name: role === 'design_dev' ? 'CAD图纸' : '包装图', exact: true })).toHaveCount(0)
+    await expect(dialog.getByRole('columnheader', { name: role === 'design_dev' ? 'CAD图' : '包装图', exact: true })).toHaveCount(0)
     await expect(dialog.getByRole('heading', { name: '新建工费单', exact: true })).toBeInViewport()
     await expect(dialog.getByRole('button', { name: '提交工费单', exact: true })).toBeInViewport()
     expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ApiError, BLOB_REQUEST_TIMEOUT_MS, fetchWithTimeout, JSON_REQUEST_TIMEOUT_MS, MAX_API_BLOB_BYTES, MAX_API_RESPONSE_BYTES, MULTIPART_REQUEST_TIMEOUT_MS, parseContentDispositionFileName, readResponseBytesWithLimit, requestBlob, requestJson, requestJsonWithIdempotency, requestTimeoutMs, RequestConnectionError, RequestTimeoutError, ResponseBodyTimeoutError, ResponseBodyTooLargeError } from './apiClient'
+import { ApiError, BLOB_REQUEST_TIMEOUT_MS, fetchWithTimeout, JSON_REQUEST_TIMEOUT_MS, MAX_API_BLOB_BYTES, MAX_API_RESPONSE_BYTES, MULTIPART_REQUEST_TIMEOUT_MS, parseContentDispositionFileName, PRODUCTION_MEDIA_REQUEST_TIMEOUT_MS, readResponseBytesWithLimit, requestBlob, requestJson, requestJsonWithIdempotency, requestTimeoutMs, RequestConnectionError, RequestTimeoutError, ResponseBodyTimeoutError, ResponseBodyTooLargeError } from './apiClient'
 
 function replaceFetch(t: test.TestContext, implementation: typeof fetch) {
   const originalFetch = globalThis.fetch
@@ -160,7 +160,7 @@ test('multipart JSON requests wait longer than ordinary JSON requests', () => {
   assert.equal(requestTimeoutMs({ method: 'PATCH', body: new FormData() }, '/api/quotes/quote-1'), MULTIPART_REQUEST_TIMEOUT_MS)
 })
 
-test('production media uploads can finish after the ordinary 60 second attachment deadline', async (t) => {
+test('production media uploads have a bounded ten minute request deadline', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   let finish!: (response: Response) => void
   replaceFetch(t, ((_: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((resolve, reject) => {
@@ -170,9 +170,22 @@ test('production media uploads can finish after the ordinary 60 second attachmen
   const body = new FormData()
   body.append('sampleImages', new File(['video'], 'slow-video.mov', { type: 'video/quicktime' }))
   const pending = requestJson('/api/production-workspace/media-order', { method: 'PATCH', body }).catch((error: unknown) => error)
-  t.mock.timers.tick(60_001)
+  assert.equal(requestTimeoutMs({ method: 'PATCH', body }, '/api/production-workspace/media-order'), PRODUCTION_MEDIA_REQUEST_TIMEOUT_MS)
+  t.mock.timers.tick(PRODUCTION_MEDIA_REQUEST_TIMEOUT_MS - 1)
   finish(new Response('{"ok":true}', { status: 200 }))
   assert.deepEqual(await pending, { ok: true })
+})
+
+test('production media uploads stop waiting after the bounded deadline', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  replaceFetch(t, ((_: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+  })) as typeof fetch)
+  const body = new FormData()
+  body.append('sampleImages', new File(['video'], 'slow-video.mov', { type: 'video/quicktime' }))
+  const pending = requestJson('/api/production-workspace/media-order', { method: 'PATCH', body })
+  t.mock.timers.tick(PRODUCTION_MEDIA_REQUEST_TIMEOUT_MS)
+  await assert.rejects(pending, RequestTimeoutError)
 })
 
 test('production media requests still honor explicit caller cancellation', async (t) => {

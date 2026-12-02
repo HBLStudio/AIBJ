@@ -166,7 +166,7 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
       for (let index = 0; index < next.length; index++) {
         const row = next[index]
         if (row.ok) continue
-        const parsed = productionCreationInputSchema.safeParse({ ...row, creationRole: role, orderType: row.orderType[0], needsMold: row.needsMold ?? undefined })
+        const parsed = productionCreationInputSchema.safeParse({ ...row, creationRole: role, orderType: row.orderType[0], needsMold: row.needsMold ?? undefined, needsProductImages: row.needsProductImages ?? undefined })
         const errors = parsed.success ? [] : parsed.error.issues.map((issue) => manualProductionErrorMessages[issue.message] ?? '请检查本行字段。')
         if (!(row.attachments ?? []).some((item) => item.slot === 'productImages')) errors.push('请上传产品图片。')
         try { validateGridAttachments(row.attachments ?? [], { unlimitedProductImages: role === 'sales' }) }

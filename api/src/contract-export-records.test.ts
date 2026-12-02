@@ -80,6 +80,7 @@ test('insertContractExportArchive stores the file asset locally without a Feishu
     fileName: '供应商合同_20260910.xlsx',
     recordCount: 2,
     exportedAt: new Date('2026-09-10T00:00:00.000Z'),
+    purchaseBatchNo: '26091001',
     asset: {
       assetId: 'asset-1',
       storagePath: 'contract-export-assets/export-1/asset-1.xlsx',
@@ -94,6 +95,8 @@ test('insertContractExportArchive stores the file asset locally without a Feishu
   const archive = queries.find(({ sql }) => sql.includes('INSERT INTO contract_export_records'))
   assert.equal(archive?.params?.[0], 'export-1')
   assert.equal(archive?.params?.[6], 'asset-1')
+  assert.equal(archive?.params?.[7], '26091001')
+  assert.match(archive?.sql ?? '', /purchase_batch_no/)
   assert.match(archive?.sql ?? '', /'local'/)
   assert.equal(queries.some(({ sql }) => sql.includes("'feishu.contract.export-record'")), false)
   assert.equal(queries.some(({ sql, params }) => sql.includes('INSERT INTO jobs') && params?.[1] === 'feishu.contract.export-record'), false)

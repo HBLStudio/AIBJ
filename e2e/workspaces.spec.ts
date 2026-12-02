@@ -225,7 +225,7 @@ test('shows the production workspace for an order follower and hides create', as
   await expect(statusHeader).toContainText('状态')
   await expect(statusHeader.getByRole('button')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /全部/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: /跟单提交CAD/ }).filter({ has: page.locator('strong') })).toBeVisible()
+  await expect(page.getByRole('button', { name: /跟单提交CAD图/ }).filter({ has: page.locator('strong') })).toBeVisible()
   await expect(page.getByRole('button', { name: '新建生产单' })).toHaveCount(0)
   await expect(page.getByLabel('生产单操作')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '跟单提交CAD', exact: true })).toHaveCount(0)
@@ -378,7 +378,7 @@ test('follower production detail shows a CAD upload control in the current task'
   await expect(page.getByRole('main', { name: '生产流程工作区' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '当前步骤' })).toBeVisible()
   await expect(page.getByText('暂无图片或视频', { exact: true })).toBeVisible()
-  await expect(page.getByLabel('上传 CAD 文件')).toBeVisible()
+  await expect(page.getByLabel('上传CAD图')).toBeVisible()
   await expect(page.getByText('点击选择或粘贴')).toBeVisible()
   await expect(page.getByLabel('当前步骤操作').getByRole('button', { name: '提交' })).toBeDisabled()
   await page.evaluate(() => {

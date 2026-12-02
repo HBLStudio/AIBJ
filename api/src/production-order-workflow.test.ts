@@ -197,8 +197,11 @@ test('CAD submit/review and supplier actions follow the linear status', () => {
   assert.equal(productionCanSubmitMoldPhotos({ ...openCad, orderType: '大货', needsMold: true, workflowStatus: '待提交模具影像' }), true)
   assert.equal(productionStatusAfterContractExport('大货', true), '待提交模具影像')
   assert.equal(productionStatusAfterContractExport('大货', false), '待提交样品图')
+  assert.equal(productionStatusAfterContractExport('大货', false, false), '待确认样品')
+  assert.equal(productionStatusAfterContractExport('大货', true, false), '待提交模具影像')
   assert.equal(inferProductionWorkflowStatus({ ...openCad, orderType: '大货', needsMold: true, cadResult: '可生产', contractExportedAt: '2026-10-09' }), '待提交模具影像')
   assert.equal(inferProductionWorkflowStatus({ ...openCad, orderType: '大货', cadResult: '可生产', contractExportedAt: '2026-10-09' }), '待提交样品图')
+  assert.equal(inferProductionWorkflowStatus({ ...openCad, orderType: '大货', needsProductImages: false, cadResult: '可生产', contractExportedAt: '2026-10-09' }), '待确认样品')
   assert.equal(inferProductionWorkflowStatus({ ...openCad, orderType: '大货', cadResult: '可生产', contractExportedAt: '2026-10-09', sampleReturnedAt: '2026-10-10' }), '待提交样品图')
   assert.equal(productionNextStatus('submit_cad'), '待确认CAD')
   assert.equal(productionNextStatus('confirm_cad', '可生产'), '待确认供应商')
@@ -210,6 +213,8 @@ test('CAD submit/review and supplier actions follow the linear status', () => {
   assert.equal(productionNextStatus('confirm_sample', '确认做大货'), '已完成')
   assert.equal(productionStatusAfterContractExport('样品'), '待提交样品图')
   assert.equal(productionStatusAfterContractExport('大货'), '待提交样品图')
+  assert.equal(productionNextStatus('confirm_mold', undefined, '大货', false, true, false), '待确认样品')
+  assert.equal(productionNextStatus('confirm_remake', '可以重新提供样品', '样品', false, true, false), '待确认样品')
   assert.equal(productionStatusDisplayLabel('待寄回样品', '大货'), '跟单提交产品影像')
   assert.equal(productionStatusDisplayLabel('待寄回样品', '样品'), '跟单提交产品影像')
 })
@@ -313,7 +318,7 @@ test('follower can withdraw only before the labor review is submitted to the bos
 
 test('production display labels name the responsible role without changing stored values', () => {
   const labels = {
-    待指派跟单员: '业务指派跟单', 待提交CAD: '跟单提交CAD', 待确认CAD: '业务确认CAD',
+    待指派跟单员: '业务指派跟单', 待提交CAD: '跟单提交CAD图', 待确认CAD: '业务确认CAD图',
     待确认供应商: '跟单确认供应商', 工费确认中: '等待工费审核', 待合同下单: '等待合同下单',
     待重新做判断: '跟单确认是否重做', 待确认作废: '跟单确认是否作废',
   }

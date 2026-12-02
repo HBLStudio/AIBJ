@@ -7,7 +7,7 @@ const product = (status: unknown) => status === '待提交样品图' || status =
 
 /** Only positively evidenced transitions count; a current status is not a historical timestamp. */
 export function reconstructProgressStart(events: ProgressHistoryEvent[]): string | null {
-  let workflow: unknown, contract: unknown, type: unknown, needsMold: unknown
+  let workflow: unknown, contract: unknown, type: unknown, needsMold: unknown, needsProductImages: unknown
   let inTarget = false
   let latestEntry: string | null = null
   for (const event of [...events].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))) {
@@ -15,7 +15,7 @@ export function reconstructProgressStart(events: ProgressHistoryEvent[]): string
     if (event.kind === 'contract') {
       contract = event.after.status
       if (contract === '已下发' && ['工费确认中', '待合同下单', '待确认供应商'].includes(String(workflow))) {
-        if (type === '样品' || (type === '大货' && needsMold === false)) workflow = '待提交样品图'
+        if (type === '样品' || (type === '大货' && needsMold === false)) workflow = needsProductImages === false ? '待确认样品' : '待提交样品图'
       }
       const targetNow = product(workflow) && contract === '已下发'
       if (targetNow && !inTarget) latestEntry = event.at
@@ -23,6 +23,7 @@ export function reconstructProgressStart(events: ProgressHistoryEvent[]): string
     } else {
       type = exclusiveOrderType(event.after.orderType) ?? exclusiveOrderType(event.before.orderType) ?? type
       needsMold = event.after.needsMold ?? event.before.needsMold ?? needsMold
+      needsProductImages = event.after.needsProductImages ?? event.before.needsProductImages ?? needsProductImages
       const next = event.after.workflow_status ?? event.after.status
       const targetNow: boolean = next !== undefined
         ? product(next) && contract === '已下发'

@@ -81,6 +81,7 @@ export type ProductionWorkflowState = {
   moldConfirmedAt?: Date | string | null
   needsMold?: boolean | null
   needsCadConfirmation?: boolean | null
+  needsProductImages?: boolean | null
   sampleReturnedAt?: Date | string | null
   cadSubmittedAt?: Date | string | null
 }
@@ -221,6 +222,7 @@ export function inferProductionWorkflowStatus(state: ProductionWorkflowState): P
       return hasStamp(state.moldPhotosSubmittedAt) ? '待确认模具影像' : '待提交模具影像'
     }
     if ((state.orderType === '样品' || state.orderType === '大货') && hasStamp(state.contractExportedAt) && !state.sampleResult) {
+      if (state.needsProductImages === false) return '待确认样品'
       if (hasStamp(state.sampleReturnedAt) && state.hasSampleImages) return '待确认样品'
       return '待提交样品图'
     }
@@ -246,8 +248,13 @@ export function mergeInboundWorkflowStatus(previous: string | null | undefined, 
   return inferred
 }
 
-export function productionStatusAfterContractExport(orderType: string | null | undefined, needsMold = false): ProductionWorkflowStatus {
+export function productionProductImagesChoiceEditable(status: string | null | undefined) {
+  return status === '待指派跟单员' || status === '待提交CAD' || status === '待确认CAD' || status === '待确认供应商'
+}
+
+export function productionStatusAfterContractExport(orderType: string | null | undefined, needsMold = false, needsProductImages = true): ProductionWorkflowStatus {
   if (orderType === '大货' && needsMold) return '待提交模具影像'
+  if ((orderType === '样品' || orderType === '大货') && !needsProductImages) return '待确认样品'
   return orderType === '样品' || orderType === '大货' ? '待提交样品图' : '已完成'
 }
 

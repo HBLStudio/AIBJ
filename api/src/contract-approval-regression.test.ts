@@ -187,6 +187,7 @@ function exportPool(row: LaborQueryRow, loseCommitResponse = false) {
     query: async (sql: string, params?: unknown[]) => {
       transactionQueries.push({ sql, params })
       if (loseCommitResponse && sql === 'COMMIT') throw new Error('commit response lost')
+      if (sql.includes('contract_purchase_batch_counters')) return { rows: [{ sequence_no: 1 }] }
       if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'purchaser', workspace: 'contract' }] }
       if (sql.includes('FROM supplier_contracts c') && !sql.includes('FOR UPDATE')) return { rows: [{ ...row }] }
       if (sql.includes('FOR UPDATE OF pq, c')) return { rows: row.labor_status === '审核通过' ? [{ ...row }] : [] }

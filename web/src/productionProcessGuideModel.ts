@@ -33,32 +33,32 @@ export const productionGuideSteps: ProductionGuideStep[] = [
   {
     id: 'create', role: 'sales', title: '新建生产单', icon: 'create', where: '生产数据 → 新建生产单',
     action: '填写建单资料，创建生产单。', condition: '人工建单；从报价下单可带入资料',
-    fields: [required('产品图'), required('业务生产要求'), required('款式'), required('材质'), required('订单类型'), required('下单数量'), required('紧急程度'), required('需要确认CAD'), required('需要确认版种', '大货'), optional('业务SKU'), optional('马帮单号'), optional('跟单员')],
+    fields: [required('产品图'), required('业务生产要求'), required('款式'), required('材质'), required('订单类型'), required('下单数量'), required('紧急程度'), required('需要确认CAD图'), required('是否需要提供产品影像'), required('需要确认版种', '大货'), optional('业务SKU'), optional('马帮单号'), optional('跟单员')],
     tip: '选填补充：客户LOGO、DXF文件、预计大货数量、售价、售价单位、客户版费、报价明细、生产单业务备注。下单数量允许为 0；跟单员可稍后指派。',
   },
   {
     id: 'assign', role: 'sales', title: '业务指派跟单', icon: 'people', where: '生产数据 → 操作 → 指派跟单员',
     action: '补齐订单资料，选择负责本单的跟单员并确认。',
-    fields: [required('跟单员'), required('订单类型'), required('下单数量'), required('需要确认 CAD'), required('需要确认版种', '大货'), optional('紧急程度')],
-    tip: '已有资料会带入，无需重复填写；无需确认 CAD 时直接进入供应商确认。业务员与跟单员为同一人时，前置环节直接进入供应商确认，缺少的订单资料仍须补齐。',
+    fields: [required('跟单员'), required('订单类型'), required('下单数量'), required('需要确认CAD图'), required('是否需要提供产品影像'), required('需要确认版种', '大货'), optional('紧急程度')],
+    tip: '已有资料会带入，无需重复填写；无需确认CAD图时直接进入供应商确认。业务员与跟单员为同一人时，前置环节直接进入供应商确认，缺少的订单资料仍须补齐。',
   },
   {
-    id: 'cad-submit', role: 'follower', title: '跟单提交CAD', icon: 'cad', where: '生产数据 → 操作 → 提交 CAD',
-    action: '上传并提交 CAD，交业务员确认。', condition: '需要确认 CAD 时',
-    fields: [required('CAD 文件')], tip: '已保存的 CAD 可直接提交；上传新文件会替换当前版本。支持照片、视频或 PDF。',
+    id: 'cad-submit', role: 'follower', title: '跟单提交CAD图', icon: 'cad', where: '生产数据 → 操作 → 提交CAD图',
+    action: '上传并提交CAD图，交业务员确认。', condition: '需要确认CAD图时',
+    fields: [required('CAD图')], tip: '已保存的CAD图可直接提交；上传新文件会替换当前版本。支持照片、视频或 PDF。',
   },
   {
-    id: 'cad-review', role: 'sales', title: '业务确认CAD', icon: 'check', where: '生产数据 → 操作 → 确认 CAD',
-    action: '查看 CAD，选择「可生产」或「重画」。', condition: '需要确认 CAD 时',
-    fields: [required('处理结果'), required('原因', '选择重画')], check: ['CAD 图'],
-    tip: '可生产 → 跟单确认供应商；重画 → 跟单重新提交 CAD。',
+    id: 'cad-review', role: 'sales', title: '业务确认CAD图', icon: 'check', where: '生产数据 → 操作 → 确认CAD图',
+    action: '查看CAD图，选择「可生产」或「重画」。', condition: '需要确认CAD图时',
+    fields: [required('处理结果'), required('原因', '选择重画')], check: ['CAD图'],
+    tip: '可生产 → 跟单确认供应商；重画 → 跟单重新提交CAD图。',
   },
   {
     id: 'supplier', role: 'follower', title: '跟单确认供应商', icon: 'supplier', where: '生产数据 → 操作 → 确认供应商',
     action: '补齐跟单资料，确认供应商与报价员后继续。',
     fields: [required('跟单 SKU'), required('跟单生产要求'), required('最终确认图片'), required('供应商'), required('报价员'), required('需要工费审核')],
     check: ['采购员（选择供应商后自动带出）'],
-    tip: '供应商须已配置采购员。仅易发配件或 K 金订单可选择不需要工费审核，直接进入合同下单。最终确认图片如显示为自动同步 CAD 图，请在 CAD 图中维护。',
+    tip: '供应商须已配置采购员。仅易发配件或 K 金订单可选择不需要工费审核，直接进入合同下单。最终确认图片如显示为自动同步CAD图，请在CAD图中维护。',
   },
   {
     id: 'quote-labor', role: 'quoter', title: '报价处理工费', icon: 'price', where: '工费审核 → 本单详情',
@@ -76,7 +76,7 @@ export const productionGuideSteps: ProductionGuideStep[] = [
     id: 'contract', role: 'purchaser', title: '合同下单', icon: 'contract', where: '合同下单 → 选择单据 → 导出下发',
     action: '核对当前合同资料，导出并下发合同。',
     fields: [], check: ['供应商（须为有效供应商）', 'SKU', '下单数量', '生产要求', '最终价格', '最终版费'],
-    tip: '本步骤核对已保存资料，无需重复录入。需先通过工费审核，或已按适用规则跳过工费审核；下发后进入影像环节。',
+    tip: '本步骤核对已保存资料，无需重复录入。需先通过工费审核，或已按适用规则跳过工费审核。下发后按已选的版种和产品影像要求继续。',
   },
   {
     id: 'mold-submit', role: 'follower', title: '跟单提交版种影像', icon: 'camera', where: '手机 → 生产数据 → 本单影像办理',
@@ -85,19 +85,19 @@ export const productionGuideSteps: ProductionGuideStep[] = [
   },
   {
     id: 'mold-review', role: 'sales', title: '业务确认版种影像', icon: 'check', where: '生产数据 → 操作 → 确认版种影像',
-    action: '查看版种照片；如有视频一并查看，确认后交跟单提交产品影像。', condition: '大货且需要确认版种时', bulkOnly: true,
+    action: '查看版种照片；如有视频一并查看，确认后按「是否需要提供产品影像」进入后续环节。', condition: '大货且需要确认版种时', bulkOnly: true,
     fields: [], check: ['版种影像（照片必填，视频可选）'], tip: '直接确认，无需另填处理结果或文字。',
   },
   {
     id: 'product-submit', role: 'follower', title: '跟单提交产品影像', icon: 'camera', where: '手机 → 生产数据 → 本单影像办理',
-    action: '使用手机提交本单样品或大货的照片，视频可选。',
+    action: '使用手机提交本单样品或大货的照片，视频可选。', condition: '业务员选择需要提供产品影像时',
     fields: [required('产品照片'), optional('产品视频（可选）')], tip: '照片必填，视频可选；桌面端可查看，提交影像请使用手机。',
   },
   {
     id: 'product-review', role: 'sales', title: '业务确认产品', icon: 'package', where: '生产数据 → 操作 → 确认样品／确认大货',
-    action: '查看产品影像，选择后续处理结果。',
-    fields: [required('处理结果'), required('大货数量', '样品选择确认做大货'), required('需要确认版种', '样品选择确认做大货')], check: ['产品影像'],
-    tip: '样品：入库发货 → 完成；确认做大货 → 重新选择是否需要确认版种，创建大货单，从供应商确认继续；重新做 → 跟单判断。选择需要版种时，合同下发后先提交、确认版种影像。大货数量须为大于 0 的整数。',
+    action: '选择后续处理结果；选择需要提供产品影像时，同时查看本轮产品影像。',
+    fields: [required('处理结果'), required('大货数量', '样品选择确认做大货'), required('需要确认版种', '样品选择确认做大货'), required('是否需要提供产品影像', '样品选择确认做大货')], check: ['产品影像（仅选择需要时）'],
+    tip: '选择不需要提供产品影像时，跳过跟单提交和业务确认产品影像，直接办理结果。样品：入库发货 → 完成；确认做大货 → 重新选择是否需要确认版种及提供产品影像，创建大货单；重新做 → 跟单判断。大货数量须为大于 0 的整数。',
   },
 ]
 
@@ -106,7 +106,7 @@ export function productionGuidePath(orderType: '样品' | '大货') {
     .map((step, index) => ({ ...step, number: index + 1,
       ...(step.id === 'product-review' ? {
         title: `业务确认${orderType}`,
-        ...(orderType === '大货' ? { fields: [required('处理结果')], tip: '大货选择「入库发货」后完成当前生产单。' } : {}),
+        ...(orderType === '大货' ? { fields: [required('处理结果')], tip: '选择不需要提供产品影像时，跳过跟单提交和业务确认产品影像，直接办理大货结果。选择「入库发货」后完成当前生产单。' } : {}),
       } : {}),
     }))
 }

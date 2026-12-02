@@ -104,7 +104,7 @@ for (const keepCad of [true, false]) {
       await expect(dialog.getByText('extra-cad.png', { exact: true })).toBeVisible()
     }
     await dialog.getByRole('radiogroup', { name: '订单类型', exact: true }).getByRole('radio', { name: '样品', exact: true }).click()
-    await dialog.getByRole('radiogroup', { name: '需要确认 CAD', exact: true }).getByRole('radio', { name: '不需要', exact: true }).click()
+    await dialog.getByRole('radiogroup', { name: '需要确认CAD图', exact: true }).getByRole('radio', { name: '不需要', exact: true }).click()
     await dialog.getByLabel('选择CAD图', { exact: true }).scrollIntoViewIfNeeded()
     await dialog.screenshot({ path: testInfo.outputPath('production-cad.png') })
     await dialog.getByRole('button', { name: '创建生产单', exact: true }).click()

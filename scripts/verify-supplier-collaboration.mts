@@ -8,6 +8,7 @@ import Fastify from 'fastify'
 import { Pool } from 'pg'
 import sharp from 'sharp'
 import { loadConfig } from '../shared/config.js'
+import { nextPurchaseBatchNo } from '../api/src/contract-export-commit.js'
 import { registerSupplierCollaborationRoutes } from '../api/src/supplier-collaboration-routes.js'
 import { dispatchSupplierCollaborationOutbox, enqueueSupplierCollaborationEvent, loadCollaborationConfig, sha256Hex, signCollaborationRequest } from '../api/src/supplier-collaboration-outbox.js'
 
@@ -44,6 +45,33 @@ bmp.writeUInt16LE(24, 28)
 bmp[56] = 255
 
 try {
+  const allocations = await Promise.all(Array.from({ length: 4 }, async () => {
+    const client = await pool.connect()
+    try {
+      await client.query('BEGIN')
+      const value = await nextPurchaseBatchNo(client, new Date('2026-12-02T04:00:00.000Z'))
+      await client.query('COMMIT')
+      return value
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined)
+      throw error
+    } finally { client.release() }
+  }))
+  assert.deepEqual([...allocations].sort(), ['26120201', '26120202', '26120203', '26120204'])
+  const rollbackClient = await pool.connect()
+  let rolledBackBatch: string
+  try {
+    await rollbackClient.query('BEGIN')
+    rolledBackBatch = await nextPurchaseBatchNo(rollbackClient, new Date('2026-12-02T04:00:00.000Z'))
+    await rollbackClient.query('ROLLBACK')
+  } finally { rollbackClient.release() }
+  const afterRollbackClient = await pool.connect()
+  try {
+    await afterRollbackClient.query('BEGIN')
+    assert.equal(await nextPurchaseBatchNo(afterRollbackClient, new Date('2026-12-02T04:00:00.000Z')), rolledBackBatch!)
+    await afterRollbackClient.query('ROLLBACK')
+  } finally { afterRollbackClient.release() }
+
   const admin = (await pool.query('INSERT INTO users(feishu_union_id,name) VALUES($1,$2) RETURNING id', [buyer, '隔离采购'])).rows[0]
   await pool.query("INSERT INTO role_assignments(user_id,role_id) SELECT $1,id FROM roles WHERE code='super_admin'", [admin.id])
   await pool.query("INSERT INTO auth_sessions(id,union_id,name,expires_at) VALUES($1,$2,'隔离采购',now()+interval '1 hour')", [sessionId, buyer])
@@ -64,16 +92,60 @@ try {
   await pool.query(`INSERT INTO production_quotes(id,source_base_token,source_table_id,payload,production_order_id,purchaser_union_id,supplier_name,labor_status,contract_status)
     VALUES($1,'isolated','local',$2,$3,$4,$5,'审核通过','已下发')`, [quoteId, { fields: { 订单类型: '样品', 材质: '黄铜', SKU: 'TEST-SRM', 下单数量: '1' }, source: { origin: 'local_production_order' } }, productionId, buyer, supplier])
   await pool.query("INSERT INTO supplier_contracts(id,production_quote_id,status,payload,supplier_name) VALUES($1,$2,'已下发','{}',$3)", [contractId, quoteId, supplier])
+  const issueArchiveId = randomUUID()
+  await pool.query(`INSERT INTO contract_export_records(id,file_name,record_count,exported_at,purchase_batch_no)
+    VALUES($1,'隔离下发.xlsx',1,'2026-12-01T04:00:00Z','26120107')`, [issueArchiveId])
+  await pool.query(`INSERT INTO contract_export_items(export_id,contract_id,production_quote_id,previous_status,next_status)
+    VALUES($1,$2,$3,'未下发','已下发')`, [issueArchiveId, contractId, quoteId])
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
     const legacy = { ...config, SUPPLIER_COLLABORATION_SNAPSHOT_V2: 'false' as const }
     const initial = await enqueueSupplierCollaborationEvent(client, { contractId, env: '测试', eventType: '首次下发', config: legacy })
     assert.ok(initial && !initial.skipped)
+    assert.equal(initial.payload.合同快照.采购批次号, '26120107')
     assert.equal(initial.payload.合同快照.采购员飞书统一身份, '')
     assert.match(initial.payload.合同快照.供应商永久编号, /^UNMAPPED:/)
     await client.query('COMMIT')
   } finally { client.release() }
+  const deferredQuoteId = randomUUID()
+  const deferredContractId = randomUUID()
+  const deferredArchiveId = randomUUID()
+  await pool.query(`INSERT INTO production_quotes(id,source_base_token,source_table_id,payload,production_order_id,purchaser_union_id,supplier_name,labor_status,contract_status)
+    VALUES($1,'isolated','local',$2,$3,$4,$5,'审核通过','已下发')`, [deferredQuoteId, { fields: { 订单类型: '样品', 材质: '黄铜', SKU: 'TEST-DEFERRED' } }, productionId, buyer, supplier])
+  await pool.query("INSERT INTO supplier_contracts(id,production_quote_id,status,payload,supplier_name) VALUES($1,$2,'已下发','{}',$3)",
+    [deferredContractId, deferredQuoteId, supplier])
+  await pool.query(`INSERT INTO contract_export_records(id,file_name,record_count,exported_at,purchase_batch_no)
+    VALUES($1,'隔离身份待补下发.xlsx',1,'2026-12-01T05:00:00Z','26120108')`, [deferredArchiveId])
+  await pool.query(`INSERT INTO contract_export_items(export_id,contract_id,production_quote_id,previous_status,next_status)
+    VALUES($1,$2,$3,'未下发','已下发')`, [deferredArchiveId, deferredContractId, deferredQuoteId])
+  const deferredAttemptClient = await pool.connect()
+  try {
+    await deferredAttemptClient.query('BEGIN')
+    assert.equal(await enqueueSupplierCollaborationEvent(deferredAttemptClient, {
+      contractId: deferredContractId, env: '测试', eventType: '首次下发', config,
+    }), null)
+    await deferredAttemptClient.query('COMMIT')
+  } catch (error) {
+    await deferredAttemptClient.query('ROLLBACK').catch(() => undefined)
+    throw error
+  } finally { deferredAttemptClient.release() }
+  assert.equal((await pool.query('SELECT count(*)::int AS count FROM supplier_contract_sync_state WHERE contract_id=$1', [deferredContractId])).rows[0].count, 0)
+  await pool.query(`INSERT INTO supplier_collaboration_identity_approvals(contract_id,supplier_code,purchaser_union_id,approved_by)
+    VALUES($1,$2,$3,$4)`, [deferredContractId, roster.supplier_code, buyer, admin.id])
+  const deferredRecoveryClient = await pool.connect()
+  try {
+    await deferredRecoveryClient.query('BEGIN')
+    const recovered = await enqueueSupplierCollaborationEvent(deferredRecoveryClient, {
+      contractId: deferredContractId, env: '测试', eventType: '历史补推', config, actorId: admin.id, forcePendingImages: true,
+    })
+    assert.ok(recovered && !recovered.skipped)
+    assert.equal(recovered.payload.合同快照.采购批次号, '26120108')
+    await deferredRecoveryClient.query('COMMIT')
+  } catch (error) {
+    await deferredRecoveryClient.query('ROLLBACK').catch(() => undefined)
+    throw error
+  } finally { deferredRecoveryClient.release() }
   await pool.query("UPDATE production_quotes SET payload=jsonb_set(payload,'{fields,订单类型}',to_jsonb('大货'::text)) WHERE id=$1", [quoteId])
 
   await app.register(cookie)
@@ -108,6 +180,7 @@ try {
   assert.equal(saved.json().syncSeq, 2)
   assert.equal(saved.json().payload.合同快照.供应商永久编号, roster.supplier_code)
   assert.equal(saved.json().payload.合同快照.采购员飞书统一身份, buyer)
+  assert.equal(saved.json().payload.合同快照.采购批次号, '26120107')
   assert.equal((await pool.query('SELECT supplier_code FROM supplier_contracts WHERE id=$1',[contractId])).rows[0].supplier_code, null)
   const manifest = saved.json().payload.合同快照.附件清单
   assert.deepEqual(manifest.map(item => item.分类), ['产品','最终确认'])
@@ -166,6 +239,7 @@ try {
       assert.equal(Number(received[0].source_seq), 2)
       assert.equal(received[0].source_snapshot.采购员飞书统一身份, buyer)
       assert.equal(received[0].source_snapshot.供应商永久编号, roster.supplier_code)
+      assert.equal(received[0].source_snapshot.采购批次号, '26120107')
       assert.equal(Number(received[0].source_details_accepted_seq), 1)
       assert.equal(received[0].status, 'review')
       assert.equal(received[0].supplier_id, null)
@@ -194,22 +268,48 @@ try {
       assert.equal(resend.statusCode, 200, resend.body)
       await dispatchSupplierCollaborationOutbox(pool, live)
       assert.equal((await peerDb.query('SELECT count(*)::int n FROM integration_receipts WHERE contract_id=$1', [contractId])).rows[0].n, 2)
+      const beforeResend = (await pool.query('SELECT payload FROM supplier_collaboration_outbox WHERE event_id=$1', [saved.json().eventId])).rows[0].payload
+      assert.deepEqual(beforeResend, saved.json().payload)
       console.log('AIBJ and SRM HTTP routing, signed delivery, stable versioned image pulls, and duplicate receipt passed')
     } finally {
       await peer?.close()
       await peerDb.close()
     }
   } else {
-    const sequences: number[] = []
+    const sequences: Array<[string, number]> = []
     const pretendPeer: typeof fetch = async (_url, init) => {
       const event = JSON.parse(String(init?.body))
-      sequences.push(event.同步序号)
+      sequences.push([event.合同永久编号, event.同步序号])
       return Response.json({ 接收凭证: `receipt-${event.同步序号}` })
     }
     await dispatchSupplierCollaborationOutbox(pool, collaboration, pretendPeer)
     await dispatchSupplierCollaborationOutbox(pool, collaboration, pretendPeer)
-    assert.deepEqual(sequences, [1, 2])
+    assert.deepEqual(sequences.filter(([eventContractId]) => eventContractId === contractId).map(([, sequence]) => sequence), [1, 2])
+    assert.deepEqual(sequences.filter(([eventContractId]) => eventContractId === deferredContractId).map(([, sequence]) => sequence), [1])
   }
+
+  const reissueArchiveId = randomUUID()
+  await pool.query(`INSERT INTO contract_export_records(id,file_name,record_count,exported_at,purchase_batch_no)
+    VALUES($1,'隔离重新下发.xlsx',1,'2026-12-02T04:01:00Z','26120208')`, [reissueArchiveId])
+  await pool.query(`INSERT INTO contract_export_items(export_id,contract_id,production_quote_id,previous_status,next_status)
+    VALUES($1,$2,$3,'合同已变更','已下发')`, [reissueArchiveId, contractId, quoteId])
+  await pool.query("UPDATE production_quotes SET payload=jsonb_set(payload,'{fields,生产要求}',to_jsonb('重新下发后的生产要求'::text),true) WHERE id=$1", [quoteId])
+  const reissueClient = await pool.connect()
+  try {
+    await reissueClient.query('BEGIN')
+    const changed = await enqueueSupplierCollaborationEvent(reissueClient, {
+      contractId, env: '测试', eventType: '内容变化', config,
+    })
+    assert.ok(changed && !changed.skipped)
+    assert.equal(changed.payload.合同快照.采购批次号, '26120208')
+    await reissueClient.query('COMMIT')
+  } catch (error) {
+    await reissueClient.query('ROLLBACK').catch(() => undefined)
+    throw error
+  } finally { reissueClient.release() }
+  const retryPayload = (await pool.query('SELECT payload FROM supplier_collaboration_outbox WHERE event_id=$1', [saved.json().eventId])).rows[0].payload
+  assert.deepEqual(retryPayload, saved.json().payload)
+
   const historicalQuoteId = randomUUID()
   const historicalContractId = randomUUID()
   await pool.query(`INSERT INTO production_quotes(id,source_base_token,source_table_id,payload,production_order_id,purchaser_union_id,supplier_name,labor_status,contract_status)
@@ -218,6 +318,11 @@ try {
   }, productionId, buyer, supplier])
   await pool.query("INSERT INTO supplier_contracts(id,production_quote_id,status,payload,supplier_name) VALUES($1,$2,'已下发','{}',$3)",
     [historicalContractId, historicalQuoteId, supplier])
+  const unknownArchiveId = randomUUID()
+  await pool.query(`INSERT INTO contract_export_records(id,file_name,record_count,exported_at,purchase_batch_no)
+    VALUES($1,'历史批次未知.xlsx',1,'2026-11-01T04:00:00Z',NULL)`, [unknownArchiveId])
+  await pool.query(`INSERT INTO contract_export_items(export_id,contract_id,production_quote_id,previous_status,next_status)
+    VALUES($1,$2,$3,'未下发','已下发')`, [unknownArchiveId, historicalContractId, historicalQuoteId])
   const historicalReview = await app.inject({ url: `${base}/review/${historicalContractId}`, headers: auth })
   assert.equal(historicalReview.statusCode, 200, historicalReview.body)
   const historicalAttachments = historicalReview.json().attachments
@@ -227,6 +332,7 @@ try {
     approvedImages: historicalAttachments.map(item => ({ attachmentId: item.attachmentId, sourceDigest: item.sourceDigest })),
   } })
   assert.equal(historical.statusCode, 200, historical.body)
+  assert.equal(historical.json().payload.合同快照.采购批次号, null)
   const historicalManifest = historical.json().payload.合同快照.附件清单
   assert.deepEqual(historicalManifest.map(item => [item.分类, item.内容摘要]), [['产品', sha256Hex(product)], ['最终确认', sha256Hex(preview.rawPayload)]])
   console.log('Protected review, atomic backfill, stable signed attachment, and ordered dispatch passed')

@@ -34,7 +34,10 @@ export function workspaceStatusText(workflow?: string | null, order?: string | n
 }
 
 export function workspaceOrderStatusText(order?: string | null) {
-  return order?.trim() ? displayContractStatus(order) : '—'
+  const value = order?.trim()
+  if (!value) return '—'
+  if (value === '已变更' || value === '合同已变更' || value === '已变更未下发' || value === '已变更已下发') return '合同已变更'
+  return displayContractStatus(value)
 }
 
 export function workspaceStatusFilterLabel(field: string, workflowField = 'status') {

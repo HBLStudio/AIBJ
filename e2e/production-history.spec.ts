@@ -107,7 +107,7 @@ test('each row opens its own history with saved changes and approval actions', a
   await expect(dialog).toContainText(f.records[0]!.businessId)
   await expect(dialog).toContainText('修改业务资料')
   await expect(dialog).toContainText('历史操作人')
-  await expect(dialog).toContainText('业务确认CAD')
+  await expect(dialog).toContainText('业务确认CAD图')
   await expect(dialog).toContainText('图纸确认无误')
   await expect(dialog).toContainText('待确认供应商')
   await expect(dialog).toContainText('下单数量')

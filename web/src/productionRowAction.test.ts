@@ -13,8 +13,8 @@ test('voided owner replaces void control with resubmit and design void confirms 
 test('current action labels match the shared workflow for every actionable stage', () => {
   for (const [status, action, label] of [
     ['待指派跟单员', 'confirm_order', '业务指派跟单'],
-    ['待提交CAD', 'submit_cad', '跟单提交CAD'],
-    ['待确认CAD', 'confirm_cad', '业务确认CAD'],
+    ['待提交CAD', 'submit_cad', '跟单提交CAD图'],
+    ['待确认CAD', 'confirm_cad', '业务确认CAD图'],
     ['待确认供应商', 'confirm_supplier', '跟单确认供应商'],
     ['待提交样品图', 'submit_sample_photos', '跟单提交产品影像'],
     ['待提交模具影像', 'submit_mold_photos', '跟单提交版种影像'],
@@ -46,7 +46,7 @@ test('unauthorized, unavailable, completed and voided records retain the detail 
 
 test('the fixed submit and void controls resolve independent authorized actions', () => {
   assert.deepEqual(productionRowActions({ ...record, actions: ['confirm_cad', 'void'] }), {
-    submit: { action: 'confirm_cad', label: '业务确认CAD' },
+    submit: { action: 'confirm_cad', label: '业务确认CAD图' },
     return: null,
     withdraw: null,
     void: { action: 'void', label: '申请作废' },
@@ -87,7 +87,7 @@ test('withdrawal is independent of submit and can share the return entry', () =>
 
 test('return is a separate action and stays hidden for completed or void-pending records', () => {
   assert.deepEqual(productionRowActions({ ...record, status: '待提交CAD', actions: ['submit_cad', 'return_to_step'] }), {
-    submit: { action: 'submit_cad', label: '跟单提交CAD' },
+    submit: { action: 'submit_cad', label: '跟单提交CAD图' },
     return: { action: 'return_to_step', label: '退回重新指派跟单' },
     withdraw: null,
     void: null,

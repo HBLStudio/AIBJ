@@ -86,8 +86,8 @@ for (const orderType of ['样品', '大货']) {
     await expect(assignment.getByRole('alert')).toContainText('请选择订单类型')
     await assignment.getByRole('radiogroup', { name: '订单类型', exact: true }).getByRole('radio', { name: '大货', exact: true }).click()
     await submit.click()
-    await expect(assignment.getByRole('alert')).toContainText('请选择是否需要确认 CAD')
-    await assignment.getByRole('radiogroup', { name: '需要确认 CAD', exact: true }).getByRole('radio', { name: orderType === '样品' ? '需要' : '不需要', exact: true }).click()
+    await expect(assignment.getByRole('alert')).toContainText('请选择是否需要确认CAD图')
+    await assignment.getByRole('radiogroup', { name: '需要确认CAD图', exact: true }).getByRole('radio', { name: orderType === '样品' ? '需要' : '不需要', exact: true }).click()
     await submit.click()
     await expect(assignment.getByRole('alert')).toContainText('请选择是否需要确认版种')
     expect(requests).toHaveLength(0)
@@ -107,6 +107,6 @@ for (const orderType of ['样品', '大货']) {
     expect(requests[0]).toEqual({ action: 'confirm_order', orderType, handlerId: 'batch-follow', urgency: '正常交期', orderQuantity: 1, needsCadConfirmation: orderType === '样品', needsMold: orderType === '大货' })
     expect(requests[1]).toEqual(requests[0])
     await expect(assignment).toHaveCount(0)
-    await expect(page.getByLabel('生产流程工作区')).toContainText(orderType === '样品' ? '跟单提交CAD' : '跟单确认供应商')
+    await expect(page.getByLabel('生产流程工作区')).toContainText(orderType === '样品' ? '跟单提交CAD图' : '跟单确认供应商')
   })
 }

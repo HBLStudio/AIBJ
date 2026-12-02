@@ -112,6 +112,18 @@ test('explicit CAD append retains effective historical originals and syncs the f
   assert.deepEqual((f.outboxes()[0][1] as { fields: Record<string, unknown> }).fields.CAD图, f.row.payload.cadImages)
 })
 
+test('workflow media retries with the same mutation id without duplicating files', async t => {
+  const f = await fixture({ status: '待提交样品图' }); t.after(f.cleanup)
+  const mutationId = crypto.randomUUID()
+  const input = { attachmentMutationId: mutationId }
+  const first = await f.send(input, [{ slot: 'sampleImages', name: 'sample.jpg' }])
+  assert.equal(first.statusCode, 200, first.body)
+  const second = await f.send(input, [{ slot: 'sampleImages', name: 'sample.jpg' }])
+  assert.equal(second.statusCode, 200, second.body)
+  assert.equal(f.assets().length, 1)
+  assert.equal((f.row.payload.sampleImages as unknown[]).length, 1)
+})
+
 test('cleared final confirmation images never resurrect historical aliases or cause a false conflict on repaste', async t => {
   const f = await fixture(); t.after(f.cleanup)
   Object.assign(f.row.payload.fields as Record<string, unknown>, { finalConfirmationImages: structuredClone(originals), 最终确认图片: structuredClone(originals) })

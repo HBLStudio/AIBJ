@@ -38,6 +38,7 @@ export type CollaborationImageColumns = Record<'产品图' | '最终确认图片
 
 export type CollaborationContractSnapshot = {
   合同永久编号: string
+  采购批次号: string | null
   合同显示编号: string
   合同类型: CollaborationContractType
   关联生产单编号: string
@@ -183,6 +184,7 @@ export function buildCollaborationContractSnapshot(input: {
   firstDateBasis?: string | null
   preserveHistoricalDates?: boolean
   exportBatchId?: string
+  purchaseBatchNo?: string | null
   attachments?: CollaborationAttachment[]
   attachmentsComplete?: boolean
   imageColumns?: CollaborationImageColumns
@@ -240,6 +242,7 @@ export function buildCollaborationContractSnapshot(input: {
 
   return {
     合同永久编号: row.id,
+    采购批次号: input.purchaseBatchNo ?? null,
     合同显示编号: (row.business_id ?? '').trim(),
     合同类型: contractType,
     关联生产单编号: (row.production_record_id ?? '').trim(),

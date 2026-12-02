@@ -1,6 +1,6 @@
 import { WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH, workspaceColumnHeaderMinWidth, type WorkspaceField } from './WorkspaceListControls'
 import type { WorkspaceListTimeCursor } from './workspaceListModel'
-import { contractStatusOptions, displayContractStatus } from './contractStatus'
+import { workspaceOrderStatusText } from './workspaceStatusColumn'
 
 export type LaborQueueResponse = {
   testTotal?: number
@@ -99,7 +99,7 @@ export type LaborImageTab = 'product' | 'packaging' | 'logo' | 'cad' | 'finalCon
 
 export const laborStatusOptions = ['报价处理', '老板审核', '审核通过', '退回报价', '退回跟单']
 export const laborTypeOptions = ['原始工费', '更新工费', '涨价工费']
-export const orderStatusOptions = contractStatusOptions
+export const orderStatusOptions = ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核', '已作废']
 
 function laborField(id: string, label: string, type: WorkspaceField['type'], width: number, extra?: Partial<WorkspaceField>): WorkspaceField {
   return { id, label, type, width: Math.max(width, workspaceColumnHeaderMinWidth(label)), ...extra }
@@ -153,7 +153,7 @@ export function laborFieldValue(field: string, record: LaborListRecord): string 
   if (field === 'orderType') return record.orderType ?? ''
   if (field === 'laborType') return record.laborType ?? ''
   if (field === 'laborStatus') return record.laborStatus ?? ''
-  if (field === 'orderStatus') return displayContractStatus(record.contractStatus)
+  if (field === 'orderStatus') return workspaceOrderStatusText(record.contractStatus || '未下发')
   if (field === 'salesperson') return record.salesperson?.name ?? ''
   if (field === 'quoter') return record.quoter?.name ?? ''
   if (field === 'finalAmount') return record.finalAmount === null ? '' : String(record.finalAmount)

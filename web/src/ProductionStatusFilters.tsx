@@ -18,10 +18,10 @@ type WorkflowView = Pick<WorkspaceStatusTab, 'value' | 'label' | 'tone' | 'group
 
 const businessWorkflowViews: WorkflowView[] = [
   { value: 'assign', label: '业务指派跟单' },
-  { value: 'cad', label: '业务确认CAD' },
+  { value: 'cad', label: '业务确认CAD图' },
   { value: 'sample', label: '业务确认产品' },
   { value: 'mold_confirm', label: '业务确认版种影像' },
-  { value: 'cad_submit', label: '跟单提交CAD', groupStart: true },
+  { value: 'cad_submit', label: '跟单提交CAD图', groupStart: true },
   { value: 'supplier', label: '跟单确认供应商' },
   { value: 'mold_media', label: '跟单提交版种影像' },
   { value: 'product_media', label: '跟单提交产品影像' },
@@ -30,12 +30,12 @@ const businessWorkflowViews: WorkflowView[] = [
 ]
 
 const followerWorkflowViews: WorkflowView[] = [
-  { value: 'cad_submit', label: '跟单提交CAD' },
+  { value: 'cad_submit', label: '跟单提交CAD图' },
   { value: 'supplier', label: '跟单确认供应商' },
   { value: 'mold_media', label: '跟单提交版种影像' },
   { value: 'product_media', label: '跟单提交产品影像' },
   { value: 'remake', label: '跟单确认是否重做', tone: 'warning' },
-  { value: 'cad', label: '业务确认CAD', groupStart: true },
+  { value: 'cad', label: '业务确认CAD图', groupStart: true },
   { value: 'sample', label: '业务确认产品' },
   { value: 'mold_confirm', label: '业务确认版种影像' },
   { value: 'follow', label: '工费审核/合同下单', groupStart: true },

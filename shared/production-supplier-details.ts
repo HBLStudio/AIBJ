@@ -4,5 +4,6 @@ export function productionSupplierDetailsMissing(orderType: string | null | unde
   if (typeof quantity !== 'number' && typeof quantity !== 'string') return true
   if (typeof quantity === 'string' && !quantity.trim()) return true
   if (!Number.isFinite(Number(quantity)) || Number(quantity) < 0) return true
-  return orderType === '大货' && payload.workflowChoicesDeferred === true && typeof payload.needsMold !== 'boolean'
+  return payload.workflowChoicesDeferred === true && (typeof payload.needsProductImages !== 'boolean'
+    || orderType === '大货' && typeof payload.needsMold !== 'boolean')
 }

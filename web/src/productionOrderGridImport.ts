@@ -1,4 +1,5 @@
 import { readSheet } from 'read-excel-file/browser'
+import { normalizeCadImageHeader } from './cadImageHeader'
 import { MAX_EXCEL_IMPORT_BYTES, excelImportFileTooLargeMessage } from '../../shared/upload-limits'
 import { excelDraftImageAt, loadExcelSheetImages } from './quoteImportCore'
 import { DEFAULT_SALE_CURRENCY } from '../../shared/currencies'
@@ -34,12 +35,12 @@ export async function parseProductionOrderGridBuffer(fileName: string, buffer: A
   }
   const headers = (cells[0] ?? []).map((cell) => {
     const label = String(cell ?? '').trim()
-    return ['是否需要确认CAD', '是否需要确认 CAD', '需要确认 CAD'].includes(label) ? '需要确认CAD'
+    return /^(?:是否)?需要确认CAD(?:图)?$/.test(label.replace(/\s/g, '')) ? '需要确认CAD图'
       : ['是否需要确认版种', '是否需要版种', '需要确认模具', '是否需要确认模具', '是否需要模具'].includes(label) ? '需要确认版种'
       : label === '马帮订单' ? '马帮单号'
       : ['备注', '业务备注'].includes(label) ? '生产单业务备注'
       : ['业务生产要求', '生产要求（业务填写）', '生产要求(业务填写)'].includes(label) ? '生产要求'
-      : /^客户\s*logo$/i.test(label) ? 'LOGO图' : label
+      : /^客户\s*logo$/i.test(label) ? 'LOGO图' : normalizeCadImageHeader(label)
   })
   const detectedRole = headers.includes('确认工费') ? 'quoter' : headers.includes('单价') || headers.includes('供应商备注') ? 'design_dev' : headers.includes('业务SKU') ? 'sales' : null
   if (detectedRole && detectedRole !== role) throw new Error('模板与当前建单身份不一致，请先切换建单身份或下载对应模板。')
@@ -54,7 +55,7 @@ export async function parseProductionOrderGridBuffer(fileName: string, buffer: A
     if (label.startsWith('产品图')) throw new Error(`${label}列名无效，请使用产品图或产品图1、产品图2等正整数编号。`)
     return []
   }).sort((a, b) => a.order - b.order)
-  const missing = productionGridImportColumns.filter((label) => label !== '跟单员' && (label === '产品图' ? !productColumns.length : !headers.includes(label)))
+  const missing = productionGridImportColumns.filter((label) => !['跟单员', '是否需要提供产品影像'].includes(label) && (label === '产品图' ? !productColumns.length : !headers.includes(label)))
   if (missing.length) throw new Error(`模板缺少列：${missing.join('、')}。请下载新版模板。`)
   if (new Set(headers.filter(Boolean)).size !== headers.filter(Boolean).length) throw new Error('模板存在重复列名，请检查首行表头。')
   const indexes = productionGridImportColumns.map((label) => headers.indexOf(label))

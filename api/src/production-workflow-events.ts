@@ -52,6 +52,13 @@ export function productionSourceSkipLaborSql(orderAlias = 'po') {
       AND source.id = ${orderAlias}.source_production_order_id AND source.deleted_at IS NULL)`
 }
 
+export function productionSourceNeedsProductImagesSql(orderAlias = 'po') {
+  return `(SELECT source.payload->'needsProductImages' IS DISTINCT FROM 'false'::jsonb
+    FROM production_orders source
+    WHERE ${orderAlias}.create_method = 'sample_to_bulk'
+      AND source.id = ${orderAlias}.source_production_order_id AND source.deleted_at IS NULL)`
+}
+
 type WorkflowEvent = ProductionWorkflowEventFacts & {
   actorUnionId: string | null
   actorName: string | null

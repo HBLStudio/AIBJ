@@ -6,7 +6,6 @@ import { ListUrgentMark } from './ListUrgentMark'
 import { PersonBadge } from './PersonBadge'
 import { WorkspaceStatusCell } from './WorkspaceStatusCell'
 import { DataWorkspaceSelectTag } from './DataWorkspaceSelectTag'
-import { displayContractStatus } from './contractTypes'
 import { QuoteMaterialStyleCell } from './QuoteListControls'
 import { LegacyRecordLink } from './LegacyRecordLink'
 import { laborIsUrgent } from '../../shared/labor-actions'
@@ -70,7 +69,7 @@ export function displayValue(field: string, record: LaborListRecord) {
   if (field === 'quantity') return record.quantity || '未填写'
   if (field === 'orderType') return record.orderType ? <DataWorkspaceSelectTag value={record.orderType} highlightField="orderType" /> : '未填写'
   if (field === 'laborType') return record.laborType ? <DataWorkspaceSelectTag value={record.laborType} /> : '未填写'
-  if (field === 'laborStatus') return <WorkspaceStatusCell workflow={record.laborStatus || '未知状态'} order={displayContractStatus(record.contractStatus)} />
+  if (field === 'laborStatus') return <WorkspaceStatusCell workflow={record.laborStatus || '未知状态'} order={record.contractStatus || '未下发'} />
   if (field === 'salesperson') return record.salesperson ? <div className="w-full min-w-0 overflow-hidden"><PersonBadge person={{ name: record.salesperson.name, unionId: record.salesperson.unionId }} highlightField="salesperson" /></div> : <span className="text-[#607078]">未分配</span>
   if (field === 'quoter') return record.quoter ? <div className="w-full min-w-0 overflow-hidden"><PersonBadge person={{ name: record.quoter.name, unionId: record.quoter.unionId }} highlightField="quoter" /></div> : <span className="text-[#607078]">未分配</span>
   if (field === 'finalAmount') return formatLaborAmount(record.finalAmount, 3)

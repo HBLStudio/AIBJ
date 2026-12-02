@@ -19,6 +19,7 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
   const [dialog, setDialog] = useState<'remake' | 'return' | 'void' | 'confirm-void' | 'withdraw-submission' | 'bulk' | null>(null)
   const [bulkQuantity, setBulkQuantity] = useState('')
   const [bulkNeedsMold, setBulkNeedsMold] = useState<boolean | null>(null)
+  const [bulkNeedsProductImages, setBulkNeedsProductImages] = useState<boolean | null>(null)
   const designVoid = detail.designSalesperson === true
   const directVoid = !designVoid && detail.status === '待指派跟单员'
   const canVoid = Boolean(detail.actions?.includes('void')) && !detail.complete && !detail.voided && !['待确认作废', '已完成', '已作废'].includes(detail.status)
@@ -29,7 +30,7 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
   return <>
     {action === 'confirm_mold' && <UiButton variant="primary" disabled={locked} onClick={() => { void onAction({ action: 'confirm_mold' }) }}>确认版种影像</UiButton>}
     {action === 'confirm_cad' && <UiSplitButton
-      variant="primary" label="可生产" menuAriaLabel="确认 CAD 的其他处理" disabled={locked}
+      variant="primary" label="可生产" menuAriaLabel="确认CAD图的其他处理" disabled={locked}
       onClick={() => { void onAction({ action: 'confirm_cad', cadResult: '可生产' }) }}
       items={[{ label: '退回重画', variant: 'warning', onSelect: () => open('remake') }]}
     />}
@@ -39,12 +40,12 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
         : <UiSplitButton variant="primary" label="入库发货" menuAriaLabel="样品确认其他操作" disabled={locked}
           onClick={() => { void onAction({ action: 'confirm_sample', sampleResult: '入库发货' }) }}
           items={[
-            { label: '确认做大货', onSelect: () => { setBulkQuantity(''); setBulkNeedsMold(null); open('bulk') } },
+            { label: '确认做大货', onSelect: () => { setBulkQuantity(''); setBulkNeedsMold(null); setBulkNeedsProductImages(null); open('bulk') } },
             { label: '重新做', variant: 'warning', onSelect: () => { void onAction({ action: 'confirm_sample', sampleResult: '重新做' }) } },
           ]}
         />}
     </div>}
-    {action === 'submit_cad' && <UiButton variant="primary" title={ready.cad ? '提交已上传的 CAD 文件' : '还需上传 CAD 文件'} disabled={locked || !ready.cad} onClick={() => { void onAction({ action: 'submit_cad' }) }}>提交</UiButton>}
+    {action === 'submit_cad' && <UiButton variant="primary" title={ready.cad ? '提交已上传的CAD图' : '还需上传CAD图'} disabled={locked || !ready.cad} onClick={() => { void onAction({ action: 'submit_cad' }) }}>提交</UiButton>}
     {action === 'submit_sample_photos' && mobileClient && <UiButton variant="primary" title={ready.samplePhoto ? '提交产品影像，视频可选' : '还需上传照片'} disabled={locked || !ready.samplePhoto} onClick={() => { void onAction({ action: 'submit_sample_photos' }, { 'x-aibj-mobile-production': '1' }) }}>提交</UiButton>}
     {action === 'submit_mold_photos' && mobileClient && <UiButton variant="primary" title={ready.moldPhoto ? '提交版种影像，视频可选' : '还需上传照片'} disabled={locked || !ready.moldPhoto} onClick={() => { void onAction({ action: 'submit_mold_photos' }, { 'x-aibj-mobile-production': '1' }) }}>提交</UiButton>}
     {action === 'confirm_remake' && <>
@@ -83,7 +84,8 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
     {dialog === 'bulk' && <ProductionBulkQuantityDialog
       value={bulkQuantity} busy={locked} error={error} onChange={setBulkQuantity} onCancel={close}
       needsMold={bulkNeedsMold} onNeedsMoldChange={setBulkNeedsMold}
-      onConfirm={() => { const quantity = Number(bulkQuantity); if (Number.isSafeInteger(quantity) && quantity > 0 && typeof bulkNeedsMold === 'boolean') void confirm({ action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: quantity, needsMold: bulkNeedsMold }) }}
+      needsProductImages={bulkNeedsProductImages} onNeedsProductImagesChange={setBulkNeedsProductImages}
+      onConfirm={() => { const quantity = Number(bulkQuantity); if (Number.isSafeInteger(quantity) && quantity > 0 && typeof bulkNeedsMold === 'boolean' && typeof bulkNeedsProductImages === 'boolean') void confirm({ action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: quantity, needsMold: bulkNeedsMold, needsProductImages: bulkNeedsProductImages }) }}
     />}
   </>
 }

@@ -11,7 +11,7 @@ import { detectExcelProductionOrderOrigin, parseDesignDevOrdersBuffer } from './
 const PNG = makePng(32, 32)
 const HEADERS = ['序号', 'SKU', '图片', '款式', '生产要求', '供应商', '数量', '单价', '合计', '供应商备注', '包装', '克重', '订单类型'] as const
 const LEGACY_DESIGN_DEV_HEADERS = ['序号', 'SKU', '图片', '生产要求', '供应商', '数量', '单价', '合计', '备注', '包装', '克重'] as const
-const QUOTER_HEADERS = ['序号', 'SKU', '生产要求', 'CAD图纸', '确认工费', '下单数量', '备注', '倒模重量', '供应商'] as const
+const QUOTER_HEADERS = ['序号', 'SKU', '生产要求', 'CAD图', '确认工费', '下单数量', '备注', '倒模重量', '供应商'] as const
 const LEGACY_QUOTER_HEADERS = ['序号', 'SKU', '生产要求', 'CAD图纸', '确认工费', '下单数量', '备注'] as const
 
 function sharedStringsXml(values: string[]) {
@@ -202,7 +202,7 @@ async function workbookWithQuoterDispimg(options?: {
   const extra: string[] = []
   const extraIndex: Record<string, number> = {}
   for (const header of headers) {
-    if (header === 'CAD图纸') continue
+    if (header === 'CAD图' || header === 'CAD图纸') continue
     extraIndex[header] = headers.length + extra.length
     extra.push(valuesByHeader[header] ?? '')
   }
@@ -212,7 +212,7 @@ async function workbookWithQuoterDispimg(options?: {
     ? ''
     : '<c r="D2" t="str"><f>_xlfn.DISPIMG("ID_CELL_1",1)</f><v>=DISPIMG("ID_CELL_1",1)</v></c>'
   const dataCells = headers.map((header, index) => {
-    if (header === 'CAD图纸') return cadCell
+    if (header === 'CAD图' || header === 'CAD图纸') return cadCell
     if (header === 'SKU' && options?.skipSku) return ''
     return sharedCell(`${colLetter(index)}2`, extraIndex[header] ?? 0)
   }).join('')

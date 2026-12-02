@@ -387,7 +387,7 @@ for (const creationRole of ['design_dev', 'quoter'] as const) test(creationRole 
 test('reject cross-identity financial fields before writes', async () => {
   const f = await fixture('sales')
   try {
-    const result = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...orderForm('样品', { creationRole: 'sales', supplierUnitPrice: '12' }) })
+    const result = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...orderForm('样品', { creationRole: 'sales', needsProductImages: false, supplierUnitPrice: '12' }) })
     assert.equal(result.statusCode, 400)
     assert.equal(result.json().error, 'production_order_identity_field_invalid')
     assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO production_orders')), false)

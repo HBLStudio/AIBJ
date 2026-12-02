@@ -19,7 +19,7 @@ async function fixture(page: Page, options: { canEdit?: boolean; role?: string; 
     workflowEvents: [], syncStatus: 'local_only', cadResult: null, sampleResult: null, remakeResult: null, shipped: null, voidStatus: null,
     createdAt: '2026-11-11T00:00:00Z', cadConfirmedAt: null, sampleConfirmedAt: null, sampleReturnedAt: null, remark: '原备注', quoteDetails: null,
   }
-  if (options.complete) { detail.orderType = '样品'; detail.payload.orderQuantity = 0 }
+  if (options.complete) { detail.orderType = '样品'; detail.payload.orderQuantity = 0; detail.payload.needsProductImages = false }
   const requests: Array<{ path: string; body: string }> = []
   let fail = true
   let refreshFailures = 0
@@ -45,6 +45,7 @@ async function fixture(page: Page, options: { canEdit?: boolean; role?: string; 
         const input = route.request().postDataJSON()
         detail.orderType = input.orderType
         Object.assign(detail.payload, { orderQuantity: input.orderQuantity }, input.needsMold === undefined ? {} : { needsMold: input.needsMold })
+        if (input.needsProductImages !== undefined) detail.payload.needsProductImages = input.needsProductImages
         saved = true
       } else if (method === 'PATCH') {
         if (options.failOriginal) return route.fulfill({ status: 503, json: { error: 'service_unavailable' } })
@@ -72,7 +73,7 @@ for (const role of ['sales', 'order_follower']) test(`${role} missing supplier o
   await expect(next).toBeDisabled()
   const form = page.getByRole('region', { name: '补齐订单资料', exact: true })
   await expect(form).toBeVisible()
-  await expect(form.getByRole('radiogroup', { name: '需要确认 CAD' })).toHaveCount(0)
+  await expect(form.getByRole('radiogroup', { name: '需要确认CAD图' })).toHaveCount(0)
   await page.getByRole('textbox', { name: '生产要求（业务填写）', exact: true }).fill('未保存业务要求')
   await page.getByRole('textbox', { name: '生产单业务备注', exact: true }).fill('未保存备注')
   await form.getByRole('radio', { name: '大货', exact: true }).click()
@@ -80,6 +81,8 @@ for (const role of ['sales', 'order_follower']) test(`${role} missing supplier o
   const save = form.getByRole('button', { name: '保存订单资料', exact: true })
   await expect(save).toBeDisabled()
   await form.getByRole('radiogroup', { name: '需要确认版种' }).getByRole('radio', { name: '不需要', exact: true }).click()
+  await expect(save).toBeDisabled()
+  await form.getByRole('radiogroup', { name: '是否需要提供产品影像' }).getByRole('radio', { name: '不需要', exact: true }).click()
   await form.screenshot({ path: testInfo.outputPath('supplier-details-form.png') })
   await save.click()
   await expect(form.getByRole('alert')).toBeVisible()
@@ -91,7 +94,7 @@ for (const role of ['sales', 'order_follower']) test(`${role} missing supplier o
   await expect(page.getByRole('textbox', { name: '生产要求（业务填写）', exact: true })).toHaveValue('未保存业务要求')
   const writes = f.requests.filter(({ path }) => path.endsWith('/assignment-draft'))
   expect(writes).toHaveLength(2)
-  expect(JSON.parse(writes[1].body)).toEqual({ inline: true, orderType: '大货', orderQuantity: 0, needsMold: false })
+  expect(JSON.parse(writes[1].body)).toEqual({ inline: true, orderType: '大货', orderQuantity: 0, needsMold: false, needsProductImages: false })
   expect(f.requests[0].path).toBe('/api/production-workspace/supplier-missing')
   expect(f.requests[0].body).toContain('未保存备注')
   expect(f.requests.some(({ path }) => path.endsWith('/actions') || path.endsWith('/handler-assignment'))).toBe(false)

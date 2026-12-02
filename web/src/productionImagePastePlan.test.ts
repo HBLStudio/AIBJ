@@ -48,7 +48,7 @@ test('protected image cells explain the actual source restriction with and witho
   for (const images of [[], [{ row: 0, column: 0, files: [file] }]]) {
     const plan = planProductionCellPaste(selected, [current], ['finalConfirmationImages'], { cells: [['']], images }, access)!
     assert.equal(plan.targets.length + plan.imageTargets.length, 0)
-    assert.match(plan.issues[0]!.reason, /请在 CAD 图中维护/)
+  assert.match(plan.issues[0]!.reason, /请在CAD图中维护/)
   }
 })
 

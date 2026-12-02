@@ -43,8 +43,8 @@ test('production list removes CAD result while preserving CAD attachments and wo
   assert.equal(productionFieldById.has('cadResult'), false)
   assert.equal(defaultProductionVisibleFields.includes('cadResult'), false)
   assert.equal(productionFieldById.get('sampleResult')?.label, '产品确认结果')
-  assert.equal(productionFieldById.get('cadImages')?.label, 'CAD 图')
-  assert.equal(productionFieldById.get('needsCadConfirmation')?.label, '需要确认CAD')
+  assert.equal(productionFieldById.get('cadImages')?.label, 'CAD图')
+  assert.equal(productionFieldById.get('needsCadConfirmation')?.label, '需要确认CAD图')
   assert.deepEqual(normalizeProductionColumnFilters([{ field: 'cadResult', values: ['可生产'] }, { field: 'sampleResult', values: ['重新做'] }]), [{ field: 'sampleResult', values: ['重新做'] }])
 })
 

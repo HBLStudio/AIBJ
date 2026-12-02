@@ -9,7 +9,7 @@ export async function assignProductionHandler(
   client: Pick<PoolClient, 'query'>,
   orderId: string,
   payload: Record<string, unknown>,
-  input: { handlerId?: string | null; orderType?: string; urgency?: string; orderQuantity?: number | null; needsCadConfirmation?: boolean; needsMold?: boolean },
+  input: { handlerId?: string | null; orderType?: string; urgency?: string; orderQuantity?: number | null; needsCadConfirmation?: boolean; needsProductImages?: boolean; needsMold?: boolean },
   assignmentOnly: boolean,
   actorUnionId?: string,
 ) {
@@ -27,6 +27,7 @@ export async function assignProductionHandler(
     if (input.urgency && !isProductionUrgency(input.urgency)) throw Object.assign(new Error('production_order_urgency_invalid'), { statusCode: 400 })
     if (input.orderType === '串珠款') {
       payload.needsCadConfirmation = false
+      payload.needsProductImages = false
       payload.needsMold = false
       delete payload.workflowChoicesDeferred
     } else {

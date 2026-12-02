@@ -5,6 +5,7 @@ import { productionPayloadText, type ProductionDetail } from './productionWorksp
 export type ProductionWorkflowChoices = {
   orderType?: string | null
   needsCadConfirmation?: boolean | null
+  needsProductImages?: boolean | null
   needsMold?: boolean | null
   needLaborConfirmation?: boolean | null
 }
@@ -17,12 +18,12 @@ export const ProductionWorkflowPreviewContext = createContext<{
 export function useProductionWorkflowPreview(choices: ProductionWorkflowChoices | null) {
   const setChoices = useContext(ProductionWorkflowPreviewContext)?.setChoices
   const active = choices !== null
-  const { orderType, needsCadConfirmation, needsMold, needLaborConfirmation } = choices ?? {}
+  const { orderType, needsCadConfirmation, needsProductImages, needsMold, needLaborConfirmation } = choices ?? {}
   useEffect(() => {
     if (!setChoices) return
-    setChoices(active ? { orderType, needsCadConfirmation, needsMold, needLaborConfirmation } : null)
+    setChoices(active ? { orderType, needsCadConfirmation, needsProductImages, needsMold, needLaborConfirmation } : null)
     return () => setChoices(null)
-  }, [setChoices, active, orderType, needsCadConfirmation, needsMold, needLaborConfirmation])
+  }, [setChoices, active, orderType, needsCadConfirmation, needsProductImages, needsMold, needLaborConfirmation])
 }
 
 function productionDetailWorkflowOptions(detail: ProductionDetail, choices: ProductionWorkflowChoices | null = null) {
@@ -37,9 +38,11 @@ function productionDetailWorkflowOptions(detail: ProductionDetail, choices: Prod
     remakeResult: detail.remakeResult,
     workflowEvents: detail.workflowEvents,
     sourceSkipLaborConfirmation: detail.sourceSkipLaborConfirmation,
+    sourceNeedsProductImages: detail.sourceNeedsProductImages,
     laborStatus: detail.laborStatus,
     needsMold: choices?.needsMold !== undefined ? choices.needsMold : payload.needsMold === true,
     needsCadConfirmation: choices?.needsCadConfirmation !== undefined ? choices.needsCadConfirmation : payload.needsCadConfirmation !== false,
+    needsProductImages: choices?.needsProductImages !== undefined ? choices.needsProductImages : payload.needsProductImages !== false,
     skipLaborConfirmation: choices?.needLaborConfirmation != null ? !choices.needLaborConfirmation : payload.skipLaborConfirmation === true,
   }
 }

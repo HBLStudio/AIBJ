@@ -36,6 +36,8 @@ type ProductionWorkflowStepOptions = {
   remakeResult?: string | null
   needsMold?: boolean | null
   needsCadConfirmation?: boolean | null
+  needsProductImages?: boolean | null
+  sourceNeedsProductImages?: boolean | null
   skipLaborConfirmation?: boolean
   sourceSkipLaborConfirmation?: boolean | null
   laborStatus?: string | null
@@ -44,8 +46,8 @@ type ProductionWorkflowStepOptions = {
 
 const stepDefinitions = [
   { key: 'handler-assign', label: '业务指派跟单', statuses: ['待指派跟单员'] },
-  { key: 'cad-submit', label: '跟单提交CAD', statuses: ['待提交CAD'] },
-  { key: 'cad-review', label: '业务确认CAD', statuses: ['待确认CAD'] },
+  { key: 'cad-submit', label: '跟单提交CAD图', statuses: ['待提交CAD'] },
+  { key: 'cad-review', label: '业务确认CAD图', statuses: ['待确认CAD'] },
   { key: 'supplier', label: '跟单确认供应商', statuses: ['待确认供应商'] },
   { key: 'labor', label: '等待工费审核', statuses: ['工费确认中'] },
   { key: 'contract', label: '等待合同下单', statuses: ['待合同下单'] },
@@ -193,9 +195,14 @@ export function productionWorkflowSteps(status: string, orderType: string | null
     && (cadPathIncluded || !['cad-submit', 'cad-review'].includes(step.key))))
   const voided = status === '已作废' || status === '待确认作废'
   const sampleToBulk = options.createMethod === 'sample_to_bulk'
-  const sampleSteps = expandSampleCycles(phaseSteps('sample', { skipLaborConfirmation: options.sourceSkipLaborConfirmation === true }), events, 'sample')
-  const bulkSteps = expandSampleCycles(withMoldHistory(phaseSteps('bulk', options)), events, 'bulk')
-  const expandedApplicableDefinitions = expandSampleCycles(applicableDefinitions, events)
+  const expandProductSteps = (steps: readonly WorkflowDefinition[], needsImages: boolean | null | undefined, product: string, phase?: 'sample' | 'bulk') => {
+    if (needsImages !== false) return expandSampleCycles(steps, events, phase)
+    const resultSteps = steps.map(step => baseStepKey(step.key) === 'sample-review' ? { ...step, label: `业务办理${product}结果` } : step)
+    return expandSampleCycles(resultSteps, events, phase).filter(step => baseStepKey(step.key) !== 'sample-media')
+  }
+  const sampleSteps = expandProductSteps(phaseSteps('sample', { skipLaborConfirmation: options.sourceSkipLaborConfirmation === true }), options.sourceNeedsProductImages, '样品', 'sample')
+  const bulkSteps = expandProductSteps(withMoldHistory(phaseSteps('bulk', options)), options.needsProductImages, '大货', 'bulk')
+  const expandedApplicableDefinitions = expandProductSteps(applicableDefinitions, options.needsProductImages, orderType === '大货' ? '大货' : '样品')
   const definitions = sampleToBulk
     ? [...sampleSteps, ...bulkSteps]
     : expandedApplicableDefinitions
@@ -285,9 +292,11 @@ export function productionWorkflowReturnTargets(status: string, orderType: strin
   return assignment ? [{ key: assignment.key, label: assignment.label, status: '待指派跟单员' }] : []
 }
 
-export function productionStepDescription(status: string, orderType?: string | null, options: { skipLaborConfirmation?: boolean } = {}): string {
+export function productionStepDescription(status: string, orderType?: string | null, options: { skipLaborConfirmation?: boolean; needsProductImages?: boolean } = {}): string {
   status = normalizeProductionStatus(status)
   if (status === '待合同下单' && options.skipLaborConfirmation) return '已跳过工费审核，请在合同下单工作台完成下单。'
+  if (options.needsProductImages === false && status === '待确认样品') return `本单不需要提供产品影像，请业务员继续办理${orderType === '大货' ? '大货' : '样品'}结果。`
+  if (options.needsProductImages === false && status === '待确认模具影像') return '查看跟单提交的版种照片；如有视频一并查看，确认后由业务员继续办理大货结果。'
   if (orderType === '大货') {
     const bulkDescriptions: Record<string, string> = {
       待提交模具影像: '使用手机拍摄版种照片，视频可选，并提交给业务员确认。',
@@ -300,8 +309,8 @@ export function productionStepDescription(status: string, orderType?: string | n
   }
   const descriptions: Record<string, string> = {
     待指派跟单员: '业务员选择跟单员并提交后，跟单员即可开始处理生产单。',
-    待提交CAD: '上传 CAD 文件后提交，业务员会在下一步确认。',
-    待确认CAD: '查看跟单提交的 CAD，确认可生产或退回重画；如需取消生产，可单独申请作废。',
+    待提交CAD: '上传CAD图后提交，业务员会在下一步确认。',
+    待确认CAD: '查看跟单提交的CAD图，确认可生产或退回重画；如需取消生产，可单独申请作废。',
     待确认供应商: '确认供应商、报价员，以及是否需要进行工费审核。',
     工费确认中: '此单正在工费审核工作台处理。',
     待合同下单: '工费审核已通过，请在合同下单工作台完成下单。',

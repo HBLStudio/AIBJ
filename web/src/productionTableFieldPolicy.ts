@@ -31,8 +31,8 @@ export function productionTableFieldAction(field: string) {
 }
 
 export function productionTableReadOnlyReason(field: string, record: ProductionListRecord) {
-  if (record.finalConfirmationFromCad && field === 'finalConfirmationImages') return '设计开发生产单的最终确认图片使用本单 CAD 图，只读；请在 CAD 图中维护。'
-  if (record.designSourceSync && productionDesignSyncedFields.has(field)) return '此项自动同步，不能单独修改；请维护「业务 SKU」「业务生产要求」或「CAD 图」中的对应来源，保存后同步更新。'
+  if (record.finalConfirmationFromCad && field === 'finalConfirmationImages') return '设计开发生产单的最终确认图片使用本单CAD图，只读；请在CAD图中维护。'
+  if (record.designSourceSync && productionDesignSyncedFields.has(field)) return '此项自动同步，不能单独修改；请维护「业务 SKU」「业务生产要求」或「CAD图」中的对应来源，保存后同步更新。'
   const sources: Record<string, string> = {
     sku: 'SKU 列只读，第一行业务 SKU、第二行跟单 SKU，按当前阅读权限及下单状态显示；维护来源资料请使用具备权限的「业务 SKU」或「跟单 SKU」字段。',
     sampleImages: '可随时查看已提交的产品影像，包含样品或大货的照片和视频；上传仍通过当前流程操作办理。',
@@ -47,7 +47,7 @@ export function productionTableReadOnlyReason(field: string, record: ProductionL
     importedTotal: '原表合计为导入参考值，不参与当前业务计算。',
     packagingImages: '包装图来自关联资料，可点击查看附件。',
     createMethod: '创建方式由系统记录。', createdAt: '创建时间由系统记录。', updatedAt: '更新时间由系统记录，不能手动修改。', pushedAt: '业务首次完成指派跟单流程的时间，由系统记录，后续改派不刷新，不能手动修改。', recordId: '记录编号由系统生成或关联。',
-    cadResult: 'CAD 结果通过原 CAD 确认操作产生；点击查看当前可办理操作。',
+    cadResult: 'CAD图结果通过原CAD图确认操作产生；点击查看当前可办理操作。',
     sampleResult: '产品确认结果通过样品或大货确认操作产生；点击查看当前可办理操作。',
     status: '状态包含生产流程与合同下单进展，由对应流程操作更新。',
     orderStatus: '下单状态来自关联合同的下发、变更或撤回操作。',

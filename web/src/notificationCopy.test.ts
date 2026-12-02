@@ -2,6 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { humanizeNotificationBody, humanizeNotificationTitle, notificationInAppPath, notificationTone, safeNotificationExternalUrl } from './notificationCopy'
 
+test('renames historical CAD notices without altering the submitted reason', () => {
+  assert.equal(humanizeNotificationTitle('CAD 图待确认', 'production.submit_cad'), 'CAD图待确认')
+  assert.equal(humanizeNotificationBody('业务已退回 CAD 图纸。\n原因：核对 CAD 文件\n保留 CAD 图片', 'production.confirm_cad'), '业务已退回CAD图。\n原因：核对 CAD 文件\n保留 CAD 图片')
+})
+
 test('notification copy humanizes job types and maps in-app paths', () => {
   assert.equal(notificationTone('sync.retrying').label, '重试中')
   assert.equal(humanizeNotificationTitle('自动重试中'), '自动重试中')

@@ -22,7 +22,7 @@ async function fixture(options: { authenticated?: boolean; role?: string; owner?
   const app = Fastify()
   await app.register(cookie)
   await registerProductionAssignmentDraftRoute(app, loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', PRODUCTION_WORKSPACE_TEST_ONLY: 'true' }), pool)
-  return { app, queries, request: (body: unknown = { orderType: '大货', orderQuantity: 0, urgency: '紧急', needsCadConfirmation: false, needsMold: true }) => app.inject({ method: 'PATCH', url: '/api/production-workspace/' + id + '/assignment-draft', headers: { cookie: 'test_session=test' }, payload: body }) }
+  return { app, queries, request: (body: unknown = { orderType: '大货', orderQuantity: 0, urgency: '紧急', needsCadConfirmation: false, needsProductImages: false, needsMold: true }) => app.inject({ method: 'PATCH', url: '/api/production-workspace/' + id + '/assignment-draft', headers: { cookie: 'test_session=test' }, payload: body }) }
 }
 
 test('inline assignment patches only the requested cell under the transaction and audit', async (t) => {
@@ -45,7 +45,7 @@ test('deferred workflow choices can be saved without a handler or stage advance'
   const update = f.queries.find(({ sql }) => sql.startsWith('UPDATE production_orders'))!
   assert.ok(!update.sql.includes('workflow_status'))
   assert.ok(!update.sql.includes('handler_union_id'))
-  assert.deepEqual(update.values?.[2], { orderType: ['大货'], orderQuantity: 0, urgency: '紧急', needsCadConfirmation: false, needsMold: true })
+  assert.deepEqual(update.values?.[2], { orderType: ['大货'], orderQuantity: 0, urgency: '紧急', needsCadConfirmation: false, needsProductImages: false, needsMold: true })
 })
 
 test('assignment draft rejects stale stages, other owners, expired sessions, roles, and malformed patches', async (t) => {

@@ -35,7 +35,7 @@ import { WorkspaceFilterFieldEditor, WorkspaceFilterSortControl } from './Worksp
 import { WorkspaceStatusFilterMenu } from './WorkspaceStatusFilterMenu'
 import { applyWorkspaceHeaderFilter, applyWorkspaceHeaderSort } from './workspaceFilterSort'
 import { useWorkspaceFilterInteractionMode } from './workspaceFilterMode'
-import { displayContractStatus } from './contractStatus'
+import { workspaceOrderStatusText } from './workspaceStatusColumn'
 import { QuoteBatchSubmitReviewDialog } from './QuoteBatchSubmitReviewDialog'
 import { QuoteBatchReviewDialog } from './QuoteBatchReviewDialog'
 import { QuoteBatchSyncConfirmDialog } from './QuoteBatchSyncConfirmDialog'
@@ -182,7 +182,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
   const columnFilterFieldMap = useMemo(() => quoteWorkspaceFilterMeta(columnFilterFields), [columnFilterFields])
   const quoteFilterFields = useMemo(() => quoteWorkspaceFieldOptions(columnFilterFieldMap), [columnFilterFieldMap])
   const renderQuoteHeaderFilter = (columnId: QuoteColumnId): WorkspaceHeaderFilterConfig | undefined => {
-    if (filterInteractionMode !== 'header') return undefined
+    if (filterInteractionMode !== 'header' || columnId === 'cadImages') return undefined
     const selectedFilter = columnFilters.find((filter) => filter.field === columnId)
     const statusSort = columnId === 'status'
       ? sorts.find((rule) => rule.field === 'status' || rule.field === 'orderStatus')
@@ -293,7 +293,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
             setFilterLogic(nextLogic)
             setSorts(nextSorts)
           }}
-          renderFilterEditor={(args) => <WorkspaceFilterFieldEditor {...args} displayValue={args.field === 'orderStatus' ? displayContractStatus : undefined} />}
+          renderFilterEditor={(args) => <WorkspaceFilterFieldEditor {...args} displayValue={args.field === 'orderStatus' ? workspaceOrderStatusText : undefined} />}
           interactionMode={filterInteractionMode}
         />}
       />

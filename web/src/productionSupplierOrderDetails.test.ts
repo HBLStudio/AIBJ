@@ -44,10 +44,10 @@ test('a follower identity can complete supplier details when the server grants t
 })
 
 test('saved zero quantity clears the supplement gate while deferred bulk still needs a boolean mold choice', () => {
-  const complete = renderStep('样品', { orderQuantity: 0, workflowChoicesDeferred: true })
+  const complete = renderStep('样品', { orderQuantity: 0, workflowChoicesDeferred: true, needsProductImages: false })
   assert.doesNotMatch(complete, /补齐订单资料/)
   assert.doesNotMatch(complete, /<button[^>]*disabled=""[^>]*>确认并继续<\/button>/)
-  const missing = renderStep('大货', { orderQuantity: 0, workflowChoicesDeferred: true })
+  const missing = renderStep('大货', { orderQuantity: 0, workflowChoicesDeferred: true, needsProductImages: false })
   assert.match(missing, /需要确认版种/)
   assert.match(missing, /<button[^>]*disabled=""[^>]*>确认并继续<\/button>/)
   assert.doesNotMatch(missing, /需要确认 CAD/)

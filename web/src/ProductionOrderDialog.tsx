@@ -43,6 +43,7 @@ export type ProductionOrderInput = {
   productionRequirements: string
   orderType: string[]
   needsCadConfirmation: boolean
+  needsProductImages: boolean
   needsMold: boolean
   urgency: string
   orderQuantity: string
@@ -60,10 +61,10 @@ export type ProductionOrderInput = {
   attachments?: ProductionOrderFile[]
 }
 
-type ProductionOrderDraft = Omit<ProductionOrderInput, 'needsCadConfirmation' | 'needsMold'> & { needsCadConfirmation: boolean | null; needsMold: boolean | null }
+type ProductionOrderDraft = Omit<ProductionOrderInput, 'needsCadConfirmation' | 'needsProductImages' | 'needsMold'> & { needsCadConfirmation: boolean | null; needsProductImages: boolean | null; needsMold: boolean | null }
 
 type Props = { quote: QuoteRow | null; onClose: () => void; onSubmit: (input: ProductionOrderInput) => Promise<void>; onSwitchToBulk?: () => void; active?: boolean; grayEnabled?: boolean }
-const emptyForm = (): ProductionOrderDraft => ({ mabangOrder: '', sku: '', material: '', style: '', productionRequirements: '', orderType: [], needsCadConfirmation: null, needsMold: null, urgency: '', orderQuantity: '', expectedQuantity: '', salePrice: '', saleCurrency: DEFAULT_SALE_CURRENCY, customerVersionFee: '', quoteDetails: '', remark: '', attachments: [] })
+const emptyForm = (): ProductionOrderDraft => ({ mabangOrder: '', sku: '', material: '', style: '', productionRequirements: '', orderType: [], needsCadConfirmation: null, needsProductImages: null, needsMold: null, urgency: '', orderQuantity: '', expectedQuantity: '', salePrice: '', saleCurrency: DEFAULT_SALE_CURRENCY, customerVersionFee: '', quoteDetails: '', remark: '', attachments: [] })
 const initial = (quote: QuoteRow | null): ProductionOrderDraft => quote
   ? { ...emptyForm(), sku: quote.sku?.trim() ?? '', style: quote.style ?? '', material: quote.material ?? '', productionRequirements: quote.description || '', productImageKeepIds: quote.images?.slice(0, 10).flatMap((image) => image.id ? [image.id] : []) ?? [], cadImageKeepIds: quote.cadImages?.slice(0, 10).flatMap((image) => image.id ? [image.id] : []) ?? [] }
   : emptyForm()
@@ -169,6 +170,7 @@ export function ProductionOrderDialog({ quote, onClose, onSubmit, onSwitchToBulk
     ...(requiresFullValidation ? ['style', 'material', 'urgency', 'orderQuantity', 'productionRequirements'] : []),
     'orderType',
     ...(form.orderType[0] === '串珠款' ? [] : ['needsCadConfirmation']),
+    ...(form.orderType[0] === '串珠款' ? [] : ['needsProductImages']),
     ...(form.orderType[0] === '大货' ? ['needsMold'] : []),
     ...(requiresFullValidation && !hasKeptProductImage ? ['productImages'] : []),
   ]
@@ -178,6 +180,7 @@ export function ProductionOrderDialog({ quote, onClose, onSubmit, onSwitchToBulk
     if (key === 'orderQuantity' || key === 'productionRequirements') return Boolean(form[key].trim())
     if (key === 'needsCadConfirmation') return form.needsCadConfirmation !== null
     if (key === 'needsMold') return form.needsMold !== null
+    if (key === 'needsProductImages') return form.needsProductImages !== null
     if (key === 'productImages') return hasKeptProductImage || (form.attachments ?? []).some((item) => item.slot === 'productImages')
     return false
   }).length
@@ -194,8 +197,16 @@ export function ProductionOrderDialog({ quote, onClose, onSubmit, onSwitchToBulk
     if (saving) return
     setFileError('')
     setValidationErrors({})
+    if (!form.orderType[0]) {
+      const message = manualProductionErrorMessages.production_order_type_required
+      setFieldError('orderType', message)
+      setError(message)
+      revealField('orderType')
+      return
+    }
     const beadOrder = form.orderType[0] === '串珠款'
     const needsCadConfirmation = beadOrder ? false : form.needsCadConfirmation
+    const needsProductImages = beadOrder ? false : form.needsProductImages
     const needsMold = form.orderType[0] === '大货' ? form.needsMold : false
     if (!beadOrder && needsCadConfirmation === null) {
       const message = manualProductionErrorMessages.production_order_needs_cad_confirmation_required
@@ -211,14 +222,14 @@ export function ProductionOrderDialog({ quote, onClose, onSubmit, onSwitchToBulk
       revealField('needsMold')
       return
     }
-    const normalizedForm: ProductionOrderInput = { ...form, needsCadConfirmation: needsCadConfirmation!, needsMold: needsMold ?? false }
-    if (!requiresFullValidation && !form.orderType[0]) {
-      const message = manualProductionErrorMessages.production_order_type_required
-      setFieldError('orderType', message)
+    if (!beadOrder && needsProductImages === null) {
+      const message = manualProductionErrorMessages.production_order_needs_product_images_required
+      setFieldError('needsProductImages', message)
+      revealField('needsProductImages')
       setError(message)
-      revealField('orderType')
       return
     }
+    const normalizedForm: ProductionOrderInput = { ...form, needsCadConfirmation: needsCadConfirmation!, needsProductImages: needsProductImages!, needsMold: needsMold ?? false }
     if (!quote || grayEnabled) {
       const parsed = manualProductionOrderSchema.safeParse({ ...normalizedForm, orderType: normalizedForm.orderType[0] })
       if (!parsed.success) {
@@ -301,13 +312,13 @@ export function ProductionOrderDialog({ quote, onClose, onSubmit, onSwitchToBulk
       <label className="text-sm text-[#52645c]">业务 SKU<input value={form.sku} onChange={(e) => update('sku', e.target.value)} className={fieldClass('sku')} placeholder="选填" /></label>
       <label className="text-sm text-[#52645c]">马帮单号<input value={form.mabangOrder} onChange={(e) => update('mabangOrder', e.target.value)} className={fieldClass('mabangOrder')} placeholder="选填" /></label>
       {(quote || orderTypeRequired) && (quote ? ([['style', '款式'], ['material', '材质']] as const).map(([key, label]) => quoteProductField(key, label)) : ([['style', '款式', STYLE_OPTIONS], ['material', '材质', MATERIAL_OPTIONS]] as const).map(([key, label, options]) => <label key={key} data-production-field={key} className="text-sm text-[#52645c]">{label} <span className="text-danger">*</span><select required aria-invalid={Boolean(validationErrors[key])} value={form[key] ?? ''} onChange={(e) => update(key, e.target.value)} className={fieldClass(key)}><option value="">请选择</option>{options.map((option) => <option key={option}>{option}</option>)}</select>{fieldError(key)}</label>))}
-      <fieldset data-production-field="orderType" className="text-sm text-[#52645c]"><legend>订单类型 <span className="text-danger">*</span></legend><ChoiceGroup ariaLabel="订单类型" value={form.orderType[0] ?? null} options={[{ label: '样品', value: '样品' }, { label: '大货', value: '大货' }, { label: '串珠款', value: '串珠款' }]} onChange={(type) => { setForm((current) => ({ ...current, orderType: exclusiveOrderTypeChoice(type), needsCadConfirmation: type === '串珠款' ? false : null, needsMold: null })); setValidationErrors((current) => { const next = { ...current }; delete next.orderType; delete next.needsCadConfirmation; delete next.needsMold; return next }); setError('') }} />{fieldError('orderType')}</fieldset>
+      <fieldset data-production-field="orderType" className="text-sm text-[#52645c]"><legend>订单类型 <span className="text-danger">*</span></legend><ChoiceGroup ariaLabel="订单类型" value={form.orderType[0] ?? null} options={[{ label: '样品', value: '样品' }, { label: '大货', value: '大货' }, { label: '串珠款', value: '串珠款' }]} onChange={(type) => { setForm((current) => ({ ...current, orderType: exclusiveOrderTypeChoice(type), needsCadConfirmation: type === '串珠款' ? false : null, needsProductImages: type === '串珠款' ? false : null, needsMold: null })); setValidationErrors((current) => { const next = { ...current }; delete next.orderType; delete next.needsCadConfirmation; delete next.needsProductImages; delete next.needsMold; return next }); setError('') }} />{fieldError('orderType')}</fieldset>
       <fieldset data-production-field="urgency" className="text-sm text-[#52645c]"><legend>紧急程度{orderTypeRequired && <span className="text-danger"> *</span>}</legend><ChoiceGroup ariaLabel="紧急程度" value={form.urgency || null} options={[{ label: '紧急', value: '紧急' }, { label: '正常交期', value: '正常交期' }]} onChange={(option) => update('urgency', option)} />{fieldError('urgency')}</fieldset>
       <label data-production-field="orderQuantity" className="text-sm text-[#52645c]">下单数量{orderTypeRequired && <span className="text-danger"> *</span>}<input required={orderTypeRequired} type="number" min="0" step="any" value={form.orderQuantity} onChange={(e) => update('orderQuantity', e.target.value)} className={fieldClass('orderQuantity')} placeholder="请输入数量" />{fieldError('orderQuantity')}</label>
       <label className="text-sm text-[#52645c]">预计大货数量<input type="number" min="0" step="any" value={form.expectedQuantity} onChange={(e) => update('expectedQuantity', e.target.value)} className={fieldClass('expectedQuantity')} placeholder="选填" /></label>
     </div></section>
     <section className="rounded-lg border border-[#e5eceb] bg-white"><div className="border-b border-[#edf1f2] px-3.5 py-2.5"><h3 className="text-sm font-semibold text-[#30434a]">流程与费用</h3></div><div className="space-y-4 p-3.5">
-      <div className="rounded-lg border border-[#e2ebe7] bg-[#fbfdfc] p-3"><div className="flex items-center justify-between gap-2"><div><h4 className="text-sm font-semibold text-[#30434a]">流程节点</h4></div><span className="rounded-full bg-[#eef5f2] px-2 py-0.5 text-[11px] text-[#607078]">必选</span></div>{form.orderType[0] === '串珠款' ? <p className="mt-3 rounded-md bg-[#f1faf6] px-3 py-2 text-sm leading-6 text-[#426156]">串珠款无需 CAD 和版种流程，跟单填写 SKU 后结束生产流程。</p> : <div className={`mt-3 grid gap-3 ${form.orderType[0] === '大货' ? 'md:grid-cols-2' : ''}`}><fieldset data-production-field="needsCadConfirmation" className="text-sm text-[#52645c]"><legend>需要确认 CAD <span className="text-danger">*</span></legend><ChoiceGroup ariaLabel="需要确认 CAD" value={form.needsCadConfirmation} options={[{ label: '需要', value: true }, { label: '不需要', value: false }]} onChange={(option) => update('needsCadConfirmation', option)} />{fieldError('needsCadConfirmation')}</fieldset>{form.orderType[0] === '大货' && <fieldset data-production-field="needsMold" className="text-sm text-[#52645c]"><legend>需要确认版种 <span className="text-danger">*</span></legend><ChoiceGroup ariaLabel="需要确认版种" value={form.needsMold} options={[{ label: '需要', value: true }, { label: '不需要', value: false }]} onChange={(option) => update('needsMold', option)} />{fieldError('needsMold')}</fieldset>}</div>}</div>
+      <div className="rounded-lg border border-[#e2ebe7] bg-[#fbfdfc] p-3"><div className="flex items-center justify-between gap-2"><div><h4 className="text-sm font-semibold text-[#30434a]">流程节点</h4></div><span className="rounded-full bg-[#eef5f2] px-2 py-0.5 text-[11px] text-[#607078]">必选</span></div>{form.orderType[0] === '串珠款' ? <p className="mt-3 rounded-md bg-[#f1faf6] px-3 py-2 text-sm leading-6 text-[#426156]">串珠款无需CAD图、产品影像和版种流程，跟单填写 SKU 后结束生产流程。</p> : <div className={`mt-3 grid gap-3 ${form.orderType[0] === '大货' ? 'md:grid-cols-2' : ''}`}><fieldset data-production-field="needsCadConfirmation" className="text-sm text-[#52645c]"><legend>需要确认CAD图<span className="text-danger">*</span></legend><ChoiceGroup ariaLabel="需要确认CAD图" value={form.needsCadConfirmation} options={[{ label: '需要', value: true }, { label: '不需要', value: false }]} onChange={(option) => update('needsCadConfirmation', option)} />{fieldError('needsCadConfirmation')}</fieldset><fieldset data-production-field="needsProductImages" className="text-sm text-[#52645c]"><legend>是否需要提供产品影像 <span className="text-danger">*</span></legend><ChoiceGroup ariaLabel="是否需要提供产品影像" value={form.needsProductImages} options={[{ label: '需要', value: true }, { label: '不需要', value: false }]} onChange={(option) => update('needsProductImages', option)} />{fieldError('needsProductImages')}</fieldset>{form.orderType[0] === '大货' && <fieldset data-production-field="needsMold" className="text-sm text-[#52645c]"><legend>需要确认版种 <span className="text-danger">*</span></legend><ChoiceGroup ariaLabel="需要确认版种" value={form.needsMold} options={[{ label: '需要', value: true }, { label: '不需要', value: false }]} onChange={(option) => update('needsMold', option)} />{fieldError('needsMold')}</fieldset>}</div>}</div>
       <div className="rounded-lg border border-[#e2ebe7] bg-[#fbfdfc] p-3"><div className="flex items-center justify-between gap-2"><div><h4 className="text-sm font-semibold text-[#30434a]">客户费用</h4></div><span className="rounded-full bg-[#eef5f2] px-2 py-0.5 text-[11px] text-[#607078]">选填</span></div><div className="mt-3 grid gap-3 md:grid-cols-2"><label className="text-sm text-[#52645c]">售价（{form.saleCurrency}）<div className="mt-2 flex gap-2"><input type="number" min="0" step="any" value={form.salePrice} onChange={(e) => update('salePrice', e.target.value)} className={fieldClass('salePrice', false)} placeholder="请输入金额" /><select aria-label="售价单位" value={form.saleCurrency} onChange={(e) => update('saleCurrency', e.target.value)} className="h-11 w-24 shrink-0 rounded-lg border border-[#cbdad5] bg-white px-2 text-sm text-[#30434a] outline-none focus:border-[#087f68] focus:ring-2 focus:ring-[#087f68]/10">{SALE_CURRENCIES.map((currency) => <option key={currency}>{currency}</option>)}</select></div>{fieldError('salePrice')}</label><label className="text-sm text-[#52645c]">收取客户的版费（RMB）<input type="number" min="0" step="any" value={form.customerVersionFee} onChange={(e) => update('customerVersionFee', e.target.value)} className={fieldClass('customerVersionFee')} placeholder="请输入金额" />{fieldError('customerVersionFee')}</label></div></div>
     </div></section>
     <section className="rounded-lg border border-[#e5eceb] bg-white"><div className="border-b border-[#edf1f2] px-3.5 py-2.5"><h3 className="text-sm font-semibold text-[#30434a]">生产说明</h3></div><div className="space-y-3 p-3.5"><label data-production-field="productionRequirements" className="block text-sm text-[#52645c]">生产要求（业务填写）{orderTypeRequired && <span className="text-danger"> *</span>}<textarea required={orderTypeRequired} rows={3} value={form.productionRequirements} onChange={(e) => update('productionRequirements', e.target.value)} className={textareaClass('productionRequirements')} placeholder="请输入生产要求" />{fieldError('productionRequirements')}</label><label className="block text-sm text-[#52645c]">报价明细<textarea rows={3} value={form.quoteDetails} onChange={(e) => update('quoteDetails', e.target.value)} className={textareaClass()} placeholder="选填" /></label><label className="block text-sm text-[#52645c]">生产单业务备注<textarea rows={2} value={form.remark} onChange={(e) => update('remark', e.target.value)} className={textareaClass()} placeholder="选填" /></label></div></section>

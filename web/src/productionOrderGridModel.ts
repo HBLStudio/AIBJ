@@ -3,9 +3,10 @@ import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-opti
 import { DEFAULT_SALE_CURRENCY, SALE_CURRENCIES } from '../../shared/currencies'
 import type { ProductionCreationRole } from '../../shared/production-creation-role'
 import { PRODUCTION_ORDER_TYPES } from '../../shared/production-order-workflow'
+import { normalizeCadImageHeader } from './cadImageHeader'
 
-export type GridRow = Omit<ProductionOrderInput, 'needsCadConfirmation' | 'needsMold'> & { needsCadConfirmation: boolean | null; needsMold: boolean | null; importedTotal: string; supplier: string; supplierUnitPrice: string; confirmedLaborFee: string; supplierNote: string; gramWeight: string; castingWeight: string; rowId: string; idempotencyKey: string; result?: string; ok?: boolean }
-export type GridField = 'importedTotal' | 'supplier' | 'supplierUnitPrice' | 'confirmedLaborFee' | 'supplierNote' | 'gramWeight' | 'castingWeight' | 'sku' | 'handlerId' | 'style' | 'material' | 'orderType' | 'needsCadConfirmation' | 'needsMold' | 'urgency' | 'orderQuantity' | 'expectedQuantity' | 'mabangOrder' | 'salePrice' | 'saleCurrency' | 'customerVersionFee' | 'productionRequirements' | 'quoteDetails' | 'remark'
+export type GridRow = Omit<ProductionOrderInput, 'needsCadConfirmation' | 'needsProductImages' | 'needsMold'> & { needsCadConfirmation: boolean | null; needsProductImages: boolean | null; needsMold: boolean | null; importedTotal: string; supplier: string; supplierUnitPrice: string; confirmedLaborFee: string; supplierNote: string; gramWeight: string; castingWeight: string; rowId: string; idempotencyKey: string; result?: string; ok?: boolean }
+export type GridField = 'importedTotal' | 'supplier' | 'supplierUnitPrice' | 'confirmedLaborFee' | 'supplierNote' | 'gramWeight' | 'castingWeight' | 'sku' | 'handlerId' | 'style' | 'material' | 'orderType' | 'needsCadConfirmation' | 'needsProductImages' | 'needsMold' | 'urgency' | 'orderQuantity' | 'expectedQuantity' | 'mabangOrder' | 'salePrice' | 'saleCurrency' | 'customerVersionFee' | 'productionRequirements' | 'quoteDetails' | 'remark'
 export type GridColumn = { key: GridField; label: string; width: string; multiline?: boolean; options?: string[] }
 export type ProductionGridHandler = { unionId: string; name: string; avatarUrl?: string | null }
 export const GRID_MAX_ROWS = 100
@@ -13,7 +14,8 @@ export const PRODUCTION_GRID_TEMPLATE = '生产单表格导入模板.xlsx'
 export const gridColumns: GridColumn[] = [
   { key: 'sku', label: '业务SKU', width: 'w-36' },
   { key: 'orderType', label: '订单类型', width: 'w-24', options: ['样品', '大货'] },
-  { key: 'needsCadConfirmation', label: '需要确认CAD', width: 'w-36', options: ['是', '否'] },
+  { key: 'needsCadConfirmation', label: '需要确认CAD图', width: 'w-36', options: ['是', '否'] },
+  { key: 'needsProductImages', label: '是否需要提供产品影像', width: 'w-44', options: ['是', '否'] },
   { key: 'needsMold', label: '需要确认版种', width: 'w-32', options: ['是', '否'] },
   { key: 'urgency', label: '紧急程度', width: 'w-28', options: ['紧急', '正常交期'] },
   { key: 'orderQuantity', label: '下单数量', width: 'w-24' },
@@ -47,7 +49,7 @@ export const allGridColumns = [...gridColumns, ...laborGridColumns]
 export const allGridAttachmentColumns = [
   ...gridAttachmentColumns,
   { slot: 'packagingImages', label: '包装图', accept: 'image/*' },
-  { slot: 'cadImages', label: 'CAD图纸', accept: 'image/*' },
+  { slot: 'cadImages', label: 'CAD图', accept: 'image/*' },
 ] as const
 export function creationGridColumns(role: ProductionCreationRole = 'sales'): GridColumn[] {
   if (role === 'sales') return gridColumns.map((column) => column.key === 'orderType' ? { ...column, options: [...PRODUCTION_ORDER_TYPES] } : column)
@@ -64,7 +66,7 @@ export type GridDisplayColumn = GridColumn | (typeof allGridAttachmentColumns)[n
 export const gridColumnId = (column: GridDisplayColumn) => 'key' in column ? column.key : column.slot
 const salesDefaultDisplayOrder = [
   'sku', 'productionRequirements', 'mabangOrder', 'quoteDetails', 'productImages', 'customerLogos', 'dxfFiles', 'handlerId',
-  'style', 'material', 'orderType', 'urgency', 'needsMold', 'needsCadConfirmation', 'orderQuantity', 'expectedQuantity',
+  'style', 'material', 'orderType', 'urgency', 'needsMold', 'needsCadConfirmation', 'needsProductImages', 'orderQuantity', 'expectedQuantity',
   'salePrice', 'saleCurrency', 'customerVersionFee', 'remark',
 ] as const
 
@@ -86,17 +88,18 @@ export function creationGridDisplayColumns(role: ProductionCreationRole = 'sales
   const ordered = [...result, ...byId.values()]
   return ordered
 }
-export const requiredGridFields = new Set<GridField>(['orderType', 'needsCadConfirmation', 'needsMold', 'urgency', 'orderQuantity', 'style', 'material', 'productionRequirements'])
+export const requiredGridFields = new Set<GridField>(['orderType', 'needsCadConfirmation', 'needsProductImages', 'needsMold', 'urgency', 'orderQuantity', 'style', 'material', 'productionRequirements'])
 
 export const newGridRow = (): GridRow => ({
   rowId: globalThis.crypto.randomUUID(), idempotencyKey: globalThis.crypto.randomUUID(),
-  importedTotal: '', supplier: '', supplierUnitPrice: '', confirmedLaborFee: '', supplierNote: '', gramWeight: '', castingWeight: '', handlerId: '', mabangOrder: '', sku: '', style: '', material: '', productionRequirements: '', orderType: [], needsCadConfirmation: null, needsMold: null, urgency: '', orderQuantity: '',
+  importedTotal: '', supplier: '', supplierUnitPrice: '', confirmedLaborFee: '', supplierNote: '', gramWeight: '', castingWeight: '', handlerId: '', mabangOrder: '', sku: '', style: '', material: '', productionRequirements: '', orderType: [], needsCadConfirmation: null, needsProductImages: null, needsMold: null, urgency: '', orderQuantity: '',
   expectedQuantity: '', salePrice: '', saleCurrency: DEFAULT_SALE_CURRENCY, customerVersionFee: '', quoteDetails: '', remark: '', attachments: [],
 })
 
 export function gridCellValue(row: GridRow, key: GridField): string {
   if (key === 'orderType') return row.orderType[0] ?? ''
   if (key === 'needsCadConfirmation') return row.needsCadConfirmation === null ? '' : row.needsCadConfirmation ? '是' : '否'
+  if (key === 'needsProductImages') return row.needsProductImages === null ? '' : row.needsProductImages ? '是' : '否'
   if (key === 'needsMold') return row.needsMold === null ? '' : row.needsMold ? '是' : '否'
   return row[key] ?? ''
 }
@@ -114,9 +117,11 @@ export function updateGridCell(row: GridRow, key: GridField, value: string): Gri
   if (key === 'orderType') return {
     ...row, orderType: value ? [value] : [],
     needsCadConfirmation: value === '串珠款' ? false : row.orderType[0] === '串珠款' ? null : row.needsCadConfirmation,
+    needsProductImages: value === '串珠款' ? false : row.orderType[0] === '串珠款' ? null : row.needsProductImages,
     needsMold: value === '串珠款' ? false : null, result: undefined,
   }
   if (key === 'needsCadConfirmation') return { ...row, needsCadConfirmation: row.orderType[0] === '串珠款' ? false : value !== '' ? value === '是' : null, result: undefined }
+  if (key === 'needsProductImages') return { ...row, needsProductImages: row.orderType[0] === '串珠款' ? false : value !== '' ? value === '是' : null, result: undefined }
   if (key === 'needsMold') return { ...row, needsMold: row.orderType[0] === '串珠款' ? false : row.orderType[0] === '大货' && value !== '' ? value === '是' : null, result: undefined }
   return { ...row, [key]: value, result: undefined }
 }
@@ -150,13 +155,13 @@ const headerAliases: Record<string, string> = {
   '是否需要确认版种': 'needsMold',
   '是否需要确认CAD': 'needsCadConfirmation',
   '需要确认CAD': 'needsCadConfirmation',
-  '需要确认 CAD': 'needsCadConfirmation',
+  '是否需要确认CAD图': 'needsCadConfirmation',
   '收取客户的版费（RMB）': 'customerVersionFee', '客户Logo': 'customerLogos', '备注': 'remark', '业务备注': 'remark',
   '业务生产要求': 'productionRequirements', '生产要求（业务填写）': 'productionRequirements', '生产要求(业务填写)': 'productionRequirements',
   '产品图片': 'productImages', '镭射DXF': 'dxfFiles', '图片': 'productImages', '包装': 'packagingImages', '数量': 'orderQuantity',
 }
 function headerKey(value: string) {
-  const label = value.replace(/[\s*]/g, '')
+  const label = normalizeCadImageHeader(value.replace(/[\s*]/g, ''))
   return headerAliases[label] ?? allGridColumns.find((col) => col.label === label)?.key
     ?? allGridAttachmentColumns.find((col) => col.label.replace(/\s/g, '') === label)?.slot
 }

@@ -249,8 +249,15 @@ for (const field of ['followerSku', 'sku'] as const) {
     assert.ok(owner, 'missing per-order ownership guard')
     const expressions = productionVisibleListExpressions(false, owner)
     const predicate = clause(list.sql, 'WHERE')
+    const hasGuardedSkuSearch = (sql: string, params: unknown[]) => {
+      const searchIndex = params.indexOf('%lookup%')
+      assert.notEqual(searchIndex, -1)
+      const placeholder = `$${searchIndex + 1}`
+      assert.ok(sql.includes(`${expressions.businessSku.expression} ILIKE ${placeholder}`), 'search must include the business SKU')
+      assert.ok(sql.includes(`${expressions.followerSku.expression} ILIKE ${placeholder}`), 'search must guard the follower SKU')
+    }
     assert.ok(list.sql.includes(`${expressions.followerSku.expression} AS follower_sku`))
-    assert.ok(predicate.includes(`${expressions.sku.expression} ILIKE`), 'search must use visible SKU')
+    hasGuardedSkuSearch(predicate, list.values)
     assert.ok(predicate.includes(`${expressions[field].expression} ILIKE`), 'column filter must use visible value')
     assert.ok(clause(list.sql, 'ORDER').includes(`${expressions[field].expression} ASC`))
     const dependent = f.queries.filter(q => q !== list && q.sql.includes('FROM production_orders po')
@@ -259,7 +266,7 @@ for (const field of ['followerSku', 'sku'] as const) {
     assert.ok(dependent.some(q => /SELECT DISTINCT .* AS value/s.test(q.sql)), 'cascading options were not exercised')
     for (const q of dependent) {
       assert.ok(q.sql.includes(`${expressions[field].expression} ILIKE`), 'counts/options must retain visible filter')
-      assert.ok(q.sql.includes(`${expressions.sku.expression} ILIKE`), 'counts/options must retain visible search')
+      hasGuardedSkuSearch(q.sql, q.values)
     }
   })
 }

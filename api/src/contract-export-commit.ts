@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import { isDeepStrictEqual } from 'node:util'
-import type { Pool } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { contractExportDenial, type ContractFileOperation } from '../../shared/contract-export-access.js'
 import { applyContractVisibility, contractCanExport, contractJobRoles, effectiveContractStatus, loadVisibleContractRows } from './contract-access.js'
@@ -16,6 +16,21 @@ import { contractBusinessIdJoinSql, contractSelect, getContractWorkspaceRoles, r
 import { hasPolicyAction } from './permission-policies.js'
 import { ContractExportError } from './contract-export-errors.js'
 import { enqueueContractCollaborationIfEnabled } from './supplier-collaboration-outbox.js'
+
+export async function nextPurchaseBatchNo(client: PoolClient, date: Date) {
+  const dateParts = new Intl.DateTimeFormat('en', {
+    timeZone: 'Asia/Shanghai', year: '2-digit', month: '2-digit', day: '2-digit',
+  }).formatToParts(date)
+  const dateKey = `${dateParts.find(part => part.type === 'year')?.value}${dateParts.find(part => part.type === 'month')?.value}${dateParts.find(part => part.type === 'day')?.value}`
+  const saved = await client.query<{ sequence_no: number }>(
+    `INSERT INTO contract_purchase_batch_counters (batch_date, sequence_no)
+     VALUES (to_date($1, 'YYMMDD'), 1)
+     ON CONFLICT (batch_date) DO UPDATE SET sequence_no = contract_purchase_batch_counters.sequence_no + 1
+     RETURNING sequence_no`,
+    [dateKey],
+  )
+  return `${dateKey}${String(saved.rows[0]!.sequence_no).padStart(2, '0')}`
+}
 
 export function sameContractExportSnapshot(previous: LaborQueryRow[], locked: LaborQueryRow[], operation: ContractFileOperation = 'export') {
   if (previous.length !== locked.length) return false
@@ -84,6 +99,7 @@ export async function finalizeContractExport(
       buffer: workbook.buffer,
     })
     writtenPaths.push(persisted.absolutePath)
+    const purchaseBatchNo = await nextPurchaseBatchNo(client, exportedAt)
     await insertContractExportArchive(client, {
       exportId,
       actorId: input.userId,
@@ -91,6 +107,7 @@ export async function finalizeContractExport(
       fileName: workbook.fileName,
       recordCount: resolved.length,
       exportedAt,
+      purchaseBatchNo,
       asset: persisted,
     })
     const issueFields = { 合同状态: '已下发', 合同导出时间: exportedAt.getTime() }
@@ -141,7 +158,7 @@ export async function finalizeContractExport(
           input.actingAsRole ?? null,
           row.id,
           { status: previousStatus },
-          { status: nextStatus, exportId, fileName: workbook.fileName },
+          { status: nextStatus, exportId, purchaseBatchNo, fileName: workbook.fileName },
         ],
       )
       await insertContractSaveRecord(client, {
@@ -149,12 +166,13 @@ export async function finalizeContractExport(
         actorId: input.userId,
         action: 'contract.export.save',
         beforeValue: { status: previousStatus },
-        afterValue: { status: nextStatus, exportId, fileName: workbook.fileName },
+        afterValue: { status: nextStatus, exportId, purchaseBatchNo, fileName: workbook.fileName },
       })
       await enqueueContractCollaborationIfEnabled(client, config, {
         contractId: row.id,
         eventType: previousStatus === '已变更' ? '内容变化' : '首次下发',
         exportBatchId: exportId,
+        purchaseBatchNo,
         issuedAt: exportedAt,
       })
     }

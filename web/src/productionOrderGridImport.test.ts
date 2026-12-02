@@ -10,7 +10,7 @@ import { appendImportedProductionRows, GRID_MAX_ROWS, newGridRow, PRODUCTION_GRI
 import { parseProductionOrderGridBuffer, productionGridImportColumns as headers } from './productionOrderGridImport'
 
 const values: Record<string, string> = {
-  业务SKU: '000123', 订单类型: '大货', 需要确认CAD: '是', 需要确认版种: '否', 紧急程度: '正常交期',
+  业务SKU: '000123', 订单类型: '大货', 需要确认CAD图: '是', 是否需要提供产品影像: '否', 需要确认版种: '否', 紧急程度: '正常交期',
   下单数量: '2', 款式: '戒指', 材质: 'S925', 预计大货数量: '50', 马帮单号: 'MB-001', 马帮订单: 'MB-001',
   售价: '12.5', 售价单位: 'EUR', 客户版费: '0', 生产要求: '第一行\n第二行', 报价明细: '工费说明', 业务备注: '客户备注', 备注: '客户备注', 生产单业务备注: '客户备注',
 }
@@ -38,7 +38,7 @@ async function workbook(options: { headers?: string[]; count?: number; images?: 
 test('imports bead orders with blank or conflicting workflow choices and preserves images', async () => {
   for (const choice of ['', '是']) {
     const [row] = await parseProductionOrderGridBuffer('bead.xlsx', await workbook({
-      headers: [...headers].reverse(), overrides: { 订单类型: '串珠款', 需要确认CAD: choice, 需要确认版种: choice },
+      headers: [...headers].reverse(), overrides: { 订单类型: '串珠款', 需要确认CAD图: choice, 需要确认版种: choice },
     }))
     assert.deepEqual(row.orderType, ['串珠款'])
     assert.equal(row.needsCadConfirmation, false)
@@ -62,6 +62,7 @@ test('imports all fields and maps product and logo images even when columns move
   assert.equal(row!.sku, '000123')
   assert.deepEqual(row!.orderType, ['大货'])
   assert.equal(row!.needsCadConfirmation, true)
+  assert.equal(row!.needsProductImages, false)
   assert.equal(row!.needsMold, false)
   assert.equal(row!.saleCurrency, 'EUR')
   assert.equal(row!.salePrice, '12.5')
@@ -131,7 +132,7 @@ test('production workbooks are not rejected by the former 128MB file cap', async
 
 test('historical boolean Excel headers stay compatible and mixed duplicate aliases are rejected', async () => {
   for (const cad of ['是否需要确认CAD', '是否需要确认 CAD']) {
-    const columns = headers.map((header) => header === '需要确认CAD' ? cad : header === '需要确认版种' ? '是否需要确认版种' : header)
+    const columns = headers.map((header) => header === '需要确认CAD图' ? cad : header === '需要确认版种' ? '是否需要确认版种' : header)
     const [row] = await parseProductionOrderGridBuffer('legacy.xlsx', await workbook({ headers: columns, overrides: { [cad]: '是', 是否需要确认版种: '否' } }))
     assert.equal(row.needsCadConfirmation, true)
     assert.equal(row.needsMold, false)
@@ -239,9 +240,14 @@ test('replaces only the initial empty row and preserves drafts, files and submit
 test('download template uses the current grid headers and contains no sample orders or DXF column', async () => {
   const bytes = await readFile(new URL(`../public/${PRODUCTION_GRID_TEMPLATE}`, import.meta.url))
   const cells = await readSheet(Uint8Array.from(bytes).buffer)
-  assert.deepEqual(cells, [[...headers.filter((label) => label !== '跟单员').flatMap((label) => label === '产品图' ? ['产品图1', '产品图2', '产品图3'] : [label]), '跟单员']])
+  assert.deepEqual(cells, [[...headers.filter((label) => !['跟单员', '是否需要提供产品影像'].includes(label)).flatMap((label) => label === '产品图' ? ['产品图1', '产品图2', '产品图3'] : [label]), '跟单员', '是否需要提供产品影像']])
   assert.ok(!headers.includes('DXF'))
   await assert.rejects(parseProductionOrderGridBuffer(PRODUCTION_GRID_TEMPLATE, Uint8Array.from(bytes).buffer), /没有可导入的生产单/)
+})
+
+test('old Excel templates import an unanswered choice for the salesperson to fill', async () => {
+  const [row] = await parseProductionOrderGridBuffer('old.xlsx', await workbook({ headers: headers.filter(label => label !== '是否需要提供产品影像') }))
+  assert.equal(row.needsProductImages, null)
 })
 
 test('legacy mabang header remains accepted', async () => {

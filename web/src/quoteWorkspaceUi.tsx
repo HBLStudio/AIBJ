@@ -5,6 +5,7 @@ import { WorkspaceStatusCell } from './WorkspaceStatusCell'
 import { PersonBadge } from './PersonBadge'
 import { formatBeijingDateTime } from './dateTime'
 import { QuoteListProductThumb } from './QuoteListProductThumb'
+import { QuoteCadPreview } from './QuoteCadPreview'
 import { QuoteLegacySystemIdLink } from './QuoteLegacySystemIdLink'
 import { QuoteMaterialStyleCell, formatQuoteListMoney, formatQuoteListNumber, type QuoteColumnId } from './QuoteListControls'
 import { QuoteWorkflowProgressBar } from './QuoteWorkflowProgressBar'
@@ -38,6 +39,7 @@ export function StatCard({
 
 export function renderQuoteCell(columnId: QuoteColumnId, quote: QuoteRow, nowMs: number) {
   if (columnId === 'image') return <QuoteListProductThumb quote={quote} nowMs={nowMs} />
+  if (columnId === 'cadImages') return <QuoteCadPreview images={quote.cadImages} thumbnail />
   if (columnId === 'materialStyle') return <QuoteMaterialStyleCell material={quote.material} style={quote.style} />
   if (columnId === 'sku') {
     const text = quote.sku?.trim() ?? ''
