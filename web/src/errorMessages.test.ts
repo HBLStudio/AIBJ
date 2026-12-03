@@ -50,6 +50,13 @@ test('maps production CAD submit without files to a readable message', () => {
   )
 })
 
+test('supplier confirmation explains every deferred order choice that must be saved', () => {
+  assert.equal(
+    readableApiError(new ApiError('production_order_supplier_details_required', 400, 'production_order_supplier_details_required', null), '操作失败'),
+    '请先补齐并保存订单类型、下单数量及是否需要提供产品影像；大货还需选择是否需要确认版种，再确认供应商。',
+  )
+})
+
 test('maps browser transport failures to a readable message', () => {
   assert.equal(readableApiError(new TypeError('Failed to fetch'), '创建失败，请稍后重试。'), '网络连接中断，请检查网络后重试。')
   assert.equal(readableApiError(new TypeError('NetworkError when attempting to fetch resource.'), '创建失败，请稍后重试。'), '网络连接中断，请检查网络后重试。')

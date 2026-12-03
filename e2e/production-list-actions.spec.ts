@@ -52,7 +52,7 @@ for (const synced of [false, true]) test(`design CAD supplier confirmation uses 
   Object.assign(f.payload, { followerSku: 'MOB15-14K', followerRequirements: '按业务生产要求制作' })
   const dialog = await openSupplier(page, f)
   const images = dialog.getByRole('region', { name: '最终确认图片', exact: true })
-  await expect(images).toContainText('自动同步 CAD图，只读')
+  await expect(images).toContainText('自动同步CAD图，只读')
   await expect(images.locator('input[type=file]')).toHaveCount(0)
   await expect(images.locator('img')).toHaveAttribute('src', '/cad-original.png')
   if (synced) await expect(dialog.getByRole('textbox', { name: '跟单 SKU', exact: true })).toHaveAttribute('readonly', '')
@@ -176,6 +176,31 @@ test('supplier validates choices and submits directly', async ({ page }) => {
   expect(JSON.parse(f.writes[1].body)).toMatchObject({ action: 'confirm_supplier', supplier: '测试供应商', quoterUnionId: 'quoter-new', needLaborConfirmation: true })
   await expect(page.locator('tbody tr').nth(5).locator('[data-production-field="laborFlow"]')).toContainText('是')
   await expect(page).toHaveURL(/\/production-orders$/)
+})
+
+test('missing saved product-image choice is saved by an authorized list operator before supplier confirmation', async ({ page }) => {
+  const f = await actionFixture(page)
+  f.record.orderType = '样品'
+  Object.assign(f.record, { salesperson: f.record.handler, canEditSalesFields: true })
+  Object.assign(f.payload, { workflowChoicesDeferred: true, orderQuantity: 1 })
+  const drafts: Array<Record<string, unknown>> = []
+  await page.route(`**/api/production-workspace/${f.record.id}/assignment-draft`, async (route) => {
+    const input = route.request().postDataJSON() as Record<string, unknown>
+    drafts.push(input)
+    Object.assign(f.record, { orderType: input.orderType })
+    Object.assign(f.payload, { orderQuantity: input.orderQuantity, needsProductImages: input.needsProductImages })
+    return route.fulfill({ json: { saved: true } })
+  })
+  const dialog = await openSupplier(page, f)
+  const next = dialog.getByRole('button', { name: '确认并继续', exact: true })
+  await expect(next).toBeDisabled()
+  const supplement = dialog.getByRole('region', { name: '补齐订单资料', exact: true })
+  await expect(supplement).toContainText('是否需要提供产品影像')
+  await supplement.getByRole('radiogroup', { name: '是否需要提供产品影像' }).getByRole('radio', { name: '不需要', exact: true }).click()
+  await supplement.getByRole('button', { name: '保存订单资料', exact: true }).click()
+  await expect(dialog.getByRole('region', { name: '补齐订单资料', exact: true })).toHaveCount(0)
+  await expect(next).toBeEnabled()
+  expect(drafts).toEqual([{ inline: true, orderType: '样品', orderQuantity: 1, needsProductImages: false }])
 })
 
 test('failed workflow submission keeps supplier selections and retries without repeating saved fields', async ({ page }) => {

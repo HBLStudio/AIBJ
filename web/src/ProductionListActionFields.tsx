@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { ProductionMoldConfirmation } from './ProductionMoldConfirmation'
 import { ProductionConfirmOrderDialog } from './ProductionConfirmOrderDialog'
-import { ProductionConfirmSupplierDialog } from './ProductionConfirmSupplierDialog'
 import { ProductionTaskUpload } from './ProductionCurrentTask'
 import { ProductionSampleCapture } from './ProductionSampleCapture'
 import { assignmentWorkflowValues } from './productionAssignmentValues'
@@ -13,6 +12,7 @@ import { ProductionDirectVoidNotice } from './ProductionDirectVoidNotice'
 import { ProductionListAttachments } from './ProductionListAttachments'
 import { ProductionBulkMoldChoice } from './ProductionBulkMoldChoice'
 import { ProductionProductImagesChoice } from './ProductionProductImagesChoice'
+import { ProductionSupplierStep } from './ProductionSupplierStep'
 
 const resultTone = (result: string) => result === '确认退货' ? 'danger' : result === '重画' || result === '重新做' ? 'warning' : 'primary'
 const selectedResultClass = {
@@ -21,10 +21,10 @@ const selectedResultClass = {
   danger: 'border-danger-border bg-danger-surface text-danger ring-1 ring-danger/30',
 }
 
-export function ProductionListActionFields({ detail, action, busy, files, onFiles, onPrepare, onCancel }: {
+export function ProductionListActionFields({ detail, action, busy, files, onFiles, onPrepare, onCancel, onRefresh = async () => undefined }: {
   detail: ProductionDetail; action: string; busy: boolean; files: File[]
   onFiles: (files: File[]) => void; onPrepare: (input: ProductionListActionInput) => void
-  onCancel: () => void
+  onCancel: () => void; onRefresh?: () => Promise<unknown>
 }) {
   const [result, setResult] = useState('')
   const [reason, setReason] = useState('')
@@ -42,7 +42,8 @@ export function ProductionListActionFields({ detail, action, busy, files, onFile
     deferredWorkflowChoices={payload.workflowChoicesDeferred === true}
     initialValues={{ orderType: detail.orderType, urgency: detail.urgency, orderQuantity: productionPayloadText(detail.payload, 'orderQuantity') || detail.orderQuantity, handlerId: detail.handler?.unionId, ...assignmentWorkflowValues(detail.payload) }}
     onConfirm={(input) => onPrepare({ action, ...input })} />
-  if (action === 'confirm_supplier') return <ProductionConfirmSupplierDialog busy={busy} allowQuantity={detail.sampleResult === '确认做大货'}
+  if (action === 'confirm_supplier') return <ProductionSupplierStep detail={detail} canEditSalesFields={detail.canEditSalesFields === true} busy={busy} allowQuantity={detail.sampleResult === '确认做大货'}
+    beforeSave={async () => true} onRefresh={onRefresh} onDirtyChange={() => undefined}
     finalImages={{ images: detail.finalConfirmationImages ?? [], files, onFiles, sourceSynced: detail.finalConfirmationFromCad || detail.designSourceSync }}
     initialValues={{ supplier: detail.supplier || productionPayloadText(detail.payload, 'supplier'), quoterUnionId: detail.quoter?.unionId || productionPayloadText(detail.payload, 'quoterUnionId'), ...(typeof payload.skipLaborConfirmation === 'boolean' ? { needLaborConfirmation: !payload.skipLaborConfirmation } : {}) }}
     onConfirm={(input) => onPrepare({ action, ...input })} />

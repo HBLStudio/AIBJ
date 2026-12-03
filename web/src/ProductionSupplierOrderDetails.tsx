@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { productionSupplierDetailsMissing } from '../../shared/production-supplier-details'
+import { productionSupplierDetailsMissing, productionSupplierDetailsMissingFields } from '../../shared/production-supplier-details'
 import { requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
 import { ChoiceGroup } from './ProductionOrderChoiceGroup'
@@ -29,8 +29,10 @@ export function ProductionSupplierOrderDetails({ detail, payload, canEdit, busy,
   const initial = useRef({ orderType, quantity, needsMold, needsProductImages }).current
   const dirty = canEdit && (orderType !== initial.orderType || quantity !== initial.quantity || needsMold !== initial.needsMold || needsProductImages !== initial.needsProductImages)
   const invalid = productionSupplierDetailsMissing(orderType, { ...payload, orderQuantity: quantity, needsMold, needsProductImages })
+  const missingFields = productionSupplierDetailsMissingFields(detail.orderType, payload)
   const imagesRequired = payload.workflowChoicesDeferred === true
   const moldRequired = payload.workflowChoicesDeferred === true && orderType === '大货'
+  const ownerName = detail.salesperson?.name || detail.handler?.name
 
   useEffect(() => {
     onDirtyChange(dirty)
@@ -84,6 +86,6 @@ export function ProductionSupplierOrderDetails({ detail, payload, canEdit, busy,
         <UiButton disabled={busy || saving || (!saved && invalid)} onClick={() => { void save() }}>{saving ? '正在保存订单资料…' : saved ? '重试刷新订单资料' : error ? '重试保存订单资料' : '保存订单资料'}</UiButton>
         <span className="text-xs leading-5 text-muted">数量可以为 0；保存后仍在供应商确认步骤。</span>
       </div>
-    </> : <p role="status" className="text-sm leading-6 text-muted">请切换至有权限维护本单业务资料的身份补齐订单资料。</p>}
+    </> : <p role="status" className="text-sm leading-6 text-muted">订单资料未补齐，缺少：{missingFields.join('、') || '订单类型、下单数量及适用的确认选择'}。{ownerName ? `当前账号无权编辑，请由本单业务员／跟单员「${ownerName}」补齐并保存后，再确认供应商。` : '请切换至有权限维护本单业务资料的身份补齐后，再确认供应商。'}</p>}
   </ProductionDetailSection>
 }

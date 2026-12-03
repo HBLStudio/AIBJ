@@ -111,7 +111,7 @@ for (const role of ['sales', 'order_follower']) test(`${role} missing supplier o
 test('missing details with insufficient business field permission show guidance and keep continuation disabled', async ({ page }) => {
   await fixture(page, { canEdit: false })
   await expect(page.getByRole('button', { name: '确认并继续', exact: true })).toBeDisabled()
-  await expect(page.getByText('请切换至有权限维护本单业务资料的身份补齐订单资料。', { exact: true })).toBeVisible()
+  await expect(page.getByText(/缺少：订单类型、下单数量、是否需要提供产品影像。当前账号无权编辑，请由本单业务员／跟单员「本人」补齐并保存后，再确认供应商。/)).toBeVisible()
   await expect(page.getByRole('button', { name: '保存订单资料', exact: true })).toHaveCount(0)
 })
 
