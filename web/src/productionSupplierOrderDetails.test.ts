@@ -34,7 +34,9 @@ function renderStep(orderType: string | null, payload: Record<string, unknown>, 
 
 test('missing same-owner details without record business capability explain how to complete them without assignment', () => {
   const html = renderStep(null, {}, false)
-  assert.match(html, /缺少：订单类型、下单数量。请切换至有权限维护本单业务资料的身份补齐后，再确认供应商。/)
+  assert.match(html, /订单类型<\/dt><dd[^>]*>未选择/)
+  assert.match(html, /下单数量<\/dt><dd[^>]*>未填写/)
+  assert.match(html, /请由有权维护本单业务资料的人员补齐标红项并保存。/)
   assert.doesNotMatch(html, />保存订单资料</)
   assert.match(html, /<button[^>]*disabled=""[^>]*>确认并继续<\/button>/)
 })
@@ -55,7 +57,8 @@ test('list supplier confirmation exposes the missing-details gate and names the 
   const html = renderToStaticMarkup(h(ImagePreviewProvider, { children: h(ProductionListActionFields, {
     detail, action: 'confirm_supplier', busy: false, files: [], onFiles() {}, onPrepare() {}, onCancel() {},
   }) }))
-  assert.match(html, /缺少：是否需要提供产品影像。当前账号无权编辑，请由本单业务员／跟单员「陈玉秋」补齐并保存后，再确认供应商。/)
+  assert.match(html, /是否需要提供产品影像<\/dt><dd[^>]*>未选择/)
+  assert.match(html, /请由本单业务员／跟单员「陈玉秋」补齐标红项并保存。/)
   assert.match(html, /<button[^>]*disabled=""[^>]*>确认并继续<\/button>/)
   assert.match(html, /是否需要提供产品影像/)
 })
@@ -83,6 +86,8 @@ test('supplier detail gate identifies missing saved fields, not inapplicable sam
 test('saved zero quantity clears the supplement gate while deferred bulk still needs a boolean mold choice', () => {
   const complete = renderStep('样品', { orderQuantity: 0, workflowChoicesDeferred: true, needsProductImages: false })
   assert.doesNotMatch(complete, /补齐订单资料/)
+  assert.match(complete, /下单数量<\/dt><dd[^>]*>0/)
+  assert.match(complete, /是否需要提供产品影像<\/dt><dd[^>]*>不需要/)
   assert.doesNotMatch(complete, /<button[^>]*disabled=""[^>]*>确认并继续<\/button>/)
   const missing = renderStep('大货', { orderQuantity: 0, workflowChoicesDeferred: true, needsProductImages: false })
   assert.match(missing, /需要确认版种/)

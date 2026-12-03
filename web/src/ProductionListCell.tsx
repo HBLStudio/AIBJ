@@ -6,7 +6,7 @@ import { WorkspaceStatusCell } from './WorkspaceStatusCell'
 import { DataWorkspaceSelectTag } from './DataWorkspaceSelectTag'
 import { productionStatusDisplayLabel } from '../../shared/production-order-workflow'
 import { workspaceListTextClampStyle } from './workspaceListDensity'
-import { productionFieldValue, type ProductionListRecord } from './productionWorkspaceTypes'
+import { productionFieldById, productionFieldValue, type ProductionListRecord } from './productionWorkspaceTypes'
 import { ProductionSkuCell } from './ProductionSkuCell'
 import { HighlightedText } from './SearchHighlight'
 
@@ -15,6 +15,8 @@ function personCell(person: ProductionListRecord['handler'], field: string) {
 }
 
 export function productionCell(field: string, record: ProductionListRecord, attachmentEdit: ProductionAttachmentCellEdit | undefined) {
+  const label = productionFieldById.get(field)?.label
+  if (label && record.supplierMissingDetails?.includes(label)) return <span className="font-medium text-danger">{field === 'orderQuantity' ? '未填写' : '未选择'}</span>
   if (field === 'image') return <ProductionListProductImage record={record} edit={attachmentEdit} />
   if (field === 'mabangOrder') return <span className="line-clamp-3 whitespace-pre-wrap break-all leading-5" style={workspaceListTextClampStyle} title={record.mabangOrder || undefined}>{record.mabangOrder ? <HighlightedText text={record.mabangOrder} field="mabangOrder" /> : '—'}</span>
   if (field === 'sku') return <ProductionSkuCell record={record} combined />

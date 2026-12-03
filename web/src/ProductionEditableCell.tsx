@@ -61,7 +61,7 @@ export function ProductionEditableCell({ field, label, record, access, editing, 
   const name = (record.businessId || record.sku || record.id) + ' ' + label
   const fillHandle = <ProductionCellFillHandle fill={fill} field={field} label={label} record={record} disabled={draft?.status === 'saving' || editing.batchSaving} />
   const booleanValue = draft?.value ?? productionCellInputValue(field, record)
-  if (!active && (['needsCadConfirmation', 'needsProductImages', 'needsMold'].includes(field) && ['是', '否'].includes(booleanValue) || field === 'laborFlow')) return <><ProductionBooleanCell name={name} value={booleanValue} disabled={draft?.status === 'saving' || editing.batchSaving || editing.saving > 0 || fill.applying} pending={draft?.status === 'pending'} busy={draft?.status === 'saving'} error={draft?.status === 'error' ? draft.error : undefined} onChange={(value) => {
+  if (!active && (['needsCadConfirmation', 'needsProductImages', 'needsMold'].includes(field) && ['是', '否'].includes(booleanValue) && (draft || !record.supplierMissingDetails?.includes(label)) || field === 'laborFlow')) return <><ProductionBooleanCell name={name} value={booleanValue} disabled={draft?.status === 'saving' || editing.batchSaving || editing.saving > 0 || fill.applying} pending={draft?.status === 'pending'} busy={draft?.status === 'saving'} error={draft?.status === 'error' ? draft.error : undefined} onChange={(value) => {
     editing.begin(key, field, label, record, editor)
     editing.change(key, value)
     editing.finish(key)

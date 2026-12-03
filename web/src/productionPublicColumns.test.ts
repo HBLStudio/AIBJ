@@ -17,7 +17,7 @@ function fixture(options: { load?: () => Promise<unknown>; save?: (value: Produc
 }
 test('public layouts contain only column settings and use union-id scoped cache keys', () => {
   const normalized = normalizeProductionColumns({ ...columns(), query: 'private', filters: [{ field: 'sku', values: ['private'] }], status: 'done', selectedIds: ['secret'] })
-  assert.deepEqual(Object.keys(normalized).sort(), ['frozen', 'order', 'visible', 'widths'])
+  assert.deepEqual(Object.keys(normalized).sort(), ['frozen', 'order', 'requiredColumnsVersion', 'visible', 'widths'])
   assert.notEqual(productionPublicColumnsKey('one'), productionPublicColumnsKey('two'))
 })
 test('public baseline retains built-in filters and automatic columns but clears temporary filters', () => {

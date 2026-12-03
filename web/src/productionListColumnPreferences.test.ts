@@ -57,7 +57,17 @@ test('saved production order and hidden fields round-trip before the first persi
 
 test('invalid types and an entirely hidden stale configuration cannot leave an empty table', () => {
   assert.deepEqual(parseProductionListColumnPreferences(JSON.stringify({ order: 1, hidden: {} })).visible, defaultProductionColumnOrder)
-  assert.deepEqual(parseProductionListColumnPreferences(JSON.stringify({ hidden: defaultProductionColumnOrder })).visible, ['status'])
+  assert.deepEqual(parseProductionListColumnPreferences(JSON.stringify({ hidden: defaultProductionColumnOrder })).visible, ['status', 'needsProductImages'])
+})
+
+test('old layouts restore the image choice beside a visible workflow column while new hiding persists', () => {
+  const legacy = { order: ['sku', 'orderQuantity', 'remark', 'needsProductImages'], hidden: ['remark', 'needsProductImages'], frozen: ['sku'] }
+  const restored = parseProductionListColumnPreferences(JSON.stringify(legacy))
+  assert.deepEqual(restored.visible.slice(0, 4), ['status', 'sku', 'orderQuantity', 'needsProductImages'])
+  assert.deepEqual(restored.frozen, ['status', 'sku'])
+  assert(!restored.visible.includes('remark'))
+  const saved = parseProductionListColumnPreferences(JSON.stringify({ ...legacy, order: restored.order, requiredColumnsVersion: restored.requiredColumnsVersion }))
+  assert(!saved.visible.includes('needsProductImages'))
 })
 
 test('frozen column choices deduplicate and always retain the leading status', () => {

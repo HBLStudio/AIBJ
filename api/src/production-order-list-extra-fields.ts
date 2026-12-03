@@ -54,7 +54,7 @@ productionExtraColumnExpressions.finalConfirmationImages = { expression: `CASE W
 export function productionListExtraPayloadSql(canSeeSupplier: boolean, canSeeConfirmedLaborFee = canSeeSupplier) {
   const fields = [...productionListTextFields, ...productionListNumberFields, ...productionListBooleanFields, ...productionListAttachmentFields]
     .filter((field) => productionListFieldVisible(field, canSeeSupplier, canSeeConfirmedLaborFee))
-  return `jsonb_build_object('designSourceSync', po.payload->'designSourceSync', 'finalConfirmationFromCad', (${productionFinalFromCadSql()}), ${fields.map((field) => {
+  return `jsonb_build_object('designSourceSync', po.payload->'designSourceSync', 'workflowChoicesDeferred', po.payload->'workflowChoicesDeferred', 'finalConfirmationFromCad', (${productionFinalFromCadSql()}), ${fields.map((field) => {
     if (field === 'cadImages') return `'cadImages', CASE WHEN ${productionFinalFromCadSql()} THEN (${cadSourceSql}) ELSE po.payload->'cadImages' END`
     if (field === 'finalConfirmationImages') return `'finalConfirmationImages', (${finalSourceSql})`
     if (Object.hasOwn(workflowAttachmentLabels, field)) return "'" + field + "', " + workflowAttachmentSql(field)

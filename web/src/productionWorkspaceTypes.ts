@@ -37,6 +37,7 @@ export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(t
   createMethod: string
   createMethodLabel: string
   orderType: string | null
+  supplierMissingDetails?: string[]
   status: string
   outcome?: string | null
   laborStatus?: string | null
@@ -145,12 +146,12 @@ export const productionFields: WorkspaceField[] = [
   productionField('orderType', '订单类型', 'status', 96, { options: ['样品', '大货', '串珠款'] }),
   productionField('urgency', '紧急程度', 'status', 116, { options: ['紧急', '正常交期'] }),
   productionField('orderQuantity', '下单数量', 'number', 112),
-  productionField('style', '款式', 'status', 128, { options: [...STYLE_OPTIONS] }),
-  productionField('material', '材质', 'status', 112, { options: [...MATERIAL_OPTIONS] }),
-  productionField('expectedQuantity', '预计大货数量', 'number', 132),
   productionField('needsCadConfirmation', '需要确认CAD图', 'status', 164, { options: ['是', '否'] }),
   productionField('needsProductImages', '是否需要提供产品影像', 'status', 196, { options: ['是', '否'] }),
   productionField('needsMold', '需要确认版种', 'status', 164, { options: ['是', '否'] }),
+  productionField('style', '款式', 'status', 128, { options: [...STYLE_OPTIONS] }),
+  productionField('material', '材质', 'status', 112, { options: [...MATERIAL_OPTIONS] }),
+  productionField('expectedQuantity', '预计大货数量', 'number', 132),
   productionField('salePrice', '售价（原币）', 'number', 116),
   productionField('saleCurrency', '售价单位', 'status', 100, { options: [...SALE_CURRENCIES] }),
   productionField('saleExchangeRate', '汇率', 'number', 100),

@@ -10,6 +10,7 @@ import { defaultProductionColumnOrder, normalizeProductionColumnFilters, product
 import { normalizeWorkspaceSearchScope } from '../../shared/workspace-search'
 
 export type ProductionViewState = {
+  requiredColumnsVersion: 1
   order: string[]; visible: string[]; frozen: string[]; widths: Record<string, number>
   query: string; searchScope?: string; status: ProductionView; category: ProductionCategory | ''
   filters: WorkspaceColumnFilter[]; filterLogic: WorkspaceFilterLogic; sorts: WorkspaceSortRule[]; sort: WorkspaceSort | null; pageSize: number
@@ -20,7 +21,7 @@ export const productionSavedViewsKey = (unionId?: string | null) => 'aibj.produc
 export function normalizeProductionView(raw: unknown): ProductionViewState {
   const value = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}
   const visible = Array.isArray(value.visible) ? value.visible.filter((id): id is string => typeof id === 'string') : defaultProductionColumnOrder
-  const columns = parseProductionListColumnPreferences(JSON.stringify({ order: value.order, hidden: defaultProductionColumnOrder.filter((id) => !visible.includes(id)), frozen: value.frozen }))
+  const columns = parseProductionListColumnPreferences(JSON.stringify({ requiredColumnsVersion: value.requiredColumnsVersion, order: value.order, hidden: defaultProductionColumnOrder.filter((id) => !visible.includes(id)), frozen: value.frozen }))
   const legacySort = value.sort && typeof value.sort === 'object' ? value.sort as Record<string, unknown> : null
   const rawSorts = Array.isArray(value.sorts) ? value.sorts : legacySort ? [legacySort] : []
   const sorts = rawSorts.flatMap((item): WorkspaceSortRule[] => {
@@ -74,11 +75,11 @@ export function parseProductionSavedViews(raw: string | null): ProductionSavedVi
 
 export function productionRolePreset(role: 'sales' | 'order_follower' | 'handoff' | 'all'): ProductionViewState {
   const visible = role === 'sales'
-    ? ['sku', 'image', 'status', 'mabangOrder', 'businessSku', 'productionRequirements', 'handler', 'orderType', 'urgency', 'orderQuantity', 'needsCadConfirmation', 'needsMold', 'finalConfirmationImages', 'sampleResult', 'remark']
+    ? ['sku', 'image', 'status', 'mabangOrder', 'businessSku', 'productionRequirements', 'handler', 'orderType', 'urgency', 'orderQuantity', 'needsCadConfirmation', 'needsProductImages', 'needsMold', 'finalConfirmationImages', 'sampleResult', 'remark']
     : role === 'order_follower'
-      ? ['sku', 'image', 'status', 'mabangOrder', 'followerSku', 'followerRequirements', 'salesperson', 'supplier', 'laborFlow', 'orderQuantity', 'cadImages', 'finalConfirmationImages', 'handler', 'remark']
+      ? ['sku', 'image', 'status', 'mabangOrder', 'followerSku', 'followerRequirements', 'salesperson', 'supplier', 'laborFlow', 'orderType', 'orderQuantity', 'needsProductImages', 'needsMold', 'cadImages', 'finalConfirmationImages', 'handler', 'remark']
       : role === 'handoff'
-        ? ['sku', 'image', 'status', 'mabangOrder', 'salesperson', 'handler', 'orderType', 'orderQuantity', 'orderStatus', 'finalConfirmationImages', 'sampleImages', 'sampleResult', 'remark', 'updatedAt']
+        ? ['sku', 'image', 'status', 'mabangOrder', 'salesperson', 'handler', 'orderType', 'orderQuantity', 'needsProductImages', 'needsMold', 'orderStatus', 'finalConfirmationImages', 'sampleImages', 'sampleResult', 'remark', 'updatedAt']
         : [...defaultProductionColumnOrder]
   return normalizeProductionView({ order: [...visible, ...defaultProductionColumnOrder], visible, frozen: ['sku', 'image'], filterLogic: 'and', sorts: [] })
 }

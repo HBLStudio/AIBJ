@@ -17,6 +17,7 @@ const columnFilterSchema = z.object({
   operator: z.string().max(40).optional(),
 }).passthrough()
 const stateSchema = z.object({
+  requiredColumnsVersion: z.literal(1).optional(),
   order: z.array(z.string().max(100)).max(100), visible: z.array(z.string().max(100)).max(100),
   frozen: z.array(z.string().max(100)).max(100), widths: z.record(z.string().max(100), z.number().finite().min(40).max(2000)),
   query: z.string().max(1000), searchScope: z.string().max(40).optional(), status: z.string().max(40).refine((value) => isProductionView(value) && value !== 'todo'),

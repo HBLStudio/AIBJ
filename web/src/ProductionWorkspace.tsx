@@ -174,7 +174,7 @@ function DesktopProductionWorkspace({
   settingsReturnRef.current = {
     list: { ...initialListView, page, pageSize, query, searchScope: effectiveSearchScope, status: view, category, scope, filters: storedFilters, filterLogic: storedFilterLogic, sorts: storedSorts, sort: storedSorts[0] ?? null, selectedIds: [...selectedIds] },
     personalViewId: activePersonalViewId,
-    columns: { order: columnOrder, visible: visibleFieldIds, frozen: frozenFieldIds, widths: columnWidths.widths },
+    columns: { order: columnOrder, visible: visibleFieldIds, frozen: frozenFieldIds, widths: columnWidths.widths, requiredColumnsVersion: columns.requiredColumnsVersion },
   }
 
   const { tableRef, onTableScroll } = useWorkspaceListViewPersistence(
@@ -215,7 +215,7 @@ function DesktopProductionWorkspace({
   const navigationRecordIds = useMemo(() => records.map((record) => record.id), [records])
   const locateColumn = useProductionColumnNavigation(tableRef, visibleColumnIds, (id) => setVisibleFieldIds((current) => current.includes(id) ? current : [...current, id]), navigationRecordIds)
   const issueNavigation = useProductionIssueNavigation({ records, loading, error, allowedFields: availableFields.map((field) => field.id), locate: locateColumn, search: (id) => { setQuery(id); setSearchScope('all'); setView('all'); setCategory(''); setFilters([]); setFilterLogic('and'); setSorts([]); setPage(1) } })
-  const savedViewState: ProductionViewState = { order: columnOrder, visible: visibleFieldIds, frozen: frozenFieldIds, widths: columnWidths.widths, query, ...(effectiveSearchScope !== 'all' ? { searchScope: effectiveSearchScope } : {}), status: view, category, filters, filterLogic, sorts, sort: sorts[0] ?? null, pageSize }
+  const savedViewState: ProductionViewState = { order: columnOrder, visible: visibleFieldIds, frozen: frozenFieldIds, widths: columnWidths.widths, requiredColumnsVersion: columns.requiredColumnsVersion, query, ...(effectiveSearchScope !== 'all' ? { searchScope: effectiveSearchScope } : {}), status: view, category, filters, filterLogic, sorts, sort: sorts[0] ?? null, pageSize }
   const applySavedView = (next: ProductionViewState) => {
     testScope.change(false)
     columns.applyPersonal(next)

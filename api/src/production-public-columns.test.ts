@@ -50,6 +50,12 @@ test('public columns require an authenticated production role', async (t) => {
     assert.equal((await forbidden.request(method, method === 'PUT' ? columns : undefined)).statusCode, 403)
   }
 })
+test('public layout saves an explicit hiding choice after the required-column defaults are applied', async (t) => {
+  const f = await fixture(); t.after(() => f.app.close())
+  const current = { ...columns, order: [...columns.order, 'needsProductImages'], requiredColumnsVersion: 1 }
+  assert.equal((await f.request('PUT', current)).statusCode, 200)
+  assert.deepEqual((await f.request('GET')).json().columns, current)
+})
 test('public column upserts are idempotent and isolated by the session union id', async (t) => {
   const store = new Map<string, unknown>(), owner = await fixture({ store }), other = await fixture({ store, unionId: 'other-union' })
   t.after(() => Promise.all([owner.app.close(), other.app.close()]))

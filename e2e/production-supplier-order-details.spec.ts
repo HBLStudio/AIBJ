@@ -90,6 +90,7 @@ for (const role of ['sales', 'order_follower']) test(`${role} missing supplier o
   await expect(next).toBeDisabled()
   await form.getByRole('button', { name: '重试保存订单资料', exact: true }).click()
   await expect(form).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '订单资料', exact: true })).toContainText('是否需要提供产品影像不需要')
   await expect(next).toBeEnabled()
   await expect(page.getByRole('textbox', { name: '生产要求（业务填写）', exact: true })).toHaveValue('未保存业务要求')
   const writes = f.requests.filter(({ path }) => path.endsWith('/assignment-draft'))
@@ -111,7 +112,11 @@ for (const role of ['sales', 'order_follower']) test(`${role} missing supplier o
 test('missing details with insufficient business field permission show guidance and keep continuation disabled', async ({ page }) => {
   await fixture(page, { canEdit: false })
   await expect(page.getByRole('button', { name: '确认并继续', exact: true })).toBeDisabled()
-  await expect(page.getByText(/缺少：订单类型、下单数量、是否需要提供产品影像。当前账号无权编辑，请由本单业务员／跟单员「本人」补齐并保存后，再确认供应商。/)).toBeVisible()
+  const details = page.getByRole('region', { name: '订单资料', exact: true })
+  await expect(details).toContainText('订单类型未选择')
+  await expect(details).toContainText('下单数量未填写')
+  await expect(details).toContainText('是否需要提供产品影像未选择')
+  await expect(details).toContainText('请由本单业务员／跟单员「本人」补齐标红项并保存。')
   await expect(page.getByRole('button', { name: '保存订单资料', exact: true })).toHaveCount(0)
 })
 
@@ -125,6 +130,10 @@ test('already complete supplier details need no supplementary save and zero rema
   await fixture(page, { complete: true })
   await expect(page.getByRole('button', { name: '确认并继续', exact: true })).toBeEnabled()
   await expect(page.getByRole('region', { name: '补齐订单资料', exact: true })).toHaveCount(0)
+  const details = page.getByRole('region', { name: '订单资料', exact: true })
+  await expect(details).toContainText('下单数量0')
+  await expect(details).toContainText('是否需要提供产品影像不需要')
+  await expect(details).not.toContainText('需要确认版种')
 })
 
 test('failed original draft save prevents supplementary save and preserves both drafts', async ({ page }) => {

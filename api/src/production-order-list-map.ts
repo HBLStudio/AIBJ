@@ -3,6 +3,8 @@ import { productionCanResubmit } from './production-order-resubmit.js'
 import { productionCreateMethodLabel, productionIsComplete, productionIsVoid } from '../../shared/production-order-workflow.js'
 import { listProductionImages, productionListSku, productionListOutcome, productionListStatus } from './production-order-fields.js'
 import { productionListExtraValues } from './production-order-list-extra-fields.js'
+import { productionSameOwnerSupplierStep } from '../../shared/production-field-editing.js'
+import { productionSupplierDetailsMissingFields } from '../../shared/production-supplier-details.js'
 import { productionListActions } from './production-list-actions.js'
 import { productionRecordAccess, type ProductionSameOwnerPolicy } from './production-same-owner-access.js'
 import { productionDesignSyncActive } from './production-design-sync.js'
@@ -107,8 +109,12 @@ export function mapProductionListRow(row: ProductionListRow, input: { roles: Set
   })
   const productImages = listProductionImages(row.id, row.product_images, '产品图')
   const statusInput = { createMethod: row.create_method, workflowStatus: row.workflow_status, salespersonUnionId: row.salesperson_union_id, handlerUnionId: row.handler_union_id, remakeResult: row.remake_result, voided, complete, cadResult: row.cad_result, orderType, sampleResult: row.sample_result, needsCadConfirmation: row.payload_needs_cad_confirmation !== 'false', needsProductImages: productionPayloadObject(row.list_payload).needsProductImages !== false }
+  const listPayload = productionPayloadObject(row.list_payload)
+  const supplierMissingDetails = productionSameOwnerSupplierStep(row.workflow_status, row.salesperson_union_id, row.handler_union_id)
+    ? productionSupplierDetailsMissingFields(row.order_type, listPayload) : []
   return {
-    ...productionListExtraValues(row.id, row.list_payload, canSeeSupplier, canSeeConfirmedLaborFee),
+    ...productionListExtraValues(row.id, listPayload, canSeeSupplier, canSeeConfirmedLaborFee),
+    ...(supplierMissingDetails.length ? { supplierMissingDetails } : {}),
     designSourceSync: productionDesignSyncActive(productionPayloadObject(row.list_payload), row.salesperson_union_id, row.handler_union_id),
     finalConfirmationFromCad: productionPayloadObject(row.list_payload).finalConfirmationFromCad === true,
     ...(access.sameOwnerAccess ? { sameOwnerAccess: access.sameOwnerAccess } : {}),
