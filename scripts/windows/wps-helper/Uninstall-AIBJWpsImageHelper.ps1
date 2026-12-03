@@ -18,7 +18,7 @@ try {
   } else {
     Add-Type -AssemblyName System.Windows.Forms
     $answer = [Windows.Forms.MessageBox]::Show(
-      '卸载将移除当前用户的开机启动项、助手开始菜单入口、已保存网站信任及启动设置，并删除助手安装文件。请先在管理页退出助手；不会强制关闭进程，也不会删除网页中已保存的业务图片。是否继续？',
+      '卸载将移除当前用户的登录计划任务和旧启动项、助手开始菜单入口、已保存网站信任及启动设置，并删除助手安装文件。请先在管理页退出助手；不会强制关闭进程，也不会删除网页中已保存的业务图片。是否继续？',
       '卸载 AIBJ图片助手', 'OKCancel', 'Question')
     if ($answer -ne [Windows.Forms.DialogResult]::OK) { Write-Output '已取消卸载。'; exit 0 }
   }
@@ -78,7 +78,7 @@ try {
   Exit-HelperSettingsLock $lock
   $lock = $null
   if (-not (Get-ChildItem -LiteralPath $root -Force | Select-Object -First 1)) { Remove-Item -LiteralPath $root }
-  Write-Output '已卸载：当前用户启动项、菜单、网站信任与设置已移除。目录中其他文件予以保留；未强制关闭助手。'
+  Write-Output '已卸载：当前用户登录任务、旧启动项、菜单、网站信任与设置已移除。目录中其他文件予以保留；未强制关闭助手。'
   if (-not $NonInteractive) { [Windows.Forms.MessageBox]::Show('图片助手已卸载。网页中已保存的业务图片不受影响。', '卸载完成', 'OK', 'Information') | Out-Null }
 } catch {
   Write-Output ('卸载未完成：' + $_.Exception.Message)

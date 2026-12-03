@@ -6,11 +6,12 @@ if ($PSVersionTable.PSVersion.Major -le 5) {
 $script:HelperOfficialOrigin = 'https://mongo.u622068.nyat.app:19092'
 $script:HelperStartupName = 'AIBJWpsImageHelper'
 $script:HelperRunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$script:HelperTaskValueName = 'AIBJWpsImageHelperTask'
 $script:HelperRootFiles = @(
-  'Start-AIBJWpsImageHelper.ps1', 'Set-AIBJWpsImageHelperStartup.ps1',
+  'Start-AIBJWpsImageHelper.ps1', 'Set-AIBJWpsImageHelperStartup.ps1', 'Watch-AIBJWpsImageHelper.ps1',
   'Uninstall-AIBJWpsImageHelper.ps1', 'WpsImageHelper.Common.ps1',
   'Launch-AIBJWpsImageHelper.vbs', 'Uninstall-AIBJWpsImageHelper.vbs', 'WpsImageHelper.InstallDialog.ps1', '卸载图片助手.cmd', '使用说明.txt',
-  'current.json', 'installation.json', 'settings.json', 'test-context.json'
+  'current.json', 'installation.json', 'settings.json', 'test-context.json', 'stop-this-session.json'
 )
 
 function Get-HelperFullPath([string]$Path) {
@@ -170,13 +171,94 @@ function Set-HelperStartupValue($Context, $Value) {
   }
 }
 
-function Sync-HelperStartup($Context, [bool]$Enabled) {
+function Get-HelperScheduledTaskName {
+  $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+  return 'AIBJ-WpsImageHelper-' + ($sid -replace '[^A-Za-z0-9_-]', '_')
+}
+
+function Get-HelperScheduledTaskValue($Context) {
+  if ($Context.TestMode) {
+    if (-not (Test-Path -LiteralPath $Context.RegistryFile)) { return $null }
+    $data = Get-Content -LiteralPath $Context.RegistryFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    return $data.PSObject.Properties[$script:HelperTaskValueName].Value
+  }
+  $taskName = Get-HelperScheduledTaskName
+  $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+  if (-not $task) { return $null }
+  return Export-ScheduledTask -TaskName $taskName
+}
+
+function Set-HelperScheduledTaskValue($Context, [bool]$Enabled, [string]$PreviousXml = '') {
+  if ($Context.TestMode) {
+    $data = @{}
+    if (Test-Path -LiteralPath $Context.RegistryFile) {
+      $existing = Get-Content -LiteralPath $Context.RegistryFile -Raw -Encoding UTF8 | ConvertFrom-Json
+      foreach ($property in $existing.PSObject.Properties) { $data[$property.Name] = $property.Value }
+    }
+    if ($Enabled) { $data[$script:HelperTaskValueName] = (Get-HelperChild $Context.Root 'Watch-AIBJWpsImageHelper.ps1') }
+    else { $data.Remove($script:HelperTaskValueName) }
+    Write-HelperJson $Context.RegistryFile $data
+    return
+  }
+  $taskName = Get-HelperScheduledTaskName
+  $existing = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+  if ($existing) {
+    $expected = Get-HelperChild $Context.Root 'Launch-AIBJWpsImageHelper.vbs'
+    if (-not ($existing.Actions | Where-Object { $_.Arguments -and $_.Arguments -match [regex]::Escape($expected) })) {
+      throw '同名的Windows登录任务不属于图片助手，未作修改'
+    }
+  }
   if ($Enabled) {
-    $launcher = Get-HelperChild $Context.Root 'Launch-AIBJWpsImageHelper.vbs'
-    if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) { throw '图片助手启动入口缺失，请重新安装' }
+    if ($PreviousXml) {
+      Register-ScheduledTask -TaskName $taskName -Xml $PreviousXml -Force | Out-Null
+      return
+    }
     $wscript = Join-Path $env:SystemRoot 'System32\wscript.exe'
-    Set-HelperStartupValue $Context ('"' + $wscript + '" "' + $launcher + '" -Background')
-  } else { Set-HelperStartupValue $Context $null }
+    $action = New-ScheduledTaskAction -Execute $wscript -Argument ('"' + (Get-HelperChild $Context.Root 'Launch-AIBJWpsImageHelper.vbs') + '" -Background -Wait')
+    $trigger = New-ScheduledTaskTrigger -AtLogOn -User ([Security.Principal.WindowsIdentity]::GetCurrent().Name)
+    $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
+    $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
+    try {
+      Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'AIBJ图片助手登录启动与异常恢复' -Force | Out-Null
+      $registered = Get-ScheduledTask -TaskName $taskName -ErrorAction Stop
+      if (-not $registered -or -not $registered.Settings.Enabled) { throw 'Windows登录任务未能启用' }
+    } catch {
+      if ($PreviousXml) { Register-ScheduledTask -TaskName $taskName -Xml $PreviousXml -Force | Out-Null }
+      elseif (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $taskName -Confirm:$false }
+      throw
+    }
+  } elseif ($existing) {
+    Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
+  }
+}
+
+function Start-HelperScheduledTask($Context) {
+  if ($Context.TestMode) { return }
+  $task = Get-ScheduledTask -TaskName (Get-HelperScheduledTaskName) -ErrorAction Stop
+  if ($task.State -ne 'Running') { Start-ScheduledTask -TaskName $task.TaskName }
+}
+
+function Sync-HelperStartup($Context, [bool]$Enabled) {
+  $previousTask = Get-HelperScheduledTaskValue $Context
+  $previousRun = Get-HelperStartupValue $Context
+  if ($previousRun) {
+    $legacyLauncher = Get-HelperChild $Context.Root 'Launch-AIBJWpsImageHelper.vbs'
+    if ($previousRun -notmatch [regex]::Escape($legacyLauncher)) { throw '同名的Windows登录启动项不属于图片助手，未作修改' }
+  }
+  try {
+    Set-HelperScheduledTaskValue $Context $Enabled
+    Set-HelperStartupValue $Context $null
+  } catch {
+    if ($Context.TestMode) {
+      Set-HelperScheduledTaskValue $Context ([bool]$previousTask)
+      Set-HelperStartupValue $Context $previousRun
+    } else {
+      if ($previousTask) { Set-HelperScheduledTaskValue $Context $true $previousTask }
+      else { Set-HelperScheduledTaskValue $Context $false }
+      Set-HelperStartupValue $Context $previousRun
+    }
+    throw
+  }
 }
 
 function Get-HelperMenuDirectory($Context) {
@@ -189,4 +271,18 @@ function Assert-HelperStopped($Context) {
   $health = $null
   try { $health = Invoke-RestMethod -Uri 'http://127.0.0.1:8794/health' -TimeoutSec 2 } catch {}
   if ($health -and $health.app -eq 'aibj-wps-images') { throw '请先从图片助手管理页主动退出助手，再重试；安装和卸载不会强制关闭助手' }
+  $deadline = [DateTime]::UtcNow.AddSeconds(20)
+  while ($true) {
+    $mutex = New-Object Threading.Mutex($false, 'Local\AIBJWpsImageHelperSupervisor')
+    $ownsMutex = $false
+    try {
+      try { $ownsMutex = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $ownsMutex = $true }
+      if ($ownsMutex) { return }
+    } finally {
+      if ($ownsMutex) { $mutex.ReleaseMutex() }
+      $mutex.Dispose()
+    }
+    if ([DateTime]::UtcNow -ge $deadline) { throw '图片助手后台看护器尚未退出，请稍后重试' }
+    Start-Sleep -Milliseconds 250
+  }
 }

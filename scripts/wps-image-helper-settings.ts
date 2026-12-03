@@ -75,7 +75,8 @@ export function createWpsHelperSettingsStore(file: string, origins: string[]): W
     },
     setStartAtLogin: enabled => {
       if (typeof enabled !== 'boolean') throw new Error('图片助手设置无效')
-      update(value => { value.startAtLogin = enabled })
+      if (!enabled) throw new Error('开机后台启动为必备项')
+      update(value => { value.startAtLogin = true })
     },
   }
 }

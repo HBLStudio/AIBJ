@@ -191,7 +191,7 @@ test('unused approval pages, idle tokens and maximum lifetime expire independent
 test('remembered exact origins recover sessions after idle expiry and restart without clipboard reads', async t => {
   let now = 0
   const h = await persistentHelper(t, { now: () => now, read: async () => { assert.fail('must not read clipboard'); return [] } })
-  assert.equal((await (await fetch(h.base + '/health')).json() as { version: string }).version, '1.2.0')
+  assert.equal((await (await fetch(h.base + '/health')).json() as { version: string }).version, '1.2.2')
   assert.equal((await h.post('/session')).status, 401)
   assert.equal((await h.post('/session', {}, 'https://evil.example')).status, 403)
   const preflight = await fetch(h.base + '/session', { method: 'OPTIONS', headers: { Origin: h.origin } })
@@ -238,7 +238,7 @@ test('revoking one token removes all same-origin tokens and persistent trust, pr
   assert.deepEqual(h.settings.get().trustedOrigins, [h.other])
 })
 
-test('local management requires one-time home nonce, renders trust and calls startup callback', async t => {
+test('local management shows required startup, rejects disabling it and keeps local trust controls', async t => {
   const calls: boolean[] = []
   const h = await persistentHelper(t, { setStartAtLogin: async (enabled: boolean) => { calls.push(enabled) } })
   const token = await h.grant()
@@ -247,7 +247,8 @@ test('local management requires one-time home nonce, renders trust and calls sta
   assert.match(html, /记住的网站/)
   assert.match(html, /https:\/\/quote\.example/)
   assert.match(html, /撤销网站信任/)
-  assert.match(html, /开机启动/)
+  assert.match(html, /开机后台启动.*必备/)
+  assert.doesNotMatch(html, /id="startup"|<input/)
   assert.match(html, /退出本次运行/)
   assert.doesNotMatch(html, /退出助手并撤销全部授权/)
   const nonce = await h.nonce()
@@ -258,8 +259,11 @@ test('local management requires one-time home nonce, renders trust and calls sta
   assert.deepEqual(calls, [true])
   assert.equal(h.settings.get().startAtLogin, true)
   assert.equal((await h.post('/startup', { nonce: valid, enabled: false }, h.base)).status, 403)
-  assert.equal((await h.post('/startup', { nonce: await h.nonce(), enabled: false }, h.base)).status, 200)
-  assert.equal(h.settings.get().startAtLogin, false)
+  const disabled = await h.post('/startup', { nonce: await h.nonce(), enabled: false }, h.base)
+  assert.equal(disabled.status, 400)
+  assert.match((await disabled.json()).error, /必备项/)
+  assert.deepEqual(calls, [true])
+  assert.equal(h.settings.get().startAtLogin, true)
   assert.equal((await h.post('/manage/revoke', { nonce: await h.nonce(), origin: h.origin }, h.base)).status, 200)
   assert.equal((await h.post('/images', {}, h.origin, token)).status, 401)
   assert.equal((await h.post('/session')).status, 401)
@@ -389,7 +393,7 @@ test('startup callback completion preserves a concurrent revocation and excludes
   const token = await h.grant()
   const startup = h.post('/startup', { nonce: await h.nonce(), enabled: true }, h.base)
   await started
-  assert.equal((await h.post('/startup', { nonce: await h.nonce(), enabled: false }, h.base)).status, 409)
+  assert.equal((await h.post('/startup', { nonce: await h.nonce(), enabled: true }, h.base)).status, 409)
   const accepted = new Promise<void>(resolve => h.server.once('request', () => resolve()))
   const revoke = h.post('/revoke', {}, h.origin, token)
   await accepted
@@ -398,6 +402,13 @@ test('startup callback completion preserves a concurrent revocation and excludes
   assert.equal((await startup).status, 200)
   assert.deepEqual(h.settings.get(), { version: 1, trustedOrigins: [], startAtLogin: true })
   assert.equal((await h.post('/session')).status, 401)
+})
+
+test('intentional quit notifies the installed supervisor before closing the helper', async t => {
+  let quitRequests = 0
+  const h = await persistentHelper(t, { onQuit: () => { quitRequests++ } })
+  assert.equal((await h.post('/quit', { nonce: await h.nonce() }, h.base)).status, 200)
+  assert.equal(quitRequests, 1)
 })
 
 test('queued remembered grant cannot restore trust after revocation while a management write is pending', async t => {

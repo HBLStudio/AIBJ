@@ -30,5 +30,5 @@ test('Windows installer preserves Chinese filenames using UTF8 manifest and requ
     '-NonInteractive', '-ConfirmInstall', '-TestMode', '-TestRegistryFile', path.join(root, 'isolated-registry.json')], { timeout: 60_000 })
   const current = JSON.parse(await readFile(path.join(installed, 'current.json'), 'utf8'))
   assert.deepEqual(await readFile(path.join(installed, current.directory, name)), bytes)
-  assert.deepEqual(JSON.parse(await readFile(path.join(installed, 'settings.json'), 'utf8')), { version: 1, trustedOrigins: [], startAtLogin: false })
+  assert.deepEqual(JSON.parse(await readFile(path.join(installed, 'settings.json'), 'utf8')), { version: 1, trustedOrigins: [], startAtLogin: true })
 })

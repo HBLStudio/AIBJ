@@ -24,7 +24,7 @@ async function build(files: Record<string, string>) {
 }
 
 test('single-file installer is an unelevated GUI executable and verifies embedded package without installing', { skip: !windows }, async () => {
-  const manifest = JSON.stringify({ version: '1.2.0', files: [] })
+  const manifest = JSON.stringify({ version: '1.2.2', files: [] })
   const setup = await build({ 'manifest.json': manifest, '中文 使用说明.txt': '原图助手' })
   const pe = setup.bytes.readUInt32LE(0x3c)
   assert.equal(setup.bytes.readUInt16LE(pe + 24 + 68), 2, 'Windows GUI subsystem required')
@@ -76,10 +76,11 @@ test('real distributed package verifies all files and installs then uninstalls i
   const registry = path.join(directory, 'isolated-registry.json')
   const flags = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File']
   await exec('powershell.exe', [...flags, path.join(source, 'Install-AIBJWpsImageHelper.ps1'),
-    '-InstallDirectory', installed, '-NoLaunch', '-NoShortcut', '-NonInteractive', '-ConfirmInstall', '-StartupChoice', 'Enabled', '-TrustOfficialSite',
+    '-InstallDirectory', installed, '-NoLaunch', '-NoShortcut', '-NonInteractive', '-ConfirmInstall', '-TrustOfficialSite',
     '-TestMode', '-TestRegistryFile', registry], { timeout: 60_000, windowsHide: true })
   const saved = JSON.parse(await readFile(path.join(installed, 'settings.json'), 'utf8'))
   assert.equal(saved.startAtLogin, true)
+  assert.match(JSON.parse(await readFile(registry, 'utf8')).AIBJWpsImageHelperTask, /Watch-AIBJWpsImageHelper\.ps1/)
   assert.deepEqual(saved.trustedOrigins, built.origins.filter((origin: string) => origin.startsWith('https:')))
   await access(path.join(installed, 'Uninstall-AIBJWpsImageHelper.vbs'))
   await exec('powershell.exe', [...flags, path.join(installed, 'Uninstall-AIBJWpsImageHelper.ps1'), '-InstallRoot', installed,

@@ -8,7 +8,6 @@ import { QuoteListProductThumb } from './QuoteListProductThumb'
 import { QuoteCadPreview } from './QuoteCadPreview'
 import { QuoteLegacySystemIdLink } from './QuoteLegacySystemIdLink'
 import { QuoteMaterialStyleCell, formatQuoteListMoney, formatQuoteListNumber, type QuoteColumnId } from './QuoteListControls'
-import { QuoteWorkflowProgressBar } from './QuoteWorkflowProgressBar'
 import { HighlightedText } from './SearchHighlight'
 
 export { downloadBlob } from './downloadFile'
@@ -53,20 +52,6 @@ export function renderQuoteCell(columnId: QuoteColumnId, quote: QuoteRow, nowMs:
   if (columnId === 'status') return <WorkspaceStatusCell workflow={quote.status} order={quote.orderStatus} />
   if (columnId === 'salesperson') return quote.salesperson ? <PersonBadge person={{ name: quote.salesperson, unionId: quote.salespersonUnionId, avatarUrl: quote.salespersonAvatarUrl }} highlightField="salesperson" /> : <span className="text-[#607078]">未分配</span>
   if (columnId === 'quoter') return quote.quoter ? <PersonBadge person={{ name: quote.quoter, unionId: quote.quoterUnionId, avatarUrl: quote.quoterAvatarUrl }} highlightField="quoter" /> : <span className="text-[#607078]">未分配</span>
-  if (columnId === 'progress') return (
-    <QuoteWorkflowProgressBar
-      status={quote.status}
-      submittedAt={quote.submittedAt}
-      reviewSubmittedAt={quote.reviewSubmittedAt}
-      approvedAt={quote.approvedAt}
-      returnedAt={quote.returnedAt}
-      createdBy={{ name: quote.salesperson, unionId: quote.salespersonUnionId, avatarUrl: quote.salespersonAvatarUrl }}
-      submittedBy={{ name: quote.submittedByName, unionId: quote.submittedByUnionId, avatarUrl: quote.submittedByAvatarUrl }}
-      approvedBy={{ name: quote.approvedByName, unionId: quote.approvedByUnionId, avatarUrl: quote.approvedByAvatarUrl }}
-      returnedBy={{ name: quote.returnedByName, unionId: quote.returnedByUnionId, avatarUrl: quote.returnedByAvatarUrl }}
-      quoter={{ name: quote.quoter, unionId: quote.quoterUnionId, avatarUrl: quote.quoterAvatarUrl }}
-    />
-  )
   if (columnId === 'submittedAt') return <span className="whitespace-nowrap">{formatBeijingDateTime(quote.submittedAt) || '—'}</span>
   if (columnId === 'reviewSubmittedAt') return <span className="whitespace-nowrap">{formatBeijingDateTime(quote.reviewSubmittedAt) || '—'}</span>
   if (columnId === 'approvedAt') return <span className="whitespace-nowrap">{formatBeijingDateTime(quote.approvedAt) || '未通过'}</span>

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { cell, fixture } from './production-table-fixture'
+import { WPS_HELPER_VERSION } from '../web/src/productionWpsOriginalImages'
 
 test.setTimeout(120_000)
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEUlEQVR4nGMQqc/8D8IMMAYAQggH7Q4qcOUAAAAASUVORK5CYII='
@@ -24,7 +25,7 @@ async function helper(page: Page, options: { failure: Failure }) {
     const path = new URL(route.request().url()).pathname
     calls.push(path)
     const headers = { 'Access-Control-Allow-Origin': new URL(page.url()).origin }
-    if (path === '/health') return route.fulfill({ headers, json: { app: 'aibj-wps-images', version: '1.2.0' } })
+    if (path === '/health') return route.fulfill({ headers, json: { app: 'aibj-wps-images', version: WPS_HELPER_VERSION } })
     if (path === '/session') return route.fulfill({ headers, json: { token } })
     if (path !== '/images') return route.fulfill({ headers, status: 404, json: {} })
     if (options.failure === 'rejected') return route.fulfill({ headers, status: 422, json: { error: contentError } })

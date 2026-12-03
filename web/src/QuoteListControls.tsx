@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { AlignLeft, CalendarDays, CircleDot, Columns3, Eye, EyeOff, GitBranch, GripVertical, Hash, Image as ImageIcon, RotateCcw, Search, UserRound } from 'lucide-react'
+import { AlignLeft, CalendarDays, CircleDot, Columns3, Eye, EyeOff, GripVertical, Hash, Image as ImageIcon, RotateCcw, Search, UserRound } from 'lucide-react'
 import { formatDecimalText, formatMoneyNumber, parseDecimal } from '../../shared/decimal'
 import { WORKSPACE_COLUMN_HEADER_CHROME, WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH, workspaceColumnHeaderMinWidth } from './WorkspaceListControls'
 import { pinWorkspaceStatusColumn } from './workspaceStatusColumn'
 import { HighlightedText } from './SearchHighlight'
 
-export type QuoteColumnType = 'image' | 'text' | 'number' | 'time' | 'status' | 'person' | 'progress'
-export type QuoteColumnId = 'image' | 'cadImages' | 'materialStyle' | 'sku' | 'legacySystemId' | 'description' | 'customer' | 'status' | 'orderStatus' | 'salesperson' | 'quoter' | 'progress' | 'submittedAt' | 'reviewSubmittedAt' | 'approvedAt' | 'totalWeight' | 'metalPrice' | 'purchaseCost' | 'designFees'
+export type QuoteColumnType = 'image' | 'text' | 'number' | 'time' | 'status' | 'person'
+export type QuoteColumnId = 'image' | 'cadImages' | 'materialStyle' | 'sku' | 'legacySystemId' | 'description' | 'customer' | 'status' | 'orderStatus' | 'salesperson' | 'quoter' | 'submittedAt' | 'reviewSubmittedAt' | 'approvedAt' | 'totalWeight' | 'metalPrice' | 'purchaseCost' | 'designFees'
 
 type QuoteColumn = { id: QuoteColumnId; label: string; type: QuoteColumnType; width: number }
 
@@ -53,7 +53,6 @@ export const quoteTableColumns: QuoteColumn[] = [
   { id: 'customer', label: '客户名称', type: 'text', width: 140 },
   { id: 'salesperson', label: '业务员', type: 'person', width: 128 },
   { id: 'quoter', label: '报价员', type: 'person', width: 128 },
-  { id: 'progress', label: '流程进度', type: 'progress', width: 420 },
   { id: 'submittedAt', label: '创建时间', type: 'time', width: QUOTE_LIST_DATETIME_COLUMN_MIN_WIDTH },
   { id: 'reviewSubmittedAt', label: '业务提交时间', type: 'time', width: 176 },
   { id: 'approvedAt', label: '审核通过时间', type: 'time', width: 176 },
@@ -97,7 +96,6 @@ function iconForColumn(column: QuoteColumn) {
   if (column.type === 'time') return CalendarDays
   if (column.type === 'number') return Hash
   if (column.type === 'status') return CircleDot
-  if (column.type === 'progress') return GitBranch
   if (column.type === 'person') return UserRound
   return AlignLeft
 }

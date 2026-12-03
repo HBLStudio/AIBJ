@@ -1,6 +1,5 @@
 import { quoteTableColumns } from './QuoteListControls'
 import { canFilterQuoteColumn, materialStyleFilterMeta, mergeFilterOptions, type QuoteListColumnFilterMeta, type QuoteListColumnFilterType } from './QuoteListColumnFilter'
-import { QUOTE_PROGRESS_FILTER_FIELDS } from './QuoteProgressFilterMenu'
 import { workspaceStatusFilterLabel } from './workspaceStatusColumn'
 import type { WorkspaceFilterFieldOption } from './workspaceFilterTypes'
 
@@ -15,7 +14,7 @@ export function quoteWorkspaceFilterMeta(serverFields: QuoteListColumnFilterMeta
   const map = new Map(serverFields.map((field) => [field.field, field]))
   map.set('materialStyle', materialStyleFilterMeta(serverFields))
   for (const column of quoteTableColumns) {
-    if (column.id === 'progress' || map.has(column.id) || !canFilterQuoteColumn(column.id)) continue
+    if (map.has(column.id) || !canFilterQuoteColumn(column.id)) continue
     const type: QuoteListColumnFilterType = column.id === 'totalWeight' || column.type === 'status' || column.type === 'person'
       ? 'select'
       : column.type === 'time' ? 'date' : column.type === 'image' ? 'image' : column.type === 'number' ? 'number' : 'text'
@@ -23,17 +22,12 @@ export function quoteWorkspaceFilterMeta(serverFields: QuoteListColumnFilterMeta
   }
   if (!map.has('orderStatus')) map.set('orderStatus', { field: 'orderStatus', type: 'select', options: orderStatusOptions })
   map.set('status', { field: 'status', type: 'select', options: mergeFilterOptions(quoteStatusOptions, map.get('status')?.options ?? []) })
-  for (const item of QUOTE_PROGRESS_FILTER_FIELDS) {
-    if (!map.has(item.field)) map.set(item.field, { field: item.field, type: item.field.endsWith('At') ? 'date' : 'select', options: [] })
-  }
   return map
 }
 
 export function quoteWorkspaceFieldOptions(meta: Map<string, QuoteListColumnFilterMeta>): WorkspaceFilterFieldOption[] {
-  const progressLabels = new Map<string, string>(QUOTE_PROGRESS_FILTER_FIELDS.map((item) => [item.field, item.label]))
   return [...meta.keys()].flatMap((field) => {
-    if (field === 'progress') return []
-    const label = progressLabels.get(field) ?? workspaceStatusFilterLabel(field)
+    const label = workspaceStatusFilterLabel(field)
       ?? quoteTableColumns.find((column) => column.id === field)?.label ?? extraLabels[field]
     // Server query metadata is not a source of user-visible field names.
     if (!label) return []

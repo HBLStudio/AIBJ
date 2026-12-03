@@ -5,7 +5,7 @@ param(
   [switch]$NoShortcut,
   [switch]$NonInteractive,
   [switch]$ConfirmInstall,
-  [ValidateSet('Enabled', 'Disabled')][string]$StartupChoice = 'Disabled',
+  [ValidateSet('Enabled', 'Disabled')][string]$StartupChoice = 'Enabled',
   [switch]$TrustOfficialSite,
   [switch]$TestMode,
   [string]$TestRegistryFile = ''
@@ -27,13 +27,12 @@ try {
   $settings = Read-HelperSettings $destination
   if ($NonInteractive) {
     if (-not $ConfirmInstall) { Write-Output '已取消安装，未更改文件、启动项或菜单。'; exit 0 }
-    $choice = @{ Startup = ($StartupChoice -eq 'Enabled'); Trust = [bool]$TrustOfficialSite }
+    $choice = @{ Trust = [bool]$TrustOfficialSite }
   } else {
     $choice = Show-HelperInstallDialog $isUpdate $settings
     if (-not $choice.Confirmed) { Write-Output '已取消安装，未更改文件、启动项或菜单。'; exit 0 }
   }
   if (-not $isUpdate) {
-    $settings.startAtLogin = $choice.Startup
     if ($choice.Trust) { $settings.trustedOrigins = @($script:HelperOfficialOrigin) }
   }
   $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -67,19 +66,22 @@ try {
   # The dialog may have been open while the running helper saved a trust change.
   $isUpdate = Test-Path -LiteralPath (Get-HelperChild $destination 'settings.json')
   if ($isUpdate) { $settings = Read-HelperSettings $destination }
+  $settings.startAtLogin = $true
+  $payloadExisted = Test-Path -LiteralPath $payload
   $snapshots = @{}
   foreach ($file in $script:HelperRootFiles) {
     $target = Get-HelperChild $destination $file
     $snapshots[$target] = if (Test-Path -LiteralPath $target -PathType Leaf) { [IO.File]::ReadAllBytes($target) } else { $null }
   }
   $previousStartup = Get-HelperStartupValue $context
+  $previousTask = Get-HelperScheduledTaskValue $context
   $menu = Get-HelperMenuDirectory $context
   $menuSnapshots = @{}
   foreach ($name in @('AIBJ图片助手.lnk', '卸载AIBJ图片助手.lnk')) {
     $file = Get-HelperFullPath (Join-Path $menu $name)
     $menuSnapshots[$file] = if (Test-Path -LiteralPath $file) { [IO.File]::ReadAllBytes($file) } else { $null }
   }
-  New-Item -ItemType Directory -Path $destination -Force | Out-Null
+  $startupSynced = $false
   try {
     foreach ($entry in $manifest.files) {
       $target = Get-HelperChild $payload $entry.path
@@ -92,9 +94,10 @@ try {
       if ($seen.ContainsKey($file)) { Copy-Item -LiteralPath (Get-HelperChild $payload $file) -Destination (Get-HelperChild $destination $file) -Force }
     }
     if ($context.TestMode) { Write-HelperJson (Get-HelperChild $destination 'test-context.json') @{ registryFile = $context.RegistryFile } }
-    if (-not $isUpdate) { Write-HelperJson (Get-HelperChild $destination 'settings.json') $settings }
+    Write-HelperJson (Get-HelperChild $destination 'settings.json') $settings
     Write-HelperJson $marker @{ app = 'aibj-wps-images'; installRoot = $destination }
-    Sync-HelperStartup $context $settings.startAtLogin
+    Sync-HelperStartup $context $true
+    $startupSynced = $true
     if (-not $NoShortcut) {
       New-Item -ItemType Directory -Path $menu -Force | Out-Null
       $shell = New-Object -ComObject WScript.Shell
@@ -113,6 +116,7 @@ try {
       }
     }
     Write-HelperJson (Get-HelperChild $destination 'current.json') @{ version = $manifest.version; directory = $relative }
+    if (-not $NoLaunch) { Start-HelperScheduledTask $context }
   } catch {
     $failure = $_
     foreach ($target in $snapshots.Keys) {
@@ -125,11 +129,21 @@ try {
         elseif (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target }
       }
     }
-    Set-HelperStartupValue $context $previousStartup
+    if ($startupSynced) {
+      Set-HelperStartupValue $context $previousStartup
+      if ($context.TestMode) { Set-HelperScheduledTaskValue $context ([bool]$previousTask) }
+      elseif ($previousTask) { Set-HelperScheduledTaskValue $context $true $previousTask }
+      else { Set-HelperScheduledTaskValue $context $false }
+    }
+    if (-not $payloadExisted) {
+      $failedPayload = Get-HelperChild $destination $relative
+      if (Test-Path -LiteralPath $failedPayload -PathType Container) { Remove-Item -LiteralPath $failedPayload -Recurse -Force }
+      $versions = Get-HelperChild $destination 'versions'
+      if ((Test-Path -LiteralPath $versions -PathType Container) -and -not (Get-ChildItem -LiteralPath $versions -Force | Select-Object -First 1)) { Remove-Item -LiteralPath $versions }
+    }
     throw $failure
   }
-  Write-Output '图片助手已安装到当前用户目录。开机后台启动与网站信任按确认选择生效；更新保留原选择。'
-  if (-not $NoLaunch) { & (Join-Path $destination 'Start-AIBJWpsImageHelper.ps1') -Background }
+  Write-Output '图片助手已安装到当前用户目录。开机后台启动为必备设置；网站信任按确认选择生效，更新保留原网站信任。'
   if (-not $NonInteractive) {
     $progress.Dispose(); $progress = $null
     [Windows.Forms.MessageBox]::Show('图片助手已准备好。请返回网页检查连接，再重新复制WPS图片区域并粘贴。', '安装完成', 'OK', 'Information') | Out-Null
