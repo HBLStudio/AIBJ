@@ -8,6 +8,10 @@ export type DbTiming = {
   phase: 'wait' | 'execute'
   durationMs: number
   ok: boolean
+  poolTotal?: number
+  poolIdle?: number
+  poolWaiting?: number
+  poolMax?: number
   fingerprint?: string
   operation?: string
   requestId?: string
@@ -96,7 +100,11 @@ export function instrumentDbPool(pool: Pool, options: Options = {}) {
     const context = currentRequestContext()
     const query = queryMetadata.getStore()
     const done = (ok: boolean, client?: PoolClient) => {
-      record({ phase: 'wait', durationMs: performance.now() - started, ok, ...query, ...context })
+      record({
+        phase: 'wait', durationMs: performance.now() - started, ok,
+        poolTotal: pool.totalCount, poolIdle: pool.idleCount, poolWaiting: pool.waitingCount, poolMax: pool.options.max,
+        ...query, ...context,
+      })
       if (client) wrapClient(client)
     }
     const callback = args[0]

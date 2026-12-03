@@ -7,6 +7,7 @@ import { formatBeijingDateTime } from './dateTime'
 import { downloadBlob } from './downloadFile'
 import { readableApiError } from './errorMessages'
 import { useNewQuoteDialogFocus } from './useNewQuoteDialogFocus'
+import { CONTRACT_PENDING_CHANGE_LABEL } from '../../shared/contract-export-access'
 
 type ContractHistory = {
   approvals: Array<{
@@ -43,7 +44,8 @@ function displayActor(value: string | null) {
 }
 
 function displayStatus(value: string | null) {
-  return value?.trim() || '未下发'
+  const status = value?.trim() || '未下发'
+  return status === '已撤回' ? CONTRACT_PENDING_CHANGE_LABEL : status
 }
 
 function displayAmount(value: string | null, places = 2) {

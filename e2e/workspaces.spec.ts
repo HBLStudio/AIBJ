@@ -2332,7 +2332,7 @@ test('contract list treats empty status as 未下发 and empty labor type as 原
   await expect(page.locator('table').getByText('未下发')).toBeVisible()
 })
 
-test('contract list shows 已撤回 status card and withdrawn row mark', async ({ page }) => {
+test('contract list shows 待提交变更 status card and withdrawn row mark', async ({ page }) => {
   await page.route('**/api/auth/me', async (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -2363,8 +2363,8 @@ test('contract list shows 已撤回 status card and withdrawn row mark', async (
   })
   await page.goto('/supplier-contracts')
   await expect(page.getByText('SKU-WITHDRAWN-CONTRACT')).toBeVisible()
-  await expect(page.getByRole('button', { name: /已撤回/ })).toContainText('1')
-  await expect(page.locator('table').getByText('已撤回')).toBeVisible()
+  await expect(page.getByRole('button', { name: /待提交变更/ })).toContainText('1')
+  await expect(page.locator('table').getByText('待提交变更')).toBeVisible()
   await expect(page.locator('tbody tr').filter({ hasText: 'SKU-WITHDRAWN-CONTRACT' })).toHaveAttribute('data-withdrawn', 'true')
 })
 

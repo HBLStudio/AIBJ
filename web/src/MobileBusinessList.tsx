@@ -6,13 +6,14 @@ import { StatusBadge } from './StatusBadge'
 import { UiButton } from './UiButton'
 import { QuoteCreateDialog } from './QuoteCreateDialog'
 import type { QuoteRow } from './quoteTypes'
-import type { ContractListRecord } from './contractTypes'
+import { displayContractStatus, type ContractListRecord } from './contractTypes'
 import type { LaborListRecord } from './laborTypes'
 import { useMobileWorkspaceListData } from './useMobileWorkspaceListData'
 import { withWorkspaceRecordScope } from './workspaceRecordScope'
 import { useWorkspaceSearch } from './useWorkspaceSearch'
 import { HighlightedText, SearchHighlightProvider } from './SearchHighlight'
 import { normalizeWorkspaceSearchScope, workspaceSearchScopeOptions } from '../../shared/workspace-search'
+import { CONTRACT_PENDING_CHANGE_LABEL } from '../../shared/contract-export-access'
 
 type MobileWorkspace = 'quotation' | 'labor' | 'contract'
 type MobileRecord = QuoteRow | LaborListRecord | ContractListRecord
@@ -36,7 +37,7 @@ const workspaceConfig: Record<MobileWorkspace, { title: string; searchPlaceholde
     title: '合同下单',
     searchPlaceholder: '搜记录、SKU、供应商',
     empty: '当前没有符合条件的合同记录。',
-    statuses: [{ value: '', label: '全部' }, { value: '未下发', label: '未下发' }, { value: '已下发', label: '已下发' }, { value: '已变更', label: '已变更' }, { value: '已撤回', label: '已撤回' }],
+    statuses: [{ value: '', label: '全部' }, { value: '未下发', label: '未下发' }, { value: '已下发', label: '已下发' }, { value: '已变更', label: '已变更未下发' }, { value: '已变更已下发', label: '已变更已下发' }, { value: '已撤回', label: CONTRACT_PENDING_CHANGE_LABEL }, { value: '已作废', label: '已作废' }],
     endpoint: '/api/supplier-contracts',
   },
 }
@@ -143,7 +144,9 @@ function recordImage(record: MobileRecord) { return 'image' in record && typeof 
 
 function recordStatus(workspace: MobileWorkspace, record: MobileRecord) {
   if (workspace === 'quotation') return (record as QuoteRow).status
-  return workspace === 'labor' ? (record as LaborListRecord).laborStatus : (record as ContractListRecord).contractStatus
+  if (workspace === 'labor') return (record as LaborListRecord).laborStatus
+  const status = (record as ContractListRecord).contractStatus
+  return status === '已撤回' || status === '已变更' ? displayContractStatus(status) : status
 }
 
 function recordMeta(workspace: MobileWorkspace, record: MobileRecord): Array<{ label: string; value: string; field?: string }> {

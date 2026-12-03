@@ -95,12 +95,65 @@ async function fixture(t: test.TestContext, logger = false) {
   return { db, pool, app, assign, get, config }
 }
 
+test('real contract list reclassifies issued contracts with change evidence and keeps pending changes separate', isolated, async t => {
+  const { db, assign, get } = await fixture(t)
+  await assign('buyer', 'purchaser')
+  const statuses = ['已变更', '已下发', '已下发', '已下发', '已下发', '已撤回', '已作废', '未下发', '已下发', '已下发']
+  for (const [index, status] of statuses.entries()) {
+    await db.query(`INSERT INTO production_quotes (id, feishu_record_id, payload, labor_status, contract_status,
+        source_base_token, source_table_id, purchaser_union_id, sync_status, source_revision)
+      VALUES ($1, $2, $3, $4, $5, 'scope-base', 'scope-table', $6, 'synced', 1)`,
+    [uuid(400 + index), `recCategory${index}`, { fields: { SKU: `CATEGORYCASE${index}` } }, status === '已撤回' ? '老板审核' : '审核通过', status, index === 8 ? 'other-admin' : 'buyer'])
+    await db.query(`INSERT INTO labor_fee_confirmations (id, production_quote_id, snapshot, version, sync_status)
+      VALUES ($1, $2, '{}', 1, 'synced')`, [uuid(500 + index), uuid(400 + index)])
+    await db.query(`INSERT INTO supplier_contracts (id, production_quote_id, payload, status, supplier_name)
+      VALUES ($1, $2, '{}', $3, '测试供应商')`, [uuid(600 + index), uuid(400 + index), status])
+  }
+  for (const index of [1, 4, 6]) {
+    await db.query(`INSERT INTO contract_export_items (export_id, contract_id, production_quote_id, previous_status, next_status)
+      VALUES ($1, $2, $3, $4, '已下发')`, [uuid(700), uuid(600 + index), uuid(400 + index), index === 4 ? '未下发' : '已变更'])
+  }
+  for (const index of [2, 5, 7, 8, 9]) {
+    await db.query(`INSERT INTO labor_save_records (labor_fee_confirmation_id, action, version, before_value, after_value)
+      VALUES ($1, 'labor.fields.save', 1, $2, $3)`, [uuid(500 + index), { confirmation: { 最终版费: '10' } }, { confirmation: { 最终版费: index === 9 ? '10' : '0' } }])
+  }
+  await db.query(`INSERT INTO audit_logs (entity_type, entity_id, action, before_value, after_value, source)
+    VALUES ('labor_fee_confirmation', $1, 'labor.approve', '{}', '{"contractStatus":"已变更"}', 'local')`, [uuid(503)])
+
+  const read = async (filters: Record<string, string> = {}) => {
+    const params = new URLSearchParams({ query: 'CATEGORYCASE', searchScope: 'sku', ...filters })
+    const response = await get(`/api/supplier-contracts?${params}`, 'buyer')
+    assert.equal(response.statusCode, 200, response.body)
+    return response.json()
+  }
+  const all = await read({ sortField: 'contractStatus', sortDirection: 'asc' })
+  assert.deepEqual(all.summary.byStatus, { 已变更: 1, 已变更已下发: 3, 已下发: 2, 已撤回: 1, 已作废: 1, 未下发: 1 })
+  assert.equal(all.summary.byCategory.changed, all.summary.byStatus.已变更 + all.summary.byStatus.已变更已下发)
+  const rows = new Map<string, string>(all.records.map((record: { id: string; contractStatus: string }) => [record.id, record.contractStatus]))
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(index => rows.get(uuid(600 + index))),
+    ['已变更', '已变更已下发', '已变更已下发', '已变更已下发', '已下发', '已撤回', '已作废', '未下发', undefined, '已下发'])
+  const changed = await read({ category: 'changed' })
+  assert.equal(changed.total, 4)
+  assert.deepEqual(changed.summary.byStatus, { 已变更: 1, 已变更已下发: 3 })
+  const selection = await read({ category: 'changed', idsOnly: '1' })
+  assert.deepEqual([...selection.ids].sort(), [600, 601, 602, 603].map(uuid))
+  for (const value of ['待提交变更', '已撤回', '撤回工费审核', '已变更已下发', '已下发供应商', '合同已变更']) {
+    const result = await read({ columnFilters: JSON.stringify([{ field: 'contractStatus', values: [value] }]) })
+    const expected = value === '已变更已下发' ? [601, 602, 603] : value === '已下发供应商' ? [604, 609] : value === '合同已变更' ? [600] : [605]
+    assert.deepEqual(result.records.map((record: { id: string }) => record.id).sort(), expected.map(uuid), value)
+  }
+  const oldLink = await read({ status: '已撤回' })
+  assert.deepEqual(oldLink.records.map((record: { id: string }) => record.id), [uuid(605)])
+  const saved = await db.query('SELECT contract_status FROM production_quotes WHERE id >= $1 ORDER BY id', [uuid(400)])
+  assert.deepEqual(saved.rows.map(row => row.contract_status), statuses)
+})
+
 test('real contract export and issue routes return Excel and only successful issue changes the list and archive', isolated, async t => {
   const { db, pool, app, assign, get, config } = await fixture(t, true)
   await assign(owner, 'super_admin')
   await db.query(`INSERT INTO permission_policies (role_code, workspace, action_key, effect, is_published)
     VALUES ('super_admin', 'contract', 'contract.export', 'allow', true)`)
-  for (const table of ['reference_records', 'labor_comments', 'labor_comment_attachments', 'quote_comments', 'quote_comment_attachments']) {
+  for (const table of ['reference_records', 'labor_comments', 'labor_comment_attachments', 'quote_comments', 'quote_comment_attachments', 'contract_purchase_batch_counters']) {
     await db.query(`CREATE TEMP TABLE ${table} (LIKE public.${table} INCLUDING DEFAULTS INCLUDING INDEXES)`)
   }
   await db.query(`INSERT INTO reference_records (category, feishu_record_id, payload)
@@ -126,6 +179,7 @@ test('real contract export and issue routes return Excel and only successful iss
     (SELECT jsonb_agg(to_jsonb(pq) ORDER BY id) FROM production_quotes pq) AS quotes,
     (SELECT jsonb_agg(to_jsonb(c) ORDER BY id) FROM supplier_contracts c) AS contracts,
     (SELECT count(*)::int FROM contract_export_items) AS exports,
+    (SELECT jsonb_agg(to_jsonb(counter) ORDER BY batch_date) FROM contract_purchase_batch_counters counter) AS batches,
     (SELECT count(*)::int FROM contract_save_records) AS saves,
     (SELECT count(*)::int FROM audit_logs) AS history`)).rows[0]
   const before = await snapshot()

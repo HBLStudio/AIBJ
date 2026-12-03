@@ -37,6 +37,7 @@ export function workspaceOrderStatusText(order?: string | null) {
   const value = order?.trim()
   if (!value) return '—'
   if (value === '已变更' || value === '合同已变更' || value === '已变更未下发' || value === '已变更已下发') return '合同已变更'
+  if (value === '已撤回' || value === '撤回工费审核') return '撤回工费审核'
   return displayContractStatus(value)
 }
 

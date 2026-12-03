@@ -34,10 +34,10 @@ const actionIcons: Partial<Record<LaborWorkspaceAction, LucideIcon>> = {
 
 const confirmCopy: Partial<Record<LaborWorkspaceAction, { title: string; message: string; confirmLabel: string }>> = {
   withdraw_review: { title: '撤回工费审核', message: '撤回后该工费将回到工费报价处理，可再次编辑后提交。', confirmLabel: '撤回工费审核' },
-  withdraw_approval: { title: '撤回工费审核', message: '撤回后该工费将回到老板审核，合同下单状态改为已撤回；只有老板再次完成工费审核后才能导出下发合同。', confirmLabel: '撤回工费审核' },
+  withdraw_approval: { title: '撤回工费审核', message: '撤回后该工费将回到老板审核，合同下单状态改为待提交变更；只有老板再次完成工费审核后才能导出下发合同。', confirmLabel: '撤回工费审核' },
   return: { title: '工费退回报价', message: '请填写工费退回报价的原因后再继续。', confirmLabel: '工费退回报价' },
   return_to_follower: { title: '工费退回跟单', message: '请填写工费退回跟单的原因后再继续。', confirmLabel: '工费退回跟单' },
-  update_labor: { title: '更新工费', message: '更新工费后，本记录回到报价处理，合同状态先变为已撤回；重新审核通过后，原已下发合同才会变为已变更。', confirmLabel: '更新工费' },
+  update_labor: { title: '更新工费', message: '更新工费后，本记录回到报价处理；重新审核通过后，原已下发合同才会进入「已变更未下发」。', confirmLabel: '更新工费' },
   increase_labor: { title: '涨价工费', message: '将复制当前工费审核记录并新建涨价工费，原记录和合同状态不变。', confirmLabel: '涨价工费' },
 }
 

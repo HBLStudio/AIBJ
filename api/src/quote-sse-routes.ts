@@ -13,8 +13,10 @@ import { registerQuoteListVisibility } from './quote-list-visibility.js'
 import { testRecordScopeError } from './test-record-scope.js'
 
 export async function registerQuoteEventRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
-  const realtimeReadConcurrency = Math.max(1, Math.min(4, config.DB_POOL_MAX - 2))
+  const realtimeReadConcurrency = Math.max(1, Math.min(2, config.DB_POOL_MAX - 2))
   const realtimeReadLimiter = createAsyncTaskLimiter(realtimeReadConcurrency)
+  const permissionReadConcurrency = Math.max(1, Math.min(2, config.DB_POOL_MAX - 2))
+  const permissionReadLimiter = createAsyncTaskLimiter(permissionReadConcurrency)
   app.get<{ Querystring: { scope?: string } }>('/api/quotes/events', async (request, reply) => {
     const session = await getSessionUser(request, config, pool)
     if (!session) return reply.code(401).send({ error: 'unauthenticated' })
@@ -63,17 +65,20 @@ export async function registerQuoteEventRoutes(app: FastifyInstance, config: App
     reply.raw.once('close', cleanup)
     const revalidate = async () => {
       if (closed || reply.raw.writableEnded || reply.raw.destroyed) return false
-      try {
-        const currentSession = await getSessionUser(request, config, pool)
-        if (!currentSession) { cleanup(); return false }
-        const currentScope = await getQuoteScope(pool, currentSession)
-        if (quoteScopeChanged(scope, currentScope)) { cleanup(); return false }
-        return !closed && !reply.raw.writableEnded && !reply.raw.destroyed
-      } catch (error) {
-        request.log.warn({ err: error }, 'Quote SSE permission revalidation failed')
-        cleanup()
-        return false
-      }
+      return permissionReadLimiter.run(async () => {
+        if (closed || reply.raw.writableEnded || reply.raw.destroyed) return false
+        try {
+          const currentSession = await getSessionUser(request, config, pool)
+          if (!currentSession) { cleanup(); return false }
+          const currentScope = await getQuoteScope(pool, currentSession)
+          if (quoteScopeChanged(scope, currentScope)) { cleanup(); return false }
+          return !closed && !reply.raw.writableEnded && !reply.raw.destroyed
+        } catch (error) {
+          request.log.warn({ err: error }, 'Quote SSE permission revalidation failed')
+          cleanup()
+          return false
+        }
+      })
     }
     const send = async (event: QuoteEvent) => {
       if (!await initialized) return
@@ -157,9 +162,10 @@ export async function registerQuoteEventRoutes(app: FastifyInstance, config: App
       heartbeat = setInterval(() => {
         if (!closed && !reply.raw.writableEnded && !reply.raw.destroyed) reply.raw.write(': heartbeat\n\n')
       }, 25_000)
-      permissionCheck = setInterval(() => {
+      permissionCheck = setTimeout(() => {
         void revalidate()
-      }, 25_000)
+        permissionCheck = setInterval(() => { void revalidate() }, 25_000)
+      }, Math.floor(Math.random() * 5_000))
     }
     if (lifecycle.__aibjIsDraining?.()) cleanup()
   })

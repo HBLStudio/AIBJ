@@ -13,7 +13,7 @@ import { workspaceListRowHeight } from './workspaceListDensity'
 import { Ban, CheckCircle2, CircleAlert, Clock3, FileOutput, FileText, History, Send, Undo2, UserRoundX } from 'lucide-react'
 import { UiButton } from './UiButton'
 import { workspaceRefreshMessage } from './workspaceRefreshMessage'
-import { contractExportDenial, normalizeContractStatusFilterValue, type ContractFileOperation } from '../../shared/contract-export-access'
+import { CONTRACT_PENDING_CHANGE_LABEL, contractExportDenial, normalizeContractStatusFilterValue, type ContractFileOperation } from '../../shared/contract-export-access'
 import { ApiError, RequestConnectionError, RequestTimeoutError, requestBlob } from './apiClient'
 import { downloadBlob } from './downloadFile'
 import {
@@ -263,7 +263,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
         { value: '已下发', label: '已下发', count: summary.byStatus.已下发 ?? 0, icon: CheckCircle2 },
         { value: '已变更', label: '已变更未下发', count: summary.byStatus.已变更 ?? 0, icon: Clock3 },
         { value: '已变更已下发', label: '已变更已下发', count: summary.byStatus.已变更已下发 ?? 0, icon: CheckCircle2 },
-        { value: '已撤回', label: '已撤回', count: summary.byStatus.已撤回 ?? 0, icon: Undo2 },
+        { value: '已撤回', label: CONTRACT_PENDING_CHANGE_LABEL, count: summary.byStatus.已撤回 ?? 0, icon: Undo2 },
         { value: '已作废', label: '已作废', count: summary.byStatus.已作废 ?? 0, icon: Ban },
       ]}
     />
