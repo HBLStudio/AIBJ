@@ -56,8 +56,9 @@ function headers(sheet: ExcelJS.Worksheet) {
 
 function assertRenamedHeader(sheet: ExcelJS.Worksheet, source: ExcelJS.Worksheet) {
   const original = headers(source)
-  assert.deepEqual(headers(sheet), [...original.map((header) => header === '备注' ? NOTE_HEADER : header), '匹配码'])
+  assert.deepEqual(headers(sheet), [...original.map((header) => header === '备注' ? NOTE_HEADER : header), '', '匹配码'])
   assert.equal(headers(sheet).includes('备注'), false)
+  assert.equal(sheet.getColumn(sheet.columnCount - 1).hidden, false)
   assert.equal(sheet.getColumn(sheet.columnCount).hidden, true)
   for (let column = 1; column <= source.columnCount; column += 1) {
     assert.equal(sheet.getColumn(column).width, source.getColumn(column).width, `${sheet.name} column ${column}`)
@@ -83,9 +84,11 @@ test('real supplier exports rename P3 on every silver/non-silver and cloned supp
   assert.deepEqual(workbook.worksheets.map((sheet) => sheet.name), ['供应商甲-银', '供应商甲-非银', '供应商乙-银'])
   for (const [index, sheet] of workbook.worksheets.entries()) {
     assertRenamedHeader(sheet, source)
-    assert.equal(sheet.columnCount, 18)
-    assert.equal(sheet.getCell('R3').value, '匹配码')
-    assert.equal(sheet.getColumn('R').hidden, true)
+    assert.equal(sheet.columnCount, 19)
+    assert.equal(sheet.getCell('R3').value, null)
+    assert.equal(sheet.getColumn('R').hidden, false)
+    assert.equal(sheet.getCell('S3').value, '匹配码')
+    assert.equal(sheet.getColumn('S').hidden, true)
     assert.equal(sheet.getCell('P3').value, NOTE_HEADER)
     assert.equal(sheet.getCell('P4').value, '报价供应商备注\n工费供应商备注\n不消耗银库存')
     assert.equal(sheet.getCell('C4').value, ['SKU-1', 'SKU-COPPER', 'SKU-OTHER'][index])

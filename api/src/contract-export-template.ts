@@ -119,7 +119,9 @@ export function ensureHiddenMatchCodeColumn(
     column.numFmt = '@'
     return existing
   }
-  const columnIndex = Math.max(worksheet.columnCount, ...columns.values(), 1) + 1
+  // Keep one completely empty visible spacer column between the contract table
+  // and the hidden match-code column so Ctrl+A / CurrentRegion stops at the table.
+  const columnIndex = Math.max(worksheet.columnCount, ...columns.values(), 1) + 2
   worksheet.getCell(headerRow, columnIndex).value = CONTRACT_EXPORT_MATCH_CODE_HEADER
   const column = worksheet.getColumn(columnIndex)
   column.width = 20
@@ -127,6 +129,25 @@ export function ensureHiddenMatchCodeColumn(
   column.hidden = true
   columns.set(CONTRACT_EXPORT_MATCH_CODE_HEADER, columnIndex)
   return columnIndex
+}
+
+export function isContractExportMatchCodeSpacerColumn(worksheet: ExcelJS.Worksheet, column: number) {
+  if (column < 1 || worksheet.getColumn(column).hidden) return false
+  const nextColumn = column + 1
+  if (nextColumn > worksheet.columnCount || !worksheet.getColumn(nextColumn).hidden) return false
+  let nextHasMatchCodeHeader = false
+  for (let rowNumber = 1; rowNumber <= Math.min(worksheet.rowCount, 5); rowNumber += 1) {
+    if (cellText(worksheet.getRow(rowNumber).getCell(nextColumn).value) === CONTRACT_EXPORT_MATCH_CODE_HEADER) {
+      nextHasMatchCodeHeader = true
+      break
+    }
+  }
+  if (!nextHasMatchCodeHeader) return false
+  for (let rowNumber = 1; rowNumber <= worksheet.rowCount; rowNumber += 1) {
+    const value = worksheet.getRow(rowNumber).getCell(column).value
+    if (value != null && String(value).trim() !== '') return false
+  }
+  return true
 }
 
 export function supplierExportHeaderColumns(worksheet: ExcelJS.Worksheet, headerRow: number) {
@@ -164,10 +185,15 @@ export function contractExportFontSizeForRow(rowNumber: number) {
 
 
 export function applyContractExportFont(worksheet: ExcelJS.Worksheet) {
+  const spacerColumns = new Set<number>()
+  for (let column = 1; column <= worksheet.columnCount; column += 1) {
+    if (isContractExportMatchCodeSpacerColumn(worksheet, column)) spacerColumns.add(column)
+  }
   worksheet.eachRow({ includeEmpty: true }, (row) => {
     const size = contractExportFontSizeForRow(row.number)
     if (row.font) row.font = withContractExportFont(row.font, size)
-    row.eachCell({ includeEmpty: true }, (cell) => {
+    row.eachCell({ includeEmpty: true }, (cell, column) => {
+      if (spacerColumns.has(column)) return
       cell.font = withContractExportFont(cell.font, size)
     })
   })

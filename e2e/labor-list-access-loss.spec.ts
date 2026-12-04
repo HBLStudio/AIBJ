@@ -1,11 +1,20 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mockTestScopes, scopeWorkspaces } from './test-record-scope-fixture'
-import { openWorkspaceFieldFilter } from './workspace-condition-assertions'
 
 const workspace = scopeWorkspaces.find(item => item.key === 'labor')!
 const first = (page: Page) => page.getByRole('checkbox', { name: '选择工费记录 formal-1', exact: true })
 const feedback = (page: Page) => page.getByLabel('工费列表加载反馈')
 test.setTimeout(60_000)
+
+async function openSupplierFilter(page: Page) {
+  const trigger = page.getByRole('button', { name: /^筛选(?:\s|$)/ }).first()
+  await trigger.click()
+  const panel = page.getByRole('dialog', { name: '设置筛选条件' })
+  await panel.getByRole('button', { name: '添加条件', exact: true }).click()
+  await panel.getByRole('button', { name: '第1条筛选字段' }).click()
+  await page.getByRole('option', { name: '供应商', exact: true }).click()
+  return panel
+}
 
 async function fixture(page: Page) {
   const state = await mockTestScopes(page, workspace)
@@ -44,9 +53,11 @@ for (const status of [401, 403]) {
     await refreshed.finished()
     // The same row ID existed before refresh; wait for this response to reach the table.
     await expect(first(page).locator('xpath=ancestor::tr')).toContainText('原资料')
-    const supplierFilter = await openWorkspaceFieldFilter(page, '供应商')
-    await expect(supplierFilter.row.getByRole('checkbox', { name: '仅旧候选' })).toBeVisible()
-    await supplierFilter.panel.getByRole('button', { name: '取消', exact: true }).click()
+    const supplierFilter = await openSupplierFilter(page)
+    await supplierFilter.getByRole('button', { name: '候选值', exact: true }).click()
+    await expect(page.getByRole('listbox', { name: '候选值' }).getByRole('option', { name: '仅旧候选' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
     await page.locator('[data-workspace-table-scroll]').evaluate(element => { element.scrollLeft = 0 })
     reply.status = status
     await page.getByRole('button', { name: '刷新工费列表', exact: true }).click()
@@ -63,9 +74,10 @@ for (const status of [401, 403]) {
       await expect(page.locator('[data-workspace-pagination]')).toHaveCount(0)
       await expect(page.getByText(/已选择 \d+ 条/)).toHaveCount(0)
       await expect(page.getByRole('button', { name: /^测试\s+8$/ })).toHaveCount(0)
-      const clearedCandidates = await openWorkspaceFieldFilter(page, '供应商')
-      await expect(clearedCandidates.panel).not.toContainText('仅旧候选')
-      await clearedCandidates.panel.getByRole('button', { name: '取消', exact: true }).click()
+      const clearedFilter = await openSupplierFilter(page)
+      await expect(clearedFilter.getByRole('textbox', { name: '输入筛选内容' })).toBeVisible()
+      await expect(clearedFilter.getByRole('button', { name: '候选值', exact: true })).toHaveCount(0)
+      await page.keyboard.press('Escape')
     }
     await expect(first(page)).toHaveCount(0)
     await expect(page.getByText(/已选择 \d+ 条/)).toHaveCount(0)

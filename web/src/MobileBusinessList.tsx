@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowRight, CircleAlert, FileText, Gem, Plus, RefreshCw, Search } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router'
 import { LoadingStatus } from './LoadingStatus'
+import { FieldSelect } from './FieldSelect'
 import { StatusBadge } from './StatusBadge'
 import { UiButton } from './UiButton'
 import { QuoteCreateDialog } from './QuoteCreateDialog'
@@ -14,6 +15,9 @@ import { useWorkspaceSearch } from './useWorkspaceSearch'
 import { HighlightedText, SearchHighlightProvider } from './SearchHighlight'
 import { normalizeWorkspaceSearchScope, workspaceSearchScopeOptions } from '../../shared/workspace-search'
 import { CONTRACT_PENDING_CHANGE_LABEL } from '../../shared/contract-export-access'
+import { CONTRACT_LIST_ENDPOINT } from './contractListRequest'
+import { workspaceRefreshMessage } from './workspaceRefreshMessage'
+import { DocumentHistoryButton } from './DocumentHistoryButton'
 
 type MobileWorkspace = 'quotation' | 'labor' | 'contract'
 type MobileRecord = QuoteRow | LaborListRecord | ContractListRecord
@@ -38,7 +42,7 @@ const workspaceConfig: Record<MobileWorkspace, { title: string; searchPlaceholde
     searchPlaceholder: '搜记录、SKU、供应商',
     empty: '当前没有符合条件的合同记录。',
     statuses: [{ value: '', label: '全部' }, { value: '未下发', label: '未下发' }, { value: '已下发', label: '已下发' }, { value: '已变更', label: '已变更未下发' }, { value: '已变更已下发', label: '已变更已下发' }, { value: '已撤回', label: CONTRACT_PENDING_CHANGE_LABEL }, { value: '已作废', label: '已作废' }],
-    endpoint: '/api/supplier-contracts',
+    endpoint: CONTRACT_LIST_ENDPOINT,
   },
 }
 
@@ -89,17 +93,16 @@ export function MobileBusinessList({ workspace, canCreateQuote = false, canViewT
     <div className="sticky top-0 z-10 bg-canvas pb-3">
       <div className="mb-3 flex items-center justify-between gap-3"><h1 className="text-xl font-semibold text-ink">{config.title}</h1><UiButton aria-label={`刷新${config.title}`} icon={RefreshCw} disabled={loading} className="min-h-11" onClick={() => { setPage(1); setReloadKey((value) => value + 1) }}>刷新</UiButton></div>
       {showQuoteCreate && <UiButton variant="primary" icon={Plus} className="mb-3 min-h-11 w-full" onClick={() => setNewQuoteOpen(true)}>新建报价</UiButton>}
-      <div className="flex h-12 min-w-0 items-center gap-1.5 rounded-control border border-border-strong bg-surface px-2.5 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/15">
-        <select aria-label="搜索范围" value={searchScope} onChange={(event) => { setSearchScope(event.target.value); setPage(1) }} className="h-8 max-w-[88px] shrink-0 border-r border-border bg-transparent pr-1.5 text-xs font-medium text-text outline-none">
-          {workspaceSearchScopeOptions(workspace).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
+      <div className="flex h-12 min-w-0 items-center gap-1.5 rounded-control border border-border-strong bg-surface pr-2.5 pl-1 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/15">
+        <FieldSelect ariaLabel="搜索范围" variant="search-scope" includeEmpty={false} value={searchScope} options={workspaceSearchScopeOptions(workspace)} onChange={(value) => { setSearchScope(value); setPage(1) }} />
+        <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-border" />
         <Search size={18} aria-hidden="true" className="shrink-0 text-muted" />
         <input type="search" aria-label={`搜索${config.title}`} value={search.draftQuery} onChange={(event) => search.setDraftQuery(event.target.value)} onCompositionStart={search.onCompositionStart} onCompositionEnd={(event) => search.onCompositionEnd(event.currentTarget.value)} onKeyDown={search.onKeyDown} placeholder={config.searchPlaceholder} className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none" />
       </div>
       {canViewTestRecords && <div role="group" aria-label="资料范围" className="mt-3 grid grid-cols-2 gap-2">{[{ value: '', label: '全部' }, { value: 'test', label: `测试 ${testTotal ?? '—'}` }].map(item => <button key={item.value} type="button" aria-pressed={scope === item.value} onClick={() => changeScope(item.value)} className={`min-h-11 rounded-control px-3 text-sm font-medium ${scope === item.value ? 'bg-brand text-white' : 'border border-border bg-surface text-muted'}`}>{item.label}</button>)}</div>}
       <div className="mt-3 flex gap-2 overflow-x-auto pb-1" aria-label="流程状态">{config.statuses.map((item) => <button key={item.value || 'all'} type="button" aria-pressed={status === item.value} onClick={() => { setStatus(item.value); setPage(1) }} className={`min-h-11 shrink-0 rounded-control px-3 text-sm font-medium ${status === item.value ? 'bg-brand text-white' : 'border border-border bg-surface text-muted hover:border-brand/50 hover:text-brand'}`}>{canViewTestRecords && item.label === '全部' ? '全部流程' : item.label}</button>)}</div>
     </div>
-    {error && <div role="alert" className="mb-3 flex items-start gap-2 rounded-control border border-danger-border bg-danger-surface p-3 text-sm text-danger"><CircleAlert size={17} className="mt-0.5 shrink-0" aria-hidden="true" /><div className="min-w-0 flex-1"><p>{error}</p><UiButton className="mt-2 min-h-11" onClick={() => { setPage(1); setReloadKey((value) => value + 1) }}>重试</UiButton></div></div>}
+    {error && <div role="alert" className="mb-3 flex items-start gap-2 rounded-control border border-danger-border bg-danger-surface p-3 text-sm text-danger"><CircleAlert size={17} className="mt-0.5 shrink-0" aria-hidden="true" /><div className="min-w-0 flex-1"><p>{workspace === 'contract' ? workspaceRefreshMessage(error, records.length > 0) : error}</p><UiButton className="mt-2 min-h-11" onClick={() => { if (workspace !== 'contract' || !records.length) setPage(1); setReloadKey((value) => value + 1) }}>重试</UiButton></div></div>}
     <p role="status" aria-live="polite" className="mb-3 text-xs text-muted">{loading && !records.length ? <LoadingStatus>正在加载{config.title}…</LoadingStatus> : `共 ${total} 条记录`}</p>
     <SearchHighlightProvider query={query} scope={searchScope} module={workspace}>
       <ul aria-label={`${config.title}列表`} aria-busy={loading} className="space-y-3">{records.map((record) => <MobileRecordCard key={recordKey(workspace, record)} workspace={workspace} record={record} onOpen={() => openRecord(record)} />)}</ul>
@@ -115,7 +118,10 @@ function MobileRecordCard({ workspace, record, onOpen }: { workspace: MobileWork
   const title = recordTitle(workspace, record)
   const id = recordKey(workspace, record)
   const status = recordStatus(workspace, record)
-  return <li className="overflow-hidden rounded-panel border border-border bg-surface shadow-card"><button type="button" onClick={onOpen} className="block w-full p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus active:bg-brand-surface"><div className="flex min-w-0 items-start gap-3"><div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-card bg-brand-surface text-brand">{image ? <img src={image} alt="产品图" loading="lazy" decoding="async" className="size-full object-contain" /> : <Gem size={25} aria-hidden="true" />}</div><div className="min-w-0 flex-1"><div className="flex items-start justify-between gap-2"><h2 className="min-w-0 break-words text-base font-semibold leading-6 text-ink"><HighlightedText text={title} field={workspace === 'quotation' ? 'description' : 'sku'} /></h2><ArrowRight size={18} className="mt-1 shrink-0 text-brand" aria-hidden="true" /></div><p className="mt-1 break-all font-mono text-xs text-muted"><HighlightedText text={id} field="recordId" /></p>{status && <div className="mt-2"><StatusBadge status={status}>{status}</StatusBadge></div>}</div></div><dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-xs leading-5 text-muted">{recordMeta(workspace, record).map((item) => <div key={item.label} className="min-w-0"><dt>{item.label}</dt><dd className="truncate text-text" title={item.value}>{item.field && item.value !== '—' ? <HighlightedText text={item.value} field={item.field} /> : (item.value || '—')}</dd></div>)}</dl></button></li>
+  const localId = workspace === 'quotation' ? (record as QuoteRow).localId : (record as LaborListRecord | ContractListRecord).id
+  return <li className="relative overflow-hidden rounded-panel border border-border bg-surface shadow-card"><button type="button" onClick={onOpen} className="block w-full p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus active:bg-brand-surface"><div className="flex min-w-0 items-start gap-3"><div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-card bg-brand-surface text-brand">{image ? <img src={image} alt="产品图" loading="lazy" decoding="async" className="size-full object-contain" /> : <Gem size={25} aria-hidden="true" />}</div><div className="min-w-0 flex-1"><div className="flex items-start justify-between gap-2"><h2 className="min-w-0 break-words text-base font-semibold leading-6 text-ink"><HighlightedText text={title} field={workspace === 'quotation' ? 'description' : 'sku'} /></h2><ArrowRight size={18} className="mt-1 shrink-0 text-brand" aria-hidden="true" /></div><p className="mt-1 break-all font-mono text-xs text-muted"><HighlightedText text={id} field="recordId" /></p>{status && <div className="mt-2"><StatusBadge status={status}>{status}</StatusBadge></div>}</div></div><dl className={`mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-xs leading-5 text-muted ${localId ? 'pr-11' : ''}`}>{recordMeta(workspace, record).map((item) => <div key={item.label} className="min-w-0"><dt>{item.label}</dt><dd className="truncate text-text" title={item.value}>{item.field && item.value !== '—' ? <HighlightedText text={item.value} field={item.field} /> : (item.value || '—')}</dd></div>)}</dl></button>
+    {localId && <div className="absolute right-2 bottom-2"><DocumentHistoryButton touch record={{ kind: workspace, id: localId, businessId: record.businessId ?? null }} historyId={id} /></div>}
+  </li>
 }
 
 function recordKey(workspace: MobileWorkspace, record: MobileRecord) {

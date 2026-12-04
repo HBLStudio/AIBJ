@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { requestJson } from './apiClient'
+import { CONTRACT_LIST_ENDPOINT, contractListErrorMessage, isContractListAccessDenied, requestContractList } from './contractListRequest'
 import { readableApiError } from './errorMessages'
 import { workspaceListSearchParams } from './workspaceListModel'
 
@@ -19,7 +20,12 @@ export function useMobileWorkspaceListData<T extends MobileRecordKey>({
     setPending(true)
     setFailure(null)
     const params = workspaceListSearchParams({ page, pageSize: 20, query, searchScope, status, scope })
-    void requestJson<Record<string, unknown>>(`${endpoint}?${params}`, { signal: controller.signal })
+    const url = `${endpoint}?${params}`
+    const contract = endpoint === CONTRACT_LIST_ENDPOINT
+    const pendingRequest = contract
+      ? requestContractList<Record<string, unknown>>(url, controller.signal)
+      : requestJson<Record<string, unknown>>(url, { signal: controller.signal })
+    void pendingRequest
       .then(payload => {
         if (controller.signal.aborted) return
         const raw = quotation ? payload.quotes : payload.records
@@ -34,7 +40,13 @@ export function useMobileWorkspaceListData<T extends MobileRecordKey>({
         setTestTotal(typeof payload.testTotal === 'number' ? payload.testTotal : undefined)
       })
       .catch(cause => {
-        if (!controller.signal.aborted) setFailure({ key: searchKey, message: readableApiError(cause, `${title}加载失败，请稍后重试。`) })
+        if (controller.signal.aborted) return
+        if (contract && isContractListAccessDenied(cause)) {
+          setData(null)
+          setTestTotal(undefined)
+        }
+        const formatError = contract ? contractListErrorMessage : readableApiError
+        setFailure({ key: searchKey, message: formatError(cause, `${title}加载失败，请稍后重试。`) })
       })
       .finally(() => { if (!controller.signal.aborted) setPending(false) })
     return () => { controller.abort() }

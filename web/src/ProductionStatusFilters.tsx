@@ -1,4 +1,4 @@
-import { CheckCheck, ClipboardList, PackageCheck, RotateCcw, Undo2 } from 'lucide-react'
+import { ClipboardList, PackageCheck, RotateCcw, Undo2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { WorkspaceStatusBar, type WorkspaceStatusTab } from './WorkspaceStatusBar'
 import type { ProductionCategory } from '../../shared/production-workspace-views'
@@ -9,7 +9,6 @@ import type { WorkspaceTestScope } from './useWorkspaceTestScope'
 
 const overviewViews = [
   ['all', '全部', ClipboardList],
-  ['done', '全部已完成', CheckCheck],
   ['inbound', '入库发货', PackageCheck],
   ['returned', '退货', Undo2, 'danger'],
   ['void', '作废', RotateCcw, 'danger'],

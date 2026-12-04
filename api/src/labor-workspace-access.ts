@@ -121,12 +121,14 @@ export const contractProductionOrderJoin = `LEFT JOIN LATERAL (
                     source_quote.feishu_record_id AS production_order_quote_record_id
                FROM production_orders po
                LEFT JOIN quotes source_quote ON source_quote.id = po.quote_id AND source_quote.deleted_at IS NULL
-              WHERE po.deleted_at IS NULL
-                AND (pq.production_order_id = po.id
-                  OR (pq.production_record_id IS NOT NULL AND pq.production_record_id = po.feishu_record_id))
-              ORDER BY CASE WHEN pq.production_order_id = po.id THEN 0 ELSE 1 END,
-                       po.updated_at DESC, po.id DESC
-              LIMIT 1
+              WHERE po.id = COALESCE(
+                (SELECT direct.id FROM production_orders direct
+                  WHERE direct.id = pq.production_order_id AND direct.deleted_at IS NULL),
+                (SELECT fallback.id FROM production_orders fallback
+                  WHERE fallback.feishu_record_id = pq.production_record_id AND fallback.deleted_at IS NULL
+                  ORDER BY fallback.updated_at DESC, fallback.id DESC
+                  LIMIT 1)
+              )
            ) production_order ON true`
 
 export async function getWorkspaceRoles(pool: Pool, session: PermissionSession) {

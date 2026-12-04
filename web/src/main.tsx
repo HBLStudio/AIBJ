@@ -10,11 +10,13 @@ import { OperationCenterProvider } from './OperationCenter'
 import { SessionRecoveryBoundary, SessionRecoveryComplete } from './SessionRecoveryBoundary'
 import { WorkspaceLoading } from './WorkspaceLoading'
 import { installBrowserResourceTimings } from './browserResourceTiming'
+import { watchForSignOut } from './authSignOut'
 
 const LegacyRecordPage = lazy(() => import('./LegacyRecordPage'))
 
 installNumberInputKeyboardOnly()
 installBrowserResourceTimings()
+watchForSignOut()
 
 const router = createBrowserRouter([{
   path: '*',

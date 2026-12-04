@@ -64,7 +64,7 @@ export function ContractReadOnlyTable({ records, fields, columns, viewport, froz
             <td data-production-actions style={{ position: 'sticky', right: 0, zIndex: 5 }} className={`${withdrawnListRowTone({ withdrawn, selected }).action} border-l border-[#edf1f2] px-2 text-center align-middle`}>
               <div className="flex items-center justify-center gap-1">
                 <button type="button" aria-label={`查看合同详情 ${label}`} title="查看详情" onClick={() => onOpenDetail(record)} className="inline-grid size-8 shrink-0 place-items-center rounded-md text-[#52666d] hover:bg-[#e8f5f1] hover:text-[#087f68] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]"><Eye size={16} /></button>
-                <button type="button" aria-label={`查看合同历史 ${label}`} title="查看历史" onClick={() => onHistory(record)} className="inline-grid size-8 shrink-0 place-items-center rounded-md text-[#52666d] hover:bg-[#e8f5f1] hover:text-[#087f68] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]"><History size={16} /></button>
+                <button type="button" aria-label={`查看合同历史 ${label}`} title="查看历史记录与单据关系" onClick={() => onHistory(record)} className="inline-grid size-8 shrink-0 place-items-center rounded-md text-[#52666d] hover:bg-[#e8f5f1] hover:text-[#087f68] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]"><History size={16} /></button>
               </div>
             </td>
           </tr>

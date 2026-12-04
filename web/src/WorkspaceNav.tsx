@@ -5,7 +5,7 @@ const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible
 
 function navLinkClass(active: boolean) {
   return `inline-flex h-9 shrink-0 items-center rounded-md px-2.5 text-sm font-semibold transition ${
-    active ? 'bg-brand-surface text-brand-ink' : 'text-text hover:bg-surface hover:text-brand-ink'
+    active ? 'bg-brand-deep text-white underline decoration-brand-accent decoration-2 underline-offset-4' : 'text-text hover:bg-surface hover:text-brand-ink'
   } ${focusRing}`
 }
 

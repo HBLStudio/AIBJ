@@ -73,19 +73,25 @@ test('mixed export produces one supplier-contract workbook with separate sheets'
   const accessorySheet = workbook.getWorksheet('易发配件')!
   const goldSheet = workbook.getWorksheet('金货')!
   assert.equal(supplierSheet.getCell('C4').value, 'SUPPLIER-SKU')
-  assert.equal(supplierSheet.getCell('R3').value, '匹配码')
-  assert.equal(supplierSheet.getCell('R4').value, 'HT202612030001')
-  assert.equal(supplierSheet.getColumn('R').hidden, true)
+  assert.equal(supplierSheet.getCell('R3').value, null)
+  assert.equal(supplierSheet.getColumn('R').hidden, false)
+  assert.equal(supplierSheet.getCell('S3').value, '匹配码')
+  assert.equal(supplierSheet.getCell('S4').value, 'HT202612030001')
+  assert.equal(supplierSheet.getColumn('S').hidden, true)
   assert.equal(supplierSheet.pageSetup.printArea, 'A1:Q5')
   assert.equal(accessorySheet.getCell('D4').value, 'PURCHASE-SKU')
-  assert.equal(accessorySheet.getCell('M3').value, '匹配码')
-  assert.equal(accessorySheet.getCell('M4').value, 'HT202612030002')
-  assert.equal(accessorySheet.getColumn('M').hidden, true)
+  assert.equal(accessorySheet.getCell('M3').value, null)
+  assert.equal(accessorySheet.getColumn('M').hidden, false)
+  assert.equal(accessorySheet.getCell('N3').value, '匹配码')
+  assert.equal(accessorySheet.getCell('N4').value, 'HT202612030002')
+  assert.equal(accessorySheet.getColumn('N').hidden, true)
   assert.equal(accessorySheet.pageSetup.printArea, 'A1:J5')
   assert.equal(goldSheet.getCell('D3').value, 'GOLD-SKU')
-  assert.equal(goldSheet.getCell('Q2').value, '匹配码')
-  assert.equal(goldSheet.getCell('Q3').value, 'HT202612030003')
-  assert.equal(goldSheet.getColumn('Q').hidden, true)
+  assert.equal(goldSheet.getCell('Q2').value, null)
+  assert.equal(goldSheet.getColumn('Q').hidden, false)
+  assert.equal(goldSheet.getCell('R2').value, '匹配码')
+  assert.equal(goldSheet.getCell('R3').value, 'HT202612030003')
+  assert.equal(goldSheet.getColumn('R').hidden, true)
   assert.match(goldSheet.pageSetup.printArea ?? '', /^A1:N\d+$/)
   assert.equal(supplierSheet.getImages().length, 1)
   assert.equal(accessorySheet.getImages().length, 1)
@@ -152,6 +158,10 @@ test('mixed export preserves vertical merges, yellow fills, borders, formulas an
   assert.ok(supSecondStart > 5, 'long supplier item should span multiple merged physical rows')
   for (let r = 4; r < supSecondStart; r += 1) {
     for (let col = 1; col <= supplierSheet.columnCount; col += 1) {
+      if (col === supplierSheet.columnCount - 1) {
+        assert.equal(supplierSheet.getCell(r, col).isMerged, false, `supplier spacer row ${r} col ${col} must stay unmerged`)
+        continue
+      }
       assert.equal(supplierSheet.getCell(r, col).master.row, 4, `supplier row ${r} col ${col} must stay merged with row 4`)
     }
   }
@@ -183,6 +193,10 @@ test('mixed export preserves vertical merges, yellow fills, borders, formulas an
     for (let r = startRow; r < endRow; r += 1) {
       for (let col = 1; col <= goldSheet.columnCount; col += 1) {
         const cell = goldSheet.getCell(r, col)
+        if (col === goldSheet.columnCount - 1) {
+          assert.equal(cell.isMerged, false, `gold spacer row ${r} col ${col} must stay unmerged`)
+          continue
+        }
         assert.equal(cell.master.row, startRow, `gold row ${r} col ${col} must stay merged with row ${startRow}`)
       }
       for (const yellowCol of [3, 4, 5, 6]) {

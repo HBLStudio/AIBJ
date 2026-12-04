@@ -1,6 +1,7 @@
 import type ExcelJS from 'exceljs'
 import { contractExportColumnPixels } from './contract-export-images.js'
 import { preserveContractExportRowMerges } from './contract-export-row-merges.js'
+import { isContractExportMatchCodeSpacerColumn } from './contract-export-template.js'
 
 const MAX_ROW_HEIGHT = 409.5
 const VERTICAL_PADDING = 4
@@ -83,6 +84,7 @@ export function fitContractExportDataRow(worksheet: ExcelJS.Worksheet, rowNumber
     // Each item remains one logical cell per column. Only the top-left cell
     // stores a value, so Excel totals do not count the extra physical rows.
     for (let column = 1; column <= columnCount; column += 1) {
+      if (isContractExportMatchCodeSpacerColumn(worksheet, column)) continue
       worksheet.mergeCells(rowNumber, column, rowNumber + rowCount - 1, column)
     }
   }

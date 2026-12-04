@@ -204,7 +204,9 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
        ORDER BY ${outerOrderBy}`,
       listValues,
     )
-    const count = pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM quotes q WHERE ${where}`, values)
+    const categoryCount = status?.startsWith('__')
+      ? pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM quotes q WHERE ${where}`, values)
+      : null
     const categorySummary = pool.query<Record<string, unknown> & { status_counts?: Record<string, string> }>(quoteCategorySummarySql(summaryWhere, true), summaryValues)
     const columnFilterFields = loadSelectColumnFilterFields(pool, {
       fromSql: 'quotes q',
@@ -217,9 +219,10 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
     const testCount = canViewTestRecords(session.unionId)
       ? pool.query<{ test_total: string }>(`SELECT COUNT(*)::text AS test_total FROM quotes q WHERE ${testCountConditions.join(' AND ')}`, testCountValues)
       : Promise.resolve(null)
-    const [rows, totalResult, categorySummaryResult, filterFields, testCountResult] = await Promise.all([list, count, categorySummary, columnFilterFields, testCount])
+    const [rows, totalResult, categorySummaryResult, filterFields, testCountResult] = await Promise.all([list, categoryCount, categorySummary, columnFilterFields, testCount])
     const summaryByCategory = categorySummaryResult.rows[0] ?? {}
     const summaryByStatus = Object.fromEntries(Object.entries(summaryByCategory.status_counts ?? {}).map(([status, total]) => [status, Number(total)]))
+    const all = Number(summaryByCategory.all ?? Object.values(summaryByStatus).reduce((sum, value) => sum + value, 0))
       // Pricing inputs are read-only for sales users, but must remain visible
       // in the list just as they are on the quote detail page.
       const canViewSensitive = true
@@ -228,7 +231,7 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
         canCopy: quoteCanCopy(scope, row),
         canDelete: quoteCanDelete(scope, row),
       }))
-      const total = Number(totalResult.rows[0]?.total ?? 0)
+      const total = totalResult ? Number(totalResult.rows[0]?.total ?? 0) : status ? summaryByStatus[status] ?? 0 : all
       visibilityRead.finish(rows.rows.map(row => ({ localId: row.id, recordId: row.feishu_record_id ?? undefined })))
       return {
         quotes: mappedQuotes,
@@ -238,7 +241,7 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
         pageSize,
         nextCursor: null,
         summary: {
-          all: Number(summaryByCategory.all ?? Object.values(summaryByStatus).reduce((sum, value) => sum + value, 0)),
+          all,
           recognizing: Number(summaryByCategory.recognizing ?? 0),
           sent: Number(summaryByCategory.sent ?? 0),
           legacyImport: Number(summaryByCategory.legacy_import ?? 0),

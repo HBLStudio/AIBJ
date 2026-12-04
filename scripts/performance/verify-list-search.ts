@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import type { Pool } from 'pg'
 import { loadListFacetCounts } from '../../api/src/list-facet-counts.js'
 import { conditionalCountsSql } from '../../api/src/list-conditional-counts.js'
-import { laborCategorySql, laborFromSql, contractFromSql } from '../../api/src/labor-list-query.js'
+import { laborCategorySql, laborFromSql, contractFromSql, payloadFieldTextSql } from '../../api/src/labor-list-query.js'
 import { effectiveContractStatusSql, CONTRACT_WORKSPACE_VISIBLE_SQL } from '../../api/src/labor-workspace-access.js'
 import { contractChangedSql, contractUnassignedPurchaserSql } from '../../api/src/contract-list-category.js'
 import { productionListFromSqlFor } from '../../api/src/production-order-list-query.js'
@@ -11,7 +11,18 @@ import { quoteCategorySummarySql } from '../../api/src/related-order-status.js'
 
 /** Compare the optimized aggregates against independent original queries in real PostgreSQL. */
 export async function verifyListSearchCounts(pool: Pool) {
-  let checks = 0
+  const fieldCases = [
+    [{}, null], [{ fields: { SKU: null } }, null], [{ fields: { SKU: '' } }, ''],
+    [{ fields: { SKU: 0 } }, '0'], [{ fields: { SKU: '0' } }, '0'],
+    [{ fields: { SKU: [0] } }, '0'], [{ fields: { SKU: [{ text: '合成款号' }] } }, '合成款号'],
+    [{ fields: { SKU: { '0': { text: '历史款号' } } } }, '历史款号'],
+    [{ fields: { SKU: [] } }, null], [{ fields: { SKU: false } }, null],
+  ] as const
+  const fields = await pool.query(`SELECT ${payloadFieldTextSql('fixture.payload', 'SKU')} AS value
+    FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS fixture(payload, position)
+    ORDER BY fixture.position`, [JSON.stringify(fieldCases.map(([payload]) => payload))])
+  assert.deepEqual(fields.rows.map(row => row.value), fieldCases.map(([, value]) => value))
+  let checks = fieldCases.length
   for (const kind of ['labor', 'contract'] as const) {
     const fromSql = kind === 'labor' ? laborFromSql : contractFromSql
     const statusSql = kind === 'labor' ? 'pq.labor_status' : effectiveContractStatusSql

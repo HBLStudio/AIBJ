@@ -24,12 +24,20 @@ test('mobile header opens a permission-scoped workspace drawer without horizonta
   for (const width of [320, 375, 390, 430]) {
     await page.setViewportSize({ width, height: 844 })
     await page.goto('/quotes')
-    await expect(page.getByRole('button', { name: '打开工作台导航' })).toBeVisible()
+    const compactNav = page.getByRole('button', { name: '打开工作台导航' })
+    await expect(compactNav).toBeVisible()
+    await expect(compactNav).toHaveText('珠宝报价')
+    const identitySwitcher = page.getByRole('button', { name: '身份切换' })
+    await expect(identitySwitcher).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('button', { name: '通知', exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('button', { name: '查看完整身份' })).toBeInViewport({ ratio: 1 })
+    const navBounds = (await compactNav.boundingBox())!
+    expect(navBounds.x + navBounds.width).toBeLessThan((await identitySwitcher.boundingBox())!.x)
     await expect(page.getByRole('button', { name: /移动端测试戒指/ })).toBeVisible()
     await expect(page.getByRole('navigation', { name: '业务工作台' }).first()).toBeHidden()
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
-    await page.getByRole('button', { name: '打开工作台导航' }).click()
+    await compactNav.click()
     const drawer = page.getByRole('dialog', { name: '工作台导航' })
     await expect(drawer).toBeVisible()
     await expect(drawer.getByRole('navigation', { name: '业务工作台' }).getByRole('link')).toHaveText(['珠宝报价', '生产数据', '工费审核', '合同下单'])
@@ -37,6 +45,13 @@ test('mobile header opens a permission-scoped workspace drawer without horizonta
     await expect(drawer.getByRole('link', { name: /珠宝报价/ })).toHaveAttribute('aria-current', 'page')
     await page.keyboard.press('Escape')
     await expect(drawer).toHaveCount(0)
+    await compactNav.click()
+    await drawer.getByRole('link', { name: '合同下单', exact: true }).click()
+    await expect(drawer).toHaveCount(0)
+    await expect(compactNav).toHaveText('合同下单')
+    await expect(page.getByRole('button', { name: /CONTRACT-MOBILE-001/ })).toBeVisible()
+    await page.goBack()
+    await expect(compactNav).toHaveText('珠宝报价')
   }
 
   for (const item of [

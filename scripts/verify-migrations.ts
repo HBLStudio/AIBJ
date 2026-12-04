@@ -1,8 +1,10 @@
 import '../shared/load-env.js'
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { readdir, readFile } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import { Client } from 'pg'
 import { PRODUCTION_WORKFLOW_STATUSES } from '../shared/production-order-workflow.js'
 
@@ -12,22 +14,39 @@ const client = new Client({ connectionString: process.env.DATABASE_URL })
 const schema = `aibj_migration_probe_${randomUUID().replaceAll('-', '')}`
 const migrationDirectory = path.resolve('db/migrations')
 const migrationNames = (await readdir(migrationDirectory)).filter((name) => name.endsWith('.sql')).sort()
+const runMigrations = () => promisify(execFile)(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], {
+  env: { ...process.env, NODE_ENV: 'test', AIBJ_MIGRATION_SCHEMA: schema, AIBJ_ALLOW_DESTRUCTIVE_MIGRATIONS: '0' },
+  timeout: 150_000,
+  windowsHide: true,
+})
 
 try {
   await client.connect()
   await client.query(`CREATE SCHEMA "${schema}"`)
   await client.query(`SET search_path TO "${schema}", public`)
-  for (const name of migrationNames) {
-    const sql = await readFile(path.join(migrationDirectory, name), 'utf8')
-    await client.query('BEGIN')
-    try {
-      await client.query(sql)
-      await client.query('COMMIT')
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw new Error(`migration ${name} failed in isolated schema`, { cause: error })
-    }
-  }
+  await runMigrations()
+
+  const relationshipMigration = '143_document_relationship_indexes.sql'
+  const readRelationshipIndexes = async () => (await client.query<{ name: string; oid: string; valid: boolean }>(
+    `SELECT index_table.relname AS name, index_table.oid::text AS oid, pg_index.indisvalid AS valid
+       FROM pg_index JOIN pg_class index_table ON index_table.oid = pg_index.indexrelid
+      WHERE index_table.relnamespace = $1::regnamespace AND index_table.relname LIKE '%relationship%'
+      ORDER BY index_table.relname`,
+    [schema],
+  )).rows
+  const initialIndexes = await readRelationshipIndexes()
+  assert.equal(initialIndexes.length, 7)
+  assert.ok(initialIndexes.every(({ valid }) => valid))
+  await client.query(`DROP INDEX "${schema}".quote_sync_applied_relationship_target_idx`)
+  await client.query('DELETE FROM schema_migrations WHERE name = $1', [relationshipMigration])
+  await runMigrations()
+  const repairedIndexes = await readRelationshipIndexes()
+  assert.equal(repairedIndexes.length, 7)
+  assert.ok(repairedIndexes.every(({ valid }) => valid))
+  const retainedIndexes = (rows: typeof initialIndexes) => rows.filter(({ name }) => name !== 'quote_sync_applied_relationship_target_idx')
+  assert.deepEqual(retainedIndexes(repairedIndexes), retainedIndexes(initialIndexes))
+  const ledger = await client.query('SELECT name FROM schema_migrations ORDER BY name')
+  assert.deepEqual(ledger.rows.map(({ name }) => name), migrationNames)
 
   const requiredIndexes = ['audit_logs_entity_idx', 'quote_save_records_quote_created_idx', 'labor_save_records_labor_created_idx', 'contract_save_records_contract_created_idx', 'jobs_dead_letter_review_idx', 'production_quotes_related_quote_status_idx', 'production_quotes_production_order_status_idx', 'production_quotes_production_record_status_idx', 'quote_calculations_latest_by_quote_idx', 'quotes_owner_id_active_idx', 'quotes_salesperson_union_id_active_idx', 'quotes_quoter_union_id_active_idx', 'quotes_test_record_owner_idx', 'production_orders_test_record_owner_idx', 'production_quotes_test_record_owner_idx', 'labor_fee_confirmations_pq_id_idx', 'supplier_contracts_pq_id_idx', 'production_quotes_order_id_all_idx', 'production_quotes_record_id_all_idx', 'quotes_style_expr_idx', 'quotes_recognizing_active_idx', 'quotes_legacy_import_active_idx', 'production_orders_created_active_idx', 'audit_logs_production_push_idx', 'audit_logs_labor_submit_review_idx', 'audit_logs_labor_approve_idx', 'audit_logs_contract_entry_order_idx', 'audit_logs_contract_export_idx']
   const indexResult = await client.query<{ indexname: string; indexdef: string }>(

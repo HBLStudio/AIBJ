@@ -21,6 +21,9 @@ import { isQuoteRecognizing, QUOTE_RECOGNITION_BLOCKED_MESSAGE, quoteListRowTone
 import { renderQuoteCell } from './quoteWorkspaceUi'
 import { quoteIsUrgent } from '../../shared/quote-urgent'
 import { urgentListAccentClass } from './workspaceUrgentRow'
+import { DocumentHistoryButton } from './DocumentHistoryButton'
+
+export const quoteActionsWidth = (includeWorkflowActions: boolean) => includeWorkflowActions ? 156 : 52
 
 export function QuoteWorkspaceTable({
   tableRef,
@@ -89,7 +92,7 @@ export function QuoteWorkspaceTable({
     rowHeight,
     pageVerticalScroll,
   })
-  const quoteColSpan = 2 + visibleColumns.length + (showQuoteActions ? 1 : 0)
+  const quoteColSpan = 3 + visibleColumns.length
   return (
     <>
       <WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={pageVerticalScroll} onScroll={onTableScroll}>
@@ -98,7 +101,7 @@ export function QuoteWorkspaceTable({
             <col style={{ width: 44 }} />
             <col style={{ width: 52 }} />
             {visibleColumns.map((columnId) => <col key={columnId} style={{ width: quoteTableColumns.find((column) => column.id === columnId)?.width }} />)}
-            {showQuoteActions && <col style={{ width: 96 }} />}
+            <col style={{ width: quoteActionsWidth(showQuoteActions) }} />
           </colgroup>
           <WorkspaceTableHead>
               <WorkspaceHeaderCell scope="col" style={workspaceStickyStyle(frozenColumns.lefts.get('__checkbox'))} className={`${workspaceStickyClass({ header: true, last: frozenColumns.lastFrozenId === '__checkbox' })} h-[42px] border-b border-[#dce5e6] px-2 text-center`}>
@@ -119,11 +122,9 @@ export function QuoteWorkspaceTable({
                   </WorkspaceHeaderCell>
                 )
               })}
-              {showQuoteActions && (
                 <WorkspaceHeaderCell scope="col" className="sticky top-0 right-0 z-[5] h-[42px] border-b border-[#dce5e6] bg-[#f8fafb] px-2 text-center text-xs font-[650] text-[#607078] shadow-[-1px_0_0_#dce5e6]">
                   <span className="inline-flex items-center justify-center gap-[5px] whitespace-nowrap"><Eye size={14} aria-hidden="true" className="text-muted" /><span>操作</span></span>
                 </WorkspaceHeaderCell>
-              )}
             </WorkspaceTableHead>
           <tbody>
             {listWindow.topPad > 0 && <tr aria-hidden="true"><td colSpan={quoteColSpan} style={{ height: listWindow.topPad, padding: 0 }} /></tr>}
@@ -160,15 +161,16 @@ export function QuoteWorkspaceTable({
                       </td>
                     )
                   })}
-                  {showQuoteActions && (
                     <td className={`sticky right-0 z-[1] ${workspaceListRowHeightClass(rowHeight)} px-2 py-2 text-right align-middle shadow-[-1px_0_0_#dce5e6] ${actionTone}`}>
                       <div className="inline-flex items-center gap-1">
+                        {quote.localId && detailId && <DocumentHistoryButton record={{ kind: 'quotation', id: quote.localId, businessId: quote.businessId ?? null }} historyId={detailId} />}
+                        {showQuoteActions && <>
                         {canCreateProductionOrder && quote.status === '审核通过' && <button type="button" aria-label="创建生产单" title="创建生产单" onClick={(event) => { event.stopPropagation(); void onOpenProductionOrder(quote) }} className="grid size-8 place-items-center rounded-md text-[#087f68] hover:bg-[#eaf8f3]"><Send size={15} /></button>}
                         {quote.canCopy && <button type="button" aria-label={`复制 ${displayId ?? ''}`} title="复制报价" onClick={(event) => { event.stopPropagation(); if (detailId) void onCopyQuote(detailId) }} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#eaf8f3] hover:text-[#087f68]"><Copy size={15} /></button>}
                         {quote.canDelete && <button type="button" aria-label={`删除 ${displayId ?? ''}`} title="删除报价" onClick={(event) => { event.stopPropagation(); if (detailId) void onDeleteQuote(detailId) }} className="grid size-8 place-items-center rounded-md text-[#a94a36] hover:bg-[#fff7f5]"><Trash2 size={15} /></button>}
+                        </>}
                       </div>
                     </td>
-                  )}
                 </tr>
               )
             })}

@@ -7,7 +7,7 @@ export function AuthUnavailablePage({ error, requestId, onRetry }: { error: stri
   const detailError = visibleError === '登录服务暂不可用，请稍后重试。' ? null : visibleError
 
   return (
-    <main className="grid min-h-screen place-items-center bg-surface-muted px-4 py-8 sm:px-6">
+    <main className="grid min-h-dvh place-items-center bg-brand-canvas px-4 py-8 sm:px-6">
       <section
         aria-labelledby="auth-unavailable-title"
         data-auth-status="unavailable"

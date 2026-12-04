@@ -5,6 +5,7 @@ import { ContractReadOnlyTable } from './ContractReadOnlyTable'
 import { useContractTableColumns } from './useContractTableColumns'
 import { useProductionColumnNavigation } from './useProductionColumnNavigation'
 import { useWorkspaceListRequest } from './useWorkspaceListRequest'
+import { CONTRACT_LIST_ENDPOINT, contractListErrorMessage, isContractListAccessDenied, requestContractList } from './contractListRequest'
 import { useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { openAppRecord } from './openAppTab'
@@ -127,7 +128,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   useResetPageWhenFiltersChange({ query, searchScope, status, category, filters, filterLogic, sorts, sort: sorts[0] ?? null, pageSize }, resetListPage)
 
   const listCursor = !sorts.length && !query.trim() && page > 1 ? pageCursors[page] ?? null : null
-  const listUrl = `/api/supplier-contracts?${workspaceListSearchParams({ page, pageSize, query, searchScope, status, category, scope, filters, filterLogic, sorts, cursor: listCursor })}`
+  const listUrl = `${CONTRACT_LIST_ENDPOINT}?${workspaceListSearchParams({ page, pageSize, query, searchScope, status, category, scope, filters, filterLogic, sorts, cursor: listCursor })}`
   const records = useMemo(() => resultUrl === listUrl ? storedRecords : [], [resultUrl, listUrl, storedRecords])
   const columnFilterFields = useMemo(() => resultUrl === listUrl ? storedColumnFilterFields : [], [resultUrl, listUrl, storedColumnFilterFields])
   const summary = resultUrl === listUrl ? storedSummary : { total: 0, byStatus: {} as Record<string, number>, byCategory: undefined }
@@ -135,7 +136,16 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   useWorkspaceListRequest<QueueResponse>({
     supplierRosterUpdates: true,
     url: listUrl, reloadKey: listReloadKey, setLoading, setError,
+    request: requestContractList,
+    formatError: contractListErrorMessage,
     errorMessage: '合同下单队列暂时不可用，请稍后重试。',
+    onError(reason) {
+      if (!isContractListAccessDenied(reason)) return
+      setResultUrl(null)
+      setSelectedIds(new Set())
+      setTestTotal(undefined)
+      setCanIssueContracts(false)
+    },
     onData(next) {
       setCanIssueContracts(next.canIssueContracts === true)
       setCanViewUnassignedPurchaser(next.canViewUnassignedPurchaser ?? initialCanViewUnassigned)
@@ -292,7 +302,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
       <div className={`${error ? 'mt-4 ' : ''}${listLayout.tableCard}`}><SearchHighlightProvider query={query} scope={searchScope} module="contract"><WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={listPageVerticalScroll} onScroll={onTableScroll}><ContractReadOnlyTable records={records} fields={visibleColumns} columns={columns} viewport={tableRef} frozenColumns={frozenColumns} renderHeaderFilter={renderContractHeaderFilter} selectedIds={selectedIds} page={page} pageSize={pageSize} rowHeight={rowHeight} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="合同记录" disabled={loading || !records.length} workspace="contract" checkboxName="选择当前合同记录" onToggle={headerSelection.cycle} />} onToggle={toggleOne} onClearRows={headerSelection.clear} onOpenDetail={(record) => openDetail(laborRecordKey(record))} onHistory={setHistoryRecord} />{!records.length && !error && <p className="px-4 py-14 text-center text-sm text-[#607078]">{loading ? <LoadingStatus>正在加载合同队列...</LoadingStatus> : '当前没有符合条件的合同记录。'}</p>}</WorkspaceTableScroller></SearchHighlightProvider><WorkspacePagination page={page} pageSize={pageSize} total={total} loading={loading} error={error} onPageChange={setPage} onPageSizeChange={setPageSize} /></div>
     </section>
     </div>
-    {historyRecord && <ContractHistoryDialog recordId={laborRecordKey(historyRecord)} recordLabel={[historyRecord.sku, historyRecord.supplierName].filter(Boolean).join(' · ') || historyRecord.businessId || historyRecord.feishuRecordId || historyRecord.id} onClose={() => setHistoryRecord(null)} />}
+    {historyRecord && <ContractHistoryDialog recordId={laborRecordKey(historyRecord)} recordLabel={[historyRecord.sku, historyRecord.supplierName].filter(Boolean).join(' · ') || historyRecord.businessId || historyRecord.feishuRecordId || historyRecord.id} record={{ kind: 'contract', id: historyRecord.id, businessId: historyRecord.businessId ?? null }} onClose={() => setHistoryRecord(null)} />}
   </>
 }
 

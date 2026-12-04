@@ -375,6 +375,8 @@ pwsh.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\Recover-AIBJ
 
 蓝绿发布**不能**跑独占 `CREATE INDEX`（非 `CONCURRENTLY`）或破坏性 DDL。这类改动必须先进入维护窗口。日常发公网不要走本节。
 
+附加普通索引可使用首行为 `-- online-indexes` 的迁移，由迁移程序在同一迁移锁内逐条执行 `CREATE INDEX CONCURRENTLY`。全部索引有效后才登记该迁移。重试时复用已成功的索引，并在线重建上次中断留下的无效索引。隔离验收应通过实际迁移入口覆盖首次安装和已有库的续跑。
+
 `Enter-AIBJMaintenance.ps1` 是 SOP 里**唯一**允许 `Stop-Process` 的路径，且只针对排空等待后**不再监听**的孤儿进程，使用 `Stop-Process -InputObject`，禁止 `Stop-Process -Id`。Publish / Rollback / Recover / Watch / Exit **禁止** `Stop-Process`。
 
 ### 进入

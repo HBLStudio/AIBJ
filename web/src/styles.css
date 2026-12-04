@@ -13,6 +13,7 @@
   --color-brand-deep: #163128;
   --color-brand-deep-hover: #214d3d;
   --color-brand-accent: #d6fa72;
+  --color-brand-canvas: #f6f5f2;
 
   /* Text */
   --color-ink-strong: #1f3038;
@@ -31,7 +32,7 @@
   --color-warning-surface: #fffaf2;
 
   /* Surfaces & borders */
-  --color-canvas: #f5f7f8;
+  --color-canvas: #f4f3f0;
   --color-surface: #ffffff;
   --color-surface-muted: #f8fafb;
   --color-border: #dce5e6;
@@ -59,7 +60,32 @@ html { background: var(--color-canvas); }
 
 body { margin: 0; min-width: 320px; }
 
-.app-shell-root { min-height: 100%; }
+.app-shell-root {
+  min-height: 100%;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 100% 100%, #e6dfd3, transparent 60%) fixed,
+    var(--color-brand-canvas);
+}
+
+.app-shell-root::before {
+  content: '';
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  z-index: -1;
+  width: min(100vw, 70rem);
+  height: min(62vh, 43rem);
+  background: url('./aibj-jewelry-art.svg') right 60% / cover no-repeat;
+  mask-image: radial-gradient(ellipse at 88% 88%, #000 18%, transparent 73%);
+  opacity: 0.11;
+  pointer-events: none;
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  .app-shell-root { background: var(--color-canvas); }
+  .app-shell-root::before { content: none; }
+}
 
 .app-shell-fill { min-height: 100vh; height: 100vh; }
 

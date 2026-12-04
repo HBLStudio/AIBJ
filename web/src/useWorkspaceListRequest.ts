@@ -7,6 +7,9 @@ export function useWorkspaceListRequest<T>(options: {
   url: string
   reloadKey?: number
   supplierRosterUpdates?: boolean
+  request?: (url: string, signal: AbortSignal) => Promise<T>
+  formatError?: (reason: unknown, fallback: string) => string
+  onError?: (reason: unknown) => void
   onData: (data: T) => void
   setLoading: (loading: boolean) => void
   setError: (error: string | null) => void
@@ -19,14 +22,17 @@ export function useWorkspaceListRequest<T>(options: {
     controller.current?.abort()
     const current = new AbortController()
     controller.current = current
-    const { url, onData, setLoading, setError, errorMessage } = latest.current
+    const { url, onData, setLoading, setError, errorMessage, request, formatError = readableApiError, onError } = latest.current
     setLoading(true)
     setError(null)
     try {
-      const result = await requestJson<T>(url, { signal: current.signal })
+      const result = await (request ? request(url, current.signal) : requestJson<T>(url, { signal: current.signal }))
       if (!current.signal.aborted) onData(result)
     } catch (reason) {
-      if (!current.signal.aborted) setError(readableApiError(reason, errorMessage))
+      if (!current.signal.aborted) {
+        onError?.(reason)
+        setError(formatError(reason, errorMessage))
+      }
     } finally {
       if (!current.signal.aborted) setLoading(false)
     }

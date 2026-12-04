@@ -6,6 +6,7 @@ import { useDataWorkspaceRecordRequests } from './useDataWorkspaceRecordRequests
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { RotateCcw, Search } from 'lucide-react'
+import { FieldSelect } from './FieldSelect'
 import { DataWorkspaceChangeLogPanel, type DataWorkspaceChangeLogFilter } from './DataWorkspaceChangeLogPanel'
 import { useDataWorkspaceRecordDialogs } from './useDataWorkspaceRecordDialogs'
 import { DataWorkspaceNav } from './DataWorkspaceNav'
@@ -317,22 +318,19 @@ export function DataWorkspace() {
               interactionMode={filterInteractionMode}
             />
           </div>
-          <div className="flex h-9 min-w-0 items-center gap-1.5 rounded-control border border-border bg-surface px-2.5 text-muted transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand-surface-hover">
-            <select
-              aria-label="搜索范围"
-              title="选择搜索范围"
+          <div className="flex h-9 min-w-0 items-center gap-1.5 rounded-control border border-border bg-surface pr-2.5 pl-1 text-muted transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand-surface-hover">
+            <FieldSelect
+              ariaLabel="搜索范围"
+              variant="search-scope"
+              includeEmpty={false}
               value={activeSearchScope}
-              onChange={(event) => {
-                const nextScope = event.target.value
+              options={searchScopeOptions}
+              onChange={(nextScope) => {
                 setViewState((current) => current.searchScope === nextScope ? current : { ...current, searchScope: nextScope })
                 searchRef.current?.focus()
               }}
-              className="h-6 max-w-[74px] shrink-0 cursor-pointer border-r border-border bg-transparent pr-1.5 text-xs font-medium text-text outline-none hover:text-brand focus:text-brand xl:max-w-[96px]"
-            >
-              {searchScopeOptions.map((option) => (
-                <option key={option.value || 'all'} value={option.value}>{option.label}</option>
-              ))}
-            </select>
+            />
+            <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-border" />
             <Search size={15} aria-hidden="true" className="shrink-0 text-muted" />
             <input
               ref={searchRef}

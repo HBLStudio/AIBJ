@@ -28,6 +28,27 @@ function e2eApiGuard(): Plugin {
       server.middlewares.use((req, res, next) => {
         const path = req.url?.split('?')[0] ?? ''
         if (path !== '/api' && !path.startsWith('/api/')) return next()
+        if (req.method === 'GET' && path === '/api/auth/me') {
+          res.statusCode = 401
+          res.setHeader('Content-Type', 'application/json; charset=utf-8')
+          res.setHeader('Cache-Control', 'no-store')
+          res.end(JSON.stringify({ error: 'unauthenticated' }))
+          return
+        }
+        if (req.method === 'GET' && path === '/api/auth/config') {
+          res.statusCode = 200
+          res.setHeader('Content-Type', 'application/json; charset=utf-8')
+          res.setHeader('Cache-Control', 'no-store')
+          res.end(JSON.stringify({ configured: true }))
+          return
+        }
+        if (req.method === 'POST' && path === '/api/auth/logout') {
+          res.statusCode = 200
+          res.setHeader('Content-Type', 'application/json; charset=utf-8')
+          res.setHeader('Cache-Control', 'no-store')
+          res.end(JSON.stringify({ ok: true }))
+          return
+        }
         res.statusCode = 503
         res.setHeader('Content-Type', 'application/json; charset=utf-8')
         res.setHeader('Cache-Control', 'no-store')

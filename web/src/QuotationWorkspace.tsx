@@ -48,7 +48,7 @@ import { useOperationNotify } from './OperationCenter'
 import { openAppRecord } from './openAppTab'
 import { WorkspaceStatusBar } from './WorkspaceStatusBar'
 import { workspaceRefreshMessage } from './workspaceRefreshMessage'
-import { QuoteWorkspaceTable } from './QuoteWorkspaceTable'
+import { QuoteWorkspaceTable, quoteActionsWidth } from './QuoteWorkspaceTable'
 import { useListPageVerticalScroll, useOpenRecordsInNewTab, useSelectOnlyFromCheckboxColumn, useWorkspaceListDensity } from './operationSettings'
 import { workspaceListRowHeight } from './workspaceListDensity'
 import { isQuoteRecognizing, QUOTE_RECOGNITION_BLOCKED_MESSAGE } from './quoteRecognitionUi'
@@ -212,7 +212,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
     }
   }
   const showQuoteActions = canCreateQuote
-  const quoteTableMinWidth = 44 + 52 + visibleColumns.reduce((total, id) => total + (quoteTableColumns.find((column) => column.id === id)?.width ?? 0), 0) + (showQuoteActions ? 96 : 0)
+  const quoteTableMinWidth = 44 + 52 + visibleColumns.reduce((total, id) => total + (quoteTableColumns.find((column) => column.id === id)?.width ?? 0), 0) + quoteActionsWidth(showQuoteActions)
   const exportTooMany = selectedQuoteIds.size > MAX_QUOTE_EXPORT_RECORDS
   const canExportQuotes = selectedQuoteIds.size > 0 && !exportTooMany
   const toggleQuoteSelection = (id: string) => setSelectedQuoteIds((current) => {

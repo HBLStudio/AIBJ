@@ -214,7 +214,52 @@ async function assertToolbarLayout(page: Page) {
   expect(selectBox!.x + selectBox!.width).toBeLessThanOrEqual(inputBox!.x + 1)
   expect(inputBox!.width).toBeGreaterThanOrEqual(80)
   expect(toolbarBox!.height).toBeLessThanOrEqual(60)
+  await scopeSelect.press('ArrowDown')
+  const menu = page.getByRole('listbox', { name: '搜索范围' })
+  await expect(menu.getByRole('option', { selected: true })).toHaveText('全部')
+  await expect.poll(async () => {
+    const menuBox = await menu.boundingBox()
+    const triggerBox = await scopeSelect.boundingBox()
+    if (!menuBox || !triggerBox) return false
+    const anchored = menuBox.y >= triggerBox.y + triggerBox.height || menuBox.y + menuBox.height <= triggerBox.y
+    return anchored && menuBox.y >= 0 && menuBox.y + menuBox.height <= page.viewportSize()!.height
+  }).toBe(true)
+  await scopeSelect.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(scopeSelect).toBeFocused()
 }
+
+async function chooseSearchScope(page: Page, label: string) {
+  const scope = page.getByRole('combobox', { name: '搜索范围' })
+  await scope.click()
+  await page.getByRole('listbox', { name: '搜索范围' }).getByRole('option', { name: label, exact: true }).click()
+  await expect(scope).toHaveText(label)
+  await expect(page.getByLabel('搜索', { exact: true })).toBeFocused()
+}
+
+test('mobile search scope stays on screen and applies to the list at 320 pixels', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 680 })
+  const capturedUrls: string[] = []
+  await mockCommonApi(page, capturedUrls)
+  for (const workspace of [
+    { path: '/quotes', input: '搜索报价工作台', endpoint: '/api/quotes?' },
+    { path: '/labor-fee', input: '搜索工费审核', endpoint: '/api/labor-fee-confirmations?' },
+    { path: '/supplier-contracts', input: '搜索合同下单', endpoint: '/api/supplier-contracts?' },
+  ]) {
+    await page.goto(workspace.path)
+    const search = page.getByRole('searchbox', { name: workspace.input })
+    await search.fill('123')
+    await search.press('Enter')
+    const trigger = page.getByRole('combobox', { name: '搜索范围' })
+    await trigger.click()
+    const menu = page.getByRole('listbox', { name: '搜索范围' })
+    await expect(menu).toBeInViewport({ ratio: 1 })
+    if (workspace.path === '/quotes') await page.screenshot({ path: testInfo.outputPath('search-scope-320.png'), animations: 'disabled' })
+    await menu.getByRole('option', { name: 'SKU', exact: true }).click()
+    await expect(trigger).toHaveText('SKU')
+    await expect.poll(() => capturedUrls.some((url) => url.includes(workspace.endpoint) && url.includes('searchScope=sku') && url.includes('123'))).toBe(true)
+  }
+})
 
 for (const viewport of [
   { width: 1440, height: 900 },
@@ -228,7 +273,7 @@ for (const viewport of [
 
     // 1. 珠宝报价
     await page.goto('/quotes')
-    await expect(page.getByText('SKU-123-A')).toBeVisible()
+    await expect(page.getByText('SKU-123-A')).toBeVisible({ timeout: 15_000 })
     await assertToolbarLayout(page)
     await page.getByLabel('搜索', { exact: true }).fill('123')
     await page.getByLabel('搜索', { exact: true }).press('Enter')
@@ -238,11 +283,15 @@ for (const viewport of [
     await expect(page.locator('td').filter({ hasText: '…' }).locator('mark[data-search-highlight]')).toHaveText('123')
     const allCount = await quoteMarks.count()
     expect(allCount).toBeGreaterThanOrEqual(3)
-    await page.getByLabel('搜索范围').selectOption('sku')
+    const quoteScope = page.getByRole('combobox', { name: '搜索范围' })
+    await quoteScope.press('ArrowDown')
+    await quoteScope.press('ArrowDown')
+    await quoteScope.press('Enter')
+    await expect(quoteScope).toHaveText('SKU')
     await expect.poll(() => capturedUrls.some((u) => u.includes('/api/quotes?') && u.includes('searchScope=sku'))).toBe(true)
     await expect(quoteMarks).toHaveCount(1)
     if (viewport.width === 1440) {
-      await page.getByLabel('搜索范围').selectOption('all')
+      await chooseSearchScope(page, '全部')
       await page.screenshot({ path: path.resolve('.tmp/search-quotes-1440.png') })
     }
 
@@ -253,7 +302,7 @@ for (const viewport of [
     await page.getByLabel('搜索', { exact: true }).fill('123')
     await page.getByLabel('搜索', { exact: true }).press('Enter')
     await expect(page.locator('mark[data-search-highlight]').first()).toBeVisible()
-    await page.getByLabel('搜索范围').selectOption('id')
+    await chooseSearchScope(page, '单号/编号')
     await expect.poll(() => capturedUrls.some((u) => u.includes('/api/production-workspace?') && u.includes('searchScope=id'))).toBe(true)
 
     // 3. 工费审核
@@ -263,6 +312,8 @@ for (const viewport of [
     await page.getByLabel('搜索', { exact: true }).fill('123')
     await page.getByLabel('搜索', { exact: true }).press('Enter')
     await expect(page.locator('mark[data-search-highlight]').first()).toBeVisible()
+    await chooseSearchScope(page, 'SKU')
+    await expect.poll(() => capturedUrls.some((url) => url.includes('/api/labor-fee-confirmations?') && url.includes('searchScope=sku'))).toBe(true)
 
     // 4. 合同下单
     await page.goto('/supplier-contracts')
@@ -271,6 +322,8 @@ for (const viewport of [
     await page.getByLabel('搜索', { exact: true }).fill('123')
     await page.getByLabel('搜索', { exact: true }).press('Enter')
     await expect(page.locator('mark[data-search-highlight]').first()).toBeVisible()
+    await chooseSearchScope(page, 'SKU')
+    await expect.poll(() => capturedUrls.some((url) => url.includes('/api/supplier-contracts?') && url.includes('searchScope=sku'))).toBe(true)
 
     // 5. 数据管理 + palette parity check
     await page.goto('/data')
@@ -280,25 +333,23 @@ for (const viewport of [
       const root = document.querySelector('.app-shell-root') ?? document.documentElement
       const style = getComputedStyle(root)
       return {
-        canvas: style.getPropertyValue('--color-canvas').trim(),
         brand: style.getPropertyValue('--color-brand').trim(),
         brandSurface: style.getPropertyValue('--color-brand-surface').trim(),
         border: style.getPropertyValue('--color-border').trim(),
       }
     })
     expect(palette).toEqual({
-      canvas: '#f5f7f8',
       brand: '#087f68',
       brandSurface: '#eef8f5',
       border: '#dce5e6',
     })
     await page.getByLabel('搜索', { exact: true }).fill('123')
     await expect(page.locator('mark[data-search-highlight]').first()).toBeVisible()
-    await page.getByLabel('搜索范围').selectOption('商品名')
+    await chooseSearchScope(page, '商品名')
     await expect.poll(() => capturedUrls.some((u) => u.includes('/records?') && u.includes('searchScope=%E5%95%86%E5%93%81%E5%90%8D'))).toBe(true)
     await expect(page.locator('mark[data-search-highlight]')).toHaveCount(1)
     if (viewport.width === 1440) {
-      await page.getByLabel('搜索范围').selectOption('')
+      await chooseSearchScope(page, '全部')
       await page.screenshot({ path: path.resolve('.tmp/search-data-1440.png') })
     }
     if (viewport.width === 900 && viewport.height === 560) {

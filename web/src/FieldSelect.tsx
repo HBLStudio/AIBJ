@@ -35,6 +35,7 @@ export function FieldSelect({
   clipboard = false,
   invalid = false,
   size = 'md',
+  variant = 'field',
   renderValue,
   renderOption,
   onChange,
@@ -56,6 +57,7 @@ export function FieldSelect({
   clipboard?: boolean
   invalid?: boolean
   size?: 'sm' | 'md'
+  variant?: 'field' | 'search-scope'
   renderValue?: (option: FieldSelectOption) => ReactNode
   renderOption?: (option: FieldSelectOption) => ReactNode
   onChange: (value: string) => void
@@ -77,6 +79,7 @@ export function FieldSelect({
   const blurTimerRef = useRef<number | null>(null)
   const typeaheadRef = useRef({ query: '', at: 0 })
   const listId = useId()
+  const searchScope = variant === 'search-scope'
   useLayoutEffect(() => {
     if (autoFocus) rootRef.current?.querySelector<HTMLButtonElement>('[role="combobox"]')?.focus()
   }, [autoFocus])
@@ -146,8 +149,8 @@ export function FieldSelect({
       const rect = anchor?.getBoundingClientRect()
       if (!rect) return
       // Keep long candidates readable while staying inside the viewport.
-      const width = Math.min(Math.max(rect.width, 220), Math.max(0, window.innerWidth - 16))
-      const position = popupMenuPosition(rect, { width: window.innerWidth, height: window.innerHeight }, { menuWidth: width, preferredHeight: 320, gap: 4 })
+      const width = Math.min(Math.max(rect.width, searchScope ? 156 : 220), Math.max(0, window.innerWidth - 16))
+      const position = popupMenuPosition(rect, { width: window.innerWidth, height: window.innerHeight }, { menuWidth: width, preferredHeight: searchScope ? 300 : 320, gap: 4 })
       setMenuStyle({
         position: 'fixed',
         left: position.left,
@@ -164,7 +167,7 @@ export function FieldSelect({
       window.removeEventListener('resize', updatePosition)
       window.removeEventListener('scroll', updatePosition, true)
     }
-  }, [open, anchorSelector, menuZIndex])
+  }, [open, anchorSelector, menuZIndex, searchScope])
 
   useLayoutEffect(() => {
     if (!open) return
@@ -291,14 +294,16 @@ export function FieldSelect({
             type="button"
             role="option"
             aria-selected={checked}
+            tabIndex={searchScope ? -1 : undefined}
+            id={searchScope ? `${listId}-${index}` : undefined}
             data-highlighted={active ? 'true' : undefined}
             onMouseEnter={() => setHighlighted(index)}
             onClick={() => choose(item.value)}
             className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm leading-5 ${
-              active ? 'bg-[#eef8f5] text-[#1f5f46]' : checked ? 'text-[#1f5f46]' : 'text-[#40525b] hover:bg-[#f2f8f5]'
+              active ? 'bg-[#eef8f5] text-[#1f5f46]' : checked ? (searchScope ? 'bg-brand-surface text-brand' : 'text-[#1f5f46]') : 'text-[#40525b] hover:bg-[#f2f8f5]'
             }`}
           >
-            <span className="min-w-0 flex-1 whitespace-nowrap">{renderOption ? renderOption(item) : item.label}</span>
+            <span className={`min-w-0 flex-1 ${searchScope ? 'break-words' : 'whitespace-nowrap'}`}>{renderOption ? renderOption(item) : item.label}</span>
             {checked && <Check size={14} className="shrink-0 text-[#087f68]" />}
           </button>
         )
@@ -355,7 +360,7 @@ export function FieldSelect({
   ) : null
 
   return (
-    <div ref={rootRef} className="relative" onBlur={onBlur ? handleBlur : undefined}>
+    <div ref={rootRef} className={searchScope ? 'relative shrink-0' : 'relative'} onBlur={onBlur || searchScope ? handleBlur : undefined}>
       <button
         type="button"
         role="combobox"
@@ -363,19 +368,22 @@ export function FieldSelect({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
+        aria-activedescendant={searchScope && open ? `${listId}-${highlighted}` : undefined}
         aria-invalid={invalid || undefined}
         data-value={selected.value}
         disabled={disabled}
         onClick={() => { if (open) setOpen(false); else openMenu() }}
         onKeyDown={onKeyDown}
-        className={`flex ${size === 'sm' ? 'h-9' : 'h-10'} w-full items-center gap-2 rounded-md border px-3 text-left text-sm text-[#2a3c45] outline-none transition disabled:cursor-default disabled:opacity-100 ${
+        className={searchScope ? `flex h-7 max-w-[108px] cursor-pointer items-center gap-1 rounded-[5px] border px-2 text-left text-xs font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-focus ${
+          open ? 'border-focus bg-brand-surface-hover text-brand' : selected.label === '全部' ? 'border-transparent bg-surface-muted text-text hover:bg-brand-surface hover:text-brand' : 'border-brand/30 bg-brand-surface text-brand'
+        }` : `flex ${size === 'sm' ? 'h-9' : 'h-10'} w-full items-center gap-2 rounded-md border px-3 text-left text-sm text-[#2a3c45] outline-none transition disabled:cursor-default disabled:opacity-100 ${
           invalid
             ? 'border-[#d96953] bg-[#fffaf8] hover:border-[#d96953] focus-visible:border-[#d96953] focus-visible:ring-2 focus-visible:ring-[#f8d4cc] disabled:bg-[#fffaf8] disabled:hover:border-[#d96953]'
             : 'border-[#dce5e6] bg-white hover:border-[#8bc7b7] focus-visible:border-[#79b8a7] focus-visible:ring-2 focus-visible:ring-[#d9f1e8] disabled:bg-[#f8fafb] disabled:hover:border-[#dce5e6]'
         }`}
       >
-        <span className={`min-w-0 flex-1 truncate ${selected.value ? 'text-[#2a3c45]' : 'text-[#607078]'}`}>{renderValue ? renderValue(selected) : selected.label}</span>
-        <ChevronDown size={14} className={`shrink-0 text-[#607078] transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        <span className={`min-w-0 flex-1 truncate ${searchScope ? '' : selected.value ? 'text-[#2a3c45]' : 'text-[#607078]'}`}>{renderValue ? renderValue(selected) : selected.label}</span>
+        <ChevronDown size={searchScope ? 13 : 14} className={`shrink-0 transition-transform duration-200 ${searchScope ? '' : 'text-[#607078]'} ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
       {menu}
     </div>

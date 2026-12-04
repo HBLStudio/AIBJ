@@ -194,6 +194,11 @@ for (const kind of ['供应商合同', '易发配件', '金货'] as const) {
         assert.ok(row.height! <= 409.5, 'every row must fit the Excel height limit')
         assert.equal(row.getCell(textColumn).alignment.wrapText, true)
         for (let column = 1; column <= sheet.columnCount; column += 1) {
+          if (column === sheet.columnCount - 1) {
+            assert.equal(row.getCell(column).isMerged, false, 'blank spacer column before match code must stay unmerged')
+            assert.equal(row.getCell(column).value, null, 'blank spacer column before match code must stay empty')
+            continue
+          }
           assert.equal(row.getCell(column).master.row, starts[index], 'all item columns must belong to the same merged block without a blank gap')
         }
       }

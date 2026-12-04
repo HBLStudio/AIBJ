@@ -229,6 +229,7 @@ export async function registerFeishuAuth(app: FastifyInstance, config: AppConfig
   })
 
   app.get('/api/auth/me', async (request, reply) => {
+    reply.header('cache-control', 'no-store')
     if (!pool) return reply.code(503).send({ error: 'auth_not_ready' })
     const sessionId = request.cookies?.[config.AUTH_SESSION_COOKIE]
     const user = sessionId
@@ -331,9 +332,19 @@ export async function registerFeishuAuth(app: FastifyInstance, config: AppConfig
   })
 
   app.post('/api/auth/logout', async (request, reply) => {
+    reply.header('cache-control', 'no-store')
     const sessionId = request.cookies?.[config.AUTH_SESSION_COOKIE]
-    if (sessionId && pool) await pool.query('DELETE FROM auth_sessions WHERE id = $1', [sessionId])
-    reply.clearCookie(config.AUTH_SESSION_COOKIE, { path: '/' })
+    if (sessionId) {
+      if (!pool) return reply.code(503).send({ error: 'auth_not_ready' })
+      try {
+        await pool.query('DELETE FROM auth_sessions WHERE id = $1', [sessionId])
+      } catch (error) {
+        request.log.error({ err: error }, 'Session sign-out failed')
+        return reply.code(503).send({ error: 'auth_not_ready' })
+      }
+    }
+    reply.clearCookie(config.AUTH_SESSION_COOKIE, { httpOnly: true, sameSite: 'lax', secure: config.NODE_ENV === 'production', path: '/' })
+    clearOAuthStateCookie(config, reply)
     return { ok: true }
   })
 }

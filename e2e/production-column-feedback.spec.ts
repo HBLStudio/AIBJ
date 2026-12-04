@@ -77,6 +77,37 @@ test('a column read failure separates the reason, request number and real retry 
   expect(f.writes).toHaveLength(0)
 })
 
+test('a column read connection failure keeps the current layout and reloads without a write', async ({ page }) => {
+  const f = await fixture(page)
+  await expect.poll(() => f.publicColumns()).toBeTruthy()
+  const skuHeader = page.locator('[data-column-resize="sku"]')
+  await skuHeader.press('ArrowRight')
+  await expect.poll(() => Number((f.publicColumns()?.widths as Record<string, number> | undefined)?.sku ?? 0)).toBeGreaterThan(160)
+  const writes = f.publicColumnWrites.length
+  const skuEdge = (await skuHeader.boundingBox())!.x
+  let failRead = true
+  let lastRequestId = ''
+  await page.route('**/api/production-workspace/public-columns', async route => {
+    if (route.request().method() !== 'GET' || !failRead) return route.fallback()
+    lastRequestId = (await route.request().headerValue('x-aibj-request-id')) ?? ''
+    await route.abort('internetdisconnected')
+  })
+  await page.reload()
+  const toast = page.locator('[data-operation-toast]').getByRole('alert')
+  await expect(toast).toContainText('字段配置未能加载')
+  await expect(toast).toContainText('连接中断，暂时沿用当前布局')
+  await expect(toast).not.toContainText('未保存内容')
+  expect(lastRequestId).toBeTruthy()
+  await expect(toast.locator('[data-toast-request-id]')).toContainText(lastRequestId)
+  expect((await skuHeader.boundingBox())!.x).toBe(skuEdge)
+  failRead = false
+  await toast.getByRole('button', { name: '重新加载', exact: true }).click()
+  await expect(toast).toHaveCount(0)
+  expect((await skuHeader.boundingBox())!.x).toBe(skuEdge)
+  expect(f.publicColumnWrites).toHaveLength(writes)
+  expect(f.writes).toHaveLength(0)
+})
+
 test('a column save timeout keeps the latest layout and waits for an explicit retry', async ({ page }, info) => {
   const f = await fixture(page)
   await expect.poll(() => f.publicColumns()).toBeTruthy()

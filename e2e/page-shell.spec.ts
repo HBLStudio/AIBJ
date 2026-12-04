@@ -102,10 +102,27 @@ test('keeps header and page content on the same width across workspaces', async 
     body: JSON.stringify({ records: [] }),
   }))
 
-  for (const path of ['/quotes', '/labor-fee', '/supplier-contracts', '/data', '/operations']) {
+  const compactNav = page.getByRole('button', { name: '打开工作台导航', exact: true })
+  const compact = page.viewportSize()!.width < 1280
+  const workspaces = [
+    { path: '/quotes', name: '珠宝报价' },
+    { path: '/labor-fee', name: '工费审核' },
+    { path: '/supplier-contracts', name: '合同下单' },
+    { path: '/data', name: '数据管理' },
+    { path: '/operations', name: '运维管理' },
+  ]
+  for (const { path, name } of workspaces) {
     await page.goto(path)
     await expectHeaderAlignsWithPage(page)
-    const businessNav = page.getByRole('navigation', { name: '业务工作台' })
+    const navigation = compact ? page.getByRole('dialog', { name: '工作台导航' }) : page.locator('[data-app-header-bar]')
+    if (compact) {
+      await expect(compactNav).toHaveText(name)
+      await expect(compactNav).toHaveCSS('background-color', 'rgb(22, 49, 40)')
+      await expect(compactNav).toHaveAccessibleDescription(`当前工作台：${name}`)
+      await compactNav.focus()
+      await page.keyboard.press('Enter')
+    }
+    const businessNav = navigation.getByRole('navigation', { name: '业务工作台' })
     await expect(businessNav.getByRole('link')).toHaveText(['珠宝报价', '生产数据', '工费审核', '合同下单'])
     const overflow = await businessNav.evaluate((el) => {
       const style = getComputedStyle(el)
@@ -114,18 +131,28 @@ test('keeps header and page content on the same width across workspaces', async 
     expect(['visible', 'clip']).toContain(overflow.overflowX)
     expect(['visible', 'clip']).toContain(overflow.overflowY)
     expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth + 1)
-    const managementNav = page.getByRole('navigation', { name: '管理工作台' })
+    const managementNav = navigation.getByRole('navigation', { name: compact ? '管理' : '管理工作台', exact: true })
     await expect(managementNav).toBeVisible()
     await expect(managementNav.getByRole('link')).toHaveText(['仪表盘', '数据管理', '运维管理'])
     await expect(managementNav.getByRole('link', { name: '流程', exact: true })).toHaveCount(0)
-    await expect(page.getByRole('link', { name: '操作设置', exact: true })).toBeVisible()
+    const active = navigation.locator('a[aria-current="page"]')
+    await expect(active).toHaveCount(1)
+    await expect(active).toHaveText(name)
+    await expect(active).toHaveCSS('background-color', 'rgb(22, 49, 40)')
+    if (compact) {
+      await expect(active.locator('svg')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(compactNav).toBeFocused()
+    } else {
+      await expect(active).toHaveCSS('text-decoration-line', 'underline')
+    }
+    await expect(page.locator('[data-app-header-bar]').getByRole('link', { name: '操作设置', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: '返回列表' })).toHaveCount(0)
   }
 
-  await page.goto('/quotes')
-  const adminNav = page.getByRole('navigation', { name: '管理工作台' })
-  await expect(adminNav.getByRole('link')).toHaveText(['仪表盘', '数据管理', '运维管理'])
-  await expect(adminNav.getByRole('link', { name: '流程', exact: true })).toHaveCount(0)
+  await page.locator('[data-app-header-bar]').getByRole('link', { name: '操作设置', exact: true }).click()
+  await expect(page.locator('[data-app-header-bar]').getByRole('link', { name: '操作设置', exact: true })).toHaveAttribute('aria-current', 'page')
+  if (compact) await expect(compactNav).toHaveText('操作设置')
 
   await page.goto('/quotes/e2e-local-001')
   await expectHeaderAlignsWithPage(page)
@@ -137,6 +164,10 @@ test('keeps header and page content on the same width across workspaces', async 
 
   await page.getByRole('button', { name: '返回列表' }).click()
   await expect(page).toHaveURL(/\/quotes$/)
-  await expect(page.getByRole('navigation', { name: '业务工作台' })).toBeVisible()
-  await expect(page.getByRole('navigation', { name: '管理工作台' })).toBeVisible()
+  if (compact) {
+    await expect(compactNav).toHaveText('珠宝报价')
+  } else {
+    await expect(page.getByRole('navigation', { name: '业务工作台' }).locator('a[aria-current="page"]')).toHaveText('珠宝报价')
+    await expect(page.getByRole('navigation', { name: '管理工作台' })).toBeVisible()
+  }
 })

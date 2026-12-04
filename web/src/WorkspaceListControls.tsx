@@ -2,6 +2,7 @@ import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { AlignLeft, ArrowDown, ArrowUp, CalendarDays, ChevronLeft, ChevronRight, CircleDot, Columns3, Eye, EyeOff, Filter, GripVertical, Hash, Image as ImageIcon, Pin, PinOff, RotateCcw, Search, UserRound } from 'lucide-react'
 import { useWorkspaceSearch } from './useWorkspaceSearch'
+import { FieldSelect } from './FieldSelect'
 import { useFocusSearchOnFind } from './focusSearchShortcut'
 import { WorkspaceHeaderCell } from './WorkspaceTableHead'
 import { WorkspaceDisplayControls } from './WorkspaceDisplayControls'
@@ -82,23 +83,21 @@ export function WorkspaceToolbar({
   return (
     <div data-workspace-condition-toolbar={leading ? '' : undefined} className={leading ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-1 min-[800px]:grid-cols-[minmax(312px,1fr)_minmax(120px,640px)_minmax(312px,1fr)]' : 'flex flex-col gap-2 py-1 md:flex-row md:flex-wrap md:items-center 2xl:flex-nowrap'}>
       {leading && <div className="col-span-2 min-w-0 min-[800px]:col-span-1">{leading}</div>}
-      <div data-production-onboarding={onboardingTarget} className="flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-control border border-border bg-surface px-2.5 text-muted transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand-surface-hover">
-        {hasScopePicker && (
-          <select
-            aria-label="搜索范围"
-            title="选择搜索范围"
+      <div data-production-onboarding={onboardingTarget} className={`flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-control border border-border bg-surface pr-2.5 text-muted transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand-surface-hover ${hasScopePicker ? 'pl-1' : 'pl-2.5'}`}>
+        {hasScopePicker && <>
+          <FieldSelect
+            ariaLabel="搜索范围"
+            variant="search-scope"
+            includeEmpty={false}
             value={searchScope || 'all'}
-            onChange={(event) => {
-              onSearchScopeChange?.(event.target.value)
+            options={searchScopeOptions!}
+            onChange={(nextScope) => {
+              onSearchScopeChange?.(nextScope)
               searchRef.current?.focus()
             }}
-            className="h-7 max-w-[88px] shrink-0 cursor-pointer border-r border-border bg-transparent pr-1.5 text-xs font-medium text-text outline-none hover:text-brand focus:text-brand"
-          >
-            {searchScopeOptions!.map((option) => (
-              <option key={option.value} value={option.value}>{option.label}</option>
-            ))}
-          </select>
-        )}
+          />
+          <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-border" />
+        </>}
         <Search size={15} aria-hidden="true" className="shrink-0" />
         <input ref={searchRef} value={search.draftQuery} autoComplete="off" aria-label="搜索" onChange={(event) => search.setDraftQuery(event.target.value)} onBlur={() => { if (commitSearchOnBlur) search.flush() }} onCompositionStart={search.onCompositionStart} onCompositionEnd={(event) => search.onCompositionEnd(event.currentTarget.value)} onKeyDown={search.onKeyDown} placeholder={placeholder} className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted" />
       </div>

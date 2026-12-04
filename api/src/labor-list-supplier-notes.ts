@@ -12,11 +12,15 @@ export function laborSupplierNotesSql(relatedQuoteIdSql: string) {
            AND c.withdrawn_at IS NULL
         UNION ALL
         SELECT c.id, c.body, c.created_at, 'quote' AS source
-          FROM quote_comments c
-          JOIN quotes q ON q.id = c.quote_id AND q.deleted_at IS NULL
-         WHERE (q.feishu_record_id = ${relatedQuoteIdSql}
-             OR (${relatedQuoteIdSql} IS NULL AND q.id = l.quote_id))
-           AND c.comment_type = 'supplier_note'
+          FROM (
+            SELECT q.id FROM quotes q
+             WHERE q.deleted_at IS NULL AND q.feishu_record_id = ${relatedQuoteIdSql}
+            UNION ALL
+            SELECT q.id FROM quotes q
+             WHERE ${relatedQuoteIdSql} IS NULL AND q.deleted_at IS NULL AND q.id = l.quote_id
+          ) linked_quote
+          JOIN quote_comments c ON c.quote_id = linked_quote.id
+         WHERE c.comment_type = 'supplier_note'
            AND c.withdrawn_at IS NULL
       ) supplier_note
      WHERE NULLIF(${body}, '') IS NOT NULL

@@ -91,7 +91,7 @@ test('narrow production workflow scrolls in one row and can expand all steps', a
   expect(f.writes).toEqual([])
 })
 
-test('all completed and inbound are distinct views and show the actual outcome', async ({ page }) => {
+test('the production bar omits all completed and keeps the old scope and shipment view usable', async ({ page }) => {
   const f = await fixture(page, 'design_dev', false, false, ['status', 'sku'])
   const records = ['已转大货', '入库发货', '流程完成'].map((outcome, index) => ({ ...f.records[index], outcome, status: '已完成', complete: true }))
   await page.route('**/api/production-workspace?*', route => {
@@ -99,13 +99,29 @@ test('all completed and inbound are distinct views and show the actual outcome',
     const visible = view === 'inbound' ? records.filter(row => row.outcome === '入库发货') : records
     return route.fulfill({ json: { view, page: 1, pageSize: 10, total: visible.length, summary: { all: 3, done: 3, inbound: 1 }, permissions: f.permissions, records: visible } })
   })
-  await page.reload()
-  const completed = page.getByRole('button', { name: /^全部已完成\s*3$/ })
-  const inbound = page.getByRole('button', { name: /^入库发货\s*1$/ })
-  await completed.click()
-  await expect(completed).toHaveAttribute('aria-pressed', 'true')
+  const legacyRequest = page.waitForRequest(request => {
+    const url = new URL(request.url())
+    return url.pathname === '/api/production-workspace' && url.searchParams.get('view') === 'done'
+  })
+  await page.goto('/production-orders?status=done')
+  await legacyRequest
+  const bar = page.getByRole('region', { name: '生产状态筛选' })
+  await expect(bar.getByRole('button', { name: /^全部已完成/ })).toHaveCount(0)
   await expect(cell(page, 'status', 0)).toContainText('已转大货')
   await expect(cell(page, 'status', 2)).toContainText('流程完成')
+  await page.locator('[data-workspace-filter-trigger]').click()
+  const filter = page.getByRole('dialog', { name: '设置筛选条件' })
+  const scope = filter.getByRole('button', { name: '选择流程范围', exact: true })
+  await expect(scope).toHaveText('全部已完成')
+  await scope.click()
+  const scopes = page.getByRole('listbox', { name: '选择流程范围', exact: true })
+  await expect(scopes.getByRole('option', { name: '入库发货', exact: true })).toBeVisible()
+  await expect(scopes.getByRole('option', { name: '全部已完成', exact: true })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await filter.getByRole('button', { name: '删除流程范围条件', exact: true }).click()
+  await expect(scope).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  const inbound = bar.getByRole('button', { name: /^入库发货\s*1$/ })
   await inbound.click()
   await expect(inbound).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.production-workspace-table tbody tr')).toHaveCount(1)

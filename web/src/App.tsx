@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { WorkspaceLoading } from './WorkspaceLoading'
 import { useLocation, useNavigate } from 'react-router'
-import { Eye, ShieldCheck, Sparkles } from 'lucide-react'
+import { Eye } from 'lucide-react'
 import { getContractDetailId } from './contractDetailRoute'
 import { getLaborDetailId } from './laborDetailRoute'
 import { getProductionDetailId } from './productionDetailRoute'
@@ -17,6 +17,7 @@ import { AccessDeniedPage } from './AccessDeniedPageLoader'
 import { detailPublicRecordId } from './detailRecordId'
 import { getVisibleWorkspaces, getWorkspace, getWorkspaceFromPath, roleHomeWorkspace, workspacePaths, type WorkspaceId } from './workspaceCatalog'
 import { AuthUnavailablePage } from './AuthUnavailablePage'
+import { FeishuLogin } from './FeishuLogin'
 import { AppShell } from './AppShell'
 import { AppHeader } from './AppHeader'
 import type { BitableRecordReference } from './detailRecordId'
@@ -170,7 +171,10 @@ function App() {
   }, [location.pathname])
 
   useEffect(() => {
-    if (auth !== 'authenticated') return
+    if (auth !== 'authenticated') {
+      document.title = 'AIBJ2.0 | 登录'
+      return
+    }
     const workspaceId = getWorkspaceFromPath(location.pathname)
     const detail = Boolean(getQuoteDetailId(location.pathname) || getLaborDetailId(location.pathname) || getContractDetailId(location.pathname) || getProductionDetailId(location.pathname))
     const titles: Record<WorkspaceId, [string, string]> = {
@@ -221,7 +225,7 @@ function App() {
         try {
           const config = await requestJson<{ configured?: boolean }>('/api/auth/config', { signal: controller.signal })
           if (cancelled || controller.signal.aborted) return
-          if (!config.configured) setAuthError('飞书登录尚未配置应用凭据。')
+          if (!config.configured) setAuthError('飞书登录尚未开通，请联系管理员。')
           setAuth('unauthenticated')
         } catch (reason) {
           if (cancelled || controller.signal.aborted) return
@@ -233,7 +237,7 @@ function App() {
         }
       } catch {
         if (cancelled || controller.signal.aborted) return
-        setAuthError('无法连接登录服务，请确认 API 已启动。')
+        setAuthError('无法连接登录服务，请稍后重试。')
         setAuth('unavailable')
       }
     }
@@ -289,7 +293,7 @@ function App() {
   }, [])
 
   if (auth === 'loading') return <div className="grid min-h-screen place-items-center bg-canvas text-sm text-muted">正在检查登录状态…</div>
-  if (auth === 'unauthenticated') return <FeishuLogin error={authError} />
+  if (auth === 'unauthenticated') return <FeishuLogin error={authError} signedOut={new URLSearchParams(location.search).get('signedOut') === '1'} onRetry={() => setAuthCheckKey((value) => value + 1)} />
   if (auth === 'unavailable') return <AuthUnavailablePage error={authError} requestId={authRequestId} onRetry={() => setAuthCheckKey((value) => value + 1)} />
 
   const actingRoles = (previewUser?.roles ?? currentUser?.roles ?? []).map((role) => role.code)
@@ -333,10 +337,6 @@ function App() {
     </AppShell>
     </QuoteCadUploadPermission.Provider>
   )
-}
-
-function FeishuLogin({ error }: { error: string | null }) {
-  return <main className="grid min-h-screen place-items-center bg-canvas px-5"><section className="w-full max-w-md rounded-card border border-border bg-surface p-8 text-center shadow-card"><div className="mx-auto grid size-12 place-items-center rounded-card bg-brand-deep text-brand-accent"><Sparkles size={22} /></div><h1 className="mt-5 text-xl font-semibold text-ink-strong">登录 AIBJ</h1><p className="mt-2 text-sm text-muted">使用飞书账号进入报价工作台。</p>{error && <p className="mt-4 rounded-control bg-danger-surface px-3 py-2 text-left text-xs text-danger">{error}</p>}<button type="button" onClick={() => { window.location.href = '/api/auth/feishu/start' }} className="mt-6 inline-flex h-10 items-center justify-center gap-2 rounded-control bg-brand-deep px-5 text-sm font-semibold text-white hover:bg-brand-deep-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"><ShieldCheck size={16} />使用飞书登录</button></section></main>
 }
 
 function rolePreviewUser(user: AuthenticatedUser, roleCode: string): AdminPreviewUser | null {

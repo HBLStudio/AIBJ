@@ -65,11 +65,7 @@ export const laborCategorySql: Record<LaborCategory, string> = {
 }
 
 export function payloadFieldTextSql(payloadExpr: string, fieldName: string) {
-  return `COALESCE(
-    NULLIF(${payloadExpr} #>> '{fields,${fieldName},0,text}', ''),
-    NULLIF(${payloadExpr} #>> '{fields,${fieldName},0}', ''),
-    CASE WHEN jsonb_typeof(${payloadExpr}->'fields'->'${fieldName}') IN ('string', 'number') THEN ${payloadExpr} #>> '{fields,${fieldName}}' ELSE NULL END
-  )`
+  return `aibj_workspace_field_text(${payloadExpr} #> '{fields,${fieldName}}')`
 }
 
 export function payloadNumericSql(payloadExpr: string, fieldName: string) {
