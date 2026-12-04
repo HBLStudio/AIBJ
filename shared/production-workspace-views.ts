@@ -5,6 +5,16 @@ export type ProductionView = (typeof PRODUCTION_VIEWS)[number]
 
 export const PRODUCTION_CATEGORIES = ['bulk', 'sample_order', 'bead', 'manual', 'system'] as const
 export type ProductionCategory = (typeof PRODUCTION_CATEGORIES)[number]
+export const PRODUCTION_COMPLETION_OUTCOMES = ['入库发货', '已转大货', '流程完成'] as const
+
+export function normalizeProductionStatusFilterValues(values: string[]) {
+  return [...new Set(values.flatMap((value) => value === '已完成' ? PRODUCTION_COMPLETION_OUTCOMES : value === '已作废' ? ['退货', '作废'] : [value]))]
+}
+
+export function productionHasShipment(state: { orderType?: string | null; shipped?: string | null; sampleResult?: string | null }) {
+  return (state.orderType === '样品' || state.orderType === '大货') && state.sampleResult !== '确认做大货'
+    && (state.shipped === '已发货' || state.sampleResult === '入库发货')
+}
 
 export const productionViewStatuses: Record<Exclude<ProductionView, 'all'>, readonly string[]> = {
   // The role-aware predicate for this view is added by the API route. This
@@ -71,13 +81,13 @@ export function productionDoneSql(alias = 'po') {
   return `(COALESCE(${alias}.workflow_status, '') = '已完成' OR (NOT ${productionVoidSql(alias)} AND (
   (${alias}.order_type = '串珠款' AND NULLIF(BTRIM(COALESCE(${alias}.payload->>'followerSku', ${alias}.payload #>> '{fields,SKU(跟单提供)}', '')), '') IS NOT NULL)
   OR
-  (${alias}.order_type = '大货' AND EXISTS (
-     SELECT 1 FROM production_quotes pq
-      WHERE pq.production_record_id = ${alias}.feishu_record_id AND pq.deleted_at IS NULL
-        AND pq.contract_status IN ('已下发', '已变更')
-  ))
-  OR (${alias}.order_type = '样品' AND (COALESCE(${alias}.shipped, '') = '已发货' OR COALESCE(${alias}.sample_result, '') = '入库发货'))
+  ${productionInboundSql(alias)}
 )))`
+}
+
+export function productionInboundSql(alias = 'po') {
+  return `(COALESCE(${alias}.order_type, '') IN ('样品', '大货') AND ${alias}.sample_result IS DISTINCT FROM '确认做大货'
+    AND (COALESCE(${alias}.shipped, '') = '已发货' OR COALESCE(${alias}.sample_result, '') = '入库发货'))`
 }
 
 export function productionOpenSql(alias = 'po') {
@@ -88,7 +98,7 @@ export function productionViewSql(view: ProductionView, alias = 'po', testOnly =
   const visible = productionWorkspaceVisibleSql(alias, testOnly)
   if (view === 'all') return visible
   if (view === 'done' || view === 'inbound') {
-    return `${visible} AND NOT ${productionVoidSql(alias)} AND ${alias}.remake_result IS DISTINCT FROM '确认退货' AND ${productionDoneSql(alias)}`
+    return `${visible} AND NOT ${productionVoidSql(alias)} AND ${view === 'done' ? productionDoneSql(alias) : productionInboundSql(alias)}`
   }
   if (view === 'returned') return `${visible} AND COALESCE(${alias}.remake_result, '') = '确认退货'`
   if (view === 'void') return `${visible} AND ${productionVoidSql(alias)} AND COALESCE(${alias}.remake_result, '') <> '确认退货'`

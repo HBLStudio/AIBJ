@@ -1,7 +1,7 @@
 import { WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH, workspaceColumnHeaderMinWidth, type WorkspaceColumnFilter, type WorkspaceField } from './WorkspaceListControls'
 import type { ProductionCategory } from '../../shared/production-workspace-views'
 import type { ProductionWorkflowEventFacts } from '../../shared/production-workflow-events'
-import { productionStatusDisplayLabel } from '../../shared/production-workspace-views'
+import { normalizeProductionStatusFilterValues, PRODUCTION_COMPLETION_OUTCOMES, productionStatusDisplayLabel } from '../../shared/production-workspace-views'
 import { SALE_CURRENCIES } from '../../shared/currencies'
 import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options'
 import { productionListAttachmentFields, productionListBooleanFields, productionListNumberFields, productionListRestrictedFields, productionListTextFields, type ProductionListExtraValues } from '../../shared/production-list-fields'
@@ -64,8 +64,7 @@ const legacyCreateMethodLabels = new Set(['报价系统', 'Excel 直建', '涨�
 export function normalizeProductionColumnFilters(filters: WorkspaceColumnFilter[]) {
   return filters.filter((filter) => !['cadResult', 'confirmedLaborFee', 'supplierNote'].includes(filter.field)).map((filter) => {
     if (filter.field === 'status') {
-      const values = [...new Set(filter.values.flatMap((value) => value === '已完成' ? ['入库发货'] : value === '已作废' ? ['退货', '作废'] : [value]))]
-      return { ...filter, values }
+      return { ...filter, values: normalizeProductionStatusFilterValues(filter.values) }
     }
     if (filter.field === 'laborFlow') {
       const values = [...new Set(filter.values.map((value) => value === '需要工费审核' ? '是' : value === '直接合同下单' ? '否' : value))]
@@ -135,7 +134,7 @@ function productionField(id: string, label: string, type: WorkspaceField['type']
 }
 
 export const productionFields: WorkspaceField[] = [
-  productionField('status', '状态', 'status', 184, { options: ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '工费确认中', '待合同下单', '待提交模具影像', '待确认模具影像', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废', '入库发货', '退货', '作废'] }),
+  productionField('status', '状态', 'status', 184, { options: ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '工费确认中', '待合同下单', '待提交模具影像', '待确认模具影像', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废', ...PRODUCTION_COMPLETION_OUTCOMES, '退货', '作废'] }),
   productionField('image', '产品图', 'image', 184),
   productionField('mabangOrder', '马帮单号', 'text', 160),
   productionField('sku', 'SKU', 'text', 160),

@@ -140,7 +140,7 @@ export function mapProductionListRow(row: ProductionListRow, input: { roles: Set
     createMethodLabel: productionCreateMethodLabel(row.create_method),
     orderType,
     status: productionListStatus(statusInput),
-    outcome: productionListOutcome(statusInput),
+    outcome: productionListOutcome({ ...statusInput, shipped: row.shipped }),
     laborStatus: row.labor_status,
     cadResult: row.cad_result,
     sampleResult: row.sample_result,

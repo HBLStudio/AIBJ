@@ -11,8 +11,12 @@ export function productionActionOutcome(detail: ProductionDetail, action: string
   if (action === 'confirm_supplier') return '需要工费审核：进入工费确认，由所选报价员处理；无需审核：进入合同下单，由采购员接手。'
   if (action === 'confirm_sample' && result === '确认做大货') return '当前样品单完成，另建大货单进入跟单确认供应商，由本单跟单员接手。'
   if (['confirm_cad', 'confirm_sample', 'confirm_remake'].includes(action) && !result) return '选择处理结果后显示具体流转目标与接手角色。'
-  const next = isProductionAction(action) ? productionNextStatus(action, result, detail.orderType) : null
+  const needsProductImages = detail.needsProductImages !== false && (detail.payload as Record<string, unknown> | null | undefined)?.needsProductImages !== false
+  const next = isProductionAction(action) ? productionNextStatus(action, result, detail.orderType, undefined, true, needsProductImages) : null
   if (!next) return '校验最新环节和权限后提交。'
   const role = ['待提交CAD', '待确认供应商', '待重新做判断', '待提交样品图', '待提交模具影像'].includes(next) ? '本单跟单员' : ['待确认CAD', '待确认样品', '待确认模具影像'].includes(next) ? '本单业务员' : null
-  return `本单进入「${productionStatusDisplayLabel(next, detail.orderType)}」${role ? '，由' + role + '接手' : '，流程结束'}。${next === '已作废' ? '已产生的工费和合同记录保留。' : ''}${action === 'confirm_sample' && result === '重新做' ? '本轮产品影像清空，后续须重新提交产品照片，视频可选。' : ''}`
+  const remake = action === 'confirm_sample' && result === '重新做'
+    ? needsProductImages ? '本轮产品影像清空，跟单确认可以重做后须重新提交产品照片，视频可选。' : '本单不需要提供产品影像，跟单确认可以重做后直接回到业务确认样品。'
+    : ''
+  return `本单进入「${productionStatusDisplayLabel(next, detail.orderType)}」${role ? '，由' + role + '接手' : '，流程结束'}。${next === '已作废' ? '已产生的工费和合同记录保留。' : ''}${remake}`
 }

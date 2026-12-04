@@ -74,7 +74,7 @@ export function AppHeader(props: AppHeaderProps) {
           ) : (
             <>
               <button type="button" aria-label="打开工作台导航" title="打开工作台导航" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(true)} className={`grid size-9 shrink-0 place-items-center rounded-control border border-border-strong bg-surface text-text ${collapseHeaderNav ? 'xl:hidden' : 'md:hidden'}`}><Menu size={18} aria-hidden="true" /></button>
-              <div className="flex shrink-0 items-center gap-2.5 px-1 py-1">
+              <div className={'flex shrink-0 items-center gap-2.5 px-1 py-1' + (mobileProduction ? ' max-[359px]:hidden' : '')}>
                 <div className="grid size-9 place-items-center rounded-card bg-brand-deep text-brand-accent"><Sparkles size={17} strokeWidth={2.5} /></div>
                 <div className="hidden sm:block">
                   <p className="font-serif text-lg leading-none">AIBJ2.0</p>

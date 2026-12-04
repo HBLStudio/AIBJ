@@ -122,7 +122,8 @@ test('does not expose the ambiguous labor association as a selectable order stat
 test('production status column filter separates inbound, returned and void terminal outcomes', () => {
   const sql = productionStatusFilterSql('orders')
   assert.match(sql, /WHEN COALESCE\(orders\.remake_result, ''\) = '确认退货' THEN '退货'/)
-  assert.match(sql, /WHEN NOT .*orders\.void_status.* AND .*orders\.workflow_status.* THEN '入库发货'/s)
+  assert.match(sql, /WHEN NOT .*orders\.void_status.* AND .*orders\.shipped.* THEN '入库发货'/s)
+  assert.match(sql, /THEN '已转大货' ELSE '流程完成'/)
   assert.match(sql, /WHEN \(COALESCE\(orders\.workflow_status, ''\) = '已作废' OR COALESCE\(orders\.void_status, ''\) = '作废'\)/)
   assert.match(sql, /AND COALESCE\(orders\.remake_result, ''\) <> '确认退货' THEN '作废'/)
   assert.ok(sql.indexOf("THEN '退货'") < sql.indexOf("THEN '入库发货'"), 'return must win over completion')
@@ -130,6 +131,8 @@ test('production status column filter separates inbound, returned and void termi
   assert.ok(!productionStatusFilterOptions.includes('已作废'))
   assert.deepEqual(productionColumnFilterExpressions.status.options, productionStatusFilterOptions)
   assert.ok(productionStatusFilterOptions.includes('入库发货'))
+  assert.ok(productionStatusFilterOptions.includes('已转大货'))
+  assert.ok(productionStatusFilterOptions.includes('流程完成'))
   assert.ok(productionStatusFilterOptions.includes('退货'))
   assert.ok(productionStatusFilterOptions.includes('作废'))
 })
@@ -145,6 +148,12 @@ test('complete and void views use workflow status first', () => {
   assert.equal(productionMatchesView('done', { ...cadOk, orderType: '大货', workflowStatus: '已完成', contractExportedAt: '2026-10-09' }), true)
   const inbound = { ...cadOk, orderType: '大货', workflowStatus: '已完成', contractExportedAt: '2026-10-09', shipped: '已发货' }
   assert.equal(productionMatchesView('inbound', inbound), true)
+  const converted = { ...inbound, orderType: '样品', sampleResult: '确认做大货' }
+  assert.equal(productionMatchesView('done', converted), true)
+  assert.equal(productionMatchesView('inbound', converted), false)
+  const bead = { ...inbound, orderType: '串珠款', shipped: null }
+  assert.equal(productionMatchesView('done', bead), true)
+  assert.equal(productionMatchesView('inbound', bead), false)
   assert.equal(productionMatchesView('returned', { ...cadOk, workflowStatus: '已作废', remakeResult: '确认退货' }), true)
   assert.equal(productionMatchesView('void', { ...cadOk, workflowStatus: '已作废', remakeResult: '确认退货' }), false)
   assert.equal(productionMatchesView('void', { ...cadOk, workflowStatus: '已作废' }), true)
@@ -171,6 +180,8 @@ test('orders skipping CAD match only the effective supplier view, never every vi
 test('CAD submit/review and supplier actions follow the linear status', () => {
   assert.equal(productionActionReasonRequired('confirm_cad', '重画'), true)
   assert.equal(productionActionReasonRequired('confirm_cad', '作废'), true)
+  assert.equal(productionActionReasonRequired('confirm_remake', '确认退货'), true)
+  assert.equal(productionActionReasonRequired('confirm_remake', '可以重新提供样品'), false)
   assert.equal(productionActionReasonRequired('confirm_cad', '可生产'), false)
   assert.equal(productionActionReasonRequired('void'), true)
   assert.equal(productionCanSubmitCad(openCad), true)
@@ -267,8 +278,9 @@ test('list view SQL uses workflow_status and hides excel rows', () => {
   assert.match(productionViewSql('all'), /create_method <> 'excel'/)
   assert.match(productionViewSql('all', 'po', true), /payload->>'origin' = 'test'/)
   assert.match(productionViewSql('follow'), /工费确认中/)
-  assert.match(productionViewSql('inbound'), /production_quotes/)
-  assert.match(productionViewSql('inbound'), /remake_result IS DISTINCT FROM '确认退货'/)
+  assert.match(productionViewSql('inbound'), /shipped, ''\) = '已发货'/)
+  assert.match(productionViewSql('inbound'), /remake_result, ''\) = '确认退货'/)
+  assert.doesNotMatch(productionViewSql('done'), /contract_status/)
   assert.match(productionViewSql('returned'), /remake_result, ''\) = '确认退货'/)
   assert.match(productionViewSql('void'), /remake_result, ''\) <> '确认退货'/)
 })

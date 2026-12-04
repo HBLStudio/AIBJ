@@ -229,7 +229,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       createMethodLabel: productionCreateMethodLabel(row.create_method),
       orderType: row.order_type,
       status: productionListStatus(statusInput),
-      outcome: productionListOutcome(statusInput),
+      outcome: productionListOutcome({ ...statusInput, shipped: row.shipped }),
       laborStatus: row.labor_status,
       actions: allowedActions,
       canSeeSupplier,

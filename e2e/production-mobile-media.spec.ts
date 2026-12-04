@@ -158,9 +158,15 @@ test('phone media search waits for Chinese composition and clears failed filter 
 test('mobile administrator header and capture controls fit a 320px phone', async ({ page }, testInfo) => {
   await mobileFixture(page, 0, true)
   await page.setViewportSize({ width: 320, height: 740 })
-  await expect(page.getByRole('button', { name: '身份切换', exact: true })).toBeVisible()
+  for (const name of ['打开工作台导航', '身份切换', '通知', '查看完整身份', '刷新影像任务']) {
+    const button = page.getByRole('button', { name, exact: true })
+    await expect(button).toBeInViewport({ ratio: 1 })
+    await button.click({ trial: true })
+  }
   await expect(page.getByRole('link', { name: /提交大货影像/ })).toBeVisible()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  const overflow = await page.evaluate(() => [...document.querySelectorAll('main *')].filter((element) => element.getBoundingClientRect().right > innerWidth + 1).slice(0, 12).map((element) => ({ name: element.getAttribute('aria-label') || element.tagName, right: element.getBoundingClientRect().right })))
+  expect(overflow).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await page.getByRole('link', { name: /提交大货影像/ }).click()
   for (const name of ['拍照打开相机', '拍视频打开摄像机', '提交']) {
     const button = page.getByRole('button', { name, exact: true })

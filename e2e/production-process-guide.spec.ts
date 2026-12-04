@@ -37,6 +37,8 @@ test('process guide groups actual steps by role and distinguishes conditional re
   await expect(dialog.locator('[data-guide-step="product-review"] [data-guide-required]')).toHaveText(['处理结果*'])
   await dialog.locator('summary').filter({ hasText: '设计开发' }).click()
   await dialog.locator('summary').filter({ hasText: '重做、退回' }).click()
+  await expect(dialog.getByText('不需要的直接回到「业务确认样品」', { exact: false })).toBeVisible()
+  await expect(dialog.locator('[data-guide-step="product-review"]')).not.toContainText('退回重新制作')
   await writeFile(`.tmp/process-guide-copy-${testInfo.project.name}.txt`, await dialog.innerText(), 'utf8')
   const requiredColor = await dialog.locator('[data-guide-required] [aria-label="必填"]').first().evaluate((element) => getComputedStyle(element).color)
   expect(requiredColor).toMatch(/rgb\((?:1[5-9]\d|2\d\d), (?:\d|[1-9]\d), (?:\d|[1-9]\d)\)/)

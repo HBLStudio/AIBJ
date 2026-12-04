@@ -124,7 +124,7 @@ function DesktopProductionWorkspace({
   const listLayout = workspaceListFillClasses(listPageVerticalScroll)
   const [initialListView] = useState(() => settingsReturn?.list ?? resolveWorkspaceListView('production', location.search, emptyWorkspaceListView({ status: 'all' }), canViewTestRecords))
   const [shouldApplyDefaultPersonalView] = useState(() => !settingsReturn && !initialListView.scope && new URLSearchParams(location.search).size === 0)
-  const [view, setView] = useState<ProductionView>(() => initialListView.status === 'done' ? 'inbound' : isProductionView(initialListView.status) ? initialListView.status : 'all')
+  const [view, setView] = useState<ProductionView>(() => isProductionView(initialListView.status) ? initialListView.status : 'all')
   const [category, setCategory] = useState<ProductionCategory | ''>(() => isProductionCategory(initialListView.category ?? '') ? initialListView.category as ProductionCategory : '')
   const [query, setQuery] = useState(initialListView.query)
   const [searchScope, setSearchScope] = useState(() => normalizeWorkspaceSearchScope('production', initialListView.searchScope))

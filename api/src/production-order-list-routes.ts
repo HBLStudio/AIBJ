@@ -8,7 +8,7 @@ import { productionListExtraPayloadSql } from './production-order-list-extra-fie
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
-import type { ProductionCategory } from '../../shared/production-workspace-views.js'
+import { normalizeProductionStatusFilterValues, type ProductionCategory } from '../../shared/production-workspace-views.js'
 import {
 isProductionView,
   isProductionCategory,
@@ -153,8 +153,9 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     if (rawCategory && !isProductionCategory(rawCategory)) return reply.code(400).send({ error: 'invalid_production_category' })
     const category: ProductionCategory | '' = rawCategory as ProductionCategory | ''
     const { page, pageSize } = parseListPage(query)
-    const columnFilters = parseColumnFilters(query.columnFilters, productionColumnFilterFieldTypes)
-    if (!columnFilters) return reply.code(400).send({ error: 'invalid_production_column_filters' })
+    const parsedFilters = parseColumnFilters(query.columnFilters, productionColumnFilterFieldTypes)
+    if (!parsedFilters) return reply.code(400).send({ error: 'invalid_production_column_filters' })
+    const columnFilters = parsedFilters.map((filter) => filter.field === 'status' ? { ...filter, values: normalizeProductionStatusFilterValues(filter.values) } : filter)
     const sortRules = parseColumnSortRules(query.sortRules, query.sortField, query.sortDirection, productionSortExpressions)
     if (sortRules === null) return reply.code(400).send({ error: 'invalid_production_sort_field' })
     const columnFilterLogic = parseColumnFilterLogic(query.columnFilterLogic)

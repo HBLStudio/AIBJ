@@ -16,6 +16,7 @@ export const FOLLOWER_PRODUCTION_ACTIONS = new Set<ProductionAction>([
 
 export function productionActionReasonRequired(action: ProductionAction, extra?: string) {
   if (action === 'confirm_cad') return extra === '重画' || extra === '作废'
+  if (action === 'confirm_remake') return extra === '确认退货'
   if (action === 'void') return true
   if (action === 'return_to_step') return true
   if (action === 'withdraw_submission') return true
@@ -152,7 +153,7 @@ export function productionActionAllowed(state: ProductionWorkflowState, action: 
   if (action === 'confirm_mold') return productionCanConfirmMold(state)
   if (action === 'confirm_remake') return productionCanConfirmRemake(state)
   if (action === 'confirm_order') return productionCanAssignHandler(state)
-  if (action === 'mark_shipped') return resolvedStatus(state) === '待确认样品' || state.orderType === '样品'
+  if (action === 'mark_shipped') return (state.orderType === '样品' || state.orderType === '大货') && productionCanConfirmSample(state)
   return false
 }
 

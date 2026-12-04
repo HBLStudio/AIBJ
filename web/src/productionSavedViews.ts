@@ -37,9 +37,7 @@ export function normalizeProductionView(raw: unknown): ProductionViewState {
     widths: parseProductionColumnWidths(JSON.stringify(value.widths)),
     query: typeof value.query === 'string' ? value.query.slice(0, 1000) : '',
     ...(searchScope !== 'all' ? { searchScope } : {}),
-    status: value.status === 'done'
-      ? 'inbound'
-      : typeof value.status === 'string' && isProductionView(value.status) && value.status !== 'todo' ? value.status : 'all',
+    status: typeof value.status === 'string' && isProductionView(value.status) && value.status !== 'todo' ? value.status : 'all',
     category: typeof value.category === 'string' && isProductionCategory(value.category) ? value.category : '',
     filters: normalizeProductionColumnFilters(parseWorkspaceColumnFilters(value.filters).filter((item) => productionFieldById.has(item.field) || item.field === 'orderStatus').slice(0, 50)),
     filterLogic: value.filterLogic === 'or' ? 'or' : 'and',

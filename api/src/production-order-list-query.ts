@@ -2,6 +2,7 @@ import { businessRecordIdExactSql, businessRecordIdPrefixSql, businessRecordIdSq
 import { escapeLikePattern, looksLikeFeishuRecordIdTerm, looksLikeUuidTerm, normalizeWorkspaceSearchScope } from '../../shared/workspace-search.js'
 import { fieldTypesFromExpressions, type ColumnFilterExpression } from './list-column-filters.js'
 import { PRODUCTION_CAD_RESULTS, PRODUCTION_SAMPLE_RESULTS, PRODUCTION_ORDER_TYPES, PRODUCTION_WORKFLOW_STATUSES, productionDoneSql, productionVoidSql } from '../../shared/production-order-workflow.js'
+import { PRODUCTION_COMPLETION_OUTCOMES, productionInboundSql } from '../../shared/production-workspace-views.js'
 import { SALE_CURRENCIES } from '../../shared/currencies.js'
 import { productionExtraColumnExpressions } from './production-order-list-extra-fields.js'
 import { productionSameOwnerSupplierStepSql } from '../../shared/production-field-editing.js'
@@ -116,7 +117,7 @@ export function productionViewCountsSql(input: { todoSql: string; summaryWhere: 
              COUNT(*) FILTER (WHERE COALESCE(po.workflow_status, '') = '待确认模具影像')::text AS "mold_confirm",
              COUNT(*) FILTER (WHERE COALESCE(po.workflow_status, '') = '待重新做判断')::text AS "remake",
              COUNT(*) FILTER (WHERE NOT po.is_void AND po.remake_result IS DISTINCT FROM '确认退货' AND po.is_done)::text AS "done",
-             COUNT(*) FILTER (WHERE NOT po.is_void AND po.remake_result IS DISTINCT FROM '确认退货' AND po.is_done)::text AS "inbound",
+             COUNT(*) FILTER (WHERE NOT po.is_void AND po.is_inbound)::text AS "inbound",
              COUNT(*) FILTER (WHERE COALESCE(po.remake_result, '') = '确认退货')::text AS "returned",
              COUNT(*) FILTER (WHERE po.is_void AND COALESCE(po.remake_result, '') <> '确认退货')::text AS "void"
         FROM (
@@ -125,6 +126,7 @@ export function productionViewCountsSql(input: { todoSql: string; summaryWhere: 
                  (CASE WHEN ${productionSameOwnerSupplierStepSql('po')} THEN '待确认供应商' ELSE COALESCE(po.workflow_status, '') END) AS effective_step,
                  (${productionVoidSql('po')}) AS is_void,
                  (${productionDoneSql('po')}) AS is_done,
+                 (${productionInboundSql('po')}) AS is_inbound,
                  (${input.todoSql}) AS is_todo
             FROM ${from}
            WHERE ${input.summaryWhere}
@@ -191,7 +193,9 @@ export function productionStatusSql(alias = 'po') {
 export function productionStatusFilterSql(alias = 'po') {
   return `CASE
     WHEN COALESCE(${alias}.remake_result, '') = '确认退货' THEN '退货'
-    WHEN NOT ${productionVoidSql(alias)} AND ${productionDoneSql(alias)} THEN '入库发货'
+    WHEN NOT ${productionVoidSql(alias)} AND ${productionInboundSql(alias)} THEN '入库发货'
+    WHEN NOT ${productionVoidSql(alias)} AND ${productionDoneSql(alias)} THEN
+      CASE WHEN ${alias}.order_type = '样品' AND ${alias}.sample_result = '确认做大货' THEN '已转大货' ELSE '流程完成' END
     WHEN (COALESCE(${alias}.workflow_status, '') = '已作废' OR COALESCE(${alias}.void_status, '') = '作废')
       AND COALESCE(${alias}.remake_result, '') <> '确认退货' THEN '作废'
     ELSE ${productionStatusSql(alias)}
@@ -200,7 +204,7 @@ export function productionStatusFilterSql(alias = 'po') {
 
 export const productionStatusFilterOptions = [
   ...PRODUCTION_WORKFLOW_STATUSES.filter((status) => status !== '已完成' && status !== '已作废'),
-  '入库发货',
+  ...PRODUCTION_COMPLETION_OUTCOMES,
   '退货',
   '作废',
 ] as const

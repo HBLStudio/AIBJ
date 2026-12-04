@@ -1,4 +1,4 @@
-import { normalizeProductionStatus, PRODUCTION_VIEWS, productionViewStatuses, type ProductionView } from './production-workspace-views.js'
+import { normalizeProductionStatus, PRODUCTION_VIEWS, productionHasShipment, productionViewStatuses, type ProductionView } from './production-workspace-views.js'
 import { productionSameOwnerSupplierStep } from './production-field-editing.js'
 export { PRODUCTION_VIEWS, PRODUCTION_CATEGORIES, isProductionCategory, productionCategorySql, productionStatusDisplayLabel, productionViewSql, productionWorkspaceVisibleSql, productionVoidSql, productionDoneSql, productionOpenSql, productionCadPendingSql, productionSamplePendingSql, type ProductionView, type ProductionCategory } from './production-workspace-views.js'
 
@@ -187,9 +187,7 @@ export function productionIsComplete(state: ProductionWorkflowState) {
   if (state.workflowStatus === '已完成') return true
   if (productionIsVoid(state)) return false
   if (state.orderType === '串珠款') return state.hasFollowerSku === true
-  if (state.orderType === '大货') return Boolean(state.contractExportedAt && state.shipped === '已发货')
-  if (state.orderType === '样品') return state.shipped === '已发货' || state.sampleResult === '入库发货'
-  return false
+  return productionHasShipment(state)
 }
 
 function hasText(value: string | null | undefined) {
@@ -268,7 +266,10 @@ export function productionMatchesView(view: ProductionView, state: ProductionWor
   if (view === 'all') return true
   if (view === 'returned') return state.remakeResult === '确认退货'
   if (view === 'void') return (state.workflowStatus === '待确认作废' || productionIsVoid(state)) && state.remakeResult !== '确认退货'
-  if (view === 'done' || view === 'inbound') return productionIsComplete(state) && !productionIsVoid(state) && state.remakeResult !== '确认退货'
+  if (view === 'done' || view === 'inbound') {
+    return state.workflowStatus !== '待确认作废' && !productionIsVoid(state)
+      && (view === 'done' ? productionIsComplete(state) : productionHasShipment(state))
+  }
   const storedStatus = normalizeProductionStatus(state.workflowStatus ?? '')
   const normalized = productionSameOwnerSupplierStep(storedStatus, state.salespersonUnionId, state.handlerUnionId)
     ? '待确认供应商'

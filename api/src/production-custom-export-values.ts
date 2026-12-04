@@ -176,9 +176,9 @@ export function productionCustomExportCells(
     followerRequirements: source.followerRequirements ?? '',
     orderType: orderType ?? '',
     status: productionListOutcome({
-      createMethod: source.createMethod, workflowStatus: source.workflowStatus, handlerUnionId: source.handlerUnionId,
+      workflowStatus: source.workflowStatus, shipped: source.shipped,
       remakeResult: source.remakeResult,
-      voided, complete, cadResult: source.cadResult, orderType, sampleResult: source.sampleResult, needsCadConfirmation: needsCad,
+      voided, complete, orderType, sampleResult: source.sampleResult,
     }) || productionStatusDisplayLabel(productionListStatus({
       createMethod: source.createMethod, workflowStatus: source.workflowStatus, handlerUnionId: source.handlerUnionId,
       remakeResult: source.remakeResult,

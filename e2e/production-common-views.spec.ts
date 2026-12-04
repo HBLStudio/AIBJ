@@ -90,3 +90,24 @@ test('narrow production workflow scrolls in one row and can expand all steps', a
   await page.screenshot({ path: testInfo.outputPath('compact-workflow.png') })
   expect(f.writes).toEqual([])
 })
+
+test('all completed and inbound are distinct views and show the actual outcome', async ({ page }) => {
+  const f = await fixture(page, 'design_dev', false, false, ['status', 'sku'])
+  const records = ['已转大货', '入库发货', '流程完成'].map((outcome, index) => ({ ...f.records[index], outcome, status: '已完成', complete: true }))
+  await page.route('**/api/production-workspace?*', route => {
+    const view = new URL(route.request().url()).searchParams.get('view') ?? 'all'
+    const visible = view === 'inbound' ? records.filter(row => row.outcome === '入库发货') : records
+    return route.fulfill({ json: { view, page: 1, pageSize: 10, total: visible.length, summary: { all: 3, done: 3, inbound: 1 }, permissions: f.permissions, records: visible } })
+  })
+  await page.reload()
+  const completed = page.getByRole('button', { name: /^全部已完成\s*3$/ })
+  const inbound = page.getByRole('button', { name: /^入库发货\s*1$/ })
+  await completed.click()
+  await expect(completed).toHaveAttribute('aria-pressed', 'true')
+  await expect(cell(page, 'status', 0)).toContainText('已转大货')
+  await expect(cell(page, 'status', 2)).toContainText('流程完成')
+  await inbound.click()
+  await expect(inbound).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.production-workspace-table tbody tr')).toHaveCount(1)
+  await expect(cell(page, 'status')).toContainText('入库发货')
+})

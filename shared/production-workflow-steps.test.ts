@@ -138,6 +138,7 @@ test('bulk orders continue directly through media and confirmation', () => {
   assert.equal(bulk.find((step) => step.key === 'sample-review')?.label, '业务确认大货')
   assert.deepEqual(bulk.map((step) => step.key), ['handler-assign', 'cad-submit', 'cad-review', 'supplier', 'labor', 'contract', 'sample-media', 'sample-review', 'complete'])
   assert.match(productionStepDescription('待提交样品图', '大货'), /大货照片.*视频可选/)
+  assert.equal(productionStepDescription('待确认样品', '大货'), '查看大货影像并确认入库发货。')
 })
 
 test('bulk orders needing mold include follower submission then business review', () => {

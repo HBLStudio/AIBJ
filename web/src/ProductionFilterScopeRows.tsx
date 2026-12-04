@@ -7,7 +7,7 @@ import {
 import type { WorkspaceColumnFilterMeta } from './workspaceListModel'
 
 const emptyMeta = new Map<string, WorkspaceColumnFilterMeta>()
-const workflowOptions = Object.entries(productionViewScopeLabels).map(([field, label]) => ({ field, label, preserveOrder: true, selectable: field !== 'done' && field !== 'todo' }))
+const workflowOptions = Object.entries(productionViewScopeLabels).map(([field, label]) => ({ field, label, preserveOrder: true, selectable: field !== 'todo' }))
 const categoryOptions = [{ field: '', label: '全部', preserveOrder: true }, ...Object.entries(productionCategoryScopeLabels).map(([field, label]) => ({ field, label, preserveOrder: true }))]
 
 export function ProductionFilterScopeRows({ scope, scopes, onChange }: {

@@ -302,7 +302,7 @@ export function productionStepDescription(status: string, orderType?: string | n
       待提交模具影像: '使用手机拍摄版种照片，视频可选，并提交给业务员确认。',
       待确认模具影像: '查看跟单提交的版种照片；如有视频一并查看，确认后由跟单提交产品影像。',
       待提交样品图: '使用手机拍摄大货照片，视频可选，并提交给业务员确认。',
-      待确认样品: '查看大货影像并确认入库发货，或退回重新制作。',
+      待确认样品: '查看大货影像并确认入库发货。',
       待重新做判断: '确认大货是否重新制作或退货。',
     }
     if (bulkDescriptions[status]) return bulkDescriptions[status]

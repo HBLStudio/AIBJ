@@ -44,6 +44,8 @@ const statusBadgeTones: Record<string, StatusTone> = {
   已完成: successTone,
   已作废: dangerTone,
   入库发货: successTone,
+  已转大货: successTone,
+  流程完成: successTone,
   退货: dangerTone,
   作废: dangerTone,
 }

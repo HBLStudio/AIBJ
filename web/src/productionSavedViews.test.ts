@@ -68,8 +68,9 @@ test('server view order and default metadata survive the account cache', () => {
   assert.equal(parsed[0].isDefault, true)
 })
 
-test('legacy 已完成 saved views open as 入库发货', () => {
-  assert.equal(normalizeProductionView({ status: 'done' }).status, 'inbound')
+test('legacy 已完成 saved views still include all completed outcomes', () => {
+  assert.equal(normalizeProductionView({ status: 'done' }).status, 'done')
+  assert.equal(normalizeProductionView({ status: 'inbound' }).status, 'inbound')
   assert.equal(normalizeProductionView({ status: 'returned' }).status, 'returned')
 })
 
