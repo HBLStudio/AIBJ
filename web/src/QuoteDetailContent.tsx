@@ -6,7 +6,9 @@ import { allowedDetailGroups, costItemsFromRequiredRecognitionFields, isDetailGr
 import { hasCastingFee } from "../../shared/casting-rules";
 import { formatMoneyNumber } from "../../shared/decimal";
 import { isKGoldPlainChainCatalogQuote, isKGoldPlainChainEditableGroup, K_GOLD_PLAIN_CHAIN_EDITABLE_GROUPS } from "../../shared/k-gold-plain-chain";
-import { isGoldMaterial, type QuoteCalculation } from "../../shared/quote-calculation";
+import { isGoldMaterial, validateQuoteCalculationInputs, type QuoteCalculation } from "../../shared/quote-calculation";
+import { ApiError } from "./apiClient";
+import { readableApiError } from "./errorMessages";
 import { ReferencePickerModal } from "./ReferencePickerModal";
 import { QuoteDetailGroup } from "./QuoteDetailGroup";
 import { QuoterCostFormula } from "./QuoterCostFormula";
@@ -80,6 +82,10 @@ export function QuoteDetailContent({
   const [editor, setEditor] = useState<{ group: string; groupKeys: string[]; initialRows: DetailRow[]; rows: DetailRow[] } | null>(null);
   const canEditEditor = canEditRows && !isSalesView;
   const editorChanged = Boolean(editor && JSON.stringify(editor.initialRows) !== JSON.stringify(editor.rows));
+  const editorValidationCode = editor ? validateQuoteCalculationInputs(material, { 材质: material, 款式: style }, editor.rows) : null;
+  const editorValidationError = editorValidationCode
+    ? readableApiError(new ApiError(editorValidationCode, 400, editorValidationCode, null), "明细校验未通过，请检查后重试。")
+    : null;
   const setEditorRows: Dispatch<SetStateAction<DetailRow[]>> = (updater) => setEditor((current) => current ? { ...current, rows: typeof updater === "function" ? updater(current.rows) : updater } : current);
   const closeEditor = () => { setPicker(null); setEditor(null); };
   const openEditor = (group: string) => {
@@ -94,7 +100,7 @@ export function QuoteDetailContent({
     setEditor({ group, groupKeys, initialRows, rows: draft });
   };
   const applyEditor = () => {
-    if (!editor || !editorChanged || !canEditEditor || saving) return;
+    if (!editor || !editorChanged || !canEditEditor || saving || editorValidationError) return;
     setRows((current) => [...current.filter((row) => !editor.groupKeys.includes(row.groupKey)), ...editor.rows]);
     if (editor.initialRows.some((row) => row.groupKey === CASTING_FEE_GROUP) && !editor.rows.some((row) => row.groupKey === CASTING_FEE_GROUP)) onCastingFeeDeleted();
     setDirty(true);
@@ -301,7 +307,7 @@ export function QuoteDetailContent({
           onClose={() => setPicker(null)}
         />
       )}
-      {editor && <QuoteDetailEditorDialog title={editor.group === "半成品工费" ? "半成品工费明细" : groupLabel(editor.group)} changed={editorChanged} canApply={canEditEditor} saving={saving} onCancel={closeEditor} onApply={applyEditor}>
+      {editor && <QuoteDetailEditorDialog title={editor.group === "半成品工费" ? "半成品工费明细" : groupLabel(editor.group)} changed={editorChanged} canApply={canEditEditor} saving={saving} validationError={editorValidationError} onCancel={closeEditor} onApply={applyEditor}>
         {editor.groupKeys.map((groupKey) => <QuoteDetailGroup key={groupKey} groupKey={groupKey} groupRows={editor.rows.filter((row) => row.groupKey === groupKey)} material={material} setRows={setEditorRows} setDirty={() => {}} setPicker={setPicker} canEdit={canEditEditor} isSalesView={isSalesView} createCastingRow={createCastingRow} hideTitle />)}
       </QuoteDetailEditorDialog>}
     </>

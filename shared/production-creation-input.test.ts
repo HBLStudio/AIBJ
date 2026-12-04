@@ -23,6 +23,21 @@ test('business CAD and product-image choices and common required data remain man
   assert.equal(productionCreationInputSchema.safeParse({ ...common, creationRole: 'design_dev', supplierUnitPrice: '-1' }).success, false)
 })
 
+test('validation lists every applicable missing choice alongside unrelated invalid fields', () => {
+  for (const orderType of ['样品', '大货', '串珠款']) {
+    const result = productionCreationInputSchema.safeParse({ ...common, orderType, creationRole: 'sales', material: '' })
+    assert.equal(result.success, false)
+    if (!result.success) assert.deepEqual(result.error.issues.map(({ path }) => path[0]), [
+      'material', ...(orderType === '串珠款' ? [] : ['needsCadConfirmation', 'needsProductImages']), ...(orderType === '大货' ? ['needsMold'] : []),
+    ])
+  }
+  const complete = productionCreationInputSchema.parse({ ...common, orderType: '大货', creationRole: 'sales', needsCadConfirmation: false, needsProductImages: false, needsMold: false })
+  assert.equal(complete.needsCadConfirmation, false)
+  assert.equal(complete.needsProductImages, false)
+  assert.equal(complete.needsMold, false)
+  assert.equal(complete.orderQuantity, '0')
+})
+
 test('串珠款 creation skips CAD and mold choices', () => {
   const bead = productionCreationInputSchema.parse({ ...common, orderType: '串珠款', creationRole: 'sales' })
   assert.equal(bead.orderType, '串珠款')

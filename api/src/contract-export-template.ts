@@ -105,6 +105,29 @@ export function headerColumns(worksheet: ExcelJS.Worksheet, headerRow: number) {
 }
 
 export const SUPPLIER_NOTES_EXPORT_HEADER = '供应商备注汇总'
+export const CONTRACT_EXPORT_MATCH_CODE_HEADER = '匹配码'
+
+export function ensureHiddenMatchCodeColumn(
+  worksheet: ExcelJS.Worksheet,
+  headerRow: number,
+  columns: Map<string, number>,
+) {
+  const existing = columns.get(CONTRACT_EXPORT_MATCH_CODE_HEADER)
+  if (existing) {
+    const column = worksheet.getColumn(existing)
+    column.hidden = true
+    column.numFmt = '@'
+    return existing
+  }
+  const columnIndex = Math.max(worksheet.columnCount, ...columns.values(), 1) + 1
+  worksheet.getCell(headerRow, columnIndex).value = CONTRACT_EXPORT_MATCH_CODE_HEADER
+  const column = worksheet.getColumn(columnIndex)
+  column.width = 20
+  column.numFmt = '@'
+  column.hidden = true
+  columns.set(CONTRACT_EXPORT_MATCH_CODE_HEADER, columnIndex)
+  return columnIndex
+}
 
 export function supplierExportHeaderColumns(worksheet: ExcelJS.Worksheet, headerRow: number) {
   worksheet.getRow(headerRow).eachCell((cell) => {

@@ -1,14 +1,13 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from 'react'
 import { Plus, X } from 'lucide-react'
 import type { ProductionOrderFile } from './ProductionOrderDialog'
-import { requestJson, requestJsonWithIdempotency } from './apiClient'
-import { productionCreationInputSchema } from '../../shared/production-creation-input'
+import { ApiError, requestJson, requestJsonWithIdempotency } from './apiClient'
 import type { ProductionCreationRole } from '../../shared/production-creation-role'
-import { manualProductionErrorMessages } from '../../shared/manual-production-order-errors'
 import { readableProductionOrderError } from './productionOrderErrors'
 import { UiButton } from './UiButton'
 import { ProductionOrderGridTable } from './ProductionOrderGridTable'
-import { GRID_MAX_ROWS, appendImportedProductionRows, fillGridDown, creationGridDisplayColumns, newGridRow, parseGridClipboard, updateGridCell, validateGridAttachments, type GridField, type GridRow, type ProductionGridHandler } from './productionOrderGridModel'
+import { GRID_MAX_ROWS, appendImportedProductionRows, fillGridDown, creationGridDisplayColumns, gridColumnId, newGridRow, parseGridClipboard, updateGridCell, validateGridAttachments, type GridField, type GridRow, type ProductionGridHandler } from './productionOrderGridModel'
+import { validateProductionGridRow } from './productionGridValidation'
 import { clipboardImageFilesByCell, parseClipboardHtmlTable } from './clipboardImageGrid'
 import { ProductionGridExcelActions } from './ProductionGridExcelActions'
 import { ProductionGridColumnSettings } from './ProductionGridColumnSettings'
@@ -41,6 +40,8 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
   const [rowHeightInput, setRowHeightInput] = useState('41')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [showValidation, setShowValidation] = useState(false)
+  const [focusTarget, setFocusTarget] = useState<{ rowId: string; field: string } | null>(null)
   const [handlers, setHandlers] = useState<ProductionGridHandler[]>([])
   const [handlersLoading, setHandlersLoading] = useState(role === 'sales')
   const [handlersError, setHandlersError] = useState('')
@@ -57,6 +58,13 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
   useNewQuoteDialogFocus(dialogRef, busy || exitOpen, requestClose)
   useEffect(() => { onRowsChange?.(rows) }, [rows, onRowsChange])
   useEffect(() => { onBusyChange?.(busy) }, [busy, onBusyChange])
+  const failedRows = useMemo(() => rows.flatMap((row, index) => {
+    if (row.ok) return []
+    const localIssues = showValidation ? validateProductionGridRow(row, role).issues : []
+    const issues = row.result ? [...localIssues, { field: row.resultField, message: row.result }] : localIssues
+    return issues.length ? [{ rowId: row.rowId, number: index + 1, issues, unsubmitted: localIssues.length > 0 && !row.result }] : []
+  }), [rows, role, showValidation])
+  const focusableFields = new Set<string>(displayColumns.map(gridColumnId))
   const remainingRows = Math.max(0, GRID_MAX_ROWS - rows.length)
   useEffect(() => {
     if (role !== 'sales') return
@@ -159,20 +167,19 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
   }
   const submit = async () => {
     if (busyRef.current || !creationRole) return
-    busyRef.current = true; setBusy(true); setMessage('')
+    busyRef.current = true; setBusy(true); setMessage(''); setShowValidation(true)
     let firstCreated = ''
+    let firstIssue: typeof focusTarget = null
     const next = [...rows]
     try {
       for (let index = 0; index < next.length; index++) {
         const row = next[index]
         if (row.ok) continue
-        const parsed = productionCreationInputSchema.safeParse({ ...row, creationRole: role, orderType: row.orderType[0], needsMold: row.needsMold ?? undefined, needsProductImages: row.needsProductImages ?? undefined })
-        const errors = parsed.success ? [] : parsed.error.issues.map((issue) => manualProductionErrorMessages[issue.message] ?? '请检查本行字段。')
-        if (!(row.attachments ?? []).some((item) => item.slot === 'productImages')) errors.push('请上传产品图片。')
-        try { validateGridAttachments(row.attachments ?? [], { unlimitedProductImages: role === 'sales' }) }
-        catch (reason) { errors.push(reason instanceof Error ? reason.message : '请检查本行附件。') }
-        if (!parsed.success || errors.length) {
-          next[index] = { ...row, result: [...new Set(errors)].join(' ') }; continue
+        const { parsed, issues } = validateProductionGridRow(row, role)
+        if (!parsed.success || issues.length) {
+          const field = issues.find((issue) => issue.field && focusableFields.has(issue.field))?.field
+          if (field) firstIssue ??= { rowId: row.rowId, field }
+          next[index] = { ...row, result: undefined }; continue
         }
         try {
           const form = new FormData()
@@ -181,14 +188,18 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
           const created = await requestJsonWithIdempotency<{ orderId: string }>('/api/production-workspace', { method: 'POST', headers: { 'Idempotency-Key': row.idempotencyKey }, body: form })
           firstCreated ||= created.orderId
           next[index] = { ...row, result: '已创建', ok: true }
-        } catch (reason) { next[index] = { ...row, result: readableProductionOrderError(reason, '创建失败，请修改后重试。') } }
+        } catch (reason) {
+          const field = reason instanceof ApiError ? reason.field ?? (reason.code === 'production_order_product_image_required' ? 'productImages' : undefined) : undefined
+          if (field && focusableFields.has(field)) firstIssue ??= { rowId: row.rowId, field }
+          next[index] = { ...row, result: readableProductionOrderError(reason, '未能确认本行创建结果，请保留已填内容并凭请求编号核对。'), resultField: field }
+        }
         setRows([...next])
       }
       setRows(next)
       if (firstCreated && next.every((row) => row.ok)) onCreated(firstCreated)
-    } finally { busyRef.current = false; setBusy(false) }
+    } finally { busyRef.current = false; setBusy(false); setFocusTarget(firstIssue) }
   }
-  const failedRows = rows.map((row, index) => ({ row, number: index + 1 })).filter(({ row }) => row.result && !row.ok)
+  const createdCount = rows.filter(({ ok }) => ok).length
   return <div className="ui-overlay fixed inset-0 z-40 grid place-items-center p-4">
     <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="production-grid-title" tabIndex={-1} onPaste={(event) => paste(event)}
       className="ui-dialog flex max-h-[calc(100vh-32px)] w-full max-w-[min(96vw,1600px)] flex-col overflow-hidden rounded-xl border border-border bg-white shadow-xl">
@@ -247,15 +258,21 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
         </div>}
         {orderWarning && <p role="status" className="rounded bg-warning-surface p-2 text-sm text-warning">{orderWarning}</p>}
         <ProductionOrderGridTable key={`${role}:${columnOrder.join(',')}`} creationRole={role} columnOrder={columnOrder} rows={rows} busy={busy} onUpdate={update} onFiles={addFiles} onRemoveFile={removeFile}
-          rowHeight={rowHeight} handlers={handlers} handlersLoading={handlersLoading}
+          rowHeight={rowHeight} handlers={handlers} handlersLoading={handlersLoading} focusTarget={focusTarget} validationRows={failedRows}
           onDelete={(rowId) => { if (!busyRef.current) setRows((current) => current.filter((row) => row.rowId !== rowId || row.ok)) }}
           onPaste={paste} onFill={fill} />
-        {!!failedRows.length && <div role="alert" className="space-y-1 rounded bg-danger-surface p-3 text-sm text-danger">
-          {failedRows.map(({ row, number }) => <p key={row.rowId}>第 {number} 行：{row.result}</p>)}
-        </div>}
       </div>
-      <footer className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-border px-5 py-4">
-        <div className="flex gap-2"><UiButton disabled={busy} onClick={requestClose}>取消</UiButton><UiButton variant="primary" disabled={busy || !creationRole} onClick={() => void submit()}>{busy ? '提交中…' : '提交生产单'}</UiButton></div>
+      <footer className="shrink-0 space-y-2 border-t border-border px-5 py-3">
+        {creationRole && !!failedRows.length && <div role="alert" className="max-h-24 space-y-1 overflow-auto rounded bg-danger-surface p-2 text-sm text-danger">
+          {createdCount > 0 && <p>已创建 {createdCount} 行，不会重复提交。</p>}
+          {failedRows.map(({ rowId, number, issues, unsubmitted }) => <div key={rowId} className="flex flex-wrap items-baseline gap-x-2">
+            <strong>第 {number} 行{unsubmitted ? '（未提交）' : ''}：</strong>
+            {issues.map(({ field, message }, index) => field && focusableFields.has(field)
+              ? <button key={index} type="button" disabled={busy} onClick={() => setFocusTarget({ rowId, field })} className="text-left underline underline-offset-2 focus-visible:outline focus-visible:outline-1">{message}</button>
+              : <span key={index}>{message}</span>)}
+          </div>)}
+        </div>}
+        <div className="flex justify-end gap-2"><UiButton disabled={busy} onClick={requestClose}>取消</UiButton><UiButton variant="primary" disabled={busy || !creationRole} onClick={() => void submit()}>{busy ? '提交中…' : '提交生产单'}</UiButton></div>
       </footer>
     </section>
     {exitOpen && <GridExitConfirmation summary={exitSummary} retainsTextDraft={Boolean(onRowsChange)}

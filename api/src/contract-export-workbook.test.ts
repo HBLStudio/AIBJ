@@ -344,7 +344,8 @@ test('keeps the user template column widths, row heights and 17-column header', 
   await workbook.xlsx.load(result.buffer as never)
   const sheet = workbook.getWorksheet('银供应商-银')
   const headers: string[] = []
-  sheet?.getRow(3).eachCell({ includeEmpty: true }, (cell) => {
+  sheet?.getRow(3).eachCell({ includeEmpty: true }, (cell, column) => {
+    if (sheet.getColumn(column).hidden) return
     const header = String(cell.value ?? '').trim()
     if (header) headers.push(header)
   })
@@ -370,7 +371,10 @@ test('keeps the user template column widths, row heights and 17-column header', 
   assert.equal(headers.includes('下单时间'), false)
   assert.equal(headers.includes('最晚交期'), false)
   assert.equal(headers.includes('供应商'), false)
-  assert.equal(sheet?.columnCount, 17)
+  assert.equal(sheet?.columnCount, 18)
+  assert.equal(sheet?.getCell('R3').value, '匹配码')
+  assert.equal(sheet?.getColumn('R').hidden, true)
+  assert.equal(sheet?.pageSetup.printArea, 'A1:Q7')
   assert.equal(sheet?.getColumn('C').width, source?.getColumn('C').width)
   assert.equal(sheet?.getColumn('D').width, source?.getColumn('D').width)
   assert.equal(sheet?.getColumn('E').width, source?.getColumn('E').width)

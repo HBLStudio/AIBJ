@@ -389,7 +389,7 @@ const apiErrorMessages: Record<string, string> = {
   gold_price_read_only: '足金金价仅报价员可填写。',
   silver_price_read_only: '银价仅报价员可填写。',
   gold_price_not_supported: '当前材质不支持足金金价。',
-  quote_stone_weight_required: '按重量计价的石头明细缺少石头重量，已阻止保存报价。请补齐重量后重试。',
+  quote_stone_weight_required: '按重量计价的石头明细缺少石头重量，已阻止保存。请补齐重量或将单位切换为「粒」后重试。',
   quote_links_invalid: '请输入有效的 http 或 https 链接。',
   quote_links_duplicate: '链接不能重复。',
   notification_not_found: '通知不存在或已处理。',

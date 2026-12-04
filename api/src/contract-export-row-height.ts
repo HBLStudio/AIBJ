@@ -60,6 +60,7 @@ export function fitContractExportDataRow(worksheet: ExcelJS.Worksheet, rowNumber
   const minimumHeight = Math.min(MAX_ROW_HEIGHT, row.height ?? worksheet.properties.defaultRowHeight ?? 15)
   let requiredHeight = minimumHeight
   row.eachCell((cell, column) => {
+    if (worksheet.getColumn(column).hidden) return
     if (typeof cell.value !== 'string' || !cell.value) return
     const size = fontSize ?? cell.font?.size ?? 12
     const fontPixels = size * 4 / 3 * (cell.font?.bold ? 1.05 : 1)

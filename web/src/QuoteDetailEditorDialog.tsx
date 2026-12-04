@@ -9,12 +9,13 @@ type Props = {
   changed: boolean
   canApply: boolean
   saving: boolean
+  validationError?: string | null
   onCancel: () => void
   onApply: () => void
   children: ReactNode
 }
 
-export function QuoteDetailEditorDialog({ title, changed, canApply, saving, onCancel, onApply, children }: Props) {
+export function QuoteDetailEditorDialog({ title, changed, canApply, saving, validationError = null, onCancel, onApply, children }: Props) {
   const dialogRef = useRef<HTMLElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const current = useRef({ onCancel, saving })
@@ -55,10 +56,12 @@ export function QuoteDetailEditorDialog({ title, changed, canApply, saving, onCa
       </header>
       <div className="min-h-0 flex-1 overflow-auto">{children}</div>
       <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e5ebec] bg-[#fbfdfc] px-5 py-3">
-        <p id="quoter-formula-editor-help" className="text-xs leading-5 text-[#607078]">{canApply ? <>{changed ? '有待应用的修改。' : '修改仅在应用后生效。'}{autoSave ? '应用后按自动保存设置保存，请留意页面保存结果。' : '应用后需在页面点击保存或按 Ctrl+S。'}</> : '当前为只读状态，可查看明细，不能修改。'}</p>
+        {canApply && validationError
+          ? <p role="alert" id="quoter-formula-editor-help" className="text-xs font-medium leading-5 text-[#a94a36]">{validationError}</p>
+          : <p id="quoter-formula-editor-help" className="text-xs leading-5 text-[#607078]">{canApply ? <>{changed ? '有待应用的修改。' : '修改仅在应用后生效。'}{autoSave ? '应用后按自动保存设置保存，请留意页面保存结果。' : '应用后需在页面点击保存或按 Ctrl+S。'}</> : '当前为只读状态，可查看明细，不能修改。'}</p>}
         <div className="ml-auto flex gap-2">
           <button type="button" onClick={onCancel} disabled={saving} className="h-9 rounded-md border border-[#dce5e6] bg-white px-4 text-sm font-semibold text-[#607078] hover:bg-[#f4f7f6]">{canApply ? '取消' : '关闭'}</button>
-          {canApply && <UiButton type="button" disabled={!changed || saving} onClick={onApply} className="px-4" variant="primary" size="md">应用修改</UiButton>}
+          {canApply && <UiButton type="button" disabled={!changed || saving || Boolean(validationError)} onClick={onApply} className="px-4" variant="primary" size="md">应用修改</UiButton>}
         </div>
       </footer>
     </section>

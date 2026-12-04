@@ -8,8 +8,10 @@ import { addContractExportImages, type ContractExportImageKind } from './contrac
 import { applyContractExportPrintSetup } from './contract-export-print.js'
 import { fitContractExportDataRow } from './contract-export-row-height.js'
 import {
+  CONTRACT_EXPORT_MATCH_CODE_HEADER,
   SUPPLIER_NOTES_EXPORT_HEADER,
   cellText,
+  ensureHiddenMatchCodeColumn,
   headerColumns,
   supplierExportHeaderColumns,
   templateLayout,
@@ -20,6 +22,7 @@ import { appendGoldPricingNotes } from './purchase-export-pricing.js'
 import { compareContractExportSkus } from './contract-export-sku-order.js'
 
 export type PurchaseExportRecord = {
+  matchCode?: string
   material: string
   supplier: string
   followerSku: string
@@ -141,6 +144,7 @@ async function fillSheet(
   const layout = templateLayout(worksheet)
   ensureDataRows(worksheet, records.length, layout.dataRow, layout.templateDataRows)
   const columns = supplierExportHeaderColumns(worksheet, layout.headerRow)
+  ensureHiddenMatchCodeColumn(worksheet, layout.headerRow, columns)
   ;(worksheet as ExcelJS.Worksheet & { _media?: unknown[] })._media = []
   setInfoRow(worksheet, kind === '易发配件' ? 2 : 1, exportedAt)
   let nextRowNumber = layout.dataRow
@@ -170,6 +174,7 @@ async function fillSheet(
       setCell(worksheet, rowNumber, columns, '补口费', record.supplementFee)
       setCell(worksheet, rowNumber, columns, '单款总价', record.singleTotalPrice)
     }
+    setCell(worksheet, rowNumber, columns, CONTRACT_EXPORT_MATCH_CODE_HEADER, record.matchCode ?? '')
     const rowCount = fitContractExportDataRow(worksheet, rowNumber)
     nextRowNumber += rowCount
     addContractExportImages(workbook, worksheet, images, columns.get('CAD图'), rowNumber, rowCount)

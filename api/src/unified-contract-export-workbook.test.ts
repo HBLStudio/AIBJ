@@ -49,8 +49,17 @@ test('mixed supplier, accessory and gold sheets retain three-place labor prices 
 test('mixed export produces one supplier-contract workbook with separate sheets', async () => {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aXcAAAAASUVORK5CYII=', 'base64')
   const result = await createUnifiedSupplierContractWorkbook(
-    [supplierRecord({ cadImages: [{ fileToken: 'supplier-image', kind: 'cad' }] })],
-    [purchaseRecord({ cadImages: [{ fileToken: 'purchase-image', kind: 'cad' }] })],
+    [supplierRecord({ matchCode: 'HT202612030001', cadImages: [{ fileToken: 'supplier-image', kind: 'cad' }] })],
+    [
+      purchaseRecord({ matchCode: 'HT202612030002', cadImages: [{ fileToken: 'purchase-image', kind: 'cad' }] }),
+      purchaseRecord({
+        matchCode: 'HT202612030003',
+        material: '18K',
+        supplier: '金货供应商',
+        followerSku: 'GOLD-SKU',
+        cadImages: [{ fileToken: 'gold-image', kind: 'cad' }],
+      }),
+    ],
     {
       exportedAt: new Date('2026-11-06T00:00:00.000Z'),
       loadImage: async () => ({ buffer: png, contentType: 'image/png' }),
@@ -59,11 +68,28 @@ test('mixed export produces one supplier-contract workbook with separate sheets'
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(result.buffer as never)
   assert.match(result.fileName, /^供应商合同_\d{14}\.xlsx$/)
-  assert.deepEqual(workbook.worksheets.map((sheet) => sheet.name), ['普通供应商-银', '易发配件'])
-  assert.equal(workbook.getWorksheet('普通供应商-银')?.getCell('C4').value, 'SUPPLIER-SKU')
-  assert.equal(workbook.getWorksheet('易发配件')?.getCell('D4').value, 'PURCHASE-SKU')
-  assert.equal(workbook.getWorksheet('普通供应商-银')?.getImages().length, 1)
-  assert.equal(workbook.getWorksheet('易发配件')?.getImages().length, 1)
+  assert.deepEqual(workbook.worksheets.map((sheet) => sheet.name), ['普通供应商-银', '易发配件', '金货'])
+  const supplierSheet = workbook.getWorksheet('普通供应商-银')!
+  const accessorySheet = workbook.getWorksheet('易发配件')!
+  const goldSheet = workbook.getWorksheet('金货')!
+  assert.equal(supplierSheet.getCell('C4').value, 'SUPPLIER-SKU')
+  assert.equal(supplierSheet.getCell('R3').value, '匹配码')
+  assert.equal(supplierSheet.getCell('R4').value, 'HT202612030001')
+  assert.equal(supplierSheet.getColumn('R').hidden, true)
+  assert.equal(supplierSheet.pageSetup.printArea, 'A1:Q5')
+  assert.equal(accessorySheet.getCell('D4').value, 'PURCHASE-SKU')
+  assert.equal(accessorySheet.getCell('M3').value, '匹配码')
+  assert.equal(accessorySheet.getCell('M4').value, 'HT202612030002')
+  assert.equal(accessorySheet.getColumn('M').hidden, true)
+  assert.equal(accessorySheet.pageSetup.printArea, 'A1:J5')
+  assert.equal(goldSheet.getCell('D3').value, 'GOLD-SKU')
+  assert.equal(goldSheet.getCell('Q2').value, '匹配码')
+  assert.equal(goldSheet.getCell('Q3').value, 'HT202612030003')
+  assert.equal(goldSheet.getColumn('Q').hidden, true)
+  assert.match(goldSheet.pageSetup.printArea ?? '', /^A1:N\d+$/)
+  assert.equal(supplierSheet.getImages().length, 1)
+  assert.equal(accessorySheet.getImages().length, 1)
+  assert.equal(goldSheet.getImages().length, 1)
 })
 
 test('mixed export preserves vertical merges, yellow fills, borders, formulas and images on continuation rows', async () => {

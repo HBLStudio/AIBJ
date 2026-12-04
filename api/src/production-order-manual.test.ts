@@ -237,6 +237,26 @@ test('manual orders that do not need CAD start at supplier confirmation after ha
   } finally { await f.cleanup() }
 })
 
+test('manual sample and bulk creation distinguish a missing product-image choice from explicit no', async () => {
+  for (const orderType of ['样品', '大货']) {
+    const f = await fixture()
+    try {
+      const fields = { ...input, orderType, needsMold: false, orderQuantity: '0' }
+      const missing = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...formPayload({ ...fields, needsProductImages: undefined }) })
+      assert.equal(missing.statusCode, 400)
+      assert.equal(missing.json().error, 'production_order_needs_product_images_required')
+      assert.equal(missing.json().field, 'needsProductImages')
+      assert.ok(missing.json().requestId)
+      assert.equal(f.queries.some(({ sql }) => sql === 'BEGIN'), false)
+      const submitted = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...formPayload({ ...fields, needsProductImages: false }) })
+      assert.equal(submitted.statusCode, 201, submitted.body)
+      const saved = f.queries.find(({ sql }) => sql.includes('INSERT INTO production_orders'))!.params[3] as Record<string, unknown>
+      assert.equal(saved.needsProductImages, false)
+      assert.equal(saved.orderQuantity, 0)
+    } finally { await f.cleanup() }
+  }
+})
+
 test('manual create rejects expired login and starts unassigned orders at handler assignment', async () => {
   const f = await fixture()
   try {
